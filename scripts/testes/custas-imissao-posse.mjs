@@ -29,6 +29,16 @@ eq('toda UF cadastrada tem caso de teste', Object.keys(CUSTAS_INICIAIS_UF).filte
 const furos = [];
 for (const uf of Object.keys(CUSTAS_INICIAIS_UF)) for (let v = 100; v <= 20e6; v *= 1.37) { const x = c(uf, v); if (!(x > 0) || !Number.isFinite(x)) furos.push(`${uf}@${Math.round(v)}`); }
 eq('nenhum valor de causa sem custa calculada', furos, []);
+// atos do oficial (citação + mandado de imissão), somados à entrada
+const at = (uf, v = V) => custasIniciaisImissao(uf, v, 2026).atos;
+eq('BA atos 158,06 + 238,38', at('BA'), 396.44);
+eq('BA total = guia + atos', custasIniciaisImissao('BA', V, 2026).valor, 4789.6);
+eq('MA atos 1% + diligência', at('MA'), 712.01);
+eq('MA atos no teto', at('MA', 300000), 1315.33);
+eq('DF atos 24,30 + teto 110,19', at('DF'), 134.49);
+eq('PE sem custa de oficial', [at('PE'), custasIniciaisImissao('PE', V, 2026).atosOrigem], [0, 'tabela']);
+eq('UF sem atos cadastrados avisa', custasIniciaisImissao('GO', V, 2026).atosOrigem, 'sem_tabela');
+eq('BA no cálculo da projeção soma tudo', r({ origem: 'venda_direta', ocupacao: '' }), 4789.6);
 eq('RO: metade diferida', custasIniciaisImissao('RO', V, 2026).diferido, 637.15);
 eq('ano antigo vira desatualizada', custasIniciaisImissao('BA', V, 2027).desatualizada, true);
 
@@ -37,16 +47,16 @@ const semTab = calcularMetricasCenario({ ...base, estado: 'XX', origem: 'extraju
 eq('UF sem tabela → 0, origem sem_tabela', [semTab.custasImissao, semTab.custasImissaoOrigem], [0, 'sem_tabela']);
 
 // quando se aplica
-eq('extrajudicial ocupado', r({ origem: 'extrajudicial', ocupacao: 'Ocupado' }), 4393.16);
-eq('venda online', r({ origem: 'venda_online' }), 4393.16);
+eq('extrajudicial ocupado', r({ origem: 'extrajudicial', ocupacao: 'Ocupado' }), 4789.6);
+eq('venda online', r({ origem: 'venda_online' }), 4789.6);
 eq('anúncio diz desocupado → 0', r({ origem: 'extrajudicial', ocupacao: 'Desocupado' }), 0);
 eq('judicial → 0 (posse no próprio processo)', r({ origem: 'judicial', ocupacao: 'Ocupado' }), 0);
 eq('sem modalidade → 0 (não inventa)', r({}), 0);
 eq('override manual 2%', r({ origem: 'extrajudicial', custasImissaoPercentual: 2 }), 1274.3);
 eq('override manual 0 desliga', r({ origem: 'extrajudicial', custasImissaoPercentual: 0 }), 0);
 const com = calcularMetricasCenario({ ...base, origem: 'extrajudicial' }, V, true), sem = calcularMetricasCenario({ ...base, origem: 'judicial' }, V, true);
-eq('entra no capital mobilizado', Math.round((com.capitalMobilizado - sem.capitalMobilizado) * 100) / 100, 4393.16);
-eq('financiado também soma', Math.round(calcularMetricasCenario({ ...base, origem: 'extrajudicial', sinalPercentual: 5, prazoMeses: 360, cetAnual: 12 }, V, false).custasImissao * 100) / 100, 4393.16);
+eq('entra no capital mobilizado', Math.round((com.capitalMobilizado - sem.capitalMobilizado) * 100) / 100, 4789.6);
+eq('financiado também soma', Math.round(calcularMetricasCenario({ ...base, origem: 'extrajudicial', sinalPercentual: 5, prazoMeses: 360, cetAnual: 12 }, V, false).custasImissao * 100) / 100, 4789.6);
 eq('teto de lance cai quando há custas', calcularTetoLance({ ...base, origem: 'extrajudicial' }, true, 30, 120000) < calcularTetoLance({ ...base, origem: 'judicial' }, true, 30, 120000), true);
 eq('exigeAcaoImissao lê modalidade também', exigeAcaoImissao({ modalidade: 'venda_direta' }), true);
 console.log(`custas-imissao-posse: ${ok} ok, ${falhas} falha(s)`);

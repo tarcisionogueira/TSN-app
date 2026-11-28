@@ -4378,7 +4378,7 @@ export default function Analise() {
             Number(metricas?.custasImissao) > 0
               ? ['Custas da ação de imissão de posse', Number(metricas.custasImissao), metricas.custasImissaoOrigem === 'manual' ? 'valor informado manualmente'
                   : `tabela de custas do TJ${d.estado || ''}${metricas.custasImissaoAno ? ` ${metricas.custasImissaoAno}` : ''}${metricas.custasImissaoDesatualizada ? ' — reajuste anual a conferir' : ''}`
-                    + (Number(metricas.custasImissaoAtos) > 0 ? `: ${fmt(metricas.custasImissaoEntrada)} na entrada + ${fmt(metricas.custasImissaoAtos)} de citação e mandado de imissão pelo oficial` : metricas.custasImissaoAtosOrigem === 'sem_tabela' ? ' (só a entrada; diligências do oficial de justiça não incluídas)' : '')
+                    + (Number(metricas.custasImissaoAtos) > 0 ? `: ${fmt(metricas.custasImissaoEntrada)} na entrada + ${fmt(metricas.custasImissaoAtos)} de citação e mandado de imissão pelo oficial${metricas.custasImissaoAtosParcial ? ' (parte das diligências não localizada)' : ''}` : metricas.custasImissaoAtosOrigem === 'sem_tabela' ? ' (só a entrada; diligências do oficial de justiça não incluídas)' : '')
                     + `${Number(metricas.custasImissaoDiferido) > 0 ? ` · ${fmt(metricas.custasImissaoDiferido)} só após a audiência de conciliação sem acordo` : ''} (imóvel ocupado ou sem informação)`]
               : metricas?.custasImissaoOrigem === 'sem_tabela'
                 ? ['Custas da ação de imissão de posse', null, `imóvel ocupado ou sem informação: a ação tem custo, mas a tabela do TJ${d.estado || ''} ainda não está cadastrada`]

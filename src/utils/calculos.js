@@ -104,6 +104,7 @@ export const calcularMetricasCenario = (inputs, vArremate, isAVista) => {
   const custasImissaoEntrada = ciTrib?.entrada || 0;          // custas iniciais (guia da distribuição)
   const custasImissaoAtos = ciTrib?.atos || 0;                // citação + mandado de imissão pelo oficial
   const custasImissaoAtosOrigem = ciTrib?.atosOrigem || null; // 'sem_tabela' = atos do oficial não incluídos
+  const custasImissaoAtosParcial = !!ciTrib?.atosParcial;
   const custosExtra = taxaLeiloeiro + honorarios + itbiRegistro + taxaAdministrativa + despesasAdm + debitos + manutencao + laudemio + foreiro + custasImissao;
   const custoCarrrego = (iptu + cond) * pVenda;
 
@@ -118,7 +119,7 @@ export const calcularMetricasCenario = (inputs, vArremate, isAVista) => {
     const roi = capitalMobilizado > 0 ? (lucro / capitalMobilizado) * 100 : 0;
     const yieldAnual = capitalMobilizado > 0 ? (vLocacao * 12 / capitalMobilizado) * 100 : 0;
     return {
-      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao, custasImissao, custasImissaoPct, custasImissaoOrigem, custasImissaoFonte, custasImissaoDiferido, custasImissaoDesatualizada, custasImissaoAno, custasImissaoEntrada, custasImissaoAtos, custasImissaoAtosOrigem,
+      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao, custasImissao, custasImissaoPct, custasImissaoOrigem, custasImissaoFonte, custasImissaoDiferido, custasImissaoDesatualizada, custasImissaoAno, custasImissaoEntrada, custasImissaoAtos, custasImissaoAtosOrigem, custasImissaoAtosParcial,
       custoCarrrego, capitalMobilizado, valorRef, comissao, ir, receitaLiquida, lucro, roi,
       valorSinal: valorPago, valorPago, descontoAVista: vArremate - valorPago, parcelasPagas: 0, saldoDevedor: 0, parcelaMedia: 0,
       yieldMensal: capitalMobilizado > 0 ? (vLocacao / capitalMobilizado) * 100 : 0, yieldAnual,
@@ -146,7 +147,7 @@ export const calcularMetricasCenario = (inputs, vArremate, isAVista) => {
     const roe = capitalMobilizado > 0 ? (lucro / capitalMobilizado) * 100 : 0;
     const yieldAnual = capitalMobilizado > 0 ? (vLocacao * 12 / capitalMobilizado) * 100 : 0;
     return {
-      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao, custasImissao, custasImissaoPct, custasImissaoOrigem, custasImissaoFonte, custasImissaoDiferido, custasImissaoDesatualizada, custasImissaoAno, custasImissaoEntrada, custasImissaoAtos, custasImissaoAtosOrigem,
+      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao, custasImissao, custasImissaoPct, custasImissaoOrigem, custasImissaoFonte, custasImissaoDiferido, custasImissaoDesatualizada, custasImissaoAno, custasImissaoEntrada, custasImissaoAtos, custasImissaoAtosOrigem, custasImissaoAtosParcial,
       custoCarrrego, capitalMobilizado, valorRef, comissao, ir, receitaLiquida, lucro, roi: roe,
       valorSinal, parcelasPagas, saldoDevedor, parcelaMedia, tabela,
       yieldMensal: capitalMobilizado > 0 ? (vLocacao / capitalMobilizado) * 100 : 0, yieldAnual,

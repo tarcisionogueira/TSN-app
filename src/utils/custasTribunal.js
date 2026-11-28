@@ -248,7 +248,49 @@ function valorComponente(c, causa) {
 // Mesma regra do dado: só valor lido na tabela oficial, com trecho. Citação que a ENTRADA já cobre (ex.: MA, SP, RJ,
 // GO, AC) não entra de novo aqui. Percentual incide sobre o valor da causa (= valor de aquisição).
 export const ATOS_OFICIAL_UF = {
-  // preenchido a partir das tabelas oficiais (ver commit)
+  // `parcial: true` = parte dos atos não foi localizada na fonte (a tela avisa).
+  AC: { ano: 2026, confianca: 'alta', fonte: 'https://webdev.tjac.jus.br/wp-content/uploads/2026/01/Tabela-de-Custas-Judiciais-2026.pdf',
+    trecho: 'Tabela K II: imissão na posse, por mandado, R$ 168,40 (citação já coberta pela taxa judiciária, comunicação postal)',
+    componentes: [{ tipo: 'fixo', valor: 168.4 }] },
+  AP: { ano: 2025, confianca: 'media', parcial: true, fonte: 'https://www.tjap.jus.br/portal/images/stories/legislacao/leis/LEI_N_3.285.2025___Lei_de_taxa_judiciaria_e_custas_judiciais.pdf',
+    trecho: 'Lei 3.285/2025 Tabela IV-C: imissão na posse de imóvel 1% do valor venal ou estimado, mín. R$ 500, máx. R$ 2.000 (citação pelo oficial não localizada)',
+    componentes: [{ tipo: 'percentual', percentual: 1, piso: 500, teto: 2000 }] },
+  BA: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjba.jus.br/portal/wp-content/uploads/2025/12/TABELA-DE-CUSTAS-TJBA-2026-C-DECRETO.pdf',
+    trecho: 'Atos dos oficiais: VII citação por ato R$ 158,06 (a guia inicial só cobre comunicação eletrônica) + VIII imissão na posse por mandado R$ 238,38',
+    componentes: [{ tipo: 'fixo', valor: 158.06 }, { tipo: 'fixo', valor: 238.38 }] },
+  CE: { ano: 2026, confianca: 'alta', fonte: 'https://portal.tjce.jus.br/uploads/2025/12/TABELA-DE-CUSTAS-2025-Receitas-Judiciais-original-7.pdf',
+    trecho: 'Tabela III IX: diligência de oficial em Fortaleza ou sede de comarca R$ 66,14 por diligência (citação + imissão = 2)',
+    componentes: [{ tipo: 'fixo', valor: 66.14 }, { tipo: 'fixo', valor: 66.14 }] },
+  DF: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjdft.jus.br/servicos/custas-judiciais/saiba-sobre/tabelas-de-custas/tabela-h-dos-oficiais-de-justica',
+    trecho: 'Tabela H 2026: I citação por pessoa R$ 24,30 (Plano Piloto; fora R$ 29,01) + II imissão de posse 1% do valor da causa, mín. R$ 24,30, máx. R$ 110,19',
+    componentes: [{ tipo: 'fixo', valor: 24.3 }, { tipo: 'percentual', percentual: 1, piso: 24.3, teto: 110.19 }] },
+  MA: { ano: 2026, confianca: 'alta', fonte: 'https://novogerenciador.tjma.jus.br/storage/arquivos/ferj/resol_gp_1442025_tabela_de_custas_2026_18_12_2025_13_46_39.pdf',
+    trecho: 'Res-GP 144/2025 3.15: imissão de posse 1% do valor da causa (mín. 64,16, máx. 1.240,47) "além da diligência" (3.14, R$ 74,86); a citação já está na entrada',
+    componentes: [{ tipo: 'percentual', percentual: 1, piso: 64.16, teto: 1240.47 }, { tipo: 'fixo', valor: 74.86 }] },
+  MG: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjmg.jus.br/portal-tjmg/processos/custas-emolumentos/tabela-de-custas-e-taxa-judiciaria-1-instancia-2026.htm',
+    trecho: 'Tabela D 2026 (por endereço): mandado em área urbana R$ 37,06 (citação) + imissão de posse R$ 148,34',
+    componentes: [{ tipo: 'fixo', valor: 37.06 }, { tipo: 'fixo', valor: 148.34 }] },
+  PE: { ano: 2026, confianca: 'media', fonte: 'https://portal.tjpe.jus.br/servicos/emissao-de-darj/sicajud-perguntas-frequentes',
+    trecho: 'FAQ SICAJUD/TJPE: "A legislação pernambucana não prevê custas para Oficial de Justiça" (Ato 1555/2025 sem item de diligência)',
+    componentes: [{ tipo: 'fixo', valor: 0 }] },
+  PI: { ano: 2026, confianca: 'media', fonte: 'https://www.tjpi.jus.br/cobjud/modules/cobjud/TabelasDeCobrancas.fpg',
+    trecho: 'COBJUD código 18: oficial de justiça por diligência R$ 41,43 (citação + imissão = 2; não há item próprio de imissão)',
+    componentes: [{ tipo: 'fixo', valor: 41.43 }, { tipo: 'fixo', valor: 41.43 }] },
+  PR: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjpr.jus.br/documents/d/fundos-especiais/anexo380670_79605',
+    trecho: 'Lei 22.956/2025 Tabela XI (condução incluída): 1 citação R$ 108,63 + 4 verificação de imissão de posse R$ 217,26',
+    componentes: [{ tipo: 'fixo', valor: 108.63 }, { tipo: 'fixo', valor: 217.26 }] },
+  RJ: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjrj.jus.br/documents/d/cgj/portaria_cgj_n_517-2026',
+    trecho: 'Portaria CGJ 517/2026 Tabela 03 I.2: diligência de imissão de posse por endereço R$ 126,29 (citação postal já na entrada)',
+    componentes: [{ tipo: 'fixo', valor: 126.29 }] },
+  SE: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjse.jus.br/tjnet/publicacoes/visualizar_publicacao.wsp?tmp.idPublicacao=91652',
+    trecho: 'Res. TJSE 5/2026 XIII: a) citação pela Central de Mandados R$ 38,90 + d) imissão de posse R$ 116,68',
+    componentes: [{ tipo: 'fixo', valor: 38.9 }, { tipo: 'fixo', valor: 116.68 }] },
+  SP: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjsp.jus.br/IndicesTaxasJudiciarias/DespesasProcessuais/DiligenciaOficiaisJustica',
+    trecho: 'Diligência de oficial com deslocamento: 3 UFESP = R$ 115,26 por diligência (imissão; a citação postal já está na entrada)',
+    componentes: [{ tipo: 'fixo', valor: 115.26 }] },
+  TO: { ano: 2023, confianca: 'media', parcial: true, fonte: 'https://www.al.to.leg.br/arquivo/68054',
+    trecho: 'Lei 4.240/2023 Tabela VIII: 66 citação pessoal R$ 50,00 + 74 imissão de posse (causas a partir de R$ 20 mil) R$ 325,00 — nominais de 2023, sem a locomoção do oficial (provimento não localizado)',
+    componentes: [{ tipo: 'fixo', valor: 50 }, { tipo: 'fixo', valor: 325 }] },
 };
 
 function somar(componentes, causa) {
@@ -278,7 +320,7 @@ export function custasIniciaisImissao(uf, valorCausa, anoReferencia = new Date()
   const atos = atosRegra ? somar(atosRegra.componentes, causa).valor : 0;
   return {
     valor: r2(ent.valor + atos), entrada: ent.valor, atos, diferido: ent.diferido, origem: 'tabela',
-    atosOrigem: atosRegra ? 'tabela' : 'sem_tabela', atosFonte: atosRegra?.fonte || null,
+    atosOrigem: atosRegra ? 'tabela' : 'sem_tabela', atosFonte: atosRegra?.fonte || null, atosParcial: !!atosRegra?.parcial,
     uf: sigla, fonte: regra.fonte, ano: regra.ano,
     desatualizada: regra.ano < anoReferencia || (atosRegra ? atosRegra.ano < anoReferencia : false), confianca: regra.confianca,
   };
