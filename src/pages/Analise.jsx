@@ -4373,10 +4373,14 @@ export default function Analise() {
             ['Débitos conhecidos (IPTU/condomínio)', Number(d.debitosAssumidos) > 0 ? (Number(metricas?.debitos) || Number(d.debitosAssumidos)) : null, Number(d.debitosAssumidos) > 0 ? 'por conta do arrematante' : 'só a leitura do edital/matrícula diz'],
             ['Reforma', Number(d.manutencaoEstimada) > 0 ? (Number(metricas?.manutencao) || Number(d.manutencaoEstimada)) : null, Number(d.manutencaoEstimada) > 0 ? 'estimativa deste relatório' : null],
             // 28/11: fora do leilão judicial, imóvel ocupado (ou sem informação) exige AÇÃO de imissão de posse — custas
-            // ≈ 1% do valor de aquisição (calculos.js → exigeAcaoImissao). No judicial, a posse sai no próprio processo.
+            // pela tabela do tribunal do estado (calculos.js → custasTribunal.js). No judicial, a posse sai no próprio processo.
+            // UF sem tabela confirmada: a linha aparece SEM valor (vira "a confirmar"), nunca com estimativa.
             Number(metricas?.custasImissao) > 0
-              ? ['Custas da ação de imissão de posse', Number(metricas.custasImissao), metricas.custasImissaoOrigem === 'tabela' ? `tabela de custas do TJ${d.estado || ''} (imóvel ocupado ou sem informação)` : metricas.custasImissaoOrigem === 'manual' ? 'valor informado manualmente' : `estimativa de ${pctTxt(metricas.custasImissaoPct)}% — tabela do tribunal deste estado ainda não cadastrada`]
-              : ['Desocupação', null, 'depende de quem ocupa o imóvel'],
+              ? ['Custas da ação de imissão de posse', Number(metricas.custasImissao), metricas.custasImissaoOrigem === 'manual' ? 'valor informado manualmente'
+                  : `tabela de custas do TJ${d.estado || ''}${metricas.custasImissaoAno ? ` ${metricas.custasImissaoAno}` : ''}${metricas.custasImissaoDesatualizada ? ' — reajuste anual a conferir' : ''}${Number(metricas.custasImissaoDiferido) > 0 ? ` · ${fmt(metricas.custasImissaoDiferido)} só após a audiência de conciliação sem acordo` : ''} (imóvel ocupado ou sem informação)`]
+              : metricas?.custasImissaoOrigem === 'sem_tabela'
+                ? ['Custas da ação de imissão de posse', null, `imóvel ocupado ou sem informação: a ação tem custo, mas a tabela do TJ${d.estado || ''} ainda não está cadastrada`]
+                : ['Desocupação', null, 'depende de quem ocupa o imóvel'],
           ].filter(Boolean);
           const conhecidos = linhas.filter(([, v]) => v != null && v > 0);
           const total = conhecidos.reduce((a, [, v]) => a + v, 0);
@@ -5419,7 +5423,7 @@ export default function Analise() {
                     d.taxaAdministrativaPercentual>0 && ['Taxa Administrativa', metricas.taxaAdministrativa, metricasTeto.taxaAdministrativa],
                     d.despesasAdministrativas>0 && ['Despesas Administrativas', metricas.despesasAdm, metricasTeto.despesasAdm],
                     ['ITBI + Registro', metricas.itbiRegistro, metricasTeto.itbiRegistro],
-                    metricas.custasImissao>0 && [`Custas da imissão de posse (${metricas.custasImissaoOrigem === 'tabela' ? `tabela TJ${d.estado || ''}` : 'estimado'})`, metricas.custasImissao, metricasTeto.custasImissao],
+                    metricas.custasImissao>0 && [`Custas da imissão de posse (${metricas.custasImissaoOrigem === 'manual' ? 'informado' : `tabela TJ${d.estado || ''}${metricas.custasImissaoAno ? ` ${metricas.custasImissaoAno}` : ''}`})`, metricas.custasImissao, metricasTeto.custasImissao],
                     d.laudemio>0 && ['Laudêmio', metricas.laudemio, metricasTeto.laudemio],
                     d.foreiro>0 && ['Foreiro', metricas.foreiro, metricasTeto.foreiro],
                     d.debitosAssumidos>0 && ['Débitos Assumidos', metricas.debitos, metricasTeto.debitos],

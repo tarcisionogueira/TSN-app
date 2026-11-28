@@ -2,51 +2,195 @@
 // segue uma tabela do tribunal — busque esses valores para trazer projeções assertivas").
 //
 // Fora do leilão judicial, o comprador de imóvel ocupado precisa ajuizar ação de imissão de posse; o valor da causa é o
-// valor da aquisição (devolutiva do advogado parceiro, caso real no TJBA). O custo de ENTRADA (taxa judiciária + custas
-// de distribuição + verbas obrigatórias da inicial) segue a lei de custas de cada estado — cada UF tem a sua tabela.
+// valor da aquisição (devolutiva do advogado parceiro). O custo de ENTRADA (taxa judiciária + custas de distribuição/
+// escrivão + verbas obrigatórias da inicial) segue a lei de custas de cada estado — cada UF tem a sua tabela.
 //
-// Cada UF só entra aqui com FONTE OFICIAL (lei estadual / tabela do tribunal) e vigência. UF sem tabela confirmada cai
-// na estimativa de 1% do valor da causa (média informada pelo advogado), marcada como `estimado` para a tela e o
-// parecer dizerem isso — número estimado não pode sair com cara de valor do tribunal.
+// REGRAS DO DADO (não afrouxe):
+//  - Cada UF só entra com FONTE OFICIAL lida (lei estadual / tabela do tribunal), o TRECHO que sustenta a regra e o ANO.
+//  - UF sem tabela confirmada NÃO recebe estimativa (o dono, 28/11: "o 1% é outra coisa" — 1% é a taxa de ocupação
+//    mensal cobrada do ocupante, não custa). Sai `origem: 'sem_tabela'` e valor 0, e a tela/parecer dizem por extenso
+//    que o custo existe e não foi incluído. Número inventado com cara de tribunal é pior que lacuna declarada.
+//  - As tabelas são reajustadas TODO ANO. `ano` < ano corrente = "reajuste a conferir" (a tela avisa; a tarefa
+//    agendada de janeiro relê as fontes). Validação real: guia DAJE do TJBA de 27/11/2026, causa R$ 63.714,85 →
+//    R$ 4.393,16 (a regra abaixo reproduz centavo por centavo — scripts/testes/custas-imissao-posse.mjs).
 //
-// Formato de cada regra:
-//   { regime: 'percentual', percentual, piso, teto, fixos }      → max(piso, min(teto, causa × %)) + fixos
-//   { regime: 'faixas', faixas: [{ ate, valor?, percentual? }], fixos } → valor da 1ª faixa com causa ≤ ate (ate null = última)
-//   fonte: URL oficial · vigencia: ano/ato · confianca: 'alta' | 'media'
-export const CUSTAS_ESTIMADA_PCT = 1;
+// Uma regra = soma de COMPONENTES (cada um com piso/teto próprios, como na lei):
+//   { tipo: 'percentual', percentual, piso?, teto? }              → clamp(causa × %)
+//   { tipo: 'faixas', faixas: [{ ate, valor? | percentual? }] }   → valor (ou % da causa INTEIRA) da 1ª faixa com causa ≤ ate
+//   { tipo: 'progressiva', faixas: [{ ate, valor? | percentual? }], piso?, teto? } → marginal: cada % só sobre o que excede
+//   { tipo: 'fixo', valor }
+//   `diferida: 0.5` = metade é recolhida só depois da audiência de conciliação sem acordo (RO, AC). Entra no total —
+//   o ocupante de imóvel retomado raramente faz acordo — e a parte diferida sai separada no retorno.
 
 export const CUSTAS_INICIAIS_UF = {
-  // preenchido com as tabelas oficiais pesquisadas (ver commit) — UF ausente = estimativa de 1%
+  AC: {
+    ano: 2026, confianca: 'media',
+    fonte: 'https://webdev.tjac.jus.br/wp-content/uploads/2026/01/Tabela-de-Custas-Judiciais-2026.pdf',
+    trecho: 'Lei 1.422 art. 9º I (red. Lei 3.517/2019): 1,5% na distribuição + 1,5% até 5 dias após a 1ª audiência sem acordo; Tabela L: mínimo R$ 206,20, máximo R$ 54.989,60',
+    componentes: [{ tipo: 'percentual', percentual: 3, piso: 206.20, teto: 54989.60, diferida: 0.5 }],
+  },
+  AL: {
+    ano: 2025, confianca: 'media',
+    fonte: 'https://diario.imprensaoficial.al.gov.br/apinova/api/editions/viewPdf/50793',
+    trecho: 'Lei 9.567/2025, Anexo Único I (custas por faixa) + art. 393 da Lei 4.418/1982: taxa de 2% do valor da causa, limitada a R$ 34.415,73. Valores nominais da lei; a correção anual do TJAL (INPC) de 2026 não foi localizada',
+    componentes: [
+      { tipo: 'faixas', faixas: [{ ate: 1500, valor: 343.16 }, { ate: 3000, valor: 353.87 }, { ate: 6000, valor: 686.32 }, { ate: 10000, valor: 1029.46 }, { ate: 20000, valor: 1372.62 }, { ate: 30000, valor: 1715.79 }, { ate: 40000, valor: 2230.52 }, { ate: 50000, valor: 2745.25 }, { ate: 100000, valor: 3431.57 }, { ate: 150000, valor: 5147.36 }, { ate: 200000, valor: 6863.15 }, { ate: 300000, valor: 8578.93 }, { ate: 400000, valor: 10294.72 }, { ate: 500000, valor: 12010.50 }, { ate: 600000, valor: 13726.29 }, { ate: 700000, valor: 15442.08 }, { ate: 800000, valor: 17157.86 }, { ate: 900000, valor: 18873.65 }, { ate: 1000000, valor: 20589.44 }, { ate: 1500000, valor: 24021.01 }, { ate: 2000000, valor: 27452.58 }, { ate: null, valor: 34315.73 }] },
+      { tipo: 'percentual', percentual: 2, teto: 34415.73 },
+    ],
+  },
+  BA: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://www.tjba.jus.br/portal/wp-content/uploads/2025/12/TABELA-DE-CUSTAS-TJBA-2026-C-DECRETO.pdf',
+    trecho: 'Tabela I, item I (causas em geral), Decreto Judiciário 1075/2025 — conferido com guia DAJE real (ato 32136): causa 63.714,85 → 4.393,16',
+    componentes: [{ tipo: 'faixas', faixas: [{ ate: 1500, valor: 211.02 }, { ate: 2500, valor: 363.98 }, { ate: 4000, valor: 567.78 }, { ate: 6000, valor: 844.40 }, { ate: 8000, valor: 1091.94 }, { ate: 11000, valor: 1310.32 }, { ate: 15000, valor: 1601.54 }, { ate: 19000, valor: 1892.70 }, { ate: 23000, valor: 2183.88 }, { ate: 28000, valor: 2475.06 }, { ate: 35000, valor: 2728.22 }, { ate: 45000, valor: 3288.56 }, { ate: 60000, valor: 3737.94 }, { ate: 70000, valor: 4393.16 }, { ate: 90000, valor: 5583.30 }, { ate: 120000, valor: 6784.46 }, { ate: 160000, valor: 8296.52 }, { ate: 210000, valor: 9227.06 }, { ate: 260000, valor: 10555.62 }, { ate: 350000, valor: 13558.50 }, { ate: 450000, valor: 16378.34 }, { ate: 550000, valor: 17361.06 }, { ate: 650000, valor: 18402.72 }, { ate: null, valor: 19506.88 }] }],
+  },
+  CE: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://portal.tjce.jus.br/uploads/2025/12/TABELA-DE-CUSTAS-2025-Receitas-Judiciais-original-7.pdf',
+    trecho: 'Tabela I (feitos cíveis, por valor da causa), coluna TOTAL GERAL, vigência 02/01/2026',
+    componentes: [{ tipo: 'faixas', faixas: [{ ate: 50, valor: 64.65 }, { ate: 100, valor: 129.16 }, { ate: 400, valor: 290.79 }, { ate: 800, valor: 452.42 }, { ate: 1600, valor: 648.70 }, { ate: 3200, valor: 930.19 }, { ate: 6400, valor: 1333.95 }, { ate: 12800, valor: 1912.72 }, { ate: 25600, valor: 2450.85 }, { ate: 51200, valor: 3933.04 }, { ate: 102400, valor: 5639.76 }, { ate: 409600, valor: 8087.23 }, { ate: 1000000, valor: 10135.45 }, { ate: null, valor: 12640.31 }] }],
+  },
+  ES: {
+    ano: 2026, confianca: 'media',
+    fonte: 'https://www.tjes.jus.br/corregedoria/?p=46655',
+    trecho: 'Ofício Circular CGJES 2026: custas de 2,5% para distribuições a partir de 18/03/2026 (3% a partir de 01/01/2027); mínimo 135 VRTE, máximo 20.000 VRTE (Lei 12.861/2026); VRTE 2026 = R$ 4,9383',
+    componentes: [{ tipo: 'percentual', percentual: 2.5, piso: 666.67, teto: 98766.00 }],
+  },
+  GO: {
+    ano: 2026, confianca: 'media',
+    fonte: 'https://docs.tjgo.jus.br/consultas/taxasindicadores/2026/Taxa_Judiciaria_Judicial_2026.pdf',
+    trecho: 'Taxa judiciária 0,5% até R$ 119.085,00, 1% sobre o que exceder, 1,75% sobre o que exceder R$ 595.227,15 (mín. 100,87, máx. 146.383,54) + Provimento Conjunto 179/2025 Tabela II item 5 (escrivão, por faixa) + distribuidor 49,36, contador 123,41, porteiro 35,27 e postagem de citação 29,68',
+    componentes: [
+      { tipo: 'progressiva', faixas: [{ ate: 119085, percentual: 0.5 }, { ate: 595227.15, percentual: 1 }, { ate: null, percentual: 1.75 }], piso: 100.87, teto: 146383.54 },
+      { tipo: 'faixas', faixas: [{ ate: 2000, valor: 493.62 }, { ate: 4000, valor: 720.01 }, { ate: 8000, valor: 983.52 }, { ate: 12000, valor: 1137.54 }, { ate: 16000, valor: 1326.81 }, { ate: 20000, valor: 1440.02 }, { ate: 30000, valor: 1621.88 }, { ate: 40000, valor: 1703.53 }, { ate: 80000, valor: 3028.49 }, { ate: 150000, valor: 5680.28 }, { ate: 300000, valor: 8712.50 }, { ate: 500000, valor: 11703.88 }, { ate: 800000, valor: 14697.13 }, { ate: null, valor: 19546.05 }] },
+      { tipo: 'fixo', valor: 237.72 },
+    ],
+  },
+  MA: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://novogerenciador.tjma.jus.br/storage/arquivos/ferj/resol_gp_1442025_tabela_de_custas_2026_18_12_2025_13_46_39.pdf',
+    trecho: 'Res-GP 144/2025, Tabela I (1º grau cível): 3% do valor da causa, mín. R$ 187,14, máx. R$ 16.254,41 + distribuição R$ 6,42 + diligência de citação R$ 74,86',
+    componentes: [{ tipo: 'percentual', percentual: 3, piso: 187.14, teto: 16254.41 }, { tipo: 'fixo', valor: 81.28 }],
+  },
+  MG: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://tjmg.jus.br/portal-tjmg/processos/custas-emolumentos/tabela-de-custas-e-taxa-judiciaria-1-instancia-2026.htm',
+    trecho: 'Grupo 1 (Vara Cível), coluna TOTAL A RECOLHER (custas Tabela A + taxa judiciária), validade 2026',
+    componentes: [{ tipo: 'faixas', faixas: [{ ate: 46356.26, valor: 631.10 }, { ate: 60724.47, valor: 770.06 }, { ate: 81122.29, valor: 1100.08 }, { ate: 139068.82, valor: 1655.91 }, { ate: 242909.46, valor: 1980.15 }, { ate: 463562.84, valor: 3149.71 }, { ate: 566472.24, valor: 3612.90 }, { ate: 927125.69, valor: 6090.97 }, { ate: 1213609.36, valor: 6785.76 }, { ate: 2317814.22, valor: 10468.14 }, { ate: 2427676.12, valor: 11394.52 }, { ate: 4045976.33, valor: 16026.44 }, { ate: null, valor: 20640.99 }] }],
+  },
+  PE: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://portal.tjpe.jus.br/documents/d/portal/ato-1555-tx-judiciais-dj390-2025-pdf',
+    trecho: 'Lei 17.116/2020 (Ato TJPE 1555/2025): taxa judiciária 1% (mín. 44,54, máx. 44.266,44) + custas processuais 1% (mín. 214,06, máx. 44.266,44), ambas antes da distribuição',
+    componentes: [{ tipo: 'percentual', percentual: 1, piso: 44.54, teto: 44266.44 }, { tipo: 'percentual', percentual: 1, piso: 214.06, teto: 44266.44 }],
+  },
+  PI: {
+    ano: 2026, confianca: 'media',
+    fonte: 'https://www.tjpi.jus.br/cobjud/modules/cobjud/TabelasDeCobrancas.fpg',
+    trecho: 'COBJUD/TJPI, Tabela I, código 01 "Causas em geral" (valor único com Cartório/FERMOJUPI/MP/FEAD), lida em 28/11/2026 — arquivo listado tabela_2026-01',
+    componentes: [{ tipo: 'faixas', faixas: [{ ate: 1492.11, valor: 298.27 }, { ate: 2238.15, valor: 417.67 }, { ate: 2984.19, valor: 537.01 }, { ate: 4476.31, valor: 656.37 }, { ate: 7460.53, valor: 820.49 }, { ate: 8952.60, valor: 984.65 }, { ate: 10444.72, valor: 1148.77 }, { ate: 11936.82, valor: 1312.91 }, { ate: 13428.92, valor: 1477.03 }, { ate: 14921.02, valor: 1641.17 }, { ate: 19397.34, valor: 1805.29 }, { ate: 23873.67, valor: 2073.88 }, { ate: 29842.08, valor: 2342.45 }, { ate: 37302.60, valor: 2611.06 }, { ate: 44763.12, valor: 2879.62 }, { ate: 59684.17, valor: 3416.77 }, { ate: 74605.19, valor: 4491.07 }, { ate: 89526.26, valor: 5565.40 }, { ate: 104447.29, valor: 6639.69 }, { ate: 149210.43, valor: 7714.03 }, { ate: 186513.03, valor: 9429.97 }, { ate: 373026.04, valor: 11145.86 }, { ate: 746052.14, valor: 12861.81 }, { ate: 1492104.26, valor: 14726.91 }, { ate: null, valor: 16398.06 }] }],
+  },
+  PR: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://www.tjpr.jus.br/documents/d/fundos-especiais/cartilha-custas-do-primeiro-grau-versao-02',
+    trecho: 'Lei 22.956/2025: distribuição R$ 130,00 (Tab. VIII) + custas 1,9% (mín. 497,00, máx. 2.961,00, Tab. II) + taxa judiciária (Decreto Judiciário 657/2025): R$ 46,33 até 5 mil e, sobre o excedente, 0,2% até 50 mil, 0,1% até 100 mil, 0,05% até 200 mil, 0,02% acima; teto 2.318,36',
+    componentes: [
+      { tipo: 'fixo', valor: 130 },
+      { tipo: 'percentual', percentual: 1.9, piso: 497, teto: 2961 },
+      { tipo: 'progressiva', faixas: [{ ate: 5000, valor: 46.33 }, { ate: 50000, percentual: 0.2 }, { ate: 100000, percentual: 0.1 }, { ate: 200000, percentual: 0.05 }, { ate: null, percentual: 0.02 }], teto: 2318.36 },
+    ],
+  },
+  RJ: {
+    ano: 2026, confianca: 'media',
+    fonte: 'https://www.tjrj.jus.br/documents/d/cgj/portaria_cgj_n_517-2026',
+    trecho: 'Portaria CGJ 517/2026: taxa judiciária 3% do pedido (mín. 446,43, máx. 84.326,80; 2% só com tentativa prévia de acordo comprovada) + escrivão 600,07 + citação postal 41,22 + distribuidor 188,94 + FETJ 37,78 + fundos 215,85',
+    componentes: [{ tipo: 'percentual', percentual: 3, piso: 446.43, teto: 84326.80 }, { tipo: 'fixo', valor: 1083.86 }],
+  },
+  RO: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://atos.tjro.jus.br/files/original081656202512186943f0b868f9a.pdf',
+    trecho: 'Provimento CGJ-RO 40/2025, código 1001: 2% do valor da causa, 1% adiado para até 5 dias após a audiência de conciliação sem acordo; mín. 76,55 + 76,55, máx. 38.278,44 + 38.278,44',
+    componentes: [{ tipo: 'percentual', percentual: 2, piso: 153.10, teto: 76556.88, diferida: 0.5 }],
+  },
+  RR: {
+    ano: 2026, confianca: 'media',
+    fonte: 'https://www.legisweb.com.br/legislacao/?id=453718',
+    trecho: 'Lei RR 1.900/2023, Anexo Único: ações cíveis de conhecimento 2%, mín. 5 URP, máx. 500 URP (pessoa física), paga na propositura. URP 2026 ≈ R$ 51,60 (não confirmada no TJRR)',
+    componentes: [{ tipo: 'percentual', percentual: 2, piso: 258, teto: 25800 }],
+  },
+  RS: {
+    ano: 2026, confianca: 'media',
+    fonte: 'https://atendimento.receita.rs.gov.br/quais-as-aliquotas-da-taxa-judiciaria',
+    trecho: 'Lei 14.634/2014 art. 10 I: Taxa Única de Serviços Judiciais 2,5% sobre o valor da ação, mín. 5 URC e máx. 1.000 URC (URC mensal; piso/teto em reais não cadastrados — só afetam causas abaixo de ~R$ 9 mil ou acima de ~R$ 1,8 milhão)',
+    componentes: [{ tipo: 'percentual', percentual: 2.5 }],
+  },
+  SP: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://www.tjsp.jus.br/IndicesTaxasJudiciarias/DespesasProcessuais/TaxaJudiciaria',
+    trecho: 'Lei 11.608/2003: 1,5% sobre o valor da causa na distribuição, mín. 5 e máx. 3.000 UFESP (UFESP 2026 = R$ 38,42) + carta de citação com AR digital R$ 35,75',
+    componentes: [{ tipo: 'percentual', percentual: 1.5, piso: 192.10, teto: 115260 }, { tipo: 'fixo', valor: 35.75 }],
+  },
+  TO: {
+    ano: 2026, confianca: 'media',
+    fonte: 'https://www.al.to.leg.br/arquivos/lei_4240-2023_68054.PDF',
+    trecho: 'Lei 4.240/2023 Tab. II item 19 (procedimento comum): custas 1% (mín. 65, máx. 10.861 — valores de 2023) + Taxa Judiciária (Lei 1.287/2001 art. 89): 1% até 23 mil, 1,5% até 117 mil, 2,5% acima, sobre o valor inteiro, mín. 50, máx. 50.000',
+    componentes: [
+      { tipo: 'percentual', percentual: 1, piso: 65, teto: 10861 },
+      { tipo: 'faixas', faixas: [{ ate: 23000, percentual: 1 }, { ate: 117000, percentual: 1.5 }, { ate: null, percentual: 2.5 }], piso: 50, teto: 50000 },
+    ],
+  },
 };
 
-const r2 = (v) => Math.round(v * 100) / 100;
+const r2 = (v) => Math.round((v + 1e-9) * 100) / 100; // 1e-9: 2404,575 em ponto flutuante vira 2404,5749…
+const limitar = (v, c) => {
+  let x = v;
+  if (Number(c.piso) > 0) x = Math.max(x, Number(c.piso));
+  if (Number(c.teto) > 0) x = Math.min(x, Number(c.teto));
+  return x;
+};
 
-function aplicarRegra(regra, causa) {
-  const fixos = Number(regra.fixos) || 0;
-  if (regra.regime === 'percentual') {
-    let v = causa * (Number(regra.percentual) || 0) / 100;
-    if (Number(regra.piso) > 0) v = Math.max(v, Number(regra.piso));
-    if (Number(regra.teto) > 0) v = Math.min(v, Number(regra.teto));
-    return v + fixos;
+function valorComponente(c, causa) {
+  if (c.tipo === 'fixo') return Number(c.valor) || 0;
+  if (c.tipo === 'percentual') return limitar(causa * (Number(c.percentual) || 0) / 100, c);
+  if (c.tipo === 'faixas') {
+    const f = c.faixas.find((x) => x.ate == null || causa <= Number(x.ate)) || c.faixas[c.faixas.length - 1];
+    return limitar(f.valor != null ? Number(f.valor) : causa * (Number(f.percentual) || 0) / 100, c);
   }
-  if (regra.regime === 'faixas' && Array.isArray(regra.faixas) && regra.faixas.length) {
-    const f = regra.faixas.find((x) => x.ate == null || causa <= Number(x.ate)) || regra.faixas[regra.faixas.length - 1];
-    const v = f.valor != null ? Number(f.valor) : causa * (Number(f.percentual) || 0) / 100;
-    return v + fixos;
+  if (c.tipo === 'progressiva') {
+    let total = 0; let ini = 0;
+    for (const f of c.faixas) {
+      const fim = f.ate == null ? causa : Math.min(causa, Number(f.ate));
+      if (fim > ini) total += f.valor != null ? Number(f.valor) : (fim - ini) * (Number(f.percentual) || 0) / 100;
+      if (f.ate == null || causa <= Number(f.ate)) break;
+      ini = Number(f.ate);
+    }
+    return limitar(total, c);
   }
-  return null;
+  return 0;
 }
 
 /**
  * Custas iniciais da ação de imissão de posse para uma causa de `valorCausa` reais no tribunal da `uf`.
- * Devolve { valor, origem: 'tabela' | 'estimado', uf, fonte, vigencia }.
+ * Devolve { valor, diferido, origem: 'tabela' | 'sem_tabela', uf, fonte, ano, desatualizada, confianca }.
+ * `diferido` = parte do `valor` recolhida só após a audiência sem acordo (já somada em `valor`).
  */
-export function custasIniciaisImissao(uf, valorCausa) {
+export function custasIniciaisImissao(uf, valorCausa, anoReferencia = new Date().getFullYear()) {
   const causa = Number(valorCausa) || 0;
-  const sigla = String(uf || '').trim().toUpperCase();
-  if (causa <= 0) return { valor: 0, origem: 'estimado', uf: sigla || null, fonte: null, vigencia: null };
-  const regra = CUSTAS_INICIAIS_UF[sigla];
-  const v = regra ? aplicarRegra(regra, causa) : null;
-  if (v != null && v > 0) return { valor: r2(v), origem: 'tabela', uf: sigla, fonte: regra.fonte || null, vigencia: regra.vigencia || null };
-  return { valor: r2(causa * CUSTAS_ESTIMADA_PCT / 100), origem: 'estimado', uf: sigla || null, fonte: null, vigencia: null };
+  const sigla = String(uf || '').trim().toUpperCase() || null;
+  const regra = sigla ? CUSTAS_INICIAIS_UF[sigla] : null;
+  if (!regra || causa <= 0) {
+    return { valor: 0, diferido: 0, origem: regra ? 'tabela' : 'sem_tabela', uf: sigla, fonte: regra?.fonte || null, ano: regra?.ano || null, desatualizada: false, confianca: regra?.confianca || null };
+  }
+  let valor = 0; let diferido = 0;
+  for (const c of regra.componentes) {
+    const v = r2(valorComponente(c, causa)); // cada guia/parcela é arredondada ao centavo
+    valor += v;
+    if (Number(c.diferida) > 0) diferido += v * Number(c.diferida);
+  }
+  return {
+    valor: r2(valor), diferido: r2(diferido), origem: 'tabela', uf: sigla, fonte: regra.fonte, ano: regra.ano,
+    desatualizada: regra.ano < anoReferencia, confianca: regra.confianca,
+  };
 }
+
+export const UFS_COM_TABELA = Object.keys(CUSTAS_INICIAIS_UF);

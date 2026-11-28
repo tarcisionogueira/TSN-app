@@ -266,7 +266,7 @@ ${(() => {
       ['Honorários Jurídicos (10%)', m.honorarios, mt.honorarios],
       [`Taxa Leiloeiro (${fmtPct(d.taxaLeiloeiroPercentual)})`, m.taxaLeiloeiro, mt.taxaLeiloeiro],
       [`ITBI + Registro (${fmtPct(d.itbiPercentual)})`, m.itbiRegistro, mt.itbiRegistro],
-      ...(m.custasImissao>0?[[`Custas da imissão de posse (${m.custasImissaoOrigem === 'tabela' ? `tabela TJ${d.estado || ''}` : 'estimado'})`, m.custasImissao, mt.custasImissao]]:[]),
+      ...(m.custasImissao>0?[[`Custas da imissão de posse (${m.custasImissaoOrigem === 'manual' ? 'informado' : `tabela TJ${d.estado || ''}${m.custasImissaoAno ? ` ${m.custasImissaoAno}` : ''}`})`, m.custasImissao, mt.custasImissao]]:[]),
       ...(d.laudemio>0?[['Laudêmio', m.laudemio, mt.laudemio]]:[]),
       ...(d.foreiro>0?[['Foreiro', m.foreiro, mt.foreiro]]:[]),
       ...(d.debitosAssumidos>0?[['Débitos Assumidos', m.debitos, mt.debitos]]:[]),

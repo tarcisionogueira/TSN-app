@@ -4156,6 +4156,7 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
           // 28/11: custas da imissão de posse (calculos.js → exigeAcaoImissao) — a tela pode não ter mandado a ocupação/modalidade.
           ocupacao: parecerInputs.d?.ocupacao || imDb?.ocupacao || '',
           origem: parecerInputs.d?.origem || imDb?.modalidade || '',
+          estado: parecerInputs.d?.estado || imDb?.estado || '', // escolhe a tabela de custas do tribunal
           valorLocacao: locacaoCliente > 0 ? locacaoCliente : aluguelServidor,
           _cenario: parecerInputs.cenario, _teto: parecerInputs.teto, _perfil: perfilInvestidor,
           // Débitos/condição/forma de pagamento LIDOS do laudo (não digitados pelo cliente) —
@@ -4222,7 +4223,9 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
         if (cenarioDivergiu) { pInp._cenario = isAVistaParecer ? 'À Vista' : 'Alavancado'; parecerDiag.cenarioDoServidor = pInp._cenario; }
         // 28/11: métricas da tela SEM as custas da imissão de posse num lote que as exige (tela antiga / cache) — recalcula,
         // senão o parecer sai com capital e retorno sem esse custo.
-        const faltaImissao = exigeAcaoImissao(pInp) && pInp.custasImissaoPercentual == null && !(Number(metricasParecer.custasImissao) > 0);
+        // Origem fora das três atuais = métrica de antes das tabelas por tribunal (ex.: 'estimado' de 1%) — refaz também.
+        const faltaImissao = exigeAcaoImissao(pInp) && pInp.custasImissaoPercentual == null
+          && !['tabela', 'sem_tabela'].includes(metricasParecer.custasImissaoOrigem);
         if (faltaImissao) parecerDiag.custasImissaoRecalculadas = true;
         const precisaRecalcular = faltaImissao || (vmServidor > 0 || aluguelEntrouAgora || pagamentoContraditorio || condicoesMudaram || cenarioDivergiu)
           && (vmCliente <= 0
@@ -4276,8 +4279,10 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
         const sysParecer = 'Você é gestor sênior da BidPro Brasil. Redija um parecer MERCADOLÓGICO e de VIABILIDADE FINANCEIRA. Não faça análise jurídica (CNJ, gravames, diligências) — isso é de outros relatórios. EXCEÇÃO: os débitos/encargos informados que serão assumidos DEVEM constar (são custo da operação), com a indicação de onde confirmá-los. Preciso e persuasivo. Nunca use markdown nem asteriscos. Nunca use travessão (o caractere "—"); escreva com vírgula, ponto ou dois-pontos. Apenas texto simples.' + aprendizadoMercado;
         let conteudoParecer = promptParecer(pInp, metricasParecer, mercado, docs);
         // 28/11 (devolutiva do advogado parceiro): fora do judicial, a posse de imóvel ocupado exige ação própria.
-        if (Number(metricasParecer.custasImissao) > 0) {
-          conteudoParecer += `\n\nCUSTAS DA AÇÃO DE IMISSÃO DE POSSE (já incluídas no capital e no retorno acima): R$ ${Math.round(Number(metricasParecer.custasImissao)).toLocaleString('pt-BR')} (${metricasParecer.custasImissaoOrigem === 'tabela' ? `calculado pela tabela de custas do TJ${pInp.estado || ''} sobre o valor da causa, que é o valor da aquisição` : metricasParecer.custasImissaoOrigem === 'manual' ? 'valor informado pelo usuário' : `ESTIMATIVA de ${String(metricasParecer.custasImissaoPct).replace('.', ',')}% do valor de aquisição — a tabela do tribunal deste estado ainda não está cadastrada; diga que é estimativa`}). Em leilão ${String(pInp.origem || 'extrajudicial').replace('_', ' ')}, a posse NÃO vem no mesmo processo: com o imóvel ocupado${pInp.ocupacao ? '' : ' (o anúncio não informa a ocupação, então o cálculo assume ocupado)'}, é preciso ajuizar ação de imissão de posse, o valor da causa é o valor da aquisição e a Justiça Gratuita costuma ser negada. Cite este custo no parágrafo de custos da operação e diga que, se o imóvel estiver desocupado, ele não se aplica.`;
+        if (metricasParecer.custasImissaoOrigem === 'sem_tabela') {
+          conteudoParecer += `\n\nCUSTAS DA AÇÃO DE IMISSÃO DE POSSE: NÃO incluídas no capital nem no retorno acima, porque a tabela de custas do TJ${pInp.estado || ''} ainda não está cadastrada. Em leilão ${String(pInp.origem || 'extrajudicial').replace('_', ' ')}, com o imóvel ocupado${pInp.ocupacao ? '' : ' (o anúncio não informa a ocupação)'}, é preciso ajuizar ação de imissão de posse com valor da causa igual ao valor da aquisição. Diga no parágrafo de custos que esse custo existe, que não está na conta e que deve ser confirmado com o advogado. Não invente valor.`;
+        } else if (Number(metricasParecer.custasImissao) > 0) {
+          conteudoParecer += `\n\nCUSTAS DA AÇÃO DE IMISSÃO DE POSSE (já incluídas no capital e no retorno acima): R$ ${Math.round(Number(metricasParecer.custasImissao)).toLocaleString('pt-BR')} (${metricasParecer.custasImissaoOrigem === 'tabela' ? `calculado pela tabela de custas ${metricasParecer.custasImissaoAno || ''} do TJ${pInp.estado || ''} sobre o valor da causa, que é o valor da aquisição${Number(metricasParecer.custasImissaoDiferido) > 0 ? `; R$ ${Math.round(Number(metricasParecer.custasImissaoDiferido)).toLocaleString('pt-BR')} disso só é pago se não houver acordo na audiência de conciliação` : ''}` : 'valor informado pelo usuário'}). Em leilão ${String(pInp.origem || 'extrajudicial').replace('_', ' ')}, a posse NÃO vem no mesmo processo: com o imóvel ocupado${pInp.ocupacao ? '' : ' (o anúncio não informa a ocupação, então o cálculo assume ocupado)'}, é preciso ajuizar ação de imissão de posse, o valor da causa é o valor da aquisição e a Justiça Gratuita costuma ser negada. Cite este custo no parágrafo de custos da operação e diga que, se o imóvel estiver desocupado, ele não se aplica.`;
         }
         // Condições LIDAS no edital (extrato determinístico): o parecer cenariza pela
         // praça real (valores/datas) e cita o pagamento do DOCUMENTO, não suposição.

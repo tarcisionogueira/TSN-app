@@ -1,4 +1,4 @@
-import { custasIniciaisImissao, CUSTAS_ESTIMADA_PCT } from './custasTribunal.js';
+import { custasIniciaisImissao } from './custasTribunal.js';
 
 // Tabela SAC
 export const calcularSAC = (principal, taxaAnual, prazoMeses) => {
@@ -41,10 +41,10 @@ export const calcularPrice = (principal, taxaAnual, prazoMeses) => {
 // AÇÃO DE IMISSÃO DE POSSE (28/11, devolutiva do advogado parceiro — Cajado de Menezes, caso Paula/Matheus em
 // Feira de Santana, compra direta CEF): fora do leilão JUDICIAL a posse não vem no mesmo processo — com o imóvel
 // ocupado, é preciso AJUIZAR uma ação de imissão de posse, cujo valor da causa é o valor da aquisição, e a Justiça
-// Gratuita quase nunca é deferida. Custas iniciais ≈ 1% do valor de aquisição (média informada pelo advogado; no
-// caso real, valor da causa R$ 63.714,85). Decisão do dono: vale para extrajudicial, venda direta e venda online,
-// exceto quando o anúncio diz "desocupado" — ocupação sem informação conta como ocupada (a Caixa raramente informa).
-export const CUSTAS_IMISSAO_PCT = CUSTAS_ESTIMADA_PCT; // estimativa só para UF sem tabela (custasTribunal.js)
+// Gratuita quase nunca é deferida. As custas iniciais seguem a TABELA DO TRIBUNAL de cada estado (custasTribunal.js;
+// caso real TJBA: causa R$ 63.714,85 → guia R$ 4.393,16). Os "1%" que o advogado citou são a taxa de OCUPAÇÃO mensal
+// cobrada do ocupante — não custa. Decisão do dono: vale para extrajudicial, venda direta e venda online, exceto
+// quando o anúncio diz "desocupado" — ocupação sem informação conta como ocupada (a Caixa raramente informa).
 export const exigeAcaoImissao = (inputs = {}) => {
   const modalidade = String(inputs.origem || inputs.modalidade || '').toLowerCase();
   if (!modalidade || modalidade === 'judicial') return false;
@@ -90,14 +90,17 @@ export const calcularMetricasCenario = (inputs, vArremate, isAVista) => {
   const taxaAdministrativa = vArremate * (taxaAdmPct / 100);
   const despesasAdm = Number(inputs.despesasAdministrativas) || 0;
   // Custas da ação de imissão de posse (ver exigeAcaoImissao acima) — valor da causa = valor de AQUISIÇÃO. A tabela do
-  // TRIBUNAL do estado (custasTribunal.js) decide; UF sem tabela confirmada usa 1% marcado como estimado. Override
-  // manual em % (custasImissaoPercentual) vence os dois.
+  // TRIBUNAL do estado (custasTribunal.js) decide; UF sem tabela confirmada NÃO recebe estimativa (origem 'sem_tabela',
+  // valor 0 — a tela diz que o custo existe e não foi incluído). Override manual em % (custasImissaoPercentual) vence.
   const overrideImissao = inputs.custasImissaoPercentual != null && inputs.custasImissaoPercentual !== '';
   const ciTrib = !overrideImissao && exigeAcaoImissao(inputs) ? custasIniciaisImissao(inputs.estado, valorPago) : null;
   const custasImissao = overrideImissao ? valorPago * ((Number(inputs.custasImissaoPercentual) || 0) / 100) : (ciTrib?.valor || 0);
   const custasImissaoPct = valorPago > 0 ? Math.round((custasImissao / valorPago) * 10000) / 100 : 0;
   const custasImissaoOrigem = overrideImissao ? 'manual' : (ciTrib?.origem || null);
   const custasImissaoFonte = ciTrib?.fonte || null;
+  const custasImissaoDiferido = ciTrib?.diferido || 0;
+  const custasImissaoDesatualizada = !!ciTrib?.desatualizada;
+  const custasImissaoAno = ciTrib?.ano || null;
   const custosExtra = taxaLeiloeiro + honorarios + itbiRegistro + taxaAdministrativa + despesasAdm + debitos + manutencao + laudemio + foreiro + custasImissao;
   const custoCarrrego = (iptu + cond) * pVenda;
 
@@ -112,7 +115,7 @@ export const calcularMetricasCenario = (inputs, vArremate, isAVista) => {
     const roi = capitalMobilizado > 0 ? (lucro / capitalMobilizado) * 100 : 0;
     const yieldAnual = capitalMobilizado > 0 ? (vLocacao * 12 / capitalMobilizado) * 100 : 0;
     return {
-      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao, custasImissao, custasImissaoPct, custasImissaoOrigem, custasImissaoFonte,
+      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao, custasImissao, custasImissaoPct, custasImissaoOrigem, custasImissaoFonte, custasImissaoDiferido, custasImissaoDesatualizada, custasImissaoAno,
       custoCarrrego, capitalMobilizado, valorRef, comissao, ir, receitaLiquida, lucro, roi,
       valorSinal: valorPago, valorPago, descontoAVista: vArremate - valorPago, parcelasPagas: 0, saldoDevedor: 0, parcelaMedia: 0,
       yieldMensal: capitalMobilizado > 0 ? (vLocacao / capitalMobilizado) * 100 : 0, yieldAnual,
@@ -140,7 +143,7 @@ export const calcularMetricasCenario = (inputs, vArremate, isAVista) => {
     const roe = capitalMobilizado > 0 ? (lucro / capitalMobilizado) * 100 : 0;
     const yieldAnual = capitalMobilizado > 0 ? (vLocacao * 12 / capitalMobilizado) * 100 : 0;
     return {
-      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao, custasImissao, custasImissaoPct, custasImissaoOrigem, custasImissaoFonte,
+      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao, custasImissao, custasImissaoPct, custasImissaoOrigem, custasImissaoFonte, custasImissaoDiferido, custasImissaoDesatualizada, custasImissaoAno,
       custoCarrrego, capitalMobilizado, valorRef, comissao, ir, receitaLiquida, lucro, roi: roe,
       valorSinal, parcelasPagas, saldoDevedor, parcelaMedia, tabela,
       yieldMensal: capitalMobilizado > 0 ? (vLocacao / capitalMobilizado) * 100 : 0, yieldAnual,
