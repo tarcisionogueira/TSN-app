@@ -36,6 +36,19 @@ export const calcularPrice = (principal, taxaAnual, prazoMeses) => {
   return tabela;
 };
 
+// AÇÃO DE IMISSÃO DE POSSE (28/11, devolutiva do advogado parceiro — Cajado de Menezes, caso Paula/Matheus em
+// Feira de Santana, compra direta CEF): fora do leilão JUDICIAL a posse não vem no mesmo processo — com o imóvel
+// ocupado, é preciso AJUIZAR uma ação de imissão de posse, cujo valor da causa é o valor da aquisição, e a Justiça
+// Gratuita quase nunca é deferida. Custas iniciais ≈ 1% do valor de aquisição (média informada pelo advogado; no
+// caso real, valor da causa R$ 63.714,85). Decisão do dono: vale para extrajudicial, venda direta e venda online,
+// exceto quando o anúncio diz "desocupado" — ocupação sem informação conta como ocupada (a Caixa raramente informa).
+export const CUSTAS_IMISSAO_PCT = 1;
+export const exigeAcaoImissao = (inputs = {}) => {
+  const modalidade = String(inputs.origem || inputs.modalidade || '').toLowerCase();
+  if (!modalidade || modalidade === 'judicial') return false;
+  return !/desocupad/i.test(String(inputs.ocupacao || ''));
+};
+
 // Métricas principais de um cenário
 export const calcularMetricasCenario = (inputs, vArremate, isAVista) => {
   const isUsoProprio = inputs.objetivoCompra === 'uso_proprio';
@@ -74,7 +87,12 @@ export const calcularMetricasCenario = (inputs, vArremate, isAVista) => {
   const taxaAdmPct = Number(inputs.taxaAdministrativaPercentual) || 0;
   const taxaAdministrativa = vArremate * (taxaAdmPct / 100);
   const despesasAdm = Number(inputs.despesasAdministrativas) || 0;
-  const custosExtra = taxaLeiloeiro + honorarios + itbiRegistro + taxaAdministrativa + despesasAdm + debitos + manutencao + laudemio + foreiro;
+  // Custas da ação de imissão de posse (ver exigeAcaoImissao acima) — sobre o valor de AQUISIÇÃO (= valor da causa).
+  const custasImissaoPct = inputs.custasImissaoPercentual != null && inputs.custasImissaoPercentual !== ''
+    ? Number(inputs.custasImissaoPercentual) || 0
+    : (exigeAcaoImissao(inputs) ? CUSTAS_IMISSAO_PCT : 0);
+  const custasImissao = valorPago * (custasImissaoPct / 100);
+  const custosExtra = taxaLeiloeiro + honorarios + itbiRegistro + taxaAdministrativa + despesasAdm + debitos + manutencao + laudemio + foreiro + custasImissao;
   const custoCarrrego = (iptu + cond) * pVenda;
 
   if (isAVista) {
@@ -88,7 +106,7 @@ export const calcularMetricasCenario = (inputs, vArremate, isAVista) => {
     const roi = capitalMobilizado > 0 ? (lucro / capitalMobilizado) * 100 : 0;
     const yieldAnual = capitalMobilizado > 0 ? (vLocacao * 12 / capitalMobilizado) * 100 : 0;
     return {
-      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao,
+      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao, custasImissao, custasImissaoPct,
       custoCarrrego, capitalMobilizado, valorRef, comissao, ir, receitaLiquida, lucro, roi,
       valorSinal: valorPago, valorPago, descontoAVista: vArremate - valorPago, parcelasPagas: 0, saldoDevedor: 0, parcelaMedia: 0,
       yieldMensal: capitalMobilizado > 0 ? (vLocacao / capitalMobilizado) * 100 : 0, yieldAnual,
@@ -116,7 +134,7 @@ export const calcularMetricasCenario = (inputs, vArremate, isAVista) => {
     const roe = capitalMobilizado > 0 ? (lucro / capitalMobilizado) * 100 : 0;
     const yieldAnual = capitalMobilizado > 0 ? (vLocacao * 12 / capitalMobilizado) * 100 : 0;
     return {
-      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao,
+      vArremate, taxaLeiloeiro, honorarios, itbiRegistro, taxaAdministrativa, despesasAdm, laudemio, foreiro, debitos, manutencao, custasImissao, custasImissaoPct,
       custoCarrrego, capitalMobilizado, valorRef, comissao, ir, receitaLiquida, lucro, roi: roe,
       valorSinal, parcelasPagas, saldoDevedor, parcelaMedia, tabela,
       yieldMensal: capitalMobilizado > 0 ? (vLocacao / capitalMobilizado) * 100 : 0, yieldAnual,

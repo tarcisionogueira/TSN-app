@@ -316,6 +316,8 @@ export default function Analise() {
       valorAvaliacao: imovelInicial.valorAvaliacao||0, valorArrematacao: pracaAlvo.valor || imovelInicial.valorMinimo || 0,
       areaM2: imovelInicial.areaM2||0, leiloeiro: imovelInicial.leiloeiro||'',
       dataLeilao: (pracaAlvo.data ? String(pracaAlvo.data).slice(0,10) : imovelInicial.dataLeilao) || '', origem: imovelInicial.modalidade||'extrajudicial',
+      // 28/11: decide as custas da ação de imissão de posse (calculos.js → exigeAcaoImissao). Vazio = sem informação.
+      ocupacao: imovelInicial.ocupacao || '',
       // "SÓ À VISTA" É AFIRMAÇÃO, E PRECISA DE PROVA (15/08, achado do dono). Ela vem do
       // `forma_pagamento` do acervo e DESABILITA o cenário financiado na tela — o
       // investidor nem vê a opção. Num lote cujo título anuncia "Entrada 30% + 240x", o
@@ -396,7 +398,7 @@ export default function Analise() {
       // exatamente o defeito que esta recuperação existe para consertar.
       const { data, error } = await lerComRenovacao(supabase, () => supabase
         .from('imoveis_leilao_mascarado')
-        .select('id, fonte, titulo, tipo, endereco, bairro, cidade, estado, valor_avaliacao, valor_minimo, valor_minimo_2, data_leilao, data_leilao_2, area_m2, leiloeiro, modalidade, forma_pagamento, anexos, link_edital, link_matricula, url_lote, doc_fatos')
+        .select('id, fonte, titulo, tipo, endereco, bairro, cidade, estado, valor_avaliacao, valor_minimo, valor_minimo_2, data_leilao, data_leilao_2, area_m2, leiloeiro, modalidade, ocupacao, forma_pagamento, anexos, link_edital, link_matricula, url_lote, doc_fatos')
         .eq('id', idDaUrl).maybeSingle());
       if (!vivo) return;
       if (error || !data) {
@@ -408,7 +410,7 @@ export default function Analise() {
         cidade: data.cidade, estado: data.estado,
         valorAvaliacao: Number(data.valor_avaliacao) || 0, valorMinimo: Number(data.valor_minimo) || 0,
         valorMinimo2: Number(data.valor_minimo_2) || 0, dataLeilao: data.data_leilao, dataLeilao2: data.data_leilao_2,
-        areaM2: Number(data.area_m2) || 0, leiloeiro: data.leiloeiro, modalidade: data.modalidade,
+        areaM2: Number(data.area_m2) || 0, leiloeiro: data.leiloeiro, modalidade: data.modalidade, ocupacao: data.ocupacao || '',
         pagamento: data.forma_pagamento, anexos: data.anexos, linkEdital: data.link_edital,
         linkMatricula: data.link_matricula, urlLote: data.url_lote, docFatos: data.doc_fatos,
         fonte: data.fonte, manual: data.fonte === 'MANUAL',
@@ -839,7 +841,7 @@ export default function Analise() {
     const pVenda = Number(d.prazoVendaMeses)||12;
     const pRef = Math.min(Number(d.prazoReformaMeses)||3, pVenda);
     const parcelaRef = d.manutencaoEstimada>0 ? d.manutencaoEstimada/pRef : 0;
-    let saldo = -(isAVista?metricas.vArremate:metricas.valorSinal) - metricas.taxaLeiloeiro - metricas.honorarios - metricas.itbiRegistro - (d.laudemio||0) - (d.foreiro||0);
+    let saldo = -(isAVista?metricas.vArremate:metricas.valorSinal) - metricas.taxaLeiloeiro - metricas.honorarios - metricas.itbiRegistro - (metricas.custasImissao||0) - (d.laudemio||0) - (d.foreiro||0);
     const linhas = [{ mes:0, entrada:0, saida:-saldo, descricao:'Investimento Inicial', saldo }];
     let totalSaidas = -saldo;
     for (let i=1; i<=pVenda; i++) {
@@ -4370,7 +4372,11 @@ export default function Analise() {
             Number(metricas?.honorarios) > 0 && ['Honorários (assessoria)', Number(metricas.honorarios), `${pctTxt(d.honorariosPercentual ?? 10)}% do lance`],
             ['Débitos conhecidos (IPTU/condomínio)', Number(d.debitosAssumidos) > 0 ? (Number(metricas?.debitos) || Number(d.debitosAssumidos)) : null, Number(d.debitosAssumidos) > 0 ? 'por conta do arrematante' : 'só a leitura do edital/matrícula diz'],
             ['Reforma', Number(d.manutencaoEstimada) > 0 ? (Number(metricas?.manutencao) || Number(d.manutencaoEstimada)) : null, Number(d.manutencaoEstimada) > 0 ? 'estimativa deste relatório' : null],
-            ['Desocupação', null, 'depende de quem ocupa o imóvel'],
+            // 28/11: fora do leilão judicial, imóvel ocupado (ou sem informação) exige AÇÃO de imissão de posse — custas
+            // ≈ 1% do valor de aquisição (calculos.js → exigeAcaoImissao). No judicial, a posse sai no próprio processo.
+            Number(metricas?.custasImissao) > 0
+              ? ['Custas da ação de imissão de posse', Number(metricas.custasImissao), `${pctTxt(metricas.custasImissaoPct)}% do valor de aquisição (imóvel ocupado ou sem informação)`]
+              : ['Desocupação', null, 'depende de quem ocupa o imóvel'],
           ].filter(Boolean);
           const conhecidos = linhas.filter(([, v]) => v != null && v > 0);
           const total = conhecidos.reduce((a, [, v]) => a + v, 0);
@@ -5413,6 +5419,7 @@ export default function Analise() {
                     d.taxaAdministrativaPercentual>0 && ['Taxa Administrativa', metricas.taxaAdministrativa, metricasTeto.taxaAdministrativa],
                     d.despesasAdministrativas>0 && ['Despesas Administrativas', metricas.despesasAdm, metricasTeto.despesasAdm],
                     ['ITBI + Registro', metricas.itbiRegistro, metricasTeto.itbiRegistro],
+                    metricas.custasImissao>0 && ['Custas da imissão de posse (1%)', metricas.custasImissao, metricasTeto.custasImissao],
                     d.laudemio>0 && ['Laudêmio', metricas.laudemio, metricasTeto.laudemio],
                     d.foreiro>0 && ['Foreiro', metricas.foreiro, metricasTeto.foreiro],
                     d.debitosAssumidos>0 && ['Débitos Assumidos', metricas.debitos, metricasTeto.debitos],

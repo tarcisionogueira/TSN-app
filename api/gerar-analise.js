@@ -30,7 +30,7 @@ import { pagamentoPrior, pagamentoAprender } from './_doc-extracao.js';
 // MESMA função pura que a tela usa para ROI/ROE/capital/teto. Importada aqui para o
 // servidor RECALCULAR a viabilidade depois de descobrir o valor de mercado (ver o bloco
 // "MÉTRICAS RECALCULADAS NO SERVIDOR" no parecer) — parecer e tela param de divergir.
-import { calcularMetricasCenario, calcularTetoLance } from '../src/utils/calculos.js';
+import { calcularMetricasCenario, calcularTetoLance, exigeAcaoImissao } from '../src/utils/calculos.js';
 import { NIVEIS, vendasDe, locacoesDe, totalAmostrasDe, MIN_AMOSTRAS_ANTES_DO_NIVEL3, dedupVendasEntreNiveis, vendaComPreco, limparAmostrasSemPreco } from '../src/lib/niveis-mercado.js';
 import { aplicarCondicoesEdital } from '../src/lib/condicoes-pagamento.js';
 import { MIN_COMPARAVEIS_LOCAIS, cidadeEscritaDaAmostra } from '../src/lib/origem-amostras.js';
@@ -3080,7 +3080,7 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
     let avalDb = 0, fonteDb = '', areaFonte = areaDoEdital > 0 && areaM2 === areaDoEdital ? 'edital' : 'informada';
     let imDb = null; // reusado depois para semear/ler o Índice BidPro da microrregião
     try {
-      [imDb] = await (await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=fonte,modalidade,valor_avaliacao,valor_minimo,valor_minimo_2,data_leilao,data_leilao_2,area_m2,ficha_juridica,cidade_norm,estado,bairro,latitude,longitude,tem_matricula_doc,forma_pagamento,doc_fatos,ficha_cef,titulo,correcao_edital&limit=1`)).json();
+      [imDb] = await (await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=fonte,modalidade,ocupacao,valor_avaliacao,valor_minimo,valor_minimo_2,data_leilao,data_leilao_2,area_m2,ficha_juridica,cidade_norm,estado,bairro,latitude,longitude,tem_matricula_doc,forma_pagamento,doc_fatos,ficha_cef,titulo,correcao_edital&limit=1`)).json();
       const n = Number(imDb?.valor_avaliacao) || 0;
       const vminDb = Number(imDb?.valor_minimo) || 0;
       const sentinela = [999999999, 99999999, 9999999999, 111111111, 123456789].includes(n);
@@ -4153,6 +4153,9 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
             ? { valorAvaliacao: laudoInfo.avaliacaoUsada } : {}),
           ...(usarPraca ? { valorArrematacao: pracaRef.valor } : {}),
           valorMercado: valorMercado || parecerInputs.d.valorMercado,
+          // 28/11: custas da imissão de posse (calculos.js → exigeAcaoImissao) — a tela pode não ter mandado a ocupação/modalidade.
+          ocupacao: parecerInputs.d?.ocupacao || imDb?.ocupacao || '',
+          origem: parecerInputs.d?.origem || imDb?.modalidade || '',
           valorLocacao: locacaoCliente > 0 ? locacaoCliente : aluguelServidor,
           _cenario: parecerInputs.cenario, _teto: parecerInputs.teto, _perfil: perfilInvestidor,
           // Débitos/condição/forma de pagamento LIDOS do laudo (não digitados pelo cliente) —
@@ -4217,7 +4220,11 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
         // para o OUTRO cenário e precisam ser refeitas, e o rótulo que vai ao texto também.
         const cenarioDivergiu = isAVistaParecer !== (parecerInputs.cenario === 'À Vista');
         if (cenarioDivergiu) { pInp._cenario = isAVistaParecer ? 'À Vista' : 'Alavancado'; parecerDiag.cenarioDoServidor = pInp._cenario; }
-        const precisaRecalcular = (vmServidor > 0 || aluguelEntrouAgora || pagamentoContraditorio || condicoesMudaram || cenarioDivergiu)
+        // 28/11: métricas da tela SEM as custas da imissão de posse num lote que as exige (tela antiga / cache) — recalcula,
+        // senão o parecer sai com capital e retorno sem esse custo.
+        const faltaImissao = exigeAcaoImissao(pInp) && pInp.custasImissaoPercentual == null && !(Number(metricasParecer.custasImissao) > 0);
+        if (faltaImissao) parecerDiag.custasImissaoRecalculadas = true;
+        const precisaRecalcular = faltaImissao || (vmServidor > 0 || aluguelEntrouAgora || pagamentoContraditorio || condicoesMudaram || cenarioDivergiu)
           && (vmCliente <= 0
             || aluguelEntrouAgora
             || pagamentoContraditorio
@@ -4268,6 +4275,10 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
         try { aprendizadoMercado += await corpusDaRegiao(imovel?.estado || null, imovel?.tipo || null); } catch { /* best-effort */ }
         const sysParecer = 'Você é gestor sênior da BidPro Brasil. Redija um parecer MERCADOLÓGICO e de VIABILIDADE FINANCEIRA. Não faça análise jurídica (CNJ, gravames, diligências) — isso é de outros relatórios. EXCEÇÃO: os débitos/encargos informados que serão assumidos DEVEM constar (são custo da operação), com a indicação de onde confirmá-los. Preciso e persuasivo. Nunca use markdown nem asteriscos. Nunca use travessão (o caractere "—"); escreva com vírgula, ponto ou dois-pontos. Apenas texto simples.' + aprendizadoMercado;
         let conteudoParecer = promptParecer(pInp, metricasParecer, mercado, docs);
+        // 28/11 (devolutiva do advogado parceiro): fora do judicial, a posse de imóvel ocupado exige ação própria.
+        if (Number(metricasParecer.custasImissao) > 0) {
+          conteudoParecer += `\n\nCUSTAS DA AÇÃO DE IMISSÃO DE POSSE (já incluídas no capital e no retorno acima): R$ ${Math.round(Number(metricasParecer.custasImissao)).toLocaleString('pt-BR')} (${String(metricasParecer.custasImissaoPct).replace('.', ',')}% do valor de aquisição). Em leilão ${String(pInp.origem || 'extrajudicial').replace('_', ' ')}, a posse NÃO vem no mesmo processo: com o imóvel ocupado${pInp.ocupacao ? '' : ' (o anúncio não informa a ocupação, então o cálculo assume ocupado)'}, é preciso ajuizar ação de imissão de posse, o valor da causa é o valor da aquisição e a Justiça Gratuita costuma ser negada. Cite este custo no parágrafo de custos da operação e diga que, se o imóvel estiver desocupado, ele não se aplica.`;
+        }
         // Condições LIDAS no edital (extrato determinístico): o parecer cenariza pela
         // praça real (valores/datas) e cita o pagamento do DOCUMENTO, não suposição.
         if (mercado.condicoesEdital) {

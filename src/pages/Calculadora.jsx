@@ -295,7 +295,7 @@ export default function Calculadora() {
   const descontoAvaliacao = vAval > 0 && vArr > 0 ? (1 - vArr / vAval) * 100 : 0;
 
   // Custos do leilão = leiloeiro + honorários + ITBI+registro (sem débitos/reforma — esses são do imóvel)
-  const custosLeilao = m.taxaLeiloeiro + m.honorarios + m.itbiRegistro;
+  const custosLeilao = m.taxaLeiloeiro + m.honorarios + m.itbiRegistro + (m.custasImissao || 0);
 
   // Desembolso imediato na arrematação (o que precisa ter disponível no dia)
   const sinalOuArrematacao = isAVista ? vArr : (m.valorSinal || 0);
