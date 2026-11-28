@@ -4375,7 +4375,7 @@ export default function Analise() {
             // 28/11: fora do leilão judicial, imóvel ocupado (ou sem informação) exige AÇÃO de imissão de posse — custas
             // ≈ 1% do valor de aquisição (calculos.js → exigeAcaoImissao). No judicial, a posse sai no próprio processo.
             Number(metricas?.custasImissao) > 0
-              ? ['Custas da ação de imissão de posse', Number(metricas.custasImissao), `${pctTxt(metricas.custasImissaoPct)}% do valor de aquisição (imóvel ocupado ou sem informação)`]
+              ? ['Custas da ação de imissão de posse', Number(metricas.custasImissao), metricas.custasImissaoOrigem === 'tabela' ? `tabela de custas do TJ${d.estado || ''} (imóvel ocupado ou sem informação)` : metricas.custasImissaoOrigem === 'manual' ? 'valor informado manualmente' : `estimativa de ${pctTxt(metricas.custasImissaoPct)}% — tabela do tribunal deste estado ainda não cadastrada`]
               : ['Desocupação', null, 'depende de quem ocupa o imóvel'],
           ].filter(Boolean);
           const conhecidos = linhas.filter(([, v]) => v != null && v > 0);
@@ -5419,7 +5419,7 @@ export default function Analise() {
                     d.taxaAdministrativaPercentual>0 && ['Taxa Administrativa', metricas.taxaAdministrativa, metricasTeto.taxaAdministrativa],
                     d.despesasAdministrativas>0 && ['Despesas Administrativas', metricas.despesasAdm, metricasTeto.despesasAdm],
                     ['ITBI + Registro', metricas.itbiRegistro, metricasTeto.itbiRegistro],
-                    metricas.custasImissao>0 && ['Custas da imissão de posse (1%)', metricas.custasImissao, metricasTeto.custasImissao],
+                    metricas.custasImissao>0 && [`Custas da imissão de posse (${metricas.custasImissaoOrigem === 'tabela' ? `tabela TJ${d.estado || ''}` : 'estimado'})`, metricas.custasImissao, metricasTeto.custasImissao],
                     d.laudemio>0 && ['Laudêmio', metricas.laudemio, metricasTeto.laudemio],
                     d.foreiro>0 && ['Foreiro', metricas.foreiro, metricasTeto.foreiro],
                     d.debitosAssumidos>0 && ['Débitos Assumidos', metricas.debitos, metricasTeto.debitos],
