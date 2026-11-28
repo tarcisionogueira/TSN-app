@@ -38,6 +38,15 @@ export const CUSTAS_INICIAIS_UF = {
       { tipo: 'percentual', percentual: 2, teto: 34415.73 },
     ],
   },
+  AP: {
+    ano: 2025, confianca: 'media',
+    fonte: 'https://www.tjap.jus.br/portal/images/stories/legislacao/leis/LEI_N_3.285.2025___Lei_de_taxa_judiciaria_e_custas_judiciais.pdf',
+    trecho: 'Lei AP 3.285/2025 art. 5º I: taxa judiciária 2,75% do valor da causa (Tabela I: mín. R$ 77,98, máx. R$ 30.752,11) + Tabela II custas iniciais por faixa; Nota 1: ambas no ajuizamento. Valores nominais da lei — a correção de janeiro/2026 (INPC, art. 11) não foi lida',
+    componentes: [
+      { tipo: 'percentual', percentual: 2.75, piso: 77.98, teto: 30752.11 },
+      { tipo: 'faixas', faixas: [{ ate: 1518, valor: 47.82 }, { ate: 7590, valor: 220.49 }, { ate: 15180, valor: 398.48 }, { ate: 30360, valor: 765.07 }, { ate: 60720, valor: 1445.14 }, { ate: 91080, valor: 2008.32 }, { ate: 121440, valor: 3096.72 }, { ate: 151800, valor: 3827.36 }, { ate: 227700, valor: 5128.95 }, { ate: 303600, valor: 6451.50 }, { ate: 455400, valor: 8903.07 }, { ate: 607200, valor: 12402.06 }, { ate: 759000, valor: 14421.00 }, { ate: 1062600, valor: 19179.93 }, { ate: 1366200, valor: 23362.02 }, { ate: 1669800, valor: 26967.27 }, { ate: 1973400, valor: 29995.68 }, { ate: 2277000, valor: 32447.25 }, { ate: 2580600, valor: 34321.98 }, { ate: 3036000, valor: 36052.50 }, { ate: null, valor: 51300.00 }] },
+    ],
+  },
   BA: {
     ano: 2026, confianca: 'alta',
     fonte: 'https://www.tjba.jus.br/portal/wp-content/uploads/2025/12/TABELA-DE-CUSTAS-TJBA-2026-C-DECRETO.pdf',
@@ -91,6 +100,15 @@ export const CUSTAS_INICIAIS_UF = {
     componentes: [
       { tipo: 'faixas', faixas: [{ ate: 51563.95, valor: 515.61 }, { ate: null, percentual: 2 }], teto: 109624.36 },
       { tipo: 'progressiva', faixas: [{ ate: 350000, percentual: 1 }, { ate: null, percentual: 0.5 }], piso: 265.28, teto: 20000 },
+    ],
+  },
+  PB: {
+    ano: 2026, confianca: 'media',
+    fonte: 'https://sapl.al.pb.leg.br/media/sapl/public/normajuridica/2006/8228/8228_texto_integral.pdf',
+    trecho: 'Lei 5.672/92 Tabela B item I (red. Lei 8.071/2006), faixas em UFR, máx. 900 UFR + taxa judiciária 1,5% do valor da causa (Lei 6.682/98 art. 2º; mín. 1, máx. 900 UFR). Convertido com UFR-PB nov/2026 = R$ 74,50 (SEFAZ-PB; a UFR muda todo mês). Lei 14.739/2026 não alcança ação cível comum',
+    componentes: [
+      { tipo: 'faixas', faixas: [{ ate: 2980, valor: 149 }, { ate: 5215, valor: 223.50 }, { ate: 7450, valor: 372.50 }, { ate: 14900, valor: 745 }, { ate: 29800, valor: 1490 }, { ate: 44700, valor: 2235 }, { ate: 59600, valor: 2980 }, { ate: 74500, valor: 3725 }, { ate: 93125, valor: 4656.25 }, { ate: 111750, valor: 5587.50 }, { ate: 130375, valor: 6518.75 }, { ate: 149000, valor: 7450 }, { ate: 186250, valor: 9312.50 }, { ate: 223500, valor: 11175 }, { ate: 260750, valor: 13037.50 }, { ate: 298000, valor: 14900 }, { ate: 335250, valor: 16762.50 }, { ate: 372500, valor: 18625 }, { ate: 484250, valor: 24212.50 }, { ate: null, percentual: 6.5 }], teto: 67050 },
+      { tipo: 'percentual', percentual: 1.5, piso: 74.50, teto: 67050 },
     ],
   },
   PE: {
