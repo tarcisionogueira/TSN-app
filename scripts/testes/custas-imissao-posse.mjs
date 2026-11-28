@@ -21,6 +21,7 @@ const casos = {
   TO: [1592.87, 10500], PI: [4491.07, 11145.86],
   SE: [2715.64, 7737.87], MT: [1911.45, 9000], DF: [733.61, 733.61], SC: [1784.02, 7080.89],
   AP: [3760.48, 14701.50], PB: [4680.72, 21262.50], RN: [738.18, 2624.97],
+  AM: [4494.30, 13025.58], MS: [5633, 6196.30],
 };
 for (const [uf, [a, b]] of Object.entries(casos)) { eq(`${uf} 63.714,85`, c(uf), a); eq(`${uf} 300.000`, c(uf, 300000), b); }
 eq('toda UF cadastrada tem caso de teste', Object.keys(CUSTAS_INICIAIS_UF).filter((u) => !casos[u]), []);

@@ -19,6 +19,7 @@
 //   { tipo: 'faixas', faixas: [{ ate, valor? | percentual? }] }   → valor (ou % da causa INTEIRA) da 1ª faixa com causa ≤ ate
 //   { tipo: 'progressiva', faixas: [{ ate, valor? | percentual? }], piso?, teto? } → marginal: cada % só sobre o que excede
 //   { tipo: 'fixo', valor }
+//   faixa com `fracao: { acima, passo, valor }` = + valor por fração INTEIRA de `passo` acima de `acima` (MS)
 //   `diferida: 0.5` = metade é recolhida só depois da audiência de conciliação sem acordo (RO, AC). Entra no total —
 //   o ocupante de imóvel retomado raramente faz acordo — e a parte diferida sai separada no retorno.
 
@@ -36,6 +37,15 @@ export const CUSTAS_INICIAIS_UF = {
     componentes: [
       { tipo: 'faixas', faixas: [{ ate: 1500, valor: 343.16 }, { ate: 3000, valor: 353.87 }, { ate: 6000, valor: 686.32 }, { ate: 10000, valor: 1029.46 }, { ate: 20000, valor: 1372.62 }, { ate: 30000, valor: 1715.79 }, { ate: 40000, valor: 2230.52 }, { ate: 50000, valor: 2745.25 }, { ate: 100000, valor: 3431.57 }, { ate: 150000, valor: 5147.36 }, { ate: 200000, valor: 6863.15 }, { ate: 300000, valor: 8578.93 }, { ate: 400000, valor: 10294.72 }, { ate: 500000, valor: 12010.50 }, { ate: 600000, valor: 13726.29 }, { ate: 700000, valor: 15442.08 }, { ate: 800000, valor: 17157.86 }, { ate: 900000, valor: 18873.65 }, { ate: 1000000, valor: 20589.44 }, { ate: 1500000, valor: 24021.01 }, { ate: 2000000, valor: 27452.58 }, { ate: null, valor: 34315.73 }] },
       { tipo: 'percentual', percentual: 2, teto: 34415.73 },
+    ],
+  },
+  AM: {
+    ano: 2025, confianca: 'media',
+    fonte: 'https://diario.imprensaoficial.am.gov.br/portal/edicoes/download/17804',
+    trecho: 'Lei AM 7.492/2025 (DOE 15/05/2025), Tabela I (cartório + contadoria, por faixa) + Nota 1: taxa judiciária 0,8% do valor da causa (Tabela II: mín. 54,08, máx. 265.639,60). Valores nominais da lei (INPC até dez/2022); a tabela corrigida de 2026 da Contadoria não foi localizada',
+    componentes: [
+      { tipo: 'faixas', faixas: [{ ate: 1042.48, valor: 216.32 }, { ate: 4358.04, valor: 647.01 }, { ate: 8716.09, valor: 1077.73 }, { ate: 26148.51, valor: 2357.37 }, { ate: 43580.68, valor: 2763.42 }, { ate: 55642.78, valor: 3046.16 }, { ate: 83464.17, valor: 3984.58 }, { ate: 111285.56, valor: 4781.50 }, { ate: 200314.01, valor: 6640.98 }, { ate: 311599.57, valor: 10625.58 }, { ate: 445142.24, valor: 14610.18 }, { ate: 556427.80, valor: 15938.37 }, { ate: 778998.92, valor: 18590.44 }, { ate: 890284.48, valor: 21251.16 }, { ate: 1001570.04, valor: 23907.23 }, { ate: null, valor: 26563.96 }] },
+      { tipo: 'percentual', percentual: 0.8, piso: 54.08, teto: 265639.60 },
     ],
   },
   AP: {
@@ -92,6 +102,12 @@ export const CUSTAS_INICIAIS_UF = {
     fonte: 'https://tjmg.jus.br/portal-tjmg/processos/custas-emolumentos/tabela-de-custas-e-taxa-judiciaria-1-instancia-2026.htm',
     trecho: 'Grupo 1 (Vara Cível), coluna TOTAL A RECOLHER (custas Tabela A + taxa judiciária), validade 2026',
     componentes: [{ tipo: 'faixas', faixas: [{ ate: 46356.26, valor: 631.10 }, { ate: 60724.47, valor: 770.06 }, { ate: 81122.29, valor: 1100.08 }, { ate: 139068.82, valor: 1655.91 }, { ate: 242909.46, valor: 1980.15 }, { ate: 463562.84, valor: 3149.71 }, { ate: 566472.24, valor: 3612.90 }, { ate: 927125.69, valor: 6090.97 }, { ate: 1213609.36, valor: 6785.76 }, { ate: 2317814.22, valor: 10468.14 }, { ate: 2427676.12, valor: 11394.52 }, { ate: 4045976.33, valor: 16026.44 }, { ate: null, valor: 20640.99 }] }],
+  },
+  MS: {
+    ano: 2026, confianca: 'media',
+    fonte: 'https://www.tjms.jus.br/legislacao/storage/public/pdf-legislacoes/1lei_n._3.779-a.pdf',
+    trecho: 'Lei 3.779/2009 consolidada (cita Lei 6.566/2026), Tabela A em UFERMS: até 5 mil 15; até 10 mil 26; até 20 mil 35; até 30 mil 55; até 50 mil 75; até 100 mil 100; acima, 100 + 5 UFERMS por fração adicional de R$ 100.000,00, até 1.000 UFERMS. Convertido com UFERMS nov/2026 = R$ 56,33 (Res. SEFAZ 3.529/2026, lida em fonte secundária)',
+    componentes: [{ tipo: 'faixas', faixas: [{ ate: 5000, valor: 844.95 }, { ate: 10000, valor: 1464.58 }, { ate: 20000, valor: 1971.55 }, { ate: 30000, valor: 3098.15 }, { ate: 50000, valor: 4224.75 }, { ate: 100000, valor: 5633 }, { ate: null, valor: 5633, fracao: { acima: 100000, passo: 100000, valor: 281.65 } }], teto: 56330 }],
   },
   MT: {
     ano: 2026, confianca: 'media',
@@ -209,7 +225,10 @@ function valorComponente(c, causa) {
   if (c.tipo === 'percentual') return limitar(causa * (Number(c.percentual) || 0) / 100, c);
   if (c.tipo === 'faixas') {
     const f = c.faixas.find((x) => x.ate == null || causa <= Number(x.ate)) || c.faixas[c.faixas.length - 1];
-    return limitar(f.valor != null ? Number(f.valor) : causa * (Number(f.percentual) || 0) / 100, c);
+    let v = f.valor != null ? Number(f.valor) : causa * (Number(f.percentual) || 0) / 100;
+    // MS: "100 UFERMS + 5 UFERMS para cada fração adicional de R$ 100.000,00" (frações inteiras acima do limite)
+    if (f.fracao) v += Math.floor(Math.max(0, causa - Number(f.fracao.acima)) / Number(f.fracao.passo)) * Number(f.fracao.valor);
+    return limitar(v, c);
   }
   if (c.tipo === 'progressiva') {
     let total = 0; let ini = 0;
