@@ -243,27 +243,44 @@ function valorComponente(c, causa) {
   return 0;
 }
 
+// ATOS DO OFICIAL DE JUSTIÇA DURANTE A AÇÃO (28/11, dono: "sim" a incluir) — citação do ocupante por oficial e
+// cumprimento do mandado de imissão na posse (imóvel urbano). Pagos DEPOIS da inicial, mas são custo certo da ação.
+// Mesma regra do dado: só valor lido na tabela oficial, com trecho. Citação que a ENTRADA já cobre (ex.: MA, SP, RJ,
+// GO, AC) não entra de novo aqui. Percentual incide sobre o valor da causa (= valor de aquisição).
+export const ATOS_OFICIAL_UF = {
+  // preenchido a partir das tabelas oficiais (ver commit)
+};
+
+function somar(componentes, causa) {
+  let valor = 0; let diferido = 0;
+  for (const c of componentes || []) {
+    const v = r2(valorComponente(c, causa)); // cada guia/parcela é arredondada ao centavo
+    valor += v;
+    if (Number(c.diferida) > 0) diferido += v * Number(c.diferida);
+  }
+  return { valor: r2(valor), diferido: r2(diferido) };
+}
+
 /**
- * Custas iniciais da ação de imissão de posse para uma causa de `valorCausa` reais no tribunal da `uf`.
- * Devolve { valor, diferido, origem: 'tabela' | 'sem_tabela', uf, fonte, ano, desatualizada, confianca }.
- * `diferido` = parte do `valor` recolhida só após a audiência sem acordo (já somada em `valor`).
+ * Custas da ação de imissão de posse para uma causa de `valorCausa` reais no tribunal da `uf`.
+ * Devolve { valor, entrada, atos, diferido, origem: 'tabela' | 'sem_tabela', atosOrigem, uf, fonte, ano, desatualizada, confianca }.
+ * `valor` = entrada (custas iniciais) + atos do oficial (citação + mandado de imissão), quando cadastrados.
+ * `diferido` = parte da entrada recolhida só após a audiência sem acordo (já somada).
  */
 export function custasIniciaisImissao(uf, valorCausa, anoReferencia = new Date().getFullYear()) {
   const causa = Number(valorCausa) || 0;
   const sigla = String(uf || '').trim().toUpperCase() || null;
   const regra = sigla ? CUSTAS_INICIAIS_UF[sigla] : null;
-  if (!regra || causa <= 0) {
-    return { valor: 0, diferido: 0, origem: regra ? 'tabela' : 'sem_tabela', uf: sigla, fonte: regra?.fonte || null, ano: regra?.ano || null, desatualizada: false, confianca: regra?.confianca || null };
-  }
-  let valor = 0; let diferido = 0;
-  for (const c of regra.componentes) {
-    const v = r2(valorComponente(c, causa)); // cada guia/parcela é arredondada ao centavo
-    valor += v;
-    if (Number(c.diferida) > 0) diferido += v * Number(c.diferida);
-  }
+  const atosRegra = sigla ? ATOS_OFICIAL_UF[sigla] : null;
+  const vazio = { valor: 0, entrada: 0, atos: 0, diferido: 0, origem: regra ? 'tabela' : 'sem_tabela', atosOrigem: atosRegra ? 'tabela' : 'sem_tabela', uf: sigla, fonte: regra?.fonte || null, ano: regra?.ano || null, desatualizada: false, confianca: regra?.confianca || null };
+  if (!regra || causa <= 0) return vazio;
+  const ent = somar(regra.componentes, causa);
+  const atos = atosRegra ? somar(atosRegra.componentes, causa).valor : 0;
   return {
-    valor: r2(valor), diferido: r2(diferido), origem: 'tabela', uf: sigla, fonte: regra.fonte, ano: regra.ano,
-    desatualizada: regra.ano < anoReferencia, confianca: regra.confianca,
+    valor: r2(ent.valor + atos), entrada: ent.valor, atos, diferido: ent.diferido, origem: 'tabela',
+    atosOrigem: atosRegra ? 'tabela' : 'sem_tabela', atosFonte: atosRegra?.fonte || null,
+    uf: sigla, fonte: regra.fonte, ano: regra.ano,
+    desatualizada: regra.ano < anoReferencia || (atosRegra ? atosRegra.ano < anoReferencia : false), confianca: regra.confianca,
   };
 }
 

@@ -9,10 +9,10 @@ const eq = (nome, a, b) => { const p = JSON.stringify(a) === JSON.stringify(b); 
 const base = { valorMercado: 120000, itbiPercentual: 5, taxaLeiloeiroPercentual: 0, honorariosPercentual: 10, prazoVendaMeses: 12, estado: 'BA' };
 const V = 63714.85;
 const r = (extra) => Math.round(calcularMetricasCenario({ ...base, ...extra }, V, true).custasImissao * 100) / 100;
-const c = (uf, v = V) => custasIniciaisImissao(uf, v, 2026).valor;
+const c = (uf, v = V) => custasIniciaisImissao(uf, v, 2026).entrada; // só as custas de ENTRADA (os atos do oficial têm teste próprio)
 
 // gabarito real
-eq('BA guia DAJE real', r({ origem: 'venda_direta', ocupacao: '' }), 4393.16);
+eq('BA guia DAJE real (entrada)', c('BA'), 4393.16);
 // tabelas oficiais, causa 63.714,85 e 300.000
 const casos = {
   BA: [4393.16, 13558.50], CE: [5639.76, 8087.23], MA: [1992.73, 9081.28], PE: [1274.30, 6000], PR: [1490.62, 3347.33],
