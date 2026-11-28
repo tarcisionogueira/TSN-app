@@ -19,9 +19,14 @@ const casos = {
   SP: [991.47, 4535.75], RJ: [2995.31, 10083.86], GO: [3584.78, 11354.80], RS: [1592.87, 7500], MG: [1100.08, 3149.71],
   RO: [1274.30, 6000], ES: [1592.87, 7500], AC: [1911.45, 9000], RR: [1274.30, 6000], AL: [4705.87, 14578.93],
   TO: [1592.87, 10500], PI: [4491.07, 11145.86],
+  SE: [2715.64, 7737.87], MT: [1911.45, 9000], DF: [733.61, 733.61], SC: [1784.02, 7080.89],
 };
 for (const [uf, [a, b]] of Object.entries(casos)) { eq(`${uf} 63.714,85`, c(uf), a); eq(`${uf} 300.000`, c(uf, 300000), b); }
 eq('toda UF cadastrada tem caso de teste', Object.keys(CUSTAS_INICIAIS_UF).filter((u) => !casos[u]), []);
+// cobertura: toda UF devolve valor positivo e finito em QUALQUER valor de causa (faixas sem buraco, última aberta)
+const furos = [];
+for (const uf of Object.keys(CUSTAS_INICIAIS_UF)) for (let v = 100; v <= 20e6; v *= 1.37) { const x = c(uf, v); if (!(x > 0) || !Number.isFinite(x)) furos.push(`${uf}@${Math.round(v)}`); }
+eq('nenhum valor de causa sem custa calculada', furos, []);
 eq('RO: metade diferida', custasIniciaisImissao('RO', V, 2026).diferido, 637.15);
 eq('ano antigo vira desatualizada', custasIniciaisImissao('BA', V, 2027).desatualizada, true);
 

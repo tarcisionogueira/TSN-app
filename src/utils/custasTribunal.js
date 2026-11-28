@@ -50,6 +50,12 @@ export const CUSTAS_INICIAIS_UF = {
     trecho: 'Tabela I (feitos cíveis, por valor da causa), coluna TOTAL GERAL, vigência 02/01/2026',
     componentes: [{ tipo: 'faixas', faixas: [{ ate: 50, valor: 64.65 }, { ate: 100, valor: 129.16 }, { ate: 400, valor: 290.79 }, { ate: 800, valor: 452.42 }, { ate: 1600, valor: 648.70 }, { ate: 3200, valor: 930.19 }, { ate: 6400, valor: 1333.95 }, { ate: 12800, valor: 1912.72 }, { ate: 25600, valor: 2450.85 }, { ate: 51200, valor: 3933.04 }, { ate: 102400, valor: 5639.76 }, { ate: 409600, valor: 8087.23 }, { ate: 1000000, valor: 10135.45 }, { ate: null, valor: 12640.31 }] }],
   },
+  DF: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://www.tjdft.jus.br/servicos/custas-judiciais/saiba-sobre/tabelas-de-custas/tabela-g-dos-escrivaes-secao-1a-do-civel',
+    trecho: 'Tabela G Seção 1ª item I (ações ordinárias, vigência 2026): 2% do valor da causa, mín. R$ 48,34, máx. R$ 727,73 + Tabela D distribuição R$ 5,88 (duas pessoas). Não há taxa judiciária no DF',
+    componentes: [{ tipo: 'percentual', percentual: 2, piso: 48.34, teto: 727.73 }, { tipo: 'fixo', valor: 5.88 }],
+  },
   ES: {
     ano: 2026, confianca: 'media',
     fonte: 'https://www.tjes.jus.br/corregedoria/?p=46655',
@@ -77,6 +83,15 @@ export const CUSTAS_INICIAIS_UF = {
     fonte: 'https://tjmg.jus.br/portal-tjmg/processos/custas-emolumentos/tabela-de-custas-e-taxa-judiciaria-1-instancia-2026.htm',
     trecho: 'Grupo 1 (Vara Cível), coluna TOTAL A RECOLHER (custas Tabela A + taxa judiciária), validade 2026',
     componentes: [{ tipo: 'faixas', faixas: [{ ate: 46356.26, valor: 631.10 }, { ate: 60724.47, valor: 770.06 }, { ate: 81122.29, valor: 1100.08 }, { ate: 139068.82, valor: 1655.91 }, { ate: 242909.46, valor: 1980.15 }, { ate: 463562.84, valor: 3149.71 }, { ate: 566472.24, valor: 3612.90 }, { ate: 927125.69, valor: 6090.97 }, { ate: 1213609.36, valor: 6785.76 }, { ate: 2317814.22, valor: 10468.14 }, { ate: 2427676.12, valor: 11394.52 }, { ate: 4045976.33, valor: 16026.44 }, { ate: null, valor: 20640.99 }] }],
+  },
+  MT: {
+    ano: 2026, confianca: 'media',
+    fonte: 'https://cms.tjmt.jus.br/Download.aspx?arquivo=/INTRANET.ARQ/downloads/Corregedoria/Custas do Judiciário/Provimento_n_58-2025-CGJ.pdf',
+    trecho: 'Provimento 58/2025-CGJ Tabela B item 01 (ações em geral): R$ 515,61 até R$ 51.563,95; acima, 2% até R$ 109.624,36 + taxa judiciária (LC 261/2006, UPF nov/2026 R$ 265,28): 1 UPF até R$ 26.528, 1% até R$ 350 mil, 0,5% sobre o excedente, máx. R$ 20.000',
+    componentes: [
+      { tipo: 'faixas', faixas: [{ ate: 51563.95, valor: 515.61 }, { ate: null, percentual: 2 }], teto: 109624.36 },
+      { tipo: 'progressiva', faixas: [{ ate: 350000, percentual: 1 }, { ate: null, percentual: 0.5 }], piso: 265.28, teto: 20000 },
+    ],
   },
   PE: {
     ano: 2026, confianca: 'alta',
@@ -123,6 +138,22 @@ export const CUSTAS_INICIAIS_UF = {
     fonte: 'https://atendimento.receita.rs.gov.br/quais-as-aliquotas-da-taxa-judiciaria',
     trecho: 'Lei 14.634/2014 art. 10 I: Taxa Única de Serviços Judiciais 2,5% sobre o valor da ação, mín. 5 URC e máx. 1.000 URC (URC mensal; piso/teto em reais não cadastrados — só afetam causas abaixo de ~R$ 9 mil ou acima de ~R$ 1,8 milhão)',
     componentes: [{ tipo: 'percentual', percentual: 2.5 }],
+  },
+  SC: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://www.tjsc.jus.br/documents/3061010/13196899/CARTILHADECUSTAS-ADVOGADOS.pdf',
+    trecho: 'Cartilha de custas TJSC (atualizada 18/08/2026, Lei 17.654/2018): TSJ 2,8% do valor da causa em ações cíveis em geral, mínimo R$ 318,63 e máximo R$ 7.080,89 para 2026',
+    componentes: [{ tipo: 'percentual', percentual: 2.8, piso: 318.63, teto: 7080.89 }],
+  },
+  SE: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://www.tjse.jus.br/tjnet/publicacoes/visualizar_publicacao.wsp?tmp.idPublicacao=91652',
+    trecho: 'Resolução TJSE 5/2026: distribuição R$ 29,17 + custas processuais por faixa (Anexo I item II) + taxa judiciária 1,5% do valor da causa (máx. R$ 19.446,62)',
+    componentes: [
+      { tipo: 'fixo', valor: 29.17 },
+      { tipo: 'faixas', faixas: [{ ate: 1500, valor: 252.64 }, { ate: 3000, valor: 330.59 }, { ate: 6000, valor: 398.66 }, { ate: 10000, valor: 476.44 }, { ate: 15000, valor: 544.50 }, { ate: 20000, valor: 632.02 }, { ate: 25000, valor: 690.35 }, { ate: 30000, valor: 777.86 }, { ate: 35000, valor: 845.93 }, { ate: 40000, valor: 923.71 }, { ate: 45000, valor: 1020.94 }, { ate: 50000, valor: 1089.01 }, { ate: 60000, valor: 1487.66 }, { ate: 70000, valor: 1730.75 }, { ate: 80000, valor: 1973.83 }, { ate: 90000, valor: 2226.64 }, { ate: 100000, valor: 2469.72 }, { ate: 200000, valor: 2722.53 }, { ate: 300000, valor: 3208.70 }, { ate: 550000, valor: 3362.92 }, { ate: 750000, valor: 3967.33 }, { ate: 1000000, valor: 4681.37 }, { ate: null, valor: 5524.01 }] },
+      { tipo: 'percentual', percentual: 1.5, teto: 19446.62 },
+    ],
   },
   SP: {
     ano: 2026, confianca: 'alta',
