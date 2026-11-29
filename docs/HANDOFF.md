@@ -40852,3 +40852,4 @@ assunto) — o e-mail do Jorge Brasil (Don Alonso) foi reprocessado: matrícula 
   - **TORRES3**: não é defeito — site foi de 2 para 498 imóveis hoje; 400 gravados (teto), 97 na próxima rodada.
   - Restam: SUBLIME 94×28, GOLDLEILOES 243×204, NORTEDEMINAS, ALEXANDRECOSTA e as fontes `_VEICULOS`.
 - **Para gravar PECINI/FREITAS/TORRES3** basta o runner residencial rodar (o PC precisa estar ligado).
+- **29/11 (noite, retomada)** — `ea25d4c8`: a LeilãoPro inteira casava "judicial" no texto fixo de toda página (art. 358 do CP + pop-up do art. 895 do CPC). Tonial: 500/500 judicial, 495 da "licitação aberta Caixa"; RENOVAR "Lei 9.514" e BNDU/Sicredi como judicial. `modalidadeLeilaoPro()` + teste `testar:leilaopro-modalidade`. Os lotes gravados só mudam ao reler (coleta de quinta 03/12). O runner das 16h de 29/11 é o primeiro a rodar com os commits de PECINI/FREITAS.
