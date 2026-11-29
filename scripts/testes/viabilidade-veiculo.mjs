@@ -3,7 +3,7 @@
  * ≤ 65% da FIPE) e deságio realista da FIPE. Caso real do print: Fiat Cronos 2020, 264 mil km,
  * frota pública, FIPE R$ 60.549, lance mínimo R$ 22.000.
  */
-import { desagioFipe, calcularViabilidade, planoParcelado, revendaPorAnuncios, extrairComissaoPct, extrairDebitosDeclarados, extrairEncargosFaixa, encargoNaFaixa } from '../../src/utils/viabilidadeVeiculo.js';
+import { desagioFipe, calcularViabilidade, planoParcelado, revendaPorAnuncios, extrairComissaoPct, extrairDebitosDeclarados, extrairEncargosFaixa, encargoNaFaixa, honorarioAssessoria } from '../../src/utils/viabilidadeVeiculo.js';
 import { mdSimplesParaHtml } from '../../src/utils/mdSimples.js';
 
 let falhas = 0;
@@ -78,6 +78,20 @@ ok(deb('ComissÃ£o: 5.00% do valor do lance, DepÃ³sito de Bens: R$ 550,00, Lo
   ok(s.tetoLance === 27509.24 && s.investimentoNoMinimo === 28350, 'sem tabela, conta antiga intacta');
   ok(extrairEncargosFaixa('R$ 1,00 até R$ 10,00 - R$ 900,00 R$ 11,00 até R$ 20,00 - R$ 5,00').length === 0, 'valor absurdo na faixa descarta a tabela inteira');
   ok(extrairEncargosFaixa('Lance de R$ 27.000,00 até R$ 30.000,00 - R$ 500,00').length === 0, 'uma faixa só não é tabela');
+}
+
+// HONORÁRIO DE ASSESSORIA (29/11, dono): 5% do arremate, mínimo R$ 2.000 (regra assessoria_veiculo.honorario).
+{
+  const cond = 'R$ 0,01 até R$ 499,99 - R$ 100,00 R$ 10.000,00 até R$ 29.999,99 - R$ 1.920,00 R$ 30.000,00 até R$ 49.999,99 - R$ 3.240,00';
+  const f = extrairEncargosFaixa(cond);
+  const h = { pct: 5, minimo: 2000 };
+  ok(honorarioAssessoria(h, 27000) === 2000 && honorarioAssessoria(h, 60000) === 3000, 'honorário: mínimo de R$ 2.000; acima disso, 5%');
+  const v = calcularViabilidade({ fipe: 44438, lanceMinimo: 27000, comissaoPct: 5, encargosFaixa: f, honorario: h });
+  ok(v.investimentoNoMinimo === 32270 && v.honorarioNoMinimo === 2000, 'Montana com honorário: 27.000 + 1.350 + 1.920 + 2.000 = R$ 32.270');
+  ok(Math.abs(v.tetoLance - 23775.9) < 0.02, 'teto com honorário: R$ 23.775,90');
+  ok(v.tetoLance * 1.05 + 1920 + 2000 <= v.tetoAquisicao + 0.01, 'no teto, o custo total cabe nos 65%');
+  const g = calcularViabilidade({ fipe: 200000, lanceMinimo: 60000, comissaoPct: 5, honorario: h });
+  ok(Math.abs(g.tetoLance - 118181.81) < 0.02 && g.honorarioNoTeto > 2000, 'acima do mínimo, o honorário vira 5% e o teto acompanha (130.000 / 1,10)');
 }
 
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }

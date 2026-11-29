@@ -21,7 +21,7 @@ import { custoRespostaClaude, registrarCustoGeracao } from './_uso.js';
 import { fetchExternoSeguro } from './_allowed-hosts.js';
 import { buscarComProva, EXIGE_BUSCA } from './_busca-com-prova.js';
 import { comCascataBusca } from './_busca-modelo.js';
-import { calcularViabilidade, revendaPorAnuncios, extrairComissaoPct, extrairDebitosDeclarados, extrairTaxasPct, taxasPctValidas, temEncargoSemValor, extrairEncargosFaixa, encargosFaixaValidos, consertarAcentos, marcaMobiauto, modelosMobiauto, anunciosMobiauto, filtrarVersao, modeloDoTitulo, slugsModeloMobiauto, anunciosOlx } from '../src/utils/viabilidadeVeiculo.js';
+import { calcularViabilidade, HONORARIO_ASSESSORIA_PADRAO, revendaPorAnuncios, extrairComissaoPct, extrairDebitosDeclarados, extrairTaxasPct, taxasPctValidas, temEncargoSemValor, extrairEncargosFaixa, encargosFaixaValidos, consertarAcentos, marcaMobiauto, modelosMobiauto, anunciosMobiauto, filtrarVersao, modeloDoTitulo, slugsModeloMobiauto, anunciosOlx } from '../src/utils/viabilidadeVeiculo.js';
 import { paginaViaBanco } from './_contato-lote.js';
 import { carregarPDFParse } from './_pdf-safe.js';
 import { condicoesDaOferta } from './_superbid-condicoes.js';
@@ -774,6 +774,14 @@ export default async function handler(req, res) {
     // CONTA DA CASA ANTES DA IA (29/11, dono): a Montana saiu com o parecer dizendo "ainda razoável" para 68,1% da
     // FIPE e sem citar o preço de reserva — a IA aplicava os 65% ao LANCE. A mesma conta da tela (comissão do lote,
     // encargos por faixa, taxas e débitos lidos do texto) vai ao prompt com o veredito, o teto e a reserva.
+    // Honorário de assessoria (29/11, dono): a regra cadastrada (regra_negocio `assessoria_veiculo.honorario`) entra
+    // no custo e no teto. Ilegível → padrão do código (mesmo valor cadastrado), e o motivo vai ao log.
+    let honorarioRegra = HONORARIO_ASSESSORIA_PADRAO;
+    try {
+      const rh = await sb('regra_negocio?chave=eq.assessoria_veiculo.honorario&ativo=is.true&select=valor&limit=1');
+      if (rh.ok) { const [x] = await rh.json(); const val = typeof x?.valor === 'string' ? JSON.parse(x.valor) : x?.valor; if (Number(val?.pct) >= 0 && Number(val?.minimo) >= 0) honorarioRegra = { pct: Number(val.pct), minimo: Number(val.minimo) }; }
+      else console.warn('[veiculo] regra de honorário HTTP', rh.status, '— usa o padrão');
+    } catch (e) { console.warn('[veiculo] regra de honorário ilegível — usa o padrão:', String(e?.message || e).slice(0, 60)); }
     const contaPrevia = (() => {
       if (!(Number(v.valor_fipe) > 0) || !(Number(v.valor_minimo) > 0)) return null;
       const com = pagina.comissaoPct ?? extrairComissaoPct(textoProprioLote);
@@ -781,14 +789,15 @@ export default async function handler(req, res) {
         fipe: v.valor_fipe, lanceMinimo: v.valor_minimo, comissaoPct: com,
         despesas: extrairDebitosDeclarados(textoProprioLote), taxasPct: extrairTaxasPct(textoProprioLote),
         encargosFaixa: extrairEncargosFaixa([condEvento?.texto, textoDoLote].filter(Boolean).join(' \n ')),
+        honorario: honorarioRegra,
       });
       if (!vb) return null;
       const reserva = Number(v?.raw?.offerDetail?.reservedPrice);
       const linhas = [
-        `- Custo total no lance mínimo (${brl(v.valor_minimo)}): ${brl(vb.investimentoNoMinimo)} = ${vb.pctInvestimentoFipe.toFixed(1).replace('.', ',')}% da FIPE (comissão ${vb.comissaoPct}%${vb.comissaoPresumida ? ' presumida' : ''}${vb.encargoNoMinimo ? ` + encargos de administração ${brl(vb.encargoNoMinimo)}` : ''}${vb.despesasTotal ? ` + débitos ${brl(vb.despesasTotal)}` : ''}).`,
-        `- Teto de lance pela regra dos 65%: ${brl(vb.tetoLance)}.`,
+        `- Custo total no lance mínimo (${brl(v.valor_minimo)}): ${brl(vb.investimentoNoMinimo)} = ${vb.pctInvestimentoFipe.toFixed(1).replace('.', ',')}% da FIPE (comissão ${vb.comissaoPct}%${vb.comissaoPresumida ? ' presumida' : ''}${vb.encargoNoMinimo ? ` + encargos de administração ${brl(vb.encargoNoMinimo)}` : ''}${vb.honorarioNoMinimo ? ` + honorário de assessoria BidPro ${brl(vb.honorarioNoMinimo)} (${vb.honorario.pct}% do arremate, mínimo ${brl(vb.honorario.minimo)})` : ''}${vb.despesasTotal ? ` + débitos ${brl(vb.despesasTotal)}` : ''}).`,
+        `- Teto de LANCE pela regra dos 65% (o custo total no teto fica em ${brl(vb.tetoAquisicao)}, que são os 65% da FIPE): ${brl(vb.tetoLance)}.`,
         vb.fechaNaRegra ? '- Veredito da regra: o lance mínimo CABE nos 65%.' : '- Veredito da regra: NEM O LANCE MÍNIMO cabe nos 65% — pela regra da casa NÃO é boa compra; não chame de "razoável" nem de "ótimo ponto de entrada".',
-        reserva > Number(v.valor_minimo) ? `- PREÇO DE RESERVA: ${brl(reserva)} — lance abaixo disso não leva o veículo, mesmo sendo o maior.${reserva > vb.tetoLance ? ' A reserva está ACIMA do teto de lance: para levar, seria preciso pagar acima do limite da casa. Diga isso no parecer.' : ''}` : null,
+        reserva > Number(v.valor_minimo) ? `- PREÇO DE RESERVA: ${brl(reserva)} — lance abaixo disso não leva o veículo, mesmo sendo o maior.${reserva > vb.tetoLance ? ' A reserva (valor publicado pela plataforma, não estimativa) está ACIMA do teto de lance: para levar, seria preciso pagar acima do limite da casa. Diga isso no parecer.' : ''}` : null,
       ].filter(Boolean);
       return { vb, texto: linhas.join('\n') };
     })();
@@ -900,6 +909,8 @@ export default async function handler(req, res) {
       valorMinimo: v.valor_minimo || null, percentualFipe, faixaFipe: faixa,
       // Fonte das condições do evento (29/11): o PDF que a Superbid abre em "Veja as condições".
       condicoesEventoUrl: condEvento?.url || null,
+      // Regra de honorário vigente na geração (29/11): a tela soma no custo e no teto.
+      honorarioAssessoria: honorarioRegra,
       // PREÇO DE RESERVA (29/11): a SUPERBID publica `offerDetail.reservedPrice` — abaixo dele o lance não leva o
       // bem (Montana: mínimo R$ 27.000, reserva R$ 33.000). Só entra quando é MAIOR que o mínimo.
       precoReserva: (() => { const r = Number(v?.raw?.offerDetail?.reservedPrice); return r > Number(v.valor_minimo || 0) && r < 50_000_000 ? r : null; })(),

@@ -6,7 +6,11 @@ import { fmtBRL } from '../utils/format';
 import { apiCall } from '../utils/apiCall';
 import { useAuth } from '../contexts/AuthContext';
 import { useIsMobile } from '../utils/useIsMobile';
-import { desagioFipe, calcularViabilidade, planoParcelado, TETO_FIPE } from '../utils/viabilidadeVeiculo';
+import { desagioFipe, calcularViabilidade, planoParcelado, TETO_FIPE, HONORARIO_ASSESSORIA_PADRAO } from '../utils/viabilidadeVeiculo';
+
+// Valor que muda com o lance (encargo por faixa, honorário): um número só quando é igual no mínimo e no teto —
+// "R$ 1.920 na faixa do teto, R$ 1.920 no lance mínimo" repetia o mesmo valor (29/11, dono).
+const valorNosDois = (noMin, noTeto, fmt) => (Math.abs(Number(noMin) - Number(noTeto)) < 0.01 ? fmt(noMin) : `${fmt(noMin)} no lance mínimo, ${fmt(noTeto)} no teto`);
 import { mdSimplesParaHtml } from '../utils/mdSimples';
 import { imprimirHtml } from '../components/pdfImprimir';
 import { ehEquipeVeiculos, rotaVeiculo, dadosRestritosVeiculos, CHECKOUT_VEICULOS } from '../utils/veiculosAcesso';
@@ -106,9 +110,10 @@ function htmlRelatorioVeiculo({ v, titulo, result, viab, desagio, parc }) {
     ...viab.taxasPct.map((t) => linha(`${e(t.item)} — ${String(t.pct).replace('.', ',')}%`, 'sobre o lance')),
     ...viab.despesas.map((d) => linha(d.item, brl(d.valor))),
     // encargo por faixa de lance (29/11): o valor muda com o lance — mostra os dois pontos da conta
-    ...(viab.encargosFaixa?.length ? [linha('Encargos de administração da plataforma (tabela por faixa de lance)', `${brl(viab.encargoNoMinimo)} no lance mínimo · ${brl(viab.encargoNoTeto)} no teto`)] : []),
+    ...(viab.encargosFaixa?.length ? [linha('Encargos de administração da plataforma (tabela por faixa de lance)', valorNosDois(viab.encargoNoMinimo, viab.encargoNoTeto, brl))] : []),
+    ...(viab.honorario ? [linha(`Honorário de assessoria BidPro (${String(viab.honorario.pct).replace('.', ',')}% do arremate, mínimo ${brl(viab.honorario.minimo)})`, valorNosDois(viab.honorarioNoMinimo, viab.honorarioNoTeto, brl))] : []),
     ...(Number(result.precoReserva) > Number(result.valorMinimo || 0) ? [linha('Preço de reserva (abaixo dele o lance não leva)', brl(result.precoReserva))] : []),
-    `<tr class="t"><td class="r">Despesas assumidas (sem honorários)</td><td>${brl(viab.despesasTotal)}</td></tr>`,
+    `<tr class="t"><td class="r">Débitos e despesas declarados</td><td>${brl(viab.despesasTotal)}</td></tr>`,
   ].join('') : '';
   const cenario = viab ? `
     <h2>Cenário realista e teto de lance</h2>
@@ -123,7 +128,7 @@ function htmlRelatorioVeiculo({ v, titulo, result, viab, desagio, parc }) {
       ${linha('Lucro estimado no lance mínimo', brl(viab.lucroNoMinimo))}
       ${linha('Lucro estimado no teto de lance', brl(viab.lucroNoTeto))}
     </table>
-    <p class="n">${viab.fechaNaRegra ? `Lance até ${brl(viab.tetoLance)} mantém arrematação + comissão + despesas em até 65% da FIPE.` : 'O lance mínimo já ultrapassa o teto de 65% da FIPE considerando comissão e despesas.'}</p>
+    <p class="n">${viab.fechaNaRegra ? `Lance até ${brl(viab.tetoLance)} mantém arrematação + comissão + encargos + honorário de assessoria + despesas em até 65% da FIPE.` : 'O lance mínimo já ultrapassa o teto de 65% da FIPE considerando comissão, encargos, honorário de assessoria e despesas.'}</p>
     <h3>Custos considerados</h3><table>${custos}</table>
     ${extras.debitosSemValor.length ? `<h3>Débitos do arrematante sem valor informado</h3><ul>${extras.debitosSemValor.map((t) => `<li>${e(t)}</li>`).join('')}</ul>` : ''}
     ${extras.reparos.length ? `<h3>Reparos apontados na descrição (citados, não entram no cálculo)</h3><ul>${extras.reparos.map((t) => `<li>${e(t)}</li>`).join('')}</ul>` : ''}
@@ -297,7 +302,7 @@ export default function AnaliseVeiculo() {
   const result = analise?.status === 'concluida' ? analise.result : null;
   // Cenário realista + teto de lance (29/09, pedido do dono) — regra em utils/viabilidadeVeiculo.js.
   const desagio = desagioFipe(v);
-  const viab = result ? calcularViabilidade({ fipe: result.fipeValor, lanceMinimo: result.valorMinimo, comissaoPct: result.comissaoLeiloeiroPct, despesas: result.custos || [], desagioPct: desagio.pct, revendaMercado: result.revendaMercado?.valor, taxasPct: result.taxasPct || [], encargosFaixa: result.encargosFaixa || [] }) : null;
+  const viab = result ? calcularViabilidade({ fipe: result.fipeValor, lanceMinimo: result.valorMinimo, comissaoPct: result.comissaoLeiloeiroPct, despesas: result.custos || [], desagioPct: desagio.pct, revendaMercado: result.revendaMercado?.valor, taxasPct: result.taxasPct || [], encargosFaixa: result.encargosFaixa || [], honorario: result.honorarioAssessoria || HONORARIO_ASSESSORIA_PADRAO }) : null;
   const rm = result?.revendaMercado || null;
   // Anterior a 30/09 (sem `reparos`): comissão, débitos e revenda seguiam a regra antiga — oferece regerar.
   const semCustosNoRelatorio = result && (!Array.isArray(result.custos) || !Array.isArray(result.reparos));
@@ -305,8 +310,8 @@ export default function AnaliseVeiculo() {
   // Parcelado (29/09): plano no lance mínimo e no teto, quando o edital permite.
   const parc = result?.parcelamento && viab ? {
     ...result.parcelamento,
-    noMinimo: planoParcelado({ lance: result.valorMinimo, comissaoPct: viab.comissaoPct, despesasTotal: viab.despesasTotal, taxasPct: viab.taxasPct, encargosFaixa: viab.encargosFaixa, ...result.parcelamento }),
-    noTeto: viab.tetoLance > 0 ? planoParcelado({ lance: viab.tetoLance, comissaoPct: viab.comissaoPct, despesasTotal: viab.despesasTotal, taxasPct: viab.taxasPct, encargosFaixa: viab.encargosFaixa, ...result.parcelamento }) : null,
+    noMinimo: planoParcelado({ lance: result.valorMinimo, comissaoPct: viab.comissaoPct, despesasTotal: viab.despesasTotal, taxasPct: viab.taxasPct, encargosFaixa: viab.encargosFaixa, honorario: viab.honorario, ...result.parcelamento }),
+    noTeto: viab.tetoLance > 0 ? planoParcelado({ lance: viab.tetoLance, comissaoPct: viab.comissaoPct, despesasTotal: viab.despesasTotal, taxasPct: viab.taxasPct, encargosFaixa: viab.encargosFaixa, honorario: viab.honorario, ...result.parcelamento }) : null,
   } : null;
   const baixarPdf = () => imprimirHtml(htmlRelatorioVeiculo({ v, titulo, result, viab, desagio, parc }), `BidPro - Relatório ${titulo} ${[v.ano_fabricacao, v.ano_modelo].filter(Boolean).join('-')}`, { esperaImagensMs: 15000 });
   const fotos = fotosDoVeiculo(v);
@@ -412,7 +417,7 @@ export default function AnaliseVeiculo() {
                 {/* O selo mede SÓ o lance sobre a FIPE; a regra dos 65% é sobre o custo TOTAL (29/09: Strada
                     com lance em 56% e aquisição em 66,5% aparecia como "ótimo ponto de entrada"). */}
                 {viab
-                  ? `O selo compara só o lance com a FIPE. Com comissão do leiloeiro e débitos/despesas, a aquisição no lance mínimo vai a ${viab.pctInvestimentoFipe.toFixed(1).replace('.', ',')}% da FIPE — ${viab.fechaNaRegra ? 'dentro' : 'ACIMA'} do teto de ${Math.round(TETO_FIPE * 100)}%.`
+                  ? `O selo compara só o lance com a FIPE. Com comissão do leiloeiro, encargos, honorário de assessoria e débitos/despesas, a aquisição no lance mínimo vai a ${viab.pctInvestimentoFipe.toFixed(1).replace('.', ',')}% da FIPE — ${viab.fechaNaRegra ? 'dentro' : 'ACIMA'} do teto de ${Math.round(TETO_FIPE * 100)}%.`
                   : `${faixa.label} — regra da casa: até 65% da FIPE é considerado ótimo ponto de entrada.`}
               </div>
             )}
@@ -426,7 +431,7 @@ export default function AnaliseVeiculo() {
                   {viab.fechaNaRegra ? `Até ${fmtBRL(viab.tetoLance)} de lance ainda é uma boa compra.` : 'Nem o lance mínimo cabe no teto — não é boa compra pela regra da casa.'}
                 </div>
                 <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
-                  Lance + comissão do leiloeiro ({viab.comissaoPct}%{viab.comissaoPresumida ? ', presumida' : result.comissaoFonte ? ` — ${result.comissaoFonte}` : ''}){viab.taxasPct.length ? ` + ${viab.taxasPct.map((t) => `${t.item.toLowerCase()} (${String(t.pct).replace('.', ',')}%)`).join(' + ')}` : ''} {viab.encargosFaixa.length ? ` + encargos de administração da plataforma (${fmtBRL(viab.encargoNoTeto)} na faixa do teto, ${fmtBRL(viab.encargoNoMinimo)} no lance mínimo — tabela por faixa de lance)` : ''} + débitos e despesas assumidos ({viab.despesasTotal > 0 ? fmtBRL(viab.despesasTotal) : (extras.debitosSemValor.length ? 'há débitos/encargos sem valor informado, fora desta conta — veja abaixo' : 'nenhum com valor declarado')}) = até {fmtBRL(viab.tetoAquisicao)}, {Math.round(TETO_FIPE * 100)}% da FIPE.
+                  Lance + comissão do leiloeiro ({viab.comissaoPct}%{viab.comissaoPresumida ? ', presumida' : result.comissaoFonte ? ` — ${result.comissaoFonte}` : ''}){viab.taxasPct.length ? ` + ${viab.taxasPct.map((t) => `${t.item.toLowerCase()} (${String(t.pct).replace('.', ',')}%)`).join(' + ')}` : ''}{viab.encargosFaixa.length ? ` + encargos de administração da plataforma (${valorNosDois(viab.encargoNoMinimo, viab.encargoNoTeto, fmtBRL)}, tabela por faixa de lance)` : ''}{viab.honorario ? ` + honorário de assessoria BidPro (${String(viab.honorario.pct).replace('.', ',')}% do arremate, mínimo ${fmtBRL(viab.honorario.minimo)}: ${valorNosDois(viab.honorarioNoMinimo, viab.honorarioNoTeto, fmtBRL)})` : ''} + débitos e despesas assumidos ({viab.despesasTotal > 0 ? fmtBRL(viab.despesasTotal) : (extras.debitosSemValor.length ? 'há débitos/encargos sem valor informado, fora desta conta — veja abaixo' : 'nenhum com valor declarado')}) = até {fmtBRL(viab.tetoAquisicao)}, {Math.round(TETO_FIPE * 100)}% da FIPE.
                   {viab.encargoAcimaDaTabela ? ' O lance passa da última faixa publicada; o encargo usado é o da última faixa.' : ''}
                   {' '}No lance mínimo, o investimento total é {fmtBRL(viab.investimentoNoMinimo)}.
                 </div>
@@ -468,8 +473,8 @@ export default function AnaliseVeiculo() {
               </div>
               <div style={{ marginTop: 10, fontSize: 12, color: viab.fechaNaRegra ? '#166534' : '#b91c1c', fontWeight: 700 }}>
                 {viab.fechaNaRegra
-                  ? `Lance até ${fmtBRL(viab.tetoLance)} mantém arrematação + comissão + despesas em até ${Math.round(TETO_FIPE * 100)}% da FIPE (${fmtBRL(viab.tetoAquisicao)}).`
-                  : `O lance mínimo já passa do teto: com comissão e despesas, a aquisição fica acima de ${Math.round(TETO_FIPE * 100)}% da FIPE.`}
+                  ? `Lance até ${fmtBRL(viab.tetoLance)} mantém arrematação + comissão + encargos + honorário de assessoria + despesas em até ${Math.round(TETO_FIPE * 100)}% da FIPE (${fmtBRL(viab.tetoAquisicao)}).`
+                  : `O lance mínimo já passa do teto: com comissão, encargos, honorário de assessoria e despesas, a aquisição fica acima de ${Math.round(TETO_FIPE * 100)}% da FIPE.`}
               </div>
               <table style={{ width: '100%', marginTop: 10, borderCollapse: 'collapse', fontSize: 12.5 }}>
                 <tbody>
@@ -477,7 +482,9 @@ export default function AnaliseVeiculo() {
                   {viab.despesas.map((d, i) => (
                     <tr key={i} style={{ borderTop: '1px solid #f1f5f9' }}><td style={{ padding: '5px 0' }}>{d.item}</td><td style={{ textAlign: 'right' }}>{fmtBRL(d.valor)}</td></tr>
                   ))}
-                  <tr style={{ borderTop: '1px solid #e2e8f0', fontWeight: 800 }}><td style={{ padding: '5px 0' }}>Despesas assumidas (sem honorários)</td><td style={{ textAlign: 'right' }}>{fmtBRL(viab.despesasTotal)}</td></tr>
+                  {viab.encargosFaixa?.length > 0 && <tr style={{ borderTop: '1px solid #f1f5f9' }}><td style={{ padding: '5px 0' }}>Encargos de administração da plataforma (tabela por faixa de lance)</td><td style={{ textAlign: 'right' }}>{valorNosDois(viab.encargoNoMinimo, viab.encargoNoTeto, fmtBRL)}</td></tr>}
+                  {viab.honorario && <tr style={{ borderTop: '1px solid #f1f5f9' }}><td style={{ padding: '5px 0' }}>Honorário de assessoria BidPro ({String(viab.honorario.pct).replace('.', ',')}% do arremate, mínimo {fmtBRL(viab.honorario.minimo)})</td><td style={{ textAlign: 'right' }}>{valorNosDois(viab.honorarioNoMinimo, viab.honorarioNoTeto, fmtBRL)}</td></tr>}
+                  <tr style={{ borderTop: '1px solid #e2e8f0', fontWeight: 800 }}><td style={{ padding: '5px 0' }}>Débitos e despesas declarados</td><td style={{ textAlign: 'right' }}>{fmtBRL(viab.despesasTotal)}</td></tr>
                   {rm ? (
                     <tr style={{ borderTop: '1px solid #f1f5f9' }}><td style={{ padding: '5px 0' }}>Revenda sugerida: {rotuloRevenda(rm)} ({fmtBRL(rm.media)}) − {rm.descontoPct}%</td><td style={{ textAlign: 'right' }}>{fmtBRL(rm.valor)}</td></tr>
                   ) : (

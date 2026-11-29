@@ -79,7 +79,17 @@ export function encargoNaFaixa(faixas, lance) {
   return achou ? achou.valor : (L > f[f.length - 1].ate ? f[f.length - 1].valor : 0);
 }
 
-export function calcularViabilidade({ fipe, lanceMinimo, comissaoPct, despesas = [], desagioPct = 0, revendaMercado = null, taxasPct = [], encargosFaixa = [] }) {
+// HONORÁRIO DE ASSESSORIA BIDPRO (29/11, dono: "não considerou os honorários de assessoria"). Regra cadastrada
+// `assessoria_veiculo.honorario` = 5% do arremate, mínimo R$ 2.000 (23/11). Entra no custo total e no teto, como
+// a comissão do leiloeiro. Sem a regra informada, usa o padrão abaixo (o mesmo valor cadastrado).
+export const HONORARIO_ASSESSORIA_PADRAO = { pct: 5, minimo: 2000 };
+export function honorarioAssessoria(regra, lance) {
+  const pct = Number(regra?.pct), min = Number(regra?.minimo);
+  if (!(pct >= 0 && pct <= 20) || !(min >= 0)) return 0;
+  return Math.round(Math.max((Number(lance) || 0) * pct / 100, min) * 100) / 100;
+}
+
+export function calcularViabilidade({ fipe, lanceMinimo, comissaoPct, despesas = [], desagioPct = 0, revendaMercado = null, taxasPct = [], encargosFaixa = [], honorario = null }) {
   const F = Number(fipe) || 0;
   const L = Number(lanceMinimo) || 0;
   if (!(F > 0) || !(L > 0)) return null;
@@ -96,21 +106,22 @@ export function calcularViabilidade({ fipe, lanceMinimo, comissaoPct, despesas =
   const faixas = encargosFaixaValidos(encargosFaixa);
   // Teto com encargo por faixa: o encargo depende do próprio lance, então o teto é o MAIOR lance que, somado à
   // comissão, às taxas, às despesas e ao encargo da SUA faixa, cabe no teto de aquisição.
+  const temHonorario = honorario && Number(honorario.minimo) >= 0 && Number(honorario.pct) >= 0;
+  // Custo total de um lance: lance + comissão/taxas + despesas + encargo da faixa + honorário de assessoria.
+  // Sempre crescente com o lance (encargo sobe em degraus, honorário tem piso), então o teto é achado por busca.
+  const custoTotal = (lance) => lance * (1 + c) + despesasTotal + encargoNaFaixa(faixas, lance) + (temHonorario ? honorarioAssessoria(honorario, lance) : 0);
   let tetoLance = r2(Math.max(0, (tetoAquisicao - despesasTotal) / (1 + c)));
-  if (faixas.length) {
-    let melhor = 0;
-    for (const fx of faixas) {
-      const cand = Math.min(fx.ate, (tetoAquisicao - despesasTotal - fx.valor) / (1 + c));
-      if (cand >= fx.de && cand > melhor) melhor = cand;
-    }
-    const ult = faixas[faixas.length - 1];
-    const acima = (tetoAquisicao - despesasTotal - ult.valor) / (1 + c);
-    if (acima > ult.ate && acima > melhor) melhor = acima;
-    tetoLance = r2(Math.max(0, Math.floor(melhor * 100) / 100));
+  if (faixas.length || temHonorario) {
+    let lo = 0, hi = tetoAquisicao;
+    if (custoTotal(0.01) > tetoAquisicao) hi = 0;
+    for (let i = 0; i < 60 && hi - lo > 0.005; i++) { const m = (lo + hi) / 2; if (custoTotal(m) <= tetoAquisicao) lo = m; else hi = m; }
+    tetoLance = r2(Math.max(0, Math.floor(lo * 100) / 100));
   }
   const encargoNoMinimo = encargoNaFaixa(faixas, L);
   const encargoNoTeto = encargoNaFaixa(faixas, tetoLance);
-  const investimentoNoMinimo = r2(L * (1 + c) + despesasTotal + encargoNoMinimo);
+  const honorarioNoMinimo = temHonorario ? honorarioAssessoria(honorario, L) : 0;
+  const honorarioNoTeto = temHonorario ? honorarioAssessoria(honorario, tetoLance) : 0;
+  const investimentoNoMinimo = r2(L * (1 + c) + despesasTotal + encargoNoMinimo + honorarioNoMinimo);
   // Revenda: anúncios reais (média dos 5 mais baratos − 10%) quando houver; senão a régua sobre a FIPE.
   const fipeRealista = Number(revendaMercado) > 0 ? r2(Number(revendaMercado)) : r2(F * (1 - desagioPct / 100));
   return {
@@ -119,6 +130,7 @@ export function calcularViabilidade({ fipe, lanceMinimo, comissaoPct, despesas =
     pctSobreLance: Math.round(c * 10000) / 100,
     despesas: itens, despesasTotal: r2(despesasTotal),
     encargosFaixa: faixas, encargoNoMinimo, encargoNoTeto,
+    honorario: temHonorario ? { pct: Number(honorario.pct), minimo: Number(honorario.minimo) } : null, honorarioNoMinimo, honorarioNoTeto,
     encargoAcimaDaTabela: faixas.length > 0 && L > faixas[faixas.length - 1].ate,
     tetoAquisicao, tetoLance, investimentoNoMinimo,
     investimentoNoTeto: tetoAquisicao,
@@ -135,9 +147,9 @@ export function calcularViabilidade({ fipe, lanceMinimo, comissaoPct, despesas =
 // que sai do bolso no ato — a comissão e os débitos não se parcelam no leilão). O saldo do lance
 // divide-se nas parcelas SEM correção: o índice (quando o edital informa) vai escrito ao lado.
 // O teto de 65% da FIPE não muda por ser parcelado — é sobre o custo total da aquisição.
-export function planoParcelado({ lance, comissaoPct, despesasTotal = 0, entradaPct, parcelas, taxasPct = [], encargosFaixa = [] }) {
-  // encargo por faixa (29/11) sai no ato, como os débitos
-  despesasTotal = (Number(despesasTotal) || 0) + encargoNaFaixa(encargosFaixa, lance);
+export function planoParcelado({ lance, comissaoPct, despesasTotal = 0, entradaPct, parcelas, taxasPct = [], encargosFaixa = [], honorario = null }) {
+  // encargo por faixa e honorário de assessoria (29/11) saem no ato, como os débitos
+  despesasTotal = (Number(despesasTotal) || 0) + encargoNaFaixa(encargosFaixa, lance) + (honorario ? honorarioAssessoria(honorario, lance) : 0);
   const L = Number(lance) || 0, e = Number(entradaPct) / 100, n = Math.round(Number(parcelas));
   if (!(L > 0) || !(e > 0 && e < 1) || !(n >= 2)) return null;
   // comissão + taxas percentuais (encargos) — os dois saem no ato, junto com o sinal
