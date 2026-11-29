@@ -9,15 +9,21 @@
  * NATUREZA da fonte decide o caminho — o motor é o mesmo. `semBD:true` força só a via grátis.
  */
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { buscarViaBrightData, ErroBrightData } from '../../../api/_brightdata.js';
 
 // VIA CURL (29/11, #474, LEJE): site que barra o Node pela IMPRESSÃO DIGITAL da conexão (TLS) e não pelo IP — o
 // mesmo PC recebia 403 do `fetch` do Node com qualquer cabeçalho e 200 do curl, até sem cabeçalho. Só para fonte
 // que pede (`cfg.curl`), só depois de o direto levar 403, e só onde o curl existe (runner residencial / WSL).
 // Devolve { html } ou { html: null, motivo } — nunca lança.
+// QUAL curl (29/11): no WSL do runner o curl do Linux (OpenSSL) também leva 403 da LEJE; o `curl.exe` do Windows
+// (Schannel), chamado de dentro do WSL, recebe 200 — medido no mesmo PC, mesma URL. Prefere ele quando existe;
+// `CURL_BIN` sobrescreve.
+const CURL_WINDOWS = '/mnt/c/Windows/System32/curl.exe';
+const binCurl = () => process.env.CURL_BIN || (existsSync(CURL_WINDOWS) ? CURL_WINDOWS : 'curl');
 function viaCurl(url, timeoutMs = 30000) {
   return new Promise((ok) => {
-    execFile('curl', ['-sS', '-L', '--compressed', '--max-time', String(Math.ceil(timeoutMs / 1000)), '-A', UA,
+    execFile(binCurl(), ['-sS', '-L', '--compressed', '--max-time', String(Math.ceil(timeoutMs / 1000)), '-A', UA,
       '-H', 'Accept-Language: pt-BR,pt;q=0.9', '-w', '\n__HTTP__%{http_code}', url],
     { maxBuffer: 20 * 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
       if (err) return ok({ html: null, motivo: `curl: ${String(err.code || err.message).slice(0, 50)}` });
