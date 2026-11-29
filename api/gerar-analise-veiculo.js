@@ -21,7 +21,7 @@ import { custoRespostaClaude, registrarCustoGeracao } from './_uso.js';
 import { fetchExternoSeguro } from './_allowed-hosts.js';
 import { buscarComProva, EXIGE_BUSCA } from './_busca-com-prova.js';
 import { comCascataBusca } from './_busca-modelo.js';
-import { revendaPorAnuncios, extrairComissaoPct, extrairDebitosDeclarados, extrairTaxasPct, taxasPctValidas, temEncargoSemValor, extrairEncargosFaixa, encargosFaixaValidos, consertarAcentos, marcaMobiauto, modelosMobiauto, anunciosMobiauto, filtrarVersao, modeloDoTitulo, slugsModeloMobiauto, anunciosOlx } from '../src/utils/viabilidadeVeiculo.js';
+import { calcularViabilidade, revendaPorAnuncios, extrairComissaoPct, extrairDebitosDeclarados, extrairTaxasPct, taxasPctValidas, temEncargoSemValor, extrairEncargosFaixa, encargosFaixaValidos, consertarAcentos, marcaMobiauto, modelosMobiauto, anunciosMobiauto, filtrarVersao, modeloDoTitulo, slugsModeloMobiauto, anunciosOlx } from '../src/utils/viabilidadeVeiculo.js';
 import { paginaViaBanco } from './_contato-lote.js';
 import { carregarPDFParse } from './_pdf-safe.js';
 import { condicoesDaOferta } from './_superbid-condicoes.js';
@@ -461,7 +461,7 @@ function promptVeiculo(v, percentualFipe, faixa, extra = {}) {
       // Ano não informado em lugar nenhum (20/10): a FAIXA do modelo é a referência — sem % de FIPE (não há valor exato).
       ? `FIPE exata indisponível: o leiloeiro não informou o ano. Faixa FIPE do modelo na tabela (ano mais antigo ao mais novo): ${brl(v.fipe_faixa_min)} a ${brl(v.fipe_faixa_max)} (referência ${v.fipe_mes_referencia || 'não informada'}). Use a faixa e os anúncios de mercado para estimar o valor; diga ao cliente que confirmar o ano (documento/vistoria) é condição para fechar o teto de lance.`
       : 'FIPE não disponível para este veículo (marca/modelo/ano não bateram com a tabela, ou consulta ainda não feita).')
-    : `Lance mínimo é ${percentualFipe.toFixed(1)}% da FIPE (${brl(v.valor_fipe)}, referência ${v.fipe_mes_referencia || 'não informada'}${v.fipe_status === 'aproximado' ? ' — valor APROXIMADO, mais de uma versão do modelo bateu com o ano' : v.fipe_status === 'leiloeiro' ? ' — valor INFORMADO PELO LEILOEIRO na ficha do lote, não conferido na tabela' : ''}). Regra da casa: ATÉ 65% da FIPE é considerado ótimo ponto de entrada; acima de 100% (lance acima da própria FIPE) é sinal de alerta forte.`;
+    : `Lance mínimo é ${percentualFipe.toFixed(1)}% da FIPE (${brl(v.valor_fipe)}, referência ${v.fipe_mes_referencia || 'não informada'}${v.fipe_status === 'aproximado' ? ' — valor APROXIMADO, mais de uma versão do modelo bateu com o ano' : v.fipe_status === 'leiloeiro' ? ' — valor INFORMADO PELO LEILOEIRO na ficha do lote, não conferido na tabela' : ''}). Regra da casa (29/11): o limite de 65% da FIPE vale para o CUSTO TOTAL da aquisição (lance + comissão + encargos + débitos declarados), NÃO para o lance sozinho; acima de 100% (lance acima da própria FIPE) é sinal de alerta forte.`;
 
   return `Você avalia veículos de leilão para um investidor. Use SOMENTE o que está nos documentos anexos e na descrição abaixo — nunca invente característica, defeito ou ausência de defeito que não conste. Quando a informação não constar em lugar nenhum, diga explicitamente "não informado pelo leiloeiro" em vez de presumir.
 
@@ -477,7 +477,10 @@ DADOS DO LOTE (do sistema, não do documento — confie neles):
 - Pátio: ${[v.patio, v.cidade, v.estado].filter(Boolean).join(' · ') || 'não informado'}${v.opcionais ? `\n- Opcionais: ${String(v.opcionais).slice(0, 300)}` : ''}${v.motor_doc_texto ? `\n- Trecho de documento sobre o motor: ${String(v.motor_doc_texto).slice(0, 400)}` : ''}
 ${extra.eventoTexto ? `- Leilão (evento): ${extra.eventoTexto}\n` : ''}${extra.taxasPlataforma ? `- Taxas publicadas pela plataforma para este lote: ${extra.taxasPlataforma}\n` : ''}${sinais ? `\nSINAIS JÁ IDENTIFICADOS PELO SISTEMA (vieram do próprio leiloeiro, confirme/aprofunde com o documento, não repita cru):\n- ${sinais}\n` : ''}
 ${fipeTexto}
-
+${extra.contaCasa ? `
+CONTA DA CASA (calculada pelo sistema com a comissão, os encargos e os débitos já lidos — use estes números, não recalcule de outro jeito, e NUNCA contradiga o veredito dela):
+${extra.contaCasa}
+` : ''}
 DESCRIÇÃO DO LEILOEIRO:
 ${v.descricao ? consertarAcentos(v.descricao).slice(0, 12000) : '(nenhuma descrição textual — use só os documentos anexos, se houver)'}
 ${extra.paginaTexto ? `\nTEXTO DA PÁGINA DO LOTE NO SITE DO LEILOEIRO (condições de venda, taxas, débitos — leia inteiro):\n${extra.paginaTexto}\n` : ''}
@@ -745,7 +748,28 @@ export default async function handler(req, res) {
     // Só o texto DO LOTE (a página pode listar outros leilões) — base das leituras determinísticas.
     const textoProprioLote = [v.descricao, taxasPlataforma].filter(Boolean).join(' \n ');
 
-    const content = [...blocosDoc, { type: 'text', text: promptVeiculo(v, percentualFipe, faixa, { paginaTexto: pagina.texto, taxasPlataforma, formasPlataforma: pagina.plataforma?.formas, eventoTexto: pagina.plataforma?.eventoTexto }) }];
+    // CONTA DA CASA ANTES DA IA (29/11, dono): a Montana saiu com o parecer dizendo "ainda razoável" para 68,1% da
+    // FIPE e sem citar o preço de reserva — a IA aplicava os 65% ao LANCE. A mesma conta da tela (comissão do lote,
+    // encargos por faixa, taxas e débitos lidos do texto) vai ao prompt com o veredito, o teto e a reserva.
+    const contaPrevia = (() => {
+      if (!(Number(v.valor_fipe) > 0) || !(Number(v.valor_minimo) > 0)) return null;
+      const com = pagina.comissaoPct ?? extrairComissaoPct(textoProprioLote);
+      const vb = calcularViabilidade({
+        fipe: v.valor_fipe, lanceMinimo: v.valor_minimo, comissaoPct: com,
+        despesas: extrairDebitosDeclarados(textoProprioLote), taxasPct: extrairTaxasPct(textoProprioLote),
+        encargosFaixa: extrairEncargosFaixa([condEvento?.texto, textoDoLote].filter(Boolean).join(' \n ')),
+      });
+      if (!vb) return null;
+      const reserva = Number(v?.raw?.offerDetail?.reservedPrice);
+      const linhas = [
+        `- Custo total no lance mínimo (${brl(v.valor_minimo)}): ${brl(vb.investimentoNoMinimo)} = ${vb.pctInvestimentoFipe.toFixed(1).replace('.', ',')}% da FIPE (comissão ${vb.comissaoPct}%${vb.comissaoPresumida ? ' presumida' : ''}${vb.encargoNoMinimo ? ` + encargos de administração ${brl(vb.encargoNoMinimo)}` : ''}${vb.despesasTotal ? ` + débitos ${brl(vb.despesasTotal)}` : ''}).`,
+        `- Teto de lance pela regra dos 65%: ${brl(vb.tetoLance)}.`,
+        vb.fechaNaRegra ? '- Veredito da regra: o lance mínimo CABE nos 65%.' : '- Veredito da regra: NEM O LANCE MÍNIMO cabe nos 65% — pela regra da casa NÃO é boa compra; não chame de "razoável" nem de "ótimo ponto de entrada".',
+        reserva > Number(v.valor_minimo) ? `- PREÇO DE RESERVA: ${brl(reserva)} — lance abaixo disso não leva o veículo, mesmo sendo o maior.${reserva > vb.tetoLance ? ' A reserva está ACIMA do teto de lance: para levar, seria preciso pagar acima do limite da casa. Diga isso no parecer.' : ''}` : null,
+      ].filter(Boolean);
+      return { vb, texto: linhas.join('\n') };
+    })();
+    const content = [...blocosDoc, { type: 'text', text: promptVeiculo(v, percentualFipe, faixa, { paginaTexto: pagina.texto, taxasPlataforma, formasPlataforma: pagina.plataforma?.formas, eventoTexto: pagina.plataforma?.eventoTexto, contaCasa: contaPrevia?.texto }) }];
     // UMA chamada ao modelo. Chamada de novo, uma vez, quando o JSON volta inválido (ver abaixo).
     const chamarModelo = async () => {
       const r = await anthropicFetch({
@@ -801,7 +825,11 @@ export default async function handler(req, res) {
         ...(Array.isArray(parsed.riscos) ? parsed.riscos.filter((r) => typeof r === 'string' && r.trim()) : []),
       ],
       condicoesResumo: typeof parsed.condicoesResumo === 'string' ? parsed.condicoesResumo : '',
-      recomendacao: ['comprar', 'avaliar_com_cautela', 'evitar'].includes(parsed.recomendacao) ? parsed.recomendacao : null,
+      // Trava (29/11): "comprar" com o lance mínimo já acima dos 65% contraria a regra da casa — vira "avaliar com cautela".
+      recomendacao: (() => {
+        const r = ['comprar', 'avaliar_com_cautela', 'evitar'].includes(parsed.recomendacao) ? parsed.recomendacao : null;
+        return r === 'comprar' && contaPrevia?.vb && !contaPrevia.vb.fechaNaRegra ? 'avaliar_com_cautela' : r;
+      })(),
       // Custos para o teto de lance (29/09). Valida o que vem da IA: número positivo, menor que a
       // FIPE (item maior que o próprio carro é leitura errada), origem conhecida, no máximo 12.
       // Comissão (30/09): o que o LOTE declara vence; depois a IA (que leu anexos e página); depois
