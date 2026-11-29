@@ -217,11 +217,34 @@ export function escaparControlesEmString(s) {
   return out;
 }
 
+// ASPAS SEM ESCAPE DENTRO DO TEXTO (29/11, Montana regerada: "JSON inválido, stop=end_turn, 5176 chars" nas duas
+// tentativas). Com as condições do evento no contexto, o parecer passou a citar trechos entre aspas
+// ("Encargos de Administração e Fee Plataforma") sem o \ — o JSON fecha a string no meio. Uma aspa DENTRO de
+// string que não é seguida (após espaços) de , } ] ou : não fecha nada: vira \". Última tentativa, só quando as
+// outras falharam — JSON válido nunca passa por aqui.
+export function escaparAspasSoltas(s) {
+  let out = '', dentro = false, esc = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (!dentro) { if (ch === '"') dentro = true; out += ch; continue; }
+    if (esc) { esc = false; out += ch; continue; }
+    if (ch === '\\') { esc = true; out += ch; continue; }
+    if (ch === '"') {
+      let j = i + 1; while (j < s.length && /[ \t\r\n]/.test(s[j])) j++;
+      if (j >= s.length || /[,}\]:]/.test(s[j])) { dentro = false; out += ch; } else out += '\\"';
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 export function parseJSON(text) {
   if (!text) return null;
   const clean = text.trim();
   const tentar = (s) => { try { return JSON.parse(s); } catch { /* tenta a versão com controles escapados */ }
-    try { return JSON.parse(escaparControlesEmString(s)); } catch { return null; } };
+    try { return JSON.parse(escaparControlesEmString(s)); } catch { /* e por fim com as aspas soltas escapadas */ }
+    try { return JSON.parse(escaparControlesEmString(escaparAspasSoltas(s))); } catch { return null; } };
   const direto = tentar(clean);
   if (direto) return direto;
   // Do 1º "{" ao ÚLTIMO "}": cobre a cerca ```json``` e também um ``` DENTRO do parecer, que fazia o
@@ -484,7 +507,7 @@ ${extra.contaCasa}
 DESCRIÇÃO DO LEILOEIRO:
 ${v.descricao ? consertarAcentos(v.descricao).slice(0, 12000) : '(nenhuma descrição textual — use só os documentos anexos, se houver)'}
 ${extra.paginaTexto ? `\nTEXTO DA PÁGINA DO LOTE NO SITE DO LEILOEIRO (condições de venda, taxas, débitos — leia inteiro):\n${extra.paginaTexto}\n` : ''}
-TAREFA: com base em tudo acima e nos documentos anexos (se houver — edital/laudo/matrícula do veículo), responda SOMENTE JSON válido, sem markdown, neste formato:
+TAREFA: com base em tudo acima e nos documentos anexos (se houver — edital/laudo/matrícula do veículo), responda SOMENTE JSON válido, sem markdown, neste formato (dentro dos textos, para citar um trecho use aspas simples ' ' — nunca aspas duplas, que quebram o JSON):
 {
   "parecer": "markdown curto (max ~350 palavras): condição do veículo (avarias, procedência, débitos/multas se constarem), o que o documento CONFIRMA ou CONTRADIZ da descrição, e o veredito final considerando o percentual da FIPE",
   "riscos": ["cada risco concreto encontrado — sinistro, sucata, IPVA em aberto, débito/multa nos documentos, financiamento restrito, etc. Vazio se nenhum."],
