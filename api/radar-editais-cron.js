@@ -1228,7 +1228,8 @@ async function handler(req) {
   // caminho grava `monitor_runs` com `erro: null`, e é isso que conta. Mesma virada que o
   // `coleta-recente.mjs` fez em 11/08 — carimbo de execução mente quando o script sai com
   // exit 0 sem ter trazido nada; a evidência do resultado, não.
-  const DIAS_REDE_SEGURANCA = Number(process.env.RADAR_DIAS_REDE_SEGURANCA || 7);
+  // 29/11: 7 → 2 dias (dono): PC de casa desligado em viagem não pode deixar o radar parado uma semana.
+  const DIAS_REDE_SEGURANCA = Number(process.env.RADAR_DIAS_REDE_SEGURANCA || 2);
   const MAX_TENTATIVAS_DIA = Number(process.env.RADAR_MAX_TENTATIVAS_DIA || 2);
   const forcar = /[?&]forcar=1/.test(req.url || '');
   let pulouPull = false; // pull já resolvido → pula a captura, mas a IA ainda enriquece

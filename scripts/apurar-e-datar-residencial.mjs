@@ -17,7 +17,7 @@
  *
  * EM SECO POR PADRÃO (forma nº 10: rodar sobre dado real antes de gravar). Grava com RESID_APLICAR=1.
  * HEARTBEAT + RESERVA (24/09, regra do dono): cada parte que LEU páginas de verdade grava um
- * carimbo em `sistema_heartbeat` (ver api/_residencial.js). Enquanto ele tiver menos de 7 dias, os
+ * carimbo em `sistema_heartbeat` (ver api/_residencial.js). Enquanto ele tiver menos de 2 dias (7 até 29/11), os
  * crons da Vercel PULAM estas fontes (poupa a cota do Bright Data); passou de 7 dias sem carimbo,
  * os crons voltam a cobri-las pelo Bright Data, dentro das cotas. Rodar e não abrir nada NÃO carimba.
  * LJUD: o leitor dela é exato (rótulos "1º/2º Encerramento"), então ela é RELIDA em rodízio e a data

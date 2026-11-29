@@ -797,6 +797,27 @@ async function handler(req) {
     return { status: 'ok', detalhe: `${base} Mais atrasada: ${fontes[0].chave} há ${dias(fontes[0]).toFixed(0)}d.` };
   }));
 
+  // ── RUNNER RESIDENCIAL (CASA) PARADO (29/11) ────────────────────────────────────────────
+  // O dono viajou, o PC ficou 2 dias desligado e as fontes que só abrem de IP residencial
+  // pararam SEM AVISO — a reserva paga só entra depois de RESERVA_DIAS (api/_residencial.js).
+  // O sinal é `runner_residencial_completa` (o runner grava ao TERMINAR a rodada inteira; a
+  // `_rodada` é o início e não prova nada). > 30 h = aviso (uma rodada diária perdida + folga);
+  // > 72 h = erro. Viagem planejada? Explique em `health_check_explicado` e o alerta cala.
+  itens.push(await check('Runner residencial (casa) — última rodada completa', async () => {
+    const r = await sb('sistema_heartbeat?chave=eq.runner_residencial_completa&select=ultimo_em,detalhe');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const [hb] = await r.json();
+    if (!hb?.ultimo_em) return { status: 'aviso', detalhe: 'Sem carimbo de rodada completa do runner de casa — não consigo verificar.' };
+    const horas = (Date.now() - Date.parse(hb.ultimo_em)) / 3600000;
+    const quando = new Date(hb.ultimo_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    const host = /host=(\S+)/.exec(String(hb.detalhe || ''))?.[1] || '?';
+    if (horas <= 30) return { status: 'ok', detalhe: `Última rodada completa há ${Math.round(horas)} h (${quando}, máquina ${host}).` };
+    return {
+      status: horas > 72 ? 'erro' : 'aviso',
+      detalhe: `O runner de casa não completa uma rodada há ${Math.round(horas)} h (última: ${quando}, máquina ${host}). Ligue o computador/celular de casa — as fontes que só abrem de IP residencial estão paradas; a reserva paga cobre só depois de 2 dias.`,
+    };
+  }));
+
   try {
     const agoraIso = new Date().toISOString();
     const rEx = await sb(`health_check_explicado?explicado_ate=gt.${encodeURIComponent(agoraIso)}&select=nome,explicacao,explicado_ate`);

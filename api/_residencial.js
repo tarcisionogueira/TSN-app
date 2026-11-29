@@ -3,6 +3,7 @@
  * do runner (scripts/apurar-e-datar-residencial.mjs) e pelos crons da Vercel.
  *
  * "Caso não rode no residencial durante sete dias, deve rodar via Bright Data utilizando as cotas."
+ * 29/11: o dono reduziu para DOIS dias — viajou, o PC ficou 2 dias desligado e as fontes pararam.
  * O runner grava um carimbo em `sistema_heartbeat` SÓ quando leu páginas de verdade. Enquanto o
  * carimbo tem menos de 7 dias, os crons PULAM estas fontes (a subcota diária `geral` do Bright
  * Data — 25/dia — sobra para o resto). Sem carimbo há 7+ dias, ou carimbo ilegível, os crons
@@ -19,7 +20,7 @@ export const FONTES_APURACAO_RESIDENCIAL = ['ZUK', 'VIP', 'JELEILOES', 'FRANCOLE
 export const FONTES_DATAS_RESIDENCIAL = ['BIASI', 'LJUD', 'GRUPOLANCE'];
 export const HB_APURACAO = 'runner_residencial_apuracao';
 export const HB_DATAS = 'runner_residencial_datas';
-const RESERVA_DIAS = 7;
+const RESERVA_DIAS = 2;   // era 7 até 29/11 (decisão do dono — ver cabeçalho)
 
 /**
  * @param {(path: string) => Promise<Response>} sb  fetch do PostgREST com a service key
