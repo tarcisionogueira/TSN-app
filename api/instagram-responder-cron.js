@@ -182,6 +182,15 @@ export default async function handler(req, res) {
       }
     }
 
+    // ENTUPIMENTO (29/11, #517): fila CHEIA e todos os itens já com rascunho = a fila está devolvendo só o que já
+    // foi tratado e as mensagens novas ficaram depois do limite. Foi assim de 16/11 a 29/11 — 200 OK, `gravados: 0`,
+    // nenhum log —, porque `ig_fila_resposta()` não tirava o vencido já contado como perdido. Corrigido no banco;
+    // isto é o alarme para a próxima forma do mesmo defeito.
+    const LIMITE = TETO_ITENS * 8;
+    if (fila.length >= LIMITE && resumo.ja_tinham_rascunho === fila.length) {
+      resumo.entupida = true;
+      console.warn(`[ig-responder] fila entupida: ${fila.length} itens lidos, todos já com rascunho — mensagem nova pode estar além do limite ${LIMITE}`);
+    }
     return res.status(200).json({ ok: true, ...resumo, persona: persona.versao, ms: Date.now() - inicio });
   } catch (e) {
     // Falha de leitura NUNCA vira "ok, nada a fazer": o cron precisa gritar, senão a fila
