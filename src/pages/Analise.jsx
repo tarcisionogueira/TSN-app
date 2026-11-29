@@ -3256,6 +3256,12 @@ export default function Analise() {
                               <span style={{ fontSize:10.5, fontWeight:700, color: r.constaNaDoc === true ? '#047857' : '#b45309' }}>
                                 {r.constaNaDoc === true ? '· confirmado no documento' : '· a confirmar (não consta no documento lido)'}
                               </span>
+                              {/* 29/11 (arena #488): a CITAÇÃO — onde o documento diz isso. Só em risco confirmado. */}
+                              {r.constaNaDoc === true && typeof r.trecho === 'string' && r.trecho.trim() && (
+                                <span style={{ display:'block', marginTop:2, fontSize:10.5, color:'#475569', fontStyle:'italic', borderLeft:'2px solid #cbd5e1', paddingLeft:6, overflowWrap:'anywhere' }}>
+                                  “{r.trecho.trim().slice(0, 240)}”
+                                </span>
+                              )}
                             </span>
                           </div>
                         ))}

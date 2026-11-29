@@ -87,11 +87,21 @@ export function corpoDocumental({ imovel: d = {}, parecer: P = {}, bidscore: sb 
 
   // Pontos de atenção
   const pa = P.pontosAtencao || {};
-  const paHtml = (pa.total > 0) ? `
+  const riscosLista = (Array.isArray(P.riscos) ? P.riscos : []).filter((r) => r && r.severidade !== 'informativo');
+  const paHtml = (pa.total > 0 || riscosLista.length > 0) ? `
 <div class="av" style="margin-bottom:12px;font-size:12px;color:#334155;">
-  <strong>⚠ ${pa.total} ponto${pa.total > 1 ? 's' : ''} de atenção</strong>
+  ${pa.total > 0 ? `<strong>⚠ ${pa.total} ponto${pa.total > 1 ? 's' : ''} de atenção</strong>` : `<strong>⚠ Pontos de atenção</strong>`}
   ${pa.altos > 0 ? ` · <span style="color:#b91c1c;font-weight:700;">${pa.altos} alta${pa.altos > 1 ? 's' : ''}</span>` : ''}
   ${pa.medios > 0 ? ` · <span style="color:#b45309;font-weight:700;">${pa.medios} média${pa.medios > 1 ? 's' : ''}</span>` : ''}
+  ${/* 29/11 (arena #488): o PDF só tinha a CONTAGEM. Mesma lista da tela (Analise.jsx): cada risco, se foi confirmado
+       no documento ou está a confirmar, e — quando confirmado — a citação do documento. */ ''}
+  ${riscosLista.slice(0, 12).map((r) => `
+  <div style="font-size:10.5px;line-height:1.5;margin-top:4px;">
+    <b style="color:${r.severidade === 'bloqueante' ? '#b91c1c' : '#92400e'};">${r.severidade === 'bloqueante' ? 'BLOQUEANTE' : 'Alerta'}</b>
+    · <b>${esc(r.categoria || 'Risco')}</b>: ${esc(r.descricao || '')}
+    <span style="font-size:9.5px;font-weight:700;color:${r.constaNaDoc === true ? '#047857' : '#b45309'};">· ${r.constaNaDoc === true ? 'confirmado no documento' : 'a confirmar (não consta no documento lido)'}</span>
+    ${r.constaNaDoc === true && typeof r.trecho === 'string' && r.trecho.trim() ? `<div style="font-size:9.5px;color:#475569;font-style:italic;border-left:2px solid #cbd5e1;padding-left:6px;margin-top:1px;">“${esc(r.trecho.trim().slice(0, 240))}”</div>` : ''}
+  </div>`).join('')}
 </div>` : '';
 
   // Evolução das consultas (checklist)
