@@ -10,6 +10,8 @@
  * Só o que ainda não foi copiado (por origem_url), leilões mais próximos primeiro, teto por rodada.
  * Três falhas seguidas de download = este IP está barrado (ex.: rodando no GitHub) → para sem insistir.
  */
+import { baixarViaCurl } from './motor/fetch-fonte.mjs';
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36';
 const BUCKET = 'documentos';
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -36,8 +38,13 @@ export async function espelharDocsLeje(supabase, { max = 80 } = {}) {
     let buf;
     try {
       const r = await fetch(d.url, { headers: { 'User-Agent': UA, Referer: 'https://leje.com.br/' }, signal: AbortSignal.timeout(30000) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      buf = Buffer.from(await r.arrayBuffer());
+      if (r.ok) buf = Buffer.from(await r.arrayBuffer());
+      // 29/11 (#474): o site barra o Node pela impressão digital da conexão; o curl (o do Windows, no WSL) passa.
+      else if (r.status === 403) {
+        const c = await baixarViaCurl(d.url, { referer: 'https://leje.com.br/' });
+        if (!c.buf) throw new Error(`HTTP 403 · ${c.motivo}`);
+        buf = c.buf;
+      } else throw new Error(`HTTP ${r.status}`);
       falhasSeguidas = 0;
     } catch (e) {
       falhasSeguidas++;

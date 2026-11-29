@@ -21,6 +21,23 @@ import { buscarViaBrightData, ErroBrightData } from '../../../api/_brightdata.js
 // `CURL_BIN` sobrescreve.
 const CURL_WINDOWS = '/mnt/c/Windows/System32/curl.exe';
 const binCurl = () => process.env.CURL_BIN || (existsSync(CURL_WINDOWS) ? CURL_WINDOWS : 'curl');
+// Download BINÁRIO pelo mesmo curl (29/11, LEJE): o copiador de documentos (lib/leje-espelho.mjs) baixa PDF e levava o
+// mesmo 403 do Node. Devolve { buf, status } ou { buf: null, motivo } — nunca lança.
+export function baixarViaCurl(url, { referer = null, timeoutMs = 30000 } = {}) {
+  return new Promise((ok) => {
+    const args = ['-sS', '-L', '--max-time', String(Math.ceil(timeoutMs / 1000)), '-A', UA, '-w', '\n__HTTP__%{http_code}'];
+    if (referer) args.push('-e', referer);
+    execFile(binCurl(), [...args, url], { maxBuffer: 40 * 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
+      if (err) return ok({ buf: null, motivo: `curl: ${String(err.code || err.message).slice(0, 50)}` });
+      const b = Buffer.from(stdout);
+      const marca = b.lastIndexOf(Buffer.from('\n__HTTP__'));
+      const status = marca >= 0 ? Number(b.subarray(marca + 9).toString()) || 0 : 0;
+      const buf = marca >= 0 ? b.subarray(0, marca) : b;
+      ok(status >= 200 && status < 300 ? { buf, status } : { buf: null, motivo: `curl HTTP ${status}` });
+    });
+  });
+}
+
 function viaCurl(url, timeoutMs = 30000) {
   return new Promise((ok) => {
     execFile(binCurl(), ['-sS', '-L', '--compressed', '--max-time', String(Math.ceil(timeoutMs / 1000)), '-A', UA,
