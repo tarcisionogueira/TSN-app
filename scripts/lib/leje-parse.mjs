@@ -43,9 +43,14 @@ export function extrairUrlsDeEvento(html, base) {
 function loteUnicoDoEvento(html, base) {
   const h = String(html || '');
   if (/acao=evento[^"']*[?&](?:amp;)?lote=\d+/i.test(h)) return null;
-  const linhaId = textoComLinhas(h).split('\n').map((l) => l.trim()).find((l) => /^ID:\s*\d+$/i.test(l));
-  const cod = linhaId && linhaId.match(/(\d+)/)[1];
-  if (!cod || !new RegExp(`acao=evento(?:&|&amp;)cod=${cod}#`).test(h)) return null;
+  // 29/11 (#474): o site tirou a âncora `cod=<cod>#` da página do evento — com ela exigida, NENHUM evento de lote
+  // único era reconhecido e os imóveis da LEJE (casa de Barueri, Guarujá, Mairinque…) ficaram congelados desde 16/11.
+  // A 2ª prova passa a ser "exatamente UMA linha `ID: <n>`": a home não tem nenhuma (os cartões dizem "ID 7873", sem
+  // dois-pontos) e evento com vários lotes já saiu acima pelos links `lote=`. A âncora, quando existe, segue valendo.
+  const linhasId = textoComLinhas(h).split('\n').map((l) => l.trim()).filter((l) => /^ID:\s*\d+$/i.test(l));
+  const cod = linhasId.length ? linhasId[0].match(/(\d+)/)[1] : null;
+  const ancora = cod && new RegExp(`acao=evento(?:&|&amp;)cod=${cod}#`).test(h);
+  if (!cod || (!ancora && linhasId.length !== 1)) return null;
   try { return { cod, url: new URL(`/index.php?acao=evento&cod=${cod}`, base).href }; } catch { return null; }
 }
 

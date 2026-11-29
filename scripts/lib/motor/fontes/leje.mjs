@@ -23,7 +23,12 @@ export default {
   // 21/10: Firecrawl só onde há chave (GitHub). O runner RESIDENCIAL não tem FIRECRAWL_API_KEY — com 'firecrawl'
   // fixo cada rodada de casa falhava sem tentar; de IP residencial o site abre direto (é por isso que o LEJE está
   // no runner-residencial.sh), então lá vai pelo DOM, sem custo.
-  fetch: (process.env.FIRECRAWL_API_KEY || '').trim() ? 'firecrawl' : 'dom',
+  // 29/11 (#474): de casa, o Chromium automatizado passou a levar 403 em TODA página de evento (41 de 41) — só a home
+  // abria —, e o runner gravava "nada novo a ler" com 1 lote enumerado. O mesmo IP com requisição simples recebe 200
+  // em todas (medido: eventos 7999 e 8029) — e o fetch do Node, não. Via `fetch` + `curl`, com `semBD` (scraper-leje.mjs): grátis.
+  fetch: (process.env.FIRECRAWL_API_KEY || '').trim() ? 'firecrawl' : 'fetch',
+  // O `fetch` do Node também leva 403 (impressão digital TLS); o curl do mesmo PC passa — ver viaCurl em fetch-fonte.
+  curl: true,
   catalogo: '/',
   paginaParam: 'page',
   maxPages: 1,

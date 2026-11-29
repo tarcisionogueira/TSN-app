@@ -571,7 +571,7 @@ export async function rodarFonte(cfg, opts) {
     : cfg.fetch === 'firecrawl' ? criarMotorFirecrawl(cfg.firecrawl)
     // 'api' (13/10): catálogo é API JSON com cabeçalho por tenant (plataforma Ares) — fetch-api.mjs.
     : cfg.fetch === 'api' ? criarMotorApi(cfg)
-    : criarMotorFetch(cfg.chave);
+    : criarMotorFetch(cfg.chave, { curl: cfg.curl === true });
   const { fetchFonte, estado } = motor;
   cfg.maxPages = opts.maxPages ?? cfg.maxPages ?? 3;
 

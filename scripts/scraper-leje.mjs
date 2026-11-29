@@ -25,6 +25,8 @@ rodarFonte(cfg, {
   maxLotes: Number(process.env.LEJE_MAX_LOTES || 40),
   maxPages: 1,
   dryrun,
+  // Custo zero continua: a via simples (fetch) não cai no Bright Data se falhar (29/11, #474).
+  semBD: true,
   debug: process.env.LEJE_DEBUG === '1',
 }).then(async () => {
   // Documentos (22/10, #284): copiados para o nosso bucket daqui — o site barra o servidor da Vercel.

@@ -8,7 +8,29 @@
  * na via grátis (leffa) nunca chega ao BD; quem é Cloudflare (leilaobrasil) sempre cai nele. A
  * NATUREZA da fonte decide o caminho — o motor é o mesmo. `semBD:true` força só a via grátis.
  */
+import { execFile } from 'node:child_process';
 import { buscarViaBrightData, ErroBrightData } from '../../../api/_brightdata.js';
+
+// VIA CURL (29/11, #474, LEJE): site que barra o Node pela IMPRESSÃO DIGITAL da conexão (TLS) e não pelo IP — o
+// mesmo PC recebia 403 do `fetch` do Node com qualquer cabeçalho e 200 do curl, até sem cabeçalho. Só para fonte
+// que pede (`cfg.curl`), só depois de o direto levar 403, e só onde o curl existe (runner residencial / WSL).
+// Devolve { html } ou { html: null, motivo } — nunca lança.
+function viaCurl(url, timeoutMs = 30000) {
+  return new Promise((ok) => {
+    execFile('curl', ['-sS', '-L', '--compressed', '--max-time', String(Math.ceil(timeoutMs / 1000)), '-A', UA,
+      '-H', 'Accept-Language: pt-BR,pt;q=0.9', '-w', '\n__HTTP__%{http_code}', url],
+    { maxBuffer: 20 * 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
+      if (err) return ok({ html: null, motivo: `curl: ${String(err.code || err.message).slice(0, 50)}` });
+      // Mesmo decodificador do direto: site PHP antigo pode vir em latin-1.
+      const txt = decodificarHtml(Buffer.from(stdout), '');
+      const i = txt.lastIndexOf('\n__HTTP__');
+      const status = Number(txt.slice(i + 9)) || 0;
+      const corpo = i >= 0 ? txt.slice(0, i) : txt;
+      if (status >= 200 && status < 300 && corpo && !ehChallenge(corpo)) return ok({ html: corpo });
+      ok({ html: null, motivo: `curl HTTP ${status}` });
+    });
+  });
+}
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
 // 28/11: + o desafio em PORTUGUÊS ("<title>Um momento, por favor…</title>" que recarrega em 5 s). A NAKAKOGUE
@@ -88,7 +110,7 @@ async function textoComCharset(r) {
   return decodificarHtml(buf, r.headers.get('content-type') || '');
 }
 
-export function criarMotorFetch(proposito) {
+export function criarMotorFetch(proposito, { curl = false } = {}) {
   const estado = { semCota: false };
   // DISJUNTOR POR HOST (revisão 29/09): sem memória, fonte que SEMPRE é Cloudflare (leilaobrasil,
   // emiliomatos) pagava ~20 s do direto + até 30 s do banco em CADA página antes do Bright Data —
@@ -124,6 +146,11 @@ export function criarMotorFetch(proposito) {
         porQueGratis = html ? 'challenge' : 'corpo vazio';
       } else porQueGratis = `HTTP ${r.status}`;
     } catch (e) { porQueGratis = `rede: ${String(e?.name === 'AbortError' ? 'timeout 20s' : e?.cause?.code || e?.message || e).slice(0, 60)}`; }
+    if (curl && porQueGratis === 'HTTP 403') {
+      const c = await viaCurl(url);
+      if (c.html) return { html: c.html, via: 'curl' };
+      porQueGratis = `${porQueGratis} · ${c.motivo}`;
+    }
 
     // 1b) VIA BANCO — grátis, outro IP (AWS). Antes de gastar Bright Data.
     // Freio (23/10): 2 falhas seguidas → PAUSA no host (crescente, ver abaixo), depois tenta de novo (antes era

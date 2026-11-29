@@ -50,4 +50,12 @@ assert.equal(detalhesDoCatalogo(eventoVariosLotes, base).size, 0, 'evento com v�
 
 assert.equal(idDaUrl('https://leje.com.br/index.php?acao=evento&cod=7833&lote=18830'), '18830', 'id antigo preservado');
 assert.equal(idDaUrl('https://leje.com.br/index.php?acao=evento&cod=7873'), 'e7873', 'id novo com prefixo');
+// 29/11 (#474): o site tirou a âncora `cod=<cod>#` da página do evento (medido no 7999, casa de Barueri). Uma linha
+// "ID: <n>" só, sem links `lote=`, continua sendo lote único — e o id não muda (nada de duplicar o acervo).
+const semAncora = evento.replace(/<a href="[^"]*cod=7873#close">x<\/a>/, '');
+assert.ok(!/cod=7873#/.test(semAncora), 'fixture sem a âncora');
+assert.deepEqual([...extrairUrlsDeLote(semAncora, base)], [['e7873', 'https://leje.com.br/index.php?acao=evento&cod=7873']], 'lote único sem âncora');
+assert.equal(detalhesDoCatalogo(semAncora, base).size, 1, 'lote único sem âncora gera o detalhe');
+// Duas linhas "ID:" sem âncora é ambíguo: não vira lote único.
+assert.equal(extrairUrlsDeLote(semAncora.replace('<p>ID: 7873</p>', '<p>ID: 7873</p><p>ID: 7920</p>'), base).size, 0, 'duas linhas ID sem âncora não decidem');
 console.log('✓ leje: home de eventos, lote único, vários lotes, cidade e foto');
