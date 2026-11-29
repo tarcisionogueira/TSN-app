@@ -38,13 +38,18 @@ import { registrarSaude } from './_saude-fonte.mjs';
 import { inferirUF } from './lib/inferir-uf.mjs';
 import { pisoEnumeracao, demaisParaUmaRodada } from './lib/sweep-trava.mjs';
 import { planejarFilaSitemap, naoImovelPelaPagina } from './lib/pecini-fila.mjs';
+import { modalidadeDoCorpo } from './lib/pecini-modalidade.mjs';
 
 // MULTI-LEILOEIRO (27/09): a plataforma ASP.NET "DefaultClean" (suaplataformadeleilao.com.br) é
 // a mesma em outros leiloeiros — confirmado no Sublime pelo recon (recon_dump 71): /Core/V1,
 // /Themes/DefaultClean, lotes em /lote/<slug>/<id>/. `PECINI_TENANT` escolhe o site; o padrão
 // continua sendo o Pecini, com o MESMO comportamento de antes.
 const TENANTS = {
-  PECINI:  { base: 'https://www.pecinileiloes.com.br', leiloeiro: 'Pecini Leilões' },
+  // PECINI `renderizar` (29/11, #410): o próprio Pecini passou a servir lote com lance e praças SÓ pelo template JS
+  // (`GetLoteRealTime`). Medido: 86 imóveis recusados por "descartado: valor" (leilão CashMe 2026.12.0013, "Vários
+  // Estados do Brasil", casas e terrenos com matrícula) e os 40 ativos TODOS sem data de leilão — o fetch puro trazia
+  // "Abertura: Fechamento:" vazios. Roda só no runner residencial (o agendado do GitHub está desligado desde 15/09).
+  PECINI:  { base: 'https://www.pecinileiloes.com.br', leiloeiro: 'Pecini Leilões', renderizar: true },
   // SUBLIME: o lance NÃO vem no HTML — só `${ValorMinimoLanceSegundaPraca}` (template trimpath)
   // preenchido depois pelo JS via POST com token anti-forgery (/ApiEngine/…, recon 27/09 ids
   // 72-74). Por isso `renderizar`: no runner residencial a página de lote só serve depois que o
@@ -342,11 +347,7 @@ function parseDetalhe(html, rec) {
   // Modalidade: "Público Leilão" (1ª/2ª praça) = leilão, não venda direta (que
   // aparece no menu do site em toda página). "extrajudicial" contém "judicial",
   // então usa lookbehind p/ não classificar errado.
-  const temPracas = RE_PRACA_ROTULO.test(txt) || /[12][ªa]\s*pra[çc]a/i.test(txt);
-  const modalidade = /(?<!extra)judicial/i.test(txt) ? 'judicial'
-    : (temPracas || /extrajudicial/i.test(txt)) ? 'extrajudicial'
-    : /venda\s*direta/i.test(txt) ? 'venda_direta'
-    : 'extrajudicial';
+  const modalidade = modalidadeDoCorpo(txt);
   // ÁREA (17/08): era `txt.match(/(\d+)\s*m²/)` — exigia o caractere `m²` (site que escreve
   // "m2" saía sem área) e pegava a PRIMEIRA ocorrência da página, que num portal de leilão
   // costuma ser o filtro de busca, não o imóvel. `extrairAreaM2` prioriza área ROTULADA
