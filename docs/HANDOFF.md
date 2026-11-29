@@ -40837,3 +40837,18 @@ assunto) — o e-mail do Jorge Brasil (Don Alonso) foi reprocessado: matrícula 
   com `content_id`, suportado pelo Resend), mas quem escrevia só via o marcador. Agora: quadro "Imagens no corpo" com a
   prévia abaixo do texto (rascunho reaberto usa link assinado), e em Enviados/conversa o marcador vira a imagem;
   servidor grava `inline: true` no anexo. **Nunca houve envio real com imagem colada — testar no 1º uso.**
+
+### 29/11 (tarde) — #371, #482, #504 fechadas; #410: PECINI, FREITAS e Tonial
+**Sessão LOCAL pausada pelo dono (vai desligar o PC e voltar nesta mesma sessão).** Próximo passo combinado: seguir para a próxima pendência do Claude.
+
+- **#371** (lotes sem UF/cidade, `5df3f7b4`, `f3cd1cd9`): 225 → 159; ônibus/bens móveis da PW fora, cidade da Suporte pelo texto, apelidos do DF/Açu/Sananduva no `inferir-uf`. Revisar 03/12.
+- **#482** (`4cd4df8c`, migração `20261129_indice_coord_nivel_cidade`): 26% das amostras "geocodificadas" do Índice (780/3.008) eram o centro da cidade — fora da proximidade em `gerar-analise`, `indice-consulta`, `indice_composicao` e `indice_regiao_ponderado`. A análise avisa quando há comparável com anúncio fora do ar (`linksMortosMantidos`).
+- **#504** fechada com prova: a 2ª coleta diária (`scraper-prazo-curto.yml`) melhorou FRAZAO (p10 1→8 dias), LEILOTECH e ZUK. Novo: **#535** — leilões relâmpago da ZUK só aparecem na coleta da noite, já encerrados (revisar 06/12).
+- **Runner residencial**: rodada completa terminou 29/11 01h28 (Brasília); `resultado_leilao_atrasado` 18 → 13.
+- **#410** (lacuna site × acervo), segue aberta, revisar **03/12**:
+  - **PECINI** (`f5e53fad`): lance/praça só vinham pelo template JS → tenant `renderizar` (Chromium residencial). 86 imóveis da CashMe voltam à fila (rever_apos antecipado). Achado junto: **687/687 ativos PECINI/PW/SUBLIME como judicial** por causa do menu "Tipo de leilão Judicial…" — `lib/pecini-modalidade.mjs` lê só o corpo do lote (teste `testar:pecini-modalidade`). Conferir em 03/12 se a PW (quase toda Caixa) virou extrajudicial ao reler; senão, `PECINI_ALVO=antigos` uma vez.
+  - **FREITAS** (`cac608fc`): leilão 8192 (199 imóveis por proposta) só tem "Valor sugerido para proposta" na descrição → `valorSugerido()` (formato malformado fica 0). Seco 99/100 prontos; recusas antecipadas.
+  - **TONIALLEIL** (`34b3ac2d`): catálogo foi de 13 para 516 e a LeilãoPro lia 3 páginas/40 lotes por semana. Motor aceita `maxPages`/`maxLotes` por tenant; Tonial 20/500. Disparo manual (run 46250168638): **511 ativos (eram 51)**, Bright Data inalterado.
+  - **TORRES3**: não é defeito — site foi de 2 para 498 imóveis hoje; 400 gravados (teto), 97 na próxima rodada.
+  - Restam: SUBLIME 94×28, GOLDLEILOES 243×204, NORTEDEMINAS, ALEXANDRECOSTA e as fontes `_VEICULOS`.
+- **Para gravar PECINI/FREITAS/TORRES3** basta o runner residencial rodar (o PC precisa estar ligado).
