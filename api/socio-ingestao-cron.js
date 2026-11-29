@@ -334,11 +334,16 @@ export default async function handler(req, res) {
   // primeiros dias após o deploy a base se preenche sozinha, uma fonte por dia, e depois cada
   // uma se renova ~mensalmente. Sem carga concentrada e sem precisar de disparo manual.
   const corte = new Date(Date.now() - 25 * 864e5).toISOString();
+  // FALHA NÃO ESPERA 25 DIAS (29/11, #445): a estimativa de população deu "fetch failed" em 04/11 — falha passageira,
+  // o mesmo agregado respondia 200 em 2,8 s no dia 29 — e ficou parada 25 dias, porque a cadência só olhava a IDADE.
+  // Fonte com `ultimo_ok = false` volta no dia seguinte (20 h). Ordenada pela mais antiga, uma fonte que falha sempre
+  // não bloqueia as outras: ao falhar de novo ela vira a mais recente da fila.
+  const corteFalha = new Date(Date.now() - 20 * 36e5).toISOString();
   let fontes = [];
   try {
     const q = forcada
       ? `socio_fontes?chave=eq.${encodeURIComponent(forcada)}&select=*`
-      : `socio_fontes?ativa=eq.true&or=(ultimo_em.is.null,ultimo_em.lt.${corte})&select=*&order=ultimo_em.asc.nullsfirst,ordem.asc`;
+      : `socio_fontes?ativa=eq.true&or=(ultimo_em.is.null,ultimo_em.lt.${corte},and(ultimo_ok.is.false,ultimo_em.lt.${corteFalha}))&select=*&order=ultimo_em.asc.nullsfirst,ordem.asc`;
     const r = await sb(q);
     if (!r.ok) throw new Error(`socio_fontes ${r.status}`);
     fontes = await r.json();
