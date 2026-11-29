@@ -414,11 +414,13 @@ async function main() {
   const meta = new Map();
   for (let i = 0; i < ids.length; i += 200) {
     const { data, error } = await supabase.from('imoveis_leilao')
-      .select('fonte_id,atualizado_em,data_fim,data_leilao,ativo,link_foto').in('fonte_id', ids.slice(i, i + 200));
+      // `suprimido_motivo` (29/11, #534): sem ele o planejarAlvo nunca via o lote `sumiu_da_fonte` que voltou à
+      // lista (`voltaram`), e o desligado por engano ficava fora para sempre com a praça correndo no site.
+      .select('fonte_id,atualizado_em,data_fim,data_leilao,ativo,link_foto,suprimido_motivo').in('fonte_id', ids.slice(i, i + 200));
     if (error) throw new FalhaDeAcesso('supabase', `leitura de fonte_id: ${error.message}`);
     for (const r of data || []) meta.set(r.fonte_id, r);
   }
-  const { novos, releitura, alvo } = planejarAlvo({
+  const { novos, releitura, alvo, voltaram } = planejarAlvo({
     urls: urlsLote, meta, chaveDe: u => `rj_${idDaUrl(u)}`, maxLotes: MAX_LOTES,
   });
   console.log(`no banco: ${meta.size} · novos: ${novos.length} · releitura: ${releitura.length} · processando: ${alvo.length}`);
@@ -505,16 +507,28 @@ async function main() {
     if (error) throw new FalhaDeAcesso('supabase', `upsert (lote ${i}-${i + parte.length} de ${prontos.length}): ${error.message}`);
   }
   console.log(`✅ ${prontos.length} imóveis RJ Leilões gravados/atualizados.`);
+  // VOLTARAM (29/11, #534): o upsert religa (`ativo: true`) mas não toca o motivo; limpa só `sumiu_da_fonte`
+  // dos que voltaram à lista e foram regravados agora (mesmo passo do motor). `.select()` prova o que mudou.
+  const voltaramIds = (voltaram || []).map(u => `rj_${idDaUrl(u)}`).filter(id => prontos.some(p => p.fonte_id === id));
+  if (voltaramIds.length) {
+    const { data: rel, error: eRel } = await supabase.from('imoveis_leilao').update({ suprimido_motivo: null })
+      .in('fonte_id', voltaramIds).eq('ativo', true).eq('suprimido_motivo', 'sumiu_da_fonte').select('id');
+    if (eRel) console.error(`[rj] voltaram: limpar motivo falhou (${eRel.message})`);
+    else console.log(`♻️ [rj] ${rel.length} lote(s) que tinham saído como sumiu_da_fonte voltaram ao acervo.`);
+  }
   // SAÚDE DA FONTE (08/08): entra no monitor de regressão junto das demais. Antes esta fonte
   // não escrevia em `fonte_saude`, então nunca ganhava piso aprendido e uma quebra passaria batido.
   // `cotaNegada` > 0 → 'parcial_cota': coletou alguma coisa, mas o total mede até onde o
   // dinheiro deu, não o acervo do leiloeiro. Sem isto a linha saía 'ok' com um número
   // truncado que o piso aprendido ABSORVE, puxando a linha de base para baixo a cada
   // rodada cortada — a mesma armadilha que o `parcial_cota` fechou nos outros coletores.
+  // `enumerados` (29/11, #534): o RJ lista ~900 e relê até MAX_LOTES (400). Sem este número na saúde,
+  // desativar_imoveis_leiloeiro_stale_lote via o listado-e-não-relido como "parado" e o desligava como
+  // sumiu_da_fonte (159 com praça 01/12). Com ele, a função vê releitura parcial e pula a fonte.
   await registrarSaude(supabase, 'RJLEILOES', prontos, 'principal',
     (enumeracaoCompleta && !cotaNegada)
-      ? undefined
-      : { ok: enumeracaoCompleta, cotaNegada,
+      ? { enumerados: urlsLote.length }
+      : { ok: enumeracaoCompleta, cotaNegada, enumerados: urlsLote.length,
           motivo: enumeracaoCompleta ? '' : 'enumeração incompleta (paginação interrompida)' });
   // Auto-aprendizado: registra o que este scraper sabe na base de conhecimento.
   await registrarConhecimento(supabase, {
