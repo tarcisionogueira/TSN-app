@@ -6016,7 +6016,31 @@ function dataBRparaISO(txt) {
   return `${ano}-${mes}-${d}`;
 }
 
-function mapLoteSuporte(l, tenant, datas = null) {
+// DESCRIÇÃO COMPLETA DA PÁGINA DO LOTE (29/11, #371). O cartão da listagem traz só o título (Buaiz: "Edifício Spazio
+// Wandenkolk - Apartamento N.º 404"), e o bem vem com `cidade`/`uf` NULOS no JSON — a cidade mora no texto do bem
+// (`siteDescricao`: "…Parque Tamandaré - Campos dos Goytacazes - RJ, REG.CARTÓRIO…"). 29 lotes da Buaiz sem cidade/UF.
+// A página já é visitada para as praças; aqui só se aproveita o que ela tem.
+function descricaoSuporte(html) {
+  const m = String(html || '').match(/"siteDescricao"\s*:\s*"((?:[^"\\]|\\.){20,20000})"/);
+  if (!m) return null;
+  let s; try { s = JSON.parse(`"${m[1]}"`); } catch { return null; } // padrao-ok: JSON malformado = sem descrição (não é I/O)
+  s = decodificarEntidades(s.replace(/<br\s*\/?>|<\/p>/gi, '\n').replace(/<[^>]+>/g, ' ')).replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  return s.length >= 20 ? s : null;
+}
+// "<palavras> - RJ" / "<palavras>/RJ" no texto, pelo MAIOR sufixo (até 5 palavras) que é município da UF no IBGE. Sem
+// casar o IBGE, não chuta (o texto cita cartório, comarca, condomínio…).
+function cidadeUfDoTexto(txt) {
+  for (const m of String(txt || '').matchAll(/((?:[A-Za-zÀ-ÿ'.]+\s+){0,4}[A-Za-zÀ-ÿ'.]+)\s*[-/–]\s*([A-Z]{2})\b/g)) {
+    const pal = m[1].trim().split(/\s+/);
+    for (let k = 0; k < pal.length; k++) {
+      const nome = pal.slice(k).join(' ');
+      if (Object.prototype.hasOwnProperty.call(MUNICIPIOS, `${m[2]}|${normCidadeBR(nome)}`)) return { cidade: nome, uf: m[2] };
+    }
+  }
+  return null;
+}
+
+function mapLoteSuporte(l, tenant, datas = null, descDetalhe = null) {
   if (!l || !l.id) return null;
   const titulo = String(l.descricao || l.tipo || '').replace(/\s+/g, ' ').trim();
   const loc = String(l.local || '').replace(/\s+/g, ' ').trim();
@@ -6046,6 +6070,8 @@ function mapLoteSuporte(l, tenant, datas = null) {
   }
   // 16/11 (#371): título "Apto 701" e local vazio → a cidade do SLUG DO LOTE (nunca o do evento, que é a comarca).
   if (!cidade && !uf) { const s = cidadeDoSlugLote(l.href || ''); cidade = s.cidade || ''; uf = s.estado || ''; }
+  // 29/11 (#371): por último, o texto completo da página do lote (só município do IBGE).
+  if (!cidade && !uf && descDetalhe) { const s = cidadeUfDoTexto(descDetalhe); if (s) { cidade = s.cidade; uf = s.uf; } }
   const ext = extrairDaDescricao(titulo);
   const tenantKey = tenant.domain.replace(/\..*/, '');
   const link = l.href ? (l.href.startsWith('http') ? l.href : `https://${tenant.domain}${l.href}`) : `https://${tenant.domain}/buscador?categoria=2`;
@@ -6063,7 +6089,7 @@ function mapLoteSuporte(l, tenant, datas = null) {
     valor_minimo: parseBRL(l.valor || ''),
     area_m2: ext.area_m2 || 0,
     ocupacao: ext.ocupacao || null,
-    descricao: titulo.slice(0, 500),
+    descricao: (descDetalhe && descDetalhe.length > titulo.length ? descDetalhe : titulo).slice(0, 4000),
     link_edital: link,
     url_lote: link,
     link_foto: (l.foto && /^https?:\/\//.test(l.foto)) ? l.foto : null,
@@ -6122,8 +6148,11 @@ async function scraperSuporteTenant(browser, tenant) {
   await paginaLote.setUserAgent(USER_AGENT);
   let visitados = 0, comData = 0;
   const datasPorLote = new Map();
+  const descPorLote = new Map();   // 29/11 (#371): texto completo do bem (siteDescricao) — cidade quando o cartão não traz
+  // Sem cidade no cartão primeiro (29/11): com o teto de MAX_DETALHE, são esses que mais precisam da página.
+  const ordemVisita = [...bens.values()].sort((a, b) => (/\S\s*[-–]\s*[A-Za-z]{2}\s*$/.test(a.local || '') ? 1 : 0) - (/\S\s*[-–]\s*[A-Za-z]{2}\s*$/.test(b.local || '') ? 1 : 0));
   try {
-    for (const l of bens.values()) {
+    for (const l of ordemVisita) {
       if (visitados >= MAX_DETALHE) break;
       const href = l.href ? (l.href.startsWith('http') ? l.href : `https://${tenant.domain}${l.href}`) : '';
       if (!href || !/\/lote\//.test(href)) continue;
@@ -6132,6 +6161,8 @@ async function scraperSuporteTenant(browser, tenant) {
         const html = await paginaLote.content();
         const d = datasPracaSuporte(html);
         if (d.primeira || d.segunda) { datasPorLote.set(l.id, d); comData++; }
+        const desc = descricaoSuporte(html);
+        if (desc) descPorLote.set(l.id, desc);
         visitados++;
         await new Promise(r => setTimeout(r, 250));
       } catch (e) {
@@ -6145,7 +6176,7 @@ async function scraperSuporteTenant(browser, tenant) {
 
   for (const l of bens.values()) {
     if (RE_SUPORTE_TESTE.test(`${l.descricao || ''} ${l.tipo || ''} ${l.href || ''}`)) continue;
-    const row = mapLoteSuporte(l, tenant, datasPorLote.get(l.id) || null);
+    const row = mapLoteSuporte(l, tenant, datasPorLote.get(l.id) || null, descPorLote.get(l.id) || null);
     if (!row || !row.valor_minimo || seen.has(row.fonte_id)) continue;
     seen.add(row.fonte_id);
     imoveis.push(row);

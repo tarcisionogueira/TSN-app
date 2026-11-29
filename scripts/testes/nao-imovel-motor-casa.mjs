@@ -6,4 +6,8 @@ assert.equal(naoEhImovel(T, T), true, 'motorhome é bem móvel');
 assert.equal(naoEhImovel('Motorhome Fiat Ducato 2015', 'Motorhome Fiat Ducato'), true);
 assert.equal(naoEhImovel('Casa com 3 quartos em Salvador/BA', 'Casa 3 quartos'), false, 'casa continua imóvel');
 assert.equal(naoEhImovel('Casa térrea, garagem para trailer, 200 m²', 'Casa térrea'), false, 'citar trailer não desfaz a casa');
+// 29/11 (#371): ônibus da Flex — marca "M.benz/mpolo" no título e a GARAGEM onde está guardado na descrição.
+const B = 'M.benz/mpolo Torino - 2013/2014';
+assert.equal(naoEhImovel(`${B} Veículo placa JDY6G65. Endereço de localização do Bem: Garagem no Setor Sol Nascente, Lote 01`, B), true, 'ônibus M.Benz/Marcopolo');
+assert.equal(naoEhImovel('Lote de terreno e FIAT/UNO 2010', 'Lote de terreno e FIAT/UNO 2010'), false, 'lote misto com terreno segue imóvel');
 console.log('nao-imovel-motor-casa: ok');
