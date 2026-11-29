@@ -77,8 +77,8 @@ export const CUSTAS_INICIAIS_UF = {
   },
   ES: {
     ano: 2026, confianca: 'media',
-    fonte: 'https://www.tjes.jus.br/corregedoria/?p=46655',
-    trecho: 'Ofício Circular CGJES 2026: custas de 2,5% para distribuições a partir de 18/03/2026 (3% a partir de 01/01/2027); mínimo 135 VRTE, máximo 20.000 VRTE (Lei 12.861/2026); VRTE 2026 = R$ 4,9383',
+    fonte: 'https://www.tjes.jus.br/corregedoria/wp-content/uploads/2026/07/Lei-9974-atualizada.pdf',
+    trecho: 'Lei 9.974/2013 atualizada, art. 6º (red. Lei 12.695/2025): custas de 2,5% do valor da causa a partir de 01/01/2026 e 3% a partir de 01/01/2027; § 1º (red. Lei 12.861, de 12/06/2026): mínimo 135 VRTE e máximo 20.000 VRTE (o teto de 100.000 VRTE da Lei 12.695 foi substituído). VRTE 2026 = R$ 4,9383 (Decreto 6265-R). Ofício Circular CGJES 3125940/2026: 2,5% para distribuições a partir de 18/03/2026',
     componentes: [{ tipo: 'percentual', percentual: 2.5, piso: 666.67, teto: 98766.00 }],
   },
   GO: {
@@ -116,6 +116,16 @@ export const CUSTAS_INICIAIS_UF = {
     componentes: [
       { tipo: 'faixas', faixas: [{ ate: 51563.95, valor: 515.61 }, { ate: null, percentual: 2 }], teto: 109624.36 },
       { tipo: 'progressiva', faixas: [{ ate: 350000, percentual: 1 }, { ate: null, percentual: 0.5 }], piso: 265.28, teto: 20000 },
+    ],
+  },
+  PA: {
+    ano: 2026, confianca: 'alta',
+    fonte: 'https://www.tjpa.jus.br/CMSPortal/VisualizarArquivo?idArquivo=2260679',
+    trecho: 'Tabela de Taxas Judiciárias, Custas Judiciais e Despesas Processuais 2026 (resumida, idArquivo 2260679; completa 2260678), Tabela I: taxa judiciária 1% do valor da causa, mín. R$ 169,88, máx. R$ 4.282,95 + distribuidor R$ 82,55 + contador R$ 141,59 + publicações no DJE R$ 15,62 + expedição de mandado R$ 122,53 (citação pelo oficial, Nota 2) + atos das secretarias judiciais por faixa (17 faixas, de R$ 61,49 a R$ 9.026,86) — é o "TOTAL com mandado"; ex. faixa 8 (57.327,19 a 88.104,69): 1% + R$ 2.054,42. A diligência do oficial se soma à parte (ATOS_OFICIAL_UF.PA)',
+    componentes: [
+      { tipo: 'percentual', percentual: 1, piso: 169.88, teto: 4282.95 },
+      { tipo: 'fixo', valor: 362.29 },
+      { tipo: 'faixas', faixas: [{ ate: 1644.46, valor: 61.49 }, { ate: 6577.80, valor: 126.12 }, { ate: 11511.16, valor: 190.93 }, { ate: 16444.50, valor: 322.48 }, { ate: 23127.53, valor: 536.92 }, { ate: 36807.71, valor: 821.56 }, { ate: 57327.18, valor: 1157.02 }, { ate: 88104.69, valor: 1692.13 }, { ate: 134269.34, valor: 2240.40 }, { ate: 203515.45, valor: 2891.94 }, { ate: 307383.85, valor: 3525.37 }, { ate: 463185.60, valor: 4211.25 }, { ate: 696888.22, valor: 4864.46 }, { ate: 1047440.53, valor: 5780.25 }, { ate: 1463560.31, valor: 6686.81 }, { ate: 1704746.85, valor: 7959.14 }, { ate: null, valor: 9026.86 }] },
     ],
   },
   PB: {
@@ -176,8 +186,8 @@ export const CUSTAS_INICIAIS_UF = {
   RS: {
     ano: 2026, confianca: 'media',
     fonte: 'https://atendimento.receita.rs.gov.br/quais-as-aliquotas-da-taxa-judiciaria',
-    trecho: 'Lei 14.634/2014 art. 10 I: Taxa Única de Serviços Judiciais 2,5% sobre o valor da ação, mín. 5 URC e máx. 1.000 URC (URC mensal; piso/teto em reais não cadastrados — só afetam causas abaixo de ~R$ 9 mil ou acima de ~R$ 1,8 milhão)',
-    componentes: [{ tipo: 'percentual', percentual: 2.5 }],
+    trecho: 'Lei 14.634/2014 art. 10 I: Taxa Única de Serviços Judiciais 2,5% sobre o valor da ação, mín. 5 URC e máx. 1.000 URC. URC Novembro/2026 = R$ 59,70 (TJRS/CGJ-SEDOC, https://www.tjrs.jus.br/static/2026/11/URC_-Novembro_2026.pdf) → mín. R$ 298,50, máx. R$ 59.700,00. A URC muda todo mês',
+    componentes: [{ tipo: 'percentual', percentual: 2.5, piso: 298.50, teto: 59700 }],
   },
   SC: {
     ano: 2026, confianca: 'alta',
@@ -270,6 +280,9 @@ export const ATOS_OFICIAL_UF = {
   MG: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjmg.jus.br/portal-tjmg/processos/custas-emolumentos/tabela-de-custas-e-taxa-judiciaria-1-instancia-2026.htm',
     trecho: 'Tabela D 2026 (por endereço): mandado em área urbana R$ 37,06 (citação) + imissão de posse R$ 148,34',
     componentes: [{ tipo: 'fixo', valor: 37.06 }, { tipo: 'fixo', valor: 148.34 }] },
+  PA: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjpa.jus.br/CMSPortal/VisualizarArquivo?idArquivo=2260679',
+    trecho: 'Tabela I 3.6.1 Diligências 2026 (Lei 8.907/2019): I citação R$ 80,03 + III imissão de posse em área urbana R$ 533,50 (a expedição do mandado de citação já está na entrada; Nota 16: cada ato é pago antecipadamente)',
+    componentes: [{ tipo: 'fixo', valor: 80.03 }, { tipo: 'fixo', valor: 533.5 }] },
   PE: { ano: 2026, confianca: 'media', fonte: 'https://portal.tjpe.jus.br/servicos/emissao-de-darj/sicajud-perguntas-frequentes',
     trecho: 'FAQ SICAJUD/TJPE: "A legislação pernambucana não prevê custas para Oficial de Justiça" (Ato 1555/2025 sem item de diligência)',
     componentes: [{ tipo: 'fixo', valor: 0 }] },
@@ -282,6 +295,9 @@ export const ATOS_OFICIAL_UF = {
   RJ: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjrj.jus.br/documents/d/cgj/portaria_cgj_n_517-2026',
     trecho: 'Portaria CGJ 517/2026 Tabela 03 I.2: diligência de imissão de posse por endereço R$ 126,29 (citação postal já na entrada)',
     componentes: [{ tipo: 'fixo', valor: 126.29 }] },
+  RS: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjrs.jus.br/static/2026/11/Consolidacao-Normativa-Judicial-TEXTO-COMPILADO-Ate-o-Provimento-no-54-2026-CGJ-25-11-2026.pdf',
+    trecho: 'Consolidação Normativa Judicial CGJ/RS (até o Prov. 54/2026), art. 490 §§ 1º e 3º (Prov. 23/2026): uma unidade de condução por destinatário do mandado = 3,0 URC (NÃO 1 URC). Citação + imissão = 2 × 3 URC × R$ 59,70 (URC nov/2026) = 2 × R$ 179,10. Na Capital, mandado num raio de 1 km do Foro Central não paga condução (art. 501-A § 2º)',
+    componentes: [{ tipo: 'fixo', valor: 179.1 }, { tipo: 'fixo', valor: 179.1 }] },
   SE: { ano: 2026, confianca: 'alta', fonte: 'https://www.tjse.jus.br/tjnet/publicacoes/visualizar_publicacao.wsp?tmp.idPublicacao=91652',
     trecho: 'Res. TJSE 5/2026 XIII: a) citação pela Central de Mandados R$ 38,90 + d) imissão de posse R$ 116,68',
     componentes: [{ tipo: 'fixo', valor: 38.9 }, { tipo: 'fixo', valor: 116.68 }] },

@@ -22,6 +22,8 @@ const casos = {
   SE: [2715.64, 7737.87], MT: [1911.45, 9000], DF: [733.61, 733.61], SC: [1784.02, 7080.89],
   AP: [3760.48, 14701.50], PB: [4680.72, 21262.50], RN: [738.18, 2624.97],
   AM: [4494.30, 13025.58], MS: [5633, 6196.30],
+  // PA (29/11, tabela TJPA 2026 "TOTAL com mandado"): faixa 8 → 637,15 + 2.054,42; faixa 11 → 3.000 + 3.887,66
+  PA: [2691.57, 6887.66],
 };
 for (const [uf, [a, b]] of Object.entries(casos)) { eq(`${uf} 63.714,85`, c(uf), a); eq(`${uf} 300.000`, c(uf, 300000), b); }
 eq('toda UF cadastrada tem caso de teste', Object.keys(CUSTAS_INICIAIS_UF).filter((u) => !casos[u]), []);
@@ -38,6 +40,13 @@ eq('MA atos no teto', at('MA', 300000), 1315.33);
 eq('DF atos 24,30 + teto 110,19', at('DF'), 134.49);
 eq('PE sem custa de oficial', [at('PE'), custasIniciaisImissao('PE', V, 2026).atosOrigem], [0, 'tabela']);
 eq('UF sem atos cadastrados avisa', custasIniciaisImissao('GO', V, 2026).atosOrigem, 'sem_tabela');
+eq('PA atos citação 80,03 + imissão urbana 533,50', at('PA'), 613.53);
+eq('RS atos 2 conduções de 3 URC (59,70)', at('RS'), 358.2);
+// RS piso/teto com a URC de nov/2026: 5 URC = 298,50 e 1.000 URC = 59.700
+eq('RS piso 5 URC', c('RS', 5000), 298.5);
+eq('RS teto 1.000 URC', c('RS', 3000000), 59700);
+// ES teto 20.000 VRTE (Lei 12.861/2026) = 98.766,00
+eq('ES teto 20.000 VRTE', c('ES', 5000000), 98766);
 eq('BA no cálculo da projeção soma tudo', r({ origem: 'venda_direta', ocupacao: '' }), 4789.6);
 eq('RO: metade diferida', custasIniciaisImissao('RO', V, 2026).diferido, 637.15);
 eq('ano antigo vira desatualizada', custasIniciaisImissao('BA', V, 2027).desatualizada, true);
