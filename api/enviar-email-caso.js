@@ -185,6 +185,18 @@ export default async function handler(req) {
   }
   const imovelId = caso?.imovel_id || imovelIdDireto;
 
+  // CASO DO IMÓVEL PARA A CAIXA (29/11, dono: "documentos do advogado não distribuídos para a pasta do assessorado").
+  // O "Apoio jurídico" pedido pela tela do LOTE saía sem caso, e a resposta do escritório herda o caso do envio
+  // (gatilho email_caixa_classificar) — então o parecer da Onx (Capão da Canoa, 16/11) ficou solto, com o caso dela
+  // aberto e a pasta vazia. Só para REGISTRAR na caixa: quando o imóvel tem UM caso em aberto, é dele. Com dois ou
+  // mais (clientes diferentes no mesmo lote) não se escolhe — fica sem caso, como antes. Nada mais deste envio muda.
+  let casoDaCaixa = casoId;
+  if (!casoId && imovelId && destino === 'juridico') {
+    const rc = await sb(`casos?imovel_id=eq.${encodeURIComponent(imovelId)}&status_etapa=not.in.(concluido,cancelado)&select=id&limit=2`);
+    if (rc.ok) { const cs = await rc.json().catch(() => []); if (cs.length === 1) casoDaCaixa = cs[0].id; }
+    else console.error('[enviar-email-caso] casos do imóvel HTTP', rc.status, '— registra sem caso');
+  }
+
   let imovel = null;
   if (imovelId) {
     const rImovel = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(imovelId)}&select=id,fonte,titulo,endereco,tipo,anexos,leiloeiro,url_lote,cidade,estado,valor_minimo,valor_avaliacao,resultado_leilao,modalidade,data_leilao,data_leilao_2&limit=1`);
@@ -493,6 +505,7 @@ export default async function handler(req) {
     try {
       const rc = await sb('email_caixa', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({
         direcao: 'saida', pasta: 'enviados', caixa: enderecoDe, dono: pessoal ? user.id : null,
+        ...(casoDaCaixa ? { caso_id: casoDaCaixa } : {}),
         de_email: enderecoDe, de_nome: nomeRemetente, resposta_token: respostaToken,
         para: destinatarios, cc: ccList,
         assunto: `${destino === 'leiloeiro' ? 'Contato' : 'Apoio jurídico'} — ${labelLote}`.slice(0, 500),
