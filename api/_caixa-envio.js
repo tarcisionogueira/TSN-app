@@ -50,7 +50,9 @@ export const listaEmails = (v) => [...new Set([].concat(v || []).flatMap(x => St
 // { url, nome } ou { erro, status } — nunca "sem anexo" calado.
 export async function resolverAnexo(msg, { anexoId = '', idx = NaN } = {}) {
   const lista = msg?.anexos || [];
-  const item = msg?.direcao === 'saida' ? lista[idx] : lista.find(a => a?.id && a.id === anexoId);
+  // Recebido sem id do Resend (29/11: importado do Gmail da Reimob) só tem a cópia `arquivo` — acha pela posição.
+  const item = msg?.direcao === 'saida' ? lista[idx]
+    : (lista.find(a => a?.id && a.id === anexoId) || (!anexoId && lista[idx]?.arquivo ? lista[idx] : undefined));
   if (item?.arquivo && String(item.arquivo).startsWith('email/')) {
     const rs = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/documentos/${item.arquivo}`, {
       method: 'POST', headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' },

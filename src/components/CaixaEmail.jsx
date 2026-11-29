@@ -42,6 +42,9 @@ function StatusEnvio({ m, completo }) {
     : m.clicado_em ? [`👁 Aberto · clicou ${fmtHora(m.clicado_em)}`, '#15803d', '']
     : m.aberto_em ? [`👁 Aberto ${fmtHora(m.aberto_em)}`, '#15803d', '']
     : m.entregue_em ? ['✓ Entregue · ainda não aberto', '#0D63DB', 'Quem bloqueia imagens no e-mail nunca aparece como aberto.']
+    // 29/11 (dono): e-mail enviado FORA do app (importado do Gmail da Reimob, jun–out) nunca passou pelo Resend —
+    // não há confirmação a esperar. Dizia "aguardando confirmação de entrega" para sempre.
+    : !m.resend_email_id && Date.now() - Date.parse(m.criado_em) > 15 * 60e3 ? ['Enviado fora do app · sem rastreio de entrega', '#94a3b8', 'Mensagem importada do Gmail: entrega e abertura não são rastreadas.']
     : ['… Enviado · aguardando confirmação de entrega', '#94a3b8', ''];
   return <span title={dica} style={{ fontSize: completo ? 12.5 : 11, fontWeight: 700, color: cor }}>{txt}</span>;
 }
@@ -101,7 +104,7 @@ function EtiquetasLinha({ msgs, m, mostrarCaixa, onAnexo }) {
     <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
       {anexos.slice(0, 2).map(({ x, a, i }) => {
         const ext = String(a.nome || '').split('.').pop().toLowerCase();
-        const abre = !!a.id; // só o que tem cópia baixável abre direto da lista
+        const abre = !!(a.id || a.arquivo); // só o que tem cópia baixável abre direto da lista (arquivo = cópia no Storage)
         const conteudo = <>
           <span style={{ fontSize: 9, fontWeight: 800, color: 'white', background: COR_EXT[ext] || '#64748b', borderRadius: 3, padding: '0 3px', textTransform: 'uppercase' }}>{(ext || 'arq').slice(0, 4)}</span>
           <span style={{ maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.nome || 'anexo'}</span>
@@ -1307,7 +1310,8 @@ export default function CaixaEmail({ soPessoal = false }) {
                         // 16/10: anexo que NÃO foi no e-mail (o servidor não conseguiu baixar, ou o Resend
                         // não entregou). Mostrar como clicável fingia um envio que não aconteceu.
                         ? <span key={i} title={a.motivo || ''} style={{ fontSize: 12, color: '#b91c1c', textDecoration: 'line-through' }}><Paperclip size={12} /> {a.nome} — não foi no e-mail</span>
-                        : (a.id || (nossa && m.resend_email_id))
+                        // `arquivo` (29/11): cópia nossa no Storage — inclui os anexos importados do Gmail, que não têm id do Resend.
+                        : (a.id || a.arquivo || (nossa && m.resend_email_id))
                         ? <button key={i} onClick={() => baixarAnexo(m, a, i)} style={{ ...btn(false), fontWeight: 600 }}><Paperclip size={12} /> {a.nome}</button>
                         : <span key={i} style={{ fontSize: 12, color: '#94a3b8' }}><Paperclip size={12} /> {a.nome}{nossa ? '' : ' (indisponível)'}</span>)}
                     </div>
