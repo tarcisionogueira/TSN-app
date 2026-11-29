@@ -40860,3 +40860,12 @@ assunto) — o e-mail do Jorge Brasil (Don Alonso) foi reprocessado: matrícula 
   - **#517 fechada** (`86b63d0e` + migração `20261129_ig_fila_sem_perdido_registrado`): fila do Instagram entupida por vencidos já tratados (200 = limite do cron). Cron das 18:20 UTC gravou 25 rascunhos.
   - **#445** (`f04a77e6`): fonte do IBGE que falhou volta em 20 h (estimativa_populacao parada desde 04/11). Conferir 30/11.
   - **#474 LEJE** (`f9a8e730`, `71515cd2`, `82778bc4`): 403 era impressão digital TLS — Node e Chromium barrados, curl do Windows passa (o do WSL não). Motor ganhou `cfg.curl` (prefere `/mnt/c/Windows/System32/curl.exe`); lote único sem a âncora `cod=#` volta a ser reconhecido. **LEJE 5→20 ativos**, 102 enumerados; cópia de documentos 37 copiados (87 na fila). Conferir 01/12.
+- **Convites de conexão direta — leva 3 (29/11, campanha `conexao_direta_2911`, aprovada pelo dono):** 27 leiloeiros com lote
+  ativo e e-mail cadastrado que ainda não tinham recebido convite (Tonial, 3 Torres, Leilões Araújo, Viva, Alberto Macedo,
+  Cargnelutti, Teles & Lima, Leilões OnLine MS, FV, Positivo, Colodete, Dilson Moreira, Silva, Vianna, Öro, Jussiara,
+  Marcus Vinícius, Leilões RN, Sato, Nasar, Leilão Oficial Online, Agostinho, Mercado, NS, Saraiva, Lotti, GT). Mesmo texto
+  da leva de 16/11, enviado pelo conector Resend (tag `convite_integracao`), token próprio em `leiloeiros_parceiros`. 27 de
+  27 entregues. Fora por decisão do dono: SUPERBID (portal, e-mail de SAC) e Leiloaria Smart/LEILOFY (negociação em curso).
+  **Lição:** o webhook do Resend já espelha o envio em `email_caixa` (Enviados) — registrar à mão duplica (26 cópias
+  movidas para a lixeira). Contagem de 29/11: 362 fontes com lote ativo, 74 já convidadas antes desta leva, 79 sem
+  nenhum contato cadastrado. Acompanhamento: pendência 467 (lembrete após 10 dias sem resposta).
