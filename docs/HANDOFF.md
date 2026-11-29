@@ -40806,3 +40806,34 @@ assunto) — o e-mail do Jorge Brasil (Don Alonso) foi reprocessado: matrícula 
   - Pendência **#533** atualizada (segue aberta, revisar 08/01/2027).
 - **Conferir:** `runner_residencial_completa` ainda em 25/11 — a rodada iniciada 28/11 22:01 seguia em curso (PW) e
   só carimba no fim. Se não avançar, ler `~/bidpro-runner.log` no WSL.
+
+### 29/11 (cont.) — #510 fechada, #534 (causa no banco), anexos do Gmail, imagem colada
+
+- **#510 FECHADA:** a carência de 36 h (53a0ec2) resolveu o scraper-puppeteer (SUPERBID 441→88, ZUK 207→15, FRAZAO
+  183→0, LJUD 90→47). Resíduo conferido NA FONTE: SUPERBID 12/12 sem oferta aberta na offer-query; ZUK 6/6 encerrado/
+  `inforetirado=1`; LJUD statuslote 10/22 (retirado) e o único aberto era fração ideal ("50% – Chácara"). Dica: no LJUD
+  o status do lote está no `__NUXT_DATA__` (`statuslote_id = 1` = aberto); as palavras soltas no HTML são menu.
+- **#534 — CAUSA era a função do BANCO, não um coletor:** `desativar_imoveis_leiloeiro_stale_lote` desliga como
+  `sumiu_da_fonte` lote com `atualizado_em` 36 h atrás do mais recente da fonte. Em fonte que RELÊ só parte do que
+  LISTA (motor com `maxRefresh`, RJ 400 de 900, PW 154 de 890), o listado-não-relido ficava "parado" e saía; status
+  vinha `ok` com motivo "lista cortada" e a função só olhava o status. Migração `20261129_stale_pula_releitura_parcial`
+  (0ff279ea): pula a fonte se `total < enumerados` ou motivo "lista cortada"/"incompleta".
+  - **Religados COM PROVA** (lista viva lida de casa, script com PATCH via PostgREST — nunca UPDATE no conector):
+    KLEILOES 88/100 (catálogo 23 pág ~547; `maxPages` 8 → 30), PW 76/76 (sitemap 890), COMPREI 1/65 (API pública 549).
+    Saíram de verdade: BALDISSERA 65 (18 ainda em "ABERTOS" mas `Retirado` no detalhe `/app/pregao/lote`), SUBLIME 5/5,
+    COMPREI 64, KLEILOES 12. ⚠️ POST da Astavero com `curl` no Git Bash estraga o "Imóveis" (encoding) e volta vazio —
+    usar Node.
+  - **RJ e Soleon (a6907d3c):** o mapa do banco não lia `suprimido_motivo` → `planejarAlvo` nunca via o `voltaram`
+    (lote sumido que reaparece) e o desligado por engano ficava fora para sempre. RJ também passa a gravar `enumerados`
+    na saúde (a função pula) e limpa o motivo dos que voltaram. RJ 159 (praça 01/12) religam na próxima rodada se ainda
+    listados — não dá para provar daqui (Cloudflare). SARAIVA/ANANDA (motor `suportelei`) religam sozinhas pelo motor.
+  - #534 segue aberta, revisar 03/12: RJ com praça futura desligado deve cair; KLEILOES/PW não reacumular.
+- **E-mails antigos sem anexo (abb8b64d):** 21 mensagens de 16/06–14/10 importadas do Gmail da Reimob tinham o anexo só
+  referenciado (`origem: gmail_reimob`, `gmail_id`), sem cópia. Os 29 anexos foram baixados pelo conector do Gmail e
+  copiados para `documentos/email/<id>/g<idx>_<nome>` com `arquivo` no anexo. Tela abre anexo com `arquivo`;
+  `resolverAnexo` acha recebido sem id pela posição (abrir e encaminhar); enviado sem `resend_email_id` há 15+ min diz
+  "Enviado fora do app · sem rastreio". Conferido: nenhum outro anexo sem `id` nem `arquivo` no banco.
+- **Imagem colada com Ctrl+V (b4f981f3):** o envio já embutia (marcador `[imagem: nome]` → `<img src="cid:">` + anexo
+  com `content_id`, suportado pelo Resend), mas quem escrevia só via o marcador. Agora: quadro "Imagens no corpo" com a
+  prévia abaixo do texto (rascunho reaberto usa link assinado), e em Enviados/conversa o marcador vira a imagem;
+  servidor grava `inline: true` no anexo. **Nunca houve envio real com imagem colada — testar no 1º uso.**
