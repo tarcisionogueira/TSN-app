@@ -4,7 +4,7 @@
 // Paulo/SP); (4) o `<script` sem par no topo da página NÃO pode apagar o conteúdo do lote;
 // (5) lote de veículo (tipo 1) não entra.
 import assert from 'node:assert/strict';
-import { extrairUrlsDeLote, parseDetalhe, idDaUrl, CARDS, montarRow, TENANTS } from '../lib/freitas-parse.mjs';
+import { extrairUrlsDeLote, parseDetalhe, idDaUrl, CARDS, montarRow, TENANTS, valorSugerido } from '../lib/freitas-parse.mjs';
 
 const BASE = 'https://www.freitasleiloeiro.com.br';
 const TOPO = '<html><head><script>var x = "<script"; </head><body><script src="/js/a.js"></script>';
@@ -88,5 +88,18 @@ assert.deepEqual([moto.cidade, moto.estado], ['Santo Andre', 'SP']);
 const vendido = parseDetalhe(detalhe({ id: 8051, data: '28/09/2026', hora: '10:00', status: 'VENDIDO', tipo: 19,
   endereco: 'Rua X - Rio Branco/AC', desc: 'Casa.', lances: '' }), `${BASE}/Leiloes/LoteDetalhes?leilaoId=8051&loteNumero=2`);
 assert.equal(vendido.encerrado, true);
+
+// (29/11, #410) VENDA POR PROPOSTA sem card: o preço só existe como "Valor sugerido para proposta" na descrição
+// (leilão 8192, 199 imóveis recusados por "descartado: valor"). Formatos reais do mesmo dia; o malformado fica 0.
+assert.equal(valorSugerido('Ocupado. Valor sugerido para proposta neste imóvel: R$ 185.000,00 Informações'), 185000);
+assert.equal(valorSugerido('Valor sugerido para proposta neste imóvel: R$ 524.800.00 Informações'), 524800);
+assert.equal(valorSugerido('Valor sugerido para proposta neste imóvel: R$ 7126.000,00 Informações'), 0);
+assert.equal(valorSugerido('Valor sugerido para proposta neste imóvel: R$ 36.000,00'), 36000);
+assert.equal(valorSugerido('sem a frase'), 0);
+const proposta = parseDetalhe(detalhe({ id: 8192, data: '-', hora: '-', status: 'ABERTO PARA PROPOSTAS', tipo: 19,
+  endereco: 'Rua X - Maribondo/AL', desc: 'Um prédio residencial. Ocupado. Valor sugerido para proposta neste imóvel: R$ 185.000,00',
+  lances: 'R$ 0,00 Lance Inicial' }), `${BASE}/Leiloes/LoteDetalhes?leilaoId=8192&loteNumero=1`);
+assert.equal(proposta.valor_minimo, 185000);
+assert.equal(proposta.modalidade, 'venda_direta');
 
 console.log('freitas-parse: todos os casos passaram');

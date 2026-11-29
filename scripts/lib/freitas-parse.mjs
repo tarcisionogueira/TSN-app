@@ -92,7 +92,22 @@ function tipoDaDescricao(d) {
   return 'Imóvel';
 }
 
-const RE_ENCERRADO = /\b(VENDIDO|ARREMATADO|ENCERRADO|CANCELADO|RETIRADO|SUSPENSO|PREJUDICADO|SEM LICITANTES|DESERTO)\b/;
+/**
+ * "Valor sugerido para proposta neste imóvel: R$ X" → número, ou 0 quando o formato não fecha. A página escreve à mão:
+ * medido em 29/11 "185.000,00", "524.800.00" (ponto no decimal) e "7126.000,00" (grupo de 4 dígitos — R$ 7,1 mi ou
+ * R$ 126 mil?). O inteiro tem de ser agrupado de 3 em 3 (ou sem separador); fora disso devolve 0 e o lote segue
+ * recusado, em vez de entrar com um preço chutado.
+ */
+export function valorSugerido(txt) {
+  const m = String(txt || '').match(/Valor sugerido para proposta[^R$]{0,40}R\$\s*(\d[\d.,]*\d)/i);
+  if (!m) return 0;
+  const d = m[1].match(/^(.*?)(?:[.,](\d{2}))?$/);
+  const inteiro = d[1];
+  if (!/^\d{1,3}(?:[.,]\d{3})*$/.test(inteiro) && !/^\d+$/.test(inteiro)) return 0;
+  return Number(inteiro.replace(/[.,]/g, '')) + (d[2] ? Number(d[2]) / 100 : 0);
+}
+
+const RE_ENCERRADO =/\b(VENDIDO|ARREMATADO|ENCERRADO|CANCELADO|RETIRADO|SUSPENSO|PREJUDICADO|SEM LICITANTES|DESERTO)\b/;
 
 export function parseDetalhe(html, url) {
   const h = String(html || '');
@@ -116,7 +131,11 @@ export function parseDetalhe(html, url) {
 
   const lance = plaus(num((txt.match(/R\$\s*([\d.]+,\d{2})\s*Lance\s+(?:M[íi]nimo|Inicial)/i) || [])[1]));
   const avaliacao = plaus(num((txt.match(/avalia[çc][ãa]o[^R]{0,40}R\$\s*([\d.]+,\d{2})/i) || [])[1]));
-  const minimo = lance || card.valor || 0;
+  // VENDA POR PROPOSTA (29/11, #410): o leilão 8192 (199 imóveis) mostra "R$ 0,00 Lance Inicial" e o card do catálogo
+  // vem sem valor; o preço só está na descrição — "Valor sugerido para proposta neste imóvel: R$ 185.000,00". Todos
+  // eram recusados por "descartado: valor".
+  const sugerido = plaus(valorSugerido(txt));
+  const minimo = lance || card.valor || sugerido || 0;
 
   const pdf = tipo => (h.match(new RegExp(`https?://[^"'\\s]+/${tipo}/[^"'\\s]+\\.pdf`, 'i')) || [])[0] || null;
   const link_edital = pdf('edital'), link_matricula = pdf('matricula');
