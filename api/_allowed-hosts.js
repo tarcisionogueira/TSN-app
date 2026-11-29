@@ -12,6 +12,8 @@ export const ALLOWED_HOSTS = new Set([
   'www.caixa.gov.br',
   // Superbid
   'leiloes.superbid.net', 'img.superbid.net', 'www.superbid.net', 'superbid.net',
+  // 29/11: condições do evento (PDF com encargos por faixa) — o link vem da API de habilitação, o arquivo do CDN.
+  'event-enabling-api.superbid.net', 's.superbid.net',
   // Sold
   'sold.com.br', 'www.sold.com.br',
   // Agregadores / leiloeiros
