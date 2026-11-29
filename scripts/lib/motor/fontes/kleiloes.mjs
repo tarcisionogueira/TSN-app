@@ -16,7 +16,9 @@ export default {
   fetch: 'fetch',
   catalogo: CAT_IMOVEIS,
   paginaParam: 'page',
-  maxPages: 8,       // 3 páginas em 11/11; folga para crescer (o laço para na 1ª página sem lote novo)
+  // 3 páginas em 11/11; 23 páginas (~547 imóveis) em 29/11 (#534) — com 8 a lista saía "cortada" todo dia e a
+  // varredura de parados do banco desligava os lotes não relidos. O laço para na 1ª página sem lote novo.
+  maxPages: 30,
   maxRefresh: 80,    // ~67 imóveis: a releitura cobre o acervo inteiro todo dia
   tenants: Object.values(TENANTS),
   parse: { extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade },
