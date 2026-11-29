@@ -415,6 +415,36 @@ export function cidadeDoCorpo(txt = '') {
   return { cidade: null, estado: null };
 }
 
+/**
+ * Modalidade sem o TEXTO FIXO do site (30/11, #410). Toda página LeilãoPro traz o art. 358 do Código Penal ("fraudar
+ * arrematação judicial") e o art. 895 do CPC ("o juiz decidirá pela mais vantajosa") — e a regra antiga casava
+ * `judicial`/`juiz` neles: TONIALLEIL tinha 500 de 500 ativos como judicial, 495 da "LICITAÇÃO ABERTA CAIXA". Os dois
+ * trechos saem do texto avaliado; licitação/venda da Caixa é extrajudicial antes de qualquer outro teste. O resto da
+ * regra (processo, juiz, "judicial" no corpo do lote) segue igual.
+ */
+export function modalidadeLeilaoPro(txt, url = '', titulo = '', temPraca = false) {
+  const t = String(txt || '')
+    // Pop-up "Regras do Parcelamento - Art. 895 CPC × … ao executado. Fechar" em TODA página: cita exequente,
+    // executado e juiz. Sai inteiro (até 8 mil caracteres, para nunca engolir o resto da página se o fim mudar).
+    .replace(/Regras do Parcelamento\s*-\s*Art\.?\s*895[\s\S]{0,8000}?ao\s+executado\.?(?:\s*Fechar)?/gi, ' ')
+    .replace(/Art\.?\s*358\s*-[^.]*\./gi, ' ')                 // CP art. 358 (rodapé de toda página)
+    .replace(/fraudar\s+arremata[çc][ãa]o\s+judicial/gi, ' ')
+    // CPC art. 895 §8º (proposta parcelada). Sem `\b` no fim: em JS sem a flag `u`, "á" não é letra e `decidirá\b`
+    // nunca casava — o texto fixo ficava e decidia (medido na comparação de 30/11, HASTAPUBLICALEL e SANTOSBORIN).
+    .replace(/\bo\s+juiz\s+decidir[áa]/gi, ' ');
+  const cab = `${url} ${titulo}`;
+  if (/licita[çc][ãa]o[-\s]+aberta[-\s]+caixa|\bcaixa[-\s]+cpve\b|caixa\s+econ[ôo]mica\s+federal/i.test(cab)) return 'extrajudicial';
+  // Campos do lote JUDICIAL (NS Leilões, Pietoso): "Número do Processo 5000048-31.2008… Vara Judicial 7ª Vara Cível…
+  // Juiz Responsável". Vêm antes do sinal de alienação fiduciária, que pode aparecer como ônus na matrícula.
+  if (/N[úu]mero\s+do\s+Processo\s*:?\s*\d|Vara\s+Judicial\s+\S|Ju[íi]z(?:a)?\s+Respons[áa]vel|\bexequente\b|\bexecutad[oa]s?\b/i.test(t)) return 'judicial';
+  // Lei 9.514 no nome do leilão (RENOVAR: "LEILÃO DE IMÓVEL / COLATINA - ES / LEI 9.514") ou contrato com alienação
+  // fiduciária no corpo = leilão do credor, extrajudicial.
+  if (/lei[-\s]+(?:n[ºo°.]?\s*)?9[-.\s]?514|aliena[çc][ãa]o\s+fiduci[áa]ria|credor[a]?\s+fiduci[áa]ri/i.test(`${cab} ${t}`)) return 'extrajudicial';
+  if (/processo\s*n|\bju[íi]z\b|judicial/i.test(t) && !/extrajudicial/i.test(t)) return 'judicial';
+  if (/extrajudicial/i.test(t)) return 'extrajudicial';
+  return (!temPraca && /venda\s*direta/i.test(t)) ? 'venda_direta' : 'extrajudicial';
+}
+
 export function parseDetalhe(html, url) {
   const base = extrairGenerico(html, url) || {};
   const titulo = limparTitulo(base.titulo, url);
@@ -468,9 +498,7 @@ export function parseDetalhe(html, url) {
   // HASTAPUBLICALEL 59 lotes) saía 'judicial': o template traz o art. 895 do CPC ("até o início do primeiro leilão",
   // "processo", "juiz") em TODA página, e esse teste vinha antes. Sem praça + slug do evento = venda direta.
   const eventoVendaDireta = !temPraca && /\/leilao\/[^/]*venda-direta[^/]*\/lote_id\//i.test(String(url));
-  const modalidade = (ehVendaDireta || eventoVendaDireta) ? 'venda_direta' : /processo\s*n|\bju[íi]z\b|judicial/i.test(txt) && !/extrajudicial/i.test(txt) ? 'judicial'
-    : /extrajudicial/i.test(txt) ? 'extrajudicial'
-    : (!temPraca && /venda\s*direta/i.test(txt)) ? 'venda_direta' : 'extrajudicial';
+  const modalidade = (ehVendaDireta || eventoVendaDireta) ? 'venda_direta' : modalidadeLeilaoPro(txt, url, titulo, temPraca);
   let { cidade, estado } = cidadeUF(titulo, descricao);
   if (!cidade) ({ cidade, estado } = cidadeDoCorpo(txt));
   if (!cidade) ({ cidade, estado } = cidadeDoSlugLeilao(url));

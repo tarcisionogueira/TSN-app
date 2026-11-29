@@ -20,6 +20,7 @@
     "verificar:regras": "node scripts/verificar-regras-negocio.mjs",
     "testar:descricao-lote": "node scripts/testes/descricao-lote.mjs",
     "testar:pecini-modalidade": "node scripts/testes/pecini-modalidade.mjs",
+    "testar:leilaopro-modalidade": "node scripts/testes/leilaopro-modalidade.mjs",
     "testar:curadoria-veiculos": "node scripts/testes/curadoria-veiculos.mjs",
     "testar:matricula-do-texto": "node scripts/testes/matricula-do-texto.mjs",
     "testar:descricao-organizada": "node scripts/testes/descricao-organizada.mjs",
