@@ -50,6 +50,25 @@ if command -v flock >/dev/null 2>&1; then
   flock -n 9 || { echo "[$(date)] já há um runner em execução nesta máquina — saindo."; exit 0; }
 fi
 
+# ─── ESPERA A REDE ANTES DE COMEÇAR (29/11) ─────────────────────────────────────────────────
+# Defeito real, medido no log do dono: o notebook ficou SUSPENSO de 25/11 16:59 a 28/11 22:00 e,
+# ao acordar, a tarefa do Agendador disparou o runner ANTES de o WSL ter DNS. Resultado: `git pull`
+# com "Could not resolve host", carimbo de início com timeout e `[gate] erro: fetch failed` nas
+# primeiras fontes — cada uma PULADA em silêncio, porque gate que não responde = fonte pulada.
+# Até 10 min de espera; sem rede depois disso, sai com erro (o runner-se-atrasado.sh tenta de novo
+# em 30 min) em vez de fingir uma rodada.
+_host_sb="$(printf '%s' "$VITE_SUPABASE_URL" | sed -E 's#^https?://([^/]+).*#\1#')"
+_esperou=0
+until getent hosts "$_host_sb" >/dev/null 2>&1 && getent hosts github.com >/dev/null 2>&1; do
+  if [ "$_esperou" -ge 600 ]; then
+    echo "[$(date)] ERRO: sem DNS para $_host_sb/github.com após 10 min — saindo sem rodar (o recuperador tenta de novo)." >&2
+    exit 1
+  fi
+  [ "$_esperou" = "0" ] && echo "[$(date)] rede ainda não respondeu (DNS) — esperando até 10 min…"
+  sleep 15; _esperou=$(( _esperou + 15 ))
+done
+[ "$_esperou" -gt 0 ] && echo "[$(date)] rede ok após ${_esperou}s"
+
 # ─── AUTO-ATUALIZAÇÃO (11/08) ────────────────────────────────────────────────
 # O runner roda de um clone LOCAL na máquina de casa, então correção feita no repositório só
 # chegava aqui quando alguém lembrava de dar `git pull`. Foi assim que o `RJ_DRYRUN=0` ficou
