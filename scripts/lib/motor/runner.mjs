@@ -336,7 +336,12 @@ export function planejarAlvo({ urls, meta, chaveDe, maxLotes, maxRefresh, recusa
 }
 
 export async function coletarTenant(supabase, fetchFonte, tenant, cfg, { maxLotes, debug, semBD, dryrun = true }) {
-  const enumerado = await enumerar(fetchFonte, tenant, cfg, { maxPages: cfg.maxPages, debug, semBD });
+  // TETO POR TENANT (29/11, #410): a plataforma tem um teto só (LeilãoPro: 3 páginas, 40 lotes, 1×/semana) e um
+  // tenant que cresce fica para trás para sempre — TONIALLEIL passou de 13 para 412 lotes no catálogo e o acervo
+  // ficou em 51. O tenant pode declarar `maxPages`/`maxLotes` próprios; sem declarar, nada muda.
+  if (Number.isFinite(tenant.maxLotes)) maxLotes = Math.max(maxLotes, tenant.maxLotes);
+  const maxPagesTenant = Number.isFinite(tenant.maxPages) ? Math.max(tenant.maxPages, cfg.maxPages || 0) : cfg.maxPages;
+  const enumerado = await enumerar(fetchFonte, tenant, cfg, { maxPages: maxPagesTenant, debug, semBD });
   const { fetchOk, via, eventosCount, vazioDeclarado } = enumerado;
   // FILTRO OPCIONAL POR URL (30/09, NORDESTE): quando a URL já diz que o lote não é imóvel, ele sai
   // ANTES de gastar uma das `maxLotes` leituras de detalhe. Sem o gancho, nada muda.

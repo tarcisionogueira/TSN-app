@@ -91,7 +91,9 @@ export const TENANTS = {
   rabuske: { fonte: 'RABUSKE', leiloeiro: 'Rabuske Leilões (Cesar Carlos Rabuske)', base: 'https://www.rabuskeleiloes.com.br', sufixo: 'Rabuske Leilões' }, //  9
   ferronato: { fonte: 'FERRONATO', leiloeiro: 'Ferronato Leilões (Giuliano Ferronato)', base: 'https://www.ferronato.leilao.br', sufixo: 'Ferronato Leilões' }, //  8
   clademir: { fonte: 'CLADEMIR', leiloeiro: 'Clademir Leilões', base: 'https://www.clademirleiloeiro.com.br', sufixo: 'Clademir Leilões' }, //  7
-  tonial: { fonte: 'TONIALLEIL', leiloeiro: 'Tonial Leilões', base: 'https://www.tonialleiloes.com.br', sufixo: 'Tonial Leilões' }, //  7
+  // Teto próprio (29/11, #410): catálogo de 516 lotes (13 páginas de 40) medido de casa; 150 lidos em 2 min, 148 prontos, contra o teto da plataforma
+  // de 3 páginas/40 lotes por semana. Via grátis (o ledger mostra 1 request Bright Data/semana para toda a LeilãoPro).
+  tonial: { fonte: 'TONIALLEIL', leiloeiro: 'Tonial Leilões', base: 'https://www.tonialleiloes.com.br', sufixo: 'Tonial Leilões', maxPages: 20, maxLotes: 500 },
   arnoldo: { fonte: 'ARNOLDOLEIL', leiloeiro: 'Henrique Arnoldo Junior | Felipe Scholl', base: 'https://www.arnoldoleiloes.com.br', sufixo: 'Henrique Arnoldo Junior' }, //  5
   dld: { fonte: 'DLDLEILOEIRO', leiloeiro: 'Daniel Lazownik Duarte Leiloeiro', base: 'https://www.dldleiloeiro.com.br', sufixo: 'Daniel Lazownik Duarte' }, //  5
   ritta: { fonte: 'RITTALEIL', leiloeiro: 'Ritta Leilões', base: 'https://www.jritta.lel.br', sufixo: 'Ritta Leilões' }, //  5
