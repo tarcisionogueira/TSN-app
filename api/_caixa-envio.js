@@ -182,7 +182,8 @@ export async function enviarDaCaixa({ user, perfil, soPessoal, body }) {
     const cid = a?.inline === true && texto.includes(marcador) ? `img${i}-${crypto.randomUUID().slice(0, 8)}@bidprobrasil` : null;
     if (cid) inlines.push({ marcador, cid });
     anexosEnvio.push({ filename: nome, path: url, ...(cid ? { content_id: cid } : {}) });
-    anexosRegistro.push({ nome, arquivo });
+    // `inline` no registro (29/11): a tela de Enviados troca o marcador pela imagem em vez de listar como anexo solto.
+    anexosRegistro.push({ nome, arquivo, ...(cid ? { inline: true } : {}) });
   }
 
   // Resposta: encadeia no fio do remetente e, se virou chamado, no chamado.

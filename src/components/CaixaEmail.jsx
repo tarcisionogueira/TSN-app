@@ -58,6 +58,47 @@ function TextoComEmails({ texto, onEscrever }) {
         style={{ background: 'none', border: 'none', padding: 0, color: '#0D63DB', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>{p}</button>
     : <React.Fragment key={i}>{p}</React.Fragment>));
 }
+// IMAGEM COLADA NO CORPO (29/11, dono: "colei com Ctrl+V e apareceu [imagem: …]"). No e-mail que sai o servidor troca o
+// marcador pela imagem (cid); aqui, em Enviados/na conversa, o marcador vira a própria imagem, buscada como os anexos
+// (/api/email-caixa → link assinado da cópia no Storage). Sem anexo correspondente, o marcador fica como texto.
+const RE_MARCADOR_IMG = /\[imagem: ([^\]\n]+)\]/g;
+function ImagemNoCorpo({ m, idx, nome }) {
+  const [url, setUrl] = useState(null);
+  const [falhou, setFalhou] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    apiCall('/api/email-caixa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'anexo', id: m.id, anexo_idx: idx, proxy: true }) })
+      .then(async (res) => {
+        if (/application\/json/.test(res.headers.get('content-type') || '')) {
+          const j = await lerJsonSeguro(res);
+          if (res.ok && j.url) return j.url;
+          throw new Error(j.error || `HTTP ${res.status}`);
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return URL.createObjectURL(await res.blob());
+      })
+      .then((u) => { if (vivo) setUrl(u); })
+      .catch((e) => { console.warn('[caixa] imagem no corpo:', e.message); if (vivo) setFalhou(true); });
+    return () => { vivo = false; };
+  }, [m.id, idx]);
+  if (falhou) return <span style={{ color: '#94a3b8' }}>[imagem: {nome} — não abriu]</span>;
+  if (!url) return <span style={{ color: '#94a3b8' }}>[carregando imagem…]</span>;
+  return <img src={url} alt={nome} style={{ display: 'block', maxWidth: '100%', height: 'auto', margin: '8px 0', borderRadius: 6, border: '1px solid #e2e8f0' }} />;
+}
+function TextoComImagens({ texto, m, onEscrever }) {
+  const anexos = m?.anexos || [];
+  const partes = []; let ultimo = 0;
+  for (const x of String(texto || '').matchAll(RE_MARCADOR_IMG)) {
+    const idx = anexos.findIndex((a) => a?.nome === x[1] && a.enviado !== false && (a.arquivo || a.id));
+    if (idx < 0) continue;
+    partes.push(<TextoComEmails key={`t${ultimo}`} texto={texto.slice(ultimo, x.index)} onEscrever={onEscrever} />);
+    partes.push(<ImagemNoCorpo key={`i${x.index}`} m={m} idx={idx} nome={x[1]} />);
+    ultimo = x.index + x[0].length;
+  }
+  if (!partes.length) return <TextoComEmails texto={texto} onEscrever={onEscrever} />;
+  partes.push(<TextoComEmails key={`t${ultimo}`} texto={String(texto).slice(ultimo)} onEscrever={onEscrever} />);
+  return partes;
+}
 // ── CONVERSA (25/09, pedido do dono) ─────────────────────────────────────────────────────
 // A lista mostrava cada e-mail solto, e a resposta da equipe ficava em "Enviados": ler uma troca
 // era abrir 6 itens em 2 pastas. Agora agrupa por CONVERSA = outra ponta + assunto sem os
@@ -341,6 +382,18 @@ export default function CaixaEmail({ soPessoal = false }) {
   const enviandoRef = useRef(false);
   const chaveEnvio = useRef(null);
   const [subindo, setSubindo] = useState(0);     // arquivos ainda subindo — trava o Enviar
+  const [previas, setPrevias] = useState({});    // { [nome]: url } — prévia da imagem colada no corpo (29/11)
+  // Rascunho reaberto: a prévia local (blob) se perdeu — pede um link assinado da cópia no Storage (o upload é do próprio
+  // usuário). Falhou → o quadro mostra "sem prévia"; o envio não depende disto.
+  const anexosInlineSemPrevia = (compor?.anexos || []).filter((a) => a.inline && a.arquivo && !previas[a.nome]).map((a) => `${a.nome}|${a.arquivo}`).join(',');
+  useEffect(() => {
+    if (!anexosInlineSemPrevia) return;
+    for (const par of anexosInlineSemPrevia.split(',')) {
+      const [nome, arquivo] = par.split('|');
+      supabase.storage.from('documentos').createSignedUrl(arquivo, 3600)
+        .then(({ data, error }) => { if (error) console.warn('[caixa] prévia da imagem:', error.message); else if (data?.signedUrl) setPrevias((p) => (p[nome] ? p : { ...p, [nome]: data.signedUrl })); });
+    }
+  }, [anexosInlineSemPrevia]);
   const inputArquivo = useRef(null);
   const loc = useLocation();
   const navigate = useNavigate();
@@ -822,6 +875,7 @@ export default function CaixaEmail({ soPessoal = false }) {
       const hora = new Date().toLocaleTimeString('pt-BR').replace(/:/g, '');
       const nome = inline && (!f.name || f.name === 'image.png') ? `imagem-colada-${hora}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}` : (f.name || 'arquivo');
       const arquivo = `email/saida/${user.id}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}-${nomeSeguro(nome)}`;
+      if (inline) setPrevias((p) => ({ ...p, [nome]: URL.createObjectURL(f) }));
       if (inline && alvo) {
         const marcador = `[imagem: ${nome}]`;
         const ini = alvo.selectionStart ?? alvo.value.length, fim = alvo.selectionEnd ?? ini;
@@ -1321,7 +1375,7 @@ export default function CaixaEmail({ soPessoal = false }) {
                     {mostrarHtml
                       ? <EmailHtml html={m.html} altura={ultima ? 520 : 360} />
                       : <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, color: '#1e293b', lineHeight: 1.6, overflowWrap: 'break-word' }}>
-                          {!m.texto ? '(mensagem sem texto)' : spam ? m.texto : <TextoComEmails texto={v.citado ? m.texto : principal} onEscrever={(e) => escreverPara(e)} />}
+                          {!m.texto ? '(mensagem sem texto)' : spam ? m.texto : <TextoComImagens texto={v.citado ? m.texto : principal} m={m} onEscrever={(e) => escreverPara(e)} />}
                         </div>}
                   </div>
                   {!spam && (
@@ -1440,6 +1494,28 @@ export default function CaixaEmail({ soPessoal = false }) {
               spellCheck lang="pt-BR"
               placeholder="Escreva sua mensagem… (sua assinatura entra automaticamente)"
               style={{ ...campo, width: '100%', resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.5 }} />
+            {/* PRÉVIA DA IMAGEM COLADA (29/11, dono). O corpo é texto: a imagem fica marcada por "[imagem: nome]" e o
+                servidor a põe no e-mail exatamente ali. Aqui ela aparece para quem escreve conferir o que vai. */}
+            {(() => {
+              const noCorpo = (compor.anexos || []).filter((a) => a.inline && compor.texto.includes(`[imagem: ${a.nome}]`));
+              const subindoImg = Object.keys(previas).filter((n) => compor.texto.includes(`[imagem: ${n}]`) && !noCorpo.some((a) => a.nome === n));
+              if (!noCorpo.length && !subindoImg.length) return null;
+              return (
+                <div style={{ marginTop: 6, padding: '8px 10px', border: '1px dashed #cbd5e1', borderRadius: 8, background: '#f8fafc' }}>
+                  <div style={{ fontSize: 11.5, color: '#475569', fontWeight: 700, marginBottom: 6 }}>🖼️ Imagens no corpo — vão no e-mail no lugar de cada [imagem: …]</div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {[...noCorpo.map((a) => [a.nome, true]), ...subindoImg.map((n) => [n, false])].map(([n, pronto]) => (
+                      <figure key={n} style={{ margin: 0, textAlign: 'center', maxWidth: 180 }}>
+                        {previas[n]
+                          ? <img src={previas[n]} alt={n} style={{ maxWidth: 180, maxHeight: 120, borderRadius: 6, border: '1px solid #e2e8f0', opacity: pronto ? 1 : 0.5 }} />
+                          : <div style={{ width: 120, height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: '#94a3b8', border: '1px solid #e2e8f0', borderRadius: 6 }}>sem prévia</div>}
+                        <figcaption style={{ fontSize: 10.5, color: pronto ? '#64748b' : '#b45309', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pronto ? n : 'subindo…'}</figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <RevisarTexto texto={compor.texto} onAplicar={t => setCompor(c => ({ ...c, texto: t }))} />
               <button type="button" onClick={() => inputArquivo.current?.click()} style={{ ...btn(false), fontSize: 12 }}>
