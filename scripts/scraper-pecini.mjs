@@ -380,14 +380,15 @@ function parseDetalhe(html, rec) {
   const fotoDoTema = /apple-touch-icon|Themes\/DefaultClean|\/Content\/images\//i.test(base.link_foto || '');
   if (fotoDoTema) base.link_foto = null;
   const semSinalDeLote = !avaliacao && !valorMinimo && !anexos.length;
+  // 29/11 (#371): + PW e Sublime — "PW Leilões | Leilões judiciais e extrajudiciais" entrou como lote.
   const pareceInstitucional = (fotoDoTema && semSinalDeLote)
-    || /^Pecini Leil[õo]es\s*[|-]/i.test((base.titulo || '').trim());
+    || /^(?:Pecini|PW|Sublime)\s+Leil[õo]es\s*[|-]/i.test((base.titulo || '').trim());
   const paginaInvalida = pareceInstitucional || (!base.link_foto && semSinalDeLote);
 
   return {
     // Sublime (27/09): o og:title/<title> traz " Casas em leilão | Sublime Leilões" colado.
     titulo: (base.titulo || `Imóvel Pecini ${rec.id}`)
-      .replace(/\s*\|\s*(?:Sublime|Pecini) Leil[õo]es\s*$/i, '')
+      .replace(/\s*\|\s*(?:Sublime|Pecini|PW) Leil[õo]es\s*$/i, '')
       .replace(/\s+[A-Za-zÀ-ÿ]+ em leil[ãa]o\s*$/i, '').trim().slice(0, 180),
     // Título CRU (com o sufixo de categoria "Motos em leilão"), só para `naoImovelPelaPagina` — o de cima o corta.
     tituloCru: base.titulo || '',

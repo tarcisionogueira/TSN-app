@@ -17,6 +17,8 @@
  * Lote desativado não volta pela releitura (o upsert grava `ativo: true` e o ressuscitaria).
  */
 
+import { naoEhImovel } from './dom-parse-util.mjs';
+
 // Não-imóvel pelo ENDEREÇO do lote (slug do leilão). Palavra INTEIRA ("terreno-em-fordlandia-pa" não é Ford).
 // 24/10: + motocicleta(s) — "/lote/2-motocicletas-em-cruzeiro/3219/" passava (só `motos?` casava) e o
 // "Lote principal" das duas motos foi gravado como TERRENO; + máquina(s)/equipamento(s)/gerador(es)/sucata(s)/
@@ -33,8 +35,11 @@ export const RE_VEICULO_TITULO = /\b(mercedes|fiat|hyundai|honda|toyota|chevrole
 export const RE_CATEGORIA_NAO_IMOVEL = /\b(motos|ve[íi]culos|carros|caminh[õo]es|m[áa]quinas|equipamentos|sucatas|utilit[áa]rios)\s+em\s+leil[ãa]o\b/i;
 
 export const naoImovelPeloEndereco = (url) => RE_NAO_IMOVEL_SLUG.test(String(url || ''));
+// 29/11 (#371): + o filtro geral de bem móvel (`naoEhImovel`) sobre o título — a PW leiloa máquinas e sucata de
+// prefeituras na categoria "Outros" (prensa, caçamba, carreta-tanque, contêiner, fardos) e elas entravam como terreno.
 export const naoImovelPelaPagina = (url, titulo = '', tituloCru = '') =>
-  naoImovelPeloEndereco(url) || RE_VEICULO_TITULO.test(titulo || '') || RE_CATEGORIA_NAO_IMOVEL.test(tituloCru || '');
+  naoImovelPeloEndereco(url) || RE_VEICULO_TITULO.test(titulo || '') || RE_CATEGORIA_NAO_IMOVEL.test(tituloCru || '')
+  || naoEhImovel(titulo || '', titulo || '');
 
 /**
  * @param lotes      [{ id, loteUrl }] do sitemap (já sem os sem URL)

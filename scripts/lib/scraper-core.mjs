@@ -91,7 +91,9 @@ export function extrairGenerico(html, urlBase) {
                 data_leilao: null };
 
   // schema.org / Open Graph (mais confiável)
-  const og = (p) => (html.match(new RegExp(`<meta[^>]+property=["']og:${p}["'][^>]+content=["']([^"']+)["']`, 'i')) || [])[1];
+  // 29/11 (#371): a aspa que FECHA tem de ser a mesma que abriu. `content="SANTA BARBARA D'OESTE/SP …"` parava no
+  // apóstrofo e o título dos lotes CAIXA da PW ficava "SANTA BARBARA D" / "ALVORADA D" (e o lote sem cidade/UF).
+  const og = (p) => { const m = html.match(new RegExp(`<meta[^>]+property=["']og:${p}["'][^>]+content=(["'])([\\s\\S]*?)\\1`, 'i')); return m && m[2] ? decodificarEntidades(m[2]) : undefined; };
   const jsonLd = (() => {
     const m = html.match(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/i);
     if (!m) return null;

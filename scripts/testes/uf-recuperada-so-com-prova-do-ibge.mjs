@@ -42,4 +42,10 @@ assert.deepEqual(inferirUF({ cidade: '', titulo: 'AL/ ARAPIRACA - Casa em BOM SU
 assert.deepEqual(inferirUF({ cidade: '', titulo: 'BA/ LAURO DE FREITAS - Apartamento em CAJI' }), { uf: 'BA', cidade: 'LAURO DE FREITAS', via: 'texto' });
 assert.equal(inferirUF({ titulo: 'XX/ ARAPIRACA - Casa' }), null, 'sigla inexistente não passa');
 assert.equal(inferirUF({ titulo: 'SP/ ARAPIRACA - Casa' }), null, 'par que não existe no IBGE não passa');
-console.log(`ok — ${n + 6} casos`);
+// #371 (29/11): região administrativa do DF é Brasília; "Assu" é Açu/RN; o apelido só vale com a UF certa.
+assert.deepEqual(inferirUF({ cidade: '', titulo: 'SAMAMBAIA/DF - APARTAMENTO - QUADRA QS 303' }), { uf: 'DF', cidade: 'Brasília', via: 'texto' });
+assert.deepEqual(inferirUF({ cidade: '', titulo: 'ASSU/RN - CASA - RUA EDILSON CALDAS' }), { uf: 'RN', cidade: 'Açu', via: 'texto' });
+assert.deepEqual(inferirUF({ cidade: '', titulo: 'Santa Maria/RS - casa' }), { uf: 'RS', cidade: 'Santa Maria', via: 'texto' });
+assert.equal(inferirUF({ titulo: 'SAMAMBAIA/GO - casa' }), null, 'apelido do DF não vale em outra UF');
+assert.deepEqual(inferirUF({ cidade: '', titulo: 'CASA RUA JOSÉ MORELLO, 428, SÃO CRISTOVÃO, SANADUVA/ RS' }), { uf: 'RS', cidade: 'Sananduva', via: 'texto' });
+console.log(`ok — ${n + 11} casos`);

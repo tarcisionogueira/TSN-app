@@ -24,6 +24,24 @@ for (const k of Object.keys(MUNICIPIOS)) {
 }
 const existe = (uf, cidadeNorm) => Object.prototype.hasOwnProperty.call(MUNICIPIOS, `${uf}|${cidadeNorm}`);
 
+// APELIDOS (29/11, #371): nome que o texto usa e o IBGE não tem como município. O DF tem UM município (Brasília); as
+// regiões administrativas ("SAMAMBAIA/DF", "CEILÂNDIA/DF" — padrão dos lotes CAIXA na PW) ficavam sem UF. E "Assu" é a
+// grafia corrente de Açu/RN. Só vale com a UF certa; o par canônico continua sendo do IBGE.
+const RAS_DF = ['plano piloto', 'gama', 'taguatinga', 'brazlandia', 'sobradinho', 'sobradinho ii', 'planaltina', 'paranoa',
+  'nucleo bandeirante', 'ceilandia', 'guara', 'cruzeiro', 'samambaia', 'santa maria', 'sao sebastiao', 'recanto das emas',
+  'lago sul', 'lago norte', 'riacho fundo', 'riacho fundo ii', 'candangolandia', 'aguas claras', 'sudoeste', 'octogonal',
+  'varjao', 'park way', 'scia', 'estrutural', 'jardim botanico', 'itapoa', 'sia', 'vicente pires', 'fercal', 'sol nascente',
+  'por do sol', 'arniqueira', 'arapoanga', 'agua quente'];
+// "SANADUVA/ RS" (HASTA, 7 lotes): erro de digitação recorrente do site para Sananduva/RS — não há outro município perto.
+const APELIDOS = new Map([...RAS_DF.map((r) => [`DF|${r}`, ['brasilia', 'Brasília']]), ['RN|assu', ['acu', 'Açu']],
+  ['RS|sanaduva', ['sananduva', 'Sananduva']]]);
+// { norm, nome } do município do IBGE para (UF, nome lido) — `nome` só quando veio por apelido.
+function resolverCidade(uf, cand) {
+  if (existe(uf, cand)) return { norm: cand, nome: null };
+  const a = APELIDOS.get(`${uf}|${cand}`);
+  return a && existe(uf, a[0]) ? { norm: a[0], nome: a[1] } : null;
+}
+
 // Até 5 palavras antes do separador — o candidato a cidade é o MAIOR sufixo que bate no IBGE
 // ("Apto 72m² | São Paulo-SP" → testa "paulo", "sao paulo", … e fica com "sao paulo").
 const RE_CIDADE_UF = /([A-Za-zÀ-ÿ'.]+(?:\s+[A-Za-zÀ-ÿ'.]+){0,5})\s*[-–/]\s*([A-Z]{2})(?![A-Za-z])/g;
@@ -36,9 +54,10 @@ function doTexto(texto, cidadeNorm) {
     const palavras = m[1].trim().split(/\s+/);
     for (let i = 0; i < palavras.length; i++) {
       const cand = normCidade(palavras.slice(i).join(' '));
-      if (!cand || !existe(uf, cand)) continue;
-      if (cidadeNorm && cidadeNorm !== cand) continue; // texto fala de OUTRA cidade — não serve
-      return { uf, cidadeNorm: cand, cidadeTexto: palavras.slice(i).join(' ') };
+      const r = cand ? resolverCidade(uf, cand) : null;
+      if (!r) continue;
+      if (cidadeNorm && cidadeNorm !== r.norm && cidadeNorm !== cand) continue; // texto fala de OUTRA cidade — não serve
+      return { uf, cidadeNorm: r.norm, cidadeTexto: r.nome || palavras.slice(i).join(' ') };
     }
   }
   // "UF/ CIDADE - …" (15/11, #371): a LEILOTECH escreve a sigla ANTES ("AL/ ARAPIRACA - Casa em BOM SUCESSO",
@@ -50,9 +69,10 @@ function doTexto(texto, cidadeNorm) {
     const palavras = m[2].trim().split(/\s+/);
     for (let n = palavras.length; n >= 1; n--) {
       const cand = normCidade(palavras.slice(0, n).join(' '));
-      if (!cand || !existe(uf, cand)) continue;
-      if (cidadeNorm && cidadeNorm !== cand) continue;
-      return { uf, cidadeNorm: cand, cidadeTexto: palavras.slice(0, n).join(' ') };
+      const r = cand ? resolverCidade(uf, cand) : null;
+      if (!r) continue;
+      if (cidadeNorm && cidadeNorm !== r.norm && cidadeNorm !== cand) continue;
+      return { uf, cidadeNorm: r.norm, cidadeTexto: r.nome || palavras.slice(0, n).join(' ') };
     }
   }
   return null;
