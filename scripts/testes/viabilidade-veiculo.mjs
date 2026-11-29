@@ -3,7 +3,7 @@
  * ≤ 65% da FIPE) e deságio realista da FIPE. Caso real do print: Fiat Cronos 2020, 264 mil km,
  * frota pública, FIPE R$ 60.549, lance mínimo R$ 22.000.
  */
-import { desagioFipe, calcularViabilidade, planoParcelado, revendaPorAnuncios, extrairComissaoPct, extrairDebitosDeclarados } from '../../src/utils/viabilidadeVeiculo.js';
+import { desagioFipe, calcularViabilidade, planoParcelado, revendaPorAnuncios, extrairComissaoPct, extrairDebitosDeclarados, extrairEncargosFaixa, encargoNaFaixa } from '../../src/utils/viabilidadeVeiculo.js';
 import { mdSimplesParaHtml } from '../../src/utils/mdSimples.js';
 
 let falhas = 0;
@@ -62,6 +62,23 @@ ok(deb('Débitos em aberto: R$3502,98 Sujeito')[0] === 3502.98 && deb('Débitos 
 ok(deb('DÉBITOS EM ABERTO: R$ 0,00 SUJEITO').length === 0 && deb('Débitos em aberto: NADA CONSTA').length === 0, 'zero / nada consta não viram débito');
 ok(deb('será aplicada multa de R$ 200,00 (duzentos reais)').length === 0 && deb('Eventuais débitos até o valor de R$ 350,00').length === 0, 'multa por atraso e teto condicional NÃO são dívida do lote');
 ok(deb('ComissÃ£o: 5.00% do valor do lance, DepÃ³sito de Bens: R$ 550,00, LogÃ­stica e/ou Despachante: 350,00, Outros DÃ©bitos: 123,00').join() === '550,350,123', 'taxas da SODRÉ (depósito, despachante, outros débitos)');
+
+// ENCARGOS POR FAIXA (29/11): Chevrolet Montana LS 2015, SUPERBID/SOLD, FIPE R$ 44.438, lance mínimo R$ 27.000,
+// 5% do leiloeiro + "Encargos de Administração e Fee Plataforma" por faixa (condições do evento 798444).
+{
+  const cond = 'Para lances de: R$ 0,01 até R$ 499,99 - R$ 100,00 R$ 500,00 até R$ 999,99 - R$ 232,00 R$ 1.000,00 até R$ 4.999,99 - R$ 464,00 R$ 5.000,00 até R$ 9.999,99 - R$ 1.010,00 R$ 10.000,00 até R$ 29.999,99 - R$ 1.920,00 R$ 30.000,00 até R$ 49.999,99 - R$ 3.240,00 R$ 50.000,00 até R$ 74.999,99 - R$ 3.972,00';
+  const f = extrairEncargosFaixa(cond);
+  ok(f.length === 7 && f[4].valor === 1920, 'tabela da Superbid lida: 7 faixas, R$ 10–30 mil = R$ 1.920');
+  ok(encargoNaFaixa(f, 27000) === 1920 && encargoNaFaixa(f, 30000) === 3240, 'encargo segue a faixa do lance');
+  const v = calcularViabilidade({ fipe: 44438, lanceMinimo: 27000, comissaoPct: 5, encargosFaixa: f });
+  ok(v.investimentoNoMinimo === 30270, 'investimento no mínimo = 27.000 + 5% + 1.920 = R$ 30.270');
+  ok(!v.fechaNaRegra && Math.abs(v.tetoLance - 25680.66) < 0.02, 'teto cai para ~R$ 25.680 e o mínimo deixa de caber nos 65%');
+  ok(Math.abs(v.tetoLance * 1.05 + encargoNaFaixa(f, v.tetoLance) - v.tetoAquisicao) < 0.05, 'no teto, lance + comissão + encargo da faixa = teto de aquisição');
+  const s = calcularViabilidade({ fipe: 44438, lanceMinimo: 27000, comissaoPct: 5 });
+  ok(s.tetoLance === 27509.24 && s.investimentoNoMinimo === 28350, 'sem tabela, conta antiga intacta');
+  ok(extrairEncargosFaixa('R$ 1,00 até R$ 10,00 - R$ 900,00 R$ 11,00 até R$ 20,00 - R$ 5,00').length === 0, 'valor absurdo na faixa descarta a tabela inteira');
+  ok(extrairEncargosFaixa('Lance de R$ 27.000,00 até R$ 30.000,00 - R$ 500,00').length === 0, 'uma faixa só não é tabela');
+}
 
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }
 console.log('\nok');

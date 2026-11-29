@@ -105,6 +105,9 @@ function htmlRelatorioVeiculo({ v, titulo, result, viab, desagio, parc }) {
     linha(`Comissão (honorário) do leiloeiro — ${viab.comissaoPct}% (${e(rotuloComissao(result, viab))})`, 'sobre o lance'),
     ...viab.taxasPct.map((t) => linha(`${e(t.item)} — ${String(t.pct).replace('.', ',')}%`, 'sobre o lance')),
     ...viab.despesas.map((d) => linha(d.item, brl(d.valor))),
+    // encargo por faixa de lance (29/11): o valor muda com o lance — mostra os dois pontos da conta
+    ...(viab.encargosFaixa?.length ? [linha('Encargos de administração da plataforma (tabela por faixa de lance)', `${brl(viab.encargoNoMinimo)} no lance mínimo · ${brl(viab.encargoNoTeto)} no teto`)] : []),
+    ...(Number(result.precoReserva) > Number(result.valorMinimo || 0) ? [linha('Preço de reserva (abaixo dele o lance não leva)', brl(result.precoReserva))] : []),
     `<tr class="t"><td class="r">Despesas assumidas (sem honorários)</td><td>${brl(viab.despesasTotal)}</td></tr>`,
   ].join('') : '';
   const cenario = viab ? `
@@ -290,7 +293,7 @@ export default function AnaliseVeiculo() {
   const result = analise?.status === 'concluida' ? analise.result : null;
   // Cenário realista + teto de lance (29/09, pedido do dono) — regra em utils/viabilidadeVeiculo.js.
   const desagio = desagioFipe(v);
-  const viab = result ? calcularViabilidade({ fipe: result.fipeValor, lanceMinimo: result.valorMinimo, comissaoPct: result.comissaoLeiloeiroPct, despesas: result.custos || [], desagioPct: desagio.pct, revendaMercado: result.revendaMercado?.valor, taxasPct: result.taxasPct || [] }) : null;
+  const viab = result ? calcularViabilidade({ fipe: result.fipeValor, lanceMinimo: result.valorMinimo, comissaoPct: result.comissaoLeiloeiroPct, despesas: result.custos || [], desagioPct: desagio.pct, revendaMercado: result.revendaMercado?.valor, taxasPct: result.taxasPct || [], encargosFaixa: result.encargosFaixa || [] }) : null;
   const rm = result?.revendaMercado || null;
   // Anterior a 30/09 (sem `reparos`): comissão, débitos e revenda seguiam a regra antiga — oferece regerar.
   const semCustosNoRelatorio = result && (!Array.isArray(result.custos) || !Array.isArray(result.reparos));
@@ -298,8 +301,8 @@ export default function AnaliseVeiculo() {
   // Parcelado (29/09): plano no lance mínimo e no teto, quando o edital permite.
   const parc = result?.parcelamento && viab ? {
     ...result.parcelamento,
-    noMinimo: planoParcelado({ lance: result.valorMinimo, comissaoPct: viab.comissaoPct, despesasTotal: viab.despesasTotal, taxasPct: viab.taxasPct, ...result.parcelamento }),
-    noTeto: viab.tetoLance > 0 ? planoParcelado({ lance: viab.tetoLance, comissaoPct: viab.comissaoPct, despesasTotal: viab.despesasTotal, taxasPct: viab.taxasPct, ...result.parcelamento }) : null,
+    noMinimo: planoParcelado({ lance: result.valorMinimo, comissaoPct: viab.comissaoPct, despesasTotal: viab.despesasTotal, taxasPct: viab.taxasPct, encargosFaixa: viab.encargosFaixa, ...result.parcelamento }),
+    noTeto: viab.tetoLance > 0 ? planoParcelado({ lance: viab.tetoLance, comissaoPct: viab.comissaoPct, despesasTotal: viab.despesasTotal, taxasPct: viab.taxasPct, encargosFaixa: viab.encargosFaixa, ...result.parcelamento }) : null,
   } : null;
   const baixarPdf = () => imprimirHtml(htmlRelatorioVeiculo({ v, titulo, result, viab, desagio, parc }), `BidPro - Relatório ${titulo} ${[v.ano_fabricacao, v.ano_modelo].filter(Boolean).join('-')}`, { esperaImagensMs: 15000 });
   const fotos = fotosDoVeiculo(v);
@@ -402,9 +405,17 @@ export default function AnaliseVeiculo() {
                   {viab.fechaNaRegra ? `Até ${fmtBRL(viab.tetoLance)} de lance ainda é uma boa compra.` : 'Nem o lance mínimo cabe no teto — não é boa compra pela regra da casa.'}
                 </div>
                 <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
-                  Lance + comissão do leiloeiro ({viab.comissaoPct}%{viab.comissaoPresumida ? ', presumida' : result.comissaoFonte ? ` — ${result.comissaoFonte}` : ''}){viab.taxasPct.length ? ` + ${viab.taxasPct.map((t) => `${t.item.toLowerCase()} (${String(t.pct).replace('.', ',')}%)`).join(' + ')}` : ''} + débitos e despesas assumidos ({viab.despesasTotal > 0 ? fmtBRL(viab.despesasTotal) : 'nenhum com valor declarado'}) = até {fmtBRL(viab.tetoAquisicao)}, {Math.round(TETO_FIPE * 100)}% da FIPE.
+                  Lance + comissão do leiloeiro ({viab.comissaoPct}%{viab.comissaoPresumida ? ', presumida' : result.comissaoFonte ? ` — ${result.comissaoFonte}` : ''}){viab.taxasPct.length ? ` + ${viab.taxasPct.map((t) => `${t.item.toLowerCase()} (${String(t.pct).replace('.', ',')}%)`).join(' + ')}` : ''} {viab.encargosFaixa.length ? ` + encargos de administração da plataforma (${fmtBRL(viab.encargoNoTeto)} na faixa do teto, ${fmtBRL(viab.encargoNoMinimo)} no lance mínimo — tabela por faixa de lance)` : ''} + débitos e despesas assumidos ({viab.despesasTotal > 0 ? fmtBRL(viab.despesasTotal) : (extras.debitosSemValor.length ? 'há débitos/encargos sem valor informado, fora desta conta — veja abaixo' : 'nenhum com valor declarado')}) = até {fmtBRL(viab.tetoAquisicao)}, {Math.round(TETO_FIPE * 100)}% da FIPE.
+                  {viab.encargoAcimaDaTabela ? ' O lance passa da última faixa publicada; o encargo usado é o da última faixa.' : ''}
                   {' '}No lance mínimo, o investimento total é {fmtBRL(viab.investimentoNoMinimo)}.
                 </div>
+                {/* PREÇO DE RESERVA (29/11): abaixo dele o lance não leva o bem (Montana: mínimo 27 mil, reserva 33 mil). */}
+                {Number(result.precoReserva) > Number(result.valorMinimo || 0) && (
+                  <div style={{ fontSize: 12, color: '#b45309', fontWeight: 700, marginTop: 6 }}>
+                    Preço de reserva: {fmtBRL(result.precoReserva)}. Lance abaixo desse valor não leva o veículo, mesmo sendo o maior.
+                    {Number(result.precoReserva) > viab.tetoLance ? ' A reserva está acima do teto de lance da casa.' : ''}
+                  </div>
+                )}
                 {parc && (
                   <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed #cbd5e1', fontSize: 12, color: '#334155' }}>
                     <b>Parcelado ({parc.entradaPct}% de sinal + {parc.parcelas} parcelas{parc.correcao ? `, ${parc.correcao}` : ', sem correção informada'}):</b>

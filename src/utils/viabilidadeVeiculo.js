@@ -44,7 +44,42 @@ export const taxasPctValidas = (lista) => (Array.isArray(lista) ? lista : [])
   .filter((t) => t.item && t.pct > 0 && t.pct <= 15).slice(0, 4);
 const somaTaxasPct = (lista) => { const s = taxasPctValidas(lista).reduce((a, t) => a + t.pct, 0); return s <= 15 ? s : 0; };
 
-export function calcularViabilidade({ fipe, lanceMinimo, comissaoPct, despesas = [], desagioPct = 0, revendaMercado = null, taxasPct = [] }) {
+// ENCARGOS POR FAIXA DE LANCE (29/11, dono: Montana LS da SUPERBID/SOLD saiu só com os 5% do leiloeiro). As
+// condições da Superbid cobram "Encargos de Administração e Fee Plataforma" como VALOR FIXO por faixa do lance —
+// "R$ 10.000,00 até R$ 29.999,99 - R$ 1.920,00" — e o cálculo só conhecia valor fixo único ou percentual.
+// Cada faixa: { de, ate, valor }. Faixas fora de ordem, sobrepostas ou com valor absurdo (> 30% do teto da faixa)
+// são leitura errada: a lista inteira é descartada em vez de entrar meio certa.
+const numBR = (s) => Number(String(s || '').replace(/\./g, '').replace(',', '.'));
+export function extrairEncargosFaixa(texto) {
+  const t = String(texto || '').replace(/\s+/g, ' ');
+  const re = /R\$\s*([\d.]+,\d{2})\s*(?:at[ée]|a)\s*R\$\s*([\d.]+,\d{2})\s*[-–—:=]\s*R\$\s*([\d.]+,\d{2})/gi;
+  const faixas = [];
+  for (const m of t.matchAll(re)) faixas.push({ de: numBR(m[1]), ate: numBR(m[2]), valor: numBR(m[3]) });
+  return encargosFaixaValidos(faixas);
+}
+export function encargosFaixaValidos(lista) {
+  const f = (Array.isArray(lista) ? lista : [])
+    .map((x) => ({ de: Number(x?.de), ate: Number(x?.ate), valor: Number(x?.valor) }))
+    .filter((x) => Number.isFinite(x.de) && Number.isFinite(x.ate) && Number.isFinite(x.valor) && x.de >= 0 && x.ate > x.de && x.valor > 0)
+    .sort((a, b) => a.de - b.de);
+  if (f.length < 2) return [];
+  for (let i = 0; i < f.length; i++) {
+    if (f[i].valor > Math.max(f[i].ate * 0.3, 500)) return [];
+    if (i > 0 && f[i].de <= f[i - 1].ate - 0.01) return [];
+  }
+  return f.slice(0, 30);
+}
+export function encargoNaFaixa(faixas, lance) {
+  const L = Number(lance) || 0;
+  const f = encargosFaixaValidos(faixas);
+  if (!f.length || !(L > 0)) return 0;
+  const achou = f.find((x) => L >= x.de && L <= x.ate + 0.004);
+  // Acima da última faixa publicada: o valor real não foi lido — usa o da última (o menor erro possível) e o
+  // relatório diz que o lance passou da tabela (ver `encargoAcimaDaTabela`).
+  return achou ? achou.valor : (L > f[f.length - 1].ate ? f[f.length - 1].valor : 0);
+}
+
+export function calcularViabilidade({ fipe, lanceMinimo, comissaoPct, despesas = [], desagioPct = 0, revendaMercado = null, taxasPct = [], encargosFaixa = [] }) {
   const F = Number(fipe) || 0;
   const L = Number(lanceMinimo) || 0;
   if (!(F > 0) || !(L > 0)) return null;
@@ -58,8 +93,24 @@ export function calcularViabilidade({ fipe, lanceMinimo, comissaoPct, despesas =
   const despesasTotal = itens.reduce((s, d) => s + Number(d.valor), 0);
   const r2 = (x) => Math.round(x * 100) / 100;
   const tetoAquisicao = r2(F * TETO_FIPE);
-  const tetoLance = r2(Math.max(0, (tetoAquisicao - despesasTotal) / (1 + c)));
-  const investimentoNoMinimo = r2(L * (1 + c) + despesasTotal);
+  const faixas = encargosFaixaValidos(encargosFaixa);
+  // Teto com encargo por faixa: o encargo depende do próprio lance, então o teto é o MAIOR lance que, somado à
+  // comissão, às taxas, às despesas e ao encargo da SUA faixa, cabe no teto de aquisição.
+  let tetoLance = r2(Math.max(0, (tetoAquisicao - despesasTotal) / (1 + c)));
+  if (faixas.length) {
+    let melhor = 0;
+    for (const fx of faixas) {
+      const cand = Math.min(fx.ate, (tetoAquisicao - despesasTotal - fx.valor) / (1 + c));
+      if (cand >= fx.de && cand > melhor) melhor = cand;
+    }
+    const ult = faixas[faixas.length - 1];
+    const acima = (tetoAquisicao - despesasTotal - ult.valor) / (1 + c);
+    if (acima > ult.ate && acima > melhor) melhor = acima;
+    tetoLance = r2(Math.max(0, Math.floor(melhor * 100) / 100));
+  }
+  const encargoNoMinimo = encargoNaFaixa(faixas, L);
+  const encargoNoTeto = encargoNaFaixa(faixas, tetoLance);
+  const investimentoNoMinimo = r2(L * (1 + c) + despesasTotal + encargoNoMinimo);
   // Revenda: anúncios reais (média dos 5 mais baratos − 10%) quando houver; senão a régua sobre a FIPE.
   const fipeRealista = Number(revendaMercado) > 0 ? r2(Number(revendaMercado)) : r2(F * (1 - desagioPct / 100));
   return {
@@ -67,6 +118,8 @@ export function calcularViabilidade({ fipe, lanceMinimo, comissaoPct, despesas =
     taxasPct: taxasPctValidas(taxasPct), taxasPctTotal: Math.round(tx * 10000) / 100,
     pctSobreLance: Math.round(c * 10000) / 100,
     despesas: itens, despesasTotal: r2(despesasTotal),
+    encargosFaixa: faixas, encargoNoMinimo, encargoNoTeto,
+    encargoAcimaDaTabela: faixas.length > 0 && L > faixas[faixas.length - 1].ate,
     tetoAquisicao, tetoLance, investimentoNoMinimo,
     investimentoNoTeto: tetoAquisicao,
     fipeRealista, desagioPct, revendaPorMercado: Number(revendaMercado) > 0,
@@ -82,7 +135,9 @@ export function calcularViabilidade({ fipe, lanceMinimo, comissaoPct, despesas =
 // que sai do bolso no ato — a comissão e os débitos não se parcelam no leilão). O saldo do lance
 // divide-se nas parcelas SEM correção: o índice (quando o edital informa) vai escrito ao lado.
 // O teto de 65% da FIPE não muda por ser parcelado — é sobre o custo total da aquisição.
-export function planoParcelado({ lance, comissaoPct, despesasTotal = 0, entradaPct, parcelas, taxasPct = [] }) {
+export function planoParcelado({ lance, comissaoPct, despesasTotal = 0, entradaPct, parcelas, taxasPct = [], encargosFaixa = [] }) {
+  // encargo por faixa (29/11) sai no ato, como os débitos
+  despesasTotal = (Number(despesasTotal) || 0) + encargoNaFaixa(encargosFaixa, lance);
   const L = Number(lance) || 0, e = Number(entradaPct) / 100, n = Math.round(Number(parcelas));
   if (!(L > 0) || !(e > 0 && e < 1) || !(n >= 2)) return null;
   // comissão + taxas percentuais (encargos) — os dois saem no ato, junto com o sinal

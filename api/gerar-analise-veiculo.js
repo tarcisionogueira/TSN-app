@@ -21,7 +21,7 @@ import { custoRespostaClaude, registrarCustoGeracao } from './_uso.js';
 import { fetchExternoSeguro } from './_allowed-hosts.js';
 import { buscarComProva, EXIGE_BUSCA } from './_busca-com-prova.js';
 import { comCascataBusca } from './_busca-modelo.js';
-import { revendaPorAnuncios, extrairComissaoPct, extrairDebitosDeclarados, extrairTaxasPct, taxasPctValidas, temEncargoSemValor, consertarAcentos, marcaMobiauto, modelosMobiauto, anunciosMobiauto, filtrarVersao, modeloDoTitulo, slugsModeloMobiauto, anunciosOlx } from '../src/utils/viabilidadeVeiculo.js';
+import { revendaPorAnuncios, extrairComissaoPct, extrairDebitosDeclarados, extrairTaxasPct, taxasPctValidas, temEncargoSemValor, extrairEncargosFaixa, encargosFaixaValidos, consertarAcentos, marcaMobiauto, modelosMobiauto, anunciosMobiauto, filtrarVersao, modeloDoTitulo, slugsModeloMobiauto, anunciosOlx } from '../src/utils/viabilidadeVeiculo.js';
 import { paginaViaBanco } from './_contato-lote.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 
@@ -454,6 +454,7 @@ TAREFA: com base em tudo acima e nos documentos anexos (se houver — edital/lau
   "comissaoTrecho": "o trecho literal (até 160 caracteres) onde a comissão aparece, ou null",
   "custos": [{"item": "descrição curta", "valor": número em reais}] — SOMENTE débitos e taxas que o edital, a página ou a descrição dizem ficar com o ARREMATANTE e trazem VALOR: débitos em aberto (IPVA, multas, licenciamento, DPVAT), taxa administrativa/encargos de administração, pátio/estadia/depósito, remoção, despachante. Some nada, copie cada valor como está. NUNCA inclua reparos, honorários de assessoria nem a comissão do leiloeiro. Lista vazia se nada constar,
   "taxasPercentuais": [{"item": "nome da taxa", "pct": número}] — taxas cobradas do arrematante em PERCENTUAL sobre o lance ALÉM da comissão do leiloeiro: encargos administrativos/de administração, taxa administrativa, fee/taxa da plataforma, buyer's premium, taxa de transferência, comissão do comitente. Copie o percentual exato. NUNCA inclua a comissão do leiloeiro. Lista vazia se nenhuma tiver percentual informado,
+  "encargosFaixa": [{"de": número, "ate": número, "valor": número}] — SOMENTE quando o edital/condições trazem uma TABELA de encargos de administração/fee da plataforma em VALOR FIXO POR FAIXA DE LANCE (ex.: "R$ 10.000,00 até R$ 29.999,99 - R$ 1.920,00"). Copie TODAS as faixas exatamente, em reais. Lista vazia se não houver tabela,
   "debitosSemValor": ["débito/encargo que fica com o arrematante mas SEM valor informado — ex.: 'multas e IPVA anteriores ao leilão, valor não informado', 'encargos de administração conforme condições de venda'. Vazio se nada."],
   "reparos": ["reparo/atenção apontado pela condição DECLARADA (ex.: 'pneus ruins — troca', 'bateria fraca', 'volante desgastado', 'pequenos amassados'), SEM valor. Vazio se nada."],
   "formasPagamento": ["SÓ as formas que NÃO estão em 'Formas de pagamento publicadas pela plataforma' acima, ou que acrescentam condição a elas (prazo, nº de vezes no cartão, desconto) — uma por item, cada forma de pagamento que o edital, a página ou a descrição ACEITAM, uma por item, com a condição (ex.: 'à vista em até 24h após a aprovação, por TED/boleto', 'cartão de crédito', 'parcelado: 30% de entrada + 10 parcelas', 'financiamento'). Vazio se nenhum deles disser."],
@@ -775,13 +776,20 @@ export default async function handler(req, res) {
         const det = extrairTaxasPct(textoProprioLote);
         const ia = taxasPctValidas(parsed.taxasPercentuais).filter((t) => !/comiss[ãa]o\s+do\s+leiloeiro/i.test(t.item));
         const taxasPct = taxasPctValidas([...det, ...ia.filter((t) => !det.some((d) => d.pct === t.pct))]);
-        const semValor = listaDeTextos(parsed.debitosSemValor);
+        // ENCARGO POR FAIXA DE LANCE (29/11, Montana da SUPERBID): tabela "R$ a até R$ b - R$ c". Leitura
+        // determinística no texto do lote/página (a tabela é do EVENTO, vale para todos os lotes dele) e, se não
+        // houver, a que a IA copiou do edital/condições. Lista com leitura duvidosa é descartada inteira.
+        const encDet = extrairEncargosFaixa(textoDoLote);
+        const encargosFaixa = encDet.length ? encDet : encargosFaixaValidos(parsed.encargosFaixa);
+        let semValor = listaDeTextos(parsed.debitosSemValor);
+        // Com a tabela lida, o aviso "encargos sem valor" deixa de ser verdade.
+        if (encargosFaixa.length) semValor = semValor.filter((x) => !/encargo|administra|fee/i.test(x));
         // Encargos existem mas o lote não diz quanto (SUPERBID: "conforme as Condições de Venda e
         // Pagamento") — não some com o aviso: é custo real que o teto não consegue incluir.
-        if (!taxasPct.length && temEncargoSemValor(textoProprioLote) && !semValor.some((x) => /encargo|administra|fee/i.test(x))) {
+        if (!taxasPct.length && !encargosFaixa.length && temEncargoSemValor(textoProprioLote) && !semValor.some((x) => /encargo|administra|fee/i.test(x))) {
           semValor.unshift('Encargos de administração cobrados pela plataforma, definidos nas Condições de Venda e Pagamento do evento — percentual não publicado no lote; confira antes do lance (não entram no teto)');
         }
-        return { taxasPct, debitosSemValor: semValor.slice(0, 12) };
+        return { taxasPct, encargosFaixa, debitosSemValor: semValor.slice(0, 12) };
       })(),
       reparos: listaDeTextos(parsed.reparos),
       paginaLote: pagina.motivo || 'lida',
@@ -798,6 +806,9 @@ export default async function handler(req, res) {
       formasPagamentoFonte: pagina.plataforma?.formas?.length ? 'página do lote (campos da plataforma)' : (listaDeTextos(parsed.formasPagamento).length ? 'edital/página/descrição (leitura da IA)' : null),
       fipeValor: v.valor_fipe || null, fipeStatus: v.fipe_status || null, fipeMesReferencia: v.fipe_mes_referencia || null,
       valorMinimo: v.valor_minimo || null, percentualFipe, faixaFipe: faixa,
+      // PREÇO DE RESERVA (29/11): a SUPERBID publica `offerDetail.reservedPrice` — abaixo dele o lance não leva o
+      // bem (Montana: mínimo R$ 27.000, reserva R$ 33.000). Só entra quando é MAIOR que o mínimo.
+      precoReserva: (() => { const r = Number(v?.raw?.offerDetail?.reservedPrice); return r > Number(v.valor_minimo || 0) && r < 50_000_000 ? r : null; })(),
       // Revenda sugerida pelo mercado (média dos 5 anúncios mais baratos − 10%) ou o motivo de não ter.
       // Espera LIMITADA: se a busca ainda não voltou perto do teto, o relatório sai sem a revenda e
       // diz por quê — melhor que a Vercel matar a função com o relatório pronto na memória.
