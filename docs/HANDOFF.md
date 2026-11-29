@@ -40882,3 +40882,17 @@ assunto) — o e-mail do Jorge Brasil (Don Alonso) foi reprocessado: matrícula 
   O PDF passou a LISTAR os riscos (tinha só a contagem), mesma regra da tela, independente de `pontosAtencao`.
 - Fica para decisão do dono: campos EM BRANCO no financiado ligado pelo cliente. Hoje abre com 5%/360/12% marcado como
   premissa e aviso vermelho em 3 lugares (botão, cartão, PDF). Deixar em branco exige que todo o cálculo trate vazio.
+
+## 29/11 (fim do dia) — ONDE PARAMOS
+
+Encerrado a pedido do dono; retomar desta lista (fonte viva: `select * from public.pendencias_abertas();`).
+- Fechada hoje: #263 (veículos públicos — trava provada por perfil no banco). Reagendadas com prova: #518/#408 (cota
+  BD docs mantida, 210 bloqueados; 06/12), #198 (depende do convite #270 do dono; 06/12), #262 (sem venda real de
+  Veículos/Combo; teste com dinheiro é do dono; 13/12), #488 (citação dos riscos a78ee40c; item "campos em branco no
+  financiado" DESCARTADO pelo dono — fica premissa + aviso; conferir trecho em 06/12).
+- Próximas do Claude: #536 Runner no Xiaomi/Termux (01/12) · 03/12: #410 lacuna de captação, #526 linhas vazias em
+  imovel_anexos, #371 204 lotes sem UF/cidade, #534 sumiu_da_fonte com praça futura · #535 ZUK relâmpago (06/12).
+- Fila P2 vencida (claude): #321, #322, #356, #300, #385, #391, #392, #389, #290, #381, #289, #310, #213, #435, #430,
+  #403, #303, #405.
+- Do dono: P0 #425 contratos vencidos (Rafael/Matheus), #527 parcelas do Marcos (30/11), #423 termo com advogado;
+  #270 convite Dr. José Roberto; teste real de Veículos/Combo (#262); apagar 26 duplicados de Enviados da leva 3 (opcional).
