@@ -4989,6 +4989,18 @@ export default function Analise() {
               {/* A "muita informação" ficava aberta o tempo todo e poluía. Agora as amostras
                   brutas vêm num <details> fechado por padrão — o resumo/refs ficam à vista e
                   quem quer o detalhe expande. As tabelas continuam idênticas. */}
+              {/* COMPARÁVEIS NÃO CONFIRMÁVEIS (29/11, #482): o servidor tira da conta o comparável de venda com link
+                  provado morto — mas, se sobrariam menos de 3, MANTÉM e grava `linksMortosMantidos`. O cliente precisa
+                  saber que parte da base do valor não pode ser conferida (2 relatórios assim entre 18 e 28/11). */}
+              {Number(mercado.linksMortosMantidos) > 0 && (
+                <div style={{ display:'flex', gap:8, alignItems:'flex-start', padding:'10px 14px', borderRadius:10, background:'#fff7ed', border:'1px solid #fed7aa' }}>
+                  <span style={{ fontSize:14, lineHeight:1 }}>⚠️</span>
+                  <span style={{ fontSize:12, color:'#9a3412', lineHeight:1.55 }}>
+                    <b>{mercado.linksMortosMantidos} {Number(mercado.linksMortosMantidos) === 1 ? 'comparável de venda não pôde ser confirmado' : 'comparáveis de venda não puderam ser confirmados'}</b>: o anúncio saiu do ar.
+                    Foram mantidos porque, sem eles, a base ficaria com menos de 3 vendas — trate o valor de mercado com mais cautela.
+                  </span>
+                </div>
+              )}
               <details style={{ border:'1px solid #e2e8f0', borderRadius:12, overflow:'hidden' }}>
                 <summary style={{ cursor:'pointer', listStyle:'none', padding:'12px 16px', background:'#f8fafc', display:'flex', alignItems:'center', gap:10, fontSize:12.5, fontWeight:800, color:'#0f172a' }}>
                   <span style={{ width:22, height:22, borderRadius:7, background:'#10b981', color:'white', display:'inline-flex', alignItems:'center', justifyContent:'center', fontSize:12, fontWeight:900, flexShrink:0 }}>3</span>

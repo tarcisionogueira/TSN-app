@@ -490,7 +490,7 @@ async function centralIndiceRegiao(imDb, segmento = 'apartamento') {
     // 15/11 (#482): view `indice_amostra_valida` — unidade independente (a mesma oferta em 4 portais conta 1×) e sem
     // link morto, como o Índice. E coordenada só GEOCODIFICADA: a carimbada com a posição do alvo de outro relatório
     // (a IA DECLARAVA "mesmo condomínio") virava vizinha perfeita aqui e puxava o valor.
-    const r = await sb(`indice_amostra_valida?cidade_norm=eq.${encodeURIComponent(imDb.cidade_norm)}&uf=eq.${uf}&tipo=eq.${encodeURIComponent(segmento)}&especie=eq.venda&${faixaVendaQ(segmento)}&select=valor_m2,fonte,lat,lng,bairro_norm,coord_origem,url,prova&limit=800`);
+    const r = await sb(`indice_amostra_valida?cidade_norm=eq.${encodeURIComponent(imDb.cidade_norm)}&uf=eq.${uf}&tipo=eq.${encodeURIComponent(segmento)}&especie=eq.venda&${faixaVendaQ(segmento)}&select=valor_m2,fonte,lat,lng,bairro_norm,coord_origem,geo_nivel,url,prova&limit=800`);
     if (!r.ok) return null;
     const j = await r.json().catch(() => []);
     const limpas = (Array.isArray(j) ? j : []).filter(a => Number(a.valor_m2) > 0 && !ehFonteLeilao(a));
@@ -500,7 +500,8 @@ async function centralIndiceRegiao(imDb, segmento = 'apartamento') {
     // Headline por PROXIMIDADE + PADRÃO ao imóvel-alvo, misturado ao ticket médio quando há poucas
     // amostras perto (pedido do dono). Só quando o alvo tem coordenada; senão mediana da cidade.
     // As BANDAS (popular/médio/alto) seguem os percentis da CIDADE — descrevem o espectro de padrão.
-    const geoOk = (a) => a.coord_origem === 'geocodificada';
+    // 29/11 (#482): nível "cidade" é o centro da cidade, não posição da amostra (26% das geocodificadas).
+    const geoOk = (a) => a.coord_origem === 'geocodificada' && a.geo_nivel !== 'cidade';
     const pond = referenciaPonderada(aplicarPesos(limpas).map(a => ({ valor_m2: Number(a.valor_m2), lat: geoOk(a) ? a.lat : null, lng: geoOk(a) ? a.lng : null, peso: a.peso })),
       { lat: imDb.latitude, lng: imDb.longitude });
     const venda_m2 = (pond && pond.valor > 0) ? pond.valor : Math.round(pct(0.50));
@@ -918,7 +919,7 @@ async function amostrasBaseParaValor(imDb, segmento, existentes = []) {
   // 15/11 (#482): `indice_amostra_valida` (unidade independente, sem link morto) e distância só com coordenada
   // GEOCODIFICADA — a carimbada com o alvo de outro relatório caía no nível 1 (≤250 m) sem prova nenhuma de lugar.
   const r = await sb(`indice_amostra_valida?cidade_norm=eq.${encodeURIComponent(imDb.cidade_norm)}&uf=eq.${uf}&tipo=eq.${encodeURIComponent(segmento)}&especie=eq.venda&${faixaVendaQ(segmento)}&data_ref=gte.${desde}`
-    + '&select=valor_m2,valor_total,area_m2,data_ref,fonte,url,endereco,condominio,bairro_norm,lat,lng,coord_origem&order=criado_em.desc&limit=600');
+    + '&select=valor_m2,valor_total,area_m2,data_ref,fonte,url,endereco,condominio,bairro_norm,lat,lng,coord_origem,geo_nivel&order=criado_em.desc&limit=600');
   if (!r.ok) throw new Error(`indice_amostra HTTP ${r.status}`);
   const rows = await r.json();
   const latA = coordNum(imDb.latitude) && coordNum(imDb.longitude) ? Number(imDb.latitude) : null;
@@ -930,7 +931,8 @@ async function amostrasBaseParaValor(imDb, segmento, existentes = []) {
   for (const a of (Array.isArray(rows) ? rows : [])) {
     if (!(Number(a.valor_m2) > 0) || ehFonteLeilao(a)) continue;
     let nivel = null, dist;
-    if (latA !== null && a.coord_origem === 'geocodificada' && coordNum(a.lat) && coordNum(a.lng)) {
+    // 29/11 (#482): centro da cidade (geo_nivel 'cidade') não dá distância — cai no bairro, se houver.
+    if (latA !== null && a.coord_origem === 'geocodificada' && a.geo_nivel !== 'cidade' && coordNum(a.lat) && coordNum(a.lng)) {
       const rad = Math.PI / 180, dLat = (a.lat - latA) * rad, dLng = (a.lng - lngA) * rad;
       const h = Math.sin(dLat / 2) ** 2 + Math.cos(latA * rad) * Math.cos(a.lat * rad) * Math.sin(dLng / 2) ** 2;
       dist = 2 * 6371 * Math.asin(Math.sqrt(h));

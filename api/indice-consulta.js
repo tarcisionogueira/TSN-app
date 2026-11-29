@@ -19,7 +19,8 @@ import { ehAmostraDeLeilao } from './_valor-mercado.js';
 const coordOk = (v) => v != null && v !== '' && Number.isFinite(+v) && +v !== 0;
 // 15/11 (corpus único): só coordenada GEOCODIFICADA por nós mede distância. A do relatório é a do imóvel analisado,
 // carimbada quando a IA declara "mesmo condomínio/rua" — contava como vizinhança de 0 m.
-const temPosicao = (a) => a?.coord_origem === 'geocodificada' && coordOk(a.lat) && coordOk(a.lng);
+// 29/11 (#482): geocodificada no nível "cidade" é o CENTRO da cidade (26% das geocodificadas) — não é posição.
+const temPosicao = (a) => a?.coord_origem === 'geocodificada' && a?.geo_nivel !== 'cidade' && coordOk(a.lat) && coordOk(a.lng);
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -153,7 +154,7 @@ export default async function handler(req) {
     // 15/11: unidades INDEPENDENTES (view indice_amostra_indep) — a mesma unidade anunciada em vários portais, ou gravada
     // 4× pelo mesmo relatório, conta uma vez. Ver supabase/migrations/20261115_indice_amostra_independente.sql.
     const regLidas = semLeilao(await restGet('indice_amostra_indep',
-      `${filtro}&valor_m2=gte.1&valor_m2=lte.200000&select=especie,valor_m2,valor_total,area_m2,data_ref,fonte,criado_em,bairro_norm,geo_grid,lat,lng,coord_origem,endereco,condominio,url,n_copias,prova,prova_em&order=data_ref.desc,criado_em.desc&limit=2000`))
+      `${filtro}&valor_m2=gte.1&valor_m2=lte.200000&select=especie,valor_m2,valor_total,area_m2,data_ref,fonte,criado_em,bairro_norm,geo_grid,lat,lng,coord_origem,geo_nivel,endereco,condominio,url,n_copias,prova,prova_em&order=data_ref.desc,criado_em.desc&limit=2000`))
       .filter(amostraPlausivel);
     // LINK MORTO NÃO SUSTENTA NÚMERO (15/11, conferência ao vivo — indice-prova-cron): 404/410, domínio inexistente ou
     // página genérica no lugar do anúncio. Sai do cálculo e é contado à parte no selo.
