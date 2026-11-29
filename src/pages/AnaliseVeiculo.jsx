@@ -194,6 +194,7 @@ export default function AnaliseVeiculo() {
   const [analise, setAnalise] = useState(null); // linha de analises_veiculo, ou null (nunca gerado)
   const [carregandoAnalise, setCarregandoAnalise] = useState(true);
   const [gerando, setGerando] = useState(false);
+  const topoRef = useRef(null);
   const [erro, setErro] = useState('');
   const pollRef = useRef(null);
 
@@ -255,6 +256,9 @@ export default function AnaliseVeiculo() {
 
   const gerar = async () => {
     setErro(''); setGerando(true);
+    // 29/11 (dono): o "Gerar novamente" ficava no fim da página e o aviso de geração no topo — o clique parecia não
+    // fazer nada. Sobe a tela até o aviso; o próprio botão também passa a dizer "Gerando…".
+    try { topoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* sem rolagem suave: segue */ }
     try {
       const r = await apiCall('/api/gerar-analise-veiculo', { method: 'POST', body: JSON.stringify({ veiculoId }) });
       const d = await r.json().catch(() => ({}));
@@ -308,6 +312,20 @@ export default function AnaliseVeiculo() {
   const fotos = fotosDoVeiculo(v);
   const emGeracao = gerando || analise?.status === 'gerando';
   const faixa = result?.faixaFipe ? FAIXA_INFO[result.faixaFipe] || FAIXA_INFO.sem_fipe : null;
+  // BARRA DE AÇÕES (29/11, dono): no topo e no fim. O botão diz o que está acontecendo — antes o clique no fim da página
+  // não mudava nada perto dele e o aviso "Gerando relatório…" aparecia só no topo.
+  const geradoEm = analise?.updated_at || analise?.created_at;
+  const barraAcoes = (
+    <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+      <button onClick={baixarPdf} disabled={emGeracao} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 16px', background: emGeracao ? '#94a3b8' : '#0D63DB', color: 'white', border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: emGeracao ? 'default' : 'pointer' }}>
+        <FileDown size={15} /> Baixar PDF
+      </button>
+      <button onClick={gerar} disabled={emGeracao} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', background: 'white', border: '1px solid #bfdbfe', borderRadius: 10, color: emGeracao ? '#64748b' : '#0D63DB', fontSize: 12.5, fontWeight: 700, cursor: emGeracao ? 'default' : 'pointer' }}>
+        {emGeracao ? <><Loader2 className="animate-spin" size={14} /> Gerando… pode levar até 2 minutos</> : 'Gerar novamente'}
+      </button>
+      {geradoEm && !emGeracao && <span style={{ fontSize: 11.5, color: '#94a3b8' }}>Gerado em {new Date(geradoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>}
+    </div>
+  );
 
   return (
     <div style={{ maxWidth: 800, margin: '0 auto', padding: isMobile ? 12 : 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -318,7 +336,7 @@ export default function AnaliseVeiculo() {
         <ArrowLeft size={16} /> Voltar ao veículo
       </button>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div ref={topoRef} style={{ display: 'flex', alignItems: 'center', gap: 10, scrollMarginTop: 80 }}>
         <Car size={22} color="#0D63DB" />
         <div>
           <h1 style={{ fontSize: isMobile ? 18 : 20, fontWeight: 900, color: '#111111', margin: 0 }}>{titulo}</h1>
@@ -327,6 +345,8 @@ export default function AnaliseVeiculo() {
       </div>
 
       {erro && <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '12px 14px', color: '#b91c1c', fontSize: 13 }}>{erro}</div>}
+
+      {result && barraAcoes}
 
       {semPlano && !result && (
         <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 14, padding: 20, textAlign: 'center' }}>
@@ -354,7 +374,8 @@ export default function AnaliseVeiculo() {
       {emGeracao && (
         <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 14, padding: 24, textAlign: 'center', color: '#64748b' }}>
           <Loader2 className="animate-spin" size={22} style={{ marginBottom: 8 }} />
-          <div style={{ fontSize: 13.5 }}>Gerando relatório… pode levar até 2 minutos. Você pode sair desta tela — o relatório fica salvo quando terminar.</div>
+          <div style={{ fontSize: 13.5 }}>{result ? 'Gerando a nova versão do relatório…' : 'Gerando relatório…'} pode levar até 2 minutos. Você pode sair desta tela — o relatório fica salvo quando terminar.</div>
+          {result && <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>Abaixo segue a versão anterior até a nova ficar pronta.</div>}
         </div>
       )}
 
@@ -542,14 +563,7 @@ export default function AnaliseVeiculo() {
             <div style={{ marginTop: 8, fontSize: 11, color: '#94a3b8' }}>Todas as fotos entram no PDF, numeradas, como num laudo cautelar.</div>
           </div>
 
-          <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-            <button onClick={baixarPdf} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 16px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
-              <FileDown size={15} /> Baixar PDF
-            </button>
-            <button onClick={gerar} disabled={emGeracao} style={{ background: 'none', border: 'none', color: '#0D63DB', fontSize: 12.5, fontWeight: 700, cursor: emGeracao ? 'default' : 'pointer', padding: 0 }}>
-              Gerar novamente
-            </button>
-          </div>
+          {barraAcoes}
         </>
       )}
     </div>

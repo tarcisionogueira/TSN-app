@@ -24,6 +24,7 @@ import { comCascataBusca } from './_busca-modelo.js';
 import { revendaPorAnuncios, extrairComissaoPct, extrairDebitosDeclarados, extrairTaxasPct, taxasPctValidas, temEncargoSemValor, extrairEncargosFaixa, encargosFaixaValidos, consertarAcentos, marcaMobiauto, modelosMobiauto, anunciosMobiauto, filtrarVersao, modeloDoTitulo, slugsModeloMobiauto, anunciosOlx } from '../src/utils/viabilidadeVeiculo.js';
 import { paginaViaBanco } from './_contato-lote.js';
 import { carregarPDFParse } from './_pdf-safe.js';
+import { condicoesDaOferta } from './_superbid-condicoes.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -341,26 +342,24 @@ function condicoesDaPlataforma(html, url) {
 // (medido no navegador em 29/11; a API é pública e responde também pela rede do banco). Devolve
 // { url, buf, texto } ou null — nunca lança; sem PDF o relatório segue e avisa o encargo sem valor.
 async function condicoesEventoSuperbid(v, deadline) {
-  const evento = String(v?.raw?.auction?.id || '').trim();
-  if (!/^\d{3,9}$/.test(evento) || !/superbid\.net\/oferta\//i.test(String(v?.link_lote || ''))) return null;
-  const api = `https://event-enabling-api.superbid.net/event-steps/event/${evento}`;
-  let txt = null;
-  try {
-    const r = await fetchExternoSeguro(api, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json', Origin: 'https://www.superbid.net', Referer: 'https://www.superbid.net/' }, signal: AbortSignal.timeout(Math.max(3000, Math.min(8000, deadline - Date.now()))) });
-    if (r.ok) txt = await r.text(); else console.warn('[veiculo] condições superbid: API HTTP', r.status);
-  } catch (e) { console.warn('[veiculo] condições superbid: API', String(e?.message || e).slice(0, 60)); }
-  if (!txt) {
-    const b = await paginaViaBanco(api, deadline, { json: true });
-    if (!b.html) { console.warn('[veiculo] condições superbid: banco', b.motivo); return null; }
-    txt = b.html;
-  }
-  const url = (String(txt).replace(/\\\//g, '/').match(/auctionConditionUrl\\?"\s*:\s*\\?"(https:\/\/s\.superbid\.net\/conditions\/\d+\/[A-Za-z0-9-]+\.pdf)/) || [])[1];
-  if (!url) { console.warn('[veiculo] condições superbid: evento', evento, 'sem auctionConditionUrl'); return null; }
+  if (!/superbid\.net\/oferta\//i.test(String(v?.link_lote || ''))) return null;
+  // Link pelo módulo comum (api/_superbid-condicoes.js), o mesmo do relatório de imóvel.
+  const url = await condicoesDaOferta(v.link_lote, deadline, v?.raw?.auction?.id);
+  if (!url) return null;
   try {
     const r = await fetchExternoSeguro(url, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.superbid.net/' }, signal: AbortSignal.timeout(Math.max(3000, Math.min(12000, deadline - Date.now()))) });
     if (!r.ok) { console.warn('[veiculo] condições superbid: PDF HTTP', r.status); return null; }
     const buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > 6_500_000 || buf.subarray(0, 5).toString('latin1') !== '%PDF-') { console.warn('[veiculo] condições superbid: não é PDF'); return null; }
+    if (buf.length > 6_500_000) { console.warn('[veiculo] condições superbid: arquivo grande demais'); return null; }
+    // Evento pode publicar as condições em HTML em vez de PDF (imóvel 804135, 29/11): vira texto, sem documento.
+    if (buf.subarray(0, 5).toString('latin1') !== '%PDF-') {
+      const html = buf.toString('utf8');
+      if (!/<(html|body|div|p|table)\b/i.test(html)) { console.warn('[veiculo] condições superbid: nem PDF nem HTML'); return null; }
+      const texto = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/[ \t]+/g, ' ').trim();
+      return { url, buf: null, texto };
+    }
     let texto = '';
     try {
       const PDFParse = await carregarPDFParse();
@@ -730,6 +729,7 @@ export default async function handler(req, res) {
     // O PDF de condições do evento vai à IA como documento (lê comissão, encargos, prazos) e o texto alimenta a
     // leitura determinística da tabela de encargos por faixa (29/11).
     if (condEvento?.buf && blocosDoc.length < 6) blocosDoc.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: condEvento.buf.toString('base64') }, title: 'condições do evento (Superbid)' });
+    else if (condEvento?.texto) blocosDoc.push({ type: 'text', text: `CONDIÇÕES DO EVENTO (Superbid, ${condEvento.url}):\n${condEvento.texto.slice(0, 40000)}` });
     // O painel da plataforma é a fonte mais direta da comissão (inclusive 0%) e do parcelamento.
     if (painel?.comissaoPct != null) pagina.comissaoPct = painel.comissaoPct;
     if (painel?.parcelamento) {

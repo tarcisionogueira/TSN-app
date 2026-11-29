@@ -33,6 +33,7 @@ import { contextoProcessualParaDocumental } from './_aprendizado-processual.js';
 import { docsManuaisSaneados, textosDosDocsManuais } from './_docs-manuais.js';
 import { dataLeilaoIso } from './_data-br.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
+import { condicoesDaOferta } from './_superbid-condicoes.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -1177,6 +1178,15 @@ export default async function handler(req, res) {
       } catch { /* nunca derruba a análise */ }
     }
     add(row?.link_edital || body?.urlEdital, 'Edital');
+    // CONDIÇÕES DO EVENTO DA SUPERBID (29/11, dono): o "edital" que abre no botão "Habilite-se | Veja as condições"
+    // (comissão, encargos por faixa, prazos, pagamento). ADICIONAL ao que já entrou acima — nunca substitui. Caminho
+    // em api/_superbid-condicoes.js; orçamento curto, e falha não derruba a análise.
+    if (/superbid\.net\/oferta\//i.test(String(row?.url_lote || row?.link_edital || '')) && Date.now() < deadline - 10000) {
+      try {
+        const cond = await condicoesDaOferta(row?.url_lote || row?.link_edital, Math.min(deadline, Date.now() + 15000));
+        if (cond) { console.log(`[documental] condições do evento Superbid: ${cond}`); add(cond, 'Condições do evento (edital Superbid)', 'edital'); }
+      } catch { /* nunca derruba a análise */ }
+    }
     add(body?.urlRegras, 'Regras de venda');
     add(caixaRegrasVendaUrl(cxFonte), 'Regras de venda (Caixa)');
     add(row?.link_regras_venda, 'Regras de venda');
