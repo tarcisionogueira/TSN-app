@@ -178,9 +178,10 @@ export default async function handler(req, ctx) {
     // `nome`/`ia_pausada_ate` só entram quando esta entrega os trouxe (não apaga o que já havia).
     // Uma a uma: o upsert em lote do PostgREST exige as MESMAS chaves em todo objeto, e aqui
     // elas variam de propósito (entrega é pequena — normalmente 1 mensagem).
-    for (const c of conversas) await sb('POST', 'wa_conversas?on_conflict=telefone', { ...c, atualizado_em: agora }, 'resolution=merge-duplicates,return=minimal');
+    // canal: a resposta a esta pessoa volta pelo número oficial (29/11 — dois canais convivem).
+    for (const c of conversas) await sb('POST', 'wa_conversas?on_conflict=telefone', { ...c, canal: 'oficial', atualizado_em: agora }, 'resolution=merge-duplicates,return=minimal');
     // ignore-duplicates: a Meta REENTREGA; o UNIQUE de wamid transforma reentrega em no-op.
-    for (const m of mensagens) await sb('POST', 'wa_mensagens?on_conflict=wamid', m, 'resolution=ignore-duplicates,return=minimal');
+    for (const m of mensagens) await sb('POST', 'wa_mensagens?on_conflict=wamid', { ...m, canal: 'oficial' }, 'resolution=ignore-duplicates,return=minimal');
     for (const s of statuses) {
       await sb('PATCH', `wa_mensagens?wamid=eq.${encodeURIComponent(s.wamid)}`, { status_entrega: s.status, ...(s.erro ? { resposta_erro: s.erro } : {}) }, 'return=minimal');
     }

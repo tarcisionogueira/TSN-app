@@ -13,7 +13,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { getUser } from './_auth.js';
-import { enviarTextoWhatsapp, faltaParaEnviar } from './_whatsapp-envio.js';
+import { enviarTextoWhatsapp, faltaParaEnviar, canalDaConversa } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -44,13 +44,15 @@ export default async function handler(req, res) {
     const { chamado_id: chamadoId, mensagem_id: mensagemId } = req.body || {};
     if (!chamadoId || !mensagemId) { res.status(400).json({ error: 'chamado_id e mensagem_id obrigatórios' }); return; }
 
-    const falta = faltaParaEnviar();
-    if (falta.length) { res.status(503).json({ error: `WhatsApp não configurado (faltam: ${falta.join(', ')})` }); return; }
 
     const [msg] = (await sb('GET', `chamados_mensagens?id=eq.${encodeURIComponent(mensagemId)}&chamado_id=eq.${encodeURIComponent(chamadoId)}&select=id,conteudo,autor_tipo`)) || [];
     if (!msg || msg.autor_tipo !== 'atendente') { res.status(404).json({ error: 'Mensagem do atendente não encontrada neste chamado' }); return; }
-    const [conv] = (await sb('GET', `wa_conversas?chamado_id=eq.${encodeURIComponent(chamadoId)}&select=telefone&limit=1`)) || [];
+    const [conv] = (await sb('GET', `wa_conversas?chamado_id=eq.${encodeURIComponent(chamadoId)}&select=telefone,canal&limit=1`)) || [];
     if (!conv) { res.status(404).json({ error: 'Este chamado não está ligado a uma conversa de WhatsApp' }); return; }
+    // Sai pelo número por onde a pessoa falou (QR ou oficial — 29/11).
+    const canal = canalDaConversa(conv);
+    const falta = faltaParaEnviar(canal);
+    if (falta.length) { res.status(503).json({ error: `WhatsApp (${canal}) não configurado (faltam: ${falta.join(', ')})` }); return; }
 
     // Já entregue (duplo clique / reenvio): não manda duas vezes.
     const [ja] = (await sb('GET', `wa_mensagens?chamado_msg_id=eq.${encodeURIComponent(mensagemId)}&select=wamid&limit=1`)) || [];
@@ -60,12 +62,12 @@ export default async function handler(req, res) {
     if (!texto || texto === '[anexo]') { res.status(400).json({ error: 'Por enquanto só texto sai pelo WhatsApp — escreva a mensagem (anexo fica no chamado).' }); return; }
 
     let wamid;
-    try { wamid = await enviarTextoWhatsapp(conv.telefone, texto); }
+    try { wamid = await enviarTextoWhatsapp(conv.telefone, texto, { canal }); }
     catch (e) { res.status(502).json({ error: String(e?.message || e).slice(0, 200) }); return; }
 
     const agora = new Date();
     await sb('POST', 'wa_mensagens?on_conflict=wamid', {
-      wamid, telefone: conv.telefone, direcao: 'enviada', autor: 'equipe', texto, ocorrido_em: agora.toISOString(), chamado_msg_id: msg.id,
+      wamid, telefone: conv.telefone, canal, direcao: 'enviada', autor: 'equipe', texto, ocorrido_em: agora.toISOString(), chamado_msg_id: msg.id,
     }, 'resolution=ignore-duplicates,return=minimal');
     await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(conv.telefone)}`, {
       ia_pausada_ate: new Date(agora.getTime() + PAUSA_HUMANO_MS).toISOString(), atualizado_em: agora.toISOString(),

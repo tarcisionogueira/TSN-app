@@ -26,7 +26,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
-import { enviarTextoWhatsapp, canalWhatsapp, faltaParaEnviar, estadoConexaoEvolution } from './_whatsapp-envio.js';
+import { enviarTextoWhatsapp, faltaParaEnviar, estadoConexaoEvolution } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -66,7 +66,7 @@ export function montarAbertura(modelo, nome) {
 }
 
 async function vigiarConexao(resumo) {
-  if (canalWhatsapp() !== 'evolution' || faltaParaEnviar('evolution').length) return;
+  if (faltaParaEnviar('evolution').length) return;
   const estado = await estadoConexaoEvolution().catch(() => null);
   if (!estado) { resumo.conexao = 'ilegivel'; return; }
   resumo.conexao = estado;
@@ -100,8 +100,8 @@ export default async function handler(req, res) {
     if (minuto === 0) resumo.lembretes = await sb('POST', 'rpc/wa_disparos_lembretes', { p_dias: 3 }).catch((e) => `erro: ${e.message}`);
 
     if (process.env.WA_DISPAROS_ATIVO !== '1') { res.status(200).json({ ok: true, dormente: true, ...resumo }); return; }
-    if (canalWhatsapp() !== 'evolution') { res.status(200).json({ ok: true, pulado: 'canal oficial exige template aprovado para mensagem ativa', ...resumo }); return; }
-    const falta = faltaParaEnviar();
+    // A fila ativa sai SEMPRE pelo número do QR (29/11): na oficial, mensagem ativa exige modelo aprovado.
+    const falta = faltaParaEnviar('evolution');
     if (falta.length) { res.status(500).json({ ok: false, erro: 'configuração incompleta', faltam: falta, ...resumo }); return; }
     if (resumo.conexao && resumo.conexao !== 'open') { res.status(200).json({ ok: true, pulado: 'whatsapp desconectado', ...resumo }); return; }
     if (!emHorarioComercial()) { res.status(200).json({ ok: true, pulado: 'fora do horário comercial', ...resumo }); return; }
@@ -138,7 +138,7 @@ export default async function handler(req, res) {
     const texto = montarAbertura(modelos[Math.floor(Math.random() * modelos.length)].texto, prox.nome || conv?.nome);
 
     let wamid;
-    try { wamid = await enviarTextoWhatsapp(prox.telefone, texto); }
+    try { wamid = await enviarTextoWhatsapp(prox.telefone, texto, { canal: 'evolution' }); }
     catch (e) {
       console.warn('[wa-disp] envio recusado:', prox.id, e?.message || e);
       await sb('PATCH', `wa_disparos?id=eq.${prox.id}`, { status: 'erro', erro: String(e?.message || e).slice(0, 200), enviado_em: new Date().toISOString() }, 'return=minimal');
@@ -147,9 +147,9 @@ export default async function handler(req, res) {
     const agora = new Date().toISOString();
     // Conversa antes da mensagem (FK) — e o gatilho abre o chamado 'saudacao' na tela de Atendimento.
     await sb('POST', 'wa_conversas?on_conflict=telefone', {
-      telefone: prox.telefone, ...(prox.nome && !conv?.nome ? { nome: prox.nome } : {}), ...(prox.user_id && !conv?.user_id ? { user_id: prox.user_id } : {}), atualizado_em: agora,
+      telefone: prox.telefone, canal: 'evolution', ...(prox.nome && !conv?.nome ? { nome: prox.nome } : {}), ...(prox.user_id && !conv?.user_id ? { user_id: prox.user_id } : {}), atualizado_em: agora,
     }, 'resolution=merge-duplicates,return=minimal');
-    await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: prox.telefone, direcao: 'enviada', autor: 'ia', tipo: 'ativa', texto, ocorrido_em: agora }, 'resolution=ignore-duplicates,return=minimal');
+    await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: prox.telefone, canal: 'evolution', direcao: 'enviada', autor: 'ia', tipo: 'ativa', texto, ocorrido_em: agora }, 'resolution=ignore-duplicates,return=minimal');
     await sb('PATCH', `wa_disparos?id=eq.${prox.id}`, { status: 'enviado', enviado_em: agora, wamid, texto }, 'return=minimal');
     res.status(200).json({ ok: true, enviado: prox.id, etapa: prox.etapa, ...resumo });
   } catch (e) {

@@ -28,7 +28,7 @@ import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
-import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar } from './_whatsapp-envio.js';
+import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -175,12 +175,13 @@ async function atender(tel, pendentes) {
 
   const [conv] = await sb('GET', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}&select=*`) || [];
   const agora = Date.now();
+  const canal = canalDaConversa(conv);   // responde pelo número por onde a pessoa falou (29/11)
   if (conv?.ia_pausada_ate && Date.parse(conv.ia_pausada_ate) > agora) {
     await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'humano assumiu a conversa' });
     return 'pausada';
   }
   // Janela de 24 h só existe na Cloud API oficial; pela Evolution não há essa regra.
-  if (regrasDoCanal().janela24h && (!conv?.ultima_msg_deles_em || agora - Date.parse(conv.ultima_msg_deles_em) > JANELA_MS)) {
+  if (regrasDoCanal(canal).janela24h && (!conv?.ultima_msg_deles_em || agora - Date.parse(conv.ultima_msg_deles_em) > JANELA_MS)) {
     await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'fora da janela de 24h' });
     return 'fora_janela';
   }
@@ -196,8 +197,8 @@ async function atender(tel, pendentes) {
   if (pendentes.some((m) => pedidoDeSaida(m.texto))) {
     const ok = 'Tudo certo, não vou mais te enviar mensagens. Se precisar de algo sobre leilões, é só chamar por aqui.';
     let idOk = null;
-    try { idOk = await enviarTextoWhatsapp(tel, ok); } catch (e) { console.warn('[wa-resp] confirmação de saída não saiu:', e?.message || e); }
-    if (idOk) await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid: idOk, telefone: tel, direcao: 'enviada', autor: 'ia', texto: ok, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal');
+    try { idOk = await enviarTextoWhatsapp(tel, ok, { canal }); } catch (e) { console.warn('[wa-resp] confirmação de saída não saiu:', e?.message || e); }
+    if (idOk) await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid: idOk, telefone: tel, canal, direcao: 'enviada', autor: 'ia', texto: ok, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal');
     await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { optout_em: new Date().toISOString() }, 'return=minimal');
     await sb('PATCH', `wa_disparos?telefone=eq.${encodeURIComponent(tel)}&status=in.(agendado,enviando)`, { status: 'cancelado', erro: 'pediu SAIR' }, 'return=minimal').catch(() => {});
     await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'optout' });
@@ -246,12 +247,12 @@ async function atender(tel, pendentes) {
   // marcador interno ([[PERFIL… cortado) nunca chega à pessoa.
   out.resposta = limparSaidaWa(out.resposta);
   let wamid;
-  try { wamid = await enviarTextoWhatsapp(tel, out.resposta); }
+  try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
   catch (e) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) });
     return 'erro_envio';
   }
-  await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, direcao: 'enviada', autor: 'ia', texto: out.resposta, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal');
+  await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal, direcao: 'enviada', autor: 'ia', texto: out.resposta, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal');
   await marcar(meus, { resposta_status: 'respondida', resposta_erro: null });
   // Perfil de TODOS (22/11, dono: "complementar as informações que temos dele") — cliente também.
   if (out.perfilLead) {
@@ -304,7 +305,8 @@ export default async function handler(req, res) {
   if (fila?.erro) { res.status(502).json({ ok: false, erro: fila.erro }); return; }
 
   if (process.env.WA_BOT_ATIVO !== '1') { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length }); return; }
-  const faltam = [...faltaParaEnviar(), ...(process.env.CLAUDE_KEY ? [] : ['CLAUDE_KEY'])];
+  // Basta UM canal pronto (29/11): com QR e oficial juntos, faltar a credencial de um não para o outro.
+  const faltam = [...(canaisProntos().length ? [] : faltaParaEnviar()), ...(process.env.CLAUDE_KEY ? [] : ['CLAUDE_KEY'])];
   // Ligado sem credencial NÃO é "nada a fazer": é falha de configuração, e tem de aparecer.
   if (faltam.length) { res.status(500).json({ ok: false, erro: 'configuração incompleta', faltam, pendentes: fila.length }); return; }
 

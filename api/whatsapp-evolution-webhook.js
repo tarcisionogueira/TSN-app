@@ -187,8 +187,9 @@ export default async function handler(req, ctx) {
   const { conversas, mensagens, ecos, statuses, conexao } = lerEntregaEvolution(corpo);
   const agora = new Date().toISOString();
   try {
-    for (const c of conversas) await sb('POST', 'wa_conversas?on_conflict=telefone', { ...c, atualizado_em: agora }, 'resolution=merge-duplicates,return=minimal');
-    for (const m of mensagens) await sb('POST', 'wa_mensagens?on_conflict=wamid', m, 'resolution=ignore-duplicates,return=minimal');
+    // canal: a resposta a esta pessoa volta pelo número do QR (29/11 — dois canais convivem).
+    for (const c of conversas) await sb('POST', 'wa_conversas?on_conflict=telefone', { ...c, canal: 'evolution', atualizado_em: agora }, 'resolution=merge-duplicates,return=minimal');
+    for (const m of mensagens) await sb('POST', 'wa_mensagens?on_conflict=wamid', { ...m, canal: 'evolution' }, 'resolution=ignore-duplicates,return=minimal');
     for (const s of statuses) await sb('PATCH', `wa_mensagens?wamid=eq.${encodeURIComponent(s.wamid)}`, { status_entrega: s.status }, 'return=minimal');
     if (conexao) {
       await sb('POST', 'wa_canal_estado?on_conflict=canal', { canal: 'evolution', estado: conexao, atualizado_em: agora }, 'resolution=merge-duplicates,return=minimal');
@@ -201,7 +202,7 @@ export default async function handler(req, ctx) {
       await sb('POST', 'wa_conversas?on_conflict=telefone', {
         telefone: e.telefone, ia_pausada_ate: new Date(Date.now() + PAUSA_HUMANO_MS).toISOString(), atualizado_em: agora,
       }, 'resolution=merge-duplicates,return=minimal');
-      await sb('POST', 'wa_mensagens?on_conflict=wamid', e, 'resolution=ignore-duplicates,return=minimal');
+      await sb('POST', 'wa_mensagens?on_conflict=wamid', { ...e, canal: 'evolution' }, 'resolution=ignore-duplicates,return=minimal');
     }
   } catch (err) {
     // 500 de propósito: a Evolution reenvia, e o UNIQUE do wamid garante que não duplica.

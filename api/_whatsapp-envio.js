@@ -34,6 +34,23 @@ export function regrasDoCanal(canal = canalWhatsapp()) {
     : { canal, janela24h: true, ativaTextoLivre: false };
 }
 
+/**
+ * DOIS CANAIS AO MESMO TEMPO (29/11): o QR (Evolution) e a oficial podem estar ligados juntos.
+ * `WA_CANAL` vira só o PADRÃO para quem não tem conversa ainda; cada conversa grava em
+ * `wa_conversas.canal` por onde a pessoa falou por último, e a resposta sai por ele.
+ */
+export function canaisProntos(env = process.env) {
+  return ['evolution', 'oficial'].filter((c) => faltaParaEnviar(c, env).length === 0);
+}
+
+/** Canal para responder esta conversa: o dela, se estiver configurado; senão o padrão pronto. */
+export function canalDaConversa(conv, env = process.env) {
+  const prontos = canaisProntos(env);
+  if (conv?.canal && prontos.includes(conv.canal)) return conv.canal;
+  const padrao = canalWhatsapp(env);
+  return prontos.includes(padrao) ? padrao : (prontos[0] || padrao);
+}
+
 /** Nomes das envs que faltam para ENVIAR pelo canal ativo (vazio = pronto). */
 export function faltaParaEnviar(canal = canalWhatsapp(), env = process.env) {
   const req = canal === 'evolution' ? ['EVOLUTION_URL', 'EVOLUTION_APIKEY', 'EVOLUTION_INSTANCIA'] : ['WA_TOKEN', 'WA_PHONE_NUMBER_ID'];

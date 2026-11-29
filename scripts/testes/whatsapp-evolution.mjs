@@ -3,7 +3,7 @@
 // com o primeiro nome e respeita o horário; (4) SAIR, interesse e código do cliente são reconhecidos.
 import assert from 'node:assert/strict';
 const { lerEntregaEvolution, contatoDoJid, textoEvolution, autorizadoEvolution, carimboEvolution } = await import('../../api/whatsapp-evolution-webhook.js');
-const { enviarTextoEvolution, destinoEvolution, canalWhatsapp, regrasDoCanal, faltaParaEnviar } = await import('../../api/_whatsapp-envio.js');
+const { enviarTextoEvolution, destinoEvolution, canalWhatsapp, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } = await import('../../api/_whatsapp-envio.js');
 const { montarAbertura, primeiroNome, emHorarioComercial } = await import('../../api/whatsapp-disparos-cron.js');
 const { pedidoDeSaida, interesseDoPerfil, codigoClienteDoTexto } = await import('../../api/whatsapp-responder.js');
 const { desfechoDaConversa, transcricao } = await import('../../api/whatsapp-sdr-aprendizado-cron.js');
@@ -85,5 +85,16 @@ assert.equal(desfechoDaConversa({ optout_em: 'x' }, 'top2'), 'pediu para sair');
 assert.match(desfechoDaConversa({ user_id: 'u' }, 'combo'), /pagante/);
 assert.equal(desfechoDaConversa({}, null), 'sem conversão até agora');
 assert.equal(transcricao([{ autor: 'pessoa', texto: 'oi' }, { autor: 'ia', texto: 'olá!' }, { autor: 'pessoa', texto: null }]), 'LEAD: oi\nIA: olá!');
+
+
+// Dois canais ao mesmo tempo (29/11): cada conversa responde pelo número por onde chegou.
+const ambos = { EVOLUTION_URL: 'https://wa.x', EVOLUTION_APIKEY: 'k', EVOLUTION_INSTANCIA: 'bidpro', WA_TOKEN: 't', WA_PHONE_NUMBER_ID: '1', WA_CANAL: 'oficial' };
+const soQr = { EVOLUTION_URL: 'https://wa.x', EVOLUTION_APIKEY: 'k', EVOLUTION_INSTANCIA: 'bidpro', WA_CANAL: 'oficial' };
+assert.deepEqual(canaisProntos(ambos), ['evolution', 'oficial']);
+assert.equal(canalDaConversa({ canal: 'evolution' }, ambos), 'evolution', 'conversa do QR responde pelo QR mesmo com padrão oficial');
+assert.equal(canalDaConversa({ canal: 'oficial' }, ambos), 'oficial');
+assert.equal(canalDaConversa({}, ambos), 'oficial', 'sem canal gravado usa o padrão');
+assert.equal(canalDaConversa({ canal: 'oficial' }, soQr), 'evolution', 'canal da conversa sem credencial cai no que está pronto');
+assert.deepEqual(canaisProntos({}), []);
 
 console.log('✓ whatsapp evolution: webhook, envio, fila ativa, SAIR/interesse/código e aprendizado conferidos');

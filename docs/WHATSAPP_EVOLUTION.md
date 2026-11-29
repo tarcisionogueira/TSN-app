@@ -59,6 +59,15 @@ Conferir sem segredo: `GET https://www.bidprobrasil.com.br/api/whatsapp-evolutio
 Mande "oi" de outro celular para o número. Em segundos: a IA responde, e o chamado aparece em
 **Atendimento** com o selo WhatsApp. Responda pela tela: a mensagem chega no WhatsApp e a IA pausa.
 
+## Dois canais ao mesmo tempo (29/11)
+O número do QR (Evolution) e a Cloud API oficial podem ficar ligados JUNTOS. Cada conversa grava em
+`wa_conversas.canal` por onde a pessoa falou por último, e a resposta (IA ou equipe no Atendimento)
+sai pelo mesmo número. O chamado mostra "WhatsApp (QR)" ou "WhatsApp oficial" no título.
+- `WA_CANAL` agora é só o **padrão** para conversa nova sem canal gravado.
+- A **fila ativa** sai sempre pelo QR (na oficial, mensagem ativa exige modelo aprovado).
+- Grupos: a IA não responde grupo (o webhook ignora `@g.us`). Para grupos grandes use o número do QR.
+- Basta um canal configurado para a IA funcionar; faltar a credencial de um não derruba o outro.
+
 ## Fila ativa — como usar
 Enfileirar (pelo SQL do Supabase ou pedindo ao Claude):
 ```sql
