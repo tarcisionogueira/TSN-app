@@ -852,7 +852,7 @@ async function paginaUF(uf) {
     .map((r) => [r.cidade_norm, { nome: r.cidade, n: Number(r.total) || 0 }]);
   const total = cidades.reduce((s, [, c]) => s + c.n, 0);
   return pagina({
-    titulo: `Imóveis em leilão em ${nomeUF} — ${total.toLocaleString('pt-BR')} oportunidades | BidPro Brasil`,
+    titulo: `Leilão de imóveis em ${nomeUF}: ${total.toLocaleString('pt-BR')} oportunidades | BidPro Brasil`,
     desc: `Casas, apartamentos e terrenos em leilão em ${nomeUF}: ${total.toLocaleString('pt-BR')} lotes em ${cidades.length} cidades, com lance mínimo, avaliação e desconto.`,
     canonical: `${SITE}/leiloes/${uf.toLowerCase()}`,
     indexar: total > 0,
@@ -915,8 +915,11 @@ async function paginaCidade(uf, cidadeNorm, page) {
 
   const menor = itens.map(i => Number(i.valor_minimo)).filter(v => v > 0).sort((a, b) => a - b)[0];
   return pagina({
-    titulo: `${total.toLocaleString('pt-BR')} imóveis em leilão em ${nomeCidade}/${uf}${page > 1 ? ` — página ${page}` : ''} | BidPro Brasil`,
-    desc: `Casas, apartamentos e terrenos em leilão em ${nomeCidade}/${uf}${menor ? `, a partir de ${brl(menor)}` : ''}. Lance mínimo, avaliação, desconto e análise de viabilidade antes de arrematar.`,
+    // SEO (29/11): o título abre com "Leilão de imóveis em <cidade>" porque é o formato que as pessoas
+    // digitam no Google (Search Console: "leilão de imóveis em curitiba", "leilão de imóveis bh"),
+    // e a contagem segue logo depois como gancho de clique. Só o <title> muda — o H1 e o layout ficam.
+    titulo: `Leilão de imóveis em ${nomeCidade}/${uf}: ${total.toLocaleString('pt-BR')} ${total === 1 ? 'oportunidade' : 'oportunidades'}${page > 1 ? ` — página ${page}` : ''} | BidPro Brasil`,
+    desc: `${total.toLocaleString('pt-BR')} ${total === 1 ? 'imóvel' : 'imóveis'} em leilão em ${nomeCidade}/${uf} — casas, apartamentos e terrenos${menor ? ` a partir de ${brl(menor)}` : ''}, ordenados pelo maior desconto. Veja lance mínimo, avaliação e análise antes de arrematar.`,
     canonical: page > 1 ? `${base}?pagina=${page}` : base,
     migalha: [{ nome: 'Início', url: `${SITE}/` }, { nome: 'Imóveis em leilão', url: `${SITE}/leiloes` }, { nome: UF_NOME[uf], url: `${SITE}/leiloes/${uf.toLowerCase()}` }, { nome: nomeCidade }],
     hero: `<h1>Imóveis em <span class="destaque">leilão</span> em ${esc(nomeCidade)}/${esc(uf)}</h1>

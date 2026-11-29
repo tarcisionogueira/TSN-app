@@ -16,6 +16,11 @@
   },
   "redirects": [
     {
+      "source": "/index.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
       "source": "/",
       "has": [{ "type": "host", "value": "lucreantesdearrematar.com.br" }],
       "destination": "/aula/lucre-antes-de-arrematar",
