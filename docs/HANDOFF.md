@@ -40775,3 +40775,34 @@ assunto) — o e-mail do Jorge Brasil (Don Alonso) foi reprocessado: matrícula 
 - **Sites fora (não é nosso):** ALLIANCELEIL 403, LUIZLOBATO 503, DEPAULALEILOES e FABIANOAYUPP timeout — a explicação
   automática do monitor cobre após 3 medições. **Anotado:** "Lote 01 - Fiat Uno" e "Lote de 3 veículos" já eram
   recusados antes (plural "veículos" e marca fora da 1ª palavra) — não mexido.
+
+## 28–29/11 — Sessão LOCAL (host Nogueira): runner residencial parado + custas PA/RS/ES
+
+- **Por que a rodada completa parou em 25/11:** nada quebrado no runner — o notebook ficou **SUSPENSO de 25/11 16:59
+  a 28/11 22:00** (Kernel-Power 42 no log do Windows). As tarefas "BidPro Runner (periodico)" e "(ao ligar)" tinham
+  `WakeToRun=False` e `StartWhenAvailable=False`: PC dormindo = nenhuma rodada, e a perdida não era recuperada.
+- **2º defeito, ao acordar:** o runner partiu antes de o WSL ter DNS (`Could not resolve host: github.com`, carimbo de
+  início com timeout, `[gate] erro: fetch failed` → primeiras fontes PULADAS em silêncio). Conserto (c572e437):
+  `runner-residencial.sh` espera até 10 min pelo DNS do Supabase e do GitHub (depois do flock, antes do pull); sem
+  rede sai com erro e o `runner-se-atrasado.sh` (crontab, 30 min) tenta de novo.
+- **Agendador (dono, 29/11):** `StartWhenAvailable=True` nas duas tarefas (aplicado com elevação, conferido).
+  **Decisão do dono: NÃO acordar o PC** (`WakeToRun` segue False) — só recuperar a rodada quando ele voltar.
+- **Apuração SUPERBID à mão (WSL, IP de casa):** 2 rodadas, 844 + 437 gravados, 0 falhas. `resultado_leilao_atrasado`
+  **102 → 18**; SUPERBID atrasados: 6 (os 61 de 24/11 apurados). ⚠️ Na 1ª rodada (limite 1.200) 63 veículos de 26/11
+  ativos, 0 tentativas, `teve_lance=false`, NÃO entraram na fila e minutos depois apareciam nas posições 2–211 da
+  mesma ordenação — algo os recolocou na fila entre a consulta e a conferência (suspeita: a rodada do runner
+  rodando em paralelo). Não investigado; a 2ª rodada os pegou.
+- **Ruído antigo, não é bloqueio:** `erro (finished:http 400)` em todas as rodadas — `searchType=finished` sempre dá
+  400 e a oferta não aparece em closed/opened/sem filtro. Conta a tentativa (até 6 → indeterminado).
+- **Custas da imissão (105f1487, teste 84 ok)** — lido de IP brasileiro:
+  - **PA (27/27):** tabela TJPA 2026 "TOTAL com mandado": 1% (mín 169,88 · máx 4.282,95) + distribuidor 82,55 +
+    contador 141,59 + DJE 15,62 + mandado 122,53 + secretaria por faixa (17). 63.714,85 → 2.691,57; 300.000 → 6.887,66.
+    Atos: citação 80,03 + imissão urbana 533,50.
+  - **RS:** URC nov/2026 = 59,70 → piso 298,50, teto 59.700. A CNJ-CGJ/RS vigente (art. 490 §3º, Prov. 23/2026) diz
+    **3,0 URC por condução** (não 1 URC, como estava anotado): atos 2 × 179,10. URC muda todo mês.
+  - **ES:** teto 20.000 VRTE confirmado (Lei 9.974 art. 6º §1º, red. Lei 12.861/2026). Condução do oficial sem valor
+    publicado (fica com o Corregedor; o Ato Conjunto 35/2025 de 25 VRTE não a lista) → ES sem atos.
+  - **AL/AM/AP:** tabelas corrigidas 2026 não publicadas em lugar acessível (TJAM só tem a de 2024) — seguem nominais.
+  - Pendência **#533** atualizada (segue aberta, revisar 08/01/2027).
+- **Conferir:** `runner_residencial_completa` ainda em 25/11 — a rodada iniciada 28/11 22:01 seguia em curso (PW) e
+  só carimba no fim. Se não avançar, ler `~/bidpro-runner.log` no WSL.
