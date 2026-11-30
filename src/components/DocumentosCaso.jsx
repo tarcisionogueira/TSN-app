@@ -59,6 +59,19 @@ export default function DocumentosCaso({ casoId, podeMover = false, cardStyle })
     finally { setAbrindo(null); }
   };
 
+  // Aprovar para o cliente (30/11): só documento aprovado de arrematação aparece na área do cliente arrematante.
+  const [aprovando, setAprovando] = useState(null);
+  const aprovar = async (doc, aprovar) => {
+    setAprovando(doc.id);
+    try {
+      const r = await apiCall('/api/caso-documentos', { method: 'POST', body: JSON.stringify({ id: doc.id, aprovar }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      setDocs((lista) => lista.map((x) => (x.id === doc.id ? { ...x, aprovado_em: d.aprovado_em } : x)));
+    } catch (e) { console.error('[DocumentosCaso] aprovar:', e?.message); setErro(`Não foi possível ${aprovar ? 'aprovar' : 'retirar'}: ${e.message}`); }
+    finally { setAprovando(null); }
+  };
+
   const mover = async (doc, grupo) => {
     if (grupo === doc.grupo) return;
     setMovendo(doc.id);
@@ -150,6 +163,7 @@ export default function DocumentosCaso({ casoId, podeMover = false, cardStyle })
                       {d.pessoa ? ` · ${d.pessoa}` : ''}
                       {!d.lido ? ' · classificado só pelo nome' : ''}
                       {d.corrigido_por ? ' · grupo corrigido manualmente' : ''}
+                      {d.grupo === 'arrematacao' ? (d.aprovado_em ? ' · ✅ visível ao cliente' : ' · aguardando aprovação') : ''}
                     </div>
                     {d.resumo && <div style={{ fontSize: 12.5, color: '#334155', marginTop: 6, lineHeight: 1.45 }}>{d.resumo}</div>}
                   </div>
@@ -159,6 +173,13 @@ export default function DocumentosCaso({ casoId, podeMover = false, cardStyle })
                         title="Mover para outro grupo" style={{ fontSize: 12, padding: '6px 6px', border: '1px solid #cbd5e1', borderRadius: 8, background: 'white' }}>
                         {GRUPOS.map((o) => <option key={o.id} value={o.id}>{o.id === 'arrematacao' ? 'Arrematação' : o.id === 'pessoal' ? 'Pessoal' : 'Outro'}</option>)}
                       </select>
+                    )}
+                    {podeMover && d.grupo === 'arrematacao' && (
+                      <button onClick={() => aprovar(d, !d.aprovado_em)} disabled={aprovando === d.id}
+                        title={d.aprovado_em ? 'Retirar da área do cliente' : 'Liberar para o cliente ver'}
+                        style={{ fontSize: 12.5, fontWeight: 700, padding: '7px 12px', borderRadius: 8, border: d.aprovado_em ? '1px solid #cbd5e1' : 'none', background: d.aprovado_em ? 'white' : '#16a34a', color: d.aprovado_em ? '#334155' : 'white', cursor: 'pointer' }}>
+                        {aprovando === d.id ? <Loader2 size={13} /> : (d.aprovado_em ? 'Retirar do cliente' : 'Aprovar p/ cliente')}
+                      </button>
                     )}
                     <button onClick={() => abrir(d)} disabled={abrindo === d.id}
                       style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 700, padding: '7px 12px', borderRadius: 8, border: 'none', background: '#0D63DB', color: 'white', cursor: 'pointer' }}>

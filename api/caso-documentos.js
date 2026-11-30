@@ -48,7 +48,7 @@ export default async function handler(req) {
     const casoId = url.searchParams.get('caso_id');
     if (!isUuid(casoId)) return json({ error: 'caso_id inválido' }, 400);
     if (!(await podeVerCaso(perfil, user.id, casoId))) return json({ error: 'Caso não encontrado' }, 404);
-    const r = await sb(`caso_documentos?caso_id=eq.${casoId}&select=id,grupo,tipo,titulo,resumo,data_documento,pessoa,nome,lido,corrigido_por,criado_em&order=data_documento.asc.nullslast,criado_em.asc`);
+    const r = await sb(`caso_documentos?caso_id=eq.${casoId}&select=id,grupo,tipo,titulo,resumo,data_documento,pessoa,nome,lido,corrigido_por,criado_em,aprovado_em&order=data_documento.asc.nullslast,criado_em.asc`);
     if (!r.ok) return json({ error: 'Não foi possível ler os documentos' }, 500);
     // Relatórios do BidPro do imóvel do caso (15/10, dono: "inclua os relatórios mercadológico e documental
     // nos anexos do imóvel"). São os do CLIENTE (user_id = cliente do caso), os mesmos que ele vê.
@@ -103,6 +103,23 @@ export default async function handler(req) {
 
   if (req.method === 'POST') {
     if (perfil.role === 'advogado') return json({ error: 'Só a equipe reorganiza documentos' }, 403);
+    // APROVAÇÃO PARA O CLIENTE (30/11, dono: "os documentos devem ser aprovados para ficar disponível ao cliente").
+    // Aprovar grava aprovado_em/por e distribui na hora (caso_documentos_distribuir leva só aprovado + arrematação
+    // + cliente arrematante). Desaprovar retira a linha da área do cliente (a que a distribuição criou).
+    if (typeof body?.aprovar === 'boolean') {
+      const up = await sb(`caso_documentos?id=eq.${id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(body.aprovar ? { aprovado_em: new Date().toISOString(), aprovado_por: user.id } : { aprovado_em: null, aprovado_por: null }) });
+      const linhas = up.ok ? await up.json() : [];
+      if (!linhas.length) return json({ error: 'Não foi possível registrar a aprovação' }, 500);
+      if (body.aprovar) {
+        const rd = await sb('rpc/caso_documentos_distribuir', { method: 'POST', body: JSON.stringify({ p_limite: 50 }) });
+        if (!rd.ok) console.error('[caso-documentos] distribuir após aprovar HTTP', rd.status, '— o cron tenta de novo');
+      } else {
+        const del = await sb(`imovel_anexos?origem_url=eq.${encodeURIComponent(`caso_documento:${id}`)}&tipo=eq.documento_caso`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+        if (!del.ok) return json({ error: 'Aprovação retirada, mas o documento ainda aparece ao cliente. Tente de novo.' }, 500);
+      }
+      return json({ ok: true, aprovado_em: linhas[0].aprovado_em });
+    }
     if (!GRUPOS.includes(body?.grupo)) return json({ error: 'grupo inválido' }, 400);
     // return=representation: só a linha devolvida prova que a mudança aconteceu.
     const up = await sb(`caso_documentos?id=eq.${id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' },

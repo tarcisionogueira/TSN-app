@@ -121,7 +121,7 @@ async function handler(req) {
     }
     // DISTRIBUIÇÃO AO CLIENTE (30/11, dono: "deveria ser automática"). caso_documentos é só da equipe; o
     // assessorado lê imovel_anexos. A função leva o grupo `arrematacao` para lá quando o cliente é o arrematante
-    // (idempotente; ver supabase/migrations/20261130_caso_documentos_distribuir.sql). Em ?seco=1 não roda.
+    // (idempotente; só o que a equipe APROVOU — 20261130b_caso_documentos_aprovacao.sql). Em ?seco=1 não roda.
     if (!seco) {
       const rd = await sb('rpc/caso_documentos_distribuir', { method: 'POST', body: JSON.stringify({ p_limite: 300 }) });
       if (!rd.ok) { res.falhas++; console.error(`[caso-documentos] distribuir HTTP ${rd.status} ${(await rd.text().catch(() => '')).slice(0, 200)}`); }

@@ -178,7 +178,16 @@ export async function processarEventoMp(req, res) {
   const dataId = req.body?.data?.id;
   const ACCESS_TOKEN = process.env.MP_ACCESS_TOKEN;
   const mpGet = async (path) => {
-    const r = await fetch(`${MP_BASE}${path}`, { headers: { Authorization: `Bearer ${ACCESS_TOKEN}` } });
+    // 30/11 (evento 30, 28/11): um 429 do MP na 7ª tentativa marcou o cancelamento como 'falhou'. Limite de
+    // requisição e 5xx são passageiros: tenta de novo aqui mesmo (até 2×, 1,5 s e 4 s, ou o Retry-After até 5 s)
+    // antes de devolver o erro à fila.
+    let r;
+    for (let tent = 0; ; tent++) {
+      r = await fetch(`${MP_BASE}${path}`, { headers: { Authorization: `Bearer ${ACCESS_TOKEN}` } });
+      if (!(r.status === 429 || r.status >= 500) || tent >= 2) break;
+      const ra = Number(r.headers.get('retry-after'));
+      await new Promise((ok) => setTimeout(ok, Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 5000) : (tent ? 4000 : 1500)));
+    }
     if (r.ok) return r.json();
     // 19/08: 429/5xx do MP virava `null`, o chamador respondia 200 ("não encontrado") e o
     // MP parava de reentregar — ativação de plano pago perdida sem rastro. Só o 404 é
@@ -443,7 +452,9 @@ export async function processarEventoMp(req, res) {
           .catch((err) => console.error('[mp-webhook] rollback idempotência falhou:', err?.message || err));
       }
       console.error('[mp-webhook] assinatura:', e.message);
-      return res.status(500).json({ error: 'Erro interno' });
+      // 30/11: a causa vai no corpo — a fila grava em `ultimo_erro` e decide se é passageira (MP 429/5xx). Antes
+      // ia só "Erro interno" e o alerta não dizia o motivo.
+      return res.status(500).json({ error: 'Erro interno', causa: String(e?.message || e).slice(0, 200), mpStatus: e?.mpStatus || null });
     }
   }
 
