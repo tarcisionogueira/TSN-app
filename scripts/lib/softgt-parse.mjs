@@ -41,9 +41,12 @@ export const TENANTS = {
 };
 
 /** Catálogo → leilões (nível 2 do motor). */
+// 30/11 (#531): Araújo MT, Dalcanale e Lélia Lenz linkam o leilão como `detalhe-edital/<L>` (sem aspas no href) —
+// os três "nunca tiveram lote" desde 26/10 com 7 / 8 / 4 leilões abertos na home (Araújo: "IMÓVEIS (11)"). A página
+// do edital lista os lotes em `detalhe-lote/<L>/<O>`, que extrairUrlsDeLote já lê.
 export function extrairUrlsDeEvento(html, base) {
   const out = new Map();
-  for (const m of String(html || '').matchAll(/href=["']?\/?((?:lotes|leiloes)\/(\d+))\/?(?=["'\s>])/gi)) {
+  for (const m of String(html || '').matchAll(/href=["']?\/?((?:lotes|leiloes|detalhe-edital)\/(\d+))\/?(?=["'\s>])/gi)) {
     try { out.set(m[2], new URL(`/${m[1]}`, base).href); } catch { /* url inválida: ignora */ }
   }
   return out;
