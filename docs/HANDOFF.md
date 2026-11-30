@@ -40926,3 +40926,11 @@ Encerrado a pedido do dono; retomar desta lista (fonte viva: `select * from publ
   Windows. (4) Xiaomi: Redmi 13C (Android 15, 8 GB) no adb; instalação do Termux recusada
   (INSTALL_FAILED_VERIFICATION_FAILURE) até ligar "Instalar via USB" nas opções do desenvolvedor. APKs oficiais
   (termux-app v0.118.3 arm64, termux-boot v0.8.1) baixados via gh. (5) Bright Data: dono creditou US$ 10.
+- **30/11 (noite) — Xiaomi como runner (#536):** Redmi 13C, Termux v0.118.3 (APK oficial via gh; instalação por cabo
+  bloqueada pelo Play Protect → dono instalou pelo Gerenciador de arquivos), Node 24, repo em ~/tsn-app, credenciais em
+  ~/.bidpro-runner.env (fora do armazenamento compartilhado), MANAGE_EXTERNAL_STORAGE concedido por appops, Termux fora da
+  otimização de bateria, ~/.termux/boot/bidpro.sh (wake-lock + crond). Medição do celular: RJ/PECINI/GESTAO sem navegador.
+  `scripts/runner-celular.sh` (RUNNER_SO=GESTAO,RJ,PECINI,SUBLIME; PW e VENDASGOV saíram — precisam de Chromium).
+  crontab 9/15/21h conferido (crond ativo). 1ª rodada 30/11 11:25: gate pulou as 4 (PC coletou), PW/VENDASGOV falharam.
+  Xiaomi bloqueia `input` por adb (falta "Depuração USB (config. de segurança)") — comandos no Termux são digitados pelo
+  dono; `run-as` não serve (build não depurável). Falta: Termux:Boot + Início automático da MIUI.
