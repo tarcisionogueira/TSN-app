@@ -40918,3 +40918,11 @@ Encerrado a pedido do dono; retomar desta lista (fonte viva: `select * from publ
 - **Xiaomi (#536):** platform-tools instalado via winget; celular aparece só como MTP — falta ligar a Depuração USB.
 - ⚠️ Commit bc00d969 gravou 2 arquivos em CRLF (repo é LF, `core.autocrlf=false`); revertido em 09d2eb65. Ao editar por
   script no Windows, preserve o fim de linha do HEAD.
+- **30/11 (tarde):** (1) documentos do caso só vão ao cliente APROVADOS (1dd326b0, migração 20261130b): botão
+  "Aprovar p/ cliente"/"Retirar do cliente" na tela do caso; os 65 distribuídos sem aprovação foram retirados.
+  (2) MP: mpGet repete 429/5xx na hora, o 500 do ramo de assinatura leva a causa, e a fila só marca 'falhou' por
+  falha passageira depois de 3 dias. (3) CEF #541 (ff3e35c9): modo pasta CEF_CSV_DIR + passo no runner de casa que
+  importa os Lista_imoveis_*.csv baixados à mão em Downloads; guarda de entrypoint do scraper.js consertada para
+  Windows. (4) Xiaomi: Redmi 13C (Android 15, 8 GB) no adb; instalação do Termux recusada
+  (INSTALL_FAILED_VERIFICATION_FAILURE) até ligar "Instalar via USB" nas opções do desenvolvedor. APKs oficiais
+  (termux-app v0.118.3 arm64, termux-boot v0.8.1) baixados via gh. (5) Bright Data: dono creditou US$ 10.
