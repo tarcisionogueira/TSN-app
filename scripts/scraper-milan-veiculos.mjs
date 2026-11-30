@@ -99,14 +99,18 @@ async function main() {
   }
 
   const semValor = motivos['sem valor'] || 0;
+  // LACUNA POR ID (30/11, #410): o catálogo de cada evento vem INTEIRO e cada lote sai gravado ou recusado por regra
+  // (29/11: 252 de 311 ainda sem mínimo publicado, 15 não são veículo inteiro). Com todos os eventos lidos, nada do que
+  // o site lista fica de fora sem motivo → fora_do_acervo = 0. Sem isto, fonte_captacao_lacuna() lia "13% captado".
+  // Coleta parcial não informa: o que faltou ler é desconhecido, e aí a comparação de contagens volta a valer.
   if (falhos) {
     await registrarSaude(supabase, SAUDE, rows, 'siteback', { ok: false, enumerados, motivo: `coleta parcial: ${falhos} de ${agenda.length} evento(s) sem leitura` });
   } else if (!rows.length) {
     // Agenda vazia (entre o pregão de quarta e a reposição de segunda) ou catálogo só sem mínimo: resposta, não falha.
-    await registrarSaude(supabase, SAUDE, [], 'siteback', { ok: false, vazio: true, enumerados,
+    await registrarSaude(supabase, SAUDE, [], 'siteback', { ok: false, vazio: true, enumerados, foraDoAcervo: 0,
       motivo: agenda.length ? `catálogo lido, nenhum lote com mínimo publicado (${semValor} sem valor)` : 'agenda lida, nenhum leilão de veículos aberto' });
   } else {
-    await registrarSaude(supabase, SAUDE, rows, 'siteback', { enumerados });
+    await registrarSaude(supabase, SAUDE, rows, 'siteback', { enumerados, foraDoAcervo: 0 });
   }
   return { gravados, enumerados, semValor, falhos };
 }

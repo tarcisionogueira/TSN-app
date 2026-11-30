@@ -179,7 +179,10 @@ fi
 # sequencial e com pausa; o teto só existe para a rodada não monopolizar o runner.
 rodar SOLEON env SOLEON_NO_BD=1 SOLEON_DRYRUN=0 SOLEON_MAX_LOTES=400 node scripts/scraper-soleon.mjs
 # SOLEON VEÍCULOS (21/10): mesmo cluster, /lotes/veiculo (~300 no site, 0 no acervo). Só via grátis.
-rodar SOLEON_VEICULOS env SOLEON_VEICULOS=1 SOLEON_NO_BD=1 SOLEON_DRYRUN=0 node scripts/scraper-soleon.mjs
+# 30/11 (#410): teto 60 -> 250 por tenant. O LANCEJA saltou de 55 para 749 veiculos em 29/11 (leilao novo) e, a 60
+# por rodada, o acervo levaria ~12 rodadas para alcancar o site — o leilao fecha antes. Via gratis: custo e so tempo
+# (~1 s por detalhe, e so onde o catalogo e grande; os demais tenants tem menos de 60).
+rodar SOLEON_VEICULOS env SOLEON_VEICULOS=1 SOLEON_NO_BD=1 SOLEON_DRYRUN=0 SOLEON_VEIC_MAX_LOTES=250 node scripts/scraper-soleon.mjs
 
 # GESTAOLEILOES (granado/vinco/…) — Cloudflare: Chromium real (puppeteer) de IP residencial, sem BD.
 rodar GESTAO env GESTAO_HEADLESS=1 GESTAO_DRYRUN=0 node scripts/scraper-gestao.mjs
