@@ -12,5 +12,7 @@
 # mesma fonte ao mesmo tempo e segura cada fonte em 72 h. Rodada parcial (RUNNER_SO) não grava o
 # carimbo de rodada completa — o recuperador do PC e a reserva do GitHub continuam valendo.
 export RUNNER_ORIGEM=celular
-export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME,PW,VENDASGOV}"
+# PW e VENDASGOV saíram na 1ª rodada (30/11): PW lista sem navegador mas os 200 detalhes não respondem
+# (só 1 por fetch puro), e o coletor do VENDASGOV abre o Chromium logo no início. Ficam com o PC.
+export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME}"
 exec bash "$(dirname "$0")/runner-residencial.sh"
