@@ -40950,3 +40950,11 @@ mercadológico saiu R$ 9,8 mi (o imóvel foi comprado por R$ 20,5 mi em 2024); a
 - **Documental**: laudêmio da União é 5% do TERRENO (DL 2.398/87 + Lei 13.465/2017), não "da transferência".
 - **Coletor Franco**: `descricao: null` + `a_vista` cravado na família DOM → lê a aba Descrição e a forma de pagamento.
 Teste: `scripts/testes/mercado-alto-padrao.mjs`. Conferência em 07/12 na pendência #543.
+
+### 30/11 (noite) — Trabalhar sem o PC: relatório sem clique + fila do celular (b87d4274)
+`relatorio_pedidos` → `/api/relatorio-fila-cron` (5 min) e `celular_tarefas` → `scripts/celular-tarefas.mjs` no Termux (5 min,
+lista fechada no aparelho). Testados de ponta a ponta: documental do imóvel 5bdfbc16 gerado sem clique em 4 min (gravação
+provada) e tarefa `status` executada no celular. VAZIO do formulário saiu de Analise.jsx para src/lib/viabilidade-vazio.js
+(conferido idêntico). Celular: Termux é versão Play → Termux:Boot impossível; bloco BIDPRO-AUTOSTART no ~/.bashrc religa o
+crond ao abrir o Termux. Uso documentado no CLAUDE.md ("Trabalhar sem o PC ligado").
+

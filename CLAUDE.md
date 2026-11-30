@@ -456,6 +456,18 @@ exatamente o que o nome dele diz, ou mede o que foi mais fácil de coletar?* E o
 funcionou nas quatro: **rodar em seco sobre dado real antes de gravar** — nenhuma delas apareceria
 em revisão de código.
 
+## 📱 Trabalhar sem o PC ligado (30/11)
+
+Duas filas no banco, ambas só do servidor (RLS sem política). Qualquer sessão com o conector Supabase — inclusive na
+nuvem — pede por SQL:
+- **Relatório sem clique:** `insert into relatorio_pedidos (imovel_id, tipo, para_user_id) values ('<uuid do lote>', 'mercado'|'documental'|'ambos', '<perfil>');`
+  → `/api/relatorio-fila-cron` (5 em 5 min) gera pelos mesmos geradores da tela e só conclui com o relatório gravado.
+  A cota é de quem recebe (admin = ilimitado). Acompanhe em `select * from relatorio_pedidos order by id desc;`.
+- **Tarefa no celular (Termux, 5 em 5 min):** `insert into celular_tarefas (comando, args) values ('status', '{}');`
+  Comandos aceitos = LISTA fechada em `scripts/celular-tarefas.mjs` (status · atualizar · runner {so} · teste {nome} ·
+  backfill-local {limite, aplicar}). Comando novo: edite a LISTA, commit, peça `atualizar`. Resultado em `saida`.
+- Depois de reiniciar, o celular só volta a rodar quando o Termux for ABERTO uma vez (sem Termux:Boot — versão Play).
+
 ## 💳 Ferramentas com franquia grátis — NÃO gerar custo novo (dono, 22/10)
 
 **Regra:** nada de custo novo de uso. Toda ferramenta com franquia tem freio que lê o consumo REAL e,
