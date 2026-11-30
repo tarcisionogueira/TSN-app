@@ -242,7 +242,9 @@ function AnaliseAutomatica({ casoId, imovelId, relatorioInicial, onConcluido, li
       // encerram a assessoria (`regra_negocio['assessoria.encerramento']`). Sem entrarem aqui,
       // a tela nunca mostraria que já foram anexados — e o anexo existente apareceria como
       // faltando, convidando a equipe a subir de novo.
-      .in('tipo', ['matricula', 'edital', 'regras_venda', 'outro', 'carta_arrematacao', 'matricula_registrada']);
+      // `documento_caso` (30/11): documentos da arrematação que chegaram por e-mail (advogado, cartório, leiloeiro),
+      // levados da pasta interna do caso para cá por caso_documentos_distribuir(). A RLS só mostra ao arrematante.
+      .in('tipo', ['matricula', 'edital', 'regras_venda', 'outro', 'carta_arrematacao', 'matricula_registrada', 'documento_caso']);
     // 19/10 (forma 2): erro de leitura esvaziava a lista e mostrava carta/matrícula "faltando". Mantém a anterior.
     if (error) { console.error('[caso] leitura dos anexos falhou:', error.message); return; }
     // Re-assina os docs guardados (o url gravado é signed de 1h e expira).

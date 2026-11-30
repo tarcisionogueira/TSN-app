@@ -119,11 +119,19 @@ async function handler(req) {
       if (!ins.ok) { res.falhas++; console.error(`[caso-documentos] gravar ${a.nome}: HTTP ${ins.status} ${(await ins.text().catch(() => '')).slice(0, 200)}`); continue; }
       res.classificados++;
     }
+    // DISTRIBUIÇÃO AO CLIENTE (30/11, dono: "deveria ser automática"). caso_documentos é só da equipe; o
+    // assessorado lê imovel_anexos. A função leva o grupo `arrematacao` para lá quando o cliente é o arrematante
+    // (idempotente; ver supabase/migrations/20261130_caso_documentos_distribuir.sql). Em ?seco=1 não roda.
+    if (!seco) {
+      const rd = await sb('rpc/caso_documentos_distribuir', { method: 'POST', body: JSON.stringify({ p_limite: 300 }) });
+      if (!rd.ok) { res.falhas++; console.error(`[caso-documentos] distribuir HTTP ${rd.status} ${(await rd.text().catch(() => '')).slice(0, 200)}`); }
+      else res.distribuidos = (await rd.json().catch(() => [])).reduce((s, l) => s + (Number(l?.distribuidos) || 0), 0);
+    }
   } catch (e) {
     console.error('[caso-documentos] falhou:', e?.message);
     return new Response(JSON.stringify({ ok: false, erro: e?.message, ...res }), { status: 500, headers: { 'Content-Type': 'application/json' } });
   }
-  console.log('[caso-documentos]', JSON.stringify({ classificados: res.classificados, falhas: res.falhas, pendentes: res.pendentes }));
+  console.log('[caso-documentos]', JSON.stringify({ classificados: res.classificados, distribuidos: res.distribuidos || 0, falhas: res.falhas, pendentes: res.pendentes }));
   return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
 
