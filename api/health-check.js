@@ -814,7 +814,7 @@ async function handler(req) {
     if (horas <= 30) return { status: 'ok', detalhe: `Última rodada completa há ${Math.round(horas)} h (${quando}, máquina ${host}).` };
     return {
       status: horas > 72 ? 'erro' : 'aviso',
-      detalhe: `O runner de casa não completa uma rodada há ${Math.round(horas)} h (última: ${quando}, máquina ${host}). Ligue o computador de casa — Hasta, PW, Vendas Gov e o radar só rodam nele; o celular (rodada parcial, não carimba "completa") cobre só Gestão/RJ/PECINI/Sublime. A reserva paga cobre depois de 2 dias.`,
+      detalhe: `O runner de casa não completa uma rodada há ${Math.round(horas)} h (última: ${quando}, máquina ${host}). Ligue o computador de casa — PW, Vendas Gov, SuperBid e o radar só rodam nele; o celular (rodada parcial, não carimba "completa") cobre só Gestão/RJ/PECINI/Sublime/Hasta. A reserva paga cobre depois de 2 dias.`,
     };
   }));
 

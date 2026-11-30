@@ -14,5 +14,10 @@
 export RUNNER_ORIGEM=celular
 # PW e VENDASGOV saíram na 1ª rodada (30/11): PW lista sem navegador mas os 200 detalhes não respondem
 # (só 1 por fetch puro), e o coletor do VENDASGOV abre o Chromium logo no início. Ficam com o PC.
-export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME}"
+# 30/11 (noite): Chromium instalado no Termux (TUR) + ajustes do Android (lib/navegador-args.mjs). Simulação pela fila:
+#   HASTA = 7 lotes listados, IGUAL ao PC em todas as rodadas → entra no celular.
+#   PW    = 10 de 21 detalhes (PC: ~178 de 200) → fica no PC: o gate reserva a fonte por 72 h, e uma coleta pela
+#           metade no celular tiraria a vez da coleta completa do PC.
+#   VENDASGOV = falha também no PC desde 29/11 (0 lotes) — problema da fonte, não do aparelho.
+export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME,HASTA}"
 exec bash "$(dirname "$0")/runner-residencial.sh"
