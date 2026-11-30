@@ -57,6 +57,19 @@ export const LISTA = {
     return { argv: ['node', arq], timeoutMs: 20 * MIN };
   },
 
+  // Coletor em SIMULAÇÃO (lê e não grava), para medir se a fonte roda no celular antes de passá-la ao runner dele.
+  // Só fontes com modo seco de verdade; VENDASGOV não tem (o coletor sempre grava) e fica de fora.
+  'coleta-seco': (a) => {
+    const max = a.max == null ? 20 : intEntre(a.max, 1, 100);
+    if (max == null) return { erro: 'args.max deve ser inteiro de 1 a 100' };
+    const SECO = {
+      HASTA: { arq: 'scripts/scraper-hasta.mjs', env: { HASTA_DRYRUN: '1', HASTA_MAX_LOTES: String(max) } },
+      PW: { arq: 'scripts/scraper-pecini.mjs', env: { PECINI_TENANT: 'PW', PECINI_HEADLESS: '1', PECINI_DRYRUN: '1', PECINI_MAX_LOTES: String(max) } },
+    }[String(a.fonte || '')];
+    if (!SECO) return { erro: 'args.fonte deve ser HASTA ou PW' };
+    return { argv: ['node', join(RAIZ, SECO.arq)], env: SECO.env, timeoutMs: 40 * MIN };
+  },
+
   // Cidade/UF lida dos documentos guardados (#371). Seco por padrão; {"aplicar":true} grava.
   'backfill-local': (a) => {
     const limite = a.limite == null ? 400 : intEntre(a.limite, 1, 400);
