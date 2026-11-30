@@ -40896,3 +40896,25 @@ Encerrado a pedido do dono; retomar desta lista (fonte viva: `select * from publ
   #403, #303, #405.
 - Do dono: P0 #425 contratos vencidos (Rafael/Matheus), #527 parcelas do Marcos (30/11), #423 termo com advogado;
   #270 convite Dr. José Roberto; teste real de Veículos/Combo (#262); apagar 26 duplicados de Enviados da leva 3 (opcional).
+
+## 30/11 — Abertura: anexos ao assessorado, contratos com posse, fila atrasada, MP, CEF bloqueada
+
+- **Distribuição dos anexos (bc00d969):** caso_documentos é só da equipe; o cliente lê imovel_anexos e nada ligava os
+  dois. `caso_documentos_distribuir()` (migração 20261130_caso_documentos_distribuir) leva o grupo `arrematacao` como
+  `documento_caso` (mesmo arquivo, idempotente por `origem_url`) quando o cliente é o arrematante; o cron chama a cada
+  rodada e Caso.jsx lista o tipo. Backfill 65 docs em 3 casos. Fora: caso em análise (RLS não mostraria) e 4 pareceres
+  de "Apoio jurídico" de 17/11 pedidos pela tela do lote, sem caso nem cliente (imóveis 2193011e, 58cc53b7, 2a82e635,
+  d836e7c4) — o dono diz de quem são.
+- **#425 fechada:** termos de assessoria dos 2 assessorados com posse em curso sem vencimento (dono: contrato vale até
+  concluir a posse).
+- **MP:** evento 30 (cancelamento de mandato) reprocessado com o código de af770ecf → `sem_plano_vigente` (a pessoa nunca
+  pagou). Fila zerada.
+- **Fila P2 vencida (32):** 12 fechadas/descartadas pelos agentes; 5 correções aplicadas em 09d2eb65 (#392, #413,
+  #458, #368, #290); demais reagendadas com nota e correção proposta (#405, #399, #502, #414, #391, #322, #213, #430...).
+- **CEF bloqueada (#541, P0 dono):** CSV da Caixa atrás do Radware Bot Manager desde 29/11 (403 no GitHub, 302 para
+  perfdrive até de casa). Contornar o antirrobô não é caminho; decisão do dono.
+- **WhatsApp oficial:** BR DID (Numera) linha provisionada, parada em "Como você quer receber o código?" + consentimento
+  do dono. Meta: verificação em análise. Oracle: logada, ainda Free Trial.
+- **Xiaomi (#536):** platform-tools instalado via winget; celular aparece só como MTP — falta ligar a Depuração USB.
+- ⚠️ Commit bc00d969 gravou 2 arquivos em CRLF (repo é LF, `core.autocrlf=false`); revertido em 09d2eb65. Ao editar por
+  script no Windows, preserve o fim de linha do HEAD.
