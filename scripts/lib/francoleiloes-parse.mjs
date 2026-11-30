@@ -65,8 +65,20 @@ function anexosFranco(html, base) {
   return { anexos, link_edital: null, link_matricula: null, link_foto: fotoDeHtml(html, base) };
 }
 
+// O texto da página pode chegar com entidades HTML (&ccedil;, &Agrave;, &ordm;) — o DOM renderizado já decodifica, o
+// HTML cru não. Só o necessário para os rótulos e números lidos abaixo.
+const ENT = { ccedil: 'ç', Ccedil: 'Ç', atilde: 'ã', Atilde: 'Ã', otilde: 'õ', Otilde: 'Õ', aacute: 'á', Aacute: 'Á', eacute: 'é', Eacute: 'É',
+  iacute: 'í', Iacute: 'Í', oacute: 'ó', Oacute: 'Ó', uacute: 'ú', Uacute: 'Ú', agrave: 'à', Agrave: 'À', ecirc: 'ê', Ecirc: 'Ê',
+  ocirc: 'ô', Ocirc: 'Ô', acirc: 'â', Acirc: 'Â', ordm: 'º', ordf: 'ª', sup2: '²', ndash: '–', mdash: '—', nbsp: ' ', amp: '&', quot: '"' };
+export function decodificarEntidades(s) {
+  return String(s || '').replace(/&([a-z0-9]+);/gi, (m, n) => ENT[n] ?? m)
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)));
+}
+
 export function parseDetalhe(html, url) {
-  const txt = textoDe(html);
+  // Decodificado já aqui (30/11): com "Parna&iacute;ba/SP" o título não casava, ficava nulo, e o tipo saía pela URL
+  // ".../lote/..." = terreno — uma casa de 710 m².
+  const txt = decodificarEntidades(textoDe(html));
 
   // Heading solto no corpo: "Cidade/UF - Bairro - Tipo com XXXm²" (o mesmo texto do <title>,
   // sem o sufixo "<Categoria> em leilão | Franco Leilões" que o <title> carrega).
@@ -89,11 +101,22 @@ export function parseDetalhe(html, url) {
   const mat = (txt.match(/matr[íi]cula[^\d]{0,25}([\d.]{3,})/i) || [])[1] || null;
   const docs = anexosFranco(html, url);
 
+  // DESCRIÇÃO E FORMA DE PAGAMENTO (30/11, #543 — casa no Tamboré 2 do Banco Inter). A aba "Descrição" traz endereço,
+  // descrição, "FORMAS DE PAGAMENTO 1 - À vista. 2 - Financiamento: Em 24 a 240 parcelas, sinal de 30%…" e condições.
+  // O parser gravava `descricao: null` e a montagem da família cravava `a_vista`: os 294 lotes da Franco saíam à vista,
+  // e o relatório projetava compra à vista num imóvel que o banco financia em 240x.
+  const mDesc = txt.match(/INFORMA[ÇC][ÕO]ES\s+(Endere[çc]o\s*:[\s\S]{20,4000}?)(?=\s+Google\s+Maps|\s+Aten[çc][ãa]o\s*:|\s+Documentos\s+Matr|$)/i);
+  const descricao = mDesc ? mDesc[1].replace(/\s+/g, ' ').trim().slice(0, 8000) : null;
+  const blocoPag = (descricao || '').match(/FORMAS?\s+DE\s+PAGAMENTO\s*([\s\S]{0,600}?)(?=\s+CONDI[ÇC][ÕO]ES|$)/i)?.[1] || '';
+  const formaPagamento = /financiament|parcelad|\d+\s*(?:x|parcelas)\b/i.test(blocoPag)
+    && !/n[ãa]o\s+(?:aceita|h[áa]|[ée]\s+permitid)[^.]{0,20}(?:financiament|parcel)/i.test(blocoPag) ? 'financiado' : null;
+
   return {
     titulo, cidade, estado,
     valor_avaliacao: avaliacao, valor_minimo: minimo,
     modalidade, area_m2: area,
-    descricao: null,
+    descricao,
+    ...(formaPagamento ? { forma_pagamento: formaPagamento } : {}),
     data_leilao: proximaData(txt.slice(0, 3000)),
     numero_matricula: mat, ...docs,
     encerrado: /\b(arrematado|vendido|deserto|cancelad[oa]|encerrad[oa]|suspens[oa])\b/i.test(txt.slice(0, 2000)),
