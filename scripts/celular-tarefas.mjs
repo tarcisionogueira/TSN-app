@@ -136,19 +136,25 @@ async function main() {
   // sinal de vida"). Falha aqui não impede a tarefa — mas deixa rastro.
   try { await rpc('registrar_heartbeat', { p_chave: 'celular_vivo', p_detalhe: `${host} · ${new Date().toISOString()}` }); }
   catch (e) { console.warn('[celular-tarefas] sinal de vida não gravou:', e.message); }
-  const [tarefa] = await rpc('celular_tarefa_pegar', { p_host: `${host}/celular` });
-  if (!tarefa) return;                                   // fila vazia: silêncio, é o caso comum
-  const montar = LISTA[tarefa.comando];
-  const plano = montar ? montar(tarefa.args || {}) : { erro: `comando fora da lista: ${tarefa.comando}` };
-  if (plano.erro) {
-    console.log(`[celular-tarefas] ${tarefa.id} recusada: ${plano.erro}`);
-    await concluir(tarefa.id, { status: 'recusada', saida: plano.erro, codigo_saida: null });
-    return;
+  // EMENDA TAREFAS (30/11): uma por rodada deixava uma fila de 10 simulações com ~1 h de espera. Segue pegando enquanto
+  // houver fila e a rodada tiver começado há menos de 3 min — a tarefa longa termina, e a próxima fica para o próximo
+  // disparo (o flock do cron impede duas execuções juntas).
+  const inicio = Date.now();
+  while (Date.now() - inicio < 3 * MIN) {
+    const [tarefa] = await rpc('celular_tarefa_pegar', { p_host: `${host}/celular` });
+    if (!tarefa) return;                                   // fila vazia: silêncio, é o caso comum
+    const montar = LISTA[tarefa.comando];
+    const plano = montar ? montar(tarefa.args || {}) : { erro: `comando fora da lista: ${tarefa.comando}` };
+    if (plano.erro) {
+      console.log(`[celular-tarefas] ${tarefa.id} recusada: ${plano.erro}`);
+      await concluir(tarefa.id, { status: 'recusada', saida: plano.erro, codigo_saida: null });
+      continue;
+    }
+    console.log(`[celular-tarefas] ${tarefa.id} ${tarefa.comando} iniciou`);
+    const { codigo, saida } = await executar(plano);
+    await concluir(tarefa.id, { status: codigo === 0 ? 'concluida' : 'falha', codigo_saida: codigo, saida: saida.slice(-MAX_SAIDA) });
+    console.log(`[celular-tarefas] ${tarefa.id} ${tarefa.comando} terminou (código ${codigo})`);
   }
-  console.log(`[celular-tarefas] ${tarefa.id} ${tarefa.comando} iniciou`);
-  const { codigo, saida } = await executar(plano);
-  await concluir(tarefa.id, { status: codigo === 0 ? 'concluida' : 'falha', codigo_saida: codigo, saida: saida.slice(-MAX_SAIDA) });
-  console.log(`[celular-tarefas] ${tarefa.id} ${tarefa.comando} terminou (código ${codigo})`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
