@@ -19,5 +19,6 @@ export RUNNER_ORIGEM=celular
 #   PW    = 10 de 21 detalhes (PC: ~178 de 200) → fica no PC: o gate reserva a fonte por 72 h, e uma coleta pela
 #           metade no celular tiraria a vez da coleta completa do PC.
 #   VENDASGOV = falha também no PC desde 29/11 (0 lotes) — problema da fonte, não do aparelho.
-export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME,HASTA}"
+# LEILOESRN (30/11): feed JSON próprio do leiloeiro, sem navegador.
+export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME,HASTA,LEILOESRN}"
 exec bash "$(dirname "$0")/runner-residencial.sh"

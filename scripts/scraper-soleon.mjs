@@ -128,7 +128,7 @@ const TODOS_TENANTS = [
   // pereiraleiloesce, portelaleiloes, realizaleiloes, sydneyleiloes, natalialeiloes, leiloestocantins) entraram em
   // 26/10 — ver o bloco "LIGADOS COM CATÁLOGO VAZIO" no fim da lista.
   { fonte: 'CARGNELUTTI', leiloeiro: 'Cargnelutti Leilões', base: 'https://cargneluttileiloes.com.br' }, // 30+ (RS)
-  { fonte: 'LEILOESRN', leiloeiro: 'Leilões RN (Stella Araújo Zanatta)', base: 'https://leiloesrn.com.br' }, // 30+ (RN)
+  // LEILOESRN saiu da Soleon em 28/10 (resposta do leiloeiro, 30/11): agora vem do feed próprio, scripts/scraper-leiloesrn.mjs.
   { fonte: 'OROLEIL', leiloeiro: 'Öro Leilões (Erni Carlos Oro)', base: 'https://oroleiloes.lel.br' }, // 30+ (RS)
   { fonte: 'RECHLEIL', leiloeiro: 'Rech Leilões (Alexandre Rech)', base: 'https://rechleiloes.com.br' }, // 30+ (RS)
   { fonte: 'BRONZATTO', leiloeiro: 'Bronzatto Leilões', base: 'https://bronzattoleiloes.com.br' }, //  21 (RS)

@@ -183,6 +183,8 @@ rodar SOLEON env SOLEON_NO_BD=1 SOLEON_DRYRUN=0 SOLEON_MAX_LOTES=400 node script
 # por rodada, o acervo levaria ~12 rodadas para alcancar o site — o leilao fecha antes. Via gratis: custo e so tempo
 # (~1 s por detalhe, e so onde o catalogo e grande; os demais tenants tem menos de 60).
 rodar SOLEON_VEICULOS env SOLEON_VEICULOS=1 SOLEON_NO_BD=1 SOLEON_DRYRUN=0 SOLEON_VEIC_MAX_LOTES=250 node scripts/scraper-soleon.mjs
+# LEILÕES RN (30/11): saiu da Soleon em 28/10 e mandou feed próprio (JSON, grátis, sem navegador) — roda no PC e no celular.
+rodar LEILOESRN env LEILOESRN_DRYRUN=0 node scripts/scraper-leiloesrn.mjs
 
 # GESTAOLEILOES (granado/vinco/…) — Cloudflare: Chromium real (puppeteer) de IP residencial, sem BD.
 rodar GESTAO env GESTAO_HEADLESS=1 GESTAO_DRYRUN=0 node scripts/scraper-gestao.mjs
