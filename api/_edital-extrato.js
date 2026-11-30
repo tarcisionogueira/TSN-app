@@ -9,6 +9,7 @@
  */
 import { hostExternoSeguro, fetchExternoSeguro } from './_allowed-hosts.js';
 import { carregarPDFParse } from './_pdf-safe.js';
+import { assinarDocumento } from './_storage.js';
 import { normalizarDocumento } from './_doc-normalizar.js';
 import { extrairDatasLeilao } from './enriquecer-lote.js';
 import { normalizarDatasPorExtenso } from './_data-br.js';
@@ -326,6 +327,17 @@ export async function lerTexto(url, deadline) {
  * edital — href/texto com "edital" primeiro, depois "regras/condições", depois o resto.
  * Devolve no máximo 3, porque o chamador tem orçamento de tempo.
  */
+// Texto visível entre o link anterior e este (o rótulo que a página escreve fora do <a>), no máximo 80 caracteres.
+export function rotuloAntes(html, inicio) {
+  const trecho = String(html || '').slice(Math.max(0, inicio - 1500), inicio);
+  const fimAnterior = trecho.lastIndexOf('</a>');
+  const solto = (fimAnterior >= 0 ? trecho.slice(fimAnterior + 4) : trecho)
+    .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/\s+/g, ' ').trim();
+  return solto.slice(-80);
+}
+
 async function pdfsNaPagina(url, fim, alvo = 'edital', { todos = false } = {}) {
   if (!hostExternoSeguro(url) || fim - Date.now() < 4000) return [];
   let html = '';
@@ -343,13 +355,18 @@ async function pdfsNaPagina(url, fim, alvo = 'edital', { todos = false } = {}) {
     html = buf.toString('utf8');
   } catch { return []; }
   const achados = new Map(); // url → pontuação
-  const re = /<a\b[^>]*href\s*=\s*["']([^"']+\.pdf(?:\?[^"']*)?)["'][^>]*>([\s\S]{0,200}?)<\/a>/gi;
+  // Até 3.000 caracteres dentro do <a> (30/11): link com ÍCONE SVG (Franco Leilões) passa de 200 e não casava — a
+  // página inteira saía sem nenhum documento. O texto útil é extraído depois, sem as tags.
+  const re = /<a\b[^>]*href\s*=\s*["']([^"']+\.pdf(?:\?[^"']*)?)["'][^>]*>([\s\S]{0,3000}?)<\/a>/gi;
   let m;
   while ((m = re.exec(html)) && achados.size < 24) {
     let href = m[1];
     try { href = new URL(href, url).href; } catch { continue; }
     if (!/^https?:\/\//i.test(href) || !hostExternoSeguro(href)) continue;
-    const contexto = `${href} ${String(m[2] || '').replace(/<[^>]+>/g, ' ')}`.toLowerCase();
+    // RÓTULO FORA DO LINK (30/11, Franco Leilões): "Edital do Leilão <a>Visualizar</a> <a>Baixar</a>". O texto do <a>
+    // não diz o que é; o rótulo vem ANTES. Soma o texto entre o fim do link anterior e este (até 80 caracteres).
+    const antes = rotuloAntes(html, m.index, re.lastIndex);
+    const contexto = `${href} ${String(m[2] || '').replace(/<[^>]+>/g, ' ')} ${antes}`.toLowerCase();
     // Peso pelo que o link diz ser. `matricula` entra NEGATIVO: é documento útil, mas
     // quem o procura é o `extratoMatricula` — aqui ele só tomaria a vaga do edital.
     let peso = 0;
@@ -366,12 +383,12 @@ async function pdfsNaPagina(url, fim, alvo = 'edital', { todos = false } = {}) {
   }
   // LINK DE DOWNLOAD SEM EXTENSÃO (24/11, DLD Leiloeiro): `/media/download/1524` é o edital, servido
   // como anexo. Entra com peso menor que um .pdf rotulado; `lerTexto` classifica pelo conteúdo.
-  const reDl = /<a\b[^>]*href\s*=\s*["']([^"'#]*\/(?:media\/)?(?:download|baixar|arquivo|documento)s?\/[^"'#]+)["'][^>]*>([\s\S]{0,200}?)<\/a>/gi;
+  const reDl = /<a\b[^>]*href\s*=\s*["']([^"'#]*\/(?:media\/)?(?:download|baixar|arquivo|documento)s?\/[^"'#]+)["'][^>]*>([\s\S]{0,3000}?)<\/a>/gi;
   while ((m = reDl.exec(html)) && achados.size < 30) {
     let href = m[1];
     try { href = new URL(href, url).href; } catch { continue; }
     if (!/^https?:\/\//i.test(href) || !hostExternoSeguro(href) || achados.has(href)) continue;
-    const contexto = `${href} ${String(m[2] || '').replace(/<[^>]+>/g, ' ')}`.toLowerCase();
+    const contexto = `${href} ${String(m[2] || '').replace(/<[^>]+>/g, ' ')} ${rotuloAntes(html, m.index)}`.toLowerCase();
     let peso = -1;
     const alvoRe = alvo === 'matricula' ? /matr[íi]cula/ : /edital/;
     const outroRe = alvo === 'matricula' ? /edital|laudo|foto/ : /matr[íi]cula|certid|laudo|foto/;
@@ -605,17 +622,29 @@ export async function extratoEdital(imovelId, { deadline } = {}) {
   // Candidatos do mais provável ao menos: edital-PDF dos anexos → link_edital-arquivo →
   // regras-PDF → edital sem extensão. Página SPA do lote fica de fora (valor não está
   // no HTML cru — comprovado no garantirValores).
+  // EDITAL QUE JÁ GUARDAMOS VEM PRIMEIRO (30/11, assessoria Tamboré 2). `imovel_anexos` tipo edital com arquivo no
+  // nosso storage é o documento que a equipe (ou o arquivamento) já conferiu — e era IGNORADO aqui: o leitor só olhava
+  // os links do leiloeiro, varreu a página do lote e aceitou as "Condições Gerais" como edital (o rótulo "Edital do
+  // Leilão" ficava fora do <a>). Resultado: financiamento do banco (30% de sinal, até 240x) fora do relatório.
+  let guardados = [];
+  try {
+    const rg = await fetch(`${SUPABASE_URL}/rest/v1/imovel_anexos?imovel_id=eq.${encodeURIComponent(imovelId)}&tipo=eq.edital&storage_path=not.is.null&select=storage_path&order=criado_em.desc&limit=2`,
+      { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } });
+    if (!rg.ok) throw new Error(`HTTP ${rg.status}`);
+    for (const a of await rg.json()) { const u = await assinarDocumento(a.storage_path, 900); if (u) guardados.push(u); }
+  } catch (e) { console.warn('[edital-extrato] edital guardado não lido:', e?.message || e); guardados = []; }
   const cands = [...new Set([
+    ...guardados,
     ...anexos.filter(a => a?.tipo === 'edital' && ehPdfUrl(a.url)).map(a => a.url),
     ehPdfUrl(im.link_edital) ? im.link_edital : null,
     ...anexos.filter(a => a?.tipo === 'regras' && ehPdfUrl(a.url)).map(a => a.url),
     ...anexos.filter(a => a?.tipo === 'edital' && !ehPdfUrl(a.url)).map(a => a.url),
-  ].filter(u => u && /^https?:\/\//i.test(u)))].slice(0, 3);
+  ].filter(u => u && /^https?:\/\//i.test(u)))].slice(0, 3 + guardados.length);
   // EDITAL ATRÁS DA PÁGINA DO LOTE (15/08). Quando nenhum candidato é PDF, o `link_edital`
   // é a página do lote — e o edital costuma estar LINKADO nela. 5.601 lotes ativos estão
   // nessa situação. Só entra quando não há PDF direto: a página custa um download a mais e
   // não deve competir com o documento que já temos em mãos.
-  if (!cands.some(ehPdfUrl)) {
+  if (!guardados.length && !cands.some(ehPdfUrl)) {
     const paginas = [im.link_edital, ...anexos.filter(a => a?.tipo === 'edital').map(a => a.url)]
       .filter(u => u && /^https?:\/\//i.test(u) && !ehPdfUrl(u));
     for (const pag of paginas.slice(0, 2)) {

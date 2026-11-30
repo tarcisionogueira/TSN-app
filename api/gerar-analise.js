@@ -15,7 +15,7 @@ import { custoRespostaClaude, registrarCustoGeracao } from './_uso.js';
 import { groundingGemini } from './_grounding.js';
 import { resumoAprendizadoTexto, recalcularArremate } from './_arremate-aprendizado.js';
 import { ehCidadeTemporada, motivoTemporada } from './_temporada.js';
-import { avaliarMercado, explicarCalculo, ehAmostraDeLeilao, limparComentarioDeLeilao } from './_valor-mercado.js';
+import { avaliarMercado, explicarCalculo, ehAmostraDeLeilao, limparComentarioDeLeilao, urlsEmSequencia } from './_valor-mercado.js';
 import { resolverRedirecionadores, semLinksMortos } from './_link-anuncio.js';
 import { composicaoTemporal, avisoFrescor } from './_indice-composicao.js';
 import { referenciaPonderada } from './_indice-ponderacao.js';
@@ -3600,6 +3600,24 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
         if (mercado) mercado.amostrasDaBase = base[1].length + base[2].length + base[3].length;
         // Duplicata entre níveis sai ANTES da conta (03/11, Pirituba: média com 42, tela com 40).
         if (mercado) dedupVendasEntreNiveis(mercado);
+        // ANÚNCIO INVENTADO SAI ANTES DE TUDO (30/11, #543 — ver `urlsEmSequencia`): ids em escadinha no mesmo lote de
+        // resultados. Vale para venda E locação (o aluguel do relatório sai das locações) e não tem a trava de "sobrar 3":
+        // amostra fabricada não sustenta conta nenhuma — base fina é o aviso honesto.
+        if (mercado) {
+          try {
+            const todas = NIVEIS.flatMap((k) => [...(mercado[k]?.vendas || []), ...(mercado[k]?.locacoes || [])]);
+            const susp = urlsEmSequencia(todas);
+            if (susp.size) {
+              for (const k of NIVEIS) {
+                if (!mercado[k]) continue;
+                if (Array.isArray(mercado[k].vendas)) mercado[k].vendas = mercado[k].vendas.filter((v) => !susp.has(String(v?.url || '')));
+                if (Array.isArray(mercado[k].locacoes)) mercado[k].locacoes = mercado[k].locacoes.filter((v) => !susp.has(String(v?.url || '')));
+              }
+              mercado.amostrasInventadas = susp.size;
+              console.log('[gerar-analise] anúncios com id em sequência removidos', JSON.stringify({ imovel: String(imovelId), n: susp.size }));
+            }
+          } catch (e) { console.error('[gerar-analise] checagem de anúncio inventado falhou:', e?.message || e); }
+        }
         // LINK MORTO SAI ANTES DA CONTA (18/11, #482). Medido em 41 relatórios de 30 dias: 99 de 390 comparáveis
         // (25%) tinham o anúncio fora do ar; tirá-los muda a mediana do m² em mais de 10% em 9 relatórios, e 1 estava
         // apoiado só em links mortos. O Índice já os ignorava (view indice_amostra_valida); o relatório não. Só sai o

@@ -202,17 +202,29 @@ export function prepararAmostras(vendas, { nivel, lote, tetoKm } = {}) {
  * tentando achar (a média, sim — seria circular). Só roda com 4+ amostras: com 3 ou menos, a
  * mediana não é confiável e o filtro poderia jogar fora o dado bom.
  */
-export function descartarOutliers(usadas, { fator = 2.5, minParaFiltrar = 4 } = {}) {
+export function descartarOutliers(usadas, { fator = 2.5, minParaFiltrar = 4, ancora = null, minAncora = 3 } = {}) {
   const xs = (usadas || []).filter(a => Number.isFinite(a?._valorM2));
   if (xs.length < minParaFiltrar) return { usadas: xs, descartadas: [] };
-  const vals = xs.map(a => a._valorM2).sort((x, y) => x - y);
+  // ÂNCORA NO PRÓPRIO CONDOMÍNIO (30/11, assessoria Tamboré 2). A mediana de TODAS as amostras é dominada pelo que
+  // é mais numeroso — e num imóvel de alto padrão o mais numeroso é a casa comum do entorno. Casa de 710 m² no
+  // Fazenda Tamboré Residencial 2: ~25 anúncios de Alphaville a R$ 10–13 mil/m² puxaram a mediana para R$ 12 mil e as
+  // QUATRO casas do próprio condomínio (R$ 44–54 mil/m², a 0–100 m) saíram como "discrepantes"; o valor caiu para
+  // R$ 9,8 mi (o imóvel foi comprado por R$ 20,5 mi em 2024). Com 3+ amostras no nível 1 (≤ 250 m), o mercado de
+  // referência é ELE: a mediana vem dali e o resto da região é julgado contra ela.
+  const xsAncora = (ancora || []).filter(a => Number.isFinite(a?._valorM2));
+  const ancorado = xsAncora.length >= minAncora;
+  const base = ancorado ? xsAncora : xs;
+  // Ancorado, o próprio nível 1 não é julgado: ele DEFINE o mercado (a casa menor do condomínio, a R$ 16,7 mil/m²,
+  // saía contra a mediana de R$ 44,8 mil e puxava o valor para cima — o mesmo defeito, no sentido contrário).
+  const imunes = ancorado ? new Set(xsAncora) : new Set();
+  const vals = base.map(a => a._valorM2).sort((x, y) => x - y);
   const mid = Math.floor(vals.length / 2);
   const mediana = vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
   if (!(mediana > 0)) return { usadas: xs, descartadas: [] };
   const piso = mediana / fator, tetoV = mediana * fator;
   const ok = [], fora = [];
   for (const a of xs) {
-    if (a._valorM2 >= piso && a._valorM2 <= tetoV) ok.push(a);
+    if (imunes.has(a) || (a._valorM2 >= piso && a._valorM2 <= tetoV)) ok.push(a);
     else fora.push({ ...a, _motivo: 'outlier', _mediana: Math.round(mediana) });
   }
   return { usadas: ok, descartadas: fora };
@@ -270,7 +282,7 @@ export function consolidarM2({ nivel1 = [], nivel2 = [], nivel3 = [], lote = nul
     ...p2.usadas.map(a => ({ ...a, _nivel: 2 })),
     ...p3.usadas.map(a => ({ ...a, _nivel: 3 })),
   ];
-  const semOutlier = descartarOutliers(marcados);
+  const semOutlier = descartarOutliers(marcados, { ancora: marcados.filter(a => a._nivel === 1) });
   const u1 = semOutlier.usadas.filter(a => a._nivel === 1);
   const u2 = semOutlier.usadas.filter(a => a._nivel === 2);
   const u3 = semOutlier.usadas.filter(a => a._nivel === 3);
@@ -330,4 +342,36 @@ export function explicarCalculo({ precoM2, area, unidade = 'm² privativo', n, d
     + ` = R$ ${brl(precoM2 * area)}. Média de ${n} anúncio(s), ponderada por proximidade`
     + ` (peso 1/(1+d/250m): 0m=1,00 · 250m=0,50 · 1km=0,20) e por recência.`
     + (notas.length ? ` Excluídas: ${notas.join('; ')}.` : '');
+}
+
+
+/**
+ * ANÚNCIO INVENTADO — ids em sequência no mesmo portal (30/11, assessoria Tamboré 2).
+ *
+ * A pesquisa de mercado (IA com busca) devolveu 18 anúncios do Viva Real/Best Ville/Imovelweb/MGF com ids
+ * 2666687890, …891, …892, …893 … …912 — vendas E locações. Conferido no navegador: o de 770 m²/R$ 10 mi "não está mais
+ * disponível". Portal real não entrega anúncios consecutivos numa busca por bairro; id em escadinha é a assinatura de
+ * URL fabricada. O filtro de link morto não pegava: o portal bloqueia o servidor (Cloudflare 403 = "incerto", fica).
+ *
+ * Regra: id numérico longo (≥ 7 dígitos) extraído da URL; 3+ amostras cujos ids, ordenados, avançam de no máximo
+ * `passo` entre vizinhos formam uma escadinha — TODAS saem. Agrupa por id, não por host: a fabricação espalhou a mesma
+ * sequência por portais diferentes. Devolve o Set de URLs suspeitas.
+ */
+export function urlsEmSequencia(amostras, { passo = 30, minimo = 3 } = {}) {
+  const ids = [];
+  for (const a of amostras || []) {
+    const url = String(a?.url || '');
+    const m = url.match(/(?:id-|[-_/=])(\d{7,})(?=[/?#._-]|$)/i);
+    if (m) ids.push({ id: Number(m[1]), url });
+  }
+  ids.sort((x, y) => x.id - y.id);
+  const suspeitas = new Set();
+  let grupo = [];
+  const fechar = () => { if (grupo.length >= minimo) grupo.forEach(g => suspeitas.add(g.url)); };
+  for (const x of ids) {
+    if (grupo.length && x.id - grupo[grupo.length - 1].id > passo) { fechar(); grupo = []; }
+    if (!grupo.length || x.id !== grupo[grupo.length - 1].id || x.url !== grupo[grupo.length - 1].url) grupo.push(x);
+  }
+  fechar();
+  return suspeitas;
 }
