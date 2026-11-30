@@ -818,6 +818,24 @@ async function handler(req) {
     };
   }));
 
+  // ── CELULAR (TERMUX) PARADO (30/11) ──────────────────────────────────────────────────────
+  // O executor da fila (scripts/celular-tarefas.mjs) roda a cada 5 min e carimba `celular_vivo` a CADA execução,
+  // com ou sem tarefa — é o pulso do aparelho. Parado = Termux fechado por "exit", celular reiniciado sem abrir o
+  // Termux, sem rede ou sem bateria: as rodadas das 9h/15h/21h e a fila param juntas. > 6 h = aviso; > 24 h = erro.
+  itens.push(await check('Celular (Termux) — sinal de vida', async () => {
+    const r = await sb('sistema_heartbeat?chave=eq.celular_vivo&select=ultimo_em,detalhe');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const [hb] = await r.json();
+    if (!hb?.ultimo_em) return { status: 'aviso', detalhe: 'O celular nunca carimbou sinal de vida — o executor da fila não está rodando nele.' };
+    const horas = (Date.now() - Date.parse(hb.ultimo_em)) / 3600000;
+    const quando = new Date(hb.ultimo_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    if (horas <= 6) return { status: 'ok', detalhe: `Último sinal há ${Math.round(horas * 60)} min (${quando}).` };
+    return {
+      status: horas > 24 ? 'erro' : 'aviso',
+      detalhe: `O celular não dá sinal há ${Math.round(horas)} h (último: ${quando}). Confira se o Termux está aberto (notificação fixa na barra), com internet e carregando. Depois de reiniciar o celular, abra o Termux uma vez.`,
+    };
+  }));
+
   try {
     const agoraIso = new Date().toISOString();
     const rEx = await sb(`health_check_explicado?explicado_ate=gt.${encodeURIComponent(agoraIso)}&select=nome,explicacao,explicado_ate`);

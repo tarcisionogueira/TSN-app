@@ -16,8 +16,8 @@
  */
 import './lib/env-runner.mjs';
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { hostname } from 'node:os';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -92,9 +92,25 @@ function executar({ argv, env = {}, timeoutMs }) {
   });
 }
 
+// LOGS NÃO CRESCEM SEM FIM (30/11): acima de 5 MB, fica só o fim (as últimas ~3.000 linhas). Roda a cada execução,
+// custa um `stat` quando está tudo bem.
+export function aparar(arquivo, { limite = 5 * 1024 * 1024, manter = 3000 } = {}) {
+  try {
+    if (!existsSync(arquivo) || statSync(arquivo).size <= limite) return false;
+    const linhas = readFileSync(arquivo, 'utf8').split('\n');
+    writeFileSync(arquivo, `[aparado em ${new Date().toISOString()} — mantidas as últimas ${manter} linhas]\n${linhas.slice(-manter).join('\n')}`);
+    return true;
+  } catch (e) { console.warn(`[celular-tarefas] não aparei ${arquivo}: ${e.message}`); return false; }
+}
+
 async function main() {
   if (!SB || !KEY) { console.error('Faltam VITE_SUPABASE_URL / SUPABASE_SERVICE_KEY'); process.exit(2); }
   const host = (() => { try { return hostname(); } catch { return 'celular'; } })();
+  for (const f of ['bidpro-runner.log', 'bidpro-tarefas.log']) aparar(join(homedir(), f));
+  // PULSO DO APARELHO (30/11): a cada execução, com ou sem tarefa. É o que o health-check vigia ("Celular (Termux) —
+  // sinal de vida"). Falha aqui não impede a tarefa — mas deixa rastro.
+  try { await rpc('registrar_heartbeat', { p_chave: 'celular_vivo', p_detalhe: `${host} · ${new Date().toISOString()}` }); }
+  catch (e) { console.warn('[celular-tarefas] sinal de vida não gravou:', e.message); }
   const [tarefa] = await rpc('celular_tarefa_pegar', { p_host: `${host}/celular` });
   if (!tarefa) return;                                   // fila vazia: silêncio, é o caso comum
   const montar = LISTA[tarefa.comando];
