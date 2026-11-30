@@ -465,7 +465,8 @@ nuvem — pede por SQL:
   A cota é de quem recebe (admin = ilimitado). Acompanhe em `select * from relatorio_pedidos order by id desc;`.
 - **Tarefa no celular (Termux, 5 em 5 min):** `insert into celular_tarefas (comando, args) values ('status', '{}');`
   Comandos aceitos = LISTA fechada em `scripts/celular-tarefas.mjs` (status · atualizar · runner {so} · teste {nome} ·
-  backfill-local {limite, aplicar}). Comando novo: edite a LISTA, commit, peça `atualizar`. Resultado em `saida`.
+  coleta-seco {fonte: HASTA|PW, max} · backfill-local {limite, aplicar}). O celular tem Chromium (TUR) e coleta
+  GESTAO, RJ, PECINI, SUBLIME e HASTA; PW, VENDASGOV, SUPERBID e o radar seguem no PC. Pulso: heartbeat `celular_vivo`. Comando novo: edite a LISTA, commit, peça `atualizar`. Resultado em `saida`.
 - Depois de reiniciar, o celular só volta a rodar quando o Termux for ABERTO uma vez (sem Termux:Boot — versão Play).
 
 ## 💳 Ferramentas com franquia grátis — NÃO gerar custo novo (dono, 22/10)
