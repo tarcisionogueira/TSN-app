@@ -115,8 +115,12 @@ export function extrairMatriculaTexto(texto) {
   // padrão antigo perdia porque exigia o número logo depois do qualificador.
   const privDireto = new RegExp(`[áa]rea\\s+(?:real\\s+)?(?:total\\s+)?${Q}[a-zíúà-ú]*\\s*(?:total\\s*)?(?:de\\s+|com\\s+|:\\s*|=\\s*)?${N}\\s*${UN}`, 'gi');
   const privInvertido = new RegExp(`${N}\\s*${UN}\\s+(?:de\\s+|em\\s+)?[áa]rea\\s+(?:real\\s+)?(?:total\\s+)?${Q}`, 'gi');
+  // ÁREA DECOMPOSTA (30/11, casa no Tamboré 2): "776,43 m² de área construída (sendo 710,43 m² para a residência e
+  // 66,00 m² para a piscina)". A conta do R$/m² é sobre a EDIFICAÇÃO; somar a piscina inflava o valor em ~9%.
+  const decomposta = t.match(new RegExp(`sendo\\s+${N}\\s*${UN}\\s+(?:para\\s+)?(?:a\\s+)?(?:resid[êe]ncia|casa|edifica[çc][ãa]o|constru[çc][ãa]o)`, 'i'));
+  const areaEdificacao = decomposta ? numBr(decomposta[1]) : 0;
   const out = {
-    areaPrivativaM2: area(privDireto) || area(privInvertido),
+    areaPrivativaM2: (areaEdificacao >= 5 ? areaEdificacao : null) || area(privDireto) || area(privInvertido),
     areaTotalM2: area(new RegExp(`[áa]rea\\s+total\\s*(?:de\\s+|com\\s+|:\\s*)?${N}\\s*${UN}`, 'gi')),
     areaTerrenoM2: area(new RegExp(`(?:[áa]rea\\s+d[oe]\\s+terreno|terreno\\s+(?:medindo|com\\s+[áa]rea))\\s*(?:de\\s+|:\\s*)?${N}\\s*${UN}`, 'gi')),
     numeroMatricula: (t.match(/matr[íi]cula\s*(?:n[ºo°.]?\s*)?[:.]?\s*(\d{1,3}(?:\.\d{3})+|\d{2,7})\b/i)?.[1] || '').replace(/\./g, '') || null,
@@ -242,6 +246,15 @@ export function extrairPagamentoTexto(texto) {
         return true;
       }
       return negado ? false : null;
+    })(),
+    // JUROS DO FINANCIAMENTO DO VENDEDOR (30/11, edital Banco Inter/Franco): "10,47% a.a. + IPCA". Sem isto o sistema
+    // marcava a condição como incompleta e projetava com a taxa padrão. Só aceita % ANUAL ancorado em "a.a."/"ao ano" e
+    // em contexto de juros/financiamento/taxa — nunca comissão ou sinal. O indexador vai à parte (não é somado aqui).
+    ...(() => {
+      const m = t.match(/(?:juros|taxa|financiament\w*|corre[çc][ãa]o)[^.;]{0,120}?(\d{1,2}(?:,\d{1,2})?)\s*%\s*(?:a\.?\s*a\.?|ao\s+ano)(?:\s*\+\s*(IPCA|INCC|IGP-?M|TR|SELIC|CDI))?/i)
+        || t.match(/(\d{1,2}(?:,\d{1,2})?)\s*%\s*(?:a\.?\s*a\.?|ao\s+ano)(?:\s*\+\s*(IPCA|INCC|IGP-?M|TR|SELIC|CDI))?[^.;]{0,60}?(?:juros|financiament|an[áa]lise\s+de\s+cr[ée]dito)/i);
+      const v = m ? numBr(m[1]) : 0;
+      return v > 0 && v <= 30 ? { jurosAa: v, indexador: m[2] ? m[2].toUpperCase().replace('IGPM', 'IGP-M') : null } : {};
     })(),
   };
   // À vista SEM nenhuma prova de parcelamento/financiamento = parcelamento vedado. É o que leva a projeção a NÃO

@@ -19,6 +19,10 @@ const DEFAULTS = [
   { sinalPercentual: 25, prazoMeses: 30 },
 ];
 
+// Indexador (IPCA etc.) somado aos juros reais do edital para a projeção: referência de 12 meses, declarada como
+// premissa no resultado (`indexadorRefAa`) — o edital diz "10,47% a.a. + IPCA", não quanto será o IPCA.
+export const IPCA_REF_AA = 4.5; // padrao-ok: premissa declarada do indexador, gravada no resultado junto com o nome dele
+
 const numBr = (s) => {
   const t = String(s || '').replace(/\s/g, '');
   if (!t) return 0;
@@ -82,7 +86,10 @@ export function aplicarCondicoesEdital(d, rp, texto, { regrasOrigem = '' } = {})
   // corrigido por índice e curto; 240 vezes é crédito bancário, com juros que o edital não informa. Juros zero ali
   // daria uma parcela irreal — mantém a taxa do sistema e marca a condição como não confirmada.
   const financiamento = (ce.parcelas || 0) > 60 || rp?.financiavel === true;
-  if (financiamento) faltando.push('a taxa de juros do financiamento');
+  // 30/11: o edital do banco DIZ a taxa ("10,47% a.a. + IPCA"). Com ela, não falta nada; o indexador entra pela
+  // referência declarada (IPCA_REF_AA), e o nome do indexador vai junto para o texto dizer que é estimativa.
+  const jurosEdital = Number(rp?.jurosAa) > 0 ? Number(rp.jurosAa) : 0;
+  if (financiamento && !jurosEdital) faltando.push('a taxa de juros do financiamento');
   // Parcela mínima: o saldo dividido não pode ficar abaixo dela — menos parcelas, não parcela menor.
   const lance = Number(d?.valorArrematacao) || 0;
   let parcelaMinimaAplicada = false;
@@ -96,7 +103,10 @@ export function aplicarCondicoesEdital(d, rp, texto, { regrasOrigem = '' } = {})
     sinalPercentual: sinal,
     prazoMeses: prazo,
     // O parcelamento de leilão é saldo corrigido (IPCA etc.), não financiamento com juros: 0% real.
-    cetAnual: financiamento ? (Number(d?.cetAnual) > 0 ? Number(d.cetAnual) : 12) : 0,
+    cetAnual: financiamento
+      ? (jurosEdital ? Math.round((jurosEdital + (rp?.indexador ? IPCA_REF_AA : 0)) * 100) / 100 : (Number(d?.cetAnual) > 0 ? Number(d.cetAnual) : 12))
+      : 0,
+    ...(financiamento && jurosEdital ? { jurosEdital, indexadorEdital: rp?.indexador || null, indexadorRefAa: rp?.indexador ? IPCA_REF_AA : 0 } : {}),
     origemCondicoesPagamento: origemExterna || (faltando.length ? 'edital_incompleto' : 'edital'),
     parcelaMinimaEdital: ce.parcelaMinima || 0,
     parcelaMinimaAplicada,

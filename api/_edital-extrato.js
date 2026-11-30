@@ -975,7 +975,7 @@ async function matriculaPorVisao(url, imovelId, fim) {
         messages: [{ role: 'user', content: [
           bloco,
           { type: 'text', text: 'Extraia as metragens da DESCRIÇÃO DO IMÓVEL nesta matrícula.\n'
-            + '• "areaPrivativaM2": área PRIVATIVA (apartamento/sala) ou CONSTRUÍDA/EDIFICADA (casa) — a área da EDIFICAÇÃO. NÃO é a do terreno/lote, NÃO é a área comum, NÃO é a fração ideal.\n'
+            + '• "areaPrivativaM2": área PRIVATIVA (apartamento/sala) ou CONSTRUÍDA/EDIFICADA (casa) — a área da EDIFICAÇÃO. NÃO é a do terreno/lote, NÃO é a área comum, NÃO é a fração ideal. Se a matrícula DECOMPÕE a área ("776,43 m² de área construída, sendo 710,43 m² para a residência e 66,00 m² para a piscina"), use SÓ a da edificação (710,43): piscina, quadra, deck e telheiro não são área construída para avaliação.\n'
             + '• "areaTerrenoM2": área do TERRENO/lote.\n'
             + '• "areaTotalM2": área TOTAL (privativa + comum), só se a matrícula disser "área total".\n'
             + '• "numeroMatricula": o número da matrícula.\n'

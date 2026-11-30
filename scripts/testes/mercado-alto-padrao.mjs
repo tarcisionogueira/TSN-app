@@ -55,6 +55,21 @@ console.log('EDITAL DE BANCO COM FINANCIAMENTO EM TABELA (Banco Inter/Franco, 30
   ok(p?.fgts === false, `"FGTS … não é permitida" (negação no fim da frase) → false (veio ${p?.fgts})`);
   const q = extrairPagamentoTexto('Pagamento à vista ou com uso do FGTS, conforme regras da Caixa, sem restrição de uso para o arrematante.');
   ok(q?.fgts === true, 'FGTS afirmado continua true');
+  ok(p?.jurosAa === 10.47 && p?.indexador === 'IPCA', `juros "10,47% a.a. + IPCA" lidos (veio ${p?.jurosAa} + ${p?.indexador})`);
+  const r = extrairPagamentoTexto('Comissão do leiloeiro de 5% sobre o valor. Pagamento à vista.');
+  ok(!r?.jurosAa, 'comissão não vira juros');
+  const { aplicarCondicoesEdital } = await import('../../src/lib/condicoes-pagamento.js');
+  const ap = aplicarCondicoesEdital({ sinalPercentual: 5, prazoMeses: 360 }, p, '');
+  ok(ap?.origemCondicoesPagamento === 'edital' && ap?.cetAnual > 10.47, `com juros do edital a condição é confirmada (origem ${ap?.origemCondicoesPagamento}, CET ${ap?.cetAnual})`);
+}
+
+console.log('MATRÍCULA COM ÁREA DECOMPOSTA (piscina)');
+{
+  const { extrairMatriculaTexto } = await import('../../api/_doc-extracao.js');
+  const m = extrairMatriculaTexto('Edificação: casa residencial sob o nº 217, com 776,43 metros quadrados de área construída (sendo 710,43 metros quadrados para a residência e 66,00 metros quadrados para a piscina), em terreno de 1.100,00 metros quadrados.');
+  ok(m?.areaPrivativaM2 === 710.43, `usa a área da residência, não a soma com a piscina (veio ${m?.areaPrivativaM2})`);
+  const n = extrairMatriculaTexto('Apartamento nº 52 com área privativa de 87,50 m², área comum de 40,10 m² e fração ideal de 0,0123 no terreno do edifício residencial.');
+  ok(n?.areaPrivativaM2 === 87.5, 'área privativa comum continua igual');
 }
 
 if (falhas) { console.error(`\n✗ ${falhas} falha(s)`); process.exit(1); }
