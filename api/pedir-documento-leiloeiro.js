@@ -237,7 +237,7 @@ export default async function handler(req) {
   await auditar({
     imovel_id: imovelId, user_id: user.id, fonte: imovel.fonte || null,
     destinatario_email: contato.email, itens_pedidos: itensTexto, texto_enviado: textoFinal,
-    resend_id: r.ok ? (r.id || null) : null, status: r.ok ? 'enviado' : 'falha',
+    resend_id: r.ok ? (r.id || null) : null, status: r.ok ? 'enviado' : r.enfileirado ? 'represado' : 'falha', // 30/11 (#413): represado pela cota do Resend não é falha
     resposta_token: (r.ok || r.enfileirado) ? respostaToken : null, // represado sai depois com o MESMO reply-to
     chamado_id: pedidoRecente?.chamado_id || null, // reenvio confirmado: fica no mesmo chamado do lote
   });
@@ -246,6 +246,9 @@ export default async function handler(req) {
   // bounce permanente/reclamação. A decisão está certa — reenviar não chegaria —, mas a mensagem
   // precisa dizer o que fazer: trocar o endereço, não tentar de novo.
   if (!r.ok && r.suprimido) { const sugestoes = await contatosAlternativos([contato.email]); return json({ error: mensagemBloqueio(sugestoes), motivo: 'destinatario_suprimido', sugestoes, texto: textoFinal }, 422); }
+  // 30/11 (#413, forma 5): cota diária do Resend cheia ENFILEIRA o e-mail (sai no dia seguinte, mesmo reply-to). Era
+  // respondido como 502 e gravado 'falha' — em 20/11 o leiloeiro recebeu e respondeu um pedido que a tela deu como erro.
+  if (!r.ok && r.enfileirado) return json({ ok: true, represado: true, destinatario: contato.email, aviso: 'A cota diária de e-mails acabou; o pedido sai automaticamente amanhã.' });
   if (!r.ok) return json({ error: 'Não foi possível enviar o e-mail agora: ' + (r.error || 'falha desconhecida'), texto: textoFinal, linkLote: linkLote || null }, 502);
 
   return json({ ok: true, destinatario: contato.email });

@@ -23,8 +23,17 @@ export default async function handler(req) {
   const listaRes = await fetch('https://api.daily.co/v1/webhooks', {
     headers: { Authorization: `Bearer ${DAILY_KEY}` },
   });
+  // 30/11 (#458): erro de leitura virava lista vazia e criava duplicata; e QUALQUER url com "daily-webhook" contava
+  // como registrado — inclusive uma antiga no domínio sem www (308, que o Daily não segue). Agora: lista ilegível é
+  // erro, e só a URL EXATA conta. Divergente é apagada e recriada.
+  if (!listaRes.ok) return new Response(JSON.stringify({ error: `Daily não listou os webhooks (HTTP ${listaRes.status})` }), { status: 502 });
   const lista = await listaRes.json();
-  const jaExiste = (lista?.data || []).some(w => w.url?.includes('daily-webhook'));
+  const alvo = `${BASE_URL}/api/daily-webhook`;
+  const jaExiste = (lista?.data || []).some(w => w.url === alvo);
+  for (const w of (lista?.data || []).filter(w => w.url?.includes('daily-webhook') && w.url !== alvo)) {
+    const del = await fetch(`https://api.daily.co/v1/webhooks/${encodeURIComponent(w.uuid || w.id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${DAILY_KEY}` } });
+    console.log(`[setup-daily-webhook] webhook antigo ${w.url} removido: HTTP ${del.status}`);
+  }
 
   if (jaExiste) {
     return new Response(JSON.stringify({ ok: true, msg: 'Webhook já registrado', webhooks: lista.data }), {

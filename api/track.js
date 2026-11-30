@@ -49,7 +49,9 @@ const KEY = process.env.SUPABASE_SERVICE_KEY;
 // × "chegou no anual ao checkout" (antes o ciclo se perdia no caminho do login e nada registrava).
 // `onboarding_cta` (25/10): cadastrado recente levado ao "Analisar grátis" (ImovelDetalhe.jsx). Só LOGADO —
 // fica fora de TIPOS_ANON de propósito (sem conta não há onboarding).
-const TIPOS = new Set(['pageview', 'click', 'submit', 'change', 'api_erro', 'api_vazio', 'api_falha_rede', 'pdf_gerado', 'pdf_falha', 'geracao_recuperada', 'limite_sessao', 'erro_ui', 'analise_estado', 'analise_gerar', 'analise_bloqueio', 'origem_lote', 'sessao_expirada', 'lp_secao', 'lp_cta', 'lp_vitrine_ausente', 'checkout_aberto', 'onboarding_cta']);
+const TIPOS = new Set(['pageview', 'click', 'submit', 'change', 'api_erro', 'api_vazio', 'api_falha_rede', 'pdf_gerado', 'pdf_falha', 'geracao_recuperada', 'limite_sessao', 'erro_ui', 'analise_estado', 'analise_gerar', 'analise_bloqueio', 'origem_lote', 'sessao_expirada', 'lp_secao', 'lp_cta', 'lp_vitrine_ausente', 'checkout_aberto', 'onboarding_cta', 'comando_repetido']);
+// `comando_repetido` (30/11, #392): apiCall.js registra o pedido repetido que a trava de comando único barrou. Faltava
+// aqui e o filtro descartava todos — o "zero" do painel era falha, não ausência de clique duplo.
 
 // Defesa em profundidade: NUNCA persistir token/segredo no log de atividade, mesmo que um cliente
 // antigo/adulterado mande (ex.: #access_token=... do fluxo implícito, ou um JWT eyJ...). Redige.

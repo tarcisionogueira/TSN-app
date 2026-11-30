@@ -3528,7 +3528,15 @@ async function salvarVeiculos(registros, rotulo) {
     console.log(`  ⚠️ veiculos_leilao upsert falhou (${bloco.length} linhas): ${String(error.message).slice(0, 150)}`);
     return 0;
   };
-  for (let i = 0; i < aptos.length; i += 50) salvos += await gravar(aptos.slice(i, i + 50));
+  // UPSERT POR FORMATO DE LINHA (30/11, #290 — mesmo conserto do motor em 13/10). Em lote, o supabase-js manda a
+  // UNIÃO das chaves e completa com NULL a que falta: linha sem `anexos` apagava o anexo lido numa rodada anterior.
+  // Veículos SUPERBID com anexo caíram de ~15% para 0 nos criados desde 23/11. Agrupar pelas chaves faz cada linha
+  // mandar só o que trouxe.
+  const formatos = new Map();
+  for (const r of aptos) { const k = Object.keys(r).sort().join(','); if (!formatos.has(k)) formatos.set(k, []); formatos.get(k).push(r); }
+  for (const grupo of formatos.values()) {
+    for (let i = 0; i < grupo.length; i += 50) salvos += await gravar(grupo.slice(i, i + 50));
+  }
   console.log(`    ${nome}: ${salvos} salvos em veiculos_leilao`);
   await saudeVeiculos(fonteV, Object.assign(aptos, { coletaParcial: registros.coletaParcial }), { gravados: salvos });
   if (registros.coletaParcial) console.log(`  🛑 ${nome}: coleta parcial (${String(registros.coletaParcial).slice(0, 160)}) — sumidos não desligados`);
