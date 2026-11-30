@@ -804,6 +804,14 @@ export async function extratoEdital(imovelId, { deadline } = {}) {
       const blocoLote = isolarBlocoDoLote(txt, { valorMinimo: im.valor_minimo, valorAvaliacao: im.valor_avaliacao });
       const txtLote = blocoLote || txt;
       cond = extrairCondicoes(txtLote);
+      // BLOCO DO LOTE SEM CLÁUSULA (30/11, edital Banco Inter/Franco, 4 lotes num PDF): o anexo do lote traz endereço,
+      // matrícula e valor; forma de pagamento e sessão são GERAIS, no corpo. `cond` nulo no bloco descartava o edital
+      // INTEIRO — e o leitor caía nas "Condições Gerais" do site (sem o financiamento 30% + 240x). As condições gerais
+      // valem; praças e avaliação do corpo NÃO (seriam de outro lote).
+      if (!cond && blocoLote) {
+        const geral = extrairCondicoes(txt);
+        if (geral?.formaPagamento) cond = { ...geral, pracas: [], avaliacao: 0 };
+      }
       if (!cond) continue;
       // Datas do ATO (início/encerramento) direto do texto — só têm valor quando as
       // praças não trouxeram data; vão à parte, sem interferir no que já existia.

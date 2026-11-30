@@ -137,11 +137,15 @@ export function extrairPagamentoTexto(texto) {
   // 'financiado' e projetou 5% de sinal + 360 parcelas num leilão que exige o preço TODO em 24 h. Cada menção agora é
   // lida com o trecho anterior da MESMA frase: negada → false (proibido), afirmada → true, ausente → null (não sei).
   const NEG = /(?:\bn[ãa]o\b|\bnem\b|vedad[oa]s?|proibid[oa]s?|\bsem\b|inadmitid|n[ãa]o\s+se\s+admite)[^.;]{0,45}$/i;
+  // Negação DEPOIS da palavra (30/11, edital Banco Inter/Franco): "A utilização de FGTS, carta de crédito ou consórcio
+  // para IMÓVEL com status de ocupado não é permitida." — a frase só nega no fim, e virava `fgts: true`.
+  const NEG_DEPOIS = /^[^.;]{0,110}?\bn[ãa]o\s+(?:[ée]\s+|s[ãa]o\s+|ser[áa]\s+)?(?:permitid|aceit|admitid)/i;
   const mencao = (re) => {
     let algum = false;
     for (const m of t.matchAll(re)) {
       const antes = t.slice(Math.max(0, m.index - 60), m.index);
-      if (!NEG.test(antes)) return true;
+      const depois = t.slice(m.index + m[0].length, m.index + m[0].length + 160);
+      if (!NEG.test(antes) && !NEG_DEPOIS.test(depois)) return true;
       algum = true;
     }
     return algum ? false : null;
@@ -167,6 +171,8 @@ export function extrairPagamentoTexto(texto) {
              || t.match(/parcelad[oa]\s+em\s+at[ée]\s+(\d{1,3})\s*(?:\([^)]{0,20}\)\s*)?(?:parcelas|meses|vezes|x)\b/i)
              // Faixa (15/11, SUPERBID/Banco Inter): "Saldo de 24 a 240 parcelas mensais" — vale o teto da faixa.
              || t.match(/\bde\s+\d{1,3}\s+a\s+(\d{1,3})\s+parcelas\b/i)
+             // Mesma faixa em TABELA, sem o "de" (30/11, edital Banco Inter/Franco): "30% 24 a 240 PARCELAS MENSAIS".
+             || t.match(/\b\d{1,3}\s+a\s+(\d{2,3})\s+parcelas\b/i)
              // 24/11 (TRT4, Provimento GP.GCR 05/2025 — apto 601 André Puente): "saldo em, no máximo, 30 (trinta) parcelas
              // mensais". Nenhuma redação acima casava; o relatório saiu "à vista, sem parcela" com o edital oferecendo 30x.
              || t.match(/(?:saldo|restante|remanescente)[^.;]{0,40}?(?:no\s+m[áa]ximo|at[ée])[,\s]+(\d{1,3})\s*(?:\([^)]{0,20}\)\s*)?(?:parcelas|presta[çc][õo]es|meses)\b/i)
@@ -187,6 +193,8 @@ export function extrairPagamentoTexto(texto) {
     sinalPct: pct(/(?:sinal|entrada)\s+(?:de\s+|m[íi]nim[oa]\s+de\s+|a\s+partir\s+de\s+)?(\d{1,2}(?:,\d{1,2})?)\s*%/i)
       ?? pct(/(?:sinal|entrada)\s+de,?\s+no\s+m[íi]nimo,?\s+(\d{1,2}(?:,\d{1,2})?)\s*%/i)
       ?? pct(/(\d{1,2}(?:,\d{1,2})?)\s*%\s+(?:de|a\s+t[íi]tulo\s+de)\s+(?:sinal|entrada)\b/i)
+      // Cabeçalho de TABELA (30/11, edital Banco Inter/Franco): "SINAL MÍNIMO Nº DE PARCELAS MENSAIS TAXA … 30% 24 a 240".
+      ?? pct(/(?:sinal|entrada)\s+m[íi]nim[oa][^%]{0,120}?(\d{1,2}(?:,\d{1,2})?)\s*%/i)
       // "deverá pagar 25% do valor do lance à vista e o restante parcelado" (art. 895) — a entrada do parcelamento.
       // 24/11 (JE Leilões, Maringá): "25% (vinte e cinco por cento) do valor do lance à vista" — o número por extenso
       // entre parênteses deixava a entrada nula num edital que a declara.
@@ -209,7 +217,7 @@ export function extrairPagamentoTexto(texto) {
     // agente financeiro" (Banco Inter/SUPERBID) não eram reconhecidos.
     // Cada menção positiva passa pela guarda de negação próxima (40 caracteres antes): "não será aceito pagamento
     // parcelado ou financiado" não é financiável.
-    financiavel: [...t.matchAll(/financiamento\s+(?:habitacional|banc[áa]rio|imobili[áa]rio)|aceita\s+financiamento|pode\s+ser\s+financiad|financiad[oa]\s+diretamente\s+com|com\s+financiamento\s+junto|ou\s+financiad[oa]\b/gi)]
+    financiavel: [...t.matchAll(/financiamento\s+(?:habitacional|banc[áa]rio|imobili[áa]rio)|aceita\s+financiamento|pode\s+ser\s+financiad|financiad[oa]\s+diretamente\s+com|com\s+financiamento\s+junto|ou\s+financiad[oa]\b|financiad[oa]\s+pel[oa]\s+(?:vendedor|comitente|credor|banco)|op[çc][ãa]o\s+de\s+financiamento/gi)]
       .some((m) => !/n[ãa]o|vedad|proibid|sem\s+direito/i.test(t.slice(Math.max(0, m.index - 40), m.index))) ? true
       : (/n[ãa]o\s+(?:temos|h[áa]|ha|aceita|aceitamos|ser[áa]\s+aceito|[ée]\s+permitido|[ée]\s+aceito)\s+(?:o\s+)?financiamento|sem\s+financiamento|vedad[oa]\s+o\s+financiamento/i.test(t) ? false : null),
     fgts: mencao(/\bfgts\b/gi),

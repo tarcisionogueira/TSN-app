@@ -40,5 +40,22 @@ console.log('ANÚNCIO INVENTADO (ids em escadinha)');
   ok(urlsEmSequencia([inventados[0], inventados[1]]).size === 0, 'dois ids vizinhos sozinhos não bastam (mínimo 3)');
 }
 
+console.log('EDITAL DE BANCO COM FINANCIAMENTO EM TABELA (Banco Inter/Franco, 30/11)');
+{
+  const { extrairPagamentoTexto } = await import('../../api/_doc-extracao.js');
+  const p = extrairPagamentoTexto(`7.1. O IMÓVEL está sendo ofertado para pagamento, a critério do ARREMATANTE, nas seguintes modalidades:
+    (i) à vista; (ii) financiado pelo VENDEDOR; ou (iii) financiado por outra instituição financeira.
+    b) Pagamento financiado pelo VENDEDOR: aplicável ao IMÓVEL vendido com status de ocupado ou desocupado:
+    OPÇÃO DE FINANCIAMENTO COM ALIENAÇÃO FIDUCIÁRIA SINAL MÍNIMO Nº DE PARCELAS MENSAIS TAXA DE JUROS / CORREÇÃO MONETÁRIA
+    30% 24 a 240 PARCELAS MENSAIS 10,47% a.a. + IPCA, sujeita à análise de crédito.
+    7.2. A utilização de FGTS, carta de crédito ou consórcio para IMÓVEL com status de ocupado não é permitida.`);
+  ok(p?.parcelas === 240, `24 a 240 parcelas em tabela → 240 (veio ${p?.parcelas})`);
+  ok(p?.sinalPct === 30, `"SINAL MÍNIMO … 30%" → 30 (veio ${p?.sinalPct})`);
+  ok(p?.financiavel === true, `"financiado pelo VENDEDOR" é financiável (veio ${p?.financiavel})`);
+  ok(p?.fgts === false, `"FGTS … não é permitida" (negação no fim da frase) → false (veio ${p?.fgts})`);
+  const q = extrairPagamentoTexto('Pagamento à vista ou com uso do FGTS, conforme regras da Caixa, sem restrição de uso para o arrematante.');
+  ok(q?.fgts === true, 'FGTS afirmado continua true');
+}
+
 if (falhas) { console.error(`\n✗ ${falhas} falha(s)`); process.exit(1); }
 console.log('\n✓ todos os casos passaram');

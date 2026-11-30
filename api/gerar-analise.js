@@ -2662,6 +2662,22 @@ export default async function handler(req, res) {
     if (reusoValido) {
       mercado = { ...recente.mercado, reaproveitado: true, pesquisaEm: recente.em };
       reaproveitado = true;
+      // O DESCARTE POR OUTLIER NÃO É HERANÇA (30/11, #543). A pesquisa gravada já sai PODADA: o que a régua da geração
+      // anterior chamou de "discrepante" sumia dos níveis e o reúso nunca mais o via — corrigida a régua (âncora no
+      // condomínio), a regeração seguia sem as casas do condomínio e com o valor errado. Outlier é JULGAMENTO, refeito a
+      // cada geração: volta para o nível pela distância e passa de novo pelo filtro vigente. (Link morto, anúncio
+      // inventado, outra cidade e o próprio leilão continuam fora — esses são fato, não régua.)
+      try {
+        const voltam = (Array.isArray(mercado.amostrasDescartadas) ? mercado.amostrasDescartadas : [])
+          .filter((d) => d?.motivo === 'outlier' && Number(d.valor) > 0 && Number(d.m2) > 0);
+        for (const d of voltam) {
+          const km = Number(d.distanciaKm);
+          const k = Number.isFinite(km) && km <= 0.25 ? 'nivel1' : Number.isFinite(km) && km <= 1 ? 'nivel2' : 'nivel3';
+          const { motivo, ...amostra } = d;
+          mercado[k] = { ...(mercado[k] || {}), vendas: [...(mercado[k]?.vendas || []), { ...amostra, valorM2: Math.round(d.valor / d.m2) }] };
+        }
+        if (voltam.length) console.log('[gerar-analise] reúso: outliers da geração anterior reavaliados', JSON.stringify({ imovel: String(imovelId), n: voltam.length }));
+      } catch (e) { console.error('[gerar-analise] reúso: outliers não reavaliados:', e?.message || e); }
       // Reaproveitou pesquisa recente: as duas etapas de busca já estão "prontas" (vieram do cache).
       const nReuso = (vendasDe(mercado).length + locacoesDe(mercado).length) || null;
       prog.comparaveis = { status: 'concluido', n: nReuso };
@@ -3711,14 +3727,20 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
           // 200 descartes engordaria a linha sem informar mais nada. O TOTAL por motivo já vai
           // no `baseCalculo`, que é o número que importa.
           mercado.amostrasDescartadas = avalPond.descartadas.slice(0, 40)
-            .map(d => ({ fonte: d.fonte, valor: d.valor, m2: d.m2, distanciaKm: d.distanciaKm, motivo: d._motivo }));
+            // url/data/condomínio/endereço (30/11, #543): o reúso devolve o outlier à conta e precisa da amostra inteira.
+            .map(d => ({ fonte: d.fonte, valor: d.valor, m2: d.m2, distanciaKm: d.distanciaKm, motivo: d._motivo,
+              ...(d.url ? { url: d.url } : {}), ...(d.data ? { data: d.data } : {}),
+              ...(d.condominio ? { condominio: d.condominio } : {}), ...(d.endereco ? { endereco: d.endereco } : {}) }));
           mercado.raioAmpliado = !!avalPond.ampliado;
           mercado.baseFina = !!avalPond.baseFina;
         } else if (mercado && avalPond.descartadas.length) {
           // Nenhuma amostra sobreviveu (ex.: todas de outra cidade). O número da IA continua, mas o motivo e
           // os descartes ficam gravados — e `baseLocal.suficiente=false` segura o selo da tela.
           mercado.amostrasDescartadas = avalPond.descartadas.slice(0, 40)
-            .map(d => ({ fonte: d.fonte, valor: d.valor, m2: d.m2, distanciaKm: d.distanciaKm, motivo: d._motivo }));
+            // url/data/condomínio/endereço (30/11, #543): o reúso devolve o outlier à conta e precisa da amostra inteira.
+            .map(d => ({ fonte: d.fonte, valor: d.valor, m2: d.m2, distanciaKm: d.distanciaKm, motivo: d._motivo,
+              ...(d.url ? { url: d.url } : {}), ...(d.data ? { data: d.data } : {}),
+              ...(d.condominio ? { condominio: d.condominio } : {}), ...(d.endereco ? { endereco: d.endereco } : {}) }));
           mercado.valorPonderado = { aplicado: false, amostras: 0, motivo: 'nenhum comparável local válido' };
           mercado.baseFina = true;
           // O que não sustenta a conta não aparece como comparável; o motivo fica em amostrasDescartadas.
