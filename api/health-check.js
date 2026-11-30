@@ -436,30 +436,6 @@ async function handler(req) {
     return { status: 'aviso', detalhe: `${linhas.length} fonte(s) — saíram do site (link morto) OU a coleta trouxe menos do que o site tem; conferir um lote de cada: ${linhas.slice(0, 5).map(linha).join(' | ')}${linhas.length > 5 ? ` … +${linhas.length - 5}` : ''}` };
   }));
 
-  // RUNNER DE CASA PARADO (30/11, #536, dono: "ligar alerta"). Em 25–28/11 o PC ficou desligado e as fontes que só
-  // respondem a IP residencial pararam por dias sem ninguém saber — a reserva paga do GitHub só entra com 7 dias.
-  // `runner_residencial_completa` é carimbado só no FIM de uma rodada inteira (PC); o celular roda parcial e não o
-  // carimba, então ele aparece no detalhe (última rodada, qualquer origem) mas não "salva" o alerta: com o PC parado,
-  // Hasta, PW, Vendas Gov e o radar ficam sem coleta. > 30 h = aviso; > 72 h = erro.
-  itens.push(await check('Captura — runner de casa (PC/celular) sem rodada completa', async () => {
-    const r = await sb('sistema_heartbeat?chave=in.(runner_residencial_completa,runner_residencial_rodada)&select=chave,ultimo_em,detalhe');
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const linhas = await r.json();
-    if (!Array.isArray(linhas)) throw new Error('retorno inesperado');
-    const de = (k) => linhas.find((l) => l.chave === k);
-    const completa = de('runner_residencial_completa');
-    const ultima = de('runner_residencial_rodada');
-    if (!completa?.ultimo_em) return { status: 'erro', detalhe: 'Nenhuma rodada completa do runner de casa registrada (sistema_heartbeat.runner_residencial_completa vazio).' };
-    const horas = Math.round((Date.now() - Date.parse(completa.ultimo_em)) / 3_600_000);
-    const origem = String(ultima?.detalhe || '').match(/origem=(\S+)/)?.[1] || '?';
-    const ultimaTxt = ultima?.ultimo_em ? ` Última rodada iniciada: ${new Date(ultima.ultimo_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} (origem ${origem}).` : '';
-    if (horas <= 30) return { status: 'ok', detalhe: `Última rodada completa há ${horas} h.${ultimaTxt}` };
-    return {
-      status: horas > 72 ? 'erro' : 'aviso',
-      detalhe: `Runner de casa sem rodada COMPLETA há ${horas} h — PC desligado/suspenso ou WSL fechado? Fontes só de IP residencial (Hasta, PW, Vendas Gov, radar) estão sem coleta; o celular cobre só Gestão/RJ/PECINI/Sublime.${ultimaTxt} Ligar o PC resolve: o recuperador roda sozinho em até 30 min.`,
-    };
-  }));
-
   // COFRE DO LEILOEIRO (26/10): o leiloeiro (nome, link, edital, matrícula) é do plano pago — no BANCO, não só na
   // tela. public.leiloeiro_vaza_para_anon() lê o catálogo (grant de anon/authenticated na tabela e nas colunas que a
   // view mascara), a view imoveis_leilao_mascarado no papel anon e os relatórios de quem não paga. É o que transforma
@@ -838,7 +814,7 @@ async function handler(req) {
     if (horas <= 30) return { status: 'ok', detalhe: `Última rodada completa há ${Math.round(horas)} h (${quando}, máquina ${host}).` };
     return {
       status: horas > 72 ? 'erro' : 'aviso',
-      detalhe: `O runner de casa não completa uma rodada há ${Math.round(horas)} h (última: ${quando}, máquina ${host}). Ligue o computador/celular de casa — as fontes que só abrem de IP residencial estão paradas; a reserva paga cobre só depois de 2 dias.`,
+      detalhe: `O runner de casa não completa uma rodada há ${Math.round(horas)} h (última: ${quando}, máquina ${host}). Ligue o computador de casa — Hasta, PW, Vendas Gov e o radar só rodam nele; o celular (rodada parcial, não carimba "completa") cobre só Gestão/RJ/PECINI/Sublime. A reserva paga cobre depois de 2 dias.`,
     };
   }));
 
