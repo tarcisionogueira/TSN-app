@@ -42,6 +42,7 @@ import { aplicarCondicoesEdital, pagamentoNaoConfirmado, AVISO_PAGAMENTO_NAO_CON
 import { fraseTerrenoExcedente } from '../lib/terreno-excedente';
 import { vereditoMercadologico, fraseOrigemAmostras } from '../lib/veredito-mercadologico';
 import { soAceitaAVista } from '../data/pagamento.js';
+import { VAZIO } from '../lib/viabilidade-vazio.js';
 import { dataBrParaIso } from '../../api/_data-br.js';
 import { definirTrabalhoNaoSalvo } from '../utils/swAtualizacao';
 import EnviarEmailCasoLote from '../components/EnviarEmailCasoLote';
@@ -54,24 +55,7 @@ const OCUP_LABEL_A = {
   posseiro: 'Ocupado por posseiro', comodato: 'Ocupado (comodato)', invasao: 'Ocupado (invasão)',
 };
 
-const VAZIO = {
-  id: '', nome: '', tipo: 'apartamento', endereco: '', cidade: '', estado: '', cep: '',
-  nomeCondominio: '', objetivoCompra: 'investimento', status: 'analise', origem: 'extrajudicial',
-  somenteAVista: false, tabelaAmortizacao: 'sac', leiloeiro: '', dataLeilao: '',
-  // DE ONDE VIERAM AS CONDIÇÕES DE PAGAMENTO (31/08). 'edital' e 'edital_veda' = lidas no
-  // documento daquele leilão; 'padrao_legal' = piso do art. 895 aplicado por ser judicial, sem
-  // leitura; '' = default do sistema. As condições MUDAM de edital para edital, então dizer o
-  // número sem dizer a procedência é oferecer uma premissa com cara de fato apurado.
-  origemCondicoesPagamento: '',
-  taxaLeiloeiroPercentual: 5, honorariosPercentual: 10, taxaAdministrativaPercentual: 0, despesasAdministrativas: 0,
-  descontoAVistaPercentual: 0,
-  valorAvaliacao: 0, valorArrematacao: 0,
-  areaM2: 0, areaTerrenoM2: 0, valorMercado: 0, valorLocacao: 0,
-  manutencaoEstimada: 0, prazoReformaMeses: 3, debitosAssumidos: 0,
-  iptuMensal: 0, condominioMensal: 0, itbiPercentual: 5,
-  laudemio: 0, foreiro: 0, sinalPercentual: 5, prazoMeses: 360, // padrao-ok: formulário VAZIO — origemCondicoesPagamento vazia marca como premissa (aviso no cartão)
-  cetAnual: 12, prazoVendaMeses: 12, observacoes: '', riscos: [], lancamentos: [], // padrao-ok: formulário VAZIO — idem
-};
+// VAZIO mora em src/lib/viabilidade-vazio.js (30/11): o relatório sem clique (api/relatorio-fila-cron.js) usa o mesmo.
 
 // LINK DA AMOSTRA (15/11, arena — Fase 3): a amostra mostrava só o nome do portal; com o link (só http/https), o cliente
 // confere o anúncio. Mesmo critério do PDF (src/components/RelatorioPDF.jsx).

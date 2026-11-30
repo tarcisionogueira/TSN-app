@@ -399,6 +399,10 @@
       "schedule": "0 */6 * * *"
     },
     {
+      "path": "/api/relatorio-fila-cron",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/regenerar-relatorios-cron?so=qualidade",
       "schedule": "*/30 * * * *"
     },

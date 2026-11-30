@@ -1,0 +1,104 @@
+export const config = { runtime: 'nodejs', maxDuration: 300 };
+/**
+ * /api/relatorio-fila-cron — RELATÓRIO SEM CLIQUE (30/11, pedido do dono: "trabalhar sem o PC ligado").
+ *
+ * Consome `relatorio_pedidos` (um por execução, a cada 5 min): mercadológico, documental ou os dois, para um lote do
+ * acervo, gravado em nome de `para_user_id`. A cota é a de quem recebe, exatamente como na tela (admin é ilimitado) —
+para gerar para um cliente sem consumir a cota dele, peça em nome de um admin e atribua depois.
+ * Chama os MESMOS geradores da tela (/api/gerar-analise e /api/gerar-documental) com o CRON_SECRET, que nunca sai do
+ * servidor: quem pede (uma sessão do Claude na nuvem, o celular) só escreve uma linha na fila.
+ *
+ * O formulário enviado ao gerador é o mesmo que a tela montaria ao abrir o lote (src/lib/viabilidade-vazio.js —
+ * `sementeDoLote` espelha o `sementeDoImovel` da Analise.jsx; métricas e teto pelas mesmas funções de cálculo).
+ *
+ * Só carimba 'concluido' com PROVA: a linha do relatório tem de existir com status 'concluida' depois da chamada.
+ * Resposta 200 sem relatório gravado é falha (forma nº 1 do CLAUDE.md), não sucesso.
+ */
+import { isCronAuthorized } from './_auth.js';
+import { sementeDoLote } from '../src/lib/viabilidade-vazio.js';
+import { calcularMetricasCenario, calcularTetoLance } from '../src/utils/calculos.js';
+
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+const CRON_SECRET = process.env.CRON_SECRET;
+const BASE = (process.env.APP_BASE_URL || 'https://bidprobrasil.com.br').replace('://bidprobrasil.com.br', '://www.bidprobrasil.com.br');
+
+const sb = (path, opts = {}) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+  ...opts, headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json', ...(opts.headers || {}) },
+});
+
+async function lerLinha(path) {
+  const r = await sb(path);
+  if (!r.ok) throw new Error(`${path.split('?')[0]} HTTP ${r.status}`);
+  return (await r.json())[0] || null;
+}
+
+// O relatório existe e está concluído, gerado DEPOIS do início deste pedido?
+async function provar(tabela, imovelId, userId, desde) {
+  const row = await lerLinha(`${tabela}?imovel_id=eq.${imovelId}&user_id=eq.${userId}&select=status,updated_at&limit=1`);
+  return !!row && row.status === 'concluida' && Date.parse(row.updated_at) >= Date.parse(desde) - 5000;
+}
+
+async function chamar(endpoint, corpo) {
+  const r = await fetch(`${BASE}/api/${endpoint}`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-cron-secret': CRON_SECRET }, body: JSON.stringify(corpo),
+    signal: AbortSignal.timeout(285000) });
+  const j = await r.json().catch(() => null);
+  return { http: r.status, erro: j?.error || null };
+}
+
+function entradaMercado(row) {
+  const d = sementeDoLote(row);
+  const aVista = !!d.somenteAVista;
+  const META = d.objetivoCompra === 'uso_proprio' ? 0 : 30;   // mesma régua da tela (Analise.jsx)
+  return {
+    mercadoInputs: { endereco: d.endereco || d.cidade, tipoImovel: d.tipo, areaM2: d.areaM2, areaTerrenoM2: d.areaTerrenoM2 || 0,
+      cidade: d.cidade, estado: d.estado, nomeCondominio: row.nomecondominio || '' },
+    parecerInputs: { d, metricas: calcularMetricasCenario(d, d.valorArrematacao || 0, aVista),
+      teto: calcularTetoLance(d, aVista, META, d.valorMercado || 0), cenario: aVista ? 'À Vista' : 'Alavancado', cenarioEscolhido: null },
+  };
+}
+
+export default async function handler(req, res) {
+  if (!isCronAuthorized(req)) { res.status(401).json({ error: 'não autorizado' }); return; }
+  if (!SUPABASE_URL || !SERVICE_KEY || !CRON_SECRET) { res.status(500).json({ error: 'env ausente' }); return; }
+  const rp = await sb('rpc/relatorio_pedido_pegar', { method: 'POST', body: '{}' });
+  if (!rp.ok) { res.status(500).json({ error: `fila ilegível HTTP ${rp.status}` }); return; }
+  const [pedido] = await rp.json();
+  if (!pedido) { res.status(200).json({ ok: true, fila: 'vazia' }); return; }
+
+  const desfecho = async (status, campos) => {
+    const r = await sb(`relatorio_pedidos?id=eq.${pedido.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ status, concluido_em: new Date().toISOString(), ...campos }) });
+    if (!r.ok || !(await r.json().catch(() => [])).length) console.error('[relatorio-fila] desfecho não gravou', pedido.id, r.status);
+  };
+
+  const resultado = {};
+  try {
+    const row = await lerLinha(`imoveis_leilao?id=eq.${pedido.imovel_id}&select=id,titulo,tipo,endereco,cidade,estado,area_m2,valor_minimo,valor_minimo_2,valor_avaliacao,data_leilao,data_leilao_2,modalidade,leiloeiro,ocupacao,forma_pagamento,doc_fatos,nomecondominio,fonte&limit=1`);
+    if (!row) throw new Error('lote não está no acervo');
+    const meta = { imovelId: row.id, paraUserId: pedido.para_user_id, titulo: row.titulo || 'Imóvel', cidade: row.cidade, estado: row.estado,
+      imovel: { id: row.id, titulo: row.titulo, cidade: row.cidade, estado: row.estado, tipo: row.tipo, fonte: row.fonte,
+        valorMinimo: Number(row.valor_minimo) || 0, valorAvaliacao: Number(row.valor_avaliacao) || 0, dataLeilao: row.data_leilao,
+        modalidade: row.modalidade, leiloeiro: row.leiloeiro } };
+    const inicio = new Date().toISOString();
+    if (pedido.tipo === 'mercado' || pedido.tipo === 'ambos') {
+      const r = await chamar('gerar-analise', { ...meta, ...entradaMercado(row) });
+      resultado.mercado = { ...r, gravado: await provar('analises_mercado', row.id, pedido.para_user_id, inicio) };
+      if (!resultado.mercado.gravado) throw new Error(`mercadológico não gravou (HTTP ${r.http}${r.erro ? `: ${r.erro}` : ''})`);
+    }
+    if (pedido.tipo === 'documental' || pedido.tipo === 'ambos') {
+      const r = await chamar('gerar-documental', meta);
+      resultado.documental = { ...r, gravado: await provar('analises_documental', row.id, pedido.para_user_id, inicio) };
+      if (!resultado.documental.gravado) throw new Error(`documental não gravou (HTTP ${r.http}${r.erro ? `: ${r.erro}` : ''})`);
+    }
+    await desfecho('concluido', { resultado, erro: null });
+    res.status(200).json({ ok: true, pedido: pedido.id, resultado });
+  } catch (e) {
+    const msg = String(e?.message || e).slice(0, 500);
+    console.error('[relatorio-fila]', pedido.id, msg);
+    // Até 3 tentativas (a RPC não devolve o pedido depois disso): volta a 'pendente' enquanto houver tentativa.
+    await desfecho(pedido.tentativas >= 3 ? 'falha' : 'pendente', { resultado, erro: msg, ...(pedido.tentativas >= 3 ? {} : { concluido_em: null }) });
+    res.status(200).json({ ok: false, pedido: pedido.id, erro: msg });
+  }
+}
