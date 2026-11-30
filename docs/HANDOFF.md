@@ -40934,3 +40934,19 @@ Encerrado a pedido do dono; retomar desta lista (fonte viva: `select * from publ
   crontab 9/15/21h conferido (crond ativo). 1ª rodada 30/11 11:25: gate pulou as 4 (PC coletou), PW/VENDASGOV falharam.
   Xiaomi bloqueia `input` por adb (falta "Depuração USB (config. de segurança)") — comandos no Termux são digitados pelo
   dono; `run-as` não serve (build não depurável). Falta: Termux:Boot + Início automático da MIUI.
+
+### 30/11 (noite) — #543: relatórios de alto padrão conferidos num caso real de assessoria (compra direta pós-leilão negativo)
+Gerados mercadológico + documental de uma casa de 710 m² em condomínio de luxo e conferido campo a campo. A 1ª versão do
+mercadológico saiu R$ 9,8 mi (o imóvel foi comprado por R$ 20,5 mi em 2024); a final, R$ 26,4 mi com 0 críticos. Causas e consertos:
+- **Outlier contra a mediana da região** descartava as casas do PRÓPRIO condomínio → âncora no nível 1 (≥3 amostras; nível 1 imune).
+- **Anúncio inventado pela pesquisa** (18 com id em escadinha; 1 conferido inexistente) → `urlsEmSequencia` (api/_valor-mercado.js).
+  O filtro de link morto não pega: portal com Cloudflare dá 403 ao servidor = "incerto".
+- **Leitor de edital ignorava o edital GUARDADO** (imovel_anexos) e aceitava "Condições Gerais"; edital de vários lotes era descartado
+  quando o bloco do lote não tinha cláusula; página com rótulo fora do `<a>` e ícone SVG não casava.
+- **Pagamento em tabela** (30% / 24 a 240 / "financiado pelo VENDEDOR" / juros "10,47% a.a. + IPCA") e negação no FIM da frase
+  ("FGTS … não é permitida" virava true). Juros do edital agora entram no CET (IPCA de referência 4,5% declarado no resultado).
+- **Reúso da pesquisa herdava o descarte** da régua antiga → outlier volta à conta a cada geração.
+- **Área com piscina** ("776,43, sendo 710,43 residência e 66 piscina") → usa a edificação (regex + 2 prompts de visão).
+- **Documental**: laudêmio da União é 5% do TERRENO (DL 2.398/87 + Lei 13.465/2017), não "da transferência".
+- **Coletor Franco**: `descricao: null` + `a_vista` cravado na família DOM → lê a aba Descrição e a forma de pagamento.
+Teste: `scripts/testes/mercado-alto-padrao.mjs`. Conferência em 07/12 na pendência #543.
