@@ -26,6 +26,7 @@ import { ehFracaoIdeal, extrairAreaM2, ehForaDoAcervo } from './lib/scraper-core
 import { metricasColeta } from './_saude-fonte.mjs';
 import MUNICIPIOS from '../api/_municipios.js';
 import { inferirUF } from './lib/inferir-uf.mjs';
+import { argsNavegador } from './lib/navegador-args.mjs';
 import { cidadeDoSlugLote } from './lib/cidade-slug-lote.mjs';
 import { parseLeilaoHasta } from './lib/hastapublica-parse.mjs';
 import { urlDiretaDoDocumento } from '../api/_anexo-nome.js';
@@ -52,14 +53,15 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const BROWSER_ARGS = [
+// argsNavegador: no celular (Termux) soma os ajustes do Android; no PC/CI devolve a lista igual (lib/navegador-args.mjs).
+const BROWSER_ARGS = argsNavegador([
   '--no-sandbox',
   '--disable-setuid-sandbox',
   '--disable-dev-shm-usage',
   '--disable-gpu',
   '--disable-blink-features=AutomationControlled',
   '--window-size=1280,900',
-];
+]);
 
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 

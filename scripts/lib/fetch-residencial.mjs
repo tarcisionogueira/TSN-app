@@ -22,6 +22,7 @@
 // O que decide "não serve" é o CHAMADOR, via `valido()`: o mesmo princípio da medição — o que
 // vale é o marcador que o parser precisa, não o HTTP 200 (o desafio vem DENTRO de um 200, e o
 // back-office do GESTAO devolve stub de 1,5 kB com 200).
+import { argsNavegador } from './navegador-args.mjs';
 let _puppeteer = null;
 let _browser = null;
 
@@ -30,7 +31,7 @@ async function browser() {
   if (!_puppeteer) _puppeteer = (await import('puppeteer')).default;
   _browser = await _puppeteer.launch({
     headless: 'new',
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-blink-features=AutomationControlled'],
+    args: argsNavegador(['--no-sandbox', '--disable-setuid-sandbox', '--disable-blink-features=AutomationControlled']),
     ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}),
   });
   return _browser;

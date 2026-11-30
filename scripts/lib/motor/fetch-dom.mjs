@@ -13,6 +13,7 @@
  */
 import puppeteer from 'puppeteer';
 import { proxyIspDisponivel, proxyIspServidor, proxyIspCredenciais } from './proxy-isp.mjs';
+import { argsNavegador } from '../navegador-args.mjs';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
 
@@ -43,7 +44,7 @@ export function criarMotorDom({ esperaMs = 2500, timeoutMs = 45000, delayAntesMs
     if (!browser) {
       const args = ['--no-sandbox', '--disable-setuid-sandbox'];
       if (comProxy) args.push(`--proxy-server=${proxyIspServidor()}`);
-      browser = await puppeteer.launch({ headless: true, args });
+      browser = await puppeteer.launch({ headless: true, args: argsNavegador(args) });
     }
     return browser;
   }
