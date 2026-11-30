@@ -62,11 +62,23 @@ export const LISTA = {
   'coleta-seco': (a) => {
     const max = a.max == null ? 20 : intEntre(a.max, 1, 100);
     if (max == null) return { erro: 'args.max deve ser inteiro de 1 a 100' };
+    // 30/11 (noite): + as fontes do runner do PC candidatas a passar ao celular. Todas com o modo seco do próprio coletor
+    // (*_DRYRUN=1, que já é o padrão deles). SOLEON numa amostra de 3 tenants — o cluster inteiro leva horas.
     const SECO = {
       HASTA: { arq: 'scripts/scraper-hasta.mjs', env: { HASTA_DRYRUN: '1', HASTA_MAX_LOTES: String(max) } },
       PW: { arq: 'scripts/scraper-pecini.mjs', env: { PECINI_TENANT: 'PW', PECINI_HEADLESS: '1', PECINI_DRYRUN: '1', PECINI_MAX_LOTES: String(max) } },
+      SOLEON: { arq: 'scripts/scraper-soleon.mjs', env: { SOLEON_NO_BD: '1', SOLEON_DRYRUN: '1', SOLEON_MAX_LOTES: String(max), SOLEON_TENANTS: 'CALIL,VEGAS,LANCESE' } },
+      SOLEON_VEICULOS: { arq: 'scripts/scraper-soleon.mjs', env: { SOLEON_VEICULOS: '1', SOLEON_NO_BD: '1', SOLEON_DRYRUN: '1', SOLEON_VEIC_MAX_LOTES: String(max), SOLEON_TENANTS: 'LANCEJA' } },
+      ARNALDO: { arq: 'scripts/scraper-arnaldo.mjs', env: { ARNALDO_DRYRUN: '1' } },
+      GLOBOLEILOES: { arq: 'scripts/scraper-globo.mjs', env: { GLOBO_DRYRUN: '1' } },
+      LEJE: { arq: 'scripts/scraper-leje.mjs', env: { LEJE_DRYRUN: '1' } },
+      BAYIT: { arq: 'scripts/scraper-bayit.mjs', env: { BAYIT_NO_BD: '1', BAYIT_DRYRUN: '1' } },
+      DEGRAU_RESIDENCIAL: { arq: 'scripts/scraper-leilaoeletronico.mjs', env: { LEILAOELETRONICO_TENANTS: 'leilaonet,positivo', LEILAOELETRONICO_DRYRUN: '1' } },
+      UBERLANDIALEILOES: { arq: 'scripts/scraper-leiloar.mjs', env: { LEILOAR_DRYRUN: '1' } },
+      VLANCE: { py: 'scripts/scraper_vlance.py', env: { VLANCE_NO_BD: '1' } },   // sem --supabase = não grava
     }[String(a.fonte || '')];
-    if (!SECO) return { erro: 'args.fonte deve ser HASTA ou PW' };
+    if (!SECO) return { erro: 'args.fonte fora da lista de simulação' };
+    if (SECO.py) return { argv: ['python3', join(RAIZ, SECO.py), '--ignorar-robots'], env: SECO.env, timeoutMs: 40 * MIN };
     return { argv: ['node', join(RAIZ, SECO.arq)], env: SECO.env, timeoutMs: 40 * MIN };
   },
 
