@@ -59,7 +59,12 @@ fi
 # em 30 min) em vez de fingir uma rodada.
 _host_sb="$(printf '%s' "$VITE_SUPABASE_URL" | sed -E 's#^https?://([^/]+).*#\1#')"
 _esperou=0
-until getent hosts "$_host_sb" >/dev/null 2>&1 && getent hosts github.com >/dev/null 2>&1; do
+# Termux (celular, #536) não tem `getent`: lá a resolução é conferida pelo próprio node.
+_resolve() {
+  if command -v getent >/dev/null 2>&1; then getent hosts "$1" >/dev/null 2>&1
+  else node -e "require('dns').lookup(process.argv[1], (e) => process.exit(e ? 1 : 0))" "$1" >/dev/null 2>&1; fi
+}
+until _resolve "$_host_sb" && _resolve github.com; do
   if [ "$_esperou" -ge 600 ]; then
     echo "[$(date)] ERRO: sem DNS para $_host_sb/github.com após 10 min — saindo sem rodar (o recuperador tenta de novo)." >&2
     exit 1
@@ -118,7 +123,7 @@ _ult="$(cat "$HOME/.bidpro-runner.ultimo" 2>/dev/null || echo 0)"
 _gap_h=$(( ( $(date +%s) - _ult ) / 3600 ))
 [ "$_ult" = "0" ] && _gap_h="?"
 node scripts/runner-carimbo.mjs runner_residencial_rodada \
-  "inicio $(date -u +%FT%TZ) origem=${RUNNER_ORIGEM:-agenda} host=$(hostname) ultima_completa_ha_h=${_gap_h}${RUNNER_SO:+ parcial=$RUNNER_SO}" || true
+  "inicio $(date -u +%FT%TZ) origem=${RUNNER_ORIGEM:-agenda} host=$(hostname 2>/dev/null || echo "${HOSTNAME:-sem-nome}") ultima_completa_ha_h=${_gap_h}${RUNNER_SO:+ parcial=$RUNNER_SO}" || true
 
 # rodar <FONTE> <comando...> : só executa se o GATE liberar (2x/semana, sem overlap); conclui no sucesso.
 #
@@ -449,7 +454,7 @@ rodar HASTA env HASTA_DRYRUN=0 HASTA_MAX_LOTES=600 node scripts/scraper-hasta.mj
 if [ -z "${RUNNER_SO:-}" ]; then
   date +%s > "$HOME/.bidpro-runner.ultimo"
   node scripts/runner-carimbo.mjs runner_residencial_completa \
-    "fim $(date -u +%FT%TZ) origem=${RUNNER_ORIGEM:-agenda} host=$(hostname)" || true
+    "fim $(date -u +%FT%TZ) origem=${RUNNER_ORIGEM:-agenda} host=$(hostname 2>/dev/null || echo "${HOSTNAME:-sem-nome}")" || true
 else
   echo "[$(date)] rodada parcial (RUNNER_SO=$RUNNER_SO) — carimbo de rodada completa NÃO gravado"
 fi
