@@ -392,6 +392,37 @@ quer APURACAO_SUPERBID && { env SBID_APLICAR=1 SBID_LIMITE=1200 node scripts/apu
 quer APURACAO_ZUK && { env RESID_APLICAR=1 node scripts/apurar-e-datar-residencial.mjs \
   || echo "  (apuração ZUK / datas falhou — sem efeito no acervo; ver as linhas [apuração]/[datas] acima)"; }
 
+# ── CEF: CSV BAIXADO À MÃO (30/11, #541) ─────────────────────────────────────────────────────
+# A Caixa pôs o download da lista atrás de um antirrobô (Radware) em 29/11 — o scraper do GitHub toma 403 e até
+# daqui cai num desafio de navegador. Não contornamos o desafio: o dono baixa os arquivos no site da Caixa
+# ("Download da lista de imóveis", um por estado) e eles caem em Downloads. Aqui, todo Lista_imoveis_<UF>.csv
+# MAIS NOVO que a última importação é lido pelo scraper.js em modo pasta (CEF_CSV_DIR). Pasta: CEF_CSV_PASTA no
+# ~/.bidpro-runner.env ou, sem ela, a primeira /mnt/c/Users/*/Downloads que tiver os arquivos.
+_cef_dir="${CEF_CSV_PASTA:-}"
+if [ -z "$_cef_dir" ]; then
+  for _d in /mnt/c/Users/*/Downloads; do
+    ls "$_d"/[Ll]ista_imoveis_*.csv >/dev/null 2>&1 && { _cef_dir="$_d"; break; }
+  done
+fi
+if [ -n "$_cef_dir" ]; then
+  _cef_marca="$HOME/.bidpro-cef-csv.marca"
+  _cef_tmp="$(mktemp -d)"
+  if [ -f "$_cef_marca" ]; then
+    find "$_cef_dir" -maxdepth 1 -iname 'Lista_imoveis_*.csv' -newer "$_cef_marca" -exec cp {} "$_cef_tmp"/ \;
+  else
+    find "$_cef_dir" -maxdepth 1 -iname 'Lista_imoveis_*.csv' -mtime -3 -exec cp {} "$_cef_tmp"/ \;
+  fi
+  if ls "$_cef_tmp"/*.csv >/dev/null 2>&1; then
+    echo "[$(date)] CEF: importando $(ls "$_cef_tmp" | wc -l) CSV(s) baixados à mão de $_cef_dir"
+    if CEF_CSV_DIR="$_cef_tmp" node scripts/scraper.js; then
+      touch "$_cef_marca"
+    else
+      node scripts/runner-carimbo.mjs runner_falha_CEF "importação do CSV manual falhou" || true
+    fi
+  fi
+  rm -rf "$_cef_tmp"
+fi
+
 # ── ÚLTIMA DA FILA: HASTA (é a rodada longa) ────────────────────────────────────────────────
 # HASTA (hastaleiloes.com.br — comitente CAIXA) — SPA que só renderiza no navegador E bloqueia
 # IP de datacenter; do IP residencial o motor `dom` (Puppeteer) resolve os dois de uma vez.

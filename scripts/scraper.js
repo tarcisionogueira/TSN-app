@@ -9,6 +9,9 @@ import { createClient } from '@supabase/supabase-js';
 import { decodificarEntidades } from '../api/_texto-imovel.js';
 import { precoVendaDiretaSuperbid } from '../api/_superbid-preco.js';
 import https from 'https';
+import fs from 'fs';
+import path from 'path';
+import { pathToFileURL } from 'url';
 import http from 'http';
 import { Buffer } from 'buffer';
 
@@ -300,11 +303,25 @@ function inferirTipoCEF(m) {
   return 'imovel';
 }
 
+// CSV BAIXADO À MÃO (30/11, #541). Desde 29/11 a Caixa pôs o download atrás de um antirrobô (Radware): 403 no
+// GitHub e desafio de navegador até do IP de casa. Contornar o desafio não é caminho. O dono baixa os arquivos no
+// site da Caixa (venda-imoveis.caixa.gov.br → "Download da lista de imóveis") e o runner de casa chama este script
+// com CEF_CSV_DIR=<pasta>: cada UF é lida do arquivo Lista_imoveis_<UF>.csv da pasta, sem ir à internet.
+function arquivoCsvLocal(uf) {
+  const dir = process.env.CEF_CSV_DIR;
+  if (!dir) return null;
+  const alvo = `lista_imoveis_${uf}.csv`.toLowerCase();
+  const nome = fs.readdirSync(dir).find((n) => n.toLowerCase() === alvo);
+  return nome ? path.join(dir, nome) : null;
+}
+
 async function scraperCEFcsv(uf) {
   console.log(`  CEF CSV ${uf}...`);
   try {
+    const local = process.env.CEF_CSV_DIR ? arquivoCsvLocal(uf) : undefined;
     const url = `https://venda-imoveis.caixa.gov.br/listaweb/Lista_imoveis_${uf}.csv`;
-    const { buffer, status } = await fetchBuffer(url);
+    const { buffer, status } = local ? { buffer: fs.readFileSync(local), status: 200 } : await fetchBuffer(url);
+    if (local) console.log(`    CEF CSV ${uf}: lido do arquivo ${path.basename(local)} (${buffer.length} bytes)`);
 
     if (status !== 200) {
       console.log(`    CEF CSV ${uf}: status ${status}`);
@@ -1805,6 +1822,13 @@ async function main() {
     ? process.env.UFS.split(',').map(s => s.trim().toUpperCase()).filter(u => TODAS_UFS.includes(u))
     : TODAS_UFS);
   if (ufs.length === 0) ufs.push(...TODAS_UFS);
+  // Modo pasta (CEF_CSV_DIR): só as UFs cujo arquivo está lá. UF sem arquivo não é falha — o dono baixou só parte.
+  if (process.env.CEF_CSV_DIR) {
+    const presentes = ufs.filter((u) => arquivoCsvLocal(u));
+    if (!presentes.length) { console.error(`CEF_CSV_DIR=${process.env.CEF_CSV_DIR}: nenhum Lista_imoveis_<UF>.csv encontrado.`); process.exitCode = 1; return; }
+    console.log(`  modo pasta: ${presentes.length} UF(s) com arquivo — ${presentes.join(',')}`);
+    ufs.splice(0, ufs.length, ...presentes);
+  }
   const ufsComFalha = [];
   for (const uf of ufs) {
     const imoveis = await scraperCEFcsv(uf);
@@ -1823,7 +1847,7 @@ async function main() {
   // Alimenta os cards do dashboard e o alerta por e-mail se a coleta quebrar.
   try {
     await supabase.from('fonte_saude').insert({
-      fonte: 'CEF', total, estrategia: 'csv',
+      fonte: 'CEF', total, estrategia: process.env.CEF_CSV_DIR ? 'csv_manual' : 'csv',
       // UF que não gravou é 'falhou', mesmo com as outras 26 salvando: coleta parcial
       // carimbada como 'ok' foi o que deixou o RJ 12 dias fora sem ninguém notar.
       status: (total > 0 && !ufsComFalha.length) ? 'ok' : 'falhou',
@@ -1860,7 +1884,9 @@ async function main() {
 // (`node scripts/scraper.js`, o comando do workflow). Sem isto, IMPORTAR uma função pura
 // deste arquivo (ex.: normalizarModalidadeCEF, num teste) disparava o scraper inteiro
 // como efeito colateral do import — fetch de todas as UFs da Caixa e escrita no banco.
-if (import.meta.url === `file://${process.argv[1]}`) {
+// 30/11: `file://${argv[1]}` nunca casava no Windows (file:///C:/...) — o script saía sem fazer nada. pathToFileURL
+// monta a URL do jeito certo nos dois sistemas.
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   main().catch(err => {
     console.error('Erro fatal:', err);
     process.exit(1);
