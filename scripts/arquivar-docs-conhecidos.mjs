@@ -160,7 +160,7 @@ async function arquivarLote(im, est, hostsBloqueados) {
   const links = linksConhecidos(im);
   if (!links.length) { est.semLink++; return; }
   const { data: existentes, error } = await supabase.from('imovel_anexos')
-    .select('id, tipo, storage_path, origem_url, tamanho_kb').eq('imovel_id', im.id);
+    .select('id, tipo, storage_path, url, origem_url, tamanho_kb').eq('imovel_id', im.id);
   if (error) throw new Error(`imovel_anexos ilegível: ${error.message}`);
   const lista = existentes || [];
   const jaOrigem = new Set(lista.map((a) => a.origem_url).filter(Boolean));
@@ -211,7 +211,11 @@ async function arquivarLote(im, est, hostsBloqueados) {
       // — decidido ANTES do upload, senão o insert falha e o arquivo fica órfão (52 em 21/11).
       // Conta também a linha SEM arquivo (storage_path e url nulos — existem: 13 conflitos em 22/11
       // vieram delas): o índice único não olha o path, só (imovel_id, tipo).
-      if (TIPO_UNICO.has(tipo) && lista.some((a) => a.tipo === tipo)) tipo = 'outro';
+      // 30/11 (#526): a linha VAZIA (sem arquivo, url e origem — resto da limpeza de leilão encerrado) não conta mais:
+      // o gatilho a_anexo_libera_vaga_vazia a renomeia para <tipo>_expirado no insert e o documento real fica com o tipo
+      // certo. Contá-la aqui rebaixava a matrícula de verdade para 'outro' (caso do Marcos, 26/11).
+      const vazia = (a) => !a.storage_path && !a.url && !a.origem_url;
+      if (TIPO_UNICO.has(tipo) && lista.some((a) => a.tipo === tipo && !vazia(a))) tipo = 'outro';
     }
     const path = `casos/${im.id}/${tipo}_${hash}.${r.doc.ext}`;
     const up = await supabase.storage.from(BUCKET).upload(path, buf, { contentType: r.doc.mime, upsert: true });
