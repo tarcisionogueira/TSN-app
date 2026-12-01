@@ -54,6 +54,7 @@
  *
  * Env: BRIGHTDATA_API_TOKEN, BRIGHTDATA_ZONE, VITE_SUPABASE_URL, SUPABASE_SERVICE_KEY.
  */
+import { pracasDoFeed } from './lib/bayit-pracas.mjs';
 import './lib/env-runner.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { buscarViaBrightData, ErroBrightData } from '../api/_brightdata.js';
@@ -165,7 +166,7 @@ function parseFeed(xml) {
   const blocos = xml.match(/<listing>[\s\S]*?<\/listing>/gi) || [];
   return blocos.map((bloco) => {
     const pracas = [...bloco.matchAll(/<available_dates_price_config>([\s\S]*?)<\/available_dates_price_config>/gi)]
-      .map((m) => ({ startDate: campo(m[1], 'start_date'), rate: rateTexto(campo(m[1], 'rate')) }));
+      .map((m) => ({ startDate: campo(m[1], 'start_date'), endDate: campo(m[1], 'end_date'), rate: rateTexto(campo(m[1], 'rate')) }));
     const fotos = [...bloco.matchAll(/<image>\s*<url>([\s\S]*?)<\/url>\s*<\/image>/gi)]
       .map((m) => decodificarEntidades(m[1]).trim()).filter(Boolean);
     // <image><url>...</url></image> (foto) usa a MESMA tag <url> do lote — sem remover os
@@ -481,8 +482,7 @@ async function main() {
     const cidadeUf = suEndereco || su;
     const ratesPositivos = it.pracas.map((p) => p.rate).filter((v) => v > 0);
     const valorAval = it.price || (ratesPositivos.length ? Math.max(...ratesPositivos) : 0);
-    const valorMinimo = ratesPositivos.length ? Math.min(...ratesPositivos) : valorAval;
-    const dataLeilao = it.pracas[0]?.startDate ? it.pracas[0].startDate.slice(0, 10) : null;
+    const { valorMinimo, valorMinimo2, dataLeilao, dataLeilao2, praca1Fim, praca2Fim } = pracasDoFeed(it.pracas, valorAval);
     const temDesconto = valorAval > 0 && valorMinimo > 0 && valorMinimo <= valorAval;
 
     let row = {
@@ -512,6 +512,10 @@ async function main() {
       fotos: it.fotos.length ? it.fotos : null,
       leiloeiro: 'Portal Bayit',
       data_leilao: dataLeilao,
+      data_leilao_2: dataLeilao2,
+      valor_minimo_2: valorMinimo2,
+      praca1_fim: praca1Fim,
+      praca2_fim: praca2Fim,
       forma_pagamento: 'a_vista',
       ativo: true,
       latitude: it.lat ? Number(it.lat) : null,
@@ -577,13 +581,28 @@ async function main() {
   // continua à venda — só não foi reprocessado para economizar cota. Sem renovar `atualizado_em`,
   // desativar_imoveis_leiloeiro_stale() lia "não tocado na última coleta" como "sumiu da fonte" e
   // escondia o acervo inteiro a cada rodada (31 lotes com praça futura em 27/09).
-  const idsNoFeed = todosCandidatos.filter((it) => jaEnriquecidos.has(`bayit_${it.id}`)).map((it) => `bayit_${it.id}`);
-  for (let i = 0; i < idsNoFeed.length; i += 200) {
-    const { data: tocados, error: eToque } = await supabase.from('imoveis_leilao')
-      .update({ atualizado_em: new Date().toISOString() }).eq('fonte', 'BAYIT').in('fonte_id', idsNoFeed.slice(i, i + 200)).select('id');
-    if (eToque) console.error(`  ⚠️ não renovei "visto hoje" dos já enriquecidos: ${eToque.message}`);
-    else if (i === 0) console.log(`  ${idsNoFeed.length} já no acervo e ainda no feed — "visto hoje" renovado (${(tocados || []).length} no 1º bloco).`);
+  const jaNoFeedItens = todosCandidatos.filter((it) => jaEnriquecidos.has(`bayit_${it.id}`));
+  const idsNoFeed = jaNoFeedItens.map((it) => `bayit_${it.id}`);
+  // PRAÇAS ATUALIZADAS PELO FEED (01/12, #279): o lote pulado continuava com as praças da 1ª coleta. Lote RELANÇADO
+  // (leilão negativo, praças novas em 2027) ficava com a data velha de set–nov, a limpeza o desligava como
+  // `praca_vencida`, e o religamento abaixo não via data futura — 24 lotes à venda no feed fora do acervo em 01/12.
+  // Valor e datas vêm do feed desta rodada (grátis); documentos e descrição seguem os da 1ª leitura.
+  let renovados = 0, falhasRenova = 0;
+  for (const it of jaNoFeedItens) {
+    const ratesPos = it.pracas.map((p) => p.rate).filter((v) => v > 0);
+    const aval = it.price || (ratesPos.length ? Math.max(...ratesPos) : 0);
+    const pr = pracasDoFeed(it.pracas, aval);
+    const campos = { atualizado_em: new Date().toISOString() };
+    if (pr.dataLeilao) Object.assign(campos, {
+      valor_minimo: pr.valorMinimo, valor_minimo_2: pr.valorMinimo2, data_leilao: pr.dataLeilao, data_leilao_2: pr.dataLeilao2,
+      praca1_fim: pr.praca1Fim, praca2_fim: pr.praca2Fim, ...(aval > 0 ? { valor_avaliacao: aval } : {}),
+    });
+    const { data: tocado, error: eToque } = await supabase.from('imoveis_leilao').update(campos)
+      .eq('fonte', 'BAYIT').eq('fonte_id', `bayit_${it.id}`).select('id');
+    if (eToque) { falhasRenova++; if (falhasRenova <= 3) console.error(`  ⚠️ bayit_${it.id}: praças não renovadas — ${eToque.message}`); }
+    else renovados += (tocado || []).length;
   }
+  console.log(`  ${idsNoFeed.length} já no acervo e ainda no feed — praças e "visto hoje" renovados em ${renovados}${falhasRenova ? ` (${falhasRenova} falha(s))` : ''}.`);
 
   // RELIGA quem está no feed mas foi desligado por engano (28/09). `jaEnriquecidos` inclui
   // INATIVOS: um lote à venda no feed, com documento, desligado pela varredura de "sumiu da
@@ -594,13 +613,16 @@ async function main() {
   const hojeISO = new Date().toISOString().slice(0, 10);
   for (let i = 0; i < idsNoFeed.length; i += 200) {
     const { data: desligados, error: eDes } = await supabase.from('imoveis_leilao')
-      .select('id,fonte_id,data_leilao,data_leilao_2,data_fim').eq('fonte', 'BAYIT').eq('ativo', false).is('suprimido_motivo', null)
+      // 01/12: `praca_vencida` e `sumiu_da_fonte` são desligamentos AUTOMÁTICOS — lote relançado no feed com praça
+      // futura volta. Os demais motivos (não-imóvel, gêmeo…) continuam sendo decisão e ficam de fora.
+      .select('id,fonte_id,data_leilao,data_leilao_2,data_fim').eq('fonte', 'BAYIT').eq('ativo', false)
+      .or('suprimido_motivo.is.null,suprimido_motivo.in.(praca_vencida,sumiu_da_fonte)')
       .in('fonte_id', idsNoFeed.slice(i, i + 200));
     if (eDes) { console.error(`  ⚠️ não consegui checar desligados que seguem no feed: ${eDes.message}`); continue; }
     const futuro = (r) => [r.data_leilao, r.data_leilao_2, r.data_fim].some(d => d && String(d).slice(0, 10) >= hojeISO);
     const religar = (desligados || []).filter(futuro).map(r => r.id);
     if (!religar.length) continue;
-    const { data: voltou, error: eRel } = await supabase.from('imoveis_leilao').update({ ativo: true }).in('id', religar).select('fonte_id');
+    const { data: voltou, error: eRel } = await supabase.from('imoveis_leilao').update({ ativo: true, suprimido_motivo: null }).in('id', religar).select('fonte_id');
     if (eRel) console.error(`  ⚠️ não religuei ${religar.length} lote(s) que seguem no feed: ${eRel.message}`);
     else console.log(`  ♻️ ${(voltou || []).length} lote(s) ainda à venda no feed estavam desligados — religados.`);
   }
