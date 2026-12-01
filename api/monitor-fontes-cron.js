@@ -511,6 +511,19 @@ async function handler(req) {
     }
   } catch { /* aprendizado é aditivo — nunca derruba o monitor */ }
 
+  // C3b) ESTRUTURA DO CATÁLOGO (#501, 01/12): o /api/catalogo-impressao-cron (17h40 UTC) grava a impressão da home
+  // de cada site; aqui entra o que mudou e se CONFIRMOU em 2 dias (layout trocado / links de lote sumiram) — o
+  // aviso chega ANTES do scraper zerar. Falha ao ler vira problema: "não consegui checar" não é "íntegro".
+  {
+    const { data: mud, error: eMud } = await supabase.rpc('catalogo_mudanca_pendente');
+    if (eMud) problemas.push({ fonte: 'ESTRUTURA DO CATÁLOGO', tipo: 'checagem falhou', detalhe: `catalogo_mudanca_pendente: ${eMud.message}` });
+    for (const m of mud || []) {
+      problemas.push({ fonte: m.tipo === 'sem_medicao' ? 'ESTRUTURA DO CATÁLOGO' : `${m.fontes} · ${m.host}`,
+        tipo: m.tipo === 'layout_trocou' ? 'layout do catálogo mudou' : m.tipo === 'links_sumiram' ? 'links de lote sumiram da home' : 'impressão do catálogo sem medição',
+        detalhe: m.detalhe });
+    }
+  }
+
   // C4) INVARIANTES DE FUNCIONALIDADE (QA — "bug bounty" de features). Asserções por
   //     botão/feature (RPC qa_invariantes) com LIMITE calibrado p/ 0 falso-positivo hoje;
   //     alerta quando um invariante REGRIDE: documento trocado, avaliação mis-read, valor
