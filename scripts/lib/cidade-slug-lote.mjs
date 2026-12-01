@@ -16,7 +16,9 @@ const tc = (s) => s.replace(/\b([a-zà-ÿ])([a-zà-ÿ]*)/g, (_, a, b) => (/^(de|
 const nomeDe = (pal) => pal.map((w) => (w === 'gov' ? 'governador' : w === 'sta' ? 'santa' : w === 'sto' ? 'santo' : w)).join(' ');
 
 const VAZIO = Object.freeze({ cidade: null, estado: null });
-const RE_FORO = /(?:^|-)(?:comarca|vara|juizado|ju[ií]zo|tribunal|trt|trf|tjm?|judicial|forum|foro)(?:-|$)/i;
+// Palavra que, logo antes do nome, diz que ele é logradouro/bairro/prédio — e não a cidade.
+const LOGRADOURO = /^(rua|r|av|avenida|travessa|tv|alameda|praca|largo|estrada|rodovia|bairro|barao|baronesa|visconde|edificio|ed|condominio|residencial|loteamento|jardim|jd|vila|vl|parque|conjunto|setor|quadra)$/;
+const RE_FORO =/(?:^|-)(?:comarca|vara|juizado|ju[ií]zo|tribunal|trt|trf|tjm?|judicial|forum|foro)(?:-|$)/i;
 
 export function cidadeDoSlugLote(url = '') {
   const u = String(url);
@@ -51,13 +53,20 @@ function deSlug(slug) {
   // "…-de-gov-valadares-701": depois da ÚLTIMA preposição, até 5 palavras (sem o número final).
   for (let i = t.length - 2; i >= 0; i--) {
     if (!/^(de|em|no|na)$/.test(t[i])) continue;
+    if (i > 0 && LOGRADOURO.test(t[i - 1])) break;   // "rua-barao-de-melgaco" é a rua, não Melgaço/PA (30/11)
     const resto = semNum(t.slice(i + 1));
     const min = t[i] === 'de' && t[i - 1] === 'cidade' ? 1 : 2;   // "na-cidade-de-bage": a palavra já diz que é cidade
     for (let n = Math.min(5, resto.length); n >= min; n--) { const r = unica(resto.slice(0, n), min); if (r) return r; }
     break;
   }
   // "…-higienopolis-sao-paulo": o maior sufixo do slug que é cidade.
+  // O sufixo não pode começar por preposição ("de-melgaco") nem vir logo depois de rua/bairro/edifício ("bairro-santa-
+  // tereza" virava Santa Tereza/RS para um lote de Cuiabá — 30/11, kleiberleiloes 2176/2178).
   const fim = semNum(t);
-  for (let n = Math.min(5, fim.length); n >= 2; n--) { const r = unica(fim.slice(fim.length - n)); if (r) return r; }
+  for (let n = Math.min(5, fim.length); n >= 2; n--) {
+    const s = fim.length - n;
+    if (/^(de|da|do|das|dos|em|no|na|e)$/.test(fim[s]) || (s > 0 && LOGRADOURO.test(fim[s - 1]))) continue;
+    const r = unica(fim.slice(s)); if (r) return r;
+  }
   return VAZIO;
 }

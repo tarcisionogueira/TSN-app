@@ -17,4 +17,8 @@ assert.deepEqual(f('https://peterlongo.leilao.br/eventos/leilao/venda-direta-de-
 assert.deepEqual(f('https://leiloesmonteiro.com.br/eventos/leilao/venda-direta-da-comarca-de-guarabira-pb/lote/4801/01-um-imovel-lote-65'), { cidade: null, estado: null });
 // "em-sarandi": existe no RS e no PR — palavra só, sem UF, fica sem cidade.
 assert.deepEqual(f('https://peterlongo.leilao.br/eventos/leilao/venda-direta-de-terras-em-sarandi/lote/6372/20648'), { cidade: null, estado: null });
+// 30/11: rua e bairro NÃO são cidade — eram Melgaço/PA e Santa Tereza/RS para lotes da comarca de Cuiabá.
+const K = 'https://kleiberleiloes.com.br/eventos/leilao/tribunal-de-justica-comarca-de-cuiaba/lote/';
+assert.deepEqual(f(`${K}2170/01-apartamento-902-edificio-nicolina-de-oliveira-frente-para-rua-barao-de-melgaco`), { cidade: null, estado: null });
+assert.deepEqual(f(`${K}2178/01-lote-18-da-quadra-13-localizado-com-10-metros-de-frente-para-a-rua-marinho-costa-rondon-bairro-santa-tereza`), { cidade: null, estado: null });
 console.log('ok — cidade do slug do lote: Gov. Valadares, São Paulo pelo fim do slug; comarca do evento e distrito ignorados');
