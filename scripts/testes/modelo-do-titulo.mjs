@@ -34,5 +34,19 @@ caso('I/NISSAN VERSA 16SV FLEX – 11/11 – Campo Grande/MS', 'NISSAN', 'VERSA 
 caso('GAIOLA DE FERRO  2,00 X 2,26 M ID #3802172', null, null);
 caso('bomba de concreto  BLP500 MB1215', null, null);
 caso('CARRO FORTE | CAMINHAO M.BENZ/915C, Accelo | 2007/2008', 'MERCEDES-BENZ', '915C');
+// 01/12: grafias do título da LJUD, barra MARCA/MODELO com ano colado e modelo só de número (caminhão).
+caso('MMC/Lancer 2.0 HLE - 16/17 - Natal/RNNatal/RN', 'MITSUBISHI', 'LANCER 2.0 HLE');
+caso('CHEV S10 LS FS2 -13/14 - Santa Cruz do Rio Pardo/SP', 'CHEVROLET', 'S10 LS FS2');
+caso('Toyota/Hilux 4CD SR5 -99/00 Cassilândia/MSCassilândia/MS', 'TOYOTA', 'HILUX 4CD SR5');
+caso('M. Benz/Atron 2729 B 6x4 Diesel - 12/12 - Anápolis/GO', 'MERCEDES-BENZ', 'ATRON 2729 B 6X4 DIESEL');
+caso('Aguardando1480VW/24.250 CLC 6x2 - 11/12 - Cabreúva/SP', 'VOLKSWAGEN', '24.250 CLC 6X2');
+caso('VW/13.150 - 05/05 - Sertanópolis/PR', 'VOLKSWAGEN', '13.150');
+caso('Caminhão Mercedes-Benz 810 - 2011 - BrancoLAJEADO/RS', 'MERCEDES-BENZ', '810');
+caso('Volkswagem Taos HL TSI – 22/22 – Preto - Rio Branco/AC', 'VOLKSWAGEN', 'TAOS HL TSI');
+caso('Citroën/Xsara Picasso GLX 1.6 16V - 06/07 - Castelo/ES', 'CITROEN', 'XSARA PICASSO GLX 1.6 16V');
+caso('I/SSANGYONG KORANDO C AT - 11/12 - PretoSanto Ângelo/RS', 'SSANGYONG', 'KORANDO C AT');
+caso('Mercedes Benz - 21/22 - Contagem/MG', 'MERCEDES-BENZ', null);
+caso('VOLKSWAGEM / POLO, ANO:  2010 / 2010', 'VOLKSWAGEN', 'POLO');
+caso('M.BENZ S/ DOCUMENTO - SUCATA', 'MERCEDES-BENZ', null);
 if (falhas) { console.error(`${falhas} falha(s)`); process.exit(1); }
 console.log('✓ modelo-do-titulo: todos os casos passaram');

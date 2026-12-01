@@ -223,23 +223,34 @@ export function complementoGenerico(html) {
 // estes títulos devolvia lixo plausível ("ZAFIRA COMFORT – 09/09 – Ponta Porã/MS", modelo "-", marca inventada).
 // Aqui só responde com MARCA CONHECIDA (RE_MARCA) e corta o modelo no 1º separador/ano/rótulo. Sem marca: null —
 // título genérico ("Automóvel", "Veículos - VW em leilão - Rua …") fica sem modelo, que é a verdade.
-const MARCA_CANON_TITULO = { vw: 'VOLKSWAGEN', gm: 'CHEVROLET', gmc: 'CHEVROLET', mercedes: 'MERCEDES-BENZ', 'm.benz': 'MERCEDES-BENZ', mbenz: 'MERCEDES-BENZ', mpolo: 'MARCOPOLO', land: 'LAND ROVER' };
+const MARCA_CANON_TITULO = { vw: 'VOLKSWAGEN', gm: 'CHEVROLET', gmc: 'CHEVROLET', mercedes: 'MERCEDES-BENZ', 'm.benz': 'MERCEDES-BENZ', mbenz: 'MERCEDES-BENZ', mpolo: 'MARCOPOLO', land: 'LAND ROVER',
+  mmc: 'MITSUBISHI', chev: 'CHEVROLET', volkswagem: 'VOLKSWAGEN' };
+// Grafias que só o TÍTULO usa (01/12, LJUD: "MMC/Lancer", "CHEV S10", "Volkswagem Taos", "I/SSANGYONG KORANDO") — locais
+// daqui de propósito: RE_MARCA também decide "isto é veículo?" em outros pontos e não deve crescer por um apelido.
+const RE_MARCA_TITULO = /^(mmc|chev|volkswagem|ssangyong|changan)$/i;
 export function modeloDoTitulo(titulo) {
   let t = String(titulo || '').replace(/\s+/g, ' ').trim();
+  // 01/12: lixo do card colado no título ("Aguardando1480VW/24.250 …"), "M. Benz" com espaço e a barra MARCA/MODELO.
+  // A barra só vira espaço logo depois de PALAVRA ("Toyota/Hilux", "I/FORD") — "99/00" (ano) fica como está.
+  t = t.replace(/^aguardando\d*/i, '').replace(/\bM\.\s+Benz\b/gi, 'M.BENZ').replace(/(^|\s)([A-Za-zÀ-ÿ.]+)\/(?=\S)/g, '$1$2 ')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC');
   // Prefixos de condição/categoria que vêm ANTES da marca ("Sucata … - FIAT SIENA", "Veículo conservado - HONDA …").
   t = t.replace(/^.*?(?:aproveitamento de (?:motor|pe[çc]as)|ve[íi]culo conservado|desvincula[çc][ãa]o)\s*[-–]\s*/i, '');
   t = t.replace(/^(?:direitos sobre\s+)?(?:carro|caminh[ãa]o|caminhonete|camioneta|moto(?:cicleta)?|ve[íi]culo|autom[óo]vel|[ôo]nibus|utilit[áa]rio|van)\b[,:]?\s*/i, '');
-  const toks = t.split(/[\s/]+/);
-  const ehMarca = (w) => { const x = w.replace(/[,.;:]$/, '').split('-')[0]; return RE_MARCA.test(x) || /^gmc$/i.test(x); }; // SUPERBID escreve GMC p/ Chevrolet
+  const toks = t.split(/\s+/);   // a barra MARCA/MODELO já virou espaço acima; "99/00" fica inteiro para o corte do ano
+  const ehMarca = (w) => { const x = w.replace(/[,.;:]$/, '').split('-')[0]; return RE_MARCA.test(x) || /^gmc$/i.test(x) || RE_MARCA_TITULO.test(x); }; // SUPERBID escreve GMC p/ Chevrolet
   const i = toks.findIndex((w, k) => k < 4 && ehMarca(w));
   if (i < 0) return null;
   const bruta = toks[i].replace(/[,.;:]$/, '');
   const chave = bruta.split('-')[0].toLowerCase();
   const marca = /benz/i.test(bruta) ? 'MERCEDES-BENZ' : (MARCA_CANON_TITULO[chave] || chave.toUpperCase());
-  const resto = toks.slice(i + 1).join(' ').replace(/^benz\b\s*/i, '');
+  const resto = toks.slice(i + 1).join(' ').replace(/^benz\b\s*/i, '').replace(/^[\s/:–-]+/, '');   // "VOLKSWAGEM / POLO"
   const modelo = resto
-    .split(/\s[-–]\s|,|\(|\||\bem\s+leil|\b(?:prata|branc[oa]|pret[oa]|azul|vermelh[oa]|cinza|verde|amarel[oa]|bege|roxa|marrom|dourad[oa]|grafite)\b|\b(?:ano|placa|cor|chassi|renavam)\b|\b\d{2}\/\d{2}\b|\b(?:19|20)\d\d(?:\/(?:19|20)\d\d)?\b/i)[0]
-    .replace(/[-–\s]+$/, '').trim();
-  if (!/[A-Za-z]/.test(modelo) || modelo.length < 2 || modelo.length > 40) return { marca, modelo: null };
+    .split(/\s[-–]\s|,|\(|\||\bem\s+leil|\bs\s*\/\s*doc|\b(?:prata|branc[oa]|pret[oa]|azul|vermelh[oa]|cinza|verde|amarel[oa]|bege|roxa|marrom|dourad[oa]|grafite)\b|\b(?:ano|placa|cor|chassi|renavam)\b|\b\d{2}\/\d{2}\b|\b(?:19|20)\d\d(?:\/(?:19|20)\d\d)?\b/i)[0]
+    .replace(/[-–\s/]+$/, '').trim();   // "S/ DOCUMENTO" (sem documento) não é modelo; barra solta no fim sai
+  // Modelo só de número vale para caminhão/ônibus ("VW 13.150", "M.BENZ 1938 S", "Scania 124 420", "Mercedes-Benz 810"),
+  // mas nunca um ano solto.
+  const soNumero = /^\d{1,3}(?:\.\d{3})?(?:\s\d{3})?$/.test(modelo) && !/^(19|20)\d\d$/.test(modelo);
+  if ((!/[A-Za-z]/.test(modelo) && !soNumero) || modelo.length < 2 || modelo.length > 40) return { marca, modelo: null };
   return { marca, modelo: modelo.toUpperCase() };
 }
