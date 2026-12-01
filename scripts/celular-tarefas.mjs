@@ -157,6 +157,9 @@ async function main() {
     const { codigo, saida } = await executar(plano);
     await concluir(tarefa.id, { status: codigo === 0 ? 'concluida' : 'falha', codigo_saida: codigo, saida: saida.slice(-MAX_SAIDA) });
     console.log(`[celular-tarefas] ${tarefa.id} ${tarefa.comando} terminou (código ${codigo})`);
+    // Depois de `atualizar`, a LISTA em memória é a velha: um comando novo pedido logo atrás seria recusado. Encerra a
+    // rodada; o próximo disparo do cron já sobe com o código novo.
+    if (tarefa.comando === 'atualizar') return;
   }
 }
 
