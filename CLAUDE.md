@@ -466,7 +466,7 @@ nuvem — pede por SQL:
 - **Tarefa no celular (Termux, 5 em 5 min):** `insert into celular_tarefas (comando, args) values ('status', '{}');`
   Comandos aceitos = LISTA fechada em `scripts/celular-tarefas.mjs` (status · atualizar · runner {so} · teste {nome} ·
   coleta-seco {fonte, max} · backfill-local {limite, aplicar} · deps-python). O celular tem Chromium (TUR) e coleta
-  GESTAO, RJ, PECINI, SUBLIME, HASTA, LEILOESRN, SOLEON (+veículos), ARNALDO, GLOBO, LEJE, BAYIT, DEGRAU e a Leiloar (lista em `scripts/runner-celular.sh`); PW, VENDASGOV, SUPERBID e o radar seguem no PC. Pulso: heartbeat `celular_vivo`. Comando novo: edite a LISTA, commit, peça `atualizar`. Resultado em `saida`.
+  GESTAO, RJ, PECINI, SUBLIME, HASTA, LEILOESRN, SOLEON (+veículos), ARNALDO, GLOBO, LEJE, BAYIT, DEGRAU, VLANCE e a Leiloar (lista em `scripts/runner-celular.sh`); PW, VENDASGOV, SUPERBID e o radar seguem no PC. Pulso: heartbeat `celular_vivo`. Comando novo: edite a LISTA, commit, peça `atualizar`. Resultado em `saida`.
 - Depois de reiniciar, o celular só volta a rodar quando o Termux for ABERTO uma vez (sem Termux:Boot — versão Play).
 
 ## 💳 Ferramentas com franquia grátis — NÃO gerar custo novo (dono, 22/10)

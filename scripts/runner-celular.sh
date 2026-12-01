@@ -24,7 +24,7 @@ export RUNNER_ORIGEM=celular
 #   SOLEON (amostra CALIL/VEGAS/LANCESE) · SOLEON_VEICULOS (LANCEJA 749 listados) · ARNALDO 2/3 · GLOBOLEILOES 298/311 ·
 #   LEJE 18/101 · BAYIT 71 no feed · DEGRAU_RESIDENCIAL (LEILAONET 20/22, POSITIVOLEIL 32/53) ·
 #   UBERLANDIALEILOES (plataforma Leiloar inteira; 7 maiores tenants idênticos ao PC).
-#   VLANCE: faltava `requests` no Python do Termux — entra depois de `deps-python` + nova simulação.
+#   VLANCE: faltava `requests` no Termux (comando `deps-python` da fila); depois, 177 imóveis contra 153 do PC em 29/11 → entra.
 # Convivência com o PC: o gate de 72 h faz quem chegar primeiro coletar; o outro pula. O celular vira o reserva sempre ligado.
-export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME,HASTA,LEILOESRN,SOLEON,SOLEON_VEICULOS,ARNALDO,GLOBOLEILOES,LEJE,BAYIT,DEGRAU_RESIDENCIAL,UBERLANDIALEILOES}"
+export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME,HASTA,LEILOESRN,SOLEON,SOLEON_VEICULOS,ARNALDO,GLOBOLEILOES,LEJE,BAYIT,DEGRAU_RESIDENCIAL,UBERLANDIALEILOES,VLANCE}"
 exec bash "$(dirname "$0")/runner-residencial.sh"
