@@ -162,6 +162,7 @@
     "testar:cristianoescola": "node scripts/testes/cristianoescola-parse.mjs",
     "testar:d1lance": "node scripts/testes/d1lance-parse.mjs",
     "testar:leiloar2": "node scripts/testes/leiloar-segundo-template.mjs",
+    "testar:leiloar-multibens": "node scripts/testes/leiloar-edital-multibens.mjs",
     "testar:leilovia": "node scripts/testes/leilovia-parse.mjs",
     "testar:labasoft": "node scripts/testes/labasoft-parse.mjs",
     "testar:hastapublica": "node scripts/testes/hastapublica-parse.mjs",

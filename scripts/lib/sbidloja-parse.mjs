@@ -47,6 +47,10 @@ export const TENANTS = {
   leite: t('SBL_LEITE', 'LEITE LEILÕES', 16278, 'leiteleiloes.com.br', 'RJ'),
   lincoln: t('SBL_LINCOLN', 'LINCOLN LEILÕES', 16529, 'lincolnleiloes.com.br', 'MG'),
   mafra: t('SBL_MAFRA', 'MAFRA LEILÕES', 16237, 'mafraleiloes.com.br', 'SC'),
+  // 01/12 (#355): storeId do style.config.json (www.<host>). MGR: 7 imóveis abertos, os 7 já pelo portal (sbid_) — entra
+  // pela medição própria. Lubre (Luiz Roberto Brenneken, ES): loja sem nenhuma oferta aberta hoje.
+  mgr: t('SBL_MGR', 'MGR LEILÕES', 16061, 'mgrleiloes.com.br', 'GO'),
+  lubre: t('SBL_LUBRE', 'LUBRE LEILÕES', 16345, 'lubreleiloes.leilao.br', 'ES'),
   miguelperez: t('SBL_MIGUELPEREZ', 'MIGUEL PEREZ LEILÕES', 16142, 'miguelperezleiloes.com.br', 'SP'),
   np: t('SBL_NP', 'NP LEILÕES', 16147, 'npleiloes.com.br', 'RS'),
   olivirogerio: t('SBL_OLIVIROGERIO', 'OLIVI ROGERIO LEILÕES', 16204, 'olivirogerioleiloes.com.br', 'SP'),

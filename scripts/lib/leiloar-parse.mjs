@@ -80,10 +80,12 @@ export const TENANTS = {
   // leilões — quase tudo SENAD/Receita (veículo e mercadoria, "Bem - Foz do Iguaçu/PR"), que o `naoEhImovel` do motor tira;
   // 1 imóvel aberto (terreno em Santo Antônio da Platina/PR, R$ 627 mil) e 4 de imóvel já encerrados.
   santosmoraes: { fonte: 'SANTOSMORAES', leiloeiro: 'Santos Moraes Leilões', base: 'https://leiloessantosmoraes.com.br' }, // 1 (PR)
-  // FORA (26/10): prosperarleiloes (GO) — a home lista 8 leilões de imóvel, mas a página /externo/leilao/<id> deste tenant
-  // não tem NENHUM link /lote/ (só o auditório ao vivo); o motor enumera só os 5 lotes em destaque na home (3 prontos no
-  // seco): 5 de ≥ 8, abaixo dos 90% de cobertura — pede recon de onde o lote mora (27/10: /externo/bens/pesquisaAvancada
-  // devolve "Sua pesquisa não retornou resultados" e /externo/bens repete a home; segue fora); fkleiloes e salgueiroleiloes
+  // Prosperar (GO), fora em 26/10 e DENTRO em 01/12 (#355): a home lista 8 leilões cuja página /externo/leilao/<id> não
+  // tem link /lote/ — e o recon de 01/12 mostrou por quê: são vitrines SUSPENSAS ("Encerramento 2ª praça 23/08/2030", sem
+  // lote). Varrendo /externo/lote/1..330 por id (id inexistente devolve a home): 148 lotes, 3 abertos (191, 305, 306) — os
+  // 3 linkados na própria home, que o motor já lê no catálogo. Cobertura 100%; os "5 de ≥ 8" mediam vitrine vazia.
+  prosperar: { fonte: 'PROSPERARLEIL', leiloeiro: 'Prosperar Leilões', base: 'https://prosperarleiloes.com.br', catalogo: '/' }, // 3 (GO/TO)
+  // FORA: fkleiloes e salgueiroleiloes
   // (/externo/ 404 e a raiz é uma casca vazia, só o rodapé "Copyright Plataforma Leiloar" — não há catálogo que prove
   // onde o leilão apareceria).
   // 28/10 — Central Sul de Leilões (SC; triagem da junta com 74 menções a imóvel): a home lista os leilões em /leilao/<id> como
@@ -333,7 +335,9 @@ function parseResponsivo(h, url) {
   const curta = limpar((h.match(/Descri[çc][ãa]o do bem:\s*<\/h6>\s*<p[^>]*>([\s\S]*?)<\/p>/i) || [])[1]);
   const completa = limpar((h.match(/DESCRI[ÇC][ÃA]O COMPLETA\s*<\/h6>([\s\S]*?)(?=<div class="col-4|<h6[^>]*>\s*MANIFESTOS|<footer)/i) || [])[1]);
   const descricao = completa.length > curta.length ? completa : curta;
-  const { cidade, estado } = cidadeDoLote({ url, local, texto: `${curta} ${completa}` });
+  const multi = !!curta && ehEditalMultiBens(completa);
+  const pelaBarra = multi ? cidadePorBarra(curta) : { cidade: null };
+  const { cidade, estado } = pelaBarra.cidade ? pelaBarra : cidadeDoLote({ url, local, texto: `${curta} ${completa}` });
 
   // Praças do cabeçalho: "<b>1º Leilão</b><p> 10/11/2026 às 10:00:00" ou "<b>Data</b><p> …" (uma por praça).
   // `<b class="me-1">1ª Hasta</b>` (26/10, Dux): rótulo com atributo e "Hasta" no lugar de "Leilão".
@@ -373,15 +377,34 @@ function parseResponsivo(h, url) {
     valor_avaliacao: avaliacao, valor_minimo: mins[0] || avaliacao,
     valor_minimo_2: mins[1] && mins[1] !== mins[0] ? mins[1] : null,
     modalidade: venda ? 'venda_direta' : /extrajudicial|fiduci|banco/i.test(nomeLeilao) ? 'extrajudicial' : 'judicial',
-    area_m2: extrairAreaM2(descricao) || 0,
+    area_m2: (multi ? extrairAreaM2(curta) || extrairAreaM2(itemDoEdital(completa, curta) || '') : extrairAreaM2(descricao)) || 0,
     descricao: descricao ? `${nomeLeilao ? `${nomeLeilao}. ` : ''}${descricao}`.slice(0, 8000) : null,
     data_leilao: venda ? null : pracas[0] || null,
     data_leilao_2: venda ? null : pracas[1] || null,
     link_foto: foto ? `${origem}/arquivos/bem_foto/${foto.split('/').pop()}` : null,
     link_edital: edital || url,
     anexos: edital ? [{ tipo: 'edital', nome: 'Edital / arquivo do leilão', url: edital }] : [],
-    numero_matricula: matriculaDe(descricao),
+    numero_matricula: multi ? matriculaDe(curta) || (itemDoEdital(completa, curta) ? matriculaDe(itemDoEdital(completa, curta)) : null) : matriculaDe(descricao),
   };
+}
+
+// EDITAL COM VÁRIOS BENS (01/12, #355 — Prosperar 305/306). A "Descrição completa" é o edital do PROCESSO, que descreve
+// todos os bens; o lote é um deles. Lido pelo texto todo, a fazenda de 140,36 ha em Peixe/TO saía com 453,13 m² (a área do
+// outro bem — m² ganha de hectare no extrator), o lote urbano de Alvorada/TO com a matrícula 6800 (a da fazenda) e os dois
+// em Porto Nacional (o fórum, no LOCAL). Com "DESCRIÇÃO DOS BENS: 1 - … 2 - …", o resumo do lote ("Descrição do bem") manda;
+// a matrícula que faltar nele sai do item do edital que repete a área do resumo — nunca de outro bem.
+export const ehEditalMultiBens = (completa) => {
+  const t = String(completa || ''); const i = t.search(/DESCRI[ÇC][ÃA]O DOS BENS/i);
+  return i >= 0 && /(?:^|[\s.;:])2\s*[-–)]\s/.test(t.slice(i));
+};
+export function itemDoEdital(completa, curta) {
+  const t = String(completa || ''); const i = t.search(/DESCRI[ÇC][ÃA]O DOS BENS/i);
+  if (i < 0) return null;
+  const itens = t.slice(i).split(/(?:^|[\s.;:])(?=\d{1,2}\s*[-–)]\s)/).slice(1);
+  const nums = [...String(curta || '').matchAll(/\d[\d.]*,\d{2,4}/g)].map((m) => m[0].replace(/\./g, ''));
+  if (!nums.length) return null;
+  const achados = itens.filter((it) => nums.some((n) => it.replace(/\./g, '').includes(n)));
+  return achados.length === 1 ? achados[0] : null;
 }
 
 // ── 3º TEMPLATE (Angular, estado no <script id="ng-state">) ─────────────────────────────────────────
