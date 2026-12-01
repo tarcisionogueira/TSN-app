@@ -20,5 +20,11 @@ export RUNNER_ORIGEM=celular
 #           metade no celular tiraria a vez da coleta completa do PC.
 #   VENDASGOV = falha também no PC desde 29/11 (0 lotes) — problema da fonte, não do aparelho.
 # LEILOESRN (30/11): feed JSON próprio do leiloeiro, sem navegador.
-export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME,HASTA,LEILOESRN}"
+# 30/11 (madrugada): simulação pela fila (coleta-seco) das fontes do runner do PC — todas IGUAIS ao PC, entram:
+#   SOLEON (amostra CALIL/VEGAS/LANCESE) · SOLEON_VEICULOS (LANCEJA 749 listados) · ARNALDO 2/3 · GLOBOLEILOES 298/311 ·
+#   LEJE 18/101 · BAYIT 71 no feed · DEGRAU_RESIDENCIAL (LEILAONET 20/22, POSITIVOLEIL 32/53) ·
+#   UBERLANDIALEILOES (plataforma Leiloar inteira; 7 maiores tenants idênticos ao PC).
+#   VLANCE: faltava `requests` no Python do Termux — entra depois de `deps-python` + nova simulação.
+# Convivência com o PC: o gate de 72 h faz quem chegar primeiro coletar; o outro pula. O celular vira o reserva sempre ligado.
+export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME,HASTA,LEILOESRN,SOLEON,SOLEON_VEICULOS,ARNALDO,GLOBOLEILOES,LEJE,BAYIT,DEGRAU_RESIDENCIAL,UBERLANDIALEILOES}"
 exec bash "$(dirname "$0")/runner-residencial.sh"
