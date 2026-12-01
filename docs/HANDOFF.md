@@ -40958,3 +40958,17 @@ provada) e tarefa `status` executada no celular. VAZIO do formulário saiu de An
 (conferido idêntico). Celular: Termux é versão Play → Termux:Boot impossível; bloco BIDPRO-AUTOSTART no ~/.bashrc religa o
 crond ao abrir o Termux. Uso documentado no CLAUDE.md ("Trabalhar sem o PC ligado").
 
+
+## 30/11 (madrugada de 01/12) — Celular assume 15 fontes do runner residencial
+
+- **Simulação pela fila** (`coleta-seco`, modo seco de cada coletor, rodada DO celular) das fontes do runner do PC:
+  SOLEON (amostra CALIL/VEGAS/LANCESE), SOLEON_VEICULOS (LANCEJA 749 listados), ARNALDO 2/3, GLOBOLEILOES 298/311,
+  LEJE 18/101, BAYIT 71 no feed, DEGRAU_RESIDENCIAL (LEILAONET 20/22 · POSITIVOLEIL 32/53), UBERLANDIALEILOES
+  (plataforma Leiloar inteira: 7 maiores tenants idênticos ao PC; a linha do próprio Uberlândia caiu no corte de 20 mil
+  caracteres da `saida`) e VLANCE (177 contra 153 do PC). Todas iguais ou melhores → entraram no `RUNNER_SO` de
+  `scripts/runner-celular.sh`. PW e VENDASGOV seguem no PC.
+- **VLANCE** falhou primeiro por falta de `requests` no Python do Termux. O Xiaomi bloqueia `adb input` (INJECT_EVENTS),
+  então nasceu o comando `deps-python` na fila (instala `scripts/requirements-celular.txt`).
+- **Armadilha da fila:** depois de `atualizar`, a LISTA em memória é a velha — comando novo pedido logo atrás era
+  recusado. A rodada agora termina após `atualizar`. Peça `atualizar` sozinho e só depois o comando novo.
+- Conferir em 02/12 (pendência #536): `fonte_saude` dessas fontes coletadas pelo celular e rodada maior sem estouro.
