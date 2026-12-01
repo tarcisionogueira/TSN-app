@@ -42,6 +42,9 @@ export const LISTA = {
   // Puxa o código novo (é assim que um comando novo desta lista chega ao aparelho).
   atualizar: () => ({ argv: ['git', '-C', RAIZ, 'pull', '--ff-only'], timeoutMs: 3 * MIN }),
 
+  // Dependências Python da lista FIXA scripts/requirements-celular.txt (30/11: o VLANCE falhou sem `requests`).
+  'deps-python': () => ({ argv: ['python3', '-m', 'pip', 'install', '-r', join(RAIZ, 'scripts/requirements-celular.txt')], timeoutMs: 10 * MIN }),
+
   // Rodada do runner do celular, fora do horário. `so`: lista de fontes (ex.: "RJ,PECINI").
   runner: (a) => {
     if (a.so != null && !/^[A-Z0-9_]{2,30}(,[A-Z0-9_]{2,30}){0,9}$/.test(String(a.so))) return { erro: 'args.so inválido' };

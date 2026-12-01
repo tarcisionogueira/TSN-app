@@ -1,0 +1,3 @@
+# Dependências Python do CELULAR (Termux). Instaladas pela fila: comando `deps-python` de scripts/celular-tarefas.mjs.
+# scraper_vlance.py só importa requests (o resto é biblioteca padrão).
+requests
