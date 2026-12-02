@@ -221,6 +221,16 @@ rodar VLANCE env VLANCE_NO_BD=1 VLANCE_VEIC_JSON="$VLANCE_VEIC_JSON" python3 scr
 # converte o arquivo que ELA escreveu agora (apagado antes) — gêmeo da LJUD não entra de novo.
 if quer VLANCE && [ -s "$VLANCE_VEIC_JSON" ]; then node scripts/vlance-veiculos.mjs "$VLANCE_VEIC_JSON" || echo "  (VLANCE veículos falhou — imóveis já gravados)"; fi
 
+# ── DOCUMENTOS BLOQUEADOS PELO ANTI-BOT (02/12) ─────────────────────────────────────────────
+# Pedido do dono: reduzir o Bright Data. A cota `docs` era 46% das chamadas pagas (1.203 em 4 semanas), quase toda
+# PDF de leiloeiro que barra IP de DATACENTER — e 311 lotes ativos parados em `bloqueado`. Daqui o IP é residencial:
+# pega SÓ os bloqueados (documentos_fila_bloqueados) e NUNCA chama o pago. Enquanto esta máquina dá sinal
+# (residencial_ativo), o GitHub adia o pago e deixa o bloqueado para cá. Sem gate: grava em imovel_anexos/Storage,
+# não no acervo. Rodando todo dia, 60 lotes por rodada esvaziam a fila em ~5 dias e depois só acompanham o que entra.
+quer DOCS && { timeout --kill-after=2m 40m env DOCS_RESIDENCIAL=1 DOCS_LOTE="${DOCS_LOTE_RESIDENCIAL:-60}" DOCS_MAX_MIN=30 \
+  node scripts/captura-documentos.mjs \
+  || echo "  (documentos: rodada parcial ou falha — o que entrou está no 'Concluído:' acima; o resto segue bloqueado para a próxima)"; }
+
 # ── RADAR DE EDITAIS DO DJEN/CNJ (29/08) ────────────────────────────────────────────────────
 # Migrado do Bright Data para cá por decisão do dono: "vou rodar diariamente, migra o radar;
 # caso fique 7 dias sem rodar no residencial, pode rodar pelo Bright Data".

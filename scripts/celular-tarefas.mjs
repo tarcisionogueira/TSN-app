@@ -85,6 +85,15 @@ export const LISTA = {
     return { argv: ['node', join(RAIZ, SECO.arq)], env: SECO.env, timeoutMs: 40 * MIN };
   },
 
+  // Documentos bloqueados pelo anti-bot, pelo IP de casa e SEM Bright Data (02/12). Grava de verdade (é o desfecho
+  // certo: PDF guardado); `lote` pequeno serve de medição antes de a rodada diária assumir.
+  'docs-residencial': (a) => {
+    const lote = a.lote == null ? 10 : intEntre(a.lote, 1, 100);
+    if (lote == null) return { erro: 'args.lote deve ser inteiro de 1 a 100' };
+    return { argv: ['node', join(RAIZ, 'scripts/captura-documentos.mjs')],
+      env: { DOCS_RESIDENCIAL: '1', DOCS_LOTE: String(lote), DOCS_MAX_MIN: '25' }, timeoutMs: 35 * MIN };
+  },
+
   // Cidade/UF lida dos documentos guardados (#371). Seco por padrão; {"aplicar":true} grava.
   'backfill-local': (a) => {
     const limite = a.limite == null ? 400 : intEntre(a.limite, 1, 400);

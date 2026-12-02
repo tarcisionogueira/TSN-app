@@ -20,6 +20,19 @@ import { createHash } from 'node:crypto';
 import { fetchViaBrightData, buscarViaBrightData, ErroBrightData, brightDataDisponivel, propositoDaFonte } from '../api/_brightdata.js';
 import { limparNome, classificar, publicarFatosDoPdf as publicarFatos, tipoDocumento, ehNaoDoc } from './lib/doc-fatos.mjs';
 import { ehDocInstitucional } from '../api/_doc-scan.js';
+import { argsNavegador } from './lib/navegador-args.mjs';
+
+// ─── MODO RESIDENCIAL (02/12, pedido do dono: reduzir o Bright Data) ─────────────────────────────
+// Medido em 02/12: `docs` = 1.203 das ~2.600 chamadas pagas em 4 semanas (46%), quase tudo PDF de leiloeiro que
+// barra IP de DATACENTER (GLOBO, NAKAKOGUE, DESTAK, SUPERBID…). De casa (PC/celular) esses sites abrem de graça.
+//  · DOCS_RESIDENCIAL=1 (runner do PC/celular): lê SÓ os `bloqueado` (documentos_fila_bloqueados) e NUNCA chama o
+//    Bright Data. Se nem de casa abrir, o erro diz "residencial também bloqueado" — só esse volta a poder pagar.
+//  · GitHub (padrão): com uma máquina de casa viva (residencial_ativo), o CAMINHO 3 pago é ADIADO — o lote vira
+//    `bloqueado` e a máquina de casa pega. PC e celular fora ao mesmo tempo → o pago volta sozinho (falha aberta,
+//    para documento de cliente não parar por máquina desligada).
+const RESIDENCIAL = process.env.DOCS_RESIDENCIAL === '1';
+let adiarBDAgora = false; // por lote, decidido no laço de main()
+const bdLiberado = () => !RESIDENCIAL && !adiarBDAgora && brightDataDisponivel();
 
 const supabase = createClient(process.env.VITE_SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
 const BUCKET = 'documentos';
@@ -140,7 +153,7 @@ async function baixarPdfDireto(url, referer) {
 // POR PROPÓSITO (05/11): leiloeiro com cota própria (ex.: LEILAOBRASIL) esgotada não pode travar o `docs` dos outros.
 const recusasOrcamentoBD = new Map(); // proposito → motivo
 async function baixarPdfBD(url, referer, proposito = 'docs') {
-  if (!brightDataDisponivel()) return null;
+  if (!bdLiberado()) return null;
   let resp = null;
   try {
     resp = await buscarViaBrightData(url, { proposito, timeoutMs: 45000, headers: referer ? { Referer: referer } : null, exigirOk: false });
@@ -432,14 +445,14 @@ async function processar(browser, item) {
   // costuma ter parte dos documentos num CDN aberto (já guardados, recapturados de graça no caminho 1)
   // e o resto no host barrado — com a exigência antiga, o recapturado bastava para o Bright Data nunca
   // ser tentado e o documento bloqueado nunca chegava. Continua limitado a 3 por lote e ao teto.
-  if (bloqueado && brightDataDisponivel()) {
+  if (bloqueado && bdLiberado()) {
     for (const c of conhecidos.filter((k) => /\.(pdf|docx?)(\?|#|$)/i.test(k.url) && !urlsSalvas.has(k.url)).slice(0, 3)) {
       if (capturados.length >= 8 || recusasOrcamentoBD.has(propositoBD)) break;
       const buf = await baixarPdfBD(c.url, paginaLote, propositoBD);
       if (buf) { try { await salvar(buf, c.url, limparNome(c.nome)); } catch { /* */ } }
     }
   }
-  if (!capturados.length && bloqueado && paginaLote && brightDataDisponivel() && !recusasOrcamentoBD.has(propositoBD)) {
+  if (!capturados.length && bloqueado && paginaLote && bdLiberado() && !recusasOrcamentoBD.has(propositoBD)) {
     let resp = null;
     try {
       resp = await buscarViaBrightData(paginaLote, { proposito: propositoBD, timeoutMs: 45000, exigirOk: false });
@@ -466,7 +479,7 @@ async function processar(browser, item) {
   // (GF 116, Bolsa 54, Destak 46…) com edital/matrícula no anexo foram arquivados assim. Agora vira `bloqueado`,
   // que a fila retenta depois (documentos_fila_proxima), e o motivo diz se foi orçamento ou anti-bot.
   const recusaBD = recusasOrcamentoBD.get(propositoBD);
-  if (!capturados.length && bloqueado) throw new Error(`bloqueado_antibot${recusaBD ? ` (Bright Data sem cota: ${propositoBD}/${recusaBD})` : brightDataDisponivel() ? '' : ' (Bright Data não configurado)'}`);
+  if (!capturados.length && bloqueado) throw new Error(`bloqueado_antibot${recusaBD ? ` (Bright Data sem cota: ${propositoBD}/${recusaBD})` : RESIDENCIAL ? ' (residencial também bloqueado)' : adiarBDAgora ? ' (adiado para o IP residencial)' : brightDataDisponivel() ? '' : ' (Bright Data não configurado)'}`);
   if (!capturados.length) throw new Error('nenhum_documento_encontrado');
   return capturados;
 }
@@ -483,16 +496,31 @@ async function main() {
   // documento destrava duas coisas de uma vez: a expiração automática (que é cega sem data) e
   // o gate de leilão encerrado (que sem data FALHA ABERTO e deixa o cliente gastar cota num
   // leilão que já aconteceu). Dentro de cada faixa a ordem continua sendo `criado_em`.
-  const { data: fila, error: eFila } = await supabase.rpc('documentos_fila_proxima', { p_limite: LOTE });
+  const { data: fila, error: eFila } = await supabase.rpc(RESIDENCIAL ? 'documentos_fila_bloqueados' : 'documentos_fila_proxima', { p_limite: LOTE });
   // `error` checado: fila vazia e fila ilegível levam a ações opostas — uma é "nada a fazer",
   // a outra é "o worker rodou sem trabalhar e ninguém soube". Sair com código 1 faz o
   // `if: failure()` do workflow avisar.
   if (eFila) { console.error('Fila NÃO pôde ser lida:', eFila.message); process.exit(1); }
   if (!fila?.length) { console.log('Fila vazia.'); return; }
+  // Quem já foi tentado DE CASA e continuou barrado pode usar o pago; o resto espera a máquina de casa.
+  let residencialVivo = false;
+  const jaTentadoEmCasa = new Set();
+  if (!RESIDENCIAL) {
+    const { data: viva, error: eViva } = await supabase.rpc('residencial_ativo', { p_horas: 12 });
+    if (eViva) console.log(`residencial_ativo ilegível (${eViva.message}) — Bright Data segue liberado`);
+    residencialVivo = viva === true;
+    if (residencialVivo) {
+      const { data: erros, error: eErr } = await supabase.from('documentos_fila').select('imovel_id, erro').in('imovel_id', fila.map((f) => f.imovel_id));
+      if (eErr) console.log(`erros da fila ilegíveis (${eErr.message}) — trata todos como não tentados em casa`);
+      for (const r of erros || []) if (/residencial também bloqueado/.test(r.erro || '')) jaTentadoEmCasa.add(r.imovel_id);
+    }
+    console.log(residencialVivo ? `Máquina de casa ativa: Bright Data adiado (exceto ${jaTentadoEmCasa.size} já barrado(s) também em casa).` : 'Nenhuma máquina de casa ativa nas últimas 12 h: Bright Data liberado.');
+  } else console.log('MODO RESIDENCIAL: só lotes bloqueados, sem Bright Data.');
   const p1 = fila.filter(f => f.prioridade === 1).length;
   console.log(`Processando ${fila.length} imóvel(is) — ${p1} deles ativos SEM data (prioridade máxima)...`);
 
-  const browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+  const browser = await puppeteer.launch({ headless: 'new', args: argsNavegador(['--no-sandbox', '--disable-setuid-sandbox']),
+    ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}) });
   let ok = 0, erros = 0, semDoc = 0, bloq = 0;
   // Negative-cache: quando CHECAMOS o lote e a matrícula NÃO saiu (só edital, ou nada),
   // marca matricula_checada_em. Torna a lacuna CONHECIDA (não silenciosa) e faz o
@@ -510,6 +538,7 @@ async function main() {
   for (const item of fila) {
     if (Date.now() - INICIO > MAX_MS) { parouPorTempo = fila.length - (ok + semDoc + bloq + erros); break; }
     const tentativaAtual = (item.tentativas || 0) + 1;
+    adiarBDAgora = residencialVivo && !jaTentadoEmCasa.has(item.imovel_id);
     // processado_em marca a HORA em que o lote foi pego: é por ela que documentos_fila_proxima
     // devolve à fila o lote largado em 'processando' (rodada morta no meio).
     const { error: ePeg } = await supabase.from('documentos_fila').update({ status: 'processando', tentativas: tentativaAtual, processado_em: new Date().toISOString() }).eq('imovel_id', item.imovel_id).select('imovel_id');
