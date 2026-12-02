@@ -137,7 +137,12 @@ const eq = (nome, a, b) => {
   meta.get('f_sumiu').suprimido_motivo = 'sumiu_da_fonte';
   meta.get('f_gemeo').suprimido_motivo = 'gemeo_hasta';
   const r = planejarAlvo({ urls: ['novo','vivo','sumiu','gemeo'], meta, chaveDe, maxLotes: 10, agora: AGORA });
-  eq('sumiu_da_fonte que voltou entra com os novos; gêmeo não', [r.novos, r.voltaram, r.alvo], [['novo','sumiu'], ['sumiu'], ['novo','sumiu','vivo']]);
+  eq('sumiu_da_fonte que voltou entra com os novos (na frente); gêmeo não', [r.novos, r.voltaram, r.alvo], [['sumiu','novo'], ['sumiu'], ['sumiu','novo','vivo']]);
+  // 02/12 (#534, KLEILOES "novos 102 (10 voltaram) · processando 80"): com mais novos que o teto, o que voltou é lido
+  // primeiro. No fim da fila ele nunca chegava a ser lido e seguia desligado com a praça aberta.
+  const muitos = Array.from({ length: 5 }, (_, i) => `n${i}`);
+  const r2 = planejarAlvo({ urls: [...muitos, 'sumiu'], meta, chaveDe, maxLotes: 3, agora: AGORA });
+  eq('teto menor que os novos: o que voltou entra no alvo', r2.alvo.includes('sumiu') && r2.alvo[0] === 'sumiu', true);
 }
 
 // 14) #505 (17/11): lote cuja 1ª praça venceu há pouco e que NÃO foi relido desde então fura a fila (até metade do teto),

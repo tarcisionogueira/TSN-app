@@ -41044,3 +41044,15 @@ resposta enviada. Ritual 1b ganhou `email_roteamento_resumo()`.
   (intervalo 72 h, `fontes_acervo` = a própria fonte, `ultima_em` nulo → o gate libera na próxima rodada).
   Diagnóstico da tarefa 29: o runner do celular roda inteiro em 12 s quando chamado pela fila — o que falhou às 15h/21h
   foi o DISPARO pelo crond do Android. Conferir a rodada das 9h de 02/12 no log (`status`) e a 1ª `fonte_saude` da LEILOESRN.
+
+### 02/12 (manhã) — #534: lote que volta ao catálogo era lido por último e nunca religava
+
+- Conferência de 03/12 adiantada: RJLEILOES saiu da lista, PW não reacumulou. **SUPERBID 97** com praça futura
+  desligados: 95 estão **encerrados** na própria Superbid (fora dos 878 abertos da offer-query; página "encerrada") —
+  saída real. **KLEILOES 20**: 8 cancelados no site (corretos) e **12 abertos para lance** desligados (11 do leilão
+  CAIXA 310/2026, praça 04/12), todos de volta no catálogo (542 lotes, 23 páginas).
+- **Causa:** `planejarAlvo` (lib/motor/runner.mjs) punha os `voltaram` (sumiu_da_fonte que reaparece) no FIM dos
+  novos. Log de 02/12: "novos 102 (10 voltaram) · processando 80" — os 10 nunca eram lidos e a praça corria com o lote
+  desligado. Agora vêm ANTES dos novos (vale para motor, RJ, Soleon, PECINI); teste novo em planejar-alvo.test.mjs.
+- Conferir em 04/12 (#534): KLEILOES cai para ~8 e o log mostra "♻️ … voltaram ao acervo". Falta amostrar LJUD 58,
+  TURANI 33, GLOBO 28, CEF 27, JELEILOES 23, KRON 18.

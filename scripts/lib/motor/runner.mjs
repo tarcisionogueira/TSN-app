@@ -286,8 +286,11 @@ export function planejarAlvo({ urls, meta, chaveDe, maxLotes, maxRefresh, recusa
   // (está no banco) nem entrava na releitura (só relê ativo) — ficava desligado para sempre, com a praça correndo no
   // site. Agora entra junto com os novos (precisa de leitura inteira; a gravação o religa). Outros motivos
   // (não-imóvel, gêmeo, praça vencida, fração ideal) são decisão e continuam fora.
+  // NA FRENTE DOS NOVOS (02/12, #534): entravam no FIM da fila e, com mais novos que o teto, nunca eram lidos. KLEILOES
+  // (02/12): "novos 102 (10 voltaram) · processando 80" — os 10 lotes com a praça aberta no site ficavam desligados dia
+  // após dia. São poucos (o que o sweep tirou por engano), já conhecidos e com praça marcada: vêm antes.
   const voltaram = urls.filter(u => { const m = meta.get(chaveDe(u)); return m && m.ativo === false && m.suprimido_motivo === 'sumiu_da_fonte'; });
-  const novos = [...urls.filter(u => !meta.has(chaveDe(u)) && !recusados.has(chaveDe(u))), ...voltaram];
+  const novos = [...voltaram, ...urls.filter(u => !meta.has(chaveDe(u)) && !recusados.has(chaveDe(u)))];
   const limite = agora + DIAS_IMINENTE * 864e5;
   const porOrdemBase = urls
     .filter(u => meta.has(chaveDe(u)))
