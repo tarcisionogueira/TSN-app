@@ -31,6 +31,13 @@ const RUIDO = [
   'window.__firefox__',
   "can't find variable: __firefox__",
   'window.ethereum',
+  // 02/12: os dois que ainda passavam e ocupavam 9 das 26 linhas abertas de `erros_cliente`.
+  // "Java object is gone" = logger do navegador embutido do Instagram/Facebook (ver TERCEIROS abaixo):
+  // às vezes chega SEM stack, e o filtro por stack não tem o que olhar — por isso entra também por mensagem.
+  // "Object Not Found Matching Id:N, MethodName:update" = o robô de verificação de links do Outlook/Microsoft
+  // (Safe Links) abrindo o link do nosso e-mail; nunca é uma pessoa, sempre sem login.
+  'java object is gone',
+  'object not found matching id',
 ];
 
 function ehRuido(msg = '') {
