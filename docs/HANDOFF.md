@@ -41017,3 +41017,29 @@ resposta enviada. Ritual 1b ganhou `email_roteamento_resumo()`.
   para o lote d836e7c4 (Porto Alegre). Se for do Capão, mover.
 - **Pendência #555:** aviso no app ao cliente quando o documento chega; `casodoc+<token>@` para despachante.
 - **Retomar:** a 1ª confirmação automática real (e-mail novo com anexo) — conferir texto e destinatário.
+
+## 02/12 (manhã) — Abertura: HastaPública no site novo · HASTA/Curiaú/COMPREI explicadas
+
+- **HASTAPUBLICA gravava 0 desde 28/11** ("0 leilões na agenda"): o site foi refeito — a agenda não tem mais
+  `/leilao/painel/<id>` e `/leilao/<id>` não traz `card-leilao`; tudo vem de uma API JSON do próprio site
+  (`/api/destaques/agenda-leiloes`, `/api/leiloes/<id>/lotes`, `/api/lotes/<id>`). O sweep não desligou nada (gravou < 3),
+  mas os 110 lotes ficaram com preço/data de 27/11. `scraperHastaPublica` reescrito sobre a API (chamadas de dentro da
+  página, falha LANÇA com o motivo; leilão não lido fica protegido do sweep); `montarLoteApiHasta` puro em
+  `lib/hastapublica-parse.mjs`, fixture real `testes/fixtures/hastapublica-api.json` (34 ok).
+  **Seco contra o site real (PC): 234 imóveis de 273 leilões** (o painel lia 110–145), 100% com endereço, data e
+  avaliação (vêm do detalhe), 7 sem foto. Dos 110 ativos, 105 voltam com o MESMO `fonte_id`; 4 são leilões **Sustados**
+  no site (saem pelo sweep, correto) e `18702_1` era sub-lote — o 1º sub-lote fica com o número puro, do 2º em diante
+  `-N` (o painel fundia 18716 lotes 3/22/25). Moto em "Leilão de imóveis Mapfre" não entra: a categoria do detalhe decide.
+- **HASTA (7 contra piso 338): não é defeito** — a home do site mostra Imóveis 0 · Veículos 6 · Diversos 1; o leilão
+  da CAIXA acabou ~19/11. **CURIAULEIL**: site sem leilão atual. **COMPREI**: a API da PGFN dá 500 até para a busca
+  da própria tela (indisponibilidade deles; 439 ativos preservados). As três em `fonte_regressao_explicada`
+  (COMPREI só 3 dias).
+- **Conferir no próximo dia:** `fonte_saude` HASTAPUBLICA com total ≈ 230 e `qa_invariantes` sem foto repetida;
+  os `arquivos_lotes` da API (matrícula/avaliação em PDF por lote) ainda não são lidos — falta achar a URL base.
+- **#536 (celular):** `crond` rodando e crontab 9/15/21h certos, mas o log do runner termina na rodada de 01/12 09:04 —
+  as de 15h e 21h não deixaram nenhuma linha (nem "já há um runner"). Diagnóstico pedido pela fila (tarefa 29,
+  `runner {so: LEJE}`). E o gate acusa **LEILOESRN** e **UBERLANDIALEILOES** fora de `coleta_cliente` (puladas para
+  sempre, no PC e no celular): a Leiloar é coberta pelo GitHub (`scraper-dom`), mas a **LEILOESRN não tem coleta
+  automática nenhuma desde 30/11**. Falta `insert into coleta_cliente (fonte, intervalo_horas, ativo, fontes_acervo)
+  values ('LEILOESRN',72,true,array['LEILOESRN']),('UBERLANDIALEILOES',72,true,array['UBERLANDIALEILOES']);`
+  (a sessão foi barrada pela permissão; fica com o dono ou com a próxima sessão autorizada).

@@ -28,7 +28,7 @@ import MUNICIPIOS from '../api/_municipios.js';
 import { inferirUF } from './lib/inferir-uf.mjs';
 import { argsNavegador } from './lib/navegador-args.mjs';
 import { cidadeDoSlugLote } from './lib/cidade-slug-lote.mjs';
-import { parseLeilaoHasta } from './lib/hastapublica-parse.mjs';
+import { HASTA_BASE, urlAgendaHasta, urlLotesHasta, urlDetalheHasta, montarLoteApiHasta } from './lib/hastapublica-parse.mjs';
 import { urlDiretaDoDocumento } from '../api/_anexo-nome.js';
 import { cortarOutrosLotes, datasLjud } from '../api/enriquecer-lote.js';
 import { pracasZuk } from './lib/zuk-pracas.mjs';
@@ -4951,226 +4951,102 @@ function cidadeUfWL(txt) {
 // uma vez: hoje é `mapaCardWebLeiloes` (scripts/lib/webleiloes-lote.mjs), puro e testado com
 // card real (npm run testar:webleiloes).
 
-// HastaPública (leiloeiros Euclides Maraschi Junior, Marcelo Valland etc., plataforma
-// HastaPública) — recon 18/09 (radar de editais): /leiloes é HTML server-rendered com os
-// cards da agenda (sem XHR de dado — confirmado via Puppeteer + interceptação de rede); cada
-// card linka pro painel do leilão (/leilao/painel/{id}), que também é server-rendered e já
-// traz os lotes ("Lotes Disponíveis") com "Lance Atual: R$ ...". A listagem tem cidade/UF
-// ("2ª Praça | Araraquara/SP") que o painel NÃO repete — por isso lê os DOIS: a listagem só
-// pra achar cidade/UF por id (regex pontual, sem tentar casar o cartão inteiro, que muda de
-// forma entre leilões) e o painel pra título, datas, modalidade e o valor de cada lote.
+// HASTAPÚBLICA — SITE NOVO (02/12): agenda, lotes e detalhe pela API JSON do próprio site.
+// O site foi refeito por volta de 28/11: a agenda deixou de ter `/leilao/painel/<id>` e a página `/leilao/<id>` não traz
+// mais os cartões — o coletor antigo achou "0 leilões na agenda" por 5 dias seguidos (o sweep não desligou ninguém porque
+// gravou < 3, então os 110 lotes ficaram parados, com preço e data de 27/11). Formato da API, medições e a prova de que o
+// `fonte_id` continua o mesmo: cabeçalho de `montarLoteApiHasta` em lib/hastapublica-parse.mjs.
+// As chamadas saem de DENTRO da página do site (mesma origem): o navegador já passou pelo que o site exigir para abrir a
+// home, e a API responde como responde ao próprio front.
 export async function scraperHastaPublica(browser) {
-  console.log('  HastaPública — listagem → painel de cada leilão...');
+  console.log('  HastaPública — agenda → lotes → detalhe pela API JSON do site...');
   const page = await browser.newPage();
   await page.setUserAgent(USER_AGENT);
   await page.setExtraHTTPHeaders({ 'Accept-Language': 'pt-BR,pt;q=0.9' });
-  const BASE = 'https://hastapublica.com.br';
-  const leiloes = new Map(); // id -> href
-  let listagemTexto = '';
-
-  const coletarLinks = () => page.evaluate(() => {
-    const out = [];
-    document.querySelectorAll('a[href*="/leilao/painel/"]').forEach((a) => {
-      const href = a.getAttribute('href') || '';
-      const m = href.match(/\/leilao\/painel\/(\d+)/);
-      if (m) out.push({ id: m[1], href });
-    });
-    return out;
-  });
+  // Lê JSON da API do site; falha LANÇA com o motivo (HTTP, corpo que não é JSON, `success:false`) — nunca vira lista vazia.
+  const api = async (caminho) => {
+    const r = await page.evaluate(async (u) => {
+      try {
+        const x = await fetch(u, { headers: { Accept: 'application/json' } });
+        const t = await x.text();
+        return { status: x.status, t };
+      } catch (e) { return { status: 0, t: '', erro: String((e && e.message) || e) }; }
+    }, caminho);
+    if (r.status !== 200) throw new Error(`${caminho}: ${r.erro || `HTTP ${r.status}`}`);
+    let j;
+    try { j = JSON.parse(r.t); } catch { throw new Error(`${caminho}: resposta não é JSON (${r.t.slice(0, 60).replace(/\s+/g, ' ')})`); }
+    if (j && j.success === false) throw new Error(`${caminho}: success=false (${String(j.error || '').slice(0, 80)})`);
+    return j;
+  };
+  const RE_IMOVEL = /im[óo]vel|terreno|apartamento|\bcasa\b|s[íi]tio|ch[áa]cara|fazenda|galp[ãa]o|sala comercial|\bloja\b|[áa]rea constru|direitos?\s+d[eo]\s+im[óo]vel|pr[ée]dio|gleba|matr[íi]cula/i;
+  const ehImovel = (t) => RE_IMOVEL.test(t);
+  const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
   try {
-    await page.goto(`${BASE}/leiloes`, { waitUntil: 'networkidle2', timeout: 45000 });
-    for (const l of await coletarLinks()) if (!leiloes.has(l.id)) leiloes.set(l.id, l.href);
-    listagemTexto += await page.evaluate(() => document.body.innerText).catch(() => '');
+    await page.goto(`${HASTA_BASE}/agenda/completa`, { waitUntil: 'networkidle2', timeout: 45000 });
 
-    // Paginação: segue os links numerados ("1 2 3 4 Último ›") até não achar leilão novo —
-    // cap de segurança pro caso do site nunca "fechar" a lista.
-    for (let pg = 2; pg <= 40; pg++) {
-      const proximo = await page.evaluate((n) => {
-        const alvo = [...document.querySelectorAll('a')].find((a) => (a.textContent || '').trim() === String(n));
-        return alvo ? alvo.getAttribute('href') : null;
-      }, pg);
-      if (!proximo) break;
-      const antes = leiloes.size;
-      await page.goto(proximo.startsWith('http') ? proximo : `${BASE}${proximo}`, { waitUntil: 'networkidle2', timeout: 45000 });
-      for (const l of await coletarLinks()) if (!leiloes.has(l.id)) leiloes.set(l.id, l.href);
-      listagemTexto += '\n' + await page.evaluate(() => document.body.innerText).catch(() => '');
-      if (leiloes.size === antes) break; // página sem leilão novo — fim
-      await new Promise((r) => setTimeout(r, 250));
+    // 1) AGENDA. Página que falha derruba a coleta inteira: agenda pela metade faria o sweep desligar a outra metade.
+    const leiloes = new Map();
+    let declarados = null;
+    for (let p = 1; p <= 20; p++) {
+      const j = await api(urlAgendaHasta(p));
+      const dados = Array.isArray(j?.data) ? j.data : null;
+      if (!dados) throw new Error(`agenda página ${p}: sem "data" na resposta`);
+      if (j.pagination?.total != null) declarados = Number(j.pagination.total);
+      for (const l of dados) if (l?.id_leilao && !leiloes.has(l.id_leilao)) leiloes.set(l.id_leilao, l);
+      const totalPaginas = Number(j.pagination?.totalPages || 0);
+      if (!dados.length || (totalPaginas && p >= totalPaginas)) break;
+      await pausa(200);
     }
-    console.log(`    HastaPública: ${leiloes.size} leilões na agenda`);
+    console.log(`    HastaPública: ${leiloes.size} leilões na agenda${declarados != null ? ` (o site declara ${declarados})` : ''}`);
+    if (!leiloes.size) throw new Error('agenda respondeu e veio vazia — formato da API mudou?');
 
-    const RE_IMOVEL = /im[óo]vel|terreno|apartamento|\bcasa\b|s[íi]tio|ch[áa]cara|fazenda|galp[ãa]o|sala comercial|\bloja\b|[áa]rea constru|direitos?\s+d[eo]\s+im[óo]vel/i;
+    // 2) LOTES de cada leilão + 3) DETALHE só dos candidatos a imóvel (categoria, avaliação, descrição longa, endereço).
     const imoveis = [];
-    let visitados = 0;
-    // LEILÃO QUE NÃO FOI LIDO NÃO É LEILÃO QUE SUMIU (26/10). A HASTAPUBLICA grava todos os leilões (e 5 leiloeiros)
-    // na MESMA fonte, e o sweep desliga o que a rodada não tocou: painel que não abriu, que veio sem texto ou que
-    // ainda não tinha renderizado os lotes (socket.io), e leilão além do teto de visitas, tinham os lotes marcados
-    // `sumiu_da_fonte` — 48 com praça futura em 20–22/10. Cada um desses entra em `sweepProtegidos` pelo prefixo
-    // `hastapublica_<leilão>_`; leilão que saiu da agenda continua sendo varrido normalmente.
+    const fora = {};
     const protegidos = [];
     const motivosProt = [];
     const proteger = (id, motivo) => { protegidos.push(`hastapublica_${id}_`); motivosProt.push(`${id}: ${motivo}`); };
-    let lidosPelaEstatica = 0; // leilões cujo painel não renderizou e foram lidos pela página estática
-
-    for (const [id, href] of leiloes) {
-      // Teto 250 → 350 (26/10): a agenda tinha 276 leilões (medido pelo banco, /agenda/0…260) e os 26 do fim saíam
-      // do acervo todo dia. O que passar do teto agora fica protegido, não aposentado.
-      if (visitados >= 350) { proteger(id, 'além do teto de 350 leilões'); continue; } // cap de segurança
-      visitados++;
+    let detalhesFalhos = 0;
+    for (const [id, leilao] of leiloes) {
+      let lotes = [];
       try {
-        const url = href.startsWith('http') ? href : `${BASE}${href}`;
-        await page.goto(url, { waitUntil: 'networkidle2', timeout: 45000 });
-        // ESPERA OS LOTES (30/10): o painel chega "pronto" para o networkidle2, mas as linhas de lote vêm pelo
-        // socket.io 2–10 s depois. Lido na hora, 149 de 187 painéis saíram "sem linha de lote" (seco de 30/10;
-        // 29/10 gravou 35 imóveis contra ~134). Medido painel a painel: 18387/18408 aparecem aos 5 s, 17306 aos
-        // 10 s. Espera a linha de lote OU o próprio painel dizer "0 lotes"; sem isso em 15 s, segue para a
-        // proteção abaixo (lote não lido nunca é aposentado).
-        await page.waitForFunction(
-          () => /\d+\s*\|\s*[^\n]+\nLance Atual:/.test(document.body.innerText) || /\b0 lotes? neste leil/i.test(document.body.innerText),
-          { timeout: 15000, polling: 500 },
-        ).catch(() => { /* não renderizou em 15 s: o teste da linha de lote logo abaixo protege o leilão e registra o motivo */ });
-        const texto = (await page.evaluate(() => document.body.innerText).catch(() => '')).replace(/\r/g, '');
-        if (!texto) { proteger(id, 'painel sem texto'); continue; }
-        // Painel aberto mas sem NENHUMA linha de lote (de qualquer tipo): os lotes não renderizaram a tempo.
-        // Desde 03/11 isso não protege direto: a página estática (abaixo) é tentada primeiro.
-        const semLinhaDeLote = !/\d+\s*\|\s*[^\n]+\nLance Atual:/.test(texto);
-        // FOTO + LEILOEIRO (28/09): o painel é montado por socket.io e este laço lê só o texto —
-        // 126/126 lotes saíam sem foto, e `leiloeiro` recebia o "Comitente:" (a vara, o banco, às
-        // vezes com a data da praça colada). A página ESTÁTICA /leilao/<id> vem pronta do servidor
-        // e amarra nº do lote + foto + link do lote no mesmo cartão, e diz o leiloeiro de verdade
-        // (parser e fixtures em lib/hastapublica-parse.mjs). Fetch de dentro da página (mesma
-        // origem, caminho relativo — o painel pode estar em www. e BASE não). Falhou = lote sem
-        // foto, com o motivo no log; nunca derruba o leilão.
-        let estatica = { leiloeiro: null, lotes: new Map() };
-        try {
-          const r = await page.evaluate(async (u) => {
-            try { const x = await fetch(u); return x.ok ? { html: await x.text() } : { status: x.status }; }
-            catch (e) { return { erro: String((e && e.message) || e) }; }
-          }, `/leilao/${id}`);
-          if (r?.html) estatica = parseLeilaoHasta(r.html);
-          // 2ª VIA FORA DO NAVEGADOR (06/11): em 05/11 os 14 leilões vieram "HTML sem card-leilao" pelo fetch de dentro
-          // da página, enquanto a MESMA URL pelo banco (pg_net) trazia o cartão que o parser lê. Tenta pelo Node antes de
-          // proteger o leilão, e o log diz o que veio (título/tamanho) para a próxima investigação não começar do zero.
-          if (!estatica.lotes.size) {
-            const abs = new URL(`/leilao/${id}`, page.url()).href;
-            const x = await fetch(abs, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36' }, signal: AbortSignal.timeout(20000) })
-              .then(async (y) => ({ status: y.status, html: y.ok ? await y.text() : '' }))
-              .catch((e) => ({ status: 0, html: '', erro: String(e?.message || e).slice(0, 60) }));
-            if (x.html) estatica = parseLeilaoHasta(x.html);
-            console.log(`    HastaPública ${id}: 2ª via (Node) ${x.status || x.erro} · ${x.html.length} B · "${((x.html.match(/<title>([^<]*)/i) || [])[1] || '').trim().slice(0, 50)}" · ${estatica.lotes.size} cartão(ões)`);
-          }
-          if (!estatica.lotes.size) console.log(`    HastaPública ${id}: página estática sem cartões (${r?.html ? 'HTML sem card-leilao' : r?.status ? `HTTP ${r.status}` : r?.erro}) — lotes sem foto`);
-        } catch (e) { console.log(`    HastaPública ${id}: página estática falhou (${String(e?.message || e).slice(0, 80)}) — lotes sem foto`); }
-
-        // PAINEL QUE NÃO RENDERIZOU → O LOTE PELA PÁGINA ESTÁTICA (03/11). Em 02/11, 88 de 180 painéis vieram sem
-        // linha de lote em 15 s (socket.io na porta 8080) e ficavam só protegidos, com preço e data congelados. O
-        // cartão estático traz título, Cidade/UF, valor da praça vigente, data e status (lib/hastapublica-parse.mjs).
-        // Só lote em aberto ("Ativo", "Divulgação", "Aguardar" — os três medidos em 03/11) entra; cartão em qualquer
-        // outro status, ou sem valor/título, mantém a proteção do leilão inteiro — sem o painel não dá para saber
-        // se saiu de vez.
-        if (semLinhaDeLote) {
-          const cartoes = [...estatica.lotes.entries()];
-          const estranho = cartoes.find(([, c]) => !/^(Ativo|Divulga[çc][ãa]o|Aguardar)$/i.test(c.status || '') || !c.titulo || !parseBRL(c.valorTxt || ''));
-          if (!cartoes.length || estranho) {
-            proteger(id, !cartoes.length ? 'painel sem linha de lote' : `painel sem linha de lote; lote ${estranho[0]} na página estática: ${estranho[1].status || 'sem status'}`);
-            continue;
-          }
-          const agora = Date.now();
-          for (const [numLote, c] of cartoes) {
-            if (!RE_IMOVEL.test(`${c.titulo} ${estatica.varaComarca}`)) continue; // não é imóvel
-            const mCidUfLote = c.titulo.match(/([A-Za-zÀ-ÖØ-öø-ÿ'.\s]{2,40})\/([A-Za-z]{2})\s*$/);
-            const ufTitulo = mCidUfLote && UF_SIGLAS.has(mCidUfLote[2].toUpperCase()) ? mCidUfLote[2].toUpperCase() : '';
-            const p1 = estatica.praca1, p2 = estatica.praca2;
-            const dataLeilao = (p1 && new Date(p1).getTime() > agora) ? p1 : (p2 || p1 || c.dataLote);
-            imoveis.push({
-              fonte: 'HASTAPUBLICA',
-              fonte_id: `hastapublica_${id}_${numLote}`,
-              titulo: c.titulo.slice(0, 180),
-              tipo: normalizarTipo(c.titulo),
-              modalidade: estatica.judicial ? 'judicial' : 'extrajudicial',
-              estado: ufTitulo || estatica.ufLeilao,
-              cidade: toTitleCase(ufTitulo ? mCidUfLote[1].trim() : estatica.cidadeLeilao),
-              bairro: '', endereco: '',
-              valor_avaliacao: 0,
-              valor_minimo: parseBRL(c.valorTxt),
-              area_m2: 0,
-              descricao: [c.titulo, estatica.varaComarca].filter(Boolean).join(' · ').slice(0, 500),
-              link_edital: url,
-              url_lote: c.urlLote || url,
-              link_foto: c.foto || null,
-              leiloeiro: (estatica.leiloeiro || 'HastaPública Leilões').slice(0, 120),
-              data_leilao: dataLeilao,
-              forma_pagamento: 'a_vista',
-            });
-          }
-          lidosPelaEstatica++;
-          continue;
+        for (let p = 1; p <= 30; p++) {
+          const j = await api(urlLotesHasta(id, p));
+          const dados = Array.isArray(j?.data) ? j.data : null;
+          if (!dados) throw new Error(`lotes página ${p}: sem "data"`);
+          lotes.push(...dados);
+          const totalPaginas = Number(j.pagination?.totalPages || 0);
+          if (!dados.length || !totalPaginas || p >= totalPaginas) break;
+          await pausa(150);
         }
-
-        const mTitulo = texto.match(/#\d+\s*-\s*([^\n]+)\n([^\n]+)/);
-        const varaComarca = mTitulo ? mTitulo[2].trim() : '';
-        const judicial = /\bJudicial\b/i.test(texto);
-        const mComitente = texto.match(/Comitente:\s*([^\n]+)/i);
-
-        // Cidade/UF do LEILÃO (fallback): vem da listagem, o painel não repete — procura o
-        // card deste id pontualmente. Só serve de fallback porque um leilão pode ter lotes em
-        // CIDADES DIFERENTES (achado testando com dado real: leilão 18360 tinha lotes em Jaú,
-        // Mirassol e Iaras — usar a mesma cidade/UF pra todos os lotes gravava tudo errado, ou
-        // vazio quando o leilão nem tinha uma cidade única pra achar na listagem).
-        const reCidUfLeilao = new RegExp(`#${id}\\s*-[^\\n]*\\n[^\\n]+\\n\\d[ªa]\\s*Pra[çc]a\\s*\\|\\s*([^\\n/]+)/([A-Za-z]{2})`, 'i');
-        const mCidUfLeilao = listagemTexto.match(reCidUfLeilao);
-        const cidadeLeilao = mCidUfLeilao ? mCidUfLeilao[1].trim() : '';
-        const ufLeilao = mCidUfLeilao ? mCidUfLeilao[2].toUpperCase() : '';
-
-        const m1 = texto.match(/1[ªa]\s*Praca:\s*(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/i);
-        const m2 = texto.match(/2[ªa]\s*Praca:\s*(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/i);
-        const dtISO = (m) => m ? `${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00-03:00` : null;
-        const dt1 = dtISO(m1), dt2 = dtISO(m2);
-        const data_leilao = (dt1 && new Date(dt1).getTime() > Date.now()) ? dt1 : (dt2 || dt1);
-
-        // Lotes: "N | Título\nLance Atual: R$\n1.234,56 (A/V)" — repete por lote na página.
-        const lotesRe = /(\d+)\s*\|\s*([^\n]+)\nLance Atual:\s*R\$\s*([\d.,]+)/g;
-        for (const lm of texto.matchAll(lotesRe)) {
-          const [, numLote, tituloLoteRaw, valorTxt] = lm;
-          const tituloLote = tituloLoteRaw.trim();
-          const alvoFiltro = `${tituloLote} ${varaComarca}`;
-          if (!RE_IMOVEL.test(alvoFiltro)) continue; // não é imóvel (veículo/equipamento etc.)
-          const valor = parseBRL(valorTxt);
-          if (!valor) continue;
-          // Cidade/UF: PRIMEIRO o próprio título do lote ("... - Jaú/SP" no fim), que é a
-          // fonte certa quando os lotes do leilão não são todos da mesma cidade; só cai pro
-          // dado do leilão (listagem) quando o título não termina em Cidade/UF reconhecível.
-          const mCidUfLote = tituloLote.match(/([A-Za-zÀ-ÖØ-öø-ÿ'.\s]{2,40})\/([A-Za-z]{2})\s*$/);
-          const cidade = (mCidUfLote && UF_SIGLAS.has(mCidUfLote[2].toUpperCase())) ? mCidUfLote[1].trim() : cidadeLeilao;
-          const uf = (mCidUfLote && UF_SIGLAS.has(mCidUfLote[2].toUpperCase())) ? mCidUfLote[2].toUpperCase() : ufLeilao;
-          imoveis.push({
-            fonte: 'HASTAPUBLICA',
-            fonte_id: `hastapublica_${id}_${numLote}`,
-            titulo: tituloLote.slice(0, 180),
-            tipo: normalizarTipo(tituloLote),
-            modalidade: judicial ? 'judicial' : 'extrajudicial',
-            estado: uf,
-            cidade: toTitleCase(cidade),
-            bairro: '', endereco: '',
-            valor_avaliacao: 0,
-            valor_minimo: valor,
-            area_m2: 0,
-            descricao: [tituloLote, varaComarca, mComitente && `Comitente: ${mComitente[1].trim()}`].filter(Boolean).join(' · ').slice(0, 500),
-            link_edital: url,
-            url_lote: estatica.lotes.get(numLote)?.urlLote || url,
-            link_foto: estatica.lotes.get(numLote)?.foto || null,
-            // O comitente (vara/banco) NÃO é o leiloeiro — vai para a descrição acima.
-            leiloeiro: (estatica.leiloeiro || 'HastaPública Leilões').slice(0, 120),
-            data_leilao,
-            forma_pagamento: 'a_vista',
-          });
+      } catch (e) {
+        // Leilão que não foi lido não é leilão que sumiu (26/10): protege do sweep e segue.
+        proteger(id, String(e?.message || e).slice(0, 80));
+        continue;
+      }
+      for (const lote of lotes) {
+        // Detalhe só para quem PODE ser imóvel e está aberto — economiza ~2/3 das chamadas (agenda tem veículo e diversos).
+        let detalhe = null;
+        const previa = montarLoteApiHasta({ leilao, lote, detalhe: null, ehImovel });
+        if (previa.row || previa.fora === 'não é imóvel') {
+          if (previa.row || RE_IMOVEL.test(`${leilao.titulo} ${leilao.descricao}`)) {
+            try { detalhe = (await api(urlDetalheHasta(lote.id)))?.data || null; }
+            catch (e) { detalhesFalhos++; if (detalhesFalhos <= 5) console.log(`    HastaPública lote ${lote.id}: detalhe falhou (${String(e?.message || e).slice(0, 80)}) — segue sem descrição longa`); }
+            await pausa(120);
+          }
         }
-      } catch (e) { proteger(id, `painel não abriu (${String(e?.message || e).slice(0, 60)})`); }
-      await new Promise((r) => setTimeout(r, 250));
+        const r = detalhe ? montarLoteApiHasta({ leilao, lote, detalhe, ehImovel }) : previa;
+        if (r.row) {
+          r.row.tipo = normalizarTipo(`${detalhe?.sub_categoria || ''} ${r.row.titulo}`);
+          r.row.cidade = toTitleCase(r.row.cidade);
+          imoveis.push(r.row);
+        } else fora[r.fora] = (fora[r.fora] || 0) + 1;
+      }
+      await pausa(150);
     }
     if (protegidos.length) { imoveis.sweepProtegidos = protegidos; imoveis.tenantsParciais = `${protegidos.length} leilão(ões) não lidos — ${motivosProt.slice(0, 6).join('; ')}`; }
-    console.log(`    HastaPública: ${imoveis.length} imóveis mapeados (${visitados} leilões visitados${lidosPelaEstatica ? `, ${lidosPelaEstatica} pela página estática por painel sem lote` : ''})${protegidos.length ? ` · ${protegidos.length} leilão(ões) PROTEGIDOS do sweep: ${motivosProt.slice(0, 6).join('; ')}` : ''}`);
+    console.log(`    HastaPública: ${imoveis.length} imóveis de ${leiloes.size} leilões · fora: ${Object.entries(fora).map(([k, v]) => `${v} ${k}`).join(', ') || 'nenhum'}${detalhesFalhos ? ` · ${detalhesFalhos} detalhe(s) sem resposta` : ''}${protegidos.length ? ` · ${protegidos.length} leilão(ões) PROTEGIDOS do sweep: ${motivosProt.slice(0, 6).join('; ')}` : ''}`);
     return imoveis;
   } finally {
     await page.close().catch(() => {});
