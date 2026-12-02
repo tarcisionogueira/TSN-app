@@ -41070,3 +41070,19 @@ resposta enviada. Ritual 1b ganhou `email_roteamento_resumo()`.
 - Conferir em 05/12 (#410): SUBLIME com ~60 ativos depois de 2 rodadas. Restam na lacuna: PECINI 140×73 (não
   renderiza — causa a ver), LANCEJA_VEICULOS (teto 250/rodada desde 30/11), LEILAOBRASIL_VEICULOS 277×45,
   LUTHERO_VEICULOS 64×13, GOLDLEILOES 243×204.
+
+### 02/12 (manhã) — #410 PECINI (fila curta) e #371 (título com entidade HTML / "UF - Cidade")
+
+- **PECINI 140 × 73:** dos 100 lotes abertos no sitemap, 49 ativos e 50 fora do banco — 36 recusados por
+  "descartado: valor" ANTES do conserto de renderização de 29/11 (recusa já vencida em 29/11) e 14 novos. Não é
+  parser: com teto 40/rodada e o gate 2×/semana a fila não alcança o site (leilão desses 50 em 15/12). PECINI e SUBLIME
+  sobem para **150 lotes/rodada** em `runner-residencial.sh` (PW já lia 200); vale para o celular, que usa o mesmo script.
+- **#371 (81 sem UF / 151 sem cidade):** GLOBO gravava "SE - Itaporanga d&#x27;Ajuda | …" — a entidade HEXADECIMAL não
+  era decodificada (`limpar_html_texto` só fazia `&#NNN;`) e `local_do_texto` não conhecia "UF - Cidade" no começo do
+  título. Migração `20261202a_titulo_sem_entidade_html.sql` (aplicada): decodifica hex, gatilho
+  `trg_a_titulo_sem_entidade` (roda antes dos que leem o título; corrige o acervo no próximo upsert, sem UPDATE) e o
+  padrão novo em `local_do_texto` (casamento exato IBGE nome+UF). Regressão: 221 títulos ativos nesse formato → 216
+  iguais ao gravado, 5 mudam = os 5 GLOBO sem cidade.
+- **Achado sem conserto:** loteamento "Vila Rica do Abais" (Itaporanga d'Ajuda/SE) — ALBERTOMACEDO 10 sem UF e
+  DHLEILOES 7 com **UF SP errada** (fallback pela UF da fonte). O título não diz a cidade; resolver pelo edital ou pelo
+  gêmeo da GLOBO. Detalhe e demais grupos na #371 (revisar 07/12).

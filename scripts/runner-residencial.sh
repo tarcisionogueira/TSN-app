@@ -196,14 +196,17 @@ rodar GESTAO env GESTAO_HEADLESS=1 GESTAO_DRYRUN=0 node scripts/scraper-gestao.m
 rodar RJ env RJ_HEADLESS=1 RJ_DRYRUN=0 node scripts/scraper-rj.mjs
 
 # PECINI — Cloudflare (só saía via Web Unlocker pago): Chromium real residencial, sem BD.
-rodar PECINI env PECINI_HEADLESS=1 PECINI_DRYRUN=0 node scripts/scraper-pecini.mjs
+# 02/12 (#410): teto 40 -> 150 nas duas. O sitemap tem 96-140 lotes e o gate roda 2x/semana: a 40 por rodada a PECINI
+# tinha 50 lotes do leilao de 15/12 fora do acervo e a SUBLIME, ~40 vendas diretas a religar. Caminho gratis (Chromium
+# de casa); cada rodada passa a cobrir o sitemap inteiro, dentro do teto de 90 min por fonte.
+rodar PECINI env PECINI_HEADLESS=1 PECINI_DRYRUN=0 PECINI_MAX_LOTES=150 node scripts/scraper-pecini.mjs
 # SUBLIME (27/09) — mesma plataforma DefaultClean do Pecini, mas o lance só aparece depois do
 # JS (template trimpath + POST com token). Só dá daqui: o Chromium local renderiza a página de
 # lote quando o fetch puro traz o template vazio. Grátis, sem Bright Data.
 # 27/09 (noite): a 1ª gravação saiu com lance = 10% da avaliação (campo da 3ª praça preenchido
 # sem 3ª praça) e apartamentos barrados como "fração ideal" (cláusula de condomínio em outra
 # ordem). Os dois corrigidos e conferidos em dry-run no PC (lote 3427: 40%, praças 19/10 e 22/10).
-rodar SUBLIME env PECINI_TENANT=SUBLIME PECINI_HEADLESS=1 PECINI_DRYRUN=0 node scripts/scraper-pecini.mjs
+rodar SUBLIME env PECINI_TENANT=SUBLIME PECINI_HEADLESS=1 PECINI_DRYRUN=0 PECINI_MAX_LOTES=150 node scripts/scraper-pecini.mjs
 # PW (22/10, triagem #292) — PW Leilões, mesma plataforma DefaultClean (lance renderizado por JS, como o Sublime).
 # Gate próprio em coleta_cliente (PW, 24 h desde 09/11). Teto 200 novos (09/11: o padrão 40 deixava ~620 de 769 listados sem ler). Responde 400 a alguns clientes HTTP fora do navegador — aqui é Chromium.
 rodar PW env PECINI_TENANT=PW PECINI_HEADLESS=1 PECINI_DRYRUN=0 PECINI_MAX_LOTES=200 node scripts/scraper-pecini.mjs
