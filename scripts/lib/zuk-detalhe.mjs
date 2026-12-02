@@ -46,3 +46,36 @@ export function cardDoDetalheZuk({ canonical, tituloPagina, ogImage, texto } = {
     valores,
   };
 }
+
+/**
+ * FORMAS DE PAGAMENTO do lote (02/12, #557). O coletor gravava `forma_pagamento: 'a_vista'` em todo lote do ZUK, e a
+ * página do lote diz o que o vendedor oferece no bloco "Formas de pagamento oferecida(s) pelo comitente vendedor".
+ * Amostra de 20 lotes ativos em 02/12: 15 com o bloco, 4 com parcelamento ("Sinal de 20% e o saldo em 420 parcelas
+ * mensais", "Sinal de 21% e o saldo em 3 parcelas") — ~25% do acervo calculado como compra à vista no relatório.
+ *
+ * Devolve o objeto que vai para `imoveis_leilao.condicoes_plataforma` (jsonb) ou null sem o bloco. `parcelamentoPermitido`
+ * só com parcelas EXPLÍCITAS (≥ 2) oferecidas pelo vendedor. Ficam registrados mas NÃO contam como parcelamento:
+ * "financiamento mediante consulta" (não garante nada — a regra do banco, inferir_forma_pagamento_texto, também o deixa
+ * fora) e "propostas condicionais parceladas" do judicial (só valem se não houver lance à vista, art. 895 do CPC).
+ */
+export function pagamentoZuk(texto) {
+  const t = String(texto || '').replace(/\s+/g, ' ');
+  const i = t.search(/Formas\s+de\s+pagamento\s+oferecida\(?s?\)?\s+pelo\s+comitente\s+vendedor/i);
+  if (i < 0) return null;
+  const resto = t.slice(i).replace(/^Formas\s+de\s+pagamento\s+oferecida\(?s?\)?\s+pelo\s+comitente\s+vendedor\s*/i, '');
+  const fim = resto.search(/As\s+formas\s+de\s+pagamento\s+nos\s+leil/i);
+  const bloco = (fim >= 0 ? resto.slice(0, fim) : resto.slice(0, 500)).trim();
+  if (!bloco) return null;
+  const condicional = /propostas?\s+(?:condiciona(?:l|is)\s+)?parcelad/i.test(bloco);
+  const sobConsulta = /mediante\s+consulta/i.test(bloco);
+  let parcelas = 0;
+  for (const m of bloco.matchAll(/(?:saldo\s+em|\bem)\s+(?:at[ée]\s+)?(\d{1,3})\s+parcelas/gi)) parcelas = Math.max(parcelas, Number(m[1]));
+  return {
+    fonte: 'zuk',
+    texto: bloco.slice(0, 400),
+    parcelamentoPermitido: parcelas >= 2 && !condicional,
+    parcelas: parcelas || null,
+    ...(condicional ? { propostaParceladaCondicional: true } : {}),
+    ...(sobConsulta ? { financiamentoSobConsulta: true } : {}),
+  };
+}

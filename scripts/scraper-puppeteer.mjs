@@ -32,7 +32,7 @@ import { HASTA_BASE, urlAgendaHasta, urlLotesHasta, urlDetalheHasta, montarLoteA
 import { urlDiretaDoDocumento } from '../api/_anexo-nome.js';
 import { cortarOutrosLotes, datasLjud } from '../api/enriquecer-lote.js';
 import { pracasZuk } from './lib/zuk-pracas.mjs';
-import { cardDoDetalheZuk } from './lib/zuk-detalhe.mjs';
+import { cardDoDetalheZuk, pagamentoZuk } from './lib/zuk-detalhe.mjs';
 import { mapaCardWebLeiloes, extrairCardsWebLeiloes, descartarFotoGenerica } from './lib/webleiloes-lote.mjs';
 import { fichaVip } from './lib/vip-ficha.mjs';
 import { enderecoObsPestana } from './lib/pestana-endereco.mjs';
@@ -2115,7 +2115,7 @@ async function enriquecerDatasZuk(browser, imoveis) {
       else req.continue();
     });
   } catch { /* segue sem interceptar */ }
-  let ok = 0, edt = 0, feitos = 0, pracas2 = 0;
+  let ok = 0, edt = 0, feitos = 0, pracas2 = 0, parcelados = 0;
   for (const im of (imoveis.ordemDatas || imoveis)) {
     if (Date.now() > DEADLINE) { console.log('    PortalZuk: teto de tempo das datas atingido'); break; }
     if (!im.link_edital) continue;
@@ -2146,6 +2146,15 @@ async function enriquecerDatasZuk(browser, imoveis) {
       if (areaUtil > 0 && areaUtil !== Number(im.area_m2 || 0)) im.area_m2 = areaUtil;
       else if (areaZuk && !im.area_m2) im.area_m2 = areaZuk;
       if (ext.ocupacao && !im.ocupacao) im.ocupacao = ext.ocupacao;
+      // FORMAS DE PAGAMENTO (02/12, #557): o card grava 'a_vista' em todo lote; a página diz o que o vendedor oferece
+      // (lib/zuk-detalhe.mjs pagamentoZuk). O bloco vai para `condicoes_plataforma`, e o gatilho do banco
+      // (forma_pagamento_do_texto) o preserva quando a rodada seguinte não revisitar o lote — sem isso o 'a_vista' do
+      // card rebaixaria o lote de novo. Judicial fica com a regra própria do banco (proposta parcelada é condicional).
+      const pag = pagamentoZuk(txt);
+      if (pag) {
+        im.condicoes_plataforma = pag;
+        if (pag.parcelamentoPermitido && im.modalidade !== 'judicial') { im.forma_pagamento = 'financiado'; parcelados++; }
+      }
       // EDITAL PDF real (recon 18/07): na ZUK o link_edital é a PÁGINA do lote, não o
       // PDF. O <a> "Edital de venda" aponta p/ o PDF em documentacaoleilao.portalzuk;
       // "Condições de venda" → PDF de regras. Gravamos em anexos (o relatório documental
@@ -2176,7 +2185,7 @@ async function enriquecerDatasZuk(browser, imoveis) {
     if (feitos % 50 === 0) console.log(`    PortalZuk datas: ${feitos}/${imoveis.length} · ${ok} ok`);
   }
   try { await page.close(); } catch {}
-  console.log(`    PortalZuk: datas preenchidas ${ok}/${imoveis.length} · 2ª praça ${pracas2} · editais PDF ${edt}`);
+  console.log(`    PortalZuk: datas preenchidas ${ok}/${imoveis.length} · 2ª praça ${pracas2} · editais PDF ${edt} · parcelados pelo vendedor ${parcelados}`);
   return imoveis;
 }
 

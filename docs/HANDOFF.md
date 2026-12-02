@@ -41096,3 +41096,22 @@ resposta enviada. Ritual 1b ganhou `email_roteamento_resumo()`.
   Marcos de 26/11). `arquivar-docs-conhecidos` já tratava vazia como vaga livre desde 30/11; agora a captura também
   (o documento entra no tipo certo e preenche a linha). Os 153 existentes não foram reclassificados (UPDATE em massa;
   selo e documental já os enxergam) — decisão pendente na #526 (09/12).
+
+### 02/12 (manhã) — #488 fechada; #557 ZUK: forma de pagamento do vendedor (parcelamento) entra no acervo
+
+- **#488 fechada:** documental novo com 8/8 riscos confirmados citando o trecho; `qa_cond_pagamento()` zerado exceto
+  `pagamento_divergente` — a da Franco (5bdfbc16) já estava resolvida no cadastro e foi baixada; a da Zuk (2193011e) era
+  verdadeira e abriu a #557.
+- **#557:** o coletor do ZUK gravava `forma_pagamento: 'a_vista'` em todo card (911 a_vista, 200 hipotecado, 0
+  financiado). Amostra ao vivo de 20 lotes: 15 com o bloco "Formas de pagamento oferecida(s) pelo comitente vendedor",
+  4 com parcelamento ("Sinal de 20% e o saldo em 420 parcelas", "saldo em 3 parcelas") → ~250–300 lotes calculados
+  como compra à vista. Conserto: `pagamentoZuk` (lib/zuk-detalhe.mjs, 7 casos reais no teste) lido na visita que o
+  `enriquecerDatasZuk` já faz; vai para `condicoes_plataforma` (jsonb que já existia) e marca `financiado` só com
+  parcelas explícitas. "Financiamento mediante consulta" e "propostas condicionais parceladas" (judicial) ficam
+  registrados mas NÃO viram financiado. Migração `20261202b` (aplicada): `forma_pagamento_do_texto` preserva
+  `condicoes_plataforma` quando o card do dia não a traz e trata `parcelamentoPermitido` como financiado (não judicial)
+  — sem isso o 'a_vista' do card rebaixaria o lote não revisitado (a visita tem teto de 25 min). Testado em tabela
+  temporária: card sem visita mantém financiado/420; revisita sem parcelamento volta a a_vista; judicial intocado.
+  Descartado: anexar o bloco à descrição — a descrição curta passaria a substituir a completa.
+- Conferir em 04/12 (#557): `select forma_pagamento, count(*) from imoveis_leilao where fonte='ZUK' and ativo group by 1;`
+  com financiado > 0 e estável em 2 coletas.
