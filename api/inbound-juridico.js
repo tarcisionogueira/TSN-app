@@ -11,6 +11,7 @@
 export const config = { runtime: 'edge' };
 import { anthropicFetch } from './_claude.js';
 import { referenciasNormalizadas } from './_email-referencias.js';
+import { anexoEhEnfeite } from './_roteador-anexos.js';
 import { TIPO_JURIDICO_CLIENTE, lerLista, emailAoAdvogado, emailAoClienteRespostaDoAdvogado, remetenteDoCaso } from './_atendimento-canal.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
@@ -625,7 +626,7 @@ function extrairTokenDocumentos(data, headers) {
 // O pdf-parse não roda no edge — a classificação pelo conteúdo fica para a equipe/cron.
 function tipoDoAnexoLeiloeiro(nome, itensPedidos) {
   const n = String(nome || '').toLowerCase();
-  if (/matr[ií]c/.test(n)) return 'matricula';
+  if (/matr[ií](c|mov)/.test(n)) return 'matricula'; // 02/12: '37_MATRIMOVEL3.pdf' (Turani) caía em 'outro'
   if (/edital/.test(n)) return 'edital';
   if (/laudo|avalia/.test(n)) return 'laudo';
   const p = String(itensPedidos || '').toLowerCase();
@@ -678,7 +679,7 @@ async function tratarRespostaLeiloeiro(data, headers, messageId, token) {
   const ri = await sb(`imoveis_leilao?id=eq.${pedido.imovel_id}&select=data_leilao&limit=1`);
   if (!ri.ok) console.error('[inbound-leiloeiro] imovel HTTP', ri.status);
   const [imovel] = ri.ok ? await ri.json().catch(() => []) : [];
-  const salvos = [], falhas = [];
+  const salvos = [], falhas = [], ignorados = [];
   for (const att of (data?._anexosApi?.length ? data._anexosApi : (data?.attachments || [])).slice(0, ANEXO_MAX_QTD)) {
     const ct = att?.content_type || '';
     // Só documento: PDF, Word e imagem (foto/scan da matrícula). Texto puro/assinatura não.
@@ -686,6 +687,8 @@ async function tratarRespostaLeiloeiro(data, headers, messageId, token) {
     if (Number.isFinite(att?.size) && att.size > ANEXO_MAX_BYTES) { falhas.push(`${att?.filename}: acima de 10MB`); continue; }
     const bytes = att?.content ? Uint8Array.from(atob(att.content), c => c.charCodeAt(0)) : (att?.id ? await baixarAnexoApi(data.email_id, att.id) : null);
     if (!bytes || bytes.length > ANEXO_MAX_BYTES) { falhas.push(`${att?.filename}: download falhou`); continue; }
+    // Logotipo/assinatura não é documento do lote (02/12: a resposta automática da Zuk gravou 4 PNG de 13–16 KB).
+    if (anexoEhEnfeite({ nome: att?.filename, content_type: ct, tamanho_bytes: bytes.length })) { ignorados.push(att?.filename || 'imagem'); continue; }
     const nome = String(att.filename || 'documento').replace(/[^\w.\-]+/g, '_').slice(0, 120);
     const path = `casos/${pedido.imovel_id}/leiloeiro_${Date.now()}_${nome}`;
     const up = await fetch(`${SUPABASE_URL}/storage/v1/object/documentos/${path}`, {
@@ -712,10 +715,14 @@ async function tratarRespostaLeiloeiro(data, headers, messageId, token) {
     salvos.push({ id: gravado.id, tipo: gravado.tipo, nome });
   }
   if (falhas.length) console.error('[inbound-leiloeiro] anexos com falha:', pedido.id, falhas.join(' | '));
+  if (ignorados.length) console.log('[inbound-leiloeiro] imagens de assinatura/logotipo ignoradas:', pedido.id, ignorados.join(' | '));
   // Nada gravado mas havia arquivo que falhou → 500 para o Resend reentregar (o dedup acima
   // só olha anexo gravado, então a reentrega tenta de novo).
   if (!salvos.length && falhas.length) return json({ error: 'anexos_nao_gravados', falhas }, 500);
 
+  // Resposta SEM documento (resposta automática "recebemos sua mensagem", só logotipo) não é resposta ao pedido:
+  // marcar `respondido_em` aqui escondia o pedido como atendido (02/12: Zuk × 4, pedido fechado, lote sem nada).
+  if (!salvos.length) return json({ ok: true, leiloeiro: true, pedido_id: pedido.id, sem_documento: true, ignorados, caixa_id: caixaId });
   const rpd = await sb(`documental_pedidos_leiloeiro?id=eq.${pedido.id}`, { method: 'PATCH', prefer: 'return=representation',
     body: { respondido_em: new Date().toISOString(), anexos_recebidos: (pedido.anexos_recebidos || 0) + salvos.length } });
   if (!rpd.ok) console.error('[inbound-leiloeiro] marcar respondido HTTP', rpd.status);
