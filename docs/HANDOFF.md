@@ -41086,3 +41086,13 @@ resposta enviada. Ritual 1b ganhou `email_roteamento_resumo()`.
 - **Achado sem conserto:** loteamento "Vila Rica do Abais" (Itaporanga d'Ajuda/SE) — ALBERTOMACEDO 10 sem UF e
   DHLEILOES 7 com **UF SP errada** (fallback pela UF da fonte). O título não diz a cidade; resolver pelo edital ou pelo
   gêmeo da GLOBO. Detalhe e demais grupos na #371 (revisar 07/12).
+
+### 02/12 (manhã) — #526: linha vazia ainda "ocupava" o tipo na captura de documentos
+
+- Linha vazia em lote ATIVO (796 edital / 896 matrícula) é a fila de download (linha com `origem_url` antes do arquivo),
+  não a limpeza. Selo `tem_*_doc` e `gerar-documental` já ignoram linha vazia — conferido.
+- **Achado:** `captura-documentos.mjs` mandava o documento de outra origem para `outro` quando o tipo estava ocupado
+  por linha VAZIA — 127 lotes (69 ativos) com o edital real guardado como `outro` e 26 com a matrícula (o caso do
+  Marcos de 26/11). `arquivar-docs-conhecidos` já tratava vazia como vaga livre desde 30/11; agora a captura também
+  (o documento entra no tipo certo e preenche a linha). Os 153 existentes não foram reclassificados (UPDATE em massa;
+  selo e documental já os enxergam) — decisão pendente na #526 (09/12).

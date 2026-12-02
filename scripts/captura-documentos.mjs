@@ -62,10 +62,17 @@ async function salvarAnexo(imovelId, buffer, tipo, nome, idx = 0, valores = {}, 
   // o existente" abaixo trocaria, por exemplo, o edital do leilão (já guardado) pelo edital do lote
   // que esta fila acabou de achar — e o primeiro sumia da tela. Mesmo tipo com origem conhecida e
   // DIFERENTE da deste arquivo é outro documento: entra como 'outro', em linha própria.
+  // LINHA VAZIA NÃO É DOCUMENTO (02/12, #526): a limpeza de leilão encerrado apaga o arquivo e mantém a linha só com
+  // a origem_url, e a fila de download cria a linha antes de baixar. Essa linha "ocupava" o tipo: o documento real de
+  // outra origem ia para 'outro' e a vaga de edital/matrícula seguia vazia — 127 lotes com o edital guardado como
+  // 'outro' e 26 com a matrícula (medido em 02/12; o caso do Marcos, 26/11, era este). Sem arquivo nem url, a linha é
+  // vaga livre: o documento entra no tipo certo e o "atualiza o existente" lá embaixo a preenche.
   if (tipo !== 'outro' && origemUrl) {
-    const { data: doTipo } = await supabase.from('imovel_anexos').select('origem_url, storage_path').eq('imovel_id', imovelId).eq('tipo', tipo).limit(1);
+    const { data: doTipo, error: eTipo } = await supabase.from('imovel_anexos').select('origem_url, storage_path, url').eq('imovel_id', imovelId).eq('tipo', tipo).limit(1);
+    if (eTipo) console.log(`  tipo ocupado? ${imovelId}: ${eTipo.message} — segue como ${tipo}`);
     const ex = doTipo?.[0];
-    if (ex?.origem_url && ex.origem_url !== origemUrl && !String(ex.storage_path || '').includes(`_${hash}.`)) tipo = 'outro';
+    const vazia = ex && !ex.storage_path && !String(ex.url || '').trim();
+    if (!vazia && ex?.origem_url && ex.origem_url !== origemUrl && !String(ex.storage_path || '').includes(`_${hash}.`)) tipo = 'outro';
   }
   // MESMO CONTEÚDO GUARDADO COM OUTRO TIPO (22/11): o arquivamento pode ter guardado este PDF como
   // 'outro' (2º edital do lote) e esta fila o classificaria 'edital' — o path muda pelo tipo e o
