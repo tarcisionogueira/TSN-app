@@ -40986,3 +40986,34 @@ crond ao abrir o Termux. Uso documentado no CLAUDE.md ("Trabalhar sem o PC ligad
   outra sessão em 30/11 (14 ativos). Leilopar e Leilões Judiciais (propaganda@) seguem sem resposta.
 - **Tarefa agendada** `trig_01G2fH2sTp1vdzTgAbbAY6Au` (diária 16:41 Bahia) continua lendo o inbound e avisando o dono.
 - **Retomar:** respostas ao lembrete; Franco liberar o Cloudflare → ligar `GRAVAR` após conferir em seco; DH mandar o feed.
+
+## 02/12 (madrugada) — Bright Data pelo IP de casa · Cliente 360 · roteador de e-mail com anexo (arena)
+
+**Bright Data (recibo US$ 10 em 30/11, conta com 6 avisos de saldo baixo):** uso batia no teto 660/semana desde 09/11;
+`docs` (PDF de leiloeiro que barra datacenter) = 46% (1.203 em 4 semanas). Feito (ee77a5d, a3e9b5a):
+`captura-documentos.mjs` com `DOCS_RESIDENCIAL=1` (só `bloqueado`, nunca chama o pago); passo `DOCS` no
+`runner-residencial.sh` (60/rodada) e no `RUNNER_SO` do celular; comando `docs-residencial {lote}` na fila do celular;
+GitHub adia o pago enquanto `residencial_ativo(12)` (PC ou celular com sinal) e só paga o que foi barrado também em casa.
+`documentos_fila_bloqueados()` reserva os lotes (FOR UPDATE SKIP LOCKED) — PC e celular em paralelo sem repetir.
+Teste no celular: 4/10 com PDF grátis (LEFFA, NSLEILOES, QLEILAO); os 6 barrados eram EDITAL_DJEN (tribunal).
+**Pendência #552 (revisar 09/12):** medir `docs` na semana e baixar `brightdata_uso.teto` 660 → ~350.
+
+**Cliente 360 (78ea6de):** `admin_360_estatisticas` tirava a conta de teste (Fred) e o admin das contagens
+(assessorados 5→4, clientes c/ erro 6→5); `reportarErro` filtra "Java object is gone" e "Object Not Found Matching Id"
+(robô Safe Links). Achados: **#553 (dono, P0)** Neuma e Airton pagam o Pro e nunca geraram relatório. Giovanni:
+MP recusou, Asaas aprovou — correto. #554 descartada (meu diagnóstico do Jorge Brasil estava errado: os PDFs entraram
+no lote em 09/11).
+
+**Roteamento de e-mail com anexo (arena 10 agentes → 58b4f46, 6ade6cd):** `api/_roteador-anexos.js` (puro, teste em
+`scripts/testes/roteador-anexos.mjs`) + `api/rotear-anexos-cron.js` (:33, depois do arquivamento): destino só com
+prova nossa — fio `email_caixa.resposta_de → caso_emails_enviados.resend_id → imovel_id/caso`, com o mesmo imóvel no
+assunto; sem prova → triagem (pasta **Triagem** na CaixaEmail: ligar a caso/lote/ruído). Confirmação ao remetente só a
+quem escrevemos, < 48 h, 1 por conversa (`email_autoresposta`), teto 30/dia. Inbound: resposta do leiloeiro sem
+documento não fecha o pedido, logotipo < 60 KB não vira documento (a Zuk gravou 4 PNG — o dono apagou), MATRIMOVEL =
+matrícula; no fio do advogado, caso arrematado/concluído só liga o e-mail ao caso (não vira parecer). Backfill de 75
+e-mails: 41 já tinham destino, 9 gravados (6 pareceres do Cajado + 2 PDFs Turani), 23 triagem, 2 ruído, 0 erro, 0
+resposta enviada. Ritual 1b ganhou `email_roteamento_resumo()`.
+- **Conferir com o dono:** "Análise Documental – APTO EM CAPÃO DA CANOA" veio no fio do APTO EM PORTO ALEGRE e foi
+  para o lote d836e7c4 (Porto Alegre). Se for do Capão, mover.
+- **Pendência #555:** aviso no app ao cliente quando o documento chega; `casodoc+<token>@` para despachante.
+- **Retomar:** a 1ª confirmação automática real (e-mail novo com anexo) — conferir texto e destinatário.
