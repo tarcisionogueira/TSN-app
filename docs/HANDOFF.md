@@ -41056,3 +41056,17 @@ resposta enviada. Ritual 1b ganhou `email_roteamento_resumo()`.
   desligado. Agora vêm ANTES dos novos (vale para motor, RJ, Soleon, PECINI); teste novo em planejar-alvo.test.mjs.
 - Conferir em 04/12 (#534): KLEILOES cai para ~8 e o log mostra "♻️ … voltaram ao acervo". Falta amostrar LJUD 58,
   TURANI 33, GLOBO 28, CEF 27, JELEILOES 23, KRON 18.
+
+### 02/12 (manhã) — #410: SUBLIME guardava a ABERTURA da praça; venda direta saía do acervo à venda
+
+- Critério antigo da #410 cumprido (SITELEILOES/JOAOEMILIO/HAMMERLEIL fora). **SUBLIME 96 no sitemap × 22 ativos**:
+  ~40 imóveis em **venda direta "Aguardando proposta"** (fechamento até 02/2027) desligados. O parser lia
+  `Praca<n>DataHoraAbertura`: o 2851 abre 17/08/2026 e fecha 13/02/2027 — gravado como 17/08, "venceu" no dia em
+  que abriu (sem motivo ou `praca_vencida`). Nas praças comuns a data também saía cedo (3474: abre 04/01, fecha 07/01).
+- **Conserto:** `scraper-pecini.mjs` lê `DataHoraEncerramento` antes da abertura (Sublime/PW); `parseSitemap` lê o
+  `<end_date>` de cada listing; `lib/pecini-fila.mjs` religa quem o sitemap diz aberto (sem motivo, `praca_vencida`
+  ou `sumiu_da_fonte`; gêmeo/não-imóvel seguem fora). Conferido no HTML renderizado real: 2851 → 2027-02-13 com
+  R$ 468.945,78 (= "Compre agora"); 3474 → 07/01 e 28/01. Teste novo em `testes/pecini-fila.mjs`.
+- Conferir em 05/12 (#410): SUBLIME com ~60 ativos depois de 2 rodadas. Restam na lacuna: PECINI 140×73 (não
+  renderiza — causa a ver), LANCEJA_VEICULOS (teto 250/rodada desde 30/11), LEILAOBRASIL_VEICULOS 277×45,
+  LUTHERO_VEICULOS 64×13, GOLDLEILOES 243×204.

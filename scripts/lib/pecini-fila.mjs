@@ -62,7 +62,19 @@ export function planejarFilaSitemap({ lotes, noBanco, recusados = new Set(), pre
   // 06–16/10. Desligado COM motivo (sumiu_da_fonte, nao_imovel, gêmeo…) segue fora: foi decisão. Entra na fila
   // depois dos novos e antes da releitura. Só com praça ainda por vir (`fim`): encerrado desligado pelo gatilho
   // do banco também fica sem motivo, e relê-lo toda rodada seria leitura jogada fora.
-  const religar = candidatos.filter(l => { const b = noBanco.get(fid(l)); return b && !b.ativo && !b.motivo && !(b.fim && b.fim < hoje); });
+  // 02/12 (#410): quando o SITEMAP diz até quando o lote fica aberto (`l.fim`, o <end_date> do feed de listings), é
+  // ele que manda — não a data do banco. A SUBLIME tinha ~40 imóveis em VENDA DIRETA ("Aguardando proposta",
+  // fechamento até 2027) desligados porque o parser gravava a data de ABERTURA da praça: o lote "vencia" no dia em
+  // que abria, saía sem motivo ou como `praca_vencida`, e a data velha do banco o barrava aqui para sempre. Com o
+  // sitemap dizendo "aberto", volta também quem saiu por `praca_vencida`/`sumiu_da_fonte` (decisão tomada sobre a
+  // data errada); não-imóvel, gêmeo e fração ideal continuam fora.
+  const MOTIVO_RELER = new Set(['praca_vencida', 'sumiu_da_fonte']);
+  const religar = candidatos.filter(l => {
+    const b = noBanco.get(fid(l));
+    if (!b || b.ativo) return false;
+    if (l.fim) return l.fim >= hoje && (!b.motivo || MOTIVO_RELER.has(b.motivo));
+    return !b.motivo && !(b.fim && b.fim < hoje);
+  });
   const antigos = candidatos.filter(l => noBanco.get(fid(l))?.ativo)
     .sort((a, b) => String(noBanco.get(fid(a))?.atualizado_em || '').localeCompare(String(noBanco.get(fid(b))?.atualizado_em || ''))
       || (a.id < b.id ? -1 : 1));

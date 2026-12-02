@@ -75,4 +75,20 @@ assert.equal(planejarFilaSitemap({ ...base, filtrarNaoImovel: false }).foraPeloE
   assert.equal(planejarFilaSitemap({ ...base, releituraLivre: true, hoje: '2026-11-06' }).religar.length, 0, 'desligado com motivo não volta');
 }
 
+// 7) 02/12 (#410): o SITEMAP diz até quando o lote fica aberto (<end_date>). Venda direta da SUBLIME (fechamento em
+// 2027) desligada porque o banco guardou a data de ABERTURA: com o sitemap dizendo "aberto", volta — sem motivo,
+// `praca_vencida` ou `sumiu_da_fonte`. Gêmeo/não-imóvel seguem fora; sitemap com fim passado também.
+{
+  const [a, b2, c, d] = p.antigos.slice(0, 4).map(l => l.id);
+  const nb = new Map(noBanco);
+  nb.set(`sublime_${a}`, { ...nb.get(`sublime_${a}`), ativo: false, motivo: null, fim: '2024-03-25' });
+  nb.set(`sublime_${b2}`, { ...nb.get(`sublime_${b2}`), ativo: false, motivo: 'praca_vencida', fim: '2026-11-03' });
+  nb.set(`sublime_${c}`, { ...nb.get(`sublime_${c}`), ativo: false, motivo: 'gemeo_mesma_fonte', fim: '2026-11-03' });
+  nb.set(`sublime_${d}`, { ...nb.get(`sublime_${d}`), ativo: false, motivo: 'praca_vencida', fim: '2026-11-03' });
+  const fimSitemap = { [a]: '2026-12-31', [b2]: '2027-02-13', [c]: '2027-02-13', [d]: '2026-11-20' };
+  const lotesComFim = lotes.map(l => (fimSitemap[l.id] ? { ...l, fim: fimSitemap[l.id] } : l));
+  const r7 = planejarFilaSitemap({ ...base, lotes: lotesComFim, noBanco: nb, releituraLivre: true, hoje: '2026-12-02' });
+  assert.deepEqual(r7.religar.map(l => l.id).sort(), [a, b2].sort(), 'venda direta aberta volta; gêmeo e fim passado não');
+}
+
 console.log('✓ pecini-fila: classificação, fila grátis com releitura, memória de recusa, caminho pago e PECINI');

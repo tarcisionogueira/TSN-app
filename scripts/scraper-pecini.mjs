@@ -239,6 +239,10 @@ function parseSitemap(xml) {
     const rec = lotes.get(id) || { id, loteUrl: null, cidade: null, uf: null };
     if (cidade) rec.cidade = cidade;
     if (uf) rec.uf = uf;
+    // Até quando o lote fica aberto (02/12, #410): a fila usa isto para religar lote que o banco desligou com a data
+    // errada (venda direta da SUBLIME — ver lib/pecini-fila.mjs). Só a data; o feed não diz o fuso.
+    const fim = (b.match(/<end_date>\s*(\d{4}-\d{2}-\d{2})/i) || [])[1];
+    if (fim) rec.fim = fim;
     lotes.set(id, rec);
   }
   return [...lotes.values()];
@@ -297,9 +301,13 @@ function parseDetalhe(html, rec) {
   if (TENANTS[FONTE].renderizar) {
     const NOMES = ['Primeira', 'Segunda', 'Terceira'];
     for (let n = 1; n <= 3; n++) {
-      // PW (22/10) divide a data em `Praca<n>DataHoraEncerramento_Data`; o Sublime põe na `…Abertura`.
-      const data = (html.match(new RegExp(`class="Praca${n}DataHoraAbertura"[^>]*>\\s*(\\d{2})/(\\d{2})/(\\d{4})`))
-        || html.match(new RegExp(`class="Praca${n}DataHoraEncerramento_Data"[^>]*>\\s*(\\d{2})/(\\d{2})/(\\d{4})`)) || []);
+      // PW (22/10) divide a data em `Praca<n>DataHoraEncerramento_Data`. O Sublime tem as DUAS (`…Abertura` e
+      // `…Encerramento`) e lia-se só a abertura (02/12, #410): a 1ª praça do 3474 abre 04/01 e FECHA 07/01; a venda
+      // direta do 2851 abre 17/08/2026 e fecha 13/02/2027 — gravada como 17/08, "venceu" no dia em que abriu e saiu
+      // do acervo à venda. Data do leilão é quando a praça FECHA (é até lá que vale o lance); abertura só sem ela.
+      const re = (cls) => new RegExp(`class="Praca${n}${cls}"[^>]*>\\s*(\\d{2})/(\\d{2})/(\\d{4})`);
+      const data = (html.match(re('DataHoraEncerramento')) || html.match(re('DataHoraEncerramento_Data'))
+        || html.match(re('DataHoraAbertura')) || []);
       const val = (html.match(new RegExp(`class="ValorMinimoLance${NOMES[n - 1]}Praca"[^>]*>\\s*(?:R\\$\\s*)?([\\d.]+,\\d{2})`)) || [])[1];
       if (data[3] && val) pracasDatadas.push({ n, data: `${data[3]}-${data[2]}-${data[1]}`, valor: num(val) });
     }
