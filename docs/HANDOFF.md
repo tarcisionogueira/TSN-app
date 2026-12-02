@@ -41040,6 +41040,7 @@ resposta enviada. Ritual 1b ganhou `email_roteamento_resumo()`.
   as de 15h e 21h não deixaram nenhuma linha (nem "já há um runner"). Diagnóstico pedido pela fila (tarefa 29,
   `runner {so: LEJE}`). E o gate acusa **LEILOESRN** e **UBERLANDIALEILOES** fora de `coleta_cliente` (puladas para
   sempre, no PC e no celular): a Leiloar é coberta pelo GitHub (`scraper-dom`), mas a **LEILOESRN não tem coleta
-  automática nenhuma desde 30/11**. Falta `insert into coleta_cliente (fonte, intervalo_horas, ativo, fontes_acervo)
-  values ('LEILOESRN',72,true,array['LEILOESRN']),('UBERLANDIALEILOES',72,true,array['UBERLANDIALEILOES']);`
-  (a sessão foi barrada pela permissão; fica com o dono ou com a próxima sessão autorizada).
+  automática nenhuma desde 30/11**. **Aplicado em 02/12** (autorizado pelo dono): as duas entraram em `coleta_cliente`
+  (intervalo 72 h, `fontes_acervo` = a própria fonte, `ultima_em` nulo → o gate libera na próxima rodada).
+  Diagnóstico da tarefa 29: o runner do celular roda inteiro em 12 s quando chamado pela fila — o que falhou às 15h/21h
+  foi o DISPARO pelo crond do Android. Conferir a rodada das 9h de 02/12 no log (`status`) e a 1ª `fonte_saude` da LEILOESRN.
