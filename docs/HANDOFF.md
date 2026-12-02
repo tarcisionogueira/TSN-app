@@ -40972,3 +40972,17 @@ crond ao abrir o Termux. Uso documentado no CLAUDE.md ("Trabalhar sem o PC ligad
 - **Armadilha da fila:** depois de `atualizar`, a LISTA em memória é a velha — comando novo pedido logo atrás era
   recusado. A rodada agora termina após `atualizar`. Peça `atualizar` sozinho e só depois o comando novo.
 - Conferir em 02/12 (pendência #536): `fonte_saude` dessas fontes coletadas pelo celular e rodada maior sem estouro.
+
+## 01–02/12 — Convites de conexão direta (respostas, lembrete) e cortesia do lançamento
+
+- **Cortesia Investidor Pro 5 meses (venda do lançamento):** Eduardo Bezerra (perfil 401bb2bc…) via
+  `conceder_plano_usuario(id,'top2',5)` → `role=top2`, `plano_ciclo='cortesia'`, vence **01/05/2027**; no vencimento o
+  `reconciliar-assinaturas-cron` rebaixa a explorador. **Aviso de cortesia LIGADO** (`app_config.aviso_cortesia_ativo =
+  'true'`, decisão do dono 02/12): e-mail 5–7 dias antes com CTA para o checkout mensal. Hoje só ele está em cortesia.
+- **Convites (pendência 467):** em 01/12 saiu lembrete aos 17 sem resposta do lote de 11/11 (tag `convite_lembrete`);
+  respondidos DH (JSON ok + campos extras), Franco (liberar o caminho `/integration/api/` no Cloudflare — servidores sem
+  IP fixo; `api/franco-api-cron.js` segue `GRAVAR=false` até liberarem) e João Emílio (link de cadastro + site sem imóveis
+  — #508 já fechada: vazio é verdadeiro; meu alarme de 17/11 estava errado). Leilões RN: feed integrado e respondido por
+  outra sessão em 30/11 (14 ativos). Leilopar e Leilões Judiciais (propaganda@) seguem sem resposta.
+- **Tarefa agendada** `trig_01G2fH2sTp1vdzTgAbbAY6Au` (diária 16:41 Bahia) continua lendo o inbound e avisando o dono.
+- **Retomar:** respostas ao lembrete; Franco liberar o Cloudflare → ligar `GRAVAR` após conferir em seco; DH mandar o feed.
