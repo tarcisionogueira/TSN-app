@@ -832,7 +832,19 @@ export default async function handler(req) {
     }
     return await encaminharParaAtendimento(data, headers, messageId, caixaId);
   }
-  await registrarNaCaixa(data, headers, messageId, { aut });
+  const caixaJur = await registrarNaCaixa(data, headers, messageId, { aut });
+
+  // CASO JÁ ARREMATADO (02/12, arena): no pós-arremate o advogado/despachante manda GUIA, PARCELA, AUTO e CARTA no
+  // mesmo fio — não é parecer. Antes, qualquer resposta aqui era compilada como parecer pré-arremate e o caso voltava
+  // para "jurídico concluído". Agora só liga o e-mail ao caso; o caso-documentos-cron lê e organiza a pasta.
+  // Decide pela ETAPA do caso (estado nosso), não pelo nome do anexo (texto do remetente).
+  if (['arrematado', 'concluido'].includes(String(caso.status_etapa || ''))) {
+    if (!caixaJur) return json({ error: 'nao_foi_possivel_registrar' }, 500); // Resend reentrega
+    const rl = await sb(`email_caixa?id=eq.${caixaJur}`, { method: 'PATCH', prefer: 'return=representation', body: { caso_id: caso.id } });
+    const lig = rl.ok ? await rl.json().catch(() => []) : [];
+    if (!lig.length) { console.error('[inbound-juridico] pós-arremate: não liguei o e-mail ao caso', caso.id, rl.status); return json({ error: 'vinculo_falhou' }, 500); }
+    return json({ ok: true, caso_id: caso.id, pos_arremate: true, caixa_id: caixaJur });
+  }
 
   const corpoBruto = data?.text || data?.html?.replace(/<[^>]+>/g, ' ') || '';
   const devolutiva = limparResposta(corpoBruto);

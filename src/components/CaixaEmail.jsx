@@ -23,6 +23,8 @@ import CobrarPosicao from './CobrarPosicao';
 const PASTAS = [
   { k: 'entrada', label: 'Entrada', Icon: Inbox },
   { k: 'spam', label: 'Spam', Icon: ShieldAlert },
+  // 02/12 (arena): e-mail com anexo que o roteador não conseguiu levar a lote/caso com prova (api/rotear-anexos-cron.js).
+  { k: 'triagem', label: 'Triagem', Icon: Paperclip },
   { k: 'enviados', label: 'Enviados', Icon: Send },
   { k: 'rascunhos', label: 'Rascunhos', Icon: FileText },
   { k: 'agendados', label: 'Agendados', Icon: Clock },
@@ -465,7 +467,8 @@ export default function CaixaEmail({ soPessoal = false }) {
     // buscando. Agora o filtro (busca, origem) vai ao banco, a lista vem em páginas de POR_PAGINA e a
     // contagem é a exata. A busca olha também o CORPO (texto), como o Gmail.
     const meu = ++seqLista.current;
-    let q = supabase.from('email_caixa').select(COLS_LISTA, { count: 'exact' }).eq('pasta', pasta);
+    let q = supabase.from('email_caixa').select(COLS_LISTA, { count: 'exact' });
+    q = pasta === 'triagem' ? q.in('roteamento_status', ['triagem', 'erro']) : q.eq('pasta', pasta);
     if (origem === 'minha') q = q.not('dono', 'is', null);
     else if (origem === 'comunicacao') q = q.is('dono', null);
     const termo = termoBusca(buscaAplicada);
@@ -577,6 +580,27 @@ export default function CaixaEmail({ soPessoal = false }) {
   const paraLixeira = (msgs) => moverMsgs(msgs, () => 'lixeira', 'Movido para a Lixeira.');
   const paraSpam = (msgs) => moverMsgs(msgs, () => 'spam', 'Movido para Spam.');
   const restaurar = (msgs) => moverMsgs(msgs, (x) => (x.direcao === 'saida' ? 'enviados' : 'entrada'), 'Restaurado.');
+  // TRIAGEM (02/12): a equipe diz para onde vai o que o roteador não provou. Caso = liga já (o caso-documentos-cron
+  // organiza a pasta); lote = devolve ao rotear-anexos-cron com o destino manual (ele grava o arquivo no lote na
+  // próxima hora); ruído = sai da fila. Toda mudança confere com .select(): RLS que barra devolve error null.
+  const triar = async (msgs, acao) => {
+    const entrada = msgs.filter(x => x.direcao === 'entrada');
+    if (!entrada.length) return;
+    let id = null;
+    if (acao !== 'ruido') {
+      id = (window.prompt(acao === 'caso' ? 'Id do CASO (uuid):' : 'Id do IMÓVEL/lote (uuid):') || '').trim();
+      if (!id) return;
+      if (!/^[0-9a-f-]{36}$/i.test(id)) { setErro('Id inválido: cole o uuid completo.'); return; }
+    }
+    const roteamento = { regra: 'manual', por: user?.id || null, ...(id ? { manual: { tipo: acao, id } } : {}) };
+    const campos = acao === 'caso' ? { caso_id: id, roteamento_status: 'gravado', roteamento, roteado_em: new Date().toISOString() }
+      : acao === 'lote' ? { roteamento_status: null, roteamento }
+      : { roteamento_status: 'ruido', roteamento, roteado_em: new Date().toISOString() };
+    const { data, error } = await supabase.from('email_caixa').update(campos).in('id', entrada.map(x => x.id)).select('id');
+    if (error || (data || []).length !== entrada.length) { setErro(`Triagem não gravou: ${error?.message || `${(data || []).length} de ${entrada.length}`}`); return; }
+    setSelecionadas(new Set()); setAviso(acao === 'lote' ? 'Enviado ao lote — o arquivo entra na próxima rodada (até 1 h).' : 'Triagem gravada.');
+    carregar();
+  };
   const naoESpam = (msgs) => moverMsgs(msgs, () => 'entrada', 'Devolvido à Entrada. (Não abre chamado automaticamente — responda daqui se precisar.)');
 
   // MARCAR COMO LIDA / NÃO LIDA (23/11, pedido do dono a partir do Gmail). Abrir a conversa marca
@@ -1113,6 +1137,9 @@ export default function CaixaEmail({ soPessoal = false }) {
                     : <BotaoIcone titulo="Mover para a Lixeira" Icon={Trash2} onClick={() => paraLixeira(msgsMarcadas)} />}
                   {pasta === 'entrada' && <BotaoIcone titulo="Mover para Spam" Icon={ShieldAlert} onClick={() => paraSpam(msgsMarcadas)} />}
                   {pasta === 'spam' && <BotaoIcone titulo="Não é spam" Icon={Undo2} onClick={() => naoESpam(msgsMarcadas)} />}
+                  {pasta === 'triagem' && <BotaoIcone titulo="Ligar a um CASO (cole o id do caso)" Icon={FileText} onClick={() => triar(msgsMarcadas, 'caso')} />}
+                  {pasta === 'triagem' && <BotaoIcone titulo="Ligar a um LOTE (cole o id do imóvel)" Icon={Paperclip} onClick={() => triar(msgsMarcadas, 'lote')} />}
+                  {pasta === 'triagem' && <BotaoIcone titulo="Não é documento (ruído)" Icon={Ban} onClick={() => triar(msgsMarcadas, 'ruido')} />}
                   {pasta !== 'enviados' && <BotaoIcone titulo="Marcar como lida" Icon={MailOpen} onClick={() => marcarLido(marcadas.map(c => cronologica(c.msgs)), true)} />}
                   {pasta !== 'enviados' && <BotaoIcone titulo="Marcar como não lida" Icon={Mail} onClick={() => marcarLido(marcadas.map(c => cronologica(c.msgs)), false)} />}
                   <BotaoIcone titulo="Limpar seleção" Icon={X} onClick={() => setSelecionadas(new Set())} />

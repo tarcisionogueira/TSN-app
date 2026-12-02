@@ -66,6 +66,9 @@ curto (5–8 linhas) antes de seguir:
    > -- (fluxo de 21-22/09, path cru por desenho). Sem ele, 3 docs sadios acusavam em 23/09.
    > select count(*) from usuario_docs
    >  where url !~ '^https?://' and url !~ '^(pj|pessoais)/[0-9a-f-]{36}/[A-Za-z0-9._-]+$';
+   > -- E-MAIL COM ANEXO sem destino (02/12, api/rotear-anexos-cron.js): `triagem`/`erro` = a equipe decide na
+   > -- pasta Triagem da caixa; `(sem roteamento)` velho de >1 h = o cron parou. Verde = só gravado/ja_roteado/ruido.
+   > select * from public.email_roteamento_resumo();
    > -- fontes no PONTO CEGO do monitor: têm lote ativo e nenhum registro em fonte_saude
    > select fonte, count(*) from imoveis_leilao i where ativo
    >   and not exists (select 1 from fonte_saude s where s.fonte=i.fonte) group by 1 order by 2 desc;
