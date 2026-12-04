@@ -107,7 +107,18 @@ export default async function handler(req, res) {
     if (!lead?.id) return res.status(502).json({ error: 'Não foi possível registrar agora. Tente de novo.' });
   }
 
-  // ── A conta ──
+  // LANÇADOR DA OPERAÇÃO (04/12, dono): o lead da Homio fica com o lançador como indicante — quem
+// é e se vale está em regra_negocio `comercial.lancador_homio` (função homio_vincular_lancador, que
+// só troca upline PADRÃO). Best-effort: falha aqui não derruba o cadastro, mas deixa rastro.
+async function vincularLancador(userId) {
+  if (!userId) return;
+  try {
+    const r = await sb('rpc/homio_vincular_lancador', { method: 'POST', body: JSON.stringify({ p_user: userId }) });
+    if (!r.ok) console.error('[homio-lead] vínculo do lançador HTTP', r.status, (await r.text().catch(() => '')).slice(0, 200));
+  } catch (e) { console.error('[homio-lead] vínculo do lançador', e?.message || e); }
+}
+
+// ── A conta ──
   let existente;
   try { existente = await contaPorEmail(email); } catch (e) {
     await atualizarLead(lead.id, { situacao: 'erro', erro: String(e.message).slice(0, 300) });
@@ -122,6 +133,7 @@ export default async function handler(req, res) {
     // Já é cliente: não muda nada na conta. Registra e avisa a Homio para tratar como cliente.
     await atualizarLead(lead.id, { situacao: 'ja_tinha_conta', user_id: userId, erro: null });
     lead = { ...lead, situacao: 'ja_tinha_conta', user_id: userId };
+    await vincularLancador(userId);   // só se o upline dele ainda for o padrão
     await avisarHomio('ja_tinha_conta', lead);
     return res.status(200).json({ ok: true, situacao: 'ja_tinha_conta' });
   }
@@ -179,6 +191,7 @@ export default async function handler(req, res) {
     if (!rp.ok) console.error('[homio-lead] perfil não gravado', rp.status, (await rp.text().catch(() => '')).slice(0, 200));
   } catch (e) { console.error('[homio-lead] perfil não gravado', e?.message || e); }
   } // fim do `if (!retomada)`
+  await vincularLancador(userId);
 
   const tok = tokenAtivacao(lead.id, segredo);
   const expira = new Date(Date.now() + VALIDADE_ATIVACAO_DIAS * 86400000).toISOString();
