@@ -41125,3 +41125,29 @@ resposta enviada. Ritual 1b ganhou `email_roteamento_resumo()`.
   Descartado: anexar o bloco à descrição — a descrição curta passaria a substituir a completa.
 - Conferir em 04/12 (#557): `select forma_pagamento, count(*) from imoveis_leilao where fonte='ZUK' and ativo group by 1;`
   com financiado > 0 e estável em 2 coletas.
+
+## 04/12 — ONR Web Service: do timeout ao erro 50 · registro digital (pedido do dono)
+
+**ONR (chamado CS0968100):** a ONR respondeu em 03/12 que não há bloqueio por IP "desde que o acesso seja originado em
+território nacional" e marcou o chamado como resolvido (fecha sozinho em 2 dias). Nossas funções `api/onr-ws.js` e
+`api/onr-health.js` rodavam na região padrão (EUA) → **movidas para `gru1`** (5ea7aa9). Prova: chamada ao
+`logincliente.asmx` pelo pg_net (Supabase sa-east-1) respondeu na hora (antes: timeout). Teste do painel
+(/registro-imovel → "Testar conexão") passou a responder: **erro 50 "Usuário não encontrado"**. Conferido: o envelope
+bate com o WSDL (oRequest Email/CPF/IDParceiro int); `ONR_WS_*` existem na Vercel desde 23/11; trim de e-mail/chave
+adicionado (007016a) — erro persistiu. E-mail enviado à ONR (Gmail do dono, cópia convenio@onr.org.br) pedindo:
+usuário do convênio cadastrado no HML3? ID/chave valem para o HML3? CPF com ou sem máscara? — e que o chamado siga
+aberto. Dono pode conferir em hml3-ridigital.onr.org.br → certificado → Gestão de Usuários.
+- **Tarefa agendada** `trig_01HTacbiGCATv9pEq83aNwWU` (seg–sex 10h17 e 16h17 SP) lê a resposta da ONR no Gmail, avisa
+  por push e deixa rascunho sem enviar. Desligar quando o login passar (tokens em `onr_ws_tokens`).
+- O PDF da especificação (ridigital.org.br) não abre desta sessão (proxy/DNS); o WSDL abre pelo pg_net.
+
+**Pedido do dono — registro de imóvel digital (#568, P1):** no imóvel arrematado (tela do assessorado), juntar os
+documentos do caso e protocolar no cartório pela ONR, trazendo a devolutiva ao caso e avisando advogado e cliente;
+na tela inicial, botão "Registro de imóveis digital" com os serviços e cobrança = emolumentos + honorários BidPro.
+Base: /registro-imovel (OnrRegistro), `api/_onr-ws.js`, catálogo de serviços (#171 preços). Bloqueado pelo login ONR.
+
+**E-mails do dono (04/12) que pedem olhar dele:** vários "Quite sua pendência com o cartório" (Cenprot), notificação
+"evite protesto" (Loovi/Grupo Barcelos) e alerta Serasa de negativação do CNPJ — conferir pelos sites oficiais.
+
+**Rotinas que rodaram:** checagem diária dos leiloeiros convidados (nada novo; Muller respondeu a pedido de documento,
+não ao convite).
