@@ -46,3 +46,23 @@ assert.ok(resumoDocumental({ formatoNovo: { a: 1 } }).includes('formatoNovo'));
 assert.ok(resumoDocumental({ x: 'y'.repeat(40000) }).length <= 16000);
 
 console.log('✓ parecer-pre-leilao: corte da citação e recorte do relatório');
+
+// 04/12 — nota do índice de assertividade (IA × advogado)
+{
+  const { metricasDoParecer } = await import('../../api/parecer-pre-leilao-cron.js');
+  const m = metricasDoParecer({ eh_parecer: true, veredito_advogado: 'com_ressalvas', concordancia: 140, resumo_advogado: 'ok' },
+    { nivelRisco: 'amarelo' }, [{ valor_ia: 'x' }, { valor_ia: null }], true);
+  assert.equal(m.veredito_advogado, 'com_ressalvas');
+  assert.equal(m.semaforo_ia, 'amarelo');
+  assert.equal(m.concordancia, 100); // teto
+  assert.equal(m.divergencias, 1);   // lição geral não é divergência
+  assert.equal(m.relatorio_pos_envio, true);
+  const n = metricasDoParecer({ eh_parecer: false }, { nivelRisco: 'verde' }, [], false);
+  assert.equal(n.veredito_advogado, 'nao_parecer');
+  assert.equal(n.concordancia, undefined);
+  const v = metricasDoParecer({ eh_parecer: true, veredito_advogado: 'talvez', concordancia: 'abc' }, {}, [], false);
+  assert.equal(v.veredito_advogado, 'nao_informado');
+  assert.equal(v.concordancia, null);
+  assert.equal(v.semaforo_ia, null);
+  console.log('✓ parecer-pre-leilao: métricas do índice de assertividade');
+}

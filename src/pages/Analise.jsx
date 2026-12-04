@@ -1928,9 +1928,13 @@ export default function Analise() {
     // • falta algo e NÃO dá pra baixar sozinho → pede o documento AGORA, sem gastar a
     //   análise nem fazer o cliente esperar o servidor só para então pedir o anexo.
     const ehVendaDiretaDoc = /venda_(direta|online)/i.test(String(imovelInicial?.modalidade || ''));
-    const temMatriculaDoc = !!(urlMatricula || textoMatricula.trim());
+    // 04/12: o SELO do servidor (tem_*_doc) também vale. O documento que chega como anexo 'outro'
+    // ("RGI Mat. 59962", matrícula enviada pelo leiloeiro por e-mail) não tem tipo 'matricula' aqui,
+    // mas o servidor lê TODOS os anexos e decide pelo conteúdo. Sem isto, 171 lotes com o selo
+    // verdadeiro travavam o documental na tela ("anexe a matrícula") sem nem chamar o servidor.
+    const temMatriculaDoc = !!(urlMatricula || textoMatricula.trim() || imovelInicial?.temMatriculaDoc);
     const temEditalDoc = !!(ehArq(imovelInicial?.linkEdital) || urlRegras || urlEdital.trim() || textoDoc.trim()
-      || docsLeiloeiro.some(x => x.tipo === 'edital' || x.tipo === 'regras'));
+      || docsLeiloeiro.some(x => x.tipo === 'edital' || x.tipo === 'regras') || imovelInicial?.temEditalDoc);
     const ehCaixaDoc = /caixa|cef/i.test(String(imovelInicial?.fonte || ''));
     // A MATRÍCULA só é baixada sozinha na Caixa (PDF estático). Nos demais leiloeiros
     // ela quase nunca é hospedada — então, faltando, pede logo. O EDITAL costuma estar

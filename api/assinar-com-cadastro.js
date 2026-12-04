@@ -246,11 +246,13 @@ export default async function handler(req, res) {
   // Preço travado (trava de 12 meses para recorrência) — best-effort. Vale já na criação
   // do mandato: é o valor que a recorrência VAI cobrar, não uma confirmação de pagamento.
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/rpc/registrar_preco_contratado`, {
+    const rp = await fetch(`${SUPABASE_URL}/rest/v1/rpc/registrar_preco_contratado`, {
       method: 'POST', headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_user_id: userId, p_plano_key: plano }),
     });
-  } catch { /* não bloqueia */ }
+    // 04/12: não bloqueia, mas deixa rastro — preço travado perdido calado vira cobrança errada em 12 meses.
+    if (!rp.ok) console.error('[assinar-com-cadastro] preco_contratado HTTP', rp.status, (await rp.text().catch(() => '')).slice(0, 200));
+  } catch (e) { console.error('[assinar-com-cadastro] preco_contratado:', e?.message || e); }
 
   // `acesso` é explícito para o front não ter que reinterpretar o status do gateway —
   // foi a interpretação de `authorized` que criou o problema todo.

@@ -59,11 +59,13 @@ async function tituloDoProduto(tipo, id) {
 // derruba o fluxo do webhook (o pagamento/plano já foi tratado; isto é só o registro).
 async function upsertTabela(tabela, conflito, obj) {
   try {
-    await fetch(`${_SB_URL}/rest/v1/${tabela}?on_conflict=${conflito}`, {
+    const r = await fetch(`${_SB_URL}/rest/v1/${tabela}?on_conflict=${conflito}`, {
       method: 'POST',
       headers: { apikey: _SB_SVC, Authorization: `Bearer ${_SB_SVC}`, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify(obj), signal: AbortSignal.timeout(10000),
     });
+    // 04/12: o fetch não lança em 4xx/5xx — sem isto o espelho financeiro falhava calado (forma 1).
+    if (!r.ok) console.error('[mp-webhook] upsert', tabela, 'HTTP', r.status, (await r.text().catch(() => '')).slice(0, 200));
   } catch (e) { console.error('[mp-webhook] upsert', tabela, e?.message); }
 }
 

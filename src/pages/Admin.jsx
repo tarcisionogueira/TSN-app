@@ -4851,9 +4851,16 @@ function PainelFunilPublico() {
 function PainelCoberturaRelatorios() {
   const [m, setM] = React.useState(null);
   const [cobIdx, setCobIdx] = React.useState(null);
+  const [assertiv, setAssertiv] = React.useState(null);
   const [erro, setErro] = React.useState(false);
   React.useEffect(() => {
     let vivo = true;
+    // Assertividade do documental frente ao parecer REAL do escritório (04/12, pedido do dono).
+    // Falha de leitura vira card "indisponível", nunca "0%": zero seria um veredito falso sobre a IA.
+    supabase.rpc('assertividade_ia_juridico').then(({ data, error }) => {
+      if (!vivo) return;
+      setAssertiv(error || !data ? { erro: true } : data);
+    });
     supabase.rpc('admin_metricas_negocio').then(({ data, error }) => {
       if (!vivo) return;
       if (error || !data) setErro(true); else setM(data);
@@ -4887,6 +4894,20 @@ function PainelCoberturaRelatorios() {
     ['Cidades · Estados', `${fmtN(cob.cidades)} · ${fmtN(cob.estados)}`, 'cobertura geográfica', '#0891b2'],
     ['Relatórios gerados', fmtN(totalRel), `${fmtN(rel.mercado)} merc · ${fmtN(rel.documental)} doc · ${fmtN(rel.laudo)} laudo`, '#10b981'],
     ['Amostras de mercado', fmtN(m.amostras), 'anúncios usados como base', '#7c3aed'],
+    // ÍNDICE DE ASSERTIVIDADE: 50% conclusão (semáforo da IA × veredito do advogado) + 50% conteúdo
+    // (quanto do diagnóstico o advogado confirmou). Com menos de 5 pareceres o número sai, mas
+    // marcado como amostra pequena — um parecer sozinho não é índice.
+    (() => {
+      if (!assertiv) return ['Assertividade IA × advogado', '…', 'carregando', '#94a3b8'];
+      if (assertiv.erro) return ['Assertividade IA × advogado', '—', 'não consegui ler agora', '#94a3b8'];
+      if (!assertiv.pareceres) return ['Assertividade IA × advogado', '—',
+        `nenhum parecer avaliado ainda${assertiv.pendentes_avaliacao ? ` · ${fmtN(assertiv.pendentes_avaliacao)} na fila` : ''}`, '#94a3b8'];
+      const v = assertiv.indice;
+      const cor = !assertiv.amostra_suficiente ? '#64748b' : v >= 80 ? '#059669' : v >= 60 ? '#d97706' : '#dc2626';
+      return ['Assertividade IA × advogado', `${v}/100`,
+        `${fmtN(assertiv.pareceres)} parecer(es)${assertiv.amostra_suficiente ? '' : ' · amostra pequena'} · conclusão ${assertiv.indice_conclusao} · conteúdo ${assertiv.indice_conteudo}`
+        + (assertiv.ia_mais_otimista ? ` · IA otimista em ${assertiv.ia_mais_otimista}` : ''), cor];
+    })(),
     [temSplit ? 'Buscas de clientes' : 'Buscas realizadas', fmtN(buscas),
       `${zeroPct}% sem resultado · ${fmtN(buscas7d)} em 7d${temSplit && bus.internas > 0 ? ` · +${fmtN(bus.internas)} internas` : ''}`,
       zeroPct > 40 ? '#f59e0b' : '#64748b'],

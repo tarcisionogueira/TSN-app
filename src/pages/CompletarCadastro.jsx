@@ -45,11 +45,13 @@ export default function CompletarCadastro() {
     let vivo = true;
     (async () => {
       if (!user?.id) { setCarregando(false); return; }
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('perfis')
         .select('nome, telefone, endereco_cidade, endereco_uf, cpf_hash, lgpd_aceito')
-        .eq('id', user.id).single();
+        .eq('id', user.id).maybeSingle();
       if (!vivo) return;
+      // 04/12: falha de leitura não pode virar "cliente sem CPF/LGPD" (forma 2) — pediria de novo o que já existe.
+      if (error) { setErro('Não foi possível carregar seu cadastro. Recarregue a página.'); setCarregando(false); return; }
       const tel = (data?.telefone || '').replace(/\D/g, '');
       setForm({
         nome: data?.nome || user.user_metadata?.full_name || user.user_metadata?.name || '',

@@ -166,6 +166,23 @@ export async function GET(req) {
   return json({ ok: out.falhas.length === 0 && out.expurgo.falhas.length === 0, ...out });
 }
 
+async function exclusivosDoEmail(emailId, paths) {
+  const proprios = paths.filter((p) => String(p).startsWith(`email/${emailId}/`));
+  const livres = [];
+  for (const p of proprios) {
+    const enc = encodeURIComponent(p);
+    const [ia, ec] = await Promise.all([
+      fetch(`${SUPABASE_URL}/rest/v1/imovel_anexos?storage_path=eq.${enc}&select=id&limit=1`, { headers: sbH() }),
+      fetch(`${SUPABASE_URL}/rest/v1/email_caixa?id=neq.${emailId}&anexos=cs.${encodeURIComponent(JSON.stringify([{ arquivo: p }]))}&select=id&limit=1`, { headers: sbH() }),
+    ]);
+    // Não conseguiu conferir = NÃO apaga (o arquivo fica; o expurgo da linha segue).
+    if (!ia.ok || !ec.ok) { console.error('[expurgo-email] referência não conferida, arquivo mantido', p, ia.status, ec.status); continue; }
+    const [a, b] = await Promise.all([ia.json(), ec.json()]);
+    if (!a.length && !b.length) livres.push(p);
+  }
+  return livres;
+}
+
 async function expurgar(T0) {
   const res = { vencidos: 0, apagados: 0, arquivos: 0, falhas: [] };
   const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/email_caixa_expiraveis`, {
@@ -178,7 +195,13 @@ async function expurgar(T0) {
   for (const v of vencidos) {
     if (Date.now() - T0 > ORCAMENTO_MS + 10_000) { res.cortado = true; break; }
     try {
-      const paths = (Array.isArray(v.anexos) ? v.anexos : []).map(a => a?.arquivo).filter(Boolean);
+      const todos = (Array.isArray(v.anexos) ? v.anexos : []).map(a => a?.arquivo).filter(Boolean);
+      // 04/12 — O ARQUIVO PODE NÃO SER SÓ DESTE E-MAIL. O encaminhamento (api/_caixa-envio.js) grava o
+      // caminho da mensagem ORIGINAL, e o rotear-anexos-cron registra o mesmo caminho no lote
+      // (imovel_anexos.storage_path). Apagar tudo o que a linha lista destruía o documento do caso ou a
+      // matrícula do lote (medido em 03/12: 39 encaminhados e 19 anexos de lote em caminho compartilhado).
+      // Só sai o que mora na pasta DESTE e-mail e que ninguém mais referencia; o resto fica com o dono.
+      const paths = await exclusivosDoEmail(v.id, todos);
       if (paths.length) {
         // Storage primeiro: se a linha sumisse antes, o arquivo ficaria órfão e SEM rastro — dado
         // guardado sem ninguém saber, o oposto do que o expurgo promete.

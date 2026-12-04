@@ -6,6 +6,16 @@
 
 
 
+## 03–04/12 — ÍNDICE DE ASSERTIVIDADE IA × ADVOGADO; PARECER .DOCX PERDIDO PELA RETENÇÃO; VARREDURA DE BUGS
+
+**Por quê:** o dono pediu, no painel ADM, uma nota de 0 a 100 de quanto o documental da IA bate com o parecer real do advogado.
+- `assertividade_ia_juridico()` (só admin/service): 50% conclusão (semáforo × veredito: igual 100, vizinho 50, oposto 0) + 50% concordância de conteúdo (0–100, dada pela IA que lê o parecer). Card "Assertividade IA × advogado" em `PainelCoberturaRelatorios`. Abaixo de 5 pareceres sai cinza ("amostra pequena").
+- `parecer-pre-leilao-cron` agora extrai `veredito_advogado`/`concordancia`/`resumo_advogado`, lê **.docx** (mammoth) e aceita relatório regerado depois do envio (`relatorio_pos_envio`). Os pareceres antigos recebem só as métricas, 3 por rodada (fila: `veredito_advogado is null`; não-parecer vira `nao_parecer` para não girar IA para sempre).
+- **Causa-raiz do "docx não assinou 400" (parecer do Enock, Santana de Parnaíba):** `anexos_expirados()` apagava arquivo `email/…` quando o lote vencia, porque o caminho era compartilhado. Corrigido (exclui `email/%`), e `email_caixa_anexos_pendentes` agora devolve anexo cujo objeto sumiu do Storage, para baixar de novo do Resend (retém 30 dias). O expurgo de e-mail só apaga arquivo exclusivo daquele e-mail.
+- Selo `tem_matricula_doc` reconhece nomes de cartório (`Mat.`, inteiro teor, ônus reais, RGI) via `nome_parece_matricula()`; ~88 lotes recalculados (caso Onx). O pré-check da Análise também aceita o selo.
+- Varredura: 2FA exige `aal2` na sessão (AuthContext); CNJ com pausa compartilhada em 429 e monitores com erro no fim da fila; `.ok` checado no espelho financeiro do MP e no preço travado; fila MP trata "MP 429 ao buscar" como transitório; CompletarCadastro/Convite separam erro de "não achou".
+- O que não foi corrigido está em `pendencias_projeto` #558–#567.
+
 ## 24/11 (noite) — RELATÓRIO LÊ TODOS OS ANEXOS, QUALQUER NOME; PAGAMENTO DO TRT4 RECONHECIDO
 
 - **Por que:** relatório do apto 601 da Rua André Puente (Porto Alegre, DLD Leiloeiro `d836e7c4`, TRT4

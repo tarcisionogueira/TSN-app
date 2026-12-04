@@ -137,6 +137,27 @@ function savePerfilCache(uid, p) {
   try { localStorage.setItem(PERFIL_CACHE_KEY, JSON.stringify({ uid, p })); } catch { /* ok */ }
 }
 
+// 04/12 — VERIFICAÇÃO EM DUAS ETAPAS (2FA) QUE NÃO PROTEGIA NADA. O signInWithPassword já grava uma
+// sessão aal1; o onAuthStateChange entregava esse usuário ao app e todo PrivateRoute abria ANTES de o
+// código ser digitado (bastava trocar a URL na tela do código). Quem tem fator verificado só vira
+// usuário do app com a sessão em aal2. Lido do JWT de forma síncrona: o callback do onAuthStateChange
+// roda sob o lock do auth e não pode chamar funções async do supabase (ver comentário abaixo).
+// Falha ao ler o JWT de quem TEM fator verificado = bloqueia (fail closed); sem fator, segue normal.
+function sessaoUtil(session) {
+  const u = session?.user ?? null;
+  if (!u) return null;
+  const temFator = (u.factors || []).some((f) => f?.status === 'verified');
+  if (!temFator) return u;
+  try {
+    const b64 = String(session.access_token || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)));
+    return claims?.aal === 'aal2' ? u : null;
+  } catch (e) {
+    console.warn('[auth] não li o nível da sessão de quem tem 2FA; segue bloqueado até o código', e?.message);
+    return null;
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser]             = useState(null);
   const [role, setRole]             = useState('explorador');
@@ -208,7 +229,7 @@ export function AuthProvider({ children }) {
     // também é uma ida à rede que pode não voltar.
     const liberar = () => { resolvido = true; clearTimeout(vigia); setLoading(false); };
     supabase.auth.getSession().then(({ data }) => {
-      const u = data.session?.user ?? null;
+      const u = sessaoUtil(data.session);
       if (u && isSessionExpired() && !ehRecovery) {
         supabase.auth.signOut();
         try { localStorage.removeItem(LAST_ACTIVITY_KEY); localStorage.removeItem(PERFIL_CACHE_KEY); } catch { /* storage bloqueado */ }
@@ -232,7 +253,7 @@ export function AuthProvider({ children }) {
     window.addEventListener('keydown', onActivity, { passive: true });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      const u = session?.user ?? null;
+      const u = sessaoUtil(session);
       setUser(u);
       // Recuperação de senha conta como atividade → não deixa a expiração de 24h derrubar
       // a sessão de recovery recém-criada pelo link do e-mail.

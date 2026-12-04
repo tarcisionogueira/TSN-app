@@ -42,8 +42,8 @@ async function ler(path) {
 }
 
 const SISTEMA = `Você é o revisor jurídico de uma assessoria de leilões de imóveis. Recebe (A) o relatório documental que a empresa gerou por IA para um lote e enviou ao escritório de advocacia antes do leilão e (B) a resposta do escritório (texto e parecer anexo). Seu trabalho é ensinar o gerador de relatórios a errar menos. Responda SOMENTE com JSON válido:
-{"eh_parecer":true|false,"divergencias":[{"campo":"tema curto em snake_case, ex.: debitos:hipoteca","valor_ia":"o que o relatório A afirmou ou deixou de dizer, em 1 frase","valor_advogado":"a regra correta segundo o escritório, escrita como instrução para relatórios FUTUROS, 1-3 frases","recorte":"geral|uf"}],"licoes":[{"tema":"curto","licao":"regra geral que o escritório afirmou e que o relatório deveria seguir, 1-2 frases","recorte":"geral|uf"}]}
-Regras: eh_parecer=false quando B não analisa o imóvel (agradecimento, recusa, assunto de crédito ou comercial, só "segue anexo" sem anexo legível); nesse caso devolva listas vazias. Divergência só quando B corrige, contradiz ou acrescenta algo relevante que A errou ou omitiu; o que A acertou não entra. Lição só se for regra reaproveitável em OUTROS imóveis, nunca um fato isolado deste lote. recorte=geral para lei federal (CPC, CC, CTN, jurisprudência do STJ) e prática nacional; uf só quando depender de norma ou prática do estado. Nunca invente fundamento legal que B não citou. NUNCA cite nome, CPF, número de processo, matrícula ou endereço de pessoa ou do imóvel: o texto vai para relatórios de OUTROS clientes. No máximo 6 divergências e 4 lições. Sem travessões no texto.`;
+{"eh_parecer":true|false,"veredito_advogado":"favoravel|com_ressalvas|desfavoravel|nao_informado","concordancia":0-100,"resumo_advogado":"a conclusão do escritório em 1 frase, sem nomes nem números do imóvel","divergencias":[{"campo":"tema curto em snake_case, ex.: debitos:hipoteca","valor_ia":"o que o relatório A afirmou ou deixou de dizer, em 1 frase","valor_advogado":"a regra correta segundo o escritório, escrita como instrução para relatórios FUTUROS, 1-3 frases","recorte":"geral|uf"}],"licoes":[{"tema":"curto","licao":"regra geral que o escritório afirmou e que o relatório deveria seguir, 1-2 frases","recorte":"geral|uf"}]}
+veredito_advogado: a CONCLUSÃO do escritório sobre arrematar (favoravel = recomenda sem ressalva relevante; com_ressalvas = recomenda condicionado a cuidados, diligências ou custos; desfavoravel = não recomenda; nao_informado = B não conclui). concordancia: quanto do diagnóstico de A o escritório confirmou, de 0 a 100 (100 = B não corrigiu nada relevante; 50 = acertou o essencial mas errou ou omitiu pontos que mudam custo ou risco; 0 = B contradiz o diagnóstico central de A). Julgue o CONTEÚDO de A (riscos, débitos, ocupação, processo), não o estilo. Regras: eh_parecer=false quando B não analisa o imóvel (agradecimento, recusa, assunto de crédito ou comercial, só "segue anexo" sem anexo legível); nesse caso devolva listas vazias. Divergência só quando B corrige, contradiz ou acrescenta algo relevante que A errou ou omitiu; o que A acertou não entra. Lição só se for regra reaproveitável em OUTROS imóveis, nunca um fato isolado deste lote. recorte=geral para lei federal (CPC, CC, CTN, jurisprudência do STJ) e prática nacional; uf só quando depender de norma ou prática do estado. Nunca invente fundamento legal que B não citou. NUNCA cite nome, CPF, número de processo, matrícula ou endereço de pessoa ou do imóvel: o texto vai para relatórios de OUTROS clientes. No máximo 6 divergências e 4 lições. Sem travessões no texto.`;
 
 function lerJSON(txt) {
   const ini = txt.indexOf('{'), fim = txt.lastIndexOf('}');
@@ -73,13 +73,20 @@ export function semCitacao(texto) {
   return out.join('\n').trim();
 }
 
-async function textoDoPdf(arquivo) {
+// O escritório também responde em Word (.docx): o parecer de Santana de Parnaíba (02/12) era .docx e o leitor
+// só abria PDF — o confronto saía só com o texto do e-mail ("segue em anexo"), sem o parecer.
+async function textoDoAnexo(arquivo) {
   const r = await fetch(`${SUPABASE_URL}/storage/v1/object/documentos/${arquivo.split('/').map(encodeURIComponent).join('/')}`, {
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }, signal: AbortSignal.timeout(30000),
   });
   if (!r.ok) throw new Error(`anexo ${arquivo} HTTP ${r.status}`);
   const buf = Buffer.from(await r.arrayBuffer());
   if (buf.length > MAX_PDF_BYTES) throw new Error(`anexo ${arquivo} com ${buf.length} bytes (teto ${MAX_PDF_BYTES})`);
+  if (/\.docx$/i.test(arquivo)) {
+    const mammoth = (await import('mammoth')).default;
+    const { value } = await mammoth.extractRawText({ buffer: buf });
+    return String(value || '').trim();
+  }
   const PDFParse = await carregarPDFParse();
   const parser = new PDFParse({ data: buf });
   try { return String((await parser.getText())?.text || '').trim(); }
@@ -112,7 +119,24 @@ async function marcar(emailId, linha, { seco, tentativasAntes = 0 }) {
   if (!gravado.length) throw new Error(`controle do e-mail ${emailId} não gravado: HTTP ${r.status}`);
 }
 
-async function processar(email, { seco, tentativasAntes, dominiosJuridico }) {
+// Índice de assertividade IA × advogado (assertividade_ia_juridico, painel ADM). Só parecer de verdade conta:
+// e-mail que não analisa o imóvel vira veredito 'nao_parecer' (fora da média, e não volta à fila de notas).
+const VEREDITOS = new Set(['favoravel', 'com_ressalvas', 'desfavoravel', 'nao_informado']);
+export function metricasDoParecer(json, result, linhas, posEnvio) {
+  const semaforo = ['verde', 'amarelo', 'vermelho'].includes(result?.nivelRisco) ? result.nivelRisco : null;
+  if (!json?.eh_parecer) return { veredito_advogado: 'nao_parecer', semaforo_ia: semaforo, relatorio_pos_envio: posEnvio };
+  const c = Number(json.concordancia);
+  return {
+    veredito_advogado: VEREDITOS.has(json.veredito_advogado) ? json.veredito_advogado : 'nao_informado',
+    semaforo_ia: semaforo,
+    concordancia: Number.isFinite(c) ? Math.max(0, Math.min(100, Math.round(c))) : null,
+    divergencias: (linhas || []).filter((l) => l.valor_ia != null).length,
+    resumo_advogado: json.resumo_advogado ? String(json.resumo_advogado).slice(0, 300) : null,
+    relatorio_pos_envio: posEnvio,
+  };
+}
+
+async function processar(email, { seco, tentativasAntes, dominiosJuridico, soMetricas = false }) {
   const dominio = String(email.de_email || '').toLowerCase().split('@')[1] || '';
   if (!dominiosJuridico.has(dominio)) {
     await marcar(email.id, { motivo: 'remetente_nao_juridico', detalhe: dominio }, { seco, tentativasAntes });
@@ -129,7 +153,16 @@ async function processar(email, { seco, tentativasAntes, dominiosJuridico }) {
   // O relatório que o escritório leu: o de quem enviou, gerado até o envio; senão o mais recente até o envio.
   const ate = encodeURIComponent(new Date(new Date(envio.criado_em).getTime() + 5 * 60e3).toISOString());
   const docs = await ler(`analises_documental?imovel_id=eq.${imovelId}&updated_at=lte.${ate}&select=id,user_id,result,updated_at&order=updated_at.desc&limit=5`);
-  const doc = docs.find((d) => d.user_id === envio.enviado_por) || docs[0];
+  let doc = docs.find((d) => d.user_id === envio.enviado_por) || docs[0];
+  // 03/12: o relatório de Santana de Parnaíba foi CRIADO antes do envio e REGERADO 40 min depois — o
+  // filtro por updated_at o escondia e o parecer saía 'sem_relatorio'. A linha guarda só a versão atual:
+  // sem versão até o envio, confronta a que existe e marca (relatorio_pos_envio) para o índice saber.
+  let posEnvio = false;
+  if (!doc) {
+    const atuais = await ler(`analises_documental?imovel_id=eq.${imovelId}&select=id,user_id,result,updated_at&order=updated_at.desc&limit=5`);
+    doc = atuais.find((d) => d.user_id === envio.enviado_por) || atuais[0];
+    posEnvio = !!doc;
+  }
   if (!doc) {
     await marcar(email.id, { imovel_id: imovelId, motivo: 'sem_relatorio' }, { seco, tentativasAntes });
     return { email: email.id, motivo: 'sem_relatorio' };
@@ -138,12 +171,13 @@ async function processar(email, { seco, tentativasAntes, dominiosJuridico }) {
   const partes = [];
   const corpo = semCitacao(email.texto);
   if (corpo) partes.push(`TEXTO DO E-MAIL:\n${corpo.slice(0, 4000)}`);
-  const pdfs = (email.anexos || []).filter((a) => a?.arquivo && /\.pdf$/i.test(a.arquivo)).slice(0, 3);
+  const RE_PARECER = /\.(pdf|docx)$/i;
+  const pdfs = (email.anexos || []).filter((a) => a?.arquivo && RE_PARECER.test(a.arquivo)).slice(0, 3);
   for (const a of pdfs) {
-    const t = await textoDoPdf(a.arquivo); // falha de leitura LANÇA: o e-mail não é dado como lido
-    if (t) partes.push(`PARECER ANEXO (${a.nome || 'PDF'}):\n${t.slice(0, 30000)}`);
+    const t = await textoDoAnexo(a.arquivo); // falha de leitura LANÇA: o e-mail não é dado como lido
+    if (t) partes.push(`PARECER ANEXO (${a.nome || 'documento'}):\n${t.slice(0, 30000)}`);
   }
-  const anexoSemArquivo = (email.anexos || []).some((a) => /\.pdf$/i.test(a?.nome || '') && !a?.arquivo);
+  const anexoSemArquivo = (email.anexos || []).some((a) => RE_PARECER.test(a?.nome || '') && !a?.arquivo);
   if (anexoSemArquivo) throw new Error('PDF anexo ainda não arquivado no bucket (arquivar-anexos-email-cron): tentar na próxima rodada');
 
   const prompt = `(A) RELATÓRIO DOCUMENTAL DA EMPRESA (JSON):\n${resumoDocumental(doc.result)}\n\n(B) RESPOSTA DO ESCRITÓRIO:\n${partes.join('\n\n') || '(vazia)'}`;
@@ -169,14 +203,19 @@ async function processar(email, { seco, tentativasAntes, dominiosJuridico }) {
         valor_advogado: String(l.licao).slice(0, 900), observacao: obs });
     }
   }
-  if (seco) return { email: email.id, imovel: imovelId, relatorio: doc.id, eh_parecer: !!json.eh_parecer, pdfs: pdfs.length, licoes: linhas };
+  const metricas = metricasDoParecer(json, doc.result, linhas, posEnvio);
+  if (seco) return { email: email.id, imovel: imovelId, relatorio: doc.id, eh_parecer: !!json.eh_parecer, pdfs: pdfs.length, metricas, licoes: linhas };
+  if (soMetricas) {
+    await marcar(email.id, { imovel_id: imovelId, analise_id: doc.id, ...metricas }, { seco, tentativasAntes });
+    return { email: email.id, imovel: imovelId, relatorio: doc.id, licoes: 0, metricas };
+  }
 
   if (linhas.length) {
     const r = await sb('juridico_aprendizado', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(linhas) });
     const gravadas = r.ok ? await r.json().catch(() => []) : [];
     if (gravadas.length !== linhas.length) throw new Error(`gravar lições HTTP ${r.status}: gravou ${gravadas.length} de ${linhas.length}`);
   }
-  await marcar(email.id, { imovel_id: imovelId, analise_id: doc.id, licoes: linhas.length, motivo: linhas.length ? 'ok' : 'sem_licao' }, { seco, tentativasAntes });
+  await marcar(email.id, { imovel_id: imovelId, analise_id: doc.id, licoes: linhas.length, motivo: linhas.length ? 'ok' : 'sem_licao', ...metricas }, { seco, tentativasAntes });
   return { email: email.id, imovel: imovelId, relatorio: doc.id, licoes: linhas.length };
 }
 
@@ -206,10 +245,25 @@ async function handler(req) {
       alvos = novas.filter((n) => { const c = porId.get(n.id); return !c || (c.motivo === 'falha' && c.tentativas < MAX_TENTATIVAS); })
         .map((n) => ({ ...n, _tentativas: porId.get(n.id)?.tentativas || 0 }))
         .slice(0, MAX_POR_RODADA);
+      // Sobra da rodada: pareceres já lidos que ainda não têm nota para o índice (lidos antes de 04/12) e os
+      // que saíram 'sem_relatorio' pelo filtro antigo. Os já 'ok'/'sem_licao' só ganham a nota (as lições
+      // já foram gravadas: regravar duplicaria); os 'sem_relatorio' são lidos por inteiro pela primeira vez.
+      const vagas = MAX_POR_RODADA - alvos.length;
+      if (vagas > 0) {
+        const semNota = await ler(`parecer_pre_leilao_lido?veredito_advogado=is.null&motivo=in.(ok,sem_licao,sem_relatorio)&select=email_id,motivo,tentativas&order=lido_em.desc&limit=${vagas}`);
+        if (semNota.length) {
+          const emails = await ler(`email_caixa?id=in.(${semNota.map((x) => x.email_id).join(',')})&select=${campos}`);
+          const porEmail = new Map(semNota.map((x) => [x.email_id, x]));
+          for (const e of emails) {
+            const c = porEmail.get(e.id);
+            alvos.push({ ...e, _tentativas: c.tentativas || 0, _soMetricas: c.motivo !== 'sem_relatorio' });
+          }
+        }
+      }
     }
     for (const e of alvos) {
       try {
-        const r = await processar(e, { seco, tentativasAntes: e._tentativas || 0, dominiosJuridico });
+        const r = await processar(e, { seco, tentativasAntes: e._tentativas || 0, dominiosJuridico, soMetricas: !!e._soMetricas });
         res.resultados.push(r);
         if (r.relatorio) { res.lidos++; res.licoes += Array.isArray(r.licoes) ? r.licoes.length : (r.licoes || 0); }
       } catch (err) {

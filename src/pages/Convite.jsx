@@ -61,9 +61,12 @@ export default function Convite() {
         .select('id, codigo, criado_por')
         .eq('codigo', codigo.toUpperCase())
         .eq('ativo', true)
-        .single();
+        .maybeSingle();
 
-      if (error || !data) {
+      // 04/12: erro de leitura (rede/500) não é "convite expirado" (forma 2).
+      if (error) {
+        setErro('Não foi possível verificar o convite agora. Tente novamente em instantes.');
+      } else if (!data) {
         setErro('Link de convite não encontrado ou expirado.');
       } else {
         setLink(data);

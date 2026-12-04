@@ -134,6 +134,16 @@ async function buscarTribunal(tribunal, query) {
   const conteudoCache = `${tribunal}|${JSON.stringify(query)}`;
   const doCache = await cacheLer('datajud', conteudoCache);
   if (doCache) return { ...doCache, _tribunal: tribunal, _cache: true };
+  // 04/12 — PAUSA COMPARTILHADA quando o DataJud está sobrecarregado. Em 03/12 o tribunal devolvia 429
+  // em rajada e cada relatório, chat e o monitor das 10h batiam de novo na mesma fila cheia (dezenas de
+  // erros por hora no log da Vercel, 11 consultas com sucesso em 24 h). Depois de um 429 que se repete,
+  // o tribunal fica 5 min em pausa para TODAS as instâncias (marcador no próprio cache do CNJ): a
+  // consulta devolve o erro sem chamar — o documental já trata "processo não verificado" e o
+  // juridico-retry-cron tenta de novo depois. A pausa é uma RESPOSTA de erro, nunca "sem processo".
+  const pausa = await cacheLer('datajud_pausa', tribunal);
+  if (pausa?.ate && Date.parse(pausa.ate) > Date.now()) {
+    return { hits: { hits: [], total: { value: 0 } }, _tribunal: tribunal, _erro: `DataJud sobrecarregado (pausa até ${new Date(pausa.ate).toISOString().slice(11, 16)} UTC)` };
+  }
   try {
     const url = `${BASE_URL}/api_publica_${tribunal}/_search`;
     const pedir = () => fetch(url, {
@@ -151,7 +161,15 @@ async function buscarTribunal(tribunal, query) {
     // 24/09 — HTTP 429 `es_rejected_execution_exception` = a fila de busca do DataJud está cheia
     // (sobrecarga DO CNJ, não erro nosso). Uma nova tentativa curta costuma passar; mais que isso
     // só agrava a fila deles e prende a tela.
-    if (res.status === 429) { await new Promise(r => setTimeout(r, 1800)); res = await pedir(); }
+    if (res.status === 429) {
+      // Espera com variação (os até 8 tribunais de um lote tentavam de novo no MESMO instante) e
+      // respeita o Retry-After do servidor, com teto de 5 s para não prender a tela.
+      const ra = Number(res.headers.get('retry-after'));
+      const espera = Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 5000) : 1200 + Math.floor(Math.random() * 1800);
+      await new Promise(r => setTimeout(r, espera));
+      res = await pedir();
+      if (res.status === 429) cacheGravar('datajud_pausa', tribunal, { ate: new Date(Date.now() + 5 * 60e3).toISOString() });
+    }
     // 19/09 — HTTP 400 sozinho não diz NADA (query malformada? campo inexistente? sintaxe
     // Elasticsearch errada?). Achado ao vivo: 6/6 tribunais devolvendo 400 ao mesmo tempo pra
     // uma busca por NOME DA PARTE (query `nested`) — enquanto a busca por NÚMERO (query

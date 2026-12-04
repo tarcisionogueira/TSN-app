@@ -77,7 +77,13 @@ async function avisarCaso(mon, texto) {
 async function handler(req) {
   if (!isCronAuthorized(req)) return new Response('Unauthorized', { status: 401 });
 
-  const monitores = await (await sb(`processos_monitorados?ativo=eq.true&select=*&order=ultima_checagem.asc.nullsfirst&limit=120`)).json();
+  const monitores = await (await sb(`processos_monitorados?ativo=eq.true&select=*&order=ultima_checagem.asc.nullsfirst&limit=200`)).json();
+  // 04/12: QUEM FALHOU ONTEM VAI PARA O FIM DA FILA DE HOJE. Desde 21/10 a falha não carimba
+  // `ultima_checagem` (certo: falha não é checagem) — mas a fila é por esse carimbo, então os ~34
+  // processos que o DataJud recusa todo dia (TJSP timeout, STJ/TJRS 429) ficavam sempre no TOPO e
+  // comiam os 240 s de prazo. Medido em 03/12: os 98 monitores SADIOS sem checagem desde 16/11 —
+  // 18 dias sem detectar movimento novo. Agora os sadios vão primeiro; os que falharam usam a sobra.
+  // 120 → 200: com 132 ativos, o limite antigo deixava 12 de fora todo dia antes mesmo do prazo.
   // 21/10: limit 40 → 120 (116 monitores ativos). Com 40/dia, cada processo era revisto a cada
   // ~3 dias. O PRAZO abaixo é quem protege o teto da função: o que não couber fica SEM carimbo
   // de `ultima_checagem` e volta no topo da fila amanhã — nada é pulado em silêncio.
@@ -146,7 +152,8 @@ async function handler(req) {
         body: { snapshot: { ...(mon.snapshot || {}), ultimo_erro: String(e?.message || e).slice(0, 300) } } }).catch((e2) => console.error('[cnj-monitor] snapshot não gravado', e2?.message || e2));
     }
   };
-  const lista = Array.isArray(monitores) ? monitores : [];
+  const lista = (Array.isArray(monitores) ? monitores : []).slice()
+    .sort((a, b) => (a.snapshot?.ultimo_erro ? 1 : 0) - (b.snapshot?.ultimo_erro ? 1 : 0)); // estável: mantém a ordem do carimbo
   for (let i = 0; i < lista.length; i += 4) await Promise.all(lista.slice(i, i + 4).map(checar));
 
   // 21/10: REPETIÇÃO EM SÉRIE das falhas, se sobrar tempo. Os erros se concentram quando várias

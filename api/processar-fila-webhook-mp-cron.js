@@ -147,7 +147,7 @@ async function handler(req) {
       // 30/11: falha PASSAGEIRA do MP (429/5xx) não esgota a fila — o evento 30 (28/11) morreu num 429 na 7ª
       // tentativa. Passado o teto, a passageira segue tentando a cada 12 h por até 3 dias desde a criação; só
       // erro de verdade (ou passageira que dura 3 dias) vira 'falhou' com alerta.
-      const passageira = /"mpStatus":\s*(429|5\d\d)|MP (429|5\d\d) em/.test(motivo);
+      const passageira = /"mpStatus":\s*(429|5\d\d)|MP (429|5\d\d)\b/.test(motivo);
       const idadeH = (Date.now() - Date.parse(item.criado_em || 0)) / 3_600_000;
       const esgotou = tentativas >= MAX_TENT && !(passageira && idadeH < 72);
       await sb(`mp_webhook_fila?id=eq.${item.id}`, {
