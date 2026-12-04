@@ -1,0 +1,24 @@
+name: Leiloeiros monitorados — revisita mensal (custo zero)
+
+# 04/12 (dono): sites de leiloeiro da junta que não coletamos (só veículo, sem leilão agora, a conferir) ficam
+# MONITORADOS e entram na contagem de leiloeiros. Revisita pelo banco (pg_net, grátis): pede as homes vencidas,
+# espera, lê e agenda a próxima em 30 dias. `achou_lote = true` = virou candidato a integrar.
+on:
+  schedule:
+    - cron: '47 13 * * 2'   # toda terça (cada site só vence a cada 30 dias)
+  workflow_dispatch:
+
+jobs:
+  revisitar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Pedir, esperar e ler
+        env:
+          SB: ${{ secrets.VITE_SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          h=(-H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json")
+          echo "pedidos:"; curl -sS -f "${h[@]}" -d '{"p_max":40}' "$SB/rest/v1/rpc/leiloeiro_monitorado_pedir"; echo
+          sleep 90
+          echo "leitura:"; curl -sS -f "${h[@]}" -d '{}' "$SB/rest/v1/rpc/leiloeiro_monitorado_ler"; echo
