@@ -82,6 +82,14 @@ export default async function handler(req, res) {
     passos[`bm_${bm}_wabas_cliente`] = await graph(`${bm}/client_whatsapp_business_accounts?fields=${CAMPOS_WABA}&limit=50`, gestao);
   }
 
+  // Sem business_management, as contas do WhatsApp vêm do próprio token: o debug_token lista
+  // em granular_scopes os IDs (target_ids) de cada WABA que o token alcança.
+  const dbg = await graph(`debug_token?input_token=${encodeURIComponent(wa)}`, wa);
+  passos.wa_escopos = dbg.ok ? { ok: (dbg.ok.data?.granular_scopes || []).map((g) => ({ scope: g.scope, alvos: g.target_ids || [] })) } : dbg;
+  const wabas = new Set();
+  for (const g of passos.wa_escopos.ok || []) if (g.scope.startsWith('whatsapp')) for (const id of g.alvos) wabas.add(id);
+  for (const id of wabas) passos[`waba_${id}`] = await graph(`${id}?fields=${CAMPOS_WABA}`, wa);
+
   passos.conta_reembolso = await graph(
     `${CONTA_REEMBOLSO}?fields=name,account_status,disable_reason,balance,amount_spent,currency,spend_cap,funding_source_details,business,is_prepay_account`,
     ads,
