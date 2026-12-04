@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Inbox, ShieldAlert, Send, Trash2, RefreshCw, PenSquare, Reply, Forward, Ban, Paperclip, X, Loader2, Undo2, MessageCircle, AlertCircle, ArrowLeft, FileText, Mail, MailOpen, Minus, Maximize2, Minimize2, EllipsisVertical, ChevronLeft, ChevronRight, ChevronDown, Keyboard, Clock } from 'lucide-react';
+import { Inbox, ShieldAlert, Send, Trash2, RefreshCw, PenSquare, Reply, Forward, Ban, Paperclip, X, Loader2, ReplyAll, Search, Undo2, MessageCircle, AlertCircle, ArrowLeft, FileText, Mail, MailOpen, Minus, Maximize2, Minimize2, EllipsisVertical, ChevronLeft, ChevronRight, ChevronDown, Keyboard, Clock } from 'lucide-react';
 import { useIsMobile } from '../utils/useIsMobile';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -203,6 +203,16 @@ const rascunhoParaCompor = (r, dePadrao) => ({
   alerta: r.agendamento_erro || null, // ex.: "JÁ FOI ENVIADO" ou envio interrompido — aparece no topo do Escrever
 });
 const fmtAgendado = (iso) => new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+// RASCUNHO DO INBOX DO RESEND (04/12): o rascunho mora no Resend (inclusive os criados pelo Claude). Corpo só em
+// HTML vira texto para editar aqui; o que sai é o que a tela mostra.
+const htmlParaTexto = (html) => {
+  if (!html) return '';
+  const s = String(html).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n\n');
+  try { return (new DOMParser().parseFromString(s, 'text/html').body.textContent || '').replace(/\n{3,}/g, '\n\n').trim(); }
+  catch { return s.replace(/<[^>]+>/g, ''); } // padrao-ok: DOMParser ausente — tira as tags e segue
+};
+// Endereço minúsculo e sem o "+token" (tarcisio+abc@ → tarcisio@): reconhece os NOSSOS endereços num "Responder a todos".
+const enderecoBase = (e) => semToken(String(e || '').toLowerCase());
 const temConteudo = (c) => !!(c && (String(c.para || '').trim() || String(c.cco || '').trim() || String(c.assunto || '').trim() || String(c.texto || '').trim() || c.anexos?.length || c.encaminhar_anexos?.length));
 
 // ANEXAR E COLAR IMAGEM (09/10, dono). O arquivo sobe DIRETO para o bucket, no prefixo do próprio
@@ -375,6 +385,9 @@ export default function CaixaEmail({ soPessoal = false }) {
   const [menuAgendar, setMenuAgendar] = useState(false);   // seta do Enviar → "Agendar envio"
   const [quandoPersonalizado, setQuandoPersonalizado] = useState('');
   const [rascunhos, setRascunhos] = useState([]);
+  const [rascunhosInbox, setRascunhosInbox] = useState([]); // rascunhos do Inbox do Resend (caixa pessoal), 04/12
+  // DOCUMENTOS DO BIDPRO como anexo (04/12): painel dentro do Escrever.
+  const [docs, setDocs] = useState(null);          // null = fechado | { busca, itens, avisos, carregando }
   const [salvoEm, setSalvoEm] = useState(null);  // hora do último salvamento automático
   const rascunhoId = useRef(null);               // ref (não estado): gravar o id não pode redisparar o salvamento
   const salvando = useRef(Promise.resolve());    // fila: dois salvamentos nunca inserem duas linhas
@@ -456,8 +469,14 @@ export default function CaixaEmail({ soPessoal = false }) {
       q = pasta === 'agendados'
         ? q.not('agendado_para', 'is', null).order('agendado_para', { ascending: true })
         : q.is('agendado_para', null).order('atualizado_em', { ascending: false });
-      const { data: rs, error: eR } = await q.limit(200);
+      const inboxP = pasta === 'rascunhos' && meuEndereco
+        ? apiCall('/api/email-caixa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'inbox_rascunhos' }) })
+          .then(lerJsonSeguro).catch((e) => ({ error: e.message }))
+        : Promise.resolve(null);
+      const [{ data: rs, error: eR }, ri] = await Promise.all([q.limit(200), inboxP]);
       if (eR) setErro(`Não consegui ler os ${pasta}: ${eR.message}`);
+      else if (ri && !ri.ok) setErro(`Não consegui ler os rascunhos do Inbox: ${ri.error || 'falha desconhecida'}`);
+      setRascunhosInbox(ri?.ok ? (ri.rascunhos || []) : []);
       setRascunhos(eR ? [] : (rs || [])); setLista([]); setTotal(null); setCarregando(false);
       contarAgendados();
       return;
@@ -488,7 +507,7 @@ export default function CaixaEmail({ soPessoal = false }) {
     }
     setCarregando(false);
     contarAgendados();
-  }, [pasta, origem, buscaAplicada, pagina, contarAgendados]);
+  }, [pasta, origem, buscaAplicada, pagina, contarAgendados, meuEndereco]);
   // Trocar pasta, origem ou busca volta para a 1ª página.
   useEffect(() => { setPagina(0); }, [pasta, origem, buscaAplicada]);
   // A busca vai ao banco 350 ms depois da última tecla, não a cada letra.
@@ -689,6 +708,7 @@ export default function CaixaEmail({ soPessoal = false }) {
     setAbrirCc(false);
     setAbrirCco(false);
     setMenuAgendar(false);
+    setDocs(null);
     rascunhoId.current = c?.rascunho_id || null;
     if (c) c = { ...c, anexos: Array.isArray(c.anexos) ? c.anexos : [], encaminhar_anexos: Array.isArray(c.encaminhar_anexos) ? c.encaminhar_anexos : [] };
     chaveEnvio.current = crypto.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
@@ -697,6 +717,7 @@ export default function CaixaEmail({ soPessoal = false }) {
   }
   function salvarRascunho(c) {
     if (!temConteudo(c)) return salvando.current;
+    if (c.inbox_rascunho) return salvarRascunhoInbox(c);
     const linha = Object.fromEntries(CAMPOS_RASCUNHO.map((k) => [k, c[k] ?? null]));
     // uuid vazio ('') e booleano em texto quebram a gravação: normaliza antes (23/11, campos novos).
     for (const k of ['responder_a', 'chamado_id', 'caso_id']) linha[k] = linha[k] || null;
@@ -716,22 +737,75 @@ export default function CaixaEmail({ soPessoal = false }) {
     });
     return salvando.current;
   }
-  // Salva sozinho 1,2 s depois da última tecla — pausar no meio não perde nada.
+  // Rascunho do Inbox: grava no Resend (texto e destinatários). Anexo novo só vai no Enviar.
+  // Só grava o que MUDOU: abrir um rascunho não pode alterá-lo no Resend (o corpo HTML original só é trocado
+  // pelo texto quando a pessoa edita).
+  const assinaturaInbox = (c) => JSON.stringify([c.para, c.cc, c.cco, c.assunto, c.texto].map((v) => String(v || '')));
+  function salvarRascunhoInbox(c) {
+    if (assinaturaInbox(c) === c.inbox_rascunho.base) return salvando.current.then(() => true);
+    salvando.current = salvando.current.then(async () => {
+      try {
+        const res = await apiCall('/api/email-caixa', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ acao: 'inbox_rascunho_salvar', id: c.inbox_rascunho.id, para: c.para, cc: c.cc, cco: c.cco, assunto: c.assunto, texto: c.texto }) });
+        const j = await lerJsonSeguro(res);
+        if (!res.ok || !j.ok) { setErro(j.error || `Rascunho do Inbox NÃO foi salvo (HTTP ${res.status}).`); return false; }
+        c.inbox_rascunho.base = assinaturaInbox(c); // o mesmo objeto segue no estado: a próxima pausa sem mudança não grava
+        setSalvoEm(new Date());
+        return true;
+      } catch (e) { setErro(`Rascunho do Inbox NÃO foi salvo: ${e.message}`); return false; }
+    });
+    return salvando.current;
+  }
+  async function abrirRascunhoInbox(r) {
+    setErro('');
+    try {
+      const res = await apiCall('/api/email-caixa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'inbox_rascunho', id: r.id }) });
+      const j = await lerJsonSeguro(res);
+      if (!res.ok || !j.ok) { setErro(j.error || `Não consegui abrir o rascunho (HTTP ${res.status}).`); return; }
+      const d = j.rascunho || {};
+      const junta = (v) => (Array.isArray(v) ? v : v ? [v] : []).join(', ');
+      const c = {
+        de: 'pessoal', para: junta(d.to), cc: junta(d.cc), cco: junta(d.bcc), assunto: d.subject || '',
+        texto: d.text || htmlParaTexto(d.html), responder_a: null, encaminhar_anexos: [],
+        anexos: (d.attachments || []).map((a) => ({ remoto: a.id, nome: a.filename || 'anexo', tamanho: a.size || 0 })),
+        inbox_rascunho: { id: d.id || r.id, tipo: d.type || r.type },
+      };
+      c.inbox_rascunho.base = assinaturaInbox(c);
+      await abrirCompor(c);
+    } catch (e) { setErro(`Não consegui abrir o rascunho: ${e.message}`); }
+  }
+  // Salva sozinho depois da última tecla — pausar no meio não perde nada (no Inbox, 2,5 s: cada gravação vai ao Resend).
   useEffect(() => {
     if (!compor) return;
-    const t = setTimeout(() => { salvarRascunho(compor); }, 1200);
+    const t = setTimeout(() => { salvarRascunho(compor); }, compor.inbox_rascunho ? 2500 : 1200);
     return () => clearTimeout(t);
   }, [compor]); // eslint-disable-line react-hooks/exhaustive-deps
   async function fecharCompor() {
     const c = compor;
+    if (c?.inbox_rascunho && (c.anexos || []).some((a) => !a.remoto)
+      && !window.confirm('Os anexos que você acrescentou só ficam no rascunho do Inbox quando ele é ENVIADO. Fechar assim mesmo? (O texto fica salvo; os anexos novos, não.)')) return;
     setCompor(null);
     if (temConteudo(c)) {
-      await salvarRascunho(c);
-      setAviso('Rascunho salvo — continue depois em Rascunhos.');
+      const ok = await salvarRascunho(c);
+      setAviso(c.inbox_rascunho ? (ok ? 'Rascunho salvo no Inbox — continue depois em Rascunhos.' : 'O rascunho do Inbox NÃO foi salvo (veja o erro acima).') : 'Rascunho salvo — continue depois em Rascunhos.');
       if (ehPastaRascunho(pasta)) carregar();
     }
   }
   async function descartarRascunho() {
+    if (compor?.inbox_rascunho) {
+      const idI = compor.inbox_rascunho.id;
+      if (!window.confirm('Descartar este rascunho do Inbox? Ele é apagado no Resend e não dá para recuperar.')) return;
+      await salvando.current;
+      try {
+        const res = await apiCall('/api/email-caixa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'inbox_rascunho_descartar', id: idI }) });
+        const j = await lerJsonSeguro(res);
+        if (!res.ok || !j.ok) { setErro(j.error || `Não consegui descartar (HTTP ${res.status}).`); return; }
+      } catch (e) { setErro(`Não consegui descartar: ${e.message}`); return; }
+      setCompor(null);
+      setRascunhosInbox((prev) => prev.filter((r) => r.id !== idI));
+      setAviso('Rascunho do Inbox descartado.');
+      return;
+    }
     const id = rascunhoId.current;
     await salvando.current;
     setCompor(null);
@@ -808,13 +882,17 @@ export default function CaixaEmail({ soPessoal = false }) {
     navigate({ pathname: loc.pathname, search: q.toString() ? `?${q}` : '' }, { replace: true });
   }, [loc.search]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function responder(m) {
+  async function responder(m, todos = false) {
     const caixaNossa = String(m.caixa || '').split('@')[0];
+    // Responder a todos (04/12): quem estava em Para/Cc, menos nós e menos o autor (que já vai em Para).
+    const nossos = new Set([enderecoBase(meuEndereco), enderecoBase(m.caixa), ...CAIXAS.map((c) => `${c}@bidprobrasil.com.br`)].filter(Boolean));
+    const ccTodos = todos ? [...new Set([...(m.para || []), ...(m.cc || [])].map((e) => String(e || '').toLowerCase())
+      .filter((e) => e && !nossos.has(enderecoBase(e)) && e !== String(m.de_email || '').toLowerCase()))].join(', ') : '';
     // `await`: a leitura do cliente do caso (abaixo) só pode completar a janela DESTA resposta.
     await abrirCompor({
       // Veio pra minha caixa pessoal → respondo como eu; veio pra comunicação → pelo mesmo endereço.
       de: (m.dono && meuEndereco) ? 'pessoal' : (CAIXAS.includes(caixaNossa) ? caixaNossa : dePadrao),
-      para: m.de_email || '', cc: '',
+      para: m.de_email || '', cc: ccTodos,
       assunto: /^re:/i.test(m.assunto || '') ? m.assunto : `Re: ${m.assunto || ''}`,
       texto: '', responder_a: m.id, chamado_id: m.chamado_id, citar: false,
     });
@@ -925,19 +1003,53 @@ export default function CaixaEmail({ soPessoal = false }) {
     anexarArquivos(imgs, { inline: true, alvo: e.target });
   }
 
+  // ── DOCUMENTOS DO BIDPRO (04/12) ────────────────────────────────────────────────────────────
+  const seqDocs = useRef(0);
+  async function buscarDocs(busca) {
+    const seq = ++seqDocs.current;
+    setDocs((d) => ({ ...(d || {}), busca, carregando: true }));
+    try {
+      const res = await apiCall('/api/email-caixa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'documentos_bidpro', busca }) });
+      const j = await lerJsonSeguro(res);
+      if (seq !== seqDocs.current) return;
+      if (!res.ok || !j.ok) { setDocs((d) => (d ? { ...d, carregando: false, itens: [], avisos: [j.error || `HTTP ${res.status}`] } : d)); return; }
+      setDocs((d) => (d ? { ...d, carregando: false, itens: j.itens || [], avisos: j.avisos || [] } : d));
+    } catch (e) {
+      if (seq === seqDocs.current) setDocs((d) => (d ? { ...d, carregando: false, itens: [], avisos: [e.message] } : d));
+    }
+  }
+  useEffect(() => {
+    if (!docs) return;
+    const t = setTimeout(() => buscarDocs(docs.busca || ''), 350);
+    return () => clearTimeout(t);
+  }, [docs?.busca, !!docs]); // eslint-disable-line react-hooks/exhaustive-deps
+  function anexarDoc(d) {
+    setCompor((c) => {
+      if (!c) return c;
+      if ((c.anexos || []).some((a) => a.doc === d.ref)) return c;
+      const total = (c.anexos || []).reduce((t, a) => t + (a.tamanho || 0), 0) + (d.tamanho || 0);
+      if (total > MAX_TOTAL) { setErro('Os anexos passam de 30 MB no total — o e-mail não comporta.'); return c; }
+      return { ...c, anexos: [...(c.anexos || []), { doc: d.ref, nome: d.nome, tamanho: d.tamanho || 0 }] };
+    });
+  }
+
   async function enviar() {
     if (enviandoRef.current || enviando || !compor) return;
     if (subindo > 0) { setErro('Aguarde os anexos terminarem de subir.'); return; }
     enviandoRef.current = true;
     setEnviando(true); setErro('');
     try {
+      // Rascunho do Inbox: um salvamento automático em voo não pode chegar ao Resend DEPOIS do envio.
+      if (compor.inbox_rascunho) await salvando.current;
       const res = await apiCall('/api/email-caixa', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ acao: 'enviar', de: compor.de, para: compor.para, cc: compor.cc, cco: compor.cco, assunto: compor.assunto, texto: compor.texto, responder_a: compor.responder_a || undefined, citar: !!(compor.responder_a && compor.citar), encaminhar_anexos: compor.encaminhar_anexos?.length ? compor.encaminhar_anexos : undefined, anexos: compor.anexos?.length ? compor.anexos.map(({ arquivo, nome, inline }) => ({ arquivo, nome, inline })) : undefined, caso_id: compor.caso_id || undefined, chave_envio: chaveEnvio.current || undefined }),
+        body: JSON.stringify({ acao: 'enviar', de: compor.de, para: compor.para, cc: compor.cc, cco: compor.cco, assunto: compor.assunto, texto: compor.texto, responder_a: compor.responder_a || undefined, citar: !!(compor.responder_a && compor.citar), encaminhar_anexos: compor.encaminhar_anexos?.length ? compor.encaminhar_anexos : undefined, anexos: compor.anexos?.some((a) => !a.remoto) ? compor.anexos.filter((a) => !a.remoto).map(({ arquivo, nome, inline, doc }) => (doc ? { doc, nome } : { arquivo, nome, inline })) : undefined, inbox_rascunho_id: compor.inbox_rascunho?.id || undefined, anexos_remotos: compor.inbox_rascunho ? compor.anexos.filter((a) => a.remoto).map(({ nome }) => ({ nome })) : undefined, caso_id: compor.caso_id || undefined, chave_envio: chaveEnvio.current || undefined }),
       });
       const j = await lerJsonSeguro(res);
       if (!res.ok || !j.ok) { setErro(j.error || `Envio falhou (HTTP ${res.status}).`); return; }
+      const idInbox = compor.inbox_rascunho?.id;
       setCompor(null);
+      if (idInbox) setRascunhosInbox((prev) => prev.filter((r) => r.id !== idInbox));
       // Enviado: o rascunho some. Espera um salvamento em voo terminar, senão ele recriaria a linha.
       await salvando.current;
       if (rascunhoId.current) {
@@ -966,6 +1078,11 @@ export default function CaixaEmail({ soPessoal = false }) {
     return [...mapa.values()];
   }, [visiveis]);
   const ultimaEntrada = [...conversa].reverse().find(x => x.direcao === 'entrada');
+  // Há alguém além do autor e de nós na mensagem? Só então "Responder a todos" aparece.
+  const temOutros = (m) => {
+    const nossos = new Set([enderecoBase(meuEndereco), enderecoBase(m?.caixa), ...CAIXAS.map((c) => `${c}@bidprobrasil.com.br`)].filter(Boolean));
+    return [...(m?.para || []), ...(m?.cc || [])].some((e) => e && !nossos.has(enderecoBase(e)) && String(e).toLowerCase() !== String(m?.de_email || '').toLowerCase());
+  };
 
   // ATALHOS DE TECLADO (23/11, os do Gmail). Ignorados enquanto se digita (campo, texto, seleção) e
   // com a janela de Escrever aberta — senão "r" ou "c" no meio de uma frase disparariam ações.
@@ -1151,9 +1268,22 @@ export default function CaixaEmail({ soPessoal = false }) {
         {carregando ? (
           <div style={{ padding: 30, textAlign: 'center', color: '#94a3b8' }}><Loader2 size={18} className="spin" /> Carregando…</div>
         ) : ehPastaRascunho(pasta) ? (
-          rascunhos.length === 0
+          rascunhos.length === 0 && (pasta !== 'rascunhos' || rascunhosInbox.length === 0)
             ? <div style={{ padding: 30, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>{erro ? 'Não foi possível carregar.' : pasta === 'agendados' ? 'Nenhum e-mail agendado. No Escrever, use a seta ao lado de Enviar para marcar a hora.' : 'Nenhum rascunho. Tudo que você começar a escrever fica salvo aqui sozinho.'}</div>
-            : rascunhos.map((r) => {
+            : [...(pasta === 'rascunhos' ? rascunhosInbox.map((r) => (
+              // Rascunho do INBOX do Resend (04/12): mesmo cartão; o rótulo diz onde ele mora.
+              <div key={`inbox-${r.id}`} onClick={() => abrirRascunhoInbox(r)}
+                style={{ padding: '10px 14px', borderBottom: '1px solid #f1f5f9', cursor: 'pointer', borderLeft: '3px solid #f59e0b', background: 'white' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{(r.to || []).length ? `Para: ${[].concat(r.to).join(', ')}` : '(sem destinatário)'}</span>
+                  <span style={{ fontSize: 11, color: '#94a3b8', flexShrink: 0 }}>{r.updated_at ? fmtData(r.updated_at) : ''}</span>
+                </div>
+                <div style={{ fontSize: 12.5, color: '#334155', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.subject || '(sem assunto)'}</div>
+                <div style={{ fontSize: 11.5, color: '#b45309', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {`Rascunho no Inbox${r.type === 'reply' ? ' (resposta)' : ''}${(r.attachments || []).length ? ` · ${(r.attachments || []).length} anexo(s)` : ''} · ${r.snippet || 'sem texto'}`}
+                </div>
+              </div>
+            )) : []), ...rascunhos.map((r) => {
               const agendado = !!r.agendado_para;
               const falhou = r.agendamento_status === 'falhou';
               const enviandoAgora = r.agendamento_status === 'enviando';
@@ -1180,7 +1310,7 @@ export default function CaixaEmail({ soPessoal = false }) {
                 )}
               </div>
               );
-            })
+            })]
         ) : visiveis.length === 0 ? (
           <div style={{ padding: 30, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>{erro ? 'Não foi possível carregar.' : buscaAplicada ? `Nada encontrado para “${buscaAplicada}” nesta pasta.` : 'Nenhuma mensagem aqui.'}</div>
         ) : conversas.map(({ chave, msgs }) => {
@@ -1281,6 +1411,7 @@ export default function CaixaEmail({ soPessoal = false }) {
               return (
                 <div style={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center', margin: '12px 0', paddingBottom: 10, borderBottom: '1px solid #f1f5f9' }}>
                   {ultimaEntrada && pasta !== 'spam' && <button onClick={() => responder(ultimaEntrada)} style={{ ...btn(false), marginRight: 6 }}><Reply size={13} /> Responder</button>}
+                  {ultimaEntrada && pasta !== 'spam' && temOutros(ultimaEntrada) && <BotaoIcone titulo="Responder a todos" Icon={ReplyAll} onClick={() => responder(ultimaEntrada, true)} />}
                   <BotaoIcone titulo={conversa.length > 1 ? 'Encaminhar a última mensagem' : 'Encaminhar'} Icon={Forward} onClick={() => encaminhar([conversa[conversa.length - 1] || ativa])} />
                   <span style={{ width: 1, height: 20, background: '#e2e8f0', margin: '0 4px' }} />
                   {pasta === 'entrada' && <BotaoIcone titulo="Mover para Spam" Icon={ShieldAlert} onClick={() => mover(() => 'spam', 'Movido para Spam.')} />}
@@ -1415,6 +1546,7 @@ export default function CaixaEmail({ soPessoal = false }) {
                   {ultima && pasta !== 'spam' && (
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 }}>
                       {ultimaEntrada && <button onClick={() => responder(ultimaEntrada)} style={btn(false)}><Reply size={13} /> Responder</button>}
+                      {ultimaEntrada && temOutros(ultimaEntrada) && <button onClick={() => responder(ultimaEntrada, true)} style={btn(false)}><ReplyAll size={13} /> Responder a todos</button>}
                       <button onClick={() => encaminhar([m])} style={btn(false)}><Forward size={13} /> Encaminhar</button>
                     </div>
                   )}
@@ -1469,7 +1601,7 @@ export default function CaixaEmail({ soPessoal = false }) {
           : minimizada ? { right: 24, bottom: 0, width: 320, borderRadius: '12px 12px 0 0' }
           : cheia ? { top: '4vh', left: '50%', transform: 'translateX(-50%)', width: 'min(1000px, 94vw)', height: '92vh', borderRadius: 12 }
           : { right: 24, bottom: 0, width: 'min(580px, calc(100vw - 48px))', height: 'min(660px, 88vh)', borderRadius: '12px 12px 0 0' };
-        const titulo = compor.responder_a ? 'Responder' : 'Nova mensagem';
+        const titulo = compor.inbox_rascunho ? 'Rascunho do Inbox' : compor.responder_a ? 'Responder' : 'Nova mensagem';
         const parar = (fn) => (e) => { e.stopPropagation(); fn(); };
         return (<>
         {cheia && <div onClick={() => setTamCompor('normal')} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.35)', zIndex: 999 }} />}
@@ -1489,7 +1621,7 @@ export default function CaixaEmail({ soPessoal = false }) {
             {compor.alerta && <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: 12, fontWeight: 600, color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '6px 10px', marginBottom: 8 }}><AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} /> {compor.alerta}</div>}
             {compor.chamado_id && <div style={{ fontSize: 12, color: '#0D63DB', marginBottom: 8 }}>Esta resposta também entra no histórico do chamado.</div>}
             {[
-              ['De', <select key="de" value={compor.de} onChange={e => setCompor({ ...compor, de: e.target.value })} style={campo}>
+              ['De', <select key="de" value={compor.de} disabled={!!compor.inbox_rascunho} onChange={e => setCompor({ ...compor, de: e.target.value })} style={campo}>
                 {meuEndereco && <option value="pessoal">{meuEndereco} (você — respostas voltam para a sua caixa)</option>}
                 {!soPessoal && CAIXAS.map(c => <option key={c} value={c}>{c}@bidprobrasil.com.br (comunicação — respostas vão para a fila de atendimento)</option>)}
               </select>],
@@ -1519,7 +1651,7 @@ export default function CaixaEmail({ soPessoal = false }) {
               onDragOver={e => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); }}
               onDrop={e => { if (e.dataTransfer?.files?.length) { e.preventDefault(); anexarArquivos(e.dataTransfer.files); } }}
               spellCheck lang="pt-BR"
-              placeholder="Escreva sua mensagem… (sua assinatura entra automaticamente)"
+              placeholder={compor.inbox_rascunho ? 'Escreva sua mensagem… (rascunho do Inbox: vai exatamente como está aqui, sem assinatura automática)' : 'Escreva sua mensagem… (sua assinatura entra automaticamente)'}
               style={{ ...campo, width: '100%', resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.5 }} />
             {/* PRÉVIA DA IMAGEM COLADA (29/11, dono). O corpo é texto: a imagem fica marcada por "[imagem: nome]" e o
                 servidor a põe no e-mail exatamente ali. Aqui ela aparece para quem escreve conferir o que vai. */}
@@ -1549,15 +1681,43 @@ export default function CaixaEmail({ soPessoal = false }) {
                 <Paperclip size={13} /> Anexar arquivos
               </button>
               <input ref={inputArquivo} type="file" multiple hidden onChange={e => { anexarArquivos(e.target.files); e.target.value = ''; }} />
+              <button type="button" onClick={() => setDocs((d) => (d ? null : { busca: '', itens: [], avisos: [], carregando: true }))} style={{ ...btn(!!docs), fontSize: 12 }}>
+                <FileText size={13} /> Documentos do BidPro
+              </button>
               <span style={{ fontSize: 11.5, color: '#94a3b8' }}>ou arraste para o texto · imagem copiada: cole (Ctrl+V) no texto</span>
             </div>
+            {docs && (
+              <div style={{ marginTop: 8, border: '1px solid #e2e8f0', borderRadius: 8, padding: 8, background: '#f8fafc' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Search size={13} color="#94a3b8" />
+                  <input autoFocus value={docs.busca} onChange={(e) => { const v = e.target.value; setDocs((d) => ({ ...d, busca: v })); }}
+                    placeholder="Buscar documento (mandato, matrícula, contrato…)" style={{ ...campo, flex: 1, padding: '6px 8px' }} />
+                  <BotaoIcone titulo="Fechar documentos" Icon={X} tamanho={14} onClick={() => setDocs(null)} />
+                </div>
+                {docs.avisos?.length > 0 && <div style={{ fontSize: 11.5, color: '#b45309', marginTop: 6 }}><AlertCircle size={11} /> {docs.avisos.join(' · ')}</div>}
+                <div style={{ maxHeight: 220, overflow: 'auto', marginTop: 6 }}>
+                  {docs.carregando ? <div style={{ fontSize: 12, color: '#94a3b8', padding: 6 }}><Loader2 size={12} className="spin" /> Procurando…</div>
+                    : !(docs.itens || []).length ? <div style={{ fontSize: 12, color: '#94a3b8', padding: 6 }}>{docs.busca ? `Nada encontrado para “${docs.busca}”.` : 'Nenhum documento.'}</div>
+                    : (docs.itens || []).map((d) => {
+                      const ja = (compor.anexos || []).some((a) => a.doc === d.ref);
+                      return (
+                        <button key={d.ref} type="button" disabled={ja} onClick={() => anexarDoc(d)} title={d.contexto || d.nome}
+                          style={{ display: 'flex', width: '100%', gap: 8, alignItems: 'baseline', textAlign: 'left', padding: '6px 8px', border: 'none', borderBottom: '1px solid #f1f5f9', background: 'none', cursor: ja ? 'default' : 'pointer', opacity: ja ? 0.5 : 1, fontSize: 12.5, color: '#334155' }}>
+                          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }}>{ja ? '✓ ' : ''}{d.nome}</span>
+                          <span style={{ flexShrink: 0, fontSize: 11, color: '#94a3b8' }}>{d.origem}{d.tamanho ? ` · ${fmtTam(d.tamanho)}` : ''}{d.data ? ` · ${fmtData(d.data)}` : ''}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
             {(compor.anexos?.length > 0 || subindo > 0) && (
               <div style={{ marginTop: 8, fontSize: 12, color: '#475569' }}>
                 <div style={{ fontWeight: 700, marginBottom: 4 }}><Paperclip size={12} /> Anexos{subindo > 0 ? ` — subindo ${subindo}…` : ''}</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {(compor.anexos || []).map((a, i) => (
-                    <span key={a.arquivo} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', border: '1px solid #e2e8f0', borderRadius: 999, background: '#f8fafc' }}>
-                      {a.inline ? '🖼️ ' : ''}{a.nome} <span style={{ color: '#94a3b8' }}>({fmtTam(a.tamanho || 0)})</span>
+                    <span key={a.arquivo || a.doc || `remoto-${a.remoto}`} title={a.remoto ? 'Já está no rascunho do Inbox' : a.doc ? 'Documento do BidPro' : undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', border: '1px solid #e2e8f0', borderRadius: 999, background: '#f8fafc' }}>
+                      {a.inline ? '🖼️ ' : a.doc ? '📄 ' : ''}{a.nome} {a.tamanho ? <span style={{ color: '#94a3b8' }}>({fmtTam(a.tamanho)})</span> : null}
                       <button type="button" title="Remover anexo" onClick={() => setCompor(c => ({ ...c, anexos: c.anexos.filter((_, j) => j !== i), texto: a.inline ? c.texto.split(`[imagem: ${a.nome}]`).join('') : c.texto }))}
                         style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', padding: 0 }}>×</button>
                     </span>
@@ -1596,13 +1756,13 @@ export default function CaixaEmail({ soPessoal = false }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderTop: '1px solid #f1f5f9', flexShrink: 0 }}>
               {/* Enviar + seta (23/11, como no Gmail): a seta abre "Agendar envio". */}
               <span style={{ position: 'relative', display: 'inline-flex' }}>
-                <button onClick={enviar} disabled={enviando} style={{ ...btn(true), background: '#0D63DB', opacity: enviando ? 0.6 : 1, padding: '8px 16px 8px 18px', borderRadius: '999px 0 0 999px', border: 'none' }}>
+                <button onClick={enviar} disabled={enviando} style={{ ...btn(true), background: '#0D63DB', opacity: enviando ? 0.6 : 1, padding: '8px 16px 8px 18px', borderRadius: compor.inbox_rascunho ? 999 : '999px 0 0 999px', border: 'none' }}>
                   {enviando ? <Loader2 size={14} /> : <Send size={14} />} Enviar
                 </button>
-                <button type="button" onClick={() => { setQuandoPersonalizado(''); setMenuAgendar(v => !v); }} disabled={enviando} title="Agendar envio" aria-label="Agendar envio" aria-expanded={menuAgendar}
+                {!compor.inbox_rascunho && <button type="button" onClick={() => { setQuandoPersonalizado(''); setMenuAgendar(v => !v); }} disabled={enviando} title="Agendar envio" aria-label="Agendar envio" aria-expanded={menuAgendar}
                   style={{ ...btn(true), background: '#0D63DB', opacity: enviando ? 0.6 : 1, padding: '8px 10px', borderRadius: '0 999px 999px 0', border: 'none', borderLeft: '1px solid rgba(255,255,255,.35)' }}>
                   <ChevronDown size={14} />
-                </button>
+                </button>}
                 {menuAgendar && <>
                   <div onClick={() => setMenuAgendar(false)} style={{ position: 'fixed', inset: 0, zIndex: 1 }} />
                   <div role="menu" style={{ position: 'absolute', bottom: 44, left: 0, zIndex: 2, background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, boxShadow: '0 8px 24px rgba(15,23,42,.18)', padding: 6, width: 270 }}>

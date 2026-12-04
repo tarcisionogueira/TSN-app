@@ -6,7 +6,11 @@
  *   { acao: 'enviar', de: 'suporte'|'contato'|'privacidade', para: [..], cc?: [..],
  *     assunto, texto, responder_a?: <id em email_caixa> }
  *   { acao: 'anexo', id: <id em email_caixa>, anexo_id } → { url } (link temporário do Resend)
- *   enviar aceita `anexos: [{ arquivo, nome, inline? }]` — arquivos que a TELA subiu para
+ *   { acao: 'documentos_bidpro', busca? } → documentos do BidPro que podem ir como anexo (04/12)
+ *   { acao: 'inbox_rascunhos' | 'inbox_rascunho' | 'inbox_rascunho_salvar' | 'inbox_rascunho_descartar' }
+ *     → rascunhos do Inbox do Resend da caixa PESSOAL (04/12). Enviar um deles = acao 'enviar' com
+ *       `inbox_rascunho_id`; responder a mensagem que está no Inbox sai no fio dele (ver _caixa-envio.js).
+ *   enviar aceita `anexos: [{ arquivo, nome, inline? } | { doc, nome }]` — arquivos que a TELA subiu para
  *   documentos/email/saida/<user>/ (09/10). `inline` = imagem colada no corpo: o marcador
  *   "[imagem: nome]" no texto vira a imagem no HTML (cid); sem marcador, vai como anexo comum.
  *
@@ -20,7 +24,9 @@ export const config = { runtime: 'edge' };
 import { getAuthUser, unauthorized } from './_auth.js';
 import { checkRateLimit, rateLimitedResponse } from './_rate-limit.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
-import { SUPABASE_URL, SERVICE_KEY, acessoCaixa, sb, ler1, resolverAnexo, enviarDaCaixa } from './_caixa-envio.js';
+import { SUPABASE_URL, SERVICE_KEY, acessoCaixa, sb, ler1, resolverAnexo, enviarDaCaixa, listaEmails } from './_caixa-envio.js';
+import { listarRascunhos, lerRascunho, atualizarRascunho, apagarRascunho } from './_resend-inbox.js';
+import { listarDocumentos } from './_docs-bidpro.js';
 
 const APP_ORIGIN   = process.env.APP_ORIGIN || 'https://bidprobrasil.com.br';
 
@@ -104,6 +110,51 @@ export default async function handler(req) {
     } catch (e) { console.error('[email-caixa] cliente do caso:', e.message); return json({ error: 'Não foi possível ler o e-mail do cliente.' }, 500); }
     if (!email) return json({ error: 'O cliente deste caso não tem e-mail cadastrado.' }, 404);
     return json({ ok: true, email, nome: cli?.nome || null, endereco: caso.imovel_endereco || null, posse_em: caso.posse_em, copiar_cliente: caso.copiar_cliente === true });
+  }
+
+  // ─── DOCUMENTOS DO BIDPRO para anexar (04/12) ───
+  if (body?.acao === 'documentos_bidpro') {
+    const r = await listarDocumentos({ user, soPessoal, busca: body?.busca });
+    return json({ ok: true, ...r });
+  }
+
+  // ─── RASCUNHOS DO INBOX DO RESEND (04/12) — só a caixa pessoal da própria pessoa ───
+  if (String(body?.acao || '').startsWith('inbox_')) {
+    let endereco = null;
+    try { endereco = (await ler1(`equipe_email?user_id=eq.${user.id}&select=endereco`))?.endereco || null; }
+    catch (e) { console.error('[email-caixa] equipe_email:', e.message); return json({ error: 'Não foi possível ler seu endereço da equipe.' }, 500); }
+    if (!endereco) return json({ ok: true, sem_inbox: true, rascunhos: [] });
+    const id = String(body?.id || '');
+    if (body.acao !== 'inbox_rascunhos' && !/^[0-9a-f-]{36}$/i.test(id)) return json({ error: 'id do rascunho inválido' }, 400);
+
+    if (body.acao === 'inbox_rascunhos') {
+      const r = await listarRascunhos(endereco);
+      if (!r.ok && r.semInbox) return json({ ok: true, sem_inbox: true, rascunhos: [] });
+      if (!r.ok) return json({ error: `Não consegui ler os rascunhos do Inbox: ${r.erro}` }, 502);
+      return json({ ok: true, endereco, rascunhos: r.data });
+    }
+    if (body.acao === 'inbox_rascunho') {
+      const r = await lerRascunho(endereco, id);
+      if (!r.ok) return json({ error: `Não consegui abrir o rascunho: ${r.erro}` }, r.status === 404 ? 404 : 502);
+      return json({ ok: true, rascunho: r.data });
+    }
+    if (body.acao === 'inbox_rascunho_salvar') {
+      // Só texto e destinatários: anexos novos vão no Enviar (o rascunho troca a lista inteira de uma vez).
+      const assunto = String(body?.assunto || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+      const texto = String(body?.texto || '');
+      const lista = (v) => { const l = listaEmails(v); return l.length ? l : null; };
+      const campos = { to: lista(body?.para), cc: lista(body?.cc), bcc: lista(body?.cco), subject: assunto || null, text: texto.trim() ? texto : null, html: null };
+      if (!campos.to && !campos.subject && !campos.text) return json({ error: 'O rascunho ficaria vazio — escreva algo ou descarte.' }, 400);
+      const r = await atualizarRascunho(endereco, id, campos);
+      if (!r.ok) return json({ error: r.status === 409 ? 'Este rascunho já foi enviado.' : `O rascunho NÃO foi salvo no Inbox: ${r.erro}` }, r.status === 409 ? 409 : 502);
+      return json({ ok: true });
+    }
+    if (body.acao === 'inbox_rascunho_descartar') {
+      const r = await apagarRascunho(endereco, id);
+      if (!r.ok) return json({ error: r.status === 409 ? 'Este rascunho já foi enviado.' : `Não consegui descartar: ${r.erro}` }, r.status === 409 ? 409 : 502);
+      return json({ ok: true });
+    }
+    return json({ error: 'acao inválida' }, 400);
   }
 
   if (body?.acao !== 'enviar') return json({ error: 'acao inválida' }, 400);

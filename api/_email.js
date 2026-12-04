@@ -5,6 +5,7 @@
  */
 import { registrarUso } from './_uso.js';
 import { fetchExternoSeguro } from './_allowed-hosts.js';
+import { atualizarRascunho, enviarRascunho, responderNoFio } from './_resend-inbox.js';
 
 const RESEND_KEY = process.env.RESEND_API_KEY;
 const SB_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -234,7 +235,7 @@ async function campanhaPermitida(userId) {
 // estouro no meio da drenagem re-enfileiraria o MESMO e-mail como uma linha nova.
 // `idempotencyKey` (25/09): o MESMO pedido repetido (toque duplo, retry) sai UMA vez — o Resend
 // devolve o envio original por 24 h em vez de mandar de novo.
-export async function enviarEmail({ from, to, cc, bcc, subject, html, text, attachments, replyTo, headers, meta, idempotencyKey, semFila = false }) {
+export async function enviarEmail({ from, to, cc, bcc, subject, html, text, attachments, replyTo, headers, meta, idempotencyKey, semFila = false, inbox = null }) {
   const destinos = (Array.isArray(to) ? to : [to]).filter(Boolean);
   // LIMITE SEMANAL DE CAMPANHA (24/09, pedido do dono — ver api/_cadencia.js e a migração
   // cadencia_por_segmento.sql). Gratuito: 1 campanha/semana e no máximo 2 e-mails/semana
@@ -264,7 +265,8 @@ export async function enviarEmail({ from, to, cc, bcc, subject, html, text, atta
     // `semFila` (09/10): a fila não guarda anexo nem remetente — e-mail COM anexo represado sairia
     // amanhã sem o arquivo e por outro endereço. Quem pede isto prefere a recusa agora.
     // Cco (23/11) também não cabe na fila: represado, sairia SEM as cópias ocultas — recusa agora.
-    if (semFila || bcc?.length) {
+    // Inbox (04/12): a fila mandaria pelo /emails comum, FORA do fio do Inbox — recusa agora.
+    if (semFila || bcc?.length || inbox) {
       await registrarEmailLog(destinos.map((dest) => ({
         user_id: meta?.userId || null, destinatario: String(dest).toLowerCase().slice(0, 200),
         assunto: (subject || '').slice(0, 300), tipo: meta?.tipo || null, status: 'limitado',
@@ -283,7 +285,7 @@ export async function enviarEmail({ from, to, cc, bcc, subject, html, text, atta
     })));
     return { ok: false, error: 'orcamento_diario_excedido', enfileirado: enfileirou };
   }
-  return enviarEmailAgora({ from, to, cc, bcc, subject, html, text, attachments, replyTo, headers, meta, idempotencyKey });
+  return enviarEmailAgora({ from, to, cc, bcc, subject, html, text, attachments, replyTo, headers, meta, idempotencyKey, inbox });
 }
 
 // ── ANEXO POR LINK É BAIXADO AQUI (16/10) ───────────────────────────────────────────────────
@@ -344,7 +346,7 @@ async function materializarAnexos(attachments) {
 
 // Envio de verdade, sem checar orçamento (quem chama já garantiu isso). Exportado só para
 // `drenar-fila-emails-cron.js` — todo o resto deve chamar `enviarEmail`.
-export async function enviarEmailAgora({ from, to, cc, bcc, subject, html, text, attachments, replyTo, headers, meta, idempotencyKey }) {
+export async function enviarEmailAgora({ from, to, cc, bcc, subject, html, text, attachments, replyTo, headers, meta, idempotencyKey, inbox = null }) {
   const destinos = (Array.isArray(to) ? to : [to]).filter(Boolean);
   if (!RESEND_KEY) {
     // Sem a key não sai e-mail nenhum — e, sem este registro, isso era INVISÍVEL (o return
@@ -404,7 +406,12 @@ export async function enviarEmailAgora({ from, to, cc, bcc, subject, html, text,
   }
 
   let out;
-  try {
+  if (inbox?.endereco) {
+    // INBOX DO RESEND (04/12): mesmo portão (supressão, anexos baixados aqui, registro), outro transporte.
+    out = await enviarPeloInbox(inbox, payload, idempotencyKey);
+    if (out.ok) registrarUso('resend', 'email', { unidades: payload.to.length + (payload.cc?.length || 0) + (payload.bcc?.length || 0) });
+    if (anexosStatus) out.anexos_status = anexosStatus;
+  } else try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json', ...(idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey).slice(0, 256) } : {}) },
@@ -443,6 +450,36 @@ export async function enviarEmailAgora({ from, to, cc, bcc, subject, html, text,
       : String(out.error || '').slice(0, 300),
   })));
   return out;
+}
+
+// ENVIO PELO INBOX DO RESEND (04/12). Dois jeitos, os dois deixam a mensagem no fio do Inbox:
+//   { endereco, rascunhoId }          → o rascunho recebe o conteúdo FINAL (o que a tela mostrou) e é enviado;
+//   { endereco, threadId, emailId }   → resposta à mensagem `emailId` da conversa `threadId`.
+// Rascunho: sem anexo novo, o campo `attachments` NÃO vai — os arquivos que já estão no rascunho ficam.
+// Resposta: o Resend escolhe o destinatário (autor, ou o Reply-To dele); cópias vão em cc/bcc.
+// In-Reply-To/References/Reply-To são do Resend aqui (mandá-los dá erro), por isso não vão.
+async function enviarPeloInbox(inbox, payload, idempotencyKey) {
+  const anexos = (payload.attachments || []).map(({ content_id, ...a }) => a); // eslint-disable-line no-unused-vars
+  const cabecalhos = Object.fromEntries(Object.entries(payload.headers || {}).filter(([k]) => !/^(in-reply-to|references|reply-to)$/i.test(k)));
+  if (inbox.rascunhoId) {
+    const campos = {
+      to: payload.to, cc: payload.cc?.length ? payload.cc : null, bcc: payload.bcc?.length ? payload.bcc : null,
+      subject: payload.subject, text: payload.text || null, html: payload.html || null,
+      ...(anexos.length ? { attachments: anexos } : {}),
+    };
+    const up = await atualizarRascunho(inbox.endereco, inbox.rascunhoId, campos);
+    if (!up.ok) return { ok: false, error: `o rascunho do Inbox não aceitou a versão final (${up.erro}) — nada foi enviado` };
+    const r = await enviarRascunho(inbox.endereco, inbox.rascunhoId, idempotencyKey);
+    return r.ok ? { ok: true, id: r.data?.id || null } : { ok: false, error: r.status === 409 ? 'este rascunho já tinha sido enviado' : r.erro };
+  }
+  const corpo = {
+    subject: payload.subject, text: payload.text, ...(payload.html ? { html: payload.html } : {}),
+    ...(payload.cc?.length ? { cc: payload.cc } : {}), ...(payload.bcc?.length ? { bcc: payload.bcc } : {}),
+    ...((payload.attachments || []).length ? { attachments: payload.attachments } : {}),
+    ...(Object.keys(cabecalhos).length ? { headers: cabecalhos } : {}),
+  };
+  const r = await responderNoFio(inbox.endereco, inbox.threadId, inbox.emailId, corpo, idempotencyKey);
+  return r.ok ? { ok: true, id: r.data?.id || null } : { ok: false, error: r.erro };
 }
 
 // E-mail de BOAS-VINDAS + aviso anti-"squatting", disparado UMA vez por conta (em qualquer
