@@ -144,10 +144,10 @@ begin
     -- (d) não há leiloeiro a quem pedir (órgão público / venda direta da PGFN).
     select string_agg(distinct p.destinatario_email, ', ') into v_orgao
       from documental_pedidos_leiloeiro p
-     where p.chamado_id = c.id and (p.destinatario_email ~* '\.gov\.br$' or c.fonte = 'COMPREI');
-    if v_orgao is not null or c.fonte = 'COMPREI' then
+     where p.chamado_id = c.id and p.status <> 'descartado' and p.destinatario_email ~* '\.gov\.br$';
+    if v_orgao is not null then
       chamado_id := c.id; imovel_id := c.imovel_id; acao := 'dono:destinatario_orgao_publico';
-      detalhe := coalesce(v_orgao, c.fonte); return next;
+      detalhe := v_orgao; return next;
       if not p_seco then
         update documental_pedidos_leiloeiro p set status = 'descartado'
          where p.chamado_id = c.id and p.respondido_em is null and p.status in ('enviado','represado','aguardando','sem_contato');

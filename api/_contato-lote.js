@@ -153,3 +153,19 @@ export async function contatoVeiculoSuperbid({ linkLote, auctionId }, deadline =
     motivo: null,
   };
 }
+
+// COMPREI (PGFN) — 04/12: a venda direta da PGFN não tem leiloeiro na FONTE, mas cada anúncio tem um CORRETOR/LEILOEIRO
+// CREDENCIADO (nomeCorretor, emailVendedor, telefoneCorretor, juntaLeiloeiro) na API pública `/anuncio/visitar/{id}`.
+// É a ele que se pede a matrícula: o e-mail do credor (atendimento.prfnXregiao@pgfn.gov.br) não responde pedido de
+// documento (Copacabana: 29 dias sem resposta). O Comprei não publica arquivo sem login (recon 08/10).
+// Devolve { contato } | { contato: null, motivo, semCorretor } — "anúncio sem corretor" ≠ "não consegui ler".
+export async function contatoCorretorComprei({ linkLote }, deadline = Date.now() + 12000) {
+  const id = (String(linkLote || '').match(/comprei\.pgfn\.gov\.br\/anuncio\/detalhe\/(\d+)/i) || [])[1];
+  if (!id) return { contato: null, motivo: 'lote sem id de anúncio do Comprei' };
+  const b = await paginaViaBanco(`https://comprei.pgfn.gov.br/gateway/anuncio/visitar/${id}`, deadline, { json: true });
+  if (!b.html) return { contato: null, motivo: `anúncio do Comprei indisponível (${b.motivo})` };
+  let j; try { j = JSON.parse(b.html); } catch { return { contato: null, motivo: 'anúncio do Comprei ilegível (JSON)' }; }
+  const email = String(j?.emailVendedor || '').trim().toLowerCase();
+  if (!j?.nomeCorretor || !RE_EMAIL.test(email) || /\.gov\.br$/.test(email)) return { contato: null, motivo: 'anúncio sem corretor credenciado', semCorretor: true };
+  return { contato: { email, nome: String(j.nomeCorretor).trim(), telefone: String(j.telefoneCorretor || '').replace(/\D/g, '') || null, junta: String(j.juntaLeiloeiro || '').trim() || null }, motivo: null };
+}

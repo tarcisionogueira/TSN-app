@@ -41174,3 +41174,9 @@ Fechar por EVENTO deixava buracos; agora o chamado é REAVALIADO pelo estado do 
   padrão; a Análise mostra a faixa) e "Fechar com motivo".
 - **PGFN:** vende DIRETO pela plataforma Comprei (sem leiloeiro). 439 lotes ativos, 0 com matrícula/edital. Próximo passo
   sugerido: captar o edital/documentos da página do anúncio no Comprei (há `recon-comprei-pgfn.yml`) e matrícula pelo ONR.
+- **Comprei/PGFN — correção do mesmo dia:** o Comprei não publica arquivo sem login, mas TODO anúncio tem um
+  corretor/leiloeiro credenciado (`nomeCorretor`, `emailVendedor`, `juntaLeiloeiro` em `/gateway/anuncio/visitar/{id}`,
+  lido via banco). Amostra de 30: 30 com corretor+e-mail, nº da matrícula e cartório; 7 corretores distintos. O pedido
+  automático de documento de lote COMPREI agora vai ao CORRETOR (`contatoCorretorComprei` em `api/_contato-lote.js`);
+  só sem corretor vira "órgão público". A regra (d) da reavaliação passou a olhar só pedido `.gov.br` não descartado.
+  Copacabana (corretor Saulo Julio Ribeiro, Junta MG) pode ser pedido pelo botão "Enviar e-mail pronto" do chamado.

@@ -27,7 +27,7 @@
  * Nunca lança: o chamador é a geração do relatório, e o pedido é acessório a ela. O retorno diz
  * O QUE aconteceu (`status`), inclusive a falha — não um null que se confunde com "não precisou".
  */
-import { contatoImovelSuperbid, fonteComContatoNaPagina } from './_contato-lote.js';
+import { contatoImovelSuperbid, fonteComContatoNaPagina, contatoCorretorComprei } from './_contato-lote.js';
 import { enviarEmail } from './_email.js';
 import { abrirChamadoDocumentos } from './_chamado-documentos.js';
 
@@ -89,7 +89,8 @@ async function situacaoEndereco(email) {
 function montarTexto(imovel, itensTexto) {
   const lote = imovel.titulo || [imovel.endereco, imovel.cidade, imovel.estado].filter(Boolean).join(', ') || 'Lote';
   const link = imovel.url_lote || imovel.link_edital || '';
-  const texto = `Prezados,\n\nA equipe da BidPro Brasil está analisando o lote abaixo para um cliente interessado e precisa dos documentos a seguir para concluir a análise:\n\n${itensTexto.map(t => `• ${t}`).join('\n')}\n• Demais anexos do lote, se houver (laudo de avaliação, auto de penhora, certidões, regulamento)\n\nLote: ${lote}${link ? `\nPágina do lote: ${link}` : ''}${imovel.numero_processo ? `\nProcesso: ${imovel.numero_processo}` : ''}\n\nPoderiam, por gentileza, responder a este e-mail com o(s) arquivo(s) em anexo (PDF)?\n\nAgradecemos a atenção.\n\nEquipe BidPro Brasil`;
+  const comprei = imovel.fonte === 'COMPREI' ? ' (anúncio de venda direta da PGFN no Comprei, em que o(a) senhor(a) consta como corretor/leiloeiro credenciado)' : '';
+  const texto = `Prezados,\n\nA equipe da BidPro Brasil está analisando o lote abaixo${comprei} para um cliente interessado e precisa dos documentos a seguir para concluir a análise:\n\n${itensTexto.map(t => `• ${t}`).join('\n')}\n• Demais anexos do lote, se houver (laudo de avaliação, auto de penhora, certidões, regulamento)\n\nLote: ${lote}${link ? `\nPágina do lote: ${link}` : ''}${imovel.numero_processo ? `\nProcesso: ${imovel.numero_processo}` : ''}\n\nPoderiam, por gentileza, responder a este e-mail com o(s) arquivo(s) em anexo (PDF)?\n\nAgradecemos a atenção.\n\nEquipe BidPro Brasil`;
   return { texto, assunto: `Documentação do lote — ${lote}${imovel.numero_processo ? ` (proc. ${imovel.numero_processo})` : ''}` };
 }
 
@@ -185,7 +186,15 @@ export async function pedirDocumentosAoLeiloeiro({ imovelId, userId, faltando, f
     // Superbid (13/10): organizador do EVENTO na página da oferta antes do cadastro (que dá o SAC da SOLD
     // para os 48 leiloeiros da plataforma). Sem organizador, segue o cadastro como antes.
     let contato = fonteComContatoNaPagina(imovel.fonte) ? (await contatoImovelSuperbid({ linkLote: imovel.url_lote })).contato : null;
-    if (!contato?.email) {
+    // Comprei (PGFN): o contato é o CORRETOR credenciado do anúncio; sem ele não há a quem pedir (órgão público).
+    let semCorretorComprei = false;
+    if (imovel.fonte === 'COMPREI') {
+      const cc = await contatoCorretorComprei({ linkLote: imovel.url_lote });
+      if (cc.contato) contato = cc.contato;
+      else if (cc.semCorretor) semCorretorComprei = true;
+      else return { status: 'erro', erro: cc.motivo };
+    }
+    if (!contato?.email && !semCorretorComprei) {
       const rc = await sb('rpc/contato_leiloeiro_resolver', { method: 'POST', body: JSON.stringify({ p_fonte: imovel.fonte || '', p_leiloeiro: imovel.leiloeiro || null }) });
       if (!rc.ok) return { status: 'erro', erro: `contato HTTP ${rc.status}` };
       [contato] = await rc.json();
@@ -193,14 +202,18 @@ export async function pedirDocumentosAoLeiloeiro({ imovelId, userId, faltando, f
     const itensTexto = itens.map(t => ROTULO[t]);
     const base = { imovel_id: String(imovelId), user_id: userId, fonte: imovel.fonte || null, itens_pedidos: itensTexto, automatico: true };
 
+    if (semCorretorComprei) {
+      const pedidoId = await gravar({ ...base, status: 'sem_contato' });
+      return { status: 'sem_contato', orgaoPublico: true, chamado: await encaminharEquipe({ imovelId, pedidoId, motivo: 'sem_contato', itensTexto }), aviso };
+    }
     if (!contato?.email) {
       const pedidoId = await gravar({ ...base, status: 'sem_contato' });
       return { status: 'sem_contato', chamado: await encaminharEquipe({ imovelId, pedidoId, motivo: 'sem_contato', itensTexto }), aviso };
     }
     const email = String(contato.email).trim().toLowerCase();
-    // Venda direta de órgão público (PGFN/Comprei e afins): não há leiloeiro, e o e-mail do órgão não responde pedido
-    // de documento (04/12: Copacabana, 29 dias sem resposta, 2 e-mails gastos). Não envia — vai para a equipe.
-    if (ORGAO_PUBLICO.test(email) || imovel.fonte === 'COMPREI') {
+    // E-mail de órgão público (.gov.br) não responde pedido de documento (04/12: Copacabana, 29 dias sem resposta,
+    // 2 e-mails gastos). Não envia — vai para a equipe. (Comprei já saiu acima pelo corretor credenciado.)
+    if (ORGAO_PUBLICO.test(email)) {
       const pedidoId = await gravar({ ...base, destinatario_email: email, status: 'sem_contato' });
       return { status: 'sem_contato', orgaoPublico: true, destinatario: email, chamado: await encaminharEquipe({ imovelId, pedidoId, motivo: 'sem_contato', itensTexto, destinatario: email }), aviso };
     }

@@ -26,6 +26,7 @@ import { pedidoRepetido, respostaRepetido } from './_pedido-unico.js';
 import { pedirDocumentosAoLeiloeiro } from './_pedido-leiloeiro-auto.js';
 import { registrarNoChamado, TIPO_CHAMADO_DOCUMENTOS } from './_chamado-documentos.js';
 import { contatoNaJunta } from './_contato-junta.js';
+import { contatoCorretorComprei } from './_contato-lote.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -92,14 +93,19 @@ export default async function handler(req) {
         ler(`lote_aviso_manual?imovel_id=eq.${chamado.imovel_id}&select=texto,ate,criado_em&limit=1`),
       ]);
       // Contato ilegível ≠ "sem contato": a tela mostra o erro em vez de mandar cadastrar de novo.
-      const contato = rContato.ok ? ((await rContato.json().catch(() => []))[0] || null) : undefined;
+      let contato = rContato.ok ? ((await rContato.json().catch(() => []))[0] || null) : undefined;
+      // Comprei (PGFN): quem recebe o pedido é o corretor credenciado do anúncio, não o e-mail do órgão (04/12).
+      if (imovel.fonte === 'COMPREI') {
+        const cc = await contatoCorretorComprei({ linkLote: imovel.url_lote });
+        contato = cc.contato ? { email: cc.contato.email, escopo: `corretor credenciado: ${cc.contato.nome}` } : cc.semCorretor ? null : undefined;
+      }
       const telefone = rTel.ok ? ((await rTel.json().catch(() => []))[0] || null) : undefined;
       return json({
         ok: true,
         imovel: { id: imovel.id, titulo: imovel.titulo, cidade: imovel.cidade, estado: imovel.estado, fonte: imovel.fonte, leiloeiro: imovel.leiloeiro, url_lote: imovel.url_lote, numero_processo: imovel.numero_processo, ativo: imovel.ativo },
         faltando: faltandoDo(imovel),
         pedidos, anexos,
-        contato: contato === undefined ? { erro: `HTTP ${rContato.status}` } : contato ? { email: contato.email || null, escopo: contato.escopo || null } : null,
+        contato: contato === undefined ? { erro: imovel.fonte === 'COMPREI' ? 'anúncio do Comprei ilegível' : `HTTP ${rContato.status}` } : contato ? { email: contato.email || null, escopo: contato.escopo || null } : null,
         telefone: telefone === undefined ? { erro: `HTTP ${rTel.status}` } : telefone ? { numero: telefone.telefone, whatsapp: !!telefone.whatsapp } : null,
         junta: junta.ok ? junta.contatos : { erro: junta.erro },
         chamado: { precisa_dono: !!chamado.precisa_dono, precisa_dono_motivo: chamado.precisa_dono_motivo, precisa_dono_detalhe: chamado.precisa_dono_detalhe, resolucao: chamado.resolucao },
