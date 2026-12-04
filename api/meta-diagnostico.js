@@ -62,6 +62,9 @@ export default async function handler(req, res) {
   const capi = (process.env.META_CAPI_TOKEN || '').trim();
   const wa = (process.env.WA_TOKEN || '').trim();
   const passos = {};
+  // Sem expor o segredo: só tamanho e se tem a cara de token da Meta (começa com EAA).
+  const brutoWa = process.env.WA_TOKEN;
+  passos.wa_token_forma = { ok: { definido: brutoWa !== undefined, tamanho: (brutoWa || '').length, tamanho_sem_espacos: wa.length, formato_meta: wa.startsWith('EAA') } };
 
   passos.ads_me = await graph('me?fields=id,name', ads);
   passos.ads_permissoes = await graph('me/permissions', ads);
