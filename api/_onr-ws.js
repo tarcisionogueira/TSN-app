@@ -32,8 +32,9 @@ export function configOnr(env = process.env) {
   return {
     base: String(env.ONR_WS_URL || URL_HOMOLOGACAO).replace(/\/+$/, ''),
     id: Number(env.ONR_WS_ID) || null,
-    chave: env.ONR_WS_CHAVE || null,
-    email: env.ONR_WS_EMAIL || null,
+    chave: env.ONR_WS_CHAVE ? String(env.ONR_WS_CHAVE).trim() : null,
+    // trim (04/12): espaço/quebra de linha ao colar na Vercel vira "Usuário não encontrado" (erro 50) no login.
+    email: env.ONR_WS_EMAIL ? String(env.ONR_WS_EMAIL).trim() : null,
     cpf: env.ONR_WS_CPF ? String(env.ONR_WS_CPF).replace(/\D/g, '') : null,
     hashCase: env.ONR_WS_HASH_CASE === 'lower' ? 'lower' : 'upper',
   };
