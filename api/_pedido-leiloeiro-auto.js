@@ -44,6 +44,7 @@ const ROTULO = { matricula: 'Matrícula atualizada do imóvel', edital: 'Edital 
 const ROTULO_PARA_TIPO = Object.fromEntries(Object.entries(ROTULO).map(([k, v]) => [v, k]));
 // Status que "ocupam" o lote na janela de 7 dias (dedup).
 const STATUS_ATIVOS = 'enviado,represado,sem_contato,aguardando,equipe_whatsapp';
+const ORGAO_PUBLICO = /\.gov\.br$/i;
 
 function sb(path, opts = {}) {
   return fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
@@ -156,7 +157,13 @@ export async function pedirDocumentosAoLeiloeiro({ imovelId, userId, faltando, f
   if (!SUPABASE_URL || !SERVICE_KEY) return { status: 'erro', erro: 'configuracao_ausente' };
   try {
     const desde = new Date(Date.now() - JANELA_LOTE_DIAS * DIA).toISOString();
-    const [ja] = forcar ? [] : await lerJson(`documental_pedidos_leiloeiro?imovel_id=eq.${encodeURIComponent(imovelId)}&criado_em=gt.${encodeURIComponent(desde)}&status=in.(${STATUS_ATIVOS})&select=id,criado_em,status,respondido_em,chamado_id,itens_pedidos,destinatario_email&order=criado_em.desc&limit=1`);
+    // `forcar` (equipe) também é deduplicado, mas só em 48 h e só pedido que SAIU (04/12, arena: 3 chamados com o
+    // mesmo e-mail mandado 2x ao mesmo leiloeiro em minutos — o duplo clique virava dois pedidos).
+    const desdeForcar = new Date(Date.now() - 2 * DIA).toISOString();
+    const [ja] = await lerJson(forcar
+      ? `documental_pedidos_leiloeiro?imovel_id=eq.${encodeURIComponent(imovelId)}&criado_em=gt.${encodeURIComponent(desdeForcar)}&status=in.(enviado,represado)&respondido_em=is.null&select=id,criado_em,status,respondido_em,chamado_id,itens_pedidos,destinatario_email&order=criado_em.desc&limit=1`
+      : `documental_pedidos_leiloeiro?imovel_id=eq.${encodeURIComponent(imovelId)}&criado_em=gt.${encodeURIComponent(desde)}&status=in.(${STATUS_ATIVOS})&select=id,criado_em,status,respondido_em,chamado_id,itens_pedidos,destinatario_email&order=criado_em.desc&limit=1`);
+    if (ja && forcar) return { status: ja.status, em: ja.criado_em, pedidoId: ja.id, destinatario: ja.destinatario_email, reaproveitado: true };
     if (ja) {
       // Outro cliente já pediu este lote: este também entra na lista de quem é avisado.
       const aviso = await registrarAguardando(imovelId, userId);
@@ -191,6 +198,12 @@ export async function pedirDocumentosAoLeiloeiro({ imovelId, userId, faltando, f
       return { status: 'sem_contato', chamado: await encaminharEquipe({ imovelId, pedidoId, motivo: 'sem_contato', itensTexto }), aviso };
     }
     const email = String(contato.email).trim().toLowerCase();
+    // Venda direta de órgão público (PGFN/Comprei e afins): não há leiloeiro, e o e-mail do órgão não responde pedido
+    // de documento (04/12: Copacabana, 29 dias sem resposta, 2 e-mails gastos). Não envia — vai para a equipe.
+    if (ORGAO_PUBLICO.test(email) || imovel.fonte === 'COMPREI') {
+      const pedidoId = await gravar({ ...base, destinatario_email: email, status: 'sem_contato' });
+      return { status: 'sem_contato', orgaoPublico: true, destinatario: email, chamado: await encaminharEquipe({ imovelId, pedidoId, motivo: 'sem_contato', itensTexto, destinatario: email }), aviso };
+    }
     const sit = forcar ? {} : await situacaoEndereco(email);
     if (sit.naoResponde) {
       const pedidoId = await gravar({ ...base, destinatario_email: email, status: 'equipe_whatsapp' });
@@ -308,10 +321,16 @@ export function fraseDoPedido(p, { semAnalise = false } = {}) {
   const depois = semAnalise ? 'aí é só gerar a análise de novo' : 'a análise é gerada automaticamente';
   // Aviso de chegada (05/11): só promete quando o registro em documentos_aguardando existe.
   const avisa = p.aviso ? ' Você recebe um aviso por e-mail (e aqui na Análise) assim que os documentos que faltam chegarem.' : '';
+  // 04/12 (dono): com o aviso registrado, a promessa é o RELATÓRIO PRONTO — o avisar-documentos-cron gera o relatório
+  // quando o documento chega e só então avisa (relatorio_pedidos), em vez de mandar o cliente gerar de novo.
+  if (p.aviso && ['enviado', 'represado', 'ja_pedido', 'aguardando'].includes(p.status)) {
+    return ` O leiloeiro publicou este lote sem esses documentos. Já pedimos a ele por e-mail${data && p.status !== 'aguardando' ? ` em ${data}` : ''}: assim que ele enviar, avisamos você por e-mail e entregamos o relatório pronto, sem precisar gerar de novo.`;
+  }
   if (['enviado', 'represado', 'ja_pedido'].includes(p.status)) {
     return ` Pedimos o documento ao leiloeiro por e-mail${data ? ` em ${data}` : ''}${p.chamado ? ' e nossa equipe acompanha o pedido' : ''}: quando ele responder, o arquivo entra no lote e ${depois}.${avisa}`;
   }
   if (p.status === 'aguardando') return ` O pedido ao leiloeiro já está na fila de envio${p.chamado ? ' e nossa equipe acompanha' : ''}: quando ele responder, o arquivo entra no lote e ${depois}.${avisa}`;
+  if (p.orgaoPublico) return ` Este imóvel é vendido diretamente por um órgão público, sem leiloeiro a quem pedir os documentos: nossa equipe vai buscá-los por outro caminho.${avisa}`;
   if (p.status === 'equipe_whatsapp') return ` Nossa equipe vai pedir o documento diretamente ao leiloeiro; quando chegar, ${depois}.${avisa}`;
   // Sem contato ou e-mail que não saiu: só promete "nossa equipe" se o chamado abriu de fato.
   // `sem_contato` repetido na janela de 7 dias volta como status com `chamado` do pedido anterior.

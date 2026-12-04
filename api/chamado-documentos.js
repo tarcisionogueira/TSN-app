@@ -75,20 +75,21 @@ export default async function handler(req) {
   if (!/^[0-9a-f-]{36}$/i.test(chamadoId)) return json({ error: 'chamado_id inválido' }, 400);
 
   try {
-    const [chamado] = await ler(`chamados?id=eq.${chamadoId}&select=id,tipo,status,imovel_id&limit=1`);
+    const [chamado] = await ler(`chamados?id=eq.${chamadoId}&select=id,tipo,status,imovel_id,precisa_dono,precisa_dono_motivo,precisa_dono_detalhe,resolucao&limit=1`);
     if (!chamado || chamado.tipo !== TIPO_CHAMADO_DOCUMENTOS || !chamado.imovel_id) return json({ error: 'Este chamado não é de documentos do leiloeiro' }, 404);
     const [imovel] = await ler(`imoveis_leilao?id=eq.${chamado.imovel_id}&select=${SEL_IMOVEL}&limit=1`);
     if (!imovel) return json({ error: 'Lote não encontrado' }, 404);
 
     if (req.method === 'GET') {
       const argsContato = JSON.stringify({ p_fonte: imovel.fonte || '', p_leiloeiro: imovel.leiloeiro || null });
-      const [pedidos, anexos, rContato, rTel, junta] = await Promise.all([
+      const [pedidos, anexos, rContato, rTel, junta, avisos] = await Promise.all([
         ler(`documental_pedidos_leiloeiro?imovel_id=eq.${chamado.imovel_id}&select=id,status,destinatario_email,itens_pedidos,automatico,criado_em,respondido_em,anexos_recebidos&order=criado_em.desc&limit=20`),
         ler(`imovel_anexos?imovel_id=eq.${chamado.imovel_id}&tipo=in.(matricula,edital,regras_venda,regras,laudo)&select=tipo,nome,criado_em&order=criado_em.desc&limit=30`),
         sb('rpc/contato_leiloeiro_resolver', { method: 'POST', body: argsContato }),
         sb('rpc/telefone_leiloeiro_resolver', { method: 'POST', body: argsContato }),
         // Reserva: e-mail/telefone que a Junta Comercial publica para o dono do site do lote (05/11).
         contatoNaJunta(imovel.url_lote),
+        ler(`lote_aviso_manual?imovel_id=eq.${chamado.imovel_id}&select=texto,ate,criado_em&limit=1`),
       ]);
       // Contato ilegível ≠ "sem contato": a tela mostra o erro em vez de mandar cadastrar de novo.
       const contato = rContato.ok ? ((await rContato.json().catch(() => []))[0] || null) : undefined;
@@ -101,6 +102,8 @@ export default async function handler(req) {
         contato: contato === undefined ? { erro: `HTTP ${rContato.status}` } : contato ? { email: contato.email || null, escopo: contato.escopo || null } : null,
         telefone: telefone === undefined ? { erro: `HTTP ${rTel.status}` } : telefone ? { numero: telefone.telefone, whatsapp: !!telefone.whatsapp } : null,
         junta: junta.ok ? junta.contatos : { erro: junta.erro },
+        chamado: { precisa_dono: !!chamado.precisa_dono, precisa_dono_motivo: chamado.precisa_dono_motivo, precisa_dono_detalhe: chamado.precisa_dono_detalhe, resolucao: chamado.resolucao },
+        aviso_manual: avisos[0] || null,
       });
     }
 
@@ -117,13 +120,18 @@ export default async function handler(req) {
         const rv = await sb(`documental_pedidos_leiloeiro?id=eq.${p.pedidoId}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ chamado_id: chamadoId }) });
         if (!rv.ok) console.error('[chamado-documentos] vincular pedido HTTP', rv.status);
       }
-      const texto = {
+      const texto = p.reaproveitado
+        ? `ℹ️ Já saiu um pedido para ${p.destinatario || 'o leiloeiro'} em ${new Date(p.em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}, ainda sem resposta: não reenviei para não duplicar. Se precisar insistir, use o WhatsApp.`
+        : p.orgaoPublico
+        ? `🏛️ O contato é de órgão público (${p.destinatario || 'gov.br'}): venda direta, sem leiloeiro, e o órgão não responde pedido de documento. Busque a matrícula no cartório/ONR.`
+        : {
         enviado: `✉️ Pedido enviado ao leiloeiro (${p.destinatario}). A resposta com anexo entra sozinha no lote e encerra este chamado.`,
         represado: `✉️ Pedido aceito e na fila de envio para ${p.destinatario}. A resposta com anexo entra sozinha no lote.`,
         sem_contato: '⚠️ Ainda não há e-mail para este leiloeiro. Cadastre o contato e tente de novo.',
         falha: `⚠️ O e-mail para ${p.destinatario || 'o leiloeiro'} não saiu: ${p.erro || 'falha no envio'}. Confira o endereço.`,
         nada_a_pedir: 'ℹ️ Nada a pedir: o leilão já passou ou o lote é da Caixa.',
       }[p.status] || `⚠️ Não consegui pedir agora (${p.status}${p.erro ? `: ${p.erro}` : ''}).`;
+      if (p.reaproveitado) return json({ ok: true, status: 'ja_pedido', destinatario: p.destinatario || null, mensagem: texto });
       await registrarNoChamado(chamadoId, texto, autor);
       const ok = p.status === 'enviado' || p.status === 'represado';
       return json({ ok, status: p.status, destinatario: p.destinatario || null, mensagem: texto }, ok ? 200 : 422);
@@ -155,7 +163,38 @@ export default async function handler(req) {
       return json({ ok: true, analises: n });
     }
 
-    return json({ error: 'acao inválida (use enviar, whatsapp ou regerar)' }, 400);
+    // 04/12 (arena dos chamados): decisões do dono sobre o sinal `precisa_dono`.
+    const patchChamado = async (campos) => {
+      const r = await sb(`chamados?id=eq.${chamadoId}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ ...campos, atualizado_em: new Date().toISOString() }) });
+      if (!r.ok || !(await r.json().catch(() => [])).length) throw new Error(`chamado não atualizou (HTTP ${r.status})`);
+    };
+    if (acao === 'dispensar') {
+      // O motivo fica gravado: a reavaliação diária não religa o sinal pelo MESMO motivo.
+      await patchChamado({ precisa_dono: false });
+      await registrarNoChamado(chamadoId, `👍 ${autor.autorNome} viu o aviso (${chamado.precisa_dono_motivo || 'sinal'}) e tirou o sinal.`, autor);
+      return json({ ok: true, mensagem: 'Sinal retirado.', chamado: { precisa_dono: false } });
+    }
+    if (acao === 'fechar') {
+      const motivo = String(body?.motivo || '').trim().slice(0, 500);
+      if (!motivo) return json({ error: 'Informe o motivo.' }, 400);
+      await patchChamado({ status: 'finalizado', resolucao: 'fechado_pela_equipe', precisa_dono: false });
+      await registrarNoChamado(chamadoId, `🗂️ Fechado por ${autor.autorNome}: ${motivo}`, autor);
+      return json({ ok: true, mensagem: 'Chamado fechado.', chamado: { status: 'finalizado', precisa_dono: false } });
+    }
+    if (acao === 'suspensao') {
+      // Texto PADRÃO nosso — nunca o texto livre do e-mail do leiloeiro. O lote (ativo/data) não muda aqui.
+      const m = String(body?.nova_data || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+      const texto = `Leilão suspenso/adiado segundo o leiloeiro, confirmado pela equipe BidPro em ${hoje}.${m ? ` Nova data prevista: ${m[0]}.` : ' Nova data ainda não divulgada.'}`;
+      const ra = await sb('lote_aviso_manual?on_conflict=imovel_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify({ imovel_id: chamado.imovel_id, texto, ate: m ? `${m[3]}-${m[2]}-${m[1]}` : null, criado_por: user.id, criado_em: new Date().toISOString() }) });
+      if (!ra.ok || !(await ra.json().catch(() => [])).length) return json({ error: `Não consegui gravar o aviso no lote (HTTP ${ra.status}).` }, 502);
+      await patchChamado({ resolucao: 'cancelamento_confirmado', precisa_dono: false });
+      await registrarNoChamado(chamadoId, `⏸️ ${autor.autorNome} confirmou: ${texto} O aviso aparece na página do lote. O chamado segue aberto até os documentos chegarem ou o lote sair do ar.`, autor);
+      return json({ ok: true, mensagem: 'Aviso gravado no lote.', chamado: { precisa_dono: false, resolucao: 'cancelamento_confirmado' } });
+    }
+
+    return json({ error: 'acao inválida (use enviar, whatsapp, regerar, dispensar, fechar ou suspensao)' }, 400);
   } catch (e) {
     console.error('[chamado-documentos] falhou:', String(e?.message || e).slice(0, 160));
     return json({ error: 'Não consegui ler o chamado agora: ' + String(e?.message || e).slice(0, 120) }, 502);

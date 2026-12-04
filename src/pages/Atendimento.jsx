@@ -175,7 +175,8 @@ export default function Atendimento() {
     const { data, error } = await q;
     if (!error) {
       const ordem = { aguardando_atendente: 0, aberto: 1, em_atendimento: 2, saudacao: 3, finalizado: 4 };
-      const sorted = (data || []).sort((a, b) => (ordem[a.status] ?? 9) - (ordem[b.status] ?? 9));
+      // 04/12 (arena dos chamados): o que precisa do dono sobe para o topo, dentro do mesmo status.
+      const sorted = (data || []).sort((a, b) => (ordem[a.status] ?? 9) - (ordem[b.status] ?? 9) || (b.precisa_dono ? 1 : 0) - (a.precisa_dono ? 1 : 0));
       setChamados(sorted);
     }
     setLoading(false);
@@ -433,6 +434,7 @@ export default function Atendimento() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
                     <span style={{ fontSize: 13, fontWeight: 700, color: '#111111', lineHeight: 1.3, flex: 1, marginRight: 6 }}>
                       {c.tipo === 'bug' && <span title="Possível falha sinalizada pela IA — verificar/corrigir" style={{ marginRight: 4 }}>🐞</span>}
+                      {c.precisa_dono && c.status !== 'finalizado' && <span title={c.precisa_dono_detalhe || 'Precisa da sua decisão'} style={{ marginRight: 4 }}>🔔</span>}
                       {c.titulo}
                     </span>
                     <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: s.bg, color: s.cor, whiteSpace: 'nowrap' }}>{s.label}</span>
@@ -539,7 +541,8 @@ export default function Atendimento() {
           {/* Documentos do leiloeiro (04/11): o lote, o contato e as ações para resolver sem sair
               do chamado — cadastrar contato, reenviar o pedido, anexar o que chegou por WhatsApp. */}
           {(role === 'admin' || role === 'analista') && chamadoAtivo.tipo === 'documentos_leiloeiro' && (
-            <DocumentosLeiloeiroPainel key={chamadoAtivo.id} chamadoId={chamadoAtivo.id} encerrado={chamadoAtivo.status === 'finalizado'} />
+            <DocumentosLeiloeiroPainel key={chamadoAtivo.id} chamadoId={chamadoAtivo.id} encerrado={chamadoAtivo.status === 'finalizado'}
+              aoMudar={(campos) => { setChamadoAtivo(p => ({ ...p, ...campos })); setChamados(l => l.map(x => x.id === chamadoAtivo.id ? { ...x, ...campos } : x)); }} />
           )}
 
           {/* Mensagens */}
@@ -773,7 +776,13 @@ const STATUS_PEDIDO = {
   dispensado: 'dispensado', prazo_curto: 'leilão perto demais',
 };
 
-function DocumentosLeiloeiroPainel({ chamadoId, encerrado }) {
+const MOTIVO_DONO = {
+  resposta_sem_anexo: 'O leiloeiro respondeu sem anexo',
+  destinatario_orgao_publico: 'Venda direta de órgão público (sem leiloeiro)',
+  sem_resposta_2du: 'Leiloeiro sem resposta há 2 dias úteis',
+};
+
+function DocumentosLeiloeiroPainel({ chamadoId, encerrado, aoMudar }) {
   const [d, setD] = useState(null);
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState('');
@@ -827,12 +836,13 @@ function DocumentosLeiloeiroPainel({ chamadoId, encerrado }) {
     catch (e) { setMsg({ ok: false, txt: `Não consegui copiar (${e?.message || 'sem permissão'}) — selecione o texto e copie à mão.` }); }
   }
 
-  async function acao(nome) {
+  async function acao(nome, extra = {}) {
     setOcupado(nome); setMsg(null);
     try {
-      const r = await apiCall('/api/chamado-documentos', { method: 'POST', body: JSON.stringify({ acao: nome, chamado_id: chamadoId }) });
+      const r = await apiCall('/api/chamado-documentos', { method: 'POST', body: JSON.stringify({ acao: nome, chamado_id: chamadoId, ...extra }) });
       const j = await r.json().catch(() => ({}));
       setMsg({ ok: r.ok && j.ok, txt: j.mensagem || j.error || (j.ok ? 'Feito.' : `HTTP ${r.status}`) });
+      if (r.ok && j.ok && j.chamado) aoMudar?.(j.chamado);
       await carregar();
     } catch (e) { setMsg({ ok: false, txt: e.message || 'falha de rede' }); }
     setOcupado('');
@@ -882,6 +892,23 @@ function DocumentosLeiloeiroPainel({ chamadoId, encerrado }) {
         <a href={`#/analise?imovel=${im.id}`} style={{ color: '#0D63DB', fontWeight: 700 }}>Abrir análise</a>
         {im.url_lote && <a href={im.url_lote} target="_blank" rel="noopener noreferrer" style={{ color: '#0D63DB', fontWeight: 700 }}>Página do leiloeiro ↗</a>}
       </div>
+
+      {d.chamado?.precisa_dono && !encerrado && (
+        <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px', marginBottom: 8, color: '#92400e', display: 'grid', gap: 6 }}>
+          <span>🔔 <b>{MOTIVO_DONO[d.chamado.precisa_dono_motivo] || 'Precisa da sua decisão'}</b>{d.chamado.precisa_dono_detalhe ? ` — ${d.chamado.precisa_dono_detalhe}` : ''}</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button onClick={() => acao('dispensar')} disabled={!!ocupado} style={btn('#64748b')}>Ciente (tirar o sinal)</button>
+            <button onClick={() => {
+              const quando = window.prompt('Confirmou com o leiloeiro? Nova data do leilão (dd/mm/aaaa), se houver. Deixe vazio se não souber:', '');
+              if (quando === null) return;
+              acao('suspensao', { nova_data: quando.trim() });
+            }} disabled={!!ocupado} style={btn('#b45309')}>⏸️ Confirmar suspensão/adiamento</button>
+          </div>
+        </div>
+      )}
+      {d.aviso_manual && (
+        <div style={{ marginBottom: 6, color: '#92400e', fontWeight: 700 }}>⏸️ Aviso no lote: {d.aviso_manual.texto}</div>
+      )}
 
       <div style={{ marginBottom: 6 }}>
         {d.faltando.length
@@ -973,6 +1000,15 @@ function DocumentosLeiloeiroPainel({ chamadoId, encerrado }) {
             style={{ width: '100%', marginTop: 6, padding: 8, borderRadius: 7, border: '1px solid #cbd5e1', fontSize: 12, fontFamily: 'inherit', boxSizing: 'border-box' }} />
           <button onClick={() => copiar(textoPedido)} style={btn('#475569', { marginTop: 4 })}>📋 Copiar mensagem</button>
         </details>
+      )}
+
+      {!encerrado && (
+        <div style={{ marginTop: 8 }}>
+          <button onClick={() => {
+            const motivo = window.prompt('Por que fechar este chamado? (fica registrado no chamado)', '');
+            if (motivo && motivo.trim()) acao('fechar', { motivo: motivo.trim() });
+          }} disabled={!!ocupado} style={btn('#475569')}>Fechar com motivo</button>
+        </div>
       )}
 
       {msg && <div style={{ marginTop: 8, fontWeight: 600, color: msg.ok ? '#166534' : '#b91c1c' }}>{msg.txt}</div>}

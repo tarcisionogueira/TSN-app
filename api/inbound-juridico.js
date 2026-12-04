@@ -658,11 +658,15 @@ async function tokenDocumentosPorAssunto(data) {
     const lote = normAssunto((String(p.texto_enviado || '').match(/Lote:\s*(.+)/) || [])[1]);
     return lote.length >= 10 && assunto.includes(lote);
   });
-  if (casam.length !== 1) { if (casam.length > 1) console.error('[inbound-leiloeiro] assunto casa', casam.length, 'pedidos — não chuto'); return null; }
+  if (!casam.length) return null;
+  // Duplicata do MESMO pedido (04/12: o ADRINGLEIL recebeu 2 pedidos do mesmo lote e a resposta "leilão cancelado"
+  // ficou sem dono porque casava 2). Mesmo lote = mesma resposta: vale o mais recente (a lista vem em ordem desc).
+  const lotes = new Set(casam.map((p) => normAssunto((String(p.texto_enviado || '').match(/Lote:\s*(.+)/) || [])[1])));
+  if (lotes.size > 1) { console.error('[inbound-leiloeiro] assunto casa', casam.length, 'pedidos de lotes diferentes — não chuto'); return null; }
   return casam[0].resposta_token;
 }
 async function tratarRespostaLeiloeiro(data, headers, messageId, token) {
-  const rp = await sb(`documental_pedidos_leiloeiro?resposta_token=eq.${encodeURIComponent(token)}&select=id,imovel_id,user_id,itens_pedidos,anexos_recebidos,automatico&limit=1`);
+  const rp = await sb(`documental_pedidos_leiloeiro?resposta_token=eq.${encodeURIComponent(token)}&select=id,imovel_id,user_id,itens_pedidos,anexos_recebidos,automatico,chamado_id&limit=1`);
   if (!rp.ok) { console.error('[inbound-leiloeiro] pedido HTTP', rp.status); return json({ error: 'pedido_ilegivel' }, 500); }
   const [pedido] = await rp.json().catch(() => []);
   if (!/^[0-9a-f-]{36}$/i.test(String(pedido?.imovel_id || ''))) return null; // token desconhecido → roteamento normal (atendimento)
@@ -722,7 +726,13 @@ async function tratarRespostaLeiloeiro(data, headers, messageId, token) {
 
   // Resposta SEM documento (resposta automática "recebemos sua mensagem", só logotipo) não é resposta ao pedido:
   // marcar `respondido_em` aqui escondia o pedido como atendido (02/12: Zuk × 4, pedido fechado, lote sem nada).
-  if (!salvos.length) return json({ ok: true, leiloeiro: true, pedido_id: pedido.id, sem_documento: true, ignorados, caixa_id: caixaId });
+  // Mas NÃO pode sumir (04/12, arena dos chamados): "o leilão foi cancelado por decisão judicial" chegou assim, sem
+  // anexo, e ninguém viu por 2 dias. O texto vai para o chamado do lote e o dono é chamado — o lote NÃO muda por texto livre.
+  if (!salvos.length) {
+    await respostaSemDocumentoNoChamado(pedido, data);
+    await reavaliarChamados(pedido.imovel_id);
+    return json({ ok: true, leiloeiro: true, pedido_id: pedido.id, sem_documento: true, ignorados, caixa_id: caixaId });
+  }
   const rpd = await sb(`documental_pedidos_leiloeiro?id=eq.${pedido.id}`, { method: 'PATCH', prefer: 'return=representation',
     body: { respondido_em: new Date().toISOString(), anexos_recebidos: (pedido.anexos_recebidos || 0) + salvos.length } });
   if (!rpd.ok) console.error('[inbound-leiloeiro] marcar respondido HTTP', rpd.status);
@@ -734,7 +744,52 @@ async function tratarRespostaLeiloeiro(data, headers, messageId, token) {
     if (!rr.ok) console.error('[inbound-leiloeiro] marcar regeração HTTP', rr.status);
     else console.log('[inbound-leiloeiro] análises a regerar:', (await rr.json().catch(() => [])).length);
   }
+  await reavaliarChamados(pedido.imovel_id);
   return json({ ok: true, leiloeiro: true, pedido_id: pedido.id, anexos: salvos, falhas, caixa_id: caixaId });
+}
+
+// Texto da resposta sem o histórico citado ("Em ... escreveu:", linhas com ">").
+function textoProprio(t) {
+  const linhas = [];
+  for (const l of String(t || '').split(/\r?\n/)) {
+    if (/^\s*>/.test(l)) continue;
+    if (/^\s*(em|on) .{4,120}(escreveu|wrote)\s*:?\s*$/i.test(l) || /^-{2,}\s*(mensagem original|original message)/i.test(l)) break;
+    linhas.push(l);
+  }
+  return linhas.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+const URGENTE = /cancel|suspens|adiad|sustad|decis[aã]o judicial|sem data|retirad/i;
+async function respostaSemDocumentoNoChamado(pedido, data) {
+  try {
+    let chamadoId = pedido.chamado_id;
+    if (!chamadoId) {
+      const rc = await sb(`chamados?tipo=eq.documentos_leiloeiro&imovel_id=eq.${pedido.imovel_id}&status=neq.finalizado&select=id&limit=1`);
+      if (!rc.ok) { console.error('[inbound-leiloeiro] chamado do lote HTTP', rc.status); return; }
+      chamadoId = (await rc.json().catch(() => []))[0]?.id;
+    }
+    if (!chamadoId) return; // sem chamado aberto: a mensagem segue visível na caixa de e-mail
+    const trecho = textoProprio(data?.text || '').slice(0, 500);
+    if (!trecho) return; // resposta automática vazia/só assinatura: nada a mostrar
+    const urgente = URGENTE.test(trecho);
+    const de = remetente(data).endereco || 'leiloeiro';
+    const rm = await sb('chamados_mensagens', { method: 'POST', prefer: 'return=representation', body: {
+      chamado_id: chamadoId, autor_tipo: 'sistema', autor_nome: 'Sistema',
+      conteudo: `${urgente ? '🚨' : '📨'} Resposta do leiloeiro (${de}) SEM documento — texto do leiloeiro, não verificado:\n\n${trecho}`,
+    } });
+    if (!rm.ok) console.error('[inbound-leiloeiro] mensagem no chamado HTTP', rm.status);
+    const rp = await sb(`chamados?id=eq.${chamadoId}`, { method: 'PATCH', prefer: 'return=representation', body: {
+      precisa_dono: true, precisa_dono_motivo: 'resposta_sem_anexo', atualizado_em: new Date().toISOString(),
+      precisa_dono_detalhe: urgente ? 'O leiloeiro fala em cancelamento/suspensão/adiamento: confirmar antes de avisar os clientes.' : 'O leiloeiro respondeu sem anexo: ler e decidir.',
+    } });
+    if (!rp.ok || !(await rp.json().catch(() => [])).length) console.error('[inbound-leiloeiro] sinalizar dono HTTP', rp.status);
+  } catch (e) { console.error('[inbound-leiloeiro] resposta sem documento no chamado:', String(e?.message || e).slice(0, 160)); }
+}
+// Máquina de estados do chamado (migração 20261204d): fecha o que ficou resolvido com esta resposta.
+async function reavaliarChamados(imovelId) {
+  try {
+    const r = await sb('rpc/chamados_doc_reavaliar', { method: 'POST', body: { p_imovel: imovelId, p_seco: false } });
+    if (!r.ok) console.error('[inbound-leiloeiro] reavaliar chamado HTTP', r.status, (await r.text().catch(() => '')).slice(0, 160));
+  } catch (e) { console.error('[inbound-leiloeiro] reavaliar chamado:', String(e?.message || e).slice(0, 160)); }
 }
 
 export default async function handler(req) {

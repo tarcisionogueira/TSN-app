@@ -41151,3 +41151,26 @@ Base: /registro-imovel (OnrRegistro), `api/_onr-ws.js`, catálogo de serviços (
 
 **Rotinas que rodaram:** checagem diária dos leiloeiros convidados (nada novo; Muller respondeu a pedido de documento,
 não ao convite).
+
+## 04/12 (tarde) — Arena dos chamados implementada + "relatório entregue pronto"
+
+**Por quê:** 6 chamados "Documentos do leiloeiro" abertos e NENHUM deveria estar (2 com docs no lote, 2 de lote
+encerrado, 1 pedido a e-mail da PGFN, 1 resposta "leilão cancelado" sem anexo que o inbound descartava calado).
+Fechar por EVENTO deixava buracos; agora o chamado é REAVALIADO pelo estado do lote.
+
+- **Migração `20261204d`** (aplicada): `chamados.resolucao` tipada, `precisa_dono` + motivo + detalhe, tabela
+  `lote_aviso_manual` (suspensão confirmada; coletor não toca), `chamados_doc_reavaliar(p_imovel, p_seco)` e
+  `chamados_documentos_saude()` (linha nova no item 1b do CLAUDE.md). Rodada em seco = veredito da arena; aplicada:
+  Lessa e Müller → `documentos_no_lote`; Vitória/ES e Chácara Moacira → `lote_encerrado`; Copacabana (COMPREI/PGFN)
+  segue aberto com 🔔 `destinatario_orgao_publico`. Adring/Brasília fechado pelo dono (leilão cancelado judicialmente).
+- **Inbound:** resposta de leiloeiro SEM anexo vai para o chamado (texto marcado "não verificado") e liga 🔔;
+  cancel/suspens/adiad → 🚨. Assunto que casa 2 pedidos do MESMO lote pega o mais recente. Toda resposta chama a reavaliação.
+- **Pedido automático:** `.gov.br`/COMPREI não recebe e-mail (vai para a equipe); reenvio da equipe deduplicado em 48 h;
+  o pedido sai JÁ no clique de gerar (antes esperava a captura automática).
+- **Relatório pronto:** `avisar-documentos-cron` não manda mais "já pode gerar": com o documento no lote, põe o relatório em
+  `relatorio_pedidos` e só avisa "seu relatório está pronto" quando a documental está gravada sem `precisaDocumentos`.
+  Falha/24 h → cai no aviso antigo. Também roda a reavaliação diária (heartbeat `chamados_doc_reavaliar`).
+- **Atendimento:** 🔔 no topo da fila; botões "Ciente", "Confirmar suspensão/adiamento" (grava `lote_aviso_manual` com texto
+  padrão; a Análise mostra a faixa) e "Fechar com motivo".
+- **PGFN:** vende DIRETO pela plataforma Comprei (sem leiloeiro). 439 lotes ativos, 0 com matrícula/edital. Próximo passo
+  sugerido: captar o edital/documentos da página do anúncio no Comprei (há `recon-comprei-pgfn.yml`) e matrícula pelo ONR.

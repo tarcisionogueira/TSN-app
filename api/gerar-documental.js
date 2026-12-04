@@ -26,7 +26,7 @@ import { geocodificarCascata, coordValida, rankNivel } from './_geo.js';
 import { cacheGravar } from './_doc-extracao.js';
 import { carregarPDFParse } from './_pdf-safe.js';
 import { urlDocumento } from './_storage.js';
-import { pedirDocumentosAoLeiloeiro, fraseDoPedido, fonteNaoPublicaMatricula } from './_pedido-leiloeiro-auto.js';
+import { pedirDocumentosAoLeiloeiro, fraseDoPedido } from './_pedido-leiloeiro-auto.js';
 import { hostExternoSeguro } from './_allowed-hosts.js';
 import { resumoAprendizadoTexto, recalcularArremate } from './_arremate-aprendizado.js';
 import { contextoProcessualParaDocumental } from './_aprendizado-processual.js';
@@ -1451,8 +1451,7 @@ export default async function handler(req, res) {
       // resolveu (2ª passada ainda sem doc) ou não há captura possível, o e-mail sai. Dedup de
       // 7 dias por LOTE no helper.
       // Fonte que comprovadamente não publica matrícula: esperar a captura não adianta — pede já.
-      const pedirJa = !emCaptura || resultadoAnterior?.precisaDocumentos
-        || ((faltandoPre.length ? faltandoPre : ['matricula', ehVendaDiretaSem ? 'regras_venda' : 'edital']).includes('matricula') && await fonteNaoPublicaMatricula(row?.fonte));
+      const pedirJa = true; // 04/12 (dono): o pedido ao leiloeiro sai JÁ no clique, mesmo com a captura em curso (dedup de 7 dias por lote no helper)
       const pedidoLeiloeiro = (!ehCaixaFonte && !tinhaRelatorioBom && pedirJa)
         ? await pedirDocumentosAoLeiloeiro({ imovelId: String(imovelId), userId: ownerId, faltando: faltandoPre.length ? faltandoPre : ['matricula', ehVendaDiretaSem ? 'regras_venda' : 'edital'] })
         : null;
@@ -2433,8 +2432,7 @@ export default async function handler(req, res) {
       // resolveu (2ª passada ainda sem doc) ou não há captura possível, o e-mail sai. Dedup de
       // 7 dias por LOTE no helper.
       // Fonte que comprovadamente não publica matrícula: esperar a captura não adianta — pede já.
-      const pedirJa = !emCaptura || resultadoAnterior?.precisaDocumentos
-        || ((faltando).includes('matricula') && await fonteNaoPublicaMatricula(row?.fonte));
+      const pedirJa = true; // 04/12 (dono): o pedido ao leiloeiro sai JÁ no clique, mesmo com a captura em curso (dedup de 7 dias por lote no helper)
       const pedidoLeiloeiro = (!ehCaixaFonte && !tinhaRelatorioBom && pedirJa)
         ? await pedirDocumentosAoLeiloeiro({ imovelId: String(imovelId), userId: ownerId, faltando: faltando })
         : null;

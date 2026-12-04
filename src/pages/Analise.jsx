@@ -1739,6 +1739,21 @@ export default function Analise() {
     })();
     return () => { vivo = false; };
   }, [imovelInicial?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // AVISO MANUAL DO LOTE (04/12, arena dos chamados): suspensão/adiamento confirmado pela equipe
+  // (`lote_aviso_manual`, texto padrão nosso). O coletor não sobrescreve; leitura que falha só some a faixa.
+  const [avisoManualLote, setAvisoManualLote] = useState(null);
+  useEffect(() => {
+    const id = imovelInicial?.id;
+    if (!ehUuid(id)) { setAvisoManualLote(null); return; }
+    let vivo = true;
+    (async () => {
+      const { data, error } = await supabase.from('lote_aviso_manual').select('texto').eq('imovel_id', id).limit(1);
+      if (!vivo) return;
+      if (error) { registrarEvento('erro_ui', { alvo: 'analise_aviso_manual', detalhe: `${id}: ${error.message}`.slice(0, 120) }); return; }
+      setAvisoManualLote(data?.[0]?.texto || null);
+    })();
+    return () => { vivo = false; };
+  }, [imovelInicial?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!docsRecuperados) return;
     setDocsManuais(docsRecuperados.map((x, i) => ({ ...x, id: `rec_${i}_${Date.now()}`, lendo: false, tipoDoNome: false })));
@@ -2951,6 +2966,11 @@ export default function Analise() {
               {propostaPosLeilao && (
                 <div style={{ background:'#f3e8ff', border:'1px solid #ddd6fe', borderRadius:12, padding:'12px 14px', marginBottom:16, fontSize:12.5, color:'#5b21b6', lineHeight:1.6 }}>
                   <strong>Leilão encerrado{loteEncerradoReal.ultimaData ? ` em ${dataBR(loteEncerradoReal.ultimaData)}` : ''} sem lance registrado.</strong> Liberado para a equipe gerar os relatórios e compor a proposta de compra direta ao leiloeiro.
+                </div>
+              )}
+              {avisoManualLote && (
+                <div style={{ background:'#fffbeb', border:'1px solid #fde68a', borderRadius:12, padding:'12px 14px', marginBottom:16, fontSize:12.5, color:'#92400e', lineHeight:1.6 }}>
+                  <strong>⏸️ Atenção:</strong> {avisoManualLote}
                 </div>
               )}
               {documentosChegaram && !faltaMatMercado && !(relMercadoGerado && relDocumentalGerado) && (

@@ -69,6 +69,9 @@ curto (5–8 linhas) antes de seguir:
    > -- E-MAIL COM ANEXO sem destino (02/12, api/rotear-anexos-cron.js): `triagem`/`erro` = a equipe decide na
    > -- pasta Triagem da caixa; `(sem roteamento)` velho de >1 h = o cron parou. Verde = só gravado/ja_roteado/ruido.
    > select * from public.email_roteamento_resumo();
+   > -- CHAMADOS DE DOCUMENTOS (04/12, arena): máquina de estados `chamados_doc_reavaliar` (inbound + 1x/dia no
+   > -- avisar-documentos-cron). Verde = as 4 primeiras linhas `ok`; `precisa_dono` = 🔔 no Atendimento, é decisão sua.
+   > select * from public.chamados_documentos_saude();
    > -- fontes no PONTO CEGO do monitor: têm lote ativo e nenhum registro em fonte_saude
    > select fonte, count(*) from imoveis_leilao i where ativo
    >   and not exists (select 1 from fonte_saude s where s.fonte=i.fonte) group by 1 order by 2 desc;
