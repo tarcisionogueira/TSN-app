@@ -513,7 +513,7 @@ function BotaoVoltar() {
       const antes = window.location.hash;
       nav(-1);
       setTimeout(() => { if (window.location.hash === antes) nav(destinoSemVolta(loc.pathname), { replace: true }); }, 700);
-    }} aria-label="Voltar à tela anterior"
+    }} aria-label="Voltar à tela anterior" className="botao-voltar-flutuante"
       // `--barra-acoes-altura` é declarada pela tela que tem barra fixa embaixo (hoje o imóvel,
       // no celular). Sem ela a variável não existe e o fallback 0px mantém o botão onde estava.
       // Assim o flutuante SOBE em vez de tapar a barra, e qualquer tela futura com barra fixa

@@ -1597,7 +1597,9 @@ export default function CaixaEmail({ soPessoal = false }) {
       {compor && (() => {
         const minimizada = tamCompor === 'min' && !estreito;
         const cheia = tamCompor === 'max' && !estreito;
-        const posicao = estreito ? { inset: 0, borderRadius: 0 }
+        // Celular (04/12): o cabeçalho do app (sticky, z 1100) tapava o topo da janela — De/Para ficavam
+        // embaixo dele sem como rolar. A janela cobre a tela inteira por cima dele, respeitando o entalhe.
+        const posicao = estreito ? { inset: 0, borderRadius: 0, zIndex: 1150, paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }
           : minimizada ? { right: 24, bottom: 0, width: 320, borderRadius: '12px 12px 0 0' }
           : cheia ? { top: '4vh', left: '50%', transform: 'translateX(-50%)', width: 'min(1000px, 94vw)', height: '92vh', borderRadius: 12 }
           : { right: 24, bottom: 0, width: 'min(580px, calc(100vw - 48px))', height: 'min(660px, 88vh)', borderRadius: '12px 12px 0 0' };
@@ -1605,7 +1607,10 @@ export default function CaixaEmail({ soPessoal = false }) {
         const parar = (fn) => (e) => { e.stopPropagation(); fn(); };
         return (<>
         {cheia && <div onClick={() => setTamCompor('normal')} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.35)', zIndex: 999 }} />}
-        <div role="dialog" aria-label={titulo} style={{ position: 'fixed', ...posicao, zIndex: 1000, background: 'white', border: '1px solid #e2e8f0', boxShadow: '0 8px 32px rgba(15,23,42,.25)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {/* O "← Voltar" flutuante do app (z 1200) ficava em cima do Enviar. Com a janela aberta no
+            celular quem fecha é o × do topo — o flutuante some enquanto ela estiver aberta. */}
+        {estreito && <style>{'.botao-voltar-flutuante{display:none!important}'}</style>}
+        <div role="dialog" aria-label={titulo} style={{ position: 'fixed', zIndex: 1000, ...posicao, background: 'white', border: '1px solid #e2e8f0', boxShadow: '0 8px 32px rgba(15,23,42,.25)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div onClick={minimizada ? () => setTamCompor('normal') : undefined} title={minimizada ? 'Abrir' : undefined}
               style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '6px 6px 6px 14px', background: '#f1f5f9', cursor: minimizada ? 'pointer' : 'default', flexShrink: 0 }}>
               <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13.5, color: '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
