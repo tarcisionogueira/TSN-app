@@ -24,6 +24,6 @@ jobs:
           SECO: ${{ inputs.seco }}
         run: |
           Q=""; [ "$SECO" = "true" ] && Q="?seco=1"
-          code=$(curl -sS -o resp.json -w "%{http_code}" --max-time 150 "https://bidprobrasil.com.br/api/convites-leiloeiros-cron${Q}" -H "x-cron-secret: ${CRON_SECRET}")
+          code=$(curl -sS -L -o resp.json -w "%{http_code}" --max-time 150 "https://www.bidprobrasil.com.br/api/convites-leiloeiros-cron${Q}" -H "x-cron-secret: ${CRON_SECRET}")
           cat resp.json; echo; echo "HTTP $code"
           [ "$code" = "200" ] || exit 1
