@@ -5,7 +5,7 @@
 // função travaria até o timeout).
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 import { getUser } from './_auth.js';
-import { checkRateLimit } from './_rate-limit.js';
+import { checkRateLimit, getIP } from './_rate-limit.js';
 import { anthropicFetch } from './_claude.js';
 
 const MODELOS_PERMITIDOS = ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6', 'claude-opus-4-8'];
@@ -21,7 +21,7 @@ export default async function handler(req, res) {
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+  const ip = getIP(req);
   const rl = await checkRateLimit(`claude:${ip}`, 30, 60_000);
   if (!rl.ok) return res.status(429).json({ error: 'Muitas requisições. Aguarde alguns segundos.' });
 

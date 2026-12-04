@@ -14,6 +14,7 @@ import { logAtividade } from './_atividade.js';
 import { preencherSignatario } from './_signatario.js';
 import { pedidoRepetido, respostaRepetido } from './_pedido-unico.js';
 
+import { ipConfiavel } from './_rate-limit.js';
 // Finalização da assinatura eletrônica de contrato (link público).
 // Feito no servidor para ter prova jurídica idônea (Lei 14.063/2020):
 //  - IP capturado no servidor (x-forwarded-for), não confiável se vindo do cliente
@@ -83,7 +84,7 @@ export default async function handler(req) {
     return new Response(JSON.stringify({ error: 'Token inválido' }), { status: 400, headers });
   }
 
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || null;
+  const ip = ipConfiavel(req);
 
   // Carrega o contrato pelo token (service key — ignora RLS)
   const r = await sb(`contratos_link?token=eq.${encodeURIComponent(token)}&select=id,conteudo,status,expira_em,titulo,criado_por,assinante_email,contrato_grupo_id,verificacao_identidade,docs_extras_exigidos,plano_key,produto_tipo,arremate_imovel_id`);

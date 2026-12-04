@@ -5,6 +5,7 @@ import { enviarEmail } from './_email.js';
 import { escapeHtml } from './_sanitize.js';
 import { pedidoRepetido, respostaRepetido } from './_pedido-unico.js';
 
+import { ipConfiavel } from './_rate-limit.js';
 // Assinatura da TESTEMUNHA por link próprio (pedido do dono): a parte encaminha o link da sua
 // testemunha; ela abre, confere o contrato, preenche nome/CPF e assina — sem precisar estar
 // junto da parte. Grava na MESMA linha do contrato (nome/cpf/assinatura/carimbo da testemunha).
@@ -41,7 +42,7 @@ export default async function handler(req) {
   const cpfLimpo = String(cpf || '').replace(/\D/g, '');
   if (cpfLimpo.length !== 11) return new Response(JSON.stringify({ error: 'CPF da testemunha inválido' }), { status: 400, headers });
 
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || null;
+  const ip = ipConfiavel(req);
 
   // Carrega o contrato pelo TOKEN DA TESTEMUNHA (service key — ignora RLS).
   const r = await sb(`contratos_link?testemunha_token=eq.${encodeURIComponent(testemunha_token)}&select=id,conteudo,titulo,criado_por,requer_testemunha,testemunha_em,expira_em`);

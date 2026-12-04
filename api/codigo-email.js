@@ -6,8 +6,8 @@
  */
 export const config = { runtime: 'nodejs' };
 
-import crypto from 'node:crypto';
-import { checkRateLimit } from './_rate-limit.js';
+import crypto from 'node:crypto'; // randomInt do código
+import { checkRateLimit, getIP } from './_rate-limit.js';
 import { enviarEmail } from './_email.js';
 import { emitirComprovante, hashCodigo } from './_comprovante-email.js';
 
@@ -18,7 +18,7 @@ const H = () => ({ apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!SUPABASE_URL || !SERVICE_KEY) return res.status(500).json({ error: 'Configuração ausente' });
-  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+  const ip = getIP(req);
   const b = req.body || {};
   const email = String(b.email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) return res.status(400).json({ error: 'E-mail inválido.' });
@@ -51,20 +51,16 @@ export default async function handler(req, res) {
     if (!(await checkRateLimit(`codigo-email-v:${ip}`, 20, 10 * 60_000)).ok) return res.status(429).json({ error: 'Muitas tentativas. Aguarde alguns minutos.' });
     const codigo = String(b.codigo || '').replace(/\D/g, '');
     if (codigo.length !== 6) return res.status(400).json({ error: 'Digite os 6 números do código.' });
-    const r = await fetch(`${reg}&select=codigo_hash,expira_em,tentativas`, { headers: H() });
-    if (!r.ok) return res.status(503).json({ error: 'Não foi possível conferir agora. Tente de novo.' });
-    const [linha] = await r.json();
-    if (!linha || new Date(linha.expira_em) < new Date()) return res.status(400).json({ error: 'Código expirado. Peça um novo.', expirado: true });
-    if (linha.tentativas >= 5) return res.status(400).json({ error: 'Tentativas esgotadas. Peça um novo código.', expirado: true });
-    const a = Buffer.from(hashCodigo(email, codigo)), e = Buffer.from(linha.codigo_hash);
-    if (a.length !== e.length || !crypto.timingSafeEqual(a, e)) {
-      const inc = await fetch(reg, { method: 'PATCH', headers: { ...H(), Prefer: 'return=minimal' }, body: JSON.stringify({ tentativas: linha.tentativas + 1 }) });
-      if (!inc.ok) console.error('[codigo-email] contador de tentativas falhou', inc.status);
-      return res.status(400).json({ error: 'Código incorreto.' });
-    }
-    // Código de uso único: expira já (o comprovante assinado é o que vale daqui em diante).
-    const usa = await fetch(reg, { method: 'PATCH', headers: { ...H(), Prefer: 'return=minimal' }, body: JSON.stringify({ expira_em: new Date().toISOString() }) });
-    if (!usa.ok) console.error('[codigo-email] consumir código falhou', usa.status);
+    // 04/12 (#560): a decisão é ATÔMICA no banco (linha travada) — ler-comparar-gravar em passos
+    // separados deixava N palpites paralelos passarem do limite de 5 tentativas.
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/verificacao_email_tentar`, {
+      method: 'POST', headers: H(), body: JSON.stringify({ p_email: email, p_hash: hashCodigo(email, codigo) }),
+    });
+    const veredito = r.ok ? await r.json().catch(() => null) : null;
+    if (!veredito) { console.error('[codigo-email] verificar HTTP', r.status); return res.status(503).json({ error: 'Não foi possível conferir agora. Tente de novo.' }); }
+    if (veredito === 'expirado') return res.status(400).json({ error: 'Código expirado. Peça um novo.', expirado: true });
+    if (veredito === 'esgotado') return res.status(400).json({ error: 'Tentativas esgotadas. Peça um novo código.', expirado: true });
+    if (veredito !== 'ok') return res.status(400).json({ error: 'Código incorreto.' });
     return res.status(200).json({ ok: true, comprovante: emitirComprovante(email) });
   }
   return res.status(400).json({ error: 'Ação inválida.' });

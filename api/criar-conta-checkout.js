@@ -9,7 +9,7 @@
  */
 export const config = { runtime: 'nodejs' };
 
-import { checkRateLimit } from './_rate-limit.js';
+import { checkRateLimit, getIP } from './_rate-limit.js';
 import { erroNomeCadastro, normalizarNome } from './_nome.js';
 import { hashCpf, encryptCpf, validarCPF } from './_cpf.js';
 import { comprovanteValido, ERRO_SEM_COMPROVANTE } from './_comprovante-email.js';
@@ -37,7 +37,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!SUPABASE_URL || !SERVICE_KEY) return res.status(500).json({ error: 'Configuração ausente' });
 
-  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+  const ip = getIP(req);
   if (!(await checkRateLimit(`criar-conta:${ip}`, 5, 60_000)).ok) {
     return res.status(429).json({ error: 'Muitas tentativas. Aguarde um instante e tente de novo.' });
   }

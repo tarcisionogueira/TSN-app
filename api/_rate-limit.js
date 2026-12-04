@@ -102,6 +102,14 @@ export function getIP(req) {
   return req.socket?.remoteAddress || 'unknown';
 }
 
+/** IP para REGISTRO DE PROVA (assinatura, aceite, decisão): mesmo critério do getIP, mas `null` quando
+ * não há IP confiável — gravar 'unknown' ou o 1º item do x-forwarded-for (que o cliente escreve) num
+ * registro de assinatura seria prova forjável (04/12, #560). */
+export function ipConfiavel(req) {
+  const ip = getIP(req);
+  return ip && ip !== 'unknown' ? ip : null;
+}
+
 /**
  * Retorna Response de erro 429 padronizado (Edge Runtime).
  */

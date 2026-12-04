@@ -17,7 +17,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
-import { checkRateLimit } from './_rate-limit.js';
+import { checkRateLimit, getIP } from './_rate-limit.js';
 import { erroNome, normalizarNome } from './_nome.js';
 import { hashCpf, encryptCpf } from './_cpf.js';
 import { comprovanteValido, ERRO_SEM_COMPROVANTE } from './_comprovante-email.js';
@@ -62,7 +62,7 @@ export default async function handler(req, res) {
   if (!SUPABASE_URL || !SERVICE_KEY) return res.status(500).json({ error: 'Configuração ausente' });
   if (!MP_TOKEN) return res.status(500).json({ error: 'MP_ACCESS_TOKEN não configurado' });
 
-  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+  const ip = getIP(req);
   if (!(await checkRateLimit(`assinar-cadastro:${ip}`, 6, 60_000)).ok) {
     return res.status(429).json({ error: 'Muitas tentativas. Aguarde um instante e tente de novo.' });
   }

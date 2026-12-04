@@ -13,7 +13,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 20 };
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { logAtividade } from './_atividade.js';
-import { checkRateLimit, rateLimitedResponse } from './_rate-limit.js';
+import { checkRateLimit, rateLimitedResponse, ipConfiavel } from './_rate-limit.js';
 import { sb, lerLista, emailAEquipeOportunidade, emailAEquipeAutorizacao } from './_atendimento-canal.js';
 import { VERSAO_TEXTOS, AVISO_NAO_E_LANCE, TEXTOS_DECISAO, SEL_LOTE, sha256, estadoDaOportunidade, visaoDaOportunidade, VERSAO_AUTORIZACAO, textoAutorizacao } from './_oportunidade-selecionada.js';
 
@@ -109,7 +109,7 @@ export async function POST(req) {
     const r = await sb(`oportunidades_selecionadas?id=eq.${linha.id}&cliente_id=eq.${user.id}&status=eq.selecionada&select=*`, {
       method: 'PATCH', prefer: 'return=representation', body: {
         status: b.decisao, decidida_em: new Date().toISOString(), decisao_texto: texto, decisao_texto_versao: VERSAO_TEXTOS, decisao_texto_sha256: sha256(texto),
-        decisao_ip: String(req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64) || null,
+        decisao_ip: ipConfiavel(req)?.slice(0, 64) || null,
         decisao_user_agent: String(req.headers.get('user-agent') || '').slice(0, 300) || null,
         motivo_recusa: b.decisao === 'recusada' ? (String(b.motivo_recusa || '').trim().slice(0, 500) || null) : null,
       } });
@@ -157,7 +157,7 @@ export async function POST(req) {
   }
 }
 
-const ipDe = (req) => String(req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64) || null;
+const ipDe = (req) => ipConfiavel(req)?.slice(0, 64) || null;
 const uaDe = (req) => String(req.headers.get('user-agent') || '').slice(0, 300) || null;
 
 // AUTORIZAÇÃO DE LANCE (16/11, #419). Só do próprio cliente (JWT), só com a oportunidade aprovada e o lote em disputa,

@@ -15,6 +15,7 @@ export const config = { runtime: 'edge' };
 
 import { getAuthUser } from './_auth.js';
 
+import { ipConfiavel } from './_rate-limit.js';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
 
@@ -41,7 +42,7 @@ export default async function handler(req) {
     userId = arr.arrematante_id; // atribui ao dono da cobrança, não a quem clicou
   }
 
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || null;
+  const ip = ipConfiavel(req);
   const userAgent = req.headers.get('user-agent') || body.user_agent || null;
 
   const registro = {
