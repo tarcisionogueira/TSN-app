@@ -465,7 +465,7 @@ Duas filas no banco, ambas só do servidor (RLS sem política). Qualquer sessão
 nuvem — pede por SQL:
 - **Relatório sem clique:** `insert into relatorio_pedidos (imovel_id, tipo, para_user_id) values ('<uuid do lote>', 'mercado'|'documental'|'ambos', '<perfil>');`
   → `/api/relatorio-fila-cron` (5 em 5 min) gera pelos mesmos geradores da tela e só conclui com o relatório gravado.
-  A cota é de quem recebe (admin = ilimitado). Acompanhe em `select * from relatorio_pedidos order by id desc;`.
+  **Não consome cota de ninguém** (os geradores pulam a cota quando chamados pelo cron — conferido em 04/12; o texto antigo dizia "a cota é de quem recebe"). Acompanhe em `select * from relatorio_pedidos order by id desc;`.
 - **Tarefa no celular (Termux, 5 em 5 min):** `insert into celular_tarefas (comando, args) values ('status', '{}');`
   Comandos aceitos = LISTA fechada em `scripts/celular-tarefas.mjs` (status · atualizar · runner {so} · teste {nome} ·
   coleta-seco {fonte, max} · backfill-local {limite, aplicar} · deps-python). O celular tem Chromium (TUR) e coleta

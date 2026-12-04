@@ -3,8 +3,8 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
  * /api/relatorio-fila-cron — RELATÓRIO SEM CLIQUE (30/11, pedido do dono: "trabalhar sem o PC ligado").
  *
  * Consome `relatorio_pedidos` (um por execução, a cada 5 min): mercadológico, documental ou os dois, para um lote do
- * acervo, gravado em nome de `para_user_id`. A cota é a de quem recebe, exatamente como na tela (admin é ilimitado) —
-para gerar para um cliente sem consumir a cota dele, peça em nome de um admin e atribua depois.
+ * acervo, gravado em nome de `para_user_id`. NÃO consome cota de ninguém: gerar-analise e gerar-documental pulam a
+ * cota quando autenticados pelo CRON_SECRET (conferido em 04/12, #558 — este comentário dizia o contrário).
  * Chama os MESMOS geradores da tela (/api/gerar-analise e /api/gerar-documental) com o CRON_SECRET, que nunca sai do
  * servidor: quem pede (uma sessão do Claude na nuvem, o celular) só escreve uma linha na fila.
  *
@@ -82,12 +82,20 @@ export default async function handler(req, res) {
         valorMinimo: Number(row.valor_minimo) || 0, valorAvaliacao: Number(row.valor_avaliacao) || 0, dataLeilao: row.data_leilao,
         modalidade: row.modalidade, leiloeiro: row.leiloeiro } };
     const inicio = new Date().toISOString();
-    if (pedido.tipo === 'mercado' || pedido.tipo === 'ambos') {
+    // 04/12 (#558): parte JÁ PROVADA desde a criação do pedido não é refeita. No 'ambos' as duas gerações em
+    // sequência podem passar do maxDuration; a função morre no meio, a RPC devolve o pedido 15 min depois e,
+    // sem isto, cada tentativa refazia o mercadológico (IA paga) e morria de novo no mesmo ponto.
+    const jaFeito = async (tabela) => provar(tabela, row.id, pedido.para_user_id, pedido.criado_em).catch(() => false);
+    if ((pedido.tipo === 'mercado' || pedido.tipo === 'ambos') && await jaFeito('analises_mercado')) {
+      resultado.mercado = { gravado: true, reaproveitado: true };
+    } else if (pedido.tipo === 'mercado' || pedido.tipo === 'ambos') {
       const r = await chamar('gerar-analise', { ...meta, ...entradaMercado(row) });
       resultado.mercado = { ...r, gravado: await provar('analises_mercado', row.id, pedido.para_user_id, inicio) };
       if (!resultado.mercado.gravado) throw new Error(`mercadológico não gravou (HTTP ${r.http}${r.erro ? `: ${r.erro}` : ''})`);
     }
-    if (pedido.tipo === 'documental' || pedido.tipo === 'ambos') {
+    if ((pedido.tipo === 'documental' || pedido.tipo === 'ambos') && await jaFeito('analises_documental')) {
+      resultado.documental = { gravado: true, reaproveitado: true };
+    } else if (pedido.tipo === 'documental' || pedido.tipo === 'ambos') {
       const r = await chamar('gerar-documental', meta);
       resultado.documental = { ...r, gravado: await provar('analises_documental', row.id, pedido.para_user_id, inicio) };
       if (!resultado.documental.gravado) throw new Error(`documental não gravou (HTTP ${r.http}${r.erro ? `: ${r.erro}` : ''})`);
