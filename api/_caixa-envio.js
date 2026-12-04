@@ -10,6 +10,8 @@
  */
 import { enviarEmail } from './_email.js';
 import { referenciasNormalizadas } from './_email-referencias.js';
+import { localizarConversa } from './_resend-inbox.js';
+import { resolverDoc } from './_docs-bidpro.js';
 
 export const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 export const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -40,6 +42,20 @@ export async function ler1(path) {
   const [linha] = await r.json();
   return linha || null;
 }
+// Pastas do bucket `documentos` que um registro de e-mail pode citar como cópia do anexo.
+export const PREFIXOS_NOSSOS = ['email/', 'contratos-ref/', 'casos/', 'espelho/'];
+export async function assinarDocumento(caminho, segundos) {
+  try {
+    const rs = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/documentos/${caminho.split('/').map(encodeURIComponent).join('/')}`, {
+      method: 'POST', headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expiresIn: segundos }), signal: AbortSignal.timeout(10000),
+    });
+    const js = rs.ok ? await rs.json().catch(() => null) : null;
+    if (js?.signedURL) return `${SUPABASE_URL}/storage/v1${js.signedURL}`;
+    console.error('[email-caixa] documento não assinou:', rs.status, caminho);
+  } catch (e) { console.error('[email-caixa] assinar documento:', String(e?.message || e).slice(0, 120), caminho); }
+  return null;
+}
 export const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 export const listaEmails = (v) => [...new Set([].concat(v || []).flatMap(x => String(x || '').split(/[,;\s]+/))
   .map(x => x.trim().toLowerCase()).filter(Boolean))];
@@ -53,7 +69,8 @@ export async function resolverAnexo(msg, { anexoId = '', idx = NaN } = {}) {
   // Recebido sem id do Resend (29/11: importado do Gmail da Reimob) só tem a cópia `arquivo` — acha pela posição.
   const item = msg?.direcao === 'saida' ? lista[idx]
     : (lista.find(a => a?.id && a.id === anexoId) || (!anexoId && lista[idx]?.arquivo ? lista[idx] : undefined));
-  if (item?.arquivo && String(item.arquivo).startsWith('email/')) {
+  // 04/12: documento do BidPro anexado pela tela fica registrado com o caminho DELE (contrato, caso, lote).
+  if (item?.arquivo && PREFIXOS_NOSSOS.some((p) => String(item.arquivo).startsWith(p))) {
     const rs = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/documentos/${item.arquivo}`, {
       method: 'POST', headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ expiresIn: 3600 }), signal: AbortSignal.timeout(10000),
@@ -113,6 +130,10 @@ export async function resolverAnexo(msg, { anexoId = '', idx = NaN } = {}) {
 export async function enviarDaCaixa({ user, perfil, soPessoal, body }) {
   // 'pessoal' = o endereço da própria pessoa (equipe_email). Os demais são de COMUNICAÇÃO.
   let pessoal = null;
+  // RASCUNHO DO INBOX DO RESEND (04/12): o conteúdo vem da tela (o que a pessoa vê e editou) e sai PELO
+  // rascunho — fica no fio do Inbox. Só existe na caixa pessoal.
+  const rascunhoInbox = /^[0-9a-f-]{36}$/i.test(String(body?.inbox_rascunho_id || '')) ? String(body.inbox_rascunho_id) : null;
+  if (rascunhoInbox) body.de = 'pessoal';
   if (soPessoal && body?.acao === 'enviar') body.de = 'pessoal';
   if (body?.de === 'pessoal') {
     try { pessoal = await ler1(`equipe_email?user_id=eq.${user.id}&select=endereco`); }
@@ -162,6 +183,16 @@ export async function enviarDaCaixa({ user, perfil, soPessoal, body }) {
   const inlines = [];
   const anexosRegistro = anexosEnvio.map((a) => ({ nome: a.filename, ...(a.arquivo ? { arquivo: a.arquivo, arquivado_em: new Date().toISOString() } : {}) }));
   for (const [i, a] of anexosTela.entries()) {
+    // DOCUMENTO DO BIDPRO (04/12): a tela manda só a referência; o acesso é conferido de novo aqui.
+    if (a?.doc) {
+      const d = await resolverDoc(String(a.doc), { user, soPessoal });
+      if (d.erro) return resp({ error: `Documento "${String(a?.nome || 'sem nome').slice(0, 80)}": ${d.erro} Nada foi enviado.` }, d.status || 400);
+      const url = await assinarDocumento(d.path, 7 * 86400);
+      if (!url) return resp({ error: `Documento "${d.nome}" não abriu no armazenamento. Nada foi enviado.` }, 502);
+      anexosEnvio.push({ filename: d.nome, path: url });
+      anexosRegistro.push({ nome: d.nome, arquivo: d.path });
+      continue;
+    }
     const arquivo = String(a?.arquivo || '');
     const nome = String(a?.nome || 'anexo').replace(/[\r\n\]]/g, ' ').slice(0, 150);
     if (!arquivo.startsWith(prefixo) || !/^[A-Za-z0-9._-]+$/.test(arquivo.slice(prefixo.length))) {
@@ -179,18 +210,28 @@ export async function enviarDaCaixa({ user, perfil, soPessoal, body }) {
     } catch (e) { console.error('[email-caixa] anexo da tela:', String(e?.message || e).slice(0, 120)); }
     if (!url) return resp({ error: `Anexo "${nome}" não foi encontrado no armazenamento (o envio do arquivo terminou?). Nada foi enviado.` }, 400);
     const marcador = `[imagem: ${nome}]`;
-    const cid = a?.inline === true && texto.includes(marcador) ? `img${i}-${crypto.randomUUID().slice(0, 8)}@bidprobrasil` : null;
+    // Rascunho do Inbox não aceita imagem no corpo (content_id): vai como anexo comum.
+    const cid = a?.inline === true && !rascunhoInbox && texto.includes(marcador) ? `img${i}-${crypto.randomUUID().slice(0, 8)}@bidprobrasil` : null;
     if (cid) inlines.push({ marcador, cid });
     anexosEnvio.push({ filename: nome, path: url, ...(cid ? { content_id: cid } : {}) });
     // `inline` no registro (29/11): a tela de Enviados troca o marcador pela imagem em vez de listar como anexo solto.
     anexosRegistro.push({ nome, arquivo, ...(cid ? { inline: true } : {}) });
   }
 
+  // Arquivos que JÁ estão no rascunho do Inbox (o Resend guarda; não dá para baixá-los de volta). Ficam
+  // só se nada novo for anexado: o rascunho troca a lista inteira de anexos de uma vez, e mandar a lista
+  // nova os apagaria calado.
+  const remotos = rascunhoInbox && Array.isArray(body?.anexos_remotos) ? body.anexos_remotos.slice(0, 20) : [];
+  if (remotos.length && anexosEnvio.length) {
+    return resp({ error: 'Os anexos que já estavam no rascunho do Inbox não podem seguir junto com anexos novos (o Resend troca a lista inteira). Remova os antigos no × e anexe de novo o que precisar. Nada foi enviado.' }, 400);
+  }
+  for (const a of remotos) anexosRegistro.push({ nome: String(a?.nome || 'anexo').slice(0, 150) });
+
   // Resposta: encadeia no fio do remetente e, se virou chamado, no chamado.
   let original = null, chamado = null;
-  if (body?.responder_a) {
+  if (body?.responder_a && !rascunhoInbox) {
     try {
-      original = await ler1(`email_caixa?id=eq.${encodeURIComponent(body.responder_a)}&select=id,de_email,de_nome,assunto,texto,message_id,referencias,chamado_id,criado_em,dono`);
+      original = await ler1(`email_caixa?id=eq.${encodeURIComponent(body.responder_a)}&select=id,de_email,de_nome,assunto,texto,message_id,referencias,chamado_id,criado_em,dono,resend_email_id,inbox_thread_id`);
       if (original && (original.dono ? original.dono !== user.id : soPessoal)) original = null; // mesma cerca da RLS
       if (original?.chamado_id) chamado = await ler1(`chamados?id=eq.${original.chamado_id}&select=id,email_token,canal`);
     } catch (e) { console.error('[email-caixa] original:', e.message); return resp({ error: 'Não foi possível ler a mensagem original.' }, 500); }
@@ -209,8 +250,34 @@ export async function enviarDaCaixa({ user, perfil, soPessoal, body }) {
   // Reply-To — e uma repetição do MESMO envio (um clique, dois pedidos, 16 s depois) chegava ao
   // Resend com corpo diferente: "idempotency key ... body was modified". O e-mail já tinha saído,
   // e a tela mostrava erro. Mesma chave → mesmo token → mesmo corpo → o Resend devolve o original.
+  // RESPOSTA NO FIO DO INBOX (04/12): resposta da caixa pessoal a uma mensagem que está no Inbox do
+  // Resend sai pela resposta do Inbox — a conversa continua uma só lá e aqui. Mensagem fora do Inbox
+  // (importada do Gmail, comunicação) segue o caminho de sempre. Busca que FALHOU não vira "não está":
+  // a resposta sai pelo envio comum e a tela é avisada de que ficou fora do fio.
+  let inbox = null;
+  const avisosRota = [];
+  if (rascunhoInbox) inbox = { endereco: enderecoDe, rascunhoId: rascunhoInbox };
+  else if (pessoal && original?.resend_email_id && !chamado) {
+    let threadId = original.inbox_thread_id || null;
+    if (!threadId) {
+      const loc = await localizarConversa(enderecoDe, { emailId: original.resend_email_id, assunto: original.assunto, criadoEm: original.criado_em });
+      if (loc.ok && loc.threadId) {
+        threadId = loc.threadId;
+        const up = await sb(`email_caixa?id=eq.${original.id}`, { method: 'PATCH', prefer: 'return=minimal', body: { inbox_thread_id: threadId } });
+        if (!up.ok) console.error('[email-caixa] guardar conversa do Inbox HTTP', up.status);
+      } else if (!loc.ok && !loc.semInbox) {
+        avisosRota.push(`não consegui achar esta conversa no Inbox do Resend (${loc.erro}) — a resposta saiu pelo envio comum, fora do fio do Inbox`);
+      }
+    }
+    if (threadId) inbox = { endereco: enderecoDe, threadId, emailId: original.resend_email_id };
+  }
+
+  // Na resposta do Inbox o Resend escolhe o destinatário (o autor). Quem mais estiver em Para vai em cópia.
+  const autor = String(original?.de_email || '').toLowerCase();
+  const ccEnvio = inbox?.threadId ? [...new Set([...cc, ...para.filter((e) => e !== autor)])] : cc;
+
   let respostaToken = null;
-  if (!chamado && pessoal) {
+  if (!chamado && pessoal && !inbox) {
     if (chaveEnvio) {
       const dig = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${user.id}:${chaveEnvio}`));
       respostaToken = [...new Uint8Array(dig)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
@@ -244,23 +311,25 @@ export async function enviarDaCaixa({ user, perfil, soPessoal, body }) {
       + String(original.texto).slice(0, 4000).split('\n').map(l => `> ${l}`).join('\n')
     : '';
   const nomeRemetente = perfil.nome || 'Equipe BidPro Brasil';
-  const textoFinal = `${texto}\n\n—\n${nomeRemetente}\nBidPro Brasil${citacao}`;
+  // Rascunho do Inbox já vem com a assinatura que a pessoa escreveu (e é o que ela viu na tela): não repete.
+  const textoFinal = rascunhoInbox ? texto : `${texto}\n\n—\n${nomeRemetente}\nBidPro Brasil${citacao}`;
   // Imagem colada: o marcador no texto vira <img> apontando para o anexo inline (cid).
   let corpoHtml = esc(texto);
   for (const { marcador, cid } of inlines) {
     corpoHtml = corpoHtml.split(esc(marcador)).join(`<img src="cid:${cid}" alt="${esc(marcador.slice(9, -1))}" style="max-width:100%;height:auto;display:block;margin:8px 0">`);
   }
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;color:#1e293b;line-height:1.6;white-space:pre-wrap">${corpoHtml}</div>`
-    + `<p style="font-family:Arial,Helvetica,sans-serif;color:#475569;font-size:13px;margin-top:18px">—<br>${esc(nomeRemetente)}<br>BidPro Brasil</p>`
+    + (rascunhoInbox ? '' : `<p style="font-family:Arial,Helvetica,sans-serif;color:#475569;font-size:13px;margin-top:18px">—<br>${esc(nomeRemetente)}<br>BidPro Brasil</p>`)
     + (citacao ? `<blockquote style="border-left:3px solid #cbd5e1;margin:16px 0 0;padding:4px 12px;color:#64748b;white-space:pre-wrap;font-family:Arial,Helvetica,sans-serif;font-size:13px">${esc(citacao.trim())}</blockquote>` : '');
 
   const r = await enviarEmail({
     from: `${nomeRemetente} (BidPro Brasil) <${enderecoDe}>`,
-    to: para, cc, ...(cco.length ? { bcc: cco } : {}), replyTo, subject: assunto, html, text: textoFinal,
+    to: para, cc: ccEnvio, ...(cco.length ? { bcc: cco } : {}), replyTo: inbox ? undefined : replyTo, subject: assunto, html, text: textoFinal,
     ...(anexosEnvio.length ? { attachments: anexosEnvio.map(({ arquivo, ...resto }) => resto), semFila: true } : {}), // eslint-disable-line no-unused-vars
-    headers: Object.keys(headers).length ? headers : undefined,
+    headers: Object.keys(headers).length && !inbox ? headers : undefined,
     meta: { tipo: 'caixa_equipe', userId: user.id },
     idempotencyKey: chaveEnvio ? `caixa:${user.id}:${chaveEnvio}` : undefined,
+    ...(inbox ? { inbox } : {}),
   });
   if (!r.ok && /idempotenc/i.test(String(r.error || ''))) {
     // Chave já usada com OUTRO conteúdo (ex.: o envio saiu, a tela não soube, e o texto foi mexido
@@ -288,7 +357,7 @@ export async function enviarDaCaixa({ user, perfil, soPessoal, body }) {
   }
 
   // Registro na caixa (Enviados). O e-mail JÁ SAIU — falha aqui é só histórico: avisa, não esconde.
-  const avisos = [];
+  const avisos = [...avisosRota];
   // 16/10: anexo que o servidor não conseguiu baixar NÃO foi junto — registro e tela dizem isso.
   // `anexos_status` tem a mesma ordem de `anexosEnvio`, que é a mesma de `anexosRegistro`.
   (r.anexos_status || []).forEach((st, i) => {
@@ -310,6 +379,7 @@ export async function enviarDaCaixa({ user, perfil, soPessoal, body }) {
     referencias: headers['References'] || null, resend_email_id: r.id || null, lido: true,
     ...(anexosRegistro.length ? { anexos: anexosRegistro } : {}),
     chamado_id: chamado?.id || null, enviado_por: user.id, resposta_token: respostaToken,
+    ...(inbox?.threadId ? { inbox_thread_id: inbox.threadId } : {}),
     // Envio ligado a um caso (guia da parcela ao cliente): fica na pasta do caso.
     ...(!soPessoal && /^[0-9a-f-]{36}$/i.test(String(body?.caso_id || '')) ? { caso_id: body.caso_id } : {}),
   } });
