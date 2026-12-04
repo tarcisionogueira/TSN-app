@@ -91,25 +91,9 @@ export default async function handler(req, res) {
   passos.wa_escopos = dbg.ok ? { ok: (dbg.ok.data?.granular_scopes || []).map((g) => ({ scope: g.scope, alvos: g.target_ids || [] })) } : dbg;
   const wabas = new Set();
   for (const g of passos.wa_escopos.ok || []) if (g.scope.startsWith('whatsapp')) for (const id of g.alvos) wabas.add(id);
-  // ÚNICA escrita desta rota (04/12, autorizada pelo dono no chat: "pode remover o 75 pela API"):
-  // tirar do portfólio o +55 75 8168-1348, desconectado e ocupando uma das 2 vagas. Lista fechada
-  // de IDs — a rota não remove nenhum outro número, nem por parâmetro.
-  const REMOVIVEIS = new Set(['301540109713061']);
-  const alvo = String(req.query?.remover_numero || '').trim();
-  if (alvo) {
-    if (!REMOVIVEIS.has(alvo)) passos.remover_numero = { erro: 'id fora da lista autorizada' };
-    else {
-      try {
-        const r = await fetch(`${GRAPH}/${alvo}?access_token=${encodeURIComponent(wa)}`, { method: 'DELETE', signal: AbortSignal.timeout(15000) });
-        const j = await r.json().catch(() => null);
-        passos.remover_numero = (!r.ok || !j || j.error)
-          ? { erro: `HTTP ${r.status}: ${j?.error?.message || 'corpo ilegível'}`, code: j?.error?.code, subcode: j?.error?.error_subcode }
-          : { ok: limpar(j) };
-      } catch (e) {
-        passos.remover_numero = { erro: `rede: ${e?.message || e}` };
-      }
-    }
-  }
+  // 04/12: tentei remover o +55 75 8168-1348 por DELETE /{phone_number_id} (autorizado pelo
+  // dono). A Graph respondeu "Unsupported delete request" — não existe exclusão de número por
+  // API; só pela tela (Contas de mensagens → Remover). A rota voltou a ser só leitura.
 
   // IDs informados à mão (?waba=1,2): sem business_management a Meta não lista as WABAs.
   for (const id of String(req.query?.waba || '').split(',')) if (/^\d{6,20}$/.test(id.trim())) wabas.add(id.trim());

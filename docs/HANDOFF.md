@@ -41203,3 +41203,9 @@ Fechar por EVENTO deixava buracos; agora o chamado é REAVALIADO pelo estado do 
   (`business_management`/`ads_read` não estavam disponíveis), e salvou como `WA_TOKEN` na Vercel.
   Sozinho ele não liga o envio (falta `WA_PHONE_NUMBER_ID`). As WABAs saem do `debug_token`
   (granular_scopes.target_ids). Status da verificação da empresa (#556) segue só pela tela.
+- 04/12 23:55: as 2 vagas do portfólio são +55 75 8168-1348 (WABA 285371958001411) e +55 11 96407-9726
+  (WABA 1594629000951396), ambos DISCONNECTED/ON_PREMISE (cadastrados pelo app do celular). Os +1 555 de
+  teste ficam em contas que o token não enxerga. `business_verification_status: rejected` confirmado.
+  DELETE do número pela Graph = "Unsupported delete request": remover só pela tela (Contas de mensagens →
+  Tarcisio Nogueira | Assessoria em Arrematação → ⋯ → Remover). Ler de novo:
+  cron-manual com `/api/meta-diagnostico?waba=285371958001411,1594629000951396`.
