@@ -68,13 +68,18 @@ export default async function handler(req, res) {
   passos.capi_me = await graph('me?fields=id,name', capi);
   passos.wa_me = await graph('me?fields=id,name', wa);
   passos.ads_businesses = await graph('me/businesses?fields=id,name,verification_status&limit=50', ads);
+  // Portfólio e WhatsApp pedem business_management / whatsapp_business_management: o token
+  // de anúncios (só ads_read) não enxerga (conferido 04/12). Usa o token do WhatsApp quando houver.
+  const gestao = wa || ads;
+  passos.wa_permissoes = await graph('me/permissions', wa);
+  passos.wa_businesses = await graph('me/businesses?fields=id,name,verification_status&limit=50', wa);
 
   const bms = new Set([BM_REIMOB]);
-  for (const b of passos.ads_businesses.ok?.data || []) bms.add(b.id);
+  for (const b of [...(passos.ads_businesses.ok?.data || []), ...(passos.wa_businesses.ok?.data || [])]) bms.add(b.id);
   for (const bm of bms) {
-    passos[`bm_${bm}`] = await graph(`${bm}?fields=id,name,verification_status,created_time`, ads);
-    passos[`bm_${bm}_wabas`] = await graph(`${bm}/owned_whatsapp_business_accounts?fields=${CAMPOS_WABA}&limit=50`, ads);
-    passos[`bm_${bm}_wabas_cliente`] = await graph(`${bm}/client_whatsapp_business_accounts?fields=${CAMPOS_WABA}&limit=50`, ads);
+    passos[`bm_${bm}`] = await graph(`${bm}?fields=id,name,verification_status,created_time`, gestao);
+    passos[`bm_${bm}_wabas`] = await graph(`${bm}/owned_whatsapp_business_accounts?fields=${CAMPOS_WABA}&limit=50`, gestao);
+    passos[`bm_${bm}_wabas_cliente`] = await graph(`${bm}/client_whatsapp_business_accounts?fields=${CAMPOS_WABA}&limit=50`, gestao);
   }
 
   passos.conta_reembolso = await graph(
