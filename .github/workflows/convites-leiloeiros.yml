@@ -1,0 +1,29 @@
+name: Convites aos leiloeiros das juntas (dia útil, fim do dia)
+
+# 04/12 (aprovado pelo dono): até 20 convites por dia útil aos leiloeiros sem site das juntas comerciais.
+# Fica no GitHub porque a Vercel já está no teto de 100 crons. Quem decide quanto sai é a própria rota
+# (/api/convites-leiloeiros-cron): reserva no orçamento do Resend, para no teto de massa e respeita
+# app_config.convites_leiloeiros_ativo. 18:13 de Brasília: depois do movimento de clientes do dia.
+on:
+  schedule:
+    - cron: '13 21 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      seco:
+        description: 'true = só mostra quem iria, sem enviar'
+        default: 'false'
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chamar a rota de convites
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SECO: ${{ inputs.seco }}
+        run: |
+          Q=""; [ "$SECO" = "true" ] && Q="?seco=1"
+          code=$(curl -sS -o resp.json -w "%{http_code}" --max-time 150 "https://bidprobrasil.com.br/api/convites-leiloeiros-cron${Q}" -H "x-cron-secret: ${CRON_SECRET}")
+          cat resp.json; echo; echo "HTTP $code"
+          [ "$code" = "200" ] || exit 1

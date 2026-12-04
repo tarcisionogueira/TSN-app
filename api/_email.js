@@ -32,7 +32,8 @@ const ORCAMENTO_ENVIAREMAIL = TETO_DIARIO_RESEND - RESERVA_AUTH;
 // RESERVA_TRANSACIONAL vagas do dia são só de quem pediu (ativação, boas-vindas, contrato…).
 const RESERVA_TRANSACIONAL = 30;
 const TETO_EM_MASSA = ORCAMENTO_ENVIAREMAIL - RESERVA_TRANSACIONAL;
-const TIPOS_EM_MASSA = new Set(['oportunidades', 'oportunidade_imediata', 'alerta_publico']);
+// 'convite_leiloeiro' (04/12): convite às juntas — entra no teto de massa, nunca nas vagas do transacional.
+const TIPOS_EM_MASSA = new Set(['oportunidades', 'oportunidade_imediata', 'alerta_publico', 'convite_leiloeiro']);
 export function ehEnvioEmMassa(tipo) {
   return ehCampanha(tipo) || TIPOS_EM_MASSA.has(String(tipo || ''));
 }
