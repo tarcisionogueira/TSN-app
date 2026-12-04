@@ -41191,3 +41191,15 @@ Fechar por EVENTO deixava buracos; agora o chamado é REAVALIADO pelo estado do 
   automático de documento de lote COMPREI agora vai ao CORRETOR (`contatoCorretorComprei` em `api/_contato-lote.js`);
   só sem corretor vira "órgão público". A regra (d) da reavaliação passou a olhar só pedido `.gov.br` não descartado.
   Copacabana (corretor Saulo Julio Ribeiro, Junta MG) pode ser pedido pelo botão "Enviar e-mail pronto" do chamado.
+
+## 04/12 (noite) — Meta: token do WhatsApp e rota de diagnóstico
+- `api/meta-diagnostico.js` (GET, `x-cron-secret`, só leitura): retrato da Meta gravado em
+  `sistema_heartbeat` chave `meta_diagnostico` (service only — o log do `cron-manual.yml` é público).
+  Rodar: workflow `cron-manual.yml` com rota `/api/meta-diagnostico`; ler com
+  `select detalhe from sistema_heartbeat where chave='meta_diagnostico';`.
+- `META_ADS_TOKEN` só tem `ads_read`: não lê portfólio, WABA nem a conta pessoal do reembolso (#547).
+- Dono gerou token permanente do usuário do sistema "Conversions API System User" (BM - Reimob) no app
+  BidPro - Atendimento, com `whatsapp_business_management` + `whatsapp_business_messaging`
+  (`business_management`/`ads_read` não estavam disponíveis), e salvou como `WA_TOKEN` na Vercel.
+  Sozinho ele não liga o envio (falta `WA_PHONE_NUMBER_ID`). As WABAs saem do `debug_token`
+  (granular_scopes.target_ids). Status da verificação da empresa (#556) segue só pela tela.
