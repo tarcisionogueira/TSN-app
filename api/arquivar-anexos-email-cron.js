@@ -26,6 +26,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { isCronAuthorized } from './_auth.js';
+import { anexosDoEnvioResend } from './_anexos-envio-resend.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -33,6 +34,7 @@ const RESEND_KEY = process.env.RESEND_API_KEY;
 const LOTE = 25;                 // mensagens por rodada (a cada 6 h; o volume é pequeno)
 const ORCAMENTO_MS = 100_000;    // sobra tempo para responder antes do maxDuration
 const LOTE_EXPURGO = 50;
+const LOTE_CONFERIR = 40;         // enviados sem anexo conferidos com o Resend por rodada (uma vez cada)
 
 const sbH = () => ({ apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` });
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
@@ -110,6 +112,7 @@ export async function GET(req) {
   if (!RESEND_KEY) return json({ error: 'RESEND_API_KEY ausente — nada arquivado' }, 500);
 
   const T0 = Date.now();
+  const conferencia = await conferirEnviadosSemAnexo();
   // Linhas com resend_email_id e ALGUM anexo sem `arquivo`, dentro da janela de retenção do Resend.
   const desde = new Date(Date.now() - 30 * 864e5).toISOString();
   const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/email_caixa_anexos_pendentes`, {
@@ -162,8 +165,36 @@ export async function GET(req) {
       if (!p.ok || !linhas.length) out.falhas.push({ email_caixa: msg.id, motivo: `PATCH não alcançou a linha (HTTP ${p.status}) — arquivo gravado, marca pendente` });
     }
   }
+  out.conferencia = conferencia;
   out.expurgo = await expurgar(T0);
   return json({ ok: out.falhas.length === 0 && out.expurgo.falhas.length === 0, ...out });
+}
+
+// ENVIADO SEM ANEXO, CONFERIDO COM O RESEND (04/12). A resposta feita no painel do Resend entrava
+// em Enviados com `anexos: []` (o espelho do resend-webhook não lia os anexos). Cada envio dos
+// últimos 30 dias (retenção do Resend) é conferido UMA vez: achou anexo → grava a lista, e o laço
+// de arquivamento desta mesma rotina copia o arquivo para o Storage na rodada seguinte. Leitura que
+// falha não carimba — volta na próxima rodada.
+async function conferirEnviadosSemAnexo() {
+  const res = { conferidos: 0, com_anexo: 0, falhas: 0 };
+  const desde = new Date(Date.now() - 30 * 864e5).toISOString();
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/email_caixa?direcao=eq.saida&resend_email_id=not.is.null&anexos_conferido_em=is.null`
+    + `&or=(anexos.is.null,anexos.eq.%5B%5D)&criado_em=gte.${encodeURIComponent(desde)}&select=id,resend_email_id&order=criado_em.desc&limit=${LOTE_CONFERIR}`,
+    { headers: sbH() });
+  if (!r.ok) { console.error('[conferir-enviados] leitura HTTP', r.status); res.erro = `HTTP ${r.status}`; return res; }
+  for (const m of await r.json()) {
+    const anexos = await anexosDoEnvioResend(m.resend_email_id, RESEND_KEY, 10000);
+    if (!anexos) { res.falhas++; continue; }
+    // Filtro `anexos` vazio no PATCH: se outro caminho gravou a lista nesse meio-tempo, não sobrescreve.
+    const p = await fetch(`${SUPABASE_URL}/rest/v1/email_caixa?id=eq.${m.id}&or=(anexos.is.null,anexos.eq.%5B%5D)`, {
+      method: 'PATCH', headers: { ...sbH(), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify({ anexos, anexos_conferido_em: new Date().toISOString() }),
+    });
+    const linhas = p.ok ? await p.json().catch(() => []) : [];
+    if (!p.ok) { res.falhas++; console.error('[conferir-enviados] PATCH HTTP', p.status, m.id); continue; }
+    if (linhas.length) { res.conferidos++; if (anexos.length) res.com_anexo++; }
+  }
+  return res;
 }
 
 async function exclusivosDoEmail(emailId, paths) {

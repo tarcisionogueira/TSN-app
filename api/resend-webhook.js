@@ -9,6 +9,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 10 };
 
 import { timingSafeEqualStr } from './_auth.js';
+import { anexosDoEnvioResend } from './_anexos-envio-resend.js';
 
 const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -42,6 +43,10 @@ async function espelharEnvioNaCaixa(emailId, tipo, at) {
     if (!Array.isArray(donos)) { console.error('[resend-webhook] espelho: equipe_email HTTP', eq.status); return; }
     if (!donos.length) return; // remetente de sistema: não é caixa pessoal
 
+    // 04/12: os ANEXOS também. Sem isto a resposta feita no painel do Resend aparecia sem o
+    // arquivo (o NDA de 04/12). Falhou a leitura → `anexos_conferido_em` fica nulo e o
+    // arquivar-anexos-email-cron confere de novo; nunca grava "sem anexo" por um erro.
+    const anexos = await anexosDoEnvioResend(emailId, RESEND_KEY);
     const nome = String(em.from).includes('<') ? String(em.from).split('<')[0].trim().replace(/^"|"$/g, '') : null;
     const ins = await fetch(`${SB}/rest/v1/email_caixa`, {
       method: 'POST', headers: { ...sbHeaders(), Prefer: 'resolution=ignore-duplicates,return=minimal' },
@@ -51,6 +56,7 @@ async function espelharEnvioNaCaixa(emailId, tipo, at) {
         para: lista(em.to), cc: lista(em.cc), assunto: String(em.subject || '').slice(0, 300),
         texto: em.text || null, html: em.html || null, message_id: em.message_id || null,
         resend_email_id: emailId, lido: true, criado_em: em.created_at || at,
+        anexos: anexos || [], ...(anexos ? { anexos_conferido_em: new Date().toISOString() } : {}),
         ...(tipo === 'email.delivered' ? { entregue_em: at, entrega_status: 'entregue' } : { entrega_status: 'bounce' }),
       }),
       signal: AbortSignal.timeout(4000),
