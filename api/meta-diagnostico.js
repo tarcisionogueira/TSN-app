@@ -1,0 +1,103 @@
+/**
+ * GET /api/meta-diagnostico — retrato SÓ DE LEITURA da Meta (04/12, pedido do dono):
+ * verificação da empresa no(s) Business Manager(s), contas do WhatsApp Business e seus
+ * números, e o estado da conta de anúncios do reembolso (#547).
+ *
+ * Por que grava no banco e não devolve na resposta: o repositório é PÚBLICO e esta rota é
+ * chamada pelo workflow `cron-manual.yml`, cujo log também é público. Saldo, forma de
+ * pagamento e números de telefone vão para `sistema_heartbeat` (chave `meta_diagnostico`,
+ * RLS sem política = só service role). A resposta traz só quais passos funcionaram.
+ *
+ * Nada aqui escreve na Meta. Cada passo grava o seu erro por extenso (token sem permissão
+ * é RESPOSTA útil — diz o que este token não enxerga —, não falha a esconder).
+ */
+export const config = { runtime: 'nodejs', maxDuration: 60 };
+
+import { createClient } from '@supabase/supabase-js';
+import { isCronAuthorized } from './_auth.js';
+
+const GRAPH = `https://graph.facebook.com/${(process.env.META_GRAPH_VERSION || 'v21.0').trim()}`;
+const BM_REIMOB = '306797656564225';
+const CONTA_REEMBOLSO = 'act_1114056112873901';
+const CAMPOS_NUMERO = 'id,display_phone_number,verified_name,status,code_verification_status,name_status,quality_rating,platform_type';
+const CAMPOS_WABA = `id,name,account_review_status,business_verification_status,phone_numbers{${CAMPOS_NUMERO}}`;
+
+// Remove o que nunca pode ir para o banco: o token aparece nas URLs de paginação.
+function limpar(obj) {
+  if (Array.isArray(obj)) return obj.map(limpar);
+  if (obj && typeof obj === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === 'paging' || k === 'access_token') continue;
+      out[k] = limpar(v);
+    }
+    return out;
+  }
+  return obj;
+}
+
+async function graph(caminho, token) {
+  if (!token) return { erro: 'token ausente' };
+  const sep = caminho.includes('?') ? '&' : '?';
+  try {
+    const r = await fetch(`${GRAPH}/${caminho}${sep}access_token=${encodeURIComponent(token)}`, {
+      signal: AbortSignal.timeout(12000),
+    });
+    const j = await r.json().catch(() => null);
+    // A Graph erra com corpo { error: {...} } — às vezes com HTTP 200 em lote; confere o corpo.
+    if (!r.ok || !j || j.error) {
+      const e = j?.error || {};
+      return { erro: `HTTP ${r.status}: ${e.message || 'corpo ilegível'}`, code: e.code, subcode: e.error_subcode };
+    }
+    return { ok: limpar(j) };
+  } catch (e) {
+    return { erro: `rede: ${e?.message || e}` };
+  }
+}
+
+export default async function handler(req, res) {
+  if (!isCronAuthorized(req)) return res.status(401).json({ error: 'unauthorized' });
+
+  const ads = (process.env.META_ADS_TOKEN || '').trim();
+  const capi = (process.env.META_CAPI_TOKEN || '').trim();
+  const wa = (process.env.WA_TOKEN || '').trim();
+  const passos = {};
+
+  passos.ads_me = await graph('me?fields=id,name', ads);
+  passos.ads_permissoes = await graph('me/permissions', ads);
+  passos.capi_me = await graph('me?fields=id,name', capi);
+  passos.wa_me = await graph('me?fields=id,name', wa);
+  passos.ads_businesses = await graph('me/businesses?fields=id,name,verification_status&limit=50', ads);
+
+  const bms = new Set([BM_REIMOB]);
+  for (const b of passos.ads_businesses.ok?.data || []) bms.add(b.id);
+  for (const bm of bms) {
+    passos[`bm_${bm}`] = await graph(`${bm}?fields=id,name,verification_status,created_time`, ads);
+    passos[`bm_${bm}_wabas`] = await graph(`${bm}/owned_whatsapp_business_accounts?fields=${CAMPOS_WABA}&limit=50`, ads);
+    passos[`bm_${bm}_wabas_cliente`] = await graph(`${bm}/client_whatsapp_business_accounts?fields=${CAMPOS_WABA}&limit=50`, ads);
+  }
+
+  passos.conta_reembolso = await graph(
+    `${CONTA_REEMBOLSO}?fields=name,account_status,disable_reason,balance,amount_spent,currency,spend_cap,funding_source_details,business,is_prepay_account`,
+    ads,
+  );
+  passos.conta_reembolso_atividades = await graph(
+    `${CONTA_REEMBOLSO}/activities?fields=event_type,event_time,translated_event_type,extra_data&limit=40`,
+    ads,
+  );
+  passos.ads_contas = await graph('me/adaccounts?fields=id,name,account_status,balance,currency,business&limit=50', ads);
+
+  const resumo = Object.fromEntries(Object.entries(passos).map(([k, v]) => [k, v.ok ? 'ok' : v.erro]));
+  const supabase = createClient(
+    process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL,
+    process.env.SUPABASE_SERVICE_KEY,
+  );
+  const { error } = await supabase.rpc('registrar_heartbeat', {
+    p_chave: 'meta_diagnostico',
+    p_detalhe: JSON.stringify({ em: new Date().toISOString(), passos }),
+  });
+  if (error) return res.status(500).json({ error: `não gravou: ${error.message}` });
+
+  // Só o veredito de cada passo — os erros da Graph não carregam dado da conta.
+  return res.status(200).json({ gravado: 'sistema_heartbeat.meta_diagnostico', passos: Object.keys(resumo), falhas: Object.values(resumo).filter((v) => v !== 'ok').length });
+}
