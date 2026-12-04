@@ -25,6 +25,7 @@ import { carregarLeaflet } from '../utils/leafletSeguro';
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
 import { podeVerLeiloeiro, CHECKOUT_LEILOEIRO } from '../utils/leiloeiroAcesso';
 
+import { reportarErroCliente } from '../utils/reportarErro';
 // As regras de "o que é documento" moram em src/utils/documento.js — esta tela já
 // aplicava a versão certa; a busca não tinha cópia nenhuma e prometia edital em 2.170
 // lotes que não tinham arquivo. Definição única para as telas não divergirem de novo.
@@ -290,7 +291,9 @@ function ImoveisSimilares({ imovel, nav }) {
       // e Palmas/PR). Sem este filtro, os "semelhantes" misturavam imóveis de outro estado.
       if (imovel.estado) q = q.eq('estado', imovel.estado);
       if (imovel.tipo) q = q.eq('tipo', imovel.tipo);
-      const { data } = await q;
+      const { data, error } = await q;
+      // 04/12 (#563): falha de leitura não é "não há semelhantes" — deixa rastro (forma nº 2).
+      if (error) reportarErroCliente({ msg: `imovel-detalhe semelhantes: ${error.message}` });
       let lista = data || [];
       // mesmo bairro primeiro
       lista.sort((a, b) => (b.bairro === imovel.bairro) - (a.bairro === imovel.bairro));
@@ -375,7 +378,9 @@ function SecaoArrematacao({ imovelId, imovelTitulo }) {
       // Só libera "Registrar Arrematação" após o fluxo: análise + relatórios +
       // reunião + devolutiva jurídica (status_etapa >= juridico_concluido).
       const ETAPAS_PRONTO = ['juridico_concluido', 'segunda_reuniao', 'arrematado', 'honorarios_pagos', 'procuracao_assinada', 'pos_arrematacao'];
-      const { data: cs } = await supabase.from('casos').select('status_etapa').eq('imovel_id', imovelId);
+      const { data: cs, error: eCs } = await supabase.from('casos').select('status_etapa').eq('imovel_id', imovelId);
+      // Falha fecha o botão (seguro), mas não em silêncio: sem rastro parecia "fluxo incompleto" (#563).
+      if (eCs) reportarErroCliente({ msg: `imovel-detalhe casos: ${eCs.message}` });
       setFluxoOk((cs || []).some(c => ETAPAS_PRONTO.includes(c.status_etapa)));
     } finally { setLoading(false); }
   };
@@ -1218,9 +1223,12 @@ export default function ImovelDetalhe() {
     // edital/matrícula salvos como 'outro' — sem isso o PDF capturado ficava
     // invisível e o cliente só via o link do site. Mostramos TODO doc capturado.
     (async () => {
-      const { data } = await supabase.from('imovel_anexos').select('id,tipo,nome,url').eq('imovel_id', imovel.id)
+      const { data, error } = await supabase.from('imovel_anexos').select('id,tipo,nome,url').eq('imovel_id', imovel.id)
         .in('tipo', ['matricula', 'edital', 'regras_venda', 'laudo', 'outro']).not('storage_path', 'is', null);
       if (cancel) return;
+      // 04/12 (#563): erro de leitura escondia os documentos do cliente como se o lote não tivesse nenhum.
+      // Mantém o que já estava na tela e deixa rastro; só "lista vazia" de verdade limpa a seção.
+      if (error) { reportarErroCliente({ msg: `imovel-detalhe anexos: ${error.message}` }); return; }
       const lista = Array.isArray(data) ? data : [];
       if (!lista.length) { setAnexosDocs([]); return; }
       // O `url` gravado é uma signed URL de 1h (gerar-documental) que EXPIRA →

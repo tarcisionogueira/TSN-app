@@ -15,6 +15,7 @@ import MinhasAnalisesVeiculos from '../components/MinhasAnalisesVeiculos';
 import { useAcessoVeiculos, ehEquipeVeiculos } from '../utils/veiculosAcesso';
 import { lerCotaMercado } from '../utils/cotaAnalise';
 
+import { leilaoEncerrado, dataBR } from '../utils/leilaoEncerrado';
 // Etapa do acompanhamento assistido (caso) em rótulo curto para o cliente.
 const ETAPA_CURTA = {
   analise_solicitada: 'Análise solicitada', analises_prontas: 'Análises prontas',
@@ -286,11 +287,12 @@ export default function MinhasAnalises() {
   //     confundir quem ainda está analisando; depois do pregão ele só impediria o registro de uma
   //     compra real — e sem registro o cliente perde relatório e documentos do imóvel que comprou.
   //   • o card avisa, com a data, que a janela está correndo.
-  const leilaoPassou = (it) => {
-    const d = it.dataLeilao ? new Date(it.dataLeilao) : null;
-    if (!d || Number.isNaN(d.getTime())) return false;
-    return d.getTime() < Date.now();
-  };
+  // 04/12 (#564): `new Date('AAAA-MM-DD')` é meia-noite UTC = 21h do DIA ANTERIOR em Brasília — o aviso
+  // aparecia na véspera e com a data errada ("Leilão em 03/12" para o dia 4). A régua é a da tela inteira
+  // (utils/leilaoEncerrado): data sem hora vale até 23:59 de Brasília. Só a 1ª praça, de propósito: dá para
+  // arrematar na 1ª, e é a partir dela que o cliente pode ter algo a registrar.
+  const leilaoPassou = (it) => !!it.dataLeilao && leilaoEncerrado({ dataLeilao: it.dataLeilao }).encerrado;
+  const diaDoLeilao = (it) => dataBR(leilaoEncerrado({ dataLeilao: it.dataLeilao }).ultimaData);
 
   // Chips de veredito por relatório: dá pra ver na lista o que tem potencial de evoluir.
   const chipsDe = (it) => {
@@ -414,7 +416,7 @@ export default function MinhasAnalises() {
                       tem prazo. Quem ganhou precisa ver isto — e agir pelo botão ao lado. */}
                   {!jaArr && leilaoPassou(a) && (
                     <div style={{ fontSize: 11.5, color: '#9a3412', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8, padding: '5px 8px', marginTop: 5, lineHeight: 1.45 }}>
-                      Leilão em {new Date(a.dataLeilao).toLocaleDateString('pt-BR')} — <strong>arrematou?</strong> {podeDeclararArremate
+                      Leilão em {diaDoLeilao(a)} — <strong>arrematou?</strong> {podeDeclararArremate
                         ? <>Registre em &quot;Arrematei&quot; para manter o relatório e os documentos.</>
                         : <>Fale com a equipe para registrar o arremate e manter o relatório e os documentos.</>}
                     </div>
