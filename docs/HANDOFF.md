@@ -6,6 +6,17 @@
 
 
 
+## 04/12 (noite) — CAIXA PESSOAL PELO INBOX DO RESEND: RASCUNHOS, ANEXOS DO BIDPRO, RESPONDER A TODOS (640f0ae4 → c1d50366, 711325bc)
+
+**Por quê:** o dono quer fazer tudo da caixa tarcisio@bidprobrasil.com.br pelo PWA, sem abrir o Resend. A chave fica só no servidor.
+- `api/_resend-inbox.js`: cliente server-only do Inbox (rascunhos, threads, resposta na mesma thread). `api/email-caixa.js` ganhou as ações `inbox_*` e `documentos_bidpro`. Migração `20261204_email_caixa_inbox_thread.sql` aplicada.
+- **Rascunhos** (inclusive os criados pelo Claude via MCP) aparecem na pasta Rascunhos e podem ser editados, salvos, descartados ou enviados. **Nada sai sem o dono clicar em Enviar.**
+- **Anexar** no compor, na resposta e no rascunho: do aparelho ou dos **documentos do BidPro** (`api/_docs-bidpro.js`). Fontes: arquivos de contrato do próprio usuário, anexos guardados de e-mails, documentos de caso e de lote (estes só com busca de 3+ letras). A tela manda só a REFERÊNCIA; o servidor confere o acesso de novo e assina o arquivo na hora do envio. Fonte que falha vira aviso, nunca lista vazia calada.
+- Anexos aparecem em todos os e-mails da conversa. **Responder a todos** fica na mesma thread do Inbox.
+- **Celular (711325bc):** a janela de compor cobria só parte da tela e o cabeçalho (z 1100) tapava De/Para. Agora ela vai por cima (z 1150, respeitando o entalhe) e o "← Voltar" flutuante (`.botao-voltar-flutuante`, App.jsx) some enquanto ela está aberta.
+- **Validado pelo dono no celular:** abriu o rascunho, anexou documentos do BidPro e enviou. O e-mail "Validação do mandato" saiu ao Dr. José Roberto às 17h18, só com o PDF do mandato, por escolha do dono.
+- Atenção: o anexo de um rascunho criado via MCP **não** vem junto se o rascunho foi criado só com texto (`Attachments: none` no Resend). Não é bug.
+
 ## 03–04/12 — ÍNDICE DE ASSERTIVIDADE IA × ADVOGADO; PARECER .DOCX PERDIDO PELA RETENÇÃO; VARREDURA DE BUGS
 
 **Por quê:** o dono pediu, no painel ADM, uma nota de 0 a 100 de quanto o documental da IA bate com o parecer real do advogado.
