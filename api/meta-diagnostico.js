@@ -91,6 +91,8 @@ export default async function handler(req, res) {
   passos.wa_escopos = dbg.ok ? { ok: (dbg.ok.data?.granular_scopes || []).map((g) => ({ scope: g.scope, alvos: g.target_ids || [] })) } : dbg;
   const wabas = new Set();
   for (const g of passos.wa_escopos.ok || []) if (g.scope.startsWith('whatsapp')) for (const id of g.alvos) wabas.add(id);
+  // IDs informados à mão (?waba=1,2): sem business_management a Meta não lista as WABAs.
+  for (const id of String(req.query?.waba || '').split(',')) if (/^\d{6,20}$/.test(id.trim())) wabas.add(id.trim());
   for (const id of wabas) passos[`waba_${id}`] = await graph(`${id}?fields=${CAMPOS_WABA}`, wa);
 
   passos.conta_reembolso = await graph(
