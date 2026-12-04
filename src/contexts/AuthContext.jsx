@@ -5,7 +5,8 @@ import { salvarRef, lerRef, limparRef } from '../utils/ref';
 import { lerMarketing } from '../utils/marketing';
 import { anonId, registrarEvento } from '../utils/tracker';
 import { identificarPostHog } from '../utils/posthog';
-import { salvarConvite, lerConvite, limparConvite, lerTermosAceitos, limparTermosAceitos, CHAVE_EQUIPE, CHAVE_CLIENTE, CHAVE_PLANO, CHAVE_LEILOEIRO, CHAVE_DESTINO } from '../utils/convitePendente';
+import { salvarConvite, lerConvite, limparConvite, lerTermosAceitos, limparTermosAceitos, CHAVE_EQUIPE, CHAVE_CLIENTE, CHAVE_PLANO, CHAVE_LEILOEIRO, CHAVE_DESTINO, CHAVE_CPF } from '../utils/convitePendente';
+import { apiCall } from '../utils/apiCall';
 import { lerComRenovacao, ehErroDeSessao } from '../lib/sessao-expirada';
 
 const AuthContext = createContext(null);
@@ -452,6 +453,18 @@ export function AuthProvider({ children }) {
               if (feitos.length === pend.length) limparTermosAceitos();
             }
           } catch (e) { console.warn('[termos] carimbo adiado:', e?.message || e); }
+          // CPF DO CONVITE DE EQUIPE (04/12, #561) — ver CHAVE_CPF. Só o dono da conta aplica;
+          // falha transitória mantém para a próxima sessão, 400 (CPF inválido) descarta.
+          try {
+            const cpfPend = lerConvite(CHAVE_CPF);
+            const [uidCpf, cpfDig] = cpfPend ? cpfPend.split(':') : [];
+            if (cpfPend && uidCpf !== u.id) limparConvite(CHAVE_CPF);
+            else if (cpfDig) {
+              const rc = await apiCall('/api/cpf-set', { method: 'POST', body: JSON.stringify({ cpf: cpfDig }) });
+              if (rc.ok || rc.status === 400) limparConvite(CHAVE_CPF);
+              if (!rc.ok) console.warn('[cpf-convite] não gravado: HTTP', rc.status);
+            }
+          } catch (e) { console.warn('[cpf-convite] gravação adiada:', e?.message || e); }
           // Redirect pós-login social (Google) ao destino preservado antes do OAuth.
           let oauthDest = null;   // usado também no resgate do plano abaixo (só resgata sem redirect pendente)
           try {

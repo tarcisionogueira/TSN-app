@@ -51,7 +51,24 @@ export default async function handler(req, res) {
     const [row] = await r.json();
     if (!row) { res.status(200).json({ skipped: 'ja_enviado' }); return; } // outro login já marcou
     if (!row.mkt_gclid) { res.status(200).json({ skipped: 'sem_gclid' }); return; }
-    const resultado = await enviarCadastroOffline({ gclid: row.mkt_gclid, orderId: `cad_${user.id}` });
+    let resultado;
+    try { resultado = await enviarCadastroOffline({ gclid: row.mkt_gclid, orderId: `cad_${user.id}` }); }
+    catch (e) { resultado = { ok: false, erro: String(e?.message || e) }; }
+    // 04/12 (#559): a flag é marcada ANTES do envio (é ela que impede envio duplo entre logins). Se o
+    // envio falhou por motivo PASSAGEIRO (rede, 5xx, 429), devolve a flag para o próximo login tentar
+    // de novo — antes a conversão se perdia para sempre. Recusa permanente (4xx, partialFailure: gclid
+    // vencido/inválido) mantém a flag: repetir não muda a resposta. orderId fixo = o Google deduplica.
+    const passageira = resultado?.ok === false && !resultado.parcial
+      && (!resultado.http || resultado.http >= 500 || resultado.http === 429);
+    if (passageira) {
+      const rv = await sb(`perfis?id=eq.${user.id}`, {
+        method: 'PATCH', headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({ mkt_cadastro_ads_enviado: false }),
+      }).catch((e) => { console.error('[marketing-confirmar-cadastro] devolver flag:', e?.message || e); return null; });
+      const linhas = rv?.ok ? await rv.json().catch(() => []) : [];
+      if (!linhas.length) console.error('[marketing-confirmar-cadastro] flag NÃO devolvida após falha passageira', user.id, rv?.status);
+      resultado = { ...resultado, nova_tentativa_no_proximo_login: !!linhas.length };
+    }
     res.status(200).json(resultado);
   } catch (e) {
     console.error('[marketing-confirmar-cadastro] erro:', e?.message || e);

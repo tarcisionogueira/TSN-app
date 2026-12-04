@@ -8,7 +8,7 @@ import { useCaptcha } from '../hooks/useCaptcha.jsx'; // #234: sem captchaToken 
 import { CheckCircle2, ArrowRight, Loader2, AlertCircle, Eye, EyeOff, Camera, Upload, RefreshCw } from 'lucide-react';
 import { apiCall } from '../utils/apiCall';
 import { useAuth } from '../contexts/AuthContext';
-import { salvarConvite, lerConvite, limparConvite, salvarTermosAceitos, CHAVE_EQUIPE, CHAVE_CLIENTE } from '../utils/convitePendente';
+import { salvarConvite, lerConvite, limparConvite, salvarTermosAceitos, CHAVE_EQUIPE, CHAVE_CLIENTE, CHAVE_CPF } from '../utils/convitePendente';
 import { TERMO_PARCEIRO, TERMO_PARCEIRO_PREAMBULO, TERMO_PARCEIRO_VERSAO, DECLARACAO_REPASSE } from '../components/ConviteParceiro';
 import { TERMO_JURIDICO, TERMO_JURIDICO_PREAMBULO, TERMO_JURIDICO_VERSAO } from '../components/TermoJuridico';
 
@@ -676,8 +676,15 @@ export default function ConviteEquipe() {
         }
         // CPF gravado só como hash + cifra (nunca em texto claro). Se já houver
         // sessão (conta auto-confirmada), persiste agora; senão, no 1º acesso.
-        if (signUpData?.session && form.cpf) {
-          try { await apiCall('/api/cpf-set', { method: 'POST', body: JSON.stringify({ cpf: form.cpf.replace(/\D/g, '') }) }); } catch { /* melhor esforço */ }
+        // 04/12 (#561): sem sessão o CPF era descartado — agora vai para o 1º login (AuthContext).
+        const cpfDig = (form.cpf || '').replace(/\D/g, '');
+        if (cpfDig && signUpData?.session) {
+          try {
+            const rc = await apiCall('/api/cpf-set', { method: 'POST', body: JSON.stringify({ cpf: cpfDig }) });
+            if (!rc.ok) { console.warn('[convite-equipe] CPF não gravado: HTTP', rc.status); salvarConvite(CHAVE_CPF, `${signUpData.user.id}:${cpfDig}`); }
+          } catch (e) { console.warn('[convite-equipe] CPF adiado:', e?.message || e); salvarConvite(CHAVE_CPF, `${signUpData.user.id}:${cpfDig}`); }
+        } else if (cpfDig) {
+          salvarConvite(CHAVE_CPF, `${signUpData.user.id}:${cpfDig}`);
         }
       }
 

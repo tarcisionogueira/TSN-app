@@ -32,6 +32,11 @@ export const CHAVE_PLANO = 'tsn_plano_pendente';
 // DESTINO pedido antes do cadastro por e-mail (`?next=` ou página de produto) — 24/10. Mesma doença:
 // /planos?plano=assessorado mandava para /login?next=..., e quem confirmava o e-mail caía na Home.
 export const CHAVE_DESTINO = 'tsn_destino_pendente';
+// CPF DIGITADO NO CONVITE DE EQUIPE (04/12, #561). `/api/cpf-set` exige sessão, e com confirmação
+// de e-mail o signUp não devolve sessão — o CPF digitado era descartado e pedido de novo depois.
+// Guardado como `<user_id>:<cpf>` e aplicado no 1º login SÓ se o usuário for o mesmo; apagado assim
+// que o servidor grava (ou recusa por CPF inválido). O banco nunca recebe o texto claro (só hash+cifra).
+export const CHAVE_CPF = 'tsn_cpf_pendente';
 
 // Guarda o token com carimbo de tempo. NÃO normaliza a caixa: o token de equipe é um
 // `crypto.randomUUID()` (minúsculo) e o RPC compara com igualdade sensível a caixa
