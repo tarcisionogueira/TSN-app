@@ -38,6 +38,16 @@ const idFonte = (tenant, id) => (tenant.chaveTenant
 // Enumera as URLs de lote do catálogo (pagina até MAX_PAGES ou até uma página não trazer nada
 // novo — LeilãoPro é página única; Superbid pagina de verdade). `fetchOk` distingue "a listagem
 // respondeu (fonte pode estar vazia)" de "não consegui buscar" (challenge/teto).
+// Prazo da releitura de um descarte TEMPORÁRIO (sem valor/data): a fonte publica o valor depois (ex.: Freitas mostra
+// Lance Mínimo "-" até abrir os lances). Sem data de leilão: 10 dias. Com data: metade do caminho até ela, entre 1 e 10
+// dias — assim a releitura sempre cai ANTES do leilão. Data ilegível conta como sem data.
+export function diasReleituraTemporaria(dataLeilao, agora = Date.now()) {
+  const t = dataLeilao ? new Date(dataLeilao).getTime() : NaN;
+  if (!Number.isFinite(t)) return 10;
+  const ate = (t - agora) / 864e5;
+  return Math.min(10, Math.max(1, Math.floor(ate / 2)));
+}
+
 export async function enumerar(fetchFonte, tenant, cfg, { maxPages, debug, semBD }) {
   const urls = new Map();
   // DETALHE NO PRÓPRIO CATÁLOGO (05/10, NAKAKOGUE): quando a listagem já traz título, valores e edital
@@ -501,7 +511,10 @@ export async function coletarTenant(supabase, fetchFonte, tenant, cfg, { maxLote
         const permanente = q.faltando?.includes('fracao_ideal') || q.faltando?.includes('fora_do_acervo') || q.faltando?.includes('vaga_garagem');
         if (permanente) naoImovelIds.push(row.fonte_id);
         // Sem valor/data pode ser temporário (a fonte publica depois): volta à fila em 10 dias, não 30.
-        if (i < iReleitura) recusas.push({ fonte_id: row.fonte_id, motivo: `descartado: ${(q.motivo || (q.faltando || []).join(', ')).slice(0, 120)}`, dias: permanente ? 30 : 10 });
+        // 05/12 (#410, FREITAS): lote "EM LOTEAMENTO" mostra Lance Mínimo "-" até a abertura dos lances (leilão 8225:
+        // abre 09/12, encerra 14/12). Com 10 dias fixos a releitura caía em 15/12 — o valor saía no site e o lote
+        // nunca entrava. Com data de leilão conhecida, relê na METADE do caminho até ela (1–10 dias).
+        if (i < iReleitura) recusas.push({ fonte_id: row.fonte_id, motivo: `descartado: ${(q.motivo || (q.faltando || []).join(', ')).slice(0, 120)}`, dias: permanente ? 30 : diasReleituraTemporaria(row.data_leilao) });
         continue;
       }
       prontos.push(row);
