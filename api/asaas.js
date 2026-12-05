@@ -514,12 +514,15 @@ export default async function handler(req, res) {
 
       // 2) Customer Asaas (reusa por email; falha de busca ≠ inexistência)
       const cpf = await cpfAutenticado(authUser.id, body.cpf);
-      const searchRes = await fetch(`${ASAAS_URL}/customers?email=${encodeURIComponent(email)}`, { headers: { 'access_token': API_KEY } });
+      // E-mail da CONTA, não o do corpo (05/12): com o do corpo, alguém logado poderia mirar o cliente
+      // Asaas de outra pessoa — e o ramo do boleto grava CPF no cliente achado.
+      const emailCliente = authUser.email || email;
+      const searchRes = await fetch(`${ASAAS_URL}/customers?email=${encodeURIComponent(emailCliente)}`, { headers: { 'access_token': API_KEY } });
       if (!searchRes.ok) throw new Error(`asaas_customer_search_${searchRes.status}`);
       const searchData = await searchRes.json();
       let customerId = searchData.data?.[0]?.id;
       if (!customerId) {
-        const customer = await asaasPost('/customers', { name: nome || email, email, cpfCnpj: cpf?.replace(/\D/g, '') || undefined });
+        const customer = await asaasPost('/customers', { name: nome || emailCliente, email: emailCliente, cpfCnpj: cpf?.replace(/\D/g, '') || undefined });
         customerId = customer.id;
       }
 
