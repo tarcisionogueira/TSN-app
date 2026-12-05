@@ -69,7 +69,7 @@ import { cabecalhoEmailHTML } from './_email-header.js';
 import { ajustarFiltrosPorIntencao } from '../src/lib/intencao.js';
 import { segmentoCadencia, cedoDemais, podeRecorrenteHoje, cabeNoOrcamento, PADRAO as CADENCIA_PADRAO } from './_cadencia.js';
 import { perfilVeiculo, selecionarVeiculos, consultaPoolVeiculos } from './_curadoria-veiculos.js';
-import { TIPOS_POR_PERFIL, TETO_FAIXA, pontuarCandidato, resumoComportamento, motivoCurto, curarComIA, distanciaKm } from './_curadoria.js';
+import { fraseIntroPerfil, TIPOS_POR_PERFIL, TETO_FAIXA, pontuarCandidato, resumoComportamento, motivoCurto, curarComIA, distanciaKm } from './_curadoria.js';
 
 // A régua da INTENÇÃO vem de `src/lib/intencao.js` — a MESMA função que a Busca chama, não
 // um espelho das constantes dela. A distinção custou caro: até 28/08 este arquivo importava
@@ -139,7 +139,7 @@ function centroide(cidade, uf) {
 // Este arquivo nunca a adotou: filtrava e MOSTRAVA a 1ª praça. `praca1_fim`/`praca2_fim`
 // entram porque `encerradoPorDatas` passou a lê-las — sem vir no SELECT, o e-mail decidiria
 // o prazo pelo início da 2ª praça e descartaria lote ainda em pregão.
-const SEL = 'id,titulo,endereco,cidade,estado,tipo,modalidade,valor_minimo,valor_minimo_ref,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,data_fim,praca1_fim,praca2_fim,link_foto,fonte,fonte_id,latitude,longitude,score_financeiro,score_localizacao,ocupacao,forma_pagamento,criado_em';
+const SEL = 'id,titulo,endereco,cidade,estado,tipo,modalidade,valor_minimo,valor_minimo_ref,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,data_fim,praca1_fim,praca2_fim,link_foto,fonte,fonte_id,latitude,longitude,score_financeiro,score_localizacao,ocupacao,forma_pagamento,tem_edital_doc,tem_matricula_doc,criado_em';
 
 // Foto para o E-MAIL: url ÚNICA e confiável (o e-mail não tem fallback onError como o
 // site). Motivo do "sem foto" em alguns cards: fontes como a Caixa BLOQUEIAM hotlink de
@@ -262,7 +262,7 @@ async function handler(req) {
   const BATCH = testeEmail ? 1000 : Math.min(300, Math.max(20, Number(qs.get('batch')) || 120));
   const cursor = (qs.get('cursor') || '').trim();
 
-  const perfisRaw = await sbGet(`perfis?select=id,nome,role,endereco_cidade,endereco_uf,created_at,faixa_capital,forma_pagamento,perfil_investidor,interesse_veiculos,veiculo_tipos,veiculo_faixa_fipe&role=in.(${ROLES})${isUuid(cursor) ? `&id=gt.${cursor}` : ''}&order=id.asc&limit=${BATCH}`) || [];
+  const perfisRaw = await sbGet(`perfis?select=id,nome,role,endereco_cidade,endereco_uf,created_at,faixa_capital,forma_pagamento,perfil_investidor,primeiro_lance_prazo,preocupacoes,interesse_veiculos,veiculo_tipos,veiculo_faixa_fipe&role=in.(${ROLES})${isUuid(cursor) ? `&id=gt.${cursor}` : ''}&order=id.asc&limit=${BATCH}`) || [];
   const loteCheio = Array.isArray(perfisRaw) && perfisRaw.length === BATCH;
   const ultimoIdLote = perfisRaw.length ? perfisRaw[perfisRaw.length - 1].id : null; // cursor avança mesmo p/ quem não tem e-mail
 
@@ -911,6 +911,7 @@ async function handler(req) {
       const ctxCur = {
         perfil_investidor: perfil.perfil_investidor, faixa_capital: perfil.faixa_capital,
         forma_pagamento: perfil.forma_pagamento, tetoPerfil, centro: centroCli,
+        primeiro_lance_prazo: perfil.primeiro_lance_prazo, preocupacoes: perfil.preocupacoes,
         comportamento: vistosMap[perfil.id] || null, cidade: [cidade, uf].filter(Boolean).join('/'),
       };
       const pontuados = [...pool.values()]
@@ -1080,6 +1081,7 @@ async function handler(req) {
     <p style="margin:0 0 20px;color:#475569;font-size:14px;line-height:1.6;">${modo === 'imediato'
       ? `⚡ Acabou de entrar ${top.length > 1 ? `<strong>${top.length} oportunidades</strong> que combinam` : '<strong>uma oportunidade</strong> que combina'} muito com o seu perfil em <strong>${local}</strong>:`
       : `Selecionamos <strong>${top.length} oportunidade${top.length > 1 ? 's' : ''}</strong> em <strong>${local}</strong> para você${veicSelec.length ? ` — e, no fim, <strong>${veicSelec.length} veículo${veicSelec.length > 1 ? 's' : ''} em leilão</strong>` : ''}:`}</p>
+    ${(() => { const fr = fraseIntroPerfil({ primeiro_lance_prazo: perfil.primeiro_lance_prazo, preocupacoes: perfil.preocupacoes }); return fr ? `<p style="margin:-8px 0 18px;color:#0f766e;font-size:13px;line-height:1.5;">🎯 ${escapeHtml(fr)}</p>` : ''; })()}
     ${cards}
     ${cardsVeic ? `<div style="height:8px;"></div>${cardsVeic}${convitePerfilVeic}<div style="text-align:center;margin:6px 0 4px;"><a href="${BASE}/#/veiculos" style="color:#0f766e;font-weight:700;font-size:13px;text-decoration:none;">Ver todos os veículos em leilão →</a></div>` : ''}
     <div style="text-align:center;margin-top:20px;"><a href="${BASE}/#/buscar" style="display:inline-block;background:#059669;color:#fff;text-decoration:none;padding:13px 28px;border-radius:10px;font-weight:700;font-size:15px;">Ver todos os imóveis →</a></div>

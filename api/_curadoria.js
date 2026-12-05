@@ -36,6 +36,40 @@ export const PERFIL_ROTULO = {
 };
 export const FAIXA_ROTULO = { ate_50k: 'até R$ 50 mil', '50_150k': 'R$ 50–150 mil', ate_150k: 'até R$ 150 mil', '150_400k': 'R$ 150–400 mil', '400k_1mi': 'R$ 400 mil–1 mi', acima_1mi: 'acima de R$ 1 mi' };
 
+// Triagem de 05/12: quando pretende dar o primeiro lance e o que mais preocupa. Mudam a ORDEM dos
+// imóveis (pontuarCandidato), o motivo escrito pela IA e a frase de abertura do e-mail.
+export const PRAZO_ROTULO = {
+  '30d': 'pretende dar o primeiro lance nos próximos 30 dias', '3m': 'pretende dar o primeiro lance em até 3 meses',
+  '6m': 'pretende dar o primeiro lance em até 6 meses', estudando: 'ainda está estudando, sem pressa para o primeiro lance',
+  ja_opero: 'já dá lances com frequência (investidor experiente)',
+};
+export const PREOCUPACAO_ROTULO = {
+  dividas_documentacao: 'dívidas e documentação do imóvel', ocupado: 'imóvel ocupado e desocupação',
+  perder_dinheiro: 'perder dinheiro na operação', calcular_lucro: 'não saber calcular se vale a pena',
+  tempo: 'falta de tempo para acompanhar',
+};
+const preocupa = (ctx, k) => Array.isArray(ctx?.preocupacoes) && ctx.preocupacoes.includes(k);
+const diasAte = (data, agora) => { const t = Date.parse(data || ''); return Number.isFinite(t) ? (t - agora) / 86400000 : null; };
+
+/**
+ * Frase de abertura do e-mail conforme o momento e as preocupações declaradas (05/12). Vazia quando o
+ * cliente não respondeu nada disso — o e-mail segue como antes. Só promete o que a ordenação de fato faz.
+ */
+export function fraseIntroPerfil(ctx) {
+  const partes = [];
+  if (ctx?.primeiro_lance_prazo === '30d') partes.push('leilões com data mais próxima, já que você pretende dar o primeiro lance em breve');
+  if (preocupa(ctx, 'ocupado')) partes.push('imóveis desocupados');
+  if (preocupa(ctx, 'dividas_documentacao')) partes.push('lotes com edital ou matrícula disponíveis para você conferir a documentação');
+  if (preocupa(ctx, 'perder_dinheiro') || preocupa(ctx, 'calcular_lucro')) partes.push('as maiores margens de desconto');
+  if (!partes.length) {
+    if (ctx?.primeiro_lance_prazo === 'estudando') return 'Para quem ainda está estudando: abra a análise de cada imóvel e veja como o BidPro calcula o lucro antes de qualquer lance.';
+    if (ctx?.primeiro_lance_prazo === 'ja_opero') return '';
+    return '';
+  }
+  const lista = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes[partes.length - 1]}` : partes[0];
+  return `Seguindo o seu perfil, priorizamos ${lista}.`;
+}
+
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
 const preco = (im) => num(im.valor_minimo_ref ?? im.valor_minimo) || 0;
 const fmtMil = (v) => (v >= 1e6 ? `R$ ${(v / 1e6).toFixed(1).replace('.', ',')} mi` : `R$ ${Math.round(v / 1000)} mil`);
@@ -134,6 +168,22 @@ export function pontuarCandidato(im, ctx) {
   const ocup = String(im.ocupacao || '').toLowerCase();
   if (ocup === 'desocupado') { pts += ctx.perfil_investidor === 'uso_proprio' || ctx.perfil_investidor === 'locacao' ? 10 : 5; motivos.push({ f: 85, t: 'desocupado' }); }
   else if (ocup === 'ocupado' && ctx.perfil_investidor === 'uso_proprio') pts -= 8;
+  // Preocupações e momento declarados na triagem (05/12).
+  if (preocupa(ctx, 'ocupado')) {
+    if (ocup === 'desocupado') pts += 6;
+    else if (ocup === 'ocupado') pts -= 6;
+  }
+  if (preocupa(ctx, 'dividas_documentacao') && (im.tem_edital_doc || im.tem_matricula_doc)) {
+    pts += 5; motivos.push({ f: 72, t: im.tem_matricula_doc ? 'matrícula disponível para conferir' : 'edital disponível para conferir' });
+  }
+  if (preocupa(ctx, 'perder_dinheiro') || preocupa(ctx, 'calcular_lucro')) {
+    pts += Math.min(desc, 70) / 70 * 8;
+    if (fin != null) pts += (fin / 100) * 4;
+  }
+  if (ctx.primeiro_lance_prazo === '30d') {
+    const dias = diasAte(im.data_leilao, ctx.agora ?? Date.now());
+    if (dias != null && dias >= 0 && dias <= 30) { pts += 8; motivos.push({ f: 78, t: dias < 1 ? 'leilão é hoje' : `leilão em ${Math.ceil(dias)} dias` }); }
+  }
   if (ctx.forma_pagamento === 'financiado') {
     if (im.forma_pagamento === 'financiado') { pts += 8; motivos.push({ f: 75, t: 'aceita financiamento' }); }
     else if (im.forma_pagamento === 'a_vista') pts -= 4;
@@ -178,6 +228,7 @@ export async function curarComIA(candidatos, ctx, { limite = 12 } = {}) {
     preco: preco(c.im), desconto: Math.round(num(c.im.desconto_percentual) || 0),
     km: c.km != null ? Math.round(c.km) : null,
     ocupacao: c.im.ocupacao || null, pagamento: c.im.forma_pagamento || null,
+    leilao: c.im.data_leilao || null, tem_documento: !!(c.im.tem_edital_doc || c.im.tem_matricula_doc),
     titulo: String(c.im.titulo || '').slice(0, 90),
     pontos: c.pontos, sinais: c.motivos.slice(0, 3),
     do_filtro_salvo: c.origem === 'filtro',
@@ -187,6 +238,8 @@ export async function curarComIA(candidatos, ctx, { limite = 12 } = {}) {
     intencao: PERFIL_ROTULO[ctx.perfil_investidor] || 'não declarada',
     capital: FAIXA_ROTULO[ctx.faixa_capital] || 'não declarado',
     pagamento: ctx.forma_pagamento || 'não declarado',
+    momento: PRAZO_ROTULO[ctx.primeiro_lance_prazo] || 'não declarado',
+    preocupacoes: Array.isArray(ctx.preocupacoes) ? ctx.preocupacoes.map(k => PREOCUPACAO_ROTULO[k]).filter(Boolean) : [],
     cidade: ctx.cidade || null,
     viu_no_site: comp ? { imoveis: comp.n, tipos: comp.tipos, preco_mediano: comp.precoMediano } : null,
   };
@@ -194,6 +247,9 @@ export async function curarComIA(candidatos, ctx, { limite = 12 } = {}) {
     + 'Escolha, entre os candidatos, os que mais combinam com a intenção real do cliente — morar, alugar, revender ou construir —, '
     + 'com a cidade dele e com o que ele tem olhado no site. Prefira variedade útil a repetir quase o mesmo imóvel. '
     + 'Pode escolher menos que o limite se os demais não servirem para este cliente. '
+    + 'Se o cliente declarou preocupações, use o motivo para responder a elas com um fato do candidato (ex.: "desocupado" para quem teme imóvel ocupado; '
+    + '"edital/matrícula disponível" para quem teme dívidas e documentação; desconto e preço para quem teme perder dinheiro). '
+    + 'Se o momento é primeiro lance em 30 dias, prefira leilões com data próxima; se ainda está estudando, prefira os de menor risco (desocupado, documento disponível). '
     + 'Para cada escolhido, escreva um motivo curto (até 110 caracteres), em português, falando com o cliente ("você"), '
     + 'usando só fatos presentes nos dados — nunca invente metragem, bairro, quartos ou estado de conservação. '
     + 'Responda APENAS com JSON no formato {"escolhidos":[{"n":<número do candidato>,"motivo":"..."}]}, em ordem de prioridade.';

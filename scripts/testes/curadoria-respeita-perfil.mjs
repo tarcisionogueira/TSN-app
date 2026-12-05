@@ -4,7 +4,7 @@
  * Carapicuíba, abriu apartamentos/casas em Osasco e Barueri. A regra antiga (só desconto)
  * punha uma VAGA DE GARAGEM em 3º lugar; ela abria todo e-mail e nunca clicava.
  */
-import { pontuarCandidato, resumoComportamento, curarComIA } from '../../api/_curadoria.js';
+import { pontuarCandidato, resumoComportamento, curarComIA, fraseIntroPerfil } from '../../api/_curadoria.js';
 
 let falhas = 0;
 const ok = (c, m) => { if (c) console.log(`  ✓ ${m}`); else { falhas++; console.log(`  ✗ ${m}`); } };
@@ -29,6 +29,22 @@ console.log('\nFILTRO SALVO CONTINUA NA FRENTE');
 const doFiltro = pontuarCandidato(lote('Apto no filtro', 'apartamento', 250000, 40, -23.6, -46.7), { ...ctx, origem: 'filtro' });
 const semFiltro = pontuarCandidato(lote('Apto sugerido', 'apartamento', 250000, 40, -23.6, -46.7), ctx);
 ok(doFiltro.pontos > semFiltro.pontos, 'mesmo lote pontua mais quando veio do filtro salvo');
+
+console.log('\nPREOCUPAÇÕES E MOMENTO DA TRIAGEM (05/12)');
+const agora = Date.parse('2026-12-05T12:00:00Z');
+const ctxMedo = { ...ctx, preocupacoes: ['ocupado', 'dividas_documentacao'], agora };
+const desocup = pontuarCandidato(lote('Casa A', 'casa', 250000, 45, -23.57, -46.81, { ocupacao: 'desocupado' }), ctxMedo);
+const ocupada = pontuarCandidato(lote('Casa B', 'casa', 250000, 45, -23.57, -46.81, { ocupacao: 'ocupado' }), ctxMedo);
+ok(desocup.pontos - ocupada.pontos > pontuarCandidato(lote('A', 'casa', 250000, 45, -23.57, -46.81, { ocupacao: 'desocupado' }), ctx).pontos - pontuarCandidato(lote('B', 'casa', 250000, 45, -23.57, -46.81, { ocupacao: 'ocupado' }), ctx).pontos, 'quem teme imóvel ocupado: distância desocupado × ocupado aumenta');
+const comDoc = pontuarCandidato(lote('Casa C', 'casa', 250000, 45, -23.57, -46.81, { tem_matricula_doc: true }), ctxMedo);
+ok(comDoc.motivos.includes('matrícula disponível para conferir'), 'quem teme documentação: motivo cita a matrícula disponível');
+const pressa = { ...ctx, primeiro_lance_prazo: '30d', agora };
+const logo = pontuarCandidato(lote('Apto D', 'apartamento', 250000, 45, -23.57, -46.81, { data_leilao: '2026-12-15' }), pressa);
+const longe = pontuarCandidato(lote('Apto E', 'apartamento', 250000, 45, -23.57, -46.81, { data_leilao: '2027-03-15' }), pressa);
+ok(logo.pontos > longe.pontos && logo.motivos.some(m => /leilão em \d+ dias/.test(m)), 'primeiro lance em 30 dias: leilão próximo na frente, com o prazo no motivo');
+ok(fraseIntroPerfil({}) === '', 'sem resposta nova: e-mail sem frase extra');
+ok(/desocupados/.test(fraseIntroPerfil({ preocupacoes: ['ocupado'] })), 'frase de abertura cita o que foi priorizado');
+ok(fraseIntroPerfil({ primeiro_lance_prazo: 'ja_opero', preocupacoes: ['nenhuma'] }) === '', 'especialista não recebe frase didática');
 
 console.log('\nIA SEM CHAVE É FALHA DECLARADA, NÃO LISTA VAZIA');
 const antes = { a: process.env.CLAUDE_KEY, b: process.env.ANTHROPIC_API_KEY };
