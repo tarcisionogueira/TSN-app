@@ -41209,3 +41209,8 @@ Fechar por EVENTO deixava buracos; agora o chamado é REAVALIADO pelo estado do 
   DELETE do número pela Graph = "Unsupported delete request": remover só pela tela (Contas de mensagens →
   Tarcisio Nogueira | Assessoria em Arrematação → ⋯ → Remover). Ler de novo:
   cron-manual com `/api/meta-diagnostico?waba=285371958001411,1594629000951396`.
+- 05/12 ~00:15 UTC: com o 75 fora (conta "Tarcisio Nogueira | Assessoria" removida do portfólio), o fluxo do app
+  (developers → BidPro - Atendimento → Conectar no WhatsApp → Etapa 2 → Adicionar novo número) PASSOU do limite de
+  números, mas a ligação do código bateu de novo no #3441115. Combinado: 1 tentativa só em 06/12 (lembrete agendado
+  9h). A WABA "Equipe" (app do celular) recusa número da Cloud API pela Graph (3095008). `business_management`
+  adicionado ao caso de uso do app; dono regenerou o WA_TOKEN com ele.
