@@ -95,10 +95,10 @@ export default function ProdutoPublico({ tipo }) {
   // Preço cheio do Investidor Pro, só para exibir o aviso de renovação do bônus (nunca para
   // cobrar — quem cobra é sempre o servidor). Vem do banco, não hardcoded.
   useEffect(() => {
-    if (!produto?.requer_cartao_bonus) return;
+    if (!produto?.requer_cartao_bonus && !produto?.concede_plano) return;   // concede_plano: diferença do assinante (05/12)
     supabase.from('planos_config').select('preco').eq('plano_key', 'top2').single()
       .then(({ data }) => { if (data?.preco) setPrecoTop2Cheio(Number(data.preco)); });
-  }, [produto?.requer_cartao_bonus]);
+  }, [produto?.requer_cartao_bonus, produto?.concede_plano]);
 
   // Verifica compra avulsa para produtos pagos
   useEffect(() => {
@@ -178,7 +178,7 @@ export default function ProdutoPublico({ tipo }) {
         const j = await r.json().catch(() => ({}));
         if (!r.ok || j?.error) throw new Error(
           j?.error === 'gratuito' ? 'Este produto é gratuito para você.'
-          : j?.error === 'plano_ja_superior' ? 'Esta oferta não está disponível para quem já é Investidor Pro ou Leilão Club.'
+          : j?.error === 'plano_ja_superior' ? 'Esta oferta não está disponível para quem já é Assessoria ou Leilão Club: o treinamento já faz parte do seu plano.'
           : j?.error === 'cpf_necessario' ? 'Para gerar o boleto, informe seu CPF nos dados da nota fiscal acima e clique de novo.'
           : (j?.error || 'Falha ao iniciar a compra')
         );
@@ -433,9 +433,15 @@ export default function ProdutoPublico({ tipo }) {
   // se houver) — os dois descontos empilham, o pro nunca some por causa de uma promoção.
   const descontoProPct = (tipo === 'curso' && role === 'top2')
     ? Number(produto?.desconto_investidor_pro_pct || 0) : 0;
-  const precoBase = descontoProPct > 0
-    ? Math.round(precoCheio * (1 - descontoProPct / 100) * 100) / 100
-    : precoCheio;
+  // Assinante do MESMO plano que o curso concede (05/12, dono): paga a diferença (preço − meses ×
+  // mensalidade) e segue pagando a assinatura, sem ganhar os meses. Espelha comprar_produto_iniciar.
+  const pagaDiferenca = tipo === 'curso' && ['top2', 'top2_anual'].includes(role)
+    && produto?.concede_plano === 'top2' && Number(produto?.concede_meses) > 0 && Number(precoTop2Cheio) > 0;
+  const precoBase = pagaDiferenca
+    ? Math.max(0, Math.round((precoCheio - Number(produto.concede_meses) * Number(precoTop2Cheio)) * 100) / 100)
+    : descontoProPct > 0
+      ? Math.round(precoCheio * (1 - descontoProPct / 100) * 100) / 100
+      : precoCheio;
   const totalComExtras = precoBase
     + aceitos.reduce((soma, a) => soma + (Number(a.valor_com_desconto) || 0), 0);
   // Cartão parcelado com juro repassado (05/12, PPA7D). Exibição apenas: quem fixa o valor
