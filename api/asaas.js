@@ -523,17 +523,76 @@ export default async function handler(req, res) {
         customerId = customer.id;
       }
 
-      // 3) Cobrança ÚNICA marcada com o compra_id → o webhook ativa e credita a comissão
-      const cobranca = await asaasPost('/payments', {
-        customer: customerId,
-        billingType: 'UNDEFINED',
-        value: Number(ini.valor),
-        dueDate: vencimentoAntecipavel(),
-        description: String(ini.titulo || 'Produto BidPro').slice(0, 120),
-        externalReference: ini.compra_id,
+      // 3) Forma de pagamento escolhida NA NOSSA TELA (05/12, PPA7D). Só vale para curso com
+      // `cartao_parcelas` no cadastro; o preço do cartão sai daqui (servidor), nunca da tela.
+      //   boleto → BOLETO à vista pelo preço da compra; a tela mostra linha digitável + PDF.
+      //   cartao → CREDIT_CARD em N parcelas FIXAS, com o juro repassado (cartao_acrescimo_pct).
+      // Sem `meio` (ou produto sem a configuração) segue o fluxo de sempre: fatura UNDEFINED.
+      let meio = null, parcelas = 0, totalCartao = null;
+      if (produto_tipo === 'curso' && ['boleto', 'cartao'].includes(body.meio)) {
+        const cr = await fetch(`${SB}/rest/v1/cursos_admin?id=eq.${encodeURIComponent(produto_id)}&select=cartao_parcelas,cartao_acrescimo_pct`,
+          { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` } });
+        if (!cr.ok) throw new Error(`cursos_admin_${cr.status}`);   // não conseguir ler ≠ produto sem parcelamento
+        const [cfg] = await cr.json();
+        parcelas = Number(cfg?.cartao_parcelas) || 0;
+        if (parcelas >= 1) {
+          meio = body.meio;
+          totalCartao = Math.round(Number(ini.valor) * (1 + (Number(cfg?.cartao_acrescimo_pct) || 0) / 100) * 100) / 100;
+        }
+      }
+      if (meio === 'boleto') {
+        // Boleto exige CPF no cliente do Asaas. Cliente antigo achado pelo e-mail pode não ter.
+        const cpfLimpo = cpf?.replace(/\D/g, '') || '';
+        if (!cpfLimpo) return res.status(400).json({ error: 'cpf_necessario' });
+        const atual = searchData.data?.[0];
+        if (atual && !atual.cpfCnpj) await asaasPut(`/customers/${customerId}`, { cpfCnpj: cpfLimpo });
+      }
+
+      // Clique repetido (ou troca boleto→cartão) reaproveita a mesma compra pendente; a cobrança
+      // anterior ainda aberta é CANCELADA antes de criar a nova — senão o cliente poderia pagar
+      // as duas e o webhook só ativaria uma (a outra seria dinheiro a devolver na mão).
+      if (meio) {
+        const pend = await asaasGet(`/payments?externalReference=${encodeURIComponent(ini.compra_id)}&status=PENDING&limit=50`);
+        const parcelamentos = new Set();
+        for (const p of pend.data || []) {
+          if (p.installment) parcelamentos.add(p.installment);
+          else await asaasDelete(`/payments/${p.id}`);
+        }
+        for (const inst of parcelamentos) await asaasDelete(`/installments/${inst}`);
+      }
+
+      const descricao = String(ini.titulo || 'Produto BidPro').slice(0, 120);
+      const cobranca = meio === 'boleto'
+        ? await asaasPost('/payments', {
+            customer: customerId, billingType: 'BOLETO', value: Number(ini.valor),
+            dueDate: new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10),   // boleto à vista: 3 dias
+            description: descricao, externalReference: ini.compra_id,
+          })
+        : meio === 'cartao'
+          ? await asaasPost('/payments', {
+              customer: customerId, billingType: 'CREDIT_CARD',
+              ...(parcelas > 1 ? { installmentCount: parcelas, totalValue: totalCartao } : { value: totalCartao }),
+              dueDate: vencimentoAntecipavel(),
+              description: `${descricao} (${parcelas}x no cartão)`.slice(0, 120), externalReference: ini.compra_id,
+            })
+          : await asaasPost('/payments', {
+              customer: customerId, billingType: 'UNDEFINED', value: Number(ini.valor),
+              dueDate: vencimentoAntecipavel(), description: descricao, externalReference: ini.compra_id,
+            });
+
+      // Linha digitável: falha aqui não desfaz o boleto (o PDF já tem a linha), só some o atalho de copiar.
+      let linhaDigitavel = null;
+      if (meio === 'boleto') {
+        try { linhaDigitavel = (await asaasGet(`/payments/${cobranca.id}/identificationField`))?.identificationField || null; }
+        catch (e) { console.error('[asaas produto] linha digitável:', e?.message || e); }
+      }
+      auditLog({ acao: 'compra_produto_iniciada', user_id: authUser.id, ip, detalhes: { produto_tipo, produto_id, compra_id: ini.compra_id, customerId, meio, parcelas: meio === 'cartao' ? parcelas : undefined }, sucesso: true });
+      return res.status(200).json({
+        linkPagamento: meio === 'boleto' ? (cobranca.bankSlipUrl || cobranca.invoiceUrl) : (cobranca.invoiceUrl || cobranca.bankSlipUrl),
+        paymentId: cobranca.id, compra_id: ini.compra_id, valor: ini.valor, meio,
+        linhaDigitavel, vencimento: meio === 'boleto' ? (cobranca.dueDate || null) : undefined,
+        totalCartao: meio === 'cartao' ? totalCartao : undefined, parcelas: meio === 'cartao' ? parcelas : undefined,
       });
-      auditLog({ acao: 'compra_produto_iniciada', user_id: authUser.id, ip, detalhes: { produto_tipo, produto_id, compra_id: ini.compra_id, customerId }, sucesso: true });
-      return res.status(200).json({ linkPagamento: cobranca.invoiceUrl || cobranca.bankSlipUrl, paymentId: cobranca.id, compra_id: ini.compra_id, valor: ini.valor });
     }
 
     // ── Upgrade / Downgrade de plano ──

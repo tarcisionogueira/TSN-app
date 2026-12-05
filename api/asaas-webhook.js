@@ -52,6 +52,24 @@ async function rpcProduto(fn, payload) {
   } catch (e) { return { ok: false, erro: String(e?.message || e) }; }
 }
 
+// Estorno de compra PARCELADA no cartão (05/12, PPA7D): cada parcela é um pagamento próprio no
+// Asaas, todas com a mesma externalReference (= compras_produtos.id). A compra guarda o id da
+// parcela que a CONFIRMOU; reembolso/chargeback chegam com o id de QUALQUER parcela, e casar por
+// ele não acharia nada — a compra seguiria ativa com o dinheiro devolvido. Para parcela, o id
+// usado no estorno é o que a compra guardou. Não conseguir ler → { erro } (o chamador devolve 5xx
+// e o Asaas reenvia), nunca "estorno de nada".
+async function idEstornoProduto(compraId, pagReal) {
+  if (!pagReal.installment) return { id: pagReal.id };
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/compras_produtos?id=eq.${encodeURIComponent(compraId)}&select=gateway_payment_id`, {
+      headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}` }, signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) return { erro: `compras_produtos_${r.status}` };
+    const [c] = await r.json();
+    return { id: c?.gateway_payment_id || pagReal.id };
+  } catch (e) { return { erro: String(e?.message || e) }; }
+}
+
 // Título do produto (para o `content_name` da conversão) — best-effort: sem título a
 // conversão ainda sai, só sem o rótulo legível no Meta (nunca vale bloquear a venda por isso).
 async function tituloDoProduto(tipo, id) {
@@ -401,7 +419,9 @@ export default async function handler(req, res) {
     }
     if (EVENTOS_CHARGEBACK.includes(tipo)) {
       if (ehProduto) {
-        const result = await rpcProduto('estornar_compra_produto', { p_gateway_payment_id: pagReal.id });
+        const alvo = await idEstornoProduto(extRef, pagReal);
+        const result = alvo.erro ? { ok: false, erro: alvo.erro }
+          : await rpcProduto('estornar_compra_produto', { p_gateway_payment_id: alvo.id });
         if (result && result.ok === false) {
           await removerEventoProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo });
           return res.status(502).json({ error: 'estornar_compra_produto_falhou', detalhe: result });
@@ -431,7 +451,9 @@ export default async function handler(req, res) {
       if (ehProduto) {
         // Produto é one-shot: só estorna no reembolso TOTAL.
         if (parcial) return res.status(200).json({ ok: true, ignorado: 'reembolso_parcial_produto' });
-        const result = await rpcProduto('estornar_compra_produto', { p_gateway_payment_id: pagReal.id });
+        const alvo = await idEstornoProduto(extRef, pagReal);
+        const result = alvo.erro ? { ok: false, erro: alvo.erro }
+          : await rpcProduto('estornar_compra_produto', { p_gateway_payment_id: alvo.id });
         if (result && result.ok === false) {
           await removerEventoProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo });
           return res.status(502).json({ error: 'estornar_compra_produto_falhou', detalhe: result });

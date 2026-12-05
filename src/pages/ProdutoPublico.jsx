@@ -34,6 +34,10 @@ export default function ProdutoPublico({ tipo }) {
   const [comprando, setComprando] = useState(false);
   const [aguardando, setAguardando] = useState(false);
   const [erroCompra, setErroCompra] = useState('');
+  // Checkout com escolha de meio (05/12, PPA7D): só para curso com `cartao_parcelas` no cadastro.
+  const [meio, setMeio] = useState('boleto');           // 'boleto' (à vista) | 'cartao' (parcelado)
+  const [boleto, setBoleto] = useState(null);           // { linha, url, vencimento } — exibido nesta tela
+  const [linhaCopiada, setLinhaCopiada] = useState(false);
   const [aceitouTermo, setAceitouTermo] = useState(false); // termo próprio de curso/ebook
   const [nfPerfil, setNfPerfil] = useState(null); // dados da nota fiscal do comprador logado (visão mascarada)
   // Cadastro inline (11/09, pedido do dono): visitante compra sem sair desta tela — antes
@@ -153,9 +157,13 @@ export default function ProdutoPublico({ tipo }) {
       const extras = aceitos.map(a => ({ tipo: a.tipo, id: a.id }));
       const payload = { produto_tipo: tipo, produto_id: id, ref: refCod, nome, email: emailComprador, extras };
       let link = null, jaTem = false;
+      // Produto com escolha de meio vai DIRETO ao Asaas: o preço do cartão parcelado e o boleto
+      // na nossa tela só existem lá (o servidor ignora `meio` em produto sem a configuração).
+      const comMeio = parcelasCartao > 0;
+      if (comMeio) payload.meio = meio;
 
       // 1) Mercado Pago (Checkout Pro hospedado)
-      try {
+      if (!comMeio) try {
         const r = await apiCall('/api/mp', { method: 'POST', body: JSON.stringify({ action: 'criar_preferencia_produto', ...payload }) });
         const j = await r.json().catch(() => ({}));
         if (r.ok && !j?.error) {
@@ -171,17 +179,30 @@ export default function ProdutoPublico({ tipo }) {
         if (!r.ok || j?.error) throw new Error(
           j?.error === 'gratuito' ? 'Este produto é gratuito para você.'
           : j?.error === 'plano_ja_superior' ? 'Esta oferta não está disponível para quem já é Investidor Pro ou Leilão Club.'
+          : j?.error === 'cpf_necessario' ? 'Para gerar o boleto, informe seu CPF nos dados da nota fiscal acima e clique de novo.'
           : (j?.error || 'Falha ao iniciar a compra')
         );
         if (j.ja_tem) jaTem = true;
         else link = j.linkPagamento || null;
+        // Boleto à vista: fica NESTA tela (linha digitável + PDF), sem abrir aba nova.
+        if (link && j.meio === 'boleto') { setBoleto({ linha: j.linhaDigitavel || null, url: link, vencimento: j.vencimento || null }); link = null; jaTem = false; setAguardando(true); registrarAceite(); return; }
       }
 
       if (jaTem) { setComprouAvulso(true); return; }
       if (link) {
-        // Registra o ACEITE do termo de curso/ebook (com IP no servidor + hash por trigger)
-        // ANTES de abrir o pagamento — antes desta correção, compra de produto digital não
-        // deixava nenhum registro de aceite. Best-effort: não bloqueia a compra.
+        registrarAceite();
+        window.open(link, '_blank', 'noopener'); setAguardando(true);
+      }
+      else throw new Error('Não foi possível gerar o pagamento.');
+    } catch (e) {
+      setErroCompra(e?.message || 'Erro ao comprar');
+    } finally { setComprando(false); }
+  }
+
+  // Registra o ACEITE do termo de curso/ebook (com IP no servidor + hash por trigger)
+  // ANTES de abrir o pagamento — antes desta correção, compra de produto digital não
+  // deixava nenhum registro de aceite. Best-effort: não bloqueia a compra.
+  function registrarAceite() {
         apiCall('/api/registrar-aceite', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -190,13 +211,7 @@ export default function ProdutoPublico({ tipo }) {
             user_agent: navigator.userAgent,
             termos_versao: versaoTermoProduto(`${tipo}_${id}`),
           }),
-        }).catch(() => {});
-        window.open(link, '_blank', 'noopener'); setAguardando(true);
-      }
-      else throw new Error('Não foi possível gerar o pagamento.');
-    } catch (e) {
-      setErroCompra(e?.message || 'Erro ao comprar');
-    } finally { setComprando(false); }
+        }).catch((e) => console.error('[produto] registrar aceite:', e?.message || e));
   }
 
   // Fallback Asaas pro bônus (18/09, pedido do dono): recusa REAL de cartão no cartão
@@ -423,6 +438,55 @@ export default function ProdutoPublico({ tipo }) {
     : precoCheio;
   const totalComExtras = precoBase
     + aceitos.reduce((soma, a) => soma + (Number(a.valor_com_desconto) || 0), 0);
+  // Cartão parcelado com juro repassado (05/12, PPA7D). Exibição apenas: quem fixa o valor
+  // cobrado é o servidor, a partir do mesmo cadastro.
+  const parcelasCartao = tipo === 'curso' ? (Number(produto?.cartao_parcelas) || 0) : 0;
+  const totalCartao = Math.round(totalComExtras * (1 + (Number(produto?.cartao_acrescimo_pct) || 0) / 100) * 100) / 100;
+  const brl = (v) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const seletorMeio = parcelasCartao > 0 && !boleto && (
+    <div role="radiogroup" aria-label="Forma de pagamento" style={{ display: 'grid', gap: 8, marginBottom: 10 }}>
+      {[
+        { k: 'boleto', t: 'À vista no boleto', v: `R$ ${brl(totalComExtras)}`, d: 'Acesso liberado assim que o banco compensar (1 a 3 dias úteis).' },
+        { k: 'cartao', t: 'Parcelado no cartão', v: `${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)}`, d: `Total R$ ${brl(totalCartao)} com juros do parcelamento. Acesso na hora.` },
+      ].map((o) => (
+        <label key={o.k} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', padding: '10px 12px', borderRadius: 10,
+          border: `2px solid ${meio === o.k ? NAVY : '#e2e8f0'}`, background: meio === o.k ? corSuave(NAVY, '08') : 'white' }}>
+          <input type="radio" name="meio" checked={meio === o.k} onChange={() => setMeio(o.k)} style={{ marginTop: 3 }} />
+          <span style={{ flex: 1 }}>
+            <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: 700, fontSize: 14, color: '#0f172a' }}>
+              <span>{o.t}</span><span>{o.v}</span>
+            </span>
+            <span style={{ display: 'block', fontSize: 12, color: '#64748b', marginTop: 2 }}>{o.d}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+  const painelBoleto = boleto && (
+    <div style={{ border: `1px solid ${corSuave(NAVY, '33')}`, borderRadius: 12, padding: 14, marginBottom: 10, background: '#f8fafc' }}>
+      <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a', marginBottom: 4 }}>Seu boleto está pronto</div>
+      <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 10 }}>
+        R$ {brl(totalComExtras)}{boleto.vencimento ? ` · vence em ${boleto.vencimento.split('-').reverse().join('/')}` : ''}. O acesso é liberado sozinho quando o banco compensar.
+      </div>
+      {boleto.linha && (
+        <>
+          <div style={{ fontFamily: 'monospace', fontSize: 12.5, wordBreak: 'break-all', background: 'white', border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}>{boleto.linha}</div>
+          <button className="bp-btn-hover" onClick={() => { navigator.clipboard?.writeText(boleto.linha).then(() => setLinhaCopiada(true)).catch(() => setLinhaCopiada(false)); }}
+            style={{ width: '100%', padding: 12, background: VERDE, color: 'white', border: 'none', borderRadius: 10, fontWeight: 800, fontSize: 14, cursor: 'pointer', marginBottom: 8 }}>
+            {linhaCopiada ? 'Linha digitável copiada ✓' : 'Copiar linha digitável'}
+          </button>
+        </>
+      )}
+      <a href={boleto.url} target="_blank" rel="noopener noreferrer"
+        style={{ display: 'block', textAlign: 'center', padding: 11, border: `1px solid ${NAVY}`, borderRadius: 10, color: NAVY, fontWeight: 700, fontSize: 14, textDecoration: 'none' }}>
+        Abrir boleto em PDF
+      </a>
+      <button onClick={() => { setBoleto(null); setAguardando(false); setLinhaCopiada(false); }}
+        style={{ marginTop: 8, width: '100%', background: 'none', border: 'none', color: '#64748b', fontSize: 12, cursor: 'pointer', textDecoration: 'underline' }}>
+        Prefiro pagar de outra forma
+      </button>
+    </div>
+  );
 
   // Quanto falta, em texto. Dias só aparecem quando existem: "0d 04h" faz o prazo parecer
   // maior do que é, e é o oposto do que a contagem existe para provocar.
@@ -955,11 +1019,16 @@ export default function ProdutoPublico({ tipo }) {
                       )
                     ) : isPago ? (
                       /* Compra AVULSA do item (não precisa assinar) */
-                      <button className="bp-btn-hover" onClick={comprar} disabled={comprando || aguardando || !termoOk}
+                      boleto ? painelBoleto : (<>
+                      {seletorMeio}
+                      <button className="bp-btn-hover" onClick={() => comprar()} disabled={comprando || aguardando || !termoOk}
                         title={!termoOk ? (aceitouTermo ? 'Complete os dados da nota fiscal para continuar' : 'Marque o aceite do termo para continuar') : undefined}
                         style={{ width: '100%', padding: '15px', background: cor, color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 15, cursor: (comprando || aguardando || !termoOk) ? 'default' : 'pointer', marginBottom: 10, opacity: (comprando || aguardando || !termoOk) ? 0.7 : 1, boxShadow: (comprando || aguardando || !termoOk) ? 'none' : `0 4px 14px ${corSuave(AZUL, '35')}` }}>
-                        {comprando ? 'Abrindo pagamento…' : aguardando ? 'Aguardando pagamento…' : `Comprar por R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                        {comprando ? 'Abrindo pagamento…' : aguardando ? 'Aguardando pagamento…'
+                          : parcelasCartao > 0 ? (meio === 'cartao' ? `Pagar ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : `Gerar boleto de R$ ${brl(totalComExtras)}`)
+                          : `Comprar por R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                       </button>
+                      </>)
                     ) : (
                       <button className="bp-btn-hover" onClick={() => nav(`/checkout?plano=top2${ref ? `&ref=${ref}` : ''}`)}
                         style={{ width: '100%', padding: '15px', background: cor, color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 15, cursor: 'pointer', marginBottom: 10, boxShadow: `0 4px 14px ${corSuave(AZUL, '35')}` }}>
@@ -978,7 +1047,7 @@ export default function ProdutoPublico({ tipo }) {
                         Ou assine e desbloqueie todo o acervo
                       </button>
                     ))}
-                    {aguardando && (
+                    {aguardando && !boleto && (
                       <div style={{ background: corSuave(LATAO, '14'), border: `1px solid ${corSuave(LATAO, '55')}`, borderRadius: 10, padding: '10px 12px', fontSize: 12.5, color: '#7a5a13', marginBottom: 8 }}>
                         Finalize o pagamento na aba que abriu. Esta página libera o acesso sozinha assim que o Asaas confirmar.
                       </div>
@@ -1027,9 +1096,10 @@ export default function ProdutoPublico({ tipo }) {
                       <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '10px 12px', fontSize: 12.5, color: '#b91c1c', marginBottom: 8 }}>{suErro}</div>
                     )}
                     {captcha.widget}
+                    {isPago && seletorMeio}
                     <button className="bp-btn-hover" onClick={criarContaEComprar} disabled={suLoading || comprando || captcha.pendente}
                       style={{ width: '100%', padding: '15px', background: cor, color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 15, cursor: (suLoading || comprando) ? 'default' : 'pointer', marginBottom: 10, opacity: (suLoading || comprando) ? 0.7 : 1, boxShadow: (suLoading || comprando) ? 'none' : `0 4px 14px ${corSuave(AZUL, '35')}` }}>
-                      {suLoading || comprando ? 'Só um instante…' : isPago ? `Criar conta e comprar por R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} →` : 'Criar conta e assinar Investidor Pro →'}
+                      {suLoading || comprando ? 'Só um instante…' : isPago ? (parcelasCartao > 0 && meio === 'cartao' ? `Criar conta e pagar ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} →` : `Criar conta e comprar por R$ ${parcelasCartao > 0 ? brl(totalComExtras) : precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} →`) : 'Criar conta e assinar Investidor Pro →'}
                     </button>
                     <button className="bp-btn-hover-ghost" onClick={() => nav(`/login?produto=${tipo}:${id}${isPago ? '' : `&plano=top2`}${ref ? `&ref=${ref}` : ''}`)}
                       style={{ width: '100%', padding: '12px', background: 'white', color: '#374151', border: '1px solid #e2e8f0', borderRadius: 12, fontWeight: 600, fontSize: 14, cursor: 'pointer', marginBottom: 16 }}>
