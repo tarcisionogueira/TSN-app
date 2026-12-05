@@ -961,6 +961,7 @@ export default function Analise() {
   // Mercadológico recusado por falta de matrícula (dono, 04/11): { motivo } enquanto o aviso está na
   // tela. Anexar a matrícula por ele gera o MERCADOLÓGICO (não o documental).
   const [faltaMatMercado, setFaltaMatMercado] = useState(null);
+  const [variosImoveis, setVariosImoveis] = useState(null); // 05/12: lote com N imóveis → relatório recusado
   const enviarDocBucket = async (file, tipo) => {
     if (!file) return;
     const imovelId = imovelInicial?.id;
@@ -1614,6 +1615,20 @@ export default function Analise() {
     }
     const idAlvo = await garantirLoteReal();
     if (!idAlvo) return;
+    // LOTE COM VÁRIOS IMÓVEIS NÃO GERA (dono, 05/12): o relatório avalia um imóvel por vez e compararia só o 1º com o
+    // lance do conjunto. O servidor confere de novo (api/gerar-analise.js); aqui é para recusar ANTES de gastar.
+    // Falha de leitura segue (o servidor decide). A equipe (paraUserId) gera mesmo assim.
+    if (!paraUserId && /^[0-9a-f-]{36}$/i.test(String(idAlvo))) {
+      const { data: q, error: eq } = await supabase.from('imoveis_leilao_mascarado').select('qtd_imoveis').eq('id', idAlvo).maybeSingle();
+      if (eq) console.warn('[mercado] qtd_imoveis não lida (segue; o servidor confere):', eq.message);
+      else if (Number(q?.qtd_imoveis) > 1) {
+        registrarEvento('analise_gerar', { alvo: 'mercado', detalhe: 'recusado: lote com varios imoveis' });
+        setVariosImoveis(Number(q.qtd_imoveis));
+        setRelSel(null);
+        return;
+      }
+    }
+    setVariosImoveis(null);
     // SEM MATRÍCULA NÃO GERA (dono, 04/11): pergunta ao servidor ANTES de gastar. A mesma rota já
     // pede a matrícula ao leiloeiro (ou abre o chamado da equipe) com as travas de sempre. Se a
     // consulta falhar, segue: o servidor de geração confere de novo e recusa sem cobrar.
@@ -2976,6 +2991,13 @@ export default function Analise() {
               {documentosChegaram && !faltaMatMercado && !(relMercadoGerado && relDocumentalGerado) && (
                 <div style={{ background:'#f0fdf4', border:'1px solid #bbf7d0', borderRadius:12, padding:'12px 14px', marginBottom:16, fontSize:12.5, color:'#166534', lineHeight:1.6 }}>
                   <strong>📎 Os documentos chegaram!</strong> Os documentos que faltavam neste lote já foram fornecidos pelo leiloeiro{documentosChegaram ? ` (${new Date(documentosChegaram).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })})` : ''} e estão anexados. Você já pode gerar o relatório.
+                </div>
+              )}
+              {variosImoveis > 1 && (
+                <div style={{ marginBottom:16, padding:'14px 16px', borderRadius:12, background:'#fffbeb', border:'1px solid #fde68a', color:'#92400e', fontSize:13.5, lineHeight:1.6 }}>
+                  <strong>Este lote vende {variosImoveis} imóveis num lance só.</strong> O relatório mercadológico avalia um imóvel por vez:
+                  comparar só um deles com o lance do conjunto daria um resultado errado. Nada foi cobrado.{' '}
+                  <a href="#/chamados" style={{ color:'#92400e', fontWeight:800 }}>Fale com a equipe</a> para a análise do conjunto.
                 </div>
               )}
               {faltaMatMercado && (

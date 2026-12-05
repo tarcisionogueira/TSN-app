@@ -2135,6 +2135,24 @@ export default async function handler(req, res) {
     }
   }
 
+  // ── LOTE COM VÁRIOS IMÓVEIS → não gera e não cobra (dono, 05/12) ─────────────
+  // O relatório avalia UM imóvel (comparáveis do tipo, na cidade do lote, R$/m² × área). No Freitas 8177/5 (casa em
+  // Santana de Parnaíba + escritório no Alphaville, R$ 4 mi num lance) ele avaliaria só a casa contra o lance do
+  // conjunto e daria "sobrepreço" falso. `qtd_imoveis` vem do gatilho trg_imovel_qtd_imoveis. Mesmas exceções da
+  // matrícula: em nome de cliente (equipe) e pós-arremate seguem. Falha de leitura NÃO bloqueia (log e segue): aqui
+  // o "não" só existe quando o lote DECLARA vários imóveis, e o lote manual (id não-uuid) nunca tem a coluna.
+  if (!onBehalf && !(isCron && body.posArremate === true) && /^[0-9a-f-]{36}$/i.test(String(imovelId))) {
+    try {
+      const rq = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=qtd_imoveis&limit=1`);
+      if (!rq.ok) throw new Error(`HTTP ${rq.status}`);
+      const qtd = Number((await rq.json())?.[0]?.qtd_imoveis) || 0;
+      if (qtd > 1) {
+        res.status(422).json({ error: `Este lote vende ${qtd} imóveis num lance só, e o relatório automático avalia um imóvel por vez. Fale com a equipe para a análise do conjunto; nada foi cobrado.`, motivo: 'varios_imoveis', qtdImoveis: qtd });
+        return;
+      }
+    } catch (e) { console.warn('[mercado] qtd_imoveis não conferida (segue):', e?.message || e); }
+  }
+
   // ── LEILÃO JÁ ENCERRADO → não gera e não cobra (regra do dono, 07/08) ───────
   // "não vale, pois já passou a data de arrematar". Checado ANTES da cota: o ponto do gate é
   // justamente não consumir. Considera a 2ª praça e usa a data do ACERVO (a do cliente entra só
