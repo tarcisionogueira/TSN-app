@@ -1,6 +1,6 @@
 {
   "functions": {
-    "api/onr-ws.js": { "regions": ["gru1"], "maxDuration": 60 },
+    "api/onr-ws.js": { "regions": ["gru1"], "maxDuration": 120 },
     "api/onr-health.js": { "regions": ["gru1"] },
     "api/relatorio-pdf.js": { "regions": ["gru1"], "maxDuration": 60, "memory": 1769, "includeFiles": "node_modules/@sparticuz/chromium/bin/**" },
     "api/caso-andamento-cnj.js": { "regions": ["gru1"], "maxDuration": 60 },

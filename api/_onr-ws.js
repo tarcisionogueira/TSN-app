@@ -150,12 +150,12 @@ export class ErroOnr extends Error {
 }
 
 // ─── Transporte ──────────────────────────────────────────────────────────────────────
-async function postSoap(cfg, servico, metodo, campos, fetchImpl = fetch) {
+async function postSoap(cfg, servico, metodo, campos, fetchImpl = fetch, timeoutMs = 30000) {
   const r = await fetchImpl(`${cfg.base}/${servico}.asmx`, {
     method: 'POST',
     headers: { 'Content-Type': 'text/xml; charset=utf-8', SOAPAction: `"${NS}/${metodo}"` },
     body: envelope(metodo, campos),
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const xml = await r.text();
   if (!r.ok) {
@@ -183,7 +183,10 @@ async function sb(method, path, body, prefer) {
 export async function loginOnr(cfg = configOnr(), fetchImpl = fetch) {
   const falta = faltaOnr(cfg);
   if (falta.length) throw new ErroOnr(`ONR não configurado (faltam: ${falta.join(', ')})`, { metodo: 'LoginClienteConvenio' });
-  const r = await postSoap(cfg, 'logincliente', 'LoginClienteConvenio', { Email: cfg.email, CPF: cfg.cpf, IDParceiro: cfg.id }, fetchImpl);
+  // 05/12: com o usuário liberado no HML3, o login passou de "erro 50" rápido a timeout em 30 s (o servidor
+  // responde na hora a POST inválido). Espera maior separa lentidão da ONR de travamento; o teste do admin
+  // tem maxDuration 120 (vercel.json) para caber o login e a listagem de cartórios.
+  const r = await postSoap(cfg, 'logincliente', 'LoginClienteConvenio', { Email: cfg.email, CPF: cfg.cpf, IDParceiro: cfg.id }, fetchImpl, 55000);
   const st = statusOnr(r);
   if (!st.ok) throw new ErroOnr(`ONR login recusado (${st.codigo}): ${st.descricao}`, { codigo: st.codigo, metodo: 'LoginClienteConvenio' });
   const tokens = lista(r.Tokens, 'string').map(String).filter((t) => /^[A-Za-z0-9]{4,12}$/.test(t));

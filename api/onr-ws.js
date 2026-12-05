@@ -6,7 +6,7 @@
  * POST { acao: 'saldo' }   → saldo de créditos pré-pagos (Creditos.ObterSaldo).
  * Nada aqui gasta emolumento: login, listagem de cartórios e saldo são gratuitos.
  */
-export const config = { runtime: 'nodejs', maxDuration: 60 };
+export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { getUser } from './_auth.js';
 import { configOnr, faltaOnr, loginOnr, listarCartorios, saldoCreditos, URL_HOMOLOGACAO } from './_onr-ws.js';
