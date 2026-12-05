@@ -41353,3 +41353,33 @@ O parser pega o 1º tipo/cidade/área; **nenhum coletor conhecia "lote com vári
 - `cliente_travou()` (migração 20261205k) ignora esse motivo: é recusa por desenho, como cota/plano.
 - O BidScore NÃO usa área nem R$/m² (perfil por tipo/modalidade + financeiro determinístico): ficou como está.
 - Suporte completo (avaliar cada imóvel na sua cidade e somar) é ideia, não pendência.
+
+### 05/12 (noite) — `cliente_travou`: recusa sem matrícula resolvida DEPOIS sai do alarme (migração `20261205l`)
+A recusa da Onx em 02/12 era o MESMO lote do pedido 5 (7a2671c6): a equipe pediu o documento 3 dias depois, o relatório
+saiu 05/12 11:50 e o aviso 14:00 — mas a regra de 20261205 só aceitava `documentos_aguardando` aberto até 10 min após o
+clique. Agora também sai do alarme a recusa "sem matrícula" quando o cliente recebeu, depois, `analises_mercado` do lote.
+O lote vem da última pageview `/imovel/<uuid>` até 10 min antes (o evento `analise_gerar` não grava o imóvel).
+`cliente_travou(7)` = vazio. Commit `04a625b4`.
+
+## 05/12 (noite) — Proximidades: o espelho SUÍÇO era a "prova" de vazio; o principal recusava todo pedido nosso
+**Sintoma:** `/api/proximidades-imovel` com 502/504 todo dia no rastro do cliente (02/12: 17×502, 8×504, a Onx navegando).
+
+**Medido em 05/12, espelho a espelho (consulta com farmácia em SP capital):**
+- `overpass.osm.ch` = **extrato só da Suíça**: 200 em ~1 s com `elements: []` para qualquer ponto do Brasil. Era o espelho
+  "mais saudável" e satisfazia a regra de **dois espelhos distintos** antes de gravar `{}`: estava em `proximidades_espelhos`
+  de 2.215 lotes e na base de **todos os 110** gravados como "nenhum ponto de interesse" (par osm.ch + mail.ru).
+- `overpass-api.de`: **406 sem User-Agent** (ou com UA de biblioteca) — fora para nós sempre. Com UA, "at capacity" hoje.
+- `kumi` e `private.coffee`: página HTML em HTTP 200, "open64 ... osm3s_osm_base" (banco do espelho sumiu).
+- `.ru`: >20 s sem resposta; `mail.ru`: 504.
+- 504 = o Edge corta em 25 s, e eram até 12 s por espelho em sequência.
+
+**Conserto (commit `0aec26a2`, deploy READY):** `_proximidades.js` sem o osm.ch, com `User-Agent`, erro HTML legível e
+`prazoMs` (cada tentativa usa o que sobra); o on-demand usa 20 s + rodízio aleatório → devolve o 502 "tentar novamente".
+Migração `20261205m`: os 110 voltaram à fila (`pontos_proximos`/`proximidades_em` nulos) e o osm.ch saiu da lista dos
+demais (contador zerado se não sobrou espelho). Conferido: 0 lotes com o suíço; 813 na fila.
+
+**Contexto para não reinvestigar:** quem cobre o acervo é o job diário `scripts/enriquecer-osm.mjs` (05h UTC, extrato
+Geofabrik, sem Overpass) — foi ele o carimbo de 25,6 mil lotes às 14h de 05/12. O Overpass público só serve lote novo
+entre uma rodada e outra, e hoje NENHUM espelho atendia: até o job rodar, esses lotes mostram "tentar novamente".
+**Conferir em 06/12:** a fila de 813 caiu? `select count(*) from imoveis_leilao where ativo and pontos_proximos is null and
+latitude is not null and coalesce(geocod_nivel,'')<>'cidade';` Espelho novo só entra depois de devolver farmácia em SP.
