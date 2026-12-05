@@ -100,11 +100,11 @@ export default function SugestaoImovel() {
         // Prefere a(s) cidade(s) de referência; se render pouco, completa DENTRO do estado.
         let cand = [];
         if (cidadesRef.length) {
-          const { data } = await base().in('cidade_norm', cidadesRef.map(normCid)).order('desconto_percentual', { ascending: false }).limit(60);
+          const { data } = await base().in('cidade_norm', cidadesRef.map(normCid)).order('desconto_percentual', { ascending: false, nullsFirst: false }).limit(60);
           cand = (data || []);
         }
         if (cand.length < 12 && uf) {
-          const { data } = await base().order('desconto_percentual', { ascending: false }).limit(60);
+          const { data } = await base().order('desconto_percentual', { ascending: false, nullsFirst: false }).limit(60);
           const jaTem = new Set(cand.map(c => String(c.id)));
           for (const im of (data || [])) if (!jaTem.has(String(im.id))) cand.push(im);
         }

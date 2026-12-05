@@ -41235,3 +41235,21 @@ o chamado fechou como `documentos_no_lote`, e o documental seguia dizendo que fa
 - **Pendência #577 (P1, claude):** 131 anexos antigos `outro` com "Mat" no nome — reclassificar em seco e regerar.
 - Observação: a fila marca `concluido` um documental gravado com `precisaDocumentos` — "gravou" não é "entregou" (forma nº 10).
   O `avisar-documentos-cron` não cai nisso (só avisa "pronto" sem `precisaDocumentos`).
+
+## 05/12 — Timeouts do banco (8 s do `authenticated`): a leitura quente não pode depender de varrer tabela larga
+
+Causa comum: banco de 1,9 GB com 256 MB de shared_buffers; os crons de captura expulsam o cache e a tela do cliente paga
+o disco. Consultas de ms com cache quente passavam de 8 s frias. Conserto por índice/cache, sem mudar resultado:
+
+| Leitura | Antes | Depois | Migração |
+|---|---|---|---|
+| `veiculos_cidades` (/veiculos, público) | 2,6 s frio, 5.836 blocos | index-only scan, ~1.800 blocos | `20261205c` (índice parcial `veiculos_leilao_vitrine_cidade_idx`) |
+| `indice_cobertura_resumo` (/admin) | 0,8 s quente, >7 s frio (10 timeouts em 04/12) | 1,9 ms (cache 6 h em `cache_resumo`) | `20261205c` (cálculo intacto em `indice_cobertura_resumo_calcular`, invoker) |
+| /buscar por estado, `desconto desc nulls last, id` | SP: 9.300 blocos para devolver 24; média 1,2 s, máx. 5,4 s | RJ 3 ms | `20261205d` (`idx_imoveis_ativo_estado_desc_id`) |
+| `SugestaoImovel` (estado + desconto mínimo) | andava o índice global de desconto: 4,7 s frio, máx. 7,7 s | PR 12 ms | idem + componente pede `nullsFirst:false` (mesma ordem → mesmo índice) |
+
+**Pendente do dono (DROP):** a 1ª versão criou `idx_imoveis_ativo_estado_desc` (nulls first, sem id), redundante:
+`drop index concurrently if exists public.idx_imoveis_ativo_estado_desc;`
+
+Ainda lentos, só admin (não tocados hoje): `admin_precisa_de_voce` (270 chamadas, média 2 s), `assertividade_ia_juridico`
+(6,5 s), `admin_marketing_buscas`; e `/api/sitemap-leiloes` (31 timeouts na Vercel).
