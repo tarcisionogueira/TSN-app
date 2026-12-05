@@ -1082,6 +1082,8 @@ export default function ImovelDetalhe() {
           // Gêmeos entre leiloeiros (20/10): o principal lista os outros anúncios; a cópia sabe que é cópia.
           anunciadoEm: Array.isArray(data.anunciado_em) ? data.anunciado_em : [],
           copiaDeOutroAnuncio: data.suprimido_motivo === 'gemeo_entre_leiloeiros',
+          // 05/12: lote que vende VÁRIOS imóveis num lance só (gatilho trg_imovel_qtd_imoveis). Nulo = um.
+          qtdImoveis: Number(data.qtd_imoveis) > 1 ? Number(data.qtd_imoveis) : null,
         });
       })
       .finally(() => { if (vigente) setLoading(false); });
@@ -1655,6 +1657,15 @@ export default function ImovelDetalhe() {
 
             {/* Título e localização */}
             <div style={{ background: 'white', borderRadius: 16, border: '1px solid #e2e8f0', padding: '24px' }}>
+              {/* 05/12: lote com vários imóveis. O Freitas 8177/5 (casa + escritório, R$ 4 mi) aparecia como
+                  "Casa · 530 m²" — o lance do conjunto lido como preço da casa. O selo vem ANTES do título. */}
+              {imovel.qtdImoveis > 1 && (
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 12, padding: '10px 12px', borderRadius: 10,
+                  background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 13, lineHeight: 1.45 }}>
+                  <strong style={{ whiteSpace: 'nowrap' }}>⚠ Lote com {imovel.qtdImoveis} imóveis</strong>
+                  <span>O lance mínimo é pelo conjunto. Veja na descrição o que é cada imóvel, a área e a matrícula de cada um.</span>
+                </div>
+              )}
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
                 <h1 style={{ fontSize: 'clamp(16px, 3vw, 22px)', fontWeight: 800, color: '#111111', margin: '0 0 12px', lineHeight: 1.3 }}>
                   {imovel.titulo || 'Imóvel em leilão'}
@@ -1668,7 +1679,9 @@ export default function ImovelDetalhe() {
                     {[imovel.endereco, imovel.bairro, imovel.cidade, imovel.estado].filter(Boolean).join(', ')}
                   </span>
                 )}
-                {areaVigente > 0 && (
+                {/* Lote com vários imóveis: a área gravada é a de UM deles (o parser pega a primeira) — mostrá-la
+                    ao lado do lance do conjunto é a leitura errada que o selo acima desfaz. */}
+                {areaVigente > 0 && !(imovel.qtdImoveis > 1) && (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Building2 size={14} color="#8b5cf6" /> {fmtArea(areaVigente)}
                   </span>

@@ -41310,3 +41310,24 @@ matrícula foi corrigida por **UPDATE** do tipo (`20261205b`). Sem a marca, o av
   das 12:34, sem regerar.
 - O documental saiu **amarelo / confiança baixa** por causa do CNJ: o DataJud do TJRS devolveu **429** (sobrecarga do
   Elasticsearch deles). `regen_motivo = cnj_nao_consultado` puro → o `juridico-retry-cron` tenta em escada, sem teto.
+
+## 05/12 — Lote com VÁRIOS imóveis lido como um só (Freitas 8177/5)
+
+**Achado do dono (print):** a ficha dizia "Casa - Santana de Parnaíba/SP · 530,65 m² · R$ 4.008.372,07", com a foto de um
+prédio de hotel. O lote vende **2 imóveis num lance só**: a casa (terreno 530,65 m², construção 296,74 m², matr. 134.828) e
+o escritório nº 1.703 do Condomínio Stadium, no Alphaville (Barueri), matr. 134.651. A foto é a do Stadium, que é o escritório.
+O parser pega o 1º tipo/cidade/área; **nenhum coletor conhecia "lote com vários imóveis"**.
+
+**Conserto (ponto único, todas as fontes):**
+- `imovel_qtd_declarada(titulo, descricao)` + coluna `imoveis_leilao.qtd_imoveis` (nulo = um) + gatilho `trg_imovel_qtd_imoveis`
+  (insert/update de titulo/descricao). A coluna entrou no fim de `imoveis_leilao_mascarado`, montada a partir da definição viva.
+- Critério = o anúncio DECLARA a quantidade ("02 imóveis:", "Lote c/ dois imóveis", "Três Terrenos", "Cota parte de 2 imóveis").
+  "2 casas"/"3 salas"/"unidades" ficam de fora de propósito: medido, quase sempre é UMA matrícula. Rodado em seco: 45/45 corretos.
+  Em 4 deles o título escondia o conjunto (Freitas, LJUD 226526/226527 cobertura+box, Bueno "SOBRADO 36" = 3 casas).
+- Ficha (`ImovelDetalhe.jsx`): selo âmbar "Lote com N imóveis — lance pelo conjunto" antes do título, e a área some
+  (era a de um imóvel só).
+- Migração em 3 etapas (h/i/j): a 1ª, numa transação só, deu **deadlock** com uma leitura da ficha (ALTER na tabela × leitura
+  da view). Para mexer em `imoveis_leilao` + view: etapas separadas e `lock_timeout` curto.
+
+**Ainda aberto:** o BidScore e o relatório de mercado continuam tratando o lote como um imóvel (R$ 4 mi × casas de 530 m²).
+O próximo passo é o gerador de mercado ler `qtd_imoveis > 1` e não comparar preço/m² de um imóvel só.
