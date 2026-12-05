@@ -628,7 +628,12 @@ function tipoDoAnexoLeiloeiro(nome, itensPedidos) {
   const n = String(nome || '').toLowerCase();
   if (/matr[ií](c|mov)/.test(n)) return 'matricula'; // 02/12: '37_MATRIMOVEL3.pdf' (Turani) caía em 'outro'
   if (/edital/.test(n)) return 'edital';
-  if (/laudo|avalia/.test(n)) return 'laudo';
+  if (/laudo|avalia|(^|[^a-z])aval([^a-z]|$)/.test(n)) return 'laudo';
+  // 05/12: abreviação como PALAVRA ('5280415_..._0001_Mat.pdf', Müller) caía em 'outro' — o documental dizia
+  // "falta matrícula" com ela no lote. Só o token isolado, e só se o nome não disser que é OUTRO documento sobre a
+  // matrícula ('IPTU - MAT. 279.330', 'Termo de penhora - mat.', 'PARECER ... MAT 8.582' — vistos no acervo).
+  if (/(^|[^a-z])mat([^a-z]|$)/.test(n)
+    && !/iptu|parecer|despacho|penhora|mem[oó]ria|processo|extrato|testamento|enfit|d[eé]bito|prefeitura/.test(n)) return 'matricula';
   const p = String(itensPedidos || '').toLowerCase();
   const pediuMatricula = /matr[ií]c/.test(p), pediuEdital = /edital/.test(p);
   if (pediuMatricula && !pediuEdital) return 'matricula';

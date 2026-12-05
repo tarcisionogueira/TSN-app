@@ -41214,3 +41214,24 @@ Fechar por EVENTO deixava buracos; agora o chamado é REAVALIADO pelo estado do 
   números, mas a ligação do código bateu de novo no #3441115. Combinado: 1 tentativa só em 06/12 (lembrete agendado
   9h). A WABA "Equipe" (app do celular) recusa número da Cloud API pela Graph (3095008). `business_management`
   adicionado ao caso de uso do app; dono regenerou o WA_TOKEN com ele.
+
+## 05/12 — Cliente Onx "travado": a recusa era regra, o buraco era o anexo `_Mat.pdf`
+
+**O alarme (`cliente_travou`):** Onx (assessorado) recusada 3× em 02/12 por "lote sem matrícula" — regra do dono (04/11).
+O fluxo funcionou: pedido ao leiloeiro na hora, documento chegou, aviso "já pode gerar" saiu (Lessa 02/12, Müller 04/12),
+mas o cliente não voltou e nenhum relatório existia. O alarme ficava crítico 7 dias sobre caso resolvido.
+- **Migração `20261205`:** recusa "sem matrícula" sai do alarme quando há `documentos_aguardando` do mesmo usuário criado
+  perto do clique (−2/+10 min; o evento não guarda o lote) com `pronto_em` e `avisado_em` preenchidos e `aviso_erro` nulo.
+  Seco sobre 30 dias: as 2 recusas da Lessa saem; a da Müller fica (ver abaixo). Recusa sem desfecho continua acusando.
+- **Relatórios da Onx na fila sem clique** (`relatorio_pedidos` 3 e 4, autorizado pelo dono): Lessa (leilão 14/12) saiu
+  completo — mercado + documental sem falta. Müller: mercado ok, documental saiu `precisaDocumentos` "falta matrícula".
+
+**O defeito real (Müller):** o leiloeiro mandou a matrícula em 02/12 como `5280415_62_2025_8_21_0001_Mat.pdf`; o inbound
+classifica pelo NOME e não conhecia a abreviação → `imovel_anexos.tipo='outro'`. O selo do lote acendeu (`tem_matricula_doc`),
+o chamado fechou como `documentos_no_lote`, e o documental seguia dizendo que faltava — três camadas discordando.
+- `api/inbound-juridico.js · tipoDoAnexoLeiloeiro`: token isolado `mat` → matrícula (depois de edital/laudo, e barrado se o
+  nome cita IPTU/parecer/despacho/penhora/memória/processo/extrato/testamento/enfiteuse/débito/prefeitura); `aval` → laudo.
+- Migração `20261205b`: os 2 anexos da Müller reclassificados (matrícula, laudo). `relatorio_pedidos` 5 = documental de novo.
+- **Pendência #577 (P1, claude):** 131 anexos antigos `outro` com "Mat" no nome — reclassificar em seco e regerar.
+- Observação: a fila marca `concluido` um documental gravado com `precisaDocumentos` — "gravou" não é "entregou" (forma nº 10).
+  O `avisar-documentos-cron` não cai nisso (só avisa "pronto" sem `precisaDocumentos`).
