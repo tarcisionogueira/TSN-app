@@ -49,7 +49,7 @@ export default function Comissoes() {
   const [valorSaque, setValorSaque] = useState('');
   const [msgSaque, setMsgSaque] = useState(null);
   const [showSaqueForm, setShowSaqueForm] = useState(false);
-  const [proximaLiberacao, setProximaLiberacao] = useState(null); // data da próxima sexta de pagamento
+  const [proximaLiberacao, setProximaLiberacao] = useState(null); // data do próximo dia 10 de pagamento
   const [faltandoSaque, setFaltandoSaque] = useState([]); // campos do cadastro que faltam p/ liberar saque
   // Teto de saque do mês (regra saque.teto_sem_nf) e o estado da nota fiscal, quando exigida.
   const [teto, setTeto] = useState({ teto: null, ja: 0, disponivel: null });
@@ -69,7 +69,7 @@ export default function Comissoes() {
   // "sexta, 18/07" a partir do ISO devolvido pela API (calculado no fuso Bahia no servidor).
   const fmtLiberacao = (iso) => {
     if (!iso) return null;
-    try { return new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }).format(new Date(iso)); }
+    try { return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso)); }
     catch { return null; }
   };
 
@@ -156,7 +156,7 @@ export default function Comissoes() {
       const data = await res.json();
       if (res.ok) {
         const lib = fmtLiberacao(proximaLiberacao);
-        setMsgSaque({ tipo: 'ok', txt: `Saque solicitado! Liberação ${lib ? `na ${lib}` : 'na próxima sexta'}. Saldo restante: ${fmt(data.saldo_restante)}` });
+        setMsgSaque({ tipo: 'ok', txt: `Saque solicitado! Liberação ${lib ? `em ${lib}` : 'no próximo dia 10'}. Saldo restante: ${fmt(data.saldo_restante)}` });
         setValorSaque('');
         setShowSaqueForm(false);
         carregar();
@@ -274,7 +274,7 @@ export default function Comissoes() {
                 : <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Disponível: {fmt(totalDisponivel)}</div>}
               {proximaLiberacao && (
                 <div style={{ fontSize: 11, color: '#0D63DB', marginTop: 4, fontWeight: 600 }}>
-                  Pagamentos às sextas · próxima liberação: {fmtLiberacao(proximaLiberacao)}
+                  Pagamentos todo dia 10 · próxima liberação: {fmtLiberacao(proximaLiberacao)}
                 </div>
               )}
               {/* O teto do mês precisa aparecer ANTES de o parceiro pedir — descobrir a regra

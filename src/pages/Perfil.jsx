@@ -634,7 +634,7 @@ export default function Perfil() {
   const [showSaqueForm, setShowSaqueForm] = useState(false);
   const [solicitandoSaque, setSolicitandoSaque] = useState(false);
   const [msgSaque, setMsgSaque] = useState(null);
-  const [proximaLiberacao, setProximaLiberacao] = useState(null); // data da próxima sexta de pagamento
+  const [proximaLiberacao, setProximaLiberacao] = useState(null); // data do próximo dia 10 de pagamento
   const [faltandoSaque, setFaltandoSaque] = useState([]); // campos do cadastro que faltam p/ liberar saque
   const [pjPendente, setPjPendente] = useState(false);    // parceiro: PJ ainda não validada → saque bloqueado
   const [pj, setPj] = useState({ cnpj: '', razao_social: '', pj_chave_pix: '', pj_validada_em: null, pj_validada_via: null, identidade_validada: false, pj_revalidacao_pendente: false, pj_revalidacao_motivo: null });
@@ -655,7 +655,7 @@ export default function Perfil() {
   // "sexta-feira, 18/07" — data calculada no servidor (fuso Bahia) e devolvida pela API.
   const fmtLiberacao = (iso) => {
     if (!iso) return null;
-    try { return new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }).format(new Date(iso)); }
+    try { return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso)); }
     catch { return null; }
   };
 
@@ -913,7 +913,7 @@ export default function Perfil() {
           setMsgSaque({ tipo: 'sucesso', texto: 'Saque solicitado e enviado para conferência da equipe (validação da empresa). Você será avisado quando for liberado.' });
         } else {
           const lib = fmtLiberacao(proximaLiberacao);
-          setMsgSaque({ tipo: 'sucesso', texto: `Saque solicitado! ${data.via === 'auto_qsa' ? 'Empresa validada automaticamente. ' : ''}Liberação ${lib ? `na ${lib}` : 'na próxima sexta'}. Saldo restante: ${fmtBRL(data.saldo_restante)}` });
+          setMsgSaque({ tipo: 'sucesso', texto: `Saque solicitado! ${data.via === 'auto_qsa' ? 'Empresa validada automaticamente. ' : ''}Liberação ${lib ? `em ${lib}` : 'no próximo dia 10'}. Saldo restante: ${fmtBRL(data.saldo_restante)}` });
         }
         setValorSaque('');
         setShowSaqueForm(false);
@@ -1376,8 +1376,8 @@ export default function Perfil() {
               <div style={{ fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 8 }}>Como funciona o saque</div>
               <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: '#475569', lineHeight: 1.7 }}>
                 <li>Você pode solicitar saques <strong>quando quiser</strong> durante a semana (valores avulsos).</li>
-                <li>Os pagamentos são feitos <strong>toda sexta-feira</strong>, via PIX.</li>
-                <li><strong>Corte às sextas, 12h:</strong> pedidos até o meio-dia de sexta entram <strong>naquela sexta</strong>; após o corte, na <strong>sexta seguinte</strong>.</li>
+                <li>Os pagamentos são feitos <strong>uma vez por mês, no dia 10</strong>, via PIX.</li>
+                <li><strong>Corte no dia 10, 12h:</strong> pedidos até o meio-dia do dia 10 entram <strong>naquele dia 10</strong>; após o corte, no <strong>dia 10 do mês seguinte</strong>.</li>
                 <li>O saque é pago na <strong>chave PIX da sua empresa</strong> (PJ da qual você é sócio), cadastrada no bloco Empresa abaixo.</li>
               </ul>
               {proximaLiberacao && (

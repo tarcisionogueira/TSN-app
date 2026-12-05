@@ -32,9 +32,11 @@ export const TERMOS_VERSAO = '3.3';
 // do fluxo de arrematação. Mesma cláusula entrou no contrato formal (TEMPLATE_ASSESSORADO/
 // TEMPLATE_CLUBE em api/auto-contrato.js) e neste termo de ciência (item 7, acima).
 // termos_uso 3.4 (16/10): nota fiscal em TODO saque, repasse pelo bruto. Sobe JUNTO com
-// regra_negocio.saque.exige_termos_vigentes.versao ('termos_uso-v3.4') — as duas pontas precisam casar.
+// regra_negocio.saque.exige_termos_vigentes.versao ('termos_uso-v3.4', hoje v3.5) — as duas pontas precisam casar.
 // assessorado 3.3 (23/10): a assessoria passa a incluir o Combo (Investidor Pro + Leilão de Veículos).
-const VERSAO_FAMILIA = { assessorado: '3.3', clube: '3.2', termos_uso: '3.4' };
+// termos_uso 3.5 (05/12): pagamento de saque uma vez por mês, no dia 10 (item 8.4). Sobe JUNTO com
+// regra_negocio.saque.exige_termos_vigentes.versao ('termos_uso-v3.5').
+const VERSAO_FAMILIA = { assessorado: '3.3', clube: '3.2', termos_uso: '3.5' };
 
 // ─── REGISTRO CENTRAL POR PRODUTO/SERVIÇO (pedido do dono, 30/07) ────────────────
 // Cada produto tem TÍTULO amigável (auditoria/comprovante/360) e TERMO próprio

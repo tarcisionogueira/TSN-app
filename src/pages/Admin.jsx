@@ -8364,7 +8364,7 @@ function PrestacaoContasTab() {
   const [recibo, setRecibo] = React.useState({}); // lancamento_id -> { desc, url, uploading } (comprovante do repasse)
 
   const fmtBRL = v => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const fmtLib = (iso) => { if (!iso) return null; try { return new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }).format(new Date(iso)); } catch { return null; } };
+  const fmtLib = (iso) => { if (!iso) return null; try { return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso)); } catch { return null; } };
 
   const carregarReembolsos = React.useCallback(async () => {
     const { data } = await supabase.from('reembolsos_garantia').select('*').eq('status', 'solicitado').order('solicitado_em', { ascending: true });
@@ -8390,7 +8390,7 @@ function PrestacaoContasTab() {
       setSaldos(Array.isArray(data.saldos) ? data.saldos : []);
       setPendentes(Array.isArray(data.pendentes) ? data.pendentes : []);
       setEmValidacaoPJ(Array.isArray(data.em_validacao_pj) ? data.em_validacao_pj : []);
-      setHojeSexta(!!data.hoje_sexta);
+      setHojeSexta(!!data.hoje_dia_pagamento);   // dia 10 (05/12; nome do estado ficou do tempo da sexta)
       setProximaLib(data.proxima_liberacao || null);
     } catch (e) {
       setSaldos([]); setPendentes([]); setEmValidacaoPJ([]);
@@ -8437,9 +8437,9 @@ function PrestacaoContasTab() {
     setProcessando(p => ({ ...p, [id]: false }));
   };
 
-  // Libera TODOS os saques elegíveis (sexta + até o corte de 12h) de uma vez.
+  // Libera TODOS os saques elegíveis (dia 10 + até o corte de 12h) de uma vez.
   const pagarTodos = async () => {
-    if (!window.confirm('Liberar TODOS os saques elegíveis desta sexta? Confirme que já fez os PIX correspondentes.')) return;
+    if (!window.confirm('Liberar TODOS os saques elegíveis deste dia 10? Confirme que já fez os PIX correspondentes.')) return;
     setPagandoTodos(true); setMsg(null);
     try {
       const res = await apiCall('/api/saque', { method: 'PATCH', body: JSON.stringify({ acao: 'pagar_todos' }) });
@@ -8604,7 +8604,7 @@ function PrestacaoContasTab() {
             const elegiveis = pendentes.filter(p => p.elegivel_hoje).length;
             return (
               <button onClick={pagarTodos} disabled={pagandoTodos || !hojeSexta || elegiveis === 0}
-                title={!hojeSexta ? 'Só às sextas-feiras' : elegiveis === 0 ? 'Nenhum saque elegível para hoje' : `Libera ${elegiveis} saque(s)`}
+                title={!hojeSexta ? 'Só no dia 10 de cada mês' : elegiveis === 0 ? 'Nenhum saque elegível para hoje' : `Libera ${elegiveis} saque(s)`}
                 style={{ padding: '8px 18px', background: (hojeSexta && elegiveis > 0 && !pagandoTodos) ? '#059669' : '#e2e8f0', color: (hojeSexta && elegiveis > 0 && !pagandoTodos) ? 'white' : '#94a3b8', border: 'none', borderRadius: 8, fontWeight: 800, fontSize: 12, cursor: (hojeSexta && elegiveis > 0 && !pagandoTodos) ? 'pointer' : 'default' }}>
                 {pagandoTodos ? 'Liberando…' : `Pagar todos${elegiveis > 0 ? ` (${elegiveis})` : ''}`}
               </button>
@@ -8612,7 +8612,7 @@ function PrestacaoContasTab() {
           })()}
         </div>
         <div style={{ fontSize: 12, color: '#64748b', marginBottom: 14 }}>
-          Pagamentos são liberados às sextas (corte 12h). {proximaLib && <>Próxima liberação: <strong>{fmtLib(proximaLib)}</strong>.</>} {!hojeSexta && 'Hoje não é sexta — libere no dia do pagamento.'}
+          Pagamentos são liberados no dia 10 de cada mês (corte 12h). {proximaLib && <>Próxima liberação: <strong>{fmtLib(proximaLib)}</strong>.</>} {!hojeSexta && 'Hoje não é dia 10 — libere no dia do pagamento.'}
         </div>
         {loading ? (
           <div style={{ color: '#94a3b8', fontSize: 14 }}>Carregando…</div>
@@ -8634,7 +8634,7 @@ function PrestacaoContasTab() {
                       Recebe em (PIX já cadastrado pelo usuário): {p.perfis?.chave_pix || '—'} · {new Date(p.criado_em).toLocaleString('pt-BR')}
                     </div>
                     <span style={{ display: 'inline-block', marginTop: 6, fontSize: 10.5, fontWeight: 800, borderRadius: 999, padding: '1px 8px', background: p.elegivel_hoje ? '#dcfce7' : '#fef9c3', color: p.elegivel_hoje ? '#15803d' : '#a16207' }}>
-                      {p.elegivel_hoje ? 'Elegível nesta sexta' : 'Próxima sexta'}
+                      {p.elegivel_hoje ? 'Elegível neste dia 10' : 'Próximo dia 10'}
                     </span>
                   </div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

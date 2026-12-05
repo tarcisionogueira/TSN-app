@@ -3,7 +3,7 @@
  *  GET            → extrato + saldo do próprio usuário
  *  GET ?todos=1   → admin: prestação de contas (todos os saldos + solicitações)
  *  POST {valor}   → solicita saque (reserva no ledger, status 'solicitado')
- *  PATCH ?id=X {acao:'pagar'|'recusar'} → admin: pagar (só sexta) ou recusar
+ *  PATCH ?id=X {acao:'pagar'|'recusar'} → admin: pagar (só no dia 10) ou recusar
  *
  * Substitui os fluxos paralelos (saques/mp_saques/saldos_profissionais).
  */
@@ -98,26 +98,24 @@ const ROLES_EQUIPE = ['admin', 'analista', 'advogado', 'consultor', 'afiliado', 
 const podeReceber = (role) => PLANOS_PAGOS.includes(role) || ROLES_EQUIPE.includes(role);
 
 // ── Janela de saque (fuso America/Bahia, UTC−3 sem horário de verão) ──────────
-// Regra: solicitações são avulsas e ilimitadas durante a semana; o PAGAMENTO sai
-// só às sextas, com CORTE ao meio-dia — o que entra até sexta 12h cai naquela
-// sexta; depois disso, na sexta seguinte.
+// Regra (dono, 05/12 — antes era toda sexta): solicitações são avulsas e ilimitadas; o
+// PAGAMENTO sai UMA VEZ POR MÊS, no DIA 10, com CORTE ao meio-dia — o que entra até o dia 10
+// às 12h cai naquele dia 10; depois disso, no dia 10 do mês seguinte.
+const DIA_PAGAMENTO = 10;
 function partesBahia(d) {
   const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-  const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bahia', weekday: 'short' }).format(d);
-  const idx = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[wd];
-  return { ymd, idx };
+  return { ymd, dia: Number(ymd.slice(8, 10)), ano: Number(ymd.slice(0, 4)), mes: Number(ymd.slice(5, 7)) };
 }
-function ehSexta(now = new Date()) { return partesBahia(now).idx === 5; }
-// Meio-dia de HOJE em Bahia como instante UTC (corte da liberação de sexta).
+function ehDiaPagamento(now = new Date()) { return partesBahia(now).dia === DIA_PAGAMENTO; }
+// Meio-dia de HOJE em Bahia como instante UTC (corte da liberação do dia 10).
 function corteHojeBahia(now = new Date()) { return new Date(`${partesBahia(now).ymd}T12:00:00-03:00`); }
-// Próxima liberação: sexta 12:00 (Bahia) igual/após `now`. Se já passou o corte
-// de sexta, aponta para a sexta seguinte.
+// Próxima liberação: dia 10 às 12:00 (Bahia) igual/após `now`; passado o corte, o dia 10 do mês seguinte.
 function proximaLiberacao(now = new Date()) {
-  const { ymd, idx } = partesBahia(now);
-  const sexta = new Date(`${ymd}T12:00:00-03:00`);
-  sexta.setUTCDate(sexta.getUTCDate() + ((5 - idx + 7) % 7)); // sexta desta semana (sem DST: mantém 12:00)
-  if (now.getTime() > sexta.getTime()) sexta.setUTCDate(sexta.getUTCDate() + 7);
-  return sexta;
+  const { ano, mes } = partesBahia(now);
+  const em = (a, m) => new Date(`${a}-${String(m).padStart(2, '0')}-${String(DIA_PAGAMENTO).padStart(2, '0')}T12:00:00-03:00`);
+  let lib = em(ano, mes);
+  if (now.getTime() > lib.getTime()) lib = mes === 12 ? em(ano + 1, 1) : em(ano, mes + 1);
+  return lib;
 }
 
 export default async function handler(req) {
@@ -162,14 +160,14 @@ export default async function handler(req) {
       // Embute dados de pagamento: PIX pessoal (equipe) OU PIX da empresa (parceiro-cliente B2B).
       const pendentes = (await db("saldo_lancamentos?status=eq.solicitado&order=criado_em.asc&select=*,perfis(nome,role,chave_pix,cnpj,razao_social,pj_chave_pix)")).data || [];
       // Marca quais solicitações já passaram do corte (elegíveis para a liberação de HOJE,
-      // se hoje for sexta) — o admin vê o que pode pagar nesta sexta.
+      // se hoje for dia 10) — o admin vê o que pode pagar neste dia 10.
       const corte = corteHojeBahia();
-      const hojeSexta = ehSexta();
-      for (const p of pendentes) p.elegivel_hoje = hojeSexta && new Date(p.criado_em) <= corte;
+      const hojeDia = ehDiaPagamento();
+      for (const p of pendentes) p.elegivel_hoje = hojeDia && new Date(p.criado_em) <= corte;
       // Fila de saques de parceiro AGUARDANDO validação da PJ (analista/dono liberam ou reprovam
       // após conferir contrato social + quadro societário). Não é pagável enquanto não aprovado.
       const em_validacao_pj = (await db("saldo_lancamentos?status=eq.aguardando_pj&tipo=eq.saque&order=criado_em.asc&select=id,user_id,valor,descricao,criado_em,perfis(nome,role,cnpj,razao_social,pj_chave_pix,pj_validada_via,identidade_validada)")).data || [];
-      return json({ saldos, pendentes, em_validacao_pj, hoje_sexta: hojeSexta, proxima_liberacao: proximaLiberacao().toISOString() });
+      return json({ saldos, pendentes, em_validacao_pj, hoje_dia_pagamento: hojeDia, proxima_liberacao: proximaLiberacao().toISOString() });
     }
 
     // Analítico de UM beneficiário: cada crédito (honorário/comissão) com o valor da
@@ -324,7 +322,7 @@ export default async function handler(req) {
     return json({ ok: true, em_validacao: true, saldo_restante: r.data.saldo_restante }, 201);
   }
 
-  // ── PATCH: validação da PJ (analista/dono) + pagamento (admin, só sexta) ──
+  // ── PATCH: validação da PJ (analista/dono) + pagamento (admin, só no dia 10) ──
   if (req.method === 'PATCH') {
     let body; try { body = await req.json(); } catch { body = {}; }
     const acao = body.acao;
@@ -350,9 +348,9 @@ export default async function handler(req) {
     // Pagamento do saque é só do admin.
     if (role !== 'admin') return forbidden();
 
-    // Liberar TODOS os elegíveis de uma vez (sexta + até o corte de 12h).
+    // Liberar TODOS os elegíveis de uma vez (dia 10 + até o corte de 12h).
     if (acao === 'pagar_todos') {
-      if (!ehSexta()) return json({ error: 'Pagamentos de saque são processados apenas às sextas-feiras.' }, 422);
+      if (!ehDiaPagamento()) return json({ error: 'Pagamentos de saque são processados apenas no dia 10 de cada mês.' }, 422);
       const corteISO = corteHojeBahia().toISOString();
       const patch = { status: 'sacado', pago_em: new Date().toISOString(), pago_por: user.id };
       if (body.descricao) patch.comprovante_desc = String(body.descricao).slice(0, 500);
@@ -367,7 +365,7 @@ export default async function handler(req) {
       });
       if (!r.ok) return json({ error: 'Erro ao liberar pagamentos', detail: r.data }, 500);
       const linhas = Array.isArray(r.data) ? r.data : [];
-      await Promise.all(linhas.map((l) => logSaque(l.user_id, 'saque_pago', `R$ ${Number(l.valor).toFixed(2)} (lote de sexta)`, { valor: l.valor, pago_por: user.id, lanc_id: l.id })));
+      await Promise.all(linhas.map((l) => logSaque(l.user_id, 'saque_pago', `R$ ${Number(l.valor).toFixed(2)} (lote do dia 10)`, { valor: l.valor, pago_por: user.id, lanc_id: l.id })));
       return json({ ok: true, pagos: linhas.length, retidos_saldo_negativo: negativos.length });
     }
 
@@ -377,9 +375,9 @@ export default async function handler(req) {
     if (!/^\d+$/.test(id)) return json({ error: 'id inválido' }, 400);
 
     if (acao === 'pagar') {
-      if (!ehSexta()) return json({ error: 'Pagamentos de saque são processados apenas às sextas-feiras.' }, 422);
-      // Corte de sexta ao meio-dia: só paga hoje o que foi solicitado até 12h de HOJE.
-      // Solicitação feita depois do corte entra na liberação da próxima sexta.
+      if (!ehDiaPagamento()) return json({ error: 'Pagamentos de saque são processados apenas no dia 10 de cada mês.' }, 422);
+      // Corte do dia 10 ao meio-dia: só paga hoje o que foi solicitado até 12h de HOJE.
+      // Solicitação feita depois do corte entra na liberação do mês seguinte.
       const alvo = (await db(`saldo_lancamentos?id=eq.${id}&status=eq.solicitado&select=id,criado_em,user_id`)).data?.[0];
       if (!alvo) return json({ error: 'Solicitação não encontrada ou já processada.' }, 404);
       // 19/10: estorno chegado depois da solicitação deixa o saldo negativo — pagar seria pagar o estornado.
@@ -388,7 +386,7 @@ export default async function handler(req) {
       const disp = Number(sal.data[0]?.saldo_disponivel ?? 0);
       if (disp < -0.005) return json({ error: `Saldo do parceiro ficou negativo (R$ ${disp.toFixed(2)}) depois da solicitação — houve estorno. Recuse ou ajuste antes de pagar.` }, 409);
       if (new Date(alvo.criado_em) > corteHojeBahia()) {
-        return json({ error: 'Solicitação feita após o corte de sexta (12h). Entra na liberação da próxima sexta.' }, 422);
+        return json({ error: 'Solicitação feita após o corte do dia 10 (12h). Entra na liberação do dia 10 do mês seguinte.' }, 422);
       }
       const patch = { status: 'sacado', pago_em: new Date().toISOString(), pago_por: user.id };
       if (body.comprovante_url) patch.comprovante_url = String(body.comprovante_url).slice(0, 2000);

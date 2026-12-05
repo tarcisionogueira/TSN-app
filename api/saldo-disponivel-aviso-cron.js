@@ -41,11 +41,11 @@ function emailAviso({ nome, saldo, novo }) {
       <p style="font-size:15px">${saudacao}</p>
       <p style="font-size:14px;line-height:1.7">Você tem <strong>${fmtBRL(saldo)}</strong> disponível para saque na plataforma.</p>
       ${linhaNovo}
-      <p style="font-size:14px;line-height:1.7">Pode se programar: os pagamentos aprovados são liberados às sextas-feiras a partir das 12h (horário de Brasília). Acima de R$ 2.500,00 sacados no mês-calendário, o saque seguinte exige nota fiscal.</p>
+      <p style="font-size:14px;line-height:1.7">Pode se programar: os pagamentos aprovados são liberados uma vez por mês, no dia 10, a partir das 12h (horário de Brasília). Acima de R$ 2.500,00 sacados no mês-calendário, o saque seguinte exige nota fiscal.</p>
       <p style="font-size:13px;color:#475569">Para solicitar, acesse o seu perfil na plataforma e peça o saque quando quiser — o valor fica disponível até lá.</p>
       <p style="font-size:12px;color:#94a3b8;margin-top:24px">BidPro Brasil</p>
     </div>`,
-    text: `${saudacao}\n\nVocê tem ${fmtBRL(saldo)} disponível para saque na plataforma.${novo > 0 && novo < saldo ? ` Desse total, ${fmtBRL(novo)} é valor novo desde o último aviso.` : ''}\n\nPagamentos aprovados são liberados às sextas-feiras a partir das 12h (horário de Brasília). Acima de R$ 2.500,00 sacados no mês-calendário, o saque seguinte exige nota fiscal.\n\nAcesse o seu perfil na plataforma para solicitar quando quiser.\n\nBidPro Brasil`,
+    text: `${saudacao}\n\nVocê tem ${fmtBRL(saldo)} disponível para saque na plataforma.${novo > 0 && novo < saldo ? ` Desse total, ${fmtBRL(novo)} é valor novo desde o último aviso.` : ''}\n\nPagamentos aprovados são liberados uma vez por mês, no dia 10, a partir das 12h (horário de Brasília). Acima de R$ 2.500,00 sacados no mês-calendário, o saque seguinte exige nota fiscal.\n\nAcesse o seu perfil na plataforma para solicitar quando quiser.\n\nBidPro Brasil`,
   };
 }
 

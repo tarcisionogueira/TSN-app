@@ -240,7 +240,7 @@ export default function MinhaRede() {
       return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(aula.data_hora));
     } catch { return ''; }
   })();
-  const fmtLib = (iso) => { try { return new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }).format(new Date(iso)); } catch { return null; } };
+  const fmtLib = (iso) => { try { return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso)); } catch { return null; } };
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -450,7 +450,7 @@ export default function MinhaRede() {
         const data = await res.json();
         if (res.ok) {
           const lib = fmtLib(proximaLib);
-          setMsgSaque({ tipo: 'ok', txt: `Saque solicitado! Pagamento ${lib ? `na ${lib}` : 'na próxima sexta'}. Saldo restante: ${fmtBRL(data.saldo_restante)}` });
+          setMsgSaque({ tipo: 'ok', txt: `Saque solicitado! Pagamento ${lib ? `em ${lib}` : 'no próximo dia 10'}. Saldo restante: ${fmtBRL(data.saldo_restante)}` });
           setValorSaque(''); carregarMeu();
         } else {
           // Falta a nota deste saque (16/10: nota em TODO saque) → o anexo abaixo já vem com o valor.
@@ -836,7 +836,7 @@ export default function MinhaRede() {
             </>
           )}
           <div style={{ marginTop: 12, fontSize: 10.5, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 5, lineHeight: 1.5 }}>
-            <Lock size={11} /> Pagamentos são processados toda sexta-feira, para a conta da sua empresa.
+            <Lock size={11} /> Pagamentos são processados uma vez por mês, no dia 10, para a conta da sua empresa.
           </div>
         </div>
       )}
