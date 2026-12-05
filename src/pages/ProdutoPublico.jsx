@@ -35,7 +35,7 @@ export default function ProdutoPublico({ tipo }) {
   const [aguardando, setAguardando] = useState(false);
   const [erroCompra, setErroCompra] = useState('');
   // Checkout com escolha de meio (05/12, PPA7D): só para curso com `cartao_parcelas` no cadastro.
-  const [meio, setMeio] = useState('boleto');           // 'boleto' (à vista) | 'cartao' (parcelado)
+  const [meio, setMeio] = useState(() => (params.get('meio') === 'cartao' ? 'cartao' : 'boleto')); // LP manda ?meio=cartao
   const [boleto, setBoleto] = useState(null);           // { linha, url, vencimento } — exibido nesta tela
   const [linhaCopiada, setLinhaCopiada] = useState(false);
   const [aceitouTermo, setAceitouTermo] = useState(false); // termo próprio de curso/ebook
