@@ -41298,3 +41298,15 @@ dentro da sessão persistente `session_01Ma4vcd9zC7a3N9VjEjBo9D` (a mesma do tra
 **Pendências:** aberta a **#578** (dono, revisar 08/12). Fechadas a #170 (convênio ativado em 21/10) e a #514
 (credenciais na Vercel desde 23/11; acesso ao HML3 confirmado ativo em 27/11). A #568 (registro digital pelo WS)
 continua dependendo do login.
+
+### 05/12 (cont.) — Onx: o aviso "relatório pronto" ficou preso por um UPDATE (migração `20261205g`)
+
+O pedido 5 (documental da Onx, lote 7a2671c6, Müller) concluiu às 12:34 **lendo a matrícula** — mas a espera em
+`documentos_aguardando` nunca ganhou `pronto_em`: o gatilho `zz_b_anexo_documentos_aguardando` é **AFTER INSERT**, e a
+matrícula foi corrigida por **UPDATE** do tipo (`20261205b`). Sem a marca, o aviso não sairia; com a marca na hora errada
+(agora), o cron pediria um relatório NOVO (IA à toa), porque compara `updated_at` do documental com `pronto_em`.
+- Gatilho novo `zz_b_anexo_documentos_aguardando_reclass` (AFTER UPDATE OF tipo, quando muda) — vale para a #577.
+- A espera da Onx foi marcada pronta em 12:25:43 (hora em que a matrícula passou a valer) → o cron avisa com o relatório
+  das 12:34, sem regerar.
+- O documental saiu **amarelo / confiança baixa** por causa do CNJ: o DataJud do TJRS devolveu **429** (sobrecarga do
+  Elasticsearch deles). `regen_motivo = cnj_nao_consultado` puro → o `juridico-retry-cron` tenta em escada, sem teto.
