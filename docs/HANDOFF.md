@@ -41399,3 +41399,49 @@ não há.
 
 Pendência #578 reagendada para **07/12**: a CS0968100 foi reaberta ou encerrada? Se encerrada, abrir chamado novo
 citando-a. A tarefa da nuvem segue lendo o Gmail 10h17/16h17.
+
+## 05/12 (noite) — Lançamento PPA7D: Homio ↔ BidPro, perfil do investidor, e-mail por perfil, BidPro no masculino
+
+**Contexto.** Dois lançamentos do PPA7D (treinamento R$ 397 + 90 dias de Investidor Pro) deram 286 leads e 1 venda. O
+dono decidiu: **Homio** (CRM do Romualdo, GoHighLevel white label) faz conversa e lançamento; **o BidPro guarda e
+aprende com tudo** (conversas, perfil do investidor, resultado). Lançamento passa a ser semanal.
+
+**Entregue e no ar:**
+- `textoAtivacao(campanha)` (`api/_homio.js`): campanha `retro*` recebe "Você ganhou uma conta gratuita no BidPro
+  Brasil" sem "inscrição confirmada". Teste em `testar:homio-lead`.
+- **Sincronia Homio → BidPro** (`api/_homio-sync.js`, chamada dentro do `homio-reenvio-cron` porque o projeto está no
+  TETO DE 100 CRONS): lê contatos pela API da Homio (`HOMIO_API_TOKEN`, Integração Privada "BidPro sincronia", só
+  leitura: contatos, oportunidades, conversas, mensagens, relatórios de conversa, campos personalizados) e manda ao
+  mesmo `/api/homio-lead`. Antigo → `retroativo-2026`; < 7 dias → `lancamento-sync`. **Teto de e-mail**: 5/rodada,
+  1 rodada/hora, 12–21 UTC, 30/dia contados por essas duas campanhas. Lista de `homio_leads` ≥ 1.000 linhas = lança
+  (PostgREST corta). 1ª rodada: 06/12 9h BRT (#581).
+- **Triagem do investidor** (`TriagemPerfil.jsx`, `Perfil.jsx`, migração `20261205_perfil_investidor_prazo_preocupacoes`):
+  `primeiro_lance_prazo` (30d/3m/6m/estudando/ja_opero) e `preocupacoes[]` (`nenhuma` exclusiva, para o especialista).
+  Capital = **disponível para operar em leilão**, faixas `ate_50k` e `50_150k` (a antiga `ate_150k` tinha 59%; continua
+  válida e a triagem re-pergunta só a ela). `TETO_FAIXA`/`FAIXA_ROTULO` e a régua embutida em `qa_invariantes()`
+  ganharam as faixas novas. Consórcio continua pergunta própria (parceiro com comissão, não forma de arrematar).
+- **E-mail de oportunidades por perfil** (`_curadoria.js`, `enviar-alertas-cron.js`, `oportunidades-cliente.js`):
+  preocupações e prazo mexem na pontuação, no motivo da IA e numa frase de abertura (`fraseIntroPerfil`). Testes em
+  `testar:curadoria`.
+- **BidPro no masculino** (decisão do dono): 87 arquivos ("o/no/do/pelo BidPro"), concordância revisada. Termos e
+  jurídico mudaram só o artigo — versões NÃO sobem, ninguém re-aceita. Descrição do curso "Comece aqui" ajustada no banco.
+- Capa do curso PPA7D em `public/capa-curso-ppa7d.jpg` (aprovada). **Não aplicada**: salvar curso sem vídeo vira
+  rascunho (`faltamCampos`) e tiraria o curso do ar — aplicar junto com a 1ª aula (#585).
+
+**Homio (feito no painel com o dono):** Facebook conectado só com a página Tarcisio Nogueira Leilões (leads de anúncio
+→ Homio); Instagram via página (a conexão nova "Instagram Direct" fica desligada); TikTok mensagens ligadas; fluxo
+"01) Confirmação da conta" **publicado** (estava em rascunho; 169 inscritos, 104 ativos). Plano da subconta R$ 0
+(pago pela conta do Romualdo); carteira US$ 6,62 em 6 meses. Mensagens IG/FB/TikTok não custam; Conversation AI,
+WhatsApp, e-mail e SMS são por uso.
+
+**Decisões que valem lembrar:**
+- Responder comentário/DM **pelo Homio** (app da Meta já aprovado). O robô próprio do BidPro (`instagram-gatilhos`,
+  `IG_BOT_ATIVO`) segue só escutando — **não ligar os dois juntos** (resposta e DM em dobro).
+- **WhatsApp só oficial.** O "Whatsapp Homio" do menu é por QR Code (não oficial) e já bloqueou número do dono 2×.
+  Opções: oficial dentro da Homio (Configurações → WhatsApp, US$ 20/mês, mantém o app no celular — recomendado) ou
+  oficial direto no BidPro (`whatsapp-webhook.js`/`_whatsapp-envio.js` prontos, faltam `WA_TOKEN`/`WA_PHONE_NUMBER_ID`).
+  Dono decide em 06/12.
+- Relatório semanal **sem Windsor** (plano grátis = 1 conta): dados já no banco + API da Homio, 1 e-mail na segunda (#583).
+
+**Pendências abertas no banco:** #581 (conferir sincronia), #582 (acervo de conversas + perfil pela IA), #583 (relatório
+semanal), #585 (capa com a 1ª aula). Fechadas: #584 (automação do vídeo das cidades → próximos vídeos), #586 (fluxo publicado).
