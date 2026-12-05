@@ -3639,7 +3639,7 @@ async function detalheFrazao(page, url) {
   try {
     return await page.evaluate(async (u) => {
       const r = await fetch(u, { credentials: 'same-origin' });
-      if (!r.ok) return null;
+      if (!r.ok) return { erro: `HTTP ${r.status}` };
       const html = await r.text();
       const t = (new DOMParser().parseFromString(html, 'text/html').body?.innerText || '').replace(/\s+/g, ' ');
       const g = (re) => { const m = t.match(re); return m ? (m[1] || m[0]).trim() : null; };
@@ -3650,7 +3650,7 @@ async function detalheFrazao(page, url) {
         avaliacaoTxt: g(/avalia[çc][ãa]o[^R]{0,25}R\$\s*([\d.,]+)/i),
       };
     }, url);
-  } catch { return null; }
+  } catch (e) { return { erro: String(e?.message || e).slice(0, 80) }; }
 }
 
 async function scraperFrazao(browser) {
@@ -3707,6 +3707,10 @@ async function scraperFrazao(browser) {
     // 09/11/2026"). Gravar a abertura como data do leilão fazia a limpeza por data desligar lote à venda —
     // 105 de 141 coletados em 22/10.
     const encerramentoDe = new Map(); // lote id → 'AAAA-MM-DD' do encerramento do evento
+    // DIAGNÓSTICO (05/12, #534): 98 de 124 lotes do leilão 3792 (Itaú) saíram como sumiu_da_fonte com o lote
+    // "Liberado para Lance" no site. Registra por leilão quantos cards vieram e, no mapeamento, por que caíram.
+    const leilaoDe = new Map(); // lote id → id do leilão
+    const lidoPorLeilao = new Map(); // id do leilão → { total, vistos, unicos }
     const urls = ['/', ...auctions].slice(0, 60);
     for (const u of urls) {
       try {
@@ -3725,20 +3729,29 @@ async function scraperFrazao(browser) {
           for (const c of cards) {
             if (!c.id) continue;
             if (ev.fim && !encerramentoDe.has(c.id)) encerramentoDe.set(c.id, ev.fim);
+            if (u !== '/' && !leilaoDe.has(c.id)) leilaoDe.set(c.id, u.split('/')[2]);
             if (!imoveisMap.has(c.id)) { imoveisMap.set(c.id, c); novos++; }
           }
           vistos += cards.length;
           if (u === '/' || !novos || !total || vistos >= total) break;
         }
         if (total && vistos < total) console.log(`    Frazão ${u.split('/')[2]}: ${vistos} de ${total} lotes lidos`);
+        if (u !== '/') lidoPorLeilao.set(u.split('/')[2], { total, vistos });
         await new Promise(r => setTimeout(r, 300));
       } catch (e) { console.log(`    Frazão ${u}: falhou (${String(e?.message || e).slice(0, 80)}) — pulado`); }
     }
 
+    const caiu = new Map(); // id do leilão → { sem_preco, nao_imovel, ex }
+    const anotarQueda = (c, motivo) => {
+      const k = leilaoDe.get(c.id) || 'home';
+      const q = caiu.get(k) || { sem_preco: 0, nao_imovel: 0, ex: '' };
+      q[motivo]++; if (!q.ex) q.ex = `${c.id} "${(c.titulo || '').slice(0, 50)}" preço="${(c.priceLine || '').replace(/\s+/g, ' ').trim().slice(0, 60)}"`;
+      caiu.set(k, q);
+    };
     const imoveis = [...imoveisMap.values()].map(c => {
       const valMin = parseBRL(c.priceLine);
-      if (!valMin) return null;
-      if (!c.tipo && !LT_IMOVEL.test(`${c.titulo} ${c.href}`)) return null; // lote que não é imóvel (evento misto)
+      if (!valMin) { anotarQueda(c, 'sem_preco'); return null; }
+      if (!c.tipo && !LT_IMOVEL.test(`${c.titulo} ${c.href}`)) { anotarQueda(c, 'nao_imovel'); return null; } // lote que não é imóvel (evento misto)
       // título "Tipo na Bairro, Cidade, UF" → UF/cidade nos 2 últimos campos;
       // fallback no endereço (data-addr) e no nome do estado por extenso — antes
       // só ~25% traziam UF (título sem a sigla), reprovando a qualidade.
@@ -3778,13 +3791,19 @@ async function scraperFrazao(browser) {
       };
     }).filter(Boolean);
     console.log(`    Frazão: ${imoveis.length} imóveis mapeados`);
+    for (const [k, l] of lidoPorLeilao) {
+      const unicos = [...leilaoDe.values()].filter(v => v === k).length;
+      const q = caiu.get(k);
+      console.log(`    Frazão leilão ${k}: total ${l.total ?? '?'} · cards ${l.vistos} · únicos ${unicos}${q ? ` · caíram: sem preço ${q.sem_preco}, não imóvel ${q.nao_imovel} (ex.: ${q.ex})` : ''}`);
+    }
 
     // Enriquece cada lote pela PÁGINA DE DETALHE: área real, ocupação e matrícula
     // (o CSV/listagem não traz). Cap de segurança + gentileza entre requisições.
     const brl2num = (s) => { const n = parseFloat(String(s || '').replace(/\./g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
-    let enr = 0;
+    let enr = 0, errDet = 0;
     for (const im of imoveis.slice(0, 400)) {
       const d = await detalheFrazao(page, im.link_edital);
+      if (d?.erro) { if (!errDet) console.log(`    Frazão detalhe falhou (${im.fonte_id}): ${d.erro}`); errDet++; continue; }
       if (d) {
         const area = numeroArea(d.areaTxt);
         if (area > 0) im.area_m2 = area;
@@ -3796,7 +3815,7 @@ async function scraperFrazao(browser) {
       }
       await new Promise(r => setTimeout(r, 180));
     }
-    console.log(`    Frazão: ${enr}/${imoveis.length} enriquecidos (área/ocupação/matrícula)`);
+    console.log(`    Frazão: ${enr}/${imoveis.length} enriquecidos (área/ocupação/matrícula)${errDet ? ` · ${errDet} detalhe(s) falharam` : ''}`);
     return imoveis;
   } catch (err) {
     console.log(`  Erro Frazão: ${err.message.slice(0, 100)}`);
