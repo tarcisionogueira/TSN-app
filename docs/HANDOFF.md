@@ -41265,3 +41265,36 @@ Ainda lentos, só admin (não tocados hoje): `admin_precisa_de_voce` (270 chamad
 
 Forma recorrente do dia: **cast ou função na coluna do lado da tabela** (`id::text`, `lower(cidade)`) mata o índice em silêncio —
 o resultado sai certo, só que lendo 617 MB. Ao cruzar com `imoveis_leilao`, converta o OUTRO lado.
+
+## 05/12 — ONR Web Service: liberado o usuário no HML3, o login passou de "erro 50" a travar sem resposta (#578)
+
+**O que mudou:** em 04/12 16h46 a ONR respondeu no CS0968100 que liberou o usuário do convênio no ambiente de testes
+(acesso com certificado em hml3-ridigital.onr.org.br → Conveniados → Gestão de Usuários → Chave de Acesso). Desde
+então o `LoginClienteConvenio` (`hml3-ws.onr.org.br/logincliente.asmx`) **não responde**: 3 testes em 05/12 pelo
+`/registro-imovel` → "Testar conexão", o último esperando 55 s. Antes da liberação a mesma chamada voltava na hora com
+erro 50 "Usuário não encontrado".
+
+**O que foi descartado (medido, não suposto):**
+- Servidor fora do ar / bloqueio de rede: WSDL e um POST propositalmente inválido ao mesmo `.asmx` respondem na hora
+  (pg_net, sa-east-1); a função roda em `gru1` (log da Vercel: `region=gru1`).
+- Lentidão curta: `aeb7cd2a` subiu a espera do login de 30 para 55 s (`postSoap` ganhou `timeoutMs`) e o
+  `/api/onr-ws` para `maxDuration` 120 (código + `vercel.json`). Continuou estourando em 55 s.
+- Chave: o dono regravou `ONR_WS_CHAVE` na Vercel em 05/12 12:39 UTC (tinha espaço no fim) e fez redeploy. Não muda o
+  login — a chave só entra no Hash das chamadas seguintes, e `configOnr` já fazia trim desde 04/12. ID/e-mail/CPF são
+  de 23/11, e a ONR confirmou em 27/11 que as credenciais do WS "se mantêm iguais às geradas anteriormente".
+- `onr_ws_tokens` e `onr_ws_chamadas` continuam **vazias**: nenhum login jamais passou. (O login que falha não grava
+  em `onr_ws_chamadas` — só as chamadas autenticadas gravam. Para ver tentativa de login, use o log da Vercel:
+  `[onr-ws] teste: login recusado`.)
+
+**Leitura:** a ONR agora encontra o usuário e trava ao gerar os tokens — defeito do lado deles. E-mail enviado pelo dono
+no chamado em 05/12 10h20 BRT (resposta à mensagem de 04/12, cópia convenio@onr.org.br), pedindo que não encerrem e
+verifiquem a geração dos tokens. Sem credencial no texto.
+
+**Vigia:** a tarefa na nuvem `trig_01HTacbiGCATv9pEq83aNwWU` ("Resposta da ONR (chamado CS0968100)") passou a rodar
+**todos os dias** às 10h17 e 16h17 (era seg–sex), com o prompt atualizado para este estado: lê o Gmail a partir de
+05/12 13:20 UTC, avisa por push, deixa rascunho sem enviar e se desliga quando `onr_ws_tokens` tiver linha. Ela roda
+dentro da sessão persistente `session_01Ma4vcd9zC7a3N9VjEjBo9D` (a mesma do trabalho do WhatsApp de 04–05/12).
+
+**Pendências:** aberta a **#578** (dono, revisar 08/12). Fechadas a #170 (convênio ativado em 21/10) e a #514
+(credenciais na Vercel desde 23/11; acesso ao HML3 confirmado ativo em 27/11). A #568 (registro digital pelo WS)
+continua dependendo do login.
