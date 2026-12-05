@@ -41383,3 +41383,19 @@ Geofabrik, sem Overpass) — foi ele o carimbo de 25,6 mil lotes às 14h de 05/1
 entre uma rodada e outra, e hoje NENHUM espelho atendia: até o job rodar, esses lotes mostram "tentar novamente".
 **Conferir em 06/12:** a fila de 813 caiu? `select count(*) from imoveis_leilao where ativo and pontos_proximos is null and
 latitude is not null and coalesce(geocod_nivel,'')<>'cidade';` Espelho novo só entra depois de devolver farmácia em SP.
+
+### 05/12 (tarde) — ONR: a CS0968100 estava marcada "resolvida"; o dono rejeitou por e-mail (#578)
+
+A ONR não respondeu ao e-mail das 10h20. O que apareceu foi o aviso automático de 04/12 16h48: **"Solicitação
+Resolvida — CS0968100"**, que **encerra sozinho em 2 dias** (~06/12 16h48) se ninguém rejeitar. A resposta da manhã
+foi no fio da liberação, não no do aviso, e pode não ter reaberto nada — então o dono respondeu também ao aviso de
+resolvida (cc convenio@onr.org.br), rejeitando a solução e pedindo reabertura. Enviado e conferido em `in:sent`.
+
+**O portal `onrsuporte.service-now.com` NÃO é caminho:** o botão "Fazer login" do `/csm` vai direto para SSO Google e
+devolve `403 app_not_configured_for_user`; a tela local `/login.do` tem "Esqueceu a senha?", mas o pedido com o e-mail
+da Reimob não gerou e-mail nenhum — o dono não tem senha local ali (a conta existe só para receber notificação). Para
+falar com a ONR, **o canal é responder ao e-mail do chamado**. Não procure de novo usuário/senha do portal no Gmail:
+não há.
+
+Pendência #578 reagendada para **07/12**: a CS0968100 foi reaberta ou encerrada? Se encerrada, abrir chamado novo
+citando-a. A tarefa da nuvem segue lendo o Gmail 10h17/16h17.
