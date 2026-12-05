@@ -132,6 +132,13 @@ export default async function handler(req, res) {
     }
 
     // ── Partes 1..N: imóveis ──
+    // 05/12: com os lotes FORA do índice, nenhuma parte 1..N é anunciada — mas robôs seguiam pedindo as URLs antigas,
+    // e cada pedido custava ~18 s de banco (média de 375 chamadas; máx. 44 s), competindo com o app e estourando o
+    // AbortSignal (122 timeouts em 7 dias). Sem o flag, a parte não existe: 404 sem tocar no banco, cacheado na CDN.
+    if (!LOTES_NO_INDICE) {
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=86400');
+      return res.status(404).send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
+    }
     const n = Math.max(1, Math.min(200, Number(p) || 1));
     const linhas = await rpc('acervo_sitemap_parte', { p_offset: (n - 1) * POR_PARTE, p_limite: POR_PARTE });
     const urls = (Array.isArray(linhas) ? linhas : []).map((im) => {

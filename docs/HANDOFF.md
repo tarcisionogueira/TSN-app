@@ -41253,3 +41253,15 @@ o disco. Consultas de ms com cache quente passavam de 8 s frias. Conserto por í
 
 Ainda lentos, só admin (não tocados hoje): `admin_precisa_de_voce` (270 chamadas, média 2 s), `assertividade_ia_juridico`
 (6,5 s), `admin_marketing_buscas`; e `/api/sitemap-leiloes` (31 timeouts na Vercel).
+
+### 05/12 (cont.) — Timeouts do Admin e do sitemap (migração `20261205e`)
+
+| Leitura | Causa | Antes | Depois |
+|---|---|---|---|
+| `admin_precisa_de_voce` (270 chamadas) | `fonte_regressao_pendente` contava veículos expirados varrendo `veiculos_leilao` (índice de data só dos ativos) | 2,7 s + 0,7 s | regressão ~250 ms, `cliente_travou` 12 ms (índice `veiculos_leilao_data_leilao_fonte_idx`) |
+| `assertividade_ia_juridico` | `i.id::text = v.imovel_id` derrubava a PK → seq scan da `imoveis_leilao` | **21,6 s** frio | 16 ms (cast do lado do texto, com regex) |
+| `admin_marketing_buscas` | `lower(cidade)` sem índice, 10 cidades | ~230 ms/cidade frio | ~60 ms (`idx_imoveis_ativo_lower_cidade`) |
+| `/api/sitemap-leiloes?p=N` | robôs pedindo partes que o índice não anuncia mais (SITEMAP_LOTES desligado); `order by id offset` lia o heap de todos os ativos | média **18 s**, máx. 44 s; 122 timeouts/7 d | 404 sem banco; com o flag ligado, 0,3 s (`idx_imoveis_ativo_id_sitemap`) |
+
+Forma recorrente do dia: **cast ou função na coluna do lado da tabela** (`id::text`, `lower(cidade)`) mata o índice em silêncio —
+o resultado sai certo, só que lendo 617 MB. Ao cruzar com `imoveis_leilao`, converta o OUTRO lado.
