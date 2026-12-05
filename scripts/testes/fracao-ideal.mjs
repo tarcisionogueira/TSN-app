@@ -89,3 +89,19 @@ for (const d of ['tendo cada uma dessas unidades autônomas uma área útil de 5
   assert.equal(ehFracaoIdeal({ titulo: 'Apartamento com 50,90m²', descricao: d }), false, `#398: não devia barrar: ${d.slice(0, 50)}`);
 assert.equal(ehFracaoIdeal({ titulo: 'Terreno', descricao: 'fração ideal equivalente a 50% do imóvel rural' }), true, '#398: fatia sem contexto de condomínio continua barrando');
 console.log('ok — #398 fração ideal equivalente a');
+
+// 05/12 — formas de porcentagem no título que escapavam (títulos REAIS, todos ativos no acervo até hoje).
+for (const t of ['50% sobre Chácara c/ aprox. 3,5 ha - Distrito de Palmas', '66% - Fazenda c/ 331 hectares - Governador Valadares/MG',
+  '7,12% - Sítio c/ 45,22,00 ha - Formiga/MG', 'João Monlevade/MG - 2,2727% - Imóveis Coml./Residencial c/ 858,73m²',
+  '(50%) Imóvel Rural', '1/4 (25%) Imóvel com A.T. 544m²,A.C. 193m², Ilha da Figueira, Guaramirim/SC', '(5%) Barracão, A.T. 2.065m², Potirendaba/SP',
+  '25% de uma unidade autônoma, com endereço na Rua Calimério Guimarães', '50% de m terreno urbano constituido pelos lotes n 19',
+  '50% dos Direitos - Chácara 41,61ha - Santana do Araguaia/PA', 'FRAÇÃO DE 5% pertencente ao executado de UM LOTE DE TERRAS de 6,6720 hectares',
+  'Fazenda (penhora de 50%) - Bairro Guaru, Monteiro Lobato/SP', '6,25% PERTECENTE AO EXECUTADO IMÓVEL MAT. 6.534',
+  'APROX. 50.090 M2 DE ÁREA NA ZONA SUL. REPRESENTA 11,53% DO TODO', '[4.489] PARTE DE UMA GLEBA DE TERRAS DE 10.000 M² EM FAXINALZINHO/RS',
+  'Direitos do bem de 7.14% - Imóvel em Jandaia do Sul/PR', '50% DA ÁREA DE TERRAS E 50% DAS BENFEITORIAS DE UM TERRENO URBANO'])
+  assert.equal(ehFracaoIdeal({ titulo: t, descricao: '' }), true, `devia barrar: ${t}`);
+for (const t of ['Casa com 200m² e 2 Vagas em Barretos/SP | Jardim Anastácio | Sinal de 30% e Saldo em até 240x pelo Banco Inter',
+  'Apartamento 100% reformado em Santos/SP', 'Casa - 3 quartos - 120m² - Desconto de 45%', 'Terreno 360m² - Centro - Itu/SP',
+  'Imóvel com parte dos fundos em APP'])
+  assert.equal(ehFracaoIdeal({ titulo: t, descricao: '' }), false, `não devia barrar: ${t}`);
+console.log('ok — porcentagem do bem: formas novas (05/12)');

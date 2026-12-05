@@ -321,6 +321,24 @@ export const RE_PCT_DO_BEM_TITULO = /(?:^|[^\d,.])\d{1,2}(?:[.,]\d+)?\s*%\s*(?:\
 
 export const RE_FRACAO_NUMERICA_TITULO = /(?:^|[^\d/])\d{1,3}\s*\/\s*\d{1,3}\s*(?:\([^)]{0,20}\)\s*)?(?:avos\s+)?(?:d[oa]s?|de(?:\s+uma?)?|sobre\s+[oa])\s+(?:im[oó]vel|bem|pr[eé]dio|casa|apartamento|lote)(?![a-zà-ú])/i;
 
+// PORCENTAGEM DO BEM — AS FORMAS QUE ESCAPAVAM (05/12, pedido do dono). RE_PCT_DO_BEM_TITULO só aceitava
+// "N% do/de/sobre o <bem>". Passavam 31 fatias ATIVAS: "50% sobre Chácara" (sem artigo), "66% - Fazenda" e
+// "João Monlevade/MG - 2,2727% - Imóveis" (hífen), "(50%) Imóvel Rural" (parêntese), "25% de uma unidade
+// autônoma", "50% dos Direitos", "FRAÇÃO DE 5% pertencente ao executado", "Fazenda (penhora de 50%)",
+// "REPRESENTA 11,53% DO TODO", "PARTE DE UMA GLEBA", "Direitos do bem de 7.14%". Medido no acervo ativo antes de
+// aplicar: 31 barrados, todos fatia, 0 imóvel inteiro ("Sinal de 30% e saldo em 240x" segue passando). Só no
+// TÍTULO, pela mesma razão do RE_PCT_DO_BEM_TITULO. Espelho em fracao_ideal_barrada (20261205_fracao_pct_formas.sql).
+const BEM_FATIA = String.raw`(?:im[oó]ve(?:l|is)|bem|pr[eé]dio|casa|apartamento|lote|terreno|terras?|gleba|fazenda|s[íi]tio|ch[áa]cara|sala|loja|galp|barrac|[áa]rea|propriedade|unidade|quinh|vaga|garagem|sorte|direitos)`;
+const PCT_FATIA = String.raw`\d{1,2}(?:[.,]\d+)?\s*%`;
+export const RE_FATIA_TITULO = [
+  new RegExp(String.raw`(?:^|[^\d,.])${PCT_FATIA}\s*(?:\([^)]{0,20}\)\s*)?(?:(?:d[oa]s?|de(?:\s+(?:uma?|m))?|sobre(?:\s+(?:uma?|[oa]))?)\s+|[-–:]\s*)${BEM_FATIA}`, 'i'),
+  new RegExp(String.raw`\(\s*${PCT_FATIA}\s*\)\s*${BEM_FATIA}`, 'i'),
+  new RegExp(String.raw`(?:fra[çc][ãa]o|penhora)\s+de\s+${PCT_FATIA}`, 'i'),
+  new RegExp(String.raw`${PCT_FATIA}\s+(?:do\s+todo|pert[a-zà-ú]+)`, 'i'),
+  new RegExp(String.raw`(?<![a-zà-ú])parte\s+de\s+uma?\s+${BEM_FATIA}`, 'i'),
+  /direitos\s+do\s+bem\s+de\s+\d/i,
+];
+
 // v4 (08/10, espelho de 20261008_fracao_ideal_clausulas_v4.sql). Com a DESCRIÇÃO COMPLETA da ZUK/MEGA,
 // o gatilho derrubou 82 unidades inteiras: a matrícula de todo apartamento cita "fração ideal do terreno"
 // e a régua só conhecia 3 formas. Medido no acervo: 76 liberados (revisados 1 a 1), 0 ativo passa a barrar.
@@ -351,7 +369,8 @@ const RE_CONTEXTO_UNIDADE = /(condom[íi]nio|[áa]rea\s+privativa|[áa]rea\s+[ú
 export function ehFracaoIdeal(imovel) {
   const titulo = imovel?.titulo || '';
   // Menção no TÍTULO nunca é descritiva: é o que está à venda. Barra sempre.
-  if (RE_FRACAO_IDEAL.test(titulo) || RE_FRACAO_NUMERICA_TITULO.test(titulo) || RE_PCT_DO_BEM_TITULO.test(titulo)) return true;
+  if (RE_FRACAO_IDEAL.test(titulo) || RE_FRACAO_NUMERICA_TITULO.test(titulo) || RE_PCT_DO_BEM_TITULO.test(titulo)
+      || RE_FATIA_TITULO.some((re) => re.test(titulo))) return true;
   const txt = `${titulo} ${imovel?.descricao || ''}`.replace(RE_PARTE_IDEAL_M2, ' fração ideal do terreno ').replace(RE_FIDC, ' ').replace(RE_RESPECTIVA, ' fração ideal do terreno ')
     .replace(/fra[çc](ões|oes)\s+ideais\s+(de\s+)?([0-9])/gi, 'fração ideal de $3'); // "com as frações ideais de 44,39m², 1,53m² … do terreno" (apto + vagas)
   // Os dois erros não custam o mesmo: deixar entrar uma fatia gera um relatório que projeta
