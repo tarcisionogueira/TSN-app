@@ -70,8 +70,10 @@ const INV_OBJETIVOS = [
   ['uso_proprio', '🔑 Comprar para uso'],
   ['incorporacao', '🏗️ Comprar para incorporar'],
 ];
+// Valor disponível para operar em leilão (05/12). `ate_150k` fica só para quem já tinha (não some do select).
 const INV_FAIXAS = [
-  ['ate_150k', 'Até R$ 150 mil'],
+  ['ate_50k', 'Até R$ 50 mil'],
+  ['50_150k', 'R$ 50 a 150 mil'],
   ['150_400k', 'R$ 150 a 400 mil'],
   ['400k_1mi', 'R$ 400 mil a 1 milhão'],
   ['acima_1mi', 'Acima de R$ 1 milhão'],
@@ -85,6 +87,14 @@ const INV_CONSORCIO = [
   ['tem', 'Já tenho consórcio'],
   ['quero', 'Tenho interesse em consórcio'],
   ['nao', 'Não'],
+];
+const INV_PRAZO_LANCE = [
+  ['30d', 'Nos próximos 30 dias'], ['3m', 'Em até 3 meses'], ['6m', 'Em até 6 meses'],
+  ['estudando', 'Ainda estou estudando'], ['ja_opero', 'Já dou lances com frequência'],
+];
+const INV_PREOCUPACOES = [
+  ['dividas_documentacao', 'Dívidas e documentação'], ['ocupado', 'Imóvel ocupado'], ['perder_dinheiro', 'Perder dinheiro'],
+  ['calcular_lucro', 'Calcular se vale a pena'], ['tempo', 'Falta de tempo'], ['nenhuma', 'Nenhuma — já opero com segurança'],
 ];
 const INV_EXPERIENCIA = [
   ['primeira', 'Primeira vez'],
@@ -112,7 +122,7 @@ function PerfilInvestidorCard({ userId, isMobile, readOnly = false }) {
   useEffect(() => {
     if (!userId) return;
     supabase.from('perfis')
-      .select('perfil_investidor, faixa_capital, forma_pagamento, consorcio_interesse, experiencia_leilao, interesse_veiculos, veiculo_tipos, veiculo_faixa_fipe, cidades_interesse')
+      .select('perfil_investidor, faixa_capital, forma_pagamento, consorcio_interesse, experiencia_leilao, primeiro_lance_prazo, preocupacoes, interesse_veiculos, veiculo_tipos, veiculo_faixa_fipe, cidades_interesse')
       .eq('id', userId).single()
       .then(({ data, error }) => {
         // Leitura falhou: o card fica escondido. Mostrá-lo vazio faria o salvar gravar null nos outros campos.
@@ -124,6 +134,8 @@ function PerfilInvestidorCard({ userId, isMobile, readOnly = false }) {
           forma_pagamento: data?.forma_pagamento || '',
           consorcio_interesse: data?.consorcio_interesse || '',
           experiencia_leilao: data?.experiencia_leilao || '',
+          primeiro_lance_prazo: data?.primeiro_lance_prazo || '',
+          preocupacoes: Array.isArray(data?.preocupacoes) ? data.preocupacoes : [],
           interesse_veiculos: data?.interesse_veiculos || '',
           veiculo_tipos: Array.isArray(data?.veiculo_tipos) ? data.veiculo_tipos : [],
           veiculo_faixa_fipe: data?.veiculo_faixa_fipe || '',
@@ -149,6 +161,8 @@ function PerfilInvestidorCard({ userId, isMobile, readOnly = false }) {
       forma_pagamento: f.forma_pagamento || null,
       consorcio_interesse: f.consorcio_interesse || null,
       experiencia_leilao: f.experiencia_leilao || null,
+      primeiro_lance_prazo: f.primeiro_lance_prazo || null,
+      preocupacoes: f.preocupacoes.length ? f.preocupacoes : null,
       interesse_veiculos: f.interesse_veiculos || null,
       veiculo_tipos: f.interesse_veiculos === 'sim' && f.veiculo_tipos.length ? f.veiculo_tipos : null,
       veiculo_faixa_fipe: f.interesse_veiculos === 'sim' ? (f.veiculo_faixa_fipe || null) : null,
@@ -167,6 +181,8 @@ function PerfilInvestidorCard({ userId, isMobile, readOnly = false }) {
       <label style={lbl}>{label}</label>
       <select value={f[campo]} onChange={e => set(campo, e.target.value)} style={selStyle}>
         <option value="">Selecione…</option>
+        {/* Valor antigo fora da lista atual (ex.: faixa "até R$ 150 mil") continua aparecendo, senão o select mostraria vazio. */}
+        {f[campo] && !opts.some(([v]) => v === f[campo]) && <option value={f[campo]}>{campo === 'faixa_capital' && f[campo] === 'ate_150k' ? 'Até R$ 150 mil' : f[campo]}</option>}
         {opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
       </select>
     </div>
@@ -188,6 +204,23 @@ function PerfilInvestidorCard({ userId, isMobile, readOnly = false }) {
         <Campo label="Forma de pagamento" campo="forma_pagamento" opts={INV_PAGAMENTO} />
         <Campo label="Consórcio" campo="consorcio_interesse" opts={INV_CONSORCIO} />
         <Campo label="Experiência com leilão" campo="experiencia_leilao" opts={INV_EXPERIENCIA} />
+        <Campo label="Primeiro lance" campo="primeiro_lance_prazo" opts={INV_PRAZO_LANCE} />
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={lbl}>O que mais te preocupa no leilão</label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {INV_PREOCUPACOES.map(([v, t]) => {
+              const on = f.preocupacoes.includes(v);
+              const prox = on ? f.preocupacoes.filter(x => x !== v) : (v === 'nenhuma' ? ['nenhuma'] : [...f.preocupacoes.filter(x => x !== 'nenhuma'), v]);
+              return (
+                <button key={v} type="button" onClick={() => set('preocupacoes', prox)}
+                  style={{ padding: '7px 12px', borderRadius: 20, fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
+                    border: on ? '1.5px solid #0D63DB' : '1px solid #e2e8f0', background: on ? '#eff6ff' : 'white', color: on ? '#0D63DB' : '#475569' }}>
+                  {t}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <Campo label="Leilão de veículos" campo="interesse_veiculos" opts={INV_VEICULOS} />
         {f.interesse_veiculos === 'sim' && <Campo label="Valor médio de FIPE" campo="veiculo_faixa_fipe" opts={INV_FAIXA_FIPE} />}
         {f.interesse_veiculos === 'sim' && (

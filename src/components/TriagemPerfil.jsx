@@ -12,8 +12,11 @@ const PERFIS = [
   ['uso_proprio', '🔑 Comprar para uso', 'Para morar ou usar no meu negócio, foco em economia e adequação.'],
   ['incorporacao', '🏗️ Comprar para incorporar', 'Terreno/imóvel para construir e vender, foco em potencial construtivo.'],
 ];
+// Valor DISPONÍVEL PARA OPERAR EM LEILÃO, não patrimônio (dono, 05/12). `ate_150k` (faixa antiga, 59% das
+// respostas) saiu da lista: quem tem esse valor gravado volta a ver a pergunta para escolher entre as duas novas.
 const FAIXAS = [
-  ['ate_150k', 'Até R$ 150 mil'],
+  ['ate_50k', 'Até R$ 50 mil'],
+  ['50_150k', 'R$ 50 a 150 mil'],
   ['150_400k', 'R$ 150 a 400 mil'],
   ['400k_1mi', 'R$ 400 mil a 1 milhão'],
   ['acima_1mi', 'Acima de R$ 1 milhão'],
@@ -27,6 +30,23 @@ const CONSORCIO = [
   ['tem', 'Já tenho consórcio'],
   ['quero', 'Tenho interesse em consórcio'],
   ['nao', 'Não'],
+];
+// 05/12 (dono): a que mais prevê compra. `ja_opero` = resposta adequada ao especialista que usa o sistema.
+const PRAZO_LANCE = [
+  ['30d', 'Nos próximos 30 dias'],
+  ['3m', 'Em até 3 meses'],
+  ['6m', 'Em até 6 meses'],
+  ['estudando', 'Ainda estou estudando o assunto'],
+  ['ja_opero', 'Já dou lances com frequência'],
+];
+// 05/12 (dono): base da biblioteca de objeções da IA. `nenhuma` é exclusiva — é a resposta de quem já opera.
+const PREOCUPACOES = [
+  ['dividas_documentacao', 'Dívidas e documentação do imóvel'],
+  ['ocupado', 'Imóvel ocupado e desocupação'],
+  ['perder_dinheiro', 'Perder dinheiro na operação'],
+  ['calcular_lucro', 'Não saber calcular se vale a pena'],
+  ['tempo', 'Falta de tempo para acompanhar'],
+  ['nenhuma', 'Nenhuma delas — já opero com segurança'],
 ];
 const EXPERIENCIA = [
   ['primeira', 'Primeira vez'],
@@ -56,6 +76,9 @@ const FAIXAS_FIPE = [
 ];
 const semVeiculo = (f) => f.interesse_veiculos !== 'sim';
 // Campo de múltipla escolha conta como respondido com 1+ item.
+const CAMPOS_LISTA = ['veiculo_tipos', 'preocupacoes'];
+// Faixa antiga que a triagem volta a perguntar (para refinar): conta como NÃO respondida.
+const VALOR_LEGADO = { faixa_capital: 'ate_150k' };
 const preenchido = (v) => (Array.isArray(v) ? v.length > 0 : !!v);
 
 const ROLES_CLIENTE = ['explorador', 'top2', 'top2_anual', 'assessorado', 'assessorado_anual', 'clube', 'clube_anual'];
@@ -63,10 +86,12 @@ const ROLES_CLIENTE = ['explorador', 'top2', 'top2_anual', 'assessorado', 'asses
 // Uma pergunta por vez (o cliente se assustava com a lista inteira de uma vez).
 const STEPS = [
   { titulo: 'Qual seu objetivo principal ao arrematar?', campo: 'perfil_investidor', opts: PERFIS },
-  { titulo: 'Faixa de capital para arrematar',           campo: 'faixa_capital',      opts: FAIXAS },
+  { titulo: 'Quanto você tem disponível para operar em leilão?', campo: 'faixa_capital', opts: FAIXAS },
+  { titulo: 'Quando pretende dar o primeiro lance?',      campo: 'primeiro_lance_prazo', opts: PRAZO_LANCE },
   { titulo: 'Forma de pagamento pretendida',             campo: 'forma_pagamento',    opts: PAGAMENTO },
   { titulo: 'Consórcio (nós te conectamos a um parceiro)', campo: 'consorcio_interesse', opts: CONSORCIO },
   { titulo: 'Sua experiência com leilão',                campo: 'experiencia_leilao', opts: EXPERIENCIA },
+  { titulo: 'O que mais te preocupa no leilão? (pode marcar mais de um)', campo: 'preocupacoes', opts: PREOCUPACOES, multiplo: true, exclusivo: 'nenhuma' },
   { titulo: 'Tem interesse em leilão de veículos?',      campo: 'interesse_veiculos', opts: VEICULOS },
   { titulo: 'Que tipo de veículo? (pode marcar mais de um)', campo: 'veiculo_tipos', opts: TIPOS_VEICULO, multiplo: true, pular: semVeiculo },
   { titulo: 'Valor médio de FIPE do veículo que você procura', campo: 'veiculo_faixa_fipe', opts: FAIXAS_FIPE, pular: semVeiculo },
@@ -89,7 +114,7 @@ export default function TriagemPerfil({ userId, forcar = false, onSalvo }) {
   const [mostrar, setMostrar] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [step, setStep] = useState(0);
-  const [f, setF] = useState(Object.fromEntries(CAMPOS.map(c => [c, c === 'veiculo_tipos' ? [] : ''])));
+  const [f, setF] = useState(Object.fromEntries(CAMPOS.map(c => [c, CAMPOS_LISTA.includes(c) ? [] : ''])));
   // Quem respondeu a triagem antes de 23/10 vê SÓ o que falta (as perguntas de veículo), não tudo de novo.
   const [pendentes, setPendentes] = useState(CAMPOS);
 
@@ -101,14 +126,14 @@ export default function TriagemPerfil({ userId, forcar = false, onSalvo }) {
         if (error) console.warn('[triagem] leitura do perfil falhou:', error.message);
         if (!vivo || !data) return;
         // Tipos e faixa só faltam para quem disse 'sim' (ou ainda não respondeu o interesse).
-        const faltam = CAMPOS.filter(c => !preenchido(data[c])
+        const faltam = CAMPOS.filter(c => (!preenchido(data[c]) || VALOR_LEGADO[c] === data[c])
           && !(SO_COM_INTERESSE.includes(c) && data.interesse_veiculos === 'nao'));
         if (forcar && !faltam.length) faltam.push(...CAMPOS_VEICULO);
         // Só cliente e só quem ainda tem pergunta SEM resposta. Reaparece a cada acesso
         // enquanto faltar alguma (mesmo que tenha fechado antes);
         // o "fechar" (X) só dispensa na SESSÃO atual (sessionStorage).
         if ((forcar || ROLES_CLIENTE.includes(data.role)) && faltam.length) {
-          setF(Object.fromEntries(CAMPOS.map(c => [c, data[c] || (c === 'veiculo_tipos' ? [] : '')])));
+          setF(Object.fromEntries(CAMPOS.map(c => [c, VALOR_LEGADO[c] === data[c] ? '' : (data[c] || (CAMPOS_LISTA.includes(c) ? [] : ''))])));
           setPendentes(faltam);
           try { if (!forcar && sessionStorage.getItem('tsn_triagem_dispensada')) return; } catch { /* ignore */ }
           setMostrar(true);
@@ -154,7 +179,16 @@ export default function TriagemPerfil({ userId, forcar = false, onSalvo }) {
   // Ao escolher uma opção, marca e AVANÇA sozinho (fluxo pergunta-a-pergunta).
   const escolher = (campo, v) => {
     // Múltipla escolha: marca/desmarca e espera o "Próxima" (não dá para adivinhar quando acabou).
-    if (passo.multiplo) { setF(p => { const a = p[campo] || []; return { ...p, [campo]: a.includes(v) ? a.filter(x => x !== v) : [...a, v] }; }); return; }
+    // `exclusivo` (ex.: "nenhuma"): marcá-lo limpa as outras, e marcar outra limpa ele.
+    if (passo.multiplo) {
+      setF(p => {
+        const a = p[campo] || [];
+        if (a.includes(v)) return { ...p, [campo]: a.filter(x => x !== v) };
+        if (passo.exclusivo && v === passo.exclusivo) return { ...p, [campo]: [v] };
+        return { ...p, [campo]: [...a.filter(x => x !== passo.exclusivo), v] };
+      });
+      return;
+    }
     set(campo, v); setTimeout(avancar, 160);
   };
 
