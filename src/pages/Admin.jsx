@@ -20,6 +20,7 @@ import { imprimirHtml } from '../components/pdfImprimir';
 import { tituloProduto, termoDoProduto } from '../utils/termos';
 import { TERMO_PARCEIRO, TERMO_PARCEIRO_PREAMBULO } from '../components/ConviteParceiro';
 import { TERMO_JURIDICO, TERMO_JURIDICO_PREAMBULO } from '../components/TermoJuridico';
+import CarteirasSplitAdmin from '../components/CarteirasSplitAdmin'; // 05/12: split Asaas do parceiro
 import NotasFiscaisSaqueAdmin from '../components/NotasFiscaisSaqueAdmin'; // 16/10: nota em todo saque
 import PagamentosConferenciaAdmin from '../components/PagamentosConferenciaAdmin'; // 20/10: #231/#232
 import CarteiraPropostas from '../components/CarteiraPropostas'; // 14/10: lotes sem lance para proposta
@@ -8068,6 +8069,7 @@ function FinanceiroHub() {
     { key: 'cartorio',        label: '🏛️ Cartório' },
     { key: 'saques',          label: '💸 Saques da equipe' },
     { key: 'notas',           label: '📑 Notas fiscais de saque' },
+    { key: 'split',           label: '🔀 Carteiras Asaas (split)' },
     { key: 'conferencia',     label: '⚖️ Pagamentos a conferir' },
     { key: 'chargebacks',     label: '⚠️ Chargebacks' },
   ];
@@ -8109,6 +8111,7 @@ function FinanceiroHub() {
       {sub === 'cartorio'        && <ServicosCartorio ehEquipe ehAdmin />}
       {sub === 'saques'          && <PrestacaoContasTab />}
       {sub === 'notas'           && <NotasFiscaisSaqueAdmin />}
+      {sub === 'split'           && <CarteirasSplitAdmin />}
       {sub === 'conferencia'     && <PagamentosConferenciaAdmin />}
       {sub === 'chargebacks'     && <AdminChargebacks />}
     </div>
