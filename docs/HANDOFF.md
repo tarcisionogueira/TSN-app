@@ -6,6 +6,22 @@
 
 
 
+## 05/12 — PARCEIROS (SPLIT ASAAS, TERMO v15), #534 FONTES DESLIGADAS, FRAÇÃO IDEAL, LACUNA DE CAPTAÇÃO (#410)
+
+**Parceiros / pagamentos:**
+- Admin → Financeiro → **Carteiras Asaas (split)** (`src/components/CarteirasSplitAdmin.jsx`, RPCs `admin_parceiro_split_listar/_salvar`). Parceiro com carteira ativa recebe a comissão da indicação DIRETA na compensação (teto R$ 2.500/mês segue); sem carteira, saque no dia 10 com NF. Campo do **link de afiliado Asaas** (`app_config.asaas_link_afiliado`).
+- Base da comissão = **valor LÍQUIDO** (bruto − tarifa PADRÃO do meio): regra `comissao.liquido_tarifa_padrao`, `liquido_padrao_asaas()`, `compra_registrar_liquido()` (webhook). O bônus de afiliado (desconto de tarifa) fica com a empresa. Split com valor fixo (`fixedValue`/`totalFixedValue`).
+- Telas de saque (Comissões, Perfil, Minha Rede) com `AvisoSplitAsaas`. Termo do parceiro `v15-2026-12`: cursos 30% sobre o líquido, sem citar gateway. Termos de uso v3.5 (saque mensal dia 10).
+- **Aguardando o dono:** link de afiliado, conferir tabela de tarifas, walletId do Romualdo, teste no sandbox.
+
+**#534 (lote vivo desligado como sumiu_da_fonte):** FRAZAO era HTTP 429 → espera/pausa, leilão incompleto vira `coletaParcial` (0540649); 112 religados com prova. Amostradas na fonte as outras 7 (SUPERBID, COMPREI, BALDISSERA, LJUD, TURANI, JE, LEILOESONLINEMS): **nenhum vivo desligado errado**. Armadilhas: Baldissera `lote.status="Aberto"` em leilão retirado da listagem (dado velho); Comprei relista o mesmo `idBem` com id novo. **Conferir a rodada FRAZAO de 06/12 10h UTC e fechar a #534.**
+
+**Fração ideal (39c0bca):** formas de % no título que escapavam ("50% sobre Chácara", "66% - Fazenda", "(50%) Imóvel", "25% de uma unidade", "FRAÇÃO DE 5%", "penhora de 50%", "do todo", "PARTE DE UMA GLEBA"). JS `RE_FATIA_TITULO` + espelho SQL por âncora (`20261205_fracao_pct_formas.sql`); 31 ativos desligados (`fracao_ideal`), 0 imóvel inteiro, nenhum com relatório.
+
+**#410 lacuna de captação:** Sublime 22→63, Pecini 73→105 (consertos de 02/12 ok). Veículos com `urlCandidata` (Leilão Brasil, Luthero etc.) mediam o catálogo inteiro — motor de veículos agora grava `candidatos` (48d4572). **Freitas:** lote "EM LOTEAMENTO" mostra Lance Mínimo "-" até abrir lances; recusa "sem valor" voltava em 10 dias fixos (depois do leilão). `diasReleituraTemporaria` = metade do caminho até a data (bd971b8); recusas do Freitas encurtadas. **Conferir ~10/12.**
+
+**P0 do dono em aberto:** Caixa (#541) congelada desde 28/11 (16.528 ativos envelhecendo) — baixar os CSVs à mão para o runner de casa importar.
+
 ## 04/12 (noite) — CAIXA PESSOAL PELO INBOX DO RESEND: RASCUNHOS, ANEXOS DO BIDPRO, RESPONDER A TODOS (640f0ae4 → c1d50366, 711325bc)
 
 **Por quê:** o dono quer fazer tudo da caixa tarcisio@bidprobrasil.com.br pelo PWA, sem abrir o Resend. A chave fica só no servidor.
