@@ -223,7 +223,10 @@ async function main() {
           if (!DRYRUN) {
             const vazio = classificarVazio(r);
             await registrarSaude(supabase, `${tenant.fonte}_VEICULOS`, r.rows, cfg.chave, {
-              ok: r.fetchOk && (r.rows.length > 0 || !!vazio), enumerados: r.enumerados, semCota: r.cota > 0, vazio: !!vazio,
+              // `candidatos` (05/12, #410): em fonte com `urlCandidata` a lista traz o catálogo INTEIRO (Leilão Brasil:
+              // 275 na home, ~50 veículos) e fonte_captacao_lacuna acusava "45 de 275 = 16%" — media o catálogo e
+              // reportava como lacuna de veículos (forma nº 10). Os imóveis (motor/runner.mjs) já mandavam.
+              ok: r.fetchOk && (r.rows.length > 0 || !!vazio), enumerados: r.enumerados, candidatos: r.candidatos, semCota: r.cota > 0, vazio: !!vazio,
               motivo: r.bloqueio ? `não gravado: ${r.bloqueio}` : !r.fetchOk ? `catálogo de veículos não abriu${r.via ? ` (via ${r.via})` : ''}` : (vazio || (r.enumerados && !r.rows.length ? `${r.enumerados} enumerados e nenhum gravado (${r.porque || 'sem motivo registrado'})`.slice(0, 300) : '')),
             });
           }
