@@ -11,7 +11,7 @@
  *                         HOMIO_WEBHOOK_SECRET no cabeçalho `x-webhook-secret`
  */
 import { enviarEmail } from './_email.js';
-import { tokenAtivacao, corpoAvisoHomio } from './_homio.js';
+import { tokenAtivacao, corpoAvisoHomio, textoAtivacao } from './_homio.js';
 
 export const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 export const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -67,8 +67,9 @@ export async function enviarEmailAtivacao(lead) {
   }
   const primeiro = String(lead.nome || '').split(' ')[0];
   const saudacao = primeiro ? `Olá, ${primeiro}!` : 'Olá!';
+  const { assunto, abertura } = textoAtivacao(lead.campanha);
   const paragrafos = [
-    'Sua inscrição no lançamento está confirmada, e com ela você ganhou uma conta Explorador na BidPro Brasil, sem custo.',
+    abertura,
     'Para entrar, é só ativar a conta e criar a sua senha pelo botão abaixo. O link vale por 30 dias.',
     'Na plataforma você encontra imóveis e veículos de leilão do Brasil inteiro, com os editais organizados e o mapa de cada lote.',
     'Se não foi você que se inscreveu, pode ignorar este e-mail: nenhuma conta é acessada sem este link.',
@@ -77,7 +78,7 @@ export async function enviarEmailAtivacao(lead) {
   try {
     r = await enviarEmail({
       to: lead.email,
-      subject: 'Ative sua conta na BidPro Brasil',
+      subject: assunto,
       html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#0f172a;font-size:14px;line-height:1.7">
         <p>${esc(saudacao)}</p>
         ${paragrafos.slice(0, 2).map((p) => `<p>${esc(p)}</p>`).join('')}
