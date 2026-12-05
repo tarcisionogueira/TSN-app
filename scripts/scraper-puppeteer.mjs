@@ -3710,13 +3710,27 @@ async function scraperFrazao(browser) {
     // DIAGNÓSTICO (05/12, #534): 98 de 124 lotes do leilão 3792 (Itaú) saíram como sumiu_da_fonte com o lote
     // "Liberado para Lance" no site. Registra por leilão quantos cards vieram e, no mapeamento, por que caíram.
     const leilaoDe = new Map(); // lote id → id do leilão
+    const leiloesIncompletos = []; // leilão que veio vazio ou abaixo do total → trava a limpeza (coletaParcial)
+    let n429Frazao = 0;
     const lidoPorLeilao = new Map(); // id do leilão → { total, vistos, unicos }
     const urls = ['/', ...auctions].slice(0, 60);
     for (const u of urls) {
       try {
         let total = null, vistos = 0;
         for (let pag = 1; pag <= 10; pag++) {
-          if (u !== '/' || pag > 1) await page.goto(`https://www.frazaoleiloes.com.br${u}${pag > 1 ? `?pagina=${pag}` : ''}`, { waitUntil: 'networkidle2', timeout: 45000 });
+          if (u !== '/' || pag > 1) {
+            // 429 (05/12, #534): o site limita requisições; depois do 1º leilão grande TODOS os demais vinham
+            // vazios e a rodada saía "ok (211)" — a limpeza desligava os lotes dos leilões não lidos.
+            const alvoUrl = `https://www.frazaoleiloes.com.br${u}${pag > 1 ? `?pagina=${pag}` : ''}`;
+            for (let tent = 0; tent < 4; tent++) {
+              const resp = await page.goto(alvoUrl, { waitUntil: 'networkidle2', timeout: 45000 });
+              if (resp?.status() !== 429) break;
+              n429Frazao++;
+              const espera = 20000 * (tent + 1);
+              console.log(`    Frazão ${u.split('/')[2] || u}: HTTP 429 — aguardando ${espera / 1000}s (tentativa ${tent + 1})`);
+              await new Promise(r => setTimeout(r, espera));
+            }
+          }
           if (u !== '/') await page.waitForSelector('a.visualizar_lote[data-lote-id]', { timeout: 15000 }).catch(() => {});
           const ev = u === '/' ? {} : await page.evaluate(() => {
             const t = document.body.innerText.replace(/\s+/g, ' ');
@@ -3737,8 +3751,12 @@ async function scraperFrazao(browser) {
         }
         if (total && vistos < total) console.log(`    Frazão ${u.split('/')[2]}: ${vistos} de ${total} lotes lidos`);
         if (u !== '/') lidoPorLeilao.set(u.split('/')[2], { total, vistos });
-        await new Promise(r => setTimeout(r, 300));
-      } catch (e) { console.log(`    Frazão ${u}: falhou (${String(e?.message || e).slice(0, 80)}) — pulado`); }
+        if (u !== '/' && (!vistos || (total && vistos < total))) leiloesIncompletos.push(`${u.split('/')[2]}:${vistos}/${total ?? '?'}`);
+        await new Promise(r => setTimeout(r, 2500));
+      } catch (e) {
+        console.log(`    Frazão ${u}: falhou (${String(e?.message || e).slice(0, 80)}) — pulado`);
+        if (u !== '/') leiloesIncompletos.push(`${u.split('/')[2]}:erro`);
+      }
     }
 
     const caiu = new Map(); // id do leilão → { sem_preco, nao_imovel, ex }
@@ -3790,6 +3808,12 @@ async function scraperFrazao(browser) {
         forma_pagamento: 'a_vista',
       };
     }).filter(Boolean);
+    // Leilão sem lote nenhum no site também cai aqui (vistos 0, total nulo) — custo: a limpeza da Frazão
+    // espera a próxima rodada completa. O inverso (desligar lote à venda) é o que o cliente vê.
+    if (leiloesIncompletos.length) {
+      imoveis.coletaParcial = `FRAZAO: listagem incompleta — ${leiloesIncompletos.length} de ${lidoPorLeilao.size} leilões vazios ou abaixo do total (${n429Frazao}× 429): ${leiloesIncompletos.slice(0, 12).join(', ')}`;
+      console.log(`    ⚠️ ${imoveis.coletaParcial}`);
+    }
     console.log(`    Frazão: ${imoveis.length} imóveis mapeados`);
     for (const [k, l] of lidoPorLeilao) {
       const unicos = [...leilaoDe.values()].filter(v => v === k).length;
@@ -3803,7 +3827,14 @@ async function scraperFrazao(browser) {
     let enr = 0, errDet = 0;
     for (const im of imoveis.slice(0, 400)) {
       const d = await detalheFrazao(page, im.link_edital);
-      if (d?.erro) { if (!errDet) console.log(`    Frazão detalhe falhou (${im.fonte_id}): ${d.erro}`); errDet++; continue; }
+      if (d?.erro) {
+        if (!errDet) console.log(`    Frazão detalhe falhou (${im.fonte_id}): ${d.erro}`);
+        errDet++;
+        // 429 no detalhe: insistir só prolonga o bloqueio (e a próxima listagem herda). O detalhe é
+        // enriquecimento — para aqui; os lotes seguem gravados com o que a listagem trouxe.
+        if (/429/.test(d.erro)) { console.log(`    Frazão: detalhe interrompido no 1º 429 (${enr} enriquecidos antes)`); break; }
+        continue;
+      }
       if (d) {
         const area = numeroArea(d.areaTxt);
         if (area > 0) im.area_m2 = area;
@@ -3813,7 +3844,7 @@ async function scraperFrazao(browser) {
         if (av > 0) im.valor_avaliacao = av;
         enr++;
       }
-      await new Promise(r => setTimeout(r, 180));
+      await new Promise(r => setTimeout(r, 1200));
     }
     console.log(`    Frazão: ${enr}/${imoveis.length} enriquecidos (área/ocupação/matrícula)${errDet ? ` · ${errDet} detalhe(s) falharam` : ''}`);
     return imoveis;
