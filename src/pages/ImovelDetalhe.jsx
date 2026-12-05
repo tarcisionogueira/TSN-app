@@ -1663,7 +1663,7 @@ export default function ImovelDetalhe() {
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 12, padding: '10px 12px', borderRadius: 10,
                   background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 13, lineHeight: 1.45 }}>
                   <strong style={{ whiteSpace: 'nowrap' }}>⚠ Lote com {imovel.qtdImoveis} imóveis</strong>
-                  <span>O lance mínimo é pelo conjunto. Veja na descrição o que é cada imóvel, a área e a matrícula de cada um.</span>
+                  <span>O lance mínimo é pelo conjunto. Veja na descrição o que é cada imóvel, a área e a matrícula de cada um. O relatório automático avalia um imóvel por vez; para este lote, fale com a equipe.</span>
                 </div>
               )}
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>

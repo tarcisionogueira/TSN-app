@@ -41345,5 +41345,11 @@ O parser pega o 1º tipo/cidade/área; **nenhum coletor conhecia "lote com vári
 - Migração em 3 etapas (h/i/j): a 1ª, numa transação só, deu **deadlock** com uma leitura da ficha (ALTER na tabela × leitura
   da view). Para mexer em `imoveis_leilao` + view: etapas separadas e `lock_timeout` curto.
 
-**Ainda aberto:** o BidScore e o relatório de mercado continuam tratando o lote como um imóvel (R$ 4 mi × casas de 530 m²).
-O próximo passo é o gerador de mercado ler `qtd_imoveis > 1` e não comparar preço/m² de um imóvel só.
+**Relatório de mercado nesses lotes: NÃO GERA, NÃO COBRA (decisão do dono, mesma tarde).**
+- `api/gerar-analise.js`: 422 `motivo: 'varios_imoveis'` quando `qtd_imoveis > 1`, antes da cota. As exceções são as
+  mesmas da matrícula (em nome de cliente e pós-arremate). Se a leitura da coluna falhar, não bloqueia (registra e segue).
+- `Analise.jsx`: confere antes de gastar, registra `recusado: lote com varios imoveis` e mostra aviso com link para a equipe.
+  A ficha do lote diz o mesmo no selo.
+- `cliente_travou()` (migração 20261205k) ignora esse motivo: é recusa por desenho, como cota/plano.
+- O BidScore NÃO usa área nem R$/m² (perfil por tipo/modalidade + financeiro determinístico): ficou como está.
+- Suporte completo (avaliar cada imóvel na sua cidade e somar) é ideia, não pendência.

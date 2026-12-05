@@ -160,3 +160,39 @@ export function corpoAvisoHomio(evento, lead, linkAtivacao = null) {
     inscrito_em: lead?.recebido_em || null,
   };
 }
+
+/**
+ * SINCRONIA HOMIO → BIDPRO (05/12, dono: "todo lead cadastrado tem que vir para o BidPro").
+ * Recebe os contatos lidos da API da Homio e decide quem entra AGORA, respeitando o `limite` (o teto
+ * diário do e-mail: cada conta nova manda uma ativação). Fica de fora: sem e-mail ou sem telefone (o
+ * /api/homio-lead recusaria), e-mail já visto em `homio_leads` (qualquer campanha) e contato com a tag
+ * `criou_conta_bidpro` (o fluxo da Homio já registrou a conta). Mais recente primeiro: lead quente
+ * vale mais que o de dois meses. Contato com menos de `diasNovo` dias é lead do lançamento CORRENTE
+ * (texto de sempre); o resto é retroativo (texto "você ganhou uma conta", ver `textoAtivacao`).
+ */
+export function escolherParaSincronia(contatos, jaVistos, { limite, agora = Date.now(), diasNovo = 7, campanhaRetro = 'retroativo-2026', campanhaNovo = 'lancamento' } = {}) {
+  const vistos = new Set([...(jaVistos || [])].map((e) => String(e || '').trim().toLowerCase()));
+  const lista = (Array.isArray(contatos) ? contatos : [])
+    .map((c) => ({ c, email: String(c?.email || '').trim().toLowerCase(), quando: Date.parse(c?.dateAdded || '') || 0 }))
+    .sort((a, b) => b.quando - a.quando);
+  const saida = [];
+  const pulados = { sem_email: 0, sem_telefone: 0, ja_na_bidpro: 0, tag_conta: 0 };
+  for (const { c, email, quando } of lista) {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { pulados.sem_email++; continue; }
+    if (vistos.has(email)) { pulados.ja_na_bidpro++; continue; }
+    const tags = (Array.isArray(c.tags) ? c.tags : []).map((t) => String(t).toLowerCase());
+    if (tags.includes('criou_conta_bidpro')) { pulados.tag_conta++; continue; }
+    if (!String(c.phone || '').replace(/\D/g, '')) { pulados.sem_telefone++; continue; }
+    vistos.add(email);
+    if (saida.length >= Math.max(0, limite ?? 0)) continue;
+    const novo = quando && agora - quando < diasNovo * 86400000;
+    saida.push({
+      campanha: novo ? campanhaNovo : campanhaRetro,
+      corpo: {
+        contact_id: c.id, first_name: c.firstName || '', last_name: c.lastName || '',
+        email, phone: c.phone, city: c.city || '', state: c.state || '',
+      },
+    });
+  }
+  return { escolhidos: saida, pulados };
+}
