@@ -33,6 +33,9 @@ servidor** (nunca do navegador: o token ficaria exposto no código da página). 
 automação da Homio nesse caso.
 
 - **Método e URL:** `POST https://www.bidprobrasil.com.br/api/homio-lead?campanha=lancamento`
+  - **Contato antigo (retroativo, 05/12):** use `?campanha=retroativo-<ano>` (qualquer valor que comece com `retro`).
+    O e-mail sai com o assunto "Você ganhou uma conta gratuita na BidPro Brasil" e não fala em "inscrição confirmada"
+    — a pessoa se inscreveu num lançamento anterior, não agora (`textoAtivacao` em `api/_homio.js`).
 - **Cabeçalhos:** `Content-Type: application/json` e o token em **um** destes (qualquer um serve):
   `Authorization: Bearer <token>`, `x-webhook-secret: <token>` ou `x-homio-secret: <token>` — o token é o mesmo valor de
   `HOMIO_WEBHOOK_SECRET` da Vercel do BidPro, entregue ao desenvolvedor por canal privado (nunca por

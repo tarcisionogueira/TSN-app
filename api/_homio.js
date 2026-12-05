@@ -80,6 +80,26 @@ export function campanhaDe(valor) {
   return v || 'lancamento';
 }
 
+/**
+ * Texto do e-mail "Ative sua conta" conforme a campanha (05/12, dono).
+ * Campanha que começa com `retro` = contato antigo da Homio que se inscreveu num lançamento ANTERIOR
+ * (Masterclass de out/26, aula de 26/11) e nunca recebeu a conta: o texto não pode dizer
+ * "sua inscrição está confirmada", porque ele não se inscreveu agora. Demais campanhas: texto de sempre.
+ */
+export function textoAtivacao(campanha) {
+  const retroativa = String(campanha || '').startsWith('retro');
+  if (retroativa) {
+    return {
+      assunto: 'Você ganhou uma conta gratuita na BidPro Brasil',
+      abertura: 'Como você participou de um dos nossos lançamentos sobre leilão de imóveis, liberamos para você uma conta Explorador na BidPro Brasil, sem custo.',
+    };
+  }
+  return {
+    assunto: 'Ative sua conta na BidPro Brasil',
+    abertura: 'Sua inscrição no lançamento está confirmada, e com ela você ganhou uma conta Explorador na BidPro Brasil, sem custo.',
+  };
+}
+
 /** Compara o segredo sem vazar tempo. Segredo não configurado = recusa (falha fechada). */
 export function segredoConfere(recebido, esperado) {
   const a = Buffer.from(texto(recebido));
