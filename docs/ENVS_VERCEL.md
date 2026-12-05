@@ -189,6 +189,8 @@ env var nova só entra a partir do PRÓXIMO deploy, não retroage no que já est
 |---|---|
 | `HOMIO_WEBHOOK_SECRET` | **obrigatória**: a Homio manda no cabeçalho `x-homio-secret` ao chamar `/api/homio-lead`; também deriva o token do link de ativação. Sem ela a rota responde 503 |
 | `HOMIO_WEBHOOK_URL` | URL do endpoint do desenvolvedor da Homio (`homio-vercel-backend-v2`, rota `/api/bidpro-ativacao`), que recebe `conta_criada` / `ja_tinha_conta` / `conta_ativada` com `x-webhook-secret` |
+| `HOMIO_API_TOKEN` | (05/12, **pendente de cadastro pelo dono**) token da Integração Privada da Homio (Configurações → Integrações Privadas; escopo de leitura de contatos). Liga a sincronia Homio → BidPro em `api/_homio-sync.js` (via `homio-reenvio-cron`): contato que nunca chegou aqui ganha conta, até 30/dia por causa do teto de e-mail. Sem ela a sincronia responde `pulado` |
+| `HOMIO_LOCATION_ID` | (opcional) subconta da Homio; padrão `NwuSaveGm8TjAV7Ij4in` (Nogueira Empreendimentos) |
 
 Passo a passo em `docs/INTEGRACAO_HOMIO.md` (pendência #471).
 

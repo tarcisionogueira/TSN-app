@@ -1,6 +1,6 @@
 // Integração Homio (11/11): leitura do corpo do webhook, segredo, token de ativação e decisão do link.
 // Sem rede e sem banco — só as regras de api/_homio.js.
-import { lerLeadHomio, campanhaDe, segredoConfere, tokenAtivacao, hashToken, decidirAtivacao, corpoAvisoHomio, textoAtivacao } from '../../api/_homio.js';
+import { lerLeadHomio, campanhaDe, segredoConfere, tokenAtivacao, hashToken, decidirAtivacao, corpoAvisoHomio, textoAtivacao, escolherParaSincronia } from '../../api/_homio.js';
 
 let ok = 0, falhas = 0;
 const eq = (nome, a, b) => { const passou = JSON.stringify(a) === JSON.stringify(b); passou ? ok++ : falhas++; if (!passou) console.log(`✗ ${nome}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
@@ -86,6 +86,27 @@ eq('lançamento normal mantém o texto de sempre', textoAtivacao('lancamento').a
 eq('retroativa troca o assunto', textoAtivacao('retroativo-2026').assunto, 'Você ganhou uma conta gratuita na BidPro Brasil');
 eq('retroativa não fala em inscrição confirmada', /confirmada/.test(textoAtivacao('retroativo-2026').abertura), false);
 eq('campanha vazia cai no texto normal', textoAtivacao(undefined).assunto, 'Ative sua conta na BidPro Brasil');
+
+// 10. Sincronia Homio → BidPro (05/12)
+const hoje = Date.parse('2026-12-05T15:00:00Z');
+const contatos = [
+  { id: 'a', email: 'Velho@X.com', phone: '+5571999990000', dateAdded: '2026-10-01T00:00:00Z', firstName: 'Ana' },
+  { id: 'b', email: 'novo@x.com', phone: '+5571999990001', dateAdded: '2026-12-04T00:00:00Z' },
+  { id: 'c', email: 'ja@x.com', phone: '+5571999990002', dateAdded: '2026-11-20T00:00:00Z' },
+  { id: 'd', email: 'tag@x.com', phone: '+5571999990003', dateAdded: '2026-11-20T00:00:00Z', tags: ['criou_conta_bidpro'] },
+  { id: 'e', email: '', phone: '+5571999990004' },
+  { id: 'f', email: 'semtel@x.com', phone: '' },
+  { id: 'g', email: 'velho@x.com', phone: '+5571999990009', dateAdded: '2026-09-01T00:00:00Z' },
+];
+const sinc = escolherParaSincronia(contatos, ['JA@x.com'], { limite: 10, agora: hoje, campanhaNovo: 'lancamento-sync' });
+eq('sincronia: mais recente primeiro, sem repetidos', sinc.escolhidos.map((x) => x.corpo.contact_id), ['b', 'a']);
+eq('sincronia: recente = lançamento, antigo = retroativo', sinc.escolhidos.map((x) => x.campanha), ['lancamento-sync', 'retroativo-2026']);
+eq('sincronia: e-mail minúsculo no corpo', sinc.escolhidos[1].corpo.email, 'velho@x.com');
+eq('sincronia: pulados contados', sinc.pulados, { sem_email: 1, sem_telefone: 1, ja_na_bidpro: 2, tag_conta: 1 });
+eq('sincronia: respeita o limite', escolherParaSincronia(contatos, [], { limite: 1, agora: hoje }).escolhidos.length, 1);
+eq('sincronia: limite zero não manda nada', escolherParaSincronia(contatos, [], { limite: 0, agora: hoje }).escolhidos.length, 0);
+const corpoSinc = lerLeadHomio(sinc.escolhidos[1].corpo);
+eq('sincronia: corpo passa na leitura do /api/homio-lead', [corpoSinc.faltando, corpoSinc.nome], [[], 'Ana']);
 
 console.log(`homio-lead: ${ok} ok, ${falhas} falha(s)`);
 if (falhas) process.exit(1);
