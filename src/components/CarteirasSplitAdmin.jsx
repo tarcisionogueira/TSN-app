@@ -20,6 +20,8 @@ export default function CarteirasSplitAdmin() {
   const [form, setForm] = useState({ parceiro: '', wallet: '', ativo: true, observacao: '' });
   const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [link, setLink] = useState('');
+  const [msgLink, setMsgLink] = useState(null);
 
   const carregar = useCallback(async () => {
     setCarregando(true); setErroLista('');
@@ -29,6 +31,19 @@ export default function CarteirasSplitAdmin() {
     setCarregando(false);
   }, []);
   useEffect(() => { carregar(); }, [carregar]);
+  useEffect(() => {
+    supabase.from('app_config').select('value').eq('key', 'asaas_link_afiliado').maybeSingle()
+      .then(({ data, error }) => { if (error) setMsgLink({ ok: false, t: `Não consegui ler o link: ${error.message}` }); else setLink(data?.value || ''); });
+  }, []);
+  const salvarLink = async () => {
+    setMsgLink(null);
+    const v = link.trim();
+    if (v && !/^https:\/\//i.test(v)) { setMsgLink({ ok: false, t: 'O link precisa começar com https://' }); return; }
+    const { data, error } = await supabase.from('app_config')
+      .upsert({ key: 'asaas_link_afiliado', value: v, updated_at: new Date().toISOString() }, { onConflict: 'key' }).select('key');
+    if (error || !data?.length) { setMsgLink({ ok: false, t: `Não salvou: ${error?.message || 'sem permissão'}` }); return; }
+    setMsgLink({ ok: true, t: v ? 'Link salvo — já aparece para os parceiros na tela de saque.' : 'Link removido.' });
+  };
 
   const salvar = async (dados) => {
     setSalvando(true); setMsg(null);
@@ -58,6 +73,17 @@ export default function CarteirasSplitAdmin() {
         em que a cobrança Asaas compensa (split). Sem carteira, segue o normal: saque no dia 10 com nota fiscal.
         O teto de R$ 2.500/mês continua valendo — acima dele a cobrança sai sem split.
         O walletId fica no app do parceiro no Asaas: <i>Minha conta → Integrações → Carteira</i>.
+      </div>
+
+      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'grid', gap: 8 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>Link de afiliado Asaas (bônus da empresa)</div>
+        <div style={{ fontSize: 12, color: '#64748b' }}>Aparece para o parceiro sem carteira, na tela de saque, como "Abrir conta no Asaas".
+          O bônus (desconto de tarifa) é da empresa: a comissão sempre desconta a tarifa <b>padrão</b> do Asaas.</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input style={{ ...inp, flex: 1, minWidth: 260 }} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.asaas.com/r/..." />
+          <button type="button" onClick={salvarLink} style={{ padding: '9px 16px', borderRadius: 8, border: 'none', background: '#0D63DB', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Salvar link</button>
+        </div>
+        {msgLink && <div style={{ fontSize: 13, fontWeight: 600, color: msgLink.ok ? '#15803d' : '#b91c1c' }}>{msgLink.t}</div>}
       </div>
 
       <form onSubmit={enviar} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>

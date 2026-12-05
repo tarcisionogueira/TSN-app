@@ -5,6 +5,7 @@
 // (venda direta dele) com contato; da rede abaixo (venda dos indicados dele) só nome e cidade (LGPD).
 // Tema: azul BidPro (#0D63DB / #084BA6). Números do nível vêm da RPC `meu_nivel` (auth.uid).
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import AvisoSplitAsaas from '../components/AvisoSplitAsaas';
 import { useAuth } from '../contexts/AuthContext';
 import { termosUsoPendente, abrirTermosModal } from '../components/TermosAtualizadosModal';
 import { supabase } from '../utils/supabase';
@@ -838,6 +839,7 @@ export default function MinhaRede() {
           <div style={{ marginTop: 12, fontSize: 10.5, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 5, lineHeight: 1.5 }}>
             <Lock size={11} /> Pagamentos são processados uma vez por mês, no dia 10, para a conta da sua empresa.
           </div>
+          <AvisoSplitAsaas compacto />
         </div>
       )}
 

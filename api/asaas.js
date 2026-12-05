@@ -565,9 +565,7 @@ export default async function handler(req, res) {
       }
 
       // SPLIT para o parceiro direto (05/12, regra comissao.split_asaas_direto): quem decide é o banco
-      // (carteira validada pela equipe + teto do mês). Boleto: % sobre o LÍQUIDO (o Asaas aplica o
-      // percentual sobre o valor líquido = a regra da comissão). Cartão parcelado: valor fixo sobre o
-      // preço, porque o líquido do cartão passa do preço (juro repassado não comissiona).
+      // (carteira validada pela equipe + teto do mês). Sem decisão do líquido padrão = sem split.
       let split = null, splitInfo = null;
       if (meio) {
         const sr = await fetch(`${SB}/rest/v1/rpc/split_para_compra`, {
@@ -578,10 +576,21 @@ export default async function handler(req, res) {
         splitInfo = sr.ok ? await sr.json().catch(() => null) : null;
         if (!sr.ok) console.error('[asaas produto] split_para_compra HTTP', sr.status);
         if (splitInfo?.ok && splitInfo.wallet_id) {
-          const pct = Number(splitInfo.pct);
-          split = meio === 'cartao'
-            ? [{ walletId: splitInfo.wallet_id, ...(parcelas > 1 ? { totalFixedValue: Math.round(Number(ini.valor) * pct) / 100 } : { fixedValue: Math.round(Number(ini.valor) * pct) / 100 }) }]
-            : [{ walletId: splitInfo.wallet_id, percentualValue: pct }];
+          // Valor FIXO nos dois meios (05/12): base = min(líquido pela tarifa PADRÃO do Asaas, preço) — a
+          // mesma conta que o webhook grava em valor_liquido e o banco usa no lançamento. % do Asaas
+          // incidiria sobre o líquido REAL, que sobe com o bônus de afiliado (desconto de tarifa da empresa).
+          const bruto = meio === 'cartao' ? Number(totalCartao) : Number(ini.valor);
+          const lr = await fetch(`${SB}/rest/v1/rpc/liquido_padrao_asaas`, {
+            method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ p_bruto: bruto, p_meio: meio, p_parcelas: meio === 'cartao' ? parcelas : 1 }),
+          });
+          const liq = lr.ok ? Number(await lr.json().catch(() => NaN)) : NaN;
+          if (!(liq > 0)) {
+            console.error('[asaas produto] liquido_padrao_asaas falhou, vendendo sem split:', lr.status);
+          } else {
+            const valorSplit = Math.round(Math.min(liq, Number(ini.valor)) * Number(splitInfo.pct)) / 100;
+            split = [{ walletId: splitInfo.wallet_id, ...(meio === 'cartao' && parcelas > 1 ? { totalFixedValue: valorSplit } : { fixedValue: valorSplit }) }];
+          }
         }
       }
       // A compra registra se ESTA cobrança saiu com split (o webhook lança a comissão como repassada).

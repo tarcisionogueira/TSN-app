@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import AvisoSplitAsaas from '../components/AvisoSplitAsaas';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../utils/supabase';
@@ -1380,6 +1381,7 @@ export default function Perfil() {
                 <li><strong>Corte no dia 10, 12h:</strong> pedidos até o meio-dia do dia 10 entram <strong>naquele dia 10</strong>; após o corte, no <strong>dia 10 do mês seguinte</strong>.</li>
                 <li>O saque é pago na <strong>chave PIX da sua empresa</strong> (PJ da qual você é sócio), cadastrada no bloco Empresa abaixo.</li>
               </ul>
+              <AvisoSplitAsaas />
               {proximaLiberacao && (
                 <div style={{ marginTop: 10, fontSize: 12, fontWeight: 700, color: '#0D63DB' }}>
                   📅 Próxima liberação: {fmtLiberacao(proximaLiberacao)}

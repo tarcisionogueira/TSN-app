@@ -52,31 +52,29 @@ async function rpcProduto(fn, payload) {
   } catch (e) { return { ok: false, erro: String(e?.message || e) }; }
 }
 
-// Comissão de produto sobre o LÍQUIDO (05/12, dono): antes de confirmar, grava na compra o que o
-// Asaas de fato repassa. Parcelado: líquido de uma parcela × nº de parcelas (lido do parcelamento,
-// não da parcela — a parcela não traz o total). O banco usa min(líquido, preço) como base, então o
+// Comissão de produto sobre o LÍQUIDO (05/12, dono): antes de confirmar, grava na compra o bruto
+// menos a tarifa PADRÃO do Asaas. Parcelado: total lido do parcelamento (a parcela não traz o total). O banco usa min(líquido, preço) como base, então o
 // juro repassado no cartão não comissiona. Falha aqui NÃO trava a liberação: sem líquido gravado a
 // base volta a ser o preço (comportamento anterior) — e o motivo fica no log.
 async function gravarLiquidoProduto(compraId, pagReal, asaasUrl, apiKey) {
   try {
-    let liquido = Number(pagReal.netValue) || 0;
+    // Base = BRUTO menos a tarifa PADRÃO do Asaas (regra comissao.liquido_tarifa_padrao), não o
+    // netValue: o bônus de afiliado reduz a tarifa da EMPRESA e esse ganho não vai para o parceiro.
+    let bruto = Number(pagReal.value) || 0, n = 1;
     if (pagReal.installment) {
       const r = await fetch(`${asaasUrl}/installments/${encodeURIComponent(pagReal.installment)}`, {
         headers: { access_token: apiKey }, signal: AbortSignal.timeout(10000),
       });
       if (!r.ok) { console.error('[asaas-webhook] líquido: parcelamento HTTP', r.status); return; }
       const inst = await r.json();
-      const n = Number(inst?.installmentCount) || 0;
+      n = Number(inst?.installmentCount) || 0;
       if (!n) { console.error('[asaas-webhook] líquido: parcelamento sem installmentCount'); return; }
-      liquido = Math.round(liquido * n * 100) / 100;
+      bruto = Number(inst?.value) || Math.round(bruto * n * 100) / 100;
     }
-    if (!(liquido > 0)) return;
-    const r = await fetch(`${SB_URL}/rest/v1/compras_produtos?id=eq.${encodeURIComponent(compraId)}&status=eq.pendente`, {
-      method: 'PATCH',
-      headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({ valor_liquido: liquido }), signal: AbortSignal.timeout(10000),
-    });
-    if (!r.ok) console.error('[asaas-webhook] líquido: gravar HTTP', r.status);
+    if (!(bruto > 0)) return;
+    const meio = pagReal.billingType === 'CREDIT_CARD' ? 'cartao' : 'boleto';
+    const res = await rpcProduto('compra_registrar_liquido', { p_compra_id: compraId, p_bruto: bruto, p_meio: meio, p_parcelas: n });
+    if (!res?.ok) console.error('[asaas-webhook] líquido: compra_registrar_liquido', JSON.stringify(res).slice(0, 200));
   } catch (e) { console.error('[asaas-webhook] líquido:', e?.message || e); }
 }
 

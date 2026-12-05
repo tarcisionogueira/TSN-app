@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import AvisoSplitAsaas from '../components/AvisoSplitAsaas';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../utils/supabase';
@@ -277,6 +278,7 @@ export default function Comissoes() {
                   Pagamentos todo dia 10 · próxima liberação: {fmtLiberacao(proximaLiberacao)}
                 </div>
               )}
+              <AvisoSplitAsaas compacto />
               {/* O teto do mês precisa aparecer ANTES de o parceiro pedir — descobrir a regra
                   só na recusa é o jeito errado de contar. */}
               {teto.teto != null && (
