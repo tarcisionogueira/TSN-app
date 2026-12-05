@@ -61,7 +61,11 @@ export default async function handler(req) {
   if (im.geocod_nivel === 'cidade') return json({ pontos: null, nao_aplicavel: true, motivo: 'coordenada aproximada (centro da cidade)' });
 
   try {
-    const { pontos, vazio, espelho } = await consultarProximidades(lat, lng);
+    // Prazo de 20 s (o Edge corta em 25 s) e rodízio aleatório: sem ele, toda abertura de ficha
+    // começava pelo mesmo espelho — o que está fora no momento cobrava o seu timeout de todos.
+    const { pontos, vazio, espelho } = await consultarProximidades(lat, lng, {
+      prazoMs: 20000, rodizio: Math.floor(Math.random() * 4),
+    });
 
     if (vazio) {
       // UMA observação de vazio NÃO autoriza dizer ao cliente "não há nada por perto" (10/08).

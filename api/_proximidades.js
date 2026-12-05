@@ -5,13 +5,21 @@
 // Instâncias públicas do Overpass, em ordem. A primeira costuma limitar (429) nos
 // horários de pico; sem espelho, um 429 zerava os pontos próximos da tela inteira.
 // Tentamos as demais antes de desistir.
+// 05/12: SAIU o `overpass.osm.ch`. Ele é um extrato SÓ DA SUÍÇA — para qualquer coordenada no
+// Brasil responde 200, rápido e com `elements: []`. Era o espelho "mais saudável" da lista e o
+// que mais produzia vazio: aparece em 2.215 lotes e é a base de TODOS os 110 gravados como
+// "nenhum ponto de interesse" (a regra de dois espelhos distintos era satisfeita pelo par
+// osm.ch + mail.ru). Ao incluir espelho novo, confira com uma coordenada de SP capital que ele
+// devolve farmácia — 200 com lista vazia não prova que o espelho cobre o Brasil.
 const OVERPASS_MIRRORS = [
-  'https://overpass.kumi.systems/api/interpreter',   // costuma ser o mais rápido/estável
+  'https://overpass.kumi.systems/api/interpreter',
   'https://overpass-api.de/api/interpreter',
-  'https://overpass.osm.ch/api/interpreter',
   'https://overpass.openstreetmap.ru/api/interpreter',
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
+// O overpass-api.de responde 406 a pedido sem User-Agent ou com o de biblioteca (medido 05/12):
+// sem isto o espelho principal estava fora para nós o tempo todo, não só quando sobrecarregado.
+const USER_AGENT = 'BidProBrasil/1.0 (+https://bidprobrasil.com.br)';
 const RAIO = 4000; // metros
 
 // Categorias → tags OSM. Chaves iguais às usadas na UI (CATS_PROX).
@@ -79,20 +87,32 @@ function falhaEmbutida(data) {
  *    rate-limit que gerava os vazios. Sequencial com rodízio faz 1 requisição por imóvel no
  *    caso bom — 5× menos carga — e ainda distribui entre os espelhos.
  */
-export async function consultarProximidades(lat, lng, { rodizio = 0 } = {}) {
+export async function consultarProximidades(lat, lng, { rodizio = 0, prazoMs = 0 } = {}) {
   const blocos = CATEGORIAS.flatMap(c => c.tags.map(([k, v]) => `nwr["${k}"="${v}"](around:${RAIO},${lat},${lng});`)).join('');
   const query = `[out:json][timeout:20];(${blocos});out center tags;`;
+  // PRAZO TOTAL (05/12). O on-demand roda no Edge, que corta em 25 s: com 12 s por espelho, dois
+  // espelhos lentos já passavam disso e o cliente recebia 504 cru (8 em 02/12) em vez do 502
+  // "tentar novamente". Com prazo, cada tentativa usa só o que sobra e a função sempre responde.
+  const fim = prazoMs > 0 ? Date.now() + prazoMs : Infinity;
 
   const tentarEspelho = async (endpoint, timeoutMs) => {
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': USER_AGENT, Accept: 'application/json' },
       body: 'data=' + encodeURIComponent(query),
       signal: AbortSignal.timeout(timeoutMs),
     });
     // 429/504 e afins: espelho limitado ou fora. NÃO é resposta.
     if (!res.ok) throw new Error(`overpass ${res.status}`);
-    const json = await res.json();
+    // Erro de runtime também vem em HTTP 200 como página HTML (kumi e private.coffee em 05/12:
+    // "open64: No such file ... osm3s_osm_base" — o banco do espelho sumiu). Diga isso, em vez
+    // de um "Unexpected token <" que não conta o que aconteceu.
+    const corpo = await res.text();
+    let json;
+    try { json = JSON.parse(corpo); } catch {
+      const msg = corpo.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').match(/Error:?\s*(.{0,120})/i)?.[1];
+      throw new Error(`overpass 200 sem JSON${msg ? `: ${msg}` : ''}`);
+    }
     // O Overpass avisa erro de RUNTIME com HTTP 200 + `remark`. Checar `.ok` não alcança.
     const remark = falhaEmbutida(json);
     if (remark) throw new Error(`overpass 200 com remark: ${remark}`);
@@ -104,8 +124,10 @@ export async function consultarProximidades(lat, lng, { rodizio = 0 } = {}) {
   const ordem = OVERPASS_MIRRORS.map((_, i) => OVERPASS_MIRRORS[(i + rodizio) % OVERPASS_MIRRORS.length]);
   const erros = [];
   for (const ep of ordem) {
+    const resta = fim - Date.now();
+    if (resta < 2000) { erros.push('prazo esgotado'); break; }
     try {
-      const json = await tentarEspelho(ep, 12000);
+      const json = await tentarEspelho(ep, Math.min(12000, resta));
       const elementos = Array.isArray(json.elements) ? json.elements : [];
       // Zero elementos de um espelho SAUDÁVEL: devolve como indício, não como veredito, e para
       // por aqui — insistir nos outros espelhos só multiplicaria a carga sem trazer certeza.
