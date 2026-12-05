@@ -564,24 +564,69 @@ export default async function handler(req, res) {
         for (const inst of parcelamentos) await asaasDelete(`/installments/${inst}`);
       }
 
+      // SPLIT para o parceiro direto (05/12, regra comissao.split_asaas_direto): quem decide é o banco
+      // (carteira validada pela equipe + teto do mês). Boleto: % sobre o LÍQUIDO (o Asaas aplica o
+      // percentual sobre o valor líquido = a regra da comissão). Cartão parcelado: valor fixo sobre o
+      // preço, porque o líquido do cartão passa do preço (juro repassado não comissiona).
+      let split = null, splitInfo = null;
+      if (meio) {
+        const sr = await fetch(`${SB}/rest/v1/rpc/split_para_compra`, {
+          method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_compra_id: ini.compra_id }),
+        });
+        // Não conseguir decidir = sem split: a comissão cai no saldo e sai no dia 10. Nunca bloqueia a venda.
+        splitInfo = sr.ok ? await sr.json().catch(() => null) : null;
+        if (!sr.ok) console.error('[asaas produto] split_para_compra HTTP', sr.status);
+        if (splitInfo?.ok && splitInfo.wallet_id) {
+          const pct = Number(splitInfo.pct);
+          split = meio === 'cartao'
+            ? [{ walletId: splitInfo.wallet_id, ...(parcelas > 1 ? { totalFixedValue: Math.round(Number(ini.valor) * pct) / 100 } : { fixedValue: Math.round(Number(ini.valor) * pct) / 100 }) }]
+            : [{ walletId: splitInfo.wallet_id, percentualValue: pct }];
+        }
+      }
+      // A compra registra se ESTA cobrança saiu com split (o webhook lança a comissão como repassada).
+      const marcarSplit = async (comSplit) => {
+        const r = await fetch(`${SB}/rest/v1/compras_produtos?id=eq.${encodeURIComponent(ini.compra_id)}&status=eq.pendente`, {
+          method: 'PATCH', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+          body: JSON.stringify({ split_wallet_id: comSplit ? splitInfo.wallet_id : null, split_pct: comSplit ? Number(splitInfo.pct) : null }),
+        });
+        const linhas = r.ok ? await r.json().catch(() => []) : [];
+        if (!r.ok || !linhas.length) throw new Error(`marcar_split_${r.status}`);
+      };
+
       const descricao = String(ini.titulo || 'Produto BidPro').slice(0, 120);
-      const cobranca = meio === 'boleto'
-        ? await asaasPost('/payments', {
+      const corpoCobranca = (comSplit) => meio === 'boleto'
+        ? {
             customer: customerId, billingType: 'BOLETO', value: Number(ini.valor),
             dueDate: new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10),   // boleto à vista: 3 dias
-            description: descricao, externalReference: ini.compra_id,
-          })
+            description: descricao, externalReference: ini.compra_id, ...(comSplit ? { split } : {}),
+          }
         : meio === 'cartao'
-          ? await asaasPost('/payments', {
+          ? {
               customer: customerId, billingType: 'CREDIT_CARD',
               ...(parcelas > 1 ? { installmentCount: parcelas, totalValue: totalCartao } : { value: totalCartao }),
               dueDate: vencimentoAntecipavel(),
               description: `${descricao} (${parcelas}x no cartão)`.slice(0, 120), externalReference: ini.compra_id,
-            })
-          : await asaasPost('/payments', {
+              ...(comSplit ? { split } : {}),
+            }
+          : {
               customer: customerId, billingType: 'UNDEFINED', value: Number(ini.valor),
               dueDate: vencimentoAntecipavel(), description: descricao, externalReference: ini.compra_id,
-            });
+            };
+      // Marca ANTES de criar (o pagamento pode compensar antes de qualquer passo seguinte).
+      await marcarSplit(!!split);
+      let cobranca;
+      try {
+        cobranca = await asaasPost('/payments', corpoCobranca(!!split));
+      } catch (e) {
+        if (!split) throw e;
+        // Carteira recusada pelo Asaas (inválida/inativa): vende sem split; a comissão vai para o saldo.
+        console.error('[asaas produto] cobrança com split recusada, refazendo sem split:', e?.message || e);
+        auditLog({ acao: 'split_recusado', user_id: authUser.id, ip, detalhes: { compra_id: ini.compra_id, parceiro_id: splitInfo?.parceiro_id, erro: String(e?.message || e).slice(0, 200) }, sucesso: false });
+        split = null;
+        await marcarSplit(false);
+        cobranca = await asaasPost('/payments', corpoCobranca(false));
+      }
 
       // Linha digitável: falha aqui não desfaz o boleto (o PDF já tem a linha), só some o atalho de copiar.
       let linhaDigitavel = null;
@@ -589,7 +634,7 @@ export default async function handler(req, res) {
         try { linhaDigitavel = (await asaasGet(`/payments/${cobranca.id}/identificationField`))?.identificationField || null; }
         catch (e) { console.error('[asaas produto] linha digitável:', e?.message || e); }
       }
-      auditLog({ acao: 'compra_produto_iniciada', user_id: authUser.id, ip, detalhes: { produto_tipo, produto_id, compra_id: ini.compra_id, customerId, meio, parcelas: meio === 'cartao' ? parcelas : undefined }, sucesso: true });
+      auditLog({ acao: 'compra_produto_iniciada', user_id: authUser.id, ip, detalhes: { produto_tipo, produto_id, compra_id: ini.compra_id, customerId, meio, parcelas: meio === 'cartao' ? parcelas : undefined, split: !!split, split_motivo: splitInfo?.ok ? undefined : splitInfo?.motivo }, sucesso: true });
       return res.status(200).json({
         linkPagamento: meio === 'boleto' ? (cobranca.bankSlipUrl || cobranca.invoiceUrl) : (cobranca.invoiceUrl || cobranca.bankSlipUrl),
         paymentId: cobranca.id, compra_id: ini.compra_id, valor: ini.valor, meio,
