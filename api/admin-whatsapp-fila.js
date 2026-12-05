@@ -192,7 +192,7 @@ export function montarMensagem({ nome, cidade, uf, quando, link, publico, tratam
     : `${Q}, eu vou abrir a plataforma ao vivo:`;
 
   return linhas(
-    `${ola} Aqui é o Tarcísio, da BidPro Brasil.`,
+    `${ola} Aqui é o Tarcísio, do BidPro Brasil.`,
     '',
     // "onde é prejuízo" virou "quando o melhor negócio é não dar o lance": mesma honestidade,
     // e a segunda posiciona critério em vez de perda. Quem constrói patrimônio compra a
@@ -252,7 +252,7 @@ const SAUDACOES_GRUPO = [
 const RODADAS_GRUPO = [
   // 0 — o convite propriamente dito. É a única que se apresenta.
   ({ ola, onde, titulo, quando, link, l }) => l(
-    `${ola} Aqui é o Tarcísio, da BidPro Brasil.`,
+    `${ola} Aqui é o Tarcísio, do BidPro Brasil.`,
     '',
     `Sua vaga${titulo ? ` em *${titulo}*` : ''} está confirmada${quando ? ` — ${quando}` : ''}. Só que eu ainda não te vi no grupo do WhatsApp.`,
     '',

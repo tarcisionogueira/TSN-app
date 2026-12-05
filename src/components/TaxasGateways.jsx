@@ -75,7 +75,7 @@ export default function TaxasGateways() {
       {aberto && (
         <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ fontSize: 11.5, color: '#64748b', lineHeight: 1.5 }}>
-            <b>Taxa da BidPro</b> = o que o gateway retém do que entra. <b>Juros do cliente</b> = o que o gateway soma na fatura
+            <b>Taxa do BidPro</b> = o que o gateway retém do que entra. <b>Juros do cliente</b> = o que o gateway soma na fatura
             ao parcelar. <Selo fonte="observada" /> medida numa cobrança real (vale sobre as outras) · <Selo fonte="api" /> informada
             pelo gateway · <Selo fonte="referencia" /> documentada, até a primeira cobrança real substituir.
           </div>
@@ -87,7 +87,7 @@ export default function TaxasGateways() {
                 <thead>
                   <tr style={{ textAlign: 'left', color: '#64748b', fontSize: 10.5, textTransform: 'uppercase' }}>
                     <th style={{ padding: '4px 6px' }}>Gateway</th><th style={{ padding: '4px 6px' }}>Meio</th><th style={{ padding: '4px 6px' }}>Parc.</th>
-                    <th style={{ padding: '4px 6px' }}>Taxa da BidPro</th><th style={{ padding: '4px 6px' }}>Juros do cliente</th>
+                    <th style={{ padding: '4px 6px' }}>Taxa do BidPro</th><th style={{ padding: '4px 6px' }}>Juros do cliente</th>
                   </tr>
                 </thead>
                 <tbody>

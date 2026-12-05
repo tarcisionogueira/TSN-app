@@ -82,7 +82,7 @@ export default function NotasFiscaisSaqueAdmin() {
   return (
     <div>
       <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, padding: '10px 14px', fontSize: 12.5, color: '#9a3412', lineHeight: 1.55, marginBottom: 14 }}>
-        Todo saque exige nota fiscal da empresa do beneficiário contra a BidPro, no <strong>valor bruto exato do saque</strong>.
+        Todo saque exige nota fiscal da empresa do beneficiário contra o BidPro, no <strong>valor bruto exato do saque</strong>.
         A IA lê cada nota; só aprova sozinha quando a prefeitura confirma a emissão. O resto cai aqui. A nota nunca é apagada:
         reprovar ou liberar a substituição deixa o parceiro anexar outra, e a anterior fica no histórico.
       </div>

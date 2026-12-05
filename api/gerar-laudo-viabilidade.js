@@ -156,7 +156,7 @@ function resumoDocumental(d) {
 }
 
 function promptDefesa(im, resMerc, resDoc) {
-  return `Você é o GESTOR SÊNIOR de decisão da BidPro Brasil. Sua função é emitir o PARECER FINAL DE VIABILIDADE (laudo de defesa) de uma arrematação em leilão, CONSOLIDANDO os dois relatórios abaixo — o mercadológico/financeiro e o documental/jurídico. Você NÃO refaz as análises; você as PONDERA e conclui.
+  return `Você é o GESTOR SÊNIOR de decisão do BidPro Brasil. Sua função é emitir o PARECER FINAL DE VIABILIDADE (laudo de defesa) de uma arrematação em leilão, CONSOLIDANDO os dois relatórios abaixo — o mercadológico/financeiro e o documental/jurídico. Você NÃO refaz as análises; você as PONDERA e conclui.
 
 IMÓVEL: ${im.tipo || 'imóvel'} — ${im.endereco || ''}, ${im.cidade || ''}/${im.estado || ''}
 
@@ -386,7 +386,7 @@ export default async function handler(req, res) {
 
     const data = await anthropic({
       model: MODEL, max_tokens: 12000,
-      system: 'Você é o gestor sênior de decisão da BidPro Brasil. Emite o parecer final de viabilidade consolidando o relatório mercadológico/financeiro e o documental/jurídico. Pondera as duas visões, não as refaz. Honesto e objetivo. Nunca use markdown nem asteriscos. Nunca use travessão (o caractere "—"); escreva com vírgula, ponto ou dois-pontos. Retorne apenas JSON válido.' + aprendizados,
+      system: 'Você é o gestor sênior de decisão do BidPro Brasil. Emite o parecer final de viabilidade consolidando o relatório mercadológico/financeiro e o documental/jurídico. Pondera as duas visões, não as refaz. Honesto e objetivo. Nunca use markdown nem asteriscos. Nunca use travessão (o caractere "—"); escreva com vírgula, ponto ou dois-pontos. Retorne apenas JSON válido.' + aprendizados,
       messages: [{ role: 'user', content: promptDefesa(im, resMerc, resDoc) }],
     }, { retries: 1, timeoutMs: 120000, noFallback: true });
     const bruto = extractText(data);

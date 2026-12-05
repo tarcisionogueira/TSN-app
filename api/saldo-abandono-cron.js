@@ -32,13 +32,13 @@ const fmtBRL = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFrac
 
 // Textos dos 3 avisos + reversão (cobram atualização e lembram a cláusula — Termos Seção 8).
 function emailAviso(n, saldo, diasRestantes) {
-  const rodape = '<p>Para resolver, entre no seu perfil, <strong>atualize os dados da empresa (CNPJ/razão social)</strong> e clique em “Verificar automaticamente”. Qualquer atualização ou saque interrompe a contagem.</p><p style="color:#64748b;font-size:13px">Conforme os Termos de Uso (Seção 8 — crédito condicionado e caducidade por inatividade), persistindo a pendência por 90 dias sem atualização dos dados nem saque, os valores caducam em favor da BidPro Brasil.</p><p>BidPro Brasil</p>';
+  const rodape = '<p>Para resolver, entre no seu perfil, <strong>atualize os dados da empresa (CNPJ/razão social)</strong> e clique em “Verificar automaticamente”. Qualquer atualização ou saque interrompe a contagem.</p><p style="color:#64748b;font-size:13px">Conforme os Termos de Uso (Seção 8 — crédito condicionado e caducidade por inatividade), persistindo a pendência por 90 dias sem atualização dos dados nem saque, os valores caducam em favor do BidPro Brasil.</p><p>BidPro Brasil</p>';
   if (n === 1) return { subject: 'Ação necessária: atualize os dados da sua empresa — BidPro Brasil',
     html: `<p>Olá!</p><p>Identificamos uma <strong>divergência cadastral</strong> na sua empresa (PJ) e, por isso, seu repasse de <strong>${fmtBRL(saldo)}</strong> está retido.</p>${rodape}` };
   if (n === 2) return { subject: 'Lembrete: sua empresa ainda está com pendência cadastral — BidPro Brasil',
     html: `<p>Olá!</p><p>Continua pendente a atualização dos dados da sua empresa. Seu repasse de <strong>${fmtBRL(saldo)}</strong> segue retido. Faltam cerca de <strong>${diasRestantes} dias</strong> para o prazo de abandono.</p>${rodape}` };
   return { subject: 'Último aviso: risco de perda do saldo por abandono — BidPro Brasil',
-    html: `<p>Olá!</p><p><strong>Último aviso.</strong> Persistindo a pendência cadastral da sua empresa, seu saldo de <strong>${fmtBRL(saldo)}</strong> será considerado em abandono em cerca de <strong>${diasRestantes} dias</strong> e caducará em favor da BidPro Brasil, conforme os Termos.</p>${rodape}` };
+    html: `<p>Olá!</p><p><strong>Último aviso.</strong> Persistindo a pendência cadastral da sua empresa, seu saldo de <strong>${fmtBRL(saldo)}</strong> será considerado em abandono em cerca de <strong>${diasRestantes} dias</strong> e caducará em favor do BidPro Brasil, conforme os Termos.</p>${rodape}` };
 }
 
 export const GET = handler;

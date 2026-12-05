@@ -81,7 +81,7 @@ async function handler(req) {
   const emailMap = await emailsDoLote(alvos.map((p) => p.id));
 
   const rotulo = tipo === 'curso' ? 'curso' : 'eBook';
-  const assunto = `📚 Novo ${rotulo} na BidPro: ${produto.titulo || ''}`.trim().slice(0, 120);
+  const assunto = `📚 Novo ${rotulo} no BidPro: ${produto.titulo || ''}`.trim().slice(0, 120);
 
   let enviados = 0, falhas = 0, semEmail = 0;
   const CONC = 5; // Resend: ritmo tranquilo

@@ -114,7 +114,7 @@ export default async function handler(req, res) {
         if (Number(im.area_m2) > 0) partes.push(`${Math.round(im.area_m2)} m²`);
         const praca = String(v.data || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
         if (praca) partes.push(`praça ${praca[3]}/${praca[2]}`);
-        desc = partes.length ? partes.join(' · ') : 'Imóvel em leilão com análise de viabilidade na BidPro Brasil.';
+        desc = partes.length ? partes.join(' · ') : 'Imóvel em leilão com análise de viabilidade no BidPro Brasil.';
         if (/^https?:\/\//.test(im.link_foto || '')) img = fotoServivel(im.link_foto, 'https://www.bidprobrasil.com.br'); // CDN com hotlink protegido → proxy
       }
     } else if ((tipo === 'curso' || tipo === 'ebook') && idOk) {
@@ -122,7 +122,7 @@ export default async function handler(req, res) {
       const rot = tipo === 'curso' ? 'Curso' : 'E-book';
       const p = (tipo === 'curso' ? CURSOS : EBOOKS || []).find((x) => String(x.id) === id);
       titulo = p ? `${rot}: ${p.titulo} — BidPro Brasil` : `${rot} — BidPro Brasil`;
-      desc = String(p?.descricao || p?.subtitulo || 'Conteúdo educacional sobre leilões de imóveis, da BidPro Brasil.').slice(0, 200);
+      desc = String(p?.descricao || p?.subtitulo || 'Conteúdo educacional sobre leilões de imóveis, do BidPro Brasil.').slice(0, 200);
     } else if (tipo === 'convite' && idOk) {
       // LINK CURTO DE INDICAÇÃO. `/r/<codigo>` existia no `vercel.json` apontando para o
       // `index.html`, e o comentário da Calculadora dizia "api/r.js + rewrite" — só que

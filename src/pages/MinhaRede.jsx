@@ -748,7 +748,7 @@ export default function MinhaRede() {
             <div style={{ fontSize: 12.5, color: '#64748b', fontWeight: 600 }}>a receber</div>
           </div>
           {aLiberar > 0 && (
-            // Comissão de venda cujo pagamento o gateway ainda não repassou à BidPro (cartão ~30 dias).
+            // Comissão de venda cujo pagamento o gateway ainda não repassou ao BidPro (cartão ~30 dias).
             <div style={{ fontSize: 12, color: '#b45309', marginTop: 4 }}>
               + {fmtBRL(aLiberar)} a liberar — fica disponível para saque quando o pagamento da venda for recebido.
             </div>

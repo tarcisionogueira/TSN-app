@@ -4,7 +4,7 @@
 // (api/mp-checkout.js e api/asaas.js cobram o total; os webhooks descontam a taxa ao dar baixa) —
 // se as duas pontas calculassem separado, o cliente veria um valor e pagaria outro.
 //
-// O honorário LÍQUIDO que a BidPro recebe continua exatamente o saldo devido; a taxa vai POR CIMA:
+// O honorário LÍQUIDO que o BidPro recebe continua exatamente o saldo devido; a taxa vai POR CIMA:
 //  · boleto: tarifa FIXA por boleto pago → soma direta. Mercado Pago e Asaas cobram o mesmo
 //    R$ 3,49 (07/10). ROTEAMENTO AUTOMÁTICO (07/10, decisão do dono): até R$ 100 mil (teto do boleto
 //    MP, testado em 30/09) vai pelo MP, que credita mais rápido; acima, pelo Asaas (R$ 500 mil testado).
@@ -35,7 +35,7 @@ export function gatewayDoBoleto(saldo) {
 //
 // 21/10 (decisão do dono, substitui a de 30/09): "nos honorários as taxas de cartão a partir de 2× já são do
 // cliente; boleto e crédito à vista não há custo adicional". Boleto e cartão 1× → o cliente paga só o saldo
-// (taxa 0, a tarifa fica com a BidPro). Parcelado de 2× em diante: os JUROS do parcelamento são do cliente
+// (taxa 0, a tarifa fica com o BidPro). Parcelado de 2× em diante: os JUROS do parcelamento são do cliente
 // pelo próprio gateway (PagamentoServico com parcelasSemJuros=1) — por isso nada é somado aqui. Os cálculos
 // de gross-up abaixo ficam em REPASSAR_TAXA_DO_MEIO=false, prontos se a regra voltar.
 const REPASSAR_TAXA_DO_MEIO = false;

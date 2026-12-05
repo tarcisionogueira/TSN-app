@@ -1,6 +1,6 @@
 import React from 'react';
 
-// Marca "B" da BidPro Brasil — versão geométrica limpa, alinhada ao código da
+// Marca "B" do BidPro Brasil — versão geométrica limpa, alinhada ao código da
 // marca (docs/MARCA.md): "B" branco, geométrico e em camadas, para viver DENTRO
 // do quadrado azul arredondado. Os vazados (contra-formas) usam a cor do fundo
 // (bg), então somem no quadrado e o "B" fica sólido e nítido em qualquer tamanho.

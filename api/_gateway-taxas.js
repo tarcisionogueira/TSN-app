@@ -96,7 +96,7 @@ export async function registrarTaxaObservada({ gateway, meio, parcelas = 1, ref,
 /**
  * O pagamento do MP cobre `preco`? (07/11) Duas formas legítimas:
  *  · cliente assume os juros → transaction_amount = preço (o MP soma os juros por cima);
- *  · a BidPro absorve (anual, assessoria parcelada) → o checkout envia preço ÷ (1 + juros) e grava o preço em
+ *  · o BidPro absorve (anual, assessoria parcelada) → o checkout envia preço ÷ (1 + juros) e grava o preço em
  *    metadata.valor_base; o cliente paga, com os juros do MP, o próprio preço (total_paid_amount).
  * metadata só é escrito pelo nosso servidor (mp-checkout), nunca pelo pagador.
  */

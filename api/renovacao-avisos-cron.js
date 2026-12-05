@@ -51,7 +51,7 @@ function corpoEmail({ nome, plano, valor, dataFmt }) {
   const saud = nome ? `Olá, ${esc(nome.split(' ')[0])}!` : 'Olá!';
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#0f172a">
     <p style="font-size:15px">${saud}</p>
-    <p style="font-size:14px;line-height:1.7">Sua assinatura <strong>${esc(plano)}</strong> na BidPro Brasil
+    <p style="font-size:14px;line-height:1.7">Sua assinatura <strong>${esc(plano)}</strong> no BidPro Brasil
     <strong>renova automaticamente em ${esc(dataFmt)}</strong>. <strong>Você não precisa fazer nada para continuar</strong> —
     é só um aviso de transparência com os detalhes:</p>
     <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">

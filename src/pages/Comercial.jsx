@@ -344,7 +344,7 @@ export default function Comercial() {
         <div onClick={() => setModalFinal(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div onClick={e => e.stopPropagation()} style={{ background: 'white', borderRadius: 16, maxWidth: 460, width: '100%', padding: '22px', maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ fontWeight: 900, fontSize: 17, color: '#111', marginBottom: 4 }}>Finalizar atendimento</div>
-            <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 14 }}>{modalFinal.nome} · o registro completo protege você e a BidPro na negociação.</div>
+            <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 14 }}>{modalFinal.nome} · o registro completo protege você e o BidPro na negociação.</div>
             <div style={{ fontSize: 12.5, fontWeight: 800, color: '#334155', marginBottom: 6 }}>Resultado</div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
               {[['ganho', 'Contratou ✓', '#15803d', '#f0fdf4'], ['perdido', 'Não contratou', '#b91c1c', '#fef2f2'], ['sem_contato', 'Sem retorno do cliente', '#b45309', '#fffbeb']].map(([v, rot, cor, bg]) => (

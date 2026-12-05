@@ -84,7 +84,7 @@ async function supervisor() {
     const legendaDosSinais = Object.fromEntries(
       Object.keys(contVicio).map((k) => [k, LEGENDA[k] || { significa: '(sinal novo, sem legenda)', alavanca: 'desconhecida' }]));
     const resumoSinais = JSON.stringify({ anomalias: contAnom, vicios: contVicio, regioes_calibradas: (calibradas || []).length });
-    const prompt = `Você é um supervisor de qualidade dos relatórios imobiliários da BidPro. Recebe os SINAIS agregados da última semana (contagens, sem dados pessoais) e a LEGENDA de cada sinal, com a ALAVANCA que de fato o corrige.
+    const prompt = `Você é um supervisor de qualidade dos relatórios imobiliários do BidPro. Recebe os SINAIS agregados da última semana (contagens, sem dados pessoais) e a LEGENDA de cada sinal, com a ALAVANCA que de fato o corrige.
 
 REGRA MAIS IMPORTANTE: só proponha mudança de PROMPT para sinal cuja alavanca é "prompt". Para os demais, a correção é de captura de documento, de integração externa, de orçamento de tempo ou de pesquisa — e um ajuste de prompt ali NÃO resolve nada, só produz texto que parece solução. Nesses casos, descreva a correção na alavanca certa (o que instrumentar, medir ou corrigir fora do prompt).
 

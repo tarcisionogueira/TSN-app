@@ -11,7 +11,7 @@
  *
  * Passaram a existir DOIS caminhos, porque nunca deveriam ter dividido o mesmo freio:
  *   NOVIDADE — material cadastrado há pouco (DIAS_NOVIDADE) FURA a quinzena e sai como
- *              anúncio ("Novo curso na BidPro"). O UNIQUE segue garantindo 1x por pessoa.
+ *              anúncio ("Novo curso no BidPro"). O UNIQUE segue garantindo 1x por pessoa.
  *   RESGATE  — material antigo que a pessoa nunca abriu MANTÉM a quinzena, e sai como
  *              lembrete. É dele que o freio anti-spam sempre foi.
  * Quem separa os dois é `divulgacao_candidatos` (coluna `novidade`), não dedução aqui.
@@ -147,7 +147,7 @@ export default async function handler(req, res) {
       }).replace('{{UNSUB}}', `${BASE}/api/cancelar-alertas?token=${assinarUnsub(c.user_id)}`);
       const rotulo = c.tipo === 'curso' ? 'curso' : 'eBook';
       const assunto = (ehNovidade
-        ? `Novo ${rotulo} na BidPro: ${c.titulo || ''}`
+        ? `Novo ${rotulo} no BidPro: ${c.titulo || ''}`
         : `Você ainda não viu este ${rotulo}: ${c.titulo || ''}`).trim().slice(0, 120);
 
       const env = await enviarEmail({

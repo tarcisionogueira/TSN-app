@@ -204,7 +204,7 @@ async function handler(req) {
         }
         const precoA = precosAnuais[planoPago];
         if (!(precoA > 0)) continue;                           // sem preço = não sei → não ativa
-        // 07/11: aceita também o anual com juros absorvidos pela BidPro (metadata.valor_base + total pago pelo cliente).
+        // 07/11: aceita também o anual com juros absorvidos pelo BidPro (metadata.valor_base + total pago pelo cliente).
         if (!valorConfereComPreco(pg.dados_mp || { transaction_amount: pg.valor }, precoA)) continue;
         verificados++;
         const { data: perfil } = await supabase.from('perfis')

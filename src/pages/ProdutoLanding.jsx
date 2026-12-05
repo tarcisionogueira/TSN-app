@@ -350,7 +350,7 @@ function CapturaLanding({ id }) {
             {enviando ? 'Criando conta…' : 'Criar conta e liberar acesso →'}
           </button>
           <div style={{ textAlign: 'center', fontSize: 11, color: '#475569', lineHeight: 1.5 }}>
-            Ao se cadastrar você concorda com os Termos de Uso da BidPro Brasil. Acesso gratuito, sem cobranças automáticas.
+            Ao se cadastrar você concorda com os Termos de Uso do BidPro Brasil. Acesso gratuito, sem cobranças automáticas.
           </div>
         </form>
       </div>

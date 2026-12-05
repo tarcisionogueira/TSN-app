@@ -42,7 +42,7 @@ const ROLE_CONFIG = {
     cor: '#059669',
     descricao: 'Você foi selecionado como Consultor Parceiro — responsável pela captação e relacionamento com clientes investidores.',
     passos_extras: [
-      { key: 'como_conheceu', label: 'Como conheceu a BidPro Brasil?', tipo: 'select', opts: ['Indicação de parceiro','Redes sociais','Evento','Outro'] },
+      { key: 'como_conheceu', label: 'Como conheceu o BidPro Brasil?', tipo: 'select', opts: ['Indicação de parceiro','Redes sociais','Evento','Outro'] },
       { key: 'carteira', label: 'Possui carteira de clientes investidores?', tipo: 'select', opts: ['Sim, ativa','Em construção','Não ainda'] },
     ],
   },
@@ -50,7 +50,7 @@ const ROLE_CONFIG = {
     emoji: '📣',
     label: 'Afiliado',
     cor: '#db2777',
-    descricao: 'Você foi convidado como Afiliado da BidPro Brasil. Divulgue seus links de venda e ganhe comissão sobre cada venda que vier por eles.',
+    descricao: 'Você foi convidado como Afiliado do BidPro Brasil. Divulgue seus links de venda e ganhe comissão sobre cada venda que vier por eles.',
     passos_extras: [
       { key: 'canal', label: 'Como você vai divulgar?', tipo: 'select', opts: ['Instagram','YouTube','TikTok','WhatsApp/Grupos','Site/Blog','Outro'] },
       { key: 'audiencia', label: 'Tamanho aproximado da sua audiência?', tipo: 'select', opts: ['Até 5 mil','5 a 20 mil','20 a 100 mil','Mais de 100 mil'] },
@@ -619,7 +619,7 @@ export default function ConviteEquipe() {
       // `Checkout.jsx:645`) — aqui foi omissão, não decisão. O convite NÃO se perde: o
       // AuthContext resgata `CHAVE_EQUIPE` no primeiro login (por isso a orientação é logar).
       if (signUpData?.user && Array.isArray(signUpData.user.identities) && signUpData.user.identities.length === 0) {
-        throw new Error('Este e-mail já tem conta na BidPro Brasil. Faça login (ou recupere a senha) com ele — seu convite de equipe é aplicado automaticamente no primeiro acesso.');
+        throw new Error('Este e-mail já tem conta no BidPro Brasil. Faça login (ou recupere a senha) com ele — seu convite de equipe é aplicado automaticamente no primeiro acesso.');
       }
       if (signUpData?.user?.confirmation_sent_at) setPrecisaConfirmarEmail(true);
 
@@ -818,7 +818,7 @@ export default function ConviteEquipe() {
                 <div style={{ marginTop: 14, borderTop: '1px solid #e2e8f0', paddingTop: 12 }}>
                   <div style={{ fontSize: 13, fontWeight: 800, color: cfg.cor }}>Programa de Parceiros — indicar e vender</div>
                   <p style={{ fontSize: 12, color: '#475569', lineHeight: 1.55, margin: '4px 0 8px' }}>
-                    Como advogado parceiro você também pode indicar investidores e vender planos da BidPro, recebendo comissão pelas indicações.
+                    Como advogado parceiro você também pode indicar investidores e vender planos do BidPro, recebendo comissão pelas indicações.
                   </p>
                   <details style={{ fontSize: 12, color: '#334155' }}>
                     <summary style={{ cursor: 'pointer', fontWeight: 700, color: cfg.cor }}>Ler o Termo de Adesão do Programa de Parceiros (versão {TERMO_PARCEIRO_VERSAO})</summary>

@@ -648,7 +648,7 @@ export async function enviarEmailResgateCancelamento({ userId, email }) {
 }
 
 // ── ESTORNO DE COMISSÃO (chargeback / reembolso) ──────────────────────────────
-// DATA EM QUE O DINHEIRO CHEGA (24/09, regra do dono: comissão só fica sacável quando a BidPro
+// DATA EM QUE O DINHEIRO CHEGA (24/09, regra do dono: comissão só fica sacável quando o BidPro
 // RECEBE, não quando vende). O banco prende toda comissão como 'a_liberar' (trigger
 // saldo_lancamento_segura_ate_receber); esta chamada diz ATÉ QUANDO — MP `money_release_date`,
 // Asaas `creditDate`/`estimatedCreditDate`. Chamar ANTES de creditar comissão: a trigger lê a data
@@ -735,7 +735,7 @@ export async function estornarComissao({ gatewayPaymentId, gateway, motivo = 'ch
 // ── PAGAMENTO CONFIRMADO ──────────────────────────────────────────────────────
 // `valorLiquido` (15/09): valor líquido recebido do gateway (após taxa), usado como BASE da
 // comissão de rede — `valor` (bruto) segue sendo o que BidPro cobrou do cliente e o que vai na
-// NFS-e própria (imposto da BidPro incide sobre o que ela faturou, não sobre o que sobrou depois
+// NFS-e própria (imposto do BidPro incide sobre o que ele faturou, não sobre o que sobrou depois
 // da taxa do gateway). Sem `valorLiquido`, cai no bruto — nunca quebra por falta do dado.
 export async function processarConfirmado({ valor, valorLiquido, descricao, email, gatewayCustomerId, gatewayPaymentId, gateway, servico, planoForcado = null, planoReferencia = null }) {
   const cliente = await buscarCliente({ gatewayCustomerId, email, gateway });

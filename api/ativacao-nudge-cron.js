@@ -134,7 +134,7 @@ export function corpo({ nome, etapa, imoveis, cidade, unsubUrl, userId }) {
   const ondeTxt = cidade ? ` em ${esc(cidade)} e região` : '';
 
   const abertura = etapa === 'd2'
-    ? `<p style="font-size:14px;line-height:1.7;color:#334155;">Você criou sua conta na BidPro Brasil e tem <strong>3 análises gratuitas</strong> esperando —
+    ? `<p style="font-size:14px;line-height:1.7;color:#334155;">Você criou sua conta no BidPro Brasil e tem <strong>3 análises gratuitas</strong> esperando —
        sem cartão e sem prazo para usar. Cada uma mostra o valor de mercado da região, o desconto real,
        os custos de arrematação e o retorno estimado do imóvel.</p>
        <p style="font-size:14px;line-height:1.7;color:#334155;">Separamos três oportunidades${ondeTxt} para você começar:</p>`

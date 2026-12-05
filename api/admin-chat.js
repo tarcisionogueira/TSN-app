@@ -150,7 +150,7 @@ export async function POST(req) {
   catch (e) { console.error('[admin-chat] memória indisponível (segue sem ela):', e?.message || e); }
   const aprendizado = blocoDeCasos(casos);
 
-  const system = `Você é o assistente de inteligência administrativa da BidPro Brasil, plataforma de análise de imóveis em leilão.
+  const system = `Você é o assistente de inteligência administrativa do BidPro Brasil, plataforma de análise de imóveis em leilão.
 
 Você tem acesso privilegiado a:
 - Processos judiciais consultados no CNJ DataJud (contexto injetado quando houver busca ativa)

@@ -103,7 +103,7 @@ export async function enviarReciboHonorario(arrematacaoId) {
           <td style="padding:10px;text-align:right;font-weight:900;color:#111;font-size:16px">${fmtBRL(arr.honorarios_valor)}</td>
         </tr></tfoot>
       </table>
-      <p style="font-size:12px;color:#94a3b8">Pago em ${fmtData(arr.honorarios_pago_em)}. Este recibo é gerado automaticamente pela BidPro Brasil e não substitui nota fiscal, quando aplicável.</p>
+      <p style="font-size:12px;color:#94a3b8">Pago em ${fmtData(arr.honorarios_pago_em)}. Este recibo é gerado automaticamente pelo BidPro Brasil e não substitui nota fiscal, quando aplicável.</p>
       <p style="margin-top:18px"><a href="${APP_URL}" style="color:#0D63DB;font-weight:700">BidPro Brasil →</a></p>
     </div>`;
 

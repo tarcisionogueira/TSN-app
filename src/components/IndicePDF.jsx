@@ -1,6 +1,6 @@
 // PDF do RELATÓRIO DO ÍNDICE BIDPRO — peça COMERCIAL (advogados, peritos, corretores):
 // a referência de preço por m² (venda e locação) por microrregião + a valorização por
-// ano, com IDENTIFICAÇÃO COMPLETA da BidPro. Mesma mecânica de impressão dos demais PDFs
+// ano, com IDENTIFICAÇÃO COMPLETA do BidPro. Mesma mecânica de impressão dos demais PDFs
 // (iframe oculto → diálogo "Salvar como PDF"), reusando o cabeçalho padrão da marca.
 
 import { imprimirHtml } from './pdfImprimir';

@@ -53,7 +53,7 @@ export const fotosDoVeiculo = (v) => [...new Set((Array.isArray(v?.fotos) ? v.fo
 
 const RECOMENDACAO_LABEL = { comprar: 'Comprar', avaliar_com_cautela: 'Avaliar com cautela', evitar: 'Evitar' };
 
-// PDF DO RELATÓRIO (29/09, pedido do dono): identificação completa do lote e da BidPro, cenário
+// PDF DO RELATÓRIO (29/09, pedido do dono): identificação completa do lote e do BidPro, cenário
 // realista e teto de lance. Mesmo mecanismo dos relatórios de imóvel (components/pdfImprimir.js).
 // Relatórios de 29/09 traziam reparo como custo COM valor (`origem: 'estimado'`); desde 30/09 o
 // reparo é só citado (regra do dono) e o cálculo ignora esses valores — aqui eles viram texto.
@@ -140,7 +140,7 @@ function htmlRelatorioVeiculo({ v, titulo, result, viab, desagio, parc }) {
   const nf = String(fotos.length).padStart(2, '0');
   const registro = fotos.length ? `
   <div class="fotos"><h2>Registro fotográfico — ${fotos.length} foto${fotos.length > 1 ? 's' : ''}</h2>
-    <p class="sub">Imagens publicadas pelo leiloeiro na página do lote${v.link_lote ? ` (${e(v.link_lote)})` : ''}. A BidPro não vistoriou o veículo: confira na visitação.</p>
+    <p class="sub">Imagens publicadas pelo leiloeiro na página do lote${v.link_lote ? ` (${e(v.link_lote)})` : ''}. O BidPro não vistoriou o veículo: confira na visitação.</p>
     <div class="grade">${fotos.map((u, i) => `<figure><img src="${e(u)}" alt="Foto ${i + 1}"><figcaption>Foto ${String(i + 1).padStart(2, '0')}/${nf}</figcaption></figure>`).join('')}</div>
   </div>` : `<h2>Registro fotográfico</h2><p class="sub">O leiloeiro não publicou fotos deste lote.</p>`;
   const rec = result.recomendacao ? `<p class="v">Veredito: <b>${e(RECOMENDACAO_LABEL[result.recomendacao])}</b></p>` : '';
@@ -176,7 +176,7 @@ function htmlRelatorioVeiculo({ v, titulo, result, viab, desagio, parc }) {
   <h2>Parecer</h2>${mdSimplesParaHtml(result.parecer)}
   ${riscos}
   ${registro}
-  <div class="rod">Análise gerada com base nas informações e documentos disponibilizados pelo leiloeiro. Custos marcados como "estimado" são médias de mercado para a condição declarada; confirme no edital, na vistoria e junto ao Detran antes de ofertar. O deságio sobre a FIPE é uma régua de mercado da BidPro, não uma avaliação individual. Honorários não estão incluídos no investimento.</div>
+  <div class="rod">Análise gerada com base nas informações e documentos disponibilizados pelo leiloeiro. Custos marcados como "estimado" são médias de mercado para a condição declarada; confirme no edital, na vistoria e junto ao Detran antes de ofertar. O deságio sobre a FIPE é uma régua de mercado do BidPro, não uma avaliação individual. Honorários não estão incluídos no investimento.</div>
 </body></html>`;
 }
 

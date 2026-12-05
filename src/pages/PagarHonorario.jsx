@@ -172,7 +172,7 @@ export default function PagarHonorario() {
         </div>
 
         <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: '14px 16px', fontSize: 12.5, color: '#1e3a8a', lineHeight: 1.55 }}>
-          Você agora é <strong>assessorado(a)</strong> da BidPro Brasil. O valor abaixo são os
+          Você agora é <strong>assessorado(a)</strong> do BidPro Brasil. O valor abaixo são os
           <strong> honorários de êxito (10%)</strong> referentes à sua arrematação de{' '}
           <strong>{fmtBRL(arr.valor_arrematado)}</strong>.
         </div>

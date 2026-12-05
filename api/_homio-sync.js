@@ -2,7 +2,7 @@
  * Sincronia Homio → BidPro (05/12). Chamada pelo `homio-reenvio-cron` (o projeto está no teto de 100
  * crons da Vercel; por isso não ganhou cron próprio).
  *
- * Lê os contatos da Homio pela API (Integração Privada) e manda os que ainda não estão na BidPro para o
+ * Lê os contatos da Homio pela API (Integração Privada) e manda os que ainda não estão no BidPro para o
  * MESMO /api/homio-lead que a Homio chama — conta, ativação, aviso de volta e vínculo do lançador saem
  * pelo caminho de sempre, sem lógica duplicada.
  *

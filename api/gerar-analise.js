@@ -1904,7 +1904,7 @@ REFERÊNCIAS para confirmar/obter os valores quando não constarem na documenta�
 // Bloco DEMOGRÁFICO do parecer. Todo número sai com FONTE e ANO — dado velho apresentado como
 // atual é pior do que dado nenhum. Duas coisas nunca se misturam aqui:
 //   • FATOS do IBGE (população, domicílios, vagos, nascimentos);
-//   • a LEITURA derivada da BidPro (pressão habitacional), que é claramente rotulada como nossa
+//   • a LEITURA derivada do BidPro (pressão habitacional), que é claramente rotulada como nossa
 //     e comparada aos tercis do país. O déficit habitacional OFICIAL é da FJP e só aparece se o
 //     número oficial estiver carregado — jamais estimado e chamado de FJP.
 function blocoSocio(s, cidade) {
@@ -1954,7 +1954,7 @@ function promptParecer(inp, m, mercado, docs) {
   const debitos = blocoDebitos(inp, docs, brl);
   const focoPerfil = PERFIL_FOCO[inp._perfil] || '';
   return `
-Redija um PARECER EXECUTIVO MERCADOLÓGICO E DE VIABILIDADE FINANCEIRA como Gestor Sênior da BidPro Brasil.
+Redija um PARECER EXECUTIVO MERCADOLÓGICO E DE VIABILIDADE FINANCEIRA como Gestor Sênior do BidPro Brasil.
 ${focoPerfil ? `\n${focoPerfil}\n` : ''}
 
 ESCOPO ESTRITO: foque EXCLUSIVAMENTE em mercado × valor de aquisição e viabilidade
@@ -4336,7 +4336,7 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
         try { aprendizadoMercado += await resumoAprendizadoTexto(imovel?.modalidade || null); } catch { /* best-effort */ }
         // Corpus coletivo da MESMA região/tipo (aprendizado das emissões anteriores).
         try { aprendizadoMercado += await corpusDaRegiao(imovel?.estado || null, imovel?.tipo || null); } catch { /* best-effort */ }
-        const sysParecer = 'Você é gestor sênior da BidPro Brasil. Redija um parecer MERCADOLÓGICO e de VIABILIDADE FINANCEIRA. Não faça análise jurídica (CNJ, gravames, diligências) — isso é de outros relatórios. EXCEÇÃO: os débitos/encargos informados que serão assumidos DEVEM constar (são custo da operação), com a indicação de onde confirmá-los. Preciso e persuasivo. Nunca use markdown nem asteriscos. Nunca use travessão (o caractere "—"); escreva com vírgula, ponto ou dois-pontos. Apenas texto simples.' + aprendizadoMercado;
+        const sysParecer = 'Você é gestor sênior do BidPro Brasil. Redija um parecer MERCADOLÓGICO e de VIABILIDADE FINANCEIRA. Não faça análise jurídica (CNJ, gravames, diligências) — isso é de outros relatórios. EXCEÇÃO: os débitos/encargos informados que serão assumidos DEVEM constar (são custo da operação), com a indicação de onde confirmá-los. Preciso e persuasivo. Nunca use markdown nem asteriscos. Nunca use travessão (o caractere "—"); escreva com vírgula, ponto ou dois-pontos. Apenas texto simples.' + aprendizadoMercado;
         let conteudoParecer = promptParecer(pInp, metricasParecer, mercado, docs);
         // 28/11 (devolutiva do advogado parceiro): fora do judicial, a posse de imóvel ocupado exige ação própria.
         if (metricasParecer.custasImissaoOrigem === 'sem_tabela') {

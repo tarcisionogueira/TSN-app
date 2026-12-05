@@ -92,7 +92,7 @@ export default async function handler(req, res) {
   } catch (e) { console.warn('[ativar-pro-anual] preço anual ilegível:', e?.message || e); }
   if (!(precoAnual > 0)) return res.status(503).json({ error: 'preco_anual_indisponivel' });
   const valor = Number(pg.transaction_amount) || 0;
-  // 07/11 (dono): no anual parcelado a BidPro absorve os juros — o MP recebe preço ÷ (1 + juros) e o cliente paga o
+  // 07/11 (dono): no anual parcelado o BidPro absorve os juros — o MP recebe preço ÷ (1 + juros) e o cliente paga o
   // preço. valorConfereComPreco aceita as duas formas (ver api/_gateway-taxas.js).
   if (!valorConfereComPreco(pg, precoAnual)) {
     return res.status(409).json({ error: 'valor_incompativel', esperado: precoAnual, recebido: valor });

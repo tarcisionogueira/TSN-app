@@ -763,7 +763,7 @@ function mensagemPedidoLeiloeiro(im, faltandoApontado = []) {
   const lista = itens.length > 1 ? `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}` : itens[0];
   return [
     'Olá, tudo bem?',
-    `Aqui é da BidPro Brasil. Estamos analisando para um cliente o lote "${im.titulo || 'do seu leilão'}"${im.cidade ? ` (${[im.cidade, im.estado].filter(Boolean).join('/')})` : ''}${im.numero_processo ? `, processo ${im.numero_processo}` : ''}.`,
+    `Aqui é do BidPro Brasil. Estamos analisando para um cliente o lote "${im.titulo || 'do seu leilão'}"${im.cidade ? ` (${[im.cidade, im.estado].filter(Boolean).join('/')})` : ''}${im.numero_processo ? `, processo ${im.numero_processo}` : ''}.`,
     `Para concluir a análise, poderia nos enviar ${lista || 'os documentos do lote'}? Se houver outros anexos do lote (laudo de avaliação, auto de penhora, certidões), pode mandar junto também. Pode ser por aqui mesmo, em PDF.`,
     im.url_lote ? `Lote: ${im.url_lote}` : null,
     'Obrigado!',

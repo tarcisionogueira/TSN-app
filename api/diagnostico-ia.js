@@ -77,7 +77,7 @@ async function coletarSnapshot() {
 
 async function gerarDiagnostico(dados) {
   const usdBrl = Number(process.env.APP_USD_BRL || 5.4);
-  const prompt = `Você recebe os INDICADORES REAIS de hoje da BidPro Brasil (plataforma de leilões imobiliários). Produza um diagnóstico curto e ACIONÁVEL.
+  const prompt = `Você recebe os INDICADORES REAIS de hoje do BidPro Brasil (plataforma de leilões imobiliários). Produza um diagnóstico curto e ACIONÁVEL.
 
 REGRAS:
 - Baseie-se SOMENTE nos números abaixo. Não invente dados nem métricas que não estão aqui.

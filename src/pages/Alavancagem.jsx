@@ -19,7 +19,7 @@ import { lerRef } from '../utils/ref';
  * seria exatamente o defeito que este projeto cataloga — resposta plausível apresentada como
  * certa. Cada exemplo diz de onde saiu e que não é oferta.
  *
- * ENQUADRAMENTO: a BidPro NÃO é instituição financeira nem administradora de consórcio. Esta
+ * ENQUADRAMENTO: o BidPro NÃO é instituição financeira nem administradora de consórcio. Esta
  * página é INFORMATIVA e registra interesse; o contato é feito pela NOSSA equipe. Isso está
  * escrito na tela, não só aqui.
  *

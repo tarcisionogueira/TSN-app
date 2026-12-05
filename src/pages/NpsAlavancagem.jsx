@@ -61,7 +61,7 @@ export default function NpsAlavancagem() {
         <div style={{ fontWeight: 900, fontSize: 19, color: '#166534', marginBottom: 8 }}>Resposta registrada!</div>
         <p style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.6, margin: 0 }}>
           Obrigado por dedicar esse minuto — é a sua opinião que garante a qualidade de quem
-          atende em nome da BidPro Brasil.
+          atende em nome do BidPro Brasil.
         </p>
       </div>
     </div>
@@ -75,7 +75,7 @@ export default function NpsAlavancagem() {
           <div style={{ fontWeight: 900, fontSize: 19, color: '#111' }}>Como foi seu atendimento?</div>
         </div>
         <p style={{ fontSize: 13, color: '#64748b', lineHeight: 1.6, margin: '0 0 18px' }}>
-          Você pediu contato para consórcio ou home equity pela BidPro Brasil. São três
+          Você pediu contato para consórcio ou home equity pelo BidPro Brasil. São três
           perguntas rápidas — sua resposta vai direto para a nossa gestão.
         </p>
 

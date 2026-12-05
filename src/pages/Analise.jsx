@@ -4948,7 +4948,7 @@ export default function Analise() {
                       <div style={{ fontSize:11, color:'#334155', marginTop:6 }}>Déficit habitacional oficial (Fundação João Pinheiro, {s.deficit_fjp_ano}): <strong>{num(s.deficit_fjp)}</strong> domicílios.</div>
                     )}
                     <div style={{ fontSize:10, color:'#94a3b8', marginTop:8, lineHeight:1.5 }}>
-                      Fonte: IBGE (Censo, estimativas e Registro Civil). A leitura de pressão é interpretação da BidPro sobre esses dados — compara a cidade aos tercis de todos os municípios do país — e <strong>não</strong> é o déficit habitacional oficial da Fundação João Pinheiro.
+                      Fonte: IBGE (Censo, estimativas e Registro Civil). A leitura de pressão é interpretação do BidPro sobre esses dados — compara a cidade aos tercis de todos os municípios do país — e <strong>não</strong> é o déficit habitacional oficial da Fundação João Pinheiro.
                     </div>
                   </div>
                 );

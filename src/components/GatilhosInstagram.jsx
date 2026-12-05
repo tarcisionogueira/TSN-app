@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiCall } from '../utils/apiCall';
 
 /**
- * GATILHOS DE PALAVRA-CHAVE DO INSTAGRAM (22/11) — o "ManyChat" da BidPro.
+ * GATILHOS DE PALAVRA-CHAVE DO INSTAGRAM (22/11) — o "ManyChat" do BidPro.
  * "Comenta PATRIMÔNIO que eu te mando o material": quem comentar a palavra recebe a mensagem no
  * direct na hora e ganha uma resposta pública curta sob o comentário. Quem envia é
  * api/instagram-gatilhos.js; aqui só se cadastra, liga/desliga e confere os disparos.

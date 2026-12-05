@@ -906,7 +906,7 @@ export default function Arrematados() {
     // 04/10: antes, uma falha aqui só devolvia ao formulário, sem dizer nada.
     if (error || !data) {
       // 05/10 (#34): um arrematante por lote (índice único) e só Assessoria/Club registram (RLS).
-      if (error?.code === '23505') { alert('Este imóvel já tem um arremate registrado na BidPro. Se foi você quem arrematou, fale com a equipe.'); return; }
+      if (error?.code === '23505') { alert('Este imóvel já tem um arremate registrado no BidPro. Se foi você quem arrematou, fale com a equipe.'); return; }
       if (error?.code === '42501') { alert('O registro de arremate é exclusivo dos planos Assessoria e Leilão Club. Fale com a equipe para registrar.'); return; }
       alert(`Não foi possível registrar a arrematação — tente de novo.${error?.message ? `\n\n${error.message}` : ''}`);
       return;
@@ -994,7 +994,7 @@ export default function Arrematados() {
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 18, lineHeight: 1.6, maxWidth: 460, margin: '0 auto 18px' }}>
             {soLeitura
               ? 'O assinante ainda não registrou nenhuma arrematação.'
-              : 'A BidPro Brasil vai te auxiliar a encontrar a oportunidade certa para o seu perfil. Navegue pelos leilões de todo o Brasil, gere os relatórios dos imóveis que chamarem sua atenção e, quando arrematar, registre aqui para acompanhar documentos e financeiro.'}
+              : 'O BidPro Brasil vai te auxiliar a encontrar a oportunidade certa para o seu perfil. Navegue pelos leilões de todo o Brasil, gere os relatórios dos imóveis que chamarem sua atenção e, quando arrematar, registre aqui para acompanhar documentos e financeiro.'}
           </div>
           {!soLeitura && (
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>

@@ -7,7 +7,7 @@
  * 3. Reenvia o e-mail de ativação que falhou por erro (não o que foi para a fila por orçamento:
  *    esse sai sozinho na drenagem da fila, e reenviar aqui seria mandar duas vezes).
  *
- * 4. Sincroniza contatos da Homio que ainda não estão na BidPro (api/_homio-sync.js).
+ * 4. Sincroniza contatos da Homio que ainda não estão no BidPro (api/_homio-sync.js).
  *
  * Tudo que fica parado aparece no health-check (`homio_leads_resumo`). Autorizado por CRON_SECRET.
  */

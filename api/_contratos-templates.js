@@ -1,5 +1,5 @@
 /**
- * Templates de contratos operacionais da BidPro Brasil.
+ * Templates de contratos operacionais do BidPro Brasil.
  * Cada role tem seu template com:
  * - Objeto do serviço específico
  * - Cláusula de Retenção de Valores e SCP (Arts. 991–996 CC)

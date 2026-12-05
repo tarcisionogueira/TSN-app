@@ -41,7 +41,7 @@ export default async function handler(req, res) {
       to: email, semFila: true, meta: { tipo: 'codigo_verificacao' },
       subject: `${codigo} é o seu código de confirmação — BidPro Brasil`,
       text: `Seu código de confirmação é ${codigo}. Vale por 15 minutos. Se não foi você, ignore este e-mail.`,
-      html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;color:#0f172a"><p style="font-size:15px">Use este código para confirmar o seu e-mail na BidPro Brasil:</p><p style="font-size:32px;font-weight:800;letter-spacing:6px;background:#f1f5f9;border-radius:10px;padding:14px;text-align:center">${codigo}</p><p style="font-size:13px;color:#64748b">Vale por 15 minutos. Se não foi você, ignore este e-mail.</p></div>`,
+      html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;color:#0f172a"><p style="font-size:15px">Use este código para confirmar o seu e-mail no BidPro Brasil:</p><p style="font-size:32px;font-weight:800;letter-spacing:6px;background:#f1f5f9;border-radius:10px;padding:14px;text-align:center">${codigo}</p><p style="font-size:13px;color:#64748b">Vale por 15 minutos. Se não foi você, ignore este e-mail.</p></div>`,
     }).catch((e) => ({ ok: false, error: e?.message }));
     if (!env?.ok) { console.error('[codigo-email] envio falhou', env?.error); return res.status(502).json({ error: 'Não conseguimos enviar o código para este e-mail. Confira o endereço e tente de novo.' }); }
     return res.status(200).json({ ok: true });

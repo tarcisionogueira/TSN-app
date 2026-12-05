@@ -22,7 +22,7 @@ export const CURSOS = [
         titulo: 'Módulo 1, Sua Jornada Começa Aqui',
         licoes: [
           { id: 'ob-1', titulo: 'Por que leilões imobiliários são a maior oportunidade do Brasil hoje', duracao: '10 min', gratis: true, descricao: 'O mercado de leilões movimenta mais de R$ 30 bilhões por ano. Entenda por que investidores experientes migram para cá e como você pode entrar agora.' },
-          { id: 'ob-2', titulo: 'A metodologia BidPro Brasil, o método dos 30%', duracao: '8 min', gratis: true, descricao: 'Conheça o critério exclusivo da BidPro Brasil: só aprovamos operações com ROI mínimo de 30%. Entenda o porquê e como isso protege seu capital.' },
+          { id: 'ob-2', titulo: 'A metodologia BidPro Brasil, o método dos 30%', duracao: '8 min', gratis: true, descricao: 'Conheça o critério exclusivo do BidPro Brasil: só aprovamos operações com ROI mínimo de 30%. Entenda o porquê e como isso protege seu capital.' },
           { id: 'ob-3', titulo: 'Navegando pela plataforma BidPro Brasil', duracao: '7 min', gratis: true, descricao: 'Tour completo: busca inteligente de leilões, análise de viabilidade, portfólio e controle financeiro. Tudo que você precisa em um só lugar.' },
         ],
       },
@@ -31,7 +31,7 @@ export const CURSOS = [
         licoes: [
           { id: 'ob-4', titulo: 'Qual é o seu perfil de investidor?', duracao: '8 min', gratis: true, descricao: 'Conservador, Moderado ou Arrojado, descubra seu perfil e como ele define sua estratégia de lances e alocação de capital.' },
           { id: 'ob-5', titulo: 'Entendendo o teto de lance', duracao: '10 min', gratis: true, descricao: 'O conceito mais importante que você vai aprender: como calcular o lance máximo que preserva sua margem de 30%. Nunca mais pague caro demais.' },
-          { id: 'ob-6', titulo: 'Próximos passos: sua trilha de aprendizado', duracao: '5 min', gratis: true, descricao: 'Roteiro de cursos recomendado para o seu perfil e como aproveitar ao máximo os recursos da BidPro Brasil.' },
+          { id: 'ob-6', titulo: 'Próximos passos: sua trilha de aprendizado', duracao: '5 min', gratis: true, descricao: 'Roteiro de cursos recomendado para o seu perfil e como aproveitar ao máximo os recursos do BidPro Brasil.' },
         ],
       },
     ],
@@ -109,7 +109,7 @@ export const CURSOS = [
         ],
       },
       {
-        titulo: 'Módulo 3, Usando a IA da BidPro Brasil',
+        titulo: 'Módulo 3, Usando a IA do BidPro Brasil',
         licoes: [
           { id: 'merc-7', titulo: 'Avaliação automática com IA em 2 minutos', duracao: '14 min', gratis: false, descricao: 'Como usar a função de Avaliação Mercadológica da plataforma BidPro Brasil para gerar comparativos automáticos com dezenas de amostras.' },
           { id: 'merc-8', titulo: 'Interpretando os resultados da IA', duracao: '12 min', gratis: false, descricao: 'Como ler o relatório de dois níveis, identificar distorções, ajustar manualmente e chegar ao preço de mercado final.' },
@@ -231,7 +231,7 @@ export const CURSOS = [
           { id: 'port-1', titulo: 'DRE do imóvel, a conta real que todo investidor ignora', duracao: '16 min', gratis: true, descricao: 'A diferença entre ROI estimado e ROI real. Como registrar cada despesa e receita para saber exatamente quanto você ganhou.' },
           { id: 'port-2', titulo: 'Reforma e retrofit, planeja antes de bater o martelo', duracao: '14 min', gratis: false, descricao: 'Orçamento realista de reforma, cronograma, contratação de fornecedores, controle de obra e como evitar o estouro de custo mais comum.' },
           { id: 'port-3', titulo: 'KPIs do portfólio, os números que importam', duracao: '12 min', gratis: false, descricao: 'TIR, VPL, payback, múltiplo de capital, os indicadores que investidores profissionais usam e como calcular cada um com a plataforma BidPro Brasil.' },
-          { id: 'port-4', titulo: 'Usando o controle financeiro da BidPro Brasil', duracao: '10 min', gratis: false, descricao: 'Como registrar lançamentos de entrada e saída por imóvel na plataforma, acompanhar o saldo em tempo real e exportar relatórios.' },
+          { id: 'port-4', titulo: 'Usando o controle financeiro do BidPro Brasil', duracao: '10 min', gratis: false, descricao: 'Como registrar lançamentos de entrada e saída por imóvel na plataforma, acompanhar o saldo em tempo real e exportar relatórios.' },
         ],
       },
       {

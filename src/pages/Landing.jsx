@@ -13,7 +13,7 @@ import { usePlanos } from '../contexts/PlanosContext';
 // ─────────────────────────────────────────────────────────────────────────────────────────
 // PÁGINA INICIAL (reescrita em 23/10, decisão do dono). O que mudou e por quê:
 //  • A página VENDE três coisas — plataforma, assessoria e formação — para imóveis E veículos.
-//    Não é vitrine de lotes: catálogo de imóveis faria a BidPro parecer imobiliária.
+//    Não é vitrine de lotes: catálogo de imóveis faria o BidPro parecer imobiliária.
 //  • Medido no PostHog (90 d, visitantes sem conta): rolagem mediana de 9% e só 4 de 19 passaram
 //    da metade. Tudo o que decide (oferta, prova, os dois caminhos de compra) está nos 2 primeiros
 //    blocos; o que antes vinha depois de 50% — depoimentos, assessoria, planos — subiu.
@@ -71,7 +71,7 @@ const EQUIPE = [
 const FAQS = [
   { q: 'Posso cancelar quando quiser?', r: 'Sim. No plano mensal não há fidelidade nem multa. No anual, você cancela a renovação a qualquer momento e mantém o acesso até o fim dos 12 meses.' },
   { q: 'O que o grátis não mostra?', r: 'O Explorador busca leilões em todo o Brasil e gera 3 relatórios de amostra (mercado e viabilidade financeira), sem cartão. O link de cada lote, o edital e a matrícula, além do relatório documental e jurídico que completa o Bid Score, ficam no Investidor Pro.' },
-  { q: 'Preciso ter experiência em leilões?', r: 'Não. A plataforma guia iniciantes e investidores experientes, e a formação da BidPro ensina o caminho completo. O plano Explorador é gratuito.' },
+  { q: 'Preciso ter experiência em leilões?', r: 'Não. A plataforma guia iniciantes e investidores experientes, e a formação do BidPro ensina o caminho completo. O plano Explorador é gratuito.' },
   { q: 'A análise da IA substitui um advogado?', r: 'Não. A IA é o primeiro filtro: identifica riscos em minutos e mostra o que merece estudo mais profundo. Nos planos com assessoria, a análise jurídica é conduzida pela nossa equipe.' },
   { q: 'Como funciona a assessoria?', r: 'A equipe acompanha você do estudo do bem ao registro final: estratégia de lance, documentação, regularização e imissão de posse. É contratada por arrematação, dentro da plataforma: crie sua conta para ver valores e condições — e ter um especialista da equipe no seu caso.' },
 ];
@@ -254,7 +254,7 @@ export default function Landing() {
               <span style={{ background: 'linear-gradient(90deg, #60a5fa 0%, #34d399 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>com segurança e lucro.</span>
             </h1>
             <p style={{ fontSize: 'clamp(15px,1.8vw,18px)', color: '#a5b4c8', lineHeight: 1.7, margin: mobile ? '0 auto 30px' : '0 0 32px', maxWidth: 560 }}>
-              A <strong style={{ color: '#fff' }}>IA da BidPro</strong> lê o edital e mapeia os riscos de cada lote. A <strong style={{ color: '#fff' }}>nossa equipe</strong> acompanha você do lance à posse. E a <strong style={{ color: '#fff' }}>formação</strong> te prepara para arrematar com método.
+              A <strong style={{ color: '#fff' }}>IA do BidPro</strong> lê o edital e mapeia os riscos de cada lote. A <strong style={{ color: '#fff' }}>nossa equipe</strong> acompanha você do lance à posse. E a <strong style={{ color: '#fff' }}>formação</strong> te prepara para arrematar com método.
             </p>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: mobile ? 'center' : 'flex-start' }}>
               <button onClick={cadastro('topo_cadastro')} style={btnPrim}>Criar conta grátis <ArrowRight size={17} /></button>
@@ -453,7 +453,7 @@ export default function Landing() {
         <section id="casos" data-lp-secao="casos" style={secao('#f8fafc')}>
           <div style={{ maxWidth: 1140, margin: '0 auto' }}>
             <div style={{ textAlign: 'center', marginBottom: 40 }}>
-              <div style={rotulo()}>Quem já arrematou com a BidPro</div>
+              <div style={rotulo()}>Quem já arrematou com o BidPro</div>
               <h2 style={h2()}>Operações reais, contadas por quem fez</h2>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20 }}>
@@ -526,7 +526,7 @@ export default function Landing() {
             <h2 style={h2()}>Do primeiro filtro ao bem arrematado</h2>
             {/* "Antes do lance" fundido aqui (25/10): as perguntas que travam viram uma linha, sem os 3 Bid Scores
                 ilustrativos — a mesma promessa aparecia em 4 seções. */}
-            <p style={{ color: '#64748b', fontSize: 15, maxWidth: 640, margin: '0 auto 16px', lineHeight: 1.7 }}>Quem desiste do leilão desiste porque não consegue responder a estas perguntas. A BidPro responde todas antes do lance, e resume tudo no Bid Score, uma nota de 0 a 10.</p>
+            <p style={{ color: '#64748b', fontSize: 15, maxWidth: 640, margin: '0 auto 16px', lineHeight: 1.7 }}>Quem desiste do leilão desiste porque não consegue responder a estas perguntas. O BidPro responde todas antes do lance, e resume tudo no Bid Score, uma nota de 0 a 10.</p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', maxWidth: 820, margin: '0 auto' }}>
               {PERGUNTAS.map(({ q, icon: Icon }) => (
                 <span key={q} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: '#f1f5f9', borderRadius: 20, padding: '7px 13px', fontSize: 13, color: '#334155', fontWeight: 600 }}>
@@ -557,7 +557,7 @@ export default function Landing() {
             <div>
               <div style={rotulo()}>Quem está do seu lado</div>
               <h3 style={{ fontSize: 'clamp(22px,3vw,28px)', fontWeight: 900, margin: '0 0 10px', lineHeight: 1.2 }}>8 anos formando arrematadores no Brasil</h3>
-              <p style={{ fontSize: 14.5, color: '#64748b', lineHeight: 1.7, margin: 0 }}>A BidPro nasceu da prática no mercado de leilões. A equipe reúne analistas, advogados de pós-arrematação e especialistas em formação.</p>
+              <p style={{ fontSize: 14.5, color: '#64748b', lineHeight: 1.7, margin: 0 }}>O BidPro nasceu da prática no mercado de leilões. A equipe reúne analistas, advogados de pós-arrematação e especialistas em formação.</p>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
               {EQUIPE.map(({ emoji, cargo, desc }) => (

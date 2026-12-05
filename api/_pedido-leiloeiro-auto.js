@@ -90,7 +90,7 @@ function montarTexto(imovel, itensTexto) {
   const lote = imovel.titulo || [imovel.endereco, imovel.cidade, imovel.estado].filter(Boolean).join(', ') || 'Lote';
   const link = imovel.url_lote || imovel.link_edital || '';
   const comprei = imovel.fonte === 'COMPREI' ? ' (anúncio de venda direta da PGFN no Comprei, em que o(a) senhor(a) consta como corretor/leiloeiro credenciado)' : '';
-  const texto = `Prezados,\n\nA equipe da BidPro Brasil está analisando o lote abaixo${comprei} para um cliente interessado e precisa dos documentos a seguir para concluir a análise:\n\n${itensTexto.map(t => `• ${t}`).join('\n')}\n• Demais anexos do lote, se houver (laudo de avaliação, auto de penhora, certidões, regulamento)\n\nLote: ${lote}${link ? `\nPágina do lote: ${link}` : ''}${imovel.numero_processo ? `\nProcesso: ${imovel.numero_processo}` : ''}\n\nPoderiam, por gentileza, responder a este e-mail com o(s) arquivo(s) em anexo (PDF)?\n\nAgradecemos a atenção.\n\nEquipe BidPro Brasil`;
+  const texto = `Prezados,\n\nA equipe do BidPro Brasil está analisando o lote abaixo${comprei} para um cliente interessado e precisa dos documentos a seguir para concluir a análise:\n\n${itensTexto.map(t => `• ${t}`).join('\n')}\n• Demais anexos do lote, se houver (laudo de avaliação, auto de penhora, certidões, regulamento)\n\nLote: ${lote}${link ? `\nPágina do lote: ${link}` : ''}${imovel.numero_processo ? `\nProcesso: ${imovel.numero_processo}` : ''}\n\nPoderiam, por gentileza, responder a este e-mail com o(s) arquivo(s) em anexo (PDF)?\n\nAgradecemos a atenção.\n\nEquipe BidPro Brasil`;
   return { texto, assunto: `Documentação do lote — ${lote}${imovel.numero_processo ? ` (proc. ${imovel.numero_processo})` : ''}` };
 }
 

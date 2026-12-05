@@ -49,7 +49,7 @@ async function handler(req) {
         <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;color:#111">
           <h2 style="color:#084BA6;margin:24px 0 8px">Sua opinião fecha o nosso ciclo</h2>
           <p style="line-height:1.6">${primeiroNome}, há alguns dias você foi atendido(a) sobre <b>${p.produto}</b>
-          pela BidPro Brasil. Leva menos de 1 minuto nos contar como foi — a sua resposta é o que
+          pelo BidPro Brasil. Leva menos de 1 minuto nos contar como foi — a sua resposta é o que
           garante a qualidade de quem atende em nosso nome.</p>
           <p style="text-align:center;margin:26px 0">
             <a href="${link}" style="background:#0D63DB;color:#fff;padding:13px 26px;border-radius:10px;text-decoration:none;font-weight:700;display:inline-block">Responder a pesquisa</a>

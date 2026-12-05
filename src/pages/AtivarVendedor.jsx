@@ -61,7 +61,7 @@ export default function AtivarVendedor() {
   return box(<>
     <div style={{ fontSize: 46, marginBottom: 8 }}>📣</div>
     <h2 style={{ color: '#111', margin: '0 0 8px' }}>Ativar a opção de vender</h2>
-    <p style={{ color: '#64748b', marginBottom: 22 }}>Você vai passar a divulgar os links da BidPro e ganhar comissão sobre as vendas que vierem por eles. Mantém tudo o que já tem na sua conta.</p>
+    <p style={{ color: '#64748b', marginBottom: 22 }}>Você vai passar a divulgar os links do BidPro e ganhar comissão sobre as vendas que vierem por eles. Mantém tudo o que já tem na sua conta.</p>
     <button onClick={ativar} disabled={estado === 'ativando'} style={{ padding: '13px 26px', background: '#db2777', color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 15, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
       {estado === 'ativando' ? <><Loader2 size={16} className="spin" /> Ativando…</> : 'Ativar agora'}
     </button>

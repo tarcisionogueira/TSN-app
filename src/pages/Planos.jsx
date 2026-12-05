@@ -250,7 +250,7 @@ export default function Planos() {
     const corDis = dark ? 'rgba(165,180,252,0.85)' : '#94a3b8';
     const badgeBg = dark ? 'rgba(134,239,172,0.16)' : '#dcfce7';
     const badgeFg = dark ? '#86efac' : '#15803d';
-    // 07/11 (dono): assessoria em até 12× SEM juros (a BidPro absorve); o resto segue a política de cada produto.
+    // 07/11 (dono): assessoria em até 12× SEM juros (o BidPro absorve); o resto segue a política de cada produto.
     const semJuros = /^assessorado/.test(planoKey) ? POLITICA_PARCELAMENTO.assessoria_parcelada.sem_juros_ate : 1;
     const p12 = parcelamento(cheio, 12, semJuros, jurosMp);
     const parcela = fmtR(mensal ? cheio / 12 : p12.parcela); // mensal = mensalidade recorrente, sem juros

@@ -125,7 +125,7 @@ export default function TermosAtualizadosModal() {
         <ul style={{ fontSize: 12.5, color: '#475569', lineHeight: 1.6, margin: '8px 0 0', paddingLeft: 18 }}>
           <li>os relatórios e análises são <b>informação e apoio à decisão</b> — não são garantia de resultado nem recomendação de investimento;</li>
           <li>parte das análises usa <b>inteligência artificial</b> e fontes públicas de terceiros, que podem conter imprecisões — confira sempre o edital e a matrícula nas fontes oficiais;</li>
-          <li>a BidPro <b>não é leiloeiro nem banco</b> e não conduz os leilões divulgados;</li>
+          <li>o BidPro <b>não é leiloeiro nem banco</b> e não conduz os leilões divulgados;</li>
           <li>a arrematação em leilão envolve <b>riscos que correm por conta do arrematante</b> (ocupação, débitos, anulação do certame, custos extras);</li>
           <li>como seus <b>dados pessoais</b> são tratados (LGPD) e como este aceite é registrado (data, hora, IP e código de verificação).</li>
         </ul>

@@ -42,10 +42,10 @@ export default function ConvideAmigo({ codigo, aula, tema = 'claro', alinhamento
   })();
 
   // Mensagem em PRIMEIRA PESSOA: quem manda é o cliente, não a plataforma. "Vou participar"
-  // convida junto; "conheça a BidPro" seria o amigo recebendo propaganda de um amigo.
+  // convida junto; "conheça o BidPro" seria o amigo recebendo propaganda de um amigo.
   const mensagem = aula?.slug
     ? `Vou participar de uma aula ao vivo sobre leilão de imóveis${quando ? `, ${quando}` : ''}. É grátis e dá para assistir de casa. Se quiser ir junto, a inscrição é por aqui: ${link}`
-    : `Tenho usado a BidPro Brasil para achar e avaliar imóveis de leilão. Se quiser dar uma olhada, é por aqui: ${link}`;
+    : `Tenho usado o BidPro Brasil para achar e avaliar imóveis de leilão. Se quiser dar uma olhada, é por aqui: ${link}`;
 
   const escuro = tema === 'escuro';
   const C = escuro

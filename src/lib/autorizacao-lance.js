@@ -24,7 +24,7 @@ export function dataTexto(d) {
 export function textoAutorizacao({ titulo, cidade, uf, valorMaximo, relatorios }) {
   const lugar = [cidade, uf].filter(Boolean).join('/');
   return [
-    `Autorizo a equipe da BidPro Brasil a dar lance em meu nome no imóvel "${String(titulo || 'Imóvel').trim()}"${lugar ? ` (${lugar})` : ''}, neste leilão, até o valor máximo de ${brlTexto(valorMaximo)}.`,
+    `Autorizo a equipe do BidPro Brasil a dar lance em meu nome no imóvel "${String(titulo || 'Imóvel').trim()}"${lugar ? ` (${lugar})` : ''}, neste leilão, até o valor máximo de ${brlTexto(valorMaximo)}.`,
     'Nenhum lance acima desse valor será dado sem uma nova autorização minha.',
     `Declaro que recebi e li, antes desta autorização, o relatório mercadológico (gerado em ${dataTexto(relatorios?.mercado?.gerado_em ?? relatorios?.mercado_em)}) e o relatório documental (gerado em ${dataTexto(relatorios?.documental?.gerado_em ?? relatorios?.documental_em)}) deste imóvel, e que eles separam o que está documentado do que é estimativa.`,
     'Sei que o valor máximo é o do lance e não inclui a comissão do leiloeiro, impostos, registro, débitos do imóvel e demais custos previstos no edital, que ficam por minha conta.',

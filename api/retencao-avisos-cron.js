@@ -59,7 +59,7 @@ function corpoEmail({ regra, titulo, dataFmt }) {
   if (regra === 'r1_inadimplente') {
     return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#0f172a">
       <p style="font-size:15px">Olá!</p>
-      <p style="font-size:14px;line-height:1.7">Identificamos que sua assinatura na BidPro Brasil está <strong>em atraso</strong>.
+      <p style="font-size:14px;line-height:1.7">Identificamos que sua assinatura no BidPro Brasil está <strong>em atraso</strong>.
       Os documentos do imóvel arrematado ${imovel} ficam guardados enquanto sua assinatura está ativa.</p>
       <p style="font-size:14px;line-height:1.7">Para <strong>não perder esses documentos</strong>, regularize o pagamento
       até <strong>${esc(dataFmt)}</strong>. Após essa data, os arquivos podem ser removidos do seu portal.</p>

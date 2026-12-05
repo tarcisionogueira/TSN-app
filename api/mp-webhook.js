@@ -740,7 +740,7 @@ export async function processarEventoMp(req, res) {
         const esperado = Math.max(0, Math.round((total - jaPagoPix) * 100) / 100);
         // 07/11: no cartão parcelado COM JUROS (cliente assume), o MP recebe saldo + juros. O checkout grava o saldo
         // que a parcela cobre em metadata.valor_base; é ele que abate a cobrança (os juros não são "dinheiro a mais").
-        // Parcelado SEM JUROS (a BidPro absorve): o checkout envia saldo ÷ (1 + juros do MP) e o cliente paga, com os
+        // Parcelado SEM JUROS (o BidPro absorve): o checkout envia saldo ÷ (1 + juros do MP) e o cliente paga, com os
         // juros que o MP soma, o próprio saldo — então o teto para aceitar o valor_base é o que o CLIENTE pagou
         // (total_paid_amount), não o transaction_amount.
         const pagoBruto = Number(pagamento.transaction_amount) || 0;

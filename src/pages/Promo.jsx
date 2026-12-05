@@ -170,7 +170,7 @@ export default function Promo() {
       // `nav('/checkout')` rodava assim mesmo e a pessoa chegava DESLOGADA, vendo de novo o
       // formulário de criar conta, sem nunca ler que o e-mail já existe.
       if (data.jaExistia && erroLogin) {
-        throw new Error('Este e-mail já tem conta na BidPro Brasil, e a senha informada não confere. Entre com a sua senha (ou recupere-a) e volte por este mesmo link para garantir a promoção.');
+        throw new Error('Este e-mail já tem conta no BidPro Brasil, e a senha informada não confere. Entre com a sua senha (ou recupere-a) e volte por este mesmo link para garantir a promoção.');
       }
       // Plano pago → checkout com o desconto (a conta já existe/logada). Só segue LOGADO: sem
       // sessão, o checkout não sabe quem é o cliente e o funil recomeça do zero.

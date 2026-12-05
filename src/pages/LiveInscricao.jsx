@@ -256,7 +256,7 @@ export default function LiveInscricao({ adminPreview = false }) {
               ? 'Foi uma falha momentânea de conexão nossa — a aula continua de pé.'
               : adminPreview
                 ? 'Confira o slug na URL, e se está logado como admin — só admin enxerga rascunho.'
-                : 'Acompanhe o Instagram da BidPro Brasil para saber da próxima.'}
+                : 'Acompanhe o Instagram do BidPro Brasil para saber da próxima.'}
           </p>
           {erroCarga && (
             <button onClick={() => window.location.reload()}
@@ -330,7 +330,7 @@ export default function LiveInscricao({ adminPreview = false }) {
   // ── QUALIFICAÇÃO (05/09, reescrita 20/09) ───────────────────────────────
   // Adicionado depois de comparar com a LP de um concorrente: ele filtra por capital mínimo
   // (R$85 mil) antes de deixar entrar — decisão do dono foi NÃO copiar isso (encolheria o
-  // topo de funil, já que a BidPro atende faixa mais ampla que a mentoria de ticket alto
+  // topo de funil, já que o BidPro atende faixa mais ampla que a mentoria de ticket alto
   // dele). Fica só a qualificação por INTENÇÃO/dor, sem gate de dinheiro nenhum.
   // Reescrita em 20/09: o lançador apontou que a versão anterior CONSTRUÍA objeção dentro da
   // própria abordagem (ex.: "sem saber se tinha risco jurídico" planta o medo antes de vender
@@ -461,7 +461,7 @@ export default function LiveInscricao({ adminPreview = false }) {
                   Quer ir se familiarizando até {diaSemanaCurto}?
                 </div>
                 <p style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.6, margin: '0 0 14px' }}>
-                  Seu acesso à BidPro Brasil já está criado. É a ferramenta que eu vou usar ao vivo
+                  Seu acesso ao BidPro Brasil já está criado. É a ferramenta que eu vou usar ao vivo
                   para localizar e avaliar leilões no país inteiro — entre e procure
                   {form.cidade ? <> em <strong>{form.cidade}</strong></> : ' na sua cidade'}.
                 </p>

@@ -3,7 +3,7 @@
 // acima do teto ele recebia "anexe a nota" numa tela sem lugar para anexar.
 //
 // REGRA (dono, 16/10 — `regra_negocio.saque.exige_nf_sempre`): TODO saque exige nota fiscal de
-// serviço da empresa do beneficiário contra a BidPro, no valor BRUTO EXATO do saque. A BidPro
+// serviço da empresa do beneficiário contra o BidPro, no valor BRUTO EXATO do saque. O BidPro
 // repassa o bruto; tributos e encargos sobre a parte do parceiro são dele. A IA lê a nota
 // (api/saque-nf.js); sem confirmação no verificador da prefeitura, a equipe confere.
 //

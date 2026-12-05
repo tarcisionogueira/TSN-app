@@ -104,7 +104,7 @@ export default function SenhaPendenteModal() {
             Você já está dentro! 🎉
           </h2>
           <p style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.6, margin: '0 0 4px' }}>
-            Seu acesso à BidPro Brasil já está liberado — e com certeza você vai encontrar por
+            Seu acesso ao BidPro Brasil já está liberado — e com certeza você vai encontrar por
             aqui a oportunidade ideal pra você, ou pode acompanhar o acervo sempre que quiser.
             Pra aproveitar melhor, dá uma olhada no vídeo de orientação inicial que vem a seguir.
           </p>

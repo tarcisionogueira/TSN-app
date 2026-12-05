@@ -1,5 +1,5 @@
 /**
- * /api/instagram-gatilhos — o "ManyChat" da BidPro: comentou a PALAVRA, recebe o material no direct.
+ * /api/instagram-gatilhos — o "ManyChat" do BidPro: comentou a PALAVRA, recebe o material no direct.
  * ═══════════════════════════════════════════════════════════════════════════════════════
  * Quem chama: o webhook do Instagram logo depois de gravar um comentário (waitUntil) e o cron de
  * reserva a cada 5 min (pega o que o webhook não conseguiu acordar). Os dois com `x-cron-secret`.

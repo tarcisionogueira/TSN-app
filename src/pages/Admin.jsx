@@ -10599,7 +10599,7 @@ function LiveTab() {
           </div>
           <div>
             <label style={S.label}>Cargo (linha sob o nome)</label>
-            <input style={S.input} value={ev.apresentador_cargo || ''} placeholder="Fundador da BidPro Brasil"
+            <input style={S.input} value={ev.apresentador_cargo || ''} placeholder="Fundador do BidPro Brasil"
               onChange={e => setEv({ ...ev, apresentador_cargo: e.target.value })}
               onBlur={() => salvar({ apresentador_cargo: ev.apresentador_cargo || null })} />
           </div>

@@ -10,7 +10,7 @@
 //
 // Duas situações, e o valor que vai ao MP é diferente em cada uma:
 //  · CLIENTE ASSUME (n > semJurosAte): o servidor envia o valor cheio e o MP soma os juros → total = v × (1 + j).
-//  · SEM JUROS (1 < n ≤ semJurosAte): a BidPro absorve → o servidor envia v / (1 + j) para que o total pago pelo
+//  · SEM JUROS (1 < n ≤ semJurosAte): o BidPro absorve → o servidor envia v / (1 + j) para que o total pago pelo
 //    cliente, já com os juros do MP, seja o próprio v. É `valorAEnviar`.
 
 // % de juros que o MP soma ao cliente por nº de parcelas (API payment_methods/installments, R$ 6.000, 07/11 —
@@ -22,12 +22,12 @@ export const TAXAS_MP_REFERENCIA = Object.freeze({
 // POLÍTICA DE PARCELAMENTO POR PRODUTO (07/11, dono). A fonte é `regra_negocio` chave
 // 'pagamento.parcelamento_por_produto' (função politica_parcelamento() no banco); este espelho é o que a tela usa e o
 // que o servidor usa se o banco não responder. Mudou lá, mude aqui no mesmo commit.
-//  · mensalidade: recorrente à vista, a BidPro absorve a taxa; no ANUAL, até 12× SEM juros (a BidPro absorve);
-//  · assessoria: R$ 5 mil à vista (Pix ou cartão 1×) ou R$ 6 mil em até 12× SEM juros (a BidPro absorve);
+//  · mensalidade: recorrente à vista, o BidPro absorve a taxa; no ANUAL, até 12× SEM juros (o BidPro absorve);
+//  · assessoria: R$ 5 mil à vista (Pix ou cartão 1×) ou R$ 6 mil em até 12× SEM juros (o BidPro absorve);
 //  · e-book: à vista · curso: à vista ou até 12× sem juros;
 //  · honorário: à vista (Pix, boleto ou cartão 1×) sem juros; 2–12× com juros ao cliente;
 //  · taxa de serviço de registro de imóvel: à vista sem juros; parcelado com juros ao cliente;
-//  · cobrança avulsa: quem gera escolhe se a BidPro absorve ou repassa (sem padrão).
+//  · cobrança avulsa: quem gera escolhe se o BidPro absorve ou repassa (sem padrão).
 export const POLITICA_PARCELAMENTO = Object.freeze({
   assinatura_mensal: { parcelas_max: 1, sem_juros_ate: 1 },
   plano_anual: { parcelas_max: 12, sem_juros_ate: 12 },
@@ -65,7 +65,7 @@ export function parcelamento(valor, n, semJurosAte = 1, taxas = null) {
 /**
  * Quanto o servidor manda ao Mercado Pago como `transaction_amount` para o cliente pagar o que a tela mostrou.
  * Cliente assume → o valor cheio (o MP soma os juros). Sem juros → v / (1 + j), arredondado para CIMA no centavo
- * (o cliente nunca paga menos que v por arredondamento; a diferença, a menor, é a BidPro absorvendo os juros).
+ * (o cliente nunca paga menos que v por arredondamento; a diferença, a menor, é o BidPro absorvendo os juros).
  */
 export function valorAEnviar(valor, n, semJurosAte = 1, taxas = null) {
   const v = Number(valor) || 0;

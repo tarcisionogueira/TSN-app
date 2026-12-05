@@ -291,7 +291,7 @@ export default async function handler(req, res) {
 
     // 4) E-mails (cliente + admin). Não bloqueiam a resposta.
     try {
-      if (email) await enviarEmail({ from: EMAIL_FROM, to: email, subject: 'Cancelamento confirmado e reembolso em processamento — BidPro Brasil', html: `<p>Olá${perfil.nome ? ', ' + perfil.nome : ''}!</p><p>Confirmamos o <strong>cancelamento da sua assinatura</strong> dentro da <strong>garantia de 7 dias</strong>. O reembolso de 100% do valor pago está em processamento e cai no mesmo meio de pagamento em alguns dias úteis.</p><p>Seu acesso voltou ao plano Explorador. Obrigado por testar a BidPro Brasil.</p>` });
+      if (email) await enviarEmail({ from: EMAIL_FROM, to: email, subject: 'Cancelamento confirmado e reembolso em processamento — BidPro Brasil', html: `<p>Olá${perfil.nome ? ', ' + perfil.nome : ''}!</p><p>Confirmamos o <strong>cancelamento da sua assinatura</strong> dentro da <strong>garantia de 7 dias</strong>. O reembolso de 100% do valor pago está em processamento e cai no mesmo meio de pagamento em alguns dias úteis.</p><p>Seu acesso voltou ao plano Explorador. Obrigado por testar o BidPro Brasil.</p>` });
       if (ADMIN_EMAIL) await enviarEmail({ from: EMAIL_FROM, to: ADMIN_EMAIL, subject: `Reembolso garantia 7 dias — ${perfil.nome || email}`, html: `<p>Processar estorno no ${gateway}:</p><ul><li>Cliente: ${perfil.nome || '—'} (${email || '—'})</li><li>Plano: ${rolePagante}${valorRef ? ` — R$ ${Number(valorRef).toFixed(2)}` : ''}</li><li>Assinaturas canceladas no gateway: ${cancelados}</li></ul><p>Registrado em Admin → Prestação de contas → Reembolsos.</p>` });
     } catch { /* não bloqueia */ }
 

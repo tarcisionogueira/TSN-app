@@ -53,7 +53,7 @@ export function registroFotograficoHtml(fotos = [], { linkLote = '' } = {}) {
   if (!fotos.length) return `<div class="rf"><h2>Registro fotográfico</h2><p style="color:#64748b">O leiloeiro não publicou fotos deste imóvel.</p></div>`;
   const nf = String(fotos.length).padStart(2, '0');
   return `<div class="rf"><h2>Registro fotográfico — ${fotos.length} foto${fotos.length > 1 ? 's' : ''}</h2>
-  <p style="color:#64748b;font-size:11px;margin:0 0 4px;">Imagens publicadas pelo leiloeiro${linkLote ? ` (${esc(linkLote)})` : ''}. A BidPro não vistoriou o imóvel: confira na visitação, quando o edital permitir.</p>
+  <p style="color:#64748b;font-size:11px;margin:0 0 4px;">Imagens publicadas pelo leiloeiro${linkLote ? ` (${esc(linkLote)})` : ''}. O BidPro não vistoriou o imóvel: confira na visitação, quando o edital permitir.</p>
   <div class="rf-grade">${fotos.map((u, i) => `<figure><img src="${esc(u)}" alt="Foto ${i + 1}"><figcaption>Foto ${String(i + 1).padStart(2, '0')}/${nf}</figcaption></figure>`).join('')}</div></div>`;
 }
 
@@ -174,7 +174,7 @@ ${(() => {
 <div class="viab av" style="border-color:${isViavel?'#10b981':'#dc2626'};background:${isViavel?'#d1fae5':'#fee2e2'};">
   <div style="font-size:15px;font-weight:900;color:${isViavel?'#065f46':'#b91c1c'};">${isViavel?'✓ OPERAÇÃO VIÁVEL, APROVADA':'✗ OPERAÇÃO REPROVADA, RETORNO INSUFICIENTE'}</div>
   <div style="font-size:10px;color:${isViavel?'#047857':'#dc2626'};margin-top:4px;">
-    ${isUsoProprio?`Economia de R$ ${fmt(m.lucro)} vs mercado (${fmtPct(m.roi)} de desconto efetivo)`:`Retorno ${fmtPct(m.roi)} ${isAVista?'ROI':'ROE'} · ${isViavel?'Atinge 30% mínimos':'Abaixo dos 30% exigidos pela BidPro Brasil'} · ${semMargemDisputa?'Sem margem para disputa (arrematar só no lance mínimo)':`Teto de disputa: R$ ${fmt(teto)}`}`}
+    ${isUsoProprio?`Economia de R$ ${fmt(m.lucro)} vs mercado (${fmtPct(m.roi)} de desconto efetivo)`:`Retorno ${fmtPct(m.roi)} ${isAVista?'ROI':'ROE'} · ${isViavel?'Atinge 30% mínimos':'Abaixo dos 30% exigidos pelo BidPro Brasil'} · ${semMargemDisputa?'Sem margem para disputa (arrematar só no lance mínimo)':`Teto de disputa: R$ ${fmt(teto)}`}`}
   </div>
 </div>`;
 })()}

@@ -91,7 +91,7 @@ export default function TermoAceiteCobranca({ cobrancaId, termo, onAceito }) {
         </div>
       </details>
       <div style={{ fontSize: 12, color: '#64748b' }}>
-        {etapa === 'identificar' && 'Passo 1 de 3 — informe seu CPF e e-mail. Se você já tem cadastro na BidPro, seus dados aparecem preenchidos.'}
+        {etapa === 'identificar' && 'Passo 1 de 3 — informe seu CPF e e-mail. Se você já tem cadastro no BidPro, seus dados aparecem preenchidos.'}
         {etapa === 'dados' && `Passo 2 de 3 — ${cadastrado ? 'confira e complete' : 'preencha'} seus dados para o contrato.`}
         {etapa === 'termo' && 'Passo 3 de 3 — confira o termo acima, já com os seus dados, e confirme o aceite. Depois disso, o pagamento é liberado.'}
       </div>

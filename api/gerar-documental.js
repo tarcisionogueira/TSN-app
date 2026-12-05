@@ -1598,7 +1598,7 @@ export default async function handler(req, res) {
     if (row?.fonte || procDigitsPre.length === 20 || ehExtrajudicial) {
       const antifraudeHint = [
         'VERIFICAÇÃO DE LEGITIMIDADE (anti-golpe — comente no parecer SE algo não fechar e SEMPRE recomende, ao final, reunião com um analista BidPro e o encaminhamento ao jurídico antes do lance):',
-        row?.fonte ? `- Origem do lote: ${row.fonte}${fonteInfo ? ` (${fonteInfo.plataforma || 'plataforma integrada'}), leiloeiro/fonte reconhecido e monitorado pela BidPro.` : ', fonte NÃO reconhecida pela plataforma — trate a idoneidade do leiloeiro como diligência a confirmar (registro na Junta Comercial e no site oficial).'}` : '',
+        row?.fonte ? `- Origem do lote: ${row.fonte}${fonteInfo ? ` (${fonteInfo.plataforma || 'plataforma integrada'}), leiloeiro/fonte reconhecido e monitorado pelo BidPro.` : ', fonte NÃO reconhecida pela plataforma — trate a idoneidade do leiloeiro como diligência a confirmar (registro na Junta Comercial e no site oficial).'}` : '',
         // CONFIABILIDADE POR DESFECHO REAL (18/09): risco_confirmado_pct/divergencia_juridica_pct
         // só existem quando há amostra suficiente (>=5 documentais desta fonte) — calculados por
         // atualizar_confiabilidade_leiloeiro(), não é opinião, é histórico medido.

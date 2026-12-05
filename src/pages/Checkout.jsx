@@ -1393,8 +1393,8 @@ export default function Checkout() {
           </h2>
           <p style={{ color: '#cbd5e1', fontSize: 14, lineHeight: 1.6, margin: '0 0 24px' }}>
             {planoKey === 'veiculos'
-              ? 'A BidPro Brasil mostra a FIPE de cada carro, revela o leiloeiro e gera o relatório por IA para você dar o lance certo, sem surpresa no pátio.'
-              : 'A BidPro Brasil une análise mercadológica, viabilidade financeira e leitura jurídica para você investir em leilões com confiança, do primeiro lance à arrematação.'}
+              ? 'O BidPro Brasil mostra a FIPE de cada carro, revela o leiloeiro e gera o relatório por IA para você dar o lance certo, sem surpresa no pátio.'
+              : 'O BidPro Brasil une análise mercadológica, viabilidade financeira e leitura jurídica para você investir em leilões com confiança, do primeiro lance à arrematação.'}
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {(planoKey === 'veiculos' ? [
@@ -1526,7 +1526,7 @@ export default function Checkout() {
             const fmtR = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             const preco = Number(plano.preco) || 0;
             const precoVista = Number(plano.precoVista) || 0;
-            // 07/11 (dono): assessoria parcelada em até 12× SEM juros (a BidPro absorve, src/utils/parcelamento.js
+            // 07/11 (dono): assessoria parcelada em até 12× SEM juros (o BidPro absorve, src/utils/parcelamento.js
             // POLITICA_PARCELAMENTO); à vista só Pix ou cartão 1×.
             const p12 = parcelamento(preco, 12, POLITICA_PARCELAMENTO.assessoria_parcelada.sem_juros_ate, jurosMp);
             const parcela = p12.parcela;
@@ -1807,7 +1807,7 @@ export default function Checkout() {
                   proposito: 'plano_anual',
                 }}
                 parcelasMax={12}
-                // 07/11 (dono): no anual a BidPro ABSORVE os juros — até 12× sem juros. O servidor envia preço ÷ (1 + juros
+                // 07/11 (dono): no anual o BidPro ABSORVE os juros — até 12× sem juros. O servidor envia preço ÷ (1 + juros
                 // do MP para o cartão) e a ativação confere pelo valor_base (api/_gateway-taxas.js valorConfereComPreco).
                 parcelasSemJuros={12}
                 // O PLANO vai no pagamento: o servidor tira dele o preço e o webhook/reconciliação/garantia sabem
@@ -1831,7 +1831,7 @@ export default function Checkout() {
                 proposito: 'assessoria',
               }}
               assinatura={false}
-              // 07/11 (dono): à vista = só 1× no cartão (ou Pix); parcelado = até 12× sem juros (a BidPro absorve).
+              // 07/11 (dono): à vista = só 1× no cartão (ou Pix); parcelado = até 12× sem juros (o BidPro absorve).
               parcelasMax={modalidade === 'vista' ? POLITICA_PARCELAMENTO.assessoria_vista.parcelas_max : POLITICA_PARCELAMENTO.assessoria_parcelada.parcelas_max}
               parcelasSemJuros={modalidade === 'vista' ? 1 : POLITICA_PARCELAMENTO.assessoria_parcelada.sem_juros_ate}
               onPago={() => confirmarPagamento()}

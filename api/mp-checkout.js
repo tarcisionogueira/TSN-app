@@ -403,7 +403,7 @@ export default async function handler(req, res) {
   // POLÍTICA DE PARCELAMENTO POR PRODUTO (07/11, dono — src/utils/parcelamento.js POLITICA_PARCELAMENTO, espelho de
   // regra_negocio 'pagamento.parcelamento_por_produto'). Vale no SERVIDOR: a tela só mostra. Cobrança avulsa e
   // honorário têm o próprio bloco acima (a avulsa lê a negociação; o honorário segue o padrão: cliente assume).
-  // Sem juros (a BidPro absorve) → envia preço ÷ (1 + juros do MP para ESTE cartão); o preço vai em metadata.valor_base,
+  // Sem juros (o BidPro absorve) → envia preço ÷ (1 + juros do MP para ESTE cartão); o preço vai em metadata.valor_base,
   // que é o que a ativação confere (api/_gateway-taxas.js valorConfereComPreco).
   let valorBaseServico = null;
   if (metodoPagamento === 'credit_card' && ['plano_anual', 'assessoria', 'produto_bonus'].includes(proposito)) {

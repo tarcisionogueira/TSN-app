@@ -7,7 +7,7 @@ import { TermoJuridicoModal, TERMO_JURIDICO_VERSAO } from './TermoJuridico';
 
 // ─── NOVO ACEITE OBRIGATÓRIO (10/10, pedido do dono) ─────────────────────────────────────────
 // Quem JÁ aceitou o termo de parceiro ou o jurídico numa versão anterior precisa aceitar a atual
-// (parceiro v10 / jurídico v7 trazem a cláusula "a BidPro recebe e repassa; responde fiscalmente
+// (parceiro v10 / jurídico v7 trazem a cláusula "o BidPro recebe e repassa; responde fiscalmente
 // só pela própria parcela"). Bloqueante: não fecha sem aceitar. Quem nunca aceitou continua no
 // fluxo de sempre (card de convite / portal do advogado) — aqui só entra a versão VENCIDA.
 // Não aparece no modo suporte nem na simulação: o aceite é pessoal.
@@ -56,7 +56,7 @@ export default function ReaceiteTermosParceria() {
 
   const aviso = (
     <div style={{ position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 4001, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: 10, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, maxWidth: 520, textAlign: 'center' }}>
-      Atualizamos o termo: a BidPro apenas recebe e repassa a sua parte. Para continuar, aceite a nova versão.
+      Atualizamos o termo: o BidPro apenas recebe e repassa a sua parte. Para continuar, aceite a nova versão.
       {erro && <div style={{ color: '#b91c1c', marginTop: 4 }}>{erro}</div>}
     </div>
   );

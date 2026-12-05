@@ -1,6 +1,6 @@
 /**
  * /api/convites-leiloeiros-cron — convite aos leiloeiros das juntas SEM site (e sites pequenos com imóvel).
- * Aprovado pelo dono em 04/12: texto que apresenta a BidPro (plataforma de INVESTIDORES, não sistema de leiloeiro),
+ * Aprovado pelo dono em 04/12: texto que apresenta o BidPro (plataforma de INVESTIDORES, não sistema de leiloeiro),
  * pergunta por onde o leiloeiro divulga os lotes e oferece integração ou cadastro. Fila: `convite_leiloeiro_fila`.
  *
  * RITMO E CUSTO: até LIMITE por rodada, só dia útil (o disparo é o workflow .github/workflows/convites-leiloeiros.yml,
@@ -41,12 +41,12 @@ async function gravar(path, method, body) {
 export function montarConvite({ nome, uf, variante, dominio, link }) {
   const p = [
     `Olá, ${nome}!`,
-    `Sou Tarcísio Nogueira, da BidPro Brasil. Encontrei o seu contato na lista oficial de leiloeiros da Junta Comercial${uf ? ` de ${uf}` : ''}.`,
-    'A BidPro Brasil é uma plataforma para investidores em leilões de imóveis. Não somos sistema de leiloeiro e não realizamos leilões: reunimos os lotes de todo o país, analisamos documentação e mercado, e levamos o investidor até o local onde o lance acontece.',
+    `Sou Tarcísio Nogueira, do BidPro Brasil. Encontrei o seu contato na lista oficial de leiloeiros da Junta Comercial${uf ? ` de ${uf}` : ''}.`,
+    'O BidPro Brasil é uma plataforma para investidores em leilões de imóveis. Não somos sistema de leiloeiro e não realizamos leilões: reunimos os lotes de todo o país, analisamos documentação e mercado, e levamos o investidor até o local onde o lance acontece.',
     variante === 'site_pequeno' && dominio
-      ? `Vi que o(a) senhor(a) publica leilões em ${dominio}. Gostaria de saber se os seus lotes também são divulgados em alguma plataforma ou portal, para trazermos todos eles para a BidPro.`
+      ? `Vi que o(a) senhor(a) publica leilões em ${dominio}. Gostaria de saber se os seus lotes também são divulgados em alguma plataforma ou portal, para trazermos todos eles para o BidPro.`
       : 'Por isso, gostaria de saber: por onde o(a) senhor(a) divulga hoje os lotes que tem em leilão? Site de outra empresa, plataforma de leilões, portal do tribunal, redes sociais?',
-    `Se fizer sentido, trazemos os seus lotes para a BidPro sem custo, por integração com a plataforma que já usa ou por cadastro direto. Basta responder este e-mail ou fazer o cadastro de leiloeiro parceiro por este link: ${link}`,
+    `Se fizer sentido, trazemos os seus lotes para o BidPro sem custo, por integração com a plataforma que já usa ou por cadastro direto. Basta responder este e-mail ou fazer o cadastro de leiloeiro parceiro por este link: ${link}`,
     'Obrigado!',
     'Atenciosamente,',
     'Tarcísio Nogueira\nBidPro Brasil',
@@ -54,7 +54,7 @@ export function montarConvite({ nome, uf, variante, dominio, link }) {
   const rodape = 'Se não quiser receber novos contatos, basta responder "SAIR".';
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return {
-    subject: 'Divulgação dos seus leilões de imóveis na BidPro Brasil',
+    subject: 'Divulgação dos seus leilões de imóveis no BidPro Brasil',
     text: `${p.join('\n\n')}\n\n${rodape}`,
     html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;color:#1e293b;line-height:1.6">${p.map((x) => `<p style="margin:0 0 14px;white-space:pre-line">${esc(x)}</p>`).join('')}<p style="margin:24px 0 0;color:#94a3b8;font-size:12px">${esc(rodape)}</p></div>`,
   };

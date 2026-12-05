@@ -492,7 +492,7 @@ export async function enviarBoasVindas({ to, nome, origin, userId }) {
   const primeiroNome = String(nome || '').trim().split(' ')[0] || 'Investidor';
   return enviarEmail({
     to,
-    subject: 'Bem-vindo(a) à BidPro Brasil — sua conta foi criada',
+    subject: 'Bem-vindo(a) ao BidPro Brasil — sua conta foi criada',
     html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#1e293b">
       <h2 style="color:#0D63DB;margin:0 0 12px">Olá, ${primeiroNome}! 👋</h2>
       <p style="font-size:15px;line-height:1.6">Sua conta na <strong>BidPro Brasil</strong> foi criada e já está ativa. Você pode buscar leilões em todo o Brasil, usar a calculadora de arrematação e acessar os materiais.</p>
@@ -502,7 +502,7 @@ export async function enviarBoasVindas({ to, nome, origin, userId }) {
       </div>
       <p style="font-size:12px;color:#94a3b8;margin-top:20px">BidPro Brasil — Leilão &amp; Investimentos</p>
     </div>`,
-    text: `Olá, ${primeiroNome}!\n\nSua conta na BidPro Brasil foi criada e já está ativa. Acesse em ${loginUrl}.\n\nNão reconhece este cadastro? Se não foi você, alguém pode ter usado o seu e-mail. Assuma o acesso em ${loginUrl} usando "Esqueci minha senha" (o link só chega neste e-mail), ou responda a esta mensagem.\n\nBidPro Brasil — Leilão & Investimentos`,
+    text: `Olá, ${primeiroNome}!\n\nSua conta no BidPro Brasil foi criada e já está ativa. Acesse em ${loginUrl}.\n\nNão reconhece este cadastro? Se não foi você, alguém pode ter usado o seu e-mail. Assuma o acesso em ${loginUrl} usando "Esqueci minha senha" (o link só chega neste e-mail), ou responda a esta mensagem.\n\nBidPro Brasil — Leilão & Investimentos`,
     meta: { tipo: 'boas_vindas', userId: userId || null },
   });
 }

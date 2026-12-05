@@ -124,7 +124,7 @@ function html(p, sel, tipoLog) {
   <a href="${BASE}/#/veiculos" style="text-decoration:none;">${cabecalhoEmailHTML()}</a>
   <div style="background:#fff;padding:28px;border-radius:0 0 16px 16px;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
     <div style="display:inline-block;background:#ccfbf1;color:#0f766e;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1px;padding:4px 10px;border-radius:6px;margin-bottom:12px;">Novidade na plataforma</div>
-    <h2 style="margin:0 0 10px;font-size:20px;color:#0f172a;">Olá${nome ? ', ' + nome : ''}! Agora a BidPro também tem leilão de veículos 🚗</h2>
+    <h2 style="margin:0 0 10px;font-size:20px;color:#0f172a;">Olá${nome ? ', ' + nome : ''}! Agora o BidPro também tem leilão de veículos 🚗</h2>
     <p style="margin:0 0 12px;color:#475569;font-size:14px;line-height:1.65;">É um leilão <strong>seguro</strong>: o leiloeiro só apresenta veículos que <strong>já estão no pátio dele</strong>. Você não precisa fazer a retomada nem ir atrás do veículo — arrematou, pagou, retira ou contrata o frete. Uma operação <strong>muito mais simples e segura</strong> do que tomar posse de um bem.</p>
     <ul style="margin:0 0 18px;padding-left:18px;color:#334155;font-size:13.5px;line-height:1.8;">
       <li><strong>De qualquer lugar do Brasil</strong> — a distância não pesa, você paga só o frete</li>
@@ -176,7 +176,7 @@ async function handler(req) {
       const email = emails.get(a.id);
       if (!email) { out.push({ id: a.id, enviado: false, motivo: 'sem e-mail' }); continue; }
       const sel = await veiculosPara(a);
-      const r = await enviarEmail({ from: FROM, to: email, subject: '[TESTE] 🚗 Novidade na BidPro: leilão de veículos no pátio, simples e seguro',
+      const r = await enviarEmail({ from: FROM, to: email, subject: '[TESTE] 🚗 Novidade no BidPro: leilão de veículos no pátio, simples e seguro',
         html: html(a, sel, `${TIPO}_teste`).replace('{{UNSUB}}', `${BASE}/api/cancelar-alertas?token=${assinarUnsub(a.id)}`),
         meta: { tipo: `${TIPO}_teste`, userId: a.id } });
       out.push({ id: a.id, enviado: !!r?.ok, veiculos: sel.length, erro: r?.ok ? undefined : r?.error });
@@ -204,7 +204,7 @@ async function handler(req) {
     const email = emails.get(p.id);
     if (!email) { semEmail++; continue; }
     const sel = await veiculosPara(p);
-    const r = await enviarEmail({ from: FROM, to: email, subject: '🚗 Novidade na BidPro: leilão de veículos no pátio, simples e seguro',
+    const r = await enviarEmail({ from: FROM, to: email, subject: '🚗 Novidade no BidPro: leilão de veículos no pátio, simples e seguro',
       html: html(p, sel, TIPO).replace('{{UNSUB}}', `${BASE}/api/cancelar-alertas?token=${assinarUnsub(p.id)}`),
       meta: { tipo: TIPO, userId: p.id } });
     if (r?.ok) { enviados++; restante--; await registrarEnviados(p.id, sel); }

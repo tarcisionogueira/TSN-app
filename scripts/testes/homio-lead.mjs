@@ -82,10 +82,10 @@ eq('aviso leva o evento também em `event`', corpoAvisoHomio('conta_ativada', l)
 eq('aviso leva a data da inscrição', corpoAvisoHomio('conta_ativada', { ...l, recebido_em: '2026-11-11T21:33:12Z' }).inscrito_em, '2026-11-11T21:33:12Z');
 
 // 9. Texto do e-mail: campanha retroativa não diz "inscrição confirmada" (05/12)
-eq('lançamento normal mantém o texto de sempre', textoAtivacao('lancamento').assunto, 'Ative sua conta na BidPro Brasil');
-eq('retroativa troca o assunto', textoAtivacao('retroativo-2026').assunto, 'Você ganhou uma conta gratuita na BidPro Brasil');
+eq('lançamento normal mantém o texto de sempre', textoAtivacao('lancamento').assunto, 'Ative sua conta no BidPro Brasil');
+eq('retroativa troca o assunto', textoAtivacao('retroativo-2026').assunto, 'Você ganhou uma conta gratuita no BidPro Brasil');
 eq('retroativa não fala em inscrição confirmada', /confirmada/.test(textoAtivacao('retroativo-2026').abertura), false);
-eq('campanha vazia cai no texto normal', textoAtivacao(undefined).assunto, 'Ative sua conta na BidPro Brasil');
+eq('campanha vazia cai no texto normal', textoAtivacao(undefined).assunto, 'Ative sua conta no BidPro Brasil');
 
 // 10. Sincronia Homio → BidPro (05/12)
 const hoje = Date.parse('2026-12-05T15:00:00Z');

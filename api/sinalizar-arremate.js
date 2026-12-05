@@ -96,7 +96,7 @@ export default async function handler(req) {
       // estava tudo guardado enquanto o prazo corria.
       // UM ARREMATANTE POR LOTE (índice único): outro cliente já declarou este imóvel.
       if (ins.status === 409) {
-        return new Response(JSON.stringify({ error: 'Este imóvel já tem um arremate registrado na BidPro. Se foi você quem arrematou, fale com a equipe.' }), { status: 409, headers });
+        return new Response(JSON.stringify({ error: 'Este imóvel já tem um arremate registrado no BidPro. Se foi você quem arrematou, fale com a equipe.' }), { status: 409, headers });
       }
       if (!ins.ok) {
         const corpo = await ins.text().catch(() => '');

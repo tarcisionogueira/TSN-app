@@ -378,7 +378,7 @@ export default async function handler(req) {
     }
     if (criadorEmail) {
       // NUNCA derivar o link do header Origin: ele vem do cliente e o link carrega o TOKEN de
-      // assinatura de cada parte no fragmento — um POST com Origin forjado faria a BidPro enviar,
+      // assinatura de cada parte no fragmento — um POST com Origin forjado faria o BidPro enviar,
       // do seu próprio domínio, um link para o site do atacante com o token de cada signatário.
       const origin = process.env.APP_ORIGIN || 'https://bidprobrasil.com.br';
       await enviarEmail({
@@ -405,7 +405,7 @@ export default async function handler(req) {
     // sem precisar de conta). Vale para grupo (várias partes) e para contrato de parte única.
     if (completo) {
       // NUNCA derivar o link do header Origin: ele vem do cliente e o link carrega o TOKEN de
-      // assinatura de cada parte no fragmento — um POST com Origin forjado faria a BidPro enviar,
+      // assinatura de cada parte no fragmento — um POST com Origin forjado faria o BidPro enviar,
       // do seu próprio domínio, um link para o site do atacante com o token de cada signatário.
       const origin = process.env.APP_ORIGIN || 'https://bidprobrasil.com.br';
       let partes = [];

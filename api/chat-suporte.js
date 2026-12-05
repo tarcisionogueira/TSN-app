@@ -6,7 +6,7 @@ import { checkRateLimit, rateLimitedResponse } from './_rate-limit.js';
 import { sb, lerLista, paraEquipe, catalogoAssessoria } from './_atendimento-canal.js';
 import { semMarkdown } from '../src/utils/semMarkdown.js';
 
-const SYSTEM = `Você é o assistente virtual de suporte da BidPro Brasil, plataforma especializada em análise de imóveis em leilão judicial e extrajudicial no Brasil.
+const SYSTEM = `Você é o assistente virtual de suporte do BidPro Brasil, plataforma especializada em análise de imóveis em leilão judicial e extrajudicial no Brasil.
 
 ## Como funciona o atendimento (explique se perguntarem):
 Você é o PRIMEIRO contato de todo cliente — independentemente do plano. Tente resolver a dúvida por completo. Se for algo que você não pode resolver, o atendimento é encaminhado para um especialista humano, que responderá o quanto antes (em horário comercial). Deixe isso claro e tranquilize o cliente ao encaminhar.

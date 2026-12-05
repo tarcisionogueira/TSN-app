@@ -86,7 +86,7 @@ export function frasesMercadologico(mercado, divergenciaArea, cidade) {
   if (r) {
     const ext = [r.fipeZap && 'FipeZAP', r.zoneamento && 'zoneamento municipal', r.seguranca && 'indicadores de segurança pública'].filter(Boolean);
     if (ext.length) f.push(`Referências externas consultadas: ${ext.join(', ')}.`);
-    if (r.ibge) f.push('Os dados demográficos são do IBGE, com fonte e ano indicados em cada número; a leitura de pressão habitacional é interpretação da BidPro derivada do Censo, e não o déficit habitacional oficial.');
+    if (r.ibge) f.push('Os dados demográficos são do IBGE, com fonte e ano indicados em cada número; a leitura de pressão habitacional é interpretação do BidPro derivada do Censo, e não o déficit habitacional oficial.');
     if (r.indiceBidPro) f.push(`O Índice BidPro citado é referência interna por microrregião (nível ${r.indiceBidPro}), consolidada das análises já emitidas pela plataforma.`);
   }
   f.push('Os indicadores financeiros (ROI, ROE, TIR, VPL, payback e teto de lance) são calculados de forma determinística sobre os valores acima e os parâmetros informados na tela, sem interferência de inteligência artificial.');

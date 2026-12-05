@@ -211,7 +211,7 @@ export default function CobrancaAvulsaAdmin() {
               O cliente verá: <strong>{form.parcelado && !form.juros ? '— escolha quem paga os juros' : textoParcelamento(form.parcelado ? form.parcelas_max : 1, form.parcelado && form.juros === 'absorve' ? form.parcelas_sem_juros : 1)}</strong>. Pix e boleto são sempre à vista.
             </div>
             {(() => {
-              // Simulação com as TAXAS REAIS (gateway_taxas): o que o cliente paga e o que entra para a BidPro.
+              // Simulação com as TAXAS REAIS (gateway_taxas): o que o cliente paga e o que entra para o BidPro.
               const v = parseFloat(String(form.valor).replace(/\./g, '').replace(',', '.')) || 0;
               const nMax = form.parcelado ? Number(form.parcelas_max) : 1;
               if (form.parcelado && !form.juros) return null;

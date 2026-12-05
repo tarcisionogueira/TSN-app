@@ -22,7 +22,7 @@
  * no banco — esta rota não libera nada sozinha, ela só carimba a NF).
  *
  * DESDE 16/10 (dono): nota em TODO saque, no valor BRUTO EXATO do saque (`saque.exige_nf_sempre`).
- * A BidPro repassa o bruto; tributos sobre a parte do parceiro são dele.
+ * O BidPro repassa o bruto; tributos sobre a parte do parceiro são dele.
  *   - Uma nota ATIVA por pessoa (revisao_manual, ou aprovada ainda não usada) — índice único no
  *     banco. O parceiro não apaga nem troca: para substituir, a equipe libera (status
  *     'substituida'; a nota antiga fica guardada, é documento contábil).
@@ -41,7 +41,7 @@ import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
-// CNPJ da BidPro — o TOMADOR do serviço. Sem ele não dá para afirmar que a nota foi
+// CNPJ do BidPro — o TOMADOR do serviço. Sem ele não dá para afirmar que a nota foi
 // emitida contra nós, então a conferência cai para revisão manual dizendo isso.
 const EMPRESA_CNPJ = String(process.env.EMPRESA_CNPJ || '').replace(/\D/g, '');
 
@@ -333,9 +333,9 @@ export default async function handler(req, res) {
   else if (!cnpjParceiro) ressalvas.push('seu perfil ainda não tem CNPJ cadastrado para comparar com o emitente');
 
   const tomador = so(lida.tomador_cnpj);
-  if (!EMPRESA_CNPJ) ressalvas.push('o CNPJ da BidPro não está configurado no servidor (EMPRESA_CNPJ), então não dá para confirmar que a nota foi emitida contra nós');
+  if (!EMPRESA_CNPJ) ressalvas.push('o CNPJ do BidPro não está configurado no servidor (EMPRESA_CNPJ), então não dá para confirmar que a nota foi emitida contra nós');
   else if (!tomador) problemas.push('não identifiquei o CNPJ do tomador na nota');
-  else if (tomador !== EMPRESA_CNPJ) problemas.push('o tomador da nota não é a BidPro');
+  else if (tomador !== EMPRESA_CNPJ) problemas.push('o tomador da nota não é o BidPro');
 
   const valorNf = Number(lida.valor) || 0;
   if (!(valorNf > 0)) problemas.push('não identifiquei o valor na nota');

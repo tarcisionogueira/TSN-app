@@ -105,7 +105,7 @@ export async function emailAoAdvogado({ chamado, caso, clienteNome, texto, chave
   const imovel = caso.imovel_endereco || 'imóvel do caso';
   const { html, text } = carta([
     'Prezado(a) Doutor(a),',
-    `${clienteNome || 'O cliente'}, assessorado(a) da BidPro Brasil, enviou esta mensagem sobre o caso do imóvel ${imovel}:`,
+    `${clienteNome || 'O cliente'}, assessorado(a) do BidPro Brasil, enviou esta mensagem sobre o caso do imóvel ${imovel}:`,
     texto,
     'Para responder, basta responder a este e-mail. A sua resposta chega ao cliente pelo Atendimento da plataforma e fica registrada no caso.',
     'Pedimos o retorno em até 3 dias úteis. Se não for possível, avise a equipe respondendo a este e-mail.',

@@ -615,7 +615,7 @@ async function handler(req) {
   // alerta, só fila crescendo na equipe. Variável de ambiente não se lê de fora do
   // servidor, então a única forma de saber se está lá é o próprio servidor dizer.
   // Confere também o dígito verificador: CNPJ com um dígito trocado é pior que ausente —
-  // a comparação roda, nunca casa, e toda nota vira "o tomador não é a BidPro".
+  // a comparação roda, nunca casa, e toda nota vira "o tomador não é o BidPro".
   itens.push(await check('Financeiro — CNPJ da empresa (conferência de NF)', async () => {
     const bruto = String(process.env.EMPRESA_CNPJ || '').replace(/\D/g, '');
     if (!bruto) {

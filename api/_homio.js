@@ -90,13 +90,13 @@ export function textoAtivacao(campanha) {
   const retroativa = String(campanha || '').startsWith('retro');
   if (retroativa) {
     return {
-      assunto: 'Você ganhou uma conta gratuita na BidPro Brasil',
-      abertura: 'Como você participou de um dos nossos lançamentos sobre leilão de imóveis, liberamos para você uma conta Explorador na BidPro Brasil, sem custo.',
+      assunto: 'Você ganhou uma conta gratuita no BidPro Brasil',
+      abertura: 'Como você participou de um dos nossos lançamentos sobre leilão de imóveis, liberamos para você uma conta Explorador no BidPro Brasil, sem custo.',
     };
   }
   return {
-    assunto: 'Ative sua conta na BidPro Brasil',
-    abertura: 'Sua inscrição no lançamento está confirmada, e com ela você ganhou uma conta Explorador na BidPro Brasil, sem custo.',
+    assunto: 'Ative sua conta no BidPro Brasil',
+    abertura: 'Sua inscrição no lançamento está confirmada, e com ela você ganhou uma conta Explorador no BidPro Brasil, sem custo.',
   };
 }
 

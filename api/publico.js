@@ -716,7 +716,7 @@ function caixaConviteLive(prox, estado) {
   }
   // O TÍTULO NÃO É `prox.titulo` (04/09, pedido do dono). `eventos_live.titulo` foi escrito em
   // primeira pessoa ("Como eu encontro e avalio...") para a landing dedicada, onde quem fala é
-  // o apresentador (`_apresentador*`, bio, foto). Aqui quem fala é a BidPro Brasil — um "eu"
+  // o apresentador (`_apresentador*`, bio, foto). Aqui quem fala é o BidPro Brasil — um "eu"
   // solto, sem rosto ao lado, soa como a marca falando na primeira pessoa. Título fixo, na voz
   // da marca (infinitivo, sem "eu"); o nome do especialista mora na apresentação completa
   // (link abaixo). Revisado de novo em 04/09 (2ª rodada): "Avaliação... feita por especialista"
@@ -833,7 +833,7 @@ async function paginaBrasil(estadoConvite = null) {
         ? `<li><a href="${SITE}/leiloes/${uf.toLowerCase()}"><span>${esc(UF_NOME[uf])}</span><span class="n">${n.toLocaleString('pt-BR')}</span></a></li>`
         : `<li class="vazio"><span>${esc(UF_NOME[uf])}</span><span class="n0">sem lote hoje</span></li>`)).join('')}</ul>
       <div class="faixa">
-      <h2>Como funciona a BidPro Brasil</h2>
+      <h2>Como funciona o BidPro Brasil</h2>
       <p class="sub">Reunimos os lotes dos leiloeiros e da Caixa num só lugar e entregamos, para cada imóvel, uma análise de mercado, um parecer jurídico e o cálculo de viabilidade do arremate — o que ninguém consegue fazer sozinho antes de dar um lance.
       <a href="${SITE}/#/login?modo=cadastro">Crie uma conta grátis</a> para ver a ficha completa de qualquer imóvel.</p>
       </div>`,
@@ -865,7 +865,7 @@ async function paginaUF(uf) {
       ${caixaAviseMe('', uf)}
       <div class="faixa">
       <h2>Antes de dar um lance em ${esc(nomeUF)}</h2>
-      <p class="sub">Cada imóvel de leilão tem uma história: ocupação, dívidas de condomínio e IPTU, ônus na matrícula, prazo de desocupação. A BidPro Brasil produz a análise de mercado, o parecer jurídico e o cálculo de viabilidade de cada lote. <a href="${SITE}/#/login?modo=cadastro">Comece grátis</a>.</p>
+      <p class="sub">Cada imóvel de leilão tem uma história: ocupação, dívidas de condomínio e IPTU, ônus na matrícula, prazo de desocupação. O BidPro Brasil produz a análise de mercado, o parecer jurídico e o cálculo de viabilidade de cada lote. <a href="${SITE}/#/login?modo=cadastro">Comece grátis</a>.</p>
       </div>`,
     jsonld: { '@context': 'https://schema.org', '@type': 'CollectionPage', name: `Imóveis em leilão em ${nomeUF}`, url: `${SITE}/leiloes/${uf.toLowerCase()}` },
   });
@@ -935,7 +935,7 @@ async function paginaCidade(uf, cidadeNorm, page) {
       <div class="faixa">
       <h2>Vale a pena arrematar em ${esc(nomeCidade)}?</h2>
       <p class="sub">Desconto grande nem sempre é bom negócio: o que decide é o valor de mercado do bairro, os débitos que vêm junto e o risco jurídico do processo.
-      A BidPro Brasil entrega os três relatórios por imóvel — mercadológico, documental e jurídico —
+      O BidPro Brasil entrega os três relatórios por imóvel — mercadológico, documental e jurídico —
       além do lance máximo que preserva o seu lucro. <a href="${SITE}/#/login?modo=cadastro">Crie sua conta grátis</a>.</p>
       </div>`,
     jsonld: {
@@ -1260,7 +1260,7 @@ function paginaReembolso() {
   ];
   return pagina({
     titulo: 'Política de reembolso e arrependimento — BidPro Brasil',
-    desc: 'Compras no site da BidPro Brasil podem ser canceladas em até 7 dias, com reembolso integral, conforme o Código de Defesa do Consumidor.',
+    desc: 'Compras no site do BidPro Brasil podem ser canceladas em até 7 dias, com reembolso integral, conforme o Código de Defesa do Consumidor.',
     canonical: `${SITE}/politica-de-reembolso`,
     migalha: [{ nome: 'Início', url: `${SITE}/` }, { nome: 'Política de reembolso' }],
     corpo: `<h1 style="font-size:28px;margin:8px 0 18px">Política de reembolso e arrependimento</h1>

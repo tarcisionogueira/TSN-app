@@ -292,7 +292,7 @@ export default function ChatSuporte() {
       status: 'saudacao',
     }).select().single();
     if (!novo) return;
-    const saud = `Oi, ${nomeUsuario}! 👋 Sou o assistente virtual da BidPro Brasil. Passei para saber: está gostando de navegar pela plataforma? Está conseguindo achar tudo que precisa, ou esbarrou em alguma dificuldade?\n\nSe algo não estiver funcionando como esperado, me conta (pode colar um print aqui com Ctrl+V que eu ajudo na hora 🙂). E sempre que precisar, é só clicar neste botãozinho aqui embaixo que eu te atendo.`;
+    const saud = `Oi, ${nomeUsuario}! 👋 Sou o assistente virtual do BidPro Brasil. Passei para saber: está gostando de navegar pela plataforma? Está conseguindo achar tudo que precisa, ou esbarrou em alguma dificuldade?\n\nSe algo não estiver funcionando como esperado, me conta (pode colar um print aqui com Ctrl+V que eu ajudo na hora 🙂). E sempre que precisar, é só clicar neste botãozinho aqui embaixo que eu te atendo.`;
     const ins = await supabase.from('chamados_mensagens').insert({
       chamado_id: novo.id, autor_tipo: 'ia', autor_nome: 'BidPro Assistente', conteudo: saud, anexos: [],
     });

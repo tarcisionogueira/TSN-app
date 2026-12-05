@@ -552,7 +552,7 @@ REFERÊNCIAS quando não constarem na documentação:
 - Laudêmio/foro (terreno de marinha): SPU ou o ente foreiro.`;
   })();
   const prompt = `
-Redija um PARECER EXECUTIVO MERCADOLÓGICO E DE VIABILIDADE FINANCEIRA como Gestor Sênior da BidPro Brasil.
+Redija um PARECER EXECUTIVO MERCADOLÓGICO E DE VIABILIDADE FINANCEIRA como Gestor Sênior do BidPro Brasil.
 
 ESCOPO ESTRITO: foque EXCLUSIVAMENTE em mercado × valor de aquisição e viabilidade
 financeira. NÃO faça análise JURÍDICA (CNJ, gravames, validade de penhora, diligências)
@@ -595,7 +595,7 @@ SE NÃO HOUVER VIABILIDADE${usoProprio ? ' (economia irrelevante)' : ' (lucro < 
     model: MODEL,
     max_tokens: 4500,
     messages: [{ role: 'user', content: prompt }],
-    system: 'Você é gestor sênior da BidPro Brasil. Redija um parecer MERCADOLÓGICO e de VIABILIDADE FINANCEIRA — sem análise jurídica, CNJ, débitos ou diligências. Preciso e persuasivo. Nunca use markdown, asteriscos ou formatação especial. Use apenas texto simples.',
+    system: 'Você é gestor sênior do BidPro Brasil. Redija um parecer MERCADOLÓGICO e de VIABILIDADE FINANCEIRA — sem análise jurídica, CNJ, débitos ou diligências. Preciso e persuasivo. Nunca use markdown, asteriscos ou formatação especial. Use apenas texto simples.',
   });
 
   const texto = extractText(data);

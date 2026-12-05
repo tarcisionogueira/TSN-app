@@ -91,7 +91,7 @@ async function extrairLicoes(transcricao) {
   const texto = String(transcricao || '').trim();
   if (texto.length < 200) return; // transcrição irrelevante
 
-  const prompt = `Você analisa a TRANSCRIÇÃO de uma reunião entre analista e cliente sobre a arrematação de um imóvel em leilão. Extraia LIÇÕES OBJETIVAS que melhorem os relatórios automáticos da BidPro — o que o analista corrigiu, apontou que a análise errou, ou que o cliente perguntou e faltou no relatório. Cada lição é etiquetada com o agente que deve aprender: "mercadologico" (preço/mercado/viabilidade), "documental" (ônus/ocupação/jurídico) ou "defesa" (veredito/decisão). Se não houver lição clara, retorne listas vazias. NÃO invente.
+  const prompt = `Você analisa a TRANSCRIÇÃO de uma reunião entre analista e cliente sobre a arrematação de um imóvel em leilão. Extraia LIÇÕES OBJETIVAS que melhorem os relatórios automáticos do BidPro — o que o analista corrigiu, apontou que a análise errou, ou que o cliente perguntou e faltou no relatório. Cada lição é etiquetada com o agente que deve aprender: "mercadologico" (preço/mercado/viabilidade), "documental" (ônus/ocupação/jurídico) ou "defesa" (veredito/decisão). Se não houver lição clara, retorne listas vazias. NÃO invente.
 
 TRANSCRIÇÃO:
 ${texto.slice(0, 12000)}
