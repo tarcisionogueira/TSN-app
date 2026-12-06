@@ -41445,3 +41445,19 @@ WhatsApp, e-mail e SMS são por uso.
 
 **Pendências abertas no banco:** #581 (conferir sincronia), #582 (acervo de conversas + perfil pela IA), #583 (relatório
 semanal), #585 (capa com a 1ª aula). Fechadas: #584 (automação do vídeo das cidades → próximos vídeos), #586 (fluxo publicado).
+
+## 06/12 — WhatsApp oficial: a tentativa única do dia bateu no mesmo bloqueio (#574)
+- Abertura: heartbeat, saúde e segurança rodados. O auditor acusou `rpc_definer_anon` em 5 funções definer de 04-05/12
+  (`asaas_split_info`, `compra_registrar_liquido`, `leiloeiro_monitorado_ler/pedir`, `liquido_padrao_asaas`); o dono
+  aplicou o REVOKE no SQL Editor, auditoria voltou a 0/0, registro em `20261206_revoke_anon_definer_novas.sql`.
+- WhatsApp (11) 5296-0405: pelo painel do app (BidPro - Atendimento → Conectar no WhatsApp → Etapa 2 → Adicionar novo
+  número), ligação escolhida → **#3441115 "número excessivo de códigos pedidos"** de novo, mesmo após >24 h do bloqueio
+  de 05/12. O dono usou "Relatar erro para Meta!" no próprio modal (session `devx_onboarding_...` no print).
+- Diagnóstico 14:15 UTC (`cron-manual` → `/api/meta-diagnostico`): o 5296-0405 **não aparece** em nenhuma WABA visível ao
+  `WA_TOKEN` (só o 96407-9726, DISCONNECTED). Não há como pedir código pela Graph — `meta-whatsapp-numero?acao=criar` já
+  falhou com 3095008 em 05/12.
+- Decisão: **não pedir código de novo** (cada pedido tende a esticar o bloqueio). SMS só se a Numera confirmar que a linha
+  recebe SMS. Revisão em 08/12: Meta respondeu ao relato? Senão, plano B — outro número que receba SMS ou o QR (Evolution,
+  #516) — e destravar a verificação da empresa (#556/#575), que costuma pesar nos limites.
+- Dica de ambiente: `gh workflow run cron-manual.yml -f rota=/api/...` no Git Bash vira `C:/Program Files/Git/api/...`
+  (rota inválida); use `MSYS_NO_PATHCONV=1`.
