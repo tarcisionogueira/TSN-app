@@ -178,6 +178,10 @@
   ],
   "crons": [
     {
+      "path": "/api/triagem-retomada-cron",
+      "schedule": "*/10 * * * *"
+    },
+    {
       "path": "/api/franco-api-cron",
       "schedule": "35 * * * *"
     },
