@@ -5,6 +5,7 @@
 import {
   TENANTS, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade,
 } from '../../leilaopro-parse.mjs';
+import { complementoLeilaoPro } from '../../leilaopro-veiculo.mjs';
 
 export const TENANTS_POR_CHAVE = TENANTS;   // { leffa, oscar } — o wrapper filtra por env
 
@@ -19,6 +20,13 @@ export default {
   maxPages: 3,
   tenants: Object.values(TENANTS),    // default: todos os tenants conhecidos
   parse: { extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade },
+  // VEÍCULOS (06/12, #590 — dono: "confirme que estamos trazendo imóveis e veículos de todos os leiloeiros"). O catálogo
+  // acima é só de imóveis; `/leilao/lotes/veiculos` existe nos mesmos tenants, mesma paginação `page_a` e mesmo
+  // `/lote_id/<ID>`. Medido por pg_net em 06/12: 200 em 93 de 95, veículo em 53, ~522 lotes na 1ª página (LEFFA,
+  // RENOVAR, FERNANDA, SANDRO e AMT com 40+ e mais páginas), nenhum deles no acervo. Lido por scraper-veiculos-motor.
+  // `complemento` (lib/leilaopro-veiculo.mjs): ficha do bloco DESCRIÇÃO + nome do leilão; frota de órgão público sem
+  // bloco judicial vira prova de pátio (sem isso os ~786 enumerados saíam 'indefinido' e nenhum aparecia na busca).
+  veiculos: { catalogo: '/leilao/lotes/veiculos', paginaParam: 'page_a', maxPages: 5, complemento: complementoLeilaoPro },
   conhecimento: {
     plataforma: 'LeilãoPro Core (artisticweb/leilaodetran SSR)', acesso: 'gratis+brightdata',
     custo: 'misto', anti_bot: 'cloudflare', enumeracao: '/leilao/lotes/imoveis',

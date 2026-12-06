@@ -788,6 +788,21 @@ jobs:
           VEIC_MAX_LOTES: '80'
         run: node scripts/scraper-veiculos-motor.mjs
 
+      # 06/12 (#590, dono: "confirme que estamos trazendo imóveis e veículos de todos os leiloeiros"): os ~95 tenants
+      # do LeilãoPro só tinham imóvel coletado; `/leilao/lotes/veiculos` deles tinha ~786 veículos e 0 no acervo.
+      # Via grátis (seco de 06/12: todos os tenants por `gratis`). Frota de prefeitura/órgão sem bloco judicial vira
+      # pátio confirmado (lib/leilaopro-veiculo.mjs). Passo próprio: `fontes=leilaopro_veic` testa só ele.
+      - name: Veículos — plataforma LeilãoPro (Leffa, Fernanda, Sandro, SW, Golden…)
+        if: ${{ !cancelled() && (env.RODA_TUDO == 'true' || contains(github.event.inputs.fontes, 'veiculos') || contains(github.event.inputs.fontes, 'leilaopro_veic')) }}
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          VEIC_FONTES: leilaopro
+          VEIC_DRYRUN: ${{ env.DRYRUN_PADRAO }}
+          # 25 por tenant: a 1ª rodada tem ~786 novos e o job divide 60 min com os outros veículos; o resto entra nos dias seguintes.
+          VEIC_MAX_LOTES: '25'
+        run: node scripts/scraper-veiculos-motor.mjs
+
       - name: Notify on failure
         if: ${{ github.event_name == 'schedule' && (failure() || cancelled()) }}
         env:

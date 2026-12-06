@@ -18,7 +18,10 @@
  */
 // "Bem encontra-se: <endereço>" é a frase-padrão da Sodré para onde o veículo está guardado (11/09, 47/47
 // lotes reais) — fica FORA do \b…\b: o \b não casa depois de ":" + espaço.
-export const SINAL_PATIO = /\b(p[áa]tio|apreendid[oa]|recolhid[oa] ao dep[óo]sito|dep[óo]sito do leiloeiro|dep[óo]sito p[úu]blico|j[áa] recolhido|dispon[íi]vel para retirada|retirado do dev[eê]dor|comitente\s*[:\-]?\s*(banco|financeira|seguradora|arrendadora))\b|bem encontra-se\s*:/i;
+// 06/12 (#590, LeilãoPro): "Comitente: órgão público (Prefeitura de …)" — frota pública vendida pelo próprio dono, sem
+// devedor. Quem escreve essa frase é o coletor (lib/leilaopro-veiculo.mjs), só com o nome do leilão provando o órgão
+// e sem bloco judicial na página.
+export const SINAL_PATIO = /\b(p[áa]tio|apreendid[oa]|recolhid[oa] ao dep[óo]sito|dep[óo]sito do leiloeiro|dep[óo]sito p[úu]blico|j[áa] recolhido|dispon[íi]vel para retirada|retirado do dev[eê]dor|comitente\s*[:\-]?\s*(banco|financeira|seguradora|arrendadora|[óo]rg[ãa]o p[úu]blico))\b|bem encontra-se\s*:/i;
 export const SINAL_EXECUTADO = /\b(n[ãa]o localizado|sujeito a busca e apreens[ãa]o|em poder d[oa] (executad[oa]|devedor[a]?)|posse d[oa] (executad[oa]|devedor[a]?)|aguardando localiza[çc][ãa]o|bem n[ãa]o recolhido|com [oa] (executad[oa]|devedor[a]?|parte executada)|em m[ãa]os d[oa] (executad[oa]|devedor[a]?))\b/i;
 // "em mãos de <alguém>" que não seja leiloeiro/pátio/depósito: a pessoa pode ser o próprio devedor.
 const SINAL_EM_MAOS_DE_PESSOA = /em m[ãa]os de\s+(?!.{0,40}(leiloeir|p[áa]tio|dep[óo]sito))/i;

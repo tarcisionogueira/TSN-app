@@ -24,5 +24,8 @@ import suedpeter from './fontes/suedpeter.mjs';
 import leilaoeletronico from './fontes/leilaoeletronico.mjs';
 // 11/11: Klöckner (kleiloes.com.br) virou fonte própria — os veículos saíam pelo jeleiloes, no template antigo.
 import kleiloes from './fontes/kleiloes.mjs';
+// 06/12 (#590): os 95 tenants da plataforma LeilãoPro (Leffa, Renovar, Fernanda…) — o coletor de imóveis só lia
+// /leilao/lotes/imoveis; 53 deles vendem veículo e nenhum entrava.
+import leilaopro from './fontes/leilaopro.mjs';
 
-export const FONTES_VEICULOS = [freitas, globo, leilaobrasil, mgl, jeleiloes, kleiloes, simon, nakakogue, ares, suportev2, vixleiloes, lancevip, portaldosleiloes, leilaoeletronico, suportelei, suedpeter];
+export const FONTES_VEICULOS = [freitas, globo, leilaobrasil, mgl, jeleiloes, kleiloes, simon, nakakogue, ares, suportev2, vixleiloes, lancevip, portaldosleiloes, leilaoeletronico, suportelei, suedpeter, leilaopro];
