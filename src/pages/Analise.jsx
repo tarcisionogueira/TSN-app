@@ -48,6 +48,7 @@ import { definirTrabalhoNaoSalvo } from '../utils/swAtualizacao';
 import EnviarEmailCasoLote from '../components/EnviarEmailCasoLote';
 import { podeVerLeiloeiro, CHECKOUT_LEILOEIRO } from '../utils/leiloeiroAcesso';
 import { usePlanos } from '../contexts/PlanosContext';
+import { tipoDoAnexo } from '../lib/tipo-anexo';
 
 // Rótulos do tipo de ocupação no Raio-X jurídico (Fase 1).
 const OCUP_LABEL_A = {
@@ -382,7 +383,7 @@ export default function Analise() {
       // exatamente o defeito que esta recuperação existe para consertar.
       const { data, error } = await lerComRenovacao(supabase, () => supabase
         .from('imoveis_leilao_mascarado')
-        .select('id, fonte, titulo, tipo, endereco, bairro, cidade, estado, valor_avaliacao, valor_minimo, valor_minimo_2, data_leilao, data_leilao_2, area_m2, leiloeiro, modalidade, ocupacao, forma_pagamento, anexos, link_edital, link_matricula, url_lote, doc_fatos')
+        .select('id, fonte, titulo, tipo, endereco, bairro, cidade, estado, valor_avaliacao, valor_minimo, valor_minimo_2, data_leilao, data_leilao_2, area_m2, leiloeiro, modalidade, ocupacao, forma_pagamento, anexos, link_edital, link_matricula, url_lote, doc_fatos, tem_edital_doc, tem_matricula_doc')
         .eq('id', idDaUrl).maybeSingle());
       if (!vivo) return;
       if (error || !data) {
@@ -397,6 +398,7 @@ export default function Analise() {
         areaM2: Number(data.area_m2) || 0, leiloeiro: data.leiloeiro, modalidade: data.modalidade, ocupacao: data.ocupacao || '',
         pagamento: data.forma_pagamento, anexos: data.anexos, linkEdital: data.link_edital,
         linkMatricula: data.link_matricula, urlLote: data.url_lote, docFatos: data.doc_fatos,
+        temEditalDoc: !!data.tem_edital_doc, temMatriculaDoc: !!data.tem_matricula_doc,
         fonte: data.fonte, manual: data.fonte === 'MANUAL',
       });
     })();
@@ -416,6 +418,7 @@ export default function Analise() {
     // deste imóvel saía com as fotos e os anexos do outro. null = "não relido" (ver os useState).
     setFotosLote(null);
     setAnexosLote(null);
+    setSeloDocs(null);
     if (imovelInicial.numeroProcesso) setCnjNumero(imovelInicial.numeroProcesso);
     const idImovel = imovelInicial.id;
     if (!idImovel) return;
@@ -452,11 +455,12 @@ export default function Analise() {
       // de propósito (o usuário pode ter editado valores).
       if (/^[0-9a-f-]{36}$/i.test(String(idImovel))) {
         const { data: fresco, error: eFresco } = await supabase
-          .from('imoveis_leilao_mascarado').select('anexos, fotos, link_foto, fonte, fonte_id, url_lote').eq('id', idImovel).maybeSingle();
+          .from('imoveis_leilao_mascarado').select('anexos, fotos, link_foto, fonte, fonte_id, url_lote, tem_edital_doc, tem_matricula_doc').eq('id', idImovel).maybeSingle();
         // `error` conferido: leitura que falha NÃO pode virar "o lote não tem anexo" e apagar
         // da tela o que existe — sem isto, um 5xx transitório esconderia os documentos.
         if (!cancel && !eFresco && fresco) {
           setAnexosLote(Array.isArray(fresco.anexos) ? fresco.anexos : []);
+          setSeloDocs({ edital: !!fresco.tem_edital_doc, matricula: !!fresco.tem_matricula_doc });
           // Registro fotográfico do relatório (01/10): as fotos vêm do lote, relidas como os anexos.
           setFotosLote({ lista: fotosDoImovel({ fotos: fresco.fotos, linkFoto: fresco.link_foto, fonte: fresco.fonte, fonteId: fresco.fonte_id, imovelId: idImovel }), linkLote: verLeiloeiro ? (fresco.url_lote || '') : '' });
         } else if (!cancel && eFresco) {
@@ -686,6 +690,10 @@ export default function Analise() {
   const [erroDocsLeiloeiro, setErroDocsLeiloeiro] = useState(false); // leitura FALHOU (≠ sem documento)
   // null = ainda não releu do banco → usa a foto que veio na navegação (comportamento anterior).
   const [anexosLote, setAnexosLote] = useState(null);
+  // Selo do servidor (tem_*_doc: arquivo lido de verdade), RELIDO do banco (06/12). A foto da navegação só o
+  // traz quando se vem da Busca; aberto por link, F5 ou "Minhas análises" ele faltava, e a tela pedia ao
+  // cliente a matrícula de um lote que tinha o selo verdadeiro (Rua Mali, Porto Alegre).
+  const [seloDocs, setSeloDocs] = useState(null);
   // null = não relido (lote fora da base ou leitura falhou) → o relatório sai sem a seção de fotos.
   const [fotosLote, setFotosLote] = useState(null);
   const isStaffAnalise = ['analista','advogado','admin','consultor'].includes(role);
@@ -1588,8 +1596,9 @@ export default function Analise() {
   const matriculaNaTela = () => {
     const ehArqMat = (v) => /^https?:\/\//i.test(v || '') && !/matricula\.asp|detalhe-imovel\.asp/i.test(v);
     return !!(/caixa|cef/i.test(String(imovelInicial?.fonte || ''))
-      || imovelInicial?.temMatriculaDoc
-      || docsLeiloeiro.some(x => x.tipo === 'matricula')
+      || imovelInicial?.temMatriculaDoc || seloDocs?.matricula
+      || docsLeiloeiro.some(x => tipoDoAnexo(x) === 'matricula')
+      || (anexosLote || []).some(x => tipoDoAnexo(x) === 'matricula')
       || ehArqMat(imovelInicial?.linkMatricula)
       || textoMatricula.trim()
       || docsManuais.some(x => x.tipo === 'matricula' && !x.lendo && (x.texto || x.ext)));
@@ -1945,7 +1954,7 @@ export default function Analise() {
     // Caixa, o PDF estático da matrícula/regras — não a página .asp do banco. Sem
     // isto o servidor chegava sem documento legível e o laudo saía bloqueado.
     const ehArq = (v) => /^https?:\/\//i.test(v||'') && !/matricula\.asp|detalhe-imovel\.asp/i.test(v);
-    const anexoMat = docsLeiloeiro.find(x => x.tipo === 'matricula')?.url;
+    const anexoMat = (docsLeiloeiro.find(x => x.tipo === 'matricula') || docsLeiloeiro.find(x => tipoDoAnexo(x) === 'matricula'))?.url;
     const urlMatricula = caixaMatriculaUrl({ fonte: imovelInicial?.fonte, estado: imovelInicial?.estado, fonteId: imovelInicial?.fonteId })
       || (ehArq(anexoMat) ? anexoMat : null) || (ehArq(imovelInicial?.linkMatricula) ? imovelInicial.linkMatricula : null) || undefined;
     const urlRegras = caixaRegrasVendaUrl({ fonte: imovelInicial?.fonte })
@@ -1962,9 +1971,15 @@ export default function Analise() {
     // ("RGI Mat. 59962", matrícula enviada pelo leiloeiro por e-mail) não tem tipo 'matricula' aqui,
     // mas o servidor lê TODOS os anexos e decide pelo conteúdo. Sem isto, 171 lotes com o selo
     // verdadeiro travavam o documental na tela ("anexe a matrícula") sem nem chamar o servidor.
-    const temMatriculaDoc = !!(urlMatricula || textoMatricula.trim() || imovelInicial?.temMatriculaDoc);
+    // 06/12: anexo 'outro' cujo NOME diz matrícula/edital ("Matr_cula_ap.pdf") também conta, e o selo
+    // relido do banco (seloDocs) vale mesmo quando a foto da navegação não o trouxe.
+    const ehMatricula = (x) => tipoDoAnexo(x) === 'matricula';
+    const ehEdital = (x) => ['edital', 'regras', 'regras_venda'].includes(tipoDoAnexo(x));
+    const temMatriculaDoc = !!(urlMatricula || textoMatricula.trim() || imovelInicial?.temMatriculaDoc || seloDocs?.matricula
+      || (anexosLote || []).some(ehMatricula)
+      || docsManuais.some(x => x.tipo === 'matricula' && !x.lendo && (x.texto || x.ext)));
     const temEditalDoc = !!(ehArq(imovelInicial?.linkEdital) || urlRegras || urlEdital.trim() || textoDoc.trim()
-      || docsLeiloeiro.some(x => x.tipo === 'edital' || x.tipo === 'regras') || imovelInicial?.temEditalDoc);
+      || docsLeiloeiro.some(ehEdital) || (anexosLote || []).some(ehEdital) || imovelInicial?.temEditalDoc || seloDocs?.edital);
     const ehCaixaDoc = /caixa|cef/i.test(String(imovelInicial?.fonte || ''));
     // A MATRÍCULA só é baixada sozinha na Caixa (PDF estático). Nos demais leiloeiros
     // ela quase nunca é hospedada — então, faltando, pede logo. O EDITAL costuma estar
@@ -2743,10 +2758,11 @@ export default function Analise() {
                 // outra do anexo do portal ("MATRÍCULA"). Aqui o tipo é deduzido do NOME quando
                 // ele não vier, só para decidir DUPLICIDADE — a classificação de verdade continua
                 // no servidor (api/_doc-scan.js).
-                const tipoDoAnexo = a.tipo || tipoPeloNome(a.nome);
-                if (topicos.includes(tipoDoAnexo) && docsView.find(d => d.t === tipoDoAnexo)?.fileUrl) continue;
+                const tipoDup = a.tipo || tipoPeloNome(a.nome);
+                if (topicos.includes(tipoDup) && docsView.find(d => d.t === tipoDup)?.fileUrl) continue;
                 vistos.add(k);
-                const rot = docMap[tipoDoAnexo] || nomeLimpo(a.nome) || `Documento do lote${extras.length ? ' ' + (extras.length + 1) : ''}`;
+                // 06/12: rótulo pelo tipo deduzido do nome também para 'outro' ("Matr_cula_ap.pdf" → "Matrícula").
+                const rot = docMap[tipoDup] || docMap[tipoDoAnexo(a)] || nomeLimpo(a.nome) || `Documento do lote${extras.length ? ' ' + (extras.length + 1) : ''}`;
                 porRotulo[rot] = (porRotulo[rot] || 0) + 1;
                 const label = porRotulo[rot] > 1 ? `${rot} (${porRotulo[rot]})` : rot;
                 extras.push({ t: `extra_${extras.length}`, label, url: u, fileUrl: u, anexoId: a?.id || null });

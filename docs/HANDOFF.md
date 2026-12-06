@@ -41602,3 +41602,9 @@ Pedido do dono: descobrir quais carros escondidos (judicial com o executado/depo
 - Grava em `veiculo_retomada_triagem` (interna, RLS sem política). Falha = `nota` nula + `erro`, tentada de novo depois de 3 dias. Heartbeat `triagem_retomada`.
 - **Nada aparece ao cliente ainda.** Passo 2 (filtro "Com o executado — exige retomada", só A/B, nunca no e-mail) e passo 3 (seção "Situação de posse e retomada" no relatório) dependem do dono ver a distribuição do lote de teste:
   `select nota, count(*) from veiculo_retomada_triagem group by 1; select erro, count(*) from veiculo_retomada_triagem where nota is null group by 1;`
+
+### 06/12 — Documental pedia matrícula/edital que já estavam no lote
+Print do dono: "Apartamento e vaga na Rua Mali" (LESSALEIL, 02d67cca) pedia "Falta matrícula" com `Matr_cula_ap.pdf` e `Matr_cula_vaga_10.pdf` na barra lateral e o selo `tem_matricula_doc = true` no banco. Duas causas na pré-checagem de `gerarRelDocumental` (src/pages/Analise.jsx):
+1. Só contava anexo com `tipo = 'matricula'`; os dois PDFs estavam como `outro` (o acento vira "_" no upload). No acervo havia 4.359 `outro` com nome de matrícula e 10.697 com nome de edital (189 lotes ativos só com matrícula "outro"). Agora `src/lib/tipo-anexo.js` (`tipoDoAnexo`) deduz pelo nome/URL; um nome que cita os dois não decide nada. Teste: `npm run testar:tipo-anexo`.
+2. O selo `tem_*_doc` só chegava pela foto da Busca. Aberto por link, F5 ou "Minhas análises", não vinha. Agora é relido do banco junto com os anexos (`seloDocs`) e entra na recuperação por id.
+Os rótulos da barra lateral também passam a mostrar "Matrícula" em vez de "Documento do lote". O servidor continua decidindo pelo conteúdo.

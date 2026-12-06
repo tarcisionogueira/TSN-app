@@ -23,6 +23,7 @@
     "testar:leilaopro-modalidade": "node scripts/testes/leilaopro-modalidade.mjs",
     "testar:curadoria-veiculos": "node scripts/testes/curadoria-veiculos.mjs",
     "testar:matricula-do-texto": "node scripts/testes/matricula-do-texto.mjs",
+    "testar:tipo-anexo": "node scripts/testes/tipo-anexo.mjs",
     "testar:descricao-organizada": "node scripts/testes/descricao-organizada.mjs",
     "testar:pestana-endereco": "node scripts/testes/pestana-endereco.mjs",
     "testar:grupolance-localizacao": "node scripts/testes/grupolance-localizacao.mjs",
