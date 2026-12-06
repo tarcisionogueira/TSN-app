@@ -46,6 +46,7 @@ import { areaCorroborada, fatorArea, areaMedianaComparaveis, matriculaParcial } 
 import { docsManuaisSaneados } from './_docs-manuais.js';
 import { dataLeilaoIso } from './_data-br.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
+import { mercadoDeOutroUsuario, copiaParaReuso } from './_reuso-relatorio.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -2175,6 +2176,7 @@ export default async function handler(req, res) {
   // (espelha o "isNovo" do cliente). Falha na checagem não trava quem tem direito.
   let cota = null;
   let cobrarCredito = false; // cota mensal esgotada → esta geração será cobrada do crédito
+  let primeiraDoDono = false; // 1º relatório deste usuário para o lote (regerar o próprio nunca reaproveita o de outro)
   try {
     const rj = await sb(`analises_mercado?user_id=eq.${ownerId}&imovel_id=eq.${encodeURIComponent(String(imovelId))}&status=eq.concluida&select=imovel_id&limit=1`);
     // 18/10 (bug bounty): sem checar .ok, um 4xx/5xx virava "análise nova" e cobrava cota numa re-geração
@@ -2182,6 +2184,7 @@ export default async function handler(req, res) {
     const jaConcluida = rj.ok ? await rj.json().catch(() => null) : null;
     if (!rj.ok) console.error('[gerar-analise] checagem de análise existente falhou: HTTP', rj.status, '— não cobra cota');
     const isNovo = rj.ok && !(Array.isArray(jaConcluida) && jaConcluida.length);
+    primeiraDoDono = isNovo;
     if (isNovo && !onBehalf && !isCron) {
       const rc = await sb('rpc/consumir_analise_por', { method: 'POST', body: JSON.stringify({ p_user_id: user.id }) });
       cota = await rc.json().catch(() => null);
@@ -2201,6 +2204,31 @@ export default async function handler(req, res) {
     }
   } catch { /* checagem de cota nunca bloqueia quem tem direito */ }
   _custoMicroReq = 0; // zera o acumulador de custo desta geração (cobrança por crédito)
+
+  // ── RELATÓRIO QUE OUTRO USUÁRIO JÁ GEROU (06/12, dono: "economizaria o uso da IA") ──────────
+  // Depois dos gates e da cota (o cliente recebe um relatório, como num clique normal), antes de qualquer IA. Só no 1º
+  // relatório do usuário para o lote, fora do cron e da equipe, sem documentos anexados à mão, e só quando o formulário
+  // e o perfil dele são IGUAIS aos de quem gerou — senão o parecer seria outro. Regras em api/_reuso-relatorio.js.
+  if (primeiraDoDono && !isCron && !onBehalf && !docsManuais.length) {
+    const outro = await mercadoDeOutroUsuario(sb, { imovelId, ownerId, mercadoInputs, parecerInputs, donoVeLeiloeiro, podeVer: podeVerLeiloeiro });
+    if (outro) {
+      const result = copiaParaReuso(outro.result, outro.em);
+      if (!donoVeLeiloeiro) limparLeiloeiroDoRelatorio(result);
+      try {
+        await upsertAnalise({ ...base, status: 'concluida', erro: null, result });
+        await logAtividade(ownerId, 'relatorio_mercado_ok', `Reaproveitado de relatório gerado em ${String(outro.em).slice(0, 10)} (sem IA)`,
+          { imovelId: String(imovelId), cidade: cidade || null, reaproveitadoDeOutro: true, valorMercado: result.valorMercado || null, ator: user.id });
+        await registrarCustoGeracao('mercadologico', { userId: ownerId, imovelId: String(imovelId), custoMicro: 0, ok: true,
+          meta: { cidade: cidade || null, reaproveitado: true, reaproveitadoDeOutro: true, evento: 'relatorio_mercado_ok' } });
+        console.log('[gerar-analise] reaproveitado de outro usuário', JSON.stringify({ imovel: String(imovelId), em: outro.em }));
+        res.status(200).json({ ok: true, result, cota, mercadoVazio: false, reaproveitadoDeOutro: true });
+        return;
+      } catch (e) {
+        // Gravar a cópia falhou: segue a geração normal (com IA) — o cliente não fica sem relatório.
+        console.error('[gerar-analise] cópia do relatório de outro usuário não gravada — gera com IA:', e?.message || e);
+      }
+    }
+  }
 
   // ORÇAMENTO DE TEMPO GLOBAL (< maxDuration 300s). Toda etapa cara (edital, busca de mercado,
   // parecer) é limitada ao tempo RESTANTE — nunca inicia uma chamada que não caberia antes do

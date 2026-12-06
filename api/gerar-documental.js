@@ -34,6 +34,7 @@ import { docsManuaisSaneados, textosDosDocsManuais } from './_docs-manuais.js';
 import { dataLeilaoIso } from './_data-br.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { condicoesDaOferta } from './_superbid-condicoes.js';
+import { documentalDeOutroUsuario, copiaParaReuso } from './_reuso-relatorio.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -925,12 +926,14 @@ export default async function handler(req, res) {
   // acima; admin é ilimitado na RPC. O limite por plano vem de limite_ia (banco).
   let cota = null; // hoisted p/ permitir estorno no catch se a geração falhar
   let cobrarCredito = false; // cota mensal esgotada → esta geração será cobrada do crédito
+  let primeiraDoDono = false; // 1º documental deste usuário para o lote (regerar o próprio nunca copia o de outro)
   try {
     // 19/10: mesmo conserto do gerar-analise (18/10) — sem .ok, um 4xx/5xx virava "documental nova" e cobrava cota.
     const rj = await sb(`analises_documental?user_id=eq.${ownerId}&imovel_id=eq.${encodeURIComponent(String(imovelId))}&status=eq.concluida&select=imovel_id&limit=1`);
     const jaFeita = rj.ok ? await rj.json().catch(() => null) : null;
     if (!rj.ok) console.error('[gerar-documental] checagem de documental existente falhou: HTTP', rj.status, '— não cobra cota');
     const isNovo = rj.ok && !(Array.isArray(jaFeita) && jaFeita.length);
+    primeiraDoDono = isNovo;
     if (isNovo && !onBehalf) {
       const rc = await sb('rpc/consumir_documental_por', { method: 'POST', body: JSON.stringify({ p_user_id: user.id }) });
       cota = await rc.json().catch(() => null);
@@ -956,6 +959,32 @@ export default async function handler(req, res) {
     }
   } catch { /* checagem de cota nunca bloqueia quem tem direito */ }
   _custoMicroReq = 0; // zera o acumulador de custo desta geração (cobrança por crédito)
+
+  // ── DOCUMENTAL QUE OUTRO USUÁRIO JÁ GEROU (06/12, dono: "economizaria o uso da IA") ──────────
+  // O laudo depende só dos documentos do LOTE: um laudo recente, emitido sem vício e mais novo que o último anexo vale
+  // para qualquer cliente. Só no 1º documental do usuário para o lote, fora do cron e da equipe, sem anexo manual.
+  // Regras em api/_reuso-relatorio.js. Falha de leitura/escrita = segue a geração normal.
+  const temDocManual = Array.isArray(body.inputs?.docsManuais) && body.inputs.docsManuais.length > 0;
+  if (primeiraDoDono && !isCron && !onBehalf && !temDocManual && !body.textoEdital && !body.textoMatricula) {
+    const outro = await documentalDeOutroUsuario(sb, { imovelId, ownerId });
+    if (outro) {
+      try {
+        const result = copiaParaReuso(outro.result, outro.em);
+        await upsertDoc({ user_id: ownerId, imovel_id: String(imovelId), titulo: titulo || imovel?.endereco || null, cidade: cidade || imovel?.cidade || null,
+          estado: estado || imovel?.estado || null, imovel: imovel || null, inputs: body.inputs || null, data_leilao: dataLeilaoIso(imovel?.dataLeilao || null),
+          status: 'concluida', erro: null, result, regen_motivo: null, regen_em: new Date().toISOString() });
+        await logAtividade(ownerId, 'relatorio_documental_ok', `Documental reaproveitado de laudo emitido em ${String(outro.em).slice(0, 10)} (sem IA)`,
+          { imovel_id: String(imovelId), nivelRisco: result.nivelRisco || null, reaproveitadoDeOutro: true });
+        await registrarCustoGeracao('documental', { userId: ownerId, imovelId: String(imovelId), custoMicro: 0, ok: true,
+          meta: { nivelRisco: result.nivelRisco || null, reaproveitadoDeOutro: true } });
+        console.log('[gerar-documental] reaproveitado de outro usuário', JSON.stringify({ imovel: String(imovelId), em: outro.em }));
+        res.status(200).json({ ok: true, result, cota, reaproveitadoDeOutro: true });
+        return;
+      } catch (e) {
+        console.error('[gerar-documental] cópia do laudo de outro usuário não gravada — gera com IA:', e?.message || e);
+      }
+    }
+  }
 
   // Carrega os documentos do lote do banco (fonte da verdade).
   let row = null;
