@@ -26,7 +26,8 @@ ok(perfilVeiculo(sim({ veiculo_tipos: [] })).tipos.join() === 'carro,moto', 'dec
 const pv = perfilVeiculo(sim());
 ok(veiculoElegivel(V({ estado: 'AM' }), pv, AGORA), 'outro estado é elegível (pátio: paga só o frete)');
 ok(!veiculoElegivel(V({ is_sucata: true }), pv, AGORA), 'sucata barrada');
-ok(!veiculoElegivel(V({ status_patio: 'indefinido' }), pv, AGORA), 'pátio não confirmado barrado');
+ok(!veiculoElegivel(V({ status_patio: 'indefinido' }), pv, AGORA), 'indefinido (judicial sem prova / sinal de retomada) barrado');
+ok(veiculoElegivel(V({ status_patio: 'nao_confirmado' }), pv, AGORA), '06/12: pátio não confirmado entra (com selo), como na busca');
 ok(!veiculoElegivel(V({ valor_fipe: 90000 }), pv, AGORA), 'FIPE acima da faixa barrada');
 ok(!veiculoElegivel(V({ tipo_veiculo: 'moto' }), pv, AGORA), 'tipo fora do declarado barrado');
 ok(!veiculoElegivel(V({ fotos: [] }), pv, AGORA) && !veiculoElegivel(V({ data_leilao: '2026-10-20T10:00:00Z' }), pv, AGORA), 'sem foto ou leilão passado barrados');
@@ -42,7 +43,7 @@ const iguais = Array.from({ length: 6 }, () => V({ modelo: 'UNO' }));
 const sel = selecionarVeiculos(iguais, pv, new Set([iguais[0].id]), AGORA);
 ok(sel.length === 2, 'no máx. 2 do mesmo modelo; o já enviado não volta');
 const q = consultaPoolVeiculos(pv, '2026-10-23T00:00:00Z');
-ok(!/estado=/.test(q.qs) && /status_patio=eq.confirmado/.test(q.qs) && /is_sucata/.test(q.qs) && /valor_minimo=lte.55000/.test(q.qs), 'consulta nacional, pátio confirmado, sem sucata, teto da faixa');
+ok(!/estado=/.test(q.qs) && /status_patio=in.\(confirmado,nao_confirmado\)/.test(q.qs) && /is_sucata/.test(q.qs) && /valor_minimo=lte.55000/.test(q.qs), 'consulta nacional, pátio confirmado ou não confirmado, sem sucata, teto da faixa');
 
 if (falhas) { console.error(`${falhas} falha(s)`); process.exit(1); }
 console.log('✓ curadoria-veiculos: todos os casos passaram');

@@ -41586,3 +41586,7 @@ para o lote reaproveita o de outro cliente, sem IA, quando as regras abaixo vale
   depositário, busca e apreensão, penhora, alienação fiduciária, direitos, "em mãos de") vira `nao_confirmado` no trigger.
   Acervo: 3.094 → 108 escondidos. O que segue fora: judicial sem prova (853), os 108 com sinal e os 6 do palpite corporativo.
   O e-mail de oportunidades (`_curadoria-veiculos.js`) continua só com `confirmado` (é recomendação ativa).
+- **E-mail de oportunidades segue a busca** (dono, 06/12): `_curadoria-veiculos.js` aceita `confirmado` e `nao_confirmado`
+  (`PATIO_NO_EMAIL`), e o cartão do `enviar-alertas-cron.js` leva o selo "Pátio não confirmado — confira o edital". O título
+  da seção deixou de prometer "no pátio do leiloeiro". O **comunicado de lançamento** (`lancamento-veiculos.js`) continua só
+  com `confirmado`, porque o texto dele promete "só veículos que já estão no pátio".

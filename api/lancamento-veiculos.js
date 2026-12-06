@@ -91,7 +91,10 @@ async function veiculosPara(p) {
   const pv = perfilVeiculo(p, [], { limite: 4 });
   if (!pv.quantidade) return [];   // não declarou: o comunicado convida, não adivinha
   const { chave, qs } = consultaPoolVeiculos(pv);
-  if (!poolCache.has(chave)) poolCache.set(chave, ((await ler(qs)) || []).map(v => ({ ...v, fotos: v.capa ? [v.capa] : [] })));
+  // 06/12: a curadoria passou a trazer também 'nao_confirmado' (o e-mail de oportunidades segue a busca). ESTE comunicado
+  // promete por escrito "só veículos que já estão no pátio" — então aqui fica só o confirmado.
+  if (!poolCache.has(chave)) poolCache.set(chave, ((await ler(qs)) || []).filter(v => v.status_patio === 'confirmado')
+    .map(v => ({ ...v, fotos: v.capa ? [v.capa] : [] })));
   return selecionarVeiculos(poolCache.get(chave), pv);
 }
 

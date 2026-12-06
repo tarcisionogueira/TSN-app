@@ -1053,12 +1053,13 @@ async function handler(req) {
         const nome = [v.marca, v.modelo, v.ano_modelo || v.ano_fabricacao].filter(Boolean).join(' ') || 'Veículo em leilão';
         const desc = Number(v.desconto_fipe_percentual) || 0;
         const motivoV = motivoCurto(motivos);
-        return `${idx === 0 ? tituloBloco('🚗 Leilão de veículos', pv?.origem === 'declarado' ? 'No pátio do leiloeiro, pelo tipo e faixa de FIPE do seu perfil — de qualquer estado, você paga só o frete' : 'Pelos veículos que você tem aberto — no pátio do leiloeiro, de qualquer estado') : ''}
+        return `${idx === 0 ? tituloBloco('🚗 Leilão de veículos', pv?.origem === 'declarado' ? 'Pelo tipo e faixa de FIPE do seu perfil — de qualquer estado, você paga só o frete' : 'Pelos veículos que você tem aberto — de qualquer estado') : ''}
         <div style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;margin-bottom:12px;background:#fff;">
           <a href="${url}"><img src="${proxBaseV}/api/img-proxy?veiculo=${v.id}&i=0" alt="" style="width:100%;height:130px;object-fit:cover;display:block;border-radius:10px 10px 0 0;"></a>
           <div style="padding:14px 16px;">
             <a href="${url}" style="text-decoration:none;color:#0f172a;"><div style="font-size:14px;font-weight:700;margin-bottom:4px;">${escapeHtml(nome)}</div></a>
             <div style="font-size:12px;color:#64748b;margin-bottom:8px;">📍 ${escapeHtml(v.cidade || '')}${v.estado ? ' — ' + escapeHtml(v.estado) : ''}${fmtData(v.data_leilao) ? ` · 📅 ${fmtData(v.data_leilao)}` : ''}</div>
+            ${v.status_patio === 'nao_confirmado' ? `<div style="display:inline-block;font-size:10px;font-weight:800;color:#92400e;background:#fef3c7;border-radius:8px;padding:2px 7px;margin-bottom:6px;">Pátio não confirmado — confira o edital</div>` : ''}
             ${motivoV ? `<div style="font-size:12px;color:#0f766e;background:#f0fdfa;border-radius:8px;padding:6px 8px;margin-bottom:8px;">💡 ${escapeHtml(motivoV)}</div>` : ''}
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <div><div style="font-size:11px;color:#94a3b8;">Lance mínimo${v.valor_fipe ? ` · FIPE ${fmtBRL(v.valor_fipe)}` : ''}</div><div style="font-size:16px;font-weight:800;color:#0f172a;">${fmtBRL(v.valor_minimo)}${desc > 0 ? ` <span style="font-size:11px;color:#059669;font-weight:700;">${Math.round(desc)}% abaixo da FIPE</span>` : ''}</div></div>

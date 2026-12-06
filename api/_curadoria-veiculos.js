@@ -86,10 +86,13 @@ export function perfilVeiculo(perfil, sinais = [], { limite = 5 } = {}) {
 }
 
 /** O veículo pode entrar no e-mail desta pessoa? (rede de segurança, qualquer que seja a ordem) */
+export const PATIO_NO_EMAIL = ['confirmado', 'nao_confirmado'];
+
 export function veiculoElegivel(v, pv, agora = Date.now()) {
   if (!v || !pv.tipos.includes(v.tipo_veiculo)) return false;
   if (v.is_sucata) return false;
-  if (v.status_patio && v.status_patio !== 'confirmado') return false;
+  // 06/12 (dono): o e-mail segue a busca — só fica fora o que precisa de retomada ('indefinido'). 'nao_confirmado' vai com selo.
+  if (v.status_patio && !PATIO_NO_EMAIL.includes(v.status_patio)) return false;
   if (!(num(v.valor_minimo) > 0)) return false;
   if (!Array.isArray(v.fotos) || !v.fotos.length) return false;   // sem foto ninguém clica
   const quando = Date.parse(v.data_leilao);
@@ -169,7 +172,7 @@ export function consultaPoolVeiculos(pv, agoraIso = new Date().toISOString()) {
     : pv.faixa === 'acima_150k' ? `&valor_minimo=gte.${Math.round(PISO_ACIMA * 0.4)}` : '';
   return {
     chave: `${tipos.join(',')}|${pv.faixa || '*'}`,
-    qs: `veiculos_leilao?ativo=eq.true&status_patio=eq.confirmado&data_leilao=gt.${agoraIso}&valor_minimo=gt.0`
+    qs: `veiculos_leilao?ativo=eq.true&status_patio=in.(confirmado,nao_confirmado)&data_leilao=gt.${agoraIso}&valor_minimo=gt.0`
       + `&tipo_veiculo=in.(${tipos.join(',')})&or=(is_sucata.is.null,is_sucata.is.false)${faixaQs}`
       + '&order=desconto_fipe_percentual.desc.nullslast&limit=300'
       + '&select=id,tipo_veiculo,marca,modelo,titulo,ano_modelo,ano_fabricacao,valor_minimo,valor_fipe,desconto_fipe_percentual,capa:fotos->>0,data_leilao,estado,cidade,is_sucata,sinistro,status_patio',
