@@ -41494,3 +41494,7 @@ semanal), #585 (capa com a 1ª aula). Fechadas: #584 (automação do vídeo das 
   alterna ~300 / ~100 semana sim, semana não, e a varredura desativa os ausentes. Pendência #587 (conferir após 07/12).
 - **Restante da lista:** quase tudo é leiloeiro pequeno caindo por expiração, ou "zerou" com o site respondendo sem lote.
   SUPORTE (297 vs 440) é coleta parcial de tenants (serpaleiloes, gsleiloes vazios). CEF segue o bloqueio conhecido (#541).
+- **Resultado (06/12, run 47660540414 `success`):** a Geofabrik baixou 1,74 de 2,1 GB em 15 min e caiu no `--max-time`;
+  o espelho openstreetmap.fr baixou tudo em ~1,4 min (a proteção nova funcionou na primeira vez). 26.252 processados:
+  25.906 com pontos, 346 sem POI no raio (ficam nulos de propósito, para o cron) e 0 falhas. A fila caiu de 1.029 para 341,
+  que são esses sem POI (bairro 151 · rua 107 · endereço 82), e não atraso.
