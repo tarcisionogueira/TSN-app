@@ -1,0 +1,28 @@
+name: Triagem de retomada de veículos (a cada 15 min)
+
+# Chama /api/triagem-retomada-cron. Fica aqui e não no vercel.json porque o projeto está no TETO
+# DE 100 CRONS da Vercel — o 101º derrubou o deploy de 06/12 (estado ERROR, sem log de build).
+# O endpoint tem os próprios tetos (8 por rodada, TRIAGEM_RETOMADA_MAX_DIA por dia): chamar mais
+# vezes não gasta mais.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  triar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Chamar a triagem
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::CRON_SECRET vazio — cadastre em Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+          code=$(curl -sS --max-time 310 "https://bidprobrasil.com.br/api/triagem-retomada-cron" \
+            -H "x-cron-secret: ${CRON_SECRET}" -o resp.json -w "%{http_code}")
+          echo "HTTP $code"; cat resp.json; echo
+          [ "$code" = "200" ] || { echo "::error::triagem respondeu HTTP $code"; exit 1; }

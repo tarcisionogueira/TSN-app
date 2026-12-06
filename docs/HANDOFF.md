@@ -41597,7 +41597,7 @@ para o lote reaproveita o de outro cliente, sem IA, quando as regras abaixo vale
 
 ### 06/12 — Triagem por IA dos veículos com o executado (passo 1 de 3)
 Pedido do dono: descobrir quais carros escondidos (judicial com o executado/depositário, ou origem não identificada com sinal de retomada) são viáveis de arrematar.
-- `api/triagem-retomada-cron.js` (a cada 10 min, 8 por rodada, teto `TRIAGEM_RETOMADA_MAX_DIA`=40/dia, Gemini): lê a descrição + até 3 PDFs (penhora/laudo antes do edital; edital longo → só a janela do lote achada por placa/chassi/renavam).
+- `api/triagem-retomada-cron.js` (GitHub Actions `triagem-retomada.yml` a cada 15 min — o vercel.json está no TETO DE 100 CRONS: o 101º deixou o deploy em ERROR sem log; 8 por rodada, teto `TRIAGEM_RETOMADA_MAX_DIA`=40/dia, Gemini): lê a descrição + até 3 PDFs (penhora/laudo antes do edital; edital longo → só a janela do lote achada por placa/chassi/renavam).
 - A IA só EXTRAI fatos com trecho literal; `validarFatos` derruba o fato sem prova. A nota sai da régua fixa `notaDaRetomada` (api/_triagem-retomada.js): **C** = furto, alienação, não localizado, sem endereço, parado há anos sem vistoria; **A** = vistoria ≤18 meses + (mandado de entrega previsto OU depositário que não é o executado) + ≥40% abaixo da FIPE; **B** = o resto.
 - Grava em `veiculo_retomada_triagem` (interna, RLS sem política). Falha = `nota` nula + `erro`, tentada de novo depois de 3 dias. Heartbeat `triagem_retomada`.
 - **Nada aparece ao cliente ainda.** Passo 2 (filtro "Com o executado — exige retomada", só A/B, nunca no e-mail) e passo 3 (seção "Situação de posse e retomada" no relatório) dependem do dono ver a distribuição do lote de teste:
