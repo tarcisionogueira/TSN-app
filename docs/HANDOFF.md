@@ -41512,3 +41512,20 @@ semanal), #585 (capa com a 1ª aula). Fechadas: #584 (automação do vídeo das 
 2. Tenant SUPORTE vazio com lote varrível: o coletor abre a página de cada um (até 15) e lê `"slug":…,"status":N` (leilão) no JSON embutido. O tenant só deixa de ser protegido se **todos** abriram e **todos** têm leilão 90+. O vivo medido é leilão 3 / lote 1. Qualquer outra resposta mantém a proteção.
 
 Na próxima rodada os 4 lotes fechados (GS 3/4/5, Serpa 7376) devem sair pelo sweep, e a SUPORTE deve voltar a `ok`. Conferir com `select executado_em, status, motivo from fonte_saude where fonte='SUPORTE' order by 1 desc limit 2;`.
+
+## 06/12 — Triagem do resto da lista de regressões (~50 fontes)
+
+Verificado e gravado em `fonte_regressao_explicada` (vale até 20/12; as duas desligadas até 05/01):
+- **WRLEILOES:** o site (React, conferido no Chrome) só tem TRE/Detran/TJRR administrativo/Senad/Exército em aberto. O leilão do TRT11 com imóveis já encerrou.
+- **SAVOY:** a API do site devolve 0 imóvel aberto; os ~2.400 lotes são veículos de pátio/Detran.
+- **CASAFORTELEIL:** o buscador de imóveis está vazio. O único ativo (`casaforteleil_171`) mostra "Leilão Encerrado" e sai por data em 14/12.
+- **RABUSKE e VIDALLEIL:** a home não tem leilão de imóvel. Os ativos restantes são `sem_lance` em retenção.
+- **PORTALDOSLEILOES_VEICULOS:** o leilão de 25/11 acabou; hoje são 2 veículos entre 50 bens.
+- **SBL_ARGONETWORK e SBL_PEDROKRONBERG:** o lote de cada uma está ativo pela fonte SUPERBID (a loja não duplica o portal).
+- **BOLSADELEIL e GABRIELLEILOEIRO:** desligadas de propósito (06/11 e 17/11); a "medição velha" é porque não rodam mais.
+
+Sem ação, com motivo:
+- **Fontes pequenas "regressao"** (SCHOLANTE, BARTMANN, ARNOLDOLEIL, PIETOSO, RAUPP, RZLEILOES, LUCIVERAREIS, CUNHA, BSP, SCHULMANN, ELEILOES e as de 1–3 lotes): o enumerado está estável e os ativos são `sem_lance` retidos ou lotes expirando. É leilão que acabou, não parser. Saem sozinhas quando a retenção vence ou o piso aprendido acompanha.
+- **NOSSOLEILAO, AGOSTINHO_VEICULOS, OMEGA1, MONTENEGRO, NOGARI, RICOLEIL e VIXLEILOES:** o próprio coletor afirma "sem lote/sem veículo em aberto". O `fonte_explicar_automatico()` cobre esses casos.
+- **Ficou aberta: LUIZCAMPOLINA.** O coletor viu 0 eventos e o acervo tem 0 ativos, mas a home renderizada não lista leilão e não consegui confirmar se o catálogo está mesmo vazio. Precisa de recon do catálogo.
+- **Padrão a lembrar:** o mesmo defeito da SUPORTE (lote fechado no site seguindo ativo até a data) aparece no motor quando o catálogo esvazia. O caso visível hoje é a Casa Forte 171. O motor só apura lote com data vencida (`apurarVencidos`); ler o status na página resolveria. Hoje é 1 lote, e ele sai em 14/12.
