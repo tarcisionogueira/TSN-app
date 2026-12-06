@@ -12,7 +12,7 @@
 // para quem REGERA o próprio relatório (quem regera quer um novo) nem nas gerações da equipe e do cron.
 // Puro e testado em scripts/testes/reuso-relatorio.mjs; as leituras do banco recebem o `sb` de quem chama.
 
-export const REUSO_DIAS = Number(process.env.RELATORIO_REUSO_DIAS || 7);
+export const REUSO_DIAS = Number(process.env.RELATORIO_REUSO_DIAS || 30);
 const DIA_MS = 864e5;
 
 // Campos do formulário que não mudam o relatório: identidade local da tela e texto livre do próprio usuário.
