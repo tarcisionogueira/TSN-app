@@ -1227,10 +1227,27 @@ async function scraperSuperbidNet(browser, { portalId, stores, fonte, leiloeiro,
   const buscarGaleria = process.env.SUPERBID_GALERIA === '1';
 
   try {
-    await page.goto(`${baseSite}/categorias/imoveis`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
-    await new Promise(r => setTimeout(r, 2500));
+    // 06/12: SBID9/SBID21 zeraram desde 04/12 com "Failed to fetch" nas 4 tentativas, com a API
+    // respondendo 52 ofertas do portal 9 pelo Node no mesmo dia (CORS `*`). O fetch roda DENTRO da
+    // página, e esta navegação engolia o erro: quando o site devolve 403/desafio (curl recebe 403 em
+    // /categorias/imoveis), a aba fica numa página de erro onde fetch nenhum sai. Agora o status é
+    // lido; se a navegação falhou, a aba vai para a própria origem da API (mesma origem = sem CORS),
+    // e a coleta se repete lá uma vez se ainda assim voltar "Failed to fetch".
+    const ORIGEM_API = 'https://offer-query.superbid.net/offers/?portalId=2&locale=pt_BR&pageNumber=1&pageSize=1&searchType=opened';
+    let naOrigemDaApi = false;
+    const irParaOrigemDaApi = async (porque) => {
+      console.log(`    ${leiloeiro}: ${porque} — coletando a partir da origem da API`);
+      await page.goto(ORIGEM_API, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        .catch((e) => console.log(`    ${leiloeiro}: origem da API também não abriu: ${String(e?.message || e).slice(0, 120)}`));
+      naOrigemDaApi = true;
+    };
+    const resp = await page.goto(`${baseSite}/categorias/imoveis`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+      .catch((e) => { console.log(`    ${leiloeiro}: ${baseSite} não abriu: ${String(e?.message || e).slice(0, 120)}`); return null; });
+    const stNav = resp ? resp.status() : 0;
+    if (!resp || stNav >= 400) await irParaOrigemDaApi(`${baseSite}/categorias/imoveis respondeu ${stNav || 'erro de navegação'}`);
+    else await new Promise(r => setTimeout(r, 2500));
 
-    const { offers, galeriaPorId, diagVazio, diagParcial } = await page.evaluate(async ([portal, lojas, comGaleria]) => {
+    const coletarNaPagina = async ([portal, lojas, comGaleria]) => {
       const FIELDS_BASE = 'id;linkURL;price;priceFormatted;endDate;endDateTime;offerStatus;store;product.shortDesc;product.location;product.productType;product.subCategory;product.thumbnailUrl;auction;offerDetail;offerDescription';
       // Campos de DOCUMENTO (edital/matrícula/laudo). Candidatos — a API ignora os
       // inexistentes; se por acaso REJEITAR o fieldList expandido (0 offers na 1ª página),
@@ -1353,7 +1370,14 @@ async function scraperSuperbidNet(browser, { portalId, stores, fonte, leiloeiro,
       }
 
       return { offers: all, galeriaPorId: galeria, diagVazio, diagParcial };
-    }, [portalId, stores || null, buscarGaleria]);
+    };
+    let coleta = await page.evaluate(coletarNaPagina, [portalId, stores || null, buscarGaleria]);
+    if (!coleta.offers.length && !naOrigemDaApi && /Failed to fetch/i.test(coleta.diagVazio || '')) {
+      await irParaOrigemDaApi(`fetch falhou dentro de ${baseSite} (${coleta.diagVazio.slice(0, 120)})`);
+      const segunda = await page.evaluate(coletarNaPagina, [portalId, stores || null, buscarGaleria]);
+      coleta = segunda.offers.length ? segunda : { ...segunda, diagVazio: `${coleta.diagVazio} · na origem da API: ${segunda.diagVazio || 'catálogo vazio'}` };
+    }
+    const { offers, galeriaPorId, diagVazio, diagParcial } = coleta;
 
     console.log(`    ${leiloeiro}: ${offers.length} offers abertas coletadas${buscarGaleria ? ` · galeria capturada em ${Object.keys(galeriaPorId).length} oferta(s)` : ''}`);
     if (!offers.length && diagVazio) console.log(`    ⚠️ ${leiloeiro}: 0 offers pode ser FALHA da API, não catálogo vazio — ${diagVazio}`);

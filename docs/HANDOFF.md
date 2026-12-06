@@ -41476,3 +41476,21 @@ semanal), #585 (capa com a 1ª aula). Fechadas: #584 (automação do vídeo das 
   download). Agora `--speed-limit 500000 --speed-time 90 --max-time 900` → falha e vai ao espelho openstreetmap.fr;
   timeout do job 75 min. Também: o agendamento das 5h UTC sai com 9–10 h de atraso no GitHub (rodou 14h em 05 e 06/12).
 - Conferir em 07/12: o run novo terminou `success` e a fila (consulta acima) caiu perto de zero.
+
+## 06/12 — Regressões dos leiloeiros (triagem)
+
+- **SBID9 / SBID21 zeradas desde 04/12 — CORRIGIDO.** `www.superbid.net/categorias/imoveis` devolve **403 com desafio
+  Cloudflare** ao Chrome do runner (conferido no WSL). O `page.goto(...).catch(() => {})` engolia isso, e o `fetch` da
+  API dentro da página de erro saía "Failed to fetch" nas 4 tentativas, com a API íntegra (52 ofertas do portal 9 pelo
+  Node e pelo pg_net, CORS `*`). `scraperSuperbidNet` agora lê o status da navegação; se falhar (ou se a coleta voltar
+  "Failed to fetch"), vai para a origem `offer-query.superbid.net` (mesma origem, sem CORS) e coleta de lá. Testado no
+  WSL: 52 ofertas. Vale também para o SUPERBID principal se o Cloudflare passar a barrá-lo. Pendência #588 confere.
+- **Explicadas em `fonte_regressao_explicada`:** HAMMERLEIL (site mostra 2 lotes; os ~353 ativos são `sem_lance` retidos
+  15 dias após o leilão de 27/11, expiram ~12/12) e GFLEILOES (leilão de 25/11 encerrado: 112 praça vencida, 35 sumiram).
+- **Invariante `fontes_com_limpeza_pulada` estava mudo:** passava `data_fim` no parâmetro `p_ref` de `leilao_encerrado`.
+  Trocado por `leilao_ja_encerrado(...)` descontando a retenção `sem_lance` (migração `20261206_fontes_limpeza_pulada_argumentos.sql`).
+  Medido antes de aplicar: 0 fontes com limpeza pulada (KLEILOES 354 e HAMMERLEIL 353 são retenção).
+- **EMILIOMATOS não parou:** roda 1x/semana (segunda, `scraper-firecrawl-semanal.yml`), próxima 07/12. Mas a listagem
+  alterna ~300 / ~100 semana sim, semana não, e a varredura desativa os ausentes. Pendência #587 (conferir após 07/12).
+- **Restante da lista:** quase tudo é leiloeiro pequeno caindo por expiração, ou "zerou" com o site respondendo sem lote.
+  SUPORTE (297 vs 440) é coleta parcial de tenants (serpaleiloes, gsleiloes vazios). CEF segue o bloqueio conhecido (#541).
