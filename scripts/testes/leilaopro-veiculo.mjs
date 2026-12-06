@@ -40,6 +40,36 @@ const part = pagina('DESCRIÇÃO keyboard_arrow_down VW Gol 2012 ÚLTIMOS LANCES
 assert.equal(lerPaginaVeiculoLeilaoPro(part).orgaoPublico, false);
 assert.equal(classificarPatio(complementoLeilaoPro(part).ficha).status, 'indefinido');
 
+// Lottermann 109 (06/12) — Prefeitura de Gaurama com o bloco judicial do template VAZIO (processo administrativo, resto
+// "Não Informado"): não é judicial, é frota pública → aparece.
+const gaurama = pagina('DESCRIÇÃO keyboard_arrow_down ÔNIBUS VOLKSWAGEN 15.190 2011 ÚLTIMOS LANCES 0 keyboard_arrow_down Nenhum lance '
+  + 'INFORMAÇÕES JUDICIAIS keyboard_arrow_down Número do Processo 1369/2026 Vara Judicial Não Informado Juiz Responsável Não Informado '
+  + 'Tipo de Ação Não Informado Parte Exequente Não Informado Parte Executada Não Informado EDITAL E DOCUMENTOS keyboard_arrow_down Edital '
+  + 'INFORMAÇÕES ADICIONAIS keyboard_arrow_down Leilão PREFEITURA DE GAURAMA/RS Data do Leilão QUI. - 10/12/2026');
+const p3 = lerPaginaVeiculoLeilaoPro(gaurama);
+assert.equal(p3.judicial, false);
+assert.equal(p3.orgaoPublico, true);
+assert.equal(classificarPatio(complementoLeilaoPro(gaurama).ficha).status, 'confirmado');
+
+// Luci Vera 3174 — execução com vara, juíza e parte executada: veículo de executado, fica de fora (dono, 06/12).
+const tresPassos = pagina('DESCRIÇÃO keyboard_arrow_down GM CHEVETTE ÚLTIMOS LANCES 0 keyboard_arrow_down x '
+  + 'INFORMAÇÕES JUDICIAIS keyboard_arrow_down Número do Processo 5000995-13.2015.8.21.0075 Vara Judicial 1º VARA JUDICIAL DA COMARCA / TRÊS PASSOS - RS '
+  + 'Juiz Responsável Dra. Fulana Tipo de Ação EXECUÇÃO Parte Exequente MUNICÍPIO DE TIRADENTES DO SUL -RS Parte Executada FULANO EDITAL E DOCUMENTOS keyboard_arrow_down x '
+  + 'INFORMAÇÕES ADICIONAIS keyboard_arrow_down Leilão COMARCA DE TRÊS PASSOS - RS - GM/CHEVETTE Data do Leilão SEX.');
+assert.equal(lerPaginaVeiculoLeilaoPro(tresPassos).judicial, true);
+assert.equal(classificarPatio(complementoLeilaoPro(tresPassos).ficha).status, 'indefinido');
+
+// Mesmo número CNJ sozinho (sem campos) basta para ser judicial.
+assert.equal(lerPaginaVeiculoLeilaoPro(pagina('INFORMAÇÕES JUDICIAIS keyboard_arrow_down Número do Processo 0001234-56.2020.8.13.0024 Vara Judicial Não Informado EDITAL E DOCUMENTOS keyboard_arrow_down')).judicial, true);
+
+// Frota CORPORATIVA (dono, 06/12: entrega voluntária) → aparece; nome sem PJ não inventa nada.
+const corp = pagina('DESCRIÇÃO keyboard_arrow_down VW Saveiro 2019 ÚLTIMOS LANCES 0 keyboard_arrow_down x '
+  + 'INFORMAÇÕES ADICIONAIS keyboard_arrow_down Leilão RENOVAÇÃO DE FROTA - TRANSPORTES SILVA LTDA Data do Leilão SEG.');
+assert.equal(lerPaginaVeiculoLeilaoPro(corp).empresa, true);
+assert.equal(classificarPatio(complementoLeilaoPro(corp).ficha).status, 'confirmado');
+for (const nome of ['LEILÃO DE VEÍCULOS DIVERSOS', 'LEILÃO ONLINE DE MÓVEIS E SEMOVENTES', 'LEILÃO SAMUEL MEDEIROS'])
+  assert.equal(lerPaginaVeiculoLeilaoPro(pagina(`INFORMAÇÕES ADICIONAIS keyboard_arrow_down Leilão ${nome} Data do Leilão SEG.`)).empresa, false, nome);
+
 // Página sem os blocos (template mudou): sem ficha, sem prova.
-assert.deepEqual(lerPaginaVeiculoLeilaoPro('<html></html>'), { leilao: null, judicial: false, orgaoPublico: false, descricao: null, observacoes: null });
+assert.deepEqual(lerPaginaVeiculoLeilaoPro('<html></html>'), { leilao: null, judicial: false, orgaoPublico: false, empresa: false, descricao: null, observacoes: null });
 console.log('leilaopro-veiculo: ok');
