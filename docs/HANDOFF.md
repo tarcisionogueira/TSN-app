@@ -41590,3 +41590,7 @@ para o lote reaproveita o de outro cliente, sem IA, quando as regras abaixo vale
   (`PATIO_NO_EMAIL`), e o cartão do `enviar-alertas-cron.js` leva o selo "Pátio não confirmado — confira o edital". O título
   da seção deixou de prometer "no pátio do leiloeiro". O **comunicado de lançamento** (`lancamento-veiculos.js`) continua só
   com `confirmado`, porque o texto dele promete "só veículos que já estão no pátio".
+- **Judicial com o bem em poder de pessoa** (dono, "Sim, esconda"): `veiculo_posse_com_pessoa()` (depositário nomeado,
+  "em poder do", "com o executado", "em mãos de", busca e apreensão, não localizado; "Depositário: Leiloeiro" e
+  "Depositário Público" ficam visíveis). O trigger devolve esses judiciais `nao_confirmado` a `indefinido`. Acervo: 69 saíram (215 → 146).
+  Próximo passo discutido com o dono: triagem por IA dos "com o executado" viáveis, com filtro próprio e seção no relatório.
