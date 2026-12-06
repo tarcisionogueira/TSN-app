@@ -41608,3 +41608,14 @@ Print do dono: "Apartamento e vaga na Rua Mali" (LESSALEIL, 02d67cca) pedia "Fal
 1. Só contava anexo com `tipo = 'matricula'`; os dois PDFs estavam como `outro` (o acento vira "_" no upload). No acervo havia 4.359 `outro` com nome de matrícula e 10.697 com nome de edital (189 lotes ativos só com matrícula "outro"). Agora `src/lib/tipo-anexo.js` (`tipoDoAnexo`) deduz pelo nome/URL; um nome que cita os dois não decide nada. Teste: `npm run testar:tipo-anexo`.
 2. O selo `tem_*_doc` só chegava pela foto da Busca. Aberto por link, F5 ou "Minhas análises", não vinha. Agora é relido do banco junto com os anexos (`seloDocs`) e entra na recuperação por id.
 Os rótulos da barra lateral também passam a mostrar "Matrícula" em vez de "Documento do lote". O servidor continua decidindo pelo conteúdo.
+- **Lote de teste medido (06/12, 40 = teto do dia):**
+  - Resultado: **0 A · 33 B · 5 C · 2 falhas** ("texto insuficiente": GLOBO e SUPERBID sem PDF legível).
+  - **20 de 38 estão em PÁTIO**: depósito da delegacia/público (SAMPAIO 15, SIMON 3) ou pátio do leiloeiro. Foram escondidos por engano, porque o texto do site não dizia isso e o edital diz.
+    - Ex.: Gol 2021 por R$ 20 mil × FIPE R$ 44,8 mil no pátio da delegacia de Itajaí.
+  - A nota A não sai:
+    - DANIELGARCIA tem título genérico "Automóvel", e por isso não tem FIPE;
+    - SAMPAIO não traz data de vistoria;
+    - os de SIMON têm desconto pequeno.
+  - Suspeita a conferir: a IA classificou como `terceiro` um depositário pessoa física nomeado (BALDISSERA), que costuma ser o executado.
+  - A chamada do Actions usa `https://www.bidprobrasil...` (o domínio raiz responde 308).
+  - Decisões do dono na **pendência #593**.
