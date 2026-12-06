@@ -17,7 +17,7 @@ on:
 jobs:
   enriquecer-osm:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -36,10 +36,14 @@ jobs:
       - name: Baixar extrato OSM (Brasil)
         # 30/09: a Geofabrik entrou em laço de redirecionamento (curl 47, 50 redirects) e o job caiu
         # inteiro. Tenta a Geofabrik e, se falhar, o espelho do openstreetmap.fr (mesmo extrato Brasil).
+        # 06/12: em 01/12 e 03/12 o download da Geofabrik ficou PENDURADO os 40 min do job (cancelado, sem
+        # chegar ao espelho) — curl sem limite de tempo não falha num servidor que só para de mandar bytes.
+        # Normal é 1–6 min. Agora: abaixo de 500 KB/s por 90 s ou 15 min no total = falha e vai ao espelho.
         run: |
-          curl -fSL --retry 3 --max-redirs 10 -o brazil.osm.pbf https://download.geofabrik.de/south-america/brazil-latest.osm.pbf \
-            || { echo "::warning::Geofabrik falhou — usando o espelho openstreetmap.fr"; \
-                 curl -fSL --retry 3 --max-redirs 10 -o brazil.osm.pbf https://download.openstreetmap.fr/extracts/south-america/brazil-latest.osm.pbf; }
+          LIM="--connect-timeout 30 --speed-limit 500000 --speed-time 90 --max-time 900"
+          curl -fSL --max-redirs 10 $LIM -o brazil.osm.pbf https://download.geofabrik.de/south-america/brazil-latest.osm.pbf \
+            || { echo "::warning::Geofabrik falhou ou travou — usando o espelho openstreetmap.fr"; \
+                 curl -fSL --retry 1 --max-redirs 10 $LIM -o brazil.osm.pbf https://download.openstreetmap.fr/extracts/south-america/brazil-latest.osm.pbf; }
 
       - name: Filtrar POIs de interesse
         run: |

@@ -151,9 +151,13 @@ async function buscarCandidatos() {
     // baixado todo dia — restringi-lo a `endereco` deixava de fora justamente quem precisava.
     // `cidade` continua de fora, e de propósito: é o centroide do município (91 lotes na mesma
     // coordenada em SP), do qual não se mede distância de imóvel nenhum.
+    // Nível NULO (06/12) = coordenada que veio do PRÓPRIO site (BAYIT, SOLEON/SITELEILOES gravam
+    // latitude sem passar pelo geocodificador). O resto do sistema já a trata como ponto do imóvel
+    // (o mapa só marca cidade/bairro como aproximado; o on-demand só recusa `cidade`). Ficava de
+    // fora daqui e nunca ganhava proximidades: 63 lotes, 44+14 pontos distintos — não é centroide.
     const { data, error } = await supabase.from('imoveis_leilao')
       .select('id, latitude, longitude, pontos_proximos, geocod_nivel')
-      .eq('ativo', true).in('geocod_nivel', ['endereco', 'rua', 'bairro'])
+      .eq('ativo', true).or('geocod_nivel.in.(endereco,rua,bairro),geocod_nivel.is.null')
       .not('latitude', 'is', null).neq('latitude', 0)
       .order('proximidades_em', { ascending: true, nullsFirst: true })
       .range(out.length, out.length + PAG - 1);
