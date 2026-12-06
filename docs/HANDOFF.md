@@ -41529,3 +41529,17 @@ Sem ação, com motivo:
 - **NOSSOLEILAO, AGOSTINHO_VEICULOS, OMEGA1, MONTENEGRO, NOGARI, RICOLEIL e VIXLEILOES:** o próprio coletor afirma "sem lote/sem veículo em aberto". O `fonte_explicar_automatico()` cobre esses casos.
 - **LUIZCAMPOLINA (fechada no mesmo dia):** a Store API do WooCommerce mostra só as categorias `realizados` (545) e `sem-categoria` (4 leilões de TESTE do próprio site). A categoria `imoveis` devolve `[]` e os 100 produtos mais recentes estão todos em `realizados`: o leilão da 3ª VT de Sete Lagoas (praças em 10/11 e 01/12) acabou e não há leilão novo. O parser está íntegro. Explicação gravada até 20/12.
 - **Padrão a lembrar:** o mesmo defeito da SUPORTE (lote fechado no site seguindo ativo até a data) aparece no motor quando o catálogo esvazia. O caso visível hoje é a Casa Forte 171. O motor só apura lote com data vencida (`apurarVencidos`); ler o status na página resolveria. Hoje é 1 lote, e ele sai em 14/12.
+
+## 06/12 — Cobertura imóveis × veículos: NÃO trazemos veículos de todos os leiloeiros (#590)
+
+Pedido do dono: "confirme que estamos trazendo imóveis e veículos de todos os leiloeiros". Medido pela home (pg_net) dos
+527 domínios com imóvel atualizado em 30 dias: só 132 têm veículo em `veiculos_leilao` (60 dias).
+- **Maior buraco: LeilãoPro.** `fontes/leilaopro.mjs` tem `catalogo: '/leilao/lotes/imoveis'` fixo para os 95 tenants.
+  `/leilao/lotes/veiculos` abre por pg_net (200, sem Cloudflare) em 93 e lista veículo em 53 — ~522 lotes só na 1ª
+  página; 5 paginam (FERNANDALEIL, SANDROLEIL, LEFFA, AMTLEILOES, RENOVAR). IDs disjuntos dos imóveis. VERSALLES e
+  PRALEILOES sem DNS.
+- Sinal forte na home sem veículo no banco (sinal, não prova): KWARA, D1LANCE, ELEILOES, LEILO, LUNELLI, KCLEIL,
+  LEILOESRN, RAPIDAOVENDE, LUCIANLEILOES, SCHULMANN, GESTAOLEILOES, LEILOTECH (mariaclarice) e ~15 menores — lista no #590.
+- 44 sites não conferíveis por pg_net (400/403: PW, PECINI, SUBLIME, BAYIT, CEF, LEJE…).
+- Armadilha do método: a fonte `EDITAL_DJEN` aparece como "dona" de domínios que são tenants LeilãoPro (grupolance,
+  grandes, santamaria, zaccarias) — cruzar por domínio, não por fonte.
