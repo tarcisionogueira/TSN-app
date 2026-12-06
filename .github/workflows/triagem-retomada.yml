@@ -22,7 +22,7 @@ jobs:
             echo "::error::CRON_SECRET vazio — cadastre em Settings > Secrets and variables > Actions"
             exit 1
           fi
-          code=$(curl -sS --max-time 310 "https://bidprobrasil.com.br/api/triagem-retomada-cron" \
+          code=$(curl -sS --max-time 310 "https://www.bidprobrasil.com.br/api/triagem-retomada-cron" \
             -H "x-cron-secret: ${CRON_SECRET}" -o resp.json -w "%{http_code}")
           echo "HTTP $code"; cat resp.json; echo
           [ "$code" = "200" ] || { echo "::error::triagem respondeu HTTP $code"; exit 1; }
