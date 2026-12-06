@@ -428,7 +428,7 @@ export default function Analise() {
     let cancel = false;
     (async () => {
       const { data, error: eAnexos } = await supabase.from('imovel_anexos')
-        .select('id,tipo,nome,url,criado_em')
+        .select('id,tipo,tipo_conteudo,nome,url,criado_em')
         .eq('imovel_id', idImovel)
         .or(ANEXO_COM_ARQUIVO)
         .in('tipo', ['matricula', 'edital', 'regras_venda', 'laudo', 'proposta', 'auto_arrematacao', 'carta_arrematacao', 'contrato_banco', 'escritura', 'boleto_sinal', 'boleto_aquisicao', 'matricula_registrada', 'outro']);

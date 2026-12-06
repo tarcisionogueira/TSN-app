@@ -16,4 +16,7 @@ assert.equal(t('Matriz de risco'), 'outro');
 assert.equal(t('Avaliação'), 'outro');
 assert.equal(t('Documento do lote', 'outro', 'https://x/docs/matricula-123.pdf?token=1'), 'matricula');
 assert.equal(t('qualquer', 'laudo'), 'laudo', 'tipo já definido é respeitado');
+assert.equal(tipoDoAnexo({ tipo: 'outro', nome: 'Documento', tipo_conteudo: 'matricula' }), 'matricula', 'conteúdo vence nome genérico');
+assert.equal(tipoDoAnexo({ tipo: 'outro', nome: 'Edital', tipo_conteudo: 'laudo' }), 'laudo', 'conteúdo vence nome enganoso');
+assert.equal(tipoDoAnexo({ tipo: 'outro', nome: 'Matrícula', tipo_conteudo: 'indefinido' }), 'matricula', 'conteúdo indefinido cai no nome');
 console.log('tipo-anexo: ok');

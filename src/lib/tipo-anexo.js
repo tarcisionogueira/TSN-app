@@ -12,6 +12,8 @@ const RE_EDITAL = /edital|regras?\s*(?:da\s*)?venda|condicoes\s*de\s*venda/;
 export function tipoDoAnexo(a) {
   const tipo = String(a?.tipo || '').toLowerCase();
   if (tipo && tipo !== 'outro') return tipo;
+  // O CONTEÚDO vence o nome (api/classificar-anexos-cron.js lê o PDF e grava tipo_conteudo).
+  if (['matricula', 'edital', 'laudo'].includes(a?.tipo_conteudo)) return a.tipo_conteudo;
   const nome = sem(`${a?.nome || ''} ${String(a?.url || '').split('?')[0].split('/').pop()}`);
   // Nome que cita as duas coisas (texto de página colado no nome) não decide nada.
   const m = RE_MATRICULA.test(nome), e = RE_EDITAL.test(nome);

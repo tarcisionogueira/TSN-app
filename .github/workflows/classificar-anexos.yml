@@ -1,0 +1,27 @@
+name: Classificar anexos pelo conteúdo (a cada 15 min)
+
+# Chama /api/classificar-anexos-cron: lê as 2 primeiras páginas de cada anexo 'outro' guardado (sem IA) e
+# grava o que o documento é (matrícula, edital, laudo). Fica no Actions porque o vercel.json está no TETO DE
+# 100 CRONS. ~60 anexos por chamada; backlog de 06/12: 15.649 em lote ativo (~4 dias).
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  classificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Chamar a classificação
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::CRON_SECRET vazio — cadastre em Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+          code=$(curl -sS --max-time 310 "https://www.bidprobrasil.com.br/api/classificar-anexos-cron" \
+            -H "x-cron-secret: ${CRON_SECRET}" -o resp.json -w "%{http_code}")
+          echo "HTTP $code"; cat resp.json; echo
+          [ "$code" = "200" ] || { echo "::error::classificação respondeu HTTP $code"; exit 1; }

@@ -1138,7 +1138,8 @@ export default async function handler(req, res) {
     const add = (u, rotulo, tipo, jaGuardado = false) => {
       if (!(u && /^https?:\/\//.test(u) && !ehPagina(u) && !urls.find(x => x.url === u))) return;
       const inferido = tipoDoRotulo(rotulo);
-      const t = (tipo && tipo !== 'anexo') ? tipo : (inferido || tipo || null);
+      // 'outro' é tão genérico quanto 'anexo' (06/12): o rótulo "Matr_cula_ap.pdf" decide o tipo.
+      const t = (tipo && tipo !== 'anexo' && tipo !== 'outro') ? tipo : (inferido || tipo || null);
       urls.push({ url: u, rotulo, tipo: t, jaGuardado });
     };
     // 1º: anexos guardados no storage (capturados por navegador ou enviados pela equipe).
@@ -1148,17 +1149,20 @@ export default async function handler(req, res) {
       // que mais importam). Lote do Marcos: 14 anexos, documental leu 7 guias/comprovantes e saiu com
       // `precisaDocumentos`, e o laudo recusou. Agora lê até 30 e põe matrícula/edital/auto/laudo na frente.
       const ORDEM_ANEXO = ['matricula', 'edital', 'auto_arrematacao', 'carta_arrematacao', 'laudo', 'decisao_judicial'];
+      // 06/12: o tipo lido no CONTEÚDO (classificar-anexos-cron) vale para 'outro' — a 2ª matrícula ou o
+      // edital que o índice único não deixa tipar ainda entram na frente da fila de leitura.
+      const tipoEfetivo = (a) => (a.tipo === 'outro' && a.tipo_conteudo && ['matricula', 'edital', 'laudo'].includes(a.tipo_conteudo)) ? a.tipo_conteudo : a.tipo;
       const pesoAnexo = (t) => { const i = ORDEM_ANEXO.indexOf(String(t || '')); return i < 0 ? ORDEM_ANEXO.length : i; };
-      const todosAnexos = await (await sb(`imovel_anexos?imovel_id=eq.${encodeURIComponent(String(imovelId))}&order=criado_em.desc&select=tipo,nome,url,storage_path&limit=30`)).json();
+      const todosAnexos = await (await sb(`imovel_anexos?imovel_id=eq.${encodeURIComponent(String(imovelId))}&order=criado_em.desc&select=tipo,tipo_conteudo,nome,url,storage_path&limit=30`)).json();
       const manuais = (Array.isArray(todosAnexos) ? todosAnexos : [])
         .filter((a) => a.storage_path || String(a.url || '').trim()) // linha vazia (pendência #526) não ocupa vaga
-        .sort((a, b) => pesoAnexo(a.tipo) - pesoAnexo(b.tipo)) // sort estável: dentro do mesmo peso, segue o mais recente
+        .sort((a, b) => pesoAnexo(tipoEfetivo(a)) - pesoAnexo(tipoEfetivo(b))) // sort estável: dentro do mesmo peso, segue o mais recente
         .slice(0, 10);
       // Assina SOB DEMANDA pelo storage_path: o `url` gravado é signed de 1h e
       // EXPIRA — servi-lo direto fazia a IA falhar em ler a NOSSA cópia e cair no
       // re-download da fonte volátil (desperdício + menos confiável). urlDocumento
       // re-assina a cópia que já temos (economia) e cai no url legado só sem path.
-      for (const a of (Array.isArray(manuais) ? manuais : [])) add(await urlDocumento(a), a.nome || (a.tipo ? a.tipo[0].toUpperCase() + a.tipo.slice(1) : 'Anexo'), a.tipo, !!a.storage_path);
+      for (const a of (Array.isArray(manuais) ? manuais : [])) add(await urlDocumento(a), a.nome || (a.tipo ? a.tipo[0].toUpperCase() + a.tipo.slice(1) : 'Anexo'), tipoEfetivo(a), !!a.storage_path);
     } catch { /* segue com os do lote */ }
     // 2º: anexos capturados no scrape (jsonb do lote). Leilão JUDICIAL costuma ter
     // MUITOS anexos (auto de penhora/avaliação, laudo, decisão, certidões, ata) —
