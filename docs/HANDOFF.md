@@ -41566,3 +41566,11 @@ para o lote reaproveita o de outro cliente, sem IA, quando as regras abaixo vale
   `meta.reaproveitadoDeOutro`.
 - Para medir a economia: `select count(*) from atividade_log where meta->>'reaproveitadoDeOutro'='true'` (confira o nome da coluna
   de meta antes de usar).
+
+### 06/12 (noite, 2) — Prazo do reaproveitamento em 30 dias · entrega voluntária de veículos
+- `REUSO_DIAS` padrão 7 → **30** (dono: os leilões têm prazo definido, e os detalhes ficam na devolutiva do advogado).
+- **Regra do dono para veículos:** órgão público e corporativo aparecem (entrega voluntária); veículo com executado fica de
+  fora. No banco, `veiculo_entrega_voluntaria()` + `trg_veiculo_origem_venda` (agora dispara também em `status_patio`)
+  promovem `indefinido` → `confirmado`. Corporativo exige prova (lot_origin ou PJ no nome): o palpite do Superbid
+  ("nome do leilão não parece de leiloeiro") NÃO conta. Acervo em 06/12: +8 (7 prefeituras, 1 SODRE); 6 corporativos
+  do Superbid seguem fora, por serem palpite. LeilãoPro: o bloco judicial vazio do template não marca mais o lote como judicial.
