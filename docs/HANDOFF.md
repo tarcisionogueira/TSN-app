@@ -41461,3 +41461,18 @@ semanal), #585 (capa com a 1ª aula). Fechadas: #584 (automação do vídeo das 
   #516) — e destravar a verificação da empresa (#556/#575), que costuma pesar nos limites.
 - Dica de ambiente: `gh workflow run cron-manual.yml -f rota=/api/...` no Git Bash vira `C:/Program Files/Git/api/...`
   (rota inválida); use `MSYS_NO_PATHCONV=1`.
+
+## 06/12 — Fila de proximidades "subiu para 1.029": metade era a régua, a outra metade o download travado
+- **A consulta de 05/12 media outra coisa (forma nº 10).** `pontos_proximos is null and latitude is not null and
+  geocod_nivel<>'cidade'` contava 274 lotes `falhou` (latitude **0**, nunca processáveis) e 63 com nível nulo. Fila real
+  do job = `endereco`+`rua`+`bairro` sem proximidades: **690** (231+237+222). Consulta certa daqui em diante:
+  `select count(*) from imoveis_leilao where ativo and pontos_proximos is null and latitude is not null and latitude<>0
+   and (geocod_nivel in ('endereco','rua','bairro') or geocod_nivel is null);`
+- **Nível nulo = coordenada do PRÓPRIO site** (BAYIT 49, SITELEILOES 14; 44+14 pontos distintos, não centroide). O mapa e
+  o on-demand já a tratam como ponto do imóvel; só `scripts/enriquecer-osm.mjs` a excluía → nunca ganhava proximidades.
+  Incluída no job (6546fa31).
+- **Download pendurado:** `enriquecer-osm.yml` baixava a Geofabrik sem limite de tempo. Em 01/12 e 03/12 o passo ficou os
+  40 min parado (job cancelado, espelho nunca tentado); normal é 1–6 min. Hoje de novo (run 47659294055, >12 min no
+  download). Agora `--speed-limit 500000 --speed-time 90 --max-time 900` → falha e vai ao espelho openstreetmap.fr;
+  timeout do job 75 min. Também: o agendamento das 5h UTC sai com 9–10 h de atraso no GitHub (rodou 14h em 05 e 06/12).
+- Conferir em 07/12: o run novo terminou `success` e a fila (consulta acima) caiu perto de zero.
