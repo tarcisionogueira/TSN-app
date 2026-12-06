@@ -41577,3 +41577,7 @@ para o lote reaproveita o de outro cliente, sem IA, quando as regras abaixo vale
 - **Seguradora também entra** (dono, "Sim, incluir"): `veiculo_entrega_voluntaria()` aceita `seguradora`. Acervo: +35
   (todos do SODRE, leilão "BANCO, SEGURADORAS, ETC"). Agora estão visíveis todos os órgão público (317) e seguradora (584); os corporativos
   visíveis são 399, e os 6 do palpite do Superbid seguem fora.
+- **Regra do dono (06/12): "só fica fora o veículo que precisa de retomada"** (o executado esconde o carro). A origem pátio
+  (detran/removido/apreendido = retomada já feita) entrou: +95. **Ainda escondidos, à espera de decisão do dono:**
+  3.094 sem origem identificada e sem sinal (86 com sinal de risco), 413 'nao_confirmado' (fora da busca desde 15/10 por
+  decisão dele) e 853 judiciais sem prova de recolhimento (esses ficam fora pela regra dele).
