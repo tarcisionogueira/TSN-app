@@ -111,3 +111,25 @@ export function semOsVivos(candidatos, vivos) {
   const varrer = (candidatos || []).filter((c) => !vivos.has(c.fonte_id));
   return { varrer, poupados: (candidatos || []).length - varrer.length };
 }
+
+// TENANT QUE ESVAZIOU DE VERDADE (06/12). `tenantParcial` protege o tenant vazio com acervo no banco — certo quando
+// a coleta falhou calada, errado quando o leiloeiro TIROU os lotes: o acervo ficava ativo até a data vencer. Medido
+// em 06/12 na SUPORTE: GS (3 lotes, 2ª praça "17/12" na vitrine) com o leilão ENCERRADO no site desde 03/12 (um
+// arrematado, dois sem lance) e Serpa 7376 com o leilão suspenso — fora do /buscador, ativos para o cliente.
+// A página do lote da Suporte embute o JSON do bem: `"slug":"…","status":N` (leilão) e `"sobra":…,"status":N` (lote).
+// Lote vivo medido: leilão 3 / lote 1. Fechados medidos: leilão 99 (GS) e 98 (Serpa). Só a faixa 90+ é prova de
+// leilão fechado; qualquer outro código (ou página sem o JSON) NÃO prova nada e o tenant segue protegido.
+export function statusSuporteDaPagina(html) {
+  const s = String(html || '');
+  const leilao = Number((s.match(/\\?"slug\\?"\s*:\s*\\?"[^"\\]*\\?"\s*,\s*\\?"status\\?"\s*:\s*(\d+)/) || [])[1]);
+  const lote = Number((s.match(/\\?"sobra\\?"\s*:\s*(?:true|false)\s*,\s*\\?"status\\?"\s*:\s*(\d+)/) || [])[1]);
+  return { leilao: Number.isFinite(leilao) ? leilao : null, lote: Number.isFinite(lote) ? lote : null };
+}
+export const leilaoSuporteFechado = (st) => Number.isFinite(st?.leilao) && st.leilao >= 90;
+
+// Veredito sobre os lotes que restaram de um tenant vazio: só libera o sweep quando TODOS foram conferidos e TODOS
+// estão fechados no site. Um que não abriu, sem JSON ou ainda aberto ⇒ protege (na dúvida, não desliga).
+export function todosFechadosNoSite(statuses) {
+  const v = statuses || [];
+  return v.length > 0 && v.every((st) => leilaoSuporteFechado(st));
+}

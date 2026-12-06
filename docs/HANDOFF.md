@@ -41498,3 +41498,17 @@ semanal), #585 (capa com a 1ª aula). Fechadas: #584 (automação do vídeo das 
   o espelho openstreetmap.fr baixou tudo em ~1,4 min (a proteção nova funcionou na primeira vez). 26.252 processados:
   25.906 com pontos, 346 sem POI no raio (ficam nulos de propósito, para o cron) e 0 falhas. A fila caiu de 1.029 para 341,
   que são esses sem POI (bairro 151 · rua 107 · endereço 82), e não atraso.
+
+## 06/12 — SUPORTE: os tenants que voltavam vazios (Serpa, GS, Salles, Kleiber)
+
+`fonte_saude` da SUPORTE estava `degradado` todo dia com 4 tenants "vazios com N ativos". Medido pelo banco (pg_net):
+- **Kleiber (14):** o catálogo de imóveis está vazio (o /buscador só tem veículos do MP-MT). Os 14 são `sem_lance` de 23/11, ainda na retenção de 15 dias. O sweep nunca os tocaria, mas eles entravam na contagem e protegiam o tenant por nada.
+- **Serpa (4):** 3 são `sem_lance` retidos. O lote 7376 (praça em 08/12) tem o leilão com **status 98** no JSON da página e saiu do /buscador. Continuava ativo para o cliente.
+- **GS (3):** o leilão está **encerrado no site desde 03/12** (status 99: um arrematado por R$ 370 mil, dois sem lance). Na vitrine aparecia "2ª praça 17/12", e os lotes ficariam ativos até lá.
+- **Salles:** o domínio não resolve DNS desde 20/11 e nunca teve lote. Saiu de `SUPORTE_TENANTS`.
+
+**Conserto (`coletarPorTenant` + `lib/sweep-trava.mjs`, testado em `testar:sweep-trava`):**
+1. Para imóveis, "ativo no banco" passa a contar só o que o sweep pode desligar (o mesmo filtro do sweep).
+2. Tenant SUPORTE vazio com lote varrível: o coletor abre a página de cada um (até 15) e lê `"slug":…,"status":N` (leilão) no JSON embutido. O tenant só deixa de ser protegido se **todos** abriram e **todos** têm leilão 90+. O vivo medido é leilão 3 / lote 1. Qualquer outra resposta mantém a proteção.
+
+Na próxima rodada os 4 lotes fechados (GS 3/4/5, Serpa 7376) devem sair pelo sweep, e a SUPORTE deve voltar a `ok`. Conferir com `select executado_em, status, motivo from fonte_saude where fonte='SUPORTE' order by 1 desc limit 2;`.

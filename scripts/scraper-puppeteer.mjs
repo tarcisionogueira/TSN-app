@@ -47,7 +47,7 @@ import { capturarContatoSeAusente, lojaSuperbid, gravarContatosTenant } from './
 import { localVeiculoZuk } from './lib/zuk-local-veiculo.mjs';
 import { galeriaDoHtml, montarFotos, fotosPreservadas } from './lib/galeria-veiculo.mjs';
 import { fotoDoMeta } from './lib/dom-parse-util.mjs';
-import { travaDoSweep, medianaTotais, tenantParcial, likePrefixo, MAX_PROTEGIDOS, codigosMapaZuk, semOsVivos } from './lib/sweep-trava.mjs';
+import { travaDoSweep, medianaTotais, tenantParcial, likePrefixo, MAX_PROTEGIDOS, codigosMapaZuk, semOsVivos, statusSuporteDaPagina, todosFechadosNoSite } from './lib/sweep-trava.mjs';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -5754,7 +5754,12 @@ async function scraperLeilotechTenant(browser, tenant) {
 // `sweepProtegidos` (prefixo de fonte_id): o salvarEFinalizar varre o resto da fonte e deixa o acervo dele como está.
 // Antes era o contrário — a LEILOTECH perdeu 13 lotes vivos de 5 tenants no 1º dia (26/10), e o SUPORTE nunca
 // conferiu nada (catch que só logava). Veredito por tenant: tenantParcial (lib/sweep-trava.mjs, testado).
-async function coletarPorTenant({ rotulo, tabela, fonte, tenants, prefixoDe, coletarUm }) {
+// 06/12: em imoveis_leilao, "ativo no banco" do tenant vazio conta SÓ o que o sweep pode desligar (mesmo filtro do
+// sweep em salvarEFinalizar). O "sem lance" retido 15 dias o site já não lista e o sweep nunca toca — contá-lo deixava
+// o tenant protegido por nada (Kleiber: 14 retidos de 23/11, "vazio com 14 ativos" todo dia). E `confirmarFechados`
+// (opcional) abre a página de cada lote que sobrou: se o SITE prova que todos fecharam, o tenant esvaziou de verdade
+// e não é protegido (GS e Serpa, 06/12 — ver statusSuporteDaPagina em lib/sweep-trava.mjs).
+async function coletarPorTenant({ rotulo, tabela, fonte, tenants, prefixoDe, coletarUm, confirmarFechados = null }) {
   const todos = [];
   const vistos = new Set();
   const protegidos = [];
@@ -5768,10 +5773,24 @@ async function coletarPorTenant({ rotulo, tabela, fonte, tenants, prefixoDe, col
     const prefixo = prefixoDe(tenant);
     let ativosNoBanco = 0;
     if (!erro && !lista.parcial && !lista.length) {
-      const { count, error } = await supabase.from(tabela).select('id', { count: 'exact', head: true })
+      let q = supabase.from(tabela).select('id', { count: 'exact', head: true })
         .eq('fonte', fonte).eq('ativo', true).like('fonte_id', likePrefixo(prefixo));
+      if (tabela === 'imoveis_leilao') {
+        const janelaNegativo = new Date(Date.now() - 15 * 864e5).toISOString();
+        q = q.or(`resultado_leilao.is.null,resultado_leilao.eq.vendido,resultado_apurado_em.is.null,resultado_apurado_em.lt.${janelaNegativo}`);
+      }
+      const { count, error } = await q;
       ativosNoBanco = error ? null : count;
       if (error) console.log(`    [${tenant.domain}] acervo do tenant ilegível: ${error.message}`);
+      if (ativosNoBanco > 0 && confirmarFechados) {
+        let fechou = false;
+        try { fechou = await confirmarFechados(tenant, prefixo); }
+        catch (e) { console.log(`    [${tenant.domain}] conferência dos ${ativosNoBanco} restantes falhou: ${String(e?.message || e).slice(0, 80)} — segue protegido`); }
+        if (fechou) {
+          console.log(`    [${tenant.domain}] vazio e os ${ativosNoBanco} lote(s) restantes estão FECHADOS no site — tenant esvaziou, entra no sweep`);
+          ativosNoBanco = 0;
+        }
+      }
     }
     const motivo = tenantParcial({ erro, n: lista.length, parcial: lista.parcial || null, ativosNoBanco });
     if (motivo) { protegidos.push(prefixo); motivos.push(`${tenant.domain}: ${motivo}`); }
@@ -5914,7 +5933,8 @@ const SUPORTE_TENANTS = [
   // Fiorino" e o static é o da Daros (`darosleiloescombr`), cujo buscador também vem vazio e sem nome de site.
   { domain: 'bessaleiloes.com.br', leiloeiro: 'Bessa Leilões (Paulo Roberto Araújo de Oliveira Bessa)' },
   { domain: 'maglianoleiloes.com.br', leiloeiro: 'Magliano Leilões (Raphael Queiroga Magliano)' },
-  { domain: 'sallesleiloes.com.br', leiloeiro: 'Salles Leilões (Liliane de Narde Salles)' },
+  // sallesleiloes.com.br SAIU (06/12): o domínio não resolve DNS desde 20/11 (ERR_NAME_NOT_RESOLVED em 18 rodadas) e
+  // nunca teve lote no acervo — só mantinha a SUPORTE "degradada" todo dia. Volta se o domínio voltar.
   // 27/10 — conectados os dois que ficaram de fora com motivo. Pelo banco (pg_net): /buscador (sem filtro) devolve o
   // MESMO `article.lote-main` deste template (24 cards em cada), então o parser é o certo.
   //  - Kleiber (MT): Kleiber, Kleiber Jr., Álvaro Antônio e Lumussa são UM banco — as quatro homes listam os mesmos
@@ -6185,7 +6205,39 @@ async function paginarBuscadorSuporte(page, tenant, categoria, prazoMs, tetoPagi
 async function scraperSuporte(browser) {
   console.log('  Suporte Leilões — plataforma white-label (/buscador?categoria=2 por tenant)...');
   return coletarPorTenant({ rotulo: 'Suporte Leilões', tabela: 'imoveis_leilao', fonte: 'SUPORTE', tenants: SUPORTE_TENANTS,
-    prefixoDe: (t) => `sl_${t.domain.replace(/\..*/, '')}_`, coletarUm: (t) => scraperSuporteTenant(browser, t) });
+    prefixoDe: (t) => `sl_${t.domain.replace(/\..*/, '')}_`, coletarUm: (t) => scraperSuporteTenant(browser, t),
+    confirmarFechados: (t, prefixo) => suporteRestantesFechados(browser, t, prefixo) });
+}
+
+// Tenant SUPORTE que voltou VAZIO com lote varrível no banco (06/12): abre a página de cada um e lê o status do
+// leilão no JSON embutido. true só se TODOS abriram e TODOS estão fechados (leilão 90+). Mais de 15 restantes não é
+// "o leiloeiro tirou uns lotes" — fica protegido sem conferir.
+async function suporteRestantesFechados(browser, tenant, prefixo) {
+  const { data, error } = await supabase.from('imoveis_leilao').select('fonte_id, url_lote')
+    .eq('fonte', 'SUPORTE').eq('ativo', true).like('fonte_id', likePrefixo(prefixo))
+    .or(`resultado_leilao.is.null,resultado_leilao.eq.vendido,resultado_apurado_em.is.null,resultado_apurado_em.lt.${new Date(Date.now() - 15 * 864e5).toISOString()}`)
+    .limit(16);
+  if (error) throw new Error(`restantes ilegíveis: ${error.message}`);
+  if (!data?.length || data.length > 15) return false;
+  const page = await browser.newPage();
+  await page.setUserAgent(USER_AGENT);
+  const statuses = [];
+  try {
+    for (const r of data) {
+      if (!/^https?:\/\//.test(r.url_lote || '')) { statuses.push({ leilao: null, lote: null }); continue; }
+      try {
+        const resp = await page.goto(r.url_lote, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        const st = resp && resp.status() < 400 ? statusSuporteDaPagina(await page.content()) : { leilao: null, lote: null };
+        console.log(`    [${tenant.domain}] ${r.fonte_id}: HTTP ${resp?.status() ?? '?'} · leilão ${st.leilao ?? '?'} · lote ${st.lote ?? '?'}`);
+        statuses.push(st);
+      } catch (e) {
+        console.log(`    [${tenant.domain}] ${r.fonte_id}: página não abriu (${String(e?.message || e).slice(0, 60)})`);
+        statuses.push({ leilao: null, lote: null });
+      }
+      await new Promise((res) => setTimeout(res, 250));
+    }
+  } finally { await page.close().catch(() => {}); }
+  return todosFechadosNoSite(statuses);
 }
 
 // ─── SUPORTE LEILÕES — VEÍCULOS (piloto, 11/09) ────────────────────────────────
