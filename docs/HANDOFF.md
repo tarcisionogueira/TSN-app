@@ -41543,3 +41543,26 @@ Pedido do dono: "confirme que estamos trazendo imóveis e veículos de todos os 
 - 44 sites não conferíveis por pg_net (400/403: PW, PECINI, SUBLIME, BAYIT, CEF, LEJE…).
 - Armadilha do método: a fonte `EDITAL_DJEN` aparece como "dona" de domínios que são tenants LeilãoPro (grupolance,
   grandes, santamaria, zaccarias) — cruzar por domínio, não por fonte.
+
+## 06/12 (noite) — Veículos do LeilãoPro + reaproveitamento de relatório entre usuários
+
+**Veículos do LeilãoPro (#590, commit 01ba851f).** A fonte `leilaopro` passou a declarar `veiculos` (`/leilao/lotes/veiculos`,
+`page_a`, 5 páginas) e entrou em `FONTES_VEICULOS`. O passo novo do `scraper-dom.yml` coleta pela via grátis, 25 lotes por tenant
+por rodada (a 1ª rodada tem ~786 lotes, e o job inteiro tem 60 min). **Pátio:** a maioria é frota de prefeitura ou órgão público;
+o bem é do próprio comitente, então não existe devedor. `lib/leilaopro-veiculo.mjs` escreve "Comitente: órgão público (<leilão>)"
+na ficha quando o nome do leilão aponta órgão E a página não tem o bloco "INFORMAÇÕES JUDICIAIS". O `SINAL_PATIO` aceita essa frase.
+Teste: `scripts/testes/leilaopro-veiculo.mjs`. Seco em 06/12: Fernanda, SW, Golden e Sandro saíram `confirmado`; Lottermann e
+Luciveira saíram `indefinido` (o leilão não é de órgão). Conferir a gravação real em 09/12 (#590 reagendada).
+
+**Reaproveitar relatório de outro usuário (commit 56c1710b, pedido do dono).** Ao clicar em Gerar, o 1º relatório do usuário
+para o lote reaproveita o de outro cliente, sem IA, quando as regras abaixo valem (todas em `api/_reuso-relatorio.js`, teste em
+`scripts/testes/reuso-relatorio.mjs`):
+- **Documental:** um laudo concluído há até `RELATORIO_REUSO_DIAS` (padrão 7) vale se não tem erro, pedido de regeração, trava de
+  liberação nem "precisa de documentos", e se é mais novo que o último `imovel_anexos` do lote.
+- **Mercadológico:** só reaproveita se a impressão (inputs do mercado + formulário sem id/nome/observações + cenário + perfil do
+  investidor) é IDÊNTICA e o valor de mercado é válido. Nunca copia de quem não vê o leiloeiro para quem vê.
+- Não reaproveita no cron, na geração pela equipe (onBehalf), com docs manuais nem na regeração do próprio relatório.
+- **A cota é consumida normalmente** (decisão de produto: o cliente recebeu um relatório). O custo é registrado como 0, com
+  `meta.reaproveitadoDeOutro`.
+- Para medir a economia: `select count(*) from atividade_log where meta->>'reaproveitadoDeOutro'='true'` (confira o nome da coluna
+  de meta antes de usar).
