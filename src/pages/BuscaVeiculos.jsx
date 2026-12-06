@@ -23,7 +23,10 @@ const POR_PAGINA = 20;
 // Mesma lição de `Busca.jsx` (imóveis): NUNCA `select('*')`. `raw` e `descricao` completa
 // (sem truncar no banco) ficam de fora — pesam e não aparecem no card.
 // 15/10 (dono): SÓ pátio confirmado — 'nao_confirmado' (opção 2 de 05/10) saiu: "isso pode trazer complicações".
-const PATIO_VISIVEL = ['confirmado'];
+// 06/12 (dono, "Libere ambos"): só fica fora o veículo que ainda precisa de RETOMADA (o executado esconde o carro).
+// 'nao_confirmado' volta, com selo: local de vistoria informado OU origem não identificada sem sinal de retomada
+// (trigger trg_veiculo_origem_venda). 'indefinido' = judicial sem prova, "em mãos de" ou sinal de retomada — fora.
+const PATIO_VISIVEL = ['confirmado', 'nao_confirmado'];
 const COLUNAS = [
   'id', 'titulo', 'descricao', 'marca', 'marca_busca', 'modelo', 'ano_fabricacao', 'ano_modelo', 'placa', 'km',
   'valor_minimo', 'valor_avaliacao', 'valor_fipe', 'fipe_status', 'desconto_percentual', 'desconto_fipe_percentual', 'modalidade', 'origem_venda', 'cidade', 'estado', 'fotos', 'data_leilao', 'leiloeiro',
@@ -855,7 +858,7 @@ export default function BuscaVeiculos({ embutido = false } = {}) {
                       <span title="Classificação do sinistro, informada pelo leiloeiro" style={{ fontSize: 9, fontWeight: 700, background: c.bg, color: c.fg, padding: '1px 6px', borderRadius: 8, textTransform: 'capitalize' }}>{v.sinistro}</span>
                     ); })()}
                     {v.status_patio === 'nao_confirmado' && (
-                      <span title="O leiloeiro informa onde vistoriar o veículo e não há sinal de que esteja com o devedor — mas não confirma que já foi recolhido a pátio. Confira no edital antes do lance." style={{ fontSize: 9, fontWeight: 800, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 8 }}>Pátio não confirmado</span>
+                      <span title="Não há sinal de que o veículo esteja com o devedor ou precise ser retomado — mas o leiloeiro não confirma que já foi recolhido a pátio. Confira no edital antes do lance." style={{ fontSize: 9, fontWeight: 800, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 8 }}>Pátio não confirmado</span>
                     )}
                     {v.is_sucata && (
                       <span title="Vendido sem ATPV-E — só certificado de baixa; a transferência não é a padrão" style={{ fontSize: 9, fontWeight: 800, background: '#fecaca', color: '#991b1b', padding: '1px 6px', borderRadius: 8 }}>⚠️ Sucata</span>

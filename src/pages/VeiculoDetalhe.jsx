@@ -591,7 +591,7 @@ export default function VeiculoDetalhe() {
         {v.status_patio === 'confirmado' && <div style={{ fontSize: 12, color: '#15803d', fontWeight: 700, marginTop: 6 }}>✓ Bem já recolhido em pátio (não está com o executado)</div>}
         {v.status_patio === 'nao_confirmado' && (
           <div style={{ fontSize: 12, color: '#92400e', fontWeight: 700, marginTop: 6, background: '#fef3c7', padding: '6px 10px', borderRadius: 8, lineHeight: 1.45 }}>
-            ⚠ Pátio não confirmado — o leiloeiro informa o local de vistoria e não há sinal de que o bem esteja com o devedor, mas não confirma que já foi recolhido. Confira no edital antes do lance.
+            ⚠ Pátio não confirmado — não há sinal de que o bem esteja com o devedor ou precise ser retomado, mas o leiloeiro não confirma que já foi recolhido. Confira no edital antes do lance.
           </div>
         )}
         {patio.mapaUrl && (

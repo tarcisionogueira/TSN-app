@@ -41581,3 +41581,8 @@ para o lote reaproveita o de outro cliente, sem IA, quando as regras abaixo vale
   (detran/removido/apreendido = retomada já feita) entrou: +95. **Ainda escondidos, à espera de decisão do dono:**
   3.094 sem origem identificada e sem sinal (86 com sinal de risco), 413 'nao_confirmado' (fora da busca desde 15/10 por
   decisão dele) e 853 judiciais sem prova de recolhimento (esses ficam fora pela regra dele).
+- **"Libere ambos" (dono):** a busca volta a mostrar `nao_confirmado` (com selo, cujo texto ficou genérico), revertendo a
+  decisão de 15/10. Origem não identificada SEM sinal de retomada (`veiculo_sinal_retomada()`: executado, devedor,
+  depositário, busca e apreensão, penhora, alienação fiduciária, direitos, "em mãos de") vira `nao_confirmado` no trigger.
+  Acervo: 3.094 → 108 escondidos. O que segue fora: judicial sem prova (853), os 108 com sinal e os 6 do palpite corporativo.
+  O e-mail de oportunidades (`_curadoria-veiculos.js`) continua só com `confirmado` (é recomendação ativa).

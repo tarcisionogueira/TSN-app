@@ -41,7 +41,7 @@ export default async function handler(req, res) {
   const id = params.get('id');
   if (!id) { res.status(400).json({ error: 'id obrigatório' }); return; }
 
-  const lido = await sb(`veiculos_leilao?id=eq.${encodeURIComponent(id)}${equipe ? '' : '&status_patio=eq.confirmado'}&select=${COLUNAS_FIPE}`);
+  const lido = await sb(`veiculos_leilao?id=eq.${encodeURIComponent(id)}${equipe ? '' : '&status_patio=in.(confirmado,nao_confirmado)'}&select=${COLUNAS_FIPE}`);
   if (!lido.ok) { res.status(503).json({ error: `Leitura do veículo falhou (${lido.status})` }); return; }
   const [v] = await lido.json();
   if (!v) { res.status(404).json({ error: 'Veículo não encontrado' }); return; }
