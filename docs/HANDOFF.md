@@ -41724,3 +41724,7 @@ Fonte `LANCECERTO`, motor fetch, grátis (semBD). Arquivos: `scripts/lib/lancece
   `maxRefresh` 120: o acervo enche em ~5 rodadas. Gêmeos com a CEF ficam com `reconciliar_gemeos_leiloeiro_cef`.
 - A primeira rodada gravando vale conferir: `select count(*), count(*) filter (where ativo) from imoveis_leilao where fonte='LANCECERTO';`
 - **Conferido no GitHub (07/12, run 47879008065, seco):** o site abre do runner — 1.117 enumerados, 250 lidos em 3,3 min: 244 prontos, 6 encerrados, 0 ilegíveis, foto e descrição 100%.
+- **Honorários (mesmo dia, commit `eb46aa8c`):** o dono apontou que faltavam. Decisão dele: **só êxito**, sem taxa
+  inicial. Cláusula 5 do mandato = `config_honorarios.total_pct` (10%) com mínimo `honorario_minimo` (R$ 7.000),
+  paga junto com lance e comissão, devida se a arrematação for desfeita depois sem culpa da outorgada, só pela
+  Plataforma. Leitura da config que falha não gera mandato. O link `9441e479…` (ainda sem assinatura) teve o texto trocado.
