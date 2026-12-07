@@ -23,6 +23,8 @@ export const TENANTS = {
   simoes: { fonte: 'SIMOESLEILOES', leiloeiro: 'Simões Leilões (João Simões de Almeida Júnior)', base: 'https://www.simoesleiloes.com.br' },
   vj: { fonte: 'VJLEILOES', leiloeiro: 'VJ Leilões (Valter Jorge Fernandes)', base: 'https://www.vjleiloes.com.br' },
   marco: { fonte: 'MARCOLEILOES', leiloeiro: 'Marco Aurélio Leiloeiro', base: 'https://www.marcoleiloes.com.br' },
+  // 07/12 (retriagem_0712): home voltou a responder (antes 404); mesmo template — /categoria/Imóveis → /lote/<id>/<slug>.
+  mariano: { fonte: 'MARIANOLEILOES', leiloeiro: 'Mariano Leilões', base: 'https://www.marianoleiloes.com.br' },
 };
 
 const semTags = (h) => decodificarEntidades(String(h || '').replace(/<!--[\s\S]*?-->/g, '').replace(/<br\s*\/?>/gi, '\n')

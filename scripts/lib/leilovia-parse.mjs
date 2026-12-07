@@ -32,6 +32,8 @@ export const TENANTS = {
   onlinems: { fonte: 'LEILOESONLINEMS', leiloeiro: 'Leilões OnLine MS (Gustavo Correa Pereira da Silva)', base: 'https://www.leiloesonlinems.com.br' },
   // 07/12 (retriagem_0712): mesma assinatura leilovia (home → /leilao/<slug>/<id> → /lote/...).
   reginaaude: { fonte: 'REGINAAUDE', leiloeiro: 'Regina Aude Leilões', base: 'https://www.reginaaudeleiloes.com.br' },
+  // 07/12: mesma assinatura leilovia (Campo Grande/MS). O www redireciona para a raiz; a base já é a final.
+  hcleiloes: { fonte: 'HCLEILOES', leiloeiro: 'HC Leilões', base: 'https://hcleiloes.com.br' },
 };
 
 const limpar = (s) => decodificarEntidades(String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
@@ -144,11 +146,17 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
   // 31/10: "Endereço para visitação: GALPÃO - R. Gabriel…" é ONDE ver o bem, não o bem — num "LEILÃO DE BENS DIVERSOS"
   // (fogão industrial, ferragem de barraca, caixas de som) o tipo saía "Galpão" e o lote entrava no acervo de imóveis.
   // Sem o endereço de visitação, o texto não nomeia imóvel nenhum e o tipo vira 'Bem' (naoImovel, abaixo).
-  const inicio = descricao.replace(/Endere[çc]o\s+(?:para|de)\s+visita[çc][ãa]o\s*:[^.]*?(?:\d{5}-?\d{3}|\.)/gi, ' ').slice(0, 400);
+  // 07/12 (HC Leilões, lote 1400): edital judicial que abre com o preâmbulo ("EDITAL de 1º e 2º LEILÃO… intimação do
+  // executado… coproprietários…") e só depois diz "DESCRIÇÃO DO BEM: Fração ideal do lote de terreno…". O começo era o
+  // preâmbulo: título "Imóvel" e a fração ideal passava, porque no meio do texto ela parece cláusula de condomínio.
+  const doBem = descricao.match(/DESCRI[ÇC][ÃA]O\s+DOS?\s+BE(?:M|NS)\s*:\s*([\s\S]+)/i)?.[1] || descricao;
+  const inicio = doBem.replace(/Endere[çc]o\s+(?:para|de)\s+visita[çc][ãa]o\s*:[^.]*?(?:\d{5}-?\d{3}|\.)/gi, ' ').slice(0, 400);
   const tipo = /\bplaca\b|\bchassi\b|\brenavam\b/i.test(inicio) ? 'Bem' : tipoDoTexto(inicio);
   const dataFinal = Date.parse(segunda && segunda > (encerra || '') ? segunda : encerra || '');
   return {
-    titulo: tituloDe(inicio, cidade, estado), cidade, estado,
+    // O bem que COMEÇA por "fração/parte ideal" é a fatia à venda: o título a mantém (o `tituloDe` a tira), e o
+    // `checarQualidade` o descarta pela regra de negócio (fração ideal fora do acervo).
+    titulo: `${/^\s*(?:a\s+)?(?:fra[çc][ãa]o|parte)\s+ideal\b/i.test(inicio) ? 'Fração ideal - ' : ''}${tituloDe(inicio, cidade, estado)}`, cidade, estado,
     // Sem nenhum tipo de imóvel no texto ("madeiras serradas", "máquina vending") não é imóvel.
     naoImovel: tipo === 'Bem',
     valor_avaliacao: avaliacao, valor_minimo: minimo,

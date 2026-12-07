@@ -6,7 +6,7 @@
  *   lancevip         → LANCEVIP          (lib/motor/fontes/lancevip.mjs)
  *   vixleiloes       → VIXLEILOES        (lib/motor/fontes/vixleiloes.mjs)
  *   portaldosleiloes → PORTALDOSLEILOES  (lib/motor/fontes/portaldosleiloes.mjs)
- *   suporteclassico  → SIMOESLEILOES, VJLEILOES, MARCOLEILOES (lib/motor/fontes/suporteclassico.mjs)
+ *   suporteclassico  → SIMOESLEILOES, VJLEILOES, MARCOLEILOES, MARIANOLEILOES (lib/motor/fontes/suporteclassico.mjs)
  *   suportelei       → SARAIVALEILOES, ANANDALEILOES (lib/motor/fontes/suportelei.mjs; 17/11, saíram do SUPORTE)
  *   suedpeter        → SUEDPETER (lib/motor/fontes/suedpeter.mjs; 17/11, saiu do SUPORTE)
  * Só via grátis (`semBD`): fetch direto e, se o runner for barrado, pelo banco. Nunca Bright Data nem Firecrawl.

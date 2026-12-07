@@ -41,5 +41,11 @@ const uV = 'https://www.casadeleiloes.com.br/lote/lote-01/ford-courier-l-1-6-fle
 eq('veículo: não é imóvel (as regras do edital citam "Bens Imóveis" e "Casa de Leilões")', parseDetalhe(F('leilovia-casa-lote-veiculo'), uV, { agora: AGORA }).naoImovel, true);
 eq('cidadeDoTexto: cidade de outra UF não vale', cidadeDoTexto('situado na cidade de Campinas/SP', 'MS'), { cidade: null, estado: 'MS' });
 
+// ── HC Leilões (07/12): edital que abre com o preâmbulo e só depois diz "DESCRIÇÃO DO BEM: Fração ideal do lote…" ──
+const uH = 'https://hcleiloes.com.br/lote/lote-001/01-imovel-lote-de-terreno-n-07-quadra-n-04-rua-verdes-mares-39-jardim-corcovado-em-campo-gra/1400';
+const rH = montarRow(uH, parseDetalhe(F('leilovia-hc-fracao'), uH, { agora: new Date('2026-12-07T12:00:00-03:00') }), TENANTS.hcleiloes);
+eq('HC: título pelo bem, não pelo preâmbulo', rH.titulo, 'Fração ideal - Terreno');
+eq('HC: fração ideal descartada', checarQualidade(rH).faltando, ['fracao_ideal']);
+
 console.log(falhas ? `\n${falhas} falha(s), ${ok} ok` : `✓ leilovia: ${ok}/${ok} asserções`);
 if (falhas) process.exit(1);
