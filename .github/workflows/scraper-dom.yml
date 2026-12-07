@@ -58,6 +58,10 @@ on:
       - 'scripts/lib/motor/fetch-hastavip.mjs'
       - 'scripts/lib/motor/fontes/hastavip.mjs'
       - 'scripts/scraper-hastavip.mjs'
+      - 'scripts/lib/lancecerto-parse.mjs'
+      - 'scripts/lib/motor/fetch-lancecerto.mjs'
+      - 'scripts/lib/motor/fontes/lancecerto.mjs'
+      - 'scripts/scraper-lancecerto.mjs'
       - 'scripts/lib/labasoft-parse.mjs'
       - 'scripts/lib/motor/fontes/labasoft.mjs'
       - 'scripts/scraper-labasoft.mjs'
@@ -159,7 +163,7 @@ on:
   workflow_dispatch:
     inputs:
       fontes:
-        description: 'csv: softgt,nortedeminas,leilaoeletronico,suportev2,suportenext,leilovia,hastavip,labasoft,baston,cassiano,arnaldo,novaserrana(recon),alfa,hasta,nordeste,nordeste_veiculos,jeleiloes,kleiloes,leilaoindex,rocha,albertomacedo,francoleiloes,simon,globo,leje,freitas,leiloar,lgcorretor,nakakogue,astavero,suporteoferta,comprei,leilo,lucian,alliance,mvleiloes,dian,parquedosleiloes,campolina,botelho,triacca,jorgebrasil,flaviogarcia,leiloesbrasilto,wrleiloes,turani,benedetto,cristianoescola,d1lance'
+        description: 'csv: softgt,nortedeminas,leilaoeletronico,suportev2,suportenext,leilovia,hastavip,lancecerto,labasoft,baston,cassiano,arnaldo,novaserrana(recon),alfa,hasta,nordeste,nordeste_veiculos,jeleiloes,kleiloes,leilaoindex,rocha,albertomacedo,francoleiloes,simon,globo,leje,freitas,leiloar,lgcorretor,nakakogue,astavero,suporteoferta,comprei,leilo,lucian,alliance,mvleiloes,dian,parquedosleiloes,campolina,botelho,triacca,jorgebrasil,flaviogarcia,leiloesbrasilto,wrleiloes,turani,benedetto,cristianoescola,d1lance'
         required: false
         default: 'alfa,nordeste'
       gravar:
@@ -635,6 +639,17 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           HASTAVIP_DRYRUN: ${{ env.DRYRUN_PADRAO }}
         run: node scripts/scraper-hastavip.mjs
+
+      # 07/12: Lance Certo Leilões (VIP legada, ASP.NET) — leilões da Caixa (~1.100 lotes), TJRN e TRT. Catálogo JSON
+      # → leilão → <select> da página do lote com o leilão inteiro (transporte em lib/motor/fetch-lancecerto.mjs).
+      # Grátis, sem Bright Data. ~250 lotes novos por rodada (~4 min) até completar o acervo.
+      - name: Lance Certo (Caixa, TJRN, TRT)
+        if: ${{ !cancelled() && (env.RODA_TUDO == 'true' || contains(github.event.inputs.fontes, 'lancecerto')) }}
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          LANCECERTO_DRYRUN: ${{ env.DRYRUN_PADRAO }}
+        run: node scripts/scraper-lancecerto.mjs
 
       # 25/10 (#356): Plataforma Labasoft (PHP) — Schulmann, Karla Pepe e Leilões Braga (RJ). HTML estático, sem
       # Cloudflare; grátis, sem Bright Data. Seco: Schulmann 14/14 prontos (amostra de ~62); Karla e Braga 0 hoje.
