@@ -41768,3 +41768,5 @@ integrar) ou travado por decisão (MGL e Montenegro por convite, Emílio Matos s
   nobreaks e scanners; 2× TRE/RR, um carro cada). Nenhum imóvel; o coletor tira pelo card, como deve. Bate com a explicação
   gravada em 06/12 em `fonte_regressao_explicada` (vale até 20/12).
 - Da fila de 07/12 sobra **Torres Leilões (Belém/PA)**, site próprio, que precisa de recon. Mais o Crepaldi (coletor parado desde 22/10).
+### 07/12 — Torres Leilões (Belém/PA): nada a integrar
+torresleiloes.com.br é site institucional Next.js (feito pela Uapé) do leiloeiro Paulo Sérgio Torres Lourenço (JUCEPA 20090777271): Início / Leilões / Quem Somos / Fale Conosco, todos âncoras da mesma página, sem catálogo nem página de lote; sitemap.xml só tem a home. O "próximo leilão" é de antiguidades e obras de arte, presencial, com catálogo sob pedido. "Imóveis" aparece só na lista genérica de especialidades. Triagem marcada conferido_0712: NÃO INTEGRAR (2 linhas). Da fila de candidatos de 07/12 sobra só o coletor parado do Crepaldi (desde 22/10).
