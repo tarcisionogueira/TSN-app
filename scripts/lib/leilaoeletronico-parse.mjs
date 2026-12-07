@@ -113,6 +113,13 @@ export const TENANTS = {
   leilaonet: { fonte: 'LEILAONET', leiloeiro: 'LeilãoNet', base: 'https://www.leilaonet.com.br', catalogo: '/sitemap.xml', soResidencial: true },
   positivo: { fonte: 'POSITIVOLEIL', leiloeiro: 'Positivo Leilões', base: 'https://www.positivoleiloes.com.br', catalogo: '/sitemap.xml', soResidencial: true },
   conecta: { fonte: 'CONECTALEIL', leiloeiro: 'Conecta Leilões (João Victor de Abreu Morbi Galvão Frota)', base: 'https://www.conectaleiloes.com.br', catalogo: '/sitemap.xml' }, // 5 no feed
+  // 07/12 — retriagem dos sites que estavam fora (tarefa 'retriagem_0712' em bastidor.req). Degrau: feed /sitemap.xml
+  // "pelado" HTTP 200 pelo banco, <title> do próprio site. Entre parênteses: <listing> no feed em 07/12, antes do filtro.
+  // Nenhum lote destes domínios estava no acervo (só 1 da Legis, vindo do EDITAL_DJEN). A Legis constava no HANDOFF como
+  // "Cloudflare 403" (recon antigo pelo domínio raiz); pelo www e sem cabeçalho de navegador, abre.
+  legis: { fonte: 'LEGISLEILOES', leiloeiro: 'Legis Leilões', base: 'https://www.legisleiloes.com.br', catalogo: '/sitemap.xml' }, // 295 no feed (108 imóveis, 95 veículos)
+  zalli: { fonte: 'ZALLILEILOES', leiloeiro: 'Zalli Leilões', base: 'https://www.zallileiloes.com.br', catalogo: '/sitemap.xml' }, // 43 no feed (~40 aptos SP)
+  ag: { fonte: 'AGLEILOES', leiloeiro: 'AG Leilões', base: 'https://www.agleiloes.com.br', catalogo: '/sitemap.xml' }, // 4 no feed (2 imóveis) — NÃO é a AGS (AGSLEILOES)
 };
 
 const limpo = (s) => decodificarEntidades(String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' '))
@@ -210,6 +217,13 @@ const RE_NOME_DIZ_O_BEM = /im[oó]ve|casa|apartament|\bapto?\b|terreno|\blotes?\
 const slugLegivel = (url) => {
   const sl = String(url).split('/lote/')[1] || '';
   try { return decodeURIComponent(sl).replace(/-/g, ' '); } catch { return sl.replace(/-/g, ' '); } // % solto no slug: usa cru
+};
+// "/lote/marilia-sp-imoveis/36413/" → ['Marilia', 'SP'] (a UF é o 1º token de 2 letras que é UF; antes dele, a cidade).
+// Devolve [] quando não acha — quem decide se vale é o noIbge do chamador.
+const cidadeDoSlug = (url) => {
+  const seg = (String(url || '').split('/lote/')[1] || '').split('/')[0].toLowerCase().split('-').filter(Boolean);
+  const i = seg.findIndex((p, k) => k > 0 && p.length === 2 && UFS.has(p.toUpperCase()));
+  return i > 0 ? [titleCase(seg.slice(0, i).join(' ')), seg[i].toUpperCase()] : [];
 };
 function modalidadeSemCampo(texto, proc, nomeFeed) {
   const t = semAcento(texto);
@@ -367,6 +381,10 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
     feedConfere ? [feed?.cidade, feed?.estado] : [],
     [daDescricao?.cidade, daDescricao?.estado],
     munDesc[1] ? [titleCase(munDesc[1].trim()), munDesc[2]] : [],
+    // Último recurso (07/12, Legis): o caminho do lote é /lote/<cidade>-<uf>-<categoria>/<id>/ ("marilia-sp-imoveis") e
+    // há lote com nome "Terreno urbano 1", descrição "Terreno 1" e o feed no padrão Acrelândia — sem isso, sem cidade.
+    // Também só vale conferido no IBGE (normCidade tira acento/caixa, então "marilia" casa com Marília).
+    cidadeDoSlug(url),
   ];
   const [cidade, ufCidade] = candidatos.find(([c, uf]) => noIbge(c, uf)) || [null, null];
   const estado = ufCidade || ufPagina || (feedConfere && feed?.estado) || daDescricao?.estado || null;

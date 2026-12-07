@@ -30,6 +30,8 @@ export const TENANTS = {
   // 26/10 (triagem pelo banco `tri2610`, JUCESP): mesma plataforma (assinatura leilovia, home lista os leilões). Só abre
   // "pelado" (HTTP 400 aos cabeçalhos de navegador, 200 sem eles) — o viaBanco do motor já repete pelado no 400.
   onlinems: { fonte: 'LEILOESONLINEMS', leiloeiro: 'Leilões OnLine MS (Gustavo Correa Pereira da Silva)', base: 'https://www.leiloesonlinems.com.br' },
+  // 07/12 (retriagem_0712): mesma assinatura leilovia (home → /leilao/<slug>/<id> → /lote/...).
+  reginaaude: { fonte: 'REGINAAUDE', leiloeiro: 'Regina Aude Leilões', base: 'https://www.reginaaudeleiloes.com.br' },
 };
 
 const limpar = (s) => decodificarEntidades(String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
