@@ -41797,3 +41797,25 @@ O CREPALDI saiu do runner de propósito em 22/10 (#288; scripts/scraper-puppetee
 ### 07/12 — Leilance e LM no coletor Roisoft
 - Os dois convidados de 31/10 (sem resposta) são plataforma Roisoft (rodapé roisoft.com, /areacliente). Entraram como tenants em `scripts/lib/roisoft-parse.mjs` (LEILANCE, LMLEILOES) e já rodam no cron diário do GitHub (`scraper-roisoft.yml`), que abre Roisoft por fetch puro. Custo zero.
 - Dry run de 07/12: os dois sites declaram "nenhum lote encontrado" — hoje não há leilão publicado; o coletor pega quando houver. Se o runner do GitHub levar 403 neles, o monitor acusa `falhou` e a saída é o runner residencial.
+
+## 07/12 — Encerramento da sessão (registro)
+**Feito no dia:**
+- **Leiloeiros integrados:** Legis, Zalli, AG (Degrau), Regina Aude (Leilovia), rede Hasta VIP (Erico Sobral, Tassiana Menezes), Lance Certo (Caixa/TJRN/TRT), HC Leilões e Mariano Leilões. Também Leilance e LM (Roisoft); os dois estão hoje sem lote publicado.
+- **Conferidos sem nada a integrar:** Teza (repassa a WR), Torres (sem catálogo online) e Crepaldi (parado de propósito; vai pelo SUPERBID E-LANCE 16396).
+- **Veículos do Emílio Matos** (commit `fc587559`): coletor no motor de veículos (`VEIC_FONTES` do `scraper-dom.yml`). A plataforma é BomValor, não Superbid. Dry run: 41 enumerados → 32 prontos. O leiloeiro gravado é o do edital, porque o site exibe eventos em rede de outros leiloeiros.
+- **Ajustes em `veiculo-do-lote`:** "Ônibus" com acento no começo do título passa a entrar (o `\b` não casava antes de letra acentuada). Kombi e Mercedes-Benz agora são reconhecidos.
+- **Contratos:**
+  - Mandato de arrematação com honorários de êxito.
+  - Mandato por link, que cria a conta Explorador.
+  - Cláusula dos advogados no êxito.
+  - Termo isento do Airton.
+- **E-mail:** comunicação de leilão sai pelo BidPro (Resend); o Gmail Reimob fica só para leitura.
+
+**O que fica aberto:**
+- **MGL e Nakakogue (#400):** o Cloudflare bloqueia até do IP residencial. O caminho é o leiloeiro liberar o acesso, sem contornar o anti-robô.
+- **Convites de 30/10:** sem resposta, e a abertura não é mais medível (o Resend devolve 404).
+- **Leiloeiros com login:** não há nenhum hoje, então não há conta para o dono criar.
+- **Conferir na 1ª rodada de produção:**
+  - Os veículos do Emílio: `fonte_id like 'emiliomatos_veic_%'`.
+  - Se o runner do GitHub abre Leilance/LM quando eles publicarem lote.
+- **#282:** resta só o lado dos veículos de leiloeiros pequenos.
