@@ -41692,3 +41692,18 @@ Os rótulos da barra lateral também passam a mostrar "Matrícula" em vez de "Do
   - São cerca de 1.100 páginas por rodada, então vale `maxRefresh` com releitura escalonada.
   - Gêmeos com a CEF e com outros leiloeiros da Caixa: a reconciliação entre leiloeiros e a `reconciliar_gemeos_leiloeiro_cef` já existem.
   - Avaliação: a Caixa não publica no leilão; fica só o lance inicial (valor_avaliacao = 0, como em outras fontes Caixa).
+
+## 07/12 — Mandato para arrematar por link, com conta Explorador criada no preenchimento — commit `8e320842`
+Pedido do dono: mandato para arrematar o lote CRAVOLEIL `bf0cd490…` (Lotes 24 e 38, Lagoa do Subaé, Feira de
+Santana/BA) para um cliente **sem conta**; ao preencher os dados após o LGPD, ele vira Explorador e o documento
+fica vinculado à operação dele.
+- **Texto:** a mesma `procuracaoArrematacao` "a realizar" (habilitar, dar lances até o teto autorizado por escrito,
+  representar perante cartório/prefeitura etc.; vedado receber dinheiro ou dispor do bem). Outorgante em branco.
+- **Gerar:** `gerarMandatoImovel` / `POST /api/termo-atribuido?doc=mandato&imovel=<uuid>` (admin/analista ou
+  CRON_SECRET). Link nasce sem dono: `produto_tipo='mandato_arrematacao'`, `arremate_user_id` nulo. 1 link = 1 cliente.
+- **Preencher (`/api/mandato-cadastro`, chamado pela tela /c/:token ANTES de assinar):** exige código no e-mail
+  (comprovante, #251) → usa a conta existente (sem mexer no papel) ou cria Explorador (`senha_pendente`, LGPD aceita)
+  → abre/reaproveita o `casos` do cliente+imóvel (`analise_solicitada`) → PATCH condicional (`arremate_user_id is null`)
+  passa o documento a `produto_tipo='arrematacao'`, `produto_id=caso.id` + `contratos_pendentes`. Conta nova recebe
+  `hashed_token` de recuperação e a tela final mostra "Criar minha senha".
+- Link deste lote: contrato `9441e479-ee32-4fae-8f21-b0baccb1c678` (expira 06/01/2027), gerado por SQL com o texto do gerador.
