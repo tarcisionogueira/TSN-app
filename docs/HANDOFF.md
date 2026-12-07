@@ -41665,3 +41665,30 @@ Os rótulos da barra lateral também passam a mostrar "Matrícula" em vez de "Do
   - 2 deles (`vip_23844`/`23845`) também estão na fonte VIP. A reconciliação de gêmeos entre leiloeiros junta os dois (mesma UF, cidade, valores e área).
 - **Conferido no GitHub (run 47812456113, dispatch em seco, 07/12):** o portal abre do IP do runner. O resultado foi idêntico ao do PC: ERICOSOBRAL com 8 enumerados, 5 prontos e 0 sem detalhe; TASSIANAMENEZES com 11 enumerados, 6 prontos e 0 sem detalhe. Texto anterior, mantido como registro: o portal só foi testado do PC e do WSL. Se o Cloudflare barrar o IP do runner, o lote sai como "sem detalhe" com o motivo `portal: …`. Não há caminho pelo banco, porque o pg_net não guarda cookie. Nesse caso, mova a fonte para o runner residencial.
 - **Lance Certo** (lancecertoleiloes.com.br) **não entrou**: é a versão antiga da VIP (ASP.NET com `__doPostBack`), e a home não tem link `/leilao/<id>`. Fica para um recon próprio.
+
+## 07/12 — Recon do Lance Certo (lancecertoleiloes.com.br) — ainda SEM coletor
+
+- **Plataforma:** versão antiga da VIP Leilões (ASP.NET WebForms). Atende vários leiloeiros de PE/RN: Luciano Resende Rodrigues (JUCEPE 315/98), Francisco Doege Esteves Filho (JUCERN 024/11), Cristiane Barros, Roberta Albuquerque e Marco Túlio Montenegro.
+- **Leilões:** a home não traz nenhum lote no HTML (monta em JS). A lista vem em JSON, em `GET /ajaxhomeLanceCerto/<pag>/0/0/0/0/`: chave `Leilao` com `Edital`, `Leiloeiro`, `Lotes`, `Descricao` e `Link=/leilao/<edital>`. São 2 páginas (`Home.LeilaoPaginas`).
+- **Lote:** `/leilao/<edital>/lote/<id>`, server-rendered, com HTTP 200 sem cabeçalho de navegador. Campos com id fixo, todos `ContentPlaceHolder1_…`:
+  - `lblEndereco`, `lblCidade`, `lblEstado` (nome do estado por extenso)
+  - `lblDescricaoImovel` (formato Caixa: "CIDADE/UF - BAIRRO - CASA, X M2 DE ÁREA TOTAL…")
+  - `lblLanceinicial`, `lblDataleilao`, `lblStatus`, `lblComitente`
+  - `lnkEdital` e `lnkMatricula` (PDFs no blob da VIP)
+  - fotos em `dvFoto`
+  - Não há avaliação na página.
+- **Enumeração sem paginar:** o `<select id="ContentPlaceHolder1_drpLote">` de QUALQUER lote lista todos os lotes do leilão (value = id). Basta abrir o 1º lote de cada leilão. A página do leilão mostra só cerca de 32 lotes, e o `/filtro/imoveis` corta em 500.
+- **O que tem de imóvel:** quase tudo é Caixa (comitente CAIXA ECONOMICA FEDERAL).
+  - `060127CX` (06/01, Luciano Rodrigues): 579 lotes
+  - `070127CX` (07/01, Marco Túlio Montenegro): 506 lotes
+  - `120127CX`: em loteamento
+  - mais 2 lotes do TJRN (prédios residenciais em Natal)
+  - O resto (PRF, Polícia Civil, Detran) é veículo e sucata. As estatísticas do site dizem "Imoveis: 1094".
+- **Sobreposição com o acervo:** amostra de 392 combinações distintas de UF + cidade + área dos cards. 185 já estão ativos no acervo (168 deles pela CEF); **207 (53%) não estão**. Duas ressalvas: a CEF está congelada desde 28/11 (#541), então "ativo na CEF" pode estar velho; e área igual na mesma cidade pode ser outra unidade (RJ repete 40,54 m²), o que superestima a sobreposição.
+- **Desenho proposto para o coletor (fonte própria, motor fetch, grátis):**
+  1. JSON (2 páginas) → leilões cujo título/descrição não é veículo/sucata (ou cujo 1º lote tem `lblCategoria` IMÓVEIS).
+  2. 1º lote de cada leilão → `drpLote` = todos os ids.
+  3. Detalhe de cada id.
+  - São cerca de 1.100 páginas por rodada, então vale `maxRefresh` com releitura escalonada.
+  - Gêmeos com a CEF e com outros leiloeiros da Caixa: a reconciliação entre leiloeiros e a `reconciliar_gemeos_leiloeiro_cef` já existem.
+  - Avaliação: a Caixa não publica no leilão; fica só o lance inicial (valor_avaliacao = 0, como em outras fontes Caixa).
