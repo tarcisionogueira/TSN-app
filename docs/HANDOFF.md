@@ -41622,3 +41622,22 @@ Os rótulos da barra lateral também passam a mostrar "Matrícula" em vez de "Do
 - **Reclassificação no banco (mesmo dia, migração `20261206_anexo_outro_reclassifica_matricula`):** 479 anexos `outro` com nome de matrícula viraram `matricula` (o 1º de cada lote sem matrícula). Os editais não mudaram: os 11.855 `outro` com nome de edital estão todos em lotes que já têm a linha `edital`, e o índice único `uniq_imovel_anexos_imovel_tipo_doc` só aceita um edital e uma matrícula por lote. Pelo mesmo motivo, a 2ª matrícula do lote (ex.: a da vaga) continua `outro`. Ficaram de fora 36 nomes ambíguos ("Decisão Judicial… Matrícula 3", texto de página com "Planta"). Rua Mali: `Matr_cula_ap.pdf` → matricula; `Matr_cula_vaga_10.pdf` continua outro.
 - **Ideia do dono (06/12), não feita:** classificar pelo CONTEÚDO do PDF (texto extraído, sem IA) e não pelo nome. O documental lê no máx. 10 anexos guardados, ordenados por tipo (matrícula/edital/auto/laudo na frente), mais 7 (16 no judicial) do scrape. Com o tipo errado, um documento útil pode cair fora do corte.
 - **Identificação pelo CONTEÚDO (06/12, feito):** `api/classificar-anexos-cron.js` (GitHub Actions `classificar-anexos.yml`, a cada 15 min, 60 por rodada, sem IA). Reusa o classificador de 05/10 (`api/_doc-tipo.js`), que até então só rodava no espelho na hora da cópia. A fila é `anexos_para_classificar()`: `outro` com arquivo nosso, lote ativo, mais novo primeiro. Grava `imovel_anexos.tipo_conteudo` (matricula/edital/laudo/indefinido/sem_texto/nao_pdf/grande) e `conteudo_lido_em`, e promove `tipo` quando o índice único deixa (409 = o lote já tem; fica só o tipo_conteudo). Falha de download ou do pdf.js NÃO marca como lido; 3 seguidas param a rodada com 500. A tela (`tipoDoAnexo`) e o documental (`tipoEfetivo`, que ordena a fila de leitura) usam o tipo_conteudo, e o documental passou a inferir pelo rótulo também quando o tipo é `outro`. Saúde: `select tipo_conteudo, count(*) from imovel_anexos where conteudo_lido_em is not null group by 1;` + heartbeat `classificar_anexos`.
+
+## 07/12 — Retriagem dos leiloeiros fora do acervo + 4 integrados
+
+- **Retriagem (tarefa `retriagem_0712` em `bastidor.req`):** 43 domínios reabertos pelo banco (`pagina_pedir_pelada`). O resultado está em `leiloeiro_triagem` (notas com o prefixo `retriagem_0712:`).
+  - Sem parser hoje: Tassiana, Erico Sobral e Lance Certo usam a plataforma "Hasta VIP".
+  - Teza: `/sitemap.xml` responde 404.
+  - Mariano voltou a responder 200, na plataforma SUPORTE.
+  - Kronberg = BomValor: não integrar.
+- **Integrados (commit `bb4c82dc`):**
+  - Degrau (`leilaoeletronico-parse.mjs`): `legis` (LEGISLEILOES), `zalli` (ZALLILEILOES) e `ag` (AGLEILOES — não confundir com AGSLEILOES).
+  - Leilovia (`leilovia-parse.mjs`): `reginaaude` (REGINAAUDE).
+  - Teste em seco (WSL, com `~/.bidpro-runner.env`):
+    - Legis: 185 enumerados; nos primeiros 60, 13 prontos e 43 não-imóvel (veículos).
+    - Zalli: 33 de 40.
+    - AG: 2 de 2.
+    - Regina Aude: 3 de 4.
+  - A Legis constava acima como "Cloudflare 403". Isso era o domínio raiz: pelo www e sem cabeçalho de navegador, abre.
+- **Parser Degrau:** a cidade agora também sai do caminho do lote (`/lote/<cidade>-<uf>-<categoria>/<id>/`), como último candidato e conferida no IBGE. Sai sem acento ("Marilia"), grafia que já existe no acervo.
+- **A conferir na 1ª rodada gravando (scraper-dom):** `fonte_saude` das 4 fontes novas.
