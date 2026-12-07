@@ -41728,3 +41728,8 @@ Fonte `LANCECERTO`, motor fetch, grátis (semBD). Arquivos: `scripts/lib/lancece
   inicial. Cláusula 5 do mandato = `config_honorarios.total_pct` (10%) com mínimo `honorario_minimo` (R$ 7.000),
   paga junto com lance e comissão, devida se a arrematação for desfeita depois sem culpa da outorgada, só pela
   Plataforma. Leitura da config que falha não gera mandato. O link `9441e479…` (ainda sem assinatura) teve o texto trocado.
+- **Cláusula JURÍDICO (mesmo dia, commit `8a90e98d`):** o dono não é advogado e os advogados são contratados DELE.
+  Antes o texto dizia que a outorgada "atua junto ao advogado constituído pela OUTORGANTE". Agora: atos privativos
+  de advocacia ficam com advogado(s) contratado(s) pela OUTORGADA, a quem o cliente dá procuração ad judicia à parte;
+  a outorgada só coordena, fornece documentos e informa. Vale para o mandato e para a procuração da equipe
+  (`procuracaoArrematacao` é uma só). Link `9441e479…` atualizado (ainda sem assinatura).
