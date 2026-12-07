@@ -41793,3 +41793,7 @@ O CREPALDI saiu do runner de propósito em 22/10 (#288; scripts/scraper-puppetee
 - **Leilance e LM Leilões** abrem 200 do IP residencial (403 só do banco/datacenter): mesma plataforma (/areacliente, /leilao-online), lotes por AJAX — recon pendente para coletor no runner residencial, custo zero.
 - **Rui Pinto e LEJE** seguem 403 da Cloudflare também do residencial. Daux e Via abrem, mas têm pouco imóvel.
 - **Convites (30–31/10)**: nenhuma resposta além da Montenegro. A abertura não dá mais para medir: o Resend devolve 404 para envios de 30/10 (fora da retenção), os de 31/10 não estão no mails_log, e a rota /#/leiloeiro/<token> não é registrada em ventos_atividade/isita_origem. Lição: convite futuro deve ir pelo mails_log (com resend_id) e o acesso ao link precisa de registro.
+
+### 07/12 — Leilance e LM no coletor Roisoft
+- Os dois convidados de 31/10 (sem resposta) são plataforma Roisoft (rodapé roisoft.com, /areacliente). Entraram como tenants em `scripts/lib/roisoft-parse.mjs` (LEILANCE, LMLEILOES) e já rodam no cron diário do GitHub (`scraper-roisoft.yml`), que abre Roisoft por fetch puro. Custo zero.
+- Dry run de 07/12: os dois sites declaram "nenhum lote encontrado" — hoje não há leilão publicado; o coletor pega quando houver. Se o runner do GitHub levar 403 neles, o monitor acusa `falhou` e a saída é o runner residencial.

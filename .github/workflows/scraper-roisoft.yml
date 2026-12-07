@@ -1,6 +1,6 @@
-name: Scraper Roisoft (7 leiloeiros, POST do catálogo, fetch puro)
+name: Scraper Roisoft (9 leiloeiros, POST do catálogo, fetch puro)
 
-# Plataforma Roisoft (Leilões Brasil, Caiapó, Leiloeiro Eduardo, Lira, Teles & Lima, Tríade, Ubaldo). O banco (IP da
+# Plataforma Roisoft (Leilões Brasil, Caiapó, Leiloeiro Eduardo, Lira, Teles & Lima, Tríade, Ubaldo, Leilance, LM). O banco (IP da
 # AWS) leva 403; o runner do GitHub abre com fetch puro (recon grátis, 26/10). Custo zero: nunca Bright Data, nunca
 # Firecrawl. O cron GRAVA; para ensaio, dispare com dryrun=1 (tabela de completude no fim).
 on:

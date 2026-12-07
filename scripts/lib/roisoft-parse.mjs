@@ -32,6 +32,9 @@ export const TENANTS = {
   // 04/11: o mesmo POST de catálogo (com Accept/X-Requested-With, como o transporte já manda) devolve o JSON da
   // plataforma — o "devolve HTML" da triagem era o GET sem esses cabeçalhos. 2 imóveis no catálogo em 04/11.
   anapolis: t('LEILOESANAPOLIS', 'Leilões Anápolis', 'leiloesanapolis.com.br'),
+  // 07/12: convidados de 31/10 sem resposta (403 ao banco/datacenter); do IP residencial abrem — mesmo template Roisoft.
+  leilance: t('LEILANCE', 'Leilance Leilões', 'leilance.com.br'),
+  lm: t('LMLEILOES', 'LM Leilões', 'lmleiloes.com.br'),
 };
 
 /** JSON do catálogo → { total, porPagina, dados }; null se não for o JSON da plataforma. */
