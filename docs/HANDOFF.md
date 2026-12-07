@@ -41641,3 +41641,27 @@ Os rótulos da barra lateral também passam a mostrar "Matrícula" em vez de "Do
   - A Legis constava acima como "Cloudflare 403". Isso era o domínio raiz: pelo www e sem cabeçalho de navegador, abre.
 - **Parser Degrau:** a cidade agora também sai do caminho do lote (`/lote/<cidade>-<uf>-<categoria>/<id>/`), como último candidato e conferida no IBGE. Sai sem acento ("Marilia"), grafia que já existe no acervo.
 - **A conferir na 1ª rodada gravando (scraper-dom):** `fonte_saude` das 4 fontes novas.
+
+## 07/12 — Coletor da rede Hasta VIP (Erico Sobral, Tassiana Menezes) — commit `34285666`
+
+- **O que é a "Hasta VIP":** são sites de leiloeiro montados pela VIP Leilões, não uma plataforma à parte.
+  - Os leilões desses sites **não estão na agenda** do portal leilaovip.com.br (o `/leilao/<id>` do portal dá 404). Por isso a fonte VIP (`scraper-puppeteer.mjs`, que percorre a agenda) nunca os viu.
+  - Os lotes vivem no portal: o `/lote/...` do site responde 302 para `leilaovip.com.br/externo/<id>`. O portal passa por `/canal`, grava o cookie `__CBCanal` e só então mostra o anúncio. Sem guardar o cookie, o fetch entra em laço.
+- **Arquivos:**
+  - `lib/hastavip-parse.mjs`
+  - `motor/fetch-hastavip.mjs` (transporte: só o lote vai ao portal com cookie; o resto vai pelo transporte padrão)
+  - `motor/fontes/hastavip.mjs`
+  - `scraper-hastavip.mjs`
+  - passo no `scraper-dom.yml` (fonte `hastavip`)
+  - teste `npm run testar:hastavip`: 22 casos, com HTML real em `fixtures/hastavip-*`
+- **Formas de URL do lote:**
+  - `/lote/<slug>-<id>`
+  - `/leilao/<ev>/lote/<id>`
+  - `"/leilao/<ev> - (02)/lote/<id>"` — na 2ª praça o sufixo faz parte do caminho, e sem ele o site manda para a home.
+- **Valores:** a avaliação vem do rótulo "Avaliação"; sem ele, na judicial em 2 praças, vale o valor da 1ª praça. A praça vigente é a primeira cuja data ainda não passou. "Venda Direta" não tem data.
+- **Teste em seco:**
+  - 19 lotes enumerados, igual ao que os leilões declaram.
+  - 11 imóveis prontos (PI, MA, RJ) e 8 veículos fora.
+  - 2 deles (`vip_23844`/`23845`) também estão na fonte VIP. A reconciliação de gêmeos entre leiloeiros junta os dois (mesma UF, cidade, valores e área).
+- **A conferir na 1ª rodada no GitHub:** o portal só foi testado do PC e do WSL. Se o Cloudflare barrar o IP do runner, o lote sai como "sem detalhe" com o motivo `portal: …`. Não há caminho pelo banco, porque o pg_net não guarda cookie. Nesse caso, mova a fonte para o runner residencial.
+- **Lance Certo** (lancecertoleiloes.com.br) **não entrou**: é a versão antiga da VIP (ASP.NET com `__doPostBack`), e a home não tem link `/leilao/<id>`. Fica para um recon próprio.
