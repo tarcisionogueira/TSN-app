@@ -41733,3 +41733,16 @@ Fonte `LANCECERTO`, motor fetch, grátis (semBD). Arquivos: `scripts/lib/lancece
   de advocacia ficam com advogado(s) contratado(s) pela OUTORGADA, a quem o cliente dá procuração ad judicia à parte;
   a outorgada só coordena, fornece documentos e informa. Vale para o mandato e para a procuração da equipe
   (`procuracaoArrematacao` é uma só). Link `9441e479…` atualizado (ainda sem assinatura).
+
+## 07/12 — HC Leilões e Mariano Leilões integrados como tenants — commit `892daef5`
+Fila "o que falta integrar" de 07/12: das 391 linhas da triagem sem coletor, só 4 têm imóvel à vista (HC, Mariano, Teza, Torres/PA);
++ Crepaldi parado desde 22/10 (conserto, não integração). O resto é DNS morto, não-leiloeiro, só arte/veículo, rede BomValor (não
+integrar) ou travado por decisão (MGL e Montenegro por convite, Emílio Matos só Bright Data, Aleiloeira login).
+- **HCLEILOES** (hcleiloes.com.br, Campo Grande/MS): tenant da Leilovia (base sem www, o www redireciona). Hoje 1 lote, uma
+  **fração ideal** — descartada pela regra de negócio. Os outros leilões do site são do TJ-MS (bens apreendidos), sem lote de imóvel.
+- **Conserto na Leilovia** achado pelo HC: o título vinha do preâmbulo do edital ("Imóvel") e a fração ideal passava (no meio do
+  texto parece cláusula de condomínio). Agora o começo do bem é o que vem depois de "DESCRIÇÃO DO BEM:", e o título mantém
+  "Fração ideal - " quando o bem começa assim. Teste `testar:leilovia` 18/18; títulos dos outros 4 tenants iguais aos do banco.
+- **MARIANOLEILOES** (marianoleiloes.com.br, MG): tenant do Suporte clássico (passo "Suporte Next" do `scraper-dom.yml`,
+  `SUPORTENEXT_FONTES=suporteclassico`). Seco: 29 de 29 que o site declara; 6 abertos (Varginha, Loreto/MA, Curitiba…), 23 encerrados.
+- Próximos da fila: Teza (Degrau, achar o feed — sem sitemap) e Torres Leilões (Belém/PA, site próprio, recon).
