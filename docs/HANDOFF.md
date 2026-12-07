@@ -41663,5 +41663,5 @@ Os rótulos da barra lateral também passam a mostrar "Matrícula" em vez de "Do
   - 19 lotes enumerados, igual ao que os leilões declaram.
   - 11 imóveis prontos (PI, MA, RJ) e 8 veículos fora.
   - 2 deles (`vip_23844`/`23845`) também estão na fonte VIP. A reconciliação de gêmeos entre leiloeiros junta os dois (mesma UF, cidade, valores e área).
-- **A conferir na 1ª rodada no GitHub:** o portal só foi testado do PC e do WSL. Se o Cloudflare barrar o IP do runner, o lote sai como "sem detalhe" com o motivo `portal: …`. Não há caminho pelo banco, porque o pg_net não guarda cookie. Nesse caso, mova a fonte para o runner residencial.
+- **Conferido no GitHub (run 47812456113, dispatch em seco, 07/12):** o portal abre do IP do runner. O resultado foi idêntico ao do PC: ERICOSOBRAL com 8 enumerados, 5 prontos e 0 sem detalhe; TASSIANAMENEZES com 11 enumerados, 6 prontos e 0 sem detalhe. Texto anterior, mantido como registro: o portal só foi testado do PC e do WSL. Se o Cloudflare barrar o IP do runner, o lote sai como "sem detalhe" com o motivo `portal: …`. Não há caminho pelo banco, porque o pg_net não guarda cookie. Nesse caso, mova a fonte para o runner residencial.
 - **Lance Certo** (lancecertoleiloes.com.br) **não entrou**: é a versão antiga da VIP (ASP.NET com `__doPostBack`), e a home não tem link `/leilao/<id>`. Fica para um recon próprio.
