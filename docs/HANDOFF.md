@@ -41819,3 +41819,6 @@ O CREPALDI saiu do runner de propósito em 22/10 (#288; scripts/scraper-puppetee
   - Os veículos do Emílio: `fonte_id like 'emiliomatos_veic_%'`.
   - Se o runner do GitHub abre Leilance/LM quando eles publicarem lote.
 - **#282:** resta só o lado dos veículos de leiloeiros pequenos.
+**Conferências feitas no fechamento (07/12, noite):**
+- **Emílio Matos, veículos:** a gravação real rodou do PC. Estão no banco 32 lotes `emiliomatos_veic_%`, todos ativos: Cintia Regina Martins Roma 20 (13 ônibus, 3 vans, 2 caminhões, 2 carros) e Felipe Bignardi 12 (11 caminhões, 1 ônibus). A saúde ficou registrada como `EMILIOMATOS_VEICULOS`.
+- **Leilance e LM no GitHub:** um ensaio sem gravar do `scraper-roisoft.yml` (run 47946614885) abriu os dois sites sem 403. Os dois responderam "nenhum lote encontrado", que é a resposta do próprio site, não um bloqueio. O cron diário já cobre os dois.
