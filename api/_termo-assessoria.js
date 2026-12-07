@@ -139,13 +139,18 @@ export function termoAssessoria(precos, atribuido = null) {
  * articula com o advogado constituído. Arrematação já REALIZADA não leva a cláusula de lances.
  * Nunca dispor do bem nem receber dinheiro do cliente.
  */
-export function procuracaoArrematacao(nome, imovel) {
+export function procuracaoArrematacao(nome, imovel, honorarios = null) {
   const realizada = !!imovel.valor;
   const objeto = `à arrematação${realizada ? '' : ', realizada ou a realizar,'} do imóvel ${imovel.descricao}${imovel.processo ? `, processo nº ${imovel.processo}` : ''}${imovel.leiloeiro ? `, leiloeiro(a) ${imovel.leiloeiro}` : ''}${imovel.valor ? `, arrematado por ${imovel.valor}` : ''}`;
   const antes = realizada ? '' : `
 2. ANTES DO ARREMATE, a OUTORGADA poderá: cadastrar e habilitar a OUTORGANTE junto ao leiloeiro e à plataforma do leilão, enviando os documentos por ela fornecidos; participar do leilão e ofertar lances em nome da OUTORGANTE, SEMPRE dentro do valor máximo que a OUTORGANTE autorizar por escrito (mensagem ou e-mail registrado) — lance acima desse limite não é autorizado por esta procuração.
 `;
   const c = (() => { let k = realizada ? 2 : 3; return () => k++; })();
+  // HONORÁRIOS (07/12, dono): o MANDATO para cliente sem conta não tem termo de assessoria ao lado — a
+  // remuneração precisa estar nele. Só o êxito, sem taxa inicial; % e mínimo da config_honorarios.
+  const clausulaHonorarios = () => (honorarios?.pct ? `
+${c()}. HONORÁRIOS. Pelos serviços deste mandato, a OUTORGANTE pagará à OUTORGADA, exclusivamente a título de honorários de êxito, ${honorarios.pct}% sobre o valor final da arrematação${brl(honorarios.minimo) ? `, com valor mínimo de ${brl(honorarios.minimo)} caso o percentual resulte em montante inferior` : ''}. Não há taxa inicial: os honorários só são devidos se a arrematação for concretizada em favor da OUTORGANTE, e deverão ser pagos simultaneamente ao pagamento do lance e da comissão do leiloeiro, seja a aquisição à vista, parcelada ou financiada. Cancelada ou desfeita a arrematação por decisão judicial ou administrativa posterior, sem dolo ou culpa da OUTORGADA, os serviços consideram-se prestados e os honorários permanecem devidos. Os honorários não se confundem com a comissão do leiloeiro, custas, taxas e impostos (ITBI, IPTU e outros), de responsabilidade exclusiva da OUTORGANTE. Todo pagamento será feito EXCLUSIVAMENTE pelos meios da Plataforma BidPro Brasil; pagamento por fora da Plataforma — à OUTORGADA, a prepostos ou a terceiros — configura quebra contratual e exime a OUTORGADA da continuidade das etapas seguintes, sem prejuízo da exigibilidade dos valores pactuados.
+` : '');
   return `PROCURAÇÃO PARTICULAR
 
 OUTORGANTE: ${nome || '[NOME DO SIGNATÁRIO]'}, inscrito(a) no CPF/CNPJ nº [CPF/CNPJ DO SIGNATÁRIO], residente e domiciliado(a) em [ENDEREÇO DO SIGNATÁRIO].
@@ -157,7 +162,7 @@ ${antes}
 ${c()}. REPRESENTAÇÃO PERANTE ÓRGÃOS E INSTITUIÇÕES. A OUTORGADA poderá representar a OUTORGANTE perante todos os órgãos e instituições competentes envolvidos nesta arrematação, públicos ou privados, entre eles: o leiloeiro e o comitente vendedor; o juízo, a secretaria e o cartório judicial do processo (nos atos que não sejam privativos de advogado); cartórios de registro de imóveis, de notas, de protesto e de títulos e documentos; prefeituras e secretarias municipais e estaduais (inclusive de fazenda, para ITBI, IPTU e taxas); Receita Federal; concessionárias de água, energia e gás; condomínio e administradora; instituições financeiras, apenas para obter informações e documentos; e demais repartições necessárias. Para isso poderá requerer, retirar, protocolar e assinar requerimentos, certidões, guias, declarações e documentos; acompanhar a expedição do auto e da carta de arrematação e o respectivo registro; prestar e obter informações; agendar e acompanhar vistorias e as diligências de imissão na posse; e praticar os demais atos necessários à conclusão da arrematação e à regularização do bem em nome da OUTORGANTE.
 
 ${c()}. JURÍDICO. A OUTORGADA poderá atuar junto ao(s) advogado(s) constituído(s) pela OUTORGANTE em instrumento próprio — entregar e receber documentos, prestar e obter informações sobre o processo, acompanhar prazos, petições e decisões e coordenar as providências decorrentes — sem praticar ato privativo de advocacia, que continua a cargo do advogado constituído.
-
+${clausulaHonorarios()}
 ${c()}. VEDAÇÕES. São VEDADOS à OUTORGADA: receber ou dar quitação de valores em nome da OUTORGANTE, pagar lance, comissão ou tributos com recursos próprios em nome dela, alienar, onerar ou prometer o bem, e transferir estes poderes a terceiros estranhos à OUTORGADA sem anuência expressa da OUTORGANTE. Atos privativos de advocacia serão praticados por advogado constituído.
 
 ${c()}. FORMA E VIGÊNCIA. Procuração particular, sem registro ou reconhecimento de firma em cartório, válida pela assinatura eletrônica (MP 2.200-2/2001 e Lei 14.063/2020), vigente até a conclusão da arrematação, o registro do bem e a imissão na posse, ou até revogação expressa da OUTORGANTE. Se algum órgão exigir firma reconhecida ou instrumento público para ato específico, a OUTORGANTE se obriga a providenciá-lo em até 5 (cinco) dias úteis da solicitação.
@@ -309,11 +314,17 @@ export async function gerarMandatoImovel(sb, { imovelId, criadoPor = null }) {
     if (!im) return { ok: false, motivo: 'imóvel não encontrado' };
     const imovel = descricaoImovel(null, null, im);
     if (!imovel) return { ok: false, motivo: 'imóvel sem título — o mandato precisa dizer qual imóvel' };
+    // Honorário com valor da configuração; leitura que falhou NÃO vira mandato sem preço.
+    const rH = await sb('config_honorarios?id=eq.1&select=total_pct,honorario_minimo&limit=1');
+    if (!rH.ok) return { ok: false, motivo: `leitura dos honorários HTTP ${rH.status}` };
+    const [h] = await rH.json();
+    if (!(Number(h?.total_pct) > 0)) return { ok: false, motivo: 'config_honorarios sem total_pct — mandato NÃO gerado sem honorários' };
+    const honorarios = { pct: Number(h.total_pct), minimo: Number(h.honorario_minimo) || null };
     const rL = await sb('contratos_link', {
       method: 'POST', headers: { Prefer: 'return=representation' },
       body: JSON.stringify({
         titulo: 'Mandato para Arrematação — Procuração Particular',
-        conteudo: procuracaoArrematacao(null, imovel),
+        conteudo: procuracaoArrematacao(null, imovel, honorarios),
         tipo_contrato: 'servico', status: 'aguardando_assinatura', requer_assinatura: true,
         criado_por: criadoPor, plano_key: null, produto_tipo: 'mandato_arrematacao', produto_id: im.id,
         arremate_imovel_id: im.id, arremate_user_id: null,
