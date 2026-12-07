@@ -41759,3 +41759,12 @@ integrar) ou travado por decisão (MGL e Montenegro por convite, Emílio Matos s
 - **MARIANOLEILOES** (marianoleiloes.com.br, MG): tenant do Suporte clássico (passo "Suporte Next" do `scraper-dom.yml`,
   `SUPORTENEXT_FONTES=suporteclassico`). Seco: 29 de 29 que o site declara; 6 abertos (Varginha, Loreto/MA, Curitiba…), 23 encerrados.
 - Próximos da fila: Teza (Degrau, achar o feed — sem sitemap) e Torres Leilões (Belém/PA, site próprio, recon).
+
+## 07/12 — Teza Leilões: nada a integrar (repassa lote da WR)
+- O feed Degrau existe, mas só no domínio final: `https://www.teza.com.br/sitemap.xml`. O `tezaleiloes.com.br` redireciona a home e
+  NÃO os caminhos, e por isso a retriagem viu 404. O feed tem 1 listing, o "Simulador de Leilão". O único imóvel da home é um link
+  (formato antigo) para `wrleiloes.com.br/lote/11161`, ou seja, acervo da WR. Triagem marcada como NÃO INTEGRAR.
+- **WR Leilões zerada desde 30/11 é real, não regressão:** renderizei os 3 leilões abertos hoje (TJRR administrativo com 282
+  nobreaks e scanners; 2× TRE/RR, um carro cada). Nenhum imóvel; o coletor tira pelo card, como deve. Bate com a explicação
+  gravada em 06/12 em `fonte_regressao_explicada` (vale até 20/12).
+- Da fila de 07/12 sobra **Torres Leilões (Belém/PA)**, site próprio, que precisa de recon. Mais o Crepaldi (coletor parado desde 22/10).
