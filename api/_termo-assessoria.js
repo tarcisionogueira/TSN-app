@@ -292,6 +292,43 @@ export async function gerarTermoAssessoria(sb, { userId = null, casoId = null, a
   }
 }
 
+/**
+ * MANDATO PARA ARREMATAR um imóvel do acervo, para um cliente que AINDA NÃO TEM CONTA (07/12, dono).
+ * Mesmo texto da procuração "a realizar" (inclui ofertar lances até o teto autorizado por escrito),
+ * com o outorgante em branco: quem abrir o link se qualifica no formulário. O link nasce SEM dono
+ * (`arremate_user_id` nulo) e com `produto_tipo = 'mandato_arrematacao'`; ao preencher os dados e
+ * autorizar a LGPD, `api/mandato-cadastro.js` cria a conta Explorador, abre o caso deste imóvel e
+ * passa o documento para `arrematacao`/caso — daí em diante ele é igual à procuração gerada pela equipe.
+ * Um link = um cliente: não é idempotente de propósito. Nunca lança.
+ */
+export async function gerarMandatoImovel(sb, { imovelId, criadoPor = null }) {
+  try {
+    const rI = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(imovelId)}&select=id,titulo,endereco,cidade,estado,numero_processo,leiloeiro&limit=1`);
+    if (!rI.ok) return { ok: false, motivo: `leitura do imóvel HTTP ${rI.status}` };
+    const [im] = await rI.json();
+    if (!im) return { ok: false, motivo: 'imóvel não encontrado' };
+    const imovel = descricaoImovel(null, null, im);
+    if (!imovel) return { ok: false, motivo: 'imóvel sem título — o mandato precisa dizer qual imóvel' };
+    const rL = await sb('contratos_link', {
+      method: 'POST', headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({
+        titulo: 'Mandato para Arrematação — Procuração Particular',
+        conteudo: procuracaoArrematacao(null, imovel),
+        tipo_contrato: 'servico', status: 'aguardando_assinatura', requer_assinatura: true,
+        criado_por: criadoPor, plano_key: null, produto_tipo: 'mandato_arrematacao', produto_id: im.id,
+        arremate_imovel_id: im.id, arremate_user_id: null,
+        kyc_incluido: false, verificacao_identidade: 'nenhuma', docs_extras_exigidos: [],
+      }),
+    });
+    if (!rL.ok) return { ok: false, motivo: `criação do mandato HTTP ${rL.status}: ${(await rL.text().catch(() => '')).slice(0, 120)}` };
+    const [link] = await rL.json();
+    if (!link?.token) return { ok: false, motivo: 'mandato não voltou do banco' };
+    return { ok: true, url: `${ORIGIN()}/#/c/${link.token}`, contratoId: link.id };
+  } catch (e) {
+    return { ok: false, motivo: String(e?.message || e).slice(0, 160) };
+  }
+}
+
 /** PROCURAÇÃO PARTICULAR de uma arrematação (caso). Sem plano_key: não mexe em papel nem assinatura. Nunca lança. */
 export async function gerarProcuracao(sb, { casoId = null, arrematacaoId = null, criadoPor = null }) {
   try {

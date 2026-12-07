@@ -1,4 +1,5 @@
 /**
+ * POST /api/termo-atribuido?doc=mandato&imovel=<uuid>  → mandato p/ cliente SEM conta (07/12; ver gerarMandatoImovel)
  * POST /api/termo-atribuido?doc=termo|procuracao&caso=<uuid>|arrematacao=<uuid>|user=<uuid>&ref=2
  *      &taxa=isento|parcelado|vista|parcelado_pago|vista_pago&pago_em=AAAA-MM-DD  (ou os mesmos campos no body)
  * DOIS documentos distintos (dono, 30/09): termo = contratação da assessoria (por contratação;
@@ -13,7 +14,7 @@
 export const config = { runtime: 'edge' };
 
 import { getAuthUser, getUserRoleById, isCronAuthorized } from './_auth.js';
-import { gerarTermoAssessoria, gerarProcuracao, TAXAS_INICIAIS } from './_termo-assessoria.js';
+import { gerarTermoAssessoria, gerarProcuracao, gerarMandatoImovel, TAXAS_INICIAIS } from './_termo-assessoria.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -49,6 +50,13 @@ export default async function handler(req) {
   const casoId = uuid(q.get('caso') || body?.caso_id);
   const userId = uuid(q.get('user') || body?.user_id);
   const doc = String(q.get('doc') || body?.doc || 'termo');
+  // MANDATO para cliente SEM conta (07/12): só o imóvel; a conta e o caso nascem no preenchimento.
+  if (doc === 'mandato') {
+    const imovelId = uuid(q.get('imovel') || body?.imovel_id);
+    if (!imovelId) return json({ error: 'mandato exige imovel (uuid)' }, 400);
+    const r = await gerarMandatoImovel(sb, { imovelId, criadoPor });
+    return json(r, r.ok ? 200 : 502);
+  }
   if (doc === 'procuracao') {
     if (!arrematacaoId && !casoId) return json({ error: 'procuração exige caso ou arrematacao (uuid)' }, 400);
     const r = await gerarProcuracao(sb, { arrematacaoId, casoId, criadoPor });

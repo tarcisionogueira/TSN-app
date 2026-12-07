@@ -7,6 +7,7 @@ import { useIsMobile } from '../utils/useIsMobile';
 import { formatCpf, formatCnpj, validarCpf, validarCnpj, validarEmail } from '../utils/cnpjCep';
 import EnderecoAutocomplete from '../components/EnderecoAutocomplete';
 import { gerarContratoPDF } from '../components/ContratoPDF';
+import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
 
 // Visualizador de PDF FIT-TO-WIDTH (pdfjs, lazy): o <iframe> de PDF no iOS/Safari NÃO tem
 // visualizador — desenhava a página no tamanho natural, cortada nas laterais, e o signatário
@@ -287,6 +288,10 @@ export default function ContratoLink() {
   const [copiadoT, setCopiadoT] = useState(false); // feedback ao copiar o link da testemunha
   const [jaAssinado, setJaAssinado] = useState(false); // link reaberto/concluído → modo LEITURA (não dead-end)
   const [roster, setRoster] = useState([]); // partes do contrato + status de assinatura (via token)
+  // MANDATO PARA ARREMATAR (07/12, dono): link sem dono — ao assinar, o cliente vira Explorador e a
+  // operação (caso) do imóvel é aberta com o mandato vinculado (api/mandato-cadastro.js).
+  const ehMandato = contrato?.produto_tipo === 'mandato_arrematacao';
+  const [mandato, setMandato] = useState(null); // { casoId, contaNova, th } depois do cadastro
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const testemunhaUrl = contrato?.requer_testemunha && contrato?.testemunha_token ? `${origin}/t/${contrato.testemunha_token}` : null; // sem hash → preview rico no WhatsApp
   const conteudoRef = useRef(null);
@@ -423,6 +428,24 @@ export default function ContratoLink() {
     }
 
     setEnviando(true);
+    // MANDATO: antes de assinar, prova o e-mail (código), cria/vincula a conta Explorador e abre a
+    // operação. A assinatura só segue com o documento já amarrado ao cliente — nunca um mandato sem dono.
+    if (ehMandato && !mandato) {
+      const comprovante = await pedirComprovanteEmail(dados.email);
+      if (!comprovante) { setEnviando(false); return; }
+      try {
+        const rM = await fetch('/api/mandato-cadastro', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token, tipo_pessoa: tipoPessoa, dados, lgpd: lgpdAceite, comprovante }),
+        });
+        const oM = await rM.json().catch(() => ({}));
+        if (oM.codigo_necessario) esquecerComprovanteEmail(dados.email);
+        if (!rM.ok || !oM.ok) { alert(oM.error || 'Não foi possível criar a sua conta. Tente novamente.'); setEnviando(false); return; }
+        setMandato({ casoId: oM.casoId, contaNova: !!oM.contaNova, th: oM.th || null });
+      } catch (e) {
+        alert('Não foi possível criar a sua conta: ' + (e.message || 'falha de conexão')); setEnviando(false); return;
+      }
+    }
     // Ponto de autenticação (ZapSign): localização aproximada, best-effort. O dispositivo (user-agent)
     // e o IP são capturados no servidor. Nada disso bloqueia a assinatura.
     const geo = await capturarGeo();
@@ -605,6 +628,24 @@ export default function ContratoLink() {
         <div style={{ marginTop:24, padding:'14px 18px', background:'rgba(52,211,153,0.1)', border:'1px solid rgba(52,211,153,0.3)', borderRadius:10, fontSize:13, color:'#34d399', textAlign:'left', lineHeight:1.8 }}>
           <strong>Registrado em:</strong> {new Date().toLocaleString('pt-BR')}
         </div>
+        {mandato && (
+          <div style={{ marginTop:16, padding:'16px 18px', background:'rgba(13,99,219,0.12)', border:'1px solid rgba(96,165,250,0.4)', borderRadius:10, textAlign:'left' }}>
+            <div style={{ fontSize:13.5, fontWeight:800, color:'#bfdbfe', marginBottom:6 }}>
+              {mandato.contaNova ? 'Sua conta na BidPro Brasil foi criada' : 'Mandato vinculado à sua conta BidPro Brasil'}
+            </div>
+            <div style={{ fontSize:12.5, color:'#94a3b8', lineHeight:1.6, marginBottom:10 }}>
+              {mandato.contaNova
+                ? 'Crie a sua senha para acompanhar a operação de arrematação e ver este mandato a qualquer momento.'
+                : 'Entre com o seu e-mail e senha para acompanhar a operação de arrematação.'}
+            </div>
+            <button onClick={() => nav(mandato.contaNova && mandato.th
+                ? `/redefinir-senha?th=${encodeURIComponent(mandato.th)}&tipo=recovery`
+                : '/login')}
+              style={{ width:'100%', padding:'11px', background:'#0D63DB', color:'white', border:'none', borderRadius:8, fontWeight:800, fontSize:13.5, cursor:'pointer' }}>
+              {mandato.contaNova ? 'Criar minha senha' : 'Entrar na minha conta'}
+            </button>
+          </div>
+        )}
         {testemunhaUrl && (
           <div style={{ marginTop:16, padding:'16px 18px', background:'rgba(13,99,219,0.12)', border:'1px solid rgba(96,165,250,0.4)', borderRadius:10, textAlign:'left' }}>
             <div style={{ fontSize:13.5, fontWeight:800, color:'#bfdbfe', marginBottom:6 }}>Falta a sua testemunha assinar</div>
@@ -766,12 +807,16 @@ export default function ContratoLink() {
               <div style={{ fontSize:14, fontWeight:800, color:'white', marginBottom:16 }}>Identificação</div>
 
               <div style={{ background:'rgba(37,99,235,0.1)', border:'1px solid rgba(37,99,235,0.3)', borderRadius:10, padding:'12px 14px', marginBottom:16, fontSize:12.5, color:'#93c5fd', lineHeight:1.6 }}>
-                <strong>Aviso LGPD:</strong> Seus dados pessoais serão usados exclusivamente para a assinatura deste contrato, conforme a Lei nº 13.709/2018.
+                <strong>Aviso LGPD:</strong> {ehMandato
+                  ? 'Seus dados pessoais serão usados para a assinatura deste mandato e para criar a sua conta gratuita na BidPro Brasil, onde a operação de arrematação será acompanhada, conforme a Lei nº 13.709/2018.'
+                  : 'Seus dados pessoais serão usados exclusivamente para a assinatura deste contrato, conforme a Lei nº 13.709/2018.'}
               </div>
 
               <label style={{ display:'flex', alignItems:'flex-start', gap:10, fontSize:12.5, color:'#94a3b8', lineHeight:1.5, marginBottom:24, cursor:'pointer' }}>
                 <input type="checkbox" checked={lgpdAceite} onChange={e => setLgpdAceite(e.target.checked)} style={{ marginTop:2, flexShrink:0 }} />
-                <span>Autorizo o uso dos meus dados para a assinatura eletrônica deste contrato (LGPD art. 7º, I e V).</span>
+                <span>{ehMandato
+                  ? 'Autorizo o uso dos meus dados para a assinatura eletrônica deste mandato e para a criação da minha conta na BidPro Brasil (LGPD art. 7º, I e V).'
+                  : 'Autorizo o uso dos meus dados para a assinatura eletrônica deste contrato (LGPD art. 7º, I e V).'}</span>
               </label>
 
               {/* Sem escolher PF/PJ: a pessoa digita o DOCUMENTO e o sistema detecta sozinho —
@@ -918,6 +963,12 @@ export default function ContratoLink() {
                   Li o documento, concordo com seus termos e declaro que os documentos enviados são verídicos. Reconheço esta assinatura eletrônica como juridicamente válida nos termos da <strong style={{ color:'#cbd5e1' }}>Lei 14.063/2020</strong> e <strong style={{ color:'#cbd5e1' }}>MP 2.200-2/2001</strong>.
                 </span>
               </label>
+
+              {ehMandato && !mandato && (
+                <div style={{ marginBottom:14, padding:'12px 16px', border:'1px solid rgba(96,165,250,0.4)', borderRadius:12, background:'rgba(13,99,219,0.1)', fontSize:12.5, color:'#bfdbfe', lineHeight:1.6 }}>
+                  Ao assinar, enviamos um código ao seu e-mail para confirmá-lo e criamos a sua conta gratuita na BidPro Brasil, onde você acompanha esta operação. Se já tiver conta com esse e-mail, o mandato é vinculado a ela.
+                </div>
+              )}
 
               <button onClick={assinar} disabled={enviando || !aceite || !assinatura}
                 style={{ width:'100%', padding:'14px', background:'#059669', color:'white', border:'none', borderRadius:10, fontWeight:800, fontSize:15, cursor:'pointer', opacity:(enviando||!aceite||!assinatura)?0.5:1, display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
