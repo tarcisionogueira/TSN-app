@@ -41733,6 +41733,19 @@ Fonte `LANCECERTO`, motor fetch, grátis (semBD). Arquivos: `scripts/lib/lancece
   de advocacia ficam com advogado(s) contratado(s) pela OUTORGADA, a quem o cliente dá procuração ad judicia à parte;
   a outorgada só coordena, fornece documentos e informa. Vale para o mandato e para a procuração da equipe
   (`procuracaoArrematacao` é uma só). Link `9441e479…` atualizado (ainda sem assinatura).
+- **Advogados no êxito (mesmo dia, commit `124763a3`):** a cláusula de honorários diz que os honorários dos advogados
+  contratados pela outorgada estão compreendidos no êxito, sem custo adicional ao cliente (decisão do dono).
+
+## 07/12 — Airton (Investidor Pro): termo de assessoria ISENTO de taxa inicial
+O dono contou que o Airton do Carmo Cezar (perfil `15e91205…`, Investidor Pro) fez assessoria sem custo por ser indicação
+do Jean. No sistema não havia nada: nem `contratos_link` de assessoria, nem caso, nem pendência. O original foi assinado
+no **ZapSign em 02/06/2026** (verificação `app.zapsign.com.br/verificar/67f74536-bda3-4ec2-ac1d-17219c323e82`); o PDF não está no Gmail.
+- Decisão do dono: **novo termo isento** no sistema, com as cláusulas vigentes. Gerado por SQL espelhando
+  `termoAssessoria(precos, { taxaInicial: 'isento' })`: contrato `7199db5a-d92b-42a8-b2d5-06e6de3ad06e`,
+  `produto_tipo='assessoria'`, `produto_id='<perfil>:1'`, `arremate_user_id` = Airton, + `contratos_pendentes` (30 dias).
+- **`plano_key` NULO de propósito:** com `assessorado`, o `assinar-contrato` promoveria o role ao assinar, e o dono
+  quer que ele siga Investidor Pro. Cláusula 3.1 = isento da taxa inicial (R$ 6.000 / R$ 5.000); êxito segue 10%, mínimo R$ 7.000.
+- O texto não cita a indicação do Jean. Conferido renderizando em produção em `/#/c/<token>` (ainda sem assinatura).
 
 ## 07/12 — HC Leilões e Mariano Leilões integrados como tenants — commit `892daef5`
 Fila "o que falta integrar" de 07/12: das 391 linhas da triagem sem coletor, só 4 têm imóvel à vista (HC, Mariano, Teza, Torres/PA);
