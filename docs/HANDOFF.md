@@ -41746,6 +41746,11 @@ no **ZapSign em 02/06/2026** (verificação `app.zapsign.com.br/verificar/67f745
 - **`plano_key` NULO de propósito:** com `assessorado`, o `assinar-contrato` promoveria o role ao assinar, e o dono
   quer que ele siga Investidor Pro. Cláusula 3.1 = isento da taxa inicial (R$ 6.000 / R$ 5.000); êxito segue 10%, mínimo R$ 7.000.
 - O texto não cita a indicação do Jean. Conferido renderizando em produção em `/#/c/<token>` (ainda sem assinatura).
+- **REVISTO no mesmo dia pelo dono:** ele JÁ é assessorado (o contrato do ZapSign vale), basta habilitar, mantendo a
+  mensalidade do Pro. Feito: `role` `top2` → `assessorado` (o trigger `perfis_sincronizar_plano` espelha o `plano`);
+  termo `7199db5a` → `cancelado` e pendência → `expirado` (sem popup); `audit_logs` 724. A cobrança é a assinatura MP
+  `73959d53…` (R$ 89,90/mês, `authorized`, próxima 03/01/2027), intocada — e a escada `roleAposPagamento` não rebaixa
+  assessorado quando chega a renovação do Pro. Ficou sem o contrato dentro do sistema (só no ZapSign).
 
 ## 07/12 — HC Leilões e Mariano Leilões integrados como tenants — commit `892daef5`
 Fila "o que falta integrar" de 07/12: das 391 linhas da triagem sem coletor, só 4 têm imóvel à vista (HC, Mariano, Teza, Torres/PA);
