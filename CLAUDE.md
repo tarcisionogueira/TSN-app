@@ -502,6 +502,11 @@ e só para a fila abaixo. Antes de gastar, confira o saldo:
 
 ## ✉️ E-mail enviado à mão pela sessão (Resend MCP) = formato de CARTA (dono, 26/10)
 
+**Canal (dono, 07/12):** todo e-mail sobre leilão, arrematação ou caso de cliente (inclusive ao jurídico) sai pelo
+**BidPro** (Resend, `tarcisio@bidprobrasil.com.br`), nunca pelo Gmail Reimob, mesmo que a conversa antiga esteja lá.
+O Gmail serve só para LER o histórico; para continuar uma conversa dele, mande pelo BidPro com o mesmo assunto
+("Re: …") e os mesmos destinatários e cópias.
+
 Saudação numa linha · parágrafos curtos separados por linha em branco · fecho ("Obrigado!" / "Atenciosamente,")
 · assinatura em linhas próprias (`Tarcísio Nogueira` / `BidPro Brasil`). No `html`, um `<p>` por parágrafo (ou
 `white-space:pre-wrap`, como o `casos-acompanhamento-cron.js`); no `text`, `\n\n` entre parágrafos — é o `texto`

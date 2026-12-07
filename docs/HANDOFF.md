@@ -41777,3 +41777,11 @@ integrar) ou travado por decisão (MGL e Montenegro por convite, Emílio Matos s
 torresleiloes.com.br é site institucional Next.js (feito pela Uapé) do leiloeiro Paulo Sérgio Torres Lourenço (JUCEPA 20090777271): Início / Leilões / Quem Somos / Fale Conosco, todos âncoras da mesma página, sem catálogo nem página de lote; sitemap.xml só tem a home. O "próximo leilão" é de antiguidades e obras de arte, presencial, com catálogo sob pedido. "Imóveis" aparece só na lista genérica de especialidades. Triagem marcada conferido_0712: NÃO INTEGRAR (2 linhas). Da fila de candidatos de 07/12 sobra só o coletor parado do Crepaldi (desde 22/10).
 ### 07/12 — Crepaldi: o coletor parado não é defeito
 O CREPALDI saiu do runner de propósito em 22/10 (#288; scripts/scraper-puppeteer.mjs, religa com CREPALDI_SBID=1). Reconferido hoje na API pública da Superbid: a loja 16139 (Crepaldi) tem **0** oferta aberta; a loja E-LANCE 16396 tem 412 (a 1ª página é só veículo), e a coleta SUPERBID já traz os imóveis dela (8 ativos com leiloeiro E-LANCE). A leiloeira Amanda Crepaldi tem mais 3 lotes ativos via EDITAL_DJEN. O site próprio responde 406 ao fetch do Node (mod_security), sem impacto. Triagem atualizada (conferido_0712: NÃO RELIGAR). **A fila de leiloeiros candidatos de 07/12 está zerada**: o que resta sem coletor é decisão do dono (MGL, Montenegro, Emílio Matos, Aleiloeira, Leilance/LM) ou site com pouco/nenhum imóvel.
+
+## 07/12 — Casa do Tomba (Matheus): pedido do termo de acordo ao Enock
+- A pedido do Enock (WhatsApp), foi pedido por e-mail o **termo de acordo** com o ocupante da casa do Tomba (caso
+  `e678b17e…`, Matheus Barros, compra direta da Caixa; a compradora nos documentos é a Ana Paula; o ocupante, José Nilton).
+  A visita ao imóvel é em 08/12; a ação de imissão de posse foi protocolada em 27/11.
+- Enviado na conversa "Compra direta - Caixa", com cópia para José Roberto e Monique. **Saiu pelo Gmail Reimob por
+  engano**: o dono corrigiu que comunicação de leilão sai pelo BidPro. A regra foi para o CLAUDE.md (seção de e-mail à mão).
+- Os termos do acordo foram combinados no WhatsApp e não estão no e-mail. Pendente: a resposta do Enock com o termo.
