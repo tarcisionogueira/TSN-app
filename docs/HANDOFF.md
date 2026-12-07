@@ -41785,3 +41785,11 @@ O CREPALDI saiu do runner de propósito em 22/10 (#288; scripts/scraper-puppetee
 - Enviado na conversa "Compra direta - Caixa", com cópia para José Roberto e Monique. **Saiu pelo Gmail Reimob por
   engano**: o dono corrigiu que comunicação de leilão sai pelo BidPro. A regra foi para o CLAUDE.md (seção de e-mail à mão).
 - Os termos do acordo foram combinados no WhatsApp e não estão no e-mail. Pendente: a resposta do Enock com o termo.
+### 07/12 — Leiloeiros "de decisão do dono": reconferência (pedido do dono)
+- **MGL** (mgl.com.br + fernando/jonas/lucasleiloeiro.com.br): do IP residencial do PC, 403 da Cloudflare em tudo, inclusive sitemap (portal: "Attention Required"; os 3 sites: desafio JS "Just a moment"). O Web Unlocker já levava 403 (set/25) e o Firecrawl dá 500 desde ~30/10 — FERNANDO/JONAS/LUCAS estão com 0 ativos. Nenhuma via paga ou residencial resolve sem contornar o anti-robô; o caminho é o leiloeiro liberar (API/feed/IP), como a Montenegro fez. Imóvel MGL hoje só pelos editais (EDITAL_DJEN).
+- **Emílio Matos**: a plataforma é **BomValor** (não Superbid): nenhum dos 39 veículos está na SUPERBID nem em fonte nenhuma (conferido por id e por modelo). O site abre grátis (fetch direto, 200); falta só um coletor de veículos.
+- **Montenegro** já está integrada pela API do leiloeiro desde 11/11 (scraper-montenegro.mjs); hoje a API não tem lote aberto. A lista de "decisão do dono" a tratava como pendente: errado.
+- **A Leiloeira** (aleiloeira.leilao.br) não exige mais login: redireciona para topoleiloes.com.br, que a LEILOTECH já coleta (18 ativos). Nenhum leiloeiro da triagem exige login hoje.
+- **Leilance e LM Leilões** abrem 200 do IP residencial (403 só do banco/datacenter): mesma plataforma (/areacliente, /leilao-online), lotes por AJAX — recon pendente para coletor no runner residencial, custo zero.
+- **Rui Pinto e LEJE** seguem 403 da Cloudflare também do residencial. Daux e Via abrem, mas têm pouco imóvel.
+- **Convites (30–31/10)**: nenhuma resposta além da Montenegro. A abertura não dá mais para medir: o Resend devolve 404 para envios de 30/10 (fora da retenção), os de 31/10 não estão no mails_log, e a rota /#/leiloeiro/<token> não é registrada em ventos_atividade/isita_origem. Lição: convite futuro deve ir pelo mails_log (com resend_id) e o acesso ao link precisa de registro.
