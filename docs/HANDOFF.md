@@ -41707,3 +41707,19 @@ fica vinculado à operação dele.
   passa o documento a `produto_tipo='arrematacao'`, `produto_id=caso.id` + `contratos_pendentes`. Conta nova recebe
   `hashed_token` de recuperação e a tela final mostra "Criar minha senha".
 - Link deste lote: contrato `9441e479-ee32-4fae-8f21-b0baccb1c678` (expira 06/01/2027), gerado por SQL com o texto do gerador.
+
+## 07/12 — Coletor do Lance Certo (Caixa, TJRN, TRT) — commit `0ab075d1`
+Fonte `LANCECERTO`, motor fetch, grátis (semBD). Arquivos: `scripts/lib/lancecerto-parse.mjs`, `scripts/lib/motor/fetch-lancecerto.mjs`,
+`scripts/lib/motor/fontes/lancecerto.mjs`, `scripts/scraper-lancecerto.mjs`; teste `npm run testar:lancecerto` (33 casos, HTML real de 07/12).
+- **Transporte próprio** (a plataforma pagina por `__doPostBack`, sem link): junta as páginas do JSON `/ajaxhomeLanceCerto/<pág>/…`
+  (`Home.LeilaoPaginas`; página que não abre derruba o catálogo inteiro, de propósito) e, no leilão, abre o 1º lote e devolve ESSA
+  página — o `<select id="ContentPlaceHolder1_drpLote">` lista o leilão inteiro.
+- **Filtro de leilão:** sufixo do edital (RE, VE, VEIC, NFVEIC, PRF, PRFSU, SUC, PART, PCFER…) e texto do card (repasse, sucata,
+  veículo, motos…). Sufixo desconhecido ENTRA; a página do lote tira pela `lblCategoria` (≠ IMÓVEIS → `naoImovel`).
+- **Lote suspenso** vem sem `lblLanceinicial` e sem cidade/descrição: sai como encerrado (pelo `lblStatus`), não como ilegível.
+- Caixa: sem avaliação na página (`valor_avaliacao = 0`), extrajudicial. TJRN/TRT: judicial, com `lblAvaliacao`, processo, partes e ocupação.
+- **Seco (07/12):** 1.117 lotes enumerados — 060127CX 579, 070127CX 506, TJRN 2, **150327TRT 30 (leilão novo, não estava no recon)**,
+  120127CX ainda sem lote. 80 lidos: 75 prontos, 5 suspensos, 0 ilegíveis, foto e descrição 100%, ~1 min por 80 lotes.
+- **No workflow** `scraper-dom.yml` (passo "Lance Certo", chave `lancecerto`), `LANCECERTO_MAX_LOTES` 250 por rodada (~4 min) e
+  `maxRefresh` 120: o acervo enche em ~5 rodadas. Gêmeos com a CEF ficam com `reconciliar_gemeos_leiloeiro_cef`.
+- A primeira rodada gravando vale conferir: `select count(*), count(*) filter (where ativo) from imoveis_leilao where fonte='LANCECERTO';`
