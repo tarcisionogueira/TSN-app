@@ -794,12 +794,12 @@ jobs:
             libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 \
             libpango-1.0-0 libcairo2 libatspi2.0-0 libgtk-3-0
 
-      - name: Veículos (Globo, JE, Klöckner, Simon, Nakakogue, Suporte v2, VIX, LanceVIP, Portal dos Leilões)
+      - name: Veículos (Globo, JE, Klöckner, Simon, Nakakogue, Suporte v2, VIX, LanceVIP, Portal dos Leilões, Emílio Matos)
         if: ${{ env.RODA_TUDO == 'true' || contains(github.event.inputs.fontes, 'veiculos') }}
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          VEIC_FONTES: globo,jeleiloes,kleiloes,simon,nakakogue,suportev2,vixleiloes,lancevip,portaldosleiloes,suportelei,suedpeter
+          VEIC_FONTES: globo,jeleiloes,kleiloes,simon,nakakogue,suportev2,vixleiloes,lancevip,portaldosleiloes,suportelei,suedpeter,emiliomatos
           VEIC_DRYRUN: ${{ env.DRYRUN_PADRAO }}
           VEIC_MAX_LOTES: '80'
         run: node scripts/scraper-veiculos-motor.mjs

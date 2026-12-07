@@ -57,7 +57,7 @@ export function marcaModeloAno(titulo) {
     const m = corpo.trim().match(/^(\S+)\s+(.+)$/);
     if (m && RE_MARCA.test(m[1])) { marcaBruta = m[1]; resto = [m[2]]; }
   }
-  const marca = resto.length ? marcaBruta.trim().toUpperCase().replace(/^M\.?\s*BENZ$/, 'MERCEDES-BENZ') : null;
+  const marca = resto.length ? marcaBruta.trim().toUpperCase().replace(/^M\.?\s*BENZ$/, 'MERCEDES-BENZ') : null; // "Mercedes-Benz" inteiro também é marca (07/12, Emílio Matos)
   const modelo = (resto.length ? resto.join('/') : corpo).trim().replace(/[,.;]+$/, '') || null;
   return {
     marca, modelo: modelo ? modelo.slice(0, 80) : null,
@@ -65,7 +65,7 @@ export function marcaModeloAno(titulo) {
   };
 }
 
-export const RE_MARCA = /^(honda|yamaha|fiat|ford|volkswagen|vw|chevrolet|gm|renault|toyota|hyundai|nissan|peugeot|citroen|jeep|mitsubishi|suzuki|kawasaki|bmw|iveco|scania|volvo|mercedes|m\.?benz|kia|chery|jac|audi|land|dafra|shineray|haojue|agrale|marcopolo|mpolo|chrysler|dodge|porsche|jaguar|subaru|byd|gwm|troller|lifan|caoa|lexus|harley|triumph|ducati|ktm|bajaj|volare|jinbei|foton)$/i;
+export const RE_MARCA = /^(honda|yamaha|fiat|ford|volkswagen|vw|chevrolet|gm|renault|toyota|hyundai|nissan|peugeot|citroen|jeep|mitsubishi|suzuki|kawasaki|bmw|iveco|scania|volvo|mercedes(?:-benz)?|m\.?benz|kia|chery|jac|audi|land|dafra|shineray|haojue|agrale|marcopolo|mpolo|chrysler|dodge|porsche|jaguar|subaru|byd|gwm|troller|lifan|caoa|lexus|harley|triumph|ducati|ktm|bajaj|volare|jinbei|foton)$/i;
 
 const dataISO = v => (v && !isNaN(new Date(v)) ? new Date(v).toISOString() : null);
 

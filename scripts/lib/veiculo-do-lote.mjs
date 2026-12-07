@@ -17,7 +17,9 @@ import { classificarPatio } from './patio-veiculo.mjs';
 import { tipoVeiculo, marcaModeloAno, RE_MARCA } from './nordeste-veiculo.mjs';
 
 // É veículo? Palavra de tipo, documento de veículo, ou "MARCA modelo" de marca conhecida no começo.
-const RE_PALAVRA_VEICULO = /\b(ve[íi]culo|autom[óo]vel|carro|motocicleta|motoneta|ciclomotor|moto|caminh[ãa]o|caminhonete|camioneta|[ôo]nibus|micro-?[ôo]nibus|utilit[áa]rio|furg[ãa]o|reboque|semi-?reboque|carreta|placa\s*:?\s*[a-z]{3}-?\d|chassi|renavam)\b/i;
+// 07/12 (Emílio Matos): o `\b` da frente nunca casa antes de letra acentuada — "Ônibus Mercedes-Benz…" no começo do
+// título não era reconhecido e 9 ônibus saíam "não é veículo inteiro". Fronteira explícita que conhece À-ÿ. + kombi.
+const RE_PALAVRA_VEICULO = /(?<![\wÀ-ÿ])(ve[íi]culo|autom[óo]vel|carro|motocicleta|motoneta|ciclomotor|moto|caminh[ãa]o|caminhonete|camioneta|[ôo]nibus|micro-?[ôo]nibus|utilit[áa]rio|furg[ãa]o|reboque|semi-?reboque|carreta|kombi|placa\s*:?\s*[a-z]{3}-?\d|chassi|renavam)\b/i;
 // Não é veículo inteiro (fica fora mesmo com marca no título).
 // "para veículo" (28/11, ANANDALEILOES "10 portas para veículo automóvel Volkswagen"): é peça, não o veículo.
 const RE_NAO_VEICULO = /\b(sucata|(?:portas?|rodas?|pneus?|bancos?|motor|pe[çc]as?)\s+(?:para|de)\s+ve[íi]culos?|carreta\s+(?:agr[íi]cola|graneleira)|carca[çc]a|pe[çc]as?\s+(avulsas|usadas|diversas)|lote\s+de\s+pe[çc]as|trator|colheitadeira|empilhadeira|retroescavadeira|escavadeira|motoniveladora|p[áa]\s+carregadeira|m[áa]quina|equipamento|implemento|embarca[çc][ãa]o|barco|lancha|jet-?ski|aeronave|avi[ãa]o|helic[óo]ptero|bicicleta|patinete|gerador|compressor|buffet|self[\s-]?service)\b/i; // buffet/self service: 05/11, Destak "Carro Buffet Self Service" (equipamento de comida, não veículo)

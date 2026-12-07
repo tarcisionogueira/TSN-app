@@ -185,7 +185,9 @@ export function montarRow(url, det, tenant = null) {
   const va = det.valor_avaliacao || 0, vm = det.valor_minimo || 0;
   const id = idDaUrl(url);
   const fonte = tenant?.fonte || FONTE;
-  const leiloeiro = tenant?.leiloeiro || LEILOEIRO;
+  // `det.leiloeiro` (07/12): lote de EVENTO EM REDE BomValor exibido no site do Emílio é conduzido por OUTRO leiloeiro
+  // (o edital diz quem). Só o coletor de veículos preenche; sem ele, vale o do tenant, como sempre.
+  const leiloeiro = det.leiloeiro || tenant?.leiloeiro || LEILOEIRO;
   // O id tem de carregar o tenant quando vários dividem a mesma `fonte` — ver `idFonte` no
   // runner. Sem isso o lote 100 de um sobrescreveria o lote 100 do outro, sem erro nenhum.
   const fonteId = tenant?.chaveTenant

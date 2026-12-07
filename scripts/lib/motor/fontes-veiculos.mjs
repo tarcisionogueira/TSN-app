@@ -27,5 +27,7 @@ import kleiloes from './fontes/kleiloes.mjs';
 // 06/12 (#590): os 95 tenants da plataforma LeilãoPro (Leffa, Renovar, Fernanda…) — o coletor de imóveis só lia
 // /leilao/lotes/imoveis; 53 deles vendem veículo e nenhum entrava.
 import leilaopro from './fontes/leilaopro.mjs';
+// 07/12: Emílio Matos (plataforma BomValor) — 39 veículos que nenhuma fonte trazia; de graça, fetch direto.
+import emiliomatos from './fontes/emiliomatos.mjs';
 
-export const FONTES_VEICULOS = [freitas, globo, leilaobrasil, mgl, jeleiloes, kleiloes, simon, nakakogue, ares, suportev2, vixleiloes, lancevip, portaldosleiloes, leilaoeletronico, suportelei, suedpeter, leilaopro];
+export const FONTES_VEICULOS = [freitas, globo, leilaobrasil, mgl, jeleiloes, kleiloes, simon, nakakogue, ares, suportev2, vixleiloes, lancevip, portaldosleiloes, leilaoeletronico, suportelei, suedpeter, leilaopro, emiliomatos];

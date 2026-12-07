@@ -23,6 +23,9 @@ ok(!ehVeiculoInteiro('SUCATA VEICULAR FIAT UNO'), 'sucata fica fora');
 ok(!ehVeiculoInteiro('Trator Massey Ferguson 275'), 'trator fica fora');
 ok(!ehVeiculoInteiro('Apartamento em Santos/SP com vaga de garagem'), 'imóvel fica fora');
 ok(ehVeiculoInteiro('Caminhão Mercedes-Benz 710'), 'caminhão entra');
+// 07/12 (Emílio Matos): `\b` não casa antes de letra acentuada — "Ônibus…" no começo do título saía recusado.
+ok(ehVeiculoInteiro('Ônibus Mercedes-Benz Induscar Apache A 2003'), 'ônibus com acento no começo entra');
+ok(ehVeiculoInteiro('Kombi Volkswagen'), 'kombi entra');
 // 28/11, ANANDALEILOES: imóveis gravados como "carro" (a ficha cita "veículo" no menu) e peça como veículo.
 for (const t of ['Apto c/ 02 qtos | B. Granja de Freitas, Belo Horizonte/MG', 'Cobertura Duplex c/ 04 qtos (01 suíte) e 03 vagas |B. Sion, Belo Horizonte/MG',
   'Casa de 2 pav c/ 268m², 04 qtos, 03 banheiros e garagem | B. Saúde, Pouso Alegre/MG', 'Lote c/ 420m² | Jaboticatubas/MG',

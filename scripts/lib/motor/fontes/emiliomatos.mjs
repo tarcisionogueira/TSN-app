@@ -96,8 +96,52 @@ function extrairEventosDeImoveis(html, base = BASE) {
   return eventos;
 }
 
+// ── VEÍCULOS (07/12, pedido do dono) ──────────────────────────────────────────────────────────
+// A plataforma é a BomValor (não a Superbid): nenhum dos 39 veículos do site estava na SUPERBID nem em fonte nenhuma
+// (conferido por id e por modelo). Mesmo caminho dos imóveis, de graça (fetch direto, 200): home → eventos que NÃO
+// são de imóveis → lotes em `/emilio-matos-rocha/veiculos/<tipo>/<slug>-<ID>`. Os eventos misturam máquina,
+// eletrônico e sucata industrial com veículo; só a URL `/veiculos/` entra (máquinas ficam de fora já na enumeração).
+const PREFIXO_VEICULO = '/emilio-matos-rocha/veiculos/';
+function extrairVeiculosDoLeiloeiro(html, base = BASE) {
+  const urls = new Map();
+  for (const m of String(html).matchAll(/href=["']((?:https?:\/\/[^/"']+)?\/emilio-matos-rocha\/veiculos\/[^"'?#]+?-(\d{4,}))["']/gi)) {
+    try { urls.set(m[2], new URL(m[1], base).href); } catch { /* href malformado: ignora */ }
+  }
+  return urls;
+}
+function extrairEventosNaoImoveis(html, base = BASE) {
+  const eventos = new Map();
+  for (const m of String(html).matchAll(/href=["']((?:https?:\/\/[^/"']+)?\/([a-z0-9-]+)-(\d{5,}))["']/gi)) {
+    if (/\/emilio-matos-rocha\//.test(m[1]) || /imoveis|imovel/.test(m[2])) continue; // lote, ou evento de imóvel
+    try { eventos.set(m[3], new URL(m[1], base).href); } catch { /* href malformado: ignora */ }
+  }
+  return eventos;
+}
+
+// Os eventos de veículo da home são "Evento em rede" da BomValor (Prefeitura de Caiuá, Suzano, Bomvalor Corporativo),
+// conduzidos por OUTRO leiloeiro — medido em 07/12: Felipe Nunes Gomes Teixeira Bignardi e Cintia Regina Martins Roma.
+// Carimbar "Emílio Matos" neles repetiria o defeito de 29/08 (lote de outro leiloeiro com o nome dele). O edital do lote
+// diz quem conduz; sem essa frase, fica o do site.
+export function leiloeiroDoEdital(html) {
+  const txt = String(html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+  const m = txt.match(/conduzido\s+pel[oa]\s+Leiloeir[oa]\s+Oficial\s+(?:Sr[a]?\.?\s+|Dr[a]?\.?\s+)?([A-ZÀ-Ý][A-ZÀ-Ý'.\s]{4,80}?)\s*,/);
+  if (!m) return null;
+  return m[1].trim().toLowerCase().replace(/(^|\s)([a-zà-ý])/g, (_, s, c) => s + c.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, (w) => w.toLowerCase());
+}
+function parseDetalheVeiculo(html, url) {
+  const det = parseDetalhe(html, url);
+  const quem = leiloeiroDoEdital(html);
+  return det && quem ? { ...det, leiloeiro: quem } : det;
+}
+
 export default {
   chave: 'emiliomatos',
+  veiculos: {
+    catalogo: '/', maxPages: 1, maxPagesEvento: 8, listaCompleta: true,
+    extrairUrlsDeEvento: extrairEventosNaoImoveis, extrairUrlsDeLote: extrairVeiculosDoLeiloeiro,
+    urlCandidata: (u) => u.includes(PREFIXO_VEICULO),
+    parseDetalhe: parseDetalheVeiculo,
+  },
   // Firecrawl (18/10): o preço ("Próxima Oferta") só foi medido na página MONTADA; o site fica atrás de Cloudflare.
   // ~45 créditos/semana (home + 2 eventos + ~42 lotes) no scraper-firecrawl-semanal.yml.
   // 09/11: SAI DO FIRECRAWL. Medido pelo banco (pg_net): home, eventos e lote abrem 200 sem Cloudflare, e o lote traz
