@@ -1,0 +1,919 @@
+
+
+
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/images/leilaovip/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/leilaovip/favicon.png">
+    <title>Leil&#xE3;o VIP - &#xC1;REA RURAL DENOMINADO CHAPADA DAS COVAS EM S&#xC3;O JO&#xC3;O DO PIAU&#xCD;/PI</title>
+    
+<link rel="stylesheet" href="/lib/bootstrap-5.1.3/dist/css/bootstrap.min.css" />
+<link rel="stylesheet" href="/lib/fontawesome/css/all.min.css" />
+<link href="/lib/datatables/dataTables.bootstrap4.min.css" rel="stylesheet">
+<style type="text/css">@font-face {font-family:'Poppins';font-style:normal;font-weight:100;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/100/normal.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:100;src:url(/cf-fonts/s/poppins/5.2.7/latin/100/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:100;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/100/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:200;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/200/normal.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:200;src:url(/cf-fonts/s/poppins/5.2.7/latin/200/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:200;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/200/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:300;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/300/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:300;src:url(/cf-fonts/s/poppins/5.2.7/latin/300/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:300;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/300/normal.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:400;src:url(/cf-fonts/s/poppins/5.2.7/latin/400/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:400;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/400/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:400;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/400/normal.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:500;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/500/normal.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:500;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/500/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:500;src:url(/cf-fonts/s/poppins/5.2.7/latin/500/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:600;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/600/normal.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:600;src:url(/cf-fonts/s/poppins/5.2.7/latin/600/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:600;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/600/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:700;src:url(/cf-fonts/s/poppins/5.2.7/latin/700/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:700;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/700/normal.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:700;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/700/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:800;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/800/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:800;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/800/normal.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:800;src:url(/cf-fonts/s/poppins/5.2.7/latin/800/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:900;src:url(/cf-fonts/s/poppins/5.2.7/latin/900/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:900;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/900/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:normal;font-weight:900;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/900/normal.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:100;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/100/italic.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:100;src:url(/cf-fonts/s/poppins/5.2.7/latin/100/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:100;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/100/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:200;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/200/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:200;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/200/italic.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:200;src:url(/cf-fonts/s/poppins/5.2.7/latin/200/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:300;src:url(/cf-fonts/s/poppins/5.2.7/latin/300/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:300;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/300/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:300;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/300/italic.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:400;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/400/italic.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:400;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/400/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:400;src:url(/cf-fonts/s/poppins/5.2.7/latin/400/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:500;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/500/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:500;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/500/italic.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:500;src:url(/cf-fonts/s/poppins/5.2.7/latin/500/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:600;src:url(/cf-fonts/s/poppins/5.2.7/latin/600/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:600;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/600/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:600;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/600/italic.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:700;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/700/italic.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:700;src:url(/cf-fonts/s/poppins/5.2.7/latin/700/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:700;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/700/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:800;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/800/italic.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:800;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/800/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:800;src:url(/cf-fonts/s/poppins/5.2.7/latin/800/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:900;src:url(/cf-fonts/s/poppins/5.2.7/devanagari/900/italic.woff2);unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+20F0,U+25CC,U+A830-A839,U+A8E0-A8FF,U+11B00-11B09;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:900;src:url(/cf-fonts/s/poppins/5.2.7/latin-ext/900/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Poppins';font-style:italic;font-weight:900;src:url(/cf-fonts/s/poppins/5.2.7/latin/900/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}</style>
+<style type="text/css">@font-face {font-family:'Quicksand';font-style:normal;font-weight:300 700;src:url(/cf-fonts/v/quicksand/5.2.10/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Quicksand';font-style:normal;font-weight:300 700;src:url(/cf-fonts/v/quicksand/5.2.10/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Quicksand';font-style:normal;font-weight:300 700;src:url(/cf-fonts/v/quicksand/5.2.10/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}</style>
+<style type="text/css">@font-face {font-family:'Comfortaa';font-style:normal;font-weight:300 700;src:url(/cf-fonts/v/comfortaa/5.2.8/greek/wght/normal.woff2);unicode-range:U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF;font-display:swap;}@font-face {font-family:'Comfortaa';font-style:normal;font-weight:300 700;src:url(/cf-fonts/v/comfortaa/5.2.8/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Comfortaa';font-style:normal;font-weight:300 700;src:url(/cf-fonts/v/comfortaa/5.2.8/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Comfortaa';font-style:normal;font-weight:300 700;src:url(/cf-fonts/v/comfortaa/5.2.8/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Comfortaa';font-style:normal;font-weight:300 700;src:url(/cf-fonts/v/comfortaa/5.2.8/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Comfortaa';font-style:normal;font-weight:300 700;src:url(/cf-fonts/v/comfortaa/5.2.8/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}</style>
+<style type="text/css">@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:100;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/100/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:100;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/100/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:100;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/100/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:200;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/200/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:200;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/200/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:200;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/200/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:300;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/300/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:300;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/300/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:300;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/300/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:400;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/400/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:400;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/400/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:400;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/400/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:500;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/500/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:500;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/500/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:500;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/500/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:600;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/600/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:600;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/600/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:600;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/600/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:700;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/700/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:700;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/700/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:700;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/700/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:800;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/800/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:800;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/800/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:800;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/800/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:900;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/900/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:900;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/900/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:normal;font-weight:900;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/900/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:100;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/100/italic.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:100;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/100/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:100;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/100/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:200;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/200/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:200;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/200/italic.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:200;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/200/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:300;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/300/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:300;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/300/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:300;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/300/italic.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:400;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/400/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:400;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/400/italic.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:400;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/400/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:500;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/500/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:500;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/500/italic.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:500;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/500/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:600;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/600/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:600;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/600/italic.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:600;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/600/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:700;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/700/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:700;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/700/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:700;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/700/italic.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:800;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/800/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:800;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/800/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:800;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/800/italic.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:900;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin-ext/900/italic.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:900;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/vietnamese/900/italic.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Be Vietnam Pro';font-style:italic;font-weight:900;src:url(/cf-fonts/s/be-vietnam-pro/5.2.8/latin/900/italic.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}</style>
+
+
+
+    <link rel="stylesheet" href="/css/leilaovip.min.css?v=6a_-pHMgbquldIcTwsvRtrm_oGycd4ShE0jyh2tbQSI" />
+
+    
+    <link rel="stylesheet" href="/lib/animate/animate.min.css" />
+    <link rel="stylesheet" href="/lib/flatpickr/flatpickr.min.css" />
+        <!-- Open Graph Meta Tags -->
+        <meta name="og:site_name" content="Leilão VIP - Leilão de Imóveis">
+        <meta name="og:type" content="website">
+        <meta name="og:title" content="&#xC1;REA RURAL DENOMINADO CHAPADA DAS COVAS EM S&#xC3;O JO&#xC3;O DO PIAU&#xCD;/PI">
+        <meta name="og:description" content="&#xC1;REA RURAL DENOMINADO CHAPADA DAS COVAS EM S&#xC3;O JO&#xC3;O DO PIAU&#xCD;/PI">
+        <meta name="og:image" content="https://armazupleilaovipprd.blob.core.windows.net/uploads/a2ddd761-94d4-4a47-ae5a-5cb5fce1d0b0.jpg">
+        <meta name="og:image:type" content="image/jpeg">
+        <meta name="og:locale" content="pt_BR">
+        <meta name="og:url" content="https://www.leilaovip.com.br/evento/anuncio/area-rural-com-20260ha-zona-rural-23820">
+        <!-- Twitter Meta Tags -->
+        <meta name="twitter:site" content="Leilão VIP - Leilão de Imóveis">
+        <meta name="twitter:title" content="&#xC1;REA RURAL DENOMINADO CHAPADA DAS COVAS EM S&#xC3;O JO&#xC3;O DO PIAU&#xCD;/PI">
+        <meta name="twitter:description" content="&#xC1;REA RURAL DENOMINADO CHAPADA DAS COVAS EM S&#xC3;O JO&#xC3;O DO PIAU&#xCD;/PI">
+        <meta name="twitter:image" content="https://armazupleilaovipprd.blob.core.windows.net/uploads/a2ddd761-94d4-4a47-ae5a-5cb5fce1d0b0.jpg">
+        <meta name="twitter:card" content="summary_large_image">
+
+    
+    <script src="/analytics?param=09%2F06%2F2026%2000%3A00%3A00&amp;handler=ObterScriptGoogleAnalyticsHead" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+
+    <script src="/analytics?handler=ObterScriptApplicationInsightsHead" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+
+</head>
+<body class="">
+    
+
+
+<style>
+    /* Controla o tamanho do balão de conversa independentemente das animações do chat */
+    #megasac-info, .megasac-info {
+        transform: scale(0.5) !important;
+        transform-origin: right center !important;
+margin-right: -5px !important;
+    }
+
+#megasac-button, .megasac-button {
+        transform: scale(0.8) !important;
+    }
+</style>
+<script type="b83249be14ab5bcfdb5e2813-application/javascript" src="https://api.tallos.com.br/megasac-api/widget/671924eb0b6ef63a16eb54d9--1.min.js"></script>
+
+    <div class="top-bar bg-primary-gradient">
+    </div>
+    
+    <header class="sticky-top">        
+        
+        <nav class="main-nav navbar navbar-dark navbar-expand-xl">
+            <div class="container-fluid">
+                <a class="navbar-brand" href="/">                    
+                    <img src="/images/leilaovip/logo-leilaovip-vipleiloes.png" alt="Leil&#xE3;o VIP">
+                </a>
+
+                    <a class="nav-link btn-login d-xl-none" app-link="Action" href="/conta/entrar"><i class="fa-regular fa-user fa-fw"></i> Entrar | Cadastrar</a>
+                
+                <div class="navbar-collapse collapse justify-content-end" id="navbarToggler">
+                    <div class="navbar-nav">
+                        
+
+
+
+<div class="mn-center">
+    <a class="nav-link" href="/quemsomos">Quem Somos</a>
+    <a class="nav-link" href="/comocomprar">Como Comprar?</a>
+    <a class="nav-link" href="/agenda"> Agenda</a>
+    <a class="nav-link" href="/servicos">Serviços</a>
+    <a class="nav-link" href="/querovender">Quero Vender</a>
+    <a class="nav-link" href="/nosindique">Nos Indique</a>
+    <a class="nav-link" href="https://blog.vipleiloes.com.br/" target="_blank">Blog</a>
+    <a class="nav-link" href="/faleconosco">Fale Conosco</a>
+    <a class="nav-link" href="https://vipleiloes.gupy.io/" target="_blank">Trabalhe Conosco</a>
+
+</div>
+
+    <a class="nav-link btn-login" app-link="Action" href="/conta/entrar"><i class="fa-regular fa-user fa-fw"></i> Entrar | Cadastrar</a>
+
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <div class="menu-resp">
+            <button class="navbar-toggler simplenav-toggler" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasNav">
+                <i class="fa-solid fa-chevron-down"></i> O que você procura?
+            </button>
+            <button class="navbar-toggler" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasNavbar">
+                <i class="fa-solid fa-bars"></i> Menu Principal
+            </button>            
+        </div>
+
+        <div class="main-offcanvas offcanvas offcanvas-top" id="offcanvasNavbar">
+            <div class="offcanvas-body">
+                <button type="button" class="btn-close text-reset float-end" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+                <div class="navbar-nav">
+                    
+
+
+
+<div class="mn-center">
+    <a class="nav-link" href="/quemsomos">Quem Somos</a>
+    <a class="nav-link" href="/comocomprar">Como Comprar?</a>
+    <a class="nav-link" href="/agenda"><i class="fa-solid fa-calendar fa-fw"></i> Agenda</a>
+    <a class="nav-link" href="/servicos">Serviços</a>
+    <a class="nav-link" href="/querovender">Quero Vender</a>
+    <a class="nav-link" href="/nosindique">Nos Indique</a>
+    <a class="nav-link" href="https://blog.vipleiloes.com.br/" target="_blank">Blog</a>
+    <a class="nav-link" href="/faleconosco">Fale Conosco</a>
+    <a class="nav-link" href="https://vipleiloes.gupy.io/" target="_blank">Trabalhe Conosco</a>
+
+</div>
+
+    <a class="nav-link btn-login" app-link="Action" href="/conta/entrar"><i class="fa-regular fa-user fa-fw"></i> Entrar | Cadastrar</a>
+
+                </div>
+            </div>
+        </div>
+
+        <div class="main-offcanvas offcanvas offcanvas-top" id="offcanvasNav">
+            <div class="offcanvas-body">
+                <button type="button" class="btn-close text-reset float-end" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+                <div class="navbar-nav">
+                    <div class="mn-center">                        
+                        <a class="nav-link text-capitalize" href="/agenda?segmento=Im%C3%B3veis">Imóveis</a>
+                        <a class="nav-link text-capitalize" href="/agenda">Materiais, Veículos e Diversos</a>
+                        <a class="nav-link text-capitalize" href="/agenda">Remanescentes</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+
+
+    </header>
+
+    <main role="main">
+        
+
+
+
+
+
+
+<input type="hidden" id="forcaAtualizacao" data-bind-forca-atualizacao/>
+
+<div id="_parametros">
+    <input type="hidden" id="ajaxTimeout" value="5000"/>
+    <input type="hidden" id="urlAtualizar" value="/evento/atualizacao?anuncioId=@anuncioId"/>
+    <input type="hidden" id="urlRegistrarOferta" value="/evento/registraroferta"/>
+    <input type="hidden" id="urlRegistrarCompreJa" value="/evento/registrarcompreja"/>
+    <input type="hidden" id="urlRegistrarOfertaValor" value="/evento/registrarofertavalor"/>
+    <input type="hidden" id="urlRegistrarPropostaTexto" value="/evento/registrarpropostatexto"/>
+    <input type="hidden" id="urlCadastrarOfertaAutomatica" value="/evento/cadastrarofertaautomatica"/>
+    <input type="hidden" id="urlCancelarOfertaAutomatica" value="/evento/cancelarofertaautomatica"/>
+    <input type="hidden" id="urlUsuarioOnline" value="/evento/atualizacao?handler=usuarioOnlineV2"/>
+    <input type="hidden" id="urlDisputa" value="/evento/disputa/87246"/>
+    <input type="hidden" id="estaNaPaginaDisputa" value="false"/>
+    <input type="hidden" id="anuncioId" value="481979f7-3422-476d-99fa-b504013ae55a"/>
+    <input type="hidden" id="eventoId" value="06662097-cbb4-429a-b7b8-b504013a5faf"/>
+    <input type="hidden" id="moedaVisivel" value="R$" />
+    <input type="hidden" id="tempoBloqueioAposOferta" value="3000"/>
+    <input type="hidden" id="tipoVisualizacao" value="EletronicoUnico" />
+    <input type="hidden" id="bloqueiaDurateIntervalo" value="false"/>
+    <input type="hidden" id="permiteOfertaAutomatica" value="true"/>
+    <input type="hidden" id="permiteCompreJaDuranteDisputa" value="false" />
+    <input type="hidden" id="opcaoDisputa" value="ComDisputaSimultanea" />
+    <input type="hidden" id="pessoaApelido"/>
+    <input type="hidden" id="pessoaId"/>
+    <input type="hidden" id="tipoEvento" value="Automatico"/>
+    <input type="hidden" id="tempoBloqueioAntesDisputa" value="0"/>
+    <input type="hidden" id="confirmacaoLanceAntesDisputa" value="true" />
+    <input type="hidden" id="confirmacaoLanceDuranteDisputa" value="false" />
+    <input type="hidden" id="possuiTrava" value="false" />
+    <input type="hidden" id="travaMensagem" value="" />
+</div>
+
+<form method="post" id="_formEvento" enctype="multipart/form-data" autocomplete="off" novalidate onkeydown="if (!window.__cfRLUnblockHandlers) return false; return event.key != 'Enter';" data-cf-modified-b83249be14ab5bcfdb5e2813-="">
+    <div class="d-none" id="atualizarDisputa" data-ajax-method="get" data-ajax-validate="false" data-ajax-showError="false"
+        data-ajax-url="/evento/atualizardisputa/87246"></div>
+    
+
+<input type="hidden" data-app-dl-analytics-regulamento value='{
+       "event" : "aceite_termos",
+       "item_name" :"&#xC1;rea Rural com 202,60ha - Zona Rural",
+       "item_category" : "Im&#xF3;vel Rural",
+       "codigo_lote" : "960928",
+       "codigo_leilao" : "82760",
+       "codigo_estoque" : "1171863",
+       "lote" : "1",
+       "ao_vivo" : "N&#xC3;O",
+       "data_inicio" : "11/12/2026 13:00:00 &#x2B;00:00",
+       "data_encerramento": ""
+ }' />
+
+<input type="hidden" data-app-dl-analytics value='{
+       "event" : "visualizar_produto",
+       "item_name" :"&#xC1;rea Rural com 202,60ha - Zona Rural",
+       "item_category" : "Im&#xF3;vel Rural",
+       "codigo_lote" : "960928",
+       "codigo_leilao" : "82760",
+       "codigo_estoque" : "1171863",
+       "lote" : "1",
+       "data_inicio" : "11/12/2026 13:00:00 &#x2B;00:00",
+       "data_encerramento": ""
+ }' />
+
+
+<input type="hidden" data-app-dl-analytics-lance value='{
+       "event" : "dar_lance",
+       "item_name" :"&#xC1;rea Rural com 202,60ha - Zona Rural",
+       "item_category" : "Im&#xF3;vel Rural",
+       "codigo_lote" : "960928",
+       "codigo_leilao" : "82760",
+       "codigo_estoque" : "1171863",
+       "lote" : "1",
+       "data_inicio" : "11/12/2026 13:00:00 &#x2B;00:00",
+       "data_encerramento": ""
+ }' />
+
+<div id="anuncioUpdate" data-ajax-update="#anuncioUpdate" class="anuncio-View">
+    <input type="hidden" id="_segundosFinais" value="30" />
+    <input type="hidden" data-bind-regulamentoAceito id="_regulamentoAceito" value="false" />
+    <input type="hidden" data-bind-documentacaoAprovada id="_documentacaoAprovada" value="false" />
+
+    <div class="anuncio-head">
+        <div class="container-fluid">
+            <div class="feature-box">
+                <div class="an-inheader">
+                    <div class="an-lefthd">
+                        <nav aria-label="breadcrumb" class="pe-3 pt-3">
+                            <ol class="breadcrumb">
+                                <li class="breadcrumb-item"><a href="/">Home</a></li>
+                                <li class="breadcrumb-item">
+                                    <a href="/evento/detalhes/87246">
+                                        Leil&#xE3;o 87246
+                                    </a>
+                                </li>
+                                <li class="breadcrumb-item active" aria-current="page">Lote 1</li>
+                            </ol>
+                        </nav>
+                        <div class="an-nav">
+                            
+                            <a class="btn btn-primary btn-sm disabled"><i class="fa-solid fa-chevron-left"></i></a>
+
+                            <select class="form-select form-select-sm d-inline-block mx-1" data-location-url="/evento/anuncio/uriparam"><option value="">ir para...</option>
+<option selected="selected" value="area-rural-com-20260ha-zona-rural-23820">1</option>
+</select>
+
+                            
+                            <a class="btn btn-primary btn-sm disabled"><i class="fa-solid fa-chevron-right"></i></a>
+                        </div>
+                        <div class="an-favorite">
+                            <a class="btn crd-fav border-0" onclick="if (!window.__cfRLUnblockHandlers) return false; favoritar(this, '481979f7-3422-476d-99fa-b504013ae55a', 1)" data-isfavorito="false" data-cf-modified-b83249be14ab5bcfdb5e2813-="">
+                                <i class='fa-regular fa-heart'></i>
+                            </a>
+                        </div>
+                    </div>
+                    <div class="an-righthd">
+                        <span class="an-info">
+                            <i class="fa-solid fa-hashtag"></i>
+                            Leil&#xE3;o: <span>87246</span>
+                        </span>
+                        <span class="an-info">
+                            <i class="fa-regular fa-eye"></i>
+                            Visitas: <span>2011</span>
+                        </span>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>    
+
+
+        <div data-bind-eventoEmDisputa data-animacao-disputaEncerrando
+        class="d-none box box-highlight text-center mb-2 fs-3 fw-bold">
+            <span class="text-uppercase text-nowrap">Leil&#xE3;o ao vivo</span>
+            <span>
+                <span class="text-uppercase text-nowrap">Finalizando Em: </span>
+                <span data-bind-temporizadorDisputa class="d-none text-nowrap">
+                    <span data-bind-totalSegundosNaDisputa data-app-temporizador="351100" data-animacao-temporizadorDisputa
+                          data-app-temporizador-textoAoTerminar="HOMOLOGANDO">
+                        4 dias, 1 h, 31 min e 40 seg
+                    </span>
+                </span>
+            </span>
+        </div>
+
+    <div data-bind-eventoEncerrado
+    class="d-none box bg-danger box-highlight text-center mb-2 fs-3 fw-bold">
+        <span class="text-uppercase fw-bold text-nowrap ">Leil&#xE3;o Encerrado</span>
+    </div>
+
+    <div class="anuncio-title mt-3">
+        <div class="container-fluid">
+            <h1>
+                <span>LOTE 1:</span>
+                &#xC1;rea Rural com 202,60ha - Zona Rural 
+                <span class="detalhe-titulo-local ps-2"> S&#xC3;O JO&#xC3;O DO PIAU&#xCD;  PI</span>
+            </h1>
+        </div>
+    </div>   
+
+
+    <div class="container-fluid">
+
+        <div class="anuncio-grid">
+
+            <div class="anuncio-midia">
+                
+
+<div id="carousel" class="carousel slide position-relative" data-bs-ride="carousel">
+    <div class="carousel-inner">
+                <div class="carousel-item active" data-bs-interval="7000">
+                    <img src="https://armazupleilaovipprd.blob.core.windows.net/uploads/a2ddd761-94d4-4a47-ae5a-5cb5fce1d0b0.jpg" class="d-block w-100">                           
+                </div>
+    </div>
+</div>
+
+                
+<div class="scroll-primary overflow-scroll-x mt-2">
+    <div class="thumbs">
+                <img src="https://armazupleilaovipprd.blob.core.windows.net/uploads/a2ddd761-94d4-4a47-ae5a-5cb5fce1d0b0.jpg" class="img-fluid active" alt="slide 0"
+                    data-bs-target="#carousel" data-bs-slide-to="0" />
+    </div>
+</div>
+            </div>
+
+            <div class="anuncio-acoes">
+                <div data-bind-detalhe-anuncio-embreve class="d-none box box-primary mb-2 rounded">
+                    <h2 class="an-labeltitle mt-1" data-bind-situacaoNome>Aberto para lances</h2>
+                </div>
+
+                <div data-bind-eventoEmDisputa data-animacao-disputaEncerrando class="d-md-none d-none box box-highlight text-center mb-3 fs-3 fw-bold lh-sm small">
+                    <span class="text-uppercase text-nowrap small">Leil&#xE3;o ao vivo</span> <br />
+                    <span>
+                        <span class="text-uppercase text-nowrap small">Finalizando Em: </span>
+                        <span data-bind-temporizadorDisputa class="d-none text-nowrap">
+                            <span data-bind-totalSegundosNaDisputa data-app-temporizador="351100" data-animacao-temporizadorDisputa
+                                  data-app-temporizador-textoAoTerminar="HOMOLOGANDO">
+                                4 dias, 1 h, 31 min e 40 seg
+                            </span>
+                        </span>
+                    </span>
+                </div>
+
+
+                <div data-bind-exibirOfertaAtual class="an-atual">
+                    <h2 class="an-lanceatual"><label data-bind-ofertaInicialOuAtual>Inicial</label>: <span data-animacao-oferta class="text-nowrap"><span data-bind-valorAtual>160.000,00</span></span></h2>
+                    <h2 class="an-complemento-lance"> <span data-animacao-oferta data-bind-complemento-valoratual>  </span> </h2>
+                    <h4 class="d-none" data-bind-exibirOfertaAtualPessoaApelido>
+                        <strong>Por:</strong> <span class="text-uppercase oferta-atual-pessoa" data-animacao-oferta data-bind-ofertaAtualPessoaApelido></span>
+                        <span data-animacao-oferta data-bind-direitoPreferenciaExercido>(Direito de Preferência)</span>
+                    </h4>
+
+
+                        <a href="#" data-bind-regulamento-method class="d-block w-100 text-decoration-none" data-ajax-validate="false"
+                           data-url-exibir="/evento/exibirregulamento?eventoId=06662097-cbb4-429a-b7b8-b504013a5faf&amp;anuncioId=481979f7-3422-476d-99fa-b504013ae55a"
+                           data-url-aceitar="/evento/aceitarregulamentoanuncio?eventoId=06662097-cbb4-429a-b7b8-b504013a5faf&amp;anuncioId=481979f7-3422-476d-99fa-b504013ae55a">
+                            <div class="detan-situation anuncio-AbertoParaOfertas mt-1" data-animacao-situacao data-bind-situacaoClass="AbertoParaOfertas">
+                                <span data-bind-situacaoNome> Aberto para lances </span>
+                            </div>
+                        </a>
+                </div>
+
+                <div data-bind-vendidoPorCompreJa class="d-none mb-2 text-center box box-highlight fw-bold text-uppercase anuncio-situacao-lg anuncio-situacao-color">
+                    <i class="fa-regular fa-solid fa-fw anuncio-icon"></i>
+                    <span>Vendido por Compre Já</span>
+                </div>
+
+                <div data-bind-redirecionamento-evento-externo class="d-none">
+                    <a>
+                        <h2 style="color: red" class="an-labeltitle text-center mt-1">Acompanhe o Leil&#xE3;o Ao vivo</h2>
+                    </a>
+                </div>
+
+                <div data-bind-redirecionamento-evento-online class="d-none">
+                    <a href="/eventoonline/87246">
+                        <h2 style="color: red" class="an-labeltitle text-center mt-1">Acompanhe o Leil&#xE3;o Ao vivo</h2>
+                    </a>
+                </div>
+
+                <div data-bind-bloqueio class="d-none">
+                    <h2 style="color: red" class="an-labeltitle text-center mt-1">Aguarde o início do Leil&#xE3;o</h2>
+                </div>
+
+                <div data-bind-ofertas class="an-offer d-none">
+                    
+
+                    <div class="toolbar " data-div-oferta-avista>
+                        <h2 class="an-labeltitle" data-bind-botoes-parcelado>DÊ UM LANCE À VISTA</h2>
+                        <div data-bind-com-confirmacao-ofertas class="an-offer d-none">
+                            <button type="button" data-action="enviarOfertaComConfirmacao" data-bind-valorOferta1 data-ajax-method="get" data-ajax-url="/evento/confirmacaolance?anuncioId=481979f7-3422-476d-99fa-b504013ae55a&amp;valorOferta=160000.00" href="#"
+                            value="160.000,000" class="btn btn-first fw-bold w-100 rounded">
+                                R$ 160.000,00 
+                            </button>
+                            <button type="button" data-action="enviarOfertaComConfirmacao" data-bind-valorOferta2 data-ajax-method="get" data-ajax-url="/evento/confirmacaolance?anuncioId=481979f7-3422-476d-99fa-b504013ae55a&amp;valorOferta=163000.00" href="#"
+                            value="163.000,000" class="btn btn-second fw-bold w-100 mt-2 rounded">
+                                R$ 163.000,00 
+                            </button>
+                            <button type="button" data-action="enviarOfertaComConfirmacao" data-bind-valorOferta3 data-ajax-method="get" data-ajax-url="/evento/confirmacaolance?anuncioId=481979f7-3422-476d-99fa-b504013ae55a&amp;valorOferta=166000.00" href="#"
+                            value="166.000,000" class="btn btn-third fw-bold w-100 mt-2 rounded">
+                                R$ 166.000,00 
+                            </button>
+                        </div>
+                        <div data-bind-sem-confirmacao-ofertas class="an-offer d-none">
+                            <button type="button" data-action="enviarOferta" data-bind-valorOferta1 value="160.000,000" class="btn btn-first fw-bold w-100 rounded">
+                                R$ 160.000,00 
+                            </button>
+                            <button type="button" data-action="enviarOferta" data-bind-valorOferta2 value="163.000,000" class="btn btn-second fw-bold w-100 mt-2 rounded">
+                                R$ 163.000,00 
+                            </button>
+                            <button type="button" data-action="enviarOferta" data-bind-valorOferta3 value="166.000,000" class="btn btn-third fw-bold w-100 mt-2 rounded">
+                                R$ 166.000,00 
+                            </button>   
+                        </div>
+                    </div>
+
+                    
+                    
+                </div>
+
+                
+
+                
+
+                
+
+                
+
+                <div data-bind-avisoRegulamento class="d-none">
+                    <a href="#" class="link-primary aviso-regulamento-link" data-ajax-method="get" data-ajax-validate="false"
+                       data-ajax-url="/evento/exibirregulamento?eventoId=06662097-cbb4-429a-b7b8-b504013a5faf&amp;anuncioId=481979f7-3422-476d-99fa-b504013ae55a">
+                        <div class="acao-ofmsg">
+                            <div class="acao-ofmsginner">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                                <span>Clique aqui para se habilitar a dar lances!</span>
+                            </div>
+                        </div>
+                    </a>
+                </div>             
+                <div data-bind-avisoRegulamentoAnuncio class="d-none">
+                    <a href="#" class="link-primary aviso-regulamento-link" data-ajax-method="post" data-ajax-validate="false"
+                        data-ajax-url="/evento/aceitarregulamentoanuncio?eventoId=06662097-cbb4-429a-b7b8-b504013a5faf&amp;anuncioId=481979f7-3422-476d-99fa-b504013ae55a">
+                        <div class="acao-ofmsg">
+                            <div class="acao-ofmsginner">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                                <span>Possui interesse nesse Lote? Clique aqui!</span>
+                            </div>
+                        </div>
+                    </a>
+                </div>               
+                
+
+                <div data-bind-avisoAguardandoDocumentacao class="d-none box box-light">
+                    <i class="fa-solid fa-triangle-exclamation text-warning"></i> Para participar do Leil&#xE3;o é necessário aguardar avaliação da documentação.
+                </div>
+
+                <div data-bind-exibirDetalhes class="an-detailbox">
+                    <div class="an-details">
+                        <span class="an-dt">
+                            <i class="fa-solid fa-square-plus"></i>
+                            <span class="an-inflabel">Incremento:</span>
+                            <span class="an-inffill" data-bind-incremento>R$ 3.000,00</span>
+                        </span>
+                        <span class="an-dt">
+                            <i class="fa-solid fa-square-check"></i>
+                            <span class="an-inflabel">Status:</span>
+                            <span class="an-inffill" data-bind-situacaoNome>
+                                Aberto para lances
+                            </span>
+
+                        </span>
+                        <span class="an-dt">
+                            <i class="fa-solid fa-hashtag"></i>
+                            <span class="an-inflabel">Tipo de Leil&#xE3;o:</span>
+                            <span class="an-inffill">Judicial</span>
+                        </span>
+                        <span class="an-dt">
+                            <i class="fa-solid fa-square-check"></i>
+                            <span class="an-inflabel">Código:</span>
+                            <span class="an-inffill">1171863</span>
+                        </span>
+                    </div>
+                </div>
+
+                <div data-bind-compreJa class="d-none box box-primary bg-warning mt-3 rounded">
+                    <div class="small text-dark">Compre J&#xE1;</div>
+                    <button id="btn-compreJa" type="button" data-bs-toggle="modal" data-bs-target="#compre-ja-modal" data-bind-valorCompreJa
+                    class="btn btn-warning fw-bold w-100 rounded">
+                        R$ 0,00
+                    </button>
+                </div>
+
+                <div data-bind-ofertaAutomatica class="d-none box box-primary mt-3 rounded">
+                    <div class="small text-white-80">Lance Autom&#xE1;tico (Somente à vista) </div>
+                    <div class="input-group border-bottom">
+                        <span class="input-group-text box-input">R$ </span>
+                        <input type="text" data-bind-ofertaAutomaticaValor class="form-control box-input" data-app-mask="dinheiro" data-val="true" data-val-number="The field OfertaAutomaticaValorMaximo must be a number." id="Anuncio_OfertaAutomaticaValorMaximo" name="Anuncio.OfertaAutomaticaValorMaximo" value="" />
+                        <input type="hidden" data-bind-possuiOfertaAutomatica value="false" data-val="true" data-val-required="The PossuiOfertaAutomatica field is required." id="Anuncio_PossuiOfertaAutomatica" name="Anuncio.PossuiOfertaAutomatica" />
+                    </div>
+                    <button type="button" data-bind-cadastrarOfertaAutomatica onclick="if (!window.__cfRLUnblockHandlers) return false; validarOfertaAutomatica()" class="d-none btn btn-primary w-100" data-cf-modified-b83249be14ab5bcfdb5e2813-="">
+                        <i class="fa-solid fa-check"></i> Cadastrar
+                    </button>
+                    <button type="button" data-bind-cancelarOfertaAutomatica onclick="if (!window.__cfRLUnblockHandlers) return false; cancelarOfertaAutomatica()" class="d-none btn btn-primary w-100" data-cf-modified-b83249be14ab5bcfdb5e2813-="">
+                        <i class="fa-solid fa-ban"></i> Cancelar
+                    </button>
+                </div>
+
+                <div class="an-actions">
+                    <a href="/evento/detalhes/87246">Ver leil&#xE3;o</a>
+                    
+                    <div class="dropdown">
+                        <a class="btn dropdown-toggle crd-sharing" href="#" role="button" id="dropdownMenuLink" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="fa fa-share-alt"></i> Compartilhar
+                        </a>
+                        <ul class="dropdown-menu crd-shrlist" aria-labelledby="dropdownMenuLink" style="">
+                            <li>
+                                <a href="#" class="dropdown-item" onclick="if (!window.__cfRLUnblockHandlers) return false; compartilhaRedeSocial('https://www.facebook.com/sharer/sharer.php?u=https://www.leilaovip.com.br/evento/anuncio/area-rural-com-20260ha-zona-rural-23820', 'facebook')" data-cf-modified-b83249be14ab5bcfdb5e2813-="">
+                                    <i class="fa-brands fa-facebook"></i>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="dropdown-item" onclick="if (!window.__cfRLUnblockHandlers) return false; compartilhaRedeSocial('https://twitter.com/intent/tweet?url=https://www.leilaovip.com.br/evento/anuncio/area-rural-com-20260ha-zona-rural-23820', 'twitter')" data-cf-modified-b83249be14ab5bcfdb5e2813-="">
+                                    <i class="fa-brands fa-twitter"></i>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="dropdown-item" onclick="if (!window.__cfRLUnblockHandlers) return false; compartilhaRedeSocial('https://api.whatsapp.com/send?text=https://www.leilaovip.com.br/evento/anuncio/area-rural-com-20260ha-zona-rural-23820', 'whatsapp')" data-cf-modified-b83249be14ab5bcfdb5e2813-="">
+                                    <i class="fa-brands fa-whatsapp"></i>
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="an-details">
+                    <h4>Detalhes</h4>
+
+                            <span class="an-timing">
+                                    <span class="an-remain">Resta(m) 04 dia(s) para o encerramento do leil&#xE3;o</span>
+                            </span>
+
+                    <span class="an-dt">
+                        <i class="fa-solid fa-gavel"></i>
+                        <span class="an-inf">Leil&#xE3;o - &#xC1;REA RURAL DENOMINADO CHAPADA DAS COVAS EM S&#xC3;O JO&#xC3;O DO PIAU&#xCD;/PI</span>
+                    </span>
+                    <span class="an-dt">
+                        <i class="fa-solid fa-building-columns"></i>
+                        <span class="an-inf">Comitente: TRT 22 REGI&#xC3;O</span>
+                    </span>
+                </div>
+
+                
+            </div>
+        </div>
+
+        <div class="anuncio-info mb-3">
+
+            <div class="an-sidebar">
+                <a data-bind-exibirHistoricoOfertas title="Histórico de Ofertas" data-ajax-method="get" data-ajax-url="/evento/historicoofertas?anuncioId=481979f7-3422-476d-99fa-b504013ae55a" class="an-history" href="#"><i class="fa-solid fa-clock"></i> Hist&#xF3;rico de Lances</a>
+                <hr />
+                    <h5>Arquivos Importantes</h5>
+                        <a href="https://armazupleilaovipprd.blob.core.windows.net/uploads/1b491e6b-b8d1-43d2-b6b5-42b6499c60f6.pdf" class="an-document" target="_blank">Edital</a>
+                        <a href="https://armazupleilaovipprd.blob.core.windows.net/uploads/d951d36f-2493-45eb-8c9f-47aa8f6b8bdf.pdf" class="an-document" target="_blank">Avalia&#xE7;&#xE3;o</a>
+                        <a href="https://armazupleilaovipprd.blob.core.windows.net/uploads/27c473d6-4b7b-4ca4-9083-ff2e36fe8285.pdf" class="an-document" target="_blank">Matr&#xED;cula</a>
+                    <hr />
+                <h6>Descrição</h6>
+                <div class="an-desc">
+
+                                    <span class="an-descitm">Data</span>
+                                    <span class="an-descitm-fll">11/12/2026 10:00</span>
+                        <span class="an-descitm-fll">
+                                R$ 160.000,00
+                        </span>
+                    <span class="an-descitm">Lote</span>
+                    <span class="an-descitm-fll">1</span>
+                    <span class="an-descitm">Categoria</span>
+                    <span class="an-descitm-fll">Im&#xF3;vel Rural</span>
+                    
+                    
+                            <span class="an-descitm">Avaliação</span>
+                            <span class="an-descitm-fll">R$ 160.000,00</span>
+                        <span class="an-descitm">Leil&#xE3;o Único</span>
+                        
+                        
+
+                </div>
+                <hr />
+                    <img class="an-comit" src="https://armazviplprd.blob.core.windows.net/controle/pessoa/comitente/19916/285a88395b2041cf9f732ae87d7c7c62.jpeg" alt="Logo do comitente TRT 22 REGI&#xC3;O" />
+                    <hr />
+
+            </div>
+
+            <div class="an-description">
+
+                <div class="an-detail">
+                    <h2 class="mt-4">Descrição</h2>
+                    <div>
+                        <span class="an-end"><span>Endereço:</span> DATA BOA VISTA - CHAPADA DAS COVAS, S/N, ZONA RURAL</span>
+                    </div>
+                    <span class="an-cty">
+                        <span>Cidade:</span> S&#xC3;O JO&#xC3;O DO PIAU&#xCD;
+                        <span class="ms-2">Estado:</span> PI
+                        
+                        <span class="cep" data-app-mask="cep"> </span>
+                    </span>
+                    <div class="mb-3">
+                        <span class="an-pro"><span>Processo:</span> <a href="https://pje.trt22.jus.br/consultaprocessual/detalhe-processo/0001022-07.2024.5.22.0102/1#68ad1e5" target="_blank"><i class="fa-solid fa-paperclip"></i> 0001022-07.2024.5.22.0102</a></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <span class="an-lei"><span>Leiloeiro:</span> ERICO SOBRAL </span>
+                    </div>
+                    <span class="an-obs"><B>IMÓVEL: "CHAPADA DAS COVAS", localizado na Data Boa Vista, no Município de São João do Piauí/Pl,</B> com área de 202,60 hectares (duzentos e dois hectares e sessenta ares), com os seguintes limites: Começa o seu perímetro em um marco cravado nas divisas de Miguel José de Magalhães e segue dividindo com Miguel José dos Santos, rumo 29"NE - 2-200 metros; até a linha perimétrica da Data Bom Jesus e segue por ela com o rumo 80'NE - 150 metros; passa a dividir com Ausentes rumos 00 Sul - 1.250 metros; 35'SW - 2.000 metros; passa a dividir com Miguel José de Magalhães, rumo 31"NW - 960 metros; até o ponto de partida, fechando o seu polígono com 6.760 metros, registrado no Cartório do Ofício Único de São João do Piauí sob a <B>matrícula nº 7.590.</B><br /><br /><B>PROCESSO: </B> 0001022-07.2024.5.22.0102<br /><B>AUTOR:</B> JOERMINIA LIMA DE ARAUJO <br /><B>RÉU:</B> JOSE DIAS DE SOUSA E OUTROS (1) <br /><br />O Exmo. Sr. Juiz da Vara do Trabalho de São Raimundo Nonato,GUSTAVO RIBEIRO MARTINS.</span>
+                </div>
+
+                <div class="card">
+                    <div class="card-body">
+                        <div class="imagem-ajustavel">
+                            <p>Nos leilões judiciais, de qualquer natureza, o procedimento pós arrematação deverá ser conduzido pela assessoria jurídica do arrematante. Ressalta-se que o Leiloeiro, como auxiliar da Justiça, está impedido de prestar assessoria direta aos arrematantes, uma vez que exerce função pública por delegação e deve manter-se imparcial e transparente em relação a todos os participantes, a fim de preservar a integridade da Hasta Pública, em conformidade com o disposto no Decreto nº 21.981/32 e nos artigos 884 e seguintes do Código de Processo Civil. Contudo, a equipe do leiloeiro permanecerá à disposição para esclarecer eventuais dúvidas e fornecer informações gerais ao arrematante, sempre dentro dos limites do exercício da função de leiloeiro.</p><p>&nbsp;</p>
+                        </div>
+                    </div>
+                </div>
+
+                
+
+                
+
+            </div>
+
+        </div>
+
+        
+
+<div id="historicoOfertasUpdate" data-ajax-update="#historicoOfertasUpdate">
+</div>
+
+
+
+        
+
+<div id="confirmacaoLanceUpdate" data-ajax-update="#confirmacaoLanceUpdate">
+</div>
+        
+
+<div id="regulamentoUpdate" data-ajax-update="#regulamentoUpdate">
+</div>
+
+
+
+    </div>
+
+    <div class="modal fade" id="compre-ja-modal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Compre Já</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Deseja comprar o Lote &#xC1;rea Rural com 202,60ha - Zona Rural no valor de R$  <span id="textoModalCompreJa"></span>?</p>
+                </div>
+                <div class="modal-footer">
+                    <button id="enviarcompreJa" type="button" data-action="enviarcompreJa" data-bs-dismiss="modal" data-ajax-validate="false" class="btn btn-secondary">Confirmar</button>
+                    <button type="reset" class="btn btn-primary" data-bs-dismiss="modal">Cancelar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="oferta-automatica-maior-compre-ja" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Oferta Automatica</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p>A oferta Automática é maior que Compre Já, deseja continuar?</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" onclick="if (!window.__cfRLUnblockHandlers) return false; cadastrarOfertaAutomatica()" data-bs-dismiss="modal" data-ajax-validate="false" class="btn btn-secondary" data-cf-modified-b83249be14ab5bcfdb5e2813-="">Confirmar</button>
+                    <button type="reset" class="btn btn-primary" data-bs-dismiss="modal">Cancelar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<input name="__RequestVerificationToken" type="hidden" value="CfDJ8A3V-PAwC-BEsWsBbXW9zM_NNV3mFzaU0-sj_Ys3-1OLH0nOPnu8wbKZ91-2uwXYfbDrw8p158Mv2jrVHKOvFR_comwwQnUs5AtWcPF6qO99z2zD3qAFQqgjQukRrPGIQHhK_YQUohHmDlgZotutubE" /></form>
+
+
+<div id="loading" class="loading bg-dark" style="--bs-bg-opacity: .7;">
+    <div class="d-flex h-100 justify-content-center align-items-center text-white ">
+        <i class="fa-solid fa-spinner fa-spin fa-2xl"></i>
+    </div>
+</div>
+
+
+<form method="post" autocomplete="off">
+    
+<div id="financiamentoUpdate" data-ajax-update="#financiamentoUpdate">
+</div>
+<input name="__RequestVerificationToken" type="hidden" value="CfDJ8A3V-PAwC-BEsWsBbXW9zM_NNV3mFzaU0-sj_Ys3-1OLH0nOPnu8wbKZ91-2uwXYfbDrw8p158Mv2jrVHKOvFR_comwwQnUs5AtWcPF6qO99z2zD3qAFQqgjQukRrPGIQHhK_YQUohHmDlgZotutubE" /></form>
+
+        <div class="toast-container position-fixed p-3 top-0 start-50 translate-middle-x" style="z-index: 10;">
+</div>
+
+
+
+        
+
+<div class="main-fixedbtn" id="fixedButtons">
+
+    
+
+</div>
+    </main>
+
+    <div id="avisosArea" class="avisos-area vstack gap-2 fixed-bottom mb-3 ">
+        <noscript>
+    <div class="container slide-up">
+        <div class="row justify-content-center">
+            <div class="col-auto bg-light rounded shadow p-lg-4 p-2">
+                <div class="row align-items-center">
+                    <div class="col-auto">
+                        <span class="fa-stack text-primary">
+                            <i class="fa-regular fa-circle fa-stack-2x"></i>
+                            <i class="fa-solid fa-exclamation fa-stack-1x"></i>
+                        </span>
+                    </div>
+                    <div class="col-auto">
+                        <span class="small d-block">
+                            <strong>Atenção: para o funcionamento do site é necessario habilitar JavaScript.</strong> <br />
+                            Se não for possivel alterar esta configuração, por favor, utilize outro navegador ou equipamento.
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</noscript>
+
+
+
+        
+
+    </div>
+
+    
+
+
+
+<footer id="vipFooter">
+    <div class="container-fluid">
+
+        <div class="ftr-row row">
+
+            <div class="col-12 col-lg-4 order-lg-1">
+
+                <img loading="lazy" class="ftr-logo" src="/images/leilaovip/logo-leilaovip-vipleiloes-footer.png" />
+
+                <p>Copyright © 2020 VIP Leilões</p>
+                <p>CNPJ n.º 24.766.265/0001-63</p>
+                <p>Praça dos Omáguas, 98, Pinheiros, São Paulo/SP</p>
+                <p>Brasil, CEP 05419-020 - Empresa do grupo VIP.</p>
+                <div class="ftr-social">
+                    <a href=" https://www.facebook.com/leilaovip" target="_blank"><i class="fa-brands fa-facebook"></i></a>
+                    
+                    <a href="https://twitter.com/leilao_vip?s=11&amp;t=DootQbw7YUsfHiB5b_bNkQ" target="_blank"><i class="fa-brands fa-twitter"></i></a>
+                    <a href="https://www.youtube.com/@leilao-vip" target="_blank"><i class="fa-brands fa-youtube"></i></a>
+                    <a href="https://www.linkedin.com/company/leil%C3%A3o-vip/https://www.linkedin.com/company/leil%C3%A3o-vip/" target="_blank"><i class="fa-brands fa-linkedin"></i></a>
+                    <a href="https://www.tiktok.com/@leilaovip" target="_blank"><i class="fa-brands fa-tiktok"></i></a>
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-4 order-lg-2">
+                <div class="flex-column flex-lg-row row">
+
+                    <h4 class="site-menu-title">
+                        Navegue Pelo Site
+                    </h4>
+
+                    <ul class="site-menu">
+                        <li><a href="/quemsomos/index">Quem Somos</a></li>
+                        <li><a href="/agenda/index">Agenda</a></li>
+                        <li><a href="/comocomprar/index">Como Comprar</a></li>
+                        <li><a href="/servicos/index">Serviços</a></li>
+                        <li><a href="/querovender/index">Quero Vender</a></li>
+                        <li><a href="/nosindique/index">Nos Indique</a></li>
+                        <li><a href="https://blog.vipleiloes.com.br/" target="_blank">Blog</a></li>
+                        <li><a href="https://lp.vipleiloes.com.br/ouvidoria" target="_blank">Ouvidoria</a></li>
+                        <li><a href="/faleconosco/index">Fale Conosco</a></li>
+                        <li><a href="/politicaprivacidade/index">Política de Privacidade</a></li>
+                        <li>
+                            <a id="exibeDPO" href="#null">DPO - Encarregado de Dados Pessoais (LGPD)</a>
+                            <p id="contatoDPO" class="d-none">Para qualquer assunto relacionado aos seus dados pessoais, por favor, contate nosso DPO, através do email: <a class="color-white" href="/cdn-cgi/l/email-protection#3f5b4f507f494f534f5e4d115c5052"><span class="__cf_email__" data-cfemail="1074607f5066607c6071623e737f7d">[email&#160;protected]</span></a></p>
+                        </li>
+                        <li><a href="https://vipleiloes.gupy.io/" target="_blank">Trabalhe Conosco</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-4 order-lg-3">
+                <div class="ftr-vpl">
+                    <h2 class="site-menu-title">
+                        Nossa Newsletter
+                    </h2>
+                    <p class="substxt">
+                        Receba atualizações, novidades e ofertas exclusivas.
+                    </p>
+                    <div class="row w-100">
+                        <div class="col-10">
+                            <input type="text" placeholder="Seu e-mail" class="form-control">
+                        </div>
+                        <div class="col-2 p-0">
+                            <button><i class="fa fa-angle-right fa-lg" aria-hidden="true"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between ftr-images">
+            <img loading="lazy" class="ftr-llseg-ra" src="/images/leilaovip/reclameaqui.png">
+            <img loading="lazy" class="ftr-llseg" src="/images/leilaovip/aleibras.svg">
+            <img loading="lazy" class="ftr-llseg" src="/images/leilaovip/leilao-seguro.svg">
+        </div>
+        <div class="info-text text-white">
+            O pareceiro que anuncia nesta página é o único responsável pelas transações comerciais que realizar com usuários do web site VIP Leilões. A comercialização do produto anunciado, bem como a garantia de sua legítima procedência, é de inteira responsabilidade do anunciante. As informações veiculadas nos anúncios deste site são de inteira responsabilidade do anunciante, não podendo o usuário responsabilizar a VIP Leilões pela veracidade e/ou autenticidade das mesmas. A VIP Leilões não é responsável por quaisquer danos diretos e/ou indiretos causados a terceiros, advindos da exibição dos anúncios em desacordo com o Código de Defesa do Consumidor e outras lesgilações aplicáveis ao comércio e/ou prestação de serviços por parte do anunciante. As vendas e entregas aos usuários e/ou terceiros de produtos anunciados no site são de inteira responsabilidade do anunciante. O usuário reconhece como sendo de sua exclusiva responsabilidade os riscos assumidos nas negociações que vier a efetuar com outros usuários do site. Para oferecer uma melhor experiência de navegação, a VIP Leilões utiliza cookies. Ao navegar pelo site você concorda com o uso dos mesmos.
+        </div>
+
+        <p class="footer-version">v1.7.697.205</p>
+
+        <button data-app-scroll-top-btn class="ftr-gototop">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path d="M0.705559 7.09449C0.316024 7.48402 0.316025 8.11558 0.70556 8.50512C1.09485 8.89441 1.72592 8.89469 2.11556 8.50575L5.29377 5.33322C5.92399 4.70413 7.00024 5.15049 7.00024 6.04096V14.7998C7.00024 15.3521 7.44796 15.7998 8.00024 15.7998C8.55253 15.7998 9.00024 15.3521 9.00024 14.7998V6.04708C9.00024 5.15574 10.0783 4.70977 10.708 5.3406L13.8731 8.51143C14.2636 8.90255 14.8998 8.90026 15.2906 8.50949C15.6811 8.11896 15.6837 7.48322 15.2931 7.0927L8.70735 0.506911C8.31683 0.116386 7.68366 0.116387 7.29314 0.506911L0.705559 7.09449Z" fill="#07C6FC" />
+            </svg>
+            <span>Topo</span>
+        </button>
+
+    </div>
+</footer>
+
+    
+
+
+    <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script src="/lib/jquery/dist/jquery.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/lib/bootstrap-5.1.3/dist/js/bootstrap.bundle.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/js/dl-analytics.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/js/lib/app.ajax-library.min.js?v=GGFUwWypNh8zZFgI6tm9Y5E1FQOtbwkib4L_ZhR0RYs" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/js/site.min.js?v=2KZsGLKFqUR9gpfo560AJTz2rPcpDovXil2dXEeaBY8" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/js/util/extensions.min.js?v=AAsWnHwO4WHtc71T4Rq_awCKY6W7a2qnF3NGNgRMmyU" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/lib/flatpickr/flatpickr.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/lib/flatpickr/flatpickr-pt.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+
+
+    
+
+
+
+    
+    
+
+    <script src="/js/modal-home.min.js?v=NztCnWikQ889rmn3jcvv5pVVlshehADqRNBjs_R61x0" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+
+    <script src="/lib/jquery.mask/jquery.mask.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/lib/howler/howler.core.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/lib/flatpickr/flatpickr.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/lib/flatpickr/flatpickr-pt.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    
+
+
+    <script src="/lib/jquery-validation/dist/jquery.validate.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/lib/jquery-validation/dist/additional-methods.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/lib/jquery-validation/dist/localization/methods_pt.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/lib/jquery-validation-unobtrusive/jquery.validate.unobtrusive.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/lib/jquery.mask/jquery.mask.min.js" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/js/app.consulta-cep.min.js?v=HtPQb0XXrAP64O54CuiueyETPwizlRSLc6lTQmTcv_E" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    <script src="/js/app.mask.min.js?v=0S0Pb3kELASpJ1bb7tQXgq15JSLetiwCHcSNF9T89Sk" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+
+
+
+    
+    
+        <script src="/js/app.mask.min.js?v=0S0Pb3kELASpJ1bb7tQXgq15JSLetiwCHcSNF9T89Sk" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+        <script src="/js/evento-page.min.js?v=GW9fHBEm8sI6DkNfpHUsivO8zLtHuS6IjYgh9pqOfPI" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+    
+    <script src="/js/anuncio-galeria.js?v=rS7c6WxktWwjbaz2eyEvc1bEkEZti48YYucQSlYZmNA" type="b83249be14ab5bcfdb5e2813-text/javascript"></script>
+
+
+<script src="/cdn-cgi/scripts/7d0fa10a/cloudflare-static/rocket-loader.min.js" data-cf-settings="b83249be14ab5bcfdb5e2813-|49" defer></script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6633410a9b0aa7a',t:'MTc5NjY0MzA3OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6633410a9b0aa7a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
