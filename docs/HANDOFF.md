@@ -41723,3 +41723,4 @@ Fonte `LANCECERTO`, motor fetch, grátis (semBD). Arquivos: `scripts/lib/lancece
 - **No workflow** `scraper-dom.yml` (passo "Lance Certo", chave `lancecerto`), `LANCECERTO_MAX_LOTES` 250 por rodada (~4 min) e
   `maxRefresh` 120: o acervo enche em ~5 rodadas. Gêmeos com a CEF ficam com `reconciliar_gemeos_leiloeiro_cef`.
 - A primeira rodada gravando vale conferir: `select count(*), count(*) filter (where ativo) from imoveis_leilao where fonte='LANCECERTO';`
+- **Conferido no GitHub (07/12, run 47879008065, seco):** o site abre do runner — 1.117 enumerados, 250 lidos em 3,3 min: 244 prontos, 6 encerrados, 0 ilegíveis, foto e descrição 100%.
