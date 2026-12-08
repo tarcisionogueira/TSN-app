@@ -11,6 +11,7 @@ import CapaCurso from '../components/CapaCurso';
 import { videoEmbed } from '../utils/videoEmbed';
 import DicaAudioIOS from '../components/DicaAudioIOS';
 import PlayerVideo from '../components/PlayerVideo';
+import TarefaAulaCard from '../components/TarefaAulaCard';
 import { CURSOS, PLANOS } from '../data/cursos';
 
 // ── localStorage fallback ─────────────────────────────────────────────────────
@@ -125,6 +126,7 @@ export default function Curso() {
         capa_url: c.capa_url || '', cor: c.cor || '#0D63DB',
         aulas: (as || []).length, preco: Number(c.preco || 0), gratuito: !!c.gratuito,
         planos_gratis: Array.isArray(c.planos_gratis) ? c.planos_gratis : [],
+        tem_dossie: !!c.tem_dossie,
         modulos: Object.entries(modMap).map(([titulo, licoes]) => ({
           titulo, licoes,
           bloqueado: liberacao ? liberacao[titulo]?.liberado === false : false,
@@ -371,6 +373,14 @@ export default function Curso() {
             <div style={{ height:6, background:curso.cor, width:`${pct}%`, borderRadius:6, transition:'width 0.4s' }}/>
           </div>
 
+          {/* Dossiê do curso (08/12, PPA7D): atalho fixo, logo abaixo da barra de progresso. */}
+          {curso.tem_dossie && (
+            <button type="button" onClick={()=>nav('/membros/dossie')}
+              style={{ marginTop:10, width:'100%', padding:'9px 12px', background:curso.cor, color:'white', border:'none', borderRadius:9, fontSize:13, fontWeight:800, cursor:'pointer', fontFamily:'inherit' }}>
+              📒 Meu Dossiê
+            </button>
+          )}
+
           {pct === 100 && (
             <div style={{ marginTop:10, display:'flex', alignItems:'center', gap:6, background:'#fef3c7', borderRadius:8, padding:'8px 12px' }}>
               <Award size={14} color="#f59e0b"/>
@@ -586,6 +596,11 @@ export default function Curso() {
                       <div style={{ fontSize:12.5, fontWeight:700, color:'#0f172a', marginBottom:8 }}>Sobre esta aula</div>
                       <p style={{ margin:0, fontSize:14, color:'#334155', lineHeight:1.75, whiteSpace:'pre-line' }}>{licaoAtiva.descricao}</p>
                     </div>
+                  )}
+
+                  {/* Tarefa da aula (08/12, PPA7D): a parte do Dossiê que esta aula preenche. */}
+                  {curso.tem_dossie && user && (
+                    <TarefaAulaCard userId={effectiveUserId || user.id} aulaN={licaoIdx + 1} cor={curso.cor}/>
                   )}
 
                   {/* Material de apoio — só se a aula tiver algo anexado (senão, nada) */}

@@ -118,6 +118,8 @@ function PerfilInvestidorCard({ userId, isMobile, readOnly = false }) {
   const [orig, setOrig] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState(null);
+  // Cidades além da 1ª (o Dossiê do PPA7D grava várias): este card só edita a 1ª e devolve o resto intacto.
+  const [cidadesOrig, setCidadesOrig] = useState([]);
 
   useEffect(() => {
     if (!userId) return;
@@ -141,6 +143,7 @@ function PerfilInvestidorCard({ userId, isMobile, readOnly = false }) {
           veiculo_faixa_fipe: data?.veiculo_faixa_fipe || '',
           cidade: c0.cidade || '', uf: c0.uf || '', raio_km: String(c0.raio_km || 50),
         };
+        setCidadesOrig(Array.isArray(data?.cidades_interesse) ? data.cidades_interesse : []);
         setF(snap); setOrig(snap);
       });
   }, [userId]);
@@ -152,9 +155,11 @@ function PerfilInvestidorCard({ userId, isMobile, readOnly = false }) {
   const salvar = async () => {
     if (readOnly) { setMsg({ ok: false, texto: 'Modo suporte: visualização apenas.' }); return; }
     setSalvando(true); setMsg(null);
+    const c0Orig = cidadesOrig[0] && typeof cidadesOrig[0] === 'object' ? cidadesOrig[0] : {};
+    const cidadesResto = cidadesOrig.slice(1);
     const cidades = f.cidade.trim()
-      ? [{ cidade: f.cidade.trim(), uf: (f.uf || '').trim().toUpperCase(), raio_km: Number(f.raio_km) || 50 }]
-      : [];
+      ? [{ ...c0Orig, cidade: f.cidade.trim(), uf: (f.uf || '').trim().toUpperCase(), raio_km: Number(f.raio_km) || 50 }, ...cidadesResto]
+      : cidadesResto;
     const { data: salvo, error } = await supabase.from('perfis').update({
       perfil_investidor: f.perfil_investidor || null,
       faixa_capital: f.faixa_capital || null,

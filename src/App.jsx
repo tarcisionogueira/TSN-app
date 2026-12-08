@@ -60,6 +60,7 @@ const Cliente360 = lazy(() => import('./pages/Cliente360'));
 const Assessorados = lazy(() => import('./pages/Assessorados'));
 const OportunidadesCliente = lazy(() => import('./pages/OportunidadesCliente'));
 const Curso = lazy(() => import('./pages/Curso'));
+const MeuDossie = lazy(() => import('./pages/MeuDossie')); // 08/12: Dossiê de Arrematação (PPA7D)
 const Planos = lazy(() => import('./pages/Planos'));
 const Alavancagem = lazy(() => import('./pages/Alavancagem'));
 const AdminEbookEditor = lazy(() => import('./pages/AdminEbookEditor'));
@@ -452,6 +453,7 @@ function MainLayout() {
           <Route path="/assessorados" element={<PrivateRoute roles={['admin','analista','advogado','consultor']}><Assessorados /></PrivateRoute>} />
           <Route path="/assessorados/:clienteId/oportunidades" element={<PrivateRoute roles={['admin','analista','advogado','consultor']}><OportunidadesCliente /></PrivateRoute>} />
           <Route path="/membros/curso/:id" element={<PrivateRoute><Curso /></PrivateRoute>} />
+          <Route path="/membros/dossie" element={<PrivateRoute><MeuDossie /></PrivateRoute>} />
           <Route path="/membros/ebook/:id" element={<PrivateRoute><EbookPage /></PrivateRoute>} />
           <Route path="/chamados" element={<PrivateRoute><MeusChamados /></PrivateRoute>} />
           <Route path="/perfil" element={<PrivateRoute><Perfil /></PrivateRoute>} />
