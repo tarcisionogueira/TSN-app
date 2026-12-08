@@ -41845,4 +41845,4 @@ em <1 s com **HTTP 200 + `RETORNO=false`, erro 50 "Usuário não encontrado"**, 
 estado voltou ao de antes da liberação de 04/12: o usuário do convênio não está (mais) vinculado no HML3. O timeout de
 05/12 não se repete. Valores usados = os da Vercel (`ONR_WS_EMAIL`, `ONR_WS_CPF`, `ONR_WS_ID` — este tem espaço no fim,
 inofensivo: `Number()` limpa). Rascunho da resposta com request/response deixado no fio do chamado no Gmail
-(draft `r-2177396840190392551`, cc convenio@onr.org.br), aguardando aprovação do dono.
+(cc convenio@onr.org.br); **enviada** com aprovação do dono em 07/12 ~21h45 BRT (msg `1a25316ce8c18c19`). Próximo: a ONR confirmar o vínculo do usuário ao IDParceiro 3985 no HML3.
