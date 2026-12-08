@@ -41856,3 +41856,27 @@ inofensivo: `Number()` limpa). Rascunho da resposta com request/response deixado
 - **CERT.NOVA:** tirada da arrematação a pedido do dono. Desaprovada no caso (o arquivo fica) e removida de `imovel_anexos`.
 - **Ficou como `documento_caso`**, e não `matricula_registrada`, porque esse tipo encerra a assessoria e a decisão é do dono.
 - **Não conferido:** o `matricula__1_.pdf` de 21/07, do cadastro do caso.
+## 08/12 — Lote que o assessorado não achou: bairro/endereço da descrição (endereco_da_descricao v2)
+
+**Caso:** o William (pela conta assessorada Onx) não achou o lote LJUD 229076 (Apto. 54, Av. Oswaldo Aranha, 522, Bom Fim,
+Porto Alegre; 1ª praça 03/02/2027). O lote **estava no acervo**, ativo desde 27/11. Nas buscas da noite de 07/12 ele usou
+"Próximos 15 dias" (exclui o lote, que é de fevereiro, corretamente). Sem esse filtro, o lote estava entre 561 resultados. O defeito real: o lote
+não tinha **bairro nem endereço**, então quem filtra por bairro não o via e o mapa o punha no centro da cidade. No LJUD eram
+**1.180 de 1.416 ativos (83%)**.
+
+**Causa:** a API do LJUD não tem campo de endereço (só `nm_cidade`/`nm_estado`; conferido via pg_net em 08/12). O gatilho
+`preservar_e_derivar_endereco` já tentava ler da descrição com `endereco_da_descricao()`, mas a função achava o endereço e o
+**descartava**: a trava contra rua vizinha disparava com "de fundos" (posição do apartamento: "5º pavimento, de fundos,
+…Avenida Oswaldo Aranha, nº 522, Bom Fim, Porto Alegre/RS"). Também recusava S/N, "nº 124 - A", "11-05", "nº 1.881", endereço sem
+número, bairro com barra, cidade com preposição ("em Içara", "Município de X") e a ficha da Caixa repetida por agregador
+("RUA X N. 343 …, B. BAIRRO (código). Cidade/UF").
+
+**Correção:** `supabase/migrations/20261208_endereco_da_descricao_v2.sql`, aplicada. A v2 vale para **toda fonte** (é o gatilho).
+Medido em seco antes: a v1 devolvia 0 dos 10.461 ativos sem endereço; a v2, **726** (574 com bairro), amostra de 45 conferida.
+Backfill por `select bastidor.reler_endereco_descricao(100);` em 8 chamadas (~9 s cada, 0 statement timeout nos logs): 726 gravados,
+`geocod_nivel='refazer'` para o geocodificador refinar o pino. LJUD: sem endereço 1.180 → 833, sem bairro 1.180 → 892. O lote
+do William: "Avenida Oswaldo Aranha, 522" · "Bom Fim" (aparece no filtro de bairro Bom Fim).
+
+**O que sobra (não é a mesma causa):** a maioria dos 833 LJUD restantes não traz logradouro na descrição (só "Apartamento -
+43,94m² - Rio de Janeiro/RJ"); ali não há o que ler sem abrir edital/matrícula. A função de backfill fica no schema `bastidor`
+para reuso (só preenche o que está vazio).
