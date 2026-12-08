@@ -41846,3 +41846,13 @@ estado voltou ao de antes da liberação de 04/12: o usuário do convênio não 
 05/12 não se repete. Valores usados = os da Vercel (`ONR_WS_EMAIL`, `ONR_WS_CPF`, `ONR_WS_ID` — este tem espaço no fim,
 inofensivo: `Number()` limpa). Rascunho da resposta com request/response deixado no fio do chamado no Gmail
 (cc convenio@onr.org.br); **enviada** com aprovação do dono em 07/12 ~21h45 BRT (msg `1a25316ce8c18c19`). Próximo: a ONR confirmar o vínculo do usuário ao IDParceiro 3985 no HML3.
+
+### 07/12 (noite) — Matheus (Casa do Tomba): documentos na arrematação
+- **Onde a tela lê:** a aba Documentos da arrematação lê `imovel_anexos` (imóvel `8ddec600…`), não `caso_documentos`. Documento do caso só passa para lá depois de **aprovado** (`aprovado_em`), via `caso_documentos_distribuir()`. Os anexos estavam no caso, mas sem aprovação.
+- **Protocolo da imissão de posse** (Enock, 27/11, "Re: Compra direta - Caixa"): aprovado e distribuído.
+- **Matrícula registrada:** a CERT.NOVA do Matheus (21/05) é uma certidão de 22/04/2026, ANTERIOR ao registro, e não traz a Ana Paula. A matrícula com o **R.7 de 16/07/2026** (venda da Caixa para Ana Paula Silva Simões Barros) é o "Matricula.pdf" que o dono mandou ao Enock em 21/07.
+  - Entrou pelo encaminhamento do Gmail para o endereço do caso (`tarcisio+mtde446…@bidprobrasil.com.br`).
+  - Foi arquivada às :25, lida pela IA às :40 e aprovada com o título "Matrícula nº 43.921 atualizada — registrada em nome de Ana Paula".
+- **CERT.NOVA:** tirada da arrematação a pedido do dono. Desaprovada no caso (o arquivo fica) e removida de `imovel_anexos`.
+- **Ficou como `documento_caso`**, e não `matricula_registrada`, porque esse tipo encerra a assessoria e a decisão é do dono.
+- **Não conferido:** o `matricula__1_.pdf` de 21/07, do cadastro do caso.
