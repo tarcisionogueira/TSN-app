@@ -41822,3 +41822,20 @@ O CREPALDI saiu do runner de propósito em 22/10 (#288; scripts/scraper-puppetee
 **Conferências feitas no fechamento (07/12, noite):**
 - **Emílio Matos, veículos:** a gravação real rodou do PC. Estão no banco 32 lotes `emiliomatos_veic_%`, todos ativos: Cintia Regina Martins Roma 20 (13 ônibus, 3 vans, 2 caminhões, 2 carros) e Felipe Bignardi 12 (11 caminhões, 1 ônibus). A saúde ficou registrada como `EMILIOMATOS_VEICULOS`.
 - **Leilance e LM no GitHub:** um ensaio sem gravar do `scraper-roisoft.yml` (run 47946614885) abriu os dois sites sem 403. Os dois responderam "nenhum lote encontrado", que é a resposta do próprio site, não um bloqueio. O cron diário já cobre os dois.
+
+## 07/12 (noite) — ONR (CS0968100) pediu o payload do login (#578)
+
+A ONR respondeu no chamado (07/12 10h06 e de novo 15h56 BRT, João Pedro Cavalcante Alvim; o chamado está
+**pendente do nosso lado**): pede o **payload de request e response** do `LoginClienteConvenio` no HML3
+(`https://hml3-ws.onr.org.br/logincliente.asmx`) para analisar. `onr_ws_tokens` continua com 0 linhas: nenhum
+login passou ainda.
+
+**O que mandar:** o envelope SOAP exato (`envelope('LoginClienteConvenio', {Email, CPF, IDParceiro})` em
+`api/_onr-ws.js`, SOAPAction `"http://tempuri.org/WSArisp/LoginClienteConvenio"`, `Content-Type: text/xml; charset=utf-8`)
+com data/hora de um teste novo, e a "resposta" = nenhuma (sem status HTTP, cortado em 55 s), mais o contraste: POST
+inválido ao mesmo `.asmx` responde na hora. **Nunca** incluir a `ONR_WS_CHAVE` (ela não vai no login). Email/CPF/ID
+são os do próprio convênio, que a ONR já tem.
+
+**Canal:** o chamado só existe no e-mail da Reimob (ServiceNow casa pelo remetente e pelo `Ref:MSG…`). A regra
+"leilão sai pelo BidPro" vale para leilão/arrematação/cliente; o chamado técnico da ONR segue respondido no fio dele,
+salvo decisão contrária do dono.
