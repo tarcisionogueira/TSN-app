@@ -31,6 +31,18 @@ function getPlano() { return localStorage.getItem('tsn_plano_membro') || 'explor
 const PLANOS_PAGOS = ['assessorado','clube','analista','consultor','advogado','admin'];
 const MAT_ICON = { excel: '📊', word: '📝', ppt: '📽️', pdf: '📄', link: '🔗' };
 
+// URL de página do PRÓPRIO app (https://www.bidprobrasil.com.br/#/perfil?aba=investidor, ou só
+// "#/perfil") → rota interna ("/perfil?aba=investidor"), para navegar sem recarregar nem abrir aba.
+function rotaInterna(url) {
+  const u = String(url || '').trim();
+  if (u.startsWith('#/')) return u.slice(1);
+  try {
+    const x = new URL(u);
+    const nosso = /(^|\.)bidprobrasil\.com\.br$/i.test(x.hostname) || x.origin === window.location.origin;
+    return nosso && x.hash.startsWith('#/') ? x.hash.slice(1) : null;
+  } catch { return null; } // URL inválida: não é rota interna (a falha É a resposta)
+}
+
 function podeAssistir(licao, plano, comprouAvulso = false, planosGratis = [], cursoGratuito = false) {
   // CURSO GRATUITO É GRATUITO (11/08). `curso.gratuito` marca o curso como livre e a Área de
   // Membros já estampa "Grátis" no card — mas esta função nunca consultava a flag. Resultado:
@@ -581,12 +593,23 @@ export default function Curso() {
                     <div style={{ marginTop:16 }}>
                       <div style={{ fontSize:12, fontWeight:700, color:'#475569', textTransform:'uppercase', marginBottom:10 }}>Material de apoio</div>
                       <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                        {licaoAtiva.materiais.map((mt, i) => (
-                          <a key={i} href={mt.url} target="_blank" rel="noreferrer" download
-                            style={{ padding:'8px 14px', background:'#f1f5f9', borderRadius:8, fontSize:12, color:'#334155', fontWeight:600, border:'1px solid #e2e8f0', textDecoration:'none', display:'inline-flex', alignItems:'center', gap:6 }}>
-                            {MAT_ICON[mt.tipo] || '🔗'} {mt.nome || 'Material'}
-                          </a>
-                        ))}
+                        {/* LINK ≠ ARQUIVO (08/12). Antes todo material saía com `download`: num link de
+                            PÁGINA o navegador baixava o HTML do site como "download.htm" em vez de abri-la
+                            (o "Preencher perfil de investidor" da Aula 1 fazia isso). Agora: página do
+                            próprio BidPro abre na mesma aba pela rota interna; link externo abre em aba
+                            nova; só ARQUIVO (pdf, excel…) leva `download`. */}
+                        {licaoAtiva.materiais.map((mt, i) => {
+                          const estilo = { padding:'8px 14px', background:'#f1f5f9', borderRadius:8, fontSize:12, color:'#334155', fontWeight:600, border:'1px solid #e2e8f0', textDecoration:'none', display:'inline-flex', alignItems:'center', gap:6, cursor:'pointer', fontFamily:'inherit' };
+                          const rotulo = <>{MAT_ICON[mt.tipo] || '🔗'} {mt.nome || 'Material'}</>;
+                          const interna = rotaInterna(mt.url);
+                          if (interna) return <button key={i} type="button" onClick={() => nav(interna)} style={estilo}>{rotulo}</button>;
+                          const ehArquivo = mt.tipo && mt.tipo !== 'link';
+                          return (
+                            <a key={i} href={mt.url} target="_blank" rel="noreferrer" {...(ehArquivo ? { download: true } : {})} style={estilo}>
+                              {rotulo}
+                            </a>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
