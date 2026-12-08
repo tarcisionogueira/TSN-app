@@ -41839,3 +41839,10 @@ são os do próprio convênio, que a ONR já tem.
 **Canal:** o chamado só existe no e-mail da Reimob (ServiceNow casa pelo remetente e pelo `Ref:MSG…`). A regra
 "leilão sai pelo BidPro" vale para leilão/arrematação/cliente; o chamado técnico da ONR segue respondido no fio dele,
 salvo decisão contrária do dono.
+
+**Teste novo 07/12 21h37 BRT (curl local, direto no `logincliente.asmx` do HML3):** o login **não trava mais** — volta
+em <1 s com **HTTP 200 + `RETORNO=false`, erro 50 "Usuário não encontrado"**, com CPF cru e com máscara. Ou seja, o
+estado voltou ao de antes da liberação de 04/12: o usuário do convênio não está (mais) vinculado no HML3. O timeout de
+05/12 não se repete. Valores usados = os da Vercel (`ONR_WS_EMAIL`, `ONR_WS_CPF`, `ONR_WS_ID` — este tem espaço no fim,
+inofensivo: `Number()` limpa). Rascunho da resposta com request/response deixado no fio do chamado no Gmail
+(draft `r-2177396840190392551`, cc convenio@onr.org.br), aguardando aprovação do dono.
