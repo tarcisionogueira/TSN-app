@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Play } from 'lucide-react';
 import { videoEmbed } from '../utils/videoEmbed';
+import { criarAcompanhamento } from '../utils/acompanhamentoAula';
 
 /**
  * PLAYER DA AULA — iframe (YouTube/Vimeo/Bunny/Panda) ou <video> nativo, com DETECÇÃO REAL
@@ -26,8 +27,17 @@ import { videoEmbed } from '../utils/videoEmbed';
  */
 
 const ORIGENS_YT = ['https://www.youtube-nocookie.com', 'https://www.youtube.com'];
+const ORIGEM_BUNNY = 'https://iframe.mediadelivery.net';
+const EVENTOS_BUNNY = ['timeupdate', 'play', 'pause', 'ended'];
 
-export default function PlayerVideo({ url, titulo, onFim, style }) {
+/**
+ * `aulaId` + vídeo da Bunny = ACOMPANHAMENTO REAL (08/12): o player conta os trechos assistidos e o
+ * servidor decide a conclusão pelos 90% (regra `curso.assistir_corretamente`). Nesse caso `onFim` NÃO
+ * é chamado — chegar ao fim arrastando a barra não é ter assistido. Quem avisa a tela é
+ * `onAcompanhamento(r)`, com a resposta do servidor ({ pct, situacao, concluida }).
+ * Sem `aulaId` (ex.: pop-up de boas-vindas), nada muda.
+ */
+export default function PlayerVideo({ url, titulo, onFim, style, aulaId, onAcompanhamento }) {
   const iframeRef = useRef(null);
   const jaAvisouRef = useRef(false);   // `onFim` uma única vez por vídeo
   // O chamador passa uma arrow inline (`onFim={() => …}`), que é uma função NOVA a cada
@@ -36,6 +46,8 @@ export default function PlayerVideo({ url, titulo, onFim, style }) {
   // só do vídeo e ainda assim chama sempre a versão mais recente do callback.
   const onFimRef = useRef(onFim);
   useEffect(() => { onFimRef.current = onFim; }, [onFim]);
+  const onAcompRef = useRef(onAcompanhamento);
+  useEffect(() => { onAcompRef.current = onAcompanhamento; }, [onAcompanhamento]);
   const emb = videoEmbed(url);
   const src = emb?.src || '';
 
@@ -89,6 +101,43 @@ export default function PlayerVideo({ url, titulo, onFim, style }) {
     window.addEventListener('message', aoReceber);
     return () => { clearInterval(timer); window.removeEventListener('message', aoReceber); };
   }, [src, emb?.tipo]);
+
+  // BUNNY via protocolo Player.js (o mesmo da biblioteca player.js), falado por postMessage direto:
+  // sem carregar script de terceiro e sem mexer na CSP — o mesmo caminho já usado com o YouTube.
+  // O player anuncia `ready`; a partir daí pedimos os eventos. Como o `ready` pode chegar antes de
+  // este efeito montar, o pedido também é repetido algumas vezes (pedido repetido só duplica aviso de
+  // tempo, que o coletor ignora: avanço zero não é trecho).
+  useEffect(() => {
+    if (emb?.tipo !== 'iframe' || !src.startsWith(ORIGEM_BUNNY) || !aulaId) return undefined;
+    const acomp = criarAcompanhamento(aulaId, (r) => onAcompRef.current?.(r));
+    const pedir = () => {
+      const win = iframeRef.current?.contentWindow;
+      if (!win) return;
+      for (const ev of EVENTOS_BUNNY) {
+        try {
+          win.postMessage(JSON.stringify({ context: 'player.js', version: '0.0.11', method: 'addEventListener', value: ev, listener: `bidpro-${ev}` }), ORIGEM_BUNNY);
+        } catch { /* iframe ainda não montado: a próxima tentativa cobre */ }
+      }
+    };
+    let ouvindo = false;
+    let tentativas = 0;
+    const timer = setInterval(() => { if (ouvindo || ++tentativas > 10) { clearInterval(timer); return; } pedir(); }, 800);
+
+    const aoReceber = (msg) => {
+      // Origem conferida: sem isto, qualquer iframe da página poderia inventar progresso.
+      if (msg.origin !== ORIGEM_BUNNY) return;
+      let d;
+      try { d = typeof msg.data === 'string' ? JSON.parse(msg.data) : msg.data; } catch { return; }
+      if (d?.context !== 'player.js') return;
+      if (d.event === 'ready') { pedir(); return; }
+      ouvindo = true;
+      if (d.event === 'timeupdate') acomp.tempo(Number(d.value?.seconds), Number(d.value?.duration));
+      else if (d.event === 'pause') acomp.pausou();
+      else if (d.event === 'ended') acomp.terminou();
+    };
+    window.addEventListener('message', aoReceber);
+    return () => { clearInterval(timer); window.removeEventListener('message', aoReceber); acomp.encerrar(); };
+  }, [src, emb?.tipo, aulaId]);
 
   if (!emb) return null;
 

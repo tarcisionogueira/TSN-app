@@ -187,6 +187,34 @@ export default function Curso() {
     } catch (_) { /* table may not exist yet, local fallback is fine */ }
   }, [user, id]);
 
+  // ── % REAL assistido (08/12) ─────────────────────────────────────────────────
+  // Vem do servidor (`aula_assistida`, só nos vídeos da Bunny): é o que conta para concluir (90%).
+  // Lido ao trocar de aula e atualizado a cada envio do player. Falha de leitura = não mostra o %
+  // (não inventa 0%).
+  const [assistido, setAssistido] = useState({});
+  useEffect(() => {
+    if (!user || !licaoAtiva?.id) return undefined;
+    let vivo = true;
+    supabase.from('aula_assistida').select('aula_id, pct, situacao')
+      .eq('user_id', effectiveUserId || user.id).eq('aula_id', licaoAtiva.id).maybeSingle()
+      .then(({ data, error }) => {
+        if (error) { console.error('[curso] nao li o % assistido:', error.message); return; }
+        if (vivo && data) setAssistido((m) => ({ ...m, [data.aula_id]: { pct: Number(data.pct), situacao: data.situacao } }));
+      });
+    return () => { vivo = false; };
+  }, [user, effectiveUserId, licaoAtiva?.id]);
+
+  // Resposta do servidor a cada envio do player. A conclusão já foi gravada lá (aula_progresso);
+  // aqui só refletimos na tela — sem upsert de novo e sem pular de aula no meio do vídeo.
+  const aoAcompanhar = useCallback((aulaId, r) => {
+    if (!r) return;
+    setAssistido((m) => ({ ...m, [aulaId]: { pct: Number(r.pct), situacao: r.situacao } }));
+    if (r.concluida) {
+      salvarProgressoLocal(aulaId, true);
+      setProgresso((p) => (p[aulaId] ? p : { ...p, [aulaId]: true }));
+    }
+  }, []);
+
   // ── Abrir na primeira aula disponível ──────────────────────────────────────
   useEffect(() => {
     if (curso) {
@@ -437,6 +465,8 @@ export default function Curso() {
                     url={video.url}
                     titulo={licaoAtiva.titulo}
                     onFim={() => { if (!progresso[licaoAtiva.id]) marcarConcluida(licaoAtiva.id); }}
+                    aulaId={licaoAtiva.id}
+                    onAcompanhamento={(r) => aoAcompanhar(licaoAtiva.id, r)}
                   />
                 ) : (
                   // Sem vídeo cadastrado: capa neutra (nada de "player" falso).
@@ -496,6 +526,9 @@ export default function Curso() {
                       return i >= 0 ? <><span>·</span><span>Aula {i + 1} de {todasLicoes.length}</span></> : null;
                     })()}
                     {licaoAtiva.duracao && <><span>·</span><span>{licaoAtiva.duracao}</span></>}
+                    {!progresso[licaoAtiva.id] && assistido[licaoAtiva.id]?.pct > 0 && (
+                      <><span>·</span><span title="Só conta o que tocou de verdade; trechos pulados ficam de fora">{Math.floor(assistido[licaoAtiva.id].pct)}% assistido</span></>
+                    )}
                     {progresso[licaoAtiva.id] && (
                       <><span>·</span><span style={{ color:'#059669', fontWeight:700, display:'inline-flex', alignItems:'center', gap:4 }}><CheckCircle2 size={12}/> concluída</span></>
                     )}

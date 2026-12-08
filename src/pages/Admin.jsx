@@ -25,6 +25,7 @@ import NotasFiscaisSaqueAdmin from '../components/NotasFiscaisSaqueAdmin'; // 16
 import PagamentosConferenciaAdmin from '../components/PagamentosConferenciaAdmin'; // 20/10: #231/#232
 import CarteiraPropostas from '../components/CarteiraPropostas'; // 14/10: lotes sem lance para proposta
 import Contratos from './Contratos'; // tela ÚNICA de contratos (mesma de "Meus Contratos", modo admin)
+import AdminTurmaCurso from '../components/AdminTurmaCurso'; // 08/12: painel da turma (aula atual, % real, situação)
 import MercadoEvolucao from '../components/MercadoEvolucao'; // 26/10: evolução mensal imóveis × veículos
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
 import { maskMoedaDigitando } from '../utils/moeda';
@@ -270,6 +271,7 @@ function CursosTab() {
   const [form, setForm] = useState(defaultCurso());
   const [saving, setSaving] = useState(false);
   const [anunciando, setAnunciando] = useState(null);
+  const [turma, setTurma] = useState(null); // curso cuja turma está aberta no painel
 
   // Catálogo para os seletores de bônus e upsell: cursos E eBooks, porque os dois podem
   // ser oferecidos em qualquer das duas listas.
@@ -563,6 +565,7 @@ function CursosTab() {
                           <button style={S.btn('outline')} onClick={() => openEdit(c)}>Editar</button>
                           <button style={S.btn('outline')} onClick={() => toggleAtivo(c.id, c.ativo)}>{c.ativo ? 'Desativar' : 'Ativar'}</button>
                           {c.ativo && <button style={S.btn('outline')} disabled={anunciando === c.id} onClick={() => anunciar(c)} title="Enviar e-mail de apresentação para os clientes">{anunciando === c.id ? 'Enviando…' : '📣 Anunciar'}</button>}
+                          <button style={S.btn('outline')} onClick={() => setTurma(c)} title="Alunos: aula atual, % assistido e situação">👥 Turma</button>
                           <button style={S.btn('danger')} onClick={() => deleteCurso(c.id)}>Deletar</button>
                         </div>
                       </td>
@@ -897,6 +900,7 @@ function CursosTab() {
           </div>
         </div>
       )}
+      {turma && <AdminTurmaCurso curso={turma} onClose={() => setTurma(null)} />}
     </div>
   );
 }

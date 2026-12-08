@@ -105,9 +105,20 @@ async function handler(req) {
   if (!isCronAuthorized(req)) return new Response('unauthorized', { status: 401 });
   if (!SUPABASE_URL || !SERVICE_KEY) return new Response(JSON.stringify({ error: 'Supabase não configurado' }), { status: 500 });
 
+  // CARONA (08/12): marca alunos PARADOS (48 h sem assistir, curso incompleto — regra
+  // `curso.assistir_corretamente`). Mora aqui porque o projeto está no teto de 100 crons e este já
+  // roda 1x/dia. Isolado de propósito: falha dele vai para a resposta e para o log, e NÃO impede
+  // os avisos de retenção, que são o trabalho principal deste cron.
+  let parados;
+  try {
+    const pr = await sb('rpc/curso_marcar_parados', { method: 'POST', body: '{}' });
+    parados = pr.ok ? await pr.json() : { erro: `HTTP ${pr.status} ${(await pr.text().catch(() => '')).slice(0, 200)}` };
+  } catch (e) { parados = { erro: String(e?.message || e) }; }
+  if (parados?.erro) console.error('[retencao-avisos-cron] curso_marcar_parados falhou:', parados.erro);
+
   // Candidatos (a RPC não apaga nada; só identifica quem avisar).
   const candRes = await sb('rpc/retencao_candidatos_aviso', { method: 'POST', body: '{}' });
-  if (!candRes.ok) return new Response(JSON.stringify({ error: 'RPC falhou', detalhe: await candRes.text().catch(() => '') }), { status: 500 });
+  if (!candRes.ok) return new Response(JSON.stringify({ error: 'RPC falhou', detalhe: await candRes.text().catch(() => ''), parados }), { status: 500 });
   const candidatos = await candRes.json().catch(() => []);
 
   const resumo = { ativo: ATIVO, candidatos: candidatos.length, r2: 0, r1: 0, avisos_novos: 0, emails_enviados: 0, push_enviados: 0, ja_avisados: 0 };
@@ -188,5 +199,5 @@ async function handler(req) {
     });
   }
 
-  return new Response(JSON.stringify({ ok: true, ...resumo }), { headers: { 'Content-Type': 'application/json' } });
+  return new Response(JSON.stringify({ ok: true, ...resumo, parados }), { headers: { 'Content-Type': 'application/json' } });
 }
