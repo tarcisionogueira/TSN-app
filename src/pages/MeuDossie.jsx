@@ -313,7 +313,7 @@ export default function MeuDossie() {
   };
   const parte2 = (
     <>
-      <div style={{ ...ajuda, marginTop: 0, marginBottom: 12 }}>Marque os imóveis que te interessaram (coração na Busca) e escolha um para analisar nas próximas partes.
+      <div style={{ ...ajuda, marginTop: 0, marginBottom: 12 }}>Marque os imóveis que te interessaram (o coração na página do imóvel) e escolha um para analisar nas próximas partes.
         {' '}<button type="button" onClick={() => nav('/buscar')} style={{ border: 'none', background: 'none', color: COR.azul, cursor: 'pointer', fontWeight: 700, padding: 0, fontSize: 12 }}>Abrir a Busca →</button></div>
       <div>
         <label style={lbl}>Imóveis candidatos ({candidatos.length} de 3 a 5)</label>
