@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../utils/supabase';
-import { PARTES, parteDaAula, progressoPerfil, statusDe } from '../utils/dossie';
+import { PARTES, CAMPOS_PERFIL, parteDaAula, progressoPerfil, statusDe } from '../utils/dossie';
 
 /**
  * CARTÃO "TAREFA DA AULA" (08/12, PPA7D) — abaixo da descrição da aula, nos cursos com Dossiê.
@@ -20,7 +20,7 @@ export default function TarefaAulaCard({ userId, aulaN, cor = '#0D63DB' }) {
     (async () => {
       if (parte === 1) {
         const { data, error } = await supabase.from('perfis')
-          .select('capital_disponivel, capacidade_mensal, cidades_interesse, tipos_imovel, valor_compra_max, perfil_investidor, formas_pagamento, margem_minima')
+          .select(CAMPOS_PERFIL.join(', '))
           .eq('id', userId).single();
         if (error) { console.error('[tarefa-aula] nao li o perfil:', error.message); return; }
         if (vivo) setProg(progressoPerfil(data));

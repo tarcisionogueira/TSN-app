@@ -24,7 +24,7 @@ import { logAtividade } from './_atividade.js';
 import MUNICIPIOS from './_municipios.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { ajustarFiltrosPorIntencao } from '../src/lib/intencao.js';
-import { TIPOS_POR_PERFIL, TETO_FAIXA, PERFIL_ROTULO, FAIXA_ROTULO, pontuarCandidato, resumoComportamento, distanciaKm } from './_curadoria.js';
+import { tiposDoInvestidor, TETO_FAIXA, PERFIL_ROTULO, FAIXA_ROTULO, pontuarCandidato, resumoComportamento, distanciaKm } from './_curadoria.js';
 import { SEL_LOTE as SEL, proximaPraca, visaoDaOportunidade, relatoriosDoCliente } from './_oportunidade-selecionada.js';
 import { sb, lerLista, emailDaConta, emailAoClienteOportunidade } from './_atendimento-canal.js';
 
@@ -98,7 +98,7 @@ async function selecionar(body, user) {
     return json({ error: semData ? 'Este lote não tem data informada. Confirme que quer enviar assim mesmo.' : 'A próxima praça é em menos de 7 dias. Confirme que quer enviar assim mesmo.', precisa_confirmar: true }, 409);
   }
   const [[perfil], filtros, [autor]] = await Promise.all([
-    sbGet(`perfis?id=eq.${clienteId}&select=id,nome,perfil_investidor,faixa_capital,forma_pagamento,primeiro_lance_prazo,preocupacoes,endereco_cidade,endereco_uf,cidades_interesse,triagem_em&limit=1`),
+    sbGet(`perfis?id=eq.${clienteId}&select=id,nome,perfil_investidor,faixa_capital,forma_pagamento,primeiro_lance_prazo,preocupacoes,endereco_cidade,endereco_uf,cidades_interesse,tipos_imovel,triagem_em&limit=1`),
     sbGet(`filtros_salvos?user_id=eq.${clienteId}&select=filtros,criado_em&order=criado_em.desc&limit=1`),
     sbGet(`perfis?id=eq.${user.id}&select=nome&limit=1`),
   ]);
@@ -107,7 +107,7 @@ async function selecionar(body, user) {
   const centros = interesse.length ? interesse : [centroide(perfil.endereco_cidade, perfil.endereco_uf)].filter(Boolean);
   const pos = lote.latitude != null ? { lat: Number(lote.latitude), lng: Number(lote.longitude) } : null;
   const centro = centros.map((c) => ({ c, d: distanciaKm(c, pos) })).filter((x) => x.d != null).sort((x, y) => x.d - y.d)[0]?.c || centros[0];
-  const { motivos } = pontuarCandidato(lote, { perfil_investidor: perfil.perfil_investidor, faixa_capital: perfil.faixa_capital, forma_pagamento: perfil.forma_pagamento, tetoPerfil: TETO_FAIXA[perfil.faixa_capital] || null, comportamento: resumoComportamento([]), centro });
+  const { motivos } = pontuarCandidato(lote, { perfil_investidor: perfil.perfil_investidor, tipos: tiposDoInvestidor(perfil), faixa_capital: perfil.faixa_capital, forma_pagamento: perfil.forma_pagamento, tetoPerfil: TETO_FAIXA[perfil.faixa_capital] || null, comportamento: resumoComportamento([]), centro });
   const ri = await sb('oportunidades_selecionadas', { method: 'POST', prefer: 'return=representation', body: {
     cliente_id: clienteId, imovel_id: lote.id, motivo_equipe: motivo, selecionada_por: user.id, selecionada_por_nome: autor?.nome || null,
     prazo_curto_confirmado: prazoCurto,
@@ -181,13 +181,16 @@ async function handler(req) {
     // Autorizações de lance (#419): a equipe consulta aqui o valor máximo vigente de cada oportunidade.
     const autorizacoes = linhasSel.length ? await sbGet(`autorizacoes_lance?cliente_id=eq.${clienteId}&select=id,oportunidade_id,valor_maximo,criada_em,revogada_em&order=criada_em.desc&limit=200`) : [];
     const selecionadas = linhasSel.map((l) => visaoDaOportunidade(l, vivosSel.get(l.imovel_id), autorizacoes));
-    const [perfil] = await sbGet(`perfis?id=eq.${clienteId}&select=id,nome,perfil_investidor,faixa_capital,forma_pagamento,primeiro_lance_prazo,preocupacoes,endereco_cidade,endereco_uf,cidades_interesse,triagem_em&limit=1`);
+    const [perfil] = await sbGet(`perfis?id=eq.${clienteId}&select=id,nome,perfil_investidor,faixa_capital,forma_pagamento,primeiro_lance_prazo,preocupacoes,endereco_cidade,endereco_uf,cidades_interesse,tipos_imovel,triagem_em&limit=1`);
     if (!perfil) return json({ error: 'Cliente não encontrado' }, 404);
 
     const perfilInv = perfil.perfil_investidor || null;
     const tetoFaixa = TETO_FAIXA[perfil.faixa_capital] || 0;
-    const aj = ajustarFiltrosPorIntencao(perfilInv, TIPOS_POR_PERFIL[perfilInv] || [], 0);
-    const tipos = aj.tipos;
+    const tiposDecl = tiposDoInvestidor(perfil);
+    const aj = ajustarFiltrosPorIntencao(perfilInv, tiposDecl, 0);
+    // Tipo declarado que a régua da intenção não aceita (revenda + terreno): vale o que o cliente marcou,
+    // em vez de uma lista vazia sem aviso.
+    const tipos = aj.tipos.includes('__sem_tipo__') ? tiposDecl : aj.tipos;
     const descontoMin = aj.descontoMin;
 
     // Centros: cidades de interesse (até 3), senão a cidade do cadastro.
@@ -242,7 +245,7 @@ async function handler(req) {
     // O que o cliente abriu no site (60 dias) entra na pontuação, como no e-mail.
     const vistosIds = [...new Set(vistosEv.map((e) => String(e.rota || '').split('/')[2]).filter((x) => RE_UUID.test(x || '')))].slice(0, 100);
     const vistos = vistosIds.length ? await sbGet(`imoveis_leilao?id=in.(${vistosIds.join(',')})&select=tipo,cidade,valor_minimo_ref,valor_minimo`) : [];
-    const ctxBase = { perfil_investidor: perfilInv, faixa_capital: perfil.faixa_capital, forma_pagamento: perfil.forma_pagamento, primeiro_lance_prazo: perfil.primeiro_lance_prazo, preocupacoes: perfil.preocupacoes, tetoPerfil: tetoFaixa || null, comportamento: resumoComportamento(vistos) };
+    const ctxBase = { perfil_investidor: perfilInv, tipos: tiposDoInvestidor(perfil), faixa_capital: perfil.faixa_capital, forma_pagamento: perfil.forma_pagamento, primeiro_lance_prazo: perfil.primeiro_lance_prazo, preocupacoes: perfil.preocupacoes, tetoPerfil: tetoFaixa || null, comportamento: resumoComportamento(vistos) };
 
     const ids = [...achados.keys()];
     // Datas completas só aqui (o retorno da RPC não traz todas): o lote com praça já encerrada sai.

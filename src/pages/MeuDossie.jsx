@@ -6,11 +6,13 @@ import CidadeAutocomplete from '../components/CidadeAutocomplete';
 import { exportarDossiePdf } from '../components/DossiePDF';
 import {
   PARTES, parteLiberada, TIPOS_IMOVEL, FORMAS_PAGAMENTO, SAIDAS, MARGEM_SUGERIDA, CHECKLIST_LEILAO, ETAPAS_POS,
+  CAMPOS_PERFIL, PRAZO_LANCE, PREOCUPACOES,
   progressoPerfil, progressoParte, statusDe, calcularOperacao, lanceMaximo, brl,
 } from '../utils/dossie';
 
 /**
- * MEU DOSSIÊ (08/12, PPA7D) — o caderno de trabalho do aluno durante os 7 dias.
+ * MEU DOSSIÊ (08/12, PPA7D; enxugado no mesmo dia a pedido do dono: só fica o que melhora o perfil
+ * de investidor que a IA usa ou o que a conta da Parte 4 precisa) — o caderno de trabalho do aluno durante os 7 dias.
  *
  * Parte 1 grava DIRETO no perfil de investidor (`perfis`), sem tabela paralela: é o mesmo dado que a IA
  * usa nas buscas e notificações. Partes 2–6 gravam em `dossie_arrematacao` (uma linha por aluno).
@@ -18,8 +20,7 @@ import {
  * Gravação que falhou NÃO vira "Salvo": o aviso fica vermelho até a próxima dar certo.
  */
 
-const CAMPOS_P1 = ['capital_disponivel', 'capacidade_mensal', 'cidades_interesse', 'tipos_imovel', 'valor_compra_min',
-  'valor_compra_max', 'perfil_investidor', 'formas_pagamento', 'margem_minima'];
+const CAMPOS_P1 = CAMPOS_PERFIL;
 const COLS_IMOVEL = 'id, titulo, tipo, modalidade, cidade, bairro, endereco, area_m2, valor_avaliacao, valor_minimo, valor_minimo_2, data_leilao, data_leilao_2, valor_mercado, url_lote';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
@@ -104,6 +105,7 @@ export default function MeuDossie() {
   const [favoritos, setFavoritos] = useState([]);
   const [salvo, setSalvo] = useState({ estado: 'ok', quando: null });
   const [ehEquipe, setEhEquipe] = useState(false);
+  const [novaCidade, setNovaCidade] = useState(0); // remonta o campo de cidade depois de adicionar
 
   // ── Carga ───────────────────────────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -231,54 +233,59 @@ export default function MeuDossie() {
   const exportar = () => exportarDossiePdf({ perfil: pf, partes, imovel, conta, resultado, lanceMax, margemMin, nome: user?.user_metadata?.nome || '' });
 
   // ── Partes ──────────────────────────────────────────────────────────────────────────────────────
+  const pagaParcelado = (pf.formas_pagamento || []).some((f) => f !== 'a_vista');
   const parte1 = (
     <>
+      <div style={{ ...ajuda, marginTop: 0, marginBottom: 12 }}>Estas respostas são o seu perfil de investidor: o BidPro usa para escolher os imóveis do seu e-mail de oportunidades.</div>
       <div style={grade}>
-        <Campo titulo="1. Capital disponível para operar" dica="Não é o seu patrimônio. É o dinheiro que você tem na mão para aportar sem comprometer sua vida, suas despesas e sua empresa.">
+        <Campo titulo="1. Capital disponível para operar" dica="O dinheiro que você tem na mão para aportar, sem comprometer suas despesas. Não é o seu patrimônio.">
           <Dinheiro value={pf.capital_disponivel} onChange={(v) => setPerfil('capital_disponivel', v)} disabled={readOnly} placeholder="180.000" />
         </Campo>
-        <Campo titulo="2. Capacidade de pagamento mensal" dica="Para parcelado ou financiado durante a operação (prazo típico de 12 meses).">
-          <Dinheiro value={pf.capacidade_mensal} onChange={(v) => setPerfil('capacidade_mensal', v)} disabled={readOnly} placeholder="6.000" />
-        </Campo>
-      </div>
-      <div style={{ marginTop: 14 }}>
-        <Campo titulo="3. Onde quer comprar" dica="Comece pela sua região, onde você conhece as ruas e os bairros bons e ruins.">
-          {(pf.cidades_interesse || []).map((c, i) => (
-            <div key={`${c.cidade}-${i}`} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6, flexWrap: 'wrap' }}>
-              <b style={{ fontSize: 13, minWidth: 0 }}>{c.cidade}/{c.uf}</b>
-              <input style={{ ...inp, flex: 1, minWidth: 180 }} placeholder="Bairros (opcional): Eloy Chaves, Medeiros" value={c.bairros || ''} disabled={readOnly}
-                onChange={(e) => setPerfil('cidades_interesse', pf.cidades_interesse.map((x, j) => (j === i ? { ...x, bairros: e.target.value } : x)))} />
-              {!readOnly && <button type="button" onClick={() => setPerfil('cidades_interesse', pf.cidades_interesse.filter((_, j) => j !== i))} style={{ border: 'none', background: 'none', color: '#b91c1c', cursor: 'pointer', fontSize: 12 }}>remover</button>}
+        <Campo titulo="2. Onde quer comprar" dica="Até 3 cidades. Comece pela sua região.">
+          {(pf.cidades_interesse || []).length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+              {pf.cidades_interesse.map((c, i) => (
+                <span key={`${c.cidade}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, background: '#eff6ff', color: COR.azul, fontSize: 12.5, fontWeight: 600 }}>
+                  {c.cidade}/{c.uf}
+                  {!readOnly && <button type="button" aria-label={`Remover ${c.cidade}`} onClick={() => setPerfil('cidades_interesse', pf.cidades_interesse.filter((_, j) => j !== i))} style={{ border: 'none', background: 'none', color: COR.azul, cursor: 'pointer', padding: 0, fontSize: 14, lineHeight: 1 }}>×</button>}
+                </span>
+              ))}
             </div>
-          ))}
-          {!readOnly && (
-            <CidadeAutocomplete placeholder="Adicionar cidade…" inputStyle={inp}
+          )}
+          {!readOnly && (pf.cidades_interesse || []).length < 3 && (
+            <CidadeAutocomplete key={novaCidade} placeholder="Adicionar cidade…" inputStyle={inp}
               onSelect={({ cidade, uf }) => {
+                // O componente também avisa a cada tecla, com UF vazia: só a cidade ESCOLHIDA na lista entra.
+                if (!cidade || !uf) return;
                 const lista = pf.cidades_interesse || [];
                 if (!lista.some((x) => x.cidade === cidade && x.uf === uf)) setPerfil('cidades_interesse', [...lista, { cidade, uf, raio_km: 50 }]);
+                setNovaCidade((n) => n + 1);
               }} />
           )}
         </Campo>
       </div>
       <div style={{ ...grade, marginTop: 14 }}>
-        <Campo titulo="4a. Tipo de imóvel" dica="Pode marcar mais de um.">
+        <Campo titulo="3. Tipo de imóvel" dica="Pode marcar mais de um.">
           <Chips opcoes={TIPOS_IMOVEL} valor={pf.tipos_imovel} onChange={(v) => setPerfil('tipos_imovel', v)} disabled={readOnly} />
         </Campo>
-        <Campo titulo="4b. Faixa de valor de compra">
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <div style={{ flex: 1, minWidth: 0 }}><Dinheiro value={pf.valor_compra_min} onChange={(v) => setPerfil('valor_compra_min', v)} disabled={readOnly} placeholder="de" /></div>
-            <span style={{ color: COR.cinza, fontSize: 12 }}>até</span>
-            <div style={{ flex: 1, minWidth: 0 }}><Dinheiro value={pf.valor_compra_max} onChange={(v) => setPerfil('valor_compra_max', v)} disabled={readOnly} placeholder="até" /></div>
-          </div>
-        </Campo>
-        <Campo titulo="5. Saída pretendida">
+        <Campo titulo="4. Saída pretendida">
           <Chips multi={false} opcoes={SAIDAS} valor={pf.perfil_investidor} onChange={(v) => setPerfil('perfil_investidor', v)} disabled={readOnly} />
         </Campo>
-        <Campo titulo="6. Forma de pagamento" dica="Pode marcar mais de um.">
+        <Campo titulo="5. Forma de pagamento" dica="Pode marcar mais de um.">
           <Chips opcoes={FORMAS_PAGAMENTO} valor={pf.formas_pagamento} onChange={(v) => setPerfil('formas_pagamento', v)} disabled={readOnly} />
+          {pagaParcelado && (
+            <div style={{ marginTop: 8 }}>
+              <label style={{ ...lbl, fontWeight: 600 }}>Quanto cabe por mês em parcelas?</label>
+              <Dinheiro value={pf.capacidade_mensal} onChange={(v) => setPerfil('capacidade_mensal', v)} disabled={readOnly} placeholder="6.000" />
+            </div>
+          )}
         </Campo>
-        <Campo titulo="7. Margem mínima aceita" dica="Percentual de lucro líquido. A regra da aula é 30%.">
-          <Pct value={pf.margem_minima} onChange={(v) => setPerfil('margem_minima', v)} disabled={readOnly} />
+        <Campo titulo="6. Quando pretende dar o primeiro lance?">
+          <Chips multi={false} opcoes={PRAZO_LANCE} valor={pf.primeiro_lance_prazo} onChange={(v) => setPerfil('primeiro_lance_prazo', v)} disabled={readOnly} />
+        </Campo>
+        <Campo titulo="7. O que mais te preocupa?" dica="A IA usa isso para explicar cada imóvel que manda para você.">
+          <Chips opcoes={PREOCUPACOES} valor={pf.preocupacoes} disabled={readOnly}
+            onChange={(v) => setPerfil('preocupacoes', v.includes('nenhuma') && !(pf.preocupacoes || []).includes('nenhuma') ? ['nenhuma'] : v.filter((x) => x !== 'nenhuma' || v.length === 1))} />
         </Campo>
       </div>
       <div style={{ marginTop: 14, padding: '10px 14px', background: '#f8fafc', borderRadius: 10, fontSize: 13, color: '#334155' }}>
@@ -294,7 +301,7 @@ export default function MeuDossie() {
   const candidatos = Array.isArray(p2.candidatos) ? p2.candidatos : [];
   const addCandidato = (im) => {
     if (!im || candidatos.some((c) => c.id === im.id) || candidatos.length >= 5) return;
-    setParte(2, 'candidatos', [...candidatos, { id: im.id, titulo: im.titulo || [im.tipo, im.bairro, im.cidade].filter(Boolean).join(' — '), cidade: im.cidade, lance: lancePraca(im), data: dataPraca(im), motivo: '' }]);
+    setParte(2, 'candidatos', [...candidatos, { id: im.id, titulo: im.titulo || [im.tipo, im.bairro, im.cidade].filter(Boolean).join(' — '), cidade: im.cidade, lance: lancePraca(im), data: dataPraca(im), }]);
   };
   const addPorLink = async (txt) => {
     const id = String(txt || '').match(UUID)?.[0];
@@ -306,17 +313,9 @@ export default function MeuDossie() {
   };
   const parte2 = (
     <>
-      <div style={{ ...ajuda, marginTop: 0, marginBottom: 12 }}>O seu perfil vira filtros salvos na Busca do BidPro (cidade, tipo, faixa de valor, modalidade). Ajuste lá e salve para receber notificações.
+      <div style={{ ...ajuda, marginTop: 0, marginBottom: 12 }}>Marque os imóveis que te interessaram (coração na Busca) e escolha um para analisar nas próximas partes.
         {' '}<button type="button" onClick={() => nav('/buscar')} style={{ border: 'none', background: 'none', color: COR.azul, cursor: 'pointer', fontWeight: 700, padding: 0, fontSize: 12 }}>Abrir a Busca →</button></div>
-      <div style={grade}>
-        <Campo titulo="Modalidades que aceita">
-          <Chips opcoes={[['judicial', 'Leilão judicial'], ['extrajudicial', 'Leilão extrajudicial'], ['venda_direta', 'Venda direta']]} valor={p2.modalidades} onChange={(v) => setParte(2, 'modalidades', v)} disabled={readOnly} />
-        </Campo>
-        <Campo titulo="Desconto mínimo para olhar o imóvel" dica="Sobre a avaliação. Só para triagem: quem decide é a conta da Parte 4.">
-          <Pct value={p2.desconto_min} onChange={(v) => setParte(2, 'desconto_min', v)} disabled={readOnly} placeholder="40" />
-        </Campo>
-      </div>
-      <div style={{ marginTop: 16 }}>
+      <div>
         <label style={lbl}>Imóveis candidatos ({candidatos.length} de 3 a 5)</label>
         {candidatos.map((c, i) => (
           <div key={c.id} style={{ border: `1px solid ${dz.imovel_id === c.id ? COR.azul : COR.borda}`, borderRadius: 10, padding: 10, marginBottom: 8, background: dz.imovel_id === c.id ? '#eff6ff' : 'white' }}>
@@ -334,10 +333,6 @@ export default function MeuDossie() {
                 </div>
               )}
             </div>
-            {dz.imovel_id !== c.id && (
-              <input style={{ ...inp, marginTop: 8 }} placeholder="Motivo do descarte (localização, risco jurídico, ocupação, margem)" value={c.motivo || ''} disabled={readOnly}
-                onChange={(e) => setParte(2, 'candidatos', candidatos.map((x, j) => (j === i ? { ...x, motivo: e.target.value } : x)))} />
-            )}
           </div>
         ))}
         {!readOnly && candidatos.length < 5 && (
@@ -370,39 +365,17 @@ export default function MeuDossie() {
   const parte3 = (
     <>
       {cabImovel}
-      <h4 style={{ margin: '4px 0 10px', fontSize: 13 }}>Mercado</h4>
       <div style={grade}>
-        <Campo titulo="Valor de mercado estimado" dica={Number(imovel?.valor_mercado) > 0 ? `Estimativa do BidPro para este imóvel: ${brl(imovel.valor_mercado)}.` : 'Use 3 a 5 imóveis comparáveis.'}>
+        <Campo titulo="Valor de mercado (venda)" dica={Number(imovel?.valor_mercado) > 0 ? `Estimativa do BidPro: ${brl(imovel.valor_mercado)}.` : 'O relatório de mercado do BidPro traz os comparáveis.'}>
           <Dinheiro value={p3.valor_mercado} onChange={(v) => setParte(3, 'valor_mercado', v)} disabled={readOnly} />
           {!readOnly && Number(imovel?.valor_mercado) > 0 && !p3.valor_mercado && <button type="button" onClick={() => setParte(3, 'valor_mercado', Math.round(Number(imovel.valor_mercado)))} style={{ marginTop: 4, border: 'none', background: 'none', color: COR.azul, cursor: 'pointer', fontSize: 12, fontWeight: 700, padding: 0 }}>Usar a estimativa do BidPro</button>}
         </Campo>
-        <Campo titulo="Valor de aluguel estimado (por mês)"><Dinheiro value={p3.aluguel} onChange={(v) => setParte(3, 'aluguel', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Liquidez (tempo para vender)"><Sel value={p3.liquidez} onChange={(v) => setParte(3, 'liquidez', v)} disabled={readOnly} opcoes={[['ate_3', 'Até 3 meses'], ['3_6', '3 a 6 meses'], ['6_12', '6 a 12 meses'], ['mais_12', 'Mais de 12 meses']]} /></Campo>
-        <Campo titulo="Rua e bairro"><Sel value={p3.rua} onChange={(v) => setParte(3, 'rua', v)} disabled={readOnly} opcoes={[['feia_rua_boa', 'Casa mais feia da rua boa'], ['melhor_bairro_ruim', 'Melhor casa do bairro ruim'], ['neutro', 'Nenhum dos dois']]} /></Campo>
-      </div>
-      <div style={{ marginTop: 10 }}>
-        <Campo titulo="Imóveis comparáveis (link e preço de cada um)">
-          <textarea style={{ ...inp, minHeight: 70 }} value={p3.comparaveis || ''} disabled={readOnly} onChange={(e) => setParte(3, 'comparaveis', e.target.value)} />
-        </Campo>
-      </div>
-      <h4 style={{ margin: '16px 0 10px', fontSize: 13 }}>Técnica</h4>
-      <div style={grade}>
-        <Campo titulo="Estado aparente" dica="Por fotos, vistoria externa ou Street View."><Sel value={p3.estado} onChange={(v) => setParte(3, 'estado', v)} disabled={readOnly} opcoes={[['bom', 'Bom'], ['reparos', 'Precisa de reparos'], ['reforma_pesada', 'Precisa de reforma pesada'], ['nao_informado', 'Não informado']]} /></Campo>
+        <Campo titulo="Tempo para vender"><Sel value={p3.liquidez} onChange={(v) => setParte(3, 'liquidez', v)} disabled={readOnly} opcoes={[['ate_3', 'Até 3 meses'], ['3_6', '3 a 6 meses'], ['6_12', '6 a 12 meses'], ['mais_12', 'Mais de 12 meses']]} /></Campo>
+        <Campo titulo="Ocupação"><Sel value={p3.ocupacao} onChange={(v) => setParte(3, 'ocupacao', v)} disabled={readOnly} opcoes={[['desocupado', 'Desocupado'], ['ocupado', 'Ocupado'], ['nao_informado', 'Não informado']]} /></Campo>
         <Campo titulo="Reforma estimada"><Dinheiro value={p3.reforma} onChange={(v) => setParte(3, 'reforma', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Ocupação"><Sel value={p3.ocupacao} onChange={(v) => setParte(3, 'ocupacao', v)} disabled={readOnly} opcoes={[['desocupado', 'Desocupado'], ['ex_proprietario', 'Ocupado pelo ex-proprietário'], ['terceiro', 'Ocupado por terceiro'], ['nao_informado', 'Não informado']]} /></Campo>
+        <Campo titulo="Dívidas que ficam com o arrematante" dica="IPTU e condomínio, conforme o edital."><Dinheiro value={p3.dividas} onChange={(v) => setParte(3, 'dividas', v)} disabled={readOnly} /></Campo>
       </div>
-      <h4 style={{ margin: '16px 0 10px', fontSize: 13 }}>Jurídica</h4>
-      <div style={grade}>
-        <Campo titulo="Matrícula conferida"><Sel value={p3.matricula_conferida} onChange={(v) => setParte(3, 'matricula_conferida', v)} disabled={readOnly} opcoes={[['sim', 'Sim'], ['nao', 'Não']]} /></Campo>
-        <Campo titulo="Edital lido" dica="Quem paga IPTU e condomínio, forma de pagamento, comissão."><Sel value={p3.edital_lido} onChange={(v) => setParte(3, 'edital_lido', v)} disabled={readOnly} opcoes={[['sim', 'Sim'], ['nao', 'Não']]} /></Campo>
-        <Campo titulo="Dívidas que ficam com o arrematante"><Dinheiro value={p3.dividas} onChange={(v) => setParte(3, 'dividas', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Risco do processo"><Sel value={p3.risco} onChange={(v) => setParte(3, 'risco', v)} disabled={readOnly} opcoes={[['baixo', 'Baixo'], ['medio', 'Médio'], ['alto', 'Alto']]} /></Campo>
-      </div>
-      <div style={{ marginTop: 10 }}>
-        <Campo titulo="Observações (penhoras, ônus, averbações, motivo do risco)">
-          <textarea style={{ ...inp, minHeight: 60 }} value={p3.obs_juridica || ''} disabled={readOnly} onChange={(e) => setParte(3, 'obs_juridica', e.target.value)} />
-        </Campo>
-      </div>
+      <div style={{ ...ajuda, marginTop: 10 }}>A análise jurídica (matrícula, edital, processo) fica no relatório documental do BidPro.</div>
       {imovel && <button type="button" onClick={() => nav(`/imovel/${imovel.id}`)} style={{ marginTop: 10, padding: '8px 14px', borderRadius: 8, border: `1px solid ${COR.azul}`, background: 'white', color: COR.azul, fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>Ver relatórios e pedir análise jurídica deste imóvel →</button>}
     </>
   );
@@ -416,21 +389,25 @@ export default function MeuDossie() {
     <>
       {cabImovel}
       <div style={grade}>
-        <Campo titulo="Valor de saída (venda)" dica="Vem da Parte 3. Na locação, use aluguel × meses até recuperar o capital."><Dinheiro value={conta.venda} onChange={(v) => setP4('venda', v)} disabled={readOnly} /></Campo>
+        <Campo titulo="Valor de venda" dica="Vem da Parte 3."><Dinheiro value={conta.venda} onChange={(v) => setP4('venda', v)} disabled={readOnly} /></Campo>
         <Campo titulo="Lance (teste valores)" dica={imovel ? `Lance mínimo da praça: ${brl(lancePraca(imovel))}` : null}><Dinheiro value={conta.lance} onChange={(v) => setP4('lance', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Comissão do leiloeiro" dica="Padrão 5%; confira no edital."><Pct value={conta.comissao_pct} onChange={(v) => setP4('comissao_pct', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="ITBI" dica="Conforme a cidade; confira na prefeitura."><Pct value={conta.itbi_pct} onChange={(v) => setP4('itbi_pct', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Registro"><Dinheiro value={conta.registro} onChange={(v) => setP4('registro', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Dívidas que ficam com você"><Dinheiro value={conta.dividas} onChange={(v) => setP4('dividas', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Advogado (honorários)"><Dinheiro value={conta.advogado} onChange={(v) => setP4('advogado', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Desocupação"><Dinheiro value={conta.desocupacao} onChange={(v) => setP4('desocupacao', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Reforma"><Dinheiro value={conta.reforma} onChange={(v) => setP4('reforma', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Condomínio e IPTU por mês"><Dinheiro value={conta.condominio_mensal} onChange={(v) => setP4('condominio_mensal', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Meses até vender"><input style={inp} type="number" min="0" value={conta.meses ?? ''} disabled={readOnly} onChange={(e) => setP4('meses', e.target.value === '' ? null : Number(e.target.value))} /></Campo>
-        <Campo titulo="Custo do financiamento ou parcelamento" dica="Juros, quando houver."><Dinheiro value={conta.custo_financiamento} onChange={(v) => setP4('custo_financiamento', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Corretagem na venda"><Pct value={conta.corretagem_pct} onChange={(v) => setP4('corretagem_pct', v)} disabled={readOnly} /></Campo>
-        <Campo titulo="Imposto sobre o lucro" dica="15% pessoa física (estimativa)."><Pct value={conta.imposto_pct} onChange={(v) => setP4('imposto_pct', v)} disabled={readOnly} /></Campo>
+        <Campo titulo="Margem mínima que você aceita" dica="Lucro líquido. A regra da aula é 30%."><Pct value={pf.margem_minima} onChange={(v) => setPerfil('margem_minima', v)} disabled={readOnly} /></Campo>
       </div>
+      <details style={{ marginTop: 12 }}>
+        <summary style={{ cursor: 'pointer', fontSize: 12.5, fontWeight: 700, color: COR.azul }}>Ajustar custos (já vêm com os valores padrão da aula)</summary>
+        <div style={{ ...grade, marginTop: 10 }}>
+          <Campo titulo="Comissão do leiloeiro" dica="Padrão 5%; confira no edital."><Pct value={conta.comissao_pct} onChange={(v) => setP4('comissao_pct', v)} disabled={readOnly} /></Campo>
+          <Campo titulo="ITBI" dica="Conforme a cidade."><Pct value={conta.itbi_pct} onChange={(v) => setP4('itbi_pct', v)} disabled={readOnly} /></Campo>
+          <Campo titulo="Registro"><Dinheiro value={conta.registro} onChange={(v) => setP4('registro', v)} disabled={readOnly} /></Campo>
+          <Campo titulo="Advogado"><Dinheiro value={conta.advogado} onChange={(v) => setP4('advogado', v)} disabled={readOnly} /></Campo>
+          <Campo titulo="Desocupação"><Dinheiro value={conta.desocupacao} onChange={(v) => setP4('desocupacao', v)} disabled={readOnly} /></Campo>
+          <Campo titulo="Condomínio e IPTU por mês"><Dinheiro value={conta.condominio_mensal} onChange={(v) => setP4('condominio_mensal', v)} disabled={readOnly} /></Campo>
+          <Campo titulo="Meses até vender" dica="Vem do tempo para vender (Parte 3)."><input style={inp} type="number" min="0" value={conta.meses ?? ''} disabled={readOnly} onChange={(e) => setP4('meses', e.target.value === '' ? null : Number(e.target.value))} /></Campo>
+          <Campo titulo="Juros do financiamento ou parcelamento"><Dinheiro value={conta.custo_financiamento} onChange={(v) => setP4('custo_financiamento', v)} disabled={readOnly} /></Campo>
+          <Campo titulo="Corretagem na venda"><Pct value={conta.corretagem_pct} onChange={(v) => setP4('corretagem_pct', v)} disabled={readOnly} /></Campo>
+          <Campo titulo="Imposto sobre o lucro" dica="15% pessoa física."><Pct value={conta.imposto_pct} onChange={(v) => setP4('imposto_pct', v)} disabled={readOnly} /></Campo>
+        </div>
+      </details>
       <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
         {[
           ['Total investido', brl(resultado.total)],
@@ -450,17 +427,16 @@ export default function MeuDossie() {
         <b>Cabe no bolso?</b> Uma operação pode dar lucro e não caber no bolso.
         <div>À vista: {brl(resultado.aVista)} logo de saída{conta.reforma ? `, mais ${brl(conta.reforma)} de reforma` : ''}.{' '}
           {capital ? (resultado.aVista + (Number(conta.reforma) || 0) <= capital ? <b style={{ color: '#047857' }}>Cabe no capital de {brl(capital)}.</b> : <b style={{ color: '#b91c1c' }}>Passa do capital de {brl(capital)}.</b>) : 'Preencha o capital na Parte 1.'}</div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+        {pagaParcelado && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
           Parcelado (se o edital autorizar): entrada de
           <div style={{ width: 90 }}><Pct value={conta.entrada_pct} onChange={(v) => setP4('entrada_pct', v)} disabled={readOnly} /></div>
           em
           <input style={{ ...inp, width: 70 }} type="number" min="1" value={conta.parcelas ?? ''} disabled={readOnly} onChange={(e) => setP4('parcelas', e.target.value === '' ? null : Number(e.target.value))} />
           parcelas
-        </div>
-        <div>Saída inicial de {brl(resultado.parcelado.entrada)} e {resultado.parcelado.parcelas} parcelas de {brl(resultado.parcelado.parcela)}.{' '}
-          {capMensal ? (resultado.parcelado.parcela <= capMensal ? <b style={{ color: '#047857' }}>Abaixo da capacidade de {brl(capMensal)}/mês.</b> : <b style={{ color: '#b91c1c' }}>Acima da capacidade de {brl(capMensal)}/mês.</b>) : 'Preencha a capacidade mensal na Parte 1.'}</div>
+        </div>}
+        {pagaParcelado && <div>Saída inicial de {brl(resultado.parcelado.entrada)} e {resultado.parcelado.parcelas} parcelas de {brl(resultado.parcelado.parcela)}.{' '}
+          {capMensal ? (resultado.parcelado.parcela <= capMensal ? <b style={{ color: '#047857' }}>Abaixo da capacidade de {brl(capMensal)}/mês.</b> : <b style={{ color: '#b91c1c' }}>Acima da capacidade de {brl(capMensal)}/mês.</b>) : 'Preencha quanto cabe por mês na Parte 1.'}</div>}
       </div>
-      <div style={{ ...ajuda, marginTop: 10 }}>Exemplo da aula: imóvel de R$ 300 mil arrematado por R$ 150 mil, com lucro líquido perto de R$ 59 mil.</div>
     </>
   );
 
@@ -472,8 +448,7 @@ export default function MeuDossie() {
         <div style={{ fontSize: 22, fontWeight: 900 }}>{lanceMax ? brl(lanceMax) : 'preencha a Parte 4'}</div>
         <div style={{ fontSize: 13, marginTop: 2 }}>Passou daqui, eu paro.</div>
       </div>
-      <Campo titulo="Praça em que vai entrar"><input style={inp} value={p5.praca || ''} disabled={readOnly} placeholder="2ª praça, até 25/02" onChange={(e) => setParte(5, 'praca', e.target.value)} /></Campo>
-      <div style={{ marginTop: 12, display: 'grid', gap: 6 }}>
+      <div style={{ display: 'grid', gap: 6 }}>
         {CHECKLIST_LEILAO.map((t, i) => (
           <label key={t} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: '#334155', cursor: readOnly ? 'default' : 'pointer' }}>
             <input type="checkbox" checked={!!p5.checklist?.[i]} disabled={readOnly}
@@ -486,47 +461,33 @@ export default function MeuDossie() {
         <Campo titulo="Resultado do leilão"><Sel value={p5.resultado} onChange={(v) => setParte(5, 'resultado', v)} disabled={readOnly} opcoes={[['arrematou', 'Arrematei'], ['parou', 'Passou do limite e eu parei'], ['deserto', 'Leilão deserto'], ['nao_participou', 'Não participei']]} /></Campo>
         <Campo titulo="Valor do último lance"><Dinheiro value={p5.ultimo_lance} onChange={(v) => setParte(5, 'ultimo_lance', v)} disabled={readOnly} /></Campo>
       </div>
-      <div style={{ marginTop: 10 }}>
-        <Campo titulo="O que aprendi" dica="Parar no limite também conta como acerto.">
-          <textarea style={{ ...inp, minHeight: 60 }} value={p5.aprendizado || ''} disabled={readOnly} onChange={(e) => setParte(5, 'aprendizado', e.target.value)} />
-        </Campo>
-      </div>
     </>
   );
 
   const p6 = partes.p6 || {};
-  const etapas = p6.etapas || {};
-  const setEtapa = (k, campo, v) => setParte(6, 'etapas', { ...etapas, [k]: { ...(etapas[k] || {}), [campo]: v } });
-  const custoReal = ETAPAS_POS.reduce((s, [k]) => s + (Number(etapas[k]?.custo_real) || 0), 0);
-  const totalReal = (Number(p5.ultimo_lance) || 0) + custoReal;
+  const feitas = p6.feitas || {};
+  const totalReal = (Number(p5.ultimo_lance) || 0) + (Number(p6.custos_reais) || 0);
   const vendaReal = Number(p6.venda_real) || 0;
-  const lucroRealBruto = vendaReal ? vendaReal * (1 - (Number(conta.corretagem_pct) || 0) / 100) - totalReal : null;
+  const lucroRealBruto = vendaReal && totalReal ? vendaReal * (1 - (Number(conta.corretagem_pct) || 0) / 100) - totalReal : null;
   const lucroReal = lucroRealBruto === null ? null : lucroRealBruto - (lucroRealBruto > 0 ? lucroRealBruto * (Number(conta.imposto_pct) || 0) / 100 : 0);
   const parte6 = (
     <>
-      {p5.resultado !== 'arrematou' && <div style={{ ...ajuda, marginTop: 0, marginBottom: 10, color: '#b45309' }}>Esta parte é para depois de arrematar. Os valores planejados na Parte 4 ficam ao lado dos reais conforme a operação anda.</div>}
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-          <thead><tr style={{ textAlign: 'left', color: '#475569' }}>{['Etapa', 'O que fazer', 'Prazo previsto', 'Custo previsto', 'Custo real'].map((h) => <th key={h} style={{ padding: 6, borderBottom: `1px solid ${COR.borda}` }}>{h}</th>)}</tr></thead>
-          <tbody>
-            {ETAPAS_POS.map(([k, t, dica]) => (
-              <tr key={k}>
-                <td style={{ padding: 6, fontWeight: 700, whiteSpace: 'nowrap' }}>{t}</td>
-                <td style={{ padding: 6, minWidth: 180 }}><input style={inp} placeholder={dica} value={etapas[k]?.descricao || ''} disabled={readOnly} onChange={(e) => setEtapa(k, 'descricao', e.target.value)} /></td>
-                <td style={{ padding: 6, minWidth: 120 }}><input style={inp} placeholder="ex.: 30 dias" value={etapas[k]?.prazo || ''} disabled={readOnly} onChange={(e) => setEtapa(k, 'prazo', e.target.value)} /></td>
-                <td style={{ padding: 6, minWidth: 130 }}><Dinheiro value={etapas[k]?.custo_previsto} onChange={(v) => setEtapa(k, 'custo_previsto', v)} disabled={readOnly} /></td>
-                <td style={{ padding: 6, minWidth: 130 }}><Dinheiro value={etapas[k]?.custo_real} onChange={(v) => setEtapa(k, 'custo_real', v)} disabled={readOnly} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {p5.resultado !== 'arrematou' && <div style={{ ...ajuda, marginTop: 0, marginBottom: 10, color: '#b45309' }}>Esta parte é para depois de arrematar.</div>}
+      <div style={{ display: 'grid', gap: 6 }}>
+        {ETAPAS_POS.map(([k, t, dica]) => (
+          <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: '#334155', cursor: readOnly ? 'default' : 'pointer' }}>
+            <input type="checkbox" checked={!!feitas[k]} disabled={readOnly} onChange={(e) => setParte(6, 'feitas', { ...feitas, [k]: e.target.checked })} style={{ marginTop: 3 }} />
+            <span><b>{t}</b> — {dica}</span>
+          </label>
+        ))}
       </div>
       <div style={{ ...grade, marginTop: 12 }}>
+        <Campo titulo="Custos depois do lance" dica="Comissão, ITBI, registro, advogado, reforma, dívidas: tudo somado."><Dinheiro value={p6.custos_reais} onChange={(v) => setParte(6, 'custos_reais', v)} disabled={readOnly} /></Campo>
         <Campo titulo="Venda real (ou valor do patrimônio)"><Dinheiro value={p6.venda_real} onChange={(v) => setParte(6, 'venda_real', v)} disabled={readOnly} /></Campo>
       </div>
       <div style={{ marginTop: 12, padding: '12px 14px', background: '#f8fafc', borderRadius: 10, fontSize: 13, color: '#334155', lineHeight: 1.7 }}>
         <b>Planejado:</b> lucro {brl(resultado.lucro)} · margem {resultado.margem.toFixed(1)}%<br />
-        <b>Realizado:</b> {lucroReal === null ? 'preencha o último lance (Parte 5), os custos reais e a venda real' : `lucro ${brl(lucroReal)} · margem ${totalReal ? ((lucroReal / totalReal) * 100).toFixed(1) : '—'}%`}
+        <b>Realizado:</b> {lucroReal === null ? 'preencha o último lance (Parte 5), os custos e a venda real' : `lucro ${brl(lucroReal)} · margem ${((lucroReal / totalReal) * 100).toFixed(1)}%`}
       </div>
       <button type="button" onClick={() => nav('/atendimento')} style={{ marginTop: 12, padding: '9px 16px', borderRadius: 8, border: 'none', background: COR.azul, color: 'white', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
         Falar com Analista (assessoria de arrematação, registro e imissão na posse)

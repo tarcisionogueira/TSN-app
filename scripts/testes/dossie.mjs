@@ -15,7 +15,7 @@ const lm = lanceMaximo(c, 30);
 assert.ok(calcularOperacao(c, lm).margem >= 30 && calcularOperacao(c, lm + 100).margem < 30, `lance máximo ${lm}`);
 console.log('lance máximo do exemplo:', lm);
 assert.equal(progressoPerfil({}).pct, 0);
-assert.deepEqual(progressoPerfil({ capital_disponivel: 1, capacidade_mensal: 1, cidades_interesse: [{}], tipos_imovel: ['casa'],
-  valor_compra_max: 1, perfil_investidor: 'revenda', formas_pagamento: ['a_vista'] }), { pct: 88, falta: ['a margem mínima'] });
+assert.deepEqual(progressoPerfil({ capital_disponivel: 1, cidades_interesse: [{}], tipos_imovel: ['casa'],
+  perfil_investidor: 'revenda', formas_pagamento: ['a_vista'], primeiro_lance_prazo: '3m' }), { pct: 86, falta: ['o que mais te preocupa'] });
 assert.equal(parteDaAula(4), 3); assert.equal(parteDaAula(7), 5);
 console.log('ok — dossie');

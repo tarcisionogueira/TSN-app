@@ -23,6 +23,23 @@ export const TIPOS_POR_PERFIL = {
   revenda: ['apartamento', 'casa', 'comercial', 'imovel'],
   incorporacao: ['terreno'],
 };
+// TIPO DECLARADO (08/12, Dossiê do PPA7D): quem marcou os tipos de imóvel no perfil manda nos tipos;
+// sem isso, vale o tipo inferido da intenção (TIPOS_POR_PERFIL). Os valores do Dossiê são os mesmos de
+// `imoveis_leilao.tipo`; os dois antigos (galpao, area) são traduzidos para não sumir com quem já marcou.
+const TIPO_ACERVO = { apartamento: 'apartamento', casa: 'casa', terreno: 'terreno', comercial: 'comercial', rural: 'rural', galpao: 'comercial', area: 'terreno' };
+export function tiposDoInvestidor(p) {
+  const declarados = [...new Set((Array.isArray(p?.tipos_imovel) ? p.tipos_imovel : []).map((t) => TIPO_ACERVO[t]).filter(Boolean))];
+  return declarados.length ? declarados : (TIPOS_POR_PERFIL[p?.perfil_investidor] || []);
+}
+// CIDADES DE INTERESSE (Dossiê / perfil): [{cidade, uf}] limpas, sem repetição, até 3.
+export function cidadesDeInteresse(p) {
+  const vistas = new Set();
+  return (Array.isArray(p?.cidades_interesse) ? p.cidades_interesse : [])
+    .filter((c) => c && typeof c === 'object' && String(c.cidade || '').trim() && String(c.uf || '').trim())
+    .map((c) => ({ cidade: String(c.cidade).trim(), uf: String(c.uf || '').trim().toUpperCase() }))
+    .filter((c) => { const k = `${c.cidade.toLowerCase()}|${c.uf}`; if (vistas.has(k)) return false; vistas.add(k); return true; })
+    .slice(0, 3);
+}
 // TETO DE CAPITAL por faixa da triagem (folga ~30% cobre entrada+financiamento; 'acima_1mi' =
 // 0 = sem teto). Mora aqui desde 02/10: o e-mail de oportunidades e a tela da equipe
 // (api/oportunidades-cliente.js) leem o MESMO teto — duas cópias divergiriam calado.
@@ -106,7 +123,7 @@ export function resumoComportamento(vistos) {
 
 /**
  * Camada 1. Devolve { pontos, motivos[] } — motivos em ordem de força, para o e-mail.
- * ctx: { perfil_investidor, faixa_capital, forma_pagamento, tetoPerfil, centro:{lat,lng},
+ * ctx: { perfil_investidor, tipos (tiposDoInvestidor), faixa_capital, forma_pagamento, tetoPerfil, centro:{lat,lng},
  *        comportamento (resumoComportamento), origem ('filtro'|'regiao'|...) }
  */
 export function pontuarCandidato(im, ctx) {
@@ -123,7 +140,7 @@ export function pontuarCandidato(im, ctx) {
   if (ctx.origem === 'filtro') { pts += 20; motivos.push({ f: 90, t: 'dentro do filtro que você salvou' }); }
 
   // Perfil declarado na triagem.
-  const tiposOk = TIPOS_POR_PERFIL[ctx.perfil_investidor];
+  const tiposOk = Array.isArray(ctx.tipos) && ctx.tipos.length ? ctx.tipos : TIPOS_POR_PERFIL[ctx.perfil_investidor];
   if (tiposOk) {
     if (tiposOk.includes(im.tipo)) pts += 12;
     else pts -= 15;
@@ -236,6 +253,7 @@ export async function curarComIA(candidatos, ctx, { limite = 12 } = {}) {
   const comp = ctx.comportamento;
   const cliente = {
     intencao: PERFIL_ROTULO[ctx.perfil_investidor] || 'não declarada',
+    tipos_que_procura: Array.isArray(ctx.tipos) && ctx.tipos.length ? ctx.tipos : null,
     capital: FAIXA_ROTULO[ctx.faixa_capital] || 'não declarado',
     pagamento: ctx.forma_pagamento || 'não declarado',
     momento: PRAZO_ROTULO[ctx.primeiro_lance_prazo] || 'não declarado',

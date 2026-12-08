@@ -69,7 +69,7 @@ import { cabecalhoEmailHTML } from './_email-header.js';
 import { ajustarFiltrosPorIntencao } from '../src/lib/intencao.js';
 import { segmentoCadencia, cedoDemais, podeRecorrenteHoje, cabeNoOrcamento, PADRAO as CADENCIA_PADRAO } from './_cadencia.js';
 import { perfilVeiculo, selecionarVeiculos, consultaPoolVeiculos } from './_curadoria-veiculos.js';
-import { fraseIntroPerfil, TIPOS_POR_PERFIL, TETO_FAIXA, pontuarCandidato, resumoComportamento, motivoCurto, curarComIA, distanciaKm } from './_curadoria.js';
+import { fraseIntroPerfil, tiposDoInvestidor, cidadesDeInteresse, TETO_FAIXA, pontuarCandidato, resumoComportamento, motivoCurto, curarComIA, distanciaKm } from './_curadoria.js';
 
 // A régua da INTENÇÃO vem de `src/lib/intencao.js` — a MESMA função que a Busca chama, não
 // um espelho das constantes dela. A distinção custou caro: até 28/08 este arquivo importava
@@ -262,7 +262,7 @@ async function handler(req) {
   const BATCH = testeEmail ? 1000 : Math.min(300, Math.max(20, Number(qs.get('batch')) || 120));
   const cursor = (qs.get('cursor') || '').trim();
 
-  const perfisRaw = await sbGet(`perfis?select=id,nome,role,endereco_cidade,endereco_uf,created_at,faixa_capital,forma_pagamento,perfil_investidor,primeiro_lance_prazo,preocupacoes,interesse_veiculos,veiculo_tipos,veiculo_faixa_fipe&role=in.(${ROLES})${isUuid(cursor) ? `&id=gt.${cursor}` : ''}&order=id.asc&limit=${BATCH}`) || [];
+  const perfisRaw = await sbGet(`perfis?select=id,nome,role,endereco_cidade,endereco_uf,created_at,faixa_capital,forma_pagamento,perfil_investidor,primeiro_lance_prazo,preocupacoes,interesse_veiculos,veiculo_tipos,veiculo_faixa_fipe,tipos_imovel,cidades_interesse&role=in.(${ROLES})${isUuid(cursor) ? `&id=gt.${cursor}` : ''}&order=id.asc&limit=${BATCH}`) || [];
   const loteCheio = Array.isArray(perfisRaw) && perfisRaw.length === BATCH;
   const ultimoIdLote = perfisRaw.length ? perfisRaw[perfisRaw.length - 1].id : null; // cursor avança mesmo p/ quem não tem e-mail
 
@@ -737,7 +737,11 @@ async function handler(req) {
       // substituía por inteiro. Foi o que aconteceu com o cliente que perguntou por que não
       // recebia: mora em Barueri, salvou um filtro de São Paulo, e o e-mail virou
       // "12 oportunidades em São Paulo — SP", sem um único imóvel da região dele.
-      const cidadesRegiao = [perfil.endereco_cidade, ...(Array.isArray(filtroBase.cidades) ? filtroBase.cidades : [])]
+      // 08/12: as cidades de interesse do perfil (Dossiê do PPA7D, "onde quer comprar") entram logo
+      // depois da cidade do cadastro, cada uma com a SUA UF (podem ser de outro estado).
+      const interessePerfil = cidadesDeInteresse(perfil);
+      const ufDaCidade = new Map(interessePerfil.filter((c) => c.uf).map((c) => [normCid(c.cidade), c.uf]));
+      const cidadesRegiao = [perfil.endereco_cidade, ...interessePerfil.map((c) => c.cidade), ...(Array.isArray(filtroBase.cidades) ? filtroBase.cidades : [])]
         .map(c => String(c || '').trim()).filter(Boolean)
         .filter((c, i, arr) => arr.findIndex(x => normCid(x) === normCid(c)) === i);
       const cidadesRef = cidadesRegiao;
@@ -816,7 +820,7 @@ async function handler(req) {
       // E quando o tipo veio do PERFIL, o 2º passe relaxa só modalidade — nunca devolve terreno
       // a quem declarou que quer morar.
       const tiposDoFiltro = Array.isArray(filtroBase.tipos) ? filtroBase.tipos.filter(Boolean) : [];
-      const tiposDoPerfil = TIPOS_POR_PERFIL[perfil.perfil_investidor] || [];
+      const tiposDoPerfil = tiposDoInvestidor(perfil); // tipos marcados no perfil; sem eles, os da intenção
       const tiposPref = tiposDoFiltro.length ? tiposDoFiltro : tiposDoPerfil;
       const tiposFixosDoPerfil = !tiposDoFiltro.length && tiposDoPerfil.length > 0;
       const modsPref = Array.isArray(filtroBase.modalidades) ? filtroBase.modalidades.filter(Boolean) : [];
@@ -840,7 +844,7 @@ async function handler(req) {
         if (pool.size >= CANDIDATOS) break;
         for (const cid of cidadesRef.slice(0, 3)) {
           if (pool.size >= CANDIDATOS) break;
-          const cen = centroide(cid, uf);
+          const cen = centroide(cid, normCid(cid) === normCid(perfil.endereco_cidade) ? uf : (ufDaCidade.get(normCid(cid)) || uf));
           if (!cen) continue;
           for (const raio of RAIOS_M) {
             if (pool.size >= CANDIDATOS) break;
@@ -858,7 +862,8 @@ async function handler(req) {
       if (pool.size < CANDIDATOS) {
         for (const cid of cidadesRef.slice(0, 3)) {
           if (pool.size >= CANDIDATOS) break;
-          despejar(await sbGet(`imoveis_leilao?select=${SEL}&ativo=eq.true${FILTRO_DISPUTAVEL_QS()}${uf ? `&estado=eq.${encodeURIComponent(uf)}` : ''}&cidade=ilike.*${encodeURIComponent(cid)}*&desconto_percentual=gte.${DESC_MIN}${tetoPerfil ? `&valor_minimo_ref=lte.${tetoPerfil}` : ''}${tiposFixosDoPerfil ? `&tipo=in.(${tiposPref.map(encodeURIComponent).join(',')})` : ''}&order=desconto_percentual.desc&limit=24`), CANDIDATOS - pool.size, 'regiao', tipoPreferido);
+          const ufCid = normCid(cid) === normCid(perfil.endereco_cidade) ? uf : (ufDaCidade.get(normCid(cid)) || uf);
+          despejar(await sbGet(`imoveis_leilao?select=${SEL}&ativo=eq.true${FILTRO_DISPUTAVEL_QS()}${ufCid ? `&estado=eq.${encodeURIComponent(ufCid)}` : ''}&cidade=ilike.*${encodeURIComponent(cid)}*&desconto_percentual=gte.${DESC_MIN}${tetoPerfil ? `&valor_minimo_ref=lte.${tetoPerfil}` : ''}${tiposFixosDoPerfil ? `&tipo=in.(${tiposPref.map(encodeURIComponent).join(',')})` : ''}&order=desconto_percentual.desc&limit=24`), CANDIDATOS - pool.size, 'regiao', tipoPreferido);
         }
       }
 
@@ -909,7 +914,7 @@ async function handler(req) {
       // falhar, vale a ordem da pontuação (e o motivo da falha vai para o log e para a linha).
       const centroCli = centroide(cidade, uf);
       const ctxCur = {
-        perfil_investidor: perfil.perfil_investidor, faixa_capital: perfil.faixa_capital,
+        perfil_investidor: perfil.perfil_investidor, tipos: tiposDoPerfil, faixa_capital: perfil.faixa_capital,
         forma_pagamento: perfil.forma_pagamento, tetoPerfil, centro: centroCli,
         primeiro_lance_prazo: perfil.primeiro_lance_prazo, preocupacoes: perfil.preocupacoes,
         comportamento: vistosMap[perfil.id] || null, cidade: [cidade, uf].filter(Boolean).join('/'),

@@ -28,9 +28,10 @@ export function parteLiberada(n, totalAulas) {
   return !!p && Number(totalAulas) >= p.aulas[0];
 }
 
+// Mesmo vocabulário de `imoveis_leilao.tipo`: a IA filtra o acervo direto por estes valores.
 export const TIPOS_IMOVEL = [
   ['apartamento', 'Apartamento'], ['casa', 'Casa'], ['terreno', 'Terreno'],
-  ['comercial', 'Comercial'], ['galpao', 'Galpão'], ['area', 'Área'],
+  ['comercial', 'Comercial ou galpão'], ['rural', 'Rural'],
 ];
 export const FORMAS_PAGAMENTO = [
   ['a_vista', 'À vista'], ['financiado', 'Financiado'], ['parcelado_judicial', 'Parcelado judicial'],
@@ -40,21 +41,33 @@ export const SAIDAS = [
   ['revenda', 'Revenda'], ['locacao', 'Locação'], ['uso_proprio', 'Uso próprio'], ['incorporacao', 'Incorporação'],
 ];
 export const MARGEM_SUGERIDA = 30;
+// Mesmas opções da triagem (TriagemPerfil.jsx): a IA do e-mail de oportunidades lê estes valores.
+export const PRAZO_LANCE = [
+  ['30d', 'Nos próximos 30 dias'], ['3m', 'Em até 3 meses'], ['6m', 'Em até 6 meses'],
+  ['estudando', 'Ainda estou estudando'], ['ja_opero', 'Já dou lances com frequência'],
+];
+export const PREOCUPACOES = [
+  ['dividas_documentacao', 'Dívidas e documentação'], ['ocupado', 'Imóvel ocupado'],
+  ['perder_dinheiro', 'Perder dinheiro'], ['calcular_lucro', 'Calcular se vale a pena'],
+  ['tempo', 'Falta de tempo'], ['nenhuma', 'Nenhuma — já opero com segurança'],
+];
+/** Colunas de `perfis` que a Parte 1 lê e grava (margem e capacidade mensal entram na Parte 4). */
+export const CAMPOS_PERFIL = ['capital_disponivel', 'cidades_interesse', 'tipos_imovel', 'perfil_investidor',
+  'formas_pagamento', 'primeiro_lance_prazo', 'preocupacoes', 'capacidade_mensal', 'margem_minima'];
 
 const temNum = (v) => v !== null && v !== undefined && v !== '' && Number(v) > 0;
 const temLista = (v) => Array.isArray(v) && v.length > 0;
 
-/** Perfil (Parte 1): % preenchido e o que falta, na ordem da aula. */
+/** Perfil (Parte 1): % preenchido e o que falta, na ordem da aula. Só o que a IA usa para escolher imóveis. */
 export function progressoPerfil(p) {
   const itens = [
     ['o capital disponível', temNum(p?.capital_disponivel)],
-    ['a capacidade de pagamento', temNum(p?.capacidade_mensal)],
     ['onde quer comprar', temLista(p?.cidades_interesse)],
     ['o tipo de imóvel', temLista(p?.tipos_imovel)],
-    ['a faixa de valor', temNum(p?.valor_compra_max)],
     ['a saída pretendida', !!p?.perfil_investidor],
     ['a forma de pagamento', temLista(p?.formas_pagamento)],
-    ['a margem mínima', temNum(p?.margem_minima)],
+    ['quando pretende dar o lance', !!p?.primeiro_lance_prazo],
+    ['o que mais te preocupa', temLista(p?.preocupacoes)],
   ];
   const ok = itens.filter(([, v]) => v).length;
   return { pct: Math.round((ok / itens.length) * 100), falta: itens.filter(([, v]) => !v).map(([k]) => k) };
@@ -71,22 +84,22 @@ export const CHECKLIST_LEILAO = [
 ];
 
 export const ETAPAS_POS = [
-  ['pagamento', 'Pagamento e documentos', 'Guias pagas, auto ou carta de arrematação, ITBI'],
-  ['registro', 'Registro', 'Data de entrada e devolutiva do cartório'],
-  ['posse', 'Posse', 'Desocupado ou ocupado; acordo ou imissão na posse'],
-  ['preparacao', 'Preparação', 'Reforma: escopo, orçamento e responsável'],
-  ['saida', 'Saída', 'Revenda (preço anunciado), locação (aluguel) ou patrimônio'],
+  ['pagamento', 'Pagamento e documentos', 'Guias pagas, carta ou auto de arrematação, ITBI'],
+  ['registro', 'Registro', 'Arrematação registrada na matrícula'],
+  ['posse', 'Posse', 'Imóvel desocupado ou imissão na posse'],
+  ['preparacao', 'Preparação', 'Reforma concluída'],
+  ['saida', 'Saída', 'Vendido, alugado ou em uso'],
 ];
 
 /** % de uma parte 2–6, pelo que o aluno decide nela (o que o sistema preenche não conta). */
 export function progressoParte(n, partes, imovelId) {
   const d = partes?.[`p${n}`] || {};
   let itens = [];
-  if (n === 2) itens = [temLista(d.modalidades), temNum(d.desconto_min), temLista(d.candidatos), !!imovelId];
-  if (n === 3) itens = [temNum(d.valor_mercado), !!d.liquidez, !!d.estado, !!d.ocupacao, !!d.matricula_conferida, !!d.edital_lido, !!d.risco];
+  if (n === 2) itens = [temLista(d.candidatos), !!imovelId];
+  if (n === 3) itens = [temNum(d.valor_mercado), !!d.liquidez, !!d.ocupacao];
   if (n === 4) itens = [temNum(d.venda), temNum(d.lance)];
   if (n === 5) itens = [...CHECKLIST_LEILAO.map((_, i) => !!d.checklist?.[i]), !!d.resultado];
-  if (n === 6) itens = ETAPAS_POS.map(([k]) => temNum(d.etapas?.[k]?.custo_previsto) || !!d.etapas?.[k]?.prazo);
+  if (n === 6) itens = ETAPAS_POS.map(([k]) => !!d.feitas?.[k]);
   if (!itens.length) return 0;
   return Math.round((itens.filter(Boolean).length / itens.length) * 100);
 }
