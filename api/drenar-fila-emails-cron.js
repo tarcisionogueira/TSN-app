@@ -38,11 +38,23 @@ async function handler(req) {
 
   // Lê mais do que cabe e ordena: transacional (ativação da Homio, boas-vindas, contrato…)
   // antes do envio em massa, mais antigo primeiro dentro de cada grupo (21/11).
-  const r = await sb(`emails_fila?status=eq.pendente&order=criado_em.asc&limit=200&select=*`);
-  if (!r.ok) return new Response(JSON.stringify({ error: 'query falhou' }), { status: 500 });
-  const fila = (await r.json())
-    .sort((a, b) => Number(ehEnvioEmMassa(a.tipo)) - Number(ehEnvioEmMassa(b.tipo)))
+  //
+  // 09/12: a ordenação valia só DENTRO da janela de 200 mais antigos. Com 257 divulgações
+  // represadas à frente, nenhum transacional entrava na janela: de 07 a 09/12 saíram 137 e-mails
+  // em massa e ZERO de ativação da Homio, boas-vindas ou devolutiva. Agora a escolha é feita sobre
+  // a fila inteira (só id/tipo/data, leve) e só depois os escolhidos são lidos por completo.
+  const idx = await sb(`emails_fila?status=eq.pendente&order=criado_em.asc&limit=5000&select=id,tipo`);
+  if (!idx.ok) return new Response(JSON.stringify({ error: 'query falhou', status: idx.status }), { status: 500 });
+  const escolhidos = (await idx.json())
+    .sort((a, b) => Number(ehEnvioEmMassa(a.tipo)) - Number(ehEnvioEmMassa(b.tipo))) // estável: mantém a data dentro do grupo
     .slice(0, Math.min(restante, 50));
+  let fila = [];
+  if (escolhidos.length) {
+    const r = await sb(`emails_fila?id=in.(${escolhidos.map((e) => e.id).join(',')})&status=eq.pendente&select=*`);
+    if (!r.ok) return new Response(JSON.stringify({ error: 'query falhou', status: r.status }), { status: 500 });
+    const porId = new Map((await r.json()).map((x) => [x.id, x]));
+    fila = escolhidos.map((e) => porId.get(e.id)).filter(Boolean); // mesma ordem da escolha
+  }
 
   let enviados = 0, falhas = 0, emMassaSemVaga = false;
   for (const item of fila) {
