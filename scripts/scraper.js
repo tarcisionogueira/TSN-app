@@ -312,7 +312,44 @@ function arquivoCsvLocal(uf) {
   if (!dir) return null;
   const alvo = `lista_imoveis_${uf}.csv`.toLowerCase();
   const nome = fs.readdirSync(dir).find((n) => n.toLowerCase() === alvo);
-  return nome ? path.join(dir, nome) : null;
+  if (nome) return path.join(dir, nome);
+  // 09/12: a opção "Todos" do site gera UM arquivo nacional (Lista_imoveis_geral.csv) com a coluna UF — um
+  // download em vez de 27. Vale para a UF que aparece nele; o arquivo da própria UF, se houver, tem prioridade.
+  return csvGeralPorUf().has(uf) ? `geral:${uf}` : null;
+}
+
+// Corta o arquivo nacional em um buffer por UF, mantendo as linhas de título e o cabeçalho, para o resto do
+// caminho (parseCSVCaixa, mapearColunaCaixa) ler exatamente como leria o arquivo da UF. Lido uma vez só.
+let _csvGeral;
+function csvGeralPorUf() {
+  if (_csvGeral) return _csvGeral;
+  _csvGeral = new Map();
+  const dir = process.env.CEF_CSV_DIR;
+  const nome = dir && fs.readdirSync(dir).find((n) => n.toLowerCase() === 'lista_imoveis_geral.csv');
+  if (!nome) return _csvGeral;
+  const buf = fs.readFileSync(path.join(dir, nome));
+  const utf8 = buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF;
+  const lines = (utf8 ? buf.toString('utf8').replace(/^﻿/, '') : buf.toString('latin1')).split(/\r?\n/);
+  const headerIdx = lines.findIndex((l, i) => i < 30 && (l.match(/;/g) || []).length >= 5
+    && !/lista de im|data de g/i.test(l));
+  const colUf = headerIdx < 0 ? -1
+    : lines[headerIdx].split(';').findIndex((h) => h.trim().toLowerCase() === 'uf');
+  if (colUf < 0) { console.error(`CEF: ${nome} sem coluna UF no cabeçalho — arquivo nacional ignorado.`); return _csvGeral; }
+  const topo = lines.slice(0, headerIdx + 1);
+  const porUf = new Map();
+  for (const l of lines.slice(headerIdx + 1)) {
+    const u = (l.split(';')[colUf] || '').trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(u)) continue;
+    if (!porUf.has(u)) porUf.set(u, []);
+    porUf.get(u).push(l);
+  }
+  // Volta em latin1 (sem BOM) — parseCSVCaixa decodifica latin1 por padrão; UTF-8 vai com BOM para ele reconhecer.
+  for (const [u, ls] of porUf) {
+    const txt = [...topo, ...ls].join('\n');
+    _csvGeral.set(u, utf8 ? Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), Buffer.from(txt, 'utf8')]) : Buffer.from(txt, 'latin1'));
+  }
+  console.log(`  CEF: ${nome} lido — ${[...porUf.values()].reduce((s, a) => s + a.length, 0)} linha(s) em ${porUf.size} UF(s)`);
+  return _csvGeral;
 }
 
 async function scraperCEFcsv(uf) {
@@ -320,8 +357,9 @@ async function scraperCEFcsv(uf) {
   try {
     const local = process.env.CEF_CSV_DIR ? arquivoCsvLocal(uf) : undefined;
     const url = `https://venda-imoveis.caixa.gov.br/listaweb/Lista_imoveis_${uf}.csv`;
-    const { buffer, status } = local ? { buffer: fs.readFileSync(local), status: 200 } : await fetchBuffer(url);
-    if (local) console.log(`    CEF CSV ${uf}: lido do arquivo ${path.basename(local)} (${buffer.length} bytes)`);
+    const lerLocal = (p) => (p.startsWith('geral:') ? csvGeralPorUf().get(uf) : fs.readFileSync(p));
+    const { buffer, status } = local ? { buffer: lerLocal(local), status: 200 } : await fetchBuffer(url);
+    if (local) console.log(`    CEF CSV ${uf}: lido do arquivo ${local.startsWith('geral:') ? 'Lista_imoveis_geral.csv' : path.basename(local)} (${buffer.length} bytes)`);
 
     if (status !== 200) {
       console.log(`    CEF CSV ${uf}: status ${status}`);
