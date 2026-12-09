@@ -13,6 +13,8 @@ import { validarNome, normalizarNome } from '../lib/nome.js';
 import PagamentoServico from '../components/PagamentoServico';
 import DadosNotaFiscal from '../components/DadosNotaFiscal';
 import { temAcessoAoCurso } from '../utils/acessoCurso';
+import { lpDoCurso } from '../data/lpCursos';
+import LpCurso, { HeroLp, CtaFinalLp } from '../components/LpCurso';
 import { trackProdutoVisualizado, trackCheckoutIniciado, trackPlanContratado } from '../utils/gtag';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
 
@@ -23,6 +25,9 @@ export default function ProdutoPublico({ tipo }) {
   const [params] = useSearchParams();
   const ref = params.get('ref') || '';
   const { user, role, effectiveUserId, nome: nomePerfil } = useAuth();
+  // Texto de venda longo do curso (09/12) — só para cursos com entrada em src/data/lpCursos.js.
+  const lp = tipo === 'curso' ? lpDoCurso(id) : null;
+  const irParaCompra = () => document.getElementById('caixa-compra')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const [produto, setProduto] = useState(null);
   const [erroLeitura, setErroLeitura] = useState(false);
   const [upsell, setUpsell] = useState([]);
@@ -314,7 +319,7 @@ export default function ProdutoPublico({ tipo }) {
           // As colunas da janela e do downsell PRECISAM estar aqui: a lista é explícita, e
           // coluna que não se pede volta `undefined` — a oferta simplesmente não existiria
           // para eBook, sem erro nenhum para acusar.
-          .select('id, titulo, descricao, capa_url, preco, gratuito, ativo, upsell_produtos, bump_produtos, oferta_abre_em, oferta_fecha_em, oferta_preco, downsell_oferta, requer_cartao_bonus, concede_plano, concede_meses')
+          .select('id, titulo, descricao, capa_url, tem_dossie, preco, gratuito, ativo, upsell_produtos, bump_produtos, oferta_abre_em, oferta_fecha_em, oferta_preco, downsell_oferta, requer_cartao_bonus, concede_plano, concede_meses')
           .eq('id', id).eq('ativo', true).single();
         if (eE && eE.code !== 'PGRST116') setErroLeitura(true);
         setProduto(e);
@@ -719,14 +724,17 @@ export default function ProdutoPublico({ tipo }) {
           {/* Capa em card branco, INTEIRA (objectFit contain) — antes cortava o topo da imagem.
               Sombra com tinta navy da marca em vez de preto genérico. */}
           <div style={{ background: '#fff', borderRadius: 18, border: '1px solid #e5e7eb', padding: 20, display: 'flex', justifyContent: 'center', marginBottom: 24, boxShadow: `0 4px 20px ${corSuave(NAVY, '14')}` }}>
-            {produto.capa_url
-              ? <img src={driveImage(produto.capa_url)} alt={produto.titulo} style={{ maxWidth: '100%', maxHeight: 440, objectFit: 'contain', borderRadius: 8 }} />
+            {/* A capa da LP (lpCursos.js) cobre o curso cujo cadastro ainda está sem capa_url (09/12: a do PPA7D
+                estava em /public e o cadastro mostrava o emoji). O cadastro, quando preenchido, continua vencendo. */}
+            {(produto.capa_url || lp?.capa)
+              ? <img src={driveImage(produto.capa_url || lp.capa)} alt={produto.titulo} style={{ maxWidth: '100%', maxHeight: 440, objectFit: 'contain', borderRadius: 8 }} />
               : <div style={{ width: '100%', height: 280, borderRadius: 8, background: `linear-gradient(135deg, ${cor} 0%, ${cor}88 100%)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 72 }}>{tipo === 'curso' ? produto.emoji || '🎓' : '📖'}</div>}
           </div>
 
           <div style={{ fontSize: 11, fontWeight: 800, color: cor, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 8 }}>{tipo === 'curso' ? 'Curso' : 'eBook'}</div>
           <h1 style={{ fontSize: 28, fontWeight: 900, lineHeight: 1.25, margin: '0 0 6px', color: '#111111' }}>{produto.titulo}</h1>
-          <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 16 }}>por <strong style={{ color: AZUL }}>BidPro Brasil</strong></div>
+          <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 16 }}>por <strong style={{ color: AZUL }}>{lp ? 'Tarcísio Nogueira · BidPro Brasil' : 'BidPro Brasil'}</strong></div>
+          {lp && !temAcesso && <HeroLp lp={lp} onComprar={irParaCompra} />}
           {produto.subtitulo && <p style={{ color: '#374151', fontSize: 15, fontWeight: 600, margin: '0 0 16px' }}>{produto.subtitulo}</p>}
           {produto.descricao && (
             <div style={{ marginBottom: 24 }}>
@@ -734,6 +742,8 @@ export default function ProdutoPublico({ tipo }) {
               <p style={{ color: '#374151', fontSize: 14.5, lineHeight: 1.8, margin: 0, whiteSpace: 'pre-wrap' }}>{produto.descricao}</p>
             </div>
           )}
+
+          {lp && <LpCurso lp={lp} temDossie={!!produto.tem_dossie} onComprar={irParaCompra} />}
 
           {/* Conteúdo do curso */}
           {tipo === 'curso' && aulas.length > 0 && (
@@ -755,6 +765,7 @@ export default function ProdutoPublico({ tipo }) {
               ))}
             </div>
           )}
+          {lp && !temAcesso && <CtaFinalLp onComprar={irParaCompra} />}
         </div>
 
         {/* ── VITRINE "LEVE TAMBÉM" ─────────────────────────────────────────────
@@ -822,7 +833,7 @@ export default function ProdutoPublico({ tipo }) {
         )}
 
         {/* Coluna direita, CTA (buy box estilo Amazon) */}
-        <div style={{ position: 'sticky', top: 88 }}>
+        <div id="caixa-compra" style={{ position: 'sticky', top: 88, scrollMarginTop: 80 }}>
           <div style={{ background: 'white', borderRadius: 18, border: '1px solid #e5e7eb', padding: '28px 24px', boxShadow: `0 8px 28px ${corSuave(NAVY, '12')}`, borderTop: `3px solid ${AZUL}` }}>
             {/* ── GATILHO 1: A JANELA ESTÁ ABERTA ────────────────────────────
                 Preço cheio riscado + quanto falta para fechar. A contagem fica ACIMA do
