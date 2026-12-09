@@ -74,6 +74,19 @@ const ehChallenge = h => !h || /just a moment|challenge-platform|cf-chl|cf-mitig
 // repetidos de ~0,5 MB gravados no banco (instância Micro) — a janela em que a página pública abortou leituras.
 // Aprendido na execução: 400 com cabeçalho + 200 sem → as próximas páginas do host vão direto à pelada.
 const bancoSoPelada = new Set();
+// ESPAÇAMENTO (09/12): cada página pelo banco é um download do pg_net (centenas de KB) gravado na instância Micro.
+// Sem intervalo, o Leilão Eletrônico/Degrau pedia ~21 páginas/min (837 em 40 min, +578 repetidas) e a página pública
+// abortava leituras em 8 s nessa janela. `MOTOR_BANCO_INTERVALO_MS` = tempo mínimo entre o INÍCIO de duas páginas
+// pelo banco neste processo (as repetições de 5xx/pelada da mesma página não esperam de novo). 0 = sem freio (padrão).
+const BANCO_INTERVALO_MS = Math.max(0, Number(process.env.MOTOR_BANCO_INTERVALO_MS) || 0);
+let proximoBancoEm = 0;
+async function esperarVezDoBanco() {
+  if (!BANCO_INTERVALO_MS) return;
+  const agora = Date.now();
+  const espera = proximoBancoEm - agora;
+  proximoBancoEm = Math.max(agora, proximoBancoEm) + BANCO_INTERVALO_MS;
+  if (espera > 0) await new Promise((r) => setTimeout(r, espera));
+}
 
 export async function viaBanco(url, { json = false } = {}) {
   const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -96,6 +109,7 @@ export async function viaBanco(url, { json = false } = {}) {
     }
     return { html: null, motivo: 'sem resposta em 30s' };
   };
+  await esperarVezDoBanco();
   let hostUrl = '';
   try { hostUrl = new URL(url).host; } catch { /* URL inválida: a própria pagina_pedir recusa com o motivo */ }
   try {

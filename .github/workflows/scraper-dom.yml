@@ -522,6 +522,9 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           LEILAOELETRONICO_DRYRUN: ${{ env.DRYRUN_PADRAO }}
+          # 09/12: ≥ 4 s entre páginas pelo banco (pg_net). Sem isso a Degrau pedia ~21/min e a página pública abortava
+          # leituras nessa janela. Custa ~+15 min no passo (837 páginas em 08/12); o job tem 180 min e levou 125.
+          MOTOR_BANCO_INTERVALO_MS: '4000'
         run: node scripts/scraper-leilaoeletronico.mjs
 
       # 24/10 (pendência 296): Marco Antônio, Rodrigo Collyer, Anna Luiza e DCM — o front Next.js novo da Suporte (um
@@ -815,6 +818,8 @@ jobs:
           VEIC_FONTES: leilaoeletronico
           VEIC_DRYRUN: ${{ env.DRYRUN_PADRAO }}
           VEIC_MAX_LOTES: '80'
+          # 09/12: mesmo freio do passo de imóveis da Degrau (≥ 4 s entre páginas pelo banco). 191 páginas em 08/12 → ~13 min.
+          MOTOR_BANCO_INTERVALO_MS: '4000'
         run: node scripts/scraper-veiculos-motor.mjs
 
       # 06/12 (#590, dono: "confirme que estamos trazendo imóveis e veículos de todos os leiloeiros"): os ~95 tenants
