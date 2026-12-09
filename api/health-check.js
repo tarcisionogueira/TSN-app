@@ -384,10 +384,23 @@ async function handler(req) {
     const s = await r.json();
     if (!s || typeof s !== 'object') throw new Error('resposta inesperada');
     if (!s.recebidos) return { status: 'ok', detalhe: 'Nenhuma inscrição nas últimas 72 h' };
-    const base = `${s.recebidos} inscrição(ões) em 72 h: ${s.contas_criadas} conta(s) nova(s), ${s.ja_tinham_conta} já cliente(s), ${s.ativadas} ativada(s)`;
+    // Por campanha (09/12): o total misturava inscrito do lançamento com contato antigo repassado
+    // (`retroativo-2026`, que ativa muito menos) e "92 inscrições · 0 ativadas" foi lido como lançamento
+    // quebrado. Cada campanha sai com o próprio número; os problemas dizem de qual campanha são.
+    const NOMES = { lancamento: 'lançamento', 'retroativo-2026': 'contatos antigos' };
+    const nome = (c) => NOMES[c] || c;
+    const porCampanha = Object.entries(s.por_campanha && typeof s.por_campanha === 'object' ? s.por_campanha : {})
+      .sort((a, b) => (a[0] === 'lancamento' ? -1 : b[0] === 'lancamento' ? 1 : a[0].localeCompare(b[0])));
+    const base = porCampanha.length
+      ? `72 h — ${porCampanha.map(([c, x]) => `${nome(c)}: ${x.recebidos} recebido(s), ${x.contas_criadas} conta(s) nova(s), ${x.ja_tinham_conta} já cliente(s), ${x.ativadas} ativada(s)`).join(' | ')}`
+      : `${s.recebidos} inscrição(ões) em 72 h: ${s.contas_criadas} conta(s) nova(s), ${s.ja_tinham_conta} já cliente(s), ${s.ativadas} ativada(s)`;
+    const onde = (campo) => {
+      const partes = porCampanha.filter(([, x]) => x[campo]).map(([c, x]) => `${x[campo]} ${nome(c)}`);
+      return partes.length ? ` (${partes.join(', ')})` : '';
+    };
     const problemas = [];
-    if (s.erros) problemas.push(`${s.erros} com erro (último: ${s.ultimo_erro || '—'})`);
-    if (s.sem_email_ativacao_1h) problemas.push(`${s.sem_email_ativacao_1h} sem e-mail de ativação há mais de 1 h`);
+    if (s.erros) problemas.push(`${s.erros} com erro${onde('erros')} (último: ${s.ultimo_erro || '—'})`);
+    if (s.sem_email_ativacao_1h) problemas.push(`${s.sem_email_ativacao_1h} sem e-mail de ativação há mais de 1 h${onde('sem_email_ativacao_1h')}`);
     if (s.aviso_homio_pendente) problemas.push(`${s.aviso_homio_pendente} aviso(s) à Homio pendente(s)`);
     if (!problemas.length) return { status: 'ok', detalhe: base };
     return { status: s.erros || s.sem_email_ativacao_1h ? 'erro' : 'aviso', detalhe: `${base} — ${problemas.join(' · ')}` };
