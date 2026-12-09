@@ -21,7 +21,17 @@ export async function limparEspelho({ url, key, aplicar = false, prazoMs = 24000
   const r = { rodadas: 0, expirados: 0, dups: 0, bytes: 0, reapontados: 0, falhas: 0, erro: null, amostra: [] };
 
   // URL assinada de 1 ano (o mesmo prazo do coletor da ZUK) para o arquivo que FICA.
+  // 09/12: memo por rodada — muitas duplicatas têm o MESMO canônico, e a madrugada de 09/12 assinou
+  // um único edital 141 vezes num minuto (uma requisição ao Storage por duplicata). Só guarda o que
+  // deu certo: falha não fica em cache, a próxima duplicata tenta de novo.
+  const assinadas = new Map();
   async function assinar(path) {
+    if (assinadas.has(path)) return assinadas.get(path);
+    const p = assinarNoStorage(path).then((u) => { if (!u) assinadas.delete(path); return u; });
+    assinadas.set(path, p);
+    return p;
+  }
+  async function assinarNoStorage(path) {
     const res = await fetch(`${url}/storage/v1/object/sign/${BUCKET}/${path}`, {
       method: 'POST', headers: h, body: JSON.stringify({ expiresIn: 60 * 60 * 24 * 365 }), signal: AbortSignal.timeout(15000),
     }).catch(() => null);

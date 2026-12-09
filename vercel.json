@@ -291,7 +291,7 @@
     },
     {
       "path": "/api/limpar-documentos-cron",
-      "schedule": "0 2 * * *"
+      "schedule": "0 7 * * *"
     },
     {
       "path": "/api/gerar-slots",
