@@ -16,6 +16,7 @@ import { comCascataBusca } from './_busca-modelo.js';
 import { buscarComProva, EXIGE_BUSCA } from './_busca-com-prova.js';
 import { SEG_TIPOS, norm, parseJSON, promptIndice, montarAmostras } from './_indice-core.js';
 import { semLinksMortos, resolverRedirecionadores } from './_link-anuncio.js';
+import { alvosDaCidade, alvoVivaRealBairro } from './_indice-coleta-direta.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -264,6 +265,20 @@ export default async function handler(req, res) {
   if (conferidas.mortas) console.log('[indice-mercado] amostras com link morto descartadas', { cidade: cidadeNorm, tipo, mortas: conferidas.mortas, incertas: conferidas.incertas });
   let inseridas = 0;
   if (amostras.length) inseridas = (await rpc('ingerir_amostras_indice', { p_amostras: amostras })) || 0;
+
+  // COLETA DIRETA SOB DEMANDA (09/12). A pesquisa por IA traz 2–30 amostras; a listagem do portal e da imobiliária
+  // local tem centenas, de graça (pg_net). Quem gera o Índice de um bairro já deixa pedidas as páginas daquele bairro e
+  // da cidade para este tipo; o cron da hora (indice-prova-cron) lê e grava. Não atrasa a resposta: é só o pedido.
+  {
+    const alvos = [
+      ...alvosDaCidade({ cidade: body.cidade, uf, bairro: body.bairro || null, tipos: [tipo], paginas: 2 }),
+      ...(body.bairro ? alvosDaCidade({ cidade: body.cidade, uf, tipos: [tipo], paginas: 1 }) : []),
+      ...['venda', 'locacao'].map((e) => alvoVivaRealBairro({ cidade: body.cidade, uf, bairro: body.bairro, tipo, especie: e })).filter(Boolean),
+    ];
+    const pedidas = alvos.length ? await rpcOk('indice_coleta_pedir', { p_alvos: alvos }) : { ok: true, data: 0 };
+    if (!pedidas.ok) console.error('[indice-mercado] coleta direta não pedida', { cidade: cidadeNorm, tipo });
+    else console.log('[indice-mercado] coleta direta pedida', { cidade: cidadeNorm, bairro: bairroNorm, tipo, paginas: pedidas.data });
+  }
 
   // GEOCODIFICAR NA HORA (07/08, pedido do dono). As amostras nascem SEM coordenada — quem
   // triangula é o `indice-geocodificar-cron`, que roda de 4 em 4 horas. Quem gerava um índice

@@ -426,7 +426,9 @@ export default function IndiceConsulta() {
                 {(res.prova.link_proprio || 0) + (res.prova.nao_conferivel || 0) > 0 ? ` · ${(res.prova.link_proprio || 0) + (res.prova.nao_conferivel || 0)} com link ainda não conferido` : ''}
                 {' '}· {res.prova.listagem} de página de busca de portal · {res.prova.sem_link} sem link
                 {res.prova.copias_fundidas > 0 ? ` · ${res.prova.copias_fundidas} repetição(ões) não contada(s)` : ''}
-                {res.prova.mortos_fora > 0 ? ` · ${res.prova.mortos_fora} fora do cálculo (link inexistente)` : ''}.
+                {res.prova.mortos_fora > 0 ? ` · ${res.prova.mortos_fora} fora do cálculo (link inexistente)` : ''}
+                {/* 09/12: o total da cidade só aparece separado e rotulado — antes era ele que saía no card do bairro. */}
+                {res.prova.mortos_fora_cidade > (res.prova.mortos_fora || 0) ? ` · ${res.prova.mortos_fora_cidade - (res.prova.mortos_fora || 0)} com link inexistente em outros pontos da cidade (não entram em nenhum recorte)` : ''}.
                 {' '}<span style={{ color: '#94a3b8' }}>Preço pedido em anúncio, não valor de fechamento.</span>
               </div>
             )}
@@ -470,7 +472,7 @@ export default function IndiceConsulta() {
                 )}
               </div>
             </div>
-            {reg.ponderacao?.misturado && Number(reg.ponderacao.ticket_medio) > 0 && (
+            {reg.ponderacao?.misturado && reg.ponderacao.adotada !== false && Number(reg.ponderacao.ticket_medio) > 0 && (
               <div style={{ marginTop: 10, background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '9px 12px', fontSize: 11.5, color: '#1e40af', lineHeight: 1.5 }}>
                 Poucas amostras bem próximas: o valor de venda é uma <strong>referência ponderada</strong> — combina o preço da vizinhança imediata (mesmo padrão) com o ticket médio da região ({brl(reg.ponderacao.ticket_medio)}/m²) para não distorcer com poucos anúncios. Ganha precisão à medida que mais imóveis próximos entram na base.
               </div>

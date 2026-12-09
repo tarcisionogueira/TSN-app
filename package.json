@@ -220,6 +220,7 @@
     "testar:nome-cadastro-x-pagamento": "node scripts/testes/nome-cadastro-x-pagamento.mjs",
     "testar:kleiloes": "node scripts/testes/kleiloes-parse.mjs",
     "testar:indice-peso": "node scripts/testes/indice-peso.mjs",
+    "testar:indice-coleta": "node scripts/testes/indice-coleta-direta.mjs",
     "testar:condicoes-origem": "node scripts/testes/condicoes-origem.mjs",
     "testar:recusa-recorrencia": "node scripts/testes/recusa-recorrencia-guardas.mjs",
     "testar:reconciliar-antes-da-recusa": "node scripts/testes/reconciliar-pagamento-antes-da-recusa.mjs",

@@ -10,7 +10,7 @@ export const config = { runtime: 'edge' };
 import { getUser, unauthorized } from './_auth.js';
 import { checkRateLimit, getIP, rateLimitedResponse } from './_rate-limit.js';
 import { composicaoTemporal, avisoFrescor } from './_indice-composicao.js';
-import { referenciaPonderada } from './_indice-ponderacao.js';
+import { referenciaPonderada, adotarPonderacao } from './_indice-ponderacao.js';
 import { aplicarPesos } from './_indice-peso.js';
 import { ehAmostraDeLeilao } from './_valor-mercado.js';
 
@@ -159,7 +159,12 @@ export default async function handler(req) {
     // LINK MORTO NÃO SUSTENTA NÚMERO (15/11, conferência ao vivo — indice-prova-cron): 404/410, domínio inexistente ou
     // página genérica no lugar do anúncio. Sai do cálculo e é contado à parte no selo.
     const regCidade = regLidas.filter((a) => a.prova !== 'morto');
-    const mortosFora = regLidas.length - regCidade.length;
+    const mortosCidade = regLidas.filter((a) => a.prova === 'morto');
+    // O SELO CONTA OS MORTOS DO MESMO RECORTE DO NÚMERO (09/12). Era a contagem da CIDADE inteira dentro do card do
+    // BAIRRO: o Tomba (Feira de Santana) mostrava "15 fora do cálculo (link inexistente)" e os 15 eram de Papagaio, SIM,
+    // Registro, Gabriela… — nenhum do Tomba. O dono leu como "o Tomba perdeu 15 anúncios". Agora `mortos_fora` é do
+    // recorte escolhido e `mortos_fora_cidade` fica à parte.
+    let mortosFora = mortosCidade.length;
 
     // RECORTE POR RAIO (pedido do dono — classificar a ~250m, rua/condomínio). Com coordenada na
     // consulta, prioriza as amostras REAIS mais próximas: ≤250 m (rua) → ≤1 km (microrregião) →
@@ -184,7 +189,10 @@ export default async function handler(req) {
       const marc = regCidade.map(a => ({ a, nv: nivelDe(a) }));
       const vendaAte = (nv) => marc.filter(x => x.nv <= nv && x.a.especie === 'venda').length;
       const escolhido = vendaAte(1) >= MIN_GEO ? 1 : (vendaAte(2) >= MIN_GEO ? 2 : 3);
-      if (escolhido < 3) { regSamples = marc.filter(x => x.nv <= escolhido).map(x => x.a); nivelGeo = escolhido === 1 ? 'rua' : 'grid'; }
+      if (escolhido < 3) {
+        regSamples = marc.filter(x => x.nv <= escolhido).map(x => x.a); nivelGeo = escolhido === 1 ? 'rua' : 'grid';
+        mortosFora = mortosCidade.filter((a) => nivelDe(a) <= escolhido).length;
+      }
       if (escolhido > 1) {
         nivelAviso = `Na vizinhança do endereço há ${vendaAte(1)} unidade(s) de venda independente(s)`
           + (escolhido === 3 ? ` e até 1 km, ${vendaAte(2)}` : '')
@@ -249,10 +257,11 @@ export default async function handler(req) {
       let vMed = (comp.valor_m2 != null ? comp.valor_m2 : mediana(vendaVals));
       // Adota a referência ponderada+encolhida quando disponível, com GUARDA de sanidade: se
       // divergir demais (>2,2×) da composição, mantém a composição (evita salto por dado espúrio).
-      if (ponderacao && ponderacao.valor > 0) {
-        const base = comp.valor_m2 || mediana(vendaVals) || ponderacao.valor;
-        if (ponderacao.valor <= base * 2.2 && ponderacao.valor >= base / 2.2) vMed = ponderacao.valor;
-      }
+      // 09/12: num recorte de bairro com base própria, a ponderação sem evidência local era o ticket da CIDADE com o
+      // rótulo do bairro (Tomba: R$ 2.778 da cidade no lugar de ~R$ 1.550 do bairro). Ver adotarPonderacao.
+      const decisaoPond = adotarPonderacao(ponderacao, { base: comp.valor_m2 || mediana(vendaVals), nivel: nivelGeo });
+      if (decisaoPond.adotar) vMed = ponderacao.valor;
+      else if (ponderacao) ponderacao = { ...ponderacao, adotada: false, motivo_nao_adotada: decisaoPond.motivo };
       // ALUGUEL: mediana MEDIDA quando há amostra com R$/m²; senão a regra de bolso de
       // 0,4%/mês sobre o valor de venda. O fallback existia mas era MUDO — o painel exibia
       // "R$ 28/m²·mês" (= 6.985 × 0,4%) como se fosse mercado observado, quando as 13
@@ -450,7 +459,7 @@ export default async function handler(req) {
     // SELO DE PROVA (15/11, arena #484): do que é feito o número — sobre as MESMAS amostras que o calculam (regSamples,
     // já unidades independentes). `copias_fundidas` = anúncios repetidos que deixaram de contar em dobro.
     const prova = { unidades: regSamples.length, conferido: 0, link_proprio: 0, nao_conferivel: 0, listagem: 0, sem_link: 0,
-      copias_fundidas: 0, mortos_fora: mortosFora, conferido_em: null };
+      copias_fundidas: 0, mortos_fora: mortosFora, mortos_fora_cidade: mortosCidade.length, conferido_em: null };
     for (const a of regSamples) {
       if (prova[a.prova] != null) prova[a.prova]++;
       prova.copias_fundidas += Math.max(0, (Number(a.n_copias) || 1) - 1);

@@ -102,3 +102,25 @@ export function referenciaPonderada(amostras, alvo, opts = {}) {
     misturado: cred < 0.9, // houve encolhimento relevante ao ticket médio (poucas amostras locais)
   };
 }
+
+/**
+ * A REFERÊNCIA PONDERADA SÓ SUBSTITUI O NÚMERO DO RECORTE QUANDO SABE ALGO DO LOCAL (09/12).
+ *
+ * Medido no Tomba (Feira de Santana, casa): o recorte do bairro tinha 18 unidades de venda (mediana R$ 1.550/m²), mas a
+ * ponderação usa o pool da CIDADE e só conta como "perto" a amostra GEOCODIFICADA — quase nenhuma do bairro era. Massa
+ * local ≈ 0 → credibilidade ≈ 0 → valor = ticket médio da cidade (R$ 2.778/m², exatamente a mediana das 179 casas da
+ * cidade). A guarda de 2,2× deixou passar e o card imprimiu o número da CIDADE com o rótulo "nível bairro / vizinhança".
+ *
+ * Regra: no nível CIDADE a ponderação é o que há de melhor (puxa para o entorno do endereço). Num recorte de bairro ou
+ * raio que já tem base própria, ela só manda se a evidência local dela for real (credibilidade ≥ 0,5 ≈ K amostras-
+ * equivalentes por perto) e se ficar a até 2,2× da base do recorte. Devolve { adotar, motivo }.
+ */
+export function adotarPonderacao(ponderacao, { base, nivel }) {
+  if (!ponderacao || !(ponderacao.valor > 0)) return { adotar: false, motivo: 'sem ponderação' };
+  if (base > 0 && (ponderacao.valor > base * 2.2 || ponderacao.valor < base / 2.2)) return { adotar: false, motivo: 'diverge mais de 2,2× da base do recorte' };
+  if (nivel === 'cidade') return { adotar: true, motivo: null };
+  if (!(Number(ponderacao.credibilidade) >= 0.5)) {
+    return { adotar: false, motivo: `credibilidade local ${Number(ponderacao.credibilidade || 0).toFixed(2)} — seria o ticket médio da cidade, não o do recorte` };
+  }
+  return { adotar: true, motivo: null };
+}
