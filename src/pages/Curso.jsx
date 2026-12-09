@@ -13,6 +13,7 @@ import DicaAudioIOS from '../components/DicaAudioIOS';
 import PlayerVideo from '../components/PlayerVideo';
 import TarefaAulaCard from '../components/TarefaAulaCard';
 import { CURSOS, PLANOS } from '../data/cursos';
+import { temAcessoAoCurso } from '../utils/acessoCurso';
 
 // ── localStorage fallback ─────────────────────────────────────────────────────
 function getProgressoLocal() {
@@ -148,15 +149,35 @@ export default function Curso() {
   const [modulosAbertos, setModulosAbertos] = useState({ 0: true });
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [comprouAvulso, setComprouAvulso] = useState(false);
+  // `true` só quando a posse foi LIDA com sucesso (ou o plano já dá acesso). Erro de leitura deixa
+  // `false` e então NÃO redireciona para a venda: mandar um comprador à página de compra por causa
+  // de um 500 transitório é a resposta de erro entregue como conteúdo (forma nº 2 do CLAUDE.md).
+  const [posseChecada, setPosseChecada] = useState(false);
 
   // Verifica compra avulsa (curso pago standalone)
   useEffect(() => {
-    if (!user || !id || PLANOS_PAGOS.includes(plano)) return;
+    setPosseChecada(false);
+    if (!user || !id) return;
+    if (PLANOS_PAGOS.includes(plano)) { setPosseChecada(true); return; }
     // Posse é de quem se está VENDO (modo suporte mostra a compra do cliente, não a do admin).
     supabase.from('compras_produtos')
       .select('id').eq('user_id', effectiveUserId || user.id).eq('produto_tipo', 'curso').eq('produto_id', id).eq('status', 'ativo')
-      .then(({ data }) => { if (data?.length > 0) setComprouAvulso(true); });
+      .then(({ data, error }) => {
+        if (error) { console.warn('[curso] nao li a compra do curso:', error.message); return; }
+        if (data?.length > 0) setComprouAvulso(true);
+        setPosseChecada(true);
+      });
   }, [user, effectiveUserId, id, plano]);
+
+  // Link único do curso (09/12, pedido do dono): logado SEM acesso a um curso PAGO do banco vai para
+  // a página de venda (/p/curso/:id), que compra ali mesmo; quem tem acesso fica e assiste. A regra é
+  // a mesma da página de venda (utils/acessoCurso.js) — é ela que devolve para cá quem tem acesso.
+  useEffect(() => {
+    if (cursoStatic || !cursoDb || !posseChecada) return;
+    if (!(Number(cursoDb.preco) > 0)) return;
+    if (temAcessoAoCurso({ role: plano, comprouAvulso, curso: cursoDb })) return;
+    nav(`/p/curso/${id}`, { replace: true });
+  }, [cursoStatic, cursoDb, posseChecada, plano, comprouAvulso, id, nav]);
 
   // Video progress simulation ref (tracks "watched" percentage)
 

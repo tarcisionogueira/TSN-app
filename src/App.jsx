@@ -262,6 +262,18 @@ function PrivateRoute({ children, roles }) {
   return children;
 }
 
+// Link único do curso (09/12, pedido do dono): visitante SEM login que abre /membros/curso/<uuid> cai na
+// página de venda (/p/curso/<uuid>), que tem cadastro e compra embutidos — antes caía no /login, sem
+// saber o que estava comprando. Curso estático (slug legado, ex. 'onboarding') segue pedindo login.
+// Logado, o player decide: tem acesso assiste; não tem, vai para a venda (Curso.jsx).
+function CursoRota() {
+  const { isLoggedIn, loading } = useAuth();
+  const { id } = useParams();
+  if (loading) return null;
+  if (!isLoggedIn && /^[0-9a-f-]{36}$/i.test(id || '')) return <Navigate to={`/p/curso/${id}`} replace />;
+  return <PrivateRoute><Curso /></PrivateRoute>;
+}
+
 // Atendimento: equipe entra pelo ROLE; o parceiro comercial entra pela CAPACIDADE
 // (perfis.vendedor_tipo='consultor' — o role do plano não muda, F4 de 21/08). A cerca
 // de dados é a RLS (posse do lead); este gate só decide quem vê a tela.
@@ -452,7 +464,7 @@ function MainLayout() {
           <Route path="/cliente-360" element={<PrivateRoute roles={['admin','analista']}><Cliente360 /></PrivateRoute>} />
           <Route path="/assessorados" element={<PrivateRoute roles={['admin','analista','advogado','consultor']}><Assessorados /></PrivateRoute>} />
           <Route path="/assessorados/:clienteId/oportunidades" element={<PrivateRoute roles={['admin','analista','advogado','consultor']}><OportunidadesCliente /></PrivateRoute>} />
-          <Route path="/membros/curso/:id" element={<PrivateRoute><Curso /></PrivateRoute>} />
+          <Route path="/membros/curso/:id" element={<CursoRota />} />
           <Route path="/membros/dossie" element={<PrivateRoute><MeuDossie /></PrivateRoute>} />
           <Route path="/membros/ebook/:id" element={<PrivateRoute><EbookPage /></PrivateRoute>} />
           <Route path="/chamados" element={<PrivateRoute><MeusChamados /></PrivateRoute>} />

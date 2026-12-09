@@ -12,6 +12,7 @@ import { senhaForte, requisitosSenha } from '../lib/senha.js';
 import { validarNome, normalizarNome } from '../lib/nome.js';
 import PagamentoServico from '../components/PagamentoServico';
 import DadosNotaFiscal from '../components/DadosNotaFiscal';
+import { temAcessoAoCurso } from '../utils/acessoCurso';
 import { trackProdutoVisualizado, trackCheckoutIniciado, trackPlanContratado } from '../utils/gtag';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
 
@@ -510,11 +511,21 @@ export default function ProdutoPublico({ tipo }) {
   // curso pago automático de graça (pedido do dono, 13/09) — passa a pagar com o desconto
   // configurado no curso. Os demais planos pagos e a equipe interna seguem com acesso total
   // a tudo, sem mudança nenhuma.
-  const PLANOS_ACESSO_TOTAL_CURSO = ['assessorado', 'clube', 'analista', 'advogado', 'admin'];
-  const temPlano = user && (tipo === 'curso'
-    ? PLANOS_ACESSO_TOTAL_CURSO.includes(role)
+  // Curso: a regra mora em utils/acessoCurso.js, a MESMA do player — as duas telas redirecionam uma
+  // para a outra (09/12) e uma lista diferente aqui faria laço.
+  const temPlano = !!user && (tipo === 'curso'
+    ? temAcessoAoCurso({ role, curso: produto })
     : ['top2', 'assessorado', 'clube', 'analista', 'advogado', 'admin'].includes(role));
   const temAcesso = temPlano || comprouAvulso;
+
+  // Link único do curso (09/12, pedido do dono): quem já tem acesso (comprou, ganhou ou tem plano)
+  // não vê a página de venda — vai direto assistir. `?ver=lp` mantém a página (o dono/equipe, que
+  // têm acesso por plano, conseguem conferir a venda). Só curso: o eBook segue com o botão.
+  const verLp = params.get('ver') === 'lp';
+  useEffect(() => {
+    if (tipo !== 'curso' || !user || !produto || verLp || !temAcesso) return;
+    nav(`/membros/curso/${id}`, { replace: true });
+  }, [tipo, user, produto, verLp, temAcesso, id, nav]);
   const isPago = precoBase > 0;
   // Pagar exige o termo aceito e, para produto pago, os dados da nota completos. Se a leitura dos dados falhou
   // (nfPerfil null), não trava a venda: o servidor segue com o que tiver do perfil.
