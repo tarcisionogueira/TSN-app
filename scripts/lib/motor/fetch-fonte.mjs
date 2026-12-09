@@ -69,6 +69,12 @@ const ehChallenge = h => !h || /just a moment|challenge-platform|cf-chl|cf-mitig
 // Desliga com MOTOR_VIA_BANCO=0. Devolve { html } ou { html: null, motivo } — nunca lança.
 // `json: true` (10/10, Comprei): pede pela irmã `json_pedir` (Accept JSON + Origin do próprio destino
 // para o gateway do Comprei) — a `pagina_pedir` manda Accept HTML e o gateway responde 403/406.
+// Host que SÓ abre "pelado" pelo banco (09/12): a 1ª tentativa com cabeçalho de navegador leva 400 toda vez (IIS da
+// plataforma Degrau) e cada página era baixada DUAS vezes pelo pg_net. Em 08/12 20–22h UTC foram 764 downloads
+// repetidos de ~0,5 MB gravados no banco (instância Micro) — a janela em que a página pública abortou leituras.
+// Aprendido na execução: 400 com cabeçalho + 200 sem → as próximas páginas do host vão direto à pelada.
+const bancoSoPelada = new Set();
+
 export async function viaBanco(url, { json = false } = {}) {
   const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
   const KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -90,7 +96,14 @@ export async function viaBanco(url, { json = false } = {}) {
     }
     return { html: null, motivo: 'sem resposta em 30s' };
   };
+  let hostUrl = '';
+  try { hostUrl = new URL(url).host; } catch { /* URL inválida: a própria pagina_pedir recusa com o motivo */ }
   try {
+    if (!json && bancoSoPelada.has(hostUrl)) {
+      const p = await pedir('pagina_pedir_pelada');
+      if (p.html || p.status === 404 || p.status === 410) return p;
+      bancoSoPelada.delete(hostUrl); // deixou de servir pelado: volta ao caminho completo abaixo
+    }
     let r = await pedir(json ? 'json_pedir' : 'pagina_pedir');
     // 5xx do Cloudflare na frente do site (522 = a origem não respondeu a tempo; SILVALEILOES 24–26/10, intermitente:
     // o mesmo feed abre 200 horas antes e depois) é passageiro: UMA nova tentativa depois de 8 s antes de dar o
@@ -103,6 +116,7 @@ export async function viaBanco(url, { json = false } = {}) {
     // 22/10 (#292): IIS que dá 400 a UA de navegador abre sem cabeçalho — mesmo remédio do fetch direto.
     if (!r.html && r.status === 400 && !json) {
       const p = await pedir('pagina_pedir_pelada');
+      if (p.html) bancoSoPelada.add(hostUrl);
       // `status` da 2ª tentativa SEGUE (26/10, #320): era descartado aqui, e o 404 do lote que o feed ainda lista e o
       // site já tirou (Degrau: Destak, Pulse, GF, KTZ) virava "falha do banco" — 2 seguidos pausavam o banco no host
       // e o resto da rodada morria sem tentativa (DESTAK: 245 de 249 "banco: em pausa", 0 gravados por 3 dias).
