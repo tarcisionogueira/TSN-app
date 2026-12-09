@@ -1,4 +1,5 @@
 name: Scraper DOM (Passo 2) — alfa/hasta/nordeste + candidatos DJEN
+run-name: ${{ inputs.origem == 'agenda' && format('{0} [agenda]', github.workflow) || github.workflow }}
 
 # Fontes `dom` do motor fetch × parse (Puppeteer no runner, 0 Bright Data — exceto HASTA,
 # que usa o proxy ISP do Bright Data, custo fixo). O push na branch de trabalho roda TODAS
@@ -15,7 +16,11 @@ name: Scraper DOM (Passo 2) — alfa/hasta/nordeste + candidatos DJEN
 # só referencia `env.*`, pra não repetir a mesma expressão 9x e arriscar errar uma.
 on:
   schedule:
-    - cron: '0 8 * * *'  # diário, 8h UTC (antes do scraper.yml/CEF às 9h — sem disputar runner)
+    # 09/12: quem acorda a rodada diária é o cron da Vercel às 04:03 UTC (api/disparar-coletas-cron.js, "[agenda]").
+    # O schedule do GitHub marcado para 08h começava 16h45–21h40 UTC — no pico de uso do app — e a releitura da
+    # Degrau pelo pg_net disputava o banco com as leituras do site (#603). Ele fica como REDE DE SEGURANÇA: o job
+    # `gate` o pula quando a agenda já rodou nas últimas 20 h.
+    - cron: '0 8 * * *'
   push:
     # PADRÃO, não nome fixo (31/08). Estava travado em
     # `claude/handoff-bidpro-brasil-verificacoes-7h3pat` — uma branch de sessão que já não
@@ -162,6 +167,10 @@ on:
       - '.github/workflows/scraper-dom.yml'
   workflow_dispatch:
     inputs:
+      origem:
+        description: 'Quem disparou (agenda = cron da Vercel; grava e roda tudo, como o agendado). Vazio no manual.'
+        required: false
+        default: ''
       fontes:
         description: 'csv: softgt,nortedeminas,leilaoeletronico,suportev2,suportenext,leilovia,hastavip,lancecerto,labasoft,baston,cassiano,arnaldo,novaserrana(recon),alfa,hasta,nordeste,nordeste_veiculos,jeleiloes,kleiloes,leilaoindex,rocha,albertomacedo,francoleiloes,simon,globo,leje,freitas,leiloar,lgcorretor,nakakogue,astavero,suporteoferta,comprei,leilo,lucian,alliance,mvleiloes,dian,parquedosleiloes,campolina,botelho,triacca,jorgebrasil,flaviogarcia,leiloesbrasilto,wrleiloes,turani,benedetto,cristianoescola,d1lance'
         required: false
@@ -176,7 +185,34 @@ on:
         default: '0'
 
 jobs:
+  # REDE DE SEGURANÇA (mesmo desenho do scraper.yml, #507): agendado do GitHub que chega depois de um disparo da
+  # agenda da Vercel nas últimas 20 h é pulado — senão a rodada de 2 h correria de novo, à tarde, no horário de uso.
+  # Falhou a consulta → roda (não checar não é "já rodou").
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      rodar: ${{ steps.g.outputs.rodar }}
+    steps:
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENTO: ${{ github.event_name }}
+        run: |
+          if [ "$EVENTO" != "schedule" ]; then echo "rodar=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          wf="${GITHUB_WORKFLOW_REF%%@*}"; wf="${wf##*/}"
+          desde=$(date -u -d '-20 hours' +%Y-%m-%dT%H:%M:%SZ)
+          if n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?event=workflow_dispatch&created=%3E$desde&per_page=50"                --jq '[.workflow_runs[] | select(.display_title | endswith("[agenda]")) | select(.conclusion != "failure" and .conclusion != "cancelled")] | length'); then
+            if [ "$n" -gt 0 ]; then echo "agenda da Vercel já rodou ($n) nas últimas 20 h — agendado do GitHub pulado"; echo "rodar=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          else
+            echo "::warning::não consegui consultar as execuções — rodando por segurança"
+          fi
+          echo "rodar=true" >> "$GITHUB_OUTPUT"
+
   scraper-dom:
+    needs: gate
+    if: needs.gate.outputs.rodar == 'true'
     runs-on: ubuntu-latest
     # 40 → 55 (29/09): a rodada agendada já levava ~36 min e a GLOBO (JSON, ~5–7 min/dia) entrou no
     # RODA_TUDO. Estourar o teto CORTA as fontes seguintes (incidente de 10–12/08) — folga de propósito.
@@ -189,8 +225,8 @@ jobs:
       # Nome pelo EFEITO no _DRYRUN de cada fonte (1=dry-run, 0=grava) — não pelo gatilho.
       # (achado 07/09, revisão externa: "GRAVA" antes chamava 1 de "grava", exatamente o
       # oposto do que o valor faz — funcionava certo, só confundia quem lesse depois.)
-      DRYRUN_PADRAO: ${{ (github.event_name == 'schedule' || github.event.inputs.gravar == '1') && '0' || '1' }}
-      RODA_TUDO: ${{ github.event_name == 'push' || github.event_name == 'schedule' }}
+      DRYRUN_PADRAO: ${{ (github.event_name == 'schedule' || inputs.origem == 'agenda' || github.event.inputs.gravar == '1') && '0' || '1' }}
+      RODA_TUDO: ${{ github.event_name == 'push' || github.event_name == 'schedule' || inputs.origem == 'agenda' }}
     steps:
       - name: Marca o início do job
         run: echo "INICIO_JOB=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
@@ -760,7 +796,7 @@ jobs:
         # `cancelled()` também: estourar o timeout-minutes não é `failure()` pro GitHub, e sem
         # isto uma rodada agendada cortada no meio termina sem aviso nenhum (mesma lição já
         # documentada em scraper.yml/CEF — silêncio de 3 dias de coleta truncada).
-        if: ${{ github.event_name == 'schedule' && (failure() || cancelled()) }}
+        if: ${{ (github.event_name == 'schedule' || inputs.origem == 'agenda') && (failure() || cancelled()) }}
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
@@ -775,11 +811,13 @@ jobs:
   # 28/10: era o ÚLTIMO passo do job acima e o primeiro a ser cortado quando ele estoura o teto (cortado
   # em 27 e 28/10). Tabela própria (veiculos_leilao) — roda em paralelo, sem esperar as fontes de imóvel.
   veiculos:
+    needs: gate
+    if: needs.gate.outputs.rodar == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      DRYRUN_PADRAO: ${{ (github.event_name == 'schedule' || github.event.inputs.gravar == '1') && '0' || '1' }}
-      RODA_TUDO: ${{ github.event_name == 'push' || github.event_name == 'schedule' }}
+      DRYRUN_PADRAO: ${{ (github.event_name == 'schedule' || inputs.origem == 'agenda' || github.event.inputs.gravar == '1') && '0' || '1' }}
+      RODA_TUDO: ${{ github.event_name == 'push' || github.event_name == 'schedule' || inputs.origem == 'agenda' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -838,7 +876,7 @@ jobs:
         run: node scripts/scraper-veiculos-motor.mjs
 
       - name: Notify on failure
-        if: ${{ github.event_name == 'schedule' && (failure() || cancelled()) }}
+        if: ${{ (github.event_name == 'schedule' || inputs.origem == 'agenda') && (failure() || cancelled()) }}
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           APP_BASE_URL: ${{ secrets.APP_BASE_URL }}

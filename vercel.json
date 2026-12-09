@@ -567,7 +567,7 @@
     },
     {
       "path": "/api/disparar-coletas-cron",
-      "schedule": "3 9,10,22 * * *"
+      "schedule": "3 4,9,10,22 * * *"
     },
     {
       "path": "/api/homio-reenvio-cron",

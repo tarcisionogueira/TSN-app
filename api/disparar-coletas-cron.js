@@ -6,7 +6,7 @@
  * dispara na hora, então ele é quem acorda as coletas que dependem de horário; o `schedule` de cada workflow
  * continua lá como REDE DE SEGURANÇA e se pula sozinho (job `gate`) quando este disparo já rodou nas últimas 20 h.
  *
- * Um cron só na Vercel ("3 9,10,22 * * *"); a hora UTC escolhe o workflow. O `origem: agenda` vira o título da
+ * Um cron só na Vercel ("3 4,9,10,22 * * *"); a hora UTC escolhe o workflow. O `origem: agenda` vira o título da
  * execução (`run-name` com "[agenda]") — é por ele que o `gate` reconhece este disparo e não um manual de teste.
  * Autorizado por CRON_SECRET. Sem GITHUB_ACTIONS_TOKEN não há o que fazer: responde 500 (o health-check vê o
  * cron falhando) em vez de 200 calado.
@@ -18,6 +18,7 @@ import { isCronAuthorized } from './_auth.js';
 const REPO = 'tarcisionogueira/TSN-app';
 // Hora UTC → workflows. Mudou o horário aqui, mude o cron em vercel.json junto.
 export const AGENDA = {
+  4: ['scraper-dom.yml'],             // Passo 2 (~2 h): madrugada, fora do uso do app (#603, 09/12) — o GitHub o soltava às 17–22 UTC
   9: ['scraper.yml'],                 // CEF (CSV grátis)
   10: ['leiloeiros-puppeteer.yml'],   // diário de leiloeiros (3 grupos em paralelo)
   22: ['scraper-prazo-curto.yml'],    // 2ª coleta das fontes de prazo curto (#504), ~12 h depois do diário
