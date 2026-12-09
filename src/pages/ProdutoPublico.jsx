@@ -736,7 +736,7 @@ export default function ProdutoPublico({ tipo }) {
           <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 16 }}>por <strong style={{ color: AZUL }}>{lp ? 'Tarcísio Nogueira · BidPro Brasil' : 'BidPro Brasil'}</strong></div>
           {lp && !temAcesso && <HeroLp lp={lp} onComprar={irParaCompra} />}
           {produto.subtitulo && <p style={{ color: '#374151', fontSize: 15, fontWeight: 600, margin: '0 0 16px' }}>{produto.subtitulo}</p>}
-          {produto.descricao && (
+          {produto.descricao && !lp && (
             <div style={{ marginBottom: 24 }}>
               <div style={{ fontSize: 13, fontWeight: 800, color: '#111111', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10, paddingLeft: 10, borderLeft: `3px solid ${AZUL}` }}>Sobre este {tipo === 'curso' ? 'curso' : 'eBook'}</div>
               <p style={{ color: '#374151', fontSize: 14.5, lineHeight: 1.8, margin: 0, whiteSpace: 'pre-wrap' }}>{produto.descricao}</p>
