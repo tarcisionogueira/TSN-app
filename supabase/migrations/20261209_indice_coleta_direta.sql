@@ -125,6 +125,9 @@ begin
            v_mes, v.fonte, v.origem, v.url, v.endereco
       from v
      where not exists (select 1 from public.indice_amostra x where x.url = v.url and x.especie = v.especie)
+    -- Índice único (cidade, uf, espécie, R$/m², valor, mês, fonte): o mesmo imóvel anunciado por duas imobiliárias no
+    -- mesmo portal, com o mesmo preço e área, é UMA oferta (1ª rodada em produção, 09/12, caiu em 23505 por isso).
+    on conflict do nothing
     returning 1
   ), prova as (
     insert into public.indice_link_prova (url_hash, url, host, estado, http, titulo, motivo, verificado_em)

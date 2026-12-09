@@ -73,7 +73,13 @@ async function coletaDireta() {
     for (const [k, v] of Object.entries(r.descartadas)) descartadas[k] = (descartadas[k] || 0) + v;
     amostras.push(...r.amostras);
   }
-  const gravado = amostras.length ? await rpc('indice_coleta_gravar', { p_amostras: amostras }) : { validas: 0, novas: 0, renovadas: 0 };
+  // Gravar falhar não pode parar a fila: a próxima fatia ainda é pedida, e o erro vai no rastro com o nome dele
+  // (1ª rodada em produção, 09/12: um 23505 no gravar abortava a coleta inteira antes do PEDIR).
+  let gravado = { validas: 0, novas: 0, renovadas: 0 };
+  if (amostras.length) {
+    try { gravado = await rpc('indice_coleta_gravar', { p_amostras: amostras }); }
+    catch (e) { console.error('[indice-coleta] gravar falhou:', e.message); gravado = { erro: String(e.message).slice(0, 300), amostras_perdidas: amostras.length }; }
+  }
   // 2) PEDIR a próxima fatia da volta.
   const alvos = alvosDaVolta(await cidadesDaColeta());
   const fatia = fatiaDaHora(alvos, PAGINAS_POR_HORA);
