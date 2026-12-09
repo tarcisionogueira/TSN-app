@@ -140,6 +140,16 @@ function avaliar(lat, lng) {
   return { nearest, score: Math.max(0, Math.min(10, Math.round(score * 10) / 10)) };
 }
 
+// Comparação estável (ordem das chaves não importa): o jsonb volta do banco com as chaves reordenadas.
+const estavel = (v) => Array.isArray(v) ? `[${v.map(estavel).join(',')}]`
+  : (v && typeof v === 'object') ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${estavel(v[k])}`).join(',')}}`
+  : JSON.stringify(v ?? null);
+function iguais(patch, im) {
+  if ('score_localizacao' in patch && (im.score_localizacao == null || Number(patch.score_localizacao) !== Number(im.score_localizacao))) return false;
+  if ('pontos_proximos' in patch && estavel(patch.pontos_proximos) !== estavel(im.pontos_proximos)) return false;
+  return true;
+}
+
 async function buscarCandidatos() {
   const PAG = 1000, out = [];
   while (out.length < LIMITE) {
@@ -156,7 +166,7 @@ async function buscarCandidatos() {
     // (o mapa só marca cidade/bairro como aproximado; o on-demand só recusa `cidade`). Ficava de
     // fora daqui e nunca ganhava proximidades: 63 lotes, 44+14 pontos distintos — não é centroide.
     const { data, error } = await supabase.from('imoveis_leilao')
-      .select('id, latitude, longitude, pontos_proximos, geocod_nivel')
+      .select('id, latitude, longitude, pontos_proximos, geocod_nivel, score_localizacao')
       .eq('ativo', true).or('geocod_nivel.in.(endereco,rua,bairro),geocod_nivel.is.null')
       .not('latitude', 'is', null).neq('latitude', 0)
       .order('proximidades_em', { ascending: true, nullsFirst: true })
@@ -174,7 +184,7 @@ async function main() {
   const cands = await buscarCandidatos();
   if (!cands.length) { console.log('OSM: sem candidatos (endereço).'); return; }
   console.log(`OSM localização: ${cands.length} candidatos (endereço) · limite ${LIMITE}`);
-  let ok = 0, vazios = 0, falhas = 0, feitos = 0;
+  let ok = 0, vazios = 0, falhas = 0, feitos = 0, inalterados = 0;
   const CONC = 8; // gravação no Supabase em paralelo (cálculo é local e rápido)
   let idx = 0;
   async function worker() {
@@ -221,18 +231,26 @@ async function main() {
       // sai sem chamar o banco. Um `update({})` seria uma ida ao PostgREST sem efeito, e o
       // resultado dela entraria na contagem como se fosse trabalho feito.
       if (!Object.keys(patch).length) { vazios++; feitos++; continue; }
+      // ─── SEM MUDANÇA, SEM ESCRITA (09/12) ─────────────────────────────────────────────────
+      // O job regravava ~26 mil lotes por dia, 8 PATCH em paralelo por 30 min, mesmo com os pontos
+      // idênticos aos de ontem. Em 08/12 16:30 UTC foram 25.616 PATCH em 15 min = ~5,7 conexões do
+      // banco (instância Micro) ocupadas sem parar, e as leituras do app/página pública estouravam
+      // o tempo nessa janela. Pontos e score iguais = nada a gravar. `proximidades_em` deixa de ser
+      // recarimbado nesses casos, o que não tira nada: a revalidação do cron só olha `{}` antigo,
+      // e este job grava sempre que acha pontos (achou) — inclusive os `{}` velhos, que mudam.
+      if (iguais(patch, im)) { inalterados++; feitos++; continue; }
       const { error } = await supabase.from('imoveis_leilao').update(patch).eq('id', im.id);
       if (error) falhas++;
       else if (achou) ok++;
       else vazios++;
       feitos++;
-      if (feitos % 500 === 0) console.log(`  ${feitos}/${cands.length} · com pontos ${ok} · sem POI ${vazios} · falhas ${falhas}`);
+      if (feitos % 500 === 0) console.log(`  ${feitos}/${cands.length} · com pontos ${ok} · inalterados ${inalterados} · sem POI ${vazios} · falhas ${falhas}`);
     }
   }
   await Promise.all(Array.from({ length: CONC }, () => worker()));
   // `vazios` separado de `ok` é o que distingue um run saudável de um extrato pobre: se ele
   // disparar, o problema é o arquivo de POIs, não o Brasil ter ficado sem escolas.
-  console.log(`FIM OSM localização: ${ok} com pontos · ${vazios} sem POI (deixados p/ o cron) · ${falhas} falhas · ${feitos} processados`);
+  console.log(`FIM OSM localização: ${ok} com pontos (gravados) · ${inalterados} inalterados (sem escrita) · ${vazios} sem POI (deixados p/ o cron) · ${falhas} falhas · ${feitos} processados`);
 }
 
 main().catch(e => { console.error(e); process.exit(1); });
