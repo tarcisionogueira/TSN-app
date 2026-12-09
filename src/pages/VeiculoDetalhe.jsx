@@ -262,7 +262,9 @@ export default function VeiculoDetalhe() {
       const r = await apiCall('/api/veiculo-compartilhado', { method: 'POST', body: JSON.stringify({ veiculo_id: v.id }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d?.token) { setAvisoLink(d?.error || `Não consegui gerar o link (HTTP ${r.status}).`); return; }
-      const url = `${window.location.origin}/#/v/${d.token}`;
+      // `/v/<token>` SEM "#" (09/12): o robô do WhatsApp não lê nada depois do "#", e o cartão saía
+      // genérico. A rota sem hash passa por api/og-share.js (foto, nome, lance) e leva a pessoa a /#/v/.
+      const url = `${window.location.origin}/v/${d.token}`;
       const titulo = nomeVeiculo(v);
       if (navigator.share) {
         try { await navigator.share({ title: titulo, url }); setAvisoLink('Link compartilhado.'); return; }

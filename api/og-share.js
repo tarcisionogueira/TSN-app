@@ -117,6 +117,46 @@ export default async function handler(req, res) {
         desc = partes.length ? partes.join(' · ') : 'Imóvel em leilão com análise de viabilidade no BidPro Brasil.';
         if (/^https?:\/\//.test(im.link_foto || '')) img = fotoServivel(im.link_foto, 'https://www.bidprobrasil.com.br'); // CDN com hotlink protegido → proxy
       }
+    } else if (tipo === 'veiculo' && /^[A-Za-z0-9_-]{32}$/.test(id)) {
+      // LINK DE COMPARTILHAMENTO DO VEÍCULO (09/12, pedido do dono: "os links que compartilho não
+      // aparecem a descrição do lote nem a foto"). O botão gerava `/#/v/<token>` e o robô do
+      // WhatsApp não lê nada depois do "#": todo veículo saía com o cartão genérico do site.
+      // O cartão segue a regra da tela compartilhada (api/veiculo-compartilhado.js): nada que leve
+      // ao leiloeiro. Por isso o TÍTULO é marca + modelo + ano, nunca o `titulo` cru — ele traz
+      // "Placa FINAL 6 (GO), CH.:" (medido no Polo de 09/12). Só lê: não conta acesso (o robô
+      // abriria o contador antes de a pessoa abrir o link). Link vencido = cartão genérico.
+      destino = `/#/v/${id}`;
+      titulo = 'Veículo em leilão — BidPro Brasil';
+      const [c] = (await sb(`veiculo_compartilhamento?token=eq.${id}&expira_em=gt.${new Date().toISOString()}&select=veiculo_id&limit=1`)) || [];
+      const rows = c ? await sb(`veiculos_leilao?id=eq.${c.veiculo_id}&select=marca,modelo,titulo,ano_fabricacao,ano_modelo,km,valor_minimo,valor_avaliacao,valor_fipe,cidade,estado,data_leilao,fotos,sinistro,is_sucata&limit=1`) : null;
+      const v = rows?.[0];
+      if (v) {
+        const nome = v.modelo
+          ? [v.marca, v.modelo].filter(Boolean).join(' ')
+          : (String(v.titulo || '').replace(/\s*[-–,]?\s*(ANO\s*:|ANO\s+\d{4}|PLACA\b|CHASSI\b|CH\.).*$/i, '').trim() || v.marca || 'Veículo');
+        const ano = v.ano_fabricacao && v.ano_modelo && v.ano_fabricacao !== v.ano_modelo
+          ? `${v.ano_fabricacao}/${v.ano_modelo}` : (v.ano_modelo || v.ano_fabricacao || '');
+        titulo = `${nome}${ano ? ' ' + ano : ''} em leilão — BidPro Brasil`;
+        // Mesma ordem comercial do imóvel: o gancho primeiro (o WhatsApp corta em ~110 caracteres).
+        const partes = [];
+        const lance = Number(v.valor_minimo) > 0 ? Number(v.valor_minimo) : null;
+        const ref = Number(v.valor_fipe) > 0 ? { v: Number(v.valor_fipe), rot: 'FIPE' }
+          : Number(v.valor_avaliacao) > 0 ? { v: Number(v.valor_avaliacao), rot: 'avaliação' } : null;
+        if (lance && ref && lance < ref.v) partes.push(`${Math.round((1 - lance / ref.v) * 100)}% abaixo da ${ref.rot}`);
+        if (lance) partes.push(`lance ${fmtBRL(lance)}`);
+        if (ref) partes.push(`${ref.rot} ${fmtBRL(ref.v)}`);
+        if (v.cidade) partes.push(`${v.cidade}${v.estado ? '/' + v.estado : ''}`);
+        if (Number(v.km) > 0) partes.push(`${Math.round(v.km).toLocaleString('pt-BR')} km`);
+        if (v.is_sucata) partes.push('sucata');
+        else if (v.sinistro) partes.push('sinistro');
+        const t = Date.parse(v.data_leilao || '');
+        if (Number.isFinite(t)) {
+          partes.push(`leilão ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }).format(t)}`);
+        }
+        desc = partes.length ? partes.join(' · ') : 'Veículo em leilão com análise do BidPro Brasil.';
+        const foto = (Array.isArray(v.fotos) ? v.fotos : []).find((f) => /^https?:\/\//.test(String(f || '')));
+        if (foto) img = fotoServivel(foto, SITE); // CDN com hotlink protegido → proxy
+      }
     } else if ((tipo === 'curso' || tipo === 'ebook') && idOk) {
       destino = `/#/p/${tipo}/${id}`;
       const rot = tipo === 'curso' ? 'Curso' : 'E-book';
@@ -192,13 +232,13 @@ export default async function handler(req, res) {
   // parâmetro nomeado do rewrite (`/aula/:slug` manda `slug=…` junto; `/r/:codigo`, `codigo=…`)
   // — visto no primeiro teste em produção, sujando a URL final do visitante. `_vercel_share` é
   // do preview protegido e também não pertence ao destino.
-  for (const k of ['tipo', 'id', 'slug', 'codigo', '_vercel_share']) repassa.delete(k);
+  for (const k of ['tipo', 'id', 'slug', 'codigo', 'token', '_vercel_share']) repassa.delete(k);
   const extraQs = repassa.toString();
   if (extraQs) destino += (destino.includes('?') ? '&' : '?') + extraQs;
 
   const pathPub = tipo === 'contrato' ? `/c/${id}` : tipo === 'testemunha' ? `/t/${id}`
     : tipo === 'imovel' ? `/i/${id}` : (tipo === 'curso' || tipo === 'ebook') ? `/p/${tipo}/${id}`
-    : tipo === 'live' ? `/aula/${id}` : tipo === 'convite' ? `/r/${id}` : '/';
+    : tipo === 'live' ? `/aula/${id}` : tipo === 'convite' ? `/r/${id}` : tipo === 'veiculo' ? `/v/${id}` : '/';
   const html = `<!doctype html><html lang="pt-BR"><head>
 <meta charset="utf-8"/>
 <title>${esc(titulo)}</title>

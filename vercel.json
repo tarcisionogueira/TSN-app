@@ -52,6 +52,10 @@
       "destination": "/api/og-share?tipo=imovel&id=:id"
     },
     {
+      "source": "/v/:token",
+      "destination": "/api/og-share?tipo=veiculo&id=:token"
+    },
+    {
       "source": "/p/curso/:id",
       "destination": "/api/og-share?tipo=curso&id=:id"
     },
