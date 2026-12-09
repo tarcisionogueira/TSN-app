@@ -15,6 +15,9 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 function BlocoTotais({ t, nome, nomePlural, rotuloAval, semAvalTxt }) {
   const desconto = t.base_lucro_aquisicao > 0 && t.lucro_bruto
     ? Math.round((t.lucro_bruto / (t.lucro_bruto + t.base_lucro_aquisicao)) * 100) : null;
+  const temMercado = (t.mercado_qtd || 0) > 0;
+  const pelaAval = t.lucro_pela_avaliacao || 0;
+  const baseLucro = pelaAval === 0 ? 'do mercado' : pelaAval >= (t.base_lucro_qtd || 0) ? 'da avaliação' : 'do mercado*';
   const notasAval = [
     t.sem_avaliacao ? `${t.sem_avaliacao} ${semAvalTxt}` : null,
     t.avaliacao_por_venda ? `${t.avaliacao_por_venda} pelo valor de venda` : null,
@@ -23,9 +26,14 @@ function BlocoTotais({ t, nome, nomePlural, rotuloAval, semAvalTxt }) {
     { t: `${nomePlural} realizados`, v: t.qtd, num: true, cor: '#0f172a',
       sub: `${t.em_andamento} em andamento · ${t.concluidas} concluído${t.concluidas === 1 ? '' : 's'}${t.proprias ? ` · ${t.proprias} próprio${t.proprias === 1 ? '' : 's'}` : ''}` },
     { t: rotuloAval, v: brl(t.valor_avaliacao), cor: '#334155', sub: notasAval || 'soma das avaliações' },
+    // Valor de mercado = o que os relatórios calcularam (mercadológico / análise do veículo), 09/12.
+    { t: 'Valor de mercado', v: temMercado ? brl(t.valor_mercado) : '—', cor: '#0d9488',
+      sub: !temMercado ? 'gere o relatório de mercado' : t.mercado_qtd < t.qtd ? `${t.mercado_qtd} de ${t.qtd} com relatório` : 'calculado nos relatórios' },
     { t: 'Valor de aquisição', v: brl(t.valor_aquisicao), cor: '#0D63DB', sub: t.sem_aquisicao ? `${t.sem_aquisicao} sem valor de arremate` : 'soma dos arremates' },
     { t: 'Lucro bruto projetado', v: brl(t.lucro_bruto), cor: '#15803d',
-      sub: desconto != null ? `${desconto}% abaixo da avaliação${t.base_lucro_qtd < t.qtd ? ` · ${t.base_lucro_qtd} de ${t.qtd}` : ''}` : 'avaliação − aquisição' },
+      sub: desconto != null
+        ? `${desconto}% abaixo ${baseLucro}${pelaAval && baseLucro === 'do mercado*' ? ` · *${pelaAval} pela avaliação (sem relatório)` : ''}${t.base_lucro_qtd < t.qtd ? ` · ${t.base_lucro_qtd} de ${t.qtd}` : ''}`
+        : 'mercado − aquisição' },
   ];
   return (
     <div style={{ marginTop: 10 }}>

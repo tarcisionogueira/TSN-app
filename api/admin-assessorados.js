@@ -55,7 +55,28 @@ export default async function handler(req) {
       const designados = await sbJson(`assessorado_designacao?membro_id=eq.${user.id}&select=cliente_id`);
       clienteIds = [...new Set(designados.map((d) => d.cliente_id))];
     }
-    if (!clienteIds.length) return json({ pode_designar: role === 'admin', clientes: [], equipe });
+    // 09/12 (dono): conta de TESTE (`app_config.contas_teste`, ex. Fred) não é cliente e sai da lista; contrato
+    // de assessoria ISENTO (`app_config.assessoria_contratos_isentos`, ex. Airton) não tem cobrança paga nem
+    // caso, então entra aqui na contagem de "contratadas". Falha na leitura vai para `aviso`, não some calada.
+    let avisoCfg = null;
+    let isentos = {};
+    const rcfg = await sb(`app_config?key=in.(contas_teste,assessoria_contratos_isentos)&select=key,value`);
+    if (rcfg.ok) {
+      for (const { key, value } of await rcfg.json()) {
+        let lista = [];
+        try { lista = JSON.parse(value || '[]'); } catch (e) { console.error('[admin-assessorados] app_config inválido', key, e.message); }
+        if (key === 'contas_teste') {
+          const teste = new Set(lista.map((x) => x.id));
+          clienteIds = clienteIds.filter((id) => !teste.has(id));
+        } else {
+          isentos = Object.fromEntries(lista.map((x) => [x.id, Number(x.imoveis) || 1]));
+        }
+      }
+    } else {
+      console.error('[admin-assessorados] app_config falhou', rcfg.status);
+      avisoCfg = 'Não consegui ler as contas de teste e contratos isentos: a lista pode incluir teste e omitir contrato isento.';
+    }
+    if (!clienteIds.length) return json({ pode_designar: role === 'admin', clientes: [], equipe, aviso: avisoCfg });
 
     const [perfis, casos, designacoes] = await Promise.all([
       sbJson(`perfis?id=in.(${clienteIds.join(',')})&select=id,nome,telefone,role&order=nome.asc`),
@@ -67,14 +88,15 @@ export default async function handler(req) {
     // e aparecia como "Nenhuma arrematação registrada" — o contrato por link não abre caso (o imóvel ainda
     // não foi escolhido). Leitura que falha NÃO vira zero calado: vai para `aviso` e a tela mostra.
     let contratadosPorCliente = {};
-    let aviso = null;
-    const rc = await sb('rpc/assessoria_imoveis_contratados', { method: 'POST', body: { p_ids: clienteIds } });
+    let aviso = avisoCfg;
+    const rc =await sb('rpc/assessoria_imoveis_contratados', { method: 'POST', body: { p_ids: clienteIds } });
     if (rc.ok) {
       contratadosPorCliente = Object.fromEntries((await rc.json()).map((x) => [x.cliente_id, x.imoveis || 0]));
     } else {
       console.error('[admin-assessorados] contratados por cobrança falhou', rc.status, await rc.text().catch(() => ''));
       aviso = 'Não consegui ler os contratos pagos por link: a contagem de "contratadas" pode estar menor que a real.';
     }
+    for (const [id, n] of Object.entries(isentos)) contratadosPorCliente[id] = (contratadosPorCliente[id] || 0) + n;
 
     // Resultado do leilão de cada imóvel dos casos ainda sem arremate (23/09, dono): caso
     // aberto cujo imóvel foi VENDIDO a outro não é "contratada" — o cliente não arrematou e não

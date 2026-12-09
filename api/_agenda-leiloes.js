@@ -155,17 +155,40 @@ export async function totaisRealizadas(ler, { clienteIds = null } = {}) {
 }
 
 const num = (v) => (Number(v) > 0 ? Number(v) : null);
-function somar(t, { aquisicao, avaliacao, concluida, viaVenda = false, propria = false }) {
+// LUCRO SOBRE O VALOR DE MERCADO (09/12, dono): "inclua o valor de mercado calculado tanto para o imóvel e
+// veículo e o lucro calcule com relação ao valor de mercado". Mercado = o que o RELATÓRIO calculou
+// (mercadológico do imóvel: result.valorMercado; análise do veículo: result.revendaMercado.valor). Operação
+// sem relatório usa a avaliação/FIPE como base do lucro e entra na nota `lucro_pela_avaliacao` — o card
+// diz quantas, em vez de somar zero calado ou deixar a operação fora da conta.
+function somar(t, { aquisicao, avaliacao, mercado = null, concluida, viaVenda = false, propria = false }) {
   t.qtd++;
   if (propria) t.proprias++;
   if (concluida) t.concluidas++; else t.em_andamento++;
   if (aquisicao) t.valor_aquisicao += aquisicao; else t.sem_aquisicao++;
   if (avaliacao) { t.valor_avaliacao += avaliacao; if (viaVenda) t.avaliacao_por_venda++; } else t.sem_avaliacao++;
-  if (aquisicao && avaliacao) {
-    t.lucro_bruto += avaliacao - aquisicao;
+  if (mercado) { t.valor_mercado += mercado; t.mercado_qtd++; }
+  const base = mercado || avaliacao;
+  if (aquisicao && base) {
+    t.lucro_bruto += base - aquisicao;
     t.base_lucro_aquisicao += aquisicao;
     t.base_lucro_qtd++;
+    if (!mercado) t.lucro_pela_avaliacao++;
   }
+}
+
+// Último relatório concluído por item: o do PRÓPRIO cliente primeiro, senão o mais recente de qualquer um
+// (o valor de mercado é do imóvel/veículo, não de quem pediu). Linhas chegam ordenadas por updated_at desc.
+function mapaMercado(linhas, chave) {
+  const doDono = new Map(), qualquer = new Map();
+  for (const l of linhas) {
+    const v = num(l.valor);
+    if (!v) continue;
+    const k = String(l[chave]);
+    if (!qualquer.has(k)) qualquer.set(k, v);
+    const kd = `${l.user_id}|${k}`;
+    if (!doDono.has(kd)) doDono.set(kd, v);
+  }
+  return (userId, id) => doDono.get(`${userId}|${id}`) ?? qualquer.get(String(id)) ?? null;
 }
 
 async function totaisImoveis(ler, clienteIds) {
@@ -183,8 +206,12 @@ async function totaisImoveis(ler, clienteIds) {
     ? await ler(`arrematados?user_id=in.(${donosPortfolio.join(',')})&select=user_id,imovel_id,valor_arrematacao,revenda_valor,revenda_data,aval:imovel->>valor_avaliacao`)
     : [];
   const imovelIds = [...new Set([...casos.map((c) => c.imovel_id), ...portfolio.map((p) => p.imovel_id)].map((x) => String(x || '')).filter((x) => UUID.test(x)))];
-  const imoveis = imovelIds.length ? await ler(`imoveis_leilao?id=in.(${imovelIds.join(',')})&select=id,valor_avaliacao,valor_lance_vencedor`) : [];
+  const [imoveis, mercadologicos] = imovelIds.length ? await Promise.all([
+    ler(`imoveis_leilao?id=in.(${imovelIds.join(',')})&select=id,valor_avaliacao,valor_lance_vencedor`),
+    ler(`analises_mercado?imovel_id=in.(${imovelIds.join(',')})&status=eq.concluida&select=user_id,imovel_id,valor:result->>valorMercado&order=updated_at.desc`),
+  ]) : [[], []];
   const imv = new Map(imoveis.map((i) => [String(i.id), i]));
+  const mercadoDe = mapaMercado(mercadologicos, 'imovel_id');
   const port = new Map(portfolio.filter((a) => a.imovel_id).map((a) => [`${a.user_id}|${a.imovel_id}`, a]));
   const deCaso = new Set(casos.map((c) => `${c.cliente_id}|${c.imovel_id}`));
 
@@ -195,6 +222,7 @@ async function totaisImoveis(ler, clienteIds) {
     somar(t, {
       aquisicao: num(pf?.valor_arrematacao) ?? num(im?.valor_lance_vencedor) ?? num(c.imovel_valor),
       avaliacao: av ?? num(pf?.revenda_valor),
+      mercado: mercadoDe(c.cliente_id, c.imovel_id),
       viaVenda: !av && !!num(pf?.revenda_valor),
       concluida: !!c.posse_em,
     });
@@ -208,6 +236,7 @@ async function totaisImoveis(ler, clienteIds) {
     somar(t, {
       aquisicao: num(a.valor_arrematacao) ?? num(im?.valor_lance_vencedor),
       avaliacao: av ?? num(a.revenda_valor),
+      mercado: a.imovel_id ? mercadoDe(a.user_id, a.imovel_id) : null,
       viaVenda: !av && !!num(a.revenda_valor),
       // Operação própria registrada com venda (ou de antes do sistema) já foi concluída.
       concluida: true,
@@ -223,17 +252,27 @@ async function totaisVeiculos(ler, clienteIds) {
   const filtroCli = Array.isArray(clienteIds) ? `cliente_id=in.(${clienteIds.join(',')})&` : '';
   const casos = await ler(`veiculo_casos?${filtroCli}etapa=neq.cancelado&select=id,cliente_id,veiculo_id,valor_arremate,valor_total_pago,valor_fipe,etapa`);
   const ids = [...new Set(casos.map((c) => String(c.veiculo_id || '')).filter((x) => UUID.test(x)))];
-  const lotes = ids.length ? await ler(`veiculos_leilao?id=in.(${ids.join(',')})&select=id,valor_fipe`) : [];
+  const [lotes, analises] = ids.length ? await Promise.all([
+    ler(`veiculos_leilao?id=in.(${ids.join(',')})&select=id,valor_fipe`),
+    ler(`analises_veiculo?veiculo_id=in.(${ids.join(',')})&status=eq.concluida&select=user_id,veiculo_id,valor:result->revendaMercado->>valor&order=updated_at.desc`),
+  ]) : [[], []];
   const fipe = new Map(lotes.map((l) => [String(l.id), num(l.valor_fipe)]));
+  const mercadoDe = mapaMercado(analises, 'veiculo_id');
   for (const c of casos) {
     const aquisicao = num(c.valor_total_pago) ?? num(c.valor_arremate);
     if (!aquisicao) continue; // caso aberto sem arremate ainda não é operação realizada
-    somar(t, { aquisicao, avaliacao: num(c.valor_fipe) ?? fipe.get(String(c.veiculo_id)) ?? null, concluida: c.etapa === 'concluido' });
+    somar(t, {
+      aquisicao,
+      avaliacao: num(c.valor_fipe) ?? fipe.get(String(c.veiculo_id)) ?? null,
+      mercado: c.veiculo_id ? mercadoDe(c.cliente_id, c.veiculo_id) : null,
+      concluida: c.etapa === 'concluido',
+    });
   }
   return t;
 }
 
 function vazio() {
   return { qtd: 0, proprias: 0, em_andamento: 0, concluidas: 0, valor_avaliacao: 0, valor_aquisicao: 0, lucro_bruto: 0,
-    base_lucro_aquisicao: 0, base_lucro_qtd: 0, sem_avaliacao: 0, sem_aquisicao: 0, avaliacao_por_venda: 0 };
+    base_lucro_aquisicao: 0, base_lucro_qtd: 0, sem_avaliacao: 0, sem_aquisicao: 0, avaliacao_por_venda: 0,
+    valor_mercado: 0, mercado_qtd: 0, lucro_pela_avaliacao: 0 };
 }
