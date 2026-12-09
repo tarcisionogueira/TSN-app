@@ -260,9 +260,19 @@ async function buscarCandidatos() {
   return out.slice(0, LIMITE);
 }
 
+// #605 (09/12): data/edital pelo LOTE DO LEILOEIRO que conduz o leilão da Caixa e cita o número do
+// imóvel (13 dígitos). Não depende do site da Caixa, então roda antes — e roda mesmo se a Caixa bloquear.
+async function casarComLeiloeiro() {
+  const { data, error } = await supabase.rpc('cef_casar_leiloeiro', { p_aplicar: true });
+  if (error) { console.error('cef_casar_leiloeiro falhou:', error.message); return false; }
+  console.log('Casamento com leiloeiro (número do imóvel Caixa):', JSON.stringify(data));
+  return true;
+}
+
 async function main() {
+  const casouOk = await casarComLeiloeiro();
   const cands = await buscarCandidatos();
-  if (!cands?.length) { console.log('CEF: sem candidatos sem data.'); return; }
+  if (!cands?.length) { console.log('CEF: sem candidatos sem data.'); if (!casouOk) process.exitCode = 1; return; }
   console.log(`CEF sem data (não venda direta): ${cands.length} candidatos · conc ${CONC} · limite ${LIMITE}`);
 
   const browser = await puppeteer.launch({ headless: true, args: BROWSER_ARGS });
@@ -363,6 +373,14 @@ async function main() {
   await browser.close();
   if (bloqueado) console.log(`ATENÇÃO: a Caixa bloqueou o runner após ${errosSeguidos} erros seguidos — abortado; o restante fica p/ a próxima execução.`);
   console.log(`FIM CEF datas: preenchidas ${ok} · sem-data-na-pagina ${semData} · falha ${falha} · processados ${feitos}`);
+  // #605: até 09/12 o bloqueio total (antirrobô da Caixa desde 29/11) terminava VERDE, sem ler UMA página —
+  // o freio entregue como sucesso (forma nº 5 do CLAUDE.md). Não lemos nada = falha visível, com o motivo.
+  if (ok + semData === 0 && falha > 0) {
+    console.error(`🛑 Nenhuma página da Caixa lida (${falha} recusadas): o antirrobô bloqueou este runner. Data/edital seguem só pelo casamento com o leiloeiro${casouOk ? '' : ' — que TAMBÉM falhou'}.`);
+    process.exitCode = 1;
+  } else if (!casouOk) {
+    process.exitCode = 1;
+  }
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

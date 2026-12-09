@@ -6,11 +6,11 @@ name: Enriquecer Datas CEF (navegador)
 # diárias cobrem o acervo. Mesma técnica validada no ZUK (42 → 539).
 on:
   schedule:
-    # DE HORA EM HORA: a Caixa bloqueia o IP do runner após ~3 min/execução; cada run
-    # pega um lote com IP novo. Como o disjuntor encerra cada run cedo (~3 min) quando
-    # a Caixa bloqueia, mais runs = mais cobertura do backlog de editais/datas/ficha.
-    # Passamos de 12 p/ ~24 runs/dia (o cron horário sofre menos throttle que o */15).
-    - cron: '0 * * * *'
+    # 1x/DIA desde 09/12 (#605). Era de hora em hora para trocar de IP a cada bloqueio; desde 29/11 o
+    # antirrobô da Caixa (Radware) recusa o runner já na 1ª página, e não contornamos o desafio.
+    # A data/edital agora vem do lote do leiloeiro (cef_casar_leiloeiro, chamada no início do script);
+    # a visita à Caixa fica como tentativa. Bloqueio total = run VERMELHO com o motivo no log.
+    - cron: '20 6 * * *'
   workflow_dispatch:
     inputs:
       limite:
