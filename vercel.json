@@ -113,6 +113,17 @@
       ],
       "destination": "/aula/lucre-antes-de-arrematar",
       "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "atendimento.bidprobrasil.com.br"
+        }
+      ],
+      "destination": "/atendimento/",
+      "permanent": false
     }
   ],
   "rewrites": [
