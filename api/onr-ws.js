@@ -9,7 +9,26 @@
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { getUser } from './_auth.js';
-import { configOnr, faltaOnr, loginOnr, listarCartorios, saldoCreditos, URL_HOMOLOGACAO } from './_onr-ws.js';
+import { configOnr, faltaOnr, loginOnr, listarCartorios, saldoCreditos, URL_HOMOLOGACAO, TIPO_SERVICO, VIA_RUA, enviarTituloDigital, pedidoEprotocolo } from './_onr-ws.js';
+
+/** PDF mínimo de 1 página, gerado aqui, que se identifica como teste (o anexo do e-Protocolo de homologação). */
+function pdfTeste() {
+  const texto = `TESTE DE HOMOLOGACAO - BIDPRO BRASIL - ${new Date().toISOString().slice(0, 10)} - NAO REGISTRAR`;
+  const conteudo = `BT /F1 12 Tf 50 780 Td (${texto}) Tj ET`;
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${conteudo.length} >>\nstream\n${conteudo}\nendstream`,
+  ];
+  let out = '%PDF-1.4\n'; const pos = [];
+  objs.forEach((o, i) => { pos.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${pos.map((p) => `${String(p).padStart(10, '0')} 00000 n \n`).join('')}`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -83,6 +102,36 @@ export default async function handler(req, res) {
     if (acao === 'saldo') {
       try { return res.status(200).json({ ok: true, saldo: await saldoCreditos({ userId: user.id }) }); }
       catch (e) { console.warn('[onr-ws] saldo:', e?.message || e); return res.status(200).json({ ok: false, erro: e.message, codigo: e.codigo ?? null }); }
+    }
+    // e-Protocolo de TESTE (10/12): só no ambiente de homologação — em produção um pedido real
+    // prenota título no cartório e cobra do convênio. `cartorios_eprotocolo` lista onde dá para enviar;
+    // `eprotocolo_teste` manda um PDF gerado aqui, marcado como teste, ao CNS escolhido.
+    if (acao === 'cartorios_eprotocolo' || acao === 'eprotocolo_teste') {
+      if (cfg.base !== URL_HOMOLOGACAO) return res.status(400).json({ error: 'Protocolo de teste só no ambiente de homologação' });
+      try {
+        if (acao === 'cartorios_eprotocolo') {
+          const cs = await listarCartorios({ tipoServico: TIPO_SERVICO.eprotocolo, idEstado: 0, idCidade: 0 }, { userId: user.id });
+          return res.status(200).json({ ok: true, total: cs.length, cartorios: cs.map((c) => ({ id: c.ID, cns: c.CNS, razao: c.Razao, cidade: c.Cidade, uf: c.UF })) });
+        }
+        const { cns, apresentante = {} } = req.body || {};
+        if (!/^\d{4,10}$/.test(String(cns || ''))) return res.status(400).json({ error: 'cns obrigatório (só números)' });
+        const r = await enviarTituloDigital({
+          cns, idTipoServico: 2, // Registro/Averbação - Instrumento Particular
+          apresentante: { nome: 'NOGUEIRA EMPREENDIMENTOS LTDA', cpfCnpj: '02311492000161', cidade: 'Feira de Santana', uf: 'BA', email: cfg.email, idVia: VIA_RUA, ...apresentante },
+          requerente: { nome: apresentante.requerenteNome || 'NOGUEIRA EMPREENDIMENTOS LTDA', email: cfg.email, cpf: cfg.cpf },
+          anexos: [{ nome: 'teste-homologacao-bidpro.pdf', base64: pdfTeste().toString('base64') }],
+        }, { userId: user.id });
+        return res.status(200).json({ ok: true, idPedido: Number(r.IDPedido) || null, protocolo: r.Protocolo || null });
+      } catch (e) {
+        console.warn(`[onr-ws] ${acao}:`, e?.message || e);
+        return res.status(200).json({ ok: false, erro: e.message, codigo: e.codigo ?? null });
+      }
+    }
+    if (acao === 'pedido_eprotocolo') {
+      const id = Number((req.body || {}).idPedido);
+      if (!id) return res.status(400).json({ error: 'idPedido obrigatório' });
+      try { return res.status(200).json({ ok: true, pedido: await pedidoEprotocolo(id, { userId: user.id }) }); }
+      catch (e) { console.warn('[onr-ws] pedido_eprotocolo:', e?.message || e); return res.status(200).json({ ok: false, erro: e.message, codigo: e.codigo ?? null }); }
     }
     return res.status(400).json({ error: 'acao desconhecida' });
   } catch (e) {

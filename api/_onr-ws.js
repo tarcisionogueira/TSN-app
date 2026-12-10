@@ -262,6 +262,35 @@ export async function pedidoEprotocolo(idPedido, opcoes) {
   return chamarOnr('eprotocolo', 'GetPedidoAC_v4', { IDPedido: Number(idPedido) }, opcoes);
 }
 
+/** Vias (tipo de logradouro) da ONR: serviço público, sem Hash (spec 3.10.31.1). 26 = Rua. */
+export const VIA_RUA = 26;
+
+/**
+ * e-Protocolo: envia um título digital (spec 3.6.56, InsertPedidoTituloDigitalAC_v4_Base64).
+ * A ORDEM das chaves é a do WSDL (o .asmx valida a sequência): campos do tipo base v2 e, depois,
+ * os do v4 (CertidaoInteiroTeor, OrgaoPublico, FundamentoLegal). Anexo só .pdf ou .p7s (erro 104).
+ * Cobra taxa de administração + prenotação dos créditos do convênio (erro 53 = saldo insuficiente);
+ * o valor do registro vem depois, informado pelo cartório.
+ */
+export async function enviarTituloDigital(p, opcoes) {
+  const so = (v) => (v == null ? undefined : String(v).replace(/\D/g, ''));
+  return chamarOnr('eprotocolo', 'InsertPedidoTituloDigitalAC_v4_Base64', {
+    CNS: String(p.cns),
+    IDTipoServico: Number(p.idTipoServico),
+    DataTitulo: p.dataTitulo, Livro: p.livro, Folha: p.folha,
+    Nome: p.apresentante?.nome, CPFCNPJ: so(p.apresentante?.cpfCnpj),
+    DDDTelefone: p.apresentante?.ddd, Telefone: p.apresentante?.telefone, Email: p.apresentante?.email,
+    CEP: so(p.apresentante?.cep), IDVia: Number(p.apresentante?.idVia) || VIA_RUA,
+    Logradouro: p.apresentante?.logradouro, Numero: p.apresentante?.numero, Complemento: p.apresentante?.complemento,
+    Bairro: p.apresentante?.bairro, UF: p.apresentante?.uf, Cidade: p.apresentante?.cidade,
+    EmailNotificacao: p.emailNotificacao, URLNotificacao: p.urlNotificacao,
+    Anexos: { $item: 'InsertPedidoTituloDigital_Anexo_WSReq_v2_Base64', itens: (p.anexos || []).map((a) => ({ NomeArquivo: a.nome, ArquivoBase64: a.base64 })) },
+    NomeRequerente: p.requerente?.nome, EmailRequerente: p.requerente?.email, CPFRequerente: so(p.requerente?.cpf),
+    CertidaoInteiroTeor: p.certidaoInteiroTeor ? 1 : 0,
+    OrgaoPublico: false,
+  }, opcoes);
+}
+
 export async function saldoCreditos(opcoes) {
   const r = await chamarOnr('Creditos', 'ObterSaldo', {}, opcoes);
   return r.Saldo ?? null;
