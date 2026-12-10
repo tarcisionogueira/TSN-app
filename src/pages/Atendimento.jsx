@@ -10,6 +10,7 @@ import { useIsMobile } from '../utils/useIsMobile';
 import { useLocation } from 'react-router-dom';
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
 import { semMarkdown } from '../utils/semMarkdown';
+import ModelosWhatsapp from '../components/ModelosWhatsapp';
 import LinksVendaAtendimento from '../components/LinksVendaAtendimento';
 import { ehAppInstalado, instalarAppAtendimento, noEnderecoDoApp } from '../utils/manifestoAtendimento';
 
@@ -138,6 +139,8 @@ export default function Atendimento() {
   const [mensagens, setMensagens] = useState([]);
   const [perfilWa, setPerfilWa] = useState(null);
   const [texto, setTexto] = useState('');
+  const [modelosAberto, setModelosAberto] = useState(false); // seletor de modelos na conversa (WhatsApp)
+  const [novaConversa, setNovaConversa] = useState(false);    // abrir conversa nova por modelo
   const [anexos, setAnexos] = useState([]);
   const [enviando, setEnviando] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -198,6 +201,7 @@ export default function Atendimento() {
   async function abrirChamado(c) {
     setChamadoAtivo(c);
     setPerfilWa(null);
+    setModelosAberto(false);
     const { data } = await supabase.from('chamados_mensagens').select('*')
       .eq('chamado_id', c.id).order('criado_em', { ascending: true });
     setMensagens(data || []);
@@ -396,6 +400,26 @@ export default function Atendimento() {
             <button onClick={carregarChamados} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4, display: 'flex' }} title="Atualizar">
               <RefreshCw size={14} />
             </button>
+          </div>
+
+          {/* Nova conversa por modelo (WhatsApp oficial) — 10/12 */}
+          <div style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>
+            {novaConversa ? (
+              <ModelosWhatsapp onFechar={() => setNovaConversa(false)}
+                onEnviado={async (r) => {
+                  setNovaConversa(false); setFiltro('todos'); await carregarChamados();
+                  if (r?.chamado_id) {
+                    const { data, error } = await supabase.from('chamados').select('*').eq('id', r.chamado_id).maybeSingle();
+                    if (error) console.error('[atendimento] chamado da conversa nova:', error.message);
+                    else if (data) abrirChamado(data);
+                  }
+                }} />
+            ) : (
+              <button type="button" onClick={() => setNovaConversa(true)}
+                style={{ width: '100%', background: '#075e54', color: 'white', border: 'none', borderRadius: 9, padding: '7px 10px', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
+                ＋ Nova conversa no WhatsApp
+              </button>
+            )}
           </div>
 
           {/* Resumo por status */}
@@ -699,7 +723,7 @@ export default function Atendimento() {
               )}
               {chamadoAtivo.canal === 'whatsapp' && (
                 <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, padding: '8px 12px', marginBottom: 8, fontSize: 12, color: '#065f46', lineHeight: 1.5 }}>
-                  🟢 <strong>Conversa do WhatsApp.</strong> Sua resposta sai pelo WhatsApp e a IA para de responder nesta conversa por 12 h. Para a IA não falar por cima, clique em <strong>Assumir</strong>; ao <strong>Finalizar</strong>, ela volta a atender. Por enquanto só texto sai pelo WhatsApp.
+                  🟢 <strong>Conversa do WhatsApp.</strong> Sua resposta sai pelo WhatsApp e a IA para de responder nesta conversa por 12 h. Para a IA não falar por cima, clique em <strong>Assumir</strong>; ao <strong>Finalizar</strong>, ela volta a atender. Texto livre só até 24 h depois da última mensagem da pessoa; depois disso, use <strong>Modelos</strong>.
                 </div>
               )}
               {chamadoAtivo.canal === 'instagram' && (
@@ -707,6 +731,16 @@ export default function Atendimento() {
                   📸 <strong>Direct do Instagram.</strong> Sua resposta sai pelo direct. A Meta só deixa responder até <strong>24 h</strong> depois da última mensagem da pessoa — passou disso, responda pelo app do Instagram. Por enquanto só texto.
                 </div>
               )}
+              {chamadoAtivo.canal === 'whatsapp' && (modelosAberto ? (
+                <ModelosWhatsapp chamadoId={chamadoAtivo.id} contatoNome={chamadoAtivo.user_nome}
+                  onFechar={() => setModelosAberto(false)}
+                  onEnviado={() => { abrirChamado(chamadoAtivo); carregarChamados(); }} />
+              ) : (
+                <button type="button" onClick={() => setModelosAberto(true)}
+                  style={{ display: 'block', marginBottom: 8, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 9, padding: '6px 12px', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
+                  📋 Modelos de mensagem (para falar fora da janela de 24 h)
+                </button>
+              ))}
               <LinksVendaAtendimento compacto canal={chamadoAtivo.canal || 'chat'}
                 onInserir={(url) => setTexto((t) => (t.trim() ? `${t.replace(/\s+$/, '')} ${url}` : url))} />
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>

@@ -14,6 +14,7 @@
  * Links variáveis (sala da palestra, pesquisa da Homio, gravação) vão no CORPO como variável:
  * botão de URL só aceita variável no fim de um domínio fixo.
  */
+export const WABA = '1864272558198743'; // BidPro Brasil (número 5104-4959)
 const SITE = 'https://www.bidprobrasil.com.br/';
 const CURSO = 'p/curso/76a935f1-6a1c-4d87-bc20-33b1699db330?utm_source=whatsapp&utm_medium=modelo';
 
@@ -152,6 +153,43 @@ export const MODELOS = [
     name: 'evt_pesquisa_inscricao', category: 'UTILITY',
     components: [corpo('Oi, {{1}}. Para concluir sua inscrição na palestra do dia {{2}}, falta responder o questionário de perfil.\n\nLink: {{3}}\n\nLeva menos de 2 minutos.', ['Maria', '15/12', 'https://sucesso.homio.com.br/widget/survey/HaHLHHHBpoIj9d2qji21'])],
   },
+  // ── ABERTURAS de conversa em UTILIDADE (10/12, dono) ──────────────────────────────────
+  // Uma por AÇÃO que a pessoa fez (inscrição, cadastro, material, pedido de contato…), terminando
+  // numa pergunta com botão: o toque abre a janela de 24 h e a conversa segue em texto livre, grátis.
+  // Mandar só a quem fez a ação descrita — fora disso é denúncia e derruba a qualidade do número.
+  // `rotulos` = o que a tela de Atendimento pede para cada variável (não vai para a Meta).
+  {
+    name: 'abre_confirma_presenca', category: 'UTILITY', rotulos: ['Nome', 'Data da palestra', 'Horário'],
+    components: [corpo('Oi, {{1}}. Sua inscrição na palestra do dia {{2}}, às {{3}}, está registrada. Você confirma presença?', ['Maria', '15/12', '20h']), respostas('Confirmo', 'Não vou conseguir')],
+  },
+  {
+    name: 'abre_confirma_numero', category: 'UTILITY', rotulos: ['Nome', 'Data da palestra'],
+    components: [corpo('Oi, {{1}}. Recebemos sua inscrição na palestra do dia {{2}}. Este é o número certo para receber o link de acesso?', ['Maria', '15/12']), respostas('Sim, é este', 'Prefiro outro')],
+  },
+  {
+    name: 'abre_completa_inscricao', category: 'UTILITY', rotulos: ['Nome', 'Data da palestra'],
+    components: [corpo('Oi, {{1}}. Para finalizar sua inscrição na palestra do dia {{2}}, falta uma informação: você já participou de algum leilão de imóveis?', ['Maria', '15/12']), respostas('Já participei', 'Ainda não')],
+  },
+  {
+    name: 'abre_conta_alertas', category: 'UTILITY', rotulos: ['Nome', 'Data do cadastro'],
+    components: [corpo('Oi, {{1}}. Sua conta no BidPro Brasil foi criada em {{2}}. Para configurar seus alertas, qual estado você quer acompanhar?', ['Maria', '10/12']), respostas('Responder aqui', 'Configuro depois')],
+  },
+  {
+    name: 'abre_material_enviado', category: 'UTILITY', rotulos: ['Nome', 'Nome do material'],
+    components: [corpo('Oi, {{1}}. O material "{{2}}" que você solicitou foi enviado para o seu e-mail. Ele chegou certinho?', ['Maria', 'Guia do primeiro arremate']), respostas('Chegou', 'Não recebi')],
+  },
+  {
+    name: 'abre_pedido_contato', category: 'UTILITY', rotulos: ['Nome', 'Data do pedido'],
+    components: [corpo('Oi, {{1}}. Recebemos seu pedido de contato em {{2}}. Qual o melhor período para falarmos com você?', ['Maria', '10/12']), respostas('Manhã', 'Tarde', 'Noite')],
+  },
+  {
+    name: 'abre_solicitacao_imovel', category: 'UTILITY', rotulos: ['Nome', 'Imóvel'],
+    components: [corpo('Oi, {{1}}. Recebemos sua solicitação sobre o imóvel {{2}}. Para seguir, você já tem a data do leilão?', ['Maria', 'apartamento em Salvador/BA']), respostas('Tenho', 'Ainda não')],
+  },
+  {
+    name: 'abre_nao_assistiu', category: 'UTILITY', rotulos: ['Nome', 'Data da palestra'],
+    components: [corpo('Oi, {{1}}. Notamos que você se inscreveu na palestra de {{2}}, mas o acesso não foi registrado. Você conseguiu assistir?', ['Maria', '15/12']), respostas('Assisti', 'Não consegui')],
+  },
   // ── Serviço (utilidade) ────────────────────────────────────────────────────────────────
   {
     name: 'conta_criada', category: 'UTILITY',
@@ -175,7 +213,8 @@ export async function criarModelos(chamar, waba, token) {
   const resultado = [];
   for (const m of MODELOS) {
     if (ja.has(m.name)) { resultado.push({ nome: m.name, status: ja.get(m.name), ja_existia: true }); continue; }
-    const r = await chamar('POST', `${waba}/message_templates`, { ...m, language: 'pt_BR', allow_category_change: true }, token);
+    const { rotulos: _rotulos, ...paraMeta } = m; // rótulos são só da tela
+    const r = await chamar('POST', `${waba}/message_templates`, { ...paraMeta, language: 'pt_BR', allow_category_change: true }, token);
     resultado.push(r.ok ? { nome: m.name, status: r.ok.status, categoria: r.ok.category, id: r.ok.id } : { nome: m.name, erro: r.erro });
   }
   return { ok: { modelos: resultado } };
