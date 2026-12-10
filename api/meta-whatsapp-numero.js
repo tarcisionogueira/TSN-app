@@ -18,6 +18,9 @@
  *   acao=webhook_app    POST /{app}/subscriptions (callback + WA_VERIFY_TOKEN, campo messages), com o
  *                       token do app (id|segredo). Feito pela Graph porque o painel novo de casos de
  *                       uso não abre a tela de webhooks do WhatsApp (10/12).
+ *   acao=teste_envio    responde, pela Cloud API, a ÚLTIMA mensagem recebida no canal oficial
+ *                       (só se ela tiver menos de 24 h — fora da janela a Meta exige template).
+ *                       Sem parâmetro de destino de propósito: o log do cron-manual é público.
  *   acao=estado         lê o número
  * Lista FECHADA: só este número e esta WABA.
  */
@@ -26,6 +29,7 @@ export const config = { runtime: 'nodejs', maxDuration: 30 };
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { isCronAuthorized } from './_auth.js';
+import { enviarTextoOficial } from './_whatsapp-envio.js';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 const WABA = '1864272558198743';
@@ -95,6 +99,20 @@ export default async function handler(req, res) {
       }
       if (!r.ok) r = { erro: tentativas.join(' | ') };
       else r.ok = { ...r.ok, lido: (await chamar('GET', `${APP_ID}/subscriptions`, null, `${APP_ID}|${segredos[0]}`)).ok || null };
+    }
+  } else if (acao === 'teste_envio') {
+    const { data: ult, error: eUlt } = await supabase.from('wa_mensagens').select('telefone, ocorrido_em')
+      .eq('canal', 'oficial').eq('direcao', 'recebida').order('ocorrido_em', { ascending: false }).limit(1).maybeSingle();
+    if (eUlt) r = { erro: `não leu wa_mensagens: ${eUlt.message}` };
+    else if (!ult) r = { erro: 'nenhuma mensagem recebida no canal oficial' };
+    else if (Date.now() - new Date(ult.ocorrido_em).getTime() > 23.5 * 3600 * 1000) r = { erro: 'última mensagem fora da janela de 24 h' };
+    else {
+      try {
+        const env = await enviarTextoOficial(ult.telefone, 'Teste do BidPro Brasil: mensagem recebida e respondida pela API oficial do WhatsApp. ✅', { token, phoneId: PHONE_ID });
+        r = { ok: { enviado: true, final: String(ult.telefone).slice(-4), retorno: env ?? null } };
+      } catch (e) {
+        r = { erro: `envio: ${e?.message || e}` };
+      }
     }
   } else if (acao === 'criar') {
     r = await chamar('POST', `${WABA}/phone_numbers`, { cc: CC, phone_number: NUMERO, verified_name: NOME }, token);
