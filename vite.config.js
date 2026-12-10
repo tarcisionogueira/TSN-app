@@ -25,6 +25,8 @@ export default defineConfig({
     // que não são mapeadas aqui. Se o repositório algum dia fechar, troque por 'hidden': o
     // mapa deixa de ser referenciado no bundle e você o lê sob demanda.
     sourcemap: true,
+    // 10/12: segunda página = app PWA da equipe em /atendimento/ (escopo próprio, separado do app do cliente).
+    rollupOptions: { input: { main: 'index.html', atendimento: 'atendimento.html' } },
   },
   server: {
     proxy: {

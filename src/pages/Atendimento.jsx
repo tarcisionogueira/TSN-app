@@ -11,7 +11,7 @@ import { useLocation } from 'react-router-dom';
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
 import { semMarkdown } from '../utils/semMarkdown';
 import LinksVendaAtendimento from '../components/LinksVendaAtendimento';
-import { useManifestoAtendimento, ehAppInstalado } from '../utils/manifestoAtendimento';
+import { ehAppInstalado, instalarAppAtendimento, noEnderecoDoApp } from '../utils/manifestoAtendimento';
 
 const STATUS_CFG = {
   // 18/08: NÓS começarmos a conversa não abre chamado. Dois criadores caem aqui — a saudação
@@ -85,7 +85,6 @@ export default function Atendimento() {
   const papelAtendimento = (role === 'admin' && roleSimulado) ? roleSimulado : role;
   // PWA próprio da tela (10/12, dono: "entrar direto, como o WhatsApp"): enquanto esta tela está
   // aberta, o manifesto da página é o do app "BidPro Atendimento" (start_url = /#/atendimento).
-  useManifestoAtendimento();
   // `?? []` AQUI INVERTIA O ADMIN (17/08). Nesta tabela `null` é um VALOR com significado —
   // "vê todos" — e `[]` significa o oposto, "não atende clientes". Como `??` considera `null`
   // nulo, `ESCOPO_PAPEL.admin` (null) virava `[]`: o admin era convertido no contrário do que
@@ -389,7 +388,7 @@ export default function Atendimento() {
           <div style={{ padding: '14px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontWeight: 800, fontSize: 15, color: '#111111' }}>Fila de Atendimento</span>
             {!ehAppInstalado() && (
-              <button onClick={() => window.dispatchEvent(new CustomEvent('tsn:pwa-install', { detail: { app: 'BidPro Atendimento' } }))} title="Instalar esta tela como aplicativo (abre direto na fila, como o WhatsApp)"
+              <button onClick={instalarAppAtendimento} title={noEnderecoDoApp() ? 'Instalar esta tela como aplicativo (abre direto na fila, como o WhatsApp)' : 'Abre o endereço do app Atendimento, onde ele pode ser instalado'}
                 style={{ marginLeft: 'auto', marginRight: 6, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 8, padding: '3px 8px', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>
                 📲 Instalar app
               </button>

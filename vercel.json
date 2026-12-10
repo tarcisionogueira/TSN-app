@@ -1,21 +1,101 @@
 {
   "functions": {
-    "api/onr-ws.js": { "regions": ["gru1"], "maxDuration": 120 },
-    "api/onr-health.js": { "regions": ["gru1"] },
-    "api/relatorio-pdf.js": { "regions": ["gru1"], "maxDuration": 60, "memory": 1769, "includeFiles": "node_modules/@sparticuz/chromium/bin/**" },
-    "api/caso-andamento-cnj.js": { "regions": ["gru1"], "maxDuration": 60 },
-    "api/apurar-resultado-leilao-cron.js": { "regions": ["gru1"], "maxDuration": 280 },
-    "api/catalogo-impressao-cron.js": { "regions": ["gru1"], "maxDuration": 300 },
-    "api/franco-api-cron.js": { "regions": ["gru1"], "maxDuration": 280 },
-    "api/reapurar-resultado-leilao.js": { "regions": ["gru1"], "maxDuration": 30 },
-    "api/admin-chat.js": { "regions": ["gru1"], "maxDuration": 120 },
-    "api/cnj-datajud.js": { "regions": ["gru1"], "maxDuration": 60 },
-    "api/cnj-monitor-cron.js": { "regions": ["gru1"], "maxDuration": 300 },
-    "api/gerar-documental.js": { "regions": ["gru1"], "maxDuration": 300 },
-    "api/processar-analise.js": { "regions": ["gru1"], "maxDuration": 300 },
-    "api/laudo-retry-cron.js": { "regions": ["gru1"], "maxDuration": 300 },
-    "api/radar-editais-cron.js": { "regions": ["gru1"], "maxDuration": 300 },
-    "api/cnj-retomada-veiculos.js": { "regions": ["gru1"] }
+    "api/onr-ws.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 120
+    },
+    "api/onr-health.js": {
+      "regions": [
+        "gru1"
+      ]
+    },
+    "api/relatorio-pdf.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 60,
+      "memory": 1769,
+      "includeFiles": "node_modules/@sparticuz/chromium/bin/**"
+    },
+    "api/caso-andamento-cnj.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 60
+    },
+    "api/apurar-resultado-leilao-cron.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 280
+    },
+    "api/catalogo-impressao-cron.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 300
+    },
+    "api/franco-api-cron.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 280
+    },
+    "api/reapurar-resultado-leilao.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 30
+    },
+    "api/admin-chat.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 120
+    },
+    "api/cnj-datajud.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 60
+    },
+    "api/cnj-monitor-cron.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 300
+    },
+    "api/gerar-documental.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 300
+    },
+    "api/processar-analise.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 300
+    },
+    "api/laudo-retry-cron.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 300
+    },
+    "api/radar-editais-cron.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 300
+    },
+    "api/cnj-retomada-veiculos.js": {
+      "regions": [
+        "gru1"
+      ]
+    }
   },
   "redirects": [
     {
@@ -25,7 +105,12 @@
     },
     {
       "source": "/",
-      "has": [{ "type": "host", "value": "lucreantesdearrematar.com.br" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "lucreantesdearrematar.com.br"
+        }
+      ],
       "destination": "/aula/lucre-antes-de-arrematar",
       "permanent": false
     }
@@ -126,6 +211,14 @@
     {
       "source": "/sitemap-leiloes.xml",
       "destination": "/api/sitemap-leiloes"
+    },
+    {
+      "source": "/atendimento",
+      "destination": "/atendimento.html"
+    },
+    {
+      "source": "/atendimento/",
+      "destination": "/atendimento.html"
     },
     {
       "source": "/((?!api/).*)",
