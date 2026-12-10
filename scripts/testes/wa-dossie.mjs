@@ -1,0 +1,40 @@
+// Testes puros do dossiê do investidor pela conversa do WhatsApp (api/_wa-dossie.js).
+import assert from 'node:assert/strict';
+import { lerDossie, mesclarNoPerfil, resumoParaIa, valorEmReais, cidadesDoTexto } from '../../api/_wa-dossie.js';
+
+assert.equal(valorEmReais('R$ 300 mil'), 300000);
+assert.equal(valorEmReais('1,5 mi'), 1500000);
+assert.equal(valorEmReais('2.500,00'), 2500);
+assert.equal(valorEmReais('300.000'), 300000);
+assert.equal(valorEmReais('3000'), 3000);
+assert.equal(valorEmReais('muito'), null);
+assert.deepEqual(cidadesDoTexto('Feira de Santana/BA, Salvador-BA, Lugar/XX'), [
+  { cidade: 'Feira de Santana', uf: 'BA', raio_km: 50 }, { cidade: 'Salvador', uf: 'BA', raio_km: 50 }]);
+
+const d = lerDossie('Ótimo!\n[[DOSSIE: objetivo=locacao; tipos=apartamento,casa,mansao; cidades=Feira de Santana/BA; capital_valor=R$ 300 mil; parcela_mensal=3 mil; compra_para=si; capital=?; experiencia=nunca; tipo_cidade=interior]]');
+assert.deepEqual(d, { objetivo: 'locacao', tipos: ['apartamento', 'casa'], cidades: [{ cidade: 'Feira de Santana', uf: 'BA', raio_km: 50 }],
+  capital_valor: 300000, parcela_mensal: 3000, compra_para: 'si', tipo_cidade: 'interior' }, 'valor fora do vocabulário (mansao, nunca, ?) é descartado');
+assert.equal(lerDossie('sem marcador'), null);
+assert.equal(lerDossie('[[DOSSIE: objetivo=?; capital=muito]]'), null);
+
+// Triagem prevalece: objetivo já marcado não é sobrescrito, vira divergência.
+const atual = { perfil_investidor: 'revenda', tipos_imovel: ['terreno'], cidades_interesse: [{ cidade: 'Feira de Santana', uf: 'BA', raio_km: 50 }], perfil_ia: null };
+const { patch, mudou } = mesclarNoPerfil(atual, d, 'T');
+assert.ok(mudou);
+assert.equal(patch.perfil_investidor, undefined);
+assert.deepEqual(patch.tipos_imovel, ['terreno', 'apartamento', 'casa']);
+assert.equal(patch.cidades_interesse, undefined, 'cidade repetida não regrava');
+assert.equal(patch.capital_disponivel, 300000);
+assert.equal(patch.capacidade_mensal, 3000);
+assert.deepEqual(patch.perfil_ia, { compra_para: 'si', tipo_cidade: 'interior', divergencias: { perfil_investidor: 'locacao' }, fonte: 'whatsapp', atualizado_em: 'T' });
+
+// Nada novo → nada a gravar (não reescreve a cada mensagem).
+const depois = { ...atual, ...patch };
+assert.equal(mesclarNoPerfil(depois, d, 'T2').mudou, false);
+
+const r = resumoParaIa(depois);
+assert.ok(r.sabe.some((s) => s.startsWith('objetivo=revenda')));
+assert.ok(r.sabe.includes('compra para=si'));
+assert.ok(!r.falta.includes('objetivo') && !r.falta.includes('capital (faixa)'), 'com capital em R$ a faixa não é lacuna');
+assert.equal(r.falta[0], 'pagamento');
+console.log('ok — dossiê: leitura, vocabulário fechado, triagem prevalece, listas somam, lacunas');

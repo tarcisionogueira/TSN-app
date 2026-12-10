@@ -229,7 +229,8 @@
     "testar:catalogo-impressao": "node scripts/testes/catalogo-impressao.mjs",
     "testar:bayit-pracas": "node scripts/testes/bayit-pracas.mjs",
     "testar:lacuna-por-id": "node scripts/testes/lacuna-por-id.mjs",
-    "testar:autorizacao-lance": "node scripts/testes/autorizacao-lance.mjs"
+    "testar:autorizacao-lance": "node scripts/testes/autorizacao-lance.mjs",
+    "testar:wa-dossie": "node scripts/testes/wa-dossie.mjs"
   },
   "dependencies": {
     "@sentry/node": "^10.74.0",

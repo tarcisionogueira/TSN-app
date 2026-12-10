@@ -35,6 +35,7 @@ import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
+import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
@@ -264,6 +265,26 @@ async function atender(tel, pendentes) {
       if (perfil) await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { user_id: perfil.id }, 'return=minimal');
     }
   } catch (e) { console.warn('[wa-resp] perfil não resolvido (segue como contato novo):', e?.message || e); }
+  // DOSSIÊ DO INVESTIDOR (10/12): o que já se sabe da pessoa (triagem + conversas) e o que falta. Sem perfil
+  // ligado, o dossiê vive em wa_conversas.dossie e é aplicado no perfil quando o contato for reconhecido.
+  let perfilDossie = null;
+  if (perfil) {
+    [perfilDossie] = (await sb('GET', `perfis?id=eq.${perfil.id}&select=${COLUNAS_PERFIL.join(',')}`)
+      .catch((e) => { console.warn('[wa-resp] dossiê do perfil ilegível (segue sem):', e?.message || e); return []; })) || [];
+    if (perfilDossie && conv.dossie) {
+      const { patch, mudou } = mesclarNoPerfil(perfilDossie, conv.dossie);
+      if (mudou) {
+        const ok = await sb('PATCH', `perfis?id=eq.${perfil.id}&select=id`, patch, 'return=representation')
+          .catch((e) => { console.warn('[wa-resp] dossiê da conversa não aplicado no perfil:', e?.message || e); return null; });
+        if (ok?.length) { Object.assign(perfilDossie, patch); await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { dossie: null }, 'return=minimal'); }
+      }
+    }
+  }
+  const baseDossie = perfilDossie || (conv.dossie ? mesclarNoPerfil({}, conv.dossie).patch : {});
+  const { sabe, falta } = resumoParaIa(baseDossie);
+  const textoDossie = `\n\n## DOSSIÊ DO INVESTIDOR (o que já sabemos — NÃO pergunte de novo):\n${sabe.length ? sabe.join(' · ') : '(nada ainda)'}`
+    + `\nLacunas, em ordem de valor (pergunte no máximo UMA por mensagem e só quando encaixar no assunto): ${falta.length ? falta.join(' · ') : '(perfil completo — foque em ajudar e recomendar)'}`;
+
   const memoria = (perfil
     ? `Cliente cadastrado: ${perfil.nome || 'sem nome'} · plano atual: ${perfil.role || 'desconhecido'}.`
     : `Contato ainda NÃO cadastrado na plataforma${conv.nome ? ` (nome no WhatsApp: ${conv.nome})` : ''} — provável cliente novo.`
@@ -271,7 +292,7 @@ async function atender(tel, pendentes) {
   // daquele assunto em vez de recomeçar do zero. Só o título do anúncio — nunca dado de terceiro.
   ) + (conv.perfil_lead ? ` Perfil já levantado (não pergunte de novo): ${conv.perfil_lead}.` : '')
     + (conv.origem?.headline ? ` Chegou pelo anúncio: "${String(conv.origem.headline).slice(0, 160)}".` : (conv.origem ? ' Chegou por um anúncio de Clique-para-WhatsApp.' : ''))
-    + (await licoesSdr());
+    + (await licoesSdr()) + textoDossie;
 
   const hist = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`) || [];
   const mensagens = hist.reverse().filter((m) => m.texto)
@@ -306,6 +327,23 @@ async function atender(tel, pendentes) {
   }
   // Etiqueta quente/morno/frio no CHAMADO (é o que a tela de Atendimento mostra). Só quando a IA
   // é a dona da etiqueta: depois que o operador troca à mão (origem 'operador'), a IA não mexe.
+  if (out.dossie) {
+    try {
+      if (perfil && perfilDossie) {
+        const { patch, mudou } = mesclarNoPerfil(perfilDossie, out.dossie);
+        if (mudou) {
+          const ok = await sb('PATCH', `perfis?id=eq.${perfil.id}&select=id`, patch, 'return=representation');
+          if (!ok?.length) console.warn('[wa-resp] dossiê não gravado no perfil (nenhuma linha alterada)');
+        }
+      } else {
+        // Sem perfil: acumula na conversa (listas somam; escalar novo substitui — ainda não há triagem a respeitar).
+        const ant = conv.dossie || {};
+        const junto = { ...ant, ...out.dossie };
+        for (const k of Object.keys(out.dossie)) if (Array.isArray(ant[k]) && Array.isArray(out.dossie[k])) junto[k] = [...new Set([...ant[k], ...out.dossie[k]].map((x) => (typeof x === 'string' ? x : JSON.stringify(x))))].map((x) => (x.startsWith('{') ? JSON.parse(x) : x));
+        await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { dossie: junto }, 'return=minimal');
+      }
+    } catch (e) { console.warn('[wa-resp] dossiê não gravado:', e?.message || e); }
+  }
   const temp = out.perfilLead ? temperaturaDoPerfil(out.perfilLead) : null;
   // Quem está com o chamado (10/12): o push vai para ele; sem atendente, para o padrão (Romualdo).
   const [chAtual] = conv?.chamado_id
