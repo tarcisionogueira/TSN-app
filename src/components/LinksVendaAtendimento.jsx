@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { supabase } from '../utils/supabase';
+import { casaBusca } from '../utils/buscaTexto';
 
 // LINKS DE VENDA À MÃO NO ATENDIMENTO (10/12, dono: "ter de fácil acesso os links para venda tanto
 // da assinatura paga como do curso e e-books"). Mesmos produtos e mesmo formato de link que a IA do
@@ -89,18 +90,21 @@ export default function LinksVendaAtendimento({ canal, onInserir }) {
     catch (e) { console.warn('[links-venda] área de transferência recusada, mostro o link:', e?.message || e); window.prompt('Copie o link:', it.url); }
   };
 
-  const q = busca.trim().toLowerCase();
   const lista = dados.itens
-    .filter((it) => !q || `${it.grupo} ${it.titulo}`.toLowerCase().includes(q))
+    .filter((it) => casaBusca(`${it.grupo} ${it.titulo} ${it.preco} ${fraseDoLink(it).replace(it.url, '')}`, busca))
     .sort((a, b) => (usos[b.chave]?.usos || 0) - (usos[a.chave]?.usos || 0)
       || String(usos[b.chave]?.ultimo_em || '').localeCompare(String(usos[a.chave]?.ultimo_em || '')));
 
   return (
     <div>
-      {dados.itens.length > 5 && (
-        <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar produto…"
-          style={{ width: '100%', boxSizing: 'border-box', padding: '7px 10px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13, marginBottom: 8 }} />
+      <input autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="🔍 Digite para buscar pelo nome do produto, tipo ou preço…"
+        style={{ width: '100%', boxSizing: 'border-box', padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13.5, marginBottom: 4 }} />
+      {!dados.carregando && !dados.erro && (
+        <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 6 }}>
+          {busca.trim() ? `${lista.length} de ${dados.itens.length} links` : `${dados.itens.length} links · os mais usados primeiro`}
+        </div>
       )}
+      {busca.trim() && !lista.length && !dados.carregando && <div style={{ fontSize: 12, color: '#92400e', marginBottom: 6 }}>Nenhum produto com “{busca.trim()}”.</div>}
       {dados.carregando && <div style={{ fontSize: 12, color: '#94a3b8', padding: 4 }}>Carregando…</div>}
       {dados.erro && <div style={{ fontSize: 12, color: '#b91c1c', padding: 4 }}>Não consegui ler os produtos agora ({dados.erro}). Atualize a página.</div>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 8, maxHeight: 320, overflowY: 'auto' }}>

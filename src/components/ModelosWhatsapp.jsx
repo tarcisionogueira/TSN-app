@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiCall } from '../utils/apiCall';
+import { casaBusca } from '../utils/buscaTexto';
 
 // MODELOS DE MENSAGEM DO WHATSAPP na tela de Atendimento (10/12, dono).
 // Fora da janela de 24 h a Meta só deixa INICIAR conversa por modelo aprovado. Aqui o operador
@@ -42,8 +43,8 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
   }, [chamadoId]);
 
   const lista = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    return carga.modelos.filter((m) => !q || m.nome.includes(q) || m.corpo.toLowerCase().includes(q));
+    // Busca pelo título, pelo texto inteiro, pelos campos e pelos botões do modelo.
+    return carga.modelos.filter((m) => casaBusca(`${nomeBonito(m.nome)} ${m.nome} ${m.corpo} ${m.rotulos.join(' ')} ${m.botoes.join(' ')} ${(CAT[m.categoria] || CAT.MARKETING).label}`, busca));
   }, [carga.modelos, busca]);
 
   function escolher(m) {
@@ -108,7 +109,11 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
 
       {carga.estado === 'ok' && carga.modelos.length > 0 && !sel && (
         <>
-          <input style={{ ...input, marginBottom: 6 }} placeholder="Buscar modelo…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <input autoFocus style={{ ...input, marginBottom: 4, padding: '9px 12px', fontSize: 13.5 }} placeholder="🔍 Digite para buscar pelo título ou pelo texto do modelo…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 6 }}>
+            {busca.trim() ? `${lista.length} de ${carga.modelos.length} modelos` : `${carga.modelos.length} modelos · os mais usados primeiro`}
+          </div>
+          {busca.trim() && !lista.length && <div style={{ fontSize: 12, color: '#92400e', marginBottom: 6 }}>Nenhum modelo com “{busca.trim()}”. Tente outra palavra do texto.</div>}
           <div style={{ maxHeight: 360, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
             {lista.map((m) => {
               const c = CAT[m.categoria] || CAT.MARKETING;
