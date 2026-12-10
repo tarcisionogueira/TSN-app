@@ -338,6 +338,9 @@ function MainLayout() {
   // — SIGNED_IN/INITIAL_SESSION — independente da rota, cobrindo /admin e o PWA. Antes vivia
   // aqui num useEffect do MainLayout, que não monta em /admin, então não disparava.)
 
+  // App da equipe sem sessão (1º acesso no subdomínio atendimento.*, onde o login é separado): vai ao
+  // Entrar, não à página de venda — o hash da 1ª visita cai e sobrava a Landing.
+  if (!isLoggedIn && !loading && loc.pathname === '/' && window.location.pathname.startsWith('/atendimento')) return <Navigate to="/login?next=%2Fatendimento" replace />;
   if (isLoggedIn && !loading && !ativo) return <><ContaInativa /><Suspense fallback={null}><ChatSuporte /></Suspense></>;
   if (isLoggedIn && !loading) {
     // O admin/dono entra pela HOME normal (como um cliente) e acessa o painel pelo botão
