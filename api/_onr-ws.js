@@ -160,7 +160,7 @@ async function postSoap(cfg, servico, metodo, campos, fetchImpl = fetch, timeout
   const xml = await r.text();
   if (!r.ok) {
     const falha = /<faultstring>([\s\S]*?)<\/faultstring>/i.exec(xml)?.[1];
-    throw new ErroOnr(`ONR ${servico}.${metodo} HTTP ${r.status}${falha ? `: ${desesc(falha).slice(0, 200)}` : ''}`, { metodo, http: r.status });
+    throw new ErroOnr(`ONR ${servico}.${metodo} HTTP ${r.status}${falha ? `: ${desesc(falha).slice(0, 1500)}` : ''}`, { metodo, http: r.status });
   }
   const corpo = deXml(xml)?.Envelope?.Body;
   const res = corpo?.[`${metodo}Response`]?.[`${metodo}Result`];
@@ -224,7 +224,7 @@ export async function chamarOnr(servico, metodo, campos = {}, opcoes = {}) {
   } finally {
     const linha = {
       ambiente: cfg.base, servico, metodo, ok: !erro, ms: Date.now() - inicio,
-      codigo_erro: erro?.codigo ?? null, erro: erro ? String(erro.message).slice(0, 400) : null,
+      codigo_erro: erro?.codigo ?? null, erro: erro ? String(erro.message).slice(0, 1500) : null,
       protocolo: res?.Protocolo || null, valor_total: Number(String(res?.ValorTotal ?? res?.VlTotal ?? '').replace(',', '.')) || null,
       user_id: opcoes.userId || null,
     };
