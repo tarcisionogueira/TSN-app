@@ -1,0 +1,32 @@
+// Testes puros: consulta ao acervo e eventos da IA do WhatsApp (api/_wa-acervo.js).
+import assert from 'node:assert/strict';
+import { lerPedidoAcervo, linkBusca, textoAcervoParaIa, proximaSemanal, textoEventosParaIa, normCidade } from '../../api/_wa-acervo.js';
+
+assert.equal(normCidade('Feira de Santana'), 'feiradesantana');
+assert.equal(normCidade('São José dos Campos'), 'saojosedoscampos');
+const p = lerPedidoAcervo('[[ACERVO: uf=ba; cidade=Feira de Santana; tipos=apartamento,casa,mansao; valor_max=400 mil; pagamento=parcelado; condominio=sim]]');
+assert.deepEqual(p, { uf: 'BA', cidade: 'Feira de Santana', cidade_norm: 'feiradesantana', tipos: ['apartamento', 'casa'], valor_max: 400000, pagamento: 'hipotecado', condominio: true });
+assert.equal(lerPedidoAcervo('[[ACERVO: cidade=Feira]]'), null, 'sem UF não consulta');
+assert.equal(lerPedidoAcervo('nada'), null);
+const link = linkBusca(p);
+assert.ok(link.startsWith('https://www.bidprobrasil.com.br/#/buscar?estado=BA&cidades=Feira+de+Santana'));
+assert.ok(link.includes('valorMax=400000') && link.includes('utm_medium=ia'));
+
+const r = { total: 36, por_tipo: { apartamento: 20, casa: 16 }, valor_minimo: { menor: 76319, mediana: 138319, maior: 197000 }, desconto_mediano: 23,
+  com_desconto_40_mais: 2, aceita_financiamento: 0, em_condominio: 36, judicial: 26, encerram_em_30_dias: 6, com_data_conhecida: 36,
+  bairros: [{ bairro: 'Papagaio', n: 7 }], cidades: [], exemplos: [{ tipo: 'casa', bairro: 'Papagaio', valor_avaliacao: 127199, lance_minimo: 76319, desconto_pct: 40, modalidade: 'judicial', forma_pagamento: 'hipotecado' }] };
+const t = textoAcervoParaIa(p, r);
+assert.ok(t.includes('36 imóvel(is)') && t.includes('Papagaio (7)') && t.includes('parcelado judicial') && t.includes('#/buscar?'));
+assert.ok(textoAcervoParaIa(p, null).includes('FALHOU'), 'falha da consulta não vira "zero imóveis"');
+assert.ok(textoAcervoParaIa(p, { ...r, total: 0 }).includes('afrouxar'));
+
+// Quarta (3) às 19h de Brasília = 22h UTC. Agora: quinta 10/12/2026 23h UTC (já passou) → quarta seguinte.
+assert.equal(proximaSemanal(3, 19, new Date('2026-12-10T23:00:00Z')).toISOString(), '2026-12-16T22:00:00.000Z');
+assert.equal(proximaSemanal(3, 19, new Date('2026-12-09T12:00:00Z')).toISOString(), '2026-12-09T22:00:00.000Z');
+const agora = new Date('2026-12-10T12:00:00Z');
+assert.equal(textoEventosParaIa({ eventos: [{ slug: 'x', titulo: 'Velho', data_hora: '2026-10-15T22:00:00Z' }] }, agora), '', 'evento passado não entra');
+const ev = textoEventosParaIa({ eventos: [{ slug: 'leilao-ao-vivo', titulo: 'Aula', recorrencia: 'semanal', recorrencia_dia: 3, recorrencia_hora: 19 }],
+  lancamentos: [{ titulo: 'Curso X', quando: 'abre 15/12', oferta: 'bônus de abertura', fecha_em: '2026-12-20T03:00:00Z', link: 'https://evil.com/x' }, { titulo: 'Fechado', fecha_em: '2026-12-01T00:00:00Z' }] }, agora);
+assert.ok(ev.includes('/aula/leilao-ao-vivo?') && ev.includes('Curso X') && ev.includes('bônus de abertura'));
+assert.ok(!ev.includes('evil.com') && !ev.includes('Fechado'), 'link de fora e lançamento vencido não entram');
+console.log('ok — acervo: pedido, link filtrado, texto para a IA, falha ≠ zero; eventos: recorrência, vencidos, link só nosso');

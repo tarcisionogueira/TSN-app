@@ -36,6 +36,7 @@ import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
+import { consultarAcervo, textoAcervoParaIa, eventosVigentes, linkBusca } from './_wa-acervo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
@@ -293,13 +294,35 @@ async function atender(tel, pendentes) {
   ) + (conv.perfil_lead ? ` Perfil já levantado (não pergunte de novo): ${conv.perfil_lead}.` : '')
     + (conv.origem?.headline ? ` Chegou pelo anúncio: "${String(conv.origem.headline).slice(0, 160)}".` : (conv.origem ? ' Chegou por um anúncio de Clique-para-WhatsApp.' : ''))
     + (await licoesSdr()) + textoDossie;
+  const eventos = await eventosVigentes(sb);
+  const memoriaFinal = memoria + (eventos
+    ? `\n\n## EVENTOS E LANÇAMENTOS VIGENTES (as ÚNICAS datas, condições e prazos que você pode citar):\n${eventos}`
+    : '\n\n## EVENTOS E LANÇAMENTOS: nenhum vigente agora — não mencione aula, lançamento nem prazo de oferta.');
 
   const hist = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`) || [];
   const mensagens = hist.reverse().filter((m) => m.texto)
     .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: m.texto }));
 
   let out;
-  try { out = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo: await catalogoWa() }); }
+  const catalogo = await catalogoWa();
+  try {
+    out = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
+    // A IA pediu dado do ACERVO: consulta e pergunta de novo com o resultado (uma vez só por mensagem).
+    if (out?.acervo) {
+      const p = out.acervo;
+      let r = await consultarAcervo(sb, p);
+      // Cidade escrita de outro jeito (ou sem oferta): traz as cidades do estado para a IA sugerir.
+      if (r && !r.total && p.cidade_norm) {
+        const uf = await consultarAcervo(sb, { uf: p.uf, tipos: p.tipos });
+        if (uf?.cidades?.length) r = { ...r, cidades: uf.cidades };
+      }
+      const dado = textoAcervoParaIa(p, r);
+      const segunda = await responderSuporte({ mensagens, catalogo, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY,
+        memoria: `${memoriaFinal}\n\n## RESULTADO DA CONSULTA AO ACERVO (dado real de agora — use para responder; NÃO peça [[ACERVO]] de novo):\n${dado}` });
+      if (segunda?.resposta) out = { ...segunda, dossie: segunda.dossie || out.dossie, perfilLead: segunda.perfilLead || out.perfilLead };
+      else if (!out.resposta) out = { ...out, resposta: `Separei a busca já filtrada para você, dá uma olhada: ${linkBusca(p)}` };
+    }
+  }
   catch (e) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: `IA: ${String(e?.message || e).slice(0, 150)}` });
     return 'erro_ia';
