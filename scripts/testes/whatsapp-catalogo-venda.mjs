@@ -23,3 +23,35 @@ console.log('✓ catálogo do WhatsApp: preços do banco, curso grátis fora, li
   if (!/\/\?utm_source=whatsapp[^#]*#\/planos$/.test(link)) throw new Error(`link do plano não abre a tela de planos: ${link}`);
   console.log('whatsapp-catalogo-venda: link do plano abre /#/planos com UTM');
 }
+
+// SDR/closer (10/12, dono): oferta registrada pelo marcador, retorno UMA vez dentro da janela de 24 h.
+{
+  const { lerOferta } = await import('../../api/chat-suporte.js');
+  const { hojeRetornar, textoOfertas, montarCatalogoWa: m } = await import('../../api/whatsapp-responder.js');
+  const ok = (c, msg) => { if (!c) { console.error('FALHOU:', msg); process.exit(1); } };
+  ok(lerOferta('texto\n[[OFERTA: curso]]') === 'curso', 'marcador de oferta');
+  ok(lerOferta('[[OFERTA: qualquer]]') === null, 'oferta fora do vocabulário é ignorada');
+  const cat = m({ cursos: [{ id: 'a', titulo: 'Barato', preco: 97, ativo: true }, { id: 'b', titulo: 'Pronto para Arrematar em 7 Dias', preco: 397, ativo: true }] });
+  ok(cat.indexOf('Pronto para Arrematar') < cat.indexOf('Barato'), 'curso de maior ticket primeiro');
+  // 10/12 15h Brasília = 18h UTC
+  const agora = Date.parse('2026-12-10T18:00:00Z');
+  const h = (x) => new Date(agora - x * 3600e3).toISOString();
+  const base = { oferta_em: h(4), ultima_msg_deles_em: h(4.2), retorno_em: null, optout_em: null, ia_pausada_ate: null, escalada_em: null };
+  ok(hojeRetornar(base, agora), 'oferta há 4 h sem resposta, de dia: retorna');
+  ok(!hojeRetornar({ ...base, oferta_em: h(1) }, agora), 'oferta há 1 h: ainda não');
+  ok(!hojeRetornar({ ...base, retorno_em: h(0.5) }, agora), 'já retornou: não repete');
+  ok(!hojeRetornar({ ...base, ultima_msg_deles_em: h(3) }, agora), 'ela respondeu depois da oferta: não');
+  ok(!hojeRetornar({ ...base, ultima_msg_deles_em: h(23.95) , oferta_em: h(23.9) }, agora), 'janela fechando em 3 min: tarde demais');
+  ok(!hojeRetornar({ ...base, optout_em: h(1) }, agora), 'pediu para sair: não');
+  ok(!hojeRetornar({ ...base, escalada_em: h(2) }, agora), 'escalou depois da oferta: humano conduz');
+  // 23h Brasília (02h UTC): fora do horário, a não ser que a janela esteja fechando
+  const noite = Date.parse('2026-12-11T02:00:00Z');
+  const hn = (x) => new Date(noite - x * 3600e3).toISOString();
+  ok(!hojeRetornar({ ...base, oferta_em: hn(5), ultima_msg_deles_em: hn(5.1) }, noite), 'de noite, com janela folgada: espera');
+  const madrugada = Date.parse('2026-12-11T09:30:00Z'); // 6h30 Brasília
+  ok(!hojeRetornar({ ...base, oferta_em: h(-1), ultima_msg_deles_em: new Date(madrugada - 23 * 3600e3).toISOString() }, madrugada), 'madrugada (antes das 7h): não manda nem com a janela fechando');
+  const cedo = Date.parse('2026-12-11T10:30:00Z'); // 7h30 Brasília, janela fecha em 1 h
+  ok(hojeRetornar({ ...base, oferta_em: new Date(cedo - 10 * 3600e3).toISOString(), ultima_msg_deles_em: new Date(cedo - 23 * 3600e3).toISOString() }, cedo), 'janela fechando às 7h30: retorna antes de fechar');
+  ok(/curso .* → investidor_pro/.test(textoOfertas({ ofertas: [{ produto: 'curso', em: h(5) }, { produto: 'investidor_pro', em: h(1) }] })), 'histórico de ofertas para a IA');
+  console.log('✓ SDR: oferta registrada, curso de maior ticket primeiro, retorno uma vez dentro da janela');
+}

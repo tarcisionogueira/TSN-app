@@ -27,6 +27,8 @@ export const PUBLICOS = {
   homio: 'Leads da Homio (página de lançamento)',
   whatsapp: 'Quem já conversou no WhatsApp oficial',
 };
+// Quem opera CAMPANHAS e envio para público (10/12, dono: o Romualdo gerencia as campanhas no app de Atendimento).
+export const PAPEIS_CAMPANHA = ['admin', 'consultor', 'analista'];
 const PAUSA_HUMANO_MS = 12 * 3600 * 1000;
 const JANELA_MS = 24 * 3600 * 1000;
 
@@ -58,7 +60,7 @@ export default async function handler(req, res) {
       return !!c;
     };
 
-    const ehDono = perfil.role === 'admin';
+    const podeCampanha = PAPEIS_CAMPANHA.includes(perfil.role);
     const rpc = async (fn, args) => {
       const r = await fetch(`${SB}/rest/v1/rpc/${fn}`, {
         method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' },
@@ -75,9 +77,9 @@ export default async function handler(req, res) {
       res.status(200).json({ contatos: (await rpc('wa_contatos_buscar', { p_termo: termo })) || [] });
       return;
     }
-    // PRÉVIA DE PÚBLICO (só o dono dispara lote): quantos recebem e quantos o filtro de repetição tira.
+    // PRÉVIA DE PÚBLICO (dono e equipe de campanhas): quantos recebem e quantos o filtro de repetição tira.
     if (req.method === 'GET' && req.query?.publico) {
-      if (!ehDono) { res.status(403).json({ error: 'Envio para um público é só do dono do sistema' }); return; }
+      if (!podeCampanha) { res.status(403).json({ error: 'Envio para um público é do dono e da equipe de campanhas' }); return; }
       const pub = String(req.query.publico);
       if (!PUBLICOS[pub]) { res.status(400).json({ error: 'Público desconhecido' }); return; }
       res.status(200).json(await rpc('wa_publico_previa', { p_publico: pub, p_campanha: req.query.campanha || null, p_modelo: String(req.query.modelo || '') }));
@@ -104,9 +106,25 @@ export default async function handler(req, res) {
 
     if (req.method !== 'POST') { res.status(405).json({ error: 'Método não permitido' }); return; }
     if (req.body?.acao === 'cancelar_lote') {
-      if (!ehDono) { res.status(403).json({ error: 'Só o dono do sistema' }); return; }
+      if (!podeCampanha) { res.status(403).json({ error: 'Só o dono e a equipe de campanhas' }); return; }
       const n = await rpc('wa_lote_cancelar', { p_id: Number(req.body.id) });
       res.status(200).json({ ok: true, cancelados: n });
+      return;
+    }
+    if (req.body?.acao === 'campanha_ativa') {
+      if (!podeCampanha) { res.status(403).json({ error: 'Só o dono e a equipe de campanhas' }); return; }
+      const id = Number(req.body.id);
+      const ativa = !!req.body.ativa;
+      const patch = { ativa, atualizado_em: new Date().toISOString() };
+      if (ativa && req.body.proximo_em) {
+        const quando = new Date(req.body.proximo_em);
+        if (!Number.isFinite(quando.getTime()) || quando.getTime() < Date.now() - 60_000) { res.status(400).json({ error: 'Escolha uma data futura para retomar' }); return; }
+        patch.proximo_em = quando.toISOString();
+      }
+      const r = await sb('PATCH', `wa_campanhas?id=eq.${id}&select=id,ativa,proximo_em`, patch, 'return=representation');
+      if (!r?.length) { res.status(404).json({ error: 'Campanha não encontrada' }); return; }
+      if (ativa && !r[0].proximo_em) { res.status(400).json({ error: 'Campanha sem próxima data: informe quando retomar' }); return; }
+      res.status(200).json({ ok: true, campanha: r[0] });
       return;
     }
     const { nome, variaveis = [], botao_url: botaoUrl, chamado_id: chamadoId, telefone: telBruto, contato_nome: contatoNome } = req.body || {};
@@ -114,8 +132,8 @@ export default async function handler(req, res) {
 
     // ─── LOTE (10/12, dono): um modelo para um PÚBLICO. Grava a fila; quem envia é api/_wa-lotes.js (dentro do whatsapp-disparos-cron), aos poucos.
     if (req.body?.lote) {
-      if (!ehDono) { res.status(403).json({ error: 'Envio para um público é só do dono do sistema' }); return; }
-      const { publico, campanha } = req.body.lote || {};
+      if (!podeCampanha) { res.status(403).json({ error: 'Envio para um público é do dono e da equipe de campanhas' }); return; }
+      const { publico, campanha, agendar } = req.body.lote || {};
       if (!PUBLICOS[publico]) { res.status(400).json({ error: 'Escolha o público' }); return; }
       // abre_* = "você fez X no site": só vale para quem fez X. Num público inteiro seria mentira.
       if (/^abre_/.test(String(nome))) { res.status(400).json({ error: 'Modelos "abre_" falam de uma ação da pessoa (busca, cadastro…) e não servem para um público inteiro. Escolha um de lançamento ou reativação.' }); return; }
@@ -126,6 +144,22 @@ export default async function handler(req, res) {
       if (vl.length < il.variaveis || vl.some((v) => !v)) { res.status(400).json({ error: `Preencha os ${il.variaveis} campos (o nome é trocado pelo de cada pessoa; o que você digitar no nome vale para quem não tem nome)` }); return; }
       if (vl.some((v) => /[\n\t]| {5,}/.test(v))) { res.status(400).json({ error: 'Campos do modelo não aceitam quebra de linha nem muitos espaços (regra da Meta)' }); return; }
       const desc = `${PUBLICOS[publico]}${campanha ? ` · ${campanha}` : ''}`;
+      // CAMPANHA (agendada e/ou repetida): grava a agenda; o whatsapp-disparos-cron cria o lote na hora marcada.
+      if (agendar) {
+        const quando = new Date(agendar.quando || Date.now());
+        if (!Number.isFinite(quando.getTime()) || quando.getTime() < Date.now() - 5 * 60_000) { res.status(400).json({ error: 'A data da campanha já passou' }); return; }
+        const repetir = agendar.repetir_dias == null || agendar.repetir_dias === '' ? null : Math.round(Number(agendar.repetir_dias));
+        if (repetir != null && !(repetir >= 1 && repetir <= 90)) { res.status(400).json({ error: 'Repetição entre 1 e 90 dias' }); return; }
+        const nomeCamp = String(agendar.nome || '').trim().slice(0, 80);
+        if (!nomeCamp) { res.status(400).json({ error: 'Dê um nome à campanha' }); return; }
+        const [c] = (await sb('POST', 'wa_campanhas?select=id,proximo_em', {
+          nome: nomeCamp, modelo: tl.name, variaveis: vl, botao_url: botaoUrl || null, publico, campanha: campanha || null,
+          publico_desc: desc, repetir_dias: repetir, proximo_em: quando.toISOString(), criado_por: user.id, criado_por_nome: perfil.nome || 'Equipe',
+        }, 'return=representation')) || [];
+        if (!c) throw new Error('campanha não gravada');
+        res.status(200).json({ ok: true, campanha: c });
+        return;
+      }
       const r = await rpc('wa_lote_criar', {
         p_por: user.id, p_por_nome: perfil.nome || 'Equipe', p_modelo: tl.name, p_variaveis: vl, p_botao_url: botaoUrl || null,
         p_publico: publico, p_campanha: campanha || null, p_desc: desc,

@@ -7,6 +7,7 @@ import ConviteParceiro from '../components/ConviteParceiro';
 import EmailHtml from '../components/EmailHtml';
 import CaixaEmail from '../components/CaixaEmail';
 import PainelAbordagens from '../components/PainelAbordagens';
+import CampanhasWa from '../components/CampanhasWa';
 import { useIsMobile } from '../utils/useIsMobile';
 import { useLocation } from 'react-router-dom';
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
@@ -155,6 +156,9 @@ export default function Atendimento() {
   const [texto, setTexto] = useState('');
   const [atalho, setAtalho] = useState(null); // aba de atalhos aberta na conversa: 'links' | 'modelos' | null
   const [novaConversa, setNovaConversa] = useState(false);
+  const [campanhasAberto, setCampanhasAberto] = useState(false);   // aba Campanhas (10/12)
+  const [destinoNova, setDestinoNova] = useState('pessoa');
+  const [campanhasVer, setCampanhasVer] = useState(0);
   const [painelAberto, setPainelAberto] = useState(false);    // abrir conversa nova por modelo
   const [anexos, setAnexos] = useState([]);
   const [enviando, setEnviando] = useState(false);
@@ -386,6 +390,8 @@ export default function Atendimento() {
   // 10/12 (dono): a aba só aparece para quem TEM endereço da equipe (equipe_email). O dono (admin) sempre vê
   // — é quem audita as caixas de todos. undefined = ainda lendo (aba escondida até saber).
   const ehDonoSistema = papelAtendimento === 'admin';
+  // Campanhas e envio para público (10/12, dono): o atendente (consultor) gerencia; o analista também.
+  const podeCampanha = ['admin', 'consultor', 'analista'].includes(papelAtendimento);
   const podeCaixa = papelEquipe && papelAtendimento !== 'consultor' && (papelAtendimento === 'admin' || !!temEnderecoEquipe);
   const seletorModo = podeCaixa && (
     // Tamanho FIXO e igual nos dois (24/09, pedido do dono): antes a grade da página esticava
@@ -412,9 +418,15 @@ export default function Atendimento() {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: estreito ? 'minmax(0, 1fr)' : '310px minmax(0, 1fr)', gap: estreito ? 14 : 20, maxWidth: 1200, margin: '0 auto', padding: estreito ? '16px 12px' : '24px 20px', minHeight: 'calc(100vh - 140px)', alignItems: 'start', alignContent: 'start' }}>
 
-      {(seletorModo || ehDonoSistema) && (
+      {(seletorModo || ehDonoSistema || podeCampanha) && (
         <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {seletorModo}
+          {podeCampanha && (
+            <button type="button" onClick={() => setCampanhasAberto((v) => !v)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 40, padding: '0 14px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 800, cursor: 'pointer', background: campanhasAberto ? '#111111' : 'white', color: campanhasAberto ? 'white' : '#334155' }}>
+              📣 Campanhas
+            </button>
+          )}
           {/* Painel de abordagens (10/12, dono): só o dono do sistema — é auditoria da equipe. */}
           {ehDonoSistema && (
             <button type="button" onClick={() => setPainelAberto((v) => !v)}
@@ -425,6 +437,12 @@ export default function Atendimento() {
         </div>
       )}
       {ehDonoSistema && painelAberto && <div style={{ gridColumn: '1 / -1' }}><PainelAbordagens onFechar={() => setPainelAberto(false)} /></div>}
+      {podeCampanha && campanhasAberto && (
+        <div style={{ gridColumn: '1 / -1' }}>
+          <CampanhasWa key={campanhasVer} onFechar={() => setCampanhasAberto(false)}
+            onNova={() => { setDestinoNova('publico'); setNovaConversa(false); setTimeout(() => setNovaConversa(true), 0); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+        </div>
+      )}
 
       {/* Programa de Parceiros — opt-in da equipe (vira parceiro / pega o link de venda) */}
       <div style={{ gridColumn: '1 / -1' }}><ConviteParceiro maxWidth={1160} style={{ margin: 0 }} /></div>
@@ -457,8 +475,9 @@ export default function Atendimento() {
           {/* Nova conversa por modelo (WhatsApp oficial) — 10/12 */}
           <div style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>
             {novaConversa ? (
-              <ModelosWhatsapp ehDono={ehDonoSistema} onFechar={() => setNovaConversa(false)}
+              <ModelosWhatsapp ehDono={podeCampanha} destinoInicial={destinoNova} onFechar={() => { setNovaConversa(false); setDestinoNova('pessoa'); }}
                 onEnviado={async (r) => {
+                  if (r?.campanha || r?.lote) { setCampanhasVer((v) => v + 1); setCampanhasAberto(true); }
                   setNovaConversa(false); setFiltro('todos'); await carregarChamados();
                   if (r?.chamado_id) {
                     const { data, error } = await supabase.from('chamados').select('*').eq('id', r.chamado_id).maybeSingle();
@@ -467,7 +486,7 @@ export default function Atendimento() {
                   }
                 }} />
             ) : (
-              <button type="button" onClick={() => setNovaConversa(true)}
+              <button type="button" onClick={() => { setDestinoNova('pessoa'); setNovaConversa(true); }}
                 style={{ width: '100%', background: '#075e54', color: 'white', border: 'none', borderRadius: 9, padding: '7px 10px', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
                 ＋ Nova conversa no WhatsApp
               </button>

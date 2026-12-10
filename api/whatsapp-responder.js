@@ -73,7 +73,7 @@ const brl = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigi
 export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {}) {
   const linhas = [];
   const pro = planos.find((p) => p.plano_key === 'top2' && p.ativo);
-  if (pro) linhas.push(`- PLANO ${pro.nome} (prioridade): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — relatórios de mercado e jurídico ilimitados por imóvel, filtros e calculadora. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos`);
+  if (pro) linhas.push(`- PLANO ${pro.nome} (degrau abaixo da assessoria e do curso — ela mesma analisa os imóveis): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — relatórios de mercado e jurídico ilimitados por imóvel, filtros e calculadora. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos`);
   const vei = planos.find((p) => p.plano_key === 'veiculos' && p.ativo);
   if (vei) linhas.push(`- PLANO ${vei.nome} (quem quer carro/moto/caminhão de leilão): ${brl(vei.preco)}/mês${vei.preco_anual ? ` ou ${brl(vei.preco_anual)}/ano` : ''} — leilões de veículos com leiloeiro, link do lote e relatório por IA. Link: ${SITE}/?${UTM}&utm_content=plano_veiculos#/planos`);
   const combo = planos.find((p) => p.plano_key === 'combo' && p.ativo);
@@ -85,7 +85,8 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {})
   }
   // Curso PAGO e ativo (o "Comece aqui" gratuito de onboarding não é produto para vender).
   const cs = cursos.filter((c) => c.ativo && Number(c.preco) > 0);
-  for (const c of cs.slice(0, 6)) linhas.push(`- CURSO "${c.titulo}"${Number(c.preco) > 0 ? `: ${brl(c.preco)}` : ''}. Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso`);
+  cs.sort((a, b) => Number(b.preco) - Number(a.preco));   // maior ticket primeiro (é o que a IA oferece)
+  for (const c of cs.slice(0, 6)) linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${brl(c.preco)}` : ''}. Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso`);
   if (!cs.length) linhas.push('- CURSOS: nenhum disponível ainda — não ofereça.');
   linhas.push(`- CONTA GRÁTIS (só para ver os imóveis): ${SITE}/?${UTM}&utm_content=conta_gratis`);
   return linhas.join('\n');
@@ -139,7 +140,7 @@ export function pedidoDeSaida(texto) {
 }
 
 // Interesse estruturado a partir da linha [[PERFIL: ...; interesse=X]] — vira coluna para segmentar.
-const INTERESSES = new Set(['investidor_pro', 'veiculos', 'combo', 'assessoria', 'ebook', 'indefinido']);
+const INTERESSES = new Set(['curso', 'investidor_pro', 'veiculos', 'combo', 'assessoria', 'ebook', 'indefinido']);
 // Temperatura do lead (10/12) a partir da mesma linha [[PERFIL]] — vira etiqueta no chamado.
 const TEMPERATURAS = new Set(['quente', 'morno', 'frio']);
 export function temperaturaDoPerfil(perfil) {
@@ -184,6 +185,70 @@ async function licoesSdr() {
 async function marcar(ids, patch) {
   if (!ids.length) return;
   await sb('PATCH', `wa_mensagens?id=in.(${ids.join(',')})`, patch, 'return=minimal');
+}
+
+/** Contexto da IA para uma conversa: quem é (perfil), dossiê, memória (com eventos e ofertas) e histórico. */
+async function montarContexto(tel, conv, pendentes = []) {
+  // Quem é: perfil pelo telefone (uma vez; depois fica em wa_conversas.user_id).
+  let perfil = null;
+  try {
+    if (conv.user_id) [perfil] = await sb('GET', `perfis?id=eq.${conv.user_id}&select=id,nome,role`) || [];
+    else {
+      const vs = variantesTelefone(tel).map((v) => `"${v}"`).join(',');
+      const achados = await sb('GET', `perfis?telefone=in.(${encodeURIComponent(vs)})&select=id,nome,role&limit=2`) || [];
+      if (achados.length === 1) perfil = achados[0];
+      // Veio pelo botão do site: a 1ª mensagem traz "código BP-xxxxxxxx" (8 primeiros hex do id).
+      const cod = !perfil && pendentes.map((m) => codigoClienteDoTexto(m.texto)).find(Boolean);
+      if (cod) [perfil] = (await sb('POST', 'rpc/wa_perfil_por_codigo', { p_codigo: cod })) || [];
+      if (perfil) await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { user_id: perfil.id }, 'return=minimal');
+    }
+  } catch (e) { console.warn('[wa-resp] perfil não resolvido (segue como contato novo):', e?.message || e); }
+  // DOSSIÊ DO INVESTIDOR (10/12): o que já se sabe da pessoa (triagem + conversas) e o que falta. Sem perfil
+  // ligado, o dossiê vive em wa_conversas.dossie e é aplicado no perfil quando o contato for reconhecido.
+  let perfilDossie = null;
+  if (perfil) {
+    [perfilDossie] = (await sb('GET', `perfis?id=eq.${perfil.id}&select=${COLUNAS_PERFIL.join(',')}`)
+      .catch((e) => { console.warn('[wa-resp] dossiê do perfil ilegível (segue sem):', e?.message || e); return []; })) || [];
+    if (perfilDossie && conv.dossie) {
+      const { patch, mudou } = mesclarNoPerfil(perfilDossie, conv.dossie);
+      if (mudou) {
+        const ok = await sb('PATCH', `perfis?id=eq.${perfil.id}&select=id`, patch, 'return=representation')
+          .catch((e) => { console.warn('[wa-resp] dossiê da conversa não aplicado no perfil:', e?.message || e); return null; });
+        if (ok?.length) { Object.assign(perfilDossie, patch); await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { dossie: null }, 'return=minimal'); }
+      }
+    }
+  }
+  const baseDossie = perfilDossie || (conv.dossie ? mesclarNoPerfil({}, conv.dossie).patch : {});
+  const { sabe, falta } = resumoParaIa(baseDossie);
+  const textoDossie = `\n\n## DOSSIÊ DO INVESTIDOR (o que já sabemos — NÃO pergunte de novo):\n${sabe.length ? sabe.join(' · ') : '(nada ainda)'}`
+    + `\nLacunas, em ordem de valor (pergunte no máximo UMA por mensagem e só quando encaixar no assunto): ${falta.length ? falta.join(' · ') : '(perfil completo — foque em ajudar e recomendar)'}`;
+
+  const memoria = (perfil
+    ? `Cliente cadastrado: ${perfil.nome || 'sem nome'} · plano atual: ${perfil.role || 'desconhecido'}.`
+    : `Contato ainda NÃO cadastrado na plataforma${conv.nome ? ` (nome no WhatsApp: ${conv.nome})` : ''} — provável cliente novo.`
+  // Anúncio de origem (Clique-para-WhatsApp): diz à IA o que a pessoa clicou, para continuar
+  // daquele assunto em vez de recomeçar do zero. Só o título do anúncio — nunca dado de terceiro.
+  ) + (conv.perfil_lead ? ` Perfil já levantado (não pergunte de novo): ${conv.perfil_lead}.` : '')
+    + (conv.origem?.headline ? ` Chegou pelo anúncio: "${String(conv.origem.headline).slice(0, 160)}".` : (conv.origem ? ' Chegou por um anúncio de Clique-para-WhatsApp.' : ''))
+    + (await licoesSdr()) + textoDossie + textoOfertas(conv);
+  const eventos = await eventosVigentes(sb);
+  const memoriaFinal = memoria + (eventos
+    ? `\n\n## EVENTOS E LANÇAMENTOS VIGENTES (as ÚNICAS datas, condições e prazos que você pode citar):\n${eventos}`
+    : '\n\n## EVENTOS E LANÇAMENTOS: nenhum vigente agora — não mencione aula, lançamento nem prazo de oferta.');
+
+  const hist = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`) || [];
+  const mensagens = hist.reverse().filter((m) => m.texto)
+    .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: m.texto }));
+
+  return { perfil, perfilDossie, memoriaFinal, mensagens };
+}
+
+/** Ofertas já feitas nesta conversa (escada de venda): a IA não repete o recusado e sabe o degrau. */
+export function textoOfertas(conv) {
+  const lista = Array.isArray(conv?.ofertas) ? conv.ofertas.slice(-6) : [];
+  if (!lista.length) return '\n\n## OFERTAS JÁ FEITAS nesta conversa: nenhuma ainda.';
+  const quando = (em) => new Date(em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return `\n\n## OFERTAS JÁ FEITAS nesta conversa (a mais recente por último; se ela recusou, desça um degrau — não repita): ${lista.map((o) => `${o.produto} (${quando(o.em)})`).join(' → ')}`;
 }
 
 async function atender(tel, pendentes) {
@@ -252,56 +317,7 @@ async function atender(tel, pendentes) {
   // Respondeu a uma mensagem ATIVA: a fila para de insistir (sem lembrete) e o funil conta.
   await sb('PATCH', `wa_disparos?telefone=eq.${encodeURIComponent(tel)}&status=eq.enviado`, { status: 'respondido' }, 'return=minimal').catch(() => {});
 
-  // Quem é: perfil pelo telefone (uma vez; depois fica em wa_conversas.user_id).
-  let perfil = null;
-  try {
-    if (conv.user_id) [perfil] = await sb('GET', `perfis?id=eq.${conv.user_id}&select=id,nome,role`) || [];
-    else {
-      const vs = variantesTelefone(tel).map((v) => `"${v}"`).join(',');
-      const achados = await sb('GET', `perfis?telefone=in.(${encodeURIComponent(vs)})&select=id,nome,role&limit=2`) || [];
-      if (achados.length === 1) perfil = achados[0];
-      // Veio pelo botão do site: a 1ª mensagem traz "código BP-xxxxxxxx" (8 primeiros hex do id).
-      const cod = !perfil && pendentes.map((m) => codigoClienteDoTexto(m.texto)).find(Boolean);
-      if (cod) [perfil] = (await sb('POST', 'rpc/wa_perfil_por_codigo', { p_codigo: cod })) || [];
-      if (perfil) await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { user_id: perfil.id }, 'return=minimal');
-    }
-  } catch (e) { console.warn('[wa-resp] perfil não resolvido (segue como contato novo):', e?.message || e); }
-  // DOSSIÊ DO INVESTIDOR (10/12): o que já se sabe da pessoa (triagem + conversas) e o que falta. Sem perfil
-  // ligado, o dossiê vive em wa_conversas.dossie e é aplicado no perfil quando o contato for reconhecido.
-  let perfilDossie = null;
-  if (perfil) {
-    [perfilDossie] = (await sb('GET', `perfis?id=eq.${perfil.id}&select=${COLUNAS_PERFIL.join(',')}`)
-      .catch((e) => { console.warn('[wa-resp] dossiê do perfil ilegível (segue sem):', e?.message || e); return []; })) || [];
-    if (perfilDossie && conv.dossie) {
-      const { patch, mudou } = mesclarNoPerfil(perfilDossie, conv.dossie);
-      if (mudou) {
-        const ok = await sb('PATCH', `perfis?id=eq.${perfil.id}&select=id`, patch, 'return=representation')
-          .catch((e) => { console.warn('[wa-resp] dossiê da conversa não aplicado no perfil:', e?.message || e); return null; });
-        if (ok?.length) { Object.assign(perfilDossie, patch); await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { dossie: null }, 'return=minimal'); }
-      }
-    }
-  }
-  const baseDossie = perfilDossie || (conv.dossie ? mesclarNoPerfil({}, conv.dossie).patch : {});
-  const { sabe, falta } = resumoParaIa(baseDossie);
-  const textoDossie = `\n\n## DOSSIÊ DO INVESTIDOR (o que já sabemos — NÃO pergunte de novo):\n${sabe.length ? sabe.join(' · ') : '(nada ainda)'}`
-    + `\nLacunas, em ordem de valor (pergunte no máximo UMA por mensagem e só quando encaixar no assunto): ${falta.length ? falta.join(' · ') : '(perfil completo — foque em ajudar e recomendar)'}`;
-
-  const memoria = (perfil
-    ? `Cliente cadastrado: ${perfil.nome || 'sem nome'} · plano atual: ${perfil.role || 'desconhecido'}.`
-    : `Contato ainda NÃO cadastrado na plataforma${conv.nome ? ` (nome no WhatsApp: ${conv.nome})` : ''} — provável cliente novo.`
-  // Anúncio de origem (Clique-para-WhatsApp): diz à IA o que a pessoa clicou, para continuar
-  // daquele assunto em vez de recomeçar do zero. Só o título do anúncio — nunca dado de terceiro.
-  ) + (conv.perfil_lead ? ` Perfil já levantado (não pergunte de novo): ${conv.perfil_lead}.` : '')
-    + (conv.origem?.headline ? ` Chegou pelo anúncio: "${String(conv.origem.headline).slice(0, 160)}".` : (conv.origem ? ' Chegou por um anúncio de Clique-para-WhatsApp.' : ''))
-    + (await licoesSdr()) + textoDossie;
-  const eventos = await eventosVigentes(sb);
-  const memoriaFinal = memoria + (eventos
-    ? `\n\n## EVENTOS E LANÇAMENTOS VIGENTES (as ÚNICAS datas, condições e prazos que você pode citar):\n${eventos}`
-    : '\n\n## EVENTOS E LANÇAMENTOS: nenhum vigente agora — não mencione aula, lançamento nem prazo de oferta.');
-
-  const hist = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`) || [];
-  const mensagens = hist.reverse().filter((m) => m.texto)
-    .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: m.texto }));
+  const { perfil, perfilDossie, memoriaFinal, mensagens } = await montarContexto(tel, conv, pendentes);
 
   let out;
   const catalogo = await catalogoWa();
@@ -342,6 +358,7 @@ async function atender(tel, pendentes) {
   }
   await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal, direcao: 'enviada', autor: 'ia', texto: out.resposta, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal');
   await marcar(meus, { resposta_status: 'respondida', resposta_erro: null });
+  if (out.oferta) await registrarOferta(tel, conv, out.oferta);
   // Perfil de TODOS (22/11, dono: "complementar as informações que temos dele") — cliente também.
   if (out.perfilLead) {
     const interesse = interesseDoPerfil(out.perfilLead);
@@ -432,6 +449,74 @@ async function atender(tel, pendentes) {
   return 'respondida';
 }
 
+async function registrarOferta(tel, conv, produto) {
+  const em = new Date().toISOString();
+  const ofertas = [...(Array.isArray(conv?.ofertas) ? conv.ofertas : []), { produto, em }].slice(-10);
+  await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { ofertas, oferta_em: em, retorno_em: null }, 'return=minimal')
+    .catch((e) => console.warn('[wa-resp] oferta não registrada:', e?.message || e));
+}
+
+// RETORNO DA OFERTA (10/12, dono: "se não houver interação ou não comprar, a IA retorna ainda na mesma
+// janela, antes de encerrar, e pergunta o que achou"). Uma vez por oferta, só pelo número oficial.
+// Quando: 3 h depois da oferta (em horário decente, 8h–21h), ou antes, se a janela de 24 h vai fechar em
+// até 90 min (aí 7h–22h). Nunca por cima de humano (pausa/escalada) nem para quem pediu para sair.
+const RETORNO_APOS_MS = 3 * 3600 * 1000;
+const RETORNO_FIM_JANELA_MS = 90 * 60 * 1000;
+const RETORNO_MIN_MS = 30 * 60 * 1000;
+const horaBrasilia = (agora) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' }).format(agora));
+export function hojeRetornar(conv, agora = Date.now()) {
+  if (!conv?.oferta_em || conv.retorno_em || conv.optout_em || !conv.ultima_msg_deles_em) return false;
+  if (conv.ia_pausada_ate && Date.parse(conv.ia_pausada_ate) > agora) return false;
+  if (conv.escalada_em && Date.parse(conv.escalada_em) >= Date.parse(conv.oferta_em)) return false;
+  const desdeOferta = agora - Date.parse(conv.oferta_em);
+  const fechaEm = Date.parse(conv.ultima_msg_deles_em) + JANELA_MS - agora;
+  if (fechaEm < 10 * 60 * 1000) return false;                       // janela fechando/fechada: não há mais tempo
+  if (Date.parse(conv.ultima_msg_deles_em) > Date.parse(conv.oferta_em)) return false; // ela respondeu depois da oferta
+  const h = horaBrasilia(new Date(agora));
+  if (desdeOferta >= RETORNO_APOS_MS && h >= 8 && h < 21) return true;
+  return fechaEm <= RETORNO_FIM_JANELA_MS && desdeOferta >= RETORNO_MIN_MS && h >= 7 && h < 22;
+}
+const NOME_PRODUTO = { assessoria: 'a Assessoria', curso: 'o curso', investidor_pro: 'o Investidor Pro', combo: 'o Combo', veiculos: 'o plano de Veículos', explorador: 'a conta grátis', ebook: 'o e-book' };
+
+async function retornarOfertas(soTeste, t0) {
+  const agora = Date.now();
+  const desde = new Date(agora - JANELA_MS + 10 * 60 * 1000).toISOString();
+  const cands = await sb('GET', `wa_conversas?oferta_em=not.is.null&retorno_em=is.null&optout_em=is.null&canal=eq.oficial&ultima_msg_deles_em=gt.${encodeURIComponent(desde)}${soTeste}&select=*&limit=30`)
+    .catch((e) => { console.warn('[wa-resp] retornos: não li as conversas:', e?.message || e); return []; });
+  const r = { retornos: 0 };
+  for (const conv of cands || []) {
+    if (Date.now() - t0 > ORCAMENTO_MS) break;
+    if (!hojeRetornar(conv, agora)) continue;
+    const tel = conv.telefone;
+    // A última fala tem de ser NOSSA (a oferta, sem resposta). Equipe escreveu depois? Humano conduz.
+    const [ult] = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,criado_em&order=criado_em.desc&limit=1`)) || [];
+    if (!ult || ult.autor !== 'ia') continue;
+    // Reivindica (dois disparos não retornam duas vezes).
+    const meu = await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}&retorno_em=is.null&select=telefone`, { retorno_em: new Date().toISOString() }, 'return=representation');
+    if (!meu?.length) continue;
+    try {
+      const { memoriaFinal, mensagens } = await montarContexto(tel, conv, []);
+      const ofertas = Array.isArray(conv.ofertas) ? conv.ofertas : [];
+      const produto = ofertas[ofertas.length - 1]?.produto;
+      const horas = Math.max(1, Math.round((agora - Date.parse(conv.oferta_em)) / 3600000));
+      const out = await responderSuporte({
+        mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo: await catalogoWa(),
+        instrucaoInterna: `a pessoa não respondeu à sua última mensagem, em que você ofereceu ${NOME_PRODUTO[produto] || 'um produto'} há uns ${horas} h. Escreva UMA mensagem curta e humana retomando: pergunte o que ela achou ou se ficou alguma dúvida. Não reenvie o link nem ofereça outro produto agora — só se ela responder que achou caro, aí você desce um degrau da ESCADA.`,
+      });
+      const texto = out?.resposta ? limparSaidaWa(out.resposta) : '';
+      if (!texto) { console.warn('[wa-resp] retorno sem texto da IA', tel.slice(-4)); continue; }
+      const wamid = await enviarTextoWhatsapp(tel, texto, { canal: 'oficial' });
+      await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal: 'oficial', direcao: 'enviada', autor: 'ia', texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal');
+      r.retornos++;
+    } catch (e) {
+      // retorno_em já marcado: não tenta de novo (melhor um retorno a menos que dois iguais).
+      console.warn('[wa-resp] retorno não saiu', tel.slice(-4), e?.message || e);
+      r.retorno_falhas = (r.retorno_falhas || 0) + 1;
+    }
+  }
+  return r;
+}
+
 // Modo teste: lista fechada de telefones (só dígitos). Vazia = sem modo teste.
 export function numerosTeste(env = process.env.WA_BOT_TESTE) {
   return String(env || '').split(',').map((t) => t.replace(/\D/g, '')).filter((t) => t.length >= 10);
@@ -481,6 +566,8 @@ export default async function handler(req, res) {
     const r = await atender(tel, pend).catch((e) => { console.error('[wa-resp]', tel, e?.message || e); return 'erro'; });
     resultado[r] = (resultado[r] || 0) + 1;
   }
+  try { Object.assign(resultado, await retornarOfertas(soTeste, t0)); }
+  catch (e) { console.error('[wa-resp] retornos:', e?.message || e); resultado.retorno_erro = String(e?.message || e).slice(0, 160); }
   console.log('[wa-resp]', JSON.stringify(resultado));
   res.status(200).json({ ok: true, ...(teste.length ? { modo: 'teste', numeros: teste.length } : {}), conversas: porTel.size, ...resultado });
 }

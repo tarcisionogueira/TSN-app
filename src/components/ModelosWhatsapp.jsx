@@ -24,12 +24,18 @@ const PUBLICOS = [
 const PRECO = { UTILITY: 0.04, MARKETING: 0.35 };
 const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onFechar, ehDono = false }) {
+// `ehDono` = pode enviar para um PÚBLICO e criar campanha (dono, consultor e analista — 10/12).
+export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onFechar, ehDono = false, destinoInicial = 'pessoa' }) {
   const novo = !chamadoId;
   // Nova conversa (10/12, dono): para UMA pessoa (busca no cadastro, nos leads da Homio e em quem já
   // falou no WhatsApp, ou número digitado) ou para um PÚBLICO inteiro (só o dono) — este vira um lote
   // que o servidor envia aos poucos, em horário comercial.
-  const [destino, setDestino] = useState('pessoa');
+  const [destino, setDestino] = useState(ehDono ? destinoInicial : 'pessoa');
+  // Campanha (10/12): agora, ou agendada, com repetição opcional a cada N dias.
+  const [quando, setQuando] = useState('agora');
+  const [dataHora, setDataHora] = useState('');
+  const [repetir, setRepetir] = useState('');
+  const [nomeCamp, setNomeCamp] = useState('');
   const emLote = novo && destino === 'publico';
   const [termo, setTermo] = useState('');
   const [achados, setAchados] = useState({ estado: 'ocioso', lista: [], erro: '' });
@@ -140,6 +146,8 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
   }
 
   async function enviarLote() {
+    const agendada = quando === 'agendar' || String(repetir).trim() !== '';
+    if (agendada) { await agendarCampanha(); return; }
     const aptos = previa.estado === 'ok' ? previa.aptos : null;
     if (!aptos) { setMsg({ erro: true, t: previa.estado === 'ok' ? 'Ninguém para receber neste público agora (todos já receberam há pouco ou pediram para sair).' : 'Espere a contagem do público.' }); return; }
     const custo = aptos * (PRECO[sel.categoria] ?? PRECO.MARKETING);
@@ -155,6 +163,33 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
       if (!r.ok || !j?.ok) { setMsg({ erro: true, t: j?.error || `Falhou (HTTP ${r.status})` }); return; }
       const l = j.lote || {};
       setMsg({ erro: false, t: `Lote #${l.id} criado: ${l.total} na fila${l.pulados_recentes ? ` (${l.pulados_recentes} fora, já receberam há pouco)` : ''}. Sai aos poucos em horário comercial — acompanhe no 📊 Painel.` });
+    } catch (e) {
+      setMsg({ erro: true, t: e?.message || 'Falha de rede — nada foi criado.' });
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function agendarCampanha() {
+    if (!nomeCamp.trim()) { setMsg({ erro: true, t: 'Dê um nome à campanha (ex.: Lançamento dezembro).' }); return; }
+    const dt = quando === 'agendar' ? new Date(dataHora) : new Date();
+    if (quando === 'agendar' && (!dataHora || !Number.isFinite(dt.getTime()) || dt.getTime() < Date.now())) { setMsg({ erro: true, t: 'Escolha data e hora futuras.' }); return; }
+    const rep = String(repetir).trim() === '' ? null : Number(repetir);
+    if (rep != null && !(rep >= 1 && rep <= 90)) { setMsg({ erro: true, t: 'Repetição entre 1 e 90 dias.' }); return; }
+    const rotulo = PUBLICOS.find(([k]) => k === publico)?.[1] || publico;
+    const quandoTxt = dt.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    if (!window.confirm(`Criar a campanha "${nomeCamp.trim()}"?\n\nModelo: ${nomeBonito(sel.nome)}\nPúblico: ${rotulo}${campanha ? ` · ${campanha}` : ''}\nPrimeira rodada: ${quando === 'agendar' ? quandoTxt : 'agora'}${rep ? `\nRepete a cada ${rep} dia(s) (o público é recalculado a cada rodada)` : ''}\n\nCada rodada sai aos poucos, seg–sáb das 9h às 20h. Dá para pausar na aba Campanhas.`)) return;
+    setEnviando(true); setMsg(null);
+    try {
+      const r = await apiCall('/api/atendimento-modelos', {
+        method: 'POST',
+        body: JSON.stringify({ nome: sel.nome, variaveis: vars, botao_url: botaoUrl || undefined,
+          lote: { publico, campanha: publico === 'homio' ? (campanha || null) : null, agendar: { nome: nomeCamp.trim(), quando: dt.toISOString(), repetir_dias: rep } } }),
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j?.ok) { setMsg({ erro: true, t: j?.error || `Falhou (HTTP ${r.status})` }); return; }
+      setMsg({ erro: false, t: `Campanha "${nomeCamp.trim()}" criada. Acompanhe na aba 📣 Campanhas.` });
+      onEnviado?.(j);
     } catch (e) {
       setMsg({ erro: true, t: e?.message || 'Falha de rede — nada foi criado.' });
     } finally {
@@ -239,6 +274,17 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
               </>
             )}
           </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <select style={{ ...input, flex: '1 1 120px' }} value={quando} onChange={(e) => setQuando(e.target.value)}>
+              <option value="agora">Enviar agora</option>
+              <option value="agendar">Agendar</option>
+            </select>
+            {quando === 'agendar' && <input type="datetime-local" style={{ ...input, flex: '1 1 170px' }} value={dataHora} onChange={(e) => setDataHora(e.target.value)} />}
+            <input type="number" min="1" max="90" style={{ ...input, flex: '1 1 130px' }} placeholder="Repetir a cada N dias" value={repetir} onChange={(e) => setRepetir(e.target.value)} />
+          </div>
+          {(quando === 'agendar' || String(repetir).trim() !== '') && (
+            <input style={input} maxLength={80} placeholder="Nome da campanha (ex.: Lançamento dezembro)" value={nomeCamp} onChange={(e) => setNomeCamp(e.target.value)} />
+          )}
           <div style={{ fontSize: 11, color: '#64748b' }}>O nome no modelo é trocado pelo de cada pessoa. Modelos “abre_” ficam fora (falam de uma ação que só quem a fez reconhece).</div>
         </div>
       )}
@@ -297,7 +343,7 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
           </div>
           <button type="button" onClick={enviar} disabled={enviando || j?.optout || (novo && !emLote && contatoOptout)}
             style={{ width: '100%', background: '#075e54', color: 'white', border: 'none', borderRadius: 9, padding: '9px 12px', fontWeight: 800, cursor: 'pointer', opacity: enviando || j?.optout ? 0.6 : 1 }}>
-            {enviando ? 'Enviando…' : emLote ? `Criar lote${previa.estado === 'ok' ? ` para ${previa.aptos}` : ''}` : 'Enviar pelo WhatsApp'}
+            {enviando ? 'Enviando…' : emLote && (quando === 'agendar' || String(repetir).trim() !== '') ? 'Criar campanha' : emLote ? `Criar lote${previa.estado === 'ok' ? ` para ${previa.aptos}` : ''}` : 'Enviar pelo WhatsApp'}
           </button>
         </div>
       )}

@@ -62,6 +62,15 @@ export function variaveisDaPessoa(fixas, rotulos, nome) {
 export async function processarLotes() {
   if (!SB || !SVC) return { erro: 'Supabase não configurado' };
   if (!(process.env.WA_TOKEN || '').trim()) return { pulado: 'WA_TOKEN ausente' };
+  // CAMPANHAS vencidas (10/12) viram lote aqui mesmo (sem cron novo — o projeto está no teto de 100).
+  let campanhas = null;
+  try { campanhas = await sb('POST', 'rpc/wa_campanhas_disparar', {}); }
+  catch (e) { console.warn('[wa-lotes] campanhas não disparadas:', e?.message || e); campanhas = { erro: String(e?.message || e).slice(0, 160) }; }
+  const r = await enviarLoteDaVez();
+  return campanhas?.disparadas || campanhas?.erro ? { ...r, campanhas } : r;
+}
+
+async function enviarLoteDaVez() {
   {
     const [lote] = (await sb('GET', 'wa_lotes?status=eq.enviando&order=id.asc&limit=1&select=*')) || [];
     if (!lote) { return { ok: true, lotes: 0 }; }
