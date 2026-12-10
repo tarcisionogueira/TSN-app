@@ -127,6 +127,31 @@ export const MODELOS = [
       ] },
     ],
   },
+  // ── Palestra em versão UTILIDADE (10/12, custo) ───────────────────────────────────────
+  // Utilidade custa ~1/9 do marketing no Brasil e é GRÁTIS dentro da janela de 24 h. A Meta só
+  // aceita como utilidade o que é aviso sobre algo que a PESSOA pediu (a inscrição dela), sem venda:
+  // nada de benefício, oferta, emoji de empolgação ou "não perca". Mesma finalidade dos lanc_* acima;
+  // se a Meta reclassificar algum para marketing, o custo volta ao do lanc_* equivalente — sem perda.
+  {
+    name: 'evt_lembrete_vespera', category: 'UTILITY',
+    components: [corpo('Oi, {{1}}. Lembrete da palestra em que você se inscreveu: amanhã, {{2}}, às {{3}}.\n\nLink de acesso: {{4}}\n\nSe não puder participar, é só responder esta mensagem.', ['Maria', '15/12', '20h', 'https://sucesso.homio.com.br/sala'])],
+  },
+  {
+    name: 'evt_lembrete_1h', category: 'UTILITY',
+    components: [corpo('Oi, {{1}}. A palestra em que você se inscreveu começa em 1 hora, às {{2}}.\n\nLink de acesso: {{3}}\n\nO mesmo link vale durante toda a transmissão.', ['Maria', '20h', 'https://sucesso.homio.com.br/sala'])],
+  },
+  {
+    name: 'evt_comecou', category: 'UTILITY',
+    components: [corpo('Oi, {{1}}. A palestra em que você se inscreveu começou agora.\n\nLink de acesso: {{2}}\n\nVocê pode entrar a qualquer momento da transmissão.', ['Maria', 'https://sucesso.homio.com.br/sala'])],
+  },
+  {
+    name: 'evt_gravacao', category: 'UTILITY',
+    components: [corpo('Oi, {{1}}. A gravação da palestra em que você se inscreveu está disponível até {{2}}.\n\nLink: {{3}}\n\nO acesso é pelo mesmo cadastro da inscrição.', ['Maria', '17/12', 'https://sucesso.homio.com.br/replay'])],
+  },
+  {
+    name: 'evt_pesquisa_inscricao', category: 'UTILITY',
+    components: [corpo('Oi, {{1}}. Para concluir sua inscrição na palestra do dia {{2}}, falta responder o questionário de perfil.\n\nLink: {{3}}\n\nLeva menos de 2 minutos.', ['Maria', '15/12', 'https://sucesso.homio.com.br/widget/survey/HaHLHHHBpoIj9d2qji21'])],
+  },
   // ── Serviço (utilidade) ────────────────────────────────────────────────────────────────
   {
     name: 'conta_criada', category: 'UTILITY',
