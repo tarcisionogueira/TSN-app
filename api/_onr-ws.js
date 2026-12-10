@@ -273,8 +273,11 @@ export const VIA_RUA = 26;
  * o valor do registro vem depois, informado pelo cartório.
  */
 export async function enviarTituloDigital(p, opcoes) {
-  const so = (v) => (v == null ? undefined : String(v).replace(/\D/g, ''));
-  return chamarOnr('eprotocolo', 'InsertPedidoTituloDigitalAC_v4_Base64', {
+  // 10/12: o .asmx desreferencia os campos de texto sem checar nulo — campo OMITIDO derruba o servidor com
+  // NullReferenceException (HTTP 500). Todo texto vai, nem que vazio; os números já são obrigatórios.
+  const so = (v) => (v == null ? '' : String(v).replace(/\D/g, ''));
+  const t = (v) => (v == null ? '' : String(v));
+  const campos = {
     CNS: String(p.cns),
     IDTipoServico: Number(p.idTipoServico),
     DataTitulo: p.dataTitulo, Livro: p.livro, Folha: p.folha,
@@ -283,12 +286,18 @@ export async function enviarTituloDigital(p, opcoes) {
     CEP: so(p.apresentante?.cep), IDVia: Number(p.apresentante?.idVia) || VIA_RUA,
     Logradouro: p.apresentante?.logradouro, Numero: p.apresentante?.numero, Complemento: p.apresentante?.complemento,
     Bairro: p.apresentante?.bairro, UF: p.apresentante?.uf, Cidade: p.apresentante?.cidade,
+    BoletoSacado: t(p.boleto?.sacado), BoletoCPF: so(p.boleto?.cpf), BoletoEndereco: t(p.boleto?.endereco), BoletoNumero: t(p.boleto?.numero),
+    BoletoComplemento: t(p.boleto?.complemento), BoletoBairro: t(p.boleto?.bairro), BoletoCidade: t(p.boleto?.cidade), BoletoCEP: so(p.boleto?.cep), BoletoUF: t(p.boleto?.uf),
     EmailNotificacao: p.emailNotificacao, URLNotificacao: p.urlNotificacao,
     Anexos: { $item: 'InsertPedidoTituloDigital_Anexo_WSReq_v2_Base64', itens: (p.anexos || []).map((a) => ({ NomeArquivo: a.nome, ArquivoBase64: a.base64 })) },
+    ProtocolosRCDE: t(p.protocolosRCDE),
     NomeRequerente: p.requerente?.nome, EmailRequerente: p.requerente?.email, CPFRequerente: so(p.requerente?.cpf),
     CertidaoInteiroTeor: p.certidaoInteiroTeor ? 1 : 0,
     OrgaoPublico: false,
-  }, opcoes);
+    FundamentoLegal: '',
+  };
+  for (const k of Object.keys(campos)) if (campos[k] === undefined) campos[k] = '';
+  return chamarOnr('eprotocolo', 'InsertPedidoTituloDigitalAC_v4_Base64', campos, opcoes);
 }
 
 export async function saldoCreditos(opcoes) {
