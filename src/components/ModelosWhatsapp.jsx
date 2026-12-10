@@ -109,19 +109,24 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
       {carga.estado === 'ok' && carga.modelos.length > 0 && !sel && (
         <>
           <input style={{ ...input, marginBottom: 6 }} placeholder="Buscar modelo…" value={busca} onChange={(e) => setBusca(e.target.value)} />
-          <div style={{ maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <div style={{ maxHeight: 360, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
             {lista.map((m) => {
               const c = CAT[m.categoria] || CAT.MARKETING;
               return (
-                <button key={m.nome} type="button" onClick={() => escolher(m)}
-                  style={{ textAlign: 'left', border: '1px solid #e2e8f0', borderRadius: 9, padding: '7px 9px', background: '#f8fafc', cursor: 'pointer' }}>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 800, fontSize: 12.5, color: '#111' }}>{nomeBonito(m.nome)}</span>
+                <div key={m.nome} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 9, background: '#f8fafc' }}>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
+                    <span style={{ fontWeight: 800, fontSize: 12.5, color: '#111', textTransform: 'capitalize' }}>{nomeBonito(m.nome)}</span>
                     <span style={{ fontSize: 9.5, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: c.bg, color: c.cor }}>{c.label}</span>
                     {m.usos > 0 && <span style={{ fontSize: 10, color: '#64748b' }}>usado {m.usos}×</span>}
+                    <button type="button" onClick={() => escolher(m)}
+                      style={{ marginLeft: 'auto', background: '#075e54', color: 'white', border: 'none', borderRadius: 7, padding: '4px 10px', fontSize: 11.5, fontWeight: 800, cursor: 'pointer' }}>Usar este</button>
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.corpo.replace(/\n+/g, ' ')}</div>
-                </button>
+                  {/* Texto INTEIRO, como chega no WhatsApp (dono, 10/12): o operador sabe o que está mandando. */}
+                  <div style={{ background: '#e7ffdb', borderRadius: 8, padding: '7px 9px', whiteSpace: 'pre-wrap', fontSize: 12, color: '#111', lineHeight: 1.45 }}>
+                    {m.corpo.replace(/\{\{(\d+)\}\}/g, (_, n) => `[${m.rotulos[Number(n) - 1] || n}]`)}
+                    {m.botoes.length > 0 && <div style={{ marginTop: 6, display: 'flex', gap: 5, flexWrap: 'wrap' }}>{m.botoes.map((b) => <span key={b} style={{ fontSize: 11, background: 'white', borderRadius: 7, padding: '2px 8px', color: '#0a7cff' }}>{b}</span>)}</div>}
+                  </div>
+                </div>
               );
             })}
           </div>

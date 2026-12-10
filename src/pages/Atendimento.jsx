@@ -139,7 +139,7 @@ export default function Atendimento() {
   const [mensagens, setMensagens] = useState([]);
   const [perfilWa, setPerfilWa] = useState(null);
   const [texto, setTexto] = useState('');
-  const [modelosAberto, setModelosAberto] = useState(false); // seletor de modelos na conversa (WhatsApp)
+  const [atalho, setAtalho] = useState(null); // aba de atalhos aberta na conversa: 'links' | 'modelos' | null
   const [novaConversa, setNovaConversa] = useState(false);    // abrir conversa nova por modelo
   const [anexos, setAnexos] = useState([]);
   const [enviando, setEnviando] = useState(false);
@@ -201,7 +201,7 @@ export default function Atendimento() {
   async function abrirChamado(c) {
     setChamadoAtivo(c);
     setPerfilWa(null);
-    setModelosAberto(false);
+    setAtalho(null);
     const { data } = await supabase.from('chamados_mensagens').select('*')
       .eq('chamado_id', c.id).order('criado_em', { ascending: true });
     setMensagens(data || []);
@@ -731,18 +731,30 @@ export default function Atendimento() {
                   📸 <strong>Direct do Instagram.</strong> Sua resposta sai pelo direct. A Meta só deixa responder até <strong>24 h</strong> depois da última mensagem da pessoa — passou disso, responda pelo app do Instagram. Por enquanto só texto.
                 </div>
               )}
-              {chamadoAtivo.canal === 'whatsapp' && (modelosAberto ? (
+              {/* ATALHOS (10/12, dono): links de venda e modelos do WhatsApp, em cartões com o texto inteiro,
+                  os mais usados no alto. Uma aba aberta por vez para não empurrar a conversa para cima. */}
+              <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+                {[['links', '🔗 Links de venda'], ...(chamadoAtivo.canal === 'whatsapp' ? [['modelos', '📋 Modelos do WhatsApp']] : [])].map(([k, l]) => {
+                  const sel = atalho === k;
+                  return (
+                    <button key={k} type="button" onClick={() => setAtalho(sel ? null : k)}
+                      style={{ border: `1px solid ${sel ? '#111' : '#e2e8f0'}`, background: sel ? '#111' : 'white', color: sel ? 'white' : '#334155', borderRadius: 20, padding: '5px 12px', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
+                      {l} {sel ? '▴' : '▾'}
+                    </button>
+                  );
+                })}
+              </div>
+              {atalho === 'links' && (
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 10, marginBottom: 8, background: '#fafafa' }}>
+                  <LinksVendaAtendimento canal={chamadoAtivo.canal || 'chat'}
+                    onInserir={(frase) => { setTexto((t) => (t.trim() ? `${t.replace(/\s+$/, '')}\n${frase}` : frase)); setAtalho(null); }} />
+                </div>
+              )}
+              {atalho === 'modelos' && chamadoAtivo.canal === 'whatsapp' && (
                 <ModelosWhatsapp chamadoId={chamadoAtivo.id} contatoNome={chamadoAtivo.user_nome}
-                  onFechar={() => setModelosAberto(false)}
+                  onFechar={() => setAtalho(null)}
                   onEnviado={() => { abrirChamado(chamadoAtivo); carregarChamados(); }} />
-              ) : (
-                <button type="button" onClick={() => setModelosAberto(true)}
-                  style={{ display: 'block', marginBottom: 8, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 9, padding: '6px 12px', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
-                  📋 Modelos de mensagem (para falar fora da janela de 24 h)
-                </button>
-              ))}
-              <LinksVendaAtendimento compacto canal={chamadoAtivo.canal || 'chat'}
-                onInserir={(url) => setTexto((t) => (t.trim() ? `${t.replace(/\s+$/, '')} ${url}` : url))} />
+              )}
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
                 <button onClick={() => fileRef.current?.click()} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 8, borderRadius: 8 }}>
                   <Paperclip size={16} />
