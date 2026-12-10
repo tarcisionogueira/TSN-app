@@ -1,8 +1,8 @@
 -- WhatsApp oficial: Nova conversa para uma pessoa, um PÚBLICO (lote) ou leads de terceiros, e o
 -- painel de abordagens do período (10/12, dono).
 --
--- LOTE: a tela escolhe modelo + público; a rota grava `wa_lotes` + um item por telefone, e o cron
--- `wa-lotes-cron` envia aos poucos, em horário comercial. O item é a PROVA por pessoa (enviado,
+-- LOTE: a tela escolhe modelo + público; a rota grava `wa_lotes` + um item por telefone, e o
+-- whatsapp-disparos-cron (via api/_wa-lotes.js) envia aos poucos, em horário comercial. O item é a PROVA por pessoa (enviado,
 -- pulado com motivo, falhou com o erro da Meta) — "mandei para 300" sem o item não se audita.
 -- Só o servidor lê/escreve (RLS ligada, sem política).
 

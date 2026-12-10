@@ -27,6 +27,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 import { isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
 import { enviarTextoWhatsapp, faltaParaEnviar, estadoConexaoEvolution } from './_whatsapp-envio.js';
+import { processarLotes } from './_wa-lotes.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -94,6 +95,9 @@ export default async function handler(req, res) {
   if (!SB || !SVC) { res.status(500).json({ error: 'Supabase não configurado' }); return; }
   const resumo = {};
   try { await vigiarConexao(resumo); } catch (e) { console.warn('[wa-disp] vigia da conexão falhou:', e?.message || e); }
+  // Lotes do WhatsApp OFICIAL (10/12): moram aqui porque o projeto está no teto de 100 crons da Vercel.
+  // Independem da Evolution e de WA_DISPAROS_ATIVO — o dono cria o lote na tela e ele anda.
+  try { resumo.lotes_oficial = await processarLotes(); } catch (e) { console.error('[wa-disp] lotes do oficial:', e?.message || e); resumo.lotes_oficial = { erro: String(e?.message || e).slice(0, 200) }; }
 
   try {
     const { minuto } = relogioBrasilia();

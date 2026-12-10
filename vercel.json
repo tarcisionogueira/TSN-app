@@ -654,10 +654,6 @@
       "schedule": "* * * * *"
     },
     {
-      "path": "/api/wa-lotes-cron",
-      "schedule": "* * * * *"
-    },
-    {
       "path": "/api/whatsapp-sdr-aprendizado-cron",
       "schedule": "40 6 * * *"
     },

@@ -112,7 +112,7 @@ export default async function handler(req, res) {
     const { nome, variaveis = [], botao_url: botaoUrl, chamado_id: chamadoId, telefone: telBruto, contato_nome: contatoNome } = req.body || {};
     if (!nome) { res.status(400).json({ error: 'Escolha o modelo' }); return; }
 
-    // ─── LOTE (10/12, dono): um modelo para um PÚBLICO. Grava a fila; quem envia é o wa-lotes-cron, aos poucos.
+    // ─── LOTE (10/12, dono): um modelo para um PÚBLICO. Grava a fila; quem envia é api/_wa-lotes.js (dentro do whatsapp-disparos-cron), aos poucos.
     if (req.body?.lote) {
       if (!ehDono) { res.status(403).json({ error: 'Envio para um público é só do dono do sistema' }); return; }
       const { publico, campanha } = req.body.lote || {};

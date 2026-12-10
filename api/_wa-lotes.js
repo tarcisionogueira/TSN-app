@@ -1,5 +1,7 @@
 /**
- * /api/wa-lotes-cron — envia os LOTES de modelo do WhatsApp oficial (cron a cada minuto, 10/12).
+ * _wa-lotes — envia os LOTES de modelo do WhatsApp oficial (10/12). Roda a cada minuto DENTRO do
+ * whatsapp-disparos-cron: o projeto está no teto de 100 crons da Vercel (o deploy com um cron
+ * próprio falhou por isso).
  * ═══════════════════════════════════════════════════════════════════════════════════════
  * A tela de Atendimento (dono) cria o lote com `wa_lote_criar`: um modelo aprovado + um público
  * (cadastrados, pagantes, leads da Homio, quem já conversou). Aqui sai aos poucos:
@@ -15,9 +17,6 @@
  * o gatilho `wa_espelhar_no_chamado` abre o chamado para o atendente padrão, e a IA (se ligada)
  * responde — por isso o lote NÃO pausa a IA, ao contrário do envio individual.
  */
-export const config = { runtime: 'nodejs', maxDuration: 60 };
-
-import { isCronAuthorized } from './_auth.js';
 import { modelosAprovados, paraTela, preencher, enviarModelo } from './_wa-modelo-meta.js';
 import { avisarNoCelular } from './_push-equipe.js';
 
@@ -59,27 +58,25 @@ export function variaveisDaPessoa(fixas, rotulos, nome) {
   return v;
 }
 
-export default async function handler(req, res) {
-  if (!isCronAuthorized(req)) { res.status(401).json({ error: 'não autorizado' }); return; }
-  if (!SB || !SVC) { res.status(500).json({ error: 'Supabase não configurado' }); return; }
-  if (!(process.env.WA_TOKEN || '').trim()) { res.status(200).json({ ok: true, pulado: 'WA_TOKEN ausente' }); return; }
-  try {
+/** Uma rodada: até LOTE_POR_MINUTO envios do lote mais antigo em andamento. Devolve o resumo. */
+export async function processarLotes() {
+  if (!SB || !SVC) return { erro: 'Supabase não configurado' };
+  if (!(process.env.WA_TOKEN || '').trim()) return { pulado: 'WA_TOKEN ausente' };
+  {
     const [lote] = (await sb('GET', 'wa_lotes?status=eq.enviando&order=id.asc&limit=1&select=*')) || [];
-    if (!lote) { res.status(200).json({ ok: true, lotes: 0 }); return; }
-    if (!emHorarioDeLote()) { res.status(200).json({ ok: true, lote: lote.id, aguardando: 'fora do horário comercial' }); return; }
+    if (!lote) { return { ok: true, lotes: 0 }; }
+    if (!emHorarioDeLote()) { return { ok: true, lote: lote.id, aguardando: 'fora do horário comercial' }; }
 
     const itens = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&order=id.asc&limit=${LOTE_POR_MINUTO}&select=id,telefone,nome`)) || [];
     if (!itens.length) {
       await sb('PATCH', `wa_lotes?id=eq.${lote.id}&status=eq.enviando`, { status: 'concluido', concluido_em: new Date().toISOString() }, 'return=minimal');
-      res.status(200).json({ ok: true, lote: lote.id, concluido: true });
-      return;
+      return { ok: true, lote: lote.id, concluido: true };
     }
     const t = (await modelosAprovados()).find((m) => m.name === lote.modelo);
     if (!t) {
       await sb('PATCH', `wa_lotes?id=eq.${lote.id}`, { status: 'pausado', motivo_pausa: 'modelo deixou de estar aprovado na Meta' }, 'return=minimal');
       await avisarNoCelular([lote.criado_por], { title: 'Lote do WhatsApp pausado', body: `O modelo "${lote.modelo}" não está mais aprovado na Meta. Nada mais foi enviado.`, url: '/atendimento/' });
-      res.status(200).json({ ok: false, lote: lote.id, pausado: 'modelo não aprovado' });
-      return;
+      return { ok: false, lote: lote.id, pausado: 'modelo não aprovado' };
     }
     const info = paraTela(t);
     let enviados = 0, falhas = 0, pausou = null;
@@ -121,9 +118,6 @@ export default async function handler(req, res) {
       await sb('PATCH', `wa_lotes?id=eq.${lote.id}`, { status: 'pausado', motivo_pausa: pausou }, 'return=minimal');
       await avisarNoCelular([lote.criado_por], { title: 'Lote do WhatsApp pausado pela Meta', body: `Lote #${lote.id}: ${pausou}. Os que faltam ficaram na fila.`, url: '/atendimento/' });
     }
-    res.status(200).json({ ok: true, lote: lote.id, enviados, falhas, pausou });
-  } catch (e) {
-    console.error('[wa-lotes]', e?.message || e);
-    res.status(500).json({ error: String(e?.message || e).slice(0, 220) });
+    return { ok: true, lote: lote.id, enviados, falhas, pausou };
   }
 }

@@ -1,6 +1,6 @@
 /**
  * Peças do envio de MODELO (template) pelo WhatsApp oficial, usadas pela tela (atendimento-modelos)
- * e pelo envio em lote (wa-lotes-cron). Uma cópia só: regra duplicada só vale enquanto as cópias
+ * e pelo envio em lote (_wa-lotes.js). Uma cópia só: regra duplicada só vale enquanto as cópias
  * forem idênticas.
  */
 import { MODELOS, WABA } from './_wa-modelos.js';
