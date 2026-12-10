@@ -14,6 +14,10 @@
  *    rede de segurança — mensagem nunca fica sem resposta porque um disparo se perdeu;
  *  - ESCUTAR É SEMPRE; RESPONDER depende de `WA_BOT_ATIVO=1` (lá no respondedor).
  *
+ * EVENTOS DA CONTA (10/12): qualquer `field` que não seja mensagem (qualidade do número,
+ * reclassificação/status/qualidade de modelo, alertas) vira linha em `wa_eventos_conta`; os
+ * críticos mandam push ao dono. Resumo no ritual: `select * from wa_saude();`.
+ *
  * TRÊS TIPOS DE EVENTO chegam no campo `messages`/`smb_message_echoes`:
  *  - `messages[]`   — a PESSOA escreveu → linha 'recebida', `resposta_status='pendente'`;
  *  - `statuses[]`   — sent/delivered/read/failed de uma mensagem NOSSA → atualiza a entrega;
@@ -28,6 +32,8 @@
  * Sem segredo, recusa tudo: webhook que aceita sem assinatura é um `insert` público.
  */
 export const config = { runtime: 'edge' };
+
+import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -102,9 +108,17 @@ export function lerEntregaWa(corpo) {
   const conversas = new Map();   // telefone → { telefone, nome?, ultima_msg_deles_em?, ia_pausada_ate? }
   const mensagens = [];
   const statuses = [];
+  const eventos = [];
   for (const entry of Array.isArray(corpo?.entry) ? corpo.entry : []) {
     for (const ch of Array.isArray(entry?.changes) ? entry.changes : []) {
       const v = ch?.value || {};
+      // FREIOS DO NÚMERO (10/12, arena): qualidade do número, reclassificação e status/qualidade de
+      // modelo chegam em `field`s próprios. Antes eram descartados — o rebaixamento aconteceria em
+      // silêncio. Agora todo `field` que não é mensagem vira linha em `wa_eventos_conta`.
+      if (ch?.field && ch.field !== 'messages' && ch.field !== 'smb_message_echoes') {
+        eventos.push(eventoDaConta(ch.field, v));
+        continue;
+      }
       const nomes = new Map((v.contacts || []).map((c) => [String(c.wa_id), c.profile?.name || null]));
       for (const m of v.messages || []) {
         const tel = String(m.from || '').replace(/\D/g, '');
@@ -134,11 +148,98 @@ export function lerEntregaWa(corpo) {
         mensagens.push({ wamid: String(e.id), telefone: tel, direcao: 'enviada', autor: 'equipe', tipo: e.type || 'text', texto: textoDaMensagem(e), ocorrido_em: quando });
       }
       for (const s of v.statuses || []) {
-        if (s?.id && s?.status) statuses.push({ wamid: String(s.id), status: String(s.status), erro: s.errors?.[0]?.title || null });
+        if (s?.id && s?.status) {
+          const erro = s.errors?.[0];
+          statuses.push({
+            wamid: String(s.id), status: String(s.status),
+            erro: erro ? String(erro.title || erro.message || 'erro').slice(0, 200) : null,
+            erro_codigo: Number.isFinite(Number(erro?.code)) ? Number(erro.code) : null,
+            // categoria COBRADA (marketing/utility/service...): é aqui que a reclassificação vira fatura.
+            preco_categoria: s.pricing?.category ? String(s.pricing.category).slice(0, 40) : null,
+          });
+        }
       }
     }
   }
-  return { conversas: [...conversas.values()], mensagens, statuses };
+  return { conversas: [...conversas.values()], mensagens, statuses, eventos };
+}
+
+const RUINS_MODELO = new Set(['REJECTED', 'PAUSED', 'DISABLED', 'FLAGGED', 'REINSTATED_PAUSED']);
+const RUINS_NUMERO = new Set(['FLAGGED', 'DOWNGRADE']);
+
+/** Um `field` de conta da Meta → linha de `wa_eventos_conta`. Função pura. */
+export function eventoDaConta(campo, v = {}) {
+  let chave = v.message_template_name || v.display_phone_number || null;
+  let evento = v.event || null;
+  let critico = false;
+  if (campo === 'template_category_update') {
+    evento = `${v.previous_category || '?'} -> ${v.new_category || v.correct_category || '?'}`;
+    critico = true;                         // utilidade virando marketing multiplica o custo
+  } else if (campo === 'message_template_status_update') {
+    critico = RUINS_MODELO.has(String(v.event || '').toUpperCase());
+    if (v.reason && v.reason !== 'NONE') evento = `${v.event} (${v.reason})`;
+  } else if (campo === 'message_template_quality_update') {
+    evento = `${v.previous_quality_score || '?'} -> ${v.new_quality_score || '?'}`;
+    critico = ['RED', 'YELLOW'].includes(String(v.new_quality_score || '').toUpperCase());
+  } else if (campo === 'phone_number_quality_update') {
+    critico = RUINS_NUMERO.has(String(v.event || '').toUpperCase());
+    if (v.current_limit) evento = `${v.event} (${v.current_limit})`;
+  } else if (/alert|ban|restriction|violation/i.test(campo) || /ban|restrict|disable|violation/i.test(JSON.stringify(v).slice(0, 2000))) {
+    critico = true;
+  }
+  return { campo: String(campo).slice(0, 80), chave: chave ? String(chave).slice(0, 120) : null, evento: evento ? String(evento).slice(0, 200) : null, critico, detalhe: v };
+}
+
+function numerosTesteWa(env = process.env.WA_BOT_TESTE) {
+  return String(env || '').split(',').map((t) => t.replace(/\D/g, '')).filter((t) => t.length >= 10);
+}
+
+/**
+ * AVISO NO CELULAR (10/12, dono: "sempre direcionar a interação para o Romualdo"). Quando a IA NÃO
+ * vai responder esta pessoa — bot desligado para o número, humano assumiu, ou chamado esperando
+ * atendente — o atendente do chamado (ou o padrão) recebe push. Com a IA respondendo, não avisa
+ * (quem avisa é o respondedor, na escalada e no lead quente).
+ */
+async function avisarAtendentes(mensagens) {
+  const tels = [...new Set(mensagens.filter((m) => m.direcao === 'recebida').map((m) => m.telefone))];
+  if (!tels.length) return;
+  const botLigado = process.env.WA_BOT_ATIVO === '1';
+  const teste = new Set(botLigado ? [] : numerosTesteWa());
+  const convs = await sb('GET', `wa_conversas?telefone=in.(${tels.map(encodeURIComponent).join(',')})&select=telefone,nome,chamado_id,ia_pausada_ate,optout_em`) || [];
+  const chIds = convs.map((c) => c.chamado_id).filter(Boolean);
+  const chs = chIds.length ? (await sb('GET', `chamados?id=in.(${chIds.join(',')})&select=id,status,atendente_id`) || []) : [];
+  const chPorId = new Map(chs.map((c) => [c.id, c]));
+  let padrao;
+  for (const c of convs) {
+    const ch = chPorId.get(c.chamado_id);
+    const iaResponde = (botLigado || teste.has(c.telefone))
+      && !(c.ia_pausada_ate && Date.parse(c.ia_pausada_ate) > Date.now())
+      && !(ch && ['em_atendimento', 'aguardando_atendente'].includes(ch.status));
+    if (iaResponde) continue;
+    let destino = ch?.atendente_id;
+    if (!destino) { padrao = padrao === undefined ? await atendentePadraoWa() : padrao; destino = padrao?.id; }
+    const ultima = mensagens.filter((m) => m.telefone === c.telefone && m.direcao === 'recebida').pop();
+    const r = await avisarNoCelular([destino], {
+      title: `💬 WhatsApp · ${c.nome || 'novo contato'}`,
+      body: ultima?.texto || 'Nova mensagem',
+      url: '/atendimento/#/atendimento',
+      tag: `wa-${c.chamado_id || c.telefone}`,
+    });
+    if (!r.enviados) console.warn('[wa] mensagem sem IA e sem aviso no celular:', r.motivo || 'push não entregue');
+  }
+}
+
+async function avisarEventosCriticos(eventos) {
+  const criticos = eventos.filter((e) => e.critico);
+  if (!criticos.length) return;
+  for (const e of criticos) console.error('[wa] EVENTO CRÍTICO da conta:', e.campo, e.chave || '', e.evento || '');
+  const admins = await sb('GET', 'perfis?role=eq.admin&select=id') || [];
+  await avisarNoCelular(admins.map((a) => a.id), {
+    title: '⚠️ WhatsApp oficial: alerta da Meta',
+    body: criticos.map((e) => `${e.campo.replace(/_/g, ' ')}: ${e.chave || ''} ${e.evento || ''}`.trim()).join(' · '),
+    url: '/#/atendimento',
+    tag: 'wa-conta',
+  });
 }
 
 export default async function handler(req, ctx) {
@@ -171,7 +272,7 @@ export default async function handler(req, ctx) {
   try { corpo = JSON.parse(new TextDecoder().decode(bytes)); }
   catch (e) { console.error('[wa] corpo assinado mas ilegível:', String(e?.message || e)); return json({ ok: true, ignorado: 'corpo_ilegivel' }); }
 
-  const { conversas, mensagens, statuses } = lerEntregaWa(corpo);
+  const { conversas, mensagens, statuses, eventos } = lerEntregaWa(corpo);
   const agora = new Date().toISOString();
   try {
     // Conversa antes da mensagem (FK). merge-duplicates só atualiza as chaves PRESENTES — por isso
@@ -183,8 +284,14 @@ export default async function handler(req, ctx) {
     // ignore-duplicates: a Meta REENTREGA; o UNIQUE de wamid transforma reentrega em no-op.
     for (const m of mensagens) await sb('POST', 'wa_mensagens?on_conflict=wamid', { ...m, canal: 'oficial' }, 'resolution=ignore-duplicates,return=minimal');
     for (const s of statuses) {
-      await sb('PATCH', `wa_mensagens?wamid=eq.${encodeURIComponent(s.wamid)}`, { status_entrega: s.status, ...(s.erro ? { resposta_erro: s.erro } : {}) }, 'return=minimal');
+      await sb('PATCH', `wa_mensagens?wamid=eq.${encodeURIComponent(s.wamid)}`, {
+        status_entrega: s.status,
+        ...(s.erro ? { resposta_erro: s.erro } : {}),
+        ...(s.erro_codigo != null ? { erro_codigo: s.erro_codigo } : {}),
+        ...(s.preco_categoria ? { preco_categoria: s.preco_categoria } : {}),
+      }, 'return=minimal');
     }
+    for (const e of eventos) await sb('POST', 'wa_eventos_conta', e, 'return=minimal');
   } catch (e) {
     // 500 de propósito: a Meta reentrega, e o UNIQUE garante que a segunda vez não duplica.
     console.error('[wa] gravação falhou:', e?.message || e);
@@ -200,5 +307,11 @@ export default async function handler(req, ctx) {
       .then((r) => { if (!r.ok) console.warn('[wa] respondedor devolveu', r.status, '— o cron cobre'); })
       .catch((e) => console.warn('[wa] não acordei o respondedor (o cron cobre):', e?.message || e)));
   }
-  return json({ ok: true, mensagens: mensagens.length, statuses: statuses.length });
+  // Avisos no celular (atendente e, em alerta da Meta, o dono) — depois do 200, nunca o atrasam.
+  const avisos = Promise.all([
+    avisarAtendentes(mensagens).catch((e) => console.warn('[wa] aviso ao atendente falhou:', e?.message || e)),
+    avisarEventosCriticos(eventos).catch((e) => console.warn('[wa] aviso de evento crítico falhou:', e?.message || e)),
+  ]);
+  if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(avisos); else await avisos;
+  return json({ ok: true, mensagens: mensagens.length, statuses: statuses.length, eventos: eventos.length });
 }

@@ -24,7 +24,24 @@ const echo = mensagens.find((m) => m.wamid === 'wamid.E');
 assert.equal(echo.autor, 'equipe'); assert.equal(echo.telefone, '5575977776666', 'echo: a pessoa é o DESTINATÁRIO');
 assert.ok(conversas.find((c) => c.telefone === '5575977776666').ia_pausada_ate, 'humano respondeu → IA pausa');
 assert.equal(conversas.find((c) => c.telefone === '5575999998888').nome, 'Maria');
-assert.deepEqual(statuses, [{ wamid: 'wamid.X', status: 'read', erro: null }]);
+assert.deepEqual(statuses, [{ wamid: 'wamid.X', status: 'read', erro: null, erro_codigo: null, preco_categoria: null }]);
+
+// 10/12 — freios do número: field de conta vira evento (crítico quando custa ou rebaixa); falha traz código e categoria.
+{
+  const r = lerEntregaWa({ entry: [{ changes: [
+    { field: 'template_category_update', value: { message_template_name: 'conta_criada', previous_category: 'UTILITY', new_category: 'MARKETING' } },
+    { field: 'phone_number_quality_update', value: { display_phone_number: '550000000000', event: 'DOWNGRADE', current_limit: 'TIER_250' } },
+    { field: 'message_template_status_update', value: { event: 'APPROVED', message_template_name: 'abre_x', reason: 'NONE' } },
+    { field: 'messages', value: { statuses: [{ id: 'w1', status: 'failed', errors: [{ code: 131049, title: 'limite' }], pricing: { category: 'marketing' } }] } },
+  ] }] });
+  assert.deepEqual(r.eventos.map((e) => [e.campo, e.evento, e.critico]), [
+    ['template_category_update', 'UTILITY -> MARKETING', true],
+    ['phone_number_quality_update', 'DOWNGRADE (TIER_250)', true],
+    ['message_template_status_update', 'APPROVED', false],
+  ]);
+  assert.deepEqual(r.statuses, [{ wamid: 'w1', status: 'failed', erro: 'limite', erro_codigo: 131049, preco_categoria: 'marketing' }]);
+  assert.equal(r.mensagens.length, 0, 'evento de conta não vira mensagem');
+}
 assert.equal(textoDaMensagem({ type: 'reaction' }), null);
 
 const bytes = new TextEncoder().encode(JSON.stringify(corpo));

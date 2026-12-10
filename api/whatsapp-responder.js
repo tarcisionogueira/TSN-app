@@ -19,8 +19,9 @@
  *  - fora da janela de 24 h da última mensagem da pessoa (a Meta só aceita modelo aprovado).
  *
  * ESCALAR ([[ESCALAR]]/[[BUG]] do agente): a resposta sai (o agente avisa que um especialista
- * vai responder), a IA PAUSA 12 h naquela conversa e o dono recebe e-mail com o telefone e a
- * última mensagem — ele responde pelo app WhatsApp Business (coexistência) e o echo mantém a
+ * vai responder), a IA PAUSA 12 h naquela conversa, o ATENDENTE do chamado (padrão: app_config
+ * 'wa_atendente_padrao') recebe push no celular e o dono recebe e-mail com o telefone e a
+ * última mensagem. Lead que vira QUENTE também gera push (10/12) — ele responde pelo app WhatsApp Business (coexistência) e o echo mantém a
  * pausa viva.
  *
  * ENVS (nomes, nunca valores): WA_BOT_ATIVO, WA_BOT_TESTE, WA_TOKEN (token permanente de usuário do sistema),
@@ -31,6 +32,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
+import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
@@ -275,6 +277,21 @@ async function atender(tel, pendentes) {
   // Etiqueta quente/morno/frio no CHAMADO (é o que a tela de Atendimento mostra). Só quando a IA
   // é a dona da etiqueta: depois que o operador troca à mão (origem 'operador'), a IA não mexe.
   const temp = out.perfilLead ? temperaturaDoPerfil(out.perfilLead) : null;
+  // Quem está com o chamado (10/12): o push vai para ele; sem atendente, para o padrão (Romualdo).
+  const [chAtual] = conv?.chamado_id
+    ? ((await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=atendente_id,temperatura,temperatura_origem`).catch((e) => { console.warn('[wa-resp] chamado ilegível para o aviso:', e?.message || e); return []; })) || [])
+    : [];
+  const destinoAviso = async () => chAtual?.atendente_id || (await atendentePadraoWa())?.id || null;
+  const nomeAviso = String(conv?.nome || perfil?.nome || 'contato').replace(/[\r\n]+/g, ' ').slice(0, 60);
+  // Virou QUENTE agora (pela IA, e o operador não tinha marcado outra coisa): avisa no celular.
+  if (temp === 'quente' && chAtual && chAtual.temperatura !== 'quente' && chAtual.temperatura_origem !== 'operador' && !out.escalar) {
+    const r = await avisarNoCelular([await destinoAviso()], {
+      title: `🔥 Lead quente no WhatsApp · ${nomeAviso}`,
+      body: pendentes[pendentes.length - 1]?.texto || 'A IA classificou como quente',
+      url: '/atendimento/#/atendimento', tag: `wa-${conv.chamado_id}`,
+    });
+    if (!r.enviados) console.warn('[wa-resp] lead quente sem aviso no celular:', r.motivo || 'push não entregue');
+  }
   if (temp && conv?.chamado_id) {
     await sb('PATCH', `chamados?id=eq.${conv.chamado_id}&or=(temperatura_origem.is.null,temperatura_origem.eq.ia)`,
       { temperatura: temp, temperatura_origem: 'ia', temperatura_em: new Date().toISOString() }, 'return=minimal')
@@ -304,6 +321,13 @@ async function atender(tel, pendentes) {
       meta: { tipo: 'whatsapp_escalada', userId: perfil?.id || null },
     }).catch((e) => ({ ok: false, error: e?.message }));
     if (!env?.ok) console.error('[wa-resp] aviso de escalada NÃO saiu:', env?.error || 'motivo desconhecido');
+    // Push para quem está com a conversa (10/12) — o e-mail ao dono continua como registro.
+    const p = await avisarNoCelular([await destinoAviso()], {
+      title: `🙋 ${nomeAviso} quer falar com a equipe`,
+      body: `${motivo}: ${ultima}`,
+      url: '/atendimento/#/atendimento', tag: `wa-${conv.chamado_id || telDig}`,
+    });
+    if (!p.enviados) console.warn('[wa-resp] escalada sem aviso no celular:', p.motivo || 'push não entregue');
     return 'respondida_escalada';
   }
   return 'respondida';

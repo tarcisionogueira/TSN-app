@@ -214,7 +214,7 @@ export async function criarModelos(chamar, waba, token) {
   for (const m of MODELOS) {
     if (ja.has(m.name)) { resultado.push({ nome: m.name, status: ja.get(m.name), ja_existia: true }); continue; }
     const { rotulos: _rotulos, ...paraMeta } = m; // rótulos são só da tela
-    const r = await chamar('POST', `${waba}/message_templates`, { ...paraMeta, language: 'pt_BR', allow_category_change: true }, token);
+    const r = await chamar('POST', `${waba}/message_templates`, { ...paraMeta, language: 'pt_BR' }, token);
     resultado.push(r.ok ? { nome: m.name, status: r.ok.status, categoria: r.ok.category, id: r.ok.id } : { nome: m.name, erro: r.erro });
   }
   return { ok: { modelos: resultado } };

@@ -102,7 +102,10 @@ export default async function handler(req, res) {
       const tentativas = [];
       for (const seg of segredos) {
         r = await chamar('POST', `${APP_ID}/subscriptions`, {
-          object: 'whatsapp_business_account', callback_url: CALLBACK, verify_token: verify, fields: 'messages',
+          object: 'whatsapp_business_account', callback_url: CALLBACK, verify_token: verify,
+          // 10/12 (arena): além das mensagens, os FREIOS — qualidade do número, status/qualidade e
+          // reclassificação de modelo e alertas da conta (o webhook grava em wa_eventos_conta).
+          fields: 'messages,message_template_status_update,message_template_quality_update,template_category_update,phone_number_quality_update,account_alerts,account_update',
         }, `${APP_ID}|${seg}`);
         if (r.ok) break;
         tentativas.push(r.erro);

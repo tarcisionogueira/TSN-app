@@ -72,6 +72,10 @@ curto (5–8 linhas) antes de seguir:
    > -- CHAMADOS DE DOCUMENTOS (04/12, arena): máquina de estados `chamados_doc_reavaliar` (inbound + 1x/dia no
    > -- avisar-documentos-cron). Verde = as 4 primeiras linhas `ok`; `precisa_dono` = 🔔 no Atendimento, é decisão sua.
    > select * from public.chamados_documentos_saude();
+   > -- WHATSAPP OFICIAL (10/12, arena): qualidade do número, reclassificação/rejeição de modelo, falha de envio por
+   > -- código, categoria cobrada e PESSOA ESPERANDO HUMANO > 30 min. Verde = qualidade sem rebaixamento, 0 nas
+   > -- três contagens de problema e 0 esperando. Vem do webhook (`wa_eventos_conta`); os críticos já dão push ao dono.
+   > select * from public.wa_saude();
    > -- fontes no PONTO CEGO do monitor: têm lote ativo e nenhum registro em fonte_saude
    > select fonte, count(*) from imoveis_leilao i where ativo
    >   and not exists (select 1 from fonte_saude s where s.fonte=i.fonte) group by 1 order by 2 desc;

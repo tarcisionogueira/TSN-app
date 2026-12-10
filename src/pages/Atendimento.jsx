@@ -132,6 +132,7 @@ export default function Atendimento() {
   const [filtro, setFiltro] = useState('pendentes');
   const [segFiltro, setSegFiltro] = useState('todos');
   const [tempFiltro, setTempFiltro] = useState('todas');
+  const [atendFiltro, setAtendFiltro] = useState('todos'); // dono: filtrar a fila por quem está com a conversa
   const [chamadoAtivo, setChamadoAtivo] = useState(null);
   // Celular (24/09): uma coluna só — ou a fila, ou a conversa. Lado a lado, a conversa
   // ficava cortada para fora da tela e o seletor de modo esticava com a altura da grade.
@@ -262,7 +263,18 @@ export default function Atendimento() {
     // insert, a assinatura (que deduplica) já anexou a mensagem; anexar de novo aqui
     // era o que fazia a mesma mensagem aparecer DUAS vezes na tela (uma linha no banco).
     if (msg) setMensagens(prev => prev.find(m => m.id === msg.id) ? prev : [...prev, msg]);
-    await supabase.from('chamados').update({ atualizado_em: new Date().toISOString() }).eq('id', chamadoAtivo.id);
+    // Responder ASSUME a conversa (10/12, arena): sem isso a IA podia falar por cima de quem acabou
+    // de responder, e a fila seguia dizendo "IA conduz". Quem já conduz (em_atendimento) continua.
+    const assumir = msg && ['aberto', 'aguardando_atendente', 'saudacao'].includes(chamadoAtivo.status) && chamadoAtivo.canal !== 'email';
+    const patchCh = { atualizado_em: new Date().toISOString(), ...(assumir ? { status: 'em_atendimento', atendente_id: user.id, atendente_nome: nomeAtendente } : {}) };
+    const { data: chAtu, error: chErr } = await supabase.from('chamados').update(patchCh).eq('id', chamadoAtivo.id).select('id');
+    if (assumir) {
+      if (chErr || !chAtu?.length) console.warn('[atendimento] não assumi o chamado ao responder:', chErr?.message || 'RLS não alcançou');
+      else {
+        setChamadoAtivo(p => ({ ...p, ...patchCh }));
+        setChamados(cs => cs.map(c => (c.id === chamadoAtivo.id ? { ...c, ...patchCh } : c)));
+      }
+    }
     // Chamado de WhatsApp (22/11): a resposta SAI pelo WhatsApp e a IA pausa nessa conversa. Sem
     // e-mail — a pessoa está no WhatsApp. Falha de envio aparece aqui, nunca some calada.
     if (chamadoAtivo.canal === 'whatsapp' || chamadoAtivo.canal === 'instagram') {
@@ -325,7 +337,8 @@ export default function Atendimento() {
   // Contadores restritos ao escopo do papel: sem isso o resumo somava chamados que a
   // lista (abaixo) esconde por escopo — aparecia "1 Aberto" com a fila vazia (ex.: um
   // chamado de 'explorador' visto por um Analista, cujo escopo não inclui esse segmento).
-  const chamadosNoEscopo = chamados.filter(c => escopo === null || escopo.includes(segOf(c)));
+  const noEscopo = c => escopo === null || escopo.includes(segOf(c)) || (c.atendente_id && c.atendente_id === user?.id);
+  const chamadosNoEscopo = chamados.filter(noEscopo);
   const cont = s => chamadosNoEscopo.filter(c => c.status === s).length;
   const contSeg = seg => chamadosNoEscopo.filter(c => segOf(c) === seg).length;
   const buscaLower = busca.toLowerCase();
@@ -333,7 +346,10 @@ export default function Atendimento() {
     // Modo comercial: fila = SÓ chamados dos leads dele (a RLS também entrega os
     // chamados em que ele é o CLIENTE — esses ficam no /meus-chamados, não aqui).
     if (ehComercial) { if (!c.lead_id || !(meusLeadIds?.has(c.lead_id))) return false; }
-    if (escopo !== null && !escopo.includes(segOf(c))) return false; // escopo do papel (simulação fiel + defesa em profundidade)
+    // escopo do papel (simulação fiel + defesa em profundidade); o atendente DESIGNADO (10/12) vê o chamado dele.
+    if (!noEscopo(c)) return false;
+    if (atendFiltro === 'sem' && c.atendente_id) return false;
+    if (atendFiltro !== 'todos' && atendFiltro !== 'sem' && c.atendente_id !== atendFiltro) return false;
     if (segFiltro !== 'todos' && segOf(c) !== segFiltro) return false;
     if (tempFiltro !== 'todas' && c.temperatura !== tempFiltro) return false;
     if (!busca.trim()) return true;
@@ -463,6 +479,25 @@ export default function Atendimento() {
           </div>
           )}
 
+          {/* 10/12 (dono): quem está com cada conversa. Só para quem vê a fila inteira. */}
+          {escopo === null && (() => {
+            const nomes = new Map();
+            for (const c of chamados) if (c.atendente_id) nomes.set(c.atendente_id, c.atendente_nome || 'Atendente');
+            return (
+              <div style={{ padding: '8px 12px', display: 'flex', gap: 6, alignItems: 'center', borderBottom: '1px solid #f1f5f9' }}>
+                <span style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>👤 Atendente</span>
+                <select value={atendFiltro} onChange={e => setAtendFiltro(e.target.value)}
+                  style={{ flex: 1, padding: '5px 8px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12, color: '#111' }}>
+                  <option value="todos">Todos ({chamados.length})</option>
+                  {[...nomes].map(([id, n]) => (
+                    <option key={id} value={id}>{n.split(' ')[0]} ({chamados.filter(c => c.atendente_id === id).length})</option>
+                  ))}
+                  <option value="sem">Sem atendente ({chamados.filter(c => !c.atendente_id).length})</option>
+                </select>
+              </div>
+            );
+          })()}
+
           {/* Filtro por temperatura do lead (quente/morno/frio) */}
           <div style={{ padding: '8px 12px', display: 'flex', gap: 5, borderBottom: '1px solid #f1f5f9', flexWrap: 'wrap', alignItems: 'center' }}>
             {[['todas', 'Todas', null], ...Object.entries(TEMPERATURAS).map(([k, t]) => [k, `${t.emoji} ${t.label}`, t])].map(([k, l, t]) => {
@@ -527,9 +562,12 @@ export default function Atendimento() {
                     ); })()}
                     <span><User size={10} style={{ verticalAlign: 'middle', marginRight: 3 }} />{c.user_nome || c.user_email?.split('@')[0]}{' · '}{fmtData(c.aberto_em || c.criado_em)}</span>
                   </div>
-                  {c.atendente_nome && (
-                    <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>Atend.: {c.atendente_nome}</div>
-                  )}
+                  {/* Quem está com a conversa (10/12): "assumiu" = humano conduz; "designado" = a IA conduz até ele assumir. */}
+                  <div style={{ fontSize: 10.5, marginTop: 3, color: c.atendente_nome ? '#334155' : '#b45309', fontWeight: 600 }}>
+                    {c.atendente_nome
+                      ? <>👤 {c.atendente_nome.split(' ')[0]}{c.atendente_id === user?.id ? ' (você)' : ''} · {c.status === 'em_atendimento' ? 'assumiu' : c.status === 'finalizado' ? 'atendeu' : c.canal === 'whatsapp' ? 'designado · IA conduz' : 'designado'}</>
+                      : c.canal === 'whatsapp' ? '🤖 só a IA · sem atendente' : 'Sem atendente'}
+                  </div>
                 </button>
               );
             })}
