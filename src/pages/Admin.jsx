@@ -38,9 +38,15 @@ const FEEDBACK_KEY = 'tsn_feedback_email';
 // 'top1' foi removido (Investidor Pro é 'top2'); 'leiloeiro' incluído (portal do parceiro).
 // 'consultor' e 'afiliado' (venda avulsa) APOSENTADOS — substituídos pelo MLM/Programa de
 // Parceiros (todos ganham sendo pagantes em dia + link). Não são mais atribuíveis.
+// 10/12 (dono): 'consultor' VOLTA como papel atribuível, agora com o sentido de ATENDENTE — o
+// operador da tela /atendimento que responde os prospects (WhatsApp, chat do site, Instagram).
+// A RLS de `chamados` já dava a esse role a fila de não-clientes (curioso/explorador/outro);
+// faltava o admin conseguir atribuir. Não é o "consultor de venda avulsa" aposentado (esse virou
+// a capacidade perfis.vendedor_tipo, via convite) — aqui é só acesso de operador.
 const ROLES_DISPONIVEIS = [
-  'admin','explorador','top2','assessorado','analista','advogado','leiloeiro',
+  'admin','explorador','top2','assessorado','analista','consultor','advogado','leiloeiro',
 ];
+const ROTULO_ROLE_SELETOR = { consultor: 'consultor (atendente de prospects)', analista: 'analista (atende clientes)' };
 
 // `perfis` NÃO tem coluna `email` — o e-mail mora em auth.users. Pedir `email` no select ou no
 // embed (`perfis(email)`) faz o PostgREST responder 400 e, sem checar `error`, a tela renderiza
@@ -1585,7 +1591,7 @@ function UsuariosTab() {
   useEffect(() => { supabase.from('planos_config').select('plano_key, nome, preco').then(({ data }) => setPlanosCfg(data || [])); }, []);
 
   // Rótulos de equipe/parceiro que não são "plano de cliente".
-  const ROLE_EXTRA = { admin: 'Administrador', leiloeiro: 'Leiloeiro' };
+  const ROLE_EXTRA = { admin: 'Administrador', leiloeiro: 'Leiloeiro', consultor: 'Atendente', analista: 'Analista', advogado: 'Advogado' };
   const STAFF = ['admin', 'consultor', 'analista', 'advogado', 'leiloeiro'];
   // Nome amigável do role (nunca mostra a chave interna crua tipo "top2").
   const labelRole = (role) => (planosCfg.find(p => p.plano_key === role)?.nome) || ROLE_EXTRA[role] || role || 'Explorador';
@@ -1968,7 +1974,7 @@ ${hash ? `<h2>Verificação de integridade</h2><div class="kv muted">${esc(hashL
                           {editingId === u.id ? (
                             <div style={{ display: 'flex', gap: 6 }}>
                               <select style={{ ...S.input, width: 'auto', padding: '6px 8px' }} value={newRole} onChange={e => setNewRole(e.target.value)}>
-                                {ROLES_DISPONIVEIS.map(r => <option key={r} value={r}>{r}</option>)}
+                                {ROLES_DISPONIVEIS.map(r => <option key={r} value={r}>{ROTULO_ROLE_SELETOR[r] || r}</option>)}
                               </select>
                               <button style={S.btn('primary')} onClick={() => saveRole(u.id)}>Salvar</button>
                               <button style={S.btn('outline')} onClick={() => setEditingId(null)}>✕</button>

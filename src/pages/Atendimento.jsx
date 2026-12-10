@@ -10,6 +10,8 @@ import { useIsMobile } from '../utils/useIsMobile';
 import { useLocation } from 'react-router-dom';
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
 import { semMarkdown } from '../utils/semMarkdown';
+import LinksVendaAtendimento from '../components/LinksVendaAtendimento';
+import { useManifestoAtendimento, ehAppInstalado } from '../utils/manifestoAtendimento';
 
 const STATUS_CFG = {
   // 18/08: NÓS começarmos a conversa não abre chamado. Dois criadores caem aqui — a saudação
@@ -73,6 +75,9 @@ export default function Atendimento() {
   // clientes por aqui" com 7 chamados abertos no banco. Personificar um cliente serve para VER o
   // app como ele; não pode tirar o atendente da própria fila.
   const papelAtendimento = (role === 'admin' && roleSimulado) ? roleSimulado : role;
+  // PWA próprio da tela (10/12, dono: "entrar direto, como o WhatsApp"): enquanto esta tela está
+  // aberta, o manifesto da página é o do app "BidPro Atendimento" (start_url = /#/atendimento).
+  useManifestoAtendimento();
   // `?? []` AQUI INVERTIA O ADMIN (17/08). Nesta tabela `null` é um VALOR com significado —
   // "vê todos" — e `[]` significa o oposto, "não atende clientes". Como `??` considera `null`
   // nulo, `ESCOPO_PAPEL.admin` (null) virava `[]`: o admin era convertido no contrário do que
@@ -354,6 +359,12 @@ export default function Atendimento() {
           {/* Título */}
           <div style={{ padding: '14px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontWeight: 800, fontSize: 15, color: '#111111' }}>Fila de Atendimento</span>
+            {!ehAppInstalado() && (
+              <button onClick={() => window.dispatchEvent(new Event('tsn:pwa-install'))} title="Instalar esta tela como aplicativo (abre direto na fila, como o WhatsApp)"
+                style={{ marginLeft: 'auto', marginRight: 6, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 8, padding: '3px 8px', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>
+                📲 Instalar app
+              </button>
+            )}
             <button onClick={carregarChamados} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4, display: 'flex' }} title="Atualizar">
               <RefreshCw size={14} />
             </button>
@@ -635,6 +646,8 @@ export default function Atendimento() {
                   📸 <strong>Direct do Instagram.</strong> Sua resposta sai pelo direct. A Meta só deixa responder até <strong>24 h</strong> depois da última mensagem da pessoa — passou disso, responda pelo app do Instagram. Por enquanto só texto.
                 </div>
               )}
+              <LinksVendaAtendimento compacto canal={chamadoAtivo.canal || 'chat'}
+                onInserir={(url) => setTexto((t) => (t.trim() ? `${t.replace(/\s+$/, '')} ${url}` : url))} />
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
                 <button onClick={() => fileRef.current?.click()} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 8, borderRadius: 8 }}>
                   <Paperclip size={16} />
