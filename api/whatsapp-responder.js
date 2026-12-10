@@ -11,6 +11,10 @@
  *
  * QUANDO NÃO RESPONDE (e grava o PORQUÊ em `resposta_erro`, nunca some calado):
  *  - `WA_BOT_ATIVO` ≠ '1'      → dormente: não reivindica nada, só conta a fila;
+ *    EXCETO o MODO TESTE (10/12, dono: "já ir treinando meu robô"): `WA_BOT_TESTE` = lista de
+ *    telefones (só dígitos, separados por vírgula, definida no painel da Vercel — telefone é dado
+ *    pessoal e o repo é público). Com o bot desligado e a lista preenchida, a IA responde SÓ a
+ *    esses números; a mensagem de qualquer outro fica 'pendente', intocada, como no dormente.
  *  - humano assumiu (`ia_pausada_ate` no futuro: escalou, ou a equipe respondeu pelo app);
  *  - fora da janela de 24 h da última mensagem da pessoa (a Meta só aceita modelo aprovado).
  *
@@ -19,7 +23,7 @@
  * última mensagem — ele responde pelo app WhatsApp Business (coexistência) e o echo mantém a
  * pausa viva.
  *
- * ENVS (nomes, nunca valores): WA_BOT_ATIVO, WA_TOKEN (token permanente de usuário do sistema),
+ * ENVS (nomes, nunca valores): WA_BOT_ATIVO, WA_BOT_TESTE, WA_TOKEN (token permanente de usuário do sistema),
  * WA_PHONE_NUMBER_ID, CLAUDE_KEY, CRON_SECRET, ADMIN_ALERT_EMAIL (opcional).
  */
 export const config = { runtime: 'nodejs', maxDuration: 60 };
@@ -289,6 +293,11 @@ async function atender(tel, pendentes) {
   return 'respondida';
 }
 
+// Modo teste: lista fechada de telefones (só dígitos). Vazia = sem modo teste.
+export function numerosTeste(env = process.env.WA_BOT_TESTE) {
+  return String(env || '').split(',').map((t) => t.replace(/\D/g, '')).filter((t) => t.length >= 10);
+}
+
 export default async function handler(req, res) {
   if (await pedidoRepetido(req, 'whatsapp-responder')) { res.status(409).json(CORPO_REPETIDO); return; } // comando repetido pela rede/navegador (30/10)
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'não autorizado' }); return; }
@@ -296,15 +305,19 @@ export default async function handler(req, res) {
 
   // Reivindicada e abandonada (a função morreu no meio): volta para a fila. 15 min é muito
   // acima do orçamento de uma rodada (45 s), então não pega trabalho de outra em andamento.
-  if (process.env.WA_BOT_ATIVO === '1') {
-    await sb('PATCH', `wa_mensagens?resposta_status=eq.processando&criado_em=lt.${new Date(Date.now() - 15 * 60000).toISOString()}`,
+  const ativo = process.env.WA_BOT_ATIVO === '1';
+  const teste = ativo ? [] : numerosTeste();
+  // Em modo teste, tudo (devolver abandonadas e ler a fila) fica restrito aos números da lista.
+  const soTeste = teste.length ? `&telefone=in.(${teste.join(',')})` : '';
+  if (ativo || teste.length) {
+    await sb('PATCH', `wa_mensagens?resposta_status=eq.processando&criado_em=lt.${new Date(Date.now() - 15 * 60000).toISOString()}${soTeste}`,
       { resposta_status: 'pendente' }, 'return=minimal').catch((e) => console.warn('[wa-resp] não devolvi as abandonadas:', e?.message || e));
   }
-  const fila = await sb('GET', 'wa_mensagens?resposta_status=eq.pendente&select=id,telefone,texto,criado_em&order=criado_em.asc&limit=60')
+  const fila = await sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,telefone,texto,criado_em&order=criado_em.asc&limit=60`)
     .catch((e) => ({ erro: e.message }));
   if (fila?.erro) { res.status(502).json({ ok: false, erro: fila.erro }); return; }
 
-  if (process.env.WA_BOT_ATIVO !== '1') { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length }); return; }
+  if (!ativo && !teste.length) { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length }); return; }
   // Basta UM canal pronto (29/11): com QR e oficial juntos, faltar a credencial de um não para o outro.
   const faltam = [...(canaisProntos().length ? [] : faltaParaEnviar()), ...(process.env.CLAUDE_KEY ? [] : ['CLAUDE_KEY'])];
   // Ligado sem credencial NÃO é "nada a fazer": é falha de configuração, e tem de aparecer.
@@ -320,5 +333,5 @@ export default async function handler(req, res) {
     resultado[r] = (resultado[r] || 0) + 1;
   }
   console.log('[wa-resp]', JSON.stringify(resultado));
-  res.status(200).json({ ok: true, conversas: porTel.size, ...resultado });
+  res.status(200).json({ ok: true, ...(teste.length ? { modo: 'teste', numeros: teste.length } : {}), conversas: porTel.size, ...resultado });
 }
