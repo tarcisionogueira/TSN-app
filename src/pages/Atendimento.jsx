@@ -482,7 +482,7 @@ export default function Atendimento() {
           {/* 10/12 (dono): quem está com cada conversa. Só para quem vê a fila inteira. */}
           {escopo === null && (() => {
             const nomes = new Map();
-            for (const c of chamados) if (c.atendente_id) nomes.set(c.atendente_id, c.atendente_nome || 'Atendente');
+            for (const c of chamados) if (c.atendente_id) nomes.set(c.atendente_id, c.atendente_nome || nomes.get(c.atendente_id) || (c.atendente_id === user?.id ? nomeAtendente : 'Atendente'));
             return (
               <div style={{ padding: '8px 12px', display: 'flex', gap: 6, alignItems: 'center', borderBottom: '1px solid #f1f5f9' }}>
                 <span style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>👤 Atendente</span>
@@ -563,9 +563,9 @@ export default function Atendimento() {
                     <span><User size={10} style={{ verticalAlign: 'middle', marginRight: 3 }} />{c.user_nome || c.user_email?.split('@')[0]}{' · '}{fmtData(c.aberto_em || c.criado_em)}</span>
                   </div>
                   {/* Quem está com a conversa (10/12): "assumiu" = humano conduz; "designado" = a IA conduz até ele assumir. */}
-                  <div style={{ fontSize: 10.5, marginTop: 3, color: c.atendente_nome ? '#334155' : '#b45309', fontWeight: 600 }}>
-                    {c.atendente_nome
-                      ? <>👤 {c.atendente_nome.split(' ')[0]}{c.atendente_id === user?.id ? ' (você)' : ''} · {c.status === 'em_atendimento' ? 'assumiu' : c.status === 'finalizado' ? 'atendeu' : c.canal === 'whatsapp' ? 'designado · IA conduz' : 'designado'}</>
+                  <div style={{ fontSize: 10.5, marginTop: 3, color: c.atendente_id ? '#334155' : '#b45309', fontWeight: 600 }}>
+                    {c.atendente_id
+                      ? <>👤 {(c.atendente_nome || (c.atendente_id === user?.id ? nomeAtendente : 'Atendente')).split(' ')[0]}{c.atendente_id === user?.id ? ' (você)' : ''} · {c.status === 'em_atendimento' ? 'assumiu' : c.status === 'finalizado' ? 'atendeu' : c.canal === 'whatsapp' ? 'designado · IA conduz' : 'designado'}</>
                       : c.canal === 'whatsapp' ? '🤖 só a IA · sem atendente' : 'Sem atendente'}
                   </div>
                 </button>
