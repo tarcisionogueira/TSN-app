@@ -40,6 +40,8 @@ export default function PwaInstall() {
   // O listener abaixo fecha sobre o 1º render: o evento do prompt fica num ref para o gatilho manual.
   const promptRef = useRef(null);
   const [pulso, setPulso] = useState(0); // re-anima o banner a cada clique manual
+  // 10/12: a tela Atendimento pede o app DELA (manifesto próprio); o texto diz qual app vai ser instalado.
+  const [appNome, setAppNome] = useState('');
   // 23/10 — na página inicial de venda o banner só aparece DEPOIS que a pessoa rola (antes cobria a
   // faixa de prova logo no topo, na primeira tela, que é onde a maioria decide).
   const [rolou, setRolou] = useState(false);
@@ -83,7 +85,8 @@ export default function PwaInstall() {
     // 24/10: o 1º clique só abria uma barra pequena no rodapé (quase invisível em 1920px) que pedia
     // um 2º clique, e os seguintes não mudavam nada (PostHog: $dead_click em série). Agora, com o prompt
     // nativo em mãos, abre-o direto (ainda dentro do gesto do clique); sem ele, vai ao passo a passo.
-    const onManual = () => {
+    const onManual = (e) => {
+      setAppNome(e?.detail?.app || '');
       if (ehStandalone()) return;
       const ev = promptRef.current;
       if (ev) {
@@ -160,7 +163,7 @@ export default function PwaInstall() {
         </div>
       ) : (
         <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>
-          <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 6 }}>Adicionar à Tela de Início</div>
+          <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 6 }}>{appNome ? `Instalar o ${appNome}` : 'Adicionar à Tela de Início'}</div>
           <div style={{ opacity: 0.9 }}>
             {ehIOS() ? (
               <>
@@ -176,9 +179,10 @@ export default function PwaInstall() {
               </>
             ) : (
               <>
-                1. Abra o menu do navegador (<b>⋮</b> no Chrome/Edge, no canto superior).<br />
-                2. Escolha <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.<br />
-                3. Confirme. Pronto — o BidPro abre como app, com acesso rápido e notificações.
+                1. Na barra de endereço, à direita, clique no ícone <b>Instalar</b> (um monitor com uma seta).<br />
+                &nbsp;&nbsp;&nbsp;Sem o ícone: menu <b>⋮</b> → <b>Transmitir, salvar e compartilhar</b> → <b>Instalar página como app</b> (no Edge: <b>⋯</b> → <b>Aplicativos</b> → <b>Instalar este site como aplicativo</b>).<br />
+                2. Confirme em <b>Instalar</b>. {appNome ? `O ${appNome} ganha ícone próprio e abre direto nesta tela.` : 'Pronto — o BidPro abre como app, com acesso rápido e notificações.'}<br />
+                &nbsp;&nbsp;&nbsp;No celular Android: menu <b>⋮</b> → <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.
               </>
             )}
           </div>

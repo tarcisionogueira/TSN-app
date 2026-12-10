@@ -389,7 +389,7 @@ export default function Atendimento() {
           <div style={{ padding: '14px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontWeight: 800, fontSize: 15, color: '#111111' }}>Fila de Atendimento</span>
             {!ehAppInstalado() && (
-              <button onClick={() => window.dispatchEvent(new Event('tsn:pwa-install'))} title="Instalar esta tela como aplicativo (abre direto na fila, como o WhatsApp)"
+              <button onClick={() => window.dispatchEvent(new CustomEvent('tsn:pwa-install', { detail: { app: 'BidPro Atendimento' } }))} title="Instalar esta tela como aplicativo (abre direto na fila, como o WhatsApp)"
                 style={{ marginLeft: 'auto', marginRight: 6, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 8, padding: '3px 8px', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>
                 📲 Instalar app
               </button>
