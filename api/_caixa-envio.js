@@ -16,8 +16,9 @@ import { resolverDoc } from './_docs-bidpro.js';
 export const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 export const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
 export const DOMINIO      = 'bidprobrasil.com.br';
-// Espelha public.pode_caixa_email(): admin + analista + consultor (role OU funcao_equipe).
-export const PAPEIS_CAIXA = ['admin', 'analista', 'consultor'];
+// Espelha public.pode_caixa_comunicacao(): admin + analista (role OU funcao_equipe). 10/12 (dono): o
+// atendente de conversa (consultor) não opera e-mail da empresa — saiu daqui e da RLS de email_caixa.
+export const PAPEIS_CAIXA = ['admin', 'analista'];
 export const CAIXAS_ENVIO = ['suporte', 'contato', 'privacidade'];
 const RE_EMAIL = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
 const MAX_TEXTO = 20000;

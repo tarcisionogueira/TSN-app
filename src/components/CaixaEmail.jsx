@@ -50,7 +50,9 @@ function StatusEnvio({ m, completo }) {
     : ['… Enviado · aguardando confirmação de entrega', '#94a3b8', ''];
   return <span title={dica} style={{ fontSize: completo ? 12.5 : 11, fontWeight: 700, color: cor }}>{txt}</span>;
 }
-const ORIGENS = [['todas', 'Todas'], ['minha', 'Minha caixa'], ['comunicacao', 'Comunicação']];
+const ORIGENS_BASE = [['todas', 'Todas'], ['minha', 'Minha caixa'], ['comunicacao', 'Comunicação']];
+// 10/12 (dono): o dono do sistema audita a caixa pessoal de cada atendente (RLS: admin lê todas).
+const ORIGEM_EQUIPE = ['equipe', 'Caixas da equipe'];
 const RE_EMAIL = /([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
 // Texto plano com endereço de e-mail clicável → abre o "Escrever" daqui (24/09), não o app do aparelho.
 function TextoComEmails({ texto, onEscrever }) {
@@ -137,11 +139,11 @@ function Avatar({ nome, email, nossa, tamanho = 32 }) {
 // qual caixa a conversa veio (quando a lista mistura "Minha caixa" e "Comunicação").
 const COR_EXT = { pdf: '#dc2626', doc: '#2563eb', docx: '#2563eb', xls: '#16a34a', xlsx: '#16a34a', csv: '#16a34a', jpg: '#9333ea', jpeg: '#9333ea', png: '#9333ea', gif: '#9333ea', webp: '#9333ea', zip: '#b45309', rar: '#b45309' };
 const etiqueta = (cor, fundo) => ({ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 8px', borderRadius: 999, fontSize: 10.5, fontWeight: 700, color: cor, background: fundo, whiteSpace: 'nowrap' });
-function EtiquetasLinha({ msgs, m, mostrarCaixa, onAnexo }) {
+function EtiquetasLinha({ msgs, m, mostrarCaixa, onAnexo, meuId, donos }) {
   const anexos = msgs.flatMap(x => (x.anexos || []).map((a, i) => ({ x, a, i }))).filter(({ a }) => a && !a.inline && a.enviado !== false);
   const chamado = msgs.some(x => x.chamado_id);
   const caso = msgs.some(x => x.caso_id);
-  const caixa = mostrarCaixa ? (m.dono ? { t: 'Minha caixa', cor: '#0D63DB', fundo: '#eff6ff' } : m.caixa ? { t: `${String(m.caixa).split('@')[0]}@`, cor: '#15803d', fundo: '#f0fdf4' } : null) : null;
+  const caixa = mostrarCaixa ? (m.dono ? (m.dono === meuId ? { t: 'Minha caixa', cor: '#0D63DB', fundo: '#eff6ff' } : { t: `caixa ${String(donos?.[m.dono] || 'de atendente').split('@')[0]}`, cor: '#7c3aed', fundo: '#f5f3ff' }) : m.caixa ? { t: `${String(m.caixa).split('@')[0]}@`, cor: '#15803d', fundo: '#f0fdf4' } : null) : null;
   if (!anexos.length && !chamado && !caso && !caixa) return null;
   return (
     <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
@@ -337,7 +339,9 @@ function textoSoDeLinks(t) {
   return links > 400 && links > resto;
 }
 
-export default function CaixaEmail({ soPessoal = false }) {
+export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
+  const ORIGENS = ehDono ? [...ORIGENS_BASE, ORIGEM_EQUIPE] : ORIGENS_BASE;
+  const [donos, setDonos] = useState({}); // user_id -> endereço (só o dono carrega: é quem lê as outras caixas)
   const [pasta, setPasta] = useState('entrada');
   const [lista, setLista] = useState([]);
   const [naoLidos, setNaoLidos] = useState({});
@@ -452,6 +456,17 @@ export default function CaixaEmail({ soPessoal = false }) {
       .then(({ data, error }) => { if (vivo) { if (error) setErro(`Não consegui ler seu endereço da equipe: ${error.message}`); setMeuEndereco(data?.endereco || null); } });
     return () => { vivo = false; };
   }, [user?.id]);
+  useEffect(() => {
+    if (!ehDono) return;
+    let vivo = true;
+    supabase.from('equipe_email').select('user_id, endereco') // padrao-ok: só rótulo das caixas da equipe; sem ele a etiqueta diz "de atendente"
+      .then(({ data, error }) => {
+        if (!vivo) return;
+        if (error) { console.warn('[caixa] endereços da equipe:', error.message); return; }
+        setDonos(Object.fromEntries((data || []).map((x) => [x.user_id, x.endereco])));
+      });
+    return () => { vivo = false; };
+  }, [ehDono]);
   const dePadrao = meuEndereco ? 'pessoal' : 'suporte';
 
   // Contagem da pasta Agendados (os meus): quantos esperam e quantos FALHARAM — falha aparece em
@@ -488,8 +503,10 @@ export default function CaixaEmail({ soPessoal = false }) {
     const meu = ++seqLista.current;
     let q = supabase.from('email_caixa').select(COLS_LISTA, { count: 'exact' });
     q = pasta === 'triagem' ? q.in('roteamento_status', ['triagem', 'erro']) : q.eq('pasta', pasta);
-    if (origem === 'minha') q = q.not('dono', 'is', null);
+    // "Minha caixa" é a do usuário logado: com o dono lendo todas (10/12), `dono não nulo` misturaria as dos atendentes.
+    if (origem === 'minha') q = q.eq('dono', user?.id || '00000000-0000-0000-0000-000000000000');
     else if (origem === 'comunicacao') q = q.is('dono', null);
+    else if (origem === 'equipe') q = q.not('dono', 'is', null).neq('dono', user?.id || '00000000-0000-0000-0000-000000000000');
     const termo = termoBusca(buscaAplicada);
     // `destinatarios_texto` = para + cc em texto (coluna gerada, migração email_caixa_busca_destinatarios.sql):
     // `para` é array e o PostgREST não acha trecho dentro de array.
@@ -507,7 +524,7 @@ export default function CaixaEmail({ soPessoal = false }) {
     }
     setCarregando(false);
     contarAgendados();
-  }, [pasta, origem, buscaAplicada, pagina, contarAgendados, meuEndereco]);
+  }, [pasta, origem, buscaAplicada, pagina, contarAgendados, meuEndereco, user?.id]);
   // Trocar pasta, origem ou busca volta para a 1ª página.
   useEffect(() => { setPagina(0); }, [pasta, origem, buscaAplicada]);
   // A busca vai ao banco 350 ms depois da última tecla, não a cada letra.
@@ -1200,7 +1217,7 @@ export default function CaixaEmail({ soPessoal = false }) {
             <button key={k} onClick={() => setOrigem(k)} aria-pressed={origem === k}
               style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '6px 12px 6px 16px', border: 'none', borderRadius: 999, cursor: 'pointer', textAlign: 'left',
                 background: origem === k ? '#f1f5f9' : 'none', color: '#334155', fontSize: 12.5, fontWeight: origem === k ? 700 : 500 }}>
-              <span style={{ width: 8, height: 8, borderRadius: 999, background: k === 'minha' ? '#0D63DB' : k === 'comunicacao' ? '#16a34a' : '#94a3b8' }} /> {l}
+              <span style={{ width: 8, height: 8, borderRadius: 999, background: k === 'minha' ? '#0D63DB' : k === 'comunicacao' ? '#16a34a' : k === 'equipe' ? '#7c3aed' : '#94a3b8' }} /> {l}
             </button>
           ))}
         </nav>
@@ -1354,7 +1371,7 @@ export default function CaixaEmail({ soPessoal = false }) {
               <div style={{ fontSize: 11.5, color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {m.spam_motivo ? <span style={{ color: '#dc2626' }}>{m.spam_motivo}</span> : m.direcao === 'saida' ? <StatusEnvio m={m} /> : separarCitacao(m.texto).principal.slice(0, 90)}
               </div>
-              <EtiquetasLinha msgs={msgs} m={m} mostrarCaixa={origem === 'todas' && !soPessoal} onAnexo={(x, a, i) => baixarAnexo(x, a, i)} />
+              <EtiquetasLinha msgs={msgs} m={m} mostrarCaixa={(origem === 'todas' || origem === 'equipe') && !soPessoal} meuId={user?.id} donos={donos} onAnexo={(x, a, i) => baixarAnexo(x, a, i)} />
               </div>
             </div>
           );

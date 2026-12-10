@@ -29,4 +29,11 @@ const ev = textoEventosParaIa({ eventos: [{ slug: 'leilao-ao-vivo', titulo: 'Aul
   lancamentos: [{ titulo: 'Curso X', quando: 'abre 15/12', oferta: 'bônus de abertura', fecha_em: '2026-12-20T03:00:00Z', link: 'https://evil.com/x' }, { titulo: 'Fechado', fecha_em: '2026-12-01T00:00:00Z' }] }, agora);
 assert.ok(ev.includes('/aula/leilao-ao-vivo?') && ev.includes('Curso X') && ev.includes('bônus de abertura'));
 assert.ok(!ev.includes('evil.com') && !ev.includes('Fechado'), 'link de fora e lançamento vencido não entram');
+const lv = textoEventosParaIa({ lancamentos: [
+  { titulo: 'Rascunho', ativo: false, data: '2026-12-20T23:00:00Z' },
+  { titulo: 'Passou', data: '2026-12-01T23:00:00Z' },
+  { titulo: 'Lançamento Jan', data: '2026-12-15T23:00:00Z', oferta: '30% no anual', fecha_em: '2026-12-18T03:00:00Z', link: 'https://bidprobrasil.com.br/#/planos' },
+] }, agora);
+assert.ok(!lv.includes('Rascunho') && !lv.includes('Passou'), 'rascunho e lançamento passado sem condição não entram');
+assert.ok(lv.includes('Lançamento Jan') && lv.includes('horário de Brasília') && lv.includes('30% no anual') && lv.includes('bidprobrasil.com.br/#/planos'));
 console.log('ok — acervo: pedido, link filtrado, texto para a IA, falha ≠ zero; eventos: recorrência, vencidos, link só nosso');

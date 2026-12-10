@@ -14,8 +14,29 @@ const CAT = {
 const nomeBonito = (n) => n.replace(/^(abre|lanc|evt)_/, '').replace(/_/g, ' ');
 const preencher = (t, v) => String(t || '').replace(/\{\{(\d+)\}\}/g, (_, n) => v[Number(n) - 1] || `[${n}]`);
 
-export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onFechar }) {
+// Públicos do envio em lote (mesmas chaves de PUBLICOS em api/atendimento-modelos.js).
+const PUBLICOS = [
+  ['base', 'Todos os cadastrados com WhatsApp'],
+  ['pagantes', 'Clientes pagantes'],
+  ['homio', 'Leads da Homio (página de lançamento)'],
+  ['whatsapp', 'Quem já conversou no WhatsApp oficial'],
+];
+const PRECO = { UTILITY: 0.04, MARKETING: 0.35 };
+const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onFechar, ehDono = false }) {
   const novo = !chamadoId;
+  // Nova conversa (10/12, dono): para UMA pessoa (busca no cadastro, nos leads da Homio e em quem já
+  // falou no WhatsApp, ou número digitado) ou para um PÚBLICO inteiro (só o dono) — este vira um lote
+  // que o servidor envia aos poucos, em horário comercial.
+  const [destino, setDestino] = useState('pessoa');
+  const emLote = novo && destino === 'publico';
+  const [termo, setTermo] = useState('');
+  const [achados, setAchados] = useState({ estado: 'ocioso', lista: [], erro: '' });
+  const [contatoOptout, setContatoOptout] = useState(false);
+  const [publico, setPublico] = useState('homio');
+  const [campanha, setCampanha] = useState('');
+  const [previa, setPrevia] = useState({ estado: 'ocioso' });
   const [carga, setCarga] = useState({ estado: 'carregando', modelos: [], janela: null, erro: '' });
   const [busca, setBusca] = useState('');
   const [sel, setSel] = useState(null);
@@ -42,14 +63,55 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
     return () => { vivo = false; };
   }, [chamadoId]);
 
+  useEffect(() => {
+    if (!novo || destino !== 'pessoa') return undefined;
+    const t = termo.trim();
+    if (t.length < 3) { setAchados({ estado: 'ocioso', lista: [], erro: '' }); return undefined; }
+    let vivo = true;
+    const h = setTimeout(async () => {
+      setAchados((a) => ({ ...a, estado: 'buscando' }));
+      try {
+        const r = await apiCall(`/api/atendimento-modelos?buscar=${encodeURIComponent(t)}`);
+        const j = await r.json().catch(() => null);
+        if (!vivo) return;
+        if (!r.ok || !j) setAchados({ estado: 'erro', lista: [], erro: j?.error || `HTTP ${r.status}` });
+        else setAchados({ estado: 'ok', lista: j.contatos || [], erro: '' });
+      } catch (e) { if (vivo) setAchados({ estado: 'erro', lista: [], erro: e?.message || 'falha de rede' }); }
+    }, 350);
+    return () => { vivo = false; clearTimeout(h); };
+  }, [termo, novo, destino]);
+
+  useEffect(() => {
+    if (!emLote) return undefined;
+    let vivo = true;
+    setPrevia({ estado: 'carregando' });
+    (async () => {
+      try {
+        const q = new URLSearchParams({ publico, modelo: sel?.nome || '' });
+        if (publico === 'homio' && campanha) q.set('campanha', campanha);
+        const r = await apiCall(`/api/atendimento-modelos?${q}`);
+        const j = await r.json().catch(() => null);
+        if (!vivo) return;
+        if (!r.ok || !j) setPrevia({ estado: 'erro', erro: j?.error || `HTTP ${r.status}` });
+        else setPrevia({ estado: 'ok', ...j });
+      } catch (e) { if (vivo) setPrevia({ estado: 'erro', erro: e?.message || 'falha de rede' }); }
+    })();
+    return () => { vivo = false; };
+  }, [emLote, publico, campanha, sel?.nome]);
+
+  function escolherContato(c) {
+    setTelefone(c.telefone); setNome(c.nome || ''); setContatoOptout(!!c.optout);
+    setTermo(''); setAchados({ estado: 'ocioso', lista: [], erro: '' });
+  }
+
   const lista = useMemo(() => {
     // Busca pelo título, pelo texto inteiro, pelos campos e pelos botões do modelo.
-    return carga.modelos.filter((m) => casaBusca(`${nomeBonito(m.nome)} ${m.nome} ${m.corpo} ${m.rotulos.join(' ')} ${m.botoes.join(' ')} ${(CAT[m.categoria] || CAT.MARKETING).label}`, busca));
-  }, [carga.modelos, busca]);
+    return carga.modelos.filter((m) => !(emLote && /^abre_/.test(m.nome))).filter((m) => casaBusca(`${nomeBonito(m.nome)} ${m.nome} ${m.corpo} ${m.rotulos.join(' ')} ${m.botoes.join(' ')} ${(CAT[m.categoria] || CAT.MARKETING).label}`, busca));
+  }, [carga.modelos, busca, emLote]);
 
   function escolher(m) {
     setSel(m); setMsg(null);
-    const primeiro = String((novo ? nome : contatoNome) || '').trim().split(/\s+/)[0] || '';
+    const primeiro = emLote ? 'Investidor' : (String((novo ? nome : contatoNome) || '').trim().split(/\s+/)[0] || '');
     setVars(Array.from({ length: m.variaveis }, (_, i) => (i === 0 && /nome/i.test(m.rotulos[0] || '') ? primeiro : '')));
     setBotaoUrl(m.botao_url?.exemplo || '');
   }
@@ -57,7 +119,9 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
   async function enviar() {
     if (!sel || enviando) return;
     if (vars.some((v) => !String(v).trim())) { setMsg({ erro: true, t: 'Preencha todos os campos.' }); return; }
+    if (emLote) { await enviarLote(); return; }
     if (novo && String(telefone).replace(/\D/g, '').length < 10) { setMsg({ erro: true, t: 'Informe o número com DDD.' }); return; }
+    if (novo && contatoOptout) { setMsg({ erro: true, t: 'Esta pessoa pediu para não receber mensagens. Não envie.' }); return; }
     setEnviando(true); setMsg(null);
     try {
       const r = await apiCall('/api/atendimento-modelos', {
@@ -70,6 +134,29 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
       onEnviado?.(j);
     } catch (e) {
       setMsg({ erro: true, t: e?.message || 'Falha de rede — nada foi enviado.' });
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function enviarLote() {
+    const aptos = previa.estado === 'ok' ? previa.aptos : null;
+    if (!aptos) { setMsg({ erro: true, t: previa.estado === 'ok' ? 'Ninguém para receber neste público agora (todos já receberam há pouco ou pediram para sair).' : 'Espere a contagem do público.' }); return; }
+    const custo = aptos * (PRECO[sel.categoria] ?? PRECO.MARKETING);
+    const rotulo = PUBLICOS.find(([k]) => k === publico)?.[1] || publico;
+    if (!window.confirm(`Enviar o modelo "${nomeBonito(sel.nome)}" para ${aptos} pessoa(s)?\n\nPúblico: ${rotulo}${campanha ? ` · ${campanha}` : ''}\nCusto estimado na Meta: ~${brl(custo)}\n\nSai aos poucos, só seg–sáb das 9h às 20h. Dá para cancelar no painel.`)) return;
+    setEnviando(true); setMsg(null);
+    try {
+      const r = await apiCall('/api/atendimento-modelos', {
+        method: 'POST',
+        body: JSON.stringify({ nome: sel.nome, variaveis: vars, botao_url: botaoUrl || undefined, lote: { publico, campanha: publico === 'homio' ? (campanha || null) : null } }),
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j?.ok) { setMsg({ erro: true, t: j?.error || `Falhou (HTTP ${r.status})` }); return; }
+      const l = j.lote || {};
+      setMsg({ erro: false, t: `Lote #${l.id} criado: ${l.total} na fila${l.pulados_recentes ? ` (${l.pulados_recentes} fora, já receberam há pouco)` : ''}. Sai aos poucos em horário comercial — acompanhe no 📊 Painel.` });
+    } catch (e) {
+      setMsg({ erro: true, t: e?.message || 'Falha de rede — nada foi criado.' });
     } finally {
       setEnviando(false);
     }
@@ -95,9 +182,64 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
       )}
 
       {novo && (
-        <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
-          <input style={{ ...input, flex: '1 1 140px' }} placeholder="WhatsApp com DDD (71 99999-9999)" value={telefone} onChange={(e) => setTelefone(e.target.value)} inputMode="tel" />
-          <input style={{ ...input, flex: '1 1 140px' }} placeholder="Nome do contato" value={nome} onChange={(e) => setNome(e.target.value)} />
+        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+          {[['pessoa', '👤 Uma pessoa'], ...(ehDono ? [['publico', '👥 Um público']] : [])].map(([k, l]) => (
+            <button key={k} type="button" onClick={() => { setDestino(k); setMsg(null); setSel(null); }}
+              style={{ flex: 1, padding: '6px 8px', borderRadius: 8, border: '1px solid ' + (destino === k ? '#075e54' : '#e2e8f0'), background: destino === k ? '#ecfdf5' : 'white', color: destino === k ? '#065f46' : '#334155', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{l}</button>
+          ))}
+        </div>
+      )}
+
+      {novo && destino === 'pessoa' && (
+        <div style={{ marginBottom: 8 }}>
+          <input style={{ ...input, marginBottom: 4 }} placeholder="🔍 Buscar contato: nome, e-mail ou telefone (cadastro, Homio, WhatsApp)" value={termo} onChange={(e) => setTermo(e.target.value)} />
+          {achados.estado === 'buscando' && <div style={{ fontSize: 11.5, color: '#64748b' }}>Buscando…</div>}
+          {achados.estado === 'erro' && <div style={{ fontSize: 11.5, color: '#b91c1c' }}>⚠️ Busca falhou: {achados.erro}</div>}
+          {achados.estado === 'ok' && !achados.lista.length && <div style={{ fontSize: 11.5, color: '#92400e' }}>Ninguém com “{termo.trim()}”. Digite o número abaixo.</div>}
+          {achados.lista.length > 0 && (
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, maxHeight: 200, overflowY: 'auto', marginBottom: 4 }}>
+              {achados.lista.map((c) => (
+                <button key={c.telefone} type="button" onClick={() => escolherContato(c)}
+                  style={{ display: 'flex', width: '100%', gap: 8, alignItems: 'center', padding: '6px 9px', border: 'none', borderBottom: '1px solid #f1f5f9', background: 'white', cursor: 'pointer', textAlign: 'left', fontSize: 12 }}>
+                  <span style={{ fontWeight: 700, color: '#111' }}>{c.nome || 'Sem nome'}</span>
+                  <span style={{ color: '#64748b' }}>+{c.telefone}</span>
+                  <span style={{ marginLeft: 'auto', fontSize: 10, fontWeight: 800, color: c.origem?.startsWith('homio') ? '#9a3412' : c.origem === 'whatsapp' ? '#065f46' : '#1e40af' }}>
+                    {c.optout ? '⛔ saiu' : c.origem?.startsWith('homio') ? `Homio · ${c.origem.slice(6)}` : c.origem === 'whatsapp' ? 'WhatsApp' : `cadastro · ${String(c.origem || '').slice(9)}`}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <input style={{ ...input, flex: '1 1 140px' }} placeholder="WhatsApp com DDD (71 99999-9999)" value={telefone} onChange={(e) => { setTelefone(e.target.value); setContatoOptout(false); }} inputMode="tel" />
+            <input style={{ ...input, flex: '1 1 140px' }} placeholder="Nome do contato" value={nome} onChange={(e) => setNome(e.target.value)} />
+          </div>
+          {contatoOptout && <div style={{ fontSize: 11.5, color: '#991b1b', marginTop: 4 }}>⛔ Esta pessoa pediu para não receber mensagens. Não envie.</div>}
+        </div>
+      )}
+
+      {emLote && (
+        <div style={{ marginBottom: 8, display: 'grid', gap: 6 }}>
+          <select style={input} value={publico} onChange={(e) => { setPublico(e.target.value); setCampanha(''); }}>
+            {PUBLICOS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          {publico === 'homio' && (
+            <select style={input} value={campanha} onChange={(e) => setCampanha(e.target.value)}>
+              <option value="">Todas as campanhas da Homio</option>
+              {(previa.campanhas_homio || []).map((c) => <option key={c.campanha} value={c.campanha}>{c.campanha} ({c.n})</option>)}
+            </select>
+          )}
+          <div style={{ fontSize: 11.5, padding: '6px 9px', borderRadius: 8, background: '#f8fafc', color: '#334155' }}>
+            {previa.estado === 'carregando' && 'Contando o público…'}
+            {previa.estado === 'erro' && <span style={{ color: '#b91c1c' }}>⚠️ Não consegui contar: {previa.erro}</span>}
+            {previa.estado === 'ok' && (
+              <>
+                <b>{previa.publico}</b> no público (sem quem pediu para sair e sem a equipe)
+                {sel ? <> · <b>{previa.aptos}</b> recebem este modelo{previa.publico > previa.aptos ? ` (${previa.publico - previa.aptos} já receberam há pouco)` : ''} · custo estimado ~<b>{brl(previa.aptos * (PRECO[sel.categoria] ?? PRECO.MARKETING))}</b></> : ' · escolha o modelo para ver o custo'}
+              </>
+            )}
+          </div>
+          <div style={{ fontSize: 11, color: '#64748b' }}>O nome no modelo é trocado pelo de cada pessoa. Modelos “abre_” ficam fora (falam de uma ação que só quem a fez reconhece).</div>
         </div>
       )}
 
@@ -153,9 +295,9 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
             {preencher(sel.corpo, vars)}
             {sel.botoes.length > 0 && <div style={{ marginTop: 6, display: 'flex', gap: 5, flexWrap: 'wrap' }}>{sel.botoes.map((b) => <span key={b} style={{ fontSize: 11, background: 'white', borderRadius: 7, padding: '2px 8px', color: '#0a7cff' }}>{b}</span>)}</div>}
           </div>
-          <button type="button" onClick={enviar} disabled={enviando || j?.optout}
+          <button type="button" onClick={enviar} disabled={enviando || j?.optout || (novo && !emLote && contatoOptout)}
             style={{ width: '100%', background: '#075e54', color: 'white', border: 'none', borderRadius: 9, padding: '9px 12px', fontWeight: 800, cursor: 'pointer', opacity: enviando || j?.optout ? 0.6 : 1 }}>
-            {enviando ? 'Enviando…' : 'Enviar pelo WhatsApp'}
+            {enviando ? 'Enviando…' : emLote ? `Criar lote${previa.estado === 'ok' ? ` para ${previa.aptos}` : ''}` : 'Enviar pelo WhatsApp'}
           </button>
         </div>
       )}

@@ -6,6 +6,7 @@ import { apiCall } from '../utils/apiCall';
 import ConviteParceiro from '../components/ConviteParceiro';
 import EmailHtml from '../components/EmailHtml';
 import CaixaEmail from '../components/CaixaEmail';
+import PainelAbordagens from '../components/PainelAbordagens';
 import { useIsMobile } from '../utils/useIsMobile';
 import { useLocation } from 'react-router-dom';
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
@@ -104,6 +105,18 @@ export default function Atendimento() {
   // undefined = carregando (não decide nada ainda); null = sem capacidade.
   const [vendedorTipo, setVendedorTipo] = useState(undefined);
   const papelEquipe = Object.prototype.hasOwnProperty.call(ESCOPO_PAPEL, papelAtendimento);
+  const [temEnderecoEquipe, setTemEnderecoEquipe] = useState(undefined);
+  useEffect(() => {
+    if (!user?.id || !papelEquipe) { setTemEnderecoEquipe(false); return; }
+    let vivo = true;
+    supabase.from('equipe_email').select('endereco').eq('user_id', user.id).maybeSingle() // padrao-ok: endereço do ATENDENTE logado; erro = aba escondida e motivo no console
+      .then(({ data, error }) => {
+        if (!vivo) return;
+        if (error) console.warn('[atendimento] endereço da equipe:', error.message);
+        setTemEnderecoEquipe(!error && !!data?.endereco);
+      });
+    return () => { vivo = false; };
+  }, [user?.id, papelEquipe]);
   useEffect(() => {
     if (!user) { setVendedorTipo(null); return; }
     if (papelEquipe) { setVendedorTipo(null); return; }  // equipe não precisa da sonda
@@ -141,7 +154,8 @@ export default function Atendimento() {
   const [perfilWa, setPerfilWa] = useState(null);
   const [texto, setTexto] = useState('');
   const [atalho, setAtalho] = useState(null); // aba de atalhos aberta na conversa: 'links' | 'modelos' | null
-  const [novaConversa, setNovaConversa] = useState(false);    // abrir conversa nova por modelo
+  const [novaConversa, setNovaConversa] = useState(false);
+  const [painelAberto, setPainelAberto] = useState(false);    // abrir conversa nova por modelo
   const [anexos, setAnexos] = useState([]);
   const [enviando, setEnviando] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -369,7 +383,10 @@ export default function Atendimento() {
   // Advogado vê só a PRÓPRIA caixa pessoal (RLS) e envia só por ela — a de comunicação é da equipe.
   // 10/12 (dono): o ATENDENTE (role consultor) é só operador de conversa (WhatsApp/chat/Instagram) —
   // não opera a caixa de e-mail da empresa.
-  const podeCaixa = papelEquipe && papelAtendimento !== 'consultor';
+  // 10/12 (dono): a aba só aparece para quem TEM endereço da equipe (equipe_email). O dono (admin) sempre vê
+  // — é quem audita as caixas de todos. undefined = ainda lendo (aba escondida até saber).
+  const ehDonoSistema = papelAtendimento === 'admin';
+  const podeCaixa = papelEquipe && papelAtendimento !== 'consultor' && (papelAtendimento === 'admin' || !!temEnderecoEquipe);
   const seletorModo = podeCaixa && (
     // Tamanho FIXO e igual nos dois (24/09, pedido do dono): antes a grade da página esticava
     // um deles até a altura da tela no modo e-mail.
@@ -387,7 +404,7 @@ export default function Atendimento() {
     return (
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: estreito ? '16px 12px' : '24px 20px', minHeight: 'calc(100vh - 140px)', display: 'grid', gap: 16, alignContent: 'start' }}>
         {seletorModo}
-        <CaixaEmail soPessoal={papelAtendimento === 'advogado'} />
+        <CaixaEmail soPessoal={papelAtendimento === 'advogado'} ehDono={papelAtendimento === 'admin'} />
       </div>
     );
   }
@@ -395,7 +412,19 @@ export default function Atendimento() {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: estreito ? 'minmax(0, 1fr)' : '310px minmax(0, 1fr)', gap: estreito ? 14 : 20, maxWidth: 1200, margin: '0 auto', padding: estreito ? '16px 12px' : '24px 20px', minHeight: 'calc(100vh - 140px)', alignItems: 'start', alignContent: 'start' }}>
 
-      {seletorModo && <div style={{ gridColumn: '1 / -1' }}>{seletorModo}</div>}
+      {(seletorModo || ehDonoSistema) && (
+        <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {seletorModo}
+          {/* Painel de abordagens (10/12, dono): só o dono do sistema — é auditoria da equipe. */}
+          {ehDonoSistema && (
+            <button type="button" onClick={() => setPainelAberto((v) => !v)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 40, padding: '0 14px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 800, cursor: 'pointer', background: painelAberto ? '#111111' : 'white', color: painelAberto ? 'white' : '#334155' }}>
+              📊 Painel de abordagens
+            </button>
+          )}
+        </div>
+      )}
+      {ehDonoSistema && painelAberto && <div style={{ gridColumn: '1 / -1' }}><PainelAbordagens onFechar={() => setPainelAberto(false)} /></div>}
 
       {/* Programa de Parceiros — opt-in da equipe (vira parceiro / pega o link de venda) */}
       <div style={{ gridColumn: '1 / -1' }}><ConviteParceiro maxWidth={1160} style={{ margin: 0 }} /></div>
@@ -428,7 +457,7 @@ export default function Atendimento() {
           {/* Nova conversa por modelo (WhatsApp oficial) — 10/12 */}
           <div style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>
             {novaConversa ? (
-              <ModelosWhatsapp onFechar={() => setNovaConversa(false)}
+              <ModelosWhatsapp ehDono={ehDonoSistema} onFechar={() => setNovaConversa(false)}
                 onEnviado={async (r) => {
                   setNovaConversa(false); setFiltro('todos'); await carregarChamados();
                   if (r?.chamado_id) {

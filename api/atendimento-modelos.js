@@ -14,16 +14,21 @@
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { getUser } from './_auth.js';
-import { MODELOS, WABA } from './_wa-modelos.js';
+import { paraTela, modelosAprovados, preencher, enviarModelo } from './_wa-modelo-meta.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
 const ANON = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-const GRAPH = 'https://graph.facebook.com/v21.0';
 const ROLES_STAFF = ['admin', 'analista', 'advogado', 'consultor'];
+// Públicos do envio em lote (wa_publico no banco). Rótulo = o que a tela mostra.
+export const PUBLICOS = {
+  base: 'Todos os cadastrados com WhatsApp',
+  pagantes: 'Clientes pagantes',
+  homio: 'Leads da Homio (página de lançamento)',
+  whatsapp: 'Quem já conversou no WhatsApp oficial',
+};
 const PAUSA_HUMANO_MS = 12 * 3600 * 1000;
 const JANELA_MS = 24 * 3600 * 1000;
-const ROTULOS = Object.fromEntries(MODELOS.filter((m) => m.rotulos).map((m) => [m.name, m.rotulos]));
 
 async function sb(method, path, body, prefer, token) {
   const r = await fetch(`${SB}/rest/v1/${path}`, {
@@ -34,41 +39,6 @@ async function sb(method, path, body, prefer, token) {
   });
   if (!r.ok) throw new Error(`PostgREST ${r.status} em ${path.split('?')[0]}: ${(await r.text().catch(() => '')).slice(0, 200)}`);
   return r.status === 204 ? null : r.json().catch(() => null);
-}
-
-async function graph(caminho, corpo) {
-  const r = await fetch(`${GRAPH}/${caminho}`, {
-    method: corpo ? 'POST' : 'GET',
-    headers: { Authorization: `Bearer ${(process.env.WA_TOKEN || '').trim()}`, 'Content-Type': 'application/json' },
-    body: corpo ? JSON.stringify(corpo) : undefined,
-    signal: AbortSignal.timeout(15000),
-  });
-  const j = await r.json().catch(() => null);
-  if (!r.ok || !j || j.error) throw new Error(`Meta ${r.status}: ${j?.error?.error_user_msg || j?.error?.message || 'corpo ilegível'}`.slice(0, 220));
-  return j;
-}
-
-const qtdVars = (texto) => new Set((String(texto || '').match(/\{\{(\d+)\}\}/g) || [])).size;
-const preencher = (texto, vars) => String(texto || '').replace(/\{\{(\d+)\}\}/g, (_, n) => vars[Number(n) - 1] ?? `{{${n}}}`);
-
-/** Modelo como a tela precisa: corpo, nº de variáveis, rótulos, botões (e se o link do botão tem variável). */
-function paraTela(t, usos) {
-  const corpo = (t.components || []).find((c) => c.type === 'BODY')?.text || '';
-  const botoes = (t.components || []).find((c) => c.type === 'BUTTONS')?.buttons || [];
-  const botaoUrl = botoes.find((b) => b.type === 'URL' && /\{\{1\}\}/.test(b.url || ''));
-  const n = qtdVars(corpo);
-  return {
-    nome: t.name, categoria: t.category, corpo, variaveis: n,
-    rotulos: (ROTULOS[t.name] || []).slice(0, n).concat(Array.from({ length: Math.max(0, n - (ROTULOS[t.name] || []).length) }, (_, i) => `Variável ${i + 1 + (ROTULOS[t.name] || []).length}`)),
-    botoes: botoes.map((b) => b.text),
-    botao_url: botaoUrl ? { base: String(botaoUrl.url).replace('{{1}}', ''), exemplo: String(botaoUrl.example?.[0] || '').replace(String(botaoUrl.url).replace('{{1}}', ''), '') } : null,
-    usos: usos?.usos || 0, ultimo_em: usos?.ultimo_em || null,
-  };
-}
-
-async function modelosAprovados() {
-  const j = await graph(`${WABA}/message_templates?fields=name,status,category,components,language&limit=200`);
-  return (j.data || []).filter((t) => t.status === 'APPROVED' && t.name !== 'hello_world');
 }
 
 export default async function handler(req, res) {
@@ -87,6 +57,32 @@ export default async function handler(req, res) {
       const [c] = (await sb('GET', `chamados?id=eq.${encodeURIComponent(id)}&select=id`, null, null, tokenUsuario)) || [];
       return !!c;
     };
+
+    const ehDono = perfil.role === 'admin';
+    const rpc = async (fn, args) => {
+      const r = await fetch(`${SB}/rest/v1/rpc/${fn}`, {
+        method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(args), signal: AbortSignal.timeout(12000),
+      });
+      if (!r.ok) throw new Error(`${fn} HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`);
+      return r.json();
+    };
+
+    // BUSCAR UMA PESSOA (10/12): cadastro, lead da Homio ou quem já falou no WhatsApp.
+    if (req.method === 'GET' && req.query?.buscar != null) {
+      const termo = String(req.query.buscar || '').trim().slice(0, 80);
+      if (termo.length < 3) { res.status(200).json({ contatos: [] }); return; }
+      res.status(200).json({ contatos: (await rpc('wa_contatos_buscar', { p_termo: termo })) || [] });
+      return;
+    }
+    // PRÉVIA DE PÚBLICO (só o dono dispara lote): quantos recebem e quantos o filtro de repetição tira.
+    if (req.method === 'GET' && req.query?.publico) {
+      if (!ehDono) { res.status(403).json({ error: 'Envio para um público é só do dono do sistema' }); return; }
+      const pub = String(req.query.publico);
+      if (!PUBLICOS[pub]) { res.status(400).json({ error: 'Público desconhecido' }); return; }
+      res.status(200).json(await rpc('wa_publico_previa', { p_publico: pub, p_campanha: req.query.campanha || null, p_modelo: String(req.query.modelo || '') }));
+      return;
+    }
 
     if (req.method === 'GET') {
       const [aprovados, usos] = await Promise.all([modelosAprovados(), sb('GET', 'wa_modelos_uso?select=nome,usos,ultimo_em')]);
@@ -107,8 +103,36 @@ export default async function handler(req, res) {
     }
 
     if (req.method !== 'POST') { res.status(405).json({ error: 'Método não permitido' }); return; }
+    if (req.body?.acao === 'cancelar_lote') {
+      if (!ehDono) { res.status(403).json({ error: 'Só o dono do sistema' }); return; }
+      const n = await rpc('wa_lote_cancelar', { p_id: Number(req.body.id) });
+      res.status(200).json({ ok: true, cancelados: n });
+      return;
+    }
     const { nome, variaveis = [], botao_url: botaoUrl, chamado_id: chamadoId, telefone: telBruto, contato_nome: contatoNome } = req.body || {};
     if (!nome) { res.status(400).json({ error: 'Escolha o modelo' }); return; }
+
+    // ─── LOTE (10/12, dono): um modelo para um PÚBLICO. Grava a fila; quem envia é o wa-lotes-cron, aos poucos.
+    if (req.body?.lote) {
+      if (!ehDono) { res.status(403).json({ error: 'Envio para um público é só do dono do sistema' }); return; }
+      const { publico, campanha } = req.body.lote || {};
+      if (!PUBLICOS[publico]) { res.status(400).json({ error: 'Escolha o público' }); return; }
+      // abre_* = "você fez X no site": só vale para quem fez X. Num público inteiro seria mentira.
+      if (/^abre_/.test(String(nome))) { res.status(400).json({ error: 'Modelos "abre_" falam de uma ação da pessoa (busca, cadastro…) e não servem para um público inteiro. Escolha um de lançamento ou reativação.' }); return; }
+      const tl = (await modelosAprovados()).find((m) => m.name === nome);
+      if (!tl) { res.status(404).json({ error: 'Modelo não está aprovado na Meta' }); return; }
+      const il = paraTela(tl);
+      const vl = (Array.isArray(variaveis) ? variaveis : []).map((v) => String(v ?? '').trim()).slice(0, il.variaveis);
+      if (vl.length < il.variaveis || vl.some((v) => !v)) { res.status(400).json({ error: `Preencha os ${il.variaveis} campos (o nome é trocado pelo de cada pessoa; o que você digitar no nome vale para quem não tem nome)` }); return; }
+      if (vl.some((v) => /[\n\t]| {5,}/.test(v))) { res.status(400).json({ error: 'Campos do modelo não aceitam quebra de linha nem muitos espaços (regra da Meta)' }); return; }
+      const desc = `${PUBLICOS[publico]}${campanha ? ` · ${campanha}` : ''}`;
+      const r = await rpc('wa_lote_criar', {
+        p_por: user.id, p_por_nome: perfil.nome || 'Equipe', p_modelo: tl.name, p_variaveis: vl, p_botao_url: botaoUrl || null,
+        p_publico: publico, p_campanha: campanha || null, p_desc: desc,
+      });
+      res.status(200).json({ ok: true, lote: r });
+      return;
+    }
 
     // Destino: conversa existente (pelo chamado) ou número novo.
     let telefone; let conv = null;
@@ -136,21 +160,8 @@ export default async function handler(req, res) {
     if (vars.length < info.variaveis || vars.some((v) => !v)) { res.status(400).json({ error: `Preencha os ${info.variaveis} campos do modelo` }); return; }
     if (vars.some((v) => /[\n\t]| {5,}/.test(v))) { res.status(400).json({ error: 'Campos do modelo não aceitam quebra de linha nem muitos espaços (regra da Meta)' }); return; }
 
-    const components = [];
-    if (vars.length) components.push({ type: 'body', parameters: vars.map((text) => ({ type: 'text', text })) });
-    if (info.botao_url) {
-      const sufixo = String(botaoUrl || info.botao_url.exemplo || '').trim();
-      if (!sufixo) { res.status(400).json({ error: 'Informe o final do link do botão' }); return; }
-      const idx = ((t.components || []).find((c) => c.type === 'BUTTONS')?.buttons || []).findIndex((b) => b.type === 'URL');
-      components.push({ type: 'button', sub_type: 'url', index: String(idx), parameters: [{ type: 'text', text: sufixo }] });
-    }
-    const phoneId = (process.env.WA_PHONE_NUMBER_ID || '').trim();
-    const env = await graph(`${phoneId}/messages`, {
-      messaging_product: 'whatsapp', to: telefone, type: 'template',
-      template: { name: t.name, language: { code: t.language || 'pt_BR' }, components },
-    });
-    const wamid = env?.messages?.[0]?.id;
-    if (!wamid) throw new Error('Meta não devolveu o id da mensagem');
+    if (info.botao_url && !String(botaoUrl || info.botao_url.exemplo || '').trim()) { res.status(400).json({ error: 'Informe o final do link do botão' }); return; }
+    const wamid = await enviarModelo(telefone, t, vars, botaoUrl);
 
     // Prova e espelho no chamado.
     const agora = new Date();

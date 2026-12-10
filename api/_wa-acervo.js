@@ -120,9 +120,17 @@ export function textoEventosParaIa({ eventos = [], lancamentos = [] } = {}, agor
     linhas.push(`- AULA AO VIVO E GRATUITA "${String(e.titulo || '').slice(0, 140)}" — ${quandoBr(quando)} (horário de Brasília), com ${e.apresentador || 'o Tarcísio'}.${fecha} Inscrição: ${SITE}/aula/${e.slug}?${UTM}&utm_content=evento`);
   }
   for (const l of lancamentos) {
-    if (!l?.titulo || (l.fecha_em && new Date(l.fecha_em) <= agora)) continue;
+    // Cadastrados na tela Admin › Lançamentos (10/12): `data` = quando acontece (ISO), `quando` = texto livre
+    // opcional, `ativo: false` = rascunho (a IA não vê). Sai da lista quando a condição vence ou, sem
+    // condição, quando o lançamento já passou.
+    if (!l?.titulo || l.ativo === false) continue;
+    const fecha = l.fecha_em ? new Date(l.fecha_em) : null;
+    const data = l.data ? new Date(l.data) : null;
+    if (fecha && fecha <= agora) continue;
+    if (!fecha && data && data <= agora) continue;
+    const quando = data && !Number.isNaN(data.getTime()) ? `${quandoBr(data)} (horário de Brasília)` : l.quando ? String(l.quando).slice(0, 80) : '';
     const link = /^https:\/\/(www\.)?bidprobrasil\.com\.br\//.test(l.link || '') ? ` Link: ${l.link}` : '';
-    linhas.push(`- LANÇAMENTO "${String(l.titulo).slice(0, 140)}"${l.quando ? ` — ${String(l.quando).slice(0, 80)}` : ''}.${l.oferta ? ` ${String(l.oferta).slice(0, 200)}.` : ''}${l.fecha_em ? ` Condição válida até ${quandoBr(l.fecha_em)}.` : ''}${link}`);
+    linhas.push(`- LANÇAMENTO "${String(l.titulo).slice(0, 140)}"${quando ? ` — ${quando}` : ''}.${l.oferta ? ` ${String(l.oferta).slice(0, 200)}.` : ''}${fecha ? ` Condição válida até ${quandoBr(fecha)}.` : ''}${link}`);
   }
   return linhas.join('\n');
 }

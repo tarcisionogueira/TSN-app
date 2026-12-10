@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import LancamentosWa from '../components/LancamentosWa';
 import { useAuth } from '../contexts/AuthContext';
 import CapaCurso from '../components/CapaCurso';
 import ServicosCartorio from '../components/ServicosCartorio';
@@ -10304,11 +10305,14 @@ function LiveTab() {
   // serve o cartão certo (api/og-share) e manda a pessoa para a mesma tela.
   const url = `${window.location.origin}/aula/${SLUG}`;
   const urlApp = `${window.location.origin}/#/live/${SLUG}`;
-  if (!ev) return <div style={{ padding: 20, color: '#64748b' }}>{erro || 'Carregando…'}</div>;
+  // 10/12 (dono): a aba virou "Lançamentos": no topo o campo dos lançamentos do mês (o que a IA do
+  // WhatsApp anuncia); abaixo, o editor da aula/página /aula, que segue igual.
+  if (!ev) return <div><LancamentosWa /><div style={{ padding: 20, color: '#64748b' }}>{erro || 'Carregando…'}</div></div>;
 
   return (
     <div>
-      <h3 style={S.sectionTitle}>🎥 Aula ao vivo — captação</h3>
+      <LancamentosWa />
+      <h3 style={S.sectionTitle}>🎥 Aula ao vivo — página /aula e captação</h3>
       {erro && <div style={{ background:'#fef2f2', border:'1px solid #fecaca', color:'#991b1b', borderRadius:8, padding:'10px 13px', fontSize:13, marginBottom:14 }}>{erro}</div>}
       {/* Cada campo grava ao PERDER O FOCO — não há botão de salvar. Sem um sinal na tela isso
           é invisível: o dono não tem o que apertar nem o que ver, e só descobre que não gravou
@@ -10772,7 +10776,7 @@ const ROTULO_TAB = {
   Demografia: '👥 Demografia',
   Marketing: '📣 Marketing',
   Propostas: '🎯 Carteira de propostas',
-  'Aula ao vivo': '🎥 Aula ao vivo',
+  'Aula ao vivo': '🚀 Lançamentos e aulas',
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════

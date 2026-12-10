@@ -79,7 +79,8 @@ export default async function handler(req) {
     catch (e) { console.error('[email-caixa] anexo:', e.message); return json({ error: 'Não foi possível ler a mensagem.' }, 500); }
     // Mesma cerca da RLS (a chave aqui é de serviço): caixa pessoal só o dono; comunicação só
     // quem tem acesso a ela (advogado não).
-    if (msg && (msg.dono ? msg.dono !== user.id : soPessoal)) return json({ error: 'Anexo não encontrado' }, 404);
+    // 10/12: o dono do sistema (admin) audita as caixas pessoais da equipe — lê, como na RLS.
+    if (msg && (msg.dono ? (msg.dono !== user.id && perfil?.role !== 'admin') : soPessoal)) return json({ error: 'Anexo não encontrado' }, 404);
     const res = await resolverAnexo(msg, { anexoId, idx: Number(body?.anexo_idx) });
     if (res.erro) return json({ error: res.erro }, res.status);
     // Cópia NOSSA (09/10, dono: vídeo anexado abria preto em 0:00): o Storage já serve com o tipo
