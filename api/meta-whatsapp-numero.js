@@ -1,10 +1,12 @@
 /**
- * GET /api/meta-whatsapp-numero?acao=... — inclusão do número oficial (11) 5296-0405 na API do
- * WhatsApp pela Graph (05/12, pedido do dono: "faça a inclusão"). Guard: x-cron-secret.
+ * GET /api/meta-whatsapp-numero?acao=... — ativação do número oficial na API do WhatsApp pela Graph.
+ * Guard: x-cron-secret.
  *
- * Por que pela API: o token do usuário do sistema (WA_TOKEN) tem whatsapp_business_management,
- * mas não business_management — então não cria conta (WABA) nova; o número entra na WABA
- * "Equipe Tarcísio Nogueira" (1594629000951396), a única do portfólio que o token enxerga.
+ * 10/12: o número é o (11) 5104-4959, adicionado pelo dono no Gerenciador do WhatsApp na WABA
+ * "BM - Reimob Imobiliária" (1864272558198743), já verificado por código na tela (status Pendente
+ * = falta o register). O usuário do sistema do WA_TOKEN foi atribuído a essa WABA com acesso total.
+ * Antes (05–09/12) esta rota mirava o 5296-0405 na WABA "Equipe" (app do celular), que recusa número
+ * da Cloud API (3095008) — e o 5296-0405 segue bloqueado por excesso de códigos (#3441115).
  *
  * Passos (um por chamada, cada resultado gravado em sistema_heartbeat 'meta_numero' — o log do
  * workflow cron-manual é público, por isso a resposta não traz dado):
@@ -23,10 +25,11 @@ import { createClient } from '@supabase/supabase-js';
 import { isCronAuthorized } from './_auth.js';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
-const WABA = '1594629000951396';
+const WABA = '1864272558198743';
 const CC = '55';
-const NUMERO = '1152960405';
-const NOME = 'Tarcísio Nogueira Leilões';
+const NUMERO = '1151044959';
+const NOME = 'BidPro Brasil - Tarcisio Nogueira';
+const PHONE_ID = '1524081597449845'; // criado na tela em 10/12 (Gerenciador → Números de telefone)
 
 const supabase = createClient(
   process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL,
@@ -65,6 +68,8 @@ export default async function handler(req, res) {
 
   let estado;
   try { estado = await lerEstado(); } catch (e) { return res.status(500).json({ error: e.message }); }
+  // Estado de outro número (o 5296-0405 de 05/12) não serve: PIN e id são por número.
+  if (estado.phone_number_id !== PHONE_ID) estado = { phone_number_id: PHONE_ID, historico: estado.historico || [] };
   const acao = String(req.query?.acao || 'estado');
   let r;
 
