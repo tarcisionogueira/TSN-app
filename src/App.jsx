@@ -347,6 +347,9 @@ function MainLayout() {
     // jogava direto no Atendimento e a home daquele papel — que é o que se foi ver — nunca
     // aparecia. Para o profissional de verdade o desvio continua: ele entra para trabalhar.
     if (!roleSimulado && ['analista','consultor','advogado'].includes(role) && loc.pathname === '/') return <Navigate to="/atendimento" replace />;
+    // App PWA da equipe (10/12): aberto em /atendimento/ (endereço próprio), a tela inicial É a fila —
+    // vale para o admin também. Algo no carregamento derruba o hash da 1ª visita; isto cobre qualquer causa.
+    if (loc.pathname === '/' && window.location.pathname.startsWith('/atendimento')) return <Navigate to="/atendimento" replace />;
   }
   return (
     <div style={{ minHeight: '100dvh', background: '#f1f5f9', fontFamily: "'Inter', sans-serif", display: 'flex', flexDirection: 'column' }}>
