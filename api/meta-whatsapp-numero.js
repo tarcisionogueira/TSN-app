@@ -24,7 +24,7 @@
  *   acao=estado         lê o número
  * Lista FECHADA: só este número e esta WABA.
  */
-export const config = { runtime: 'nodejs', maxDuration: 30 };
+export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
