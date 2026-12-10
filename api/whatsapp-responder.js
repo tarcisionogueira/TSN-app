@@ -15,7 +15,9 @@
  *    telefones (só dígitos, separados por vírgula, definida no painel da Vercel — telefone é dado
  *    pessoal e o repo é público). Com o bot desligado e a lista preenchida, a IA responde SÓ a
  *    esses números; a mensagem de qualquer outro fica 'pendente', intocada, como no dormente.
- *  - humano assumiu (`ia_pausada_ate` no futuro: escalou, ou a equipe respondeu pelo app);
+ *  - humano assumiu (`ia_pausada_ate` no futuro: escalou, ou a equipe respondeu pelo app; ou o
+ *    chamado está assumido/esperando atendente) — a mensagem fica 'ignorada' com o marcador
+ *    'aguardando humano' e, 30 min sem NENHUMA resposta depois dela, a IA retoma (10/12);
  *  - fora da janela de 24 h da última mensagem da pessoa (a Meta só aceita modelo aprovado).
  *
  * ESCALAR ([[ESCALAR]]/[[BUG]] do agente): a resposta sai (o agente avisa que um especialista
@@ -41,6 +43,10 @@ const SVC = process.env.SUPABASE_SERVICE_KEY;
 const JANELA_MS = 24 * 3600 * 1000;
 const PAUSA_ESCALADA_MS = 12 * 3600 * 1000;
 const ORCAMENTO_MS = 45000;
+// 10/12 (arena): humano conduz, mas a pessoa não fica sozinha — 30 min sem resposta, a IA retoma.
+export const ESPERA_HUMANO_MS = 30 * 60000;
+export const ESPERANDO = 'aguardando humano';
+export const AVISO_RETOMADA = 'Desculpe a demora! Nossa equipe ainda não conseguiu te responder, então sigo com você por aqui. Se preferir falar com uma pessoa, é só dizer.';
 
 async function sb(method, path, body, prefer) {
   const r = await fetch(`${SB}/rest/v1/${path}`, {
@@ -182,7 +188,9 @@ async function atender(tel, pendentes) {
   const ids = pendentes.map((m) => m.id);
   // Reivindica: só o que AINDA está pendente vira 'processando' — dois disparos simultâneos
   // (webhook + cron) não respondem a mesma mensagem duas vezes.
-  const minhas = await sb('PATCH', `wa_mensagens?id=in.(${ids.join(',')})&resposta_status=eq.pendente&select=id`,
+  // 10/12: também reivindica a que ficou ESPERANDO HUMANO (ignorada com o marcador) — é ela que a IA
+  // retoma depois de 30 min sem resposta da equipe.
+  const minhas = await sb('PATCH', `wa_mensagens?id=in.(${ids.join(',')})&or=(resposta_status.eq.pendente,and(resposta_status.eq.ignorada,resposta_erro.like.${encodeURIComponent(ESPERANDO)}*))&select=id`,
     { resposta_status: 'processando' }, 'return=representation');
   const meus = (minhas || []).map((m) => m.id);
   if (!meus.length) return 'ja_reivindicada';
@@ -190,9 +198,36 @@ async function atender(tel, pendentes) {
   const [conv] = await sb('GET', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}&select=*`) || [];
   const agora = Date.now();
   const canal = canalDaConversa(conv);   // responde pelo número por onde a pessoa falou (29/11)
-  if (conv?.ia_pausada_ate && Date.parse(conv.ia_pausada_ate) > agora) {
-    await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'humano assumiu a conversa' });
-    return 'pausada';
+  // HUMANO CONDUZ (pausa por escalada/resposta da equipe, ou chamado assumido/esperando atendente):
+  // a IA não fala por cima — MAS não deixa a pessoa sozinha (10/12, arena). Passados 30 min sem
+  // nenhuma resposta depois da mensagem dela, a IA retoma, avisa a pessoa e o atendente.
+  let humanoConduz = conv?.ia_pausada_ate && Date.parse(conv.ia_pausada_ate) > agora ? 'humano assumiu a conversa' : null;
+  let statusChamado = null;
+  if (!humanoConduz && conv?.chamado_id) {
+    const [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=status`).catch((e) => { console.warn('[wa-resp] status do chamado ilegível:', e?.message || e); return []; })) || [];
+    if (ch && ['em_atendimento', 'aguardando_atendente'].includes(ch.status)) { humanoConduz = `chamado ${ch.status} — humano conduz`; statusChamado = ch.status; }
+  }
+  let retomou = false;
+  if (humanoConduz) {
+    const minhasMsgs = pendentes.filter((m) => meus.includes(m.id));
+    const maisAntiga = Math.min(...minhasMsgs.map((m) => Date.parse(m.criado_em)).filter(Number.isFinite));
+    const desde = new Date(Number.isFinite(maisAntiga) ? maisAntiga : agora).toISOString();
+    const respondeu = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&criado_em=gt.${encodeURIComponent(desde)}&select=id&limit=1`);
+    if (respondeu?.length) {
+      await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'humano respondeu' });
+      return 'humano_respondeu';
+    }
+    if (!Number.isFinite(maisAntiga) || agora - maisAntiga < ESPERA_HUMANO_MS) {
+      await marcar(meus, { resposta_status: 'ignorada', resposta_erro: `${ESPERANDO}: ${humanoConduz}` });
+      return 'aguardando_humano';
+    }
+    // 30 min sem ninguém: a IA retoma. Tira a pausa e devolve o chamado à fila (o atendente segue designado).
+    retomou = true;
+    await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { ia_pausada_ate: null }, 'return=minimal');
+    if (conv?.chamado_id) {
+      await sb('PATCH', `chamados?id=eq.${conv.chamado_id}&status=in.(em_atendimento,aguardando_atendente)`, { status: 'aberto', atualizado_em: new Date().toISOString() }, 'return=minimal')
+        .catch((e) => console.warn('[wa-resp] não devolvi o chamado à fila:', e?.message || e));
+    }
   }
   // Janela de 24 h só existe na Cloud API oficial; pela Evolution não há essa regra.
   if (regrasDoCanal(canal).janela24h && (!conv?.ultima_msg_deles_em || agora - Date.parse(conv.ultima_msg_deles_em) > JANELA_MS)) {
@@ -201,13 +236,7 @@ async function atender(tel, pendentes) {
   }
   // Atendente ASSUMIU o chamado na tela de Atendimento (ou ele está esperando um): a IA não fala
   // por cima. Finalizar o chamado devolve a conversa à IA (a próxima mensagem abre outro).
-  if (conv?.chamado_id) {
-    const [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=status`).catch(() => [])) || [];
-    if (ch && ['em_atendimento', 'aguardando_atendente'].includes(ch.status)) {
-      await marcar(meus, { resposta_status: 'ignorada', resposta_erro: `chamado ${ch.status} — humano conduz` });
-      return 'humano_no_chamado';
-    }
-  }
+  // (o caso "chamado assumido" agora é tratado acima, junto com a pausa — mesma regra dos 30 min)
   if (pendentes.some((m) => pedidoDeSaida(m.texto))) {
     const ok = 'Tudo certo, não vou mais te enviar mensagens. Se precisar de algo sobre leilões, é só chamar por aqui.';
     let idOk = null;
@@ -260,6 +289,7 @@ async function atender(tel, pendentes) {
   // ("me manda o link tal") não transforma a IA em entregadora de link de terceiro — e resto de
   // marcador interno ([[PERFIL… cortado) nunca chega à pessoa.
   out.resposta = limparSaidaWa(out.resposta);
+  if (retomou) out.resposta = `${AVISO_RETOMADA}\n\n${out.resposta}`;
   let wamid;
   try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
   catch (e) {
@@ -283,6 +313,14 @@ async function atender(tel, pendentes) {
     : [];
   const destinoAviso = async () => chAtual?.atendente_id || (await atendentePadraoWa())?.id || null;
   const nomeAviso = String(conv?.nome || perfil?.nome || 'contato').replace(/[\r\n]+/g, ' ').slice(0, 60);
+  if (retomou) {
+    const r = await avisarNoCelular([await destinoAviso()], {
+      title: `⏰ A IA retomou a conversa com ${nomeAviso}`,
+      body: `30 min sem resposta da equipe (${humanoConduz}). Assuma de novo se quiser conduzir.`,
+      url: '/atendimento/#/atendimento', tag: `wa-${conv?.chamado_id || tel}`,
+    });
+    if (!r.enviados) console.warn('[wa-resp] retomada sem aviso no celular:', r.motivo || 'push não entregue');
+  }
   // Virou QUENTE agora (pela IA, e o operador não tinha marcado outra coisa): avisa no celular.
   if (temp === 'quente' && chAtual && chAtual.temperatura !== 'quente' && chAtual.temperatura_origem !== 'operador' && !out.escalar) {
     const r = await avisarNoCelular([await destinoAviso()], {
@@ -356,6 +394,16 @@ export default async function handler(req, res) {
   const fila = await sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,telefone,texto,criado_em&order=criado_em.asc&limit=60`)
     .catch((e) => ({ erro: e.message }));
   if (fila?.erro) { res.status(502).json({ ok: false, erro: fila.erro }); return; }
+  // Esperando humano há mais de 30 min (e dentro da janela de 24 h): volta para a IA decidir se retoma.
+  if (ativo || teste.length) {
+    const agoraMs = Date.now();
+    const esperando = await sb('GET', `wa_mensagens?resposta_status=eq.ignorada&resposta_erro=like.${encodeURIComponent(ESPERANDO)}*`
+      + `&criado_em=lt.${encodeURIComponent(new Date(agoraMs - ESPERA_HUMANO_MS).toISOString())}&criado_em=gt.${encodeURIComponent(new Date(agoraMs - JANELA_MS).toISOString())}`
+      + `${soTeste}&select=id,telefone,texto,criado_em&order=criado_em.asc&limit=60`)
+      .catch((e) => { console.warn('[wa-resp] não li quem espera humano:', e?.message || e); return []; });
+    for (const m of esperando || []) if (!fila.some((f) => f.id === m.id)) fila.push(m);
+    fila.sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em)));
+  }
 
   if (!ativo && !teste.length) { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length }); return; }
   // Basta UM canal pronto (29/11): com QR e oficial juntos, faltar a credencial de um não para o outro.
