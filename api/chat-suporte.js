@@ -81,7 +81,7 @@ const CANAL_HINT = {
     + '\n5. Assessoria, reunião com analista, negociação ou "quero falar com alguém" → diga que um consultor vai chamar por aqui e encerre com [[ESCALAR]].'
     + '\n- Objeções: "leilão é arriscado" → o risco está no que não se leu; os relatórios mostram dívidas, ocupação e o processo antes do lance. "Está caro" → compare com o custo de UM erro de arremate (dívida de condomínio, ação anulatória); se ainda assim, ofereça o e-book com 1 mês do sistema. "Não tenho dinheiro à vista" → há leilões com parcelamento, financiamento e FGTS, e o filtro mostra quais. "Vou pensar" → pergunte o que falta para decidir.'
     + '\n- NUNCA prometa lucro, desconto garantido ou resultado; não cite imóvel, caso ou cliente específico; não invente preço, produto ou condição fora do CATÁLOGO. Se a pessoa não quiser mais mensagens, agradeça e pare.'
-    + '\n- Ao final de TODA resposta (cliente ou não — o perfil complementa o cadastro), acrescente numa linha separada o perfil levantado até agora, só com o que ela disse: [[PERFIL: busca=imovel|veiculo|ambos|?; objetivo=…; experiencia=…; regiao=…; capital=…; prazo=…; interesse=investidor_pro|veiculos|combo|assessoria|ebook|indefinido]] (campos desconhecidos = ?; `interesse` = o produto que mais combina com ela agora). Essa linha é interna e não chega à pessoa.',
+    + '\n- Ao final de TODA resposta (cliente ou não — o perfil complementa o cadastro), acrescente numa linha separada o perfil levantado até agora, só com o que ela disse: [[PERFIL: busca=imovel|veiculo|ambos|?; objetivo=…; experiencia=…; regiao=…; capital=…; prazo=…; interesse=investidor_pro|veiculos|combo|assessoria|ebook|indefinido; temperatura=quente|morno|frio]] (campos desconhecidos = ?; `interesse` = o produto que mais combina com ela agora; `temperatura` = o quanto ela está perto de comprar AGORA: quente = pediu preço, link ou forma de pagamento, disse que quer assinar/comprar ou arrematar nos próximos 30 dias; morno = interessada, fazendo perguntas, prazo de meses ou ainda comparando; frio = só curiosidade, sem prazo, recusou ou respostas secas — na dúvida entre duas, escolha a mais fria). Essa linha é interna e não chega à pessoa.',
 };
 
 // NÚCLEO REUTILIZÁVEL do agente (site + futuro WhatsApp). Recebe a conversa e a
@@ -117,7 +117,7 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
   const escalar = resposta.includes('[[ESCALAR]]') || bug;
   // Perfil do lead (canal WhatsApp): linha interna, nunca vai para a pessoa.
   const mPerfil = resposta.match(/\[\[PERFIL:([^\]]*)\]\]/);
-  const perfilLead = mPerfil ? mPerfil[1].trim().slice(0, 400) : null;
+  const perfilLead = mPerfil ? mPerfil[1].trim().slice(0, 600) : null; // 600: a temperatura vem no fim da linha (10/12)
   // [[SIM_NAO]] = pergunta de sim/não no fim → botões no chat (23/11, dono). A pergunta-padrão do SYSTEM
   // ("Isso esclareceu sua dúvida?") conta mesmo se a IA esquecer o marcador.
   const simNao = resposta.includes('[[SIM_NAO]]');

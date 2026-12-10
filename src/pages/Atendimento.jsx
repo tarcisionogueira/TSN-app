@@ -40,6 +40,14 @@ function TextoComLinks({ texto }) {
   );
 }
 
+// TEMPERATURA DO LEAD (10/12, dono): a IA do WhatsApp classifica a cada resposta; o operador troca
+// à mão quando validar na conversa — e aí a IA não sobrescreve mais (temperatura_origem='operador').
+const TEMPERATURAS = {
+  quente: { label: 'Quente', emoji: '🔥', cor: '#b91c1c', bg: '#fee2e2' },
+  morno:  { label: 'Morno',  emoji: '🌤️', cor: '#b45309', bg: '#fef3c7' },
+  frio:   { label: 'Frio',   emoji: '❄️', cor: '#1d4ed8', bg: '#dbeafe' },
+};
+
 // Segmento do solicitante — para priorizar e organizar a fila.
 // Ordem = prioridade de atendimento (do cliente mais valioso ao curioso).
 const SEGMENTOS = {
@@ -123,6 +131,7 @@ export default function Atendimento() {
   const [chamados, setChamados] = useState([]);
   const [filtro, setFiltro] = useState('pendentes');
   const [segFiltro, setSegFiltro] = useState('todos');
+  const [tempFiltro, setTempFiltro] = useState('todas');
   const [chamadoAtivo, setChamadoAtivo] = useState(null);
   // Celular (24/09): uma coluna só — ou a fila, ou a conversa. Lado a lado, a conversa
   // ficava cortada para fora da tela e o seletor de modo esticava com a altura da grade.
@@ -199,6 +208,23 @@ export default function Atendimento() {
       if (error) console.error('[atendimento] perfil do WhatsApp:', error.message);
       else setPerfilWa(Array.isArray(p) ? p[0] || null : null);
     }
+  }
+
+  // Troca manual da temperatura: `.select()` prova que o banco gravou (RLS que não alcança a linha
+  // devolve error null — forma #3). Depois disso a IA não mexe mais nesta etiqueta.
+  const [salvandoTemp, setSalvandoTemp] = useState(false);
+  async function definirTemperatura(temp) {
+    if (!chamadoAtivo || salvandoTemp || chamadoAtivo.temperatura === temp && chamadoAtivo.temperatura_origem === 'operador') return;
+    setSalvandoTemp(true);
+    const patch = { temperatura: temp, temperatura_origem: 'operador', temperatura_em: new Date().toISOString() };
+    const { data, error } = await supabase.from('chamados').update(patch).eq('id', chamadoAtivo.id).select('id, temperatura');
+    setSalvandoTemp(false);
+    if (error || !data?.length || data[0].temperatura !== temp) {
+      alert(`Não consegui salvar a classificação${error?.message ? `: ${error.message}` : ' (o banco não aplicou a alteração).'}`);
+      return;
+    }
+    setChamadoAtivo(p => ({ ...p, ...patch }));
+    setChamados(cs => cs.map(c => (c.id === chamadoAtivo.id ? { ...c, ...patch } : c)));
   }
 
   async function assumirChamado() {
@@ -306,6 +332,7 @@ export default function Atendimento() {
     if (ehComercial) { if (!c.lead_id || !(meusLeadIds?.has(c.lead_id))) return false; }
     if (escopo !== null && !escopo.includes(segOf(c))) return false; // escopo do papel (simulação fiel + defesa em profundidade)
     if (segFiltro !== 'todos' && segOf(c) !== segFiltro) return false;
+    if (tempFiltro !== 'todas' && c.temperatura !== tempFiltro) return false;
     if (!busca.trim()) return true;
     return (c.user_nome || '').toLowerCase().includes(buscaLower) ||
       (c.user_email || '').toLowerCase().includes(buscaLower) ||
@@ -314,7 +341,9 @@ export default function Atendimento() {
   });
 
   // Advogado vê só a PRÓPRIA caixa pessoal (RLS) e envia só por ela — a de comunicação é da equipe.
-  const podeCaixa = papelEquipe;
+  // 10/12 (dono): o ATENDENTE (role consultor) é só operador de conversa (WhatsApp/chat/Instagram) —
+  // não opera a caixa de e-mail da empresa.
+  const podeCaixa = papelEquipe && papelAtendimento !== 'consultor';
   const seletorModo = podeCaixa && (
     // Tamanho FIXO e igual nos dois (24/09, pedido do dono): antes a grade da página esticava
     // um deles até a altura da tela no modo e-mail.
@@ -411,6 +440,20 @@ export default function Atendimento() {
           </div>
           )}
 
+          {/* Filtro por temperatura do lead (quente/morno/frio) */}
+          <div style={{ padding: '8px 12px', display: 'flex', gap: 5, borderBottom: '1px solid #f1f5f9', flexWrap: 'wrap', alignItems: 'center' }}>
+            {[['todas', 'Todas', null], ...Object.entries(TEMPERATURAS).map(([k, t]) => [k, `${t.emoji} ${t.label}`, t])].map(([k, l, t]) => {
+              const sel = tempFiltro === k;
+              return (
+                <button key={k} onClick={() => setTempFiltro(k)}
+                  style={{ padding: '4px 10px', borderRadius: 20, border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                    background: sel ? (t ? t.cor : '#111111') : (t ? t.bg : '#f1f5f9'), color: sel ? 'white' : (t ? t.cor : '#64748b') }}>
+                  {l}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Busca por cliente ou atendente */}
           <div style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>
             <input
@@ -456,6 +499,9 @@ export default function Atendimento() {
                     ); })()}
                     {c.canal === 'whatsapp' && <span title="Conversa do WhatsApp" style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: '#d1fae5', color: '#065f46' }}>WhatsApp</span>}
                     {c.canal === 'instagram' && <span title="Direct do Instagram" style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: '#fce7f3', color: '#9d174d' }}>Instagram</span>}
+                    {TEMPERATURAS[c.temperatura] && (() => { const t = TEMPERATURAS[c.temperatura]; return (
+                      <span title={`Lead ${t.label.toLowerCase()} — ${c.temperatura_origem === 'operador' ? 'definido pelo operador' : 'classificado pela IA'}`} style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: t.bg, color: t.cor }}>{t.emoji} {t.label}</span>
+                    ); })()}
                     <span><User size={10} style={{ verticalAlign: 'middle', marginRight: 3 }} />{c.user_nome || c.user_email?.split('@')[0]}{' · '}{fmtData(c.aberto_em || c.criado_em)}</span>
                   </div>
                   {c.atendente_nome && (
@@ -502,6 +548,22 @@ export default function Atendimento() {
                 {chamadoAtivo.canal === 'instagram' && (
                   <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: '#fce7f3', color: '#9d174d' }}>📸 Instagram</span>
                 )}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>Lead:</span>
+                {Object.entries(TEMPERATURAS).map(([k, t]) => {
+                  const sel = chamadoAtivo.temperatura === k;
+                  return (
+                    <button key={k} type="button" onClick={() => definirTemperatura(k)} disabled={salvandoTemp}
+                      title={sel ? 'Classificação atual' : `Marcar como ${t.label.toLowerCase()}`}
+                      style={{ fontSize: 11, fontWeight: 800, padding: '2px 9px', borderRadius: 10, cursor: 'pointer', border: `1px solid ${sel ? t.cor : '#e2e8f0'}`, background: sel ? t.bg : 'white', color: sel ? t.cor : '#64748b' }}>
+                      {t.emoji} {t.label}
+                    </button>
+                  );
+                })}
+                <span style={{ fontSize: 10, color: '#94a3b8' }}>
+                  {chamadoAtivo.temperatura ? (chamadoAtivo.temperatura_origem === 'operador' ? 'definido por você/equipe' : 'classificado pela IA — clique para corrigir') : 'sem classificação ainda'}
+                </span>
               </div>
               <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
                 <User size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />

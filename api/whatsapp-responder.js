@@ -130,6 +130,14 @@ export function pedidoDeSaida(texto) {
 
 // Interesse estruturado a partir da linha [[PERFIL: ...; interesse=X]] — vira coluna para segmentar.
 const INTERESSES = new Set(['investidor_pro', 'veiculos', 'combo', 'assessoria', 'ebook', 'indefinido']);
+// Temperatura do lead (10/12) a partir da mesma linha [[PERFIL]] — vira etiqueta no chamado.
+const TEMPERATURAS = new Set(['quente', 'morno', 'frio']);
+export function temperaturaDoPerfil(perfil) {
+  const m = /temperatura\s*=\s*([a-z]+)/i.exec(String(perfil || ''));
+  const v = m ? m[1].toLowerCase() : null;
+  return v && TEMPERATURAS.has(v) ? v : null;
+}
+
 export function interesseDoPerfil(perfil) {
   const m = /interesse\s*=\s*([a-z_]+)/i.exec(String(perfil || ''));
   if (!m) return null;
@@ -263,6 +271,14 @@ async function atender(tel, pendentes) {
     const interesse = interesseDoPerfil(out.perfilLead);
     await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { perfil_lead: out.perfilLead, perfil_em: new Date().toISOString(), ...(interesse ? { interesse } : {}) }, 'return=minimal')
       .catch((e) => console.warn('[wa-resp] perfil do lead não gravado:', e?.message || e));
+  }
+  // Etiqueta quente/morno/frio no CHAMADO (é o que a tela de Atendimento mostra). Só quando a IA
+  // é a dona da etiqueta: depois que o operador troca à mão (origem 'operador'), a IA não mexe.
+  const temp = out.perfilLead ? temperaturaDoPerfil(out.perfilLead) : null;
+  if (temp && conv?.chamado_id) {
+    await sb('PATCH', `chamados?id=eq.${conv.chamado_id}&or=(temperatura_origem.is.null,temperatura_origem.eq.ia)`,
+      { temperatura: temp, temperatura_origem: 'ia', temperatura_em: new Date().toISOString() }, 'return=minimal')
+      .catch((e) => console.warn('[wa-resp] temperatura não gravada:', e?.message || e));
   }
 
   if (out.escalar) {
