@@ -77,19 +77,26 @@ function urlsFotoCaixa(num) {
     `${B}/fotos/${num}_1.jpg`,
   ];
 }
+// Devolve { buf } quando baixou, { semFoto: true } SÓ quando a Caixa respondeu que a foto não existe
+// (404/410 ou imagem-placeholder em TODOS os padrões) e { bloqueado: motivo } quando não deu para saber.
+// 10/12: antes, qualquer falha virava "sem foto" e o link era zerado. Em 09/12 o antirrobô da Caixa
+// recusou o runner do GitHub em 100% das fotos e o script zerou link_foto de 10.753 lotes, run verde
+// (forma nº 5 do CLAUDE.md: o freio de acesso entregue como "a fonte não tem nada").
 async function baixarFoto(num) {
+  let bloqueio = null;
   for (const url of urlsFotoCaixa(num)) {
     try {
       const r = await fetch(url, { headers: { 'User-Agent': UA, Referer: REF, Accept: 'image/*' }, signal: AbortSignal.timeout(15000) });
-      if (!r.ok) continue;
+      if (r.status === 404 || r.status === 410) continue;           // esta URL não existe: tenta o próximo padrão
+      if (!r.ok) { bloqueio = `HTTP ${r.status}`; continue; }        // 403/429/5xx = não sei se existe
       const ct = r.headers.get('content-type') || '';
-      if (!ct.startsWith('image/')) continue;
+      if (!ct.startsWith('image/')) { bloqueio = `não-imagem (${ct.slice(0, 30) || 'sem content-type'})`; continue; } // página de desafio
       const buf = Buffer.from(await r.arrayBuffer());
-      if (buf.length < 800) continue; // placeholder/erro
-      return buf;
-    } catch { /* tenta o próximo padrão */ }
+      if (buf.length < 800) continue; // placeholder/erro da própria Caixa
+      return { buf };
+    } catch (e) { bloqueio = `rede: ${String(e?.message || e).slice(0, 40)}`; }
   }
-  return null;
+  return bloqueio ? { bloqueado: bloqueio } : { semFoto: true };
 }
 
 // CAMINHO CANÔNICO: `cef/<fonte_id>.jpg` — o MESMO que o scraper diário usa
@@ -124,16 +131,23 @@ async function atualizarLink(id, publicUrl) {
   if (!r.ok) throw new Error(`patch ${r.status}`);
 }
 
-// Processa 1 imóvel: baixa → sobe → atualiza. Retorna 'ok' | 'sem_foto' | 'erro'.
+let motivoBloqueio = null; // 1º motivo de recusa visto (vai para o log final)
+
+// Processa 1 imóvel: baixa → sobe → atualiza. Retorna 'ok' | 'sem_foto' | 'bloqueado' | 'erro'.
 async function processar(im) {
   const num = String(im.fonte_id || '').replace(/^(caixa_|cef_)/, '');
   if (!/^\d+$/.test(num)) return 'erro';
   try {
-    const buf = await baixarFoto(num);
-    if (!buf) { // Caixa não tem a foto: zera p/ sair do filtro e não repetir eternamente.
+    const res = await baixarFoto(num);
+    if (res.bloqueado) { // não deu para saber: NÃO mexe no link (a URL da Caixa abre no navegador do cliente)
+      if (!motivoBloqueio) motivoBloqueio = res.bloqueado;
+      return 'bloqueado';
+    }
+    if (res.semFoto) { // a Caixa respondeu que não existe: zera p/ sair do filtro e não repetir eternamente.
       await atualizarLink(im.id, null).catch(() => {});
       return 'sem_foto';
     }
+    const buf = res.buf;
     // Sobe pelo fonte_id (chave canônica), não pelo número — ver subirStorage().
     const publicUrl = await subirStorage(im.fonte_id, buf);
     await atualizarLink(im.id, publicUrl);
@@ -154,7 +168,7 @@ async function emLotes(itens, n, fn) {
 
 (async () => {
   console.log(`Backfill fotos Caixa → Storage (${RECHECK_NULOS ? 're-check de link_foto NULO' : 'não migrados'}; concorrência ${CONCURRENCIA}${SO_ATRATIVOS ? ', só atrativos' : ''}${LIMITE ? `, limite ${LIMITE}` : ''})`);
-  let ok = 0, semFoto = 0, erro = 0, processados = 0;
+  let ok = 0, semFoto = 0, bloqueado = 0, erro = 0, processados = 0;
   const t0 = Date.now();
   try {
     if (RECHECK_NULOS) {
@@ -165,7 +179,7 @@ async function emLotes(itens, n, fn) {
       const lote = await proximoLote(teto);
       console.log(`… ${lote.length} CEF com link_foto nulo p/ re-checar`);
       const r = await emLotes(lote, CONCURRENCIA, processar);
-      for (const x of r) { if (x === 'ok') ok++; else if (x === 'sem_foto') semFoto++; else erro++; }
+      for (const x of r) { if (x === 'ok') ok++; else if (x === 'sem_foto') semFoto++; else if (x === 'bloqueado') bloqueado++; else erro++; }
       processados = lote.length;
     } else {
       while (true) {
@@ -174,11 +188,13 @@ async function emLotes(itens, n, fn) {
         const lote = await proximoLote(restante);
         if (!lote.length) break;
         const r = await emLotes(lote, CONCURRENCIA, processar);
-        for (const x of r) { if (x === 'ok') ok++; else if (x === 'sem_foto') semFoto++; else erro++; }
+        for (const x of r) { if (x === 'ok') ok++; else if (x === 'sem_foto') semFoto++; else if (x === 'bloqueado') bloqueado++; else erro++; }
         processados += lote.length;
         const dt = ((Date.now() - t0) / 1000).toFixed(0);
-        console.log(`… ${processados} processados | ok=${ok} sem_foto=${semFoto} erro=${erro} | ${dt}s`);
+        console.log(`… ${processados} processados | ok=${ok} sem_foto=${semFoto} bloqueado=${bloqueado} erro=${erro} | ${dt}s`);
         if (LIMITE && processados >= LIMITE) break;
+        // Lote recusado por inteiro: os mesmos lotes voltariam no próximo SELECT (o link segue na Caixa) — para.
+        if (r.every((x) => x === 'bloqueado')) { console.error(`🛑 Lote inteiro recusado pela Caixa (${motivoBloqueio}) — parando.`); break; }
       }
     }
   } catch (e) {
@@ -190,5 +206,10 @@ async function emLotes(itens, n, fn) {
     process.exitCode = 0;
     return;
   }
-  console.log(`\n✅ Concluído: ${ok} migradas, ${semFoto} sem foto na Caixa, ${erro} erros.`);
+  console.log(`\n✅ Concluído: ${ok} migradas, ${semFoto} sem foto na Caixa, ${bloqueado} recusadas (link preservado), ${erro} erros.`);
+  // Recusa sem nenhuma foto baixada = a Caixa bloqueou este runner. Vermelho, com o motivo (não "sem foto").
+  if (bloqueado > 0 && ok === 0) {
+    console.error(`🛑 A Caixa recusou o acesso (${motivoBloqueio}) e nenhuma foto foi baixada. Links preservados.`);
+    process.exitCode = 1;
+  }
 })();
