@@ -15,6 +15,9 @@
  *   acao=verificar&codigo=NNNNNN   POST /{numero}/verify_code
  *   acao=registrar      POST /{numero}/register (PIN de 2 etapas gerado aqui e guardado no banco)
  *   acao=assinar        POST /{waba}/subscribed_apps (webhook do app nesta WABA)
+ *   acao=webhook_app    POST /{app}/subscriptions (callback + WA_VERIFY_TOKEN, campo messages), com o
+ *                       token do app (id|segredo). Feito pela Graph porque o painel novo de casos de
+ *                       uso não abre a tela de webhooks do WhatsApp (10/12).
  *   acao=estado         lê o número
  * Lista FECHADA: só este número e esta WABA.
  */
@@ -29,7 +32,9 @@ const WABA = '1864272558198743';
 const CC = '55';
 const NUMERO = '1151044959';
 const NOME = 'BidPro Brasil - Tarcisio Nogueira';
-const PHONE_ID = '1524081597449845'; // criado na tela em 10/12 (Gerenciador → Números de telefone)
+const PHONE_ID = '1524081597449845';
+const APP_ID = '1533306125147104'; // BidPro - Atendimento
+const CALLBACK = 'https://www.bidprobrasil.com.br/api/whatsapp-webhook'; // criado na tela em 10/12 (Gerenciador → Números de telefone)
 
 const supabase = createClient(
   process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL,
@@ -73,7 +78,25 @@ export default async function handler(req, res) {
   const acao = String(req.query?.acao || 'estado');
   let r;
 
-  if (acao === 'criar') {
+  if (acao === 'webhook_app') {
+    const verify = (process.env.WA_VERIFY_TOKEN || '').trim();
+    const segredos = [process.env.WA_APP_SECRET, process.env.IG_APP_SECRET].map((v) => (v || '').trim()).filter(Boolean);
+    if (!verify || !segredos.length) {
+      r = { erro: `falta ${!verify ? 'WA_VERIFY_TOKEN' : 'WA_APP_SECRET/IG_APP_SECRET'}` };
+    } else {
+      // O segredo certo é o do app 1533306125147104; tenta cada um e guarda o motivo de cada recusa.
+      const tentativas = [];
+      for (const seg of segredos) {
+        r = await chamar('POST', `${APP_ID}/subscriptions`, {
+          object: 'whatsapp_business_account', callback_url: CALLBACK, verify_token: verify, fields: 'messages',
+        }, `${APP_ID}|${seg}`);
+        if (r.ok) break;
+        tentativas.push(r.erro);
+      }
+      if (!r.ok) r = { erro: tentativas.join(' | ') };
+      else r.ok = { ...r.ok, lido: (await chamar('GET', `${APP_ID}/subscriptions`, null, `${APP_ID}|${segredos[0]}`)).ok || null };
+    }
+  } else if (acao === 'criar') {
     r = await chamar('POST', `${WABA}/phone_numbers`, { cc: CC, phone_number: NUMERO, verified_name: NOME }, token);
     if (r.ok?.id) estado.phone_number_id = r.ok.id;
   } else if (!estado.phone_number_id && acao !== 'estado' && acao !== 'assinar') {
