@@ -42132,3 +42132,8 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
 - Ligados à central: health-check (item em erro = crítico; ok = fecha), ONR, auditoria de segurança, token do Instagram, líquido dos honorários, queda da Evolution, eventos críticos da conta Meta.
 - Tela Alertas no Atendimento (só dono), abre por `?modo=alertas`. Resumo do health-check aponta para ela.
 - Ficaram como estão: e-mails de AÇÃO de cliente (dúvida, pedido de humano, decisão de oportunidade, autorização de lance, reunião) — são imediatos; e `gerar-analise` (aviso de busca fraca).
+
+## 11/12 — Pedidos de cliente por notificação ao atendente
+
+- `avisarAtendente` (api/_push-equipe.js): push ao atendente do chamado (ou ao atendente padrão do WhatsApp); e-mail só se nenhum aparelho recebeu.
+- Passam a notificar: pedido de atendimento humano (paraEquipe), decisão de oportunidade, autorização/revogação de lance, novo chamado/lead de alavancagem (duvida.js) e reunião marcada (push ao analista do caso).

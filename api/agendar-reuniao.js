@@ -6,6 +6,7 @@
  */
 export const config = { runtime: 'edge' };
 
+import { avisarAtendente } from './_push-equipe.js';
 import { getAuthUser } from './_auth.js';
 import { criarEventoAgenda } from './_gcal.js';
 import { registrarUso } from './_uso.js';
@@ -314,8 +315,12 @@ export default async function handler(req) {
     });
   }
 
-  // 7. Notifica analista por email
-  if (RESEND_KEY && analista?.email) {
+  // 7. Notifica o analista — 11/12 (dono): por NOTIFICAÇÃO no celular; o e-mail só sai se o push não chegou.
+  const avisoAnalista = caso.analista_id
+    ? await avisarAtendente({ userIds: [caso.analista_id], title: `📅 Nova ${tituloReu} — ${dataFormatada}`,
+        body: `${cliente?.nome || 'Cliente'} · ${caso.imovel_endereco || 'imóvel'}`, url: '/#/admin', tag: `reuniao-${reuniao?.id || caso.id}` })
+    : { ok: false };
+  if (!avisoAnalista.ok && RESEND_KEY && analista?.email) {
     await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },

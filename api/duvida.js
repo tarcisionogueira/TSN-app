@@ -249,7 +249,13 @@ export default async function handler(req) {
           : `contato (${origem})`;
         const base = process.env.APP_BASE_URL || 'https://bidprobrasil.com.br';
         const wa = telefone ? `https://wa.me/55${telefone}` : null;
-        await enviarEmail({
+        // 11/12 (dono): notificação no celular do atendente; o e-mail (com reply-to no interessado) só se o push não chegou.
+        const { avisarAtendente } = await import('./_push-equipe.js');
+        const aviso = await avisarAtendente({
+          title: `${ehAlavancagem ? 'Interesse em' : 'Novo chamado —'} ${modalidade}`,
+          body: `${nome || 'Sem nome'}${telefone ? ` · WhatsApp ${telefone}` : ''}: ${String(mensagem || '').slice(0, 120)}`,
+          tag: `duvida-${origem}-${String(nome || '').slice(0, 20)}`,
+        }, () => enviarEmail({
           to: equipe,
           replyTo: email,
           subject: `${ehAlavancagem ? 'Interesse em' : 'Novo chamado —'} ${modalidade}: ${nome || email}`,
@@ -263,7 +269,8 @@ export default async function handler(req) {
               <p>${wa ? `<a href="${wa}" style="background:#059669;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:700">Chamar no WhatsApp</a>&nbsp;` : ''}<a href="${base}/#/atendimento" style="background:#0D63DB;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:700">Abrir no Atendimento</a></p>
               <p style="color:#64748b;font-size:12px">Responder este e-mail fala direto com a pessoa. O chamado já está registrado no Atendimento.</p>
             </div>`,
-        });
+        }));
+        if (!aviso.ok) console.error('[duvida] aviso à equipe não saiu', JSON.stringify({ origem, canal: aviso.canal, erro: aviso.error }));
       } else {
         console.error('[duvida] chamado SEM aviso: ADMIN_EMAIL não definido', JSON.stringify({ origem }));
       }

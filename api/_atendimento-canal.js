@@ -5,6 +5,7 @@
 // casos.acompanhamento_para), então a conversa com ele passa por E-MAIL: sai com reply-to
 // suporte+<token>@ e a resposta volta para o MESMO chamado pelo api/inbound-juridico.js.
 // O e-mail do advogado nunca vai para o navegador do cliente: só o servidor resolve o destino.
+import { avisarAtendente } from './_push-equipe.js';
 import { enviarEmail } from './_email.js';
 import { textoPrazo } from './_prazo-atendimento.js';
 
@@ -139,7 +140,17 @@ export function emailAoClienteOportunidade({ para, nome, userId, cidade, uf, cha
   });
 }
 
-export function emailAEquipeOportunidade({ decisao, titulo, clienteEmail, motivo, avisos = [] }) {
+// 11/12 (dono): os avisos de pedido de cliente vão por NOTIFICAÇÃO ao atendente; o e-mail só sai se o push não chegou.
+export async function emailAEquipeOportunidade({ decisao, titulo, clienteEmail, motivo, avisos = [] }) {
+  const aprovou = decisao === 'aprovada';
+  return avisarAtendente({
+    title: `Oportunidade ${aprovou ? 'aprovada ✅' : 'recusada'}`,
+    body: `${clienteEmail} ${aprovou ? 'aprovou para a reunião' : 'recusou'}: ${titulo}${!aprovou && motivo ? ` — ${motivo}` : ''}${avisos.length ? ` · Atenção: ${avisos.join('; ')}` : ''}`,
+    url: '/#/admin', tag: `oport-${String(titulo).slice(0, 40)}`,
+  }, () => emailOportunidadePorEmail({ decisao, titulo, clienteEmail, motivo, avisos }));
+}
+
+function emailOportunidadePorEmail({ decisao, titulo, clienteEmail, motivo, avisos = [] }) {
   const aprovou = decisao === 'aprovada';
   const { html, text } = carta([
     'Olá,',
@@ -169,7 +180,17 @@ export function emailAoClienteTeto({ para, nome, userId, titulo, valor, origem, 
 }
 
 // Autorização de lance registrada ou revogada pelo cliente (#419). A equipe precisa saber na hora: é o limite do lance.
-export function emailAEquipeAutorizacao({ acao, titulo, clienteEmail, valorMaximo }) {
+export async function emailAEquipeAutorizacao({ acao, titulo, clienteEmail, valorMaximo }) {
+  const registrou = acao === 'autorizada';
+  const valor = Number(valorMaximo || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  return avisarAtendente({
+    title: registrou ? `Lance autorizado até ${valor}` : '⚠️ Autorização de lance REVOGADA',
+    body: `${clienteEmail} — ${titulo}${registrou ? '' : ` (era até ${valor}). Nenhum lance pode ser dado com ela.`}`,
+    url: '/#/assessorados', tag: `lance-${String(titulo).slice(0, 40)}`,
+  }, () => emailAutorizacaoPorEmail({ acao, titulo, clienteEmail, valorMaximo }));
+}
+
+function emailAutorizacaoPorEmail({ acao, titulo, clienteEmail, valorMaximo }) {
   const registrou = acao === 'autorizada';
   const valor = Number(valorMaximo || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const { html, text } = carta([
@@ -243,7 +264,12 @@ export async function paraEquipe(chamado, nome, texto, { avisoCliente = '', moti
   await mensagemSistema(chamado.id, avisoCliente
     || `✅ Encaminhamos você para a nossa equipe. A resposta chega aqui ${prazo} (atendemos em até 24 h em dia útil e em até 48 h em fim de semana e feriado). Pode deixar mais detalhes enquanto isso.`);
   // O chamado já está no topo da fila; se o aviso falhar, ele continua visível, mas fica no log.
-  const r = await emailAEquipe({ chamado: linha, clienteNome: nome, texto, motivo: motivoInterno, prazo });
+  const r = await avisarAtendente({
+    userIds: [linha.atendente_id],
+    title: `🙋 ${nome || linha.user_nome || 'Cliente'} pediu atendimento`,
+    body: `${motivoInterno ? motivoInterno + ' · ' : ''}${String(texto || '').slice(0, 140)}`,
+    tag: `chamado-${linha.id}`,
+  }, () => emailAEquipe({ chamado: linha, clienteNome: nome, texto, motivo: motivoInterno, prazo }));
   if (!r.ok) console.error('[atendimento] aviso à equipe não saiu', r.error);
   return linha;
 }

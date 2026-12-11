@@ -57,3 +57,20 @@ export async function avisarNoCelular(userIds, payload) {
   }));
   return { enviados, aparelhos: subs.length };
 }
+
+/**
+ * PEDIDO DE CLIENTE → ATENDENTE (11/12, dono: "manda por notificação para o atendente"). Push para `userIds` (ou, sem
+ * ninguém, para o atendente padrão do WhatsApp). Se não chegou a NENHUM aparelho, roda `semPush()` — o e-mail de antes —,
+ * porque pedido de cliente não pode sumir. Devolve { ok, canal: 'push'|'email'|'nenhum', ... }.
+ */
+export async function avisarAtendente({ userIds = [], title, body, url = '/atendimento/#/atendimento', tag }, semPush) {
+  let ids = (userIds || []).filter(Boolean);
+  if (!ids.length) { const a = await atendentePadraoWa(); if (a?.id) ids = [a.id]; }
+  const p = await avisarNoCelular(ids, { title, body, url, tag });
+  if (p.enviados > 0) return { ok: true, canal: 'push', enviados: p.enviados };
+  if (typeof semPush !== 'function') return { ok: false, canal: 'nenhum', error: p.motivo || 'push não entregue' };
+  try {
+    const r = await semPush();
+    return { ok: !!r?.ok, canal: 'email', motivo_push: p.motivo || 'push não entregue', error: r?.error };
+  } catch (e) { return { ok: false, canal: 'nenhum', error: String(e?.message || e) }; }
+}
