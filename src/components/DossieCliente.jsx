@@ -16,7 +16,7 @@ const ROTULOS = {
   capacidade_mensal: 'Capacidade mensal', experiencia: 'Experiência', cidades_interesse: 'Cidades de interesse',
   consorcio: 'Consórcio', veiculos: 'Veículos', caminho: 'Caminho',
   perfil_ia: 'Perfil levantado', interesse: 'Interesse', anuncio: 'Veio do anúncio', primeira_msg: 'Primeira mensagem',
-  pediu_humano_em: 'Pediu atendente em', motivo_humano: 'Motivo', optout_em: 'Pediu para não receber mensagens', grupo_convidado_em: 'Convidado para o grupo do lançamento',
+  pediu_humano_em: 'Pediu atendente em', motivo_humano: 'Motivo', optout_em: 'Pediu para não receber mensagens', grupo_convidado_em: 'Convidado para o grupo do lançamento', grupo_convidado_link: 'Grupo do convite',
   lotes_vistos_30d: 'Lotes vistos (30 dias)', relatorios: 'Relatórios gerados', ultimo_relatorio: 'Último relatório',
   emails_abertos_30d: 'E-mails abertos (30 dias)', casos: 'Casos de assessoria',
   city: 'Cidade', state: 'UF',

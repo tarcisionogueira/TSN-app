@@ -123,9 +123,28 @@ export function lancamentoVigente(l, agora = new Date()) {
 // GRUPO DO LANÇAMENTO (11/12, dono): link de convite do WhatsApp cadastrado no lançamento. Só o formato de convite
 // (chat.whatsapp.com/<código>) — o link é colado pelo CÓDIGO embaixo da resposta, nunca escrito pela IA.
 export const RE_LINK_GRUPO = /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/;
+// CADA LANÇAMENTO TEM O SEU GRUPO (11/12, dono): "quando encerrar essa campanha o convite deve parar de indicar esse grupo,
+// no próximo lançamento será outro". O grupo vale até o FIM DA CAMPANHA, que não é o dia do evento: depois da palestra a
+// campanha segue (gravação, condição) e o grupo é onde ela acontece. Prazo = `grupo_ate`; sem ele, o fim da condição
+// (`fecha_em`); sem os dois, o próprio evento (`data`). Sem prazo nenhum o grupo NÃO vale: grupo esquecido no ar levaria
+// gente nova para a campanha errada. Com dois grupos no ar ao mesmo tempo, vale o da campanha que termina primeiro.
+export function fimDoGrupo(l) {
+  for (const v of [l?.grupo_ate, l?.fecha_em, l?.data]) {
+    const t = v ? Date.parse(v) : NaN;
+    if (Number.isFinite(t)) return new Date(t);
+  }
+  return null;
+}
 export function grupoDosLancamentos(lancamentos = [], agora = new Date()) {
-  const l = lancamentos.find((x) => lancamentoVigente(x, agora) && RE_LINK_GRUPO.test(String(x.grupo || '').trim()));
-  return l ? { titulo: String(l.titulo).slice(0, 140), link: String(l.grupo).trim(), data: l.data || null } : null;
+  const vivos = lancamentos
+    .filter((x) => x?.titulo && x.ativo !== false && RE_LINK_GRUPO.test(String(x.grupo || '').trim()))
+    .map((x) => ({ l: x, fim: fimDoGrupo(x) }))
+    .filter((x) => x.fim && x.fim > agora)
+    .sort((a, b) => a.fim - b.fim);
+  if (!vivos.length) return null;
+  const { l, fim } = vivos[0];
+  const data = l.data && Number.isFinite(Date.parse(l.data)) ? l.data : null;
+  return { titulo: String(l.titulo).slice(0, 140), link: String(l.grupo).trim(), data, ate: fim.toISOString() };
 }
 
 export function textoEventosParaIa({ eventos = [], lancamentos = [] } = {}, agora = new Date()) {
@@ -163,7 +182,7 @@ export async function eventosVigentes(sb) {
     let lancamentos = [];
     try { const v = cfg?.[0]?.value; lancamentos = Array.isArray(v) ? v : v ? JSON.parse(v) : []; } catch (e) { console.warn('[wa-acervo] wa_lancamentos não é JSON válido:', e?.message || e); }
     const lista = Array.isArray(lancamentos) ? lancamentos : [];
-    _ev = { em: Date.now(), texto: textoEventosParaIa({ eventos: eventos || [], lancamentos: lista }), grupo: grupoDosLancamentos(lista) };
+    _ev = { em: Date.now(), texto: textoEventosParaIa({ eventos: eventos || [], lancamentos: lista }), lancamentos: lista };
     return _ev.texto;
   } catch (e) {
     console.warn('[wa-acervo] eventos ilegíveis (IA segue sem falar de evento):', e?.message || e);
@@ -174,7 +193,8 @@ export async function eventosVigentes(sb) {
 /** Grupo do lançamento vigente ({ titulo, link, data }) ou null. Mesmo cache de 10 min dos eventos. */
 export async function grupoVigente(sb) {
   await eventosVigentes(sb);
-  return _ev?.grupo || null;
+  // Calculado na hora (não no cache de 10 min): no minuto em que a campanha encerra, o grupo sai.
+  return _ev?.lancamentos ? grupoDosLancamentos(_ev.lancamentos) : null;
 }
 
 /**

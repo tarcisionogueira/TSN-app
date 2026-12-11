@@ -264,10 +264,13 @@ async function montarContexto(tel, conv, pendentes = []) {
 // das informações do dossiê do lead capitalizadas"). O código decide QUANDO; a IA só escolhe a frase:
 //  - antes, o dossiê mínimo: objetivo, aprender × já arrematar, cidade e capital (é o que a equipe usa na abordagem);
 //  - exceção: a menos de 24 h da palestra, quem já está conversando (2+ falas) é convidado mesmo com o dossiê incompleto;
-//  - convite uma vez só (wa_conversas.grupo_convidado_em); pedir o grupo de novo reenvia.
+//  - convite uma vez POR GRUPO (wa_conversas.grupo_convidado_link): no lançamento seguinte, com outro grupo, a pessoa é
+//    convidada de novo; pedir o grupo reenvia. Encerrada a campanha (grupo_ate), o bloco some e nenhum link sai.
 const vazioDossie = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
 export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo }, agora = Date.now()) {
-  if (conv?.grupo_convidado_em) return { pronto: false, texto: 'esta pessoa JÁ foi convidada. Não convide de novo; só se ela pedir o link outra vez, use [[GRUPO]].' };
+  if (jaConvidadoPara(conv, grupo)) return { pronto: false, texto: 'esta pessoa JÁ foi convidada para este grupo. Não convide de novo; só se ela pedir o link outra vez, use [[GRUPO]].' };
+  const passou = grupo?.data && Date.parse(grupo.data) <= agora;
+  const depois = passou ? ' O evento JÁ ACONTECEU: o grupo é para acompanhar a campanha (avisos, gravação, condição), não diga que o evento ainda vai acontecer.' : '';
   const ia = perfil.perfil_ia || {};
   const falta = [
     vazioDossie(perfil.perfil_investidor) && 'o objetivo (renda, revenda, morar)',
@@ -277,9 +280,15 @@ export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo }, ag
   ].filter(Boolean);
   const horas = grupo?.data ? (Date.parse(grupo.data) - agora) / 3600000 : null;
   const vespera = horas != null && horas > 0 && horas <= 24;
-  if (!falta.length) return { pronto: true, texto: 'o dossiê mínimo está completo: PODE convidar agora, quando encaixar na conversa (de preferência nesta resposta).' };
+  if (!falta.length) return { pronto: true, texto: `o dossiê mínimo está completo: PODE convidar agora, quando encaixar na conversa (de preferência nesta resposta).${depois}` };
   if (vespera && falasPessoa >= 2) return { pronto: true, texto: `a palestra é em menos de 24 h: CONVIDE agora, mesmo faltando ${falta.join(', ')}; continue perguntando depois.` };
-  return { pronto: false, texto: `AINDA NÃO convide. Antes descubra, uma pergunta por mensagem e como conversa: ${falta.join('; ')}. Exceção: se ela pedir o grupo, convide na hora.` };
+  return { pronto: false, texto: `AINDA NÃO convide. Antes descubra, uma pergunta por mensagem e como conversa: ${falta.join('; ')}. Exceção: se ela pedir o grupo, convide na hora.${depois}` };
+}
+// Convidada para ESTE grupo? Registro antigo (11/12, antes do link por grupo) sem link conta como o grupo da PPA7D.
+const GRUPO_LEGADO = 'https://chat.whatsapp.com/Iw9YqqwrWVS1cPdEmBF7IZ';
+export function jaConvidadoPara(conv, grupo) {
+  if (!grupo?.link || !conv?.grupo_convidado_em) return false;
+  return (conv.grupo_convidado_link || GRUPO_LEGADO) === grupo.link;
 }
 
 // ESTÁGIO DA CONVERSA (10/12, dono: "procurar saber mais da pessoa… conversa amigável e direcional, sem bate-pronto").
@@ -480,7 +489,7 @@ async function atender(tel, pendentes) {
   // GRUPO DO LANÇAMENTO (11/12): a IA marcou [[GRUPO]] → o link do lançamento vai colado aqui, depois da limpeza de links
   // (o filtro só deixa passar domínio nosso). Uma vez por pessoa, salvo se ela pedir de novo.
   const convidaGrupo = Boolean(out.grupo && grupo
-    && (!conv?.grupo_convidado_em || pendentes.some((m) => /\bgrupo\b/i.test(String(m.texto || '')))));
+    && (!jaConvidadoPara(conv, grupo) || pendentes.some((m) => /\bgrupo\b/i.test(String(m.texto || '')))));
   if (convidaGrupo) out.resposta = `${out.resposta}\n\n${grupo.link}`;
   if (retomou) out.resposta = `${AVISO_RETOMADA}\n\n${out.resposta}`;
   let wamid;
@@ -497,7 +506,7 @@ async function atender(tel, pendentes) {
   }
   if (out.oferta) await registrarOferta(tel, conv, out.oferta);
   if (convidaGrupo) {
-    await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { grupo_convidado_em: new Date().toISOString() }, 'return=minimal')
+    await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { grupo_convidado_em: new Date().toISOString(), grupo_convidado_link: grupo.link }, 'return=minimal')
       .catch((e) => console.warn('[wa-resp] convite ao grupo não registrado (pode repetir):', e?.message || e));
   }
   // CONTA GRATUITA (11/12): a pessoa disse sim e deu nome + e-mail → cria pela porta da Homio e conta o resultado real.

@@ -7,10 +7,14 @@ import { supabase } from '../utils/supabase';
 // lançamento ativo, a IA não fala de lançamento — nunca inventa escassez.
 // Grava a lista inteira num `upsert` com `.select()`: sem a prova, RLS que não deixa gravar
 // pareceria sucesso.
-const vazio = () => ({ titulo: '', data: '', oferta: '', fecha_em: '', link: '', grupo: '', ativo: true });
+const vazio = () => ({ titulo: '', data: '', oferta: '', fecha_em: '', link: '', grupo: '', grupo_ate: '', ativo: true });
 // 11/12: grupo do WhatsApp do lançamento. A IA convida quem conversa depois de levantar o dossiê mínimo (api/whatsapp-responder.js,
 // momentoDoGrupo); o link é colado pelo código. Mesmo formato que api/_wa-acervo.js aceita (RE_LINK_GRUPO).
 const GRUPO_OK = /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/;
+// Mesma regra de api/_wa-acervo.js (fimDoGrupo/grupoDosLancamentos): o grupo vale até o fim da campanha (grupo_ate → fecha_em
+// → data); com dois no ar, vale o que termina primeiro. Repetida aqui para a tela dizer qual grupo a IA está usando AGORA.
+const fimDoGrupo = (l) => { for (const v of [l?.grupo_ate, l?.fecha_em, l?.data]) { const t = v ? Date.parse(v) : NaN; if (Number.isFinite(t)) return t; } return null; };
+const dataBr = (t) => new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 // datetime-local (sem fuso) ⇄ ISO. O navegador do dono está em Brasília: o valor digitado é hora local.
 const paraCampo = (iso) => { if (!iso) return ''; const d = new Date(iso); if (Number.isNaN(d.getTime())) return ''; const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 const paraIso = (v) => (v ? new Date(v).toISOString() : '');
@@ -43,6 +47,10 @@ export default function LancamentosWa() {
     if (linkRuim) { setErro(`O link de "${linkRuim.titulo}" precisa ser do bidprobrasil.com.br ou do lucreantesdearrematar.com.br — a IA apaga link de outro domínio da resposta.`); return; }
     const grupoRuim = limpa.find((l) => l.grupo && !GRUPO_OK.test(l.grupo));
     if (grupoRuim) { setErro(`O grupo de "${grupoRuim.titulo}" precisa ser um convite do WhatsApp (https://chat.whatsapp.com/…).`); return; }
+    const grupoSemFim = limpa.find((l) => l.grupo && !fimDoGrupo(l));
+    if (grupoSemFim) { setErro(`O grupo de "${grupoSemFim.titulo}" precisa de prazo: preencha "Convidar para o grupo até" (fim da campanha). Sem prazo, a IA não convida.`); return; }
+    const repetido = limpa.find((l, i) => l.grupo && limpa.some((o, k) => k !== i && o.grupo === l.grupo));
+    if (repetido) { setErro(`O mesmo grupo está em dois lançamentos ("${repetido.titulo}"). Cada lançamento tem o seu grupo.`); return; }
     setSalvando(true); setErro('');
     const { data, error } = await supabase.from('app_config')
       .upsert({ key: 'wa_lancamentos', value: JSON.stringify(limpa) }, { onConflict: 'key' }).select('key');
@@ -58,6 +66,20 @@ export default function LancamentosWa() {
     if (l.fecha_em && new Date(l.fecha_em).getTime() <= agora) return { t: 'condição vencida — saiu da IA', c: '#b91c1c' };
     if (!l.fecha_em && l.data && new Date(l.data).getTime() <= agora) return { t: 'já aconteceu — saiu da IA', c: '#b91c1c' };
     return { t: 'no ar — a IA pode comentar', c: '#065f46' };
+  };
+  const grupoEmUso = (() => {
+    const vivos = (lista || []).filter((l) => l.titulo && l.ativo !== false && GRUPO_OK.test(String(l.grupo || '')))
+      .map((l) => ({ l, fim: fimDoGrupo(l) })).filter((x) => x.fim && x.fim > agora).sort((a, b) => a.fim - b.fim);
+    return vivos[0]?.l || null;
+  })();
+  const situacaoGrupo = (l) => {
+    if (!l.grupo) return null;
+    const fim = fimDoGrupo(l);
+    if (l.ativo === false) return { t: 'grupo: rascunho, a IA não convida', c: '#64748b' };
+    if (!fim) return { t: 'grupo sem prazo: a IA não convida', c: '#b91c1c' };
+    if (fim <= agora) return { t: `grupo encerrado em ${dataBr(fim)}: a IA parou de convidar`, c: '#b91c1c' };
+    if (grupoEmUso === l) return { t: `grupo EM USO: a IA convida até ${dataBr(fim)}`, c: '#065f46' };
+    return { t: `grupo na espera: entra quando o grupo em uso encerrar`, c: '#b45309' };
   };
   const input = { width: '100%', padding: '7px 10px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13, boxSizing: 'border-box', fontFamily: 'inherit' };
   const rot = { fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 3, display: 'block' };
@@ -78,10 +100,12 @@ export default function LancamentosWa() {
           {!lista.length && <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 8 }}>Nenhum lançamento cadastrado.</div>}
           {lista.map((l, i) => {
             const st = situacao(l);
+            const sg = situacaoGrupo(l);
             return (
               <div key={i} style={{ background: 'white', border: '1px solid #fde2c8', borderRadius: 10, padding: 12, marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 11.5, fontWeight: 800, color: st.c }}>● {st.t}</span>
+                  {sg && <span style={{ fontSize: 11.5, fontWeight: 800, color: sg.c }}>● {sg.t}</span>}
                   <label style={{ marginLeft: 'auto', fontSize: 12, display: 'flex', gap: 5, alignItems: 'center', cursor: 'pointer' }}>
                     <input type="checkbox" checked={l.ativo !== false} onChange={(e) => mudar(i, 'ativo', e.target.checked)} /> no ar
                   </label>
@@ -95,6 +119,8 @@ export default function LancamentosWa() {
                   <div><span style={rot}>A condição vale até (Brasília)</span><input type="datetime-local" style={input} value={paraCampo(l.fecha_em)} onChange={(e) => mudar(i, 'fecha_em', paraIso(e.target.value))} /></div>
                   <div><span style={rot}>Link de inscrição (bidprobrasil.com.br)</span><input style={input} value={l.link || ''} onChange={(e) => mudar(i, 'link', e.target.value.trim())} placeholder="https://bidprobrasil.com.br/aula/…" /></div>
                   <div style={{ gridColumn: '1 / -1' }}><span style={rot}>Grupo do WhatsApp do lançamento (a IA convida quem conversa, depois de saber objetivo, caminho, cidade e capital)</span><input style={input} value={l.grupo || ''} onChange={(e) => mudar(i, 'grupo', e.target.value.trim())} placeholder="https://chat.whatsapp.com/…" /></div>
+                  {l.grupo && <div><span style={rot}>Convidar para o grupo até (fim da campanha, Brasília)</span><input type="datetime-local" style={input} value={paraCampo(l.grupo_ate)} onChange={(e) => mudar(i, 'grupo_ate', paraIso(e.target.value))} />
+                    {!l.grupo_ate && fimDoGrupo(l) && <span style={{ fontSize: 11, color: '#9a3412' }}>Vazio: vale até {dataBr(fimDoGrupo(l))} ({l.fecha_em ? 'fim da condição' : 'hora do evento'}).</span>}</div>}
                 </div>
               </div>
             );
