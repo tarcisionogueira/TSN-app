@@ -35,6 +35,7 @@ assert.equal(r.transcritos, 1);
 assert.equal(lista[0].texto, '[áudio] Oi, quero entender como funciona o parcelamento.');
 assert.equal(gravados[0][1].midia_destino, 'transcrito');
 assert.ok(gravados[0][1].midia_arquivado_em);
+assert.ok(lista[0].midia_arquivado_em, 'a lista da rodada também sabe que já foi transcrito');
 
 // Falha do Gemini: o texto continua [áudio] (nunca inventa), e a falha fica registrada para não repetir.
 geminiStatus = 503; gravados.length = 0;

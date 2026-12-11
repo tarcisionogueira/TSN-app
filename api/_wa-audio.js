@@ -98,6 +98,7 @@ export async function transcreverAudiosPendentes(mensagens, { patch, limite = 6 
       const { bytes, mime } = await baixarMidia(m.midia);
       const texto = textoDoAudio(await transcreverBytes(bytes, m.midia.mime || mime));
       if (texto) m.texto = texto;
+      m.midia_arquivado_em = quando; // a mesma rodada responde (sem isto, a trava de 3 min segurava o áudio já transcrito)
       await patch(m.id, { ...(texto ? { texto } : {}), midia_arquivado_em: quando, midia_destino: texto ? 'transcrito' : 'áudio sem fala compreensível' });
       res.transcritos++;
     } catch (e) {
@@ -105,6 +106,7 @@ export async function transcreverAudiosPendentes(mensagens, { patch, limite = 6 
       const motivo = String(e?.message || e).slice(0, 180);
       console.error(`[wa-audio] ${m.id} sem transcrição (segue como [áudio]):`, motivo);
       // Marca para não tentar a cada rodada; a IA responde com o marcador e pede que escreva.
+      m.midia_arquivado_em = quando;
       await patch(m.id, { midia_arquivado_em: quando, midia_destino: `transcrição falhou: ${motivo}` })
         .catch((e2) => console.error('[wa-audio] não marquei a falha:', e2?.message || e2));
     }
