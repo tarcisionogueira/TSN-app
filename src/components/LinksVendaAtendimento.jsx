@@ -15,8 +15,20 @@ const SITE = 'https://www.bidprobrasil.com.br';
 const brl = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const utm = (canal, conteudo) => `utm_source=${encodeURIComponent(canal || 'atendimento')}&utm_medium=atendimento&utm_campaign=operador&utm_content=${conteudo}`;
 
-export function montarLinksVenda({ planos = [], cursos = [], ebooks = [] }, canal) {
+export function montarLinksVenda({ planos = [], cursos = [], ebooks = [], campanhas = [] }, canal) {
   const itens = [];
+  // CONDIÇÃO DE CAMPANHA (11/12, dono): o link com o código (?oferta=) que cobra o preço especial até o prazo.
+  // Só chega aqui o código vigente que o servidor devolveu a quem pode fazer campanha (ofertas_campanha_equipe).
+  for (const o of campanhas) {
+    const prod = (o.produto_tipo === 'curso' ? cursos : ebooks).find((x) => x.id === o.produto_id);
+    if (!prod) continue;
+    const ate = o.fecha_em ? new Date(o.fecha_em - 1).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : null;
+    itens.push({
+      chave: `link:campanha:${o.codigo}`, grupo: 'Campanha', titulo: `${prod.titulo} — condição especial`,
+      preco: `${brl(o.preco)} (cheio ${brl(prod.preco)})${ate ? ` · até ${ate}` : ''}`,
+      url: `${SITE}/p/${o.produto_tipo}/${o.produto_id}?${utm(canal, 'campanha')}&oferta=${encodeURIComponent(o.codigo)}`,
+    });
+  }
   const plano = (key, conteudo) => {
     const p = planos.find((x) => x.plano_key === key && x.ativo);
     if (p) itens.push({ chave: `link:plano:${key}`, grupo: 'Assinatura', titulo: p.nome, preco: `${brl(p.preco)}/mês`, url: `${SITE}/?${utm(canal, conteudo)}#/planos` });
@@ -38,12 +50,14 @@ export function montarLinksVenda({ planos = [], cursos = [], ebooks = [] }, cana
 export function fraseDoLink(it) {
   if (it.grupo === 'Grátis') return `Você pode criar sua conta grátis e ver os imóveis por aqui: ${it.url}`;
   if (it.grupo === 'Assinatura') return `Segue o link do plano ${it.titulo} (${it.preco}): ${it.url}`;
+  if (it.grupo === 'Campanha') return `Segue o link com a condição especial do "${it.titulo.replace(/ — condição especial$/, '')}" (${it.preco.split(' (')[0]}, válida por tempo limitado): ${it.url}`;
   if (it.grupo === 'Curso') return `Segue o link do curso "${it.titulo}" (${it.preco}): ${it.url}`;
   return `Segue o link do e-book "${it.titulo}" (${it.preco}): ${it.url}`;
 }
 
 const COR = {
   Assinatura: { emoji: '💎', cor: '#1d4ed8', bg: '#dbeafe' },
+  Campanha: { emoji: '🎟️', cor: '#b91c1c', bg: '#fee2e2' },
   Curso: { emoji: '🎓', cor: '#7c3aed', bg: '#ede9fe' },
   'E-book': { emoji: '📘', cor: '#b45309', bg: '#fef3c7' },
   Grátis: { emoji: '🆓', cor: '#047857', bg: '#d1fae5' },
@@ -60,11 +74,12 @@ export default function LinksVendaAtendimento({ canal, onInserir }) {
   useEffect(() => {
     let vivo = true;
     (async () => {
-      const [pl, cu, eb, us] = await Promise.all([
+      const [pl, cu, eb, us, oc] = await Promise.all([
         supabase.from('planos_config').select('plano_key,nome,preco,ativo').in('plano_key', ['top2', 'veiculos', 'combo']),
         supabase.from('cursos_admin').select('id,titulo,preco,ativo').eq('ativo', true),
         supabase.from('ebooks_admin').select('id,titulo,preco,ativo').eq('ativo', true).order('criado_em', { ascending: true }),
         supabase.from('atendimento_atalhos_uso').select('chave,usos,ultimo_em'),
+        supabase.rpc('ofertas_campanha_equipe'),
       ]);
       if (!vivo) return;
       const erro = pl.error || cu.error || eb.error;
@@ -72,8 +87,10 @@ export default function LinksVendaAtendimento({ canal, onInserir }) {
       if (erro) { setDados({ carregando: false, erro: erro.message || 'falha ao ler o catálogo', itens: [] }); return; }
       // Sem o ranking a lista só perde a ordem — não some. Registra o motivo e segue.
       if (us.error) console.warn('[links-venda] ordem por uso indisponível:', us.error.message);
+      // Sem os códigos some só o link com desconto; os de preço cheio continuam. O motivo fica registrado.
+      if (oc.error) console.warn('[links-venda] links de campanha indisponíveis:', oc.error.message);
       setUsos(Object.fromEntries((us.data || []).map((u) => [u.chave, u])));
-      setDados({ carregando: false, erro: '', itens: montarLinksVenda({ planos: pl.data || [], cursos: cu.data || [], ebooks: eb.data || [] }, canal) });
+      setDados({ carregando: false, erro: '', itens: montarLinksVenda({ planos: pl.data || [], cursos: cu.data || [], ebooks: eb.data || [], campanhas: (oc.data || []).map((o) => ({ ...o, fecha_em: o.fecha_em ? new Date(o.fecha_em).getTime() : null })) }, canal) });
     })().catch((e) => { if (vivo) setDados({ carregando: false, erro: e?.message || 'falha de rede', itens: [] }); });
     return () => { vivo = false; };
   }, [canal]);
