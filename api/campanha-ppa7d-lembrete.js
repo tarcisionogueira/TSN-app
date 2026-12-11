@@ -16,7 +16,6 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { isCronAuthorized } from './_auth.js';
 import { assinarUnsub } from './cancelar-alertas.js';
-import { EMAIL_COMUNICACAO } from './_email.js';
 import { primeiroNome, TIPO as TIPO_CONVITE } from './campanha-ppa7d-enfileirar.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -37,7 +36,11 @@ function sb(path, opts = {}) {
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const BOTOES = `<p style="margin:8px 0 12px;"><a href="${LP}" style="display:inline-block;background:#0D63DB;color:#ffffff;text-decoration:none;padding:13px 22px;border-radius:10px;font-weight:700;">Quero me inscrever</a></p>
-<p style="margin:0 0 24px;font-size:14px;">Ficou com alguma dúvida? <a href="${WA}" style="color:#16a34a;font-weight:700;">Fale comigo no WhatsApp</a>.</p>`;
+<p style="margin:0 0 6px;font-size:14px;">Ficou com alguma dúvida? Fale com a gente pelo WhatsApp:</p>
+<p style="margin:0 0 24px;"><a href="${WA}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:10px;font-weight:700;">Falar no WhatsApp</a></p>`;
+// 11/12 (dono): e-mail de comunicação NÃO recebe resposta; o caminho de volta é o WhatsApp. Sem reply_to (drenar-fila).
+export const AVISO_NAO_RESPONDA_HTML = '<p style="margin:24px 0 0;font-size:12px;color:#94a3b8;">Este e-mail é automático e não recebe respostas. Para falar com a gente, use o botão do WhatsApp acima.</p>';
+export const AVISO_NAO_RESPONDA_TEXTO = 'Este e-mail é automático e não recebe respostas. Para falar com a gente, use o WhatsApp acima.';
 
 function envelope({ preheader, corpo, unsubUrl }) {
   return `<!DOCTYPE html><html lang="pt-BR"><body style="margin:0;background:#ffffff;">
@@ -45,7 +48,8 @@ function envelope({ preheader, corpo, unsubUrl }) {
 <div style="max-width:560px;margin:0 auto;padding:24px 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;line-height:1.6;color:#1e293b;">
 ${corpo}
 <p style="margin:0;">Tarcísio Nogueira<br>BidPro Brasil</p>
-<p style="margin:32px 0 0;font-size:12px;color:#94a3b8;">Você recebe este e-mail porque tem conta no BidPro Brasil. Para não receber mais comunicações como esta, <a href="${unsubUrl}" style="color:#94a3b8;">clique aqui</a>.</p>
+${AVISO_NAO_RESPONDA_HTML}
+<p style="margin:16px 0 0;font-size:12px;color:#94a3b8;">Você recebe este e-mail porque tem conta no BidPro Brasil. Para não receber mais comunicações como esta, <a href="${unsubUrl}" style="color:#94a3b8;">clique aqui</a>.</p>
 </div></body></html>`;
 }
 
@@ -54,7 +58,7 @@ const p = (t) => `<p style="margin:0 0 16px;">${t}</p>`;
 export function montarLembrete({ nome, abriu, unsubUrl }) {
   const n = primeiroNome(nome);
   const saudacao = n ? `Olá, ${n}, tudo bem?` : 'Olá, tudo bem?';
-  const rodapeTexto = ['Tarcísio Nogueira\nBidPro Brasil', `Para não receber mais comunicações como esta: ${unsubUrl}`];
+  const rodapeTexto = ['Tarcísio Nogueira\nBidPro Brasil', AVISO_NAO_RESPONDA_TEXTO, `Para não receber mais comunicações como esta: ${unsubUrl}`];
 
   if (abriu) {
     const assunto = n ? `${n}, sua vaga para amanhã às 20h ainda está aberta` : 'Sua vaga para amanhã às 20h ainda está aberta';
@@ -70,7 +74,7 @@ export function montarLembrete({ nome, abriu, unsubUrl }) {
       'Na sexta te mandei um convite, então vou ser breve: a palestra é amanhã, terça-feira, 15 de dezembro, às 20h, online e gratuita.',
       'Em uma hora, mostro o caminho para você sair do "só olhando" e ficar pronto para dar o primeiro lance em 7 dias, sabendo o que analisar e até quanto pagar.',
       `Para garantir a vaga, é só se inscrever na página:\n${LP}`,
-      `Ficou com alguma dúvida? Fale comigo no WhatsApp:\n${WA}`,
+      `Ficou com alguma dúvida? Fale com a gente pelo WhatsApp:\n${WA}`,
       'Te vejo amanhã!', ...rodapeTexto].join('\n\n');
     return { assunto, html, texto };
   }
@@ -90,7 +94,7 @@ export function montarLembrete({ nome, abriu, unsubUrl }) {
     'Amanhã, terça-feira, 15 de dezembro, às 20h, faço uma palestra online e gratuita sobre isso: como ficar pronto para arrematar em 7 dias.',
     'Vou mostrar:\n- o que realmente importa antes de dar o primeiro lance;\n- as três análises que separam uma oportunidade de uma armadilha;\n- como definir o seu lance máximo sem comprometer o lucro;\n- como usar a inteligência artificial para analisar mais imóveis em menos tempo.',
     `A inscrição leva um minuto:\n${LP}`,
-    `Ficou com alguma dúvida? Fale comigo no WhatsApp:\n${WA}`,
+    `Ficou com alguma dúvida? Fale com a gente pelo WhatsApp:\n${WA}`,
     'Até amanhã!', ...rodapeTexto].join('\n\n');
   return { assunto, html, texto };
 }
@@ -110,8 +114,8 @@ async function handler(req) {
   const publico = await r.json();
   if (!Array.isArray(publico)) return Response.json({ error: 'resposta inesperada do público' }, { status: 502 });
 
-  // reply_to = a caixa de comunicação (11/12), a mesma de onde a campanha sai.
-  const replyTo = EMAIL_COMUNICACAO;
+  // Sem reply_to (11/12, dono): o e-mail de comunicação não recebe resposta; o caminho de volta é o WhatsApp.
+  const replyTo = null;
 
   const linhas = publico.map((x) => {
     const m = montarLembrete({ nome: x.nome, abriu: !!x.abriu, unsubUrl: `${BASE}/api/cancelar-alertas?token=${assinarUnsub(x.user_id)}` });

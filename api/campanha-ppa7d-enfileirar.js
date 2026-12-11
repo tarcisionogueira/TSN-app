@@ -11,7 +11,6 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { isCronAuthorized } from './_auth.js';
 import { assinarUnsub } from './cancelar-alertas.js';
-import { EMAIL_COMUNICACAO } from './_email.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -86,7 +85,7 @@ async function handler(req) {
 
   const linhas = publico.map((x) => {
     const { assunto, html, texto } = montarConvite({ nome: x.nome, unsubUrl: `${BASE}/api/cancelar-alertas?token=${assinarUnsub(x.user_id)}` });
-    return { destinatario: x.email, assunto, html, texto_plano: texto, reply_to: EMAIL_COMUNICACAO, tipo: TIPO, user_id: x.user_id, status: 'pendente', prioridade: Math.max(1, x.pontos + 1) };
+    return { destinatario: x.email, assunto, html, texto_plano: texto, reply_to: null, tipo: TIPO, user_id: x.user_id, status: 'pendente', prioridade: Math.max(1, x.pontos + 1) };
   });
   if (seco) return Response.json({ ok: true, seco: true, total: linhas.length, exemplo: linhas[0] ? { assunto: linhas[0].assunto, prioridade: linhas[0].prioridade } : null });
 
