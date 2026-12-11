@@ -1,0 +1,113 @@
+/**
+ * ÁUDIO DO WHATSAPP → TEXTO (11/12, dono): "mesmo que o cliente mande áudio, a IA tem de entender e responder".
+ * ═══════════════════════════════════════════════════════════════════════════════════════
+ * O webhook guarda o id da mídia (`wa_mensagens.midia`); aqui o responder baixa o áudio da Meta e pede a
+ * transcrição ao Gemini (franquia grátis, mesma chave do resto do sistema — sem custo novo). O texto vira
+ * `[áudio] <transcrição>` na própria mensagem, e a IA e o painel de atendimento leem isso.
+ *
+ * Falha NÃO vira conteúdo: sem transcrição, a mensagem segue com o marcador `[áudio]` e o motivo fica em
+ * `midia_destino` — a IA já sabe pedir que a pessoa escreva. Nunca inventa o que foi dito.
+ */
+import { graph } from './_wa-modelo-meta.js';
+import { medirGemini } from './_uso.js';
+
+const MAX_BYTES = 15 * 1024 * 1024; // nota de voz de vários minutos ainda cabe; acima disso é outra coisa
+const PROMPT = 'Transcreva fielmente este áudio em português do Brasil. Devolva SOMENTE o texto falado, sem '
+  + 'comentários, sem aspas e sem descrever sons. Se não houver fala compreensível, devolva exatamente: (sem fala)';
+
+/** Base64 do Node (este módulo roda só no runtime Node do responder). */
+const b64 = (buf) => Buffer.from(buf).toString('base64');
+
+/** Tipo de mensagem de voz nos dois canais (oficial: `audio`; Evolution: `audioMessage`). */
+export const ehAudio = (tipo) => tipo === 'audio' || tipo === 'audioMessage';
+
+/** Texto que a conversa guarda para o áudio transcrito. */
+export function textoDoAudio(transcricao) {
+  const t = String(transcricao || '').replace(/\s+/g, ' ').trim();
+  if (!t || /^\(?sem fala\)?$/i.test(t)) return null;
+  return `[áudio] ${t.slice(0, 3000)}`;
+}
+
+/** Transcreve os bytes de um áudio. Lança com o motivo (não devolve vazio em falha). */
+export async function transcreverBytes(bytes, mime = 'audio/ogg') {
+  const key = (process.env.GEMINI_API_KEY || '').trim();
+  if (!key) throw new Error('GEMINI_API_KEY ausente');
+  const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ inline_data: { mime_type: String(mime).split(';')[0] || 'audio/ogg', data: b64(bytes) } }, { text: PROMPT }] }],
+      generationConfig: { maxOutputTokens: 2000, temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
+    }),
+    signal: AbortSignal.timeout(40000),
+  });
+  if (!r.ok) throw new Error(`Gemini HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`);
+  const data = await r.json();
+  medirGemini(model, data, 'transcricao_audio'); // entra no painel Custos & Uso
+  const cand = data?.candidates?.[0];
+  if (!cand) throw new Error(`Gemini sem resposta (${data?.promptFeedback?.blockReason || 'sem candidato'})`);
+  const texto = (cand.content?.parts || []).map((p) => p?.text || '').join('').trim();
+  if (!texto) throw new Error(`Gemini devolveu vazio (${cand.finishReason || '?'})`);
+  return texto;
+}
+
+/** Baixa o áudio: pela Meta (número oficial) ou pela Evolution (número do QR). */
+export async function baixarMidia(midia) {
+  if (midia?.origem === 'evolution') return baixarMidiaEvolution(midia.id);
+  return baixarMidiaMeta(midia.id);
+}
+
+async function baixarMidiaEvolution(keyId) {
+  const url = String(process.env.EVOLUTION_URL || '').replace(/\/+$/, '');
+  const inst = process.env.EVOLUTION_INSTANCIA, apikey = process.env.EVOLUTION_APIKEY;
+  if (!url || !inst || !apikey) throw new Error('Evolution sem URL/instância/chave');
+  const r = await fetch(`${url}/chat/getBase64FromMediaMessage/${encodeURIComponent(inst)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey },
+    body: JSON.stringify({ message: { key: { id: String(keyId) } }, convertToMp4: false }), signal: AbortSignal.timeout(30000),
+  });
+  if (!r.ok) throw new Error(`Evolution mídia HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 120)}`);
+  const j = await r.json();
+  if (!j?.base64) throw new Error('Evolution não devolveu o áudio');
+  const bytes = Buffer.from(String(j.base64).replace(/^data:[^,]+,/, ''), 'base64');
+  if (bytes.length > MAX_BYTES) throw new Error(`áudio com ${(bytes.length / 1048576).toFixed(1)} MB`);
+  return { bytes, mime: j.mimetype || 'audio/ogg' };
+}
+
+/** Baixa da Meta a mídia pelo id. */
+export async function baixarMidiaMeta(mediaId) {
+  const info = await graph(String(mediaId));
+  if (!info?.url) throw new Error('Meta não devolveu a URL da mídia');
+  const r = await fetch(info.url, { headers: { Authorization: `Bearer ${(process.env.WA_TOKEN || '').trim()}` }, signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error(`download da mídia HTTP ${r.status}`);
+  const bytes = Buffer.from(await r.arrayBuffer());
+  if (bytes.length > MAX_BYTES) throw new Error(`áudio com ${(bytes.length / 1048576).toFixed(1)} MB`);
+  return { bytes, mime: info.mime_type || r.headers.get('content-type') || 'audio/ogg' };
+}
+
+/**
+ * Transcreve os áudios ainda não transcritos de uma lista de mensagens pendentes (mutando `texto` na lista,
+ * para a IA desta rodada já ler a fala) e grava o resultado. `patch(id, campos)` grava em wa_mensagens.
+ */
+export async function transcreverAudiosPendentes(mensagens, { patch, limite = 6 } = {}) {
+  const res = { transcritos: 0, falhas: 0 };
+  const audios = mensagens.filter((m) => ehAudio(m.tipo) && m.midia?.id && !m.midia_arquivado_em).slice(0, limite);
+  for (const m of audios) {
+    const quando = new Date().toISOString();
+    try {
+      const { bytes, mime } = await baixarMidia(m.midia);
+      const texto = textoDoAudio(await transcreverBytes(bytes, m.midia.mime || mime));
+      if (texto) m.texto = texto;
+      await patch(m.id, { ...(texto ? { texto } : {}), midia_arquivado_em: quando, midia_destino: texto ? 'transcrito' : 'áudio sem fala compreensível' });
+      res.transcritos++;
+    } catch (e) {
+      res.falhas++;
+      const motivo = String(e?.message || e).slice(0, 180);
+      console.error(`[wa-audio] ${m.id} sem transcrição (segue como [áudio]):`, motivo);
+      // Marca para não tentar a cada rodada; a IA responde com o marcador e pede que escreva.
+      await patch(m.id, { midia_arquivado_em: quando, midia_destino: `transcrição falhou: ${motivo}` })
+        .catch((e2) => console.error('[wa-audio] não marquei a falha:', e2?.message || e2));
+    }
+  }
+  return res;
+}

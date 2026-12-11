@@ -245,7 +245,7 @@ export async function entregarGuiaNaConversa(tel, userId, { enviarTexto }) {
 export async function arquivarMidiasWa({ resolverUsuario, limite = 5 } = {}) {
   const res = { vistas: 0, arquivadas: 0, fora: 0, falhas: 0 };
   const desde = new Date(Date.now() - 7 * 86400e3).toISOString();
-  const lista = await ler(`wa_mensagens?midia=not.is.null&midia_arquivado_em=is.null&direcao=eq.recebida&criado_em=gt.${encodeURIComponent(desde)}`
+  const lista = await ler(`wa_mensagens?midia=not.is.null&midia_arquivado_em=is.null&direcao=eq.recebida&tipo=in.(image,document)&criado_em=gt.${encodeURIComponent(desde)}`
     + `&select=id,wamid,telefone,midia,criado_em&order=criado_em.asc&limit=${limite}`);
   for (const m of lista) {
     res.vistas++;

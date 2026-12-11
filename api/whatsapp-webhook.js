@@ -137,7 +137,8 @@ export function lerEntregaWa(corpo) {
         }
         conversas.set(tel, c);
         // Foto/PDF (10/12): guarda o id da Meta para o comprovante de parcela ser arquivado (api/_wa-parcelas.js).
-        const md = (m.type === 'image' || m.type === 'document') && m[m.type]?.id ? { id: String(m[m.type].id), mime: m[m.type].mime_type || null, nome: m.document?.filename || null } : null;
+        // Áudio (11/12): o mesmo id, para o responder transcrever (api/_wa-audio.js).
+        const md = ['image', 'document', 'audio'].includes(m.type) && m[m.type]?.id ? { id: String(m[m.type].id), mime: m[m.type].mime_type || null, nome: m.document?.filename || null } : null;
         mensagens.push({ wamid: String(m.id), telefone: tel, direcao: 'recebida', autor: 'pessoa', tipo: m.type || 'text', texto, ocorrido_em: quando, resposta_status: 'pendente', ...(md ? { midia: md } : {}) });
       }
       for (const e of v.message_echoes || []) {

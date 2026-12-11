@@ -38,6 +38,7 @@ import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, linkBusca } from './_wa-acervo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
+import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA } from './_wa-parcelas.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
@@ -588,7 +589,7 @@ export default async function handler(req, res) {
     await sb('PATCH', `wa_mensagens?resposta_status=eq.processando&criado_em=lt.${new Date(Date.now() - 15 * 60000).toISOString()}${soTeste}`,
       { resposta_status: 'pendente' }, 'return=minimal').catch((e) => console.warn('[wa-resp] não devolvi as abandonadas:', e?.message || e));
   }
-  const fila = await sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,telefone,texto,criado_em&order=criado_em.asc&limit=60`)
+  const fila = await sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,telefone,texto,criado_em,tipo,midia,midia_arquivado_em&order=criado_em.asc&limit=60`)
     .catch((e) => ({ erro: e.message }));
   if (fila?.erro) { res.status(502).json({ ok: false, erro: fila.erro }); return; }
   // Esperando humano há mais de 30 min (e dentro da janela de 24 h): volta para a IA decidir se retoma.
@@ -602,6 +603,25 @@ export default async function handler(req, res) {
     fila.sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em)));
   }
 
+  // ÁUDIO → TEXTO (11/12, dono): transcreve a voz ANTES de a IA ler a fila, em qualquer número (a equipe também
+  // lê no painel). Não envia nada, então roda mesmo com a IA desligada. Falha deixa o marcador [áudio].
+  let audios = null;
+  if (process.env.GEMINI_API_KEY) {
+    const lista = await sb('GET', `wa_mensagens?tipo=in.(audio,audioMessage)&direcao=eq.recebida&midia=not.is.null&midia_arquivado_em=is.null`
+      + `&criado_em=gt.${encodeURIComponent(new Date(Date.now() - JANELA_MS).toISOString())}&select=id,tipo,texto,midia,midia_arquivado_em&order=criado_em.asc&limit=4`)
+      .catch((e) => { console.error('[wa-resp] áudios não lidos:', e?.message || e); return []; });
+    if (lista?.length) {
+      audios = await transcreverAudiosPendentes(lista, { patch: (id, campos) => sb('PATCH', `wa_mensagens?id=eq.${id}`, campos, 'return=minimal') });
+      for (const a of lista) { const f = fila.find((x) => x.id === a.id); if (f) { f.texto = a.texto; f.midia_arquivado_em = a.midia_arquivado_em; } }
+    }
+  }
+  // Áudio que ainda não passou pela transcrição (outra rodada transcrevendo, ou fila de áudios cheia) fica para a
+  // próxima rodada em vez de a IA responder ao marcador vazio. Passados 3 min, responde assim mesmo.
+  for (let i = fila.length - 1; i >= 0; i--) {
+    const m = fila[i];
+    if (ehAudio(m.tipo) && m.midia && !m.midia_arquivado_em && Date.now() - Date.parse(m.criado_em) < 3 * 60000) fila.splice(i, 1);
+  }
+
   // Comprovante/foto que o cliente de arremate acompanhado manda vira documento da parcela (10/12). Não envia
   // nada, então roda mesmo com a IA desligada.
   let midias = null;
@@ -609,7 +629,7 @@ export default async function handler(req, res) {
     midias = await arquivarMidiasWa({ resolverUsuario: usuarioDoTelefone })
       .catch((e) => { console.error('[wa-resp] arquivar mídias:', e?.message || e); return { erro: String(e?.message || e).slice(0, 160) }; });
   }
-  if (!ativo && !teste.length) { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length, midias }); return; }
+  if (!ativo && !teste.length) { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length, midias, audios }); return; }
   // Basta UM canal pronto (29/11): com QR e oficial juntos, faltar a credencial de um não para o outro.
   const faltam = [...(canaisProntos().length ? [] : faltaParaEnviar()), ...(process.env.CLAUDE_KEY ? [] : ['CLAUDE_KEY'])];
   // Ligado sem credencial NÃO é "nada a fazer": é falha de configuração, e tem de aparecer.
