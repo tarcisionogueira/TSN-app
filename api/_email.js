@@ -19,7 +19,9 @@ const SB_KEY = process.env.SUPABASE_SERVICE_KEY;
 // falando SMTP direto) e por isso NUNCA aparece em `emails_log`. RESERVA_AUTH é uma margem às
 // cegas para não deixar nosso próprio volume (relatório pronto, alertas, etc.) engolir a cota
 // que o cadastro de cliente novo precisa no mesmo instante.
-const TETO_DIARIO_RESEND = 100;
+// 11/12: ajustável por RESEND_TETO_DIARIO (plano pago do Resend não tem teto diário; 100 = plano grátis).
+// Valor inválido ou ausente = 100: errar para menos segura o envio, errar para mais estoura a franquia.
+const TETO_DIARIO_RESEND = (() => { const n = Number(process.env.RESEND_TETO_DIARIO); return Number.isFinite(n) && n >= 100 ? Math.floor(n) : 100; })();
 const RESERVA_AUTH = 20;
 const ORCAMENTO_ENVIAREMAIL = TETO_DIARIO_RESEND - RESERVA_AUTH;
 
