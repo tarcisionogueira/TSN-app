@@ -15,6 +15,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 
+import { registrarAlerta, resolverAlerta } from './_alertas.js';
 import { isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
 import { liquidarHonorario } from './_honorario-liquidacao.js';
@@ -55,10 +56,18 @@ async function handler(req) {
       res.falhas.push({ arrematacao: arr.id, erro: String(e?.message || e).slice(0, 200) });
     }
   }
-  if (!seco && ADMIN && (res.creditado > 0 || res.falhas.length)) {
+  // 11/12 (dono): falha de leitura do líquido vai para a CENTRAL DE ALERTAS (repetida soma, some sozinha quando
+  // passar); o e-mail fica só para o crédito feito (informação de dinheiro) — sem repetir a falha todo dia.
+  if (!seco) {
+    if (res.falhas.length) await registrarAlerta({ chave: 'honorarios:liquido', origem: 'honorarios', nivel: 'agir',
+      titulo: `Honorário de êxito: líquido não lido em ${res.falhas.length} operação(ões) — repasse parado`,
+      detalhe: res.falhas.map((f) => `${String(f.arrematacao).slice(0, 8)} ${f.metodo || ''} ${f.erro || ''}`).join(' · ').slice(0, 2000) });
+    else await resolverAlerta('honorarios:liquido', 'o líquido voltou a ser lido');
+  }
+  if (!seco && ADMIN && res.creditado > 0) {
     const linhas = res.detalhes.filter((d) => d.creditado_agora > 0).flatMap((d) => (d.linhas || []).filter((l) => l.creditar_agora > 0)
       .map((l) => `<li>${esc(l.papel)} ${esc(l.nome || '')}: <b>${brl(l.creditar_agora)}</b> (arremate ${esc(d.id.slice(0, 8))})</li>`));
-    const falhas = res.falhas.map((f) => `<li>${esc(f.arrematacao.slice(0, 8))} · ${esc(f.metodo || '')} ${esc(f.erro)}</li>`);
+    const falhas = []; // falhas vão para a central de alertas (acima)
     const env = await enviarEmail({
       from: FROM, to: ADMIN,
       subject: res.creditado > 0 ? `Honorário de êxito: ${brl(res.creditado)} creditado(s) automaticamente` : 'Honorário de êxito: líquido não lido — repasse parado',

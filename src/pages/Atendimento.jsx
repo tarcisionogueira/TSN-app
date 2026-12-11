@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, BarChart3, ClipboardList } from 'lucide-react';
+import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, BarChart3, ClipboardList, Bell } from 'lucide-react';
+import AlertasCentral from '../components/AlertasCentral';
 import DossieCliente from '../components/DossieCliente';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -175,8 +176,10 @@ export default function Atendimento() {
   const abreCaixa = (search) => { const q = new URLSearchParams(search); return !!q.get('escrever') || q.get('modo') === 'email'; };
   // 11/12 (dono): o menu é de TELAS — cada botão mostra só a sua tela ('chamados' | 'email' | 'campanhas' |
   // 'painel'). Antes Campanhas e Painel abriam EMPILHADOS sobre a fila, como filtros acumulados.
-  const [modo, setModo] = useState(() => (abreCaixa(loc.search) ? 'email' : 'chamados'));
-  useEffect(() => { if (abreCaixa(loc.search)) setModo('email'); }, [loc.search]);
+  // 11/12: o push de falha abre ?modo=alertas direto na central.
+  const modoDaUrl = (search) => (abreCaixa(search) ? 'email' : new URLSearchParams(search).get('modo') === 'alertas' ? 'alertas' : null);
+  const [modo, setModo] = useState(() => modoDaUrl(loc.search) || 'chamados');
+  useEffect(() => { const m = modoDaUrl(loc.search); if (m) setModo(m); }, [loc.search]);
   const fileRef = useRef();
   const msgEndRef = useRef();
 
@@ -413,6 +416,8 @@ export default function Atendimento() {
     ['email', 'E-mail', Mail, podeCaixa],
     ['campanhas', 'Campanhas', Megaphone, podeCampanha],
     ['painel', 'Painel de abordagens', BarChart3, ehDonoSistema],
+    // 11/12 (dono): falhas e paradas centralizadas no app interno, com push — sem WhatsApp (custo) nem e-mail avulso.
+    ['alertas', 'Alertas', Bell, ehDonoSistema],
   ].filter((t) => t[3]);
   const telaAtual = telas.some((t) => t[0] === modo) ? modo : 'chamados';
   const menuTelas = telas.length > 1 && (
@@ -437,6 +442,7 @@ export default function Atendimento() {
             onNova={() => { setModo('chamados'); setDestinoNova('publico'); setNovaConversa(false); setTimeout(() => setNovaConversa(true), 0); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
         )}
         {telaAtual === 'painel' && <PainelAbordagens />}
+        {telaAtual === 'alertas' && <AlertasCentral />}
       </div>
     );
   }

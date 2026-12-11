@@ -6,7 +6,8 @@ import { supabase } from '../utils/supabase';
 
 const COR = { critico: '#991b1b', agir: '#dc2626', saber: '#d97706' };
 const ROTULO = { critico: 'Crítico', agir: 'Agir', saber: 'Para saber' };
-const ORIGEM = { erro_rota: 'Erro de rota', scraper: 'Scraper', fontes: 'Fontes', parcela: 'Parcela' };
+const ORIGEM = { erro_rota: 'Erro de rota', scraper: 'Scraper', fontes: 'Fontes', parcela: 'Parcela', health: 'Saúde do sistema',
+  onr: 'ONR', seguranca: 'Segurança', instagram: 'Instagram', whatsapp: 'WhatsApp', honorarios: 'Honorários' };
 const dt = (v) => (v ? new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 
 export default function AlertasCentral() {
@@ -78,7 +79,7 @@ export default function AlertasCentral() {
                   {a.detalhe || 'Sem detalhe.'}
                   <div style={{ marginTop: 6, fontSize: 12, color: '#64748b' }}>
                     Primeira vez: {dt(a.primeira_em)} · última: {dt(a.ultima_em)}{a.resumido_em ? ` · no resumo de ${dt(a.resumido_em)}` : ' · ainda não foi ao resumo'}
-                    {a.resolvido_em ? ` · resolvido em ${dt(a.resolvido_em)}` : ''}
+                    {a.resolvido_em ? ` · resolvido em ${dt(a.resolvido_em)}${a.resolvido_por ? '' : ` (automático${a.resolucao ? `: ${a.resolucao}` : ''})`}` : ''}
                   </div>
                 </div>
               )}

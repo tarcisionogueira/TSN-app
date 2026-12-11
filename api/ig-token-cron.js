@@ -11,6 +11,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 20 };
 
+import { registrarAlerta, resolverAlerta } from './_alertas.js';
 import { isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
 import { credencialAtual } from './_instagram-envio.js';
@@ -60,6 +61,7 @@ export default async function handler(req, res) {
           expira_em: new Date(agora.getTime() + (Number(j.expires_in) || 59 * 86400) * 1000).toISOString(),
         }, 'return=minimal');
         await credencialAtual({ fresco: true });
+        await resolverAlerta('instagram:token', 'o token do Instagram foi renovado');
         return res.status(200).json({ ok: true, renovado: true });
       }
     } catch (e) { erro = `rede: ${e?.message || e}`; }
@@ -67,7 +69,17 @@ export default async function handler(req, res) {
     console.error('[ig-token] renovação falhou:', erro);
     await sb('PATCH', 'ig_credencial?id=eq.1', { ultimo_erro: String(erro).slice(0, 300) }, 'return=minimal');
     const resta = cred.expira_em ? Math.floor((new Date(cred.expira_em) - Date.now()) / 86400000) : 0;
+    // 11/12 (dono): vai para a CENTRAL DE ALERTAS (vencido = crítico, push no celular do dono); o e-mail só sai se a
+    // central não respondeu. Renovou → o alerta fecha sozinho (acima).
+    let emailar = false;
     if (resta <= AVISAR_COM_DIAS) {
+      const a = await registrarAlerta({ chave: 'instagram:token', origem: 'instagram', nivel: resta < 0 ? 'critico' : 'agir',
+        titulo: resta < 0 ? 'Token do Instagram VENCIDO — os directs pararam' : `Token do Instagram vence em ${resta} dia(s)`,
+        detalhe: `Renovação automática falhou (${String(erro).slice(0, 200)}). Gere um token novo na Meta e cole em /admin/instagram.`,
+        link: 'https://www.bidprobrasil.com.br/#/admin/instagram' });
+      emailar = !a.registrado;
+    }
+    if (emailar) {
       const env = await enviarEmail({
         to: process.env.ADMIN_ALERT_EMAIL || 'contato@bidprobrasil.com.br',
         subject: resta < 0 ? 'Token do Instagram VENCIDO — os gatilhos pararam' : `Token do Instagram vence em ${resta} dia(s)`,

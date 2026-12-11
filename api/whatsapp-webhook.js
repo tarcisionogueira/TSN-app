@@ -33,6 +33,7 @@
  */
 export const config = { runtime: 'edge' };
 
+import { registrarAlerta } from './_alertas.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -238,6 +239,15 @@ async function avisarEventosCriticos(eventos) {
   const criticos = eventos.filter((e) => e.critico);
   if (!criticos.length) return;
   for (const e of criticos) console.error('[wa] EVENTO CRÍTICO da conta:', e.campo, e.chave || '', e.evento || '');
+  // 11/12 (dono): entra na CENTRAL DE ALERTAS como crítico (ela mesma manda o push ao dono, 1x a cada 12 h por
+  // evento). Só se a central não respondeu é que o push direto abaixo sai.
+  let todosRegistrados = true;
+  for (const e of criticos) {
+    const a = await registrarAlerta({ chave: `meta:${e.campo}:${e.chave || ''}`.slice(0, 200), origem: 'whatsapp', nivel: 'critico',
+      titulo: `WhatsApp oficial: ${e.campo.replace(/_/g, ' ')}`, detalhe: `${e.chave || ''} ${e.evento || ''}`.trim() || null });
+    if (!a.registrado) todosRegistrados = false;
+  }
+  if (todosRegistrados) return;
   const admins = await sb('GET', 'perfis?role=eq.admin&select=id') || [];
   await avisarNoCelular(admins.map((a) => a.id), {
     title: '⚠️ WhatsApp oficial: alerta da Meta',

@@ -42124,3 +42124,11 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
 - Botão **Dossiê** no cabeçalho do chamado abre um painel com tudo o que se sabe da pessoa: perfil do investidor, o que a IA do WhatsApp levantou, inscrições nas LPs (homio_leads, por e-mail ou telefone, com as respostas do payload), atividade no app e **o que falta saber** (lista do que perguntar na abordagem).
 - Fonte única: RPC `dossie_do_chamado(p_chamado)` (migração 20261212j), só equipe; fora dela devolve null.
 - Pesquisa da página de obrigado da LP (sucesso.homio.com.br): as respostas ainda NÃO chegam ao banco. Quando a Homio enviar a pesquisa para `/api/homio-lead?campanha=<nome>` (mesmo segredo), o payload inteiro já aparece no dossiê como "Respostas".
+
+## 11/12 — Falhas centralizadas no app interno, com push e fechamento automático
+
+- Dono: falha/parada vem pelo app interno (push do Atendimento), sem WhatsApp (custo) e sem e-mail avulso; resolvido fecha sozinho.
+- `registrarAlerta` (api/_alertas.js): nível `critico` agora vai por PUSH ao dono (perfis admin); e-mail só se nenhum aparelho recebeu. `resolverAlerta(chave)` fecha quando a checagem passa e avisa "Normalizou" se era crítico. `autoresolverAlertas()` (health-check, 2x/dia) fecha erro de rota sem repetir há 24 h e o resto há 72 h. Migração 20261212l.
+- Ligados à central: health-check (item em erro = crítico; ok = fecha), ONR, auditoria de segurança, token do Instagram, líquido dos honorários, queda da Evolution, eventos críticos da conta Meta.
+- Tela Alertas no Atendimento (só dono), abre por `?modo=alertas`. Resumo do health-check aponta para ela.
+- Ficaram como estão: e-mails de AÇÃO de cliente (dúvida, pedido de humano, decisão de oportunidade, autorização de lance, reunião) — são imediatos; e `gerar-analise` (aviso de busca fraca).

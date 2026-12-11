@@ -5,7 +5,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { prazoRespostaEquipe } from './_prazo-atendimento.js';
-import { alertasParaResumo, marcarResumidos, htmlAlertasCentral } from './_alertas.js';
+import { alertasParaResumo, marcarResumidos, htmlAlertasCentral, registrarAlerta, resolverAlerta, autoresolverAlertas } from './_alertas.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -61,7 +61,7 @@ async function enviarAlertaEmail(statusGeral, resumo, itens, alertas = [], inclu
       ${blocos.html}
       ${htmlAlertasCentral(alertas, APP_URL)}
       <div style="margin-top:16px;padding-top:16px;border-top:1px solid #f1f5f9">
-        <a href="${APP_URL}/#/admin?aba=Alertas" style="display:inline-block;background:#0D63DB;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:700">Ver alertas no Admin →</a>
+        <a href="${APP_URL}/atendimento/#/atendimento?modo=alertas" style="display:inline-block;background:#0D63DB;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:700">Ver alertas no Atendimento →</a>
       </div>
     </div>
   </div>`;
@@ -884,6 +884,18 @@ async function handler(req) {
     body: JSON.stringify({ status: statusGeral, resumo, itens, duracao_ms: Date.now() - inicio }),
     headers: { Prefer: 'return=minimal' },
   });
+
+  // ── Central de alertas (11/12, dono): verificação em ERRO = parada/falha → alerta crítico (push no celular do
+  //    dono pelo app de Atendimento, 1x a cada 12 h). Voltou a passar → o mesmo alerta fecha sozinho e, se era
+  //    crítico, avisa que normalizou. E o que parou de acontecer há tempo (erro de rota 24 h, resto 72 h) fecha também.
+  for (const i of itens) {
+    const chave = `health:${i.nome}`;
+    try {
+      if (i.status === 'erro') await registrarAlerta({ chave, origem: 'health', nivel: 'critico', titulo: `Falha: ${i.nome}`, detalhe: String(i.detalhe || '').slice(0, 600) });
+      else if (i.status === 'ok') await resolverAlerta(chave, 'a verificação do health-check voltou a passar');
+    } catch (e) { console.warn('[health-check] central (item', i.nome, '):', e?.message || e); }
+  }
+  try { await autoresolverAlertas(); } catch (e) { console.warn('[health-check] autoresolver:', e?.message || e); }
 
   // ── Envia alerta por e-mail — SÓ quando o conjunto de problemas MUDA (ou ERRO
   //    persistente a cada REENVIO_ERRO_DIAS). Evita o e-mail diário repetindo a mesma

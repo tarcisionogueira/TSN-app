@@ -10,7 +10,7 @@
 export const config = { runtime: 'edge' };
 
 import { getSession, invalidateSession, onrAjax } from './_onr.js';
-import { enviarAlertaOnr } from './_onr-alert.js';
+import { registrarAlerta, resolverAlerta } from './_alertas.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -114,12 +114,13 @@ export default async function handler(req) {
 
   await salvarEstado(ok, detalhe);
 
-  // Alerta apenas se falhou E (última vez estava ok OU nunca rodou antes)
+  // 11/12 (dono): a falha vai para a CENTRAL DE ALERTAS (Atendimento → Alertas e o resumo), não em e-mail avulso;
+  // repetida, soma ocorrências. Voltou a funcionar → o alerta fecha sozinho.
   if (!ok && tipoAlerta) {
-    const deveAlertar = !ultimoEstado || ultimoEstado.ok;
-    if (deveAlertar) {
-      await enviarAlertaOnr({ tipo: tipoAlerta, detalhe, ultimoSucesso });
-    }
+    await registrarAlerta({ chave: 'onr:saude', origem: 'onr', nivel: 'agir', titulo: `ONR Digital: ${tipoAlerta.replace(/_/g, ' ')}`,
+      detalhe: `${detalhe || ''}${ultimoSucesso ? ` · último sucesso ${new Date(ultimoSucesso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}` : ''}` });
+  } else if (ok) {
+    await resolverAlerta('onr:saude', 'a ONR voltou a responder no teste semanal');
   }
 
   return new Response(JSON.stringify({ ok, detalhe, tentativas: ok ? 1 : 3 }), {

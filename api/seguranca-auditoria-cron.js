@@ -12,6 +12,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
+import { registrarAlerta, resolverAlerta } from './_alertas.js';
 import { isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
 
@@ -55,8 +56,18 @@ async function handler(req) {
     });
   } catch { /* best-effort */ }
 
-  // 3) Alerta o admin SÓ quando há regressão (crítico/atenção). Silêncio quando limpo.
-  if ((criticos + atencao) > 0 && ADMIN_EMAIL) {
+  // 3) 11/12 (dono): regressão vai para a CENTRAL DE ALERTAS (crítico = push no celular do dono); limpa = fecha
+  //    sozinho. O e-mail abaixo só sai se a central não respondeu.
+  let emailar = false;
+  if ((criticos + atencao) > 0) {
+    const r = await registrarAlerta({ chave: 'seguranca:postura', origem: 'seguranca', nivel: criticos ? 'critico' : 'agir',
+      titulo: `Auditoria de segurança: ${criticos} crítico(s), ${atencao} atenção`,
+      detalhe: achados.map((a) => `[${String(a.severidade).toUpperCase()}] ${a.check}: ${a.detalhe}`).join(' · ').slice(0, 3500) });
+    emailar = !r.registrado;
+  } else {
+    await resolverAlerta('seguranca:postura', 'a auditoria semanal voltou a 0 crítico / 0 atenção');
+  }
+  if (emailar && ADMIN_EMAIL) {
     const esc = (s) => String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
     const linhas = achados.map((a) =>
       `<li><strong>[${esc(String(a.severidade).toUpperCase())}]</strong> ${esc(a.check)}: ${esc(a.detalhe)}${Array.isArray(a.itens) && a.itens.length ? ` — ${esc(a.itens.join(', '))}` : ''}</li>`

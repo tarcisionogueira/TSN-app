@@ -24,6 +24,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
+import { registrarAlerta, resolverAlerta } from './_alertas.js';
 import { isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
 import { enviarTextoWhatsapp, faltaParaEnviar, estadoConexaoEvolution } from './_whatsapp-envio.js';
@@ -75,10 +76,15 @@ async function vigiarConexao(resumo) {
   const agora = new Date().toISOString();
   if (estado === 'open') {
     await sb('POST', 'wa_canal_estado?on_conflict=canal', { canal: 'evolution', estado, atualizado_em: agora, alertado_em: null }, 'resolution=merge-duplicates,return=minimal');
+    if (atual?.alertado_em) await resolverAlerta('whatsapp:evolution', 'a sessão do WhatsApp reconectou');
     return;
   }
   await sb('POST', 'wa_canal_estado?on_conflict=canal', { canal: 'evolution', estado, atualizado_em: agora }, 'resolution=merge-duplicates,return=minimal');
   if (atual?.alertado_em) return; // já avisou desta queda
+  // 11/12 (dono): queda = parada → CENTRAL DE ALERTAS, crítico (push no celular do dono). E-mail só sem a central.
+  const a = await registrarAlerta({ chave: 'whatsapp:evolution', origem: 'whatsapp', nivel: 'critico',
+    titulo: `WhatsApp DESCONECTADO (${estado})`, detalhe: 'A IA não responde e a fila ativa parou. Leia o QR code de novo no painel da Evolution.' });
+  if (a.registrado) { await sb('PATCH', 'wa_canal_estado?canal=eq.evolution', { alertado_em: agora }, 'return=minimal'); return; }
   const env = await enviarEmail({
     to: process.env.ADMIN_ALERT_EMAIL || 'tarcisioaraujo@reimob.com.br',
     subject: `WhatsApp DESCONECTADO (${estado}) — leia o QR code de novo`,
