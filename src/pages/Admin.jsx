@@ -10524,6 +10524,20 @@ function LiveTab() {
             </optgroup>
           </select>
 
+          {/* Condição de CAMPANHA (11/12, dono): o código que vai no link do curso (?oferta=). Só por esse
+              link vale o preço especial cadastrado para o código; compra avulsa paga o preço cheio. */}
+          {ev.oferta_produto_id && (
+            <>
+              <label style={{ ...S.label, marginTop:10 }}>Código da condição de campanha (opcional)</label>
+              <input style={S.input} value={ev.oferta_codigo || ''} placeholder="ex.: PALESTRA-PPA7D"
+                onChange={e => setEv({ ...ev, oferta_codigo: e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '') })}
+                onBlur={() => salvar({ oferta_codigo: ev.oferta_codigo || null })} />
+              <div style={{ fontSize:11.5, color:'#64748b', marginTop:6, lineHeight:1.5 }}>
+                Vai no link que o remarketing e o grupo mandam. Sem código, o link leva ao preço cheio.
+              </div>
+            </>
+          )}
+
           {/* Prazo próprio: só faz sentido em oferta de PLANO. Curso tem a janela no
               cadastro dele, e ter dois campos de prazo para o mesmo caso é convite a
               divergirem — quem resolve qual vale é `lancamento_publico`, num lugar só. */}

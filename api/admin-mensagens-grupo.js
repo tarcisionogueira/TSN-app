@@ -53,7 +53,7 @@ async function buscarAulaViva() {
   // `live_proxima` (pública) não devolve `id`/`vagas_max`/`depoimentos`/`apresentador_destaques`
   // de propósito (ver leilaoinscricao/live_proxima) — esta rota é admin-only, então busca a
   // linha completa direto na tabela pelo slug já resolvido.
-  const rFull = await sb(`eventos_live?slug=eq.${encodeURIComponent(evento.slug)}&select=id,titulo,vagas_max,depoimentos,apresentador_destaques&limit=1`);
+  const rFull = await sb(`eventos_live?slug=eq.${encodeURIComponent(evento.slug)}&select=id,titulo,vagas_max,depoimentos,apresentador_destaques,oferta_codigo&limit=1`);
   if (!rFull.ok) return { erro: { status: 502, body: { error: 'evento_ilegivel', detalhe: await rFull.text() } } };
   const [full] = await rFull.json().catch(() => [null]);
   if (!full?.id) return { erro: { status: 502, body: { error: 'evento_ilegivel', detalhe: 'linha completa não encontrada' } } };
@@ -63,6 +63,7 @@ async function buscarAulaViva() {
       id: full.id, slug: evento.slug, titulo: full.titulo, data_hora: evento.data_hora,
       edicao: edicaoDe(evento.data_hora), quando: quandoPorExtenso(evento.data_hora),
       vagas_max: full.vagas_max ?? null,
+      oferta_codigo: full.oferta_codigo || null,
       depoimentos: Array.isArray(full.depoimentos) ? full.depoimentos : [],
       apresentador_destaques: Array.isArray(full.apresentador_destaques) ? full.apresentador_destaques : [],
     },
@@ -109,8 +110,9 @@ function linkDoImovel(id, edicao, conteudo = 'grupo-oportunidade') {
 // `/p/curso/:id` (og-share.js) só tem preview rico pros cursos do array ESTÁTICO — os de
 // `cursos_admin` cairiam no cartão genérico ali (gap conhecido, fora do escopo desta
 // mensagem). Vai direto pro hash: carrega o curso CERTO, só sem foto no preview do WhatsApp.
-function linkCurso(id, edicao) {
-  return `${BASE}/#/p/curso/${id}?utm_source=whatsapp&utm_medium=group&utm_campaign=aula-${edicao}&utm_content=grupo-curso`;
+function linkCurso(id, edicao, oferta) {
+  // `oferta` (11/12): o código de campanha do evento. Só com ele vale o preço especial; sem ele, preço cheio.
+  return `${BASE}/#/p/curso/${id}?utm_source=whatsapp&utm_medium=group&utm_campaign=aula-${edicao}&utm_content=grupo-curso${oferta ? `&oferta=${encodeURIComponent(oferta)}` : ''}`;
 }
 
 // Mesma rota pública que `Planos.jsx` usa pra compartilhar cada plano (`compartilharPlano`) —
@@ -202,7 +204,7 @@ export default async function handler(req, res) {
       dados = { imovel, link: imovel ? linkDoImovel(imovel.id, evento.edicao) : null };
     } else if (tipo === 'curso') {
       const curso = cursosPagos[Number(extras.curso_index)] || null;
-      dados = { curso, link: curso ? linkCurso(curso.id, evento.edicao) : null };
+      dados = { curso, link: curso ? linkCurso(curso.id, evento.edicao, evento.oferta_codigo) : null };
     } else if (tipo === 'assessoria') {
       dados = { link: linkPlano('assessorado', evento.edicao, 'assessoria') };
     } else if (tipo === 'assinatura') {

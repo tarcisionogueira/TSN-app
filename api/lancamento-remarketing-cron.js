@@ -159,7 +159,7 @@ export default async function handler(req, res) {
   // Produto OU plano. O `or` do PostgREST em vez de dois `not is null` empilhados: com
   // `and` implícito, uma aula que vende só plano ficaria de fora e nunca mandaria nada.
   const { data: eventos, error: eEv } = await supabase.from('eventos_live')
-    .select('slug, titulo, data_hora, duracao_min, oferta_produto_tipo, oferta_produto_id, oferta_plano_key')
+    .select('slug, titulo, data_hora, duracao_min, oferta_produto_tipo, oferta_produto_id, oferta_plano_key, oferta_codigo')
     .eq('ativo', true)
     .or('oferta_produto_id.not.is.null,oferta_plano_key.not.is.null');
   // Leitura falhou NÃO vira "nenhum lançamento em curso": aborta para o cron acusar.
@@ -261,7 +261,8 @@ export default async function handler(req, res) {
         // parâmetro que o checkout não lê prometeria na URL o que a tela não cumpre.
         link: ofertaTipo === 'plano'
           ? `${BASE}/#/checkout?plano=${alvoPub.plano_key}`
-          : `${BASE}/#/p/${alvoPub.produto_tipo}/${alvoPub.produto_id}`,
+          // `?oferta=` (11/12): o preço de campanha só vale com o código do evento; sem ele, preço cheio.
+          : `${BASE}/#/p/${alvoPub.produto_tipo}/${alvoPub.produto_id}${ev.oferta_codigo ? `?oferta=${encodeURIComponent(ev.oferta_codigo)}` : ''}`,
         linkPlano: `${BASE}/#/checkout?plano=top2`,
         fechaEm,
       });
