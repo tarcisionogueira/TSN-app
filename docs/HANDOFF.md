@@ -41880,3 +41880,35 @@ do William: "Avenida Oswaldo Aranha, 522" · "Bom Fim" (aparece no filtro de bai
 **O que sobra (não é a mesma causa):** a maioria dos 833 LJUD restantes não traz logradouro na descrição (só "Apartamento -
 43,94m² - Rio de Janeiro/RJ"); ali não há o que ler sem abrir edital/matrícula. A função de backfill fica no schema `bastidor`
 para reuso (só preenche o que está vazio).
+
+## 10/12 (noite) — Registro: lista de documentos do cartório e matrícula de leitura pela ONR (b3bd91a4)
+
+**Pedido do dono:** a aba Registro do arremate deve escolher os documentos que vão ao cartório digital (ONR), gerar
+protocolo e boleto; antes de arrematar, pedir uma matrícula atualizada (leilão costuma ter matrícula de meses/anos) para
+o jurídico; e, depois, uma tela só dele no Admin para registro de imóvel avulso (validar pessoalmente antes de abrir).
+
+**Estado encontrado:** a aba Registro era só `ServicosCartorio` (cobrança + nº de protocolo digitado à mão); o
+`/registro-imovel` (OnrRegistro) é um passo a passo manual nunca usado (`onr_protocolos` = 0); `visualizarMatricula`
+existia em `_onr-ws.js` sem nenhuma tela chamando.
+
+**Feito (fase 1):**
+- `RegistroChecklist` na aba Registro (só equipe): título de aquisição, ITBI, matrícula, comprovante; RG/CNH, certidão de
+  estado civil, residência, procuração — cruzado com `imovel_anexos` e `usuario_docs`, com seleção. Botão "Protocolar na
+  ONR" DESLIGADO de propósito até o e-Protocolo passar na homologação. Novo tipo de anexo `itbi`.
+- `MatriculaLeitura` (análise do imóvel, seção Matrícula, e aba Registro): data de EMISSÃO da matrícula
+  (`imovel_anexos.data_documento`, editável), idade × `app_config.matricula_prazo_dias` (90). Sem data = "não informada",
+  nunca "em dia". Admin pede a atualizada (`/api/onr-matricula`, gru1): CartoriosListar TipoServico=2 filtrado por
+  UF/cidade → VisualizarMatricula_v2 (COBRA créditos) → `onr_matriculas_leitura`; "Reabrir" = VisualizarMatriculaPedido.
+- A ONR devolve **link** de visualização (`URLVisualizacao`, 24 h após a 1ª abertura), não PDF: a equipe salva o PDF e
+  anexa como Matrícula com a data. Lido no WSDL vivo do HML3 (o PDF da spec deu 503).
+- Migração `20261210n_matricula_leitura.sql` aplicada.
+
+**Não testado ainda:** a matrícula online nunca rodou na homologação (sem credencial local; precisa do clique do admin).
+
+**WSDL do e-Protocolo (para quem fecha o teste):** `InsertPedidoTituloDigital_WSReq_v2_Base64` tem `Outorgantes` e
+`Outorgados` (entre URLNotificacao e Anexos) que `enviarTituloDigital` não manda; `CertidaoInteiroTeor` é string.
+`GetPedidoAC_WSResp_v4` traz `Boletos`, `VLRegistro`, `VLTotal`, prenotação e `AnexosExigencia` — é dali que sai o boleto.
+
+**Próximo:** (1) admin testar "Pedir matrícula atualizada" num imóvel na homologação; (2) ligar o botão Protocolar quando
+o e-Protocolo de teste passar; (3) ler `Boletos` do GetPedidoAC_v4 para a cobrança das custas; (4) Admin → "Registro
+avulso" reaproveitando checklist + matrícula (substituir o OnrRegistro manual).
