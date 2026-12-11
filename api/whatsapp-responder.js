@@ -531,22 +531,25 @@ async function atender(tel, pendentes) {
     const escH = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
     const nomeContato = String(conv.nome || perfil?.nome || '').replace(/[\r\n]+/g, ' ').slice(0, 80);
     const telDig = String(tel).replace(/\D/g, '');
-    const env = await enviarEmail({
-      to: process.env.ADMIN_ALERT_EMAIL || 'tarcisioaraujo@reimob.com.br',
-      subject: `WhatsApp: ${nomeContato || tel} precisa de você (${motivo})`,
-      html: `<p><b>${escH(nomeContato || 'Contato')}</b> — +${telDig}${perfil ? ` · cliente (${escH(perfil.role)})` : ' · ainda não cadastrado'}</p>
-             <p><b>Última mensagem:</b><br>${escH(ultima)}</p>
-             <p>A IA avisou que um especialista vai responder e ficou PAUSADA por 12 h nesta conversa. Responda pela tela de <a href="${SITE}/#/atendimento">Atendimento</a> (sai pelo WhatsApp) ou pelo celular: <a href="https://wa.me/${telDig}">abrir conversa</a>.</p>`,
-      meta: { tipo: 'whatsapp_escalada', userId: perfil?.id || null },
-    }).catch((e) => ({ ok: false, error: e?.message }));
-    if (!env?.ok) console.error('[wa-resp] aviso de escalada NÃO saiu:', env?.error || 'motivo desconhecido');
-    // Push para quem está com a conversa (10/12) — o e-mail ao dono continua como registro.
+    // AVISO NO APP DE ATENDIMENTO PRIMEIRO (12/12, dono: "as conversas não ficarem consumindo a cota de e-mail; notificar
+    // o atendente do app Atendimento"). O e-mail ao dono só sai se o push NÃO chegou a nenhum aparelho — nunca some calado.
     const p = await avisarNoCelular([await destinoAviso()], {
       title: `🙋 ${nomeAviso} quer falar com a equipe`,
       body: `${motivo}: ${ultima}`,
       url: '/atendimento/#/atendimento', tag: `wa-${conv.chamado_id || telDig}`,
     });
-    if (!p.enviados) console.warn('[wa-resp] escalada sem aviso no celular:', p.motivo || 'push não entregue');
+    if (!p.enviados) {
+      console.warn('[wa-resp] escalada sem aviso no celular, vai por e-mail:', p.motivo || 'push não entregue');
+      const env = await enviarEmail({
+        to: process.env.ADMIN_ALERT_EMAIL || 'tarcisioaraujo@reimob.com.br',
+        subject: `WhatsApp: ${nomeContato || tel} precisa de você (${motivo})`,
+        html: `<p><b>${escH(nomeContato || 'Contato')}</b> — +${telDig}${perfil ? ` · cliente (${escH(perfil.role)})` : ' · ainda não cadastrado'}</p>
+             <p><b>Última mensagem:</b><br>${escH(ultima)}</p>
+             <p>O aviso no app de Atendimento NÃO chegou (${escH(p.motivo || 'push não entregue')}). A IA avisou que um especialista vai responder e ficou PAUSADA por 12 h nesta conversa. Responda pela tela de <a href="${SITE}/#/atendimento">Atendimento</a> (sai pelo WhatsApp) ou pelo celular: <a href="https://wa.me/${telDig}">abrir conversa</a>.</p>`,
+        meta: { tipo: 'whatsapp_escalada', userId: perfil?.id || null },
+      }).catch((e) => ({ ok: false, error: e?.message }));
+      if (!env?.ok) console.error('[wa-resp] aviso de escalada NÃO saiu (nem push nem e-mail):', env?.error || 'motivo desconhecido');
+    }
     return 'respondida_escalada';
   }
   return 'respondida';

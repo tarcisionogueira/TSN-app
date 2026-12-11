@@ -42070,6 +42070,11 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
   `pessoais/<cliente>/…` (o formato que a checagem de KYC aceita), com confirmação a ele e push ao analista: a equipe
   classifica. Migração `20261212f_aquisicao_pelo_whatsapp.sql` (aplicada). Nada dispara sozinho para o cliente.
 - O plano #620 está completo (fases 1 a 5). Teste pelo número de teste antes de ligar `WA_BOT_ATIVO`.
+- **Escalada do WhatsApp sem gastar e-mail (12/12, dono):** pedido de atendimento humano agora avisa o ATENDENTE no app
+  de Atendimento (push para quem está com o chamado, senão o atendente padrão). O e-mail ao dono só sai se o push não
+  chegou a nenhum aparelho. Era o único e-mail disparado por conversa (`whatsapp_escalada`, 3 na semana).
+- **Teste pelo número de teste:** o número de teste foi ligado à conta de teste do Fred (wa_conversas.user_id) em
+  11/12 para o dono testar as fases 1–5 como cliente. Voltar para a conta do dono quando ele pedir.
 - **Registro de interações (12/12, dono):** `cliente_linha_do_tempo(uid, de, ate, limite)` junta TUDO do cliente
   (atividade_log, WhatsApp pelos telefones ligados, chat, e-mails, lotes enviados e vistos, indicações/teto/etapas,
   autorizações de lance, pedidos e relatórios, cartório, ONR, caso) e `wa_conversas_do_dia(dia)` lista as conversas de
