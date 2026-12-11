@@ -526,19 +526,27 @@ async function atender(tel, pendentes) {
     });
     if (!r.enviados) console.warn('[wa-resp] retomada sem aviso no celular:', r.motivo || 'push não entregue');
   }
-  // Virou QUENTE agora (pela IA, e o operador não tinha marcado outra coisa): avisa no celular.
-  if (temp === 'quente' && chAtual && chAtual.temperatura !== 'quente' && chAtual.temperatura_origem !== 'operador' && !out.escalar) {
-    const r = await avisarNoCelular([await destinoAviso()], {
-      title: `🔥 Lead quente no WhatsApp · ${nomeAviso}`,
-      body: pendentes[pendentes.length - 1]?.texto || 'A IA classificou como quente',
-      url: '/atendimento/#/atendimento', tag: `wa-${conv.chamado_id}`,
-    });
-    if (!r.enviados) console.warn('[wa-resp] lead quente sem aviso no celular:', r.motivo || 'push não entregue');
-  }
-  if (temp && conv?.chamado_id) {
-    await sb('PATCH', `chamados?id=eq.${conv.chamado_id}&or=(temperatura_origem.is.null,temperatura_origem.eq.ia)`,
-      { temperatura: temp, temperatura_origem: 'ia', temperatura_em: new Date().toISOString() }, 'return=minimal')
-      .catch((e) => console.warn('[wa-resp] temperatura não gravada:', e?.message || e));
+  // Temperatura (11/12, dono): a etiqueta sai da INTERAÇÃO na conversa, pela regra do banco
+  // (`chamado_temperatura_atualizar`): quente = respondendo (2+ mensagens nas últimas 48 h) ou intenção de compra lida
+  // pela IA; morno = respondeu uma vez ou parou há 2–7 dias; frio = nunca respondeu, calado há 7+ dias ou opt-out.
+  // A leitura da IA vira só o SINAL de intenção (`temperatura_ia`). Marcação manual do atendente vale 7 dias.
+  if (conv?.chamado_id) {
+    if (temp) {
+      await sb('PATCH', `chamados?id=eq.${conv.chamado_id}`, { temperatura_ia: temp }, 'return=minimal')
+        .catch((e) => console.warn('[wa-resp] sinal de intenção da IA não gravado:', e?.message || e));
+    }
+    const mudou = await sb('POST', 'rpc/chamado_temperatura_atualizar', { p_chamado: conv.chamado_id })
+      .catch((e) => { console.warn('[wa-resp] temperatura não recalculada:', e?.message || e); return []; });
+    const nova = Array.isArray(mudou) ? mudou[0] : null;
+    // Virou QUENTE agora (a regra respeita a marcação manual, então não sobrescreve o atendente): avisa no celular.
+    if (nova?.depois === 'quente' && nova.antes !== 'quente' && chAtual && !out.escalar) {
+      const r = await avisarNoCelular([await destinoAviso()], {
+        title: `🔥 Lead quente no WhatsApp · ${nomeAviso}`,
+        body: `${nova.motivo || ''} ${pendentes[pendentes.length - 1]?.texto || ''}`.trim().slice(0, 180),
+        url: '/atendimento/#/atendimento', tag: `wa-${conv.chamado_id}`,
+      });
+      if (!r.enviados) console.warn('[wa-resp] lead quente sem aviso no celular:', r.motivo || 'push não entregue');
+    }
   }
 
   if (out.escalar) {
@@ -810,9 +818,14 @@ export default async function handler(req, res) {
     midias = await arquivarMidiasWa({ resolverUsuario: usuarioDoTelefone })
       .catch((e) => { console.error('[wa-resp] arquivar mídias:', e?.message || e); return { erro: String(e?.message || e).slice(0, 160) }; });
   }
+  // Temperatura dos leads (11/12): sem isto ela só mudava quando a pessoa escrevia — quem sumiu ficava 🔥 para
+  // sempre. A cada rodada o banco esfria quem parou de responder (regra `atendimento.temperatura_lead`).
+  const temperaturas = await sb('POST', 'rpc/chamado_temperatura_atualizar', {})
+    .then((l) => (Array.isArray(l) ? l.length : 0))
+    .catch((e) => { console.warn('[wa-resp] temperaturas não recalculadas:', e?.message || e); return { erro: String(e?.message || e).slice(0, 160) }; });
   const botoes = await decidirBotoesCitados(fila).catch((e) => { console.error('[wa-resp] botões da indicação:', e?.message || e); return []; });
   for (let i = fila.length - 1; i >= 0; i--) if (botoes.includes(fila[i].id)) fila.splice(i, 1);
-  if (!ativo && !teste.length) { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length, midias, audios, botoes: botoes.length }); return; }
+  if (!ativo && !teste.length) { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length, midias, audios, botoes: botoes.length, temperaturas }); return; }
   // Basta UM canal pronto (29/11): com QR e oficial juntos, faltar a credencial de um não para o outro.
   const faltam = [...(canaisProntos().length ? [] : faltaParaEnviar()), ...(process.env.CLAUDE_KEY ? [] : ['CLAUDE_KEY'])];
   // Ligado sem credencial NÃO é "nada a fazer": é falha de configuração, e tem de aparecer.
@@ -832,5 +845,5 @@ export default async function handler(req, res) {
   try { Object.assign(resultado, await despedirInativos(soTeste, t0)); }
   catch (e) { console.error('[wa-resp] despedidas:', e?.message || e); resultado.despedida_erro = String(e?.message || e).slice(0, 160); }
   console.log('[wa-resp]', JSON.stringify(resultado));
-  res.status(200).json({ ok: true, ...(teste.length ? { modo: 'teste', numeros: teste.length } : {}), conversas: porTel.size, ...resultado });
+  res.status(200).json({ ok: true, ...(teste.length ? { modo: 'teste', numeros: teste.length } : {}), conversas: porTel.size, temperaturas, ...resultado });
 }

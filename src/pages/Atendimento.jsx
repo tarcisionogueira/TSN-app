@@ -45,12 +45,14 @@ function TextoComLinks({ texto }) {
   );
 }
 
-// TEMPERATURA DO LEAD (10/12, dono): a IA do WhatsApp classifica a cada resposta; o operador troca
-// à mão quando validar na conversa — e aí a IA não sobrescreve mais (temperatura_origem='operador').
+// TEMPERATURA DO LEAD (10/12; critérios do dono em 11/12): sai da INTERAÇÃO na conversa, pela regra do banco
+// `chamado_temperatura_atualizar` (recalcula a cada 5 min e a cada mensagem). A leitura da IA entra só como sinal de
+// intenção de compra. O operador pode trocar à mão (temperatura_origem='operador'); a marcação dele vale 7 dias.
+// `criterio` é o MESMO texto da regra `atendimento.temperatura_lead` — mudou lá, mude aqui.
 const TEMPERATURAS = {
-  quente: { label: 'Quente', emoji: '🔥', cor: '#b91c1c', bg: '#fee2e2' },
-  morno:  { label: 'Morno',  emoji: '🌤️', cor: '#b45309', bg: '#fef3c7' },
-  frio:   { label: 'Frio',   emoji: '❄️', cor: '#1d4ed8', bg: '#dbeafe' },
+  quente: { label: 'Quente', emoji: '🔥', cor: '#b91c1c', bg: '#fee2e2', criterio: 'Está conversando: respondeu nas últimas 48 h e já mandou 2 ou mais mensagens. Ou pediu preço, link ou pagamento e respondeu nesta semana.' },
+  morno:  { label: 'Morno',  emoji: '🌤️', cor: '#b45309', bg: '#fef3c7', criterio: 'Respondeu, mas só uma vez até agora, ou parou de responder há 2 a 7 dias.' },
+  frio:   { label: 'Frio',   emoji: '❄️', cor: '#1d4ed8', bg: '#dbeafe', criterio: 'Nunca respondeu, está sem responder há mais de 7 dias ou pediu para não receber mensagens.' },
 };
 
 // Segmento do solicitante — para priorizar e organizar a fila.
@@ -621,7 +623,7 @@ export default function Atendimento() {
                     {c.canal === 'whatsapp' && <span title="Conversa do WhatsApp" style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: '#d1fae5', color: '#065f46' }}>WhatsApp</span>}
                     {c.canal === 'instagram' && <span title="Direct do Instagram" style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: '#fce7f3', color: '#9d174d' }}>Instagram</span>}
                     {TEMPERATURAS[c.temperatura] && (() => { const t = TEMPERATURAS[c.temperatura]; return (
-                      <span title={`Lead ${t.label.toLowerCase()} — ${c.temperatura_origem === 'operador' ? 'definido pelo operador' : 'classificado pela IA'}`} style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: t.bg, color: t.cor }}>{t.emoji} {t.label}</span>
+                      <span title={`Lead ${t.label.toLowerCase()} — ${c.temperatura_origem === 'operador' ? 'marcado pela equipe' : (c.temperatura_motivo || t.criterio)}`} style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: t.bg, color: t.cor }}>{t.emoji} {t.label}</span>
                     ); })()}
                     <span><User size={10} style={{ verticalAlign: 'middle', marginRight: 3 }} />{c.user_nome || c.user_email?.split('@')[0]}{' · '}{fmtData(c.aberto_em || c.criado_em)}</span>
                   </div>
@@ -679,15 +681,25 @@ export default function Atendimento() {
                   const sel = chamadoAtivo.temperatura === k;
                   return (
                     <button key={k} type="button" onClick={() => definirTemperatura(k)} disabled={salvandoTemp}
-                      title={sel ? 'Classificação atual' : `Marcar como ${t.label.toLowerCase()}`}
+                      title={`${t.criterio}${sel ? '' : ` — clique para marcar como ${t.label.toLowerCase()} (vale 7 dias)`}`}
                       style={{ fontSize: 11, fontWeight: 800, padding: '2px 9px', borderRadius: 10, cursor: 'pointer', border: `1px solid ${sel ? t.cor : '#e2e8f0'}`, background: sel ? t.bg : 'white', color: sel ? t.cor : '#64748b' }}>
                       {t.emoji} {t.label}
                     </button>
                   );
                 })}
-                <span style={{ fontSize: 10, color: '#94a3b8' }}>
-                  {chamadoAtivo.temperatura ? (chamadoAtivo.temperatura_origem === 'operador' ? 'definido por você/equipe' : 'classificado pela IA — clique para corrigir') : 'sem classificação ainda'}
-                </span>
+                <details style={{ fontSize: 10.5, color: '#64748b' }}>
+                  <summary style={{ cursor: 'pointer', color: '#0D63DB', fontWeight: 700 }}>critérios</summary>
+                  <div style={{ marginTop: 4, display: 'grid', gap: 3, maxWidth: 420, lineHeight: 1.4 }}>
+                    {Object.values(TEMPERATURAS).map((t) => <div key={t.label}><strong style={{ color: t.cor }}>{t.emoji} {t.label}:</strong> {t.criterio}</div>)}
+                    <div style={{ color: '#94a3b8' }}>Recalculado sozinho a cada 5 min. Se você marcar à mão, vale por 7 dias.</div>
+                  </div>
+                </details>
+              </div>
+              {/* O PORQUÊ da etiqueta (11/12): sem ele o atendente não sabe se o 🔥 é conversa viva ou um "oi" de semana passada. */}
+              <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3 }}>
+                {!chamadoAtivo.temperatura ? 'Sem classificação ainda.'
+                  : chamadoAtivo.temperatura_origem === 'operador' ? 'Marcado por você/equipe (vale 7 dias; depois a regra volta a classificar).'
+                  : (chamadoAtivo.temperatura_motivo || TEMPERATURAS[chamadoAtivo.temperatura]?.criterio || '')}
               </div>
               <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
                 <User size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
