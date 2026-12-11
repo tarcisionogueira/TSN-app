@@ -41,7 +41,7 @@ export const config = { runtime: 'edge' };
 
 import { contatosAlternativos, mensagemBloqueio } from './_contatos-alternativos.js';
 import { sinalVendaRestrita, comPerguntaRestricao } from './_venda-restrita.js';
-import { getAuthUser, unauthorized } from './_auth.js';
+import { getAuthUser, unauthorized, isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
 import { comExtensao, urlDiretaDoDocumento } from './_anexo-nome.js';
 import { redigirProposta } from './_redator-proposta.js';
@@ -146,10 +146,33 @@ export default async function handler(req) {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   if (!SUPABASE_URL || !SERVICE_KEY) return json({ error: 'Configuração ausente' }, 500);
 
-  const user = await getAuthUser(req);
-  if (!user) return unauthorized();
-
   let body; try { body = await req.json(); } catch { return json({ error: 'JSON inválido' }, 400); }
+
+  // ENVIO AGENDADO (12/12, dono): a pasta ao jurídico esperou a matrícula atualizada que o cliente pagou. O cron do
+  // cartório chama aqui com o CRON_SECRET e o id do agendamento; o corpo (texto, destinatários, relatórios em PDF) foi
+  // guardado no bucket quando a equipe agendou, e o envio sai em nome de quem agendou — igual ao clique, só que depois.
+  let user = null;
+  let agendado = null;
+  if (body?.agendado_id && isCronAuthorized(req)) {
+    const rA = await sb(`juridico_envios_agendados?id=eq.${encodeURIComponent(String(body.agendado_id))}&status=eq.enviando&select=id,caso_id,imovel_id,corpo_path,destinatarios,criado_por`);
+    if (!rA.ok) return json({ error: `agendamento ilegível (HTTP ${rA.status})` }, 500);
+    [agendado] = await rA.json();
+    if (!agendado?.criado_por) return json({ error: 'agendamento não está em envio (ou sem autor)' }, 409);
+    const rc = await fetch(`${SUPABASE_URL}/storage/v1/object/documentos/${agendado.corpo_path}`, { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } });
+    if (!rc.ok) return json({ error: `corpo do envio agendado ilegível (storage ${rc.status})` }, 500);
+    const corpo = await rc.json().catch(() => null);
+    if (!corpo) return json({ error: 'corpo do envio agendado não é JSON' }, 500);
+    const nota = String(body.nota_matricula || '').trim();
+    body = {
+      ...(agendado.caso_id ? { caso_id: agendado.caso_id } : { imovel_id: agendado.imovel_id }),
+      destino: 'juridico', action: 'enviar', emails: agendado.destinatarios, relatorios: corpo.relatorios,
+      texto: nota ? `${String(corpo.texto || '').trim()}\n\n${nota}` : corpo.texto,
+    };
+    user = { id: agendado.criado_por };
+  } else {
+    user = await getAuthUser(req);
+    if (!user) return unauthorized();
+  }
   const casoId = String(body?.caso_id || '').trim() || null;
   const imovelIdDireto = String(body?.imovel_id || '').trim() || null;
   const veiculoIdDireto = String(body?.veiculo_id || '').trim() || null;
@@ -184,6 +207,25 @@ export default async function handler(req) {
     if (!caso) return json({ error: 'Caso não encontrado' }, 404);
   }
   const imovelId = caso?.imovel_id || imovelIdDireto;
+
+  // PASTA AO JURÍDICO SÓ COM OS DOIS RELATÓRIOS (12/12, dono): o escritório avalia em cima do mercadológico e do
+  // documental do lote. Faltando um, nem o rascunho é montado — a tela manda gerar primeiro.
+  if (destino === 'juridico' && imovelId && !veiculoIdDireto) {
+    const pronto = async (tabela) => {
+      const r = await sb(`${tabela}?imovel_id=eq.${encodeURIComponent(imovelId)}&status=eq.concluida&select=id&limit=1`);
+      if (!r.ok) throw new Error(`${tabela} HTTP ${r.status}`);
+      return (await r.json()).length > 0;
+    };
+    let faltam;
+    try {
+      const [m, d] = await Promise.all([pronto('analises_mercado'), pronto('analises_documental')]);
+      faltam = [!m && 'mercadológico', !d && 'documental'].filter(Boolean);
+    } catch (e) {
+      console.error('[enviar-email-caso] relatórios do lote:', e?.message || e);
+      return json({ error: 'Não consegui conferir os relatórios do lote agora. Tente de novo.' }, 500);
+    }
+    if (faltam.length) return json({ error: `A pasta só vai ao jurídico com os dois relatórios prontos. Falta: ${faltam.join(' e ')}.`, faltam_relatorios: faltam, imovel_id: imovelId }, 409);
+  }
 
   // CASO DO IMÓVEL PARA A CAIXA (29/11, dono: "documentos do advogado não distribuídos para a pasta do assessorado").
   // O "Apoio jurídico" pedido pela tela do LOTE saía sem caso, e a resposta do escritório herda o caso do envio

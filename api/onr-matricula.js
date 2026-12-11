@@ -25,7 +25,8 @@ export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { getUser } from './_auth.js';
 import { preco as precoCartorio } from './_cartorio-servicos.js';
-import { configOnr, faltaOnr, listarCartoriosUf, visualizarMatricula, reabrirMatricula, solicitarCertidaoMatricula, verificarCertidao, lista, FINALIDADES_CERTIDAO, URL_HOMOLOGACAO, TIPO_SERVICO } from './_onr-ws.js';
+import { dadosDoImovel, resolverCartorio, verificarEArquivar } from './_onr-matricula-auto.js';
+import { configOnr, faltaOnr, listarCartoriosUf, visualizarMatricula, reabrirMatricula, solicitarCertidaoMatricula, FINALIDADES_CERTIDAO, URL_HOMOLOGACAO, TIPO_SERVICO } from './_onr-ws.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -84,14 +85,18 @@ export default async function handler(req, res) {
       ]);
       const idade = anexo ? idadeDias(anexo.data_documento) : null;
       const ji = arr?.imovel && typeof arr.imovel === 'object' ? arr.imovel : {};
+      // 12/12: o cartório e a matrícula que a IA leu no documental (não digitar de novo o que já foi lido).
+      const lido = imovelId ? await dadosDoImovel(imovelId).catch((e) => { console.warn('[onr-matricula] documental:', e?.message || e); return {}; }) : {};
       return res.status(200).json({
         finalidades: FINALIDADES_CERTIDAO,
         prazo_dias: prazo,
         imovel: {
-          numero_matricula: imovel?.numero_matricula || ji.matricula || ji.numero_matricula || null,
+          numero_matricula: lido.matricula || imovel?.numero_matricula || ji.matricula || ji.numero_matricula || null,
           cidade: imovel?.cidade || arr?.cidade || ji.cidade || null,
           uf: imovel?.estado || arr?.estado || ji.estado || ji.uf || null,
-          cartorio: ji.cartorio || null,
+          cartorio: lido.cartorio || ji.cartorio || null,
+          comarca: lido.comarca || null,
+          cartorio_fonte: lido.cartorio ? 'documental' : ji.cartorio ? 'arremate' : null,
         },
         matricula_anexo: anexo ? { ...anexo, idade_dias: idade } : null,
         // Sem data de emissão NÃO é "em dia": é "não sei". A tela pede a data em vez de presumir.
@@ -113,6 +118,17 @@ export default async function handler(req, res) {
       const upd = await sb('PATCH', `imovel_anexos?id=eq.${anexoId}`, { data_documento: data }, 'return=representation');
       if (!Array.isArray(upd) || !upd.length) return res.status(404).json({ error: 'Documento não encontrado' });
       return res.status(200).json({ ok: true, data_documento: upd[0].data_documento });
+    }
+
+    // 12/12: o cartório sai do que a IA já leu — a tela só pede escolha quando o nome lido não define qual.
+    if (b.acao === 'cartorio_auto') {
+      try {
+        const r = await resolverCartorio({ uf: b.uf, cidade: b.cidade, nome: b.cartorio, comarca: b.comarca, modalidade: b.modalidade, quem: user.id });
+        return res.status(200).json({ ok: true, ...r });
+      } catch (e) {
+        console.warn('[onr-matricula] cartorio_auto:', e?.message || e);
+        return res.status(200).json({ ok: false, erro: e.message, codigo: e.codigo ?? null });
+      }
     }
 
     if (b.acao === 'cartorios') {
@@ -214,56 +230,13 @@ export default async function handler(req, res) {
       if (!id) return res.status(400).json({ error: 'id obrigatório' });
       const [reg] = (await sb('GET', `onr_matriculas_leitura?id=eq.${id}&select=id,modalidade,id_pedido,imovel_id,arrematado_id,matricula,anexo_id`)) || [];
       if (!reg?.id_pedido || reg.modalidade !== 'inteiro_teor') return res.status(404).json({ error: 'Pedido de certidão não encontrado' });
-      let r;
-      try { r = await verificarCertidao(reg.id_pedido, { userId: user.id }); } catch (e) {
+      try {
+        const v = await verificarEArquivar(reg, { userId: user.id, role: perfil.role });
+        return res.status(200).json({ ok: true, status: v.status, tipo_resposta: v.tipoResp, motivo_devolucao: v.motivo, anexos: v.urls, anexo_id: v.anexoId, aviso: v.aviso });
+      } catch (e) {
         console.warn('[onr-matricula] verificar:', e?.message || e);
         return res.status(200).json({ ok: false, erro: e.message, codigo: e.codigo ?? null });
       }
-      const sols = lista(r.Solicitacoes, Object.keys(r.Solicitacoes || {})[0]);
-      const s0 = sols[0] || {};
-      const urls = sols.flatMap((x) => lista(x.Anexos, 'string')).map(String).filter((u) => /^https?:\/\//i.test(u));
-      const tipoResp = String(s0.TipoReposta || s0.TipoResposta || '').trim(); // C certidão · D devolução · P problema
-      const status = String(s0.Status || '').trim() || null;
-      const motivo = s0.MotivoDevolucao || s0['MotivoDevolução'] || null;
-      let anexoId = reg.anexo_id || null; let avisoAcervo = null;
-      // Certidão chegou: vira a Matrícula do imóvel (a anterior passa a "outro", com a data dela preservada).
-      if (urls.length && !anexoId) {
-        let imovelId = reg.imovel_id;
-        if (!imovelId && reg.arrematado_id) {
-          const [a] = (await sb('GET', `arrematados?id=eq.${reg.arrematado_id}&select=imovel_id`)) || [];
-          if (UUID.test(String(a?.imovel_id || ''))) imovelId = a.imovel_id;
-        }
-        if (!imovelId) avisoAcervo = 'Certidão pronta, mas o arremate ainda não tem imóvel-âncora: abra pelo link e anexe na aba Documentos.';
-        else {
-          try {
-            const pdf = await fetch(urls[0], { signal: AbortSignal.timeout(60000) });
-            if (!pdf.ok) throw new Error(`download ${pdf.status}`);
-            const buf = Buffer.from(await pdf.arrayBuffer());
-            if (buf.subarray(0, 4).toString() !== '%PDF') throw new Error('o link não devolveu um PDF');
-            const nome = `certidao_inteiro_teor_matricula_${String(reg.matricula).replace(/[^\w.-]+/g, '')}.pdf`;
-            const path = `casos/${imovelId}/${Date.now()}_${nome}`;
-            const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, { method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/pdf' }, body: buf });
-            if (!up.ok) throw new Error(`storage ${up.status}`);
-            await sb('PATCH', `imovel_anexos?imovel_id=eq.${imovelId}&tipo=eq.matricula`, { tipo: 'outro', descricao: 'Matrícula anterior (substituída pela certidão de inteiro teor da ONR)' }, 'return=minimal');
-            const [novo] = (await sb('POST', 'imovel_anexos', {
-              imovel_id: imovelId, tipo: 'matricula', nome, storage_path: path, arrematado: !!reg.arrematado_id,
-              descricao: 'Certidão de inteiro teor pedida pela ONR', tamanho_kb: Math.round(buf.byteLength / 1024),
-              criado_por: user.id, role_criador: perfil.role, data_documento: new Date().toISOString().slice(0, 10),
-            }, 'return=representation')) || [];
-            anexoId = novo?.id || null;
-            if (!anexoId) avisoAcervo = 'Certidão baixada, mas não entrou no acervo. Use o link.';
-          } catch (e) {
-            console.warn('[onr-matricula] certidão para o acervo:', e?.message || e);
-            avisoAcervo = `Certidão pronta, mas não consegui trazer o PDF (${e.message}). Abra pelo link e anexe na aba Documentos.`;
-          }
-        }
-      }
-      const atual = (await sb('PATCH', `onr_matriculas_leitura?id=eq.${id}`, {
-        status: tipoResp === 'D' ? 'Devolvido' : (status || null), anexos: urls.length ? urls : null, url: urls[0] || null,
-        anexo_id: anexoId, retorno: { TipoResposta: tipoResp || null, MotivoDevolucao: motivo, Status: status }, atualizado_em: new Date().toISOString(),
-      }, 'return=representation')) || [];
-      if (!atual.length) return res.status(200).json({ ok: false, erro: 'Consulta feita, mas o pedido não foi atualizado no sistema' });
-      return res.status(200).json({ ok: true, status, tipo_resposta: tipoResp || null, motivo_devolucao: motivo, anexos: urls, anexo_id: anexoId, aviso: avisoAcervo });
     }
 
     return res.status(400).json({ error: 'acao desconhecida' });

@@ -1,0 +1,149 @@
+/**
+ * MATRÍCULA PELA ONR SEM DIGITAR O CARTÓRIO (12/12, dono: "não faz sentido consultar o cartório, visto que já temos o
+ * cartório lido pela IA ao gerar os relatórios").
+ *
+ *  · dadosDoImovel(imovelId): o que o documental leu (extracao.cartorio, numeroMatricula, comarca) + cidade/UF do lote.
+ *  · resolverCartorio({ uf, cidade, nome, modalidade }): casa o nome lido com a lista da ONR daquela UF. A lista vem do
+ *    cache em app_config por 7 dias (o login da ONR na homologação já passou de 55 s: listar a cada pedido travaria a tela).
+ *    Devolve { escolhido, candidatos, motivo }: `escolhido` só quando o casamento é inequívoco. Ambíguo NÃO chuta: a tela
+ *    mostra os candidatos (forma nº 10: um cartório errado gasta crédito e devolve a matrícula de outro imóvel).
+ *  · verificarEArquivar(reg, quem): consulta a certidão de inteiro teor e, chegando o PDF, ele vira a Matrícula do imóvel
+ *    (a anterior passa a "outro"). Usado pela tela (onr-matricula 'verificar') e pelo cron do cartório.
+ */
+import { listarCartoriosUf, verificarCertidao, lista, TIPO_SERVICO } from './_onr-ws.js';
+
+const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const SVC = process.env.SUPABASE_SERVICE_KEY;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CACHE_DIAS = 7;
+
+async function sb(method, path, body, prefer) {
+  const r = await fetch(`${SB}/rest/v1/${path}`, {
+    method,
+    headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!r.ok) throw new Error(`PostgREST ${r.status} em ${path.split('?')[0]}: ${(await r.text().catch(() => '')).slice(0, 200)}`);
+  return r.status === 204 ? null : r.json().catch(() => null);
+}
+
+export const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** O que o documental e o lote sabem do registro deste imóvel. Nada lido = campos nulos (a tela pede à mão). */
+export async function dadosDoImovel(imovelId) {
+  if (!UUID.test(String(imovelId || ''))) return {};
+  const [[im], [doc]] = await Promise.all([
+    sb('GET', `imoveis_leilao?id=eq.${imovelId}&select=numero_matricula,cidade,estado`).then((r) => r || []),
+    sb('GET', `analises_documental?imovel_id=eq.${imovelId}&status=eq.concluida&select=result&order=updated_at.desc&limit=1`).then((r) => r || []),
+  ]);
+  const ext = doc?.result?.extracao || {};
+  return {
+    matricula: ext.numeroMatricula || im?.numero_matricula || null,
+    cartorio: ext.cartorio || null,
+    comarca: ext.comarca || null,
+    cidade: im?.cidade || null,
+    uf: im?.estado || null,
+  };
+}
+
+async function cartoriosDaUf(uf, tipoServico, quem) {
+  const chave = `onr_cartorios_${tipoServico}_${uf}`;
+  const [c] = (await sb('GET', `app_config?key=eq.${chave}&select=value`)) || [];
+  let cache = null;
+  try { cache = c?.value ? (typeof c.value === 'string' ? JSON.parse(c.value) : c.value) : null; } catch { cache = null; } // padrao-ok: cache ilegível = buscar de novo na ONR
+  if (cache?.em && Array.isArray(cache.lista) && cache.lista.length && Date.now() - new Date(cache.em).getTime() < CACHE_DIAS * 86400e3) return cache.lista;
+  const todos = await listarCartoriosUf({ tipoServico, uf }, { userId: quem || null });
+  const listaUf = todos.filter((x) => String(x.UF || '').trim().toUpperCase() === uf)
+    .map((x) => ({ id: Number(x.ID), cns: x.CNS || null, nome: x.Razao || x.Nome || '', cidade: x.Cidade || '', uf: String(x.UF || '').toUpperCase() }));
+  if (listaUf.length) {
+    await sb('POST', 'app_config?on_conflict=key', { key: chave, value: JSON.stringify({ em: new Date().toISOString(), lista: listaUf }) }, 'resolution=merge-duplicates,return=minimal')
+      .catch((e) => console.warn('[onr-auto] cache de cartórios não gravado:', e?.message || e));
+  }
+  return listaUf;
+}
+
+// "2º Ofício", "1ª Circunscrição", "4ª Zona", "Segundo Registro" → 2/1/4/2.
+const EXTENSO = { primeiro: 1, primeira: 1, segundo: 2, segunda: 2, terceiro: 3, terceira: 3, quarto: 4, quarta: 4, quinto: 5, quinta: 5, sexto: 6, sexta: 6, setimo: 7, setima: 7, oitavo: 8, oitava: 8, nono: 9, nona: 9, decimo: 10, decima: 10 };
+export function ordinal(nome) {
+  const s = semAcento(nome);
+  const m = s.match(/(\d{1,2})\s*(?:º|ª|o|a|°)?\s*(?:oficio|registro|cartorio|circunscricao|zona|ri\b|tabelionato|servico|serventia)/);
+  if (m) return Number(m[1]);
+  const m2 = s.match(/(\d{1,2})\s*(?:º|ª|°)/);
+  if (m2) return Number(m2[1]);
+  for (const [p, n] of Object.entries(EXTENSO)) if (new RegExp(`\\b${p}\\b`).test(s)) return n;
+  return null;
+}
+
+/** Casa o cartório lido pela IA com a lista da ONR. Só escolhe quando não há dúvida. */
+export async function resolverCartorio({ uf, cidade, nome, comarca, modalidade, quem }) {
+  const UF = String(uf || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(UF)) return { escolhido: null, candidatos: [], motivo: 'sem UF do imóvel' };
+  const tipoServico = modalidade === 'inteiro_teor' ? TIPO_SERVICO.certidao : TIPO_SERVICO.matricula_online;
+  const todos = await cartoriosDaUf(UF, tipoServico, quem);
+  if (!todos.length) return { escolhido: null, candidatos: [], motivo: `a ONR não lista cartório em ${UF} para esta modalidade` };
+  const cidades = [cidade, comarca].map(semAcento).filter(Boolean);
+  // Cidade citada no NOME lido ("... de Feira de Santana") também vale: a comarca do cartório pode não ser a do lote.
+  const nomeN = semAcento(nome);
+  const naCidade = todos.filter((c) => cidades.includes(semAcento(c.cidade)) || (nomeN && semAcento(c.cidade) && nomeN.includes(semAcento(c.cidade))));
+  if (!naCidade.length) return { escolhido: null, candidatos: [], motivo: `nenhum cartório da ONR em ${cidade || comarca || 'cidade desconhecida'}/${UF}` };
+  if (naCidade.length === 1) return { escolhido: naCidade[0], candidatos: naCidade, motivo: 'único cartório da cidade na ONR' };
+  const ord = ordinal(nome);
+  if (ord) {
+    const mesmos = naCidade.filter((c) => ordinal(c.nome) === ord);
+    if (mesmos.length === 1) return { escolhido: mesmos[0], candidatos: naCidade, motivo: `${ord}º da cidade, pelo nome lido no documental` };
+  }
+  return { escolhido: null, candidatos: naCidade, motivo: nome ? `há ${naCidade.length} cartórios na cidade e o nome lido ("${nome}") não define qual` : `há ${naCidade.length} cartórios na cidade e o documental não leu o cartório` };
+}
+
+/**
+ * Consulta a certidão de inteiro teor e, se o PDF chegou, guarda como Matrícula do imóvel. Nunca lança por causa do
+ * acervo: devolve `aviso` com o motivo (o link da ONR continua valendo). Lança só se a ONR não respondeu.
+ */
+export async function verificarEArquivar(reg, { userId = null, role = null } = {}) {
+  const r = await verificarCertidao(reg.id_pedido, { userId });
+  const sols = lista(r.Solicitacoes, Object.keys(r.Solicitacoes || {})[0]);
+  const s0 = sols[0] || {};
+  const urls = sols.flatMap((x) => lista(x.Anexos, 'string')).map(String).filter((u) => /^https?:\/\//i.test(u));
+  const tipoResp = String(s0.TipoReposta || s0.TipoResposta || '').trim(); // C certidão · D devolução · P problema
+  const status = String(s0.Status || '').trim() || null;
+  const motivo = s0.MotivoDevolucao || s0['MotivoDevolução'] || null;
+  let anexoId = reg.anexo_id || null; let aviso = null;
+  if (urls.length && !anexoId) {
+    let imovelId = reg.imovel_id;
+    if (!imovelId && reg.arrematado_id) {
+      const [a] = (await sb('GET', `arrematados?id=eq.${reg.arrematado_id}&select=imovel_id`)) || [];
+      if (UUID.test(String(a?.imovel_id || ''))) imovelId = a.imovel_id;
+    }
+    if (!imovelId) aviso = 'Certidão pronta, mas o arremate ainda não tem imóvel-âncora: abra pelo link e anexe na aba Documentos.';
+    else {
+      try {
+        const pdf = await fetch(urls[0], { signal: AbortSignal.timeout(60000) });
+        if (!pdf.ok) throw new Error(`download ${pdf.status}`);
+        const buf = Buffer.from(await pdf.arrayBuffer());
+        if (buf.subarray(0, 4).toString() !== '%PDF') throw new Error('o link não devolveu um PDF');
+        const nome = `certidao_inteiro_teor_matricula_${String(reg.matricula).replace(/[^\w.-]+/g, '')}.pdf`;
+        const path = `casos/${imovelId}/${Date.now()}_${nome}`;
+        const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, { method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/pdf' }, body: buf });
+        if (!up.ok) throw new Error(`storage ${up.status}`);
+        await sb('PATCH', `imovel_anexos?imovel_id=eq.${imovelId}&tipo=eq.matricula`, { tipo: 'outro', descricao: 'Matrícula anterior (substituída pela certidão de inteiro teor da ONR)' }, 'return=minimal');
+        const [novo] = (await sb('POST', 'imovel_anexos', {
+          imovel_id: imovelId, tipo: 'matricula', nome, storage_path: path, arrematado: !!reg.arrematado_id,
+          descricao: 'Certidão de inteiro teor pedida pela ONR', tamanho_kb: Math.round(buf.byteLength / 1024),
+          criado_por: userId, role_criador: role, data_documento: new Date().toISOString().slice(0, 10),
+        }, 'return=representation')) || [];
+        anexoId = novo?.id || null;
+        if (!anexoId) aviso = 'Certidão baixada, mas não entrou no acervo. Use o link.';
+      } catch (e) {
+        console.warn('[onr-auto] certidão para o acervo:', e?.message || e);
+        aviso = `Certidão pronta, mas não consegui trazer o PDF (${e.message}). Abra pelo link e anexe na aba Documentos.`;
+      }
+    }
+  }
+  const atual = (await sb('PATCH', `onr_matriculas_leitura?id=eq.${reg.id}`, {
+    status: tipoResp === 'D' ? 'Devolvido' : (status || null), anexos: urls.length ? urls : null, url: urls[0] || null,
+    anexo_id: anexoId, retorno: { TipoResposta: tipoResp || null, MotivoDevolucao: motivo, Status: status }, atualizado_em: new Date().toISOString(),
+  }, 'return=representation')) || [];
+  if (!atual.length) throw new Error('consulta feita, mas o pedido não foi atualizado no sistema');
+  return { status, tipoResp: tipoResp || null, motivo, urls, anexoId, aviso, devolvido: tipoResp === 'D' };
+}

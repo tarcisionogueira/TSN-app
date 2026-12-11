@@ -87,9 +87,25 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
         ? { t: `Desatualizada: emitida há ${a.idade_dias} dias (prazo ${prazo})`, c: '#9a3412', b: '#ffedd5' }
         : { t: `Em dia: emitida há ${a.idade_dias} dias`, c: '#166534', b: '#dcfce7' };
 
+  // 12/12 (dono): o cartório vem do que a IA já leu no documental. A busca manual só aparece se o nome lido não
+  // define o cartório (ou se não houve leitura) — e quem quiser trocar ainda pode.
+  const autoCartorio = async (modalidade) => {
+    const im = st?.imovel || {};
+    if (!im.uf) { setPedido((p) => p && ({ ...p, manual: true, auto: { status: 'falha', motivo: 'sem UF do imóvel' } })); return; }
+    setPedido((p) => p && ({ ...p, cartorios: null, idCartorio: '', auto: { status: 'buscando' } }));
+    const j = await post('cart', { acao: 'cartorio_auto', modalidade, uf: im.uf, cidade: im.cidade, cartorio: im.cartorio, comarca: im.comarca });
+    setPedido((p) => {
+      if (!p || p.modalidade !== modalidade) return p;
+      if (!j || j.ok === false) return { ...p, manual: true, auto: { status: 'falha', motivo: j?.erro || 'a ONR não respondeu' } };
+      if (j.escolhido) return { ...p, cartorios: [j.escolhido], idCartorio: String(j.escolhido.id), daCidade: true, auto: { status: 'ok', motivo: j.motivo } };
+      if (j.candidatos?.length) return { ...p, cartorios: j.candidatos, idCartorio: '', daCidade: true, auto: { status: 'ambiguo', motivo: j.motivo } };
+      return { ...p, manual: true, auto: { status: 'falha', motivo: j.motivo } };
+    });
+  };
   const abrirPedido = () => {
-    setResultado(null);
-    setPedido({ modalidade: 'visualizacao', finalidade: '2', matricula: st?.imovel?.numero_matricula || '', uf: st?.imovel?.uf || '', cidade: st?.imovel?.cidade || '', cartorios: null, idCartorio: '' });
+    setResultado(null); setErro('');
+    setPedido({ modalidade: 'visualizacao', finalidade: '2', matricula: st?.imovel?.numero_matricula || '', uf: st?.imovel?.uf || '', cidade: st?.imovel?.cidade || '', cartorios: null, idCartorio: '', manual: false, auto: null });
+    autoCartorio('visualizacao');
   };
   const buscarCartorios = async () => {
     const j = await post('cart', { acao: 'cartorios', modalidade: pedido.modalidade, uf: pedido.uf, cidade: pedido.cidade });
@@ -149,7 +165,7 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {Object.entries(MODALIDADES).map(([k, m]) => (
               <label key={k} style={{ flex: '1 1 220px', display: 'flex', gap: 6, alignItems: 'flex-start', padding: 8, borderRadius: 8, cursor: 'pointer', border: `1px solid ${pedido.modalidade === k ? '#7c3aed' : '#e2e8f0'}`, background: pedido.modalidade === k ? '#f5f3ff' : 'white' }}>
-                <input type="radio" name="modalidade" checked={pedido.modalidade === k} onChange={() => setPedido({ ...pedido, modalidade: k, cartorios: null, idCartorio: '' })} style={{ marginTop: 2 }} />
+                <input type="radio" name="modalidade" checked={pedido.modalidade === k} onChange={() => { setPedido({ ...pedido, modalidade: k, cartorios: null, idCartorio: '' }); if (!pedido.manual) autoCartorio(k); }} style={{ marginTop: 2 }} />
                 <span><strong style={{ fontSize: 12.5, color: '#111' }}>{m.rotulo}</strong><br /><span style={{ fontSize: 11, color: '#64748b' }}>{m.desc}</span>{cobrarCliente && <><br /><span style={{ fontSize: 11, color: '#0D63DB', fontWeight: 700 }}>Cliente paga {fmt(cobr.precos?.[k]?.total_agora)} (honorário {fmt(cobr.precos?.[k]?.honorario)} + custo estimado)</span></>}{arrematadoId && cobr?.isento && <><br /><span style={{ fontSize: 11, color: '#166534' }}>Arremate seu: sem honorário</span></>}</span>
               </label>
             ))}
@@ -161,15 +177,30 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
               </select>
             </label>
           )}
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 70px minmax(0, 1.4fr) auto', gap: 6 }}>
-            <input placeholder="Nº da matrícula" value={pedido.matricula} onChange={(e) => setPedido({ ...pedido, matricula: e.target.value })} style={inp} />
-            <input placeholder="UF" maxLength={2} value={pedido.uf} onChange={(e) => setPedido({ ...pedido, uf: e.target.value.toUpperCase(), cartorios: null })} style={inp} />
-            <input placeholder="Cidade" value={pedido.cidade} onChange={(e) => setPedido({ ...pedido, cidade: e.target.value, cartorios: null })} style={inp} />
-            <button style={btn('white', '#7c3aed')} disabled={ocupado === 'cart'} onClick={buscarCartorios}>{ocupado === 'cart' ? 'Buscando…' : 'Cartórios'}</button>
-          </div>
-          {ocupado === 'cart' && <div style={{ fontSize: 11.5, color: '#64748b' }}><Loader2 size={11} style={{ animation: 'spin 1s linear infinite', verticalAlign: -1 }} /> Consultando a ONR. Quando ela precisa de um login novo, pode levar até 1 minuto.</div>}
-          {st?.imovel?.cartorio && <div style={{ fontSize: 11.5, color: '#475569' }}>Cartório no arremate: <strong>{st.imovel.cartorio}</strong></div>}
-          {pedido.cartorios && (pedido.cartorios.length ? (
+          <label style={{ fontSize: 11.5, color: '#475569' }}>Nº da matrícula{st?.imovel?.numero_matricula ? ' (lido nos documentos)' : ''}
+            <input placeholder="Nº da matrícula" value={pedido.matricula} onChange={(e) => setPedido({ ...pedido, matricula: e.target.value })} style={{ ...inp, width: '100%', marginTop: 3 }} />
+          </label>
+          {!pedido.manual && (
+            <div style={{ fontSize: 12, color: '#334155', background: 'white', border: '1px solid #e9d5ff', borderRadius: 8, padding: '7px 10px' }}>
+              {st?.imovel?.cartorio && <div>Cartório lido {st.imovel.cartorio_fonte === 'documental' ? 'no documental' : 'no arremate'}: <strong>{st.imovel.cartorio}</strong>{st.imovel.cidade ? ` · ${st.imovel.cidade}/${st.imovel.uf || ''}` : ''}</div>}
+              {pedido.auto?.status === 'buscando' && <div style={{ color: '#64748b', marginTop: 3 }}><Loader2 size={11} style={{ animation: 'spin 1s linear infinite', verticalAlign: -1 }} /> Achando esse cartório na ONR. Na primeira vez da UF pode levar até 1 minuto.</div>}
+              {pedido.auto?.status === 'ok' && <div style={{ color: '#166534', marginTop: 3 }}>✓ Na ONR: <strong>{pedido.cartorios?.[0]?.nome}</strong> ({pedido.auto.motivo})</div>}
+              {pedido.auto?.status === 'ambiguo' && <div style={{ color: '#92400e', marginTop: 3 }}>Confirme qual é: {pedido.auto.motivo}.</div>}
+              <button type="button" onClick={() => setPedido({ ...pedido, manual: true, cartorios: null, idCartorio: '' })} style={{ marginTop: 4, background: 'none', border: 'none', padding: 0, color: '#7c3aed', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>Escolher outro cartório</button>
+            </div>
+          )}
+          {pedido.manual && (
+            <>
+              {pedido.auto?.status === 'falha' && <div style={{ fontSize: 11.5, color: '#92400e' }}>Não achei o cartório sozinho ({pedido.auto.motivo}). Busque pela UF e cidade:</div>}
+              <div style={{ display: 'grid', gridTemplateColumns: '70px minmax(0, 1.4fr) auto', gap: 6 }}>
+                <input placeholder="UF" maxLength={2} value={pedido.uf} onChange={(e) => setPedido({ ...pedido, uf: e.target.value.toUpperCase(), cartorios: null })} style={inp} />
+                <input placeholder="Cidade" value={pedido.cidade} onChange={(e) => setPedido({ ...pedido, cidade: e.target.value, cartorios: null })} style={inp} />
+                <button style={btn('white', '#7c3aed')} disabled={ocupado === 'cart'} onClick={buscarCartorios}>{ocupado === 'cart' ? 'Buscando…' : 'Cartórios'}</button>
+              </div>
+              {ocupado === 'cart' && <div style={{ fontSize: 11.5, color: '#64748b' }}><Loader2 size={11} style={{ animation: 'spin 1s linear infinite', verticalAlign: -1 }} /> Consultando a ONR. Quando ela precisa de um login novo, pode levar até 1 minuto.</div>}
+            </>
+          )}
+          {pedido.cartorios && (pedido.manual || pedido.auto?.status === 'ambiguo') && (pedido.cartorios.length ? (
             <>
               {!pedido.daCidade && pedido.cidade && <div style={{ fontSize: 11.5, color: '#92400e' }}>Nenhum cartório {pedido.modalidade === 'inteiro_teor' ? 'com certidão digital' : 'com matrícula online'} em {pedido.cidade}; abaixo, os da UF inteira (a comarca pode ser outra).</div>}
               <select value={pedido.idCartorio} onChange={(e) => setPedido({ ...pedido, idCartorio: e.target.value })} style={inp}>

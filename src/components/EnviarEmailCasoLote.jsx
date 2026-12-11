@@ -4,6 +4,7 @@ import { garantirRelatorioVeiculo, relatoriosImovelFaltando } from '../utils/rel
 import { apiCall } from '../utils/apiCall';
 import CampoEmails from './CampoEmails';
 import RevisarTexto from './RevisarTexto';
+import MatriculaAntesDoJuridico from './MatriculaAntesDoJuridico';
 import { htmlDocumental, rotuloExecutado } from './DocumentalPDF';
 import { htmlLaudo } from './LaudoPDF';
 
@@ -37,15 +38,19 @@ export default function EnviarEmailCasoLote({ casoId, imovelId, veiculoId, imove
   // Relatórios do sistema marcados para ir ao jurídico (25/09): { documental: bool, laudo: bool }.
   const [incluirRel, setIncluirRel] = useState({ documental: false, laudo: false });
   const [msg, setMsg] = useState('');
+  // 12/12 (dono): pasta ao jurídico só com os 2 relatórios; e, se pedir matrícula atualizada, o envio é AGENDADO.
+  const [faltam, setFaltam] = useState(null); // { relatorios: [...], imovelId }
+  const [matriculaAntes, setMatriculaAntes] = useState(null); // null | { pendente } | { modalidade, finalidade, cartorio, matricula }
 
   const corpoAlvo = () => (casoId ? { caso_id: casoId } : veiculoId ? { veiculo_id: veiculoId } : { imovel_id: imovelId });
 
   const abrirPreview = async (destino) => {
     setCarregando(destino);
-    setMsg('');
+    setMsg(''); setFaltam(null); setMatriculaAntes(null);
     try {
       const r = await apiCall('/api/enviar-email-caso', { method: 'POST', body: JSON.stringify({ ...corpoAlvo(), destino, action: 'preview' }) });
       const d = await r.json();
+      if (!r.ok && d.faltam_relatorios) { setFaltam({ relatorios: d.faltam_relatorios, imovelId: d.imovel_id || imovelId }); setMsg(`Erro: ${d.error}`); return; }
       if (!r.ok) throw new Error(d.error || 'Falha ao montar o e-mail');
       setEmailPreview({ destino, ...d, chave: Date.now() });
       setIncluirRel({ documental: !!d.relatorios?.documental, laudo: !!d.relatorios?.laudo });
@@ -97,8 +102,35 @@ export default function EnviarEmailCasoLote({ casoId, imovelId, veiculoId, imove
     return { relatorios: out, falhas };
   };
 
+  // Matrícula atualizada pedida: nada sai agora. O corpo (com os relatórios já em PDF) fica guardado e o cron envia
+  // quando a ONR entregar — depois de o cliente pagar, se houver cliente.
+  const agendar = async () => {
+    const m = matriculaAntes;
+    if (!window.confirm(`Agendar o envio ao jurídico para depois da ${m.modalidade === 'inteiro_teor' ? 'certidão de inteiro teor' : 'matrícula de visualização'} (${m.matricula}, ${m.cartorio.nome})?\n\nO e-mail NÃO sai agora. Se houver cliente, ele recebe a cobrança no WhatsApp; quando a matrícula chegar, a pasta vai sozinha com a matrícula do leiloeiro e a nova.`)) return;
+    setEnviando(true); setMsg('');
+    try {
+      const { relatorios, falhas: falhasPdf } = await relatoriosEmPdf(montarRelatorios());
+      const r = await apiCall('/api/juridico-agendar', { method: 'POST', body: JSON.stringify({
+        acao: 'agendar', ...(casoId ? { caso_id: casoId } : { imovel_id: imovelId }), modalidade: m.modalidade, finalidade: m.finalidade,
+        cartorio: m.cartorio, matricula: m.matricula, corpo: { texto: emailPreview.texto, emails, relatorios },
+      }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `Erro ${r.status}`);
+      const cob = d.cobranca
+        ? ` Cobrança de ${d.rotulo.toLowerCase()} criada: ${d.whatsapp?.enviado ? 'enviada ao cliente no WhatsApp' : `o WhatsApp não saiu (${d.whatsapp?.motivo || 'sem motivo'}), mande o link: ${d.cobranca.link}`}.`
+        : ' Sem cobrança (operação sua): o pedido à ONR sai na próxima rodada, em até 10 minutos.';
+      setMsg(`🗓️ Envio ao jurídico agendado.${cob} Quando a matrícula chegar, a pasta sai sozinha e você recebe o aviso.${falhasPdf.length ? ` ⚠️ Sem PDF de: ${falhasPdf.join('; ')} (vai como .html).` : ''}`);
+      setEmailPreview(null);
+    } catch (e) {
+      setMsg(`Erro: ${e.message}`);
+    } finally {
+      setEnviando(false);
+    }
+  };
+
   const enviar = async () => {
     if (!emailPreview) return;
+    if (emailPreview.destino === 'juridico' && matriculaAntes?.modalidade) return agendar();
     setEnviando(true);
     setMsg('');
     try {
@@ -131,7 +163,7 @@ export default function EnviarEmailCasoLote({ casoId, imovelId, veiculoId, imove
     }
   };
 
-  const podeEnviar = emailPreview && emails.length > 0;
+  const podeEnviar = emailPreview && emails.length > 0 && !matriculaAntes?.pendente;
 
   return (
     <div style={cardStyle}>
@@ -205,9 +237,12 @@ export default function EnviarEmailCasoLote({ casoId, imovelId, veiculoId, imove
               Documentos pessoais do cliente ({emailPreview.anexosPessoais?.length || 0}): {emailPreview.anexosPessoais?.length ? emailPreview.anexosPessoais.join(', ') : '— nenhum documento pessoal cadastrado ainda —'}
             </div>
           )}
+          {emailPreview.destino === 'juridico' && !veiculoId && (casoId || imovelId) && (
+            <MatriculaAntesDoJuridico casoId={casoId} imovelId={imovelId} onChange={setMatriculaAntes} />
+          )}
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <button onClick={enviar} disabled={enviando || !podeEnviar} style={{ ...btnLocal('#059669'), fontSize: 12, opacity: (enviando || !podeEnviar) ? 0.6 : 1 }}>
-              {enviando ? 'Gerando PDF e enviando…' : 'Confirmar envio'}
+              {enviando ? (matriculaAntes?.modalidade ? 'Gerando PDF e agendando…' : 'Gerando PDF e enviando…') : matriculaAntes?.modalidade ? 'Agendar envio após a matrícula' : 'Confirmar envio'}
             </button>
             <button onClick={() => setEmailPreview(null)} disabled={enviando} style={{ ...btnLocal('#94a3b8'), fontSize: 12 }}>Cancelar</button>
           </div>
@@ -215,6 +250,12 @@ export default function EnviarEmailCasoLote({ casoId, imovelId, veiculoId, imove
       )}
 
       {msg && <div style={{ marginTop: 10, fontSize: 12, color: msg.startsWith('Erro') ? '#b91c1c' : '#065f46' }}>{msg}</div>}
+      {faltam?.imovelId && (
+        <button onClick={() => nav(`/analise?imovel=${encodeURIComponent(faltam.imovelId)}`, { state: { ...(imovel ? { imovel } : {}), autoGerar: true } })}
+          style={{ ...btnLocal('#7c3aed'), fontSize: 12, marginTop: 8 }}>
+          Gerar {faltam.relatorios.join(' e ')} agora
+        </button>
+      )}
     </div>
   );
 }

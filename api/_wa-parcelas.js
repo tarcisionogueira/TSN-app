@@ -264,7 +264,7 @@ async function servicoCartorioDoCliente(userId, soCobrando) {
   const st = soCobrando ? 'aguardando_pagamento,custas_cobradas' : 'aguardando_pagamento,custas_cobradas,pago,liberado,protocolado,custas_pagas';
   const desde = new Date(Date.now() - (soCobrando ? 15 : 30) * 86400e3).toISOString();
   const [s] = await ler(`cartorio_servicos?cliente_id=eq.${userId}&status=in.(${st})&imovel_id=not.is.null&atualizado_em=gt.${encodeURIComponent(desde)}`
-    + '&select=id,imovel_id,comprovantes&order=atualizado_em.desc&limit=1');
+    + '&select=id,imovel_id,arrematado_id,comprovantes&order=atualizado_em.desc&limit=1');
   return s || null;
 }
 
@@ -306,7 +306,9 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 5 } = {}) {
       });
       if (!up.ok) throw new Error(`storage HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
       const [anexo] = await gravar('POST', 'imovel_anexos', {
-        imovel_id: alvo.arr.imovel_id, tipo: servico ? 'comprovante_cartorio' : 'comprovante_parcela', storage_path: path, arrematado: true,
+        imovel_id: alvo.arr.imovel_id, tipo: servico ? 'comprovante_cartorio' : 'comprovante_parcela', storage_path: path,
+        // Matrícula pedida antes do leilão (12/12) não é de arremate: o comprovante fica no lote sem a marca de arrematado.
+        arrematado: servico ? !!servico.arrematado_id : true,
         nome: String(m.midia.nome || `comprovante-whatsapp-${dataBR(m.criado_em).replace(/\//g, '-')}.${ext}`).slice(0, 200),
         role_criador: 'cliente', criado_por: alvo.arr.user_id, tamanho_kb: Math.ceil(bytes.length / 1024),
         descricao: servico ? `Recebido pelo WhatsApp — serviço de cartório #${servico.id}` : 'Recebido pelo WhatsApp',

@@ -21,6 +21,8 @@ export default function OportunidadesPerfil({ cliente }) {
   const [ocupado, setOcupado] = useState(false);
   const [erroSel, setErroSel] = useState(null);
   const [recarga, setRecarga] = useState(0);
+  // Prazo do leilão (12/12, dono): pela data da PRÓXIMA praça do lote. "Este mês" e "próximo mês" são do calendário.
+  const [prazo, setPrazo] = useState('todos');
   useEffect(() => {
     let vivo = true;
     (async () => {
@@ -68,6 +70,16 @@ export default function OportunidadesPerfil({ cliente }) {
   const selecionadas = res.selecionadas || [];
   const vivas = new Set(selecionadas.filter((s) => ['selecionada', 'aprovada'].includes(s.status)).map((s) => s.imovel_id));
   const ROTULO = { aguardando: 'Aguardando o cliente', equipe_confere: 'Lote saiu do acervo: conferir', expirada: 'Expirada sem resposta', aprovada: 'Aprovada para reunião', recusada: 'Recusada', retirada: 'Retirada' };
+  const PRAZOS = [['7', '7 dias'], ['15', '15 dias'], ['mes', 'Este mês'], ['proximo', 'Próximo mês'], ['todos', 'Todos']];
+  const noPrazo = (o) => {
+    if (prazo === 'todos') return true;
+    if (!o.dataLeilao) return false;
+    const d = new Date(o.dataLeilao); const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    if (prazo === '7' || prazo === '15') return d >= hoje && d < new Date(hoje.getTime() + (Number(prazo) + 1) * 864e5);
+    const alvo = new Date(hoje.getFullYear(), hoje.getMonth() + (prazo === 'proximo' ? 1 : 0), 1);
+    return d.getFullYear() === alvo.getFullYear() && d.getMonth() === alvo.getMonth() && d >= hoje;
+  };
+  const visiveis = (res.oportunidades || []).filter(noPrazo);
   const linhaCriterios = [c.perfil, c.faixa, c.pagamento === 'financiado' ? 'financiado' : c.pagamento === 'a_vista' ? 'à vista' : null,
     c.descontoMin ? `desconto ≥ ${c.descontoMin}%` : null, c.centros?.length ? `perto de ${c.centros.join(', ')}` : null,
     c.raioKm ? `até ${c.raioKm} km` : null].filter(Boolean).join(' · ');
@@ -92,7 +104,19 @@ export default function OportunidadesPerfil({ cliente }) {
           ))}
         </div>
       )}
-      {(res.oportunidades || []).map((o) => (<div key={o.id} style={{ marginBottom: 6 }}>
+      {(res.oportunidades || []).length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+          <span style={{ fontSize: 12, color: '#6b21a8', fontWeight: 700 }}>Leilão em:</span>
+          {PRAZOS.map(([k, t]) => (
+            <button key={k} type="button" onClick={() => setPrazo(k)} aria-pressed={prazo === k}
+              style={{ padding: '4px 10px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer', border: `1px solid ${prazo === k ? '#7c3aed' : '#e9d5ff'}`, background: prazo === k ? '#7c3aed' : 'white', color: prazo === k ? 'white' : '#6b21a8' }}>
+              {t}
+            </button>
+          ))}
+        </div>
+      )}
+      {(res.oportunidades || []).length > 0 && !visiveis.length && <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 8 }}>Nenhum lote com leilão nesse prazo. Troque o filtro para ver os outros.</div>}
+      {visiveis.map((o) => (<div key={o.id} style={{ marginBottom: 6 }}>
         {/* Mesma aba, pela navegação do app (02/10): target="_blank" no app instalado do iPhone abre FORA do app, sem a sessão. O href fica para o clique do meio/Ctrl; o clique normal navega por dentro e Voltar retorna. */}
         <a href={`#/imovel/${o.id}`} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.button === 1) return; e.preventDefault();
           // Registro no Cliente 360 do cliente (best-effort: falha aqui nunca impede abrir o lote).
@@ -143,7 +167,7 @@ export default function OportunidadesPerfil({ cliente }) {
             : <button onClick={() => { setSelecionando(o.id); setMotivo(''); setPrazoPendente(null); setErroSel(null); }} style={{ background: 'none', border: 'none', padding: '2px 0', color: '#7c3aed', fontSize: 12.5, fontWeight: 800, cursor: 'pointer' }}>Selecionar para o cliente</button>}
       </div>))}
       {res.oportunidades?.length > 0 && (
-        <div style={{ fontSize: 11, color: '#94a3b8' }}>{res.oportunidades.length} lote(s) que cabem no perfil, do maior para o menor encaixe</div>
+        <div style={{ fontSize: 11, color: '#94a3b8' }}>{prazo === 'todos' ? res.oportunidades.length : `${visiveis.length} de ${res.oportunidades.length}`} lote(s) que cabem no perfil, do maior para o menor encaixe</div>
       )}
     </div>
   );

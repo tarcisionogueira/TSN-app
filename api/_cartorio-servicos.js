@@ -55,9 +55,14 @@ export async function atualizar(id, campos) {
   return r[0];
 }
 
-/** Preço pelo avaliador único do banco. */
-export async function preco(tipo, arrematadoId) {
-  const r = await sb('POST', 'rpc/cartorio_preco', { p_tipo: tipo, p_arrematado_id: arrematadoId });
+/**
+ * Preço pelo avaliador único do banco. Com arremate: `cartorio_preco`. Antes do arremate (envio ao jurídico, 12/12):
+ * `cartorio_preco_cliente` — sem cliente (estudo do dono pela tela do lote) é isento.
+ */
+export async function preco(tipo, arrematadoId, { clienteId = null } = {}) {
+  const r = arrematadoId
+    ? await sb('POST', 'rpc/cartorio_preco', { p_tipo: tipo, p_arrematado_id: arrematadoId })
+    : await sb('POST', 'rpc/cartorio_preco_cliente', { p_tipo: tipo, p_cliente_id: UUID.test(String(clienteId || '')) ? clienteId : null });
   if (!r || typeof r.honorario === 'undefined') throw new Error('preço do serviço de cartório ilegível');
   return r;
 }
@@ -79,6 +84,23 @@ export async function idsDono() {
 export async function avisarDono(payload) {
   try { return await avisarNoCelular(await idsDono(), { tag: 'cartorio', url: `${BASE}/#/arrematados`, ...payload }); }
   catch (e) { console.warn('[cartorio] aviso ao dono não saiu:', e?.message || e); return { enviados: 0 }; }
+}
+
+async function perfilComEmail(userId) {
+  const [perfil] = UUID.test(String(userId || '')) ? (await sb('GET', `perfis?id=eq.${userId}&select=id,nome,telefone,role`)) || [] : [];
+  if (!perfil) return null;
+  const u = await fetch(`${SB}/auth/v1/admin/users/${perfil.id}`, { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` }, signal: AbortSignal.timeout(8000) });
+  if (!u.ok) throw new Error(`e-mail do cliente ilegível (auth ${u.status})`);
+  return { ...perfil, email: (await u.json().catch(() => null))?.email || null };
+}
+
+/** Contexto de um serviço SEM arremate (antes do leilão): o lote faz o papel do arremate nas mensagens. */
+async function loteCompleto(imovelId, clienteId) {
+  const [im] = UUID.test(String(imovelId || '')) ? (await sb('GET', `imoveis_leilao?id=eq.${imovelId}&select=id,titulo,cidade,estado`)) || [] : [];
+  return { arr: { id: null, user_id: clienteId || null, imovel_id: im?.id || imovelId || null, titulo: im?.titulo || null, cidade: im?.cidade || null, estado: im?.estado || null }, perfil: await perfilComEmail(clienteId) };
+}
+export async function contextoDoServico(s) {
+  return s.arrematado_id ? arremateCompleto(s.arrematado_id) : loteCompleto(s.imovel_id, s.cliente_id);
 }
 
 async function arremateCompleto(arrId) {
@@ -113,7 +135,7 @@ const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || 'tudo bem'
 export async function enviarWhats(servico, { modelo, oQue, valor, link }) {
   let r;
   try {
-    const ctx = await arremateCompleto(servico.arrematado_id);
+    const ctx = await contextoDoServico(servico);
     if (!ctx?.perfil) r = { enviado: false, motivo: 'cliente sem perfil' };
     else {
       const imv = imovelCurto(ctx.arr);
@@ -139,15 +161,17 @@ const descricaoInicial = (tipo, p, arr) => {
  * Abre um serviço para o arremate. Isento (arremate do dono) não gera cobrança: matrícula entra como 'pago' (o cron pede
  * na ONR) e registro/averbação como 'liberado'. Cliente: cobrança + WhatsApp, status 'aguardando_pagamento'.
  */
-export async function abrirServico({ arrematadoId, tipo, idTipoServico = null, parametros = {}, criadoPor }) {
+export async function abrirServico({ arrematadoId = null, casoId = null, imovelId = null, clienteId = null, tipo, idTipoServico = null, parametros = {}, criadoPor }) {
   if (!TIPOS[tipo]) throw new Error('tipo de serviço inválido');
-  const ctx = await arremateCompleto(arrematadoId);
+  // Sem arremate (12/12, matrícula pedida no envio ao jurídico): o lote e o cliente do caso fazem o papel do arremate.
+  const ctx = arrematadoId ? await arremateCompleto(arrematadoId) : await loteCompleto(imovelId, clienteId);
   if (!ctx) throw new Error('arremate não encontrado');
-  const p = await preco(tipo, arrematadoId);
+  const p = await preco(tipo, arrematadoId, { clienteId: ctx.arr.user_id });
   const total = Number(p.total_agora) || 0;
   const base = {
-    arrematado_id: arrematadoId, imovel_id: UUID.test(String(ctx.arr.imovel_id || '')) ? ctx.arr.imovel_id : null,
-    cliente_id: ctx.arr.user_id, tipo, id_tipo_servico: idTipoServico, isento: !!p.isento,
+    arrematado_id: arrematadoId, caso_id: UUID.test(String(casoId || '')) ? casoId : null,
+    imovel_id: UUID.test(String(ctx.arr.imovel_id || '')) ? ctx.arr.imovel_id : null,
+    cliente_id: UUID.test(String(ctx.arr.user_id || '')) ? ctx.arr.user_id : null, tipo, id_tipo_servico: idTipoServico, isento: !!p.isento,
     honorario: Number(p.honorario) || 0, custo_estimado: Number(p.custo_estimado) || 0, parametros, criado_por: criadoPor,
   };
   if (p.isento || total <= 0) {
@@ -175,7 +199,7 @@ export async function cobrarCustas(servico, { valor, boletoUrl = null, criadoPor
     await avisarDono({ title: 'Boleto do cartório liberado', body: `${TIPOS[s.tipo].rotulo}: ${brl(v)}. Pague o boleto pela ONR e marque como pago na aba Registro.` });
     return { servico: s, cobranca: null };
   }
-  const ctx = await arremateCompleto(servico.arrematado_id);
+  const ctx = await contextoDoServico(servico);
   const cob = await criarCobranca({
     descricao: `Custas do cartório — ${TIPOS[servico.tipo].rotulo.toLowerCase()} (${imovelCurto(ctx?.arr)}), repassadas pelo valor do boleto`,
     valor: v, perfil: ctx?.perfil, criadoPor,

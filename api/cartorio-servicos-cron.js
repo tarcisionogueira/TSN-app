@@ -10,6 +10,9 @@
  *     cobra as custas pelo valor exato. Boleto sem valor legível: avisa o dono para informar o valor na tela.
  *  D) custas PAGAS pelo cliente → 'custas_pagas' e aviso ao dono para pagar o boleto da ONR (o sistema não paga).
  *  E) lembrete de cobrança em aberto: a cada 2 dias, até 3 lembretes.
+ *  F) envio ao jurídico AGENDADO (12/12): matrícula entregue (visualização: link; inteiro teor: PDF no acervo, consultado
+ *     a cada 2 h) → dispara /api/enviar-email-caso com o agendamento. Matrícula que não sai (cancelada, erro, devolvida)
+ *     encerra o agendamento com o motivo e avisa o dono — a pasta não fica esperando para sempre.
  * `?seco=1` mostra o que faria sem gravar, cobrar, pedir nem enviar.
  */
 export const config = { runtime: 'nodejs', maxDuration: 300 };
@@ -18,6 +21,70 @@ import { isCronAuthorized } from './_auth.js';
 import { configOnr, faltaOnr, visualizarMatricula, solicitarCertidaoMatricula, pedidoEprotocolo, lista } from './_onr-ws.js';
 import { sb, atualizar, cobrarCustas, enviarWhats, cobrancaPaga, avisarDono, valorOnr, linkCobranca, TIPOS, MODELO_RECEBIDO, MODELO_LEMBRETE } from './_cartorio-servicos.js';
 import { brl } from './_wa-parcelas.js';
+import { verificarEArquivar } from './_onr-matricula-auto.js';
+
+const BASE_ENVIO = (process.env.APP_BASE_URL || 'https://www.bidprobrasil.com.br').replace('://bidprobrasil', '://www.bidprobrasil');
+const dataBR = (t) => new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+async function encerrarAgendado(ag, status, campos = {}) {
+  const r = await sb('PATCH', `juridico_envios_agendados?id=eq.${ag.id}`, { status, atualizado_em: new Date().toISOString(), ...campos }, 'return=representation');
+  if (!r?.length) throw new Error(`agendamento ${ag.id} não foi atualizado`);
+  return r[0];
+}
+
+/** F) Um agendamento: a matrícula já está aí? Então envia. Devolve o que fez (para o log). */
+async function processarAgendado(ag, seco) {
+  const [s] = ag.cartorio_servico_id ? (await sb('GET', `cartorio_servicos?id=eq.${ag.cartorio_servico_id}&select=id,status,erro,onr_matricula_id,parametros`)) || [] : [];
+  if (!s) { if (!seco) await encerrarAgendado(ag, 'erro', { erro: 'serviço de cartório do agendamento sumiu' }); return 'sem_servico'; }
+  if (['cancelado', 'erro'].includes(s.status)) {
+    if (seco) return 'matricula_falhou';
+    await encerrarAgendado(ag, 'erro', { erro: `a matrícula não saiu (${s.status}${s.erro ? `: ${s.erro}` : ''})` });
+    await avisarDono({ title: 'Envio ao jurídico parado', body: `A matrícula do envio agendado não saiu (${s.status}). A pasta NÃO foi enviada: envie sem a matrícula ou agende de novo.` });
+    return 'matricula_falhou';
+  }
+  if (s.status !== 'concluido' || !s.onr_matricula_id) return 'esperando';
+  const [m] = (await sb('GET', `onr_matriculas_leitura?id=eq.${s.onr_matricula_id}&select=id,modalidade,id_pedido,imovel_id,arrematado_id,matricula,anexo_id,url,status,atualizado_em,criado_em,cartorio_nome`)) || [];
+  if (!m) return 'esperando';
+  let nota;
+  if (m.modalidade === 'inteiro_teor') {
+    if (!m.anexo_id) {
+      if (horasDesde(m.atualizado_em || m.criado_em) < 2 || seco) return 'esperando_certidao';
+      const v = await verificarEArquivar(m, {});
+      if (v.devolvido) {
+        await encerrarAgendado(ag, 'erro', { erro: `o cartório devolveu a certidão: ${v.motivo || 'sem motivo'}` });
+        await avisarDono({ title: 'Certidão devolvida pelo cartório', body: `Matrícula ${m.matricula}: ${String(v.motivo || 'sem motivo').slice(0, 90)}. A pasta ao jurídico NÃO foi enviada.` });
+        return 'devolvida';
+      }
+      if (!v.anexoId) return 'esperando_certidao';
+    }
+    nota = `A certidão de inteiro teor da matrícula ${m.matricula}, emitida hoje pelo cartório via ONR, segue anexada como "Matrícula"; a matrícula disponibilizada pelo leiloeiro segue junto, para comparação.`;
+  } else {
+    if (!m.url) return 'esperando';
+    nota = `Matrícula ${m.matricula} atualizada (visualização pela ONR${m.cartorio_nome ? `, ${m.cartorio_nome}` : ''}, gerada em ${dataBR(m.criado_em)}): ${m.url}\nO link vale 24 horas a partir da primeira abertura. A matrícula disponibilizada pelo leiloeiro segue anexada.`;
+  }
+  if (seco) return 'enviaria';
+  // Trava: só um processo envia (status 'enviando' gravado com filtro no anterior).
+  const pego = await sb('PATCH', `juridico_envios_agendados?id=eq.${ag.id}&status=eq.aguardando_matricula`, { status: 'enviando', tentativas: (ag.tentativas || 0) + 1, atualizado_em: new Date().toISOString() }, 'return=representation');
+  if (!pego?.length) return 'ja_em_envio';
+  let r, j;
+  try {
+    r = await fetch(`${BASE_ENVIO}/api/enviar-email-caso`, {
+      method: 'POST', headers: { Authorization: `Bearer ${process.env.CRON_SECRET}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agendado_id: ag.id, nota_matricula: nota }), signal: AbortSignal.timeout(90000),
+    });
+    j = await r.json().catch(() => ({}));
+  } catch (e) { r = null; j = { error: String(e?.message || e) }; }
+  if (r?.ok && j?.ok) {
+    await encerrarAgendado(ag, 'enviado', { enviado_em: new Date().toISOString(), resultado: { destinatario: j.destinatario, anexos: j.anexos, aviso: j.aviso || null }, erro: null });
+    await avisarDono({ title: 'Pasta enviada ao jurídico', body: `Com a matrícula ${m.matricula} atualizada, para ${j.destinatario} (${j.anexos} anexos).${j.aviso ? ` Atenção: ${String(j.aviso).slice(0, 80)}` : ''}` });
+    return 'enviado';
+  }
+  const motivo = String(j?.error || `HTTP ${r?.status}`).slice(0, 300);
+  const desiste = (ag.tentativas || 0) + 1 >= 3;
+  await encerrarAgendado(ag, desiste ? 'erro' : 'aguardando_matricula', { erro: motivo });
+  if (desiste) await avisarDono({ title: 'Envio ao jurídico falhou', body: `3 tentativas sem sucesso: ${motivo.slice(0, 100)}. Envie pela tela do lote.` });
+  throw new Error(`envio agendado ${ag.id}: ${motivo}`);
+}
 
 const H = 3600e3;
 const horasDesde = (t) => (t ? (Date.now() - new Date(t).getTime()) / H : Infinity);
@@ -127,6 +194,13 @@ export default async function handler(req, res) {
           }
         }
       } catch (e) { falha(s, s.status, e); }
+    }
+    // F) envios ao jurídico esperando matrícula (depois do B: a visualização pedida nesta rodada já sai agora)
+    log.agendados = {};
+    const ags = (await sb('GET', 'juridico_envios_agendados?status=eq.aguardando_matricula&order=criado_em.asc&limit=10&select=id,cartorio_servico_id,tentativas')) || [];
+    for (const ag of ags) {
+      try { const o = await processarAgendado(ag, seco); log.agendados[o] = (log.agendados[o] || 0) + 1; }
+      catch (e) { falha({ id: `agendado ${ag.id}` }, 'envio_juridico', e); } // padrao-ok: falha() grava o motivo no log da rodada e no console
     }
     return res.status(200).json({ ok: log.erros.length === 0, ...log });
   } catch (e) {

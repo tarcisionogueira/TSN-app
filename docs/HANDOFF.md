@@ -42008,3 +42008,19 @@ guarda a referência; o responder baixa e transcreve com o Gemini (franquia grá
 
 **Pendências abertas (no banco):** aprovação dos 4 modelos na Meta · campo de registro concluído na tela do caso ·
 Protocolar real pedir data do título · validar a régua de parcela no uso real · validar áudio pelo número da Evolution.
+
+## 12/12 — Matrícula sem buscar cartório · pasta ao jurídico só com 2 relatórios e matrícula agendada · filtro de prazo
+- **Cartório automático** (`api/_onr-matricula-auto.js`): o GET de `onr-matricula` traz o cartório e a matrícula que o
+  documental leu (`extracao.cartorio/numeroMatricula/comarca`); `acao:'cartorio_auto'` casa com a lista da ONR da UF (cache
+  7 dias em `app_config.onr_cartorios_<tipo>_<UF>`): único da cidade, ou o mesmo ordinal (2º Ofício, 4ª Zona). Ambíguo NÃO
+  chuta: mostra os candidatos. A busca manual por UF/cidade virou "Escolher outro cartório".
+- **Pasta ao jurídico** (`enviar-email-caso`): recusa (409 `faltam_relatorios`) sem mercadológico E documental concluídos;
+  a tela oferece "Gerar … agora". Na prévia, `MatriculaAntesDoJuridico.jsx` pergunta: não / visualização / inteiro teor.
+  Com matrícula, o envio é AGENDADO (`/api/juridico-agendar` → `juridico_envios_agendados`, corpo com os PDFs no bucket
+  `documentos/juridico-agendado/`): abre o serviço de cartório sem arremate (`cartorio_servicos.caso_id`, preço por
+  `cartorio_preco_cliente`; sem cliente ou conta do dono = isento), cobrança + WhatsApp + comprovante como em 11/12. O
+  `cartorio-servicos-cron` (passo F) espera a matrícula (inteiro teor: consulta a cada 2 h e arquiva o PDF como Matrícula,
+  a do leiloeiro vira "outro") e chama `enviar-email-caso` com o CRON_SECRET + `agendado_id`, em nome de quem agendou.
+  Matrícula que não sai/devolvida encerra o agendamento com motivo + push; 3 falhas de envio = erro + push.
+- **Oportunidades**: filtro "Leilão em" 7 dias · 15 dias · este mês · próximo mês · todos (data da próxima praça).
+- Não testado de ponta a ponta (gastaria ONR/cobraria cliente). Testado: build, parser de ordinal do cartório.
