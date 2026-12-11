@@ -3,7 +3,7 @@
  * que temos. Uso da EQUIPE; pedir matrícula nova (que gasta créditos do convênio) é só do ADMIN,
  * porque o dono quer validar pessoalmente antes de abrir.
  *
- * GET  ?imovel_id=<uuid>  → { prazo_dias, imovel{numero_matricula,cidade,uf}, matricula_anexo{…, data_documento, idade_dias},
+  * GET  ?imovel_id=<uuid> e/ou ?arrematado_id=<uuid> (arremate lançado à mão) → { prazo_dias, imovel{numero_matricula,cidade,uf}, matricula_anexo{…, data_documento, idade_dias},
  *                            desatualizada, historico[], pode_pedir, ambiente }
  * POST { acao: 'cartorios', uf, cidade }            → cartórios com matrícula online (CartoriosListar TipoServico=2), filtrados
  * POST { acao: 'pedir', imovel_id?, arrematado_id?, id_cartorio, cartorio_nome?, cidade?, uf?, matricula }
@@ -56,18 +56,35 @@ export default async function handler(req, res) {
     const cfg = configOnr();
 
     if (req.method === 'GET') {
-      const imovelId = String(req.query?.imovel_id || '');
-      if (!UUID.test(imovelId)) return res.status(400).json({ error: 'imovel_id inválido' });
+      // 10/12: arremate lançado à mão (`arrematados.imovel_id` nulo) também pede matrícula — os dados
+      // vêm do próprio arremate (jsonb `imovel`: matricula, cartorio). Sem isso o bloco sumia justamente
+      // nos arremates do dono, que nunca passaram pelo acervo.
+      const arrematadoId = UUID.test(String(req.query?.arrematado_id || '')) ? String(req.query.arrematado_id) : null;
+      let imovelId = UUID.test(String(req.query?.imovel_id || '')) ? String(req.query.imovel_id) : null;
+      if (!imovelId && !arrematadoId) return res.status(400).json({ error: 'imovel_id ou arrematado_id obrigatório' });
+      let arr = null;
+      if (arrematadoId) {
+        [arr] = (await sb('GET', `arrematados?id=eq.${arrematadoId}&select=imovel_id,cidade,estado,imovel`)) || [];
+        if (!arr) return res.status(404).json({ error: 'Arremate não encontrado' });
+        if (!imovelId && UUID.test(String(arr.imovel_id || ''))) imovelId = arr.imovel_id;
+      }
+      const filtroHist = [imovelId && `imovel_id.eq.${imovelId}`, arrematadoId && `arrematado_id.eq.${arrematadoId}`].filter(Boolean).join(',');
       const [prazo, [imovel], [anexo], historico] = await Promise.all([
         prazoDias(),
-        sb('GET', `imoveis_leilao?id=eq.${imovelId}&select=numero_matricula,cidade,estado`).then((r) => r || []),
-        sb('GET', `imovel_anexos?imovel_id=eq.${imovelId}&tipo=eq.matricula&select=id,nome,data_documento,criado_em&order=criado_em.desc&limit=1`).then((r) => r || []),
-        sb('GET', `onr_matriculas_leitura?imovel_id=eq.${imovelId}&select=id,id_cartorio,cartorio_nome,cidade,uf,matricula,protocolo,valor_total,url,validade_ate,ambiente,criado_em&order=criado_em.desc&limit=10`),
+        imovelId ? sb('GET', `imoveis_leilao?id=eq.${imovelId}&select=numero_matricula,cidade,estado`).then((r) => r || []) : [],
+        imovelId ? sb('GET', `imovel_anexos?imovel_id=eq.${imovelId}&tipo=eq.matricula&select=id,nome,data_documento,criado_em&order=criado_em.desc&limit=1`).then((r) => r || []) : [],
+        sb('GET', `onr_matriculas_leitura?or=(${filtroHist})&select=id,id_cartorio,cartorio_nome,cidade,uf,matricula,protocolo,valor_total,url,validade_ate,ambiente,criado_em&order=criado_em.desc&limit=10`),
       ]);
       const idade = anexo ? idadeDias(anexo.data_documento) : null;
+      const ji = arr?.imovel && typeof arr.imovel === 'object' ? arr.imovel : {};
       return res.status(200).json({
         prazo_dias: prazo,
-        imovel: imovel ? { numero_matricula: imovel.numero_matricula || null, cidade: imovel.cidade || null, uf: imovel.estado || null } : null,
+        imovel: {
+          numero_matricula: imovel?.numero_matricula || ji.matricula || ji.numero_matricula || null,
+          cidade: imovel?.cidade || arr?.cidade || ji.cidade || null,
+          uf: imovel?.estado || arr?.estado || ji.estado || ji.uf || null,
+          cartorio: ji.cartorio || null,
+        },
         matricula_anexo: anexo ? { ...anexo, idade_dias: idade } : null,
         // Sem data de emissão NÃO é "em dia": é "não sei". A tela pede a data em vez de presumir.
         desatualizada: !anexo ? null : idade == null ? null : idade > prazo,

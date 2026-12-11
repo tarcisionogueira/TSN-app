@@ -507,7 +507,8 @@ function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permit
                   vendo o andamento e as cobranças do serviço de cartório. */}
               {ehEquipe && (
                 <>
-                  {ehUuid(imovelId) && <MatriculaLeitura imovelId={imovelId} arrematadoId={arr.id} onMudou={carregarDocs} />}
+                  {/* Arremate lançado à mão não tem imóvel do acervo: a matrícula vem do próprio arremate. */}
+                  <MatriculaLeitura imovelId={ehUuid(imovelId) ? imovelId : null} arrematadoId={arr.id} onMudou={carregarDocs} />
                   <RegistroChecklist docs={docs} uid={arr.user_id} onAbrirDoc={abrirDoc} onAbrirDocPessoal={abrirDocPessoal} />
                 </>
               )}

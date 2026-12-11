@@ -26,14 +26,15 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
   const carregar = useCallback(async () => {
     setErro('');
     try {
-      const r = await apiCall(`/api/onr-matricula?imovel_id=${imovelId}`);
+      const q = imovelId ? `imovel_id=${imovelId}${arrematadoId ? `&arrematado_id=${arrematadoId}` : ''}` : `arrematado_id=${arrematadoId}`;
+      const r = await apiCall(`/api/onr-matricula?${q}`);
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || `Erro ${r.status}`);
       setSt(j);
       setDataEmissao(j.matricula_anexo?.data_documento || '');
     } catch (e) { setErro(e.message || 'Não foi possível ler a matrícula deste imóvel.'); }
-  }, [imovelId]);
-  useEffect(() => { if (imovelId) carregar(); }, [imovelId, carregar]);
+  }, [imovelId, arrematadoId]);
+  useEffect(() => { if (imovelId || arrematadoId) carregar(); }, [imovelId, arrematadoId, carregar]);
 
   const post = async (chave, body) => {
     setOcupado(chave); setErro('');
@@ -46,7 +47,7 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
     } catch (e) { setErro(e.message); return null; } finally { setOcupado(''); }
   };
 
-  if (!imovelId) return null;
+  if (!imovelId && !arrematadoId) return null;
   if (!st && !erro) return <div style={{ fontSize: 12, color: '#64748b' }}><Loader2 size={13} style={{ animation: 'spin 1s linear infinite', verticalAlign: -2 }} /> Lendo a matrícula do imóvel…</div>;
 
   const a = st?.matricula_anexo;
@@ -72,7 +73,7 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
     if (!c) { setErro('Escolha o cartório.'); return; }
     if (!pedido.matricula.trim()) { setErro('Informe o número da matrícula.'); return; }
     if (!window.confirm(`Pedir a matrícula ${pedido.matricula} ao ${c.nome}?\n\nGasta créditos do convênio da ONR (o valor aparece depois do pedido).`)) return;
-    const j = await post('pedir', { acao: 'pedir', imovel_id: imovelId, arrematado_id: arrematadoId || undefined, id_cartorio: c.id, cartorio_nome: c.nome, cidade: c.cidade, uf: c.uf, matricula: pedido.matricula.trim() });
+    const j = await post('pedir', { acao: 'pedir', imovel_id: imovelId || undefined, arrematado_id: arrematadoId || undefined, id_cartorio: c.id, cartorio_nome: c.nome, cidade: c.cidade, uf: c.uf, matricula: pedido.matricula.trim() });
     if (j) { setResultado(j); setPedido(null); await carregar(); onMudou?.(); }
   };
 
@@ -115,6 +116,7 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
             <input placeholder="Cidade" value={pedido.cidade} onChange={(e) => setPedido({ ...pedido, cidade: e.target.value, cartorios: null })} style={inp} />
             <button style={btn('white', '#7c3aed')} disabled={ocupado === 'cart'} onClick={buscarCartorios}>{ocupado === 'cart' ? 'Buscando…' : 'Cartórios'}</button>
           </div>
+          {st?.imovel?.cartorio && <div style={{ fontSize: 11.5, color: '#475569' }}>Cartório no arremate: <strong>{st.imovel.cartorio}</strong></div>}
           {pedido.cartorios && (pedido.cartorios.length ? (
             <>
               {!pedido.daCidade && pedido.cidade && <div style={{ fontSize: 11.5, color: '#92400e' }}>Nenhum cartório com matrícula online em {pedido.cidade}; abaixo, os da UF inteira (a comarca pode ser outra).</div>}
