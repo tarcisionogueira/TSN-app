@@ -36,5 +36,6 @@ const r = resumoParaIa(depois);
 assert.ok(r.sabe.some((s) => s.startsWith('objetivo=revenda')));
 assert.ok(r.sabe.includes('compra para=si'));
 assert.ok(!r.falta.includes('objetivo') && !r.falta.includes('capital (faixa)'), 'com capital em R$ a faixa não é lacuna');
-assert.equal(r.falta[0], 'pagamento');
+assert.equal(r.falta[0], 'quer aprender primeiro ou já arrematar'); // 10/12: o caminho decide curso × assessoria
+assert.equal(r.falta[1], 'pagamento');
 console.log('ok — dossiê: leitura, vocabulário fechado, triagem prevalece, listas somam, lacunas');

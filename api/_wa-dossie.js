@@ -31,6 +31,8 @@ const NUMEROS = { capital_valor: 'capital_disponivel', parcela_mensal: 'capacida
 const EXTRAS = {
   compra_para: ['si', 'terceiros', 'ambos', 'socios'],
   tipo_cidade: null, // texto curto: capital, interior, litoral, região metropolitana...
+  caminho: ['aprender', 'arrematar'], // 10/12: quer aprender primeiro ou já arrematar (decide curso × assessoria)
+  motivacao: null,                    // o que a trouxe ao leilão, em poucas palavras
   observacao: null,
 };
 const UFS = new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
@@ -143,7 +145,7 @@ const ROTULO = {
   preocupacoes: 'preocupações',
 };
 // Ordem de prioridade das LACUNAS: o que mais muda a recomendação vem primeiro.
-const PRIORIDADE = ['perfil_investidor', 'tipos_imovel', 'cidades_interesse', 'faixa_capital', 'forma_pagamento',
+const PRIORIDADE = ['perfil_investidor', 'caminho', 'tipos_imovel', 'cidades_interesse', 'faixa_capital', 'forma_pagamento',
   'capacidade_mensal', 'compra_para', 'primeiro_lance_prazo', 'experiencia_leilao', 'interesse_veiculos', 'tipo_cidade'];
 
 /** Texto para a IA: o que já se sabe (não pergunte de novo) e o que falta (em ordem de valor). */
@@ -158,9 +160,11 @@ export function resumoParaIa(perfil = {}) {
   }
   if (ia.compra_para) sabe.push(`compra para=${ia.compra_para}`);
   if (ia.tipo_cidade) sabe.push(`tipo de cidade=${ia.tipo_cidade}`);
+  if (ia.caminho) sabe.push(`caminho=${ia.caminho === 'aprender' ? 'quer aprender primeiro' : 'quer já arrematar'}`);
+  if (ia.motivacao) sabe.push(`o que a trouxe=${ia.motivacao}`);
   if (ia.observacao) sabe.push(`obs=${ia.observacao}`);
   const falta = PRIORIDADE.filter((c) => (c in ROTULO ? vazio(perfil[c]) : !ia[c]))
     .filter((c) => !(c === 'faixa_capital' && !vazio(perfil.capital_disponivel)))
-    .map((c) => ROTULO[c] || (c === 'compra_para' ? 'compra para si ou para terceiros' : 'tipo de cidade (capital, interior, litoral)'));
+    .map((c) => ROTULO[c] || (c === 'compra_para' ? 'compra para si ou para terceiros' : c === 'caminho' ? 'quer aprender primeiro ou já arrematar' : 'tipo de cidade (capital, interior, litoral)'));
   return { sabe, falta };
 }

@@ -55,3 +55,26 @@ console.log('✓ catálogo do WhatsApp: preços do banco, curso grátis fora, li
   ok(/curso .* → investidor_pro/.test(textoOfertas({ ofertas: [{ produto: 'curso', em: h(5) }, { produto: 'investidor_pro', em: h(1) }] })), 'histórico de ofertas para a IA');
   console.log('✓ SDR: oferta registrada, curso de maior ticket primeiro, retorno uma vez dentro da janela');
 }
+
+// Conversa consultiva (10/12, dono: "procurar saber mais da pessoa… sem bate-pronto"): o código só libera
+// recomendação com objetivo + caminho + 3 falas, ou quando a pessoa pede preço/produto.
+{
+  const { estagioConversa, pediuOferta } = await import('../../api/whatsapp-responder.js');
+  const { lerDossie, mesclarNoPerfil, resumoParaIa } = await import('../../api/_wa-dossie.js');
+  const ok = (c, msg) => { if (!c) { console.error('FALHOU:', msg); process.exit(1); } };
+  ok(estagioConversa({ perfil: {}, falasPessoa: 1 }).fase === 'conhecer', 'começo da conversa: conhecer');
+  ok(estagioConversa({ perfil: { perfil_investidor: 'locacao' }, falasPessoa: 5 }).fase === 'conhecer', 'sem o caminho: ainda conhecer');
+  ok(estagioConversa({ perfil: { perfil_investidor: 'locacao', perfil_ia: { caminho: 'aprender' } }, falasPessoa: 2 }).fase === 'conhecer', 'poucas falas: conhecer');
+  ok(estagioConversa({ perfil: { perfil_investidor: 'locacao', perfil_ia: { caminho: 'aprender' } }, falasPessoa: 3 }).fase === 'recomendar', 'objetivo + caminho + 3 falas: recomendar');
+  ok(estagioConversa({ perfil: {}, falasPessoa: 1, pediu: true }).fase === 'recomendar', 'pediu preço: responde');
+  ok(pediuOferta(['quanto custa o plano?']) && pediuOferta(['como faço pra assinar']), 'pedido de preço reconhecido');
+  ok(!pediuOferta(['não entendo nada de leilões']) && !pediuOferta(['não gosto de ler']) && !pediuOferta(['não']), 'conversa comum não é pedido');
+  const d = lerDossie('[[DOSSIE: caminho=aprender; motivacao=quer renda extra de aluguel]]');
+  ok(d?.caminho === 'aprender' && d.motivacao, 'dossiê lê caminho e motivação');
+  ok(!lerDossie('[[DOSSIE: caminho=talvez]]'), 'caminho fora do vocabulário é ignorado');
+  const { patch } = mesclarNoPerfil({}, d);
+  const r = resumoParaIa(patch);
+  ok(r.sabe.some((x) => x.includes('quer aprender primeiro')) && !r.falta.some((x) => x.includes('aprender primeiro')), 'caminho entra no que se sabe');
+  ok(resumoParaIa({}).falta[1].includes('aprender primeiro'), 'caminho é a 2ª lacuna');
+  console.log('✓ conversa consultiva: só recomenda depois de conhecer objetivo e caminho');
+}

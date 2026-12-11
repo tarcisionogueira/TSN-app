@@ -240,7 +240,25 @@ async function montarContexto(tel, conv, pendentes = []) {
   const mensagens = hist.reverse().filter((m) => m.texto)
     .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: m.texto }));
 
-  return { perfil, perfilDossie, memoriaFinal, mensagens };
+  const falasPessoa = hist.filter((m) => m.autor === 'pessoa').length;
+  const pediu = pediuOferta(pendentes.map((m) => m.texto));
+  const estagio = estagioConversa({ perfil: baseDossie, falasPessoa, pediu });
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}`, mensagens, estagio };
+}
+
+// ESTÁGIO DA CONVERSA (10/12, dono: "procurar saber mais da pessoa… conversa amigável e direcional, sem bate-pronto").
+// O código decide quando a IA pode recomendar: só depois de conhecer o OBJETIVO e o CAMINHO (aprender × arrematar)
+// e de pelo menos 3 falas da pessoa — ou antes, se ela PEDIR preço/como comprar. Prompt sozinho não segurou.
+const RE_PEDIU_OFERTA = /\b(pre[cç]o|quanto (custa|é|fica|sai)|valor (do|da|de)|como (fa[cç]o pra |eu )?(compr|assin|contrat|pag)|quero (assinar|comprar|contratar|fechar)|manda o link|tem (plano|curso)|planos?\b|assessoria|curso)/i;
+export function pediuOferta(textos = []) { return textos.some((t) => RE_PEDIU_OFERTA.test(String(t || ''))); }
+export function estagioConversa({ perfil = {}, falasPessoa = 0, pediu = false } = {}) {
+  const ia = perfil.perfil_ia || {};
+  const objetivo = !!perfil.perfil_investidor;
+  const caminho = !!ia.caminho;
+  if (pediu) return { fase: 'recomendar', texto: 'A pessoa PEDIU preço/produto agora: responda o que ela pediu, com o produto certo para o perfil (se ainda não sabe o caminho, pergunte-o junto, em uma frase).' };
+  if (objetivo && caminho && falasPessoa >= 3) return { fase: 'recomendar', texto: 'Você já conhece objetivo e caminho: pode recomendar o produto da ESCADA que combina, ligando ao que ela contou — se o momento da conversa pedir.' };
+  const falta = [!objetivo && 'o objetivo dela (renda, revenda, morar…)', !caminho && 'se quer aprender primeiro ou já arrematar', falasPessoa < 3 && 'mais um pouco da história dela'].filter(Boolean);
+  return { fase: 'conhecer', texto: `CONHECER: ainda falta saber ${falta.join(', ')}. Nesta mensagem NÃO cite produto, preço nem link: converse, entregue algo útil e faça UMA pergunta que descubra o que falta.` };
 }
 
 /** Ofertas já feitas nesta conversa (escada de venda): a IA não repete o recusado e sabe o degrau. */
@@ -317,7 +335,7 @@ async function atender(tel, pendentes) {
   // Respondeu a uma mensagem ATIVA: a fila para de insistir (sem lembrete) e o funil conta.
   await sb('PATCH', `wa_disparos?telefone=eq.${encodeURIComponent(tel)}&status=eq.enviado`, { status: 'respondido' }, 'return=minimal').catch(() => {});
 
-  const { perfil, perfilDossie, memoriaFinal, mensagens } = await montarContexto(tel, conv, pendentes);
+  const { perfil, perfilDossie, memoriaFinal, mensagens, estagio } = await montarContexto(tel, conv, pendentes);
 
   let out;
   const catalogo = await catalogoWa();
@@ -337,6 +355,13 @@ async function atender(tel, pendentes) {
         memoria: `${memoriaFinal}\n\n## RESULTADO DA CONSULTA AO ACERVO (dado real de agora — use para responder; NÃO peça [[ACERVO]] de novo):\n${dado}` });
       if (segunda?.resposta) out = { ...segunda, dossie: segunda.dossie || out.dossie, perfilLead: segunda.perfilLead || out.perfilLead };
       else if (!out.resposta) out = { ...out, resposta: `Separei a busca já filtrada para você, dá uma olhada: ${linkBusca(p)}` };
+    }
+    // Ofertou cedo demais (fase CONHECER e ela não pediu): refaz UMA vez, sem produto.
+    if (estagio?.fase === 'conhecer' && out?.oferta) {
+      const refeita = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
+        instrucaoInterna: 'sua resposta anterior ofereceu um produto cedo demais. Reescreva SEM produto, preço nem link: reaja ao que a pessoa disse, entregue algo útil e faça UMA pergunta para conhecê-la melhor (objetivo, ou se quer aprender primeiro ou já arrematar).' });
+      if (refeita?.resposta && !refeita.oferta) out = { ...refeita, dossie: refeita.dossie || out.dossie, perfilLead: refeita.perfilLead || out.perfilLead };
+      else console.warn('[wa-resp] oferta cedo demais e a refeita não serviu; segue a original');
     }
   }
   catch (e) {
