@@ -674,7 +674,7 @@ export function hojeDespedir(conv, ultimaNossaEm, agora = Date.now()) {
 export function textoDespedida(nome) {
   const p = String(nome || '').trim().split(/\s+/)[0] || '';
   const n = /^[\p{L}'-]{2,30}$/u.test(p) ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : '';
-  return `${n ? `${n}, vou` : 'Vou'} encerrar nosso atendimento por aqui para não te incomodar. Estamos sempre disponíveis: quando quiser tirar uma dúvida ou olhar algum leilão, é só chamar neste número. Um abraço da equipe BidPro!`;
+  return `${n ? `${n}, vou` : 'Vou'} encerrar nosso atendimento por aqui para não te incomodar. Lembre que estamos sempre a uma mensagem de distância: quando quiser tirar uma dúvida ou olhar algum leilão, é só chamar aqui. Um abraço da equipe BidPro!`;
 }
 
 async function despedirInativos(soTeste, t0) {
