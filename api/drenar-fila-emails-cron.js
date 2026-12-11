@@ -44,7 +44,8 @@ async function handler(req) {
   // represadas à frente, nenhum transacional entrava na janela: de 07 a 09/12 saíram 137 e-mails
   // em massa e ZERO de ativação da Homio, boas-vindas ou devolutiva. Agora a escolha é feita sobre
   // a fila inteira (só id/tipo/data, leve) e só depois os escolhidos são lidos por completo.
-  const idx = await sb(`emails_fila?status=eq.pendente&order=prioridade.desc,criado_em.asc&limit=5000&select=id,tipo`);
+  // agendado_para (11/12): linha com hora marcada só entra quando a hora chegar.
+  const idx = await sb(`emails_fila?status=eq.pendente&or=(agendado_para.is.null,agendado_para.lte.${encodeURIComponent(new Date().toISOString())})&order=prioridade.desc,criado_em.asc&limit=5000&select=id,tipo`);
   if (!idx.ok) return new Response(JSON.stringify({ error: 'query falhou', status: idx.status }), { status: 500 });
   const escolhidos = (await idx.json())
     .sort((a, b) => Number(ehEnvioEmMassa(a.tipo)) - Number(ehEnvioEmMassa(b.tipo))) // estável: mantém a data dentro do grupo
