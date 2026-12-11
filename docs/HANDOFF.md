@@ -42079,3 +42079,25 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
   (`acao=encaminhar` em `api/admin-usuario-360.js`, sai pelo BidPro com o .txt anexo). Migração
   `20261212g_linha_do_tempo_cliente.sql` (aplicada). Evento NOVO de sistema entra sozinho se passar por
   `logAtividade`; tabela nova de interação precisa de um ramo no `union` da função.
+
+### 11/12 (manhã) — Matrícula pela ONR: "Pedir" não fazia nada; documental lê o CNS; pedido de produção à ONR
+**Sintoma (dono):** no Registro do arremate (matrícula 43.700, Feira de Santana/BA), "Pedir (gasta créditos)" não
+reagia. **Causa:** o botão fica desabilitado até haver cartório escolhido, e a busca automática (`cartorio_auto`)
+estourava o prazo no HML3 — `EstadosListar` levou 33 s e `CartoriosListar` passou dos 30 s do `postSoap`
+(`onr_ws_chamadas`). A tela girava sem dizer por quê.
+**Commit 48fa13a2:** listas da ONR com 55 s (`PRAZO_LISTA_MS` em `_onr-ws.js`, `opcoes.timeoutMs`); estados em cache
+30 dias (`app_config` `onr_estados_<tipo>`), cartórios da UF seguem 7 dias (`onr_cartorios_<tipo>_<UF>`); a busca
+manual usa o mesmo cache (`cartoriosDaUf` exportada); UF fora do serviço lança dizendo quais UFs a ONR oferece; ao
+lado do botão aparece o que falta ("Aguarde…" / "Escolha o cartório…"). Cache de BA preenchido rodando a busca uma vez.
+**Achado:** no HML3 a BA tem **23 cartórios de matrícula online, nenhum em Feira de Santana** — a homologação só tem
+parte das serventias. No site da ONR (produção) o dono gera; pela integração, só quando formos para produção.
+**Commit 66a621ba (pedido do dono):** o documental passa a extrair `cartorioCns` (CNS da serventia, cabeçalho/rodapé/
+selo) e grava na ficha; `resolverCartorio` casa por CNS antes de nome+cidade (vale nas duas telas: Registro e
+pré-jurídico). Só relatórios gerados daqui em diante têm o CNS. Cidade sem cartório na ONR não despeja mais a lista da
+UF inteira: a tela diz isso (e que no teste só parte existe) e a lista da UF só abre sob clique, com aviso de que outro
+cartório devolve a matrícula de outro imóvel.
+**ONR:** a resposta de 08/12 no CS0968100 era o e-mail do usuário de teste (`tarcisio@bidprobrasil.com.br`) — já
+resolvido. Pedido de **liberação em produção** enviado em 11/12 pelo BidPro a convenio@onr.org.br (Resend
+`01a264e2-4973-71fc-95a9-24a7f18d5c0a`): URL de produção, ID/chave e etapas pendentes. Pendência **#621** (aguardando,
+revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e uma Visualização real.
+**Não verificado:** extração de CNS num documental real; pedido de matrícula concluído (nenhum ainda, nem no HML3).
