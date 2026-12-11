@@ -14,7 +14,8 @@ export const config = { runtime: 'nodejs', maxDuration: 20 };
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { logAtividade } from './_atividade.js';
 import { checkRateLimit, rateLimitedResponse, ipConfiavel } from './_rate-limit.js';
-import { sb, lerLista, emailAEquipeOportunidade, emailAEquipeAutorizacao } from './_atendimento-canal.js';
+import { sb, lerLista, emailAEquipeAutorizacao } from './_atendimento-canal.js';
+import { registrarDecisao } from './_oportunidade-decisao.js';
 import { VERSAO_TEXTOS, AVISO_NAO_E_LANCE, TEXTOS_DECISAO, SEL_LOTE, sha256, estadoDaOportunidade, visaoDaOportunidade, VERSAO_AUTORIZACAO, textoAutorizacao } from './_oportunidade-selecionada.js';
 
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
@@ -99,58 +100,10 @@ export async function POST(req) {
 
     const [linha] = await lerLista(`oportunidades_selecionadas?id=eq.${b.id}&cliente_id=eq.${user.id}&select=*&limit=1`);
     if (!linha) return json({ error: 'Oportunidade não encontrada.' }, 404);
-    const [loteVivo] = await lerLista(`imoveis_leilao?id=eq.${linha.imovel_id}&select=${SEL_LOTE},ativo&limit=1`);
-    const estado = estadoDaOportunidade(linha, loteVivo);
-    if (estado === 'expirada') return json({ error: 'As datas deste leilão já passaram, então não há mais o que decidir.' }, 409);
-    if (estado === 'equipe_confere' && b.decisao === 'aprovada') return json({ error: 'Este lote saiu da nossa lista e a equipe está conferindo. Avisaremos você.' }, 409);
-
-    const texto = TEXTOS_DECISAO[b.decisao];
-    // O filtro por status torna a decisão atômica: dois cliques, ou duas abas, gravam uma vez só.
-    const r = await sb(`oportunidades_selecionadas?id=eq.${linha.id}&cliente_id=eq.${user.id}&status=eq.selecionada&select=*`, {
-      method: 'PATCH', prefer: 'return=representation', body: {
-        status: b.decisao, decidida_em: new Date().toISOString(), decisao_texto: texto, decisao_texto_versao: VERSAO_TEXTOS, decisao_texto_sha256: sha256(texto),
-        decisao_ip: ipConfiavel(req)?.slice(0, 64) || null,
-        decisao_user_agent: String(req.headers.get('user-agent') || '').slice(0, 300) || null,
-        motivo_recusa: b.decisao === 'recusada' ? (String(b.motivo_recusa || '').trim().slice(0, 500) || null) : null,
-      } });
-    if (!r.ok) throw new Error(`decisão HTTP ${r.status}`);
-    const [gravada] = await r.json();
-    if (!gravada) return json({ error: 'Esta oportunidade já foi respondida.' }, 409);
-
-    const lote = linha.retrato?.lote || {};
-    const titulo = lote.titulo || lote.tipo || linha.imovel_id;
-    const avisos = [];
-    // A decisão já vale. Falha daqui em diante não a desfaz: fica no log, no e-mail à equipe e em oportunidades_paradas().
-    try {
-      if (b.decisao === 'aprovada') {
-        const rs = await sb('solicitacoes', { method: 'POST', prefer: 'return=representation', body: {
-          user_id: user.id, imovel_ref: linha.imovel_id, imovel_nome: String(titulo).slice(0, 300), imovel_cidade: lote.cidade || '',
-          tipo: 'consulta', status: 'solicitado', analista_id: linha.selecionada_por,
-          notas_analista: 'Reunião de apresentação: o cliente aprovou a oportunidade selecionada pela equipe. A aprovação não autoriza lance.',
-        } });
-        const [sol] = rs.ok ? await rs.json() : [];
-        if (sol?.id) {
-          const rv = await sb(`oportunidades_selecionadas?id=eq.${linha.id}&select=id`, { method: 'PATCH', prefer: 'return=representation', body: { solicitacao_id: sol.id } });
-          if (!rv.ok || !(await rv.json()).length) { console.error('[minhas-oportunidades] solicitação não vinculada', linha.id, rv.status); avisos.push('solicitação criada e não vinculada'); }
-        } else {
-          console.error('[minhas-oportunidades] reunião não entrou na fila', linha.id, rs.status);
-          avisos.push('a reunião não entrou na fila');
-        }
-      }
-      await logAtividade(user.id, b.decisao === 'aprovada' ? 'oportunidade_aprovada' : 'oportunidade_recusada',
-        `Cliente ${b.decisao === 'aprovada' ? 'aprovou para reunião' : 'recusou'}: ${String(titulo).slice(0, 140)}`, { oportunidade_id: linha.id, imovel_id: linha.imovel_id }, user.id);
-      const ra = await emailAEquipeOportunidade({ decisao: b.decisao, titulo, clienteEmail: user.email, motivo: gravada.motivo_recusa, avisos });
-      if (!ra.ok) console.error('[minhas-oportunidades] aviso à equipe não saiu', linha.id, ra.error);
-    } catch (e) {
-      console.error('[minhas-oportunidades] depois da decisão', linha.id, e.message);
-    }
-
-    return json({
-      ok: true, status: b.decisao,
-      recibo: b.decisao === 'aprovada'
-        ? 'Registramos sua aprovação para a reunião. A equipe vai propor a data. Nenhum lance foi autorizado.'
-        : 'Registramos sua recusa. Nenhum lance será dado neste imóvel. A equipe segue buscando outras opções.',
-    });
+    const d = await registrarDecisao({ linha, decisao: b.decisao, motivo: b.motivo_recusa, clienteId: user.id, clienteEmail: user.email,
+      ip: ipConfiavel(req)?.slice(0, 64) || null, userAgent: String(req.headers.get('user-agent') || '').slice(0, 300) || null, canal: 'app' });
+    if (!d.ok) return json({ error: d.erro }, d.http || 409);
+    return json({ ok: true, status: d.status, recibo: d.recibo });
   } catch (e) {
     console.error('[minhas-oportunidades] POST', e.message);
     return json({ error: 'Não consegui registrar agora. Atualize a página para conferir sua resposta e tente de novo.' }, 502);

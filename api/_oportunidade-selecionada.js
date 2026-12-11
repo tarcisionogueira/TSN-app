@@ -70,7 +70,7 @@ export function visaoDaOportunidade(linha, loteVivo, autorizacoes = []) {
     motivo_equipe: linha.motivo_equipe, motivos: Array.isArray(linha.retrato?.motivos) ? linha.retrato.motivos : [],
     selecionada_em: linha.selecionada_em, decidida_em: linha.decidida_em, visto_em: linha.visto_em,
     motivo_recusa: linha.motivo_recusa, retirada_em: linha.retirada_em, retirada_motivo: linha.retirada_motivo,
-    aviso_status: linha.aviso_status, selecionada_por_nome: linha.selecionada_por_nome,
+    aviso_status: linha.aviso_status, aviso_wa_status: linha.aviso_wa_status || null, aviso_wa_motivo: linha.aviso_wa_motivo || null, decisao_canal: linha.decisao_canal || null, selecionada_por_nome: linha.selecionada_por_nome,
     // Os relatórios entregues com a oportunidade (congelados no envio). Linha anterior a 16/11 não tem: null.
     relatorios: linha.retrato?.relatorios ? {
       mercado_em: linha.retrato.relatorios.mercado?.gerado_em || null, documental_em: linha.retrato.relatorios.documental?.gerado_em || null,

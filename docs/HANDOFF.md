@@ -42024,3 +42024,18 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
   Matrícula que não sai/devolvida encerra o agendamento com motivo + push; 3 falhas de envio = erro + push.
 - **Oportunidades**: filtro "Leilão em" 7 dias · 15 dias · este mês · próximo mês · todos (data da próxima praça).
 - Não testado de ponta a ponta (gastaria ONR/cobraria cliente). Testado: build, parser de ordinal do cartório.
+
+## 12/12 (noite) — Fase 1 do assessor pelo WhatsApp: indicação com Aprovar/Recusar
+- Ao "Selecionar para o cliente" (`api/oportunidades-cliente.js`), além do e-mail sai o modelo `oportunidade_indicada`
+  (`api/_oportunidade-wa.js`): imóvel, lance inicial, data do leilão, link do app e os botões **Aprovar** / **Recusar**.
+  O desfecho fica em `oportunidades_selecionadas.aviso_wa_*` e aparece na tela da equipe ("WhatsApp enviado / não saiu").
+- O botão volta como texto citando a mensagem: o webhook grava `wa_mensagens.contexto_wamid`. O responder decide ANTES da IA
+  (`decidirBotoesCitados`, roda mesmo com a IA desligada) e, sem citação, só decide se houver UMA indicação aguardando.
+- A decisão passa pelo MESMO caminho da tela inicial: `api/_oportunidade-decisao.js` (extraído de `minhas-oportunidades.js`).
+  `decisao_canal = 'whatsapp'`. Aprovou: reunião na fila + e-mail à equipe + push ao analista que selecionou ("enviar ao jurídico").
+  Recusou: a IA pede o motivo em uma frase.
+- Modelo depende de aprovação da Meta. Enquanto `WA_BOT_ATIVO`≠1, o modelo só sai para os números de `WA_BOT_TESTE`.
+- Criação dos modelos: o comando do dono deu `unauthorized` (variável local vazia). Caminho sem expor segredo: workflow
+  **"Chamar rota de cron à mão"** com rota `/api/meta-whatsapp-numero?acao=modelos_criar` (usa o CRON_SECRET do GitHub).
+- Próximas fases (pendência #620): relatório pedido e entregue no WhatsApp · busca pela conversa · teto de participação
+  autorizado por botão · habilitação/arremate/registro.

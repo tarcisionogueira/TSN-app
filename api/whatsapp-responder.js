@@ -40,6 +40,7 @@ import { consultarAcervo, textoAcervoParaIa, eventosVigentes, linkBusca } from '
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA } from './_wa-parcelas.js';
+import { tratarBotaoOportunidade, RE_BOTAO_OPORTUNIDADE } from './_oportunidade-wa.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -351,6 +352,14 @@ async function atender(tel, pendentes) {
     } catch (e) { console.warn('[wa-resp] guia não entregue, segue com a IA:', e?.message || e); }
   }
 
+  // Botão "Aprovar"/"Recusar" SEM citação (cliente digitou): só decide se houver uma indicação aguardando.
+  if (perfil && pendentes.some((m) => meus.includes(m.id) && RE_BOTAO_OPORTUNIDADE.test(String(m.texto || '')))) {
+    try {
+      const tratou = await tratarBotaoOportunidade({ perfil, msgs: pendentes.filter((m) => meus.includes(m.id)), enviarTexto: (t) => enviarERegistrar(tel, t, canal) });
+      if (tratou) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'oportunidade_decidida'; }
+    } catch (e) { console.warn('[wa-resp] decisão da indicação falhou, segue com a IA:', e?.message || e); }
+  }
+
   let out;
   const catalogo = await catalogoWa();
   try {
@@ -563,6 +572,35 @@ async function retornarOfertas(soTeste, t0) {
 
 // Modo teste: lista fechada de telefones (só dígitos). Vazia = sem modo teste.
 /** Perfil pelo telefone: a conversa já ligada, senão o cadastro (só se for UM). */
+/** Texto da equipe/IA na conversa, já registrado em wa_mensagens (o painel de Atendimento mostra). */
+async function enviarERegistrar(tel, texto, canal = 'oficial') {
+  const wamid = await enviarTextoWhatsapp(tel, texto, { canal });
+  if (wamid) await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal, direcao: 'enviada', autor: 'ia', texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+    .catch((e) => console.warn('[wa-resp] resposta não registrada:', e?.message || e));
+  return wamid;
+}
+
+/**
+ * BOTÃO DA INDICAÇÃO (12/12, fase 1 do assessor pelo WhatsApp): "Aprovar"/"Recusar" citando o modelo
+ * `oportunidade_indicada`. É decisão do cliente, não conversa: roda mesmo com a IA desligada, para qualquer número
+ * (só quem recebeu o modelo tem o botão), e só com a CITAÇÃO — sem ela, quem decide é o fluxo normal da conversa.
+ */
+async function decidirBotoesCitados(fila) {
+  const alvo = fila.filter((m) => m.contexto_wamid && RE_BOTAO_OPORTUNIDADE.test(String(m.texto || '')));
+  const feitos = [];
+  for (const m of alvo) {
+    try {
+      const userId = await usuarioDoTelefone(m.telefone);
+      if (!userId) continue;
+      const [perfil] = await sb('GET', `perfis?id=eq.${userId}&select=id,nome&limit=1`) || [];
+      if (!perfil) continue;
+      const tratou = await tratarBotaoOportunidade({ perfil, msgs: [m], enviarTexto: (t) => enviarERegistrar(m.telefone, t) });
+      if (tratou) { await marcar([m.id], { resposta_status: 'respondida', resposta_erro: 'botão da indicação' }); feitos.push(m.id); }
+    } catch (e) { console.error('[wa-resp] botão da indicação:', m.id, e?.message || e); }
+  }
+  return feitos;
+}
+
 async function usuarioDoTelefone(tel) {
   const [c] = await sb('GET', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}&select=user_id`) || [];
   if (c?.user_id) return c.user_id;
@@ -590,7 +628,7 @@ export default async function handler(req, res) {
     await sb('PATCH', `wa_mensagens?resposta_status=eq.processando&criado_em=lt.${new Date(Date.now() - 15 * 60000).toISOString()}${soTeste}`,
       { resposta_status: 'pendente' }, 'return=minimal').catch((e) => console.warn('[wa-resp] não devolvi as abandonadas:', e?.message || e));
   }
-  const fila = await sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,telefone,texto,criado_em,tipo,midia,midia_arquivado_em&order=criado_em.asc&limit=60`)
+  const fila = await sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,telefone,texto,criado_em,tipo,midia,midia_arquivado_em,contexto_wamid&order=criado_em.asc&limit=60`)
     .catch((e) => ({ erro: e.message }));
   if (fila?.erro) { res.status(502).json({ ok: false, erro: fila.erro }); return; }
   // Esperando humano há mais de 30 min (e dentro da janela de 24 h): volta para a IA decidir se retoma.
@@ -630,7 +668,9 @@ export default async function handler(req, res) {
     midias = await arquivarMidiasWa({ resolverUsuario: usuarioDoTelefone })
       .catch((e) => { console.error('[wa-resp] arquivar mídias:', e?.message || e); return { erro: String(e?.message || e).slice(0, 160) }; });
   }
-  if (!ativo && !teste.length) { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length, midias, audios }); return; }
+  const botoes = await decidirBotoesCitados(fila).catch((e) => { console.error('[wa-resp] botões da indicação:', e?.message || e); return []; });
+  for (let i = fila.length - 1; i >= 0; i--) if (botoes.includes(fila[i].id)) fila.splice(i, 1);
+  if (!ativo && !teste.length) { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length, midias, audios, botoes: botoes.length }); return; }
   // Basta UM canal pronto (29/11): com QR e oficial juntos, faltar a credencial de um não para o outro.
   const faltam = [...(canaisProntos().length ? [] : faltaParaEnviar()), ...(process.env.CLAUDE_KEY ? [] : ['CLAUDE_KEY'])];
   // Ligado sem credencial NÃO é "nada a fazer": é falha de configuração, e tem de aparecer.

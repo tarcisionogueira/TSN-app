@@ -95,7 +95,7 @@ export default function OportunidadesPerfil({ cliente }) {
           <div style={{ fontSize: 12, fontWeight: 800, color: '#6b21a8', marginBottom: 4 }}>Enviadas ao cliente</div>
           {selecionadas.map((s) => (
             <div key={s.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between', fontSize: 12.5, color: '#334155', padding: '5px 0', borderTop: '1px solid #f3e8ff' }}>
-              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{s.titulo}</b> · {ROTULO[s.estado] || s.estado}{s.visto_em ? ' · visto' : ''}{s.aviso_status && s.aviso_status !== 'aceito' ? ` · aviso ${s.aviso_status}` : ''}{s.motivo_recusa ? ` · motivo: ${s.motivo_recusa}` : ''}
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{s.titulo}</b> · {ROTULO[s.estado] || s.estado}{s.visto_em ? ' · visto' : ''}{s.aviso_status && s.aviso_status !== 'aceito' ? ` · aviso ${s.aviso_status}` : ''}{s.aviso_wa_status === 'enviado' ? ' · WhatsApp enviado' : s.aviso_wa_status === 'nao_enviado' ? ` · WhatsApp não saiu${s.aviso_wa_motivo ? ` (${s.aviso_wa_motivo})` : ''}` : ''}{s.decisao_canal === 'whatsapp' ? ' · respondeu pelo WhatsApp' : ''}{s.motivo_recusa ? ` · motivo: ${s.motivo_recusa}` : ''}
                 {s.autorizacao && <b style={{ color: '#15803d' }}> · lance autorizado até {brl(s.autorizacao.valor_maximo)} ({new Date(s.autorizacao.criada_em).toLocaleDateString('pt-BR')})</b>}
                 {s.status === 'aprovada' && !s.autorizacao && <span style={{ color: '#92400e' }}> · sem autorização de lance{s.autorizacoes_revogadas ? ` (${s.autorizacoes_revogadas} revogada${s.autorizacoes_revogadas > 1 ? 's' : ''})` : ''}</span>}
               </span>
