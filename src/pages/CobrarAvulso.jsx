@@ -9,6 +9,7 @@ import DadosNotaFiscal from '../components/DadosNotaFiscal';
 import { textoParcelamento } from '../utils/parcelamento';
 import TermoAceiteCobranca from '../components/TermoAceiteCobranca';
 import { AZUL, VERDE } from '../utils/marca';
+import { mpDesligado } from '../utils/gatewayPrincipal';
 
 const fmtBRL = v => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -25,7 +26,15 @@ export default function CobrarAvulso() {
   const [pago, setPago] = useState(false);
   const [email, setEmail] = useState('');
   // 'inter' (Pix/boleto do Banco Inter, padrão) · 'cartao' (Mercado Pago) · 'mp' (reserva: Pix/boleto do MP).
+  // 11/12 (dono): com a chave do Admin em Asaas, o padrão vira 'boleto' (Asaas, MP de reserva) e o cartão abre no
+  // Asaas; o Pix do Inter fica como 3ª opção. Ordem antiga mantida quando o MP é o principal.
   const [forma, setForma] = useState('inter');
+  const [asaasPrimeiro, setAsaasPrimeiro] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    mpDesligado().then((v) => { if (vivo && v) { setAsaasPrimeiro(true); setForma('boleto'); } });
+    return () => { vivo = false; };
+  }, []);
   const [termoAceito, setTermoAceito] = useState(false);
 
   useEffect(() => {
@@ -176,7 +185,7 @@ export default function CobrarAvulso() {
                 Mercado Pago só aparece se o Inter não emitir. Cobrança de cartório (meio='boleto') não tem cartão. */}
             {cob.meio !== 'boleto' && forma !== 'mp' && (
               <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-                {[['inter', 'Pix ou boleto'], ['cartao', 'Cartão de crédito']].map(([v, l]) => (
+                {(asaasPrimeiro ? [['boleto', 'Boleto'], ['cartao', 'Cartão de crédito'], ['inter', 'Pix']] : [['inter', 'Pix ou boleto'], ['cartao', 'Cartão de crédito']]).map(([v, l]) => (
                   <button key={v} onClick={() => setForma(v)}
                     style={{ flex: 1, minWidth: 0, padding: '8px', borderRadius: 8, border: `1px solid ${forma === v ? AZUL : '#e2e8f0'}`, background: forma === v ? AZUL : 'white', color: forma === v ? 'white' : '#475569', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>{l}</button>
                 ))}
@@ -187,8 +196,11 @@ export default function CobrarAvulso() {
                 dadosProntos={!!cob.nf?.completo}
                 onPago={() => setPago(true)} onFalha={() => setForma('mp')} />
             )}
+            {forma === 'boleto' && (
+              <BoletoMp cobrancaId={cob.id} email={email} nomeSugerido={cob.nome_sugerido || ''} valor={cob.saldo_restante ?? cob.valor} nfPronto={!!cob.nf?.completo} />
+            )}
             {forma === 'mp' && (cob.meio === 'boleto' ? (
-              <BoletoMp cobrancaId={cob.id} email={email} nomeSugerido={cob.nome_sugerido || ''} valor={cob.saldo_restante ?? cob.valor} />
+              <BoletoMp cobrancaId={cob.id} email={email} nomeSugerido={cob.nome_sugerido || ''} valor={cob.saldo_restante ?? cob.valor} nfPronto={!!cob.nf?.completo} />
             ) : (
               <PagamentoServico
                 servico={{ nome: cob.descricao, valor: cob.saldo_restante ?? cob.valor, proposito: 'cobranca_avulsa' }}
@@ -224,7 +236,7 @@ export default function CobrarAvulso() {
         </>)}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center', fontSize: 10.5, color: '#94a3b8' }}>
-          <ShieldCheck size={12} /> {forma === 'inter' ? 'Pix e boleto emitidos pelo Banco Inter' : 'Pagamento processado pelo Mercado Pago'}
+          <ShieldCheck size={12} /> {forma === 'inter' ? 'Pix e boleto emitidos pelo Banco Inter' : asaasPrimeiro ? 'Pagamento processado pelo Asaas' : 'Pagamento processado pelo Mercado Pago'}
         </div>
       </div>
     </div>

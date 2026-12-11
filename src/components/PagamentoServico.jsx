@@ -12,7 +12,8 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo, useId } from 'react';
-import { honorarioComTaxa } from '../utils/taxaHonorario';
+import { honorarioComTaxa, cartaoAsaasComTaxa, MAX_PARCELAS_ASAAS } from '../utils/taxaHonorario';
+import { mpDesligado } from '../utils/gatewayPrincipal';
 import { useCartaoSeguroMP } from '../utils/cartaoSeguroMP';
 import { QrCode, CreditCard, CheckCircle2, Loader2, Copy, AlertCircle, ChevronLeft, ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -410,6 +411,24 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
   const [cepLoadingAsaas, setCepLoadingAsaas] = useState(false);
   const [enviandoAsaas, setEnviandoAsaas] = useState(false);
   const [linkAsaasGerado, setLinkAsaasGerado] = useState(false);
+  // ASAAS NA FRENTE (11/12, dono: "toda cobrança pelo Asaas, Mercado Pago de reserva"). Honorário e cobrança
+  // avulsa abrem no cartão do Asaas (link de pagamento, parcelado); o cartão embutido do Mercado Pago vira a
+  // opção secundária. `null` = ainda lendo a chave do Admin (não mostra nenhum dos dois por um instante).
+  const [asaasPrimeiro, setAsaasPrimeiro] = useState(propositoFallback && !assinatura ? null : false);
+  const [usarMp, setUsarMp] = useState(false);
+  const [parcelasAsaas, setParcelasAsaas] = useState(1);
+  useEffect(() => {
+    if (!propositoFallback || assinatura) return;
+    let vivo = true;
+    mpDesligado().then((v) => { if (vivo) setAsaasPrimeiro(!!v); });
+    return () => { vivo = false; };
+  }, [propositoFallback, assinatura]);
+  const asaasNaFrente = !!propositoFallback && !assinatura && asaasPrimeiro === true && !usarMp;
+  // Mesma conta do servidor (api/asaas.js): honorário sem parcelas sem juros; avulsa com as negociadas.
+  const baseAsaas = Number(extra.honorario_saldo) > 0 ? Number(extra.honorario_saldo) : Number(servico.valor) || 0;
+  const semJurosAsaas = propositoFallback === 'honorario_exito' ? 1 : parcelasSemJuros;
+  const maxParcelasAsaas = Math.max(1, Math.min(parcelasMax || 12, MAX_PARCELAS_ASAAS));
+  const cotaAsaas = cartaoAsaasComTaxa(baseAsaas, parcelasAsaas, semJurosAsaas);
 
   const buscarCepAsaas = async (cepRaw) => {
     const cep = (cepRaw || '').replace(/\D/g, '');
@@ -424,10 +443,12 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
   };
   const enderecoAsaasOk = !!(endAsaas.cep && endAsaas.logradouro && endAsaas.numero && endAsaas.bairro && endAsaas.cidade && endAsaas.uf);
 
-  const pagarViaAsaas = async () => {
+  const pagarViaAsaas = async ({ meio = null, parcelas = 1 } = {}) => {
     const cpfLimpo = cpfAsaas.replace(/\D/g, '');
-    if (![11, 14].includes(cpfLimpo.length)) { setErro('Informe um CPF ou CNPJ válido para continuar pelo Asaas.'); return; }
-    if (!enderecoAsaasOk) { setErro('Informe o endereço completo (CEP, logradouro, número, bairro, cidade e UF) — necessário para emissão de nota fiscal.'); return; }
+    // Com os dados da nota fiscal completos na cobrança, o servidor usa documento e endereço de lá.
+    const usaNota = !!extra.nf_ok && !cpfLimpo;
+    if (!usaNota && ![11, 14].includes(cpfLimpo.length)) { setErro('Informe um CPF ou CNPJ válido para continuar pelo Asaas.'); return; }
+    if (!usaNota && !enderecoAsaasOk) { setErro('Informe o endereço completo (CEP, logradouro, número, bairro, cidade e UF) — necessário para emissão de nota fiscal.'); return; }
     setEnviandoAsaas(true);
     setErro('');
     try {
@@ -440,8 +461,9 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
           cobranca_id: extra.cobranca_id,
           nome: form.nome || email,
           email,
-          cpf: cpfLimpo,
-          endereco: endAsaas,
+          cpf: usaNota ? undefined : cpfLimpo,
+          endereco: usaNota ? {} : endAsaas,
+          ...(meio ? { meio, parcelas } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -662,6 +684,72 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
   const inp = { width: '100%', padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 14, boxSizing: 'border-box' };
   const lbl = { fontSize: 11, fontWeight: 700, color: '#64748b', display: 'block', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.5 };
 
+  if (propositoFallback && !assinatura && asaasPrimeiro === null) {
+    return <div style={{ display: 'flex', justifyContent: 'center', padding: 20 }}><Loader2 size={20} style={{ animation: 'spin 1s linear infinite' }} /><style>{`@keyframes spin{to{transform:rotate(360deg);}}`}</style></div>;
+  }
+  if (asaasNaFrente) {
+    const pedeDados = !extra.nf_ok;
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <button onClick={onVoltar} style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, color: '#64748b', fontSize: 13, padding: 0 }}>
+          <ChevronLeft size={16} /> Voltar
+        </button>
+        {linkAsaasGerado ? (
+          <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '12px 14px', fontSize: 12.5, color: '#166534' }}>
+            Abrimos o pagamento com cartão em outra aba. Assim que for aprovado, esta cobrança é atualizada
+            automaticamente — pode fechar esta tela.
+          </div>
+        ) : (<>
+          {maxParcelasAsaas > 1 && (
+            <div>
+              <label style={lbl}>Parcelas no cartão</label>
+              <select value={parcelasAsaas} onChange={e => setParcelasAsaas(Number(e.target.value))} style={inp}>
+                {Array.from({ length: maxParcelasAsaas }, (_, i) => i + 1).map((n) => {
+                  const c = cartaoAsaasComTaxa(baseAsaas, n, semJurosAsaas);
+                  return <option key={n} value={n}>{n}× de {fmtBRL(c.parcela)}{c.taxa > 0 ? ` (total ${fmtBRL(c.total)})` : ', sem juros'}</option>;
+                })}
+              </select>
+              {cotaAsaas.taxa > 0 && (
+                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>
+                  Inclui {fmtBRL(cotaAsaas.taxa)} da tarifa do parcelamento no cartão.
+                </div>
+              )}
+            </div>
+          )}
+          {pedeDados && (<>
+            <input style={inp} placeholder="CPF ou CNPJ de quem paga" value={cpfAsaas} inputMode="numeric"
+              onChange={e => setCpfAsaas(mascaraCpfCnpj(e.target.value))} />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input style={{ ...inp, flex: 1 }} placeholder="CEP" value={endAsaas.cep}
+                onChange={e => { const cep = e.target.value.replace(/\D/g, '').slice(0, 8); setEndAsaas(p => ({ ...p, cep })); if (cep.length === 8) buscarCepAsaas(cep); }} />
+              {cepLoadingAsaas && <Loader2 size={15} style={{ animation: 'spin 1s linear infinite', alignSelf: 'center' }} />}
+            </div>
+            <input style={inp} placeholder="Logradouro (rua/av.)" value={endAsaas.logradouro} onChange={e => setEndAsaas(p => ({ ...p, logradouro: e.target.value }))} />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input style={{ ...inp, flex: 1 }} placeholder="Número" value={endAsaas.numero} onChange={e => setEndAsaas(p => ({ ...p, numero: e.target.value }))} />
+              <input style={{ ...inp, flex: 2 }} placeholder="Complemento (opcional)" value={endAsaas.complemento} onChange={e => setEndAsaas(p => ({ ...p, complemento: e.target.value }))} />
+            </div>
+            <input style={inp} placeholder="Bairro" value={endAsaas.bairro} onChange={e => setEndAsaas(p => ({ ...p, bairro: e.target.value }))} />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input style={{ ...inp, flex: 2 }} placeholder="Cidade" value={endAsaas.cidade} onChange={e => setEndAsaas(p => ({ ...p, cidade: e.target.value }))} />
+              <input style={{ ...inp, flex: 1 }} placeholder="UF" maxLength={2} value={endAsaas.uf} onChange={e => setEndAsaas(p => ({ ...p, uf: e.target.value.toUpperCase() }))} />
+            </div>
+          </>)}
+          {erro && <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '9px 12px', fontSize: 12.5, color: '#b91c1c' }}>{erro}</div>}
+          {btn('#0D63DB', enviandoAsaas ? 'Gerando...' : `Pagar ${fmtBRL(cotaAsaas.total)} no cartão`, () => pagarViaAsaas({ meio: 'cartao', parcelas: parcelasAsaas }), enviandoAsaas,
+            enviandoAsaas ? <Loader2 size={15} style={{ animation: 'spin 1s linear infinite' }} /> : <CreditCard size={16} />)}
+          <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center' }}>
+            O pagamento abre na página segura do Asaas, em outra aba. Não armazenamos dados do cartão.
+          </div>
+          <button onClick={() => { setErro(''); setUsarMp(true); }} style={{ background: 'none', border: 'none', color: '#64748b', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>
+            Prefiro pagar com cartão pelo Mercado Pago
+          </button>
+        </>)}
+        <style>{`@keyframes spin{to{transform:rotate(360deg);}}`}</style>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <button onClick={onVoltar} style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, color: '#64748b', fontSize: 13, padding: 0 }}>
@@ -782,7 +870,7 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
             <input style={{ ...inp, flex: 1 }} placeholder="UF" maxLength={2} value={endAsaas.uf}
               onChange={e => setEndAsaas(p => ({ ...p, uf: e.target.value.toUpperCase() }))} />
           </div>
-          {btn('#0D63DB', enviandoAsaas ? 'Gerando...' : 'Continuar pelo Asaas →', pagarViaAsaas, enviandoAsaas,
+          {btn('#0D63DB', enviandoAsaas ? 'Gerando...' : 'Continuar pelo Asaas →', () => pagarViaAsaas(), enviandoAsaas,
             enviandoAsaas ? <Loader2 size={15} style={{ animation: 'spin 1s linear infinite' }} /> : <ArrowRight size={15} />)}
         </div>
       )}

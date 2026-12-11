@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Loader2, Copy, FileText, CheckCircle2 } from 'lucide-react';
 import { apiCall } from '../utils/apiCall';
 import { AZUL, VERDE } from '../utils/marca';
+import { mpDesligado } from '../utils/gatewayPrincipal';
 
 const fmtBRL = v => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -9,7 +10,12 @@ const fmtBRL = v => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFrac
 // documento, nome e endereço completo do pagador para emitir; o valor vem SEMPRE do servidor
 // (api/mp-checkout.js lê `cobrancas_avulsas`), nunca daqui. A baixa é automática quando o boleto
 // compensa (mp-webhook → cobrancas_avulsas 'paga' → gatilho da parcela de cartório).
-export default function BoletoMp({ cobrancaId, email, nomeSugerido = '', valor }) {
+// ASAAS PRIMEIRO (11/12, dono): com a chave do Admin em Asaas, o boleto sai pelo Asaas e o Mercado Pago fica de
+// reserva. `nfPronto` = dados da nota fiscal já completos na cobrança: o servidor (api/asaas.js) usa documento e
+// endereço de lá, e a tela não pede nada — no Asaas. Para a reserva do MP o formulário aparece se faltar dado.
+export default function BoletoMp({ cobrancaId, email, nomeSugerido = '', valor, nfPronto = false }) {
+  const [asaasPrimeiro, setAsaasPrimeiro] = useState(null);
+  useEffect(() => { let vivo = true; mpDesligado().then((v) => { if (vivo) setAsaasPrimeiro(!!v); }); return () => { vivo = false; }; }, []);
   const [doc, setDoc] = useState('');
   const [nome, setNome] = useState(nomeSugerido || '');
   const [end, setEnd] = useState({ cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' });
@@ -35,8 +41,32 @@ export default function BoletoMp({ cobrancaId, email, nomeSugerido = '', valor }
   const pronto = [11, 14].includes(docLimpo.length) && nome.trim().length >= 3
     && end.cep && end.logradouro && end.numero && end.bairro && end.cidade && /^[A-Za-z]{2}$/.test(end.uf);
 
+  const viaAsaas = async () => {
+    const res = await apiCall('/api/asaas', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'criar_cobranca_fallback', proposito: 'cobranca_avulsa', meio: 'boleto', cobranca_id: cobrancaId, email,
+        nome: nome.trim() || email, ...(pronto ? { documento: docLimpo, endereco: end } : { endereco: {} }) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.linkPagamento) {
+      const e = new Error(data?.mensagem || data?.error || 'Não foi possível gerar o boleto agora.');
+      // Erro de REGRA (falta dado, cobrança paga/cancelada, termo): o MP responderia o mesmo — não tenta.
+      e.regra = res.status === 400 || res.status === 404 || res.status === 409;
+      throw e;
+    }
+    return { boletoUrl: data.linkPagamento, linhaDigitavel: data.linhaDigitavel, vencimento: data.vencimento };
+  };
+
   const gerar = async () => {
-    if (!pronto) { setErro('Preencha CPF/CNPJ, nome e o endereço completo de quem paga.'); return; }
+    if (asaasPrimeiro && (nfPronto || pronto)) {
+      setEnviando(true); setErro('');
+      try { setBoleto(await viaAsaas()); setEnviando(false); return; }
+      catch (e) {
+        if (e.regra || !pronto) { setErro(e.message); setEnviando(false); return; }
+        console.warn('[BoletoMp] Asaas não emitiu, tentando Mercado Pago:', e.message);
+      }
+    }
+    if (!pronto) { setErro('Preencha CPF/CNPJ, nome e o endereço completo de quem paga.'); setEnviando(false); return; }
     setEnviando(true); setErro('');
     try {
       const res = await apiCall('/api/mp-checkout', {
@@ -81,6 +111,20 @@ export default function BoletoMp({ cobrancaId, email, nomeSugerido = '', valor }
           <FileText size={16} /> Abrir boleto (PDF)
         </a>
         <div style={{ fontSize: 11.5, color: '#64748b' }}>A compensação leva de 1 a 3 dias úteis. A baixa é automática.</div>
+      </div>
+    );
+  }
+
+  if (asaasPrimeiro === null) return <div style={{ display: 'flex', justifyContent: 'center', padding: 14 }}><Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /></div>;
+  if (asaasPrimeiro && nfPronto) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ fontSize: 12.5, color: '#334155' }}>O boleto sai em nome de quem está nos dados da nota fiscal acima.</div>
+        {erro && <div style={{ fontSize: 12, color: '#991b1b', background: '#fee2e2', borderRadius: 8, padding: '8px 10px' }}>{erro}</div>}
+        <button onClick={gerar} disabled={enviando}
+          style={{ padding: 12, border: 'none', borderRadius: 10, background: AZUL, color: 'white', fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
+          {enviando ? 'Gerando…' : `Gerar boleto de ${fmtBRL(valor)}`}
+        </button>
       </div>
     );
   }

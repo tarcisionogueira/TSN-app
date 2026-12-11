@@ -3,7 +3,7 @@ import { auditLog } from './_audit.js';
 import { alertarErro } from './_error-alert.js';
 import { cpfDoRegistro, hashCpf, encryptCpf, cpfCriptoAtivo, validarCPF, validarDocumento } from './_cpf.js';
 import { podeContratarAssessoria } from './_assessoria.js';
-import { honorarioComTaxa } from '../src/utils/taxaHonorario.js';
+import { honorarioComTaxa, cartaoAsaasComTaxa } from '../src/utils/taxaHonorario.js';
 import { logAtividade } from './_atividade.js';
 import { planoDaAssinaturaAsaas } from './_recorrencia-unica.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
@@ -198,7 +198,7 @@ export default async function handler(req, res) {
     // honorarios_recebimentos/cobrancas_avulsas automaticamente (mesma lógica de
     // api/mp-webhook.js), sem depender de alguém dar baixa manual.
     if (action === 'criar_cobranca_fallback') {
-      const { proposito: propFallback, arrematacao_id, cobranca_id, nome, email, cpf: cpfBody, documento: docBody, endereco, meio: meioBody } = body;
+      const { proposito: propFallback, arrematacao_id, cobranca_id, nome, email, cpf: cpfBody, documento: docBody, endereco, meio: meioBody, parcelas: parcelasBody } = body;
       if (!email) return res.status(400).json({ error: 'email obrigatório' });
       // 18/09, pedido do dono: pagamento exige endereço completo (dados pra emissão de NF),
       // não só CPF. Mesma checagem de completude do Checkout.jsx (enderecoOk).
@@ -208,7 +208,7 @@ export default async function handler(req, res) {
       let nfFallback = null;
       const SB = process.env.VITE_SUPABASE_URL, SVC = process.env.SUPABASE_SERVICE_KEY;
       let saldo, descricao, externalReference, arrematanteId = null, refsIrmas = [];
-      let billingType = 'UNDEFINED', valorCobrado = null, taxaHon = 0;
+      let billingType = 'UNDEFINED', valorCobrado = null, taxaHon = 0, nParcelas = 1;
 
       if (propFallback === 'honorario_exito') {
         if (!arrematacao_id) return res.status(400).json({ error: 'arrematacao_id obrigatório' });
@@ -236,16 +236,24 @@ export default async function handler(req, res) {
         billingType = meio === 'boleto_asaas' ? 'BOLETO' : 'CREDIT_CARD';
         valorCobrado = cob.total;
         taxaHon = cob.taxa;
+        // Cartão PARCELADO pelo Asaas (11/12): a partir de 2× a tarifa da faixa é do cliente (regra de 21/10).
+        if (billingType === 'CREDIT_CARD' && Number(parcelasBody) > 1) {
+          const c = cartaoAsaasComTaxa(saldo, parcelasBody, 1);
+          nParcelas = c.parcelas; valorCobrado = c.total; taxaHon = c.taxa;
+        }
         descricao = `Honorários de êxito — BidPro Brasil (honorário R$ ${saldo.toFixed(2)} + taxa ${meio === 'boleto_asaas' ? 'do boleto' : 'do cartão'} R$ ${cob.taxa.toFixed(2)})`;
-        externalReference = `honorario|${arr.id}|taxa:${cob.taxa.toFixed(2)}`;
-        // As DUAS referências possíveis deste honorário (boleto e cartão), para achar cobrança
-        // pendente de clique anterior — ver "UMA COBRANÇA VÁLIDA" abaixo.
-        refsIrmas = ['boleto_asaas', 'cartao_asaas'].map((m) => `honorario|${arr.id}|taxa:${honorarioComTaxa(saldo, m).taxa.toFixed(2)}`);
+        externalReference = `honorario|${arr.id}|taxa:${taxaHon.toFixed(2)}`;
+        // As referências possíveis deste honorário (boleto, cartão à vista e cada faixa do parcelado), para
+        // achar cobrança pendente de clique anterior — ver "UMA COBRANÇA VÁLIDA" abaixo.
+        refsIrmas = [...new Set([
+          ...['boleto_asaas', 'cartao_asaas'].map((m) => honorarioComTaxa(saldo, m).taxa),
+          ...[2, 7].map((n) => cartaoAsaasComTaxa(saldo, n, 1).taxa),
+        ].map((t) => `honorario|${arr.id}|taxa:${t.toFixed(2)}`))];
         arrematanteId = arr.arrematante_id;
         nfFallback = arr.dados_nf || null;
       } else if (propFallback === 'cobranca_avulsa') {
         if (!cobranca_id) return res.status(400).json({ error: 'cobranca_id obrigatório' });
-        const r = await fetch(`${SB}/rest/v1/cobrancas_avulsas?id=eq.${encodeURIComponent(cobranca_id)}&select=id,descricao,valor,valor_pago_pix,status,termo_texto,termo_aceito_em,dados_nf`, {
+        const r = await fetch(`${SB}/rest/v1/cobrancas_avulsas?id=eq.${encodeURIComponent(cobranca_id)}&select=id,descricao,valor,valor_pago_pix,status,termo_texto,termo_aceito_em,dados_nf,parcelas_sem_juros,parcelas_max`, {
           headers: { apikey: SVC, Authorization: `Bearer ${SVC}` }, signal: AbortSignal.timeout(10000),
         });
         const [cob] = r.ok ? await r.json().catch(() => []) : [];
@@ -260,6 +268,23 @@ export default async function handler(req, res) {
         if (saldo <= 0) return res.status(409).json({ error: 'Esta cobrança já foi coberta.' });
         descricao = String(cob.descricao || 'Cobrança avulsa — BidPro Brasil').slice(0, 250);
         externalReference = `cobranca_avulsa|${cob.id}`;
+        // Meio escolhido na tela (11/12, Asaas principal): boleto à vista ou cartão em até `parcelas_max`;
+        // sem meio = link do Asaas com a escolha lá (comportamento anterior). As parcelas sem juros
+        // negociadas na cobrança ficam com o BidPro; acima delas a tarifa da faixa é do cliente.
+        if (meioBody === 'boleto') billingType = 'BOLETO';
+        else if (meioBody === 'cartao') {
+          billingType = 'CREDIT_CARD';
+          const maxP = Math.min(Number(cob.parcelas_max) || 12, 12);
+          const c = cartaoAsaasComTaxa(saldo, Math.min(Number(parcelasBody) || 1, maxP), Number(cob.parcelas_sem_juros) || 1);
+          nParcelas = c.parcelas; valorCobrado = c.total; taxaHon = c.taxa;
+          if (c.taxa > 0) externalReference = `cobranca_avulsa|${cob.id}|taxa:${c.taxa.toFixed(2)}`;
+        }
+        // Cobrança pendente de clique anterior (outro meio/parcelas) é cancelada antes da nova.
+        // Inclui a referência de CADA faixa de parcelas: trocar 3x por 10x não pode deixar o parcelamento antigo vivo.
+        const maxPI = Math.min(Number(cob.parcelas_max) || 12, 12);
+        const refsParcelas = Array.from({ length: Math.max(0, maxPI - 1) }, (_, i) => cartaoAsaasComTaxa(saldo, i + 2, Number(cob.parcelas_sem_juros) || 1).taxa)
+          .filter((t) => t > 0).map((t) => `cobranca_avulsa|${cob.id}|taxa:${t.toFixed(2)}`);
+        refsIrmas = [...new Set([`cobranca_avulsa|${cob.id}`, externalReference, ...refsParcelas])];
         nfFallback = cob.dados_nf || null;
       } else {
         return res.status(400).json({ error: 'proposito inválido para fallback (honorario_exito ou cobranca_avulsa)' });
@@ -361,8 +386,10 @@ export default async function handler(req, res) {
       if (refsIrmas.length) {
         for (const ref of refsIrmas) {
           const pend = await asaasGet(`/payments?externalReference=${encodeURIComponent(ref)}&status=PENDING&limit=20`);
+          const parcelamentosCancelados = new Set();
           for (const p of pend.data || []) {
             const igual = ref === externalReference && p.customer === customerId && p.billingType === billingType
+              && !p.installment && nParcelas === 1
               && Math.abs(Number(p.value) - Number(valorCobrado ?? saldo)) < 0.01;
             if (igual) {
               let linha = null;
@@ -376,18 +403,23 @@ export default async function handler(req, res) {
                 paymentId: p.id, valor: Number(p.value), honorario: saldo, taxa: taxaHon, billingType, linhaDigitavel: linha, vencimento: p.dueDate || null, reaproveitado: true,
               });
             }
-            await asaasDelete(`/payments/${p.id}`);
-            auditLog({ acao: 'asaas_cobranca_fallback_cancelada', user_id: null, ip, detalhes: { arrematacao_id, paymentId: p.id, motivo: 'substituida' }, sucesso: true });
+            // Parcela de cartão: cancela o PARCELAMENTO inteiro (uma vez), não só a parcela.
+            if (p.installment) {
+              if (parcelamentosCancelados.has(p.installment)) continue;
+              parcelamentosCancelados.add(p.installment);
+              await asaasDelete(`/installments/${p.installment}`);
+            } else await asaasDelete(`/payments/${p.id}`);
+            auditLog({ acao: 'asaas_cobranca_fallback_cancelada', user_id: null, ip, detalhes: { arrematacao_id, cobranca_id, paymentId: p.id, installment: p.installment || undefined, motivo: 'substituida' }, sucesso: true });
           }
         }
       }
       const cobranca = await asaasPost('/payments', {
         customer: customerId,
         billingType,
-        value: valorCobrado ?? saldo,
+        ...(nParcelas > 1 ? { installmentCount: nParcelas, totalValue: valorCobrado ?? saldo } : { value: valorCobrado ?? saldo }),
         // Boleto de honorário vence em 3 dias (a regra de 12 dias é da antecipação do CARTÃO).
         dueDate: billingType === 'BOLETO' ? new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10) : vencimentoAntecipavel(),
-        description: descricao,
+        description: nParcelas > 1 ? `${descricao} (${nParcelas}x no cartão)`.slice(0, 250) : descricao,
         externalReference,
       });
       // Linha digitável do boleto, para a tela oferecer "copiar" além do PDF. Falha aqui não
@@ -400,10 +432,10 @@ export default async function handler(req, res) {
           else console.error('[asaas fallback] linha digitável: HTTP', ld.status);
         } catch (e) { console.error('[asaas fallback] linha digitável:', e?.message || e); }
       }
-      auditLog({ acao: 'asaas_cobranca_fallback', user_id: null, ip, detalhes: { proposito: propFallback, arrematacao_id, cobranca_id, saldo, billingType, taxa: taxaHon, customerId }, sucesso: true });
+      auditLog({ acao: 'asaas_cobranca_fallback', user_id: null, ip, detalhes: { proposito: propFallback, arrematacao_id, cobranca_id, saldo, billingType, parcelas: nParcelas, taxa: taxaHon, customerId }, sucesso: true });
       return res.status(200).json({
         linkPagamento: billingType === 'BOLETO' ? (cobranca.bankSlipUrl || cobranca.invoiceUrl) : (cobranca.invoiceUrl || cobranca.bankSlipUrl),
-        paymentId: cobranca.id, valor: valorCobrado ?? saldo, honorario: saldo, taxa: taxaHon, billingType, linhaDigitavel, vencimento: cobranca.dueDate || null,
+        paymentId: cobranca.id, valor: valorCobrado ?? saldo, honorario: saldo, taxa: taxaHon, billingType, parcelas: nParcelas, linhaDigitavel, vencimento: cobranca.dueDate || null,
       });
     }
 

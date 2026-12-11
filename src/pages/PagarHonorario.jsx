@@ -8,7 +8,8 @@ import PagamentoServico from '../components/PagamentoServico';
 import DadosNotaFiscal from '../components/DadosNotaFiscal';
 import BoletoHonorario from '../components/BoletoHonorario';
 import AssinaturaCanvas from '../components/AssinaturaCanvas';
-import { honorarioComTaxa, TAXA_CARTAO_MP_PCT, gatewayDoBoleto } from '../utils/taxaHonorario';
+import { honorarioComTaxa, TAXA_CARTAO_MP_PCT, gatewayDoBoleto, honorarioSoPorPix } from '../utils/taxaHonorario';
+import PixEstaticoHonorario from '../components/PixEstaticoHonorario';
 import { AZUL, VERDE } from '../utils/marca';
 
 
@@ -271,6 +272,12 @@ export default function PagarHonorario() {
           </div>
         ) : (
           <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 16 }}>
+            {/* ACIMA DO TETO DO BOLETO (11/12, dono): não há boleto para este valor — Pix estático da conta,
+                baixa pela conciliação do extrato. Cartão também sai: nenhum gateway aprova este valor. */}
+            {honorarioSoPorPix(saldoDevido) ? (<>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginBottom: 12 }}>Pagamento por Pix</div>
+              <PixEstaticoHonorario arrematacaoId={arr.id} onGerado={() => registrarAceite('pix_estatico')} />
+            </>) : (<>
             <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginBottom: 12 }}>Como você quer pagar?</div>
             {!meio && (
               <div style={{ display: 'grid', gap: 10 }}>
@@ -328,6 +335,7 @@ export default function PagarHonorario() {
                 />
               </>
             )}
+            </>)}
           </div>
         )}
 

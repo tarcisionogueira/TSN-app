@@ -3,6 +3,7 @@ import { Loader2, Copy, FileText, CheckCircle2 } from 'lucide-react';
 import { apiCall } from '../utils/apiCall';
 import { AZUL, VERDE } from '../utils/marca';
 import { gatewayDoBoleto } from '../utils/taxaHonorario';
+import { mpDesligado } from '../utils/gatewayPrincipal';
 
 const fmtBRL = v => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -66,7 +67,15 @@ export default function BoletoHonorario({ arrematacaoId, email, nome, documento,
     };
     try {
       let data;
-      if (gatewayDoBoleto(saldo ?? previsto?.honorario) === 'mp') {
+      // 11/12 (dono): com a chave do Admin em Asaas, o boleto sai SEMPRE pelo Asaas primeiro (ele emite até R$ 500 mil)
+      // e o Mercado Pago vira a reserva — só até o teto dele, e nunca em erro de regra (falta dado).
+      if (await mpDesligado()) {
+        try { data = await viaAsaas(); } catch (e) {
+          if (/endereco_necessario|cpf_necessario|já foram|não encontrada|não calculados/i.test(e?.message || '') || gatewayDoBoleto(saldo ?? previsto?.honorario) !== 'mp') throw e;
+          console.error('[BoletoHonorario] Asaas não emitiu, tentando Mercado Pago:', e?.message || e);
+          data = await viaMp();
+        }
+      } else if (gatewayDoBoleto(saldo ?? previsto?.honorario) === 'mp') {
         try { data = await viaMp(); } catch (e) {
           if (e.semFallback) throw e;
           console.error('[BoletoHonorario] MP não emitiu, tentando Asaas:', e?.message || e);

@@ -33,7 +33,9 @@ async function asaasGet(path) {
 // `installment` — somam-se todas as parcelas. Disponível = parcelas com status RECEIVED (o Asaas
 // só passa a RECEIVED quando o dinheiro cai na conta; CONFIRMED é cartão aprovado e a receber).
 async function liquidoAsaas(paymentId) {
-  const p = await asaasGet(`/payments/${encodeURIComponent(paymentId)}`);
+  // `inst:<installment>` (11/12): o webhook grava o PARCELAMENTO inteiro como um recebimento só.
+  const instId = String(paymentId).startsWith('inst:') ? String(paymentId).slice(5) : null;
+  const p = instId ? { installment: instId } : await asaasGet(`/payments/${encodeURIComponent(paymentId)}`);
   let lista = [p];
   if (p.installment) {
     const inst = await asaasGet(`/payments?installment=${encodeURIComponent(p.installment)}&limit=100`);

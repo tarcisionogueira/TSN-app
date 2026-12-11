@@ -97,9 +97,30 @@ export default async function handler(req, res) {
   const cl = await sb('rpc/conciliacao_classificar', { method: 'POST', body: JSON.stringify({ p_competencia: null }) });
   const classificados = cl.ok ? await cl.json().catch(() => 0) : 0;
 
+  // HONORÁRIO POR PIX ESTÁTICO (11/12, dono): com o extrato do Inter recém-importado, baixa o pedido que tem UM
+  // crédito Pix com o valor exato. Falha aqui não derruba a conciliação, mas fica no log e no retorno.
+  let pixHonorario = null;
+  try {
+    const ph = await sb('rpc/honorario_pix_conciliar', { method: 'POST', body: '{}' });
+    if (!ph.ok) console.error('[conciliacao-sync] honorario_pix', ph.status, (await ph.text().catch(() => '')).slice(0, 200));
+    else {
+      pixHonorario = await ph.json();
+      for (const b of pixHonorario?.baixados || []) {
+        try {
+          const pr = await sb(`arrematacoes?id=eq.${b.arrematacao_id}&select=honorarios_status`);
+          const [pos] = pr.ok ? await pr.json() : [];
+          if (pos?.honorarios_status === 'pago') {
+            const { enviarReciboHonorario } = await import('./_honorario-recibo.js');
+            await enviarReciboHonorario(b.arrematacao_id);
+          }
+        } catch (e) { console.error('[conciliacao-sync] recibo do honorário', b.arrematacao_id, e?.message); }
+      }
+    }
+  } catch (e) { console.error('[conciliacao-sync] honorario_pix erro', e?.message); }
+
   // Quantos ainda estão sem conta: é o número que diz se a DRE do mês fecha. Aparece no log
   // mesmo quando é zero — silêncio não distingue "nada pendente" de "cron parou".
   const pend = await (await sb('conciliacao_lancamento?conta=eq.9.9&select=id&limit=1000')).json().catch(() => []);
-  console.log('[conciliacao-sync]', JSON.stringify({ lidos: linhas.length, gravados, classificados, midia, taxas, a_classificar: pend.length, avisos: ext.avisos }));
-  res.status(200).json({ ok: true, lidos: linhas.length, gravados, classificados, midia, taxas, a_classificar: pend.length, avisos: ext.avisos });
+  console.log('[conciliacao-sync]', JSON.stringify({ lidos: linhas.length, gravados, classificados, midia, taxas, a_classificar: pend.length, pixHonorario, avisos: ext.avisos }));
+  res.status(200).json({ ok: true, lidos: linhas.length, gravados, classificados, midia, taxas, a_classificar: pend.length, pixHonorario, avisos: ext.avisos });
 }

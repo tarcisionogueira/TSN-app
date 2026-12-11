@@ -25,6 +25,10 @@ export const TAXA_BOLETO_MP = 3.49;
 // Teto do boleto MP via API (30/09: R$ 100.000 emitido, R$ 200.000 recusado com 4037). Comparado com o
 // TOTAL cobrado (honorário + taxa), que é o transaction_amount que o MP valida.
 export const TETO_BOLETO_MP = 100000;
+// Teto do boleto ASAAS (30/09: R$ 500 mil emitido em produção). ACIMA dele não há boleto: o honorário vai por
+// Pix estático da conta (api/honorario-pix.js) e a baixa sai da conciliação do extrato (11/12, dono).
+export const TETO_BOLETO_ASAAS = 500000;
+export const honorarioSoPorPix = (saldo) => Number(saldo) > TETO_BOLETO_ASAAS;
 
 // Qual gateway emite o boleto deste saldo. Uma regra só para a tela e para o servidor.
 export function gatewayDoBoleto(saldo) {
@@ -52,4 +56,23 @@ export function honorarioComTaxa(saldo, meio) {
   else if (meio === 'cartao_asaas') total = paraCima((h + TAXA_CARTAO_ASAAS.fixo) / (1 - TAXA_CARTAO_ASAAS.pct / 100));
   else throw new Error(`meio de pagamento desconhecido: ${meio}`);
   return { honorario: h, taxa: r2(total - h), total };
+}
+
+// CARTÃO PARCELADO PELO ASAAS (11/12, dono: "toda cobrança pelo Asaas, parcelado no cartão").
+// Mesma regra de 21/10: à vista o cliente paga só o valor; de 2× em diante (ou acima das parcelas sem juros
+// negociadas na cobrança) a TARIFA do Asaas daquela faixa é do cliente, somada por cima (gross-up), para o
+// BidPro receber o valor cheio. Faixas da tabela pública do Asaas (as mesmas de gateway_taxas, sem
+// antecipação). Uma conta só para a tela e para o servidor (api/asaas.js, criar_cobranca_fallback).
+export const TAXA_CARTAO_ASAAS_PARCELADO = { ate6: 3.49, ate12: 3.99, fixo: 0.49 };
+export const MAX_PARCELAS_ASAAS = 12;
+export function cartaoAsaasComTaxa(valor, parcelas, semJurosAte = 1) {
+  const base = r2(Number(valor) || 0);
+  const n = Math.min(Math.max(1, Math.floor(Number(parcelas) || 1)), MAX_PARCELAS_ASAAS);
+  if (!(base > 0)) return { base: 0, parcelas: n, taxa: 0, total: 0, parcela: 0 };
+  let total = base;
+  if (n > Math.max(1, Number(semJurosAte) || 1)) {
+    const pct = n <= 6 ? TAXA_CARTAO_ASAAS_PARCELADO.ate6 : TAXA_CARTAO_ASAAS_PARCELADO.ate12;
+    total = paraCima((base + TAXA_CARTAO_ASAAS_PARCELADO.fixo) / (1 - pct / 100));
+  }
+  return { base, parcelas: n, taxa: r2(total - base), total, parcela: r2(total / n) };
 }

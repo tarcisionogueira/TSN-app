@@ -228,7 +228,27 @@ export default async function handler(req, res) {
   // cliente — a baixa registra só o honorário, líquido da taxa).
   const mHonorario = extRef.match(/^honorario\|([^|]+)(?:\|taxa:(\d+(?:\.\d{1,2})?))?$/);
   const taxaHonorario = mHonorario?.[2] ? Number(mHonorario[2]) : 0;
-  const mCobrancaAvulsa = extRef.match(/^cobranca_avulsa\|(.+)$/);
+  // `cobranca_avulsa|<id>` ou, desde 11/12, `cobranca_avulsa|<id>|taxa:<valor>` (cartão parcelado com a taxa
+  // do Asaas repassada ao cliente: a baixa registra só o valor da cobrança).
+  const mCobrancaAvulsa = extRef.match(/^cobranca_avulsa\|([^|]+)(?:\|taxa:(\d+(?:\.\d{1,2})?))?$/);
+  const taxaAvulsa = mCobrancaAvulsa?.[2] ? Number(mCobrancaAvulsa[2]) : 0;
+  // CARTÃO PARCELADO (11/12): no Asaas cada parcela é um pagamento próprio, todas com a mesma
+  // externalReference, e no cartão as N chegam confirmadas juntas. Honorário e cobrança avulsa tratam o
+  // PARCELAMENTO como UM pagamento: id `inst:<installment>` (idempotente pela UNIQUE de
+  // gateway_payment_id) e valor = total do parcelamento. A 1ª parcela dá a baixa; as outras são duplicadas.
+  // Não conseguir ler o parcelamento LANÇA (o catch devolve 5xx e o Asaas reenvia), nunca baixa parcial.
+  const unidadeServico = async () => {
+    if (!pagReal.installment) return { id: String(pagReal.id), valor };
+    const r = await fetch(`${ASAAS_URL}/installments/${encodeURIComponent(pagReal.installment)}`, {
+      headers: { access_token: ASAAS_API_KEY }, signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) throw new Error(`parcelamento ${pagReal.installment}: HTTP ${r.status}`);
+    const inst = await r.json();
+    const total = Number(inst?.value) || 0;
+    if (!(total > 0)) throw new Error(`parcelamento ${pagReal.installment}: sem valor total`);
+    return { id: `inst:${pagReal.installment}`, valor: total };
+  };
+  const idServico = pagReal.installment ? `inst:${pagReal.installment}` : String(pagReal.id);
 
   try {
     if (tipo === 'PAYMENT_CONFIRMED' || tipo === 'PAYMENT_RECEIVED') {
@@ -260,6 +280,7 @@ export default async function handler(req, res) {
       }
       if (mHonorario) {
         const arrId = mHonorario[1];
+        const un = await unidadeServico();
         const arrRes = await fetch(`${SB_URL}/rest/v1/arrematacoes?id=eq.${arrId}&select=id,honorarios_valor,honorarios_status`, {
           headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}` },
         });
@@ -274,13 +295,13 @@ export default async function handler(req, res) {
         if (!arr) return res.status(200).json({ ok: true, ignorado: 'honorario_arrematacao_nao_encontrada' });
         if (['pago', 'distribuido'].includes(arr.honorarios_status)) {
           // 19/10: se ESTE pagamento não é uma das partes já gravadas, é dinheiro a mais (2º boleto/link).
-          const jaR = await fetch(`${SB_URL}/rest/v1/honorarios_recebimentos?gateway_payment_id=eq.${pagReal.id}&select=id&limit=1`, { headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}` } });
+          const jaR = await fetch(`${SB_URL}/rest/v1/honorarios_recebimentos?gateway_payment_id=eq.${encodeURIComponent(un.id)}&select=id&limit=1`, { headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}` } });
           if (!jaR.ok) throw new Error(`honorário: leitura do recebimento falhou (${jaR.status})`);
           const [jaParte] = await jaR.json();
-          if (!jaParte) await registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: pagReal.id, referencia: `arrematacao:${arrId}`, valor, esperado: 0, motivo: 'ja_quitado' });
+          if (!jaParte) await registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: un.id, referencia: `arrematacao:${arrId}`, valor: un.valor, esperado: 0, motivo: 'ja_quitado' });
           return res.status(200).json({ ok: true, ignorado: 'honorario_ja_pago', conferencia: !jaParte });
         }
-        const jaRes = await fetch(`${SB_URL}/rest/v1/honorarios_recebimentos?gateway_payment_id=eq.${pagReal.id}&select=id&limit=1`, {
+        const jaRes = await fetch(`${SB_URL}/rest/v1/honorarios_recebimentos?gateway_payment_id=eq.${encodeURIComponent(un.id)}&select=id&limit=1`, {
           headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}` },
         });
         const [ja] = jaRes.ok ? await jaRes.json() : [];
@@ -293,10 +314,10 @@ export default async function handler(req, res) {
         const jaRecebido = confirmados.reduce((s, x) => s + Number(x.valor || 0), 0);
         const total = Number(arr.honorarios_valor) || 0;
         const esperado = Math.max(0, Math.round((total - jaRecebido) * 100) / 100);
-        const valorHon = Math.round((valor - taxaHonorario) * 100) / 100; // o que é HONORÁRIO (sem a taxa repassada)
+        const valorHon = Math.round((un.valor - taxaHonorario) * 100) / 100; // o que é HONORÁRIO (sem a taxa repassada)
         if (esperado <= 0 || valorHon <= 0 || valorHon > esperado + Math.max(1, esperado * 0.01)) {
-          console.error('[asaas-webhook] honorario valor incompatível', { arrId, valor, taxaHonorario, valorHon, esperado, total, jaRecebido });
-          await registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: pagReal.id, referencia: `arrematacao:${arrId}`, valor: valorHon, esperado, motivo: esperado <= 0 ? 'ja_quitado' : 'valor_acima_do_saldo' });
+          console.error('[asaas-webhook] honorario valor incompatível', { arrId, valor: un.valor, taxaHonorario, valorHon, esperado, total, jaRecebido });
+          await registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: un.id, referencia: `arrematacao:${arrId}`, valor: valorHon, esperado, motivo: esperado <= 0 ? 'ja_quitado' : 'valor_acima_do_saldo' });
           return res.status(200).json({ ok: true, ignorado: 'honorario_valor_incompativel', conferencia: true });
         }
         const metodoReal = pagReal.billingType === 'PIX' ? 'pix_asaas' : pagReal.billingType === 'BOLETO' ? 'boleto_asaas' : 'cartao_asaas';
@@ -307,9 +328,11 @@ export default async function handler(req, res) {
             arrematacao_id: arrId, metodo: metodoReal, valor: valorHon, status: 'confirmado',
             justificativa: `Pago via ${pagReal.billingType || 'Asaas'} pelo link de honorários (Asaas)`
               + (taxaHonorario > 0 ? ` — taxa de R$ ${taxaHonorario.toFixed(2)} paga pelo cliente, fora do honorário` : ''),
-            gateway_payment_id: String(pagReal.id),
+            gateway_payment_id: un.id,
           }),
         });
+        // Parcela irmã chegando junto: a UNIQUE de gateway_payment_id recusa a 2ª gravação → é duplicata, não falha.
+        if (!insRes.ok && insRes.status === 409 && pagReal.installment) return res.status(200).json({ ok: true, duplicado: 'honorario_parcelamento' });
         if (!insRes.ok) {
           await removerEventoProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo });
           return res.status(502).json({ error: 'honorario_insert_falhou' });
@@ -328,6 +351,8 @@ export default async function handler(req, res) {
       }
       if (mCobrancaAvulsa) {
         const cobId = mCobrancaAvulsa[1];
+        const un = await unidadeServico();
+        const valorCob = Math.round((un.valor - taxaAvulsa) * 100) / 100; // sem a taxa repassada
         const cobRes = await fetch(`${SB_URL}/rest/v1/cobrancas_avulsas?id=eq.${cobId}&select=id,valor,valor_pago_pix,status,gateway_payment_id`, {
           headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}` },
         });
@@ -339,34 +364,35 @@ export default async function handler(req, res) {
         const [cob] = await cobRes.json();
         if (!cob) return res.status(200).json({ ok: true, ignorado: 'cobranca_avulsa_nao_encontrada' });
         if (cob.status !== 'aberta') {
-          const outro = String(cob.gateway_payment_id || '') !== String(pagReal.id); // 19/10: ver mp-webhook
-          if (outro) await registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: pagReal.id, referencia: `cobranca:${cobId}`, valor, esperado: 0, motivo: 'ja_quitado' });
+          const outro = String(cob.gateway_payment_id || '') !== un.id; // 19/10: ver mp-webhook
+          if (outro) await registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: un.id, referencia: `cobranca:${cobId}`, valor: valorCob, esperado: 0, motivo: 'ja_quitado' });
           return res.status(200).json({ ok: true, ignorado: 'cobranca_avulsa_ja_paga', conferencia: outro });
         }
-        if (String(cob.gateway_payment_id || '') === String(pagReal.id)) {
+        if (String(cob.gateway_payment_id || '') === un.id) {
           return res.status(200).json({ ok: true, duplicado: 'cobranca_avulsa_mesmo_payment' });
         }
         const total = Number(cob.valor) || 0;
         const jaPagoPix = Number(cob.valor_pago_pix) || 0;
         const esperado = Math.max(0, Math.round((total - jaPagoPix) * 100) / 100);
-        if (esperado <= 0 || valor <= 0 || valor > esperado + Math.max(1, esperado * 0.01)) {
-          console.error('[asaas-webhook] cobranca_avulsa valor incompatível', { cobId, valor, esperado, total, jaPagoPix });
-          await registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: pagReal.id, referencia: `cobranca:${cobId}`, valor, esperado, motivo: esperado <= 0 ? 'ja_quitado' : 'valor_acima_do_saldo' });
+        if (esperado <= 0 || valorCob <= 0 || valorCob > esperado + Math.max(1, esperado * 0.01)) {
+          console.error('[asaas-webhook] cobranca_avulsa valor incompatível', { cobId, valor: valorCob, taxaAvulsa, esperado, total, jaPagoPix });
+          await registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: un.id, referencia: `cobranca:${cobId}`, valor: valorCob, esperado, motivo: esperado <= 0 ? 'ja_quitado' : 'valor_acima_do_saldo' });
           return res.status(200).json({ ok: true, ignorado: 'cobranca_avulsa_valor_incompativel', conferencia: true });
         }
-        const completou = valor >= esperado - Math.max(1, esperado * 0.01);
+        const completou = valorCob >= esperado - Math.max(1, esperado * 0.01);
         const patchRes = await fetch(`${SB_URL}/rest/v1/cobrancas_avulsas?id=eq.${cobId}`, {
           method: 'PATCH',
           headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
           body: JSON.stringify(completou
-            ? { status: 'paga', pago_em: new Date().toISOString(), gateway_payment_id: String(pagReal.id), valor_pago_pix: pagReal.billingType === 'PIX' ? jaPagoPix + valor : jaPagoPix }
-            : { valor_pago_pix: jaPagoPix + valor, gateway_payment_id: String(pagReal.id) }),
+            ? { status: 'paga', pago_em: new Date().toISOString(), gateway_payment_id: un.id, valor_pago_pix: pagReal.billingType === 'PIX' ? jaPagoPix + valorCob : jaPagoPix }
+            : { valor_pago_pix: jaPagoPix + valorCob, gateway_payment_id: un.id }),
         });
+        if (!patchRes.ok && patchRes.status === 409 && pagReal.installment) return res.status(200).json({ ok: true, duplicado: 'cobranca_avulsa_parcelamento' });
         if (!patchRes.ok) {
           await removerEventoProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo });
           return res.status(502).json({ error: 'cobranca_avulsa_patch_falhou' });
         }
-        return res.status(200).json({ ok: true, cobranca_avulsa: { id: cobId, pago: completou, saldo_restante: completou ? 0 : Math.max(0, esperado - valor) } });
+        return res.status(200).json({ ok: true, cobranca_avulsa: { id: cobId, pago: completou, saldo_restante: completou ? 0 : Math.max(0, esperado - valorCob) } });
       }
       const result = await processarConfirmado(contexto);
       // RECORRÊNCIA ÚNICA (04/10, pendência 123): pagamento de ASSINATURA confirmado e plano ativo →
@@ -456,11 +482,11 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, produto_estorno: result });
       }
       if (mHonorario) {
-        const r = await reverterHonorarioEstornado(mHonorario[1], 'chargeback', String(pagReal.id));
+        const r = await reverterHonorarioEstornado(mHonorario[1], 'chargeback', idServico);
         return res.status(200).json({ ok: true, honorario_estorno: r });
       }
       if (mCobrancaAvulsa) {
-        const r = await reverterCobrancaAvulsaEstornada(mCobrancaAvulsa[1], 'chargeback', String(pagReal.id));
+        const r = await reverterCobrancaAvulsaEstornada(mCobrancaAvulsa[1], 'chargeback', idServico);
         return res.status(200).json({ ok: true, cobranca_estorno: r });
       }
       const result = await processarChargeback({
@@ -489,12 +515,12 @@ export default async function handler(req, res) {
       }
       if (mHonorario) {
         if (parcial) return res.status(200).json({ ok: true, ignorado: 'honorario_reembolso_parcial' });
-        const r = await reverterHonorarioEstornado(mHonorario[1], 'reembolso', String(pagReal.id));
+        const r = await reverterHonorarioEstornado(mHonorario[1], 'reembolso', idServico);
         return res.status(200).json({ ok: true, honorario_estorno: r });
       }
       if (mCobrancaAvulsa) {
         if (parcial) return res.status(200).json({ ok: true, ignorado: 'cobranca_avulsa_reembolso_parcial' });
-        const r = await reverterCobrancaAvulsaEstornada(mCobrancaAvulsa[1], 'reembolso', String(pagReal.id));
+        const r = await reverterCobrancaAvulsaEstornada(mCobrancaAvulsa[1], 'reembolso', idServico);
         return res.status(200).json({ ok: true, cobranca_estorno: r });
       }
       const result = await processarReembolso({ ...contexto, suspender: !parcial });
