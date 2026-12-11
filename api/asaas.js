@@ -564,40 +564,50 @@ export default async function handler(req, res) {
         for (const inst of parcelamentos) await asaasDelete(`/installments/${inst}`);
       }
 
-      // SPLIT para o parceiro direto (05/12, regra comissao.split_asaas_direto): quem decide é o banco
-      // (carteira validada pela equipe + teto do mês). Sem decisão do líquido padrão = sem split.
-      let split = null, splitInfo = null;
+      // SPLIT (05/12 indicação direta; 11/12 coprodução acima do mínimo do mês). Quem decide é o banco:
+      // carteira validada + teto do mês (indicação) e acumulado do mês × mínimo (coprodução).
+      // Base = min(líquido pela tarifa PADRÃO do Asaas, preço) — a mesma conta que o webhook grava em
+      // valor_liquido e o banco usa no lançamento. Valor FIXO: % do Asaas incidiria sobre o líquido REAL.
+      // Não conseguir decidir = sem split: a comissão cai no saldo e sai no dia 10. Nunca bloqueia a venda.
+      let splitInfo = null, coprodInfo = null, baseSplit = null;
+      const rpcSvc = (fn, args) => fetch(`${SB}/rest/v1/rpc/${fn}`, {
+        method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(args),
+      });
       if (meio) {
-        const sr = await fetch(`${SB}/rest/v1/rpc/split_para_compra`, {
-          method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ p_compra_id: ini.compra_id }),
-        });
-        // Não conseguir decidir = sem split: a comissão cai no saldo e sai no dia 10. Nunca bloqueia a venda.
+        const bruto = meio === 'cartao' ? Number(totalCartao) : Number(ini.valor);
+        const lr = await rpcSvc('liquido_padrao_asaas', { p_bruto: bruto, p_meio: meio, p_parcelas: meio === 'cartao' ? parcelas : 1 });
+        const liq = lr.ok ? Number(await lr.json().catch(() => NaN)) : NaN;
+        if (!(liq > 0)) console.error('[asaas produto] liquido_padrao_asaas falhou, vendendo sem split:', lr.status);
+        else baseSplit = Math.round(Math.min(liq, Number(ini.valor)) * 100) / 100;
+      }
+      if (baseSplit) {
+        const sr = await rpcSvc('split_para_compra', { p_compra_id: ini.compra_id });
         splitInfo = sr.ok ? await sr.json().catch(() => null) : null;
         if (!sr.ok) console.error('[asaas produto] split_para_compra HTTP', sr.status);
-        if (splitInfo?.ok && splitInfo.wallet_id) {
-          // Valor FIXO nos dois meios (05/12): base = min(líquido pela tarifa PADRÃO do Asaas, preço) — a
-          // mesma conta que o webhook grava em valor_liquido e o banco usa no lançamento. % do Asaas
-          // incidiria sobre o líquido REAL, que sobe com o bônus de afiliado (desconto de tarifa da empresa).
-          const bruto = meio === 'cartao' ? Number(totalCartao) : Number(ini.valor);
-          const lr = await fetch(`${SB}/rest/v1/rpc/liquido_padrao_asaas`, {
-            method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ p_bruto: bruto, p_meio: meio, p_parcelas: meio === 'cartao' ? parcelas : 1 }),
-          });
-          const liq = lr.ok ? Number(await lr.json().catch(() => NaN)) : NaN;
-          if (!(liq > 0)) {
-            console.error('[asaas produto] liquido_padrao_asaas falhou, vendendo sem split:', lr.status);
-          } else {
-            const valorSplit = Math.round(Math.min(liq, Number(ini.valor)) * Number(splitInfo.pct)) / 100;
-            split = [{ walletId: splitInfo.wallet_id, ...(meio === 'cartao' && parcelas > 1 ? { totalFixedValue: valorSplit } : { fixedValue: valorSplit }) }];
-          }
-        }
+        const cr = await rpcSvc('coproducao_split_previsto', { p_compra_id: ini.compra_id, p_base: baseSplit });
+        coprodInfo = cr.ok ? await cr.json().catch(() => null) : null;
+        if (!cr.ok) console.error('[asaas produto] coproducao_split_previsto HTTP', cr.status);
       }
-      // A compra registra se ESTA cobrança saiu com split (o webhook lança a comissão como repassada).
-      const marcarSplit = async (comSplit) => {
+      const parcelado = meio === 'cartao' && parcelas > 1;
+      const itemSplit = (walletId, valor) => ({ walletId, ...(parcelado ? { totalFixedValue: valor } : { fixedValue: valor }) });
+      const valorIndicacao = splitInfo?.ok && splitInfo.wallet_id ? Math.round(baseSplit * Number(splitInfo.pct)) / 100 : 0;
+      const valorCoprod = coprodInfo?.ok && coprodInfo.wallet_id ? Math.round(Number(coprodInfo.valor) * 100) / 100 : 0;
+      // Cada parte do split é independente: se o Asaas recusar a carteira de uma, as outras seguem.
+      let partes = [
+        ...(valorIndicacao > 0 ? [{ tipo: 'indicacao', item: itemSplit(splitInfo.wallet_id, valorIndicacao) }] : []),
+        ...(valorCoprod > 0 ? [{ tipo: 'coprod', item: itemSplit(coprodInfo.wallet_id, valorCoprod) }] : []),
+      ];
+      // A compra registra o que ESTA cobrança levou por split (o webhook lança cada comissão como repassada).
+      const marcarSplit = async () => {
+        const ind = partes.some(x => x.tipo === 'indicacao');
+        const cop = partes.find(x => x.tipo === 'coprod');
         const r = await fetch(`${SB}/rest/v1/compras_produtos?id=eq.${encodeURIComponent(ini.compra_id)}&status=eq.pendente`, {
           method: 'PATCH', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
-          body: JSON.stringify({ split_wallet_id: comSplit ? splitInfo.wallet_id : null, split_pct: comSplit ? Number(splitInfo.pct) : null }),
+          body: JSON.stringify({
+            split_wallet_id: ind ? splitInfo.wallet_id : null, split_pct: ind ? Number(splitInfo.pct) : null,
+            split_coprod_valor: cop ? valorCoprod : null,
+          }),
         });
         const linhas = r.ok ? await r.json().catch(() => []) : [];
         if (!r.ok || !linhas.length) throw new Error(`marcar_split_${r.status}`);
@@ -608,7 +618,7 @@ export default async function handler(req, res) {
         ? {
             customer: customerId, billingType: 'BOLETO', value: Number(ini.valor),
             dueDate: new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10),   // boleto à vista: 3 dias
-            description: descricao, externalReference: ini.compra_id, ...(comSplit ? { split } : {}),
+            description: descricao, externalReference: ini.compra_id, ...(comSplit ? { split: partes.map(x => x.item) } : {}),
           }
         : meio === 'cartao'
           ? {
@@ -616,25 +626,27 @@ export default async function handler(req, res) {
               ...(parcelas > 1 ? { installmentCount: parcelas, totalValue: totalCartao } : { value: totalCartao }),
               dueDate: vencimentoAntecipavel(),
               description: `${descricao} (${parcelas}x no cartão)`.slice(0, 120), externalReference: ini.compra_id,
-              ...(comSplit ? { split } : {}),
+              ...(comSplit ? { split: partes.map(x => x.item) } : {}),
             }
           : {
               customer: customerId, billingType: 'UNDEFINED', value: Number(ini.valor),
               dueDate: vencimentoAntecipavel(), description: descricao, externalReference: ini.compra_id,
             };
       // Marca ANTES de criar (o pagamento pode compensar antes de qualquer passo seguinte).
-      await marcarSplit(!!split);
+      await marcarSplit();
       let cobranca;
-      try {
-        cobranca = await asaasPost('/payments', corpoCobranca(!!split));
-      } catch (e) {
-        if (!split) throw e;
-        // Carteira recusada pelo Asaas (inválida/inativa): vende sem split; a comissão vai para o saldo.
-        console.error('[asaas produto] cobrança com split recusada, refazendo sem split:', e?.message || e);
-        auditLog({ acao: 'split_recusado', user_id: authUser.id, ip, detalhes: { compra_id: ini.compra_id, parceiro_id: splitInfo?.parceiro_id, erro: String(e?.message || e).slice(0, 200) }, sucesso: false });
-        split = null;
-        await marcarSplit(false);
-        cobranca = await asaasPost('/payments', corpoCobranca(false));
+      // Carteira recusada pelo Asaas (inválida/inativa): tira uma parte por vez e tenta de novo; o que
+      // saiu do split vai para o saldo do parceiro na confirmação. Por último, vende sem split nenhum.
+      for (;;) {
+        try { cobranca = await asaasPost('/payments', corpoCobranca(partes.length > 0)); break; }
+        catch (e) {
+          if (!partes.length) throw e;
+          const tirada = partes[partes.length - 1];
+          console.error(`[asaas produto] cobrança com split recusada, refazendo sem a parte ${tirada.tipo}:`, e?.message || e);
+          auditLog({ acao: 'split_recusado', user_id: authUser.id, ip, detalhes: { compra_id: ini.compra_id, parte: tirada.tipo, parceiro_id: tirada.tipo === 'coprod' ? coprodInfo?.beneficiario_id : splitInfo?.parceiro_id, erro: String(e?.message || e).slice(0, 200) }, sucesso: false });
+          partes = partes.slice(0, -1);
+          await marcarSplit();
+        }
       }
 
       // Linha digitável: falha aqui não desfaz o boleto (o PDF já tem a linha), só some o atalho de copiar.
@@ -643,7 +655,7 @@ export default async function handler(req, res) {
         try { linhaDigitavel = (await asaasGet(`/payments/${cobranca.id}/identificationField`))?.identificationField || null; }
         catch (e) { console.error('[asaas produto] linha digitável:', e?.message || e); }
       }
-      auditLog({ acao: 'compra_produto_iniciada', user_id: authUser.id, ip, detalhes: { produto_tipo, produto_id, compra_id: ini.compra_id, customerId, meio, parcelas: meio === 'cartao' ? parcelas : undefined, split: !!split, split_motivo: splitInfo?.ok ? undefined : splitInfo?.motivo }, sucesso: true });
+      auditLog({ acao: 'compra_produto_iniciada', user_id: authUser.id, ip, detalhes: { produto_tipo, produto_id, compra_id: ini.compra_id, customerId, meio, parcelas: meio === 'cartao' ? parcelas : undefined, split: partes.map(x => x.tipo), split_motivo: splitInfo?.ok ? undefined : splitInfo?.motivo, coprod_motivo: coprodInfo?.ok ? undefined : coprodInfo?.motivo }, sucesso: true });
       return res.status(200).json({
         linkPagamento: meio === 'boleto' ? (cobranca.bankSlipUrl || cobranca.invoiceUrl) : (cobranca.invoiceUrl || cobranca.bankSlipUrl),
         paymentId: cobranca.id, compra_id: ini.compra_id, valor: ini.valor, meio,
