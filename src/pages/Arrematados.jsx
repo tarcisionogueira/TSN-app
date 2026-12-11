@@ -2,9 +2,12 @@ import React from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Home, Search, Plus, Building2, FileText, DollarSign, X, Trash2, UploadCloud, ArrowUpCircle, ArrowDownCircle, ExternalLink, Loader2, ChevronLeft, TrendingUp, Paperclip, User, Target, Landmark } from 'lucide-react';
 import { supabase } from '../utils/supabase';
+import { apiCall } from '../utils/apiCall';
 import { useAuth } from '../contexts/AuthContext';
 import { useAnalises } from '../contexts/AnalisesContext';
 import ServicosCartorio from '../components/ServicosCartorio';
+import RegistroChecklist from '../components/RegistroChecklist';
+import MatriculaLeitura from '../components/MatriculaLeitura';
 import { useIsMobile } from '../utils/useIsMobile';
 import FotoImovel from '../components/FotoImovel';
 import AndamentoProcessoCaso from '../components/AndamentoProcessoCaso';
@@ -41,6 +44,8 @@ const DOC_TIPOS = [
   ['comprovante_pagamento', 'Comprovante de pagamento (outros)'],
   ['contrato_banco', 'Contrato do banco (financiado)'],
   ['escritura', 'Escritura / lavratura'],
+  // 10/12 (dono): o cartório exige o ITBI pago para registrar — entra na lista da aba Registro.
+  ['itbi', 'Guia do ITBI paga'],
   ['matricula_registrada', 'Matrícula registrada'],
   ['edital', 'Edital'],
   ['matricula', 'Matrícula'],
@@ -315,6 +320,15 @@ function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permit
       if (j.url) window.open(j.url, '_blank', 'noopener'); else alert(j.error || 'Não foi possível abrir o documento.');
     } catch { alert('Não foi possível abrir o documento.'); }
   };
+  // Documento PESSOAL do cliente (lista da aba Registro) — mesmo caminho do DocsPessoaisPainel.
+  const abrirDocPessoal = async (d) => {
+    try {
+      const r = await apiCall('/api/doc-pessoal?action=abrir', { method: 'POST', body: JSON.stringify({ doc_id: d.id }) });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); alert(e.error || `Não foi possível abrir o documento (erro ${r.status}).`); return; }
+      const j = await r.json().catch(() => ({}));
+      if (j.url) window.open(j.url, '_blank', 'noopener'); else alert(j.error || 'Não foi possível abrir o documento.');
+    } catch (e) { console.error('[Arrematados] abrir doc pessoal:', e?.message || e); alert('Não foi possível abrir o documento.'); }
+  };
   const delDoc = async (d) => {
     if (!confirm(`Remover "${d.nome}"? Use quando o anexo não tiver a ver com esta arrematação.`)) return;
     // `.select()` para saber o que REALMENTE saiu (10/08). RLS que filtra linhas NÃO é erro:
@@ -487,7 +501,18 @@ function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permit
           )}
 
           {aba === 'registro' && (
-            <ServicosCartorio arrematadoId={arr.id} ehEquipe={ehEquipe} ehAdmin={ehEquipe && !soLeitura} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {/* 10/12 (dono): a aba Registro seleciona os documentos que vão ao cartório digital
+                  (ONR) e mostra se a matrícula está atualizada. Só a equipe vê; o cliente segue
+                  vendo o andamento e as cobranças do serviço de cartório. */}
+              {ehEquipe && (
+                <>
+                  {ehUuid(imovelId) && <MatriculaLeitura imovelId={imovelId} arrematadoId={arr.id} onMudou={carregarDocs} />}
+                  <RegistroChecklist docs={docs} uid={arr.user_id} onAbrirDoc={abrirDoc} onAbrirDocPessoal={abrirDocPessoal} />
+                </>
+              )}
+              <ServicosCartorio arrematadoId={arr.id} ehEquipe={ehEquipe} ehAdmin={ehEquipe && !soLeitura} />
+            </div>
           )}
 
           {aba === 'documentos' && (

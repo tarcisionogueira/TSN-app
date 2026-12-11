@@ -6,6 +6,12 @@
       ],
       "maxDuration": 120
     },
+    "api/onr-matricula.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 120
+    },
     "api/onr-health.js": {
       "regions": [
         "gru1"

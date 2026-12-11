@@ -25,6 +25,7 @@ import { lerComRenovacao } from '../lib/sessao-expirada';
 import { lerCotas, bloqueado } from '../utils/cotaAnalise';
 import { assinarAnexos, chaveDocCanonica, ANEXO_COM_ARQUIVO } from '../utils/docUrl';
 import TabelaAmortizacao from '../components/TabelaAmortizacao';
+import MatriculaLeitura from '../components/MatriculaLeitura';
 import { gerarPDF } from '../components/RelatorioPDF';
 import { gerarLaudoPDF } from '../components/LaudoPDF';
 import { gerarDocumentalPDF, rotuloExecutado } from '../components/DocumentalPDF';
@@ -3667,6 +3668,11 @@ export default function Analise() {
       {['top2','assessorado','clube','analista','advogado','admin'].includes(role) && (
         <Section id="sec-matricula" step="1B" title="Matrícula do Imóvel" icon={ClipboardList} color="#7c3aed" open={openSec.matricula ?? false} onToggle={()=>toggleSec('matricula')} badge="Incluso no Investidor Pro">
           <div style={{ display:'flex', flexDirection:'column', gap:12, paddingTop:14 }}>
+            {/* 10/12 (dono): matrícula de leitura ANTES de arrematar — idade da que temos e pedido da
+                atualizada pela ONR, para o jurídico. Só equipe; pedir é só admin (gasta créditos). */}
+            {['admin','analista','advogado','consultor'].includes(role) && /^[0-9a-f-]{36}$/i.test(String(imovelInicial?.id || '')) && (
+              <MatriculaLeitura imovelId={imovelInicial.id} />
+            )}
             <div style={{ background:'#ede9fe', border:'1px solid #c4b5fd', borderRadius:10, padding:'10px 14px', fontSize:12, color:'#6d28d9' }}>
               <strong>Investidor Pro:</strong> Cole a matrícula do imóvel junto com o edital. Os dois documentos são extraídos juntos em uma única análise, identificando ônus, usufrutos, hipotecas, alienações e histórico de proprietários.
             </div>
