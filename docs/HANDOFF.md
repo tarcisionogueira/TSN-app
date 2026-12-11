@@ -42118,3 +42118,9 @@ resolvido. Pedido de **liberação em produção** enviado em 11/12 pelo BidPro 
 `01a264e2-4973-71fc-95a9-24a7f18d5c0a`): URL de produção, ID/chave e etapas pendentes. Pendência **#621** (aguardando,
 revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e uma Visualização real.
 **Não verificado:** extração de CNS num documental real; pedido de matrícula concluído (nenhum ainda, nem no HML3).
+
+## 11/12 — Dossiê do cliente no Atendimento
+
+- Botão **Dossiê** no cabeçalho do chamado abre um painel com tudo o que se sabe da pessoa: perfil do investidor, o que a IA do WhatsApp levantou, inscrições nas LPs (homio_leads, por e-mail ou telefone, com as respostas do payload), atividade no app e **o que falta saber** (lista do que perguntar na abordagem).
+- Fonte única: RPC `dossie_do_chamado(p_chamado)` (migração 20261212j), só equipe; fora dela devolve null.
+- Pesquisa da página de obrigado da LP (sucesso.homio.com.br): as respostas ainda NÃO chegam ao banco. Quando a Homio enviar a pesquisa para `/api/homio-lead?campanha=<nome>` (mesmo segredo), o payload inteiro já aparece no dossiê como "Respostas".

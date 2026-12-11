@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, BarChart3 } from 'lucide-react';
+import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, BarChart3, ClipboardList } from 'lucide-react';
+import DossieCliente from '../components/DossieCliente';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { apiCall } from '../utils/apiCall';
@@ -155,6 +156,7 @@ export default function Atendimento() {
   const [perfilWa, setPerfilWa] = useState(null);
   // 11/12 (dono): cada versão do perfil que a IA levantou (wa_perfil_historico, nunca apaga).
   const [perfilWaHist, setPerfilWaHist] = useState([]);
+  const [dossieAberto, setDossieAberto] = useState(false);
   const [texto, setTexto] = useState('');
   const [atalho, setAtalho] = useState(null); // aba de atalhos aberta na conversa: 'links' | 'modelos' | null
   const [novaConversa, setNovaConversa] = useState(false);
@@ -223,6 +225,7 @@ export default function Atendimento() {
     setChamadoAtivo(c);
     setPerfilWa(null);
     setPerfilWaHist([]);
+    setDossieAberto(false);
     setAtalho(null);
     const { data } = await supabase.from('chamados_mensagens').select('*')
       .eq('chamado_id', c.id).order('criado_em', { ascending: true });
@@ -714,6 +717,11 @@ export default function Atendimento() {
                   <span style={{ fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 20, background: s?.bg, color: s?.cor }}>{s?.label}</span>
                 );
               })()}
+              <button type="button" onClick={() => setDossieAberto(true)} title="Tudo o que se sabe do cliente: perfil, WhatsApp, inscrições nas LPs e atividade"
+                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', background: 'white', color: '#0D63DB', border: '1px solid #0D63DB', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                <ClipboardList size={14} /> Dossiê
+              </button>
+              {dossieAberto && <DossieCliente chamadoId={chamadoAtivo.id} onClose={() => setDossieAberto(false)} />}
               {['aberto', 'aguardando_atendente'].includes(chamadoAtivo.status) && (
                 <button onClick={assumirChamado}
                   style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
