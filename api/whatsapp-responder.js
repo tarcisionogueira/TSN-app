@@ -37,7 +37,7 @@ import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
-import { consultarAcervo, textoAcervoParaIa, eventosVigentes, linkBusca, lotesParaCliente, blocoLotes } from './_wa-acervo.js';
+import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes } from './_wa-acervo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA } from './_wa-parcelas.js';
@@ -255,7 +255,31 @@ async function montarContexto(tel, conv, pendentes = []) {
   const falasPessoa = hist.filter((m) => m.autor === 'pessoa').length;
   const pediu = pediuOferta(pendentes.map((m) => m.texto));
   const estagio = estagioConversa({ perfil: baseDossie, falasPessoa, pediu });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}`, mensagens, estagio };
+  const grupo = await grupoVigente(sb);
+  const textoGrupo = grupo ? `\n\n## GRUPO DO LANÇAMENTO "${grupo.titulo}": ${momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo }).texto}` : '';
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoGrupo}`, mensagens, estagio, grupo };
+}
+
+// MOMENTO DO CONVITE AO GRUPO (11/12, dono: "convidar todo mundo que interagir… ver o momento certo… mas também precisamos
+// das informações do dossiê do lead capitalizadas"). O código decide QUANDO; a IA só escolhe a frase:
+//  - antes, o dossiê mínimo: objetivo, aprender × já arrematar, cidade e capital (é o que a equipe usa na abordagem);
+//  - exceção: a menos de 24 h da palestra, quem já está conversando (2+ falas) é convidado mesmo com o dossiê incompleto;
+//  - convite uma vez só (wa_conversas.grupo_convidado_em); pedir o grupo de novo reenvia.
+const vazioDossie = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
+export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo }, agora = Date.now()) {
+  if (conv?.grupo_convidado_em) return { pronto: false, texto: 'esta pessoa JÁ foi convidada. Não convide de novo; só se ela pedir o link outra vez, use [[GRUPO]].' };
+  const ia = perfil.perfil_ia || {};
+  const falta = [
+    vazioDossie(perfil.perfil_investidor) && 'o objetivo (renda, revenda, morar)',
+    !ia.caminho && 'se quer aprender primeiro ou já arrematar',
+    vazioDossie(perfil.cidades_interesse) && 'a cidade onde quer comprar',
+    vazioDossie(perfil.faixa_capital) && vazioDossie(perfil.capital_disponivel) && 'quanto tem para investir',
+  ].filter(Boolean);
+  const horas = grupo?.data ? (Date.parse(grupo.data) - agora) / 3600000 : null;
+  const vespera = horas != null && horas > 0 && horas <= 24;
+  if (!falta.length) return { pronto: true, texto: 'o dossiê mínimo está completo: PODE convidar agora, quando encaixar na conversa (de preferência nesta resposta).' };
+  if (vespera && falasPessoa >= 2) return { pronto: true, texto: `a palestra é em menos de 24 h: CONVIDE agora, mesmo faltando ${falta.join(', ')}; continue perguntando depois.` };
+  return { pronto: false, texto: `AINDA NÃO convide. Antes descubra, uma pergunta por mensagem e como conversa: ${falta.join('; ')}. Exceção: se ela pedir o grupo, convide na hora.` };
 }
 
 // ESTÁGIO DA CONVERSA (10/12, dono: "procurar saber mais da pessoa… conversa amigável e direcional, sem bate-pronto").
@@ -347,7 +371,7 @@ async function atender(tel, pendentes) {
   // Respondeu a uma mensagem ATIVA: a fila para de insistir (sem lembrete) e o funil conta.
   await sb('PATCH', `wa_disparos?telefone=eq.${encodeURIComponent(tel)}&status=eq.enviado`, { status: 'respondido' }, 'return=minimal').catch(() => {});
 
-  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio } = await montarContexto(tel, conv, pendentes);
+  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo } = await montarContexto(tel, conv, pendentes);
   // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
   // próxima parcela, da guia e dos documentos, cobra o comprovante e não vende.
   const arremates = perfil ? await arrematesAtendidos({ userId: perfil.id }).catch((e) => { console.warn('[wa-resp] arremates não lidos (segue sem):', e?.message || e); return []; }) : [];
@@ -453,6 +477,11 @@ async function atender(tel, pendentes) {
   const pediuGuia = arremates.length && /\[\[GUIA\]\]/.test(out.resposta);
   out.resposta = limparSaidaWa(out.resposta);
   if (lotesCliente.length) out.resposta = `${out.resposta}\n\n${blocoLotes(lotesCliente)}`;
+  // GRUPO DO LANÇAMENTO (11/12): a IA marcou [[GRUPO]] → o link do lançamento vai colado aqui, depois da limpeza de links
+  // (o filtro só deixa passar domínio nosso). Uma vez por pessoa, salvo se ela pedir de novo.
+  const convidaGrupo = Boolean(out.grupo && grupo
+    && (!conv?.grupo_convidado_em || pendentes.some((m) => /\bgrupo\b/i.test(String(m.texto || '')))));
+  if (convidaGrupo) out.resposta = `${out.resposta}\n\n${grupo.link}`;
   if (retomou) out.resposta = `${AVISO_RETOMADA}\n\n${out.resposta}`;
   let wamid;
   try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
@@ -467,6 +496,10 @@ async function atender(tel, pendentes) {
     catch (e) { console.warn('[wa-resp] [[GUIA]] não entregue:', e?.message || e); }
   }
   if (out.oferta) await registrarOferta(tel, conv, out.oferta);
+  if (convidaGrupo) {
+    await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { grupo_convidado_em: new Date().toISOString() }, 'return=minimal')
+      .catch((e) => console.warn('[wa-resp] convite ao grupo não registrado (pode repetir):', e?.message || e));
+  }
   // CONTA GRATUITA (11/12): a pessoa disse sim e deu nome + e-mail → cria pela porta da Homio e conta o resultado real.
   if (out.conta) {
     const rc = await criarContaPeloWhatsapp(tel, out.conta);

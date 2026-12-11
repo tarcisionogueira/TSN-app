@@ -7,7 +7,10 @@ import { supabase } from '../utils/supabase';
 // lançamento ativo, a IA não fala de lançamento — nunca inventa escassez.
 // Grava a lista inteira num `upsert` com `.select()`: sem a prova, RLS que não deixa gravar
 // pareceria sucesso.
-const vazio = () => ({ titulo: '', data: '', oferta: '', fecha_em: '', link: '', ativo: true });
+const vazio = () => ({ titulo: '', data: '', oferta: '', fecha_em: '', link: '', grupo: '', ativo: true });
+// 11/12: grupo do WhatsApp do lançamento. A IA convida quem conversa depois de levantar o dossiê mínimo (api/whatsapp-responder.js,
+// momentoDoGrupo); o link é colado pelo código. Mesmo formato que api/_wa-acervo.js aceita (RE_LINK_GRUPO).
+const GRUPO_OK = /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/;
 // datetime-local (sem fuso) ⇄ ISO. O navegador do dono está em Brasília: o valor digitado é hora local.
 const paraCampo = (iso) => { if (!iso) return ''; const d = new Date(iso); if (Number.isNaN(d.getTime())) return ''; const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 const paraIso = (v) => (v ? new Date(v).toISOString() : '');
@@ -38,6 +41,8 @@ export default function LancamentosWa() {
     const limpa = nova.filter((l) => String(l.titulo || '').trim()).map((l) => ({ ...l, titulo: l.titulo.trim() }));
     const linkRuim = limpa.find((l) => l.link && !LINK_OK.test(l.link));
     if (linkRuim) { setErro(`O link de "${linkRuim.titulo}" precisa ser do bidprobrasil.com.br ou do lucreantesdearrematar.com.br — a IA apaga link de outro domínio da resposta.`); return; }
+    const grupoRuim = limpa.find((l) => l.grupo && !GRUPO_OK.test(l.grupo));
+    if (grupoRuim) { setErro(`O grupo de "${grupoRuim.titulo}" precisa ser um convite do WhatsApp (https://chat.whatsapp.com/…).`); return; }
     setSalvando(true); setErro('');
     const { data, error } = await supabase.from('app_config')
       .upsert({ key: 'wa_lancamentos', value: JSON.stringify(limpa) }, { onConflict: 'key' }).select('key');
@@ -89,6 +94,7 @@ export default function LancamentosWa() {
                   <div style={{ gridColumn: '1 / -1' }}><span style={rot}>Condição especial (o que a IA pode prometer — só o que é verdade)</span><input style={input} value={l.oferta || ''} onChange={(e) => mudar(i, 'oferta', e.target.value)} placeholder="Ex.: 30% de desconto no Investidor Pro anual para quem entrar na aula" /></div>
                   <div><span style={rot}>A condição vale até (Brasília)</span><input type="datetime-local" style={input} value={paraCampo(l.fecha_em)} onChange={(e) => mudar(i, 'fecha_em', paraIso(e.target.value))} /></div>
                   <div><span style={rot}>Link de inscrição (bidprobrasil.com.br)</span><input style={input} value={l.link || ''} onChange={(e) => mudar(i, 'link', e.target.value.trim())} placeholder="https://bidprobrasil.com.br/aula/…" /></div>
+                  <div style={{ gridColumn: '1 / -1' }}><span style={rot}>Grupo do WhatsApp do lançamento (a IA convida quem conversa, depois de saber objetivo, caminho, cidade e capital)</span><input style={input} value={l.grupo || ''} onChange={(e) => mudar(i, 'grupo', e.target.value.trim())} placeholder="https://chat.whatsapp.com/…" /></div>
                 </div>
               </div>
             );

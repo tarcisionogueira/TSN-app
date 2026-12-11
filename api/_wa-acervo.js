@@ -110,6 +110,24 @@ export function proximaSemanal(dia, hora, agora = new Date()) {
 const quandoBr = (d) => new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 /** Texto dos eventos vigentes para a IA, ou '' quando não há nenhum (e aí ela não fala de evento). */
+/** Lançamento que a IA ainda pode citar: ativo, com título, condição não vencida e (sem condição) que não passou. */
+export function lancamentoVigente(l, agora = new Date()) {
+  if (!l?.titulo || l.ativo === false) return false;
+  const fecha = l.fecha_em ? new Date(l.fecha_em) : null;
+  const data = l.data ? new Date(l.data) : null;
+  if (fecha && fecha <= agora) return false;
+  if (!fecha && data && data <= agora) return false;
+  return true;
+}
+
+// GRUPO DO LANÇAMENTO (11/12, dono): link de convite do WhatsApp cadastrado no lançamento. Só o formato de convite
+// (chat.whatsapp.com/<código>) — o link é colado pelo CÓDIGO embaixo da resposta, nunca escrito pela IA.
+export const RE_LINK_GRUPO = /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/;
+export function grupoDosLancamentos(lancamentos = [], agora = new Date()) {
+  const l = lancamentos.find((x) => lancamentoVigente(x, agora) && RE_LINK_GRUPO.test(String(x.grupo || '').trim()));
+  return l ? { titulo: String(l.titulo).slice(0, 140), link: String(l.grupo).trim(), data: l.data || null } : null;
+}
+
 export function textoEventosParaIa({ eventos = [], lancamentos = [] } = {}, agora = new Date()) {
   const linhas = [];
   for (const e of eventos) {
@@ -123,11 +141,9 @@ export function textoEventosParaIa({ eventos = [], lancamentos = [] } = {}, agor
     // Cadastrados na tela Admin › Lançamentos (10/12): `data` = quando acontece (ISO), `quando` = texto livre
     // opcional, `ativo: false` = rascunho (a IA não vê). Sai da lista quando a condição vence ou, sem
     // condição, quando o lançamento já passou.
-    if (!l?.titulo || l.ativo === false) continue;
+    if (!lancamentoVigente(l, agora)) continue;
     const fecha = l.fecha_em ? new Date(l.fecha_em) : null;
     const data = l.data ? new Date(l.data) : null;
-    if (fecha && fecha <= agora) continue;
-    if (!fecha && data && data <= agora) continue;
     const quando = data && !Number.isNaN(data.getTime()) ? `${quandoBr(data)} (horário de Brasília)` : l.quando ? String(l.quando).slice(0, 80) : '';
     // 11/12: a LP das palestras (lucreantesdearrematar.com.br) é nossa e é o destino do lançamento.
     const link = /^https:\/\/(www\.)?(bidprobrasil|lucreantesdearrematar)\.com\.br\//.test(l.link || '') ? ` Link: ${l.link}` : '';
@@ -146,12 +162,19 @@ export async function eventosVigentes(sb) {
     ]);
     let lancamentos = [];
     try { const v = cfg?.[0]?.value; lancamentos = Array.isArray(v) ? v : v ? JSON.parse(v) : []; } catch (e) { console.warn('[wa-acervo] wa_lancamentos não é JSON válido:', e?.message || e); }
-    _ev = { em: Date.now(), texto: textoEventosParaIa({ eventos: eventos || [], lancamentos: Array.isArray(lancamentos) ? lancamentos : [] }) };
+    const lista = Array.isArray(lancamentos) ? lancamentos : [];
+    _ev = { em: Date.now(), texto: textoEventosParaIa({ eventos: eventos || [], lancamentos: lista }), grupo: grupoDosLancamentos(lista) };
     return _ev.texto;
   } catch (e) {
     console.warn('[wa-acervo] eventos ilegíveis (IA segue sem falar de evento):', e?.message || e);
     return '';
   }
+}
+
+/** Grupo do lançamento vigente ({ titulo, link, data }) ou null. Mesmo cache de 10 min dos eventos. */
+export async function grupoVigente(sb) {
+  await eventosVigentes(sb);
+  return _ev?.grupo || null;
 }
 
 /**
