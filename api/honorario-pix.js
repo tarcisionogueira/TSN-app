@@ -77,7 +77,9 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true, valor: saldo,
       copia_e_cola: pixEstatico({ chave: cfg.chave, nome: cfg.nome, cidade: cfg.cidade, valor: saldo, txid: pedido.txid }),
-      favorecido: cfg.nome, banco: cfg.banco || 'Banco Inter', chave: cfg.chave,
+      // `favorecido` = como a tela apresenta a conta; `nome` = o curto (até 25) que vai DENTRO do QR.
+      favorecido: cfg.favorecido || cfg.nome, banco: cfg.banco || 'Banco Inter',
+      chave: /^\d{14}$/.test(cfg.chave) ? String(cfg.chave).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') + ' (CNPJ)' : cfg.chave,
     });
   } catch (e) {
     console.error('[honorario-pix] falhou:', e?.message || e);
