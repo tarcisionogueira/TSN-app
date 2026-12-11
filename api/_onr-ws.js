@@ -275,6 +275,10 @@ export const VIA_RUA = 26;
 export async function enviarTituloDigital(p, opcoes) {
   // 10/12: o .asmx desreferencia os campos de texto sem checar nulo — campo OMITIDO derruba o servidor com
   // NullReferenceException (HTTP 500). Todo texto vai, nem que vazio; os números já são obrigatórios.
+  // 11/12: DataTitulo VAZIA passa da validação da ONR e quebra ao gravar (OverflowException em Convert.ToInt16,
+  // salvacontrato) — isolado na homologação campo a campo; com a data, protocolo AC003616791 aceito. Recusa aqui,
+  // com o motivo, em vez de mandar um pedido que vira HTTP 500 do lado deles.
+  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(String(p.dataTitulo || ''))) throw new ErroOnr('DataTitulo obrigatória no formato dd/mm/aaaa (vazia derruba o servidor da ONR)', { metodo: 'InsertPedidoTituloDigitalAC_v4_Base64' });
   const so = (v) => (v == null ? '' : String(v).replace(/\D/g, ''));
   const t = (v) => (v == null ? '' : String(v));
   const campos = {

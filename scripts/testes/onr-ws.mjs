@@ -1,5 +1,5 @@
 // Cliente do WS oficial da ONR (22/11): hash, envelope SOAP, leitura da resposta e erro dentro do 200.
-import { hashOnr, envelope, deXml, lista, statusOnr, configOnr, faltaOnr, paraXml } from '../../api/_onr-ws.js';
+import { hashOnr, envelope, deXml, lista, statusOnr, configOnr, faltaOnr, paraXml, enviarTituloDigital } from '../../api/_onr-ws.js';
 import crypto from 'node:crypto';
 
 let ok = 0, falhou = 0;
@@ -32,6 +32,9 @@ t('cartórios: lista de objetos', lista(cart.Cartorios, 'Cartorio_WSResp').map((
 const cfg = configOnr({ ONR_WS_ID: '3985', ONR_WS_CHAVE: 'k', ONR_WS_EMAIL: 'e', ONR_WS_CPF: '042.000.000-00' });
 t('config: CPF só dígitos, homologação por padrão', cfg.cpf === '04200000000' && cfg.base === 'https://hml3-ws.onr.org.br' && cfg.id === 3985);
 t('config: aponta o que falta', faltaOnr(configOnr({})).join() === 'ONR_WS_ID,ONR_WS_CHAVE,ONR_WS_EMAIL,ONR_WS_CPF');
+
+// 11/12: DataTitulo vazia derruba a ONR (Overflow Int16) — recusa antes da rede.
+t('e-Protocolo: sem DataTitulo recusa antes de chamar a ONR', await enviarTituloDigital({ cns: '005355', idTipoServico: 2 }).then(() => false, (e) => /DataTitulo/.test(e.message)));
 
 console.log(`\n${falhou ? '✗' : '✓'} ${ok}/${ok + falhou} asserções`);
 if (falhou) process.exit(1);

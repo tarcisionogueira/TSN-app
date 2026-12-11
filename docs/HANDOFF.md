@@ -41912,3 +41912,22 @@ existia em `_onr-ws.js` sem nenhuma tela chamando.
 **Próximo:** (1) admin testar "Pedir matrícula atualizada" num imóvel na homologação; (2) ligar o botão Protocolar quando
 o e-Protocolo de teste passar; (3) ler `Boletos` do GetPedidoAC_v4 para a cobrança das custas; (4) Admin → "Registro
 avulso" reaproveitando checklist + matrícula (substituir o OnrRegistro manual).
+
+## 11/12 — e-Protocolo de teste ACEITO na homologação (ONR): a causa do OverflowException era a DataTitulo vazia
+
+**Sintoma (10/12):** com todos os campos preenchidos, `InsertPedidoTituloDigitalAC_v4_Base64` passava da validação e caía com
+HTTP 500 `System.OverflowException ... Convert.ToInt16(Int32)` em `ApresentacaoContratoSVC.salvacontrato` (linha 1319).
+Sem um campo, a ONR recusava com validação (26 Telefone, 28 CEP, 32 Numero).
+
+**Como foi isolado:** `POST /api/onr-ws {acao:'eprotocolo_isolar'}` (21d5d9a1) troca um campo por vez e para no primeiro
+aceito. O WSDL público mostra só `IDTipoServico` e `IDVia` como int; o resto é texto convertido do lado deles.
+Rodado em 11/12 no 1º RI de Feira de Santana (CNS 005355), com apresentante de teste: `base` → Overflow,
+`livro_folha_1` → Overflow, `data_titulo_hoje` → **aceito: IDPedido 3616791, protocolo AC003616791**.
+Telefone, CEP e Número não eram o problema.
+
+**Correção na raiz:** `enviarTituloDigital` (api/_onr-ws.js) recusa sem `dataTitulo` no formato dd/mm/aaaa, com o motivo, antes
+de chamar a ONR. O protocolo de teste manda a data de hoje. Teste: `scripts/testes/onr-ws.mjs` (14/14).
+
+**Próximo:** (1) a tela/fluxo real do Protocolar precisa pedir a DATA DO TÍTULO (data do auto/carta de arrematação), nunca
+inventar a de hoje; (2) acompanhar o pedido 3616791 com `pedido_eprotocolo` (status, prenotação, exigências) e usar
+`Boletos`/`VLTotal` do GetPedidoAC_v4 para as custas; (3) o chamado CS0968100 não precisa mais do request/response do Overflow.

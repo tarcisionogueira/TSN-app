@@ -117,6 +117,7 @@ export default async function handler(req, res) {
         if (!/^\d{4,10}$/.test(String(cns || ''))) return res.status(400).json({ error: 'cns obrigatório (só números)' });
         const r = await enviarTituloDigital({
           cns, idTipoServico: 2, // Registro/Averbação - Instrumento Particular
+          dataTitulo: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10).split('-').reverse().join('/'), // vazia = Overflow na ONR (11/12)
           apresentante: { nome: 'NOGUEIRA EMPREENDIMENTOS LTDA', cpfCnpj: '02311492000161', cidade: 'Feira de Santana', uf: 'BA', email: cfg.email, idVia: VIA_RUA, ...apresentante },
           requerente: { nome: apresentante.requerenteNome || 'NOGUEIRA EMPREENDIMENTOS LTDA', email: cfg.email, cpf: cfg.cpf },
           anexos: [{ nome: 'teste-homologacao-bidpro.pdf', base64: pdfTeste().toString('base64') }],
