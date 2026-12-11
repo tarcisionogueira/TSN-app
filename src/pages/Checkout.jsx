@@ -27,6 +27,7 @@ import EnderecoAutocomplete from '../components/EnderecoAutocomplete';
 import { ESTADOS_UF } from '../data/cidades';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
 import { useCaptcha } from '../hooks/useCaptcha.jsx'; // #234: login/cadastro fora do Login.jsx sem captchaToken eram recusados
+import { mpDesligado } from '../utils/gatewayPrincipal';
 
 const ckInp = { padding: '9px 11px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13, color: '#111', background: 'white', outline: 'none', boxSizing: 'border-box' };
 
@@ -1013,6 +1014,15 @@ export default function Checkout() {
     setErro('');
     setOfertandoFallback(false);
     try {
+      await criarAsaas();
+    } catch (err) {
+      setErro(err.message);
+    }
+    setLoading(false);
+  };
+
+  // Cria a cobrança no Asaas e LANÇA em falha (quem chama decide entre mostrar o erro e tentar o MP).
+  const criarAsaas = async () => {
       const res = await apiCall('/api/asaas', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1035,10 +1045,6 @@ export default function Checkout() {
         supabase.from('perfis').update({ asaas_id: data.customerId }).eq('id', user.id)
           .then(({ error: eAsaas }) => { if (eAsaas) console.error('[checkout] asaas_id não gravado:', eAsaas.message); });
       }
-    } catch (err) {
-      setErro(err.message);
-    }
-    setLoading(false);
   };
 
   const gerarLink = async () => {
@@ -1051,11 +1057,16 @@ export default function Checkout() {
     // A recorrência antiga agora é cancelada pelos WEBHOOKS, só depois da nova confirmada, nos dois
     // gateways — api/_recorrencia-unica.js.
 
-    // Verifica se MP está ativo (admin pode desligar manualmente no painel)
-    const { data: cfgRows } = await supabase.from('config_financeira').select('gateway,ativo');
-    const mpDesligadoManualmente = cfgRows?.find(r => r.gateway === 'mp')?.ativo === false;
+    // ORDEM DOS GATEWAYS (11/12, dono): com a chave do Admin em Asaas, o Asaas é o PRINCIPAL e o
+    // Mercado Pago vira a RESERVA (não é desligado: há cobranças e fluxo vivos lá). Link
+    // promocional de plano recorrente continua no MP, onde o preço promocional existe.
+    const asaasPrimeiro = (await mpDesligado()) && !(promoCode && ['top2', 'veiculos', 'combo'].includes(planoApiKey));
+    if (asaasPrimeiro) {
+      try { await criarAsaas(); setLoading(false); return; }
+      catch (asaasErr) { console.warn('[checkout] Asaas falhou, tentando Mercado Pago:', asaasErr.message); }
+    }
 
-    if (!mpDesligadoManualmente) {
+    {
       // ── Tenta Mercado Pago primeiro ───────────────────────────────────
       try {
         const planoRecorrente = ['clube', 'top2', 'top2_anual', 'veiculos', 'veiculos_anual', 'combo', 'combo_anual'].includes(planoApiKey);
@@ -1087,6 +1098,13 @@ export default function Checkout() {
         // webhook que confirmar por último cancela o outro (api/_recorrencia-unica.js, 04/10).
         console.warn('[checkout] MP falhou, tentando Asaas:', mpErr.message);
       }
+    }
+
+    // Asaas já foi tentado e falhou, e o MP também: não há terceira opção.
+    if (asaasPrimeiro) {
+      setErro('Não foi possível gerar o pagamento agora. Tente de novo em alguns minutos.');
+      setLoading(false);
+      return;
     }
 
     // Link promocional de plano recorrente: o preço promocional só existe no Mercado Pago — o Asaas cobraria o cheio.

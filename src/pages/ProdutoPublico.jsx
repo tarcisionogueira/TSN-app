@@ -163,31 +163,55 @@ export default function ProdutoPublico({ tipo }) {
       const comMeio = parcelasCartao > 0;
       if (comMeio) payload.meio = meio;
 
-      // 1) Mercado Pago (Checkout Pro hospedado) — só se a chave do Admin não o desligou (11/12).
-      const pularMp = comMeio || await mpDesligado();
-      if (!pularMp) try {
-        const r = await apiCall('/api/mp', { method: 'POST', body: JSON.stringify({ action: 'criar_preferencia_produto', ...payload }) });
-        const j = await r.json().catch(() => ({}));
-        if (r.ok && !j?.error) {
-          if (j.ja_tem) jaTem = true;
-          else link = j.initPoint || j.sandboxPoint || null;
-        }
-      } catch { /* cai no Asaas */ }
-
-      // 2) Asaas (fallback ou gateway único)
-      if (!jaTem && !link) {
+      // ORDEM DOS GATEWAYS (11/12, dono): com a chave do Admin em Asaas, o Asaas é o PRINCIPAL (boleto
+      // à vista, cartão parcelado, split das comissões) e o Mercado Pago a RESERVA — ele não é desligado.
+      // Produto com escolha de meio também vai primeiro ao Asaas (o preço do cartão e o boleto da nossa
+      // tela só existem lá); se o Asaas falhar por motivo técnico, o MP cobra o preço à vista.
+      const tentarMp = async () => {
+        try {
+          const r = await apiCall('/api/mp', { method: 'POST', body: JSON.stringify({ action: 'criar_preferencia_produto', ...payload, meio: undefined }) });
+          const j = await r.json().catch(() => ({}));
+          if (r.ok && !j?.error) {
+            if (j.ja_tem) jaTem = true;
+            else link = j.initPoint || j.sandboxPoint || null;
+          } else console.warn('[produto] Mercado Pago recusou:', j?.error || r.status);
+        } catch (e) { console.warn('[produto] Mercado Pago indisponível:', e?.message || e); }
+      };
+      // Devolve true quando terminou aqui (boleto mostrado na tela). Erro de REGRA lança com
+      // `regra = true`: não adianta tentar o outro gateway, a resposta seria a mesma.
+      const tentarAsaas = async () => {
         const r = await apiCall('/api/asaas', { method: 'POST', body: JSON.stringify({ action: 'criar_cobranca_avulsa', ...payload }) });
         const j = await r.json().catch(() => ({}));
-        if (!r.ok || j?.error) throw new Error(
-          j?.error === 'gratuito' ? 'Este produto é gratuito para você.'
-          : j?.error === 'plano_ja_superior' ? 'Esta oferta não está disponível para quem já é Assessoria ou Leilão Club: o treinamento já faz parte do seu plano.'
-          : j?.error === 'cpf_necessario' ? 'Para gerar o boleto, informe seu CPF nos dados da nota fiscal acima e clique de novo.'
-          : (j?.error || 'Falha ao iniciar a compra')
-        );
-        if (j.ja_tem) jaTem = true;
-        else link = j.linkPagamento || null;
+        if (!r.ok || j?.error) {
+          const regra = ['gratuito', 'plano_ja_superior', 'cpf_necessario'].includes(j?.error);
+          const e = new Error(
+            j?.error === 'gratuito' ? 'Este produto é gratuito para você.'
+            : j?.error === 'plano_ja_superior' ? 'Esta oferta não está disponível para quem já é Assessoria ou Leilão Club: o treinamento já faz parte do seu plano.'
+            : j?.error === 'cpf_necessario' ? 'Para gerar o boleto, informe seu CPF nos dados da nota fiscal acima e clique de novo.'
+            : (j?.error || 'Falha ao iniciar a compra')
+          );
+          e.regra = regra;
+          throw e;
+        }
+        if (j.ja_tem) { jaTem = true; return false; }
+        link = j.linkPagamento || null;
         // Boleto à vista: fica NESTA tela (linha digitável + PDF), sem abrir aba nova.
-        if (link && j.meio === 'boleto') { setBoleto({ linha: j.linhaDigitavel || null, url: link, vencimento: j.vencimento || null }); link = null; jaTem = false; setAguardando(true); registrarAceite(); return; }
+        if (link && j.meio === 'boleto') { setBoleto({ linha: j.linhaDigitavel || null, url: link, vencimento: j.vencimento || null }); link = null; setAguardando(true); registrarAceite(); return true; }
+        return false;
+      };
+
+      const asaasPrimeiro = comMeio || await mpDesligado();
+      if (asaasPrimeiro) {
+        try { if (await tentarAsaas()) return; }
+        catch (e) {
+          if (e.regra) throw e;
+          console.warn('[produto] Asaas falhou, tentando Mercado Pago:', e?.message || e);
+          await tentarMp();
+          if (!jaTem && !link) throw e;
+        }
+      } else {
+        await tentarMp();
+        if (!jaTem && !link && await tentarAsaas()) return;
       }
 
       if (jaTem) { setComprouAvulso(true); return; }

@@ -8200,15 +8200,16 @@ function FinanceiroTab() {
       <div style={S2.card}>
         <div style={{ fontWeight: 800, fontSize: 15, color: '#111', marginBottom: 16 }}>Gateway de pagamento ativo</div>
         <div style={{ fontSize: 13, color: '#64748b', marginBottom: 14, lineHeight: 1.6 }}>
-          <strong>Mercado Pago (principal)</strong> — saldo rende CDI, saque toda sexta-feira para a equipe.<br/>
-          <strong>Asaas (backup)</strong> — ativado automaticamente se MP estiver indisponível, ou manualmente aqui.
+          Escolha qual gateway é tentado <strong>primeiro</strong> em planos e produtos; o outro fica de <strong>reserva</strong> e entra sozinho se o primeiro falhar.<br/>
+          <strong>Asaas</strong> — boleto à vista, cartão parcelado e split das comissões direto na conta dos parceiros.<br/>
+          <strong>Mercado Pago</strong> — saldo rende CDI; cobranças e assinaturas já existentes continuam lá.
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <button style={S2.gwBtn(gateway === 'mp')} onClick={() => salvarGateway('mp')}>
-            {gateway === 'mp' ? '✓ ' : ''}Mercado Pago (principal)
+            {gateway === 'mp' ? '✓ ' : ''}Mercado Pago primeiro
           </button>
           <button style={S2.gwBtn(gateway === 'asaas')} onClick={() => salvarGateway('asaas')}>
-            {gateway === 'asaas' ? '✓ ' : ''}Asaas (backup)
+            {gateway === 'asaas' ? '✓ ' : ''}Asaas primeiro
           </button>
           {gwSaving && <span style={{ fontSize: 13, color: '#94a3b8' }}>Salvando…</span>}
           {gwSaved  && <span style={{ fontSize: 13, color: '#059669', fontWeight: 700 }}>✓ Salvo</span>}
