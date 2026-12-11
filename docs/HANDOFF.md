@@ -41931,3 +41931,24 @@ de chamar a ONR. O protocolo de teste manda a data de hoje. Teste: `scripts/test
 **Próximo:** (1) a tela/fluxo real do Protocolar precisa pedir a DATA DO TÍTULO (data do auto/carta de arrematação), nunca
 inventar a de hoje; (2) acompanhar o pedido 3616791 com `pedido_eprotocolo` (status, prenotação, exigências) e usar
 `Boletos`/`VLTotal` do GetPedidoAC_v4 para as custas; (3) o chamado CS0968100 não precisa mais do request/response do Overflow.
+
+## 11/12 — Cartório pela ONR: as 4 operações de leilão na tela (visualização, inteiro teor, registro, averbação)
+
+Foco do dono: só o que envolve leilão, simples e rápido pelo sistema.
+- **Matrícula (bloco "Matrícula atualizada", aba Registro e Análise):** escolha entre **visualização** (VisualizarMatricula_v2,
+  link na hora, 24 h) e **certidão de inteiro teor** (RegistrarSolicitacaoMatricula_v5 em `certidoes.asmx`, envelope
+  `<Request>`, não `<oRequest>`; cartórios do TipoServico 1). "Verificar" (VerificarRespostaSolicitacao_v4) traz o PDF
+  para o acervo como a Matrícula com data de hoje e passa a anterior para "outro". Coluna `onr_matriculas_leitura.modalidade`.
+  ⚠️ A finalidade LGPD (`IdTipoFinalidade`) tem os números **inferidos** (1–5 na ordem do manual, que não os imprime);
+  padrão 2 (investigação jurídica do imóvel). Se a ONR recusar a finalidade, é aqui.
+- **Registro e averbação (botão "Registro / averbação pela ONR"):** o mesmo e-Protocolo, muda o código (manual 3.6.56):
+  1 escritura pública (livro e folha obrigatórios) · 2 instrumento particular · 4 contrato do banco · 5 carta de
+  arrematação/ordem judicial · 6 cancelamento de garantia · 7 requerimento de averbação · 14 cancelamento de
+  indisponibilidade. A tela sugere pelo título marcado. Rota `/api/onr-protocolo` (gru1), grava em `onr_protocolos`
+  (`id_pedido`, `cns`, `id_tipo_servico`, `data_titulo`), "Acompanhar" = GetPedidoAC_v4.
+  Nota: o manual diz DataTitulo `aaaa-mm-dd` e "só para escritura"; o teste aceito em homologação usou `dd/mm/aaaa`
+  com o tipo 2. Se um tipo novo recusar a data, testar o outro formato.
+- **"Buscando…" travado (11/12):** não era a lista de cartórios: era o LOGIN da ONR (homologação) estourando 55 s sem
+  token livre. A busca agora é por UF (EstadosListar → IDEstado) e a tela explica a demora em vez de girar calada.
+- **Acervo dos arremates do dono:** 18 docs no Carmo Paranaíba, 7 no Parque Panorama e 18 no Damha Y17, importados do
+  Drive (G:) e de Downloads com âncoras criadas. Script de import ficou no scratchpad (não versionado).

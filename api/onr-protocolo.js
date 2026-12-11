@@ -101,8 +101,12 @@ export default async function handler(req, res) {
       const m = String(b.data_titulo || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
       if (!m) return res.status(400).json({ error: 'Informe a data do título (auto, carta ou escritura)' });
       if (new Date(`${b.data_titulo}T12:00:00-03:00`) > new Date()) return res.status(400).json({ error: 'A data do título não pode ser futura' });
+      // Operações de leilão (manual ONR 3.6.56): 1 escritura pública · 2 instrumento particular · 4 com força de escritura
+      // (contrato do banco) · 5 ordem judicial (carta de arrematação) · 6 cancelamento de garantia · 7 requerimento de
+      // averbação · 14 cancelamento de indisponibilidade. Registro e averbação são o mesmo envio.
       const idTipo = Number(b.id_tipo_servico);
-      if (!Number.isInteger(idTipo) || idTipo <= 0) return res.status(400).json({ error: 'Tipo de serviço da ONR inválido' });
+      if (![1, 2, 4, 5, 6, 7, 14].includes(idTipo)) return res.status(400).json({ error: 'Operação inválida (registro ou averbação)' });
+      if (idTipo === 1 && (!String(b.livro || '').trim() || !String(b.folha || '').trim())) return res.status(400).json({ error: 'Escritura pública: informe livro e folha' });
       const ap = b.apresentante || {};
       const faltaAp = [['nome', ap.nome], ['CPF/CNPJ', ap.cpfCnpj], ['telefone', ap.telefone], ['e-mail', ap.email], ['CEP', ap.cep], ['logradouro', ap.logradouro], ['número', ap.numero], ['bairro', ap.bairro], ['cidade', ap.cidade], ['UF', ap.uf]]
         .filter(([, v]) => !String(v || '').trim()).map(([n]) => n);

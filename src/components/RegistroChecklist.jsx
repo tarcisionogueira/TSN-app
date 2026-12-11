@@ -99,6 +99,17 @@ export default function RegistroChecklist({ docs = [], uid, arr, onAbrirDoc, onA
 const APRESENTANTE_PADRAO = { nome: 'NOGUEIRA EMPREENDIMENTOS LTDA', cpfCnpj: '02311492000161', ddd: '', telefone: '', email: '', cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: 'Feira de Santana', uf: 'BA' };
 const CAMPOS_AP = [['nome', 'Nome / razão social', 2], ['cpfCnpj', 'CPF/CNPJ', 1], ['email', 'E-mail', 1], ['ddd', 'DDD', 0.4], ['telefone', 'Telefone', 1], ['cep', 'CEP', 0.8],
   ['logradouro', 'Rua', 2], ['numero', 'Nº', 0.5], ['complemento', 'Compl.', 0.8], ['bairro', 'Bairro', 1], ['cidade', 'Cidade', 1], ['uf', 'UF', 0.4]];
+// OPERAÇÕES DE LEILÃO no e-Protocolo (11/12, dono: visualização, inteiro teor, averbação e registro). Os códigos são
+// do manual da ONR (InsertPedidoTituloDigitalAC_v4_Base64, 3.6.56). Registro e averbação são o MESMO envio; muda o código.
+const OPERACOES = [
+  { id: 5, grupo: 'Registro', rotulo: 'Registro da carta de arrematação / ordem judicial', titulos: ['carta_arrematacao', 'auto_arrematacao'] },
+  { id: 1, grupo: 'Registro', rotulo: 'Registro de escritura pública (pede livro e folha)', titulos: ['escritura'] },
+  { id: 4, grupo: 'Registro', rotulo: 'Registro de contrato do banco (instrumento com força de escritura)', titulos: ['contrato_banco'] },
+  { id: 2, grupo: 'Registro', rotulo: 'Registro de instrumento particular', titulos: [] },
+  { id: 7, grupo: 'Averbação', rotulo: 'Averbação por requerimento (ex.: casamento, construção, baixa de penhora)', titulos: [] },
+  { id: 6, grupo: 'Averbação', rotulo: 'Averbação de cancelamento de garantia (hipoteca, alienação fiduciária)', titulos: [] },
+  { id: 14, grupo: 'Averbação', rotulo: 'Averbação de cancelamento de indisponibilidade', titulos: [] },
+];
 const ehPdf = (n) => /\.(pdf|p7s)$/i.test(String(n || ''));
 const inp = { padding: '6px 8px', border: '1px solid #cbd5e1', borderRadius: 7, fontSize: 12, boxSizing: 'border-box', width: '100%', fontFamily: 'inherit' };
 
@@ -112,7 +123,7 @@ function ProtocolarOnr({ arr, linhas, sel, onProtocolado }) {
   const [buscando, setBuscando] = useState(false);
   const [cns, setCns] = useState('');
   const [dataTitulo, setDataTitulo] = useState('');
-  const [idTipo, setIdTipo] = useState('2');
+  const [idTipo, setIdTipo] = useState('');
   const [livro, setLivro] = useState('');
   const [folha, setFolha] = useState('');
   const [ap, setAp] = useState(APRESENTANTE_PADRAO);
@@ -135,6 +146,10 @@ function ProtocolarOnr({ arr, linhas, sel, onProtocolado }) {
   const escolhidos = linhas.flatMap((l) => l.achados.map((d) => ({ ...d, grupo: l.grupo }))).filter((d) => sel[d.id]);
   const naoPdf = escolhidos.filter((d) => !ehPdf(d.nome));
   const cartorioHint = arr?.imovel?.cartorio || '';
+  // Sugere a operação pelo título marcado (carta → ordem judicial, escritura → escritura, contrato do banco → 4).
+  const sugerida = OPERACOES.find((o) => o.titulos.some((t) => escolhidos.some((d) => d.tipo === t)));
+  useEffect(() => { if (aberto && !idTipo && sugerida) setIdTipo(String(sugerida.id)); }, [aberto, idTipo, sugerida]);
+  const operacao = OPERACOES.find((o) => String(o.id) === String(idTipo));
 
   const buscar = async () => {
     setBuscando(true); setMsg(null);
@@ -151,10 +166,12 @@ function ProtocolarOnr({ arr, linhas, sel, onProtocolado }) {
   const protocolar = async () => {
     const c = (cartorios?.cartorios || []).find((x) => x.cns === cns);
     if (!c) { setMsg({ ok: false, texto: 'Escolha o cartório.' }); return; }
+    if (!operacao) { setMsg({ ok: false, texto: 'Escolha a operação (registro ou averbação).' }); return; }
+    if (operacao.id === 1 && (!livro.trim() || !folha.trim())) { setMsg({ ok: false, texto: 'Escritura pública: informe livro e folha.' }); return; }
     if (!dataTitulo) { setMsg({ ok: false, texto: 'Informe a data do título (auto, carta ou escritura).' }); return; }
     if (naoPdf.length) { setMsg({ ok: false, texto: `A ONR só aceita PDF. Desmarque: ${naoPdf.map((d) => d.nome).join(', ')}` }); return; }
     const amb = info?.homologacao ? 'HOMOLOGAÇÃO (teste)' : 'PRODUÇÃO';
-    if (!window.confirm(`Protocolar ${escolhidos.length} documento(s) no ${c.nome} pela ONR, ambiente ${amb}?\n\nO envio cobra taxa e prenotação dos créditos do convênio.`)) return;
+    if (!window.confirm(`${operacao.rotulo}\n\nEnviar ${escolhidos.length} documento(s) ao ${c.nome} pela ONR, ambiente ${amb}?\n\nO envio cobra taxa e prenotação dos créditos do convênio.`)) return;
     setEnviando(true); setMsg(null);
     try {
       const r = await apiCall('/api/onr-protocolo', { method: 'POST', body: JSON.stringify({
@@ -191,7 +208,7 @@ function ProtocolarOnr({ arr, linhas, sel, onProtocolado }) {
         <button disabled={!pode || !escolhidos.length} onClick={() => setAberto((v) => !v)}
           title={!pode ? 'Só o administrador, com a ONR configurada' : (!escolhidos.length ? 'Marque os documentos acima' : '')}
           style={{ padding: '7px 12px', border: 'none', borderRadius: 8, background: pode && escolhidos.length ? '#0D63DB' : '#94a3b8', color: 'white', fontWeight: 700, fontSize: 12, cursor: pode && escolhidos.length ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <Send size={12} /> Protocolar na ONR ({escolhidos.length})
+          <Send size={12} /> Registro / averbação pela ONR ({escolhidos.length})
         </button>
         {info?.homologacao && <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 8px', borderRadius: 999, background: '#fef3c7', color: '#92400e' }}>ONR em homologação (teste)</span>}
         {erroInfo && <span style={{ fontSize: 11, color: '#991b1b' }}>Não consegui ler os protocolos ({erroInfo}).</span>}
@@ -214,11 +231,18 @@ function ProtocolarOnr({ arr, linhas, sel, onProtocolado }) {
           )}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <label style={{ fontSize: 11, color: '#475569', width: 150 }}>Data do título*<input type="date" style={inp} value={dataTitulo} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDataTitulo(e.target.value)} /></label>
-            <label style={{ fontSize: 11, color: '#475569', width: 120 }}>Tipo de serviço ONR<input style={inp} value={idTipo} onChange={(e) => setIdTipo(e.target.value.replace(/\D/g, ''))} /></label>
-            <label style={{ fontSize: 11, color: '#475569', width: 80 }}>Livro<input style={inp} value={livro} onChange={(e) => setLivro(e.target.value)} /></label>
-            <label style={{ fontSize: 11, color: '#475569', width: 80 }}>Folha<input style={inp} value={folha} onChange={(e) => setFolha(e.target.value)} /></label>
+            {operacao?.id === 1 && <label style={{ fontSize: 11, color: '#475569', width: 80 }}>Livro*<input style={inp} value={livro} onChange={(e) => setLivro(e.target.value)} /></label>}
+            {operacao?.id === 1 && <label style={{ fontSize: 11, color: '#475569', width: 80 }}>Folha*<input style={inp} value={folha} onChange={(e) => setFolha(e.target.value)} /></label>}
           </div>
-          <div style={{ fontSize: 10.5, color: '#64748b' }}>Data do título = data do auto, da carta de arrematação ou da escritura. Tipo 2 = Registro/Averbação – Instrumento Particular (o confirmado na homologação); outro título pode exigir outro código da tabela da ONR.</div>
+          <label style={{ fontSize: 11, color: '#475569' }}>Operação*
+            <select style={inp} value={idTipo} onChange={(e) => setIdTipo(e.target.value)}>
+              <option value="">Escolha registro ou averbação…</option>
+              {['Registro', 'Averbação'].map((g) => (
+                <optgroup key={g} label={g}>{OPERACOES.filter((o) => o.grupo === g).map((o) => <option key={o.id} value={o.id}>{o.rotulo}</option>)}</optgroup>
+              ))}
+            </select>
+          </label>
+          <div style={{ fontSize: 10.5, color: '#64748b' }}>Data do título = data do auto, da carta, da escritura ou do requerimento.{sugerida && String(sugerida.id) === String(idTipo) ? ' Operação sugerida pelo título marcado.' : ''}</div>
           <div style={{ fontSize: 10.5, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.4 }}>Apresentante</div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {CAMPOS_AP.map(([k, rot, peso]) => (
