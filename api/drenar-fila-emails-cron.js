@@ -9,7 +9,7 @@
  * se chamasse `enviarEmail` de novo, um segundo estouro no meio da drenagem re-enfileiraria
  * o MESMO e-mail como linha nova em vez de deixar a linha atual pendente.
  */
-export const config = { runtime: 'nodejs', maxDuration: 60 };
+export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { isCronAuthorized } from './_auth.js';
 import { enviarEmailAgora, orcamentoRestanteHoje, reservarOrcamentoEmail, ehEnvioEmMassa } from './_email.js';
@@ -37,17 +37,19 @@ async function handler(req) {
   }
 
   // Lê mais do que cabe e ordena: transacional (ativação da Homio, boas-vindas, contrato…)
-  // antes do envio em massa, mais antigo primeiro dentro de cada grupo (21/11).
+  // antes do envio em massa, mais antigo primeiro dentro de cada grupo (21/11). Desde 11/12, `prioridade`
+  // (maior primeiro) vem antes da data: a campanha da palestra passa à frente das divulgações represadas.
   //
   // 09/12: a ordenação valia só DENTRO da janela de 200 mais antigos. Com 257 divulgações
   // represadas à frente, nenhum transacional entrava na janela: de 07 a 09/12 saíram 137 e-mails
   // em massa e ZERO de ativação da Homio, boas-vindas ou devolutiva. Agora a escolha é feita sobre
   // a fila inteira (só id/tipo/data, leve) e só depois os escolhidos são lidos por completo.
-  const idx = await sb(`emails_fila?status=eq.pendente&order=criado_em.asc&limit=5000&select=id,tipo`);
+  const idx = await sb(`emails_fila?status=eq.pendente&order=prioridade.desc,criado_em.asc&limit=5000&select=id,tipo`);
   if (!idx.ok) return new Response(JSON.stringify({ error: 'query falhou', status: idx.status }), { status: 500 });
   const escolhidos = (await idx.json())
     .sort((a, b) => Number(ehEnvioEmMassa(a.tipo)) - Number(ehEnvioEmMassa(b.tipo))) // estável: mantém a data dentro do grupo
-    .slice(0, Math.min(restante, 50));
+    // 11/12: 200 por rodada (era 50) — com o Resend Pro o teto é nosso, e 50 a cada 3 h não escoava uma campanha.
+    .slice(0, Math.min(restante, 200));
   let fila = [];
   if (escolhidos.length) {
     const r = await sb(`emails_fila?id=in.(${escolhidos.map((e) => e.id).join(',')})&status=eq.pendente&select=*`);
@@ -81,6 +83,8 @@ async function handler(req) {
         text: item.texto_plano || undefined,
         // Lista (vários reply-to) é gravada com vírgula pelo `enfileirar` — volta a ser array.
         replyTo: item.reply_to ? (item.reply_to.includes(',') ? item.reply_to.split(/\s*,\s*/).filter(Boolean) : item.reply_to) : undefined,
+        // Campanha sai assinada pelo Tarcísio (carta), não pelo noreply.
+        from: /^campanha_/.test(item.tipo || '') ? 'Tarcísio Nogueira <tarcisio@bidprobrasil.com.br>' : undefined,
         meta: { tipo: item.tipo || undefined, userId: item.user_id || undefined },
       });
     } catch (e) {

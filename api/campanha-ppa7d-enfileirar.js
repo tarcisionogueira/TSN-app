@@ -1,0 +1,105 @@
+/**
+ * POST /api/campanha-ppa7d-enfileirar — convite da palestra "Como ficar pronto para arrematar em 7 dias" (15/12, 20h).
+ * CRON_SECRET. Pedido do dono em 11/12, depois de assinar o Resend Pro: "pode mandar".
+ *
+ * Não envia nada: põe um e-mail por pessoa em `emails_fila`, com `prioridade` = pontuação de temperatura, e a drenagem
+ * (drenar-fila-emails-cron) manda do mais quente ao mais frio, à frente das divulgações represadas.
+ * Público e idempotência ficam no banco (`campanha_publico_quente_frio`): rodar de novo só pega quem ainda não tem o
+ * convite na fila nem no log. `?seco=1` devolve só a contagem e um exemplo, sem gravar.
+ */
+export const config = { runtime: 'nodejs', maxDuration: 60 };
+
+import { isCronAuthorized } from './_auth.js';
+import { assinarUnsub } from './cancelar-alertas.js';
+
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
+const BASE = process.env.APP_BASE_URL || 'https://bidprobrasil.com.br';
+export const TIPO = 'campanha_ppa7d';
+const WA = 'https://wa.me/551151044959?text=' + encodeURIComponent('Oi! Quero participar da palestra Como ficar pronto para arrematar em 7 dias.');
+
+function sb(path, opts = {}) {
+  return fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...opts,
+    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json', ...(opts.headers || {}) },
+  });
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function primeiroNome(nome) {
+  const p = String(nome || '').trim().split(/\s+/)[0] || '';
+  if (!/^[\p{L}'-]{2,30}$/u.test(p)) return '';
+  return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+}
+
+export function montarConvite({ nome, unsubUrl }) {
+  const n = primeiroNome(nome);
+  const assunto = n ? `${n}, terça às 20h vou mostrar como ficar pronto para arrematar em 7 dias`
+    : 'Terça às 20h vou mostrar como ficar pronto para arrematar em 7 dias';
+  const saudacao = n ? `Olá, ${n}, tudo bem?` : 'Olá, tudo bem?';
+  const p = (t) => `<p style="margin:0 0 16px;">${t}</p>`;
+  const html = `<!DOCTYPE html><html lang="pt-BR"><body style="margin:0;background:#ffffff;">
+<span style="display:none;max-height:0;overflow:hidden;">Palestra online e gratuita. A inscrição é pelo WhatsApp, em um minuto.</span>
+<div style="max-width:560px;margin:0 auto;padding:24px 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;line-height:1.6;color:#1e293b;">
+${p(esc(saudacao))}
+${p('Você se cadastrou no BidPro para acompanhar leilões de imóveis. Muita gente para nesse ponto: vê o desconto, fica com medo de errar e deixa a oportunidade passar.')}
+${p('Na próxima <strong>terça-feira, 15 de dezembro, às 20h</strong>, faço uma palestra online e gratuita para resolver isso: <strong>como ficar pronto para arrematar em 7 dias</strong>.')}
+<p style="margin:0 0 6px;">Vou mostrar:</p>
+<ul style="margin:0 0 16px;padding-left:20px;">
+<li>o que realmente importa antes de dar o primeiro lance;</li>
+<li>as três análises que separam uma oportunidade de uma armadilha;</li>
+<li>como definir o seu lance máximo sem comprometer o lucro;</li>
+<li>como usar a inteligência artificial para analisar mais imóveis em menos tempo.</li>
+</ul>
+${p('A inscrição é pelo WhatsApp. Toque no botão abaixo, mande a mensagem que já vai pronta e eu te envio o link para garantir sua vaga.')}
+<p style="margin:8px 0 24px;"><a href="${WA}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;padding:13px 22px;border-radius:10px;font-weight:700;">Quero garantir minha vaga pelo WhatsApp</a></p>
+${p('Se preferir falar com uma pessoa da equipe, é só pedir por lá.')}
+${p('Até terça!')}
+<p style="margin:0;">Tarcísio Nogueira<br>BidPro Brasil</p>
+<p style="margin:32px 0 0;font-size:12px;color:#94a3b8;">Você recebe este e-mail porque tem conta no BidPro Brasil. Para não receber mais comunicações como esta, <a href="${unsubUrl}" style="color:#94a3b8;">clique aqui</a>.</p>
+</div></body></html>`;
+  const texto = [saudacao,
+    'Você se cadastrou no BidPro para acompanhar leilões de imóveis. Muita gente para nesse ponto: vê o desconto, fica com medo de errar e deixa a oportunidade passar.',
+    'Na próxima terça-feira, 15 de dezembro, às 20h, faço uma palestra online e gratuita para resolver isso: como ficar pronto para arrematar em 7 dias.',
+    'Vou mostrar:\n- o que realmente importa antes de dar o primeiro lance;\n- as três análises que separam uma oportunidade de uma armadilha;\n- como definir o seu lance máximo sem comprometer o lucro;\n- como usar a inteligência artificial para analisar mais imóveis em menos tempo.',
+    `A inscrição é pelo WhatsApp. Abra o link, mande a mensagem que já vai pronta e eu te envio o link para garantir sua vaga:\n${WA}`,
+    'Se preferir falar com uma pessoa da equipe, é só pedir por lá.',
+    'Até terça!',
+    'Tarcísio Nogueira\nBidPro Brasil',
+    `Para não receber mais comunicações como esta: ${unsubUrl}`].join('\n\n');
+  return { assunto, html, texto };
+}
+
+export const GET = handler;
+export const POST = handler;
+async function handler(req) {
+  if (!isCronAuthorized(req)) return new Response('unauthorized', { status: 401 });
+  if (!SUPABASE_URL || !SERVICE_KEY) return Response.json({ error: 'Supabase ausente' }, { status: 500 });
+  const seco = new URL(req.url).searchParams.get('seco') === '1';
+
+  const r = await sb('rpc/campanha_publico_quente_frio', { method: 'POST', body: JSON.stringify({ p_tipo: TIPO }) });
+  if (!r.ok) return Response.json({ error: 'público ilegível', status: r.status, detalhe: (await r.text().catch(() => '')).slice(0, 200) }, { status: 502 });
+  const publico = await r.json();
+  if (!Array.isArray(publico)) return Response.json({ error: 'resposta inesperada do público' }, { status: 502 });
+
+  const linhas = publico.map((x) => {
+    const { assunto, html, texto } = montarConvite({ nome: x.nome, unsubUrl: `${BASE}/api/cancelar-alertas?token=${assinarUnsub(x.user_id)}` });
+    return { destinatario: x.email, assunto, html, texto_plano: texto, reply_to: 'tarcisio@bidprobrasil.com.br', tipo: TIPO, user_id: x.user_id, status: 'pendente', prioridade: Math.max(1, x.pontos + 1) };
+  });
+  if (seco) return Response.json({ ok: true, seco: true, total: linhas.length, exemplo: linhas[0] ? { assunto: linhas[0].assunto, prioridade: linhas[0].prioridade } : null });
+
+  let gravados = 0;
+  for (let i = 0; i < linhas.length; i += 200) {
+    const lote = linhas.slice(i, i + 200);
+    const ins = await sb('emails_fila', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(lote) });
+    if (!ins.ok) {
+      const det = (await ins.text().catch(() => '')).slice(0, 300);
+      console.error('[campanha-ppa7d] lote não gravado', ins.status, det);
+      return Response.json({ ok: false, gravados, total: linhas.length, erro: `HTTP ${ins.status}: ${det}` }, { status: 502 });
+    }
+    const ok = await ins.json().catch(() => []);
+    gravados += Array.isArray(ok) ? ok.length : 0;
+  }
+  return Response.json({ ok: gravados === linhas.length, gravados, total: linhas.length });
+}
