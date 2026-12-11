@@ -314,7 +314,10 @@ function CursosTab() {
   function openNew() { setForm(defaultCurso()); setModal('new'); }
 
   async function openEdit(c) {
-    const { data: aulas } = await supabase.from('aulas_admin').select('*').eq('curso_id', c.id).order('ordem');
+    // Pela RPC de admin (bug bounty 11/12): a leitura direta não enxerga `video_url` e dava erro — o editor abria SEM
+    // AULAS e salvar apagava todas. Sem as aulas, não abre: editar por cima de uma lista vazia é perder o curso.
+    const { data: aulas, error: errAulas } = await supabase.rpc('aulas_do_curso_admin', { p_curso: c.id });
+    if (errAulas) { alert(`Não consegui ler as aulas deste curso (${errAulas.message}). Nada foi alterado — tente de novo.`); return; }
     // Regras de liberação do curso, indexadas pelo NOME do módulo — que é a chave que
     // `aulas_admin.modulo` e `curso_modulos.modulo` compartilham. Erro aqui não impede editar
     // o curso: sem as regras os campos abrem no padrão (aberto), que é o comportamento de
@@ -384,7 +387,7 @@ function CursosTab() {
       try {
         const [{ data: c }, { data: as }] = await Promise.all([
           supabase.from('cursos_admin').select('titulo,descricao').eq('id', id).single(),
-          supabase.from('aulas_admin').select('video_url').eq('curso_id', id),
+          supabase.rpc('aulas_do_curso_admin', { p_curso: id }),
         ]);
         const temVideo = (as || []).some(a => String(a?.video_url || '').trim());
         const faltam = [];

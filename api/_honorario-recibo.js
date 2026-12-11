@@ -19,6 +19,7 @@ const APP_URL = process.env.APP_BASE_URL || 'https://bidprobrasil.com.br';
 
 const METODO_LABEL = {
   pix_externo: 'Pix', cheque: 'Cheque', cartao_mp: 'Cartão de crédito',
+  cartao_asaas: 'Cartão de crédito', boleto_asaas: 'Boleto', boleto_mp: 'Boleto', pix_mp: 'Pix', pix_asaas: 'Pix',
   dinheiro: 'Dinheiro', transferencia: 'Transferência',
 };
 
@@ -49,6 +50,12 @@ export async function enviarReciboHonorario(arrematacaoId) {
     const [arr] = await arrRes.json();
     if (!arr) return { ok: false, motivo: 'arrematacao_nao_encontrada' };
     if (!['pago', 'distribuido'].includes(arr.honorarios_status)) return { ok: false, motivo: 'nao_pago' };
+    // Quitado: o que ainda estiver em aberto no Asaas para este honorário deixa de ser pagável (bug bounty 11/12).
+    // Antes do "já enviado", para valer também quando o recibo saiu por outro caminho. Falha aqui não segura o recibo.
+    try {
+      const { cancelarCobrancasHonorarioQuitado } = await import('./_honorario-quitado.js');
+      await cancelarCobrancasHonorarioQuitado(arrematacaoId);
+    } catch (e) { console.error('[_honorario-recibo] cancelar cobranças em aberto do honorário quitado:', e?.message || e); }
     if (arr.honorarios_recibo_enviado_em) return { ok: false, motivo: 'ja_enviado' };
 
     // Reivindica o envio ANTES de montar o e-mail — a corrida é aqui, não na hora de chamar

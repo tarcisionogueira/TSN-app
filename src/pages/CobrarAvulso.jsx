@@ -32,7 +32,8 @@ export default function CobrarAvulso() {
   const [asaasPrimeiro, setAsaasPrimeiro] = useState(false);
   useEffect(() => {
     let vivo = true;
-    mpDesligado().then((v) => { if (vivo && v) { setAsaasPrimeiro(true); setForma('boleto'); } });
+    // Só troca o padrão se a pessoa ainda não escolheu outra forma enquanto a chave carregava.
+    mpDesligado().then((v) => { if (vivo && v) { setAsaasPrimeiro(true); setForma((f) => (f === 'inter' ? 'boleto' : f)); } });
     return () => { vivo = false; };
   }, []);
   const [termoAceito, setTermoAceito] = useState(false);

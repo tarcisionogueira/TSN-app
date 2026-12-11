@@ -105,6 +105,13 @@ export default async function handler(req, res) {
     if (!ph.ok) console.error('[conciliacao-sync] honorario_pix', ph.status, (await ph.text().catch(() => '')).slice(0, 200));
     else {
       pixHonorario = await ph.json();
+      // Pedido que a baixa automática não resolve (ambíguo ou erro) precisa de gente: avisa o dono (bug bounty 11/12).
+      if ((pixHonorario?.para_conferir || []).length) {
+        try {
+          const { alertarErro } = await import('./_error-alert.js');
+          await alertarErro({ rota: 'conciliacao/honorario-pix', erro: `Pix estático de honorário para conferir à mão: ${pixHonorario.para_conferir.map((x) => `${x.arrematacao_id} R$ ${x.valor} — ${x.observacao}`).join(' | ')}`, extra: { para_conferir: pixHonorario.para_conferir } });
+        } catch (e) { console.error('[conciliacao-sync] alerta do Pix de honorário', e?.message); }
+      }
       for (const b of pixHonorario?.baixados || []) {
         try {
           const pr = await sb(`arrematacoes?id=eq.${b.arrematacao_id}&select=honorarios_status`);

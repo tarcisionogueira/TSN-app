@@ -538,7 +538,7 @@ export default function ProdutoPublico({ tipo }) {
   // curso pago automático de graça (pedido do dono, 13/09) — passa a pagar com o desconto
   // configurado no curso. Os demais planos pagos e a equipe interna seguem com acesso total
   // a tudo, sem mudança nenhuma.
-  const PLANOS_ACESSO_TOTAL_CURSO = ['assessorado', 'clube', 'analista', 'advogado', 'admin'];
+  const PLANOS_ACESSO_TOTAL_CURSO = ['assessorado', 'clube', 'analista', 'consultor', 'advogado', 'admin']; // = aula_pode_assistir
   const temPlano = user && (tipo === 'curso'
     ? PLANOS_ACESSO_TOTAL_CURSO.includes(role)
     : ['top2', 'assessorado', 'clube', 'analista', 'advogado', 'admin'].includes(role));

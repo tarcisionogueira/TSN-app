@@ -55,7 +55,7 @@ function criarResMock() {
 // webhooks, que só dão a baixa. Falha repete a cada minuto até o teto; depois, pagamentos_sem_baixa() acusa no health-check.
 const MAX_TENT_EFEITOS = 10;
 async function drenarEfeitosDeCobranca() {
-  const r = await sb(`cobrancas_avulsas?status=eq.paga&efeitos_em=is.null&efeitos_tentativas=lt.${MAX_TENT_EFEITOS}&order=pago_em.asc&limit=5&select=id,valor,descricao,destinatario_email,gateway_payment_id,produto_key,produto_ativado_em,efeitos_tentativas`);
+  const r = await sb(`cobrancas_avulsas?status=eq.paga&efeitos_em=is.null&efeitos_tentativas=lt.${MAX_TENT_EFEITOS}&order=pago_em.asc&limit=5&select=id,valor,valor_pago_pix,parcelas_max,parcelas_sem_juros,descricao,destinatario_email,gateway_payment_id,produto_key,produto_ativado_em,efeitos_tentativas`);
   if (!r.ok) { console.error('[efeitos-cobranca] leitura falhou', r.status); return { erro: r.status }; }
   const lista = await r.json();
   let aplicados = 0, falhas = 0;

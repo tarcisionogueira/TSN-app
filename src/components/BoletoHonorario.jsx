@@ -51,7 +51,13 @@ export default function BoletoHonorario({ arrematacaoId, email, nome, documento,
         body: JSON.stringify({ action: 'criar_cobranca_fallback', proposito: 'honorario_exito', meio: 'boleto', arrematacao_id: arrematacaoId, nome: nome || email, email, documento: nfPronto ? '' : documento, endereco: nfPronto ? {} : end }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.linkPagamento) throw new Error(data?.mensagem || data?.error || 'Não foi possível gerar o boleto agora.');
+      if (!res.ok || !data?.linkPagamento) {
+        const e = new Error(data?.mensagem || data?.error || 'Não foi possível gerar o boleto agora.');
+        // 4xx = o Asaas respondeu com uma regra (falta dado, já quitado, pedido repetido): cair no MP esconderia o
+        // motivo real ou geraria um 2º boleto vivo. Só falha técnica (5xx/rede) vai para a reserva (bug bounty 11/12).
+        e.regra = res.status >= 400 && res.status < 500;
+        throw e;
+      }
       return { ...data, gateway: 'asaas' };
     };
     const viaMp = async () => {
@@ -71,7 +77,7 @@ export default function BoletoHonorario({ arrematacaoId, email, nome, documento,
       // e o Mercado Pago vira a reserva — só até o teto dele, e nunca em erro de regra (falta dado).
       if (await mpDesligado()) {
         try { data = await viaAsaas(); } catch (e) {
-          if (/endereco_necessario|cpf_necessario|já foram|não encontrada|não calculados/i.test(e?.message || '') || gatewayDoBoleto(saldo ?? previsto?.honorario) !== 'mp') throw e;
+          if (e?.regra || gatewayDoBoleto(saldo ?? previsto?.honorario) !== 'mp') throw e;
           console.error('[BoletoHonorario] Asaas não emitiu, tentando Mercado Pago:', e?.message || e);
           data = await viaMp();
         }

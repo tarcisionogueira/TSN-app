@@ -3,7 +3,7 @@ import { auditLog } from './_audit.js';
 import { alertarErro } from './_error-alert.js';
 import { cpfDoRegistro, hashCpf, encryptCpf, cpfCriptoAtivo, validarCPF, validarDocumento } from './_cpf.js';
 import { podeContratarAssessoria } from './_assessoria.js';
-import { honorarioComTaxa, cartaoAsaasComTaxa } from '../src/utils/taxaHonorario.js';
+import { honorarioComTaxa, cartaoAsaasComTaxa, honorarioSoPorPix } from '../src/utils/taxaHonorario.js';
 import { logAtividade } from './_atividade.js';
 import { planoDaAssinaturaAsaas } from './_recorrencia-unica.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
@@ -223,10 +223,15 @@ export default async function handler(req, res) {
         const recR = await fetch(`${SB}/rest/v1/honorarios_recebimentos?arrematacao_id=eq.${encodeURIComponent(arrematacao_id)}&status=eq.confirmado&select=valor`, {
           headers: { apikey: SVC, Authorization: `Bearer ${SVC}` }, signal: AbortSignal.timeout(10000),
         });
-        const confirmados = recR.ok ? await recR.json().catch(() => []) : [];
+        // Não ler o que já entrou NÃO é "nada entrou": cobraria o total de novo (bug bounty 11/12).
+        if (!recR.ok) return res.status(503).json({ error: 'Não foi possível conferir o saldo agora. Tente de novo em instantes.' });
+        const confirmados = await recR.json();
         const jaRecebido = confirmados.reduce((s, x) => s + Number(x.valor || 0), 0);
         saldo = Math.round((total - jaRecebido) * 100) / 100;
         if (saldo <= 0) return res.status(409).json({ error: 'Os honorários desta arrematação já foram cobertos por outros recebimentos.' });
+        // Acima do teto do boleto o honorário é só por Pix estático da conta (11/12, dono) — a tela já esconde
+        // boleto e cartão; aqui a regra vale também para quem chama a API direto.
+        if (honorarioSoPorPix(saldo)) return res.status(409).json({ error: 'pix_estatico', mensagem: 'Para este valor o pagamento é por Pix da conta da empresa, na própria tela de pagamento.' });
         // BOLETO (principal) ou CARTÃO (reserva quando o MP recusa) — sem Pix, e com a TAXA do meio
         // repassada ao cliente por cima do saldo (30/09, decisão do dono; regra única em
         // src/utils/taxaHonorario.js). A taxa viaja no externalReference para o webhook separar
@@ -241,7 +246,7 @@ export default async function handler(req, res) {
           const c = cartaoAsaasComTaxa(saldo, parcelasBody, 1);
           nParcelas = c.parcelas; valorCobrado = c.total; taxaHon = c.taxa;
         }
-        descricao = `Honorários de êxito — BidPro Brasil (honorário R$ ${saldo.toFixed(2)} + taxa ${meio === 'boleto_asaas' ? 'do boleto' : 'do cartão'} R$ ${cob.taxa.toFixed(2)})`;
+        descricao = `Honorários de êxito — BidPro Brasil (honorário R$ ${saldo.toFixed(2)} + taxa ${meio === 'boleto_asaas' ? 'do boleto' : 'do cartão'} R$ ${taxaHon.toFixed(2)})`;
         externalReference = `honorario|${arr.id}|taxa:${taxaHon.toFixed(2)}`;
         // As referências possíveis deste honorário (boleto, cartão à vista e cada faixa do parcelado), para
         // achar cobrança pendente de clique anterior — ver "UMA COBRANÇA VÁLIDA" abaixo.

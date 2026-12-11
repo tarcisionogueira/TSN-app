@@ -6,8 +6,24 @@
  * injetadas: o teste roda sem banco nem gateway.
  */
 import { efeitoDoProduto } from '../src/lib/cobranca-produto.js';
+import { cartaoAsaasComTaxa } from '../src/utils/taxaHonorario.js';
 
-export const gatewayDoPagamento = (id) => (String(id || '').startsWith('pay_') ? 'asaas' : 'mercadopago');
+// `inst:<id>` = parcelamento de cartão do Asaas, gravado como UM pagamento pelo webhook (11/12).
+export const gatewayDoPagamento = (id) => (/^(pay_|inst:)/.test(String(id || '')) ? 'asaas' : 'mercadopago');
+
+// Toda referência com que esta cobrança pode ter sido emitida no Asaas: a pura e, desde 11/12, a do cartão
+// parcelado com a tarifa repassada (`|taxa:x`), para cada faixa de parcelas e cada saldo possível (antes e depois
+// de um Pix parcial). Sem isto, um parcelado abandonado seguia pagável depois de a cobrança ser quitada.
+export function referenciasAsaas(cob) {
+  const refs = new Set([`cobranca_avulsa|${cob.id}`]);
+  const saldos = [Number(cob.valor) || 0, (Number(cob.valor) || 0) - (Number(cob.valor_pago_pix) || 0)].filter((v) => v > 0);
+  const maxP = Math.min(Number(cob.parcelas_max) || 12, 12);
+  for (const saldo of saldos) for (let n = 2; n <= maxP; n++) {
+    const t = cartaoAsaasComTaxa(saldo, n, Number(cob.parcelas_sem_juros) || 1).taxa;
+    if (t > 0) refs.add(`cobranca_avulsa|${cob.id}|taxa:${t.toFixed(2)}`);
+  }
+  return [...refs];
+}
 
 async function ativarProduto(cob, efeito, d) {
   const gateway = gatewayDoPagamento(cob.gateway_payment_id);
@@ -29,17 +45,30 @@ async function ativarProduto(cob, efeito, d) {
 }
 
 async function cancelarPendentesAsaas(cob, d) {
-  const ref = encodeURIComponent(`cobranca_avulsa|${cob.id}`);
   const canceladas = [];
-  for (const status of ['PENDING', 'OVERDUE']) {
-    const r = await d.fetch(`${d.asaasUrl}/payments?externalReference=${ref}&status=${status}&limit=50`, { headers: { access_token: d.asaasKey } });
-    if (!r.ok) throw new Error(`Asaas: leitura de ${status} HTTP ${r.status}`);
-    const { data = [] } = await r.json();
-    for (const p of data) {
-      if (p.id === cob.gateway_payment_id) continue;
-      const del = await d.fetch(`${d.asaasUrl}/payments/${p.id}`, { method: 'DELETE', headers: { access_token: d.asaasKey } });
-      if (!del.ok) throw new Error(`Asaas: cancelar ${p.id} HTTP ${del.status}`);
-      canceladas.push(p.id);
+  const parcelamentos = new Set();
+  const pagoInst = String(cob.gateway_payment_id || '').startsWith('inst:') ? String(cob.gateway_payment_id).slice(5) : null;
+  for (const refBruta of referenciasAsaas(cob)) {
+    const ref = encodeURIComponent(refBruta);
+    for (const status of ['PENDING', 'OVERDUE']) {
+      const r = await d.fetch(`${d.asaasUrl}/payments?externalReference=${ref}&status=${status}&limit=50`, { headers: { access_token: d.asaasKey } });
+      if (!r.ok) throw new Error(`Asaas: leitura de ${status} HTTP ${r.status}`);
+      const { data = [] } = await r.json();
+      for (const p of data) {
+        if (p.id === cob.gateway_payment_id || canceladas.includes(p.id)) continue;
+        // Parcela de cartão: cancela o PARCELAMENTO (uma vez) — e nunca o que pagou a cobrança.
+        if (p.installment) {
+          if (p.installment === pagoInst || parcelamentos.has(p.installment)) continue;
+          parcelamentos.add(p.installment);
+          const del = await d.fetch(`${d.asaasUrl}/installments/${p.installment}`, { method: 'DELETE', headers: { access_token: d.asaasKey } });
+          if (!del.ok) throw new Error(`Asaas: cancelar parcelamento ${p.installment} HTTP ${del.status}`);
+          canceladas.push(`inst:${p.installment}`);
+          continue;
+        }
+        const del = await d.fetch(`${d.asaasUrl}/payments/${p.id}`, { method: 'DELETE', headers: { access_token: d.asaasKey } });
+        if (!del.ok) throw new Error(`Asaas: cancelar ${p.id} HTTP ${del.status}`);
+        canceladas.push(p.id);
+      }
     }
   }
   return canceladas;

@@ -24,7 +24,8 @@ import { registrarTaxaObservada } from './_gateway-taxas.js';
 const EVENTOS_CHARGEBACK = [
   'PAYMENT_CHARGEBACK_REQUESTED',
   'PAYMENT_CHARGEBACK_DISPUTE',
-  'PAYMENT_AWAITING_CHARGEBACK_REVERSAL',
+  // PAYMENT_AWAITING_CHARGEBACK_REVERSAL saiu (11/12): é a disputa GANHA pela loja — o dinheiro volta. Tratá-lo como
+  // chargeback reabria o honorário/cobrança já paga, e nada o fechava de novo.
   'PAYMENT_DISPUTE',
   'CHARGEBACK',
 ];
@@ -514,12 +515,19 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, produto_estorno: result });
       }
       if (mHonorario) {
-        if (parcial) return res.status(200).json({ ok: true, ignorado: 'honorario_reembolso_parcial' });
+        // Reembolso PARCIAL não desfaz o honorário sozinho, mas o dinheiro saiu: vai para a conferência (antes sumia sem rastro).
+        if (parcial) {
+          await registrarPagamentoParaConferir({ gateway: 'asaas_reembolso_parcial', gatewayPaymentId: pagReal.id, referencia: `arrematacao:${mHonorario[1]}`, valor: Number(pagReal.refundedValue ?? pagReal.value) || null, esperado: 0, motivo: 'reembolso_parcial' });
+          return res.status(200).json({ ok: true, conferencia: 'honorario_reembolso_parcial' });
+        }
         const r = await reverterHonorarioEstornado(mHonorario[1], 'reembolso', idServico);
         return res.status(200).json({ ok: true, honorario_estorno: r });
       }
       if (mCobrancaAvulsa) {
-        if (parcial) return res.status(200).json({ ok: true, ignorado: 'cobranca_avulsa_reembolso_parcial' });
+        if (parcial) {
+          await registrarPagamentoParaConferir({ gateway: 'asaas_reembolso_parcial', gatewayPaymentId: pagReal.id, referencia: `cobranca:${mCobrancaAvulsa[1]}`, valor: Number(pagReal.refundedValue ?? pagReal.value) || null, esperado: 0, motivo: 'reembolso_parcial' });
+          return res.status(200).json({ ok: true, conferencia: 'cobranca_avulsa_reembolso_parcial' });
+        }
         const r = await reverterCobrancaAvulsaEstornada(mCobrancaAvulsa[1], 'reembolso', idServico);
         return res.status(200).json({ ok: true, cobranca_estorno: r });
       }

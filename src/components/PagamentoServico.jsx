@@ -386,14 +386,11 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
   // link, sem conta logada — o Mercado Pago recebia só o e-mail do pagador, e o antifraude recusa valor alto sem
   // documento. O CPF/CNPJ do TITULAR vai no token do cartão e no `payer` (quem paga pode não ser o cliente).
   const pedeCpfTitular = !assinatura && !!(extra.cobranca_id || extra.arrematacao_id);
-  const cartao = useCartaoSeguroMP(true, `svc${useId().replace(/:/g, '')}`);
+  const idCartao = `svc${useId().replace(/:/g, '')}`;
   const [processando, setProcessando] = useState(false);
   const [erro, setErro] = useState('');
   const pollingRef = useRef(null);
 
-  const { juros: jurosMp, fonte: fonteJuros } = useJurosCartao({ valor: servico.valor, bin: cartao.bin });
-  const parcelaValor = assinatura ? servico.valor : calcParcelaMaisJuros(servico.valor, parcelas, parcelasSemJuros, jurosMp);
-  const totalFinal = assinatura ? servico.valor : parcelamento(servico.valor, parcelas, parcelasSemJuros, jurosMp).total;
 
   // Fallback Asaas (18/09, pedido do dono) — MESMO padrão que Checkout.jsx já usa pra
   // assinatura de plano ("Continuar pelo Asaas" com 1 clique), estendido aqui pros dois
@@ -424,6 +421,12 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
     return () => { vivo = false; };
   }, [propositoFallback, assinatura]);
   const asaasNaFrente = !!propositoFallback && !assinatura && asaasPrimeiro === true && !usarMp;
+  // O formulário do Mercado Pago só monta quando ESTÁ na tela (bug bounty 11/12): com o Asaas na frente os campos
+  // não existem, o hook desistia ("Recarregue a página") e o link "Prefiro pagar pelo Mercado Pago" abria morto.
+  const cartao = useCartaoSeguroMP(asaasPrimeiro !== null && !asaasNaFrente, idCartao);
+  const { juros: jurosMp, fonte: fonteJuros } = useJurosCartao({ valor: servico.valor, bin: cartao.bin });
+  const parcelaValor = assinatura ? servico.valor : calcParcelaMaisJuros(servico.valor, parcelas, parcelasSemJuros, jurosMp);
+  const totalFinal = assinatura ? servico.valor : parcelamento(servico.valor, parcelas, parcelasSemJuros, jurosMp).total;
   // Mesma conta do servidor (api/asaas.js): honorário sem parcelas sem juros; avulsa com as negociadas.
   const baseAsaas = Number(extra.honorario_saldo) > 0 ? Number(extra.honorario_saldo) : Number(servico.valor) || 0;
   const semJurosAsaas = propositoFallback === 'honorario_exito' ? 1 : parcelasSemJuros;

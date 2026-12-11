@@ -154,11 +154,19 @@ export default function Curso() {
   const [posseLida, setPosseLida] = useState(false);
   // Tela inicial do curso = vitrine estilo Netflix (11/12, dono); a aula abre ao clicar num card.
   const [emVitrine, setEmVitrine] = useState(true);
+  useEffect(() => { setEmVitrine(true); }, [id]); // outro curso na mesma rota abre pela vitrine
 
   // Verifica compra avulsa (curso pago standalone)
   useEffect(() => {
+    // Trocou de curso, de pessoa ou de plano: a posse lida antes não vale mais (bug bounty 11/12 — sem isto, uma
+    // posse lida para o papel anterior autorizava o redirecionamento antes de a nova leitura terminar).
+    setPosseLida(false);
+    setComprouAvulso(false);
     if (!user || !id) return;
     if (PLANOS_PAGOS.includes(plano)) { setPosseLida(true); return; }
+    // Modo suporte: a RLS de compras só mostra as compras do PRÓPRIO usuário, então a do cliente viria vazia sem
+    // erro. Sem posse lida, a equipe vê a vitrine do cliente e não é mandada para a página de venda.
+    if (effectiveUserId && effectiveUserId !== user.id) return;
     // Posse é de quem se está VENDO (modo suporte mostra a compra do cliente, não a do admin).
     supabase.from('compras_produtos')
       .select('id').eq('user_id', effectiveUserId || user.id).eq('produto_tipo', 'curso').eq('produto_id', id).eq('status', 'ativo')
@@ -340,7 +348,10 @@ export default function Curso() {
   // VITRINE (Netflix) para curso do banco: é a tela inicial; o player abre ao escolher uma aula.
   if (cursoDb && emVitrine) {
     const pode = (l) => podeAssistir(l, plano, comprouAvulso, curso?.planos_gratis, curso?.gratuito);
-    const proxima = todasLicoes.find((l) => !progresso[l.id] && pode(l)) || todasLicoes.find(pode) || null;
+    // Mesma regra dos cards: aula de módulo ainda não liberado não é a "próxima".
+    const travada = new Set((curso?.modulos || []).filter((m) => m.bloqueado).flatMap((m) => m.licoes.map((l) => l.id)));
+    const podeAbrir = (l) => pode(l) && !travada.has(l.id);
+    const proxima = todasLicoes.find((l) => !progresso[l.id] && podeAbrir(l)) || todasLicoes.find(podeAbrir) || null;
     return (
       <VitrineAluno curso={curso} todasLicoes={todasLicoes} progresso={progresso} pct={pct} concluidas={concluidas}
         proxima={proxima} podeAssistir={pode} abreQuando={abreQuando}

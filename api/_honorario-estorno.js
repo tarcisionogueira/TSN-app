@@ -56,7 +56,21 @@ export async function reverterHonorarioEstornado(arrId, evento, paymentId) {
       return { revertido: true, parte: rec.id, conferencia: creditado > 0 };
     }
   }
-  // Fallback (sem linha de recebimento correspondente): comportamento antigo.
+  // Fallback (sem linha de recebimento correspondente): comportamento antigo — SÓ para honorário quitado antes de
+  // existir honorarios_recebimentos. Se há recebimentos confirmados e nenhum é deste pagamento, quem foi estornado
+  // é um pagamento EM DOBRO (que já tinha ido para a conferência): reabrir o honorário pago seria errado e nada o
+  // fecharia de novo (bug bounty 11/12). Vai para a conferência e o honorário fica como está.
+  const outrosRes = await fetch(`${_SB_URL}/rest/v1/honorarios_recebimentos?arrematacao_id=eq.${arrId}&status=eq.confirmado&select=id&limit=1`, { headers: H });
+  if (!outrosRes.ok) throw new Error(`honorario-estorno: leitura dos recebimentos falhou (${outrosRes.status})`);
+  if ((await outrosRes.json()).length) {
+    const cRes = await fetch(`${_SB_URL}/rest/v1/pagamentos_conferencia?on_conflict=gateway,gateway_payment_id`, {
+      method: 'POST',
+      headers: { ...H, 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' },
+      body: JSON.stringify({ gateway: `estorno_${evento}`, gateway_payment_id: String(paymentId || arrId), referencia: `arrematacao:${arrId}`, valor: null, esperado: 0, motivo: 'estorno_de_pagamento_nao_aplicado' }),
+    });
+    if (!cRes.ok) throw new Error(`honorario-estorno: fila de conferência falhou (${cRes.status})`);
+    return { revertido: false, conferencia: true, motivo: 'pagamento_nao_aplicado' };
+  }
   if (arr?.honorarios_status === 'pago') {
     const pr = await fetch(`${_SB_URL}/rest/v1/arrematacoes?id=eq.${arrId}&honorarios_status=eq.pago`, {
       method: 'PATCH',
