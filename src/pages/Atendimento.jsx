@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail } from 'lucide-react';
+import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, BarChart3 } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { apiCall } from '../utils/apiCall';
@@ -158,10 +158,8 @@ export default function Atendimento() {
   const [texto, setTexto] = useState('');
   const [atalho, setAtalho] = useState(null); // aba de atalhos aberta na conversa: 'links' | 'modelos' | null
   const [novaConversa, setNovaConversa] = useState(false);
-  const [campanhasAberto, setCampanhasAberto] = useState(false);   // aba Campanhas (10/12)
   const [destinoNova, setDestinoNova] = useState('pessoa');
   const [campanhasVer, setCampanhasVer] = useState(0);
-  const [painelAberto, setPainelAberto] = useState(false);    // abrir conversa nova por modelo
   const [anexos, setAnexos] = useState([]);
   const [enviando, setEnviando] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -173,6 +171,8 @@ export default function Atendimento() {
   // 21/10: `?modo=email` abre a caixa SEM rascunho (link "Abrir a caixa" do e-mail de cobrança,
   // que apontava para `#/caixa`, rota inexistente que caía na home).
   const abreCaixa = (search) => { const q = new URLSearchParams(search); return !!q.get('escrever') || q.get('modo') === 'email'; };
+  // 11/12 (dono): o menu é de TELAS — cada botão mostra só a sua tela ('chamados' | 'email' | 'campanhas' |
+  // 'painel'). Antes Campanhas e Painel abriam EMPILHADOS sobre a fila, como filtros acumulados.
   const [modo, setModo] = useState(() => (abreCaixa(loc.search) ? 'email' : 'chamados'));
   useEffect(() => { if (abreCaixa(loc.search)) setModo('email'); }, [loc.search]);
   const fileRef = useRef();
@@ -403,24 +403,37 @@ export default function Atendimento() {
   // Campanhas e envio para público (10/12, dono): o atendente (consultor) gerencia; o analista também.
   const podeCampanha = ['admin', 'consultor', 'analista'].includes(papelAtendimento);
   const podeCaixa = papelEquipe && papelAtendimento !== 'consultor' && (papelAtendimento === 'admin' || !!temEnderecoEquipe);
-  const seletorModo = podeCaixa && (
-    // Tamanho FIXO e igual nos dois (24/09, pedido do dono): antes a grade da página esticava
-    // um deles até a altura da tela no modo e-mail.
-    <div style={{ display: 'flex', gap: 8, alignItems: 'center', alignSelf: 'start' }}>
-      {[['chamados', 'Chamados', MessageCircle], ['email', 'E-mail', Mail]].map(([k, l, Icon]) => (
-        <button key={k} onClick={() => setModo(k)}
-          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, width: 140, flex: '0 0 auto', boxSizing: 'border-box', padding: '0 14px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 800, cursor: 'pointer',
-            background: modo === k ? '#111111' : 'white', color: modo === k ? 'white' : '#334155' }}>
+  // 11/12 (dono): o menu mostra SEMPRE todas as telas que o papel permite (antes, ao entrar no E-mail,
+  // Campanhas e Painel sumiam porque só eram desenhados na tela de chamados).
+  const telas = [
+    ['chamados', 'Chamados', MessageCircle, true],
+    ['email', 'E-mail', Mail, podeCaixa],
+    ['campanhas', 'Campanhas', Megaphone, podeCampanha],
+    ['painel', 'Painel de abordagens', BarChart3, ehDonoSistema],
+  ].filter((t) => t[3]);
+  const telaAtual = telas.some((t) => t[0] === modo) ? modo : 'chamados';
+  const menuTelas = telas.length > 1 && (
+    // Tamanho fixo (24/09, pedido do dono): a grade da página não estica os botões.
+    <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', alignSelf: 'start', flexWrap: 'wrap' }}>
+      {telas.map(([k, l, Icon]) => (
+        <button key={k} type="button" onClick={() => setModo(k)} aria-pressed={telaAtual === k}
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, minWidth: 140, flex: '0 0 auto', boxSizing: 'border-box', padding: '0 14px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 800, cursor: 'pointer',
+            background: telaAtual === k ? '#111111' : 'white', color: telaAtual === k ? 'white' : '#334155' }}>
           <Icon size={15} /> {l}
         </button>
       ))}
     </div>
   );
-  if (podeCaixa && modo === 'email') {
+  if (telaAtual !== 'chamados') {
     return (
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: estreito ? '16px 12px' : '24px 20px', minHeight: 'calc(100vh - 140px)', display: 'grid', gap: 16, alignContent: 'start' }}>
-        {seletorModo}
-        <CaixaEmail soPessoal={papelAtendimento === 'advogado'} ehDono={papelAtendimento === 'admin'} />
+        {menuTelas}
+        {telaAtual === 'email' && <CaixaEmail soPessoal={papelAtendimento === 'advogado'} ehDono={papelAtendimento === 'admin'} />}
+        {telaAtual === 'campanhas' && (
+          <CampanhasWa key={campanhasVer}
+            onNova={() => { setModo('chamados'); setDestinoNova('publico'); setNovaConversa(false); setTimeout(() => setNovaConversa(true), 0); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+        )}
+        {telaAtual === 'painel' && <PainelAbordagens />}
       </div>
     );
   }
@@ -428,31 +441,7 @@ export default function Atendimento() {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: estreito ? 'minmax(0, 1fr)' : '310px minmax(0, 1fr)', gap: estreito ? 14 : 20, maxWidth: 1200, margin: '0 auto', padding: estreito ? '16px 12px' : '24px 20px', minHeight: 'calc(100vh - 140px)', alignItems: 'start', alignContent: 'start' }}>
 
-      {(seletorModo || ehDonoSistema || podeCampanha) && (
-        <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          {seletorModo}
-          {podeCampanha && (
-            <button type="button" onClick={() => setCampanhasAberto((v) => !v)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 40, padding: '0 14px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 800, cursor: 'pointer', background: campanhasAberto ? '#111111' : 'white', color: campanhasAberto ? 'white' : '#334155' }}>
-              📣 Campanhas
-            </button>
-          )}
-          {/* Painel de abordagens (10/12, dono): só o dono do sistema — é auditoria da equipe. */}
-          {ehDonoSistema && (
-            <button type="button" onClick={() => setPainelAberto((v) => !v)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 40, padding: '0 14px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 800, cursor: 'pointer', background: painelAberto ? '#111111' : 'white', color: painelAberto ? 'white' : '#334155' }}>
-              📊 Painel de abordagens
-            </button>
-          )}
-        </div>
-      )}
-      {ehDonoSistema && painelAberto && <div style={{ gridColumn: '1 / -1' }}><PainelAbordagens onFechar={() => setPainelAberto(false)} /></div>}
-      {podeCampanha && campanhasAberto && (
-        <div style={{ gridColumn: '1 / -1' }}>
-          <CampanhasWa key={campanhasVer} onFechar={() => setCampanhasAberto(false)}
-            onNova={() => { setDestinoNova('publico'); setNovaConversa(false); setTimeout(() => setNovaConversa(true), 0); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
-        </div>
-      )}
+      {menuTelas}
 
       {/* Programa de Parceiros — opt-in da equipe (vira parceiro / pega o link de venda) */}
       <div style={{ gridColumn: '1 / -1' }}><ConviteParceiro maxWidth={1160} style={{ margin: 0 }} /></div>
@@ -487,7 +476,7 @@ export default function Atendimento() {
             {novaConversa ? (
               <ModelosWhatsapp ehDono={podeCampanha} destinoInicial={destinoNova} onFechar={() => { setNovaConversa(false); setDestinoNova('pessoa'); }}
                 onEnviado={async (r) => {
-                  if (r?.campanha || r?.lote) { setCampanhasVer((v) => v + 1); setCampanhasAberto(true); }
+                  if (r?.campanha || r?.lote) { setCampanhasVer((v) => v + 1); setModo('campanhas'); }
                   setNovaConversa(false); setFiltro('todos'); await carregarChamados();
                   if (r?.chamado_id) {
                     const { data, error } = await supabase.from('chamados').select('*').eq('id', r.chamado_id).maybeSingle();
