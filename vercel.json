@@ -6,6 +6,12 @@
       ],
       "maxDuration": 120
     },
+    "api/onr-protocolo.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 300
+    },
     "api/onr-matricula.js": {
       "regions": [
         "gru1"

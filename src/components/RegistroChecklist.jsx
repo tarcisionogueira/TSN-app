@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, XCircle, Loader2, Send } from 'lucide-react';
+import { CheckCircle2, XCircle, Loader2, Send, RefreshCw } from 'lucide-react';
 import { apiCall } from '../utils/apiCall';
 
 /**
  * DOCUMENTOS PARA O REGISTRO (10/12, pedido do dono) — só equipe, na aba Registro do arremate.
  * Cruza o que o cartório pede com o que JÁ temos: documentos do imóvel (imovel_anexos, os mesmos
  * da aba Documentos) e documentos pessoais do cliente (usuario_docs, via /api/doc-pessoal).
- * A seleção é o que vai no protocolo pela ONR (e-Protocolo). O envio fica desligado até a
- * homologação da ONR aceitar um protocolo de teste — a tela diz isso, não finge que envia.
+ * A seleção é o que vai no protocolo pela ONR (e-Protocolo, /api/onr-protocolo). Ligado em 11/12,
+ * depois que a homologação aceitou o protocolo de teste AC003616791. Só o admin envia (cobra créditos).
  */
 const ITENS = [
   { k: 'titulo', grupo: 'imovel', rotulo: 'Título de aquisição', desc: 'Carta/auto de arrematação (judicial), escritura ou contrato do banco', tipos: ['carta_arrematacao', 'auto_arrematacao', 'escritura', 'contrato_banco'], obrig: true },
@@ -20,7 +20,7 @@ const ITENS = [
   { k: 'procuracao', grupo: 'pessoal', rotulo: 'Procuração', desc: 'Se o adquirente for representado', tipos: ['pessoal_procuracao'], obrig: false },
 ];
 
-export default function RegistroChecklist({ docs = [], uid, onAbrirDoc, onAbrirDocPessoal }) {
+export default function RegistroChecklist({ docs = [], uid, arr, onAbrirDoc, onAbrirDocPessoal, onProtocolado }) {
   const [pessoais, setPessoais] = useState(null);
   const [erroPessoais, setErroPessoais] = useState('');
   const [sel, setSel] = useState({}); // id do documento → true
@@ -54,7 +54,6 @@ export default function RegistroChecklist({ docs = [], uid, onAbrirDoc, onAbrirD
   }, [linhas]);
 
   const faltam = linhas.filter((l) => l.obrig && !l.achados.length);
-  const selecionados = linhas.flatMap((l) => l.achados).filter((d) => sel[d.id]).length;
 
   return (
     <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 12, background: '#fff', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -90,13 +89,174 @@ export default function RegistroChecklist({ docs = [], uid, onAbrirDoc, onAbrirD
         </div>
       ))}
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', borderTop: '1px dashed #e2e8f0', paddingTop: 8 }}>
-        <button disabled title="Liga quando a ONR aceitar o protocolo de teste na homologação"
-          style={{ padding: '7px 12px', border: 'none', borderRadius: 8, background: '#94a3b8', color: 'white', fontWeight: 700, fontSize: 12, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <Send size={12} /> Protocolar na ONR ({selecionados})
+      <ProtocolarOnr arr={arr} linhas={linhas} sel={sel} onProtocolado={onProtocolado} />
+    </div>
+  );
+}
+
+// Apresentante padrão = a empresa do dono (o mesmo do protocolo de teste aceito). O servidor guarda o último
+// usado em app_config.onr_apresentante e ele vem no GET; estes são só o ponto de partida.
+const APRESENTANTE_PADRAO = { nome: 'NOGUEIRA EMPREENDIMENTOS LTDA', cpfCnpj: '02311492000161', ddd: '', telefone: '', email: '', cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: 'Feira de Santana', uf: 'BA' };
+const CAMPOS_AP = [['nome', 'Nome / razão social', 2], ['cpfCnpj', 'CPF/CNPJ', 1], ['email', 'E-mail', 1], ['ddd', 'DDD', 0.4], ['telefone', 'Telefone', 1], ['cep', 'CEP', 0.8],
+  ['logradouro', 'Rua', 2], ['numero', 'Nº', 0.5], ['complemento', 'Compl.', 0.8], ['bairro', 'Bairro', 1], ['cidade', 'Cidade', 1], ['uf', 'UF', 0.4]];
+const ehPdf = (n) => /\.(pdf|p7s)$/i.test(String(n || ''));
+const inp = { padding: '6px 8px', border: '1px solid #cbd5e1', borderRadius: 7, fontSize: 12, boxSizing: 'border-box', width: '100%', fontFamily: 'inherit' };
+
+function ProtocolarOnr({ arr, linhas, sel, onProtocolado }) {
+  const [info, setInfo] = useState(null);
+  const [erroInfo, setErroInfo] = useState('');
+  const [aberto, setAberto] = useState(false);
+  const [uf, setUf] = useState(arr?.estado || '');
+  const [cidade, setCidade] = useState(arr?.cidade || '');
+  const [cartorios, setCartorios] = useState(null);
+  const [buscando, setBuscando] = useState(false);
+  const [cns, setCns] = useState('');
+  const [dataTitulo, setDataTitulo] = useState('');
+  const [idTipo, setIdTipo] = useState('2');
+  const [livro, setLivro] = useState('');
+  const [folha, setFolha] = useState('');
+  const [ap, setAp] = useState(APRESENTANTE_PADRAO);
+  const [enviando, setEnviando] = useState(false);
+  const [msg, setMsg] = useState(null); // { ok, texto }
+  const [acompanhando, setAcompanhando] = useState(null);
+
+  const carregar = React.useCallback(async () => {
+    if (!arr?.id) return;
+    try {
+      const r = await apiCall(`/api/onr-protocolo?arrematado_id=${arr.id}`);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `Erro ${r.status}`);
+      setInfo(d); setErroInfo('');
+      if (d.apresentante) setAp((a) => ({ ...a, ...d.apresentante }));
+    } catch (e) { setErroInfo(e.message || 'falha'); }
+  }, [arr?.id]);
+  useEffect(() => { carregar(); }, [carregar]);
+
+  const escolhidos = linhas.flatMap((l) => l.achados.map((d) => ({ ...d, grupo: l.grupo }))).filter((d) => sel[d.id]);
+  const naoPdf = escolhidos.filter((d) => !ehPdf(d.nome));
+  const cartorioHint = arr?.imovel?.cartorio || '';
+
+  const buscar = async () => {
+    setBuscando(true); setMsg(null);
+    try {
+      const r = await apiCall('/api/onr-protocolo', { method: 'POST', body: JSON.stringify({ acao: 'cartorios', uf, cidade }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.erro || d.error || `Erro ${r.status}`);
+      setCartorios(d);
+      if (d.cartorios.length === 1) setCns(d.cartorios[0].cns);
+    } catch (e) { setMsg({ ok: false, texto: `Cartórios: ${e.message}` }); }
+    setBuscando(false);
+  };
+
+  const protocolar = async () => {
+    const c = (cartorios?.cartorios || []).find((x) => x.cns === cns);
+    if (!c) { setMsg({ ok: false, texto: 'Escolha o cartório.' }); return; }
+    if (!dataTitulo) { setMsg({ ok: false, texto: 'Informe a data do título (auto, carta ou escritura).' }); return; }
+    if (naoPdf.length) { setMsg({ ok: false, texto: `A ONR só aceita PDF. Desmarque: ${naoPdf.map((d) => d.nome).join(', ')}` }); return; }
+    const amb = info?.homologacao ? 'HOMOLOGAÇÃO (teste)' : 'PRODUÇÃO';
+    if (!window.confirm(`Protocolar ${escolhidos.length} documento(s) no ${c.nome} pela ONR, ambiente ${amb}?\n\nO envio cobra taxa e prenotação dos créditos do convênio.`)) return;
+    setEnviando(true); setMsg(null);
+    try {
+      const r = await apiCall('/api/onr-protocolo', { method: 'POST', body: JSON.stringify({
+        acao: 'protocolar', arrematado_id: arr.id, cns, cartorio_nome: c.nome, cidade: c.cidade, uf: c.uf,
+        id_tipo_servico: Number(idTipo), data_titulo: dataTitulo, livro, folha, apresentante: ap,
+        anexos: escolhidos.filter((d) => d.grupo === 'imovel').map((d) => d.id),
+        pessoais: escolhidos.filter((d) => d.grupo === 'pessoal').map((d) => d.id),
+      }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.erro || d.error || `Erro ${r.status}`);
+      setMsg({ ok: true, texto: `Protocolado: ${d.protocolo || `pedido ${d.id_pedido}`}.${d.aviso ? ` ${d.aviso}` : ''}` });
+      setAberto(false);
+      await carregar(); onProtocolado?.();
+    } catch (e) { setMsg({ ok: false, texto: e.message }); }
+    setEnviando(false);
+  };
+
+  const acompanhar = async (p) => {
+    setAcompanhando(p.id); setMsg(null);
+    try {
+      const r = await apiCall('/api/onr-protocolo', { method: 'POST', body: JSON.stringify({ acao: 'acompanhar', id: p.id }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.erro || d.error || `Erro ${r.status}`);
+      setMsg({ ok: true, texto: `${p.numero_protocolo}: ${d.status || 'consultado (veja os detalhes abaixo)'}` });
+      await carregar();
+    } catch (e) { setMsg({ ok: false, texto: e.message }); }
+    setAcompanhando(null);
+  };
+
+  const pode = !!info?.pode_enviar;
+  return (
+    <div style={{ borderTop: '1px dashed #e2e8f0', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <button disabled={!pode || !escolhidos.length} onClick={() => setAberto((v) => !v)}
+          title={!pode ? 'Só o administrador, com a ONR configurada' : (!escolhidos.length ? 'Marque os documentos acima' : '')}
+          style={{ padding: '7px 12px', border: 'none', borderRadius: 8, background: pode && escolhidos.length ? '#0D63DB' : '#94a3b8', color: 'white', fontWeight: 700, fontSize: 12, cursor: pode && escolhidos.length ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <Send size={12} /> Protocolar na ONR ({escolhidos.length})
         </button>
-        <span style={{ fontSize: 11, color: '#64748b', flex: 1, minWidth: 160 }}>Envio pela ONR em homologação: por enquanto, protocole no portal e registre o número abaixo.</span>
+        {info?.homologacao && <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 8px', borderRadius: 999, background: '#fef3c7', color: '#92400e' }}>ONR em homologação (teste)</span>}
+        {erroInfo && <span style={{ fontSize: 11, color: '#991b1b' }}>Não consegui ler os protocolos ({erroInfo}).</span>}
       </div>
+      {naoPdf.length > 0 && <div style={{ fontSize: 11, color: '#92400e' }}>A ONR só aceita PDF. Desmarque ou converta: {naoPdf.map((d) => d.nome).join(', ')}</div>}
+
+      {aberto && (
+        <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 10, background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <label style={{ fontSize: 11, color: '#475569', width: 60 }}>UF<input style={inp} value={uf} onChange={(e) => setUf(e.target.value.toUpperCase())} maxLength={2} /></label>
+            <label style={{ fontSize: 11, color: '#475569', flex: 1, minWidth: 140 }}>Cidade<input style={inp} value={cidade} onChange={(e) => setCidade(e.target.value)} /></label>
+            <button onClick={buscar} disabled={buscando || !uf} style={{ padding: '6px 10px', borderRadius: 7, border: '1px solid #cbd5e1', background: 'white', fontSize: 12, cursor: 'pointer' }}>{buscando ? 'Buscando…' : 'Cartórios'}</button>
+          </div>
+          {cartorioHint && <div style={{ fontSize: 11, color: '#64748b' }}>Cartório no arremate: {cartorioHint}</div>}
+          {cartorios && (
+            <select style={inp} value={cns} onChange={(e) => setCns(e.target.value)}>
+              <option value="">{cartorios.cartorios.length ? `Escolha (${cartorios.da_cidade ? 'da cidade' : `nenhum na cidade; ${cartorios.total_uf} na UF`})` : 'Nenhum cartório com e-Protocolo encontrado'}</option>
+              {cartorios.cartorios.map((c) => <option key={c.cns} value={c.cns}>{c.nome} — {c.cidade}/{c.uf} (CNS {c.cns})</option>)}
+            </select>
+          )}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <label style={{ fontSize: 11, color: '#475569', width: 150 }}>Data do título*<input type="date" style={inp} value={dataTitulo} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDataTitulo(e.target.value)} /></label>
+            <label style={{ fontSize: 11, color: '#475569', width: 120 }}>Tipo de serviço ONR<input style={inp} value={idTipo} onChange={(e) => setIdTipo(e.target.value.replace(/\D/g, ''))} /></label>
+            <label style={{ fontSize: 11, color: '#475569', width: 80 }}>Livro<input style={inp} value={livro} onChange={(e) => setLivro(e.target.value)} /></label>
+            <label style={{ fontSize: 11, color: '#475569', width: 80 }}>Folha<input style={inp} value={folha} onChange={(e) => setFolha(e.target.value)} /></label>
+          </div>
+          <div style={{ fontSize: 10.5, color: '#64748b' }}>Data do título = data do auto, da carta de arrematação ou da escritura. Tipo 2 = Registro/Averbação – Instrumento Particular (o confirmado na homologação); outro título pode exigir outro código da tabela da ONR.</div>
+          <div style={{ fontSize: 10.5, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.4 }}>Apresentante</div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {CAMPOS_AP.map(([k, rot, peso]) => (
+              <label key={k} style={{ fontSize: 11, color: '#475569', flex: `${peso} 1 ${Math.round(peso * 110)}px` }}>{rot}
+                <input style={inp} value={ap[k] || ''} onChange={(e) => setAp({ ...ap, [k]: e.target.value })} />
+              </label>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button onClick={protocolar} disabled={enviando} style={{ padding: '7px 12px', border: 'none', borderRadius: 8, background: '#0D63DB', color: 'white', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+              {enviando ? 'Enviando…' : `Enviar ${escolhidos.length} documento(s) (gasta créditos)`}
+            </button>
+            <button onClick={() => setAberto(false)} style={{ padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: 8, background: 'white', fontSize: 12, cursor: 'pointer' }}>Cancelar</button>
+          </div>
+        </div>
+      )}
+
+      {msg && <div style={{ fontSize: 12, color: msg.ok ? '#166534' : '#991b1b' }}>{msg.texto}</div>}
+
+      {(info?.protocolos || []).length > 0 && (
+        <div>
+          <div style={{ fontSize: 10.5, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.4, margin: '4px 0' }}>Protocolos pela ONR</div>
+          {info.protocolos.map((p) => (
+            <div key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, padding: '4px 0', borderTop: '1px solid #f1f5f9', flexWrap: 'wrap' }}>
+              <strong>{p.numero_protocolo}</strong>
+              <span style={{ color: '#64748b' }}>{p.cartorio_nome || `CNS ${p.cns}`} · {new Date(p.criado_em).toLocaleDateString('pt-BR')} · {(p.docs_enviados || []).length} doc(s)</span>
+              {p.ambiente && /hml/i.test(p.ambiente) && <span style={{ fontSize: 10, color: '#92400e' }}>teste</span>}
+              {p.retorno?.VLTotal != null && <span style={{ color: '#334155' }}>custas: R$ {String(p.retorno.VLTotal)}</span>}
+              {p.retorno?.NumeroPrenotacao && <span style={{ color: '#334155' }}>prenotação {p.retorno.NumeroPrenotacao}</span>}
+              {p.id_pedido && pode && (
+                <button onClick={() => acompanhar(p)} disabled={acompanhando === p.id} style={{ marginLeft: 'auto', padding: '3px 8px', border: '1px solid #cbd5e1', borderRadius: 6, background: 'white', fontSize: 11, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <RefreshCw size={11} /> {acompanhando === p.id ? 'Consultando…' : 'Acompanhar'}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
