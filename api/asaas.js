@@ -571,7 +571,7 @@ export default async function handler(req, res) {
       // Base = min(líquido pela tarifa PADRÃO do Asaas, preço) — a mesma conta que o webhook grava em
       // valor_liquido e o banco usa no lançamento. Valor FIXO: % do Asaas incidiria sobre o líquido REAL.
       // Não conseguir decidir = sem split: a comissão cai no saldo e sai no dia 10. Nunca bloqueia a venda.
-      let splitInfo = null, coprodInfo = null, baseSplit = null;
+      let splitInfo = null, coprodInfo = null, redeInfo = [], baseSplit = null;
       const rpcSvc = (fn, args) => fetch(`${SB}/rest/v1/rpc/${fn}`, {
         method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(args),
@@ -590,6 +590,11 @@ export default async function handler(req, res) {
         const cr = await rpcSvc('coproducao_split_previsto', { p_compra_id: ini.compra_id, p_base: baseSplit });
         coprodInfo = cr.ok ? await cr.json().catch(() => null) : null;
         if (!cr.ok) console.error('[asaas produto] coproducao_split_previsto HTTP', cr.status);
+        // Rede (níveis + bônus infinito de curso), 11/12: quem tem carteira recebe na compensação.
+        const rr = await rpcSvc('rede_split_previsto', { p_compra_id: ini.compra_id, p_base: baseSplit });
+        const redeLida = rr.ok ? await rr.json().catch(() => null) : null;
+        if (!rr.ok) console.error('[asaas produto] rede_split_previsto HTTP', rr.status);
+        redeInfo = Array.isArray(redeLida) ? redeLida : [];
       }
       const parcelado = meio === 'cartao' && parcelas > 1;
       const itemSplit = (walletId, valor) => ({ walletId, ...(parcelado ? { totalFixedValue: valor } : { fixedValue: valor }) });
@@ -600,6 +605,15 @@ export default async function handler(req, res) {
         ...(valorIndicacao > 0 ? [{ tipo: 'indicacao', item: itemSplit(splitInfo.wallet_id, valorIndicacao) }] : []),
         ...(valorCoprod > 0 ? [{ tipo: 'coprod', item: itemSplit(coprodInfo.wallet_id, valorCoprod) }] : []),
       ];
+      // Carteira que já está no split por outro motivo fica com a parte da rede no saldo (dia 10):
+      // duas linhas para a mesma carteira complicariam o acerto e o Asaas pode recusá-las.
+      const jaNoSplit = new Set(partes.map(x => x.item.walletId));
+      for (const r of redeInfo) {
+        const v = Math.round(Number(r?.valor) * 100) / 100;
+        if (!(v > 0) || !r?.wallet_id || jaNoSplit.has(r.wallet_id)) continue;
+        jaNoSplit.add(r.wallet_id);
+        partes.push({ tipo: 'rede', user_id: r.user_id, valor: v, item: itemSplit(r.wallet_id, v) });
+      }
       // A compra registra o que ESTA cobrança levou por split (o webhook lança cada comissão como repassada).
       const marcarSplit = async () => {
         const ind = partes.some(x => x.tipo === 'indicacao');
@@ -609,6 +623,7 @@ export default async function handler(req, res) {
           body: JSON.stringify({
             split_wallet_id: ind ? splitInfo.wallet_id : null, split_pct: ind ? Number(splitInfo.pct) : null,
             split_coprod_valor: cop ? valorCoprod : null,
+            split_rede: partes.filter(x => x.tipo === 'rede').map(x => ({ user_id: x.user_id, wallet_id: x.item.walletId, valor: x.valor })),
           }),
         });
         const linhas = r.ok ? await r.json().catch(() => []) : [];
@@ -645,7 +660,7 @@ export default async function handler(req, res) {
           if (!partes.length) throw e;
           const tirada = partes[partes.length - 1];
           console.error(`[asaas produto] cobrança com split recusada, refazendo sem a parte ${tirada.tipo}:`, e?.message || e);
-          auditLog({ acao: 'split_recusado', user_id: authUser.id, ip, detalhes: { compra_id: ini.compra_id, parte: tirada.tipo, parceiro_id: tirada.tipo === 'coprod' ? coprodInfo?.beneficiario_id : splitInfo?.parceiro_id, erro: String(e?.message || e).slice(0, 200) }, sucesso: false });
+          auditLog({ acao: 'split_recusado', user_id: authUser.id, ip, detalhes: { compra_id: ini.compra_id, parte: tirada.tipo, parceiro_id: tirada.tipo === 'coprod' ? coprodInfo?.beneficiario_id : tirada.tipo === 'rede' ? tirada.user_id : splitInfo?.parceiro_id, erro: String(e?.message || e).slice(0, 200) }, sucesso: false });
           partes = partes.slice(0, -1);
           await marcarSplit();
         }
