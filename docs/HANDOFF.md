@@ -42137,3 +42137,8 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
 
 - `avisarAtendente` (api/_push-equipe.js): push ao atendente do chamado (ou ao atendente padrão do WhatsApp); e-mail só se nenhum aparelho recebeu.
 - Passam a notificar: pedido de atendimento humano (paraEquipe), decisão de oportunidade, autorização/revogação de lance, novo chamado/lead de alavancagem (duvida.js) e reunião marcada (push ao analista do caso).
+
+## 11/12 — Lembrete da palestra PPA7D (segunda 14/12)
+
+- `api/campanha-ppa7d-lembrete.js`: seco por padrão; `?aprovado=1` grava na fila com `agendado_para` (padrão 14/12 9h BRT). Duas versões (abriu / não abriu); botão principal direto na LP, WhatsApp só para dúvida. Público em `campanha_lembrete_publico()` (migração 20261212m) exclui quem clicou, se inscreveu na LP ou falou no WhatsApp depois do convite.
+- `emails_fila.agendado_para` (migração 20261212n): a drenagem ignora linha com hora futura.
