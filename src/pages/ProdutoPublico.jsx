@@ -24,6 +24,17 @@ export default function ProdutoPublico({ tipo }) {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const ref = params.get('ref') || '';
+  // CONDIÇÃO DE CAMPANHA (11/12, dono): o link da campanha leva `?oferta=<código>`. Guardado por produto para
+  // sobreviver ao cadastro/login no meio do caminho. Quem confere e cobra é o servidor; sem código = preço cheio.
+  const chaveOferta = `bp_oferta_${tipo}_${id}`;
+  const ofertaUrl = (params.get('oferta') || '').trim().toUpperCase();
+  const oferta = (() => {
+    try {
+      if (ofertaUrl) { localStorage.setItem(chaveOferta, ofertaUrl); return ofertaUrl; }
+      return localStorage.getItem(chaveOferta) || '';
+    } catch { return ofertaUrl; } // armazenamento bloqueado: vale só o da URL
+  })();
+  const extraOferta = oferta ? [{ oferta_campanha: oferta }] : [];
   const { user, role, effectiveUserId, nome: nomePerfil } = useAuth();
   const [produto, setProduto] = useState(null);
   const [erroLeitura, setErroLeitura] = useState(false);
@@ -147,7 +158,7 @@ export default function ProdutoPublico({ tipo }) {
   // de nome/e-mail vêm por parâmetro em vez de depender do closure do contexto.
   async function comprar(override) {
     const emailComprador = override?.email || user?.email;
-    if (!emailComprador) { nav(`/login?modo=cadastro&produto=${tipo}:${id}${ref ? `&ref=${ref}` : ''}`); return; }
+    if (!emailComprador) { nav(`/login?modo=cadastro&produto=${tipo}:${id}${ref ? `&ref=${ref}` : ''}`); return; } // a oferta fica no localStorage
     // InitiateCheckout/begin_checkout (12/09): a compra avulsa (sem o bônus com cartão) não
     // tinha nenhum sinal de "começou a pagar" para GA4/Ads/Meta — só o Purchase, quando havia.
     trackCheckoutIniciado(produto?.titulo || `${tipo} ${id}`, precoBase);
@@ -157,7 +168,7 @@ export default function ProdutoPublico({ tipo }) {
       const nome = override?.nome || nomePerfil || user?.user_metadata?.nome || user?.user_metadata?.full_name || '';
       // Só os IDs vão para o servidor. O preço de cada extra é recalculado lá pelo cadastro —
       // mandar valor daqui deixaria comprar um curso de R$ 1.497 por R$ 1,00.
-      const extras = aceitos.map(a => ({ tipo: a.tipo, id: a.id }));
+      const extras = [...aceitos.map(a => ({ tipo: a.tipo, id: a.id })), ...extraOferta];
       const payload = { produto_tipo: tipo, produto_id: id, ref: refCod, nome, email: emailComprador, extras };
       let link = null, jaTem = false;
       // Produto com escolha de meio vai DIRETO ao Asaas: o preço do cartão parcelado e o boleto
@@ -259,7 +270,7 @@ export default function ProdutoPublico({ tipo }) {
       const nome = nomePerfil || user?.user_metadata?.nome || user?.user_metadata?.full_name || '';
       const r = await apiCall('/api/asaas', {
         method: 'POST',
-        body: JSON.stringify({ action: 'criar_cobranca_avulsa', produto_tipo: tipo, produto_id: id, ref: refCod, nome, email: user.email }),
+        body: JSON.stringify({ action: 'criar_cobranca_avulsa', produto_tipo: tipo, produto_id: id, ref: refCod, nome, email: user.email, extras: extraOferta }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j?.error) throw new Error(j?.error || 'Não foi possível gerar o pagamento pelo Asaas.');
@@ -428,7 +439,9 @@ export default function ProdutoPublico({ tipo }) {
     let cancelado = false;
     (async () => {
       const [{ data: v, error: eV }, { data: d }] = await Promise.all([
-        supabase.rpc('produto_preco_vigente', { p_tipo: tipo, p_id: produto.id }),
+        oferta
+          ? supabase.rpc('produto_preco_campanha', { p_tipo: tipo, p_id: produto.id, p_oferta: oferta })
+          : supabase.rpc('produto_preco_vigente', { p_tipo: tipo, p_id: produto.id }),
         supabase.rpc('produto_downsell', { p_tipo: tipo, p_id: produto.id }), // padrao-ok: downsell é oferta secundária — sem ela a venda principal segue inteira
       ]);
       if (cancelado) return;
@@ -439,7 +452,7 @@ export default function ProdutoPublico({ tipo }) {
       setDownsell(d || null);
     })();
     return () => { cancelado = true; };
-  }, [produto?.id, tipo]);
+  }, [produto?.id, tipo, oferta]);
 
   // Relógio da contagem regressiva. Só liga quando há prazo à frente — intervalo rodando
   // à toa gasta bateria em página de venda, que é onde a pessoa mais demora.
@@ -855,7 +868,12 @@ export default function ProdutoPublico({ tipo }) {
                 Preço cheio riscado + quanto falta para fechar. A contagem fica ACIMA do
                 preço porque é ela que explica por que o número está mais baixo hoje.
                 Urgência em vermelho é convenção (não é decoração de marca — é estado). */}
-            {vigente?.em_janela && (
+            {vigente?.oferta_campanha && !vigente?.fecha_em && (
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '8px 12px', marginBottom: 14, fontSize: 12.5, fontWeight: 800, color: '#166534' }}>
+                🎟️ Condição especial da campanha aplicada
+              </div>
+            )}
+            {vigente?.em_janela && vigente?.fecha_em && (
               <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '10px 12px', marginBottom: 14 }}>
                 <div style={{ fontSize: 11, fontWeight: 800, color: '#991b1b', textTransform: 'uppercase', letterSpacing: 0.8 }}>
                   ⏳ Oferta por tempo limitado
@@ -867,7 +885,7 @@ export default function ProdutoPublico({ tipo }) {
             )}
             <div style={{ fontSize: 32, fontWeight: 900, color: '#111111', marginBottom: 2 }}>
               {isPago ? `R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Gratuito'}
-              {vigente?.em_janela && Number(vigente.preco_cheio) > precoCheio && (
+              {(vigente?.em_janela || vigente?.oferta_campanha) && Number(vigente.preco_cheio) > precoCheio && (
                 <span style={{ fontSize: 17, fontWeight: 600, color: '#9ca3af', textDecoration: 'line-through', marginLeft: 10 }}>
                   R$ {Number(vigente.preco_cheio).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
@@ -1045,7 +1063,7 @@ export default function ProdutoPublico({ tipo }) {
                       ) : (
                         <div style={{ marginBottom: 10 }}>
                           <PagamentoServico
-                            servico={{ produto_tipo: tipo, produto_id: id, ref: ref || lerRef(), nome: produto?.titulo, valor: precoBase, descricao: produto?.titulo, proposito: 'produto_bonus', manterAssinatura: cienteRenovacao }}
+                            servico={{ produto_tipo: tipo, produto_id: id, ref: ref || lerRef(), oferta, nome: produto?.titulo, valor: precoBase, descricao: produto?.titulo, proposito: 'produto_bonus', manterAssinatura: cienteRenovacao }}
                             soCartao
                             parcelasMax={1}
                             onGatewayBloqueado={pagarBonusAsaas}

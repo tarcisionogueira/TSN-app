@@ -122,7 +122,7 @@ export default async function handler(req, res) {
   // body — sobrescreve `valor`/`descricao` ANTES do corte de valor mínimo logo adiante.
   let produtoBonusCtx = null;
   if (proposito === 'produto_bonus') {
-    const { produto_tipo, produto_id, ref } = req.body || {};
+    const { produto_tipo, produto_id, ref, oferta } = req.body || {};
     if (!['ebook', 'curso'].includes(produto_tipo) || !produto_id) {
       return res.status(400).json({ error: 'produto_tipo e produto_id são obrigatórios' });
     }
@@ -131,7 +131,7 @@ export default async function handler(req, res) {
       const r = await fetch(`${SB_URL}/rest/v1/rpc/comprar_produto_iniciar`, {
         method: 'POST',
         headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_user_id: user.id, p_produto_tipo: produto_tipo, p_produto_id: produto_id, p_ref: ref || null, p_extras: [] }),
+        body: JSON.stringify({ p_user_id: user.id, p_produto_tipo: produto_tipo, p_produto_id: produto_id, p_ref: ref || null, p_extras: oferta ? [{ oferta_campanha: String(oferta).slice(0, 40) }] : [] }),
         signal: AbortSignal.timeout(10000),
       });
       const ini = r.ok ? await r.json() : null;

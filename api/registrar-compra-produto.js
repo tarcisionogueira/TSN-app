@@ -22,7 +22,7 @@ export default async function handler(req) {
   const authUser = await getAuthUser(req);
   if (!authUser?.id) return unauthorized();
 
-  const { user_id, produto_tipo, produto_id, ref_codigo } = await req.json();
+  const { user_id, produto_tipo, produto_id, ref_codigo, oferta } = await req.json();
 
   if (!user_id || !produto_tipo || !produto_id) {
     return new Response(JSON.stringify({ error: 'Dados incompletos' }), { status: 400, headers });
@@ -45,7 +45,8 @@ export default async function handler(req) {
   // silêncio. Delegar ao avaliador único elimina a função fantasma e a duplicação do fluxo.
   const r = await sb('rpc/comprar_produto_iniciar', {
     method: 'POST',
-    body: JSON.stringify({ p_user_id: user_id, p_produto_tipo: produto_tipo, p_produto_id: produto_id, p_ref: ref_codigo || null }),
+    // `oferta` = código da campanha (11/12); o servidor confere, código inválido = preço cheio.
+    body: JSON.stringify({ p_user_id: user_id, p_produto_tipo: produto_tipo, p_produto_id: produto_id, p_ref: ref_codigo || null, p_extras: oferta ? [{ oferta_campanha: String(oferta).slice(0, 40) }] : [] }),
   });
   const out = await r.json().catch(() => null);
   if (!r.ok || !out || out.ok === false) {

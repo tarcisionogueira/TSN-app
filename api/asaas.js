@@ -112,8 +112,14 @@ async function asaasPost(path, body) {
     headers: { 'Content-Type': 'application/json', 'access_token': API_KEY },
     body: JSON.stringify(body),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.errors?.[0]?.description || 'Erro Asaas');
+  // `status` no erro (11/12): quem refaz a chamada precisa separar RECUSA (4xx: nada foi criado) de falha técnica
+  // (5xx, corpo ilegível, rede), em que a cobrança pode ter nascido no Asaas mesmo sem resposta.
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) {
+    const e = new Error(data?.errors?.[0]?.description || `Erro Asaas (${res.status})`);
+    e.status = res.ok ? 502 : res.status;
+    throw e;
+  }
   return data;
 }
 
@@ -497,8 +503,20 @@ export default async function handler(req, res) {
         });
         linkPagamento = cobranca.invoiceUrl || cobranca.bankSlipUrl;
       } else {
-        // Assinatura recorrente
-        const subscription = await asaasPost('/subscriptions', {
+        // Assinatura recorrente. Clique duplo, ou nova tentativa depois de a leitura da fatura falhar, criava uma
+        // SEGUNDA assinatura viva (#630): reaproveita a do mesmo cliente e plano que ainda não teve pagamento.
+        const refAssin = authUser?.id ? `${authUser.id}|${plano}` : null;
+        let subscription = null;
+        if (refAssin) {
+          const exist = await asaasGet(`/subscriptions?customer=${encodeURIComponent(customerId)}&externalReference=${encodeURIComponent(refAssin)}&status=ACTIVE&limit=10`);
+          for (const sub of exist.data || []) {
+            if (sub.deleted || sub.externalReference !== refAssin) continue;
+            const pg = await asaasGet(`/subscriptions/${sub.id}/payments`);
+            const pagos = (pg.data || []).some(p => ['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH'].includes(p.status));
+            if (!pagos) { subscription = sub; break; }
+          }
+        }
+        if (!subscription) subscription = await asaasPost('/subscriptions', {
           customer: customerId,
           // MENSAL SÓ NO CARTÃO (21/10, dono: "no mensal ideal ser cartão apenas") — boleto/PIX todo mês vira
           // inadimplência por esquecimento. O anual segue aberto (PIX à vista, boleto ou cartão).
@@ -515,7 +533,7 @@ export default async function handler(req, res) {
         subscriptionId = subscription.id;
 
         const invoices = await asaasGet(`/subscriptions/${subscription.id}/payments`);
-        const primeiraFatura = invoices.data?.[0];
+        const primeiraFatura = (invoices.data || []).find(p => ['PENDING', 'OVERDUE'].includes(p.status)) || invoices.data?.[0];
         linkPagamento = primeiraFatura?.invoiceUrl || primeiraFatura?.bankSlipUrl || null;
       }
 
@@ -695,10 +713,24 @@ export default async function handler(req, res) {
         try { cobranca = await asaasPost('/payments', corpoCobranca(partes.length > 0)); break; }
         catch (e) {
           if (!partes.length) throw e;
-          const tirada = partes[partes.length - 1];
+          // Falha TÉCNICA (não recusa): a cobrança pode ter sido criada sem resposta. Procura pela referência antes de
+          // refazer, senão o cliente recebe duas cobranças. Não conseguir procurar = não refaz (não arrisca duplicar).
+          if (!(e?.status >= 400 && e.status < 500)) {
+            const ja = await asaasGet(`/payments?externalReference=${encodeURIComponent(ini.compra_id)}&limit=20`)
+              .catch((e2) => { console.error('[asaas produto] conferir cobrança criada:', e2?.message || e2); return null; });
+            if (!ja) throw e;
+            const viva = (ja.data || []).find(p => !p.deleted && ['PENDING', 'CONFIRMED', 'RECEIVED'].includes(p.status));
+            if (viva) { cobranca = viva; break; }
+            throw e;
+          }
+          // Recusa: tira a parte cuja carteira o Asaas nomeou no erro; sem nome, a última.
+          const msgErro = String(e?.message || '');
+          let idxTirar = partes.findIndex(x => x.item.walletId && msgErro.includes(x.item.walletId));
+          if (idxTirar < 0) idxTirar = partes.length - 1;
+          const tirada = partes[idxTirar];
           console.error(`[asaas produto] cobrança com split recusada, refazendo sem a parte ${tirada.tipo}:`, e?.message || e);
           auditLog({ acao: 'split_recusado', user_id: authUser.id, ip, detalhes: { compra_id: ini.compra_id, parte: tirada.tipo, parceiro_id: tirada.tipo === 'coprod' ? coprodInfo?.beneficiario_id : tirada.tipo === 'rede' ? tirada.user_id : splitInfo?.parceiro_id, erro: String(e?.message || e).slice(0, 200) }, sucesso: false });
-          partes = partes.slice(0, -1);
+          partes = partes.filter((_, i) => i !== idxTirar);
           await marcarSplit();
         }
       }
