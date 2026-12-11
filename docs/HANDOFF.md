@@ -42149,3 +42149,7 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
 - IA do WhatsApp: contato não cadastrado → pergunta se quer conta Explorador sem custo; com sim + nome + e-mail emite [[CONTA: nome=; email=]] → api/_wa-conta.js cria pela porta da Homio (`/api/homio-lead?campanha=whatsapp`, ativação por e-mail) e manda à pessoa o resultado real. Falha = push ao atendente do chamado.
 - Campanha `whatsapp` fica FORA do funil Homio/Romualdo: sem lançador como indicante, sem aviso à Homio, fora do público "Leads da Homio" e da fila retroativa (migração 20261212q).
 - Atendente por origem (migração 20261212p): `wa_atendente_para(tel, texto)` — campanha (lead Homio, lote, anúncio, palestra/convite) → `wa_atendente_padrao` (Romualdo); site/contato → `app_config.wa_atendente_direto` (dono). Usado por `wa_espelhar_no_chamado` ao abrir o chamado.
+
+## 11/12 — Despedida por silêncio no WhatsApp
+
+- `hojeDespedir`/`despedirInativos` (api/whatsapp-responder.js): última fala da IA e pessoa calada há 6 h (8h-21h) ou janela de 24 h fechando em até 1 h (silêncio >= 1 h, 7h-22h) → mensagem fixa "estamos sempre disponíveis, é só chamar" e chamado `aberto/saudacao` → `finalizado`. Nunca com humano (pausa, escalada, aguardando/em atendimento), com retorno de oferta pendente, ou duas vezes para a mesma fala (`wa_conversas.despedida_em`, migração 20261212r).

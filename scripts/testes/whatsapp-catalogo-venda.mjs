@@ -27,7 +27,7 @@ console.log('✓ catálogo do WhatsApp: preços do banco, curso grátis fora, li
 // SDR/closer (10/12, dono): oferta registrada pelo marcador, retorno UMA vez dentro da janela de 24 h.
 {
   const { lerOferta } = await import('../../api/chat-suporte.js');
-  const { hojeRetornar, textoOfertas, montarCatalogoWa: m } = await import('../../api/whatsapp-responder.js');
+  const { hojeRetornar, hojeDespedir, textoDespedida, textoOfertas, montarCatalogoWa: m } = await import('../../api/whatsapp-responder.js');
   const ok = (c, msg) => { if (!c) { console.error('FALHOU:', msg); process.exit(1); } };
   ok(lerOferta('texto\n[[OFERTA: curso]]') === 'curso', 'marcador de oferta');
   ok(lerOferta('[[OFERTA: qualquer]]') === null, 'oferta fora do vocabulário é ignorada');
@@ -44,6 +44,21 @@ console.log('✓ catálogo do WhatsApp: preços do banco, curso grátis fora, li
   ok(!hojeRetornar({ ...base, ultima_msg_deles_em: h(23.95) , oferta_em: h(23.9) }, agora), 'janela fechando em 3 min: tarde demais');
   ok(!hojeRetornar({ ...base, optout_em: h(1) }, agora), 'pediu para sair: não');
   ok(!hojeRetornar({ ...base, escalada_em: h(2) }, agora), 'escalou depois da oferta: humano conduz');
+  // DESPEDIDA (11/12): pessoa calada, última fala nossa
+  const cv = { ultima_msg_deles_em: h(7), optout_em: null, ia_pausada_ate: null, escalada_em: null, oferta_em: null, retorno_em: null, despedida_em: null };
+  ok(hojeDespedir(cv, h(6.5), agora), 'calada há 6,5 h depois da nossa fala, de dia: despede');
+  ok(!hojeDespedir(cv, h(2), agora), 'calada há 2 h: ainda não');
+  ok(!hojeDespedir({ ...cv, despedida_em: h(1) }, h(6.5), agora), 'já se despediu: não repete');
+  ok(!hojeDespedir({ ...cv, ultima_msg_deles_em: h(1) }, h(6.5), agora), 'a última fala é dela: não');
+  ok(!hojeDespedir({ ...cv, escalada_em: h(6.8) }, h(6.5), agora), 'pediu humano: a equipe encerra');
+  ok(!hojeDespedir({ ...cv, oferta_em: h(6.5) }, h(6.5), agora), 'retorno da oferta ainda por sair: espera');
+  ok(hojeDespedir({ ...cv, oferta_em: h(6.6), retorno_em: h(3.5) }, h(3.5), agora) === false, 'retorno saiu há 3,5 h: ainda não');
+  ok(hojeDespedir({ ...cv, ultima_msg_deles_em: h(23.2) }, h(2), agora), 'janela fecha em 48 min e silêncio de 2 h: despede antes de fechar');
+  ok(!hojeDespedir({ ...cv, ultima_msg_deles_em: h(23.95) }, h(6.5), agora), 'janela fechando em 3 min: tarde demais');
+  ok(!hojeDespedir({ ...cv, ultima_msg_deles_em: new Date(Date.parse('2026-12-11T02:00:00Z') - 7 * 3600e3).toISOString() },
+    new Date(Date.parse('2026-12-11T02:00:00Z') - 6.5 * 3600e3).toISOString(), Date.parse('2026-12-11T02:00:00Z')), '23h: não despede');
+  ok(textoDespedida('MARIA silva').startsWith('Maria, vou encerrar') && textoDespedida('').startsWith('Vou encerrar'), 'texto da despedida');
+  console.log('✓ despedida: só depois do silêncio, uma vez, nunca por cima de humano nem de madrugada');
   // 23h Brasília (02h UTC): fora do horário, a não ser que a janela esteja fechando
   const noite = Date.parse('2026-12-11T02:00:00Z');
   const hn = (x) => new Date(noite - x * 3600e3).toISOString();

@@ -646,6 +646,70 @@ async function retornarOfertas(soTeste, t0) {
   return r;
 }
 
+// DESPEDIDA POR SILÊNCIO (11/12, dono: "um tempo adequado para finalizar a conversa, mandando uma mensagem de que
+// estamos sempre disponíveis… qualquer coisa, só chamar"). Mensagem fixa (sem custo de IA), uma por conversa, e o
+// chamado vai para finalizado; se a pessoa voltar a escrever, abre outro chamado normalmente.
+// Quando: a última fala é da IA e a pessoa está calada há 6 h (8h–21h de Brasília), ou a janela de 24 h vai fechar
+// em até 1 h e o silêncio já passa de 1 h (7h–22h) — depois disso a Meta não deixa mais escrever sem modelo pago.
+// Nunca: por cima de humano (pausa, escalada pendente, chamado aguardando/em atendimento), com retorno da oferta
+// ainda por sair, para quem pediu para sair, ou duas vezes para a mesma fala da pessoa.
+const DESPEDIDA_APOS_MS = 6 * 3600 * 1000;
+const DESPEDIDA_FIM_JANELA_MS = 60 * 60 * 1000;
+export function hojeDespedir(conv, ultimaNossaEm, agora = Date.now()) {
+  if (!conv?.ultima_msg_deles_em || conv.optout_em || !ultimaNossaEm) return false;
+  const deles = Date.parse(conv.ultima_msg_deles_em);
+  const nossa = Date.parse(ultimaNossaEm);
+  if (!(nossa > deles)) return false;                                            // a última fala é dela: responder, não despedir
+  if (conv.despedida_em && Date.parse(conv.despedida_em) >= deles) return false; // já se despediu desta conversa
+  if (conv.ia_pausada_ate && Date.parse(conv.ia_pausada_ate) > agora) return false;
+  if (conv.escalada_em && Date.parse(conv.escalada_em) >= deles) return false;   // pediu humano: a equipe encerra
+  if (conv.oferta_em && !conv.retorno_em && Date.parse(conv.oferta_em) > deles) return false; // o retorno vem antes
+  const fechaEm = deles + JANELA_MS - agora;
+  if (fechaEm < 10 * 60 * 1000) return false;
+  const silencio = agora - nossa;
+  const h = horaBrasilia(new Date(agora));
+  if (silencio >= DESPEDIDA_APOS_MS && h >= 8 && h < 21) return true;
+  return fechaEm <= DESPEDIDA_FIM_JANELA_MS && silencio >= 3600 * 1000 && h >= 7 && h < 22;
+}
+export function textoDespedida(nome) {
+  const p = String(nome || '').trim().split(/\s+/)[0] || '';
+  const n = /^[\p{L}'-]{2,30}$/u.test(p) ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : '';
+  return `${n ? `${n}, vou` : 'Vou'} encerrar nosso atendimento por aqui para não te incomodar. Estamos sempre disponíveis: quando quiser tirar uma dúvida ou olhar algum leilão, é só chamar neste número. Um abraço da equipe BidPro!`;
+}
+
+async function despedirInativos(soTeste, t0) {
+  const agora = Date.now();
+  const desde = new Date(agora - JANELA_MS + 10 * 60 * 1000).toISOString();
+  const cands = await sb('GET', `wa_conversas?canal=eq.oficial&optout_em=is.null&ultima_msg_deles_em=gt.${encodeURIComponent(desde)}${soTeste}&select=*&limit=50`)
+    .catch((e) => { console.warn('[wa-resp] despedidas: não li as conversas:', e?.message || e); return []; });
+  const r = { despedidas: 0 };
+  for (const conv of cands || []) {
+    if (Date.now() - t0 > ORCAMENTO_MS) break;
+    if (conv.despedida_em && Date.parse(conv.despedida_em) >= Date.parse(conv.ultima_msg_deles_em)) continue;
+    const tel = conv.telefone;
+    const [ult] = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,criado_em&order=criado_em.desc&limit=1`)) || [];
+    if (!ult || ult.autor !== 'ia' || !hojeDespedir(conv, ult.criado_em, agora)) continue; // equipe escreveu por último: humano conduz
+    let ch = null;
+    if (conv.chamado_id) [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=id,status`)) || [];
+    if (ch && ['aguardando_atendente', 'em_atendimento'].includes(ch.status)) continue;
+    // Reivindica (dois disparos não se despedem duas vezes).
+    const meu = await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}&or=(despedida_em.is.null,despedida_em.lt.${encodeURIComponent(conv.ultima_msg_deles_em)})&select=telefone`,
+      { despedida_em: new Date().toISOString() }, 'return=representation');
+    if (!meu?.length) continue;
+    try {
+      await enviarERegistrar(tel, textoDespedida(conv.nome), 'oficial');
+      if (ch && ch.status !== 'finalizado') {
+        await sb('PATCH', `chamados?id=eq.${ch.id}&status=in.(aberto,saudacao)`, { status: 'finalizado', atualizado_em: new Date().toISOString() }, 'return=minimal');
+      }
+      r.despedidas++;
+    } catch (e) {
+      console.warn('[wa-resp] despedida não saiu', tel.slice(-4), e?.message || e);
+      r.despedida_falhas = (r.despedida_falhas || 0) + 1;
+    }
+  }
+  return r;
+}
+
 // Modo teste: lista fechada de telefones (só dígitos). Vazia = sem modo teste.
 /** Perfil pelo telefone: a conversa já ligada, senão o cadastro (só se for UM). */
 /** Texto da equipe/IA na conversa, já registrado em wa_mensagens (o painel de Atendimento mostra). */
@@ -764,6 +828,8 @@ export default async function handler(req, res) {
   }
   try { Object.assign(resultado, await retornarOfertas(soTeste, t0)); }
   catch (e) { console.error('[wa-resp] retornos:', e?.message || e); resultado.retorno_erro = String(e?.message || e).slice(0, 160); }
+  try { Object.assign(resultado, await despedirInativos(soTeste, t0)); }
+  catch (e) { console.error('[wa-resp] despedidas:', e?.message || e); resultado.despedida_erro = String(e?.message || e).slice(0, 160); }
   console.log('[wa-resp]', JSON.stringify(resultado));
   res.status(200).json({ ok: true, ...(teste.length ? { modo: 'teste', numeros: teste.length } : {}), conversas: porTel.size, ...resultado });
 }
