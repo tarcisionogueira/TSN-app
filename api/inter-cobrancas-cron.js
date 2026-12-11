@@ -27,6 +27,26 @@ async function registrarWebhookUmaVez() {
   return g.ok ? { registrado: url } : { erro: `gravar app_config HTTP ${g.status}` };
 }
 
+/**
+ * Serviços de cartório (11/12): a rodada mora em /api/cartorio-servicos-cron (gru1, a ONR exige origem no Brasil), mas a
+ * Vercel aceita no máximo 100 crons e já estávamos em 100. Esta rotina, que roda a cada 10 min e é a que dá baixa nas
+ * cobranças, dispara aquela. Só espera o aceite: a outra função segue rodando sozinha depois que respondermos.
+ */
+async function dispararCartorio() {
+  const base = process.env.APP_BASE_URL || 'https://www.bidprobrasil.com.br';
+  try {
+    const r = await fetch(`${base.replace('://bidprobrasil', '://www.bidprobrasil')}/api/cartorio-servicos-cron`, {
+      headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` }, signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) { console.error('[inter-cobrancas-cron] cartório respondeu', r.status); return { erro: `HTTP ${r.status}` }; }
+    return { ok: true };
+  } catch (e) {
+    // Timeout aqui é o esperado quando a ONR demora: a rodada do cartório continua do lado de lá.
+    console.warn('[inter-cobrancas-cron] cartório disparado sem resposta em 8 s:', e?.message || e);
+    return { disparado: true, sem_resposta: String(e?.message || e).slice(0, 80) };
+  }
+}
+
 export default async function handler(req, res) {
   if (!isCronAuthorized(req)) return res.status(401).json({ error: 'Não autorizado' });
   if (!interConfigurado()) return res.status(200).json({ ok: true, pulado: 'sem credencial do Inter' });
@@ -47,7 +67,8 @@ export default async function handler(req, res) {
       if (erro) falhas++;
       if (atual?.baixa_aplicada_em && !linha.baixa_aplicada_em) baixas++;
     }
-    const out = { ok: true, abertas: abertas.length, consultadas, baixas, falhas, cortado, webhook };
+    const cartorio = await dispararCartorio();
+    const out = { ok: true, abertas: abertas.length, consultadas, baixas, falhas, cortado, webhook, cartorio };
     console.log('[inter-cobrancas-cron]', JSON.stringify(out));
     return res.status(200).json(out);
   } catch (e) {

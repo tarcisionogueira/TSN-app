@@ -1,5 +1,6 @@
 /**
- * /api/cartorio-servicos-cron — o que anda sozinho na cobrança dos serviços de cartório (11/12, dono). A cada 10 min:
+ * /api/cartorio-servicos-cron — o que anda sozinho na cobrança dos serviços de cartório (11/12, dono). A cada 10 min,
+ * disparado pelo inter-cobrancas-cron (a Vercel limita a 100 crons):
  *  A) cobrança inicial PAGA → matrícula vira 'pago' / registro e averbação viram 'liberado'; WhatsApp "recebemos, mande
  *     o comprovante" ao cliente e aviso ao dono.
  *  B) matrícula 'pago' → faz o pedido na ONR (visualização ou certidão) e grava em onr_matriculas_leitura. A ONR fora do ar

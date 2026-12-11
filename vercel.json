@@ -378,10 +378,6 @@
       "schedule": "50 12,17,22 * * *"
     },
     {
-      "path": "/api/cartorio-servicos-cron",
-      "schedule": "*/10 * * * *"
-    },
-    {
       "path": "/api/parcelas-documentos-cron",
       "schedule": "50 * * * *"
     },
