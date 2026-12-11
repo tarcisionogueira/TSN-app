@@ -76,10 +76,12 @@ export function paraXml(obj) {
   return out;
 }
 
-export function envelope(metodo, campos) {
+// `wrapper`: quase todo método embrulha o pedido em <oRequest>; os de CERTIDÃO (certidoes.asmx,
+// RegistrarSolicitacao*) usam <Request> — conferido no WSDL do HML3 em 11/12.
+export function envelope(metodo, campos, wrapper = 'oRequest') {
   return '<?xml version="1.0" encoding="utf-8"?>'
     + '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">'
-    + `<soap:Body><${metodo} xmlns="${NS}"><oRequest>${paraXml(campos)}</oRequest></${metodo}></soap:Body></soap:Envelope>`;
+    + `<soap:Body><${metodo} xmlns="${NS}"><${wrapper}>${paraXml(campos)}</${wrapper}></${metodo}></soap:Body></soap:Envelope>`;
 }
 
 const desesc = (s) => s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
@@ -150,11 +152,11 @@ export class ErroOnr extends Error {
 }
 
 // ─── Transporte ──────────────────────────────────────────────────────────────────────
-async function postSoap(cfg, servico, metodo, campos, fetchImpl = fetch, timeoutMs = 30000) {
+async function postSoap(cfg, servico, metodo, campos, fetchImpl = fetch, timeoutMs = 30000, wrapper = 'oRequest') {
   const r = await fetchImpl(`${cfg.base}/${servico}.asmx`, {
     method: 'POST',
     headers: { 'Content-Type': 'text/xml; charset=utf-8', SOAPAction: `"${NS}/${metodo}"` },
-    body: envelope(metodo, campos),
+    body: envelope(metodo, campos, wrapper),
     signal: AbortSignal.timeout(timeoutMs),
   });
   const xml = await r.text();
@@ -214,7 +216,7 @@ export async function chamarOnr(servico, metodo, campos = {}, opcoes = {}) {
   let res = null; let erro = null;
   try {
     const token = await pegarToken(cfg);
-    res = await postSoap(cfg, servico, metodo, { Hash: hashOnr(cfg.chave, token, cfg.hashCase), ...campos });
+    res = await postSoap(cfg, servico, metodo, { Hash: hashOnr(cfg.chave, token, cfg.hashCase), ...campos }, fetch, 30000, opcoes.wrapper || 'oRequest');
     const st = statusOnr(res);
     if (!st.ok) throw new ErroOnr(`ONR ${metodo} (${st.codigo}): ${st.descricao}`, { codigo: st.codigo, metodo });
     return res;
@@ -243,6 +245,46 @@ export async function listarCartorios({ tipoServico = 2, idEstado = 0, idCidade 
 export async function listarEstados({ tipoServico = 2 } = {}, opcoes) {
   const r = await chamarOnr('estados', 'EstadosListar', { TipoServico: tipoServico }, opcoes);
   return lista(r.Estados, Object.keys(r.Estados || {})[0]);
+}
+
+/**
+ * Cartórios de UMA UF. A lista nacional (IDEstado=0) da matrícula online é grande; pedir pela UF
+ * é mais leve. O ID do estado vem do EstadosListar do mesmo serviço (11/12).
+ */
+export async function listarCartoriosUf({ tipoServico = 2, uf }, opcoes) {
+  const estados = await listarEstados({ tipoServico }, opcoes);
+  const e = estados.find((x) => String(x.UF || '').toUpperCase() === String(uf || '').toUpperCase());
+  if (!e) return [];
+  return listarCartorios({ tipoServico, idEstado: Number(e.ID), idCidade: 0 }, opcoes);
+}
+
+/**
+ * CERTIDÃO DIGITAL DE MATRÍCULA (inteiro teor) — spec 3.2.55, RegistrarSolicitacaoMatricula_v5 (certidoes.asmx).
+ * Diferente da visualização: é a certidão com validade jurídica, emitida pelo CARTÓRIO dentro do prazo
+ * (PrazoEntrega), cobrada pelos emolumentos do estado (CustoEmolumentos+CustoEstado+CustoAdministracao+CustoISS).
+ * O PDF chega depois, por VerificarRespostaSolicitacao_v4 (Anexos = URLs). IDTipoPedido 4 = nº de matrícula.
+ * IdTipoFinalidade (LGPD, Provimento CNJ 134/2022): o manual lista 5 finalidades sem mostrar o número; a
+ * numeração 1–5 na ordem do manual é INFERIDA — ver FINALIDADES_CERTIDAO.
+ */
+export const FINALIDADES_CERTIDAO = {
+  1: 'Investigação jurídico-econômica (crédito, solvência ou responsabilidade civil)',
+  2: 'Investigação jurídica sobre o imóvel, titularidade ou limitações, para contratação ou inventário',
+  3: 'Instrução de processo judicial ou administrativo',
+  4: 'O solicitante é titular de direito real registrado sobre o imóvel',
+  5: 'Não declarar a finalidade',
+};
+export async function solicitarCertidaoMatricula({ idCartorio, matricula, requerente, finalidade = 2 }, opcoes = {}) {
+  return chamarOnr('certidoes', 'RegistrarSolicitacaoMatricula_v5', {
+    IDCartorio: Number(idCartorio),
+    NomeRequerente: requerente?.nome || '', EmailRequerente: requerente?.email || '', CPFRequerente: String(requerente?.cpf || '').replace(/\D/g, ''),
+    Matriculas: { $item: 'Matricula', itens: [{ IDTipoPedido: 4, Numero: String(matricula), Letra: '', IdentificacaoAdicional: '', Observacoes: '' }] },
+    IdTipoFinalidade: String(Number(finalidade) || 2),
+  }, { ...opcoes, wrapper: 'Request' });
+}
+
+/** Resposta do pedido de certidão (spec 3.2.29): status por solicitação e URLs dos PDFs quando o cartório responde. */
+export async function verificarCertidao(idPedidoArisp, opcoes) {
+  return chamarOnr('certidoes', 'VerificarRespostaSolicitacao_v4', { IDPedidoArisp: String(idPedidoArisp), ProtocoloP: '' }, opcoes);
 }
 
 /** Visualização de matrícula (imediata, vale 24 h após a 1ª visualização). Cobra. */

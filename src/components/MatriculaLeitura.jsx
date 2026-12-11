@@ -8,8 +8,16 @@ import { apiCall } from '../utils/apiCall';
  *    (app_config.matricula_prazo_dias). Sem data, diz "data não informada" — não presume em dia.
  *  · Admin pede a matrícula atualizada pela ONR (matrícula online, gasta créditos do convênio).
  *    A ONR devolve um link de visualização (24 h); a equipe salva o PDF e anexa como Matrícula.
+ *  · 11/12: duas modalidades, com custos diferentes — VISUALIZAÇÃO (link na hora, 24 h, mais barata) e
+ *    CERTIDÃO DE INTEIRO TEOR (emitida pelo cartório no prazo dele; "Verificar" traz o PDF para o acervo).
  * Endpoint: /api/onr-matricula.
  */
+const MODALIDADES = {
+  visualizacao: { rotulo: 'Visualização', desc: 'Link na hora, vale 24 h depois de aberto. Para leitura e análise; não é certidão.' },
+  inteiro_teor: { rotulo: 'Certidão de inteiro teor', desc: 'Emitida pelo cartório, com validade jurídica. Custa os emolumentos do estado e chega no prazo do cartório.' },
+};
+// O travamento de 11/12 foi o LOGIN da ONR (homologação) passando de 55 s. Mensagem que diz o que houve.
+const traduzErro = (m) => (/aborted due to timeout|timeout/i.test(String(m)) ? 'A ONR não respondeu a tempo (o login na homologação está lento). Tente de novo em instantes.' : m);
 const inp = { padding: '8px 10px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13, boxSizing: 'border-box', fontFamily: 'inherit' };
 const btn = (bg, cor = 'white') => ({ padding: '7px 12px', border: bg === 'white' ? '1px solid #cbd5e1' : 'none', borderRadius: 8, background: bg, color: cor, fontWeight: 700, fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 });
 const dt = (v) => (v ? new Date(v.length === 10 ? `${v}T12:00:00` : v).toLocaleDateString('pt-BR') : '');
@@ -44,7 +52,7 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
       if (!r.ok) throw new Error(j.error || `Erro ${r.status}`);
       if (j.ok === false) throw new Error(j.erro || 'A ONR recusou o pedido.');
       return j;
-    } catch (e) { setErro(e.message); return null; } finally { setOcupado(''); }
+    } catch (e) { setErro(traduzErro(e.message)); return null; } finally { setOcupado(''); }
   };
 
   if (!imovelId && !arrematadoId) return null;
@@ -62,18 +70,19 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
 
   const abrirPedido = () => {
     setResultado(null);
-    setPedido({ matricula: st?.imovel?.numero_matricula || '', uf: st?.imovel?.uf || '', cidade: st?.imovel?.cidade || '', cartorios: null, idCartorio: '' });
+    setPedido({ modalidade: 'visualizacao', finalidade: '2', matricula: st?.imovel?.numero_matricula || '', uf: st?.imovel?.uf || '', cidade: st?.imovel?.cidade || '', cartorios: null, idCartorio: '' });
   };
   const buscarCartorios = async () => {
-    const j = await post('cart', { acao: 'cartorios', uf: pedido.uf, cidade: pedido.cidade });
+    const j = await post('cart', { acao: 'cartorios', modalidade: pedido.modalidade, uf: pedido.uf, cidade: pedido.cidade });
     if (j) setPedido((p) => ({ ...p, cartorios: j.cartorios || [], daCidade: j.da_cidade, idCartorio: j.cartorios?.length === 1 ? String(j.cartorios[0].id) : '' }));
   };
   const pedir = async () => {
     const c = (pedido.cartorios || []).find((x) => String(x.id) === String(pedido.idCartorio));
     if (!c) { setErro('Escolha o cartório.'); return; }
     if (!pedido.matricula.trim()) { setErro('Informe o número da matrícula.'); return; }
-    if (!window.confirm(`Pedir a matrícula ${pedido.matricula} ao ${c.nome}?\n\nGasta créditos do convênio da ONR (o valor aparece depois do pedido).`)) return;
-    const j = await post('pedir', { acao: 'pedir', imovel_id: imovelId || undefined, arrematado_id: arrematadoId || undefined, id_cartorio: c.id, cartorio_nome: c.nome, cidade: c.cidade, uf: c.uf, matricula: pedido.matricula.trim() });
+    const mod = MODALIDADES[pedido.modalidade].rotulo;
+    if (!window.confirm(`Pedir ${mod.toLowerCase()} da matrícula ${pedido.matricula} ao ${c.nome}?\n\nGasta créditos do convênio da ONR (o valor aparece depois do pedido).`)) return;
+    const j = await post('pedir', { acao: 'pedir', modalidade: pedido.modalidade, finalidade: Number(pedido.finalidade), imovel_id: imovelId || undefined, arrematado_id: arrematadoId || undefined, id_cartorio: c.id, cartorio_nome: c.nome, cidade: c.cidade, uf: c.uf, matricula: pedido.matricula.trim() });
     if (j) { setResultado(j); setPedido(null); await carregar(); onMudou?.(); }
   };
 
@@ -110,22 +119,38 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
 
       {pedido && (
         <div style={{ border: '1px solid #ddd6fe', background: '#faf5ff', borderRadius: 10, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {Object.entries(MODALIDADES).map(([k, m]) => (
+              <label key={k} style={{ flex: '1 1 220px', display: 'flex', gap: 6, alignItems: 'flex-start', padding: 8, borderRadius: 8, cursor: 'pointer', border: `1px solid ${pedido.modalidade === k ? '#7c3aed' : '#e2e8f0'}`, background: pedido.modalidade === k ? '#f5f3ff' : 'white' }}>
+                <input type="radio" name="modalidade" checked={pedido.modalidade === k} onChange={() => setPedido({ ...pedido, modalidade: k, cartorios: null, idCartorio: '' })} style={{ marginTop: 2 }} />
+                <span><strong style={{ fontSize: 12.5, color: '#111' }}>{m.rotulo}</strong><br /><span style={{ fontSize: 11, color: '#64748b' }}>{m.desc}</span></span>
+              </label>
+            ))}
+          </div>
+          {pedido.modalidade === 'inteiro_teor' && (
+            <label style={{ fontSize: 11.5, color: '#475569' }}>Finalidade (LGPD, exigida pela ONR)
+              <select value={pedido.finalidade} onChange={(e) => setPedido({ ...pedido, finalidade: e.target.value })} style={{ ...inp, width: '100%', marginTop: 3 }}>
+                {Object.entries(st?.finalidades || { 2: 'Investigação jurídica sobre o imóvel' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 70px minmax(0, 1.4fr) auto', gap: 6 }}>
             <input placeholder="Nº da matrícula" value={pedido.matricula} onChange={(e) => setPedido({ ...pedido, matricula: e.target.value })} style={inp} />
             <input placeholder="UF" maxLength={2} value={pedido.uf} onChange={(e) => setPedido({ ...pedido, uf: e.target.value.toUpperCase(), cartorios: null })} style={inp} />
             <input placeholder="Cidade" value={pedido.cidade} onChange={(e) => setPedido({ ...pedido, cidade: e.target.value, cartorios: null })} style={inp} />
             <button style={btn('white', '#7c3aed')} disabled={ocupado === 'cart'} onClick={buscarCartorios}>{ocupado === 'cart' ? 'Buscando…' : 'Cartórios'}</button>
           </div>
+          {ocupado === 'cart' && <div style={{ fontSize: 11.5, color: '#64748b' }}><Loader2 size={11} style={{ animation: 'spin 1s linear infinite', verticalAlign: -1 }} /> Consultando a ONR. Quando ela precisa de um login novo, pode levar até 1 minuto.</div>}
           {st?.imovel?.cartorio && <div style={{ fontSize: 11.5, color: '#475569' }}>Cartório no arremate: <strong>{st.imovel.cartorio}</strong></div>}
           {pedido.cartorios && (pedido.cartorios.length ? (
             <>
-              {!pedido.daCidade && pedido.cidade && <div style={{ fontSize: 11.5, color: '#92400e' }}>Nenhum cartório com matrícula online em {pedido.cidade}; abaixo, os da UF inteira (a comarca pode ser outra).</div>}
+              {!pedido.daCidade && pedido.cidade && <div style={{ fontSize: 11.5, color: '#92400e' }}>Nenhum cartório {pedido.modalidade === 'inteiro_teor' ? 'com certidão digital' : 'com matrícula online'} em {pedido.cidade}; abaixo, os da UF inteira (a comarca pode ser outra).</div>}
               <select value={pedido.idCartorio} onChange={(e) => setPedido({ ...pedido, idCartorio: e.target.value })} style={inp}>
                 <option value="">Escolha o cartório…</option>
                 {pedido.cartorios.map((c) => <option key={c.id} value={c.id}>{c.nome} — {c.cidade}/{c.uf}</option>)}
               </select>
             </>
-          ) : <div style={{ fontSize: 11.5, color: '#92400e' }}>Nenhum cartório com matrícula online nesta UF.</div>)}
+          ) : <div style={{ fontSize: 11.5, color: '#92400e' }}>Nenhum cartório {pedido.modalidade === 'inteiro_teor' ? 'com certidão digital' : 'com matrícula online'} nesta UF.</div>)}
           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
             <button style={btn('white', '#475569')} onClick={() => setPedido(null)}>Cancelar</button>
             <button style={btn('#7c3aed')} disabled={ocupado === 'pedir' || !pedido.idCartorio} onClick={pedir}>{ocupado === 'pedir' ? 'Pedindo…' : 'Pedir (gasta créditos)'}</button>
@@ -133,7 +158,14 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
         </div>
       )}
 
-      {resultado && (
+      {resultado && resultado.registro?.modalidade === 'inteiro_teor' && (
+        <div style={{ fontSize: 12, color: '#166534', background: '#f0fdf4', borderRadius: 8, padding: '8px 10px' }}>
+          Certidão de inteiro teor pedida{resultado.protocolo ? `: protocolo ${resultado.protocolo}` : ''}{resultado.valor_total != null ? ` (${fmt(resultado.valor_total)})` : ''}.
+          {resultado.prazo_entrega && ` Prazo do cartório: ${dt(resultado.prazo_entrega)}.`}
+          <div style={{ color: '#475569', marginTop: 3 }}>Quando o cartório responder, use "Verificar" no histórico: o PDF entra nos documentos como a Matrícula, com a data de hoje.</div>
+        </div>
+      )}
+      {resultado && resultado.registro?.modalidade !== 'inteiro_teor' && (
         <div style={{ fontSize: 12, color: '#166534', background: '#f0fdf4', borderRadius: 8, padding: '8px 10px' }}>
           Pedido feito{resultado.valor_total != null ? ` (${fmt(resultado.valor_total)})` : ''}.{' '}
           {resultado.url
@@ -150,12 +182,25 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
             const vencido = h.validade_ate && new Date(h.validade_ate) < new Date();
             return (
               <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#475569', marginTop: 4, flexWrap: 'wrap' }}>
-                <span style={{ flex: 1, minWidth: 0 }}>{dt(h.criado_em)} · matrícula {h.matricula} · {h.cartorio_nome || `cartório ${h.id_cartorio}`}{h.valor_total != null ? ` · ${fmt(h.valor_total)}` : ''}{h.protocolo ? ` · ${h.protocolo}` : ''}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>{dt(h.criado_em)} · <strong>{h.modalidade === 'inteiro_teor' ? 'inteiro teor' : 'visualização'}</strong>{h.status ? ` (${h.status})` : ''} · matrícula {h.matricula} · {h.cartorio_nome || `cartório ${h.id_cartorio}`}{h.valor_total != null ? ` · ${fmt(h.valor_total)}` : ''}{h.protocolo ? ` · ${h.protocolo}` : ''}</span>
+                {h.modalidade === 'inteiro_teor' ? (
+                  <>
+                    {h.url && <a href={h.url} target="_blank" rel="noopener noreferrer" style={{ ...btn('white', '#0D63DB'), textDecoration: 'none' }}><ExternalLink size={11} /> PDF</a>}
+                    {!h.anexo_id && (
+                      <button style={btn('white', '#0D63DB')} disabled={ocupado === `v${h.id}`}
+                        onClick={async () => { const j = await post(`v${h.id}`, { acao: 'verificar', id: h.id }); if (j) { if (j.aviso) setErro(j.aviso); await carregar(); onMudou?.(); } }}>
+                        <RefreshCw size={11} /> {ocupado === `v${h.id}` ? '…' : 'Verificar'}
+                      </button>
+                    )}
+                    {h.anexo_id && <span style={{ color: '#166534', fontWeight: 700 }}>no acervo</span>}
+                  </>
+                ) : (<>
                 {h.url && !vencido && <a href={h.url} target="_blank" rel="noopener noreferrer" style={{ ...btn('white', '#0D63DB'), textDecoration: 'none' }}><ExternalLink size={11} /> Abrir</a>}
                 <button style={btn('white', '#0D63DB')} disabled={ocupado === `r${h.id}`}
                   onClick={async () => { const j = await post(`r${h.id}`, { acao: 'reabrir', id: h.id }); if (j) { await carregar(); if (j.url) window.open(j.url, '_blank', 'noopener'); } }}>
                   <RefreshCw size={11} /> {ocupado === `r${h.id}` ? '…' : 'Reabrir'}
                 </button>
+                </>)}
               </div>
             );
           })}
