@@ -40,7 +40,8 @@ import { consultarAcervo, textoAcervoParaIa, eventosVigentes, linkBusca } from '
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA } from './_wa-parcelas.js';
-import { tratarBotaoOportunidade, RE_BOTAO_OPORTUNIDADE } from './_oportunidade-wa.js';
+import { tratarBotaoOportunidade, mostrarIndicacoesWa, RE_BOTAO_OPORTUNIDADE, RE_PEDE_INDICACOES } from './_oportunidade-wa.js';
+import { pedirRelatorioWa, RE_PEDE_RELATORIO } from './_relatorio-wa.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -358,6 +359,23 @@ async function atender(tel, pendentes) {
       const tratou = await tratarBotaoOportunidade({ perfil, msgs: pendentes.filter((m) => meus.includes(m.id)), enviarTexto: (t) => enviarERegistrar(tel, t, canal) });
       if (tratou) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'oportunidade_decidida'; }
     } catch (e) { console.warn('[wa-resp] decisão da indicação falhou, segue com a IA:', e?.message || e); }
+  }
+
+  // INDICAÇÕES A PEDIDO (12/12, fase 1): o cliente pergunta pelos imóveis que a equipe separou → cada um com Aprovar/Recusar.
+  if (perfil && pendentes.some((m) => meus.includes(m.id) && RE_PEDE_INDICACOES.test(String(m.texto || '')))) {
+    try {
+      const tratou = await mostrarIndicacoesWa({ perfil, tel, msgs: pendentes.filter((m) => meus.includes(m.id)), enviarTexto: (t) => enviarERegistrar(tel, t, canal) });
+      if (tratou) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'indicacoes_mostradas'; }
+    } catch (e) { console.warn('[wa-resp] indicações não mostradas, segue com a IA:', e?.message || e); }
+  }
+
+  // RELATÓRIO PELO WHATSAPP (12/12, fase 2): cliente pede o relatório de um imóvel → fila + cota do plano; o
+  // relatorio-fila-cron devolve o resumo aqui. Sem imóvel identificado, a IA segue (e pede o link).
+  if (perfil && pendentes.some((m) => meus.includes(m.id) && RE_PEDE_RELATORIO.test(String(m.texto || '')))) {
+    try {
+      const tratou = await pedirRelatorioWa({ perfil, tel, msgs: pendentes.filter((m) => meus.includes(m.id)), enviarTexto: (t) => enviarERegistrar(tel, t, canal) });
+      if (tratou) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'relatorio_pedido'; }
+    } catch (e) { console.warn('[wa-resp] pedido de relatório falhou, segue com a IA:', e?.message || e); }
   }
 
   let out;

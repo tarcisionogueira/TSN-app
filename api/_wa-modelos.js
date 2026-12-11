@@ -259,16 +259,6 @@ export const MODELOS = [
         ['Maria', 'custas do cartório', 'Apartamento em Salvador/BA']),
     ],
   },
-  // ── Indicação de imóvel pela equipe (12/12, dono: fase 1 do assessor pelo WhatsApp) — api/_oportunidade-wa.js ──
-  // O botão volta como texto ("Aprovar"/"Recusar") citando esta mensagem; o responder registra a decisão.
-  {
-    name: 'oportunidade_indicada', category: 'UTILITY', rotulos: ['Nome', 'Imóvel', 'Lance inicial', 'Leilão', 'Link'],
-    components: [
-      corpo('Oi, {{1}}! A equipe BidPro separou um imóvel no seu perfil: {{2}}, lance inicial de {{3}}, leilão em {{4}}. Os relatórios de mercado e documental estão aqui: {{5}}\n\nSe aprovar, seguimos com a análise jurídica e a reunião com você. Aprovar não é lance e não compra nada.',
-        ['Maria', 'Apartamento em Salvador/BA', 'R$ 180.000,00', '20/12/2026', 'https://www.bidprobrasil.com.br/#/']),
-      respostas('Aprovar', 'Recusar'),
-    ],
-  },
 ];
 
 /** Cria na WABA os modelos que ainda não existem; devolve o desfecho de cada um. */

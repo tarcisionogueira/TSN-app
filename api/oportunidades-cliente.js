@@ -27,7 +27,6 @@ import { ajustarFiltrosPorIntencao } from '../src/lib/intencao.js';
 import { tiposDoInvestidor, TETO_FAIXA, PERFIL_ROTULO, FAIXA_ROTULO, pontuarCandidato, resumoComportamento, distanciaKm } from './_curadoria.js';
 import { SEL_LOTE as SEL, proximaPraca, visaoDaOportunidade, relatoriosDoCliente } from './_oportunidade-selecionada.js';
 import { sb, lerLista, emailDaConta, emailAoClienteOportunidade } from './_atendimento-canal.js';
-import { avisarOportunidadeWa } from './_oportunidade-wa.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -131,10 +130,8 @@ async function selecionar(body, user) {
     aviso_status: avisoStatus, aviso_email_id: aviso.id || null, aviso_em: new Date().toISOString(), aviso_erro: aviso.ok ? null : String(aviso.error || '').slice(0, 300),
   } });
   if (!rv.ok || !(await rv.json()).length) console.error('[oportunidades-cliente] situação do aviso não gravada', linha.id, rv.status);
-  // Fase 1 do assessor pelo WhatsApp (12/12, dono): a indicação também vai no WhatsApp, com Aprovar/Recusar.
-  const wa = await avisarOportunidadeWa({ linha, lote, clienteId });
   await logAtividade(clienteId, 'oportunidade_selecionada', `Equipe selecionou para o cliente: ${String(lote.titulo || lote.id).slice(0, 140)}`, { oportunidade_id: linha.id, imovel_id: lote.id }, user.id);
-  return json({ ok: true, selecionada: visaoDaOportunidade({ ...linha, aviso_status: avisoStatus, aviso_wa_status: wa.enviado ? 'enviado' : 'nao_enviado', aviso_wa_motivo: wa.enviado ? null : wa.motivo }, lote), aviso_ok: !!aviso.ok, whatsapp: wa });
+  return json({ ok: true, selecionada: visaoDaOportunidade({ ...linha, aviso_status: avisoStatus }, lote), aviso_ok: !!aviso.ok });
 }
 
 // POST { acao:'retirar', cliente_id, id, motivo } — a equipe tira a oportunidade do ar. O registro fica.

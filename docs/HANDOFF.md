@@ -42025,17 +42025,20 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
 - **Oportunidades**: filtro "Leilão em" 7 dias · 15 dias · este mês · próximo mês · todos (data da próxima praça).
 - Não testado de ponta a ponta (gastaria ONR/cobraria cliente). Testado: build, parser de ordinal do cartório.
 
-## 12/12 (noite) — Fase 1 do assessor pelo WhatsApp: indicação com Aprovar/Recusar
-- Ao "Selecionar para o cliente" (`api/oportunidades-cliente.js`), além do e-mail sai o modelo `oportunidade_indicada`
-  (`api/_oportunidade-wa.js`): imóvel, lance inicial, data do leilão, link do app e os botões **Aprovar** / **Recusar**.
-  O desfecho fica em `oportunidades_selecionadas.aviso_wa_*` e aparece na tela da equipe ("WhatsApp enviado / não saiu").
-- O botão volta como texto citando a mensagem: o webhook grava `wa_mensagens.contexto_wamid`. O responder decide ANTES da IA
-  (`decidirBotoesCitados`, roda mesmo com a IA desligada) e, sem citação, só decide se houver UMA indicação aguardando.
-- A decisão passa pelo MESMO caminho da tela inicial: `api/_oportunidade-decisao.js` (extraído de `minhas-oportunidades.js`).
-  `decisao_canal = 'whatsapp'`. Aprovou: reunião na fila + e-mail à equipe + push ao analista que selecionou ("enviar ao jurídico").
-  Recusou: a IA pede o motivo em uma frase.
-- Modelo depende de aprovação da Meta. Enquanto `WA_BOT_ATIVO`≠1, o modelo só sai para os números de `WA_BOT_TESTE`.
+## 12/12 (noite) — Assessor pelo WhatsApp: fases 1 e 2 (o CLIENTE pede; nada dispara sozinho)
+- Regra do dono: "ele tem que solicitar". Selecionar o lote no sistema NÃO manda WhatsApp (o aviso segue por e-mail).
+- **Fase 1, indicações:** o cliente pergunta na conversa ("quais imóveis vocês separaram?", "minhas indicações") →
+  `mostrarIndicacoesWa` (`api/_oportunidade-wa.js`) manda até 3 indicações aguardando, cada uma como mensagem interativa
+  com **Aprovar/Recusar** (janela de 24 h, sem modelo). O botão volta citando a mensagem (`wa_mensagens.contexto_wamid` =
+  `oportunidades_selecionadas.aviso_wa_wamid`); `decidirBotoesCitados` no responder grava a decisão mesmo com a IA
+  desligada, pelo mesmo caminho da tela (`api/_oportunidade-decisao.js`, extraído de `minhas-oportunidades.js`).
+  `decisao_canal='whatsapp'`. Aprovou: reunião na fila + e-mail à equipe + push ao analista ("enviar ao jurídico").
+- **Fase 2, relatório:** o cliente pede "o relatório" (link do imóvel na mensagem, senão o último imóvel citado em 24 h,
+  senão a última indicação) → `pedirRelatorioWa` (`api/_relatorio-wa.js`) consome a cota do plano (mercado/documental),
+  põe na fila `relatorio_pedidos` (`wa_telefone`, `cota`) e o `relatorio-fila-cron` devolve o resumo (valor de mercado,
+  aluguel, desconto, risco documental) + link do relatório completo. Fora da janela: modelo `relatorio_pronto`. Falha
+  final: cota estornada e o cliente avisado. Ainda NÃO vai o PDF (o PDF é montado no navegador; ver pendência #620).
+- Tudo antes da IA e determinístico; só para quem tem perfil ligado ao telefone. Com `WA_BOT_ATIVO`≠1, só números de teste.
 - Criação dos modelos: o comando do dono deu `unauthorized` (variável local vazia). Caminho sem expor segredo: workflow
   **"Chamar rota de cron à mão"** com rota `/api/meta-whatsapp-numero?acao=modelos_criar` (usa o CRON_SECRET do GitHub).
-- Próximas fases (pendência #620): relatório pedido e entregue no WhatsApp · busca pela conversa · teto de participação
-  autorizado por botão · habilitação/arremate/registro.
+- Próximas fases (#620): busca pela conversa · teto de participação autorizado por botão · habilitação/arremate/registro.

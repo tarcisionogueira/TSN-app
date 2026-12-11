@@ -15,6 +15,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
  * Resposta 200 sem relatório gravado é falha (forma nº 1 do CLAUDE.md), não sucesso.
  */
 import { isCronAuthorized } from './_auth.js';
+import { entregarRelatorioWa } from './_relatorio-wa.js';
 import { sementeDoLote } from '../src/lib/viabilidade-vazio.js';
 import { calcularMetricasCenario, calcularTetoLance } from '../src/utils/calculos.js';
 
@@ -101,12 +102,15 @@ export default async function handler(req, res) {
       if (!resultado.documental.gravado) throw new Error(`documental não gravou (HTTP ${r.http}${r.erro ? `: ${r.erro}` : ''})`);
     }
     await desfecho('concluido', { resultado, erro: null });
-    res.status(200).json({ ok: true, pedido: pedido.id, resultado });
+    // Pedido do WhatsApp (12/12): o resultado volta para a conversa.
+    const entrega = await entregarRelatorioWa(pedido, 'concluido');
+    res.status(200).json({ ok: true, pedido: pedido.id, resultado, ...(entrega ? { entrega } : {}) });
   } catch (e) {
     const msg = String(e?.message || e).slice(0, 500);
     console.error('[relatorio-fila]', pedido.id, msg);
     // Até 3 tentativas (a RPC não devolve o pedido depois disso): volta a 'pendente' enquanto houver tentativa.
     await desfecho(pedido.tentativas >= 3 ? 'falha' : 'pendente', { resultado, erro: msg, ...(pedido.tentativas >= 3 ? {} : { concluido_em: null }) });
+    if (pedido.tentativas >= 3) await entregarRelatorioWa(pedido, 'falha');
     res.status(200).json({ ok: false, pedido: pedido.id, erro: msg });
   }
 }

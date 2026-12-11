@@ -1,45 +1,80 @@
 /**
- * Indicação de imóvel pelo WhatsApp — fase 1 do "BidPro assessor pelo WhatsApp" (12/12, dono).
+ * Indicações da equipe pelo WhatsApp — fase 1 do "BidPro assessor pelo WhatsApp" (12/12, dono).
  * ═══════════════════════════════════════════════════════════════════════════════════════
- * A equipe seleciona o lote (api/oportunidades-cliente.js) → além do e-mail, o cliente recebe o modelo
- * `oportunidade_indicada` com os botões Aprovar/Recusar. O botão volta como TEXTO citando a mensagem
- * (wa_mensagens.contexto_wamid); o responder chama `tratarBotaoOportunidade` ANTES da IA e a decisão é gravada
- * pelo mesmo caminho da tela inicial (api/_oportunidade-decisao.js). Aprovou: a reunião entra na fila, a equipe
- * recebe e-mail e o analista que selecionou recebe push para seguir ao jurídico.
+ * QUEM PUXA É O CLIENTE (dono, 12/12: "ele tem que solicitar"). Selecionar o lote no sistema NÃO dispara WhatsApp;
+ * o aviso continua sendo o e-mail. Quando o cliente pergunta na conversa ("quais imóveis vocês separaram?",
+ * "minhas indicações"), `mostrarIndicacoesWa` manda cada indicação aguardando resposta como mensagem com os botões
+ * Aprovar/Recusar (mensagem interativa da janela de 24 h, sem modelo da Meta). O botão volta como texto citando a
+ * mensagem (wa_mensagens.contexto_wamid = oportunidades_selecionadas.aviso_wa_wamid); `tratarBotaoOportunidade`
+ * grava a decisão pelo mesmo caminho da tela inicial (api/_oportunidade-decisao.js). Aprovou: reunião na fila, e-mail
+ * à equipe e push ao analista que selecionou ("enviar ao jurídico").
  *
  * Só vale para o cliente DONO do telefone (perfil ligado à conversa): ninguém aprova por outra pessoa dizendo
- * quem é. Sem a citação, só decide sozinho se houver UMA indicação aguardando; com várias, pergunta qual.
+ * quem é. Sem a citação, só decide sozinho se houver UMA indicação mostrada aguardando; com várias, pergunta qual.
  */
 import { lerLista, sb } from './_atendimento-canal.js';
-import { enviarModeloParcela, imovelCurto, brl } from './_wa-parcelas.js';
-import { proximaPraca } from './_oportunidade-selecionada.js';
+import { imovelCurto, brl } from './_wa-parcelas.js';
+import { proximaPraca, estadoDaOportunidade, SEL_LOTE } from './_oportunidade-selecionada.js';
 import { registrarDecisao } from './_oportunidade-decisao.js';
 import { avisarNoCelular } from './_push-equipe.js';
+import { graph } from './_wa-modelo-meta.js';
 
-export const MODELO_INDICACAO = 'oportunidade_indicada';
 const BASE = 'https://www.bidprobrasil.com.br';
 export const RE_BOTAO_OPORTUNIDADE = /^\s*(aprovar|aprovo|recusar|recuso)\s*[.!]?\s*$/i;
-const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || 'tudo bem';
+export const RE_PEDE_INDICACOES = /\bminhas?\s+(?:indica[çc]|oportunidad)|\bindica[çc](?:ão|ao|ões|oes)\s+(?:d[ae]|que|pra|para)|im[óo]ve(?:l|is)\s+(?:que\s+)?(?:voc[êe]s\s+|vcs\s+)?(?:separ|indic|selecion)|separaram|tem\s+(?:algum\s+)?im[óo]vel\s+(?:pra|para)\s+mim/i;
+const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 
-/** Manda a indicação e grava o desfecho na linha. Nunca lança (o e-mail já foi; isto é canal a mais). */
-export async function avisarOportunidadeWa({ linha, lote, clienteId }) {
-  let r;
-  try {
-    const [perfil] = await lerLista(`perfis?id=eq.${clienteId}&select=id,nome,telefone&limit=1`);
-    if (!perfil) r = { enviado: false, motivo: 'cliente sem perfil' };
-    else {
-      const { dataLeilao } = proximaPraca(lote);
-      const valor = Number(lote.valor_minimo_ref ?? lote.valor_minimo) || null;
-      r = await enviarModeloParcela({ perfil, nome: MODELO_INDICACAO, vars: [
-        primeiroNome(perfil.nome), imovelCurto(lote), valor ? brl(valor) : 'a confirmar', dataLeilao ? new Date(dataLeilao).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'data a confirmar', `${BASE}/#/`,
-      ] });
-    }
-  } catch (e) { r = { enviado: false, motivo: String(e?.message || e).slice(0, 200) }; }
-  const rv = await sb(`oportunidades_selecionadas?id=eq.${linha.id}&select=id`, { method: 'PATCH', prefer: 'return=representation', body: {
-    aviso_wa_wamid: r.wamid || null, aviso_wa_status: r.enviado ? 'enviado' : 'nao_enviado', aviso_wa_motivo: r.enviado ? null : r.motivo, aviso_wa_em: new Date().toISOString(),
-  } }).catch((e) => ({ ok: false, status: e?.message }));
-  if (!rv.ok) console.warn('[oportunidade-wa] desfecho do WhatsApp não gravado', linha.id, rv.status);
-  return r;
+async function enviarComBotoes(tel, texto) {
+  const r = await graph(`${String(process.env.WA_PHONE_NUMBER_ID || '').trim()}/messages`, {
+    messaging_product: 'whatsapp', to: tel, type: 'interactive',
+    interactive: { type: 'button', body: { text: texto.slice(0, 1024) }, action: { buttons: [
+      { type: 'reply', reply: { id: 'op_aprovar', title: 'Aprovar' } },
+      { type: 'reply', reply: { id: 'op_recusar', title: 'Recusar' } },
+    ] } },
+  });
+  const wamid = r?.messages?.[0]?.id;
+  if (!wamid) throw new Error('Meta não devolveu o id da mensagem');
+  await sb('wa_mensagens?on_conflict=wamid', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: { wamid, telefone: tel, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: 'interactive', texto, ocorrido_em: new Date().toISOString() } })
+    .catch((e) => console.warn('[oportunidade-wa] mensagem não registrada:', e?.message || e));
+  return wamid;
+}
+
+/**
+ * O cliente pediu as indicações: manda até 3 aguardando resposta, cada uma com Aprovar/Recusar. true = respondeu.
+ */
+export async function mostrarIndicacoesWa({ perfil, tel, msgs, enviarTexto }) {
+  if (!perfil?.id || !msgs.some((m) => RE_PEDE_INDICACOES.test(String(m.texto || '')))) return false;
+  const linhas = await lerLista(`oportunidades_selecionadas?cliente_id=eq.${perfil.id}&status=eq.selecionada&select=*&order=selecionada_em.desc&limit=10`);
+  const ids = [...new Set(linhas.map((l) => l.imovel_id))];
+  const lotes = ids.length ? await lerLista(`imoveis_leilao?id=in.(${ids.join(',')})&select=${SEL_LOTE},ativo`) : [];
+  const vivos = new Map(lotes.map((l) => [l.id, l]));
+  const abertas = linhas.filter((l) => estadoDaOportunidade(l, vivos.get(l.imovel_id)) === 'aguardando').slice(0, 3);
+  if (!abertas.length) {
+    await enviarTexto(`${primeiroNome(perfil.nome) ? `${primeiroNome(perfil.nome)}, n` : 'N'}o momento não há imóvel separado pela equipe esperando a sua resposta. Quer que eu procure no acervo pelo seu perfil? Me diga a cidade e o valor que pretende investir.`);
+    return true;
+  }
+  await enviarTexto(abertas.length === 1 ? 'A equipe separou este imóvel para você:' : `A equipe separou ${abertas.length} imóveis para você. Responda cada um pelos botões:`);
+  for (const l of abertas) {
+    const lote = vivos.get(l.imovel_id) || l.retrato?.lote || {};
+    const { dataLeilao } = proximaPraca(lote);
+    const valor = Number(lote.valor_minimo_ref ?? lote.valor_minimo) || null;
+    const texto = [
+      `🏠 ${imovelCurto(lote)}`,
+      ...(valor ? [`Lance inicial: ${brl(valor)}`] : []),
+      ...(dataLeilao ? [`Leilão: ${new Date(dataLeilao).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`] : []),
+      ...(l.motivo_equipe ? ['', `Por que separamos: ${String(l.motivo_equipe).slice(0, 400)}`] : []),
+      '', `Relatórios e fotos: ${BASE}/#/imovel/${l.imovel_id}`,
+      '', 'Aprovar leva o imóvel à análise jurídica e à reunião com você. Não é lance e não compra nada.',
+    ].join('\n');
+    let wamid = null; let motivo = null;
+    try { wamid = await enviarComBotoes(tel, texto); } catch (e) { motivo = String(e?.message || e).slice(0, 200); }
+    const rv = await sb(`oportunidades_selecionadas?id=eq.${l.id}&select=id`, { method: 'PATCH', prefer: 'return=representation', body: {
+      ...(wamid ? { aviso_wa_wamid: wamid } : {}), aviso_wa_status: wamid ? 'mostrada' : 'nao_enviado', aviso_wa_motivo: motivo, aviso_wa_em: new Date().toISOString(),
+    } }).catch((e) => ({ ok: false, status: e?.message }));
+    if (!rv.ok) console.warn('[oportunidade-wa] envio da indicação não gravado', l.id, rv.status);
+    if (!wamid) await enviarTexto(`Não consegui mostrar ${imovelCurto(lote)} com os botões agora. Veja e responda pelo app: ${BASE}/#/`);
+  }
+  return true;
 }
 
 /**
