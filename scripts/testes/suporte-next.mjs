@@ -235,7 +235,7 @@ assert.deepEqual(cidadeDoTexto('Terreno 02/F, 366,68 m², Ariquemes/RO — matr�
 {
   const fontes = [cfgLancevip, cfgVix, cfgPortal, cfgClassico].flatMap((c) => c.tenants.map((t) => t.fonte));
   assert.equal(new Set(fontes).size, fontes.length, 'nenhuma fonte compartilhada entre sites');
-  assert.deepEqual(fontes, ['LANCEVIP', 'VIXLEILOES', 'PORTALDOSLEILOES', 'SIMOESLEILOES', 'VJLEILOES', 'MARCOLEILOES']);
+  assert.deepEqual(fontes, ['LANCEVIP', 'VIXLEILOES', 'PORTALDOSLEILOES', 'SIMOESLEILOES', 'VJLEILOES', 'MARCOLEILOES', 'MARIANOLEILOES']);
 }
 
 console.log('✅ suporte-next: LanceVIP 26/26, VIX (eventos abertos, corte protegido), Portal (zero declarado; veículos abertos 49/49 cards, corte não grava), clássico 2/2 — ok');

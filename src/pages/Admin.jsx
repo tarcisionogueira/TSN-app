@@ -27,6 +27,7 @@ import PagamentosConferenciaAdmin from '../components/PagamentosConferenciaAdmin
 import CarteiraPropostas from '../components/CarteiraPropostas'; // 14/10: lotes sem lance para proposta
 import Contratos from './Contratos'; // tela ÚNICA de contratos (mesma de "Meus Contratos", modo admin)
 import AdminTurmaCurso from '../components/AdminTurmaCurso'; // 08/12: painel da turma (aula atual, % real, situação)
+import AlertasCentral from '../components/AlertasCentral'; // 10/12: central única dos alertas internos
 import MercadoEvolucao from '../components/MercadoEvolucao'; // 26/10: evolução mensal imóveis × veículos
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
 import { maskMoedaDigitando } from '../utils/moeda';
@@ -10746,7 +10747,7 @@ function LiveTab() {
 // Ficaram quatro, não três: Comercial e Financeiro respondem perguntas diferentes — o que vendemos
 // e o que entrou/saiu — e juntá-las devolveria o amontoado num único botão.
 const GRUPOS_ADMIN = [
-  { nome: 'Início',        icone: '🏠', desc: 'Visão geral do dia',            tabs: ['Dashboard'] },
+  { nome: 'Início',        icone: '🏠', desc: 'Visão geral do dia',            tabs: ['Dashboard', 'Alertas'] },
   { nome: 'Administrativo',icone: '🏢', desc: 'Pessoas, contratos e ajustes',  tabs: ['Usuários', 'Convites', 'Equipe', 'Contratos', 'Configurações'] },
   { nome: 'Comercial',     icone: '📣', desc: 'Vendas, ofertas e conteúdo',    tabs: ['Comercial', 'Propostas', 'Marketing', 'Promoções', 'Aula ao vivo', 'Cursos', 'eBooks'] },
   { nome: 'Financeiro',    icone: '💰', desc: 'Fluxo de caixa e conciliação',  tabs: ['Financeiro'] },
@@ -10767,6 +10768,7 @@ const PENDENCIAS_FAMILIA = {
 // Rótulos amigáveis das abas — a CHAVE interna (usada em tab===..., sessionStorage) NÃO muda,
 // só o texto do botão. "Scrapers" vira "Operação de Coleta" (reposicionamento pedido).
 const ROTULO_TAB = {
+  Alertas: '🔔 Alertas',
   Scrapers: '📡 Operação de Coleta',
   Veiculos: '🚗 Veículos',
   CNJ: '⚖️ CNJ',
@@ -11884,6 +11886,7 @@ export default function Admin() {
           </div>
         )}
         {tab === 'Dashboard'      && <DashboardTab irParaTab={mudarTab} />}
+        {tab === 'Alertas'        && <AlertasCentral />}
         {tab === 'Aula ao vivo'   && <LiveTab />}
         {tab === 'Cursos'         && <CursosTab />}
         {tab === 'eBooks'         && <EbooksTab />}

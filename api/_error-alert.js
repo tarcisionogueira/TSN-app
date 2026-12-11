@@ -4,6 +4,7 @@
  * Só envia em produção para evitar spam em desenvolvimento.
  */
 import { capturarErroServidor } from './_sentry.js';
+import { registrarAlerta, nivelDoErroDeRota } from './_alertas.js';
 
 const RESEND_KEY = process.env.RESEND_API_KEY;
 const FROM = process.env.APP_FROM_EMAIL || 'BidPro Brasil <noreply@bidprobrasil.com.br>';
@@ -32,8 +33,17 @@ export function alertarErro({ rota, erro, extra }) {
   // só a mensagem que cabe no e-mail.
   capturarErroServidor(erro, { rota, ...(extra || {}) });
 
-  if (!RESEND_KEY) return;
+  // Central de alertas (10/12): o erro vira UMA linha no Admin → 🔔 Alertas e entra no resumo do health-check.
+  // E-mail na hora só para rota de dinheiro (pagamento/webhook/saque) ou se a central não respondeu.
+  registrarAlerta({
+    chave: `erro_rota:${rota}:${String(erro).slice(0, 80)}`, origem: 'erro_rota', nivel: nivelDoErroDeRota(rota),
+    titulo: `Erro em ${rota}`, detalhe: `${erro}${extra ? ' · ' + JSON.stringify(extra).slice(0, 600) : ''}`,
+  }).then((r) => { if (r.emailar) enviarEmailErro({ rota, erro, extra }); })
+    .catch((e) => console.warn('[error-alert] central falhou:', e?.message || e));
+}
 
+function enviarEmailErro({ rota, erro, extra }) {
+  if (!RESEND_KEY) return;
   const html = `
     <div style="font-family:monospace;padding:16px;">
       <h3 style="color:#dc2626;">⚠️ Erro em produção — BidPro Brasil</h3>
@@ -53,5 +63,5 @@ export function alertarErro({ rota, erro, extra }) {
       subject: `[BidPro] Erro em ${rota}`,
       html,
     }),
-  }).catch(() => {});
+  }).catch((e) => console.warn('[error-alert] e-mail não saiu:', e?.message || e));
 }

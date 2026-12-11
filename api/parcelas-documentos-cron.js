@@ -79,6 +79,15 @@ async function arremateDoImovel(imovelId) {
 }
 
 async function avisarDono({ assunto, linhas, casoId }) {
+  // Central de alertas (10/12): vira linha no Admin → 🔔 Alertas e sai no resumo do health-check (2x/dia).
+  // E-mail próprio só se a central não respondeu.
+  const { registrarAlerta } = await import('./_alertas.js');
+  const reg = await registrarAlerta({
+    chave: `parcela:${casoId || ''}:${assunto}`, origem: 'parcela', nivel: 'agir', titulo: assunto,
+    detalhe: linhas.map((l) => String(l).replace(/<[^>]+>/g, '')).join(' '),
+    link: casoId ? `${BASE}/#/caso/${casoId}` : `${BASE}/#/arrematados`,
+  });
+  if (!reg.emailar) return;
   const env = await enviarEmail({
     from: FROM, to: DONO_EMAIL, subject: assunto,
     html: `<div style="font-family:Arial,sans-serif;max-width:600px;color:#1e293b;line-height:1.6">${linhas.map((l) => `<p style="margin:6px 0">${l}</p>`).join('')}

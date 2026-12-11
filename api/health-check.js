@@ -5,6 +5,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { prazoRespostaEquipe } from './_prazo-atendimento.js';
+import { alertasParaResumo, marcarResumidos, htmlAlertasCentral } from './_alertas.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -39,29 +40,38 @@ export function aplicarExplicacoes(itens, explicacoes) {
   return itens;
 }
 
-async function enviarAlertaEmail(statusGeral, resumo, itens) {
-  if (!RESEND_API_KEY || statusGeral === 'ok') return;
-  const cor = statusGeral === 'erro' ? '#dc2626' : '#d97706';
-  const emoji = statusGeral === 'erro' ? '🔴' : '⚠️';
-  const blocos = blocosDoAlerta(itens);
-  const titulo = blocos.agir ? `Agir hoje: ${blocos.agir}` : `Para saber: ${blocos.saber}`;
+// Resumo ÚNICO por e-mail (10/12): junta o veredito do health-check com a CENTRAL DE ALERTAS (erros de rota,
+// falha de scraper, fontes, avisos de parcela) — antes cada um mandava o próprio e-mail. Devolve true só com HTTP ok.
+async function enviarAlertaEmail(statusGeral, resumo, itens, alertas = [], incluirHealth = true) {
+  if (!RESEND_API_KEY) return false;
+  const blocos = incluirHealth && statusGeral !== 'ok' ? blocosDoAlerta(itens) : { agir: 0, saber: 0, html: '' };
+  const centralUrgente = alertas.filter((a) => a.nivel !== 'saber').length;
+  const agir = blocos.agir + centralUrgente;
+  const total = agir + blocos.saber + (alertas.length - centralUrgente);
+  if (!total) return false;
+  const cor = agir ? '#dc2626' : '#d97706';
+  const emoji = agir ? '🔴' : '⚠️';
+  const titulo = agir ? `Agir hoje: ${agir}` : `Para saber: ${total}`;
   const html = `<div style="font-family:sans-serif;max-width:600px;margin:0 auto">
     <div style="background:${cor};color:white;padding:20px;border-radius:8px 8px 0 0">
       <h2 style="margin:0">${emoji} ${titulo}</h2>
-      <p style="margin:8px 0 0;opacity:.9">${resumo}</p>
+      <p style="margin:8px 0 0;opacity:.9">${incluirHealth ? resumo : 'Resumo dos alertas do sistema'}</p>
     </div>
     <div style="background:#fff;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 8px 8px;padding:20px">
       ${blocos.html}
+      ${htmlAlertasCentral(alertas, APP_URL)}
       <div style="margin-top:16px;padding-top:16px;border-top:1px solid #f1f5f9">
-        <a href="${APP_URL}/#/admin" style="display:inline-block;background:#0D63DB;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:700">Ver no Admin →</a>
+        <a href="${APP_URL}/#/admin?aba=Alertas" style="display:inline-block;background:#0D63DB;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:700">Ver alertas no Admin →</a>
       </div>
     </div>
   </div>`;
-  await fetch('https://api.resend.com/emails', {
+  const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: FROM_EMAIL, to: ADMIN_EMAIL, subject: `${emoji} BidPro — ${titulo}`, html }),
   });
+  if (!r.ok) console.error('[health-check] Resend HTTP', r.status, String(await r.text().catch(() => '')).slice(0, 200));
+  return r.ok;
 }
 
 function sb(path, opts = {}) {
@@ -880,12 +890,18 @@ async function handler(req) {
   //    condição já conhecida. A assinatura ignora contadores voláteis (usa nome+status
   //    do item), então "4 anomalias" vs "5 anomalias" não conta como mudança — mas uma
   //    verificação NOVA ficando amarela/vermelha, ou escalar aviso→erro, avisa na hora.
+  // Alertas da central que mudaram desde o último resumo. Sem conseguir ler, segue só com o health-check
+  // (e os alertas ficam para a próxima rodada — `resumido_em` não é marcado).
+  let alertas = [];
+  try { alertas = await alertasParaResumo(40); }
+  catch (e) { console.error('[health-check] central de alertas não lida:', e?.message || e); }
   try {
+    let incluirHealth = false, assinatura = '';
     if (statusGeral === 'ok') {
       const st = await lerEstadoAlerta('health_check');
       if (!st || st.assinatura !== '') await gravarEstadoAlerta('health_check', '', null);
     } else {
-      const assinatura = statusGeral + '::' + itens
+      assinatura = statusGeral + '::' + itens
         .filter(i => i.status !== 'ok')
         .map(i => `${i.nome}=${i.status}`)
         .sort()
@@ -894,12 +910,14 @@ async function handler(req) {
       const mudou = !st || st.assinatura !== assinatura;
       const heartbeat = statusGeral === 'erro' && st?.enviado_em &&
         (Date.now() - new Date(st.enviado_em).getTime()) > REENVIO_ERRO_DIAS * 86400000;
-      if (mudou || heartbeat) {
-        await enviarAlertaEmail(statusGeral, resumo, itens);
-        await gravarEstadoAlerta('health_check', assinatura, new Date().toISOString());
-      }
+      incluirHealth = mudou || heartbeat;
     }
-  } catch { /* dedup nunca deve derrubar o health-check */ }
+    if (incluirHealth || alertas.length) {
+      const ok = await enviarAlertaEmail(statusGeral, resumo, itens, alertas, incluirHealth);
+      if (ok && incluirHealth) await gravarEstadoAlerta('health_check', assinatura, new Date().toISOString());
+      if (ok && alertas.length) await marcarResumidos(alertas.map((a) => a.id));
+    }
+  } catch (e) { console.error('[health-check] resumo por e-mail falhou (dedup nunca derruba o health-check):', e?.message || e); }
 
   return new Response(JSON.stringify({ status: statusGeral, resumo, itens, duracao_ms: Date.now() - inicio }), {
     status: 200,

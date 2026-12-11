@@ -679,7 +679,21 @@ async function handler(req) {
   let emailEnviado = false; // vira true só com HTTP ok do Resend — é o que libera gravar o estado
 
   const agora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
-  if (enviar && RESEND_KEY) {
+  // Central de alertas (10/12): em vez do e-mail próprio, o retrato vira UMA linha no Admin → 🔔 Alertas e sai no
+  // resumo do health-check. O e-mail antigo abaixo só roda se a central não respondeu (falha aberta).
+  let viaEmail = enviar;
+  if (enviar) {
+    const { registrarAlerta } = await import('./_alertas.js');
+    const lista = (t, l) => l.length ? `${t}: ${l.map((p) => `${p.fonte} (${p.tipo})`).join(', ')}` : '';
+    const reg = await registrarAlerta({
+      chave: 'fontes:monitor', origem: 'fontes', nivel: baldes.agir.length ? 'agir' : 'saber',
+      titulo: `Fontes de leilão: ${baldes.agir.length} para agir · ${baldes.fora.length} fora do ar`,
+      detalhe: [lista('Agir', baldes.agir), lista('Fora do ar', baldes.fora)].filter(Boolean).join(' — '),
+      link: `${APP_URL}/#/admin`,
+    });
+    if (reg.registrado) { emailEnviado = true; viaEmail = false; }
+  }
+  if (viaEmail && RESEND_KEY) {
     const linha = (p, cor) => `
       <tr>
         <td style="padding:8px 12px;border-bottom:1px solid #eee;font-weight:700">${p.fonte}</td>

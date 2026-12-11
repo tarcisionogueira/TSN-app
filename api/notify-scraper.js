@@ -22,7 +22,16 @@ export default async function handler(req) {
   const { tipo = 'Scraper', etapa = '', run_id = '', run_url = '', mensagem = '' } = body;
   const agora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
-  if (RESEND_KEY) {
+  // Central de alertas (10/12): a falha vira linha no Admin → 🔔 Alertas e entra no resumo do health-check;
+  // a mesma falha repetida soma ocorrências. E-mail na hora só se a central não respondeu.
+  const { registrarAlerta } = await import('./_alertas.js');
+  const reg = await registrarAlerta({
+    chave: `scraper:${tipo}:${etapa}`, origem: 'scraper', nivel: /cancel/i.test(etapa) ? 'saber' : 'agir',
+    titulo: `Falha: ${tipo}${etapa ? ' / ' + etapa : ''}`, detalhe: [mensagem, run_id && `run ${run_id}`].filter(Boolean).join(' · ') || null,
+    link: run_url || null,
+  });
+
+  if (RESEND_KEY && reg.emailar) {
     const html = `
       <div style="font-family:sans-serif;max-width:600px;margin:0 auto">
         <div style="background:#dc2626;color:white;padding:20px;border-radius:8px 8px 0 0">
@@ -52,7 +61,7 @@ export default async function handler(req) {
     });
   }
 
-  return new Response(JSON.stringify({ ok: true }), {
+  return new Response(JSON.stringify({ ok: true, central: reg.registrado }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   });
