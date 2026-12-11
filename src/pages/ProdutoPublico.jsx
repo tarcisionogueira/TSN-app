@@ -12,6 +12,8 @@ import { termoDoProduto, versaoTermoProduto } from '../utils/termos';
 import { senhaForte, requisitosSenha } from '../lib/senha.js';
 import { validarNome, normalizarNome } from '../lib/nome.js';
 import PagamentoServico from '../components/PagamentoServico';
+import { HeroVendaCurso, ConteudoVendaCurso } from '../components/VendaCurso';
+import { VITRINE } from '../utils/vitrineCurso';
 import DadosNotaFiscal from '../components/DadosNotaFiscal';
 import { trackProdutoVisualizado, trackCheckoutIniciado, trackPlanContratado } from '../utils/gtag';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
@@ -328,7 +330,7 @@ export default function ProdutoPublico({ tipo }) {
         const { data: c, error: eC } = await supabase.from('cursos_admin').select('*').eq('id', id).eq('ativo', true).single();
         if (eC && eC.code !== 'PGRST116') setErroLeitura(true);   // PGRST116 = 0 linhas: aí é "não existe" mesmo
         if (c) {
-          const { data: as } = await supabase.from('aulas_admin').select('titulo, modulo, duracao, gratis').eq('curso_id', id).order('ordem');
+          const { data: as } = await supabase.from('aulas_admin').select('titulo, modulo, duracao, gratis, descricao').eq('curso_id', id).order('ordem');
           setAulas(as || []);
           setProduto(c);
         }
@@ -709,27 +711,35 @@ export default function ProdutoPublico({ tipo }) {
     );
   }
 
+  // Curso tem página de VENDA própria (11/12, dono): banner, fundo navy do vídeo e painéis de vidro.
+  // eBook segue no layout claro de antes.
+  const ehCurso = tipo === 'curso';
+  const irComprar = () => document.getElementById('comprar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
-    <div style={{ minHeight: '100vh', background: '#f8fafc', color: '#111111' }}>
+    <div style={{ minHeight: '100vh', background: ehCurso ? `linear-gradient(180deg, ${VITRINE.fundo} 0%, ${VITRINE.fundo2} 45%, ${VITRINE.fundo} 100%)` : '#f8fafc', color: '#111111' }}>
       {/* Header — logo CLICÁVEL (→ início) + botão de navegação de volta à plataforma. Antes a
           página não tinha nenhuma forma de voltar. paddingTop com safe-area (rota fora do MainLayout).
           Navy da marca (marca.js) — antes era um slate genérico sem relação com a identidade. */}
-      <header style={{ background: `linear-gradient(135deg, ${NAVY} 0%, #0d2a50 100%)`, padding: '12px 20px', paddingTop: 'calc(12px + env(safe-area-inset-top, 0px))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, position: 'sticky', top: 0, zIndex: 20, boxShadow: '0 1px 0 rgba(255,255,255,0.06)' }}>
+      <header style={{ background: ehCurso ? 'rgba(6,15,34,0.72)' : `linear-gradient(135deg, ${NAVY} 0%, #0d2a50 100%)`, backdropFilter: ehCurso ? 'blur(12px)' : undefined, WebkitBackdropFilter: ehCurso ? 'blur(12px)' : undefined, borderBottom: ehCurso ? '1px solid rgba(255,255,255,0.08)' : undefined, padding: '12px 20px', paddingTop: 'calc(12px + env(safe-area-inset-top, 0px))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, position: 'sticky', top: 0, zIndex: 20, boxShadow: '0 1px 0 rgba(255,255,255,0.06)' }}>
         <button onClick={irInicio} title="Ir para o início" style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-          <span style={{ background: AZUL, color: '#fff', fontWeight: 900, fontSize: 18, width: 34, height: 34, borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>B</span>
-          <span style={{ textAlign: 'left' }}>
-            <span style={{ display: 'block', fontWeight: 900, fontSize: 14, color: '#fff', letterSpacing: 0.5 }}>BidPro Brasil</span>
-            <span style={{ display: 'block', fontSize: 9.5, color: LATAO, letterSpacing: 1.5, textTransform: 'uppercase' }}>Leilão & Investimentos</span>
-          </span>
+          <img src="/logo.webp" alt="BidPro Brasil" width={98} height={36} style={{ height: 36, width: 'auto', display: 'block' }} />
         </button>
         <button onClick={irInicio} className="bp-btn-ghost" style={{ background: 'rgba(255,255,255,0.08)', color: '#fff', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 9, padding: '8px 14px', fontWeight: 700, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
           {user ? '🏠 Ir para o início' : '← Voltar ao site'}
         </button>
       </header>
 
-      <div style={{ maxWidth: 1040, margin: '0 auto', padding: '32px 20px 60px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 360px', gap: 36, alignItems: 'start', boxSizing: 'border-box' }} className="produto-grid">
+      {ehCurso && (
+        <HeroVendaCurso produto={produto} temAcesso={temAcesso}
+          precoTexto={isPago ? `R$ ${brl(precoBase)}` : null}
+          parcelaTexto={isPago && parcelasCartao > 0 ? `ou ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : null}
+          onComprar={irComprar} onAssistir={() => nav(`/membros/curso/${id}`)} />
+      )}
+
+      <div style={{ maxWidth: ehCurso ? 1080 : 1040, margin: '0 auto', padding: '32px 20px 60px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 360px', gap: 36, alignItems: 'start', boxSizing: 'border-box' }} className="produto-grid">
 
         {/* Coluna esquerda, apresentação (estilo Amazon: capa inteira, título, autor, "sobre") */}
+        {ehCurso ? <ConteudoVendaCurso produto={produto} aulas={aulas} /> : (
         <div>
           {/* Capa em card branco, INTEIRA (objectFit contain) — antes cortava o topo da imagem.
               Sombra com tinta navy da marca em vez de preto genérico. */}
@@ -772,13 +782,15 @@ export default function ProdutoPublico({ tipo }) {
           )}
         </div>
 
+        )}
+
         {/* ── VITRINE "LEVE TAMBÉM" ─────────────────────────────────────────────
             Foto, descrição e um botão que INCLUI NO CARRINHO. Fica fora da caixa de
             compra (é escolha, não parte da oferta), mas soma no mesmo pedido — o cliente
             nunca sai desta página. */}
         {isPago && upsell.length > 0 && (
           <div style={{ marginTop: 36, paddingTop: 28, borderTop: '1px solid #e5e7eb' }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: '#111111', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4, paddingLeft: 10, borderLeft: `3px solid ${LATAO}` }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: ehCurso ? '#fff' : '#111111', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4, paddingLeft: 10, borderLeft: `3px solid ${LATAO}` }}>
               Leve também
             </div>
             <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 16, paddingLeft: 13 }}>
@@ -837,7 +849,7 @@ export default function ProdutoPublico({ tipo }) {
         )}
 
         {/* Coluna direita, CTA (buy box estilo Amazon) */}
-        <div style={{ position: 'sticky', top: 88 }}>
+        <div id="comprar" style={{ position: 'sticky', top: 88, scrollMarginTop: 80 }}>
           <div style={{ background: 'white', borderRadius: 18, border: '1px solid #e5e7eb', padding: '28px 24px', boxShadow: `0 8px 28px ${corSuave(NAVY, '12')}`, borderTop: `3px solid ${AZUL}` }}>
             {/* ── GATILHO 1: A JANELA ESTÁ ABERTA ────────────────────────────
                 Preço cheio riscado + quanto falta para fechar. A contagem fica ACIMA do

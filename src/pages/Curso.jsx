@@ -12,6 +12,7 @@ import { videoEmbed } from '../utils/videoEmbed';
 import DicaAudioIOS from '../components/DicaAudioIOS';
 import PlayerVideo from '../components/PlayerVideo';
 import TarefaAulaCard from '../components/TarefaAulaCard';
+import VitrineAluno from '../components/VitrineAluno';
 import { CURSOS, PLANOS } from '../data/cursos';
 
 // ── localStorage fallback ─────────────────────────────────────────────────────
@@ -79,7 +80,7 @@ function abreQuando(iso) {
 export default function Curso() {
   const { id } = useParams();
   const nav = useNavigate();
-  const { user, role, effectiveUserId } = useAuth();
+  const { user, role, effectiveUserId, loading: authCarregando } = useAuth();
   // Curso ESTÁTICO (slug legado, ex. 'onboarding') OU do BANCO (cursos_admin, uuid).
   // O estático vence quando o id bate; senão, carrega do banco (destrava os cursos
   // criados no admin + honra o planos_gratis do cadastro).
@@ -123,7 +124,7 @@ export default function Curso() {
 
       setCursoDb({
         id: c.id, titulo: c.titulo, subtitulo: c.subtitulo || '', descricao: c.descricao || '',
-        capa_url: c.capa_url || '', cor: c.cor || '#0D63DB',
+        capa_url: c.capa_url || '', cor: c.cor || '#0D63DB', slug: c.slug || '',
         aulas: (as || []).length, preco: Number(c.preco || 0), gratuito: !!c.gratuito,
         planos_gratis: Array.isArray(c.planos_gratis) ? c.planos_gratis : [],
         tem_dossie: !!c.tem_dossie,
@@ -148,14 +149,24 @@ export default function Curso() {
   const [modulosAbertos, setModulosAbertos] = useState({ 0: true });
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [comprouAvulso, setComprouAvulso] = useState(false);
+  // Posse LIDA com sucesso. Só com ela a tela pode concluir "não comprou" e mandar para a venda:
+  // falha de leitura não pode tirar um aluno pagante da aula (forma nº 2 do CLAUDE.md).
+  const [posseLida, setPosseLida] = useState(false);
+  // Tela inicial do curso = vitrine estilo Netflix (11/12, dono); a aula abre ao clicar num card.
+  const [emVitrine, setEmVitrine] = useState(true);
 
   // Verifica compra avulsa (curso pago standalone)
   useEffect(() => {
-    if (!user || !id || PLANOS_PAGOS.includes(plano)) return;
+    if (!user || !id) return;
+    if (PLANOS_PAGOS.includes(plano)) { setPosseLida(true); return; }
     // Posse é de quem se está VENDO (modo suporte mostra a compra do cliente, não a do admin).
     supabase.from('compras_produtos')
       .select('id').eq('user_id', effectiveUserId || user.id).eq('produto_tipo', 'curso').eq('produto_id', id).eq('status', 'ativo')
-      .then(({ data }) => { if (data?.length > 0) setComprouAvulso(true); });
+      .then(({ data, error }) => {
+        if (error) { console.error('[curso] nao li a compra do curso:', error.message); return; }
+        if (data?.length > 0) setComprouAvulso(true);
+        setPosseLida(true);
+      });
   }, [user, effectiveUserId, id, plano]);
 
   // Video progress simulation ref (tracks "watched" percentage)
@@ -273,6 +284,18 @@ export default function Curso() {
     return () => { vivo = false; };
   }, [licaoAtiva?.id]);
 
+  // QUEM NÃO COMPROU VAI PARA A PÁGINA DE VENDA (11/12, dono). Antes esta tela mostrava as aulas com
+  // cadeado e um botão de compra no meio do player — venda e aula no mesmo lugar. Só redireciona com
+  // tudo lido: autenticação resolvida (o papel chega depois do usuário), posse lida e curso pago do banco
+  // sem NENHUMA aula liberada para esta pessoa (curso com aula grátis de amostra continua abrindo aqui).
+  useEffect(() => {
+    if (!cursoDb || authCarregando || !role || !posseLida) return;
+    if (cursoDb.gratuito || !(Number(cursoDb.preco) > 0)) return;
+    const libs = cursoDb.modulos.flatMap((m) => m.licoes);
+    if (libs.some((l) => podeAssistir(l, plano, comprouAvulso, cursoDb.planos_gratis, cursoDb.gratuito))) return;
+    nav(`/p/curso/${id}`, { replace: true });
+  }, [cursoDb, authCarregando, role, posseLida, plano, comprouAvulso, id, nav]);
+
   if (!curso && carregandoCurso) {
     return (
       <div style={{ maxWidth:800, margin:'120px auto', textAlign:'center', padding:20, color:'#94a3b8' }}>
@@ -313,6 +336,18 @@ export default function Curso() {
     setLicaoAtiva(lic);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  // VITRINE (Netflix) para curso do banco: é a tela inicial; o player abre ao escolher uma aula.
+  if (cursoDb && emVitrine) {
+    const pode = (l) => podeAssistir(l, plano, comprouAvulso, curso?.planos_gratis, curso?.gratuito);
+    const proxima = todasLicoes.find((l) => !progresso[l.id] && pode(l)) || todasLicoes.find(pode) || null;
+    return (
+      <VitrineAluno curso={curso} todasLicoes={todasLicoes} progresso={progresso} pct={pct} concluidas={concluidas}
+        proxima={proxima} podeAssistir={pode} abreQuando={abreQuando}
+        onAssistir={(lic) => { setLicaoAtiva(lic); setEmVitrine(false); window.scrollTo({ top: 0 }); }}
+        onDossie={() => nav('/membros/dossie')} onVoltar={() => nav('/membros')} />
+    );
+  }
 
   const licaoIdx = todasLicoes.findIndex(l => l.id === licaoAtiva?.id);
   const licaoAnterior = licaoIdx > 0 ? todasLicoes[licaoIdx - 1] : null;
@@ -466,7 +501,13 @@ export default function Curso() {
       <div className="curso-conteudo" style={{ display:'flex', flexDirection:'column', gap:16, minWidth:0 }}>
 
         {/* Breadcrumb */}
-        <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:13, color:'#94a3b8' }}>
+        <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:13, color:'#94a3b8', flexWrap:'wrap' }}>
+          {cursoDb && (
+            <button onClick={()=>{ setEmVitrine(true); window.scrollTo({ top: 0 }); }}
+              style={{ display:'inline-flex', alignItems:'center', gap:4, background:'#0B1B33', color:'white', border:'none', borderRadius:8, padding:'6px 12px', fontSize:12.5, fontWeight:700, cursor:'pointer', marginRight:6 }}>
+              <ChevronLeft size={14}/> Voltar às aulas
+            </button>
+          )}
           <span style={{ cursor:'pointer', color:'#0D63DB', fontWeight:600 }} onClick={()=>nav('/membros')}>Membros</span>
           <ChevronRight size={13}/>
           <span style={{ color:'#64748b' }}>{curso.titulo}</span>
