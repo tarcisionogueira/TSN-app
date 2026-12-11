@@ -18,6 +18,7 @@ import { proximaPraca, estadoDaOportunidade, SEL_LOTE } from './_oportunidade-se
 import { registrarDecisao } from './_oportunidade-decisao.js';
 import { avisarNoCelular } from './_push-equipe.js';
 import { graph } from './_wa-modelo-meta.js';
+import { relatoriosProntos, avaliarViabilidade } from './_relatorio-wa.js';
 
 const BASE = 'https://www.bidprobrasil.com.br';
 export const RE_BOTAO_OPORTUNIDADE = /^\s*(aprovar|aprovo|recusar|recuso)\s*[.!]?\s*$/i;
@@ -64,7 +65,7 @@ export async function mostrarIndicacoesWa({ perfil, tel, msgs, enviarTexto }) {
       ...(dataLeilao ? [`Leilão: ${new Date(dataLeilao).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`] : []),
       ...(l.motivo_equipe ? ['', `Por que separamos: ${String(l.motivo_equipe).slice(0, 400)}`] : []),
       '', `Relatórios e fotos: ${BASE}/#/imovel/${l.imovel_id}`,
-      '', 'Aprovar leva o imóvel à análise jurídica e à reunião com você. Não é lance e não compra nada.',
+      '', 'Aprovar: se os relatórios confirmarem que o imóvel fecha a conta, a equipe leva à análise jurídica e à reunião com você. Não é lance e não compra nada.',
     ].join('\n');
     let wamid = null; let motivo = null;
     try { wamid = await enviarComBotoes(tel, texto); } catch (e) { motivo = String(e?.message || e).slice(0, 200); }
@@ -103,13 +104,35 @@ export async function tratarBotaoOportunidade({ perfil, msgs, enviarTexto }) {
     await enviarTexto(`A indicação de ${titulo} já estava respondida (${linha.status === 'aprovada' ? 'aprovada' : linha.status === 'recusada' ? 'recusada' : 'encerrada'}). Se mudou de ideia, me conte aqui que a equipe ajusta.`);
     return true;
   }
-  const d = await registrarDecisao({ linha, decisao, clienteId: perfil.id, clienteEmail: perfil.nome || 'O cliente',
-    ip: null, userAgent: `whatsapp:${String(botao.telefone || '').slice(-4)}`, canal: 'whatsapp' });
-  if (!d.ok) { await enviarTexto(`Não consegui registrar sua resposta sobre ${titulo}: ${d.erro}`); return true; }
+  // RELATÓRIOS ANTES DO ANALISTA (12/12, dono): aprovar só ocupa uma pessoa se os relatórios do cliente existirem e o
+  // imóvel fechar a conta. Faltando relatório, gera primeiro (sem cota: a indicação foi da equipe) e a decisão espera.
+  let triagem = null;
   if (decisao === 'aprovada') {
+    const [loteVivo] = await lerLista(`imoveis_leilao?id=eq.${linha.imovel_id}&select=${SEL_LOTE}&limit=1`);
+    const prontos = await relatoriosProntos(perfil.id, linha.imovel_id);
+    if (!prontos.mercado || !prontos.documental) {
+      const [andamento] = await lerLista(`relatorio_pedidos?para_user_id=eq.${perfil.id}&imovel_id=eq.${linha.imovel_id}&status=in.(pendente,processando)&select=id&limit=1`);
+      if (!andamento) {
+        const r = await sb('relatorio_pedidos', { method: 'POST', prefer: 'return=representation', body: {
+          imovel_id: linha.imovel_id, tipo: !prontos.mercado && !prontos.documental ? 'ambos' : !prontos.mercado ? 'mercado' : 'documental',
+          para_user_id: perfil.id, pedido_por: 'whatsapp_aprovacao', wa_telefone: botao.telefone, cota: {},
+        } });
+        if (!r.ok) throw new Error(`pedido de relatório não gravado (HTTP ${r.status})`);
+      }
+      await enviarTexto(`Antes de levar ${titulo} para a equipe, preciso dos relatórios de mercado e documental dele, que estou gerando agora (uns 15 minutos). Mando o resultado aqui; se fizer sentido, toque em Aprovar de novo.`);
+      return true;
+    }
+    triagem = avaliarViabilidade({ lote: loteVivo || linha.retrato?.lote || {}, ...prontos });
+  }
+  const d = await registrarDecisao({ linha, decisao, clienteId: perfil.id, clienteEmail: perfil.nome || 'O cliente',
+    ip: null, userAgent: `whatsapp:${String(botao.telefone || '').slice(-4)}`, canal: 'whatsapp', triagem });
+  if (!d.ok) { await enviarTexto(`Não consegui registrar sua resposta sobre ${titulo}: ${d.erro}`); return true; }
+  if (decisao === 'aprovada' && triagem?.viavel === false) {
+    await enviarTexto(`Registrei seu interesse em ${titulo}, mas pelos relatórios ele não fecha a conta: ${triagem.motivos.join(' e ')}. Por isso não vou levar este para a análise jurídica.\n\nQuer que eu procure outros no seu perfil? Me diga a cidade e o valor que pretende investir. Se mesmo assim quiser conversar sobre ele, é só pedir que chamo alguém da equipe.`);
+  } else if (decisao === 'aprovada') {
     await enviarTexto(`Registrado! Você aprovou ${titulo}. ${d.recibo}\n\nAgora a equipe leva o imóvel à análise jurídica e marca a reunião com você. Lance só com a sua autorização, por escrito e com o valor máximo.`);
     await avisarNoCelular([linha.selecionada_por].filter(Boolean), {
-      title: 'Cliente aprovou pelo WhatsApp', body: `${perfil.nome || 'Cliente'} aprovou ${titulo}. Próximo passo: enviar ao jurídico.`,
+      title: 'Cliente aprovou pelo WhatsApp', body: `${perfil.nome || 'Cliente'} aprovou ${titulo}${triagem?.desconto != null ? ` (${triagem.desconto}% abaixo do mercado, risco ${triagem.risco || '?'})` : ''}. Próximo passo: enviar ao jurídico.`,
       url: `${BASE}/#/assessorados/${perfil.id}/oportunidades?nome=${encodeURIComponent(perfil.nome || 'cliente')}`, tag: 'oportunidade',
     }).catch((e) => console.warn('[oportunidade-wa] push ao analista não saiu:', e?.message || e));
   } else {

@@ -42033,6 +42033,12 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
   `oportunidades_selecionadas.aviso_wa_wamid`); `decidirBotoesCitados` no responder grava a decisão mesmo com a IA
   desligada, pelo mesmo caminho da tela (`api/_oportunidade-decisao.js`, extraído de `minhas-oportunidades.js`).
   `decisao_canal='whatsapp'`. Aprovou: reunião na fila + e-mail à equipe + push ao analista ("enviar ao jurídico").
+- **Ajuste da fase 1 (11/12, dono: "se não tiver viabilidade, já não ocupa uma pessoa"):** Aprovar pelo WhatsApp passa por
+  triagem dos relatórios DO CLIENTE (`avaliarViabilidade` em `api/_relatorio-wa.js`): desconto do lance sobre o valor de
+  mercado ≥ 30% (régua de `imoveis_leilao.viavel`) e documental não vermelho. Faltando relatório: gera primeiro (sem cota,
+  `pedido_por='whatsapp_aprovacao'`), devolve o resumo e o cliente aprova de novo. Inviável: aprovação gravada com
+  `triagem_viabilidade.viavel=false`, SEM reunião e SEM push ao analista (só o e-mail da equipe, marcado); o cliente
+  recebe o motivo. `oportunidades_paradas()` não acusa esse caso. Sem número para medir (`viavel: null`) → vai à pessoa.
 - **Fase 2, relatório:** o cliente pede "o relatório" (link do imóvel na mensagem, senão o último imóvel citado em 24 h,
   senão a última indicação) → `pedirRelatorioWa` (`api/_relatorio-wa.js`) consome a cota do plano (mercado/documental),
   põe na fila `relatorio_pedidos` (`wa_telefone`, `cota`) e o `relatorio-fila-cron` devolve o resumo (valor de mercado,

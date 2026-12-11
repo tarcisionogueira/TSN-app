@@ -15,7 +15,9 @@ export const RECIBO = {
   recusada: 'Registramos sua recusa. Nenhum lance será dado neste imóvel. A equipe segue buscando outras opções.',
 };
 
-export async function registrarDecisao({ linha, decisao, motivo = null, clienteId, clienteEmail, ip = null, userAgent = null, canal = 'app' }) {
+export async function registrarDecisao({ linha, decisao, motivo = null, clienteId, clienteEmail, ip = null, userAgent = null, canal = 'app', triagem = null }) {
+  // triagem.viavel === false (WhatsApp, 12/12): aprovação registrada SEM reunião e sem chamar o analista.
+  const semReuniao = triagem?.viavel === false;
   if (!['aprovada', 'recusada'].includes(decisao)) return { ok: false, http: 400, erro: 'Decisão inválida.' };
   const [loteVivo] = await lerLista(`imoveis_leilao?id=eq.${linha.imovel_id}&select=${SEL_LOTE},ativo&limit=1`);
   const estado = estadoDaOportunidade(linha, loteVivo);
@@ -27,7 +29,7 @@ export async function registrarDecisao({ linha, decisao, motivo = null, clienteI
   const r = await sb(`oportunidades_selecionadas?id=eq.${linha.id}&cliente_id=eq.${clienteId}&status=eq.selecionada&select=*`, {
     method: 'PATCH', prefer: 'return=representation', body: {
       status: decisao, decidida_em: new Date().toISOString(), decisao_texto: texto, decisao_texto_versao: VERSAO_TEXTOS, decisao_texto_sha256: sha256(texto),
-      decisao_ip: ip, decisao_user_agent: userAgent, decisao_canal: canal,
+      decisao_ip: ip, decisao_user_agent: userAgent, decisao_canal: canal, ...(triagem ? { triagem_viabilidade: triagem } : {}),
       motivo_recusa: decisao === 'recusada' ? (String(motivo || '').trim().slice(0, 500) || null) : null,
     } });
   if (!r.ok) throw new Error(`decisão HTTP ${r.status}`);
@@ -39,7 +41,7 @@ export async function registrarDecisao({ linha, decisao, motivo = null, clienteI
   const avisos = [];
   // A decisão já vale. Falha daqui em diante não a desfaz: fica no log, no e-mail à equipe e em oportunidades_paradas().
   try {
-    if (decisao === 'aprovada') {
+    if (decisao === 'aprovada' && !semReuniao) {
       const rs = await sb('solicitacoes', { method: 'POST', prefer: 'return=representation', body: {
         user_id: clienteId, imovel_ref: linha.imovel_id, imovel_nome: String(titulo).slice(0, 300), imovel_cidade: lote.cidade || '',
         tipo: 'consulta', status: 'solicitado', analista_id: linha.selecionada_por,
@@ -56,7 +58,7 @@ export async function registrarDecisao({ linha, decisao, motivo = null, clienteI
     }
     await logAtividade(clienteId, decisao === 'aprovada' ? 'oportunidade_aprovada' : 'oportunidade_recusada',
       `Cliente ${decisao === 'aprovada' ? 'aprovou para reunião' : 'recusou'}${canal === 'whatsapp' ? ' pelo WhatsApp' : ''}: ${String(titulo).slice(0, 140)}`, { oportunidade_id: linha.id, imovel_id: linha.imovel_id, canal }, clienteId);
-    const ra = await emailAEquipeOportunidade({ decisao, titulo, clienteEmail: clienteEmail || 'O cliente', motivo: gravada.motivo_recusa, avisos: canal === 'whatsapp' ? [...avisos, 'respondido pelo botão do WhatsApp'] : avisos });
+    const ra = await emailAEquipeOportunidade({ decisao, titulo, clienteEmail: clienteEmail || 'O cliente', motivo: gravada.motivo_recusa, avisos: [...avisos, ...(canal === 'whatsapp' ? ['respondido pelo botão do WhatsApp'] : []), ...(semReuniao ? [`INVIÁVEL pela triagem dos relatórios (${triagem.motivos.join('; ')}): não foi ao analista nem à fila de reunião`] : [])] });
     if (!ra.ok) console.error('[oportunidade-decisao] aviso à equipe não saiu', linha.id, ra.error);
   } catch (e) {
     console.error('[oportunidade-decisao] depois da decisão', linha.id, e.message);

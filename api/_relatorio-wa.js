@@ -50,7 +50,7 @@ async function loteDoPedido({ tel, perfilId, textos }) {
   return ind?.imovel_id || null;
 }
 
-async function relatoriosProntos(userId, imovelId) {
+export async function relatoriosProntos(userId, imovelId) {
   const [m, d] = await Promise.all([
     lerLista(`analises_mercado?user_id=eq.${userId}&imovel_id=eq.${imovelId}&status=eq.concluida&select=result&limit=1`),
     lerLista(`analises_documental?user_id=eq.${userId}&imovel_id=eq.${imovelId}&status=eq.concluida&select=result&limit=1`),
@@ -126,6 +126,24 @@ export async function pedirRelatorioWa({ perfil, tel, msgs, enviarTexto }) {
   if (!pedido) { await estornar(); throw new Error(`pedido de relatório não gravado (HTTP ${r.status})`); }
   await enviarTexto(`Pedido recebido! Vou gerar o relatório ${tipo === 'ambos' ? 'de mercado e o documental' : tipo === 'mercado' ? 'de mercado' : 'documental'} de ${imovelCurto(lote)}. Leva uns 15 minutos; mando o resultado aqui.`);
   return true;
+}
+
+/**
+ * Triagem antes do analista (12/12, dono: "se não tiver viabilidade, já não ocupa uma pessoa"). Usa os relatórios DO
+ * CLIENTE: desconto do lance sobre o valor de mercado ≥ 30% (mesma régua de imoveis_leilao.viavel) e documental não
+ * vermelho. Sem o número para medir, NÃO declara inviável (`viavel: null`): quem decide então é uma pessoa.
+ */
+export const DESCONTO_MINIMO = 0.3;
+export function avaliarViabilidade({ lote, mercado, documental }) {
+  const vm = Number(mercado?.valorMercado) || null;
+  const lance = Number(lote?.valor_minimo_ref ?? lote?.valor_minimo) || null;
+  const desconto = vm && lance ? 1 - lance / vm : null;
+  const risco = documental?.nivelRisco || null;
+  const motivos = [];
+  if (desconto != null && desconto < DESCONTO_MINIMO) motivos.push(`o lance inicial está só ${Math.max(0, Math.round(desconto * 100))}% abaixo do valor de mercado estimado (o mínimo para fechar a conta é ${DESCONTO_MINIMO * 100}%)`);
+  if (risco === 'vermelho') motivos.push('a documentação tem risco alto (vermelho)');
+  const viavel = motivos.length ? false : (desconto == null || !risco ? null : true);
+  return { viavel, desconto: desconto != null ? Math.round(desconto * 100) : null, risco, motivos, em: new Date().toISOString() };
 }
 
 /** Chamado pelo relatorio-fila-cron no desfecho FINAL de um pedido do WhatsApp. Nunca lança. */
