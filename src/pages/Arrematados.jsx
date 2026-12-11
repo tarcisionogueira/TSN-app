@@ -8,6 +8,7 @@ import { useAnalises } from '../contexts/AnalisesContext';
 import ServicosCartorio from '../components/ServicosCartorio';
 import RegistroChecklist from '../components/RegistroChecklist';
 import MatriculaLeitura from '../components/MatriculaLeitura';
+import CartorioCobrancas from '../components/CartorioCobrancas';
 import { useIsMobile } from '../utils/useIsMobile';
 import FotoImovel from '../components/FotoImovel';
 import AndamentoProcessoCaso from '../components/AndamentoProcessoCaso';
@@ -510,6 +511,7 @@ function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permit
                   {/* Arremate lançado à mão não tem imóvel do acervo: a matrícula vem do próprio arremate. */}
                   <MatriculaLeitura imovelId={ehUuid(imovelId) ? imovelId : null} arrematadoId={arr.id} onMudou={carregarDocs} />
                   <RegistroChecklist docs={docs} uid={arr.user_id} arr={arr} onProtocolado={carregarDocs} onAbrirDoc={abrirDoc} onAbrirDocPessoal={abrirDocPessoal} />
+                  <CartorioCobrancas arr={arr} />
                 </>
               )}
               <ServicosCartorio arrematadoId={arr.id} ehEquipe={ehEquipe} ehAdmin={ehEquipe && !soLeitura} />

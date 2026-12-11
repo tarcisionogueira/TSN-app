@@ -19,6 +19,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { getUser } from './_auth.js';
+import { preco as precoCartorio, abrirServico, atualizar as atualizarServico, sb as sbCartorio, TIPO_DA_OPERACAO } from './_cartorio-servicos.js';
 import { configOnr, faltaOnr, listarCartorios, enviarTituloDigital, pedidoEprotocolo, URL_HOMOLOGACAO, TIPO_SERVICO, VIA_RUA } from './_onr-ws.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -115,6 +116,22 @@ export default async function handler(req, res) {
       const [arr] = (await sb('GET', `arrematados?id=eq.${arrId}&select=id,user_id,imovel_id,valor_arrematacao,imovel`)) || [];
       if (!arr) return res.status(404).json({ error: 'Arremate não encontrado' });
 
+      // COBRANÇA (11/12, dono): arremate de CLIENTE só protocola com o honorário pago (serviço 'liberado'). Arremate do
+      // dono é isento: o serviço nasce aqui mesmo, só para o cron acompanhar o boleto e avisar.
+      const tipoServ = TIPO_DA_OPERACAO[idTipo];
+      let servico = null;
+      const [liberado] = (await sbCartorio('GET', `cartorio_servicos?arrematado_id=eq.${arrId}&tipo=eq.${tipoServ}&status=eq.liberado&order=criado_em.asc&limit=1`)) || [];
+      // Serviço contratado no catálogo de 07/10 (servicos_cartorio, ex.: registro simples R$ 2.000 em 2 parcelas): a
+      // cobrança e a trava de entrada são dele — esta rota não cobra de novo nem bloqueia.
+      const antigos = liberado ? [] : (await sbCartorio('GET', `servicos_cartorio?arrematado_id=eq.${arrId}&status=neq.cancelado&select=id`)) || [];
+      if (liberado) servico = liberado;
+      else if (antigos.length) servico = null;
+      else {
+        const pr = await precoCartorio(tipoServ, arrId);
+        if (!pr.isento) return res.status(409).json({ error: `Este arremate é de cliente: cobre o honorário (${tipoServ === 'registro' ? 'registro' : 'averbação'}) em "Cobrar do cliente" e protocole depois do pagamento.` });
+        servico = (await abrirServico({ arrematadoId: arrId, tipo: tipoServ, idTipoServico: idTipo, criadoPor: user.id })).servico;
+      }
+
       // Documentos: só os DESTE arremate (imóvel-âncora) e os pessoais DESTE cliente — o id vindo da tela não basta.
       const idsAnexo = (Array.isArray(b.anexos) ? b.anexos : []).filter((x) => UUID.test(String(x)));
       const idsPessoal = (Array.isArray(b.pessoais) ? b.pessoais : []).filter((x) => UUID.test(String(x)));
@@ -170,6 +187,10 @@ export default async function handler(req, res) {
       } catch (e) {
         console.error('[onr-protocolo] protocolo ACEITO pela ONR e NÃO gravado:', protocolo, idPedido, e?.message || e);
         return res.status(200).json({ ok: true, protocolo, id_pedido: idPedido, aviso: 'Protocolo aceito pela ONR, mas não foi gravado no sistema. Anote o número.' });
+      }
+      if (servico?.id && gravado?.id) {
+        await atualizarServico(servico.id, { status: 'protocolado', onr_protocolo_id: gravado.id, id_tipo_servico: idTipo })
+          .catch((e) => console.error('[onr-protocolo] protocolo gravado mas o serviço de cobrança não andou:', servico.id, e?.message || e));
       }
       // Apresentante fica salvo para pré-preencher o próximo envio (dado da empresa, não do cliente).
       await sb('POST', 'app_config?on_conflict=key', { key: 'onr_apresentante', value: JSON.stringify(ap), updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal')

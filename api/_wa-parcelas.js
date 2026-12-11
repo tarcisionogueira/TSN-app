@@ -138,6 +138,25 @@ export function textoArremateParaIa(itens, hoje = hojeBrasilia()) {
     + 'Dúvida jurídica, de posse ou registro: escale com [[ESCALAR]].';
 }
 
+/** Serviços de cartório do cliente (11/12) para a IA: o que está cobrado, pago e o link — ela nunca inventa valor. */
+export async function textoCartorioParaIa(userId) {
+  const servs = await ler(`cartorio_servicos?cliente_id=eq.${userId}&status=in.(aguardando_pagamento,custas_cobradas,pago,liberado,protocolado,custas_pagas)`
+    + '&select=id,tipo,status,honorario,custo_estimado,custas_valor,cobranca_id,cobranca_custas_id,comprovantes&order=criado_em.desc&limit=5');
+  if (!servs.length) return '';
+  const ROT = { visualizacao: 'matrícula de visualização', inteiro_teor: 'certidão de inteiro teor da matrícula', averbacao: 'averbação no cartório', registro: 'registro no cartório' };
+  const EST = {
+    aguardando_pagamento: (x) => `cobrança EM ABERTO de ${brl(Number(x.honorario) + Number(x.custo_estimado))}, link ${BASE}/#/cobranca/${x.cobranca_id}`,
+    custas_cobradas: (x) => `custas do cartório EM ABERTO: ${brl(x.custas_valor)} (valor exato do boleto do cartório), link ${BASE}/#/cobranca/${x.cobranca_custas_id}`,
+    pago: () => 'pago; o pedido à ONR está sendo feito', liberado: () => 'honorário pago; a equipe vai protocolar no cartório',
+    protocolado: () => 'protocolado no cartório; aguardando o cartório informar as custas', custas_pagas: () => 'custas pagas; a equipe paga o boleto do cartório',
+  };
+  const linhas = servs.map((x) => `- ${ROT[x.tipo] || x.tipo}: ${(EST[x.status] || (() => x.status))(x)}${(x.comprovantes || []).length ? ' · comprovante já recebido' : ''}`);
+  return '\n\n## SERVIÇOS DE CARTÓRIO DESTE CLIENTE (cobrados pela BidPro)\n' + linhas.join('\n') + '\n'
+    + 'Regras: custas do cartório são repassadas pelo valor exato do boleto; o honorário é o da tabela da BidPro. Nunca invente '
+    + 'valor nem prazo de cartório. Se a pessoa disser que pagou, peça o COMPROVANTE aqui mesmo (foto ou PDF fica anexado ao processo '
+    + 'sozinho) e confirme o recebimento. Questionou valor, pediu desconto ou reembolso: escale com [[ESCALAR]].';
+}
+
 const corpoDoModelo = (nome) => MODELOS.find((m) => m.name === nome)?.components?.find((c) => c.type === 'BODY')?.text || '';
 
 /** Garante a conversa ligada ao cliente (a resposta dele cai no perfil certo). */
@@ -238,6 +257,18 @@ export async function entregarGuiaNaConversa(tel, userId, { enviarTexto }) {
 }
 
 /**
+ * Serviço de cartório do cliente que espera comprovante (11/12): cobrança em aberto ou recém-paga. `soCobrando` = só os
+ * que estão com cobrança aberta (esses têm prioridade sobre a parcela: a mensagem que pediu o comprovante foi a deles).
+ */
+async function servicoCartorioDoCliente(userId, soCobrando) {
+  const st = soCobrando ? 'aguardando_pagamento,custas_cobradas' : 'aguardando_pagamento,custas_cobradas,pago,liberado,protocolado,custas_pagas';
+  const desde = new Date(Date.now() - (soCobrando ? 15 : 30) * 86400e3).toISOString();
+  const [s] = await ler(`cartorio_servicos?cliente_id=eq.${userId}&status=in.(${st})&imovel_id=not.is.null&atualizado_em=gt.${encodeURIComponent(desde)}`
+    + '&select=id,imovel_id,comprovantes&order=atualizado_em.desc&limit=1');
+  return s || null;
+}
+
+/**
  * Comprovante (ou qualquer foto/PDF) que o cliente com arremate acompanhado manda na conversa vira
  * `comprovante_parcela` do arremate. Quem não tem arremate na régua: marca e segue (não é nosso).
  * `resolverUsuario(tel)` vem do responder (mesma busca por variantes de telefone).
@@ -252,11 +283,15 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 5 } = {}) {
     const marcar = (destino) => gravar('PATCH', `wa_mensagens?id=eq.${m.id}`, { midia_arquivado_em: new Date().toISOString(), midia_destino: String(destino).slice(0, 200) });
     try {
       const userId = await resolverUsuario(m.telefone);
-      const itens = userId ? await arrematesAtendidos({ userId }) : [];
-      if (!itens.length) { res.fora++; await marcar('sem arremate acompanhado'); continue; }
+      // Cartório com cobrança aberta vem primeiro (11/12): foi a mensagem dele que pediu o comprovante.
+      let servico = userId ? await servicoCartorioDoCliente(userId, true) : null;
+      const itens = !servico && userId ? await arrematesAtendidos({ userId }) : [];
+      if (!servico && !itens.length && userId) servico = await servicoCartorioDoCliente(userId, false);
+      if (!servico && !itens.length) { res.fora++; await marcar('sem arremate acompanhado nem serviço de cartório'); continue; }
       // Mais de um arremate: o de parcela mais próxima. O cron de documentos confere valor e data antes de ligar.
-      const alvo = itens.map((it) => ({ it, p: proximaParcela(it.arr) })).filter((x) => x.p)
-        .sort((a, b) => String(a.p.pagar_ate || a.p.venc).localeCompare(String(b.p.pagar_ate || b.p.venc)))[0]?.it || itens[0];
+      const alvo = servico ? { arr: { imovel_id: servico.imovel_id, user_id: userId } }
+        : itens.map((it) => ({ it, p: proximaParcela(it.arr) })).filter((x) => x.p)
+          .sort((a, b) => String(a.p.pagar_ate || a.p.venc).localeCompare(String(b.p.pagar_ate || b.p.venc)))[0]?.it || itens[0];
       const info = await graph(String(m.midia.id));
       if (!info?.url) throw new Error('Meta não devolveu a URL da mídia');
       const r = await fetch(info.url, { headers: { Authorization: `Bearer ${(process.env.WA_TOKEN || '').trim()}` }, signal: AbortSignal.timeout(30000) });
@@ -271,12 +306,16 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 5 } = {}) {
       });
       if (!up.ok) throw new Error(`storage HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
       const [anexo] = await gravar('POST', 'imovel_anexos', {
-        imovel_id: alvo.arr.imovel_id, tipo: 'comprovante_parcela', storage_path: path, arrematado: true,
+        imovel_id: alvo.arr.imovel_id, tipo: servico ? 'comprovante_cartorio' : 'comprovante_parcela', storage_path: path, arrematado: true,
         nome: String(m.midia.nome || `comprovante-whatsapp-${dataBR(m.criado_em).replace(/\//g, '-')}.${ext}`).slice(0, 200),
         role_criador: 'cliente', criado_por: alvo.arr.user_id, tamanho_kb: Math.ceil(bytes.length / 1024),
-        descricao: 'Recebido pelo WhatsApp',
+        descricao: servico ? `Recebido pelo WhatsApp — serviço de cartório #${servico.id}` : 'Recebido pelo WhatsApp',
       }, 'return=representation');
       if (!anexo?.id) throw new Error('imovel_anexos não devolveu a linha');
+      if (servico) {
+        const lig = await gravar('PATCH', `cartorio_servicos?id=eq.${servico.id}`, { comprovantes: [...(servico.comprovantes || []), anexo.id], atualizado_em: new Date().toISOString() }, 'return=representation');
+        if (!lig?.length) console.warn(`[wa-parcelas] comprovante ${anexo.id} arquivado, mas não ligou ao serviço de cartório ${servico.id}`);
+      }
       await marcar(`imovel_anexos:${anexo.id}`);
       res.arquivadas++;
     } catch (e) {

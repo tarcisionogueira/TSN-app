@@ -6,6 +6,10 @@
       ],
       "maxDuration": 120
     },
+    "api/cartorio-servicos-cron.js": {
+      "regions": ["gru1"],
+      "maxDuration": 300
+    },
     "api/onr-protocolo.js": {
       "regions": [
         "gru1"
@@ -372,6 +376,10 @@
     {
       "path": "/api/parecer-pre-leilao-cron",
       "schedule": "50 12,17,22 * * *"
+    },
+    {
+      "path": "/api/cartorio-servicos-cron",
+      "schedule": "*/10 * * * *"
     },
     {
       "path": "/api/parcelas-documentos-cron",

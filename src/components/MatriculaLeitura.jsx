@@ -30,6 +30,8 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
   const [dataEmissao, setDataEmissao] = useState('');
   const [pedido, setPedido] = useState(null); // { matricula, uf, cidade, cartorios, idCartorio }
   const [resultado, setResultado] = useState(null);
+  // 11/12: arremate de CLIENTE é cobrado antes (honorário + custo estimado) e o pedido sai sozinho quando ele paga.
+  const [cobr, setCobr] = useState(null); // { isento, precos }
 
   const carregar = useCallback(async () => {
     setErro('');
@@ -43,6 +45,13 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
     } catch (e) { setErro(e.message || 'Não foi possível ler a matrícula deste imóvel.'); }
   }, [imovelId, arrematadoId]);
   useEffect(() => { if (imovelId || arrematadoId) carregar(); }, [imovelId, arrematadoId, carregar]);
+  useEffect(() => {
+    if (!arrematadoId) return;
+    apiCall(`/api/cartorio-servico?arrematado_id=${arrematadoId}`)
+      .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `Erro ${r.status}`); setCobr(j); })
+      .catch((e) => setErro(`Tabela de cobrança ilegível: ${e.message}`));
+  }, [arrematadoId]);
+  const cobrarCliente = !!arrematadoId && cobr && !cobr.isento;
 
   const post = async (chave, body) => {
     setOcupado(chave); setErro('');
@@ -53,6 +62,16 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
       if (j.ok === false) throw new Error(j.erro || 'A ONR recusou o pedido.');
       return j;
     } catch (e) { setErro(traduzErro(e.message)); return null; } finally { setOcupado(''); }
+  };
+
+  const postServico = async (body) => {
+    setOcupado('pedir'); setErro('');
+    try {
+      const r = await apiCall('/api/cartorio-servico', { method: 'POST', body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `Erro ${r.status}`);
+      return j;
+    } catch (e) { setErro(e.message); return null; } finally { setOcupado(''); }
   };
 
   if (!imovelId && !arrematadoId) return null;
@@ -81,6 +100,14 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
     if (!c) { setErro('Escolha o cartório.'); return; }
     if (!pedido.matricula.trim()) { setErro('Informe o número da matrícula.'); return; }
     const mod = MODALIDADES[pedido.modalidade].rotulo;
+    if (cobrarCliente) {
+      const pr = cobr.precos?.[pedido.modalidade] || {};
+      if (!window.confirm(`Cobrar do cliente ${mod.toLowerCase()} da matrícula ${pedido.matricula} (${c.nome})?\n\nTotal: ${fmt(pr.total_agora)} (honorário ${fmt(pr.honorario)} + custo estimado ${fmt(pr.custo_estimado)}). A cobrança vai pelo WhatsApp e o pedido à ONR sai sozinho quando ele pagar.`)) return;
+      const j = await postServico({ acao: 'abrir', arrematado_id: arrematadoId, tipo: pedido.modalidade,
+        parametros: { id_cartorio: c.id, cartorio_nome: c.nome, cidade: c.cidade, uf: c.uf, matricula: pedido.matricula.trim(), finalidade: Number(pedido.finalidade) } });
+      if (j) { setResultado({ cobranca: j.cobranca, whatsapp: j.whatsapp, total: pr.total_agora }); setPedido(null); window.dispatchEvent(new Event('cartorio-mudou')); }
+      return;
+    }
     if (!window.confirm(`Pedir ${mod.toLowerCase()} da matrícula ${pedido.matricula} ao ${c.nome}?\n\nGasta créditos do convênio da ONR (o valor aparece depois do pedido).`)) return;
     const j = await post('pedir', { acao: 'pedir', modalidade: pedido.modalidade, finalidade: Number(pedido.finalidade), imovel_id: imovelId || undefined, arrematado_id: arrematadoId || undefined, id_cartorio: c.id, cartorio_nome: c.nome, cidade: c.cidade, uf: c.uf, matricula: pedido.matricula.trim() });
     if (j) { setResultado(j); setPedido(null); await carregar(); onMudou?.(); }
@@ -113,7 +140,7 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
       {!a && <div style={{ fontSize: 12, color: '#64748b' }}>Sem matrícula nos documentos do imóvel. Peça a atualizada pela ONR ou anexe uma como "Matrícula".</div>}
 
       {st?.pode_pedir && !pedido && (
-        <div><button style={btn('#7c3aed')} onClick={abrirPedido}>Pedir matrícula atualizada (ONR)</button></div>
+        <div><button style={btn('#7c3aed')} onClick={abrirPedido}>{cobrarCliente ? 'Cobrar do cliente e pedir matrícula (ONR)' : 'Pedir matrícula atualizada (ONR)'}</button></div>
       )}
       {!st?.pode_pedir && <div style={{ fontSize: 11, color: '#94a3b8' }}>Pedir matrícula pela ONR: só o administrador, por enquanto.</div>}
 
@@ -123,7 +150,7 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
             {Object.entries(MODALIDADES).map(([k, m]) => (
               <label key={k} style={{ flex: '1 1 220px', display: 'flex', gap: 6, alignItems: 'flex-start', padding: 8, borderRadius: 8, cursor: 'pointer', border: `1px solid ${pedido.modalidade === k ? '#7c3aed' : '#e2e8f0'}`, background: pedido.modalidade === k ? '#f5f3ff' : 'white' }}>
                 <input type="radio" name="modalidade" checked={pedido.modalidade === k} onChange={() => setPedido({ ...pedido, modalidade: k, cartorios: null, idCartorio: '' })} style={{ marginTop: 2 }} />
-                <span><strong style={{ fontSize: 12.5, color: '#111' }}>{m.rotulo}</strong><br /><span style={{ fontSize: 11, color: '#64748b' }}>{m.desc}</span></span>
+                <span><strong style={{ fontSize: 12.5, color: '#111' }}>{m.rotulo}</strong><br /><span style={{ fontSize: 11, color: '#64748b' }}>{m.desc}</span>{cobrarCliente && <><br /><span style={{ fontSize: 11, color: '#0D63DB', fontWeight: 700 }}>Cliente paga {fmt(cobr.precos?.[k]?.total_agora)} (honorário {fmt(cobr.precos?.[k]?.honorario)} + custo estimado)</span></>}{arrematadoId && cobr?.isento && <><br /><span style={{ fontSize: 11, color: '#166534' }}>Arremate seu: sem honorário</span></>}</span>
               </label>
             ))}
           </div>
@@ -153,19 +180,27 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
           ) : <div style={{ fontSize: 11.5, color: '#92400e' }}>Nenhum cartório {pedido.modalidade === 'inteiro_teor' ? 'com certidão digital' : 'com matrícula online'} nesta UF.</div>)}
           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
             <button style={btn('white', '#475569')} onClick={() => setPedido(null)}>Cancelar</button>
-            <button style={btn('#7c3aed')} disabled={ocupado === 'pedir' || !pedido.idCartorio} onClick={pedir}>{ocupado === 'pedir' ? 'Pedindo…' : 'Pedir (gasta créditos)'}</button>
+            <button style={btn('#7c3aed')} disabled={ocupado === 'pedir' || !pedido.idCartorio} onClick={pedir}>{ocupado === 'pedir' ? 'Pedindo…' : cobrarCliente ? `Cobrar do cliente (${fmt(cobr.precos?.[pedido.modalidade]?.total_agora)})` : 'Pedir (gasta créditos)'}</button>
           </div>
         </div>
       )}
 
-      {resultado && resultado.registro?.modalidade === 'inteiro_teor' && (
+      {resultado?.cobranca && (
+        <div style={{ fontSize: 12, color: '#166534', background: '#f0fdf4', borderRadius: 8, padding: '8px 10px' }}>
+          Cobrança de {fmt(resultado.total)} criada.{' '}
+          {resultado.whatsapp?.enviado ? 'Enviada ao cliente no WhatsApp.' : `WhatsApp não saiu (${resultado.whatsapp?.motivo || 'motivo desconhecido'}): mande o link.`}{' '}
+          <a href={resultado.cobranca.link} target="_blank" rel="noopener noreferrer" style={{ color: '#0D63DB', fontWeight: 700 }}>Link da cobrança</a>
+          <div style={{ color: '#475569', marginTop: 3 }}>O pedido à ONR sai sozinho quando o pagamento cair. Acompanhe em "Cobrança dos serviços de cartório".</div>
+        </div>
+      )}
+      {resultado && !resultado.cobranca && resultado.registro?.modalidade === 'inteiro_teor' && (
         <div style={{ fontSize: 12, color: '#166534', background: '#f0fdf4', borderRadius: 8, padding: '8px 10px' }}>
           Certidão de inteiro teor pedida{resultado.protocolo ? `: protocolo ${resultado.protocolo}` : ''}{resultado.valor_total != null ? ` (${fmt(resultado.valor_total)})` : ''}.
           {resultado.prazo_entrega && ` Prazo do cartório: ${dt(resultado.prazo_entrega)}.`}
           <div style={{ color: '#475569', marginTop: 3 }}>Quando o cartório responder, use "Verificar" no histórico: o PDF entra nos documentos como a Matrícula, com a data de hoje.</div>
         </div>
       )}
-      {resultado && resultado.registro?.modalidade !== 'inteiro_teor' && (
+      {resultado && !resultado.cobranca && resultado.registro?.modalidade !== 'inteiro_teor' && (
         <div style={{ fontSize: 12, color: '#166534', background: '#f0fdf4', borderRadius: 8, padding: '8px 10px' }}>
           Pedido feito{resultado.valor_total != null ? ` (${fmt(resultado.valor_total)})` : ''}.{' '}
           {resultado.url

@@ -235,6 +235,30 @@ export const MODELOS = [
         ['Maria', 'Apartamento em Salvador/BA', 'https://www.bidprobrasil.com.br/#/arrematados']),
     ],
   },
+  // ── Serviços de cartório cobrados do cliente (11/12, dono) — api/_cartorio-servicos.js ────────────────
+  {
+    name: 'cartorio_cobranca', category: 'UTILITY', rotulos: ['Nome', 'Serviço', 'Imóvel', 'Valor', 'Link'],
+    components: [
+      corpo('Oi, {{1}}! Segue a cobrança de {{2}} do seu arremate ({{3}}), no valor de {{4}}. Para pagar por Pix, boleto ou cartão: {{5}}\n\nDepois de pagar, mande o comprovante aqui nesta conversa que ele fica registrado no seu processo.',
+        ['Maria', 'custas do cartório', 'Apartamento em Salvador/BA', 'R$ 1.245,30', 'https://www.bidprobrasil.com.br/#/cobranca/abc']),
+      respostas('Já paguei', 'Tenho uma dúvida'),
+    ],
+  },
+  {
+    name: 'cartorio_cobranca_lembrete', category: 'UTILITY', rotulos: ['Nome', 'Serviço', 'Imóvel', 'Valor', 'Link'],
+    components: [
+      corpo('Oi, {{1}}! Ainda não identificamos o pagamento de {{2}} do seu arremate ({{3}}), no valor de {{4}}. O link continua valendo: {{5}}\n\nSe já pagou, mande o comprovante aqui. O andamento no cartório depende desse pagamento.',
+        ['Maria', 'custas do cartório', 'Apartamento em Salvador/BA', 'R$ 1.245,30', 'https://www.bidprobrasil.com.br/#/cobranca/abc']),
+      respostas('Já paguei', 'Tenho uma dúvida'),
+    ],
+  },
+  {
+    name: 'cartorio_pagamento_recebido', category: 'UTILITY', rotulos: ['Nome', 'Serviço', 'Imóvel'],
+    components: [
+      corpo('Oi, {{1}}! Recebemos o pagamento de {{2}} do seu arremate ({{3}}). Se ainda não mandou, envie o comprovante aqui nesta conversa para ficar anexado ao processo.\n\nAvisamos por aqui o próximo passo.',
+        ['Maria', 'custas do cartório', 'Apartamento em Salvador/BA']),
+    ],
+  },
 ];
 
 /** Cria na WABA os modelos que ainda não existem; devolve o desfecho de cada um. */

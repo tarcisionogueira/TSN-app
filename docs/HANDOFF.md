@@ -41952,3 +41952,24 @@ Foco do dono: só o que envolve leilão, simples e rápido pelo sistema.
   token livre. A busca agora é por UF (EstadosListar → IDEstado) e a tela explica a demora em vez de girar calada.
 - **Acervo dos arremates do dono:** 18 docs no Carmo Paranaíba, 7 no Parque Panorama e 18 no Damha Y17, importados do
   Drive (G:) e de Downloads com âncoras criadas. Script de import ficou no scratchpad (não versionado).
+
+## 11/12 — Cobrança dos serviços de cartório pela ONR (tabela aprovada pelo dono)
+**Tabela (regra_negocio `cartorio.honorarios`, avaliador único `cartorio_preco`):** honorário visualização R$ 39 · inteiro
+teor R$ 69 · averbação R$ 290 · registro R$ 690 (1 exigência incluída) · exigência extra R$ 150 (ainda sem botão). Custas
+repassadas pelo valor exato. **Arremate do dono (conta admin) = isento** (`cartorio.operacao_do_dono_isenta`).
+- Tabela `cartorio_servicos` (só servidor). Núcleo `api/_cartorio-servicos.js`; tela `api/cartorio-servico.js` +
+  `src/components/CartorioCobrancas.jsx` (aba Registro); cron `api/cartorio-servicos-cron.js` (10 em 10 min, gru1, `?seco=1`).
+- **Matrícula de cliente:** cobra ANTES honorário + custo estimado (`cartorio.custo_estimado`: 35 / 100); paga, o cron faz o
+  pedido na ONR. ONR fora: fica `pago` com erro e tenta de novo; >24 h vira `erro` + push ao dono. `onr-matricula` recusa
+  pedido direto de arremate de cliente (409).
+- **Registro/averbação de cliente:** honorário na abertura; `onr-protocolo` só protocola com serviço `liberado` (isento cria
+  o serviço sozinho). Cron consulta GetPedidoAC_v4 a cada 6 h: `VLRegistro` > 0 → cobra as custas; boleto sem valor → push
+  para o dono informar na tela. Cliente pagou → push "pague o boleto da ONR" (o sistema NÃO paga) → "Paguei o boleto".
+- **WhatsApp:** modelos `cartorio_cobranca`, `cartorio_cobranca_lembrete` (48 h, até 3), `cartorio_pagamento_recebido`;
+  foto/PDF do cliente com cobrança aberta vira `comprovante_cartorio` ligado ao serviço (`arquivarMidiasWa`); a IA da conversa
+  recebe os serviços (`textoCartorioParaIa`). Pagamento só conta pela `cobrancas_avulsas.status = 'paga'` (webhooks).
+- ⚠️ **Convive com o catálogo de 07/10** (`servicos_cartorio`, registro simples R$ 2.000 em 2 parcelas — Marcos Araujo com
+  1 paga): arremate com serviço do catálogo não recebe cobrança nova de registro nem a trava do protocolo. Pendência #611
+  (dono decide o preço do registro e unificamos). Pendência #612: aprovação Meta dos 3 modelos.
+- Não testado de ponta a ponta (gastaria ONR/cobraria cliente). Testado: `cartorio_preco` (dono isento, cliente 69+100),
+  `valorOnr`, build e `auditoria_regras_negocio` = 0 crítico.

@@ -24,6 +24,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { getUser } from './_auth.js';
+import { preco as precoCartorio } from './_cartorio-servicos.js';
 import { configOnr, faltaOnr, listarCartoriosUf, visualizarMatricula, reabrirMatricula, solicitarCertidaoMatricula, verificarCertidao, lista, FINALIDADES_CERTIDAO, URL_HOMOLOGACAO, TIPO_SERVICO } from './_onr-ws.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -142,6 +143,12 @@ export default async function handler(req, res) {
       const arrematadoId = UUID.test(String(b.arrematado_id || '')) ? b.arrematado_id : null;
       if (!idCartorio) return res.status(400).json({ error: 'Escolha o cartório' });
       if (!/^[\w.\-/ ]{1,30}$/.test(matricula)) return res.status(400).json({ error: 'Número da matrícula inválido' });
+      // COBRANÇA (11/12, dono): matrícula para arremate de CLIENTE passa pela cobrança (api/cartorio-servico.js) — o
+      // pedido sai sozinho quando ele paga. Pedir direto aqui gastaria o convênio sem cobrar.
+      if (arrematadoId) {
+        const pr = await precoCartorio(b.modalidade === 'inteiro_teor' ? 'inteiro_teor' : 'visualizacao', arrematadoId);
+        if (!pr.isento) return res.status(409).json({ error: 'Este arremate é de cliente: use "Cobrar do cliente". O pedido à ONR sai sozinho quando ele pagar.' });
+      }
       const requerente = { nome: 'NOGUEIRA EMPREENDIMENTOS LTDA', email: cfg.email, cpf: cfg.cpf };
       const num = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
       if (b.modalidade === 'inteiro_teor') {
