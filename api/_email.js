@@ -8,6 +8,13 @@ import { fetchExternoSeguro } from './_allowed-hosts.js';
 import { atualizarRascunho, enviarRascunho, responderNoFio } from './_resend-inbox.js';
 
 const RESEND_KEY = process.env.RESEND_API_KEY;
+
+// CAIXA DE COMUNICAÇÃO (11/12, dono): campanha e comunicação em massa saem de um endereço próprio, não da caixa pessoal
+// do Tarcísio. Saindo de tarcisio@, o espelho do resend-webhook copiava cada envio para os Enviados dele (652 da PPA7D em
+// 2 dias) e embaralhava o fluxo pessoal. comunicacao@ não está em `equipe_email`: o envio não é espelhado como pessoal, e
+// a resposta da pessoa cai na caixa da equipe (vira atendimento). O nome continua o do Tarcísio: o tom é de carta.
+export const EMAIL_COMUNICACAO = 'comunicacao@bidprobrasil.com.br';
+export const REMETENTE_COMUNICACAO = `Tarcísio Nogueira | BidPro Brasil <${EMAIL_COMUNICACAO}>`;
 const SB_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_KEY;
 

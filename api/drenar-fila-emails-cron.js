@@ -12,7 +12,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { isCronAuthorized } from './_auth.js';
-import { enviarEmailAgora, orcamentoRestanteHoje, reservarOrcamentoEmail, ehEnvioEmMassa } from './_email.js';
+import { enviarEmailAgora, orcamentoRestanteHoje, reservarOrcamentoEmail, ehEnvioEmMassa, EMAIL_COMUNICACAO, REMETENTE_COMUNICACAO } from './_email.js';
 import { drenarPedidosAguardando } from './_pedido-leiloeiro-auto.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -89,9 +89,12 @@ async function handler(req) {
         html: item.html || undefined,
         text: item.texto_plano || undefined,
         // Lista (vários reply-to) é gravada com vírgula pelo `enfileirar` — volta a ser array.
-        replyTo: item.reply_to ? (item.reply_to.includes(',') ? item.reply_to.split(/\s*,\s*/).filter(Boolean) : item.reply_to) : undefined,
-        // Campanha sai assinada pelo Tarcísio (carta), não pelo noreply.
-        from: /^campanha_/.test(item.tipo || '') ? 'Tarcísio Nogueira <tarcisio@bidprobrasil.com.br>' : undefined,
+        // Campanha (11/12): sai e recebe resposta pela caixa de comunicação, inclusive o que já estava na fila com
+        // reply_to da caixa pessoal (os lembretes da PPA7D foram enfileirados antes da troca).
+        replyTo: /^campanha_/.test(item.tipo || '') ? EMAIL_COMUNICACAO
+          : item.reply_to ? (item.reply_to.includes(',') ? item.reply_to.split(/\s*,\s*/).filter(Boolean) : item.reply_to) : undefined,
+        // Campanha sai assinada pelo Tarcísio (carta), não pelo noreply, mas do endereço de comunicação.
+        from: /^campanha_/.test(item.tipo || '') ? REMETENTE_COMUNICACAO : undefined,
         meta: { tipo: item.tipo || undefined, userId: item.user_id || undefined },
       });
     } catch (e) {

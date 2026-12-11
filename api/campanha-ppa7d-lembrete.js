@@ -16,6 +16,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { isCronAuthorized } from './_auth.js';
 import { assinarUnsub } from './cancelar-alertas.js';
+import { EMAIL_COMUNICACAO } from './_email.js';
 import { primeiroNome, TIPO as TIPO_CONVITE } from './campanha-ppa7d-enfileirar.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -109,10 +110,8 @@ async function handler(req) {
   const publico = await r.json();
   if (!Array.isArray(publico)) return Response.json({ error: 'resposta inesperada do público' }, { status: 502 });
 
-  // reply_to = o mesmo do convite (lido da fila, para não repetir endereço no código).
-  const rr = await sb(`emails_fila?tipo=eq.${TIPO_CONVITE}&reply_to=not.is.null&select=reply_to&limit=1`);
-  if (!rr.ok) return Response.json({ error: 'reply_to do convite ilegível', status: rr.status }, { status: 502 });
-  const replyTo = (await rr.json())?.[0]?.reply_to || null;
+  // reply_to = a caixa de comunicação (11/12), a mesma de onde a campanha sai.
+  const replyTo = EMAIL_COMUNICACAO;
 
   const linhas = publico.map((x) => {
     const m = montarLembrete({ nome: x.nome, abriu: !!x.abriu, unsubUrl: `${BASE}/api/cancelar-alertas?token=${assinarUnsub(x.user_id)}` });
