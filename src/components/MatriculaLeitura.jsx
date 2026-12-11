@@ -93,7 +93,7 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
     const im = st?.imovel || {};
     if (!im.uf) { setPedido((p) => p && ({ ...p, manual: true, auto: { status: 'falha', motivo: 'sem UF do imóvel' } })); return; }
     setPedido((p) => p && ({ ...p, cartorios: null, idCartorio: '', auto: { status: 'buscando' } }));
-    const j = await post('cart', { acao: 'cartorio_auto', modalidade, uf: im.uf, cidade: im.cidade, cartorio: im.cartorio, comarca: im.comarca });
+    const j = await post('cart', { acao: 'cartorio_auto', modalidade, uf: im.uf, cidade: im.cidade, cartorio: im.cartorio, comarca: im.comarca, cns: im.cartorio_cns });
     setPedido((p) => {
       if (!p || p.modalidade !== modalidade) return p;
       if (!j || j.ok === false) return { ...p, manual: true, auto: { status: 'falha', motivo: j?.erro || 'a ONR não respondeu' } };
@@ -109,7 +109,7 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
   };
   const buscarCartorios = async () => {
     const j = await post('cart', { acao: 'cartorios', modalidade: pedido.modalidade, uf: pedido.uf, cidade: pedido.cidade });
-    if (j) setPedido((p) => ({ ...p, cartorios: j.cartorios || [], daCidade: j.da_cidade, idCartorio: j.cartorios?.length === 1 ? String(j.cartorios[0].id) : '' }));
+    if (j) setPedido((p) => ({ ...p, cartorios: j.cartorios || [], daCidade: j.da_cidade, verOutros: false, idCartorio: j.cartorios?.length === 1 ? String(j.cartorios[0].id) : '' }));
   };
   const pedir = async () => {
     const c = (pedido.cartorios || []).find((x) => String(x.id) === String(pedido.idCartorio));
@@ -200,9 +200,16 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
               {ocupado === 'cart' && <div style={{ fontSize: 11.5, color: '#64748b' }}><Loader2 size={11} style={{ animation: 'spin 1s linear infinite', verticalAlign: -1 }} /> Consultando a ONR. Quando ela precisa de um login novo, pode levar até 1 minuto.</div>}
             </>
           )}
-          {pedido.cartorios && (pedido.manual || pedido.auto?.status === 'ambiguo') && (pedido.cartorios.length ? (
+          {pedido.cartorios && (pedido.manual || pedido.auto?.status === 'ambiguo') && !pedido.daCidade && pedido.cidade && pedido.cartorios.length > 0 && !pedido.verOutros ? (
+            // 11/12 (dono): a cidade não está na ONR — não despeja a lista da UF inteira (outro cartório = matrícula de
+            // outro imóvel). Só mostra se a pessoa pedir, para o caso de a comarca ser outra.
+            <div style={{ fontSize: 11.5, color: '#92400e', lineHeight: 1.5 }}>
+              {pedido.cidade} não tem cartório {pedido.modalidade === 'inteiro_teor' ? 'com certidão digital' : 'com matrícula online'} na ONR{st?.ambiente === 'homologacao' ? ' (no ambiente de teste da ONR só parte dos cartórios está disponível)' : ''}. O pedido por aqui não sai para essa cidade.{' '}
+              <button type="button" onClick={() => setPedido({ ...pedido, verOutros: true })} style={{ background: 'none', border: 'none', padding: 0, color: '#7c3aed', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>A comarca do registro é outra cidade? Ver os {pedido.cartorios.length} cartórios de {pedido.uf}</button>
+            </div>
+          ) : pedido.cartorios && (pedido.manual || pedido.auto?.status === 'ambiguo') && (pedido.cartorios.length ? (
             <>
-              {!pedido.daCidade && pedido.cidade && <div style={{ fontSize: 11.5, color: '#92400e' }}>Nenhum cartório {pedido.modalidade === 'inteiro_teor' ? 'com certidão digital' : 'com matrícula online'} em {pedido.cidade}; abaixo, os da UF inteira (a comarca pode ser outra).</div>}
+              {!pedido.daCidade && pedido.cidade && <div style={{ fontSize: 11.5, color: '#92400e' }}>Cartórios de {pedido.uf} na ONR. Escolha só se o registro deste imóvel for mesmo de um deles (outro cartório devolve a matrícula de outro imóvel).</div>}
               <select value={pedido.idCartorio} onChange={(e) => setPedido({ ...pedido, idCartorio: e.target.value })} style={inp}>
                 <option value="">Escolha o cartório…</option>
                 {pedido.cartorios.map((c) => <option key={c.id} value={c.id}>{c.nome} — {c.cidade}/{c.uf}</option>)}

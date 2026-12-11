@@ -41,6 +41,7 @@ export async function dadosDoImovel(imovelId) {
   return {
     matricula: ext.numeroMatricula || im?.numero_matricula || null,
     cartorio: ext.cartorio || null,
+    cns: /^\d{5,6}$/.test(String(ext.cartorioCns || '').replace(/\D/g, '')) ? String(ext.cartorioCns).replace(/\D/g, '').padStart(6, '0') : null,
     comarca: ext.comarca || null,
     cidade: im?.cidade || null,
     uf: im?.estado || null,
@@ -86,17 +87,23 @@ export function ordinal(nome) {
 }
 
 /** Casa o cartório lido pela IA com a lista da ONR. Só escolhe quando não há dúvida. */
-export async function resolverCartorio({ uf, cidade, nome, comarca, modalidade, quem }) {
+export async function resolverCartorio({ uf, cidade, nome, comarca, cns, modalidade, quem }) {
   const UF = String(uf || '').trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(UF)) return { escolhido: null, candidatos: [], motivo: 'sem UF do imóvel' };
   const tipoServico = modalidade === 'inteiro_teor' ? TIPO_SERVICO.certidao : TIPO_SERVICO.matricula_online;
   const todos = await cartoriosDaUf(UF, tipoServico, quem);
   if (!todos.length) return { escolhido: null, candidatos: [], motivo: `a ONR não lista cartório em ${UF} para esta modalidade` };
+  // CNS lido na matrícula (11/12): identificação única — vence o casamento por nome e cidade.
+  const cnsN = String(cns || '').replace(/\D/g, '').padStart(6, '0');
+  if (/^\d{6}$/.test(cnsN) && cnsN !== '000000') {
+    const porCns = todos.find((c) => String(c.cns || '').replace(/\D/g, '').padStart(6, '0') === cnsN);
+    if (porCns) return { escolhido: porCns, candidatos: [porCns], motivo: `CNS ${cnsN} lido na matrícula` };
+  }
   const cidades = [cidade, comarca].map(semAcento).filter(Boolean);
   // Cidade citada no NOME lido ("... de Feira de Santana") também vale: a comarca do cartório pode não ser a do lote.
   const nomeN = semAcento(nome);
   const naCidade = todos.filter((c) => cidades.includes(semAcento(c.cidade)) || (nomeN && semAcento(c.cidade) && nomeN.includes(semAcento(c.cidade))));
-  if (!naCidade.length) return { escolhido: null, candidatos: [], motivo: `nenhum cartório da ONR em ${cidade || comarca || 'cidade desconhecida'}/${UF}` };
+  if (!naCidade.length) return { escolhido: null, candidatos: [], semNaCidade: true, motivo: `a ONR não tem ${modalidade === 'inteiro_teor' ? 'certidão digital' : 'matrícula online'} de cartório de ${cidade || comarca || 'cidade desconhecida'}/${UF}` };
   if (naCidade.length === 1) return { escolhido: naCidade[0], candidatos: naCidade, motivo: 'único cartório da cidade na ONR' };
   const ord = ordinal(nome);
   if (ord) {

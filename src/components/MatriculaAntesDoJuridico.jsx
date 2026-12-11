@@ -40,7 +40,7 @@ export default function MatriculaAntesDoJuridico({ casoId, imovelId, onChange })
     const l = info?.lido || {};
     setCart({ status: 'buscando', escolhido: null, candidatos: [], motivo: '' }); setIdEscolhido('');
     try {
-      const r = await apiCall('/api/onr-matricula', { method: 'POST', body: JSON.stringify({ acao: 'cartorio_auto', modalidade, uf: l.uf, cidade: l.cidade, cartorio: l.cartorio, comarca: l.comarca }) });
+      const r = await apiCall('/api/onr-matricula', { method: 'POST', body: JSON.stringify({ acao: 'cartorio_auto', modalidade, uf: l.uf, cidade: l.cidade, cartorio: l.cartorio, comarca: l.comarca, cns: l.cartorio_cns || l.cns }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.ok === false) throw new Error(j.error || j.erro || `Erro ${r.status}`);
       setCart({ status: j.escolhido ? 'ok' : j.candidatos?.length ? 'ambiguo' : 'falha', escolhido: j.escolhido, candidatos: j.candidatos || [], motivo: j.motivo });

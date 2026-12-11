@@ -96,6 +96,7 @@ export default async function handler(req, res) {
           uf: imovel?.estado || arr?.estado || ji.estado || ji.uf || null,
           cartorio: lido.cartorio || ji.cartorio || null,
           comarca: lido.comarca || null,
+          cartorio_cns: lido.cns || ji.cartorio_cns || null,
           cartorio_fonte: lido.cartorio ? 'documental' : ji.cartorio ? 'arremate' : null,
         },
         matricula_anexo: anexo ? { ...anexo, idade_dias: idade } : null,
@@ -123,7 +124,7 @@ export default async function handler(req, res) {
     // 12/12: o cartório sai do que a IA já leu — a tela só pede escolha quando o nome lido não define qual.
     if (b.acao === 'cartorio_auto') {
       try {
-        const r = await resolverCartorio({ uf: b.uf, cidade: b.cidade, nome: b.cartorio, comarca: b.comarca, modalidade: b.modalidade, quem: user.id });
+        const r = await resolverCartorio({ uf: b.uf, cidade: b.cidade, nome: b.cartorio, comarca: b.comarca, cns: b.cns, modalidade: b.modalidade, quem: user.id });
         return res.status(200).json({ ok: true, ...r });
       } catch (e) {
         console.warn('[onr-matricula] cartorio_auto:', e?.message || e);
