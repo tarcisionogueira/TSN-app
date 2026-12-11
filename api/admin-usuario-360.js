@@ -1,6 +1,7 @@
 export const config = { runtime: 'edge' };
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { hashCpf } from './_cpf.js';
+import { enviarEmail } from './_email.js';
 
 // Fase B — Monitoramento 360º do cliente (só admin/analista).
 //   GET /api/admin-usuario-360?q=termo         → busca por nome/e-mail/telefone/CPF
@@ -42,6 +43,25 @@ export default async function handler(req) {
   // POST → marcar os erros de um usuário como resolvidos (limpa a tag "erro" da lista).
   if (req.method === 'POST') {
     let body = {}; try { body = await req.json(); } catch { /* corpo vazio */ }
+    // ENCAMINHAR (12/12, dono): conversa ou linha do tempo exportada, por e-mail, para quem a equipe indicar (auditoria,
+    // jurídico). O texto vai no corpo e anexado em .txt; fica registrado em emails_log como qualquer envio.
+    if (body?.acao === 'encaminhar') {
+      const para = String(body.para || '').trim().toLowerCase();
+      const texto = String(body.texto || '').slice(0, 400000);
+      const titulo = String(body.titulo || 'Registro de interações').replace(/[\r\n]+/g, ' ').slice(0, 150);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para) || !texto.trim()) return new Response(JSON.stringify({ error: 'Informe um e-mail válido e o conteúdo.' }), { status: 400, headers: { 'Content-Type': 'application/json', ...CORS } });
+      const bytes = new TextEncoder().encode(texto);
+      let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+      const r = await enviarEmail({
+        from: 'BidPro Brasil <tarcisio@bidprobrasil.com.br>', to: [para], subject: titulo,
+        text: `Olá,\n\nSegue o registro "${titulo}", exportado da plataforma BidPro Brasil (também em anexo).\n\n${texto}\n\nAtenciosamente,\nBidPro Brasil`,
+        html: `<p>Olá,</p><p>Segue o registro "${esc(titulo)}", exportado da plataforma BidPro Brasil (também em anexo).</p><pre style="white-space:pre-wrap;font-family:Arial,sans-serif;font-size:13px">${esc(texto)}</pre><p>Atenciosamente,<br>BidPro Brasil</p>`,
+        attachments: [{ filename: `${titulo.replace(/[^\w.-]+/g, '_').slice(0, 80)}.txt`, content: btoa(bin) }],
+        meta: { tipo: 'registro_encaminhado', userId: body.user_id || null }, semFila: true,
+      });
+      return new Response(JSON.stringify(r?.ok ? { ok: true } : { error: `E-mail não saiu: ${r?.error || 'falha'}` }), { status: r?.ok ? 200 : 502, headers: { 'Content-Type': 'application/json', ...CORS } });
+    }
     const alvo = body?.user_id || params.get('user_id');
     if (body?.acao !== 'resolver_erros' || !alvo) {
       return new Response(JSON.stringify({ error: 'Ação inválida' }), { status: 400, headers: { 'Content-Type': 'application/json', ...CORS } });
@@ -79,6 +99,36 @@ export default async function handler(req) {
       console.error('[admin-usuario-360] email_de falhou:', e?.message || e);
       return new Response(JSON.stringify({ email: null }), { status: 200, headers: { 'Content-Type': 'application/json', ...CORS } });
     }
+  }
+
+  // LINHA DO TEMPO COMPLETA e CONVERSAS DO DIA (12/12, dono): toda interação do cliente (sistema, WhatsApp, chat, e-mail,
+  // lotes enviados e vistos, indicações, teto, lance, relatórios, cartório, registro, caso) e as conversas de WhatsApp
+  // de um dia, por pessoa (clientes e leads). Falha de leitura = erro explícito, nunca lista vazia.
+  const UUIDRE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const DIARE = /^\d{4}-\d{2}-\d{2}$/;
+  const responder = (v, nome) => new Response(JSON.stringify(v == null ? { error: `Não consegui ler ${nome}.` } : { itens: v }), { status: v == null ? 502 : 200, headers: { 'Content-Type': 'application/json', ...CORS } });
+  const limiteDia = (d, fim) => (DIARE.test(d || '') ? new Date(`${d}T${fim ? '23:59:59.999' : '00:00:00'}-03:00`).toISOString() : null);
+  const linhaUid = params.get('linha_do_tempo');
+  if (linhaUid) {
+    if (!UUIDRE.test(linhaUid)) return responder(null, 'a linha do tempo (id inválido)');
+    return responder(await rpc('cliente_linha_do_tempo', { uid: linhaUid, p_de: limiteDia(params.get('de')), p_ate: limiteDia(params.get('ate'), true), p_limite: 10000 }), 'a linha do tempo');
+  }
+  const dia = params.get('conversas_dia');
+  if (dia) {
+    if (!DIARE.test(dia)) return responder(null, 'as conversas (data inválida)');
+    return responder(await rpc('wa_conversas_do_dia', { p_dia: dia }), 'as conversas do dia');
+  }
+  const tel = (params.get('conversa') || '').replace(/\D/g, '');
+  if (tel) {
+    const de = limiteDia(params.get('de')), ate = limiteDia(params.get('ate'), true);
+    let msgs = null;
+    try {
+      const r = await fetch(`${SB}/rest/v1/wa_mensagens?telefone=eq.${tel}${de ? `&criado_em=gte.${encodeURIComponent(de)}` : ''}${ate ? `&criado_em=lte.${encodeURIComponent(ate)}` : ''}&select=criado_em,direcao,autor,tipo,texto,status_entrega&order=criado_em.asc&limit=5000`,
+        { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
+      if (r.ok) msgs = await r.json();
+      else console.error('[admin-usuario-360] conversa HTTP', r.status);
+    } catch (e) { console.error('[admin-usuario-360] conversa:', e?.message || e); }
+    return responder(msgs, 'a conversa');
   }
 
   let data;

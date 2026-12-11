@@ -42070,3 +42070,12 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
   `pessoais/<cliente>/…` (o formato que a checagem de KYC aceita), com confirmação a ele e push ao analista: a equipe
   classifica. Migração `20261212f_aquisicao_pelo_whatsapp.sql` (aplicada). Nada dispara sozinho para o cliente.
 - O plano #620 está completo (fases 1 a 5). Teste pelo número de teste antes de ligar `WA_BOT_ATIVO`.
+- **Registro de interações (12/12, dono):** `cliente_linha_do_tempo(uid, de, ate, limite)` junta TUDO do cliente
+  (atividade_log, WhatsApp pelos telefones ligados, chat, e-mails, lotes enviados e vistos, indicações/teto/etapas,
+  autorizações de lance, pedidos e relatórios, cartório, ONR, caso) e `wa_conversas_do_dia(dia)` lista as conversas de
+  um dia por pessoa (clientes e leads, horário de Brasília). As duas são SECURITY INVOKER (quem chama vê o que a RLS
+  dele deixa; a tela entra pelo servidor). Na tela Cliente 360: "Conversas do WhatsApp por dia" na lista e "Linha do
+  tempo completa" na ficha, com filtro por canal e período, Baixar (.txt) e Encaminhar por e-mail
+  (`acao=encaminhar` em `api/admin-usuario-360.js`, sai pelo BidPro com o .txt anexo). Migração
+  `20261212g_linha_do_tempo_cliente.sql` (aplicada). Evento NOVO de sistema entra sozinho se passar por
+  `logAtividade`; tabela nova de interação precisa de um ramo no `union` da função.

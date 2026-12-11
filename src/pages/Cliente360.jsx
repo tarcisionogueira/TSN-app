@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { apiCall } from '../utils/apiCall';
 import { tituloProduto } from '../utils/termos';
+import { LinhaDoTempoCliente, ConversasDoDia } from '../components/RegistroInteracoes';
 import { MapPin, Search, Mail, MessageCircle, User, FileText, Scale, ClipboardCheck, AlertTriangle } from 'lucide-react';
 
 // Fase B — Monitoramento 360º do cliente (admin/analista).
@@ -364,6 +365,9 @@ ${Array.isArray(base._truncado) && base._truncado.length ? `<div style="margin-t
           </div>
         </div>
       )}
+
+      {/* Conversas do WhatsApp por dia e por pessoa — auditoria (12/12) */}
+      {!dados && <ConversasDoDia onAbrirCliente={(id) => abrir({ id })} />}
 
       {/* Estatísticas (triagem do tipo de cliente) */}
       {!dados && stats && (
@@ -791,6 +795,9 @@ ${Array.isArray(base._truncado) && base._truncado.length ? `<div style="margin-t
               </div>
             )}
           </div>
+
+          {/* Linha do tempo COMPLETA: todas as interações, por dia, exportável (12/12) */}
+          <LinhaDoTempoCliente userId={dados?._busca?.id || dados?.perfil?.id} nome={dados?.perfil?.nome} />
 
           {/* Atividade recente (log de movimentos — diagnóstico; validade 90 dias) */}
           <div style={card}>
