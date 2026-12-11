@@ -111,6 +111,14 @@ export default async function handler(req, res) {
   // 11/12 (dono: "os destinos de cada uma, se vai para a página do lançamento ou para o WhatsApp"): anúncios
   // ATIVOS da conta de tráfego com o destino do criativo (link, CTA, WhatsApp) e o objetivo da campanha.
   const CONTA_TRAFEGO = (process.env.META_AD_ACCOUNT_ID || 'act_702903610061448').trim();
+  // 11/12 (dono: "quanto ainda temos de caixa"): saldo da conta de tráfego. Pré-paga: o que sobra aparece em
+  // funding_source_details (texto da Meta, "Saldo disponível"); pós-paga: `balance` é o que se deve.
+  const actTrafego = CONTA_TRAFEGO.startsWith('act_') ? CONTA_TRAFEGO : `act_${CONTA_TRAFEGO}`;
+  passos.conta_trafego = await graph(
+    `${actTrafego}?fields=name,account_status,disable_reason,balance,amount_spent,spend_cap,currency,is_prepay_account,funding_source_details`,
+    ads,
+  );
+  passos.conta_trafego_gasto_mes = await graph(`${actTrafego}/insights?fields=spend&date_preset=this_month`, ads);
   passos.anuncios_ativos = await graph(
     `${CONTA_TRAFEGO.startsWith('act_') ? CONTA_TRAFEGO : `act_${CONTA_TRAFEGO}`}/ads?fields=name,effective_status,campaign{name,objective,effective_status},adset{name,destination_type,optimization_goal},creative{name,call_to_action_type,object_story_spec{link_data{link,call_to_action},video_data{call_to_action}},asset_feed_spec{link_urls,call_to_action_types}}&effective_status=${encodeURIComponent('["ACTIVE"]')}&limit=50`,
     ads,
