@@ -10,7 +10,7 @@
  *  · verificarEArquivar(reg, quem): consulta a certidão de inteiro teor e, chegando o PDF, ele vira a Matrícula do imóvel
  *    (a anterior passa a "outro"). Usado pela tela (onr-matricula 'verificar') e pelo cron do cartório.
  */
-import { listarCartoriosUf, verificarCertidao, lista, TIPO_SERVICO } from './_onr-ws.js';
+import { listarCartoriosUf, listarEstados, verificarCertidao, lista, TIPO_SERVICO } from './_onr-ws.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -47,13 +47,23 @@ export async function dadosDoImovel(imovelId) {
   };
 }
 
-async function cartoriosDaUf(uf, tipoServico, quem) {
+export async function cartoriosDaUf(uf, tipoServico, quem) {
   const chave = `onr_cartorios_${tipoServico}_${uf}`;
   const [c] = (await sb('GET', `app_config?key=eq.${chave}&select=value`)) || [];
   let cache = null;
   try { cache = c?.value ? (typeof c.value === 'string' ? JSON.parse(c.value) : c.value) : null; } catch { cache = null; } // padrao-ok: cache ilegível = buscar de novo na ONR
   if (cache?.em && Array.isArray(cache.lista) && cache.lista.length && Date.now() - new Date(cache.em).getTime() < CACHE_DIAS * 86400e3) return cache.lista;
-  const todos = await listarCartoriosUf({ tipoServico, uf }, { userId: quem || null });
+  // A lista de estados quase não muda: fica em cache por 30 dias (na homologação ela sozinha leva ~33 s).
+  const chaveEst = `onr_estados_${tipoServico}`;
+  const [ce] = (await sb('GET', `app_config?key=eq.${chaveEst}&select=value`)) || [];
+  let estados = null;
+  try { const v = ce?.value ? (typeof ce.value === 'string' ? JSON.parse(ce.value) : ce.value) : null; if (v?.em && Array.isArray(v.lista) && v.lista.length && Date.now() - new Date(v.em).getTime() < 30 * 86400e3) estados = v.lista; } catch { estados = null; } // padrao-ok: cache ilegível = buscar de novo na ONR
+  if (!estados) {
+    estados = await listarEstados({ tipoServico }, { userId: quem || null });
+    if (estados.length) await sb('POST', 'app_config?on_conflict=key', { key: chaveEst, value: JSON.stringify({ em: new Date().toISOString(), lista: estados.map((x) => ({ ID: x.ID, UF: x.UF, Estado: x.Estado })) }) }, 'resolution=merge-duplicates,return=minimal')
+      .catch((e) => console.warn('[onr-auto] cache de estados não gravado:', e?.message || e));
+  }
+  const todos = await listarCartoriosUf({ tipoServico, uf }, { userId: quem || null, estados });
   const listaUf = todos.filter((x) => String(x.UF || '').trim().toUpperCase() === uf)
     .map((x) => ({ id: Number(x.ID), cns: x.CNS || null, nome: x.Razao || x.Nome || '', cidade: x.Cidade || '', uf: String(x.UF || '').toUpperCase() }));
   if (listaUf.length) {

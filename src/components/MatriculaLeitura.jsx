@@ -211,7 +211,8 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
           ) : <div style={{ fontSize: 11.5, color: '#92400e' }}>Nenhum cartório {pedido.modalidade === 'inteiro_teor' ? 'com certidão digital' : 'com matrícula online'} nesta UF.</div>)}
           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
             <button style={btn('white', '#475569')} onClick={() => setPedido(null)}>Cancelar</button>
-            <button style={btn('#7c3aed')} disabled={ocupado === 'pedir' || !pedido.idCartorio} onClick={pedir}>{ocupado === 'pedir' ? 'Pedindo…' : cobrarCliente ? `Cobrar do cliente (${fmt(cobr.precos?.[pedido.modalidade]?.total_agora)})` : 'Pedir (gasta créditos)'}</button>
+            {!pedido.idCartorio && ocupado !== 'pedir' && <span style={{ alignSelf: 'center', fontSize: 11.5, color: '#92400e' }}>{pedido.auto?.status === 'buscando' || ocupado === 'cart' ? 'Aguarde: buscando o cartório na ONR' : 'Escolha o cartório para liberar o pedido'}</span>}
+            <button style={btn('#7c3aed')} disabled={ocupado === 'pedir' || !pedido.idCartorio} title={!pedido.idCartorio ? 'O pedido sai depois que o cartório estiver escolhido' : undefined} onClick={pedir}>{ocupado === 'pedir' ? 'Pedindo…' : cobrarCliente ? `Cobrar do cliente (${fmt(cobr.precos?.[pedido.modalidade]?.total_agora)})` : 'Pedir (gasta créditos)'}</button>
           </div>
         </div>
       )}

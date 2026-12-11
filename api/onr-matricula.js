@@ -25,8 +25,8 @@ export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { getUser } from './_auth.js';
 import { preco as precoCartorio } from './_cartorio-servicos.js';
-import { dadosDoImovel, resolverCartorio, verificarEArquivar } from './_onr-matricula-auto.js';
-import { configOnr, faltaOnr, listarCartoriosUf, visualizarMatricula, reabrirMatricula, solicitarCertidaoMatricula, FINALIDADES_CERTIDAO, URL_HOMOLOGACAO, TIPO_SERVICO } from './_onr-ws.js';
+import { dadosDoImovel, resolverCartorio, verificarEArquivar, cartoriosDaUf } from './_onr-matricula-auto.js';
+import { configOnr, faltaOnr, visualizarMatricula, reabrirMatricula, solicitarCertidaoMatricula, FINALIDADES_CERTIDAO, URL_HOMOLOGACAO, TIPO_SERVICO } from './_onr-ws.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -139,11 +139,11 @@ export default async function handler(req, res) {
         // 11/12: pela UF (EstadosListar → IDEstado), não a lista nacional. E o tipo de serviço segue a modalidade:
         // a certidão de inteiro teor tem a própria lista de cartórios (TipoServico 1).
         const tipoServico = b.modalidade === 'inteiro_teor' ? TIPO_SERVICO.certidao : TIPO_SERVICO.matricula_online;
-        const todos = await listarCartoriosUf({ tipoServico, uf }, { userId: user.id });
-        const daUf = todos.filter((c) => semAcento(c.UF).toUpperCase() === uf);
-        const daCidade = cidade ? daUf.filter((c) => semAcento(c.Cidade) === cidade) : [];
+        // 11/12: mesma lista em cache da busca automática (na homologação, cada lista nova leva quase 1 minuto).
+        const daUf = await cartoriosDaUf(uf, tipoServico, user.id);
+        const daCidade = cidade ? daUf.filter((c) => semAcento(c.cidade) === cidade) : [];
         // Cidade sem cartório próprio na lista (comarca é outra) → devolve a UF inteira para a equipe escolher.
-        const lista = (daCidade.length ? daCidade : daUf).map((c) => ({ id: Number(c.ID), cns: c.CNS || null, nome: c.Razao || c.Nome || '', cidade: c.Cidade || '', uf: c.UF || '' }));
+        const lista = daCidade.length ? daCidade : daUf;
         return res.status(200).json({ ok: true, da_cidade: daCidade.length > 0, total_uf: daUf.length, cartorios: lista });
       } catch (e) {
         console.warn('[onr-matricula] cartorios:', e?.message || e);

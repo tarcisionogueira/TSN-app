@@ -216,7 +216,7 @@ export async function chamarOnr(servico, metodo, campos = {}, opcoes = {}) {
   let res = null; let erro = null;
   try {
     const token = await pegarToken(cfg);
-    res = await postSoap(cfg, servico, metodo, { Hash: hashOnr(cfg.chave, token, cfg.hashCase), ...campos }, fetch, 30000, opcoes.wrapper || 'oRequest');
+    res = await postSoap(cfg, servico, metodo, { Hash: hashOnr(cfg.chave, token, cfg.hashCase), ...campos }, fetch, opcoes.timeoutMs || 30000, opcoes.wrapper || 'oRequest');
     const st = statusOnr(res);
     if (!st.ok) throw new ErroOnr(`ONR ${metodo} (${st.codigo}): ${st.descricao}`, { codigo: st.codigo, metodo });
     return res;
@@ -237,13 +237,16 @@ export async function chamarOnr(servico, metodo, campos = {}, opcoes = {}) {
 // ─── Serviços (os mais usados primeiro; os demais seguem o mesmo molde) ─────────────
 export const TIPO_SERVICO = { certidao: 1, matricula_online: 2, consulta_eletronica: 3, monitor: 4, eprotocolo: 5 };
 
+// 11/12: na homologação, listar estados levou 33 s e a lista de cartórios passou de 30 s (o prazo padrão) — as listas
+// ganham 55 s; a tela já avisa que a primeira busca da UF pode levar até 1 minuto e o resultado fica em cache.
+const PRAZO_LISTA_MS = 55000;
 export async function listarCartorios({ tipoServico = 2, idEstado = 0, idCidade = 0 } = {}, opcoes) {
-  const r = await chamarOnr('cartorios', 'CartoriosListar', { TipoServico: tipoServico, IDEstado: idEstado, IDCidade: idCidade }, opcoes);
+  const r = await chamarOnr('cartorios', 'CartoriosListar', { TipoServico: tipoServico, IDEstado: idEstado, IDCidade: idCidade }, { timeoutMs: PRAZO_LISTA_MS, ...opcoes });
   return lista(r.Cartorios, 'Cartorio_WSResp');
 }
 
 export async function listarEstados({ tipoServico = 2 } = {}, opcoes) {
-  const r = await chamarOnr('estados', 'EstadosListar', { TipoServico: tipoServico }, opcoes);
+  const r = await chamarOnr('estados', 'EstadosListar', { TipoServico: tipoServico }, { timeoutMs: PRAZO_LISTA_MS, ...opcoes });
   return lista(r.Estados, Object.keys(r.Estados || {})[0]);
 }
 
@@ -252,9 +255,14 @@ export async function listarEstados({ tipoServico = 2 } = {}, opcoes) {
  * é mais leve. O ID do estado vem do EstadosListar do mesmo serviço (11/12).
  */
 export async function listarCartoriosUf({ tipoServico = 2, uf }, opcoes) {
-  const estados = await listarEstados({ tipoServico }, opcoes);
-  const e = estados.find((x) => String(x.UF || '').toUpperCase() === String(uf || '').toUpperCase());
-  if (!e) return [];
+  const estados = await (opcoes?.estados || listarEstados({ tipoServico }, opcoes));
+  const e = estados.find((x) => String(x.UF || '').trim().toUpperCase() === String(uf || '').toUpperCase());
+  if (!e) {
+    // Não é "a UF não tem cartório" calado: diz quais UFs a ONR oferece neste serviço (forma nº 10).
+    const ufs = estados.map((x) => String(x.UF || '').trim().toUpperCase()).filter(Boolean).sort();
+    const err = new Error(`a ONR não oferece este serviço em ${uf} ${ufs.length ? `(oferece: ${ufs.join(', ')})` : '(lista de estados veio vazia)'}`);
+    err.ufIndisponivel = true; throw err;
+  }
   return listarCartorios({ tipoServico, idEstado: Number(e.ID), idCidade: 0 }, opcoes);
 }
 
