@@ -153,6 +153,8 @@ export default function Atendimento() {
   const estreito = useIsMobile(900);
   const [mensagens, setMensagens] = useState([]);
   const [perfilWa, setPerfilWa] = useState(null);
+  // 11/12 (dono): cada versão do perfil que a IA levantou (wa_perfil_historico, nunca apaga).
+  const [perfilWaHist, setPerfilWaHist] = useState([]);
   const [texto, setTexto] = useState('');
   const [atalho, setAtalho] = useState(null); // aba de atalhos aberta na conversa: 'links' | 'modelos' | null
   const [novaConversa, setNovaConversa] = useState(false);
@@ -220,6 +222,7 @@ export default function Atendimento() {
   async function abrirChamado(c) {
     setChamadoAtivo(c);
     setPerfilWa(null);
+    setPerfilWaHist([]);
     setAtalho(null);
     const { data } = await supabase.from('chamados_mensagens').select('*')
       .eq('chamado_id', c.id).order('criado_em', { ascending: true });
@@ -229,6 +232,9 @@ export default function Atendimento() {
       const { data: p, error } = await supabase.rpc('wa_perfil_do_chamado', { p_chamado: c.id });
       if (error) console.error('[atendimento] perfil do WhatsApp:', error.message);
       else setPerfilWa(Array.isArray(p) ? p[0] || null : null);
+      const { data: hist, error: eHist } = await supabase.rpc('wa_perfil_historico_do_chamado', { p_chamado: c.id });
+      if (eHist) console.error('[atendimento] histórico do perfil do WhatsApp:', eHist.message);
+      else setPerfilWaHist(Array.isArray(hist) ? hist : []);
     }
   }
 
@@ -698,6 +704,17 @@ export default function Atendimento() {
                   {perfilWa.perfil_lead ? perfilWa.perfil_lead.replace(/interesse\s*=\s*[a-z_]+;?/i, '').replace(/[a-z_]+=\?;?\s*/gi, '').trim() : 'ainda sem dados'}
                   {perfilWa.anuncio && <div>Veio do anúncio: “{perfilWa.anuncio}”</div>}
                   {perfilWa.optout_em && <div style={{ color: '#b91c1c', fontWeight: 700 }}>Pediu para não receber mensagens ativas.</div>}
+                  {perfilWaHist.length > 1 && (
+                    <details style={{ marginTop: 4 }}>
+                      <summary style={{ cursor: 'pointer', color: '#0D63DB', fontWeight: 700 }}>Como o perfil evoluiu ({perfilWaHist.length} versões)</summary>
+                      {perfilWaHist.map((h, i) => (
+                        <div key={i} style={{ borderTop: '1px dashed #e2e8f0', paddingTop: 3, marginTop: 3, minWidth: 0, overflowWrap: 'anywhere' }}>
+                          <span style={{ color: '#64748b' }}>{new Date(h.registrado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>{' · '}
+                          {Object.entries(h.campos || {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || h.perfil_lead || h.interesse || '—'}
+                        </div>
+                      ))}
+                    </details>
+                  )}
                 </div>
               )}
             </div>

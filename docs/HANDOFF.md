@@ -42078,6 +42078,15 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
 - **IA do WhatsApp ligada para todos (11/12, dono):** `WA_BOT_ATIVO=1` na Vercel (produção, preview e dev) e
   redeploy. Conferido: `/api/whatsapp-webhook` responde `responde: true`, `falta: []`. Desligar = tirar a variável
   (ou valor ≠ 1) e publicar de novo. `WA_BOT_TESTE` continua lá, mas deixa de restringir.
+- **Conversas são registro permanente (11/12, dono):** gatilho `conversa_nunca_apaga()` recusa DELETE/TRUNCATE em
+  `wa_conversas`, `wa_mensagens`, `chamados`, `chamados_mensagens` e `wa_perfil_historico` (inclusive service role e
+  cascata). Saída só do dono: `begin; set local bidpro.permitir_apagar_conversa = 'sim'; …; commit;`. As POLÍTICAS de
+  DELETE de `chamados`/`chamados_mensagens` (cliente e equipe) continuam no banco, inofensivas sob o gatilho; tirá-las
+  é DROP POLICY = decisão do dono. Fora da trava: o acervo cru do Instagram mantém a retenção LGPD de 180 dias.
+- **Histórico do perfil do WhatsApp (11/12):** `wa_perfil_historico` guarda cada versão diferente de
+  `wa_conversas.perfil_lead/interesse` (gatilho; o respondedor não mudou), com `campos` jsonb já separado. Aparece no
+  Atendimento ("Como o perfil evoluiu", a partir de 2 versões) e no Cliente 360 (canal "Perfil (IA)"). O aprendizado
+  de ponta a ponta segue sendo a #619.
 - **Registro de interações (12/12, dono):** `cliente_linha_do_tempo(uid, de, ate, limite)` junta TUDO do cliente
   (atividade_log, WhatsApp pelos telefones ligados, chat, e-mails, lotes enviados e vistos, indicações/teto/etapas,
   autorizações de lance, pedidos e relatórios, cartório, ONR, caso) e `wa_conversas_do_dia(dia)` lista as conversas de

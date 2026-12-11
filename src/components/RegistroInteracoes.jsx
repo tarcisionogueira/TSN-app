@@ -8,7 +8,7 @@ import { useState, useEffect } from 'react';
 import { apiCall } from '../utils/apiCall';
 
 const CANAIS = {
-  whatsapp: 'WhatsApp', chat: 'Chat do site', email: 'E-mail', sistema: 'Sistema', lote_enviado: 'Lote enviado', lote_visto: 'Lote visto',
+  whatsapp: 'WhatsApp', perfil: 'Perfil (IA)', chat: 'Chat do site', email: 'E-mail', sistema: 'Sistema', lote_enviado: 'Lote enviado', lote_visto: 'Lote visto',
   oportunidade: 'Indicação', lance: 'Autorização de lance', relatorio: 'Relatório', cartorio: 'Cartório', registro: 'Registro (ONR)', caso: 'Caso',
 };
 const card = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '14px 16px' };
