@@ -6,6 +6,7 @@ import { AZUL, NAVY, LATAO, VERDE, corDoProduto, corSuave } from '../utils/marca
 import { useAuth } from '../contexts/AuthContext';
 import { driveImage } from '../utils/driveUrl';
 import { apiCall } from '../utils/apiCall';
+import { mpDesligado } from '../utils/gatewayPrincipal';
 import { salvarRef, lerRef } from '../utils/ref';
 import { termoDoProduto, versaoTermoProduto } from '../utils/termos';
 import { senhaForte, requisitosSenha } from '../lib/senha.js';
@@ -162,8 +163,9 @@ export default function ProdutoPublico({ tipo }) {
       const comMeio = parcelasCartao > 0;
       if (comMeio) payload.meio = meio;
 
-      // 1) Mercado Pago (Checkout Pro hospedado)
-      if (!comMeio) try {
+      // 1) Mercado Pago (Checkout Pro hospedado) — só se a chave do Admin não o desligou (11/12).
+      const pularMp = comMeio || await mpDesligado();
+      if (!pularMp) try {
         const r = await apiCall('/api/mp', { method: 'POST', body: JSON.stringify({ action: 'criar_preferencia_produto', ...payload }) });
         const j = await r.json().catch(() => ({}));
         if (r.ok && !j?.error) {
