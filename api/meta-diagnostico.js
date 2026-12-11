@@ -108,6 +108,13 @@ export default async function handler(req, res) {
     ads,
   );
   passos.ads_contas = await graph('me/adaccounts?fields=id,name,account_status,balance,currency,business&limit=50', ads);
+  // 11/12 (dono: "os destinos de cada uma, se vai para a página do lançamento ou para o WhatsApp"): anúncios
+  // ATIVOS da conta de tráfego com o destino do criativo (link, CTA, WhatsApp) e o objetivo da campanha.
+  const CONTA_TRAFEGO = (process.env.META_AD_ACCOUNT_ID || 'act_702903610061448').trim();
+  passos.anuncios_ativos = await graph(
+    `${CONTA_TRAFEGO.startsWith('act_') ? CONTA_TRAFEGO : `act_${CONTA_TRAFEGO}`}/ads?fields=name,effective_status,campaign{name,objective,effective_status},adset{name,destination_type,optimization_goal},creative{name,call_to_action_type,object_story_spec{link_data{link,call_to_action},video_data{call_to_action}},asset_feed_spec{link_urls,call_to_action_types}}&effective_status=${encodeURIComponent('["ACTIVE"]')}&limit=50`,
+    ads,
+  );
 
   const resumo = Object.fromEntries(Object.entries(passos).map(([k, v]) => [k, v.ok ? 'ok' : v.erro]));
   const supabase = createClient(
