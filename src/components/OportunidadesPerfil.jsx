@@ -63,6 +63,26 @@ export default function OportunidadesPerfil({ cliente }) {
     } catch (e) { setErroSel(e.message); }
   }
 
+  // Fase 4 (12/12): teto do lance. Padrão = o do relatório de mercado do cliente; outro valor exige o porquê.
+  async function proporTeto(s) {
+    const sugestao = s.teto?.valor || s.teto_relatorio || '';
+    const txt = window.prompt(`Teto do lance para ${s.titulo} (R$).${s.teto_relatorio ? ` O relatório calculou ${brl(s.teto_relatorio)}.` : ' Este cliente não tem teto calculado no relatório.'}`, sugestao ? String(sugestao) : '');
+    if (!txt) return;
+    const valor = Number(String(txt).replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+    if (!Number.isFinite(valor) || valor <= 0) { setErroSel('Valor do teto inválido.'); return; }
+    const doRelatorio = s.teto_relatorio && Math.round(valor) === Math.round(s.teto_relatorio);
+    let observacao = null;
+    if (!doRelatorio) { observacao = window.prompt('Por que este teto é diferente do relatório? (o cliente não vê; fica registrado)'); if (!observacao) return; }
+    setErroSel(null);
+    try {
+      const r = await apiCall('/api/oportunidades-cliente', { method: 'POST', body: JSON.stringify({ acao: 'propor_teto', cliente_id: cliente.id, id: s.id, valor, origem: doRelatorio ? 'relatorio' : 'equipe', observacao }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || `Erro ${r.status}`);
+      if (j.aviso_cliente !== 'enviado') setErroSel(`Teto registrado, mas o e-mail ao cliente ${j.aviso_cliente}.`);
+      setRecarga((n) => n + 1);
+    } catch (e) { setErroSel(e.message); }
+  }
+
   const caixa = { padding: '14px 16px', background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: 14 };
   if (erro) return <div style={{ ...caixa, color: '#b91c1c', fontSize: 13 }}>{erro}</div>;
   if (!res) return <div style={{ ...caixa, color: '#94a3b8', fontSize: 13 }}>Buscando oportunidades no perfil de {cliente.nome}...</div>;
@@ -98,7 +118,10 @@ export default function OportunidadesPerfil({ cliente }) {
               <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{s.titulo}</b> · {ROTULO[s.estado] || s.estado}{s.visto_em ? ' · visto' : ''}{s.aviso_status && s.aviso_status !== 'aceito' ? ` · aviso ${s.aviso_status}` : ''}{s.aviso_wa_status === 'mostrada' ? ' · cliente viu no WhatsApp' : s.aviso_wa_status === 'nao_enviado' ? ` · WhatsApp não saiu${s.aviso_wa_motivo ? ` (${s.aviso_wa_motivo})` : ''}` : ''}{s.decisao_canal === 'whatsapp' ? ' · respondeu pelo WhatsApp' : ''}{s.motivo_recusa ? ` · motivo: ${s.motivo_recusa}` : ''}
                 {s.autorizacao && <b style={{ color: '#15803d' }}> · lance autorizado até {brl(s.autorizacao.valor_maximo)} ({new Date(s.autorizacao.criada_em).toLocaleDateString('pt-BR')})</b>}
                 {s.status === 'aprovada' && !s.autorizacao && <span style={{ color: '#92400e' }}> · sem autorização de lance{s.autorizacoes_revogadas ? ` (${s.autorizacoes_revogadas} revogada${s.autorizacoes_revogadas > 1 ? 's' : ''})` : ''}</span>}
+                {s.status === 'aprovada' && s.teto && <span> · teto proposto {brl(s.teto.valor)} ({s.teto.origem === 'relatorio' ? 'do relatório' : 'da equipe'}){s.teto.mostrado_wa_em ? ' · cliente viu no WhatsApp' : ''}</span>}
+                {s.status === 'aprovada' && !s.teto && s.teto_relatorio ? <span> · teto do relatório {brl(s.teto_relatorio)}</span> : null}
               </span>
+              {s.status === 'aprovada' && !s.autorizacao && <button onClick={() => proporTeto(s)} style={{ background: 'none', border: 'none', padding: 0, color: '#6b21a8', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{s.teto ? 'Trocar teto' : 'Propor teto'}</button>}
               {['selecionada', 'aprovada'].includes(s.status) && <button onClick={() => retirar(s.id)} style={{ background: 'none', border: 'none', padding: 0, color: '#b91c1c', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retirar</button>}
             </div>
           ))}

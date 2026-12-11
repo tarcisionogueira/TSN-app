@@ -153,6 +153,21 @@ export function emailAEquipeOportunidade({ decisao, titulo, clienteEmail, motivo
   });
 }
 
+// Fase 4 (12/12): a equipe propôs o teto do lance. O aviso é por e-mail; no WhatsApp o cliente PEDE ("autorizar lance").
+export function emailAoClienteTeto({ para, nome, userId, titulo, valor, origem, chaveEnvio }) {
+  const v = Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const { html, text } = carta([
+    `Olá${nome ? `, ${nome}` : ''},`,
+    `A equipe propôs o valor máximo de lance para o imóvel ${titulo}: ${v}${origem === 'relatorio' ? ', o teto calculado no relatório de mercado' : ''}.`,
+    `Nenhum lance é dado sem a sua autorização. Para autorizar este valor ou definir outro, entre na plataforma (${APP_URL}) ou escreva "autorizar lance" no nosso WhatsApp.`,
+    'Atenciosamente,',
+  ], ['Equipe BidPro Brasil']);
+  return enviarEmail({
+    from: 'BidPro Brasil <noreply@bidprobrasil.com.br>', to: [para], subject: `Teto de lance proposto — ${titulo}`.slice(0, 180), html, text,
+    meta: { tipo: 'teto_proposto', userId }, idempotencyKey: chaveEnvio,
+  });
+}
+
 // Autorização de lance registrada ou revogada pelo cliente (#419). A equipe precisa saber na hora: é o limite do lance.
 export function emailAEquipeAutorizacao({ acao, titulo, clienteEmail, valorMaximo }) {
   const registrou = acao === 'autorizada';

@@ -26,7 +26,7 @@ import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { ajustarFiltrosPorIntencao } from '../src/lib/intencao.js';
 import { tiposDoInvestidor, TETO_FAIXA, PERFIL_ROTULO, FAIXA_ROTULO, pontuarCandidato, resumoComportamento, distanciaKm } from './_curadoria.js';
 import { SEL_LOTE as SEL, proximaPraca, visaoDaOportunidade, relatoriosDoCliente } from './_oportunidade-selecionada.js';
-import { sb, lerLista, emailDaConta, emailAoClienteOportunidade } from './_atendimento-canal.js';
+import { sb, lerLista, emailDaConta, emailAoClienteOportunidade, emailAoClienteTeto } from './_atendimento-canal.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -147,6 +147,36 @@ async function retirar(body, user) {
   return json({ ok: true });
 }
 
+// PROPOR TETO (12/12, fase 4): na oportunidade APROVADA, a equipe propõe o valor máximo do lance: o teto do relatório
+// de mercado do cliente (origem 'relatorio') ou outro (origem 'equipe', com observação). Trocar a proposta não mexe em
+// autorização já dada: essa só o cliente revoga. O cliente é avisado por e-mail e autoriza no app ou no WhatsApp.
+async function proporTeto(body, user) {
+  if (!RE_UUID.test(String(body.id || ''))) return json({ error: 'id inválido' }, 400);
+  const valor = Math.round(Number(body.valor) * 100) / 100;
+  if (!Number.isFinite(valor) || valor <= 0 || valor > 1e11) return json({ error: 'Informe o valor do teto.' }, 400);
+  const origem = body.origem === 'relatorio' ? 'relatorio' : 'equipe';
+  const observacao = String(body.observacao || '').trim().slice(0, 300) || null;
+  if (origem === 'equipe' && (!observacao || observacao.length < 5)) return json({ error: 'Diga por que o teto é diferente do relatório.' }, 400);
+  const r = await sb(`oportunidades_selecionadas?id=eq.${body.id}&cliente_id=eq.${body.cliente_id}&status=eq.aprovada&select=id,imovel_id,retrato`, {
+    method: 'PATCH', prefer: 'return=representation', body: {
+      teto_proposto: valor, teto_origem: origem, teto_observacao: observacao, teto_proposto_por: user.id, teto_proposto_em: new Date().toISOString(),
+      teto_wa_wamid: null, teto_wa_valor: null, teto_wa_em: null, // proposta nova: o botão antigo do WhatsApp deixa de valer
+    } });
+  if (!r.ok) throw new Error(`teto HTTP ${r.status}`);
+  const [linha] = await r.json();
+  if (!linha) return json({ error: 'O teto só pode ser proposto em oportunidade aprovada pelo cliente.' }, 409);
+  const titulo = linha.retrato?.lote?.titulo || linha.retrato?.lote?.tipo || linha.imovel_id;
+  await logAtividade(body.cliente_id, 'teto_proposto', `Equipe propôs teto de ${valor} (${origem}): ${String(titulo).slice(0, 140)}`, { oportunidade_id: linha.id, valor, origem, observacao }, user.id);
+  let aviso = { ok: false, error: 'sem e-mail do cliente' };
+  try {
+    const email = await emailDaConta(body.cliente_id);
+    const [perfil] = await sbGet(`perfis?id=eq.${body.cliente_id}&select=nome&limit=1`);
+    if (email) aviso = await emailAoClienteTeto({ para: email, nome: String(perfil?.nome || '').split(' ')[0], userId: body.cliente_id, titulo, valor, origem, chaveEnvio: `teto-${linha.id}-${valor}` });
+  } catch (e) { aviso = { ok: false, error: e.message }; }
+  if (!aviso.ok) console.error('[oportunidades-cliente] aviso do teto ao cliente não saiu', linha.id, aviso.error);
+  return json({ ok: true, aviso_cliente: aviso.ok ? 'enviado' : `não saiu: ${aviso.error}` });
+}
+
 // POST { cliente_id, imovel_id, titulo } — a equipe ABRIU um lote da lista: entra na linha do
 // tempo do cliente (Cliente 360), para se saber o que já foi olhado/oferecido a ele.
 export async function POST(req) {
@@ -157,6 +187,7 @@ export async function POST(req) {
     if (a.erro) return a.erro;
     if (body.acao === 'selecionar') return await selecionar(body, a.user);
     if (body.acao === 'retirar') return await retirar(body, a.user);
+    if (body.acao === 'propor_teto') return await proporTeto(body, a.user);
     if (!RE_UUID.test(String(body.imovel_id || ''))) return json({ error: 'imovel_id inválido' }, 400);
     await logAtividade(body.cliente_id, 'equipe_abriu_oportunidade',
       `Equipe abriu oportunidade: ${String(body.titulo || body.imovel_id).slice(0, 140)}`,
@@ -181,6 +212,13 @@ async function handler(req) {
     // Autorizações de lance (#419): a equipe consulta aqui o valor máximo vigente de cada oportunidade.
     const autorizacoes = linhasSel.length ? await sbGet(`autorizacoes_lance?cliente_id=eq.${clienteId}&select=id,oportunidade_id,valor_maximo,criada_em,revogada_em&order=criada_em.desc&limit=200`) : [];
     const selecionadas = linhasSel.map((l) => visaoDaOportunidade(l, vivosSel.get(l.imovel_id), autorizacoes));
+    // Teto calculado no relatório de mercado DO CLIENTE (fase 4): é a sugestão padrão ao propor o teto.
+    const idsAprov = [...new Set(selecionadas.filter((s) => s.status === 'aprovada').map((s) => s.imovel_id))];
+    if (idsAprov.length) {
+      const tetos = await sbGet(`analises_mercado?user_id=eq.${clienteId}&imovel_id=in.(${idsAprov.join(',')})&status=eq.concluida&select=imovel_id,teto:inputs->parecerInputs->teto&order=updated_at.desc`);
+      const porLote = new Map(); for (const t of tetos) if (!porLote.has(t.imovel_id) && Number(t.teto) > 0) porLote.set(t.imovel_id, Math.round(Number(t.teto)));
+      for (const s of selecionadas) s.teto_relatorio = porLote.get(s.imovel_id) || null;
+    }
     const [perfil] = await sbGet(`perfis?id=eq.${clienteId}&select=id,nome,perfil_investidor,faixa_capital,forma_pagamento,primeiro_lance_prazo,preocupacoes,endereco_cidade,endereco_uf,cidades_interesse,tipos_imovel,triagem_em&limit=1`);
     if (!perfil) return json({ error: 'Cliente não encontrado' }, 404);
 

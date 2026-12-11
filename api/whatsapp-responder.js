@@ -42,6 +42,7 @@ import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA } from './_wa-parcelas.js';
 import { tratarBotaoOportunidade, mostrarIndicacoesWa, RE_BOTAO_OPORTUNIDADE, RE_PEDE_INDICACOES } from './_oportunidade-wa.js';
 import { pedirRelatorioWa, RE_PEDE_RELATORIO } from './_relatorio-wa.js';
+import { mostrarTetoWa, tratarBotaoTeto, RE_PEDE_TETO, RE_BOTAO_TETO } from './_teto-wa.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
@@ -362,6 +363,21 @@ async function atender(tel, pendentes) {
     } catch (e) { console.warn('[wa-resp] decisão da indicação falhou, segue com a IA:', e?.message || e); }
   }
 
+  // TETO DO LANCE (12/12, fase 4): botão "Autorizo este valor"/"Outro valor" e o pedido "autorizar lance"/"teto 180 mil".
+  // Dinheiro: determinístico, antes da IA. O botão autoriza só o valor que estava na mensagem citada.
+  if (perfil && pendentes.some((m) => meus.includes(m.id) && RE_BOTAO_TETO.test(String(m.texto || '')))) {
+    try {
+      const tratou = await tratarBotaoTeto({ perfil, msgs: pendentes.filter((m) => meus.includes(m.id)), enviarTexto: (t) => enviarERegistrar(tel, t, canal) });
+      if (tratou) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'teto_botao'; }
+    } catch (e) { console.warn('[wa-resp] botão do teto falhou, segue com a IA:', e?.message || e); }
+  }
+  if (perfil && pendentes.some((m) => meus.includes(m.id) && RE_PEDE_TETO.test(String(m.texto || '')))) {
+    try {
+      const tratou = await mostrarTetoWa({ perfil, tel, msgs: pendentes.filter((m) => meus.includes(m.id)), enviarTexto: (t) => enviarERegistrar(tel, t, canal) });
+      if (tratou) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'teto_mostrado'; }
+    } catch (e) { console.warn('[wa-resp] teto não mostrado, segue com a IA:', e?.message || e); }
+  }
+
   // INDICAÇÕES A PEDIDO (12/12, fase 1): o cliente pergunta pelos imóveis que a equipe separou → cada um com Aprovar/Recusar.
   if (perfil && pendentes.some((m) => meus.includes(m.id) && RE_PEDE_INDICACOES.test(String(m.texto || '')))) {
     try {
@@ -610,7 +626,7 @@ async function enviarERegistrar(tel, texto, canal = 'oficial') {
  * (só quem recebeu o modelo tem o botão), e só com a CITAÇÃO — sem ela, quem decide é o fluxo normal da conversa.
  */
 async function decidirBotoesCitados(fila) {
-  const alvo = fila.filter((m) => m.contexto_wamid && RE_BOTAO_OPORTUNIDADE.test(String(m.texto || '')));
+  const alvo = fila.filter((m) => m.contexto_wamid && (RE_BOTAO_OPORTUNIDADE.test(String(m.texto || '')) || RE_BOTAO_TETO.test(String(m.texto || ''))));
   const feitos = [];
   for (const m of alvo) {
     try {
@@ -618,7 +634,8 @@ async function decidirBotoesCitados(fila) {
       if (!userId) continue;
       const [perfil] = await sb('GET', `perfis?id=eq.${userId}&select=id,nome&limit=1`) || [];
       if (!perfil) continue;
-      const tratou = await tratarBotaoOportunidade({ perfil, msgs: [m], enviarTexto: (t) => enviarERegistrar(m.telefone, t) });
+      const enviarTexto = (t) => enviarERegistrar(m.telefone, t);
+      const tratou = RE_BOTAO_TETO.test(String(m.texto || '')) ? await tratarBotaoTeto({ perfil, msgs: [m], enviarTexto }) : await tratarBotaoOportunidade({ perfil, msgs: [m], enviarTexto });
       if (tratou) { await marcar([m.id], { resposta_status: 'respondida', resposta_erro: 'botão da indicação' }); feitos.push(m.id); }
     } catch (e) { console.error('[wa-resp] botão da indicação:', m.id, e?.message || e); }
   }
@@ -652,7 +669,7 @@ export default async function handler(req, res) {
     await sb('PATCH', `wa_mensagens?resposta_status=eq.processando&criado_em=lt.${new Date(Date.now() - 15 * 60000).toISOString()}${soTeste}`,
       { resposta_status: 'pendente' }, 'return=minimal').catch((e) => console.warn('[wa-resp] não devolvi as abandonadas:', e?.message || e));
   }
-  const fila = await sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,telefone,texto,criado_em,tipo,midia,midia_arquivado_em,contexto_wamid&order=criado_em.asc&limit=60`)
+  const fila = await sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,wamid,telefone,texto,criado_em,tipo,midia,midia_arquivado_em,contexto_wamid&order=criado_em.asc&limit=60`)
     .catch((e) => ({ erro: e.message }));
   if (fila?.erro) { res.status(502).json({ ok: false, erro: fila.erro }); return; }
   // Esperando humano há mais de 30 min (e dentro da janela de 24 h): volta para a IA decidir se retoma.

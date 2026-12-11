@@ -80,5 +80,8 @@ export function visaoDaOportunidade(linha, loteVivo, autorizacoes = []) {
       return v ? { id: v.id, valor_maximo: Number(v.valor_maximo), criada_em: v.criada_em } : null;
     })(),
     autorizacoes_revogadas: (autorizacoes || []).filter((a) => a.oportunidade_id === linha.id && a.revogada_em).length,
+    // Fase 4 (12/12): teto proposto pela equipe, para o cliente autorizar (app ou botão do WhatsApp).
+    teto: linha.teto_proposto ? { valor: Number(linha.teto_proposto), origem: linha.teto_origem, observacao: linha.teto_observacao || null,
+      proposto_em: linha.teto_proposto_em, mostrado_wa_em: linha.teto_wa_em || null } : null,
   };
 }

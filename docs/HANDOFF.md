@@ -42052,4 +42052,12 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
   pedido (`lotesParaCliente` + `blocoLotes` em `api/_wa-acervo.js`), numerados e com link. Os links saem do código, não da
   IA. Fica de fora lote com praça encerrada e o que o cliente marcou "sem interesse". "Relatório do 2" depois da lista
   pega o 2º (fase 2 entende o número; sem número e com vários links, pergunta qual).
-- Próximas fases (#620): teto de participação autorizado por botão · habilitação/arremate/registro.
+- **Fase 4, teto do lance:** na oportunidade APROVADA a equipe clica "Propor teto" (tela de oportunidades do cliente):
+  o padrão é o teto do relatório de mercado DO CLIENTE (`inputs->parecerInputs->teto`); outro valor exige o porquê
+  (`teto_origem='equipe'`, `teto_observacao`). O cliente recebe e-mail. No WhatsApp ele PEDE ("autorizar lance", "qual o
+  teto?", "teto 180 mil") e recebe o texto inteiro da autorização (o mesmo `textoAutorizacao` do app, mesma versão e
+  hash) com "Autorizo este valor" / "Outro valor" (`api/_teto-wa.js`). O botão autoriza só o valor que estava na
+  mensagem citada (`teto_wa_wamid` → `teto_wa_valor`) e vale uma vez; proposta nova invalida o botão antigo. Grava em
+  `autorizacoes_lance` com `canal='whatsapp'`, e-mail à equipe e push ao analista. Revogar continua só pelo app.
+  Migração `20261212e_teto_pelo_whatsapp.sql` (aplicada).
+- Próxima fase (#620): habilitação/arremate/registro.
