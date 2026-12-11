@@ -127,6 +127,44 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: false, erro: e.message, codigo: e.codigo ?? null });
       }
     }
+    // ISOLAR o OverflowException (10/12): com todos os campos preenchidos a ONR passa da validação e quebra ao
+    // gravar com "Convert.ToInt16(Int32)" (salvacontrato). O WSDL só tem 3 int (IDTipoServico, IDVia, OrgaoPublico
+    // é bool) — o estouro vem de TEXTO que eles convertem para número. Troca UM campo por vez, em sequência, e para
+    // no primeiro que a ONR aceitar (esse vira o protocolo de teste). Variante recusada não cria nada do lado deles.
+    if (acao === 'eprotocolo_isolar') {
+      if (cfg.base !== URL_HOMOLOGACAO) return res.status(400).json({ error: 'Só no ambiente de homologação' });
+      const { cns, apresentante = {}, variantes: so } = req.body || {};
+      if (!/^\d{4,10}$/.test(String(cns || ''))) return res.status(400).json({ error: 'cns obrigatório (só números)' });
+      const hoje = new Date().toISOString().slice(0, 10).split('-').reverse().join('/');
+      const VARS = [
+        ['base', {}, {}],
+        ['livro_folha_1', { livro: '1', folha: '1' }, {}],
+        ['data_titulo_hoje', { dataTitulo: hoje }, {}],
+        ['telefone_curto', {}, { telefone: '1234' }],
+        ['ddd_vazio_tel_curto', {}, { ddd: '', telefone: '1234' }],
+        ['cep_curto', {}, { cep: '1000' }],
+        ['numero_1', {}, { numero: '1' }],
+        ['tudo_curto', { livro: '1', folha: '1', dataTitulo: hoje }, { ddd: '1', telefone: '1234', cep: '1000', numero: '1' }],
+      ].filter(([n]) => !Array.isArray(so) || so.includes(n));
+      const t0 = Date.now(), tentativas = [];
+      for (const [nome, extra, apr] of VARS) {
+        if (Date.now() - t0 > 95000) { tentativas.push({ nome, pulada: 'tempo' }); continue; }
+        try {
+          const r = await enviarTituloDigital({
+            cns, idTipoServico: 2, ...extra,
+            apresentante: { nome: 'NOGUEIRA EMPREENDIMENTOS LTDA', cpfCnpj: '02311492000161', cidade: 'Feira de Santana', uf: 'BA', email: cfg.email, idVia: VIA_RUA, ...apresentante, ...apr },
+            requerente: { nome: apresentante.requerenteNome || 'NOGUEIRA EMPREENDIMENTOS LTDA', email: cfg.email, cpf: cfg.cpf },
+            anexos: [{ nome: 'teste-homologacao-bidpro.pdf', base64: pdfTeste().toString('base64') }],
+          }, { userId: user.id });
+          tentativas.push({ nome, ok: true, idPedido: Number(r.IDPedido) || null, protocolo: r.Protocolo || null });
+          return res.status(200).json({ ok: true, culpado: nome, tentativas });
+        } catch (e) {
+          const msg = String(e?.message || e);
+          tentativas.push({ nome, ok: false, codigo: e.codigo ?? null, erro: /OverflowException/.test(msg) ? 'Overflow Int16' : msg.slice(0, 200) });
+        }
+      }
+      return res.status(200).json({ ok: false, culpado: null, tentativas });
+    }
     if (acao === 'pedido_eprotocolo') {
       const id = Number((req.body || {}).idPedido);
       if (!id) return res.status(400).json({ error: 'idPedido obrigatório' });
