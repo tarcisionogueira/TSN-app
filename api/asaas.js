@@ -735,7 +735,11 @@ export default async function handler(req, res) {
       if (!rlu.ok) return rateLimitedRes(res, rlu.resetAt);
 
       const el = await rpc('parceiro_carteira_elegivel', { p_user: authUser.id });
-      if (!el?.elegivel) return res.status(403).json({ error: el?.motivo === 'sem_aceite_parceiro' ? 'Aceite o termo de parceiro antes de cadastrar a conta.' : 'Seu perfil ainda não recebe comissões.' });
+      // Mesmas exigências do saque (dono, 11/12): CNPJ validado do próprio parceiro, identidade validada e termos vigentes.
+      if (!el?.elegivel) {
+        const falta = Array.isArray(el?.faltando) ? el.faltando.filter((f) => f !== 'papel_sem_comissao') : [];
+        return res.status(403).json({ error: el?.motivo === 'papel_sem_comissao' ? 'Seu perfil ainda não recebe comissões.' : `Para receber direto na conta Asaas valem as mesmas regras do saque. Falta: ${falta.join(', ')}.`, faltando: falta });
+      }
       if (el.ja_tem) return res.status(409).json({ error: 'Você já tem uma conta Asaas cadastrada. Para trocar, fale com o suporte.' });
 
       let walletId = null, accountId = null, origem;
@@ -745,11 +749,16 @@ export default async function handler(req, res) {
       } else if (body.modo === 'criar_conta') {
         origem = 'subconta';
         const so = (v) => String(v || '').replace(/\D/g, '');
-        const doc = so(await cpfAutenticado(authUser.id, body.cpf));
-        if (!validarDocumento(doc)) return res.status(400).json({ error: 'CPF ou CNPJ inválido.' });
-        const ehPJ = doc.length === 14;
+        // A conta é SEMPRE do CNPJ validado do próprio parceiro (o CPF dele no quadro societário) — nunca de CPF nem de
+        // documento vindo do corpo (dono, 11/12). Leitura falhou = não cria.
+        const rp = await fetch(`${SB}/rest/v1/perfis?id=eq.${authUser.id}&select=cnpj,razao_social,pj_validada_em`, { headers: hSvc });
+        if (!rp.ok) return res.status(503).json({ error: 'Não consegui ler o seu cadastro agora. Tente de novo em instantes.' });
+        const [pj] = await rp.json();
+        const doc = so(pj?.cnpj);
+        if (!pj?.pj_validada_em || doc.length !== 14 || !validarDocumento(doc)) return res.status(400).json({ error: 'A conta Asaas é aberta no CNPJ validado da sua empresa. Valide a empresa no seu cadastro antes.' });
+        const ehPJ = true;
         const conta = {
-          name: String(body.nome || '').trim().slice(0, 120),
+          name: String(pj.razao_social || body.nome || '').trim().slice(0, 120),
           email: authUser.email,                               // e-mail da CONTA, nunca o do corpo
           cpfCnpj: doc,
           mobilePhone: so(body.celular),
@@ -792,7 +801,7 @@ export default async function handler(req, res) {
       auditLog({ acao: 'parceiro_carteira_cadastrada', user_id: authUser.id, ip, detalhes: { origem, account_id: accountId }, sucesso: true });
 
       // Avisos (best-effort: o cadastro já valeu). E-mail ao parceiro = alarme se não foi ele.
-      const texto = `Olá,\n\nA conta Asaas que vai receber as suas comissões por split foi cadastrada no BidPro${origem === 'subconta' ? ' (conta criada agora pelo app; o Asaas vai mandar um e-mail para você definir a senha e enviar os documentos)' : ''}.\n\nA partir de agora, as comissões de vendas pagas pelo Asaas caem direto nessa conta quando o pagamento compensa. As que não puderem ir por split seguem no saque do dia 10.\n\nSe não foi você, responda este e-mail ou fale com o suporte imediatamente.\n\nAtenciosamente,\nBidPro Brasil`;
+      const texto = `Olá,\n\nA conta Asaas que vai receber as suas comissões por split foi cadastrada no BidPro${origem === 'subconta' ? ' (conta criada agora pelo app no CNPJ da sua empresa; o Asaas vai mandar um e-mail para você definir a senha e enviar os documentos)' : ''}.\n\n${reg.ativa ? 'A partir de agora, as comissões de vendas pagas pelo Asaas caem direto nessa conta quando o pagamento compensa.' : 'A equipe vai conferir no Asaas se a carteira é do CNPJ validado da sua empresa. Assim que ela for liberada, as comissões de vendas pagas pelo Asaas passam a cair direto nessa conta.'} As que não puderem ir por split seguem no saque do dia 10.\n\nSe não foi você, responda este e-mail ou fale com o suporte imediatamente.\n\nAtenciosamente,\nBidPro Brasil`;
       enviarEmail({
         from: 'BidPro Brasil <noreply@bidprobrasil.com.br>', to: authUser.email,
         subject: 'Sua conta Asaas foi cadastrada para receber comissões',
@@ -803,10 +812,10 @@ export default async function handler(req, res) {
         const ra = await fetch(`${SB}/rest/v1/perfis?role=eq.admin&select=id`, { headers: hSvc });
         const admins = ra.ok ? (await ra.json()).map(x => x.id) : [];
         if (!ra.ok) console.error('[parceiro_carteira] admins ilegíveis:', ra.status);
-        await avisarNoCelular(admins, { title: 'Carteira Asaas cadastrada', body: `${authUser.email} ${origem === 'subconta' ? 'criou conta Asaas pelo app' : 'informou a carteira'}.`, url: '/admin', tag: `carteira-${authUser.id}` });
+        await avisarNoCelular(admins, { title: 'Carteira Asaas cadastrada', body: `${authUser.email} ${origem === 'subconta' ? 'criou conta Asaas pelo app (CNPJ validado)' : 'informou a carteira: conferir no Asaas se é do CNPJ validado e ativar'}.`, url: '/admin', tag: `carteira-${authUser.id}` });
       } catch (e) { console.error('[parceiro_carteira] push:', e?.message || e); }
 
-      return res.status(200).json({ ok: true, origem });
+      return res.status(200).json({ ok: true, origem, ativa: !!reg.ativa });
     }
 
     // ── Upgrade / Downgrade de plano ──

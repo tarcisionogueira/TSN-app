@@ -10,9 +10,7 @@ import { supabase } from '../utils/supabase';
 import { apiCall } from '../utils/apiCall';
 
 const CAMPOS_CONTA = [
-  ['nome', 'Nome completo (ou razão social)', 'text'],
-  ['cpf', 'CPF ou CNPJ', 'text'],
-  ['nascimento', 'Data de nascimento (pessoa física)', 'date'],
+  // A conta é aberta no CNPJ validado do cadastro (dono, 11/12): nome e documento vêm do servidor, não daqui.
   ['celular', 'Celular com DDD', 'tel'],
   ['renda', 'Renda ou faturamento mensal (R$)', 'number'],
   ['cep', 'CEP', 'text'],
@@ -29,7 +27,7 @@ export default function AvisoSplitAsaas({ compacto = false }) {
   const [conta, setConta] = useState({});
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
-  const [feito, setFeito] = useState(null);
+  const [feito, setFeito] = useState(null);      // { origem, ativa }
 
   useEffect(() => {
     let vivo = true;
@@ -45,12 +43,20 @@ export default function AvisoSplitAsaas({ compacto = false }) {
   const campo = { width: '100%', boxSizing: 'border-box', padding: '7px 9px', border: '1px solid #bfdbfe', borderRadius: 8, fontSize: 13, marginTop: 3 };
   const botao = (primario) => ({ padding: '7px 12px', borderRadius: 8, border: primario ? 'none' : '1px solid #0D63DB', background: primario ? '#0D63DB' : '#fff', color: primario ? '#fff' : '#0D63DB', fontWeight: 700, fontSize: 12, cursor: enviando ? 'wait' : 'pointer' });
 
-  if (feito || info.split_ativo) {
+  if ((feito && feito.ativa) || info.split_ativo) {
     return (
       <div style={{ ...caixa, background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534' }}>
         ⚡ <b>Sua conta Asaas está cadastrada.</b> As comissões de vendas pagas pelo Asaas caem na sua conta
         assim que o pagamento compensa, sem pedir saque. As que não puderem ir direto seguem o saque do dia 10.
-        {(feito === 'subconta') && <> O Asaas vai mandar um e-mail para você criar a senha e enviar os documentos: <b>conclua esse passo</b> para a conta receber.</>}
+        {(feito?.origem === 'subconta') && <> O Asaas vai mandar um e-mail para você criar a senha e enviar os documentos: <b>conclua esse passo</b> para a conta receber.</>}
+      </div>
+    );
+  }
+  if ((feito && !feito.ativa) || info.em_conferencia) {
+    return (
+      <div style={{ ...caixa, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e' }}>
+        Sua carteira Asaas foi recebida e está <b>em conferência</b>: a equipe confere no Asaas se ela é do CNPJ validado
+        da sua empresa. Assim que for liberada, as comissões passam a cair direto nela. Até lá, seguem no saque do dia 10.
       </div>
     );
   }
@@ -69,7 +75,7 @@ export default function AvisoSplitAsaas({ compacto = false }) {
       const r = await apiCall('/api/asaas', { method: 'POST', body: JSON.stringify({ action: 'parceiro_carteira', modo, ...corpo }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.ok) throw new Error(j?.error || 'Não foi possível cadastrar agora. Tente de novo em instantes.');
-      setFeito(j.origem);
+      setFeito({ origem: j.origem, ativa: !!j.ativa });
     } catch (e) { setErro(e.message); }
     finally { setEnviando(false); }
   }
@@ -78,7 +84,15 @@ export default function AvisoSplitAsaas({ compacto = false }) {
     <div style={{ ...caixa, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a' }}>
       ⚡ <b>Receba na hora:</b> com uma conta no Asaas, suas comissões de vendas pagas pelo Asaas caem direto
       na sua conta quando o pagamento compensa, sem esperar o dia 10.
-      {!info.elegivel && <div style={{ marginTop: 6 }}>O cadastro da conta fica disponível para parceiros que aceitaram o termo de parceiro.</div>}
+      {!info.elegivel && (
+        <div style={{ marginTop: 6 }}>
+          Para receber direto na conta valem as <b>mesmas regras do saque</b>: a conta é da empresa (CNPJ) da qual você é sócio,
+          com identidade validada e os termos atuais aceitos.
+          {Array.isArray(info.faltando) && info.faltando.filter((f) => f !== 'papel_sem_comissao').length > 0 && (
+            <> Falta: <b>{info.faltando.filter((f) => f !== 'papel_sem_comissao').join(', ')}</b>.</>
+          )}
+        </div>
+      )}
       {info.elegivel && !modo && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
           <button type="button" style={botao(true)} onClick={() => setModo('criar_conta')}>Criar minha conta Asaas</button>
@@ -87,6 +101,7 @@ export default function AvisoSplitAsaas({ compacto = false }) {
       )}
       {modo === 'informar' && (
         <div style={{ marginTop: 8 }}>
+          <div style={{ fontSize: 11, color: '#475569', marginBottom: 4 }}>A conta precisa ser do CNPJ validado da sua empresa{info.cnpj ? ` (${info.cnpj})` : ''}. A equipe confere antes de liberar.</div>
           <label>Seu Wallet ID (no app do Asaas: Minha conta → Integrações → Wallet ID)
             <input style={campo} value={wallet} onChange={e => setWallet(e.target.value)} placeholder="ex.: 0a1b2c3d-4e5f-6789-abcd-ef0123456789" />
           </label>
@@ -100,7 +115,7 @@ export default function AvisoSplitAsaas({ compacto = false }) {
             </label>
           ))}
           <div style={{ gridColumn: '1 / -1', fontSize: 11, color: '#475569' }}>
-            A conta é criada no seu nome e no e-mail do seu login. O Asaas manda um e-mail para você criar a senha e enviar os documentos.
+            A conta é criada no CNPJ validado da sua empresa{info.cnpj ? ` (${info.cnpj})` : ''} e no e-mail do seu login. O Asaas manda um e-mail para você criar a senha e enviar os documentos.
           </div>
         </div>
       )}
