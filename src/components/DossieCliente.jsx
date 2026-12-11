@@ -2,8 +2,13 @@
 // perfil do investidor, o que a IA do WhatsApp levantou, as inscrições nas LPs (com as respostas do formulário/pesquisa),
 // a atividade no app e, no topo, O QUE FALTA SABER (é a lista do que perguntar). Tudo vem de uma RPC só,
 // `dossie_do_chamado` (só equipe; fora dela devolve null).
+//
+// Leitura no celular (11/12, dono): o painel ficava ATRÁS do cabeçalho do app (sticky, z 1100; o painel era z 1000) —
+// título, nome e o × sumiam embaixo dele. Agora cobre a tela inteira por cima do cabeçalho, com barra própria fixa no
+// topo (nome + fechar), respeita o entalhe, fecha no Esc e trava a rolagem do fundo. Cada informação vira rótulo em
+// cima e valor embaixo, em cartões por assunto, e telefone/e-mail são tocáveis.
 import { useEffect, useState } from 'react';
-import { X, Loader2 } from 'lucide-react';
+import { X, Loader2, Phone, Mail, MessageCircle } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 
 const ROTULOS = {
@@ -18,10 +23,14 @@ const ROTULOS = {
 };
 const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const ehData = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v);
+const dataHora = (v) => new Date(v).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+const AZUL = '#0D63DB';
+const TEMP = { quente: ['#fee2e2', '#b91c1c', '🔥'], morno: ['#fef3c7', '#b45309', '🌤️'], frio: ['#e0f2fe', '#0369a1', '❄️'] };
 
 function valorTexto(chave, v) {
   if (v === null || v === undefined || v === '') return null;
-  if (ehData(v)) return new Date(v).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  if (ehData(v)) return dataHora(v);
   if (chave === 'capital_disponivel' || chave === 'capacidade_mensal') return brl(v);
   if (chave === 'cidades_interesse' && Array.isArray(v)) return v.map((c) => [c.cidade, c.uf].filter(Boolean).join('/')).join(', ') || null;
   if (chave === 'perfil_ia' && typeof v === 'string') {
@@ -31,6 +40,18 @@ function valorTexto(chave, v) {
   return String(v).replace(/_/g, ' ');
 }
 
+const estiloCartao = { marginTop: 12, background: 'white', border: '1px solid #e2e8f0', borderRadius: 12, padding: '12px 14px' };
+const estiloTituloCartao = { fontSize: 11.5, fontWeight: 800, color: AZUL, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 };
+
+function Linha({ rotulo, children, primeira }) {
+  return (
+    <div style={{ padding: '7px 0', borderTop: primeira ? 'none' : '1px solid #f1f5f9', minWidth: 0 }}>
+      <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>{rotulo}</div>
+      <div style={{ fontSize: 14.5, color: '#0f172a', lineHeight: 1.45, overflowWrap: 'anywhere', marginTop: 1 }}>{children}</div>
+    </div>
+  );
+}
+
 function Bloco({ titulo, dados, pular = [] }) {
   const linhas = Object.entries(dados || {})
     .filter(([k]) => !pular.includes(k))
@@ -38,16 +59,15 @@ function Bloco({ titulo, dados, pular = [] }) {
     .filter(([, t]) => t);
   if (!linhas.length) return null;
   return (
-    <div style={{ marginTop: 12 }}>
-      <div style={{ fontSize: 11, fontWeight: 800, color: '#0D63DB', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>{titulo}</div>
-      {linhas.map(([k, t]) => (
-        <div key={k} style={{ fontSize: 13, color: '#334155', lineHeight: 1.5, overflowWrap: 'anywhere' }}>
-          <span style={{ color: '#64748b' }}>{ROTULOS[k] || k.replace(/_/g, ' ')}:</span> {t}
-        </div>
-      ))}
-    </div>
+    <section style={estiloCartao}>
+      <div style={estiloTituloCartao}>{titulo}</div>
+      {linhas.map(([k, t], i) => <Linha key={k} primeira={i === 0} rotulo={ROTULOS[k] || k.replace(/_/g, ' ')}>{t}</Linha>)}
+    </section>
   );
 }
+
+const chip = (bg, cor) => ({ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 999, background: bg, color: cor });
+const botaoContato = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 12px', minHeight: 36, borderRadius: 10, border: '1px solid #cbd5e1', background: 'white', color: '#0f172a', fontSize: 13, fontWeight: 600, textDecoration: 'none', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 
 export default function DossieCliente({ chamadoId, onClose }) {
   const [d, setD] = useState(null);
@@ -67,61 +87,104 @@ export default function DossieCliente({ chamadoId, onClose }) {
     return () => { vivo = false; };
   }, [chamadoId]);
 
+  // Esc fecha; o fundo não rola junto com o painel (no celular, rolar o fundo dava a impressão de painel quebrado).
+  useEffect(() => {
+    const tecla = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', tecla);
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', tecla); document.body.style.overflow = antes; };
+  }, [onClose]);
+
   const id = d?.identidade || {};
+  const tel = id.telefone && !String(id.telefone).includes('@') ? String(id.telefone).replace(/\D/g, '') : '';
+  const temp = TEMP[String(id.temperatura || '').toLowerCase()];
+
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'flex', justifyContent: 'flex-end' }}>
-      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Dossiê do cliente"
-        style={{ width: 'min(440px, 100%)', height: '100%', background: 'white', overflowY: 'auto', padding: '18px 20px', boxShadow: '-8px 0 24px rgba(0,0,0,0.15)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <strong style={{ fontSize: 16, color: '#0f172a' }}>Dossiê do cliente</strong>
-          <button type="button" onClick={onClose} aria-label="Fechar" style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1150, display: 'flex', justifyContent: 'flex-end' }}>
+      {/* O "← Voltar" flutuante do app (z 1200) ficaria por cima do fim do dossiê. */}
+      <style>{'.botao-voltar-flutuante{display:none!important}'}</style>
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Dossiê do cliente"
+        style={{ width: 'min(460px, 100%)', height: '100%', background: '#f8fafc', display: 'flex', flexDirection: 'column', boxShadow: '-8px 0 24px rgba(0,0,0,0.15)' }}>
+
+        {/* Barra fixa: sempre se sabe de quem é o dossiê e por onde sair. */}
+        <header style={{ flexShrink: 0, background: 'white', borderBottom: '1px solid #e2e8f0', paddingTop: 'env(safe-area-inset-top)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 8px 10px 16px' }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: AZUL, textTransform: 'uppercase', letterSpacing: 0.5 }}>Dossiê do cliente</div>
+              <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {d ? (id.nome || 'Sem nome') : carregando ? 'Carregando…' : '—'}
+              </div>
+            </div>
+            <button type="button" onClick={onClose} aria-label="Fechar dossiê"
+              style={{ width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', borderRadius: 10, background: '#f1f5f9', cursor: 'pointer', color: '#334155' }}>
+              <X size={22} />
+            </button>
+          </div>
+        </header>
+
+        <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: '4px 14px calc(20px + env(safe-area-inset-bottom))' }}>
+          {carregando && <div style={{ marginTop: 20, color: '#64748b', fontSize: 14 }}><Loader2 size={14} className="spin" /> Carregando…</div>}
+          {erro && <div style={{ ...estiloCartao, color: '#b91c1c', fontSize: 14, borderColor: '#fecaca', background: '#fef2f2' }}>{erro}</div>}
+
+          {d && (
+            <>
+              {/* Quem é: selos, contato tocável e há quanto tempo está com a gente. */}
+              <section style={estiloCartao}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {id.plano && <span style={chip('#dbeafe', '#1d4ed8')}>Plano: {String(id.plano).replace(/_/g, ' ')}</span>}
+                  {id.temperatura && <span style={chip(temp?.[0] || '#f1f5f9', temp?.[1] || '#334155')}>{temp?.[2]} {id.temperatura}</span>}
+                  {id.cidade && <span style={chip('#f1f5f9', '#334155')}>📍 {id.cidade}</span>}
+                </div>
+                {(tel || id.email) && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                    {tel && <a href={`https://wa.me/${tel}`} target="_blank" rel="noopener noreferrer" style={{ ...botaoContato, borderColor: '#86efac', color: '#047857' }}><MessageCircle size={15} /> WhatsApp</a>}
+                    {tel && <a href={`tel:+${tel}`} style={botaoContato}><Phone size={15} /> +{tel}</a>}
+                    {id.email && <a href={`mailto:${id.email}`} style={botaoContato}><Mail size={15} /> {id.email}</a>}
+                  </div>
+                )}
+                {(id.conta_desde || id.ultimo_acesso || id.origem_cadastro) && (
+                  <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 10, lineHeight: 1.5 }}>
+                    {[id.conta_desde && `Conta desde ${new Date(id.conta_desde).toLocaleDateString('pt-BR')}`,
+                      id.ultimo_acesso && `último acesso ${new Date(id.ultimo_acesso).toLocaleDateString('pt-BR')}`,
+                      id.origem_cadastro && `origem: ${id.origem_cadastro}`].filter(Boolean).join(' · ')}
+                  </div>
+                )}
+              </section>
+
+              {d.falta?.length > 0 && (
+                <section style={{ ...estiloCartao, background: '#fff7ed', borderColor: '#fed7aa' }}>
+                  <div style={{ ...estiloTituloCartao, color: '#c2410c' }}>Falta saber — pergunte na abordagem</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {d.falta.map((f) => <span key={f} style={{ ...chip('white', '#7c2d12'), border: '1px solid #fed7aa', fontWeight: 600, fontSize: 13 }}>{f}</span>)}
+                  </div>
+                </section>
+              )}
+
+              <Bloco titulo="Perfil do investidor" dados={d.investidor} pular={['resumo_ia']} />
+              <Bloco titulo="Conversa no WhatsApp (IA)" dados={d.whatsapp} />
+
+              {d.inscricoes?.length > 0 && (
+                <section style={estiloCartao}>
+                  <div style={estiloTituloCartao}>Inscrições nas páginas (LP)</div>
+                  {d.inscricoes.map((i, k) => {
+                    const resp = valorTexto('respostas', i.respostas);
+                    const utm = valorTexto('utm', i.utm);
+                    return (
+                      <Linha key={k} primeira={k === 0} rotulo={dataHora(i.em)}>
+                        <strong>{i.campanha}</strong>
+                        {resp && <div style={{ fontSize: 13.5, marginTop: 2 }}>Respostas: {resp}</div>}
+                        {utm && <div style={{ color: '#64748b', fontSize: 12.5, marginTop: 2 }}>Origem: {utm}</div>}
+                      </Linha>
+                    );
+                  })}
+                </section>
+              )}
+
+              <Bloco titulo="Atividade no app" dados={d.atividade} />
+            </>
+          )}
         </div>
-
-        {carregando && <div style={{ marginTop: 20, color: '#64748b', fontSize: 13 }}><Loader2 size={14} className="spin" /> Carregando…</div>}
-        {erro && <div style={{ marginTop: 16, color: '#b91c1c', fontSize: 13 }}>{erro}</div>}
-
-        {d && (
-          <>
-            <div style={{ marginTop: 10, fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{id.nome || 'Sem nome'}</div>
-            <div style={{ fontSize: 12.5, color: '#475569', lineHeight: 1.5 }}>
-              {[id.plano && `Plano: ${id.plano}`, id.email, id.telefone && `+${id.telefone}`, id.cidade, id.temperatura && `Temperatura: ${id.temperatura}`].filter(Boolean).join(' · ')}
-            </div>
-            <div style={{ fontSize: 12, color: '#64748b' }}>
-              {[id.conta_desde && `Conta desde ${new Date(id.conta_desde).toLocaleDateString('pt-BR')}`,
-                id.ultimo_acesso && `último acesso ${new Date(id.ultimo_acesso).toLocaleDateString('pt-BR')}`,
-                id.origem_cadastro && `origem: ${id.origem_cadastro}`].filter(Boolean).join(' · ')}
-            </div>
-
-            {d.falta?.length > 0 && (
-              <div style={{ marginTop: 12, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8, padding: '8px 10px' }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#c2410c', textTransform: 'uppercase' }}>Falta saber (pergunte na abordagem)</div>
-                <div style={{ fontSize: 13, color: '#7c2d12', marginTop: 2 }}>{d.falta.join(' · ')}</div>
-              </div>
-            )}
-
-            <Bloco titulo="Perfil do investidor" dados={d.investidor} pular={['resumo_ia']} />
-            <Bloco titulo="Conversa no WhatsApp (IA)" dados={d.whatsapp} />
-
-            {d.inscricoes?.length > 0 && (
-              <div style={{ marginTop: 12 }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#0D63DB', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>Inscrições nas páginas (LP)</div>
-                {d.inscricoes.map((i, k) => {
-                  const resp = valorTexto('respostas', i.respostas);
-                  const utm = valorTexto('utm', i.utm);
-                  return (
-                    <div key={k} style={{ fontSize: 13, color: '#334155', borderTop: k ? '1px dashed #e2e8f0' : 'none', paddingTop: k ? 4 : 0, marginTop: k ? 4 : 0, overflowWrap: 'anywhere' }}>
-                      <strong>{i.campanha}</strong> · {new Date(i.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
-                      {resp && <div>Respostas: {resp}</div>}
-                      {utm && <div style={{ color: '#64748b', fontSize: 12 }}>Origem: {utm}</div>}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <Bloco titulo="Atividade no app" dados={d.atividade} />
-          </>
-        )}
       </div>
     </div>
   );

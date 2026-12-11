@@ -1576,7 +1576,7 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
 
       {/* COMPOR */}
       {ajudaAtalhos && (
-        <div onClick={() => setAjudaAtalhos(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.35)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div onClick={() => setAjudaAtalhos(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.35)', zIndex: 1150, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div role="dialog" aria-label="Atalhos de teclado" onClick={(e) => e.stopPropagation()}
             style={{ background: 'white', borderRadius: 14, padding: 20, width: 'min(460px, 100%)', boxShadow: '0 12px 40px rgba(15,23,42,.25)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
@@ -1623,11 +1623,12 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
         const titulo = compor.inbox_rascunho ? 'Rascunho do Inbox' : compor.responder_a ? 'Responder' : 'Nova mensagem';
         const parar = (fn) => (e) => { e.stopPropagation(); fn(); };
         return (<>
-        {cheia && <div onClick={() => setTamCompor('normal')} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.35)', zIndex: 999 }} />}
+        {cheia && <div onClick={() => setTamCompor('normal')} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.35)', zIndex: 1149 }} />}
         {/* O "← Voltar" flutuante do app (z 1200) ficava em cima do Enviar. Com a janela aberta no
             celular quem fecha é o × do topo — o flutuante some enquanto ela estiver aberta. */}
         {estreito && <style>{'.botao-voltar-flutuante{display:none!important}'}</style>}
-        <div role="dialog" aria-label={titulo} style={{ position: 'fixed', zIndex: 1000, ...posicao, background: 'white', border: '1px solid #e2e8f0', boxShadow: '0 8px 32px rgba(15,23,42,.25)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {/* z 1150 (11/12): acima do cabeçalho do app (1100) também no computador — em tela cheia o topo da janela ficava embaixo dele. */}
+        <div role="dialog" aria-label={titulo} style={{ position: 'fixed', zIndex: 1150, ...posicao, background: 'white', border: '1px solid #e2e8f0', boxShadow: '0 8px 32px rgba(15,23,42,.25)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div onClick={minimizada ? () => setTamCompor('normal') : undefined} title={minimizada ? 'Abrir' : undefined}
               style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '6px 6px 6px 14px', background: '#f1f5f9', cursor: minimizada ? 'pointer' : 'default', flexShrink: 0 }}>
               <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13.5, color: '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

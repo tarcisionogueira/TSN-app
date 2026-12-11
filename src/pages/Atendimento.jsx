@@ -654,8 +654,8 @@ export default function Atendimento() {
         <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
 
           {/* Cabeçalho do chamado ativo */}
-          <div style={{ padding: '14px 20px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <div>
+          <div style={{ padding: estreito ? '12px 14px' : '14px 20px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ minWidth: 0, flex: '1 1 260px' }}>
               <div style={{ fontWeight: 800, fontSize: 15, color: '#111111', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 {chamadoAtivo.titulo}
                 {(() => { const sg = SEGMENTOS[segOf(chamadoAtivo)] || SEGMENTOS.outro; return (
@@ -716,7 +716,8 @@ export default function Atendimento() {
                 </div>
               )}
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            {/* Celular (11/12): sem quebra, Status + Dossiê + Assumir + Finalizar estouravam a largura da tela. */}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               {(() => {
                 const s = STATUS_CFG[chamadoAtivo.status];
                 return (
@@ -759,7 +760,7 @@ export default function Atendimento() {
           )}
 
           {/* Mensagens */}
-          <div style={{ padding: '20px', flex: 1, overflowY: 'auto', minHeight: 320, maxHeight: 460, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ padding: estreito ? '14px 12px' : '20px', flex: 1, overflowY: 'auto', minHeight: 320, maxHeight: estreito ? '62vh' : 460, display: 'flex', flexDirection: 'column', gap: 14 }}>
             {/* `[]` inicial diz "vazio confirmado" antes de o servidor responder: por um instante a
     tela afirma que não há nada e depois se corrige sozinha — o "pisca" que o dono relatou.
     Enquanto carrega, a resposta honesta é NÃO AFIRMAR. (13/08) */}
@@ -792,7 +793,7 @@ export default function Atendimento() {
                   )}
                 </div>
                 <div style={{
-                  maxWidth: isSistema ? '90%' : m.conteudo_html ? '92%' : '76%', width: m.conteudo_html ? '92%' : undefined, padding: '10px 14px', borderRadius: 12,
+                  maxWidth: isSistema ? '90%' : m.conteudo_html ? '92%' : estreito ? '88%' : '76%', width: m.conteudo_html ? '92%' : undefined, padding: '10px 14px', borderRadius: 12,
                   background: bg, color: '#111111', fontSize: 13, lineHeight: 1.6,
                   fontStyle: isSistema ? 'italic' : 'normal', textAlign: isSistema ? 'center' : 'left',
                   border: `1px solid ${bd}`,
