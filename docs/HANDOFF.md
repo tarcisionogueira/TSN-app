@@ -42073,8 +42073,8 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
 - **Escalada do WhatsApp sem gastar e-mail (12/12, dono):** pedido de atendimento humano agora avisa o ATENDENTE no app
   de Atendimento (push para quem está com o chamado, senão o atendente padrão). O e-mail ao dono só sai se o push não
   chegou a nenhum aparelho. Era o único e-mail disparado por conversa (`whatsapp_escalada`, 3 na semana).
-- **Teste pelo número de teste:** o número de teste foi ligado à conta de teste do Fred (wa_conversas.user_id) em
-  11/12 para o dono testar as fases 1–5 como cliente. Voltar para a conta do dono quando ele pedir.
+- **Teste pelo número de teste:** em 11/12 o número de teste ficou ligado à conta de teste do Fred durante o teste das
+  fases 1–5 e voltou para a conta do dono no mesmo dia. O Fred ficou com a indicação de teste (casa em Salvador).
 - **Registro de interações (12/12, dono):** `cliente_linha_do_tempo(uid, de, ate, limite)` junta TUDO do cliente
   (atividade_log, WhatsApp pelos telefones ligados, chat, e-mails, lotes enviados e vistos, indicações/teto/etapas,
   autorizações de lance, pedidos e relatórios, cartório, ONR, caso) e `wa_conversas_do_dia(dia)` lista as conversas de
