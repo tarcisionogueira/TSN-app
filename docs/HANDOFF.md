@@ -42142,3 +42142,10 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
 
 - `api/campanha-ppa7d-lembrete.js`: seco por padrão; `?aprovado=1` grava na fila com `agendado_para` (padrão 14/12 9h BRT). Duas versões (abriu / não abriu); botão principal direto na LP, WhatsApp só para dúvida. Público em `campanha_lembrete_publico()` (migração 20261212m) exclui quem clicou, se inscreveu na LP ou falou no WhatsApp depois do convite.
 - `emails_fila.agendado_para` (migração 20261212n): a drenagem ignora linha com hora futura.
+
+## 11/12 — WhatsApp no site, conta gratuita pela conversa e atendente por origem
+
+- Botão "Fale com a gente" (src/components/BotaoWhatsappLp.jsx) flutuante na Landing e em Planos (só visitante), + links no topo, no CTA final e no rodapé. Mensagem pronta "Vim pelo site do BidPro".
+- IA do WhatsApp: contato não cadastrado → pergunta se quer conta Explorador sem custo; com sim + nome + e-mail emite [[CONTA: nome=; email=]] → api/_wa-conta.js cria pela porta da Homio (`/api/homio-lead?campanha=whatsapp`, ativação por e-mail) e manda à pessoa o resultado real. Falha = push ao atendente do chamado.
+- Campanha `whatsapp` fica FORA do funil Homio/Romualdo: sem lançador como indicante, sem aviso à Homio, fora do público "Leads da Homio" e da fila retroativa (migração 20261212q).
+- Atendente por origem (migração 20261212p): `wa_atendente_para(tel, texto)` — campanha (lead Homio, lote, anúncio, palestra/convite) → `wa_atendente_padrao` (Romualdo); site/contato → `app_config.wa_atendente_direto` (dono). Usado por `wa_espelhar_no_chamado` ao abrir o chamado.

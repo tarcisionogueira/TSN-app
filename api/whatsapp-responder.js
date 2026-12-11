@@ -31,6 +31,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
+import { criarContaPeloWhatsapp } from './_wa-conta.js';
 import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
@@ -466,6 +467,24 @@ async function atender(tel, pendentes) {
     catch (e) { console.warn('[wa-resp] [[GUIA]] não entregue:', e?.message || e); }
   }
   if (out.oferta) await registrarOferta(tel, conv, out.oferta);
+  // CONTA GRATUITA (11/12): a pessoa disse sim e deu nome + e-mail → cria pela porta da Homio e conta o resultado real.
+  if (out.conta) {
+    const rc = await criarContaPeloWhatsapp(tel, out.conta);
+    console.log('[wa-resp] conta pelo WhatsApp:', rc.situacao, rc.motivo || '');
+    if (rc.texto) {
+      try {
+        const w2 = await enviarTextoWhatsapp(tel, rc.texto, { canal });
+        await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid: w2, telefone: tel, canal, direcao: 'enviada', autor: 'ia', texto: rc.texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal');
+      } catch (e) { console.error('[wa-resp] aviso da conta não saiu:', e?.message || e); }
+    }
+    if (rc.situacao === 'erro') {
+      const [ch] = conv.chamado_id ? ((await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=atendente_id`).catch(() => [])) || []) : [];
+      await avisarNoCelular([ch?.atendente_id || (await atendentePadraoWa())?.id].filter(Boolean), {
+        title: 'Conta pelo WhatsApp não foi criada', body: `${conv.nome || tel}: ${out.conta.email} — ${rc.motivo || 'erro'}. Conclua o cadastro.`,
+        url: '/atendimento/#/atendimento', tag: `wa-conta-${tel}`,
+      }).catch((e) => console.error('[wa-resp] push da falha de conta:', e?.message || e));
+    }
+  }
   // Perfil de TODOS (22/11, dono: "complementar as informações que temos dele") — cliente também.
   if (out.perfilLead) {
     const interesse = interesseDoPerfil(out.perfilLead);

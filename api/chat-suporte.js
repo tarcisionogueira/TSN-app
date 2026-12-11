@@ -1,5 +1,6 @@
 export const config = { runtime: 'edge' };
 
+import { lerConta } from './_wa-conta.js';
 import { getAuthUser, unauthorized } from './_auth.js';
 import { iaGeminiPrimary } from './_claude.js';
 import { checkRateLimit, rateLimitedResponse } from './_rate-limit.js';
@@ -93,6 +94,7 @@ const CANAL_HINT = {
     + '\n- CONVITE PARA PALESTRA/LANÇAMENTO (dono, 11/12): quem chega falando da palestra ou do convite — confirme em uma frase se quer garantir a vaga e, com o sim, mande o link do bloco. Antes de mandar, entenda a pessoa: uma pergunta sobre o que a trouxe ("o que te fez se interessar por leilão agora?").'
     + '\n- Se ela NÃO quiser ou não puder participar: não insista na palestra. Entenda o MOMENTO dela, uma pergunta por mensagem: já quer começar ou ainda está estudando? QUANDO pretende dar o primeiro lance (este mês, em 3 meses, sem prazo)? qual objetivo (renda, revenda, morar)? em que cidade? quanto tem separado (ou pode separar por mês)? já participou de algum leilão? Cada resposta vai para o DOSSIÊ.'
     + '\n- Com o momento entendido, recomende pela ESCADA DE OFERTA abaixo, começando SEMPRE pelo produto de maior valor que serve àquele momento, e desça um degrau só quando ela achar caro ou disser que não tem o dinheiro. Quem quer começar já e tem capital → assessoria; quem quer aprender primeiro → o treinamento; e assim por diante.'
+    + '\n- CONTA GRATUITA (dono, 11/12): se o histórico diz que o contato AINDA NÃO é cadastrado (ex.: chegou pelo botão do site, "vim pelo site"), depois de entender o que ele busca, pergunte se quer criar uma conta Explorador, SEM CUSTO, para acompanhar os leilões, salvar imóveis e receber oportunidades. Só com o SIM, peça o nome e o e-mail (o telefone já é este WhatsApp), um por mensagem se preciso, e confirme o e-mail. Com o sim, o nome e o e-mail, inclua no fim a linha [[CONTA: nome=<nome>; email=<email>]] (o sistema cria a conta e te manda o resultado; NÃO diga que já criou nem que o e-mail já foi). Nunca peça senha, CPF ou cartão; nunca crie sem o sim; não use [[CONTA]] para quem já é cliente. Com a conta ou sem ela, continue montando o perfil (DOSSIÊ) e, quando o momento estiver claro, recomende pela ESCADA DE OFERTA, do maior valor para baixo.'
     + '\n- Se já é cliente (veja o histórico): atenda como suporte normal; se for explorador (grátis), conduza ao plano pago pelo mesmo roteiro abaixo.'
     + '\n\n## Quem ainda NÃO é cliente — você é um consultor que cria CONEXÃO antes de vender:'
     + '\n1. CONHECER A PESSOA (é aqui que a venda nasce — sem pressa, sem bate-pronto). Você conversa como um bom consultor num café: curioso pela história dela, leve, e sempre puxando para o mundo dos leilões. Nas primeiras trocas NÃO cite produto, preço nem link (a não ser que ela PEÇA preço ou como comprar).'
@@ -184,9 +186,10 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
   const dossie = lerDossie(resposta); // fatos do investidor (WhatsApp, 10/12) — linha interna
   const acervo = canal === 'whatsapp' ? lerPedidoAcervo(resposta) : null; // pedido de consulta ao acervo (10/12)
   const oferta = canal === 'whatsapp' ? lerOferta(resposta) : null; // produto oferecido nesta mensagem (10/12)
-  resposta = semMarkdown(resposta.replace(/\[\[PERFIL:[^\]]*\]\]/g, '').replace(/\[\[DOSSIE:[^\]]*\]\]/g, '').replace(/\[\[ACERVO:[^\]]*\]\]/g, '').replace(/\[\[OFERTA:[^\]]*\]\]/g, '').replace(/\[\[SIM_NAO\]\]/g, '').replace('[[ESCALAR]]', '').replace('[[BUG]]', '')).trim();
+  const conta = canal === 'whatsapp' ? lerConta(resposta) : null; // pedido de conta gratuita com sim + nome + e-mail (11/12)
+  resposta = semMarkdown(resposta.replace(/\[\[CONTA:[^\]]*\]\]/g, '').replace(/\[\[PERFIL:[^\]]*\]\]/g, '').replace(/\[\[DOSSIE:[^\]]*\]\]/g, '').replace(/\[\[ACERVO:[^\]]*\]\]/g, '').replace(/\[\[OFERTA:[^\]]*\]\]/g, '').replace(/\[\[SIM_NAO\]\]/g, '').replace('[[ESCALAR]]', '').replace('[[BUG]]', '')).trim();
   const opcoes = !escalar && (simNao || /esclareceu sua d[úu]vida\?\s*$/i.test(resposta)) ? ['Sim', 'Não'] : null;
-  return { resposta, escalar, bug, perfilLead, dossie, acervo, oferta, falhaIa: !textoIa, opcoes };
+  return { resposta, escalar, bug, perfilLead, dossie, acervo, oferta, conta, falhaIa: !textoIa, opcoes };
 }
 
 export default async function handler(req) {

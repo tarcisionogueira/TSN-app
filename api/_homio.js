@@ -88,6 +88,13 @@ export function campanhaDe(valor) {
  */
 export function textoAtivacao(campanha) {
   const retroativa = String(campanha || '').startsWith('retro');
+  // 11/12: conta pedida na conversa do WhatsApp (a pessoa disse sim à conta gratuita).
+  if (campanha === 'whatsapp') {
+    return {
+      assunto: 'Sua conta gratuita no BidPro Brasil está pronta',
+      abertura: 'Como combinamos na nossa conversa pelo WhatsApp, criamos a sua conta Explorador no BidPro Brasil, sem custo.',
+    };
+  }
   if (retroativa) {
     return {
       assunto: 'Você ganhou uma conta gratuita no BidPro Brasil',

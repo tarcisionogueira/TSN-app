@@ -9,6 +9,7 @@ import { supabase } from '../utils/supabase';
 import { useIsMobile } from '../utils/useIsMobile';
 import { registrarEvento } from '../utils/tracker';
 import { usePlanos } from '../contexts/PlanosContext';
+import BotaoWhatsappLp, { linkWhatsappSite } from '../components/BotaoWhatsappLp';
 
 // ─────────────────────────────────────────────────────────────────────────────────────────
 // PÁGINA INICIAL (reescrita em 23/10, decisão do dono). O que mudou e por quê:
@@ -260,6 +261,11 @@ export default function Landing() {
               <button onClick={cadastro('topo_cadastro')} style={btnPrim}>Criar conta grátis <ArrowRight size={17} /></button>
               <button onClick={cta('topo_planos', () => nav('/planos'))} style={btnSec()}>Ver planos e preços</button>
             </div>
+            <p style={{ color: '#94a3b8', fontSize: 13.5, marginTop: 14, marginBottom: 0 }}>
+              Prefere conversar antes?{' '}
+              <a href={linkWhatsappSite('site')} target="_blank" rel="noopener noreferrer" onClick={() => registrarEvento('lp_cta', { alvo: 'topo_whatsapp' })}
+                style={{ color: '#4ade80', fontWeight: 700, textDecoration: 'none' }}>Fale com a gente no WhatsApp →</a>
+            </p>
             {/* Linha de preço (25/10): o valor vem do planos_config; sem ele, só a parte grátis — nunca um fallback. */}
             <p data-lp-preco={proMesAnual ? 'ok' : 'sem_preco'} style={{ color: '#94a3b8', fontSize: 13, lineHeight: 1.6, marginTop: 14, maxWidth: 560, marginLeft: mobile ? 'auto' : 0, marginRight: mobile ? 'auto' : 0 }}>
               <strong style={{ color: '#e2e8f0' }}>Grátis:</strong> 3 relatórios de amostra, sem cartão
@@ -685,6 +691,11 @@ export default function Landing() {
             <button onClick={cta('final_planos', () => nav('/planos'))} style={btnSec()}>Ver planos e preços</button>
           </div>
           <p style={{ color: '#64748b', fontSize: 12.5, marginTop: 16 }}>Comece grátis · sem cartão · cancele quando quiser</p>
+          <p style={{ color: '#94a3b8', fontSize: 14, marginTop: 18, marginBottom: 0 }}>
+            Ficou alguma dúvida?{' '}
+            <a href={linkWhatsappSite('site')} target="_blank" rel="noopener noreferrer" onClick={() => registrarEvento('lp_cta', { alvo: 'final_whatsapp' })}
+              style={{ color: '#4ade80', fontWeight: 700, textDecoration: 'none' }}>Converse com a nossa equipe no WhatsApp</a>
+          </p>
         </div>
       </section>
 
@@ -701,7 +712,7 @@ export default function Landing() {
               ['Plataforma', [['Planos', () => nav('/planos')], ['Calculadora', () => nav('/calculadora')], ['Educação', () => nav('/educacao')]]],
               ['Leilões', [['Imóveis por estado', '/leiloes'], ['Buscar por cidade', '/leiloes/buscar'], ['Veículos', '/#/veiculos']]],
               ['Legal', [['Termos de Uso', () => nav('/termos')], ['Privacidade', () => nav('/privacidade')]]],
-              ['Contato', [['Tirar uma dúvida', abrirDuvida('duvida_landing')]]],
+              ['Contato', [['WhatsApp', linkWhatsappSite('site')], ['Tirar uma dúvida', abrirDuvida('duvida_landing')]]],
             ].map(([titulo, links]) => (
               <div key={titulo}>
                 <div style={{ fontSize: 11, fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 12 }}>{titulo}</div>
@@ -717,6 +728,8 @@ export default function Landing() {
           </div>
         </div>
       </footer>
+
+      <BotaoWhatsappLp origem="site" mobile={mobile} />
 
       {/* ── MODAL: tirar uma dúvida (público) ── */}
       {dv.open && (

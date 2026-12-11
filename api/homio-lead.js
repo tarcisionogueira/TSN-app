@@ -71,6 +71,9 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Campos obrigatórios ausentes', faltando: lido.faltando });
   }
   const campanha = campanhaDe(req.query?.campanha);
+  // 11/12 (dono): conta criada pela IA do WhatsApp (botão do site / contato direto) é do DONO: não vai ao lançador
+  // da Homio (Romualdo) nem é avisada à Homio. Só campanha/lançamento entra nesse funil.
+  const campanhaPropria = campanha === 'whatsapp';
   const { email } = lido;
 
   // Nome e telefone passam pela MESMA régua do cadastro; o que não passa fica vazio e o popup de
@@ -133,8 +136,8 @@ async function vincularLancador(userId) {
     // Já é cliente: não muda nada na conta. Registra e avisa a Homio para tratar como cliente.
     await atualizarLead(lead.id, { situacao: 'ja_tinha_conta', user_id: userId, erro: null });
     lead = { ...lead, situacao: 'ja_tinha_conta', user_id: userId };
-    await vincularLancador(userId);   // só se o upline dele ainda for o padrão
-    await avisarHomio('ja_tinha_conta', lead);
+    if (!campanhaPropria) await vincularLancador(userId);   // só se o upline dele ainda for o padrão
+    if (!campanhaPropria) await avisarHomio('ja_tinha_conta', lead);
     return res.status(200).json({ ok: true, situacao: 'ja_tinha_conta' });
   }
 
@@ -172,10 +175,10 @@ async function vincularLancador(userId) {
     id: userId, role: 'explorador', senha_pendente: true, lgpd_aceito: false,
     ...(nome ? { nome } : {}), ...(telefone ? { telefone } : {}),
     ...(lido.cidade && lido.uf ? { endereco_cidade: lido.cidade, endereco_uf: lido.uf } : {}),
-    mkt_utm_source: u.utm_source || 'homio', mkt_utm_medium: u.utm_medium || null,
+    mkt_utm_source: u.utm_source || (campanhaPropria ? 'whatsapp' : 'homio'), mkt_utm_medium: u.utm_medium || null,
     mkt_utm_campaign: u.utm_campaign || campanha, mkt_utm_content: u.utm_content || null,
     mkt_utm_term: u.utm_term || null, mkt_gclid: u.gclid || null, mkt_fbclid: u.fbclid || null,
-    mkt_landing: `homio:${campanha}`, mkt_capturado_em: new Date().toISOString(),
+    mkt_landing: campanhaPropria ? 'whatsapp:ia' : `homio:${campanha}`, mkt_capturado_em: new Date().toISOString(),
   };
   const gravarPerfil = (corpo) => sb('perfis?on_conflict=id', {
     method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(corpo),
@@ -191,7 +194,7 @@ async function vincularLancador(userId) {
     if (!rp.ok) console.error('[homio-lead] perfil não gravado', rp.status, (await rp.text().catch(() => '')).slice(0, 200));
   } catch (e) { console.error('[homio-lead] perfil não gravado', e?.message || e); }
   } // fim do `if (!retomada)`
-  await vincularLancador(userId);
+  if (!campanhaPropria) await vincularLancador(userId);
 
   const tok = tokenAtivacao(lead.id, segredo);
   const expira = new Date(Date.now() + VALIDADE_ATIVACAO_DIAS * 86400000).toISOString();
@@ -207,6 +210,6 @@ async function vincularLancador(userId) {
   }
 
   const em = await enviarEmailAtivacao(lead);
-  await avisarHomio('conta_criada', lead);
+  if (!campanhaPropria) await avisarHomio('conta_criada', lead);
   return res.status(200).json({ ok: true, situacao: 'conta_criada', email_ativacao: em.ok ? 'enviado' : (em.enfileirado ? 'enfileirado' : 'falhou') });
 }

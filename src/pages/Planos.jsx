@@ -11,6 +11,7 @@ import { fetchPlanosComConfig } from '../utils/planosConfig';
 import { usePlanos } from '../contexts/PlanosContext';
 import { salvarRef } from '../utils/ref';
 import { registrarEvento } from '../utils/tracker';
+import BotaoWhatsappLp from '../components/BotaoWhatsappLp';
 
 // FAQs montados com os valores reais do planos_config (evita valores fixos
 // divergentes). Os labels de preço chegam já formatados.
@@ -720,6 +721,8 @@ export default function Planos() {
           .card-pro { order: -1; }
         }
       `}</style>
+      {/* 11/12 (dono): visitante que não cria a conta aqui pode falar com a gente; a IA oferece a conta grátis. */}
+      {!user && <BotaoWhatsappLp origem="planos" mobile={typeof window !== 'undefined' && window.innerWidth < 768} />}
     </div>
   );
 }
