@@ -42075,6 +42075,9 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
   chegou a nenhum aparelho. Era o único e-mail disparado por conversa (`whatsapp_escalada`, 3 na semana).
 - **Teste pelo número de teste:** em 11/12 o número de teste ficou ligado à conta de teste do Fred durante o teste das
   fases 1–5 e voltou para a conta do dono no mesmo dia. O Fred ficou com a indicação de teste (casa em Salvador).
+- **IA do WhatsApp ligada para todos (11/12, dono):** `WA_BOT_ATIVO=1` na Vercel (produção, preview e dev) e
+  redeploy. Conferido: `/api/whatsapp-webhook` responde `responde: true`, `falta: []`. Desligar = tirar a variável
+  (ou valor ≠ 1) e publicar de novo. `WA_BOT_TESTE` continua lá, mas deixa de restringir.
 - **Registro de interações (12/12, dono):** `cliente_linha_do_tempo(uid, de, ate, limite)` junta TUDO do cliente
   (atividade_log, WhatsApp pelos telefones ligados, chat, e-mails, lotes enviados e vistos, indicações/teto/etapas,
   autorizações de lance, pedidos e relatórios, cartório, ONR, caso) e `wa_conversas_do_dia(dia)` lista as conversas de
