@@ -13,7 +13,14 @@ import { medirGemini } from './_uso.js';
 
 const MAX_BYTES = 15 * 1024 * 1024; // nota de voz de vários minutos ainda cabe; acima disso é outra coisa
 const PROMPT = 'Transcreva fielmente este áudio em português do Brasil. Devolva SOMENTE o texto falado, sem '
-  + 'comentários, sem aspas e sem descrever sons. Se não houver fala compreensível, devolva exatamente: (sem fala)';
+  + 'comentários, sem aspas e sem descrever sons. Se não houver fala compreensível, devolva exatamente: (sem fala)'
+  // Vocabulário do negócio (11/12): no 1º teste real "BidPro" saiu "Bipra". Só grafia — não acrescenta palavra
+  // que não foi dita.
+  + '\nContexto: conversa com a BidPro Brasil, empresa de leilões de imóveis. Quando estas palavras forem ditas, '
+  + 'escreva-as exatamente assim: BidPro, BidPro Brasil, Caixa, leilão, leiloeiro, arrematação, arrematante, arremate, '
+  + 'edital, matrícula, ITBI, cartório, imissão na posse, desocupação, praça, lance, lance mínimo, avaliação, '
+  + 'parcelamento, guia, boleto, comprovante, Investidor Pro, Clube BidPro, assessoria, Romualdo, Tarcísio. '
+  + 'Não acrescente nenhuma palavra que não tenha sido dita.';
 
 /** Base64 do Node (este módulo roda só no runtime Node do responder). */
 const b64 = (buf) => Buffer.from(buf).toString('base64');

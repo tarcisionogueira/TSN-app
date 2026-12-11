@@ -53,4 +53,11 @@ await transcreverAudiosPendentes(l3, { patch });
 assert.equal(l3[0].texto, '[áudio]');
 assert.equal(gravados[0][1].midia_destino, 'áudio sem fala compreensível');
 
+// O pedido ao Gemini leva o vocabulário (BidPro saía "Bipra").
+let corpoEnviado = '';
+globalThis.fetch = async (url, op) => { if (String(url).includes('generativelanguage')) { corpoEnviado = op.body; return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }), { status: 200 }); } return new Response('[]', { status: 200 }); };
+const { transcreverBytes } = await import('../../api/_wa-audio.js');
+await transcreverBytes(new Uint8Array([1]), 'audio/ogg');
+assert.match(corpoEnviado, /BidPro/); assert.match(corpoEnviado, /arrematação/);
+
 console.log('✅ wa-audio: webhook guarda o áudio, transcrição entra no texto, falha e silêncio não inventam conteúdo — ok');
