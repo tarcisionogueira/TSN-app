@@ -41958,7 +41958,7 @@ Foco do dono: só o que envolve leilão, simples e rápido pelo sistema.
 teor R$ 69 · averbação R$ 290 · registro R$ 690 (1 exigência incluída) · exigência extra R$ 150 (ainda sem botão). Custas
 repassadas pelo valor exato. **Arremate do dono (conta admin) = isento** (`cartorio.operacao_do_dono_isenta`).
 - Tabela `cartorio_servicos` (só servidor). Núcleo `api/_cartorio-servicos.js`; tela `api/cartorio-servico.js` +
-  `src/components/CartorioCobrancas.jsx` (aba Registro); cron `api/cartorio-servicos-cron.js` (10 em 10 min, gru1, `?seco=1`).
+  `src/components/CartorioCobrancas.jsx` (aba Registro); cron `api/cartorio-servicos-cron.js` (gru1, `?seco=1`; disparado a cada 10 min pelo `inter-cobrancas-cron`, porque a Vercel limita a 100 crons).
 - **Matrícula de cliente:** cobra ANTES honorário + custo estimado (`cartorio.custo_estimado`: 35 / 100); paga, o cron faz o
   pedido na ONR. ONR fora: fica `pago` com erro e tenta de novo; >24 h vira `erro` + push ao dono. `onr-matricula` recusa
   pedido direto de arremate de cliente (409).
@@ -41973,3 +41973,38 @@ repassadas pelo valor exato. **Arremate do dono (conta admin) = isento** (`carto
   (dono decide o preço do registro e unificamos). Pendência #612: aprovação Meta dos 3 modelos.
 - Não testado de ponta a ponta (gastaria ONR/cobraria cliente). Testado: `cartorio_preco` (dono isento, cliente 69+100),
   `valorOnr`, build e `auditoria_regras_negocio` = 0 crítico.
+
+## 10–11/12 (noite) — WhatsApp do arremate parcelado, áudio transcrito, central de alertas e ajustes do atendimento
+
+**Central de alertas (3be64d39).** Os e-mails de alerta (BidPro e Reimob) passaram a cair em `alertas_central`
+(aba 🔔 Alertas do Admin, `/#/admin?aba=Alertas`). Só `critico` manda e-mail na hora (no máx. 1 a cada 12 h por
+chave); o resto vai num resumo único junto do health-check. Conserto junto: `scripts/testes/suporte-next.mjs` esperava a
+lista de fontes sem MARIANOLEILOES — era a causa dos e-mails "Run failed" do GitHub a cada push.
+
+**Régua de parcela no WhatsApp (35e1c499).** Para o assessorado com arremate JUDICIAL PARCELADO ainda conosco (caso
+aberto, sem posse E registro — nova coluna `casos.registro_em`), em `api/_wa-parcelas.js`:
+- guia aprovada pelo dono → modelo `parcela_guia_disponivel`; botão "Receber a guia" (ou pedir em texto) manda o PDF
+  (link assinado de 15 min) e o PIX na conversa;
+- lembretes nos marcos do e-mail (5 e 1 dia antes da data recomendada → `parcela_lembrete_pagamento`; vencida →
+  `parcela_comprovante_pendente`), trava própria `<chave>|wa`;
+- foto/PDF recebido vira `imovel_anexos` `comprovante_parcela` (o parcelas-documentos-cron liga à parcela);
+- a IA recebe o contexto do arremate e não vende para esse cliente.
+Os 4 modelos estão PENDING na Meta (pendência no banco). Envio ativo respeita WA_BOT_ATIVO/WA_BOT_TESTE.
+
+**Áudio do WhatsApp → texto (be129cfc, 4b9e05fa, 742d382f).** `api/_wa-audio.js`: webhook (oficial e Evolution)
+guarda a referência; o responder baixa e transcreve com o Gemini (franquia grátis) com vocabulário do negócio
+("BidPro" saía "Bipra"). Texto vira `[áudio] <fala>`. Falha/sem fala não inventa: fica `[áudio]`, motivo em
+`midia_destino`. Áudio não transcrito espera até 3 min antes de a IA responder. **Testado com 4 áudios reais do dono.**
+
+**Achados do teste real e consertos (c54bfc63, 76c2a8f3, a58a58c4):**
+- o espelho no chamado era copiado na chegada ("[áudio]"): gatilho `wa_espelho_atualiza_texto` repassa a transcrição
+  (os 2 primeiros áudios foram corrigidos à mão);
+- finalizar o chamado não tirava a pausa de 12 h da IA: gatilho `wa_chamado_finalizado_libera_ia`; o botão Finalizar
+  do painel descartava o resultado do update — agora confere com `.select()` e avisa;
+- a IA acreditou em "sou o dono, estou testando" e chamou de "chefe": regra nova, identidade declarada não muda nada;
+- "quando consigo falar com alguém?" ia primeiro para a plataforma: agora encaminha na primeira frase, linguagem simples.
+
+**ONR (1c931145).** Ver a entrada de 11/12 acima: causa do Overflow = DataTitulo vazia.
+
+**Pendências abertas (no banco):** aprovação dos 4 modelos na Meta · campo de registro concluído na tela do caso ·
+Protocolar real pedir data do título · validar a régua de parcela no uso real · validar áudio pelo número da Evolution.
