@@ -42153,3 +42153,9 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
 ## 11/12 — Despedida por silêncio no WhatsApp
 
 - `hojeDespedir`/`despedirInativos` (api/whatsapp-responder.js): última fala da IA e pessoa calada há 6 h (8h-21h) ou janela de 24 h fechando em até 1 h (silêncio >= 1 h, 7h-22h) → mensagem fixa "estamos sempre disponíveis, é só chamar" e chamado `aberto/saudacao` → `finalizado`. Nunca com humano (pausa, escalada, aguardando/em atendimento), com retorno de oferta pendente, ou duas vezes para a mesma fala (`wa_conversas.despedida_em`, migração 20261212r).
+
+## 11/12 — Teste em paralelo: anúncio da palestra com destino WhatsApp
+
+- `[[PALESTRA: nome=; email=]]` (api/_wa-conta.js, chat-suporte.js): a IA inscreve na palestra pela conversa, pela porta `/api/homio-lead?campanha=lancamento`, com utm `whatsapp_anuncio`/`ctwa`/`ppa7d_whatsapp` e `utm_content` = id do anúncio (do `referral` da 1ª mensagem). Medir: `homio_leads` campanha lancamento por `utm->>utm_source` (Meta: `[Leads]...` × `whatsapp_anuncio`). A campanha espelho no Gerenciador fica com o dono/Romualdo (token só `ads_read`).
+- Conta de tráfego act_702903610061448 é pós-paga (cartão), limite R$ 5.000 com R$ 1.225,58 gastos em 11/12; dez/26 até 11/12 = R$ 1.262,50.
+- Lembrete de ativação (`/api/homio-lembrete-ativacao`): 48 enviados, 2 suprimidos, em 11/12.

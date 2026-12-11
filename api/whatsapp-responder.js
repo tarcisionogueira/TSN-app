@@ -480,7 +480,8 @@ async function atender(tel, pendentes) {
     if (rc.situacao === 'erro') {
       const [ch] = conv.chamado_id ? ((await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=atendente_id`).catch(() => [])) || []) : [];
       await avisarNoCelular([ch?.atendente_id || (await atendentePadraoWa())?.id].filter(Boolean), {
-        title: 'Conta pelo WhatsApp não foi criada', body: `${conv.nome || tel}: ${out.conta.email} — ${rc.motivo || 'erro'}. Conclua o cadastro.`,
+        title: out.conta.palestra ? 'Inscrição na palestra pelo WhatsApp falhou' : 'Conta pelo WhatsApp não foi criada',
+        body: `${conv.nome || tel}: ${out.conta.email} — ${rc.motivo || 'erro'}. Conclua ${out.conta.palestra ? 'a inscrição' : 'o cadastro'}.`,
         url: '/atendimento/#/atendimento', tag: `wa-conta-${tel}`,
       }).catch((e) => console.error('[wa-resp] push da falha de conta:', e?.message || e));
     }

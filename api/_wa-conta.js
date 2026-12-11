@@ -15,9 +15,15 @@ const BASE = process.env.APP_BASE_URL || 'https://bidprobrasil.com.br';
 
 const RE_EMAIL = /^[^\s@<>()[\]\\,;:"]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
-/** Lê o marcador [[CONTA: nome=...; email=...]] da resposta da IA. Só vale com e-mail bem formado. */
+/**
+ * Lê o marcador [[CONTA: nome=...; email=...]] da resposta da IA. Só vale com e-mail bem formado.
+ * [[PALESTRA: nome=...; email=...]] (11/12) é a inscrição na palestra pela conversa — o teste em paralelo do
+ * anúncio com destino WhatsApp: entra pela mesma porta da página (campanha `lancamento`), com a origem marcada.
+ */
 export function lerConta(texto) {
-  const m = /\[\[CONTA:([^\]]*)\]\]/i.exec(String(texto || ''));
+  const s = String(texto || '');
+  const p = /\[\[PALESTRA:([^\]]*)\]\]/i.exec(s);
+  const m = p || /\[\[CONTA:([^\]]*)\]\]/i.exec(s);
   if (!m) return null;
   const campos = {};
   for (const par of m[1].split(';')) {
@@ -27,7 +33,7 @@ export function lerConta(texto) {
   const email = String(campos.email || '').toLowerCase().slice(0, 160);
   if (!RE_EMAIL.test(email)) return null;
   const nome = String(campos.nome || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-  return { email, nome };
+  return { email, nome, ...(p ? { palestra: true } : {}) };
 }
 
 async function sb(path, opts = {}) {
@@ -45,25 +51,37 @@ async function sb(path, opts = {}) {
  */
 export async function criarContaPeloWhatsapp(tel, conta) {
   try {
-    const [conv] = (await sb(`wa_conversas?telefone=eq.${encodeURIComponent(tel)}&select=user_id,nome`)) || [];
-    if (conv?.user_id) return { situacao: 'ja_ligado', texto: null }; // já é cliente reconhecido: não cria nada
+    const [conv] = (await sb(`wa_conversas?telefone=eq.${encodeURIComponent(tel)}&select=user_id,nome,origem`)) || [];
+    // Conta: cliente reconhecido não cria nada. Palestra: inscreve mesmo assim (a porta reconhece a conta existente).
+    if (conv?.user_id && !conta.palestra) return { situacao: 'ja_ligado', texto: null };
     const segredo = process.env.HOMIO_WEBHOOK_SECRET;
     if (!segredo) return { situacao: 'erro', motivo: 'HOMIO_WEBHOOK_SECRET ausente', texto: textoFalha() };
 
-    const r = await fetch(`${BASE}/api/homio-lead?campanha=whatsapp`, {
+    const campanha = conta.palestra ? 'lancamento' : 'whatsapp';
+    const doAnuncio = conv?.origem?.source_type === 'ad';
+    const utm = conta.palestra
+      ? { utm_source: doAnuncio ? 'whatsapp_anuncio' : 'whatsapp', utm_medium: doAnuncio ? 'ctwa' : 'ia', utm_campaign: 'ppa7d_whatsapp', utm_content: conv?.origem?.source_id || null }
+      : { utm_source: 'whatsapp', utm_medium: 'ia', utm_campaign: 'conta_gratis' };
+    const r = await fetch(`${BASE}/api/homio-lead?campanha=${campanha}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-homio-secret': segredo },
-      body: JSON.stringify({ nome: conta.nome || conv?.nome || '', email: conta.email, telefone: tel,
-        utm: { utm_source: 'whatsapp', utm_medium: 'ia', utm_campaign: 'conta_gratis' } }),
+      body: JSON.stringify({ nome: conta.nome || conv?.nome || '', email: conta.email, telefone: tel, utm }),
       signal: AbortSignal.timeout(25000),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return { situacao: 'erro', motivo: `homio-lead HTTP ${r.status}: ${String(j?.error || '').slice(0, 120)}`, texto: textoFalha() };
 
     // Liga a conversa à conta (a mesma do e-mail informado), para o dossiê ir ao perfil.
-    const [lead] = (await sb(`homio_leads?email=eq.${encodeURIComponent(conta.email)}&campanha=eq.whatsapp&select=user_id&limit=1`)) || [];
-    if (lead?.user_id) await sb(`wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ user_id: lead.user_id }) });
+    const [lead] = (await sb(`homio_leads?email=eq.${encodeURIComponent(conta.email)}&campanha=eq.${campanha}&select=user_id&limit=1`)) || [];
+    if (lead?.user_id && !conv?.user_id) await sb(`wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ user_id: lead.user_id }) });
 
+    if (conta.palestra) {
+      const conta2 = j.situacao === 'ja_tinha_conta'
+        ? `Como você já tem conta no BidPro com o e-mail ${conta.email}, é só entrar por lá quando quiser.`
+        : `Também criei a sua conta gratuita no BidPro: mandei um e-mail para ${conta.email} com o link para você definir a senha. Vale ativar antes de terça, para acompanhar a palestra com a plataforma aberta.`;
+      return { situacao: j.situacao === 'ja_tinha_conta' ? 'palestra_ja_tinha_conta' : 'palestra_inscrita',
+        texto: `Pronto, sua vaga na palestra "Como ficar pronto para arrematar em 7 dias" está garantida: terça-feira, 15/12, às 20h. ${conta2} Qualquer dúvida até lá, é só me chamar aqui.` };
+    }
     if (j.situacao === 'ja_tinha_conta') {
       return { situacao: 'ja_tinha_conta', texto: `Vi aqui que o e-mail ${conta.email} já tem conta no BidPro. É só entrar em ${BASE}/login com ele. Se não lembrar a senha, use "Esqueci minha senha" na tela de entrada.` };
     }
