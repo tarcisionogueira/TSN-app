@@ -8,6 +8,10 @@ import { useAuth } from '../contexts/AuthContext';
 // régua do e-mail de oportunidades. Objetivo: direcionar o cliente o quanto antes.
 // Vazio nunca é mudo: o servidor devolve `aviso` (sem triagem / cidade não localizada / nada
 // cabe) e os critérios usados, mostrados aqui para a equipe ajustar com o cliente.
+const ETAPA_ROT = {
+  habilitacao_documentos: 'Habilitação: pedir documentos', habilitacao_enviada: 'Habilitação enviada ao leiloeiro', habilitado: 'Habilitado',
+  habilitacao_recusada: 'Habilitação recusada', lance_dado: 'Lance dado', arrematado: 'Arrematado', nao_arrematado: 'Não arrematado',
+};
 const brl = (v) => (v ? 'R$ ' + Math.round(v).toLocaleString('pt-BR') : '—');
 export default function OportunidadesPerfil({ cliente }) {
   const nav = useNavigate();
@@ -83,6 +87,26 @@ export default function OportunidadesPerfil({ cliente }) {
     } catch (e) { setErroSel(e.message); }
   }
 
+  // Fase 5 (12/12): etapa da aquisição. A nota vai ao cliente (ele lê no WhatsApp ao perguntar o andamento).
+  async function marcarEtapa(s, etapa) {
+    if (!etapa) return;
+    let valor_arrematado = null;
+    if (etapa === 'arrematado') {
+      const v = window.prompt('Valor da arrematação (R$):', s.autorizacao?.valor_maximo ? String(s.autorizacao.valor_maximo) : '');
+      if (!v) return;
+      valor_arrematado = Number(String(v).replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+    }
+    const nota = window.prompt(`Recado ao cliente sobre "${ETAPA_ROT[etapa]}" (ele lê no WhatsApp; deixe vazio se não houver)${etapa === 'habilitacao_recusada' ? ' — OBRIGATÓRIO: o motivo' : ''}:`, '');
+    if (nota === null) return;
+    setErroSel(null);
+    try {
+      const r = await apiCall('/api/oportunidades-cliente', { method: 'POST', body: JSON.stringify({ acao: 'etapa_aquisicao', cliente_id: cliente.id, id: s.id, etapa, nota, valor_arrematado }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || `Erro ${r.status}`);
+      setRecarga((n) => n + 1);
+    } catch (e) { setErroSel(e.message); }
+  }
+
   const caixa = { padding: '14px 16px', background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: 14 };
   if (erro) return <div style={{ ...caixa, color: '#b91c1c', fontSize: 13 }}>{erro}</div>;
   if (!res) return <div style={{ ...caixa, color: '#94a3b8', fontSize: 13 }}>Buscando oportunidades no perfil de {cliente.nome}...</div>;
@@ -120,7 +144,14 @@ export default function OportunidadesPerfil({ cliente }) {
                 {s.status === 'aprovada' && !s.autorizacao && <span style={{ color: '#92400e' }}> · sem autorização de lance{s.autorizacoes_revogadas ? ` (${s.autorizacoes_revogadas} revogada${s.autorizacoes_revogadas > 1 ? 's' : ''})` : ''}</span>}
                 {s.status === 'aprovada' && s.teto && <span> · teto proposto {brl(s.teto.valor)} ({s.teto.origem === 'relatorio' ? 'do relatório' : 'da equipe'}){s.teto.mostrado_wa_em ? ' · cliente viu no WhatsApp' : ''}</span>}
                 {s.status === 'aprovada' && !s.teto && s.teto_relatorio ? <span> · teto do relatório {brl(s.teto_relatorio)}</span> : null}
+                {s.etapa && <b style={{ color: '#1d4ed8' }}> · {ETAPA_ROT[s.etapa.etapa]}{s.etapa.valor_arrematado ? ` por ${brl(s.etapa.valor_arrematado)}` : ''} ({new Date(s.etapa.em).toLocaleDateString('pt-BR')})</b>}
               </span>
+              {s.status === 'aprovada' && (
+                <select value="" onChange={(e) => marcarEtapa(s, e.target.value)} aria-label="Etapa da aquisição" style={{ fontSize: 12, padding: '2px 4px', borderRadius: 6, border: '1px solid #c4b5fd' }}>
+                  <option value="">Etapa…</option>
+                  {Object.entries(ETAPA_ROT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              )}
               {s.status === 'aprovada' && !s.autorizacao && <button onClick={() => proporTeto(s)} style={{ background: 'none', border: 'none', padding: 0, color: '#6b21a8', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{s.teto ? 'Trocar teto' : 'Propor teto'}</button>}
               {['selecionada', 'aprovada'].includes(s.status) && <button onClick={() => retirar(s.id)} style={{ background: 'none', border: 'none', padding: 0, color: '#b91c1c', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retirar</button>}
             </div>

@@ -43,6 +43,7 @@ import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarG
 import { tratarBotaoOportunidade, mostrarIndicacoesWa, RE_BOTAO_OPORTUNIDADE, RE_PEDE_INDICACOES } from './_oportunidade-wa.js';
 import { pedirRelatorioWa, RE_PEDE_RELATORIO } from './_relatorio-wa.js';
 import { mostrarTetoWa, tratarBotaoTeto, RE_PEDE_TETO, RE_BOTAO_TETO } from './_teto-wa.js';
+import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
@@ -376,6 +377,15 @@ async function atender(tel, pendentes) {
       const tratou = await mostrarTetoWa({ perfil, tel, msgs: pendentes.filter((m) => meus.includes(m.id)), enviarTexto: (t) => enviarERegistrar(tel, t, canal) });
       if (tratou) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'teto_mostrado'; }
     } catch (e) { console.warn('[wa-resp] teto não mostrado, segue com a IA:', e?.message || e); }
+  }
+
+  // ANDAMENTO DA AQUISIÇÃO (12/12, fase 5): habilitação, lance, arrematação e registro, quando o cliente pergunta.
+  // Sem aquisição em curso devolve false e a IA responde (ela ainda tem o contexto de arremate/cartório).
+  if (perfil && pendentes.some((m) => meus.includes(m.id) && RE_PEDE_ANDAMENTO.test(String(m.texto || '')))) {
+    try {
+      const tratou = await mostrarAndamentoWa({ perfil, msgs: pendentes.filter((m) => meus.includes(m.id)), enviarTexto: (t) => enviarERegistrar(tel, t, canal) });
+      if (tratou) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'andamento_mostrado'; }
+    } catch (e) { console.warn('[wa-resp] andamento não mostrado, segue com a IA:', e?.message || e); }
   }
 
   // INDICAÇÕES A PEDIDO (12/12, fase 1): o cliente pergunta pelos imóveis que a equipe separou → cada um com Aprovar/Recusar.

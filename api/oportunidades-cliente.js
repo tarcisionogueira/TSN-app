@@ -177,6 +177,36 @@ async function proporTeto(body, user) {
   return json({ ok: true, aviso_cliente: aviso.ok ? 'enviado' : `não saiu: ${aviso.error}` });
 }
 
+// ETAPA DA AQUISIÇÃO (12/12, fase 5): habilitação → lance → arrematado/não. A NOTA vai ao cliente (ele lê no WhatsApp ao
+// perguntar o andamento). `habilitacao_documentos` faz o documento que ele mandar na conversa cair na pasta pessoal dele.
+const ETAPAS_AQUISICAO = ['habilitacao_documentos', 'habilitacao_enviada', 'habilitado', 'habilitacao_recusada', 'lance_dado', 'arrematado', 'nao_arrematado'];
+async function etapaAquisicao(body, user) {
+  if (!RE_UUID.test(String(body.id || ''))) return json({ error: 'id inválido' }, 400);
+  if (!ETAPAS_AQUISICAO.includes(body.etapa)) return json({ error: 'Etapa inválida.' }, 400);
+  const nota = String(body.nota || '').trim().slice(0, 300) || null;
+  let valor = null;
+  if (body.etapa === 'arrematado') {
+    valor = Math.round(Number(body.valor_arrematado) * 100) / 100;
+    if (!Number.isFinite(valor) || valor <= 0) return json({ error: 'Informe o valor da arrematação.' }, 400);
+  }
+  if (body.etapa === 'habilitacao_recusada' && !nota) return json({ error: 'Diga ao cliente o motivo da recusa.' }, 400);
+  const [atual] = await sbGet(`oportunidades_selecionadas?id=eq.${body.id}&cliente_id=eq.${body.cliente_id}&select=id,status,etapa_historico,etapa_aquisicao,etapa_em,etapa_nota,retrato&limit=1`);
+  if (!atual || atual.status !== 'aprovada') return json({ error: 'A etapa só pode ser marcada em oportunidade aprovada pelo cliente.' }, 409);
+  const agora = new Date().toISOString();
+  const historico = [...(Array.isArray(atual.etapa_historico) ? atual.etapa_historico : []),
+    ...(atual.etapa_aquisicao ? [{ etapa: atual.etapa_aquisicao, em: atual.etapa_em, nota: atual.etapa_nota }] : [])].slice(-30);
+  // Filtro pela etapa lida: dois cliques concorrentes não apagam o histórico um do outro.
+  const filtroEtapa = atual.etapa_aquisicao ? `etapa_aquisicao=eq.${atual.etapa_aquisicao}` : 'etapa_aquisicao=is.null';
+  const r = await sb(`oportunidades_selecionadas?id=eq.${atual.id}&status=eq.aprovada&${filtroEtapa}&select=id`, { method: 'PATCH', prefer: 'return=representation', body: {
+    etapa_aquisicao: body.etapa, etapa_em: agora, etapa_por: user.id, etapa_nota: nota, etapa_historico: historico, ...(valor ? { valor_arrematado: valor } : {}),
+  } });
+  if (!r.ok) throw new Error(`etapa HTTP ${r.status}`);
+  if (!(await r.json()).length) return json({ error: 'A etapa mudou enquanto você editava. Atualize a tela.' }, 409);
+  const titulo = atual.retrato?.lote?.titulo || atual.retrato?.lote?.tipo || body.id;
+  await logAtividade(body.cliente_id, 'aquisicao_etapa', `Etapa da aquisição: ${body.etapa}${valor ? ` (${valor})` : ''}: ${String(titulo).slice(0, 140)}`, { oportunidade_id: atual.id, etapa: body.etapa, nota, valor }, user.id);
+  return json({ ok: true });
+}
+
 // POST { cliente_id, imovel_id, titulo } — a equipe ABRIU um lote da lista: entra na linha do
 // tempo do cliente (Cliente 360), para se saber o que já foi olhado/oferecido a ele.
 export async function POST(req) {
@@ -188,6 +218,7 @@ export async function POST(req) {
     if (body.acao === 'selecionar') return await selecionar(body, a.user);
     if (body.acao === 'retirar') return await retirar(body, a.user);
     if (body.acao === 'propor_teto') return await proporTeto(body, a.user);
+    if (body.acao === 'etapa_aquisicao') return await etapaAquisicao(body, a.user);
     if (!RE_UUID.test(String(body.imovel_id || ''))) return json({ error: 'imovel_id inválido' }, 400);
     await logAtividade(body.cliente_id, 'equipe_abriu_oportunidade',
       `Equipe abriu oportunidade: ${String(body.titulo || body.imovel_id).slice(0, 140)}`,

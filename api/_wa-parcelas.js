@@ -22,6 +22,9 @@ import { normalizarTelefoneBR } from './_telefone.js';
 import { assinarDocumento } from './_storage.js';
 import { graph, preencher } from './_wa-modelo-meta.js';
 import { MODELOS } from './_wa-modelos.js';
+import { habilitacaoAberta } from './_aquisicao-wa.js';
+import { avisarNoCelular } from './_push-equipe.js';
+import { enviarTextoWhatsapp } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -95,6 +98,32 @@ export function guiaAprovada(arr, idx) {
 }
 
 /** Arremates conduzidos pela BidPro (de um cliente ou de todos), com caso, perfil e modalidade. */
+/**
+ * Documento da habilitação (fase 5): vai para a pasta PESSOAL do cliente (usuario_docs, pessoais/<id>/…, o mesmo formato
+ * do api/doc-pessoal.js e da checagem de KYC) como `pessoal_outro`; a equipe classifica (RG, certidão…) no perfil dele.
+ */
+async function arquivarDocHabilitacao({ m, userId, hab, bytes, mime, ext, marcar }) {
+  const nome = `${Date.now()}_whatsapp_${String(m.wamid).replace(/[^A-Za-z0-9]+/g, '').slice(-24)}.${ext}`;
+  const path = `pessoais/${userId}/${nome}`;
+  const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, {
+    method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': mime, 'x-upsert': 'true' }, body: bytes,
+  });
+  if (!up.ok) throw new Error(`storage HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
+  const [doc] = await gravar('POST', 'usuario_docs', {
+    user_id: userId, tipo: 'pessoal_outro', nome: String(m.midia.nome || nome).slice(0, 200), url: path,
+    tamanho_kb: Math.ceil(bytes.length / 1024), descricao: 'Recebido pelo WhatsApp para a habilitação no leiloeiro — classificar',
+  }, 'return=representation');
+  if (!doc?.id) throw new Error('usuario_docs não devolveu a linha');
+  await marcar(`usuario_docs:${doc.id}`);
+  const titulo = imovelCurto(hab.retrato?.lote || {});
+  await enviarTextoWhatsapp(m.telefone, `Recebi o documento para a sua habilitação em ${titulo}. A equipe confere e avisa se faltar algo.`)
+    .catch((e) => console.warn('[wa-parcelas] confirmação do documento não saiu:', e?.message || e));
+  await avisarNoCelular([hab.etapa_por, hab.selecionada_por].filter(Boolean), {
+    title: 'Documento de habilitação pelo WhatsApp', body: `Chegou um documento para a habilitação em ${titulo}. Classifique no perfil do cliente.`,
+    url: `${BASE}/#/assessorados/${userId}/oportunidades`, tag: 'oportunidade',
+  }).catch((e) => console.warn('[wa-parcelas] push do documento não saiu:', e?.message || e));
+}
+
 export async function arrematesAtendidos({ userId } = {}) {
   const arrs = await ler(`arrematados?parcelamento->>forma=eq.parcelado${userId ? `&user_id=eq.${userId}` : ''}`
     + '&select=id,user_id,titulo,cidade,estado,imovel_id,valor_arrematacao,data_arrematacao,imovel,parcelamento');
@@ -285,11 +314,13 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 5 } = {}) {
       const userId = await resolverUsuario(m.telefone);
       // Cartório com cobrança aberta vem primeiro (11/12): foi a mensagem dele que pediu o comprovante.
       let servico = userId ? await servicoCartorioDoCliente(userId, true) : null;
-      const itens = !servico && userId ? await arrematesAtendidos({ userId }) : [];
-      if (!servico && !itens.length && userId) servico = await servicoCartorioDoCliente(userId, false);
-      if (!servico && !itens.length) { res.fora++; await marcar('sem arremate acompanhado nem serviço de cartório'); continue; }
+      // Habilitação no leiloeiro pedindo documento (12/12, fase 5): vem antes do arremate — a equipe pediu ESTE envio.
+      const hab = !servico && userId ? await habilitacaoAberta(userId) : null;
+      const itens = !servico && !hab && userId ? await arrematesAtendidos({ userId }) : [];
+      if (!servico && !hab && !itens.length && userId) servico = await servicoCartorioDoCliente(userId, false);
+      if (!servico && !hab && !itens.length) { res.fora++; await marcar('sem arremate acompanhado nem serviço de cartório'); continue; }
       // Mais de um arremate: o de parcela mais próxima. O cron de documentos confere valor e data antes de ligar.
-      const alvo = servico ? { arr: { imovel_id: servico.imovel_id, user_id: userId } }
+      const alvo = hab ? null : servico ? { arr: { imovel_id: servico.imovel_id, user_id: userId } }
         : itens.map((it) => ({ it, p: proximaParcela(it.arr) })).filter((x) => x.p)
           .sort((a, b) => String(a.p.pagar_ate || a.p.venc).localeCompare(String(b.p.pagar_ate || b.p.venc)))[0]?.it || itens[0];
       const info = await graph(String(m.midia.id));
@@ -300,6 +331,7 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 5 } = {}) {
       if (bytes.length > 15 * 1024 * 1024) { res.fora++; await marcar('arquivo maior que 15 MB'); continue; }
       const mime = m.midia.mime || info.mime_type || r.headers.get('content-type') || 'application/octet-stream';
       const ext = /pdf/.test(mime) ? 'pdf' : /png/.test(mime) ? 'png' : /jpe?g/.test(mime) ? 'jpg' : /webp/.test(mime) ? 'webp' : 'bin';
+      if (hab) { await arquivarDocHabilitacao({ m, userId, hab, bytes, mime, ext, marcar }); res.arquivadas++; continue; }
       const path = `whatsapp/${alvo.arr.imovel_id}/${String(m.wamid).replace(/[^\w-]+/g, '_').slice(-60)}.${ext}`;
       const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, {
         method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': mime, 'x-upsert': 'true' }, body: bytes,

@@ -83,5 +83,7 @@ export function visaoDaOportunidade(linha, loteVivo, autorizacoes = []) {
     // Fase 4 (12/12): teto proposto pela equipe, para o cliente autorizar (app ou botão do WhatsApp).
     teto: linha.teto_proposto ? { valor: Number(linha.teto_proposto), origem: linha.teto_origem, observacao: linha.teto_observacao || null,
       proposto_em: linha.teto_proposto_em, mostrado_wa_em: linha.teto_wa_em || null } : null,
+    // Fase 5 (12/12): etapa da aquisição (habilitação → lance → arrematação).
+    etapa: linha.etapa_aquisicao ? { etapa: linha.etapa_aquisicao, em: linha.etapa_em, nota: linha.etapa_nota || null, valor_arrematado: Number(linha.valor_arrematado) || null } : null,
   };
 }

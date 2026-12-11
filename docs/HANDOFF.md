@@ -42060,4 +42060,13 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
   mensagem citada (`teto_wa_wamid` → `teto_wa_valor`) e vale uma vez; proposta nova invalida o botão antigo. Grava em
   `autorizacoes_lance` com `canal='whatsapp'`, e-mail à equipe e push ao analista. Revogar continua só pelo app.
   Migração `20261212e_teto_pelo_whatsapp.sql` (aplicada).
-- Próxima fase (#620): habilitação/arremate/registro.
+- **Fase 5, aquisição (habilitação → lance → arremate → registro):** na oportunidade aprovada a equipe escolhe a
+  ETAPA no seletor da tela de oportunidades (`acao=etapa_aquisicao`; histórico em `etapa_historico`, PATCH filtrado pela
+  etapa lida). A NOTA da etapa é lida pelo CLIENTE. Arrematado exige o valor; recusa exige o motivo. No WhatsApp o
+  cliente pergunta ("como está a habilitação?", "ganhamos?", "e o registro do imóvel?") e `mostrarAndamentoWa`
+  (`api/_aquisicao-wa.js`) responde com a etapa de cada imóvel, os documentos que faltam (usuario_docs pessoal_*) e o
+  registro (casos.registro_em + cartorio_servicos tipo registro). Sem aquisição, a IA responde. Na etapa
+  `habilitacao_documentos`, foto/PDF que ele manda na conversa vira `usuario_docs` pessoal_outro em
+  `pessoais/<cliente>/…` (o formato que a checagem de KYC aceita), com confirmação a ele e push ao analista: a equipe
+  classifica. Migração `20261212f_aquisicao_pelo_whatsapp.sql` (aplicada). Nada dispara sozinho para o cliente.
+- O plano #620 está completo (fases 1 a 5). Teste pelo número de teste antes de ligar `WA_BOT_ATIVO`.
