@@ -129,7 +129,8 @@ export function textoEventosParaIa({ eventos = [], lancamentos = [] } = {}, agor
     if (fecha && fecha <= agora) continue;
     if (!fecha && data && data <= agora) continue;
     const quando = data && !Number.isNaN(data.getTime()) ? `${quandoBr(data)} (horário de Brasília)` : l.quando ? String(l.quando).slice(0, 80) : '';
-    const link = /^https:\/\/(www\.)?bidprobrasil\.com\.br\//.test(l.link || '') ? ` Link: ${l.link}` : '';
+    // 11/12: a LP das palestras (lucreantesdearrematar.com.br) é nossa e é o destino do lançamento.
+    const link = /^https:\/\/(www\.)?(bidprobrasil|lucreantesdearrematar)\.com\.br\//.test(l.link || '') ? ` Link: ${l.link}` : '';
     linhas.push(`- LANÇAMENTO "${String(l.titulo).slice(0, 140)}"${quando ? ` — ${quando}` : ''}.${l.oferta ? ` ${String(l.oferta).slice(0, 200)}.` : ''}${fecha ? ` Condição válida até ${quandoBr(fecha)}.` : ''}${link}`);
   }
   return linhas.join('\n');

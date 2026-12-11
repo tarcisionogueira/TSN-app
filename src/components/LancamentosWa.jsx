@@ -11,7 +11,8 @@ const vazio = () => ({ titulo: '', data: '', oferta: '', fecha_em: '', link: '',
 // datetime-local (sem fuso) ⇄ ISO. O navegador do dono está em Brasília: o valor digitado é hora local.
 const paraCampo = (iso) => { if (!iso) return ''; const d = new Date(iso); if (Number.isNaN(d.getTime())) return ''; const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 const paraIso = (v) => (v ? new Date(v).toISOString() : '');
-const LINK_OK = /^https:\/\/(www\.)?bidprobrasil\.com\.br\//;
+// 11/12: a LP das palestras (lucreantesdearrematar.com.br) também é nossa — a IA deixa passar os dois.
+const LINK_OK = /^https:\/\/(www\.)?(bidprobrasil|lucreantesdearrematar)\.com\.br\//;
 
 export default function LancamentosWa() {
   const [lista, setLista] = useState(null);
@@ -36,7 +37,7 @@ export default function LancamentosWa() {
   async function salvar(nova = lista) {
     const limpa = nova.filter((l) => String(l.titulo || '').trim()).map((l) => ({ ...l, titulo: l.titulo.trim() }));
     const linkRuim = limpa.find((l) => l.link && !LINK_OK.test(l.link));
-    if (linkRuim) { setErro(`O link de "${linkRuim.titulo}" precisa ser do bidprobrasil.com.br — a IA apaga link de outro domínio da resposta.`); return; }
+    if (linkRuim) { setErro(`O link de "${linkRuim.titulo}" precisa ser do bidprobrasil.com.br ou do lucreantesdearrematar.com.br — a IA apaga link de outro domínio da resposta.`); return; }
     setSalvando(true); setErro('');
     const { data, error } = await supabase.from('app_config')
       .upsert({ key: 'wa_lancamentos', value: JSON.stringify(limpa) }, { onConflict: 'key' }).select('key');

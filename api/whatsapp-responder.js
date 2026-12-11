@@ -115,10 +115,14 @@ async function catalogoWa() {
   return _catalogo.texto;
 }
 
+// Domínios NOSSOS que podem sair pelo WhatsApp (11/12: + a LP das palestras/lançamentos, lucreantesdearrematar.com.br).
+// Qualquer outro link vira "[link removido]" — a IA não entrega link de terceiro nem sob prompt injection.
+export const RE_DOMINIO_NOSSO = /^https?:\/\/(?:www\.)?(?:bidprobrasil|lucreantesdearrematar)\.com\.br(?:[/?#]|$)/i;
+
 export function limparSaidaWa(texto) {
   return String(texto || '')
     .replace(/\[\[[A-Z]+:?[^\]]*\]?\]?/g, '')
-    .replace(/https?:\/\/[^\s)]+/gi, (u) => (/^https?:\/\/(?:www\.)?bidprobrasil\.com\.br(?:[/?#]|$)/i.test(u) ? u : '[link removido]'))
+    .replace(/https?:\/\/[^\s)]+/gi, (u) => (RE_DOMINIO_NOSSO.test(u) ? u : '[link removido]'))
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -256,7 +260,7 @@ async function montarContexto(tel, conv, pendentes = []) {
 // ESTÁGIO DA CONVERSA (10/12, dono: "procurar saber mais da pessoa… conversa amigável e direcional, sem bate-pronto").
 // O código decide quando a IA pode recomendar: só depois de conhecer o OBJETIVO e o CAMINHO (aprender × arrematar)
 // e de pelo menos 3 falas da pessoa — ou antes, se ela PEDIR preço/como comprar. Prompt sozinho não segurou.
-const RE_PEDIU_OFERTA = /\b(pre[cç]o|quanto (custa|é|fica|sai)|valor (do|da|de)|como (fa[cç]o pra |eu )?(compr|assin|contrat|pag)|quero (assinar|comprar|contratar|fechar)|manda o link|tem (plano|curso)|planos?\b|assessoria|curso)/i;
+const RE_PEDIU_OFERTA = /\b(pre[cç]o|quanto (custa|é|fica|sai)|valor (do|da|de)|como (fa[cç]o pra |eu )?(compr|assin|contrat|pag)|quero (assinar|comprar|contratar|fechar)|manda o link|tem (plano|curso)|planos?\b|assessoria|curso|palestra|inscri[cç][aã]o|inscrever|me inscrev|garantir (a |minha )?vaga|aula ao vivo)/i;
 export function pediuOferta(textos = []) { return textos.some((t) => RE_PEDIU_OFERTA.test(String(t || ''))); }
 export function estagioConversa({ perfil = {}, falasPessoa = 0, pediu = false } = {}) {
   const ia = perfil.perfil_ia || {};
