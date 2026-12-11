@@ -260,7 +260,11 @@ export default function Atendimento() {
 
   async function finalizarChamado() {
     if (!chamadoAtivo || !window.confirm(`Finalizar o chamado "${chamadoAtivo.titulo}"?`)) return;
-    await supabase.from('chamados').update({ status: 'finalizado', atualizado_em: new Date().toISOString() }).eq('id', chamadoAtivo.id);
+    // 11/12: o resultado era descartado — no teste do dono o chamado seguiu "aguardando atendente" e a IA calada,
+    // com a tela dizendo "finalizado". Só .select() prova que a linha mudou (RLS que não alcança não dá erro).
+    const { data, error } = await supabase.from('chamados').update({ status: 'finalizado', atualizado_em: new Date().toISOString() })
+      .eq('id', chamadoAtivo.id).select('id,status');
+    if (error || !data?.length) { alert(`Não consegui finalizar o chamado${error ? `: ${error.message}` : ' (sem permissão sobre ele)'}.`); return; }
     setChamadoAtivo(p => ({ ...p, status: 'finalizado' }));
   }
 
