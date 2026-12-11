@@ -203,6 +203,38 @@ export const MODELOS = [
     name: 'lembrete_leilao', category: 'UTILITY',
     components: [corpo('Oi, {{1}}! O leilão do lote que você acompanha é {{2}}. Confira os documentos antes do lance: {{3}}\n\nQualquer dúvida, é só responder aqui.', ['Maria', 'amanhã às 10h', 'https://www.bidprobrasil.com.br'])],
   },
+  // ── Arremate parcelado acompanhado pela BidPro (10/12, dono) — api/_wa-parcelas.js ─────────────
+  {
+    name: 'parcela_guia_disponivel', category: 'UTILITY', rotulos: ['Nome', 'Parcela', 'Imóvel', 'Valor', 'Pagar até'],
+    components: [
+      corpo('Oi, {{1}}! A guia da {{2}} do seu arremate ({{3}}) já está disponível, no valor de {{4}}.\n\nRecomendamos pagar até {{5}}, pelo menos um dia antes do vencimento. Toque em "Receber a guia" que eu envio o PDF aqui. Depois de pagar, mande o comprovante nesta conversa.',
+        ['Maria', 'Parcela 3/16', 'Apartamento em Salvador/BA', 'R$ 2.823,74', '20/12/2026']),
+      respostas('Receber a guia', 'Já paguei'),
+    ],
+  },
+  {
+    name: 'parcela_lembrete_pagamento', category: 'UTILITY', rotulos: ['Nome', 'Parcela', 'Imóvel', 'Pagar até', 'Vencimento'],
+    components: [
+      corpo('Oi, {{1}}! Lembrete da {{2}} do seu arremate ({{3}}): o recomendado é pagar até {{4}}, um dia antes do vencimento em {{5}}.\n\nSe já pagou, mande o comprovante aqui nesta conversa para registrarmos a parcela.',
+        ['Maria', 'Parcela 3/16', 'Apartamento em Salvador/BA', '20/12/2026', '21/12/2026']),
+      respostas('Receber a guia', 'Já paguei'),
+    ],
+  },
+  {
+    name: 'parcela_comprovante_pendente', category: 'UTILITY', rotulos: ['Nome', 'Parcela', 'Imóvel', 'Vencimento'],
+    components: [
+      corpo('Oi, {{1}}! Ainda não recebemos o comprovante da {{2}} do seu arremate ({{3}}), que venceu em {{4}}.\n\nSe já pagou, mande o comprovante aqui. Se aconteceu algum problema, responda esta mensagem que a nossa equipe ajuda.',
+        ['Maria', 'Parcela 3/16', 'Apartamento em Salvador/BA', '21/12/2026']),
+      respostas('Já paguei', 'Preciso de ajuda'),
+    ],
+  },
+  {
+    name: 'arremate_documentos', category: 'UTILITY', rotulos: ['Nome', 'Imóvel', 'Link'],
+    components: [
+      corpo('Oi, {{1}}! Os documentos do seu arremate ({{2}}) estão organizados no BidPro: guias, comprovantes e o cronograma das parcelas. Acesse por aqui: {{3}}\n\nQualquer dúvida, é só responder esta mensagem.',
+        ['Maria', 'Apartamento em Salvador/BA', 'https://www.bidprobrasil.com.br/#/arrematados']),
+    ],
+  },
 ];
 
 /** Cria na WABA os modelos que ainda não existem; devolve o desfecho de cada um. */

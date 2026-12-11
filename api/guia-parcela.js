@@ -251,12 +251,19 @@ export default async function handler(req, res) {
           resend_email_id: envio.id || null, lido: true, enviado_por: user.id, resposta_token: tokenResposta, caso_id: caso.id }) }).catch((e) => ({ ok: false, status: e?.message }));
       if (!ins.ok) console.error(`[guia-parcela] guia enviada mas NÃO registrada em email_caixa (caso ${caso.id}): ${ins.status} — o comprovante respondido não vai se ligar ao caso`);
     }
-    const carimbo = { aguardando_aprovacao: false, aprovado_por: user.id, enviada_em: new Date().toISOString(), enviada_para: destino, pagar_ate_enviado: pagarAte };
+    // WhatsApp (10/12, dono): arremate judicial parcelado ainda conosco recebe a oferta da guia no WhatsApp
+    // (botão "Receber a guia" manda o PDF na conversa). Falha aqui não desfaz o e-mail que já saiu.
+    let whatsapp;
+    try {
+      const { oferecerGuiaWa } = await import('./_wa-parcelas.js');
+      whatsapp = await oferecerGuiaWa({ userId: arr.user_id, arrId: arr.id, parcela, valor, pagarAte });
+    } catch (e) { whatsapp = { enviado: false, motivo: String(e?.message || e).slice(0, 160) }; console.warn('[guia-parcela] WhatsApp da guia:', whatsapp.motivo); }
+    const carimbo = { aguardando_aprovacao: false, aprovado_por: user.id, enviada_em: new Date().toISOString(), enviada_para: destino, pagar_ate_enviado: pagarAte, whatsapp_em: whatsapp?.enviado ? new Date().toISOString() : null };
     guias[idx] = { ...g, ...carimbo };
     try {
       // Pelo servidor não há token de usuário: grava pela função atômica (só service_role), só a chave da parcela.
       const parcelamento = cron ? await registrarServidor(arr.id, idx, carimbo) : await gravar(token, arr.id, { ...arr.parcelamento, guias });
-      res.status(200).json({ ok: true, enviada_para: destino, copia_advogado: advogado, parcelamento });
+      res.status(200).json({ ok: true, enviada_para: destino, copia_advogado: advogado, whatsapp, parcelamento });
     } catch (e) {
       console.error('[guia-parcela] carimbo de envio:', e.message);
       res.status(200).json({ ok: true, enviada_para: destino, aviso: `E-mail enviado, mas não gravei o registro do envio: ${e.message}` });

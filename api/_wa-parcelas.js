@@ -1,0 +1,289 @@
+/**
+ * WHATSAPP DO ARREMATE PARCELADO (10/12, dono).
+ * ═══════════════════════════════════════════════════════════════════════════════════════
+ * Para o assessorado com arremate JUDICIAL PARCELADO que ainda está CONOSCO, o WhatsApp:
+ *   1. oferece a guia da parcela quando o dono aprova o envio (modelo `parcela_guia_disponivel`,
+ *      botão "Receber a guia" → o PDF vai na própria conversa);
+ *   2. lembra o pagamento e cobra o comprovante até o vencimento (`parcela_lembrete_pagamento`,
+ *      `parcela_comprovante_pendente`), sempre recomendando pagar no mínimo 1 dia antes. O vencimento
+ *      é a cada 30 dias do leilão e a data recomendada (`pagar_ate`) é a do cronograma
+ *      (src/utils/parcelamentoArremate.js) — a MESMA regra da tela e do e-mail;
+ *   3. dá acesso aos documentos do arremate (link do app, e a IA sabe o que já existe);
+ *   4. arquiva o comprovante que a pessoa manda na conversa como `comprovante_parcela` do arremate —
+ *      o parcelas-documentos-cron lê, liga à parcela e avisa o dono.
+ *
+ * "Conosco" = ainda SEM posse E registro concluídos (casos.posse_em e casos.registro_em). Depois dos dois,
+ * a guia passa a ser do cliente (a menos que ele contrate acompanhamento — ainda não existe).
+ *
+ * Envio ativo segue o MESMO interruptor da IA: WA_BOT_ATIVO=1, ou só os números de WA_BOT_TESTE.
+ */
+import { cronograma, proximaPendente } from '../src/utils/parcelamentoArremate.js';
+import { normalizarTelefoneBR } from './_telefone.js';
+import { assinarDocumento } from './_storage.js';
+import { graph, preencher } from './_wa-modelo-meta.js';
+import { MODELOS } from './_wa-modelos.js';
+
+const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const SVC = process.env.SUPABASE_SERVICE_KEY;
+const BASE = process.env.APP_BASE_URL || 'https://bidprobrasil.com.br';
+export const LINK_DOCUMENTOS = `${BASE}/#/arrematados`;
+
+export const MODELO_GUIA = 'parcela_guia_disponivel';
+export const MODELO_LEMBRETE = 'parcela_lembrete_pagamento';
+export const MODELO_COMPROVANTE = 'parcela_comprovante_pendente';
+export const MODELO_DOCUMENTOS = 'arremate_documentos';
+
+const hdr = () => ({ apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' });
+async function ler(path) {
+  const r = await fetch(`${SB}/rest/v1/${path}`, { headers: hdr(), signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`${path.split('?')[0]} HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 120)}`);
+  return r.json();
+}
+async function gravar(method, path, body, prefer = 'return=minimal') {
+  const r = await fetch(`${SB}/rest/v1/${path}`, { method, headers: { ...hdr(), Prefer: prefer }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`${method} ${path.split('?')[0]} HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 120)}`);
+  return prefer.includes('representation') ? r.json() : null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const hojeBrasilia = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+export const dataBR = (s) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '—');
+export const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 });
+
+/** Arremate que a BidPro ainda conduz: judicial, parcelado, com caso aberto e sem posse+registro. */
+export function comBidPro({ arr, caso, modalidade }) {
+  if (arr?.parcelamento?.forma !== 'parcelado') return false;
+  const mod = String(modalidade || arr?.imovel?.modalidade || caso?.tipo_leilao || '').trim().toLowerCase();
+  if (mod !== 'judicial') return false;
+  if (!caso || caso.concluido_em) return false;
+  return !(caso.posse_em && caso.registro_em);
+}
+
+/** Telefone do perfil no formato do WhatsApp (55 + DDD + número) ou null. */
+export function telefoneWa(t) {
+  const d = normalizarTelefoneBR(t);
+  return d.length === 10 || d.length === 11 ? `55${d}` : null;
+}
+
+/** Mesmo interruptor da IA: ligado para todos, ou só para os números de teste. */
+export function podeEnviarPara(tel, env = process.env) {
+  if (env.WA_BOT_ATIVO === '1') return true;
+  const teste = String(env.WA_BOT_TESTE || '').split(',').map((t) => t.replace(/\D/g, '')).filter((t) => t.length >= 10);
+  const d = String(tel || '').replace(/\D/g, '');
+  const sem9 = (x) => (x.length === 13 ? x.slice(0, 4) + x.slice(5) : x); // 55 DD 9XXXXXXXX ↔ 55 DD XXXXXXXX
+  return teste.some((t) => t === d || sem9(t) === sem9(d));
+}
+
+/** "Apartamento em Feira de Santana/BA" — curto o bastante para caber no modelo. */
+export function imovelCurto(arr) {
+  const t = String(arr?.titulo || '').replace(/\s+/g, ' ').trim();
+  const lugar = [arr?.cidade, arr?.estado].filter(Boolean).join('/');
+  const base = t || (lugar ? `imóvel em ${lugar}` : 'imóvel arrematado');
+  return base.length > 60 ? `${base.slice(0, 57).trim()}…` : base;
+}
+
+/** Próxima parcela em aberto (com data recomendada de pagamento) — null se ilegível ou quitado. */
+export function proximaParcela(arr, hoje = hojeBrasilia()) {
+  try { return proximaPendente(cronograma(arr.parcelamento, { valor: arr.valor_arrematacao, dataArrematacao: arr.data_arrematacao }), hoje); }
+  catch (e) { console.warn(`[wa-parcelas] cronograma ilegível ${arr?.id}:`, e?.message || e); return null; }
+}
+
+/** Guia da parcela que o DONO já aprovou e enviou (regra de 15/10: nada sai sem a aprovação). */
+export function guiaAprovada(arr, idx) {
+  const g = arr?.parcelamento?.guias?.[idx];
+  return g && g.enviada_em && !g.aguardando_aprovacao && (g.storage_path || g.anexo_id) ? g : null;
+}
+
+/** Arremates conduzidos pela BidPro (de um cliente ou de todos), com caso, perfil e modalidade. */
+export async function arrematesAtendidos({ userId } = {}) {
+  const arrs = await ler(`arrematados?parcelamento->>forma=eq.parcelado${userId ? `&user_id=eq.${userId}` : ''}`
+    + '&select=id,user_id,titulo,cidade,estado,imovel_id,valor_arrematacao,data_arrematacao,imovel,parcelamento');
+  if (!arrs.length) return [];
+  const users = [...new Set(arrs.map((a) => a.user_id).filter((u) => UUID.test(String(u))))];
+  const imvIds = [...new Set(arrs.map((a) => a.imovel_id).filter((x) => UUID.test(String(x || ''))))];
+  const [casos, perfis, imvs] = await Promise.all([
+    users.length ? ler(`casos?cliente_id=in.(${users.join(',')})&select=id,cliente_id,imovel_id,tipo_leilao,posse_em,registro_em,concluido_em&order=created_at.desc`) : [],
+    users.length ? ler(`perfis?id=in.(${users.join(',')})&select=id,nome,telefone,role`) : [],
+    imvIds.length ? ler(`imoveis_leilao?id=in.(${imvIds.join(',')})&select=id,modalidade,numero_processo`) : [],
+  ]);
+  const out = [];
+  for (const arr of arrs) {
+    const caso = casos.find((c) => c.cliente_id === arr.user_id && String(c.imovel_id) === String(arr.imovel_id)) || null;
+    const imv = imvs.find((i) => String(i.id) === String(arr.imovel_id)) || null;
+    const item = { arr, caso, perfil: perfis.find((p) => p.id === arr.user_id) || null, modalidade: imv?.modalidade || null, processo: imv?.numero_processo || arr.imovel?.numero_processo || null };
+    if (comBidPro(item)) out.push(item);
+  }
+  return out;
+}
+
+/** Bloco de contexto para a IA da conversa: o que ela pode dizer e oferecer sobre o arremate. */
+export function textoArremateParaIa(itens, hoje = hojeBrasilia()) {
+  if (!itens?.length) return '';
+  const linhas = itens.map(({ arr, processo }) => {
+    const p = proximaParcela(arr, hoje);
+    const g = p ? guiaAprovada(arr, p.idx) : null;
+    const parc = !p ? 'parcelas quitadas ou cronograma indisponível'
+      : `próxima: ${p.rotulo}, ${brl(p.valor)} (valor nominal), recomendado pagar até ${dataBR(p.pagar_ate || p.venc)}, vencimento ${dataBR(p.venc)}`
+        + (p.dias_venc < 0 ? ` — EM ATRASO há ${-p.dias_venc} dia(s)` : '')
+        + (g ? ` · guia JÁ disponível (enviada por e-mail em ${dataBR(g.enviada_em)}) — se a pessoa pedir, responda que vai mandar e inclua [[GUIA]]`
+          : ' · guia ainda NÃO disponível (a equipe envia assim que for emitida no processo; nunca invente valor, código ou PIX)');
+    return `- ${imovelCurto(arr)}${processo ? ` · processo ${processo}` : ''}: ${parc}`;
+  });
+  return '\n\n## ARREMATE ACOMPANHADO PELA BIDPRO (esta pessoa já é cliente assessorado — NÃO ofereça produto)\n'
+    + `${linhas.join('\n')}\n`
+    + 'Regras: a parcela vence a cada 30 dias da data do leilão; recomende SEMPRE pagar no mínimo 1 dia antes do vencimento '
+    + '(atraso gera multa de 10% sobre a parcela e as vincendas, art. 895 do CPC). Peça o COMPROVANTE de pagamento aqui mesmo: '
+    + 'foto ou PDF que a pessoa mandar nesta conversa é registrado sozinho na parcela — confirme o recebimento. '
+    + `Documentos do arremate (guias, comprovantes, cronograma, auto de arrematação) ficam no app: ${LINK_DOCUMENTOS}. `
+    + 'Dúvida jurídica, de posse ou registro: escale com [[ESCALAR]].';
+}
+
+const corpoDoModelo = (nome) => MODELOS.find((m) => m.name === nome)?.components?.find((c) => c.type === 'BODY')?.text || '';
+
+/** Garante a conversa ligada ao cliente (a resposta dele cai no perfil certo). */
+async function ligarConversa(tel, userId, nome) {
+  await gravar('POST', 'wa_conversas?on_conflict=telefone', { telefone: tel, user_id: userId, ...(nome ? { nome } : {}), canal: 'oficial' }, 'resolution=merge-duplicates,return=minimal')
+    .catch((e) => console.warn('[wa-parcelas] conversa não ligada ao cliente:', e?.message || e));
+}
+
+async function registrarEnviada(tel, wamid, texto, tipo = 'template') {
+  await gravar('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal: 'oficial', direcao: 'enviada', autor: 'equipe', tipo, texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+    .catch((e) => console.warn('[wa-parcelas] envio não registrado em wa_mensagens:', e?.message || e));
+}
+
+/** Envia um dos modelos de parcela. Devolve { enviado, motivo?, wamid? } — nunca lança. */
+export async function enviarModeloParcela({ perfil, nome, vars }) {
+  const tel = telefoneWa(perfil?.telefone);
+  if (!tel) return { enviado: false, motivo: 'cliente sem telefone válido' };
+  if (!podeEnviarPara(tel)) return { enviado: false, motivo: 'WhatsApp em modo teste (número fora da lista)' };
+  if (!process.env.WA_TOKEN || !process.env.WA_PHONE_NUMBER_ID) return { enviado: false, motivo: 'WA_TOKEN/WA_PHONE_NUMBER_ID ausentes' };
+  try {
+    const env = await graph(`${String(process.env.WA_PHONE_NUMBER_ID).trim()}/messages`, {
+      messaging_product: 'whatsapp', to: tel, type: 'template',
+      template: { name: nome, language: { code: 'pt_BR' }, components: [{ type: 'body', parameters: vars.map((text) => ({ type: 'text', text: String(text) })) }] },
+    });
+    const wamid = env?.messages?.[0]?.id;
+    if (!wamid) return { enviado: false, motivo: 'Meta não devolveu o id da mensagem' };
+    await ligarConversa(tel, perfil.id, perfil.nome);
+    await registrarEnviada(tel, wamid, preencher(corpoDoModelo(nome), vars));
+    return { enviado: true, wamid };
+  } catch (e) {
+    console.warn(`[wa-parcelas] modelo ${nome} não saiu:`, e?.message || e);
+    return { enviado: false, motivo: String(e?.message || e).slice(0, 200) };
+  }
+}
+
+const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || 'tudo bem';
+
+/** Guia aprovada pelo dono → oferta no WhatsApp (chamado por api/guia-parcela.js depois do e-mail). */
+export async function oferecerGuiaWa({ userId, arrId, parcela, valor, pagarAte }) {
+  const itens = await arrematesAtendidos({ userId });
+  const it = itens.find((x) => x.arr.id === arrId);
+  if (!it) return { enviado: false, motivo: 'arremate fora da régua (não judicial parcelado com a BidPro, ou posse e registro concluídos)' };
+  return enviarModeloParcela({ perfil: it.perfil, nome: MODELO_GUIA,
+    vars: [primeiroNome(it.perfil?.nome), parcela.rotulo, imovelCurto(it.arr), brl(valor), dataBR(pagarAte)] });
+}
+
+/** Lembrete do cron de parcelas: antes da data recomendada pede o pagamento/comprovante; depois, cobra o comprovante. */
+export async function lembrarParcelaWa(it, prox) {
+  const nome = primeiroNome(it.perfil?.nome);
+  if (prox.dias_venc < 0) {
+    return enviarModeloParcela({ perfil: it.perfil, nome: MODELO_COMPROVANTE, vars: [nome, prox.rotulo, imovelCurto(it.arr), dataBR(prox.venc)] });
+  }
+  return enviarModeloParcela({ perfil: it.perfil, nome: MODELO_LEMBRETE,
+    vars: [nome, prox.rotulo, imovelCurto(it.arr), dataBR(prox.pagar_ate || prox.venc), dataBR(prox.venc)] });
+}
+
+/** Pedido de guia na conversa ("Receber a guia" ou texto). */
+export const RE_PEDIU_GUIA = /^\s*receber a guia\s*$|(?:^|[^a-zà-ú])(manda|mande|envia|envie|enviar|mandar|quero|preciso|cad[eê]|receber)(?![a-zà-ú]).{0,25}\b(guia|boleto)\b/i;
+
+/**
+ * Entrega a guia aprovada da próxima parcela NA CONVERSA (janela de 24 h aberta pela pessoa): o PDF + o texto
+ * com a data recomendada e o PIX/código. Devolve os textos enviados, ou null se não houver guia aprovada.
+ */
+export async function entregarGuiaNaConversa(tel, userId, { enviarTexto }) {
+  const itens = await arrematesAtendidos({ userId });
+  for (const it of itens) {
+    const p = proximaParcela(it.arr);
+    const g = p ? guiaAprovada(it.arr, p.idx) : null;
+    if (!g) continue;
+    let path = g.storage_path || null, nomeArq = g.nome || 'guia.pdf';
+    if (!path && g.anexo_id) {
+      const [an] = await ler(`imovel_anexos?id=eq.${g.anexo_id}&select=nome,storage_path`);
+      path = an?.storage_path || null; nomeArq = an?.nome || nomeArq;
+    }
+    if (!path) continue;
+    // Link curto: a Meta baixa o arquivo no envio — nada de link longo guardado ou repassado.
+    const link = await assinarDocumento(path, 900);
+    if (!link) throw new Error('não consegui assinar o PDF da guia');
+    const pagarAte = g.vencimento && g.vencimento < (p.pagar_ate || p.venc) ? g.vencimento : (p.pagar_ate || p.venc);
+    const legenda = `Guia da ${p.rotulo} · ${imovelCurto(it.arr)}`;
+    const env = await graph(`${String(process.env.WA_PHONE_NUMBER_ID).trim()}/messages`, {
+      messaging_product: 'whatsapp', to: tel, type: 'document',
+      document: { link, filename: String(nomeArq).replace(/[^\w.\- ]+/g, '_').slice(0, 120), caption: legenda },
+    });
+    const wamid = env?.messages?.[0]?.id;
+    if (wamid) await registrarEnviada(tel, wamid, `[documento: ${legenda}]`, 'document');
+    const texto = [
+      `Aqui está a guia da ${p.rotulo}, no valor de ${brl(g.valor || p.valor)}.`,
+      `O recomendado é pagar até ${dataBR(pagarAte)}, pelo menos um dia antes do vencimento (${dataBR(p.venc)}).`,
+      g.pix ? `PIX copia e cola:\n${g.pix}` : (g.linha_digitavel ? `Código de barras:\n${g.linha_digitavel}` : ''),
+      'Depois de pagar, mande o comprovante aqui mesmo que eu registro na sua parcela.',
+    ].filter(Boolean).join('\n\n');
+    const idTexto = await enviarTexto(texto);
+    if (idTexto) await registrarEnviada(tel, idTexto, texto, 'text');
+    return { textos: [legenda, texto] };
+  }
+  return null;
+}
+
+/**
+ * Comprovante (ou qualquer foto/PDF) que o cliente com arremate acompanhado manda na conversa vira
+ * `comprovante_parcela` do arremate. Quem não tem arremate na régua: marca e segue (não é nosso).
+ * `resolverUsuario(tel)` vem do responder (mesma busca por variantes de telefone).
+ */
+export async function arquivarMidiasWa({ resolverUsuario, limite = 5 } = {}) {
+  const res = { vistas: 0, arquivadas: 0, fora: 0, falhas: 0 };
+  const desde = new Date(Date.now() - 7 * 86400e3).toISOString();
+  const lista = await ler(`wa_mensagens?midia=not.is.null&midia_arquivado_em=is.null&direcao=eq.recebida&criado_em=gt.${encodeURIComponent(desde)}`
+    + `&select=id,wamid,telefone,midia,criado_em&order=criado_em.asc&limit=${limite}`);
+  for (const m of lista) {
+    res.vistas++;
+    const marcar = (destino) => gravar('PATCH', `wa_mensagens?id=eq.${m.id}`, { midia_arquivado_em: new Date().toISOString(), midia_destino: String(destino).slice(0, 200) });
+    try {
+      const userId = await resolverUsuario(m.telefone);
+      const itens = userId ? await arrematesAtendidos({ userId }) : [];
+      if (!itens.length) { res.fora++; await marcar('sem arremate acompanhado'); continue; }
+      // Mais de um arremate: o de parcela mais próxima. O cron de documentos confere valor e data antes de ligar.
+      const alvo = itens.map((it) => ({ it, p: proximaParcela(it.arr) })).filter((x) => x.p)
+        .sort((a, b) => String(a.p.pagar_ate || a.p.venc).localeCompare(String(b.p.pagar_ate || b.p.venc)))[0]?.it || itens[0];
+      const info = await graph(String(m.midia.id));
+      if (!info?.url) throw new Error('Meta não devolveu a URL da mídia');
+      const r = await fetch(info.url, { headers: { Authorization: `Bearer ${(process.env.WA_TOKEN || '').trim()}` }, signal: AbortSignal.timeout(30000) });
+      if (!r.ok) throw new Error(`download da mídia HTTP ${r.status}`);
+      const bytes = Buffer.from(await r.arrayBuffer());
+      if (bytes.length > 15 * 1024 * 1024) { res.fora++; await marcar('arquivo maior que 15 MB'); continue; }
+      const mime = m.midia.mime || info.mime_type || r.headers.get('content-type') || 'application/octet-stream';
+      const ext = /pdf/.test(mime) ? 'pdf' : /png/.test(mime) ? 'png' : /jpe?g/.test(mime) ? 'jpg' : /webp/.test(mime) ? 'webp' : 'bin';
+      const path = `whatsapp/${alvo.arr.imovel_id}/${String(m.wamid).replace(/[^\w-]+/g, '_').slice(-60)}.${ext}`;
+      const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, {
+        method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': mime, 'x-upsert': 'true' }, body: bytes,
+      });
+      if (!up.ok) throw new Error(`storage HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
+      const [anexo] = await gravar('POST', 'imovel_anexos', {
+        imovel_id: alvo.arr.imovel_id, tipo: 'comprovante_parcela', storage_path: path, arrematado: true,
+        nome: String(m.midia.nome || `comprovante-whatsapp-${dataBR(m.criado_em).replace(/\//g, '-')}.${ext}`).slice(0, 200),
+        role_criador: 'cliente', criado_por: alvo.arr.user_id, tamanho_kb: Math.ceil(bytes.length / 1024),
+        descricao: 'Recebido pelo WhatsApp',
+      }, 'return=representation');
+      if (!anexo?.id) throw new Error('imovel_anexos não devolveu a linha');
+      await marcar(`imovel_anexos:${anexo.id}`);
+      res.arquivadas++;
+    } catch (e) {
+      res.falhas++;
+      console.error(`[wa-parcelas] mídia ${m.wamid} não arquivada (tenta na próxima rodada):`, e?.message || e);
+    }
+  }
+  return res;
+}
+

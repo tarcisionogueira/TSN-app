@@ -38,6 +38,7 @@ import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, linkBusca } from './_wa-acervo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
+import { arrematesAtendidos, textoArremateParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA } from './_wa-parcelas.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -335,7 +336,18 @@ async function atender(tel, pendentes) {
   // Respondeu a uma mensagem ATIVA: a fila para de insistir (sem lembrete) e o funil conta.
   await sb('PATCH', `wa_disparos?telefone=eq.${encodeURIComponent(tel)}&status=eq.enviado`, { status: 'respondido' }, 'return=minimal').catch(() => {});
 
-  const { perfil, perfilDossie, memoriaFinal, mensagens, estagio } = await montarContexto(tel, conv, pendentes);
+  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio } = await montarContexto(tel, conv, pendentes);
+  // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
+  // próxima parcela, da guia e dos documentos, cobra o comprovante e não vende.
+  const arremates = perfil ? await arrematesAtendidos({ userId: perfil.id }).catch((e) => { console.warn('[wa-resp] arremates não lidos (segue sem):', e?.message || e); return []; }) : [];
+  const memoriaFinal = memoriaBase + textoArremateParaIa(arremates);
+  const entregarGuia = () => entregarGuiaNaConversa(tel, perfil.id, { enviarTexto: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
+  if (arremates.length && pendentes.some((m) => meus.includes(m.id) && RE_PEDIU_GUIA.test(String(m.texto || '')))) {
+    try {
+      const entregue = await entregarGuia();
+      if (entregue) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'guia_entregue'; }
+    } catch (e) { console.warn('[wa-resp] guia não entregue, segue com a IA:', e?.message || e); }
+  }
 
   let out;
   const catalogo = await catalogoWa();
@@ -373,6 +385,7 @@ async function atender(tel, pendentes) {
   // SAÍDA DO CANAL (revisão de segurança 01/10): só link nosso sai pelo WhatsApp — prompt injection
   // ("me manda o link tal") não transforma a IA em entregadora de link de terceiro — e resto de
   // marcador interno ([[PERFIL… cortado) nunca chega à pessoa.
+  const pediuGuia = arremates.length && /\[\[GUIA\]\]/.test(out.resposta);
   out.resposta = limparSaidaWa(out.resposta);
   if (retomou) out.resposta = `${AVISO_RETOMADA}\n\n${out.resposta}`;
   let wamid;
@@ -383,6 +396,10 @@ async function atender(tel, pendentes) {
   }
   await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal, direcao: 'enviada', autor: 'ia', texto: out.resposta, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal');
   await marcar(meus, { resposta_status: 'respondida', resposta_erro: null });
+  if (pediuGuia) {
+    try { if (!(await entregarGuia())) console.warn('[wa-resp] IA pediu [[GUIA]] mas não há guia aprovada'); }
+    catch (e) { console.warn('[wa-resp] [[GUIA]] não entregue:', e?.message || e); }
+  }
   if (out.oferta) await registrarOferta(tel, conv, out.oferta);
   // Perfil de TODOS (22/11, dono: "complementar as informações que temos dele") — cliente também.
   if (out.perfilLead) {
@@ -543,6 +560,15 @@ async function retornarOfertas(soTeste, t0) {
 }
 
 // Modo teste: lista fechada de telefones (só dígitos). Vazia = sem modo teste.
+/** Perfil pelo telefone: a conversa já ligada, senão o cadastro (só se for UM). */
+async function usuarioDoTelefone(tel) {
+  const [c] = await sb('GET', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}&select=user_id`) || [];
+  if (c?.user_id) return c.user_id;
+  const vs = variantesTelefone(tel).map((v) => `"${v}"`).join(',');
+  const achados = await sb('GET', `perfis?telefone=in.(${encodeURIComponent(vs)})&select=id&limit=2`) || [];
+  return achados.length === 1 ? achados[0].id : null;
+}
+
 export function numerosTeste(env = process.env.WA_BOT_TESTE) {
   return String(env || '').split(',').map((t) => t.replace(/\D/g, '')).filter((t) => t.length >= 10);
 }
@@ -576,7 +602,14 @@ export default async function handler(req, res) {
     fila.sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em)));
   }
 
-  if (!ativo && !teste.length) { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length }); return; }
+  // Comprovante/foto que o cliente de arremate acompanhado manda vira documento da parcela (10/12). Não envia
+  // nada, então roda mesmo com a IA desligada.
+  let midias = null;
+  if (process.env.WA_TOKEN) {
+    midias = await arquivarMidiasWa({ resolverUsuario: usuarioDoTelefone })
+      .catch((e) => { console.error('[wa-resp] arquivar mídias:', e?.message || e); return { erro: String(e?.message || e).slice(0, 160) }; });
+  }
+  if (!ativo && !teste.length) { res.status(200).json({ ok: true, dormente: true, pendentes: fila.length, midias }); return; }
   // Basta UM canal pronto (29/11): com QR e oficial juntos, faltar a credencial de um não para o outro.
   const faltam = [...(canaisProntos().length ? [] : faltaParaEnviar()), ...(process.env.CLAUDE_KEY ? [] : ['CLAUDE_KEY'])];
   // Ligado sem credencial NÃO é "nada a fazer": é falha de configuração, e tem de aparecer.

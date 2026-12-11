@@ -17,6 +17,7 @@ export const config = { runtime: 'nodejs', maxDuration: 120 };
 import { isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
 import { cronograma, proximaPendente, avisoPenalidade } from '../src/utils/parcelamentoArremate.js';
+import { arrematesAtendidos, lembrarParcelaWa, telefoneWa, podeEnviarPara } from './_wa-parcelas.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -95,7 +96,11 @@ async function handler(req) {
     else console.error(`[parcelas-arremate] leitura do imóvel: HTTP ${ri.status} — segue com o jsonb do arremate`);
   }
   const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); // dia em Brasília
-  const res = { arremates: lista.length, no_marco: 0, enviados: 0, ja_avisados: 0, sem_email: 0, falhas: 0, seco };
+  const res = { arremates: lista.length, no_marco: 0, enviados: 0, ja_avisados: 0, sem_email: 0, falhas: 0, seco, wa: { enviados: 0, pulados: 0, falhas: 0 } };
+  // WhatsApp (10/12, dono): só o arremate judicial parcelado que ainda está conosco (sem posse + registro).
+  let acompanhados = new Map();
+  try { acompanhados = new Map((await arrematesAtendidos()).map((it) => [it.arr.id, it])); }
+  catch (e) { console.error('[parcelas-arremate] arremates acompanhados não lidos — sem WhatsApp nesta rodada:', e?.message); res.wa.erro = String(e?.message || e).slice(0, 160); }
   for (const a of lista) {
     // Uma linha com jsonb ruim (data inválida → RangeError) não pode derrubar o aviso dos outros.
     let prox;
@@ -104,6 +109,22 @@ async function handler(req) {
     const marco = prox ? marcoDe(prox.dias) : null;
     if (marco === null) continue;
     res.no_marco++;
+    // WhatsApp: lembra antes da data recomendada e, passado o VENCIMENTO, cobra o comprovante. Trava própria
+    // (o e-mail e o WhatsApp falham por motivos diferentes). Sem telefone ou em modo teste: nem trava,
+    // para sair na janela do marco se ligarem depois.
+    const it = acompanhados.get(a.id);
+    if (it && !(marco === -1 && prox.dias_venc >= 0)) {
+      const tel = telefoneWa(it.perfil?.telefone);
+      if (!tel || !podeEnviarPara(tel)) res.wa.pulados++;
+      else if (!seco) {
+        const chaveWa = `${a.id}|${prox.idx}|${prox.venc}|${marco}|wa`;
+        if (await travar(chaveWa)) {
+          const w = await lembrarParcelaWa(it, prox);
+          if (w.enviado) res.wa.enviados++;
+          else { res.wa.falhas++; console.error(`[parcelas-arremate] WhatsApp ${chaveWa}: ${w.motivo}`); await liberar(chaveWa); }
+        }
+      }
+    }
     if (seco) continue;
     const chave = `${a.id}|${prox.idx}|${prox.venc}|${marco}`;
     if (!(await travar(chave))) { res.ja_avisados++; continue; }
