@@ -7,6 +7,8 @@ import { honorarioComTaxa } from '../src/utils/taxaHonorario.js';
 import { logAtividade } from './_atividade.js';
 import { planoDaAssinaturaAsaas } from './_recorrencia-unica.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
+import { enviarEmail } from './_email.js';
+import { avisarNoCelular } from './_push-equipe.js';
 
 // CPF do usuário autenticado: decifra o cpf_enc do próprio perfil (não confia
 // no CPF que veio do body). Fallback ao body só durante a transição da cifra.
@@ -172,7 +174,7 @@ export default async function handler(req, res) {
 
   // Ações do usuário exigem autenticação
   const { action, ...body } = req.body;
-  const userActions = ['criar_assinatura', 'gerenciar_assinatura', 'criar_cobranca_avulsa', 'cancelar_assinatura', 'sync_customer'];
+  const userActions = ['criar_assinatura', 'gerenciar_assinatura', 'criar_cobranca_avulsa', 'cancelar_assinatura', 'sync_customer', 'parceiro_carteira'];
   let authUser = null;
   if (userActions.includes(action)) {
     authUser = await getAuthUserNode(req);
@@ -662,6 +664,97 @@ export default async function handler(req, res) {
         linhaDigitavel, vencimento: meio === 'boleto' ? (cobranca.dueDate || null) : undefined,
         totalCartao: meio === 'cartao' ? totalCartao : undefined, parcelas: meio === 'cartao' ? parcelas : undefined,
       });
+    }
+
+    // ── Carteira Asaas do parceiro (11/12, dono) ──
+    // modo 'informar': o parceiro já tem conta e digita o walletId.
+    // modo 'criar_conta': o servidor cria a subconta no Asaas e grava o walletId devolvido.
+    // Só o PRIMEIRO cadastro é do parceiro; trocar é pela equipe (conta invadida não redireciona repasse).
+    if (action === 'parceiro_carteira') {
+      const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+      const SVC = process.env.SUPABASE_SERVICE_KEY;
+      const hSvc = { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' };
+      const rpc = async (fn, args) => {
+        const r = await fetch(`${SB}/rest/v1/rpc/${fn}`, { method: 'POST', headers: hSvc, body: JSON.stringify(args) });
+        if (!r.ok) throw new Error(`${fn}_${r.status}`);   // não conseguir ler ≠ "não pode"
+        return r.json();
+      };
+      const rlu = await checkRateLimit(`asaas-carteira:${authUser.id}`, 5, 3600_000);
+      if (!rlu.ok) return rateLimitedRes(res, rlu.resetAt);
+
+      const el = await rpc('parceiro_carteira_elegivel', { p_user: authUser.id });
+      if (!el?.elegivel) return res.status(403).json({ error: el?.motivo === 'sem_aceite_parceiro' ? 'Aceite o termo de parceiro antes de cadastrar a conta.' : 'Seu perfil ainda não recebe comissões.' });
+      if (el.ja_tem) return res.status(409).json({ error: 'Você já tem uma conta Asaas cadastrada. Para trocar, fale com o suporte.' });
+
+      let walletId = null, accountId = null, origem;
+      if (body.modo === 'informar') {
+        origem = 'autocadastro';
+        walletId = String(body.wallet_id || '').trim().toLowerCase();
+      } else if (body.modo === 'criar_conta') {
+        origem = 'subconta';
+        const so = (v) => String(v || '').replace(/\D/g, '');
+        const doc = so(await cpfAutenticado(authUser.id, body.cpf));
+        if (!validarDocumento(doc)) return res.status(400).json({ error: 'CPF ou CNPJ inválido.' });
+        const ehPJ = doc.length === 14;
+        const conta = {
+          name: String(body.nome || '').trim().slice(0, 120),
+          email: authUser.email,                               // e-mail da CONTA, nunca o do corpo
+          cpfCnpj: doc,
+          mobilePhone: so(body.celular),
+          incomeValue: Number(body.renda) || 0,
+          address: String(body.endereco || '').trim().slice(0, 120),
+          addressNumber: String(body.numero || '').trim().slice(0, 10),
+          complement: String(body.complemento || '').trim().slice(0, 60) || undefined,
+          province: String(body.bairro || '').trim().slice(0, 60),
+          postalCode: so(body.cep),
+          ...(ehPJ ? { companyType: ['MEI', 'LIMITED', 'INDIVIDUAL', 'ASSOCIATION'].includes(body.tipo_empresa) ? body.tipo_empresa : 'MEI' }
+                   : { birthDate: /^\d{4}-\d{2}-\d{2}$/.test(String(body.nascimento || '')) ? body.nascimento : undefined }),
+        };
+        const faltando = ['name', 'mobilePhone', 'address', 'addressNumber', 'province', 'postalCode'].filter(k => !conta[k]);
+        if (!(conta.incomeValue > 0)) faltando.push('incomeValue');
+        if (!ehPJ && !conta.birthDate) faltando.push('birthDate');
+        if (faltando.length) return res.status(400).json({ error: 'Preencha todos os campos obrigatórios.', faltando });
+        let criada;
+        try { criada = await asaasPost('/accounts', conta); }
+        catch (e) {
+          auditLog({ acao: 'asaas_subconta_recusada', user_id: authUser.id, ip, detalhes: { erro: String(e?.message || e).slice(0, 200) }, sucesso: false });
+          return res.status(400).json({ error: `O Asaas não criou a conta: ${String(e?.message || e).slice(0, 160)}` });
+        }
+        // A chave de API da subconta (criada.accessToken.apiKey) NÃO é guardada: não precisamos dela.
+        walletId = criada?.walletId || null;
+        accountId = criada?.id || null;
+        if (!walletId) {
+          auditLog({ acao: 'asaas_subconta_sem_wallet', user_id: authUser.id, ip, detalhes: { account_id: accountId }, sucesso: false });
+          return res.status(502).json({ error: 'A conta foi criada, mas o Asaas não devolveu a carteira. A equipe vai concluir o cadastro.' });
+        }
+      } else {
+        return res.status(400).json({ error: 'modo inválido' });
+      }
+
+      const reg = await rpc('parceiro_carteira_registrar', { p_user: authUser.id, p_wallet: walletId, p_origem: origem, p_account: accountId });
+      if (!reg?.ok) {
+        auditLog({ acao: 'parceiro_carteira_recusada', user_id: authUser.id, ip, detalhes: { origem, erro: reg?.erro, account_id: accountId }, sucesso: false });
+        const msg = { carteira_invalida: 'O Wallet ID não tem o formato certo (ex.: 0a1b2c3d-…).', carteira_de_outro_parceiro: 'Esta carteira já está cadastrada para outro parceiro.', ja_cadastrada: 'Você já tem uma conta Asaas cadastrada.' }[reg?.erro];
+        return res.status(400).json({ error: msg || 'Não foi possível cadastrar a carteira.' });
+      }
+      auditLog({ acao: 'parceiro_carteira_cadastrada', user_id: authUser.id, ip, detalhes: { origem, account_id: accountId }, sucesso: true });
+
+      // Avisos (best-effort: o cadastro já valeu). E-mail ao parceiro = alarme se não foi ele.
+      const texto = `Olá,\n\nA conta Asaas que vai receber as suas comissões por split foi cadastrada no BidPro${origem === 'subconta' ? ' (conta criada agora pelo app; o Asaas vai mandar um e-mail para você definir a senha e enviar os documentos)' : ''}.\n\nA partir de agora, as comissões de vendas pagas pelo Asaas caem direto nessa conta quando o pagamento compensa. As que não puderem ir por split seguem no saque do dia 10.\n\nSe não foi você, responda este e-mail ou fale com o suporte imediatamente.\n\nAtenciosamente,\nBidPro Brasil`;
+      enviarEmail({
+        from: 'BidPro Brasil <noreply@bidprobrasil.com.br>', to: authUser.email,
+        subject: 'Sua conta Asaas foi cadastrada para receber comissões',
+        text: texto, html: texto.split('\n\n').map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join(''),
+        meta: { userId: authUser.id, tipo: 'transacional_carteira_asaas' },
+      }).catch(e => console.error('[parceiro_carteira] e-mail:', e?.message || e));
+      try {
+        const ra = await fetch(`${SB}/rest/v1/perfis?role=eq.admin&select=id`, { headers: hSvc });
+        const admins = ra.ok ? (await ra.json()).map(x => x.id) : [];
+        if (!ra.ok) console.error('[parceiro_carteira] admins ilegíveis:', ra.status);
+        await avisarNoCelular(admins, { title: 'Carteira Asaas cadastrada', body: `${authUser.email} ${origem === 'subconta' ? 'criou conta Asaas pelo app' : 'informou a carteira'}.`, url: '/admin', tag: `carteira-${authUser.id}` });
+      } catch (e) { console.error('[parceiro_carteira] push:', e?.message || e); }
+
+      return res.status(200).json({ ok: true, origem });
     }
 
     // ── Upgrade / Downgrade de plano ──

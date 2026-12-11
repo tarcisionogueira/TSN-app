@@ -1,12 +1,36 @@
-// AVISO NA TELA DE SAQUE (05/12, dono): parceiro com conta Asaas cadastrada recebe a comissão da
-// indicação direta NA COMPENSAÇÃO do pagamento (split), sem esperar o dia 10. Quem ainda não tem
-// conta vê o link de afiliado da empresa (configurado em Admin → Financeiro → Carteiras Asaas).
-// Leitura falhou = não mostra nada (aviso é informativo; nunca inventa estado).
+// CONTA ASAAS DO PARCEIRO (05/12 aviso; 11/12 cadastro pelo próprio parceiro, pedido do dono).
+// Com conta Asaas cadastrada, as comissões de vendas pagas pelo Asaas caem na conta do parceiro na
+// compensação (split), sem esperar o dia 10. Sem conta, o parceiro pode:
+//   · informar o Wallet ID de uma conta que já tem, ou
+//   · criar a conta pelo app (o servidor cria a subconta e grava a carteira sozinho).
+// Só o PRIMEIRO cadastro é pelo parceiro; trocar é pelo suporte (ver api/asaas.js, `parceiro_carteira`).
+// Leitura falhou = não mostra nada (nunca inventa estado).
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../utils/supabase';
+import { apiCall } from '../utils/apiCall';
+
+const CAMPOS_CONTA = [
+  ['nome', 'Nome completo (ou razão social)', 'text'],
+  ['cpf', 'CPF ou CNPJ', 'text'],
+  ['nascimento', 'Data de nascimento (pessoa física)', 'date'],
+  ['celular', 'Celular com DDD', 'tel'],
+  ['renda', 'Renda ou faturamento mensal (R$)', 'number'],
+  ['cep', 'CEP', 'text'],
+  ['endereco', 'Rua', 'text'],
+  ['numero', 'Número', 'text'],
+  ['complemento', 'Complemento (opcional)', 'text'],
+  ['bairro', 'Bairro', 'text'],
+];
 
 export default function AvisoSplitAsaas({ compacto = false }) {
   const [info, setInfo] = useState(null);
+  const [modo, setModo] = useState(null);          // null | 'informar' | 'criar_conta'
+  const [wallet, setWallet] = useState('');
+  const [conta, setConta] = useState({});
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState('');
+  const [feito, setFeito] = useState(null);
+
   useEffect(() => {
     let vivo = true;
     supabase.rpc('asaas_split_info').then(({ data, error }) => {
@@ -18,23 +42,79 @@ export default function AvisoSplitAsaas({ compacto = false }) {
   if (!info) return null;
 
   const caixa = { marginTop: 10, padding: compacto ? '8px 10px' : '10px 12px', borderRadius: 10, fontSize: 12, lineHeight: 1.55 };
-  if (info.split_ativo) {
+  const campo = { width: '100%', boxSizing: 'border-box', padding: '7px 9px', border: '1px solid #bfdbfe', borderRadius: 8, fontSize: 13, marginTop: 3 };
+  const botao = (primario) => ({ padding: '7px 12px', borderRadius: 8, border: primario ? 'none' : '1px solid #0D63DB', background: primario ? '#0D63DB' : '#fff', color: primario ? '#fff' : '#0D63DB', fontWeight: 700, fontSize: 12, cursor: enviando ? 'wait' : 'pointer' });
+
+  if (feito || info.split_ativo) {
     return (
       <div style={{ ...caixa, background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534' }}>
-        ⚡ <b>Sua conta Asaas está cadastrada.</b> Comissões de indicação direta pagas via Asaas caem na sua
-        conta assim que o pagamento compensa — sem pedir saque. As demais seguem o saque do dia 10.
+        ⚡ <b>Sua conta Asaas está cadastrada.</b> As comissões de vendas pagas pelo Asaas caem na sua conta
+        assim que o pagamento compensa, sem pedir saque. As que não puderem ir direto seguem o saque do dia 10.
+        {(feito === 'subconta') && <> O Asaas vai mandar um e-mail para você criar a senha e enviar os documentos: <b>conclua esse passo</b> para a conta receber.</>}
       </div>
     );
   }
+  if (info.tem_carteira) {
+    return (
+      <div style={{ ...caixa, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e' }}>
+        Sua conta Asaas está cadastrada, mas pausada pela equipe. Fale com o suporte para reativar.
+      </div>
+    );
+  }
+
+  async function enviar() {
+    setErro(''); setEnviando(true);
+    try {
+      const corpo = modo === 'informar' ? { wallet_id: wallet } : conta;
+      const r = await apiCall('/api/asaas', { method: 'POST', body: JSON.stringify({ action: 'parceiro_carteira', modo, ...corpo }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j?.ok) throw new Error(j?.error || 'Não foi possível cadastrar agora. Tente de novo em instantes.');
+      setFeito(j.origem);
+    } catch (e) { setErro(e.message); }
+    finally { setEnviando(false); }
+  }
+
   return (
     <div style={{ ...caixa, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a' }}>
-      ⚡ <b>Receba na hora:</b> se você tem conta no Asaas, a comissão da indicação direta cai na sua conta
-      assim que o pagamento compensa, sem esperar o dia 10. Envie o seu <i>walletId</i> (Asaas → Minha conta →
-      Integrações) pelo suporte para cadastrarmos.
-      {info.link_afiliado && (
-        <> Ainda não tem conta?{' '}
-          <a href={info.link_afiliado} target="_blank" rel="noopener noreferrer" style={{ color: '#0D63DB', fontWeight: 700 }}>Abrir conta no Asaas</a>.
-        </>
+      ⚡ <b>Receba na hora:</b> com uma conta no Asaas, suas comissões de vendas pagas pelo Asaas caem direto
+      na sua conta quando o pagamento compensa, sem esperar o dia 10.
+      {!info.elegivel && <div style={{ marginTop: 6 }}>O cadastro da conta fica disponível para parceiros que aceitaram o termo de parceiro.</div>}
+      {info.elegivel && !modo && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          <button type="button" style={botao(true)} onClick={() => setModo('criar_conta')}>Criar minha conta Asaas</button>
+          <button type="button" style={botao(false)} onClick={() => setModo('informar')}>Já tenho conta Asaas</button>
+        </div>
+      )}
+      {modo === 'informar' && (
+        <div style={{ marginTop: 8 }}>
+          <label>Seu Wallet ID (no app do Asaas: Minha conta → Integrações → Wallet ID)
+            <input style={campo} value={wallet} onChange={e => setWallet(e.target.value)} placeholder="ex.: 0a1b2c3d-4e5f-6789-abcd-ef0123456789" />
+          </label>
+        </div>
+      )}
+      {modo === 'criar_conta' && (
+        <div style={{ marginTop: 8, display: 'grid', gridTemplateColumns: compacto ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+          {CAMPOS_CONTA.map(([k, rotulo, tipo]) => (
+            <label key={k}>{rotulo}
+              <input style={campo} type={tipo} value={conta[k] || ''} onChange={e => setConta(c => ({ ...c, [k]: e.target.value }))} />
+            </label>
+          ))}
+          <div style={{ gridColumn: '1 / -1', fontSize: 11, color: '#475569' }}>
+            A conta é criada no seu nome e no e-mail do seu login. O Asaas manda um e-mail para você criar a senha e enviar os documentos.
+          </div>
+        </div>
+      )}
+      {modo && (
+        <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" style={botao(true)} disabled={enviando} onClick={enviar}>{enviando ? 'Enviando…' : modo === 'informar' ? 'Cadastrar carteira' : 'Criar conta e cadastrar'}</button>
+          <button type="button" style={botao(false)} disabled={enviando} onClick={() => { setModo(null); setErro(''); }}>Voltar</button>
+          {erro && <span style={{ color: '#b91c1c', fontWeight: 600 }}>{erro}</span>}
+        </div>
+      )}
+      {info.link_afiliado && !modo && (
+        <div style={{ marginTop: 6 }}>Prefere abrir a conta direto no site do Asaas?{' '}
+          <a href={info.link_afiliado} target="_blank" rel="noopener noreferrer" style={{ color: '#0D63DB', fontWeight: 700 }}>Abrir conta no Asaas</a> e depois volte aqui em “Já tenho conta Asaas”.
+        </div>
       )}
     </div>
   );
