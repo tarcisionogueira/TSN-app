@@ -42041,4 +42041,9 @@ Protocolar real pedir data do título · validar a régua de parcela no uso real
 - Tudo antes da IA e determinístico; só para quem tem perfil ligado ao telefone. Com `WA_BOT_ATIVO`≠1, só números de teste.
 - Criação dos modelos: o comando do dono deu `unauthorized` (variável local vazia). Caminho sem expor segredo: workflow
   **"Chamar rota de cron à mão"** com rota `/api/meta-whatsapp-numero?acao=modelos_criar` (usa o CRON_SECRET do GitHub).
-- Próximas fases (#620): busca pela conversa · teto de participação autorizado por botão · habilitação/arremate/registro.
+- **Fase 3, busca pela conversa:** a IA já entendia "tem apartamento em Feira até 300 mil?" ([[ACERVO]] → resumo + link da
+  Busca). Para quem é CLIENTE, o responder agora cola embaixo da resposta os 3 lotes de maior desconto que cabem no
+  pedido (`lotesParaCliente` + `blocoLotes` em `api/_wa-acervo.js`), numerados e com link. Os links saem do código, não da
+  IA. Fica de fora lote com praça encerrada e o que o cliente marcou "sem interesse". "Relatório do 2" depois da lista
+  pega o 2º (fase 2 entende o número; sem número e com vários links, pergunta qual).
+- Próximas fases (#620): teto de participação autorizado por botão · habilitação/arremate/registro.

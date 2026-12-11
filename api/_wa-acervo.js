@@ -152,3 +152,46 @@ export async function eventosVigentes(sb) {
     return '';
   }
 }
+
+/**
+ * BUSCA PELA CONVERSA (12/12, fase 3 do assessor pelo WhatsApp): para quem JÁ É cliente (perfil ligado ao telefone), além
+ * do resumo, os 3 lotes com maior desconto que cabem no pedido, com o link de cada um. Os links saem do código, não da
+ * IA (ela escreve a introdução; o bloco é colado embaixo), então nunca vai um imóvel inventado. Lote com praça já
+ * encerrada e o que o cliente marcou "sem interesse" ficam de fora. Falha de leitura = sem bloco (a resposta da IA segue).
+ */
+export async function lotesParaCliente(sb, p, userId, { encerrado } = {}) {
+  const q = [`ativo=eq.true`, `estado=ilike.${encodeURIComponent(p.uf)}`,
+    p.cidade_norm ? `cidade_norm=eq.${encodeURIComponent(p.cidade_norm)}` : null,
+    p.tipos?.length ? `tipo=in.(${p.tipos.join(',')})` : null,
+    p.valor_min ? `valor_minimo=gte.${p.valor_min}` : null,
+    p.valor_max ? `valor_minimo=lte.${p.valor_max}` : null,
+    p.pagamento ? `forma_pagamento=eq.${p.pagamento}` : null,
+    p.condominio ? 'nomecondominio=not.is.null' : null,
+    'desconto_percentual=gte.1', 'desconto_percentual=lte.95',
+    'select=id,titulo,cidade,estado,tipo,bairro,valor_minimo,valor_minimo_ref,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,data_fim,praca1_fim,praca2_fim',
+    'order=desconto_percentual.desc', 'limit=20'].filter(Boolean).join('&');
+  try {
+    const [lotes, fora] = await Promise.all([
+      sb('GET', `imoveis_leilao?${q}`),
+      userId ? sb('GET', `feedback_imovel?user_id=eq.${userId}&sinal=eq.sem_interesse&select=imovel_id&limit=500`) : [],
+    ]);
+    const sem = new Set((fora || []).map((f) => String(f.imovel_id)));
+    return (lotes || []).filter((l) => !sem.has(String(l.id)) && !(encerrado && encerrado(l))).slice(0, 3);
+  } catch (e) {
+    console.warn('[wa-acervo] lotes para o cliente não lidos:', e?.message || e);
+    return [];
+  }
+}
+
+const quandoCurto = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+/** Bloco numerado colado embaixo da resposta da IA. A fase 2 (relatório) entende "o 2" / "o segundo" depois disto. */
+export function blocoLotes(lotes) {
+  if (!lotes?.length) return '';
+  const linhas = lotes.map((l, i) => {
+    const lance = Number(l.valor_minimo_ref ?? l.valor_minimo) || null;
+    const nome = String(l.titulo || `${l.tipo || 'Imóvel'} em ${l.cidade}`).replace(/\s+/g, ' ').trim().slice(0, 70);
+    const data = l.data_leilao_2 || l.data_leilao;
+    return `${i + 1}) ${nome}${l.bairro ? ` (${String(l.bairro).trim()})` : ''}\n   Lance ${brl(lance)}${l.desconto_percentual ? `, ${Math.round(l.desconto_percentual)}% abaixo da avaliação` : ''}${data ? `, leilão ${quandoCurto(data)}` : ''}\n   ${SITE}/#/imovel/${l.id}`;
+  });
+  return `${linhas.join('\n\n')}\n\nQuer o relatório de algum? Responda, por exemplo, "relatório do 2".`;
+}

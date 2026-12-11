@@ -36,12 +36,13 @@ import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
-import { consultarAcervo, textoAcervoParaIa, eventosVigentes, linkBusca } from './_wa-acervo.js';
+import { consultarAcervo, textoAcervoParaIa, eventosVigentes, linkBusca, lotesParaCliente, blocoLotes } from './_wa-acervo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA } from './_wa-parcelas.js';
 import { tratarBotaoOportunidade, mostrarIndicacoesWa, RE_BOTAO_OPORTUNIDADE, RE_PEDE_INDICACOES } from './_oportunidade-wa.js';
 import { pedirRelatorioWa, RE_PEDE_RELATORIO } from './_relatorio-wa.js';
+import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -379,6 +380,7 @@ async function atender(tel, pendentes) {
   }
 
   let out;
+  let lotesCliente = []; // fase 3 (12/12): 3 lotes reais colados embaixo da resposta, só para quem é cliente
   const catalogo = await catalogoWa();
   try {
     out = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
@@ -391,7 +393,10 @@ async function atender(tel, pendentes) {
         const uf = await consultarAcervo(sb, { uf: p.uf, tipos: p.tipos });
         if (uf?.cidades?.length) r = { ...r, cidades: uf.cidades };
       }
-      const dado = textoAcervoParaIa(p, r);
+      if (perfil?.id && r?.total) lotesCliente = await lotesParaCliente(sb, p, perfil.id, { encerrado: (l) => encerradoPorDatas(l).encerrado });
+      const dado = textoAcervoParaIa(p, r) + (lotesCliente.length
+        ? `\n\nCLIENTE LOGADO: ${lotesCliente.length} imóvel(is) com o link de cada um serão colados AUTOMATICAMENTE logo abaixo da sua resposta. NÃO liste imóveis nem links: faça só uma introdução curta (o que buscou e quantos há) e termine dizendo que separou os melhores logo abaixo.`
+        : '');
       const segunda = await responderSuporte({ mensagens, catalogo, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY,
         memoria: `${memoriaFinal}\n\n## RESULTADO DA CONSULTA AO ACERVO (dado real de agora — use para responder; NÃO peça [[ACERVO]] de novo):\n${dado}` });
       if (segunda?.resposta) out = { ...segunda, dossie: segunda.dossie || out.dossie, perfilLead: segunda.perfilLead || out.perfilLead };
@@ -416,6 +421,7 @@ async function atender(tel, pendentes) {
   // marcador interno ([[PERFIL… cortado) nunca chega à pessoa.
   const pediuGuia = arremates.length && /\[\[GUIA\]\]/.test(out.resposta);
   out.resposta = limparSaidaWa(out.resposta);
+  if (lotesCliente.length) out.resposta = `${out.resposta}\n\n${blocoLotes(lotesCliente)}`;
   if (retomou) out.resposta = `${AVISO_RETOMADA}\n\n${out.resposta}`;
   let wamid;
   try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }

@@ -26,12 +26,26 @@ async function rpc(nome, corpo) {
   return r.json().catch(() => null);
 }
 
-/** Qual imóvel: link na mensagem → último link da conversa (24 h) → última indicação da equipe (7 dias). */
+const RE_LOTE_G = new RegExp(RE_LOTE.source, 'gi');
+const ORDINAL = [[/\b(1|primeiro|1º)\b/i, 0], [/\b(2|dois|segundo|2º)\b/i, 1], [/\b(3|tr[eê]s|terceiro|3º)\b/i, 2]];
+/** "relatório do 2" depois da lista numerada da busca (fase 3): índice escolhido, ou null. */
+const numeroPedido = (textos) => { const t = textos.join(' '); for (const [re, i] of ORDINAL) if (re.test(t)) return i; return null; };
+
+/**
+ * Qual imóvel: link na mensagem → última mensagem da conversa com link(s) nas 24 h (se tiver vários, o número pedido;
+ * sem número, `{ ambiguo }`) → última indicação da equipe (7 dias).
+ */
 async function loteDoPedido({ tel, perfilId, textos }) {
   for (const t of [...textos].reverse()) { const m = RE_LOTE.exec(String(t || '')); if (m) return m[1]; }
   const desde = new Date(Date.now() - 24 * 3600e3).toISOString();
   const conversa = await lerLista(`wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&criado_em=gt.${encodeURIComponent(desde)}&texto=ilike.*imovel/*&select=texto&order=criado_em.desc&limit=10`);
-  for (const c of conversa) { const m = RE_LOTE.exec(String(c.texto || '')); if (m) return m[1]; }
+  for (const c of conversa) {
+    const ids = [...String(c.texto || '').matchAll(RE_LOTE_G)].map((m) => m[1]);
+    if (!ids.length) continue;
+    if (ids.length === 1) return ids[0];
+    const n = numeroPedido(textos);
+    return n != null && ids[n] ? ids[n] : { ambiguo: ids.length };
+  }
   const [ind] = await lerLista(`oportunidades_selecionadas?cliente_id=eq.${perfilId}&status=in.(selecionada,aprovada)&selecionada_em=gt.${encodeURIComponent(new Date(Date.now() - 7 * 864e5).toISOString())}&select=imovel_id&order=selecionada_em.desc&limit=1`);
   return ind?.imovel_id || null;
 }
@@ -75,6 +89,7 @@ export async function pedirRelatorioWa({ perfil, tel, msgs, enviarTexto }) {
   if (!perfil?.id || !textos.some((t) => RE_PEDE_RELATORIO.test(t))) return false;
   const imovelId = await loteDoPedido({ tel, perfilId: perfil.id, textos });
   if (!imovelId) return false;
+  if (imovelId.ambiguo) { await enviarTexto(`De qual dos ${imovelId.ambiguo} imóveis você quer o relatório? Responda, por exemplo, "relatório do 2".`); return true; }
   const [lote] = await lerLista(`imoveis_leilao?id=eq.${imovelId}&select=id,titulo,cidade,estado,valor_minimo,ativo&limit=1`);
   if (!lote) return false;
 
