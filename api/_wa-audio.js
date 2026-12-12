@@ -58,8 +58,15 @@ export function textoDoAudio(transcricao) {
   return `[áudio] ${t.slice(0, 3000)}`;
 }
 
-/** Transcreve os bytes de um áudio. Lança com o motivo (não devolve vazio em falha). */
+// ÁUDIO CURTO DEMAIS (12/12): um toque sem querer no microfone (2 KB, < 1 s) voltou transcrito como "BidPro Brasil" —
+// com quase nada para ouvir, o modelo devolve palavras do vocabulário do próprio prompt. Abaixo disto não se transcreve:
+// opus de voz do WhatsApp fica perto de 2 KB/s, então 5 KB ≈ 2 s de áudio.
+export const MIN_BYTES_FALA = 5 * 1024;
+export const curtoDemais = (bytes) => !bytes || bytes.length < MIN_BYTES_FALA;
+
+/** Transcreve os bytes de um áudio. Lança com o motivo (não devolve vazio em falha). Curto demais → '(sem fala)'. */
 export async function transcreverBytes(bytes, mime = 'audio/ogg') {
+  if (curtoDemais(bytes)) return '(sem fala)';
   const key = (process.env.GEMINI_API_KEY || '').trim();
   if (!key) throw new Error('GEMINI_API_KEY ausente');
   const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();

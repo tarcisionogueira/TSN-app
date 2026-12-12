@@ -119,6 +119,7 @@
     "testar:mensagem-grupo": "node scripts/testes/mensagem-de-grupo-nao-inventa-numero.mjs",
     "testar:grupo-sem-email": "node scripts/testes/grupo-sem-email.mjs",
     "testar:encerrar-conversa-completa": "node scripts/testes/encerrar-conversa-completa.mjs",
+    "testar:audio-curto": "node scripts/testes/audio-curto-nao-transcreve.mjs",
     "precisa-navegador": "node scripts/testes/precisa-navegador.mjs",
     "testar:data-aula": "node scripts/testes/a-data-da-aula-vem-da-recorrencia.mjs",
     "testar:uf-edital": "node scripts/testes/uf-de-edital-e-uf-de-verdade.mjs",
