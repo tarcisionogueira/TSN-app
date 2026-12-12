@@ -1,6 +1,6 @@
 export const maxDuration = 300;
 
-import { fetchViaBrightData } from './_brightdata.js';
+import { buscarViaBrightData } from './_brightdata.js';
 import { isCronAuthorized } from './_auth.js';
 
 const TODOS_ESTADOS = [
@@ -148,14 +148,21 @@ async function fetchEstado(uf) {
   // 2ª rota: Bright Data (Web Unlocker). O IP da Vercel é o mais bloqueado pela
   // Caixa; o proxy contorna o bloqueio quando o fetch direto falha. Respeita o teto
   // semanal (fail-safe de custo dentro de fetchViaBrightData).
+  // 12/12: propósito PRÓPRIO 'caixa' (antes caía no 'geral', dividido com 3 crons de enriquecimento e
+  // esgotado toda semana) e o motivo do "não" vai no erro — o catch mudo transformava "sem cota" em
+  // "CSV não retornou imóveis" (forma nº 5 do CLAUDE.md) e o acervo da Caixa congelou desde 29/11.
+  let viaBd = 'Bright Data sem resposta';
   try {
-    const resp = await fetchViaBrightData(urls[0], { headers: CAIXA_HEADERS });
+    const resp = await buscarViaBrightData(urls[0], { headers: CAIXA_HEADERS, proposito: 'caixa', exigirOk: false });
     if (resp && resp.ok) {
       const { text, encoding } = decodificarCsv(await resp.arrayBuffer());
       if (text.length > 100) return { csv: text, encoding, via: 'brightdata' };
-    }
-  } catch { /* proxy indisponível/teto atingido — cai no erro abaixo */ }
-  return { erro: `HTTP ${lastStatus} — Caixa recusou (fetch direto e Bright Data)` };
+      viaBd = `Bright Data HTTP 200 sem CSV (${text.length} bytes)`;
+    } else if (resp) viaBd = `Bright Data HTTP ${resp.status}`;
+  } catch (e) {
+    viaBd = e?.semCota ? `Bright Data SEM COTA (${e.message})` : `Bright Data falhou: ${e?.message || e}`;
+  }
+  return { erro: `HTTP ${lastStatus} direto · ${viaBd}`.slice(0, 300) };
 }
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
