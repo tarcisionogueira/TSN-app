@@ -56,7 +56,9 @@ function AudioWa({ msgId, conteudo }) {
   return (
     <div style={{ marginTop: 6, fontSize: 11, color: '#64748b' }}>
       {estado.fase === 'vazio'
-        ? `Transcrito de novo: o áudio não tem fala compreensível (${estado.kb} KB).`
+        ? (estado.kb <= 4
+          ? 'Áudio de menos de 2 segundos, sem fala (provável toque sem querer no microfone).'
+          : `Transcrito de novo: o áudio não tem fala compreensível (cerca de ${Math.max(1, Math.round(estado.kb / 2))} s).`)
         : 'A transcrição não encontrou fala neste áudio.'}
       {estado.fase !== 'vazio' && (
         <button onClick={transcrever} disabled={estado.fase === 'carregando'}
