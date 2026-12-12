@@ -20,6 +20,7 @@ import { erroNomeCadastro, normalizarNome } from './_nome.js';
 import { erroTelefone, limparTelefone, normalizarTelefoneBR } from './_telefone.js';
 import { lerLeadHomio, campanhaDe, segredoConfere, tokenAtivacao, VALIDADE_ATIVACAO_DIAS } from './_homio.js';
 import { SUPABASE_URL, SERVICE_KEY, SEGREDO, sb, atualizarLead, enviarEmailAtivacao, avisarHomio } from './_homio-io.js';
+import { resolverCampanha } from './_lancamento.js';
 
 function senhaAleatoria() {
   const b = new Uint8Array(18);
@@ -70,7 +71,9 @@ export default async function handler(req, res) {
     console.warn(`[homio-lead] 400: faltando ${lido.faltando.join(',')} (campos recebidos: ${chaves || 'corpo vazio ou não-JSON'})`);
     return res.status(400).json({ error: 'Campos obrigatórios ausentes', faltando: lido.faltando });
   }
-  const campanha = campanhaDe(req.query?.campanha);
+  // 12/12: `lancamento` (o que a página da Homio manda sempre) vira a campanha do lançamento VIGENTE — cada lançamento
+  // tem a sua, senão quem veio a um não se inscreve no próximo (homio_leads é único por e-mail+campanha).
+  const campanha = await resolverCampanha(campanhaDe(req.query?.campanha));
   // 11/12 (dono): conta criada pela IA do WhatsApp (botão do site / contato direto) é do DONO: não vai ao lançador
   // da Homio (Romualdo) nem é avisada à Homio. Só campanha/lançamento entra nesse funil.
   const campanhaPropria = campanha === 'whatsapp';

@@ -9,6 +9,7 @@
  * Depois, liga a conversa à conta (wa_conversas.user_id → o dossiê da conversa vai para o perfil na próxima
  * mensagem) e manda à pessoa o resultado REAL — a resposta da IA foi escrita antes de a conta existir.
  */
+import { lancamentoAtual, resolverCampanha } from './_lancamento.js';
 const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
 const BASE = process.env.APP_BASE_URL || 'https://bidprobrasil.com.br';
@@ -57,7 +58,9 @@ export async function criarContaPeloWhatsapp(tel, conta) {
     const segredo = process.env.HOMIO_WEBHOOK_SECRET;
     if (!segredo) return { situacao: 'erro', motivo: 'HOMIO_WEBHOOK_SECRET ausente', texto: textoFalha() };
 
-    const campanha = conta.palestra ? 'lancamento' : 'whatsapp';
+    const campanha = conta.palestra ? await resolverCampanha('lancamento') : 'whatsapp';
+    // Data da palestra vem da fonte única (12/12) — nada de dia escrito à mão. Sem lançamento no ar, não promete data.
+    const ev = conta.palestra ? await lancamentoAtual().catch((e) => { console.warn('[wa-conta] lançamento ilegível:', e?.message || e); return null; }) : null;
     const doAnuncio = conv?.origem?.source_type === 'ad';
     const utm = conta.palestra
       ? { utm_source: doAnuncio ? 'whatsapp_anuncio' : 'whatsapp', utm_medium: doAnuncio ? 'ctwa' : 'ia', utm_campaign: 'ppa7d_whatsapp', utm_content: conv?.origem?.source_id || null }
@@ -84,16 +87,18 @@ export async function criarContaPeloWhatsapp(tel, conta) {
     if (conta.palestra) {
       const conta2 = j.situacao === 'ja_tinha_conta'
         ? `Como você já tem conta no BidPro com o e-mail ${conta.email}, é só entrar por lá quando quiser.`
-        : `Também criei a sua conta gratuita no BidPro: mandei um e-mail para ${conta.email} com o link para você definir a senha. Vale ativar antes de terça, para acompanhar a palestra com a plataforma aberta.`;
+        : `Também criei a sua conta gratuita no BidPro: mandei um e-mail para ${conta.email} com o link para você definir a senha. Vale ativar antes da palestra, para acompanhar com a plataforma aberta.`;
       return { situacao: j.situacao === 'ja_tinha_conta' ? 'palestra_ja_tinha_conta' : 'palestra_inscrita',
-        texto: `Pronto, sua vaga na palestra "Como ficar pronto para arrematar em 7 dias" está garantida: terça-feira, 15/12, às 20h. ${conta2} Qualquer dúvida até lá, é só me chamar aqui.` };
+        texto: ev
+          ? `Pronto, sua vaga na palestra "${ev.titulo || 'Como ficar pronto para arrematar em 7 dias'}" está garantida: ${ev.curto}. ${conta2} Qualquer dúvida até lá, é só me chamar aqui.`
+          : `Pronto, anotei sua inscrição. Assim que a data da próxima palestra sair, você recebe o aviso por e-mail. ${conta2}` };
     }
     if (j.situacao === 'ja_tinha_conta') {
       return { situacao: 'ja_tinha_conta', texto: `Vi aqui que o e-mail ${conta.email} já tem conta no BidPro. É só entrar em ${BASE}/login com ele. Se não lembrar a senha, use "Esqueci minha senha" na tela de entrada.` };
     }
     return { situacao: 'conta_criada', texto: `Pronto! Criei a sua conta gratuita no BidPro. Mandei um e-mail para ${conta.email} com o link para você definir a sua senha e entrar. Se não aparecer em alguns minutos, olhe a caixa de spam.` };
   } catch (e) {
-    if (conta?.email) await enfileirar(conta, tel, conta.palestra ? 'lancamento' : 'whatsapp');
+    if (conta?.email) await enfileirar(conta, tel, conta.palestra ? 'lancamento' : 'whatsapp'); // a porta resolve a campanha vigente
     return { situacao: 'erro', motivo: String(e?.message || e).slice(0, 200), texto: textoFalha() };
   }
 }

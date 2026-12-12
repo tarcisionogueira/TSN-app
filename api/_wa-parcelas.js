@@ -205,6 +205,16 @@ export async function enviarModeloParcela({ perfil, nome, vars }) {
   if (!tel) return { enviado: false, motivo: 'cliente sem telefone válido' };
   if (!podeEnviarPara(tel)) return { enviado: false, motivo: 'WhatsApp em modo teste (número fora da lista)' };
   if (!process.env.WA_TOKEN || !process.env.WA_PHONE_NUMBER_ID) return { enviado: false, motivo: 'WA_TOKEN/WA_PHONE_NUMBER_ID ausentes' };
+  // REGRA DO DONO (12/12, regra_negocio `wa_sistema_so_na_janela`): o WhatsApp é RECEPTIVO. O sistema só manda modelo
+  // por iniciativa própria com a janela gratuita aberta (o cliente escreveu nas últimas 24 h); fora dela, nada — o
+  // canal ativo é o e-mail. Os modelos que a EQUIPE manda (lotes e envio individual no Atendimento) não passam aqui.
+  try {
+    const r = await fetch(`${SB}/rest/v1/rpc/wa_janela_aberta`, { method: 'POST', headers: hdr(), body: JSON.stringify({ p_tel: tel }), signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(`wa_janela_aberta HTTP ${r.status}`);
+    if ((await r.json()) !== true) return { enviado: false, motivo: 'janela de 24 h fechada: o sistema não inicia conversa paga no WhatsApp (vai por e-mail)' };
+  } catch (e) {
+    return { enviado: false, motivo: `janela de 24 h ilegível (${String(e?.message || e).slice(0, 80)}): na dúvida, não envia` };
+  }
   try {
     const env = await graph(`${String(process.env.WA_PHONE_NUMBER_ID).trim()}/messages`, {
       messaging_product: 'whatsapp', to: tel, type: 'template',

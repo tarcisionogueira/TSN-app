@@ -11,6 +11,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { isCronAuthorized } from './_auth.js';
 import { assinarUnsub } from './cancelar-alertas.js';
+import { lancamentoAtual } from './_lancamento.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -33,10 +34,15 @@ export function primeiroNome(nome) {
   return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
 }
 
-export function montarConvite({ nome, unsubUrl }) {
+// Data, dia e hora vêm do lançamento vigente (api/_lancamento.js, 12/12): o mesmo convite serve ao próximo lançamento.
+const curtoDia = (ev) => ev.diaSemana.replace('-feira', '');
+// Cada lançamento tem o seu tipo de e-mail (a deduplicação é por tipo): o de 15/12 mantém o nome original.
+export const tipoConvite = (ev) => (ev.campanha === 'lancamento' ? TIPO : `convite_${ev.campanha}`);
+export function montarConvite({ nome, unsubUrl, ev }) {
   const n = primeiroNome(nome);
-  const assunto = n ? `${n}, terça às 20h vou mostrar como ficar pronto para arrematar em 7 dias`
-    : 'Terça às 20h vou mostrar como ficar pronto para arrematar em 7 dias';
+  const quando = `${curtoDia(ev)} às ${ev.hora}`;
+  const assunto = n ? `${n}, ${quando} vou mostrar como ficar pronto para arrematar em 7 dias`
+    : `${quando.charAt(0).toUpperCase()}${quando.slice(1)} vou mostrar como ficar pronto para arrematar em 7 dias`;
   const saudacao = n ? `Olá, ${n}, tudo bem?` : 'Olá, tudo bem?';
   const p = (t) => `<p style="margin:0 0 16px;">${t}</p>`;
   const html = `<!DOCTYPE html><html lang="pt-BR"><body style="margin:0;background:#ffffff;">
@@ -44,7 +50,7 @@ export function montarConvite({ nome, unsubUrl }) {
 <div style="max-width:560px;margin:0 auto;padding:24px 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;line-height:1.6;color:#1e293b;">
 ${p(esc(saudacao))}
 ${p('Você se cadastrou no BidPro para acompanhar leilões de imóveis. Muita gente para nesse ponto: vê o desconto, fica com medo de errar e deixa a oportunidade passar.')}
-${p('Na próxima <strong>terça-feira, 15 de dezembro, às 20h</strong>, faço uma palestra online e gratuita para resolver isso: <strong>como ficar pronto para arrematar em 7 dias</strong>.')}
+${p(`Na próxima <strong>${ev.extenso}</strong>, faço uma palestra online e gratuita para resolver isso: <strong>como ficar pronto para arrematar em 7 dias</strong>.`)}
 <p style="margin:0 0 6px;">Vou mostrar:</p>
 <ul style="margin:0 0 16px;padding-left:20px;">
 <li>o que realmente importa antes de dar o primeiro lance;</li>
@@ -55,17 +61,17 @@ ${p('Na próxima <strong>terça-feira, 15 de dezembro, às 20h</strong>, faço u
 ${p('A inscrição é pelo WhatsApp. Toque no botão abaixo, mande a mensagem que já vai pronta e eu te envio o link para garantir sua vaga.')}
 <p style="margin:8px 0 24px;"><a href="${WA}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;padding:13px 22px;border-radius:10px;font-weight:700;">Quero garantir minha vaga pelo WhatsApp</a></p>
 ${p('Se preferir falar com uma pessoa da equipe, é só pedir por lá.')}
-${p('Até terça!')}
+${p(`Até ${curtoDia(ev)}!`)}
 <p style="margin:0;">Tarcísio Nogueira<br>BidPro Brasil</p>
 <p style="margin:32px 0 0;font-size:12px;color:#94a3b8;">Você recebe este e-mail porque tem conta no BidPro Brasil. Para não receber mais comunicações como esta, <a href="${unsubUrl}" style="color:#94a3b8;">clique aqui</a>.</p>
 </div></body></html>`;
   const texto = [saudacao,
     'Você se cadastrou no BidPro para acompanhar leilões de imóveis. Muita gente para nesse ponto: vê o desconto, fica com medo de errar e deixa a oportunidade passar.',
-    'Na próxima terça-feira, 15 de dezembro, às 20h, faço uma palestra online e gratuita para resolver isso: como ficar pronto para arrematar em 7 dias.',
+    `Na próxima ${ev.extenso}, faço uma palestra online e gratuita para resolver isso: como ficar pronto para arrematar em 7 dias.`,
     'Vou mostrar:\n- o que realmente importa antes de dar o primeiro lance;\n- as três análises que separam uma oportunidade de uma armadilha;\n- como definir o seu lance máximo sem comprometer o lucro;\n- como usar a inteligência artificial para analisar mais imóveis em menos tempo.',
     `A inscrição é pelo WhatsApp. Abra o link, mande a mensagem que já vai pronta e eu te envio o link para garantir sua vaga:\n${WA}`,
     'Se preferir falar com uma pessoa da equipe, é só pedir por lá.',
-    'Até terça!',
+    `Até ${curtoDia(ev)}!`,
     'Tarcísio Nogueira\nBidPro Brasil',
     `Para não receber mais comunicações como esta: ${unsubUrl}`].join('\n\n');
   return { assunto, html, texto };
@@ -78,14 +84,19 @@ async function handler(req) {
   if (!SUPABASE_URL || !SERVICE_KEY) return Response.json({ error: 'Supabase ausente' }, { status: 500 });
   const seco = new URL(req.url).searchParams.get('seco') === '1';
 
-  const r = await sb('rpc/campanha_publico_quente_frio', { method: 'POST', body: JSON.stringify({ p_tipo: TIPO }) });
+  // Convite do lançamento VIGENTE (12/12). Sem lançamento no ar, não há o que convidar.
+  let ev;
+  try { ev = await lancamentoAtual(); } catch (e) { return Response.json({ error: `lançamentos ilegíveis: ${e.message}` }, { status: 502 }); }
+  if (!ev) return Response.json({ error: 'nenhum lançamento no ar (Admin › Lançamentos)' }, { status: 409 });
+  const tipo = tipoConvite(ev);
+  const r = await sb('rpc/campanha_publico_quente_frio', { method: 'POST', body: JSON.stringify({ p_tipo: tipo }) });
   if (!r.ok) return Response.json({ error: 'público ilegível', status: r.status, detalhe: (await r.text().catch(() => '')).slice(0, 200) }, { status: 502 });
   const publico = await r.json();
   if (!Array.isArray(publico)) return Response.json({ error: 'resposta inesperada do público' }, { status: 502 });
 
   const linhas = publico.map((x) => {
-    const { assunto, html, texto } = montarConvite({ nome: x.nome, unsubUrl: `${BASE}/api/cancelar-alertas?token=${assinarUnsub(x.user_id)}` });
-    return { destinatario: x.email, assunto, html, texto_plano: texto, reply_to: null, tipo: TIPO, user_id: x.user_id, status: 'pendente', prioridade: Math.max(1, x.pontos + 1) };
+    const { assunto, html, texto } = montarConvite({ nome: x.nome, unsubUrl: `${BASE}/api/cancelar-alertas?token=${assinarUnsub(x.user_id)}`, ev });
+    return { destinatario: x.email, assunto, html, texto_plano: texto, reply_to: null, tipo, user_id: x.user_id, status: 'pendente', prioridade: Math.max(1, x.pontos + 1) };
   });
   if (seco) return Response.json({ ok: true, seco: true, total: linhas.length, exemplo: linhas[0] ? { assunto: linhas[0].assunto, prioridade: linhas[0].prioridade } : null });
 

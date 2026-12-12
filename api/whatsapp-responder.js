@@ -36,6 +36,7 @@ import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
+import { comandoCoprodutor } from './_lancamento.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes } from './_wa-acervo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
@@ -384,6 +385,20 @@ async function atender(tel, pendentes) {
   const [conv] = await sb('GET', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}&select=*`) || [];
   const agora = Date.now();
   const canal = canalDaConversa(conv);   // responde pelo número por onde a pessoa falou (29/11)
+  // COPRODUTORES (12/12, dono): "próximo lançamento 19/01 às 20h" e depois "sim" cadastram o próximo lançamento
+  // (api/_lancamento.js). Só para os números de app_config.coprodutores_wa; receptivo — eles escreveram, a resposta sai
+  // na janela gratuita. Mensagem que não é comando segue o fluxo normal.
+  try {
+    const txt = pendentes.filter((m) => meus.includes(m.id)).map((m) => m.texto || '').join('\n');
+    const resp = await comandoCoprodutor(tel, txt);
+    if (resp) {
+      const wamid = await enviarTextoWhatsapp(tel, resp, { canal });
+      if (wamid) await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal, direcao: 'enviada', autor: 'ia', texto: resp, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+        .catch((e) => console.warn('[wa-resp] resposta do comando não registrada:', e?.message || e));
+      await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'comando_coprodutor' });
+      return 'comando_coprodutor';
+    }
+  } catch (e) { console.error('[wa-resp] comando de coprodutor falhou (segue o fluxo normal):', e?.message || e); }
   // HUMANO CONDUZ (pausa por escalada/resposta da equipe, ou chamado assumido/esperando atendente):
   // a IA não fala por cima — MAS não deixa a pessoa sozinha (10/12, arena). Passados 30 min sem
   // nenhuma resposta depois da mensagem dela, a IA retoma, avisa a pessoa e o atendente.
