@@ -1,0 +1,66 @@
+/**
+ * GET /api/wa-audio?id=<wa_mensagens.id> — a EQUIPE ouve, no painel de Atendimento, o áudio que a pessoa mandou
+ * pelo WhatsApp (12/12, dono: "continua igual sem poder ler a transcrição ou ouvir").
+ * ════════════════════════════════════════════════════════════════════════════════════
+ * Só equipe (mesmos papéis de /api/atendimento-whatsapp). Lê o arquivo guardado no bucket privado; áudio anterior a
+ * 12/12 (ou que não foi guardado) é baixado da Meta/Evolution na hora e guardado, para não depender da mídia da Meta,
+ * que expira. Falha diz o motivo (nunca devolve áudio vazio como se fosse o áudio).
+ */
+export const config = { runtime: 'nodejs', maxDuration: 30 };
+
+import { getUser } from './_auth.js';
+import { baixarMidia, guardarAudio, ehAudio } from './_wa-audio.js';
+
+const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const SVC = process.env.SUPABASE_SERVICE_KEY;
+const ROLES_STAFF = ['admin', 'analista', 'advogado', 'consultor'];
+const H = () => ({ apikey: SVC, Authorization: `Bearer ${SVC}` });
+
+async function ler(path) {
+  const r = await fetch(`${SB}/rest/v1/${path}`, { headers: H(), signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`PostgREST ${r.status} em ${path.split('?')[0]}: ${(await r.text().catch(() => '')).slice(0, 160)}`);
+  return r.json();
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'GET') { res.status(405).json({ error: 'Método não permitido' }); return; }
+  if (!SB || !SVC) { res.status(500).json({ error: 'Supabase não configurado' }); return; }
+  const user = await getUser(req);
+  if (!user) { res.status(401).json({ error: 'Não autenticado' }); return; }
+  const id = String(req.query?.id || '').trim();
+  if (!/^\d{1,18}$/.test(id)) { res.status(400).json({ error: 'id inválido' }); return; }
+  try {
+    const [perfil] = await ler(`perfis?id=eq.${user.id}&select=role`);
+    if (!perfil || !ROLES_STAFF.includes(perfil.role)) { res.status(403).json({ error: 'Apenas equipe' }); return; }
+    const [m] = await ler(`wa_mensagens?id=eq.${id}&select=id,tipo,direcao,midia`);
+    if (!m || !ehAudio(m.tipo) || !m.midia?.id) { res.status(404).json({ error: 'Áudio não encontrado' }); return; }
+
+    let bytes = null, mime = m.midia.mime || 'audio/ogg';
+    if (m.midia.arquivo) {
+      const r = await fetch(`${SB}/storage/v1/object/documentos/${m.midia.arquivo}`, { headers: H(), signal: AbortSignal.timeout(20000) });
+      if (r.ok) bytes = Buffer.from(await r.arrayBuffer());
+      else console.warn(`[wa-audio] ${id}: arquivo guardado ilegível (HTTP ${r.status}), tento a Meta`);
+    }
+    if (!bytes) {
+      const b = await baixarMidia(m.midia);
+      bytes = b.bytes; mime = m.midia.mime || b.mime;
+      const arquivo = await guardarAudio(m.id, bytes, mime)
+        .catch((e) => { console.warn(`[wa-audio] ${id}: não guardei o áudio:`, e?.message || e); return null; });
+      if (arquivo) {
+        const up = await fetch(`${SB}/rest/v1/wa_mensagens?id=eq.${id}`, {
+          method: 'PATCH', headers: { ...H(), 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ midia: { ...m.midia, arquivo } }), signal: AbortSignal.timeout(8000),
+        });
+        if (!up.ok) console.warn(`[wa-audio] ${id}: caminho do áudio não gravado (HTTP ${up.status})`);
+      }
+    }
+    if (!bytes?.length) { res.status(502).json({ error: 'Áudio veio vazio' }); return; }
+    res.setHeader('Content-Type', String(mime).split(';')[0] || 'audio/ogg');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.status(200).send(bytes);
+  } catch (e) {
+    const motivo = String(e?.message || e).slice(0, 200);
+    console.error(`[wa-audio] ${id}:`, motivo);
+    res.status(502).json({ error: `Não consegui buscar o áudio: ${motivo}` });
+  }
+}

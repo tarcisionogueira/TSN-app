@@ -22,6 +22,29 @@ const PROMPT = 'Transcreva fielmente este áudio em português do Brasil. Devolv
   + 'parcelamento, guia, boleto, comprovante, Investidor Pro, Clube BidPro, assessoria, Romualdo, Tarcísio. '
   + 'Não acrescente nenhuma palavra que não tenha sido dita.';
 
+const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const SVC = process.env.SUPABASE_SERVICE_KEY;
+
+/**
+ * GUARDA O ÁUDIO (12/12, dono: "continua igual sem poder ler a transcrição ou ouvir"). A mídia da Meta não é
+ * permanente; o arquivo vai para o bucket privado `documentos` e a equipe ouve pelo painel (/api/wa-audio, só
+ * equipe). Devolve o caminho; falha LANÇA com o motivo.
+ */
+export function caminhoDoAudio(msgId, mime = '') {
+  const ext = /mpeg|mp3/.test(mime) ? 'mp3' : /mp4|m4a|aac/.test(mime) ? 'm4a' : 'ogg';
+  return `whatsapp-audio/${String(msgId).replace(/[^\w-]+/g, '_')}.${ext}`;
+}
+export async function guardarAudio(msgId, bytes, mime = 'audio/ogg') {
+  if (!SB || !SVC) throw new Error('Supabase sem URL/chave de serviço');
+  const path = caminhoDoAudio(msgId, mime);
+  const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, {
+    method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': String(mime).split(';')[0] || 'audio/ogg', 'x-upsert': 'true' },
+    body: bytes, signal: AbortSignal.timeout(30000),
+  });
+  if (!up.ok) throw new Error(`storage HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
+  return path;
+}
+
 /** Base64 do Node (este módulo roda só no runtime Node do responder). */
 const b64 = (buf) => Buffer.from(buf).toString('base64');
 
@@ -103,10 +126,13 @@ export async function transcreverAudiosPendentes(mensagens, { patch, limite = 6 
     const quando = new Date().toISOString();
     try {
       const { bytes, mime } = await baixarMidia(m.midia);
+      // Guarda o arquivo para a equipe ouvir; falhar aqui não impede a transcrição (o painel baixa de novo da Meta).
+      const arquivo = await guardarAudio(m.id, bytes, m.midia.mime || mime)
+        .catch((e) => { console.warn(`[wa-audio] ${m.id} áudio não guardado (painel tenta a Meta):`, e?.message || e); return null; });
       const texto = textoDoAudio(await transcreverBytes(bytes, m.midia.mime || mime));
       if (texto) m.texto = texto;
       m.midia_arquivado_em = quando; // a mesma rodada responde (sem isto, a trava de 3 min segurava o áudio já transcrito)
-      await patch(m.id, { ...(texto ? { texto } : {}), midia_arquivado_em: quando, midia_destino: texto ? 'transcrito' : 'áudio sem fala compreensível' });
+      await patch(m.id, { ...(texto ? { texto } : {}), ...(arquivo ? { midia: { ...m.midia, arquivo } } : {}), midia_arquivado_em: quando, midia_destino: texto ? 'transcrito' : 'áudio sem fala compreensível' });
       res.transcritos++;
     } catch (e) {
       res.falhas++;

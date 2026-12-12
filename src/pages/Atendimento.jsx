@@ -34,6 +34,40 @@ const STATUS_CFG = {
 // Texto plano com quebras preservadas e URLs clicáveis. Era `{m.conteudo}` num <div>
 // comum: o HTML colapsa \n em espaço e um e-mail de 4 linhas virava uma linha só.
 // Linkificação por SPLIT (nunca innerHTML): o texto continua texto, só a URL vira <a>.
+// ÁUDIO DO WHATSAPP (12/12, dono: "continua igual sem poder ler a transcrição ou ouvir"). Baixa só no clique, pelo
+// /api/wa-audio (só equipe, com o token da sessão), e toca no próprio painel. Falha mostra o motivo, nunca um player mudo.
+function AudioWa({ msgId }) {
+  const [estado, setEstado] = useState({ fase: 'parado' });
+  useEffect(() => () => { if (estado.url) URL.revokeObjectURL(estado.url); }, [estado.url]);
+  async function carregar() {
+    setEstado({ fase: 'carregando' });
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const r = await fetch(`/api/wa-audio?id=${encodeURIComponent(msgId)}`, { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} });
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        setEstado({ fase: 'erro', motivo: j.error || `HTTP ${r.status}` });
+        return;
+      }
+      const blob = await r.blob();
+      if (!blob.size) { setEstado({ fase: 'erro', motivo: 'o áudio veio vazio' }); return; }
+      setEstado({ fase: 'pronto', url: URL.createObjectURL(blob) });
+    } catch (e) {
+      setEstado({ fase: 'erro', motivo: e?.message || 'falha de rede' });
+    }
+  }
+  if (estado.fase === 'pronto') return <audio controls autoPlay src={estado.url} style={{ display: 'block', marginTop: 8, maxWidth: 260, height: 36 }} />;
+  return (
+    <div style={{ marginTop: 6 }}>
+      <button onClick={carregar} disabled={estado.fase === 'carregando'}
+        style={{ fontSize: 12, color: '#0D63DB', background: 'none', border: '1px solid #cbd5e1', borderRadius: 8, padding: '4px 10px', cursor: 'pointer' }}>
+        {estado.fase === 'carregando' ? 'Carregando áudio…' : '▶ Ouvir áudio'}
+      </button>
+      {estado.fase === 'erro' && <div style={{ fontSize: 11, color: '#b91c1c', marginTop: 4 }}>Não consegui tocar: {estado.motivo}</div>}
+    </div>
+  );
+}
+
 function TextoComLinks({ texto }) {
   const partes = String(texto || '').split(/(https?:\/\/[^\s<>"')\]]+)/g);
   return (
@@ -816,7 +850,9 @@ export default function Atendimento() {
                   {m.conteudo_html
                     ? <EmailHtml html={m.conteudo_html} />
                     : <TextoComLinks texto={m.autor_tipo === 'ia' ? semMarkdown(m.conteudo) : m.conteudo} />}
-                  {(m.anexos || []).map((a, i) => a.tipo === 'imagem'
+                  {(m.anexos || []).map((a, i) => a.tipo === 'audio_wa'
+                    ? <AudioWa key={i} msgId={a.wa_msg_id} />
+                    : a.tipo === 'imagem'
                     ? <img key={i} src={a.url} alt={a.nome} style={{ maxWidth: 200, display: 'block', marginTop: 8, borderRadius: 8 }} />
                     : <a key={i} href={a.url} download={a.nome} style={{ display: 'block', marginTop: 6, fontSize: 12, color: '#0D63DB' }}>{a.nome}</a>
                   )}

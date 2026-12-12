@@ -718,9 +718,10 @@ export default function ChatSuporte() {
                       whiteSpace: 'pre-wrap', overflowWrap: 'break-word',
                     }}>
                       {m.autor_tipo === 'ia' ? semMarkdown(m.conteudo) : m.conteudo}
-                      {(m.anexos || []).length > 0 && (
+                      {/* audio_wa (12/12): referência interna para a equipe ouvir no Atendimento; aqui a fala já vem no texto. */}
+                      {(m.anexos || []).filter((a) => a.tipo !== 'audio_wa').length > 0 && (
                         <div style={{ marginTop: 6 }}>
-                          {m.anexos.map((a, i) => a.tipo === 'imagem'
+                          {m.anexos.filter((a) => a.tipo !== 'audio_wa').map((a, i) => a.tipo === 'imagem'
                             ? <img key={i} src={a.url} alt={a.nome} style={{ maxWidth: 160, display: 'block', marginTop: 4, borderRadius: 6 }} />
                             : <a key={i} href={a.url} download={a.nome} style={{ display: 'block', marginTop: 4, fontSize: 11, color: m.autor_tipo === 'cliente' ? 'rgba(255,255,255,0.85)' : '#0D63DB', textDecoration: 'underline' }}>{a.nome}</a>
                           )}
