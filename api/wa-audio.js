@@ -1,4 +1,6 @@
 /**
+ * POST /api/wa-audio?id=<wa_mensagens.id> — TRANSCREVE DE NOVO (12/12, dono: "prefiro a transcrição"): baixa o
+ * original e pede a transcrição outra vez; com fala, grava `[áudio] <texto>` (o gatilho espelha no chamado).
  * GET /api/wa-audio?id=<wa_mensagens.id> — a EQUIPE ouve, no painel de Atendimento, o áudio que a pessoa mandou
  * pelo WhatsApp (12/12, dono: "continua igual sem poder ler a transcrição ou ouvir").
  * ════════════════════════════════════════════════════════════════════════════════════
@@ -9,7 +11,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { getUser } from './_auth.js';
-import { baixarMidia, guardarAudio, ehAudio } from './_wa-audio.js';
+import { baixarMidia, guardarAudio, ehAudio, transcreverBytes, textoDoAudio } from './_wa-audio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -23,7 +25,7 @@ async function ler(path) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'GET') { res.status(405).json({ error: 'Método não permitido' }); return; }
+  if (req.method !== 'GET' && req.method !== 'POST') { res.status(405).json({ error: 'Método não permitido' }); return; }
   if (!SB || !SVC) { res.status(500).json({ error: 'Supabase não configurado' }); return; }
   const user = await getUser(req);
   if (!user) { res.status(401).json({ error: 'Não autenticado' }); return; }
@@ -55,6 +57,19 @@ export default async function handler(req, res) {
       }
     }
     if (!bytes?.length) { res.status(502).json({ error: 'Áudio veio vazio' }); return; }
+    if (req.method === 'POST') {
+      const texto = textoDoAudio(await transcreverBytes(bytes, mime));
+      const campos = texto
+        ? { texto, midia_destino: 'transcrito' }
+        : { midia_destino: 'áudio sem fala compreensível' };
+      const up = await fetch(`${SB}/rest/v1/wa_mensagens?id=eq.${id}`, {
+        method: 'PATCH', headers: { ...H(), 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify(campos), signal: AbortSignal.timeout(8000),
+      });
+      if (!up.ok) throw new Error(`transcrição não gravada (HTTP ${up.status})`);
+      res.status(200).json({ ok: true, texto: texto || null, segundos_aprox: Math.round(bytes.length / 4000), kb: Math.ceil(bytes.length / 1024) });
+      return;
+    }
     res.setHeader('Content-Type', String(mime).split(';')[0] || 'audio/ogg');
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.status(200).send(bytes);
