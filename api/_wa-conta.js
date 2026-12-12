@@ -69,7 +69,10 @@ export async function criarContaPeloWhatsapp(tel, conta) {
       signal: AbortSignal.timeout(25000),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) return { situacao: 'erro', motivo: `homio-lead HTTP ${r.status}: ${String(j?.error || '').slice(0, 120)}`, texto: textoFalha() };
+    if (!r.ok) {
+      await enfileirar(conta, tel, campanha);
+      return { situacao: 'erro', motivo: `homio-lead HTTP ${r.status}: ${String(j?.error || '').slice(0, 120)}`, texto: textoFalha() };
+    }
 
     // Liga a conversa à conta, para o dossiê ir ao perfil — SÓ quando a conta acabou de nascer por este pedido.
     // Conta que JÁ existia não liga (varredura 12/12): digitar o e-mail de outra pessoa não prova ser ela, e ligar
@@ -90,7 +93,20 @@ export async function criarContaPeloWhatsapp(tel, conta) {
     }
     return { situacao: 'conta_criada', texto: `Pronto! Criei a sua conta gratuita no BidPro. Mandei um e-mail para ${conta.email} com o link para você definir a sua senha e entrar. Se não aparecer em alguns minutos, olhe a caixa de spam.` };
   } catch (e) {
+    if (conta?.email) await enfileirar(conta, tel, conta.palestra ? 'lancamento' : 'whatsapp');
     return { situacao: 'erro', motivo: String(e?.message || e).slice(0, 200), texto: textoFalha() };
+  }
+}
+
+// Falhou agora? Fica na fila e o homio-reenvio-cron conclui em até 10 min (12/12): a promessa feita na
+// conversa ("a equipe conclui") passa a ter quem cumpra. Índice único evita duplicar o pedido aberto.
+async function enfileirar(conta, tel, campanha) {
+  try {
+    await sb('inscricao_fila', { method: 'POST', headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ email: String(conta.email).trim().toLowerCase(), nome: conta.nome || null, telefone: tel, campanha, origem: 'whatsapp' }) });
+  } catch (e) {
+    // 409 = já há pedido aberto para esse e-mail/campanha (índice único parcial): é o desfecho certo, não erro.
+    if (!/HTTP 409/.test(String(e?.message))) console.error('[wa-conta] não enfileirou a inscrição:', e?.message || e);
   }
 }
 

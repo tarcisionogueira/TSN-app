@@ -3,7 +3,14 @@
  * Reusado por /api/cnj-datajud (endpoint) e /api/processar-analise (triagem).
  * Docs: https://datajud-wiki.cnj.jus.br/api-publica/endpoints
  */
-const CNJ_KEY = process.env.CNJ_DATAJUD_KEY;
+// A chave do DataJud é PÚBLICA (publicada pelo CNJ em datajud-wiki.cnj.jus.br/api-publica/acesso) e o CNJ a troca
+// sem aviso: em 10/12/2026 a antiga (cDZH…) passou a dar 401 e todo documental saiu "processo não verificado".
+// Ordem: a da Vercel (CNJ_DATAJUD_KEY) e, se o CNJ recusar (401/403), a publicada vigente abaixo. Ao trocar de
+// novo: atualize CHAVE_PUBLICADA com a da wiki (não é segredo) — a variável da Vercel vira opcional.
+const CHAVE_PUBLICADA = 'TXpyMllLSUJIOW84aDU4bldtY2M6ZnQxaTN0WkxRcENaanQzWU9aRGw2dw=='; // wiki do CNJ, lida em 12/12/2026
+const CHAVES = [...new Set([process.env.CNJ_DATAJUD_KEY, CHAVE_PUBLICADA].filter(Boolean))];
+let chaveBoa = 0; // índice da última chave aceita (vale para a instância quente)
+const CNJ_KEY = CHAVES[0];
 const BASE_URL = 'https://api-publica.datajud.cnj.jus.br';
 
 const TRIBUNAL_ESTADUAL = {
@@ -146,9 +153,9 @@ async function buscarTribunal(tribunal, query) {
   }
   try {
     const url = `${BASE_URL}/api_publica_${tribunal}/_search`;
-    const pedir = () => fetch(url, {
+    const pedir = (i = chaveBoa) => fetch(url, {
       method: 'POST',
-      headers: { 'Authorization': `APIKey ${CNJ_KEY}`, 'Content-Type': 'application/json' },
+      headers: { 'Authorization': `APIKey ${CHAVES[i]}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ size: 10, query }),
       // 20 s (era 12): medido 30/09 do Brasil (gru1 e pg_net), o DataJud levou 5–15 s por tribunal e
       // abortou TJSP/STJ aos 12 s numa leva de 7 relatórios. Com número são só 1–2 tribunais.
@@ -158,6 +165,12 @@ async function buscarTribunal(tribunal, query) {
       signal: AbortSignal.timeout(30000),
     });
     let res = await pedir();
+    // Chave recusada: tenta a próxima (a publicada pelo CNJ) e fica com a que passar.
+    for (let i = chaveBoa + 1; (res.status === 401 || res.status === 403) && i < CHAVES.length; i++) {
+      console.warn(`[cnj] chave ${chaveBoa} recusada (HTTP ${res.status}); tentando a ${i}`);
+      res = await pedir(i);
+      if (res.ok) chaveBoa = i;
+    }
     // 24/09 — HTTP 429 `es_rejected_execution_exception` = a fila de busca do DataJud está cheia
     // (sobrecarga DO CNJ, não erro nosso). Uma nova tentativa curta costuma passar; mais que isso
     // só agrava a fila deles e prende a tela.

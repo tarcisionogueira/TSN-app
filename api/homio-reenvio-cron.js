@@ -14,7 +14,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { isCronAuthorized } from './_auth.js';
-import { sb, avisarHomio, enviarEmailAtivacao } from './_homio-io.js';
+import { sb, avisarHomio, enviarEmailAtivacao, APP_URL, SEGREDO } from './_homio-io.js';
 import { sincronizarHomio } from './_homio-sync.js';
 
 export default async function handler(req, res) {
@@ -51,6 +51,34 @@ export default async function handler(req, res) {
     out.sincronia = await sincronizarHomio({ forcar: req.query?.sincronizar === '1' });
     if (out.sincronia?.falhas?.length) console.error('[homio-sync] falhas', out.sincronia.falhas.join(' | '));
   } catch (err) { out.erros.push(`sincronia: ${String(err?.message || err).slice(0, 200)}`); }
+
+  // 5. Fila de inscrição (12/12): o que o chat prometeu e não concluiu, ou o que a equipe enfileirou por SQL.
+  //    Mesma porta da Homio; após 5 tentativas vira 'erro' (aparece no health-check pela fila parada).
+  try {
+    const f = await sb('inscricao_fila?status=eq.pendente&tentativas=lt.5&select=*&order=id.asc&limit=5');
+    if (!f.ok) throw new Error(`leitura HTTP ${f.status}`);
+    out.fila = { feitos: 0, falhas: 0 };
+    for (const it of await f.json()) {
+      let campos;
+      try {
+        const r = await fetch(`${APP_URL}/api/homio-lead?campanha=${encodeURIComponent(it.campanha)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-homio-secret': SEGREDO() },
+          body: JSON.stringify({ nome: it.nome || '', email: it.email, telefone: it.telefone || undefined, utm: { utm_source: it.origem || 'fila', utm_medium: 'fila', utm_campaign: it.campanha } }),
+          signal: AbortSignal.timeout(25000),
+        });
+        const j = await r.json().catch(() => ({}));
+        campos = r.ok
+          ? { status: 'feito', feito_em: new Date().toISOString(), resultado: j.situacao || 'ok' }
+          : { tentativas: it.tentativas + 1, resultado: `HTTP ${r.status} ${j.error || ''}`.slice(0, 200), ...(it.tentativas + 1 >= 5 ? { status: 'erro' } : {}) };
+      } catch (err) {
+        campos = { tentativas: it.tentativas + 1, resultado: String(err?.message || err).slice(0, 200), ...(it.tentativas + 1 >= 5 ? { status: 'erro' } : {}) };
+      }
+      if (campos.status === 'feito') out.fila.feitos++; else out.fila.falhas++;
+      const u = await sb(`inscricao_fila?id=eq.${it.id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(campos) });
+      if (!u.ok) out.erros.push(`fila ${it.id}: gravar HTTP ${u.status}`);
+    }
+  } catch (err) { out.erros.push(`fila de inscrição: ${String(err?.message || err).slice(0, 200)}`); }
 
   if (out.erros.length) console.error('[homio-reenvio-cron]', out.erros.join(' | '));
   return res.status(out.erros.length ? 500 : 200).json(out);
