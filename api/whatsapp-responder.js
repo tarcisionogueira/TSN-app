@@ -291,6 +291,21 @@ export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semE
 // A pessoa quer a VAGA, a IA já pediu o e-mail e ela respondeu sem mandar nenhum ("não sei de cabeça", só o nome, áudio).
 // `hist` em ordem cronológica. Mandou um e-mail em qualquer fala → false (a inscrição segue pelo [[PALESTRA]]).
 const RE_EMAIL = /[^\s@]+@[^\s@]+\.[a-z]{2,}/i;
+// Pediu a vaga, a IA pediu o e-mail e nenhum e-mail veio (calada ou "não sei"). É quem a despedida por silêncio
+// convida para o grupo em vez de se despedir (12/12, dono: "faz o mesmo com os outros que não mandaram e-mail").
+export function vagaSemEmail(hist = []) {
+  const falas = hist.filter((m) => m && m.texto);
+  if (falas.some((m) => m.autor === 'pessoa' && RE_EMAIL.test(m.texto))) return false;
+  if (!falas.some((m) => m.autor === 'pessoa' && /palestra|vaga|aula|inscri/i.test(m.texto))) return false;
+  return falas.some((m) => m.autor !== 'pessoa' && /e-?mail/i.test(m.texto));
+}
+export function textoVagaSemEmail(nome, grupo) {
+  const p = String(nome || '').trim().split(/\s+/)[0] || '';
+  const n = /^[\p{L}'-]{2,30}$/u.test(p) ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : '';
+  const quando = grupo?.data && Date.parse(grupo.data) > Date.now() ? ' e o link da sala na hora' : ', a gravação e as condições';
+  return `${n ? `${n}, sua` : 'Sua'} vaga fica guardada por este WhatsApp, não precisa do e-mail. Entra no grupo de quem vai participar: é por lá que saem os avisos${quando}.\n\n${grupo.link}\n\nE se quiser me contar o que te trouxe ao leilão, estou por aqui.`;
+}
+
 export function emailTravado(hist = []) {
   const falas = hist.filter((m) => m && m.texto);
   if (falas.some((m) => m.autor === 'pessoa' && RE_EMAIL.test(m.texto))) return false;
@@ -763,6 +778,18 @@ async function despedirInativos(soTeste, t0) {
       { despedida_em: new Date().toISOString() }, 'return=representation');
     if (!meu?.length) continue;
     try {
+      // Pediu a vaga e não mandou e-mail: em vez de se despedir, guarda a vaga pelo telefone e convida ao grupo.
+      const grupo = await grupoVigente(sb).catch(() => null);
+      if (grupo?.link && !jaConvidadoPara(conv, grupo)) {
+        const hist = ((await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`)) || []).reverse();
+        if (vagaSemEmail(hist)) {
+          await enviarERegistrar(tel, textoVagaSemEmail(conv.nome, grupo), 'oficial');
+          await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { grupo_convidado_em: new Date().toISOString(), grupo_convidado_link: grupo.link }, 'return=minimal')
+            .catch((e) => console.warn('[wa-resp] convite ao grupo não registrado:', e?.message || e));
+          r.convites_sem_email = (r.convites_sem_email || 0) + 1;
+          continue;
+        }
+      }
       await enviarERegistrar(tel, textoDespedida(conv.nome), 'oficial');
       if (ch && ch.status !== 'finalizado') {
         await sb('PATCH', `chamados?id=eq.${ch.id}&status=in.(aberto,saudacao)`, { status: 'finalizado', atualizado_em: new Date().toISOString() }, 'return=minimal');
