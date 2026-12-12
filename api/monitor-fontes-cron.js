@@ -503,6 +503,11 @@ async function handler(req) {
     if (eAuto) console.error('fonte_explicar_automatico:', eAuto.message);
     else if (auto?.length) console.log('[monitor-fontes] explicadas automaticamente:', auto.map(a => `${a.fonte}:${a.tipo}`).join(', '));
   } catch (e) { console.error('fonte_explicar_automatico:', e?.message); }
+  // Painel "precisa de você" lê as fontes zeradas do cache (12/12): recalcula logo depois das explicações automáticas.
+  {
+    const { error: eCache } = await supabase.rpc('cache_resumo_aquecer');
+    if (eCache) console.error('cache_resumo_aquecer:', eCache.message);
+  }
   // Lista da função que DESCONTA expiração legítima: o que ela não acusa vai para o balde
   // informativo. Não leu → null, e tudo fica em "agir" (falha fechada, não silêncio).
   let pendentes = null;

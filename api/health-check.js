@@ -473,6 +473,15 @@ async function handler(req) {
     return { status: 'erro', detalhe: `Leiloeiro saindo para visitante/Explorador: ${abertos.map((l) => `${l.item}=${l.valor}`).join(', ')}. Ver supabase/migrations/20261026_cofre_leiloeiro.sql (itens 7 e 8).` };
   }));
 
+  // Cache dos painéis do Admin (12/12): "precisa de você" e cobertura do Índice leem cache_resumo; quem recalcula é
+  // o servidor (45 s de limite), não a tela (8 s) — recalcular na tela estourava e desfazia o próprio cache.
+  itens.push(await check('Admin — cache dos painéis', async () => {
+    const r = await sb('rpc/cache_resumo_aquecer', { method: 'POST', body: '{}' });
+    if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 160)}`);
+    const d = await r.json();
+    return { status: 'ok', detalhe: `recalculado (índice ${d?.indice_ms} ms, fontes zeradas ${d?.zeradas_ms} ms)` };
+  }));
+
   // ── 3c. Uso — gaps de RLS que quebram a AÇÃO do usuário (proativo) ──
   // Detecta a classe do bug "new row violates row-level security policy": tabela de
   // dados do usuário (com coluna de dono) com RLS ligada mas SEM política de escrita

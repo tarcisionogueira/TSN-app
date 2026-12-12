@@ -71,8 +71,11 @@ export async function criarContaPeloWhatsapp(tel, conta) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return { situacao: 'erro', motivo: `homio-lead HTTP ${r.status}: ${String(j?.error || '').slice(0, 120)}`, texto: textoFalha() };
 
-    // Liga a conversa à conta (a mesma do e-mail informado), para o dossiê ir ao perfil.
-    const [lead] = (await sb(`homio_leads?email=eq.${encodeURIComponent(conta.email)}&campanha=eq.${campanha}&select=user_id&limit=1`)) || [];
+    // Liga a conversa à conta, para o dossiê ir ao perfil — SÓ quando a conta acabou de nascer por este pedido.
+    // Conta que JÁ existia não liga (varredura 12/12): digitar o e-mail de outra pessoa não prova ser ela, e ligar
+    // punha o dossiê e o plano dela no contexto da IA e mesclava as respostas do desconhecido no perfil dela.
+    // Cliente existente continua reconhecido pelo telefone do perfil ou pelo código BP-.
+    const [lead] = j.situacao === 'ja_tinha_conta' ? [] : (await sb(`homio_leads?email=eq.${encodeURIComponent(conta.email)}&campanha=eq.${campanha}&select=user_id&limit=1`)) || [];
     if (lead?.user_id && !conv?.user_id) await sb(`wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ user_id: lead.user_id }) });
 
     if (conta.palestra) {

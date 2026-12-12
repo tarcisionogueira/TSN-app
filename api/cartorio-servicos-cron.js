@@ -144,15 +144,32 @@ export default async function handler(req, res) {
           if (!onrOk) { falha(s, 'pedido_onr', new Error('ONR não configurado')); continue; }
           log.pedidos_onr++;
           if (seco) continue;
+          // TRAVA (12/12, varredura): o pedido à ONR COBRA. Sem trava, timeout depois de a ONR registrar (ou duas rodadas
+          // juntas) pedia de novo a cada rodada por 24 h. Só um processo pega a linha (filtro status=pago); se a ONR
+          // RESPONDEU recusando (ErroOnr com código, nada cobrado), volta a 'pago'; incerteza fica parada para conferir.
+          const pego = await sb('PATCH', `cartorio_servicos?id=eq.${s.id}&status=eq.pago`, { status: 'erro', erro: 'pedindo na ONR (em andamento)' }, 'return=representation');
+          if (!pego?.length) continue;
+          let pediu = null;
           try {
-            const { linha, valor } = await pedirMatricula(s, cfg);
+            pediu = await pedirMatricula(s, cfg);
+          } catch (e) {
+            const recusaClara = !!e?.codigo || /n[ãa]o configurado|DataTitulo obrigat/i.test(String(e?.message || ''));
+            const desistir = horasDesde(s.pago_em) > 24;
+            await atualizar(s.id, recusaClara && !desistir
+              ? { status: 'pago', erro: String(e?.message || e).slice(0, 300) }
+              : { status: 'erro', erro: `${recusaClara ? '' : 'CONFERIR NA ONR antes de repetir (pode ter sido cobrado): '}${String(e?.message || e)}`.slice(0, 300) });
+            if (!recusaClara || desistir) await avisarDono({ title: recusaClara ? 'Pedido de matrícula travado na ONR' : 'Pedido à ONR sem confirmação', body: `Serviço #${s.id}: ${String(e?.message || e).slice(0, 90)}. ${recusaClara ? 'Pago há mais de 24 h.' : 'Confira no painel da ONR se o pedido entrou antes de pedir de novo.'}` });
+            throw e;
+          }
+          try {
+            const { linha, valor } = pediu;
             await atualizar(s.id, { status: 'concluido', onr_matricula_id: linha?.id || null, custo_real: valor, erro: null });
             const dif = valor != null && !s.isento ? Number(s.custo_estimado) - valor : null;
             await avisarDono({ title: `${TIPOS[s.tipo].rotulo} pedida na ONR`, body: `Matrícula ${s.parametros?.matricula}: custo ${valor != null ? brl(valor) : 'não informado'}${dif != null && Math.abs(dif) >= 0.01 ? ` (estimado ${brl(s.custo_estimado)}; diferença ${brl(dif)} ${dif > 0 ? 'a favor do cliente' : 'a nosso cargo'})` : ''}.` });
           } catch (e) {
-            const desistir = horasDesde(s.pago_em) > 24;
-            await atualizar(s.id, { erro: String(e?.message || e).slice(0, 300), ...(desistir ? { status: 'erro' } : {}) });
-            if (desistir) await avisarDono({ title: 'Pedido de matrícula travado na ONR', body: `Serviço #${s.id} pago há mais de 24 h e a ONR recusou/não respondeu: ${String(e?.message || e).slice(0, 90)}` });
+            // A ONR JÁ registrou (e cobrou): falhou só a gravação do nosso lado. Nunca volta a 'pago'.
+            await atualizar(s.id, { status: 'erro', erro: `ONR pediu (protocolo ${pediu?.linha?.protocolo || '?'}), mas a gravação falhou: ${String(e?.message || e)}`.slice(0, 300) }).catch(() => {});
+            await avisarDono({ title: 'Matrícula pedida, registro incompleto', body: `Serviço #${s.id}: a ONR aceitou o pedido, mas não gravamos a conclusão. Não peça de novo; confira a tela.` });
             throw e;
           }
           continue;

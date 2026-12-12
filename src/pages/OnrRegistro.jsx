@@ -196,7 +196,7 @@ export default function OnrRegistro() {
   };
 
   const itbi = form.valor_arrematacao
-    ? calcItbi(Number(String(form.valor_arrematacao).replace(/\D/g, '')) || 0, Number(form.aliquota_itbi) || 2)
+    ? calcItbi(Number(form.valor_arrematacao) || 0, Number(form.aliquota_itbi) || 2)
     : null;
 
   const fmtBRL = v => v ? `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
