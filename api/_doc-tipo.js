@@ -24,6 +24,9 @@ export function classificarTipoPorTexto(texto) {
   //    RI Digital, Assinador do RI). A 1ª página costuma ser imagem — só o cabeçalho vira texto.
   //    "Registro de Imóveis" solto só vale se o topo NÃO for de peça judicial (sentença/ata do TRT
   //    citando o RI saiu matrícula na rodada de 05/10).
+  // 11/12: a e-certidão do ONR (RI Digital) carimba "SOLICITADO POR: <nome> - CPF/CNPJ: ***… DATA: …" em toda página, e
+  // muitas vezes é o ÚNICO texto (o resto é a imagem escaneada): TURANI e HASTAPUBLICA, 13 de 13 conferidos.
+  if (/SOLICITADO\s+POR:.{0,80}CPF\/CNPJ/i.test(topo)) return 'matricula';
   const judicial = /PODER\s+JUDICI[ÁA]RIO|TRIBUNAL|\bVARA\b|JU[ÍI]ZO|PROCESSO|AUTOR:|R[ÉE]U:|EXEQUENTE|EXECUTAD/i.test(topo);
   if (/ASSINADOR\s+REGISTRO\s+DE\s+IM|ASSINADOR-WEB\.ONR|ONR\.ORG\.BR|RI\s*DIGITAL|RIDIGITAL|OF[ÍI]CIO\s+D[EO]\s+REGISTRO\s+DE\s+IM|SERVI[ÇC]O\s+REGISTRAL\s+IMOBILI|CART[ÓO]RIO\s+D[EO]\s+REGISTRO\s+DE\s+IM/i.test(topo)
     || (!judicial && /\bREGISTRO\s+DE\s+IM[ÓO]VEIS\b/i.test(topo))) return 'matricula';

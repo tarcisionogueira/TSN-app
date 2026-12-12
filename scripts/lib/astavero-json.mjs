@@ -98,7 +98,7 @@ const NOME_ANEXO = { edital: 'Edital', matricula: 'Matrícula', outro: 'Document
 export function tipoAnexoAstavero(a, loteId) {
   const nome = String(a?.arquivo || a?.url || '');
   if (/edital/i.test(nome)) return 'edital';
-  if (/matr[íi]cula/i.test(nome)) return 'matricula';
+  if (/matr.{0,2}cula/i.test(nome)) return 'matricula';   // "matr_cula…pdf": o acento vira "_" no upload (11/12)
   // Pasta do arquivo: anexos/<leiloeiro>/<leilão>/<leilão>/ = do leilão (edital); anexos/<leiloeiro>/<leilão>/<lote>/ =
   // do lote. Pregão que REAPROVEITA lotes de outro (Baldissera 6b009efb… ← 6aff01d4…) mantém a pasta do lote original,
   // então o id do lote atual não aparece no caminho — vale a forma da pasta.

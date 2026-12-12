@@ -24,6 +24,7 @@
     "testar:curadoria-veiculos": "node scripts/testes/curadoria-veiculos.mjs",
     "testar:matricula-do-texto": "node scripts/testes/matricula-do-texto.mjs",
     "testar:tipo-anexo": "node scripts/testes/tipo-anexo.mjs",
+    "testar:matricula-pelo-nome-e-arquivo": "node scripts/testes/matricula-pelo-nome-e-arquivo.mjs",
     "testar:descricao-organizada": "node scripts/testes/descricao-organizada.mjs",
     "testar:pestana-endereco": "node scripts/testes/pestana-endereco.mjs",
     "testar:grupolance-localizacao": "node scripts/testes/grupolance-localizacao.mjs",

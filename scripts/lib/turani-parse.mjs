@@ -88,7 +88,8 @@ export function parseDetalhe(json, url, { agora = new Date() } = {}) {
   const docs = /^https?:\/\/.+\.pdf$/i.test(d.documentos || '') ? d.documentos : null;
   const anexos = [
     ...(edital ? [{ tipo: 'edital', nome: 'Edital', url: edital }] : []),
-    ...(docs && docs !== edital ? [{ tipo: 'documento', nome: 'Documentos do lote', url: docs }] : []),
+    // 11/12: o campo `documentos` do lote É a matrícula do cartório (PDF do RI Digital/ONR, 8 de 8 conferidos).
+    ...(docs && docs !== edital ? [{ tipo: 'matricula', nome: 'Matrícula', url: docs }] : []),
   ];
 
   const matTxt = info(/MATR[ÍI]CULA/i);
@@ -116,8 +117,8 @@ export function parseDetalhe(json, url, { agora = new Date() } = {}) {
     data_leilao: d1, data_leilao_2: d2,
     link_foto: fotos[0] || null,
     fotos,
-    link_edital: edital || docs || d.link || null,
-    link_matricula: null,
+    link_edital: edital || d.link || null,
+    link_matricula: docs && docs !== edital ? docs : null,   // 11/12: `documentos` é a matrícula, não o edital
     anexos,
     numero_matricula,
     tipoTexto,

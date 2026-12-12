@@ -17,6 +17,7 @@
 import {
   parseLoteObj, idDaUrl, montarRow as montarRowSuporte, checarQualidade, dataDe, tsDe,
 } from './leilaobrasil-parse.mjs';
+import { anexoEhMatricula } from '../../api/_matricula-nome.js';
 
 export const TENANTS = {
   eleiloes: { fonte: 'ELEILOES', leiloeiro: 'e-Leilões', base: 'https://www.e-leiloes.com.br' },
@@ -116,13 +117,23 @@ export function parseDetalhe(html, url) {
   }
   det.valor_avaliacao = avaliacao;
 
-  const arquivos = (Array.isArray(lote.bem.arquivos) ? lote.bem.arquivos : []).map(a => a?.url).filter(Boolean);
+  const arqObjs = Array.isArray(lote.bem.arquivos) ? lote.bem.arquivos : [];
+  const arquivos = arqObjs.map(a => a?.url).filter(Boolean);
+  // 11/12: o bem traz o RÓTULO de cada arquivo (nome "Matrícula", tipo.nome "Matricula do imóvel", originalFilename
+  // "Item_5_Matric.84.466_SP.pdf") e ele era jogado fora: tudo saía "Documento do lote" e o selo não via a matrícula.
+  const rotulo = new Map(arqObjs.filter(a => a?.url).map(a => [a.url, a]));
   det.fotos = arquivos.filter(u => FOTO.test(u));
   const docsLeilao = (Array.isArray(leilao.documentos) ? leilao.documentos : []).map(a => a?.url).filter(Boolean);
   const edital = leilao?._urls?.edital || docsLeilao[0] || null;
   det.link_edital = edital || det.link_edital;
   det.anexos = [...new Set([...docsLeilao, ...arquivos.filter(u => DOC.test(u))])]
-    .map(u => (u === edital ? { tipo: 'edital', nome: 'Edital', url: u } : { tipo: 'documento', nome: 'Documento do lote', url: u }));
+    .map((u) => {
+      if (u === edital) return { tipo: 'edital', nome: 'Edital', url: u };
+      const a = rotulo.get(u);
+      const nome = String(a?.nome || '').trim();
+      const ehMatr = !!a && (anexoEhMatricula(`${nome} ${a?.tipo?.nome || ''}`, u) || anexoEhMatricula('', a?.originalFilename || ''));
+      return ehMatr ? { tipo: 'matricula', nome: nome || 'Matrícula', url: u } : { tipo: 'documento', nome: nome || 'Documento do lote', url: u };
+    });
   // ENCERRADO pela data da última praça. O JSON-LD `offers.availability` NÃO serve: o site publica
   // `OutOfStock` também em lote ABERTO para lances (medido 13/10 nos lotes 38390 e 38411) — usá-lo
   // descartaria o acervo inteiro como "encerrado" (forma nº 10, o sinal mede outra coisa).

@@ -8,6 +8,8 @@
  * OUTROS lotes com os próprios "LANCE MÍNIMO".
  */
 
+import { anexoEhMatricula } from '../../api/_matricula-nome.js';
+
 export const num = s => parseFloat(String(s || '').replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.')) || 0;
 // VALOR QUE VEIO DE PAYLOAD JSON (30/09): número JS ou string em formato de máquina ("41194.8").
 // `num` é para texto pt-BR ("41.194,80") e trata o ponto como milhar — no payload da NORDESTE o lance
@@ -249,9 +251,12 @@ export function anexosDeHtml(html, urlBase) {
   for (const m of String(html || '').matchAll(/href=["']([^"']+\.(?:pdf|docx?|xlsx?|odt|rtf)[^"']*)["']/gi)) {
     let abs; try { abs = new URL(m[1], urlBase).href; } catch { continue; }
     const low = abs.toLowerCase();
-    const tipo = /edital/.test(low) ? 'edital' : /matr[íi]cula|laudo/.test(low) ? 'matricula' : 'outro';
+    // 11/12: o nome do arquivo vem CODIFICADO ("1._Matr%C3%ADcula_x.pdf", ALFA) e /matr[íi]cula/ sobre a URL crua
+    // nunca casava — 56 lotes da ALFA com a "Certidão de Matrícula" na página e o selo apagado.
+    const ehMatr = anexoEhMatricula('', abs);
+    const tipo = /edital/.test(low) && !ehMatr ? 'edital' : (ehMatr || /laudo/.test(low)) ? 'matricula' : 'outro';
     if (anexos.some(a => a.url === abs)) continue;
-    anexos.push({ tipo, nome: tipo === 'edital' ? 'Edital' : tipo === 'matricula' ? 'Matrícula / Laudo do bem' : 'Documento', url: abs });
+    anexos.push({ tipo, nome: tipo === 'edital' ? 'Edital' : ehMatr ? 'Matrícula' : tipo === 'matricula' ? 'Matrícula / Laudo do bem' : 'Documento', url: abs });
     if (tipo === 'edital' && !link_edital) link_edital = abs;
     if (tipo === 'matricula' && !link_matricula) link_matricula = abs;
   }

@@ -474,6 +474,20 @@ async function handler(req) {
     const { error: eSnap } = await supabase.rpc('snapshot_metricas_fontes');
     if (eSnap) console.error('snapshot_metricas_fontes:', eSnap.message);
   } catch (e) { console.error('snapshot_metricas_fontes:', e?.message); }
+  // MATRÍCULA QUE SUMIU (11/12, dono: "não pode ficar acontecendo essa de mesmo leiloeiro disponibilizando a gente
+  // não ter o documento"). Depois do snapshot (que grava o % do SELO do dia): fonte com 10+ lotes cujo selo caiu 10+
+  // pontos contra o melhor dos 7 dias anteriores = o site mudou o jeito de publicar ou o leitor quebrou. Não leu →
+  // vira problema também: "não consegui checar" não pode sair como silêncio.
+  try {
+    const { data: quedas, error: eQ } = await supabase.rpc('matricula_selo_queda', { p_pontos: 10 });
+    if (eQ) problemas.push({ fonte: 'QA', tipo: 'vigia de matrícula NÃO avaliado', detalhe: `matricula_selo_queda: ${eQ.message}` });
+    for (const q of quedas || []) {
+      problemas.push({ fonte: q.fonte, tipo: 'matrícula caiu',
+        detalhe: `${q.pct_hoje}% dos ${q.ativos} lotes com matrícula (era ${q.pct_melhor_7d}% em ${q.dia_melhor}). Abra 2 lotes sem o selo e veja se a página mostra o documento.` });
+    }
+  } catch (e) {
+    problemas.push({ fonte: 'QA', tipo: 'vigia de matrícula NÃO avaliado', detalhe: String(e?.message || e) });
+  }
   // Foto diária do acervo ativo (imóvel E veículo) para o gráfico "Mercado" do admin (26/10). Dia sem foto
   // vira buraco na média do mês, não zero — por isso só loga.
   try {

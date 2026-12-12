@@ -7,6 +7,7 @@
 import { carregarPDFParse } from '../../api/_pdf-safe.js';
 import { extrairMatriculaTexto, extrairPagamentoTexto, extrairCustosTexto, custosSoGerais, extrairIdentidadeTexto } from '../../api/_doc-extracao.js';
 import { isolarBlocoDoLote, ehDocMultiLote } from '../../api/_edital-extrato.js';
+import { anexoEhMatricula } from '../../api/_matricula-nome.js';
 
 // Link que NUNCA é documento (22/11): consulta de processo (e-SAJ, eproc, PJe), anúncio da PGFN e
 // da Caixa, pasta do Drive, mapa, WhatsApp, vídeo. Baixar dava "não é PDF" e o lote ia para a fila
@@ -41,6 +42,8 @@ export function limparNome(n) {
 export function classificar(url, nome = '', fonte = '') {
   const s = `${url} ${nome}`.toLowerCase();
   if (/matric/.test(s)) return 'matricula';
+  // 11/12: "Certidão de Ônus", "RI n. 123", código ARISP e "Documento" cujo ARQUIVO é a matrícula (URL codificada).
+  if (anexoEhMatricula(nome, url)) return 'matricula';
   if (/edital/.test(s)) return 'edital';
   if (/laudo|avalia/.test(s)) return 'laudo';
   if (/regras|condi|como.?comprar/.test(s)) return 'regras_venda';

@@ -6,7 +6,8 @@
 const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 // "Matr_cula", "matricula", "RGI", "certidão de inteiro teor", "ônus reais". Não casa "matriz".
-const RE_MATRICULA = /\bmatr(?:[i_]cula|\.)|\brgi\b|inteiro\s*teor|onus\s*reais/;
+// 11/12: + "Certidão de Ônus/do Imóvel/Imobiliária", "RI n. 138.611" e o código ARISP ("certidao 638435 - 375072").
+const RE_MATRICULA = /\bmatr(?:[i_]cula|\.)|\brgi\b|inteiro\s*teor|onus\s*reais|certidao\s+(?:d[eo]\s+)?(?:imovel|imobili|onus)|\bri\s*n[o.]?\s*\.?\s*\d|certidao[\s_-]+\d{5,}[\s_-]+\d{3,}/;
 const RE_EDITAL = /edital|regras?\s*(?:da\s*)?venda|condicoes\s*de\s*venda/;
 
 export function tipoDoAnexo(a) {

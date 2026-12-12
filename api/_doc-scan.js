@@ -106,7 +106,9 @@ const RE_TEMPLATE_NAO_RESOLVIDO = /\{if\b|\{else\}?|\{\/if\}|\$\{|%7[Bb]/i;
 // "matrãâ­cula", com soft-hyphen U+00AD no meio), a SEM acento colada ("matrcula")
 // e a ABREVIADA ("matr-15964", "matr 129"). Sem isso, o SUPERBID gravava a
 // matrícula como anexo genérico e o laudo documental pedia "matrícula faltando".
-const RE_MATRICULA = /matr[a-zà-ÿ­]{0,4}cula|\bmatr[\s._:­-]+\d{2,}/i;
+// 11/12: + "Certidão de Ônus", "Certidão do Imóvel", "Certidão Imobiliária" (SUPORTE, RAFAELARIBEIRO) e "RI n. 138.611"
+// (BRITES) — publicados pelo leiloeiro e lidos como 'anexo'. Espelho em api/_matricula-nome.js.
+const RE_MATRICULA = /matr[a-zà-ÿ­]{0,4}cula|\bmatr[\s._:­-]+\d{2,}|certid[ãa]o\s+(?:d[eo]\s+)?(?:im[óo]vel|imobili|[ôo]nus)|\bRI\s*n[º°o.]?\s*\.?\s*\d/i;
 const KW = {
   matricula: RE_MATRICULA,
   edital: /edital/i,
