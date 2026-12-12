@@ -256,7 +256,8 @@ async function montarContexto(tel, conv, pendentes = []) {
   const pediu = pediuOferta(pendentes.map((m) => m.texto));
   const estagio = estagioConversa({ perfil: baseDossie, falasPessoa, pediu });
   const grupo = await grupoVigente(sb);
-  const textoGrupo = grupo ? `\n\n## GRUPO DO LANÇAMENTO "${grupo.titulo}": ${momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo }).texto}` : '';
+  const semEmail = emailTravado(hist);
+  const textoGrupo = grupo ? `\n\n## GRUPO DO LANÇAMENTO "${grupo.titulo}": ${momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo, semEmail }).texto}` : '';
   return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoGrupo}`, mensagens, estagio, grupo };
 }
 
@@ -267,7 +268,9 @@ async function montarContexto(tel, conv, pendentes = []) {
 //  - convite uma vez POR GRUPO (wa_conversas.grupo_convidado_link): no lançamento seguinte, com outro grupo, a pessoa é
 //    convidada de novo; pedir o grupo reenvia. Encerrada a campanha (grupo_ate), o bloco some e nenhum link sai.
 const vazioDossie = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
-export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo }, agora = Date.now()) {
+//  - quem quer a vaga e NÃO passa o e-mail (não lembra, não responde) é convidado na hora (12/12, dono: "o principal é ter o
+//    telefone e o nome; o e-mail é um complemento"): sem e-mail não há inscrição, e o grupo é por onde chega o link da sala.
+export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semEmail = false }, agora = Date.now()) {
   if (jaConvidadoPara(conv, grupo)) return { pronto: false, texto: 'esta pessoa JÁ foi convidada para este grupo. Não convide de novo; só se ela pedir o link outra vez, use [[GRUPO]].' };
   const passou = grupo?.data && Date.parse(grupo.data) <= agora;
   const depois = passou ? ' O evento JÁ ACONTECEU: o grupo é para acompanhar a campanha (avisos, gravação, condição), não diga que o evento ainda vai acontecer.' : '';
@@ -280,10 +283,22 @@ export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo }, ag
   ].filter(Boolean);
   const horas = grupo?.data ? (Date.parse(grupo.data) - agora) / 3600000 : null;
   const vespera = horas != null && horas > 0 && horas <= 24;
+  if (semEmail) return { pronto: true, texto: `ela quer a vaga mas ainda não passou o e-mail (não lembra ou não respondeu). NÃO insista no e-mail: CONVIDE AGORA para o grupo (é por lá que chega o link da sala) e siga a conversa${falta.length ? ` descobrindo, uma pergunta por mensagem: ${falta.join('; ')}` : ''}. O e-mail é complemento: no máximo um pedido a mais, lá na frente.${depois}` };
   if (!falta.length) return { pronto: true, texto: `o dossiê mínimo está completo: PODE convidar agora, quando encaixar na conversa (de preferência nesta resposta).${depois}` };
   if (vespera && falasPessoa >= 2) return { pronto: true, texto: `a palestra é em menos de 24 h: CONVIDE agora, mesmo faltando ${falta.join(', ')}; continue perguntando depois.` };
   return { pronto: false, texto: `AINDA NÃO convide. Antes descubra, uma pergunta por mensagem e como conversa: ${falta.join('; ')}. Exceção: se ela pedir o grupo, convide na hora.${depois}` };
 }
+// A pessoa quer a VAGA, a IA já pediu o e-mail e ela respondeu sem mandar nenhum ("não sei de cabeça", só o nome, áudio).
+// `hist` em ordem cronológica. Mandou um e-mail em qualquer fala → false (a inscrição segue pelo [[PALESTRA]]).
+const RE_EMAIL = /[^\s@]+@[^\s@]+\.[a-z]{2,}/i;
+export function emailTravado(hist = []) {
+  const falas = hist.filter((m) => m && m.texto);
+  if (falas.some((m) => m.autor === 'pessoa' && RE_EMAIL.test(m.texto))) return false;
+  if (!falas.some((m) => m.autor === 'pessoa' && /palestra|vaga|aula|inscri/i.test(m.texto))) return false;
+  const pedido = falas.findIndex((m) => m.autor !== 'pessoa' && /e-?mail/i.test(m.texto));
+  return pedido >= 0 && falas.slice(pedido + 1).some((m) => m.autor === 'pessoa');
+}
+
 // Convidada para ESTE grupo? Registro antigo (11/12, antes do link por grupo) sem link conta como o grupo da PPA7D.
 const GRUPO_LEGADO = 'https://chat.whatsapp.com/Iw9YqqwrWVS1cPdEmBF7IZ';
 export function jaConvidadoPara(conv, grupo) {

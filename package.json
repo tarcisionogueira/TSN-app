@@ -117,6 +117,7 @@
     "testar:assessoria": "node scripts/testes/assessoria-quem-contrata.mjs",
     "testar:entrega": "node scripts/testes/toast-so-anuncia-relatorio-entregue.mjs",
     "testar:mensagem-grupo": "node scripts/testes/mensagem-de-grupo-nao-inventa-numero.mjs",
+    "testar:grupo-sem-email": "node scripts/testes/grupo-sem-email.mjs",
     "precisa-navegador": "node scripts/testes/precisa-navegador.mjs",
     "testar:data-aula": "node scripts/testes/a-data-da-aula-vem-da-recorrencia.mjs",
     "testar:uf-edital": "node scripts/testes/uf-de-edital-e-uf-de-verdade.mjs",
