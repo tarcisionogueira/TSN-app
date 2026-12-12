@@ -42186,3 +42186,20 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
 - Caso do André: texto e, 3 s depois, áudio vazio. A IA respondeu ao texto e o áudio ficou `ignorada`. Agora (9a6d9664): `esperaRajada` espera a última mensagem ter 6 s e relê a fila; `telefonesComAudioPendente` segura a conversa inteira enquanto há áudio por transcrever (até 3 min); áudio sem fala vira `[áudio sem fala]` e a IA é instruída a dizer que chegou sem som e seguir respondendo ao resto. Falha de transcrição continua `[áudio]`.
 - Conferido: testes e build passam, deploy no ar sem erro de runtime na primeira hora. NÃO conferido: conversa real com texto + áudio em rajada depois do deploy, entra na #646.
 - Testes: `testar:audio-curto`, `testar:rajada-texto-e-audio`.
+
+## 12/12 — WhatsApp que "parou de responder", abordagem do curso e varredura de bugs/timeouts
+
+- **Causa do silêncio no WhatsApp:** a IA respondia SÓ com marcador (`[[PALESTRA]]`/`[[CONTA]]`); o texto ficava vazio,
+  o responder saía cedo e nem a ação do marcador rodava. Agora `fraseSoMarcador` dá uma frase curta e a ação segue;
+  se ainda assim não houver resposta, o atendente recebe push. Teste: `testar:so-marcador-nao-silencia`. (f6b29b2)
+- **Curso antes do lançamento:** a IA mandava o link de R$ 997 direto. Regra nova no prompt (chat-suporte) + oferta
+  em `app_config.wa_lancamentos`: dizer o preço normal, contar a condição especial do lançamento e convidar; sem link
+  de compra antes da palestra.
+- **Timeouts do painel:** `indice_cobertura_resumo` (8,3 s) e `fonte_regressao_pendente` (11 s) recalculavam na
+  requisição e o timeout desfazia o próprio cache. Agora `cache_resumo_aquecer()` roda no health-check e no
+  monitor-fontes (migração 20261212s).
+- **Correções da varredura (7c6d5f9):** pedido à ONR com reivindicação atômica (não cobra 2x em timeout);
+  `_wa-conta` não liga a conversa a conta JÁ existente só pelo e-mail digitado; ITBI 100x em OnrRegistro;
+  lembrete da palestra ignora quem falou depois do convite (20261212t).
+- **Aberto em `pendencias_projeto`:** #648 (chave DataJud, dono), #649 (2 inscrições da palestra, dono, P0),
+  #650–#655 (checkout Asaas→MP, 2FA+Google, Homio, restos das varreduras de API/telas, timeouts restantes).
