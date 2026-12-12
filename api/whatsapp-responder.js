@@ -258,7 +258,8 @@ async function montarContexto(tel, conv, pendentes = []) {
   const grupo = await grupoVigente(sb);
   const semEmail = emailTravado(hist);
   const textoGrupo = grupo ? `\n\n## GRUPO DO LANÇAMENTO "${grupo.titulo}": ${momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo, semEmail }).texto}` : '';
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoGrupo}`, mensagens, estagio, grupo };
+  const textoEncerrar = conversaCompleta({ conv, perfil: baseDossie, grupo, hist }) ? `\n\n## ENCERRAMENTO: ${TEXTO_ENCERRAR}` : '';
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoGrupo}${textoEncerrar}`, mensagens, estagio, grupo };
 }
 
 // MOMENTO DO CONVITE AO GRUPO (11/12, dono: "convidar todo mundo que interagir… ver o momento certo… mas também precisamos
@@ -268,19 +269,33 @@ async function montarContexto(tel, conv, pendentes = []) {
 //  - convite uma vez POR GRUPO (wa_conversas.grupo_convidado_link): no lançamento seguinte, com outro grupo, a pessoa é
 //    convidada de novo; pedir o grupo reenvia. Encerrada a campanha (grupo_ate), o bloco some e nenhum link sai.
 const vazioDossie = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
+export function faltaDossie(perfil = {}) {
+  const ia = perfil.perfil_ia || {};
+  return [
+    vazioDossie(perfil.perfil_investidor) && 'o objetivo (renda, revenda, morar)',
+    !ia.caminho && 'se quer aprender primeiro ou já arrematar',
+    vazioDossie(perfil.cidades_interesse) && 'a cidade onde quer comprar',
+    vazioDossie(perfil.faixa_capital) && vazioDossie(perfil.capital_disponivel) && 'quanto tem para investir',
+  ].filter(Boolean);
+}
+
+// ENCERRAR A CONVERSA QUE SE COMPLETOU (12/12, dono: "se a pessoa responder todas as perguntas montando o perfil, receber
+// o link, tudo certinho, avisa que vai encerrar… estamos sempre a uma mensagem de distância, para não deixar o chamado
+// aberto"). O código decide SE pode; a IA decide se ESTA resposta fecha (sem pergunta nova da pessoa) e marca [[ENCERRAR]].
+// Completa = dossiê mínimo + link já enviado por nós + convidada ao grupo vigente (sem grupo vigente, basta o resto).
+export function conversaCompleta({ conv, perfil = {}, grupo, hist = [] }) {
+  if (faltaDossie(perfil).length) return false;
+  if (grupo?.link && !jaConvidadoPara(conv, grupo)) return false;
+  return hist.some((m) => m && m.autor !== 'pessoa' && /https?:\/\//i.test(String(m.texto || '')));
+}
+const TEXTO_ENCERRAR = 'a conversa já cumpriu tudo (perfil levantado, link enviado, grupo). Se nesta mensagem a pessoa só agradeceu, confirmou ou se despediu — sem pergunta nem assunto novo —, responda curto, avise com carinho que vai encerrar o atendimento por aqui, que estamos sempre a uma mensagem de distância quando precisar, e inclua no fim a linha [[ENCERRAR]]. Se ela trouxe pergunta ou assunto novo, responda e NÃO encerre.';
 //  - quem quer a vaga e NÃO passa o e-mail (não lembra, não responde) é convidado na hora (12/12, dono: "o principal é ter o
 //    telefone e o nome; o e-mail é um complemento"): sem e-mail não há inscrição, e o grupo é por onde chega o link da sala.
 export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semEmail = false }, agora = Date.now()) {
   if (jaConvidadoPara(conv, grupo)) return { pronto: false, texto: 'esta pessoa JÁ foi convidada para este grupo. Não convide de novo; só se ela pedir o link outra vez, use [[GRUPO]].' };
   const passou = grupo?.data && Date.parse(grupo.data) <= agora;
   const depois = passou ? ' O evento JÁ ACONTECEU: o grupo é para acompanhar a campanha (avisos, gravação, condição), não diga que o evento ainda vai acontecer.' : '';
-  const ia = perfil.perfil_ia || {};
-  const falta = [
-    vazioDossie(perfil.perfil_investidor) && 'o objetivo (renda, revenda, morar)',
-    !ia.caminho && 'se quer aprender primeiro ou já arrematar',
-    vazioDossie(perfil.cidades_interesse) && 'a cidade onde quer comprar',
-    vazioDossie(perfil.faixa_capital) && vazioDossie(perfil.capital_disponivel) && 'quanto tem para investir',
-  ].filter(Boolean);
+  const falta = faltaDossie(perfil);
   const horas = grupo?.data ? (Date.parse(grupo.data) - agora) / 3600000 : null;
   const vespera = horas != null && horas > 0 && horas <= 24;
   if (semEmail) return { pronto: true, texto: `ela quer a vaga mas ainda não passou o e-mail (não lembra ou não respondeu). NÃO insista no e-mail: CONVIDE AGORA para o grupo (é por lá que chega o link da sala) e siga a conversa${falta.length ? ` descobrindo, uma pergunta por mensagem: ${falta.join('; ')}` : ''}. O e-mail é complemento: no máximo um pedido a mais, lá na frente.${depois}` };
@@ -535,6 +550,16 @@ async function atender(tel, pendentes) {
     catch (e) { console.warn('[wa-resp] [[GUIA]] não entregue:', e?.message || e); }
   }
   if (out.oferta) await registrarOferta(tel, conv, out.oferta);
+  // [[ENCERRAR]]: a IA avisou que encerra → chamado finalizado e despedida registrada (a de silêncio não repete).
+  // Se a pessoa voltar a escrever, abre outro chamado normalmente.
+  if (out.encerrar && !out.escalar) {
+    await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { despedida_em: new Date().toISOString() }, 'return=minimal')
+      .catch((e) => console.warn('[wa-resp] encerramento não registrado na conversa:', e?.message || e));
+    if (conv.chamado_id) {
+      await sb('PATCH', `chamados?id=eq.${conv.chamado_id}&status=in.(aberto,saudacao)`, { status: 'finalizado', atualizado_em: new Date().toISOString() }, 'return=minimal')
+        .catch((e) => console.warn('[wa-resp] chamado não finalizado no encerramento:', e?.message || e));
+    }
+  }
   if (convidaGrupo) {
     await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { grupo_convidado_em: new Date().toISOString(), grupo_convidado_link: grupo.link }, 'return=minimal')
       .catch((e) => console.warn('[wa-resp] convite ao grupo não registrado (pode repetir):', e?.message || e));
