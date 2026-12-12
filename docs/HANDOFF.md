@@ -42159,3 +42159,23 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
 - `[[PALESTRA: nome=; email=]]` (api/_wa-conta.js, chat-suporte.js): a IA inscreve na palestra pela conversa, pela porta `/api/homio-lead?campanha=lancamento`, com utm `whatsapp_anuncio`/`ctwa`/`ppa7d_whatsapp` e `utm_content` = id do anúncio (do `referral` da 1ª mensagem). Medir: `homio_leads` campanha lancamento por `utm->>utm_source` (Meta: `[Leads]...` × `whatsapp_anuncio`). A campanha espelho no Gerenciador fica com o dono/Romualdo (token só `ads_read`).
 - Conta de tráfego act_702903610061448 é pós-paga (cartão), limite R$ 5.000 com R$ 1.225,58 gastos em 11/12; dez/26 até 11/12 = R$ 1.262,50.
 - Lembrete de ativação (`/api/homio-lembrete-ativacao`): 48 enviados, 2 suprimidos, em 11/12.
+
+## 11-12/12 — Matrícula que o leiloeiro publica e não reconhecíamos (eb72b1d6)
+
+- Pedido do dono: "mesmo leiloeiro disponibilizando a gente não ter o documento" não pode acontecer. Inspeção de 2 lotes por leiloeiro com lote ativo sem selo (página aberta pelo pg_net).
+- Causas, todas corrigidas: nome genérico com o ARQUIVO dizendo matrícula (`anexo_parece_matricula(nome,url)`); certidão de imóvel/ônus/ARISP e "RI nº" fora da regra (`nome_parece_matricula`); link com o PDF em parâmetro (`doc_arquivo`); regras por fonte (HASTAPUBLICA `/api/lotes/arquivo?`, TURANI "Documentos do lote" = ONR) no trigger `trg_anexo_matricula_pelo_nome`; leitura de conteúdo reconhece a marca d'água ONR ("SOLICITADO POR … CPF/CNPJ", `api/_doc-tipo.js`). Espelho JS: `api/_matricula-nome.js`, usado pelos parsers ALFA (dom-parse-util), e-Leilões, Turani, Astavero e doc-fatos.
+- Resultado: +271 lotes com selo (33.402 → 33.673); ALFA 48% → 96%; 0 lotes com anexo de matrícula sem selo.
+- Vigia novo: `fonte_metricas_hist.matricula_selo` (% pelo SELO, gravado pelo snapshot diário) e `matricula_selo_queda(10)` no `monitor-fontes-cron` (queda ≥ 10 pontos contra o melhor dos 7 dias → "matrícula caiu"; erro da RPC → "vigia de matrícula NÃO avaliado"). A coluna antiga `matricula` mede `fonte_cobertura` (link OU anexo), não o selo — foi a que acusou 27 fontes à toa.
+- Sem conserto do nosso lado: fontes com login (#642, decisão do dono), matrícula só em imagem (#644), fontes que não publicam. Checar ALFA/ELEILOES/TURANI após a próxima coleta: #643. DROP da função antiga `matricula_cobertura_queda(int)` fica com o dono (#645).
+- Cliente Leandro Vanazzi (recusado em "Gerar"): o lote é do COMPREI (PGFN), que só libera matrícula com login gov.br. Temos nº 66610 (RI Sombrio), penhoras e indisponibilidades no texto. Relatório depende de pedir a certidão pela ONR (custo) — decisão do dono, em aberto. Ele está em `documentos_aguardando`.
+
+## 12/12 — WhatsApp: e-mail é complemento, convite ao grupo e encerramento da conversa completa
+
+- Regra do dono: "o principal é ter o telefone e o nome; o e-mail é um complemento". `emailTravado(hist)` → quem pediu a vaga e respondeu sem e-mail é convidado ao grupo na hora (`momentoDoGrupo`, `semEmail`), e a IA não insiste no e-mail (prompt em `api/chat-suporte.js`). Sem e-mail não há `[[PALESTRA]]`; a vaga fica "guardada por este WhatsApp" (ed09f166).
+- Quem pediu a vaga e calou no pedido de e-mail (`vagaSemEmail`): a despedida por silêncio vira mensagem fixa com a vaga guardada + link do grupo vigente, sem finalizar o chamado (40bda56b). Primeiros esperados em 12/12 a partir de 8h: Ferreirinha, Sonally, Vera, André, Wanda, Adriana. Luiz Jorge, Washington e "🫡" já tinham sido convidados às 23:25.
+- Conversa completa (`conversaCompleta`: dossiê mínimo + link enviado por nós + convidada ao grupo vigente) ganha o bloco ENCERRAMENTO; se a pessoa só agradeceu/confirmou, a IA avisa que encerra ("estamos sempre a uma mensagem de distância") com `[[ENCERRAR]]` → chamado `aberto/saudacao` → `finalizado` e `despedida_em` gravado (a de silêncio não repete) (a91ba51f).
+- Regra de papéis (dono, 12/12): a IA do WhatsApp é RECEPTIVA; disparo ativo de campanha é do Romualdo. O retorno de oferta sem resposta (24 h) segue ligado — o dono não decidiu desligar.
+- Testes: `testar:grupo-sem-email`, `testar:encerrar-conversa-completa`.
+- O deploy de 40bda56b não disparou sozinho pelo webhook do GitHub; foi pelo deploy hook manual (CLAUDE.md).
+- Monitorar a performance amanhã e decidir ajustes com o dono: pendência #646.
+
