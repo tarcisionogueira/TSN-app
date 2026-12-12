@@ -42179,3 +42179,10 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
 - O deploy de 40bda56b não disparou sozinho pelo webhook do GitHub; foi pelo deploy hook manual (CLAUDE.md).
 - Monitorar a performance amanhã e decidir ajustes com o dono: pendência #646.
 
+## 12/12 — WhatsApp: áudio no painel, áudio sem fala e mensagens em rajada
+
+- Atendimento mostra a TRANSCRIÇÃO do áudio (o dono preferiu ao player). Sem fala: aviso com a duração aproximada e botão "Transcrever de novo" (`api/wa-audio.js`, só equipe). O áudio fica guardado em `documentos/whatsapp-audio/<id>` (`midia.arquivo`) (48e29f29, 8355544c, 142aee93).
+- Áudio com menos de 5 KB (~2 s) não vai ao Gemini: retranscrever o do André (2 KB) devolveu "BidPro Brasil", inventado a partir do vocabulário do pedido. Desfeito no banco (26152106).
+- Caso do André: texto e, 3 s depois, áudio vazio. A IA respondeu ao texto e o áudio ficou `ignorada`. Agora (9a6d9664): `esperaRajada` espera a última mensagem ter 6 s e relê a fila; `telefonesComAudioPendente` segura a conversa inteira enquanto há áudio por transcrever (até 3 min); áudio sem fala vira `[áudio sem fala]` e a IA é instruída a dizer que chegou sem som e seguir respondendo ao resto. Falha de transcrição continua `[áudio]`.
+- Conferido: testes e build passam, deploy no ar sem erro de runtime na primeira hora. NÃO conferido: conversa real com texto + áudio em rajada depois do deploy, entra na #646.
+- Testes: `testar:audio-curto`, `testar:rajada-texto-e-audio`.
