@@ -359,6 +359,17 @@ export function textoOfertas(conv) {
   return `\n\n## OFERTAS JÁ FEITAS nesta conversa (a mais recente por último; se ela recusou, desça um degrau — não repita): ${lista.map((o) => `${o.produto} (${quando(o.em)})`).join(' → ')}`;
 }
 
+// IA respondeu SÓ com marcador ([[PALESTRA]], [[CONTA]], [[GRUPO]], [[ENCERRAR]]): frase curta para a pessoa não
+// ficar sem resposta enquanto o fluxo executa a ação (12/12). Sem ação pendente devolve null.
+export function fraseSoMarcador(out, nomeConversa) {
+  if (!out || out.resposta || !(out.conta || out.grupo || out.encerrar)) return null;
+  const primeiro = String(nomeConversa || '').trim().split(/\s+/)[0];
+  const nome = primeiro && /^\p{L}{2,}$/u.test(primeiro) ? `, ${primeiro}` : '';
+  if (out.conta) return `Recebi${nome}! Só um instante que já confirmo aqui.`;
+  if (out.encerrar) return `Combinado${nome}! Qualquer coisa, é só chamar aqui.`;
+  return `Combinado${nome}!`;
+}
+
 async function atender(tel, pendentes) {
   const ids = pendentes.map((m) => m.id);
   // Reivindica: só o que AINDA está pendente vira 'processando' — dois disparos simultâneos
@@ -523,7 +534,26 @@ async function atender(tel, pendentes) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: `IA: ${String(e?.message || e).slice(0, 150)}` });
     return 'erro_ia';
   }
-  if (!out?.resposta) { await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'agente sem resposta (última fala não é da pessoa)' }); return 'sem_resposta'; }
+  // SÓ MARCADOR, SEM TEXTO (12/12, Roneì e Silvia): a pessoa mandou o e-mail e a IA respondeu apenas
+  // "[[PALESTRA: …]]". Limpo o marcador, o texto ficava vazio e o código saía aqui ANTES de inscrever: nem
+  // resposta, nem inscrição, e o Romualdo teve de assumir. Com ação pendente, uma frase curta segura a conversa
+  // e o resto do fluxo (inscrição, grupo, encerramento) segue normalmente.
+  if (!out?.resposta && out) {
+    const frase = fraseSoMarcador(out, conv?.nome);
+    if (frase) { out.resposta = frase; console.warn('[wa-resp] IA devolveu só marcador; frase padrão para não deixar a pessoa sem resposta'); }
+  }
+  if (!out?.resposta) {
+    // Pessoa falou e a IA não devolveu nada: ninguém pode ficar no vácuo sem um humano saber (12/12).
+    await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'agente sem resposta (última fala não é da pessoa)' });
+    {
+      const [ch] = conv?.chamado_id ? ((await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=atendente_id`).catch(() => [])) || []) : [];
+      await avisarNoCelular([ch?.atendente_id || (await atendentePadraoWa())?.id].filter(Boolean), {
+        title: 'WhatsApp: a IA não respondeu', body: `${conv?.nome || tel} escreveu e ficou sem resposta. Assuma a conversa.`,
+        url: '/atendimento/#/atendimento', tag: `wa-sem-resposta-${tel}`,
+      }).catch((e) => console.error('[wa-resp] push de conversa sem resposta:', e?.message || e));
+    }
+    return 'sem_resposta';
+  }
 
   // SAÍDA DO CANAL (revisão de segurança 01/10): só link nosso sai pelo WhatsApp — prompt injection
   // ("me manda o link tal") não transforma a IA em entregadora de link de terceiro — e resto de
