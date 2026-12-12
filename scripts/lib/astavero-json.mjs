@@ -88,6 +88,27 @@ const TIPO = [[/apart|flat|kitnet|cobertura|\bapto\b/i, 'apartamento'], [/casa|s
   [/terreno|lote\b|[áa]rea/i, 'terreno']];
 export const tipoDe = (txt) => TIPO.find(([re]) => re.test(txt))?.[1] || 'imovel';
 
+// TIPO DO ANEXO (11/12, Baldissera): a API não diz o que é cada arquivo — só o nome. Até 19/11 o leiloeiro subia
+// "matricula-<n>.pdf"; no pregão de 20/11 (~800 lotes) passou a subir o arquivo com o nome que o cartório deu
+// ("1555519529345-….pdf", "certid_o524189…", "visualizador_pdf…", "135.pdf"), a cobertura de matrícula caiu de 93%
+// para 32% e o cliente ouvia "lote sem matrícula" com a matrícula publicada. Amostra aberta à mão: 7 de 7 desses PDFs
+// eram matrícula. Regra: PDF do PRÓPRIO lote (caminho com o id do lote — o edital fica no caminho do leilão) que não
+// se nomeia como outra coisa é a matrícula. O relatório documental lê o conteúdo de qualquer forma.
+const NOME_ANEXO = { edital: 'Edital', matricula: 'Matrícula', outro: 'Documento' };
+export function tipoAnexoAstavero(a, loteId) {
+  const nome = String(a?.arquivo || a?.url || '');
+  if (/edital/i.test(nome)) return 'edital';
+  if (/matr[íi]cula/i.test(nome)) return 'matricula';
+  // Pasta do arquivo: anexos/<leiloeiro>/<leilão>/<leilão>/ = do leilão (edital); anexos/<leiloeiro>/<leilão>/<lote>/ =
+  // do lote. Pregão que REAPROVEITA lotes de outro (Baldissera 6b009efb… ← 6aff01d4…) mantém a pasta do lote original,
+  // então o id do lote atual não aparece no caminho — vale a forma da pasta.
+  const pasta = String(a?.url || '').match(/\/anexos\/[^/]+\/([^/]+)\/([^/]+)\/[^/]+$/);
+  const doLote = (!!loteId && String(a?.url || '').includes(`/${loteId}/`)) || (!!pasta && pasta[1] !== pasta[2]);
+  const ehPdf = /\.pdf(\?|$)/i.test(a?.url || '') || /pdf/i.test(String(a?.type || ''));
+  if (doLote && ehPdf && !/laudo|avalia|regra|regulament|planta|croqui|memorial|foto|vistoria|iptu|d[ée]bito|contrato|proposta/i.test(nome)) return 'matricula';
+  return 'outro';
+}
+
 /** Linha de imoveis_leilao a partir do item da listagem + resposta de /app/pregao/init (ou null). */
 export function montarRowAstavero(item, det, tenant) {
   const lote = det?.lote || {};
@@ -112,8 +133,7 @@ export function montarRowAstavero(item, det, tenant) {
   const anexos = (Array.isArray(leilao.anexos) ? leilao.anexos : []).concat(Array.isArray(lote.anexos) ? lote.anexos : [])
     // Foto do lote também vem em `anexos` (.jpg) — documento é só o que não é imagem.
     .filter((a) => a && !a.private && /^https?:\/\//.test(a.url || '') && !/\.(jpe?g|png|webp|gif)(\?|$)/i.test(a.url))
-    .map((a) => ({ tipo: /edital/i.test(a.arquivo || a.url) ? 'edital' : /matr[íi]cula/i.test(a.arquivo || a.url) ? 'matricula' : 'outro',
-      nome: /edital/i.test(a.arquivo || a.url) ? 'Edital' : /matr[íi]cula/i.test(a.arquivo || a.url) ? 'Matrícula' : 'Documento', url: a.url }));
+    .map((a) => { const tipo = tipoAnexoAstavero(a, item.id); return { tipo, nome: NOME_ANEXO[tipo], url: a.url }; });
   // Com processo/vara é JUDICIAL — "Execução de Título Extrajudicial" é uma ação na Justiça; a palavra
   // "extrajudicial" no tipo da ação não muda a natureza do leilão (o teste com o lote real pegou isso).
   const judicial = !!(p.processo || p.vara || item.vara) || !/aliena[cç][aã]o\s+fiduci|extrajudicial/i.test(descricao.slice(0, 2000));

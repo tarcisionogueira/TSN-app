@@ -234,7 +234,8 @@
     "testar:wa-dossie": "node scripts/testes/wa-dossie.mjs",
     "testar:wa-acervo": "node scripts/testes/wa-acervo.mjs",
     "testar:wa-parcelas": "node scripts/testes/wa-parcelas.mjs",
-    "testar:wa-audio": "node scripts/testes/wa-audio.mjs"
+    "testar:wa-audio": "node scripts/testes/wa-audio.mjs",
+    "testar:rotulo-dentro-do-link": "node scripts/testes/rotulo-dentro-do-link.mjs"
   },
   "dependencies": {
     "@sentry/node": "^10.74.0",

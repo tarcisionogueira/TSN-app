@@ -183,6 +183,14 @@ export function rotuloDoBloco(html, href, janela = 3000) {
   if (i < 0) i = html.indexOf(`href='${href}'`);
   if (i < 0) i = html.indexOf(href);
   if (i < 0) return '';
+  // RÓTULO DENTRO DO PRÓPRIO LINK (11/12, Renovar — layout "lv-tile"): os documentos vêm em ladrilhos lado a lado,
+  //   <a href="/uploads/…/x.pdf" class="lv-tile doc-pdf"><i …></i><span>Matrícula Imóvel</span></a>
+  // e o nome do documento fica DEPOIS do href, dentro do <a>. O bloco anterior juntava os ladrilhos vizinhos
+  // ("Edital Regras Planilha") e a matrícula era gravada como edital: a Renovar caiu de 100% para 13% de lotes com
+  // matrícula entre 26/11 e 11/12, e o cliente via "lote sem matrícula" com o PDF na página. O texto do próprio
+  // link vale primeiro, mas só quando ele NOMEIA um tipo de documento — "Visualizar"/"Baixar" seguem pelo bloco.
+  const doLink = textoDoLink(html, i);
+  if (doLink && classificar(doLink) !== 'anexo') return doLink;
   const imediato = rotuloDoBlocoImediato(html, i, janela);
   return imediato || tituloDoItem(html, i, janela);
 }
@@ -210,6 +218,15 @@ function tituloDoItem(html, i, janela) {
   if (abre >= 0 && entre.indexOf('>', abre) < 0) entre = entre.slice(0, abre);
   if ((entre.match(/<a\b/gi) || []).length > 1) return '';
   return ultimo.txt.slice(0, 120);
+}
+
+// Texto visível do <a> que contém a posição `i` (o href): do ">" que fecha a tag de abertura até o "</a>".
+function textoDoLink(html, i) {
+  const abre = html.indexOf('>', i);
+  if (abre < 0) return '';
+  const fecha = html.indexOf('</a>', abre);
+  if (fecha < 0 || fecha - abre > 1500) return '';
+  return decodificarEntidades(html.slice(abre + 1, fecha).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 120);
 }
 
 function rotuloDoBlocoImediato(html, i, janela) {
