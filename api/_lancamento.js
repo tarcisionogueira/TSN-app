@@ -130,6 +130,21 @@ export async function comandoCoprodutor(tel, texto) {
     return `Entendi: próximo lançamento na ${f.extenso} (horário de Brasília). Vou copiar título, oferta e link do lançamento anterior; o grupo do WhatsApp fica em branco até você cadastrar o novo em Admin › Lançamentos.\n\nResponda SIM para confirmar.`;
   }
 
+  // DEPOIS DO LANÇAMENTO (12/12, dono): passado o último e sem próximo cadastrado, a primeira mensagem do coprodutor
+  // (no máx. 1x/dia) recebe a pergunta — receptivo, na janela que ele mesmo abriu. Não é comando: só pergunta.
+  if (!RE_SIM.test(texto)) {
+    const lista = await lerLancamentos().catch(() => null);
+    if (lista && !proximoLancamento(lista) && lista.some((l) => l.data && Date.parse(l.data) < Date.now())) {
+      const ja = await lerConfig('wa_lancamento_perguntado').catch(() => null);
+      if (!ja?.[tel] || Date.now() - Date.parse(ja[tel]) > 24 * 3600e3) {
+        await gravarConfig('wa_lancamento_perguntado', { ...(ja || {}), [tel]: new Date().toISOString() });
+        return 'O último lançamento já passou e ainda não há o próximo cadastrado. Qual a data do próximo? Responda assim: "próximo lançamento 19/01 às 20h".\n\n'
+          + 'E as campanhas: mantemos título, oferta e link do anterior, ou muda algo? Se mudar, me diga o que (ou ajuste em Admin › Lançamentos).\n\n'
+          + '(Pergunto no máximo uma vez por dia; se quiser falar de outra coisa, mande de novo.)';
+      }
+    }
+  }
+
   if (RE_SIM.test(texto)) {
     const prop = await lerConfig('wa_lancamento_proposto').catch(() => null);
     if (!prop?.data || String(prop.tel) !== String(tel) || Date.now() - Date.parse(prop.em) > PRAZO_CONFIRMAR_MS) return null;
