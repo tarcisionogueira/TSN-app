@@ -868,6 +868,18 @@ async function usuarioDoTelefone(tel) {
   return achados.length === 1 ? achados[0].id : null;
 }
 
+// Espera da rajada: quanto falta para a mensagem pendente mais nova completar RAJADA_MS (0 = responde já).
+export const RAJADA_MS = 6000;
+export function esperaRajada(fila = [], agora = Date.now()) {
+  const maisNova = Math.max(...fila.map((m) => Date.parse(m.criado_em)).filter(Number.isFinite), -Infinity);
+  if (!Number.isFinite(maisNova)) return 0;
+  return Math.max(0, Math.min(RAJADA_MS, maisNova + RAJADA_MS - agora));
+}
+// Conversas com áudio recebido há menos de 3 min e ainda não transcrito: a conversa espera a transcrição.
+export function telefonesComAudioPendente(fila = [], agora = Date.now()) {
+  return new Set(fila.filter((m) => ehAudio(m.tipo) && m.midia && !m.midia_arquivado_em && agora - Date.parse(m.criado_em) < 3 * 60000).map((m) => m.telefone));
+}
+
 export function numerosTeste(env = process.env.WA_BOT_TESTE) {
   return String(env || '').split(',').map((t) => t.replace(/\D/g, '')).filter((t) => t.length >= 10);
 }
@@ -887,9 +899,19 @@ export default async function handler(req, res) {
     await sb('PATCH', `wa_mensagens?resposta_status=eq.processando&criado_em=lt.${new Date(Date.now() - 15 * 60000).toISOString()}${soTeste}`,
       { resposta_status: 'pendente' }, 'return=minimal').catch((e) => console.warn('[wa-resp] não devolvi as abandonadas:', e?.message || e));
   }
-  const fila = await sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,wamid,telefone,texto,criado_em,tipo,midia,midia_arquivado_em,contexto_wamid&order=criado_em.asc&limit=60`)
+  const lerFila = () => sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,wamid,telefone,texto,criado_em,tipo,midia,midia_arquivado_em,contexto_wamid&order=criado_em.asc&limit=60`)
     .catch((e) => ({ erro: e.message }));
+  let fila = await lerFila();
   if (fila?.erro) { res.status(502).json({ ok: false, erro: fila.erro }); return; }
+  // RAJADA (12/12, dono: a resposta ao áudio "não faz o menor sentido"). O André mandou texto e, 3 s depois, um áudio:
+  // a IA respondeu ao texto antes de o áudio entrar na fila, e o áudio ficou sem resposta. Espera a pessoa terminar
+  // (a mensagem mais nova com RAJADA_MS de idade) e lê a fila de novo, para responder tudo numa mensagem só.
+  const espera = esperaRajada(fila, Date.now());
+  if (espera > 0) {
+    await new Promise((r) => setTimeout(r, espera));
+    const nova = await lerFila();
+    if (!nova?.erro) fila = nova;
+  }
   // Esperando humano há mais de 30 min (e dentro da janela de 24 h): volta para a IA decidir se retoma.
   if (ativo || teste.length) {
     const agoraMs = Date.now();
@@ -914,11 +936,10 @@ export default async function handler(req, res) {
     }
   }
   // Áudio que ainda não passou pela transcrição (outra rodada transcrevendo, ou fila de áudios cheia) fica para a
-  // próxima rodada em vez de a IA responder ao marcador vazio. Passados 3 min, responde assim mesmo.
-  for (let i = fila.length - 1; i >= 0; i--) {
-    const m = fila[i];
-    if (ehAudio(m.tipo) && m.midia && !m.midia_arquivado_em && Date.now() - Date.parse(m.criado_em) < 3 * 60000) fila.splice(i, 1);
-  }
+  // próxima rodada em vez de a IA responder ao marcador vazio. Passados 3 min, responde assim mesmo. Segura a CONVERSA
+  // inteira (12/12): responder ao texto e deixar o áudio para depois partia a resposta em duas que não se conversam.
+  const segurados = telefonesComAudioPendente(fila, Date.now());
+  for (let i = fila.length - 1; i >= 0; i--) if (segurados.has(fila[i].telefone)) fila.splice(i, 1);
 
   // Comprovante/foto que o cliente de arremate acompanhado manda vira documento da parcela (10/12). Não envia
   // nada, então roda mesmo com a IA desligada.

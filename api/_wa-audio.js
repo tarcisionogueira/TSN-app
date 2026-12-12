@@ -51,6 +51,9 @@ const b64 = (buf) => Buffer.from(buf).toString('base64');
 /** Tipo de mensagem de voz nos dois canais (oficial: `audio`; Evolution: `audioMessage`). */
 export const ehAudio = (tipo) => tipo === 'audio' || tipo === 'audioMessage';
 
+/** Áudio que chegou e não tem fala (toque sem querer, silêncio): a IA diz que veio sem som e segue (12/12). */
+export const AUDIO_SEM_FALA = '[áudio sem fala]';
+
 /** Texto que a conversa guarda para o áudio transcrito. */
 export function textoDoAudio(transcricao) {
   const t = String(transcricao || '').replace(/\s+/g, ' ').trim();
@@ -136,10 +139,10 @@ export async function transcreverAudiosPendentes(mensagens, { patch, limite = 6 
       // Guarda o arquivo para a equipe ouvir; falhar aqui não impede a transcrição (o painel baixa de novo da Meta).
       const arquivo = await guardarAudio(m.id, bytes, m.midia.mime || mime)
         .catch((e) => { console.warn(`[wa-audio] ${m.id} áudio não guardado (painel tenta a Meta):`, e?.message || e); return null; });
-      const texto = textoDoAudio(await transcreverBytes(bytes, m.midia.mime || mime));
-      if (texto) m.texto = texto;
+      const texto = textoDoAudio(await transcreverBytes(bytes, m.midia.mime || mime)) || AUDIO_SEM_FALA;
+      m.texto = texto;
       m.midia_arquivado_em = quando; // a mesma rodada responde (sem isto, a trava de 3 min segurava o áudio já transcrito)
-      await patch(m.id, { ...(texto ? { texto } : {}), ...(arquivo ? { midia: { ...m.midia, arquivo } } : {}), midia_arquivado_em: quando, midia_destino: texto ? 'transcrito' : 'áudio sem fala compreensível' });
+      await patch(m.id, { texto, ...(arquivo ? { midia: { ...m.midia, arquivo } } : {}), midia_arquivado_em: quando, midia_destino: texto === AUDIO_SEM_FALA ? 'áudio sem fala compreensível' : 'transcrito' });
       res.transcritos++;
     } catch (e) {
       res.falhas++;

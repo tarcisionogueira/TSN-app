@@ -22,7 +22,7 @@ let geminiStatus = 200;
 globalThis.fetch = async (url) => {
   const u = String(url);
   if (u.includes('graph.facebook.com')) return new Response(JSON.stringify({ url: 'https://lookaside.fbsbx.com/x', mime_type: 'audio/ogg' }), { status: 200 });
-  if (u.includes('lookaside')) return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+  if (u.includes('lookaside')) return new Response(new Uint8Array(20000), { status: 200 }); // nota de voz de ~10 s (abaixo de 5 KB é "sem fala", 12/12)
   if (u.includes('generativelanguage')) return new Response(JSON.stringify(respostaGemini), { status: geminiStatus });
   return new Response('[]', { status: 200 }); // registro de uso
 };
@@ -46,18 +46,19 @@ assert.equal(l2[0].texto, '[áudio]');
 assert.match(gravados[0][1].midia_destino, /^transcrição falhou: Gemini HTTP 503/);
 assert.equal(gravados[0][1].texto, undefined);
 
-// Áudio sem fala: não troca o texto, marca o motivo.
+// Áudio sem fala (12/12): vira o marcador [áudio sem fala] — a IA diz que veio sem som e segue a conversa.
 geminiStatus = 200; respostaGemini = { candidates: [{ content: { parts: [{ text: '(sem fala)' }] } }] }; gravados.length = 0;
 const l3 = [{ id: 4, tipo: 'audio', texto: '[áudio]', midia: { id: 'AUD3' } }];
 await transcreverAudiosPendentes(l3, { patch });
-assert.equal(l3[0].texto, '[áudio]');
+assert.equal(l3[0].texto, '[áudio sem fala]');
+assert.equal(gravados[0][1].texto, '[áudio sem fala]');
 assert.equal(gravados[0][1].midia_destino, 'áudio sem fala compreensível');
 
 // O pedido ao Gemini leva o vocabulário (BidPro saía "Bipra").
 let corpoEnviado = '';
 globalThis.fetch = async (url, op) => { if (String(url).includes('generativelanguage')) { corpoEnviado = op.body; return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }), { status: 200 }); } return new Response('[]', { status: 200 }); };
 const { transcreverBytes } = await import('../../api/_wa-audio.js');
-await transcreverBytes(new Uint8Array([1]), 'audio/ogg');
+await transcreverBytes(new Uint8Array(20000), 'audio/ogg'); // abaixo de 5 KB nem chama a IA (12/12)
 assert.match(corpoEnviado, /BidPro/); assert.match(corpoEnviado, /arrematação/);
 
 console.log('✅ wa-audio: webhook guarda o áudio, transcrição entra no texto, falha e silêncio não inventam conteúdo — ok');

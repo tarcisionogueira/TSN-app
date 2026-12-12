@@ -11,7 +11,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { getUser } from './_auth.js';
-import { baixarMidia, guardarAudio, ehAudio, transcreverBytes, textoDoAudio } from './_wa-audio.js';
+import { baixarMidia, guardarAudio, ehAudio, transcreverBytes, textoDoAudio, AUDIO_SEM_FALA } from './_wa-audio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -61,7 +61,7 @@ export default async function handler(req, res) {
       const texto = textoDoAudio(await transcreverBytes(bytes, mime));
       const campos = texto
         ? { texto, midia_destino: 'transcrito' }
-        : { midia_destino: 'áudio sem fala compreensível' };
+        : { texto: AUDIO_SEM_FALA, midia_destino: 'áudio sem fala compreensível' };
       const up = await fetch(`${SB}/rest/v1/wa_mensagens?id=eq.${id}`, {
         method: 'PATCH', headers: { ...H(), 'Content-Type': 'application/json', Prefer: 'return=minimal' },
         body: JSON.stringify(campos), signal: AbortSignal.timeout(8000),
