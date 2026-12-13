@@ -42203,3 +42203,32 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
   lembrete da palestra ignora quem falou depois do convite (20261212t).
 - **Aberto em `pendencias_projeto`:** #648 (chave DataJud, dono), #649 (2 inscrições da palestra, dono, P0),
   #650–#655 (checkout Asaas→MP, 2FA+Google, Homio, restos das varreduras de API/telas, timeouts restantes).
+
+## 13/12 — Pendências em série, orçamento de e-mail humano e estudo de IA documental/processual
+
+- **E-mail da equipe bloqueado pelo orçamento (5f16b83):** a resposta do dono a uma cliente pela caixa saiu `limitado`
+  ("orçamento diário do Resend excedido"), porque 48 e-mails `homio_ativacao` contavam como transacionais e comiam a
+  vaga diária. Agora `homio_ativacao`/`homio_ativacao_lembrete` entram em `TIPOS_EM_MASSA` e `caixa_equipe` tem teto
+  próprio (`TETO_HUMANO` em `api/_email.js`).
+- **Frazão (#534, 98eedea):** bloqueio de imagem/CSS/fonte e rodízio de leilões reduziram os 429 (20–44 → 12), mas a
+  coleta segue incompleta (10 de 15 leilões vazios) por limite de IP nos runners do GitHub. Próximo passo: levar ao
+  celular, que está sem sinal desde 10/12 (o dono precisa abrir o Termux). Revisar 16/12.
+- **Pendências desta sessão:** #612 fechada (modelos de WhatsApp do cartório aprovados em 12/12); #603 e #526 fechadas;
+  #371 → 15/12; #548 (remover ex-usuário do Business Manager da Meta) → 16/12: o conector recusou com
+  "Permission tools are not available for this business", então fica com o dono, que pediu orientação depois;
+  #431, #456 e #262 → 27/12 (sem dado novo); #624 → 15/12 corrigida: a chave Asaas vencida ("TSN Ativos") NÃO é a do
+  app (o health-check disse "chave aceita" 19 h depois do e-mail de expiração); falta só conferir split/subcontas.
+- **Não investigado:** workflows com falha "Backfill fotos da Caixa" e "Enriquecer Datas CEF".
+- **Estudo de IA documental/processual (#663):** pré-análise de um espólio com imóveis em Salvador/BA (dado da
+  cliente fica FORA do repo, que é público). Cruzados no DJEN (`pagina_pedir`, grátis) os 4 processos que a família
+  informou: 1 estava extinto desde 2024 e 1 veio com o número errado. Lições candidatas: número informado pelo
+  cliente é pista, não fato (conferir no DJEN + dígito verificador); "sem posse desde X" + IPTU em nome de terceiro →
+  alerta de usucapião pelo prazo; parte falecida que continua em outro processo; imóvel em um estado e inventário em
+  outro → ITCMD do estado do imóvel; "matrícula cancelada" em despacho é termo bloqueante.
+  - **Acompanhamento sem caso, de propósito:** caso no app entraria na fila da equipe e nos crons de arremate
+    (`casos-acompanhamento-cron` manda e-mail ao escritório). Os 4 processos estão em `processos_monitorados` com
+    rótulo "Estudo IA (sem caso)". Conferido no código: sem `caso_id` o `cnj-monitor-cron` não avisa ninguém, e sem
+    `imovel_id` o `registrarDesfechoJuridico` não faz nada. Os movimentos entram em `processo_movimentos`.
+  - **Ao chegar o diagnóstico do advogado:** gravar em `juridico_aprendizado` (fonte `diagnostico_advogado`) com
+    `valor_ia` = pré-análise e `valor_advogado` = conclusão dele. **Nunca `valor_ia` sem `valor_advogado`**: o
+    `gerar-documental` imprime "o advogado corrigiu para —" e ensina o que ninguém validou.
