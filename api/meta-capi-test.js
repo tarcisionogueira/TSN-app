@@ -9,13 +9,30 @@
  * admin — abrir a URL direto no navegador não manda o token e retorna 401).
  */
 import { getUser, getUserRoleById } from './_auth.js';
-import { enviarPurchaseCapi, enviarLeadCapi, capiAtivo } from './_meta-capi.js';
+import { enviarPurchaseCapi, enviarLeadCapi, capiAtivo, enviarEventoDataset, montarUserData } from './_meta-capi.js';
 
 export default async function handler(req, res) {
   const user = await getUser(req).catch(() => null);
   if (!user) return res.status(401).json({ error: 'Não autenticado' });
   const role = await getUserRoleById(user.id).catch(() => null);
   if (role !== 'admin') return res.status(403).json({ error: 'Somente admin' });
+
+  // ?dataset=<id> (13/12): valida o envio a OUTRO conjunto de dados (ex.: lançamentos 1861…, token
+  // META_CAPI_TOKEN_LANCAMENTO), pelo mesmo caminho que o Purchase do produto usa. EXIGE test_event_code:
+  // sem ele o evento entraria como conversão de verdade e sujaria a otimização da campanha.
+  const dsTeste = String(req.query?.dataset || '').trim();
+  if (dsTeste) {
+    const code = String(req.query?.test_event_code || req.query?.code || '').trim();
+    if (!code) return res.status(400).json({ error: 'test_event_code_obrigatorio' });
+    const evento = String(req.query?.evento || 'Purchase').replace(/[^A-Za-z]/g, '').slice(0, 40) || 'Purchase';
+    const r = await enviarEventoDataset({
+      datasetId: dsTeste, eventName: evento, eventId: `diag_${evento}_${user.id}_${Date.now()}`,
+      userData: montarUserData({ email: user.email, userId: user.id, clientIp: String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || null, userAgent: req.headers['user-agent'] || null }),
+      customData: { currency: 'BRL', value: 1, content_name: 'diagnostico', content_type: 'product', order_id: `diag_${Date.now()}` },
+      testCode: code,
+    });
+    return res.status(r?.ok ? 200 : 502).json({ dataset: dsTeste, evento, enviado: r, test_event_code: code });
+  }
 
   if (!capiAtivo()) {
     return res.status(200).json({
