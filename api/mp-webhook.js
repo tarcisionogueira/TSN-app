@@ -824,7 +824,8 @@ export async function processarEventoMp(req, res) {
       result = await processarRecusado({ ...contexto, motivo: pagamento.status_detail || status });
     } else if (status === 'charged_back') {
       if (ehProdutoMp) {
-        result = await rpcProduto('estornar_compra_produto', { p_gateway_payment_id: String(pagamento.id) });
+        // #669: marcada como suspensão por disputa (reativar_compra_produto desfaz se o MP devolver o valor).
+        result = await rpcProduto('chargeback_compra_produto', { p_gateway_payment_id: String(pagamento.id) });
         if (result && result.ok === false) {
           await removerEventoProcessado({ gateway: 'mercadopago', gatewayPaymentId: pagamento.id, evento: statusIdem });
           return res.status(502).json({ error: 'estornar_compra_produto_falhou', detalhe: result });

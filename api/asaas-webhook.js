@@ -499,11 +499,28 @@ export default async function handler(req, res) {
       });
       return res.status(200).json(result);
     }
+    // #669 (dono, 13/12): "se saiu da nossa conta, suspende". O chargeback recebido já bloqueia o valor no Asaas,
+    // então a compra de produto é SUSPENSA na hora (acesso e comissões), marcada como disputa — e volta sozinha
+    // se a loja ganhar (PAYMENT_AWAITING_CHARGEBACK_REVERSAL). Reembolso comum nunca volta por esse caminho.
+    if (tipo === 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL' && ehProduto) {
+      const alvo = await idEstornoProduto(extRef, pagReal);
+      const result = alvo.erro ? { ok: false, erro: alvo.erro }
+        : await rpcProduto('reativar_compra_produto', { p_gateway_payment_id: alvo.id });
+      if (result && result.ok === false) {
+        await removerEventoProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo });
+        return res.status(502).json({ error: 'reativar_compra_produto_falhou', detalhe: result });
+      }
+      if (Number(result?.cortesia_a_revisar) > 0) {
+        // O plano de cortesia que a compra dava não é recriado sozinho: a equipe confere.
+        await registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: pagReal.id, referencia: `produto:${extRef}`, valor: Number(pagReal.value) || null, esperado: 0, motivo: 'chargeback_revertido_cortesia' });
+      }
+      return res.status(200).json({ ok: true, produto_reativado: result });
+    }
     if (EVENTOS_CHARGEBACK.includes(tipo)) {
       if (ehProduto) {
         const alvo = await idEstornoProduto(extRef, pagReal);
         const result = alvo.erro ? { ok: false, erro: alvo.erro }
-          : await rpcProduto('estornar_compra_produto', { p_gateway_payment_id: alvo.id });
+          : await rpcProduto('chargeback_compra_produto', { p_gateway_payment_id: alvo.id });
         if (result && result.ok === false) {
           await removerEventoProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo });
           return res.status(502).json({ error: 'estornar_compra_produto_falhou', detalhe: result });
