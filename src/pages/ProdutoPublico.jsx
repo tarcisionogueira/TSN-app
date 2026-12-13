@@ -7,7 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { driveImage } from '../utils/driveUrl';
 import { apiCall } from '../utils/apiCall';
 import { mpDesligado } from '../utils/gatewayPrincipal';
-import { salvarRef, lerRef } from '../utils/ref';
+import { salvarRef, lerRef, limparRef } from '../utils/ref';
 import { termoDoProduto, versaoTermoProduto } from '../utils/termos';
 import { senhaForte, requisitosSenha } from '../lib/senha.js';
 import { validarNome, normalizarNome } from '../lib/nome.js';
@@ -34,7 +34,20 @@ export default function ProdutoPublico({ tipo }) {
       return localStorage.getItem(chaveOferta) || '';
     } catch { return ofertaUrl; } // armazenamento bloqueado: vale só o da URL
   })();
-  const extraOferta = oferta ? [{ oferta_campanha: oferta }] : [];
+  // CANAL PRÓPRIO (13/12, dono): a venda que chega pelo Google Shopping é estruturação própria do BidPro e não
+  // pertence a parceiro nenhum. O anúncio traz `?canal=google_shopping`; o servidor (comprar_produto_iniciar,
+  // regra comissao.canal_proprio) é quem ignora indicação e vínculo. Aqui só (a) não mandamos ref nenhum e
+  // (b) o clique vale como último toque, então a indicação guardada no navegador é descartada.
+  const chaveCanal = `bp_canal_${tipo}_${id}`;
+  const canalUrl = (params.get('canal') || '').trim().toLowerCase();
+  const canal = (() => {
+    try {
+      if (canalUrl) { localStorage.setItem(chaveCanal, canalUrl); return canalUrl; }
+      return localStorage.getItem(chaveCanal) || '';
+    } catch { return canalUrl; }
+  })();
+  const extraOferta = [...(oferta ? [{ oferta_campanha: oferta }] : []), ...(canal ? [{ canal }] : [])];
+  const refDaCompra = () => (canal ? '' : (ref || lerRef()));
   const { user, role, effectiveUserId, nome: nomePerfil } = useAuth();
   const [produto, setProduto] = useState(null);
   const [erroLeitura, setErroLeitura] = useState(false);
@@ -93,8 +106,9 @@ export default function ProdutoPublico({ tipo }) {
 
   // Persiste código de referência do consultor
   useEffect(() => {
+    if (canal) { limparRef(); return; } // canal próprio: último toque é do BidPro
     if (ref) salvarRef(ref); // persiste com janela de 30 dias
-  }, [ref]);
+  }, [ref, canal]);
 
   // ViewContent/view_item (12/09, auditoria de rastreamento): esta página de venda não tinha
   // NENHUM evento de funil — só o page_view genérico. Dispara uma vez por produto carregado,
@@ -164,7 +178,7 @@ export default function ProdutoPublico({ tipo }) {
     trackCheckoutIniciado(produto?.titulo || `${tipo} ${id}`, precoBase);
     setErroCompra(''); setComprando(true);
     try {
-      const refCod = ref || lerRef();
+      const refCod = refDaCompra();
       const nome = override?.nome || nomePerfil || user?.user_metadata?.nome || user?.user_metadata?.full_name || '';
       // Só os IDs vão para o servidor. O preço de cada extra é recalculado lá pelo cadastro —
       // mandar valor daqui deixaria comprar um curso de R$ 1.497 por R$ 1,00.
@@ -266,7 +280,7 @@ export default function ProdutoPublico({ tipo }) {
     if (!user?.email) return;
     setErroCompra('');
     try {
-      const refCod = ref || lerRef();
+      const refCod = refDaCompra();
       const nome = nomePerfil || user?.user_metadata?.nome || user?.user_metadata?.full_name || '';
       const r = await apiCall('/api/asaas', {
         method: 'POST',
@@ -301,7 +315,7 @@ export default function ProdutoPublico({ tipo }) {
     if (isPago && !aceitouTermo) { setSuErro('Marque o aceite do termo de contratação para continuar.'); return; }
     setSuLoading(true);
     try {
-      const refCod = ref || lerRef();
+      const refCod = refDaCompra();
       const comprovante = await pedirComprovanteEmail(emailNorm); // 19/10 (#251): prova de posse do e-mail
       if (!comprovante) return;
       const r = await apiCall('/api/criar-conta-checkout', {
@@ -1065,7 +1079,7 @@ export default function ProdutoPublico({ tipo }) {
                       ) : (
                         <div style={{ marginBottom: 10 }}>
                           <PagamentoServico
-                            servico={{ produto_tipo: tipo, produto_id: id, ref: ref || lerRef(), oferta, nome: produto?.titulo, valor: precoBase, descricao: produto?.titulo, proposito: 'produto_bonus', manterAssinatura: cienteRenovacao }}
+                            servico={{ produto_tipo: tipo, produto_id: id, ref: refDaCompra(), oferta, canal: canal || undefined, nome: produto?.titulo, valor: precoBase, descricao: produto?.titulo, proposito: 'produto_bonus', manterAssinatura: cienteRenovacao }}
                             soCartao
                             parcelasMax={1}
                             onGatewayBloqueado={pagarBonusAsaas}

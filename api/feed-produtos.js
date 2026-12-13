@@ -41,7 +41,11 @@ export default async function handler(req, res) {
 <g:id>${xml(`${p.tipo}-${p.id}`)}</g:id>
 <title>${xml(`${p.titulo} — ${AUTOR} | ${p.tipo === 'curso' ? 'Curso online' : 'E-book'} sobre leilão de imóveis`.slice(0, 150))}</title>
 <description>${xml(`${p.tipo === 'curso' ? 'Curso online' : 'E-book'} de ${AUTOR}. ${desc}`.slice(0, 5000))}</description>
-<link>${xml(`${SITE}/${p.tipo}/${p.id}/${slug(p.titulo)}`)}</link>
+<link>${xml(p.tipo === 'curso'
+  // Curso (13/12, dono): o clique cai na LP de venda (/p/curso → /#/p/curso), com o canal que tira a venda de
+  // qualquer parceiro (regra comissao.canal_proprio). O redirecionamento repassa a query para a LP.
+  ? `${SITE}/p/curso/${p.id}?canal=google_shopping`
+  : `${SITE}/${p.tipo}/${p.id}/${slug(p.titulo)}`)}</link>
 <g:image_link>${xml(p.capa_url)}</g:image_link>
 <g:availability>in_stock</g:availability>
 <g:price>${Number(p.preco).toFixed(2)} BRL</g:price>
