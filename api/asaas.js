@@ -1,3 +1,4 @@
+import { iniciarCheckoutMeta } from './_meta-produto.js';
 import { checkRateLimit, getIP, rateLimitedRes } from './_rate-limit.js';
 import { auditLog } from './_audit.js';
 import { alertarErro } from './_error-alert.js';
@@ -568,6 +569,8 @@ export default async function handler(req, res) {
       const ini = iniRes.ok ? await iniRes.json() : null;
       if (!ini?.ok) return res.status(400).json({ error: ini?.erro || 'nao_iniciado' });
       if (ini.ja_tem) return res.status(200).json({ ja_tem: true });
+      // Origem desta compra + InitiateCheckout ao conjunto de dados da campanha do produto (13/12). Nunca lança.
+      await iniciarCheckoutMeta({ req, atrib: body.atrib, compraId: ini.compra_id, userId: authUser.id, email: authUser.email || email, produtoTipo: produto_tipo, produtoId: produto_id, valor: ini.valor });
 
       // 2) Customer Asaas (reusa por email; falha de busca ≠ inexistência)
       const cpf = await cpfAutenticado(authUser.id, body.cpf);

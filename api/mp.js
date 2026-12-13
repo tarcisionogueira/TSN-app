@@ -14,6 +14,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { getUser } from './_auth.js';
+import { iniciarCheckoutMeta } from './_meta-produto.js';
 import { mpSdk } from './_mp-sdk.js';
 import { urlWebhookMp } from './_mp-webhook-url.js';
 import { podeContratarAssessoria } from './_assessoria.js';
@@ -339,7 +340,7 @@ function tituloComExtras(ini) {
   return (n > 0 ? `${base} + ${n} item${n > 1 ? 'ns' : ''}` : base).slice(0, 250);
 }
 
-async function criarPreferenciaProduto({ produto_tipo, produto_id, ref, email, nome, cpf, userId, extras }) {
+async function criarPreferenciaProduto({ produto_tipo, produto_id, ref, email, nome, cpf, userId, extras, atrib, _req, _emailConta }) {
   if (!['ebook', 'curso'].includes(produto_tipo) || !produto_id) throw new Error('Produto inválido');
   const iniRes = await fetch(`${SB_URL}/rest/v1/rpc/comprar_produto_iniciar`, {
     method: 'POST',
@@ -351,6 +352,8 @@ async function criarPreferenciaProduto({ produto_tipo, produto_id, ref, email, n
   const ini = iniRes.ok ? await iniRes.json() : null;
   if (!ini?.ok) throw new Error(ini?.erro || 'nao_iniciado');
   if (ini.ja_tem) return { ja_tem: true };
+  // Origem desta compra + InitiateCheckout ao conjunto de dados da campanha do produto (13/12). Nunca lança.
+  await iniciarCheckoutMeta({ req: _req, atrib, compraId: ini.compra_id, userId, email: _emailConta || email, produtoTipo: produto_tipo, produtoId: produto_id, valor: ini.valor });
 
   const back = `${BASE_URL}/#/p/${produto_tipo}/${produto_id}`;
   const pref = await mpPost('/checkout/preferences', {
@@ -598,7 +601,7 @@ export default async function handler(req, res) {
     let result;
     switch (action) {
       case 'criar_preferencia':  result = await criarPreferencia(params);   break;
-      case 'criar_preferencia_produto': result = await criarPreferenciaProduto(params); break;
+      case 'criar_preferencia_produto': result = await criarPreferenciaProduto({ ...params, _req: req, _emailConta: user.email }); break;
       case 'criar_assinatura':   result = await criarAssinatura(params);    break;
       case 'criar_assinatura_transparente': result = await criarAssinaturaTransparente(params); break;
       case 'verificar':          result = await verificar(params);           break;

@@ -6,6 +6,7 @@
  *   MP_ACCESS_TOKEN       — access_token para consultar o pagamento
  *   MP_WEBHOOK_SECRET     — secret configurado no painel MP (X-Signature header)
  */
+import { compraMeta } from './_meta-produto.js';
 import crypto from 'crypto';
 import { cancelarOutrasRecorrencias, assinaturasAsaasAtivas } from './_recorrencia-unica.js';
 import { processarConfirmado, processarVencido, processarRecusado, processarChargeback, processarReembolso, eventoJaProcessado, removerEventoProcessado, registrarPagamentoParaConferir, ativarPlanoDireto, suspenderPlanoDireto, registrarConversaoAnuncio, enviarEmailResgateCancelamento, registrarLiberacaoPagamento, ehTrilhaVeiculos, planoDaReferencia } from './_webhook-core.js';
@@ -798,6 +799,8 @@ export async function processarEventoMp(req, res) {
               contentIds: [result.produto_id], contentType: result.produto_tipo,
             });
           } catch (e) { console.error('[mp-webhook] conversao produto:', e?.message || e); }
+          // Purchase ao conjunto de dados da CAMPANHA do produto (PPA7D → lançamentos), com a origem da compra.
+          await compraMeta({ compraId: extRefMp, email: contexto.email, gateway: 'mercadopago', gatewayPaymentId: String(pagamento.id) });
         }
         return res.status(200).json({ ok: true, produto: result });
       }

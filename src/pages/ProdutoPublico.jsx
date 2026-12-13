@@ -16,6 +16,7 @@ import { HeroVendaCurso, ConteudoVendaCurso } from '../components/VendaCurso';
 import { VITRINE } from '../utils/vitrineCurso';
 import DadosNotaFiscal from '../components/DadosNotaFiscal';
 import { trackProdutoVisualizado, trackCheckoutIniciado, trackPlanContratado } from '../utils/gtag';
+import { atribuicaoParaCompra } from '../utils/marketing';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
 
 export default function ProdutoPublico({ tipo }) {
@@ -194,7 +195,7 @@ export default function ProdutoPublico({ tipo }) {
       // Só os IDs vão para o servidor. O preço de cada extra é recalculado lá pelo cadastro —
       // mandar valor daqui deixaria comprar um curso de R$ 1.497 por R$ 1,00.
       const extras = [...aceitos.map(a => ({ tipo: a.tipo, id: a.id })), ...extraOferta];
-      const payload = { produto_tipo: tipo, produto_id: id, ref: refCod, nome, email: emailComprador, extras };
+      const payload = { produto_tipo: tipo, produto_id: id, ref: refCod, nome, email: emailComprador, extras, atrib: atribuicaoParaCompra() };
       let link = null, jaTem = false;
       // Produto com escolha de meio vai DIRETO ao Asaas: o preço do cartão parcelado e o boleto
       // na nossa tela só existem lá (o servidor ignora `meio` em produto sem a configuração).
@@ -295,7 +296,7 @@ export default function ProdutoPublico({ tipo }) {
       const nome = nomePerfil || user?.user_metadata?.nome || user?.user_metadata?.full_name || '';
       const r = await apiCall('/api/asaas', {
         method: 'POST',
-        body: JSON.stringify({ action: 'criar_cobranca_avulsa', produto_tipo: tipo, produto_id: id, ref: refCod, nome, email: user.email, extras: extraOferta }),
+        body: JSON.stringify({ action: 'criar_cobranca_avulsa', produto_tipo: tipo, produto_id: id, ref: refCod, nome, email: user.email, extras: extraOferta, atrib: atribuicaoParaCompra() }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j?.error) throw new Error(j?.error || 'Não foi possível gerar o pagamento pelo Asaas.');

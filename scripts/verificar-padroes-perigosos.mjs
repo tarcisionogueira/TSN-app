@@ -664,6 +664,8 @@ if (atualizar) {
  */
 const ENV_PARES_LEGITIMOS = new Set([
   'ONR_ALERT_EMAIL~ONR_EMAIL',
+  // Meta CAPI (13/12): cada conjunto de dados tem o próprio token — o do site (683…) e o dos lançamentos (1861…).
+  'META_CAPI_TOKEN_LANCAMENTO~META_CAPI_TOKEN',
   'GOOGLE_ADS_LOGIN_CUSTOMER_ID~GOOGLE_ADS_CUSTOMER_ID',
   'ADMIN_ALERT_EMAIL~ADMIN_EMAIL',
   // Duas ações de conversão DISTINTAS no Ads (Cadastro × Assinatura) — cada uma com o

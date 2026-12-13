@@ -185,3 +185,72 @@ export async function enviarLeadCapi({
     return { ok: false, erro: String(e?.message || e) };
   }
 }
+
+// ─── EVENTO EM OUTRO CONJUNTO DE DADOS (13/12, pedido do Romualdo) ───────────────────────
+//
+// As campanhas de lançamento otimizam no conjunto de dados "Lucre Antes de Arrematar"
+// (coluna meta_dataset_id do produto, hoje 1861189981704142 no PPA7D), e não no pixel do site (683…). Quando
+// a venda do PPA7D passou a ser no checkout da BidPro, a compra só chegava ao 683 — as campanhas
+// ficavam cegas. Este envio vai ao conjunto de dados do PRODUTO.
+//
+// TOKEN: cada conjunto de dados tem o seu. O do site é META_CAPI_TOKEN; o dos lançamentos é
+// META_CAPI_TOKEN_LANCAMENTO. Sem o token certo devolve `{ skipped: 'sem_token_dataset' }` — um "não"
+// por configuração, nomeado (forma nº 5), para quem chama gravar a diferença.
+//
+// Como no conjunto de lançamentos esses eventos chegam SÓ pelo servidor, o event_id serve para o Meta
+// descartar a reentrega do webhook, não para casar com o navegador.
+export function montarUserData({ email, telefone, nome, cidade, uf, userId, fbc, fbp, clientIp, userAgent } = {}) {
+  const ud = {};
+  const em = sha256(email); if (em) ud.em = em;
+  const tel = String(telefone || '').replace(/\D/g, '');
+  if (tel) { const ph = sha256(tel.length <= 11 ? `55${tel}` : tel); if (ph) ud.ph = ph; }
+  const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
+  if (partes.length) {
+    const fn = sha256(partes[0]); if (fn) ud.fn = fn;
+    if (partes.length > 1) { const ln = sha256(partes[partes.length - 1]); if (ln) ud.ln = ln; }
+  }
+  const ct = sha256(String(cidade || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ''));
+  if (ct) ud.ct = ct;
+  const st = sha256(uf); if (st) ud.st = st;
+  ud.country = sha256('br');
+  const ext = sha256(userId); if (ext) ud.external_id = ext;
+  if (fbc) ud.fbc = fbc;
+  if (fbp) ud.fbp = fbp;
+  if (clientIp) ud.client_ip_address = clientIp;
+  if (userAgent) ud.client_user_agent = userAgent;
+  return ud;
+}
+
+export async function enviarEventoDataset({ datasetId, eventName, eventId, userData, customData, sourceUrl, eventTime, testCode } = {}) {
+  const ds = String(datasetId || '').trim();
+  if (!/^\d{8,20}$/.test(ds)) return { skipped: 'sem_dataset' };
+  const token = ds === PIXEL_ID ? TOKEN : (process.env.META_CAPI_TOKEN_LANCAMENTO || '').trim();
+  if (!token) return { skipped: 'sem_token_dataset' };
+  const evento = {
+    event_name: eventName,
+    event_time: Number(eventTime) || Math.floor(Date.now() / 1000),
+    action_source: 'website',
+    event_source_url: sourceUrl || SITE_URL,
+    event_id: eventId,
+    user_data: userData || {},
+    custom_data: customData || {},
+  };
+  const codigoTeste = (testCode || TEST_CODE || '').trim();
+  const body = { data: [evento], ...(codigoTeste ? { test_event_code: codigoTeste } : {}) };
+  try {
+    const r = await fetch(
+      `https://graph.facebook.com/${API_VER}/${ds}/events?access_token=${encodeURIComponent(token)}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) },
+    );
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      console.error(`[meta-capi] ${eventName} → ${ds} HTTP ${r.status}:`, t.slice(0, 300));
+      return { ok: false, http: r.status, detalhe: t.slice(0, 200) };
+    }
+    const j = await r.json().catch(() => ({}));
+    return { ok: true, event_id: eventId, recebidos: j?.events_received ?? null };
+  } catch (e) {
+    console.error(`[meta-capi] ${eventName} → ${ds} erro:`, e?.message || e);
+    return { ok: false, erro: String(e?.message || e) };
+  }
+}

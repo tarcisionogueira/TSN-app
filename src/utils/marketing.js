@@ -206,3 +206,16 @@ export function lerMarketing() {
     return o || null;
   } catch { return null; }
 }
+
+// Origem para uma COMPRA (13/12): a atribuição guardada (UTMs, fbclid, gclid…) + os cookies do Meta
+// (_fbp/_fbc) + a página. Vai no corpo do checkout; o servidor junta IP/navegador e grava na compra.
+// Os cookies são do domínio, então servem a qualquer conjunto de dados do Meta (não só ao pixel do site).
+export function atribuicaoParaCompra() {
+  try {
+    capturarMarketing(); // a URL atual pode trazer utm/fbclid novos (anúncio → página do produto)
+    const m = lerMarketing() || {};
+    const cookie = (n) => { const x = document.cookie.split('; ').find((c) => c.startsWith(`${n}=`)); return x ? decodeURIComponent(x.slice(n.length + 1)) : ''; };
+    const pagina = `${window.location.origin}${window.location.pathname}${rotaDoHash(window.location.hash)}`;
+    return { ...m, fbp: cookie('_fbp'), fbc: cookie('_fbc'), pagina };
+  } catch { return {}; }
+}

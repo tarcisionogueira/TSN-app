@@ -21,6 +21,7 @@ import {
 import { cancelarOutrasRecorrencias, assinaturaAsaasNuncaPaga, apagarAssinaturaAsaas, temOutraRecorrenciaAtiva } from './_recorrencia-unica.js';
 import { reverterHonorarioEstornado, reverterCobrancaAvulsaEstornada } from './_honorario-estorno.js';
 import { registrarTaxaObservada } from './_gateway-taxas.js';
+import { compraMeta } from './_meta-produto.js';
 
 const EVENTOS_CHARGEBACK = [
   'PAYMENT_CHARGEBACK_REQUESTED',
@@ -305,6 +306,8 @@ export default async function handler(req, res) {
               contentIds: [result.produto_id], contentType: result.produto_tipo,
             });
           } catch (e) { console.error('[asaas-webhook] conversao produto:', e?.message || e); }
+          // Purchase ao conjunto de dados da CAMPANHA do produto (PPA7D → lançamentos), com a origem da compra.
+          await compraMeta({ compraId: extRef, email: custEmail, gateway: 'asaas', gatewayPaymentId: pagReal.id });
         }
         return res.status(200).json({ ok: true, produto: result });
       }
