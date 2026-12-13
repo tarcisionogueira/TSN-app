@@ -1,4 +1,4 @@
-// 13/12: inscrito na palestra pelo WhatsApp (fora da Homio) recebe confirmação e lembrete; contato vai à Homio.
+// 13/12: inscrito na palestra pelo WhatsApp (fora da Homio) recebe confirmação e lembrete; NÃO vai à Homio (dono, 13/12).
 import assert from 'node:assert/strict';
 import { emailDevido, textoEmailPalestra } from '../../api/_palestra-fora-homio.js';
 import { corpoContatoHomio, telefoneE164 } from '../../api/_homio-io.js';
@@ -34,3 +34,13 @@ assert.deepEqual(corpo.tags, ['bidpro-whatsapp', 'palestra-lancamento']);
 assert.equal(corpo.firstName, 'Maria'); assert.equal(corpo.lastName, 'Silva'); assert.equal(corpo.phone, '+5511987654321');
 assert.equal(corpoContatoHomio({ ...lead, utm: { utm_medium: 'fila' } }, 'LOC').tags[0], 'bidpro-inscricao');
 console.log('ok: palestra-fora-homio');
+
+// 13/12 (dono): quem não veio da Homio não vai para a Homio (repasse indevido ao lançador).
+import { veioDeForaDaHomio } from '../../api/_homio.js';
+assert.equal(veioDeForaDaHomio({ utm_source: 'whatsapp', utm_medium: 'ia' }), true, 'IA do WhatsApp');
+assert.equal(veioDeForaDaHomio({ utm_source: 'whatsapp_anuncio', utm_medium: 'ctwa' }), true, 'anúncio que abre o WhatsApp');
+assert.equal(veioDeForaDaHomio({ utm_source: 'whatsapp', utm_medium: 'fila' }), true, 'fila de inscrição');
+assert.equal(veioDeForaDaHomio({ utm_source: 'whatsapp', utm_medium: 'org' }), false, 'whatsapp/org é da própria página da Homio');
+assert.equal(veioDeForaDaHomio({ utm_source: 'Instagram_Reels', utm_medium: 'pago' }), false, 'anúncio da Homio');
+assert.equal(veioDeForaDaHomio(null), false, 'sem utm = veio da Homio (formulário dela)');
+console.log('ok: fora da Homio');

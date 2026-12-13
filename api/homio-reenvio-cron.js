@@ -15,6 +15,7 @@ export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { isCronAuthorized } from './_auth.js';
 import { sb, avisarHomio, enviarEmailAtivacao, APP_URL, SEGREDO } from './_homio-io.js';
+import { veioDeForaDaHomio } from './_homio.js';
 import { sincronizarHomio } from './_homio-sync.js';
 import { palestraForaHomio } from './_palestra-fora-homio.js';
 
@@ -29,6 +30,7 @@ export default async function handler(req, res) {
   const p = await sb('homio_leads?homio_aviso_pendente=neq.{}&homio_aviso_tentativas=lt.10&select=*&order=recebido_em.asc&limit=50');
   if (p.ok) {
     for (const lead of await p.json().catch(() => [])) {
+      if (veioDeForaDaHomio(lead.utm)) continue; // 13/12: quem não veio da Homio não é avisado a ela
       for (const evento of lead.homio_aviso_pendente || []) {
         const r = await avisarHomio(evento, lead);
         if (r.pulado) break; // sem HOMIO_WEBHOOK_URL: nada a reenviar, o health-check mostra a fila parada

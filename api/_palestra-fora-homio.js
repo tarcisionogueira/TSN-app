@@ -4,13 +4,14 @@
  *
  * Quem se inscreve pela IA do WhatsApp oficial (ou pela fila de inscrição) não nasce na Homio, então não recebe o que
  * a Homio manda (lembretes, link da sala) e o Romualdo não vê o rastro. Para cada um do lançamento vigente:
- *   1. cria o contato na Homio pela API (upsert, tags de origem) — destrava o aviso e põe a pessoa no funil dele;
+ *   1. (até 13/12 criava o contato na Homio pela API. Desligado a pedido do dono: quem não veio da Homio não vai
+ *      para a Homio, para não gerar repasse indevido ao lançador. Ver veioDeForaDaHomio em _homio.js.)
  *   2. e-mail de CONFIRMAÇÃO (uma vez, antes da palestra), com data, hora e o grupo onde o link da sala é enviado;
  *   3. e-mail de LEMBRETE no dia (a partir de 12 h antes), uma vez.
  * Dúvida → WhatsApp oficial do BidPro, que já entrega a conversa ao Romualdo quando a IA não resolve.
  * O e-mail é transacional (confirma o que a pessoa pediu), não campanha: não entra no limite semanal.
  */
-import { sb, atualizarLead, criarContatoHomio } from './_homio-io.js';
+import { sb, atualizarLead } from './_homio-io.js';
 import { enviarEmail } from './_email.js';
 import { lancamentoAtual } from './_lancamento.js';
 
@@ -79,17 +80,13 @@ export async function palestraForaHomio({ agora = new Date() } = {}) {
   // palestra foi 26/11 e que caem na mesma campanha genérica) — essa gente receberia "inscrição confirmada" errada.
   const q = `homio_leads?campanha=eq.${encodeURIComponent(ev.campanha)}&recebido_em=gte.${encodeURIComponent(desde)}`
     + `&utm->>utm_medium=in.(ia,ctwa,fila)`
-    + `&or=(homio_contact_id.is.null,palestra_confirmacao_em.is.null,palestra_lembrete_em.is.null)`
+    + `&or=(palestra_confirmacao_em.is.null,palestra_lembrete_em.is.null)`
     + `&select=*&order=recebido_em.asc&limit=${POR_RODADA}`;
   const r = await sb(q);
   if (!r.ok) throw new Error(`inscritos fora da Homio HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`);
   const leads = await r.json();
-  const out = { candidatos: leads.length, contatos: 0, contatos_falha: 0, confirmacoes: 0, lembretes: 0, emails_falha: 0, erros: [] };
+  const out = { candidatos: leads.length, confirmacoes: 0, lembretes: 0, emails_falha: 0, erros: [] };
   for (const lead of leads) {
-    if (!lead.homio_contact_id) {
-      const c = await criarContatoHomio(lead);
-      if (c.ok) out.contatos++; else { out.contatos_falha++; if (out.erros.length < 3) out.erros.push(`contato: ${String(c.erro || c.pulado).slice(0, 120)}`); }
-    }
     const tipo = emailDevido(lead, dataMs, agora.getTime());
     if (!tipo) continue;
     const t = textoEmailPalestra(tipo, lead, ev);

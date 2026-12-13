@@ -11,7 +11,7 @@
  *                         HOMIO_WEBHOOK_SECRET no cabeçalho `x-webhook-secret`
  */
 import { enviarEmail } from './_email.js';
-import { tokenAtivacao, corpoAvisoHomio, textoAtivacao } from './_homio.js';
+import { tokenAtivacao, corpoAvisoHomio, textoAtivacao, veioDeForaDaHomio } from './_homio.js';
 
 export const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 export const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -173,6 +173,9 @@ export async function criarContatoHomio(lead) {
 }
 
 export async function avisarHomio(evento, lead) {
+  // 13/12 (dono): quem não veio da Homio não é mandado a ela (nem contato, nem aviso), para não virar lead do
+  // lançador e gerar repasse indevido. Porta única: todo aviso passa por aqui.
+  if (veioDeForaDaHomio(lead?.utm)) return { ok: false, pulado: 'fora_da_homio' };
   const url = (process.env.HOMIO_WEBHOOK_URL || '').trim();
   if (!url) return { ok: false, pulado: 'sem_url' };
   // Sem contato na Homio o aviso volta 400: cria antes (13/12). Falhou criar → segue, e o erro fica registrado.

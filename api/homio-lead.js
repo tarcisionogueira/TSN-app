@@ -18,7 +18,7 @@ export const config = { runtime: 'nodejs', maxDuration: 30 };
 import { checkRateLimit } from './_rate-limit.js';
 import { erroNomeCadastro, normalizarNome } from './_nome.js';
 import { erroTelefone, limparTelefone, normalizarTelefoneBR } from './_telefone.js';
-import { lerLeadHomio, campanhaDe, segredoConfere, tokenAtivacao, VALIDADE_ATIVACAO_DIAS } from './_homio.js';
+import { lerLeadHomio, campanhaDe, segredoConfere, tokenAtivacao, VALIDADE_ATIVACAO_DIAS, veioDeForaDaHomio } from './_homio.js';
 import { SUPABASE_URL, SERVICE_KEY, SEGREDO, sb, atualizarLead, enviarEmailAtivacao, avisarHomio } from './_homio-io.js';
 import { resolverCampanha } from './_lancamento.js';
 
@@ -77,6 +77,9 @@ export default async function handler(req, res) {
   // 11/12 (dono): conta criada pela IA do WhatsApp (botão do site / contato direto) é do DONO: não vai ao lançador
   // da Homio (Romualdo) nem é avisada à Homio. Só campanha/lançamento entra nesse funil.
   const campanhaPropria = campanha === 'whatsapp';
+  // 13/12 (dono): inscrição que não veio da Homio (IA do WhatsApp, anúncio do WhatsApp, fila) também fica fora do
+  // funil dela: sem vínculo ao lançador (repasse indevido) e sem aviso à Homio. Ver veioDeForaDaHomio em _homio.js.
+  const foraDaHomio = campanhaPropria || veioDeForaDaHomio(lido.utm);
   const { email } = lido;
 
   // Nome e telefone passam pela MESMA régua do cadastro; o que não passa fica vazio e o popup de
@@ -139,8 +142,8 @@ async function vincularLancador(userId) {
     // Já é cliente: não muda nada na conta. Registra e avisa a Homio para tratar como cliente.
     await atualizarLead(lead.id, { situacao: 'ja_tinha_conta', user_id: userId, erro: null });
     lead = { ...lead, situacao: 'ja_tinha_conta', user_id: userId };
-    if (!campanhaPropria) await vincularLancador(userId);   // só se o upline dele ainda for o padrão
-    if (!campanhaPropria) await avisarHomio('ja_tinha_conta', lead);
+    if (!foraDaHomio) await vincularLancador(userId);   // só se o upline dele ainda for o padrão
+    if (!foraDaHomio) await avisarHomio('ja_tinha_conta', lead);
     return res.status(200).json({ ok: true, situacao: 'ja_tinha_conta' });
   }
 
@@ -197,7 +200,7 @@ async function vincularLancador(userId) {
     if (!rp.ok) console.error('[homio-lead] perfil não gravado', rp.status, (await rp.text().catch(() => '')).slice(0, 200));
   } catch (e) { console.error('[homio-lead] perfil não gravado', e?.message || e); }
   } // fim do `if (!retomada)`
-  if (!campanhaPropria) await vincularLancador(userId);
+  if (!foraDaHomio) await vincularLancador(userId);
 
   const tok = tokenAtivacao(lead.id, segredo);
   const expira = new Date(Date.now() + VALIDADE_ATIVACAO_DIAS * 86400000).toISOString();
@@ -213,6 +216,6 @@ async function vincularLancador(userId) {
   }
 
   const em = await enviarEmailAtivacao(lead);
-  if (!campanhaPropria) await avisarHomio('conta_criada', lead);
+  if (!foraDaHomio) await avisarHomio('conta_criada', lead);
   return res.status(200).json({ ok: true, situacao: 'conta_criada', email_ativacao: em.ok ? 'enviado' : (em.enfileirado ? 'enfileirado' : 'falhou') });
 }

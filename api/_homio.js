@@ -169,6 +169,18 @@ export function corpoAvisoHomio(evento, lead, linkAtivacao = null) {
 }
 
 /**
+ * QUEM NÃO VEIO DA HOMIO (13/12, dono): "o cliente que não é homio não deve ser direcionado à Homio, para não gerar
+ * um repasse indevido". Inscrição feita pela IA do WhatsApp oficial (`ia`), pelo anúncio que abre o WhatsApp (`ctwa`)
+ * ou pela fila de inscrição (`fila`) passa pelo /api/homio-lead só para criar a conta: não vira indicado do lançador
+ * da Homio (Romualdo), não é avisada à Homio e não é criada como contato lá. NÃO serve `utm_source=whatsapp`: a
+ * própria página da Homio usa `whatsapp/org`, e esses são da Homio.
+ */
+export const MEIOS_FORA_DA_HOMIO = ['ia', 'ctwa', 'fila'];
+export function veioDeForaDaHomio(utm) {
+  return MEIOS_FORA_DA_HOMIO.includes(String(utm?.utm_medium || '').trim().toLowerCase());
+}
+
+/**
  * SINCRONIA HOMIO → BIDPRO (05/12, dono: "todo lead cadastrado tem que vir para o BidPro").
  * Recebe os contatos lidos da API da Homio e decide quem entra AGORA, respeitando o `limite` (o teto
  * diário do e-mail: cada conta nova manda uma ativação). Fica de fora: sem e-mail ou sem telefone (o
