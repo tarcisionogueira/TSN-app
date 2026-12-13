@@ -479,7 +479,11 @@ async function handler(req) {
     const r = await sb('rpc/cache_resumo_aquecer', { method: 'POST', body: '{}' });
     if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 160)}`);
     const d = await r.json();
-    return { status: 'ok', detalhe: `recalculado (índice ${d?.indice_ms} ms, fontes zeradas ${d?.zeradas_ms} ms)` };
+    // 13/12 (#603): o mesmo aquecedor grava o retrato de cidades por UF das páginas /leiloes/:uf. Falha dele é
+    // isolada no banco (os caches do Admin seguem gravados) e chega aqui em `acervo_erro` — sem isto, o retrato
+    // envelheceria calado e a página voltaria a ler a imoveis_leilao a frio.
+    if (d?.acervo_erro) return { status: 'aviso', detalhe: `Admin ok; retrato de cidades por UF falhou: ${String(d.acervo_erro).slice(0, 160)}` };
+    return { status: 'ok', detalhe: `recalculado (índice ${d?.indice_ms} ms, fontes zeradas ${d?.zeradas_ms} ms, cidades por UF ${d?.acervo_ms} ms)` };
   }));
 
   // ── 3c. Uso — gaps de RLS que quebram a AÇÃO do usuário (proativo) ──
