@@ -19,4 +19,13 @@ assert.equal(t('qualquer', 'laudo'), 'laudo', 'tipo já definido é respeitado')
 assert.equal(tipoDoAnexo({ tipo: 'outro', nome: 'Documento', tipo_conteudo: 'matricula' }), 'matricula', 'conteúdo vence nome genérico');
 assert.equal(tipoDoAnexo({ tipo: 'outro', nome: 'Edital', tipo_conteudo: 'laudo' }), 'laudo', 'conteúdo vence nome enganoso');
 assert.equal(tipoDoAnexo({ tipo: 'outro', nome: 'Matrícula', tipo_conteudo: 'indefinido' }), 'matricula', 'conteúdo indefinido cai no nome');
+// #577 (13/12): a abreviação MAT sozinha
+assert.equal(t('Mat. 164.870 LOJA 2'), 'matricula');
+assert.equal(t('lote 43 mat 28399'), 'matricula');
+assert.equal(t('RI - MAT. 149.743'), 'matricula');
+assert.equal(t('Mat.Consolidada 67454- KEY WEST.pdf'), 'matricula');
+assert.equal(t('Anexo do leiloeiro — mat__9301_joinville-1794242928000'), 'matricula');
+assert.equal(t('IPTU mat 123'), 'outro', 'cita outro documento');
+assert.equal(t('Material de apoio'), 'outro');
+assert.equal(t('Matemática financeira'), 'outro');
 console.log('tipo-anexo: ok');

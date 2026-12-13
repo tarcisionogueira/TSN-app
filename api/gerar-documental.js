@@ -132,9 +132,14 @@ function storage(path, opts = {}) {
 // sem isto ela caía para o fim da fila de leitura (prioridade de 'anexo') e o GATE
 // dizia "matrícula faltando" mesmo com o PDF já no nosso acervo.
 const RE_MATRICULA_ROTULO = /matr[a-zà-ÿ­]{0,4}cula|\bmatr[\s._:­-]+\d{2,}/i;
+// 13/12 (pendência #577): a abreviação "MAT" sozinha ("Mat. 164.870", "lote 43 mat 28399", "RI - MAT. 149.743",
+// "Mat.Consolidada") e a certidão de inteiro teor / ônus reais. Espelha `nome_parece_matricula()` do banco (selo).
+// 181 anexos 'outro' com esses nomes iam para o fim da fila de leitura. Fora: o que cita outro documento.
+const RE_MATRICULA_ABREV = /(^|[^a-zà-ÿ])mat([^a-zà-ÿ]|$)|inteiro.?teor|[oô]nus.?reais|(^|[^a-z])rgi([^a-z]|$)/i;
+const RE_MAT_OUTRO_DOC = /iptu|parecer|despacho|penhora|mem[oó]ria|processo|extrato|testamento|enfit|d[eé]bito|prefeitura|edital/i;
 function tipoDoRotulo(rotulo) {
   const r = String(rotulo || '').toLowerCase();
-  const ehMatricula = RE_MATRICULA_ROTULO.test(r);
+  const ehMatricula = RE_MATRICULA_ROTULO.test(r) || (RE_MATRICULA_ABREV.test(r) && !RE_MAT_OUTRO_DOC.test(r));
   if (ehMatricula && r.includes('registr')) return 'matricula_registrada';
   if (ehMatricula) return 'matricula';
   if (r.includes('edital')) return 'edital';
@@ -1151,7 +1156,10 @@ export default async function handler(req, res) {
       const ORDEM_ANEXO = ['matricula', 'edital', 'auto_arrematacao', 'carta_arrematacao', 'laudo', 'decisao_judicial'];
       // 06/12: o tipo lido no CONTEÚDO (classificar-anexos-cron) vale para 'outro' — a 2ª matrícula ou o
       // edital que o índice único não deixa tipar ainda entram na frente da fila de leitura.
-      const tipoEfetivo = (a) => (a.tipo === 'outro' && a.tipo_conteudo && ['matricula', 'edital', 'laudo'].includes(a.tipo_conteudo)) ? a.tipo_conteudo : a.tipo;
+      // 13/12 (#577): sem conteúdo lido, o NOME decide para 'outro' (a ordem vinha antes do `add`, que já inferia pelo
+      // rótulo — então a matrícula ficava atrás das guias e podia cair fora das 10 lidas).
+      const tipoEfetivo = (a) => (a.tipo === 'outro' && a.tipo_conteudo && ['matricula', 'edital', 'laudo'].includes(a.tipo_conteudo)) ? a.tipo_conteudo
+        : (a.tipo === 'outro' || a.tipo === 'anexo') ? (tipoDoRotulo(a.nome) || a.tipo) : a.tipo;
       const pesoAnexo = (t) => { const i = ORDEM_ANEXO.indexOf(String(t || '')); return i < 0 ? ORDEM_ANEXO.length : i; };
       const todosAnexos = await (await sb(`imovel_anexos?imovel_id=eq.${encodeURIComponent(String(imovelId))}&order=criado_em.desc&select=tipo,tipo_conteudo,nome,url,storage_path&limit=30`)).json();
       const manuais = (Array.isArray(todosAnexos) ? todosAnexos : [])
