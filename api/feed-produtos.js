@@ -30,15 +30,17 @@ async function ler(tabela, tipo) {
 
 export default async function handler(req, res) {
   try {
-    // Só e-book: o Google Shopping não aceita serviço, e curso online arrisca reprovação que pesa na conta.
-    // Os cursos aparecem no Google pela página com JSON-LD Course (api/publico.js).
-    const itens = await ler('ebooks_admin', 'ebook');
+    // Curso entra desde 13/12 (decisão do dono, ciente do risco): até então só e-book, porque o Google pode tratar
+    // curso online como serviço e uma reprovação pesa na conta. Se o curso for reprovado, o motivo aparece em
+    // Merchant Center → Produtos → Requer atenção; os e-books seguem independentes no mesmo feed.
+    const [ebooks, cursos] = await Promise.all([ler('ebooks_admin', 'ebook'), ler('cursos_admin', 'curso')]);
+    const itens = [...ebooks, ...cursos];
     const corpo = itens.map((p) => {
       const desc = String(p.descricao || p.titulo).replace(/\s+/g, ' ').trim().slice(0, 4900);
       return `<item>
 <g:id>${xml(`${p.tipo}-${p.id}`)}</g:id>
-<title>${xml(`${p.titulo} — ${AUTOR} | E-book sobre leilão de imóveis`.slice(0, 150))}</title>
-<description>${xml(`E-book de ${AUTOR}. ${desc}`.slice(0, 5000))}</description>
+<title>${xml(`${p.titulo} — ${AUTOR} | ${p.tipo === 'curso' ? 'Curso online' : 'E-book'} sobre leilão de imóveis`.slice(0, 150))}</title>
+<description>${xml(`${p.tipo === 'curso' ? 'Curso online' : 'E-book'} de ${AUTOR}. ${desc}`.slice(0, 5000))}</description>
 <link>${xml(`${SITE}/${p.tipo}/${p.id}/${slug(p.titulo)}`)}</link>
 <g:image_link>${xml(p.capa_url)}</g:image_link>
 <g:availability>in_stock</g:availability>
@@ -46,8 +48,7 @@ export default async function handler(req, res) {
 <g:condition>new</g:condition>
 <g:brand>BidPro Brasil</g:brand>
 <g:identifier_exists>no</g:identifier_exists>
-<g:google_product_category>784</g:google_product_category>
-<g:product_type>${p.tipo === 'ebook' ? 'Livros &gt; E-books &gt; Leilão de imóveis' : 'Educação &gt; Cursos online &gt; Leilão de imóveis'}</g:product_type>
+${p.tipo === 'ebook' ? '<g:google_product_category>784</g:google_product_category>\n' : ''}<g:product_type>${p.tipo === 'ebook' ? 'Livros &gt; E-books &gt; Leilão de imóveis' : 'Educação &gt; Cursos online &gt; Leilão de imóveis'}</g:product_type>
 <g:is_bundle>no</g:is_bundle>
 </item>`;
     }).join('\n');
