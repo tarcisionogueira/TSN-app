@@ -271,6 +271,9 @@ export default function Checkout() {
   const [asaasIds, setAsaasIds] = useState(null); // { subscriptionId, paymentId }
   // Pagamento NA NOSSA TELA (13/12, dono): { tipo: 'assinatura' } ou { tipo: 'diferenca', paymentId, valor, ok }.
   const [pagNaTela, setPagNaTela] = useState(null);
+  // Cartão recusado no Asaas → o cartão do Mercado Pago abre nesta tela (13/12, dono). Mostra o aviso e impede
+  // que a recusa no MP mande a pessoa de volta ao Asaas (laço).
+  const [reservaMp, setReservaMp] = useState(false);
   const [verificando, setVerificando] = useState(false);
   const [gatewayUsado, setGatewayUsado] = useState(null); // 'mp' | 'asaas'
   const [ofertandoFallback, setOfertandoFallback] = useState(false); // cliente recusado no MP, oferece Asaas
@@ -967,7 +970,8 @@ export default function Checkout() {
       if (planoKey === 'assessorado') return setShowPagamento(true);
       // Investidor Pro mensal (recorrente): checkout transparente inline (cartão coletado no
       // BidPro). O anual (recorrente 12m) segue pelo fluxo de link (redirect autoriza o mandato).
-      if (planoKey === 'top2' && modalidade !== 'anual') return setShowPagamento(true);
+      // 13/12 (dono): com o Asaas como principal, o cartão vai primeiro ao Asaas (na tela) e, se recusar, ao MP.
+      if (planoKey === 'top2' && modalidade !== 'anual' && !(await mpDesligado())) return setShowPagamento(true);
       return await gerarLink();
     } finally {
       iniciandoRef.current = false;
@@ -1050,6 +1054,26 @@ export default function Checkout() {
     return data;
   };
   const pagarFatura = (paymentId, extra) => chamarAsaas({ action: 'pagar_fatura_na_tela', paymentId, ...extra });
+  // Para onde vai o cartão recusado no Asaas: o formulário do Mercado Pago desta mesma tela (assinatura recorrente
+  // pelo mandato transparente; anual pelo pagamento único). Plano avulso sem cartão do MP aqui fica com o erro.
+  const recorrenteMp = ['top2', 'clube', 'veiculos', 'combo'].includes(planoApiKey);
+  const anualMp = temToggleAnual && modalidade === 'anual';
+  const irParaMercadoPago = () => {
+    if (!recorrenteMp && !anualMp) return false;
+    setPagNaTela(null);
+    setReservaMp(true);
+    setGatewayUsado('mp');
+    if (anualMp) { setPixAnualFase('pagando'); setShowPixAnual(true); } else setShowPagamento(true);
+    return true;
+  };
+  const assinarCartaoComReserva = async (cartao, telefone) => {
+    const d = await assinarNaTela({ cartao, telefone });
+    if (d?.error === 'cartao_recusado' && irParaMercadoPago()) {
+      console.warn('[checkout] Asaas recusou o cartão, indo para o Mercado Pago:', d.motivo);
+      return { desviado: true };
+    }
+    return d;
+  };
   // O polling (asaasIds) confirma e chama confirmarPagamento — no cartão aprovado já na 1ª leitura.
   const acompanharAssinatura = (d) => {
     setAsaasIds({ subscriptionId: d.subscriptionId || null, paymentId: d.paymentId || null });
@@ -1692,7 +1716,7 @@ export default function Checkout() {
                 <div style={{ fontWeight: 800, color: '#111111', marginBottom: 10, fontSize: 16 }}>Pagamento · {plano?.nome}</div>
                 <PagamentoNaTela valorLabel={plano?.precoLabel || ''} permitePix={!planoMensalSoCartao}
                   rodape={planoMensalSoCartao ? 'As próximas mensalidades saem do mesmo cartão; cancele quando quiser.' : ''}
-                  onCartao={(cartao, telefone) => assinarNaTela({ cartao, telefone })}
+                  onCartao={assinarCartaoComReserva}
                   onPix={async () => {
                     const d = await assinarNaTela({});
                     if (d.error) return d;
@@ -1864,7 +1888,8 @@ export default function Checkout() {
                 <p style={{ fontSize: 13.5, color: '#64748b', lineHeight: 1.7, marginBottom: 18 }}>Seu PIX foi pago, mas não conseguimos ativar o plano agora. Tente de novo — se não resolver, fale com o suporte que ativamos na hora (o pagamento está registrado).</p>
                 <button onClick={() => ativarProAnual(pixAnualPidRef.current)} style={{ width: '100%', padding: '13px', background: '#059669', color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>Tentar ativar de novo</button>
               </div>
-            ) : (
+            ) : (<>
+              {reservaMp && <AvisoReservaMp />}
               <PagamentoServico
                 // PAGAMENTO ÚNICO DE 12 MESES (21/10, dono): PIX à vista OU cartão parcelado — no anual a taxa do
                 // cartão fica com a plataforma. Ativação conferida no servidor (api/ativar-pro-anual.js: valor do
@@ -1884,9 +1909,9 @@ export default function Checkout() {
                 // se foi Pro, Veículos ou Combo.
                 extra={{ plano: planoKey }}
                 onPago={(pid) => ativarProAnual(pid)}
-                onCancelar={() => { setShowPixAnual(false); setPixAnualFase('pagando'); }}
+                onCancelar={() => { setShowPixAnual(false); setPixAnualFase('pagando'); setReservaMp(false); }}
               />
-            )
+            </>)
           ) : showPagamento && planoKey === 'assessorado' ? (
             /* ── Assessoria: pagamento inline PIX + cartão ── */
             <PagamentoServico
@@ -1913,6 +1938,17 @@ export default function Checkout() {
               // já reconhece — reusa o mesmo caminho, sem pedir CPF/endereço de novo.
               onGatewayBloqueado={pagarAsaas}
             />
+          ) : showPagamento && reservaMp && recorrenteMp && modalidade !== 'anual' ? (
+            /* ── Reserva: o Asaas recusou o cartão, assinatura pelo Mercado Pago na mesma tela (13/12) ── */
+            <div>
+              <AvisoReservaMp />
+              <PagamentoServico
+                servico={{ id: planoApiKey, plano: planoApiKey, nome: plano.nome, valor: plano.preco, descricao: plano.nome }}
+                assinatura
+                onPago={() => confirmarPagamento()}
+                onCancelar={() => { setShowPagamento(false); setReservaMp(false); }}
+              />
+            </div>
           ) : showPagamento && planoKey === 'top2' && modalidade !== 'anual' ? (
             /* ── Investidor Pro mensal: assinatura transparente inline (cartão no BidPro) ── */
             <PagamentoServico
@@ -2060,6 +2096,16 @@ export default function Checkout() {
           @media (max-width: 760px) { .checkout-grid { grid-template-columns: 1fr !important; } }
         `}</style>
       </div>
+    </div>
+  );
+}
+
+// Aviso de quando o Asaas recusou o cartão e a tela seguiu para o Mercado Pago (13/12).
+function AvisoReservaMp() {
+  return (
+    <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: '12px 14px', fontSize: 13.5, color: '#1e3a8a', lineHeight: 1.55, margin: '0 auto 12px', maxWidth: 460 }}>
+      <strong>Vamos tentar por outro processador.</strong> O primeiro processador não aprovou o cartão. Nada foi cobrado.
+      Digite o cartão abaixo: o pagamento segue pelo Mercado Pago, aqui mesmo, no mesmo valor.
     </div>
   );
 }

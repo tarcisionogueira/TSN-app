@@ -417,6 +417,9 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
   // opção secundária. `null` = ainda lendo a chave do Admin (não mostra nenhum dos dois por um instante).
   const [asaasPrimeiro, setAsaasPrimeiro] = useState(propositoFallback && !assinatura ? null : false);
   const [usarMp, setUsarMp] = useState(false);
+  // 13/12 (dono): cartão recusado no Asaas abre SOZINHO o cartão do Mercado Pago nesta tela. Marcado para mostrar
+  // o aviso e para a recusa no MP não oferecer o Asaas de volta (o mesmo cartão já foi recusado lá).
+  const [veioDoAsaas, setVeioDoAsaas] = useState(false);
   const [parcelasAsaas, setParcelasAsaas] = useState(1);
   useEffect(() => {
     if (!propositoFallback || assinatura) return;
@@ -478,7 +481,16 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (data?.error === 'cartao_recusado') { setCartaoAsaas((c) => ({ ...c, cvv: '' })); setErro(textoRecusa(data.motivo)); return; }
+      if (data?.error === 'cartao_recusado') {
+        setCartaoAsaas((c) => ({ ...c, cvv: '' }));
+        if (asaasNaFrente) {   // Asaas era o principal: segue para o Mercado Pago na mesma tela
+          console.warn('[PagamentoServico] Asaas recusou o cartão, indo para o Mercado Pago:', data.motivo);
+          setErro(''); setVeioDoAsaas(true); setUsarMp(true);
+          return;
+        }
+        setErro(textoRecusa(data.motivo));   // Asaas já era a reserva do MP: os dois recusaram
+        return;
+      }
       if (!res.ok || data?.error || !data?.paymentId) throw new Error(data?.mensagem || data?.error || 'Não foi possível processar o pagamento pelo Asaas.');
       setCartaoAsaas(CARTAO_VAZIO);
       if (data.pago) { onConfirmado(data.paymentId); return; }
@@ -660,8 +672,8 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
       // com os dados que o Checkout já tem, sem pedir CPF/endereço de novo aqui.
       // 07/11 (dono): a troca para o Asaas deixou de ser AUTOMÁTICA — o cartão lá leva ~30 dias para cair.
       // A pessoa vê a recusa, pode tentar outro cartão no Mercado Pago e só vai ao Asaas se escolher.
-      if (propositoFallback) setMostrarAsaas(true);
-      else if (onGatewayBloqueado) setOfertaReserva(true);
+      if (propositoFallback && !veioDoAsaas) setMostrarAsaas(true);
+      else if (onGatewayBloqueado && !veioDoAsaas) setOfertaReserva(true);
     } catch (e) {
       // Achado 04/09: mesma classe de falha do assinarComCadastro (Checkout.jsx) - SDK barrado
       // ou createCardToken bloqueado (adblock/privacidade) -, so que aqui a assinatura nao tem
@@ -770,6 +782,12 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
         <ChevronLeft size={16} /> Voltar
       </button>
 
+      {veioDoAsaas && (
+        <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '12px 14px', fontSize: 13, color: '#1e3a8a', lineHeight: 1.55 }}>
+          <strong>Vamos tentar por outro processador.</strong> O primeiro processador não aprovou o cartão. Nada foi cobrado.
+          Digite o cartão abaixo: o pagamento segue pelo Mercado Pago, aqui mesmo.
+        </div>
+      )}
       {assinatura ? (
         <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '12px 14px', fontSize: 12, color: '#1e40af' }}>
           Assinatura mensal de <strong>{fmtBRL(servico.valor)}</strong>, cobrança recorrente

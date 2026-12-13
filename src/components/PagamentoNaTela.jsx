@@ -28,6 +28,7 @@ export default function PagamentoNaTela({ valorLabel, permitePix = false, onCart
     setEnviando(true);
     try {
       const j = meio === 'cartao' ? await onCartao(cartaoParaEnvio(cartao), soDigitos(tel) || undefined) : await onPix();
+      if (j?.desviado) return;   // quem chama levou a pessoa para outro processador (ex.: Mercado Pago na recusa)
       if (j?.error === 'cartao_recusado') { setCartao((c) => ({ ...c, cvv: '' })); setErro(textoRecusa(j.motivo)); return; }
       if (j?.error) throw new Error(j.mensagem || j.error);
       if (meio === 'cartao') {
