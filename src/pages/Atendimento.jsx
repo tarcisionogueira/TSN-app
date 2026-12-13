@@ -200,6 +200,7 @@ export default function Atendimento() {
   const [dossieAberto, setDossieAberto] = useState(false);
   const [texto, setTexto] = useState('');
   const [atalho, setAtalho] = useState(null); // aba de atalhos aberta na conversa: 'links' | 'modelos' | null
+  const [verLinksVenda, setVerLinksVenda] = useState(false); // celular, sem conversa aberta: lista de links de venda
   const [novaConversa, setNovaConversa] = useState(false);
   const [destinoNova, setDestinoNova] = useState('pessoa');
   const [campanhasVer, setCampanhasVer] = useState(0);
@@ -688,10 +689,29 @@ export default function Atendimento() {
           ← Voltar à fila
         </button>
       )}
-      {estreito && !chamadoAtivo ? null : !chamadoAtivo ? (
-        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 400, padding: 60 }}>
-          <MessageCircle size={48} color="#e2e8f0" />
-          <p style={{ color: '#94a3b8', marginTop: 16, fontSize: 14 }}>Selecione um chamado na fila</p>
+      {/* LINKS DE VENDA SEM CONVERSA ABERTA (13/12, dono): o link do preço cheio e o da condição de lançamento
+          (?oferta=) à mão para o dono e o Romualdo copiarem e mandarem por onde quiserem. Mesma lista do atalho
+          "Links" da conversa (LinksVendaAtendimento), aqui só com Copiar. No celular a fila ocupa a tela, então
+          os links ficam num botão que abre e fecha. */}
+      {estreito && !chamadoAtivo ? (
+        <div style={{ order: -1 }}>
+          <button type="button" onClick={() => setVerLinksVenda((v) => !v)}
+            style={{ width: '100%', padding: '10px 14px', borderRadius: 10, border: '1px solid #e2e8f0', background: 'white', color: '#0D63DB', fontWeight: 800, fontSize: 13, cursor: 'pointer', textAlign: 'left' }}>
+            🔗 Links de venda {verLinksVenda ? '▴' : '▾'}
+          </button>
+          {verLinksVenda && (
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 10, marginTop: 8, background: '#fafafa' }}>
+              <LinksVendaAtendimento canal="equipe" />
+            </div>
+          )}
+        </div>
+      ) : !chamadoAtivo ? (
+        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', minHeight: 400, padding: 20 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+            <MessageCircle size={22} color="#cbd5e1" />
+            <p style={{ color: '#94a3b8', fontSize: 14, margin: 0 }}>Selecione um chamado na fila, ou copie um link de venda:</p>
+          </div>
+          <LinksVendaAtendimento canal="equipe" />
         </div>
       ) : (
         <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
