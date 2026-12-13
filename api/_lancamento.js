@@ -45,9 +45,11 @@ export async function lerLancamentos() {
   return Array.isArray(v) ? v : [];
 }
 
-/** O próximo lançamento ainda citável (o de data mais próxima). null = nenhum no ar. */
+/** O próximo lançamento que AINDA VAI ACONTECER (o de data mais próxima). null = nenhum.
+ * 13/12: exige `data` futura. Com `fecha_em` (a condição especial vale dias DEPOIS da palestra), o lançamento segue
+ * "vigente" para a IA citar a oferta — mas inscrição, convite e lembrete não podem chamar para uma palestra que já foi. */
 export function proximoLancamento(lista, agora = new Date()) {
-  return (lista || []).filter((l) => lancamentoVigente(l, agora) && l.data)
+  return (lista || []).filter((l) => lancamentoVigente(l, agora) && l.data && Date.parse(l.data) > agora.getTime())
     .sort((a, b) => Date.parse(a.data) - Date.parse(b.data))[0] || null;
 }
 
