@@ -3,7 +3,8 @@
 // compensação (split), sem esperar o dia 10. Sem conta, o parceiro pode:
 //   · informar o Wallet ID de uma conta que já tem, ou
 //   · criar a conta pelo app (o servidor cria a subconta e grava a carteira sozinho).
-// Só o PRIMEIRO cadastro é pelo parceiro; trocar é pelo suporte (ver api/asaas.js, `parceiro_carteira`).
+// 13/12 (dono): o parceiro também TROCA a própria conta (ex.: de pessoa física para a da empresa). Conta criada pelo app
+// vale na hora; Wallet ID informado volta para a conferência da equipe (ver api/asaas.js, `parceiro_carteira`, trocar).
 // Leitura falhou = não mostra nada (nunca inventa estado).
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../utils/supabase';
@@ -28,6 +29,7 @@ export default function AvisoSplitAsaas({ compacto = false }) {
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
   const [feito, setFeito] = useState(null);      // { origem, ativa }
+  const [trocando, setTrocando] = useState(false); // já tem carteira e pediu para trocar
 
   useEffect(() => {
     let vivo = true;
@@ -43,27 +45,39 @@ export default function AvisoSplitAsaas({ compacto = false }) {
   const campo = { width: '100%', boxSizing: 'border-box', padding: '7px 9px', border: '1px solid #bfdbfe', borderRadius: 8, fontSize: 13, marginTop: 3 };
   const botao = (primario) => ({ padding: '7px 12px', borderRadius: 8, border: primario ? 'none' : '1px solid #0D63DB', background: primario ? '#0D63DB' : '#fff', color: primario ? '#fff' : '#0D63DB', fontWeight: 700, fontSize: 12, cursor: enviando ? 'wait' : 'pointer' });
 
-  if ((feito && feito.ativa) || info.split_ativo) {
+  const botaoTrocar = (
+    <div style={{ marginTop: 6 }}>
+      <button type="button" onClick={() => { setTrocando(true); setFeito(null); setModo(null); setErro(''); }}
+        style={{ background: 'none', border: 'none', padding: 0, color: '#0D63DB', fontWeight: 700, fontSize: 12, cursor: 'pointer', textDecoration: 'underline' }}>
+        Trocar conta Asaas
+      </button>
+    </div>
+  );
+
+  if (!trocando && ((feito && feito.ativa) || info.split_ativo)) {
     return (
       <div style={{ ...caixa, background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534' }}>
         ⚡ <b>Sua conta Asaas está cadastrada.</b> As comissões de vendas pagas pelo Asaas caem na sua conta
         assim que o pagamento compensa, sem pedir saque. As que não puderem ir direto seguem o saque do dia 10.
         {(feito?.origem === 'subconta') && <> O Asaas vai mandar um e-mail para você criar a senha e enviar os documentos: <b>conclua esse passo</b> para a conta receber.</>}
+        {botaoTrocar}
       </div>
     );
   }
-  if ((feito && !feito.ativa) || info.em_conferencia) {
+  if (!trocando && ((feito && !feito.ativa) || info.em_conferencia)) {
     return (
       <div style={{ ...caixa, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e' }}>
         Sua carteira Asaas foi recebida e está <b>em conferência</b>: a equipe confere no Asaas se ela é do CNPJ validado
         da sua empresa. Assim que for liberada, as comissões passam a cair direto nela. Até lá, seguem no saque do dia 10.
+        {botaoTrocar}
       </div>
     );
   }
-  if (info.tem_carteira) {
+  if (!trocando && info.tem_carteira) {
     return (
       <div style={{ ...caixa, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e' }}>
         Sua conta Asaas está cadastrada, mas pausada pela equipe. Fale com o suporte para reativar.
+        {botaoTrocar}
       </div>
     );
   }
@@ -72,18 +86,26 @@ export default function AvisoSplitAsaas({ compacto = false }) {
     setErro(''); setEnviando(true);
     try {
       const corpo = modo === 'informar' ? { wallet_id: wallet } : conta;
-      const r = await apiCall('/api/asaas', { method: 'POST', body: JSON.stringify({ action: 'parceiro_carteira', modo, ...corpo }) });
+      const r = await apiCall('/api/asaas', { method: 'POST', body: JSON.stringify({ action: 'parceiro_carteira', modo, ...(trocando ? { trocar: true } : {}), ...corpo }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.ok) throw new Error(j?.error || 'Não foi possível cadastrar agora. Tente de novo em instantes.');
       setFeito({ origem: j.origem, ativa: !!j.ativa });
+      setTrocando(false);
+      setModo(null);
     } catch (e) { setErro(e.message); }
     finally { setEnviando(false); }
   }
 
   return (
     <div style={{ ...caixa, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a' }}>
-      ⚡ <b>Receba na hora:</b> com uma conta no Asaas, suas comissões de vendas pagas pelo Asaas caem direto
-      na sua conta quando o pagamento compensa, sem esperar o dia 10.
+      {trocando ? (
+        <>⚡ <b>Trocar a conta Asaas:</b> cadastre a nova conta que vai receber as comissões por split. A atual deixa de
+        receber assim que a nova for cadastrada. Conta criada aqui pelo app vale na hora; Wallet ID informado passa pela
+        conferência da equipe antes de receber (até lá, as comissões seguem no saque do dia 10).</>
+      ) : (
+        <>⚡ <b>Receba na hora:</b> com uma conta no Asaas, suas comissões de vendas pagas pelo Asaas caem direto
+        na sua conta quando o pagamento compensa, sem esperar o dia 10.</>
+      )}
       {!info.elegivel && (
         <div style={{ marginTop: 6 }}>
           Para receber direto na conta valem as <b>mesmas regras do saque</b>: a conta é da empresa (CNPJ) da qual você é sócio,
@@ -95,8 +117,9 @@ export default function AvisoSplitAsaas({ compacto = false }) {
       )}
       {info.elegivel && !modo && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-          <button type="button" style={botao(true)} onClick={() => setModo('criar_conta')}>Criar minha conta Asaas</button>
-          <button type="button" style={botao(false)} onClick={() => setModo('informar')}>Já tenho conta Asaas</button>
+          <button type="button" style={botao(true)} onClick={() => setModo('criar_conta')}>{trocando ? 'Criar nova conta Asaas' : 'Criar minha conta Asaas'}</button>
+          <button type="button" style={botao(false)} onClick={() => setModo('informar')}>{trocando ? 'Informar outro Wallet ID' : 'Já tenho conta Asaas'}</button>
+          {trocando && <button type="button" style={botao(false)} onClick={() => { setTrocando(false); setErro(''); }}>Cancelar troca</button>}
         </div>
       )}
       {modo === 'informar' && (

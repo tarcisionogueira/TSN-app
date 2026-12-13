@@ -772,7 +772,11 @@ export default async function handler(req, res) {
         const falta = Array.isArray(el?.faltando) ? el.faltando.filter((f) => f !== 'papel_sem_comissao') : [];
         return res.status(403).json({ error: el?.motivo === 'papel_sem_comissao' ? 'Seu perfil ainda não recebe comissões.' : `Para receber direto na conta Asaas valem as mesmas regras do saque. Falta: ${falta.join(', ')}.`, faltando: falta });
       }
-      if (el.ja_tem) return res.status(409).json({ error: 'Você já tem uma conta Asaas cadastrada. Para trocar, fale com o suporte.' });
+      // 13/12 (dono): o parceiro troca a própria conta (ex.: de pessoa física para a da empresa). Sem `trocar` explícito,
+      // quem já tem carteira recebe o 409 de sempre: nunca troca por acidente.
+      const trocar = body.trocar === true;
+      if (el.ja_tem && !trocar) return res.status(409).json({ error: 'Você já tem uma conta Asaas cadastrada. Use "Trocar conta Asaas" para cadastrar outra.' });
+      if (!el.ja_tem && trocar) return res.status(400).json({ error: 'Você ainda não tem conta Asaas cadastrada para trocar.' });
 
       let walletId = null, accountId = null, origem;
       if (body.modo === 'informar') {
@@ -824,19 +828,19 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'modo inválido' });
       }
 
-      const reg = await rpc('parceiro_carteira_registrar', { p_user: authUser.id, p_wallet: walletId, p_origem: origem, p_account: accountId });
+      const reg = await rpc(trocar ? 'parceiro_carteira_trocar' : 'parceiro_carteira_registrar', { p_user: authUser.id, p_wallet: walletId, p_origem: origem, p_account: accountId });
       if (!reg?.ok) {
-        auditLog({ acao: 'parceiro_carteira_recusada', user_id: authUser.id, ip, detalhes: { origem, erro: reg?.erro, account_id: accountId }, sucesso: false });
-        const msg = { carteira_invalida: 'O Wallet ID não tem o formato certo (ex.: 0a1b2c3d-…).', carteira_de_outro_parceiro: 'Esta carteira já está cadastrada para outro parceiro.', ja_cadastrada: 'Você já tem uma conta Asaas cadastrada.' }[reg?.erro];
+        auditLog({ acao: 'parceiro_carteira_recusada', user_id: authUser.id, ip, detalhes: { origem, trocar, erro: reg?.erro, account_id: accountId }, sucesso: false });
+        const msg = { carteira_invalida: 'O Wallet ID não tem o formato certo (ex.: 0a1b2c3d-…).', carteira_de_outro_parceiro: 'Esta carteira já está cadastrada para outro parceiro.', ja_cadastrada: 'Você já tem uma conta Asaas cadastrada.', mesma_carteira: 'Esta já é a carteira cadastrada.', sem_carteira: 'Você ainda não tem conta Asaas cadastrada para trocar.' }[reg?.erro];
         return res.status(400).json({ error: msg || 'Não foi possível cadastrar a carteira.' });
       }
-      auditLog({ acao: 'parceiro_carteira_cadastrada', user_id: authUser.id, ip, detalhes: { origem, account_id: accountId }, sucesso: true });
+      auditLog({ acao: trocar ? 'parceiro_carteira_trocada' : 'parceiro_carteira_cadastrada', user_id: authUser.id, ip, detalhes: { origem, account_id: accountId }, sucesso: true });
 
       // Avisos (best-effort: o cadastro já valeu). E-mail ao parceiro = alarme se não foi ele.
-      const texto = `Olá,\n\nA conta Asaas que vai receber as suas comissões por split foi cadastrada no BidPro${origem === 'subconta' ? ' (conta criada agora pelo app no CNPJ da sua empresa; o Asaas vai mandar um e-mail para você definir a senha e enviar os documentos)' : ''}.\n\n${reg.ativa ? 'A partir de agora, as comissões de vendas pagas pelo Asaas caem direto nessa conta quando o pagamento compensa.' : 'A equipe vai conferir no Asaas se a carteira é do CNPJ validado da sua empresa. Assim que ela for liberada, as comissões de vendas pagas pelo Asaas passam a cair direto nessa conta.'} As que não puderem ir por split seguem no saque do dia 10.\n\nSe não foi você, responda este e-mail ou fale com o suporte imediatamente.\n\nAtenciosamente,\nBidPro Brasil`;
+      const texto = `Olá,\n\nA conta Asaas que vai receber as suas comissões por split foi ${trocar ? 'TROCADA' : 'cadastrada'} no BidPro${origem === 'subconta' ? ' (conta criada agora pelo app no CNPJ da sua empresa; o Asaas vai mandar um e-mail para você definir a senha e enviar os documentos)' : ''}.\n\n${reg.ativa ? 'A partir de agora, as comissões de vendas pagas pelo Asaas caem direto nessa conta quando o pagamento compensa.' : 'A equipe vai conferir no Asaas se a carteira é do CNPJ validado da sua empresa. Assim que ela for liberada, as comissões de vendas pagas pelo Asaas passam a cair direto nessa conta.'} As que não puderem ir por split seguem no saque do dia 10.\n\nSe não foi você, responda este e-mail ou fale com o suporte imediatamente.\n\nAtenciosamente,\nBidPro Brasil`;
       enviarEmail({
         from: 'BidPro Brasil <noreply@bidprobrasil.com.br>', to: authUser.email,
-        subject: 'Sua conta Asaas foi cadastrada para receber comissões',
+        subject: trocar ? 'A conta Asaas das suas comissões foi trocada' : 'Sua conta Asaas foi cadastrada para receber comissões',
         text: texto, html: texto.split('\n\n').map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join(''),
         meta: { userId: authUser.id, tipo: 'transacional_carteira_asaas' },
       }).catch(e => console.error('[parceiro_carteira] e-mail:', e?.message || e));
@@ -844,10 +848,10 @@ export default async function handler(req, res) {
         const ra = await fetch(`${SB}/rest/v1/perfis?role=eq.admin&select=id`, { headers: hSvc });
         const admins = ra.ok ? (await ra.json()).map(x => x.id) : [];
         if (!ra.ok) console.error('[parceiro_carteira] admins ilegíveis:', ra.status);
-        await avisarNoCelular(admins, { title: 'Carteira Asaas cadastrada', body: `${authUser.email} ${origem === 'subconta' ? 'criou conta Asaas pelo app (CNPJ validado)' : 'informou a carteira: conferir no Asaas se é do CNPJ validado e ativar'}.`, url: '/admin', tag: `carteira-${authUser.id}` });
+        await avisarNoCelular(admins, { title: trocar ? 'Carteira Asaas TROCADA' : 'Carteira Asaas cadastrada', body: `${authUser.email} ${trocar ? '(troca) ' : ''}${origem === 'subconta' ? 'criou conta Asaas pelo app (CNPJ validado)' : 'informou a carteira: conferir no Asaas se é do CNPJ validado e ativar'}.`, url: '/admin', tag: `carteira-${authUser.id}` });
       } catch (e) { console.error('[parceiro_carteira] push:', e?.message || e); }
 
-      return res.status(200).json({ ok: true, origem, ativa: !!reg.ativa });
+      return res.status(200).json({ ok: true, origem, ativa: !!reg.ativa, trocada: trocar });
     }
 
     // ── Upgrade / Downgrade de plano ──
