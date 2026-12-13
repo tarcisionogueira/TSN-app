@@ -68,6 +68,8 @@ export default {
   chave: 'globo',
   fetch: 'fetch',
   tenants: [{ fonte: 'GLOBOLEILOES', base: BASE }],
-  veiculos: { catalogo: '/leiloes-veiculos', paginaParam: 'page', maxPages: 15, listaCompleta: true, extrairUrlsDeLote: extrairUrlsDeVeiculo },
+  // 13/12: `/leiloes-veiculos` passou a REDIRECIONAR para `/leiloes-de-veiculos` e o redirect descarta o `?page=` —
+  // toda página devolvia a 1ª (10 de 71, `current_page: 1`). Endereço novo, paginado: `?type=vehicles&page=N`.
+  veiculos: { catalogo: '/leiloes-de-veiculos?type=vehicles', paginaParam: 'page', maxPages: 15, listaCompleta: true, extrairUrlsDeLote: extrairUrlsDeVeiculo },
   parse: { extrairUrlsDeLote: extrairUrlsDeVeiculo, idDaUrl, parseDetalhe, montarRow },
 };

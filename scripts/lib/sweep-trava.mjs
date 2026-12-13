@@ -133,3 +133,28 @@ export function todosFechadosNoSite(statuses) {
   const v = statuses || [];
   return v.length > 0 && v.every((st) => leilaoSuporteFechado(st));
 }
+
+// LEILÃO INTEIRO ENCERRADO (13/12). A trava de proporção do sweep existe para que uma coleta ruim não aposente o
+// acervo — mas ela também segura o caso legítimo em que UM leilão grande termina: o Caixa 569 da Líder (praças
+// 24/11 e 30/11) deixou 520 lotes ativos por 2 semanas, 391 deles sem data (a página do lote só é visitada para 60
+// por rodada), então nem a limpeza por data os alcançava. O fato que resolve é do LEILÃO, não do lote: o JSON da
+// página traz o status do evento, e todo lote de um evento fechado está fechado. Agrupa o que a coleta não viu pelo
+// slug do evento na URL; a amostra (até 2 lotes) é conferida no site.
+export function eventoSuporteDoUrl(url) {
+  const m = String(url || '').match(/\/eventos\/leilao\/([^/?#]+)\/lote\//);
+  return m ? m[1] : null;
+}
+export function restantesPorEvento(rows, vistos) {
+  const porEvento = new Map();
+  for (const r of rows || []) {
+    if (vistos?.has(r.fonte_id)) continue;
+    const ev = eventoSuporteDoUrl(r.url_lote);
+    if (!ev) continue;
+    if (!porEvento.has(ev)) porEvento.set(ev, []);
+    porEvento.get(ev).push(r);
+  }
+  return porEvento;
+}
+export const amostraDoEvento = (rows) => (rows.length > 1 ? [rows[0], rows[rows.length - 1]] : rows.slice(0, 1));
+// Evento fechado = a amostra inteira abriu e disse leilão >= 90. Um que não abriu ou ainda aberto ⇒ não mexe.
+export const eventoFechadoNoSite = (statuses, tamanho) => statuses.length >= Math.min(2, tamanho) && todosFechadosNoSite(statuses);

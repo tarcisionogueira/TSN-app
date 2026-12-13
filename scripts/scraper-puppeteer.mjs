@@ -47,7 +47,7 @@ import { capturarContatoSeAusente, lojaSuperbid, gravarContatosTenant } from './
 import { localVeiculoZuk } from './lib/zuk-local-veiculo.mjs';
 import { galeriaDoHtml, montarFotos, fotosPreservadas } from './lib/galeria-veiculo.mjs';
 import { fotoDoMeta } from './lib/dom-parse-util.mjs';
-import { travaDoSweep, medianaTotais, tenantParcial, likePrefixo, MAX_PROTEGIDOS, codigosMapaZuk, semOsVivos, statusSuporteDaPagina, todosFechadosNoSite } from './lib/sweep-trava.mjs';
+import { travaDoSweep, medianaTotais, tenantParcial, likePrefixo, MAX_PROTEGIDOS, codigosMapaZuk, semOsVivos, statusSuporteDaPagina, todosFechadosNoSite, restantesPorEvento, amostraDoEvento, eventoFechadoNoSite } from './lib/sweep-trava.mjs';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -6189,7 +6189,54 @@ async function scraperSuporteTenant(browser, tenant) {
   }
   console.log(`    [${tenant.domain}] ${tenant.leiloeiro}: ${imoveis.length} imóveis (${bens.size} lotes)${parcial ? ` · PARCIAL: ${parcial}` : ''}`);
   if (parcial) imoveis.parcial = parcial;
+  else {
+    // Só com a listagem COMPLETA: lote fora dela e de leilão fechado no site sai (ver aposentarEventosFechadosSuporte).
+    try { await aposentarEventosFechadosSuporte(browser, tenant, new Set(imoveis.map((i) => i.fonte_id))); }
+    catch (e) { console.log(`    [${tenant.domain}] conferência de leilões fechados falhou: ${String(e?.message || e).slice(0, 80)} — nada desligado`); }
+  }
   return imoveis;
+}
+
+// LEILÃO FECHADO NO SITE SAI DO ACERVO (13/12) — ver eventoSuporteDoUrl em lib/sweep-trava.mjs. Independe da trava de
+// proporção do sweep (que continua valendo para o resto): aqui a prova é o status do EVENTO lido na própria página.
+// Teto de eventos por rodada para não virar gargalo; o que sobrar entra na rodada seguinte.
+async function aposentarEventosFechadosSuporte(browser, tenant, vistos) {
+  const prefixo = `sl_${tenant.domain.replace(/\..*/, '')}_`;
+  const { data, error } = await supabase.from('imoveis_leilao').select('id, fonte_id, url_lote')
+    .eq('fonte', 'SUPORTE').eq('ativo', true).like('fonte_id', likePrefixo(prefixo)).limit(3000);
+  if (error) throw new Error(`acervo do tenant ilegível: ${error.message}`);
+  const porEvento = restantesPorEvento(data, vistos);
+  if (!porEvento.size) return;
+  const MAX_EVENTOS = Number(process.env.SUPORTE_MAX_EVENTOS_FECHADOS || 8);
+  const seco = process.env.SUPORTE_FECHADOS_SECO === '1';
+  const page = await browser.newPage();
+  await page.setUserAgent(USER_AGENT);
+  let eventos = 0, desligados = 0;
+  try {
+    for (const [ev, rows] of porEvento) {
+      if (eventos++ >= MAX_EVENTOS) break;
+      const statuses = [];
+      for (const r of amostraDoEvento(rows)) {
+        try {
+          const resp = await page.goto(r.url_lote, { waitUntil: 'domcontentloaded', timeout: 30000 });
+          if (resp && resp.status() < 400) statuses.push(statusSuporteDaPagina(await page.content()));
+          else console.log(`    [${tenant.domain}] ${r.fonte_id}: HTTP ${resp?.status() ?? '?'}`);
+        } catch (e) { console.log(`    [${tenant.domain}] ${r.fonte_id}: página não abriu (${String(e?.message || e).slice(0, 60)})`); }
+        await new Promise((res) => setTimeout(res, 250));
+      }
+      const fechado = eventoFechadoNoSite(statuses, rows.length);
+      console.log(`    [${tenant.domain}] leilão ${ev.slice(0, 50)}: ${rows.length} lote(s) fora da listagem · status ${statuses.map((s) => s.leilao ?? '?').join('/') || '—'} → ${fechado ? (seco ? 'FECHADO (seco, nada gravado)' : 'FECHADO, desligando') : 'mantido'}`);
+      if (!fechado || seco) continue;
+      for (let i = 0; i < rows.length; i += 200) {
+        const { data: feitos, error: eUp } = await supabase.from('imoveis_leilao')
+          .update({ ativo: false, suprimido_motivo: 'leilao_encerrado_no_site' })
+          .in('id', rows.slice(i, i + 200).map((r) => r.id)).eq('ativo', true).select('id');
+        if (eUp) { console.error(`    [${tenant.domain}] desligar leilão ${ev.slice(0, 40)} falhou: ${eUp.message}`); break; }
+        desligados += feitos?.length || 0;
+      }
+    }
+  } finally { await page.close().catch(() => {}); }
+  if (desligados) console.log(`    [${tenant.domain}] 🔻 ${desligados} lote(s) de leilão encerrado no site desligados`);
 }
 
 // PAGINAÇÃO DO /buscador DA SUPORTE (26/10) — imóveis (categoria 2) e veículos (1). Antes, `catch { break; }` na
