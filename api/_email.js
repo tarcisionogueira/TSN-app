@@ -44,7 +44,16 @@ const ORCAMENTO_ENVIAREMAIL = TETO_DIARIO_RESEND - RESERVA_AUTH;
 const RESERVA_TRANSACIONAL = 30;
 const TETO_EM_MASSA = ORCAMENTO_ENVIAREMAIL - RESERVA_TRANSACIONAL;
 // 'convite_leiloeiro' (04/12): convite às juntas — entra no teto de massa, nunca nas vagas do transacional.
-const TIPOS_EM_MASSA = new Set(['oportunidades', 'oportunidade_imediata', 'alerta_publico', 'convite_leiloeiro']);
+// 'homio_ativacao' e '_lembrete' (13/12): disparo em lote para leads importados da Homio (48 num dia só em 10/12).
+// Como o prefixo é 'homio_', a RE_CAMPANHA não pegava e eles comiam as vagas do transacional — em 10/12
+// esgotaram o dia e a resposta do dono a uma cliente (caixa_equipe, 18:58) foi recusada e nunca saiu.
+const TIPOS_EM_MASSA = new Set(['oportunidades', 'oportunidade_imediata', 'alerta_publico', 'convite_leiloeiro', 'homio_ativacao', 'homio_ativacao_lembrete']);
+
+// ─── ESCRITO À MÃO PELA EQUIPE TEM PRIORIDADE (13/12) ─────────────────────────────────────
+// Resposta da equipe a um cliente é rara e não pode esperar o dia seguinte: ela usa também metade
+// da margem do cadastro (RESERVA_AUTH). Robô nenhum alcança essas vagas — só os tipos abaixo.
+const TIPOS_HUMANOS = new Set(['caixa_equipe']);
+const TETO_HUMANO = ORCAMENTO_ENVIAREMAIL + Math.floor(RESERVA_AUTH / 2);
 export function ehEnvioEmMassa(tipo) {
   return ehCampanha(tipo) || TIPOS_EM_MASSA.has(String(tipo || ''));
 }
@@ -104,7 +113,7 @@ export async function reservarOrcamentoEmail(tipo) {
     const r = await fetch(`${SB_URL}/rest/v1/rpc/reservar_orcamento_email`, {
       method: 'POST',
       headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_teto: ehEnvioEmMassa(tipo) ? TETO_EM_MASSA : ORCAMENTO_ENVIAREMAIL }),
+      body: JSON.stringify({ p_teto: ehEnvioEmMassa(tipo) ? TETO_EM_MASSA : TIPOS_HUMANOS.has(String(tipo || '')) ? TETO_HUMANO : ORCAMENTO_ENVIAREMAIL }),
       signal: AbortSignal.timeout(5000),
     });
     if (!r.ok) return { permitido: false, motivo: 'rpc_indisponivel', detalhe: `HTTP ${r.status}` };
