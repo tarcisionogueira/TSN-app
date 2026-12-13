@@ -53,6 +53,23 @@ function sb(path, opts = {}) {
 // hoje só apurar-resultado-leilao-cron.js pros veículos (831 SUPERBID no backlog, 25/dia de
 // sub-cota nunca dariam conta). "Caso não funcione, usa as cotas": o proxy nunca lança —
 // falha de qualquer natureza (não configurado, rede, timeout) cai pro `sem_cota` de sempre.
+// Home do site abre direto (2xx com corpo)? Uma chamada por host e por instância (cache em memória).
+const _homeAbre = new Map();
+async function homeAbreDireto(url, headers) {
+  let origem;
+  try { origem = new URL(url).origin; } catch { return false; }
+  if (_homeAbre.has(origem)) return _homeAbre.get(origem);
+  let ok = false;
+  try {
+    const r = await fetchExternoSeguro(`${origem}/`, { headers, signal: AbortSignal.timeout(8000) });
+    ok = !!(r && r.ok && (await r.text().catch(() => '')).length > 500);
+  } catch (e) {
+    console.warn('[fetchLote] home de', origem, 'não abriu:', String(e?.message || e).slice(0, 80));
+  }
+  _homeAbre.set(origem, ok);
+  return ok;
+}
+
 export async function fetchLote(url, { semBrightData = false, proposito = 'geral', tentarProxyIsp = false } = {}) {
   // Anti-SSRF: URL vinda do banco (url_lote/link_edital) — nunca alcança rede interna/metadados.
   if (!hostExternoSeguro(url)) return { html: '', finalUrl: url, via: 'bloqueado' };
@@ -67,6 +84,15 @@ export async function fetchLote(url, { semBrightData = false, proposito = 'geral
   // leilão. É resposta definitiva, não falha: mandar ao Bright Data pagaria para ler o mesmo 410.
   // Só 410 (explícito); 404 continua indo ao fallback, porque há site que devolve 404 a robô.
   if (resp && resp.status === 410) return { html: '', finalUrl: url, via: 'gone' };
+  // 404 COM O SITE NO AR (13/12): a subcota `geral` (25/dia) esgotava TODO dia pagando para ler 404. Medido pelo
+  // IP de casa em 13/12: 71 de 80 veículos de RENOVAR/JOAOEMILIO/DANIELGARCIA na fila de apuração davam 404 de
+  // verdade (o leiloeiro apagou o lote depois do leilão) — o Bright Data só devolvia a mesma página de erro, e o
+  // lote voltava à fila a cada rodada. A ressalva de cima continua valendo ("há site que devolve 404 a robô"),
+  // então a prova é a HOME: se a página inicial do mesmo site abre direto para nós, o site não está barrando o
+  // robô e o 404 é do lote. Home que não abre → segue para o fallback pago, como antes.
+  if (resp && resp.status === 404 && !semBrightData && await homeAbreDireto(url, h)) {
+    return { html: '', finalUrl: url, via: 'gone' };
+  }
   if (semBrightData) return { html: '', finalUrl: url, via: 'fail' };
   // 19/08: era o `fetchViaBrightData` LEGADO, que devolve null tanto para "teto de cota"
   // quanto para "página vazia" — a forma #5 que o próprio _brightdata.js documenta como
@@ -77,6 +103,9 @@ export async function fetchLote(url, { semBrightData = false, proposito = 'geral
     const text = await bd.text().catch(() => '');
     if (text) return { html: text, finalUrl: url, via: 'brightdata' };
   } catch (e) {
+    // Bright Data chegou à página e ela respondeu 404/410 (13/12): já pagamos UMA vez para confirmar que o lote
+    // sumiu. Devolver 'fail' recolocava o lote na fila e pagava de novo a cada rodada; 'gone' tira de vez.
+    if (e?.motivo === 'http' && /^HTTP 4(04|10)\b/.test(String(e?.detalhe || ''))) return { html: '', finalUrl: url, via: 'gone' };
     if (e?.semCota) {
       if (tentarProxyIsp) {
         const respIsp = await buscarViaProxyIsp(url, { headers: h, timeoutMs: 20000 });

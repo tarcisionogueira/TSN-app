@@ -2528,12 +2528,16 @@ export default function Busca() {
                       // anexo do leiloeiro ou nosso Storage) é a coluna mantida no banco.
                       const temEdital = !!im.temEditalDoc;
                       const temMatricula = !!im.temMatriculaDoc;
-                      if (!m2 && !temEdital && !temMatricula) return null;
+                      // COMPREI (PGFN, 13/12): o anúncio traz o NÚMERO da matrícula, nunca o documento
+                      // (0 de 540 ativos). Sem aviso, o cliente clicava em Gerar e tomava recusa.
+                      const compreiSemMat = im.fonte === 'COMPREI' && !temMatricula;
+                      if (!m2 && !temEdital && !temMatricula && !compreiSemMat) return null;
                       return (
                         <div style={{ display:'flex', gap:4, flexWrap:'wrap', alignItems:'center' }}>
                           {m2 && <span style={{ fontSize:9, background:'#f1f5f9', color:'#475569', padding:'1px 6px', borderRadius:8, fontWeight:700 }}>R$ {Number(m2).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/m²</span>}
                           {temEdital && <span title="Edital disponível" style={{ fontSize:9, background:'#eff6ff', color:'#084BA6', padding:'1px 6px', borderRadius:8, fontWeight:700 }}>📄 Edital</span>}
                           {temMatricula && <span title="Matrícula disponível" style={{ fontSize:9, background:'#f0fdf4', color:'#15803d', padding:'1px 6px', borderRadius:8, fontWeight:700 }}>📄 Matrícula</span>}
+                          {compreiSemMat && <span title="Venda direta da PGFN (Comprei): o anúncio informa só o número da matrícula. O documento é pedido ao corretor credenciado ou emitido no cartório; o relatório mercadológico só sai com ele." style={{ fontSize:9, background:'#fff7ed', color:'#c2410c', padding:'1px 6px', borderRadius:8, fontWeight:700 }}>PGFN · matrícula sob pedido</span>}
                         </div>
                       );
                     })()}

@@ -1652,7 +1652,11 @@ export default function Analise() {
       if (chk?.matriculaOk === false) {
         registrarEvento('analise_gerar', { alvo: 'mercado', detalhe: 'recusado: lote sem matricula' });
         setFaltaMatMercado({
-          motivo: 'O relatório mercadológico só é gerado com a matrícula do imóvel, e este lote ainda não tem. Anexe a matrícula (PDF) e ele é gerado na hora. Nada foi cobrado.' + (chk.frase || ''),
+          // COMPREI (13/12): venda direta da PGFN nunca publica o documento, só o número — dizer isso de cara
+          // evita a expectativa de que "ainda não tem" vá se resolver sozinho.
+          motivo: (imovelInicial?.fonte === 'COMPREI'
+            ? 'Este é um imóvel de venda direta da PGFN (Comprei). O anúncio informa só o NÚMERO da matrícula; o documento não é publicado, e é por isso que este lote não tem matrícula anexada. Ela pode ser pedida ao corretor credenciado do anúncio ou emitida no cartório de registro. Anexe a matrícula (PDF) e o relatório é gerado na hora. Nada foi cobrado.'
+            : 'O relatório mercadológico só é gerado com a matrícula do imóvel, e este lote ainda não tem. Anexe a matrícula (PDF) e ele é gerado na hora. Nada foi cobrado.') + (chk.frase || ''),
           paginaLeiloeiro: /^https?:\/\//i.test(imovelInicial?.linkEdital || '') ? imovelInicial.linkEdital : null,
         });
         setRelSel(null);
