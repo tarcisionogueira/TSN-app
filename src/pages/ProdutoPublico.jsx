@@ -64,6 +64,7 @@ export default function ProdutoPublico({ tipo }) {
   // vendas — vê só a tela de pagamento. A marca na sessão atravessa o login ("Já tenho conta"); o link sem
   // oferta (preço cheio) segue com a página completa.
   const chaveRapido = `bp_rapido_${tipo}_${id}`;
+  const [rapidoBonus, setRapidoBonus] = useState(false);   // bônus com cartão do MP barrado → paga pela tela do Asaas
   const [modoRapido, setModoRapido] = useState(() => {
     try {
       if (ofertaUrl) { sessionStorage.setItem(chaveRapido, '1'); return true; }
@@ -193,86 +194,15 @@ export default function ProdutoPublico({ tipo }) {
   // e às vezes não. `apiCall` já busca a sessão nova com `getSession()` a cada chamada, então
   // basta que o `signInWithPassword` tenha resolvido ANTES desta função ser chamada; os dados
   // de nome/e-mail vêm por parâmetro em vez de depender do closure do contexto.
+  // 13/12 (dono): "todo pagamento deve seguir esse layout, sem redirecionar a páginas externas". Comprar abre a
+  // tela de pagamento do próprio BidPro (CheckoutRapido: cartão digitado aqui ou boleto, cobrados no Asaas pelo
+  // servidor). Antes daqui saía para o Checkout Pro do Mercado Pago ou para a fatura do Asaas, em outra aba.
+  // `override` vinha do cadastro inline; a sessão já está aberta quando ele chama, então não muda nada aqui.
+  // eslint-disable-next-line no-unused-vars
   async function comprar(override) {
-    const emailComprador = override?.email || user?.email;
-    if (!emailComprador) { nav(`/login?modo=cadastro&produto=${tipo}:${id}${ref ? `&ref=${ref}` : ''}`); return; } // a oferta fica no localStorage
-    // InitiateCheckout/begin_checkout (12/09): a compra avulsa (sem o bônus com cartão) não
-    // tinha nenhum sinal de "começou a pagar" para GA4/Ads/Meta — só o Purchase, quando havia.
-    trackCheckoutIniciado(produto?.titulo || `${tipo} ${id}`, precoBase);
-    setErroCompra(''); setComprando(true);
-    try {
-      const refCod = refDaCompra();
-      const nome = override?.nome || nomePerfil || user?.user_metadata?.nome || user?.user_metadata?.full_name || '';
-      // Só os IDs vão para o servidor. O preço de cada extra é recalculado lá pelo cadastro —
-      // mandar valor daqui deixaria comprar um curso de R$ 1.497 por R$ 1,00.
-      const extras = [...aceitos.map(a => ({ tipo: a.tipo, id: a.id })), ...extraOferta];
-      const payload = { produto_tipo: tipo, produto_id: id, ref: refCod, nome, email: emailComprador, extras, atrib: atribuicaoParaCompra() };
-      let link = null, jaTem = false;
-      // Produto com escolha de meio vai DIRETO ao Asaas: o preço do cartão parcelado e o boleto
-      // na nossa tela só existem lá (o servidor ignora `meio` em produto sem a configuração).
-      const comMeio = parcelasCartao > 0;
-      if (comMeio) payload.meio = meio;
-
-      // ORDEM DOS GATEWAYS (11/12, dono): com a chave do Admin em Asaas, o Asaas é o PRINCIPAL (boleto
-      // à vista, cartão parcelado, split das comissões) e o Mercado Pago a RESERVA — ele não é desligado.
-      // Produto com escolha de meio também vai primeiro ao Asaas (o preço do cartão e o boleto da nossa
-      // tela só existem lá); se o Asaas falhar por motivo técnico, o MP cobra o preço à vista.
-      const tentarMp = async () => {
-        try {
-          const r = await apiCall('/api/mp', { method: 'POST', body: JSON.stringify({ action: 'criar_preferencia_produto', ...payload, meio: undefined }) });
-          const j = await r.json().catch(() => ({}));
-          if (r.ok && !j?.error) {
-            if (j.ja_tem) jaTem = true;
-            else link = j.initPoint || j.sandboxPoint || null;
-          } else console.warn('[produto] Mercado Pago recusou:', j?.error || r.status);
-        } catch (e) { console.warn('[produto] Mercado Pago indisponível:', e?.message || e); }
-      };
-      // Devolve true quando terminou aqui (boleto mostrado na tela). Erro de REGRA lança com
-      // `regra = true`: não adianta tentar o outro gateway, a resposta seria a mesma.
-      const tentarAsaas = async () => {
-        const r = await apiCall('/api/asaas', { method: 'POST', body: JSON.stringify({ action: 'criar_cobranca_avulsa', ...payload }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || j?.error) {
-          const regra = ['gratuito', 'plano_ja_superior', 'cpf_necessario'].includes(j?.error);
-          const e = new Error(
-            j?.error === 'gratuito' ? 'Este produto é gratuito para você.'
-            : j?.error === 'plano_ja_superior' ? 'Esta oferta não está disponível para quem já é Assessoria ou Leilão Club: o treinamento já faz parte do seu plano.'
-            : j?.error === 'cpf_necessario' ? 'Para gerar o boleto, informe seu CPF nos dados da nota fiscal acima e clique de novo.'
-            : (j?.error || 'Falha ao iniciar a compra')
-          );
-          e.regra = regra;
-          throw e;
-        }
-        if (j.ja_tem) { jaTem = true; return false; }
-        link = j.linkPagamento || null;
-        // Boleto à vista: fica NESTA tela (linha digitável + PDF), sem abrir aba nova.
-        if (link && j.meio === 'boleto') { setBoleto({ linha: j.linhaDigitavel || null, url: link, vencimento: j.vencimento || null }); link = null; setAguardando(true); registrarAceite(); return true; }
-        return false;
-      };
-
-      const asaasPrimeiro = comMeio || await mpDesligado();
-      if (asaasPrimeiro) {
-        try { if (await tentarAsaas()) return; }
-        catch (e) {
-          if (e.regra) throw e;
-          console.warn('[produto] Asaas falhou, tentando Mercado Pago:', e?.message || e);
-          await tentarMp();
-          if (!jaTem && !link) throw e;
-        }
-      } else {
-        await tentarMp();
-        if (!jaTem && !link && await tentarAsaas()) return;
-      }
-
-      if (jaTem) { setComprouAvulso(true); return; }
-      if (link) {
-        registrarAceite();
-        window.open(link, '_blank', 'noopener'); setAguardando(true);
-      }
-      else throw new Error('Não foi possível gerar o pagamento.');
-    } catch (e) {
-      setErroCompra(e?.message || 'Erro ao comprar');
-    } finally { setComprando(false); }
+    setErroCompra('');
+    setModoRapido(true);
+    window.scrollTo(0, 0);
   }
 
   // Registra o ACEITE do termo de curso/ebook (com IP no servidor + hash por trigger)
@@ -302,26 +232,10 @@ export default function ProdutoPublico({ tipo }) {
   async function pagarBonusAsaas() {
     if (!user?.email) return;
     setErroCompra('');
-    try {
-      const refCod = refDaCompra();
-      const nome = nomePerfil || user?.user_metadata?.nome || user?.user_metadata?.full_name || '';
-      const r = await apiCall('/api/asaas', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'criar_cobranca_avulsa', produto_tipo: tipo, produto_id: id, ref: refCod, nome, email: user.email, extras: extraOferta, atrib: atribuicaoParaCompra() }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || j?.error) throw new Error(j?.error || 'Não foi possível gerar o pagamento pelo Asaas.');
-      if (j.ja_tem) { setComprouAvulso(true); setMostrarPagamentoBonus(false); return; }
-      if (j.linkPagamento) {
-        window.open(j.linkPagamento, '_blank', 'noopener');
-        setMostrarPagamentoBonus(false);
-        setAguardando(true);
-      } else {
-        throw new Error('Não foi possível gerar o pagamento.');
-      }
-    } catch (e) {
-      setErroCompra(e?.message || 'Erro ao gerar cobrança pelo Asaas.');
-    }
+    setMostrarPagamentoBonus(false);
+    setRapidoBonus(true);
+    setModoRapido(true);
+    window.scrollTo(0, 0);
   }
 
   // Cadastro inline (11/09): cria a conta JÁ CONFIRMADA (mesmo endpoint do checkout de plano
@@ -761,16 +675,17 @@ export default function ProdutoPublico({ tipo }) {
     );
   }
 
-  if (modoRapido && isPago && !temAcesso && !produto.requer_cartao_bonus) {
+  if (modoRapido && isPago && !temAcesso && (!produto.requer_cartao_bonus || rapidoBonus)) {
     return (
-      <CheckoutRapido tipo={tipo} id={id} produto={produto} preco={precoBase} precoCheio={Number(vigente?.preco_cheio) || precoCheio}
-        parcelas={parcelasCartao} totalCartao={totalCartao} restante={restante} user={user} nomePerfil={nomePerfil}
-        extras={extraOferta} refCod={refDaCompra()}
-        termoTexto={termoDoProduto(`${tipo}_${id}`, { nome: produto?.titulo, valorLabel: `R$ ${brl(precoBase)}`, bonus: bonusTermo }).texto}
+      <CheckoutRapido tipo={tipo} id={id} produto={produto} preco={totalComExtras} precoCheio={(Number(vigente?.preco_cheio) || precoCheio) + (totalComExtras - precoBase)}
+        parcelas={parcelasCartao || 1} totalCartao={parcelasCartao ? totalCartao : totalComExtras} restante={restante} user={user} nomePerfil={nomePerfil}
+        extras={[...aceitos.map(a => ({ tipo: a.tipo, id: a.id })), ...extraOferta]} refCod={refDaCompra()}
+        rotuloVoltar={`Ver a página completa ${tipo === 'curso' ? 'do curso' : 'do e-book'}`}
+        termoTexto={termoDoProduto(`${tipo}_${id}`, { nome: produto?.titulo, valorLabel: `R$ ${brl(totalComExtras)}`, bonus: bonusTermo }).texto}
         termoVersao={versaoTermoProduto(`${tipo}_${id}`)}
         onPago={() => setComprouAvulso(true)}
         onEntrar={() => nav(`/login?produto=${tipo}:${id}${ref ? `&ref=${ref}` : ''}`)}
-        onVerPagina={() => { try { sessionStorage.removeItem(chaveRapido); } catch { /* sessão indisponível */ } setModoRapido(false); window.scrollTo(0, 0); }} />
+        onVerPagina={() => { try { sessionStorage.removeItem(chaveRapido); } catch { /* sessão indisponível */ } setModoRapido(false); setRapidoBonus(false); window.scrollTo(0, 0); }} />
     );
   }
 

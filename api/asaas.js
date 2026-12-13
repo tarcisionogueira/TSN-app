@@ -658,17 +658,22 @@ export default async function handler(req, res) {
       //   boleto → BOLETO à vista pelo preço da compra; a tela mostra linha digitável + PDF.
       //   cartao → CREDIT_CARD em N parcelas FIXAS, com o juro repassado (cartao_acrescimo_pct).
       // Sem `meio` (ou produto sem a configuração) segue o fluxo de sempre: fatura UNDEFINED.
+      // 13/12 (dono: nenhum pagamento sai para página externa): produto SEM parcelamento também escolhe o meio na
+      // nossa tela — cartão à vista (1x, sem acréscimo) ou boleto.
       let meio = null, parcelas = 0, totalCartao = null;
-      if (produto_tipo === 'curso' && ['boleto', 'cartao'].includes(body.meio)) {
-        const cr = await fetch(`${SB}/rest/v1/cursos_admin?id=eq.${encodeURIComponent(produto_id)}&select=cartao_parcelas,cartao_acrescimo_pct`,
-          { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` } });
-        if (!cr.ok) throw new Error(`cursos_admin_${cr.status}`);   // não conseguir ler ≠ produto sem parcelamento
-        const [cfg] = await cr.json();
-        parcelas = Number(cfg?.cartao_parcelas) || 0;
-        if (parcelas >= 1) {
-          meio = body.meio;
-          totalCartao = Math.round(Number(ini.valor) * (1 + (Number(cfg?.cartao_acrescimo_pct) || 0) / 100) * 100) / 100;
+      if (['boleto', 'cartao'].includes(body.meio)) {
+        let cfg = null;
+        if (produto_tipo === 'curso') {
+          const cr = await fetch(`${SB}/rest/v1/cursos_admin?id=eq.${encodeURIComponent(produto_id)}&select=cartao_parcelas,cartao_acrescimo_pct`,
+            { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` } });
+          if (!cr.ok) throw new Error(`cursos_admin_${cr.status}`);   // não conseguir ler ≠ produto sem parcelamento
+          [cfg] = await cr.json();
         }
+        parcelas = Number(cfg?.cartao_parcelas) || 0;
+        const pct = parcelas >= 1 ? (Number(cfg?.cartao_acrescimo_pct) || 0) : 0;
+        if (parcelas < 1) parcelas = 1;
+        meio = body.meio;
+        totalCartao = Math.round(Number(ini.valor) * (1 + pct / 100) * 100) / 100;
       }
       if (meio === 'boleto') {
         // Boleto exige CPF no cliente do Asaas. Cliente antigo achado pelo e-mail pode não ter.
