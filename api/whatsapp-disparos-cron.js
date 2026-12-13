@@ -155,12 +155,26 @@ export default async function handler(req, res) {
       res.status(200).json({ ok: false, erro_envio: String(e?.message || e).slice(0, 200), ...resumo }); return;
     }
     const agora = new Date().toISOString();
-    // Conversa antes da mensagem (FK) — e o gatilho abre o chamado 'saudacao' na tela de Atendimento.
-    await sb('POST', 'wa_conversas?on_conflict=telefone', {
-      telefone: prox.telefone, canal: 'evolution', ...(prox.nome && !conv?.nome ? { nome: prox.nome } : {}), ...(prox.user_id && !conv?.user_id ? { user_id: prox.user_id } : {}), atualizado_em: agora,
-    }, 'resolution=merge-duplicates,return=minimal');
-    await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: prox.telefone, canal: 'evolution', direcao: 'enviada', autor: 'ia', tipo: 'ativa', texto, ocorrido_em: agora }, 'resolution=ignore-duplicates,return=minimal');
-    await sb('PATCH', `wa_disparos?id=eq.${prox.id}`, { status: 'enviado', enviado_em: agora, wamid, texto }, 'return=minimal');
+    // 13/12 (bug bounty): o desfecho do disparo é gravado PRIMEIRO. Antes, os espelhos (conversa/mensagem) vinham
+    // antes e o `sb()` lança em não-2xx: uma falha neles deixava a linha 'enviando' sem `enviado_em`, o reset de
+    // "enviando largado há 10+ min" (acima) a devolvia a 'agendado' e a MESMA pessoa recebia a abertura de novo —
+    // sem nem o intervalo segurar, porque ele lê `enviado_em`.
+    try {
+      await sb('PATCH', `wa_disparos?id=eq.${prox.id}`, { status: 'enviado', enviado_em: agora, wamid, texto }, 'return=minimal');
+    } catch (e) {
+      // A mensagem SAIU. Segunda tentativa, mais simples: tira a linha de 'enviando' (o reset de 10 min só olha
+      // 'enviando'), com o wamid no erro para a equipe conferir. Se nem isto gravar, fica o log acima.
+      console.error('[wa-disp] ENVIADO mas não gravado — risco de reenvio', prox.id, wamid, e?.message || e);
+      await sb('PATCH', `wa_disparos?id=eq.${prox.id}`, { status: 'erro', erro: `enviado (wamid ${wamid}) mas desfecho não gravado`, enviado_em: agora }, 'return=minimal')
+        .catch((e2) => console.error('[wa-disp] nem o estado de erro gravou', prox.id, e2?.message || e2));
+    }
+    // Espelhos depois do desfecho. Conversa antes da mensagem (FK) — e o gatilho abre o chamado 'saudacao' na tela de Atendimento.
+    try {
+      await sb('POST', 'wa_conversas?on_conflict=telefone', {
+        telefone: prox.telefone, canal: 'evolution', ...(prox.nome && !conv?.nome ? { nome: prox.nome } : {}), ...(prox.user_id && !conv?.user_id ? { user_id: prox.user_id } : {}), atualizado_em: agora,
+      }, 'resolution=merge-duplicates,return=minimal');
+      await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: prox.telefone, canal: 'evolution', direcao: 'enviada', autor: 'ia', tipo: 'ativa', texto, ocorrido_em: agora }, 'resolution=ignore-duplicates,return=minimal');
+    } catch (e) { console.error('[wa-disp] abertura enviada mas não espelhada no painel', prox.id, e?.message || e); resumo.espelho_erro = String(e?.message || e).slice(0, 160); }
     res.status(200).json({ ok: true, enviado: prox.id, etapa: prox.etapa, ...resumo });
   } catch (e) {
     console.error('[wa-disp]', e?.message || e);

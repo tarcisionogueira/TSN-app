@@ -258,11 +258,19 @@ async function handler(req) {
         meta: { tipo: 'ativacao', userId: c.user_id },
       });
 
-      if (r?.ok) resumo.enviados++; else resumo.falhas++;
-      await sb(`ativacao_nudge?id=eq.${linha.id}`, {
+      // 13/12 (bug bounty): `enfileirado` (teto diário do Resend) sai pela fila amanhã — contava como falha e gravava
+      // `email_ok=false` para um e-mail que ia chegar (o 19/10 já tinha corrigido isso nos crons irmãos). `limitado`
+      // (limite semanal de campanha) e `suprimido` são "não" deliberados: não entregues, mas também não falha.
+      const saiu = !!(r?.ok || r?.enfileirado);
+      if (saiu) resumo.enviados++;
+      else if (r?.limitado || r?.suprimido) resumo.barrados = (resumo.barrados || 0) + 1;
+      else { resumo.falhas++; console.error('[ativacao-nudge] e-mail não saiu', c.user_id, c.etapa, r?.error); }
+      if (r?.enfileirado) resumo.enfileirados = (resumo.enfileirados || 0) + 1;
+      const rMarca = await sb(`ativacao_nudge?id=eq.${linha.id}`, {
         method: 'PATCH', headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ email_ok: !!r?.ok }),
+        body: JSON.stringify({ email_ok: saiu }),
       });
+      if (!rMarca.ok) console.error('[ativacao-nudge] resultado do envio não gravado', linha.id, rMarca.status);
     } catch (e) {
       resumo.falhas++;
       console.error('[ativacao-nudge] falha em', c.etapa, e?.message);

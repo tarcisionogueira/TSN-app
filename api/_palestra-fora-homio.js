@@ -78,9 +78,14 @@ export async function palestraForaHomio({ agora = new Date() } = {}) {
   // Inscrito fora da Homio = o MEIO que só a IA do WhatsApp (ia, ctwa = anúncio que abre o WhatsApp) e a fila de
   // inscrição gravam. NÃO serve `utm_source=whatsapp`: a Homio também usa (`whatsapp/org` da campanha da Black, cuja
   // palestra foi 26/11 e que caem na mesma campanha genérica) — essa gente receberia "inscrição confirmada" errada.
+  // 13/12 (bug bounty): a consulta pede SÓ o que vence agora — fora da janela do lembrete, quem ainda não recebeu a
+  // confirmação; dentro dela, quem ainda não recebeu o lembrete. Antes era `confirmacao nula OU lembrete nulo`, com
+  // limit 20 por ordem de chegada: os 20 mais antigos, já confirmados e esperando o lembrete, voltavam a cada rodada
+  // e ocupavam o lote inteiro — do 21º inscrito em diante ninguém recebia a confirmação (com o link do grupo).
+  const noDia = dataMs - agora.getTime() <= LEMBRETE_ANTES_MS;
   const q = `homio_leads?campanha=eq.${encodeURIComponent(ev.campanha)}&recebido_em=gte.${encodeURIComponent(desde)}`
     + `&utm->>utm_medium=in.(ia,ctwa,fila)`
-    + `&or=(palestra_confirmacao_em.is.null,palestra_lembrete_em.is.null)`
+    + (noDia ? '&palestra_lembrete_em=is.null' : '&palestra_confirmacao_em=is.null')
     + `&select=*&order=recebido_em.asc&limit=${POR_RODADA}`;
   const r = await sb(q);
   if (!r.ok) throw new Error(`inscritos fora da Homio HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`);
@@ -98,8 +103,13 @@ export async function palestraForaHomio({ agora = new Date() } = {}) {
     if (e?.ok || e?.enfileirado) {
       const agoraIso = new Date().toISOString();
       // O lembrete do dia cobre a confirmação que não chegou a sair: marca as duas.
-      await atualizarLead(lead.id, tipo === 'lembrete' ? { palestra_lembrete_em: agoraIso, palestra_confirmacao_em: lead.palestra_confirmacao_em || agoraIso } : { palestra_confirmacao_em: agoraIso });
-      if (tipo === 'lembrete') out.lembretes++; else out.confirmacoes++;
+      const marcou = await atualizarLead(lead.id, tipo === 'lembrete' ? { palestra_lembrete_em: agoraIso, palestra_confirmacao_em: lead.palestra_confirmacao_em || agoraIso } : { palestra_confirmacao_em: agoraIso });
+      // 13/12: e-mail que saiu sem a marca gravada sai DE NOVO na próxima rodada (10 min). Não conta como feito:
+      // vira erro com o motivo, para o cron acusar (atualizarLead já loga o HTTP).
+      if (!marcou) {
+        out.marca_falha = (out.marca_falha || 0) + 1;
+        if (out.erros.length < 3) out.erros.push(`${tipo} enviado a ${lead.id}, mas a marca não gravou (risco de reenvio)`);
+      } else if (tipo === 'lembrete') out.lembretes++; else out.confirmacoes++;
     } else {
       out.emails_falha++;
       if (out.erros.length < 3) out.erros.push(`e-mail ${tipo}: ${String(e?.error || 'falha').slice(0, 120)}`);

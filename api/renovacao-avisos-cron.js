@@ -229,11 +229,19 @@ async function handler(req) {
         </div>`;
         try {
           const r3 = await enviarEmail({ from: EMAIL_FROM, to: c.email, subject: `Confirme o seu novo plano — BidPro Brasil`, html });
-          if (r3?.ok) avisados++;
+          // 13/12 (bug bounty): aceitava só `ok`. `enfileirado` (teto diário do Resend) caía no else, a trava era
+          // apagada e o cliente recebia o convite DUAS vezes (a cópia da fila + o reenvio do dia seguinte) — o bloco
+          // irmão acima já tinha esse conserto desde 19/10. `suprimido` também não libera: endereço morto não
+          // melhora amanhã, e liberar só faria o cron tentar de novo todo dia até o vencimento.
+          if (r3?.ok || r3?.enfileirado) avisados++;
+          else if (r3?.suprimido) console.warn('[renovacao-avisos] plano agendado: destinatário suprimido', c.user_id);
           else {
             // Libera a trava de dedup: e-mail que NÃO saiu não pode contar como avisado, senão
             // o cliente perde o único convite e cai no vencimento sem entender por quê.
-            await fetch(`${SUPABASE_URL}/rest/v1/webhook_eventos_processados?gateway=eq.mercadopago&gateway_payment_id=eq.${encodeURIComponent('plano_' + c.user_id)}&evento=eq.${encodeURIComponent('renov_aviso:' + vencDate)}`, { method: 'DELETE', headers: { ...hdr } }).catch(() => {});
+            console.error('[renovacao-avisos] plano agendado: e-mail não saiu, libero a trava', c.user_id, r3?.error);
+            const rl = await fetch(`${SUPABASE_URL}/rest/v1/webhook_eventos_processados?gateway=eq.mercadopago&gateway_payment_id=eq.${encodeURIComponent('plano_' + c.user_id)}&evento=eq.${encodeURIComponent('renov_aviso:' + vencDate)}`, { method: 'DELETE', headers: { ...hdr } })
+              .catch((e) => ({ ok: false, status: String(e?.message || e) }));
+            if (!rl.ok) console.error('[renovacao-avisos] trava NÃO liberada — o convite não será reenviado', c.user_id, rl.status);
           }
         } catch (e) { console.error('[renovacao-avisos] plano email:', e?.message); }
       }

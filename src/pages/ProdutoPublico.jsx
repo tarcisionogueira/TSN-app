@@ -38,13 +38,24 @@ export default function ProdutoPublico({ tipo }) {
   // pertence a parceiro nenhum. O anúncio traz `?canal=google_shopping`; o servidor (comprar_produto_iniciar,
   // regra comissao.canal_proprio) é quem ignora indicação e vínculo. Aqui só (a) não mandamos ref nenhum e
   // (b) o clique vale como último toque, então a indicação guardada no navegador é descartada.
+  // ÚLTIMO CLIQUE VENCE (13/12, bug bounty): o canal guardado valia PARA SEMPRE — quem um dia clicou no anúncio e
+  // depois chegou pelo link de um parceiro (?ref=) comprava sem o parceiro receber. Agora: `?ref=` na URL atual
+  // apaga o canal guardado, e o canal guardado vence em 7 dias (só serve para atravessar cadastro/login).
   const chaveCanal = `bp_canal_${tipo}_${id}`;
   const canalUrl = (params.get('canal') || '').trim().toLowerCase();
+  const CANAL_VALIDADE_MS = 7 * 86400e3;
   const canal = (() => {
     try {
-      if (canalUrl) { localStorage.setItem(chaveCanal, canalUrl); return canalUrl; }
-      return localStorage.getItem(chaveCanal) || '';
-    } catch { return canalUrl; }
+      if (canalUrl) { localStorage.setItem(chaveCanal, JSON.stringify({ c: canalUrl, em: Date.now() })); return canalUrl; }
+      if (ref) { localStorage.removeItem(chaveCanal); return ''; }
+      const salvo = localStorage.getItem(chaveCanal);
+      if (!salvo) return '';
+      let g = null;
+      try { g = JSON.parse(salvo); } catch { g = null; } // formato antigo (texto puro, sem data): tratado como vencido
+      if (g?.c && Number(g.em) > 0 && Date.now() - Number(g.em) < CANAL_VALIDADE_MS) return String(g.c);
+      localStorage.removeItem(chaveCanal);
+      return '';
+    } catch { return canalUrl; } // armazenamento bloqueado: vale só o da URL
   })();
   const extraOferta = [...(oferta ? [{ oferta_campanha: oferta }] : []), ...(canal ? [{ canal }] : [])];
   const refDaCompra = () => (canal ? '' : (ref || lerRef()));

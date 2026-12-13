@@ -588,8 +588,12 @@ async function atender(tel, pendentes) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) });
     return 'erro_envio';
   }
-  await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal, direcao: 'enviada', autor: 'ia', texto: out.resposta, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal');
+  // 13/12 (bug bounty): marca 'respondida' ANTES do espelho. O espelho vinha primeiro e o `sb()` lança em
+  // não-2xx: falha nele pulava a marcação, as mensagens ficavam 'processando', voltavam à fila em 15 min e a IA
+  // respondia DE NOVO o que já tinha respondido. A resposta saiu; o espelho é histórico do painel.
   await marcar(meus, { resposta_status: 'respondida', resposta_erro: null });
+  await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal, direcao: 'enviada', autor: 'ia', texto: out.resposta, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+    .catch((e) => console.error('[wa-resp] resposta enviada mas não espelhada no painel', tel.slice(-4), wamid, e?.message || e));
   if (pediuGuia) {
     try { if (!(await entregarGuia())) console.warn('[wa-resp] IA pediu [[GUIA]] mas não há guia aprovada'); }
     catch (e) { console.warn('[wa-resp] [[GUIA]] não entregue:', e?.message || e); }
@@ -930,6 +934,11 @@ export function numerosTeste(env = process.env.WA_BOT_TESTE) {
 }
 
 export default async function handler(req, res) {
+  // 13/12 (bug bounty): o relógio do ORCAMENTO_MS começa AQUI. Começava só antes do laço de conversas, depois da
+  // espera da rajada, da transcrição de áudios, do arquivo de mídias e dos botões — com maxDuration 60, a Vercel
+  // matava a função no meio do `atender`: mensagens presas em 'processando' por 15 min (resposta atrasada) e, se
+  // a morte caísse entre o envio e a marcação, a pessoa recebia a mesma resposta duas vezes.
+  const t0 = Date.now();
   if (await pedidoRepetido(req, 'whatsapp-responder')) { res.status(409).json(CORPO_REPETIDO); return; } // comando repetido pela rede/navegador (30/10)
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'não autorizado' }); return; }
   if (!SB || !SVC) { res.status(500).json({ error: 'Supabase não configurado' }); return; }
@@ -1008,7 +1017,6 @@ export default async function handler(req, res) {
 
   const porTel = new Map();
   for (const m of fila) porTel.set(m.telefone, [...(porTel.get(m.telefone) || []), m]);
-  const t0 = Date.now();
   const resultado = {};
   for (const [tel, pend] of porTel) {
     if (Date.now() - t0 > ORCAMENTO_MS) { resultado.sem_tempo = (resultado.sem_tempo || 0) + 1; continue; }

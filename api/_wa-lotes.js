@@ -24,6 +24,8 @@ const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
 const LOTE_POR_MINUTO = Math.max(1, Math.min(60, Number(process.env.WA_LOTE_POR_MINUTO) || 20));
 // Códigos da Meta que significam "pare": limite de envio, número em restrição, qualidade.
+// 13/12: orçamento de tempo do laço (cron a cada minuto, maxDuration 60 s — ver o laço).
+const ORCAMENTO_LOTE_MS = 40000;
 const CODIGOS_PARAR = new Set([4, 80007, 130429, 131048, 131056, 368, 131031]);
 
 async function sb(method, path, body, prefer) {
@@ -76,10 +78,22 @@ async function enviarLoteDaVez() {
     if (!lote) { return { ok: true, lotes: 0 }; }
     if (!emHorarioDeLote()) { return { ok: true, lote: lote.id, aguardando: 'fora do horário comercial' }; }
 
-    const itens = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&order=id.asc&limit=${LOTE_POR_MINUTO}&select=id,telefone,nome`)) || [];
+    // 13/12 (bug bounty): a REIVINDICAÇÃO é `reivindicado_em` preenchido com o status ainda 'pendente' (sem estado novo
+    // no check da tabela — trocá-lo exigiria DROP CONSTRAINT). Reivindicado há mais de 10 min = função morta entre
+    // reivindicar e gravar o desfecho. Não volta para a fila: a Meta pode ter entregue, e reenviar mensagem PAGA é o
+    // erro caro. Vira 'falhou' com o motivo "incerto" (o dono confere).
+    const velho = new Date(Date.now() - 10 * 60000).toISOString();
+    const incertos = await sb('PATCH', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=lt.${encodeURIComponent(velho)}&select=id`,
+      { status: 'falhou', motivo: 'INCERTO: reivindicado há mais de 10 min sem desfecho gravado (função interrompida?) — pode ter saído; não reenviado' }, 'return=representation');
+    if (incertos?.length) console.error('[wa-lotes] itens em estado incerto (não reenviados):', lote.id, incertos.map((x) => x.id).join(','));
+
+    const itens = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=is.null&order=id.asc&limit=${LOTE_POR_MINUTO}&select=id,telefone,nome`)) || [];
     if (!itens.length) {
+      // Item reivindicado por outra rodada ainda em curso: o lote não acabou.
+      const emCurso = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=not.is.null&select=id&limit=1`)) || [];
+      if (emCurso.length) return { ok: true, lote: lote.id, aguardando: 'itens em envio por outra rodada', incertos: incertos?.length || 0 };
       await sb('PATCH', `wa_lotes?id=eq.${lote.id}&status=eq.enviando`, { status: 'concluido', concluido_em: new Date().toISOString() }, 'return=minimal');
-      return { ok: true, lote: lote.id, concluido: true };
+      return { ok: true, lote: lote.id, concluido: true, incertos: incertos?.length || 0 };
     }
     const t = (await modelosAprovados()).find((m) => m.name === lote.modelo);
     if (!t) {
@@ -88,10 +102,27 @@ async function enviarLoteDaVez() {
       return { ok: false, lote: lote.id, pausado: 'modelo não aprovado' };
     }
     const info = paraTela(t);
-    let enviados = 0, falhas = 0, pausou = null;
-    for (const it of itens) {
+    let enviados = 0, falhas = 0, pausou = null, semTempo = 0, jaReivindicados = 0;
+    const t0 = Date.now();
+    for (const [i, it] of itens.entries()) {
+      // 13/12: orçamento de tempo — o cron roda a cada minuto com maxDuration 60 s; parar em ~40 s deixa folga
+      // para terminar o item em curso (Meta até 15 s) sem a Vercel matar a função no meio. O resto segue pendente.
+      if (Date.now() - t0 > ORCAMENTO_LOTE_MS) { semTempo = itens.length - i; break; }
+      // 13/12: REIVINDICA antes de enviar (carimba reivindicado_em só se ainda estiver livre): duas rodadas
+      // sobrepostas não mandam o mesmo modelo pago. Só quem mudou a linha segue.
+      const meu = await sb('PATCH', `wa_lote_itens?id=eq.${it.id}&status=eq.pendente&reivindicado_em=is.null&select=id`,
+        { reivindicado_em: new Date().toISOString() }, 'return=representation');
+      if (!meu?.length) { jaReivindicados++; continue; }
       // Saiu do público entre a criação e agora (pediu para sair)? Não envia.
-      const [conv] = (await sb('GET', `wa_conversas?telefone=eq.${it.telefone}&select=optout_em,canal`)) || [];
+      // 13/12: falha de leitura ANTES do envio devolve o item a 'pendente' (nada saiu) e encerra a rodada com o motivo.
+      let conv;
+      try { [conv] = (await sb('GET', `wa_conversas?telefone=eq.${it.telefone}&select=optout_em,canal`)) || []; }
+      catch (e) {
+        console.error('[wa-lotes] leitura da conversa falhou antes do envio; item devolvido à fila', it.id, e?.message || e);
+        await sb('PATCH', `wa_lote_itens?id=eq.${it.id}&status=eq.pendente`, { reivindicado_em: null }, 'return=minimal')
+          .catch((e2) => console.error('[wa-lotes] item não devolvido à fila (vira falhou INCERTO em 10 min)', it.id, e2?.message || e2));
+        throw e;
+      }
       if (conv?.optout_em) { await sb('PATCH', `wa_lote_itens?id=eq.${it.id}`, { status: 'pulado', motivo: 'pediu para sair' }, 'return=minimal'); continue; }
       const vars = variaveisDaPessoa(lote.variaveis, info.rotulos, it.nome);
       let wamid;
@@ -101,7 +132,7 @@ async function enviarLoteDaVez() {
         falhas++;
         console.warn('[wa-lotes] Meta recusou', it.id, e?.message || e);
         await sb('PATCH', `wa_lote_itens?id=eq.${it.id}`, { status: 'falhou', motivo: String(e?.message || e).slice(0, 300) }, 'return=minimal')
-          .catch((e2) => console.error('[wa-lotes] não gravei a falha do item', it.id, e2?.message || e2));
+          .catch((e2) => console.error('[wa-lotes] não gravei a falha do item (fica reivindicado → falhou INCERTO em 10 min)', it.id, e2?.message || e2));
         if (CODIGOS_PARAR.has(Number(e?.codigo))) { pausou = String(e?.message || e).slice(0, 200); break; }
         continue;
       }
@@ -112,21 +143,24 @@ async function enviarLoteDaVez() {
       try {
         await sb('PATCH', `wa_lote_itens?id=eq.${it.id}`, { status: 'enviado', wamid, enviado_em: agora }, 'return=minimal');
       } catch (e) {
-        // Item enviado que continua "pendente" seria REENVIADO no minuto seguinte. Pausa o lote.
+        // O item fica reivindicado (não volta à fila, então não é reenviado); pausa para o dono conferir.
         console.error('[wa-lotes] enviado mas não gravado', it.id, e?.message || e);
         pausou = `item ${it.id} saiu (wamid ${wamid}) mas não foi marcado como enviado — confira antes de retomar`;
         break;
       }
-      if (!conv) await sb('POST', 'wa_conversas?on_conflict=telefone', { telefone: it.telefone, nome: it.nome || null, canal: 'oficial', atualizado_em: agora }, 'resolution=ignore-duplicates,return=minimal');
+      // Espelhos (13/12): falha aqui não pode interromper o lote nem esconder o motivo.
+      if (!conv) await sb('POST', 'wa_conversas?on_conflict=telefone', { telefone: it.telefone, nome: it.nome || null, canal: 'oficial', atualizado_em: agora }, 'resolution=ignore-duplicates,return=minimal')
+        .catch((e) => console.error('[wa-lotes] conversa não espelhada', it.id, e?.message || e));
       const texto = `📋 Modelo "${t.name}" (lote #${lote.id} · ${lote.criado_por_nome || 'equipe'}):\n${preencher(info.corpo, vars)}${info.botoes.length ? `\n\n[${info.botoes.join(' · ')}]` : ''}`;
       await sb('POST', 'wa_mensagens?on_conflict=wamid', {
         wamid, telefone: it.telefone, canal: 'oficial', direcao: 'enviada', autor: 'equipe', tipo: 'template', texto, ocorrido_em: agora,
-      }, 'resolution=ignore-duplicates,return=minimal');
+      }, 'resolution=ignore-duplicates,return=minimal')
+        .catch((e) => console.error('[wa-lotes] mensagem não espelhada no painel', it.id, e?.message || e));
     }
     if (pausou) {
       await sb('PATCH', `wa_lotes?id=eq.${lote.id}`, { status: 'pausado', motivo_pausa: pausou }, 'return=minimal');
       await avisarNoCelular([lote.criado_por], { title: 'Lote do WhatsApp pausado pela Meta', body: `Lote #${lote.id}: ${pausou}. Os que faltam ficaram na fila.`, url: '/atendimento/' });
     }
-    return { ok: true, lote: lote.id, enviados, falhas, pausou };
+    return { ok: true, lote: lote.id, enviados, falhas, pausou, sem_tempo: semTempo, ja_reivindicados: jaReivindicados, incertos: incertos?.length || 0 };
   }
 }

@@ -27,10 +27,21 @@ export default async function handler(req, res) {
   if (m.ok) out.ativados = (await m.json().catch(() => [])).length;
   else out.erros.push(`marcar_ativados HTTP ${m.status}`);
 
-  const p = await sb('homio_leads?homio_aviso_pendente=neq.{}&homio_aviso_tentativas=lt.10&select=*&order=recebido_em.asc&limit=50');
+  // 13/12 (bug bounty): quem não veio da Homio (campanha `whatsapp`, utm_medium ia/ctwa/fila) sai na PRÓPRIA consulta.
+  // Antes vinha na lista e levava um `continue` mudo: o aviso ficava pendente para sempre, e esses leads, por ordem de
+  // chegada, iam ocupando o limit 50 até o reenvio dos leads da Homio mais novos parar de ser lido. A migração
+  // 20261213q deixa de enfileirar o aviso deles e limpa o que já estava empilhado.
+  const p = await sb('homio_leads?homio_aviso_pendente=neq.{}&homio_aviso_tentativas=lt.10&campanha=neq.whatsapp'
+    + '&or=(utm->>utm_medium.is.null,utm->>utm_medium.not.in.(ia,ctwa,fila))'
+    + '&select=*&order=recebido_em.asc&limit=50');
   if (p.ok) {
     for (const lead of await p.json().catch(() => [])) {
-      if (veioDeForaDaHomio(lead.utm)) continue; // 13/12: quem não veio da Homio não é avisado a ela
+      if (veioDeForaDaHomio(lead.utm)) {
+        // Não deveria chegar aqui (o filtro acima já tira). Se chegar, esvazia a fila dele em vez de pular calado.
+        const l = await sb(`homio_leads?id=eq.${lead.id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ homio_aviso_pendente: [], atualizado_em: new Date().toISOString() }) });
+        if (!l.ok) out.erros.push(`aviso de lead fora da Homio ${lead.id}: limpar HTTP ${l.status}`);
+        continue;
+      }
       for (const evento of lead.homio_aviso_pendente || []) {
         const r = await avisarHomio(evento, lead);
         if (r.pulado) break; // sem HOMIO_WEBHOOK_URL: nada a reenviar, o health-check mostra a fila parada

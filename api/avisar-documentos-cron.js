@@ -151,8 +151,13 @@ async function handler(req) {
         const link = `${BASE}/#/analise?imovel=${a.imovel_id}`;
         if (seco) { out.itens.push({ imovel_id: a.imovel_id, user_id: a.user_id, tem_email: !!email, lote: imovel.titulo || imovel.cidade, aviso: pronto ? 'relatorio_pronto' : 'documentos_chegaram' }); continue; }
         if (!email) {
-          await sb(`documentos_aguardando?${filtroLinha(a)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ aviso_erro: 'usuário sem e-mail' }) });
-          out.falhas++; continue;
+          // 13/12 (bug bounty): a linha ficava com `avisado_em` nulo PARA SEMPRE — e a fila é `pronto_em asc
+          // limit 60`: cada conta sem e-mail ocupava uma vaga na cabeça a cada 20 min, e 60 delas travariam o aviso
+          // de todo mundo atrás. Encerra como o lote encerrado: carimba com o motivo (o relatório, se foi gerado,
+          // segue na conta; só não há para onde mandar a notícia).
+          const rf = await sb(`documentos_aguardando?${filtroLinha(a)}&avisado_em=is.null`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ avisado_em: new Date().toISOString(), aviso_erro: 'usuário sem e-mail: encerrado sem aviso' }) });
+          if (!rf.ok) console.error('[avisar-documentos] linha sem e-mail NÃO encerrada', a.imovel_id, a.user_id, rf.status);
+          out.sem_email = (out.sem_email || 0) + 1; continue;
         }
         // Trava: só quem marcou envia.
         const rc = await sb(`documentos_aguardando?${filtroLinha(a)}&avisado_em=is.null`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ avisado_em: new Date().toISOString(), aviso_erro: null }) });

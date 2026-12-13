@@ -97,6 +97,25 @@ async function idEstornoProduto(compraId, pagReal) {
   } catch (e) { return { erro: String(e?.message || e) }; }
 }
 
+// A compra já estava ativa por OUTRO pagamento? (13/12) `result` é o retorno de confirmar_compra_produto, que no
+// ja_ativo devolve o gateway_payment_id gravado. Sem id gravado (compra antiga/manual) não há como comparar: false.
+// Parcela do mesmo parcelamento que a gravada é legítima; ler a gravada falhou → lança (o chamador devolve 5xx).
+async function produtoPagoEmDobro(result, pagReal, asaasUrl, apiKey) {
+  if (!result?.ok || !result.ja_ativo) return false;
+  const gravado = String(result.gateway_payment_id || '');
+  if (!gravado || gravado === String(pagReal.id)) return false;
+  if (pagReal.installment) {
+    const r = await fetch(`${asaasUrl}/payments/${encodeURIComponent(gravado)}`, {
+      headers: { access_token: apiKey }, signal: AbortSignal.timeout(10000),
+    });
+    // 404 = o gravado não é do Asaas (ex.: id do Mercado Pago): é outro pagamento, então segue para a conferência.
+    if (!r.ok && r.status !== 404) throw new Error(`conferir parcela ${gravado}: HTTP ${r.status}`);
+    const g = r.ok ? await r.json() : null;
+    if (g?.installment && g.installment === pagReal.installment) return false;
+  }
+  return true;
+}
+
 // Título do produto (para o `content_name` da conversão) — best-effort: sem título a
 // conversão ainda sai, só sem o rótulo legível no Meta (nunca vale bloquear a venda por isso).
 async function tituloDoProduto(tipo, id) {
@@ -262,6 +281,15 @@ export default async function handler(req, res) {
           // (não há cron de reconciliação de compras_produtos).
           await removerEventoProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo });
           return res.status(502).json({ error: 'confirmar_compra_produto_falhou', detalhe: result });
+        }
+        // PAGAMENTO EM DOBRO (13/12, bug bounty): compra já ativa por OUTRO pagamento (2º clique gerou outra fatura,
+        // ou o cliente pagou também pelo Mercado Pago) era aceita em silêncio — cliente cobrado duas vezes e ninguém
+        // via. Vai para a conferência, como honorário e cobrança avulsa. Exceção: as outras parcelas do MESMO
+        // parcelamento (cada parcela é um pagamento próprio; a compra guarda o id da 1ª) e o mesmo pagamento
+        // (CONFIRMED seguido de RECEIVED). Não conseguir conferir a parcela LANÇA: o catch devolve 5xx e o Asaas reenvia.
+        if (await produtoPagoEmDobro(result, pagReal, ASAAS_URL, ASAAS_API_KEY)) {
+          await registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: pagReal.id, referencia: `produto:${extRef}`, valor, esperado: 0, motivo: 'ja_quitado' });
+          return res.status(200).json({ ok: true, ignorado: 'produto_ja_pago_por_outro_pagamento', conferencia: true });
         }
         // Conversão de anúncio (Meta CAPI + Google Ads offline) — só na ativação DE VERDADE
         // (nunca em `ja_ativo`, reenvio do Asaas sobre compra já confirmada antes — contar de

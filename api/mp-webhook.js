@@ -776,6 +776,14 @@ export async function processarEventoMp(req, res) {
           await removerEventoProcessado({ gateway: 'mercadopago', gatewayPaymentId: pagamento.id, evento: statusIdem });
           return res.status(502).json({ error: 'confirmar_compra_produto_falhou', detalhe: result });
         }
+        // PAGAMENTO EM DOBRO (13/12, bug bounty): compra já ativa por OUTRO pagamento (fatura do Asaas paga antes, ou
+        // um 2º pagamento do MP) era aceita em silêncio. Vai para a conferência, como honorário e cobrança avulsa.
+        // Sem id gravado (compra antiga/manual) não há como comparar.
+        const gravadoProd = String(result?.gateway_payment_id || '');
+        if (result?.ok && result.ja_ativo && gravadoProd && gravadoProd !== String(pagamento.id)) {
+          await registrarPagamentoParaConferir({ gateway: 'mercadopago', gatewayPaymentId: pagamento.id, referencia: `produto:${extRefMp}`, valor: pagamento.transaction_amount, esperado: 0, motivo: 'ja_quitado' });
+          return res.status(200).json({ ok: true, ignorado: 'produto_ja_pago_por_outro_pagamento', conferencia: true });
+        }
         // Conversão de anúncio (Meta CAPI + Google Ads offline) — só na ativação DE VERDADE
         // (nunca em `ja_ativo`, que é reenvio do MP sobre uma compra já confirmada antes;
         // contar de novo inflaria o faturamento reportado ao anúncio). Best-effort: nunca

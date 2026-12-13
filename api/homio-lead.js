@@ -134,9 +134,14 @@ async function vincularLancador(userId) {
     return res.status(502).json({ error: 'Não foi possível registrar agora. Tente de novo.' });
   }
   let userId = existente?.id || null;
-  // Conta que ESTA integração criou numa tentativa anterior que caiu no meio (lead ficou em `erro`):
-  // retoma de onde parou em vez de tratá-la como cliente antigo e nunca mandar a ativação.
-  const retomada = !!existente && lead.situacao === 'erro' && existente.user_metadata?.origem_homio === campanha;
+  // Conta que ESTA integração criou numa tentativa anterior que caiu no meio: retoma de onde parou em vez de
+  // tratá-la como cliente antigo e nunca mandar a ativação.
+  // 13/12 (bug bounty): antes só retomava com o lead em `erro`. Mas a tentativa que caía DEPOIS de criar a conta
+  // deixava o lead em `recebido` (tempo esgotado no meio, ou a gravação final falhando), e a nova tentativa — que
+  // a própria rota pedia ("Tente de novo") — virava `ja_tinha_conta`: conta com senha aleatória, sem e-mail de
+  // ativação, travada para sempre. Aqui o lead nunca está em conta_criada/ja_tinha_conta (esses saíram acima).
+  const retomada = !!existente && !['conta_criada', 'ja_tinha_conta'].includes(lead.situacao)
+    && existente.user_metadata?.origem_homio === campanha;
 
   if (userId && !retomada) {
     // Já é cliente: não muda nada na conta. Registra e avisa a Homio para tratar como cliente.
@@ -173,6 +178,7 @@ async function vincularLancador(userId) {
     return res.status(502).json({ error: 'Não foi possível criar a conta agora. Tente de novo.' });
   }
   userId = cData?.id || cData?.user?.id || null;
+  } // fim do `if (!retomada)` — a RETOMADA também regrava o perfil (13/12): a falha anterior pode ter sido nele.
 
   // Perfil: Explorador, senha pendente (dispara o popup de definir senha), SEM aceite dos termos
   // (o popup de cadastro incompleto pede), e a origem do lançamento para medir o funil.
@@ -189,6 +195,11 @@ async function vincularLancador(userId) {
   const gravarPerfil = (corpo) => sb('perfis?on_conflict=id', {
     method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(corpo),
   });
+  // 13/12 (bug bounty): perfil que não gravou NÃO segue para `conta_criada`. O perfil que sobra é o do trigger
+  // handle_new_user, com `senha_pendente = false` (o default): o link de ativação mandava ao login com "sua conta já
+  // está ativa, entre com a senha que você criou" (senha que ninguém criou) e o cron avisava `conta_ativada` à Homio.
+  // Agora o lead fica em `erro` e a próxima tentativa RETOMA (acima) e regrava o perfil.
+  let falhaPerfil = null;
   try {
     let rp = await gravarPerfil(perfil);
     if (rp.status === 409 && perfil.telefone) {
@@ -197,9 +208,13 @@ async function vincularLancador(userId) {
       rp = await gravarPerfil(semTel);
       telefoneDuplicado = true;
     }
-    if (!rp.ok) console.error('[homio-lead] perfil não gravado', rp.status, (await rp.text().catch(() => '')).slice(0, 200));
-  } catch (e) { console.error('[homio-lead] perfil não gravado', e?.message || e); }
-  } // fim do `if (!retomada)`
+    if (!rp.ok) falhaPerfil = `perfil não gravado: HTTP ${rp.status} ${(await rp.text().catch(() => '')).slice(0, 200)}`;
+  } catch (e) { falhaPerfil = `perfil não gravado: ${e?.message || e}`; }
+  if (falhaPerfil) {
+    console.error('[homio-lead]', lead.id, falhaPerfil);
+    await atualizarLead(lead.id, { situacao: 'erro', user_id: userId, erro: falhaPerfil.slice(0, 300) });
+    return res.status(502).json({ error: 'Conta criada, perfil não registrado. Tente de novo.' });
+  }
   if (!foraDaHomio) await vincularLancador(userId);
 
   const tok = tokenAtivacao(lead.id, segredo);
@@ -212,6 +227,11 @@ async function vincularLancador(userId) {
   lead = { ...lead, situacao: 'conta_criada', user_id: userId, conta_nova: true, token_hash: tok.hash, token_expira_em: expira };
   if (!okGrav) {
     // Sem o hash no banco o link não abriria: não manda e-mail que levaria a "link inválido".
+    // 13/12: marca `erro` (melhor esforço — a gravação acabou de falhar, pode falhar de novo; se falhar, o lead fica
+    // em `recebido`, que a retomada acima também cobre agora).
+    if (!(await atualizarLead(lead.id, { situacao: 'erro', user_id: userId, erro: 'conta criada, ativação não registrada (gravação do token falhou)' }))) {
+      console.error('[homio-lead] lead', lead.id, 'nem a marcação de erro gravou: fica na situação anterior (a retomada cobre)');
+    }
     return res.status(502).json({ error: 'Conta criada, ativação não registrada. Tente de novo.' });
   }
 

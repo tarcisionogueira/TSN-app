@@ -611,7 +611,9 @@ export default async function handler(req, res) {
       // Clique repetido (ou troca boleto→cartão) reaproveita a mesma compra pendente; a cobrança
       // anterior ainda aberta é CANCELADA antes de criar a nova — senão o cliente poderia pagar
       // as duas e o webhook só ativaria uma (a outra seria dinheiro a devolver na mão).
-      if (meio) {
+      // 13/12 (bug bounty): vale também para a fatura UNDEFINED (sem `meio`). Antes só o fluxo com meio cancelava;
+      // cada clique no fluxo sem meio deixava mais uma fatura viva da mesma compra, e o Asaas lembrava o cliente de todas.
+      {
         const pend = await asaasGet(`/payments?externalReference=${encodeURIComponent(ini.compra_id)}&status=PENDING&limit=50`);
         const parcelamentos = new Set();
         for (const p of pend.data || []) {

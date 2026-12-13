@@ -58,14 +58,28 @@ export async function criarContaPeloWhatsapp(tel, conta) {
     const segredo = process.env.HOMIO_WEBHOOK_SECRET;
     if (!segredo) return { situacao: 'erro', motivo: 'HOMIO_WEBHOOK_SECRET ausente', texto: textoFalha() };
 
-    const campanha = conta.palestra ? await resolverCampanha('lancamento') : 'whatsapp';
-    // Data da palestra vem da fonte única (12/12) — nada de dia escrito à mão. Sem lançamento no ar, não promete data.
-    const ev = conta.palestra ? await lancamentoAtual().catch((e) => { console.warn('[wa-conta] lançamento ilegível:', e?.message || e); return null; }) : null;
+    // Data da palestra vem da fonte única (12/12) — nada de dia escrito à mão.
+    // 13/12 (bug bounty): "não há palestra futura" e "não consegui ler a configuração" eram o MESMO null, e os dois
+    // inscreviam na campanha genérica `lancamento` com a promessa "assim que a data sair, você recebe o aviso". Depois
+    // do lançamento de 15/12 nenhum cron lê a genérica (os novos são `lanc-AAAAMMDD` e o _palestra-fora-homio filtra
+    // pela campanha do lançamento vigente): a promessa não tinha quem cumprisse. Agora:
+    //  - configuração ilegível → fila (a porta resolve a campanha vigente quando ela voltar a ser lida) + texto de falha;
+    //  - sem palestra futura → só a conta gratuita (campanha `whatsapp`), com texto que diz que ainda não há data.
+    let ev = null;
+    if (conta.palestra) {
+      try { ev = await lancamentoAtual(); } catch (e) {
+        console.warn('[wa-conta] lançamento ilegível:', e?.message || e);
+        await enfileirar(conta, tel, 'lancamento');
+        return { situacao: 'erro', motivo: `lançamento ilegível: ${String(e?.message || e).slice(0, 120)}`, texto: textoFalha() };
+      }
+    }
+    const semDataPalestra = !!conta.palestra && !ev;
+    const campanha = conta.palestra && ev ? (ev.campanha || await resolverCampanha('lancamento')) : 'whatsapp';
     const doAnuncio = conv?.origem?.source_type === 'ad';
     const utm = conta.palestra
       ? { utm_source: doAnuncio ? 'whatsapp_anuncio' : 'whatsapp', utm_medium: doAnuncio ? 'ctwa' : 'ia', utm_campaign: 'ppa7d_whatsapp', utm_content: conv?.origem?.source_id || null }
       : { utm_source: 'whatsapp', utm_medium: 'ia', utm_campaign: 'conta_gratis' };
-    const r = await fetch(`${BASE}/api/homio-lead?campanha=${campanha}`, {
+    const r = await fetch(`${BASE}/api/homio-lead?campanha=${encodeURIComponent(campanha)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-homio-secret': segredo },
       body: JSON.stringify({ nome: conta.nome || conv?.nome || '', email: conta.email, telefone: tel, utm }),
@@ -81,19 +95,37 @@ export async function criarContaPeloWhatsapp(tel, conta) {
     // Conta que JÁ existia não liga (varredura 12/12): digitar o e-mail de outra pessoa não prova ser ela, e ligar
     // punha o dossiê e o plano dela no contexto da IA e mesclava as respostas do desconhecido no perfil dela.
     // Cliente existente continua reconhecido pelo telefone do perfil ou pelo código BP-.
-    const [lead] = j.situacao === 'ja_tinha_conta' ? [] : (await sb(`homio_leads?email=eq.${encodeURIComponent(conta.email)}&campanha=eq.${campanha}&select=user_id&limit=1`)) || [];
-    if (lead?.user_id && !conv?.user_id) await sb(`wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ user_id: lead.user_id }) });
+    // 13/12 (bug bounty): `repetido` também NÃO liga. A porta responde {repetido, situacao:'conta_criada'} quando o
+    // e-mail JÁ se inscreveu nesta campanha (pela página da Homio, ou por outra conversa): a conta é de quem se
+    // inscreveu antes, não de quem digitou o e-mail agora. Antes, só `ja_tinha_conta` barrava, e um desconhecido que
+    // digitasse o e-mail de um inscrito da Homio ficava com a conversa ligada à conta dele. Para a pessoa, `repetido`
+    // é tratado como "já tem conta": nenhum e-mail de ativação sai de novo, então o texto não promete um.
+    const jaTinha = j.situacao === 'ja_tinha_conta' || j.repetido === true;
+    const contaNova = !jaTinha && j.situacao === 'conta_criada';
+    if (contaNova && !conv?.user_id) {
+      // A conta já existe neste ponto: falhar a ligação não pode virar "tive um problema" + fila (o `sb` lança).
+      try {
+        const [lead] = (await sb(`homio_leads?email=eq.${encodeURIComponent(conta.email)}&campanha=eq.${encodeURIComponent(campanha)}&select=user_id&limit=1`)) || [];
+        if (lead?.user_id) await sb(`wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ user_id: lead.user_id }) });
+      } catch (e) { console.error('[wa-conta] conta criada, mas a conversa não foi ligada a ela:', e?.message || e); }
+    }
 
+    if (semDataPalestra) {
+      // 13/12: sem palestra futura não há inscrição a fazer nem aviso automático a prometer.
+      const contaTxt = jaTinha
+        ? `Como o e-mail ${conta.email} já tem conta no BidPro, é só entrar por lá quando quiser.`
+        : `Enquanto isso, criei a sua conta gratuita no BidPro: mandei um e-mail para ${conta.email} com o link para você definir a senha.`;
+      return { situacao: jaTinha ? 'palestra_sem_data_ja_tinha_conta' : 'palestra_sem_data_conta_criada',
+        texto: `Ainda não temos data marcada para a próxima palestra, então não consegui fazer a inscrição agora. ${contaTxt} Quando quiser saber se já saiu a data, é só me perguntar aqui.` };
+    }
     if (conta.palestra) {
-      const conta2 = j.situacao === 'ja_tinha_conta'
+      const conta2 = jaTinha
         ? `Como você já tem conta no BidPro com o e-mail ${conta.email}, é só entrar por lá quando quiser.`
         : `Também criei a sua conta gratuita no BidPro: mandei um e-mail para ${conta.email} com o link para você definir a senha. Vale ativar antes da palestra, para acompanhar com a plataforma aberta.`;
-      return { situacao: j.situacao === 'ja_tinha_conta' ? 'palestra_ja_tinha_conta' : 'palestra_inscrita',
-        texto: ev
-          ? `Pronto, sua vaga na palestra "${ev.titulo || 'Como ficar pronto para arrematar em 7 dias'}" está garantida: ${ev.curto}. ${conta2} Qualquer dúvida até lá, é só me chamar aqui.`
-          : `Pronto, anotei sua inscrição. Assim que a data da próxima palestra sair, você recebe o aviso por e-mail. ${conta2}` };
+      return { situacao: jaTinha ? 'palestra_ja_tinha_conta' : 'palestra_inscrita',
+        texto: `Pronto, sua vaga na palestra "${ev.titulo || 'Como ficar pronto para arrematar em 7 dias'}" está garantida: ${ev.curto}. ${conta2} Qualquer dúvida até lá, é só me chamar aqui.` };
     }
-    if (j.situacao === 'ja_tinha_conta') {
+    if (jaTinha) {
       return { situacao: 'ja_tinha_conta', texto: `Vi aqui que o e-mail ${conta.email} já tem conta no BidPro. É só entrar em ${BASE}/login com ele. Se não lembrar a senha, use "Esqueci minha senha" na tela de entrada.` };
     }
     return { situacao: 'conta_criada', texto: `Pronto! Criei a sua conta gratuita no BidPro. Mandei um e-mail para ${conta.email} com o link para você definir a sua senha e entrar. Se não aparecer em alguns minutos, olhe a caixa de spam.` };

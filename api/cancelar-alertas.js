@@ -52,13 +52,25 @@ export default async function handler(req, res) {
   }
   if (!SUPABASE_URL || !SERVICE_KEY) { res.status(500).send(page('Erro', 'Não foi possível processar agora. Tente novamente mais tarde.')); return; }
 
+  // 13/12 (bug bounty): o resultado do upsert era descartado e o `catch` vazio engolia a falha — a página dizia
+  // "Descadastro concluído" com o banco sem o opt-out, e a pessoa seguia recebendo (forma nº 3: mutação sem prova).
+  // Agora só confirma o que GRAVOU (`return=representation` com a linha de volta e `ativo=false`).
+  let gravou = false;
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/alertas_email?on_conflict=user_id`, {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/alertas_email?on_conflict=user_id`, {
       method: 'POST',
-      headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+      headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=representation' },
       body: JSON.stringify({ user_id: userId, ativo: false }),
+      signal: AbortSignal.timeout(10000),
     });
-  } catch { /* melhor confirmar do que travar o usuário */ }
+    const linhas = r.ok ? await r.json().catch(() => []) : [];
+    gravou = Array.isArray(linhas) && linhas.some((l) => l?.ativo === false);
+    if (!gravou) console.error('[cancelar-alertas] opt-out NÃO gravado', userId, r.status, r.ok ? 'sem linha de volta' : (await r.text().catch(() => '')).slice(0, 200));
+  } catch (e) { console.error('[cancelar-alertas] opt-out NÃO gravado (rede)', userId, e?.message || e); }
+  if (!gravou) {
+    res.status(500).send(page('Não foi possível concluir', 'Não conseguimos registrar o seu descadastro agora. Tente o mesmo link novamente em alguns minutos, ou desative em Perfil → Alertas na plataforma.'));
+    return;
+  }
 
   res.status(200).send(page('Descadastro concluído', 'Você não receberá mais os e-mails semanais de oportunidades. Se mudar de ideia, é só reativar dentro da plataforma (Perfil → Alertas).'));
 }

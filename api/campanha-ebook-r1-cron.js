@@ -210,7 +210,25 @@ async function handler(req) {
   const todos = await todosRes.json().catch(() => []);
   const jaTemRes = await sb(`compras_produtos?select=user_id&produto_tipo=eq.${EBOOK_TIPO}&produto_id=eq.${EBOOK_ID}&status=eq.ativo`);
   const jaTem = new Set(jaTemRes.ok ? (await jaTemRes.json()).map((c) => c.user_id) : []);
-  const elegiveis = (Array.isArray(todos) ? todos : []).filter((p) => !jaTem.has(p.id));
+  // OPT-OUT (13/12, bug bounty): quem clicou "Não quero mais receber" (api/cancelar-alertas → alertas_email.ativo=false)
+  // recebia esta campanha mesmo assim — o rodapé dela traz o MESMO link. O `enviarEmail` não cobre isso (a supressão
+  // é de bounce/reclamação; o limite semanal só conta envios). Mesmo critério de `ativacao_nudge_candidatos`
+  // (ativacao_nudge.sql). Leitura em fatias de 100 ids (URL curta, abaixo do corte de 1.000 linhas do PostgREST) e
+  // OBRIGATÓRIA: falhou → não envia nada nesta rodada (lista vazia aqui viraria "ninguém saiu").
+  const candidatos = (Array.isArray(todos) ? todos : []).filter((p) => !jaTem.has(p.id));
+  const sairam = new Set();
+  for (let i = 0; i < candidatos.length; i += 100) {
+    const fatia = candidatos.slice(i, i + 100).map((p) => p.id);
+    const rOpt = await sb(`alertas_email?user_id=in.(${fatia.join(',')})&ativo=eq.false&select=user_id`);
+    if (!rOpt.ok) {
+      const detalhe = (await rOpt.text().catch(() => '')).slice(0, 200);
+      console.error('[campanha-ebook-r1] opt-out ilegível — nada enviado', rOpt.status, detalhe);
+      return new Response(JSON.stringify({ error: 'leitura do opt-out falhou', status: rOpt.status, detalhe }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    }
+    for (const o of await rOpt.json()) sairam.add(o.user_id);
+  }
+  resumo.optout = sairam.size;
+  const elegiveis = candidatos.filter((p) => !sairam.has(p.id));
   resumo.elegiveis = elegiveis.length;
   const lista = limite > 0 ? elegiveis.slice(0, limite) : elegiveis;
 

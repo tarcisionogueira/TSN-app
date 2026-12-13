@@ -652,6 +652,7 @@ async function handler(req) {
   };
 
   let enviados = 0;
+  let gravacoesFalhas = 0; // 13/12: cadência/dedup que não gravaram depois de um e-mail que saiu (ver o laço)
   let veiculosEnviados = 0; // veículos no fim do e-mail (23/10)
   let iaUsadas = 0, iaFalhas = 0; // curadoria por IA (./_curadoria.js) — vai na resposta do cron
   let CURADORIA_IA = CURADORIA_IA_ENV;
@@ -1124,12 +1125,20 @@ async function handler(req) {
         // derruba o envio (o e-mail já saiu).
         const resendId = await emailRes.json().then((d) => d?.id || null).catch(() => null);
         // O alerta imediato NÃO mexe no relógio da cadência — a semanal da segunda segue igual.
-        if (modo !== 'imediato') await fetch(`${URL_}/rest/v1/alertas_email?on_conflict=user_id`, {
-          method: 'POST',
-          headers: { ...hdr, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: JSON.stringify({ user_id: perfil.id, ultimo_envio: new Date().toISOString(), total_enviados: (a?.total_enviados || 0) + 1 }),
-          signal: AbortSignal.timeout(15000),
-        });
+        // 13/12 (bug bounty): resultado conferido. Era descartado — um 4xx/5xx deixava `ultimo_envio` velho e o
+        // próximo cron reenviava fora da cadência; e um timeout LANÇAVA para o catch do usuário, pulando o dedup e a
+        // contagem de um e-mail que JÁ SAIU. Agora a falha é registrada (log) e o fluxo segue: o envio conta.
+        if (modo !== 'imediato') {
+          try {
+            const rCad = await fetch(`${URL_}/rest/v1/alertas_email?on_conflict=user_id`, {
+              method: 'POST',
+              headers: { ...hdr, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+              body: JSON.stringify({ user_id: perfil.id, ultimo_envio: new Date().toISOString(), total_enviados: (a?.total_enviados || 0) + 1 }),
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!rCad.ok) { gravacoesFalhas++; console.error('[alertas] CADÊNCIA NÃO GRAVADA (pode reenviar fora do ritmo)', perfil.id, rCad.status, (await rCad.text().catch(() => '')).slice(0, 200)); }
+          } catch (e) { gravacoesFalhas++; console.error('[alertas] CADÊNCIA NÃO GRAVADA (rede)', perfil.id, e?.message || e); }
+        }
         // Histórico do e-mail (Cliente 360). Best-effort — não bloqueia o loop.
         try {
           await fetch(`${URL_}/rest/v1/emails_log`, {
@@ -1141,8 +1150,10 @@ async function handler(req) {
         } catch { /* histórico é best-effort */ }
         // Registra os imóveis enviados (dedup dos próximos envios; ignora repetidos).
         if (!testeEmail) {
+          // 13/12 (bug bounty): o dedup era "best-effort" com resultado descartado e catch mudo — falhou, os mesmos
+          // imóveis voltavam no próximo e-mail sem rastro. Continua sem derrubar o envio (que já saiu), mas grita.
           try {
-            await fetch(`${URL_}/rest/v1/alertas_enviados`, {
+            const rDed = await fetch(`${URL_}/rest/v1/alertas_enviados`, {
               method: 'POST',
               headers: { ...hdr, 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' },
               // `valor_ref_enviado` (24/09): o valor que a rede de segurança checou contra o teto — o
@@ -1150,7 +1161,8 @@ async function handler(req) {
               body: JSON.stringify(selec.map(({ im, pontos }) => ({ user_id: perfil.id, imovel_id: im.id, valor_ref_enviado: Number(im.valor_minimo_ref ?? im.valor_minimo) || null, curadoria, pontos: pontos ?? null }))),
               signal: AbortSignal.timeout(15000),
             });
-          } catch { /* dedup é best-effort */ }
+            if (!rDed.ok) { gravacoesFalhas++; console.error('[alertas] DEDUP NÃO GRAVADO (os mesmos imóveis podem voltar)', perfil.id, rDed.status, (await rDed.text().catch(() => '')).slice(0, 200)); }
+          } catch (e) { gravacoesFalhas++; console.error('[alertas] DEDUP NÃO GRAVADO (rede)', perfil.id, e?.message || e); }
           // Veículos enviados: dedup E a base do aprendizado (envio sem clique reduz os próximos).
           if (veicSelec.length) {
             try {
@@ -1195,11 +1207,11 @@ async function handler(req) {
       headers: { ...hdr, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({
         chave: 'enviar_alertas_cron',
-        assinatura: JSON.stringify({ enviados, suprimidos, adiados_por_teto: adiadosPorTeto, lote: perfis.length, cortado_por_tempo: cortadoPorTempo, cortado_por_orcamento_email: cortadoPorOrcamentoEmail, cursor_proximo: cortadoPorTempo ? ultimoProcessado : (loteCheio ? ultimoIdLote : null) }),
+        assinatura: JSON.stringify({ enviados, gravacoes_falhas: gravacoesFalhas, suprimidos, adiados_por_teto: adiadosPorTeto, lote: perfis.length, cortado_por_tempo: cortadoPorTempo, cortado_por_orcamento_email: cortadoPorOrcamentoEmail, cursor_proximo: cortadoPorTempo ? ultimoProcessado : (loteCheio ? ultimoIdLote : null) }),
         atualizado_em: new Date().toISOString(),
       }),
       signal: AbortSignal.timeout(8000),
     });
   } catch { /* rastro é best-effort — nunca derruba o envio */ }
-  return new Response(JSON.stringify({ ok: true, enviados, suprimidos, veiculos_enviados: veiculosEnviados, curadoria_ia: { ligada: CURADORIA_IA, usadas: iaUsadas, falhas: iaFalhas }, cadencia: { cfg: cadCfgOrigem, por_segmento: porSegmento, imediatos, adiados_por_teto: adiadosPorTeto, restante_hoje: restanteHoje }, lote: perfis.length, cortado_por_tempo: cortadoPorTempo, cortado_por_orcamento_email: cortadoPorOrcamentoEmail, cursor_proximo: cortadoPorTempo ? ultimoProcessado : (loteCheio ? ultimoIdLote : null) }), { headers: { 'Content-Type': 'application/json' } });
+  return new Response(JSON.stringify({ ok: true, enviados, gravacoes_falhas: gravacoesFalhas, suprimidos, veiculos_enviados: veiculosEnviados, curadoria_ia: { ligada: CURADORIA_IA, usadas: iaUsadas, falhas: iaFalhas }, cadencia: { cfg: cadCfgOrigem, por_segmento: porSegmento, imediatos, adiados_por_teto: adiadosPorTeto, restante_hoje: restanteHoje }, lote: perfis.length, cortado_por_tempo: cortadoPorTempo, cortado_por_orcamento_email: cortadoPorOrcamentoEmail, cursor_proximo: cortadoPorTempo ? ultimoProcessado : (loteCheio ? ultimoIdLote : null) }), { headers: { 'Content-Type': 'application/json' } });
 }
