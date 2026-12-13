@@ -1,4 +1,5 @@
 import { iniciarCheckoutMeta } from './_meta-produto.js';
+import { prepararCheckoutRapido, registrarAceiteRapido } from './_checkout-rapido.js';
 import { checkRateLimit, getIP, rateLimitedRes } from './_rate-limit.js';
 import { auditLog } from './_audit.js';
 import { alertarErro } from './_error-alert.js';
@@ -180,10 +181,37 @@ export default async function handler(req, res) {
   if (!rl.ok) return rateLimitedRes(res, rl.resetAt);
 
   // Ações do usuário exigem autenticação
-  const { action, ...body } = req.body;
+  let { action, ...body } = req.body || {};
   const userActions = ['criar_assinatura', 'gerenciar_assinatura', 'criar_cobranca_avulsa', 'cancelar_assinatura', 'sync_customer', 'parceiro_carteira'];
   let authUser = null;
-  if (userActions.includes(action)) {
+
+  // CHECKOUT RÁPIDO (13/12, dono): link de campanha, sem senha e sem código por e-mail. Prepara a conta
+  // (nova com senha aleatória, ou a existente) e segue pelo MESMO ramo `criar_cobranca_avulsa` abaixo —
+  // preço, split, oferta e rastreamento são os de sempre. Ver api/_checkout-rapido.js.
+  let checkoutRapido = null;
+  if (action === 'checkout_rapido') {
+    if (!['ebook', 'curso'].includes(body.produto_tipo) || !body.produto_id) return res.status(400).json({ error: 'Produto inválido' });
+    const prep = await prepararCheckoutRapido({ body, ip });
+    if (prep.erro) return res.status(prep.status || 400).json({ error: prep.erro });
+    checkoutRapido = prep;
+    authUser = { id: prep.userId, email: prep.email };
+    body.nome = prep.nome; body.email = prep.email;
+    action = 'criar_cobranca_avulsa';
+    await registrarAceiteRapido({ userId: prep.userId, email: prep.email, produtoRef: `${body.produto_tipo}_${body.produto_id}`, valor: body.valor_exibido, termosVersao: body.termos_versao, ip, userAgent: req.headers['user-agent'] });
+  }
+  // Status do pagamento para quem pagou sem conta logada: o id da compra é a credencial (UUID imprevisível).
+  if (action === 'checkout_rapido_status') {
+    const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+    const SVC = process.env.SUPABASE_SERVICE_KEY;
+    const cid = String(body.compra_id || '');
+    if (!/^[0-9a-f-]{36}$/i.test(cid)) return res.status(400).json({ error: 'compra_invalida' });
+    const r = await fetch(`${SB}/rest/v1/compras_produtos?id=eq.${cid}&select=status`, { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` } });
+    if (!r.ok) return res.status(503).json({ error: 'leitura_falhou' });
+    const [c] = await r.json();
+    return res.status(200).json({ pago: c?.status === 'ativo' });
+  }
+
+  if (userActions.includes(action) && !checkoutRapido) {
     authUser = await getAuthUserNode(req);
     if (!authUser?.id) return res.status(401).json({ error: 'Não autorizado' });
     const emailBody = body.email;

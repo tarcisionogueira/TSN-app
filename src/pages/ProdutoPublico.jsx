@@ -17,6 +17,7 @@ import { VITRINE } from '../utils/vitrineCurso';
 import DadosNotaFiscal from '../components/DadosNotaFiscal';
 import { trackProdutoVisualizado, trackCheckoutIniciado, trackPlanContratado } from '../utils/gtag';
 import { atribuicaoParaCompra } from '../utils/marketing';
+import CheckoutRapido from '../components/CheckoutRapido';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
 
 export default function ProdutoPublico({ tipo }) {
@@ -59,6 +60,16 @@ export default function ProdutoPublico({ tipo }) {
     } catch { return canalUrl; } // armazenamento bloqueado: vale só o da URL
   })();
   const extraOferta = [...(oferta ? [{ oferta_campanha: oferta }] : []), ...(canal ? [{ canal }] : [])];
+  // CHECKOUT RÁPIDO (13/12, dono): quem chega pelo link de campanha (`?oferta=`) já passou pela página de
+  // vendas — vê só a tela de pagamento. A marca na sessão atravessa o login ("Já tenho conta"); o link sem
+  // oferta (preço cheio) segue com a página completa.
+  const chaveRapido = `bp_rapido_${tipo}_${id}`;
+  const [modoRapido, setModoRapido] = useState(() => {
+    try {
+      if (ofertaUrl) { sessionStorage.setItem(chaveRapido, '1'); return true; }
+      return sessionStorage.getItem(chaveRapido) === '1';
+    } catch { return !!ofertaUrl; }
+  });
   const refDaCompra = () => (canal ? '' : (ref || lerRef()));
   const { user, role, effectiveUserId, nome: nomePerfil } = useAuth();
   const [produto, setProduto] = useState(null);
@@ -747,6 +758,19 @@ export default function ProdutoPublico({ tipo }) {
           </button>
         </div>
       </div>
+    );
+  }
+
+  if (modoRapido && isPago && !temAcesso && !produto.requer_cartao_bonus) {
+    return (
+      <CheckoutRapido tipo={tipo} id={id} produto={produto} preco={precoBase} precoCheio={Number(vigente?.preco_cheio) || precoCheio}
+        parcelas={parcelasCartao} totalCartao={totalCartao} restante={restante} user={user} nomePerfil={nomePerfil}
+        extras={extraOferta} refCod={refDaCompra()}
+        termoTexto={termoDoProduto(`${tipo}_${id}`, { nome: produto?.titulo, valorLabel: `R$ ${brl(precoBase)}`, bonus: bonusTermo }).texto}
+        termoVersao={versaoTermoProduto(`${tipo}_${id}`)}
+        onPago={() => setComprouAvulso(true)}
+        onEntrar={() => nav(`/login?produto=${tipo}:${id}${ref ? `&ref=${ref}` : ''}`)}
+        onVerPagina={() => { try { sessionStorage.removeItem(chaveRapido); } catch { /* sessão indisponível */ } setModoRapido(false); window.scrollTo(0, 0); }} />
     );
   }
 

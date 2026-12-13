@@ -41,7 +41,9 @@ export default function RedefinirSenha() {
       try {
         const { data } = await supabase.from('perfis').select('senha_pendente').eq('id', sessao.user.id).single(); // padrao-ok: data nulo (erro OU senha_pendente=false) cai no mesmo desfecho correto — mostrar o formulário normal; nunca pior que o comportamento antigo
         if (cancelado) return;
-        if (data?.senha_pendente) { nav('/buscar', { replace: true }); return; }
+        // Compra pelo checkout rápido (13/12): o e-mail de acesso traz `destino` = a área do curso/ebook comprado.
+        const destino = new URLSearchParams(loc.search).get('destino') || '';
+        if (data?.senha_pendente) { nav(/^\/membros\/(curso|ebook)\/[0-9a-f-]{36}$/i.test(destino) ? destino : '/buscar', { replace: true }); return; }
       } catch { /* padrao-ok: leitura lançou — cai no formulário normal, nunca pior que antes */ }
       if (!cancelado) setSessaoValida(true);
     }
