@@ -752,7 +752,9 @@ export default function ProdutoPublico({ tipo }) {
       <div style={{ maxWidth: ehCurso ? 1080 : 1040, margin: '0 auto', padding: '32px 20px 60px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 360px', gap: 36, alignItems: 'start', boxSizing: 'border-box' }} className="produto-grid">
 
         {/* Coluna esquerda, apresentação (estilo Amazon: capa inteira, título, autor, "sobre") */}
-        {ehCurso ? <ConteudoVendaCurso produto={produto} aulas={aulas} /> : (
+        {ehCurso ? <ConteudoVendaCurso produto={produto} aulas={aulas} temAcesso={temAcesso} onComprar={irComprar}
+          precoTexto={isPago ? `R$ ${brl(precoBase)}` : null}
+          parcelaTexto={isPago && parcelasCartao > 0 ? `ou ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : null} /> : (
         <div>
           {/* Capa em card branco, INTEIRA (objectFit contain) — antes cortava o topo da imagem.
               Sombra com tinta navy da marca em vez de preto genérico. */}

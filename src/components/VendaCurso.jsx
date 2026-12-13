@@ -4,7 +4,7 @@
 // o que está incluído, o conteúdo (sem vídeo), para quem é, perguntas. Quem já comprou é mandado para a
 // área do aluno (/membros/curso/:id), que é a tela de assistir.
 import React, { useState } from 'react';
-import { CheckCircle2, Lock, PlayCircle, ChevronDown } from 'lucide-react';
+import { CheckCircle2, Lock, PlayCircle, ChevronDown, XCircle, ShieldCheck, TrendingUp, Wrench, Scale, Search } from 'lucide-react';
 import { VITRINE as V, conteudoVenda, bannerDoCurso } from '../utils/vitrineCurso';
 
 const vidro = {
@@ -78,7 +78,12 @@ export function HeroVendaCurso({ produto, precoTexto, parcelaTexto, temAcesso, o
   );
 }
 
-export function ConteudoVendaCurso({ produto, aulas }) {
+const ICONE_PILAR = [TrendingUp, Wrench, Scale];
+
+// Seções da LP (13/12, dono: "a página do curso deve se apresentar como uma LP vendendo o curso"). Todas são
+// opcionais e só aparecem quando o texto do curso (utils/vitrineCurso.js) as traz. Preço: SÓ o que o servidor
+// cobra (precoTexto) — a condição especial da palestra é da abordagem comercial, nunca anunciada aqui.
+export function ConteudoVendaCurso({ produto, aulas, precoTexto, parcelaTexto, temAcesso, onComprar }) {
   const c = conteudoVenda(produto);
   const [aberta, setAberta] = useState(0);
   const modulos = aulas.reduce((acc, a) => {
@@ -97,6 +102,64 @@ export function ConteudoVendaCurso({ produto, aulas }) {
         </section>
       )}
 
+      {c?.virada && (
+        <section style={{ ...vidro, padding: '22px 24px', borderLeft: `3px solid ${V.dourado}` }}>
+          <Titulo>{c.virada.titulo}</Titulo>
+          <p style={{ margin: '0 0 12px', fontSize: 15, lineHeight: 1.75 }}>{c.virada.texto}</p>
+          {c.virada.itens.map((t) => (
+            <div key={t} style={{ display: 'flex', gap: 10, fontSize: 14.5, lineHeight: 1.6, marginBottom: 6 }}>
+              <Search size={16} color={V.dourado} style={{ flexShrink: 0, marginTop: 3 }} /><span>{t}</span>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {c?.pilares?.length > 0 && (
+        <section>
+          <Titulo>Os três pilares de uma boa arrematação</Titulo>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
+            {c.pilares.map((pl, i) => {
+              const Ic = ICONE_PILAR[i] || CheckCircle2;
+              return (
+                <div key={pl.t} style={{ ...vidro, padding: '18px 18px' }}>
+                  <Ic size={22} color={V.dourado} />
+                  <div style={{ fontSize: 15.5, fontWeight: 800, color: '#fff', margin: '10px 0 6px' }}>{pl.t}</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.6, color: V.textoSuave }}>{pl.d}</div>
+                </div>
+              );
+            })}
+          </div>
+          <p style={{ margin: '12px 2px 0', fontSize: 13.5, color: V.textoSuave, lineHeight: 1.6 }}>
+            No BidPro, a inteligência artificial faz o levantamento pesado dos três. Você aprende a ler o resultado e a decidir.
+          </p>
+        </section>
+      )}
+
+      {c?.jornada && (
+        <section style={{ ...vidro, padding: '22px 24px' }}>
+          <Titulo>Como funciona</Titulo>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 18 }}>
+            {[c.jornada.fase1, c.jornada.fase2].map((f, i) => (
+              <div key={f.t} style={{ borderRadius: 14, padding: '16px 16px', background: i === 0 ? 'rgba(233,185,73,0.10)' : 'rgba(10,58,140,0.35)', border: `1px solid ${V.vidroBorda}` }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: V.dourado, textTransform: 'uppercase', letterSpacing: 1.2 }}>{i === 0 ? 'Primeiro' : 'Depois'}</div>
+                <div style={{ fontSize: 17, fontWeight: 900, color: '#fff', margin: '4px 0 6px' }}>{f.t}</div>
+                <div style={{ fontSize: 13.5, lineHeight: 1.6, color: V.textoSuave }}>{f.d}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 14, fontWeight: 800, color: '#fff', marginBottom: 10 }}>Nos 7 dias você aprende a:</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '8px 18px' }}>
+            {c.jornada.aprende.map((t, i) => (
+              <div key={t} style={{ display: 'flex', gap: 10, fontSize: 14, lineHeight: 1.55 }}>
+                <span style={{ flexShrink: 0, width: 22, height: 22, borderRadius: 11, background: V.dourado, color: '#111', fontSize: 12, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{i + 1}</span>
+                <span>{t}</span>
+              </div>
+            ))}
+          </div>
+          {c.jornada.dica && <p style={{ margin: '16px 0 0', fontSize: 13.5, lineHeight: 1.65, color: V.textoSuave, fontStyle: 'italic' }}>{c.jornada.dica}</p>}
+        </section>
+      )}
+
       {c?.incluso?.length > 0 && (
         <section>
           <Titulo>O que você recebe</Titulo>
@@ -106,6 +169,19 @@ export function ConteudoVendaCurso({ produto, aulas }) {
                 <CheckCircle2 size={20} color={V.dourado} />
                 <div style={{ fontSize: 15, fontWeight: 800, color: '#fff', margin: '10px 0 6px' }}>{i.t}</div>
                 <div style={{ fontSize: 13, lineHeight: 1.6, color: V.textoSuave }}>{i.d}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {c?.ferramenta?.length > 0 && (
+        <section style={{ ...vidro, padding: '22px 24px' }}>
+          <Titulo>O que o Investidor Pro libera para você</Titulo>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px 18px' }}>
+            {c.ferramenta.map((t) => (
+              <div key={t} style={{ display: 'flex', gap: 10, fontSize: 14, lineHeight: 1.55 }}>
+                <CheckCircle2 size={17} color={V.dourado} style={{ flexShrink: 0, marginTop: 2 }} /><span>{t}</span>
               </div>
             ))}
           </div>
@@ -153,6 +229,58 @@ export function ConteudoVendaCurso({ produto, aulas }) {
         </section>
       )}
 
+      {c?.naoE?.length > 0 && (
+        <section style={{ ...vidro, padding: '22px 24px' }}>
+          <Titulo>Para quem não é</Titulo>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {c.naoE.map((t) => (
+              <div key={t} style={{ display: 'flex', gap: 10, fontSize: 14.5, lineHeight: 1.6 }}>
+                <XCircle size={18} color="#f87171" style={{ flexShrink: 0, marginTop: 2 }} /><span>{t}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {(c?.numeros?.length > 0 || c?.bio || c?.caso) && (
+        <section style={{ ...vidro, padding: '22px 24px' }}>
+          <Titulo>Quem vai te ensinar{c?.instrutor ? `: ${c.instrutor}` : ''}</Titulo>
+          {c?.numeros?.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, marginBottom: 16 }}>
+              {c.numeros.map((x) => (
+                <div key={x.d} style={{ borderRadius: 12, padding: '14px 12px', background: 'rgba(255,255,255,0.04)', border: `1px solid ${V.vidroBorda}`, textAlign: 'center' }}>
+                  <div style={{ fontSize: 22, fontWeight: 900, color: V.dourado }}>{x.n}</div>
+                  <div style={{ fontSize: 12, color: V.textoSuave, lineHeight: 1.4, marginTop: 4 }}>{x.d}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {c?.bio && <p style={{ margin: '0 0 16px', fontSize: 14.5, lineHeight: 1.75 }}>{c.bio}</p>}
+          {c?.caso && (
+            <div style={{ borderRadius: 14, border: `1px solid ${V.vidroBorda}`, padding: '16px 18px', background: 'rgba(6,15,34,0.5)' }}>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#fff', marginBottom: 6 }}>{c.caso.titulo}</div>
+              <p style={{ margin: '0 0 12px', fontSize: 13.5, lineHeight: 1.65, color: V.textoSuave }}>{c.caso.texto}</p>
+              {c.caso.linhas.map(([k, v], i) => (
+                <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', borderTop: `1px solid ${V.vidroBorda}`, fontSize: 14, fontWeight: i === c.caso.linhas.length - 1 ? 900 : 600, color: i === c.caso.linhas.length - 1 ? V.dourado : V.texto }}>
+                  <span>{k}</span><span>{v}</span>
+                </div>
+              ))}
+              {c.caso.nota && <div style={{ fontSize: 12, color: V.textoSuave, marginTop: 10, lineHeight: 1.55 }}>{c.caso.nota}</div>}
+            </div>
+          )}
+        </section>
+      )}
+
+      {c?.garantia && (
+        <section style={{ ...vidro, padding: '18px 22px', display: 'flex', gap: 14, alignItems: 'center' }}>
+          <ShieldCheck size={34} color={V.dourado} style={{ flexShrink: 0 }} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 15.5, fontWeight: 800, color: '#fff', marginBottom: 3 }}>Garantia de 7 dias</div>
+            <div style={{ fontSize: 13.5, lineHeight: 1.6, color: V.textoSuave }}>{c.garantia}</div>
+          </div>
+        </section>
+      )}
+
       {c?.faq?.length > 0 && (
         <section style={{ ...vidro, padding: '22px 24px' }}>
           <Titulo>Perguntas frequentes</Titulo>
@@ -162,6 +290,20 @@ export function ConteudoVendaCurso({ produto, aulas }) {
               <div style={{ fontSize: 13.5, lineHeight: 1.65, color: V.textoSuave }}>{f.r}</div>
             </div>
           ))}
+        </section>
+      )}
+
+      {c && !temAcesso && precoTexto && onComprar && (
+        <section style={{ borderRadius: 18, padding: '26px 24px', textAlign: 'center', background: `linear-gradient(120deg, ${V.fundo2} 0%, ${V.azulVideo} 100%)`, border: `1px solid ${V.vidroBorda}` }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: V.dourado, textTransform: 'uppercase', letterSpacing: 1.4, marginBottom: 6 }}>Pronto para começar?</div>
+          <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginBottom: 4 }}>{produto.titulo} + 90 dias de Investidor Pro</div>
+          <div style={{ fontSize: 30, fontWeight: 900, color: '#fff', marginTop: 10 }}>{precoTexto}</div>
+          {parcelaTexto && <div style={{ fontSize: 13, color: V.textoSuave, marginTop: 2 }}>{parcelaTexto}</div>}
+          <button className="bp-btn-hover" onClick={onComprar}
+            style={{ marginTop: 16, padding: '15px 28px', background: V.dourado, color: '#111', border: 'none', borderRadius: 12, fontWeight: 900, fontSize: 16, cursor: 'pointer' }}>
+            Quero ficar pronto para arrematar →
+          </button>
+          {c?.garantia && <div style={{ fontSize: 12, color: V.textoSuave, marginTop: 10 }}>Garantia de 7 dias · Acesso liberado com o pagamento confirmado</div>}
         </section>
       )}
     </div>

@@ -22,26 +22,101 @@ const CONTEUDO = {
   ppa7d: {
     banner: '/capa-curso-ppa7d.jpg',
     selo: 'Treinamento + Sistema',
-    chamada: 'Leilão de imóveis com a IA do BidPro',
+    chamada: 'Do zero ao primeiro lance planejado, com a IA do BidPro',
     instrutor: 'Tarcísio Nogueira',
-    sobre: 'Um treinamento direto ao ponto para você sair da teoria e chegar ao primeiro lance com método: '
-      + 'entender onde está o lucro (e onde ele some), montar o seu funil de oportunidades e avaliar cada imóvel '
-      + 'com a ajuda da inteligência artificial do BidPro. Junto com as aulas, você recebe 90 dias do BidPro '
-      + 'Investidor Pro para aplicar o que aprendeu em leilões reais.',
+    // Texto da página de venda (13/12, dono: "a página do curso deve se apresentar como uma LP"). Fonte: o roteiro
+    // da palestra (doc "Copy Aula COMO FICAR PRONTO PARA ARREMATAR EM 7 DIAS") e o acervo real (40 mil+ imóveis,
+    // 3.600 cidades em 13/12). SÓ a condição normal: o preço especial é da abordagem comercial (palestra/link com
+    // ?oferta=), nunca desta página.
+    sobre: 'Muita gente acha que, para começar em leilão de imóveis, precisa passar meses estudando Direito, '
+      + 'engenharia e cada detalhe de matrícula. Não precisa. Você precisa entender o processo, saber quais '
+      + 'informações importam e usar as ferramentas certas para encontrá-las rápido.\n\n'
+      + 'O Pronto para Arrematar em 7 Dias é um treinamento online, prático e direto ao ponto: em sete dias você aprende '
+      + 'a garimpar, analisar, planejar e definir o seu lance máximo, sempre com imóveis reais. E, para colocar em prática, '
+      + 'recebe 90 dias do BidPro Investidor Pro, com a inteligência artificial fazendo o trabalho pesado das análises.',
+    virada: {
+      titulo: 'Desconto não é lucro',
+      texto: 'Tem gente que arremata com 50% de desconto e sai no prejuízo. O resultado de um leilão não se decide no '
+        + 'dia do lance: ele é construído antes, na escolha do imóvel, na leitura dos riscos e no planejamento dos custos. '
+        + 'Arrematar é a parte simples. O que exige preparo é saber:',
+      itens: [
+        'qual imóvel escolher (e quais descartar sem dó);',
+        'quanto ele realmente vale no mercado, e não na avaliação do edital;',
+        'quais riscos existem na documentação, no processo e na ocupação;',
+        'até quanto você pode pagar sem transformar o desconto em prejuízo.',
+      ],
+    },
+    numeros: [
+      { n: '9 anos', d: 'investindo em leilões, desde 2018' },
+      { n: '300+', d: 'operações imobiliárias originadas em leilão' },
+      { n: 'R$ 75 mi', d: 'movimentados nessas operações' },
+      { n: 'R$ 64 mil', d: 'por mês de renda com imóveis vindos de leilão' },
+    ],
+    bio: 'Engenheiro civil, Tarcísio começou a arrematar em fevereiro de 2018. Hoje vende a maior parte dos residenciais '
+      + 'que arremata e mantém comerciais para renda, como um galpão comprado por R$ 80 mil que virou seis pontos '
+      + 'alugados. Também assessora investidores e criou o BidPro para acelerar o trabalho que, por anos, ele fez à mão.',
+    caso: {
+      titulo: 'A primeira arrematação do Tarcísio',
+      texto: 'Uma casa com a obra inacabada que quase ninguém olhou. Ele enxergou que a estrutura mais cara já estava pronta, '
+        + 'estimou quanto faltava para terminar e fez a conta antes de dar o lance.',
+      linhas: [
+        ['Arrematação', 'R$ 16.800'],
+        ['Conclusão da obra e documentação', 'R$ 26.400'],
+        ['Investimento total', 'R$ 43.200'],
+        ['Venda', 'R$ 170.000'],
+        ['Resultado', 'R$ 126.800'],
+      ],
+      nota: 'Um desconto fora do comum, mostrado aqui pelo método, não como promessa: o que fez o negócio foi a análise, não o preço.',
+    },
+    pilares: [
+      { t: 'Mercadológico', d: 'Quanto o imóvel realmente vale, com que liquidez ele vende ou aluga e qual margem sobra.' },
+      { t: 'Técnico', d: 'As condições do imóvel, a reforma necessária e quanto ela custa, antes de você se comprometer.' },
+      { t: 'Jurídico', d: 'Edital, matrícula, processo, dívidas e ocupação: o que trava a operação e o que é só trabalho.' },
+    ],
+    jornada: {
+      fase1: { t: '7 dias de preparação', d: 'Uma aula por dia, em sequência, cada uma fechando uma parte do seu Dossiê de Arrematação.' },
+      fase2: { t: '90 dias de prática', d: 'Com o Investidor Pro liberado, você garimpa, analisa, simula lances e acompanha leilões reais até a primeira arrematação.' },
+      aprende: [
+        'Encontrar oportunidades de acordo com o seu perfil e o seu capital',
+        'Usar os filtros e o garimpo do BidPro para montar o seu funil',
+        'Fazer as análises mercadológica, técnica e jurídica preliminares',
+        'Ler e interpretar os relatórios gerados pela inteligência artificial',
+        'Selecionar as melhores oportunidades e descartar as armadilhas',
+        'Fazer o planejamento financeiro e calcular o seu lance máximo',
+        'Se preparar para participar do leilão com segurança',
+      ],
+      dica: 'Você pode planejar um imóvel, definir o seu teto e acompanhar o leilão sem dar lance, só para comparar. É experiência real antes de colocar o seu dinheiro.',
+    },
     incluso: [
       { t: 'Treinamento em vídeo', d: 'Aulas curtas, organizadas por dia, para assistir no computador ou no celular.' },
-      { t: '90 dias de BidPro Investidor Pro', d: 'Busca de leilões, relatórios de mercado e análise documental com IA, liberados junto com o curso.' },
+      { t: '90 dias de BidPro Investidor Pro', d: 'O plano de R$ 89,90/mês liberado por três meses junto com o curso (R$ 269,70 em assinatura).' },
       { t: 'Dossiê de Arrematação', d: 'A cada aula você preenche uma parte do seu plano. No fim, tem o seu dossiê pronto para usar.' },
+    ],
+    ferramenta: [
+      'Mais de 40 mil imóveis de leilão em mais de 3.500 cidades, num lugar só',
+      'Busca por cidade, raio, tipo, desconto, teto de lance e forma de pagamento',
+      'Monitoramento: o sistema avisa quando entra imóvel no seu perfil',
+      'Relatório mercadológico e de viabilidade financeira com IA',
+      'Relatório documental e processual com IA',
+      'Calculadora de lance para o seu planejamento',
+      'Até 10 relatórios com IA por mês: 30 nos três meses',
     ],
     paraQuem: [
       'Quem quer começar a investir em imóveis de leilão e não sabe por onde começar.',
       'Quem já tem capital separado e quer critério para escolher o imóvel certo.',
-      'Quem já acompanha leilões e quer usar a IA do BidPro para encontrar e avaliar oportunidades.',
+      'Quem já acompanha leilões e quer usar a IA do BidPro para encontrar e avaliar oportunidades mais rápido.',
     ],
+    naoE: [
+      'Quem procura dinheiro fácil ou resultado garantido: leilão é negócio, com análise e risco.',
+      'Quem quer pular a validação profissional: o BidPro acelera a triagem, mas a decisão final de uma arrematação passa por um advogado.',
+    ],
+    garantia: 'Comprou e não era o que esperava? Você tem 7 dias para pedir o cancelamento e recebe o valor de volta.',
     faq: [
-      { p: 'Como eu acesso depois de pagar?', r: 'Sua conta é criada na hora da compra. Com o pagamento confirmado, o curso aparece na sua Área de Membros do BidPro.' },
+      { p: 'Preciso de experiência ou de formação em Direito ou engenharia?', r: 'Não. O treinamento parte do zero e ensina a seguir o processo e a usar as ferramentas; a parte técnica pesada fica com a IA e, quando a operação exigir, com o profissional certo.' },
+      { p: 'Vou arrematar em 7 dias?', r: 'Os 7 dias são de preparação: ao final, você sabe analisar, planejar e participar. A arrematação acontece quando aparecer a oportunidade certa, e os 90 dias de Investidor Pro existem para isso.' },
+      { p: 'Como eu acesso depois de pagar?', r: 'Sua conta é criada na hora da compra. Com o pagamento confirmado, o curso aparece na sua Área de Membros do BidPro e o Investidor Pro é liberado.' },
       { p: 'Posso parcelar?', r: 'Sim. À vista no boleto ou em até 12x no cartão de crédito.' },
-      { p: 'O que são os 90 dias de Investidor Pro?', r: 'O plano Investidor Pro do BidPro, liberado por 90 dias junto com o curso, para você usar as ferramentas enquanto aprende.' },
+      { p: 'E depois dos 90 dias?', r: 'O curso continua com você. O Investidor Pro volta ao plano gratuito, e você decide se quer assinar.' },
     ],
   },
 };

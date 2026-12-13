@@ -37,13 +37,13 @@ export default function GarantiaCampanha({ style }) {
   if (estado.carregando || !estado.autorizado) return null;
 
   async function reembolsar(c) {
-    const motivo = window.prompt(`Reembolsar ${brl(c.valor)} de ${c.nome || 'cliente'} pela garantia? O acesso ao curso e o plano concedido saem quando o Mercado Pago confirmar.\n\nMotivo (opcional):`, '');
+    const motivo = window.prompt(`Reembolsar ${brl(c.valor)} de ${c.nome || 'cliente'} pela garantia? O acesso ao curso e o plano concedido saem quando o gateway (Asaas ou Mercado Pago) confirmar.\n\nMotivo (opcional):`, '');
     if (motivo === null) return;
     try {
       const { ok, status, j } = await chamar('POST', { compra_id: c.id, motivo });
-      window.alert(ok && j.ok ? (j.aviso || 'Estorno solicitado ao Mercado Pago.') : (j.error || `Falhou (HTTP ${status}).`));
+      window.alert(ok && j.ok ? (j.aviso || 'Estorno solicitado ao gateway.') : (j.error || `Falhou (HTTP ${status}).`));
     } catch (e) {
-      window.alert(`Não consegui falar com o servidor: ${e?.message || e}. Confira no painel do Mercado Pago antes de tentar de novo.`);
+      window.alert(`Não consegui falar com o servidor: ${e?.message || e}. Confira no painel do gateway antes de tentar de novo.`);
     }
     carregar();
   }

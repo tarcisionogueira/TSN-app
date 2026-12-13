@@ -4,8 +4,8 @@
  * Garantia da OFERTA DE CAMPANHA (dono, 13/12): a palestra do PPA7D promete 15 dias de garantia incondicional.
  * O reembolso é EFETIVADO só pelo dono ou pelo Romualdo — quem pode, o prazo e a compra são decididos no banco por
  * `garantia_campanha_avaliar` (regra `produto.garantia_campanha`, lista em `app_config.garantia_efetivadores`).
- * Este arquivo é transporte: pede o estorno integral ao Mercado Pago e carimba a compra. Quem tira o acesso é o
- * webhook do MP (`estornar_compra_produto`), o mesmo caminho de qualquer reembolso feito no painel do gateway.
+ * Este arquivo é transporte: reserva a compra, pede o estorno integral ao gateway (Mercado Pago ou Asaas, que é o
+ * principal do PPA7D) e devolve. Quem tira o acesso é o webhook do gateway (`estornar_compra_produto`).
  */
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
@@ -15,6 +15,8 @@ import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 const SB_URL = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
 const SB_KEY = (process.env.SUPABASE_SERVICE_KEY || '').trim();
 const MP_TOKEN = (process.env.MP_ACCESS_TOKEN || '').trim();
+const ASAAS_KEY = (process.env.ASAAS_API_KEY || '').trim();
+const ASAAS_URL = process.env.ASAAS_ENV === 'sandbox' ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3';
 const RE_UUID = /^[0-9a-f-]{36}$/i;
 
 const MOTIVOS = {
@@ -26,7 +28,7 @@ const MOTIVOS = {
   oferta_sem_garantia: 'A oferta desta compra não tem garantia configurada.',
   sem_data_de_pagamento: 'Compra sem data de pagamento registrada; confira no painel do gateway.',
   fora_do_prazo: 'Fora do prazo da garantia.',
-  gateway_nao_suportado: 'Pagamento fora do Mercado Pago: faça o estorno no painel do gateway (o webhook revoga o acesso).',
+  gateway_nao_suportado: 'Pagamento fora do Mercado Pago e do Asaas (ex.: registro manual): faça o estorno por fora.',
   regra_inativa: 'A garantia de campanha está desligada (regra_negocio produto.garantia_campanha).',
 };
 
@@ -84,7 +86,7 @@ async function listar(user, res) {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST' && req.method !== 'GET') { res.status(405).json({ error: 'Método não permitido' }); return; }
-  if (!SB_URL || !SB_KEY || !MP_TOKEN) { res.status(500).json({ error: 'Servidor sem configuração de banco ou Mercado Pago.' }); return; }
+  if (!SB_URL || !SB_KEY) { res.status(500).json({ error: 'Servidor sem configuração de banco.' }); return; }
 
   const user = await getUser(req);
   if (!user?.id) { res.status(401).json({ error: 'Não autorizado' }); return; }
@@ -112,35 +114,63 @@ export default async function handler(req, res) {
     res.status(status).json({ error: MOTIVOS[av?.motivo] || 'Reembolso não permitido.', motivo: av?.motivo || null }); return;
   }
 
-  // Estorno integral. A chave de idempotência é a compra: repetir o clique nunca devolve duas vezes.
-  let mp, corpo;
+  // RESERVA antes do estorno: o carimbo entra primeiro (só se ainda estiver vazio). Dois cliques, ou o dono e o
+  // Romualdo ao mesmo tempo, não chegam os dois ao gateway — o Asaas não tem chave de idempotência como o MP.
+  let reservada;
   try {
-    mp = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(av.pagamento)}/refunds`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${MP_TOKEN}`, 'Content-Type': 'application/json', 'X-Idempotency-Key': `garantia-${compraId}` },
-      body: '{}',
-      signal: AbortSignal.timeout(20000),
-    });
-    corpo = await mp.json().catch(() => null);
-  } catch (e) {
-    console.error('[garantia-produto] MP sem resposta:', e?.message || e);
-    res.status(502).json({ error: 'O Mercado Pago não respondeu. Confira no painel antes de tentar de novo (o clique repetido não duplica o estorno).' }); return;
-  }
-  if (!mp.ok || !corpo?.id) {
-    console.error('[garantia-produto] MP recusou:', mp.status, JSON.stringify(corpo).slice(0, 300));
-    res.status(502).json({ error: `O Mercado Pago recusou o estorno (${corpo?.message || `HTTP ${mp.status}`}).` }); return;
-  }
-
-  // Carimbo de quem efetivou. O acesso cai pelo webhook do MP; se o carimbo falhar, o estorno já aconteceu — avisa.
-  try {
-    const rows = await sb(`compras_produtos?id=eq.${compraId}&garantia_reembolso_em=is.null&select=id`, {
+    reservada = await sb(`compras_produtos?id=eq.${compraId}&garantia_reembolso_em=is.null&select=id`, {
       method: 'PATCH', headers: { Prefer: 'return=representation' },
       body: JSON.stringify({ garantia_reembolso_por: user.id, garantia_reembolso_em: new Date().toISOString(), garantia_motivo: motivo }),
     });
-    if (!rows?.length) console.warn('[garantia-produto] carimbo não aplicado (já carimbada?):', compraId);
   } catch (e) {
-    console.error('[garantia-produto] estorno feito, carimbo falhou:', compraId, e?.message || e);
-    res.status(200).json({ ok: true, reembolso_id: corpo.id, aviso: 'Estorno feito no Mercado Pago, mas o registro de quem efetivou não foi gravado.' }); return;
+    console.error('[garantia-produto] reserva falhou:', e?.message || e);
+    res.status(503).json({ error: 'Não consegui registrar o pedido agora. Nada foi estornado.' }); return;
   }
-  res.status(200).json({ ok: true, reembolso_id: corpo.id, valor: corpo.amount ?? av.valor });
+  if (!reservada?.length) { res.status(409).json({ error: MOTIVOS.ja_reembolsada }); return; }
+  const desfazer = () => sb(`compras_produtos?id=eq.${compraId}&garantia_reembolso_por=eq.${user.id}&select=id`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ garantia_reembolso_por: null, garantia_reembolso_em: null, garantia_motivo: null }),
+  }).catch((e) => console.error('[garantia-produto] reserva não desfeita (compra fica marcada sem estorno):', compraId, e?.message || e));
+
+  const nomeGw = av.gateway === 'asaas' ? 'Asaas' : 'Mercado Pago';
+  let r;
+  try {
+    r = av.gateway === 'asaas' ? await estornarAsaas(av.pagamento) : await estornarMp(av.pagamento, compraId);
+  } catch (e) {
+    // Sem resposta: o estorno PODE ter acontecido. Mantém a reserva (não deixa clicar de novo às cegas).
+    console.error(`[garantia-produto] ${nomeGw} sem resposta:`, compraId, e?.message || e);
+    res.status(502).json({ error: `O ${nomeGw} não respondeu. Confira no painel dele: se o estorno não aparecer, peça para liberar a compra de novo.` }); return;
+  }
+  if (!r.ok) {
+    console.error(`[garantia-produto] ${nomeGw} recusou:`, compraId, r.detalhe);
+    await desfazer();
+    res.status(502).json({ error: `O ${nomeGw} recusou o estorno (${r.detalhe}). Nada foi devolvido.` }); return;
+  }
+  res.status(200).json({ ok: true, gateway: av.gateway, reembolso_id: r.id, valor: av.valor });
+}
+
+// Mercado Pago: estorno integral; a chave de idempotência é a compra.
+async function estornarMp(pagamento, compraId) {
+  if (!MP_TOKEN) return { ok: false, detalhe: 'MP_ACCESS_TOKEN ausente' };
+  const r = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(pagamento)}/refunds`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${MP_TOKEN}`, 'Content-Type': 'application/json', 'X-Idempotency-Key': `garantia-${compraId}` },
+    body: '{}', signal: AbortSignal.timeout(20000),
+  });
+  const j = await r.json().catch(() => null);
+  return r.ok && j?.id ? { ok: true, id: j.id } : { ok: false, detalhe: j?.message || `HTTP ${r.status}` };
+}
+
+// Asaas: cartão parcelado é um PARCELAMENTO (várias cobranças) — estorna o parcelamento inteiro; à vista, a cobrança.
+// O webhook do Asaas (PAYMENT_REFUNDED → estornar_compra_produto) tira o acesso, inclusive no parcelado.
+async function estornarAsaas(pagamento) {
+  if (!ASAAS_KEY) return { ok: false, detalhe: 'ASAAS_API_KEY ausente' };
+  const h = { 'Content-Type': 'application/json', access_token: ASAAS_KEY };
+  const g = await fetch(`${ASAAS_URL}/payments/${encodeURIComponent(pagamento)}`, { headers: h, signal: AbortSignal.timeout(15000) });
+  const pag = await g.json().catch(() => null);
+  if (!g.ok || !pag?.id) return { ok: false, detalhe: pag?.errors?.[0]?.description || `consulta HTTP ${g.status}` };
+  const alvo = pag.installment ? `/installments/${encodeURIComponent(pag.installment)}/refund` : `/payments/${encodeURIComponent(pag.id)}/refund`;
+  const r = await fetch(`${ASAAS_URL}${alvo}`, { method: 'POST', headers: h, body: '{}', signal: AbortSignal.timeout(20000) });
+  const j = await r.json().catch(() => null);
+  return r.ok ? { ok: true, id: j?.id || pag.installment || pag.id } : { ok: false, detalhe: j?.errors?.[0]?.description || `HTTP ${r.status}` };
 }
