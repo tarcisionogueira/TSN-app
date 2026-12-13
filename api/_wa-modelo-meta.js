@@ -62,12 +62,54 @@ export function componentesDoEnvio(t, vars, botaoUrl) {
   return components;
 }
 
+// OFERTA DE CAMPANHA NO LINK DO CURSO (13/12, pendência #633). O exemplo que a Meta aprovou para os
+// botões "lanc_oferta_aberta" / "lanc_ultima_chamada" é `p/curso/<id>?utm…` SEM `oferta=`, e é ele
+// que vai quando a equipe não troca o final do link: o lead que acabou de assistir a palestra abria
+// a página com o preço CHEIO. Regra do dono: a página do curso mostra o preço cheio e o promocional
+// só vale para quem vem da palestra, pelo link com o código. Então: link de curso que tem oferta de
+// campanha ABERTA e ainda não traz `oferta=` ganha o código. Link que já traz um código fica como está.
+// Ler as ofertas falhar não impede o envio (o link sai com preço cheio, o comportamento antigo), mas
+// fica no log com o motivo.
+let _ofertas = { em: 0, lista: null };
+export async function ofertasCampanhaAbertas() {
+  if (_ofertas.lista && Date.now() - _ofertas.em < 5 * 60_000) return _ofertas.lista;
+  const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const SVC = process.env.SUPABASE_SERVICE_KEY;
+  if (!SB || !SVC) { console.error('[wa-modelo] ofertas de campanha: Supabase não configurado'); return []; }
+  try {
+    const r = await fetch(`${SB}/rest/v1/produto_oferta_campanha?ativo=eq.true&select=codigo,produto_id,abre_em,fecha_em`, {
+      headers: { apikey: SVC, Authorization: `Bearer ${SVC}` }, signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) throw new Error(`PostgREST ${r.status}`);
+    const agora = Date.now();
+    const lista = ((await r.json()) || []).filter((o) => o?.codigo && o?.produto_id
+      && (!o.abre_em || Date.parse(o.abre_em) <= agora) && (!o.fecha_em || Date.parse(o.fecha_em) > agora));
+    _ofertas = { em: agora, lista };
+    return lista;
+  } catch (e) {
+    console.error('[wa-modelo] ofertas de campanha ilegíveis, link sai sem código:', e?.message || e);
+    return [];
+  }
+}
+
+/** Acrescenta `oferta=<código>` ao final de link de curso com campanha aberta (puro, testável). */
+export function sufixoComOferta(sufixo, ofertas) {
+  const s = String(sufixo || '');
+  if (!s || /[?&]oferta=/i.test(s)) return s;
+  const id = (s.match(/p\/curso\/([0-9a-f-]{36})/i) || [])[1];
+  const o = id && (ofertas || []).find((x) => String(x.produto_id).toLowerCase() === id.toLowerCase());
+  if (!o) return s;
+  return `${s}${s.includes('?') ? '&' : '?'}oferta=${encodeURIComponent(o.codigo)}`;
+}
+
 /** Envia o modelo e devolve o wamid (lança com o motivo da Meta). */
 export async function enviarModelo(telefone, t, vars, botaoUrl) {
   const phoneId = (process.env.WA_PHONE_NUMBER_ID || '').trim();
+  const info = paraTela(t);
+  const sufixo = info.botao_url ? sufixoComOferta(String(botaoUrl || info.botao_url.exemplo || '').trim(), await ofertasCampanhaAbertas()) : botaoUrl;
   const env = await graph(`${phoneId}/messages`, {
     messaging_product: 'whatsapp', to: telefone, type: 'template',
-    template: { name: t.name, language: { code: t.language || 'pt_BR' }, components: componentesDoEnvio(t, vars, botaoUrl) },
+    template: { name: t.name, language: { code: t.language || 'pt_BR' }, components: componentesDoEnvio(t, vars, sufixo) },
   });
   const wamid = env?.messages?.[0]?.id;
   if (!wamid) throw new Error('Meta não devolveu o id da mensagem');

@@ -14,7 +14,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { getUser } from './_auth.js';
-import { paraTela, modelosAprovados, preencher, enviarModelo } from './_wa-modelo-meta.js';
+import { paraTela, modelosAprovados, preencher, enviarModelo, ofertasCampanhaAbertas, sufixoComOferta } from './_wa-modelo-meta.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -87,9 +87,14 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'GET') {
-      const [aprovados, usos] = await Promise.all([modelosAprovados(), sb('GET', 'wa_modelos_uso?select=nome,usos,ultimo_em')]);
+      const [aprovados, usos, ofertas] = await Promise.all([modelosAprovados(), sb('GET', 'wa_modelos_uso?select=nome,usos,ultimo_em'), ofertasCampanhaAbertas()]);
       const mapa = Object.fromEntries((usos || []).map((u) => [u.nome, u]));
-      const modelos = aprovados.map((t) => paraTela(t, mapa[t.name]))
+      // A tela pré-preenche o final do link com o exemplo: mostra já com o código da oferta aberta (#633).
+      const modelos = aprovados.map((t) => {
+        const m = paraTela(t, mapa[t.name]);
+        if (m.botao_url) m.botao_url.exemplo = sufixoComOferta(m.botao_url.exemplo, ofertas);
+        return m;
+      })
         .sort((a, b) => b.usos - a.usos || String(b.ultimo_em || '').localeCompare(String(a.ultimo_em || '')) || a.nome.localeCompare(b.nome));
       let janela = null;
       const chamadoId = req.query?.chamado_id;
