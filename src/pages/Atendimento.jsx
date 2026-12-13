@@ -16,6 +16,7 @@ import { ACEITA_DOCUMENTO } from '../utils/arquivo';
 import { semMarkdown } from '../utils/semMarkdown';
 import ModelosWhatsapp from '../components/ModelosWhatsapp';
 import LinksVendaAtendimento from '../components/LinksVendaAtendimento';
+import GarantiaCampanha from '../components/GarantiaCampanha';
 import { ehAppInstalado, instalarAppAtendimento, noEnderecoDoApp } from '../utils/manifestoAtendimento';
 
 const STATUS_CFG = {
@@ -493,6 +494,9 @@ export default function Atendimento() {
 
       {/* Programa de Parceiros — opt-in da equipe (vira parceiro / pega o link de venda) */}
       <div style={{ gridColumn: '1 / -1' }}><ConviteParceiro maxWidth={1160} style={{ margin: 0 }} /></div>
+
+      {/* Garantia da oferta de campanha (13/12): só aparece para o dono e o Romualdo — o servidor decide. */}
+      <div style={{ gridColumn: '1 / -1' }}><GarantiaCampanha /></div>
 
       {/* Modo parceiro comercial: escopo explicado (a RLS já limita — isto é transparência) */}
       {ehComercial && (
