@@ -1234,7 +1234,9 @@ async function paginaProduto(tipo, id) {
       url: canonical,
       sku: `${tipo}-${p.id}`,
       brand: { '@type': 'Brand', name: 'BidPro Brasil' },
-      ...(tipo === 'ebook' ? { bookFormat: 'https://schema.org/EBook', author: { '@type': 'Organization', name: 'BidPro Brasil' } } : {}),
+      // Autor = a pessoa (13/12): é por ela que o leitor procura o livro; a BidPro segue como marca/editora.
+      ...(tipo === 'ebook' ? { bookFormat: 'https://schema.org/EBook', author: { '@type': 'Person', name: 'Tarcísio Nogueira' }, publisher: { '@type': 'Organization', name: 'BidPro Brasil' } } : {}),
+      ...(tipo === 'curso' ? { creator: { '@type': 'Person', name: 'Tarcísio Nogueira' } } : {}),
       ...(p.capa_url ? { image: p.capa_url } : {}),
       ...(Number(p.preco) > 0 ? { offers: { '@type': 'Offer', price: Number(p.preco).toFixed(2), priceCurrency: 'BRL', availability: 'https://schema.org/InStock', itemCondition: 'https://schema.org/NewCondition', url: canonical,
         // Produto digital: entrega imediata e sem frete — informado para o Google não marcar como "dado faltando".

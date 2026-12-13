@@ -14,6 +14,10 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const slug = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70);
 // Título do feed com o ASSUNTO (10/11): o Shopping casa a busca ("livro leilão") principalmente pelo título, e dois
 // dos três e-books não tinham a palavra "leilão" no nome. A página do produto segue com o título original.
+// AUTOR NO TÍTULO (13/12): aprovados desde 16/11 com 0 clique e "potencial baixo" — quem procura o livro pelo nome do
+// autor ("tarcisio nogueira") não achava nada, porque o Shopping casa a busca pelo título e o nome não estava nem no
+// título nem na marca. Mesmo nome que a página do produto declara como `author` (api/publico.js).
+const AUTOR = 'Tarcísio Nogueira';
 const xml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 async function ler(tabela, tipo) {
@@ -33,8 +37,8 @@ export default async function handler(req, res) {
       const desc = String(p.descricao || p.titulo).replace(/\s+/g, ' ').trim().slice(0, 4900);
       return `<item>
 <g:id>${xml(`${p.tipo}-${p.id}`)}</g:id>
-<title>${xml(`${p.titulo} — E-book sobre leilão de imóveis`.slice(0, 150))}</title>
-<description>${xml(desc)}</description>
+<title>${xml(`${p.titulo} — ${AUTOR} | E-book sobre leilão de imóveis`.slice(0, 150))}</title>
+<description>${xml(`E-book de ${AUTOR}. ${desc}`.slice(0, 5000))}</description>
 <link>${xml(`${SITE}/${p.tipo}/${p.id}/${slug(p.titulo)}`)}</link>
 <g:image_link>${xml(p.capa_url)}</g:image_link>
 <g:availability>in_stock</g:availability>
