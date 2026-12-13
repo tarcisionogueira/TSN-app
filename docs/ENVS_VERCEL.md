@@ -30,7 +30,7 @@ Este documento existe para responder "já foi configurado?" sem custo, não para
 | `VITE_META_PIXEL_ID` | Pixel do Meta no navegador (`src/utils/marketing.js`) |
 | `VITE_OPENAI_PIXEL_ID` | Pixel do OpenAI Ads / ChatGPT Ads (`src/utils/marketing.js`). Fonte de dados **"BidPro Brasil — site"**, criada em 28/08. O código é dormente sem a env: criar e redeployar liga o canal |
 | `META_CAPI_TOKEN` | Meta Conversions API server-side (`api/_meta-capi.js`) |
-| `META_CAPI_TOKEN_LANCAMENTO` | **PENDENTE (13/12)** — token da API de Conversões do conjunto de dados de lançamentos "Lucre Antes de Arrematar" (1861189981704142). Usado por `api/_meta-produto.js` para mandar InitiateCheckout/Purchase do produto com `meta_dataset_id` (PPA7D). Sem ele o envio fica registrado como `sem_token_dataset` em `compras_produtos.meta_capi` |
+| `META_CAPI_TOKEN_LANCAMENTO` | Configurado em 13/12 (testado no "Eventos de teste": Purchase e InitiateCheckout processados). Token da API de Conversões do conjunto de dados de lançamentos "Lucre Antes de Arrematar" (1861189981704142). Usado por `api/_meta-produto.js` para mandar InitiateCheckout/Purchase do produto com `meta_dataset_id` (PPA7D). Sem ele o envio fica registrado como `sem_token_dataset` em `compras_produtos.meta_capi` |
 | `META_ADS_TOKEN` | Ingestão do gasto diário do Meta Ads (`api/meta-insights-cron.js`) |
 | `META_AD_ACCOUNT_ID` | idem |
 
