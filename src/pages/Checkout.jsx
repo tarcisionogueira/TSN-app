@@ -28,6 +28,7 @@ import { ESTADOS_UF } from '../data/cidades';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
 import { useCaptcha } from '../hooks/useCaptcha.jsx'; // #234: login/cadastro fora do Login.jsx sem captchaToken eram recusados
 import { mpDesligado } from '../utils/gatewayPrincipal';
+import PagamentoNaTela from '../components/PagamentoNaTela';
 
 const ckInp = { padding: '9px 11px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13, color: '#111', background: 'white', outline: 'none', boxSizing: 'border-box' };
 
@@ -268,6 +269,8 @@ export default function Checkout() {
   }, [planoKey, mpStatus, params, user, authCarregando]);
   const [aceitouTermos, setAceitouTermos] = useState(false);
   const [asaasIds, setAsaasIds] = useState(null); // { subscriptionId, paymentId }
+  // Pagamento NA NOSSA TELA (13/12, dono): { tipo: 'assinatura' } ou { tipo: 'diferenca', paymentId, valor, ok }.
+  const [pagNaTela, setPagNaTela] = useState(null);
   const [verificando, setVerificando] = useState(false);
   const [gatewayUsado, setGatewayUsado] = useState(null); // 'mp' | 'asaas'
   const [ofertandoFallback, setOfertandoFallback] = useState(false); // cliente recusado no MP, oferece Asaas
@@ -877,7 +880,9 @@ export default function Checkout() {
       //    ainda vale — o plano cai pelo e-mail no webhook).
       try { await supabase.auth.signInWithPassword({ email, password: senha, options: await captcha.aguardarOpcoes(8000) }); } catch { /* segue */ }
       trackCadastro(email, nome);
-      // 3) gera o link Asaas (bancário, seguro) e abre em nova aba.
+      // 3) com a sessão aberta, paga NA NOSSA TELA (13/12); sem sessão, segue o link de antes.
+      const { data: { session: sessaoNova } } = await supabase.auth.getSession();
+      if (sessaoNova) { setGatewayUsado('asaas'); setPagNaTela({ tipo: 'assinatura' }); return; }
       const res = await apiCall('/api/asaas', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'criar_assinatura', nome, email, cpf: cpfDigits, plano: 'top2' }),
@@ -1021,31 +1026,35 @@ export default function Checkout() {
     setLoading(false);
   };
 
-  // Cria a cobrança no Asaas e LANÇA em falha (quem chama decide entre mostrar o erro e tentar o MP).
+  // Pagamento pelo Asaas NA NOSSA TELA (13/12, dono: "sem redirecionar a páginas externas"). Antes daqui saía a
+  // fatura do Asaas em outra aba; agora abre o painel com o cartão digitado (e PIX no anual/avulso) e a cobrança só
+  // nasce quando a pessoa clica em Pagar (criar_assinatura com o cartão → o Asaas cobra a 1ª na hora).
   const criarAsaas = async () => {
-      const res = await apiCall('/api/asaas', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'criar_assinatura', nome: nomeUsuario, email: user.email, cpf: cpfUsuario, plano: planoApiKey }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erro ao gerar cobrança');
-      setGatewayUsado('asaas');
-      const link = data.linkPagamento;
-      setLinkPagamento(link);
-      // Abre o pagamento em NOVA ABA (não substitui a tela do BidPro — antes o
-      // window.location.href levava a cliente embora "sozinha"). A tela de
-      // "aguardando confirmação" fica aberta e o plano ativa quando o pagamento cai.
-      if (link) window.open(link, '_blank', 'noopener');
-      const ids = { subscriptionId: data.subscriptionId || null, paymentId: data.paymentId || null };
-      setAsaasIds(ids);
-      if (data.customerId && user?.id) {
-        // 19/08: resultado era descartado — falha aqui perdia o vínculo cliente↔gateway
-        // que a conciliação usa. Continua não-bloqueante, mas a falha GRITA no console.
-        supabase.from('perfis').update({ asaas_id: data.customerId }).eq('id', user.id)
-          .then(({ error: eAsaas }) => { if (eAsaas) console.error('[checkout] asaas_id não gravado:', eAsaas.message); });
-      }
+    setGatewayUsado('asaas');
+    setPagNaTela({ tipo: 'assinatura' });
   };
+  const chamarAsaas = async (corpo) => {
+    const res = await apiCall('/api/asaas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok && !data.error) data.error = 'Não foi possível gerar o pagamento agora. Tente de novo.';
+    return data;
+  };
+  const assinarNaTela = async (extra) => {
+    const data = await chamarAsaas({ action: 'criar_assinatura', nome: nomeUsuario, email: user.email, cpf: cpfUsuario, plano: planoApiKey, ...extra });
+    if (data.error) return data;
+    if (data.customerId && user?.id) {
+      // 19/08: falha aqui perdia o vínculo cliente↔gateway que a conciliação usa. Não bloqueia; grita no console.
+      supabase.from('perfis').update({ asaas_id: data.customerId }).eq('id', user.id)
+        .then(({ error: eAsaas }) => { if (eAsaas) console.error('[checkout] asaas_id não gravado:', eAsaas.message); });
+    }
+    return data;
+  };
+  const pagarFatura = (paymentId, extra) => chamarAsaas({ action: 'pagar_fatura_na_tela', paymentId, ...extra });
+  // O polling (asaasIds) confirma e chama confirmarPagamento — no cartão aprovado já na 1ª leitura.
+  const acompanharAssinatura = (d) => {
+    setAsaasIds({ subscriptionId: d.subscriptionId || null, paymentId: d.paymentId || null });
+  };
+  const planoMensalSoCartao = ['clube', 'top2', 'veiculos', 'combo'].includes(planoApiKey);
 
   const gerarLink = async () => {
     setLoading(true);
@@ -1171,9 +1180,11 @@ export default function Checkout() {
       }
       if (!res.ok) throw new Error(data.error || 'Erro ao alterar plano');
       setResultadoMudanca(data);
-      if (data.linkPagamento) {
+      if (data.paymentIdDiferenca) {
+        // Diferença paga NA NOSSA TELA (13/12): cartão digitado ou PIX, sem abrir a fatura do Asaas.
+        setPagNaTela({ tipo: 'diferenca', paymentId: data.paymentIdDiferenca, valor: Number(data.cobrancaDiferenca) || 0 });
+      } else if (data.linkPagamento) {
         setLinkPagamento(data.linkPagamento);
-        window.open(data.linkPagamento, '_blank', 'noopener');
       } else {
         // Upgrade sem diferença a cobrar: mostra sucesso e redireciona (ao lote de origem, se veio de um)
         setTimeout(() => nav(destinoVolta() || '/'), 3000);
@@ -1648,12 +1659,53 @@ export default function Checkout() {
                   </p>
                 )}
               </div>
-              {linkPagamento && (
+              {pagNaTela?.tipo === 'diferenca' && (pagNaTela.ok ? (
+                <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: 12, padding: 14, fontSize: 14, color: '#166534', fontWeight: 700, textAlign: 'center' }}>
+                  {pagNaTela.ok === 'pago' ? 'Diferença paga! O novo plano já está valendo.' : 'Pagamento em análise. Assim que o banco aprovar, o novo plano passa a valer.'}
+                </div>
+              ) : (
+                <PagamentoNaTela valorLabel={`R$ ${pagNaTela.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} permitePix
+                  onCartao={(cartao, telefone) => pagarFatura(pagNaTela.paymentId, { cartao, telefone })}
+                  onPix={() => pagarFatura(pagNaTela.paymentId, { meio: 'pix' })}
+                  onPago={() => { setPagNaTela((p) => ({ ...p, ok: 'pago' })); refreshPerfil?.(); setTimeout(() => nav(destinoVolta() || '/'), 3000); }}
+                  onAnalise={() => setPagNaTela((p) => ({ ...p, ok: 'analise' }))} />
+              ))}
+              {!pagNaTela && linkPagamento && (
                 <a href={linkPagamento} target="_blank" rel="noopener noreferrer"
                   style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', padding: '14px', background: '#10b981', color: 'white', borderRadius: 12, fontWeight: 700, fontSize: 15, textDecoration: 'none', boxSizing: 'border-box' }}>
                   <ExternalLink size={16} /> Pagar diferença agora
                 </a>
               )}
+            </div>
+          ) : pagNaTela?.tipo === 'assinatura' ? (
+            <div>
+              {asaasIds ? (
+                <div style={{ width: '100%', padding: '14px', background: '#f0fdf4', border: '1px solid #86efac', borderRadius: 12, textAlign: 'center', boxSizing: 'border-box' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#166534', fontWeight: 700, fontSize: 14 }}>
+                    <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />
+                    Confirmando o pagamento…
+                  </div>
+                  <p style={{ fontSize: 12, color: '#166534', margin: '4px 0 0' }}>Assim que o banco confirmar, o {plano?.nome || 'plano'} é ativado sozinho.</p>
+                </div>
+              ) : null}
+              <div style={{ display: asaasIds && !pagNaTela.pix ? 'none' : 'block', marginTop: asaasIds ? 12 : 0 }}>
+                <div style={{ fontWeight: 800, color: '#111111', marginBottom: 10, fontSize: 16 }}>Pagamento · {plano?.nome}</div>
+                <PagamentoNaTela valorLabel={plano?.precoLabel || ''} permitePix={!planoMensalSoCartao}
+                  rodape={planoMensalSoCartao ? 'As próximas mensalidades saem do mesmo cartão; cancele quando quiser.' : ''}
+                  onCartao={(cartao, telefone) => assinarNaTela({ cartao, telefone })}
+                  onPix={async () => {
+                    const d = await assinarNaTela({});
+                    if (d.error) return d;
+                    const pid = d.paymentId || d.primeiraId;
+                    if (!pid) return { error: 'Não foi possível gerar o PIX agora. Tente de novo.' };
+                    const r = await pagarFatura(pid, { meio: 'pix' });
+                    if (!r.error) { setPagNaTela({ tipo: 'assinatura', pix: true }); acompanharAssinatura(d); }
+                    return r;
+                  }}
+                  onPago={(d) => acompanharAssinatura(d)}
+                  onAnalise={(d) => acompanharAssinatura(d)}
+                  onCancelar={() => setPagNaTela(null)} />
+              </div>
             </div>
           ) : linkPagamento ? (
             <div style={{ textAlign: 'center' }}>

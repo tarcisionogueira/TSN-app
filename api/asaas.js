@@ -164,6 +164,37 @@ function camposCartao(c, { cpf, email, telefone, ip }) {
   };
 }
 
+// Lê `body.cartao` (cartão digitado na nossa tela) com o freio por IP contra teste de cartão em massa e o telefone
+// do corpo ou do perfil. Devolve { campos } (null quando não veio cartão) ou { status, json } para responder.
+async function cartaoDoCorpo({ body, cpf, email, userId, ip }) {
+  if (!body?.cartao || typeof body.cartao !== 'object') return { campos: null };
+  const rlc = await checkRateLimit(`asaas-cartao:${ip}`, 8, 3600_000);
+  if (!rlc.ok) return { limitado: rlc.resetAt };
+  let tel = body.telefone;
+  if (!tel && userId) {
+    const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL, SVC = process.env.SUPABASE_SERVICE_KEY;
+    const pr = await fetch(`${SB}/rest/v1/perfis?id=eq.${userId}&select=telefone`, { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` } });
+    if (!pr.ok) console.error('[asaas cartão] telefone do perfil ilegível:', pr.status);
+    else tel = (await pr.json().catch(() => []))?.[0]?.telefone || '';
+  }
+  const cc = camposCartao(body.cartao, { cpf: String(cpf || '').replace(/\D/g, ''), email, telefone: tel, ip });
+  if (cc.erro) return { status: 400, json: { error: cc.erro } };
+  return { campos: cc.campos };
+}
+// Responde à leitura do cartão quando ela recusou (formato ou freio). true = já respondeu.
+function responderCartao(res, lido) {
+  if (lido.limitado) { rateLimitedRes(res, lido.limitado); return true; }
+  if (lido.status) { res.status(lido.status).json(lido.json); return true; }
+  return false;
+}
+// Erro do Asaas ao cobrar o cartão: 4xx = recusa (do cartão ou dos dados) → motivo para a tela, sem refazer.
+function recusaCartao(res, e, { userId, ip, ref }) {
+  if (!(e?.status >= 400 && e.status < 500)) return false;
+  auditLog({ acao: 'cartao_recusado', user_id: userId || null, ip, detalhes: { ref, codigo: e.code, motivo: String(e.message || '').slice(0, 160) }, sucesso: false });
+  res.status(402).json({ error: 'cartao_recusado', motivo: String(e.message || '').slice(0, 200) });
+  return true;
+}
+
 async function asaasGet(path) {
   const res = await fetch(`${ASAAS_URL}${path}`, {
     headers: { 'access_token': API_KEY },
@@ -221,7 +252,7 @@ export default async function handler(req, res) {
 
   // Ações do usuário exigem autenticação
   let { action, ...body } = req.body || {};
-  const userActions = ['criar_assinatura', 'gerenciar_assinatura', 'criar_cobranca_avulsa', 'cancelar_assinatura', 'sync_customer', 'parceiro_carteira'];
+  const userActions = ['criar_assinatura', 'gerenciar_assinatura', 'criar_cobranca_avulsa', 'cancelar_assinatura', 'sync_customer', 'parceiro_carteira', 'pagar_fatura_na_tela'];
   let authUser = null;
 
   // CHECKOUT RÁPIDO (13/12, dono): link de campanha, sem senha e sem código por e-mail. Prepara a conta
@@ -462,12 +493,20 @@ export default async function handler(req, res) {
       // entra sem baixa nem alerta. Pendente idêntica (mesmo meio, pagador e valor) é REAPROVEITADA;
       // qualquer outra pendente deste honorário (outro meio, outro pagador, saldo mudou) é CANCELADA
       // antes de emitir a nova. Falha na busca TRAVA a emissão: "não consegui ver" ≠ "não existe".
+      // Cartão digitado na nossa tela (13/12): cobra na criação. Com cartão, nada de reaproveitar pendente
+      // (ela não foi paga): a anterior é cancelada abaixo e a nova nasce já cobrada.
+      let cartaoFallback = null;
+      if (billingType === 'CREDIT_CARD') {
+        const lido = await cartaoDoCorpo({ body, cpf, email, userId: null, ip });
+        if (responderCartao(res, lido)) return;
+        cartaoFallback = lido.campos;
+      }
       if (refsIrmas.length) {
         for (const ref of refsIrmas) {
           const pend = await asaasGet(`/payments?externalReference=${encodeURIComponent(ref)}&status=PENDING&limit=20`);
           const parcelamentosCancelados = new Set();
           for (const p of pend.data || []) {
-            const igual = ref === externalReference && p.customer === customerId && p.billingType === billingType
+            const igual = !cartaoFallback && ref === externalReference && p.customer === customerId && p.billingType === billingType
               && !p.installment && nParcelas === 1
               && Math.abs(Number(p.value) - Number(valorCobrado ?? saldo)) < 0.01;
             if (igual) {
@@ -492,15 +531,22 @@ export default async function handler(req, res) {
           }
         }
       }
-      const cobranca = await asaasPost('/payments', {
-        customer: customerId,
-        billingType,
-        ...(nParcelas > 1 ? { installmentCount: nParcelas, totalValue: valorCobrado ?? saldo } : { value: valorCobrado ?? saldo }),
-        // Boleto de honorário vence em 3 dias (a regra de 12 dias é da antecipação do CARTÃO).
-        dueDate: billingType === 'BOLETO' ? new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10) : vencimentoAntecipavel(),
-        description: nParcelas > 1 ? `${descricao} (${nParcelas}x no cartão)`.slice(0, 250) : descricao,
-        externalReference,
-      });
+      let cobranca;
+      try {
+        cobranca = await asaasPost('/payments', {
+          customer: customerId,
+          billingType,
+          ...(nParcelas > 1 ? { installmentCount: nParcelas, totalValue: valorCobrado ?? saldo } : { value: valorCobrado ?? saldo }),
+          // Boleto de honorário vence em 3 dias (a regra de 12 dias é da antecipação do CARTÃO).
+          dueDate: billingType === 'BOLETO' ? new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10) : vencimentoAntecipavel(),
+          description: nParcelas > 1 ? `${descricao} (${nParcelas}x no cartão)`.slice(0, 250) : descricao,
+          externalReference,
+          ...(cartaoFallback || {}),
+        });
+      } catch (e) {
+        if (cartaoFallback && recusaCartao(res, e, { ip, ref: externalReference })) return;
+        throw e;
+      }
       // Linha digitável do boleto, para a tela oferecer "copiar" além do PDF. Falha aqui não
       // desfaz a cobrança (o PDF do boleto já tem a linha) — só não mostra o atalho.
       let linhaDigitavel = null;
@@ -515,7 +561,41 @@ export default async function handler(req, res) {
       return res.status(200).json({
         linkPagamento: billingType === 'BOLETO' ? (cobranca.bankSlipUrl || cobranca.invoiceUrl) : (cobranca.invoiceUrl || cobranca.bankSlipUrl),
         paymentId: cobranca.id, valor: valorCobrado ?? saldo, honorario: saldo, taxa: taxaHon, billingType, parcelas: nParcelas, linhaDigitavel, vencimento: cobranca.dueDate || null,
+        pago: cartaoFallback ? ['CONFIRMED', 'RECEIVED'].includes(cobranca.status) : undefined,
       });
+    }
+
+    // ── Pagar NA NOSSA TELA uma fatura já criada (13/12, dono: nada de página externa para pagar) ──
+    // Cartão digitado (payWithCreditCard) ou PIX (QR e copia-e-cola mostrados no BidPro). Só fatura de cliente
+    // Asaas com o MESMO e-mail da conta logada: ninguém paga nem lê a fatura de outro por aqui.
+    if (action === 'pagar_fatura_na_tela') {
+      const pid = String(body.paymentId || '');
+      if (!/^pay_[A-Za-z0-9]+$/.test(pid)) return res.status(400).json({ error: 'fatura_invalida' });
+      const pg = await asaasGet(`/payments/${pid}`);
+      const cli = pg?.customer ? await asaasGet(`/customers/${pg.customer}`) : null;
+      if (!cli || String(cli.email || '').toLowerCase() !== String(authUser.email || '').toLowerCase()) {
+        auditLog({ acao: 'fatura_de_outro', user_id: authUser.id, ip, detalhes: { pid }, sucesso: false });
+        return res.status(403).json({ error: 'Esta cobrança não é da sua conta.' });
+      }
+      if (['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH'].includes(pg.status)) return res.status(200).json({ pago: true });
+      if (!['PENDING', 'OVERDUE'].includes(pg.status)) return res.status(409).json({ error: 'Esta cobrança não está mais aberta. Gere o pagamento de novo.' });
+      if (body.meio === 'pix') {
+        const q = await asaasGet(`/payments/${pid}/pixQrCode`);
+        if (!q?.payload) throw new Error('pix_indisponivel');
+        return res.status(200).json({ pix: { imagem: q.encodedImage || null, copiaCola: q.payload, expira: q.expirationDate || null } });
+      }
+      const cpfPg = await cpfAutenticado(authUser.id, body.cpf);
+      const lido = await cartaoDoCorpo({ body, cpf: cpfPg, email: authUser.email, userId: authUser.id, ip });
+      if (responderCartao(res, lido)) return;
+      if (!lido.campos) return res.status(400).json({ error: 'Informe os dados do cartão.' });
+      try {
+        const r = await asaasPost(`/payments/${pid}/payWithCreditCard`, lido.campos);
+        auditLog({ acao: 'fatura_paga_na_tela', user_id: authUser.id, ip, detalhes: { pid, status: r?.status }, sucesso: true });
+        return res.status(200).json({ pago: ['CONFIRMED', 'RECEIVED'].includes(r?.status), statusCartao: r?.status || null });
+      } catch (e) {
+        if (recusaCartao(res, e, { userId: authUser.id, ip, ref: pid })) return;
+        throw e;
+      }
     }
 
     const PLANOS = await getPlanosConfig();
@@ -557,19 +637,31 @@ export default async function handler(req, res) {
 
       // 2. Cria cobrança — avulsa (à vista) ou assinatura recorrente
       const info = PLANOS[plano];
-      let linkPagamento, subscriptionId;
+      let linkPagamento, subscriptionId, primeiraId = null, statusPrimeira = null;
+      // Cartão digitado na nossa tela (13/12, dono): a assinatura nasce com o cartão e o Asaas cobra a 1ª na hora;
+      // as seguintes saem do mesmo cartão. Sem cartão, a tela paga a 1ª fatura por PIX (pagar_fatura_na_tela).
+      const lidoCartao = await cartaoDoCorpo({ body, cpf, email, userId: authUser?.id, ip });
+      if (responderCartao(res, lidoCartao)) return;
+      const cartaoPlano = lidoCartao.campos;
 
       let cobranca;
       if (info.avulso) {
         // Pagamento único — sem renovação automática
-        cobranca = await asaasPost('/payments', {
-          customer: customerId,
-          billingType: 'UNDEFINED',
-          value: info.valor,
-          dueDate: vencimentoAntecipavel(),
-          description: info.nome,
-        });
+        try {
+          cobranca = await asaasPost('/payments', {
+            customer: customerId,
+            billingType: cartaoPlano ? 'CREDIT_CARD' : 'UNDEFINED',
+            value: info.valor,
+            dueDate: vencimentoAntecipavel(),
+            description: info.nome,
+            ...(cartaoPlano || {}),
+          });
+        } catch (e) {
+          if (cartaoPlano && recusaCartao(res, e, { userId: authUser?.id, ip, ref: plano })) return;
+          throw e;
+        }
         linkPagamento = cobranca.invoiceUrl || cobranca.bankSlipUrl;
+        primeiraId = cobranca.id; statusPrimeira = cobranca.status;
       } else {
         // Assinatura recorrente. Clique duplo, ou nova tentativa depois de a leitura da fatura falhar, criava uma
         // SEGUNDA assinatura viva (#630): reaproveita a do mesmo cliente e plano que ainda não teve pagamento.
@@ -581,7 +673,25 @@ export default async function handler(req, res) {
             if (sub.deleted || sub.externalReference !== refAssin) continue;
             const pg = await asaasGet(`/subscriptions/${sub.id}/payments`);
             const pagos = (pg.data || []).some(p => ['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH'].includes(p.status));
-            if (!pagos) { subscription = sub; break; }
+            if (!pagos) {
+              // Com cartão, a sem pagamento é trocada por uma nova já com o cartão (senão ficariam duas vivas).
+              if (cartaoPlano) await asaasDelete(`/subscriptions/${sub.id}`);
+              else { subscription = sub; break; }
+            }
+          }
+        }
+        if (!subscription && cartaoPlano) {
+          try {
+            subscription = await asaasPost('/subscriptions', {
+              customer: customerId, billingType: 'CREDIT_CARD', value: info.valor,
+              nextDueDate: new Date().toISOString().split('T')[0], cycle: info.ciclo, description: info.nome,
+              maxPayments: info.maxPayments || undefined,
+              externalReference: authUser?.id ? `${authUser.id}|${plano}` : undefined,
+              ...cartaoPlano,
+            });
+          } catch (e) {
+            if (recusaCartao(res, e, { userId: authUser?.id, ip, ref: plano })) return;
+            throw e;
           }
         }
         if (!subscription) subscription = await asaasPost('/subscriptions', {
@@ -603,6 +713,7 @@ export default async function handler(req, res) {
         const invoices = await asaasGet(`/subscriptions/${subscription.id}/payments`);
         const primeiraFatura = (invoices.data || []).find(p => ['PENDING', 'OVERDUE'].includes(p.status)) || invoices.data?.[0];
         linkPagamento = primeiraFatura?.invoiceUrl || primeiraFatura?.bankSlipUrl || null;
+        primeiraId = primeiraFatura?.id || null; statusPrimeira = primeiraFatura?.status || null;
       }
 
       auditLog({ acao: 'assinatura_criada', user_id: authUser?.id, ip, detalhes: { plano, customerId, subscriptionId, avulso: !!info.avulso }, sucesso: true });
@@ -612,6 +723,10 @@ export default async function handler(req, res) {
         customerId,
         linkPagamento,
         avulso: !!info.avulso,
+        primeiraId,
+        mensal: info.ciclo === 'MONTHLY',
+        pago: cartaoPlano ? ['CONFIRMED', 'RECEIVED'].includes(statusPrimeira) : undefined,
+        statusCartao: cartaoPlano ? statusPrimeira : undefined,
       });
     }
 
@@ -686,18 +801,10 @@ export default async function handler(req, res) {
       // Cartão digitado na nossa tela: cobra na hora, sem passar pela fatura do Asaas. Sem `cartao` no corpo
       // (página completa), segue a fatura de sempre. Freio por IP contra teste de cartão em massa.
       let cartaoCampos = null;
-      if (meio === 'cartao' && body.cartao && typeof body.cartao === 'object') {
-        const rlc = await checkRateLimit(`asaas-cartao:${ip}`, 8, 3600_000);
-        if (!rlc.ok) return rateLimitedRes(res, rlc.resetAt);
-        let tel = body.telefone;
-        if (!tel) {
-          const pr = await fetch(`${SB}/rest/v1/perfis?id=eq.${authUser.id}&select=telefone`, { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` } });
-          if (!pr.ok) console.error('[asaas cartão] telefone do perfil ilegível:', pr.status);
-          else tel = (await pr.json().catch(() => []))?.[0]?.telefone || '';
-        }
-        const cc = camposCartao(body.cartao, { cpf: cpf?.replace(/\D/g, '') || '', email: emailCliente, telefone: tel, ip });
-        if (cc.erro) return res.status(400).json({ error: cc.erro });
-        cartaoCampos = cc.campos;
+      if (meio === 'cartao') {
+        const lido = await cartaoDoCorpo({ body, cpf, email: emailCliente, userId: authUser.id, ip });
+        if (responderCartao(res, lido)) return;
+        cartaoCampos = lido.campos;
       }
 
       // Clique repetido (ou troca boleto→cartão) reaproveita a mesma compra pendente; a cobrança
@@ -999,7 +1106,7 @@ export default async function handler(req, res) {
         updatePendingPayments: true,
       });
 
-      let linkPagamento = null;
+      let linkPagamento = null, paymentIdDiferenca = null;
       let cobrancaDiferenca = 0;
       if (isUpgrade) {
         // Cobra a diferença proporcional agora, mantendo o vencimento original na recorrência.
@@ -1012,9 +1119,11 @@ export default async function handler(req, res) {
           description: `Upgrade para ${info.nome} — diferença proporcional`,
         });
         linkPagamento = cobranca.invoiceUrl || cobranca.bankSlipUrl;
+        paymentIdDiferenca = cobranca.id;
       }
 
       return res.status(200).json({
+        paymentIdDiferenca,
         tipo: isUpgrade ? 'upgrade' : 'downgrade',
         subscriptionId: sub.id,
         valorAnterior: valorAtual,

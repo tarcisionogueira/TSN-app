@@ -20,6 +20,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { apiCall } from '../utils/apiCall';
 import { parcelamento } from '../utils/parcelamento';
 import { useJurosCartao } from '../utils/jurosCartao';
+import CamposCartaoAsaas, { CARTAO_VAZIO, cartaoParaEnvio, erroCartao, soDigitos as soDigitosCartao, textoRecusa } from './CamposCartaoAsaas';
 
 const mascaraCpfCnpj = (v) => {
   const d = String(v || '').replace(/\D/g, '').slice(0, 14);
@@ -407,7 +408,10 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
   const [endAsaas, setEndAsaas] = useState({ cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' });
   const [cepLoadingAsaas, setCepLoadingAsaas] = useState(false);
   const [enviandoAsaas, setEnviandoAsaas] = useState(false);
-  const [linkAsaasGerado, setLinkAsaasGerado] = useState(false);
+  const [linkAsaasGerado, setLinkAsaasGerado] = useState(false);   // 13/12: agora = "cartão em análise no Asaas"
+  // Cartão digitado NA NOSSA TELA e cobrado no Asaas pelo servidor (13/12, dono: nada de página externa para pagar).
+  const [cartaoAsaas, setCartaoAsaas] = useState(CARTAO_VAZIO);
+  const [telAsaas, setTelAsaas] = useState('');
   // ASAAS NA FRENTE (11/12, dono: "toda cobrança pelo Asaas, Mercado Pago de reserva"). Honorário e cobrança
   // avulsa abrem no cartão do Asaas (link de pagamento, parcelado); o cartão embutido do Mercado Pago vira a
   // opção secundária. `null` = ainda lendo a chave do Admin (não mostra nenhum dos dois por um instante).
@@ -446,8 +450,10 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
   };
   const enderecoAsaasOk = !!(endAsaas.cep && endAsaas.logradouro && endAsaas.numero && endAsaas.bairro && endAsaas.cidade && endAsaas.uf);
 
-  const pagarViaAsaas = async ({ meio = null, parcelas = 1 } = {}) => {
+  const pagarViaAsaas = async ({ parcelas = 1 } = {}) => {
     const cpfLimpo = cpfAsaas.replace(/\D/g, '');
+    const ec = erroCartao(cartaoAsaas);
+    if (ec) { setErro(ec); return; }
     // Com os dados da nota fiscal completos na cobrança, o servidor usa documento e endereço de lá.
     const usaNota = !!extra.nf_ok && !cpfLimpo;
     if (!usaNota && ![11, 14].includes(cpfLimpo.length)) { setErro('Informe um CPF ou CNPJ válido para continuar pelo Asaas.'); return; }
@@ -466,13 +472,17 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
           email,
           cpf: usaNota ? undefined : cpfLimpo,
           endereco: usaNota ? {} : endAsaas,
-          ...(meio ? { meio, parcelas } : {}),
+          meio: 'cartao', parcelas,
+          cartao: cartaoParaEnvio(cartaoAsaas),
+          ...(soDigitosCartao(telAsaas) ? { telefone: soDigitosCartao(telAsaas) } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.linkPagamento) throw new Error(data?.mensagem || data?.error || 'Não foi possível gerar a cobrança pelo Asaas.');
-      window.open(data.linkPagamento, '_blank', 'noopener');
-      setLinkAsaasGerado(true);
+      if (data?.error === 'cartao_recusado') { setCartaoAsaas((c) => ({ ...c, cvv: '' })); setErro(textoRecusa(data.motivo)); return; }
+      if (!res.ok || data?.error || !data?.paymentId) throw new Error(data?.mensagem || data?.error || 'Não foi possível processar o pagamento pelo Asaas.');
+      setCartaoAsaas(CARTAO_VAZIO);
+      if (data.pago) { onConfirmado(data.paymentId); return; }
+      setLinkAsaasGerado(true);   // em análise do emissor: o webhook dá baixa quando aprovar
     } catch (e) {
       setErro(e.message || 'Erro ao gerar cobrança pelo Asaas.');
     } finally {
@@ -699,7 +709,7 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
         </button>
         {linkAsaasGerado ? (
           <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '12px 14px', fontSize: 12.5, color: '#166534' }}>
-            Abrimos o pagamento com cartão em outra aba. Assim que for aprovado, esta cobrança é atualizada
+            Pagamento em análise pelo emissor do cartão. Assim que for aprovado, esta cobrança é atualizada
             automaticamente — pode fechar esta tela.
           </div>
         ) : (<>
@@ -738,11 +748,12 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
               <input style={{ ...inp, flex: 1 }} placeholder="UF" maxLength={2} value={endAsaas.uf} onChange={e => setEndAsaas(p => ({ ...p, uf: e.target.value.toUpperCase() }))} />
             </div>
           </>)}
+          <CamposCartaoAsaas cartao={cartaoAsaas} onChange={setCartaoAsaas} telefone={telAsaas} onTelefone={setTelAsaas} />
           {erro && <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '9px 12px', fontSize: 12.5, color: '#b91c1c' }}>{erro}</div>}
-          {btn('#0D63DB', enviandoAsaas ? 'Gerando...' : `Pagar ${fmtBRL(cotaAsaas.total)} no cartão`, () => pagarViaAsaas({ meio: 'cartao', parcelas: parcelasAsaas }), enviandoAsaas,
+          {btn('#0D63DB', enviandoAsaas ? 'Processando...' : `Pagar ${fmtBRL(cotaAsaas.total)} no cartão`, () => pagarViaAsaas({ parcelas: parcelasAsaas }), enviandoAsaas,
             enviandoAsaas ? <Loader2 size={15} style={{ animation: 'spin 1s linear infinite' }} /> : <CreditCard size={16} />)}
           <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center' }}>
-            O pagamento abre na página segura do Asaas, em outra aba. Não armazenamos dados do cartão.
+            🔒 Pagamento seguro processado pelo Asaas. Os dados do cartão não ficam guardados no BidPro.
           </div>
           <button onClick={() => { setErro(''); setUsarMp(true); }} style={{ background: 'none', border: 'none', color: '#64748b', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>
             Prefiro pagar com cartão pelo Mercado Pago
@@ -873,13 +884,14 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
             <input style={{ ...inp, flex: 1 }} placeholder="UF" maxLength={2} value={endAsaas.uf}
               onChange={e => setEndAsaas(p => ({ ...p, uf: e.target.value.toUpperCase() }))} />
           </div>
-          {btn('#0D63DB', enviandoAsaas ? 'Gerando...' : 'Continuar pelo Asaas →', () => pagarViaAsaas(), enviandoAsaas,
+          <CamposCartaoAsaas cartao={cartaoAsaas} onChange={setCartaoAsaas} telefone={telAsaas} onTelefone={setTelAsaas} />
+          {btn('#0D63DB', enviandoAsaas ? 'Processando...' : 'Pagar pelo Asaas →', () => pagarViaAsaas(), enviandoAsaas,
             enviandoAsaas ? <Loader2 size={15} style={{ animation: 'spin 1s linear infinite' }} /> : <ArrowRight size={15} />)}
         </div>
       )}
       {linkAsaasGerado && (
         <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '12px 14px', fontSize: 12.5, color: '#166534' }}>
-          Abrimos o pagamento pelo Asaas em outra aba. Assim que for confirmado, esta cobrança
+          Pagamento em análise pelo emissor do cartão. Assim que for confirmado, esta cobrança
           é atualizada automaticamente — pode fechar esta tela.
         </div>
       )}
