@@ -198,14 +198,37 @@ function extrairDocs(html) {
 
 // "barreiras-ba" → { cidade: 'Barreiras', uf: 'BA' } (o slug do lote traz cidade+UF).
 const UFS_BR = new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
+const LUGAR_NO_NA = {
+  'rio-de-janeiro': { cidade: 'Rio de Janeiro', uf: 'RJ' },
+  'rj': { cidade: null, uf: 'RJ' },
+  'porto-alegre': { cidade: 'Porto Alegre', uf: 'RS' },
+  'belo-horizonte': { cidade: 'Belo Horizonte', uf: 'MG' },
+  'sao-paulo': { cidade: 'São Paulo', uf: 'SP' },
+  'curitiba': { cidade: 'Curitiba', uf: 'PR' },
+  'recife': { cidade: 'Recife', uf: 'PE' },
+  'fortaleza': { cidade: 'Fortaleza', uf: 'CE' },
+  'bahia': { cidade: null, uf: 'BA' },
+  'parana': { cidade: null, uf: 'PR' },
+  'rio-grande-do-sul': { cidade: null, uf: 'RS' },
+  'santa-catarina': { cidade: null, uf: 'SC' },
+  'minas-gerais': { cidade: null, uf: 'MG' },
+};
 function cidadeUfDoSlug(slug) {
   // Sublime (27/09): slug "<tipo>-em-<cidade>[-<uf>]" ("casa-em-campinas",
   // "2-apartamentos-em-dourados-ms") — o formato do Pecini é "<cidade>-<uf>". Sem isto a cidade
   // saiu "2 Apartamentos Em Dourados" e 28 de 34 lotes ficaram sem UF.
   // Sem "-em-" ("casa-no-interlagos": bairro, não cidade) → vazio, melhor que cidade inventada.
   if (FONTE !== 'PECINI') {
-    if (!/-em-/.test(String(slug || ''))) return { cidade: null, uf: null };
-    slug = String(slug).split('-em-').pop();
+    // Sufixo de leilão repetido ("conjunto-comercial-no-rio-de-janeiro-iii") não faz parte do lugar.
+    slug = String(slug || '').replace(/-(i{1,3}|iv|v|vi{1,3})$/i, '');
+    // "no/na" (13/12, #371): 16 lotes sem UF, quase todos "...-no-rio-de-janeiro". Depois de "no/na" vem
+    // BAIRRO tanto quanto cidade ("na-penha", "na-bela-vista" — e Penha/Bela Vista também são municípios
+    // de outras UFs), então só vale a lista fechada de capitais/estados sem ambiguidade. Fora dela: vazio.
+    if (!/-em-/.test(slug)) {
+      const m = slug.match(/-n[oa]-(.+)$/);
+      return (m && LUGAR_NO_NA[m[1]]) || { cidade: null, uf: null };
+    }
+    slug = slug.split('-em-').pop();
   }
   let m = String(slug || '').match(/^(.+)-([a-z]{2})$/i);
   // Sufixo de 2 letras só é UF se FOR uma UF: "sapopemba-zl" (Zona Leste) virou estado "ZL" (28/09).
@@ -442,9 +465,10 @@ function montarRow(rec, det) {
   // Slug do Sublime às vezes é BAIRRO ("casa-na-vila-madalena") ou traz sufixo ("casa-em-jacarei-
   // cond-fechado"): a COMARCA da página manda. Foro regional da capital paulista = São Paulo/SP.
   const FOROS_SP = /^(central|penha de fran[çc]a|santo amaro|tatuap[ée]|jabaquara|lapa|pinheiros|santana|itaquera|ipiranga|vila prudente|s[ãa]o miguel paulista|nossa senhora do [óo]|butant[ãa]|parelheiros|jo[ãa]o mendes|barra funda)$/i;
-  if (FONTE !== 'PECINI' && det.comarca && !rec.uf) {
-    if (FOROS_SP.test(det.comarca)) { rec.cidade = 'São Paulo'; rec.uf = 'SP'; }
-    else rec.cidade = det.comarca;
+  // `!rec.cidade` (13/12): slug "...-no-rj" dá só a UF; a comarca ainda completa a cidade.
+  if (FONTE !== 'PECINI' && det.comarca && (!rec.uf || !rec.cidade)) {
+    if (FOROS_SP.test(det.comarca) && (!rec.uf || rec.uf === 'SP')) { rec.cidade = 'São Paulo'; rec.uf = 'SP'; }
+    else if (!FOROS_SP.test(det.comarca)) rec.cidade = det.comarca;
   } else if (FONTE !== 'PECINI' && rec.cidade) {
     rec.cidade = rec.cidade.replace(/\s+Cond(ominio)?\s+Fechado$/i, '');
   }

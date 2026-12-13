@@ -53,6 +53,16 @@ const iso = (s) => { const m = String(s || '').match(/(\d{2})\/(\d{2})\/(\d{4})\
 const limpa = (s) => decodificarEntidades(String(s || '')).replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 const CNJ = /\d{7}-?\d{2}\.?\d{4}\.?\d\.?\d{2}\.?\d{3,4}/;
 
+// Sem cidade em lugar nenhum (13/12, #371: 15 lotes, LOCALIZAÇÃO e cidade_id vazios), a UF sai do tribunal do processo —
+// SÓ do TJRS/TJSC, onde a Turani atua. Medido no acervo ativo: UF do Tribunal de Justiça = UF do imóvel em 94% (1.635 de
+// 1.742); o resto é carta precatória (TJSP vendendo imóvel em SE). A cidade NÃO: o código do foro (…8.21.0068) não tem
+// tabela confiável aqui, e cidade errada é pior que vazia.
+function ufDoTribunalLocal(proc) {
+  const n = String(proc || '').replace(/\D/g, '');
+  if (n.length !== 20 || n[13] !== '8') return null;
+  return { '21': 'RS', '24': 'SC' }[n.slice(14, 16)] || null;
+}
+
 export function parseDetalhe(json, url, { agora = new Date() } = {}) {
   let d;
   try { d = typeof json === 'string' ? JSON.parse(json) : json; } catch { return null; } // padrao-ok: corpo que não é JSON = página não lida; o runner conta como "sem detalhe"
@@ -65,7 +75,7 @@ export function parseDetalhe(json, url, { agora = new Date() } = {}) {
 
   // Cidade: LOCALIZAÇÃO → título ("… EM PELOTAS/RS") → resto das informações (CRI) → observações.
   const local = [info(/LOCALIZA|ENDERE[ÇC]O/i), tituloBruto, infoTexto, obs].map(cidadeDoTexto).find((c) => c.cidade)
-    || { cidade: null, estado: null };
+    || { cidade: null, estado: ufDoTribunalLocal(d.numero_processo), via: 'tribunal' };
 
   const aval = num(d.avaliacao) || num(info(/^AVALIA/i));
   // Lance publicado pelo site (= mínimo da 2ª praça; ver cabeçalho). Informações explícitas têm precedência.
@@ -124,7 +134,11 @@ export function parseDetalhe(json, url, { agora = new Date() } = {}) {
     tipoTexto,
     link_publico: /^https?:\/\//.test(d.link || '') ? d.link : `${BASE}/imoveis/${d.id}-${d.slug || ''}`,
     naoImovel: !!d.categoria?.slug && d.categoria.slug !== 'imoveis',
-    encerrado: Number(d.aberto) === 0 || (fim ? Date.parse(fim) < agora : false),
+    numero_processo: CNJ.test(String(d.numero_processo || '')) ? String(d.numero_processo).trim() : null,
+    // 13/12 (#371): lote suspenso continua `aberto=1` no JSON; o aviso vem só nas informações ("SUSPENSO POR:
+    // DETERMINAÇÃO JUDICIAL"). Seguia ativo no acervo (3 de 15 conferidos). Encerrado = o runner desativa.
+    encerrado: Number(d.aberto) === 0 || (fim ? Date.parse(fim) < agora : false)
+      || infos.some((i) => /^(SUSPENS|CANCELAD|SUSTAD|RETIRAD)/i.test(i.titulo)),
   };
 }
 
@@ -135,6 +149,7 @@ export const montarRow = (url, det, tenant) => {
     ...row,
     ...(tipoReserva && tipoReserva !== 'outros' ? { tipo: tipoReserva } : {}),
     valor_minimo_2: det.valor_minimo_2 || null,
+    ...(det.numero_processo ? { numero_processo: det.numero_processo } : {}),
     ...(det.fotos?.length ? { fotos: det.fotos } : {}),
   };
 };

@@ -44,6 +44,14 @@ eq('5674 judicial (TRT4), casa, matrícula 185.294', [c.r.modalidade, c.r.tipo, 
 eq('4568 aberto=0 com praça futura → encerrado', lote(4568).d.encerrado, true);
 eq('5685 visto depois da praça → encerrado', parseDetalhe(lerJ(5685), urlJson(5685), { agora: new Date('2026-11-11T12:00:00-03:00') }).encerrado, true);
 eq('categoria que não é imóvel → naoImovel', parseDetalhe(lerJ(5685).replace('"slug":"imoveis"', '"slug":"veiculos"'), urlJson(5685), { agora: HOJE }).naoImovel, true);
+// 13/12 (#371): sem lugar nenhum → UF do TJRS/TJSC, cidade vazia; outro tribunal → nada. Suspenso → encerrado.
+const semLugar = (proc, infos = []) => { const j = JSON.parse(lerJ(5674)); Object.assign(j, { titulo: 'TERRENO COM ÁREA DE 645,00m²', observacoes: '', informacoes: infos, numero_processo: proc, cidade_id: null }); return parseDetalhe(j, urlJson(5674), { agora: HOJE }); };
+eq('sem lugar, processo TJRS → RS sem cidade', [semLugar('5000906-45.2014.8.21.0068').estado, semLugar('5000906-45.2014.8.21.0068').cidade], ['RS', null]);
+eq('sem lugar, processo TJSP → sem UF (precatória: não inventa)', semLugar('1139028-25.2021.8.26.0100').estado, null);
+eq('sem lugar, processo da Justiça do Trabalho (5.04) → sem UF', semLugar('0020123-45.2020.5.04.0001').estado, null);
+eq('processo gravado na linha', montarRow(urlJson(5674), semLugar('5000906-45.2014.8.21.0068'), T).numero_processo, '5000906-45.2014.8.21.0068');
+eq('"SUSPENSO POR: DETERMINAÇÃO JUDICIAL" com aberto=1 → encerrado', semLugar('5003168-93.2025.8.21.0128', [{ titulo: 'SUSPENSO POR', descricao: 'DETERMINAÇÃO JUDICIAL' }]).encerrado, true);
+eq('sem aviso de suspensão → segue aberto', semLugar('5003168-93.2025.8.21.0128').encerrado, false);
 eq('corpo que não é JSON → null', parseDetalhe('<html>erro</html>', urlJson(1)), null);
 
 console.log(falhas ? `\n${falhas} falha(s), ${ok} ok` : `✓ turani-parse: ${ok}/${ok} asserções`);
