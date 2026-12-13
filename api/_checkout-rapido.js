@@ -55,7 +55,13 @@ export async function prepararCheckoutRapido({ body, ip }) {
     const r = await fetch(`${SB}/rest/v1/perfis?id=eq.${existente.id}&select=senha_pendente,cpf,cpf_enc`, { headers: H });
     if (!r.ok) { console.error('[checkout-rapido] perfil existente', r.status); return { status: 503, erro: 'Não consegui ler o seu cadastro agora. Tente de novo em instantes.' }; }
     const [p] = await r.json();
-    if (!p?.senha_pendente && !p?.cpf && !p?.cpf_enc) return { status: 409, erro: 'entrar_para_pagar' };
+    // Conta nascida aqui mesmo (tentativa anterior que parou no meio) não tem senha conhecida: segue.
+    const nasceuAqui = existente.user_metadata?.origem === 'checkout_rapido';
+    if (!nasceuAqui && !p?.senha_pendente && !p?.cpf && !p?.cpf_enc) return { status: 409, erro: 'entrar_para_pagar' };
+    if (nasceuAqui && !p?.senha_pendente) {
+      const r2 = await fetch(`${SB}/rest/v1/perfis?id=eq.${existente.id}`, { method: 'PATCH', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify({ senha_pendente: true }) });
+      if (!r2.ok) console.error('[checkout-rapido] senha_pendente não gravada', existente.id, r2.status);
+    }
     return { userId: existente.id, email, nome, contaNova: false };
   }
 
@@ -86,9 +92,13 @@ export async function prepararCheckoutRapido({ body, ip }) {
     method: 'POST', headers: { ...H, Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(corpo),
   });
   let rp = await gravar(perfil);
-  if (rp.status === 409) { // WhatsApp já usado por outra conta (índice único): grava o resto sem ele
-    const { telefone: _t, ...semTel } = perfil;
-    rp = await gravar(semTel);
+  // 409 = WhatsApp ou CPF já cadastrados em OUTRA conta (índices únicos). 1º teste do dono (13/12): o CPF dele já
+  // estava na conta de admin e a compra parava em "não consegui criar o seu acesso". Grava o resto sem os dois;
+  // o CPF segue para a cobrança pelo corpo do pedido (cpfAutenticado cai nele quando o perfil não tem).
+  if (rp.status === 409) {
+    const { telefone: _t, cpf_hash: _h, cpf_enc: _e, ...semUnicos } = perfil;
+    console.warn('[checkout-rapido] WhatsApp/CPF já usados por outra conta — perfil gravado sem eles', userId);
+    rp = await gravar(semUnicos);
   }
   // Sem o perfil, a cobrança sairia sem CPF e a conta sem `senha_pendente`: não segue.
   if (!rp.ok) {
