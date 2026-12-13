@@ -11,6 +11,7 @@ import { apiCall } from '../utils/apiCall';
 import { atribuicaoParaCompra } from '../utils/marketing';
 import { trackCheckoutIniciado } from '../utils/gtag';
 import { AZUL, NAVY, VERDE, corSuave } from '../utils/marca';
+import CartaoReservaMP from './CartaoReservaMP';
 import CamposCartaoAsaas, { CARTAO_VAZIO, ESTILO_CAMPO, cartaoParaEnvio, erroCartao, mascaraTel, soDigitos, textoRecusa } from './CamposCartaoAsaas';
 
 const brl = (v) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -19,6 +20,7 @@ const mascaraCpf = (s) => soDigitos(s).slice(0, 11).replace(/(\d{3})(\d)/, '$1.$
 export default function CheckoutRapido({
   tipo, id, produto, preco, precoCheio, parcelas, totalCartao, restante, user, nomePerfil,
   extras, refCod, termoTexto, termoVersao, onPago, onVerPagina, onEntrar, rotuloVoltar = 'Ver a página completa do curso',
+  inclui = [], garantiaDias = null,
 }) {
   // `parcelas` = 1 em produto sem parcelamento (cartão à vista); `parcelado` só quando há mais de uma.
   const parcelado = parcelas > 1;
@@ -35,6 +37,8 @@ export default function CheckoutRapido({
   const [pago, setPago] = useState(false);
   // Cartão digitado aqui (13/12, dono): vai direto ao Asaas pelo servidor, sem abrir a fatura do Asaas.
   const [cartao, setCartao] = useState(CARTAO_VAZIO);
+  // Cartão recusado no Asaas → a mesma compra é cobrada pelo Mercado Pago, nesta tela (13/12, dono).
+  const [reserva, setReserva] = useState(null); // { compraId, parcelas, totalCartao, titular }
   // Em ref: a página re-renderiza a cada segundo (contagem regressiva) e a função nova reiniciaria o intervalo.
   const onPagoRef = useRef(onPago);
   onPagoRef.current = onPago;
@@ -81,6 +85,12 @@ export default function CheckoutRapido({
       const j = await r.json().catch(() => ({}));
       if (j?.error === 'entrar_para_pagar') { setErro('Este e-mail já tem conta no BidPro. Entre com a sua senha para pagar.'); return; }
       if (j?.error === 'cartao_recusado') {
+        if (j.compra_id) {
+          console.warn('[checkout-rapido] Asaas recusou o cartão, indo para o Mercado Pago:', j.motivo);
+          setReserva({ compraId: j.compra_id, parcelas: Number(j.parcelas) || parcelas, totalCartao: Number(j.totalCartao) || totalCartao, titular: cartao.titular });
+          setCartao(CARTAO_VAZIO);
+          return;
+        }
         setCartao((c) => ({ ...c, cvv: '' }));
         setErro(textoRecusa(j.motivo));
         return;
@@ -127,12 +137,31 @@ export default function CheckoutRapido({
             {parcelado && <span style={{ fontSize: 13, color: '#475569' }}>ou {parcelas}x de R$ {brl(totalCartao / parcelas)}</span>}
           </div>
           {restante && <div style={{ fontSize: 12.5, color: '#b45309', fontWeight: 700, marginBottom: 16 }}>Condição especial termina em {restante}</div>}
+          {Array.isArray(inclui) && inclui.length > 0 && !pago && (
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: '12px 14px', marginBottom: 16 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: NAVY, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8 }}>O que você recebe</div>
+              <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 6 }}>
+                {inclui.map((t) => (
+                  <li key={t} style={{ display: 'flex', gap: 8, fontSize: 13.5, color: '#0f172a', lineHeight: 1.45 }}>
+                    <span style={{ color: VERDE, fontWeight: 900 }}>✓</span><span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+              {garantiaDias > 0 && <div style={{ fontSize: 12.5, color: '#475569', marginTop: 10 }}>🛡️ Garantia incondicional de {garantiaDias} dias.</div>}
+            </div>
+          )}
 
           {pago ? (
             <div style={{ background: corSuave(VERDE, '14'), border: `1px solid ${corSuave(VERDE, '55')}`, borderRadius: 12, padding: 16, color: '#14532d', fontSize: 14.5, lineHeight: 1.6 }}>
               <strong>Pagamento confirmado!</strong><br />
               {user ? 'O acesso já está liberado na sua conta.' : 'Em instantes chega no seu e-mail o botão para criar a sua senha e acessar o curso.'}
             </div>
+          ) : reserva && !pronto ? (
+            <CartaoReservaMP compraId={reserva.compraId} parcelas={reserva.parcelas} totalCartao={reserva.totalCartao}
+              titular={reserva.titular} cpf={soDigitos(cpf)} descricao={produto?.titulo}
+              onPago={() => { setReserva(null); setPago(true); if (user) onPagoRef.current?.(); }}
+              onAnalise={() => { setPronto({ compraId: reserva.compraId, meio: 'cartao_analise' }); setReserva(null); }}
+              onDesistir={() => setReserva(null)} />
           ) : pronto ? (
             <div>
               {pronto.meio === 'cartao_analise' ? (

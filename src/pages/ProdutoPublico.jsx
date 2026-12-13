@@ -681,6 +681,7 @@ export default function ProdutoPublico({ tipo }) {
         parcelas={parcelasCartao || 1} totalCartao={parcelasCartao ? totalCartao : totalComExtras} restante={restante} user={user} nomePerfil={nomePerfil}
         extras={[...aceitos.map(a => ({ tipo: a.tipo, id: a.id })), ...extraOferta]} refCod={refDaCompra()}
         rotuloVoltar={`Ver a página completa ${tipo === 'curso' ? 'do curso' : 'do e-book'}`}
+        inclui={Array.isArray(vigente?.inclui) ? vigente.inclui : []} garantiaDias={Number(vigente?.garantia_dias) || null}
         termoTexto={termoDoProduto(`${tipo}_${id}`, { nome: produto?.titulo, valorLabel: `R$ ${brl(totalComExtras)}`, bonus: bonusTermo }).texto}
         termoVersao={versaoTermoProduto(`${tipo}_${id}`)}
         onPago={() => setComprouAvulso(true)}

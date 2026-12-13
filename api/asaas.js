@@ -919,7 +919,8 @@ export default async function handler(req, res) {
           const nomeiaCarteira = partes.some(x => x.item.walletId && String(e?.message || '').includes(x.item.walletId));
           if (cartaoCampos && e?.status >= 400 && e.status < 500 && !nomeiaCarteira) {
             auditLog({ acao: 'cartao_recusado', user_id: authUser.id, ip, detalhes: { compra_id: ini.compra_id, codigo: e.code, motivo: String(e.message || '').slice(0, 160) }, sucesso: false });
-            return res.status(402).json({ error: 'cartao_recusado', motivo: String(e.message || '').slice(0, 200) });
+            // compra_id + total: a tela passa sozinha para o cartão do Mercado Pago (reserva), cobrando ESTA compra.
+            return res.status(402).json({ error: 'cartao_recusado', motivo: String(e.message || '').slice(0, 200), compra_id: ini.compra_id, totalCartao, parcelas });
           }
           if (!partes.length) throw e;
           // Falha TÉCNICA (não recusa): a cobrança pode ter sido criada sem resposta. Procura pela referência antes de

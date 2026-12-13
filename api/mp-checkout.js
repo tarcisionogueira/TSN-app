@@ -90,9 +90,11 @@ export default async function handler(req, res) {
   // cobranca_avulsa (17/09) segue o mesmo raciocínio do honorário: o link pode ser pago
   // por quem não tem conta no sistema (ex.: cliente de honorário de êxito quitando o saldo
   // no cartão) — o uuid imprevisível da cobrança já é a credencial.
-  const honorarioSemLogin = propositoBruto === 'honorario_exito' || propositoBruto === 'cobranca_avulsa';
+  // produto_rapido (13/12): reserva do cartão no checkout rápido. O Asaas recusou o cartão; a MESMA compra pendente
+  // é cobrada aqui, sem login (quem paga pelo link de campanha não tem senha). O id da compra é a credencial.
+  const honorarioSemLogin = propositoBruto === 'honorario_exito' || propositoBruto === 'cobranca_avulsa' || propositoBruto === 'produto_rapido';
 
-  const user = await getUser(req);
+  let user = await getUser(req);
   if (!user && !honorarioSemLogin) return res.status(401).json({ error: 'Não autorizado' });
 
   const ACCESS_TOKEN = process.env.MP_ACCESS_TOKEN;
@@ -111,8 +113,50 @@ export default async function handler(req, res) {
   // 'produto_bonus' (12/09): ebook/curso com `requer_cartao_bonus` — cartão salvo na compra
   // pra renovar sozinho quando o bônus (concede_plano) vencer. Ver bloco abaixo e
   // api/ativar-assinatura-bonus-cron.js.
-  const PROPOSITOS = new Set(['servico', 'recarga', 'plano_anual', 'assessoria', 'produto_bonus', 'honorario_exito', 'cobranca_avulsa']);
+  const PROPOSITOS = new Set(['servico', 'recarga', 'plano_anual', 'assessoria', 'produto_bonus', 'honorario_exito', 'cobranca_avulsa', 'produto_rapido']);
   const proposito = PROPOSITOS.has(String(req.body?.proposito)) ? String(req.body.proposito) : 'servico';
+
+  // PRODUTO_RAPIDO — cartão recusado no Asaas cai no Mercado Pago na mesma tela (13/12, dono). Cobra a compra
+  // pendente que o Asaas não conseguiu cobrar, pelo MESMO total e nas MESMAS parcelas que a pessoa viu
+  // (o BidPro absorve os juros do MP: envia total ÷ (1 + juros deste cartão), como no "sem juros").
+  // Preço, parcelas e dono vêm do banco; o corpo só diz QUAL compra e o token do cartão.
+  let produtoBonusCtx = null, rapidoCtx = null;
+  if (proposito === 'produto_rapido') {
+    const cid = String(req.body?.compra_id || '');
+    if (!/^[0-9a-f-]{36}$/i.test(cid)) return res.status(400).json({ error: 'Compra inválida.' });
+    if (metodoPagamento !== 'credit_card' || !dadosCartao?.token) return res.status(400).json({ error: 'Informe o cartão.' });
+    const rlc = await checkRateLimit(`mp-rapido:${ip}`, 8, 3600_000);
+    if (!rlc.ok) return res.status(429).json({ error: 'Muitas tentativas de cartão. Aguarde um pouco e tente de novo.' });
+    const SB_URL = process.env.VITE_SUPABASE_URL, SB_KEY = process.env.SUPABASE_SERVICE_KEY;
+    const hSb = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
+    const cr = await fetch(`${SB_URL}/rest/v1/compras_produtos?id=eq.${cid}&select=id,user_id,status,produto_tipo,produto_id,valor`, { headers: hSb });
+    if (!cr.ok) return res.status(503).json({ error: 'Não consegui conferir a compra agora. Tente em instantes.' });
+    const [compra] = await cr.json();
+    if (!compra) return res.status(404).json({ error: 'Compra não encontrada.' });
+    if (compra.status === 'ativo') return res.status(200).json({ ok: true, jaTem: true, status: 'approved' });
+    if (compra.status !== 'pendente') return res.status(409).json({ error: 'Esta compra não está mais aberta. Recarregue a página.' });
+    // Uma sessão logada de OUTRA pessoa não paga a compra de alguém (sem sessão, o id da compra basta).
+    if (user && user.id !== compra.user_id) return res.status(403).json({ error: 'Esta compra não pertence a esta conta.' });
+    const ur = await fetch(`${SB_URL}/auth/v1/admin/users/${compra.user_id}`, { headers: hSb });
+    const dono = ur.ok ? await ur.json().catch(() => null) : null;
+    if (!dono?.email) return res.status(503).json({ error: 'Não consegui conferir a compra agora. Tente em instantes.' });
+    let n = 1, pct = 0;
+    if (compra.produto_tipo === 'curso') {
+      const pr = await fetch(`${SB_URL}/rest/v1/cursos_admin?id=eq.${compra.produto_id}&select=titulo,cartao_parcelas,cartao_acrescimo_pct`, { headers: hSb });
+      if (!pr.ok) return res.status(503).json({ error: 'Não consegui conferir a compra agora. Tente em instantes.' });
+      const [cfg] = await pr.json();
+      n = Math.max(1, Number(cfg?.cartao_parcelas) || 1);
+      pct = n >= 1 ? (Number(cfg?.cartao_acrescimo_pct) || 0) : 0;
+      descricao = String(cfg?.titulo || descricao).slice(0, 250);
+    }
+    if (Math.max(1, Math.floor(Number(dadosCartao?.parcelas) || 1)) !== n) return res.status(400).json({ error: 'Parcelamento diferente do combinado. Recarregue a página.' });
+    // Mesma conta do Asaas (api/asaas.js criar_cobranca_avulsa): total no cartão = preço da compra + acréscimo.
+    valor = Math.round(Number(compra.valor) * (1 + pct / 100) * 100) / 100;
+    email = dono.email;
+    user = { id: compra.user_id, email: dono.email };
+    rapidoCtx = { compraId: cid, parcelas: n };
+    produtoBonusCtx = { compraId: cid, produtoTipo: compra.produto_tipo, produtoId: compra.produto_id };
+  }
 
   // PRODUTO_BONUS — ebook/curso com `requer_cartao_bonus`: preço promocional + concede_plano
   // temporário + cartão salvo para tentar virar assinatura real quando o bônus vencer (12/09,
@@ -120,7 +164,6 @@ export default async function handler(req, res) {
   // assessoria logo abaixo: preço/elegibilidade vêm SEMPRE do servidor
   // (`comprar_produto_iniciar`, a mesma RPC de criarPreferenciaProduto em api/mp.js), nunca do
   // body — sobrescreve `valor`/`descricao` ANTES do corte de valor mínimo logo adiante.
-  let produtoBonusCtx = null;
   if (proposito === 'produto_bonus') {
     const { produto_tipo, produto_id, ref, oferta, canal } = req.body || {};
     if (!['ebook', 'curso'].includes(produto_tipo) || !produto_id) {
@@ -406,8 +449,9 @@ export default async function handler(req, res) {
   // Sem juros (o BidPro absorve) → envia preço ÷ (1 + juros do MP para ESTE cartão); o preço vai em metadata.valor_base,
   // que é o que a ativação confere (api/_gateway-taxas.js valorConfereComPreco).
   let valorBaseServico = null;
-  if (metodoPagamento === 'credit_card' && ['plano_anual', 'assessoria', 'produto_bonus'].includes(proposito)) {
+  if (metodoPagamento === 'credit_card' && ['plano_anual', 'assessoria', 'produto_bonus', 'produto_rapido'].includes(proposito)) {
     const pol = proposito === 'plano_anual' ? POLITICA_PARCELAMENTO.plano_anual
+      : proposito === 'produto_rapido' ? { parcelas_max: rapidoCtx.parcelas, sem_juros_ate: rapidoCtx.parcelas }
       : proposito === 'produto_bonus' ? POLITICA_PARCELAMENTO.ebook
         : assessoriaModalidade === 'vista' ? POLITICA_PARCELAMENTO.assessoria_vista : POLITICA_PARCELAMENTO.assessoria_parcelada;
     const n = Math.max(1, Math.floor(Number(dadosCartao?.parcelas) || 1));
@@ -438,7 +482,7 @@ export default async function handler(req, res) {
   // depois, e a cortesia expira sozinha pelo mecanismo que já existe (reconciliar-assinaturas).
   const manterAssinatura = req.body?.manterAssinatura !== false;
   let mpCustomerId = null, mpCardId = null;
-  if (produtoBonusCtx && manterAssinatura && metodoPagamento === 'credit_card' && dadosCartao?.token) {
+  if (proposito === 'produto_bonus' && produtoBonusCtx && manterAssinatura && metodoPagamento === 'credit_card' && dadosCartao?.token) {
     try {
       mpCustomerId = await mpAcharOuCriarCustomer(ACCESS_TOKEN, String(email));
       mpCardId = await mpSalvarCartao(ACCESS_TOKEN, mpCustomerId, dadosCartao.token);
