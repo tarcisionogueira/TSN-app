@@ -16,6 +16,7 @@ export const config = { runtime: 'nodejs', maxDuration: 120 };
 import { isCronAuthorized } from './_auth.js';
 import { sb, avisarHomio, enviarEmailAtivacao, APP_URL, SEGREDO } from './_homio-io.js';
 import { sincronizarHomio } from './_homio-sync.js';
+import { palestraForaHomio } from './_palestra-fora-homio.js';
 
 export default async function handler(req, res) {
   if (!isCronAuthorized(req)) return res.status(401).json({ error: 'Não autorizado' });
@@ -51,6 +52,13 @@ export default async function handler(req, res) {
     out.sincronia = await sincronizarHomio({ forcar: req.query?.sincronizar === '1' });
     if (out.sincronia?.falhas?.length) console.error('[homio-sync] falhas', out.sincronia.falhas.join(' | '));
   } catch (err) { out.erros.push(`sincronia: ${String(err?.message || err).slice(0, 200)}`); }
+
+  // 4b. Inscrito na palestra FORA da Homio (13/12): contato criado na Homio (funil do Romualdo) + confirmação e
+  //     lembrete do dia por e-mail, com o grupo onde o link da sala sai. Ver api/_palestra-fora-homio.js.
+  try {
+    out.palestra_fora_homio = await palestraForaHomio();
+    if (out.palestra_fora_homio?.erros?.length) console.error('[palestra-fora-homio]', out.palestra_fora_homio.erros.join(' | '));
+  } catch (err) { out.erros.push(`palestra fora da Homio: ${String(err?.message || err).slice(0, 200)}`); }
 
   // 5. Fila de inscrição (12/12): o que o chat prometeu e não concluiu, ou o que a equipe enfileirou por SQL.
   //    Mesma porta da Homio; após 5 tentativas vira 'erro' (aparece no health-check pela fila parada).

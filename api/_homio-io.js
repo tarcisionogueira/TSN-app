@@ -106,9 +106,80 @@ export async function enviarEmailAtivacao(lead) {
  * Avisa a Homio (webhook de entrada) e grava o desfecho. Sem HOMIO_WEBHOOK_URL o aviso é PULADO —
  * e fica dito: `pulado: 'sem_url'`, não um sucesso calado. Falha entra na fila do cron.
  */
+// ─── CONTATO NA HOMIO PELA API (13/12) ─────────────────────────────────────────────────────────────────────
+// Quem se inscreve na palestra pela IA do WhatsApp (ou pela fila) não existe na Homio: o aviso abaixo voltava
+// 400 `invalid_event_or_contact` e a pessoa ficava fora do funil do Romualdo. Upsert por e-mail/telefone (não
+// duplica quem já está lá), com tags de origem para o rastreio dele. Precisa do escopo de ESCRITA de contatos no
+// token da Integração Privada (HOMIO_API_TOKEN); sem ele, o motivo fica em `homio_contato_erro`.
+const HOMIO_API = 'https://services.leadconnectorhq.com';
+const HOMIO_LOCATION_PADRAO = 'NwuSaveGm8TjAV7Ij4in';
+
+/** Telefone em E.164 para a API (+55…). Vazio quando não há número utilizável. */
+export function telefoneE164(t) {
+  const d = String(t || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('55') && (d.length === 12 || d.length === 13)) return `+${d}`;
+  if (d.length === 10 || d.length === 11) return `+55${d}`;
+  return '';
+}
+
+/** Corpo do upsert (puro, testável). */
+export function corpoContatoHomio(lead, locationId) {
+  const nome = String(lead?.nome || '').trim();
+  const [primeiro, ...resto] = nome.split(/\s+/).filter(Boolean);
+  const origem = String(lead?.utm?.utm_source || '').startsWith('whatsapp') ? 'bidpro-whatsapp' : 'bidpro-inscricao';
+  const tel = telefoneE164(lead?.telefone);
+  return {
+    locationId,
+    email: lead?.email || undefined,
+    ...(tel ? { phone: tel } : {}),
+    ...(primeiro ? { firstName: primeiro } : {}),
+    ...(resto.length ? { lastName: resto.join(' ') } : {}),
+    ...(nome ? { name: nome } : {}),
+    source: 'BidPro Brasil (WhatsApp oficial)',
+    tags: [origem, `palestra-${lead?.campanha || 'lancamento'}`],
+  };
+}
+
+export async function criarContatoHomio(lead) {
+  if (lead?.homio_contact_id) return { ok: true, id: lead.homio_contact_id, ja: true };
+  const token = (process.env.HOMIO_API_TOKEN || '').trim();
+  if (!token) return { ok: false, pulado: 'HOMIO_API_TOKEN não configurado' };
+  const locationId = (process.env.HOMIO_LOCATION_ID || HOMIO_LOCATION_PADRAO).trim();
+  let erro = null; let id = null;
+  try {
+    const r = await fetch(`${HOMIO_API}/contacts/upsert`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Version: '2021-07-28', 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(corpoContatoHomio(lead, locationId)),
+      // 8 s: roda também dentro da inscrição pelo WhatsApp (que espera o /api/homio-lead por 25 s); o que não
+      // couber aqui o homio-reenvio-cron refaz em 10 min.
+      signal: AbortSignal.timeout(8000),
+    });
+    const j = await r.json().catch(() => null);
+    id = j?.contact?.id || null;
+    if (!r.ok || !id) erro = `HTTP ${r.status} ${JSON.stringify(j || {}).slice(0, 160)}`;
+  } catch (e) {
+    erro = String(e?.message || e);
+  }
+  if (erro) {
+    await atualizarLead(lead.id, { homio_contato_erro: erro.slice(0, 300) });
+    console.error('[homio] contato não criado na Homio', lead.id, erro);
+    return { ok: false, erro };
+  }
+  // Contato criado: o aviso pendente volta a ter tentativas (tinha esgotado as 10 no 400).
+  await atualizarLead(lead.id, { homio_contact_id: id, homio_contato_erro: null, homio_aviso_tentativas: 0 });
+  return { ok: true, id };
+}
+
 export async function avisarHomio(evento, lead) {
   const url = (process.env.HOMIO_WEBHOOK_URL || '').trim();
   if (!url) return { ok: false, pulado: 'sem_url' };
+  // Sem contato na Homio o aviso volta 400: cria antes (13/12). Falhou criar → segue, e o erro fica registrado.
+  if (!lead?.homio_contact_id && lead?.campanha !== 'whatsapp') {
+    const c = await criarContatoHomio(lead);
+    if (c.ok && c.id) lead = { ...lead, homio_contact_id: c.id };
+  }
   let ok = false; let erro = null;
   try {
     const r = await fetch(url, {
