@@ -207,6 +207,8 @@ export default function Atendimento() {
   const [anexos, setAnexos] = useState([]);
   const [enviando, setEnviando] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [erroFila, setErroFila] = useState('');   // 13/12: leitura da fila falhou ≠ fila vazia
+  const abrirSeqRef = useRef(0);                  // 13/12: descarta a resposta de um chamado que já não está aberto
   const [busca, setBusca] = useState('');
   // Caixa de e-mail da equipe (23/09): mesma régua de `pode_caixa_email()` no banco — equipe
   // de atendimento, menos advogado (a caixa mistura privacidade@ e devolutivas de outros casos).
@@ -256,6 +258,8 @@ export default function Atendimento() {
     if (filtro === 'pendentes') q = q.in('status', ['aberto', 'aguardando_atendente', 'em_atendimento']);
     else if (filtro !== 'todos') q = q.eq('status', filtro);
     const { data, error } = await q;
+    setErroFila(error ? (error.message || 'erro desconhecido') : '');
+    if (error) console.error('[atendimento] fila:', error.message);
     if (!error) {
       const ordem = { aguardando_atendente: 0, aberto: 1, em_atendimento: 2, saudacao: 3, finalizado: 4 };
       // 04/12 (arena dos chamados): o que precisa do dono sobe para o topo, dentro do mesmo status.
@@ -266,20 +270,29 @@ export default function Atendimento() {
   }
 
   async function abrirChamado(c) {
+    const seq = ++abrirSeqRef.current;
     setChamadoAtivo(c);
     setPerfilWa(null);
     setPerfilWaHist([]);
     setDossieAberto(false);
     setAtalho(null);
-    const { data } = await supabase.from('chamados_mensagens').select('*')
+    setMensagens([]);
+    const { data, error: eMsg } = await supabase.from('chamados_mensagens').select('*')
       .eq('chamado_id', c.id).order('criado_em', { ascending: true });
+    if (seq !== abrirSeqRef.current) return;   // o operador já abriu outro chamado
+    if (eMsg) {
+      console.error('[atendimento] mensagens:', eMsg.message);
+      alert(`Não consegui carregar o histórico desta conversa (${eMsg.message}). Feche e abra de novo antes de responder.`);
+    }
     setMensagens(data || []);
     // Conversa de WhatsApp: o perfil que a IA levantou (objetivo, região, capital, interesse…).
     if (c.canal === 'whatsapp') {
       const { data: p, error } = await supabase.rpc('wa_perfil_do_chamado', { p_chamado: c.id });
+      if (seq !== abrirSeqRef.current) return;
       if (error) console.error('[atendimento] perfil do WhatsApp:', error.message);
       else setPerfilWa(Array.isArray(p) ? p[0] || null : null);
       const { data: hist, error: eHist } = await supabase.rpc('wa_perfil_historico_do_chamado', { p_chamado: c.id });
+      if (seq !== abrirSeqRef.current) return;
       if (eHist) console.error('[atendimento] histórico do perfil do WhatsApp:', eHist.message);
       else setPerfilWaHist(Array.isArray(hist) ? hist : []);
     }
@@ -304,10 +317,13 @@ export default function Atendimento() {
 
   async function assumirChamado() {
     if (!chamadoAtivo) return;
-    await supabase.from('chamados').update({
+    // 13/12 (bug bounty): o resultado era descartado, como o de finalizarChamado antes de 11/12 — a tela dizia
+    // "em atendimento" e a IA seguia respondendo. Só .select() prova que a linha mudou.
+    const { data, error } = await supabase.from('chamados').update({
       status: 'em_atendimento', atendente_id: user.id,
       atendente_nome: nomeAtendente, atualizado_em: new Date().toISOString(),
-    }).eq('id', chamadoAtivo.id);
+    }).eq('id', chamadoAtivo.id).select('id,status');
+    if (error || !data?.length) { alert(`Não consegui assumir o chamado${error ? `: ${error.message}` : ' (sem permissão sobre ele)'}.`); return; }
     setChamadoAtivo(p => ({ ...p, status: 'em_atendimento', atendente_id: user.id, atendente_nome: nomeAtendente }));
   }
 
@@ -635,6 +651,11 @@ export default function Atendimento() {
             {loading ? (
               <div style={{ padding: 24, textAlign: 'center' }}>
                 <Loader2 size={20} color="#0D63DB" style={{ animation: 'spin 1s linear infinite' }} />
+              </div>
+            ) : erroFila ? (
+              <div style={{ padding: '28px 16px', textAlign: 'center', color: '#b91c1c', fontSize: 13, lineHeight: 1.5 }}>
+                Não consegui ler a fila de chamados ({erroFila}).{' '}
+                <button type="button" onClick={carregarChamados} style={{ background: 'none', border: 'none', color: '#0D63DB', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>Tentar de novo</button>
               </div>
             ) : chamadosFiltrados.length === 0 ? (
               <div style={{ padding: '28px 16px', textAlign: 'center', color: '#94a3b8', fontSize: 13, lineHeight: 1.5 }}>

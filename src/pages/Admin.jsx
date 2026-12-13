@@ -8179,8 +8179,16 @@ function FinanceiroTab() {
 
   const salvarGateway = async (gw) => {
     setGwSaving(true);
-    await supabase.from('config_financeira').upsert({ gateway: 'mp', ativo: gw === 'mp' }, { onConflict: 'gateway' });
-    await supabase.from('config_financeira').upsert({ gateway: 'asaas', ativo: gw === 'asaas' }, { onConflict: 'gateway' });
+    // 13/12 (bug bounty): os dois upserts eram descartados e a tela dizia "Salvo" mesmo sem gravar — o dono podia
+    // achar que desligou o Mercado Pago com o checkout ainda nele. Só .select() prova a linha gravada.
+    const r1 = await supabase.from('config_financeira').upsert({ gateway: 'mp', ativo: gw === 'mp' }, { onConflict: 'gateway' }).select('gateway,ativo');
+    const r2 = await supabase.from('config_financeira').upsert({ gateway: 'asaas', ativo: gw === 'asaas' }, { onConflict: 'gateway' }).select('gateway,ativo');
+    const falha = [r1, r2].find(r => r.error || !r.data?.length);
+    if (falha) {
+      setGwSaving(false);
+      alert(`Não consegui salvar o gateway${falha.error ? `: ${falha.error.message}` : ' (o banco não gravou)'}. Confira antes de seguir.`);
+      return;
+    }
     setGateway(gw);
     setGwSaving(false);
     setGwSaved(true);

@@ -591,6 +591,11 @@ export default function Analise() {
   // (Retenção Etapa 2). Autoconsentido; só protege, nunca apaga.
   const [arrematadoSinalizado, setArrematadoSinalizado] = useState(false);
   const [sinalizandoArremate, setSinalizandoArremate] = useState(false);
+  // 13/12 (bug bounty): confirmação NA TELA. window.prompt/alert são bloqueados em silêncio no celular e no app
+  // embutido (o mesmo motivo da #254 na MinhasAnalises) — o botão "não fazia nada".
+  const [confirmandoArremate, setConfirmandoArremate] = useState(false);
+  const [valorArremate, setValorArremate] = useState('');
+  const [erroArremate, setErroArremate] = useState('');
   const sinalizarArremate = async () => {
     // MODO SUPORTE é só visualização: /api/sinalizar-arremate usa o token REAL (do admin em
     // suporte, não do cliente visto — impersonate nunca troca a sessão do Supabase Auth) e
@@ -598,17 +603,19 @@ export default function Analise() {
     // (bug bounty 03/09 — este botão tinha ficado de fora da varredura anterior).
     if (impersonate) { showMsg('No modo suporte a conta é só para visualização — saia do suporte para agir como você mesmo.', 'error'); return; }
     if (arrematadoSinalizado || sinalizandoArremate) return;
-    const raw = window.prompt(`Confirme o arremate de "${d.nome || imovelInicial?.titulo || 'este imóvel'}".\n\nPor quanto você arrematou? (somente números inteiros em reais, ex: 250000)`);
-    if (raw == null) return; // cancelou
-    const valor = Number(String(raw).replace(/[^\d]/g, ''));
-    if (!valor || valor <= 0) { window.alert('Informe um valor de arremate válido (somente números).'); return; }
-    setSinalizandoArremate(true);
+    if (!confirmandoArremate) { setConfirmandoArremate(true); setErroArremate(''); return; }
+    const valor = Number(String(valorArremate).replace(/[^\d]/g, ''));
+    if (!valor || valor <= 0) { setErroArremate('Informe o valor do arremate em reais (somente números, ex: 250000).'); return; }
+    setSinalizandoArremate(true); setErroArremate('');
     try {
       const res = await apiCall('/api/sinalizar-arremate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imovel_id: analiseImovelId, titulo: d.nome || imovelInicial?.titulo, cidade: d.cidade, estado: d.estado, valor }) });
-      if (res.ok) setArrematadoSinalizado(true);
-      else { const dd = await res.json().catch(() => ({})); window.alert(dd.error || 'Não foi possível registrar o arremate.'); }
-    } catch { /* ok */ }
+      if (res.ok) { setArrematadoSinalizado(true); setConfirmandoArremate(false); }
+      else { const dd = await res.json().catch(() => ({})); setErroArremate(dd.error || 'Não foi possível registrar o arremate.'); }
+    } catch (e) {
+      console.error('[analise] sinalizar arremate:', e?.message || e);
+      setErroArremate('Sem conexão agora. Confira a internet e tente de novo.');
+    }
     setSinalizandoArremate(false);
   };
   const analiseEntry = getAnalise(analiseImovelId);
@@ -635,6 +642,10 @@ export default function Analise() {
   // escrita de outro jeito e divergiu (anunciava "Pronto!" no estado que esta linha chama de
   // incompleto). Duas cópias da mesma regra é uma cópia demais.
   const relMercadoIncompleto = faltaNoRelatorio('mercado', analiseEntry) === 'parecer';
+  // 13/12 (bug bounty): a cota só barra relatório NOVO. Refazer/completar um mercadológico já concluído é grátis no
+  // servidor (api/gerar-analise.js, isNovo) — a tela barrava assim mesmo, e com a cota esgotada o parecer em branco
+  // ficava "Finalizando relatório…" sem auto-reparo nem botão.
+  const mercadoBloqueadoCota = analisesBloqueado && analiseEntry?.status !== 'concluida';
   // "concluida" com precisaDocumentos NÃO é pronto — ainda está capturando/faltando
   // documentos. Separar os dois estados evita a incoerência "Pronto na lista / abre
   // Preparando ainda" (o mesmo status precisa valer em TODA a tela).
@@ -1610,7 +1621,7 @@ export default function Analise() {
     // A tentativa é registrada ANTES das recusas: sem isto, o clique que morre aqui some do
     // rastro e a leitura vira "não clicou" — que é a conclusão oposta.
     registrarEvento('analise_gerar', { alvo: 'mercado', detalhe: 'tentou' });
-    if (analisesBloqueado) {
+    if (mercadoBloqueadoCota) {
       registrarEvento('analise_gerar', { alvo: 'mercado', detalhe: 'recusado: cota' });
       showMsg('Limite de análises atingido.', 'error'); return;
     }
@@ -2211,7 +2222,7 @@ export default function Analise() {
   // não uma por carregamento de página. O botão "Gerar novamente" abaixo continua liberado sempre.
   const autoHealRef = React.useRef(null);
   useEffect(() => {
-    if (!relMercadoIncompleto || gerandoMercado || analisesBloqueado) return;
+    if (!relMercadoIncompleto || gerandoMercado || mercadoBloqueadoCota) return;
     if (!(d?.endereco || d?.cidade)) return;              // espera os dados do imóvel carregarem
     if (autoHealRef.current === analiseImovelId) return;  // já tentou p/ este imóvel nesta montagem
     const chaveTentativa = `bidpro_autoheal_mercado_${analiseImovelId}`;
@@ -2219,7 +2230,7 @@ export default function Analise() {
     autoHealRef.current = analiseImovelId;
     try { localStorage.setItem(chaveTentativa, String(Date.now())); } catch { /* best-effort */ }
     gerarRelMercado();
-  }, [relMercadoIncompleto, gerandoMercado, analisesBloqueado, d?.endereco, d?.cidade, analiseImovelId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [relMercadoIncompleto, gerandoMercado, mercadoBloqueadoCota, d?.endereco, d?.cidade, analiseImovelId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // O QUE A TELA OFERECIA NA CHEGADA — um evento por imóvel, por sessão (29/08). Medido: das
   // 16 contas novas que abriram a /analise em 30 dias, 10 nunca clicaram em Gerar. O clique
@@ -3030,7 +3041,7 @@ export default function Analise() {
               )}
               <div style={{ display:'grid', gridTemplateColumns: isMobile?'minmax(0, 1fr)':'minmax(0, 1fr) minmax(0, 1fr)', gap:14 }}>
                 {[
-                  { k:'mercado', cor:'#0d9488', bg:'#f0fdfa', Icon:BarChart3, titulo:'Mercadológico + Viabilidade Financeira', desc:'Avaliação de mercado (níveis 1 e 2), estrutura de custos, cenários, ROI/ROE e teto de lance.', ok:relMercadoGerado && !relMercadoIncompleto, gerando:gerandoMercado || relMercadoIncompleto, fn:gerarRelMercado, block: analisesBloqueado, seqBloqueado:false, ordem:1, entry: analiseEntry },
+                  { k:'mercado', cor:'#0d9488', bg:'#f0fdfa', Icon:BarChart3, titulo:'Mercadológico + Viabilidade Financeira', desc:'Avaliação de mercado (níveis 1 e 2), estrutura de custos, cenários, ROI/ROE e teto de lance.', ok:relMercadoGerado && !relMercadoIncompleto, gerando:gerandoMercado || relMercadoIncompleto, fn:gerarRelMercado, block: mercadoBloqueadoCota, seqBloqueado:false, ordem:1, entry: analiseEntry },
                   { k:'documental', cor:'#1e3a8a', bg:'#eef2ff', Icon:Scale, titulo:'Análise Documental + Processo', desc:'Leitura do edital/matrícula (ônus e gravames) e consulta do processo no CNJ + certidões fiscais.', ok:relDocumentalGerado, gerando:gerandoDocumental, preparando:relDocumentalPreparando, faltamDocs:relDocumentalFaltamDocs, fn:gerarRelDocumental, block:false, seqBloqueado: !relMercadoGerado && !relDocumentalGerado, planoBloqueado: ROLES_SEM_DOCUMENTAL.includes(role), ordem:2, entry: docEntry },
                   // O card do laudo só existe para quem JÁ gerou um (ver LAUDO_NOVO_ATIVO acima).
                   ...(laudoVisivel ? [{ k:'laudo', cor:'#111111', bg:'#f1f5f9', Icon:Award, titulo:'Laudo de Viabilidade (Parecer Final)', desc:'Consolida os dois relatórios acima num veredito de defesa. Não é mais gerado para novas análises — o parecer agora vem do analista, na reunião.', ok:relLaudoGerado, gerando:gerandoLaudo, fn:gerarRelLaudo, block:false, seqBloqueado:false, planoBloqueado: ROLES_SEM_DOCUMENTAL.includes(role), ordem:3, entry: laudoEntry }] : []),
@@ -3625,8 +3636,22 @@ export default function Analise() {
                   title="Confirmo que arrematei este imóvel — mantém os documentos guardados"
                   style={{ marginTop:10, width:'100%', padding:'12px', background: arrematadoSinalizado ? '#ecfdf5' : 'white', color:'#059669', border:'1.5px solid #a7f3d0', borderRadius:12, fontWeight:800, fontSize:14, cursor: arrematadoSinalizado ? 'default' : 'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
                   {/* "registrado", não "confirmado" (05/10, #34): quem confirma é a equipe, com comprovante. */}
-                  <Award size={16}/> {arrematadoSinalizado ? 'Arremate registrado ✓ — anexe o auto ou recibo em Meus Arrematados' : (sinalizandoArremate ? 'Enviando…' : 'Arrematei este imóvel')}
+                  <Award size={16}/> {arrematadoSinalizado ? 'Arremate registrado ✓ — anexe o auto ou recibo em Meus Arrematados' : (sinalizandoArremate ? 'Enviando…' : confirmandoArremate ? 'Confirmar arremate' : 'Arrematei este imóvel')}
                 </button>
+                )}
+                {confirmandoArremate && !arrematadoSinalizado && (
+                  <div style={{ marginTop:8, display:'flex', flexDirection:'column', gap:6 }}>
+                    <span style={{ fontSize:12, color:'#334155' }}>Por quanto você arrematou? (R$, somente números)</span>
+                    <div style={{ display:'flex', gap:8 }}>
+                      <input type="text" inputMode="numeric" autoFocus value={valorArremate} placeholder="ex: 250000"
+                        onChange={(e) => setValorArremate(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') sinalizarArremate(); if (e.key === 'Escape') setConfirmandoArremate(false); }}
+                        style={{ flex:1, fontSize:13, padding:'8px 10px', borderRadius:8, border:'1px solid #cbd5e1' }} />
+                      <button type="button" onClick={() => { setConfirmandoArremate(false); setErroArremate(''); }} disabled={sinalizandoArremate}
+                        style={{ fontSize:12, padding:'8px 12px', borderRadius:8, border:'1px solid #cbd5e1', background:'white', cursor:'pointer' }}>Cancelar</button>
+                    </div>
+                    {erroArremate && <span style={{ fontSize:12, color:'#b91c1c', fontWeight:600 }}>{erroArremate}</span>}
+                  </div>
                 )}
               </div>
             );
@@ -4665,10 +4690,10 @@ export default function Analise() {
               era o único da tela sem o gate `analisesBloqueado`, que os botões vizinhos já
               tinham. Agora usa a mesma geração do card do Mercadológico: é medida, é cobrada
               como as outras e PERSISTE (o resultado legado só vivia em estado local). */}
-          <button onClick={() => gerarRelMercado()} disabled={gerandoMercado || analisesBloqueado}
-            style={{ width:'100%', padding:'13px', background:(gerandoMercado||analisesBloqueado)?'#6ee7b7':'#10b981', color:'white', border:'none', borderRadius:12, fontWeight:800, fontSize:14, cursor:(gerandoMercado||analisesBloqueado)?'default':'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
+          <button onClick={() => gerarRelMercado()} disabled={gerandoMercado || mercadoBloqueadoCota}
+            style={{ width:'100%', padding:'13px', background:(gerandoMercado||mercadoBloqueadoCota)?'#6ee7b7':'#10b981', color:'white', border:'none', borderRadius:12, fontWeight:800, fontSize:14, cursor:(gerandoMercado||mercadoBloqueadoCota)?'default':'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
             {gerandoMercado ? <><Loader2 size={16} style={{animation:'spin 1s linear infinite'}}/> Pesquisando amostras no mercado...</>
-              : analisesBloqueado ? <><Lock size={14}/> Limite atingido</>
+              : mercadoBloqueadoCota ? <><Lock size={14}/> Limite atingido</>
               : <><BarChart3 size={16}/> {mercado ? 'Atualizar Pesquisa de Mercado' : 'Iniciar Avaliação Mercadológica com IA'}</>}
           </button>
 

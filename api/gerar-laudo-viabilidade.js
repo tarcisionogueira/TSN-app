@@ -243,10 +243,20 @@ export default async function handler(req, res) {
   // Geração EM NOME DE (admin/analista): lê os relatórios do CLIENTE e grava sob ele.
   let ownerId = user.id;
   if (body.paraUserId && body.paraUserId !== user.id) {
+    // 13/12 (bug bounty): a falha de leitura caía no próprio ID do analista — o laudo do cliente era lido e gravado
+    // sob o analista, com 200 e o cliente sem nada. Não conseguir ler o papel ≠ "não é staff": responde 503.
+    let p = null;
     try {
-      const [p] = await (await sb(`perfis?id=eq.${user.id}&select=role&limit=1`)).json();
-      if (p && (p.role === 'admin' || p.role === 'analista')) ownerId = String(body.paraUserId);
-    } catch { /* mantém o próprio */ }
+      const rp = await sb(`perfis?id=eq.${user.id}&select=role&limit=1`);
+      if (!rp.ok) throw new Error(`HTTP ${rp.status}`);
+      [p] = await rp.json();
+    } catch (e) {
+      console.error('[gerar-laudo] papel ilegível para gerar em nome do cliente:', e?.message || e);
+      res.status(503).json({ error: 'Não consegui confirmar sua permissão agora. Tente de novo em instantes.' });
+      return;
+    }
+    // Quem não é admin/analista segue com o próprio ID (o paraUserId é ignorado, como sempre foi).
+    if (p && (p.role === 'admin' || p.role === 'analista')) ownerId = String(body.paraUserId);
   }
 
   // Lê os dois relatórios já concluídos deste usuário para este imóvel.
