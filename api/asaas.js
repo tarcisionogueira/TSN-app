@@ -120,9 +120,48 @@ async function asaasPost(path, body) {
   if (!res.ok || !data) {
     const e = new Error(data?.errors?.[0]?.description || `Erro Asaas (${res.status})`);
     e.status = res.ok ? 502 : res.status;
+    e.code = data?.errors?.[0]?.code || null;
     throw e;
   }
   return data;
+}
+
+const soDig = (s) => String(s || '').replace(/\D/g, '');
+function luhnOk(n) {
+  let soma = 0;
+  for (let i = 0; i < n.length; i++) {
+    let d = Number(n[n.length - 1 - i]);
+    if (i % 2) { d *= 2; if (d > 9) d -= 9; }
+    soma += d;
+  }
+  return soma % 10 === 0;
+}
+// Cartão digitado na NOSSA tela (13/12, dono: "a tela do Asaas é feia e tira credibilidade"). Valida o formato e monta
+// os campos que o Asaas pede para cobrar na hora. O número do cartão só passa por aqui a caminho do Asaas: não é
+// gravado, nem logado, nem posto em mensagem de erro. Devolve { erro } ou { campos }.
+function camposCartao(c, { cpf, email, telefone, ip }) {
+  const numero = soDig(c?.numero), cvv = soDig(c?.cvv), cep = soDig(c?.cep);
+  const mes = Number(soDig(c?.mes)); let ano = soDig(c?.ano);
+  if (ano.length === 2) ano = `20${ano}`;
+  const titular = String(c?.titular || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+  const numEnd = String(c?.numero_endereco || '').trim().slice(0, 10);
+  const tel = soDig(telefone).replace(/^55(?=\d{10,11}$)/, '');
+  if (numero.length < 13 || numero.length > 19 || !luhnOk(numero)) return { erro: 'Confira o número do cartão.' };
+  const agora = new Date(), fimValidade = new Date(Number(ano), mes, 1);
+  if (!(mes >= 1 && mes <= 12) || ano.length !== 4 || fimValidade <= agora) return { erro: 'Confira a validade do cartão (MM/AA).' };
+  if (cvv.length < 3 || cvv.length > 4) return { erro: 'Confira o código de segurança (CVV).' };
+  if (titular.split(' ').length < 2) return { erro: 'Digite o nome como está impresso no cartão.' };
+  if (cep.length !== 8) return { erro: 'Informe o CEP do titular do cartão.' };
+  if (!numEnd) return { erro: 'Informe o número do endereço.' };
+  if (tel.length < 10 || tel.length > 11) return { erro: 'Informe o seu WhatsApp com DDD.' };
+  if (!cpf) return { erro: 'Informe o seu CPF.' };
+  return {
+    campos: {
+      creditCard: { holderName: titular, number: numero, expiryMonth: String(mes).padStart(2, '0'), expiryYear: ano, ccv: cvv },
+      creditCardHolderInfo: { name: titular, email, cpfCnpj: cpf, postalCode: cep, addressNumber: numEnd, phone: tel, mobilePhone: tel.length === 11 ? tel : undefined },
+      remoteIp: ip,
+    },
+  };
 }
 
 async function asaasGet(path) {
@@ -639,6 +678,23 @@ export default async function handler(req, res) {
         if (atual && !atual.cpfCnpj) await asaasPut(`/customers/${customerId}`, { cpfCnpj: cpfLimpo });
       }
 
+      // Cartão digitado na nossa tela: cobra na hora, sem passar pela fatura do Asaas. Sem `cartao` no corpo
+      // (página completa), segue a fatura de sempre. Freio por IP contra teste de cartão em massa.
+      let cartaoCampos = null;
+      if (meio === 'cartao' && body.cartao && typeof body.cartao === 'object') {
+        const rlc = await checkRateLimit(`asaas-cartao:${ip}`, 8, 3600_000);
+        if (!rlc.ok) return rateLimitedRes(res, rlc.resetAt);
+        let tel = body.telefone;
+        if (!tel) {
+          const pr = await fetch(`${SB}/rest/v1/perfis?id=eq.${authUser.id}&select=telefone`, { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` } });
+          if (!pr.ok) console.error('[asaas cartão] telefone do perfil ilegível:', pr.status);
+          else tel = (await pr.json().catch(() => []))?.[0]?.telefone || '';
+        }
+        const cc = camposCartao(body.cartao, { cpf: cpf?.replace(/\D/g, '') || '', email: emailCliente, telefone: tel, ip });
+        if (cc.erro) return res.status(400).json({ error: cc.erro });
+        cartaoCampos = cc.campos;
+      }
+
       // Clique repetido (ou troca boleto→cartão) reaproveita a mesma compra pendente; a cobrança
       // anterior ainda aberta é CANCELADA antes de criar a nova — senão o cliente poderia pagar
       // as duas e o webhook só ativaria uma (a outra seria dinheiro a devolver na mão).
@@ -732,6 +788,7 @@ export default async function handler(req, res) {
               dueDate: vencimentoAntecipavel(),
               description: `${descricao} (${parcelas}x no cartão)`.slice(0, 120), externalReference: ini.compra_id,
               ...(comSplit ? { split: partes.map(x => x.item) } : {}),
+              ...(cartaoCampos || {}),
             }
           : {
               customer: customerId, billingType: 'UNDEFINED', value: Number(ini.valor),
@@ -745,6 +802,13 @@ export default async function handler(req, res) {
       for (;;) {
         try { cobranca = await asaasPost('/payments', corpoCobranca(partes.length > 0)); break; }
         catch (e) {
+          // Cartão RECUSADO (4xx que não nomeia carteira do split): devolve o motivo à tela, sem refazer — refazer
+          // seria tentar cobrar o mesmo cartão de novo. A compra segue pendente; a próxima tentativa limpa o que ficou.
+          const nomeiaCarteira = partes.some(x => x.item.walletId && String(e?.message || '').includes(x.item.walletId));
+          if (cartaoCampos && e?.status >= 400 && e.status < 500 && !nomeiaCarteira) {
+            auditLog({ acao: 'cartao_recusado', user_id: authUser.id, ip, detalhes: { compra_id: ini.compra_id, codigo: e.code, motivo: String(e.message || '').slice(0, 160) }, sucesso: false });
+            return res.status(402).json({ error: 'cartao_recusado', motivo: String(e.message || '').slice(0, 200) });
+          }
           if (!partes.length) throw e;
           // Falha TÉCNICA (não recusa): a cobrança pode ter sido criada sem resposta. Procura pela referência antes de
           // refazer, senão o cliente recebe duas cobranças. Não conseguir procurar = não refaz (não arrisca duplicar).
@@ -780,6 +844,9 @@ export default async function handler(req, res) {
         paymentId: cobranca.id, compra_id: ini.compra_id, valor: ini.valor, meio,
         linhaDigitavel, vencimento: meio === 'boleto' ? (cobranca.dueDate || null) : undefined,
         totalCartao: meio === 'cartao' ? totalCartao : undefined, parcelas: meio === 'cartao' ? parcelas : undefined,
+        // Cartão digitado: CONFIRMED/RECEIVED = aprovado agora (o webhook libera o acesso e manda o e-mail).
+        pago: cartaoCampos ? ['CONFIRMED', 'RECEIVED'].includes(cobranca.status) : undefined,
+        statusCartao: cartaoCampos ? cobranca.status : undefined,
       });
     }
 

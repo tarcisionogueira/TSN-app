@@ -21,6 +21,9 @@ const mascaraTel = (s) => {
   if (d.length <= 7) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
   return `(${d.slice(0, 2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}`;
 };
+const mascaraCartao = (s) => soDigitos(s).slice(0, 19).replace(/(\d{4})(?=\d)/g, '$1 ');
+const mascaraValidade = (s) => { const d = soDigitos(s).slice(0, 4); return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; };
+const mascaraCep = (s) => { const d = soDigitos(s).slice(0, 8); return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d; };
 
 export default function CheckoutRapido({
   tipo, id, produto, preco, precoCheio, parcelas, totalCartao, restante, user, nomePerfil,
@@ -37,6 +40,9 @@ export default function CheckoutRapido({
   const [pronto, setPronto] = useState(null); // { compraId, meio, link, linha, vencimento }
   const [copiado, setCopiado] = useState(false);
   const [pago, setPago] = useState(false);
+  // Cartão digitado aqui (13/12, dono): vai direto ao Asaas pelo servidor, sem abrir a fatura do Asaas.
+  const [cartao, setCartao] = useState({ numero: '', validade: '', cvv: '', titular: '', cep: '', numero_endereco: '' });
+  const mudaCartao = (k, v) => setCartao((c) => ({ ...c, [k]: v }));
   // Em ref: a página re-renderiza a cada segundo (contagem regressiva) e a função nova reiniciaria o intervalo.
   const onPagoRef = useRef(onPago);
   onPagoRef.current = onPago;
@@ -63,16 +69,35 @@ export default function CheckoutRapido({
       if (soDigitos(tel).length < 10) { setErro('Informe o seu WhatsApp com DDD.'); return; }
     }
     if (soDigitos(cpf).length !== 11) { setErro('Informe o seu CPF (só números).'); return; }
+    const comCartao = meio === 'cartao' && parcelas > 0;
+    if (comCartao) {
+      if (user && soDigitos(tel).length < 10) { setErro('Informe o seu WhatsApp com DDD.'); return; }
+      if (soDigitos(cartao.numero).length < 13) { setErro('Confira o número do cartão.'); return; }
+      if (soDigitos(cartao.validade).length !== 4) { setErro('Confira a validade do cartão (MM/AA).'); return; }
+      if (soDigitos(cartao.cvv).length < 3) { setErro('Confira o código de segurança (CVV).'); return; }
+      if (cartao.titular.trim().split(/\s+/).length < 2) { setErro('Digite o nome como está impresso no cartão.'); return; }
+      if (soDigitos(cartao.cep).length !== 8) { setErro('Informe o CEP do titular do cartão.'); return; }
+      if (!cartao.numero_endereco.trim()) { setErro('Informe o número do endereço.'); return; }
+    }
     setEnviando(true);
     trackCheckoutIniciado(produto?.titulo || `${tipo} ${id}`, preco);
     try {
-      const comum = { produto_tipo: tipo, produto_id: id, ref: refCod || '', extras, meio: parcelas > 0 ? meio : undefined, cpf: soDigitos(cpf), atrib: atribuicaoParaCompra() };
+      const v = soDigitos(cartao.validade);
+      const comum = {
+        produto_tipo: tipo, produto_id: id, ref: refCod || '', extras, meio: parcelas > 0 ? meio : undefined, cpf: soDigitos(cpf), atrib: atribuicaoParaCompra(),
+        ...(comCartao ? { cartao: { numero: soDigitos(cartao.numero), mes: v.slice(0, 2), ano: v.slice(2), cvv: soDigitos(cartao.cvv), titular: cartao.titular.trim(), cep: soDigitos(cartao.cep), numero_endereco: cartao.numero_endereco.trim() } } : {}),
+      };
       const corpo = user
-        ? { action: 'criar_cobranca_avulsa', ...comum, nome: nomePerfil || nome, email: user.email }
+        ? { action: 'criar_cobranca_avulsa', ...comum, nome: nomePerfil || nome, email: user.email, ...(soDigitos(tel) ? { telefone: soDigitos(tel) } : {}) }
         : { action: 'checkout_rapido', ...comum, nome, email: email.trim().toLowerCase(), telefone: soDigitos(tel), aceite: true, termos_versao: termoVersao, valor_exibido: preco };
       const r = await apiCall('/api/asaas', { method: 'POST', body: JSON.stringify(corpo) });
       const j = await r.json().catch(() => ({}));
       if (j?.error === 'entrar_para_pagar') { setErro('Este e-mail já tem conta no BidPro. Entre com a sua senha para pagar.'); return; }
+      if (j?.error === 'cartao_recusado') {
+        setCartao((c) => ({ ...c, cvv: '' }));
+        setErro(`O cartão não foi aprovado${j.motivo ? ` (${j.motivo})` : ''}. Confira os dados ou use outro cartão.`);
+        return;
+      }
       if (!r.ok || j?.error) {
         throw new Error(
           j?.error === 'plano_ja_superior' ? 'O seu plano já inclui este treinamento.'
@@ -81,6 +106,16 @@ export default function CheckoutRapido({
           : (j?.error || 'Não foi possível gerar o pagamento. Tente de novo.'));
       }
       if (j.ja_tem) { setErro('Este e-mail já tem acesso a este conteúdo. Entre na sua conta para assistir.'); return; }
+      if (comCartao && j.pago) {
+        setCartao({ numero: '', validade: '', cvv: '', titular: '', cep: '', numero_endereco: '' });
+        setPago(true); if (user) onPagoRef.current?.();
+        return;
+      }
+      if (comCartao && j.compra_id) {   // aprovado depois (análise do emissor): a tela avisa sozinha
+        setCartao({ numero: '', validade: '', cvv: '', titular: '', cep: '', numero_endereco: '' });
+        setPronto({ compraId: j.compra_id, meio: 'cartao_analise' });
+        return;
+      }
       if (!j.linkPagamento) throw new Error('Não foi possível gerar o pagamento. Tente de novo.');
       setPronto({ compraId: j.compra_id, meio: j.meio, link: j.linkPagamento, linha: j.linhaDigitavel || null, vencimento: j.vencimento || null });
     } catch (e) {
@@ -108,11 +143,15 @@ export default function CheckoutRapido({
           {pago ? (
             <div style={{ background: corSuave(VERDE, '14'), border: `1px solid ${corSuave(VERDE, '55')}`, borderRadius: 12, padding: 16, color: '#14532d', fontSize: 14.5, lineHeight: 1.6 }}>
               <strong>Pagamento confirmado!</strong><br />
-              {user ? 'O acesso já está liberado na sua conta.' : 'Enviamos para o seu e-mail o botão para criar a sua senha e acessar o curso.'}
+              {user ? 'O acesso já está liberado na sua conta.' : 'Em instantes chega no seu e-mail o botão para criar a sua senha e acessar o curso.'}
             </div>
           ) : pronto ? (
             <div>
-              {pronto.meio === 'boleto' ? (
+              {pronto.meio === 'cartao_analise' ? (
+                <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: 14, fontSize: 14, color: '#92400e', lineHeight: 1.6 }}>
+                  <strong>Pagamento em análise.</strong> O emissor do cartão está conferindo a compra. Assim que aprovar, o acesso chega no seu e-mail.
+                </div>
+              ) : pronto.meio === 'boleto' ? (
                 <>
                   <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a', marginBottom: 6 }}>Seu boleto está pronto</div>
                   <div style={{ fontSize: 13, color: '#475569', marginBottom: 10 }}>
@@ -141,10 +180,10 @@ export default function CheckoutRapido({
                 </>
               )}
               <div style={{ fontSize: 12, color: '#64748b', textAlign: 'center', marginTop: 10 }}>Esta tela avisa sozinha quando o pagamento for confirmado.</div>
-              <button onClick={() => { setPronto(null); setCopiado(false); }}
+              {pronto.meio !== 'cartao_analise' && <button onClick={() => { setPronto(null); setCopiado(false); }}
                 style={{ marginTop: 6, width: '100%', background: 'none', border: 'none', color: '#64748b', fontSize: 12, cursor: 'pointer', textDecoration: 'underline' }}>
                 Prefiro pagar de outra forma
-              </button>
+              </button>}
             </div>
           ) : (
             <div>
@@ -174,6 +213,23 @@ export default function CheckoutRapido({
                 </div>
               )}
 
+              {meio === 'cartao' && parcelas > 0 && (
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: '12px 12px 4px', marginBottom: 12, background: '#f8fafc' }}>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: NAVY, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8 }}>Dados do cartão</div>
+                  {user && <input type="tel" placeholder="WhatsApp com DDD" value={tel} onChange={(e) => setTel(mascaraTel(e.target.value))} autoComplete="tel-national" inputMode="tel" style={campo} />}
+                  <input type="text" placeholder="Número do cartão" value={cartao.numero} onChange={(e) => mudaCartao('numero', mascaraCartao(e.target.value))} autoComplete="cc-number" inputMode="numeric" style={campo} />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input type="text" placeholder="Validade" value={cartao.validade} onChange={(e) => mudaCartao('validade', mascaraValidade(e.target.value))} autoComplete="cc-exp" inputMode="numeric" style={{ ...campo, flex: 1 }} />
+                    <input type="text" placeholder="CVV" value={cartao.cvv} onChange={(e) => mudaCartao('cvv', soDigitos(e.target.value).slice(0, 4))} autoComplete="cc-csc" inputMode="numeric" style={{ ...campo, flex: 1 }} />
+                  </div>
+                  <input type="text" placeholder="Nome impresso no cartão" value={cartao.titular} onChange={(e) => mudaCartao('titular', e.target.value.toUpperCase())} autoComplete="cc-name" style={campo} />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input type="text" placeholder="CEP do titular" value={cartao.cep} onChange={(e) => mudaCartao('cep', mascaraCep(e.target.value))} autoComplete="postal-code" inputMode="numeric" style={{ ...campo, flex: 2 }} />
+                    <input type="text" placeholder="Número" value={cartao.numero_endereco} onChange={(e) => mudaCartao('numero_endereco', e.target.value.slice(0, 10))} style={{ ...campo, flex: 1 }} />
+                  </div>
+                </div>
+              )}
+
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5, color: '#475569', cursor: 'pointer', marginBottom: 12 }}>
                 <input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} style={{ marginTop: 2, flexShrink: 0 }} />
                 <span>
@@ -196,10 +252,10 @@ export default function CheckoutRapido({
 
               <button onClick={pagar} disabled={enviando}
                 style={{ width: '100%', padding: 16, background: AZUL, color: 'white', border: 'none', borderRadius: 12, fontWeight: 900, fontSize: 16.5, cursor: enviando ? 'default' : 'pointer', opacity: enviando ? 0.7 : 1, boxShadow: `0 6px 18px ${corSuave(AZUL, '40')}` }}>
-                {enviando ? 'Gerando o pagamento…' : `Pagar ${valorBotao} →`}
+                {enviando ? (meio === 'cartao' && parcelas > 0 ? 'Processando o pagamento…' : 'Gerando o pagamento…') : `Pagar ${valorBotao} →`}
               </button>
               <div style={{ fontSize: 12, color: '#64748b', textAlign: 'center', marginTop: 10, lineHeight: 1.5 }}>
-                🔒 Pagamento processado pelo Asaas. {user ? '' : 'Depois do pagamento você recebe no e-mail o acesso e cria a sua senha.'}
+                🔒 Pagamento seguro processado pelo Asaas. Os dados do cartão não ficam guardados no BidPro. {user ? '' : 'Depois do pagamento você recebe no e-mail o acesso e cria a sua senha.'}
               </div>
               {!user && (
                 <button onClick={onEntrar} style={{ marginTop: 8, width: '100%', background: 'none', border: 'none', color: '#475569', fontSize: 12.5, cursor: 'pointer' }}>
