@@ -8,6 +8,7 @@ import {
   processarVencido,
   processarRecusado,
   processarChargeback,
+  processarChargebackRevertido,
   processarReembolso,
   eventoJaProcessado,
   removerEventoProcessado,
@@ -515,6 +516,18 @@ export default async function handler(req, res) {
         await registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: pagReal.id, referencia: `produto:${extRef}`, valor: Number(pagReal.value) || null, esperado: 0, motivo: 'chargeback_revertido_cortesia' });
       }
       return res.status(200).json({ ok: true, produto_reativado: result });
+    }
+    // Disputa ganha de ASSINATURA (13/12): devolve plano e comissões pela foto do chargeback. Honorário e
+    // cobrança avulsa seguem sem reversão automática (não têm plano a devolver).
+    if (tipo === 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL' && !ehProduto && !mHonorario && !mCobrancaAvulsa) {
+      try {
+        const result = await processarChargebackRevertido(contexto);
+        return res.status(200).json(result);
+      } catch (e) {
+        console.error('[asaas-webhook] reversão de chargeback falhou:', e?.message || e);
+        await removerEventoProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo });
+        return res.status(502).json({ error: 'chargeback_revertido_falhou' });
+      }
     }
     if (EVENTOS_CHARGEBACK.includes(tipo)) {
       if (ehProduto) {

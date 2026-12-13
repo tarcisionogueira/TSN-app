@@ -1058,6 +1058,15 @@ export async function processarChargeback({ valor, descricao, email, gatewayCust
   // ficava marcado como processado. Agora as falhas são juntadas e, depois do alerta, LANÇAM —
   // o webhook desfaz a marca e o gateway reentrega (dossiê é upsert; estorno é idempotente).
   // Trilha VEÍCULOS (20/10): revoga só o acesso a veículos; Combo revoga o acesso E rebaixa o Pro.
+  // FOTO DO ANTES (13/12, dono: "faça o mesmo para a assinatura"): plano, vencimento, prazo dos documentos e
+  // status das comissões, para a disputa GANHA devolver tudo (reativar_plano_chargeback). Tem de acontecer
+  // ANTES de suspender: se falhar (ou o dossiê, onde a foto mora), lança já — numa reentrega depois da suspensão
+  // a foto sairia do estado suspenso e a reversão "devolveria" o explorador.
+  if (falhas.length) throw new Error(`chargeback incompleto antes da suspensão — ${falhas.join(' | ')}`);
+  if (gatewayPaymentId) {
+    const { data: foto, error: eFoto } = await supabase.rpc('chargeback_guardar_estado', { p_gateway: gateway, p_gateway_payment_id: String(gatewayPaymentId) });
+    if (eFoto || foto?.ok === false) throw new Error(`chargeback: foto do estado anterior não gravada — ${eFoto?.message || foto?.erro}`);
+  }
   if (daAcessoVeiculos(planoReferencia)) { try { await revogarAcessoVeiculos({ userId: cliente?.id, gateway, motivo: 'chargeback' }); } catch (e) { falhas.push(`acesso veículos: ${e?.message || e}`); } }
   if (!servico && !ehTrilhaVeiculos(planoReferencia)) { try { await processarVencido({ gatewayCustomerId, email, gateway }); } catch (e) { falhas.push(`suspensão: ${e?.message || e}`); } }
 
@@ -1078,6 +1087,26 @@ export async function processarChargeback({ valor, descricao, email, gatewayCust
   if (falhas.length) throw new Error(`chargeback incompleto — ${falhas.join(' | ')}`);
 
   return { ok: true, chargeback: true, defesa: aceite ? 'dossie_pronto' : 'sem_evidencia' };
+}
+
+// ── DISPUTA GANHA (chargeback revertido) ──────────────────────────────────────
+// O dinheiro voltou: devolve o plano (se o perfil ainda está na suspensão que a disputa causou), o prazo
+// dos documentos e as comissões da rede, a partir da foto que processarChargeback guardou. O que não dá
+// para devolver sozinho (perfil mudou no meio, sem foto, acesso a veículos) vai para a conferência.
+export async function processarChargebackRevertido({ valor, gatewayPaymentId, gateway, planoReferencia = null }) {
+  const { data, error } = await supabase.rpc('reativar_plano_chargeback', { p_gateway: gateway, p_gateway_payment_id: String(gatewayPaymentId) });
+  if (error || data?.ok === false) throw new Error(`reativar_plano_chargeback: ${error?.message || data?.erro}`);
+  const plano = data?.plano ?? data?.reversao?.plano;
+  const conferir = data?.ignorado ? null
+    : (plano && plano !== 'restaurado' && plano !== 'nao_era_pagante') ? `chargeback_revertido_${plano}`
+    : daAcessoVeiculos(planoReferencia) ? 'chargeback_revertido_veiculos' : null;
+  if (conferir && !data?.ja_revertido) {
+    await registrarPagamentoParaConferir({ gateway, gatewayPaymentId, referencia: `chargeback:${gatewayPaymentId}`, valor: Number(valor) || null, esperado: 0, motivo: conferir });
+  }
+  if (!data?.ignorado && !data?.ja_revertido) {
+    alertarErro({ rota: `webhook/${gateway}/chargeback`, erro: `Disputa GANHA — ${gatewayPaymentId}: plano ${plano}, ${data?.comissoes_restauradas || 0} comissão(ões) e ${data?.estornos_anulados || 0} lançamento(s) devolvidos.`, extra: { gatewayPaymentId, ...data } });
+  }
+  return { ok: true, chargeback_revertido: data };
 }
 
 // ── REEMBOLSO (refund) ────────────────────────────────────────────────────────
