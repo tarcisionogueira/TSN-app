@@ -3682,6 +3682,19 @@ async function scraperFrazao(browser) {
   const page = await browser.newPage();
   await page.setUserAgent(USER_AGENT);
   await page.setExtraHTTPHeaders({ 'Accept-Language': 'pt-BR,pt;q=0.9' });
+  // 13/12 (#534): toda rodada desde 09/12 saía "listagem incompleta" — o site devolve 429 a partir do 4º-5º leilão
+  // e nem 200 s de espera liberam (log de 12/12: 11 de 15 leilões vazios). Cada página puxava 23 arquivos do
+  // próprio host (15 imagens, 3 CSS, 5 JS) + as do CDN. Os cards chegam por ajax (precisa de JS/XHR); imagem, CSS e
+  // fonte não servem para nada aqui (a foto do card é lida do atributo `src`, sem baixar).
+  let bloqueados = 0;
+  try {
+    await page.setRequestInterception(true);
+    page.on('request', (req) => {
+      const t = req.resourceType();
+      if (t === 'image' || t === 'media' || t === 'font' || t === 'stylesheet') { bloqueados++; req.abort(); }
+      else req.continue();
+    });
+  } catch (e) { console.log(`    Frazão: sem interceptação (${String(e?.message || e).slice(0, 60)}) — segue baixando tudo`); }
   const imoveisMap = new Map();
 
   const parseCards = () => page.evaluate(() => {
@@ -3737,7 +3750,11 @@ async function scraperFrazao(browser) {
     const leiloesIncompletos = []; // leilão que veio vazio ou abaixo do total → trava a limpeza (coletaParcial)
     let n429Frazao = 0;
     const lidoPorLeilao = new Map(); // id do leilão → { total, vistos, unicos }
-    const urls = ['/', ...auctions].slice(0, 60);
+    // Rodízio (13/12, #534): se o 429 ainda vier, os leilões do FIM da lista nunca eram lidos (sempre os mesmos 11).
+    // A ordem gira a cada 6 h: cada rodada começa num ponto diferente e, em ~1 dia, todos passam pela frente.
+    const giro = auctions.length ? Math.floor(Date.now() / (6 * 3600e3)) % auctions.length : 0;
+    const urls = ['/', ...auctions.slice(giro), ...auctions.slice(0, giro)].slice(0, 60);
+    if (giro) console.log(`    Frazão: rodízio — começa pelo ${giro + 1}º leilão (${auctions[giro].split('/')[2]})`);
     for (const u of urls) {
       try {
         let total = null, vistos = 0;
@@ -3838,7 +3855,7 @@ async function scraperFrazao(browser) {
       imoveis.coletaParcial = `FRAZAO: listagem incompleta — ${leiloesIncompletos.length} de ${lidoPorLeilao.size} leilões vazios ou abaixo do total (${n429Frazao}× 429): ${leiloesIncompletos.slice(0, 12).join(', ')}`;
       console.log(`    ⚠️ ${imoveis.coletaParcial}`);
     }
-    console.log(`    Frazão: ${imoveis.length} imóveis mapeados`);
+    console.log(`    Frazão: ${imoveis.length} imóveis mapeados · ${bloqueados} imagem/css/fonte não baixados`);
     for (const [k, l] of lidoPorLeilao) {
       const unicos = [...leilaoDe.values()].filter(v => v === k).length;
       const q = caiu.get(k);
