@@ -247,7 +247,9 @@ async function montarContexto(tel, conv, pendentes = []) {
   const eventos = await eventosVigentes(sb);
   const memoriaFinal = memoria + (eventos
     ? `\n\n## EVENTOS E LANÇAMENTOS VIGENTES (as ÚNICAS datas, condições e prazos que você pode citar):\n${eventos}`
-    : '\n\n## EVENTOS E LANÇAMENTOS: nenhum vigente agora — não mencione aula, lançamento nem prazo de oferta.');
+    : '\n\n## EVENTOS E LANÇAMENTOS: nenhum vigente agora — não mencione aula, lançamento, condição especial nem prazo de oferta. '
+      + 'Sem data nova, o caminho é (13/12, dono): para quem quer aprender, o curso gravado Pronto para Arrematar em 7 Dias no preço normal (R$ 997, com 90 dias do BidPro Investidor Pro); '
+      + 'para quem quer arrematar com alguém do lado, a Assessoria; e, se a pessoa preferir falar com gente ou tiver dúvida que você não resolve, ofereça um atendente da equipe (o Tarcísio ou o Romualdo) e marque a passagem para humano.');
 
   const hist = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`) || [];
   const mensagens = hist.reverse().filter((m) => m.texto)
@@ -260,7 +262,10 @@ async function montarContexto(tel, conv, pendentes = []) {
   const semEmail = emailTravado(hist);
   const textoGrupo = grupo ? `\n\n## GRUPO DO LANÇAMENTO "${grupo.titulo}": ${momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo, semEmail }).texto}` : '';
   const textoEncerrar = conversaCompleta({ conv, perfil: baseDossie, grupo, hist }) ? `\n\n## ENCERRAMENTO: ${TEXTO_ENCERRAR}` : '';
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoGrupo}${textoEncerrar}`, mensagens, estagio, grupo };
+  const textoRitmo = '\n\n## OBJETIVO DESTA CONVERSA: manter a pessoa aquecida, criar conexão, montar o dossiê e garantir que ela esteja no grupo e no lançamento para poder comprar o curso. '
+    + 'Ao passar para a equipe, NUNCA prometa prazo ("ainda hoje", "em minutos"): diga que alguém da equipe vai chamar assim que puder e continue ajudando. '
+    + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoRitmo}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoGrupo}${textoEncerrar}`, mensagens, estagio, grupo };
 }
 
 // MOMENTO DO CONVITE AO GRUPO (11/12, dono: "convidar todo mundo que interagir… ver o momento certo… mas também precisamos
@@ -300,9 +305,13 @@ export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semE
   const horas = grupo?.data ? (Date.parse(grupo.data) - agora) / 3600000 : null;
   const vespera = horas != null && horas > 0 && horas <= 24;
   if (semEmail) return { pronto: true, texto: `ela quer a vaga mas ainda não passou o e-mail (não lembra ou não respondeu). NÃO insista no e-mail: CONVIDE AGORA para o grupo (é por lá que chega o link da sala) e siga a conversa${falta.length ? ` descobrindo, uma pergunta por mensagem: ${falta.join('; ')}` : ''}. O e-mail é complemento: no máximo um pedido a mais, lá na frente.${depois}` };
-  if (!falta.length) return { pronto: true, texto: `o dossiê mínimo está completo: PODE convidar agora, quando encaixar na conversa (de preferência nesta resposta).${depois}` };
-  if (vespera && falasPessoa >= 2) return { pronto: true, texto: `a palestra é em menos de 24 h: CONVIDE agora, mesmo faltando ${falta.join(', ')}; continue perguntando depois.` };
-  return { pronto: false, texto: `AINDA NÃO convide. Antes descubra, uma pergunta por mensagem e como conversa: ${falta.join('; ')}. Exceção: se ela pedir o grupo, convide na hora.${depois}` };
+  // 13/12 (dono): "após algumas perguntas, convidar a pessoa a entrar no grupo… avisar que terá uma condição especial
+  // para começar nos leilões pelo Pronto para Arrematar em 7 Dias". Exigir o dossiê inteiro deixou 16 de 41 leads
+  // receberem a despedida sem nunca ver o grupo. Agora: 3 falas dela (ou dossiê completo, ou véspera com 2 falas).
+  const convite = `Ao convidar, diga em UMA frase que é pelo grupo que saem os avisos${passou ? ', a gravação' : ' e o link da sala'} e que quem acompanha o grupo vai receber uma condição especial para começar nos leilões pelo Pronto para Arrematar em 7 Dias (não diga o preço da condição antes da palestra).`;
+  const seguir = falta.length ? ` Depois do convite, siga montando o dossiê, uma pergunta por mensagem: ${falta.join('; ')}.` : '';
+  if (!falta.length || falasPessoa >= 3 || (vespera && falasPessoa >= 2)) return { pronto: true, texto: `CONVIDE AGORA para o grupo, nesta resposta (marque [[GRUPO]]). ${convite}${seguir}${depois}` };
+  return { pronto: false, texto: `Ainda não convide: faça antes mais uma pergunta, como conversa, para conhecer a pessoa: ${falta.join('; ')}. Na próxima resposta você convida. Exceção: se ela pedir o grupo ou a vaga, convide na hora (marque [[GRUPO]]). ${convite}${depois}` };
 }
 // A pessoa quer a VAGA, a IA já pediu o e-mail e ela respondeu sem mandar nenhum ("não sei de cabeça", só o nome, áudio).
 // `hist` em ordem cronológica. Mandou um e-mail em qualquer fala → false (a inscrição segue pelo [[PALESTRA]]).
@@ -320,6 +329,13 @@ export function textoVagaSemEmail(nome, grupo) {
   const n = /^[\p{L}'-]{2,30}$/u.test(p) ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : '';
   const quando = grupo?.data && Date.parse(grupo.data) > Date.now() ? ' e o link da sala na hora' : ', a gravação e as condições';
   return `${n ? `${n}, sua` : 'Sua'} vaga fica guardada por este WhatsApp, não precisa do e-mail. Entra no grupo de quem vai participar: é por lá que saem os avisos${quando}.\n\n${grupo.link}\n\nE se quiser me contar o que te trouxe ao leilão, estou por aqui.`;
+}
+
+export function textoConviteGrupo(nome, grupo) {
+  const p = String(nome || '').trim().split(/\s+/)[0] || '';
+  const n = /^[\p{L}'-]{2,30}$/u.test(p) ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : '';
+  const futuro = grupo?.data && Date.parse(grupo.data) > Date.now();
+  return `${n ? `${n}, antes` : 'Antes'} de eu te deixar à vontade: entra no grupo ${futuro ? 'de quem vai participar da palestra' : 'do lançamento'}. É por lá que saem os avisos${futuro ? ' e o link da sala' : ' e a gravação'}, e quem acompanha o grupo recebe uma condição especial para começar nos leilões pelo Pronto para Arrematar em 7 Dias.\n\n${grupo.link}\n\nQualquer dúvida, é só chamar aqui.`;
 }
 
 export function emailTravado(hist = []) {
@@ -575,13 +591,21 @@ async function atender(tel, pendentes) {
   // marcador interno ([[PERFIL… cortado) nunca chega à pessoa.
   const pediuGuia = arremates.length && /\[\[GUIA\]\]/.test(out.resposta);
   out.resposta = limparSaidaWa(out.resposta);
+  // 13/12 (Orlando, "Certinho, vou aguardar"): a limpeza tirou tudo e o envio vazio voltou "Meta 400: text.body is
+  // required" — a pessoa ficou sem resposta. Sem texto útil, vai a frase curta (ou a do marcador).
+  if (!String(out.resposta || '').trim()) {
+    out.resposta = fraseSoMarcador({ ...out, resposta: '' }, conv?.nome) || `Combinado${String(conv?.nome || '').trim().split(/\s+/)[0] ? `, ${String(conv.nome).trim().split(/\s+/)[0]}` : ''}! Qualquer dúvida, estou por aqui.`;
+    console.warn('[wa-resp] resposta vazia depois da limpeza; frase padrão no lugar');
+  }
   if (lotesCliente.length) out.resposta = `${out.resposta}\n\n${blocoLotes(lotesCliente)}`;
   // GRUPO DO LANÇAMENTO (11/12): a IA marcou [[GRUPO]] → o link do lançamento vai colado aqui, depois da limpeza de links
   // (o filtro só deixa passar domínio nosso). Uma vez por pessoa, salvo se ela pedir de novo.
   const convidaGrupo = Boolean(out.grupo && grupo
     && (!jaConvidadoPara(conv, grupo) || pendentes.some((m) => /\bgrupo\b/i.test(String(m.texto || '')))));
   if (convidaGrupo) out.resposta = `${out.resposta}\n\n${grupo.link}`;
-  if (retomou) out.resposta = `${AVISO_RETOMADA}\n\n${out.resposta}`;
+  // 13/12 (Felipe recebeu "Desculpe a demora!" 3 vezes em 1 h): o aviso sai uma vez; depois a IA só conversa.
+  const jaAvisou = retomou && (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&texto=like.${encodeURIComponent('Desculpe a demora!*')}&criado_em=gt.${encodeURIComponent(new Date(Date.now() - 24 * 3600000).toISOString())}&select=id&limit=1`).catch(() => []))?.length;
+  if (retomou && !jaAvisou) out.resposta = `${AVISO_RETOMADA}\n\n${out.resposta}`;
   let wamid;
   try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
   catch (e) {
@@ -617,7 +641,9 @@ async function atender(tel, pendentes) {
   if (out.conta) {
     const rc = await criarContaPeloWhatsapp(tel, out.conta);
     console.log('[wa-resp] conta pelo WhatsApp:', rc.situacao, rc.motivo || '');
-    if (rc.texto) {
+    // 13/12 (Junior recebeu a confirmação da vaga duas vezes): duas rodadas em paralelo inscrevem e confirmam.
+    const repetida = rc.texto && (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&texto=eq.${encodeURIComponent(rc.texto)}&criado_em=gt.${encodeURIComponent(new Date(Date.now() - 30 * 60000).toISOString())}&select=id&limit=1`).catch(() => []))?.length;
+    if (rc.texto && !repetida) {
       try {
         const w2 = await enviarTextoWhatsapp(tel, rc.texto, { canal });
         await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid: w2, telefone: tel, canal, direcao: 'enviada', autor: 'ia', texto: rc.texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal');
@@ -856,8 +882,10 @@ async function despedirInativos(soTeste, t0) {
       const grupo = await grupoVigente(sb).catch(() => null);
       if (grupo?.link && !jaConvidadoPara(conv, grupo)) {
         const hist = ((await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`)) || []).reverse();
-        if (vagaSemEmail(hist)) {
-          await enviarERegistrar(tel, textoVagaSemEmail(conv.nome, grupo), 'oficial');
+        // 13/12 (dono): ninguém sai da conversa sem o grupo do lançamento. Quem pediu a vaga sem e-mail recebe o texto da
+        // vaga; os demais, o convite com a condição especial — no lugar da despedida.
+        {
+          await enviarERegistrar(tel, vagaSemEmail(hist) ? textoVagaSemEmail(conv.nome, grupo) : textoConviteGrupo(conv.nome, grupo), 'oficial');
           await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { grupo_convidado_em: new Date().toISOString(), grupo_convidado_link: grupo.link }, 'return=minimal')
             .catch((e) => console.warn('[wa-resp] convite ao grupo não registrado:', e?.message || e));
           r.convites_sem_email = (r.convites_sem_email || 0) + 1;
