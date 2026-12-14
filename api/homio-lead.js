@@ -192,9 +192,23 @@ async function vincularLancador(userId) {
     mkt_utm_term: u.utm_term || null, mkt_gclid: u.gclid || null, mkt_fbclid: u.fbclid || null,
     mkt_landing: campanhaPropria ? 'whatsapp:ia' : `homio:${campanha}`, mkt_capturado_em: new Date().toISOString(),
   };
-  const gravarPerfil = (corpo) => sb('perfis?on_conflict=id', {
-    method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(corpo),
-  });
+  // 14/12: sem nome válido (ex.: 53 letras que não passam na régua) o upsert mandava a linha SEM `nome`, que é NOT NULL:
+  // o INSERT do upsert falhava (23502) antes de cair no conflito, e a conta ficava sem ativação. O perfil já existe (o
+  // trigger handle_new_user cria junto com a conta), então nesse caso é PATCH — e 0 linhas alteradas é falha.
+  const gravarPerfil = async (corpo) => {
+    if (corpo.nome) {
+      return sb('perfis?on_conflict=id', {
+        method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(corpo),
+      });
+    }
+    const { id, ...resto } = corpo;
+    const r = await sb(`perfis?id=eq.${encodeURIComponent(id)}`, {
+      method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(resto),
+    });
+    if (!r.ok) return r;
+    const linhas = await r.json().catch(() => []);
+    return linhas.length ? r : { ok: false, status: 404, text: async () => 'perfil inexistente para atualizar' };
+  };
   // 13/12 (bug bounty): perfil que não gravou NÃO segue para `conta_criada`. O perfil que sobra é o do trigger
   // handle_new_user, com `senha_pendente = false` (o default): o link de ativação mandava ao login com "sua conta já
   // está ativa, entre com a senha que você criou" (senha que ninguém criou) e o cron avisava `conta_ativada` à Homio.
