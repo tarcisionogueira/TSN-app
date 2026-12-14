@@ -604,7 +604,9 @@ async function atender(tel, pendentes) {
       // 14/12 (dono): os já mandados a este número não voltam — "não gostei / tem outro?" traz os PRÓXIMOS.
       const excluir = await idsJaEnviados(sb, tel);
       let alternativa = '';
-      if (r?.total) lotesCliente = await lotesParaCliente(sb, p, perfil?.id, { encerrado, excluir });
+      // Resumo falhou (r nulo)? Os imóveis vêm de outra leitura, direta — tenta mesmo assim: o link do imóvel não
+      // depende do resumo, e sem ele a pessoa só recebia o link da Busca, que pede cadastro (14/12, dono).
+      if (r?.total || !r) lotesCliente = await lotesParaCliente(sb, p, perfil?.id, { encerrado, excluir });
       else if (r && p.bairro && (p.pagamento || p.pagamentos?.length)) {
         const semPag = { ...p, pagamento: undefined, pagamentos: undefined };
         const semBairro = { ...p, bairro: undefined };

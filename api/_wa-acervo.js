@@ -74,7 +74,7 @@ export function textoAcervoParaIa(p, r) {
   const filtro = [p.tipos?.join(' ou '), p.condominio ? 'em condomínio' : null, p.valor_max ? `até ${brl(p.valor_max)}` : null,
     p.valor_min ? `a partir de ${brl(p.valor_min)}` : null, p.pagamento ? ROT_PAGTO[p.pagamento] : null,
     p.pagamentos?.length ? p.pagamentos.map((x) => ROT_PAGTO[x]).join(' OU ') : null].filter(Boolean).join(', ');
-  if (!r || typeof r !== 'object') return `Consulta ao acervo (${onde}) FALHOU — não cite números; diga que na Busca ela vê tudo filtrado. Link: ${linkBusca(p)}`;
+  if (!r || typeof r !== 'object') return `Consulta ao acervo (${onde}) FALHOU — não cite totais nem faixas de preço. Se vierem imóveis colados abaixo da sua resposta (aviso logo adiante), apresente-os e NÃO mande link da Busca; se não vierem, diga que na Busca ela vê tudo filtrado (pede um cadastro rápido antes): ${linkBusca(p)}`;
   const linhas = [`Consulta ao acervo ATIVO agora — ${onde}${filtro ? ` · ${filtro}` : ''}: ${r.total} imóvel(is).`];
   if (!r.total) {
     linhas.push(`Nenhum no filtro exato${p.bairro ? ' NESTE BAIRRO — diga isso com todas as letras, não ofereça imóvel de outro bairro como se fosse dele' : ''}: sugira afrouxar (outro tipo, valor maior, cidades vizinhas) e ofereça o alerta da Busca, que avisa quando entrar um novo.`);
@@ -97,7 +97,7 @@ export function textoAcervoParaIa(p, r) {
   return linhas.join('\n');
 }
 
-export async function consultarAcervo(sb, p) {
+export async function consultarAcervo(sb, p, tentativa = 1) {
   try {
     // v2 (14/12): bairro e várias formas de pagamento ("parcelado ou financiado").
     const pags = p.pagamentos?.length ? p.pagamentos : (p.pagamento ? [p.pagamento] : null);
@@ -107,7 +107,9 @@ export async function consultarAcervo(sb, p) {
     });
     return r && typeof r === 'object' && 'total' in r ? r : null;
   } catch (e) {
-    console.warn('[wa-acervo] consulta falhou:', e?.message || e);
+    console.warn(`[wa-acervo] consulta falhou (tentativa ${tentativa}):`, e?.message || e);
+    // 14/12: um estouro de tempo isolado (57014) mandou o dono para o link da Busca. Uma segunda tentativa.
+    if (tentativa < 2) return consultarAcervo(sb, p, tentativa + 1);
     return null;
   }
 }
