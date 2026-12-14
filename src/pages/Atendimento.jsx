@@ -1072,7 +1072,8 @@ export default function Atendimento() {
                     const r = autocorrigir(texto, el.value, el.selectionStart);
                     desfazerRef.current = r.desfazer ? { de: r.texto, para: r.desfazer } : null;
                     setTexto(r.texto);
-                    if (r.texto !== el.value) requestAnimationFrame(() => { try { el.setSelectionRange(r.cursor, r.cursor); } catch { /* campo já trocou */ } });
+                    // só reposiciona se nada mais foi digitado nesse meio-tempo (digitação rápida voltava o cursor para trás)
+                    if (r.texto !== el.value) requestAnimationFrame(() => { if (el.value !== r.texto) return; try { el.setSelectionRange(r.cursor, r.cursor); } catch { /* campo já trocou */ } });
                   }}
                   onKeyDown={e => {
                     const d = desfazerRef.current;
