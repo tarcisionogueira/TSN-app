@@ -5,6 +5,7 @@ import { useIsMobile } from '../utils/useIsMobile';
 import { supabase } from '../utils/supabase';
 import { fotoCandidatos } from '../utils/foto';
 import { fmtBRL } from '../utils/format';
+import { PAGAMENTO_LABEL } from '../data/pagamento';
 
 /**
  * Porta de acesso do imóvel para VISITANTE (não logado). É o que abre quando alguém
@@ -86,7 +87,7 @@ export default function ImovelGate() {
     ['Data da 2ª praça', im.data_leilao_2 ? dataBR(im.data_leilao_2) : null],
     ['Ocupação', im.ocupacao ? String(im.ocupacao).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : null],
     ['Condomínio', im.nomecondominio || null],
-    ['Pagamento', im.forma_pagamento ? String(im.forma_pagamento).replace(/_/g, ' ').slice(0, 80) : null],
+    ['Pagamento', im.forma_pagamento ? (PAGAMENTO_LABEL[im.forma_pagamento] || String(im.forma_pagamento).replace(/_/g, ' ').slice(0, 80)) : null],  // 14/12: rótulo, não o valor cru
     ['Modalidade', MODALIDADE_LABEL[String(im.modalidade || '').toLowerCase()] || im.modalidade || null],
     // Leiloeiro saiu (21/10, dono): quem é o leiloeiro é só para plano pago (utils/leiloeiroAcesso.js).
   ].filter(([, v]) => v);
