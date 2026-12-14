@@ -8,6 +8,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { apiCall } from '../utils/apiCall';
 import ConviteParceiro from '../components/ConviteParceiro';
 import EmailHtml from '../components/EmailHtml';
+import { autocorrigir } from '../utils/autocorrigir';
 import CaixaEmail from '../components/CaixaEmail';
 import PainelAbordagens from '../components/PainelAbordagens';
 import CampanhasWa from '../components/CampanhasWa';
@@ -253,6 +254,8 @@ export default function Atendimento() {
   // junto"). `scrollIntoView` rolava TODOS os contêineres até a última mensagem, inclusive a página — e a fila ia
   // junto. Agora só esta caixa rola; a página e a fila ficam paradas, como no WhatsApp.
   const msgBoxRef = useRef();
+  // Correção automática ao digitar (14/12, dono): o Backspace logo depois de uma correção devolve o que foi digitado.
+  const desfazerRef = useRef(null);
   const topoFixo = useTopoFixo();
   // CELULAR COMO O APP DO WHATSAPP (14/12, dono): tocar na conversa abre ela em TELA CHEIA, com "voltar" no topo.
   // A conversa ganha uma entrada no histórico: o voltar do navegador e o gesto de arrastar da borda no iPhone fecham a
@@ -1062,8 +1065,26 @@ export default function Atendimento() {
                   <Paperclip size={16} />
                 </button>
                 <textarea
-                  value={texto} onChange={e => setTexto(e.target.value)} onPaste={handlePaste}
-                  onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviarMensagem(); } }}
+                  value={texto} onPaste={handlePaste}
+                  spellCheck lang="pt-BR" autoCorrect="on" autoCapitalize="sentences"
+                  onChange={e => {
+                    const el = e.target;
+                    const r = autocorrigir(texto, el.value, el.selectionStart);
+                    desfazerRef.current = r.desfazer ? { de: r.texto, para: r.desfazer } : null;
+                    setTexto(r.texto);
+                    if (r.texto !== el.value) requestAnimationFrame(() => { try { el.setSelectionRange(r.cursor, r.cursor); } catch { /* campo já trocou */ } });
+                  }}
+                  onKeyDown={e => {
+                    const d = desfazerRef.current;
+                    if (e.key === 'Backspace' && d && d.de === texto && e.currentTarget.selectionStart === texto.length) {
+                      // devolve a palavra como foi digitada (sem a pontuação que disparou a correção)
+                      e.preventDefault(); desfazerRef.current = null;
+                      const volta = d.para.slice(0, -1); setTexto(volta);
+                      const el = e.currentTarget; requestAnimationFrame(() => { try { el.setSelectionRange(volta.length, volta.length); } catch { /* campo já trocou */ } });
+                      return;
+                    }
+                    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviarMensagem(); }
+                  }}
                   placeholder={chamadoAtivo.canal === 'email' ? 'Responder por e-mail… (Enter para enviar)' : chamadoAtivo.canal === 'whatsapp' ? 'Responder pelo WhatsApp… (Enter para enviar)' : chamadoAtivo.canal === 'instagram' ? 'Responder pelo direct… (Enter para enviar)' : 'Responder ao cliente… (Ctrl+V para colar print · Enter para enviar)'}
                   rows={2}
                   style={{ flex: 1, padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: 10, fontSize: 13, resize: 'none', outline: 'none', fontFamily: 'inherit', lineHeight: 1.4 }}
