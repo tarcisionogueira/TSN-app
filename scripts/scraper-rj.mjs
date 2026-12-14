@@ -248,7 +248,13 @@ function parseDetalhe(html, url) {
   // origem) — `[\d.]+,\d{2}` exige decimal colado, e sem ele o fallback `\d+` (sem ponto)
   // casava só os últimos 3 dígitos de um número com milhar ("1.440" → 440, confirmado na
   // base). Padrão correto: 1-3 dígitos + grupos de milhar de 3 dígitos, decimal opcional.
-  const area = num((txt.match(/(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?)\s*m²/i) || [])[1]);
+  // "M2" (14/12): o RJ escreve "64 M2 DE ÁREA TOTAL, 41,32 M2 DE ÁREA PRIVATIVA" — só "m²" casava, e a área saía 0 em
+  // 100% do acervo. Ordem: privativa → total → terreno → o primeiro m²/M2 solto.
+  const M2 = '(\\d{1,3}(?:\\.\\d{3})*(?:,\\d{1,2})?)\\s*m(?:²|2)(?![A-Za-z0-9])';
+  const area = num((txt.match(new RegExp(`${M2}\\s*(?:DE\\s*)?[ÁA]REA\\s*PRIVATIVA`, 'i'))
+    || txt.match(new RegExp(`${M2}\\s*(?:DE\\s*)?[ÁA]REA\\s*TOTAL`, 'i'))
+    || txt.match(new RegExp(`${M2}\\s*(?:DE\\s*)?[ÁA]REA\\s*DO\\s*TERRENO`, 'i'))
+    || txt.match(new RegExp(M2, 'i')) || [])[1]);
   // cidade/UF: padrão "CIDADE/UF" no título/endereço (ex.: "ARACAJU/SE"). Sem hífen na
   // classe p/ não capturar o nome da rua antes do " - CIDADE/UF".
   const loc = ((base.titulo || '') + ' ' + txt).match(/([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'. ]{1,30})\/([A-Z]{2})\b/);
@@ -273,6 +279,16 @@ function parseDetalhe(html, url) {
   // anexos e `link_matricula` vinha null — o botão do cliente ficava morto com o
   // documento na mão. Se o anexo existe, o atalho existe.
   const doTipo = t => (anexos.find(a => a.tipo === t) || {}).url || null;
+
+  // MATRÍCULA DA CAIXA (14/12): lote CEF revendido aqui traz "Nº DO BEM: 8787718582750" e, às vezes, "ACESSE A MATRÍCULA
+  // DO IMÓVEL NESTE LINK: https://venda-imoveis.caixa.gov.br/editais/matricula/RJ/<nº>.pdf" — só no texto, nunca como
+  // link. O endereço é o mesmo do acervo CEF (UF do imóvel + nº do bem). Sem isto a matrícula ficava 0% (647 lotes).
+  const matCaixa = (txt.match(/https:\/\/venda-imoveis\.caixa\.gov\.br\/editais\/matricula\/[A-Z]{2}\/\d{10,}\.pdf/i) || [])[0]
+    || (() => {
+      const bem = (txt.match(/N[º°o]\.?\s*DO\s*BEM\s*:?\s*(\d{10,})/i) || [])[1];
+      return bem && estado && /caixa/i.test(txt) ? `https://venda-imoveis.caixa.gov.br/editais/matricula/${estado}/${bem}.pdf` : null;
+    })();
+  if (matCaixa && !anexos.some((a) => a.url === matCaixa)) anexos.push({ tipo: 'matricula', nome: 'Matrícula (Caixa)', url: matCaixa });
 
   return {
     titulo: (base.titulo || '').slice(0, 180) || null,
