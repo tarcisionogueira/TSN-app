@@ -490,6 +490,15 @@ async function atender(tel, pendentes) {
   // Respondeu a uma mensagem ATIVA: a fila para de insistir (sem lembrete) e o funil conta.
   await sb('PATCH', `wa_disparos?telefone=eq.${encodeURIComponent(tel)}&status=eq.enviado`, { status: 'respondido' }, 'return=minimal').catch(() => {});
 
+  // ÁUDIO AINDA SEM TEXTO (14/12, dono: "disse que não conseguiu transcrever, e o áudio estava legível"). A trava de
+  // telefonesComAudioPendente olha a fila lida no INÍCIO da rodada; o áudio do dono chegou 9 s depois do PDF, entrou no
+  // histórico como "[áudio]" e a IA respondeu "chegou sem som" 2 s antes de a transcrição terminar. Confere de novo AQUI,
+  // logo antes do contexto: com áudio de < 3 min ainda não transcrito, nada é marcado e a próxima rodada responde a tudo.
+  const audioNaoTranscrito = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.recebida&tipo=in.(audio,audioMessage)`
+    + `&midia=not.is.null&midia_arquivado_em=is.null&criado_em=gt.${encodeURIComponent(new Date(Date.now() - 3 * 60000).toISOString())}&select=id&limit=1`)
+    .catch((e) => { console.warn('[wa-resp] checagem de áudio pendente falhou (segue):', e?.message || e); return []; });
+  if (audioNaoTranscrito?.length) return 'aguardando_transcricao';
+
   const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo } = await montarContexto(tel, conv, pendentes);
   // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
   // próxima parcela, da guia e dos documentos, cobra o comprovante e não vende.
