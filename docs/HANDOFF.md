@@ -42232,3 +42232,38 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
   - **Ao chegar o diagnóstico do advogado:** gravar em `juridico_aprendizado` (fonte `diagnostico_advogado`) com
     `valor_ia` = pré-análise e `valor_advogado` = conclusão dele. **Nunca `valor_ia` sem `valor_advogado`**: o
     `gerar-documental` imprime "o advogado corrigiu para —" e ensina o que ninguém validou.
+
+## 13/12 (noite) — Pagamento na nossa tela, fontes "agir", Caixa manual, Atendimento e lançamento PPA7D no Hotwebinar
+
+- **Pagamentos:** Asaas e Mercado Pago cobrados dentro da tela do BidPro (5adbaab6, c03d50ce, df1c9d65). Cartão recusado
+  no Asaas abre o cartão do Mercado Pago na mesma tela, no checkout e em planos/honorários (c3d159d3, 003ee63e).
+- **WhatsApp:** convite ao grupo com a condição especial (94c105a8). A IA tria o perfil antes de passar para a equipe e
+  não oferece consultor a quem está estudando (64cccbc0, sessão própria).
+- **Atendimento:** fila e conversa com rolagem própria no desktop (e4edd1e1).
+- **Fontes "fora do ar" e lista "agir"** (66048301, bf01d74a e, em sessão própria, f531620c, 6aabb5e1, be961630,
+  3b2d5313): Luiz Lobato → suportelei/openleiloes; Alliance → tenant Ares; Versalles e Pra Leilões removidas (DNS
+  morto); veículo com todos os candidatos já recusados = vazio legítimo; invariantes de QA voltaram a rodar (~33 s, teto
+  90 s); Fidalgo/PGFN, Braga, Pestana (área), zeros verdadeiros (VendasGov, Hasta, Alexsandro, Milan, Dilson/JMF), Moniz
+  fora, fontes semanais com tolerância de 180 h. Ficam: Frazão (429), Pestana (Radware), Dilson (SWEEP_MIN), Líder
+  Leilões (60 páginas). A confirmação vem da próxima rodada do monitor.
+- **Caixa (CEF):** CSV nacional baixado pelo Chrome do dono (gerado em 11/12) e importado pelo runner do WSL: 21.719
+  imóveis. O navegador salva como `Lista_imoveis_geral (1).csv`; o importador passou a aceitar a cópia numerada (b9dfe8ca).
+  4 linhas de SP falharam por rede e SP foi reimportado sozinho. ⚠️ **Rodada parcial grava `fonte_saude` com o total
+  parcial** (ficou 3.625) e o monitor leria queda; gravei por cima uma linha com o total nacional (id 34975). Para
+  reimportar uma UF só, é a mesma armadilha.
+- **Lançamento PPA7D no Hotwebinar (decisão do dono):** a sala fica no Hotwebinar, de terceiro e operado pelo dono. Do
+  nosso lado entra só o checkout. Construir sala própria foi descartado; recusei construir audiência inflada e chat
+  inventado (prova social falsa).
+  - **Link do cartão de oferta:** `/#/p/curso/<id do PPA7D>?oferta=PALESTRA-PPA7D&utm_source=hotwebinar&utm_medium=webinar&utm_campaign=ppa7d&utm_content=cartao_oferta`.
+    Testado: R$ 397 (de R$ 997), oferta e UTM ficam no localStorage. A oferta fecha em 23/12 00h BRT.
+  - **Dados do Hotwebinar:**
+    - Por pessoa, só pela EXPORTAÇÃO (Relatórios: Todos os participantes · Participantes por momento · Conversas; Leads → Exportar). A tela não lista o webinar antigo.
+    - A API de métricas (`admin-api.hotwebinar.com.br/v1`) é só agregada e exige o plano Growth.
+    - O checkout BidPro não está entre as integrações de checkout deles.
+    - Lendo `.xlsx` aqui: não há openpyxl; ler com zip + xml da stdlib, `python -I`.
+  - **Black BidPro Nov26 (único lançamento anterior):** 38 entradas, todas com contato provisório (o login não pedia
+    e-mail/WhatsApp) e tempo de vídeo zerado. Os nomes digitados casaram 9 de 10 com perfis da campanha Homio
+    "lancamento": 1 comprou, 8 não → lista quente (pendência #679, com user_ids; contatos Homio = Romualdo).
+  - **Monitorar o lançamento:** pendências #676 (login com e-mail/WhatsApp obrigatórios), #677 (exportar os 3
+    relatórios após cada sessão), #678 (cruzar com o banco: quem viu a oferta e não comprou, objeções do chat,
+    vendas com `oferta_campanha='PALESTRA-PPA7D'`) e #679.
