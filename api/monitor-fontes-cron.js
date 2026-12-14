@@ -153,6 +153,8 @@ const BASELINE_FONTES = {
 // mesma condição já conhecida/aceita (ex.: "BIASI degradado 173<369" — 173 é o acervo
 // real do site, decisão do dono). Estado em public.alerta_estado (chave 'monitor_fontes').
 const REENVIO_DIAS = 3;
+// % máximo de lotes no balde genérico 'imovel' por fonte (padrão 25). Ver C2.
+const TETO_TIPOLOGIA = { EDITAL_DJEN: 72 };
 async function lerEstadoAlerta(supabase, chave) {
   try {
     const { data } = await supabase.from('alerta_estado').select('assinatura,enviado_em').eq('chave', chave).maybeSingle();
@@ -458,7 +460,11 @@ async function handler(req) {
     const { data: qualidade } = await supabase.rpc('fonte_qualidade');
     for (const row of qualidade || []) {
       const n = Number(row.ativos) || 0;
-      if (n >= 50 && Number(row.imovel_pct) > 25) {
+      // Teto próprio (14/12, #680): o EDITAL_DJEN é edital/decisão de tribunal, e ~64% deles não descrevem o bem
+      // (215 sem matrícula, área nem endereço). `edital_tipo_bem()` lê o tipo onde há; se ela parar, a fonte volta
+      // aos 92–100% de antes e o alerta dispara.
+      const tetoTipologia = TETO_TIPOLOGIA[row.fonte] ?? 25;
+      if (n >= 50 && Number(row.imovel_pct) > tetoTipologia) {
         problemas.push({ fonte: row.fonte, tipo: 'tipologia fraca', detalhe: `${row.imovel_pct}% dos lotes sem tipo (balde genérico 'imovel') — captura de tipologia regrediu` });
       }
       const edm = Number(row.ed_eq_matr) || 0;
