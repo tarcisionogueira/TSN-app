@@ -42267,3 +42267,12 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
   - **Monitorar o lançamento:** pendências #676 (login com e-mail/WhatsApp obrigatórios), #677 (exportar os 3
     relatórios após cada sessão), #678 (cruzar com o banco: quem viu a oferta e não comprou, objeções do chat,
     vendas com `oferta_campanha='PALESTRA-PPA7D'`) e #679.
+  - **Export "Conversas" do Black Nov26 (23h25):** traz o TELEFONE real de quem escreveu, ao contrário de "Todos os
+    participantes", que traz só contatos provisórios. Casar por `right(telefone,11)` com `homio_leads`. Corrigiu 2
+    identificações e achou 1 lead fora das nossas bases (detalhes na #679, sem PII aqui). Objeções para o material do
+    PPA7D:
+    - estado do imóvel;
+    - aula percebida como gravada e chat como IA: o participante que disse isso parou de escrever e não comprou;
+    - falta de apresentação do apresentador no início: dita pelo único comprador;
+    - público de moradia, não de investimento.
+    A equipe só respondeu cumprimentos, com 1 resposta de conteúdo em 23 mensagens.
