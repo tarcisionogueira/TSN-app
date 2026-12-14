@@ -239,7 +239,22 @@ export default function Atendimento() {
   const [estadoWa, setEstadoWa] = useState(null);
   const [agoraTick, setAgoraTick] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setAgoraTick(Date.now()), 30000); return () => clearInterval(t); }, []);
-  const [atalho, setAtalho] = useState(null); // aba de atalhos aberta na conversa: 'links' | 'modelos' | null
+  const [atalho, setAtalho] = useState(null);
+  // Lido ao abrir e de novo a cada mensagem nova da conversa: a marca do responder ("aguardando humano" ×
+  // "humano respondeu") muda quando a pessoa escreve. Ilegível fica `null`: a tela NÃO afirma "janela aberta"
+  // nem "IA conduz" sem saber (o servidor ainda recusa fora da janela).
+  const idWaAtivo = chamadoAtivo?.canal === 'whatsapp' ? chamadoAtivo.id : null;
+  useEffect(() => {
+    if (!idWaAtivo) return undefined;
+    let vivo = true;
+    const t = setTimeout(async () => {
+      const { data, error } = await supabase.rpc('wa_situacao_do_chamado', { p_chamado: idWaAtivo });
+      if (!vivo) return;
+      if (error) console.error('[atendimento] situação do WhatsApp:', error.message);
+      else setEstadoWa(data || null);
+    }, mensagens.length ? 1500 : 0);   // 1,5 s: dá tempo de o responder marcar a mensagem que acabou de chegar
+    return () => { vivo = false; clearTimeout(t); };
+  }, [idWaAtivo, mensagens.length]); // aba de atalhos aberta na conversa: 'links' | 'modelos' | null
   const [verLinksVenda, setVerLinksVenda] = useState(false); // celular, sem conversa aberta: lista de links de venda
   const [novaConversa, setNovaConversa] = useState(false);
   const [destinoNova, setDestinoNova] = useState('pessoa');
@@ -430,11 +445,6 @@ export default function Atendimento() {
       if (seq !== abrirSeqRef.current) return;
       if (eHist) console.error('[atendimento] histórico do perfil do WhatsApp:', eHist.message);
       else setPerfilWaHist(Array.isArray(hist) ? hist : []);
-      const { data: est, error: eEst } = await supabase.rpc('wa_estado_do_chamado', { p_chamado: c.id });
-      if (seq !== abrirSeqRef.current) return;
-      // Ilegível fica `null`: a tela NÃO afirma "janela aberta" nem "IA conduz" sem saber (o servidor ainda recusa).
-      if (eEst) console.error('[atendimento] estado do WhatsApp:', eEst.message);
-      else setEstadoWa(Array.isArray(est) ? est[0] || null : null);
     }
   }
 
@@ -492,10 +502,15 @@ export default function Atendimento() {
     const janelaFechada = oficial && (!fimJanela || agoraTick > fimJanela);
     const pausadaAte = estadoWa.ia_pausada_ate && Date.parse(estadoWa.ia_pausada_ate) > agoraTick ? Date.parse(estadoWa.ia_pausada_ate) : null;
     const humano = !!pausadaAte || ['em_atendimento', 'aguardando_atendente'].includes(chamadoAtivo.status);
+    // Quem decide se a IA retoma é o responder, pela MARCA que ele põe na última mensagem recebida — não a tela
+    // olhando quem falou por último (medido no Felipe: a tela prometia retomada e a marca era "humano respondeu").
+    const ur = estadoWa.ultima_recebida;
     const ultima = mensagens[mensagens.length - 1];
     const pessoaEsperando = !!ultima && ultima.autor_tipo === 'cliente';
-    const iaRetomaEm = humano && pessoaEsperando ? Date.parse(ultima.criado_em) + 30 * 60000 : null;
-    return { oficial, fimJanela, janelaFechada, pausadaAte, humano, iaRetomaEm, optout: !!estadoWa.optout_em };
+    const marcaEspera = ur && (ur.status === 'pendente' || (ur.status === 'ignorada' && /^aguardando humano/.test(ur.erro || '')));
+    const iaRetomaEm = humano && pessoaEsperando && marcaEspera ? Date.parse(ur.criado_em) + 30 * 60000 : null;
+    const semRetomada = humano && pessoaEsperando && !marcaEspera;
+    return { oficial, fimJanela, janelaFechada, pausadaAte, humano, iaRetomaEm, semRetomada, optout: !!estadoWa.optout_em };
   })();
   const horaCurta = (ms) => new Date(ms).toLocaleString('pt-BR', new Date(ms).toDateString() === new Date(agoraTick).toDateString()
     ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -1258,7 +1273,8 @@ export default function Atendimento() {
                   <summary style={{ cursor: 'pointer' }}>
                     {!situacaoWa ? <>🟢 <strong>Resposta sai pelo WhatsApp</strong></>
                       : situacaoWa.janelaFechada ? <span style={{ color: '#b91c1c' }}>🔒 <strong>Janela de 24 h fechada</strong> · só Modelos da Meta</span>
-                      : situacaoWa.iaRetomaEm ? <>👤 <strong>Humano conduz</strong> · {situacaoWa.iaRetomaEm > agoraTick ? `sem resposta, a IA retoma às ${horaCurta(situacaoWa.iaRetomaEm)}` : 'sem resposta: a IA retoma a qualquer momento'}</>
+                      : situacaoWa.iaRetomaEm ? <>👤 <strong>Humano conduz</strong> · {situacaoWa.iaRetomaEm > agoraTick ? `sem resposta, a IA retoma às ${horaCurta(situacaoWa.iaRetomaEm)}` : 'sem resposta: a IA retoma na próxima rodada'}</>
+                      : situacaoWa.semRetomada ? <span style={{ color: '#b45309' }}>👤 <strong>A pessoa espera a sua resposta</strong> · a IA não vai retomar sozinha</span>
                       : situacaoWa.humano ? <>👤 <strong>Humano conduz</strong> · IA calada {situacaoWa.pausadaAte ? `até ${horaCurta(situacaoWa.pausadaAte)}` : 'até Finalizar'}</>
                       : <>🤖 <strong>IA conduz</strong> · responder aqui pausa a IA</>}
                     {situacaoWa && !situacaoWa.janelaFechada && situacaoWa.oficial && situacaoWa.fimJanela - agoraTick < 6 * 3600000 && (
