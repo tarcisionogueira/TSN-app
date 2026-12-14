@@ -9,6 +9,7 @@ import { apiCall } from '../utils/apiCall';
 import ConviteParceiro from '../components/ConviteParceiro';
 import EmailHtml from '../components/EmailHtml';
 import { autocorrigir } from '../utils/autocorrigir';
+import { lerRascunho, salvarRascunho } from '../utils/rascunhos';
 import RespostasProntas from '../components/RespostasProntas';
 import CaixaEmail from '../components/CaixaEmail';
 import PainelAbordagens from '../components/PainelAbordagens';
@@ -258,6 +259,44 @@ export default function Atendimento() {
   const msgBoxRef = useRef();
   // Correção automática ao digitar (14/12, dono): o Backspace logo depois de uma correção devolve o que foi digitado.
   const desfazerRef = useRef(null);
+  // RASCUNHO POR CONVERSA (14/12, arena): cada conversa guarda o que foi digitado e não enviado. Trocar de conversa salva
+  // o rascunho da anterior e traz o da nova (antes o texto do Felipe aparecia na conversa seguinte e o Enter mandava
+  // para a pessoa errada). Texto vai para o aparelho (sobrevive a recarregar); anexo fica só na memória da aba.
+  const rascunhosRef = useRef(new Map());      // id -> { texto, anexos } da sessão
+  const idRascunhoRef = useRef(null);          // conversa dona do texto que está no campo
+  const campoAtualRef = useRef({ texto: '', anexos: [] });
+  const campoRef = useRef(null);
+  // Celular/toque: Enter quebra linha e só o botão envia (o Enter do teclado do celular mandava meia frase).
+  const toque = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+  const enterEnvia = !(estreito || toque);
+  campoAtualRef.current = { texto, anexos };
+  useEffect(() => {
+    const anterior = idRascunhoRef.current; const novo = chamadoAtivo?.id || null;
+    if (anterior === novo) return;
+    if (anterior) {
+      const { texto: t, anexos: a } = campoAtualRef.current;
+      rascunhosRef.current.set(anterior, { texto: t, anexos: a });
+      salvarRascunho(anterior, t);
+    }
+    idRascunhoRef.current = novo;
+    const daSessao = novo ? rascunhosRef.current.get(novo) : null;
+    desfazerRef.current = null;
+    setTexto(daSessao ? daSessao.texto : (novo ? lerRascunho(novo) : ''));
+    setAnexos(daSessao ? daSessao.anexos : []);
+  }, [chamadoAtivo?.id]);
+  // Guarda o texto no aparelho enquanto digita (com folga de 400 ms), para não perder ao recarregar ou fechar o app.
+  useEffect(() => {
+    const id = idRascunhoRef.current; if (!id) return undefined;
+    const t = setTimeout(() => salvarRascunho(id, texto), 400);
+    return () => clearTimeout(t);
+  }, [texto]);
+  // O campo cresce com o texto, de 1 (celular) ou 2 linhas até 6, e depois rola por dentro.
+  useEffect(() => {
+    const el = campoRef.current; if (!el) return;
+    el.style.height = 'auto';
+    const linha = parseFloat(getComputedStyle(el).lineHeight) || 20;
+    el.style.height = `${Math.min(el.scrollHeight, Math.round(linha * 6 + 20))}px`;
+  }, [texto, chamadoAtivo?.id]);
   const topoFixo = useTopoFixo();
   // CELULAR COMO O APP DO WHATSAPP (14/12, dono): tocar na conversa abre ela em TELA CHEIA, com "voltar" no topo.
   // A conversa ganha uma entrada no histórico: o voltar do navegador e o gesto de arrastar da borda no iPhone fecham a
@@ -423,6 +462,16 @@ export default function Atendimento() {
     // Enters rápidos inseriam a mensagem duas vezes no banco.
     if (enviando || (!texto.trim() && !anexos.length) || !chamadoAtivo) return;
     setEnviando(true);
+    // O campo é limpo SÓ na conversa de onde a mensagem saiu: se o operador trocou de conversa durante o envio,
+    // o rascunho da outra fica intacto (antes o setTexto('') do fim apagava o que já estava escrito na nova).
+    const idEnvio = chamadoAtivo.id; const textoEnviado = texto;
+    const limparCampoDoEnvio = () => {
+      rascunhosRef.current.delete(idEnvio); salvarRascunho(idEnvio, '');
+      if (idRascunhoRef.current === idEnvio) {
+        if (campoAtualRef.current.texto === textoEnviado) setTexto('');
+        setAnexos([]);
+      }
+    };
     // 14/12 (dono): a apresentação automática na 1ª resposta humana ("Oi! Aqui é <nome>, da equipe BidPro.
     // Assumi sua conversa.") foi REMOVIDA. Ela expunha o nome real do perfil logado; o dono conversa como
     // "Fred" (assessor) e se apresenta com as próprias palavras. A mensagem sai exatamente como foi digitada.
@@ -468,7 +517,7 @@ export default function Atendimento() {
       } else if (anexos.length) {
         alert(`Anexo fica registrado no chamado, mas ainda não sai pelo ${rede} — mande o texto.`);
       }
-      setTexto(''); setAnexos([]);
+      limparCampoDoEnvio();
       setEnviando(false);
       return;
     }
@@ -485,7 +534,7 @@ export default function Atendimento() {
         if (!res.ok || j.error) alert(`A mensagem ficou no chamado, mas o e-mail para ${chamadoAtivo.user_email} NÃO saiu: ${j.error || `HTTP ${res.status}`}. Tente reenviar ou fale com o cliente por outro canal.`);
       }).catch((e) => alert(`A mensagem ficou no chamado, mas não consegui confirmar o e-mail ao cliente: ${e.message}.`));
     }
-    setTexto(''); setAnexos([]);
+    limparCampoDoEnvio();
     setEnviando(false);
   }
 
@@ -1135,11 +1184,11 @@ export default function Atendimento() {
                   onEnviado={() => { abrirChamado(chamadoAtivo); carregarChamados(); }} />
               )}
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-                <button onClick={() => fileRef.current?.click()} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 8, borderRadius: 8 }}>
+                <button onClick={() => fileRef.current?.click()} aria-label="Anexar arquivo" style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 8, borderRadius: 8, ...(toque ? { minWidth: 44, minHeight: 44 } : {}) }}>
                   <Paperclip size={16} />
                 </button>
                 <textarea
-                  value={texto} onPaste={handlePaste}
+                  ref={campoRef} value={texto} onPaste={handlePaste} enterKeyHint={enterEnvia ? 'send' : 'enter'}
                   spellCheck lang="pt-BR" autoCorrect="on" autoCapitalize="sentences"
                   onChange={e => {
                     const el = e.target;
@@ -1158,14 +1207,18 @@ export default function Atendimento() {
                       const el = e.currentTarget; requestAnimationFrame(() => { try { el.setSelectionRange(volta.length, volta.length); } catch { /* campo já trocou */ } });
                       return;
                     }
-                    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviarMensagem(); }
+                    // No computador, Enter envia (Shift+Enter quebra linha). No celular, Enter quebra linha e só o botão envia.
+                    if (e.key === 'Enter' && !e.shiftKey && enterEnvia && !e.nativeEvent.isComposing) { e.preventDefault(); enviarMensagem(); }
                   }}
-                  placeholder={chamadoAtivo.canal === 'email' ? 'Responder por e-mail… (Enter para enviar)' : chamadoAtivo.canal === 'whatsapp' ? 'Responder pelo WhatsApp… (Enter para enviar)' : chamadoAtivo.canal === 'instagram' ? 'Responder pelo direct… (Enter para enviar)' : 'Responder ao cliente… (Ctrl+V para colar print · Enter para enviar)'}
-                  rows={2}
-                  style={{ flex: 1, padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: 10, fontSize: 13, resize: 'none', outline: 'none', fontFamily: 'inherit', lineHeight: 1.4 }}
+                  placeholder={enterEnvia
+                    ? (chamadoAtivo.canal === 'email' ? 'Responder por e-mail… (Enter para enviar)' : chamadoAtivo.canal === 'whatsapp' ? 'Responder pelo WhatsApp… (Enter para enviar)' : chamadoAtivo.canal === 'instagram' ? 'Responder pelo direct… (Enter para enviar)' : 'Responder ao cliente… (Ctrl+V para colar print · Enter para enviar)')
+                    : (chamadoAtivo.canal === 'email' ? 'Responder por e-mail…' : chamadoAtivo.canal === 'whatsapp' ? 'Responder pelo WhatsApp…' : chamadoAtivo.canal === 'instagram' ? 'Responder pelo direct…' : 'Responder ao cliente…')}
+                  rows={estreito ? 1 : 2}
+                  // 16 px no celular: abaixo disso o iPhone dá zoom na página ao tocar no campo.
+                  style={{ flex: 1, padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: 10, fontSize: (estreito || toque) ? 16 : 13, resize: 'none', outline: 'none', fontFamily: 'inherit', lineHeight: 1.4, overflowY: 'auto' }}
                 />
-                <button onClick={enviarMensagem} disabled={(!texto.trim() && !anexos.length) || enviando}
-                  style={{ background: '#111111', color: 'white', border: 'none', borderRadius: 10, padding: 10, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: ((!texto.trim() && !anexos.length) || enviando) ? 0.5 : 1 }}>
+                <button onClick={enviarMensagem} disabled={(!texto.trim() && !anexos.length) || enviando} aria-label="Enviar"
+                  style={{ background: '#111111', color: 'white', border: 'none', borderRadius: 10, padding: 10, ...(toque ? { minWidth: 44, minHeight: 44 } : {}), cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: ((!texto.trim() && !anexos.length) || enviando) ? 0.5 : 1 }}>
                   {enviando ? <Loader2 size={15} style={{ animation: 'spin 1s linear infinite' }} /> : <Send size={15} />}
                 </button>
                 <input ref={fileRef} type="file" accept={ACEITA_DOCUMENTO} style={{ display: 'none' }} onChange={handleFile} />
