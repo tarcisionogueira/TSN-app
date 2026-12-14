@@ -1087,9 +1087,12 @@ export default function Atendimento() {
             </div>
           </div>
 
-          {/* Miolo: no computador, painéis do cliente + mensagens rolam juntos, entre o cabeçalho e a caixa de resposta
-              (fixos). No celular a caixa de mensagens continua com rolagem própria. */}
-          <div ref={estreito ? undefined : msgBoxRef} style={estreito ? undefined : { flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', display: 'flex', flexDirection: 'column' }}>
+          {/* Miolo: painéis do cliente + mensagens rolam juntos, entre o cabeçalho e a caixa de resposta (fixos).
+              14/12 (dono, celular/app): no celular este embrulho era um bloco SEM altura limitada — a caixa de
+              mensagens dentro dele tinha `flex: 1; minHeight: 0`, mas o pai não era flex, então ela crescia até o
+              tamanho do conteúdo e a tela fixa (`overflow: hidden`) cortava o resto: a conversa não rolava. Agora o
+              MESMO embrulho rola no celular e no computador. */}
+          <div ref={msgBoxRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', display: 'flex', flexDirection: 'column', background: estreito ? '#f8fafc' : undefined }}>
 
           {/* Saque PJ do cliente em atendimento (05/10, pendência 114): o parceiro costuma abrir
               chamado justamente sobre o saque travado em validação, e decidir exigia sair para o
@@ -1107,8 +1110,8 @@ export default function Atendimento() {
           )}
 
           {/* Mensagens */}
-          <div ref={estreito ? msgBoxRef : undefined} style={estreito
-            ? { padding: '12px 10px', flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', display: 'flex', flexDirection: 'column', gap: 12, background: '#f8fafc' }
+          <div style={estreito
+            ? { padding: '12px 10px', flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 12, background: '#f8fafc' }
             : { padding: '20px', flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
             {/* `[]` inicial diz "vazio confirmado" antes de o servidor responder: por um instante a
     tela afirma que não há nada e depois se corrige sozinha — o "pisca" que o dono relatou.
