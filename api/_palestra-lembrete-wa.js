@@ -54,7 +54,9 @@ export function textoLembreteWa(conv, ev, agoraMs = Date.now()) {
   const hoje = diaBrasilia(agoraMs) === diaBrasilia(dataMs);
   const amanha = diaBrasilia(agoraMs + 24 * H) === diaBrasilia(dataMs);
   const quando = hoje ? 'é hoje' : amanha ? 'é amanhã' : `é ${ev.diaSemana}, ${ev.dia}`;
-  const titulo = ev.titulo ? `"${ev.titulo}"` : 'gratuita';
+  // O título do lançamento costuma vir "Palestra online e gratuita: Como…" e o texto já diz "online e gratuita".
+  const tituloLimpo = String(ev.titulo || '').replace(/^\s*palestra[^:]*:\s*/i, '').trim();
+  const titulo = tituloLimpo ? `"${tituloLimpo}"` : 'gratuita';
   const ondeLink = ev.sala
     ? `O link da sala: ${ev.sala}`
     : ev.grupo ? `O link da sala é enviado no grupo de quem vai participar: ${ev.grupo}` : 'O link da sala chega por e-mail.';
