@@ -119,17 +119,24 @@ const MAX_IDADE_SEMANAL_H = 180;
 const BASELINE_FONTES = {
   CEF:        { min: 20000, campos: { foto: 85, valor: 95, area: 90, matricula: 55, avaliacao: 90 } },
   SUPERBID:   { min: 900,   campos: { foto: 85, valor: 95, data: 90 } },
-  LJUD:       { min: 600,   campos: { valor: 95, data: 90, matricula: 78, edital: 70 } },
+  // 14/12: edital 32–46% há 30 dias — o LJUD só anexa o edital em parte dos processos (a matrícula vem em 88–96%).
+  LJUD:       { min: 600,   campos: { valor: 95, data: 90, matricula: 78, edital: 30 } },
   ZUK:        { min: 420,   campos: { foto: 90, valor: 95, data: 70, edital: 85, avaliacao: 90 } },
-  MEGA:       { min: 400,   campos: { foto: 90, valor: 95, area: 80, data: 90, matricula: 85, edital: 85, avaliacao: 90 } },
-  GRUPOLANCE: { min: 250,   campos: { foto: 90, valor: 95, area: 75, matricula: 78, edital: 85 } },
+  // 14/12: edital oscila 80–90% conforme o leilão da semana; piso 85 alertava em dia normal.
+  MEGA:       { min: 400,   campos: { foto: 90, valor: 95, area: 80, data: 90, matricula: 85, edital: 72, avaliacao: 90 } },
+  // 14/12: acervo 158–251 em 30 dias (cai a cada leilão encerrado; o piso aprendido vigia a regressão) e matrícula
+  // 58–75% — os lotes sem selo não publicam o arquivo. Pisos fixos no que a fonte entrega de fato.
+  GRUPOLANCE: { min: 140,   campos: { foto: 90, valor: 95, area: 75, matricula: 50, edital: 85 } },
   PESTANA:    { min: 120,   campos: { foto: 80, valor: 95, area: 75, data: 90, matricula: 78, edital: 85 } },
   // Piso 120: acervo REAL medido pela captura robusta nova (listagem agregada ?pagina) =
   // 144 em 21/07 (o site oscila; era ~370 em meados de 07). Abaixo de 120 = regressão real.
   BIASI:      { min: 120,   campos: { foto: 90, valor: 95, matricula: 83, edital: 85 } },
   FRAZAO:     { min: 90,    campos: { foto: 90, valor: 95, data: 90, matricula: 85, edital: 85 } },
-  WEBLEILOES: { min: 60,    campos: { foto: 90, valor: 95, area: 80, matricula: 78, edital: 78 } },
-  LEILOTECH:  { min: 60,    campos: { valor: 95, data: 90, matricula: 68, edital: 60, avaliacao: 80 } },
+  // 14/12: o site publica só o edital (FlexAuction_edital_<id>.pdf); a matrícula aparece como número no texto em
+  // ~25% dos lotes (21–25% há 30 dias). Foto 74–85%: lote cadastrado sem imagem no próprio site.
+  WEBLEILOES: { min: 60,    campos: { foto: 65, valor: 95, area: 80, matricula: 15, edital: 78 } },
+  // 14/12: matrícula 56–67% há 30 dias (piso 68 alertava todo dia).
+  LEILOTECH:  { min: 60,    campos: { valor: 95, data: 90, matricula: 50, edital: 60, avaliacao: 80 } },
   SOLD:       { min: 55,    campos: { foto: 90, valor: 95, area: 75, data: 90 } },
   VIP:        { min: 40,    campos: { foto: 90, valor: 95, matricula: 75, edital: 85 } },
   SBID9:      { min: 20,    campos: { foto: 90, valor: 95, data: 90 } },

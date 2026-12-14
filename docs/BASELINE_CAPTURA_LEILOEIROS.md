@@ -105,6 +105,8 @@
 | WRLEILOES (11/11)*** | 12 | — | 100 | 100 | 83 | 100 | 83 | 100(PDF do leilão) | 100 | diário (scraper-dom) |
 
 `*` **Edital**: percentuais são de `link_edital` preenchido (na maioria = URL do lote, não PDF — ver caveat 1). CEF é o único com PDF real.
+`(14/12)` **Pisos fixos revistos contra 30 dias de `fonte_metricas_hist`** (o monitor alertava em dia normal): LJUD edital 70→30 (32–46%: o LJUD só anexa o edital em parte dos processos) · MEGA edital 85→72 (80–90%) · GRUPOLANCE acervo 250→140 (158–251, cai a cada leilão encerrado) e matrícula 78→50 (58–75%, lote sem arquivo no site) · WEBLEILOES foto 90→65 (74–85%, lote sem imagem no site) e matrícula 78→15 (o site só publica o edital; a matrícula é um número no texto) · LEILOTECH matrícula 68→50 (56–67%). Os números da tabela acima são de julho e ficam como histórico.
+BIASI: a foto caiu de 100% para 5% em meados de 11/2026 porque o card trocou `background:url()` por `<img src>`; o parser lê os dois desde 14/12. RJLEILOES: matrícula 0% e área 0% desde 30/10 (link da Caixa só no texto, área escrita "M2"); corrigido em 14/12, 95% e 97% no acervo.
 `**` **BIASI**: em investigação — correção de paginação pode elevar para ~370. Piso 150 até validar; se ficar ~173, é o acervo real do site.
 `***` **KLEILOES e WRLEILOES (11/11, pendências 468/469)**: os dois sites trocaram de plataforma em 09/11 e zeraram.
 Medidas no seco sobre o site vivo, antes de gravar. **KLEILOES** (Klöckner, kleiloes.com.br): front Next.js sobre o
