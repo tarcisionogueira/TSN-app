@@ -365,13 +365,10 @@ export default function Atendimento() {
     // Enters rápidos inseriam a mensagem duas vezes no banco.
     if (enviando || (!texto.trim() && !anexos.length) || !chamadoAtivo) return;
     setEnviando(true);
-    // 10/12 (arena): a 1ª resposta humana numa conversa de WhatsApp/Instagram se APRESENTA — a pessoa
-    // vinha falando com a IA e precisa saber que agora é gente. Só uma vez por atendente na conversa.
-    const jaFalei = mensagens.some(m => m.autor_tipo === 'atendente' && m.autor_id === user.id);
-    const apresentar = ['whatsapp', 'instagram'].includes(chamadoAtivo.canal) && texto.trim() && !jaFalei;
-    const textoFinal = apresentar
-      ? `Oi! Aqui é ${nomeAtendente.split(' ')[0]}, da equipe BidPro. Assumi sua conversa.\n\n${texto.trim()}`
-      : texto;
+    // 14/12 (dono): a apresentação automática na 1ª resposta humana ("Oi! Aqui é <nome>, da equipe BidPro.
+    // Assumi sua conversa.") foi REMOVIDA. Ela expunha o nome real do perfil logado; o dono conversa como
+    // "Fred" (assessor) e se apresenta com as próprias palavras. A mensagem sai exatamente como foi digitada.
+    const textoFinal = texto;
     const { data: msg, error: msgErr } = await supabase.from('chamados_mensagens').insert({
       chamado_id: chamadoAtivo.id, autor_id: user.id, autor_nome: nomeAtendente,
       autor_tipo: 'atendente', conteudo: textoFinal || '[anexo]', anexos,
