@@ -18,4 +18,16 @@ assert.deepEqual(r.ids, ['giordano_219127', 'vencido']);
 assert.deepEqual(r.conflito, ['rafael_1014']);
 // data_fim de HOJE ainda vale até o fim do dia
 assert.deepEqual(classificarEncerrados([{ id: 'hoje', data_fim: '2026-10-26' }], agora).conflito, ['hoje']);
+// SUSPENSO (14/12, SIMONLEILOES real): apurado sem_lance há 8 dias, a página diz suspenso → sai na hora, fora da
+// janela de proposta. E suspenso com praça FUTURA no banco também sai (suspender antes do leilão é o caso comum).
+const s = classificarEncerrados([
+  { id: 'simon_13254', fonte_id: 'simonleiloes_13254', data_leilao: '2026-11-30', data_fim: '2026-11-30', resultado_leilao: 'sem_lance', resultado_apurado_em: '2026-12-06T10:00:00Z' },
+  { id: 'futuro', fonte_id: 'simonleiloes_futuro', data_leilao: '2027-01-25', resultado_leilao: null },
+  { id: 'retido_sem_lance', fonte_id: 'simonleiloes_x', data_leilao: '2026-11-30', resultado_leilao: 'sem_lance', resultado_apurado_em: '2026-12-06T10:00:00Z' },
+], Date.parse('2026-12-14T16:00:00Z'), new Set(['simonleiloes_13254', 'simonleiloes_futuro']));
+assert.deepEqual(s.suspensos, ['simon_13254', 'futuro']);
+assert.deepEqual(s.ids, []);
+assert.deepEqual(s.conflito, []);
+// Sem o conjunto (fontes que não dizem suspenso), nada muda.
+assert.deepEqual(r.suspensos, []);
 console.log('✓ motor: encerrado na página sai do acervo; praça futura no banco é conflito e fica');

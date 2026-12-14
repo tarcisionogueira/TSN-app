@@ -18,6 +18,7 @@ const d1 = parseDetalhe(pagina(s1, {
   imagens: null, vendedor: { imagem: { url: 'https://br-se1.magaluobjects.com/prod-simonleiloes-assets/tjpr_com_sigla.png' } },
 }), `https://simonleiloes.com.br/lotes/${s1}`);
 assert.equal(d1.encerrado, true, 'suspenso no JSON = encerrado');
+assert.equal(d1.suspenso, true, 'e diz que é suspensão, não sem lance');
 assert.equal(d1.modalidade, 'judicial', 'gênero do JSON, não /extrajudicial/ solto no texto');
 assert.equal(d1.data_leilao, '2026-11-30');
 assert.equal(d1.data_leilao_2, '2026-12-09T09:00:00.000-03:00');
@@ -34,6 +35,7 @@ const d2 = parseDetalhe(pagina(s2, {
   vendedor: { nome: 'Sicredi' },
 }), `https://simonleiloes.com.br/lotes/${s2}`);
 assert.equal(d2.encerrado, false);
+assert.equal(d2.suspenso, false);
 assert.equal(d2.modalidade, 'extrajudicial');
 assert.equal(d2.data_leilao, '2026-12-17');
 assert.equal(d2.valor_minimo, 1953000);

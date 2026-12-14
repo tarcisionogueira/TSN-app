@@ -375,6 +375,7 @@ export async function coletarTenant(supabase, fetchFonte, tenant, cfg, { maxLote
   const contarSem = (m) => { const k = String(m || 'sem motivo').slice(0, 140); motivosSem.set(k, (motivosSem.get(k) || 0) + 1); };
   const naoImovelIds = [];
   const encerradosAtivos = [];   // fonte_id de lote ATIVO no banco que a releitura achou encerrado (#277)
+  const suspensosAtivos = new Set();   // os que a página diz SUSPENSOS (`det.suspenso`, 14/12) — saem sem a janela de proposta
   const metaAtivo = new Set();
   const recusas = [];   // #238: { fonte_id, motivo, dias } — gravadas no fim (fora do dry-run)
   let nRecusados = 0;   // listados e pulados pela memória de recusa — entram no porquê do zero
@@ -476,7 +477,7 @@ export async function coletarTenant(supabase, fetchFonte, tenant, cfg, { maxLote
         if (i < iReleitura) recusas.push({ fonte_id: fid, motivo: 'encerrado', dias: 30 });
         // Lote ATIVO no acervo que a própria página diz encerrado (#277, 26/10): era só contado e seguia ativo — o
         // site ainda o lista, então o sweep de sumidos também não o tira (RAFAELLEILOEIRO: 5 de 6 ativos assim).
-        else if (metaAtivo.has(fid)) encerradosAtivos.push(fid);
+        else if (metaAtivo.has(fid)) { encerradosAtivos.push(fid); if (det.suspenso) suspensosAtivos.add(fid); }
         continue;
       }
       const row = cfg.parse.montarRow(url, det, tenant);
@@ -569,7 +570,7 @@ export async function coletarTenant(supabase, fetchFonte, tenant, cfg, { maxLote
   // Forte…), o ruído que treina a ignorar o painel. Queda real continua pega: a saúde compara a LISTA
   // (enumerados) com a execução anterior e promove a 'degradado'.
   const zeroExplicado = fetchOk && enumerado.urls.length > 0 && !sem && !cotaNegada && !prontos.length;
-  return { prontos, encerrados, fonteVazia: fetchOk && enumerado.urls.length === 0, vazioDeclarado, enumerados: enumerado.urls.length, candidatos: urls.length, cotaNegada, eventosCount, viaCatalogo: via, naoImovelIds, idsEnumerados, idsCandidatos: new Set(urls.map(u => idFonte(tenant, cfg.parse.idDaUrl(u)))), listaCompleta: enumerado.completa, listaCortada: enumerado.cortada, porqueZero, encerradosAtivos, zeroExplicado, voltaramIds };
+  return { prontos, encerrados, fonteVazia: fetchOk && enumerado.urls.length === 0, vazioDeclarado, enumerados: enumerado.urls.length, candidatos: urls.length, cotaNegada, eventosCount, viaCatalogo: via, naoImovelIds, idsEnumerados, idsCandidatos: new Set(urls.map(u => idFonte(tenant, cfg.parse.idDaUrl(u)))), listaCompleta: enumerado.completa, listaCortada: enumerado.cortada, porqueZero, encerradosAtivos, suspensosAtivos, zeroExplicado, voltaramIds };
 }
 
 // Roda a coleta de uma fonte inteira (todos os tenants). opts:
@@ -597,7 +598,7 @@ export async function rodarFonte(cfg, opts) {
   console.log(`${rotulo} ${dryrun ? '(DRY-RUN — não grava)' : '(GRAVANDO)'} · tenants: ${tenants.map(t => t.fonte).join(',')} · max ${maxLotes}/tenant`);
 
   for (const tenant of tenants) {
-    const { prontos, encerrados, fonteVazia, vazioDeclarado, enumerados, candidatos, cotaNegada, eventosCount, viaCatalogo, naoImovelIds = [], idsEnumerados, idsCandidatos, listaCompleta, listaCortada, porqueZero, encerradosAtivos = [], zeroExplicado, voltaramIds = new Set() } = await coletarTenant(supabase, fetchFonte, tenant, cfg, { maxLotes, debug, semBD, dryrun });
+    const { prontos, encerrados, fonteVazia, vazioDeclarado, enumerados, candidatos, cotaNegada, eventosCount, viaCatalogo, naoImovelIds = [], idsEnumerados, idsCandidatos, listaCompleta, listaCortada, porqueZero, encerradosAtivos = [], suspensosAtivos = new Set(), zeroExplicado, voltaramIds = new Set() } = await coletarTenant(supabase, fetchFonte, tenant, cfg, { maxLotes, debug, semBD, dryrun });
 
     if (!prontos.length) {
       // ⚠️ 29/08 — FONTE VAZIA PRECISA VIRAR LINHA, NÃO SILÊNCIO. Isto era um `continue` que
@@ -653,7 +654,7 @@ export async function rodarFonte(cfg, opts) {
               ? `catálogo não abriu: ${viaCatalogo} — acesso do runner, não parser`
               : `${zeroExplicado ? 'nada novo a ler' : 'sem lote pronto'}: ${porqueZero || 'nenhum lote lido'}`.slice(0, 400),
       });
-      if (!dryrun) await desligarEncerrados(supabase, tenant, encerradosAtivos);
+      if (!dryrun) await desligarEncerrados(supabase, tenant, encerradosAtivos, suspensosAtivos);
       console.error(`[${tenant.fonte}] nada a gravar.${estado.semCota ? ' (sem cota Bright Data — orçamento, não regressão.)' : ''}`);
       // Zero EXPLICADO (tudo o que a lista trouxe já estava na memória de recusa: encerrado, não-imóvel…) é resposta, não
       // falha — 'vazio' na saúde. Até 06/11 ele também dava exit 1, e o agendado do scraper-dom terminava em failure TODO
@@ -732,7 +733,7 @@ export async function rodarFonte(cfg, opts) {
     // #410 (16/11): lacuna por ID — candidato que não está no acervo nem foi recusado de propósito (não-imóvel etc.).
     const foraDoAcervo = semBD || dryrun ? null : await contarForaDoAcervo(supabase, idsCandidatos, { descontarRecusados: true });
     await registrarSaude(supabase, tenant.fonte, prontos, cfg.chave, { enumerados, candidatos, cotaNegada, foraDoAcervo, ...(listaCortada ? { motivo: `lista cortada: ${listaCortada}` } : {}) });
-    await desligarEncerrados(supabase, tenant, encerradosAtivos);
+    await desligarEncerrados(supabase, tenant, encerradosAtivos, suspensosAtivos);
     // VARREDURA DE SUMIDOS, opt-in (10/10, #195). O motor só revisita o que o CATÁLOGO lista: lote
     // que saiu do site nunca é reaberto, e sem data de leilão nunca expira — LEJE tinha 12 de 15
     // ativos parados há semanas. `cfg.sumidoDias`: ativo desta fonte sem atualização há N dias
@@ -800,27 +801,38 @@ export async function rodarFonte(cfg, opts) {
 // outra, e o "encerrado" do parser pode ser o errado (RAFAELLEILOEIRO 26/10: lote.status 2, leilão "Aberto para
 // lances", 2º leilão 27/10) — fica no log como conflito. Retido na janela de proposta (sem lance/indeterminado
 // apurado há < 15 dias) fica. `.select()` prova o que saiu.
-export function classificarEncerrados(linhas, agora = Date.now()) {
+// SUSPENSO (14/12): a página que diz "suspenso" com todas as letras (`det.suspenso`) não é sem lance — não houve
+// leilão, e lote suspenso não recebe proposta. Sai na hora como `leilao_suspenso`, sem a janela de 15 dias e mesmo
+// com praça futura no banco (suspender ANTES do leilão é o caso comum). Medido no SIMONLEILOES: 5 suspensos
+// apurados como `sem_lance` seguiam na vitrine. Fora de `praca_vencida`, a apuração não o traz de volta.
+export function classificarEncerrados(linhas, agora = Date.now(), suspensos = new Set()) {
   const janela = agora - 15 * 864e5;
-  const ids = [], conflito = [];
+  const ids = [], conflito = [], suspensoIds = [];
   for (const l of linhas || []) {
+    if (suspensos.has(l.fonte_id)) { suspensoIds.push(l.id); continue; }
     if (['sem_lance', 'indeterminado'].includes(l.resultado_leilao) && Date.parse(l.resultado_apurado_em || 0) > janela) continue;
     // data_fim é DATA (meia-noite): o dia inteiro ainda vale.
     const ult = Math.max(...[l.data_leilao, l.data_leilao_2, l.data_fim && `${String(l.data_fim).slice(0, 10)}T23:59:59-03:00`]
       .map(d => Date.parse(d || '')).filter(Number.isFinite), -Infinity);
     (ult > agora ? conflito : ids).push(l.id);
   }
-  return { ids, conflito };
+  return { ids, conflito, suspensos: suspensoIds };
 }
 
-async function desligarEncerrados(supabase, tenant, fids) {
+async function desligarEncerrados(supabase, tenant, fids, suspensosFids = new Set()) {
   if (!fids?.length) return;
   const { data: linhas, error } = await supabase.from('imoveis_leilao')
     .select('id,fonte_id,data_leilao,data_leilao_2,data_fim,resultado_leilao,resultado_apurado_em')
     .eq('fonte', tenant.fonte).eq('ativo', true).in('fonte_id', fids.slice(0, 500));
   if (error) { console.error(`[${tenant.fonte}] encerrados na página: leitura falhou (${error.message}) — seguem ativos`); return; }
-  const { ids, conflito } = classificarEncerrados(linhas);
+  const { ids, conflito, suspensos } = classificarEncerrados(linhas, Date.now(), suspensosFids);
   if (conflito.length) console.warn(`[${tenant.fonte}] encerrados na página: ${conflito.length} lote(s) com praça FUTURA no banco e "encerrado" na página — mantidos (conferir o parser)`);
+  if (suspensos.length) {
+    const { data: sus, error: eS } = await supabase.from('imoveis_leilao').update({ ativo: false, suprimido_motivo: 'leilao_suspenso' })
+      .in('id', suspensos).eq('ativo', true).select('id');
+    if (eS) console.error(`[${tenant.fonte}] suspensos na página: desligamento falhou (${eS.message})`);
+    else console.log(`[${tenant.fonte}] suspensos na página: ${sus.length} lote(s) ativos → leilao_suspenso`);
+  }
   if (!ids.length) return;
   const { data: saiu, error: eU } = await supabase.from('imoveis_leilao').update({ ativo: false, suprimido_motivo: 'praca_vencida' })
     .in('id', ids).eq('ativo', true).select('id');

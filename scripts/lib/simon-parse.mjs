@@ -112,6 +112,7 @@ export function parseDetalhe(html, url) {
   if (js.genero) det.modalidade = /extra/i.test(js.genero) ? 'extrajudicial' : /judicial/i.test(js.genero) ? 'judicial' : det.modalidade;
   // O JSON manda na foto: `imagens: null` = o site não tem foto (o anexosDeHtml pegava o logo do tribunal).
   det.link_foto = js.fotos[0] || null;
+  det.suspenso = js.suspenso;   // o runner tira suspenso na hora, sem a janela de proposta do sem lance
   det.encerrado = js.suspenso || js.vendido || (js.finalizado && js.pracas.length > 0 && js.pracas.every(p => p.finalizado));
   return det;
 }
