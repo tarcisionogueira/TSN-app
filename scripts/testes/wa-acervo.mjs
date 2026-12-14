@@ -5,7 +5,7 @@ import { lerPedidoAcervo, linkBusca, textoAcervoParaIa, proximaSemanal, textoEve
 assert.equal(normCidade('Feira de Santana'), 'feiradesantana');
 assert.equal(normCidade('São José dos Campos'), 'saojosedoscampos');
 const p = lerPedidoAcervo('[[ACERVO: uf=ba; cidade=Feira de Santana; tipos=apartamento,casa,mansao; valor_max=400 mil; pagamento=parcelado; condominio=sim]]');
-assert.deepEqual(p, { uf: 'BA', cidade: 'Feira de Santana', cidade_norm: 'feiradesantana', tipos: ['apartamento', 'casa'], valor_max: 400000, pagamento: 'hipotecado', condominio: true });
+assert.deepEqual(p, { uf: 'BA', cidade: 'Feira de Santana', cidade_norm: 'feiradesantana', tipos: ['apartamento', 'casa'], valor_max: 400000, pagamentos: ['hipotecado', 'financiado'], condominio: true });
 assert.equal(lerPedidoAcervo('[[ACERVO: cidade=Feira]]'), null, 'sem UF não consulta');
 assert.equal(lerPedidoAcervo('nada'), null);
 const link = linkBusca(p);
@@ -40,6 +40,9 @@ assert.ok(lv.includes('Lançamento Jan') && lv.includes('horário de Brasília')
 const pb = lerPedidoAcervo('[[ACERVO: uf=BA; cidade=Feira de Santana; bairro=Nova Esperança; tipos=casa; pagamento=financiado,parcelado]]');
 assert.equal(pb.bairro, 'Nova Esperança');
 assert.deepEqual(pb.pagamentos, ['financiado', 'hipotecado']);
+// Pedir só um dos dois a prazo traz os dois (dono, 14/12); à vista fica sozinho.
+assert.deepEqual(lerPedidoAcervo('[[ACERVO: uf=BA; pagamento=financiado]]').pagamentos, ['financiado', 'hipotecado']);
+assert.equal(lerPedidoAcervo('[[ACERVO: uf=BA; pagamento=a_vista]]').pagamento, 'a_vista');
 assert.equal(pb.pagamento, undefined);
 assert.equal(padraoBairro('Nova Esperança'), '*n_v_*_sp_r_n__*');
 assert.ok(textoAcervoParaIa(pb, { total: 0 }).includes('NESTE BAIRRO'));

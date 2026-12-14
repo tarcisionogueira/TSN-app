@@ -40,7 +40,10 @@ export function lerPedidoAcervo(texto) {
   const vmin = valorEmReais(kv.valor_min); if (vmin) p.valor_min = vmin;
   const vmax = valorEmReais(kv.valor_max); if (vmax) p.valor_max = vmax;
   // 14/12 (dono): "parcelado OU financiado" = as duas formas juntas — `pagamento=financiado,parcelado`.
-  const pgs = [...new Set(String(kv.pagamento || '').toLowerCase().split(/[,|/]/).map((x) => PAGTO[x.trim()]).filter(Boolean))];
+  let pgs = [...new Set(String(kv.pagamento || '').toLowerCase().split(/[,|/]/).map((x) => PAGTO[x.trim()]).filter(Boolean))];
+  // 14/12 (dono): quem pede A PRAZO quer as duas origens — financiamento (extrajudicial, banco) E hipotecário
+  // parcelado judicial (art. 895). Pedir um traz os dois, sempre; só "à vista" fica sozinho.
+  if (pgs.includes('financiado') || pgs.includes('hipotecado')) pgs = [...new Set([...pgs, 'financiado', 'hipotecado'])];
   if (pgs.length === 1) p.pagamento = pgs[0];
   else if (pgs.length > 1) p.pagamentos = pgs;
   // Bairro (14/12): a pessoa pediu "no bairro Nova Esperança" e a consulta ignorava — vinha a cidade inteira.
