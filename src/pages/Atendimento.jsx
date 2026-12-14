@@ -802,7 +802,7 @@ export default function Atendimento() {
       ) : (
         <div onTouchStart={estreito ? arrastoInicio : undefined} onTouchEnd={estreito ? arrastoFim : undefined}
           style={estreito
-            ? { position: 'fixed', inset: 0, zIndex: 1200, height: '100dvh', background: 'white', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+            ? { position: 'fixed', inset: 0, zIndex: 1300, height: '100dvh', background: 'white', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
             : { background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden', ...PAINEL_FIXO }}>
 
           {/* Cabeçalho do chamado ativo — compacto (14/12, dono: "mal consigo ver a conversa"): o perfil e os
