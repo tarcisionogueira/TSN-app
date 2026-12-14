@@ -221,7 +221,30 @@ export function padraoBairro(b) {
   return `*${w.replace(/[aeiouc]/g, '_').replace(/ /g, '*')}*`;
 }
 
-export async function lotesParaCliente(sb, p, userId, { encerrado } = {}) {
+/** Ids de imóvel já mandados a este telefone (links /#/imovel/<uuid> nas nossas mensagens dos últimos 14 dias). */
+export function idsNosTextos(textos) {
+  const ids = new Set();
+  for (const t of textos || []) for (const m of String(t || '').matchAll(/#\/imovel\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi)) ids.add(m[1].toLowerCase());
+  return ids;
+}
+export async function idsJaEnviados(sb, tel) {
+  if (!tel) return new Set();
+  try {
+    const desde = new Date(Date.now() - 14 * 864e5).toISOString();
+    const r = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&criado_em=gte.${encodeURIComponent(desde)}&texto=like.${encodeURIComponent('*#/imovel/*')}&select=texto&order=criado_em.desc&limit=40`);
+    return idsNosTextos((r || []).map((m) => m.texto));
+  } catch (e) {
+    console.warn('[wa-acervo] imóveis já enviados não lidos (pode repetir):', e?.message || e);
+    return new Set();
+  }
+}
+
+/**
+ * 14/12 (dono): "me traga mais de um, os mais descontados, e se eu for recusando vai mandando outros". Devolve os
+ * `quantos` de MAIOR desconto que ainda NÃO foram mandados a este telefone (`excluir`), e quantos ainda restam depois.
+ * O retorno é um array (compatível) com `.restantes` e `.jaEnviados` pendurados.
+ */
+export async function lotesParaCliente(sb, p, userId, { encerrado, excluir, quantos = 3 } = {}) {
   const q = [`ativo=eq.true`, `estado=ilike.${encodeURIComponent(p.uf)}`,
     p.cidade_norm ? `cidade_norm=eq.${encodeURIComponent(p.cidade_norm)}` : null,
     p.tipos?.length ? `tipo=in.(${p.tipos.join(',')})` : null,
@@ -233,14 +256,17 @@ export async function lotesParaCliente(sb, p, userId, { encerrado } = {}) {
     p.condominio ? 'nomecondominio=not.is.null' : null,
     'desconto_percentual=gte.1', 'desconto_percentual=lte.95',
     'select=id,titulo,cidade,estado,tipo,bairro,valor_minimo,valor_minimo_ref,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,data_fim,praca1_fim,praca2_fim',
-    'order=desconto_percentual.desc', 'limit=20'].filter(Boolean).join('&');
+    'order=desconto_percentual.desc', 'limit=80'].filter(Boolean).join('&');
   try {
     const [lotes, fora] = await Promise.all([
       sb('GET', `imoveis_leilao?${q}`),
       userId ? sb('GET', `feedback_imovel?user_id=eq.${userId}&sinal=eq.sem_interesse&select=imovel_id&limit=500`) : [],
     ]);
     const sem = new Set((fora || []).map((f) => String(f.imovel_id)));
-    return (lotes || []).filter((l) => !sem.has(String(l.id)) && !(encerrado && encerrado(l))).slice(0, 3);
+    const validos = (lotes || []).filter((l) => !sem.has(String(l.id)) && !(encerrado && encerrado(l)));
+    const novos = validos.filter((l) => !excluir?.has(String(l.id).toLowerCase()));
+    const escolhidos = novos.slice(0, quantos);
+    return Object.assign(escolhidos, { restantes: Math.max(0, novos.length - escolhidos.length), jaEnviados: validos.length - novos.length });
   } catch (e) {
     console.warn('[wa-acervo] lotes para o cliente não lidos:', e?.message || e);
     return [];

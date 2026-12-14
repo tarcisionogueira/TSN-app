@@ -38,7 +38,7 @@ import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { comandoCoprodutor } from './_lancamento.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
-import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes } from './_wa-acervo.js';
+import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados } from './_wa-acervo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA, RE_PEDIU_DOCS, entregarDocumentosNaConversa } from './_wa-parcelas.js';
@@ -601,8 +601,10 @@ async function atender(tel, pendentes) {
       // cadastro antes de mostrar qualquer coisa. Filtro exato vazio no BAIRRO: o que existe ali (outra forma de
       // pagamento) e o que existe na cidade (mesma forma) — dito como tal, nunca como se fosse o pedido.
       const encerrado = (l) => encerradoPorDatas(l).encerrado;
+      // 14/12 (dono): os já mandados a este número não voltam — "não gostei / tem outro?" traz os PRÓXIMOS.
+      const excluir = await idsJaEnviados(sb, tel);
       let alternativa = '';
-      if (r?.total) lotesCliente = await lotesParaCliente(sb, p, perfil?.id, { encerrado });
+      if (r?.total) lotesCliente = await lotesParaCliente(sb, p, perfil?.id, { encerrado, excluir });
       else if (r && p.bairro && (p.pagamento || p.pagamentos?.length)) {
         const semPag = { ...p, pagamento: undefined, pagamentos: undefined };
         const semBairro = { ...p, bairro: undefined };
@@ -611,10 +613,13 @@ async function atender(tel, pendentes) {
         if (noBairro?.total) alternativa += `\nNO BAIRRO ${p.bairro}, sem o filtro de pagamento: ${noBairro.total} imóvel(is) — ${pg}. Diga com clareza que NENHUM deles é parcelado/financiado.`;
         if (naCidade?.total) {
           alternativa += `\nNA CIDADE (outros bairros) COM a forma de pagamento pedida: ${naCidade.total} — bairros: ${(naCidade.bairros || []).map((b) => `${b.bairro} (${b.n})`).join(', ')}. Os links que vão colados abaixo são DESTES, de OUTROS bairros: apresente-os assim.`;
-          lotesCliente = await lotesParaCliente(sb, semBairro, perfil?.id, { encerrado });
+          lotesCliente = await lotesParaCliente(sb, semBairro, perfil?.id, { encerrado, excluir });
         }
       }
-      const dado = textoAcervoParaIa(p, r) + alternativa + (lotesCliente.length
+      const ja = lotesCliente.jaEnviados || 0;
+      const seq = ja ? `\n\nJÁ MANDADOS ANTES a esta pessoa neste filtro: ${ja} (não voltam). ${lotesCliente.length ? `Estes são os PRÓXIMOS em desconto; depois deles ainda restam ${lotesCliente.restantes}.` : 'NÃO HÁ OUTROS neste filtro: diga isso e sugira afrouxar (outro bairro, valor, tipo ou forma de pagamento).'}`
+        : (lotesCliente.restantes ? `\n\nHá mais ${lotesCliente.restantes} além destes; se ela não gostar, os próximos vêm na sequência — pode dizer isso em uma frase.` : '');
+      const dado = textoAcervoParaIa(p, r) + alternativa + seq + (lotesCliente.length
         ? `\n\n${lotesCliente.length} imóvel(is) com o link de cada um serão colados AUTOMATICAMENTE logo abaixo da sua resposta (o link abre o imóvel sem login, com criar conta/entrar na própria página). NÃO liste imóveis nem links, nem mande o link da Busca: faça só uma introdução curta (o que buscou e quantos há) e termine dizendo que separou os melhores logo abaixo.`
         : '');
       const segunda = await responderSuporte({ mensagens, catalogo, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY,

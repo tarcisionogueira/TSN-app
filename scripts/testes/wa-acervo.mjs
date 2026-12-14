@@ -1,6 +1,6 @@
 // Testes puros: consulta ao acervo e eventos da IA do WhatsApp (api/_wa-acervo.js).
 import assert from 'node:assert/strict';
-import { lerPedidoAcervo, linkBusca, textoAcervoParaIa, proximaSemanal, textoEventosParaIa, normCidade, padraoBairro, blocoLotes } from '../../api/_wa-acervo.js';
+import { lerPedidoAcervo, linkBusca, textoAcervoParaIa, proximaSemanal, textoEventosParaIa, normCidade, padraoBairro, blocoLotes, idsNosTextos, lotesParaCliente } from '../../api/_wa-acervo.js';
 
 assert.equal(normCidade('Feira de Santana'), 'feiradesantana');
 assert.equal(normCidade('São José dos Campos'), 'saojosedoscampos');
@@ -45,4 +45,15 @@ assert.equal(padraoBairro('Nova Esperança'), '*n_v_*_sp_r_n__*');
 assert.ok(textoAcervoParaIa(pb, { total: 0 }).includes('NESTE BAIRRO'));
 const bl = blocoLotes([{ id: 'abc', titulo: 'Casa', cidade: 'Feira', bairro: 'Nova Esperança', valor_minimo: 100000 }], { cliente: false });
 assert.ok(bl.includes('/#/imovel/abc') && bl.includes('criar a conta') && !bl.includes('relatório do 2'));
+// 14/12 (dono): "se eu for recusando, vai mandando outros" — os já enviados não voltam; vêm os próximos em desconto.
+const U = (n) => `00000000-0000-0000-0000-00000000000${n}`;
+const enviados = idsNosTextos([`1) Casa\n   https://www.bidprobrasil.com.br/#/imovel/${U(1)}\n2) x https://www.bidprobrasil.com.br/#/imovel/${U(2)}`]);
+assert.deepEqual([...enviados], [U(1), U(2)]);
+const fakeSb = async (m, path) => (path.startsWith('imoveis_leilao') ? [1, 2, 3, 4, 5, 6].map((i) => ({ id: U(i), desconto_percentual: 60 - i })) : []);
+const prox = await lotesParaCliente(fakeSb, { uf: 'BA' }, null, { excluir: enviados });
+assert.deepEqual(prox.map((l) => l.id), [U(3), U(4), U(5)], 'vêm os PRÓXIMOS mais descontados, sem repetir');
+assert.equal(prox.restantes, 1);
+assert.equal(prox.jaEnviados, 2);
+const fim = await lotesParaCliente(fakeSb, { uf: 'BA' }, null, { excluir: new Set([1, 2, 3, 4, 5, 6].map(U)) });
+assert.equal(fim.length, 0); assert.equal(fim.jaEnviados, 6);
 console.log('ok — acervo: pedido, link filtrado, texto para a IA, falha ≠ zero; eventos: recorrência, vencidos, link só nosso');
