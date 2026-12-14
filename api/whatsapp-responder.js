@@ -267,7 +267,7 @@ async function montarContexto(tel, conv, pendentes = []) {
     + 'Ao passar para a equipe, NUNCA prometa prazo ("ainda hoje", "em minutos"): diga que alguém da equipe vai chamar assim que puder e continue ajudando. '
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoRitmo}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoGrupo}${textoTriagem}${textoEncerrar}`, mensagens, estagio, grupo };
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoGrupo}${textoTriagem}${textoEncerrar}`, mensagens, estagio, grupo };
 }
 
 // MOMENTO DO CONVITE AO GRUPO (11/12, dono: "convidar todo mundo que interagir… ver o momento certo… mas também precisamos
@@ -293,6 +293,29 @@ export function faltaDossie(perfil = {}) {
 // consultor. O código decide SE já dá para passar (lead não pagante com dossiê mínimo incompleto = ainda não); a IA só
 // escolhe a frase. Cliente pagante e problema de conta/pagamento seguem a regra de sempre (escala na hora).
 const ROLES_PAGANTES = ['top2', 'top2_anual', 'assessorado', 'assessorado_anual', 'clube', 'clube_anual'];
+
+// NÍVEL DE ATENDIMENTO (14/12, dono: "a conversa com a IA deve ser mais restrita ao Investidor Pro, aos planos pagos,
+// devido a custo; as funcionalidades básicas funcionam para qualquer nível — a ideia é triar o dossiê do explorador;
+// quem quer coisa mais elaborada, recomendar que assine"). O código decide o nível pelo plano; a IA só escolhe a frase.
+// Completo = qualquer plano PAGO (inclusive Veículos e Combo) e a equipe (admin/consultor testam pelo próprio número).
+const ROLES_IA_COMPLETA = new Set([...ROLES_PAGANTES, 'combo', 'combo_anual', 'veiculos', 'veiculos_anual', 'admin', 'consultor']);
+export function textoNivelAtendimento(perfil = null) {
+  if (perfil && ROLES_IA_COMPLETA.has(perfil.role)) {
+    return '\n\n## NÍVEL DE ATENDIMENTO: COMPLETO (cliente pagante). Pode aprofundar: explicar edital e matrícula em termos gerais, '
+      + 'comparar estratégias, montar a conta de custos do arremate, buscar e indicar imóveis quantas vezes ela pedir e pedir relatório do imóvel pelo WhatsApp (dentro da cota do plano).';
+  }
+  return '\n\n## NÍVEL DE ATENDIMENTO: BÁSICO (contato sem plano pago — conta grátis ou ainda sem conta). Para todos vale:'
+    + ' (1) conhecer a pessoa e completar o DOSSIÊ; (2) responder dúvida GERAL de leilão em poucas frases (o que é judicial e extrajudicial, as duas formas a prazo, os passos, os riscos comuns);'
+    + ' (3) mostrar imóveis do acervo pelo filtro dela (o sistema manda os mais descontados com o link aberto, e os próximos se ela recusar);'
+    + ' (4) planos, cursos, preços, cadastro, acesso e pagamento; (5) passar para a equipe pelas regras de triagem.'
+    + ' Respostas CURTAS: no máximo 3 parágrafos pequenos. NÃO faça aqui o trabalho do plano pago:'
+    + ' analisar um imóvel específico (edital, matrícula, ocupação, dívidas, viabilidade), calcular custos e lucro de um arremate, definir estratégia ou valor de lance,'
+    + ' gerar relatório, acompanhar imóveis para ela ou montar lista sob medida além dos imóveis que o sistema manda.'
+    + ' Quando ela pedir uma dessas coisas: diga em uma frase que isso é feito no Investidor Pro (ela mesma gera os relatórios de mercado e jurídico de cada imóvel e calcula até quanto dar de lance),'
+    + ' mande o link do Investidor Pro do CATÁLOGO e marque [[OFERTA: investidor_pro]]. Se ela já disse que quer arrematar com alguém do lado, o caminho é a Assessoria (escada de oferta).'
+    + ' Não repita essa recomendação em mensagens seguidas: se ela recusou, siga ajudando no nível básico.';
+}
+
 export function textoTriagemEquipe({ perfil = null, dossie = {} } = {}) {
   if (perfil && ROLES_PAGANTES.includes(perfil.role)) return '';
   const falta = faltaDossie(dossie || {});
