@@ -63,7 +63,7 @@ export default function RespostasProntas({ contatoNome, onInserir }) {
   return (
     <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 10, marginBottom: 8, background: '#fafafa', maxHeight: '40vh', overflowY: 'auto' }}>
       <div style={{ fontSize: 11.5, color: '#64748b', marginBottom: 8, lineHeight: 1.4 }}>
-        Textos da equipe para usar <strong>durante a conversa</strong>: vão para a caixa para você revisar e enviar. Não são os modelos da Meta (esses ficam em <strong>📋 Modelos do WhatsApp</strong> e servem para chamar fora da janela de 24 h). <code>{'{nome}'}</code> vira o primeiro nome do contato.
+        Textos da equipe para usar <strong>durante a conversa</strong>: vão para a caixa para você revisar e enviar. Não são os modelos da Meta (esses ficam em <strong>📋 Modelos da Meta</strong> e servem para chamar fora da janela de 24 h). <code>{'{nome}'}</code> vira o primeiro nome do contato.
       </div>
       <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
         <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar resposta pronta…"
