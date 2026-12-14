@@ -19,6 +19,7 @@
     "verificar:responsivo": "node scripts/verificar-responsivo.mjs",
     "verificar:regras": "node scripts/verificar-regras-negocio.mjs",
     "testar:descricao-lote": "node scripts/testes/descricao-lote.mjs",
+    "testar:funil-semanal": "node scripts/testes/funil-semanal.mjs",
     "testar:pecini-modalidade": "node scripts/testes/pecini-modalidade.mjs",
     "testar:leilaopro-modalidade": "node scripts/testes/leilaopro-modalidade.mjs",
     "testar:curadoria-veiculos": "node scripts/testes/curadoria-veiculos.mjs",

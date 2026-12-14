@@ -16,6 +16,7 @@ export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { createClient } from '@supabase/supabase-js';
 import { isCronAuthorized } from './_auth.js';
+import { enviarFunilSemanal } from './_funil-semanal.js';
 
 const supabase = createClient(
   process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL,
@@ -164,8 +165,11 @@ export default async function handler(req, res) {
     const { error: eHb } = await supabase.rpc('registrar_heartbeat',
       { p_chave: 'meta_insights', p_detalhe: `${rows.length} linha(s) · ${fmt(desde)}..${fmt(ate)}` });
     if (eHb) console.error('[meta-insights] heartbeat não gravado:', eHb.message);
+    // #583 (14/12): às segundas, com o gasto de domingo já gravado, sai o funil da semana ao dono (sem cron novo).
+    // `?funil=1` força o envio (teste). Nunca derruba a ingestão: devolve o motivo no corpo.
+    const funil = await enviarFunilSemanal(supabase, { forcar: String(req.query?.funil || '') === '1' });
     return res.status(200).json({
-      ok: true, gravadas: rows.length,
+      ok: true, gravadas: rows.length, funil,
       conversoes: rows.reduce((a, r) => a + (r.conversoes || 0), 0),
       action_types_vistos: tiposVistos,
     });
