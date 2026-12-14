@@ -249,7 +249,7 @@ async function montarContexto(tel, conv, pendentes = []) {
     ? `\n\n## EVENTOS E LANÇAMENTOS VIGENTES (as ÚNICAS datas, condições e prazos que você pode citar):\n${eventos}`
     : '\n\n## EVENTOS E LANÇAMENTOS: nenhum vigente agora — não mencione aula, lançamento, condição especial nem prazo de oferta. '
       + 'Sem data nova, o caminho é (13/12, dono): para quem quer aprender, o curso gravado Pronto para Arrematar em 7 Dias no preço normal (R$ 997, com 90 dias do BidPro Investidor Pro); '
-      + 'para quem quer arrematar com alguém do lado, a Assessoria; e, se a pessoa preferir falar com gente ou tiver dúvida que você não resolve, ofereça um atendente da equipe (o Tarcísio ou o Romualdo) e marque a passagem para humano.');
+      + 'para quem quer arrematar com alguém do lado, a Assessoria; e, se a pessoa preferir falar com gente ou tiver dúvida que você não resolve, um atendente da equipe (o Tarcísio ou o Romualdo), respeitando o bloco sobre PASSAR PARA A EQUIPE.');
 
   const hist = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`) || [];
   const mensagens = hist.reverse().filter((m) => m.texto)
@@ -265,7 +265,8 @@ async function montarContexto(tel, conv, pendentes = []) {
   const textoRitmo = '\n\n## OBJETIVO DESTA CONVERSA: manter a pessoa aquecida, criar conexão, montar o dossiê e garantir que ela esteja no grupo e no lançamento para poder comprar o curso. '
     + 'Ao passar para a equipe, NUNCA prometa prazo ("ainda hoje", "em minutos"): diga que alguém da equipe vai chamar assim que puder e continue ajudando. '
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoRitmo}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoGrupo}${textoEncerrar}`, mensagens, estagio, grupo };
+  const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie });
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoRitmo}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoGrupo}${textoTriagem}${textoEncerrar}`, mensagens, estagio, grupo };
 }
 
 // MOMENTO DO CONVITE AO GRUPO (11/12, dono: "convidar todo mundo que interagir… ver o momento certo… mas também precisamos
@@ -283,6 +284,28 @@ export function faltaDossie(perfil = {}) {
     vazioDossie(perfil.cidades_interesse) && 'a cidade onde quer comprar',
     vazioDossie(perfil.faixa_capital) && vazioDossie(perfil.capital_disponivel) && 'quanto tem para investir',
   ].filter(Boolean);
+}
+
+// TRIAR ANTES DE PASSAR PARA A EQUIPE (13/12, dono — casos Felipe e Júnior: "a automação é para trazer todo o perfil do
+// cliente para a gente ser assertivo e não ficar ligando como central de atendimento"). O Júnior pediu ligação com o
+// dossiê vazio e foi escalado na primeira frase; o Felipe, que estava estudando, recebeu da PRÓPRIA IA a oferta de um
+// consultor. O código decide SE já dá para passar (lead não pagante com dossiê mínimo incompleto = ainda não); a IA só
+// escolhe a frase. Cliente pagante e problema de conta/pagamento seguem a regra de sempre (escala na hora).
+const ROLES_PAGANTES = ['top2', 'top2_anual', 'assessorado', 'assessorado_anual', 'clube', 'clube_anual'];
+export function textoTriagemEquipe({ perfil = null, dossie = {} } = {}) {
+  if (perfil && ROLES_PAGANTES.includes(perfil.role)) return '';
+  const falta = faltaDossie(dossie || {});
+  const nuncaOferecer = ' Nunca ofereça atendente, consultor ou ligação por iniciativa própria a quem quer aprender ou está estudando: '
+    + 'o caminho dessa pessoa é o grupo e a condição especial do Pronto para Arrematar em 7 Dias no lançamento (sem lançamento vigente, o curso gravado). Consultor é para quem quer fechar a Assessoria ou pediu.';
+  if (!falta.length) {
+    return '\n\n## PASSAR PARA A EQUIPE: o perfil mínimo já está levantado. Se a pessoa pedir ligação, atendente ou consultor, '
+      + 'diga que alguém da equipe vai falar com ela e encerre com [[ESCALAR]], sem prometer prazo.' + nuncaOferecer;
+  }
+  return '\n\n## ANTES DE PASSAR PARA A EQUIPE (siga): ainda falta saber ' + falta.join(', ') + '. '
+    + 'Se a pessoa pedir ligação, atendente ou consultor: acolha em uma frase (claro, alguém da equipe vai falar com ela), '
+    + 'explique que, para essa pessoa já chegar sabendo como ajudar, você precisa de duas ou três informações rápidas, e faça UMA pergunta: a primeira lacuna da lista. '
+    + 'NÃO use [[ESCALAR]] ainda. Use [[ESCALAR]] só quando: as lacunas acabarem; a pessoa se recusar a responder ou repetir o pedido depois de uma pergunta de triagem; '
+    + 'for problema de conta, acesso ou pagamento; ou ela quiser fechar a Assessoria. Ao passar, nunca prometa prazo.' + nuncaOferecer;
 }
 
 // ENCERRAR A CONVERSA QUE SE COMPLETOU (12/12, dono: "se a pessoa responder todas as perguntas montando o perfil, receber
