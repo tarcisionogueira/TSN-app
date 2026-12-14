@@ -563,7 +563,7 @@ export default function Atendimento() {
 
       {/* ===== SIDEBAR — FILA ===== (no celular some quando há conversa aberta) */}
       <div style={estreito ? (chamadoAtivo ? { display: 'none' } : undefined) : PAINEL_FIXO}>
-        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', overflow: 'hidden', ...(estreito ? {} : { height: '100%', display: 'flex', flexDirection: 'column' }) }}>
+        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', overflow: 'hidden', ...(estreito ? {} : { height: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', overscrollBehavior: 'contain' }) }}>
 
           {/* Título */}
           <div style={{ padding: '14px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -693,7 +693,7 @@ export default function Atendimento() {
           </div>
 
           {/* Lista de chamados */}
-          <div style={estreito ? { maxHeight: 520, overflowY: 'auto' } : { flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+          <div style={estreito ? { maxHeight: 520, overflowY: 'auto' } : { flex: '1 0 260px', minHeight: 260, overflowY: 'auto', overscrollBehavior: 'contain' }}>
             {loading ? (
               <div style={{ padding: 24, textAlign: 'center' }}>
                 <Loader2 size={20} color="#0D63DB" style={{ animation: 'spin 1s linear infinite' }} />
