@@ -300,6 +300,18 @@ export default function Atendimento() {
     return () => supabase.removeChannel(ch);
   }, [filtro]);
 
+  // Realtime: mensagem nova em QUALQUER conversa sobe a conversa na fila (14/12, dono).
+  useEffect(() => {
+    const ch = supabase.channel('fila-mensagens')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chamados_mensagens' }, (p) => {
+        const m = p.new; if (!m?.chamado_id) return;
+        setChamados((cs) => cs.map((c) => (c.id === m.chamado_id
+          ? { ...c, ult_em: m.criado_em, ult_autor: m.autor_tipo, ult_trecho: String(m.conteudo || '').replace(/\s+/g, ' ').slice(0, 90) } : c)));
+      })
+      .subscribe();
+    return () => supabase.removeChannel(ch);
+  }, []);
+
   // Realtime: mensagens do chamado ativo
   useEffect(() => {
     if (!chamadoAtivo) return;
@@ -319,10 +331,18 @@ export default function Atendimento() {
     setErroFila(error ? (error.message || 'erro desconhecido') : '');
     if (error) console.error('[atendimento] fila:', error.message);
     if (!error) {
-      const ordem = { aguardando_atendente: 0, aberto: 1, em_atendimento: 2, saudacao: 3, finalizado: 4 };
-      // 04/12 (arena dos chamados): o que precisa do dono sobe para o topo, dentro do mesmo status.
-      const sorted = (data || []).sort((a, b) => (ordem[a.status] ?? 9) - (ordem[b.status] ?? 9) || (b.precisa_dono ? 1 : 0) - (a.precisa_dono ? 1 : 0));
-      setChamados(sorted);
+      // 14/12 (dono): a fila é como a do WhatsApp — a conversa com mensagem mais recente no alto (ordem no render).
+      // A última mensagem de cada chamado vem numa consulta só; se falhar, a fila segue pela data do chamado.
+      let lista = data || [];
+      if (lista.length) {
+        const { data: ult, error: eUlt } = await supabase.rpc('chamados_ultima_mensagem', { p_ids: lista.map((c) => c.id) });
+        if (eUlt) console.warn('[atendimento] última mensagem da fila (ordena pela data do chamado):', eUlt.message);
+        else {
+          const porId = new Map((ult || []).map((u) => [u.chamado_id, u]));
+          lista = lista.map((c) => { const u = porId.get(c.id); return u ? { ...c, ult_em: u.ultima_em, ult_autor: u.autor_tipo, ult_trecho: u.trecho } : c; });
+        }
+      }
+      setChamados(lista);
     }
     setLoading(false);
   }
@@ -510,7 +530,18 @@ export default function Atendimento() {
       (c.user_email || '').toLowerCase().includes(buscaLower) ||
       (c.atendente_nome || '').toLowerCase().includes(buscaLower) ||
       (c.titulo || '').toLowerCase().includes(buscaLower);
-  });
+  }).sort((a, b) => Date.parse(b.ult_em || b.atualizado_em || b.criado_em) - Date.parse(a.ult_em || a.atualizado_em || a.criado_em));
+  // "há 5 min", "14:32", "ontem", "12/dez" — o relógio da lista, como no WhatsApp.
+  const quandoFila = (d) => {
+    if (!d) return '';
+    const t = new Date(d); const min = Math.round((Date.now() - t.getTime()) / 60000);
+    if (min < 1) return 'agora';
+    if (min < 60) return `há ${min} min`;
+    const hoje = new Date(); const ontem = new Date(hoje.getTime() - 86400000);
+    if (t.toDateString() === hoje.toDateString()) return fmtHora(t);
+    if (t.toDateString() === ontem.toDateString()) return 'ontem';
+    return fmtData(t);
+  };
 
   // Advogado vê só a PRÓPRIA caixa pessoal (RLS) e envia só por ela — a de comunicação é da equipe.
   // 10/12 (dono): o ATENDENTE (role consultor) é só operador de conversa (WhatsApp/chat/Instagram) —
@@ -741,6 +772,8 @@ export default function Atendimento() {
             ) : chamadosFiltrados.map(c => {
               const s = STATUS_CFG[c.status] || STATUS_CFG.aberto;
               const ativo = chamadoAtivo?.id === c.id;
+              // A pessoa falou por último e o chamado não está encerrado = alguém precisa responder.
+              const esperando = ['cliente', 'advogado'].includes(c.ult_autor) && c.status !== 'finalizado';
               return (
                 <button key={c.id} onClick={() => abrirChamado(c)}
                   style={{ width: '100%', padding: '11px 14px', border: 'none', background: ativo ? '#eff6ff' : 'none', textAlign: 'left', cursor: 'pointer', borderBottom: '1px solid #f8fafc', borderLeft: ativo ? '3px solid #0D63DB' : '3px solid transparent', transition: 'background 0.1s' }}
@@ -752,8 +785,17 @@ export default function Atendimento() {
                       {c.precisa_dono && c.status !== 'finalizado' && <span title={c.precisa_dono_detalhe || 'Precisa da sua decisão'} style={{ marginRight: 4 }}>🔔</span>}
                       {c.titulo}
                     </span>
-                    <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: s.bg, color: s.cor, whiteSpace: 'nowrap' }}>{s.label}</span>
+                    <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
+                      <span style={{ fontSize: 10.5, fontWeight: esperando ? 800 : 600, color: esperando ? '#047857' : '#94a3b8', whiteSpace: 'nowrap' }}>{quandoFila(c.ult_em || c.atualizado_em || c.criado_em)}</span>
+                      <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: s.bg, color: s.cor, whiteSpace: 'nowrap' }}>{s.label}</span>
+                    </span>
                   </div>
+                  {c.ult_trecho && (
+                    <div style={{ fontSize: 11.5, color: esperando ? '#111' : '#64748b', fontWeight: esperando ? 700 : 400, marginBottom: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {esperando && <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: '#22c55e', marginRight: 5, verticalAlign: 'middle' }} title="A pessoa escreveu por último: espera resposta" />}
+                      {c.ult_autor === 'ia' ? '🤖 ' : ['atendente', 'sistema'].includes(c.ult_autor) ? 'Você/equipe: ' : ''}{c.ult_trecho}
+                    </div>
+                  )}
                   <div style={{ fontSize: 11, color: '#64748b', display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                     {(() => { const sg = SEGMENTOS[segOf(c)] || SEGMENTOS.outro; return (
                       <span style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: sg.bg, color: sg.cor }}>{sg.curto}</span>
