@@ -343,7 +343,9 @@ jobs:
         # 28/10 (medição da junta): a home lista ~120 leilões, quase todos antigos (o rótulo "Futuro" não vale) — vira
         # evento só o card com praça futura ou venda direta sem data. Seco de 28/10: 14 leilões, 25 lotes, 11 imóveis
         # prontos (12 carretas e 1 Civic saem como não-imóvel). Fetch grátis; páginas de ~1 s (houve picos de 40–60 s).
-        if: ${{ !cancelled() && (env.RODA_TUDO == 'true' || contains(github.event.inputs.fontes, 'alliance')) }}
+        # 13/12: a Alliance migrou para a plataforma Ares e é coletada por scraper-ares.mjs (fonte ALLIANCELEIL). Este passo
+        # só roda a pedido (fontes=alliance), não no agendado: rodando, ele gravava 'falhou' por cima da coleta da Ares.
+        if: ${{ !cancelled() && contains(github.event.inputs.fontes, 'alliance') }}
         # 06/11: desde 31/10 o site recusa o runner (HTTP 403; banco: desafio do Cloudflare) — 0 ativos, pendência aberta.
         # A falha CONHECIDA não pinta o agendado de vermelho todo dia (escondia falha nova); fonte_saude segue gravando
         # 'falhou' e fonte_regressao_pendente() continua acusando. Tire o continue-on-error quando o acesso voltar.

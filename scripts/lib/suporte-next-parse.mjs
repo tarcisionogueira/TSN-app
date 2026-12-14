@@ -463,6 +463,13 @@ export const PORTAL = (() => {
     registrarPagina(html, cards);
     const out = new Map();
     for (const c of cards) { out.set(c.slug, c.url); ABERTO.set(c.url, (ABERTO.get(c.url) || false) || c.aberto); if (c.categoria) CATEG.set(c.url, c.categoria); }
+    // LEILÃO DE LOTE ÚNICO (13/12, Luiz Lobato no front openleiloes): a página do leilão não lista card nenhum e
+    // redireciona (NEXT_REDIRECT 307 no payload) para o próprio lote. Sem isto, 0 lote lido e a fonte "fora do ar".
+    // O leilão veio de `eventosAbertos` (o site o declara aberto); o detalhe confere praça e status.
+    if (!cards.length) {
+      const red = String(html || '').match(/NEXT_REDIRECT;(?:replace|push);(\/lote\/([a-z0-9][a-z0-9-]*));30[78]/);
+      if (red) { const url = new URL(red[1], base).href; out.set(red[2], url); ABERTO.set(url, true); }
+    }
     return out;
   }
   const abertoNoCard = (url) => ABERTO.get(url) === true;

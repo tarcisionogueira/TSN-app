@@ -41,7 +41,7 @@ export const TENANTS = {
   // quando publicar, como os 10 do SUPORTE.
   ileiloes:   { fonte: 'ILEILOES',  leiloeiro: 'iLeilões',          base: 'https://www.ileiloes.com.br' },
   luis:       { fonte: 'LUISLEIL',  leiloeiro: 'Luis Leiloeiro',    base: 'https://www.luisleiloeiro.com.br' },
-  versalles:  { fonte: 'VERSALLES', leiloeiro: 'Versalles Leilões', base: 'https://www.versallesleiloes.com.br' },
+  // 13/12: versallesleiloes.com.br saiu do ar (o domínio não resolve mais, DNS) e nunca trouxe lote — removido.
   // 24/10 — varredura de não cobertos (leiloeiro_site_descoberto, JUCESP): Hasta Pública Leilões (Giovanni
   // Wersdoerfer, SC/PR). NÃO é a fonte HASTAPUBLICA (hastapublica.com.br, outra empresa, SP/DF): domínio, leiloeiro e
   // UFs diferentes, e nenhum dos lotes estava no acervo. Mesma plataforma (mercure2.leilaopro.com.br + /leilao/lotes/
@@ -159,7 +159,7 @@ export const TENANTS = {
   lipinski: { fonte: 'LIPINSKI', leiloeiro: 'Lipinski Leilões', base: 'https://www.lipinskileiloes.com.br', sufixo: 'Lipinski Leilões' },
   lottermann: { fonte: 'LOTTERMANN', leiloeiro: 'Lottermann Leilões', base: 'https://www.lottermannleiloes.com.br', sufixo: 'Lottermann Leilões' },
   oscarba: { fonte: 'OSCARBA', leiloeiro: 'Oscar Leilões (BA)', base: 'https://www.oscarleiloes.com.br', sufixo: 'Oscar Leilões' },
-  pra: { fonte: 'PRALEILOES', leiloeiro: 'Pra Leilões', base: 'https://www.praleiloes.com.br', sufixo: 'Pra Leilões' },
+  // 13/12: praleiloes.com.br saiu do ar (o domínio não resolve mais, DNS) e nunca trouxe lote (8 medições desde 26/10) — removido.
   rangel: { fonte: 'RANGELLEIL', leiloeiro: 'Rangel Machado Leiloeiro', base: 'https://www.rangelleiloes.com.br', sufixo: 'Rangel Machado' },
   rogerserafim: { fonte: 'ROGERSERAFIM', leiloeiro: 'Roger Serafim Leilões', base: 'https://www.rogerserafimleiloes.com.br', sufixo: 'Roger Serafim Leilões' },
   // 28/10 (medição `medicao_2810`): seco no motor — 2 de 2 imóveis prontos (áreas de 40 mil e 13 mil m², Curitiba/PR).

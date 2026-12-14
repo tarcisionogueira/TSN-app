@@ -20,6 +20,10 @@ const EXTRAS = ['/leiloes?situacao=proximos'];
 export const TENANTS = {
   saraiva: { fonte: 'SARAIVALEILOES', leiloeiro: 'Saraiva Leilões (Angela Saraiva Portes Souza)', base: 'https://saraivaleiloes.com.br', catalogosExtras: EXTRAS },
   ananda: { fonte: 'ANANDALEILOES', leiloeiro: 'Ananda Leilões (Angela Saraiva Portes Souza)', base: 'https://anandaleiloes.com.br', catalogosExtras: EXTRAS },
+  // 13/12: Luiz Lobato migrou (2ª vez) para este front Next.js ("openleiloes" da Suporte): /busca?tipo=Imoveis dava 404 e a
+  // fonte aparecia "fora do ar". Seco em 13/12: 11 leilões abertos/próximos, quase todos de lote único (a página do
+  // leilão redireciona ao lote — tratado em extrairUrlsDeLoteVeiculo).
+  luizlobato: { fonte: 'LUIZLOBATO', leiloeiro: 'Luiz Lobato Leilões', base: 'https://luizlobatoleiloeiro.com.br', catalogosExtras: EXTRAS },
 };
 
 export default {

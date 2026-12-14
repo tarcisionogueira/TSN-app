@@ -79,6 +79,13 @@ export const TENANTS = {
     fonte: 'ROCKETLEILOES', leiloeiro: 'Rocket Leilões', site: 'https://www.rocketleiloes.com.br',
     base: 'https://api.rocketleiloes.com.br', headers: { apikey: 'sb_publishable_FIAmv6wqk3yAGFuBYcHJxA_wBzd2vbh' },
   },
+  // 13/12: Alliance Leilões (SP) migrou do site próprio (Bootstrap, scraper-alliance.mjs) para a Ares — desde 31/10 a home
+  // antiga "recusava o runner" (era o Cloudflare do site novo, uma SPA). API e chave publishable do assets/client-*.js;
+  // pelo banco em 13/12: 1 lote vivo (Honda Civic 2007). Mesma fonte ALLIANCELEIL, para o acervo continuar o mesmo.
+  alliance: {
+    fonte: 'ALLIANCELEIL', leiloeiro: 'Alliance Leilões', site: 'https://www.allianceleiloes.com.br',
+    base: 'https://api.allianceleiloes.com.br', headers: { apikey: 'sb_publishable_D1i7XA3pB9GaKV5fl-q78A_lAUgSXLc' },
+  },
   stilo: {
     fonte: 'STILOLEILOES', leiloeiro: 'Stilo Leilões', site: 'https://www.stiloleiloes.com.br',
     base: 'https://api.stiloleiloes.com.br', headers: { apikey: 'sb_publishable_e-EH2SJsZybcDpTB63ciUw_m_Ym4r-z' },
