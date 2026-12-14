@@ -67,10 +67,15 @@ export function detDoLote(l, base, agora = new Date()) {
     // Encerramento só vem em parte dos lotes (Fernando, 14/12: 41 de 300 imóveis abertos); nos outros a praça é marcada
     // pela ABERTURA (`DataHoraAbertura…Praca`, a hora do pregão) e o encerramento fica 1900. Sem o recuo, 86% saíam sem data.
     fim: dataApi(r[`DataHoraEncerramento${o}Praca`]) || dataApi(r[`DataHoraAbertura${o}Praca`]),
+    // Só com a abertura, a praça é o PREGÃO daquele dia: os lotes são apregoados em sequência a partir da hora marcada
+    // e ficam "Aguardando o Inicio" até a vez deles (EMDEC, 14/12: 234 veículos com abertura 09:00 saíam como
+    // encerrados às 09:01). Vale até o fim do dia; o StatusLote (Arrematado/Encerrado) tira o lote antes disso.
+    ate: dataApi(r[`DataHoraEncerramento${o}Praca`])
+      || (dataApi(r[`DataHoraAbertura${o}Praca`]) || '').replace(/T\d{2}:\d{2}:00/, 'T23:59:59') || null,
     valor: Number(r[`ValorMinimoLance${o}Praca`]) || Number(l[`ValorInicial${o}Praca`]) || 0,
   })).filter((p) => p.fim || p.valor);
   const avaliacao = Number(l.ValorAvaliacao) || Number(r.ValorAvaliacao) || 0;
-  const abertas = pracas.filter((p) => p.fim && new Date(p.fim) > agora);
+  const abertas = pracas.filter((p) => p.ate && new Date(p.ate) > agora);
   const corrente = abertas[0] || pracas[pracas.length - 1] || {};
   const ultima = pracas[pracas.length - 1] || {};
   const fotos = (Array.isArray(l.Fotos) ? l.Fotos : []).map((f) => f?.Foto).filter(Boolean)

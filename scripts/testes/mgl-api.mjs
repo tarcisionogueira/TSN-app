@@ -34,6 +34,12 @@ eq('judicial', araguari.modalidade, 'judicial');
 const depois = detDoLote(lotes.find((l) => l.ID_Leiloes_Lote === 231343), B, new Date('2027-02-10T12:00:00-03:00'));
 eq('2ª praça corrente', depois.data_leilao, '2027-02-17T13:00:00-03:00');
 eq('praças vencidas = encerrado', detDoLote(lotes.find((l) => l.ID_Leiloes_Lote === 231056), B, new Date('2027-01-01')).encerrado, true);
+// Pregão do dia (só abertura): segue aberto até o fim do dia da abertura, fecha no dia seguinte.
+const pregao = { URLlote: 'lote/emdec/230323/', ID_Leiloes_Lote: 230323, Lote: 'EMDEC - HONDA NX 350', GetLoteRealTime: [{ StatusLote: 'Aguardando o Inicio',
+  DataHoraAberturaPrimeiraPraca: '2026-12-14T09:00:00', DataHoraEncerramentoPrimeiraPraca: '1900-01-01T00:00:00', ValorMinimoLancePrimeiraPraca: 1200 }] };
+eq('pregão do dia: aberto às 12h', detDoLote(pregao, B, new Date('2026-12-14T12:00:00-03:00')).encerrado, false);
+eq('pregão do dia: data é a abertura', detDoLote(pregao, B, new Date('2026-12-14T12:00:00-03:00')).data_leilao, '2026-12-14T09:00:00-03:00');
+eq('pregão do dia: encerrado no dia seguinte', detDoLote(pregao, B, new Date('2026-12-15T08:00:00-03:00')).encerrado, true);
 eq('arrematado não é aberto', ehAberto({ GetLoteRealTime: [{ StatusLote: 'Arrematado' }] }), false);
 eq('aguardando é aberto', ehAberto({ GetLoteRealTime: [{ StatusLote: 'Aguardando o Inicio' }] }), true);
 eq('dets = urls', [...detsDeImovel(txt, B).keys()].length, 2);
