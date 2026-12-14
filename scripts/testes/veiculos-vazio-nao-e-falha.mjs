@@ -14,4 +14,7 @@ assert.equal(classificarVazio({ ...base, enumerados: 100, lidos: 100, porRegra: 
 // ATLANTICOLEILOES (26/10): catálogo misto lido, 2 lotes, os 2 imóveis — nenhum candidato a veículo pela URL.
 assert.match(classificarVazio({ ...base, enumerados: 2, candidatos: 0 }), /nenhum de veículo pela URL/);
 assert.equal(classificarVazio({ ...base, enumerados: 2, candidatos: 2, lidos: 2, porque: 'sem valor: 2' }), null, 'candidato lido e recusado por leitura segue falha');
+// 13/12: todos os candidatos já recusados antes (memória) — nada lido, não é falha. Lido 1 de 2 continua a regra normal.
+assert.match(classificarVazio({ ...base, enumerados: 1, candidatos: 1, lidos: 0, pulados: 1 }), /já recusados antes/);
+assert.equal(classificarVazio({ ...base, enumerados: 2, candidatos: 2, lidos: 1, pulados: 1, porque: 'sem valor: 1' }), null);
 console.log('✓ veículos: vazio legítimo × falha');

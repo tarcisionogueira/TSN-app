@@ -189,7 +189,11 @@ async function coletarTenant(cfg, fetchFonte, tenant) {
   console.log(`[${tenant.fonte}] prontos ${rows.length} · sem detalhe ${sem}${[...motivos].map(([m, n]) => ` · ${m}: ${n}`).join('')}`);
   // O porquê também vai para a saúde (22/10, FREITAS_VEICULOS "652 enumerados e nenhum gravado"): o log fica no PC
   // e, sem isto, descobrir o motivo exigia o dono copiar o terminal.
-  const porque = [sem ? `sem detalhe ${sem}` : '', ...[...motivos].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m, n]) => `${m}: ${n}`)].filter(Boolean).join(' · ');
+  // PULADOS PELA MEMÓRIA (13/12): com todos os candidatos já recusados antes, nada é lido e o porquê saía vazio —
+  // "1 enumerados e nenhum gravado (sem motivo registrado)" em 6 fontes (ARNOLDO, GESTOR, MACHADORS, MAURO MARCELLO,
+  // NAKAKOGUE, RABUSKE), todas com o motivo da recusa gravado (encerrado, fração ideal, bem do executado).
+  const pulados = urls.filter((u) => recusados.has(idDe(u))).length;
+  const porque = [sem ? `sem detalhe ${sem}` : '', pulados ? `já recusados antes: ${pulados}` : '', ...[...motivos].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m, n]) => `${m}: ${n}`)].filter(Boolean).join(' · ');
   const lidos = rows.length + sem + [...motivos.values()].reduce((a, n) => a + n, 0);
   const porRegra = [...motivos].filter(([m]) => RECUSA_POR_REGRA.test(m)).reduce((a, [, n]) => a + n, 0);
   if (recusas.length && !DRYRUN) {
@@ -200,7 +204,7 @@ async function coletarTenant(cfg, fetchFonte, tenant) {
     if (eRec) console.warn(`  [${tenant.fonte}] não gravei a memória de ${linhas.length} recusa(s) — serão relidas: ${eRec.message}`);
     else console.log(`  [${tenant.fonte}] ${linhas.length} recusa(s) lembradas — fora da fila até o prazo (14–30 d).`);
   }
-  return { rows, enumerados: en.urls.length, candidatos: urls.length, via: en.via, fetchOk: en.fetchOk !== false, sem, cota, porque: porque || (urls.length < en.urls.length ? `${en.urls.length - urls.length} fora pela URL (não é veículo)` : ''), lidos, porRegra, idsEnumerados: new Set(en.urls.map(idDe)) };
+  return { rows, enumerados: en.urls.length, candidatos: urls.length, pulados, via: en.via, fetchOk: en.fetchOk !== false, sem, cota, porque: porque || (urls.length < en.urls.length ? `${en.urls.length - urls.length} fora pela URL (não é veículo)` : ''), lidos, porRegra, idsEnumerados: new Set(en.urls.map(idDe)) };
 }
 
 async function main() {

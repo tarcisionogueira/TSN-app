@@ -13,6 +13,9 @@ export function classificarVazio(r) {
   // Catálogo MISTO lido e nenhum lote com cara de veículo pela URL (`urlCandidata`) — ATLANTICOLEILOES 26/10: 2 lotes, os
   // 2 imóveis. Gravava 'falhou' com "2 enumerados e nenhum gravado (sem motivo registrado)": não houve leitura a explicar.
   if (r.candidatos === 0) return `site sem veículo em aberto (${r.enumerados} lote(s) no catálogo, nenhum de veículo pela URL)`;
+  // Todo candidato já foi lido e recusado numa rodada anterior (memória de recusa, motivo gravado em
+  // coleta_lote_recusado): nada a ler agora não é parser quebrado. A recusa original já passou pela saúde. (13/12)
+  if (!r.lidos && r.candidatos > 0 && r.pulados >= r.candidatos) return `site sem veículo novo em aberto (${r.pulados} lote(s) já recusados antes — memória de recusa)`;
   if (r.lidos && r.porRegra / r.lidos >= 0.9) return `${r.enumerados} enumerados, nenhum arrematável por pessoa física ou vigente (${r.porque || '—'})`.slice(0, 300);
   return null;
 }
