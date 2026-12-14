@@ -59,7 +59,7 @@ async function lerJson(path) {
 }
 
 // Próxima data de leilão no futuro (null = sem data conhecida ou tudo no passado).
-const SEL_IMOVEL = 'fonte,leiloeiro,titulo,endereco,cidade,estado,url_lote,link_edital,numero_processo,data_leilao,data_leilao_2,praca1_fim,praca2_fim,tem_matricula_doc,tem_edital_doc';
+const SEL_IMOVEL = 'fonte,modalidade,leiloeiro,titulo,endereco,cidade,estado,url_lote,link_edital,numero_processo,data_leilao,data_leilao_2,praca1_fim,praca2_fim,tem_matricula_doc,tem_edital_doc';
 function proximoLeilao(im) {
   const agora = Date.now();
   const datas = [im.praca1_fim, im.praca2_fim, im.data_leilao, im.data_leilao_2].map((v) => {
@@ -153,7 +153,7 @@ export async function pedirDocumentosAoLeiloeiro({ imovelId, userId, faltando, f
   // apontou. Os demais anexos do lote vão no texto como pedido aberto ("se houver"), fora de
   // itens_pedidos: o chamado e o aviso fecham pela matrícula e pelo edital, não por eles.
   const apontados = [...new Set(faltando || [])].filter(t => ROTULO[t]);
-  const itens = apontados.length ? [...new Set(['matricula', apontados.includes('regras_venda') ? 'regras_venda' : 'edital', ...apontados])] : [];
+  let itens = apontados.length ? [...new Set(['matricula', apontados.includes('regras_venda') ? 'regras_venda' : 'edital', ...apontados])] : [];
   if (!itens.length || !imovelId || !userId) return { status: 'nada_a_pedir' };
   if (!SUPABASE_URL || !SERVICE_KEY) return { status: 'erro', erro: 'configuracao_ausente' };
   try {
@@ -199,6 +199,8 @@ export async function pedirDocumentosAoLeiloeiro({ imovelId, userId, faltando, f
       if (!rc.ok) return { status: 'erro', erro: `contato HTTP ${rc.status}` };
       [contato] = await rc.json();
     }
+    // Venda direta (PGFN/Comprei, 14/12) não tem edital: pedir "Edital do leilão" deixava o chamado aberto para sempre.
+    if (imovel.modalidade === 'venda_direta') itens = [...new Set(itens.map(t => (t === 'edital' ? 'regras_venda' : t)))];
     const itensTexto = itens.map(t => ROTULO[t]);
     const base = { imovel_id: String(imovelId), user_id: userId, fonte: imovel.fonte || null, itens_pedidos: itensTexto, automatico: true };
 

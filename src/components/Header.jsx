@@ -223,7 +223,9 @@ export default function Header() {
       // `head: true` + `count: 'exact'` não traz linha nenhuma — só o número.
       const { count, error } = await supabase.from('chamados')
         .select('id', { count: 'exact', head: true })
-        .in('status', ['aberto', 'aguardando_atendente', 'em_atendimento']);
+        .in('status', ['aberto', 'aguardando_atendente', 'em_atendimento'])
+        // documentos esperando o leiloeiro por e-mail não contam até precisarem da equipe (14/12, mesma regra da fila)
+        .or('tipo.is.null,tipo.neq.documentos_leiloeiro,precisa_dono.is.true');
       // Erro NÃO vira zero: zero é uma afirmação ("não há ninguém esperando") e seria
       // exatamente o defeito que este badge existe para corrigir. Falhou, mantém o que tinha.
       if (vivo && !error) setFilaAtendimento(Number(count) || 0);

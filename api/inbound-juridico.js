@@ -629,6 +629,8 @@ function tipoDoAnexoLeiloeiro(nome, itensPedidos) {
   if (/matr[ií](c|mov)/.test(n)) return 'matricula'; // 02/12: '37_MATRIMOVEL3.pdf' (Turani) caía em 'outro'
   if (/edital/.test(n)) return 'edital';
   if (/laudo|avalia|(^|[^a-z])aval([^a-z]|$)/.test(n)) return 'laudo';
+  // 14/12: 'Regulamento_Comprei_PGFN_-_Mat_3906.pdf' caía em matrícula pelo 'Mat' e tomava o lugar da matrícula de verdade.
+  if (/regulamento|regras|condi[cç](o|õ)es.{0,6}venda/.test(n)) return 'regras_venda';
   // 05/12: abreviação como PALAVRA ('5280415_..._0001_Mat.pdf', Müller) caía em 'outro' — o documental dizia
   // "falta matrícula" com ela no lote. Só o token isolado, e só se o nome não disser que é OUTRO documento sobre a
   // matrícula ('IPTU - MAT. 279.330', 'Termo de penhora - mat.', 'PARECER ... MAT 8.582' — vistos no acervo).

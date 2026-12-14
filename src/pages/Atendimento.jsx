@@ -334,7 +334,9 @@ export default function Atendimento() {
     if (!error) {
       // 14/12 (dono): a fila é como a do WhatsApp — a conversa com mensagem mais recente no alto (ordem no render).
       // A última mensagem de cada chamado vem numa consulta só; se falhar, a fila segue pela data do chamado.
-      let lista = data || [];
+      // 14/12 (dono): chamado de documentos SAI da fila enquanto espera o leiloeiro por e-mail; volta com o 🔔
+      // (sem resposta em 2 dias úteis, resposta sem anexo ou incompleta) — quem devolve é chamados_doc_reavaliar.
+      let lista = (data || []).filter((c) => filtro !== 'pendentes' || c.tipo !== 'documentos_leiloeiro' || c.precisa_dono);
       if (lista.length) {
         const { data: ult, error: eUlt } = await supabase.rpc('chamados_ultima_mensagem', { p_ids: lista.map((c) => c.id) });
         if (eUlt) console.warn('[atendimento] última mensagem da fila (ordena pela data do chamado):', eUlt.message);
@@ -1296,6 +1298,7 @@ const MOTIVO_DONO = {
   resposta_sem_anexo: 'O leiloeiro respondeu sem anexo',
   destinatario_orgao_publico: 'Venda direta de órgão público (sem leiloeiro)',
   sem_resposta_2du: 'Leiloeiro sem resposta há 2 dias úteis',
+  resposta_incompleta: 'O leiloeiro respondeu, mas falta documento',
 };
 
 function DocumentosLeiloeiroPainel({ chamadoId, encerrado, aoMudar }) {
