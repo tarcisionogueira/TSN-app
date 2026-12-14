@@ -593,6 +593,11 @@ const CRITERIOS = {
   // Total Leilões (loja 16091 da mesma rede): 8 imóveis estáveis de 10/10 a 30/10 e 'degradado' TODO dia só pelo
   // piso _default de 10 (30/10). Queda real continua pega pela comparação com a execução anterior.
   TOTALLEILOES: { min: 5, valor: 0.80, uf: 0.40, link: 0.9 },
+  // Dilson Moreira (loja 16253) e JMF (loja 16060), mesma rede: a API da loja tinha 2 imóveis abertos em cada uma em
+  // 13/12 (o resto é veículo) — o piso _default de 10 os deixava 'degradado' todo dia com a coleta certa. Queda real
+  // segue pega pela comparação com a execução anterior.
+  DILSONMOREIRA: { min: 1, valor: 0.80, uf: 0.40, link: 0.9 },
+  JMFLEILOES:    { min: 1, valor: 0.80, uf: 0.40, link: 0.9 },
   // WebLeilões: inventário de imóveis pequeno (poucas dezenas); cidade/UF vêm do texto
   // do card e do slug — critérios brandos para não marcar "degradado" à toa.
   WEBLEILOES:{ min: 5,  valor: 0.60, uf: 0.45, link: 0.9 },
@@ -650,7 +655,10 @@ async function registrarSaude(fonte, imoveis, estrategia, validacao) {
   const m = validacao?.metricas || metricasColeta(imoveis);
   const enumerados = Number.isFinite(Number(validacao?.enumerados)) ? Number(validacao.enumerados) : null;
   let status = 'ok', motivo = validacao?.motivo || '';
-  if (!m.n) status = 'falhou';
+  // `vazioLegitimo` (13/12): o coletor PROVOU que a fonte não tem o que vender (ex.: VendasGov com tudo vendido) —
+  // zero verdadeiro não é 'falhou'. Só o coletor que conferiu a causa pode passar isto.
+  if (!m.n && validacao?.vazioLegitimo) { status = 'vazio'; motivo = [validacao.vazioLegitimo, motivo].filter(Boolean).join('; '); }
+  else if (!m.n) status = 'falhou';
   else if (!validacao?.ok) status = 'degradado';
   // Coleta que o próprio coletor sabe PARCIAL não pode entrar no histórico como "ok" (06/10):
   // o piso aprendido (fonte_baseline_aprendida) só usa runs saudáveis, e um parcial carimbado de
@@ -4339,6 +4347,7 @@ async function scraperVendasGov() {
   // captura de log daqui. `porSala` fica no `motivo` de `fonte_saude` (linha abaixo), que É
   // lido daqui, para a próxima rodada já vir com resposta em vez de outra rodada de suspeita.
   const porSala = {};
+  let recebidosTotal = 0, vendidosTotal = 0;
   for (const sala of VG_SALAS) {
     const antes = bens.size;
     let recebidos = 0;
@@ -4389,11 +4398,12 @@ async function scraperVendasGov() {
       for (const it of arr) {
         const id = String(it && it.id != null ? it.id : '');
         if (!id) { descarte.semId++; continue; }
-        if (it.vendido) { descarte.vendido++; continue; }
+        if (it.vendido) { descarte.vendido++; vendidosTotal++; continue; }
         if (bens.has(id)) { descarte.repetido++; continue; }
         bens.set(id, it);
       }
       recebidos += arr.length;
+      recebidosTotal += arr.length;
       // `totalElements` é o que a API DIZ ter (paginação Spring). É o número que separa "o
       // portal está vazio" de "a nossa consulta não enxerga o acervo" — duas causas opostas que,
       // sem ele, aparecem as duas como uma lista curta. Medido em 30/08: a sala `leilao`
@@ -4447,7 +4457,13 @@ async function scraperVendasGov() {
   const diagnostico = imoveis.length ? null
     : `salas: ${VG_SALAS.map(s => `${s}=${porSala[s] ?? 'sem-resposta'}`).join(' ')} · colhidos=${bens.size}`
       + (bens.size ? ` (semValor=${perdidos.semValor} semUF=${perdidos.semUF} repetido=${perdidos.repetido})` : '');
-  return { imoveis, declarados, diagnostico };
+  // PORTAL SÓ COM VENDIDOS (13/12): de 11 a 14/12 a API declarou 3 imóveis (leilao=2, venda=1) e os 3 vinham
+  // `vendido: true` — a fonte ficou 'falhou' em toda rodada com o zero sendo o estado real. Vazio legítimo só quando
+  // TODA sala respondeu (nenhum erro de rede/HTTP) e TUDO que veio estava vendido; qualquer outra causa segue 'falhou'.
+  const salaComErro = VG_SALAS.some((sl) => /^(erro-rede|http-)/.test(String(porSala[sl] ?? 'sem-resposta')) || porSala[sl] == null);
+  const vazioLegitimo = !imoveis.length && !salaComErro && recebidosTotal > 0 && vendidosTotal === recebidosTotal
+    ? `portal VendasGov sem imóvel à venda: os ${recebidosTotal} que a API lista estão VENDIDOS` : null;
+  return { imoveis, declarados, diagnostico, vazioLegitimo };
 }
 
 // ─── PESTANA LEILÕES ──────────────────────────────────────────────────────────
@@ -7578,7 +7594,7 @@ async function main() {
     // detalhe renderizada (enriquecerDocumentosLote), igual ao fluxo do Mega.
     if (rodar('VENDASGOV')) try {
       console.log('\n📋 Imóveis da União (VendasGov)...');
-      const { imoveis, declarados, diagnostico } = await scraperVendasGov();
+      const { imoveis, declarados, diagnostico, vazioLegitimo } = await scraperVendasGov();
       // A FOTO já vem da API (capa). NÃO usamos enriquecerDocumentosLote aqui: as
       // páginas de detalhe são SPA (Angular) e vasculharDocumentos não enxerga os PDFs
       // (montados via API) — só gastaria os 8 min do deadline à toa. Edital/laudo do
@@ -7593,6 +7609,7 @@ async function main() {
       // dentro de `motivo`, cada rodada zerada é uma investigação do zero: o runner residencial
       // não tem captura de log, só esta tabela sobrevive até a próxima sessão.
       if (diagnostico) validacaoVG.motivo = [validacaoVG.motivo, diagnostico].filter(Boolean).join('; ');
+      if (vazioLegitimo) validacaoVG.vazioLegitimo = vazioLegitimo;
       await registrarSaude('VENDASGOV', imoveis, 'principal', validacaoVG);
     } catch (e) {
       // Fonte nova nunca pode derrubar o job (as demais já salvaram acima).

@@ -46,7 +46,9 @@ export const TENANTS = {
   legentil: t('LEGENTIL', 'Leiloeiro Le Gentil', 'leiloeirolegentil.com.br'),
   marcoscosta: t('MARCOSCOSTA', 'Marcos Costa Leiloeiro', 'marcoscostaleiloeiro.com.br'),
   mklance: t('MKLANCE', 'MK Lance', 'mklance.com.br'),
-  moniz: { ...t('MONIZDEARAGAO', 'Moniz de Aragão Leilões', 'monizdearagao.leilao.br') },
+  // moniz (MONIZDEARAGAO) SAIU em 13/12: mesma página genérica "Ops! Esta página não está disponível" da MSIS e
+  // /Principal.asp 404, como a gabriel. Nunca trouxe um lote. Volta se o site voltar:
+  // moniz: { ...t('MONIZDEARAGAO', 'Moniz de Aragão Leilões', 'monizdearagao.leilao.br') },
   octavio: { ...t('OCTAVIOVIANNA', 'Octavio Vianna Leilões', 'octaviovianna.lel.br') },
   pedrocastro: t('PEDROCASTRO', 'Pedro Castro Leilões', 'pedrocastroleiloes.com.br'),
   ricardocorrea: t('RICARDOCORREA', 'Ricardo Corrêa Leilões', 'ricardocorrealeiloes.com.br'),

@@ -87,8 +87,9 @@ const FONTES_SEM_SAUDE = { PECINI: 12, RJLEILOES: 12, GESTAOLEILOES: 12, CALIL: 
 // a ignorar o e-mail do monitor — que é o pior efeito possível num alarme.
 const FONTES_PARADAS = new Set(['SATO', 'CREPALDI']);
 // Fontes TIRADAS do coletor de propósito (site desativado): param de reportar, e sem isto viravam "coleta parada"
-// no balde "agir" por até 15 dias (a janela de `ultima`). GABRIELLEILOEIRO: site da MSIS desativado (17/11).
-const FONTES_REMOVIDAS = new Set(['GABRIELLEILOEIRO']);
+// no balde "agir" por até 15 dias (a janela de `ultima`). GABRIELLEILOEIRO: site da MSIS desativado (17/11);
+// MONIZDEARAGAO: idem (13/12).
+const FONTES_REMOVIDAS = new Set(['GABRIELLEILOEIRO', 'MONIZDEARAGAO']);
 // Frescor máximo tolerado (h) para as fontes grátis que reportam saúde (Seção A).
 // Elas rodam 2x/semana — seg e qui (cron '1,4' em scraper.yml e leiloeiros-puppeteer.yml).
 // O MAIOR gap NORMAL é quinta→segunda = 96h; com este monitor às 11h UTC e o scrape às

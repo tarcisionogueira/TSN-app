@@ -123,7 +123,10 @@ export function parseDetalhe(html, url, { agora = new Date(), tenant } = {}) {
   // `<title>Lara Forster Leilões / <TÍTULO></title>`: o "Leilões" pode vir com byte Latin-1 solto ("Leil�es" — a página
   // é mista, ver decodificarHtml), então vale o que vem depois da ÚLTIMA barra.
   const titulo = (texto((h.match(/<title>([\s\S]*?)<\/title>/i) || [])[1]).split('/').pop() || '').trim() || null;
-  const pracas = [...h.matchAll(/class="data_leilao">\s*([12])\s*ª\s*pra[çc]a\s*<b>\s*(\d{2}\/\d{2}\/\d{4})\s*(\d{1,2}:\d{2})?/gi)];
+  // "00/00/0000" = praça sem data (13/12, Alexsandro: 1ª praça zerada, 2ª em 08/01/2027). Contada como praça, ela
+  // virava data "0000-00-00" e o motor descartava o único lote da fonte como "parser não leu a página".
+  const pracas = [...h.matchAll(/class="data_leilao">\s*([12])\s*ª\s*pra[çc]a\s*<b>\s*(\d{2}\/\d{2}\/\d{4})\s*(\d{1,2}:\d{2})?/gi)]
+    .filter((p) => p[2] !== '00/00/0000');
   if (!titulo || !pracas.length) return null;
   const vara = (corpo.match(/TRIACCA Design Digital\s+(.+?)\s+pra[çc]a voltar/i) || [])[1] || '';
   const processo = (corpo.match(/\b\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}\b/) || [])[0] || null;
@@ -136,6 +139,7 @@ export function parseDetalhe(html, url, { agora = new Date(), tenant } = {}) {
   const bloco = texto((h.match(/class="ultimolance">([\s\S]{0,1500}?)<\/div>\s*<\/div>/i) || h.match(/class="ultimolance">([\s\S]{0,800})/i) || [])[1]);
   const ultimo = num((bloco.match(/[úu]ltimo lance:?\s*R\$\s*([\d.]+,\d{2})/i) || [])[1]);
   const aval = num((bloco.match(/avalia[çc][ãa]o:?\s*R\$\s*([\d.]+,\d{2})/i) || corpo.match(/avaliad[oa]\s+em\s+R\$\s*([\d.]+,\d{2})/i) || [])[1]);
+  const segunda = num((bloco.match(/segunda pra[çc]a:?\s*R\$\s*([\d.]+,\d{2})/i) || [])[1]);
   const indisponivel = /Bem n[ãa]o dispon[íi]vel para leil[ãa]o/i.test(corpo);
   const base = tenant?.base || (String(url).match(/^https?:\/\/[^/]+/) || [''])[0];
   const abs = (p) => `${base}/${String(p).replace(/^\//, '')}`;
@@ -149,11 +153,12 @@ export function parseDetalhe(html, url, { agora = new Date(), tenant } = {}) {
     titulo: (local.cidade && !tit.includes(local.cidade) ? `${tit} - ${local.cidade}/${local.estado}` : tit).slice(0, 200),
     cidade: local.cidade, estado: local.estado,
     // Com lance dado, o "último lance" é o piso da próxima oferta; sem lance, a página mostra a avaliação.
-    valor_avaliacao: aval, valor_minimo: ultimo || aval, valor_minimo_2: null,
+    // Praça vigente = a 2ª (1ª já passou ou não tem data): o piso é o valor da "segunda praça", não a avaliação.
+    valor_avaliacao: aval, valor_minimo: ultimo || (data2 && !(data1 && Date.parse(data1) >= agora) && segunda ? segunda : aval), valor_minimo_2: null,
     modalidade: processo || /\bVara\b/i.test(vara) ? 'judicial' : 'extrajudicial',
     area_m2: extrairAreaM2(`${titulo} ${desc}`) || 0,
     descricao: [desc, vara && `${vara}.`, processo && `Processo ${processo}.`].filter(Boolean).join(' ').slice(0, 8000) || null,
-    data_leilao: data1 && data2 && Date.parse(data1) < agora ? data2 : data1,
+    data_leilao: data1 && data2 && Date.parse(data1) < agora ? data2 : (data1 || data2),
     data_leilao_2: data1 && data2 && Date.parse(data1) >= agora && data2 !== data1 ? data2 : null,
     link_foto: fotos[0] || null,
     fotos,

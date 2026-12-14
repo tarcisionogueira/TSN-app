@@ -131,7 +131,7 @@ async function main() {
   }
 
   const prontos = [];
-  let enumerados = 0, encerrados = 0, reprovados = 0, eventosFalhos = 0, semLote = 0, recusaCota = null, viaBD = 0;
+  let enumerados = 0, encerrados = 0, reprovados = 0, eventosFalhos = 0, semLote = 0, aguardandoFoto = 0, recusaCota = null, viaBD = 0;
   const multi = [];
   // LEILÃO EM ANDAMENTO (16/11, dono: "o Milan zera e reabastece os lotes conforme o ciclo do evento"). Enquanto o
   // evento de vários lotes está no ar (dataInicio ≤ agora < dataFim), a página dele vem como desafio/corpo vazio:
@@ -152,7 +152,15 @@ async function main() {
     catch (e) { eventosFalhos++; console.error(`  evento ${cod}: siteback falhou (${e.message})`); continue; }
     enumerados++;
     const achado = loteConhecido.get(cod) || await descobrirLote(ev.localFotos);
-    if (!achado) { semLote++; console.log(`  evento ${cod}: lote não descoberto pela foto (${ev.localFotos || 'sem localFotos'}) — fica para a próxima`); continue; }
+    // FOTO AINDA NÃO PUBLICADA (13/12): os eventos 15777/15784 (praça em 29/12) estavam na agenda sem nenhuma foto no
+    // repositório e com `lotesDisponiveis` vazio — o leiloeiro ainda monta o lote. Isso marcava a fonte 'degradado' todo
+    // dia por 2 semanas. Praça a mais de 7 dias sem foto = aguardando publicação; perto da praça continua contando como
+    // falha (é aí que uma troca no nome das fotos apareceria).
+    if (!achado) {
+      const p1 = Date.parse(ev.praca1Data || item.dataInicio || '');
+      if (Number.isFinite(p1) && p1 - agora > 7 * 864e5) { aguardandoFoto++; console.log(`  evento ${cod}: sem foto publicada ainda (praça ${String(ev.praca1Data || item.dataInicio).slice(0, 10)}) — aguardando o leiloeiro`); continue; }
+      semLote++; console.log(`  evento ${cod}: lote não descoberto pela foto (${ev.localFotos || 'sem localFotos'}) — fica para a próxima`); continue;
+    }
     const card = cardDoEvento(ev, achado);
     const judicial = !!card.processo;
     const row = montarRow({ cod, inicio: card.data_leilao, edital: null, judicial }, card, T);
@@ -208,6 +216,7 @@ async function main() {
   }
   viaBD = bdUsados;
   if (semLote) console.log(`  ${semLote} evento(s) de lote único sem lote descoberto.`);
+  if (aguardandoFoto) console.log(`  ${aguardandoFoto} evento(s) de lote único com praça a mais de 7 dias e sem foto publicada (não conta como falha).`);
   console.log(`\nResumo: ${prontos.length} pronto(s) · ${enumerados} enumerado(s) · ${encerrados} encerrado(s) · ${reprovados} reprovado(s) · ${eventosFalhos} evento(s) sem acesso · ${andamento} em andamento (não buscado).`);
 
   if (!prontos.length) {
