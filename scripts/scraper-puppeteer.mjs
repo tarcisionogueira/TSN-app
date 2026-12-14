@@ -4590,10 +4590,18 @@ function mapLotePestana(lote, leilao, leiloesPorId, { tipoBem = PESTANA_TIPOBEM_
   const desc = String(lote.descricao || bem.descricao || '').replace(/\s+/g, ' ').trim();
   const { cidade, uf } = cidadeUfPestana(bem, desc);
   // Área a partir das características ("893,46m²").
+  // 13/12: os lotes de banco ("Valor Alvo do Banco") trazem "0,0 m²" nas primeiras características; o `break` no
+  // primeiro m² gravava área 0 em 2/3 das casas ativas (34% com área, contra 98% nas anteriores). Vale o primeiro
+  // valor POSITIVO; sem nenhum, o "Área(s): 242 m² de área de terreno, …" da descrição.
   let area = 0;
   for (const c of (bem.caracteristicas || [])) {
     const mm = String((c && c.valor) || '').match(/([\d.,]+)\s*m²/);
-    if (mm) { area = numeroArea(mm[1]); break; }
+    const v = mm ? numeroArea(mm[1]) : 0;
+    if (v > 0) { area = v; break; }
+  }
+  if (!(area > 0)) {
+    const ma = desc.match(/[ÁA]rea\(s\):\s*([\d.,]+)\s*m²/i);
+    if (ma) area = numeroArea(ma[1]) || 0;
   }
   // Foto: campo `media` do bem (imagemPrincipal ou 1ª de imagens) → GED redimensionado.
   // Terrenos costumam não ter foto (imagens vazio) — fica null, sem inventar.
@@ -4777,12 +4785,14 @@ async function scraperPestana(browser) {
       let lotes = [];
       for (let pg = 1; pg <= 20; pg++) {
         const pagina = await paginaLotesPestana(page, leilao.id, pg, QTD);
-        if (!Array.isArray(pagina)) { falhas.push(`leilão ${leilao.id} p${pg} (${pagina})`); lotes = null; break; }
+        // 13/12: a Radware corta no meio (leilão 6493 caiu na p18) e o `lotes = null` jogava fora as 17 páginas já
+        // lidas. Fica o que foi lido; a falha continua contada (coleta parcial) e os lotes não lidos seguem vivos pela
+        // lista de leilões (`vivosPestana`), então o sweep não os aposenta.
+        if (!Array.isArray(pagina)) { falhas.push(`leilão ${leilao.id} p${pg} (${pagina})`); break; }
         lotes.push(...pagina);
         if (pagina.length < QTD) break;
         await new Promise(r => setTimeout(r, 400));
       }
-      if (!Array.isArray(lotes)) continue;
       for (const lote of lotes) {
         if (lote && lote.situacaoId != null && Number(lote.situacaoId) !== 1) continue; // só Disponível
         // 25/09 (recon-pestana-resultado): "Vendido" e "Aguardando repasse" vêm com situacaoId=1 —
@@ -4851,6 +4861,8 @@ async function scraperPestanaVeiculos(browser) {
         if (!Array.isArray(pagina)) { falhas.push(`leilão ${leilao.id} p${pg} (${pagina})`); lotes = null; break; }
         lotes.push(...pagina);
         if (pagina.length < QTD) break;
+        // 13/12: sem pausa entre páginas (os imóveis têm 400 ms) e 5 leilões caíam na captcha da Radware toda rodada.
+        await new Promise(r => setTimeout(r, 400));
       }
       if (!Array.isArray(lotes)) continue;
       for (const lote of lotes) {
@@ -4863,7 +4875,7 @@ async function scraperPestanaVeiculos(browser) {
         if (!row || motivo) { motivos.set(motivo, (motivos.get(motivo) || 0) + 1); continue; }
         veiculos.push(row);
       }
-      await new Promise(r => setTimeout(r, 120));
+      await new Promise(r => setTimeout(r, 400));
     }
     if (falhas.length) veiculos.coletaParcial = `PESTANA veículos: ${falhas.length} leilão(ões) não lidos`;
   } finally { await page.close().catch(() => {}); }

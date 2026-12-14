@@ -99,6 +99,12 @@ const FONTES_REMOVIDAS = new Set(['GABRIELLEILOEIRO', 'MONIZDEARAGAO']);
 // parada" fantasma). A regressão de VOLUME (scraper rodou mas coletou pouco) é pega à parte
 // pela linha de base (Seção C), independente do frescor — este teto cobre só "não rodou".
 const MAX_IDADE_H = 108;
+// Fontes de cadência SEMANAL (scraper-firecrawl-semanal.yml, segunda 09:41 UTC — 13/12): com o teto de 108 h elas
+// viravam "coleta parada" de sexta a domingo em TODA semana, sem nada parado. 180 h = 7 dias + atraso do Actions;
+// uma segunda pulada ainda alerta na terça à noite.
+const FONTES_SEMANAIS = new Set(['EMILIOMATOS', 'FERNANDOLEILOEIRO', 'FERNANDOLEILOEIRO_VEICULOS', 'JONASLEILOEIRO',
+  'LUCASLEILOEIRO', 'LUCASLEILOEIRO_VEICULOS']);
+const MAX_IDADE_SEMANAL_H = 180;
 
 // LINHA DE BASE por leiloeiro (ver docs/BASELINE_CAPTURA_LEILOEIROS.md — mantenha os dois
 // em sincronia). `min` = piso de acervo ativo (abaixo disso o scrape encolheu). `campos` =
@@ -322,7 +328,7 @@ async function handler(req) {
   for (const [fonte, u] of Object.entries(ultima)) {
     if (FONTES_INTERNAS.includes(fonte) || FONTES_REMOVIDAS.has(fonte)) continue;
     const idadeH = (agoraMs - new Date(u.executado_em).getTime()) / 3600000;
-    if (idadeH > MAX_IDADE_H) {
+    if (idadeH > (FONTES_SEMANAIS.has(fonte) ? MAX_IDADE_SEMANAL_H : MAX_IDADE_H)) {
       problemas.push({ fonte, tipo: 'coleta parada', detalhe: `última coleta há ${idadeH.toFixed(0)}h (${u.total} imóveis)` });
     } else if (u.status === 'sem_cota' || u.status === 'parcial_cota') {
       // COTA ESGOTADA NÃO É FONTE QUEBRADA (16/08). A coleta nem foi tentada — o teto
