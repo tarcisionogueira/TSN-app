@@ -120,6 +120,31 @@ export function parseDetalhe(html, url, ctx) {
     || cuDe(/Comarca\s*:\s*([A-ZÀ-Úa-zà-ú][A-Za-zÀ-ú' ]{2,40}?)\s*\/\s*([A-Z]{2})\b/)
     || cidadeUFBare(txt);
 
+  const { descricao: desc, numero_matricula: mat, comissao_pct: comissaoPct, link_edital: linkEdital, link_matricula: linkMatricula, anexos } = documentosDoHtml(html, url);
+
+  return {
+    titulo: titulo ? titleCase(titulo.toLowerCase()).replace(/\/([a-z]{2})\b/i, (_, uf) => `/${uf.toUpperCase()}`) : null,
+    cidade, estado,
+    valor_avaliacao: avaliacao, valor_minimo: minimo,
+    // O rodapé diz "leilões judiciais e extrajudiciais" em toda página — o sinal é o PROCESSO/VARA.
+    modalidade: /N[úu]mero do Processo|\bVara\s*:/i.test(txt) ? 'judicial' : 'extrajudicial',
+    area_m2: 0,
+    descricao: desc,
+    data_leilao: corrente.fim || null,
+    data_leilao_2: ultima.fim && ultima.fim !== corrente.fim ? ultima.fim : null,
+    numero_matricula: mat,
+    link_foto: fotoDeHtml(html, url),
+    comissao_pct: comissaoPct,
+    anexos, link_edital: linkEdital, link_matricula: linkMatricula,
+    encerrado: !abertas.length && pracas.length > 0,
+  };
+}
+
+// DOCUMENTOS E TEXTO DA PÁGINA DO LOTE (14/12) — a parte que vem do SERVIDOR (não depende do JS): seção "Informações",
+// matrícula, comissão e os links da seção Documentos. Separada de parseDetalhe para a coleta pela API de busca
+// (lib/mgl-api.mjs), que tira valores e praças do JSON e só precisa disto da página.
+export function documentosDoHtml(html, url) {
+  const txt = textoDe(html);
   const desc = (txt.match(/Informa[çc][õo]es\s+(.{40,2500}?)\s+[ÔO]nus\b/i) || [])[1] || null;
   const mat = ((desc || txt).match(/matr[íi]cula\s*(?:n[º°.o]*\s*)?:?\s*([\d.]{3,})/i) || [])[1] || null;
   const docs = anexosDeHtml(html, url);
@@ -134,26 +159,14 @@ export function parseDetalhe(html, url, ctx) {
   const linkEdital = linkPorRotulo(/edital/i);
   const linkMatricula = linkPorRotulo(/matr[íi]cula/i);
   const comissao = (txt.match(/Comiss[ãa]o do Leiloeiro:\s*([\d.,]+)\s*%/i) || [])[1];
-
   return {
-    titulo: titulo ? titleCase(titulo.toLowerCase()).replace(/\/([a-z]{2})\b/i, (_, uf) => `/${uf.toUpperCase()}`) : null,
-    cidade, estado,
-    valor_avaliacao: avaliacao, valor_minimo: minimo,
-    // O rodapé diz "leilões judiciais e extrajudiciais" em toda página — o sinal é o PROCESSO/VARA.
-    modalidade: /N[úu]mero do Processo|\bVara\s*:/i.test(txt) ? 'judicial' : 'extrajudicial',
-    area_m2: 0,
     descricao: desc ? desc.slice(0, 4000) : null,
-    data_leilao: corrente.fim || null,
-    data_leilao_2: ultima.fim && ultima.fim !== corrente.fim ? ultima.fim : null,
     numero_matricula: mat,
-    link_foto: fotoDeHtml(html, url),
     comissao_pct: comissao ? Number(comissao.replace(',', '.')) : null,
-    ...docs,
     anexos: (docs.anexos || []).map((a) => (a.url === linkEdital ? { ...a, tipo: 'edital', nome: 'Edital' }
       : a.url === linkMatricula ? { ...a, tipo: 'matricula', nome: 'Matrícula' } : a)),
     link_edital: linkEdital || docs.link_edital || null,
     link_matricula: linkMatricula || docs.link_matricula || null,
-    encerrado: !abertas.length && pracas.length > 0,
   };
 }
 

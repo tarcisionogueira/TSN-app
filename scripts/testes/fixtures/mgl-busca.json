@@ -1,0 +1,185 @@
+{
+ "CountTotal": 4,
+ "Lotes": [
+  {
+   "ID_Leiloes_Lote": 231056,
+   "URLlote": "lote/secretaria-de-gestao-e-governo-digital-do-estado-sao-paulo/231056/",
+   "Lote": "CHAVANTES/SP - Imóvel rural com área 36.300m² localizado na Fazenda Santo Antonio Irapé",
+   "LabelModalidade": "Extrajudicial",
+   "NumeroProcesso": "",
+   "Vara": "",
+   "IconeCategoria": "svg-imoveis",
+   "Categoria": "Órgãos Públicos/Entidades",
+   "Comitente": "Secretaria de Gestão e Governo Digital do Estado de São Paulo",
+   "Comissao": 5,
+   "Lote_CEP": "18980-899",
+   "Lote_Endereco": "Área Rural",
+   "Lote_Numero": "",
+   "Lote_Complemento": "",
+   "Lote_Bairro": "Área Rural de Irapé (Chavantes)",
+   "Cidade": "Chavantes",
+   "UF": "SP",
+   "ValorAvaliacao": 500000,
+   "ValorInicialPrimeiraPraca": 500000,
+   "ValorInicialSegundaPraca": 0,
+   "IsEncerrado": false,
+   "Fotos": [
+    {
+     "ID_Leiloes_Foto": 0,
+     "LabelFoto": null,
+     "Foto": "a036f8b6-3fff-4d4c-94a2-c390566a2635.jpg"
+    }
+   ],
+   "GetLoteRealTime": [
+    {
+     "StatusLote": "Aguardando o Inicio",
+     "ValorAvaliacao": 500000,
+     "DataHoraAberturaPrimeiraPraca": "1900-01-01T00:00:00",
+     "DataHoraEncerramentoPrimeiraPraca": "2026-12-16T13:00:00",
+     "ValorMinimoLancePrimeiraPraca": 500000,
+     "DataHoraAberturaSegundaPraca": "1900-01-01T00:00:00",
+     "DataHoraEncerramentoSegundaPraca": "1900-01-01T00:00:00",
+     "ValorMinimoLanceSegundaPraca": 0,
+     "DataHoraAberturaTerceiraPraca": "1900-01-01T00:00:00",
+     "DataHoraEncerramentoTerceiraPraca": "1900-01-01T00:00:00",
+     "ValorMinimoLanceTerceiraPraca": 0
+    }
+   ]
+  },
+  {
+   "ID_Leiloes_Lote": 231343,
+   "URLlote": "lote/imoveis-mg-imovel-rural-em-araguari-mg/231343/",
+   "Lote": "ARAGUARI/MG - [Fração ideal de 1/20] de imóvel rural com 128,26 hectares, casa, curral e barracão",
+   "LabelModalidade": "Judicial",
+   "NumeroProcesso": "",
+   "Vara": "",
+   "IconeCategoria": "svg-residenciais",
+   "Categoria": "IMÓVEIS",
+   "Comitente": "LEILÕES JUDICIAIS",
+   "Comissao": 5,
+   "Lote_CEP": "",
+   "Lote_Endereco": "Fazenda Quilombo ",
+   "Lote_Numero": "0",
+   "Lote_Complemento": "Margens do Retiro Velho, com acesso pela continuação da estrada da empresa VLI",
+   "Lote_Bairro": "Buracão",
+   "Cidade": "Araguari",
+   "UF": "MG",
+   "ValorAvaliacao": 412126.44,
+   "ValorInicialPrimeiraPraca": 206063.22,
+   "ValorInicialSegundaPraca": 206063.22,
+   "IsEncerrado": false,
+   "Fotos": [
+    {
+     "ID_Leiloes_Foto": 0,
+     "LabelFoto": null,
+     "Foto": "Semfoto.jpg"
+    }
+   ],
+   "GetLoteRealTime": [
+    {
+     "StatusLote": "Aberto",
+     "ValorAvaliacao": 412126.44,
+     "DataHoraAberturaPrimeiraPraca": "2027-02-03T13:00:00",
+     "DataHoraEncerramentoPrimeiraPraca": "1900-01-01T00:00:00",
+     "ValorMinimoLancePrimeiraPraca": 206063.22,
+     "DataHoraAberturaSegundaPraca": "2027-02-17T13:00:00",
+     "DataHoraEncerramentoSegundaPraca": "1900-01-01T00:00:00",
+     "ValorMinimoLanceSegundaPraca": 206063.22,
+     "DataHoraAberturaTerceiraPraca": "1900-01-01T00:00:00",
+     "DataHoraEncerramentoTerceiraPraca": "1900-01-01T00:00:00",
+     "ValorMinimoLanceTerceiraPraca": 0
+    }
+   ]
+  },
+  {
+   "ID_Leiloes_Lote": 228346,
+   "URLlote": "lote/leilao-judicial-de-veiculos/228346/",
+   "Lote": "SÃO LOURENÇO/MG - FIAT Palio Fire Economy - 2011/2012",
+   "LabelModalidade": "Judicial",
+   "NumeroProcesso": "",
+   "Vara": "",
+   "IconeCategoria": "svg-veiculos",
+   "Categoria": "CARROS E MOTOS",
+   "Comitente": "Unificado Judicial",
+   "Comissao": 5,
+   "Lote_CEP": "",
+   "Lote_Endereco": "Rua Eugênio Bacci,",
+   "Lote_Numero": "330,",
+   "Lote_Complemento": "",
+   "Lote_Bairro": "Bela Vista,",
+   "Cidade": "São Lourenço",
+   "UF": "MG",
+   "ValorAvaliacao": 22400,
+   "ValorInicialPrimeiraPraca": 15680,
+   "ValorInicialSegundaPraca": 0,
+   "IsEncerrado": false,
+   "Fotos": [
+    {
+     "ID_Leiloes_Foto": 0,
+     "LabelFoto": null,
+     "Foto": "43269707-a0ed-4b6c-9f51-5c34110d1fa5.jpg"
+    }
+   ],
+   "GetLoteRealTime": [
+    {
+     "StatusLote": "Online",
+     "ValorAvaliacao": 22400,
+     "DataHoraAberturaPrimeiraPraca": "2026-12-16T10:15:00",
+     "DataHoraEncerramentoPrimeiraPraca": "1900-01-01T00:00:00",
+     "ValorMinimoLancePrimeiraPraca": 15680,
+     "DataHoraAberturaSegundaPraca": "1900-01-01T00:00:00",
+     "DataHoraEncerramentoSegundaPraca": "1900-01-01T00:00:00",
+     "ValorMinimoLanceSegundaPraca": 0,
+     "DataHoraAberturaTerceiraPraca": "1900-01-01T00:00:00",
+     "DataHoraEncerramentoTerceiraPraca": "1900-01-01T00:00:00",
+     "ValorMinimoLanceTerceiraPraca": 0
+    }
+   ]
+  },
+  {
+   "ID_Leiloes_Lote": 219178,
+   "URLlote": "lote/comprei-nova-lima-mg-sala-no-edificio-alphaville-center-iii/219178/",
+   "Lote": "NOVA LIMA/MG-Sala comercial no Edifício Alphaville Center III em Lagoa Inglesa",
+   "LabelModalidade": "Judicial",
+   "NumeroProcesso": "",
+   "Vara": "",
+   "IconeCategoria": "svg-comerciais",
+   "Categoria": "IMÓVEIS",
+   "Comitente": "Comprei (PGFN)",
+   "Comissao": 5,
+   "Lote_CEP": "34018-004",
+   "Lote_Endereco": "Avenida Picadilly",
+   "Lote_Numero": "105, SALA 226",
+   "Lote_Complemento": "",
+   "Lote_Bairro": "Alphaville - Lagoa dos Ingleses",
+   "Cidade": "Nova Lima",
+   "UF": "MG",
+   "ValorAvaliacao": 285000,
+   "ValorInicialPrimeiraPraca": 213750,
+   "ValorInicialSegundaPraca": 0,
+   "IsEncerrado": false,
+   "Fotos": [
+    {
+     "ID_Leiloes_Foto": 0,
+     "LabelFoto": null,
+     "Foto": "a062c7f1-1874-4519-b2d9-5401d1bc11d4.jpg"
+    }
+   ],
+   "GetLoteRealTime": [
+    {
+     "StatusLote": "Online",
+     "ValorAvaliacao": 285000,
+     "DataHoraAberturaPrimeiraPraca": "2027-03-03T00:00:00",
+     "DataHoraEncerramentoPrimeiraPraca": "1900-01-01T00:00:00",
+     "ValorMinimoLancePrimeiraPraca": 213750,
+     "DataHoraAberturaSegundaPraca": "1900-01-01T00:00:00",
+     "DataHoraEncerramentoSegundaPraca": "1900-01-01T00:00:00",
+     "ValorMinimoLanceSegundaPraca": 0,
+     "DataHoraAberturaTerceiraPraca": "1900-01-01T00:00:00",
+     "DataHoraEncerramentoTerceiraPraca": "1900-01-01T00:00:00",
+     "ValorMinimoLanceTerceiraPraca": 0
+    }
+   ]
+  }
+ ]
+}

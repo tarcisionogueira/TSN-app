@@ -26,7 +26,7 @@ on:
         required: false
         default: '0'
       mgl_max:
-        description: 'teto de lotes por site MGL nesta execução (vazio = 40) — dry-run barato: 3'
+        description: 'teto de lotes por site MGL nesta execução (vazio = 400) — dry-run rápido: 3'
         required: false
         default: ''
 
@@ -62,33 +62,28 @@ jobs:
           LEJE_DRYRUN: ${{ env.DRYRUN_PADRAO }}
         run: node scripts/scraper-leje.mjs
 
-      - name: MGL (Fernando, Jonas, Lucas, Viva, Jinkings)
+      # 14/12: MGL SEM FIRECRAWL — enumeração e valores pela API de busca do site (lib/mgl-api.mjs), curl sem
+      # User-Agent e, se o runner for barrado, o banco (pg_net). O feed /sitemap.xml dá 204 vazio desde 02/11.
+      - name: MGL (Fernando, Jonas, Lucas)
         if: ${{ !cancelled() && contains(env.FONTES, 'mgl') }}
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
-          FIRECRAWL_MAX_PAGINAS: '60'
           MGL_DRYRUN: ${{ env.DRYRUN_PADRAO }}
           MGL_TENANTS: ${{ github.event.inputs.mgl_tenants }}
-          MGL_MAX_LOTES: ${{ github.event.inputs.mgl_max || '40' }}
+          MGL_MAX_LOTES: ${{ github.event.inputs.mgl_max || '400' }}
         run: node scripts/scraper-mgl.mjs
 
-      # 21/10: VEÍCULOS do MGL (Fernando 351, Lucas ~14 — 0 no acervo). Mesmo parser, conversão em
-      # lib/veiculo-do-lote.mjs. Teto de 55 detalhes/semana (~60 créditos), os novos primeiro.
-      - name: MGL veículos (Fernando, Lucas)
+      # VEÍCULOS do MGL: a mesma busca, filtrada por ícone de veículo (~600 abertos nos três em 14/12). Sem custo:
+      # o detalhe vem da própria busca, nenhuma página de lote é aberta.
+      - name: MGL veículos (Fernando, Jonas, Lucas)
         if: ${{ !cancelled() && contains(env.FONTES, 'mgl') }}
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
-          FIRECRAWL_MAX_PAGINAS: '60'
-          # 22/10 (dono: sem custo novo): veículo é o ÚLTIMO da fila — reserva maior, só gasta o que
-          # sobra do grátis depois dos imóveis. Saldo baixo = pula (sem_cota) e volta quando renovar.
-          FIRECRAWL_RESERVA: '400'
           VEIC_FONTES: mgl
           VEIC_DRYRUN: ${{ env.DRYRUN_PADRAO }}
-          VEIC_MAX_LOTES: '55'
+          VEIC_MAX_LOTES: '800'
         run: node scripts/scraper-veiculos-motor.mjs
 
       # 09/11: DE VOLTA AO AGENDADO (dono). Conferido: 75 ativos, nenhum repetindo outra fonte (título+valor), parados

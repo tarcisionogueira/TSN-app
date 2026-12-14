@@ -37,7 +37,9 @@ const SEM_BD = process.env.VEIC_BD !== '1';
 const PEDIDAS = String(process.env.VEIC_FONTES || '').split(',').map(s => s.trim()).filter(Boolean);
 
 function criarMotor(cfg) {
-  return cfg.fetch === 'dom' ? criarMotorDom(cfg.dom)
+  // Fonte com transporte próprio (`cfg.criarMotor`: MSIS, MGL desde 14/12) — o mesmo contrato do runner de imóveis.
+  return typeof cfg.criarMotor === 'function' ? cfg.criarMotor(cfg)
+    : cfg.fetch === 'dom' ? criarMotorDom(cfg.dom)
     : cfg.fetch === 'firecrawl' ? criarMotorFirecrawl(cfg.firecrawl)
     : cfg.fetch === 'api' ? criarMotorApi(cfg)
     : criarMotorFetch(cfg.chave);
