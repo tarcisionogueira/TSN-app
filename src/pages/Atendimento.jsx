@@ -9,6 +9,7 @@ import { apiCall } from '../utils/apiCall';
 import ConviteParceiro from '../components/ConviteParceiro';
 import EmailHtml from '../components/EmailHtml';
 import { autocorrigir } from '../utils/autocorrigir';
+import RespostasProntas from '../components/RespostasProntas';
 import CaixaEmail from '../components/CaixaEmail';
 import PainelAbordagens from '../components/PainelAbordagens';
 import CampanhasWa from '../components/CampanhasWa';
@@ -986,7 +987,17 @@ export default function Atendimento() {
                   )}
                   {m.conteudo_html
                     ? <EmailHtml html={m.conteudo_html} />
-                    : <TextoComLinks texto={m.autor_tipo === 'ia' ? semMarkdown(m.conteudo) : m.conteudo} />}
+                    : (() => {
+                      // Espelho de modelo da Meta: a 1ª linha ("📋 Modelo "x":") é rótulo interno — o cliente recebe só o corpo.
+                      const mm = /^📋 Modelo "([^"]+)"([^\n]*):\n/.exec(m.conteudo || '');
+                      if (!mm) return <TextoComLinks texto={m.autor_tipo === 'ia' ? semMarkdown(m.conteudo) : m.conteudo} />;
+                      return (<>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', marginBottom: 5 }} title="Só a equipe vê este rótulo; o cliente recebe apenas o texto abaixo">
+                          📋 Modelo da Meta · {mm[1]}{mm[2]} <span style={{ fontWeight: 500 }}>(rótulo interno, o cliente não vê)</span>
+                        </div>
+                        <TextoComLinks texto={m.conteudo.slice(mm[0].length)} />
+                      </>);
+                    })()}
                   {(m.anexos || []).map((a, i) => a.tipo === 'audio_wa'
                     ? <AudioWa key={i} msgId={a.wa_msg_id} conteudo={m.conteudo} />
                     : a.tipo === 'imagem'
@@ -1039,7 +1050,7 @@ export default function Atendimento() {
                   Sua resposta sai pelo WhatsApp e a IA para de responder nesta conversa por 12 h. Para a IA não falar por cima, clique em <strong>Assumir</strong>; ao <strong>Finalizar</strong>, ela volta a atender. Texto livre só até 24 h depois da última mensagem da pessoa; depois disso, use <strong>Modelos</strong>.
                 </details>
               )}
-                {[['links', '🔗 Links de venda'], ...(chamadoAtivo.canal === 'whatsapp' ? [['modelos', '📋 Modelos do WhatsApp']] : [])].map(([k, l]) => {
+                {[['prontas', '💬 Respostas prontas'], ['links', '🔗 Links de venda'], ...(chamadoAtivo.canal === 'whatsapp' ? [['modelos', '📋 Modelos da Meta']] : [])].map(([k, l]) => {
                   const sel = atalho === k;
                   return (
                     <button key={k} type="button" onClick={() => setAtalho(sel ? null : k)}
@@ -1049,6 +1060,10 @@ export default function Atendimento() {
                   );
                 })}
               </div>
+              {atalho === 'prontas' && (
+                <RespostasProntas contatoNome={chamadoAtivo.user_nome}
+                  onInserir={(frase) => { setTexto((t) => (t.trim() ? `${t.replace(/\s+$/, '')}\n${frase}` : frase)); setAtalho(null); }} />
+              )}
               {atalho === 'links' && (
                 <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 10, marginBottom: 8, background: '#fafafa' }}>
                   <LinksVendaAtendimento canal={chamadoAtivo.canal || 'chat'}

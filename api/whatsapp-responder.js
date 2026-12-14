@@ -742,6 +742,11 @@ async function atender(tel, pendentes) {
   // ("me manda o link tal") não transforma a IA em entregadora de link de terceiro — e resto de
   // marcador interno ([[PERFIL… cortado) nunca chega à pessoa.
   const pediuGuia = arremates.length && /\[\[GUIA\]\]/.test(out.resposta);
+  // 14/12 (Cláudio): a IA escreveu o link do grupo por conta própria e a pessoa recebeu "[link removido]" no lugar do
+  // convite. Link de grupo escrito pela IA = intenção de convidar: vira o link VIGENTE, no mesmo lugar do texto.
+  const LUGAR_GRUPO = '⟦GRUPO⟧';
+  const escreveuGrupo = /https?:\/\/chat\.whatsapp\.com\/\S+/i.test(out.resposta || '');
+  if (escreveuGrupo) out.resposta = String(out.resposta).replace(/https?:\/\/chat\.whatsapp\.com\/\S+/gi, LUGAR_GRUPO);
   out.resposta = limparSaidaWa(out.resposta);
   // 13/12 (Orlando, "Certinho, vou aguardar"): a limpeza tirou tudo e o envio vazio voltou "Meta 400: text.body is
   // required" — a pessoa ficou sem resposta. Sem texto útil, vai a frase curta (ou a do marcador).
@@ -752,9 +757,14 @@ async function atender(tel, pendentes) {
   if (lotesCliente.length) out.resposta = `${out.resposta}\n\n${blocoLotes(lotesCliente, { cliente: !!perfil?.id })}`;
   // GRUPO DO LANÇAMENTO (11/12): a IA marcou [[GRUPO]] → o link do lançamento vai colado aqui, depois da limpeza de links
   // (o filtro só deixa passar domínio nosso). Uma vez por pessoa, salvo se ela pedir de novo.
-  const convidaGrupo = Boolean(out.grupo && grupo
-    && (!jaConvidadoPara(conv, grupo) || pendentes.some((m) => /\bgrupo\b/i.test(String(m.texto || '')))));
-  if (convidaGrupo) out.resposta = `${out.resposta}\n\n${grupo.link}`;
+  const convidaGrupo = Boolean(grupo?.link && (escreveuGrupo || (out.grupo
+    && (!jaConvidadoPara(conv, grupo) || pendentes.some((m) => /\bgrupo\b/i.test(String(m.texto || '')))))));
+  if (out.resposta.includes(LUGAR_GRUPO)) {
+    // só o primeiro lugar recebe o link; sem grupo vigente, o lugar some (nada de link velho ou de terceiro)
+    let primeiro = true;
+    out.resposta = out.resposta.split(LUGAR_GRUPO).reduce((a, b) => { const l = convidaGrupo && primeiro ? grupo.link : ''; primeiro = false; return a + l + b; })
+      .replace(/\n{3,}/g, '\n\n').trim();
+  } else if (convidaGrupo) out.resposta = `${out.resposta}\n\n${grupo.link}`;
   // 13/12 (Felipe recebeu "Desculpe a demora!" 3 vezes em 1 h): o aviso sai uma vez; depois a IA só conversa.
   const jaAvisou = retomou && (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&texto=like.${encodeURIComponent('Desculpe a demora!*')}&criado_em=gt.${encodeURIComponent(new Date(Date.now() - 24 * 3600000).toISOString())}&select=id&limit=1`).catch(() => []))?.length;
   if (retomou && !jaAvisou) out.resposta = `${AVISO_RETOMADA}\n\n${out.resposta}`;
