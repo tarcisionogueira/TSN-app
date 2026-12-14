@@ -158,6 +158,12 @@ function sessaoUtil(session) {
     return null;
   }
 }
+// 14/12 (#651): há sessão, mas ela ainda espera o código do 2FA. Quem entra pelo GOOGLE volta do OAuth sem passar
+// pelo handleLogin (o único que pedia o código) e ficava no app como visitante, sem saber por quê. O App leva essa
+// pessoa à tela do código (/login?mfa=1).
+function esperaCodigo(session) {
+  return !!session?.user && !sessaoUtil(session);
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser]             = useState(null);
@@ -168,6 +174,7 @@ export function AuthProvider({ children }) {
   const [nome, setNome]             = useState(''); // nome do usuário (p/ cabeçalho de relatórios)
   const [planoLegado, setPlanoLegado] = useState(false); // assinante antigo (cota 15+15+5)
   const [loading, setLoading]       = useState(true);
+  const [mfaPendente, setMfaPendente] = useState(false);
   // PostHog (13/10): só identifica quando o perfil terminou de carregar — antes disso o papel é o
   // padrão 'explorador' e a sessão da equipe seria gravada. Sem usuário = visitante anônimo.
   useEffect(() => { if (!loading) identificarPostHog(user?.id || null, user ? role : null); }, [loading, user?.id, role]);
@@ -217,7 +224,9 @@ export function AuthProvider({ children }) {
       let uGravado = null;
       try {
         const k = Object.keys(localStorage).find((x) => /^sb-.*-auth-token$/.test(x));
-        uGravado = k ? (JSON.parse(localStorage.getItem(k) || 'null')?.user ?? null) : null;
+        // Pelo MESMO crivo do 2FA (14/12, #651): antes a sessão gravada em aal1 virava usuário do app aqui, e quem
+        // tem 2FA passava sem o código sempre que a rede demorasse 8 s.
+        uGravado = k ? sessaoUtil(JSON.parse(localStorage.getItem(k) || 'null')) : null;
       } catch { /* storage bloqueado: segue como visitante */ }
       const cachedV = uGravado?.id ? loadPerfilCache(uGravado.id) : null;
       if (uGravado && cachedV && !isSessionExpired()) { setUser(uGravado); aplicarPerfil(cachedV); }
@@ -231,6 +240,7 @@ export function AuthProvider({ children }) {
     const liberar = () => { resolvido = true; clearTimeout(vigia); setLoading(false); };
     supabase.auth.getSession().then(({ data }) => {
       const u = sessaoUtil(data.session);
+      setMfaPendente(esperaCodigo(data.session));
       if (u && isSessionExpired() && !ehRecovery) {
         supabase.auth.signOut();
         try { localStorage.removeItem(LAST_ACTIVITY_KEY); localStorage.removeItem(PERFIL_CACHE_KEY); } catch { /* storage bloqueado */ }
@@ -256,6 +266,7 @@ export function AuthProvider({ children }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       const u = sessaoUtil(session);
       setUser(u);
+      setMfaPendente(esperaCodigo(session));
       // Recuperação de senha conta como atividade → não deixa a expiração de 24h derrubar
       // a sessão de recovery recém-criada pelo link do e-mail.
       if (event === 'PASSWORD_RECOVERY') updateActivity();
@@ -285,9 +296,12 @@ export function AuthProvider({ children }) {
         if (u && podeCachear(p)) savePerfilCache(u.id, p);
         // Vincula o cliente ao consultor que o indicou (link de afiliado), inclusive no
         // login Google onde o trigger não recebe o código. Só no sign-in real.
-        if (u && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+        // MFA_CHALLENGE_VERIFIED (14/12, #651): com 2FA, o SIGNED_IN chega com a sessão ainda em aal1 (u = null) e
+        // nada disto rodava — ref, convite de equipe, boas-vindas e o destino pós-Google se perdiam. Vale como SIGNED_IN.
+        const entrou = event === 'SIGNED_IN' || event === 'MFA_CHALLENGE_VERIFIED';
+        if (u && (entrou || event === 'INITIAL_SESSION')) {
           // Log de uso — prova de acesso para proteção contra chargeback
-          if (event === 'SIGNED_IN') {
+          if (entrou) {
             // O try/catch NÃO pega a rejeição do import() dinâmico: em chunk stale
             // pós-deploy o módulo vem undefined e o destructure quebrava (erro-cliente
             // "Cannot destructure property 'logUso' of 'undefined'" na /analise).
@@ -374,7 +388,7 @@ export function AuthProvider({ children }) {
           // Google Ads por este caminho, em nenhuma data. Rota já é idempotente no servidor
           // (`mkt_cadastro_ads_enviado=is.false` no WHERE), então chamar também no
           // INITIAL_SESSION é seguro — só reenviaria à toa quem já foi marcado.
-          if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+          if (entrou || event === 'INITIAL_SESSION') {
             fetch('/api/marketing-confirmar-cadastro', { method: 'POST', headers: { Authorization: `Bearer ${session?.access_token || ''}` } }).catch(() => {});
           }
           // INDICAÇÃO DE CLIENTE — o mesmo tratamento que o convite de EQUIPE ganhou em 05/08
@@ -673,7 +687,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={{
-      user: usuarioVisivel, userReal: user, role: roleVisivel, roleReal: role, nome, ativo, inadimplenteDias, loading, cadastroIncompleto, setCadastroIncompleto, planoLegado,
+      user: usuarioVisivel, userReal: user, mfaPendente, role: roleVisivel, roleReal: role, nome, ativo, inadimplenteDias, loading, cadastroIncompleto, setCadastroIncompleto, planoLegado,
       isAdmin: roleVisivel === 'admin',
       isLoggedIn: !!user,
       impersonate, iniciarSuporte, encerrarSuporte, podeImpersonar,

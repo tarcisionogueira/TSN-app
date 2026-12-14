@@ -534,11 +534,23 @@ function BotaoVoltar() {
   );
 }
 
+// 14/12 (#651): sessão que ainda espera o código do 2FA (ex.: voltou do Google) vai para a tela do código.
+function LevarAoCodigo2fa() {
+  const { mfaPendente } = useAuth();
+  const loc = useLocation();
+  const nav = useNavigate();
+  useEffect(() => {
+    if (mfaPendente && loc.pathname !== '/login') nav('/login?mfa=1', { replace: true });
+  }, [mfaPendente, loc.pathname, nav]);
+  return null;
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <HashRouter>
         <RouteTracker />
+        <LevarAoCodigo2fa />
         <BotaoVoltar />
         <PwaInstall />
         <PlanosProvider>

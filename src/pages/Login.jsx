@@ -191,6 +191,23 @@ export default function Login() {
   // Entrar liberado com um token de OUTRO widget/ação, nunca verificado para o login em si.
   // Troca de modo sempre invalida o token e força o widget (o que estiver montado) a recarregar.
   useEffect(() => { setCaptchaToken(null); setTurnstileTentativa(n => n + 1); }, [modo]);
+  // 14/12 (#651): sessão aberta que ainda espera o código do 2FA (voltou do Google, ou recarregou a página na tela
+  // do código) abre direto a tela do código. Antes só o login por senha pedia o código.
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const { data: aal, error: eAal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (eAal) { console.warn('[login] nível da sessão ilegível:', eAal.message); return; }
+      if (!vivo || aal?.nextLevel !== 'aal2' || aal?.currentLevel === 'aal2') return;
+      const { data: fs, error: eFs } = await supabase.auth.mfa.listFactors();
+      if (eFs) { console.warn('[login] fatores ilegíveis:', eFs.message); return; }
+      const fator = fs?.totp?.[0];
+      if (!vivo || !fator) return;
+      setMfaFactorId(fator.id);
+      setModo('mfa');
+    })();
+    return () => { vivo = false; };
+  }, []);
   // Conta regressiva do cooldown de reenvio (1 tick/s até zerar).
   useEffect(() => {
     if (cooldownReenvio <= 0) return;
@@ -486,7 +503,11 @@ export default function Login() {
     try {
       const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: mfaFactorId, code: mfaCodigoLogin.trim() });
       if (error) throw error;
-      await concluirLoginPosAuth(posLoginPendente);
+      // Voltou do Google (sem posLoginPendente): o destino guardado antes do OAuth é aplicado pelo AuthContext no
+      // MFA_CHALLENGE_VERIFIED; navegar daqui competiria com ele.
+      let destOauth = null;
+      try { destOauth = sessionStorage.getItem('tsn_oauth_redirect'); } catch { /* storage bloqueado */ }
+      if (posLoginPendente || !destOauth) await concluirLoginPosAuth(posLoginPendente);
     } catch (err) {
       registrarEvento('api_erro', { alvo: 'login_mfa_falha', detalhe: motivoErroAuth(err) });
       setErro('Código inválido ou expirado. Confira o app autenticador e tente de novo.');
