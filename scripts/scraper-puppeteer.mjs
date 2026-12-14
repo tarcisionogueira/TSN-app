@@ -4938,10 +4938,16 @@ function biasiParsePagina(page) {
       const id = a.getAttribute('data-id');
       if (!id) return;
       const title = (a.querySelector('.card-title')?.textContent || '').replace(/\s+/g, ' ').trim();
-      const pm = (a.textContent || '').match(/R\$\s*([\d.]+,\d{2})/);
+      // Card de 2 praças (14/12): "1º Leilão" vencido vem dentro de `.expired`; o valor que vale é o da praça que NÃO
+      // venceu. O 1º "R$" do texto era o da praça vencida (Aparecida de Goiânia: 293.295,30 no lugar de 282.111,02).
+      const vigente = [...a.querySelectorAll('.price-line-2-pracas')].find((el) => !el.closest('.expired'));
+      const pm = (vigente?.textContent || a.textContent || '').match(/R\$\s*([\d.]+,\d{2})/);
+      // Capa (14/12): o site trocou o `background:url(...)` por `<img class="card-img-cover" src>` em meados de 11/2026 —
+      // a foto caiu de 100% para 5% do acervo. Lê os dois formatos.
       const cover = a.querySelector('.card-img-cover');
       const bg = cover ? (cover.getAttribute('style') || '') : '';
-      const img = (bg.match(/url\(([^)'"]+)/) || [])[1] || null;
+      const src = cover ? (cover.getAttribute('src') || cover.getAttribute('data-src') || '') : '';
+      const img = (/^https?:\/\//.test(src) ? src : null) || (bg.match(/url\(([^)'"]+)/) || [])[1] || null;
       out.push({ id, title, price: pm ? pm[1] : null, img });
     });
     return out;
