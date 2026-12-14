@@ -13,6 +13,7 @@ import { createClient } from '@supabase/supabase-js';
 import puppeteer from 'puppeteer';
 import { vasculharDocumentos, chaveDocCanonica, ehDocumento } from '../api/_doc-scan.js';
 import { extrairDescricaoDoCorpo, decodificarEntidades, areaFichaCaixa, numeroArea } from '../api/_texto-imovel.js';
+import { lotesDaPagina, loteAberto, cardDoLote } from './lib/suporte-lotes-rsc.mjs';
 // Mesma heurística já validada em texto de matrícula PDF (api/_registro-matricula.js, usada
 // por scripts/enriquecer-cartorio-matricula.mjs): "situado(a) na/no/à <logradouro>". Reaproveitada
 // aqui (20/09) pra preencher `endereco` a partir do TEXTO DA DESCRIÇÃO do lote (nunca da página
@@ -5897,7 +5898,9 @@ const SUPORTE_TENANTS = [
   // 28/10: era `donizetteleiloes.com.br`, que redireciona /buscador para a HOME do .leilao.br (path perdido) — 0 lote
   // desde 29/08. O .leilao.br direto devolve 24 `lote-main` na 1ª página. Mesmo tenantKey (antes do 1º ponto) → mesmos fonte_id.
   { domain: 'donizetteleiloes.leilao.br', leiloeiro: 'Donizette Leilões' },
-  { domain: 'goldenlance.com.br', leiloeiro: 'Golden Lance Leilões' },
+  // 14/12: Golden Lance migrou para o front Next.js "/lotes" (o /buscador redireciona) — lista lida do payload RSC,
+  // sem Puppeteer (ver lib/suporte-lotes-rsc.mjs). Os ids são os mesmos de antes: os veículos gravados continuam.
+  { domain: 'goldenlance.com.br', leiloeiro: 'Golden Lance Leilões', lotesRsc: true },
   { domain: 'lilianportugal.com.br', leiloeiro: 'Lilian Portugal Leilões' },
   { domain: 'pelesleiloes.com.br', leiloeiro: 'Peles Leilões' },
   { domain: 'portoleiloes.com.br', leiloeiro: 'Porto Leilões' },
@@ -6575,8 +6578,11 @@ async function scraperSuporteVeiculosTenant(browser, tenant) {
   // Teto menor que o do bloco de imóveis: é piloto, catálogo de veículo por tenant
   // tende a ser bem menor. `page=`, não `pagina=` — ver scraperSuporteTenant (21/10).
   let bens, parcial;
-  try { ({ bens, parcial } = await paginarBuscadorSuporte(page, tenant, 1, 3 * 60 * 1000)); }
-  finally { await page.close().catch(() => {}); }
+  if (tenant.lotesRsc) { await page.close().catch(() => {}); ({ bens, parcial } = await paginarLotesRscSuporte(tenant)); }
+  else {
+    try { ({ bens, parcial } = await paginarBuscadorSuporte(page, tenant, 1, 3 * 60 * 1000)); }
+    finally { await page.close().catch(() => {}); }
+  }
 
   // VISITA À PÁGINA DO LOTE PARA PEGAR A MODALIDADE (11/09, pedido do dono) — mesmo padrão
   // e mesmo teto (env própria) já usado pra data de praça em `scraperSuporteTenant`
@@ -6630,6 +6636,43 @@ async function scraperSuporteVeiculosTenant(browser, tenant) {
   if (veiculos.length) console.log(`    [${tenant.domain}] ${tenant.leiloeiro}: ${veiculos.length} veículos (${bens.size} lotes)${parcial ? ` · PARCIAL: ${parcial}` : ''}`);
   if (parcial) veiculos.parcial = parcial;
   return veiculos;
+}
+
+// Front "/lotes" com a lista no RSC (14/12, Golden Lance). Fetch simples; só lote ABERTO. Lista menor que o `total` que o
+// próprio site declara = parcial (a varredura não desliga quem não foi lido). Página que não abre no meio também.
+async function paginarLotesRscSuporte(tenant) {
+  const bens = new Map();
+  let parcial = null, total = null, paginas = 1, lidos = 0;
+  for (let p = 1; p <= Math.min(paginas, 40); p++) {
+    const url = `https://www.${tenant.domain}/lotes?categoria=${encodeURIComponent('Veículos')}&page=${p}`;
+    let html = null;
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'pt-BR,pt;q=0.9' }, signal: AbortSignal.timeout(30000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      html = await r.text();
+    } catch (e) {
+      if (p === 1) throw new Error(`lista /lotes não abriu: ${String(e?.message || e).slice(0, 80)}`, { cause: e });
+      parcial = `página ${p} de ${paginas} não abriu (${String(e?.message || e).slice(0, 60)})`;
+      break;
+    }
+    const pg = lotesDaPagina(html);
+    if (!pg) {
+      if (p === 1) throw new Error('lista /lotes sem o payload de lotes — o front mudou de novo');
+      parcial = `página ${p} sem o payload de lotes`;
+      break;
+    }
+    if (p === 1) { total = pg.total; paginas = pg.pages || 1; }
+    lidos += pg.lots.length;
+    for (const l of pg.lots) {
+      if (!loteAberto(l)) continue;
+      const c = cardDoLote(l);
+      if (c && !bens.has(c.id)) bens.set(c.id, c);
+    }
+    await new Promise(r => setTimeout(r, 400));
+  }
+  if (!parcial && total != null && lidos < total) parcial = `leu ${lidos} de ${total} lotes que o site declara`;
+  console.log(`    [${tenant.domain}] /lotes: ${lidos} lido(s) de ${total ?? '?'} · ${bens.size} aberto(s)`);
+  return { bens, parcial };
 }
 
 async function scraperSuporteVeiculosTodos(browser) {
