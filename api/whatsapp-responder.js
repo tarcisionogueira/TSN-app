@@ -36,7 +36,8 @@ import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
-import { comandoCoprodutor } from './_lancamento.js';
+import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
+import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados } from './_wa-acervo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
@@ -1171,6 +1172,11 @@ export default async function handler(req, res) {
   }
   try { Object.assign(resultado, await retornarOfertas(soTeste, t0)); }
   catch (e) { console.error('[wa-resp] retornos:', e?.message || e); resultado.retorno_erro = String(e?.message || e).slice(0, 160); }
+  // 14/12 (dono): lembrete da palestra só dentro da janela de 24 h (texto livre, sem custo). Antes da despedida.
+  try {
+    const ev = await lancamentoAtual();
+    Object.assign(resultado, await lembrarPalestraWa({ sb, ev, soTeste, enviar: (tel, t) => enviarERegistrar(tel, t, 'oficial') }));
+  } catch (e) { console.error('[wa-resp] lembrete da palestra:', e?.message || e); resultado.lembrete_erro = String(e?.message || e).slice(0, 160); }
   try { Object.assign(resultado, await despedirInativos(soTeste, t0)); }
   catch (e) { console.error('[wa-resp] despedidas:', e?.message || e); resultado.despedida_erro = String(e?.message || e).slice(0, 160); }
   console.log('[wa-resp]', JSON.stringify(resultado));

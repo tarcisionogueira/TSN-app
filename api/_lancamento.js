@@ -74,7 +74,7 @@ export function formatarLancamento(l) {
   const h = parte({ hour: '2-digit', minute: '2-digit', hour12: false }).replace(/^24/, '00');
   const hora = h.endsWith(':00') ? `${Number(h.slice(0, 2))}h` : h.replace(':', 'h');
   return {
-    data: l.data, titulo: l.titulo, link: l.link || null, grupo: l.grupo || null, campanha: campanhaDoLancamento(l),
+    data: l.data, titulo: l.titulo, link: l.link || null, grupo: l.grupo || null, sala: l.sala || null, campanha: campanhaDoLancamento(l),
     diaSemana, dia, diaMes, hora,
     curto: `${diaSemana}, ${dia}, às ${hora}`,                // terça-feira, 15/12, às 20h
     extenso: `${diaSemana}, ${diaMes}, às ${hora}`,          // terça-feira, 15 de dezembro, às 20h
