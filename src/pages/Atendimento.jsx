@@ -213,7 +213,8 @@ export default function Atendimento() {
   const [filtro, setFiltro] = useState('pendentes');
   const [segFiltro, setSegFiltro] = useState('todos');
   const [tempFiltro, setTempFiltro] = useState('todas');
-  const [atendFiltro, setAtendFiltro] = useState('todos'); // dono: filtrar a fila por quem está com a conversa
+  const [atendFiltro, setAtendFiltro] = useState('todos');
+  const [soEsperando, setSoEsperando] = useState(false); // 14/12: só quem escreveu por último e espera resposta // dono: filtrar a fila por quem está com a conversa
   const [chamadoAtivo, setChamadoAtivo] = useState(null);
   // Celular (24/09): uma coluna só — ou a fila, ou a conversa. Lado a lado, a conversa
   // ficava cortada para fora da tela e o seletor de modo esticava com a altura da grade.
@@ -515,7 +516,11 @@ export default function Atendimento() {
   const cont = s => chamadosNoEscopo.filter(c => c.status === s).length;
   const contSeg = seg => chamadosNoEscopo.filter(c => segOf(c) === seg).length;
   const buscaLower = busca.toLowerCase();
+  // A pessoa falou por último e o chamado não está encerrado = alguém precisa responder (14/12, dono).
+  const esperaResposta = (c) => ['cliente', 'advogado'].includes(c.ult_autor) && c.status !== 'finalizado';
+  const nEsperando = chamadosNoEscopo.filter(esperaResposta).length;
   const chamadosFiltrados = chamados.filter(c => {
+    if (soEsperando && !esperaResposta(c)) return false;
     // Modo comercial: fila = SÓ chamados dos leads dele (a RLS também entrega os
     // chamados em que ele é o CLIENTE — esses ficam no /meus-chamados, não aqui).
     if (ehComercial) { if (!c.lead_id || !(meusLeadIds?.has(c.lead_id))) return false; }
@@ -667,6 +672,16 @@ export default function Atendimento() {
             )}
           </div>
 
+          {/* Quantos esperam resposta (14/12, dono) — clicar mostra só esses. */}
+          <button type="button" onClick={() => setSoEsperando((v) => !v)} aria-pressed={soEsperando}
+            title={soEsperando ? 'Mostrar a fila inteira' : 'Mostrar só quem está esperando resposta'}
+            style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '9px 14px', border: 'none', borderBottom: '1px solid #f1f5f9', cursor: 'pointer', textAlign: 'left',
+              background: soEsperando ? '#dcfce7' : nEsperando ? '#f0fdf4' : 'white', color: nEsperando ? '#065f46' : '#64748b', fontSize: 13, fontWeight: 800 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 5, background: nEsperando ? '#22c55e' : '#cbd5e1', flexShrink: 0 }} />
+            <span style={{ flex: 1 }}>{nEsperando === 0 ? 'Ninguém esperando resposta' : `${nEsperando} ${nEsperando === 1 ? 'pessoa esperando' : 'pessoas esperando'} resposta`}</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: '#0D63DB' }}>{soEsperando ? 'ver todas' : nEsperando ? 'ver só elas' : ''}</span>
+          </button>
+
           {/* Resumo por status */}
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)', borderBottom: '1px solid #f1f5f9' }}>
             {[['aberto', 'Abertos', '#10b981'], ['em_atendimento', 'Em at.', '#0D63DB'], ['finalizado', 'Final.', '#94a3b8']].map(([s, l, c]) => (
@@ -773,7 +788,7 @@ export default function Atendimento() {
               const s = STATUS_CFG[c.status] || STATUS_CFG.aberto;
               const ativo = chamadoAtivo?.id === c.id;
               // A pessoa falou por último e o chamado não está encerrado = alguém precisa responder.
-              const esperando = ['cliente', 'advogado'].includes(c.ult_autor) && c.status !== 'finalizado';
+              const esperando = esperaResposta(c);
               return (
                 <button key={c.id} onClick={() => abrirChamado(c)}
                   style={{ width: '100%', padding: '11px 14px', border: 'none', background: ativo ? '#eff6ff' : 'none', textAlign: 'left', cursor: 'pointer', borderBottom: '1px solid #f8fafc', borderLeft: ativo ? '3px solid #0D63DB' : '3px solid transparent', transition: 'background 0.1s' }}
