@@ -44,4 +44,18 @@ const apto = montarRowAstavero({ ...item, praca: 2, valor: 112500 }, {
 assert.equal(apto.data_leilao, '2026-10-08T18:30:00.000Z');
 assert.equal(apto.valor_minimo, 112500);
 assert.ok(apto.area_m2 > 50 && apto.area_m2 < 70, `área de apartamento plausível, veio ${apto.area_m2}`);
+// 14/12 (dono, Feira de Santana): lote da CAIXA na Baldissera — `vara` traz o COMITENTE ("CEF - Caixa Econômica
+// Federal"), sem processo. JSON real (6aff025da5ccde17c1884698). Edital: Lei 9.514 → EXTRAJUDICIAL, nunca judicial.
+const caixa = montarRowAstavero(
+  { id: '6aff025da5ccde17c1884698', leilao: '6aff01d4a5ccde17c1883f30', praca: 1, vara: 'CEF - Caixa Econômica Federal', local: 'Feira de Santana - BA' },
+  { leilao: {}, lote: { v: { avaliacao: 180000, primeira: 180000, segunda: 131964.3 },
+    p: { processo: '', vara: 'CEF - Caixa Econômica Federal', tipo: '', falencia: false },
+    d: { uf: 'BA', cidade: 'Feira de Santana', bairro: 'NOVA ESPERANCA' }, nome: 'COND RES HORIZONTAL VILLAGIO FLOR DO SERTAO - Casa',
+    detalhada: 'COND RES HORIZONTAL VILLAGIO FLOR DO SERTAO - Casa, 122,54 m2 de área total, 44,05 m2 de área privativa. Matrícula: 66128 Ofício: 2. Número do bem: 8787708752598' } },
+  TENANTS.find((t) => t.fonte === 'BALDISSERALEILOEIROS'));
+assert.equal(caixa.modalidade, 'extrajudicial', 'comitente na "vara" não é juízo');
+// E vara de juízo SEM número de processo continua judicial.
+const soVara = montarRowAstavero({ ...item, vara: '2ª Vara Cível de Joinville' },
+  { ...det, lote: { ...det.lote, p: { processo: '', vara: '2ª Vara Cível de Joinville' } } }, tenant);
+assert.equal(soVara.modalidade, 'judicial');
 console.log('astavero-json: todos os casos passaram');

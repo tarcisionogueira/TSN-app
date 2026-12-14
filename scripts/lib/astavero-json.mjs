@@ -134,9 +134,18 @@ export function montarRowAstavero(item, det, tenant) {
     // Foto do lote também vem em `anexos` (.jpg) — documento é só o que não é imagem.
     .filter((a) => a && !a.private && /^https?:\/\//.test(a.url || '') && !/\.(jpe?g|png|webp|gif)(\?|$)/i.test(a.url))
     .map((a) => { const tipo = tipoAnexoAstavero(a, item.id); return { tipo, nome: NOME_ANEXO[tipo], url: a.url }; });
-  // Com processo/vara é JUDICIAL — "Execução de Título Extrajudicial" é uma ação na Justiça; a palavra
+  // Com PROCESSO é JUDICIAL — "Execução de Título Extrajudicial" é uma ação na Justiça; a palavra
   // "extrajudicial" no tipo da ação não muda a natureza do leilão (o teste com o lote real pegou isso).
-  const judicial = !!(p.processo || p.vara || item.vara) || !/aliena[cç][aã]o\s+fiduci|extrajudicial/i.test(descricao.slice(0, 2000));
+  // 14/12 (dono, Feira de Santana): o campo `vara` do Astavero é "vara OU COMITENTE" (o filtro do site chama
+  // `varacomitente`). Nos 1.166 lotes da Caixa na Baldissera ele vem "CEF - Caixa Econômica Federal", sem processo,
+  // e tudo saía JUDICIAL/hipotecado — quando o edital é da Lei 9.514 (alienação fiduciária, extrajudicial).
+  // Só conta como judicial a vara que é de JUÍZO; comitente (banco, empresa) é venda extrajudicial.
+  const vara = String(p.vara || item.vara || '');
+  const varaDeJuizo = /\b(vara|ju[ií]z|ju[ií]zo|tribunal|justi[cç]a|comarca|f[oó]rum|trt|trf|tj[a-z]{2})\b/i.test(vara);
+  const doComitente = !!vara && !varaDeJuizo;
+  const bemCaixa = /n[úu]mero do bem:?\s*\d{8,13}/i.test(descricao);
+  const judicial = !!p.processo || varaDeJuizo
+    || (!doComitente && !bemCaixa && !/aliena[cç][aã]o\s+fiduci|extrajudicial/i.test(descricao.slice(0, 2000)));
   const row = {
     fonte: tenant.fonte, fonte_id: `${tenant.fonte.toLowerCase()}_${item.id}`,
     titulo: titulo || `Imóvel ${tenant.leiloeiro} ${item.lote || item.id}`,
@@ -254,7 +263,7 @@ export function montarRowVeiculoAstavero(item, det, tenant, { marcaModeloAno, ti
     link_lote: item.url || `${tenant.base}/pregao/${item.leilao}/${item.id}`,
     fotos: fotos.length ? fotos : null,
     data_leilao: item.praca === 2 ? (datas.d2 || lote.datas?.leilao || item.data || null) : (datas.d1 || lote.datas?.leilao || item.data || null),
-    modalidade: lote.p?.processo || item.vara ? 'judicial' : 'extrajudicial', forma_pagamento: 'a_vista',
+    modalidade: lote.p?.processo || /\b(vara|ju[ií]z|ju[ií]zo|tribunal|justi[cç]a|comarca|f[oó]rum|trt|trf|tj[a-z]{2})\b/i.test(String(lote.p?.vara || item.vara || '')) ? 'judicial' : 'extrajudicial', forma_pagamento: 'a_vista',
     is_sucata: sucata, anexos: anexos.length ? anexos : null,
     // `raw.lot_location_address` é onde a tela do veículo lê o endereço do pátio (src/utils/patioVeiculo.js).
     raw: { plataforma: 'astavero', processo: lote.p?.processo || null, vara: lote.p?.vara || item.vara || null, praca: item.praca ?? null,
