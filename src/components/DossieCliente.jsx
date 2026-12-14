@@ -152,6 +152,34 @@ export default function DossieCliente({ chamadoId, onClose }) {
                 )}
               </section>
 
+              {/* 14/12 (dono): inscrito no lançamento — sim/não + data do lançamento. Vem de dossie_do_chamado
+                  (inscrição pela página OU vaga guardada pelo WhatsApp com o grupo deste lançamento). */}
+              {d.lancamento && (
+                <section style={estiloCartao}>
+                  <div style={estiloTituloCartao}>Inscrito no lançamento</div>
+                  {d.lancamento.erro ? (
+                    <div style={{ fontSize: 14, color: '#b91c1c' }}>Não consegui verificar ({d.lancamento.erro}).</div>
+                  ) : (
+                    <>
+                      <Linha primeira rotulo="Data do lançamento">
+                        {new Date(d.lancamento.data).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        {d.lancamento.titulo && <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>{d.lancamento.titulo}</div>}
+                      </Linha>
+                      <Linha rotulo="Inscrito">
+                        <span style={chip(d.lancamento.inscrito ? '#dcfce7' : '#fee2e2', d.lancamento.inscrito ? '#047857' : '#b91c1c')}>
+                          {d.lancamento.inscrito ? 'Sim' : 'Não'}
+                        </span>
+                        {d.lancamento.inscrito && (
+                          <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 4 }}>
+                            {[d.lancamento.inscrito_em && `em ${dataHora(d.lancamento.inscrito_em)}`, d.lancamento.via && `pela ${d.lancamento.via}`.replace('pela WhatsApp', 'pelo WhatsApp')].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                      </Linha>
+                    </>
+                  )}
+                </section>
+              )}
+
               {d.falta?.length > 0 && (
                 <section style={{ ...estiloCartao, background: '#fff7ed', borderColor: '#fed7aa' }}>
                   <div style={{ ...estiloTituloCartao, color: '#c2410c' }}>Falta saber — pergunte na abordagem</div>
