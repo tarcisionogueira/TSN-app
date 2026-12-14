@@ -296,6 +296,88 @@ export async function entregarGuiaNaConversa(tel, userId, { enviarTexto }) {
 }
 
 /**
+ * PEDIDO DE ARQUIVOS PELO WHATSAPP (14/12, dono): "tenho que ter acesso tanto a carregar como solicitar arquivos".
+ * Só os arquivos DA PRÓPRIA conta (a do telefone que escreveu): anexo marcado `arrematado`, de imóvel que ESTA conta
+ * arrematou e criado em nome dela (`criado_por`). Dupla trava de propósito: imóvel é compartilhado entre contas (edital e
+ * matrícula públicos ficam no mesmo imovel_id) e o dono pediu "uma pessoa não pode ter acesso ao diretório da outra" —
+ * sem exceção nem para ele pelo WhatsApp (a conta de outra pessoa ele vê pelo app, onde há login).
+ * Verbo de ENVIO obrigatório ("manda/envia/me passa… a matrícula"): "quais documentos preciso?" é pergunta, vai para a IA.
+ */
+export const RE_PEDIU_DOCS = /(?:^|[^a-zà-ú])(manda|mande|envia|envie|enviar|mandar|me passa|me passe|reenvia|reenvie|baixar|receber)(?![a-zà-ú]).{0,40}\b(documentos?|arquivos?|comprovantes?|matr[ií]cula|edital|carta de arremata[cç][aã]o|auto de arremata[cç][aã]o|escritura|itbi|itiv|certid[aãoõ]es?|protocolo|recibos?)\b/i;
+const RE_DE_OUTRA_PESSOA = /\b(dele|dela|do cliente|da cliente|de outra pessoa|do marcos|de outro)\b/i;
+const FILTROS_DOC = [
+  [/matr[ií]cula/i, (a) => /matricula/i.test(a.tipo) || /matr[ií]cula/i.test(a.nome)],
+  [/edital/i, (a) => /edital/i.test(a.tipo) || /edital/i.test(a.nome)],
+  [/carta de arremata/i, (a) => a.tipo === 'carta_arrematacao'],
+  [/auto de arremata/i, (a) => a.tipo === 'auto_arrematacao'],
+  [/escritura/i, (a) => a.tipo === 'escritura'],
+  [/itbi|itiv/i, (a) => a.tipo === 'itbi' || /itbi|itiv/i.test(a.nome)],
+  [/comprovante|recibo/i, (a) => /comprovante/i.test(a.tipo) || /comprovante|recibo/i.test(a.nome)],
+  [/certid/i, (a) => /certid/i.test(a.nome)],
+  [/protocolo/i, (a) => /protocolo/i.test(a.nome)],
+];
+const MAX_DOCS_CONVERSA = 8;
+
+/** Os arquivos da PRÓPRIA conta, dos arremates dela (mais recentes primeiro). */
+export async function arquivosDaConta(userId) {
+  if (!UUID.test(String(userId || ''))) return { arrs: [], anexos: [] };
+  const arrs = await ler(`arrematados?user_id=eq.${userId}&imovel_id=not.is.null&select=id,imovel_id,titulo,cidade,estado,imovel&order=created_at.desc`);
+  const imvs = [...new Set(arrs.map((a) => String(a.imovel_id)).filter((x) => UUID.test(x)))];
+  if (!imvs.length) return { arrs, anexos: [] };
+  const anexos = await ler(`imovel_anexos?imovel_id=in.(${imvs.join(',')})&arrematado=eq.true&criado_por=eq.${userId}&storage_path=not.is.null`
+    + '&select=id,imovel_id,tipo,nome,storage_path,criado_em&order=criado_em.desc&limit=200');
+  return { arrs, anexos };
+}
+
+/**
+ * Entrega na conversa os arquivos que a pessoa pediu (os DELA). Devolve { textos } ou null quando ela não tem arremate
+ * com arquivo (aí a IA responde). Os arquivos saem como DOCUMENTO do WhatsApp: a Meta baixa pelo link curto (15 min) no
+ * envio e o arquivo fica na conversa — nenhum link de longa duração para o diretório circula.
+ */
+export async function entregarDocumentosNaConversa(tel, userId, textoPedido, { enviarTexto }) {
+  if (RE_DE_OUTRA_PESSOA.test(String(textoPedido || ''))) {
+    const t = 'Por segurança, por aqui eu só envio e recebo os arquivos da SUA conta (a deste número). Documento de outra pessoa ela mesma pede pelo WhatsApp dela, ou a equipe acessa pelo app.';
+    const id = await enviarTexto(t);
+    if (id) await registrarEnviada(tel, id, t, 'text');
+    return { textos: [t] };
+  }
+  const { arrs, anexos } = await arquivosDaConta(userId);
+  if (!arrs.length) return null;
+  const filtros = FILTROS_DOC.filter(([re]) => re.test(textoPedido)).map(([, f]) => f);
+  const escolhidos = (filtros.length ? anexos.filter((a) => filtros.some((f) => f(a))) : anexos);
+  if (!escolhidos.length) {
+    const t = anexos.length
+      ? 'Não achei esse arquivo nos documentos do seu arremate. Me diga qual você procura (matrícula, edital, comprovante, carta de arrematação…) ou peça "manda meus documentos" que eu envio os mais recentes.'
+      : 'Ainda não há arquivos guardados no seu arremate. Se quiser guardar algum, é só mandar aqui mesmo que eu anexo.';
+    const id = await enviarTexto(t);
+    if (id) await registrarEnviada(tel, id, t, 'text');
+    return { textos: [t] };
+  }
+  const enviar = escolhidos.slice(0, MAX_DOCS_CONVERSA);
+  const titulo = (a) => imovelCurto(arrs.find((x) => String(x.imovel_id) === String(a.imovel_id)) || {});
+  let ok = 0;
+  for (const a of enviar) {
+    const link = await assinarDocumento(a.storage_path, 900);
+    if (!link) { console.warn(`[wa-parcelas] anexo ${a.id} sem link assinado (pulado)`); continue; }
+    const legenda = `${String(a.nome || a.tipo).slice(0, 80)} · ${titulo(a)}`;
+    const env = await graph(`${String(process.env.WA_PHONE_NUMBER_ID).trim()}/messages`, {
+      messaging_product: 'whatsapp', to: tel, type: 'document',
+      document: { link, filename: String(a.nome || `${a.tipo}.pdf`).replace(/[^\w.\- ]+/g, '_').slice(0, 120), caption: legenda },
+    });
+    const wamid = env?.messages?.[0]?.id;
+    if (wamid) { ok++; await registrarEnviada(tel, wamid, `[documento: ${legenda}]`, 'document'); }
+  }
+  if (!ok) throw new Error('nenhum arquivo saiu (link ou envio recusado)');
+  const resto = escolhidos.length - ok;
+  const t = [`Enviei ${ok === 1 ? '1 arquivo' : `${ok} arquivos`} do seu arremate.`,
+    resto > 0 ? `Tem mais ${resto} no app, na página do seu arremate. Se quiser um específico, me diga qual.` : '',
+    'Para guardar um documento novo, é só mandar aqui mesmo que eu anexo no seu arremate.'].filter(Boolean).join('\n\n');
+  const id = await enviarTexto(t);
+  if (id) await registrarEnviada(tel, id, t, 'text');
+  return { textos: [t] };
+}
+
+/**
  * Serviço de cartório do cliente que espera comprovante (11/12): cobrança em aberto ou recém-paga. `soCobrando` = só os
  * que estão com cobrança aberta (esses têm prioridade sobre a parcela: a mensagem que pediu o comprovante foi a deles).
  */
@@ -328,9 +410,14 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 5 } = {}) {
       const hab = !servico && userId ? await habilitacaoAberta(userId) : null;
       const itens = !servico && !hab && userId ? await arrematesAtendidos({ userId }) : [];
       if (!servico && !hab && !itens.length && userId) servico = await servicoCartorioDoCliente(userId, false);
-      if (!servico && !hab && !itens.length) { res.fora++; await marcar('sem arremate acompanhado nem serviço de cartório'); continue; }
+      // 14/12 (dono): arremate da PRÓPRIA conta que não está na régua de parcelas também guarda o arquivo (o mais recente).
+      // Só o da conta do telefone — nunca o de outra pessoa, mesmo que a mensagem peça.
+      const outroArr = !servico && !hab && !itens.length && userId
+        ? (await ler(`arrematados?user_id=eq.${userId}&imovel_id=not.is.null&select=id,imovel_id,user_id&order=created_at.desc&limit=5`)).find((a) => UUID.test(String(a.imovel_id))) || null : null;
+      if (!servico && !hab && !itens.length && !outroArr) { res.fora++; await marcar(userId ? 'conta sem arremate nem serviço de cartório (só aceita da própria conta)' : 'telefone sem conta: não há onde anexar'); continue; }
       // Mais de um arremate: o de parcela mais próxima. O cron de documentos confere valor e data antes de ligar.
       const alvo = hab ? null : servico ? { arr: { imovel_id: servico.imovel_id, user_id: userId } }
+        : outroArr ? { arr: outroArr, avulso: true }
         : itens.map((it) => ({ it, p: proximaParcela(it.arr) })).filter((x) => x.p)
           .sort((a, b) => String(a.p.pagar_ate || a.p.venc).localeCompare(String(b.p.pagar_ate || b.p.venc)))[0]?.it || itens[0];
       const info = await graph(String(m.midia.id));
@@ -348,7 +435,7 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 5 } = {}) {
       });
       if (!up.ok) throw new Error(`storage HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
       const [anexo] = await gravar('POST', 'imovel_anexos', {
-        imovel_id: alvo.arr.imovel_id, tipo: servico ? 'comprovante_cartorio' : 'comprovante_parcela', storage_path: path,
+        imovel_id: alvo.arr.imovel_id, tipo: servico ? 'comprovante_cartorio' : alvo.avulso ? 'outro' : 'comprovante_parcela', storage_path: path,
         // Matrícula pedida antes do leilão (12/12) não é de arremate: o comprovante fica no lote sem a marca de arrematado.
         arrematado: servico ? !!servico.arrematado_id : true,
         nome: String(m.midia.nome || `comprovante-whatsapp-${dataBR(m.criado_em).replace(/\//g, '-')}.${ext}`).slice(0, 200),

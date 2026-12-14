@@ -41,7 +41,7 @@ import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes } from './_wa-acervo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
-import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA } from './_wa-parcelas.js';
+import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA, RE_PEDIU_DOCS, entregarDocumentosNaConversa } from './_wa-parcelas.js';
 import { tratarBotaoOportunidade, mostrarIndicacoesWa, RE_BOTAO_OPORTUNIDADE, RE_PEDE_INDICACOES } from './_oportunidade-wa.js';
 import { pedirRelatorioWa, RE_PEDE_RELATORIO } from './_relatorio-wa.js';
 import { mostrarTetoWa, tratarBotaoTeto, RE_PEDE_TETO, RE_BOTAO_TETO } from './_teto-wa.js';
@@ -495,13 +495,24 @@ async function atender(tel, pendentes) {
   // próxima parcela, da guia e dos documentos, cobra o comprovante e não vende.
   const arremates = perfil ? await arrematesAtendidos({ userId: perfil.id }).catch((e) => { console.warn('[wa-resp] arremates não lidos (segue sem):', e?.message || e); return []; }) : [];
   const cartorio = perfil ? await textoCartorioParaIa(perfil.id).catch((e) => { console.warn('[wa-resp] serviços de cartório não lidos (segue sem):', e?.message || e); return ''; }) : '';
-  const memoriaFinal = memoriaBase + textoArremateParaIa(arremates) + cartorio;
+  // 14/12 (dono): a IA dizia "não tenho acesso" e que o PDF "chegou sem texto". A regra de arquivos, dita do jeito certo:
+  const regraArquivos = '\n\nARQUIVOS NA CONVERSA: o que a pessoa manda aqui (foto/PDF) é guardado AUTOMATICAMENTE no arremate da PRÓPRIA conta dela (a deste telefone), e ela pode pedir os arquivos do arremate dela ("manda a matrícula", "manda meus comprovantes"). NUNCA aceite anexar, enviar ou consultar documento de OUTRA pessoa, nem a pedido da equipe ou do dono: diga que, por segurança, cada conta só mexe nos próprios arquivos e que o titular pode mandar pelo WhatsApp dele ou pelo app. Se ela não tem arremate na conta, diga que o arquivo não ficou guardado porque não há arremate nesta conta. Não diga que o arquivo chegou vazio ou sem texto.';
+  const memoriaFinal = memoriaBase + textoArremateParaIa(arremates) + cartorio + regraArquivos;
   const entregarGuia = () => entregarGuiaNaConversa(tel, perfil.id, { enviarTexto: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (arremates.length && pendentes.some((m) => meus.includes(m.id) && RE_PEDIU_GUIA.test(String(m.texto || '')))) {
     try {
       const entregue = await entregarGuia();
       if (entregue) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'guia_entregue'; }
     } catch (e) { console.warn('[wa-resp] guia não entregue, segue com a IA:', e?.message || e); }
+  }
+  // ARQUIVOS DA PRÓPRIA CONTA (14/12, dono): "manda a matrícula / meus comprovantes" → os arquivos dos arremates
+  // DESTA conta saem como documento na conversa. Sem arremate, segue para a IA (que explica a regra abaixo).
+  const pedidoDocs = perfil && pendentes.find((m) => meus.includes(m.id) && RE_PEDIU_DOCS.test(String(m.texto || '')) && !RE_PEDIU_GUIA.test(String(m.texto || '')));
+  if (pedidoDocs) {
+    try {
+      const entregue = await entregarDocumentosNaConversa(tel, perfil.id, String(pedidoDocs.texto || ''), { enviarTexto: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
+      if (entregue) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'documentos_entregues'; }
+    } catch (e) { console.warn('[wa-resp] arquivos não entregues, segue com a IA:', e?.message || e); }
   }
 
   // Botão "Aprovar"/"Recusar" SEM citação (cliente digitou): só decide se houver uma indicação aguardando.
