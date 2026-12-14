@@ -259,6 +259,15 @@ async function handler(req) {
   // GÊMEOS DE VEÍCULO (22/10, dono: "os carros parecem repetidos"): mesma placa/chassi em 2+ lotes — 1ª e 2ª
   // praça como itens separados, republicação, edital DJEN × lote. Fica 1; a 2ª praça vira valor_minimo_2.
   // Ver supabase/migrations/20261022_veiculos_gemeos.sql.
+  // GÊMEOS COMPREI (14/12, dono: o mesmo prédio de Feira de Santana no Comprei e no Grupo Lance): a PGFN vende no
+  // Comprei e o leiloeiro credenciado divulga. Fica o Comprei; os leiloeiros vão para `anunciado_em` dele.
+  // Roda DEPOIS das regras por matrícula/entre leiloeiros (que podiam ter escondido o Comprei atrás da cópia).
+  // Ver supabase/migrations/20261214_gemeos_comprei.sql.
+  let gemeosComprei = null;
+  {
+    const { data, error: eGcp } = await rpcComNovaTentativa('reconciliar_gemeos_comprei');
+    gemeosComprei = eGcp ? { erro: eGcp.message } : data;
+  }
   let gemeosVeiculos = null;
   {
     const { data, error: eGv2 } = await rpcComNovaTentativa('reconciliar_gemeos_veiculos');
@@ -313,6 +322,9 @@ async function handler(req) {
     else for (const t of (tp || []).filter((x) => !x.explicacao)) {
       problemas.push({ fonte: `${t.fonte} · ${t.tenant}`, tipo: 'tenant parado', detalhe: `${t.lotes_60d} lote(s) em 60 dias, nenhum tocado há ${t.horas_parado} h enquanto o resto do ${t.fonte} roda — site mudou ou ficou sem imóvel?` });
     }
+  }
+  if (gemeosComprei?.erro) {
+    problemas.push({ fonte: 'GÊMEOS DO COMPREI', tipo: 'reconciliação falhou', detalhe: `dedup parada — ${gemeosComprei.erro}` });
   }
   if (gemeosVeiculos?.erro) {
     problemas.push({ fonte: 'GÊMEOS DE VEÍCULO', tipo: 'reconciliação falhou', detalhe: `dedup parada — ${gemeosVeiculos.erro}` });
@@ -697,7 +709,7 @@ async function handler(req) {
     // condição limpa (o balde informativo "sem lote" sozinho não dispara e-mail): zera o estado p/ que uma recorrência futura volte a avisar.
     const st = await lerEstadoAlerta(supabase, 'monitor_fontes');
     if (!st || st.assinatura !== '') await gravarEstadoAlerta(supabase, 'monitor_fontes', '', null);
-    return new Response(JSON.stringify({ ok: true, problemas: 0, sem_lote: baldes.sem_lote.length, fontes: Object.keys(ultima).length, gemeos, gemeosLeiloeiro, gemeosVlance, gemeosMesmaFonte, gemeosEntreLeiloeiros, gemeosMatricula, gemeosCoanuncio, gemeosVeiculos }), {
+    return new Response(JSON.stringify({ ok: true, problemas: 0, sem_lote: baldes.sem_lote.length, fontes: Object.keys(ultima).length, gemeos, gemeosLeiloeiro, gemeosVlance, gemeosMesmaFonte, gemeosEntreLeiloeiros, gemeosMatricula, gemeosCoanuncio, gemeosComprei, gemeosVeiculos }), {
       headers: { 'Content-Type': 'application/json' },
     });
   }
@@ -774,7 +786,7 @@ async function handler(req) {
   // Uma fonte degradada perdia a única boca que tinha. Sem envio, não grava → re-tenta amanhã.
   if (enviar && emailEnviado) await gravarEstadoAlerta(supabase, 'monitor_fontes', assinatura, new Date().toISOString());
 
-  return new Response(JSON.stringify({ ok: true, problemas: problemas.length, agir: baldes.agir.length, fora: baldes.fora.length, sem_lote: baldes.sem_lote.length, enviado: emailEnviado, alerta_pendente: enviar && !emailEnviado, detalhes: problemas, gemeos, gemeosLeiloeiro, gemeosVlance, gemeosMesmaFonte, gemeosEntreLeiloeiros, gemeosMatricula, gemeosCoanuncio, gemeosVeiculos }), {
+  return new Response(JSON.stringify({ ok: true, problemas: problemas.length, agir: baldes.agir.length, fora: baldes.fora.length, sem_lote: baldes.sem_lote.length, enviado: emailEnviado, alerta_pendente: enviar && !emailEnviado, detalhes: problemas, gemeos, gemeosLeiloeiro, gemeosVlance, gemeosMesmaFonte, gemeosEntreLeiloeiros, gemeosMatricula, gemeosCoanuncio, gemeosComprei, gemeosVeiculos }), {
     headers: { 'Content-Type': 'application/json' },
   });
 }

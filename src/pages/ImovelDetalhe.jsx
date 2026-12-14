@@ -755,7 +755,7 @@ function AnunciadoEm({ imovel }) {
     if (!principal) return null;
     return (
       <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 16, padding: 16, fontSize: 13, color: '#1e3a8a' }}>
-        Este imóvel também é anunciado por outro leiloeiro, com leilão mais próximo.{' '}
+        {imovel.vendaNoComprei ? 'A venda deste imóvel acontece no Comprei, a plataforma da PGFN; este leiloeiro só divulga.' : 'Este imóvel também é anunciado por outro leiloeiro, com leilão mais próximo.'}{' '}
         <button onClick={() => nav('/imovel/' + principal)} style={{ background: 'none', border: 'none', color: '#0D63DB', fontWeight: 700, cursor: 'pointer', padding: 0 }}>Ver o anúncio principal →</button>
       </div>
     );
@@ -764,7 +764,9 @@ function AnunciadoEm({ imovel }) {
   return (
     <div style={{ background: 'white', borderRadius: 16, border: '1px solid #e2e8f0', padding: 20 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: '#64748b', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 1 }}>Também anunciado em</div>
-      <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>O mesmo imóvel aparece em mais {outros.length} leiloeiro(s). Mostramos o de leilão mais próximo.</div>
+      <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>{imovel?.fonte === 'COMPREI'
+        ? `O mesmo imóvel é divulgado por ${outros.length} leiloeiro(s) credenciado(s). A venda acontece aqui, no Comprei da PGFN.`
+        : `O mesmo imóvel aparece em mais ${outros.length} leiloeiro(s). Mostramos o de leilão mais próximo.`}</div>
       {outros.map(o => (
         <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '6px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }}>
           <span style={{ color: '#334155', fontWeight: 600 }}>{o.leiloeiro || o.fonte}</span>
@@ -1081,7 +1083,8 @@ export default function ImovelDetalhe() {
           resultadoLeilao: data.resultado_leilao || null, valorLanceVencedor: data.valor_lance_vencedor ?? null,
           // Gêmeos entre leiloeiros (20/10): o principal lista os outros anúncios; a cópia sabe que é cópia.
           anunciadoEm: Array.isArray(data.anunciado_em) ? data.anunciado_em : [],
-          copiaDeOutroAnuncio: data.suprimido_motivo === 'gemeo_entre_leiloeiros',
+          copiaDeOutroAnuncio: ['gemeo_entre_leiloeiros', 'gemeo_comprei'].includes(data.suprimido_motivo),
+          vendaNoComprei: data.suprimido_motivo === 'gemeo_comprei',
           // 05/12: lote que vende VÁRIOS imóveis num lance só (gatilho trg_imovel_qtd_imoveis). Nulo = um.
           qtdImoveis: Number(data.qtd_imoveis) > 1 ? Number(data.qtd_imoveis) : null,
         });
