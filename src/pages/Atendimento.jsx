@@ -134,7 +134,11 @@ function useTopoFixo() {
   }, []);
   return topo;
 }
-const painelFixo = (topo) => ({ position: 'sticky', top: topo, height: `calc(100dvh - ${topo + 14}px)`, minHeight: 420 });
+// 14/12 (dono, "como o WhatsApp"): no computador a tela de chamados tem a ALTURA DA JANELA e a página não rola.
+// Antes as colunas eram `sticky`: só prendiam depois que a página rolava passando o menu e as faixas de cima, então
+// a página inteira subia e descia junto. Agora a fila e a conversa (ou os links) rolam só por dentro, e
+// `overscroll-behavior: contain` impede que o fim de uma lista empurre a página.
+const PAINEL_FIXO = { height: '100%', minHeight: 0, overscrollBehavior: 'contain' };
 
 export default function Atendimento() {
   const { user, role, roleSimulado, impersonate, nome: nomePerfil } = useAuth();
@@ -249,7 +253,7 @@ export default function Atendimento() {
   // junto"). `scrollIntoView` rolava TODOS os contêineres até a última mensagem, inclusive a página — e a fila ia
   // junto. Agora só esta caixa rola; a página e a fila ficam paradas, como no WhatsApp.
   const msgBoxRef = useRef();
-  const PAINEL_FIXO = painelFixo(useTopoFixo());
+  const topoFixo = useTopoFixo();
 
   const nomeAtendente = nomePerfil || user?.user_metadata?.nome || user?.email?.split('@')[0] || 'Atendente';
 
@@ -499,6 +503,15 @@ export default function Atendimento() {
     ['alertas', 'Alertas', Bell, ehDonoSistema],
   ].filter((t) => t[3]);
   const telaAtual = telas.some((t) => t[0] === modo) ? modo : 'chamados';
+  const telaTravada = !estreito && telaAtual === 'chamados';
+  useEffect(() => {
+    if (!telaTravada) return undefined;
+    const html = document.documentElement; const body = document.body;
+    const antes = [html.style.overflow, body.style.overflow];
+    html.style.overflow = 'hidden'; body.style.overflow = 'hidden';
+    window.scrollTo(0, 0);
+    return () => { html.style.overflow = antes[0]; body.style.overflow = antes[1]; };
+  }, [telaTravada]);
   const menuTelas = telas.length > 1 && (
     // Tamanho fixo (24/09, pedido do dono): a grade da página não estica os botões.
     <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', alignSelf: 'start', flexWrap: 'wrap' }}>
@@ -527,15 +540,19 @@ export default function Atendimento() {
   }
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: estreito ? 'minmax(0, 1fr)' : '310px minmax(0, 1fr)', gap: estreito ? 14 : 20, maxWidth: 1200, margin: '0 auto', padding: estreito ? '16px 12px' : '24px 20px', minHeight: 'calc(100vh - 140px)', alignItems: 'start', alignContent: 'start' }}>
+    <div style={estreito
+      ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14, maxWidth: 1200, margin: '0 auto', padding: '16px 12px', minHeight: 'calc(100vh - 140px)', alignItems: 'start', alignContent: 'start' }
+      : { display: 'grid', gridTemplateColumns: '310px minmax(0, 1fr)', gridTemplateRows: `repeat(${(menuTelas ? 1 : 0) + 2 + (ehComercial ? 1 : 0)}, auto) minmax(0, 1fr)`,
+          columnGap: 20, rowGap: 12, maxWidth: 1200, margin: '0 auto', padding: '12px 20px', boxSizing: 'border-box',
+          height: `calc(100dvh - ${topoFixo}px)`, overflow: 'hidden' }}>
 
       {menuTelas}
 
       {/* Programa de Parceiros — opt-in da equipe (vira parceiro / pega o link de venda) */}
-      <div style={{ gridColumn: '1 / -1' }}><ConviteParceiro maxWidth={1160} style={{ margin: 0 }} /></div>
+      <div style={{ gridColumn: '1 / -1', ...(estreito ? {} : { maxHeight: '30vh', overflowY: 'auto' }) }}><ConviteParceiro maxWidth={1160} style={{ margin: 0 }} /></div>
 
       {/* Garantia da oferta de campanha (13/12): só aparece para o dono e o Romualdo — o servidor decide. */}
-      <div style={{ gridColumn: '1 / -1' }}><GarantiaCampanha /></div>
+      <div style={{ gridColumn: '1 / -1', ...(estreito ? {} : { maxHeight: '30vh', overflowY: 'auto' }) }}><GarantiaCampanha /></div>
 
       {/* Modo parceiro comercial: escopo explicado (a RLS já limita — isto é transparência) */}
       {ehComercial && (
@@ -676,7 +693,7 @@ export default function Atendimento() {
           </div>
 
           {/* Lista de chamados */}
-          <div style={estreito ? { maxHeight: 520, overflowY: 'auto' } : { flex: 1, minHeight: 0, overflowY: 'auto' }}>
+          <div style={estreito ? { maxHeight: 520, overflowY: 'auto' } : { flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
             {loading ? (
               <div style={{ padding: 24, textAlign: 'center' }}>
                 <Loader2 size={20} color="#0D63DB" style={{ animation: 'spin 1s linear infinite' }} />
@@ -756,8 +773,8 @@ export default function Atendimento() {
           )}
         </div>
       ) : !chamadoAtivo ? (
-        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', minHeight: 400, padding: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', padding: 20, boxSizing: 'border-box', ...PAINEL_FIXO, overflowY: 'auto' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexShrink: 0 }}>
             <MessageCircle size={22} color="#cbd5e1" />
             <p style={{ color: '#94a3b8', fontSize: 14, margin: 0 }}>Selecione um chamado na fila, ou copie um link de venda:</p>
           </div>
@@ -869,7 +886,7 @@ export default function Atendimento() {
 
           {/* Miolo: no computador, painéis do cliente + mensagens rolam juntos, entre o cabeçalho e a caixa de resposta
               (fixos). No celular a caixa de mensagens continua com rolagem própria. */}
-          <div ref={estreito ? undefined : msgBoxRef} style={estreito ? undefined : { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+          <div ref={estreito ? undefined : msgBoxRef} style={estreito ? undefined : { flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', display: 'flex', flexDirection: 'column' }}>
 
           {/* Saque PJ do cliente em atendimento (05/10, pendência 114): o parceiro costuma abrir
               chamado justamente sobre o saque travado em validação, e decidir exigia sair para o
