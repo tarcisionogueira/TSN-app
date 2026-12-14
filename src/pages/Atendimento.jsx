@@ -807,14 +807,14 @@ export default function Atendimento() {
 
           {/* Cabeçalho do chamado ativo — compacto (14/12, dono: "mal consigo ver a conversa"): o perfil e os
               critérios ficam recolhidos; a conversa ganha a altura. */}
-          <div style={{ padding: estreito ? 'calc(env(safe-area-inset-top) + 8px) 10px 8px' : '10px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, flexShrink: 0 }}>
+          <div style={{ padding: estreito ? 'calc(env(safe-area-inset-top) + 8px) 10px 8px' : '10px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: estreito ? 'center' : 'flex-start', flexWrap: estreito ? 'wrap' : 'nowrap', gap: 8, flexShrink: 0 }}>
             {estreito && (
               <button type="button" onClick={fecharConversaCel} aria-label="Voltar à fila"
                 style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 2, padding: '6px 8px 6px 2px', border: 'none', background: 'none', color: '#0D63DB', fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>
                 ‹ Voltar
               </button>
             )}
-            <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+            <div style={{ minWidth: 0, flex: estreito ? '1 1 220px' : '1 1 0' }}>
               <div style={{ fontWeight: 800, fontSize: 15, color: '#111111', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 {chamadoAtivo.titulo}
                 {(() => { const sg = SEGMENTOS[segOf(chamadoAtivo)] || SEGMENTOS.outro; return (
@@ -847,13 +847,18 @@ export default function Atendimento() {
                 <details style={{ fontSize: 10.5, color: '#64748b' }}>
                   <summary style={{ cursor: 'pointer', color: '#0D63DB', fontWeight: 700 }}>critérios</summary>
                   <div style={{ marginTop: 4, display: 'grid', gap: 3, maxWidth: 420, lineHeight: 1.4 }}>
+                    <div style={{ color: '#334155', fontWeight: 700 }}>
+                      {!chamadoAtivo.temperatura ? 'Sem classificação ainda.'
+                        : chamadoAtivo.temperatura_origem === 'operador' ? 'Marcado por você/equipe (vale 7 dias; depois a regra volta a classificar).'
+                        : (chamadoAtivo.temperatura_motivo || TEMPERATURAS[chamadoAtivo.temperatura]?.criterio || '')}
+                    </div>
                     {Object.values(TEMPERATURAS).map((t) => <div key={t.label}><strong style={{ color: t.cor }}>{t.emoji} {t.label}:</strong> {t.criterio}</div>)}
                     <div style={{ color: '#94a3b8' }}>Recalculado sozinho a cada 5 min. Se você marcar à mão, vale por 7 dias.</div>
                   </div>
                 </details>
               </div>
               {/* O PORQUÊ da etiqueta (11/12): sem ele o atendente não sabe se o 🔥 é conversa viva ou um "oi" de semana passada. */}
-              <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3, ...(estreito ? { display: 'none' } : {}) }}>
+              <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3, display: 'none' }}>
                 {!chamadoAtivo.temperatura ? 'Sem classificação ainda.'
                   : chamadoAtivo.temperatura_origem === 'operador' ? 'Marcado por você/equipe (vale 7 dias; depois a regra volta a classificar).'
                   : (chamadoAtivo.temperatura_motivo || TEMPERATURAS[chamadoAtivo.temperatura]?.criterio || '')}
@@ -886,7 +891,7 @@ export default function Atendimento() {
               )}
             </div>
             {/* Celular (11/12): sem quebra, Status + Dossiê + Assumir + Finalizar estouravam a largura da tela. */}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: estreito ? 'wrap' : 'nowrap', alignItems: 'center', flexShrink: 0 }}>
               {(() => {
                 const s = STATUS_CFG[chamadoAtivo.status];
                 return (
@@ -1017,12 +1022,6 @@ export default function Atendimento() {
                   ✉ <strong>Este atendimento chegou por e-mail.</strong> Sua resposta vai por e-mail para <strong>{chamadoAtivo.user_email}</strong> — ele não enxerga esta tela. Anexos daqui <strong>não</strong> seguem no e-mail.
                 </div>
               )}
-              {chamadoAtivo.canal === 'whatsapp' && (
-                <details style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, padding: '5px 12px', marginBottom: 6, fontSize: 12, color: '#065f46', lineHeight: 1.5 }}>
-                  <summary style={{ cursor: 'pointer' }}>🟢 <strong>Resposta sai pelo WhatsApp</strong> · a IA pausa 12 h · <u>como funciona</u></summary>
-                  Sua resposta sai pelo WhatsApp e a IA para de responder nesta conversa por 12 h. Para a IA não falar por cima, clique em <strong>Assumir</strong>; ao <strong>Finalizar</strong>, ela volta a atender. Texto livre só até 24 h depois da última mensagem da pessoa; depois disso, use <strong>Modelos</strong>.
-                </details>
-              )}
               {chamadoAtivo.canal === 'instagram' && (
                 <div style={{ background: '#fdf2f8', border: '1px solid #fbcfe8', borderRadius: 10, padding: '8px 12px', marginBottom: 8, fontSize: 12, color: '#9d174d', lineHeight: 1.5 }}>
                   📸 <strong>Direct do Instagram.</strong> Sua resposta sai pelo direct. A Meta só deixa responder até <strong>24 h</strong> depois da última mensagem da pessoa — passou disso, responda pelo app do Instagram. Por enquanto só texto.
@@ -1030,7 +1029,13 @@ export default function Atendimento() {
               )}
               {/* ATALHOS (10/12, dono): links de venda e modelos do WhatsApp, em cartões com o texto inteiro,
                   os mais usados no alto. Uma aba aberta por vez para não empurrar a conversa para cima. */}
-              <div style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                {chamadoAtivo.canal === 'whatsapp' && (
+                <details style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, padding: '5px 12px', fontSize: 12, flex: '1 1 260px', color: '#065f46', lineHeight: 1.5 }}>
+                  <summary style={{ cursor: 'pointer' }}>🟢 <strong>Resposta sai pelo WhatsApp</strong> · a IA pausa 12 h · <u>como funciona</u></summary>
+                  Sua resposta sai pelo WhatsApp e a IA para de responder nesta conversa por 12 h. Para a IA não falar por cima, clique em <strong>Assumir</strong>; ao <strong>Finalizar</strong>, ela volta a atender. Texto livre só até 24 h depois da última mensagem da pessoa; depois disso, use <strong>Modelos</strong>.
+                </details>
+              )}
                 {[['links', '🔗 Links de venda'], ...(chamadoAtivo.canal === 'whatsapp' ? [['modelos', '📋 Modelos do WhatsApp']] : [])].map(([k, l]) => {
                   const sel = atalho === k;
                   return (
