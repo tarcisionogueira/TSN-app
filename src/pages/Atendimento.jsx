@@ -234,6 +234,11 @@ export default function Atendimento() {
   const [dossieAberto, setDossieAberto] = useState(false);
   const [arquivosWaAberto, setArquivosWaAberto] = useState(false);
   const [texto, setTexto] = useState('');
+  // Estado da conversa de WhatsApp (14/12, fatia 2 da arena): canal, última mensagem da pessoa e pausa da IA —
+  // é o que diz QUEM conduz e se a janela de 24 h está aberta. `agoraTick` faz o aviso envelhecer sozinho.
+  const [estadoWa, setEstadoWa] = useState(null);
+  const [agoraTick, setAgoraTick] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setAgoraTick(Date.now()), 30000); return () => clearInterval(t); }, []);
   const [atalho, setAtalho] = useState(null); // aba de atalhos aberta na conversa: 'links' | 'modelos' | null
   const [verLinksVenda, setVerLinksVenda] = useState(false); // celular, sem conversa aberta: lista de links de venda
   const [novaConversa, setNovaConversa] = useState(false);
@@ -403,6 +408,7 @@ export default function Atendimento() {
     setChamadoAtivo(c);
     setPerfilWa(null);
     setPerfilWaHist([]);
+    setEstadoWa(null);
     setDossieAberto(false);
     setAtalho(null);
     setMensagens([]);
@@ -424,6 +430,11 @@ export default function Atendimento() {
       if (seq !== abrirSeqRef.current) return;
       if (eHist) console.error('[atendimento] histórico do perfil do WhatsApp:', eHist.message);
       else setPerfilWaHist(Array.isArray(hist) ? hist : []);
+      const { data: est, error: eEst } = await supabase.rpc('wa_estado_do_chamado', { p_chamado: c.id });
+      if (seq !== abrirSeqRef.current) return;
+      // Ilegível fica `null`: a tela NÃO afirma "janela aberta" nem "IA conduz" sem saber (o servidor ainda recusa).
+      if (eEst) console.error('[atendimento] estado do WhatsApp:', eEst.message);
+      else setEstadoWa(Array.isArray(est) ? est[0] || null : null);
     }
   }
 
@@ -466,10 +477,40 @@ export default function Atendimento() {
     setChamadoAtivo(p => ({ ...p, status: 'finalizado' }));
   }
 
+  // QUEM CONDUZ e a JANELA (14/12, fatia 2). Regra real, conferida no servidor:
+  //  - resposta da equipe pausa a IA por 12 h (api/atendimento-whatsapp.js), e chamado assumido também a cala;
+  //  - MAS se a pessoa escreve e ninguém responde em 30 min, a IA retoma e avisa (whatsapp-responder.js, ESPERA_HUMANO_MS);
+  //  - API oficial: texto livre só até 24 h depois da última mensagem da pessoa; depois, só Modelo da Meta.
+  const situacaoWa = (() => {
+    if (chamadoAtivo?.canal !== 'whatsapp' || !estadoWa) return null;
+    const HORA = 3600000;
+    const doCliente = mensagens.filter((m) => m.autor_tipo === 'cliente');
+    const ultCli = doCliente.length ? Date.parse(doCliente[doCliente.length - 1].criado_em) : NaN;
+    const ultDeles = Math.max(Date.parse(estadoWa.ultima_msg_deles_em || '') || 0, Number.isFinite(ultCli) ? ultCli : 0) || null;
+    const oficial = estadoWa.canal !== 'evolution';
+    const fimJanela = ultDeles ? ultDeles + 24 * HORA : null;
+    const janelaFechada = oficial && (!fimJanela || agoraTick > fimJanela);
+    const pausadaAte = estadoWa.ia_pausada_ate && Date.parse(estadoWa.ia_pausada_ate) > agoraTick ? Date.parse(estadoWa.ia_pausada_ate) : null;
+    const humano = !!pausadaAte || ['em_atendimento', 'aguardando_atendente'].includes(chamadoAtivo.status);
+    const ultima = mensagens[mensagens.length - 1];
+    const pessoaEsperando = !!ultima && ultima.autor_tipo === 'cliente';
+    const iaRetomaEm = humano && pessoaEsperando ? Date.parse(ultima.criado_em) + 30 * 60000 : null;
+    return { oficial, fimJanela, janelaFechada, pausadaAte, humano, iaRetomaEm, optout: !!estadoWa.optout_em };
+  })();
+  const horaCurta = (ms) => new Date(ms).toLocaleString('pt-BR', new Date(ms).toDateString() === new Date(agoraTick).toDateString()
+    ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
   async function enviarMensagem() {
     // 19/08: o guard de `enviando` só existia no BOTÃO — o Enter chamava direto e dois
     // Enters rápidos inseriam a mensagem duas vezes no banco.
     if (enviando || (!texto.trim() && !anexos.length) || !chamadoAtivo) return;
+    // Janela fechada (14/12): antes a mensagem era gravada no chamado e SÓ DEPOIS a Meta recusava — ficava no
+    // histórico uma resposta que a pessoa nunca recebeu. Agora nem grava: abre os Modelos. (O servidor também recusa.)
+    if (situacaoWa?.janelaFechada && texto.trim()) {
+      alert('A janela de 24 h desta conversa está fechada: a pessoa não escreve há mais de 24 h e a Meta recusa texto livre. Use um Modelo da Meta (abri a lista). Seu texto continua no campo.');
+      setAtalho('modelos');
+      return;
+    }
     setEnviando(true);
     // O campo é limpo SÓ na conversa de onde a mensagem saiu: se o operador trocou de conversa durante o envio,
     // o rascunho da outra fica intacto (antes o setTexto('') do fim apagava o que já estava escrito na nova).
@@ -1214,8 +1255,18 @@ export default function Atendimento() {
               <div style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                 {chamadoAtivo.canal === 'whatsapp' && (
                 <details style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, padding: '5px 12px', fontSize: 12, flex: '1 1 260px', color: '#065f46', lineHeight: 1.5 }}>
-                  <summary style={{ cursor: 'pointer' }}>🟢 <strong>Resposta sai pelo WhatsApp</strong> · a IA pausa 12 h · <u>como funciona</u></summary>
-                  Sua resposta sai pelo WhatsApp e a IA para de responder nesta conversa por 12 h. Para a IA não falar por cima, clique em <strong>Assumir</strong>; ao <strong>Finalizar</strong>, ela volta a atender. Texto livre só até 24 h depois da última mensagem da pessoa; depois disso, use <strong>Modelos</strong>.
+                  <summary style={{ cursor: 'pointer' }}>
+                    {!situacaoWa ? <>🟢 <strong>Resposta sai pelo WhatsApp</strong></>
+                      : situacaoWa.janelaFechada ? <span style={{ color: '#b91c1c' }}>🔒 <strong>Janela de 24 h fechada</strong> · só Modelos da Meta</span>
+                      : situacaoWa.iaRetomaEm ? <>👤 <strong>Humano conduz</strong> · {situacaoWa.iaRetomaEm > agoraTick ? `sem resposta, a IA retoma às ${horaCurta(situacaoWa.iaRetomaEm)}` : 'sem resposta: a IA retoma a qualquer momento'}</>
+                      : situacaoWa.humano ? <>👤 <strong>Humano conduz</strong> · IA calada {situacaoWa.pausadaAte ? `até ${horaCurta(situacaoWa.pausadaAte)}` : 'até Finalizar'}</>
+                      : <>🤖 <strong>IA conduz</strong> · responder aqui pausa a IA</>}
+                    {situacaoWa && !situacaoWa.janelaFechada && situacaoWa.oficial && situacaoWa.fimJanela - agoraTick < 6 * 3600000 && (
+                      <span style={{ color: '#b45309', fontWeight: 700 }}> · janela fecha às {horaCurta(situacaoWa.fimJanela)}</span>
+                    )}
+                    {' · '}<u>como funciona</u>
+                  </summary>
+                  Sua resposta sai pelo WhatsApp e a IA fica calada nesta conversa por 12 h. Mas, se a pessoa escrever e ninguém responder em <strong>30 min</strong>, a IA retoma e avisa — ninguém fica sozinho. <strong>Assumir</strong> também cala a IA; ao <strong>Finalizar</strong>, ela volta a atender. Texto livre só até 24 h depois da última mensagem da pessoa; depois disso, use <strong>Modelos da Meta</strong>.
                 </details>
               )}
                 {[['prontas', '💬 Respostas prontas'], ['links', '🔗 Links de venda'], ...(chamadoAtivo.canal === 'whatsapp' ? [['modelos', '📋 Modelos da Meta']] : [])].map(([k, l]) => {
@@ -1270,7 +1321,7 @@ export default function Atendimento() {
                     // No computador, Enter envia (Shift+Enter quebra linha). No celular, Enter quebra linha e só o botão envia.
                     if (e.key === 'Enter' && !e.shiftKey && enterEnvia && !e.nativeEvent.isComposing) { e.preventDefault(); enviarMensagem(); }
                   }}
-                  placeholder={enterEnvia
+                  placeholder={situacaoWa?.janelaFechada ? 'Janela de 24 h fechada — use 📋 Modelos da Meta' : enterEnvia
                     ? (chamadoAtivo.canal === 'email' ? 'Responder por e-mail… (Enter para enviar)' : chamadoAtivo.canal === 'whatsapp' ? 'Responder pelo WhatsApp… (Enter para enviar)' : chamadoAtivo.canal === 'instagram' ? 'Responder pelo direct… (Enter para enviar)' : 'Responder ao cliente… (Ctrl+V para colar print · Enter para enviar)')
                     : (chamadoAtivo.canal === 'email' ? 'Responder por e-mail…' : chamadoAtivo.canal === 'whatsapp' ? 'Responder pelo WhatsApp…' : chamadoAtivo.canal === 'instagram' ? 'Responder pelo direct…' : 'Responder ao cliente…')}
                   rows={estreito ? 1 : 2}
