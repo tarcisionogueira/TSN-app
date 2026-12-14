@@ -211,11 +211,18 @@ export default function Atendimento() {
     : []; // papéis fora da lista (e sem capacidade) não atendem
   const segsVisiveis = (escopo === null ? ORDEM_SEG : ORDEM_SEG.filter(s => escopo.includes(s)));
   const [chamados, setChamados] = useState([]);
-  const [filtro, setFiltro] = useState('pendentes');
+  // FILA EM ABAS (14/12, arena do Atendimento, fatia 1): Esperando (padrão) · Abertas · Finalizadas. "Esperando" e
+  // "Abertas" leem os mesmos chamados pendentes; "Finalizadas" lê os encerrados.
+  const [aba, setAba] = useState('esperando');
+  const filtro = aba === 'finalizadas' ? 'finalizado' : 'pendentes';
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  // A consulta da última mensagem falhou: não dá para saber quem espera (nunca mostrar 0 nesse caso).
+  const [erroUlt, setErroUlt] = useState('');
+  const esperandoConhecidoRef = useRef(null);   // última contagem confiável (as Finalizadas não trazem os pendentes)
+  const primeiraCargaRef = useRef(true);
   const [segFiltro, setSegFiltro] = useState('todos');
   const [tempFiltro, setTempFiltro] = useState('todas');
   const [atendFiltro, setAtendFiltro] = useState('todos');
-  const [soEsperando, setSoEsperando] = useState(false); // 14/12: só quem escreveu por último e espera resposta // dono: filtrar a fila por quem está com a conversa
   const [chamadoAtivo, setChamadoAtivo] = useState(null);
   // Celular (24/09): uma coluna só — ou a fila, ou a conversa. Lado a lado, a conversa
   // ficava cortada para fora da tela e o seletor de modo esticava com a altura da grade.
@@ -375,9 +382,11 @@ export default function Atendimento() {
       // A última mensagem de cada chamado vem numa consulta só; se falhar, a fila segue pela data do chamado.
       // 14/12 (dono): chamado de documentos SAI da fila enquanto espera o leiloeiro por e-mail; volta com o 🔔
       // (sem resposta em 2 dias úteis, resposta sem anexo ou incompleta) — quem devolve é chamados_doc_reavaliar.
+      if (!(data || []).length) setErroUlt('');
       let lista = (data || []).filter((c) => filtro !== 'pendentes' || c.tipo !== 'documentos_leiloeiro' || c.precisa_dono);
       if (lista.length) {
         const { data: ult, error: eUlt } = await supabase.rpc('chamados_ultima_mensagem', { p_ids: lista.map((c) => c.id) });
+        setErroUlt(eUlt ? (eUlt.message || 'erro desconhecido') : '');
         if (eUlt) console.warn('[atendimento] última mensagem da fila (ordena pela data do chamado):', eUlt.message);
         else {
           const porId = new Map((ult || []).map((u) => [u.chamado_id, u]));
@@ -563,20 +572,42 @@ export default function Atendimento() {
   // lista (abaixo) esconde por escopo — aparecia "1 Aberto" com a fila vazia (ex.: um
   // chamado de 'explorador' visto por um Analista, cujo escopo não inclui esse segmento).
   const noEscopo = c => escopo === null || escopo.includes(segOf(c)) || (c.atendente_id && c.atendente_id === user?.id);
-  const chamadosNoEscopo = chamados.filter(noEscopo);
-  const cont = s => chamadosNoEscopo.filter(c => c.status === s).length;
+  // O que esta pessoa pode ver na fila (escopo do papel + modo comercial). Contadores e lista usam a MESMA base,
+  // para o número de quem espera nunca divergir da lista.
+  const naFila = c => noEscopo(c) && (!ehComercial || (!!c.lead_id && !!meusLeadIds?.has(c.lead_id)));
+  const chamadosNoEscopo = chamados.filter(naFila);
   const contSeg = seg => chamadosNoEscopo.filter(c => segOf(c) === seg).length;
   const buscaLower = busca.toLowerCase();
   // A pessoa falou por último e o chamado não está encerrado = alguém precisa responder (14/12, dono).
-  const esperaResposta = (c) => ['cliente', 'advogado'].includes(c.ult_autor) && c.status !== 'finalizado';
-  const nEsperando = chamadosNoEscopo.filter(esperaResposta).length;
+  // Chamado interno (gerado pelo sistema) não é pessoa esperando: fica fora da conta e da aba Esperando.
+  const esperaResposta = (c) => ['cliente', 'advogado'].includes(c.ult_autor) && c.status !== 'finalizado' && segOf(c) !== 'interno';
+  // Contagem ÚNICA de quem espera (aba, título da página). null = não sei (a consulta da última mensagem falhou):
+  // a tela diz "não consegui saber", nunca 0. Na aba Finalizadas os pendentes não vêm, então vale a última contagem.
+  let nEsperando = null;
+  if (filtro === 'pendentes' && !loading && !erroFila && !erroUlt) {
+    nEsperando = chamadosNoEscopo.filter(esperaResposta).length;
+    esperandoConhecidoRef.current = nEsperando;
+  } else if (filtro !== 'pendentes') nEsperando = esperandoConhecidoRef.current;
+  // Primeira carga sem ninguém esperando: abre direto em Abertas (depois, a aba só muda quando o operador troca).
+  useEffect(() => {
+    if (!primeiraCargaRef.current || nEsperando === null) return;
+    primeiraCargaRef.current = false;
+    if (nEsperando === 0 && aba === 'esperando') setAba('abertas');
+  }, [nEsperando]); // eslint-disable-line react-hooks/exhaustive-deps
+  // O título da aba do navegador mostra quantos esperam: "(3) Atendimento".
+  useEffect(() => {
+    const base = document.title.replace(/^\(\d+\)\s*/, '');
+    document.title = nEsperando ? `(${nEsperando}) ${base}` : base;
+    return () => { document.title = document.title.replace(/^\(\d+\)\s*/, ''); };
+  }, [nEsperando]);
+  const nAbertas = filtro === 'pendentes' && !loading && !erroFila ? chamadosNoEscopo.length : null;
+  const nFiltrosAtivos = (segFiltro !== 'todos' ? 1 : 0) + (atendFiltro !== 'todos' ? 1 : 0) + (tempFiltro !== 'todas' ? 1 : 0);
+  const limparFiltros = () => { setSegFiltro('todos'); setAtendFiltro('todos'); setTempFiltro('todas'); setBusca(''); };
   const chamadosFiltrados = chamados.filter(c => {
-    if (soEsperando && !esperaResposta(c)) return false;
-    // Modo comercial: fila = SÓ chamados dos leads dele (a RLS também entrega os
-    // chamados em que ele é o CLIENTE — esses ficam no /meus-chamados, não aqui).
-    if (ehComercial) { if (!c.lead_id || !(meusLeadIds?.has(c.lead_id))) return false; }
-    // escopo do papel (simulação fiel + defesa em profundidade); o atendente DESIGNADO (10/12) vê o chamado dele.
-    if (!noEscopo(c)) return false;
+    if (aba === 'esperando' && !esperaResposta(c)) return false;
+    // Modo comercial: fila = SÓ chamados dos leads dele (a RLS também entrega os chamados em que ele é o CLIENTE —
+    // esses ficam no /meus-chamados, não aqui). Escopo do papel: o atendente DESIGNADO (10/12) vê o chamado dele.
+    if (!naFila(c)) return false;
     if (atendFiltro === 'sem' && c.atendente_id) return false;
     if (atendFiltro !== 'todos' && atendFiltro !== 'sem' && c.atendente_id !== atendFiltro) return false;
     if (segFiltro !== 'todos' && segOf(c) !== segFiltro) return false;
@@ -586,7 +617,17 @@ export default function Atendimento() {
       (c.user_email || '').toLowerCase().includes(buscaLower) ||
       (c.atendente_nome || '').toLowerCase().includes(buscaLower) ||
       (c.titulo || '').toLowerCase().includes(buscaLower);
-  }).sort((a, b) => Date.parse(b.ult_em || b.atualizado_em || b.criado_em) - Date.parse(a.ult_em || a.atualizado_em || a.criado_em));
+  }).sort((a, b) => {
+    const ta = Date.parse(a.ult_em || a.atualizado_em || a.criado_em); const tb = Date.parse(b.ult_em || b.atualizado_em || b.criado_em);
+    return aba === 'esperando' ? ta - tb : tb - ta;   // Esperando: quem espera há mais tempo primeiro
+  });
+  // Há quanto tempo a pessoa espera: "12 min", "3 h", "2 d".
+  const tempoEspera = (d) => {
+    const min = Math.max(0, Math.round((Date.now() - Date.parse(d)) / 60000));
+    return min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`;
+  };
+  // Título sem o prefixo repetido "WhatsApp oficial ·" (o canal aparece na linha de baixo).
+  const tituloFila = (c) => String(c.titulo || '').replace(/^WhatsApp oficial\s*·\s*/i, '').replace(/^Instagram\s*·\s*/i, '') || c.user_nome || 'Conversa';
   // "há 5 min", "14:32", "ontem", "12/dez" — o relógio da lista, como no WhatsApp.
   const quandoFila = (d) => {
     if (!d) return '';
@@ -658,17 +699,14 @@ export default function Atendimento() {
   return (
     <div style={estreito
       ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14, maxWidth: 1200, margin: '0 auto', padding: '16px 12px', minHeight: 'calc(100vh - 140px)', alignItems: 'start', alignContent: 'start' }
-      : { display: 'grid', gridTemplateColumns: '320px minmax(0, 1fr)', gridTemplateRows: `repeat(${(menuTelas ? 1 : 0) + 2 + (ehComercial ? 1 : 0)}, auto) minmax(0, 1fr)`,
+      : { display: 'grid', gridTemplateColumns: '320px minmax(0, 1fr)', gridTemplateRows: `repeat(${(menuTelas ? 1 : 0) + (ehComercial ? 1 : 0)}, auto) minmax(0, 1fr)`,
           columnGap: 16, rowGap: 10, maxWidth: 1680, margin: '0 auto', padding: '12px 20px', boxSizing: 'border-box',
           height: `calc(100dvh - ${topoFixo}px)`, overflow: 'hidden' }}>
 
       {menuTelas}
 
-      {/* Programa de Parceiros — opt-in da equipe (vira parceiro / pega o link de venda) */}
-      <div style={{ gridColumn: '1 / -1', ...(estreito ? {} : { maxHeight: '30vh', overflowY: 'auto' }) }}><ConviteParceiro maxWidth={1160} style={{ margin: 0 }} /></div>
-
-      {/* Garantia da oferta de campanha (13/12): só aparece para o dono e o Romualdo — o servidor decide. */}
-      <div style={{ gridColumn: '1 / -1', ...(estreito ? {} : { maxHeight: '30vh', overflowY: 'auto' }) }}><GarantiaCampanha /></div>
+      {/* Convite de Parceiros e Garantia da oferta (14/12, arena): saíram de cima da fila, onde empurravam as conversas
+          para baixo. Agora ficam no painel da direita quando nenhuma conversa está aberta (no celular, abaixo dos links). */}
 
       {/* Modo parceiro comercial: escopo explicado (a RLS já limita — isto é transparência) */}
       {ehComercial && (
@@ -679,147 +717,149 @@ export default function Atendimento() {
 
       {/* ===== SIDEBAR — FILA ===== (no celular some quando há conversa aberta) */}
       <div style={estreito ? (chamadoAtivo ? { display: 'none' } : undefined) : PAINEL_FIXO}>
-        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', overflow: 'hidden', ...(estreito ? {} : { height: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', overscrollBehavior: 'contain' }) }}>
+        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', overflow: 'hidden', ...(estreito ? {} : { height: '100%', display: 'flex', flexDirection: 'column' }) }}>
 
-          {/* Título */}
-          <div style={{ padding: '14px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontWeight: 800, fontSize: 15, color: '#111111' }}>Fila de Atendimento</span>
-            {!ehAppInstalado() && (
-              <button onClick={instalarAppAtendimento} title={noEnderecoDoApp() ? 'Instalar esta tela como aplicativo (abre direto na fila, como o WhatsApp)' : 'Abre o endereço do app Atendimento, onde ele pode ser instalado'}
-                style={{ marginLeft: 'auto', marginRight: 6, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 8, padding: '3px 8px', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>
-                📲 Instalar app
-              </button>
-            )}
-            {['admin', 'analista', 'consultor', 'advogado'].includes(role) && (
-              <button onClick={() => setArquivosWaAberto(true)} title="Fotos e PDFs recebidos pelo WhatsApp: onde cada um foi guardado e o que falta destinar"
-                style={{ marginLeft: ehAppInstalado() ? 'auto' : 0, marginRight: 6, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', borderRadius: 8, padding: '3px 8px', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>
-                📎 Arquivos
-              </button>
-            )}
-            {arquivosWaAberto && <ArquivosWhatsapp onClose={() => setArquivosWaAberto(false)} />}
-            <button onClick={carregarChamados} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4, display: 'flex' }} title="Atualizar">
-              <RefreshCw size={14} />
-            </button>
-          </div>
-
-          {/* Nova conversa por modelo (WhatsApp oficial) — 10/12 */}
-          <div style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>
-            {novaConversa ? (
-              <ModelosWhatsapp ehDono={podeCampanha} destinoInicial={destinoNova} onFechar={() => { setNovaConversa(false); setDestinoNova('pessoa'); }}
-                onEnviado={async (r) => {
-                  if (r?.campanha || r?.lote) { setCampanhasVer((v) => v + 1); setModo('campanhas'); }
-                  setNovaConversa(false); setFiltro('todos'); await carregarChamados();
-                  if (r?.chamado_id) {
-                    const { data, error } = await supabase.from('chamados').select('*').eq('id', r.chamado_id).maybeSingle();
-                    if (error) console.error('[atendimento] chamado da conversa nova:', error.message);
-                    else if (data) abrirChamado(data);
-                  }
-                }} />
-            ) : (
-              <button type="button" onClick={() => { setDestinoNova('pessoa'); setNovaConversa(true); }}
-                style={{ width: '100%', background: '#075e54', color: 'white', border: 'none', borderRadius: 9, padding: '7px 10px', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
-                ＋ Nova conversa no WhatsApp
-              </button>
-            )}
-          </div>
-
-          {/* Quantos esperam resposta (14/12, dono) — clicar mostra só esses. */}
-          <button type="button" onClick={() => setSoEsperando((v) => !v)} aria-pressed={soEsperando}
-            title={soEsperando ? 'Mostrar a fila inteira' : 'Mostrar só quem está esperando resposta'}
-            style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '9px 14px', border: 'none', borderBottom: '1px solid #f1f5f9', cursor: 'pointer', textAlign: 'left',
-              background: soEsperando ? '#dcfce7' : nEsperando ? '#f0fdf4' : 'white', color: nEsperando ? '#065f46' : '#64748b', fontSize: 13, fontWeight: 800 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 5, background: nEsperando ? '#22c55e' : '#cbd5e1', flexShrink: 0 }} />
-            <span style={{ flex: 1 }}>{nEsperando === 0 ? 'Ninguém esperando resposta' : `${nEsperando} ${nEsperando === 1 ? 'pessoa esperando' : 'pessoas esperando'} resposta`}</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: '#0D63DB' }}>{soEsperando ? 'ver todas' : nEsperando ? 'ver só elas' : ''}</span>
-          </button>
-
-          {/* Resumo por status */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)', borderBottom: '1px solid #f1f5f9' }}>
-            {[['aberto', 'Abertos', '#10b981'], ['em_atendimento', 'Em at.', '#0D63DB'], ['finalizado', 'Final.', '#94a3b8']].map(([s, l, c]) => (
-              <div key={s} style={{ padding: '10px 6px', textAlign: 'center', borderRight: '1px solid #f1f5f9' }}>
-                <div style={{ fontSize: 20, fontWeight: 900, color: c }}>{cont(s)}</div>
-                <div style={{ fontSize: 9, color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }}>{l}</div>
-              </div>
-            ))}
-          </div>
-
-          {/* Filtros de status */}
-          <div style={{ padding: '8px 12px', display: 'flex', gap: 5, borderBottom: '1px solid #f1f5f9', flexWrap: 'wrap' }}>
-            {[['pendentes', 'Pendentes'], ['todos', 'Todos'], ['finalizado', 'Finalizados']].map(([k, l]) => (
-              <button key={k} onClick={() => setFiltro(k)}
-                style={{ padding: '4px 12px', borderRadius: 20, border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer', background: filtro === k ? '#111111' : '#f1f5f9', color: filtro === k ? 'white' : '#64748b' }}>
-                {l}
-              </button>
-            ))}
-          </div>
-
-          {/* Filtros por segmento de cliente (somente os do escopo do papel) */}
-          {segsVisiveis.length > 0 && (
-          <div style={{ padding: '8px 12px', display: 'flex', gap: 5, borderBottom: '1px solid #f1f5f9', flexWrap: 'wrap' }}>
-            <button onClick={() => setSegFiltro('todos')}
-              style={{ padding: '4px 10px', borderRadius: 20, border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer', background: segFiltro === 'todos' ? '#111111' : '#f1f5f9', color: segFiltro === 'todos' ? 'white' : '#64748b' }}>
-              Todos
-            </button>
-            {segsVisiveis.map(seg => {
-              const cfg = SEGMENTOS[seg];
-              const n = contSeg(seg);
-              const sel = segFiltro === seg;
-              return (
-                <button key={seg} onClick={() => setSegFiltro(seg)} title={cfg.label}
-                  style={{ padding: '4px 10px', borderRadius: 20, border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer', background: sel ? cfg.cor : cfg.bg, color: sel ? 'white' : cfg.cor }}>
-                  {cfg.curto}{n > 0 ? ` ${n}` : ''}
+          {/* TOPO DA FILA (14/12, arena, fatia 1): só título, busca, filtros recolhidos e 3 abas — a lista vem logo abaixo.
+              Antes eram 8 faixas (botões, contadores 31/5/0, status, segmento, atendente, temperatura, busca) e cabia
+              1 conversa visível num notebook. Os contadores viraram os números das abas. */}
+          <div style={{ flexShrink: 0, borderBottom: '1px solid #f1f5f9' }}>
+            <div style={{ padding: '10px 12px 6px', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontWeight: 800, fontSize: 15, color: '#111111', marginRight: 'auto' }}>Fila</span>
+              {!novaConversa && (
+                <button type="button" onClick={() => { setDestinoNova('pessoa'); setNovaConversa(true); }} title="Começar uma conversa no WhatsApp com um modelo aprovado pela Meta"
+                  style={{ background: '#075e54', color: 'white', border: 'none', borderRadius: 8, padding: '5px 9px', fontSize: 11.5, fontWeight: 800, cursor: 'pointer', minHeight: toque ? 36 : undefined }}>
+                  ＋ Nova
                 </button>
-              );
-            })}
+              )}
+              {['admin', 'analista', 'consultor', 'advogado'].includes(role) && (
+                <button onClick={() => setArquivosWaAberto(true)} title="Fotos e PDFs recebidos pelo WhatsApp: onde cada um foi guardado e o que falta destinar" aria-label="Arquivos recebidos"
+                  style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', borderRadius: 8, padding: '4px 7px', fontSize: 11, fontWeight: 800, cursor: 'pointer', minHeight: toque ? 36 : undefined }}>
+                  📎
+                </button>
+              )}
+              {!ehAppInstalado() && (
+                <button onClick={instalarAppAtendimento} title={noEnderecoDoApp() ? 'Instalar esta tela como aplicativo (abre direto na fila, como o WhatsApp)' : 'Abre o endereço do app Atendimento, onde ele pode ser instalado'} aria-label="Instalar app"
+                  style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: 8, padding: '4px 7px', fontSize: 11, fontWeight: 800, cursor: 'pointer', minHeight: toque ? 36 : undefined }}>
+                  📲
+                </button>
+              )}
+              {arquivosWaAberto && <ArquivosWhatsapp onClose={() => setArquivosWaAberto(false)} />}
+              <button onClick={carregarChamados} aria-label="Atualizar a fila" style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 6, display: 'flex' }} title="Atualizar">
+                <RefreshCw size={14} />
+              </button>
+            </div>
+
+            {/* Nova conversa por modelo (WhatsApp oficial) — 10/12. Abre aqui mesmo, no lugar do botão. */}
+            {novaConversa && (
+              <div style={{ padding: '4px 12px 8px' }}>
+                <ModelosWhatsapp ehDono={podeCampanha} destinoInicial={destinoNova} onFechar={() => { setNovaConversa(false); setDestinoNova('pessoa'); }}
+                  onEnviado={async (r) => {
+                    if (r?.campanha || r?.lote) { setCampanhasVer((v) => v + 1); setModo('campanhas'); }
+                    setNovaConversa(false); setAba('abertas'); await carregarChamados();
+                    if (r?.chamado_id) {
+                      const { data, error } = await supabase.from('chamados').select('*').eq('id', r.chamado_id).maybeSingle();
+                      if (error) console.error('[atendimento] chamado da conversa nova:', error.message);
+                      else if (data) abrirChamado(data);
+                    }
+                  }} />
+              </div>
+            )}
+
+            {/* Busca + Filtros (recolhidos; o botão diz quantos estão ligados) */}
+            <div style={{ padding: '0 12px 8px', display: 'flex', gap: 6 }}>
+              <input type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar nome, e-mail ou atendente"
+                aria-label="Buscar na fila"
+                style={{ flex: 1, minWidth: 0, padding: '7px 10px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: (estreito || toque) ? 16 : 12.5, color: '#111111', outline: 'none', boxSizing: 'border-box' }} />
+              <button type="button" onClick={() => setFiltrosAbertos((v) => !v)} aria-expanded={filtrosAbertos}
+                style={{ flexShrink: 0, padding: '0 10px', borderRadius: 8, border: `1px solid ${nFiltrosAtivos ? '#0D63DB' : '#e2e8f0'}`, background: nFiltrosAtivos ? '#eff6ff' : 'white', color: nFiltrosAtivos ? '#0D63DB' : '#334155', fontSize: 12, fontWeight: 800, cursor: 'pointer', minHeight: toque ? 40 : 32 }}>
+                Filtros{nFiltrosAtivos ? ` (${nFiltrosAtivos})` : ''} {filtrosAbertos ? '▴' : '▾'}
+              </button>
+            </div>
+
+            {filtrosAbertos && (
+              <div style={{ padding: '0 12px 8px', display: 'grid', gap: 8 }}>
+                {/* Segmento do cliente (só os do escopo do papel) */}
+                {segsVisiveis.length > 0 && (
+                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                    <button onClick={() => setSegFiltro('todos')}
+                      style={{ padding: '4px 10px', borderRadius: 20, border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer', background: segFiltro === 'todos' ? '#111111' : '#f1f5f9', color: segFiltro === 'todos' ? 'white' : '#64748b' }}>
+                      Todos
+                    </button>
+                    {segsVisiveis.map(seg => {
+                      const cfg = SEGMENTOS[seg]; const n = contSeg(seg); const sel = segFiltro === seg;
+                      return (
+                        <button key={seg} onClick={() => setSegFiltro(seg)} title={cfg.label}
+                          style={{ padding: '4px 10px', borderRadius: 20, border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer', background: sel ? cfg.cor : cfg.bg, color: sel ? 'white' : cfg.cor }}>
+                          {cfg.curto}{n > 0 ? ` ${n}` : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {/* 10/12 (dono): quem está com cada conversa. Só para quem vê a fila inteira. */}
+                {escopo === null && (() => {
+                  const nomes = new Map();
+                  for (const c of chamados) if (c.atendente_id) nomes.set(c.atendente_id, c.atendente_nome || nomes.get(c.atendente_id) || (c.atendente_id === user?.id ? nomeAtendente : 'Atendente'));
+                  return (
+                    <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11, color: '#64748b', fontWeight: 700 }}>
+                      👤 Atendente
+                      <select value={atendFiltro} onChange={e => setAtendFiltro(e.target.value)}
+                        style={{ flex: 1, padding: '5px 8px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: (estreito || toque) ? 16 : 12, color: '#111' }}>
+                        <option value="todos">Todos ({chamados.length})</option>
+                        {[...nomes].map(([id, n]) => (
+                          <option key={id} value={id}>{n.split(' ')[0]} ({chamados.filter(c => c.atendente_id === id).length})</option>
+                        ))}
+                        <option value="sem">Sem atendente ({chamados.filter(c => !c.atendente_id).length})</option>
+                      </select>
+                    </label>
+                  );
+                })()}
+                {/* Temperatura do lead */}
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                  {[['todas', 'Todas', null], ...Object.entries(TEMPERATURAS).map(([k, t]) => [k, `${t.emoji} ${t.label}`, t])].map(([k, l, t]) => {
+                    const sel = tempFiltro === k;
+                    return (
+                      <button key={k} onClick={() => setTempFiltro(k)}
+                        style={{ padding: '4px 10px', borderRadius: 20, border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                          background: sel ? (t ? t.cor : '#111111') : (t ? t.bg : '#f1f5f9'), color: sel ? 'white' : (t ? t.cor : '#64748b') }}>
+                        {l}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Abas: o número de cada uma substitui os contadores antigos. */}
+            <div role="tablist" style={{ display: 'flex', padding: '0 8px' }}>
+              {[
+                ['esperando', 'Esperando', nEsperando === null ? (erroUlt ? '?' : '') : String(nEsperando)],
+                ['abertas', 'Abertas', nAbertas === null ? '' : String(nAbertas)],
+                ['finalizadas', 'Finalizadas', ''],
+              ].map(([k, l, n]) => {
+                const sel = aba === k; const alerta = k === 'esperando' && (nEsperando > 0 || n === '?');
+                return (
+                  <button key={k} role="tab" aria-selected={sel} onClick={() => setAba(k)}
+                    style={{ flex: 1, padding: toque ? '11px 4px' : '8px 4px', border: 'none', borderBottom: `2.5px solid ${sel ? '#111111' : 'transparent'}`, background: 'none', cursor: 'pointer',
+                      fontSize: 12.5, fontWeight: sel ? 800 : 600, color: sel ? '#111111' : '#64748b', whiteSpace: 'nowrap' }}>
+                    {l}
+                    {n && <span style={{ marginLeft: 5, padding: '1px 7px', borderRadius: 10, fontSize: 11, fontWeight: 800, background: alerta ? (n === '?' ? '#fef3c7' : '#22c55e') : '#f1f5f9', color: alerta ? (n === '?' ? '#92400e' : 'white') : '#475569' }}>{n}</span>}
+                  </button>
+                );
+              })}
+            </div>
           </div>
+
+          {/* Filtro esquecido ligado escondia conversas sem aviso: a fila diz quanto está mostrando. */}
+          {(nFiltrosAtivos > 0 || busca.trim()) && !loading && !erroFila && (
+            <div style={{ flexShrink: 0, padding: '6px 12px', background: '#eff6ff', fontSize: 11.5, color: '#1e40af', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ flex: 1 }}>Mostrando {chamadosFiltrados.length} de {chamadosNoEscopo.filter(c => aba !== 'esperando' || esperaResposta(c)).length}</span>
+              <button type="button" onClick={limparFiltros} style={{ background: 'none', border: 'none', color: '#0D63DB', fontWeight: 800, cursor: 'pointer', padding: 4 }}>limpar</button>
+            </div>
           )}
 
-          {/* 10/12 (dono): quem está com cada conversa. Só para quem vê a fila inteira. */}
-          {escopo === null && (() => {
-            const nomes = new Map();
-            for (const c of chamados) if (c.atendente_id) nomes.set(c.atendente_id, c.atendente_nome || nomes.get(c.atendente_id) || (c.atendente_id === user?.id ? nomeAtendente : 'Atendente'));
-            return (
-              <div style={{ padding: '8px 12px', display: 'flex', gap: 6, alignItems: 'center', borderBottom: '1px solid #f1f5f9' }}>
-                <span style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>👤 Atendente</span>
-                <select value={atendFiltro} onChange={e => setAtendFiltro(e.target.value)}
-                  style={{ flex: 1, padding: '5px 8px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12, color: '#111' }}>
-                  <option value="todos">Todos ({chamados.length})</option>
-                  {[...nomes].map(([id, n]) => (
-                    <option key={id} value={id}>{n.split(' ')[0]} ({chamados.filter(c => c.atendente_id === id).length})</option>
-                  ))}
-                  <option value="sem">Sem atendente ({chamados.filter(c => !c.atendente_id).length})</option>
-                </select>
-              </div>
-            );
-          })()}
-
-          {/* Filtro por temperatura do lead (quente/morno/frio) */}
-          <div style={{ padding: '8px 12px', display: 'flex', gap: 5, borderBottom: '1px solid #f1f5f9', flexWrap: 'wrap', alignItems: 'center' }}>
-            {[['todas', 'Todas', null], ...Object.entries(TEMPERATURAS).map(([k, t]) => [k, `${t.emoji} ${t.label}`, t])].map(([k, l, t]) => {
-              const sel = tempFiltro === k;
-              return (
-                <button key={k} onClick={() => setTempFiltro(k)}
-                  style={{ padding: '4px 10px', borderRadius: 20, border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer',
-                    background: sel ? (t ? t.cor : '#111111') : (t ? t.bg : '#f1f5f9'), color: sel ? 'white' : (t ? t.cor : '#64748b') }}>
-                  {l}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Busca por cliente ou atendente */}
-          <div style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9' }}>
-            <input
-              type="text"
-              value={busca}
-              onChange={e => setBusca(e.target.value)}
-              placeholder="Buscar por cliente ou atendente..."
-              style={{ width: '100%', padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12, color: '#111111', outline: 'none', boxSizing: 'border-box' }}
-            />
-          </div>
-
-          {/* Lista de chamados */}
-          <div style={estreito ? { maxHeight: 520, overflowY: 'auto' } : { flex: '1 0 260px', minHeight: 260, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+          {/* Lista de chamados — a ÚNICA parte que rola */}
+          <div style={estreito ? undefined : { flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
             {loading ? (
               <div style={{ padding: 24, textAlign: 'center' }}>
                 <Loader2 size={20} color="#0D63DB" style={{ animation: 'spin 1s linear infinite' }} />
@@ -829,55 +869,61 @@ export default function Atendimento() {
                 Não consegui ler a fila de chamados ({erroFila}).{' '}
                 <button type="button" onClick={carregarChamados} style={{ background: 'none', border: 'none', color: '#0D63DB', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>Tentar de novo</button>
               </div>
+            ) : aba === 'esperando' && erroUlt ? (
+              // Trava contra o zero falso: sem a última mensagem não dá para saber quem espera.
+              <div style={{ padding: '24px 16px', textAlign: 'center', color: '#92400e', fontSize: 13, lineHeight: 1.5 }}>
+                Não consegui saber quem está esperando resposta ({erroUlt}). Veja a aba <b>Abertas</b> enquanto isso.{' '}
+                <button type="button" onClick={carregarChamados} style={{ background: 'none', border: 'none', color: '#0D63DB', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>Tentar de novo</button>
+              </div>
             ) : chamadosFiltrados.length === 0 ? (
               <div style={{ padding: '28px 16px', textAlign: 'center', color: '#94a3b8', fontSize: 13, lineHeight: 1.5 }}>
                 {escopo !== null && escopo.length === 0
                   ? `Seu acesso (${papelAtendimento}) é interno. Você não recebe chamados de clientes por aqui.`
-                  : 'Nenhum chamado'}
+                  : (nFiltrosAtivos > 0 || busca.trim())
+                    ? <>Nada com esses filtros. <button type="button" onClick={limparFiltros} style={{ background: 'none', border: 'none', color: '#0D63DB', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>Limpar filtros</button></>
+                    : aba === 'esperando'
+                      ? <>✅ Ninguém esperando resposta.<br /><button type="button" onClick={() => setAba('abertas')} style={{ marginTop: 6, background: 'none', border: 'none', color: '#0D63DB', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>Ver as conversas abertas</button></>
+                      : 'Nenhum chamado'}
               </div>
             ) : chamadosFiltrados.map(c => {
-              const s = STATUS_CFG[c.status] || STATUS_CFG.aberto;
               const ativo = chamadoAtivo?.id === c.id;
               // A pessoa falou por último e o chamado não está encerrado = alguém precisa responder.
               const esperando = esperaResposta(c);
+              const quando = c.ult_em || c.atualizado_em || c.criado_em;
+              // UMA etiqueta só (14/12, arena): interno > temperatura > segmento (Curioso, o caso comum, não ganha etiqueta).
+              const seg = segOf(c); const t = TEMPERATURAS[c.temperatura];
+              const etiqueta = seg === 'interno' ? { txt: SEGMENTOS.interno.curto, bg: SEGMENTOS.interno.bg, cor: SEGMENTOS.interno.cor, dica: SEGMENTOS.interno.label }
+                : t ? { txt: `${t.emoji} ${t.label}`, bg: t.bg, cor: t.cor, dica: `Lead ${t.label.toLowerCase()} — ${c.temperatura_origem === 'operador' ? 'marcado pela equipe' : (c.temperatura_motivo || t.criterio)}` }
+                : (seg !== 'curioso' && SEGMENTOS[seg]) ? { txt: SEGMENTOS[seg].curto, bg: SEGMENTOS[seg].bg, cor: SEGMENTOS[seg].cor, dica: SEGMENTOS[seg].label } : null;
+              const canal = { whatsapp: 'WhatsApp', instagram: 'Instagram', email: 'E-mail' }[c.canal] || 'Chat';
+              const quem = c.atendente_id
+                ? `${(c.atendente_nome || (c.atendente_id === user?.id ? nomeAtendente : 'Atendente')).split(' ')[0]}${c.atendente_id === user?.id ? ' (você)' : ''} · ${c.status === 'em_atendimento' ? 'assumiu' : c.status === 'finalizado' ? 'atendeu' : c.canal === 'whatsapp' ? 'IA conduz' : 'designado'}`
+                : c.canal === 'whatsapp' ? '🤖 só a IA' : 'sem atendente';
               return (
                 <button key={c.id} onClick={() => abrirChamado(c)}
-                  style={{ width: '100%', padding: '11px 14px', border: 'none', background: ativo ? '#eff6ff' : 'none', textAlign: 'left', cursor: 'pointer', borderBottom: '1px solid #f8fafc', borderLeft: ativo ? '3px solid #0D63DB' : '3px solid transparent', transition: 'background 0.1s' }}
+                  style={{ width: '100%', padding: toque ? '12px 14px' : '10px 14px', border: 'none', background: ativo ? '#eff6ff' : 'none', textAlign: 'left', cursor: 'pointer', borderBottom: '1px solid #f1f5f9', borderLeft: ativo ? '3px solid #0D63DB' : esperando ? '3px solid #22c55e' : '3px solid transparent', transition: 'background 0.1s' }}
                   onMouseEnter={e => { if (!ativo) e.currentTarget.style.background = '#f8fafc'; }}
                   onMouseLeave={e => { if (!ativo) e.currentTarget.style.background = 'none'; }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: '#111111', lineHeight: 1.3, flex: 1, marginRight: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 6, marginBottom: 2 }}>
+                    <span style={{ fontSize: 13.5, fontWeight: 800, color: '#111111', lineHeight: 1.3, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={c.titulo}>
                       {c.tipo === 'bug' && <span title="Possível falha sinalizada pela IA — verificar/corrigir" style={{ marginRight: 4 }}>🐞</span>}
                       {c.precisa_dono && c.status !== 'finalizado' && <span title={c.precisa_dono_detalhe || 'Precisa da sua decisão'} style={{ marginRight: 4 }}>🔔</span>}
-                      {c.titulo}
+                      {tituloFila(c)}
                     </span>
-                    <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
-                      <span style={{ fontSize: 10.5, fontWeight: esperando ? 800 : 600, color: esperando ? '#047857' : '#94a3b8', whiteSpace: 'nowrap' }}>{quandoFila(c.ult_em || c.atualizado_em || c.criado_em)}</span>
-                      <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: s.bg, color: s.cor, whiteSpace: 'nowrap' }}>{s.label}</span>
+                    <span style={{ fontSize: 11, fontWeight: esperando ? 800 : 600, color: esperando ? '#047857' : '#94a3b8', whiteSpace: 'nowrap', flexShrink: 0 }}
+                      title={new Date(quando).toLocaleString('pt-BR')}>
+                      {esperando ? `espera há ${tempoEspera(quando)}` : quandoFila(quando)}
                     </span>
                   </div>
                   {c.ult_trecho && (
-                    <div style={{ fontSize: 11.5, color: esperando ? '#111' : '#64748b', fontWeight: esperando ? 700 : 400, marginBottom: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {esperando && <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: '#22c55e', marginRight: 5, verticalAlign: 'middle' }} title="A pessoa escreveu por último: espera resposta" />}
+                    <div style={{ fontSize: 12, color: esperando ? '#111' : '#64748b', fontWeight: esperando ? 600 : 400, marginBottom: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {c.ult_autor === 'ia' ? '🤖 ' : ['atendente', 'sistema'].includes(c.ult_autor) ? 'Você/equipe: ' : ''}{c.ult_trecho}
                     </div>
                   )}
-                  <div style={{ fontSize: 11, color: '#64748b', display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                    {(() => { const sg = SEGMENTOS[segOf(c)] || SEGMENTOS.outro; return (
-                      <span style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: sg.bg, color: sg.cor }}>{sg.curto}</span>
-                    ); })()}
-                    {c.canal === 'whatsapp' && <span title="Conversa do WhatsApp" style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: '#d1fae5', color: '#065f46' }}>WhatsApp</span>}
-                    {c.canal === 'instagram' && <span title="Direct do Instagram" style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: '#fce7f3', color: '#9d174d' }}>Instagram</span>}
-                    {TEMPERATURAS[c.temperatura] && (() => { const t = TEMPERATURAS[c.temperatura]; return (
-                      <span title={`Lead ${t.label.toLowerCase()} — ${c.temperatura_origem === 'operador' ? 'marcado pela equipe' : (c.temperatura_motivo || t.criterio)}`} style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: t.bg, color: t.cor }}>{t.emoji} {t.label}</span>
-                    ); })()}
-                    <span><User size={10} style={{ verticalAlign: 'middle', marginRight: 3 }} />{c.user_nome || c.user_email?.split('@')[0]}{' · '}{fmtData(c.aberto_em || c.criado_em)}</span>
-                  </div>
-                  {/* Quem está com a conversa (10/12): "assumiu" = humano conduz; "designado" = a IA conduz até ele assumir. */}
-                  <div style={{ fontSize: 10.5, marginTop: 3, color: c.atendente_id ? '#334155' : '#b45309', fontWeight: 600 }}>
-                    {c.atendente_id
-                      ? <>👤 {(c.atendente_nome || (c.atendente_id === user?.id ? nomeAtendente : 'Atendente')).split(' ')[0]}{c.atendente_id === user?.id ? ' (você)' : ''} · {c.status === 'em_atendimento' ? 'assumiu' : c.status === 'finalizado' ? 'atendeu' : c.canal === 'whatsapp' ? 'designado · IA conduz' : 'designado'}</>
-                      : c.canal === 'whatsapp' ? '🤖 só a IA · sem atendente' : 'Sem atendente'}
+                  <div style={{ fontSize: 11, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    {etiqueta && <span title={etiqueta.dica} style={{ fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 8, background: etiqueta.bg, color: etiqueta.cor, whiteSpace: 'nowrap', flexShrink: 0 }}>{etiqueta.txt}</span>}
+                    {/* Quem está com a conversa (10/12): "assumiu" = humano conduz; "IA conduz" = designado, a IA segue até ele assumir. */}
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: c.atendente_id ? '#475569' : '#b45309' }}>{canal} · {quem}</span>
                   </div>
                 </button>
               );
@@ -903,11 +949,22 @@ export default function Atendimento() {
             </div>
           )}
         </div>
+      ) : null}
+      {estreito && !chamadoAtivo ? (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {/* Garantia da oferta de campanha (13/12): só aparece para o dono e o Romualdo — o servidor decide. */}
+          <GarantiaCampanha />
+          <ConviteParceiro maxWidth={1160} style={{ margin: 0 }} />
+        </div>
       ) : !chamadoAtivo ? (
         <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', padding: 20, boxSizing: 'border-box', ...PAINEL_FIXO, overflowY: 'auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexShrink: 0 }}>
             <MessageCircle size={22} color="#cbd5e1" />
             <p style={{ color: '#94a3b8', fontSize: 14, margin: 0 }}>Selecione um chamado na fila, ou copie um link de venda:</p>
+          </div>
+          <div style={{ display: 'grid', gap: 10, marginBottom: 12, flexShrink: 0 }}>
+            <GarantiaCampanha />
+            <ConviteParceiro maxWidth={1160} style={{ margin: 0 }} />
           </div>
           <LinksVendaAtendimento canal="equipe" />
         </div>

@@ -501,7 +501,8 @@ function MainLayout() {
 // "se na tela já tem um botão de voltar em cima não faz sentido nenhum botão de voltar embaixo
 // de novo"). Duplicar o mesmo comando em dois cantos da tela não ajuda ninguém — e no celular
 // o de baixo ainda tapava a barra de ações do imóvel.
-const TEM_VOLTAR_PROPRIO = ['/imovel/', '/analise', '/caso'];
+// /atendimento (14/12, arena): o flutuante tapava a primeira conversa da fila; a tela tem o próprio voltar no celular.
+const TEM_VOLTAR_PROPRIO = ['/imovel/', '/analise', '/caso', '/atendimento'];
 
 // Para onde o "Voltar" leva quando a volta do navegador não tira a pessoa da tela (ver BotaoVoltar).
 const destinoSemVolta = (rota) => (rota.startsWith('/checkout') ? '/planos' : rota.startsWith('/veiculo/') ? '/veiculos' : '/');
