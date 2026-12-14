@@ -60,8 +60,9 @@ const DOC_PESSOAL_TIPOS = [
   ['pessoal_rg_cnh', 'RG ou CNH'],
   ['pessoal_cpf', 'CPF'],
   ['pessoal_comprovante_residencia', 'Comprovante de residência'],
-  ['pessoal_certidao', 'Certidão de casamento/nascimento'],
+  ['pessoal_certidao', 'Certidão de estado civil (casamento/nascimento)'],
   ['pessoal_procuracao', 'Procuração'],
+  ['pessoal_renda', 'Comprovante de renda (contracheque, pró-labore, IR)'],
   ['pessoal_outro', 'Outro documento pessoal'],
 ];
 const DOC_PESSOAL_LABEL = Object.fromEntries(DOC_PESSOAL_TIPOS.map(([v, l]) => [v, l]));

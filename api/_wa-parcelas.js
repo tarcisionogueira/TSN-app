@@ -102,7 +102,7 @@ export function guiaAprovada(arr, idx) {
  * Documento da habilitação (fase 5): vai para a pasta PESSOAL do cliente (usuario_docs, pessoais/<id>/…, o mesmo formato
  * do api/doc-pessoal.js e da checagem de KYC) como `pessoal_outro`; a equipe classifica (RG, certidão…) no perfil dele.
  */
-async function arquivarDocHabilitacao({ m, userId, hab, bytes, mime, ext, marcar }) {
+async function arquivarDocHabilitacao({ m, userId, hab, bytes, mime, ext, marcar, tipo = 'pessoal_outro' }) {
   const nome = `${Date.now()}_whatsapp_${String(m.wamid).replace(/[^A-Za-z0-9]+/g, '').slice(-24)}.${ext}`;
   const path = `pessoais/${userId}/${nome}`;
   const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, {
@@ -110,8 +110,10 @@ async function arquivarDocHabilitacao({ m, userId, hab, bytes, mime, ext, marcar
   });
   if (!up.ok) throw new Error(`storage HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
   const [doc] = await gravar('POST', 'usuario_docs', {
-    user_id: userId, tipo: 'pessoal_outro', nome: String(m.midia.nome || nome).slice(0, 200), url: path,
-    tamanho_kb: Math.ceil(bytes.length / 1024), descricao: 'Recebido pelo WhatsApp para a habilitação no leiloeiro — classificar',
+    user_id: userId, tipo, nome: String(m.midia.nome || nome).slice(0, 200), url: path,
+    tamanho_kb: Math.ceil(bytes.length / 1024),
+    descricao: tipo === 'pessoal_outro' ? 'Recebido pelo WhatsApp para a habilitação no leiloeiro — classificar'
+      : 'Recebido pelo WhatsApp para a habilitação no leiloeiro — tipo reconhecido pela legenda/conversa (confira)',
   }, 'return=representation');
   if (!doc?.id) throw new Error('usuario_docs não devolveu a linha');
   await marcar(`usuario_docs:${doc.id}`);
@@ -303,7 +305,7 @@ export async function entregarGuiaNaConversa(tel, userId, { enviarTexto }) {
  * sem exceção nem para ele pelo WhatsApp (a conta de outra pessoa ele vê pelo app, onde há login).
  * Verbo de ENVIO obrigatório ("manda/envia/me passa… a matrícula"): "quais documentos preciso?" é pergunta, vai para a IA.
  */
-export const RE_PEDIU_DOCS = /(?:^|[^a-zà-ú])(manda|mande|envia|envie|enviar|mandar|me passa|me passe|reenvia|reenvie|baixar|receber)(?![a-zà-ú]).{0,40}\b(documentos?|arquivos?|comprovantes?|rg|cnh|cpf|identidade|procura[cç][aã]o|matr[ií]cula|edital|carta de arremata[cç][aã]o|auto de arremata[cç][aã]o|escritura|itbi|itiv|certid[aãoõ]es?|protocolo|recibos?)\b/i;
+export const RE_PEDIU_DOCS = /(?:^|[^a-zà-ú])(manda|mande|envia|envie|enviar|mandar|me passa|me passe|reenvia|reenvie|baixar|receber)(?![a-zà-ú]).{0,40}\b(documentos?|arquivos?|comprovantes?|rg|cnh|cpf|identidade|procura[cç][aã]o|contra-?cheques?|holerites?|pr[oó]-?labore|declara[cç][aã]o|imposto de renda|irpf|matr[ií]cula|edital|carta de arremata[cç][aã]o|auto de arremata[cç][aã]o|escritura|itbi|itiv|certid[aãoõ]es?|protocolo|recibos?)\b/i;
 const RE_DE_OUTRA_PESSOA = /\b(dele|dela|ele arrematou|ela arrematou|do cliente|da cliente|de outra pessoa|de outro cliente|na conta d[oa] |na pasta d[oa] )\b/i;
 /**
  * DOCUMENTO PESSOAL × DOCUMENTO DO IMÓVEL (14/12, dono): "tem os documentos pessoais que ficam no assessorado e os
@@ -315,9 +317,12 @@ const TIPOS_PESSOAIS = [
   [/\b(rg|cnh|identidade|carteira de motorista|habilita[cç][aã]o)\b/i, 'pessoal_rg_cnh'],
   [/\bcpf\b/i, 'pessoal_cpf'],
   [/comprovante de (resid|endere)|conta de (luz|[aá]gua|energia|telefone|internet)/i, 'pessoal_comprovante_residencia'],
-  [/certid[aã]o de (casamento|nascimento|[oó]bito|uni[aã]o)|certid[aã]o civil/i, 'pessoal_certidao'],
+  // Estado civil (14/12, dono: há leiloeiro que exige). Certidão do IMÓVEL (ônus, IPTU, inteiro teor) fica de fora.
+  [/^(?!.*(iptu|[oô]nus|matr[ií]cula|inteiro teor|im[oó]vel|condom[ií]nio|d[eé]bito)).*(certid[aã]o de (casamento|nascimento|[oó]bito|uni[aã]o|estado civil)|certid[aã]o civil|estado civil|averba[cç][aã]o|div[oó]rcio|uni[aã]o est[aá]vel|pacto antenupcial)/i, 'pessoal_certidao'],
+  // Renda (14/12, dono): aquisição financiada pede comprovação — contracheque, pró-labore, declaração de IR.
+  [/contra-?cheque|holerite|pr[oó]-?labore|comprovante de renda|declara[cç][aã]o (de|do) (imposto de renda|ir|irpf)\b|imposto de renda|\birpf\b|recibo de entrega|decore|extrato banc[aá]rio|extratos banc|carteira de trabalho|\bctps\b|informe de rendimentos/i, 'pessoal_renda'],
   [/procura[cç][aã]o/i, 'pessoal_procuracao'],
-  [/\b(documento|documentos|doc) pessoa(l|is)\b|\bpessoa(l|is)\b|holerite|contracheque|imposto de renda|declara[cç][aã]o (de|do) ir\b|extrato banc/i, 'pessoal_outro'],
+  [/\b(documento|documentos|doc) pessoa(l|is)\b|\bpessoa(l|is)\b/i, 'pessoal_outro'],
 ];
 export function tipoPessoal(txt) {
   const t = String(txt || '');
@@ -330,6 +335,8 @@ const FILTROS_DOC = [
   [/\bcpf\b/i, (a) => a.tipo === 'pessoal_cpf'],
   [/resid[eê]ncia|endere[cç]o/i, (a) => a.tipo === 'pessoal_comprovante_residencia'],
   [/procura[cç][aã]o/i, (a) => a.tipo === 'pessoal_procuracao'],
+  [/estado civil|casamento|nascimento|averba|div[oó]rcio/i, (a) => a.tipo === 'pessoal_certidao'],
+  [/renda|contra-?cheque|holerite|pr[oó]-?labore|imposto de renda|\birpf\b|declara[cç][aã]o/i, (a) => a.tipo === 'pessoal_renda'],
   [/pessoa(l|is)/i, (a) => !!a.pessoal],
   [/matr[ií]cula/i, (a) => /matricula/i.test(a.tipo) || /matr[ií]cula/i.test(a.nome)],
   [/edital/i, (a) => /edital/i.test(a.tipo) || /edital/i.test(a.nome)],
@@ -477,7 +484,13 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 5 } = {}) {
       const pessoal = userId ? tipoPessoal(contexto) : null;
       const pareceImovel = RE_DOC_IMOVEL.test(contexto);
       if (pessoal || (userId && !pareceImovel && !(await temDestinoDeImovel(userId)))) {
-        await arquivarDocPessoal({ m, userId, tipo: pessoal || 'pessoal_outro', marcar });
+        // Habilitação aberta: mesmo destino (usuario_docs), mas com a confirmação ao cliente e o aviso à equipe.
+        const habP = await habilitacaoAberta(userId);
+        if (habP) {
+          const { bytes, mime, ext } = await baixarMidiaWa(m);
+          if (bytes.length > 15 * 1024 * 1024) { res.fora++; await marcar('arquivo maior que 15 MB'); continue; }
+          await arquivarDocHabilitacao({ m, userId, hab: habP, bytes, mime, ext, marcar, tipo: pessoal || 'pessoal_outro' });
+        } else await arquivarDocPessoal({ m, userId, tipo: pessoal || 'pessoal_outro', marcar });
         res.arquivadas++; continue;
       }
       // Cartório com cobrança aberta vem primeiro (11/12): foi a mensagem dele que pediu o comprovante.

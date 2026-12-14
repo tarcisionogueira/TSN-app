@@ -31,7 +31,7 @@ const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
 const BUCKET        = 'documentos';
 const ROLES_STAFF   = ['admin', 'consultor', 'analista', 'advogado'];
 const MAX_BYTES     = 20 * 1024 * 1024;
-const TIPOS_OK = ['pessoal_rg_cnh', 'pessoal_cpf', 'pessoal_comprovante_residencia', 'pessoal_certidao', 'pessoal_procuracao', 'pessoal_outro'];
+const TIPOS_OK = ['pessoal_rg_cnh', 'pessoal_cpf', 'pessoal_comprovante_residencia', 'pessoal_certidao', 'pessoal_procuracao', 'pessoal_renda', 'pessoal_outro'];
 
 function sb(path, opts = {}) {
   return fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
