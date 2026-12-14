@@ -127,6 +127,21 @@ export function statusSuporteDaPagina(html) {
 }
 export const leilaoSuporteFechado = (st) => Number.isFinite(st?.leilao) && st.leilao >= 90;
 
+// LOTE RETIRADO DO SITE (13/12, Braga Leilões — bl.leilao.br): a página do lote responde 302 para a HOME do próprio
+// site, e o navegador entrega a home com 200 — sem o JSON do lote, `statusSuporteDaPagina` dava leilão ?/lote ? e o
+// tenant ficava PROTEGIDO do sweep com 8 lotes que não existem mais ("Em breve novos leilões" na home). Lote cuja URL
+// termina na raiz do mesmo host foi tirado do ar: conta como fechado (99). Outro host, outra página ou URL que já era a
+// raiz não contam — na dúvida continua protegido.
+export function retiradoParaHome(urlPedida, urlFinal) {
+  try {
+    const a = new URL(urlPedida), b = new URL(urlFinal);
+    return a.hostname.replace(/^www\./, '') === b.hostname.replace(/^www\./, '') && /\/lote\//.test(a.pathname) && (b.pathname === '/' || b.pathname === '');
+  } catch { return false; } // URL inválida: não dá para afirmar retirada — segue protegido
+}
+export function statusSuporteNavegado(urlPedida, urlFinal, html) {
+  return retiradoParaHome(urlPedida, urlFinal) ? { leilao: 99, lote: null, retirado: true } : statusSuporteDaPagina(html);
+}
+
 // Veredito sobre os lotes que restaram de um tenant vazio: só libera o sweep quando TODOS foram conferidos e TODOS
 // estão fechados no site. Um que não abriu, sem JSON ou ainda aberto ⇒ protege (na dúvida, não desliga).
 export function todosFechadosNoSite(statuses) {

@@ -44,3 +44,24 @@ assert.equal(b.valor_minimo, 1100000);
 // Card de outra categoria (veículo) não vira imóvel.
 assert.equal(parseCardPadrao({ ...cards[0], html: cards[0].html.replace('IMÓVEL:', 'VEÍCULO:') }, ctx), null);
 console.log('ok — gestão grátis: acento reconstruído, Fidalgo 2/2 lotes do evento 3766 (layout lotePadrao), praças pelo encerramento');
+
+// 13/12 — venda direta da PGFN (evento 3070): categoria SEM os dois-pontos logo depois ("Imóvel Matrícula 6632 - 1º ORI
+// de Rio Branco/AC: Posto…"). Card copiado do site; antes desta data o parser devolvia null (152 cards, +0 imóvel).
+{
+  const card = { idLote: '86914', vendaDireta: true, html: ` class="lotePadraoStatus text-center">Aberto para propostas</div>
+    <div class="col-12 lotePadraoBens pl-lg-0"> <div>Imóvel Matrícula 6632 - 1º ORI de Rio Branco/AC: Posto de Gasolina, atualmente representa a bandeira Equador de combustíveis, com aproximadamen...</div>
+    <div class="mt-2"><b>Local do bem: </b>RUA MARECHAL DEODORO, 1040 - BOSQUE - RIO BRANCO/AC</div> Lances Proposta mínima R$ 6.028.404,50 LOTE 1AC001` };
+  const r = parseCardPadrao(card, { dominio: 'www.fidalgoleiloes.com.br', idLeilao: '3070', leiloeiro: 'Fidalgo Leilões', htmlEvento: '' });
+  assert.ok(r, 'imóvel sem dois-pontos após a categoria entra');
+  assert.equal(r.fonte_id, 'gestao_fidalgoleiloes_86914');
+  assert.equal(r.modalidade, 'venda_direta');
+  assert.equal(r.cidade, 'Rio Branco');
+  assert.equal(r.estado, 'AC');
+  assert.equal(r.numero_matricula, '6632');
+  assert.equal(r.valor_minimo, 6028404.5, 'venda direta: proposta mínima é o valor');
+  assert.match(r.titulo, /^Posto de Gasolina/, 'título é o bem, não a matrícula');
+  assert.match(r.descricao, /^Matrícula 6632/);
+  const veic = { ...card, html: card.html.replace(/Imóvel Matrícula[^<]*/, 'Marca: GM - Modelo Celta 4P Spirit - Ano/Modelo 2009/2009') };
+  assert.equal(parseCardPadrao(veic, { dominio: 'www.fidalgoleiloes.com.br', idLeilao: '3781', leiloeiro: 'Fidalgo Leilões', htmlEvento: '' }), null, 'veículo continua fora');
+}
+console.log('✓ gestao-fidalgo: imóvel da PGFN sem dois-pontos após a categoria');

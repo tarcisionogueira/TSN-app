@@ -88,3 +88,21 @@ console.log('sweep-trava: todos os casos passaram');
   assert.deepEqual(semOsVivos(cand, vivos), { varrer: [{ id: 2, fonte_id: 'zuk_30000-200000' }], poupados: 1 });
   assert.deepEqual(semOsVivos(cand, new Set()), { varrer: cand, poupados: 0 }, 'sem mapa: sweep como antes');
 }
+
+// 13/12 — Braga Leilões: a página do lote volta para a home do site (302 → /). Lote retirado conta como fechado; outro
+// host, outra página ou lote que abre normalmente não.
+{
+  const { retiradoParaHome, statusSuporteNavegado, todosFechadosNoSite } = await import('../lib/sweep-trava.mjs');
+  const lote = 'https://bl.leilao.br/eventos/leilao/galpao-cotia-sp/lote/39/galpao';
+  assert.equal(retiradoParaHome(lote, 'https://bl.leilao.br/'), true);
+  assert.equal(retiradoParaHome(lote, 'https://www.bl.leilao.br'), true, 'www e sem barra final contam');
+  assert.equal(retiradoParaHome(lote, 'https://outro.com.br/'), false, 'outro host não');
+  assert.equal(retiradoParaHome(lote, 'https://bl.leilao.br/agenda'), false, 'outra página não');
+  assert.equal(retiradoParaHome('https://bl.leilao.br/', 'https://bl.leilao.br/'), false, 'pedido já era a raiz');
+  assert.equal(retiradoParaHome('lixo', 'https://bl.leilao.br/'), false);
+  const st = statusSuporteNavegado(lote, 'https://bl.leilao.br/', '<html>Em breve novos leilões</html>');
+  assert.equal(st.retirado, true);
+  assert.equal(todosFechadosNoSite([st, st]), true);
+  assert.equal(todosFechadosNoSite([st, statusSuporteNavegado(lote, lote, '<html></html>')]), false, 'um sem JSON segue protegendo');
+}
+console.log('✓ sweep-trava: lote retirado para a home');

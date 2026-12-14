@@ -47,7 +47,7 @@ import { capturarContatoSeAusente, lojaSuperbid, gravarContatosTenant } from './
 import { localVeiculoZuk } from './lib/zuk-local-veiculo.mjs';
 import { galeriaDoHtml, montarFotos, fotosPreservadas } from './lib/galeria-veiculo.mjs';
 import { fotoDoMeta } from './lib/dom-parse-util.mjs';
-import { travaDoSweep, medianaTotais, tenantParcial, likePrefixo, MAX_PROTEGIDOS, codigosMapaZuk, semOsVivos, statusSuporteDaPagina, todosFechadosNoSite, restantesPorEvento, amostraDoEvento, eventoFechadoNoSite } from './lib/sweep-trava.mjs';
+import { travaDoSweep, medianaTotais, tenantParcial, likePrefixo, MAX_PROTEGIDOS, codigosMapaZuk, semOsVivos, statusSuporteNavegado, todosFechadosNoSite, restantesPorEvento, amostraDoEvento, eventoFechadoNoSite } from './lib/sweep-trava.mjs';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -6219,7 +6219,7 @@ async function aposentarEventosFechadosSuporte(browser, tenant, vistos) {
       for (const r of amostraDoEvento(rows)) {
         try {
           const resp = await page.goto(r.url_lote, { waitUntil: 'domcontentloaded', timeout: 30000 });
-          if (resp && resp.status() < 400) statuses.push(statusSuporteDaPagina(await page.content()));
+          if (resp && resp.status() < 400) statuses.push(statusSuporteNavegado(r.url_lote, page.url(), await page.content()));
           else console.log(`    [${tenant.domain}] ${r.fonte_id}: HTTP ${resp?.status() ?? '?'}`);
         } catch (e) { console.log(`    [${tenant.domain}] ${r.fonte_id}: página não abriu (${String(e?.message || e).slice(0, 60)})`); }
         await new Promise((res) => setTimeout(res, 250));
@@ -6291,8 +6291,8 @@ async function suporteRestantesFechados(browser, tenant, prefixo) {
       if (!/^https?:\/\//.test(r.url_lote || '')) { statuses.push({ leilao: null, lote: null }); continue; }
       try {
         const resp = await page.goto(r.url_lote, { waitUntil: 'domcontentloaded', timeout: 30000 });
-        const st = resp && resp.status() < 400 ? statusSuporteDaPagina(await page.content()) : { leilao: null, lote: null };
-        console.log(`    [${tenant.domain}] ${r.fonte_id}: HTTP ${resp?.status() ?? '?'} · leilão ${st.leilao ?? '?'} · lote ${st.lote ?? '?'}`);
+        const st = resp && resp.status() < 400 ? statusSuporteNavegado(r.url_lote, page.url(), await page.content()) : { leilao: null, lote: null };
+        console.log(`    [${tenant.domain}] ${r.fonte_id}: HTTP ${resp?.status() ?? '?'} · leilão ${st.leilao ?? '?'} · lote ${st.lote ?? '?'}${st.retirado ? ' · retirado (a página do lote volta para a home)' : ''}`);
         statuses.push(st);
       } catch (e) {
         console.log(`    [${tenant.domain}] ${r.fonte_id}: página não abriu (${String(e?.message || e).slice(0, 60)})`);

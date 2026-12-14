@@ -43,9 +43,13 @@ export function parseCardPadrao(card, ctx) {
   const txt = decodificarEntidades(card.html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
   const bens = decodificarEntidades(((card.html.match(/class="col-12 lotePadraoBens[^"]*">\s*<div>([\s\S]*?)<\/div>/i) || [])[1] || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
   const cat = (bens.match(/^([A-ZÀ-Ýa-zà-ÿ ]{3,30}):/) || [])[1] || '';
-  if (!/im[óo]ve/i.test(cat)) return null;
+  // 13/12: a venda direta da PGFN (Fidalgo, evento 3070, ~120 imóveis) escreve a categoria SEM os dois-pontos logo
+  // depois — "Imóvel Matrícula 6632 - 1º ORI de Rio Branco/AC: Posto de Gasolina…" — e o card inteiro era descartado
+  // como não-imóvel (152 cards lidos, +0 imóvel, por semanas). A palavra "Imóvel" no início também vale como categoria.
+  const catPalavra = !cat && /^im[óo\uFFFD]ve(?:l|is)\s/i.test(bens);
+  if (!/im[óo]ve/i.test(cat) && !catPalavra) return null;
   // O card corta a descrição com "...": tira a palavra partida do fim ("in..." → "").
-  const descricao = bens.replace(/^[^:]{3,30}:\s*/, '').replace(/\s*\S*\.\.\.$/, '…').trim() || null;
+  const descricao = (catPalavra ? bens.replace(/^\S+\s+/, '') : bens.replace(/^[^:]{3,30}:\s*/, '')).replace(/\s*\S*\.\.\.$/, '…').trim() || null;
   const local = (txt.match(/Local do bem:\s*(.+?)\s+Lances\b/i) || [])[1]?.trim() || null;
   let cidade = null, estado = null, bairro = null, endereco = local;
   const ml = local && local.match(/^(.*?)\s+-\s+([^-]+?)\s+-\s+([^-/]+?)\s*\/\s*([A-Z]{2})\s*$/);
@@ -58,7 +62,8 @@ export function parseCardPadrao(card, ctx) {
     const x = inferirUF({ cidade, titulo: null, endereco, descricao: `${descricao || ''} ${local || ''}` });
     if (x) { estado = x.uf; if (x.cidade && !cidade) cidade = tituloCase(x.cidade); }
   }
-  const lance = num((txt.match(/Lance inicial\s*R\$\s*([\d.]+,\d{2})/i) || [])[1]);
+  // Venda direta (PGFN, 13/12) traz "Proposta mínima R$ …" no lugar do "Lance inicial".
+  const lance = num((txt.match(/(?:Lance inicial|Proposta m[íi\uFFFD]nima)\s*R\$\s*([\d.]+,\d{2})/i) || [])[1]);
   const status = (card.html.match(/class="lotePadraoStatus text-center[^"]*"[^>]*>\s*([^<]+?)\s*</i) || [])[1] || '';
   if (/encerrad|arrematad|vendid|cancelad|suspens|retirad|sustad/i.test(status)) return null;
   const matricula = (txt.match(/matr[íi]cula[:\s]*n?[ºo°.]?\s*(\d[\d.\-\/]{2,})/i) || [])[1]?.replace(/[.\-/]$/, '') || null;
@@ -68,7 +73,9 @@ export function parseCardPadrao(card, ctx) {
   const base = ctx.prefixoId || ctx.dominio.replace(/^www\./, '').split('.')[0]; // instalação dividida por 2 domínios (scraper-gestao)
   // A 1ª frase costuma ser a matrícula ("Matrícula 285.648 - 11º Cartório…"): o título é a 1ª que descreve o bem.
   const frases = (descricao || '').split(/(?<=[a-zà-ú0-9)])\.\s/i).map((f) => f.trim()).filter(Boolean);
-  const titulo = (frases.find((f) => !/^matr[íi]cula\b/i.test(f)) || frases[0] || `Imóvel ${ctx.leiloeiro} ${card.idLote}`).slice(0, 180);
+  // "Matrícula 6632 - 1º ORI de Rio Branco/AC: Posto de Gasolina…" numa frase só: o bem é o que vem depois dos dois-pontos.
+  const semMatricula = (f) => f.replace(/^matr[íi]cula\b[^:]{0,90}:\s*/i, '');
+  const titulo = (frases.find((f) => !/^matr[íi]cula\b/i.test(f)) || (frases[0] && semMatricula(frases[0])) || `Imóvel ${ctx.leiloeiro} ${card.idLote}`).slice(0, 180);
   return {
     fonte: 'GESTAOLEILOES',
     fonte_id: `gestao_${base}_${card.idLote}`,
