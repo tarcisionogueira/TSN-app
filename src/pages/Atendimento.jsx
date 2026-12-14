@@ -117,6 +117,24 @@ const ESCOPO_PAPEL = {
   advogado: [], // responde por e-mail; não acessa o painel de clientes
 };
 
+// Coluna da fila e painel da conversa no computador (13/12): presos abaixo do cabeçalho do site, com a altura da
+// tela, cada um com a própria rolagem — clicar numa conversa ou rolar uma não mexe na outra nem na página.
+// O topo é a altura REAL do cabeçalho (ele cresce com a faixa de modo suporte/simulação); sem cabeçalho, 12 px.
+function useTopoFixo() {
+  const [topo, setTopo] = useState(76);
+  useEffect(() => {
+    const h = document.querySelector('header');
+    if (!h) { setTopo(12); return undefined; }
+    const medir = () => setTopo(Math.round(h.getBoundingClientRect().height) + 12);
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(h);
+    return () => ro.disconnect();
+  }, []);
+  return topo;
+}
+const painelFixo = (topo) => ({ position: 'sticky', top: topo, height: `calc(100dvh - ${topo + 14}px)`, minHeight: 420 });
+
 export default function Atendimento() {
   const { user, role, roleSimulado, impersonate, nome: nomePerfil } = useAuth();
   // Papel de ATENDIMENTO: o papel REAL do atendente — ou o simulado, quando o admin escolhe ver
@@ -225,11 +243,16 @@ export default function Atendimento() {
   useEffect(() => { const m = modoDaUrl(loc.search); if (m) setModo(m); }, [loc.search]);
   const fileRef = useRef();
   const msgEndRef = useRef();
+  // Caixa que ROLA a conversa (13/12, dono: "clico numa conversa e a tela inteira sobe e desce, a lista da esquerda
+  // junto"). `scrollIntoView` rolava TODOS os contêineres até a última mensagem, inclusive a página — e a fila ia
+  // junto. Agora só esta caixa rola; a página e a fila ficam paradas, como no WhatsApp.
+  const msgBoxRef = useRef();
+  const PAINEL_FIXO = painelFixo(useTopoFixo());
 
   const nomeAtendente = nomePerfil || user?.user_metadata?.nome || user?.email?.split('@')[0] || 'Atendente';
 
   useEffect(() => { carregarChamados(); }, [filtro]);
-  useEffect(() => { msgEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [mensagens]);
+  useEffect(() => { const el = msgBoxRef.current; if (el) el.scrollTop = el.scrollHeight; }, [mensagens]);
 
   // Realtime: novos chamados e atualizações
   useEffect(() => {
@@ -523,8 +546,8 @@ export default function Atendimento() {
       )}
 
       {/* ===== SIDEBAR — FILA ===== (no celular some quando há conversa aberta) */}
-      <div style={estreito && chamadoAtivo ? { display: 'none' } : undefined}>
-        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+      <div style={estreito ? (chamadoAtivo ? { display: 'none' } : undefined) : PAINEL_FIXO}>
+        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', overflow: 'hidden', ...(estreito ? {} : { height: '100%', display: 'flex', flexDirection: 'column' }) }}>
 
           {/* Título */}
           <div style={{ padding: '14px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -647,7 +670,7 @@ export default function Atendimento() {
           </div>
 
           {/* Lista de chamados */}
-          <div style={{ maxHeight: 520, overflowY: 'auto' }}>
+          <div style={estreito ? { maxHeight: 520, overflowY: 'auto' } : { flex: 1, minHeight: 0, overflowY: 'auto' }}>
             {loading ? (
               <div style={{ padding: 24, textAlign: 'center' }}>
                 <Loader2 size={20} color="#0D63DB" style={{ animation: 'spin 1s linear infinite' }} />
@@ -735,7 +758,7 @@ export default function Atendimento() {
           <LinksVendaAtendimento canal="equipe" />
         </div>
       ) : (
-        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden', ...(estreito ? {} : PAINEL_FIXO) }}>
 
           {/* Cabeçalho do chamado ativo */}
           <div style={{ padding: estreito ? '12px 14px' : '14px 20px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -838,6 +861,10 @@ export default function Atendimento() {
             </div>
           </div>
 
+          {/* Miolo: no computador, painéis do cliente + mensagens rolam juntos, entre o cabeçalho e a caixa de resposta
+              (fixos). No celular a caixa de mensagens continua com rolagem própria. */}
+          <div ref={estreito ? undefined : msgBoxRef} style={estreito ? undefined : { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+
           {/* Saque PJ do cliente em atendimento (05/10, pendência 114): o parceiro costuma abrir
               chamado justamente sobre o saque travado em validação, e decidir exigia sair para o
               Admin. A regra continua toda em api/saque.js (PATCH aprovar_pj/reprovar_pj) — aqui é
@@ -854,7 +881,9 @@ export default function Atendimento() {
           )}
 
           {/* Mensagens */}
-          <div style={{ padding: estreito ? '14px 12px' : '20px', flex: 1, overflowY: 'auto', minHeight: 320, maxHeight: estreito ? '62vh' : 460, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div ref={estreito ? msgBoxRef : undefined} style={estreito
+            ? { padding: '14px 12px', flex: 1, overflowY: 'auto', minHeight: 320, maxHeight: '62vh', display: 'flex', flexDirection: 'column', gap: 14 }
+            : { padding: '20px', flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
             {/* `[]` inicial diz "vazio confirmado" antes de o servidor responder: por um instante a
     tela afirma que não há nada e depois se corrige sozinha — o "pisca" que o dono relatou.
     Enquanto carrega, a resposta honesta é NÃO AFIRMAR. (13/08) */}
@@ -909,6 +938,7 @@ export default function Atendimento() {
               );
             })}
             <div ref={msgEndRef} />
+          </div>
           </div>
 
           {/* Input de resposta */}
