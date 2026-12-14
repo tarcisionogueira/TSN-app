@@ -56,7 +56,7 @@ function gerarEmailHTML(userName, imoveis, filtros, filtroDesc, unsubToken, base
   };
   const PGTO_LABEL = {
     financiado: '✓ Financiado',
-    hipotecado: '⚠ Hipotecado',
+    hipotecado: '⚖ Hipotecário parcelado judicial',
     a_vista: '💵 À Vista',
   };
   const PGTO_COLOR = {

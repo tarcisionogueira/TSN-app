@@ -596,14 +596,31 @@ async function atender(tel, pendentes) {
         const uf = await consultarAcervo(sb, { uf: p.uf, tipos: p.tipos });
         if (uf?.cidades?.length) r = { ...r, cidades: uf.cidades };
       }
-      if (perfil?.id && r?.total) lotesCliente = await lotesParaCliente(sb, p, perfil.id, { encerrado: (l) => encerradoPorDatas(l).encerrado });
-      const dado = textoAcervoParaIa(p, r) + (lotesCliente.length
-        ? `\n\nCLIENTE LOGADO: ${lotesCliente.length} imóvel(is) com o link de cada um serão colados AUTOMATICAMENTE logo abaixo da sua resposta. NÃO liste imóveis nem links: faça só uma introdução curta (o que buscou e quantos há) e termine dizendo que separou os melhores logo abaixo.`
+      // 14/12 (dono): os imóveis vão com o link DE CADA UM para TODO MUNDO, não só para quem já é cliente — a página
+      // do imóvel abre sem login e tem "Criar conta"/"Entrar" ali, voltando ao imóvel depois. O link da Busca pedia
+      // cadastro antes de mostrar qualquer coisa. Filtro exato vazio no BAIRRO: o que existe ali (outra forma de
+      // pagamento) e o que existe na cidade (mesma forma) — dito como tal, nunca como se fosse o pedido.
+      const encerrado = (l) => encerradoPorDatas(l).encerrado;
+      let alternativa = '';
+      if (r?.total) lotesCliente = await lotesParaCliente(sb, p, perfil?.id, { encerrado });
+      else if (r && p.bairro && (p.pagamento || p.pagamentos?.length)) {
+        const semPag = { ...p, pagamento: undefined, pagamentos: undefined };
+        const semBairro = { ...p, bairro: undefined };
+        const [noBairro, naCidade] = await Promise.all([consultarAcervo(sb, semPag), consultarAcervo(sb, semBairro)]);
+        const pg = Object.entries(noBairro?.por_pagamento || {}).map(([k, v]) => `${k === 'a_vista' ? 'só à vista' : k === 'hipotecado' ? 'hipotecário parcelado judicial' : k === 'financiado' ? 'aceita financiamento' : 'forma não informada'} ${v}`).join(', ');
+        if (noBairro?.total) alternativa += `\nNO BAIRRO ${p.bairro}, sem o filtro de pagamento: ${noBairro.total} imóvel(is) — ${pg}. Diga com clareza que NENHUM deles é parcelado/financiado.`;
+        if (naCidade?.total) {
+          alternativa += `\nNA CIDADE (outros bairros) COM a forma de pagamento pedida: ${naCidade.total} — bairros: ${(naCidade.bairros || []).map((b) => `${b.bairro} (${b.n})`).join(', ')}. Os links que vão colados abaixo são DESTES, de OUTROS bairros: apresente-os assim.`;
+          lotesCliente = await lotesParaCliente(sb, semBairro, perfil?.id, { encerrado });
+        }
+      }
+      const dado = textoAcervoParaIa(p, r) + alternativa + (lotesCliente.length
+        ? `\n\n${lotesCliente.length} imóvel(is) com o link de cada um serão colados AUTOMATICAMENTE logo abaixo da sua resposta (o link abre o imóvel sem login, com criar conta/entrar na própria página). NÃO liste imóveis nem links, nem mande o link da Busca: faça só uma introdução curta (o que buscou e quantos há) e termine dizendo que separou os melhores logo abaixo.`
         : '');
       const segunda = await responderSuporte({ mensagens, catalogo, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY,
         memoria: `${memoriaFinal}\n\n## RESULTADO DA CONSULTA AO ACERVO (dado real de agora — use para responder; NÃO peça [[ACERVO]] de novo):\n${dado}` });
       if (segunda?.resposta) out = { ...segunda, dossie: segunda.dossie || out.dossie, perfilLead: segunda.perfilLead || out.perfilLead };
-      else if (!out.resposta) out = { ...out, resposta: `Separei a busca já filtrada para você, dá uma olhada: ${linkBusca(p)}` };
+      else if (!out.resposta) out = { ...out, resposta: lotesCliente.length ? 'Separei os imóveis que encontrei, logo abaixo:' : `Separei a busca já filtrada para você (ela pede um cadastro rápido antes): ${linkBusca(p)}` };
     }
     // Ofertou cedo demais (fase CONHECER e ela não pediu): refaz UMA vez, sem produto.
     if (estagio?.fase === 'conhecer' && out?.oferta) {
@@ -649,7 +666,7 @@ async function atender(tel, pendentes) {
     out.resposta = fraseSoMarcador({ ...out, resposta: '' }, conv?.nome) || `Combinado${String(conv?.nome || '').trim().split(/\s+/)[0] ? `, ${String(conv.nome).trim().split(/\s+/)[0]}` : ''}! Qualquer dúvida, estou por aqui.`;
     console.warn('[wa-resp] resposta vazia depois da limpeza; frase padrão no lugar');
   }
-  if (lotesCliente.length) out.resposta = `${out.resposta}\n\n${blocoLotes(lotesCliente)}`;
+  if (lotesCliente.length) out.resposta = `${out.resposta}\n\n${blocoLotes(lotesCliente, { cliente: !!perfil?.id })}`;
   // GRUPO DO LANÇAMENTO (11/12): a IA marcou [[GRUPO]] → o link do lançamento vai colado aqui, depois da limpeza de links
   // (o filtro só deixa passar domínio nosso). Uma vez por pessoa, salvo se ela pedir de novo.
   const convidaGrupo = Boolean(out.grupo && grupo

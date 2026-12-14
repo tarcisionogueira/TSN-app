@@ -39,7 +39,13 @@ export function lerPedidoAcervo(texto) {
   if (tipos.length) p.tipos = [...new Set(tipos)];
   const vmin = valorEmReais(kv.valor_min); if (vmin) p.valor_min = vmin;
   const vmax = valorEmReais(kv.valor_max); if (vmax) p.valor_max = vmax;
-  const pg = PAGTO[String(kv.pagamento || '').toLowerCase()]; if (pg) p.pagamento = pg;
+  // 14/12 (dono): "parcelado OU financiado" = as duas formas juntas — `pagamento=financiado,parcelado`.
+  const pgs = [...new Set(String(kv.pagamento || '').toLowerCase().split(/[,|/]/).map((x) => PAGTO[x.trim()]).filter(Boolean))];
+  if (pgs.length === 1) p.pagamento = pgs[0];
+  else if (pgs.length > 1) p.pagamentos = pgs;
+  // Bairro (14/12): a pessoa pediu "no bairro Nova Esperança" e a consulta ignorava — vinha a cidade inteira.
+  const bairro = String(kv.bairro || '').replace(/[[\]{}<>\r\n*%(),.]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+  if (bairro && bairro !== '?' && p.cidade) p.bairro = bairro;
   if (/^(sim|true)$/i.test(kv.condominio || '')) p.condominio = true;
   return p;
 }
@@ -52,6 +58,7 @@ export function linkBusca(p) {
   if (p.valor_min) q.set('valorMin', String(p.valor_min));
   if (p.valor_max) q.set('valorMax', String(p.valor_max));
   if (p.pagamento) q.set('pagamento', p.pagamento);
+  else if (p.pagamentos?.length) q.set('pagamento', p.pagamentos.join(','));
   return `${SITE}/#/buscar?${q.toString()}&${UTM}&utm_content=acervo`;
 }
 
@@ -60,19 +67,20 @@ const ROT_PAGTO = { a_vista: 'à vista', financiado: 'aceita financiamento', hip
 
 /** Resultado da consulta em texto curto para a IA (ela reescreve com as próprias palavras). */
 export function textoAcervoParaIa(p, r) {
-  const onde = `${p.cidade || 'todo o estado'}/${p.uf}`;
+  const onde = `${p.bairro ? `bairro ${p.bairro}, ` : ''}${p.cidade || 'todo o estado'}/${p.uf}`;
   const filtro = [p.tipos?.join(' ou '), p.condominio ? 'em condomínio' : null, p.valor_max ? `até ${brl(p.valor_max)}` : null,
-    p.valor_min ? `a partir de ${brl(p.valor_min)}` : null, p.pagamento ? ROT_PAGTO[p.pagamento] : null].filter(Boolean).join(', ');
+    p.valor_min ? `a partir de ${brl(p.valor_min)}` : null, p.pagamento ? ROT_PAGTO[p.pagamento] : null,
+    p.pagamentos?.length ? p.pagamentos.map((x) => ROT_PAGTO[x]).join(' OU ') : null].filter(Boolean).join(', ');
   if (!r || typeof r !== 'object') return `Consulta ao acervo (${onde}) FALHOU — não cite números; diga que na Busca ela vê tudo filtrado. Link: ${linkBusca(p)}`;
   const linhas = [`Consulta ao acervo ATIVO agora — ${onde}${filtro ? ` · ${filtro}` : ''}: ${r.total} imóvel(is).`];
   if (!r.total) {
-    linhas.push('Nenhum no filtro exato: sugira afrouxar (outro tipo, valor maior, cidades vizinhas) e ofereça o alerta da Busca, que avisa quando entrar um novo.');
+    linhas.push(`Nenhum no filtro exato${p.bairro ? ' NESTE BAIRRO — diga isso com todas as letras, não ofereça imóvel de outro bairro como se fosse dele' : ''}: sugira afrouxar (outro tipo, valor maior, cidades vizinhas) e ofereça o alerta da Busca, que avisa quando entrar um novo.`);
   } else {
     const tipos = Object.entries(r.por_tipo || {}).map(([t, n]) => `${t} ${n}`).join(', ');
     if (tipos) linhas.push(`Por tipo: ${tipos}.`);
     if (r.valor_minimo?.menor) linhas.push(`Lance mínimo: de ${brl(r.valor_minimo.menor)} a ${brl(r.valor_minimo.maior)} (metade abaixo de ${brl(r.valor_minimo.mediana)}).`);
     if (r.desconto_mediano) linhas.push(`Desconto típico sobre a avaliação: ${Math.round(r.desconto_mediano)}%; ${r.com_desconto_40_mais} com 40% ou mais.`);
-    linhas.push(`Aceitam financiamento: ${r.aceita_financiamento}. Em condomínio: ${r.em_condominio}. Judiciais: ${r.judicial}.`);
+    linhas.push(`Aceitam financiamento: ${r.aceita_financiamento}. Hipotecário parcelado judicial: ${r.parcelado_judicial ?? '?'}. Em condomínio: ${r.em_condominio}. Judiciais: ${r.judicial}.`);
     if (r.com_data_conhecida) linhas.push(`Encerram nos próximos 30 dias: ${r.encerram_em_30_dias} (de ${r.com_data_conhecida} com data conhecida — não afirme que "não há" leilão no mês).`);
     if (r.bairros?.length) linhas.push(`Bairros com mais oferta: ${r.bairros.map((b) => `${b.bairro} (${b.n})`).join(', ')}.`);
     if (r.cidades?.length) linhas.push(`Cidades com mais oferta: ${r.cidades.map((c) => `${c.cidade} (${c.n})`).join(', ')}.`);
@@ -80,15 +88,19 @@ export function textoAcervoParaIa(p, r) {
       linhas.push(`Exemplo: ${e.tipo} no ${e.bairro || 'bairro não informado'}, avaliado em ${brl(e.valor_avaliacao)}, lance mínimo ${brl(e.lance_minimo)} (${e.desconto_pct}% abaixo), ${e.modalidade || ''}${e.forma_pagamento ? `, ${ROT_PAGTO[e.forma_pagamento] || e.forma_pagamento}` : ''}.`);
     }
   }
-  linhas.push(`Link da Busca já filtrada: ${linkBusca(p)}`);
+  // 14/12 (dono): o link da Busca pede CADASTRO antes de mostrar qualquer coisa. Os imóveis vão com o link
+  // DE CADA UM (página aberta, com "Criar conta" e "Entrar" ali mesmo — e o login volta para o imóvel).
+  linhas.push(`Link da Busca (EXIGE CADASTRO antes de mostrar — use só como "ver todos", nunca como o único link): ${linkBusca(p)}`);
   return linhas.join('\n');
 }
 
 export async function consultarAcervo(sb, p) {
   try {
-    const r = await sb('POST', 'rpc/wa_acervo_resumo', {
+    // v2 (14/12): bairro e várias formas de pagamento ("parcelado ou financiado").
+    const pags = p.pagamentos?.length ? p.pagamentos : (p.pagamento ? [p.pagamento] : null);
+    const r = await sb('POST', 'rpc/wa_acervo_resumo_v2', {
       p_uf: p.uf, p_cidade_norm: p.cidade_norm || null, p_tipos: p.tipos || null, p_valor_min: p.valor_min || null,
-      p_valor_max: p.valor_max || null, p_pagamento: p.pagamento || null, p_condominio: p.condominio ?? null,
+      p_valor_max: p.valor_max || null, p_pagamentos: pags, p_condominio: p.condominio ?? null, p_bairro: p.bairro || null,
     });
     return r && typeof r === 'object' && 'total' in r ? r : null;
   } catch (e) {
@@ -203,6 +215,12 @@ export async function grupoVigente(sb) {
  * IA (ela escreve a introdução; o bloco é colado embaixo), então nunca vai um imóvel inventado. Lote com praça já
  * encerrada e o que o cliente marcou "sem interesse" ficam de fora. Falha de leitura = sem bloco (a resposta da IA segue).
  */
+/** "Nova Esperança" → `*nov_*_sp_r_n__*`: vogal e c viram `_` (casa com e sem acento), espaço vira `*`. */
+export function padraoBairro(b) {
+  const w = String(b || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  return `*${w.replace(/[aeiouc]/g, '_').replace(/ /g, '*')}*`;
+}
+
 export async function lotesParaCliente(sb, p, userId, { encerrado } = {}) {
   const q = [`ativo=eq.true`, `estado=ilike.${encodeURIComponent(p.uf)}`,
     p.cidade_norm ? `cidade_norm=eq.${encodeURIComponent(p.cidade_norm)}` : null,
@@ -210,6 +228,8 @@ export async function lotesParaCliente(sb, p, userId, { encerrado } = {}) {
     p.valor_min ? `valor_minimo=gte.${p.valor_min}` : null,
     p.valor_max ? `valor_minimo=lte.${p.valor_max}` : null,
     p.pagamento ? `forma_pagamento=eq.${p.pagamento}` : null,
+    p.pagamentos?.length ? `forma_pagamento=in.(${p.pagamentos.join(',')})` : null,
+    p.bairro ? `bairro=ilike.${encodeURIComponent(padraoBairro(p.bairro))}` : null,
     p.condominio ? 'nomecondominio=not.is.null' : null,
     'desconto_percentual=gte.1', 'desconto_percentual=lte.95',
     'select=id,titulo,cidade,estado,tipo,bairro,valor_minimo,valor_minimo_ref,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,data_fim,praca1_fim,praca2_fim',
@@ -229,7 +249,7 @@ export async function lotesParaCliente(sb, p, userId, { encerrado } = {}) {
 
 const quandoCurto = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 /** Bloco numerado colado embaixo da resposta da IA. A fase 2 (relatório) entende "o 2" / "o segundo" depois disto. */
-export function blocoLotes(lotes) {
+export function blocoLotes(lotes, { cliente = true } = {}) {
   if (!lotes?.length) return '';
   const linhas = lotes.map((l, i) => {
     const lance = Number(l.valor_minimo_ref ?? l.valor_minimo) || null;
@@ -237,5 +257,8 @@ export function blocoLotes(lotes) {
     const data = l.data_leilao_2 || l.data_leilao;
     return `${i + 1}) ${nome}${l.bairro ? ` (${String(l.bairro).trim()})` : ''}\n   Lance ${brl(lance)}${l.desconto_percentual ? `, ${Math.round(l.desconto_percentual)}% abaixo da avaliação` : ''}${data ? `, leilão ${quandoCurto(data)}` : ''}\n   ${SITE}/#/imovel/${l.id}`;
   });
-  return `${linhas.join('\n\n')}\n\nQuer o relatório de algum? Responda, por exemplo, "relatório do 2".`;
+  // Quem ainda não tem conta não pede relatório por aqui (o fluxo exige o perfil) — o convite muda.
+  return `${linhas.join('\n\n')}\n\n${cliente
+    ? 'Quer o relatório de algum? Responda, por exemplo, "relatório do 2".'
+    : 'O link abre o imóvel; para ver documentos e análise, é só criar a conta ou entrar ali mesmo, que você volta direto para ele.'}`;
 }

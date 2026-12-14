@@ -1,6 +1,6 @@
 // Testes puros: consulta ao acervo e eventos da IA do WhatsApp (api/_wa-acervo.js).
 import assert from 'node:assert/strict';
-import { lerPedidoAcervo, linkBusca, textoAcervoParaIa, proximaSemanal, textoEventosParaIa, normCidade } from '../../api/_wa-acervo.js';
+import { lerPedidoAcervo, linkBusca, textoAcervoParaIa, proximaSemanal, textoEventosParaIa, normCidade, padraoBairro, blocoLotes } from '../../api/_wa-acervo.js';
 
 assert.equal(normCidade('Feira de Santana'), 'feiradesantana');
 assert.equal(normCidade('São José dos Campos'), 'saojosedoscampos');
@@ -36,4 +36,13 @@ const lv = textoEventosParaIa({ lancamentos: [
 ] }, agora);
 assert.ok(!lv.includes('Rascunho') && !lv.includes('Passou'), 'rascunho e lançamento passado sem condição não entram');
 assert.ok(lv.includes('Lançamento Jan') && lv.includes('horário de Brasília') && lv.includes('30% no anual') && lv.includes('bidprobrasil.com.br/#/planos'));
+// 14/12 (dono): "casas no Nova Esperança, parceladas ou financiadas" — bairro e as DUAS formas.
+const pb = lerPedidoAcervo('[[ACERVO: uf=BA; cidade=Feira de Santana; bairro=Nova Esperança; tipos=casa; pagamento=financiado,parcelado]]');
+assert.equal(pb.bairro, 'Nova Esperança');
+assert.deepEqual(pb.pagamentos, ['financiado', 'hipotecado']);
+assert.equal(pb.pagamento, undefined);
+assert.equal(padraoBairro('Nova Esperança'), '*n_v_*_sp_r_n__*');
+assert.ok(textoAcervoParaIa(pb, { total: 0 }).includes('NESTE BAIRRO'));
+const bl = blocoLotes([{ id: 'abc', titulo: 'Casa', cidade: 'Feira', bairro: 'Nova Esperança', valor_minimo: 100000 }], { cliente: false });
+assert.ok(bl.includes('/#/imovel/abc') && bl.includes('criar a conta') && !bl.includes('relatório do 2'));
 console.log('ok — acervo: pedido, link filtrado, texto para a IA, falha ≠ zero; eventos: recorrência, vencidos, link só nosso');

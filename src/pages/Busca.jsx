@@ -152,7 +152,7 @@ function calcularJanelaPrazo(opcao) {
 const PAGAMENTO_OPTS = [
   ['aVista',     'À Vista',    '',                        'Pagamento integral no prazo do edital.'],
   ['financiado', 'Financiado', 'parcela extrajudicial',   'Aceita financiamento bancário — o parcelamento típico dos leilões da Caixa.'],
-  ['hipotecado', 'Hipotecado', 'parcela judicial',        'Parcelamento no leilão judicial (art. 895 do CPC), com o imóvel hipotecado ao juízo até quitar.'],
+  ['hipotecado', 'Hipotecário parcelado judicial', 'art. 895 do CPC',        'Parcelamento no leilão judicial (art. 895 do CPC), com o imóvel hipotecado ao juízo até quitar.'],
 ];
 // Rótulo curto por intenção, DERIVADO de INTENCAO_OPTS (sem o emoji) — usado para dizer ao
 // cliente de onde vem um piso que ele não escolheu. Derivar em vez de redigitar evita a
@@ -578,7 +578,7 @@ function MapaEmbutido({ filtros, resultados, nav, centroRaio, raioKm, raioAtivo,
         const marker = L.marker([im.latitude, im.longitude], { icon });
         const desc = im.desconto_percentual > 0 ? Number(im.desconto_percentual).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null;
         const pgto = im.forma_pagamento;
-        const pgtoLabel = pgto === 'financiado' ? 'Financiado' : pgto === 'hipotecado' ? 'Hipotecado' : pgto === 'a_vista' ? 'À Vista' : null;
+        const pgtoLabel = pgto === 'financiado' ? 'Financiado' : pgto === 'hipotecado' ? 'Hipotecário parcelado judicial' : pgto === 'a_vista' ? 'À Vista' : null;
         const pgtoColor = pgto === 'financiado' ? '#16a34a' : pgto === 'hipotecado' ? '#92400e' : '#475569';
         const pgtoBg = pgto === 'financiado' ? '#dcfce7' : pgto === 'hipotecado' ? '#fef3c7' : '#f1f5f9';
 

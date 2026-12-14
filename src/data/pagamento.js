@@ -22,7 +22,7 @@
 export const PAGAMENTO_LABEL = {
   a_vista:    'À Vista',
   financiado: 'Financiado',
-  hipotecado: 'Hipotecado',
+  hipotecado: 'Hipotecário parcelado judicial',  // 14/12 (dono): o nome completo — 'Hipotecado' sozinho lia como ônus, não como parcelamento
 };
 
 // ─── Checkbox do filtro → valor canônico ÚNICO no banco ───────────────────────
@@ -145,7 +145,7 @@ export function pagamentoBadge(valor) {
     return { label: 'À Vista', bg: '#f1f5f9', color: '#475569' };
   }
   if (v === 'hipotecado' || v.includes('hipotec') || v.includes('onus') || v.includes('gravame')) {
-    return { label: 'Hipotecado', bg: '#fef3c7', color: '#92400e' };
+    return { label: 'Hipotecário parcelado judicial', bg: '#fef3c7', color: '#92400e' };
   }
   // financiado, parcelado, fgts, etc.
   return { label: 'Financiado', bg: '#dcfce7', color: '#166534' };
