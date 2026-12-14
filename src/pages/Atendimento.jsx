@@ -254,6 +254,31 @@ export default function Atendimento() {
   // junto. Agora só esta caixa rola; a página e a fila ficam paradas, como no WhatsApp.
   const msgBoxRef = useRef();
   const topoFixo = useTopoFixo();
+  // CELULAR COMO O APP DO WHATSAPP (14/12, dono): tocar na conversa abre ela em TELA CHEIA, com "voltar" no topo.
+  // A conversa ganha uma entrada no histórico: o voltar do navegador e o gesto de arrastar da borda no iPhone fecham a
+  // conversa e devolvem à fila, em vez de sair da página. No app instalado (sem gesto do Safari) o arrasto da borda
+  // esquerda é tratado aqui.
+  const telaCheiaCel = estreito && !!chamadoAtivo;
+  const arrastoRef = useRef(null);
+  useEffect(() => {
+    if (!telaCheiaCel) return undefined;
+    window.history.pushState({ ...(window.history.state || {}), atdConversa: true }, '');
+    const aoVoltar = () => setChamadoAtivo(null);
+    window.addEventListener('popstate', aoVoltar);
+    const body = document.body; const antes = body.style.overflow;
+    body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('popstate', aoVoltar); body.style.overflow = antes; };
+  }, [telaCheiaCel, chamadoAtivo?.id]);
+  const fecharConversaCel = () => {
+    if (window.history.state?.atdConversa) window.history.back();
+    else setChamadoAtivo(null);
+  };
+  const arrastoInicio = (e) => { const t = e.touches[0]; arrastoRef.current = t.clientX < 32 ? { x: t.clientX, y: t.clientY } : null; };
+  const arrastoFim = (e) => {
+    const a = arrastoRef.current; arrastoRef.current = null;
+    const t = e.changedTouches[0];
+    if (a && t.clientX - a.x > 80 && Math.abs(t.clientY - a.y) < 70) fecharConversaCel();
+  };
 
   const nomeAtendente = nomePerfil || user?.user_metadata?.nome || user?.email?.split('@')[0] || 'Atendente';
 
@@ -542,8 +567,8 @@ export default function Atendimento() {
   return (
     <div style={estreito
       ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14, maxWidth: 1200, margin: '0 auto', padding: '16px 12px', minHeight: 'calc(100vh - 140px)', alignItems: 'start', alignContent: 'start' }
-      : { display: 'grid', gridTemplateColumns: '310px minmax(0, 1fr)', gridTemplateRows: `repeat(${(menuTelas ? 1 : 0) + 2 + (ehComercial ? 1 : 0)}, auto) minmax(0, 1fr)`,
-          columnGap: 20, rowGap: 12, maxWidth: 1200, margin: '0 auto', padding: '12px 20px', boxSizing: 'border-box',
+      : { display: 'grid', gridTemplateColumns: '320px minmax(0, 1fr)', gridTemplateRows: `repeat(${(menuTelas ? 1 : 0) + 2 + (ehComercial ? 1 : 0)}, auto) minmax(0, 1fr)`,
+          columnGap: 16, rowGap: 10, maxWidth: 1680, margin: '0 auto', padding: '12px 20px', boxSizing: 'border-box',
           height: `calc(100dvh - ${topoFixo}px)`, overflow: 'hidden' }}>
 
       {menuTelas}
@@ -750,12 +775,6 @@ export default function Atendimento() {
       </div>
 
       {/* ===== PAINEL PRINCIPAL — CONVERSA ===== */}
-      {estreito && chamadoAtivo && (
-        <button onClick={() => setChamadoAtivo(null)}
-          style={{ justifySelf: 'start', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 10, border: '1px solid #e2e8f0', background: 'white', color: '#0D63DB', fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>
-          ← Voltar à fila
-        </button>
-      )}
       {/* LINKS DE VENDA SEM CONVERSA ABERTA (13/12, dono): o link do preço cheio e o da condição de lançamento
           (?oferta=) à mão para o dono e o Romualdo copiarem e mandarem por onde quiserem. Mesma lista do atalho
           "Links" da conversa (LinksVendaAtendimento), aqui só com Copiar. No celular a fila ocupa a tela, então
@@ -781,10 +800,20 @@ export default function Atendimento() {
           <LinksVendaAtendimento canal="equipe" />
         </div>
       ) : (
-        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden', ...(estreito ? {} : PAINEL_FIXO) }}>
+        <div onTouchStart={estreito ? arrastoInicio : undefined} onTouchEnd={estreito ? arrastoFim : undefined}
+          style={estreito
+            ? { position: 'fixed', inset: 0, zIndex: 1200, height: '100dvh', background: 'white', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+            : { background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden', ...PAINEL_FIXO }}>
 
-          {/* Cabeçalho do chamado ativo */}
-          <div style={{ padding: estreito ? '12px 14px' : '14px 20px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          {/* Cabeçalho do chamado ativo — compacto (14/12, dono: "mal consigo ver a conversa"): o perfil e os
+              critérios ficam recolhidos; a conversa ganha a altura. */}
+          <div style={{ padding: estreito ? 'calc(env(safe-area-inset-top) + 8px) 10px 8px' : '10px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, flexShrink: 0 }}>
+            {estreito && (
+              <button type="button" onClick={fecharConversaCel} aria-label="Voltar à fila"
+                style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 2, padding: '6px 8px 6px 2px', border: 'none', background: 'none', color: '#0D63DB', fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>
+                ‹ Voltar
+              </button>
+            )}
             <div style={{ minWidth: 0, flex: '1 1 260px' }}>
               <div style={{ fontWeight: 800, fontSize: 15, color: '#111111', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 {chamadoAtivo.titulo}
@@ -824,7 +853,7 @@ export default function Atendimento() {
                 </details>
               </div>
               {/* O PORQUÊ da etiqueta (11/12): sem ele o atendente não sabe se o 🔥 é conversa viva ou um "oi" de semana passada. */}
-              <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3 }}>
+              <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3, ...(estreito ? { display: 'none' } : {}) }}>
                 {!chamadoAtivo.temperatura ? 'Sem classificação ainda.'
                   : chamadoAtivo.temperatura_origem === 'operador' ? 'Marcado por você/equipe (vale 7 dias; depois a regra volta a classificar).'
                   : (chamadoAtivo.temperatura_motivo || TEMPERATURAS[chamadoAtivo.temperatura]?.criterio || '')}
@@ -836,8 +865,8 @@ export default function Atendimento() {
                 {perfilWa?.telefone && !perfilWa.telefone.includes('@') && <> · +{perfilWa.telefone}</>}
               </div>
               {chamadoAtivo.canal === 'whatsapp' && perfilWa && (perfilWa.perfil_lead || perfilWa.interesse || perfilWa.anuncio || perfilWa.optout_em) && (
-                <div style={{ marginTop: 6, fontSize: 11.5, color: '#334155', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '6px 10px', lineHeight: 1.5 }}>
-                  <strong>Perfil do investidor (IA):</strong>{' '}
+                <details style={{ marginTop: 4, fontSize: 11.5, color: '#334155', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '4px 10px', lineHeight: 1.5 }}>
+                  <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Perfil do investidor (IA){perfilWa.interesse ? ` · interesse: ${perfilWa.interesse.replace('_', ' ')}` : ''}{perfilWa.optout_em ? ' · ⛔ não quer mensagens ativas' : ''}</summary>
                   {perfilWa.interesse && <span style={{ fontWeight: 800, color: '#0D63DB' }}>interesse: {perfilWa.interesse.replace('_', ' ')} · </span>}
                   {perfilWa.perfil_lead ? perfilWa.perfil_lead.replace(/interesse\s*=\s*[a-z_]+;?/i, '').replace(/[a-z_]+=\?;?\s*/gi, '').trim() : 'ainda sem dados'}
                   {perfilWa.anuncio && <div>Veio do anúncio: “{perfilWa.anuncio}”</div>}
@@ -853,7 +882,7 @@ export default function Atendimento() {
                       ))}
                     </details>
                   )}
-                </div>
+                </details>
               )}
             </div>
             {/* Celular (11/12): sem quebra, Status + Dossiê + Assumir + Finalizar estouravam a largura da tela. */}
@@ -905,7 +934,7 @@ export default function Atendimento() {
 
           {/* Mensagens */}
           <div ref={estreito ? msgBoxRef : undefined} style={estreito
-            ? { padding: '14px 12px', flex: 1, overflowY: 'auto', minHeight: 320, maxHeight: '62vh', display: 'flex', flexDirection: 'column', gap: 14 }
+            ? { padding: '12px 10px', flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', display: 'flex', flexDirection: 'column', gap: 12, background: '#f8fafc' }
             : { padding: '20px', flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
             {/* `[]` inicial diz "vazio confirmado" antes de o servidor responder: por um instante a
     tela afirma que não há nada e depois se corrige sozinha — o "pisca" que o dono relatou.
@@ -966,7 +995,7 @@ export default function Atendimento() {
 
           {/* Input de resposta */}
           {chamadoAtivo.status !== 'finalizado' ? (
-            <div style={{ padding: '12px 16px', borderTop: '1px solid #f1f5f9', flexShrink: 0 }}>
+            <div style={{ padding: estreito ? '8px 10px calc(env(safe-area-inset-bottom) + 8px)' : '10px 16px', borderTop: '1px solid #f1f5f9', flexShrink: 0, background: 'white' }}>
               {anexos.length > 0 && (
                 <div style={{ display: 'flex', gap: 5, marginBottom: 8, flexWrap: 'wrap' }}>
                   {anexos.map((a, i) => (
@@ -989,9 +1018,10 @@ export default function Atendimento() {
                 </div>
               )}
               {chamadoAtivo.canal === 'whatsapp' && (
-                <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, padding: '8px 12px', marginBottom: 8, fontSize: 12, color: '#065f46', lineHeight: 1.5 }}>
-                  🟢 <strong>Conversa do WhatsApp.</strong> Sua resposta sai pelo WhatsApp e a IA para de responder nesta conversa por 12 h. Para a IA não falar por cima, clique em <strong>Assumir</strong>; ao <strong>Finalizar</strong>, ela volta a atender. Texto livre só até 24 h depois da última mensagem da pessoa; depois disso, use <strong>Modelos</strong>.
-                </div>
+                <details style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, padding: '5px 12px', marginBottom: 6, fontSize: 12, color: '#065f46', lineHeight: 1.5 }}>
+                  <summary style={{ cursor: 'pointer' }}>🟢 <strong>Resposta sai pelo WhatsApp</strong> · a IA pausa 12 h · <u>como funciona</u></summary>
+                  Sua resposta sai pelo WhatsApp e a IA para de responder nesta conversa por 12 h. Para a IA não falar por cima, clique em <strong>Assumir</strong>; ao <strong>Finalizar</strong>, ela volta a atender. Texto livre só até 24 h depois da última mensagem da pessoa; depois disso, use <strong>Modelos</strong>.
+                </details>
               )}
               {chamadoAtivo.canal === 'instagram' && (
                 <div style={{ background: '#fdf2f8', border: '1px solid #fbcfe8', borderRadius: 10, padding: '8px 12px', marginBottom: 8, fontSize: 12, color: '#9d174d', lineHeight: 1.5 }}>
@@ -1000,7 +1030,7 @@ export default function Atendimento() {
               )}
               {/* ATALHOS (10/12, dono): links de venda e modelos do WhatsApp, em cartões com o texto inteiro,
                   os mais usados no alto. Uma aba aberta por vez para não empurrar a conversa para cima. */}
-              <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
                 {[['links', '🔗 Links de venda'], ...(chamadoAtivo.canal === 'whatsapp' ? [['modelos', '📋 Modelos do WhatsApp']] : [])].map(([k, l]) => {
                   const sel = atalho === k;
                   return (
