@@ -325,7 +325,9 @@ function csvGeralPorUf() {
   if (_csvGeral) return _csvGeral;
   _csvGeral = new Map();
   const dir = process.env.CEF_CSV_DIR;
-  const nome = dir && fs.readdirSync(dir).find((n) => n.toLowerCase() === 'lista_imoveis_geral.csv');
+  // 13/12: o navegador salva a 2ª cópia como "Lista_imoveis_geral (1).csv" — vale também, e a MAIS NOVA vence.
+  const nome = dir && fs.readdirSync(dir).filter((n) => /^lista_imoveis_geral(?: \(\d+\))?\.csv$/i.test(n))
+    .sort((a, b) => fs.statSync(path.join(dir, b)).mtimeMs - fs.statSync(path.join(dir, a)).mtimeMs)[0];
   if (!nome) return _csvGeral;
   const buf = fs.readFileSync(path.join(dir, nome));
   const utf8 = buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF;
