@@ -125,7 +125,11 @@ export const RE_DOMINIO_NOSSO = /^https?:\/\/(?:www\.)?(?:bidprobrasil|lucreante
 export function limparSaidaWa(texto) {
   return String(texto || '')
     .replace(/\[\[[A-Z]+:?[^\]]*\]?\]?/g, '')
+    // Link de grupo do WhatsApp quem cola é o CÓDIGO (depois desta limpeza); se a IA escrever um, some calado —
+    // "[link removido]" chegou à pessoa em 14/12 no lugar do convite.
+    .replace(/https?:\/\/chat\.whatsapp\.com\/\S+/gi, '')
     .replace(/https?:\/\/[^\s)]+/gi, (u) => (RE_DOMINIO_NOSSO.test(u) ? u : '[link removido]'))
+    .replace(/[ \t]+([.,!?])/g, '$1')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -266,7 +270,7 @@ async function montarContexto(tel, conv, pendentes = []) {
   const textoRitmo = '\n\n## OBJETIVO DESTA CONVERSA: manter a pessoa aquecida, criar conexão, montar o dossiê e garantir que ela esteja no grupo e no lançamento para poder comprar o curso. '
     + 'Ao passar para a equipe, NUNCA prometa prazo ("ainda hoje", "em minutos"): diga que alguém da equipe vai chamar assim que puder e continue ajudando. '
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
-  const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie });
+  const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoGrupo}${textoTriagem}${textoEncerrar}`, mensagens, estagio, grupo };
 }
 
@@ -306,26 +310,31 @@ export function textoNivelAtendimento(perfil = null) {
   }
   return '\n\n## NÍVEL DE ATENDIMENTO: BÁSICO (contato sem plano pago — conta grátis ou ainda sem conta). Para todos vale:'
     + ' (1) conhecer a pessoa e completar o DOSSIÊ; (2) responder dúvida GERAL de leilão em poucas frases (o que é judicial e extrajudicial, as duas formas a prazo, os passos, os riscos comuns);'
-    + ' (3) mostrar imóveis do acervo pelo filtro dela (o sistema manda os mais descontados com o link aberto, e os próximos se ela recusar);'
+    + ' (3) BUSCAR e mostrar imóveis do acervo pelo filtro dela, quantas vezes ela pedir — e oferecer isso por iniciativa própria quando souber cidade e tipo (o sistema manda os mais descontados com o link aberto, e os próximos se ela recusar);'
     + ' (4) planos, cursos, preços, cadastro, acesso e pagamento; (5) passar para a equipe pelas regras de triagem.'
     + ' Respostas CURTAS: no máximo 3 parágrafos pequenos. NÃO faça aqui o trabalho do plano pago:'
     + ' analisar um imóvel específico (edital, matrícula, ocupação, dívidas, viabilidade), calcular custos e lucro de um arremate, definir estratégia ou valor de lance,'
-    + ' gerar relatório, acompanhar imóveis para ela ou montar lista sob medida além dos imóveis que o sistema manda.'
+    + ' gerar relatório (mercadológico ou documental/jurídico) de um imóvel ou acompanhar imóveis para ela.'
     + ' Quando ela pedir uma dessas coisas (não há limite de mensagens; o limite é de ASSUNTO): (a) diga com clareza o que você consegue fazer por ela aqui e até onde vai;'
     + ' (b) explique que o resto é benefício do plano pago: no Investidor Pro ela tem o ASSESSOR DE LEILÃO COM IA NO WHATSAPP completo (tira dúvidas a fundo sobre edital, matrícula e riscos, monta a conta do arremate, busca imóveis no perfil dela e pede o relatório do imóvel por mensagem),'
-    + ' além de gerar ela mesma os relatórios de mercado e jurídico de cada imóvel;'
+    + ' além de gerar ela mesma os relatórios de cada imóvel. Liste os benefícios em itens curtos, um por linha, com hífen (texto puro): quem é o leiloeiro, link do lote, edital e matrícula; relatório de viabilidade e análise documental e jurídica; 10 relatórios mercadológicos + 10 documentais por mês; comparativos de mercado e rentabilidade do aluguel; todos os eBooks; o Assessor de leilão com IA no WhatsApp.'
     + ' (c) mande o link do Investidor Pro do CATÁLOGO, exatamente como está, para ela assinar, e marque [[OFERTA: investidor_pro]]. Se ela já disse que quer arrematar com alguém do lado, o caminho é a Assessoria (escada de oferta).'
     + ' Não repita essa recomendação em mensagens seguidas: se ela recusou, siga ajudando no nível básico.';
 }
 
-export function textoTriagemEquipe({ perfil = null, dossie = {} } = {}) {
+export function textoTriagemEquipe({ perfil = null, dossie = {}, lancamentoVigente = false } = {}) {
   if (perfil && ROLES_PAGANTES.includes(perfil.role)) return '';
   const falta = faltaDossie(dossie || {});
-  const nuncaOferecer = ' Nunca ofereça atendente, consultor ou ligação por iniciativa própria a quem quer aprender ou está estudando: '
-    + 'o caminho dessa pessoa é o grupo e a condição especial do Pronto para Arrematar em 7 Dias no lançamento (sem lançamento vigente, o curso gravado). Consultor é para quem quer fechar a Assessoria ou pediu.';
+  // 14/12 (dono): "não direcione diretamente para o atendente, pois nem sempre ele vai estar disponível; filtre o dossiê,
+  // convide para o grupo e, depois da data do lançamento, monte o dossiê e pergunte se tem interesse em falar com um
+  // atendente para saber mais sobre a assessoria ou os planos". A IA PERGUNTA; só escala com o sim.
+  const nuncaOferecer = lancamentoVigente
+    ? ' Até o lançamento, quem quer aprender ou está estudando vai para o GRUPO e a condição especial do Pronto para Arrematar em 7 Dias — não ofereça atendente a essa pessoa. '
+      + 'Para quem quer arrematar com a equipe (assessoria) ou tem dúvida de plano: explique você, complete o dossiê e então PERGUNTE se quer falar com alguém da equipe; escale só com o sim.'
+    : ' Sem lançamento vigente: com o dossiê levantado, PERGUNTE (uma vez) se ela tem interesse em falar com alguém da equipe para saber mais sobre a assessoria ou sobre os planos; escale só com o sim. Não escale por iniciativa própria.';
   if (!falta.length) {
-    return '\n\n## PASSAR PARA A EQUIPE: o perfil mínimo já está levantado. Se a pessoa pedir ligação, atendente ou consultor, '
-      + 'diga que alguém da equipe vai falar com ela e encerre com [[ESCALAR]], sem prometer prazo.' + nuncaOferecer;
+    return '\n\n## PASSAR PARA A EQUIPE: o perfil mínimo já está levantado. Se a pessoa pedir ligação, atendente ou consultor, ou disser SIM à sua pergunta, '
+      + 'diga que alguém da equipe vai falar com ela assim que puder e encerre com [[ESCALAR]], sem prometer prazo.' + nuncaOferecer;
   }
   return '\n\n## ANTES DE PASSAR PARA A EQUIPE (siga): ainda falta saber ' + falta.join(', ') + '. '
     + 'Se a pessoa pedir ligação, atendente ou consultor: acolha em uma frase (claro, alguém da equipe vai falar com ela), '

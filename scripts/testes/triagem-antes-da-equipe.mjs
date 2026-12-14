@@ -8,7 +8,9 @@ const vazio = textoTriagemEquipe({ perfil: null, dossie: {} });
 assert.match(vazio, /ANTES DE PASSAR PARA A EQUIPE/);
 assert.match(vazio, /NÃO use \[\[ESCALAR\]\] ainda/);
 assert.match(vazio, /o objetivo/, 'lista a lacuna mais valiosa primeiro');
-assert.match(vazio, /Nunca ofereça atendente/, 'proíbe oferecer consultor a quem está estudando');
+// 14/12 (dono): sem lançamento, PERGUNTA se quer falar com a equipe e só escala com o sim; no lançamento, quem estuda vai ao grupo.
+assert.match(vazio, /PERGUNTE \(uma vez\)/, 'sem lançamento, pergunta antes de escalar');
+assert.match(textoTriagemEquipe({ dossie: {}, lancamentoVigente: true }), /não ofereça atendente a essa pessoa/, 'no lançamento, quem estuda vai ao grupo');
 
 // Explorador (conta grátis) é lead: mesma regra.
 assert.match(textoTriagemEquipe({ perfil: { role: 'explorador' }, dossie: {} }), /ANTES DE PASSAR/);

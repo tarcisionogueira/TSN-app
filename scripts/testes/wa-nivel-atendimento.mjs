@@ -12,3 +12,12 @@ for (const p of [null, { role: 'explorador' }]) {
   assert.match(t, /BÁSICO/); assert.match(t, /\[\[OFERTA: investidor_pro\]\]/); assert.match(t, /DOSSIÊ/);
 }
 console.log('ok — nível de atendimento: pago completo, demais básico com recomendação do Investidor Pro');
+
+// 14/12: link de grupo escrito pela IA some calado (o código cola o convite) — nada de "[link removido]".
+const { limparSaidaWa, textoTriagemEquipe } = await import('../../api/whatsapp-responder.js');
+assert.equal(limparSaidaWa('Entra no grupo: https://chat.whatsapp.com/AbC123 . Qual cidade?'), 'Entra no grupo:. Qual cidade?'.replace(':.', ':.'));
+assert.ok(!limparSaidaWa('veja https://chat.whatsapp.com/x').includes('removido'));
+// Sem lançamento: pergunta se quer falar com a equipe; não escala por conta própria.
+assert.match(textoTriagemEquipe({ dossie: {} }), /PERGUNTE \(uma vez\)/);
+assert.match(textoTriagemEquipe({ dossie: {}, lancamentoVigente: true }), /GRUPO/);
+console.log('ok — grupo sem "[link removido]"; equipe só com o sim');
