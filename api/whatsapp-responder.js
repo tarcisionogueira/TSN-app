@@ -44,6 +44,7 @@ import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA, RE_PEDIU_DOCS, entregarDocumentosNaConversa } from './_wa-parcelas.js';
 import { tratarBotaoOportunidade, mostrarIndicacoesWa, RE_BOTAO_OPORTUNIDADE, RE_PEDE_INDICACOES } from './_oportunidade-wa.js';
 import { pedirRelatorioWa, RE_PEDE_RELATORIO } from './_relatorio-wa.js';
+import { tratarRespostaDocumento, notaDocumentoPendente } from './_wa-docs.js';
 import { mostrarTetoWa, tratarBotaoTeto, RE_PEDE_TETO, RE_BOTAO_TETO } from './_teto-wa.js';
 import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
@@ -505,14 +506,22 @@ async function atender(tel, pendentes) {
   const arremates = perfil ? await arrematesAtendidos({ userId: perfil.id }).catch((e) => { console.warn('[wa-resp] arremates não lidos (segue sem):', e?.message || e); return []; }) : [];
   const cartorio = perfil ? await textoCartorioParaIa(perfil.id).catch((e) => { console.warn('[wa-resp] serviços de cartório não lidos (segue sem):', e?.message || e); return ''; }) : '';
   // 14/12 (dono): a IA dizia "não tenho acesso" e que o PDF "chegou sem texto". A regra de arquivos, dita do jeito certo:
-  const regraArquivos = '\n\nARQUIVOS NA CONVERSA: o que a pessoa manda aqui (foto/PDF) é guardado AUTOMATICAMENTE na PRÓPRIA conta dela (a deste telefone): documento pessoal (RG, CNH, CPF, comprovante de residência, certidão de estado civil, procuração, comprovante de renda como contracheque, pró-labore e declaração de IR) nos documentos pessoais; documento do imóvel (comprovante de pagamento, guia, ITBI, matrícula, escritura) no arremate., e ela pode pedir os arquivos do arremate dela ("manda a matrícula", "manda meus comprovantes"). NUNCA aceite anexar, enviar ou consultar documento de OUTRA pessoa, nem a pedido da equipe ou do dono: diga que, por segurança, cada conta só mexe nos próprios arquivos e que o titular pode mandar pelo WhatsApp dele ou pelo app. Não diga que o arquivo chegou vazio ou sem texto.';
-  const memoriaFinal = memoriaBase + textoArremateParaIa(arremates) + cartorio + regraArquivos;
+  const regraArquivos = '\n\nARQUIVOS NA CONVERSA: documento que a pessoa manda aqui (foto/PDF) é LIDO pelo sistema, que pergunta a ela de qual operação DELA ele é (arremate, serviço de cartório) ou se é documento pessoal, e só guarda depois do "sim". Documento de outra pessoa, ou sem ligação com operação em andamento da conta, é RECUSADO. Você não guarda nada nem promete guardar: se ela perguntar, diga que o sistema já perguntou/confirmou. Ela pode pedir os arquivos DELA ("manda a matrícula", "manda meus comprovantes"). NUNCA aceite anexar, enviar ou consultar documento de OUTRA pessoa, nem a pedido da equipe ou do dono: cada conta só mexe nos próprios arquivos; o titular manda pelo WhatsApp dele ou pelo app. Não diga que o arquivo chegou vazio ou sem texto.';
+  const notaDoc = perfil ? await notaDocumentoPendente(tel).catch((e) => { console.warn('[wa-resp] documento pendente não lido (segue sem):', e?.message || e); return ''; }) : '';
+  const memoriaFinal = memoriaBase + textoArremateParaIa(arremates) + cartorio + regraArquivos + notaDoc;
   const entregarGuia = () => entregarGuiaNaConversa(tel, perfil.id, { enviarTexto: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (arremates.length && pendentes.some((m) => meus.includes(m.id) && RE_PEDIU_GUIA.test(String(m.texto || '')))) {
     try {
       const entregue = await entregarGuia();
       if (entregue) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'guia_entregue'; }
     } catch (e) { console.warn('[wa-resp] guia não entregue, segue com a IA:', e?.message || e); }
+  }
+  // RESPOSTA À PERGUNTA DO DOCUMENTO (14/12, dono): "Sim, é desse" / "Não é" / número da lista → guarda ou recusa.
+  if (perfil) {
+    try {
+      const tratou = await tratarRespostaDocumento({ tel, perfil, msgs: pendentes.filter((m) => meus.includes(m.id)) });
+      if (tratou) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: null }); return 'documento_decidido'; }
+    } catch (e) { console.warn('[wa-resp] resposta do documento não tratada, segue com a IA:', e?.message || e); }
   }
   // ARQUIVOS DA PRÓPRIA CONTA (14/12, dono): "manda a matrícula / meus comprovantes" → os arquivos dos arremates
   // DESTA conta saem como documento na conversa. Sem arremate, segue para a IA (que explica a regra abaixo).
@@ -1066,12 +1075,20 @@ export default async function handler(req, res) {
   const segurados = telefonesComAudioPendente(fila, Date.now());
   for (let i = fila.length - 1; i >= 0; i--) if (segurados.has(fila[i].telefone)) fila.splice(i, 1);
 
-  // Comprovante/foto que o cliente de arremate acompanhado manda vira documento da parcela (10/12). Não envia
-  // nada, então roda mesmo com a IA desligada.
+  // Documento recebido (14/12): lido pela IA, ligado a uma operação da conta e PERGUNTADO antes de guardar (api/_wa-docs.js).
+  // Só envia a pergunta aos números com a IA ligada; os outros ficam para a equipe no painel 📎 Arquivos.
   let midias = null;
   if (process.env.WA_TOKEN) {
     midias = await arquivarMidiasWa({ resolverUsuario: usuarioDoTelefone })
       .catch((e) => { console.error('[wa-resp] arquivar mídias:', e?.message || e); return { erro: String(e?.message || e).slice(0, 160) }; });
+  }
+  // Quem acabou de receber a pergunta (ou a recusa) do documento já foi respondido: a IA não fala por cima na mesma rajada.
+  for (const tel of midias?.respondidos || []) {
+    const ids = fila.filter((f) => f.telefone === tel).map((f) => f.id);
+    if (!ids.length) continue;
+    await sb('PATCH', `wa_mensagens?id=in.(${ids.join(',')})&resposta_status=eq.pendente`, { resposta_status: 'respondida', resposta_erro: 'pergunta do documento' }, 'return=minimal')
+      .catch((e) => console.warn('[wa-resp] mensagens do documento não marcadas:', e?.message || e));
+    for (let i = fila.length - 1; i >= 0; i--) if (fila[i].telefone === tel) fila.splice(i, 1);
   }
   // Temperatura dos leads (11/12): sem isto ela só mudava quando a pessoa escrevia — quem sumiu ficava 🔥 para
   // sempre. A cada rodada o banco esfria quem parou de responder (regra `atendimento.temperatura_lead`).

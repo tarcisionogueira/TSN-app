@@ -22,9 +22,7 @@ import { normalizarTelefoneBR } from './_telefone.js';
 import { assinarDocumento } from './_storage.js';
 import { graph, preencher } from './_wa-modelo-meta.js';
 import { MODELOS } from './_wa-modelos.js';
-import { habilitacaoAberta } from './_aquisicao-wa.js';
-import { avisarNoCelular } from './_push-equipe.js';
-import { enviarTextoWhatsapp } from './_whatsapp-envio.js';
+import { lerDocumentoIA, operacoesDaConta, decidirProposta, perguntarSobre, baixarMidiaWa, PRAZO_RESPOSTA_MS } from './_wa-docs.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -98,34 +96,6 @@ export function guiaAprovada(arr, idx) {
 }
 
 /** Arremates conduzidos pela BidPro (de um cliente ou de todos), com caso, perfil e modalidade. */
-/**
- * Documento da habilitação (fase 5): vai para a pasta PESSOAL do cliente (usuario_docs, pessoais/<id>/…, o mesmo formato
- * do api/doc-pessoal.js e da checagem de KYC) como `pessoal_outro`; a equipe classifica (RG, certidão…) no perfil dele.
- */
-async function arquivarDocHabilitacao({ m, userId, hab, bytes, mime, ext, marcar, tipo = 'pessoal_outro' }) {
-  const nome = `${Date.now()}_whatsapp_${String(m.wamid).replace(/[^A-Za-z0-9]+/g, '').slice(-24)}.${ext}`;
-  const path = `pessoais/${userId}/${nome}`;
-  const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, {
-    method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': mime, 'x-upsert': 'true' }, body: bytes,
-  });
-  if (!up.ok) throw new Error(`storage HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
-  const [doc] = await gravar('POST', 'usuario_docs', {
-    user_id: userId, tipo, nome: String(m.midia.nome || nome).slice(0, 200), url: path,
-    tamanho_kb: Math.ceil(bytes.length / 1024),
-    descricao: tipo === 'pessoal_outro' ? 'Recebido pelo WhatsApp para a habilitação no leiloeiro — classificar'
-      : 'Recebido pelo WhatsApp para a habilitação no leiloeiro — tipo reconhecido pela legenda/conversa (confira)',
-  }, 'return=representation');
-  if (!doc?.id) throw new Error('usuario_docs não devolveu a linha');
-  await marcar(`usuario_docs:${doc.id}`);
-  const titulo = imovelCurto(hab.retrato?.lote || {});
-  await enviarTextoWhatsapp(m.telefone, `Recebi o documento para a sua habilitação em ${titulo}. A equipe confere e avisa se faltar algo.`)
-    .catch((e) => console.warn('[wa-parcelas] confirmação do documento não saiu:', e?.message || e));
-  await avisarNoCelular([hab.etapa_por, hab.selecionada_por].filter(Boolean), {
-    title: 'Documento de habilitação pelo WhatsApp', body: `Chegou um documento para a habilitação em ${titulo}. Classifique no perfil do cliente.`,
-    url: `${BASE}/#/assessorados/${userId}/oportunidades`, tag: 'oportunidade',
-  }).catch((e) => console.warn('[wa-parcelas] push do documento não saiu:', e?.message || e));
-}
-
 export async function arrematesAtendidos({ userId } = {}) {
   const arrs = await ler(`arrematados?parcelamento->>forma=eq.parcelado${userId ? `&user_id=eq.${userId}` : ''}`
     + '&select=id,user_id,titulo,cidade,estado,imovel_id,valor_arrematacao,data_arrematacao,imovel,parcelamento');
@@ -306,30 +276,7 @@ export async function entregarGuiaNaConversa(tel, userId, { enviarTexto }) {
  * Verbo de ENVIO obrigatório ("manda/envia/me passa… a matrícula"): "quais documentos preciso?" é pergunta, vai para a IA.
  */
 export const RE_PEDIU_DOCS = /(?:^|[^a-zà-ú])(manda|mande|envia|envie|enviar|mandar|me passa|me passe|reenvia|reenvie|baixar|receber)(?![a-zà-ú]).{0,40}\b(documentos?|arquivos?|comprovantes?|rg|cnh|cpf|identidade|procura[cç][aã]o|contra-?cheques?|holerites?|pr[oó]-?labore|declara[cç][aã]o|imposto de renda|irpf|matr[ií]cula|edital|carta de arremata[cç][aã]o|auto de arremata[cç][aã]o|escritura|itbi|itiv|certid[aãoõ]es?|protocolo|recibos?)\b/i;
-const RE_DE_OUTRA_PESSOA = /\b(dele|dela|ele arrematou|ela arrematou|do cliente|da cliente|de outra pessoa|de outro cliente|na conta d[oa] |na pasta d[oa] )\b/i;
-/**
- * DOCUMENTO PESSOAL × DOCUMENTO DO IMÓVEL (14/12, dono): "tem os documentos pessoais que ficam no assessorado e os
- * documentos do imóvel que ficam no lote arrematado". Pessoal (RG, CPF, residência, certidão, procuração…) vai para
- * `usuario_docs` da própria conta, no MESMO formato de api/doc-pessoal.js (path cru `pessoais/<uuid>/<arquivo>`).
- * Decide pela legenda, pelo nome do arquivo e pelo que a pessoa escreveu/falou nos minutos em volta.
- */
-const TIPOS_PESSOAIS = [
-  [/\b(rg|cnh|identidade|carteira de motorista|habilita[cç][aã]o)\b/i, 'pessoal_rg_cnh'],
-  [/\bcpf\b/i, 'pessoal_cpf'],
-  [/comprovante de (resid|endere)|conta de (luz|[aá]gua|energia|telefone|internet)/i, 'pessoal_comprovante_residencia'],
-  // Estado civil (14/12, dono: há leiloeiro que exige). Certidão do IMÓVEL (ônus, IPTU, inteiro teor) fica de fora.
-  [/^(?!.*(iptu|[oô]nus|matr[ií]cula|inteiro teor|im[oó]vel|condom[ií]nio|d[eé]bito)).*(certid[aã]o de (casamento|nascimento|[oó]bito|uni[aã]o|estado civil)|certid[aã]o civil|estado civil|averba[cç][aã]o|div[oó]rcio|uni[aã]o est[aá]vel|pacto antenupcial)/i, 'pessoal_certidao'],
-  // Renda (14/12, dono): aquisição financiada pede comprovação — contracheque, pró-labore, declaração de IR.
-  [/contra-?cheque|holerite|pr[oó]-?labore|comprovante de renda|declara[cç][aã]o (de|do) (imposto de renda|ir|irpf)\b|imposto de renda|\birpf\b|recibo de entrega|decore|extrato banc[aá]rio|extratos banc|carteira de trabalho|\bctps\b|informe de rendimentos/i, 'pessoal_renda'],
-  [/procura[cç][aã]o/i, 'pessoal_procuracao'],
-  [/\b(documento|documentos|doc) pessoa(l|is)\b|\bpessoa(l|is)\b/i, 'pessoal_outro'],
-];
-export function tipoPessoal(txt) {
-  const t = String(txt || '');
-  for (const [re, tipo] of TIPOS_PESSOAIS) if (re.test(t)) return tipo;
-  return null;
-}
-const RE_DOC_IMOVEL = /comprovante|guia|boleto|parcela|itbi|itiv|iptu|matr[ií]cula|escritura|edital|carta de arremata|auto de arremata|registro|cart[oó]rio|im[oó]vel|arremat|lote|condom[ií]nio|recibo|protocolo/i;
+export const RE_DE_OUTRA_PESSOA = /\b(dele|dela|ele arrematou|ela arrematou|do cliente|da cliente|de outra pessoa|de outro cliente|na conta d[oa] |na pasta d[oa] )\b/i;
 const FILTROS_DOC = [
   [/\b(rg|cnh|identidade)\b/i, (a) => a.tipo === 'pessoal_rg_cnh'],
   [/\bcpf\b/i, (a) => a.tipo === 'pessoal_cpf'],
@@ -412,141 +359,55 @@ export async function entregarDocumentosNaConversa(tel, userId, textoPedido, { e
 }
 
 /**
- * Serviço de cartório do cliente que espera comprovante (11/12): cobrança em aberto ou recém-paga. `soCobrando` = só os
- * que estão com cobrança aberta (esses têm prioridade sobre a parcela: a mensagem que pediu o comprovante foi a deles).
+ * DOCUMENTO QUE CHEGA NA CONVERSA (14/12, dono — substitui o arquivamento automático): a IA LÊ o arquivo, tenta ligar a
+ * uma operação DA PRÓPRIA conta e PERGUNTA antes de guardar; sem ligação, ou de outra pessoa, RECUSA. Ver api/_wa-docs.js.
+ * Só pergunta com o envio ligado para o número (WA_BOT_ATIVO / WA_BOT_TESTE); desligado, deixa para a equipe no painel
+ * "📎 Arquivos" do Atendimento sem marcar nada. Devolve `respondidos`: telefones que já receberam a pergunta/recusa
+ * nesta rodada (o responder não chama a IA para a mesma rajada).
  */
-async function servicoCartorioDoCliente(userId, soCobrando) {
-  const st = soCobrando ? 'aguardando_pagamento,custas_cobradas' : 'aguardando_pagamento,custas_cobradas,pago,liberado,protocolado,custas_pagas';
-  const desde = new Date(Date.now() - (soCobrando ? 15 : 30) * 86400e3).toISOString();
-  const [s] = await ler(`cartorio_servicos?cliente_id=eq.${userId}&status=in.(${st})&imovel_id=not.is.null&atualizado_em=gt.${encodeURIComponent(desde)}`
-    + '&select=id,imovel_id,arrematado_id,comprovantes&order=atualizado_em.desc&limit=1');
-  return s || null;
-}
-
-/** A conta tem para onde mandar documento de imóvel agora? (cobrança de cartório, habilitação ou arremate parcelado) */
-async function temDestinoDeImovel(userId) {
-  if (await servicoCartorioDoCliente(userId, true)) return true;
-  if (await habilitacaoAberta(userId)) return true;
-  return (await arrematesAtendidos({ userId })).length > 0;
-}
-
-async function baixarMidiaWa(m) {
-  const info = await graph(String(m.midia.id));
-  if (!info?.url) throw new Error('Meta não devolveu a URL da mídia');
-  const r = await fetch(info.url, { headers: { Authorization: `Bearer ${(process.env.WA_TOKEN || '').trim()}` }, signal: AbortSignal.timeout(30000) });
-  if (!r.ok) throw new Error(`download da mídia HTTP ${r.status}`);
-  const bytes = Buffer.from(await r.arrayBuffer());
-  const mime = m.midia.mime || info.mime_type || r.headers.get('content-type') || 'application/octet-stream';
-  const ext = /pdf/.test(mime) ? 'pdf' : /png/.test(mime) ? 'png' : /jpe?g/.test(mime) ? 'jpg' : /webp/.test(mime) ? 'webp' : 'bin';
-  return { bytes, mime, ext };
-}
-
-/** Documento pessoal recebido pelo WhatsApp → usuario_docs da PRÓPRIA conta (mesmo formato de api/doc-pessoal.js). */
-async function arquivarDocPessoal({ m, userId, tipo, marcar }) {
-  const { bytes, mime, ext } = await baixarMidiaWa(m);
-  if (bytes.length > 15 * 1024 * 1024) { await marcar('arquivo maior que 15 MB'); return; }
-  const base = String(m.midia?.nome || `${tipo.replace('pessoal_', '')}-whatsapp.${ext}`).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(-80) || `documento.${ext}`;
-  const path = `pessoais/${userId}/${Date.now()}_${base}`;
-  const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, {
-    method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': mime, 'x-upsert': 'true' }, body: bytes,
-  });
-  if (!up.ok) throw new Error(`storage HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
-  const [doc] = await gravar('POST', 'usuario_docs', {
-    user_id: userId, tipo, nome: String(m.midia?.nome || base).slice(0, 200), url: path,
-    tamanho_kb: Math.ceil(bytes.length / 1024), descricao: 'Recebido pelo WhatsApp',
-  }, 'return=representation');
-  if (!doc?.id) throw new Error('usuario_docs não devolveu a linha');
-  await marcar(`usuario_docs:${doc.id}`);
-}
-
-/**
- * Comprovante (ou qualquer foto/PDF) que o cliente com arremate acompanhado manda na conversa vira
- * `comprovante_parcela` do arremate. Quem não tem arremate na régua: marca e segue (não é nosso).
- * `resolverUsuario(tel)` vem do responder (mesma busca por variantes de telefone).
- */
-export async function arquivarMidiasWa({ resolverUsuario, limite = 5 } = {}) {
-  const res = { vistas: 0, arquivadas: 0, fora: 0, falhas: 0 };
+export async function arquivarMidiasWa({ resolverUsuario, limite = 2 } = {}) {
+  const res = { vistas: 0, perguntadas: 0, recusadas: 0, na_fila: 0, ignoradas: 0, fora: 0, falhas: 0, respondidos: [] };
   const desde = new Date(Date.now() - 7 * 86400e3).toISOString();
   const lista = await ler(`wa_mensagens?midia=not.is.null&midia_arquivado_em=is.null&direcao=eq.recebida&tipo=in.(image,document)&criado_em=gt.${encodeURIComponent(desde)}`
     + `&select=id,wamid,telefone,texto,midia,criado_em&order=criado_em.asc&limit=${limite}`);
   for (const m of lista) {
     res.vistas++;
-    const marcar = (destino) => gravar('PATCH', `wa_mensagens?id=eq.${m.id}`, { midia_arquivado_em: new Date().toISOString(), midia_destino: String(destino).slice(0, 200) });
+    const marcar = (destino, proposta) => gravar('PATCH', `wa_mensagens?id=eq.${m.id}`, {
+      midia_arquivado_em: new Date().toISOString(), midia_destino: String(destino).slice(0, 200), ...(proposta ? { midia_proposta: proposta } : {}),
+    });
     try {
       const userId = await resolverUsuario(m.telefone);
-      // 14/12 (dono): o que a pessoa disse sobre o arquivo — legenda, nome e falas dela 5 min antes/depois.
+      if (!userId) { res.fora++; await marcar('telefone sem conta: não guardado'); continue; }
+      if (!podeEnviarPara(m.telefone)) { res.fora++; await marcar('IA desligada para o número: não guardado (destine pelo painel 📎 Arquivos)'); continue; }
       const t0 = Date.parse(m.criado_em);
       const vizinhas = await ler(`wa_mensagens?telefone=eq.${encodeURIComponent(m.telefone)}&direcao=eq.recebida&tipo=in.(text,audio)`
         + `&criado_em=gte.${encodeURIComponent(new Date(t0 - 5 * 60e3).toISOString())}&criado_em=lte.${encodeURIComponent(new Date(t0 + 5 * 60e3).toISOString())}&select=texto&limit=10`);
       const contexto = [m.texto, m.midia?.nome, ...vizinhas.map((v) => v.texto)].filter(Boolean).join(' · ');
-      if (userId && RE_DE_OUTRA_PESSOA.test(contexto)) { res.fora++; await marcar('pediu para guardar em OUTRA conta: recusado (só a própria)'); continue; }
-      const pessoal = userId ? tipoPessoal(contexto) : null;
-      const pareceImovel = RE_DOC_IMOVEL.test(contexto);
-      if (pessoal || (userId && !pareceImovel && !(await temDestinoDeImovel(userId)))) {
-        // Habilitação aberta: mesmo destino (usuario_docs), mas com a confirmação ao cliente e o aviso à equipe.
-        const habP = await habilitacaoAberta(userId);
-        if (habP) {
-          const { bytes, mime, ext } = await baixarMidiaWa(m);
-          if (bytes.length > 15 * 1024 * 1024) { res.fora++; await marcar('arquivo maior que 15 MB'); continue; }
-          await arquivarDocHabilitacao({ m, userId, hab: habP, bytes, mime, ext, marcar, tipo: pessoal || 'pessoal_outro' });
-        } else await arquivarDocPessoal({ m, userId, tipo: pessoal || 'pessoal_outro', marcar });
-        res.arquivadas++; continue;
+      const { bytes, mime } = await baixarMidiaWa(m);
+      if (bytes.length > 15 * 1024 * 1024) { res.fora++; await marcar('arquivo maior que 15 MB: não guardado'); continue; }
+      let leitura = null;
+      try { leitura = await lerDocumentoIA(bytes, mime); } catch (e) {
+        // Gemini fora: tenta de novo nas próximas rodadas; passados 20 min, pergunta sem a leitura (lista das operações).
+        if (Date.now() - t0 < 20 * 60e3) throw e;
+        console.warn(`[wa-parcelas] leitura do documento ${m.wamid} falhou, pergunta sem ela:`, e?.message || e);
       }
-      // Cartório com cobrança aberta vem primeiro (11/12): foi a mensagem dele que pediu o comprovante.
-      let servico = userId ? await servicoCartorioDoCliente(userId, true) : null;
-      // Habilitação no leiloeiro pedindo documento (12/12, fase 5): vem antes do arremate — a equipe pediu ESTE envio.
-      const hab = !servico && userId ? await habilitacaoAberta(userId) : null;
-      const itens = !servico && !hab && userId ? await arrematesAtendidos({ userId }) : [];
-      if (!servico && !hab && !itens.length && userId) servico = await servicoCartorioDoCliente(userId, false);
-      // 14/12 (dono): arremate da PRÓPRIA conta que não está na régua de parcelas também guarda o arquivo (o mais recente).
-      // Só o da conta do telefone — nunca o de outra pessoa, mesmo que a mensagem peça.
-      const outroArr = !servico && !hab && !itens.length && userId && pareceImovel
-        ? (await ler(`arrematados?user_id=eq.${userId}&imovel_id=not.is.null&select=id,imovel_id,user_id&order=created_at.desc&limit=5`)).find((a) => UUID.test(String(a.imovel_id))) || null : null;
-      if (!servico && !hab && !itens.length && !outroArr) {
-        // Conta sem destino de imóvel: o arquivo fica nos documentos pessoais dela (nunca se perde calado).
-        if (userId) { await arquivarDocPessoal({ m, userId, tipo: 'pessoal_outro', marcar }); res.arquivadas++; continue; }
-        res.fora++; await marcar('telefone sem conta: não há onde anexar'); continue;
+      const [conta] = await ler(`perfis?id=eq.${userId}&select=nome,razao_social,cpf`);
+      const ops = await operacoesDaConta(userId);
+      const decisao = decidirProposta({ leitura, ops, conta, outraPessoaNoTexto: RE_DE_OUTRA_PESSOA.test(contexto), textoConversa: contexto });
+      if (decisao.acao === 'ignorar') { res.ignoradas++; await marcar('não é documento: não guardado', { estado: 'ignorado', leitura }); continue; }
+      // Outro documento desta pessoa já espera resposta: este entra na fila e é perguntado depois (uma pergunta por vez).
+      const [esperando] = await ler(`wa_mensagens?telefone=eq.${encodeURIComponent(m.telefone)}&midia_proposta->>estado=eq.perguntado`
+        + `&criado_em=gt.${encodeURIComponent(new Date(Date.now() - PRAZO_RESPOSTA_MS).toISOString())}&select=id&limit=1`);
+      if (esperando && decisao.acao !== 'recusar') {
+        res.na_fila++; await marcar('na fila: pergunta depois do documento anterior', { estado: 'na_fila', decisao, leitura }); continue;
       }
-      // Mais de um arremate: o de parcela mais próxima. O cron de documentos confere valor e data antes de ligar.
-      const alvo = hab ? null : servico ? { arr: { imovel_id: servico.imovel_id, user_id: userId } }
-        : outroArr ? { arr: outroArr, avulso: true }
-        : itens.map((it) => ({ it, p: proximaParcela(it.arr) })).filter((x) => x.p)
-          .sort((a, b) => String(a.p.pagar_ate || a.p.venc).localeCompare(String(b.p.pagar_ate || b.p.venc)))[0]?.it || itens[0];
-      const info = await graph(String(m.midia.id));
-      if (!info?.url) throw new Error('Meta não devolveu a URL da mídia');
-      const r = await fetch(info.url, { headers: { Authorization: `Bearer ${(process.env.WA_TOKEN || '').trim()}` }, signal: AbortSignal.timeout(30000) });
-      if (!r.ok) throw new Error(`download da mídia HTTP ${r.status}`);
-      const bytes = Buffer.from(await r.arrayBuffer());
-      if (bytes.length > 15 * 1024 * 1024) { res.fora++; await marcar('arquivo maior que 15 MB'); continue; }
-      const mime = m.midia.mime || info.mime_type || r.headers.get('content-type') || 'application/octet-stream';
-      const ext = /pdf/.test(mime) ? 'pdf' : /png/.test(mime) ? 'png' : /jpe?g/.test(mime) ? 'jpg' : /webp/.test(mime) ? 'webp' : 'bin';
-      if (hab) { await arquivarDocHabilitacao({ m, userId, hab, bytes, mime, ext, marcar }); res.arquivadas++; continue; }
-      const path = `whatsapp/${alvo.arr.imovel_id}/${String(m.wamid).replace(/[^\w-]+/g, '_').slice(-60)}.${ext}`;
-      const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, {
-        method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': mime, 'x-upsert': 'true' }, body: bytes,
-      });
-      if (!up.ok) throw new Error(`storage HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
-      const [anexo] = await gravar('POST', 'imovel_anexos', {
-        imovel_id: alvo.arr.imovel_id, tipo: servico ? 'comprovante_cartorio' : alvo.avulso ? 'outro' : 'comprovante_parcela', storage_path: path,
-        // Matrícula pedida antes do leilão (12/12) não é de arremate: o comprovante fica no lote sem a marca de arrematado.
-        arrematado: servico ? !!servico.arrematado_id : true,
-        nome: String(m.midia.nome || `comprovante-whatsapp-${dataBR(m.criado_em).replace(/\//g, '-')}.${ext}`).slice(0, 200),
-        role_criador: 'cliente', criado_por: alvo.arr.user_id, tamanho_kb: Math.ceil(bytes.length / 1024),
-        descricao: servico ? `Recebido pelo WhatsApp — serviço de cartório #${servico.id}` : 'Recebido pelo WhatsApp',
-      }, 'return=representation');
-      if (!anexo?.id) throw new Error('imovel_anexos não devolveu a linha');
-      if (servico) {
-        const lig = await gravar('PATCH', `cartorio_servicos?id=eq.${servico.id}`, { comprovantes: [...(servico.comprovantes || []), anexo.id], atualizado_em: new Date().toISOString() }, 'return=representation');
-        if (!lig?.length) console.warn(`[wa-parcelas] comprovante ${anexo.id} arquivado, mas não ligou ao serviço de cartório ${servico.id}`);
-      }
-      await marcar(`imovel_anexos:${anexo.id}`);
-      res.arquivadas++;
+      const r = await perguntarSobre({ m, decisao, leitura, marcar });
+      if (r === 'recusado') res.recusadas++; else res.perguntadas++;
+      if (!res.respondidos.includes(m.telefone)) res.respondidos.push(m.telefone);
     } catch (e) {
       res.falhas++;
-      console.error(`[wa-parcelas] mídia ${m.wamid} não arquivada (tenta na próxima rodada):`, e?.message || e);
+      console.error(`[wa-parcelas] documento ${m.wamid} não tratado (tenta na próxima rodada):`, e?.message || e);
     }
   }
   return res;
 }
-
