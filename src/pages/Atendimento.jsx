@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, BarChart3, ClipboardList, Bell } from 'lucide-react';
 import AlertasCentral from '../components/AlertasCentral';
 import DossieCliente from '../components/DossieCliente';
+import ArquivosWhatsapp from '../components/ArquivosWhatsapp';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { apiCall } from '../utils/apiCall';
@@ -216,6 +217,7 @@ export default function Atendimento() {
   // 11/12 (dono): cada versão do perfil que a IA levantou (wa_perfil_historico, nunca apaga).
   const [perfilWaHist, setPerfilWaHist] = useState([]);
   const [dossieAberto, setDossieAberto] = useState(false);
+  const [arquivosWaAberto, setArquivosWaAberto] = useState(false);
   const [texto, setTexto] = useState('');
   const [atalho, setAtalho] = useState(null); // aba de atalhos aberta na conversa: 'links' | 'modelos' | null
   const [verLinksVenda, setVerLinksVenda] = useState(false); // celular, sem conversa aberta: lista de links de venda
@@ -555,6 +557,13 @@ export default function Atendimento() {
                 📲 Instalar app
               </button>
             )}
+            {['admin', 'analista', 'consultor', 'advogado'].includes(role) && (
+              <button onClick={() => setArquivosWaAberto(true)} title="Fotos e PDFs recebidos pelo WhatsApp: onde cada um foi guardado e o que falta destinar"
+                style={{ marginLeft: ehAppInstalado() ? 'auto' : 0, marginRight: 6, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', borderRadius: 8, padding: '3px 8px', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}>
+                📎 Arquivos
+              </button>
+            )}
+            {arquivosWaAberto && <ArquivosWhatsapp onClose={() => setArquivosWaAberto(false)} />}
             <button onClick={carregarChamados} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4, display: 'flex' }} title="Atualizar">
               <RefreshCw size={14} />
             </button>
