@@ -83,7 +83,7 @@ const brl = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigi
 export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {}) {
   const linhas = [];
   const pro = planos.find((p) => p.plano_key === 'top2' && p.ativo);
-  if (pro) linhas.push(`- PLANO ${pro.nome} (degrau abaixo da assessoria e do curso — ela mesma analisa os imóveis): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — relatórios de mercado e jurídico ilimitados por imóvel, filtros e calculadora. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos`);
+  if (pro) linhas.push(`- PLANO ${pro.nome} (degrau abaixo da assessoria e do curso — ela mesma analisa os imóveis): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — relatórios de mercado e jurídico de cada imóvel, filtros, calculadora e o Assessor de leilão com IA no WhatsApp completo. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos`);
   const vei = planos.find((p) => p.plano_key === 'veiculos' && p.ativo);
   if (vei) linhas.push(`- PLANO ${vei.nome} (quem quer carro/moto/caminhão de leilão): ${brl(vei.preco)}/mês${vei.preco_anual ? ` ou ${brl(vei.preco_anual)}/ano` : ''} — leilões de veículos com leiloeiro, link do lote e relatório por IA. Link: ${SITE}/?${UTM}&utm_content=plano_veiculos#/planos`);
   const combo = planos.find((p) => p.plano_key === 'combo' && p.ativo);
@@ -311,8 +311,10 @@ export function textoNivelAtendimento(perfil = null) {
     + ' Respostas CURTAS: no máximo 3 parágrafos pequenos. NÃO faça aqui o trabalho do plano pago:'
     + ' analisar um imóvel específico (edital, matrícula, ocupação, dívidas, viabilidade), calcular custos e lucro de um arremate, definir estratégia ou valor de lance,'
     + ' gerar relatório, acompanhar imóveis para ela ou montar lista sob medida além dos imóveis que o sistema manda.'
-    + ' Quando ela pedir uma dessas coisas: diga em uma frase que isso é feito no Investidor Pro (ela mesma gera os relatórios de mercado e jurídico de cada imóvel e calcula até quanto dar de lance),'
-    + ' mande o link do Investidor Pro do CATÁLOGO e marque [[OFERTA: investidor_pro]]. Se ela já disse que quer arrematar com alguém do lado, o caminho é a Assessoria (escada de oferta).'
+    + ' Quando ela pedir uma dessas coisas (não há limite de mensagens; o limite é de ASSUNTO): (a) diga com clareza o que você consegue fazer por ela aqui e até onde vai;'
+    + ' (b) explique que o resto é benefício do plano pago: no Investidor Pro ela tem o ASSESSOR DE LEILÃO COM IA NO WHATSAPP completo (tira dúvidas a fundo sobre edital, matrícula e riscos, monta a conta do arremate, busca imóveis no perfil dela e pede o relatório do imóvel por mensagem),'
+    + ' além de gerar ela mesma os relatórios de mercado e jurídico de cada imóvel;'
+    + ' (c) mande o link do Investidor Pro do CATÁLOGO, exatamente como está, para ela assinar, e marque [[OFERTA: investidor_pro]]. Se ela já disse que quer arrematar com alguém do lado, o caminho é a Assessoria (escada de oferta).'
     + ' Não repita essa recomendação em mensagens seguidas: se ela recusou, siga ajudando no nível básico.';
 }
 

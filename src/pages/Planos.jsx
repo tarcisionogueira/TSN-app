@@ -408,6 +408,7 @@ export default function Planos() {
                 '10 relatórios mercadológicos + 10 documentais por mês',
                 'Comparativos de mercado e rentabilidade do aluguel',
                 'Todos os eBooks da plataforma inclusos',
+                'Assessor de leilão com IA no WhatsApp',
               ].map(t => <CheckItem key={t} txt={t} light />)}
               <button onClick={() => setProAberto(v => !v)} style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: '#93c5fd', fontWeight: 800, fontSize: 13, cursor: 'pointer', padding: '4px 0', display: 'flex', alignItems: 'center', gap: 4 }}>
                 {proAberto ? <>Ver menos <ChevronUp size={14} /></> : <>Ver tudo o que inclui <ChevronDown size={14} /></>}
@@ -421,6 +422,15 @@ export default function Planos() {
                 'Análise de edital, matrícula e processo',
                 'Análise processual do imóvel',
                 'Alertas de risco (penhora, ônus reais)',
+              ].map(t => <CheckItem key={t} txt={t} light />)}
+
+              {/* 14/12 (dono): a conversa completa com a IA no WhatsApp é benefício do plano pago; o grátis tem o básico. */}
+              <GroupLabel txt="💬 Assessor de leilão com IA no WhatsApp" />
+              {[
+                'Tira dúvidas a fundo sobre edital, matrícula e riscos',
+                'Monta a conta do arremate: lance, comissão, ITBI e registro',
+                'Busca imóveis no seu perfil, a qualquer hora',
+                'Pede o relatório do imóvel por mensagem',
               ].map(t => <CheckItem key={t} txt={t} light />)}
 
               <GroupLabel txt="📈 Inteligência de mercado" />
