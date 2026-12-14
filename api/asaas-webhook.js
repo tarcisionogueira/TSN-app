@@ -23,6 +23,7 @@ import { reverterHonorarioEstornado, reverterCobrancaAvulsaEstornada } from './_
 import { registrarTaxaObservada } from './_gateway-taxas.js';
 import { compraMeta } from './_meta-produto.js';
 import { enviarAcessoProduto } from './_acesso-produto.js';
+import { splitsQueNaoSaem } from './_split-conferir.js';
 
 const EVENTOS_CHARGEBACK = [
   'PAYMENT_CHARGEBACK_REQUESTED',
@@ -80,6 +81,39 @@ async function gravarLiquidoProduto(compraId, pagReal, asaasUrl, apiKey) {
     const res = await rpcProduto('compra_registrar_liquido', { p_compra_id: compraId, p_bruto: bruto, p_meio: meio, p_parcelas: n });
     if (!res?.ok) console.error('[asaas-webhook] líquido: compra_registrar_liquido', JSON.stringify(res).slice(0, 200));
   } catch (e) { console.error('[asaas-webhook] líquido:', e?.message || e); }
+}
+
+// SPLIT CONFERIDO (14/12, #668): antes de confirmar, o que o Asaas diz que não vai sair (cancelado, recusado, carteira
+// fora do split) sai da compra — a comissão cai no saldo do parceiro em vez de ser lançada como "repassada". Não ler
+// o split não muda nada (ver _split-conferir.js); erro de gravação LANÇA (5xx, o Asaas reenvia), nunca confirma errado.
+async function conferirSplitProduto(compraId, pagReal, asaasUrl, apiKey) {
+  const r = await fetch(`${SB_URL}/rest/v1/compras_produtos?id=eq.${encodeURIComponent(compraId)}&status=eq.pendente&select=split_wallet_id,split_coprod_valor,split_rede`, {
+    headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}` }, signal: AbortSignal.timeout(10000),
+  });
+  if (!r.ok) throw new Error(`split: compra ilegível HTTP ${r.status}`);
+  const [compra] = await r.json();
+  if (!compra || !(compra.split_wallet_id || Number(compra.split_coprod_valor) > 0 || (compra.split_rede || []).length)) return null;
+  let splits = Array.isArray(pagReal.split) ? pagReal.split : null;
+  if (!splits) {
+    const p = await fetch(`${asaasUrl}/payments/${encodeURIComponent(pagReal.id)}`, { headers: { access_token: apiKey }, signal: AbortSignal.timeout(10000) })
+      .catch((e) => { console.error('[asaas-webhook] split: pagamento ilegível:', e?.message || e); return null; });
+    const pj = p?.ok ? await p.json().catch(() => null) : null;
+    splits = Array.isArray(pj?.split) ? pj.split : null;
+  }
+  if (!splits) {
+    console.error('[asaas-webhook] split NÃO conferido (Asaas não devolveu a lista) — compra', compraId, 'segue como repassada; conferir no painel');
+    return { conferido: false };
+  }
+  const { patch, motivos } = splitsQueNaoSaem(compra, splits);
+  if (!patch) return { conferido: true };
+  const u = await fetch(`${SB_URL}/rest/v1/compras_produtos?id=eq.${encodeURIComponent(compraId)}&status=eq.pendente`, {
+    method: 'PATCH', headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify(patch), signal: AbortSignal.timeout(10000),
+  });
+  const linhas = u.ok ? await u.json().catch(() => []) : [];
+  if (!u.ok || !linhas.length) throw new Error(`split: correção não gravou HTTP ${u.status}`);
+  console.warn('[asaas-webhook] split que não sai vai para o saldo:', compraId, motivos.join(' | '));
+  return { conferido: true, corrigido: motivos };
 }
 
 // Estorno de compra PARCELADA no cartão (05/12, PPA7D): cada parcela é um pagamento próprio no
@@ -277,6 +311,7 @@ export default async function handler(req, res) {
     if (tipo === 'PAYMENT_CONFIRMED' || tipo === 'PAYMENT_RECEIVED') {
       if (ehProduto) {
         await gravarLiquidoProduto(extRef, pagReal, ASAAS_URL, ASAAS_API_KEY);
+        await conferirSplitProduto(extRef, pagReal, ASAAS_URL, ASAAS_API_KEY);
         const result = await rpcProduto('confirmar_compra_produto', { p_compra_id: extRef, p_gateway: 'asaas', p_gateway_payment_id: pagReal.id });
         if (result && result.ok === false) {
           // Efeito falhou → desmarca a idempotência e devolve 5xx para o Asaas REENVIAR.
