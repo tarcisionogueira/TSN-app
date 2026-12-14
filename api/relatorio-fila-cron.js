@@ -60,13 +60,32 @@ function entradaMercado(row) {
   };
 }
 
+// #653 (14/12): o pedido que estoura o tempo na ÚLTIMA tentativa vira `falha` dentro da RPC relatorio_pedido_pegar, sem
+// passar pelo catch do handler — e quem pediu pelo WhatsApp ficava sem a cota de volta e sem resposta. Aqui o desfecho
+// é dado: reivindica a linha (entrega_erro nulo → marcado) ANTES de estornar, para não devolver a cota duas vezes.
+async function entregarFalhasPorTempo() {
+  const r = await sb('relatorio_pedidos?status=eq.falha&wa_telefone=not.is.null&entregue_em=is.null&entrega_erro=is.null&select=id&order=id.asc&limit=5');
+  if (!r.ok) { console.error('[relatorio-fila] falhas por tempo ilegíveis HTTP', r.status); return null; }
+  let n = 0;
+  for (const { id } of await r.json().catch(() => [])) {
+    const c = await sb(`relatorio_pedidos?id=eq.${id}&entrega_erro=is.null`, { method: 'PATCH', headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ entrega_erro: 'falha por tempo: devolvendo a cota' }) });
+    const [p] = c.ok ? await c.json().catch(() => []) : [];
+    if (!p) continue;   // outra rodada pegou
+    await entregarRelatorioWa(p, 'falha');
+    n++;
+  }
+  return n || null;
+}
+
 export default async function handler(req, res) {
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'não autorizado' }); return; }
   if (!SUPABASE_URL || !SERVICE_KEY || !CRON_SECRET) { res.status(500).json({ error: 'env ausente' }); return; }
   const rp = await sb('rpc/relatorio_pedido_pegar', { method: 'POST', body: '{}' });
   if (!rp.ok) { res.status(500).json({ error: `fila ilegível HTTP ${rp.status}` }); return; }
   const [pedido] = await rp.json();
-  if (!pedido) { res.status(200).json({ ok: true, fila: 'vazia' }); return; }
+  const timeouts = await entregarFalhasPorTempo();
+  if (!pedido) { res.status(200).json({ ok: true, fila: 'vazia', ...(timeouts ? { timeouts } : {}) }); return; }
 
   const desfecho = async (status, campos) => {
     const r = await sb(`relatorio_pedidos?id=eq.${pedido.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' },
@@ -110,7 +129,8 @@ export default async function handler(req, res) {
     console.error('[relatorio-fila]', pedido.id, msg);
     // Até 3 tentativas (a RPC não devolve o pedido depois disso): volta a 'pendente' enquanto houver tentativa.
     await desfecho(pedido.tentativas >= 3 ? 'falha' : 'pendente', { resultado, erro: msg, ...(pedido.tentativas >= 3 ? {} : { concluido_em: null }) });
-    if (pedido.tentativas >= 3) await entregarRelatorioWa(pedido, 'falha');
+    // Mesma porta da falha por tempo (reivindica antes de estornar): uma cota nunca volta duas vezes.
+    if (pedido.tentativas >= 3) await entregarFalhasPorTempo();
     res.status(200).json({ ok: false, pedido: pedido.id, erro: msg });
   }
 }

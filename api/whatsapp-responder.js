@@ -494,7 +494,7 @@ async function atender(tel, pendentes) {
   // 10/12: também reivindica a que ficou ESPERANDO HUMANO (ignorada com o marcador) — é ela que a IA
   // retoma depois de 30 min sem resposta da equipe.
   const minhas = await sb('PATCH', `wa_mensagens?id=in.(${ids.join(',')})&or=(resposta_status.eq.pendente,and(resposta_status.eq.ignorada,resposta_erro.like.${encodeURIComponent(ESPERANDO)}*))&select=id`,
-    { resposta_status: 'processando' }, 'return=representation');
+    { resposta_status: 'processando', resposta_pega_em: new Date().toISOString() }, 'return=representation');
   const meus = (minhas || []).map((m) => m.id);
   if (!meus.length) return 'ja_reivindicada';
 
@@ -1089,9 +1089,16 @@ async function decidirBotoesCitados(fila) {
       if (!userId) continue;
       const [perfil] = await sb('GET', `perfis?id=eq.${userId}&select=id,nome&limit=1`) || [];
       if (!perfil) continue;
+      // #653 (14/12): reivindica antes de decidir, como o `atender` — webhook e cron juntos aprovavam/recusavam e
+      // respondiam o mesmo botão duas vezes. Não tratado volta a pendente (o fluxo normal responde); erro no meio fica
+      // em processando e volta sozinho em 15 min (não arrisca decidir duas vezes).
+      const pega = await sb('PATCH', `wa_mensagens?id=eq.${m.id}&resposta_status=eq.pendente&select=id`,
+        { resposta_status: 'processando', resposta_pega_em: new Date().toISOString() }, 'return=representation');
+      if (!pega?.length) continue;
       const enviarTexto = (t) => enviarERegistrar(m.telefone, t);
       const tratou = RE_BOTAO_TETO.test(String(m.texto || '')) ? await tratarBotaoTeto({ perfil, msgs: [m], enviarTexto }) : await tratarBotaoOportunidade({ perfil, msgs: [m], enviarTexto });
       if (tratou) { await marcar([m.id], { resposta_status: 'respondida', resposta_erro: 'botão da indicação' }); feitos.push(m.id); }
+      else await marcar([m.id], { resposta_status: 'pendente' });
     } catch (e) { console.error('[wa-resp] botão da indicação:', m.id, e?.message || e); }
   }
   return feitos;
@@ -1138,7 +1145,10 @@ export default async function handler(req, res) {
   // Em modo teste, tudo (devolver abandonadas e ler a fila) fica restrito aos números da lista.
   const soTeste = teste.length ? `&telefone=in.(${teste.join(',')})` : '';
   if (ativo || teste.length) {
-    await sb('PATCH', `wa_mensagens?resposta_status=eq.processando&criado_em=lt.${new Date(Date.now() - 15 * 60000).toISOString()}${soTeste}`,
+    // #653 (14/12): pela hora da REIVINDICAÇÃO (resposta_pega_em), não da chegada — mensagem antiga pega agora era
+    // devolvida por outra rodada no meio da resposta (resposta dupla). Linha anterior à coluna cai no criado_em.
+    const limite = new Date(Date.now() - 15 * 60000).toISOString();
+    await sb('PATCH', `wa_mensagens?resposta_status=eq.processando&or=(resposta_pega_em.lt.${limite},and(resposta_pega_em.is.null,criado_em.lt.${limite}))${soTeste}`,
       { resposta_status: 'pendente' }, 'return=minimal').catch((e) => console.warn('[wa-resp] não devolvi as abandonadas:', e?.message || e));
   }
   const lerFila = () => sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,wamid,telefone,texto,criado_em,tipo,midia,midia_arquivado_em,contexto_wamid&order=criado_em.asc&limit=60`)
