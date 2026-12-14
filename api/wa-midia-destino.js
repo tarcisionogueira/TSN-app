@@ -22,7 +22,16 @@ import { baixarMidia } from './_wa-audio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
-const ROLES_STAFF = ['admin', 'consultor', 'analista', 'advogado'];
+const ROLES_STAFF = ['admin', 'consultor', 'analista'];
+// ESCOPO (14/12, fatia 3 da arena): antes qualquer papel de equipe — inclusive consultor e advogado — via os arquivos
+// de TODAS as conversas, buscava qualquer conta por nome com os arremates dela e guardava documento no arremate de
+// qualquer cliente. Agora:
+//  - admin e analista: tudo (guardar documento de arremate é trabalho de quem atende cliente);
+//  - consultor: só a LISTA, e só das conversas cujo chamado ele enxerga (mesma regra da RLS de `chamados`);
+//    não busca conta nem guarda documento;
+//  - advogado: fora (responde por e-mail; não acessa o painel de clientes).
+const ROLES_GUARDAM = ['admin', 'analista'];
+const SEG_CONSULTOR = ['curioso', 'explorador', 'outro'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const TIPOS_PESSOAL = ['pessoal_rg_cnh', 'pessoal_cpf', 'pessoal_comprovante_residencia', 'pessoal_certidao', 'pessoal_procuracao', 'pessoal_renda', 'pessoal_outro'];
 export const TIPOS_IMOVEL = ['comprovante_pagamento', 'comprovante_parcela', 'boleto_aquisicao', 'guia_parcela', 'itbi', 'matricula', 'escritura', 'carta_arrematacao', 'auto_arrematacao', 'outro'];
@@ -53,8 +62,10 @@ export default async function handler(req, res) {
     const [eu] = await ler(`perfis?id=eq.${user.id}&select=role,nome`);
     if (!eu || !ROLES_STAFF.includes(eu.role)) { res.status(403).json({ error: 'Apenas equipe' }); return; }
 
+    const guarda = ROLES_GUARDAM.includes(eu.role);
     if (req.method === 'GET') {
       const busca = String(req.query?.cliente || '').trim();
+      if (busca && !guarda) { res.status(403).json({ error: 'Buscar conta de cliente e guardar documento é com o analista ou o admin.' }); return; }
       if (busca) {
         if (busca.length < 3) { res.status(400).json({ error: 'Digite ao menos 3 letras do nome' }); return; }
         const termo = encodeURIComponent(`*${busca.replace(/[*,()]/g, ' ')}*`);
@@ -67,11 +78,23 @@ export default async function handler(req, res) {
         return;
       }
       const desde = new Date(Date.now() - 30 * 86400e3).toISOString();
-      const lista = await ler(`wa_mensagens?direcao=eq.recebida&tipo=in.(image,document)&midia=not.is.null&criado_em=gt.${encodeURIComponent(desde)}`
+      let lista = await ler(`wa_mensagens?direcao=eq.recebida&tipo=in.(image,document)&midia=not.is.null&criado_em=gt.${encodeURIComponent(desde)}`
         + '&select=id,telefone,tipo,texto,midia,midia_destino,midia_arquivado_em,criado_em&order=criado_em.desc&limit=100');
       const tels = [...new Set(lista.map((m) => m.telefone))];
-      const convs = tels.length ? await ler(`wa_conversas?telefone=in.(${tels.map(encodeURIComponent).join(',')})&select=telefone,nome`) : [];
+      const convs = tels.length ? await ler(`wa_conversas?telefone=in.(${tels.map(encodeURIComponent).join(',')})&select=telefone,nome,chamado_id`) : [];
+      if (!guarda) {
+        // Consultor: só conversas cujo chamado está no escopo dele (segmento do Comercial, designado a ele ou lead dele).
+        const chIds = [...new Set(convs.map((c) => c.chamado_id).filter((x) => UUID.test(String(x || ''))))];
+        const chs = chIds.length ? await ler(`chamados?id=in.(${chIds.join(',')})&select=id,segmento,user_id,atendente_id,lead_id`) : [];
+        const leadIds = [...new Set(chs.map((c) => c.lead_id).filter((x) => UUID.test(String(x || ''))))];
+        const meusLeads = leadIds.length ? await ler(`sdr_leads?id=in.(${leadIds.join(',')})&consultor_id=eq.${user.id}&select=id`) : [];
+        const okCh = new Set(chs.filter((c) => SEG_CONSULTOR.includes(c.segmento || (c.user_id ? 'outro' : 'curioso'))
+          || c.atendente_id === user.id || meusLeads.some((l) => l.id === c.lead_id)).map((c) => c.id));
+        const okTel = new Set(convs.filter((c) => okCh.has(c.chamado_id)).map((c) => c.telefone));
+        lista = lista.filter((m) => okTel.has(m.telefone));
+      }
       res.status(200).json({
+        pode_guardar: guarda,
         arquivos: lista.map((m) => ({
           id: m.id, telefone: m.telefone, nome: convs.find((c) => c.telefone === m.telefone)?.nome || null, tipo: m.tipo,
           legenda: m.texto, arquivo: m.midia?.nome || null, destino: m.midia_destino, em: m.criado_em,
@@ -81,6 +104,7 @@ export default async function handler(req, res) {
     }
 
     // POST: dar destino
+    if (!guarda) { res.status(403).json({ error: 'Guardar documento no arremate do cliente é com o analista ou o admin.' }); return; }
     const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const id = String(b.id || '');
     if (!/^\d{1,18}$/.test(id)) { res.status(400).json({ error: 'id inválido' }); return; }

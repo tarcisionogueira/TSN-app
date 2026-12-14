@@ -787,7 +787,7 @@ export default function Atendimento() {
                   ＋ Nova
                 </button>
               )}
-              {['admin', 'analista', 'consultor', 'advogado'].includes(role) && (
+              {['admin', 'analista', 'consultor'].includes(role) && (
                 <button onClick={() => setArquivosWaAberto(true)} title="Fotos e PDFs recebidos pelo WhatsApp: onde cada um foi guardado e o que falta destinar" aria-label="Arquivos recebidos"
                   style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', borderRadius: 8, padding: '4px 7px', fontSize: 11, fontWeight: 800, cursor: 'pointer', minHeight: toque ? 36 : undefined }}>
                   📎

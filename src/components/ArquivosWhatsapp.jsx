@@ -95,9 +95,12 @@ export default function ArquivosWhatsapp({ onClose }) {
   const [lista, setLista] = useState(null);
   const [erro, setErro] = useState('');
   const [aberto, setAberto] = useState(null);
+  // 14/12 (fatia 3): o servidor diz se este papel guarda documento (admin/analista) — o consultor só consulta, e só
+  // as conversas do escopo dele. A trava é no servidor; aqui só não se oferece o botão que daria 403.
+  const [podeGuardar, setPodeGuardar] = useState(false);
 
   useEffect(() => {
-    chamar('/api/wa-midia-destino').then((j) => setLista(j.arquivos || [])).catch((e) => setErro(e.message));
+    chamar('/api/wa-midia-destino').then((j) => { setLista(j.arquivos || []); setPodeGuardar(j.pode_guardar === true); }).catch((e) => setErro(e.message));
   }, []);
 
   return (
@@ -107,7 +110,7 @@ export default function ArquivosWhatsapp({ onClose }) {
         <header style={{ display: 'flex', alignItems: 'center', padding: '12px 10px 12px 16px', borderBottom: '1px solid #e2e8f0', paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 16, fontWeight: 800 }}>Arquivos do WhatsApp</div>
-            <div style={{ fontSize: 12, color: '#64748b' }}>Últimos 30 dias · o que não foi guardado pode ser destinado aqui</div>
+            <div style={{ fontSize: 12, color: '#64748b' }}>{podeGuardar ? 'Últimos 30 dias · o que não foi guardado pode ser destinado aqui' : 'Últimos 30 dias · das suas conversas · quem guarda é o analista'}</div>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar" style={{ width: 40, height: 40, border: 'none', borderRadius: 10, background: '#f1f5f9', cursor: 'pointer' }}><X size={20} /></button>
         </header>
@@ -125,7 +128,7 @@ export default function ArquivosWhatsapp({ onClose }) {
               </div>
               {aberto === a.id
                 ? <Destinar arquivo={a} onFeito={(destino) => { setLista((l) => l.map((x) => (x.id === a.id ? { ...x, destino } : x))); setAberto(null); }} />
-                : (
+                : podeGuardar && (
                   <button type="button" onClick={() => setAberto(a.id)}
                     style={{ marginTop: 6, fontSize: 12.5, padding: '5px 10px', borderRadius: 8, border: '1px solid #cbd5e1', background: 'white', color: '#0D63DB', fontWeight: 700, cursor: 'pointer' }}>
                     {guardado(a.destino) ? 'Guardar também em…' : 'Guardar em…'}
