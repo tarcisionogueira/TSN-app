@@ -123,7 +123,7 @@ export default async function handler(req, res) {
       });
     if (!linha?.id) throw new Error('o banco não devolveu a linha criada');
     const destino = `${pessoal ? 'usuario_docs' : 'imovel_anexos'}:${linha.id} → ${conta.nome || conta.id}${arr ? ` · ${arr.titulo || 'arremate'}` : ' · documentos pessoais'} (por ${eu.nome || 'equipe'})`;
-    const marc = await gravar('PATCH', `wa_mensagens?id=eq.${id}`, { midia_destino: destino.slice(0, 200), midia_arquivado_em: new Date().toISOString() });
+    const marc = await gravar('PATCH', `wa_mensagens?id=eq.${id}`, { midia_destino: destino.slice(0, 200), midia_arquivado_em: new Date().toISOString(), midia_proposta: null /* fecha a pergunta pendente ao cliente (14/12) */ });
     if (!marc?.length) console.warn(`[wa-midia-destino] ${id}: arquivo guardado (${destino}), mas a mensagem não foi marcada`);
     res.status(200).json({ ok: true, destino });
   } catch (e) {
