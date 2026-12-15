@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 Object.assign(process.env, { VITE_SUPABASE_URL: 'http://sb.local', SUPABASE_URL: 'http://sb.local', SUPABASE_SERVICE_KEY: 'k', VITE_SUPABASE_ANON_KEY: 'a', ASAAS_API_KEY: 'x' });
 const CLI = '00000000-0000-4000-8000-000000000002';
 let st;
-const novo = (x = {}) => { st = { quem: 'adm', caso: { id: 'c1', cliente_id: CLI, arrematado_em: '2026-04-17', posse_em: null, registro_em: null, status_etapa: 'arrematado' }, role: 'assessorado', outros: [], mp: [], falha: null, asaas: null, ...x }; };
+const novo = (x = {}) => { st = { quem: 'adm', caso: { id: 'c1', cliente_id: CLI, arrematado_em: '2026-04-17', posse_em: null, registro_em: null, status_etapa: 'arrematado' }, role: 'assessorado', outros: [], saldo: 0, mp: [], falha: null, asaas: null, ...x }; };
 globalThis.fetch = async (url, o = {}) => {
   const u = decodeURIComponent(String(url)); const m = o.method || 'GET';
   const ok = (b) => new Response(JSON.stringify(b), { status: 200 });
@@ -12,6 +12,7 @@ globalThis.fetch = async (url, o = {}) => {
   if (u.includes('perfis?id=eq.adm')) return ok([{ role: 'admin' }]);
   if (u.includes('asaas.com')) return ok({ data: [] });
   if (u.includes('perfis?')) { if (m === 'PATCH') st.role = JSON.parse(o.body).role; return ok([{ role: st.role, asaas_id: st.asaas }]); }
+  if (u.includes('rpc/assessoria_saldo_contratado')) return ok(st.saldo);
   if (u.includes('mp_assinaturas')) return ok(st.mp);
   if (u.includes('id=neq.')) { assert.match(u, /or=\(posse_em\.is\.null,registro_em\.is\.null\)/); return ok(st.outros); }
   if (u.includes('casos?')) { if (m === 'PATCH') Object.assign(st.caso, JSON.parse(o.body)); return ok([{ ...st.caso }]); }
@@ -47,11 +48,13 @@ assert.equal(validarData('2026-12-16', noite), null); assert.ok(validarData('202
 
 novo({ outros: [{ id: 'c2' }] }); st.caso.posse_em = '2026-12-08'; d = await post(REG);
 assert.deepEqual([d.concluiu_agora, d.outro_imovel_em_assessoria, st.role], [true, true, 'assessorado'], 'outro imóvel aberto mantém');
+novo({ saldo: 1 }); st.caso.posse_em = '2026-12-08'; d = await post(REG);
+assert.deepEqual([d.concluiu_agora, d.reduziu, st.role], [true, false, 'assessorado'], 'imóvel pago sem arremate mantém');
 novo({ mp: [{}] }); st.caso.posse_em = '2026-12-08'; await post(REG); assert.equal(st.role, 'top2');
 novo({ role: 'clube' }); st.caso.posse_em = '2026-12-08'; await post(REG); assert.equal(st.role, 'clube');
 
 for (const [nome, f] of Object.entries({
-  outros: (u) => u.includes('id=neq.'), mp: (u) => u.includes('mp_assinaturas'), asaas: (u) => u.includes('asaas.com'),
+  outros: (u) => u.includes('id=neq.'), saldo: (u) => u.includes('rpc/assessoria_saldo'), mp: (u) => u.includes('mp_assinaturas'), asaas: (u) => u.includes('asaas.com'),
   perfil: (u, m) => u.includes('perfis?id=eq.0') && m === 'GET', rolePatch: (u, m) => u.includes('perfis?') && m === 'PATCH',
 })) {
   novo({ falha: f, asaas: 'cus_1' }); st.caso.posse_em = '2026-12-08'; d = await post(REG);

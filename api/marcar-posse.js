@@ -7,6 +7,7 @@
  * Só então o plano do cliente é reavaliado:
  *   - já era Leilão Club ou Investidor Pro → MANTÉM o plano.
  *   - assessorado com OUTRO imóvel arrematado ainda sem posse ou registro → mantém assessorado.
+ *   - assessorado com imóvel PAGO ainda não arrematado (ex.: contratou 2, concluiu 1) → mantém assessorado.
  *   - assessorado no ÚLTIMO → volta ao plano base: 'top2' se há Investidor Pro próprio ativo, senão Explorador.
  *
  * Toda leitura que decide o plano acontece ANTES de gravar e LANÇA se falhar: "não consegui ler" nunca pode
@@ -136,6 +137,13 @@ async function decidirPlano(clienteId, casoId) {
   // Só conta o caso REALMENTE arrematado: mera análise (arrematado_em nulo) não é assessoria ativa.
   const outros = await ler(`casos?cliente_id=eq.${cid}&id=neq.${encodeURIComponent(casoId)}&arrematado_em=not.is.null&or=(posse_em.is.null,registro_em.is.null)&select=id&limit=1`);
   if (outros.length) return { roleNovo: null, outroAberto: true };
+  // Contratou mais imóveis do que arrematou (dono, 15/12): a assessoria paga continua. A conta mora no banco, a
+  // mesma que concluir_assessorias_entregues() usa.
+  const rs = await sb('rpc/assessoria_saldo_contratado', { method: 'POST', body: JSON.stringify({ p_user: clienteId }) });
+  if (!rs.ok) throw new Error(`assessoria_saldo_contratado HTTP ${rs.status}`);
+  const saldo = await rs.json();
+  if (!Number.isInteger(saldo)) throw new Error('assessoria_saldo_contratado: resposta inesperada');
+  if (saldo > 0) return { roleNovo: null, outroAberto: true };
   return { roleNovo: (await temAssinaturaProAtiva(clienteId, cliente)) ? 'top2' : 'explorador', outroAberto: false };
 }
 
