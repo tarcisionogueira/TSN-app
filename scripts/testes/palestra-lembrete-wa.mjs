@@ -46,7 +46,7 @@ const sb = async (m, path, body) => {
 };
 const enviados = [];
 const r = await lembrarPalestraWa({ sb, ev, agoraMs: ms('2026-12-15T12:00:00Z'), enviar: async (tel) => { enviados.push(tel); return 'wamid'; } });
-assert.deepEqual(enviados, ['5511999990000']); assert.equal(r.lembretes_palestra, 1);
+assert.deepEqual(enviados, ['5511999990000']); assert.ok(chamadas.some(([m, , b]) => m === 'PATCH' && b?.grupo_convidado_link === ev.grupo), 'o link no lembrete conta como convite'); assert.equal(r.lembretes_palestra, 1);
 const r2 = await lembrarPalestraWa({ sb, ev, agoraMs: ms('2026-12-15T12:00:00Z'), enviar: async () => { throw new Error('Meta 400'); } });
 assert.equal(r2.lembretes_falha, 1);
 assert.ok(chamadas.some(([m, , b]) => m === 'PATCH' && b && b.palestra_lembrete_wa === null), 'falha devolve a marca');

@@ -98,7 +98,16 @@ export async function lembrarPalestraWa({ sb, enviar, ev, soTeste = '', agoraMs 
     const meu = await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(conv.telefone)}&or=(palestra_lembrete_wa.is.null,palestra_lembrete_wa.neq.${encodeURIComponent(ev.campanha)})&select=telefone`,
       { palestra_lembrete_wa: ev.campanha, palestra_lembrete_wa_em: new Date(agoraMs).toISOString() }, 'return=representation');
     if (!meu?.length) continue;
-    try { if (await enviar(conv.telefone, textoLembreteWa(conv, ev, agoraMs))) out.lembretes_palestra++; }
+    try {
+      if (await enviar(conv.telefone, textoLembreteWa(conv, ev, agoraMs))) {
+        out.lembretes_palestra++;
+        // O lembrete leva o link do grupo: vale como convite, senão a pessoa recebe o mesmo link de novo logo depois (15/12).
+        if (ev.grupo && !ev.sala && !convidado) {
+          await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(conv.telefone)}`, { grupo_convidado_em: new Date(agoraMs).toISOString(), grupo_convidado_link: ev.grupo }, 'return=minimal')
+            .catch((e3) => console.warn('[palestra-lembrete-wa] convite não registrado (pode repetir):', e3?.message || e3));
+        }
+      }
+    }
     catch (e) {
       // Não enviou: devolve a marca para tentar na próxima rodada (se a janela ainda permitir).
       console.warn('[palestra-lembrete-wa] não enviado:', conv.telefone.slice(-4), e?.message || e);
