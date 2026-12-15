@@ -12,7 +12,7 @@ export const config = { runtime: 'nodejs', maxDuration: 30 };
 import { getUser } from './_auth.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { graphLigacao, acaoNaLigacao, telefoneLigavel, lerPermissao, aplicarEvento, registrarNaConversa } from './_wa-ligacao.js';
-import { caminhoGravacao } from './_wa-ligacao-resumo.js';
+import { caminhoGravacao, enderecoDeEnvio } from './_wa-ligacao-resumo.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -57,11 +57,7 @@ export default async function handler(req, res) {
         const ok = await sb('PATCH', `wa_ligacoes?id=eq.${l.id}&or=(gravacao_status.is.null,gravacao_status.eq.enviando)&select=id`,
           { gravacao_status: 'enviando', gravacao_path: path, gravacao_em: new Date().toISOString() }, 'return=representation');
         if (!ok?.length) { res.status(409).json({ error: 'A gravação desta ligação já foi enviada.' }); return; }
-        const r = await fetch(`${SB}/storage/v1/object/upload/sign/documentos/${path}`, { method: 'POST',
-          headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json', 'x-upsert': 'true' }, body: '{}', signal: AbortSignal.timeout(8000) });
-        const j = await r.json().catch(() => null);
-        if (!r.ok || !j?.url) throw new Error(`endereço de envio da gravação: storage HTTP ${r.status}`);
-        res.status(200).json({ url: `${SB}/storage/v1${j.url}` });
+        res.status(200).json({ url: await enderecoDeEnvio(path) });
         return;
       }
       if (l.encerrada_em) { res.status(200).json({ ok: true }); return; }

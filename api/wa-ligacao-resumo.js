@@ -7,7 +7,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { getUser, isCronAuthorized } from './_auth.js';
-import { processarGravacao, gravacoesDevidas, transcreverLigacao, resumirLigacao } from './_wa-ligacao-resumo.js';
+import { processarGravacao, gravacoesDevidas, transcreverLigacao, resumirLigacao, caminhoGravacao, enderecoDeEnvio, baixarGravacao, apagarGravacao } from './_wa-ligacao-resumo.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -26,13 +26,20 @@ async function sb(method, path, body, prefer) {
 async function medir() {
   const a = await fetch(AMOSTRA, { signal: AbortSignal.timeout(20000) });
   if (!a.ok) throw new Error(`amostra HTTP ${a.status}`);
-  const bytes = Buffer.from(await a.arrayBuffer());
+  const amostra = Buffer.from(await a.arrayBuffer());
+  // O mesmo caminho da ligação de verdade: envia, baixa, apaga e confirma que sumiu.
+  const path = caminhoGravacao('teste-sintetico', 'audio/webm');
+  const up = await fetch(await enderecoDeEnvio(path), { method: 'PUT', headers: { 'Content-Type': 'audio/webm' }, body: amostra, signal: AbortSignal.timeout(20000) });
+  if (!up.ok) throw new Error(`envio da amostra HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
+  const bytes = await baixarGravacao(path);
+  await apagarGravacao(path);
+  const apagado = await baixarGravacao(path).then(() => false, (e) => !!e.naoExiste);
   const uso = {};
   const t0 = Date.now();
   const transcricao = await transcreverLigacao(bytes, 'audio/webm', uso);
   const t1 = Date.now();
   const resumo = await resumirLigacao(transcricao);
-  return { bytes: bytes.length, uso, ms_transcricao: t1 - t0, ms_resumo: Date.now() - t1, transcricao, resumo };
+  return { bytes: bytes.length, igual: bytes.equals(amostra), apagado, uso, ms_transcricao: t1 - t0, ms_resumo: Date.now() - t1, transcricao, resumo };
 }
 
 export default async function handler(req, res) {
