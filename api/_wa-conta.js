@@ -10,6 +10,7 @@
  * mensagem) e manda à pessoa o resultado REAL — a resposta da IA foi escrita antes de a conta existir.
  */
 import { lancamentoAtual, resolverCampanha } from './_lancamento.js';
+import { quandoPerto, tituloCurto } from './_wa-nome.js';
 const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
 const BASE = process.env.APP_BASE_URL || 'https://bidprobrasil.com.br';
@@ -123,7 +124,7 @@ export async function criarContaPeloWhatsapp(tel, conta) {
         ? `Como você já tem conta no BidPro com o e-mail ${conta.email}, é só entrar por lá quando quiser.`
         : `Também criei a sua conta gratuita no BidPro: mandei um e-mail para ${conta.email} com o link para você definir a senha. Vale ativar antes da palestra, para acompanhar com a plataforma aberta.`;
       return { situacao: jaTinha ? 'palestra_ja_tinha_conta' : 'palestra_inscrita',
-        texto: `Pronto, sua vaga na palestra "${ev.titulo || 'Como ficar pronto para arrematar em 7 dias'}" está garantida: ${ev.curto}. ${conta2} Qualquer dúvida até lá, é só me chamar aqui.` };
+        texto: `Pronto, sua vaga na palestra "${tituloCurto(ev.titulo) || 'Como ficar pronto para arrematar em 7 dias'}" está garantida: ${quandoPerto(ev.data) || ev.curto}. ${conta2} Qualquer dúvida até lá, é só me chamar aqui.` };
     }
     if (jaTinha) {
       return { situacao: 'ja_tinha_conta', texto: `Vi aqui que o e-mail ${conta.email} já tem conta no BidPro. É só entrar em ${BASE}/login com ele. Se não lembrar a senha, use "Esqueci minha senha" na tela de entrada.` };

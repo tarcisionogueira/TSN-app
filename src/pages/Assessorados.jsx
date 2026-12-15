@@ -160,7 +160,7 @@ export default function Assessorados() {
         <h1 style={{ fontSize: 22, fontWeight: 800, color: '#111', margin: 0 }}>Assessorados</h1>
       </div>
       <div style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>
-        {role === 'admin' ? 'Todos os clientes do plano Assessoria. Clique num nome para ver os arrematados e relatórios dele.' : 'Clientes designados a você.'}
+        {role === 'admin' ? 'Clientes do plano Assessoria e operações já concluídas. Clique num nome para ver os arrematados e relatórios dele.' : 'Clientes designados a você.'}
       </div>
 
       {dados.aviso && (
@@ -227,7 +227,7 @@ export default function Assessorados() {
                         <Target size={13} /> Oportunidades
                       </button>
                     )}
-                    {dados.pode_designar && (
+                    {dados.pode_designar && c.pode_designar && (
                       <button onClick={(e) => { e.stopPropagation(); setDesignarAberto(aberto ? null : `${sec.k}:${c.id}`); }}
                         title="Designar equipe" style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 4, color: '#94a3b8', display: 'flex' }}>
                         <Settings size={15} />

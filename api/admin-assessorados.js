@@ -44,12 +44,23 @@ export default async function handler(req) {
   if (req.method === 'GET') {
     let clienteIds;
     let equipe = undefined;
+    let avisoCfg = null;
     if (role === 'admin') {
-      const [assessorados, membros] = await Promise.all([
+      const [assessorados, membros, rPosse] = await Promise.all([
         sbJson(`perfis?role=eq.assessorado&select=id&order=nome.asc`),
         sbJson(`perfis?role=in.(${ROLES_EQUIPE.join(',')})&select=id,nome,role&order=nome.asc`),
+        sb('casos?posse_em=not.is.null&cliente_id=not.is.null&select=cliente_id'),
       ]);
-      clienteIds = assessorados.map((p) => p.id);
+      // 15/12 (dono, caso Matheus): marcar a posse do último imóvel devolve o cliente ao plano base
+      // (api/marcar-posse.js), então filtrar só por role=assessorado fazia toda operação CONCLUÍDA sumir
+      // desta tela no instante em que concluía. Quem tem posse registrada entra pelo caso, não pelo plano.
+      let comPosse = [];
+      if (rPosse.ok) comPosse = (await rPosse.json()).map((c) => c.cliente_id);
+      else {
+        console.error('[admin-assessorados] casos com posse falhou', rPosse.status);
+        avisoCfg = 'Não consegui ler as operações concluídas: a contagem de "concluídas" pode estar menor que a real.';
+      }
+      clienteIds = [...new Set([...assessorados.map((p) => p.id), ...comPosse])];
       equipe = membros;
     } else {
       const designados = await sbJson(`assessorado_designacao?membro_id=eq.${user.id}&select=cliente_id`);
@@ -58,7 +69,6 @@ export default async function handler(req) {
     // 09/12 (dono): conta de TESTE (`app_config.contas_teste`, ex. Fred) não é cliente e sai da lista; contrato
     // de assessoria ISENTO (`app_config.assessoria_contratos_isentos`, ex. Airton) não tem cobrança paga nem
     // caso, então entra aqui na contagem de "contratadas". Falha na leitura vai para `aviso`, não some calada.
-    let avisoCfg = null;
     let isentos = {};
     const rcfg = await sb(`app_config?key=in.(contas_teste,assessoria_contratos_isentos)&select=key,value`);
     if (rcfg.ok) {
@@ -74,7 +84,7 @@ export default async function handler(req) {
       }
     } else {
       console.error('[admin-assessorados] app_config falhou', rcfg.status);
-      avisoCfg = 'Não consegui ler as contas de teste e contratos isentos: a lista pode incluir teste e omitir contrato isento.';
+      avisoCfg = (avisoCfg ? `${avisoCfg} ` : '') + 'Não consegui ler as contas de teste e contratos isentos: a lista pode incluir teste e omitir contrato isento.';
     }
     if (!clienteIds.length) return json({ pode_designar: role === 'admin', clientes: [], equipe, aviso: avisoCfg });
 
@@ -94,7 +104,7 @@ export default async function handler(req) {
       contratadosPorCliente = Object.fromEntries((await rc.json()).map((x) => [x.cliente_id, x.imoveis || 0]));
     } else {
       console.error('[admin-assessorados] contratados por cobrança falhou', rc.status, await rc.text().catch(() => ''));
-      aviso = 'Não consegui ler os contratos pagos por link: a contagem de "contratadas" pode estar menor que a real.';
+      aviso = (aviso ? `${aviso} ` : '') + 'Não consegui ler os contratos pagos por link: a contagem de "contratadas" pode estar menor que a real.';
     }
     for (const [id, n] of Object.entries(isentos)) contratadosPorCliente[id] = (contratadosPorCliente[id] || 0) + n;
 
@@ -141,6 +151,8 @@ export default async function handler(req) {
       const contratadas = Math.max(casosContratados, saldoContrato);
       return {
         id: p.id, nome: p.nome, telefone: p.telefone,
+        // Designar equipe só vale para o plano vigente (o POST recusa os demais): a tela esconde o ⚙.
+        pode_designar: p.role === 'assessorado',
         em_andamento: emAndamento, contratadas, concluidas,
         imoveis_contratados: contratadosPorCliente[p.id] || 0,
         casos: casosCliente.map((c) => ({

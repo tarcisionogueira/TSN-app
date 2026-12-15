@@ -10,7 +10,13 @@
  * Quando: no dia (a partir de 12 h antes) até 10 min antes do início; OU na véspera, se a janela da pessoa vai fechar
  * antes do dia: 45 min antes de fechar, ou das 20h às 21h se ela fecha de madrugada. Só das 8h às 21h de Brasília.
  */
+import { nomeDeTratamento, tituloCurto } from './_wa-nome.js';
+
 const H = 3600e3;
+// 15/12: quem escrevia no dia recebia o lembrete segundos depois da resposta da IA (Diego: 4 mensagens em 2 min), e a pergunta
+// ficava soterrada. Conversa recente espera; perto da hora, só não interrompe quem está falando agora.
+const CONVERSA_RECENTE_MS = 2 * H;
+const FALANDO_AGORA_MS = 15 * 60e3;
 export const LEMBRETE_ANTES_MS = 12 * H;
 const VESPERA_MS = 36 * H;
 const JANELA_MS = 24 * H;
@@ -35,7 +41,12 @@ export function lembreteWaDevido({ conv, ev, agoraMs = Date.now() }) {
   const h = horaBrasilia(agoraMs);
   if (h < 8 || h >= 21) return null;                             // não acorda ninguém
   const falta = dataMs - agoraMs;
-  if (falta <= LEMBRETE_ANTES_MS) return 'dia';
+  if (falta <= LEMBRETE_ANTES_MS) {
+    const calada = agoraMs - ult;
+    if (falta > CONVERSA_RECENTE_MS && calada < CONVERSA_RECENTE_MS) return null;
+    if (falta > ATE_ANTES_MS + FALANDO_AGORA_MS && calada < FALANDO_AGORA_MS) return null;
+    return 'dia';
+  }
   // Véspera só para quem a janela NÃO alcança o dia: manda quando faltam 45 min para fechar ou, se ela fecha de
   // madrugada, na última hora permitida (20h–21h).
   if (falta <= VESPERA_MS && fechaEm <= dataMs - LEMBRETE_ANTES_MS && (fechaEm - agoraMs <= FECHANDO_MS || h >= 20)) return 'vespera';
@@ -48,14 +59,14 @@ export function falouDaPalestra(textosDaPessoa = []) {
 
 /** Texto em formato de mensagem curta. Puro, testável. */
 export function textoLembreteWa(conv, ev, agoraMs = Date.now()) {
-  const nome = String(conv?.nome || '').trim().split(/\s+/)[0];
-  const ola = nome && !/[@\d]/.test(nome) ? `Oi, ${nome}!` : 'Oi!';
+  const nome = nomeDeTratamento(conv?.nome);
+  const ola = nome ? `Oi, ${nome}!` : 'Oi!';
   const dataMs = Date.parse(ev.data);
   const hoje = diaBrasilia(agoraMs) === diaBrasilia(dataMs);
   const amanha = diaBrasilia(agoraMs + 24 * H) === diaBrasilia(dataMs);
   const quando = hoje ? 'é hoje' : amanha ? 'é amanhã' : `é ${ev.diaSemana}, ${ev.dia}`;
   // O título do lançamento costuma vir "Palestra online e gratuita: Como…" e o texto já diz "online e gratuita".
-  const tituloLimpo = String(ev.titulo || '').replace(/^\s*palestra[^:]*:\s*/i, '').trim();
+  const tituloLimpo = tituloCurto(ev.titulo);
   const titulo = tituloLimpo ? `"${tituloLimpo}"` : 'gratuita';
   const ondeLink = ev.sala
     ? `O link da sala: ${ev.sala}`
