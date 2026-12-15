@@ -54,7 +54,7 @@ novo({ mp: [{}] }); st.caso.posse_em = '2026-12-08'; await post(REG); assert.equ
 novo({ role: 'clube' }); st.caso.posse_em = '2026-12-08'; await post(REG); assert.equal(st.role, 'clube');
 
 for (const [nome, f] of Object.entries({
-  outros: (u) => u.includes('id=neq.'), saldo: (u) => u.includes('rpc/assessoria_saldo'), mp: (u) => u.includes('mp_assinaturas'), asaas: (u) => u.includes('asaas.com'),
+  outros: (u) => u.includes('id=neq.'), saldo: (u) => u.includes('rpc/assessoria_saldo_contratado'), mp: (u) => u.includes('mp_assinaturas'), asaas: (u) => u.includes('asaas.com'),
   perfil: (u, m) => u.includes('perfis?id=eq.0') && m === 'GET', rolePatch: (u, m) => u.includes('perfis?') && m === 'PATCH',
 })) {
   novo({ falha: f, asaas: 'cus_1' }); st.caso.posse_em = '2026-12-08'; d = await post(REG);

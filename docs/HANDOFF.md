@@ -6,6 +6,21 @@
 
 
 
+## 15/12 (noite) — LIGAÇÃO: PEDIDO AUTOMÁTICO E "PODE LIGAR"; DESPACHO DO TRT5 NO JURÍDICO
+
+**Ligação pelo WhatsApp** (continua a entrada do dia, abaixo):
+- **Limite é do PEDIDO, não da ligação** (9c71aa8d): a Meta aceita 1 pedido de autorização por dia e 2 em 7 dias por pessoa; aceito, vale 7 dias ou sempre, e dá para ligar várias vezes.
+- **Pediu ou aceitou ligação → o pedido sai na hora** (6f78f1c2): `pediuLigacao()` + `pedirLigacaoAutomatico()` em `api/_wa-ligacao.js`, chamadas no começo de `atender()`, com a IA ou com a equipe conduzindo. Só oficial, Brasil, janela de 24 h aberta, sem opt-out; quem diz se pode pedir é a Meta. Não assume o chamado nem pausa a IA. A linha entra com `tipo='pedido_ligacao'` para não contar como "humano respondeu".
+- **Lead quente conversando → o pedido já fica feito** (f15a474f, dono): `horaDeOferecerLigacao()`, depois da resposta da IA. Exige 3+ mensagens da pessoa em 48 h, porque a etiqueta "quente" também marca quem só tocou no botão do anúncio. 8h às 20h, 1 vez a cada 30 dias, nunca a quem recusou, nem com arremate em andamento, nem em conversa assumida pela equipe.
+- **Etiqueta "📞 Pode ligar" na fila** e push ao atendente: `wa_conversas.ligacao_liberada_ate` (webhook grava; abrir a janela de ligar confere com a Meta) e RPC `wa_ligacao_liberadas`.
+- ⚠️ A auditoria de segurança acusa `wa_ligacao_liberadas` executável por anônimo. Ela devolve vazio a quem não é da equipe, mas o certo é fechar. Comando do dono: `revoke execute on function public.wa_ligacao_liberadas(uuid[]) from public, anon;`
+
+**Jurídico (TRT5, galpão de Feira de Santana):** o despacho de 10/12 não cobra atraso: as 3 parcelas foram pagas em dia, mas sem a correção pelo IPCA-E (diferença somada de R$ 381,53). E-mail ao escritório com guias e comprovantes, e-mail do cliente ligado ao caso. **O cliente vai sempre em cópia** nesse caso (dono). Falta o comprovante da parcela 3.
+
+**Como mandar e-mail com anexo do sistema:** linha em `email_rascunhos` (`anexos: [{doc:'imovel:<id>'|'caso:<id>'|'email:<id>:<n>'}]`, `caso_id`, `responder_a`, `citar`) e Enviar pela tela. O Resend devolve 404 para e-mail recebido antigo.
+
+**CI "Deriva código × banco"** estava vermelho desde 6f5ef821: o teste simulava a RPC por um pedaço do nome (`assessoria_saldo`). Corrigido para o nome inteiro.
+
 ## 15/12 (sessão irmã) — PARTES DO PROCESSO, LINK DE DOCUMENTOS E WHATSAPP DO ASSESSORADO
 
 - **Relatório jurídico: partes, advogados de cada lado e juiz** (edc68f69 + d78db7fa). 19 de 20 relatórios preenchidos no banco; teste em `scripts/testes/partes-processo.mjs`.
