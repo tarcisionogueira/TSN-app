@@ -92,6 +92,7 @@ const CancelarAlertas = lazy(() => import('./pages/CancelarAlertas'));
 // Tela que abre NO CELULAR pelo QR code do desktop (envio de foto). Pública de propósito: o
 // telefone não tem sessão — quem autoriza é o código de uso único do QR, validado no servidor.
 const ContinuarCaptura = lazy(() => import('./pages/ContinuarCaptura'));
+const EnviarDocumentos = lazy(() => import('./pages/EnviarDocumentos'));
 const Perfil = lazy(() => import('./pages/Perfil'));
 const Creditos = lazy(() => import('./pages/Creditos'));
 const Comissoes = lazy(() => import('./pages/Comissoes'));
@@ -577,6 +578,8 @@ export default function App() {
               fora do MainLayout, o destinatário não vê menu de um sistema a que não tem acesso. */}
           <Route path="/v/:token" element={<div style={{ minHeight: '100vh', background: '#f8fafc' }}><VeiculoDetalhe /></div>} />
           <Route path="/t/:token" element={<TestemunhaLink />} />
+          {/* Cliente envia os próprios documentos (15/12): sem login, o código do link só entrega arquivo. */}
+          <Route path="/enviar-documentos" element={<EnviarDocumentos />} />
           {/* Validação PÚBLICA de documento assinado pelo código do rodapé/QR (12/11). Sem login. */}
           <Route path="/validar" element={<ValidarDocumento />} />
           <Route path="/validar/:codigo" element={<ValidarDocumento />} />

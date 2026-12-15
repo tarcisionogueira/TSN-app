@@ -25,13 +25,13 @@ export const config = { runtime: 'edge' };
 
 import { detectarArquivoAceito, FORMATOS_ACEITOS_TXT } from './_tipo-arquivo.js';
 import { getAuthUser } from './_auth.js';
+import { TIPOS_PESSOAL_OK } from './_doc-pessoal-tipos.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
 const BUCKET        = 'documentos';
 const ROLES_STAFF   = ['admin', 'consultor', 'analista', 'advogado'];
 const MAX_BYTES     = 20 * 1024 * 1024;
-const TIPOS_OK = ['pessoal_rg_cnh', 'pessoal_cpf', 'pessoal_comprovante_residencia', 'pessoal_certidao', 'pessoal_procuracao', 'pessoal_renda', 'pessoal_outro'];
 
 function sb(path, opts = {}) {
   return fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
@@ -98,7 +98,7 @@ export default async function handler(req) {
 
     if (!file || typeof file.arrayBuffer !== 'function') return json({ error: 'Arquivo obrigatório' }, 400);
     if (!isUuid(targetUserId)) return json({ error: 'user_id inválido' }, 400);
-    if (!TIPOS_OK.includes(tipo)) return json({ error: `tipo inválido (use: ${TIPOS_OK.join(', ')})` }, 400);
+    if (!TIPOS_PESSOAL_OK.includes(tipo)) return json({ error: `tipo inválido (use: ${TIPOS_PESSOAL_OK.join(', ')})` }, 400);
 
     if (file.size > MAX_BYTES) return json({ error: 'Arquivo excede 20 MB' }, 413);
     const buffer = await file.arrayBuffer();

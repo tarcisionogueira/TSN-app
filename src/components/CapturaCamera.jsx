@@ -17,7 +17,8 @@ import { Camera, X, RefreshCw } from 'lucide-react';
  * não suportar, o componente DIZ o motivo e oferece o caminho de arquivo — em vez de abrir um
  * seletor de arquivos fingindo que é a câmera, que foi o problema original.
  */
-export default function CapturaCamera({ aberto, onFechar, onCapturar, titulo = 'Tirar selfie' }) {
+export default function CapturaCamera({ aberto, onFechar, onCapturar, titulo = 'Tirar selfie', modo = 'selfie' }) {
+  const documento = modo === 'documento'; // câmera de trás, sem espelhar (texto invertido não se lê)
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const [erro, setErro] = useState('');
@@ -42,7 +43,8 @@ export default function CapturaCamera({ aberto, onFechar, onCapturar, titulo = '
       try {
         // `facingMode: user` é a câmera frontal no celular e a webcam no computador.
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
+          video: documento ? { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1440 } }
+            : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
           audio: false,
         });
         if (!vivo) { stream.getTracks().forEach((t) => t.stop()); return; }
@@ -65,7 +67,7 @@ export default function CapturaCamera({ aberto, onFechar, onCapturar, titulo = '
     })();
 
     return () => { vivo = false; encerrar(); };
-  }, [aberto, encerrar]);
+  }, [aberto, encerrar, documento]);
 
   function capturar() {
     const v = videoRef.current;
@@ -76,7 +78,7 @@ export default function CapturaCamera({ aberto, onFechar, onCapturar, titulo = '
     canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height);
     canvas.toBlob((blob) => {
       if (!blob) { setErro('Não consegui gerar a foto. Tente novamente.'); return; }
-      const file = new File([blob], `selfie-${Date.now()}.jpg`, { type: 'image/jpeg' });
+      const file = new File([blob], `${modo}-${Date.now()}.jpg`, { type: 'image/jpeg' });
       encerrar();
       onCapturar?.(file);
     }, 'image/jpeg', 0.92);
@@ -103,10 +105,11 @@ export default function CapturaCamera({ aberto, onFechar, onCapturar, titulo = '
           <>
             <div style={{ background: '#0f172a', borderRadius: 12, overflow: 'hidden', aspectRatio: '4 / 3', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               {/* espelhado: a pessoa se enquadra como num espelho, que é o esperado */}
-              <video ref={videoRef} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }} />
+              <video ref={videoRef} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', transform: documento ? 'none' : 'scaleX(-1)' }} />
             </div>
             <p style={{ fontSize: 12, color: '#64748b', margin: '10px 0 0', lineHeight: 1.6 }}>
-              Enquadre o <strong>rosto inteiro</strong>, com boa luz e sem óculos escuros ou boné. A comparação com a foto do documento é automática.
+              {documento ? 'Deixe o documento inteiro na imagem, com boa luz, sem reflexo e com o texto legível.'
+                : <>Enquadre o <strong>rosto inteiro</strong>, com boa luz e sem óculos escuros ou boné. A comparação com a foto do documento é automática.</>}
             </p>
           </>
         )}

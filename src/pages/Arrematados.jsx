@@ -1,12 +1,13 @@
 import React from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { Home, Search, Plus, Building2, FileText, DollarSign, X, Trash2, UploadCloud, ArrowUpCircle, ArrowDownCircle, ExternalLink, Loader2, ChevronLeft, TrendingUp, Paperclip, User, Target, Landmark } from 'lucide-react';
+import { Home, Search, Plus, Building2, FileText, DollarSign, X, Trash2, UploadCloud, ArrowUpCircle, ArrowDownCircle, ExternalLink, Loader2, ChevronLeft, TrendingUp, Paperclip, User, Target, Landmark, Link2 } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 import { apiCall } from '../utils/apiCall';
 import { useAuth } from '../contexts/AuthContext';
 import { useAnalises } from '../contexts/AnalisesContext';
 import ServicosCartorio from '../components/ServicosCartorio';
 import RegistroChecklist from '../components/RegistroChecklist';
+import LinkDocumentos from '../components/LinkDocumentos';
 import MatriculaLeitura from '../components/MatriculaLeitura';
 import CartorioCobrancas from '../components/CartorioCobrancas';
 import { useIsMobile } from '../utils/useIsMobile';
@@ -59,7 +60,10 @@ const anexadoEm = (iso) => {
   const d = iso ? new Date(iso) : null;
   if (!d || Number.isNaN(d.getTime())) return '';
   const tz = { timeZone: 'America/Sao_Paulo' };
-  return `Anexado em ${d.toLocaleDateString('pt-BR', tz)} às ${d.toLocaleTimeString('pt-BR', { ...tz, hour: '2-digit', minute: '2-digit' })}`;
+  const dia = d.toLocaleDateString('pt-BR', tz);
+  // Meia-noite EXATA = só o dia é conhecido (data corrigida à mão): mostrar a hora seria inventar precisão.
+  if (d.getTime() % 86400000 === 3 * 3600000) return `Anexado em ${dia}`;
+  return `Anexado em ${dia} às ${d.toLocaleTimeString('pt-BR', { ...tz, hour: '2-digit', minute: '2-digit' })}`;
 };
 
 // Documentos PESSOAIS do arrematante (RG, CPF, comprovante…) — diferente dos documentos do
@@ -853,6 +857,7 @@ export default function Arrematados() {
   const [sel, setSel] = React.useState(null);
   const [novo, setNovo] = React.useState(false);
   const [verDocsPessoais, setVerDocsPessoais] = React.useState(false);
+  const [verLinkDocs, setVerLinkDocs] = React.useState(false);
   const [erroCarga, setErroCarga] = React.useState(''); // leitura FALHOU (≠ nenhum arremate / saldo zero)
 
   const carregar = React.useCallback(async () => {
@@ -1015,6 +1020,7 @@ export default function Arrematados() {
         {!soLeitura && ['assessorado', 'clube', 'admin'].includes(role) && acaoBtn('Registrar arrematação', Plus, '#059669', () => setNovo(true))}
         {acaoBtn('Minhas análises', Search, '#0D63DB', () => nav('/analises'))}
         {ehStaff && uid && acaoBtn('Doc. pessoais', User, '#7c3aed', () => setVerDocsPessoais(true))}
+        {visaoEquipeDireta && acaoBtn('Link para o cliente enviar documentos', Link2, '#0D63DB', () => setVerLinkDocs(true))}
         {visaoEquipeDireta && acaoBtn('Oportunidades', Target, '#7c3aed', () => nav(`/assessorados/${clienteIdParam}/oportunidades?nome=${encodeURIComponent(nomeClienteParam || '')}`))}
       </div>
 
@@ -1029,7 +1035,7 @@ export default function Arrematados() {
       ) : (erroCarga && arrematados.length === 0) ? null : arrematados.length === 0 ? (
         <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 16, padding: '48px 24px', textAlign: 'center' }}>
           <Home size={40} color="#cbd5e1" />
-          <div style={{ fontSize: 15, fontWeight: 800, color: '#334155', margin: '14px 0 6px' }}>Você ainda não fez nenhuma arrematação</div>
+          <div style={{ fontSize: 15, fontWeight: 800, color: '#334155', margin: '14px 0 6px' }}>{soLeitura ? 'Nenhuma arrematação registrada' : 'Você ainda não fez nenhuma arrematação'}</div>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 18, lineHeight: 1.6, maxWidth: 460, margin: '0 auto 18px' }}>
             {soLeitura
               ? 'O assinante ainda não registrou nenhuma arrematação.'
@@ -1109,6 +1115,7 @@ export default function Arrematados() {
       )}
 
       {novo && <NovoArrematado onClose={() => { setNovo(false); setPrefill(null); }} onCriar={criar} sugestoes={sugestoes} inicial={prefill} />}
+      {verLinkDocs && <LinkDocumentos uid={uid} onClose={() => setVerLinkDocs(false)} />}
       {verDocsPessoais && <DocsPessoaisPainel uid={uid} onClose={() => setVerDocsPessoais(false)} />}
     </div>
   );
