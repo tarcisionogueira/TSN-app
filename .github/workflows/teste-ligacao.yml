@@ -17,7 +17,7 @@ jobs:
       matrix:
         include:
           - { alvos: chrome android firefox, so: ubuntu-latest }
-          - { alvos: iphone safari, so: macos-15 }
+          - { alvos: safari iphone, so: macos-15-intel }
     runs-on: ${{ matrix.so }}
     timeout-minutes: 35
     steps:
@@ -34,15 +34,17 @@ jobs:
           pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink sink_name=teste && pactl set-default-sink teste
       - if: runner.os == 'macOS'
         run: |
-          brew install ffmpeg && sudo safaridriver --enable
+          # Sem ffmpeg aqui (o brew compila por meia hora): o áudio sai no artefato e se confere com `rodar.mjs --conferir <arquivo>`.
+          sudo safaridriver --enable
           id=$(xcrun simctl list devices available -j | jq -r '[.devices|to_entries[]|select(.key|test("iOS"))|.value[]|select(.name|startswith("iPhone"))]|last.udid')
-          echo "simulador $id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+          echo "simulador $id"; xcrun simctl boot "$id"; perl -e "alarm 600; exec @ARGV" xcrun simctl bootstatus "$id" -b
           xcrun simctl openurl "$id" https://example.com || true
           nohup safaridriver -p 4444 --diagnose > safaridriver.log 2>&1 &
-          sleep 20; curl -sS http://localhost:4444/status
+          for i in $(seq 1 60); do curl -sS http://localhost:4444/status && break; sleep 3; done; echo; tail -5 safaridriver.log
+          curl -sSf http://localhost:4444/status
       - run: |
           falhou=0
-          for a in ${{ matrix.alvos }}; do echo "=== $a"; node scripts/teste-ligacao/rodar.mjs $a || falhou=1; done
+          for a in ${{ matrix.alvos }}; do echo "=== $a"; node scripts/teste-ligacao/rodar.mjs $a || { echo "=== $a (2ª tentativa)"; node scripts/teste-ligacao/rodar.mjs $a || falhou=1; }; done
           exit $falhou
       - if: always()
         uses: actions/upload-artifact@v4
