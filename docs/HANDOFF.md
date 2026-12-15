@@ -36,6 +36,14 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
 
+## 15/12 — TABELA DE COMISSÕES CONFIRMADA PELO DONO (nada mudou no sistema)
+
+Conferida por simulação desfeita no banco e leitura de `api/_honorarios.js`:
+- **PPA7D:** 30% ao coprodutor em toda venda (split). Outro parceiro que indicar recebe 25% à parte; se o próprio coprodutor indicar, só os 30%.
+- **Demais cursos, e-books e mensalidades:** 25% na indicação direta, para o coprodutor e para qualquer parceiro.
+- **Assessoria:** 10% do valor pago. **Êxito:** 10% do honorário recebido (1% do arremate).
+- **Rede (níveis 2 a 6: 4/3/2/2/1%)** segue o planejamento: só em mensalidade e curso, e só para quem tem plano pago.
+
 ## 15/12 (noite) — LIGAÇÃO: PEDIDO AUTOMÁTICO E "PODE LIGAR"; DESPACHO DO TRT5 NO JURÍDICO
 
 **Ligação pelo WhatsApp** (continua a entrada do dia, abaixo):
