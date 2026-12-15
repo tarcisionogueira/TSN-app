@@ -51,3 +51,10 @@ const r2 = await lembrarPalestraWa({ sb, ev, agoraMs: ms('2026-12-15T12:00:00Z')
 assert.equal(r2.lembretes_falha, 1);
 assert.ok(chamadas.some(([m, , b]) => m === 'PATCH' && b && b.palestra_lembrete_wa === null), 'falha devolve a marca');
 console.log('ok — lembrete da palestra no WhatsApp: só na janela de 24 h, uma vez por lançamento, das 8h às 21h');
+
+// 15/12: quem acabou de escrever não recebe o lembrete por cima da resposta da IA; perto da hora recebe.
+assert.equal(lembreteWaDevido({ conv: conv('2026-12-15T12:00:00Z'), ev, agoraMs: ms('2026-12-15T12:01:00Z') }), null);
+assert.equal(lembreteWaDevido({ conv: conv('2026-12-15T12:00:00Z'), ev, agoraMs: ms('2026-12-15T14:01:00Z') }), 'dia');
+assert.equal(lembreteWaDevido({ conv: conv('2026-12-15T21:30:00Z'), ev, agoraMs: ms('2026-12-15T22:00:00Z') }), 'dia');
+assert.equal(lembreteWaDevido({ conv: conv('2026-12-15T21:55:00Z'), ev, agoraMs: ms('2026-12-15T22:00:00Z') }), null);
+for (const n of ['Deus é maior', 'corretor imobiliário', '🫡', 'x@y.com']) assert.match(textoLembreteWa({ nome: n }, ev, ms('2026-12-15T12:00:00Z')), /^Oi! /, n);

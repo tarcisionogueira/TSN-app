@@ -1,0 +1,34 @@
+// 15/12 (dono, conversas do dia): quem pede a vaga recebe o grupo na primeira resposta, uma pergunta só, "hoje" no dia,
+// nome só quando é nome, uma mensagem só na inscrição, e a IA não entra por cima da equipe.
+import assert from 'node:assert/strict';
+import { momentoDoGrupo, pediuVaga, textoInscricaoPalestra, juntarConfirmacao } from '../../api/whatsapp-responder.js';
+import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from '../../api/_wa-nome.js';
+
+const agora = Date.parse('2026-12-15T15:00:00Z');
+assert.equal(quandoPerto('2026-12-15T23:00:00Z', agora), 'hoje, às 20h');
+assert.equal(quandoPerto('2026-12-16T23:30:00Z', agora), 'amanhã, às 20h30');
+assert.equal(quandoPerto('2026-12-20T23:00:00Z', agora), null);
+assert.equal(quandoPerto('2026-12-15T12:00:00Z', agora), null, 'já passou');
+
+for (const [n, r] of [['Deus é maior', ''], ['corretor imobiliário', ''], ['jg@x.com', ''], ['🫡', ''], ['BidPro 2', ''], ['MARISA souza', 'Marisa'], ['João', 'João'], ['', '']]) assert.equal(nomeDeTratamento(n), r, n);
+assert.equal(tituloCurto('Palestra online e gratuita: Como ficar pronto'), 'Como ficar pronto');
+
+for (const t of ['Ok', 'ok, obrigada!', 'Certinho 👍', '👍', 'tá bom']) assert.ok(soConfirmou(t), t);
+for (const t of ['Ok, quanto custa?', 'quero saber mais', 'ok pode me ligar', '', null, '[áudio]']) assert.ok(!soConfirmou(t), String(t));
+
+const grupo = { titulo: 'P', link: 'https://chat.whatsapp.com/G', data: new Date(Date.now() + 5 * 3600e3).toISOString() };
+assert.ok(pediuVaga([{ autor: 'pessoa', texto: 'Oi! Quero garantir minha vaga na palestra' }]));
+assert.ok(!pediuVaga([{ autor: 'ia', texto: 'sua vaga' }, { autor: 'pessoa', texto: 'oi' }]), 'fala da IA não conta');
+assert.equal(momentoDoGrupo({ conv: {}, falasPessoa: 1, grupo, querVaga: true }).pronto, true, 'pediu a vaga: convida na primeira');
+assert.equal(momentoDoGrupo({ conv: {}, falasPessoa: 1, grupo: { ...grupo, data: '2020-01-01T00:00:00Z' }, querVaga: true }).pronto, false, 'evento passou: sem vaga a guardar');
+
+const lanc = { titulo: 'Palestra online e gratuita: Como ficar pronto', curto: 'terça, 15/12, às 20h', data: grupo.data };
+const t = textoInscricaoPalestra({ lanc, inscrito: false, nome: 'Ana', querVaga: true });
+assert.match(t, /UMA pergunta só: o e-mail/); assert.match(t, /NÃO peça nome completo/); assert.ok(!/gratuita "Palestra/.test(t));
+assert.match(textoInscricaoPalestra({ lanc, inscrito: 'grupo', email: 'a@b.com' }), /\[\[PALESTRA: nome=<nome>; email=a@b\.com\]\]/, 'no grupo e mandou o e-mail: inscreve');
+
+const j = juntarConfirmacao('Pronto, vaga garantida.', 'Recebi! Qual é o seu e-mail? Você quer morar ou investir?', grupo.link);
+assert.match(j, /^Pronto, vaga garantida\./); assert.equal((j.match(/\?/g) || []).length, 1); assert.match(j, /investir\?$/);
+const m = juntarConfirmacao('Pronto.', 'O curso custa R$ 997.', grupo.link, true);
+assert.match(m, /R\$ 997/, 'ela perguntou junto: a resposta não se perde'); assert.match(m, /chat\.whatsapp\.com\/G/);
+console.log('ok — fluxo da vaga: grupo na primeira resposta, uma pergunta, nome e data certos');
