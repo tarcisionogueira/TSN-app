@@ -20,6 +20,6 @@ const enviar = async (t) => { if (t === '4') throw new Error('meta'); foi.push(t
 const r = await enviarSalaWa({ sb, enviar, s, pular: (t) => t === '3' });
 assert.deepEqual([r.enviados, r.falhas], [['1', '5'], 1], 'quem já recebeu da equipe e quem pediu para sair ficam de fora');
 await enviarSalaWa({ sb, enviar, s, pular: (t) => t === '3' }); assert.deepEqual(foi, ['1', '5'], 'não repete; quem escreveu depois do link da equipe recebe');
-for (const t of ['já entrei', 'estou assistindo', 'Obrigada!', 'não posso hoje']) assert.ok(RE_SEM_LINK.test(t), t);
+for (const t of ['já entrei', 'estou assistindo', 'Obrigada!', 'não posso hoje', 'Agora não', 'Não', 'Já entrei']) assert.ok(RE_SEM_LINK.test(t), t);
 for (const t of ['quero o link', 'sim', 'não consigo entrar', 'não recebi']) assert.ok(!RE_SEM_LINK.test(t), t);
 console.log('palestra-sala: ok');

@@ -44,7 +44,7 @@ export async function lerSala(sb) {
 }
 
 /** A pessoa disse que já está lá, agradeceu ou recusou: mandar o link de novo seria não ter lido. */
-export const RE_SEM_LINK = /\bj[áa]\s+(?:entrei|estou|t[ôo]|vi|assist)|assistindo|\bobrigad|\bn[ãa]o\s+(?:posso|vou|consigo\s+hoje|quero|tenho\s+interesse)/i;
+export const RE_SEM_LINK = /\bj[áa]\s+(?:entrei|estou|t[ôo]|vi|assist)|assistindo|\bobrigad|\bagora\s+n[ãa]o\b|^\s*n[ãa]o\s*[.!]*\s*$|\bn[ãa]o\s+(?:posso|vou|consigo\s+hoje|quero|tenho\s+interesse)/i;
 
 /** Manda a quem está na janela e ainda não recebeu. Devolve { enviados: [telefones], falhas }. */
 export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => false, agoraMs = Date.now(), limite = 60 }) {
