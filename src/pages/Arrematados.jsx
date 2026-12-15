@@ -54,6 +54,14 @@ const DOC_TIPOS = [
 ];
 const DOC_TIPO_LABEL = Object.fromEntries(DOC_TIPOS.map(([v, l]) => [v, l]));
 
+// Quando o documento foi anexado (pedido do dono, 15/12), no horário de Brasília. Sem data válida, não mostra nada.
+const anexadoEm = (iso) => {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  const tz = { timeZone: 'America/Sao_Paulo' };
+  return `Anexado em ${d.toLocaleDateString('pt-BR', tz)} às ${d.toLocaleTimeString('pt-BR', { ...tz, hour: '2-digit', minute: '2-digit' })}`;
+};
+
 // Documentos PESSOAIS do arrematante (RG, CPF, comprovante…) — diferente dos documentos do
 // IMÓVEL acima. Anexados pela equipe (ver /api/doc-pessoal), gravados em `usuario_docs`.
 const DOC_PESSOAL_TIPOS = [
@@ -570,6 +578,7 @@ function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permit
                           {d.validacao?.status === 'divergente' && <span title={d.validacao?.motivo || ''} style={{ fontSize: 10, fontWeight: 700, color: '#b91c1c', background: '#fee2e2', padding: '1px 7px', borderRadius: 20 }}>⚠️ não parece desta arrematação</span>}
                           {d.validacao?.status === 'indeterminado' && <span style={{ fontSize: 10, fontWeight: 700, color: '#92400e', background: '#fef3c7', padding: '1px 7px', borderRadius: 20 }}>? indeterminado</span>}
                         </div>
+                        {anexadoEm(d.criado_em) && <div style={{ fontSize: 11, color: '#64748b' }}>{anexadoEm(d.criado_em)}</div>}
                       </div>
                       <button onClick={() => abrirDoc(d)} title="Abrir" style={{ background: 'none', border: 'none', color: '#0D63DB', cursor: 'pointer' }}><ExternalLink size={15} /></button>
                       {podeRemover && <button onClick={() => delDoc(d)} title="Remover" style={{ background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer' }}><Trash2 size={15} /></button>}
@@ -717,6 +726,7 @@ function DocsPessoaisPainel({ uid, onClose }) {
                   <button onClick={() => abrirDocPessoal(d)} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', fontSize: 13, fontWeight: 700, color: '#1e3a8a', cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', width: '100%' }}>{d.nome}</button>
                   {d.descricao && <div style={{ fontSize: 11.5, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.descricao}</div>}
                   {d.tipo && <span style={{ fontSize: 10.5, color: '#7c3aed', fontWeight: 700 }}>{DOC_PESSOAL_LABEL[d.tipo] || d.tipo}</span>}
+                  {anexadoEm(d.criado_em) && <div style={{ fontSize: 11, color: '#64748b' }}>{anexadoEm(d.criado_em)}</div>}
                 </div>
                 <button onClick={() => abrirDocPessoal(d)} title="Abrir" style={{ background: 'none', border: 'none', color: '#0D63DB', cursor: 'pointer' }}><ExternalLink size={15} /></button>
                 <button onClick={() => delDocPessoal(d)} title="Remover" style={{ background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer' }}><Trash2 size={15} /></button>
