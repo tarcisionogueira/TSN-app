@@ -46,6 +46,21 @@ export function emHorarioDeLote(agora = new Date()) {
   return p.weekday !== 'Sun' && hora >= 9 && hora < 20;
 }
 
+/**
+ * LOTE DO EVENTO AO VIVO (15/12, dono: "usar esse mesmo, pois está ao vivo agora"). Lote cujo texto leva o link da sala
+ * (app_config `wa_sala_palestra`) sai fora do horário comercial enquanto vale a pena entrar, e é CANCELADO depois:
+ * "estamos ao vivo agora" não pode sair na manhã seguinte. 'ao_vivo' | 'vencido' | null (lote comum). Puro.
+ */
+const SALA_ATE_ANTES_DO_FIM_MS = 15 * 60e3;
+export function loteDaSala(variaveis, cfg, agoraMs = Date.now()) {
+  const codigo = String(cfg?.sala || '').split('/').pop();
+  if (!codigo || !(variaveis || []).some((v) => String(v).includes(codigo))) return null;
+  const ate = Date.parse(cfg.fim) - SALA_ATE_ANTES_DO_FIM_MS;
+  if (!Number.isFinite(ate)) return null;
+  if (agoraMs >= ate) return 'vencido';
+  return agoraMs >= Date.parse(cfg.de) ? 'ao_vivo' : null;
+}
+
 /** Primeiro nome apresentável (MARIA DA SILVA → Maria); '' se não parece nome. */
 export function primeiroNomeLote(nome) {
   const p = String(nome || '').trim().split(/\s+/)[0] || '';
@@ -76,7 +91,14 @@ async function enviarLoteDaVez() {
   {
     const [lote] = (await sb('GET', 'wa_lotes?status=eq.enviando&order=id.asc&limit=1&select=*')) || [];
     if (!lote) { return { ok: true, lotes: 0 }; }
-    if (!emHorarioDeLote()) { return { ok: true, lote: lote.id, aguardando: 'fora do horário comercial' }; }
+    const cfgSala = (await sb('GET', 'app_config?key=eq.wa_sala_palestra&select=value'))?.[0]?.value;
+    const sala = loteDaSala(lote.variaveis, typeof cfgSala === 'string' ? JSON.parse(cfgSala) : cfgSala);
+    if (sala === 'vencido') {
+      const fora = await sb('PATCH', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=is.null&select=id`, { status: 'pulado', motivo: 'o evento ao vivo estava terminando' }, 'return=representation');
+      await sb('PATCH', `wa_lotes?id=eq.${lote.id}&status=eq.enviando`, { status: 'cancelado', motivo_pausa: 'o evento ao vivo estava terminando', concluido_em: new Date().toISOString() }, 'return=minimal');
+      return { ok: true, lote: lote.id, cancelado: 'evento ao vivo terminando', nao_enviados: fora?.length || 0 };
+    }
+    if (sala !== 'ao_vivo' && !emHorarioDeLote()) { return { ok: true, lote: lote.id, aguardando: 'fora do horário comercial' }; }
 
     // 13/12 (bug bounty): a REIVINDICAÇÃO é `reivindicado_em` preenchido com o status ainda 'pendente' (sem estado novo
     // no check da tabela — trocá-lo exigiria DROP CONSTRAINT). Reivindicado há mais de 10 min = função morta entre
@@ -87,7 +109,7 @@ async function enviarLoteDaVez() {
       { status: 'falhou', motivo: 'INCERTO: reivindicado há mais de 10 min sem desfecho gravado (função interrompida?) — pode ter saído; não reenviado' }, 'return=representation');
     if (incertos?.length) console.error('[wa-lotes] itens em estado incerto (não reenviados):', lote.id, incertos.map((x) => x.id).join(','));
 
-    const itens = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=is.null&order=id.asc&limit=${LOTE_POR_MINUTO}&select=id,telefone,nome`)) || [];
+    const itens = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=is.null&order=id.asc&limit=${sala === 'ao_vivo' ? 40 : LOTE_POR_MINUTO}&select=id,telefone,nome`)) || [];
     if (!itens.length) {
       // Item reivindicado por outra rodada ainda em curso: o lote não acabou.
       const emCurso = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=not.is.null&select=id&limit=1`)) || [];

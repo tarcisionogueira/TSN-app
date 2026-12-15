@@ -27,6 +27,17 @@ export async function graph(caminho, corpo) {
 export const qtdVars = (texto) => new Set((String(texto || '').match(/\{\{(\d+)\}\}/g) || [])).size;
 export const preencher = (texto, vars) => String(texto || '').replace(/\{\{(\d+)\}\}/g, (_, n) => vars[Number(n) - 1] ?? `{{${n}}}`);
 
+/**
+ * Rótulo de uma variável sem nome cadastrado aqui (modelo criado direto na Meta). 15/12: "Oi, {{1}}!" aparecia como
+ * "Variável 1" e o lote, que só troca pelo nome da pessoa quando o rótulo diz "nome", mandaria o mesmo texto a todos.
+ */
+export function rotuloPeloTexto(corpo, n) {
+  const antes = String(corpo || '').split(`{{${n}}}`)[0];
+  if (n === 1 && /^\W*(oi|ol[áa]|opa|e a[íi]|bom dia|boa tarde|boa noite)[\s,!]*$/i.test(antes)) return 'Nome';
+  if (/\blink\b[^{}\n]{0,20}:\s*$/i.test(antes)) return 'Link (cole o endereço completo)';
+  return `Variável ${n}`;
+}
+
 /** Modelo como a tela precisa: corpo, nº de variáveis, rótulos, botões (e se o link do botão tem variável). */
 export function paraTela(t, usos) {
   const corpo = (t.components || []).find((c) => c.type === 'BODY')?.text || '';
@@ -35,7 +46,7 @@ export function paraTela(t, usos) {
   const n = qtdVars(corpo);
   return {
     nome: t.name, categoria: t.category, corpo, variaveis: n,
-    rotulos: (ROTULOS[t.name] || []).slice(0, n).concat(Array.from({ length: Math.max(0, n - (ROTULOS[t.name] || []).length) }, (_, i) => `Variável ${i + 1 + (ROTULOS[t.name] || []).length}`)),
+    rotulos: (ROTULOS[t.name] || []).slice(0, n).concat(Array.from({ length: Math.max(0, n - (ROTULOS[t.name] || []).length) }, (_, i) => rotuloPeloTexto(corpo, i + 1 + (ROTULOS[t.name] || []).length))),
     botoes: botoes.map((b) => b.text),
     botao_url: botaoUrl ? { base: String(botaoUrl.url).replace('{{1}}', ''), exemplo: String(botaoUrl.example?.[0] || '').replace(String(botaoUrl.url).replace('{{1}}', ''), '') } : null,
     usos: usos?.usos || 0, ultimo_em: usos?.ultimo_em || null,
