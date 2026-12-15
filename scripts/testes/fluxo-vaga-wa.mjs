@@ -34,4 +34,12 @@ assert.match(m, /R\$ 997/, 'ela perguntou junto: a resposta não se perde'); ass
 const L = grupo.link;
 assert.equal(colarGrupo('Oi!\n\nEntra no grupo:\n\n\n\nQual cidade?', L), `Oi!\n\nEntra no grupo:\n\n${L}\n\nQual cidade?`);
 assert.match(colarGrupo('Vaga guardada.\n\nQual é o seu nome?', L), /quem vai participar:\nhttps\S+\n\nQual é o seu nome\?$/);
+const { respondeuFaixa, textoEventosParaIa } = await import('../../api/_wa-acervo.js');
+const perg = { autor_tipo: 'ia', conteudo: 'Faz sentido. Até que valor de imóvel você quer ver?' };
+assert.ok(respondeuFaixa([perg, { autor_tipo: 'cliente', conteudo: '150mil a 500 mil' }]));
+assert.ok(!respondeuFaixa([perg, { autor_tipo: 'cliente', conteudo: 'não sei ainda' }]));
+assert.ok(!respondeuFaixa([perg, { autor_tipo: 'cliente', conteudo: '300 mil' }, { autor_tipo: 'ia', conteudo: 'Separei estes.' }, { autor_tipo: 'cliente', conteudo: 'gostei do 2' }]), 'só vale logo após a pergunta');
+const evs = (dia) => textoEventosParaIa({ lancamentos: [{ titulo: 'P', data: '2026-12-15T23:00:00Z', ativo: true }] }, new Date(dia));
+assert.match(evs('2026-12-15T15:00:00Z'), /HOJE, às 20h/); assert.ok(!/terça/.test(evs('2026-12-15T15:00:00Z')));
+assert.match(evs('2026-12-14T15:00:00Z'), /AMANHÃ, às 20h/); assert.match(evs('2026-12-10T15:00:00Z'), /terça-feira/);
 console.log('ok — fluxo da vaga: grupo na primeira resposta, uma pergunta, nome e data certos');

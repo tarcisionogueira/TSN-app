@@ -41,7 +41,7 @@ import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-nome.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
-import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
+import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
 import { encerrarEsquecidas } from './_wa-ligacao.js';
 import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
@@ -553,6 +553,14 @@ export function fraseSoMarcador(out, nomeConversa) {
   return `Combinado${nome}!`;
 }
 
+/** Ela acabou de dizer o valor que perguntamos e a IA não consultou o acervo: refaz UMA vez, para mostrar imóveis. */
+async function cobrarBusca(out, { mensagens, memoria, catalogo }) {
+  if (!out || out.acervo || out.escalar || !respondeuFaixa(mensagens)) return out;
+  const de_novo = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
+    instrucaoInterna: 'a pessoa acabou de responder a faixa de valor que você perguntou. Responda APENAS com a linha [[ACERVO: …]] (mais o [[DOSSIE]], se houver dado novo), com a cidade, o tipo e o valor que ela contou na conversa; com mais de uma cidade, use a primeira. Não escreva texto, convite nem pergunta agora. Se você não sabe nem o ESTADO, pergunte só a cidade.' });
+  return de_novo?.acervo ? { ...de_novo, dossie: de_novo.dossie || out.dossie, perfilLead: de_novo.perfilLead || out.perfilLead } : out;
+}
+
 /** Link do grupo junto da frase do convite, com a pergunta por último (no fim da mensagem ele soterrava a pergunta). */
 export function colarGrupo(texto, link) {
   const ps = String(texto || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
@@ -765,6 +773,7 @@ async function atender(tel, pendentes) {
   const catalogo = await catalogoWa();
   try {
     out = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
+    out = await cobrarBusca(out, { mensagens, memoria: memoriaFinal, catalogo });
     // A IA pediu dado do ACERVO: consulta e pergunta de novo com o resultado (uma vez só por mensagem).
     if (out?.acervo) {
       // Faixa de valor antes dos imóveis (15/12, dono): do pedido, do dossiê, ou perguntada uma vez.
@@ -1286,6 +1295,7 @@ async function ensaiar() {
     mandou_email: { nome: 'Diego Teste', grupo: true, hist: [P(vaga), I('Sua vaga está guardada, Diego! Qual é o seu e-mail?'), P('ensaio@exemplo.com.br')] },
     email_e_pergunta: { nome: 'Ana Teste', grupo: true, hist: [P(vaga), I('Sua vaga está guardada, Ana! Qual é o seu e-mail?'), P('ensaio@exemplo.com.br. Precisa ter muito dinheiro para começar?')] },
     sem_falar_da_palestra: { nome: 'Carlos Teste', hist: [P('Oi, queria entender como funciona leilão de imóvel')] },
+    disse_o_valor: { nome: 'Rui Teste', hist: [P('Quero terreno em Salvador e Feira de Santana'), I('Qual é o seu plano com os terrenos?'), P('Construir e revender'), I('Faz sentido. Até que valor de imóvel você quer ver?'), P('150mil a 500 mil')] },
     equipe_conduzia: { nome: 'Bela Teste', grupo: true, hist: [P('Quero comprar uma casa em Santos para morar'), E('Temos a Assessoria: a equipe procura o imóvel e acompanha você até a chave. Quer que eu te explique como funciona?'), P('Quero sim, como funciona?')] },
   };
   const catalogo = await catalogoWa();
@@ -1294,8 +1304,8 @@ async function ensaiar() {
     try {
       const conv = { nome: c.nome, canal: 'oficial', ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist);
-      const out = await responderSuporte({ mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
-      return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, inscreve: !!out?.conta, escala: !!out?.escalar, oferta: out?.oferta || null }];
+      const out = await cobrarBusca(await responderSuporte({ mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo }), { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, catalogo });
+      return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, escala: !!out?.escalar, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));
   return { ensaio: true, ...Object.fromEntries(pares) };

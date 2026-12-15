@@ -11,6 +11,7 @@
  * escassez inventada é proibida no prompt.
  */
 import { valorEmReais } from './_wa-dossie.js';
+import { quandoPerto } from './_wa-nome.js';
 
 const SITE = 'https://www.bidprobrasil.com.br';
 const UTM = 'utm_source=whatsapp&utm_medium=ia&utm_campaign=atendimento';
@@ -79,6 +80,13 @@ const ROT_PAGTO = { a_vista: 'à vista', financiado: 'aceita financiamento', hip
 const TETO_FAIXA = { ate_50k: 50000, '50_150k': 150000, '150_400k': 400000, '400k_1mi': 1000000 };
 export const PERGUNTA_FAIXA = 'Para eu separar os que fazem sentido para você: até que valor de imóvel você quer ver? Por exemplo, até 150 mil, até 300 mil ou acima disso.';
 const RE_PERGUNTOU_FAIXA = /(at[eé] que valor|at[eé] quanto|faixa de (valor|pre[cç]o)|quanto (voc[eê] )?(quer|pretende|pensa|tem|pode|gostaria)[^?]{0,40}(investir|gastar|pagar|separar|capital)|valor (voc[eê] )?(quer|pretende|pensa|tem em mente)|or[cç]amento)[^?]*\?/i;
+/** A última fala nossa perguntou o valor e a pessoa respondeu com um: a vez é de MOSTRAR imóveis (15/12: "150mil a 500 mil"
+ * recebeu conversa e convite, sem nenhum imóvel). */
+export function respondeuFaixa(mensagens = []) {
+  const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
+  if (i < 0 || !RE_PERGUNTOU_FAIXA.test(String(mensagens[i].conteudo || ''))) return false;
+  return mensagens.slice(i + 1).some((m) => /\d|\bmil\b|milh[aãoõ]/i.test(String(m.conteudo || '').replace(/\S+@\S+/g, '')));
+}
 export function faixaDaBusca(p, { dossie = {}, mensagens = [] } = {}) {
   if (!p || p.valor_min || p.valor_max) return {};
   const aPrazo = !!p.pagamentos?.length || (p.pagamento && p.pagamento !== 'a_vista');
@@ -186,6 +194,8 @@ export function grupoDosLancamentos(lancamentos = [], agora = new Date()) {
   return { titulo: String(l.titulo).slice(0, 140), link: String(l.grupo).trim(), data, ate: fim.toISOString() };
 }
 
+/** No dia e na véspera a IA só vê "HOJE, às 20h" / "AMANHÃ": com o dia da semana no texto ela dizia "terça-feira agora" na própria terça. */
+const dataDita = (d, agora) => quandoPerto(d, agora.getTime())?.replace(/^\S+(?=,)/, (x) => x.toUpperCase()) || quandoBr(d);
 export function textoEventosParaIa({ eventos = [], lancamentos = [] } = {}, agora = new Date()) {
   const linhas = [];
   for (const e of eventos) {
@@ -193,7 +203,7 @@ export function textoEventosParaIa({ eventos = [], lancamentos = [] } = {}, agor
       : e.data_hora ? new Date(e.data_hora) : null;
     if (!quando || quando <= agora) continue;
     const fecha = e.oferta_fecha_em && new Date(e.oferta_fecha_em) > agora ? ` Condição especial para quem estiver ao vivo, válida até ${quandoBr(e.oferta_fecha_em)}.` : '';
-    linhas.push(`- AULA AO VIVO E GRATUITA "${String(e.titulo || '').slice(0, 140)}" — ${quandoBr(quando)} (horário de Brasília), com ${e.apresentador || 'o Tarcísio'}.${fecha} Inscrição: ${SITE}/aula/${e.slug}?${UTM}&utm_content=evento`);
+    linhas.push(`- AULA AO VIVO E GRATUITA "${String(e.titulo || '').slice(0, 140)}" — ${dataDita(quando, agora)} (horário de Brasília), com ${e.apresentador || 'o Tarcísio'}.${fecha} Inscrição: ${SITE}/aula/${e.slug}?${UTM}&utm_content=evento`);
   }
   for (const l of lancamentos) {
     // Cadastrados na tela Admin › Lançamentos (10/12): `data` = quando acontece (ISO), `quando` = texto livre
@@ -202,7 +212,7 @@ export function textoEventosParaIa({ eventos = [], lancamentos = [] } = {}, agor
     if (!lancamentoVigente(l, agora)) continue;
     const fecha = l.fecha_em ? new Date(l.fecha_em) : null;
     const data = l.data ? new Date(l.data) : null;
-    const quando = data && !Number.isNaN(data.getTime()) ? `${quandoBr(data)} (horário de Brasília)` : l.quando ? String(l.quando).slice(0, 80) : '';
+    const quando = data && !Number.isNaN(data.getTime()) ? `${dataDita(data, agora)} (horário de Brasília)` : l.quando ? String(l.quando).slice(0, 80) : '';
     // 11/12: a LP das palestras (lucreantesdearrematar.com.br) é nossa e é o destino do lançamento.
     const link = /^https:\/\/(www\.)?(bidprobrasil|lucreantesdearrematar)\.com\.br\//.test(l.link || '') ? ` Link: ${l.link}` : '';
     linhas.push(`- LANÇAMENTO "${String(l.titulo).slice(0, 140)}"${quando ? ` — ${quando}` : ''}.${l.oferta ? ` ${String(l.oferta).slice(0, 1400)}.` : ''}${fecha ? ` Condição válida até ${quandoBr(fecha)}.` : ''}${link}`);
