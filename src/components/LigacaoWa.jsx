@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Mic, MicOff, Phone, PhoneOff, X } from 'lucide-react';
 import { apiCall } from '../utils/apiCall';
+import { gravarLigacao, entregarGravacao } from '../utils/gravarLigacao';
 
 const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const relogio = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -34,6 +35,8 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
   const [aviso, setAviso] = useState('');
   const [seg, setSeg] = useState(0);
   const [mudo, setMudo] = useState(false);
+  const [gravacao, setGravacao] = useState(''); // '' | gravando | apagada | erro
+  const [avisoGravacao, setAvisoGravacao] = useState('');
   const audioRef = useRef(null);
   const lig = useRef({ id: null, pc: null, mic: null, max: 0, inicio: 0, viva: false });
   const emLigacao = ['conectando', 'chamando', 'falando'].includes(fase);
@@ -48,6 +51,14 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
   const soltarAudio = useCallback(() => {
     const l = lig.current;
     l.viva = false;
+    // A gravação fecha ANTES de soltar o microfone, e segue para a transcrição mesmo se a janela for fechada.
+    const { gravador, gravId } = l;
+    l.gravador = null;
+    if (gravador) {
+      setGravacao('');
+      gravador.parar().then((blob) => (blob.size < 5000 ? null : entregarGravacao(gravId, blob, setAvisoGravacao)))
+        .catch((e) => { console.error('[ligacao] gravação:', e?.message || e); setAvisoGravacao(`A ligação não foi transcrita agora: ${e?.message || e}`); });
+    }
     l.mic?.getTracks().forEach((t) => t.stop());
     l.pc?.close();
     l.mic = null; l.pc = null;
@@ -117,7 +128,7 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
           return;
         }
         if (l.status === 'tocando') setAviso('Tocando no WhatsApp da pessoa…');
-        if (l.atendida_em && !lig.current.inicio) { lig.current.inicio = Date.now(); setSeg(0); setAviso(''); setFase('falando'); }
+        if (l.atendida_em && !lig.current.inicio) { lig.current.inicio = Date.now(); setSeg(0); setAviso(''); setFase('falando'); comecarGravacao(id); }
         if (lig.current.inicio) espera = 4000;
       } catch (e) {
         falhas += 1;
@@ -128,11 +139,26 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
     }
   }
 
+  function comecarGravacao(id) {
+    const l = lig.current;
+    try {
+      if (!l.mic || !l.remoto) throw new Error('áudio da pessoa ainda não chegou');
+      l.gravador = gravarLigacao(l.mic, l.remoto); l.gravId = id;
+      setGravacao('gravando');
+    } catch (e) { console.error('[ligacao] gravação não começou:', e?.message || e); setGravacao('erro'); }
+  }
+  async function apagarGravacao() {
+    const { gravador } = lig.current;
+    lig.current.gravador = null;
+    setGravacao('apagada');
+    await gravador?.descartar();
+  }
+
   async function ligar() {
     if (emLigacao) return;
-    setErro(''); setAviso('Preparando o microfone…'); setFase('conectando'); setMudo(false); setSeg(0);
+    setErro(''); setAviso('Preparando o microfone…'); setFase('conectando'); setMudo(false); setSeg(0); setGravacao(''); setAvisoGravacao('');
     const l = lig.current;
-    Object.assign(l, { id: null, inicio: 0, viva: true });
+    Object.assign(l, { id: null, inicio: 0, viva: true, gravador: null, remoto: null });
     try {
       if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') throw new Error('Este navegador não faz ligação. Use o Chrome atualizado.');
       let mic;
@@ -144,8 +170,9 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
       l.pc = pc;
       mic.getAudioTracks().forEach((t) => pc.addTrack(t, mic));
       pc.ontrack = (ev) => {
+        l.remoto = ev.streams[0] || new MediaStream([ev.track]);
         const a = audioRef.current; if (!a) return;
-        a.srcObject = ev.streams[0] || new MediaStream([ev.track]);
+        a.srcObject = l.remoto;
         a.play().catch((e) => setErro(`O navegador bloqueou o som: ${e.message}`));
       };
       pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' && l.pc === pc) terminar('A conexão de áudio caiu.'); };
@@ -186,6 +213,16 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
       {emLigacao && <div style={{ marginBottom: 8, fontSize: 12, color: '#64748b' }}>Fique nesta tela: sair dela desliga a ligação.</div>}
       {aviso && <div role="status" style={{ marginBottom: 10, color: '#334155' }}>{aviso}</div>}
       {erro && <div role="alert" style={{ marginBottom: 10, color: '#b91c1c' }}>{erro} {!emLigacao && !estado && <button type="button" onClick={carregar} style={{ background: 'none', border: 'none', color: '#0D63DB', fontWeight: 700, cursor: 'pointer', padding: 0 }}>Tentar de novo</button>}</div>}
+
+      {fase === 'falando' && gravacao === 'gravando' && (
+        <div style={{ marginBottom: 10, padding: '8px 10px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca' }}>
+          <div><strong style={{ color: '#b91c1c' }}>● Gravando.</strong> Avise: “Esta ligação é gravada e transcrita para registro do atendimento. Tudo bem?”</div>
+          <button type="button" onClick={apagarGravacao} style={{ background: 'none', border: 'none', color: '#b91c1c', fontWeight: 700, cursor: 'pointer', padding: '6px 0 0', textAlign: 'left' }}>A pessoa não quer: parar e apagar a gravação</button>
+        </div>
+      )}
+      {fase === 'falando' && gravacao === 'apagada' && <div style={{ marginBottom: 10, color: '#475569' }}>Gravação parada e apagada. A ligação continua.</div>}
+      {fase === 'falando' && gravacao === 'erro' && <div style={{ marginBottom: 10, color: '#b45309' }}>Esta ligação não está sendo gravada. Anote o que for importante.</div>}
+      {avisoGravacao && !emLigacao && <div role="status" style={{ marginBottom: 10, color: '#334155' }}>{avisoGravacao}</div>}
 
       {emLigacao ? (
         <div style={{ display: 'flex', gap: 8 }}>

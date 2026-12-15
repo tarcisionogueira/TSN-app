@@ -42,6 +42,7 @@ import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
 import { encerrarEsquecidas } from './_wa-ligacao.js';
+import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA, RE_PEDIU_DOCS, entregarDocumentosNaConversa } from './_wa-parcelas.js';
@@ -244,6 +245,7 @@ async function montarContexto(tel, conv, pendentes = []) {
   const textoDossie = `\n\n## DOSSIÊ DO INVESTIDOR (o que já sabemos — NÃO pergunte de novo):\n${sabe.length ? sabe.join(' · ') : '(nada ainda)'}`
     + `\nLacunas, em ordem de valor (pergunte no máximo UMA por mensagem e só quando encaixar no assunto): ${falta.length ? falta.join(' · ') : '(perfil completo — foque em ajudar e recomendar)'}`;
 
+  const textoLigacao = await textoUltimaLigacao(sb, tel).catch((e) => { console.warn('[wa-resp] última ligação ilegível (segue sem):', e?.message || e); return ''; });
   const memoria = (perfil
     ? `Cliente cadastrado: ${perfil.nome || 'sem nome'} · plano atual: ${nomePlano(perfil.role) || 'desconhecido'}.`
     : `Contato ainda NÃO cadastrado na plataforma${conv.nome ? ` (nome no WhatsApp: ${conv.nome})` : ''} — provável cliente novo.`
@@ -251,7 +253,7 @@ async function montarContexto(tel, conv, pendentes = []) {
   // daquele assunto em vez de recomeçar do zero. Só o título do anúncio — nunca dado de terceiro.
   ) + (conv.perfil_lead ? ` Perfil já levantado (não pergunte de novo): ${conv.perfil_lead}.` : '')
     + (conv.origem?.headline ? ` Chegou pelo anúncio: "${String(conv.origem.headline).slice(0, 160)}".` : (conv.origem ? ' Chegou por um anúncio de Clique-para-WhatsApp.' : ''))
-    + (await licoesSdr()) + textoDossie + textoOfertas(conv);
+    + (await licoesSdr()) + textoDossie + textoLigacao + textoOfertas(conv);
   const eventos = await eventosVigentes(sb);
   const memoriaFinal = memoria + (eventos
     ? `\n\n## EVENTOS E LANÇAMENTOS VIGENTES (as ÚNICAS datas, condições e prazos que você pode citar):\n${eventos}`
@@ -1254,6 +1256,12 @@ export default async function handler(req, res) {
   }
   // LIGAÇÃO ESQUECIDA (15/12): aba fechada no meio, aviso da Meta perdido ou tempo máximo → encerra, para não cobrar à toa.
   if (process.env.WA_TOKEN) await encerrarEsquecidas(sb).catch((e) => console.error('[wa-resp] ligações esquecidas não conferidas:', e?.message || e));
+  // Gravação de ligação que não terminou de virar texto: aciona a rota própria (leva minutos) sem esperar a resposta.
+  const devidas = await gravacoesDevidas(sb).catch((e) => { console.error('[wa-resp] gravações não conferidas:', e?.message || e); return []; });
+  if (devidas.length) {
+    await fetch('https://www.bidprobrasil.com.br/api/wa-ligacao-resumo', { headers: { 'x-cron-secret': process.env.CRON_SECRET }, signal: AbortSignal.timeout(2500) })
+      .catch((e) => { if (e?.name !== 'TimeoutError') console.error('[wa-resp] transcrição de ligação não acionada:', e?.message || e); });
+  }
   const lerFila = () => sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,wamid,telefone,texto,criado_em,tipo,midia,midia_arquivado_em,contexto_wamid&order=criado_em.asc&limit=60`)
     .catch((e) => ({ erro: e.message }));
   let fila = await lerFila();

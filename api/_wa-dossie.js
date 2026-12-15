@@ -37,6 +37,9 @@ const EXTRAS = {
 };
 const UFS = new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
 
+/** As chaves e valores do [[DOSSIE]] como a IA os recebe (conversa e resumo de ligação). */
+export const VOCABULARIO_DOSSIE = 'objetivo=revenda|locacao|uso_proprio|incorporacao; tipos=apartamento,casa,terreno,comercial,rural; cidades=Cidade/UF,Cidade/UF; bairros=Bairro@Cidade/UF,Bairro@Cidade/UF (só os que ela citou ou confirmou; tanto_faz se não tem preferência); tipo_cidade=texto curto; capital_valor=valor em reais (ex.: 300 mil); capital=ate_50k|50_150k|150_400k|400k_1mi|acima_1mi; parcela_mensal=valor por mês que aguenta (0 se não aguenta parcela); pagamento=a_vista|financiado|avaliando; formas=a_vista,financiado,parcelado_judicial; compra_para=si|terceiros|ambos|socios; prazo=30d|3m|6m|estudando|ja_opero; experiencia=primeira|1_2|recorrente; veiculos=sim|nao; veiculo_tipos=carro,moto,caminhao,van_utilitario,onibus,maquina; consorcio=tem|quero|nao; caminho=aprender|arrematar; motivacao=texto curto (o que a trouxe ao leilão); observacao=texto curto';
+
 export const COLUNAS_PERFIL = [...new Set([...Object.values(ENUMS).map((e) => e.col), ...Object.values(LISTAS).map((e) => e.col),
   ...Object.values(NUMEROS), 'cidades_interesse', 'perfil_ia'])];
 

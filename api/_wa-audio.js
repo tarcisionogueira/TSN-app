@@ -68,7 +68,7 @@ export const MIN_BYTES_FALA = 5 * 1024;
 export const curtoDemais = (bytes) => !bytes || bytes.length < MIN_BYTES_FALA;
 
 /** Transcreve os bytes de um áudio. Lança com o motivo (não devolve vazio em falha). Curto demais → '(sem fala)'. */
-export async function transcreverBytes(bytes, mime = 'audio/ogg') {
+export async function transcreverBytes(bytes, mime = 'audio/ogg', { prompt = PROMPT, maxTokens = 2000, timeoutMs = 40000, uso = null } = {}) {
   if (curtoDemais(bytes)) return '(sem fala)';
   const key = (process.env.GEMINI_API_KEY || '').trim();
   if (!key) throw new Error('GEMINI_API_KEY ausente');
@@ -77,13 +77,14 @@ export async function transcreverBytes(bytes, mime = 'audio/ogg') {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ inline_data: { mime_type: String(mime).split(';')[0] || 'audio/ogg', data: b64(bytes) } }, { text: PROMPT }] }],
-      generationConfig: { maxOutputTokens: 2000, temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
+      contents: [{ role: 'user', parts: [{ inline_data: { mime_type: String(mime).split(';')[0] || 'audio/ogg', data: b64(bytes) } }, { text: prompt }] }],
+      generationConfig: { maxOutputTokens: maxTokens, temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
     }),
-    signal: AbortSignal.timeout(40000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!r.ok) throw new Error(`Gemini HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`);
   const data = await r.json();
+  if (uso) Object.assign(uso, data?.usageMetadata, { fim: data?.candidates?.[0]?.finishReason });
   medirGemini(model, data, 'transcricao_audio'); // entra no painel Custos & Uso
   const cand = data?.candidates?.[0];
   if (!cand) throw new Error(`Gemini sem resposta (${data?.promptFeedback?.blockReason || 'sem candidato'})`);

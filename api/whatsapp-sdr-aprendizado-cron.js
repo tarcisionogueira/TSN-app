@@ -74,7 +74,9 @@ export default async function handler(req, res) {
     for (const c of convs) {
       const msgs = ((await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(c.telefone)}&select=autor,texto&order=criado_em.desc&limit=24`)) || []).reverse();
       if (!msgs.some((m) => m.autor === 'pessoa')) continue;
-      blocos.push(`### Conversa ${blocos.length + 1} — desfecho: ${desfechoDaConversa(c, roleDe.get(c.user_id))}${c.interesse ? ` · interesse: ${c.interesse}` : ''}\n${transcricao(msgs)}`);
+      // As ligações da equipe também ensinam (15/12): até 2 por conversa.
+      const ligacoes = (await sb('GET', `wa_ligacoes?telefone=eq.${encodeURIComponent(c.telefone)}&transcricao=not.is.null&criado_em=gte.${desde}&select=resumo,transcricao&order=criado_em.desc&limit=2`)) || [];
+      blocos.push(`### Conversa ${blocos.length + 1} — desfecho: ${desfechoDaConversa(c, roleDe.get(c.user_id))}${c.interesse ? ` · interesse: ${c.interesse}` : ''}\n${transcricao(msgs)}${ligacoes.map((l) => `\n[LIGAÇÃO DA EQUIPE] ${l.resumo?.resumo || ''}\n${String(l.transcricao).replace(/^PESSOA:/gm, 'LEAD:').slice(0, 3000)}`).join('')}`);
       if (blocos.length >= 25) break;
     }
     if (blocos.length < 5) { res.status(200).json({ ok: true, pulado: `só ${blocos.length} conversa(s) com fala do lead na semana` }); return; }

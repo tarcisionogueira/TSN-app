@@ -5,19 +5,21 @@
  * POST { acao:'pedir', chamado_id }       pede autorização (só na janela de 24 h: não usa modelo pago)
  * POST { acao:'ligar', chamado_id, sdp }  reserva o custo e disca
  * POST { acao:'encerrar', id }
+ * POST { acao:'gravacao', id, mime }      devolve o endereço de envio do áudio (transcrição em wa-ligacao-resumo.js)
  */
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { getUser } from './_auth.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { graphLigacao, acaoNaLigacao, telefoneLigavel, lerPermissao, aplicarEvento, registrarNaConversa } from './_wa-ligacao.js';
+import { caminhoGravacao } from './_wa-ligacao-resumo.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
 const ANON = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 const ROLES_STAFF = ['admin', 'analista', 'advogado', 'consultor'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TEXTO_PEDIDO = 'Podemos te ligar por aqui, pelo WhatsApp? Toque abaixo para autorizar.';
+const TEXTO_PEDIDO = 'Podemos te ligar por aqui, pelo WhatsApp? A ligação é gravada e transcrita para registro do atendimento. Toque abaixo para autorizar.';
 
 async function sb(method, path, body, prefer, { key = SVC, auth = SVC } = {}) {
   const r = await fetch(`${SB}/rest/v1/${path}`, {
@@ -41,13 +43,27 @@ export default async function handler(req, res) {
     const [perfil] = (await sb('GET', `perfis?id=eq.${user.id}&select=role,nome`)) || [];
     if (!perfil || !ROLES_STAFF.includes(perfil.role)) { res.status(403).json({ error: 'Apenas equipe' }); return; }
     const b = req.method === 'POST' ? (req.body || {}) : {};
-    const idLig = req.method === 'GET' ? req.query?.id : (b.acao === 'encerrar' ? b.id : null);
+    const idLig = req.method === 'GET' ? req.query?.id : (['encerrar', 'gravacao'].includes(b.acao) ? b.id : null);
 
     if (idLig) {
       if (!UUID.test(idLig)) { res.status(400).json({ error: 'id inválido' }); return; }
       const [l] = (await sb('GET', `wa_ligacoes?id=eq.${idLig}&iniciada_por=eq.${user.id}&select=id,call_id,status,sdp_resposta,atendida_em,encerrada_em,duracao_s,custo,max_segundos,motivo`)) || [];
       if (!l) { res.status(404).json({ error: 'Ligação não encontrada' }); return; }
       if (req.method === 'GET') { const { call_id: _c, ...pub } = l; res.status(200).json(pub); return; }
+      if (b.acao === 'gravacao') {
+        if (!l.atendida_em) { res.status(409).json({ error: 'A ligação não foi atendida.' }); return; }
+        const path = caminhoGravacao(l.id, String(b.mime || ''));
+        // Uma gravação por ligação: depois de entregue, não reabre.
+        const ok = await sb('PATCH', `wa_ligacoes?id=eq.${l.id}&or=(gravacao_status.is.null,gravacao_status.eq.enviando)&select=id`,
+          { gravacao_status: 'enviando', gravacao_path: path, gravacao_em: new Date().toISOString() }, 'return=representation');
+        if (!ok?.length) { res.status(409).json({ error: 'A gravação desta ligação já foi enviada.' }); return; }
+        const r = await fetch(`${SB}/storage/v1/object/upload/sign/documentos/${path}`, { method: 'POST',
+          headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json', 'x-upsert': 'true' }, body: '{}', signal: AbortSignal.timeout(8000) });
+        const j = await r.json().catch(() => null);
+        if (!r.ok || !j?.url) throw new Error(`endereço de envio da gravação: storage HTTP ${r.status}`);
+        res.status(200).json({ url: `${SB}/storage/v1${j.url}` });
+        return;
+      }
       if (l.encerrada_em) { res.status(200).json({ ok: true }); return; }
       await sb('PATCH', `wa_ligacoes?id=eq.${l.id}&encerrar_pedido_em=is.null`, { encerrar_pedido_em: new Date().toISOString() }, 'return=minimal');
       if (l.call_id) {

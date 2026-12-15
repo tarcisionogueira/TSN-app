@@ -27,6 +27,7 @@ const ehData = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v);
 const dataHora = (v) => new Date(v).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 const AZUL = '#0D63DB';
+const SEM_RESUMO = { falhou: 'O resumo não saiu.', sem_fala: 'Sem fala compreensível.', enviando: 'Transcrição em andamento.', pendente: 'Transcrição em andamento.', processando: 'Transcrição em andamento.' };
 const TEMP = { quente: ['#fee2e2', '#b91c1c', '🔥'], morno: ['#fef3c7', '#b45309', '🌤️'], frio: ['#e0f2fe', '#0369a1', '❄️'] };
 
 function valorTexto(chave, v) {
@@ -192,6 +193,26 @@ export default function DossieCliente({ chamadoId, onClose }) {
 
               <Bloco titulo="Perfil do investidor" dados={d.investidor} pular={['resumo_ia']} />
               <Bloco titulo="Conversa no WhatsApp (IA)" dados={d.whatsapp} />
+
+              {/* 15/12 (dono): o que foi falado nas ligações pelo WhatsApp. Só a equipe vê; o áudio já foi apagado. */}
+              {d.ligacoes?.length > 0 && (
+                <section style={estiloCartao}>
+                  <div style={estiloTituloCartao}>Ligações pelo WhatsApp</div>
+                  {d.ligacoes.map((l, k) => (
+                    <Linha key={k} primeira={k === 0} rotulo={`${dataHora(l.em)} · ${Math.floor(l.duracao_s / 60)} min ${l.duracao_s % 60} s${l.por ? ` · ${l.por}` : ''}`}>
+                      {l.resumo?.resumo || SEM_RESUMO[l.gravacao] || 'Sem gravação.'}
+                      {l.resumo?.objecoes?.length > 0 && <div style={{ fontSize: 13.5, marginTop: 4 }}><strong>Objeções:</strong> {l.resumo.objecoes.join(' · ')}</div>}
+                      {l.resumo?.proximo_passo && <div style={{ fontSize: 13.5, marginTop: 4 }}><strong>Combinado:</strong> {l.resumo.proximo_passo}</div>}
+                      {l.transcricao && (
+                        <details style={{ marginTop: 6 }}>
+                          <summary style={{ cursor: 'pointer', color: AZUL, fontWeight: 700, fontSize: 13 }}>Ver a transcrição</summary>
+                          <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, marginTop: 6, color: '#334155' }}>{l.transcricao}</div>
+                        </details>
+                      )}
+                    </Linha>
+                  ))}
+                </section>
+              )}
 
               {d.inscricoes?.length > 0 && (
                 <section style={estiloCartao}>
