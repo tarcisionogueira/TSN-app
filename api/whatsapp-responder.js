@@ -40,7 +40,7 @@ import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
-import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados } from './_wa-acervo.js';
+import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, PERGUNTA_FAIXA } from './_wa-acervo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA, RE_PEDIU_DOCS, entregarDocumentosNaConversa } from './_wa-parcelas.js';
@@ -280,7 +280,7 @@ async function montarContexto(tel, conv, pendentes = []) {
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
   const textoInscricao = textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || conv.nome, cadastrado: !!perfil });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}`, mensagens, estagio, grupo };
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}`, mensagens, estagio, grupo, baseDossie };
 }
 
 // INSCREVER PELO WHATSAPP (14/12, dono: "só em ter o nome, e-mail e telefone já pode perguntar se tem interesse na
@@ -578,7 +578,7 @@ async function atender(tel, pendentes) {
     .catch((e) => { console.warn('[wa-resp] checagem de áudio pendente falhou (segue):', e?.message || e); return []; });
   if (audioNaoTranscrito?.length) return 'aguardando_transcricao';
 
-  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo } = await montarContexto(tel, conv, pendentes);
+  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie } = await montarContexto(tel, conv, pendentes);
   // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
   // próxima parcela, da guia e dos documentos, cobra o comprovante e não vende.
   const arremates = perfil ? await arrematesAtendidos({ userId: perfil.id }).catch((e) => { console.warn('[wa-resp] arremates não lidos (segue sem):', e?.message || e); return []; }) : [];
@@ -667,7 +667,10 @@ async function atender(tel, pendentes) {
     out = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
     // A IA pediu dado do ACERVO: consulta e pergunta de novo com o resultado (uma vez só por mensagem).
     if (out?.acervo) {
-      const p = out.acervo;
+      // Faixa de valor antes dos imóveis (15/12, dono): do pedido, do dossiê, ou perguntada uma vez.
+      const faixa = faixaDaBusca(out.acervo, { mensagens, dossie: {
+        faixa_capital: out.dossie?.capital || baseDossie?.faixa_capital, capital_disponivel: out.dossie?.capital_valor || baseDossie?.capital_disponivel } });
+      const p = faixa.teto ? { ...out.acervo, valor_max: faixa.teto } : out.acervo;
       let r = await consultarAcervo(sb, p);
       // Cidade escrita de outro jeito (ou sem oferta): traz as cidades do estado para a IA sugerir.
       if (r && !r.total && p.cidade_norm) {
@@ -684,7 +687,10 @@ async function atender(tel, pendentes) {
       let alternativa = '';
       // Resumo falhou (r nulo)? Os imóveis vêm de outra leitura, direta — tenta mesmo assim: o link do imóvel não
       // depende do resumo, e sem ele a pessoa só recebia o link da Busca, que pede cadastro (14/12, dono).
-      if (r?.total || !r) lotesCliente = await lotesParaCliente(sb, p, perfil?.id, { encerrado, excluir });
+      // Segura os imóveis até saber a faixa. Busca sem NENHUM resultado não pergunta valor: diz que não há e sugere afrouxar.
+      const perguntarFaixa = !!faixa.perguntar && (!r || r.total > 0);
+      if (perguntarFaixa) lotesCliente = [];
+      else if (r?.total || !r) lotesCliente = await lotesParaCliente(sb, p, perfil?.id, { encerrado, excluir });
       else if (r && p.bairro && (p.pagamento || p.pagamentos?.length)) {
         const semPag = { ...p, pagamento: undefined, pagamentos: undefined };
         const semBairro = { ...p, bairro: undefined };
@@ -699,13 +705,18 @@ async function atender(tel, pendentes) {
       const ja = lotesCliente.jaEnviados || 0;
       const seq = ja ? `\n\nJÁ MANDADOS ANTES a esta pessoa neste filtro: ${ja} (não voltam). ${lotesCliente.length ? `Estes são os PRÓXIMOS em desconto; depois deles ainda restam ${lotesCliente.restantes}.` : 'NÃO HÁ OUTROS neste filtro: diga isso e sugira afrouxar (outro bairro, valor, tipo ou forma de pagamento).'}`
         : (lotesCliente.restantes ? `\n\nHá mais ${lotesCliente.restantes} além destes; se ela não gostar, os próximos vêm na sequência — pode dizer isso em uma frase.` : '');
-      const dado = textoAcervoParaIa(p, r) + alternativa + seq + (lotesCliente.length
+      const avisoFaixa = perguntarFaixa
+        ? `\n\nFALTA A FAIXA DE VALOR: ainda NÃO mostre imóvel, exemplo nem link, e não diga que separou imóveis. Em 1 ou 2 frases diga quantos há no que ela pediu (e a faixa de lances, se vier acima) e termine com esta pergunta, com as suas palavras: "${PERGUNTA_FAIXA}" É a ÚNICA pergunta desta mensagem.`
+        : faixa.teto ? `\n\nO teto de ${brl(faixa.teto)} veio do que ela já contou (capital no dossiê): diga em meia frase que buscou até esse valor e que pode mudar.` : '';
+      const dado = textoAcervoParaIa(p, r) + alternativa + seq + avisoFaixa + (lotesCliente.length
         ? `\n\n${lotesCliente.length} imóvel(is) com o link de cada um serão colados AUTOMATICAMENTE logo abaixo da sua resposta (o link abre o imóvel sem login, com criar conta/entrar na própria página). NÃO liste imóveis nem links, nem mande o link da Busca: faça só uma introdução curta (o que buscou e quantos há) e termine dizendo que separou os melhores logo abaixo.`
         : '');
       const segunda = await responderSuporte({ mensagens, catalogo, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY,
         memoria: `${memoriaFinal}\n\n## RESULTADO DA CONSULTA AO ACERVO (dado real de agora — use para responder; NÃO peça [[ACERVO]] de novo):\n${dado}` });
       if (segunda?.resposta) out = { ...segunda, dossie: segunda.dossie || out.dossie, perfilLead: segunda.perfilLead || out.perfilLead };
-      else if (!out.resposta) out = { ...out, resposta: lotesCliente.length ? 'Separei os imóveis que encontrei, logo abaixo:' : `Separei a busca já filtrada para você (ela pede um cadastro rápido antes): ${linkBusca(p)}` };
+      else if (!out.resposta) out = { ...out, resposta: perguntarFaixa ? PERGUNTA_FAIXA : lotesCliente.length ? 'Separei os imóveis que encontrei, logo abaixo:' : `Separei a busca já filtrada para você (ela pede um cadastro rápido antes): ${linkBusca(p)}` };
+      // A IA respondeu sem perguntar nada: o código garante a pergunta.
+      if (perguntarFaixa && !String(out.resposta || '').includes('?')) out.resposta = `${out.resposta}\n\n${PERGUNTA_FAIXA}`;
     }
     // Ofertou cedo demais (fase CONHECER e ela não pediu): refaz UMA vez, sem produto.
     if (estagio?.fase === 'conhecer' && out?.oferta) {

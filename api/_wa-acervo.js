@@ -69,6 +69,28 @@ const brl = (v) => (Number.isFinite(Number(v)) ? `R$ ${Math.round(Number(v)).toL
 const ROT_PAGTO = { a_vista: 'à vista', financiado: 'aceita financiamento', hipotecado: 'parcelado judicial (sinal + parcelas, com hipoteca ao juízo)' };
 
 /** Resultado da consulta em texto curto para a IA (ela reescreve com as próprias palavras). */
+/**
+ * FAIXA DE VALOR ANTES DOS IMÓVEIS (15/12, dono). A Bela pediu "imóvel na praia" e o primeiro da lista custava R$ 1,6 mi:
+ * ninguém tinha perguntado quanto ela quer investir. Puro, testável. Devolve:
+ *  - {}                  a pessoa já deu valor neste pedido, ou já perguntamos uma vez e ela não disse (mostra assim mesmo);
+ *  - { teto }            usa o capital do dossiê (só fora de compra a prazo: ali o capital é entrada, não preço);
+ *  - { perguntar: true } não se sabe: traz os números do acervo, mas segura os imóveis e pergunta.
+ */
+const TETO_FAIXA = { ate_50k: 50000, '50_150k': 150000, '150_400k': 400000, '400k_1mi': 1000000 };
+export const PERGUNTA_FAIXA = 'Para eu separar os que fazem sentido para você: até que valor de imóvel você quer ver? Por exemplo, até 150 mil, até 300 mil ou acima disso.';
+const RE_PERGUNTOU_FAIXA = /(at[eé] que valor|at[eé] quanto|faixa de (valor|pre[cç]o)|quanto (voc[eê] )?(quer|pretende|pensa|tem|pode|gostaria)[^?]{0,40}(investir|gastar|pagar|separar|capital)|valor (voc[eê] )?(quer|pretende|pensa|tem em mente)|or[cç]amento)[^?]*\?/i;
+export function faixaDaBusca(p, { dossie = {}, mensagens = [] } = {}) {
+  if (!p || p.valor_min || p.valor_max) return {};
+  const aPrazo = !!p.pagamentos?.length || (p.pagamento && p.pagamento !== 'a_vista');
+  if (!aPrazo) {
+    if (dossie.faixa_capital === 'acima_1mi') return {};
+    const teto = Number(dossie.capital_disponivel) >= 20000 ? Number(dossie.capital_disponivel) : TETO_FAIXA[dossie.faixa_capital];
+    if (teto) return { teto };
+  }
+  if (mensagens.some((m) => m.autor_tipo !== 'cliente' && RE_PERGUNTOU_FAIXA.test(String(m.conteudo || '')))) return {};
+  return { perguntar: true };
+}
+
 export function textoAcervoParaIa(p, r) {
   const onde = `${p.bairro ? `bairro ${p.bairro}, ` : ''}${p.cidade || 'todo o estado'}/${p.uf}`;
   const filtro = [p.tipos?.join(' ou '), p.condominio ? 'em condomínio' : null, p.valor_max ? `até ${brl(p.valor_max)}` : null,

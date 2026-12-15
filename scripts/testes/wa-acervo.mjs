@@ -1,6 +1,6 @@
 // Testes puros: consulta ao acervo e eventos da IA do WhatsApp (api/_wa-acervo.js).
 import assert from 'node:assert/strict';
-import { lerPedidoAcervo, linkBusca, textoAcervoParaIa, proximaSemanal, textoEventosParaIa, normCidade, padraoBairro, blocoLotes, idsNosTextos, lotesParaCliente } from '../../api/_wa-acervo.js';
+import { lerPedidoAcervo, linkBusca, textoAcervoParaIa, proximaSemanal, textoEventosParaIa, normCidade, padraoBairro, blocoLotes, idsNosTextos, lotesParaCliente, faixaDaBusca, PERGUNTA_FAIXA } from '../../api/_wa-acervo.js';
 
 assert.equal(normCidade('Feira de Santana'), 'feiradesantana');
 assert.equal(normCidade('São José dos Campos'), 'saojosedoscampos');
@@ -60,3 +60,21 @@ assert.equal(prox.jaEnviados, 2);
 const fim = await lotesParaCliente(fakeSb, { uf: 'BA' }, null, { excluir: new Set([1, 2, 3, 4, 5, 6].map(U)) });
 assert.equal(fim.length, 0); assert.equal(fim.jaEnviados, 6);
 console.log('ok — acervo: pedido, link filtrado, texto para a IA, falha ≠ zero; eventos: recorrência, vencidos, link só nosso');
+
+// 15/12 (dono): faixa de valor antes de mostrar imóveis (Bela recebeu um de R$ 1,6 mi sem ninguém perguntar).
+{
+  const sl = lerPedidoAcervo('[[ACERVO: uf=MA; cidade=São Luís; tipos=apartamento,casa]]');
+  const prazo = lerPedidoAcervo('[[ACERVO: uf=MA; cidade=São Luís; pagamento=parcelado]]');
+  const ia = (conteudo) => [{ autor_tipo: 'ia', conteudo }];
+  assert.deepEqual(faixaDaBusca(sl), { perguntar: true }, 'sem valor e sem dossiê: pergunta');
+  assert.deepEqual(faixaDaBusca({ ...sl, valor_max: 300000 }), {}, 'já disse o valor: mostra');
+  assert.deepEqual(faixaDaBusca(sl, { dossie: { faixa_capital: '150_400k' } }), { teto: 400000 }, 'usa a faixa do dossiê');
+  assert.deepEqual(faixaDaBusca(sl, { dossie: { capital_disponivel: 120000, faixa_capital: '50_150k' } }), { teto: 120000 });
+  assert.deepEqual(faixaDaBusca(sl, { dossie: { faixa_capital: 'acima_1mi' } }), {}, 'acima de 1 mi: sem teto');
+  assert.deepEqual(faixaDaBusca(prazo, { dossie: { faixa_capital: '50_150k' } }), { perguntar: true }, 'a prazo o capital é entrada, não preço');
+  assert.deepEqual(faixaDaBusca(sl, { mensagens: ia(`São Luís tem 27. ${PERGUNTA_FAIXA}`) }), {}, 'perguntou uma vez: não trava');
+  assert.deepEqual(faixaDaBusca(sl, { mensagens: ia('Quanto você pretende investir nesse primeiro imóvel?') }), {});
+  assert.deepEqual(faixaDaBusca(sl, { mensagens: ia('Você pensa em morar, revender ou alugar?') }), { perguntar: true });
+  assert.deepEqual(faixaDaBusca(sl, { mensagens: [{ autor_tipo: 'cliente', conteudo: 'até quanto posso financiar?' }] }), { perguntar: true }, 'pergunta da pessoa não conta');
+  console.log('ok — faixa de valor antes dos imóveis');
+}
