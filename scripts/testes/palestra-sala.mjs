@@ -1,6 +1,6 @@
 // Link da sala na hora da palestra (15/12): texto por horário, uma vez por pessoa. Sem rede.
 import assert from 'node:assert/strict';
-import { salaAberta, textoSala, enviarSalaWa } from '../../api/_palestra-sala-wa.js';
+import { RE_SEM_LINK, salaAberta, textoSala, enviarSalaWa } from '../../api/_palestra-sala-wa.js';
 const cfg = { sala: 'https://cutt.ly/abc123', titulo: 'Tema', marca: 'x:sala', de: '2026-12-15T22:50:00Z', inicio: '2026-12-15T23:00:00Z', fim: '2026-12-16T00:00:00Z' };
 const em = (hm) => Date.parse(`2026-12-15T${hm}:00-03:00`);
 assert.equal(salaAberta(cfg, em('19:40')), null); assert.equal(salaAberta(cfg, em('21:00')), null); assert.equal(salaAberta(null), null);
@@ -9,15 +9,17 @@ for (const [h, re] of [['19:55', /começa às 20h/], ['20:05', /acabou de começ
   const t = textoSala({ nome: 'Ana Souza' }, s, em(h)); assert.match(t, re); assert.match(t, /cutt\.ly\/abc123/); console.log(`[${h}] ${t}\n`);
 }
 assert.match(textoSala({}, s, em('20:20')), /^Olá! A palestra/);
-const base = [{ telefone: '1', nome: 'Ana' }, { telefone: '2', nome: 'Bia' }, { telefone: '3', nome: 'Leo' }, { telefone: '4', nome: 'Rui' }];
+const base = [{ telefone: '1', nome: 'Ana' }, { telefone: '2', nome: 'Bia' }, { telefone: '3', nome: 'Leo' }, { telefone: '4', nome: 'Rui' }, { telefone: '5', nome: 'Eva', ultima_msg_deles_em: '2026-12-15T23:20:00Z' }];
 const marca = {}; const foi = [];
 const sb = async (m, p, b) => {
-  if (p.startsWith('wa_mensagens')) return [{ telefone: '2' }];
+  if (p.startsWith('wa_mensagens')) return [{ telefone: '2', criado_em: '2026-12-15T22:34:00Z' }, { telefone: '5', criado_em: '2026-12-15T22:34:00Z' }];
   if (m === 'GET') return base.filter((c) => marca[c.telefone] !== s.marca);
   const t = p.match(/telefone=eq\.(\d)/)[1]; if (p.includes('or=(') && marca[t] === s.marca) return []; marca[t] = b.palestra_lembrete_wa; return [{ telefone: t }];
 };
 const enviar = async (t) => { if (t === '4') throw new Error('meta'); foi.push(t); };
 const r = await enviarSalaWa({ sb, enviar, s, pular: (t) => t === '3' });
-assert.deepEqual([r.enviados, r.falhas], [['1'], 1], 'quem já recebeu da equipe e quem pediu para sair ficam de fora');
-await enviarSalaWa({ sb, enviar, s, pular: (t) => t === '3' }); assert.deepEqual(foi, ['1'], 'não repete');
+assert.deepEqual([r.enviados, r.falhas], [['1', '5'], 1], 'quem já recebeu da equipe e quem pediu para sair ficam de fora');
+await enviarSalaWa({ sb, enviar, s, pular: (t) => t === '3' }); assert.deepEqual(foi, ['1', '5'], 'não repete; quem escreveu depois do link da equipe recebe');
+for (const t of ['já entrei', 'estou assistindo', 'Obrigada!', 'não posso hoje']) assert.ok(RE_SEM_LINK.test(t), t);
+for (const t of ['quero o link', 'sim', 'não consigo entrar', 'não recebi']) assert.ok(!RE_SEM_LINK.test(t), t);
 console.log('palestra-sala: ok');

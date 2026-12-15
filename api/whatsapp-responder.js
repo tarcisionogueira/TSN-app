@@ -39,7 +39,7 @@ import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
-import { lerSala, enviarSalaWa, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
+import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-nome.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
@@ -1461,7 +1461,7 @@ export default async function handler(req, res) {
   let salaEnviada = null;
   try {
     const salaAgora = await lerSala(sb);
-    const querSair = new Set(fila.filter((m) => pedidoDeSaida(m.texto)).map((m) => m.telefone));
+    const querSair = new Set(fila.filter((m) => pedidoDeSaida(m.texto) || RE_SEM_LINK.test(m.texto || '')).map((m) => m.telefone));
     salaEnviada = await enviarSalaWa({ sb, s: salaAgora, soTeste, pular: (tel) => querSair.has(tel), enviar: async (tel, texto) => {
       const wamid = await enviarTextoWhatsapp(tel, texto, { canal: 'oficial' });
       await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: TIPO_LINK_SALA, texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')

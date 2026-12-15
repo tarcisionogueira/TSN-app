@@ -43,6 +43,9 @@ export async function lerSala(sb) {
   return salaAberta(typeof v === 'string' ? JSON.parse(v) : v);
 }
 
+/** A pessoa disse que já está lá, agradeceu ou recusou: mandar o link de novo seria não ter lido. */
+export const RE_SEM_LINK = /\bj[áa]\s+(?:entrei|estou|t[ôo]|vi|assist)|assistindo|\bobrigad|\bn[ãa]o\s+(?:posso|vou|consigo\s+hoje|quero|tenho\s+interesse)/i;
+
 /** Manda a quem está na janela e ainda não recebeu. Devolve { enviados: [telefones], falhas }. */
 export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => false, agoraMs = Date.now(), limite = 60 }) {
   const out = { enviados: [], falhas: 0 };
@@ -52,12 +55,17 @@ export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => 
   const convs = await sb('GET', `wa_conversas?canal=eq.oficial&optout_em=is.null&ultima_msg_deles_em=gt.${encodeURIComponent(desde)}&${livre}${soTeste}&select=*&order=ultima_msg_deles_em.desc&limit=${limite}`) || [];
   if (!convs.length) return out;
   const codigo = s.sala.split('/').pop();
-  const ja = new Set((await sb('GET', `wa_mensagens?direcao=eq.enviada&texto=like.${encodeURIComponent(`*${codigo}*`)}&criado_em=gt.${encodeURIComponent(desde)}&select=telefone&limit=1000`) || []).map((m) => m.telefone));
+  // Quem recebeu o link da EQUIPE só recebe este se escreveu depois (ex.: respondeu ao modelo): aí o texto é o do momento.
+  const ultimoLink = new Map();
+  for (const m of await sb('GET', `wa_mensagens?direcao=eq.enviada&texto=like.${encodeURIComponent(`*${codigo}*`)}&criado_em=gt.${encodeURIComponent(desde)}&select=telefone,criado_em&limit=1000`) || []) {
+    const t = Date.parse(m.criado_em); if (!(ultimoLink.get(m.telefone) >= t)) ultimoLink.set(m.telefone, t);
+  }
   const marcar = (tel, valor, filtro = '') => sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}${filtro}&select=telefone`, { palestra_lembrete_wa: valor, palestra_lembrete_wa_em: new Date(agoraMs).toISOString() }, 'return=representation');
   for (const c of convs) {
     if (pular(c.telefone)) continue;
+    if (ultimoLink.has(c.telefone) && !(Date.parse(c.ultima_msg_deles_em) > ultimoLink.get(c.telefone))) continue;
     const meu = await marcar(c.telefone, s.marca, `&${livre}`);
-    if (!meu?.length || ja.has(c.telefone)) continue;
+    if (!meu?.length) continue;
     try {
       await enviar(c.telefone, textoSala(c, s, Date.now()));
       out.enviados.push(c.telefone);
