@@ -35,6 +35,13 @@ assert.equal(decidirProposta({ leitura: { tipo: 'boleto' }, ops: [], conta }).ac
 d = decidirProposta({ leitura: { tipo: 'rg_cnh', categoria: 'pessoal', pessoa: 'Tarcisio Nogueira' }, ops: [], conta });
 assert.equal(d.acao, 'confirmar'); assert.equal(d.opcoes[0].tipo_doc, 'pessoal_rg_cnh');
 assert.equal(decidirProposta({ leitura: { tipo: 'rg_cnh', pessoa: 'Marcos Silva' }, ops, conta }).acao, 'recusar');
+// Conta de EMPRESA: RG do sócio pergunta citando o nome, em vez de recusar (15/12). Pessoa física segue recusando.
+for (const empresa of [{ nome: 'Alfa Negócios Imob' }, { nome: 'Alfa', cnpj: '11.222.333/0001-81' }]) {
+  d = decidirProposta({ leitura: { tipo: 'rg_cnh', pessoa: 'Marcos Silva' }, ops: [], conta: empresa });
+  assert.equal(d.acao, 'confirmar'); assert.match(textoPergunta(d, { tipo: 'rg_cnh' }).texto, /Marcos Silva.*sócio/s);
+}
+// Sobrenome "Sá" não é S/A: pessoa física segue recusando documento alheio.
+assert.equal(decidirProposta({ leitura: { tipo: 'rg_cnh', pessoa: 'Marcos Silva' }, ops: [], conta: { nome: 'Ana de Sá' } }).acao, 'recusar');
 // Foto que não é documento → ignora.
 assert.equal(decidirProposta({ leitura: { tipo: 'nao_documento' }, ops, conta }).acao, 'ignorar');
 // Respostas.

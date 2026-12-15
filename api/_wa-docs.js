@@ -74,6 +74,15 @@ export function cpfBate(lido, daConta) {
   return a === b;
 }
 
+/**
+ * Conta em nome de EMPRESA (cliente assessorado PJ)? O RG de um sócio nunca terá o nome da conta: recusar por "outra
+ * pessoa" barraria justamente o documento pedido. Nesse caso a pergunta nomeia a pessoa e quem confirma é o cliente.
+ */
+export function contaEhEmpresa(conta) {
+  if (soDigitos(conta?.cnpj).length === 14 || String(conta?.razao_social || '').trim()) return true;
+  return /\b(ltda|eireli|epp|mei|s\/a|sociedade|negocios|empreendimentos|imobiliari[ao]|imob|construtora|incorporadora|participacoes|holding|comercio|servicos|investimentos|consultoria|advocacia|associacao|igreja)\b/.test(semAcento(conta?.nome));
+}
+
 /** Pontua o quanto a leitura do documento aponta para uma operação. ≥ 3 = vínculo claro. */
 export function pontuar(leitura, op, textoConversa = '') {
   if (!op || op.tipo === 'pessoal') return 0;
@@ -105,6 +114,9 @@ export function decidirProposta({ leitura, ops, conta, outraPessoaNoTexto = fals
   const deOutro = cpf === false || (cpf !== true && nome === false);
   const tipoPessoal = TIPO_PESSOAL_IA[leitura?.tipo] || (leitura?.categoria === 'pessoal' ? 'pessoal_outro' : null);
   if (tipoPessoal) {
+    if (deOutro && contaEhEmpresa(conta)) {
+      return { acao: 'confirmar', motivo: 'documento pessoal em conta de empresa', daEmpresa: titular || null, opcoes: [{ tipo: 'pessoal', tipo_doc: tipoPessoal, rotulo: `documentos da conta (${ROTULO_TIPO[tipoPessoal]})` }] };
+    }
     if (deOutro) return { acao: 'recusar', motivo: `documento pessoal de outra pessoa (${titular || 'outro CPF'})` };
     return { acao: 'confirmar', motivo: 'documento pessoal', opcoes: [{ tipo: 'pessoal', tipo_doc: tipoPessoal, rotulo: `seus documentos pessoais (${ROTULO_TIPO[tipoPessoal]})` }] };
   }
@@ -135,7 +147,8 @@ const descreverLeitura = (l) => {
 export function textoPergunta(decisao, leitura, nomeArquivo) {
   const doc = descreverLeitura(leitura);
   const arq = nomeArquivo ? ` (${String(nomeArquivo).slice(0, 60)})` : '';
-  const aviso = decisao.deOutro ? `\n\nVi que ele está em nome de ${decisao.deOutro}. Só guardo se for de uma operação sua.` : '';
+  const aviso = decisao.deOutro ? `\n\nVi que ele está em nome de ${decisao.deOutro}. Só guardo se for de uma operação sua.`
+    : decisao.daEmpresa ? `\n\nEle está em nome de ${decisao.daEmpresa}. Confirme só se for sócio ou representante da empresa.` : '';
   if (decisao.acao === 'confirmar') {
     const o = decisao.opcoes[0];
     const onde = o.tipo === 'pessoal' ? `nos ${o.rotulo}` : `no arremate ${o.rotulo}`;
@@ -181,6 +194,7 @@ Responda SÓ um JSON, sem texto em volta:
  "endereco": endereço do imóvel citado ou null, "cidade": cidade do imóvel ou null,
  "descricao": uma frase curta do que é o documento,
  "legivel": true | false}
+Contrato social, cartão CNPJ e outros documentos da empresa do cliente = "outro_pessoal", categoria "pessoal".
 Foto que não é documento (paisagem, imóvel, pessoa, print de conversa) = "nao_documento".`;
 
 /** Lê o documento com o Gemini. Lança com o motivo (o chamador decide se tenta de novo). */

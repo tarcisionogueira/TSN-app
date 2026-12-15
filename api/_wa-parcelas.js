@@ -391,7 +391,7 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 2 } = {}) {
         if (Date.now() - t0 < 20 * 60e3) throw e;
         console.warn(`[wa-parcelas] leitura do documento ${m.wamid} falhou, pergunta sem ela:`, e?.message || e);
       }
-      const [conta] = await ler(`perfis?id=eq.${userId}&select=nome,razao_social,cpf`);
+      const [conta] = await ler(`perfis?id=eq.${userId}&select=nome,razao_social,cnpj,cpf`);
       const ops = await operacoesDaConta(userId);
       const decisao = decidirProposta({ leitura, ops, conta, outraPessoaNoTexto: RE_DE_OUTRA_PESSOA.test(contexto), textoConversa: contexto });
       if (decisao.acao === 'ignorar') { res.ignoradas++; await marcar('não é documento: não guardado', { estado: 'ignorado', leitura }); continue; }
