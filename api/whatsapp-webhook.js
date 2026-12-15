@@ -35,6 +35,7 @@ export const config = { runtime: 'edge' };
 
 import { registrarAlerta } from './_alertas.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
+import { eventosDeLigacao, aplicarEvento } from './_wa-ligacao.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -110,12 +111,15 @@ export function lerEntregaWa(corpo) {
   const mensagens = [];
   const statuses = [];
   const eventos = [];
+  const ligacoes = [];
   for (const entry of Array.isArray(corpo?.entry) ? corpo.entry : []) {
     for (const ch of Array.isArray(entry?.changes) ? entry.changes : []) {
       const v = ch?.value || {};
       // FREIOS DO NÚMERO (10/12, arena): qualidade do número, reclassificação e status/qualidade de
       // modelo chegam em `field`s próprios. Antes eram descartados — o rebaixamento aconteceria em
       // silêncio. Agora todo `field` que não é mensagem vira linha em `wa_eventos_conta`.
+      // LIGAÇÃO (15/12): sinalização das chamadas que a equipe fez (api/_wa-ligacao.js). Não é alerta da conta.
+      if (ch?.field === 'calls') { ligacoes.push(...eventosDeLigacao(v)); continue; }
       if (ch?.field && ch.field !== 'messages' && ch.field !== 'smb_message_echoes') {
         eventos.push(eventoDaConta(ch.field, v));
         continue;
@@ -123,6 +127,15 @@ export function lerEntregaWa(corpo) {
       const nomes = new Map((v.contacts || []).map((c) => [String(c.wa_id), c.profile?.name || null]));
       for (const m of v.messages || []) {
         const tel = String(m.from || '').replace(/\D/g, '');
+        // Resposta ao pedido de ligação (15/12): entra na conversa para a equipe ver, mas não é pergunta para a IA responder
+        // e não mexe na janela de 24 h (a pessoa tocou num botão, não escreveu).
+        const perm = m.interactive?.call_permission_reply;
+        if (perm && tel && m.id) {
+          if (!conversas.has(tel)) conversas.set(tel, { telefone: tel });
+          mensagens.push({ wamid: String(m.id), telefone: tel, direcao: 'recebida', autor: 'pessoa', tipo: 'interactive', ocorrido_em: carimboWa(m.timestamp), resposta_status: 'ignorada', resposta_erro: 'resposta ao pedido de ligação',
+            texto: perm.response === 'accept' ? `📞 Autorizou a ligação pelo WhatsApp${perm.is_permanent ? '' : ' (por 7 dias)'}` : '📞 Não autorizou a ligação pelo WhatsApp' });
+          continue;
+        }
         const texto = textoDaMensagem(m);
         if (!tel || !m.id || texto == null) continue;
         const quando = carimboWa(m.timestamp);
@@ -167,7 +180,7 @@ export function lerEntregaWa(corpo) {
       }
     }
   }
-  return { conversas: [...conversas.values()], mensagens, statuses, eventos };
+  return { conversas: [...conversas.values()], mensagens, statuses, eventos, ligacoes };
 }
 
 const RUINS_MODELO = new Set(['REJECTED', 'PAUSED', 'DISABLED', 'FLAGGED', 'REINSTATED_PAUSED']);
@@ -287,7 +300,7 @@ export default async function handler(req, ctx) {
   try { corpo = JSON.parse(new TextDecoder().decode(bytes)); }
   catch (e) { console.error('[wa] corpo assinado mas ilegível:', String(e?.message || e)); return json({ ok: true, ignorado: 'corpo_ilegivel' }); }
 
-  const { conversas, mensagens, statuses, eventos } = lerEntregaWa(corpo);
+  const { conversas, mensagens, statuses, eventos, ligacoes } = lerEntregaWa(corpo);
   const agora = new Date().toISOString();
   try {
     // Conversa antes da mensagem (FK). merge-duplicates só atualiza as chaves PRESENTES — por isso
@@ -307,6 +320,7 @@ export default async function handler(req, ctx) {
       }, 'return=minimal');
     }
     for (const e of eventos) await sb('POST', 'wa_eventos_conta', e, 'return=minimal');
+    for (const l of ligacoes) await aplicarEvento(sb, l);
   } catch (e) {
     // 500 de propósito: a Meta reentrega, e o UNIQUE garante que a segunda vez não duplica.
     console.error('[wa] gravação falhou:', e?.message || e);

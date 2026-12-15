@@ -41,6 +41,7 @@ import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
+import { encerrarEsquecidas } from './_wa-ligacao.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA, RE_PEDIU_DOCS, entregarDocumentosNaConversa } from './_wa-parcelas.js';
@@ -1251,6 +1252,8 @@ export default async function handler(req, res) {
     await sb('PATCH', `wa_mensagens?resposta_status=eq.processando&or=(resposta_pega_em.lt.${limite},and(resposta_pega_em.is.null,criado_em.lt.${limite}))${soTeste}`,
       { resposta_status: 'pendente' }, 'return=minimal').catch((e) => console.warn('[wa-resp] não devolvi as abandonadas:', e?.message || e));
   }
+  // LIGAÇÃO ESQUECIDA (15/12): aba fechada no meio, aviso da Meta perdido ou tempo máximo → encerra, para não cobrar à toa.
+  if (process.env.WA_TOKEN) await encerrarEsquecidas(sb).catch((e) => console.error('[wa-resp] ligações esquecidas não conferidas:', e?.message || e));
   const lerFila = () => sb('GET', `wa_mensagens?resposta_status=eq.pendente${soTeste}&select=id,wamid,telefone,texto,criado_em,tipo,midia,midia_arquivado_em,contexto_wamid&order=criado_em.asc&limit=60`)
     .catch((e) => ({ erro: e.message }));
   let fila = await lerFila();

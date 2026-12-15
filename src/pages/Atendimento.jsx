@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, BarChart3, ClipboardList, Bell } from 'lucide-react';
+import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, Phone, BarChart3, ClipboardList, Bell } from 'lucide-react';
 import AlertasCentral from '../components/AlertasCentral';
 import DossieCliente from '../components/DossieCliente';
+import LigacaoWa from '../components/LigacaoWa';
 import ArquivosWhatsapp from '../components/ArquivosWhatsapp';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -232,6 +233,8 @@ export default function Atendimento() {
   // 11/12 (dono): cada versão do perfil que a IA levantou (wa_perfil_historico, nunca apaga).
   const [perfilWaHist, setPerfilWaHist] = useState([]);
   const [dossieAberto, setDossieAberto] = useState(false);
+  // Ligação pelo WhatsApp (15/12): guarda PARA QUEM, separado da conversa aberta — trocar de conversa não derruba.
+  const [ligarPara, setLigarPara] = useState(null);
   const [arquivosWaAberto, setArquivosWaAberto] = useState(false);
   const [texto, setTexto] = useState('');
   // Estado da conversa de WhatsApp (14/12, fatia 2 da arena): canal, última mensagem da pessoa e pausa da IA —
@@ -760,6 +763,7 @@ export default function Atendimento() {
           height: `calc(100dvh - ${topoFixo}px)`, overflow: 'hidden' }}>
 
       {menuTelas}
+      {ligarPara && <LigacaoWa key={ligarPara.id} chamadoId={ligarPara.id} nome={ligarPara.nome} aoFechar={() => setLigarPara(null)} />}
 
       {/* Convite de Parceiros e Garantia da oferta (14/12, arena): saíram de cima da fila, onde empurravam as conversas
           para baixo. Agora ficam no painel da direita quando nenhuma conversa está aberta (no celular, abaixo dos links). */}
@@ -1127,6 +1131,13 @@ export default function Atendimento() {
                 style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', background: 'white', color: '#0D63DB', border: '1px solid #0D63DB', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                 <ClipboardList size={14} /> Dossiê
               </button>
+              {chamadoAtivo.canal === 'whatsapp' && situacaoWa?.oficial && chamadoAtivo.status !== 'finalizado' && (
+                <button type="button" disabled={!!ligarPara && ligarPara.id !== chamadoAtivo.id} title={ligarPara && ligarPara.id !== chamadoAtivo.id ? 'Feche a ligação aberta antes de ligar para outra pessoa' : 'Ligar para a pessoa pelo WhatsApp'}
+                  onClick={() => setLigarPara({ id: chamadoAtivo.id, nome: chamadoAtivo.user_nome || 'Contato' })}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', background: 'white', color: '#15803d', border: '1px solid #15803d', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer', opacity: ligarPara && ligarPara.id !== chamadoAtivo.id ? 0.5 : 1 }}>
+                  <Phone size={14} /> Ligar
+                </button>
+              )}
               {dossieAberto && <DossieCliente chamadoId={chamadoAtivo.id} onClose={() => setDossieAberto(false)} />}
               {['aberto', 'aguardando_atendente'].includes(chamadoAtivo.status) && (
                 <button onClick={assumirChamado}

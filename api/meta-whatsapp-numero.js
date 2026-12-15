@@ -23,6 +23,8 @@
  *                       Sem parâmetro de destino de propósito: o log do cron-manual é público.
  *   acao=ligacoes       SÓ LÊ o que a Meta exige para ligação: limite de mensagens (mínimo 2.000/dia) e as configurações
  *                       de chamada. Não liga nada: sem tela para atender, o botão de ligar tocaria no vazio.
+ *   acao=ligacoes_ativar     liga a chamada ATIVA: botão de ligar oculto, ninguém liga para nós (15/12, dono). Exige `calls` no webhook.
+ *   acao=ligacoes_desativar  desliga as chamadas do número
  *   acao=estado         lê o número
  * Lista FECHADA: só este número e esta WABA.
  */
@@ -107,7 +109,7 @@ export default async function handler(req, res) {
           object: 'whatsapp_business_account', callback_url: CALLBACK, verify_token: verify,
           // 10/12 (arena): além das mensagens, os FREIOS — qualidade do número, status/qualidade e
           // reclassificação de modelo e alertas da conta (o webhook grava em wa_eventos_conta).
-          fields: 'messages,message_template_status_update,message_template_quality_update,template_category_update,phone_number_quality_update,account_alerts,account_update',
+          fields: 'messages,message_template_status_update,message_template_quality_update,template_category_update,phone_number_quality_update,account_alerts,account_update,calls',
         }, `${APP_ID}|${seg}`);
         if (r.ok) break;
         tentativas.push(r.erro);
@@ -129,10 +131,19 @@ export default async function handler(req, res) {
         r = { erro: `envio: ${e?.message || e}` };
       }
     }
+  } else if (acao === 'ligacoes_ativar' || acao === 'ligacoes_desativar') {
+    const calling = acao === 'ligacoes_ativar'
+      ? { status: 'ENABLED', call_icon_visibility: 'DISABLE_ALL', callback_permission_status: 'DISABLED', call_permission_mode: 'ALLOW_APPROVED_PERMISSION_ONLY' }
+      : { status: 'DISABLED' };
+    r = await chamar('POST', `${PHONE_ID}/settings`, { calling }, token);
+    // Aceitar não é aplicar: lê de volta o que ficou valendo.
+    if (r.ok) r.ok = { ...r.ok, lido: await chamar('GET', `${PHONE_ID}/settings`, null, token) };
   } else if (acao === 'ligacoes') {
     const limite = await chamar('GET', `${PHONE_ID}?fields=whatsapp_business_manager_messaging_limit,quality_rating`, null, token);
     const ajustes = await chamar('GET', `${PHONE_ID}/settings`, null, token);
-    r = limite.ok || ajustes.ok ? { ok: { limite, ajustes } } : { erro: `limite: ${limite.erro} | ajustes: ${ajustes.erro}` };
+    const conta = await chamar('GET', `${WABA}?fields=currency,primary_funding_id`, null, token);
+    if (conta.ok) conta.ok = { currency: conta.ok.currency || null, tem_pagamento: !!conta.ok.primary_funding_id };
+    r = limite.ok || ajustes.ok ? { ok: { limite, ajustes, conta } } : { erro: `limite: ${limite.erro} | ajustes: ${ajustes.erro}` };
   } else if (acao === 'criar') {
     r = await chamar('POST', `${WABA}/phone_numbers`, { cc: CC, phone_number: NUMERO, verified_name: NOME }, token);
     if (r.ok?.id) estado.phone_number_id = r.ok.id;
