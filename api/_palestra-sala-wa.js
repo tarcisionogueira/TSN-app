@@ -1,0 +1,71 @@
+/**
+ * LINK DA SALA NA HORA DA PALESTRA (15/12, dono: "enviar para todos que estão com janela aberta ou quem entrar em contato
+ * até as 21h; melhore o texto à medida que o tempo for passando").
+ *
+ * Só texto livre, só no número oficial e só dentro da janela de 24 h (custo zero; quem responde ao modelo do Romualdo abre
+ * a janela e recebe). Uma vez por pessoa: não manda a quem já recebeu o link da equipe nem repete se webhook e cron
+ * rodarem juntos. Configuração em app_config `wa_sala_palestra`: { sala, titulo, de, inicio, fim, marca }.
+ */
+import { nomeDeTratamento } from './_wa-nome.js';
+
+const MIN = 60e3;
+const JANELA_MS = 24 * 3600e3;
+export const TIPO_LINK_SALA = 'link_sala';
+
+/** A configuração, se a hora é agora; senão null. */
+export function salaAberta(cfg, agoraMs = Date.now()) {
+  if (!cfg?.sala || !cfg.marca) return null;
+  const [de, inicio, fim] = [cfg.de, cfg.inicio, cfg.fim].map((d) => Date.parse(d));
+  return de <= agoraMs && agoraMs < fim && inicio < fim ? { ...cfg, inicioMs: inicio, fimMs: fim } : null;
+}
+const hora = (ms) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: 'numeric', minute: '2-digit', hour12: false }).format(new Date(ms)).replace(':00', 'h').replace(':', 'h');
+
+export function textoSala(conv, s, agoraMs = Date.now()) {
+  const nome = nomeDeTratamento(conv?.nome);
+  const ini = (t) => (nome ? `${nome}, ${t}` : `Olá! ${t[0].toUpperCase()}${t.slice(1)}`);
+  const p = `a palestra *${s.titulo}*`;
+  const passou = agoraMs - s.inicioMs; const falta = s.fimMs - agoraMs;
+  if (passou < 0) return `${ini(`${p} começa às ${hora(s.inicioMs)}, daqui a pouco.`)}\n\nJá pode entrar pelo link:\n${s.sala}\n\nTe espero lá! 👊`;
+  if (passou < 10 * MIN) return `${ini(`${p} acabou de começar.`)}\n\nEntre agora e acompanhe desde o início:\n${s.sala}\n\nTe espero lá! 👊`;
+  if (falta > 25 * MIN) return `${ini(`${p} já está acontecendo e vai até as ${hora(s.fimMs)}.`)}\n\nAinda tem bastante conteúdo pela frente. Entre agora:\n${s.sala}\n\nTe espero lá! 👊`;
+  if (falta > 10 * MIN) return `${ini(`${p} está na parte final e vai até as ${hora(s.fimMs)}.`)}\n\nAinda dá tempo de assistir. Entre agora:\n${s.sala}\n\nTe espero lá! 👊`;
+  return `${ini(`${p} está nos últimos minutos, até as ${hora(s.fimMs)}.`)}\n\nSe conseguir, entre agora para ver o encerramento:\n${s.sala}`;
+}
+
+export function textoSalaParaIa(s, agoraMs = Date.now()) {
+  if (!s) return '';
+  return `\n\n## PALESTRA HOJE, ${agoraMs < s.inicioMs ? `COMEÇA ÀS ${hora(s.inicioMs)}` : 'ACONTECENDO AGORA'} (vale acima do resto): vai até as ${hora(s.fimMs)}. O sistema JÁ mandou o link da sala nesta conversa: NÃO escreva link nenhum, não peça e-mail nem inscrição, não convide para o grupo e não ofereça produto. Responda curto ao que a pessoa perguntou e convide a entrar pelo link que está acima.`;
+}
+
+export async function lerSala(sb) {
+  const r = await sb('GET', 'app_config?key=eq.wa_sala_palestra&select=value');
+  const v = r?.[0]?.value;
+  return salaAberta(typeof v === 'string' ? JSON.parse(v) : v);
+}
+
+/** Manda a quem está na janela e ainda não recebeu. Devolve { enviados: [telefones], falhas }. */
+export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => false, agoraMs = Date.now(), limite = 60 }) {
+  const out = { enviados: [], falhas: 0 };
+  if (!s) return out;
+  const desde = new Date(agoraMs - JANELA_MS + 2 * MIN).toISOString();
+  const livre = `or=(palestra_lembrete_wa.is.null,palestra_lembrete_wa.neq.${encodeURIComponent(s.marca)})`;
+  const convs = await sb('GET', `wa_conversas?canal=eq.oficial&optout_em=is.null&ultima_msg_deles_em=gt.${encodeURIComponent(desde)}&${livre}${soTeste}&select=*&order=ultima_msg_deles_em.desc&limit=${limite}`) || [];
+  if (!convs.length) return out;
+  const codigo = s.sala.split('/').pop();
+  const ja = new Set((await sb('GET', `wa_mensagens?direcao=eq.enviada&texto=like.${encodeURIComponent(`*${codigo}*`)}&criado_em=gt.${encodeURIComponent(desde)}&select=telefone&limit=1000`) || []).map((m) => m.telefone));
+  const marcar = (tel, valor, filtro = '') => sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}${filtro}&select=telefone`, { palestra_lembrete_wa: valor, palestra_lembrete_wa_em: new Date(agoraMs).toISOString() }, 'return=representation');
+  for (const c of convs) {
+    if (pular(c.telefone)) continue;
+    const meu = await marcar(c.telefone, s.marca, `&${livre}`);
+    if (!meu?.length || ja.has(c.telefone)) continue;
+    try {
+      await enviar(c.telefone, textoSala(c, s, Date.now()));
+      out.enviados.push(c.telefone);
+    } catch (e) {
+      out.falhas++;
+      console.error('[palestra-sala] não enviado:', c.telefone.slice(-4), e?.message || e);
+      await marcar(c.telefone, c.palestra_lembrete_wa).catch((e2) => console.error('[palestra-sala] marca não devolvida:', e2?.message || e2));
+    }
+  }
+  return out;
+}

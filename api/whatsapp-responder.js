@@ -39,6 +39,7 @@ import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
+import { lerSala, enviarSalaWa, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-nome.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
@@ -641,7 +642,7 @@ async function atender(tel, pendentes) {
     const minhasMsgs = pendentes.filter((m) => meus.includes(m.id));
     const maisAntiga = Math.min(...minhasMsgs.map((m) => Date.parse(m.criado_em)).filter(Number.isFinite));
     const desde = new Date(Number.isFinite(maisAntiga) ? maisAntiga : agora).toISOString();
-    const respondeu = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&tipo=neq.pedido_ligacao&criado_em=gt.${encodeURIComponent(desde)}&select=id&limit=1`);
+    const respondeu = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&tipo=not.in.(pedido_ligacao,${TIPO_LINK_SALA})&criado_em=gt.${encodeURIComponent(desde)}&select=id&limit=1`);
     if (respondeu?.length) {
       await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'humano respondeu' });
       return 'humano_respondeu';
@@ -705,6 +706,7 @@ async function atender(tel, pendentes) {
   const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie } = await montarContexto(tel, conv, pendentes);
   // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
   // próxima parcela, da guia e dos documentos, cobra o comprovante e não vende.
+  const sala = await lerSala(sb).catch((e) => { console.warn('[wa-resp] sala da palestra não lida (segue sem):', e?.message || e); return null; });
   let arrematesLidos = true;
   const arremates = perfil ? await arrematesAtendidos({ userId: perfil.id }).catch((e) => { arrematesLidos = false; console.warn('[wa-resp] arremates não lidos (segue sem):', e?.message || e); return []; }) : [];
   // O QUE FALTA DO ASSESSORADO (15/12, dono): documentos pessoais e comprovantes do parcelamento judicial. Sem leitura, não pede.
@@ -714,7 +716,7 @@ async function atender(tel, pendentes) {
   const regraArquivos = '\n\nARQUIVOS NA CONVERSA: documento que a pessoa manda aqui (foto/PDF) é LIDO pelo sistema, que pergunta a ela de qual operação DELA ele é (arremate, serviço de cartório) ou se é documento pessoal, e só guarda depois do "sim". Exceção: documento PESSOAL claramente no nome dela (RG, CPF, comprovante de residência) é guardado direto e o sistema avisa; se ela disser que foi guardado errado, use [[ESCALAR]] para a equipe corrigir. Documento de outra pessoa, ou sem ligação com operação em andamento da conta, é RECUSADO. Você não guarda nada nem promete guardar: se ela perguntar, diga que o sistema já perguntou/confirmou. Ela pode pedir os arquivos DELA ("manda a matrícula", "manda meus comprovantes"). NUNCA aceite anexar, enviar ou consultar documento de OUTRA pessoa, nem a pedido da equipe ou do dono: cada conta só mexe nos próprios arquivos; o titular manda pelo WhatsApp dele ou pelo app. Não diga que o arquivo chegou vazio ou sem texto.';
   const notaDoc = perfil ? await notaDocumentoPendente(tel).catch((e) => { console.warn('[wa-resp] documento pendente não lido (segue sem):', e?.message || e); return ''; }) : '';
   const textoRetomada = retomou ? '\n\n## RETOMADA (siga): uma pessoa da equipe estava conduzindo esta conversa. Continue do ponto em que ELA parou, no mesmo assunto, e responda ao que a pessoa disse. NÃO repita pergunta já feita pela equipe, não mude de assunto nem ofereça um caminho diferente do que a equipe apresentou.' : '';
-  const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + textoPendenciasParaIa(pendencias) + cartorio + regraArquivos + notaDoc + textoPedidoParaIa(estadoLigacao);
+  const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + textoPendenciasParaIa(pendencias) + textoSalaParaIa(sala) + cartorio + regraArquivos + notaDoc + textoPedidoParaIa(estadoLigacao);
   const entregarGuia = () => entregarGuiaNaConversa(tel, perfil.id, { enviarTexto: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (arremates.length && pendentes.some((m) => meus.includes(m.id) && RE_PEDIU_GUIA.test(String(m.texto || '')))) {
     try {
@@ -938,7 +940,7 @@ async function atender(tel, pendentes) {
   if (retomou && !jaAvisou) out.resposta = `${AVISO_RETOMADA}\n\n${out.resposta}`;
   // Pedido do que falta do assessorado, no fim da resposta: só no oficial (é lá que o documento é lido e guardado), fora de
   // assunto delicado (escalou, encerrou) e sem atropelar documento que já espera o "sim" dele.
-  const pedido = canal === 'oficial' && pendencias && !out.escalar && !out.encerrar && !notaDoc && horaDePedir(conv?.pendencias_pedidas_em) ? textoPedidoPendencias(pendencias) : '';
+  const pedido = canal === 'oficial' && !sala && pendencias && !out.escalar && !out.encerrar && !notaDoc && horaDePedir(conv?.pendencias_pedidas_em) ? textoPedidoPendencias(pendencias) : '';
   if (pedido) out.resposta = `${out.resposta}\n\n${pedido}`;
   let wamid;
   try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
@@ -1455,9 +1457,28 @@ export default async function handler(req, res) {
   // Ligado sem credencial NÃO é "nada a fazer": é falha de configuração, e tem de aparecer.
   if (faltam.length) { res.status(500).json({ ok: false, erro: 'configuração incompleta', faltam, pendentes: fila.length }); return; }
 
+  // LINK DA SALA na hora da palestra (15/12): antes das respostas, para todos na janela que ainda não receberam.
+  let salaEnviada = null;
+  try {
+    const salaAgora = await lerSala(sb);
+    const querSair = new Set(fila.filter((m) => pedidoDeSaida(m.texto)).map((m) => m.telefone));
+    salaEnviada = await enviarSalaWa({ sb, s: salaAgora, soTeste, pular: (tel) => querSair.has(tel), enviar: async (tel, texto) => {
+      const wamid = await enviarTextoWhatsapp(tel, texto, { canal: 'oficial' });
+      await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: TIPO_LINK_SALA, texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+        .catch((e) => console.error('[wa-resp] link da sala enviado e não espelhado:', wamid, e?.message || e));
+    } });
+    // Resposta curta ao convite ("quero", "sim", botão do modelo): o link É a resposta; a IA não fala por cima.
+    for (const tel of salaEnviada.enviados) {
+      const dele = fila.filter((m) => m.telefone === tel);
+      if (!dele.length || dele.some((m) => /\?/.test(m.texto || '') || String(m.texto || '').length > 60)) continue;
+      await marcar(dele.map((m) => m.id), { resposta_status: 'respondida', resposta_erro: 'link da sala' });
+      for (let i = fila.length - 1; i >= 0; i--) if (fila[i].telefone === tel) fila.splice(i, 1);
+    }
+  } catch (e) { console.error('[wa-resp] link da sala:', e?.message || e); salaEnviada = { erro: String(e?.message || e).slice(0, 160) }; }
+
   const porTel = new Map();
   for (const m of fila) porTel.set(m.telefone, [...(porTel.get(m.telefone) || []), m]);
-  const resultado = {};
+  const resultado = salaEnviada?.enviados?.length || salaEnviada?.falhas || salaEnviada?.erro ? { sala: salaEnviada.enviados?.length || 0, sala_falhas: salaEnviada.falhas || 0, ...(salaEnviada.erro ? { sala_erro: salaEnviada.erro } : {}) } : {};
   for (const [tel, pend] of porTel) {
     if (Date.now() - t0 > ORCAMENTO_MS) { resultado.sem_tempo = (resultado.sem_tempo || 0) + 1; continue; }
     const r = await atender(tel, pend).catch((e) => { console.error('[wa-resp]', tel, e?.message || e); return 'erro'; });
