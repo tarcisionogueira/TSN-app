@@ -6,6 +6,7 @@
 const GRAPH = 'https://graph.facebook.com/v21.0';
 const TOQUE_MAX_MS = 2 * 60000;
 export const TEXTO_PEDIDO = 'Podemos te ligar por aqui, pelo WhatsApp? A ligação é gravada e transcrita para registro do atendimento. Toque abaixo para autorizar.';
+export const TEXTO_PEDIDO_QUENTE = 'Se quiser, também podemos te ligar por aqui, pelo WhatsApp, para conversar sobre o que você procura. A ligação é gravada e transcrita para registro do atendimento. Se fizer sentido para você, toque abaixo para autorizar.';
 export const LIBERADA_SEMPRE = '9999-12-31T00:00:00Z';
 
 /** Chamada à Graph. Nunca lança: { ok } ou { erro, code }. `incerto` = não sei se a Meta executou. */
@@ -64,9 +65,9 @@ export function pediuLigacao(textos, nossaUltima = '') {
 }
 
 /** Manda o pedido de autorização da Meta. { wamid } ou { erro }. */
-export async function enviarPedidoLigacao(telefone, graph = graphLigacao) {
+export async function enviarPedidoLigacao(telefone, graph = graphLigacao, texto = TEXTO_PEDIDO) {
   const r = await graph('POST', 'messages', { messaging_product: 'whatsapp', recipient_type: 'individual', to: telefone, type: 'interactive',
-    interactive: { type: 'call_permission_request', action: { name: 'call_permission_request' }, body: { text: TEXTO_PEDIDO } } });
+    interactive: { type: 'call_permission_request', action: { name: 'call_permission_request' }, body: { text: texto } } });
   const wamid = r.ok?.messages?.[0]?.id;
   return wamid ? { wamid } : { erro: r.erro || 'A Meta não confirmou o envio do pedido.' };
 }
@@ -76,7 +77,7 @@ export async function enviarPedidoLigacao(telefone, graph = graphLigacao) {
  * gratuita, sem esperar alguém abrir o Atendimento. Não assume o chamado nem pausa a IA. Quem decide se pode pedir é a Meta
  * (1 por dia, 2 em 7 dias). Devolve 'pedido' | 'ja_pedido' | 'liberada' | null (não se aplica).
  */
-export async function pedirLigacaoAutomatico(sb, conv, graph = graphLigacao, agora = Date.now()) {
+export async function pedirLigacaoAutomatico(sb, conv, graph = graphLigacao, agora = Date.now(), texto = TEXTO_PEDIDO) {
   if (!conv?.chamado_id || conv.canal !== 'oficial' || conv.optout_em || !telefoneLigavel(conv.telefone)) return null;
   if (!(agora - Date.parse(conv.ultima_msg_deles_em || '') < 24 * 3600000)) return null;
   const c = await graph('GET', `call_permissions?user_wa_id=${conv.telefone}`);
@@ -84,11 +85,29 @@ export async function pedirLigacaoAutomatico(sb, conv, graph = graphLigacao, ago
   if (!p) throw new Error(`autorização ilegível na Meta: ${c.erro || 'sem status'}`);
   if (p.status !== 'no_permission') return 'liberada';
   if (!p.pode_pedir) return 'ja_pedido';
-  const r = await enviarPedidoLigacao(conv.telefone, graph);
+  const r = await enviarPedidoLigacao(conv.telefone, graph, texto);
   if (r.erro) throw new Error(r.erro);
-  await registrarNaConversa(sb, { chamadoId: conv.chamado_id, telefone: conv.telefone, wamid: r.wamid, texto: `📞 Pedido de autorização para ligar: “${TEXTO_PEDIDO}”`, automatico: true })
+  await registrarNaConversa(sb, { chamadoId: conv.chamado_id, telefone: conv.telefone, wamid: r.wamid, texto: `📞 Pedido de autorização para ligar: “${texto}”`, automatico: true })
     .catch((e) => console.error('[wa-ligacao] pedido automático enviado, registro falhou:', e?.message || e));
   return 'pedido';
+}
+
+/**
+ * LEAD QUENTE QUE ESTÁ CONVERSANDO (15/12, dono): deixa a autorização pronta sem esperar a pessoa pedir ligação. A etiqueta
+ * "quente" sozinha não basta: ela também marca quem só tocou no botão do anúncio. `msgs` = últimas da conversa, a mais nova
+ * primeiro ({ direcao, tipo, texto, criado_em }). Oferece uma vez a cada 30 dias, nunca a quem recusou, das 8h às 20h. Pura.
+ */
+export function horaDeOferecerLigacao({ temperatura, msgs = [], agora = Date.now() }) {
+  if (temperatura !== 'quente') return false;
+  const hora = (new Date(agora).getUTCHours() + 21) % 24; // Brasília
+  if (hora < 8 || hora >= 20) return false;
+  const ha = (m) => agora - Date.parse(m.criado_em);
+  if (msgs.some((m) => /^📞 Não autorizou/.test(m.texto || ''))) return false;
+  if (msgs.some((m) => /^📞 (Pedido de autorização|Autorizou)/.test(m.texto || '') && ha(m) < 30 * 86400000)) return false;
+  const dela = msgs.filter((m) => m.direcao === 'recebida' && m.tipo !== 'interactive');
+  if (dela.filter((m) => ha(m) < 48 * 3600000).length < 3) return false;
+  if (dela.some((m) => RE_NAO_LIGAR.test(plano(m.texto)))) return false;
+  return !/^(nao|n)\b/.test(plano(dela[0].texto).trim()); // acabou de dizer não a alguma coisa: não é hora
 }
 
 /** O que a IA precisa saber depois do pedido automático. Função pura. */

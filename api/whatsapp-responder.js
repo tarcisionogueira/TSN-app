@@ -42,7 +42,7 @@ import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-nome.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
-import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa } from './_wa-ligacao.js';
+import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, horaDeOferecerLigacao, graphLigacao, TEXTO_PEDIDO_QUENTE } from './_wa-ligacao.js';
 import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
@@ -1047,6 +1047,16 @@ async function atender(tel, pendentes) {
         url: '/atendimento/#/atendimento', tag: `wa-${conv.chamado_id}`,
       });
       if (!r.enviados) console.warn('[wa-resp] lead quente sem aviso no celular:', r.motivo || 'push não entregue');
+    }
+    // Quente e conversando: o pedido de ligação já fica feito, depois da resposta (15/12, dono). Não em assunto que foi
+    // para a equipe, conversa encerrada ou cliente com arremate em andamento.
+    if (!estadoLigacao && !out.escalar && !out.encerrar && arrematesLidos && !arremates.length && canal === 'oficial') {
+      try {
+        const msgs = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=direcao,tipo,texto,criado_em&order=criado_em.desc&limit=200`)) || [];
+        if (horaDeOferecerLigacao({ temperatura: nova?.depois || chAtual?.temperatura, msgs })) {
+          await pedirLigacaoAutomatico(sb, conv, graphLigacao, Date.now(), TEXTO_PEDIDO_QUENTE);
+        }
+      } catch (e) { console.error('[wa-resp] pedido de ligação ao lead quente falhou:', e?.message || e); }
     }
   }
 
