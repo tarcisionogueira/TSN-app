@@ -6,7 +6,7 @@
 
 
 
-## ▶️ RETOMAR POR AQUI (lista fechada em 15/12, 18h)
+## ▶️ RETOMAR POR AQUI (lista fechada em 15/12, 21h)
 
 Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta ordem. Em 15/12 havia 209 pendências abertas, 120 com a revisão vencida: o detalhe e o estado atual estão no banco (`select * from public.pendencias_abertas();`). Confira lá antes de agir e apague este bloco quando ele for cumprido.
 
@@ -31,11 +31,28 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 - #605: enriquecimento da CEF parado desde 27/11 com check verde.
 - #534: lotes com praça futura que sumiram da fonte.
 - #703: primeiro pedido automático de ligação com cliente real (18/12). #694: WhatsApp do assessorado no primeiro uso real.
+- #709 e #712 (18/12): IA do WhatsApp não conversar com resposta automática de empresa, nem fazer pergunta de venda a quem já entrou na palestra.
+- #710 e #711 (22/12): primeiro pedido de saída real; 19 conversas dobradas antigas na fila.
 - #635: `/comissoes` chama uma consulta só de admin para consultor.
 - Limpar a fila: das 120 vencidas, fechar com prova ou redatar, começando pelas P1.
 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
+
+## 15/12 (encerramento, 21h) — O QUE ESTA SESSÃO RESOLVEU E O QUE FICOU
+
+**Resolvido e no ar**
+- Operação com posse continua na tela dos assessorados: a assessoria conclui com posse **e** registro, com campo da data do registro no caso (a95a6115, 4fe33557; fecha #615).
+- Relatório jurídico com partes, advogados e juiz; link para o assessorado enviar documentos; documento pessoal guardado pelo WhatsApp; pedido do que falta (detalhe na seção "sessão irmã").
+- Palestra: link da sala automático, lote ao vivo e nome da pessoa no modelo; primeira campanha em lote registrada na seção abaixo.
+- Queda do banco às 20h26: recarga agrupada no Atendimento e no menu (4ecedffe). Falta provar com lote → #708.
+- Nono dígito: uma pessoa só, inclusive no pedido de saída (6f3c2a3e, migração `20261215d`; #707 fechada).
+
+**Ficou aberto**
+- Claude: #708 (antes de qualquer lote grande; o teste precisa do ok do dono para enviar), #709, #712, #694, #710, #711.
+- Dono: #689 (16/12, 10h), #695 (18/12), #692 e #693 (18/12).
+
+**Campanha às 20h54:** das 835 enviadas, 674 entregues (168 lidas), 77 aguardando, 81 recusadas, 3 sem retorno. Nenhum pedido de saída e ninguém esperando atendente há mais de 30 min.
 
 ## 15/12 — PRIMEIRA CAMPANHA EM LOTE PELO WHATSAPP OFICIAL (palestra ao vivo, lote nº 1)
 
@@ -58,9 +75,9 @@ Pedido do dono, com a palestra no ar (20h às 21h). Modelo `lanc_ao_vivo_agora` 
 **⚠️ O banco caiu às 20h26 e o site falhou por uns 3 minutos.** Primeiros timeouts às 20h19. Causa provável: cada evento em `chamados` fazia cada aba do Atendimento e o contador do menu relerem tudo (4.354 consultas em 9 min, de 2 máquinas). Às 20h24 a sessão pôs 3 envios em paralelo, o que somou carga pouco antes da queda. Corrigido com `src/utils/recarregaAgrupada.js`; envio de volta a um por vez. **Nenhum lote grande antes de fechar #708.**
 
 **Para a próxima**
-- Disparar 10 a 15 min ANTES do início: o lote começou 16 min depois e levou 23 min. Com um envio por vez (cerca de 30 por minuto), 800 pessoas pedem uns 30 min.
+- Disparar uns 30 min ANTES do início: o lote começou 16 min depois e levou 23 min. Com um envio por vez (cerca de 30 por minuto), 800 pessoas pedem uns 30 min.
 - Link próprio para cada canal, para medir entrada e venda.
-- #707 (CORRIGIDA na mesma noite): DDD + 8 finais (`wa_chave_tel`) é a identidade da pessoa no WhatsApp. Gatilho `wa_unifica_telefone` põe conversa e mensagem novas na conversa que já existe; a saída vale nas duas formas; público, filtros de repetição e painéis comparam pela chave (o painel contava 21 respostas ao lote, eram 36). Código novo que procure conversa por telefone usa `wa_tel_da_conversa`. As 18 conversas dobradas antigas ficaram como estão, e as mensagens novas caem na que tem fala da pessoa. #709: IA conversa com resposta automática de empresa.
+- #707 (CORRIGIDA na mesma noite): DDD + 8 finais (`wa_chave_tel`) é a identidade da pessoa no WhatsApp. Gatilho `wa_unifica_telefone` põe conversa e mensagem novas na conversa que já existe; a saída vale nas duas formas; público, filtros de repetição e painéis comparam pela chave (o painel contava 21 respostas ao lote, eram 36). Código novo que procure conversa por telefone usa `wa_tel_da_conversa`. As 19 conversas dobradas antigas ficaram como estão, e as mensagens novas caem na que tem fala da pessoa. #709: IA conversa com resposta automática de empresa.
 
 ## 15/12 — TABELA DE COMISSÕES CONFIRMADA PELO DONO (nada mudou no sistema)
 
