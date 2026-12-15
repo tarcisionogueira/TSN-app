@@ -1,32 +1,34 @@
-// Triar antes de passar para a equipe (13/12, dono — casos Felipe e Júnior: "precisa triar, saber o perfil de quem
-// está entrando, para direcionar"). Júnior pediu ligação com o dossiê vazio e foi escalado na primeira frase.
+// 15/12 (dono): "evitar direcionar ao atendente e focar nas soluções da plataforma… assim evita essa expectativa".
+// Substitui a triagem de 13–14/12: a IA não oferece atendente; escala só com insistência ou no que só a equipe faz.
 import assert from 'node:assert/strict';
-import { textoTriagemEquipe } from '../../api/whatsapp-responder.js';
+import { readFileSync } from 'node:fs';
+import { textoTriagemEquipe, AVISO_RETOMADA } from '../../api/whatsapp-responder.js';
 
-// Lead sem perfil e dossiê vazio: segura a escalada e manda perguntar a primeira lacuna.
-const vazio = textoTriagemEquipe({ perfil: null, dossie: {} });
-assert.match(vazio, /ANTES DE PASSAR PARA A EQUIPE/);
-assert.match(vazio, /NÃO use \[\[ESCALAR\]\] ainda/);
-assert.match(vazio, /o objetivo/, 'lista a lacuna mais valiosa primeiro');
-// 14/12 (dono): sem lançamento, PERGUNTA se quer falar com a equipe e só escala com o sim; no lançamento, quem estuda vai ao grupo.
-assert.match(vazio, /PERGUNTE \(uma vez\)/, 'sem lançamento, pergunta antes de escalar');
-assert.match(textoTriagemEquipe({ dossie: {}, lancamentoVigente: true }), /não ofereça atendente a essa pessoa/, 'no lançamento, quem estuda vai ao grupo');
-
-// Explorador (conta grátis) é lead: mesma regra.
-assert.match(textoTriagemEquipe({ perfil: { role: 'explorador' }, dossie: {} }), /ANTES DE PASSAR/);
-
-// Dossiê mínimo completo: pode escalar na hora.
 const completo = { perfil_investidor: ['revenda'], perfil_ia: { caminho: 'aprender' }, cidades_interesse: [{ cidade: 'Maceió', uf: 'AL' }], faixa_capital: '150_400k' };
-const ok = textoTriagemEquipe({ perfil: null, dossie: completo });
-assert.match(ok, /PASSAR PARA A EQUIPE: o perfil mínimo já está levantado/);
-assert.doesNotMatch(ok, /NÃO use \[\[ESCALAR\]\]/);
+for (const a of [{ dossie: {} }, { dossie: completo }, { perfil: { role: 'explorador' }, dossie: {} }, { dossie: {}, lancamentoVigente: true }]) {
+  const t = textoTriagemEquipe(a);
+  assert.match(t, /NÃO ofereça atendente/);
+  assert.match(t, /Busca de imóveis/);
+  assert.match(t, /INSISTIR/, 'quem insiste ainda chega à equipe');
+  assert.match(t, /não prometa ligação/);
+  assert.doesNotMatch(t, /PERGUNTE se quer falar|vai falar com ela|assim que puder/);
+}
+assert.match(textoTriagemEquipe({ dossie: {}, lancamentoVigente: true }), /GRUPO/);
+assert.doesNotMatch(textoTriagemEquipe({ dossie: {} }), /GRUPO/);
 
-// Caso Felipe: tudo menos caminho e capital → ainda tria, e cita as duas lacunas.
-const felipe = textoTriagemEquipe({ perfil: null, dossie: { perfil_investidor: ['revenda'], cidades_interesse: [{ cidade: 'Maceió', uf: 'AL' }] } });
+// Dossiê: cita só as lacunas (caso Felipe) e some quando completo.
+const felipe = textoTriagemEquipe({ dossie: { perfil_investidor: ['revenda'], cidades_interesse: [{ cidade: 'Maceió', uf: 'AL' }] } });
 assert.match(felipe, /aprender primeiro ou já arrematar/);
 assert.match(felipe, /quanto tem para investir/);
 assert.doesNotMatch(felipe, /o objetivo/);
+assert.doesNotMatch(textoTriagemEquipe({ dossie: completo }), /Ainda falta saber/);
 
-// Cliente pagante: sem bloco (segue a regra de sempre).
+// Cliente pagante: sem bloco (pediu pessoa, a equipe é avisada).
 assert.equal(textoTriagemEquipe({ perfil: { role: 'top2' }, dossie: {} }), '');
-console.log('✓ triagem antes da equipe: lead tria, perfil completo escala, pagante segue a regra de sempre');
+
+// Nenhuma outra instrução do WhatsApp manda oferecer atendente; a retomada não promete gente.
+assert.match(AVISO_RETOMADA, /^Desculpe a demora!/, 'prefixo usado para não repetir o aviso em 24 h');
+assert.doesNotMatch(AVISO_RETOMADA, /equipe|pessoa/);
+const fonte = readFileSync(new URL('../../api/chat-suporte.js', import.meta.url), 'utf8') + readFileSync(new URL('../../api/whatsapp-responder.js', import.meta.url), 'utf8');
+assert.doesNotMatch(fonte, /PERGUNT(E|AR) se (ela )?quer (falar|conversar) com alguém da equipe|ANTES DE PASSAR PARA A EQUIPE/);
+console.log('✓ equipe: a IA resolve pela plataforma, não oferece atendente e só escala com insistência ou problema de conta');

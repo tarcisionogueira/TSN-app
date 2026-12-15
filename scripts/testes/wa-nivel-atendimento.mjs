@@ -17,7 +17,7 @@ console.log('ok — nível de atendimento: pago completo, demais básico com rec
 const { limparSaidaWa, textoTriagemEquipe } = await import('../../api/whatsapp-responder.js');
 assert.equal(limparSaidaWa('Entra no grupo: https://chat.whatsapp.com/AbC123 . Qual cidade?'), 'Entra no grupo:. Qual cidade?'.replace(':.', ':.'));
 assert.ok(!limparSaidaWa('veja https://chat.whatsapp.com/x').includes('removido'));
-// Sem lançamento: pergunta se quer falar com a equipe; não escala por conta própria.
-assert.match(textoTriagemEquipe({ dossie: {} }), /PERGUNTE \(uma vez\)/);
+// 15/12: não oferece atendente; leva para a plataforma.
+assert.match(textoTriagemEquipe({ dossie: {} }), /NÃO ofereça atendente/);
 assert.match(textoTriagemEquipe({ dossie: {}, lancamentoVigente: true }), /GRUPO/);
-console.log('ok — grupo sem "[link removido]"; equipe só com o sim');
+console.log('ok — grupo sem "[link removido]"; equipe só com insistência');

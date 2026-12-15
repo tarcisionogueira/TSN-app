@@ -60,7 +60,7 @@ const ORCAMENTO_MS = 45000;
 // 10/12 (arena): humano conduz, mas a pessoa não fica sozinha — 30 min sem resposta, a IA retoma.
 export const ESPERA_HUMANO_MS = 30 * 60000;
 export const ESPERANDO = 'aguardando humano';
-export const AVISO_RETOMADA = 'Desculpe a demora! Nossa equipe ainda não conseguiu te responder, então sigo com você por aqui. Se preferir falar com uma pessoa, é só dizer.';
+export const AVISO_RETOMADA = 'Desculpe a demora! Sigo com você por aqui.';
 
 async function sb(method, path, body, prefer) {
   const r = await fetch(`${SB}/rest/v1/${path}`, {
@@ -91,7 +91,7 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {})
   const combo = planos.find((p) => p.plano_key === 'combo' && p.ativo);
   if (combo) linhas.push(`- ${combo.nome} (quem quer imóveis E veículos): ${brl(combo.preco)}/mês${combo.preco_anual ? ` ou ${brl(combo.preco_anual)}/ano` : ''}. Link: ${SITE}/?${UTM}&utm_content=plano_combo#/planos`);
   const ass = planos.find((p) => p.plano_key === 'assessorado' && p.ativo);
-  if (ass) linhas.push(`- ${ass.nome} (equipe faz a arrematação com o cliente, do edital à posse): ${brl(ass.preco)} parcelado${ass.preco_vista ? ` ou ${brl(ass.preco_vista)} à vista` : ''}${Number(ass.honorarios_exito_pct) > 0 ? ` + ${Number(ass.honorarios_exito_pct)}% de êxito sobre a arrematação` : ''}. Fechamento é com consultor: encerre com [[ESCALAR]] quando ela quiser.`);
+  if (ass) linhas.push(`- ${ass.nome} (equipe faz a arrematação com o cliente, do edital à posse): ${brl(ass.preco)} parcelado${ass.preco_vista ? ` ou ${brl(ass.preco_vista)} à vista` : ''}${Number(ass.honorarios_exito_pct) > 0 ? ` + ${Number(ass.honorarios_exito_pct)}% de êxito sobre a arrematação` : ''}. Contrata pelo site. Link: ${SITE}/?${UTM}&utm_content=plano_assessoria#/planos?plano=assessorado`);
   for (const e of ebooks.filter((x) => x.ativo && Number(x.preco) > 0).slice(0, 6)) {
     linhas.push(`- E-BOOK "${e.titulo}": ${brl(e.preco)}${e.concede_plano === 'top2' && e.concede_meses ? ` (inclui ${e.concede_meses} mês do Investidor Pro)` : ''}. Link: ${SITE}/p/ebook/${e.id}?${UTM}&utm_content=ebook`);
   }
@@ -256,7 +256,7 @@ async function montarContexto(tel, conv, pendentes = []) {
     ? `\n\n## EVENTOS E LANÇAMENTOS VIGENTES (as ÚNICAS datas, condições e prazos que você pode citar):\n${eventos}`
     : '\n\n## EVENTOS E LANÇAMENTOS: nenhum vigente agora — não mencione aula, lançamento, condição especial nem prazo de oferta. '
       + 'Sem data nova, o caminho é (13/12, dono): para quem quer aprender, o curso gravado Pronto para Arrematar em 7 Dias no preço normal (R$ 997, com 90 dias do BidPro Investidor Pro); '
-      + 'para quem quer arrematar com alguém do lado, a Assessoria; e, se a pessoa preferir falar com gente ou tiver dúvida que você não resolve, um atendente da equipe (o Tarcísio ou o Romualdo), respeitando o bloco sobre PASSAR PARA A EQUIPE.');
+      + 'para quem quer arrematar com alguém do lado, a Assessoria. Não ofereça atendente.');
 
   const hist = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`) || [];
   const mensagens = hist.reverse().filter((m) => m.texto)
@@ -269,8 +269,13 @@ async function montarContexto(tel, conv, pendentes = []) {
   const semEmail = emailTravado(hist);
   const textoGrupo = grupo ? `\n\n## GRUPO DO LANÇAMENTO "${grupo.titulo}": ${momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo, semEmail }).texto}` : '';
   const textoEncerrar = conversaCompleta({ conv, perfil: baseDossie, grupo, hist }) ? `\n\n## ENCERRAMENTO: ${TEXTO_ENCERRAR}` : '';
-  const textoRitmo = '\n\n## OBJETIVO DESTA CONVERSA: manter a pessoa aquecida, criar conexão, montar o dossiê e garantir que ela esteja no grupo e no lançamento para poder comprar o curso. '
-    + 'Ao passar para a equipe, NUNCA prometa prazo ("ainda hoje", "em minutos"): diga que alguém da equipe vai chamar assim que puder e continue ajudando. '
+  const textoRitmo = '\n\n## OBJETIVO DESTA CONVERSA: (dono, 15/12) três focos, nesta ordem, sempre como conversa: (1) PREENCHER O DOSSIÊ, uma pergunta por mensagem; '
+    + (grupo?.data && Date.parse(grupo.data) > Date.now()
+      ? '(2) CONVIDAR e LEMBRAR DO EVENTO (pelos blocos INSCRIÇÃO e GRUPO): quem já está inscrita ouve um lembrete natural do dia e da hora quando encaixar, sem repetir em mensagens seguidas; '
+      : '(2) se houver campanha vigente no bloco EVENTOS, apresentar a condição dela (o evento em si já passou: não convide para ele); sem campanha, pule este foco; ')
+    + '(3) APRESENTAR AS SOLUÇÕES do BidPro ligando cada uma ao que a pessoa contou (o que resolve para ela, com um exemplo concreto), para gerar interesse em comprar; preço e link só quando o ESTÁGIO permitir. '
+    + 'A equipe pode assumir a conversa quando quiser (o sistema cuida disso): não anuncie nem ofereça. '
+    + 'NUNCA prometa que alguém vai chamar ou ligar, nem prazo ("ainda hoje", "em minutos"): resolva por aqui, com as soluções da plataforma. '
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
@@ -334,7 +339,7 @@ export function faltaDossie(perfil = {}) {
   ].filter(Boolean);
 }
 
-// TRIAR ANTES DE PASSAR PARA A EQUIPE (13/12, dono — casos Felipe e Júnior: "a automação é para trazer todo o perfil do
+// (Histórico; desde 15/12 a IA não oferece a equipe — ver o corpo de textoTriagemEquipe.) TRIAGEM (13/12, dono — casos Felipe e Júnior: "a automação é para trazer todo o perfil do
 // cliente para a gente ser assertivo e não ficar ligando como central de atendimento"). O Júnior pediu ligação com o
 // dossiê vazio e foi escalado na primeira frase; o Felipe, que estava estudando, recebeu da PRÓPRIA IA a oferta de um
 // consultor. O código decide SE já dá para passar (lead não pagante com dossiê mínimo incompleto = ainda não); a IA só
@@ -354,7 +359,7 @@ export function textoNivelAtendimento(perfil = null) {
   return '\n\n## NÍVEL DE ATENDIMENTO: BÁSICO (contato sem plano pago — conta grátis ou ainda sem conta). Para todos vale:'
     + ' (1) conhecer a pessoa e completar o DOSSIÊ; (2) responder dúvida GERAL de leilão em poucas frases (o que é judicial e extrajudicial, as duas formas a prazo, os passos, os riscos comuns);'
     + ' (3) BUSCAR e mostrar imóveis do acervo pelo filtro dela, quantas vezes ela pedir — e oferecer isso por iniciativa própria quando souber cidade e tipo (o sistema manda os mais descontados com o link aberto, e os próximos se ela recusar);'
-    + ' (4) planos, cursos, preços, cadastro, acesso e pagamento; (5) passar para a equipe pelas regras de triagem.'
+    + ' (4) planos, cursos, preços, cadastro, acesso e pagamento; (5) pedido de pessoa: siga o bloco QUANDO PEDIR UMA PESSOA.'
     + ' Respostas CURTAS: no máximo 3 parágrafos pequenos. NÃO faça aqui o trabalho do plano pago:'
     + ' analisar um imóvel específico (edital, matrícula, ocupação, dívidas, viabilidade), calcular custos e lucro de um arremate, definir estratégia ou valor de lance,'
     + ' gerar relatório (mercadológico ou documental/jurídico) de um imóvel ou acompanhar imóveis para ela.'
@@ -368,22 +373,18 @@ export function textoNivelAtendimento(perfil = null) {
 export function textoTriagemEquipe({ perfil = null, dossie = {}, lancamentoVigente = false } = {}) {
   if (perfil && ROLES_PAGANTES.includes(perfil.role)) return '';
   const falta = faltaDossie(dossie || {});
-  // 14/12 (dono): "não direcione diretamente para o atendente, pois nem sempre ele vai estar disponível; filtre o dossiê,
-  // convide para o grupo e, depois da data do lançamento, monte o dossiê e pergunte se tem interesse em falar com um
-  // atendente para saber mais sobre a assessoria ou os planos". A IA PERGUNTA; só escala com o sim.
-  const nuncaOferecer = lancamentoVigente
-    ? ' Até o lançamento, quem quer aprender ou está estudando vai para o GRUPO e a condição especial do Pronto para Arrematar em 7 Dias — não ofereça atendente a essa pessoa. '
-      + 'Para quem quer arrematar com a equipe (assessoria) ou tem dúvida de plano: explique você, complete o dossiê e então PERGUNTE se quer falar com alguém da equipe; escale só com o sim.'
-    : ' Sem lançamento vigente: com o dossiê levantado, PERGUNTE (uma vez) se ela tem interesse em falar com alguém da equipe para saber mais sobre a assessoria ou sobre os planos; escale só com o sim. Não escale por iniciativa própria.';
-  if (!falta.length) {
-    return '\n\n## PASSAR PARA A EQUIPE: o perfil mínimo já está levantado. Se a pessoa pedir ligação, atendente ou consultor, ou disser SIM à sua pergunta, '
-      + 'diga que alguém da equipe vai falar com ela assim que puder e encerre com [[ESCALAR]], sem prometer prazo.' + nuncaOferecer;
-  }
-  return '\n\n## ANTES DE PASSAR PARA A EQUIPE (siga): ainda falta saber ' + falta.join(', ') + '. '
-    + 'Se a pessoa pedir ligação, atendente ou consultor: acolha em uma frase (claro, alguém da equipe vai falar com ela), '
-    + 'explique que, para essa pessoa já chegar sabendo como ajudar, você precisa de duas ou três informações rápidas, e faça UMA pergunta: a primeira lacuna da lista. '
-    + 'NÃO use [[ESCALAR]] ainda. Use [[ESCALAR]] só quando: as lacunas acabarem; a pessoa se recusar a responder ou repetir o pedido depois de uma pergunta de triagem; '
-    + 'for problema de conta, acesso ou pagamento; ou ela quiser fechar a Assessoria. Ao passar, nunca prometa prazo.' + nuncaOferecer;
+  // 15/12 (dono): "evitar direcionar ao atendente e focar nas soluções da plataforma… assim evita essa expectativa".
+  // Troca a regra de 14/12 (perguntar se quer falar com a equipe): a IA não oferece mais; só escala se a pessoa INSISTIR
+  // depois de a IA tentar resolver, ou no que só a equipe faz (conta, acesso, pagamento, falha).
+  const solucoes = lancamentoVigente
+    ? 'a palestra e o GRUPO (condição especial do Pronto para Arrematar em 7 Dias) para quem quer aprender ou está estudando; a Busca de imóveis com o filtro dela; o Investidor Pro para analisar sozinha; a Assessoria, explicada por você e com o link do CATÁLOGO, para quem quer arrematar com a equipe'
+    : 'a Busca de imóveis com o filtro dela; o curso Pronto para Arrematar em 7 Dias para quem quer aprender; o Investidor Pro para analisar sozinha; a Assessoria, explicada por você e com o link do CATÁLOGO, para quem quer arrematar com a equipe';
+  return '\n\n## QUANDO PEDIR UMA PESSOA (siga): NÃO ofereça atendente, consultor, reunião nem ligação por iniciativa própria, e não pergunte se ela quer falar com alguém. '
+    + `Leve para a solução da plataforma que combina com ela: ${solucoes}. `
+    + 'Se ela pedir atendente, consultor ou ligação: acolha em meia frase, diga que consegue ajudar por aqui mesmo e pergunte qual é a dúvida ou o que ela quer resolver; não use [[ESCALAR]] nessa primeira vez. '
+    + 'Use [[ESCALAR]] só quando: ela INSISTIR em falar com uma pessoa depois disso; ou for problema de conta, acesso, pagamento ou falha da plataforma que você não resolve. '
+    + 'Nesse caso diga apenas que registrou o pedido para a equipe: não prometa ligação, horário, prazo nem que alguém já vai chamar.'
+    + (falta.length ? ` Ainda falta saber ${falta.join(', ')}: pergunte uma coisa por vez, como conversa, sem condicionar a ajuda à resposta.` : '');
 }
 
 // ENCERRAR A CONVERSA QUE SE COMPLETOU (12/12, dono: "se a pessoa responder todas as perguntas montando o perfil, receber

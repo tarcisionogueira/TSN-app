@@ -12,7 +12,7 @@ Leitura de 69 conversas (10 a 15/12): resposta da IA em 13 s (mediana), zero fal
 - **Despedida:** `despedidaEsperaEvento()` em `api/whatsapp-responder.js`. Convidada ao grupo vigente não recebe despedida até 2 h depois do início do evento; o chamado parado é finalizado em silêncio.
 - **Dívida cara:** a IA chamou o limite do cartão de "carta na manga" para uma pessoa com renda de R$ 3–4 mil. Regra absoluta 6 no SYSTEM de `api/chat-suporte.js` (vale para site e WhatsApp): não incentiva empréstimo, cartão ou cheque especial para comprar imóvel.
 - **CI "Testes" vermelho desde 14/12:** `testar:msis` esperava 20 tenants; são 19 desde a saída do Moniz de Aragão (be961630).
-- **Em aberto (decisão do dono):** tempo da equipe quando a pessoa pede humano (38 h, 26 h, 4 h, 1 h e 49 min nos 5 casos).
+- **Atendente só com insistência (dono, 15/12: "evitar direcionar ao atendente e focar nas soluções da plataforma… assim evita essa expectativa"):** nos 5 pedidos de humano a equipe levou 38 h, 26 h, 4 h, 1 h e 49 min. A IA do WhatsApp não oferece mais atendente, reunião nem ligação e não promete contato; leva à Busca, relatórios, curso, Investidor Pro ou Assessoria com link. Lead só é escalado se insistir ou em conta/acesso/pagamento/falha; pagante que pede pessoa continua escalado na hora. Troca a regra de 14/12. O atendente continua podendo assumir pelo painel; a IA tem três focos: dossiê, convidar/lembrar do evento, apresentar as soluções gerando interesse de compra. A Assessoria ganhou link no catálogo da IA (/planos?plano=assessorado). O chat do site não mudou (segue o prazo de 24/48 h).
 
 ## 14/12 — GÊMEOS COMPREI × LEILOEIRO, CHAMADO DE DOCUMENTOS FORA DA FILA, ATENDIMENTO (FATIAS 1–3), FUNIL SEMANAL
 

@@ -12,7 +12,7 @@ ok(t.includes('R$ 89,90/mês') && t.includes('R$ 899,00/ano'), 'preço do plano'
 ok(t.includes('R$ 5.000,00 à vista') && t.includes('10% de êxito'), 'assessoria');
 ok(t.includes('inclui 1 mês do Investidor Pro'), 'e-book com mês do sistema');
 ok(t.includes('nenhum disponível ainda') && !t.includes('Comece aqui'), 'curso grátis não é oferta');
-ok((t.match(/utm_medium=ia/g) || []).length === 3, 'todo link com UTM da IA');
+ok((t.match(/utm_medium=ia/g) || []).length === 4 && t.includes('plano_assessoria#/planos?plano=assessorado'), 'todo link com UTM da IA, assessoria inclusive');
 console.log('✓ catálogo do WhatsApp: preços do banco, curso grátis fora, links rastreados');
 
 // HashRouter: o link do plano precisa da rota DEPOIS do "#" (sem ele, /planos cai na home) e a UTM antes.
