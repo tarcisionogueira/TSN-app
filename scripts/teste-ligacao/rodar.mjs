@@ -6,6 +6,22 @@ import { spawnSync } from 'node:child_process';
 import { createServer } from 'vite';
 import { Builder, By, Capabilities } from 'selenium-webdriver';
 
+/** Duração e volume de cada lado na gravação. Sem ffmpeg, só o tamanho: confira o artefato depois. */
+function conferir(arq) {
+  const bytes = fs.statSync(arq).size;
+  const wav = `${arq}.wav`;
+  if (spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', arq, '-ac', '1', '-ar', '16000', wav]).status !== 0) return { bytes, som: 'NÃO conferido nesta máquina (sem ffmpeg)', falhasDoAudio: bytes > 15000 ? [] : ['gravação pequena demais'] };
+  const volume = (ss, t) => Number(/max_volume: (-?[\d.]+|-inf)/.exec(spawnSync('ffmpeg', ['-ss', ss, '-t', t, '-i', wav, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)?.[1] ?? NaN);
+  const segundos = Number((fs.statSync(wav).size / 32000).toFixed(1));
+  const mic = volume('0.3', '2.5'), pessoa = volume('9', '5');
+  const falhasDoAudio = [];
+  if (!(segundos > 12)) falhasDoAudio.push('gravação curta');
+  if (!(mic > -60)) falhasDoAudio.push('meu microfone não entrou na gravação');
+  if (!(pessoa > -45)) falhasDoAudio.push('a pessoa não entrou na gravação');
+  return { bytes, segundos, kbps: Number((bytes * 8 / segundos / 1000).toFixed(1)), volume_mic_db: mic, volume_pessoa_db: pessoa, falhasDoAudio };
+}
+if (process.argv[2] === '--conferir') { console.log(conferir(process.argv[3])); process.exit(0); }
+
 const alvo = process.argv[2] || 'chrome';
 const aqui = path.dirname(process.argv[1]);
 const falso = path.resolve(aqui, 'apiCall-falso.js');
@@ -56,19 +72,10 @@ try {
   fs.mkdirSync('saida-ligacao', { recursive: true });
   const arq = `saida-ligacao/${alvo}.${/mp4/.test(saida.mime) ? 'm4a' : /ogg/.test(saida.mime) ? 'ogg' : 'webm'}`;
   fs.writeFileSync(arq, Buffer.from(b64, 'base64'));
-  const wav = `saida-ligacao/${alvo}.wav`;
-  spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', arq, '-ac', '1', '-ar', '16000', wav]);
-  const volume = (ss, t) => Number(/max_volume: (-?[\d.]+|-inf)/.exec(spawnSync('ffmpeg', ['-ss', ss, '-t', t, '-i', wav, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)?.[1] ?? NaN);
-  saida.bytes = fs.statSync(arq).size;
-  saida.segundos = Number((fs.statSync(wav).size / 32000).toFixed(1));
-  saida.kbps = Number((saida.bytes * 8 / saida.segundos / 1000).toFixed(1));
-  saida.volume_mic_db = volume('0.3', '2.5');
-  saida.volume_pessoa_db = volume('9', '5');
+  Object.assign(saida, conferir(arq));
   const falhas = [];
   if (!saida.audio.tocando || saida.audio.tempo < 5) falhas.push('a voz da pessoa não tocou');
-  if (!(saida.segundos > 12)) falhas.push('gravação curta');
-  if (!(saida.volume_mic_db > -60)) falhas.push('meu microfone não entrou na gravação');
-  if (!(saida.volume_pessoa_db > -45)) falhas.push('a pessoa não entrou na gravação');
+  falhas.push(...(saida.falhasDoAudio || []));
   saida.resultado = falhas.length ? `FALHOU: ${falhas.join('; ')}` : 'OK';
 } catch (e) {
   saida.resultado = `FALHOU: ${e.message}`;
