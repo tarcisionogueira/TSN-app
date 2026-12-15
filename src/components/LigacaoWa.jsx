@@ -262,7 +262,7 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
   const podePedir = p && p.status === 'no_permission' && p.pode_pedir && estado.janela_aberta && !estado.optout;
   const porqueNaoPede = !p || p.status !== 'no_permission' || podePedir ? '' : estado.optout ? 'A pessoa pediu para não receber mensagens ativas.'
     : !estado.janela_aberta ? 'A pessoa não escreve há mais de 24 h. Espere ela responder para pedir a autorização.'
-    : 'Já foi pedido. A Meta permite 1 pedido por dia e 2 por semana.';
+    : 'O pedido de autorização já foi enviado; falta a pessoa aceitar no WhatsApp. Você pode enviar outro pedido amanhã (no máximo 2 em 7 dias). Esse limite é só do pedido: depois de aceito, dá para ligar várias vezes durante 7 dias.';
 
   return createPortal(
     <div role="dialog" aria-label={`Ligação para ${nome}`} style={{ position: 'fixed', right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))', zIndex: 4000, width: 'min(340px, calc(100vw - 24px))', boxSizing: 'border-box',
@@ -296,7 +296,7 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
         </div>
       ) : !estado ? (!erro && <div style={{ color: '#64748b' }}><Loader2 size={14} style={{ verticalAlign: 'middle' }} /> Conferindo a autorização…</div>)
         : p.status === 'no_permission' ? (<>
-          <div style={{ marginBottom: 10 }}>Para ligar, a pessoa precisa autorizar no WhatsApp.</div>
+          <div style={{ marginBottom: 10 }}>Para ligar, a pessoa precisa autorizar no WhatsApp. A autorização vale 7 dias (ou sempre, se ela escolher).</div>
           {podePedir
             ? <button type="button" onClick={pedir} disabled={fase === 'pedindo'} style={botao('#0D63DB', fase === 'pedindo')}><Phone size={16} /> {fase === 'pedindo' ? 'Enviando…' : 'Pedir para ligar'}</button>
             : <div style={{ color: '#b45309' }}>{porqueNaoPede}</div>}
