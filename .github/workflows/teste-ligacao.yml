@@ -17,7 +17,7 @@ jobs:
       matrix:
         include:
           - { alvos: chrome android firefox, so: ubuntu-latest }
-          - { alvos: iphone safari, so: macos-15 }
+          - { alvos: iphone safari, so: macos-latest }
     runs-on: ${{ matrix.so }}
     timeout-minutes: 35
     steps:
