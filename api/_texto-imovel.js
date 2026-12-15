@@ -208,7 +208,10 @@ export function extrairAreaM2(texto, { permitirSolta = true, uf = null } = {}) {
   // 01/10: "Terreno de 1.201.00m²" (APICE — milhar E decimal com ponto) gravou 201: nenhuma forma
   // fechava o número inteiro e a solta começava no MEIO dele. A 1ª alternativa lê essa forma, e o
   // lookbehind impede começar depois de dígito ou ponto (o mesmo cuidado de areaEmHectares).
-  const NUM = '(?<![\\d.])(\\d{1,3}(?:\\.\\d{3})+\\.\\d{1,2}(?![\\d.])|\\d{1,3}(?:\\.\\d{3})*(?:,\\d{1,4})?|\\d+(?:[.,]\\d{1,4})?)';
+  // 15/12 (MULLERLEIL 8841): matrícula gaúcha usa 5 a 12 casas ("105,47734m2", "46,700806m²"). Com o teto
+  // de 4, o número não fechava e a busca recomeçava DEPOIS da vírgula: apartamento de 86,74 m² gravado com 47.734.
+  // Sem teto curto de casas, e nunca começando no meio de um decimal ("dígito + vírgula" antes).
+  const NUM = '(?<![\\d.])(?<!\\d,)(\\d{1,3}(?:\\.\\d{3})+\\.\\d{1,2}(?![\\d.])|\\d{1,3}(?:\\.\\d{3})*(?:,\\d{1,15})?|\\d+(?:[.,]\\d{1,15})?)';
   // "1.234,56" (pt-BR) vs "1234.56": só trata o ponto como milhar quando há vírgula decimal.
   // 30/09: "58.255m²" / "13.584m²" (grupo de milhar EXATO, sem vírgula) é milhar — lido como
   // decimal, 18 lotes ativos tinham área mil vezes menor (Gleba 13.584 m² gravada 13,584 m²).
@@ -226,8 +229,17 @@ export function extrairAreaM2(texto, { permitirSolta = true, uf = null } = {}) {
     // "46,57 M2 DE ÁREA PRIVATIVA, 81,42M2 DE ÁREA DO TERRENO" (ficha CAIXA/TORRES3): o número
     // vem ANTES do rótulo. Testar "rótulo → número" primeiro casava "ÁREA PRIVATIVA, 81,42M2" —
     // o número do rótulo SEGUINTE — e a casa saía com a área do terreno (seco de 24/09).
-    new RegExp(`${NUM}\\s*${UNI}\\s+de\\s+área\\s+(?:constru[íi]da|privativa|edificada|útil)`, 'i'),
-    new RegExp(`área\\s+(?:constru[íi]da|privativa|edificada|útil)[^\\d]{0,20}${NUM}\\s*${UNI}`, 'i'),
+    new RegExp(`${NUM}\\s*${UNI}\\s+de\\s+área\\s+(?:real\\s+)?(?:constru[íi]da|privativa|edificada|útil)`, 'i'),
+    // 15/12: "199,41 M² PRIVATIVOS E BOX COM 14,92 M² PRIVATIVOS" (TURANI) — sem isto o box vencia o apartamento.
+    new RegExp(`${NUM}\\s*${UNI}\\s+privativos`, 'i'),
+    // Com a vírgula, só se o número NÃO for dono do rótulo seguinte ("área útil, de 51,92m²", "Área útil; 87,00m² - Vagas").
+    new RegExp(`área\\s+(?:real\\s+)?(?:constru[íi]da|privativa|edificada|útil)\\s*[,;]\\s*(?:de\\s+)?${NUM}\\s*${UNI}(?!\\s*(?:de\\s+)?área)`, 'i'),
+    // Vírgula ou ponto e vírgula depois do rótulo encerra a medida: "73,46m² área útil, 41,52884m² área comum"
+    // (SILVALEILOES) dava a área COMUM.
+    new RegExp(`área\\s+(?:real\\s+)?(?:constru[íi]da|privativa|edificada|útil)[^\\d,;]{0,20}${NUM}\\s*${UNI}`, 'i'),
+    // "áreas: privativa de 38,29m2", "área privativa coberta edificada de 63,718m²", "privativa coberta padrão
+    // (apartamento) de 44,10m²": a privativa vence a "área total" que vem depois.
+    new RegExp(`privativa(?:\\s+(?:coberta|edificada|padrão|total|real|principal))*(?:\\s*\\([^)\\d]{1,25}\\))?\\s*(?:de|:)\\s*${NUM}\\s*${UNI}`, 'i'),
     new RegExp(`área\\s+total[^\\d]{0,20}${NUM}\\s*${UNI}`, 'i'),
     // "260 m² de área terreno" / "Área Terreno: 260.00 m²" (BIASI, 29/09): sem o "do". Número
     // ANTES do rótulo primeiro — "área terreno, 144,52 m² de área comum" casaria a área COMUM.
@@ -235,8 +247,8 @@ export function extrairAreaM2(texto, { permitirSolta = true, uf = null } = {}) {
     new RegExp(`área\\s+(?:do\\s+|de\\s+)?terreno[^\\d,;]{0,20}${NUM}\\s*${UNI}`, 'i'),
   ];
   for (const re of tentativas) {
-    const v = plausivel(paraNumero((t.match(re) || [])[1]));
-    if (v) return v;
+    // Todas as ocorrências, não só a 1ª: "303, 01 m² de área construída, 303,01 m² de área privativa" (PESTANA) começa por 1.
+    for (const m of t.matchAll(new RegExp(re.source, 'gi'))) { const v = plausivel(paraNumero(m[1])); if (v) return v; }
   }
   if (!permitirSolta) return 0;
   // FRENTE × FUNDO (25/10, caso do dono: "terreno com 11 metros de frente e 25 metros de frente a fundo",

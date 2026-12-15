@@ -97,7 +97,9 @@ export function extrairMatriculaTexto(texto) {
     return best || null;
   };
   // NÚMERO + unidade, reusado nos padrões abaixo.
-  const N = '(\\d{1,3}(?:\\.\\d{3})*,\\d{1,4}|\\d{1,7}(?:,\\d{1,4})?)';
+  // 15/12: 5 ou mais casas decimais ("86,74000m2", matrícula gaúcha) não fechavam com o teto de 4 e a leitura recomeçava
+  // depois da vírgula: 74.000 m² na matrícula, que é a área que prevalece no relatório. Mesmo conserto de extrairAreaM2.
+  const N = '(?<![\\d.])(?<!\\d,)(\\d{1,3}(?:\\.\\d{3})*,\\d{1,15}|\\d{1,7}(?:,\\d{1,15})?)';
   const UN = '(?:m²|m2|mts?2|metros?\\s+quadrados?)';
   // Qualificadores que designam a área EDIFICADA/PRIVATIVA — a que baliza o R$/m².
   // `comum` e `fração ideal` continuam de fora de propósito.
