@@ -17,4 +17,6 @@ as $$
      and exists (select 1 from perfis p where p.id = auth.uid() and p.role in ('admin','analista','consultor'))
      and public.atendente_ve_chamado(w.chamado_id)
 $$;
+-- Rodado pelo dono em 15/12: sem isto, anônimo podia executar (devolvia vazio).
+revoke execute on function public.wa_ligacao_liberadas(uuid[]) from public, anon;
 grant execute on function public.wa_ligacao_liberadas(uuid[]) to authenticated;
