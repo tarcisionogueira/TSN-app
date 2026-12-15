@@ -17,7 +17,7 @@ const chrome = (extra = {}) => new Capabilities({ browserName: 'chrome', 'goog:c
 const CAPS = {
   chrome: () => chrome(),
   android: () => chrome({ mobileEmulation: { deviceMetrics: { width: 393, height: 851, pixelRatio: 2.75, touch: true }, userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' } }),
-  firefox: () => new Capabilities({ browserName: 'firefox', 'moz:firefoxOptions': { args: ['-headless'], prefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true } } }),
+  firefox: () => new Capabilities({ browserName: 'firefox', 'moz:firefoxOptions': { args: ['-headless'], prefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true, 'media.peerconnection.ice.obfuscate_host_addresses': false, 'media.peerconnection.ice.loopback': true } } }),
   safari: () => new Capabilities({ browserName: 'safari', 'webkit:WebRTC': { DisableInsecureMediaCapture: true } }),
   iphone: () => new Capabilities({ browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceType': 'iPhone', 'webkit:WebRTC': { DisableInsecureMediaCapture: true } }),
 };
@@ -72,7 +72,7 @@ try {
   saida.resultado = falhas.length ? `FALHOU: ${falhas.join('; ')}` : 'OK';
 } catch (e) {
   saida.resultado = `FALHOU: ${e.message}`;
-  if (d) saida.estado = await d.executeScript('return { texto: document.body.innerText, avisos: window.avisos, T: window.T && { resposta: !!T.resposta, atendida: T.atendida, erroPessoa: T.erroPessoa } }').catch((x) => x.message);
+  if (d) saida.estado = await d.executeScript('return { texto: document.body.innerText, avisos: window.avisos, T: window.T && { resposta: !!T.resposta, atendida: T.atendida, erroPessoa: T.erroPessoa, ice: T.pc && T.pc.iceConnectionState, cand: (T.resposta || "").match(/a=candidate.*/g) } }').catch((x) => x.message);
 } finally {
   await d?.quit().catch((e) => console.warn('fechar navegador:', e.message));
   await servidor.close();

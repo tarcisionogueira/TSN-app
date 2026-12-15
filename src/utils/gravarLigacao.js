@@ -17,7 +17,7 @@ export function fecharSom(ctx) {
 }
 async function ligado(ctx) {
   if (!ctx || ctx.state === 'closed') return false;
-  await Promise.race([ctx.resume().catch((e) => console.warn('[gravacao] retomar contexto:', e?.message || e)), new Promise((r) => setTimeout(r, 1000))]);
+  await Promise.race([ctx.resume().catch((e) => console.warn('[gravacao] retomar contexto:', e?.message || e)), new Promise((r) => setTimeout(r, 2500))]);
   return ctx.state === 'running';
 }
 
