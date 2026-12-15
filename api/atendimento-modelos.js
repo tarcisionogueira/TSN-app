@@ -184,7 +184,7 @@ export default async function handler(req, res) {
       let d = String(telBruto || '').replace(/\D/g, '');
       if (d.length === 10 || d.length === 11) d = `55${d}`;
       if (!/^55\d{10,11}$/.test(d)) { res.status(400).json({ error: 'Número inválido — use DDD + número (ex.: 71 99999-9999)' }); return; }
-      telefone = d;
+      telefone = await rpc('wa_tel_da_conversa', { p_tel: d });   // #707: a conversa pode estar sem o nono dígito
       [conv] = (await sb('GET', `wa_conversas?telefone=eq.${telefone}&select=telefone,canal,optout_em,chamado_id&limit=1`)) || [];
       if (conv?.chamado_id && !await chamadoVisivel(conv.chamado_id)) { res.status(403).json({ error: 'Este número já está com outra equipe (cliente)' }); return; }
     }

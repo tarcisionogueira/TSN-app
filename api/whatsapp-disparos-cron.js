@@ -133,8 +133,10 @@ export default async function handler(req, res) {
     if (!pego?.length) { res.status(200).json({ ok: true, pulado: 'reivindicado por outro', ...resumo }); return; }
 
     // Reconfere na hora: pediu SAIR ou começou a conversar desde que entrou na fila → cancela.
-    const [conv] = (await sb('GET', `wa_conversas?telefone=eq.${encodeURIComponent(prox.telefone)}&select=optout_em,nome,user_id`)) || [];
-    const recentes = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(prox.telefone)}&autor=eq.pessoa&criado_em=gte.${new Date(Date.now() - 7 * 86400000).toISOString()}&select=id&limit=1`)) || [];
+    const telConv = await sb('POST', 'rpc/wa_tel_da_conversa', { p_tel: prox.telefone });   // #707: com ou sem o nono dígito
+    if (!telConv) throw new Error('wa_tel_da_conversa sem resposta: sem conferir a saída, não envia');
+    const [conv] = (await sb('GET', `wa_conversas?telefone=eq.${encodeURIComponent(telConv)}&select=optout_em,nome,user_id`)) || [];
+    const recentes = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(telConv)}&autor=eq.pessoa&criado_em=gte.${new Date(Date.now() - 7 * 86400000).toISOString()}&select=id&limit=1`)) || [];
     if (conv?.optout_em || recentes.length) {
       await sb('PATCH', `wa_disparos?id=eq.${prox.id}`, { status: 'cancelado', erro: conv?.optout_em ? 'pediu SAIR' : 'já está conversando' }, 'return=minimal');
       res.status(200).json({ ok: true, cancelado: prox.id, ...resumo }); return;

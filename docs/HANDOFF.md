@@ -15,7 +15,7 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 - #701 (dono, 16/12): dados para a procuração de Porto Alegre. O dono já pediu; ao chegar, enviar ao escritório pelo e-mail BidPro.
 - #700 (Claude, 18/12): guia da diferença do TRT5. Ver se o escritório mandou; da juntada do cálculo correm 5 dias. Cliente sempre em cópia.
 - #695 (dono, 18/12): comprovantes das parcelas 2 a 5 de um arremate; a 6ª vence em 20/12.
-- #707 (Claude, 16/12): WhatsApp sem o nono dígito fura o pedido de saída. #708 (Claude, 18/12): provar que o banco aguenta um lote. **Os dois antes de qualquer lote grande.**
+- #708 (Claude, 18/12): provar que o banco aguenta um lote de WhatsApp. **Antes de qualquer lote grande.** (#707, do nono dígito, corrigida em 15/12.)
 
 **2. Prioridade máxima já vencida, todas do dono**
 - ~~#624 e #674~~: **Split habilitado no Asaas em 15/12** (dono, com o Token App; conferido no painel). Falta ver a primeira venda real dividir → #705 (Claude, 16/12). A carteira do coprodutor está ativa e apta (`parceiro_split`, não `perfis.asaas_wallet_id`); #631 fechada.
@@ -55,12 +55,12 @@ Pedido do dono, com a palestra no ar (20h às 21h). Modelo `lanc_ao_vivo_agora` 
 - `api/_wa-lotes.js` (`loteDaSala`): lote com o link da sala sai depois das 20h e é cancelado 15 min antes do fim. Os demais seguem 9h às 20h.
 - `rotuloPeloTexto`: modelo criado direto na Meta com "Oi, {{1}}" agora recebe o nome da pessoa; antes mandaria o mesmo texto a todos.
 
-**⚠️ O banco caiu às 20h26 e o site falhou por uns 3 minutos.** Primeiros timeouts às 20h19. Causa provável: cada evento em `chamados` fazia cada aba do Atendimento e o contador do menu relerem tudo (4.354 consultas em 9 min, de 2 máquinas). Às 20h24 a sessão pôs 3 envios em paralelo, o que somou carga pouco antes da queda. Corrigido com `src/utils/recarregaAgrupada.js`; envio de volta a um por vez. **Nenhum lote grande antes de fechar #707 e #708.**
+**⚠️ O banco caiu às 20h26 e o site falhou por uns 3 minutos.** Primeiros timeouts às 20h19. Causa provável: cada evento em `chamados` fazia cada aba do Atendimento e o contador do menu relerem tudo (4.354 consultas em 9 min, de 2 máquinas). Às 20h24 a sessão pôs 3 envios em paralelo, o que somou carga pouco antes da queda. Corrigido com `src/utils/recarregaAgrupada.js`; envio de volta a um por vez. **Nenhum lote grande antes de fechar #708.**
 
 **Para a próxima**
 - Disparar 10 a 15 min ANTES do início: o lote começou 16 min depois e levou 23 min. Com um envio por vez (cerca de 30 por minuto), 800 pessoas pedem uns 30 min.
 - Link próprio para cada canal, para medir entrada e venda.
-- #707: resposta sem o nono dígito vira segunda conversa e fura o pedido de saída. #709: IA conversa com resposta automática de empresa.
+- #707 (CORRIGIDA na mesma noite): DDD + 8 finais (`wa_chave_tel`) é a identidade da pessoa no WhatsApp. Gatilho `wa_unifica_telefone` põe conversa e mensagem novas na conversa que já existe; a saída vale nas duas formas; público, filtros de repetição e painéis comparam pela chave (o painel contava 21 respostas ao lote, eram 36). Código novo que procure conversa por telefone usa `wa_tel_da_conversa`. As 18 conversas dobradas antigas ficaram como estão, e as mensagens novas caem na que tem fala da pessoa. #709: IA conversa com resposta automática de empresa.
 
 ## 15/12 — TABELA DE COMISSÕES CONFIRMADA PELO DONO (nada mudou no sistema)
 

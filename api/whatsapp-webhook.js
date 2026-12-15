@@ -307,6 +307,14 @@ export default async function handler(req, ctx) {
   const { conversas, mensagens, statuses, eventos, ligacoes } = lerEntregaWa(corpo);
   const agora = new Date().toISOString();
   try {
+    // #707: número antigo chega SEM o nono dígito; passa a usar o telefone da conversa que já existe. O gatilho
+    // `wa_unifica_telefone` garante o mesmo no banco; aqui é para os avisos abaixo acharem a conversa certa.
+    for (const c of conversas) {
+      const tel = await sb('POST', 'rpc/wa_tel_da_conversa', { p_tel: c.telefone });
+      if (!tel || tel === c.telefone) continue;
+      for (const m of mensagens) if (m.telefone === c.telefone) m.telefone = tel;
+      c.telefone = tel;
+    }
     // Conversa antes da mensagem (FK). merge-duplicates só atualiza as chaves PRESENTES — por isso
     // `nome`/`ia_pausada_ate` só entram quando esta entrega os trouxe (não apaga o que já havia).
     // Uma a uma: o upsert em lote do PostgREST exige as MESMAS chaves em todo objeto, e aqui

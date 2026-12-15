@@ -142,7 +142,12 @@ async function enviarLoteDaVez() {
       // Saiu do público entre a criação e agora (pediu para sair)? Não envia.
       // 13/12: falha de leitura ANTES do envio devolve o item a 'pendente' (nada saiu) e encerra a rodada com o motivo.
       let conv;
-      try { [conv] = (await sb('GET', `wa_conversas?telefone=eq.${it.telefone}&select=optout_em,canal`)) || []; }
+      try {
+        // #707: com ou sem o nono dígito é a mesma pessoa (e o mesmo pedido de saída).
+        const tel = await sb('POST', 'rpc/wa_tel_da_conversa', { p_tel: it.telefone });
+        if (!tel) throw new Error('wa_tel_da_conversa sem resposta: sem conferir a saída, não envia');
+        [conv] = (await sb('GET', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}&select=optout_em,canal`)) || [];
+      }
       catch (e) {
         console.error('[wa-lotes] leitura da conversa falhou antes do envio; item devolvido à fila', it.id, e?.message || e);
         await sb('PATCH', `wa_lote_itens?id=eq.${it.id}&status=eq.pendente`, { reivindicado_em: null }, 'return=minimal')
