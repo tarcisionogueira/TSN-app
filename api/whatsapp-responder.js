@@ -274,13 +274,13 @@ async function montarContexto(tel, conv, pendentes = []) {
       ? '(2) CONVIDAR e LEMBRAR DO EVENTO (pelos blocos INSCRIÇÃO e GRUPO): quem já está inscrita ouve um lembrete natural do dia e da hora quando encaixar, sem repetir em mensagens seguidas; '
       : '(2) se houver campanha vigente no bloco EVENTOS, apresentar a condição dela (o evento em si já passou: não convide para ele); sem campanha, pule este foco; ')
     + '(3) APRESENTAR AS SOLUÇÕES do BidPro ligando cada uma ao que a pessoa contou (o que resolve para ela, com um exemplo concreto), para gerar interesse em comprar; preço e link só quando o ESTÁGIO permitir. '
-    + 'A equipe pode assumir a conversa quando quiser (o sistema cuida disso): não anuncie nem ofereça. '
+    + 'A equipe pode assumir a conversa quando quiser (o sistema cuida disso): não anuncie nem ofereça, salvo no bloco ASSESSORIA. '
     + 'NUNCA prometa que alguém vai chamar ou ligar, nem prazo ("ainda hoje", "em minutos"): resolva por aqui, com as soluções da plataforma. '
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
   const textoInscricao = textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || conv.nome, cadastrado: !!perfil });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}`, mensagens, estagio, grupo, baseDossie };
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoAssessoria(perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}`, mensagens, estagio, grupo, baseDossie };
 }
 
 // INSCREVER PELO WHATSAPP (14/12, dono: "só em ter o nome, e-mail e telefone já pode perguntar se tem interesse na
@@ -370,6 +370,24 @@ export function textoNivelAtendimento(perfil = null) {
     + ' Não repita essa recomendação em mensagens seguidas: se ela recusou, siga ajudando no nível básico.';
 }
 
+// ASSESSORIA = MAIOR TICKET, FECHA COM GENTE (15/12, dono, caso Bela: casa ou sítio perto da praia em São Luís): "é bom
+// apresentar a assessoria, pois o time passaria a buscar para ela… verifique se ela tem interesse em saber mais; casos
+// como esse, de maior ticket, vale direcionar a um atendente". É a ÚNICA venda que a IA passa para a equipe, e só depois
+// de a pessoa confirmar o interesse. Quem já é da Assessoria não recebe o bloco.
+export function textoAssessoria(perfil = null) {
+  if (perfil && ['assessorado', 'assessorado_anual'].includes(perfil.role)) return '';
+  return '\n\n## ASSESSORIA (maior valor; siga): QUANDO APRESENTAR: ela procura algo específico ou difícil de achar (perto da praia, sítio, chácara, um bairro ou condomínio certo) e os imóveis mostrados não atenderam; ou quer que alguém procure por ela; ou quer já arrematar com alguém do lado. '
+    + 'Se você já mostrou imóveis nesta conversa, pode apresentar mesmo que o ESTÁGIO ainda seja CONHECER. '
+    + 'COMO: ligue ao pedido dela e diga em 2 ou 3 frases que, na Assessoria, o nosso time busca os imóveis para ela, confere edital, matrícula e riscos e acompanha a compra do lance até a posse. Termine perguntando se ela quer saber mais e marque [[OFERTA: assessoria]]. Sem link nessa primeira vez; preço (do CATÁLOGO) só se ela perguntar. Nunca prometa achar o imóvel nem prazo. '
+    + 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, diga que passou a conversa para a equipe, que continua com ela por aqui, e inclua [[OFERTA: assessoria]] e [[ESCALAR]]. Não prometa horário nem ligação. Só perguntou o preço: responda e pergunte se quer seguir; com o sim, passe para a equipe. '
+    + 'NÃO QUIS ou achou caro: não insista, desça UM degrau da ESCADA e siga a conversa.';
+}
+/** Título e motivo do aviso à equipe: interesse na Assessoria é venda, não pedido de socorro. */
+export function motivoEscalada(out) {
+  if (out?.bug) return 'falha relatada (BUG)';
+  return out?.oferta === 'assessoria' ? 'interesse na Assessoria' : 'pedido de atendimento humano';
+}
+
 export function textoTriagemEquipe({ perfil = null, dossie = {}, lancamentoVigente = false } = {}) {
   if (perfil && ROLES_PAGANTES.includes(perfil.role)) return '';
   const falta = faltaDossie(dossie || {});
@@ -382,7 +400,7 @@ export function textoTriagemEquipe({ perfil = null, dossie = {}, lancamentoVigen
   return '\n\n## QUANDO PEDIR UMA PESSOA (siga): NÃO ofereça atendente, consultor, reunião nem ligação por iniciativa própria, e não pergunte se ela quer falar com alguém. '
     + `Leve para a solução da plataforma que combina com ela: ${solucoes}. `
     + 'Se ela pedir atendente, consultor ou ligação: acolha em meia frase, diga que consegue ajudar por aqui mesmo e pergunte qual é a dúvida ou o que ela quer resolver; não use [[ESCALAR]] nessa primeira vez. '
-    + 'Use [[ESCALAR]] só quando: ela INSISTIR em falar com uma pessoa depois disso; ou for problema de conta, acesso, pagamento ou falha da plataforma que você não resolve. '
+    + 'Use [[ESCALAR]] só quando: ela confirmar interesse na ASSESSORIA (bloco ASSESSORIA); ela INSISTIR em falar com uma pessoa depois disso; ou for problema de conta, acesso, pagamento ou falha da plataforma que você não resolve. '
     + 'Nesse caso diga apenas que registrou o pedido para a equipe: não prometa ligação, horário, prazo nem que alguém já vai chamar.'
     + (falta.length ? ` Ainda falta saber ${falta.join(', ')}: pergunte uma coisa por vez, como conversa, sem condicionar a ajuda à resposta.` : '');
 }
@@ -719,7 +737,9 @@ async function atender(tel, pendentes) {
       if (perguntarFaixa && !String(out.resposta || '').includes('?')) out.resposta = `${out.resposta}\n\n${PERGUNTA_FAIXA}`;
     }
     // Ofertou cedo demais (fase CONHECER e ela não pediu): refaz UMA vez, sem produto.
-    if (estagio?.fase === 'conhecer' && out?.oferta) {
+    // Exceção (15/12, dono): a Assessoria depois de já ter mostrado imóveis, quando o pedido é difícil de achar.
+    const assessoriaCabe = out?.oferta === 'assessoria' && mensagens.some((m) => m.autor_tipo !== 'cliente' && /#\/imovel\//.test(String(m.conteudo || '')));
+    if (estagio?.fase === 'conhecer' && out?.oferta && !assessoriaCabe && !out.escalar) {
       const refeita = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
         instrucaoInterna: 'sua resposta anterior ofereceu um produto cedo demais. Reescreva SEM produto, preço nem link: reaja ao que a pessoa disse, entregue algo útil e faça UMA pergunta para conhecê-la melhor (objetivo, ou se quer aprender primeiro ou já arrematar).' });
       if (refeita?.resposta && !refeita.oferta) out = { ...refeita, dossie: refeita.dossie || out.dossie, perfilLead: refeita.perfilLead || out.perfilLead };
@@ -905,7 +925,7 @@ async function atender(tel, pendentes) {
   }
 
   if (out.escalar) {
-    const motivo = out.bug ? 'falha relatada (BUG)' : 'pedido de atendimento humano';
+    const motivo = motivoEscalada(out);
     await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, {
       escalada_em: new Date().toISOString(), escalada_motivo: motivo,
       ia_pausada_ate: new Date(agora + PAUSA_ESCALADA_MS).toISOString(),
@@ -921,7 +941,7 @@ async function atender(tel, pendentes) {
     // AVISO NO APP DE ATENDIMENTO PRIMEIRO (12/12, dono: "as conversas não ficarem consumindo a cota de e-mail; notificar
     // o atendente do app Atendimento"). O e-mail ao dono só sai se o push NÃO chegou a nenhum aparelho — nunca some calado.
     const p = await avisarNoCelular([await destinoAviso()], {
-      title: `🙋 ${nomeAviso} quer falar com a equipe`,
+      title: motivo === 'interesse na Assessoria' ? `💼 ${nomeAviso} quer saber da Assessoria` : `🙋 ${nomeAviso} quer falar com a equipe`,
       body: `${motivo}: ${ultima}`,
       url: '/atendimento/#/atendimento', tag: `wa-${conv.chamado_id || telDig}`,
     });

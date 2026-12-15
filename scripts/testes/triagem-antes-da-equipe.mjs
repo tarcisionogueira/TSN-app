@@ -2,7 +2,7 @@
 // Substitui a triagem de 13–14/12: a IA não oferece atendente; escala só com insistência ou no que só a equipe faz.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { textoTriagemEquipe, AVISO_RETOMADA } from '../../api/whatsapp-responder.js';
+import { textoTriagemEquipe, textoAssessoria, motivoEscalada, AVISO_RETOMADA } from '../../api/whatsapp-responder.js';
 
 const completo = { perfil_investidor: ['revenda'], perfil_ia: { caminho: 'aprender' }, cidades_interesse: [{ cidade: 'Maceió', uf: 'AL' }], faixa_capital: '150_400k' };
 for (const a of [{ dossie: {} }, { dossie: completo }, { perfil: { role: 'explorador' }, dossie: {} }, { dossie: {}, lancamentoVigente: true }]) {
@@ -32,3 +32,18 @@ assert.doesNotMatch(AVISO_RETOMADA, /equipe|pessoa/);
 const fonte = readFileSync(new URL('../../api/chat-suporte.js', import.meta.url), 'utf8') + readFileSync(new URL('../../api/whatsapp-responder.js', import.meta.url), 'utf8');
 assert.doesNotMatch(fonte, /PERGUNT(E|AR) se (ela )?quer (falar|conversar) com alguém da equipe|ANTES DE PASSAR PARA A EQUIPE/);
 console.log('✓ equipe: a IA resolve pela plataforma, não oferece atendente e só escala com insistência ou problema de conta');
+
+// 15/12 (dono, caso Bela): a Assessoria é a exceção — apresentada, com interesse CONFIRMADO vai para a equipe.
+{
+  const a = textoAssessoria(null);
+  assert.match(a, /perto da praia/);
+  assert.match(a, /quer saber mais/);
+  assert.match(a, /CONFIRMOU O INTERESSE[\s\S]*\[\[OFERTA: assessoria\]\] e \[\[ESCALAR\]\]/);
+  assert.match(a, /Não prometa horário/);
+  assert.equal(textoAssessoria({ role: 'assessorado' }), '', 'quem já tem não recebe a oferta');
+  assert.match(textoTriagemEquipe({ dossie: {} }), /confirmar interesse na ASSESSORIA/);
+  assert.equal(motivoEscalada({ escalar: true, oferta: 'assessoria' }), 'interesse na Assessoria');
+  assert.equal(motivoEscalada({ escalar: true, bug: true, oferta: 'assessoria' }), 'falha relatada (BUG)');
+  assert.equal(motivoEscalada({ escalar: true }), 'pedido de atendimento humano');
+  console.log('✓ Assessoria: apresenta, confirma o interesse e só então passa para a equipe');
+}
