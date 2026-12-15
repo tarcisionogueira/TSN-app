@@ -6,6 +6,17 @@
 
 
 
+## 15/12 — ASSESSORIA CONCLUÍDA, 2ª PRAÇA REPUBLICADA, ÁREA LONGA, PRAZO DO PPA7D, DATA DOS ANEXOS
+
+- **Assessoria concluída:** operação com posse continua na tela em "Concluídas" (a95a6115). A conclusão exige posse **e** registro (4fe33557), e quem tem imóvel pago sem arremate continua Assessorado (6f5ef821).
+- **"O leiloeiro não aparece no portal" (Müller, Moraes):** aparecia. Na plataforma Soleon o item sai do ar e o mesmo bem volta com outro número na 2ª praça. A página antiga agora aponta para o anúncio atual (`AnunciadoEm` em `ImovelDetalhe.jsx`, 817690f8), ligando pela pasta `/bens/<id>/` da foto + cidade. O relatório do cliente ainda não acompanha → #690.
+- **Área com muitas casas decimais** (105,47734 m² virava 47.734): ef044d48, 18 lotes regravados no banco. Conferir a releitura das demais → #691.
+- **PPA7D: a condição especial fecha em 19/12 às 23h59** (era 22/12; decisão do dono). O timer da página É o prazo real (`produto_oferta_campanha.fecha_em`). Ao mudar, trocar junto o texto e o `fecha_em` em `app_config.wa_lancamentos`, senão a IA promete outro prazo. O link do grupo segue até 22/12 (`grupo_ate`). Não conferido: slides e cartão do Hotwebinar.
+- **Data de anexo nos documentos** do arremate e nos pessoais (fe196feb + 74286ba6), em Brasília. Meia-noite exata = só o dia é conhecido, e a tela omite a hora. Dois documentos que herdavam a data de uma linha vazia foram corrigidos para 26/11.
+- **Sessão irmã, conforme o relato dela (não conferi aqui):** quadro "Partes, advogados e juiz" no jurídico (edc68f69); link para o cliente enviar documentos (74286ba6); WhatsApp guarda sozinho o documento pessoal claramente do próprio cliente (6c2feeb5). Falta o primeiro caso real → #692.
+- **Em aberto com o dono:** e-mail a cliente sobre leilão de 17/12, escrito e não enviado → #689 (prazo 16/12 às 10h).
+- ⚠️ **`sed -i` do Git Bash troca o CRLF deste arquivo por LF** e o diff vira 42 mil linhas (9594a929, desfeito em 573c1b0d). Edite com o Edit ou com Node, e olhe o `git diff --stat` antes do commit.
+
 ## 15/12 — WHATSAPP: DESPEDIDA ESPERA A PALESTRA, TRAVA DE DÍVIDA CARA, TESTE MSIS
 
 Leitura de 69 conversas (10 a 15/12): resposta da IA em 13 s (mediana), zero falha de envio; 25 pessoas interessadas na palestra receberam "vou encerrar nosso atendimento" antes dela.
