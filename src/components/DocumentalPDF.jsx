@@ -7,6 +7,7 @@
 import { imprimirHtml } from './pdfImprimir';
 import { cabecalhoBidPro, ESTILOS_CABECALHO } from './pdfCabecalho';
 import { notaMetodologicaTexto } from './NotaMetodologica';
+import { partesProcessoHtml } from './PartesProcesso';
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -231,6 +232,7 @@ ${cabecalhoBidPro({
 ${bidscoreHtml}
 ${paHtml}
 ${checklistHtml}
+${partesProcessoHtml(P.partesProcesso, esc)}
 ${raioXHtml}
 ${parecerHtml}
 ${lacunasHtml}

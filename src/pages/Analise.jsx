@@ -29,6 +29,7 @@ import MatriculaLeitura from '../components/MatriculaLeitura';
 import { gerarPDF } from '../components/RelatorioPDF';
 import { gerarLaudoPDF } from '../components/LaudoPDF';
 import { gerarDocumentalPDF, rotuloExecutado } from '../components/DocumentalPDF';
+import { PartesProcesso } from '../components/PartesProcesso';
 import { gerarCombinadoPDF } from '../components/CombinadoPDF';
 import { scoreBidPro, scoreLabel } from '../utils/score';
 import { apiCall } from '../utils/apiCall';
@@ -3399,6 +3400,7 @@ export default function Analise() {
                   })()}
                 </div>
               )}
+              <PartesProcesso dados={parecerDocumental.partesProcesso} />
               {parecerDocumental.raioX && (() => {
                 const rx = parecerDocumental.raioX;
                 const brl = v => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;

@@ -34,7 +34,7 @@ export async function consultarComunicaDJEN(numeroProcesso) {
     orgao: c.orgao || null, teor: c.texto || null,
   })).filter((c) => c.data || c.teor);
   const naFonte = r.total_na_fonte ?? r.total ?? coms.length;
-  return { ok: true, instavel: false, resumo: `${naFonte} comunicação(ões) no DJEN`, dados: { total: naFonte, comunicacoes: coms.slice(0, 25) } };
+  return { ok: true, instavel: false, resumo: `${naFonte} comunicação(ões) no DJEN`, dados: { total: naFonte, comunicacoes: coms.slice(0, 25) }, partes: r.partes_processo || null };
 }
 
 // ── CNDT — Certidão Negativa de Débitos Trabalhistas (TST/BNDT) ────────────────

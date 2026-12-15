@@ -3,6 +3,8 @@
  * Reusado por /api/cnj-datajud (endpoint) e /api/processar-analise (triagem).
  * Docs: https://datajud-wiki.cnj.jus.br/api-publica/endpoints
  */
+import { extrairPartesProcesso } from './_partes-processo.js';
+
 // A chave do DataJud é PÚBLICA (publicada pelo CNJ em datajud-wiki.cnj.jus.br/api-publica/acesso) e o CNJ a troca
 // sem aviso: em 10/12/2026 a antiga (cDZH…) passou a dar 401 e todo documental saiu "processo não verificado".
 // Ordem: a da Vercel (CNJ_DATAJUD_KEY) e, se o CNJ recusar (401/403), a publicada vigente abaixo. Ao trocar de
@@ -760,6 +762,8 @@ function formatarDjen(data, maxTexto) {
       tipo_documento: it.tipoDocumento || it.tipo_documento || null,
       texto: String(it.texto || it.texto_integral || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxTexto),
     })),
+    // Partes, advogados de cada lado e juiz (15/12) — de TODAS as publicações, não só das 15 exibidas.
+    partes_processo: extrairPartesProcesso(items),
     // Datas de TODAS as publicações (mesma ordem): o ritmo do processo sai daqui quando o DataJud cai.
     historico_datas: unicos.map((it) => ({ data_disponibilizacao: it.data_disponibilizacao || it.dataDisponibilizacao || null, tipo_documento: it.tipoDocumento || it.tipo_documento || null })),
   };
