@@ -743,6 +743,24 @@ const OCUP_LABEL = {
 function AnunciadoEm({ imovel }) {
   const nav = useNavigate();
   const [principal, setPrincipal] = useState(null);
+  const [republicado, setRepublicado] = useState(null);
+  // REPUBLICADO COM OUTRO NÚMERO (15/12): na 2ª praça vários leiloeiros Soleon (Moraes, Müller, RJ...) tiram o item
+  // do ar e publicam o mesmo bem em outro endereço. Quem tinha o anúncio antigo (favorito, relatório) via só um lote
+  // que sumiu. A pasta `/bens/<id>/` da foto é do BEM e não muda; medido: 726 antigos com sucessor ativo, 726 na
+  // mesma cidade. Também exige o mesmo domínio da foto, porque o id do bem é de cada leiloeiro.
+  const pastaDoBem = imovel?.anuncioSaiuDoAr ? (String(imovel.foto || '').match(/^https?:\/\/[^/]+\/(?:[^%_]*\/)?bens\/\d{7,}\//) || [])[0] : null;
+  useEffect(() => {
+    setRepublicado(null);
+    if (!pastaDoBem || !imovel?.id || !imovel?.cidadeNorm) return;
+    let vigente = true;
+    supabase.from('imoveis_leilao_mascarado').select('id,data_leilao,data_leilao_2').eq('ativo', true).eq('cidade_norm', imovel.cidadeNorm)
+      .like('link_foto', `${pastaDoBem}%`).neq('id', imovel.id).order('criado_em', { ascending: false }).limit(1)
+      .then(({ data, error }) => {
+        if (error) console.warn('[imovel] anúncio novo do mesmo bem não consultado:', error.message);
+        if (vigente && !error && data?.[0]) setRepublicado(data[0]);
+      });
+    return () => { vigente = false; };
+  }, [imovel?.id, imovel?.cidadeNorm, pastaDoBem]);
   useEffect(() => {
     if (!imovel?.copiaDeOutroAnuncio || !imovel?.id) return;
     let vigente = true;
@@ -751,6 +769,14 @@ function AnunciadoEm({ imovel }) {
     return () => { vigente = false; };
   }, [imovel?.id, imovel?.copiaDeOutroAnuncio]);
   const outros = imovel?.anunciadoEm || [];
+  if (republicado) {
+    return (
+      <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 16, padding: 16, fontSize: 13, color: '#1e3a8a' }}>
+        O leiloeiro publicou este mesmo imóvel de novo, com outro número. Este anúncio é o antigo.{' '}
+        <button onClick={() => nav('/imovel/' + republicado.id)} style={{ background: 'none', border: 'none', color: '#0D63DB', fontWeight: 700, cursor: 'pointer', padding: 0 }}>Ver o anúncio atual →</button>
+      </div>
+    );
+  }
   if (imovel?.copiaDeOutroAnuncio) {
     if (!principal) return null;
     return (
@@ -1084,6 +1110,7 @@ export default function ImovelDetalhe() {
           // Gêmeos entre leiloeiros (20/10): o principal lista os outros anúncios; a cópia sabe que é cópia.
           anunciadoEm: Array.isArray(data.anunciado_em) ? data.anunciado_em : [],
           copiaDeOutroAnuncio: ['gemeo_entre_leiloeiros', 'gemeo_comprei'].includes(data.suprimido_motivo),
+          anuncioSaiuDoAr: data.ativo === false, cidadeNorm: data.cidade_norm || null,
           vendaNoComprei: data.suprimido_motivo === 'gemeo_comprei',
           // 05/12: lote que vende VÁRIOS imóveis num lance só (gatilho trg_imovel_qtd_imoveis). Nulo = um.
           qtdImoveis: Number(data.qtd_imoveis) > 1 ? Number(data.qtd_imoveis) : null,
