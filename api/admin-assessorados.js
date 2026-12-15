@@ -35,6 +35,10 @@ async function sbJson(path, opts) {
   return r.json();
 }
 
+// CONCLUÍDA = posse E registro (dono, 15/12). Só um dos dois ainda é "em andamento".
+const concluida = (c) => !!(c.posse_em && c.registro_em);
+const semArremate = (c) => !c.arrematado_em && !c.posse_em && !c.registro_em;
+
 export default async function handler(req) {
   const user = await getUser(req);
   if (!user) return unauthorized();
@@ -49,11 +53,11 @@ export default async function handler(req) {
       const [assessorados, membros, rPosse] = await Promise.all([
         sbJson(`perfis?role=eq.assessorado&select=id&order=nome.asc`),
         sbJson(`perfis?role=in.(${ROLES_EQUIPE.join(',')})&select=id,nome,role&order=nome.asc`),
-        sb('casos?posse_em=not.is.null&cliente_id=not.is.null&select=cliente_id'),
+        sb('casos?or=(posse_em.not.is.null,registro_em.not.is.null)&cliente_id=not.is.null&select=cliente_id'),
       ]);
-      // 15/12 (dono, caso Matheus): marcar a posse do último imóvel devolve o cliente ao plano base
+      // 15/12 (dono, caso Matheus): concluir o último imóvel devolve o cliente ao plano base
       // (api/marcar-posse.js), então filtrar só por role=assessorado fazia toda operação CONCLUÍDA sumir
-      // desta tela no instante em que concluía. Quem tem posse registrada entra pelo caso, não pelo plano.
+      // desta tela no instante em que concluía. Quem tem posse ou registro entra pelo caso, não pelo plano.
       let comPosse = [];
       if (rPosse.ok) comPosse = (await rPosse.json()).map((c) => c.cliente_id);
       else {
@@ -90,7 +94,7 @@ export default async function handler(req) {
 
     const [perfis, casos, designacoes] = await Promise.all([
       sbJson(`perfis?id=in.(${clienteIds.join(',')})&select=id,nome,telefone,role&order=nome.asc`),
-      sbJson(`casos?cliente_id=in.(${clienteIds.join(',')})&select=id,cliente_id,imovel_id,imovel_endereco,status_etapa,arrematado_em,posse_em,juridico_status,created_at&order=created_at.desc`),
+      sbJson(`casos?cliente_id=in.(${clienteIds.join(',')})&select=id,cliente_id,imovel_id,imovel_endereco,status_etapa,arrematado_em,posse_em,registro_em,juridico_status,created_at&order=created_at.desc`),
       role === 'admin' ? sbJson(`assessorado_designacao?cliente_id=in.(${clienteIds.join(',')})&select=cliente_id,membro_id`) : Promise.resolve([]),
     ]);
 
@@ -113,7 +117,7 @@ export default async function handler(req) {
     // há mais o que arrematar (ex.: Rafael, CEF de 05/08 vendida, caso aberto em 07/08). Falha
     // nesta leitura devolve [] e o caso volta a contar como contratada: erra para o lado de
     // mostrar, nunca de esconder.
-    const idsSemArremate = [...new Set(casos.filter((c) => !c.arrematado_em && !c.posse_em && c.imovel_id).map((c) => c.imovel_id))];
+    const idsSemArremate = [...new Set(casos.filter((c) => semArremate(c) && c.imovel_id).map((c) => c.imovel_id))];
     const vendidos = new Set(idsSemArremate.length
       ? (await sbJson(`imoveis_leilao?id=in.(${idsSemArremate.join(',')})&resultado_leilao=eq.vendido&select=id`)).map((i) => String(i.id))
       : []);
@@ -128,23 +132,23 @@ export default async function handler(req) {
     const clientes = perfis.map((p) => {
       const casosCliente = casos.filter((c) => c.cliente_id === p.id);
       // "Em andamento" = MESMA régua de podeContratarAssessoria (_assessoria.js): arrematou mas
-      // ainda não deu posse — é o intervalo em que o cliente está de fato sendo assessorado
+      // ainda falta a posse ou o registro — é o intervalo em que o cliente está de fato sendo assessorado
       // neste imóvel. Pedido do dono (22/09): sinalizar na lista, e destacar quando houver MAIS
       // DE UMA (mais de um imóvel assessorado ao mesmo tempo pede atenção redobrada da equipe).
-      const emAndamento = casosCliente.filter((c) => c.arrematado_em && !c.posse_em).length;
+      const emAndamento = casosCliente.filter((c) => !semArremate(c) && !concluida(c)).length;
       // 23/09 (dono): separar as TRÊS fases da arrematação assessorada. Não há tabela que ligue
       // contrato/honorário a um imóvel (os 4 assessorados de hoje nem têm contratos_link — o
       // contrato foi por fora), então a fase sai do próprio CASO, que é o registro por imóvel:
       //   contratada   = caso aberto ainda sem arremate (análise solicitada/pronta)
-      //   em_andamento = arrematou, imissão de posse ainda não feita
-      //   concluida    = posse registrada
+      //   em_andamento = arrematou, falta a imissão de posse ou o registro
+      //   concluida    = imissão de posse E registro (15/12)
       //   (fora das três) caso sem arremate cujo imóvel foi vendido a terceiro — não conta.
       //   (fora das três) caso sem arremate ENCERRADO pela equipe ("✓ Concluir caso" no Pipeline
       //   = status 'concluido'): o cliente não arrematou, ex. Rafael/ZUK de 31/08 (dono, 23/09).
-      const perdida = (c) => !c.arrematado_em && !c.posse_em
+      const perdida = (c) => semArremate(c)
         && (vendidos.has(String(c.imovel_id)) || c.status_etapa === 'concluido');
-      const casosContratados = casosCliente.filter((c) => !c.arrematado_em && !c.posse_em && !perdida(c)).length;
-      const concluidas = casosCliente.filter((c) => c.posse_em).length;
+      const casosContratados = casosCliente.filter((c) => semArremate(c) && !perdida(c)).length;
+      const concluidas = casosCliente.filter(concluida).length;
       // Saldo do contrato pago: imóveis contratados menos os já arrematados. Caso aberto sem arremate ocupa
       // uma vaga do mesmo contrato, por isso é o MAIOR dos dois, não a soma.
       const saldoContrato = Math.max(0, (contratadosPorCliente[p.id] || 0) - emAndamento - concluidas);
@@ -157,7 +161,7 @@ export default async function handler(req) {
         imoveis_contratados: contratadosPorCliente[p.id] || 0,
         casos: casosCliente.map((c) => ({
           id: c.id, imovel_endereco: c.imovel_endereco, status_etapa: c.status_etapa,
-          arrematado_em: c.arrematado_em, posse_em: c.posse_em, juridico_status: c.juridico_status,
+          arrematado_em: c.arrematado_em, posse_em: c.posse_em, registro_em: c.registro_em, juridico_status: c.juridico_status,
           nao_arrematado: perdida(c),
         })),
         equipe_designada: role === 'admin'

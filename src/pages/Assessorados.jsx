@@ -26,12 +26,12 @@ import { PainelGlobal, CalendarioLeiloes } from '../components/AgendaLeiloesAsse
 // DESIGNADO a acompanhar); a designação em si fica atrás do ⚙, pra não poluir a lista.
 
 // Fases da arrematação assessorada (22/09 → 23/09, pedido do dono): CONTRATADA (caso aberto,
-// ainda sem arremate) · EM ANDAMENTO (arrematou, sem imissão de posse — mesma régua de
-// _assessoria.js) · CONCLUÍDA (posse registrada). Mais de uma EM ANDAMENTO ao mesmo tempo
+// ainda sem arremate) · EM ANDAMENTO (arrematou, falta posse ou registro — mesma régua de
+// _assessoria.js) · CONCLUÍDA (posse E registro). Mais de uma EM ANDAMENTO ao mesmo tempo
 // ganha destaque laranja: pede atenção redobrada da equipe.
 const FASES = [
   { k: 'contratadas', um: 'contratada', varios: 'contratadas', titulo: 'Contratadas', sub: 'contratou, ainda não arrematou', cor: '#7c3aed', bg: '#f3e8ff' },
-  { k: 'em_andamento', um: 'em andamento', varios: 'em andamento', titulo: 'Em andamento', sub: 'arrematou, sem imissão de posse', cor: '#0D63DB', bg: '#eff6ff' },
+  { k: 'em_andamento', um: 'em andamento', varios: 'em andamento', titulo: 'Em andamento', sub: 'arrematou, falta posse ou registro', cor: '#0D63DB', bg: '#eff6ff' },
   { k: 'concluidas', um: 'concluída', varios: 'concluídas', titulo: 'Concluídas', sub: 'registrado e com imissão de posse', cor: '#15803d', bg: '#f0fdf4' },
 ];
 function BadgesFases({ c }) {

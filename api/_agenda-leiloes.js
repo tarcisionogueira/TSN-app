@@ -197,7 +197,7 @@ async function totaisImoveis(ler, clienteIds) {
   const escopoAdmin = !Array.isArray(clienteIds);
   const filtroCli = escopoAdmin ? '' : `cliente_id=in.(${clienteIds.join(',')})&`;
   const [casos, admins] = await Promise.all([
-    ler(`casos?${filtroCli}arrematado_em=not.is.null&select=id,cliente_id,imovel_id,imovel_valor,posse_em`),
+    ler(`casos?${filtroCli}arrematado_em=not.is.null&select=id,cliente_id,imovel_id,imovel_valor,posse_em,registro_em`),
     escopoAdmin ? ler('perfis?role=eq.admin&select=id') : [],
   ]);
   const adminIds = admins.map((a) => a.id);
@@ -224,7 +224,7 @@ async function totaisImoveis(ler, clienteIds) {
       avaliacao: av ?? num(pf?.revenda_valor),
       mercado: mercadoDe(c.cliente_id, c.imovel_id),
       viaVenda: !av && !!num(pf?.revenda_valor),
-      concluida: !!c.posse_em,
+      concluida: !!(c.posse_em && c.registro_em),
     });
   }
   // Operações próprias dos administradores (só no escopo do admin), sem repetir o que já é caso.

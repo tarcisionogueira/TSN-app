@@ -33,9 +33,9 @@ export async function podeContratarAssessoria({ userId, email, role }) {
   const [contrato] = rc.ok ? await rc.json().catch(() => []) : [];
 
   if (!contrato) {
-    // Sem contrato mas já é assessorado com caso arrematado sem posse → em andamento.
+    // Sem contrato mas já é assessorado com caso arrematado sem posse ou sem registro → em andamento.
     if (/^assessorado/.test(role || '')) {
-      const rcaso = await sb(`casos?cliente_id=eq.${encodeURIComponent(userId)}&arrematado_em=not.is.null&posse_em=is.null&select=id&limit=1`);
+      const rcaso = await sb(`casos?cliente_id=eq.${encodeURIComponent(userId)}&arrematado_em=not.is.null&or=(posse_em.is.null,registro_em.is.null)&select=id&limit=1`);
       const emAndamento = rcaso.ok ? await rcaso.json().catch(() => []) : [];
       if ((emAndamento?.length || 0) > 0) return { podeContratar: false, motivo: 'assessoria_em_andamento' };
     }

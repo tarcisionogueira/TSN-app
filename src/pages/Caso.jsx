@@ -238,8 +238,8 @@ function AnaliseAutomatica({ casoId, imovelId, relatorioInicial, onConcluido, li
       .select('id,tipo,nome,url,criado_em')
       .eq('imovel_id', imovelId)
       .or(ANEXO_COM_ARQUIVO)
-      // `carta_arrematacao` e `matricula_registrada` (29/08): são os DOIS documentos que
-      // encerram a assessoria (`regra_negocio['assessoria.encerramento']`). Sem entrarem aqui,
+      // `carta_arrematacao` e `matricula_registrada` (29/08): documentos do fim da assessoria (desde 15/12
+      // quem conclui são as datas de posse e registro do caso). Sem entrarem aqui,
       // a tela nunca mostraria que já foram anexados — e o anexo existente apareceria como
       // faltando, convidando a equipe a subir de novo.
       // `documento_caso` (30/11): documentos da arrematação que chegaram por e-mail (advogado, cartório, leiloeiro),
@@ -335,30 +335,25 @@ function AnaliseAutomatica({ casoId, imovelId, relatorioInicial, onConcluido, li
         <DocUploadRow tipo="matricula" label="Matrícula" anexo={anexoDe('matricula')} enviando={enviando} onArquivo={enviarArquivo}/>
         <DocUploadRow tipo="edital" label="Edital" anexo={anexoDe('edital')} enviando={enviando} onArquivo={enviarArquivo}/>
 
-        {/* ── OS DOIS DOCUMENTOS QUE ENCERRAM A ASSESSORIA (29/08) ────────────────────────
-            Regra do dono: "a assessoria termina com a carta da arrematação e matrícula do
-            registro". `concluir_assessorias_entregues()` procura exatamente estes dois tipos,
-            com ARQUIVO legível, no imóvel vinculado à assinatura — anexar por aqui é o que
-            fecha o serviço, e por isso eles precisam de linha própria em vez de virarem
-            "outro documento" (onde o tipo se perde e a conclusão nunca acontece).
+        {/* ── CARTA E MATRÍCULA REGISTRADA ───────────────────────────────────────────────
+            Provam a arrematação e o registro, com linha própria para o tipo não se perder em "outro
+            documento". Desde 15/12 (dono) anexar NÃO conclui a assessoria: ela termina com a posse e o
+            registro informados no caso (`concluir_assessorias_entregues()` lê essas duas datas).
 
             Só aparecem DEPOIS do arremate: antes disso não existem, e oferecer campo para
             documento que não pode existir ainda é convite a anexar a coisa errada — a
-            matrícula do LEILÃO no lugar da do REGISTRO encerraria a assessoria no dia em que
-            ela começa. */}
+            matrícula do LEILÃO no lugar da do REGISTRO. */}
         {arrematado && (
           <div style={{ borderTop:'1px dashed #e2e8f0', paddingTop:8, marginTop:2 }}>
             <div style={{ fontSize:11, fontWeight:700, color:'#047857', marginBottom:6 }}>
-              Encerramento da assessoria — os dois juntos concluem o serviço
+              Documentos da arrematação e do registro
             </div>
             <DocUploadRow tipo="carta_arrematacao" label="Carta de arrematação" anexo={anexoDe('carta_arrematacao')} enviando={enviando} onArquivo={enviarArquivo}/>
             <div style={{ height:8 }} />
             <DocUploadRow tipo="matricula_registrada" label="Matrícula do registro (pós-transferência)" anexo={anexoDe('matricula_registrada')} enviando={enviando} onArquivo={enviarArquivo}/>
             <div style={{ fontSize:10.5, color:'#94a3b8', marginTop:6, lineHeight:1.45 }}>
               Não é a matrícula do leilão (essa já veio na captura): é a que sai depois de transferido o imóvel.
-              {anexoDe('carta_arrematacao') && anexoDe('matricula_registrada')
-                ? ' Os dois anexados — a assessoria é concluída na próxima rodada do cron.'
-                : ' Enquanto faltar um dos dois, a assessoria segue ativa.'}
+              {' '}A assessoria é concluída com a posse e a data do registro, informadas no caso.
             </div>
           </div>
         )}
@@ -489,6 +484,9 @@ function Secao({ title, icon: Icon, color='#0D63DB', open, onToggle, badge, chil
 }
 
 // ─── Componente principal ─────────────────────────────────────────────────────
+const dataBrasilia = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+const hojeBrasilia = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+
 export default function Caso() {
   const { id: casoId } = useParams();
   const location = useLocation();
@@ -544,29 +542,39 @@ export default function Caso() {
   // ─── Arrematação form ─────────────────────────────────────────────────────
   const [arrForm, setArrForm] = useState({ valor_arrematado:'', documento_url:'', tipo_leilao:'judicial', em_nome_proprio:true, beneficiario_nome:'', beneficiario_cpf:'', beneficiario_qualif:'', beneficiario_endereco:'' });
 
-  // Posse do imóvel: encerra a assessoria deste caso. Quem já é Clube/Investidor
-  // Pro mantém o plano; assessorado volta a Explorador (decisão do dono).
+  // Posse + registro concluem a assessoria deste caso (dono, 15/12), em qualquer ordem. Quem já é
+  // Clube/Investidor Pro mantém o plano; assessorado volta ao plano base. Quem decide é o servidor.
   const [posseLoad, setPosseLoad] = useState(false);
-  const [posseUpsell, setPosseUpsell] = useState(false); // modal pós-posse: oferta o Investidor Pro
-  const marcarPosse = async () => {
-    if (!window.confirm('Confirmar que você tomou a POSSE deste imóvel?\n\nIsto encerra o trabalho da assessoria para este imóvel.')) return;
+  const [registroData, setRegistroData] = useState(null); // null = mostra a data já gravada
+  const [posseUpsell, setPosseUpsell] = useState(false); // modal pós-conclusão: oferta o Investidor Pro
+  const enviarConclusao = async (extra, feito) => {
     setPosseLoad(true);
     try {
-      const r = await apiCall('/api/marcar-posse', { method:'POST', body: JSON.stringify({ caso_id: caso.id }) });
+      const r = await apiCall('/api/marcar-posse', { method:'POST', body: JSON.stringify({ caso_id: caso.id, ...extra }) });
       const d = await r.json();
-      if (!r.ok || !d.ok) throw new Error(d.error || 'Falha ao registrar a posse.');
-      setCaso(c => ({ ...c, posse_em: d.posse_em, status_etapa: 'pos_arrematacao' }));
-      if (d.reduziu) {
-        // A assessoria era para ESTA arrematação e encerra na posse → a conta volta ao Explorador.
-        // Em vez de jogar o cliente direto no /planos, PERGUNTA se quer manter os benefícios
-        // (relatórios completos + Índice BidPro) e recomenda o Investidor Pro (pedido do dono).
-        setPosseUpsell(true);
-      } else {
-        alert('Posse registrada! A assessoria deste imóvel foi concluída. Seu plano atual foi mantido.');
-      }
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Não foi possível salvar.');
+      setCaso(c => ({ ...c, posse_em: d.posse_em, registro_em: d.registro_em, status_etapa: d.status_etapa || c.status_etapa }));
+      setRegistroData(null);
+      const staff = ['analista','advogado','admin','consultor'].includes(role);
+      // A oferta do Investidor Pro é para o CLIENTE: a equipe só recebe a confirmação.
+      if (d.concluiu_agora && d.reduziu && !staff) setPosseUpsell(true);
+      else if (d.concluiu_agora) alert(`${feito} A assessoria deste imóvel foi concluída.${d.reduziu ? ' A conta do cliente voltou ao plano Explorador.' : ''}`);
+      else if (d.concluida) alert(feito);
+      else alert(`${feito} Falta ${d.posse_em ? 'o registro' : 'a posse'} para concluir a assessoria.`);
     } catch (e) {
-      alert(e.message || 'Erro ao registrar a posse.');
+      alert(e.message || 'Não foi possível salvar.');
     } finally { setPosseLoad(false); }
+  };
+  const marcarPosse = () => {
+    const fim = caso.registro_em ? 'O registro já foi informado: com a posse, a assessoria deste imóvel é concluída.' : 'A assessoria segue até o registro do imóvel.';
+    if (!window.confirm(`Confirmar a POSSE deste imóvel?\n\n${fim}`)) return;
+    enviarConclusao({}, 'Posse confirmada.');
+  };
+  const salvarRegistro = () => {
+    const br = registroData.split('-').reverse().join('/');
+    const fim = caso.posse_em && !caso.registro_em ? '\n\nA posse já foi confirmada: com o registro, a assessoria deste imóvel é concluída.' : '';
+    if (!window.confirm(`Gravar o registro do imóvel em ${br}?${fim}`)) return;
+    enviarConclusao({ registro_em: registroData }, 'Data do registro salva.');
   };
   const [arrFileNome, setArrFileNome] = useState('');
   const [arrFile, setArrFile] = useState(null); // 02/10: o arquivo era ESCOLHIDO e nunca enviado
@@ -1369,6 +1377,7 @@ export default function Caso() {
 
   const statusAtual = caso.status_etapa;
   const temPosArremate = !!arrematacao || statusAtual === 'arrematado';
+  const assessoriaConcluida = !!(caso.posse_em && caso.registro_em);
 
   return (
     <div style={{ maxWidth:860, margin:'0 auto', padding: isMobile ? '16px 12px' : '28px 20px' }}>
@@ -1395,68 +1404,6 @@ export default function Caso() {
               </div>
               <div style={card}>
                 <FinanciamentoTracker imovelId={caso.imovel_id || caso.id} imovelNome={caso.imovel_endereco || 'Imóvel arrematado'} onSalvo={()=>{}} />
-              </div>
-              {/* Encerramento da assessoria: o cliente sinaliza a posse do imóvel. */}
-              <div style={card}>
-                {caso.posse_em ? (
-                  <div style={{ display:'flex', alignItems:'center', gap:10, color:'#065f46' }}>
-                    <CheckCircle2 size={20} color="#059669"/>
-                    <div>
-                      <div style={{ fontSize:14, fontWeight:800 }}>Assessoria concluída</div>
-                      <div style={{ fontSize:12, color:'#64748b' }}>Posse do imóvel registrada em {new Date(caso.posse_em).toLocaleDateString('pt-BR')}. O trabalho da assessoria para este imóvel foi encerrado.</div>
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <div style={{ fontSize:14, fontWeight:800, color:'#111', marginBottom:4 }}>Já tomou posse do imóvel?</div>
-                    <div style={{ fontSize:12, color:'#64748b', lineHeight:1.6, marginBottom:12 }}>Ao tomar posse, o trabalho da assessoria para este imóvel se encerra. Registre abaixo quando isso acontecer.</div>
-                    <button onClick={marcarPosse} disabled={posseLoad}
-                      style={{ padding:'11px 18px', background: posseLoad ? '#94a3b8' : '#059669', color:'white', border:'none', borderRadius:10, fontWeight:800, fontSize:13, cursor: posseLoad ? 'default':'pointer', display:'inline-flex', alignItems:'center', gap:8 }}>
-                      {posseLoad ? <><Loader2 size={15} style={{ animation:'spin 1s linear infinite' }}/> Registrando…</> : <><CheckCircle2 size={15}/> Tomei posse do imóvel</>}
-                    </button>
-                  </div>
-                )}
-                {/* Pós-posse: a assessoria (para esta arrematação) encerrou e a conta voltou ao
-                    Explorador. Pergunta se quer manter os benefícios e recomenda o Investidor Pro. */}
-                {posseUpsell && (
-                  <div onClick={() => setPosseUpsell(false)}
-                    style={{ position:'fixed', inset:0, background:'rgba(15,23,42,0.6)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000, padding:16 }}>
-                    <div onClick={e => e.stopPropagation()}
-                      style={{ background:'white', borderRadius:18, width:'100%', maxWidth:440, overflow:'hidden', boxShadow:'0 20px 60px rgba(0,0,0,0.3)' }}>
-                      <div style={{ background:'linear-gradient(135deg,#0D63DB,#084BA6)', padding:'22px 24px', color:'white' }}>
-                        <div style={{ fontSize:20, fontWeight:900, lineHeight:1.2 }}>Assessoria concluída! 🎉</div>
-                        <div style={{ fontSize:13, opacity:0.92, marginTop:6, lineHeight:1.55 }}>
-                          O trabalho da assessoria para este imóvel foi concluído com a posse. Sua conta voltou para o plano <strong>Explorador</strong>. Quer continuar com os benefícios de investidor?
-                        </div>
-                      </div>
-                      <div style={{ padding:'20px 24px' }}>
-                        <div style={{ fontSize:12, fontWeight:800, color:'#64748b', textTransform:'uppercase', letterSpacing:0.5, marginBottom:10 }}>Com o Investidor Pro você mantém</div>
-                        <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
-                          {[
-                            ['📑','Relatórios completos','Mercadológico, Documental + Jurídico e o Laudo (Parecer Final) de cada imóvel que analisar.'],
-                            ['📈','Índice BidPro','A referência de preço por região para avaliar as próximas oportunidades.'],
-                          ].map(([ic,t,ds],i) => (
-                            <div key={i} style={{ display:'flex', gap:10, alignItems:'flex-start' }}>
-                              <span style={{ fontSize:18, flexShrink:0 }}>{ic}</span>
-                              <div>
-                                <div style={{ fontSize:13.5, fontWeight:800, color:'#111' }}>{t}</div>
-                                <div style={{ fontSize:12, color:'#64748b', lineHeight:1.5 }}>{ds}</div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                        <button onClick={() => { setPosseUpsell(false); nav('/planos'); }}
-                          style={{ width:'100%', marginTop:18, padding:'13px', background:'#0D63DB', color:'white', border:'none', borderRadius:12, fontWeight:800, fontSize:15, cursor:'pointer' }}>
-                          Assinar o Investidor Pro →
-                        </button>
-                        <button onClick={() => setPosseUpsell(false)}
-                          style={{ width:'100%', marginTop:8, padding:'10px', background:'none', color:'#94a3b8', border:'none', fontSize:13, fontWeight:600, cursor:'pointer' }}>
-                          Agora não, seguir no Explorador
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           </div>
@@ -1491,6 +1438,90 @@ export default function Caso() {
           <EtapaTimeline status={statusAtual}/>
         </div>
       </div>
+
+      {/* Encerramento da assessoria (15/12, dono): conclui com a POSSE e o REGISTRO, em qualquer ordem. Fica na
+          página, não no guia pós-arremate: a equipe precisa alcançar o campo do registro em qualquer etapa. */}
+      {(temPosArremate || caso.arrematado_em) && (
+        <div style={{ ...card, marginBottom:20 }}>
+          <div style={{ fontSize:14, fontWeight:800, color: assessoriaConcluida ? '#065f46' : '#111', marginBottom:4, display:'flex', alignItems:'center', gap:8 }}>
+            {assessoriaConcluida && <CheckCircle2 size={18} color="#059669"/>}
+            {assessoriaConcluida ? 'Assessoria concluída' : 'Conclusão da assessoria'}
+          </div>
+          <div style={{ fontSize:12, color:'#64748b', lineHeight:1.6, marginBottom:12 }}>
+            {assessoriaConcluida ? 'Posse e registro do imóvel confirmados.' : 'A assessoria deste imóvel se conclui com a posse e o registro. Faltando um dos dois, ela segue em andamento.'}
+          </div>
+          <div style={{ display:'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap:12 }}>
+            <div style={{ border:'1px solid #e2e8f0', borderRadius:10, padding:12 }}>
+              <div style={{ fontSize:12.5, fontWeight:800, color:'#334155', marginBottom:8 }}>Posse do imóvel</div>
+              {caso.posse_em
+                ? <div style={{ fontSize:13, color:'#065f46', fontWeight:700 }}>Confirmada em {dataBrasilia(caso.posse_em)}</div>
+                : (
+                  <button onClick={marcarPosse} disabled={posseLoad}
+                    style={{ padding:'10px 14px', background: posseLoad ? '#94a3b8' : '#059669', color:'white', border:'none', borderRadius:10, fontWeight:800, fontSize:13, cursor: posseLoad ? 'default':'pointer', display:'inline-flex', alignItems:'center', gap:8 }}>
+                    {posseLoad ? <><Loader2 size={15} style={{ animation:'spin 1s linear infinite' }}/> Salvando…</> : <><CheckCircle2 size={15}/> {isStaff ? 'Confirmar posse' : 'Tomei posse do imóvel'}</>}
+                  </button>
+                )}
+            </div>
+            <div style={{ border:'1px solid #e2e8f0', borderRadius:10, padding:12 }}>
+              <div style={{ fontSize:12.5, fontWeight:800, color:'#334155', marginBottom:8 }}>Registro na matrícula</div>
+              {caso.registro_em && <div style={{ fontSize:13, color:'#065f46', fontWeight:700 }}>Registrado em {dataBrasilia(caso.registro_em)}</div>}
+              {!caso.registro_em && !isAnalista && <div style={{ fontSize:13, color:'#64748b' }}>Ainda não informado. A equipe atualiza quando o cartório concluir.</div>}
+              {isAnalista && (
+                <div style={{ display:'flex', gap:8, flexWrap:'wrap', marginTop: caso.registro_em ? 8 : 0 }}>
+                  <input type="date" aria-label="Data do registro" max={hojeBrasilia()} value={registroData ?? (caso.registro_em ? String(caso.registro_em).slice(0, 10) : '')}
+                    onChange={e => setRegistroData(e.target.value)}
+                    style={{ padding:'8px 10px', border:'1px solid #cbd5e1', borderRadius:8, fontSize:13 }}/>
+                  <button onClick={salvarRegistro} disabled={posseLoad || !registroData}
+                    style={{ padding:'8px 14px', background: posseLoad || !registroData ? '#94a3b8' : '#0D63DB', color:'white', border:'none', borderRadius:8, fontWeight:800, fontSize:13, cursor: posseLoad || !registroData ? 'default':'pointer' }}>
+                    {caso.registro_em ? 'Corrigir data' : 'Salvar registro'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        {/* Pós-posse: a assessoria (para esta arrematação) encerrou e a conta voltou ao
+            Explorador. Pergunta se quer manter os benefícios e recomenda o Investidor Pro. */}
+        {posseUpsell && (
+          <div onClick={() => setPosseUpsell(false)}
+            style={{ position:'fixed', inset:0, background:'rgba(15,23,42,0.6)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000, padding:16 }}>
+            <div onClick={e => e.stopPropagation()}
+              style={{ background:'white', borderRadius:18, width:'100%', maxWidth:440, overflow:'hidden', boxShadow:'0 20px 60px rgba(0,0,0,0.3)' }}>
+              <div style={{ background:'linear-gradient(135deg,#0D63DB,#084BA6)', padding:'22px 24px', color:'white' }}>
+                <div style={{ fontSize:20, fontWeight:900, lineHeight:1.2 }}>Assessoria concluída! 🎉</div>
+                <div style={{ fontSize:13, opacity:0.92, marginTop:6, lineHeight:1.55 }}>
+                  O trabalho da assessoria para este imóvel foi concluído com a posse e o registro. Sua conta voltou para o plano <strong>Explorador</strong>. Quer continuar com os benefícios de investidor?
+                </div>
+              </div>
+              <div style={{ padding:'20px 24px' }}>
+                <div style={{ fontSize:12, fontWeight:800, color:'#64748b', textTransform:'uppercase', letterSpacing:0.5, marginBottom:10 }}>Com o Investidor Pro você mantém</div>
+                <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
+                  {[
+                    ['📑','Relatórios completos','Mercadológico, Documental + Jurídico e o Laudo (Parecer Final) de cada imóvel que analisar.'],
+                    ['📈','Índice BidPro','A referência de preço por região para avaliar as próximas oportunidades.'],
+                  ].map(([ic,t,ds],i) => (
+                    <div key={i} style={{ display:'flex', gap:10, alignItems:'flex-start' }}>
+                      <span style={{ fontSize:18, flexShrink:0 }}>{ic}</span>
+                      <div>
+                        <div style={{ fontSize:13.5, fontWeight:800, color:'#111' }}>{t}</div>
+                        <div style={{ fontSize:12, color:'#64748b', lineHeight:1.5 }}>{ds}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <button onClick={() => { setPosseUpsell(false); nav('/planos'); }}
+                  style={{ width:'100%', marginTop:18, padding:'13px', background:'#0D63DB', color:'white', border:'none', borderRadius:12, fontWeight:800, fontSize:15, cursor:'pointer' }}>
+                  Assinar o Investidor Pro →
+                </button>
+                <button onClick={() => setPosseUpsell(false)}
+                  style={{ width:'100%', marginTop:8, padding:'10px', background:'none', color:'#94a3b8', border:'none', fontSize:13, fontWeight:600, cursor:'pointer' }}>
+                  Agora não, seguir no Explorador
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        </div>
+      )}
 
       {/* Enviar e-mail do caso — ad-hoc, com todos os anexos do lote (+ docs pessoais se
           assessorado). Diferente de "Encaminhar ao Jurídico" abaixo: não muda o status do caso,

@@ -3,8 +3,8 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 /**
  * /api/concluir-assessorias-cron — encerra a assessoria quando ela foi ENTREGUE.
  * ═══════════════════════════════════════════════════════════════════════════════════════════
- * Regra do dono (29/08): *"a assessoria termina com a carta da arrematação e matrícula do
- * registro"*. Até aqui o fim era `acesso_fim`, derivado de `planos_config.acesso_meses` (12) —
+ * Regra do dono (15/12, substitui a de 29/08 por documentos anexados): conclui com a IMISSÃO DE POSSE e o
+ * REGISTRO do imóvel, as duas datas no caso (casos.posse_em e casos.registro_em). Antes de 29/08 o fim era `acesso_fim`, derivado de `planos_config.acesso_meses` (12) —
  * um PRAZO. Prazo é teto administrativo, não conclusão de serviço: entregar em 4 meses deixava
  * a assinatura "ativa" por mais 8, e passar dos 12 sem os documentos não é conclusão, é
  * vencimento. Agora são estados diferentes porque são coisas diferentes.
@@ -12,8 +12,8 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
  * Quem decide é `concluir_assessorias_entregues()`, no banco, declarada em
  * `regra_negocio['assessoria.encerramento']` — a regra não mora neste arquivo.
  *
- * ⚠️ Exige `imovel_id` na assinatura e ARQUIVO LEGÍVEL nos dois documentos (`storage_path`):
- * registro de link não encerra serviço nenhum, e sem imóvel não há onde procurar a prova.
+ * ⚠️ Exige `imovel_id` na assinatura: é ele que liga a assinatura ao caso do mesmo cliente. Na via normal
+ * quem devolve o plano é api/marcar-posse.js, na hora; aqui a assinatura é encerrada e o papel é a rede.
  */
 import { isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
@@ -54,10 +54,9 @@ async function handler(req) {
       avisos.falhas.push({ user_id: u.user_id, erro: String(e?.message || e).slice(0, 160) });
     }
   }
-  // DOCUMENTO DO CLIENTE AGUARDANDO CONFERÊNCIA (#235, 20/10): carta + matrícula registrada existem, mas ao menos
-  // uma veio do próprio cliente — a função não encerra mais sozinha (a "matrícula registrada" podia ser a do leilão).
-  // Avisa a equipe UMA vez por assinatura (trava em webhook_eventos_processados); conferido, a equipe envia o
-  // documento pela tela do caso e o encerramento segue no próximo ciclo.
+  // MATRÍCULA REGISTRADA SEM DATA NO CASO (15/12; era a conferência do #235): o documento foi anexado, mas
+  // ninguém informou o registro. Documento não conclui sozinho (pode ser a matrícula do leilão): avisa a equipe
+  // UMA vez por assinatura (trava em webhook_eventos_processados) para conferir e informar a data no caso.
   const conferencia = { pendentes: (out?.aguardando_conferencia || []).length, avisados: 0, falhas: 0 };
   const ADMIN = (process.env.ADMIN_EMAIL || process.env.APP_ADMIN_EMAIL || '').trim();
   for (const a of (out?.aguardando_conferencia || [])) {
@@ -72,9 +71,9 @@ async function handler(req) {
       if (!ADMIN) { conferencia.falhas++; console.error('[concluir-assessorias] ADMIN_EMAIL ausente — aviso de conferência não enviado', a.assinatura_id); continue; }
       const env = await enviarEmail({
         to: ADMIN,
-        subject: 'Assessoria: documentos do encerramento enviados pelo CLIENTE — conferir',
-        html: `<p>O cliente anexou a <strong>carta de arrematação</strong> e a <strong>matrícula registrada</strong> do imóvel da assessoria, mas ao menos uma veio dele, não da equipe.</p>
-<p>O encerramento automático <strong>não</strong> acontece com documento do cliente (a "matrícula registrada" pode ser a matrícula do leilão). Confira os arquivos no caso; se estiverem certos, envie-os pela tela do caso e a assessoria é concluída no próximo ciclo.</p>
+        subject: 'Assessoria: matrícula registrada anexada, falta a data do registro no caso',
+        html: `<p>A <strong>matrícula registrada</strong> do imóvel da assessoria foi anexada, mas o caso ainda não tem a data do registro.</p>
+<p>Confira se o arquivo já traz o registro em nome do comprador (pode ser a matrícula do leilão). Se estiver certo, informe a data na tela do caso. A assessoria só é concluída com a <strong>posse</strong> e o <strong>registro</strong>.</p>
 <p style="color:#64748b;font-size:12px">Assinatura ${a.assinatura_id} · imóvel ${a.imovel_id} · cliente ${a.user_id}</p>`,
         meta: { tipo: 'assessoria_conferir_docs', userId: a.user_id },
       });
@@ -134,7 +133,7 @@ async function avisarConclusao({ user_id: userId, role }) {
     subject: 'Sua assessoria foi concluída — próximos passos',
     html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:540px;margin:0 auto;color:#1e293b">
       <h2 style="color:#0D63DB;margin:0 0 12px">Parabéns, ${nome}! 🏠</h2>
-      <p style="font-size:15px;line-height:1.6">A sua assessoria foi <strong>concluída</strong>: a carta de arrematação e a matrícula registrada do imóvel já estão no seu acompanhamento.</p>
+      <p style="font-size:15px;line-height:1.6">A sua assessoria foi <strong>concluída</strong>: a posse e o registro do imóvel foram confirmados.</p>
       <p style="font-size:15px;line-height:1.6">${linhaPro}</p>
       <p style="margin:20px 0 10px">${btn(`${base}/#/checkout?plano=assessorado`, 'Contratar nova assessoria', '#d97706')}${manteveProprio ? '' : (veicAte ? '' : btn(`${base}/#/checkout?plano=combo`, 'Assinar o Combo', '#6d28d9')) + btn(`${base}/#/checkout?plano=top2`, 'Assinar o Investidor Pro', '#0D63DB')}</p>
       <p style="font-size:12px;color:#94a3b8;margin-top:20px">BidPro Brasil — Leilão &amp; Investimentos</p>
