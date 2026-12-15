@@ -2,7 +2,7 @@
 // Substitui a triagem de 13–14/12: a IA não oferece atendente; escala só com insistência ou no que só a equipe faz.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { textoTriagemEquipe, textoAssessoria, motivoEscalada, AVISO_RETOMADA } from '../../api/whatsapp-responder.js';
+import { textoTriagemEquipe, textoAssessoria, motivoEscalada, passarParaAssessoria, AVISO_RETOMADA } from '../../api/whatsapp-responder.js';
 
 const completo = { perfil_investidor: ['revenda'], perfil_ia: { caminho: 'aprender' }, cidades_interesse: [{ cidade: 'Maceió', uf: 'AL' }], faixa_capital: '150_400k' };
 for (const a of [{ dossie: {} }, { dossie: completo }, { perfil: { role: 'explorador' }, dossie: {} }, { dossie: {}, lancamentoVigente: true }]) {
@@ -46,4 +46,21 @@ console.log('✓ equipe: a IA resolve pela plataforma, não oferece atendente e 
   assert.equal(motivoEscalada({ escalar: true, bug: true, oferta: 'assessoria' }), 'falha relatada (BUG)');
   assert.equal(motivoEscalada({ escalar: true }), 'pedido de atendimento humano');
   console.log('✓ Assessoria: apresenta, confirma o interesse e só então passa para a equipe');
+}
+
+// 15/12 (dono, "direto para mim"): o interesse na Assessoria troca o atendente do chamado; falhou = null, nunca finge.
+{
+  const chamadas = [];
+  const fake = ({ cfg = [{ value: 'dono-1' }], perfil = [{ id: 'dono-1', nome: 'Dono' }], gravou = [{ id: 'ch' }] } = {}) => async (m, path, body) => {
+    chamadas.push([m, path, body]);
+    return path.startsWith('app_config') ? cfg : path.startsWith('perfis') ? perfil : gravou;
+  };
+  assert.equal((await passarParaAssessoria('ch', fake())).id, 'dono-1');
+  assert.deepEqual(chamadas.at(-1), ['PATCH', 'chamados?id=eq.ch', { atendente_id: 'dono-1', atendente_nome: 'Dono' }]);
+  const erro = console.error; console.error = () => {};
+  assert.equal(await passarParaAssessoria('ch', fake({ cfg: [] })), null, 'sem configuração');
+  assert.equal(await passarParaAssessoria('ch', fake({ perfil: [] })), null, 'perfil fora da equipe');
+  assert.equal(await passarParaAssessoria('ch', fake({ gravou: [] })), null, 'nada gravado não é sucesso');
+  console.error = erro;
+  console.log('✓ Assessoria: o chamado passa para o responsável configurado');
 }

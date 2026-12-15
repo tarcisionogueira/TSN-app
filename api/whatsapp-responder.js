@@ -388,6 +388,25 @@ export function motivoEscalada(out) {
   return out?.oferta === 'assessoria' ? 'interesse na Assessoria' : 'pedido de atendimento humano';
 }
 
+/**
+ * 15/12 (dono, "direto para mim"): interesse na Assessoria passa o chamado para o perfil de app_config
+ * 'wa_atendente_assessoria'. Devolve { id, nome } só se a troca foi GRAVADA; senão null (segue o atendente atual) e o log diz por quê.
+ * A IA só escala com a conversa na mão dela, então não há troca por cima de quem está atendendo.
+ */
+export async function passarParaAssessoria(chamadoId, ler = sb) {
+  try {
+    const [cfg] = (await ler('GET', 'app_config?key=eq.wa_atendente_assessoria&select=value')) || [];
+    if (!cfg?.value) throw new Error("app_config 'wa_atendente_assessoria' vazio");
+    const [p] = (await ler('GET', `perfis?id=eq.${encodeURIComponent(cfg.value)}&role=in.(admin,analista,consultor,advogado)&select=id,nome`)) || [];
+    if (!p) throw new Error('perfil configurado não é da equipe');
+    if (chamadoId) {
+      const ok = await ler('PATCH', `chamados?id=eq.${chamadoId}`, { atendente_id: p.id, atendente_nome: p.nome || 'Atendente' }, 'return=representation');
+      if (!ok?.length) throw new Error('chamado não atualizado');
+    }
+    return p;
+  } catch (e) { console.error('[wa-resp] interesse na Assessoria não foi passado ao responsável (segue o atendente atual):', e?.message || e); return null; }
+}
+
 export function textoTriagemEquipe({ perfil = null, dossie = {}, lancamentoVigente = false } = {}) {
   if (perfil && ROLES_PAGANTES.includes(perfil.role)) return '';
   const falta = faltaDossie(dossie || {});
@@ -940,19 +959,22 @@ async function atender(tel, pendentes) {
     const telDig = String(tel).replace(/\D/g, '');
     // AVISO NO APP DE ATENDIMENTO PRIMEIRO (12/12, dono: "as conversas não ficarem consumindo a cota de e-mail; notificar
     // o atendente do app Atendimento"). O e-mail ao dono só sai se o push NÃO chegou a nenhum aparelho — nunca some calado.
-    const p = await avisarNoCelular([await destinoAviso()], {
-      title: motivo === 'interesse na Assessoria' ? `💼 ${nomeAviso} quer saber da Assessoria` : `🙋 ${nomeAviso} quer falar com a equipe`,
+    const assessoria = motivo === 'interesse na Assessoria';
+    const responsavel = assessoria ? await passarParaAssessoria(conv?.chamado_id) : null;
+    const p = await avisarNoCelular([responsavel?.id || await destinoAviso()], {
+      title: assessoria ? `💼 ${nomeAviso} quer saber da Assessoria` : `🙋 ${nomeAviso} quer falar com a equipe`,
       body: `${motivo}: ${ultima}`,
       url: '/atendimento/#/atendimento', tag: `wa-${conv.chamado_id || telDig}`,
     });
-    if (!p.enviados) {
-      console.warn('[wa-resp] escalada sem aviso no celular, vai por e-mail:', p.motivo || 'push não entregue');
+    // Assessoria manda o e-mail SEMPRE: o dono só tem notificação ligada num computador, e push entregue ali não prova que ele viu.
+    if (!p.enviados || assessoria) {
+      if (!p.enviados) console.warn('[wa-resp] escalada sem aviso no celular, vai por e-mail:', p.motivo || 'push não entregue');
       const env = await enviarEmail({
         to: process.env.ADMIN_ALERT_EMAIL || 'tarcisioaraujo@reimob.com.br',
-        subject: `WhatsApp: ${nomeContato || tel} precisa de você (${motivo})`,
+        subject: assessoria ? `Assessoria: ${nomeContato || tel} quer saber mais (WhatsApp)` : `WhatsApp: ${nomeContato || tel} precisa de você (${motivo})`,
         html: `<p><b>${escH(nomeContato || 'Contato')}</b> — +${telDig}${perfil ? ` · cliente (${escH(nomePlano(perfil.role))})` : ' · ainda não cadastrado'}</p>
              <p><b>Última mensagem:</b><br>${escH(ultima)}</p>
-             <p>O aviso no app de Atendimento NÃO chegou (${escH(p.motivo || 'push não entregue')}). A IA avisou que um especialista vai responder e ficou PAUSADA por 12 h nesta conversa. Responda pela tela de <a href="${SITE}/#/atendimento">Atendimento</a> (sai pelo WhatsApp) ou pelo celular: <a href="https://wa.me/${telDig}">abrir conversa</a>.</p>`,
+             <p>${p.enviados ? '' : `O aviso no app de Atendimento NÃO chegou (${escH(p.motivo || 'push não entregue')}). `}${assessoria && !responsavel ? 'O chamado NÃO foi passado para você (veja o log): continua com o atendente anterior. ' : ''}A IA disse que a equipe continua a conversa e fica PAUSADA; se a pessoa escrever e ninguém responder em 30 min, ela retoma. Responda pela tela de <a href="${SITE}/#/atendimento">Atendimento</a> (sai pelo WhatsApp) ou pelo celular: <a href="https://wa.me/${telDig}">abrir conversa</a>.</p>`,
         meta: { tipo: 'whatsapp_escalada', userId: perfil?.id || null },
       }).catch((e) => ({ ok: false, error: e?.message }));
       if (!env?.ok) console.error('[wa-resp] aviso de escalada NÃO saiu (nem push nem e-mail):', env?.error || 'motivo desconhecido');
