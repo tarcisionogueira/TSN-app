@@ -61,4 +61,6 @@ assert.equal(juntarPartesDocumento(null, { partes: [], juiz: '' }), null);
 r = juntarPartesDocumento(null, { partes: [{ papel: 'executado', nome: 'JOÃO', advogados: 'x' }, null] });
 assert.deepEqual([r.passivo.partes, r.fonte], [['JOÃO'], 'documentos']);
 assert.equal(vinculosDoTexto('EXEQUENTE: A ADVOGADO: B').length, 0, 'sem OAB não vincula');
+r = extrairPartesProcesso([pub('2026-01-01', [['ALFA IMOBILIáRIOS LTDA', 'P']], [])]);
+assert.deepEqual(r.passivo.partes, ['ALFA IMOBILIÁRIOS LTDA']);
 console.log('partes-processo: ok');

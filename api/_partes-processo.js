@@ -20,7 +20,8 @@ export function textoLimpo(html) {
     .replace(/\s+/g, ' ').trim();
 }
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-const nomeLimpo = (s) => String(s || '').replace(/\s+/g, ' ').replace(/^[\s:,.\-–]+|[\s:,\-–]+$/g, '').slice(0, 140);
+const nomeLimpo = (s) => String(s || '').replace(/\s+/g, ' ').replace(/^[\s:,.\-–]+|[\s:,\-–]+$/g, '').slice(0, 140)
+  .replace(/^.*$/, (n) => (/[a-z]/.test(n) ? n : n.toUpperCase())); // o TJSP manda "IMOBILIáRIOS"
 
 // "RS077669" + RS, "304021-D" + SP → 77669/RS, 304021/SP.
 function oabDe(numero, uf) {
@@ -96,7 +97,7 @@ export function papeisDaClasse(classe) {
 }
 const classeLegivel = (c) => { const t = String(c || '').toLowerCase().trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
 // Marcadores que o tribunal grava no lugar do nome.
-const SEM_NOME = /^(SIGILO|SEGREDO DE JUSTICA|TERCEIROS? INTERESSADOS?|NAO INFORMADO|A APURAR|OS MESMOS)$/;
+const SEM_NOME = /^(SIGILO|SEGREDO DE JUSTICA|TERCEIROS? INTERESSADOS?|NAO INFORMADO|A APURAR|OS MESMOS|CADASTRO NACIONAL DE PESSOAS JURIDICAS)$/;
 // Presença do advogado × presença do lado nas publicações (1 = sempre juntos).
 const jaccard = (juntos, a, b) => (a + b - juntos > 0 ? juntos / (a + b - juntos) : 0);
 const maisComum = (mapa) => [...mapa.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
