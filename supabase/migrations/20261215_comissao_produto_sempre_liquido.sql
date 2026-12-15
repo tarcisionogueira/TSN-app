@@ -21,3 +21,12 @@ update public.regra_negocio
    set descricao = 'Base de TODA comissão = valor LÍQUIDO (dono, 15/12). Produto via Asaas: bruto menos a tarifa PADRÃO do Asaas (desconto de tarifa do bônus de afiliado fica com a empresa). Mercado Pago, mensalidade, assessoria e êxito: líquido real informado pelo gateway. Sem o líquido real, desconta a tarifa do gateway — nunca o bruto.',
        aplicada_por = array['liquido_padrao_asaas','compra_registrar_liquido','confirmar_compra_produto']
  where chave = 'comissao.liquido_tarifa_padrao';
+
+-- A função cita a regra pelo nome (auditoria_regras_negocio cobra).
+do $mig$
+declare v_def text := pg_get_functiondef('public.confirmar_compra_produto(uuid,text,text)'::regprocedure);
+begin
+  if position('comissao.liquido_tarifa_padrao' in v_def) > 0 then return; end if;
+  if position('comissao.split_asaas_direto, comissao.coproducao' in v_def) = 0 then raise exception 'cabeçalho de regras não encontrado'; end if;
+  execute replace(v_def, 'comissao.split_asaas_direto, comissao.coproducao', 'comissao.split_asaas_direto, comissao.coproducao, comissao.liquido_tarifa_padrao');
+end $mig$;
