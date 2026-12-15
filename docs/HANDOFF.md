@@ -6,6 +6,20 @@
 
 
 
+## 15/12 (sessão irmã) — PARTES DO PROCESSO, LINK DE DOCUMENTOS E WHATSAPP DO ASSESSORADO
+
+- **Relatório jurídico: partes, advogados de cada lado e juiz** (edc68f69 + d78db7fa). 19 de 20 relatórios preenchidos no banco; teste em `scripts/testes/partes-processo.mjs`.
+- **Link para o assessorado enviar os próprios documentos** (74286ba6). Botão em Arrematados do cliente (visão da equipe) → página pública `/#/enviar-documentos?c=<código>`, sem login.
+  - O código só ENTREGA arquivo, nunca lê: banco guarda o hash (`link_documentos`, RLS sem política), vale 15 dias, pode ser cancelado, teto de 60 envios. O código vai na query porque a medição registra só a rota.
+  - O arquivo sobe direto ao Storage por URL assinada (a função para em ~4,5 MB) e `api/link-documentos.js` confere tipo pelos BYTES antes de gravar em `usuario_docs`. Tipos: lista única em `api/_doc-pessoal-tipos.js`.
+  - Conferido em produção com PDF fictício na conta de teste. Faltam botão logado, câmera e push → #693.
+- **WhatsApp guarda direto o documento pessoal claramente do próprio cliente** (6c2feeb5, decisão do dono): CPF igual, ou todos os nomes do lado mais curto contidos no outro, com nome e sobrenome. Na dúvida pergunta; documento de imóvel sempre pergunta. `ehClaramenteDele` é mais exigente que `nomeBate` de propósito. ⚠️ `perfis.cpf` está vazio nos assessorados (o CPF fica em `cpf_enc`), então hoje quem decide é o nome.
+- **Conta de empresa** (8a88e8a5): o RG do sócio nunca tem o nome da conta e era recusado como "de outra pessoa". Agora pergunta citando o nome.
+- **Pedido do que falta ao assessorado** (f6737af6, `api/_wa-pendencias.js`): quando ele chama no oficial, a resposta termina pedindo documentos pessoais e comprovantes do parcelamento judicial. É o código que escreve, não a IA; no máximo a cada 7 dias (`wa_conversas.pendencias_pedidas_em`); nunca inicia conversa. Falha de leitura LANÇA: "não sei" não vira "você não mandou". Papel de arremate não cadastrado vai para a equipe (🔔 Alertas).
+- **Guia contava como pagamento:** guia e boleto mandados pelo WhatsApp eram gravados como `comprovante_parcela`, e o `parcelas-documentos-cron` poderia marcar a parcela PAGA. Agora entram como `guia_parcela` e esperam aprovação. Nenhum caso real tinha passado por ali.
+- **Parcela vencida sem comprovante não é atraso:** o contexto da IA afirmava "EM ATRASO"; pode estar paga por guia do advogado do próprio cliente. Agora ela pede o comprovante.
+- **Abertas:** #693 (link no uso real), #692 e #694 (WhatsApp no uso real), #695 (comprovantes a cobrar, prazo 18/12).
+
 ## 15/12 — ASSESSORIA CONCLUÍDA, 2ª PRAÇA REPUBLICADA, ÁREA LONGA, PRAZO DO PPA7D, DATA DOS ANEXOS
 
 - **Assessoria concluída:** operação com posse continua na tela em "Concluídas" (a95a6115). A conclusão exige posse **e** registro (4fe33557), e quem tem imóvel pago sem arremate continua Assessorado (6f5ef821).
