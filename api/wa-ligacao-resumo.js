@@ -28,12 +28,13 @@ async function medir() {
   if (!a.ok) throw new Error(`amostra HTTP ${a.status}`);
   const amostra = Buffer.from(await a.arrayBuffer());
   // O mesmo caminho da ligação de verdade: envia, baixa, apaga e confirma que sumiu.
-  const path = caminhoGravacao('teste-sintetico', 'audio/webm');
+  // Nome novo a cada vez: repetido, o download poderia vir de cópia em cache de uma medição anterior.
+  const path = caminhoGravacao(`teste-${Date.now()}`, 'audio/webm');
   const up = await fetch(await enderecoDeEnvio(path), { method: 'PUT', headers: { 'Content-Type': 'audio/webm', 'Cache-Control': 'no-store' }, body: amostra, signal: AbortSignal.timeout(20000) });
   if (!up.ok) throw new Error(`envio da amostra HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
   const bytes = await baixarGravacao(path);
   await apagarGravacao(path);
-  const apagado = await baixarGravacao(path).then(() => false, (e) => !!e.naoExiste);
+  const apagado = await baixarGravacao(path).then(() => 'NÃO: ainda baixa', (e) => (e.naoExiste ? 'sim' : `incerto: ${e.message}`));
   const uso = {};
   const t0 = Date.now();
   const transcricao = await transcreverLigacao(bytes, 'audio/webm', uso);
