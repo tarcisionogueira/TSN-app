@@ -42293,7 +42293,7 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
   nosso lado entra só o checkout. Construir sala própria foi descartado; recusei construir audiência inflada e chat
   inventado (prova social falsa).
   - **Link do cartão de oferta:** `/#/p/curso/<id do PPA7D>?oferta=PALESTRA-PPA7D&utm_source=hotwebinar&utm_medium=webinar&utm_campaign=ppa7d&utm_content=cartao_oferta`.
-    Testado: R$ 397 (de R$ 997), oferta e UTM ficam no localStorage. A oferta fecha em 23/12 00h BRT.
+    Testado: R$ 397 (de R$ 997), oferta e UTM ficam no localStorage. A oferta fecha em 20/12 00h BRT (era 23/12; o dono encurtou em 15/12, e `wa_lancamentos` acompanhou).
   - **Dados do Hotwebinar:**
     - Por pessoa, só pela EXPORTAÇÃO (Relatórios: Todos os participantes · Participantes por momento · Conversas; Leads → Exportar). A tela não lista o webinar antigo.
     - A API de métricas (`admin-api.hotwebinar.com.br/v1`) é só agregada e exige o plano Growth.
