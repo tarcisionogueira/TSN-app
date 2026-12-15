@@ -204,7 +204,7 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
   const conta = canal === 'whatsapp' ? lerConta(resposta) : null; // pedido de conta gratuita com sim + nome + e-mail (11/12)
   const encerrar = canal === 'whatsapp' && /\[\[ENCERRAR\]\]/.test(resposta); // conversa completa: fecha o chamado (12/12)
   const grupo = canal === 'whatsapp' && /\[\[GRUPO\]\]/.test(resposta); // convite ao grupo do lançamento (11/12): o link é colado pelo código
-  resposta = semMarkdown(resposta.replace(/\[\[(CONTA|PALESTRA):[^\]]*\]\]/g, '').replace(/\[\[PERFIL:[^\]]*\]\]/g, '').replace(/\[\[DOSSIE:[^\]]*\]\]/g, '').replace(/\[\[ACERVO:[^\]]*\]\]/g, '').replace(/\[\[OFERTA:[^\]]*\]\]/g, '').replace(/\[\[SIM_NAO\]\]/g, '').replace(/\[\[GRUPO\]\]/g, '').replace(/\[\[ENCERRAR\]\]/g, '').replace('[[ESCALAR]]', '').replace('[[BUG]]', '')).trim();
+  resposta = semMarkdown(resposta.replace(/\[\[(CONTA|PALESTRA)(:[^\]]*)?\]\]/g, '').replace(/\[\[PERFIL:[^\]]*\]\]/g, '').replace(/\[\[DOSSIE:[^\]]*\]\]/g, '').replace(/\[\[ACERVO:[^\]]*\]\]/g, '').replace(/\[\[OFERTA:[^\]]*\]\]/g, '').replace(/\[\[SIM_NAO\]\]/g, '').replace(/\[\[GRUPO\]\]/g, '').replace(/\[\[ENCERRAR\]\]/g, '').replace('[[ESCALAR]]', '').replace('[[BUG]]', '')).trim();
   const opcoes = !escalar && (simNao || /esclareceu sua d[úu]vida\?\s*$/i.test(resposta)) ? ['Sim', 'Não'] : null;
   return { resposta, escalar, bug, perfilLead, dossie, acervo, oferta, conta, grupo, encerrar, falhaIa: !textoIa, opcoes };
 }

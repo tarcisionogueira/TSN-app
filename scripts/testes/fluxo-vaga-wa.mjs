@@ -1,7 +1,7 @@
 // 15/12 (dono, conversas do dia): quem pede a vaga recebe o grupo na primeira resposta, uma pergunta só, "hoje" no dia,
 // nome só quando é nome, uma mensagem só na inscrição, e a IA não entra por cima da equipe.
 import assert from 'node:assert/strict';
-import { momentoDoGrupo, pediuVaga, textoInscricaoPalestra, juntarConfirmacao } from '../../api/whatsapp-responder.js';
+import { momentoDoGrupo, pediuVaga, textoInscricaoPalestra, juntarConfirmacao, colarGrupo } from '../../api/whatsapp-responder.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from '../../api/_wa-nome.js';
 
 const agora = Date.parse('2026-12-15T15:00:00Z');
@@ -31,4 +31,7 @@ const j = juntarConfirmacao('Pronto, vaga garantida.', 'Recebi! Qual é o seu e-
 assert.match(j, /^Pronto, vaga garantida\./); assert.equal((j.match(/\?/g) || []).length, 1); assert.match(j, /investir\?$/);
 const m = juntarConfirmacao('Pronto.', 'O curso custa R$ 997.', grupo.link, true);
 assert.match(m, /R\$ 997/, 'ela perguntou junto: a resposta não se perde'); assert.match(m, /chat\.whatsapp\.com\/G/);
+const L = grupo.link;
+assert.equal(colarGrupo('Oi!\n\nEntra no grupo:\n\n\n\nQual cidade?', L), `Oi!\n\nEntra no grupo:\n\n${L}\n\nQual cidade?`);
+assert.match(colarGrupo('Vaga guardada.\n\nQual é o seu nome?', L), /quem vai participar:\nhttps\S+\n\nQual é o seu nome\?$/);
 console.log('ok — fluxo da vaga: grupo na primeira resposta, uma pergunta, nome e data certos');

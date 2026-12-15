@@ -553,6 +553,16 @@ export function fraseSoMarcador(out, nomeConversa) {
   return `Combinado${nome}!`;
 }
 
+/** Link do grupo junto da frase do convite, com a pergunta por último (no fim da mensagem ele soterrava a pergunta). */
+export function colarGrupo(texto, link) {
+  const ps = String(texto || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const i = ps.findIndex((p) => /grupo/i.test(p));
+  if (i >= 0) { ps.splice(i + 1, 0, link); return ps.join('\n\n'); }
+  const convite = `O link da sala chega pelo grupo de quem vai participar:\n${link}`;
+  if (ps.length > 1 && ps.at(-1).includes('?')) ps.splice(-1, 0, convite); else ps.push(convite);
+  return ps.join('\n\n');
+}
+
 /** Uma mensagem só: confirmação, convite ao grupo (se houver link) e, por último, a pergunta que a IA tinha feito. */
 export function juntarConfirmacao(confirmacao, resposta, linkGrupo = null, manter = false) {
   const semLink = String(resposta || '').replace(/https?:\/\/\S+/g, ' ');
@@ -875,7 +885,7 @@ async function atender(tel, pendentes) {
     let primeiro = true;
     out.resposta = out.resposta.split(LUGAR_GRUPO).reduce((a, b) => { const l = convidaGrupo && primeiro ? grupo.link : ''; primeiro = false; return a + l + b; })
       .replace(/\n{3,}/g, '\n\n').trim();
-  } else if (convidaGrupo) out.resposta = `${out.resposta}\n\n${grupo.link}`;
+  } else if (convidaGrupo) out.resposta = colarGrupo(out.resposta, grupo.link);
   // CONTA/INSCRIÇÃO ANTES DO ENVIO (15/12): o Diego mandou o e-mail e recebeu duas mensagens seguidas; a pergunta ficou soterrada
   // sob a confirmação. Agora sai UMA: o resultado real primeiro e, no fim, só a pergunta da IA.
   let contaFeita = null;
@@ -1285,7 +1295,7 @@ async function ensaiar() {
       const conv = { nome: c.nome, canal: 'oficial', ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist);
       const out = await responderSuporte({ mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
-      return [k, { resposta: String(out?.resposta || '').replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, inscreve: !!out?.conta, escala: !!out?.escalar, oferta: out?.oferta || null }];
+      return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, inscreve: !!out?.conta, escala: !!out?.escalar, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));
   return { ensaio: true, ...Object.fromEntries(pares) };
