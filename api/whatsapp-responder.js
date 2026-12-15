@@ -823,7 +823,8 @@ async function atender(tel, pendentes) {
       const avisoBairro = preferidos.length && lotesCliente.length
         ? `\n\nBAIRROS DE INTERESSE DELA: ${preferidos.join(', ').slice(0, 200)}. ${nPref ? `Dos imóveis abaixo, ${nPref} é(são) desses bairros e vêm primeiro${nPref < lotesCliente.length ? '; o resto é de outros bairros da cidade' : ''}.` : 'NENHUM dos imóveis abaixo é desses bairros: diga isso com clareza e apresente-os como opções em outros bairros da cidade.'}`
         : '';
-      const dado = textoAcervoParaIa(p, r) + alternativa + seq + avisoFaixa + avisoBairro + (lotesCliente.length
+      const avisoCidades = p.outras_cidades?.length ? `\n\nELA TAMBÉM CITOU: ${p.outras_cidades.join(', ')}. Este resultado é SÓ de ${p.cidade}: diga isso e pergunte se quer ver ${p.outras_cidades[0]} em seguida.` : '';
+      const dado = textoAcervoParaIa(p, r) + avisoCidades + alternativa + seq + avisoFaixa + avisoBairro + (lotesCliente.length
         ? `\n\n${lotesCliente.length} imóvel(is) com o link de cada um serão colados AUTOMATICAMENTE logo abaixo da sua resposta (o link abre o imóvel sem login, com criar conta/entrar na própria página). NÃO liste imóveis nem links, nem mande o link da Busca: faça só uma introdução curta (o que buscou e quantos há) e termine dizendo que separou os melhores logo abaixo.`
         : '');
       const segunda = await responderSuporte({ mensagens, catalogo, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY,

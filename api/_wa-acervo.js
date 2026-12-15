@@ -34,7 +34,11 @@ export function lerPedidoAcervo(texto) {
   const uf = String(kv.uf || '').toUpperCase();
   if (!UFS.has(uf)) return null;
   const p = { uf };
-  const cidade = String(kv.cidade || '').replace(/[[\]{}<>\r\n]/g, '').trim().slice(0, 60);
+  // 15/12: "cidade=Salvador,Feira de Santana" virava uma cidade só, colada, e a busca não achava nada. Vale a primeira; as outras
+  // ficam anotadas para a IA oferecer na sequência.
+  const [cidade = '', ...outras] = String(kv.cidade || '').replace(/[[\]{}<>\r\n]/g, '').split(/[,|/]/).map((c) => c.trim().slice(0, 60)).filter(Boolean);
+  const demais = outras.filter((c) => !UFS.has(c.toUpperCase())).slice(0, 3);
+  if (demais.length) p.outras_cidades = demais;
   if (cidade && cidade !== '?') { p.cidade = cidade; p.cidade_norm = normCidade(cidade); }
   const tipos = String(kv.tipos || '').toLowerCase().split(/[,|/]/).map((t) => t.trim()).filter((t) => TIPOS.has(t));
   if (tipos.length) p.tipos = [...new Set(tipos)];
