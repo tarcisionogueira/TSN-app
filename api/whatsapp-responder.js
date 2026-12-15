@@ -211,7 +211,7 @@ async function marcar(ids, patch) {
 }
 
 /** Contexto da IA para uma conversa: quem é (perfil), dossiê, memória (com eventos e ofertas) e histórico. */
-async function montarContexto(tel, conv, pendentes = []) {
+async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
   // Quem é: perfil pelo telefone (uma vez; depois fica em wa_conversas.user_id).
   let perfil = null;
   try {
@@ -262,7 +262,7 @@ async function montarContexto(tel, conv, pendentes = []) {
       + 'Sem data nova, o caminho é (13/12, dono): para quem quer aprender, o curso gravado Pronto para Arrematar em 7 Dias no preço normal (R$ 997, com 90 dias do BidPro Investidor Pro); '
       + 'para quem quer arrematar com alguém do lado, a Assessoria. Não ofereça atendente.');
 
-  const hist = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`) || [];
+  const hist = histEnsaio ? [...histEnsaio].reverse() : await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`) || [];
   const mensagens = hist.reverse().filter((m) => m.texto)
     .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: m.texto }));
 
@@ -1267,6 +1267,30 @@ export function numerosTeste(env = process.env.WA_BOT_TESTE) {
   return String(env || '').split(',').map((t) => t.replace(/\D/g, '')).filter((t) => t.length >= 10);
 }
 
+async function ensaiar() {
+  const P = (texto) => ({ autor: 'pessoa', texto }); const I = (texto) => ({ autor: 'ia', texto }); const E = (texto) => ({ autor: 'equipe', texto });
+  const vaga = 'Oi! Quero garantir minha vaga na palestra de terça.';
+  const casos = {
+    vaga_com_nome: { nome: 'Marisa Teste', hist: [P(vaga)] },
+    vaga_sem_nome: { nome: 'Deus é maior', hist: [P(vaga)] },
+    mandou_email: { nome: 'Diego Teste', grupo: true, hist: [P(vaga), I('Sua vaga está guardada, Diego! Qual é o seu e-mail?'), P('ensaio@exemplo.com.br')] },
+    email_e_pergunta: { nome: 'Ana Teste', grupo: true, hist: [P(vaga), I('Sua vaga está guardada, Ana! Qual é o seu e-mail?'), P('ensaio@exemplo.com.br. Precisa ter muito dinheiro para começar?')] },
+    sem_falar_da_palestra: { nome: 'Carlos Teste', hist: [P('Oi, queria entender como funciona leilão de imóvel')] },
+    equipe_conduzia: { nome: 'Bela Teste', grupo: true, hist: [P('Quero comprar uma casa em Santos para morar'), E('Temos a Assessoria: a equipe procura o imóvel e acompanha você até a chave. Quer que eu te explique como funciona?'), P('Quero sim, como funciona?')] },
+  };
+  const catalogo = await catalogoWa();
+  const grupo = await grupoVigente(sb);
+  const pares = await Promise.all(Object.entries(casos).map(async ([k, c]) => {
+    try {
+      const conv = { nome: c.nome, canal: 'oficial', ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
+      const ctx = await montarContexto('5500000000000', conv, [], c.hist);
+      const out = await responderSuporte({ mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
+      return [k, { resposta: String(out?.resposta || '').replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, inscreve: !!out?.conta, escala: !!out?.escalar, oferta: out?.oferta || null }];
+    } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
+  }));
+  return { ensaio: true, ...Object.fromEntries(pares) };
+}
+
 export default async function handler(req, res) {
   // 13/12 (bug bounty): o relógio do ORCAMENTO_MS começa AQUI. Começava só antes do laço de conversas, depois da
   // espera da rajada, da transcrição de áudios, do arquivo de mídias e dos botões — com maxDuration 60, a Vercel
@@ -1276,6 +1300,10 @@ export default async function handler(req, res) {
   if (await pedidoRepetido(req, 'whatsapp-responder')) { res.status(409).json(CORPO_REPETIDO); return; } // comando repetido pela rede/navegador (30/10)
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'não autorizado' }); return; }
   if (!SB || !SVC) { res.status(500).json({ error: 'Supabase não configurado' }); return; }
+
+  // ENSAIO (15/12): `?acao=ensaio` mostra o que a IA responderia a conversas INVENTADAS, com as regras e o evento de agora. Não
+  // envia, não grava e não lê conversa de ninguém; serve para conferir mudança de regra antes do próximo contato real.
+  if (String(req.query?.acao || '') === 'ensaio') { res.status(200).json(await ensaiar()); return; }
 
   // Reivindicada e abandonada (a função morreu no meio): volta para a fila. 15 min é muito
   // acima do orçamento de uma rodada (45 s), então não pega trabalho de outra em andamento.
