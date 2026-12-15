@@ -56,7 +56,9 @@ try {
   // O simulador do iPhone às vezes engole o toque do WebDriver: insiste até a tela reagir e registra quantos foram.
   const tocar = async (nome, reagiu) => {
     for (let n = 1; n <= 6; n++) {
-      await d.findElement(By.xpath(`//button[contains(., '${nome}')]`)).click();
+      const b = await d.findElement(By.xpath(`//button[contains(., '${nome}')]`));
+      // Dois toques nativos sem reação: aciona pela página. Prova o resto do caminho, mas NÃO o toque do dedo (fica registrado).
+      if (n <= 2) await b.click(); else { await d.executeScript('arguments[0].click()', b); saida.toqueSimuladoPelaPagina = true; }
       for (let i = 0; i < 8; i++) { if (await ler(reagiu)) { (saida.toques ||= {})[nome] = n; return; } await dormir(500); }
     }
     throw new Error(`o toque em "${nome}" não chegou à tela`);
