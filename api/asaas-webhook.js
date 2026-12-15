@@ -59,8 +59,8 @@ async function rpcProduto(fn, payload) {
 
 // Comissão de produto sobre o LÍQUIDO (05/12, dono): antes de confirmar, grava na compra o bruto
 // menos a tarifa PADRÃO do Asaas. Parcelado: total lido do parcelamento (a parcela não traz o total). O banco usa min(líquido, preço) como base, então o
-// juro repassado no cartão não comissiona. Falha aqui NÃO trava a liberação: sem líquido gravado a
-// base volta a ser o preço (comportamento anterior) — e o motivo fica no log.
+// juro repassado no cartão não comissiona. Falha aqui NÃO trava a liberação: sem líquido gravado,
+// confirmar_compra_produto desconta a tarifa do gateway (15/12; antes caía no bruto) — e o motivo fica no log.
 async function gravarLiquidoProduto(compraId, pagReal, asaasUrl, apiKey) {
   try {
     // Base = BRUTO menos a tarifa PADRÃO do Asaas (regra comissao.liquido_tarifa_padrao), não o
@@ -235,8 +235,8 @@ export default async function handler(req, res) {
   const custEmail = (cust && typeof cust === 'object') ? (cust.email || null) : null;
   const extRef = String(pagReal.externalReference || '').trim();
   // BASE DA COMISSÃO = valor líquido recebido, não o bruto cobrado do cliente (15/09, pedido do
-  // dono). `netValue` é o que o Asaas efetivamente repassa após a taxa; cai pro bruto se ausente.
-  const valorLiquido = Number(pagReal.netValue ?? valor) > 0 ? Number(pagReal.netValue ?? valor) : valor;
+  // dono). `netValue` é o que o Asaas efetivamente repassa após a taxa; ausente, baseComissao desconta a tarifa.
+  const valorLiquido = Number(pagReal.netValue) > 0 ? Number(pagReal.netValue) : null;
   // TAXA REAL (07/11, dono): cada cobrança paga ensina a taxa do Asaas para aquele meio/parcela (gateway_taxas).
   // Só com o pagamento confirmado pela API e netValue presente; nunca derruba o webhook (registrarTaxaObservada loga).
   if (STATUS_PAGO.has(pagReal.status) && pagReal.netValue != null) {

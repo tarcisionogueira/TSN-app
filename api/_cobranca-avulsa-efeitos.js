@@ -28,7 +28,7 @@ export function referenciasAsaas(cob) {
 async function ativarProduto(cob, efeito, d) {
   const gateway = gatewayDoPagamento(cob.gateway_payment_id);
   const valor = Number(cob.valor) || 0;
-  const valorLiquido = d.valorLiquido ?? valor;
+  const valorLiquido = d.valorLiquido; // ausente: baseComissao desconta a tarifa (15/12)
   const gatewayPaymentId = cob.gateway_payment_id;
   if (efeito.tipo === 'assessoria') {
     // Sem o id de cliente do gateway: quem paga pode ser outra pessoa, e o link foi gerado para o destinatário.

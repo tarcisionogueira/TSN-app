@@ -154,7 +154,7 @@ async function handler(req) {
           if (refPlano) {
             try {
               await ativarPlanoDireto({ userId: cliente.id, planoKey: refPlano, gateway: 'asaas',
-                cobranca: { gatewayPaymentId: String(p.id), valor: Number(p.value) } });
+                cobranca: { gatewayPaymentId: String(p.id), valor: Number(p.value), valorLiquido: Number(p.netValue) || null } });
               corrigidos++;
             } catch (e) { erros.push(`${cliente.id}: ${e?.message || 'erro'}`); } // padrao-ok: motivo vai para `erros`, devolvido na resposta do cron
             continue;
@@ -184,7 +184,7 @@ async function handler(req) {
             // explícita, a rede de segurança volta a funcionar sem reabrir o furo — e a
             // comissão de rede, idempotente por payment id, passa a ser paga como deve.
             await ativarPlanoDireto({ userId: cliente.id, planoKey: planoKeyComCiclo, gateway: 'asaas',
-              cobranca: { gatewayPaymentId: String(p.id), valor: Number(p.value) } });
+              cobranca: { gatewayPaymentId: String(p.id), valor: Number(p.value), valorLiquido: Number(p.netValue) || null } });
             // Grava o asaas_id p/ o webhook localizar o cliente pelo ID daqui pra frente.
             await supabase.from('perfis').update({ asaas_id: custId }).eq('id', cliente.id);
             corrigidos++;

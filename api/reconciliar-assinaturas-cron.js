@@ -17,6 +17,7 @@ import { planoDaAssinaturaAsaas } from './_recorrencia-unica.js';
 import { createClient } from '@supabase/supabase-js';
 import { preencherDocumentosPendentes } from './_signatario.js';
 import { valorConfereComPreco } from './_gateway-taxas.js';
+import { liquidoMp } from './_base-comissao.js';
 
 const MP_TOKEN = (process.env.MP_ACCESS_TOKEN || '').trim();
 
@@ -156,8 +157,10 @@ async function handler(req) {
             && Date.parse(p?.debit_date || p?.date_created || p?.last_modified || '') >= recente);
           if (!cobrado) continue;
           try {
+            // Líquido real para a comissão (15/12); sem ele, baseComissao desconta a tarifa do MP.
+            const pag = cobrado.payment?.id ? await mpGet(`/v1/payments/${cobrado.payment.id}`) : null;
             await ativarPlanoDireto({ userId, planoKey, gateway: 'mercadopago',
-              cobranca: { gatewayPaymentId: String(cobrado.payment?.id || cobrado.id), valor: cobrado.transaction_amount } });
+              cobranca: { gatewayPaymentId: String(cobrado.payment?.id || cobrado.id), valor: cobrado.transaction_amount, valorLiquido: liquidoMp(pag) } });
             corrigidos++;
           }
           catch (e) { console.error('[reconciliar] ativar', userId, e?.message); }
@@ -219,7 +222,7 @@ async function handler(req) {
         if (garantia) continue;
         try {
           await ativarPlanoDireto({ userId: uid, planoKey: `${planoPago}_anual`, gateway: 'mercadopago',
-            cobranca: { gatewayPaymentId: String(pg.mp_payment_id), valor: Number(pg.valor) || 0 } });
+            cobranca: { gatewayPaymentId: String(pg.mp_payment_id), valor: Number(pg.valor) || 0, valorLiquido: liquidoMp(pg.dados_mp) } });
           corrigidos++;
           console.log('[reconciliar] plano anual pago e sem acesso → ativado', uid, pg.mp_payment_id);
         } catch (e) { console.error('[reconciliar] anual avulso', uid, e?.message); }

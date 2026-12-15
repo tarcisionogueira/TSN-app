@@ -32,7 +32,7 @@ async function asaasGet(path) {
 // Líquido e disponível de UMA cobrança Asaas. Cartão parcelado: a cobrança é uma parcela de um
 // `installment` — somam-se todas as parcelas. Disponível = parcelas com status RECEIVED (o Asaas
 // só passa a RECEIVED quando o dinheiro cai na conta; CONFIRMED é cartão aprovado e a receber).
-async function liquidoAsaas(paymentId) {
+export async function liquidoAsaas(paymentId) {
   // `inst:<installment>` (11/12): o webhook grava o PARCELAMENTO inteiro como um recebimento só.
   const instId = String(paymentId).startsWith('inst:') ? String(paymentId).slice(5) : null;
   const p = instId ? { installment: instId } : await asaasGet(`/payments/${encodeURIComponent(paymentId)}`);
@@ -45,6 +45,7 @@ async function liquidoAsaas(paymentId) {
   if (lista.some((x) => x.netValue == null)) throw new Error('cobrança sem netValue');
   const recebidas = new Set(['RECEIVED', 'RECEIVED_IN_CASH']);
   return {
+    meio: lista[0].billingType || null, bruto: r2(lista.reduce((s, x) => s + Number(x.value || 0), 0)),
     liquido: r2(lista.reduce((s, x) => s + Number(x.netValue), 0)),
     compensado: r2(lista.filter((x) => recebidas.has(x.status)).reduce((s, x) => s + Number(x.netValue), 0)),
   };

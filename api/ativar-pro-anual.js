@@ -99,7 +99,7 @@ export default async function handler(req, res) {
   }
   // BASE DA COMISSÃO = valor líquido recebido, não o bruto (15/09, pedido do dono).
   const valorLiquido = Number(pg.transaction_details?.net_received_amount) > 0
-    ? Number(pg.transaction_details.net_received_amount) : valor;
+    ? Number(pg.transaction_details.net_received_amount) : null; // ausente: baseComissao desconta a tarifa
   if (pg.money_release_date) await registrarLiberacaoPagamento({ gatewayPaymentId: String(paymentId), liberarEm: pg.money_release_date, gateway: 'mercadopago' });
 
   // 3) Idempotência: um pagamento ativa UMA vez.

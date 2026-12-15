@@ -42,6 +42,7 @@ Conferida por simulação desfeita no banco e leitura de `api/_honorarios.js`:
 - **PPA7D:** 30% ao coprodutor em toda venda (split). Outro parceiro que indicar recebe 25% à parte; se o próprio coprodutor indicar, só os 30%.
 - **Demais cursos, e-books e mensalidades:** 25% na indicação direta, para o coprodutor e para qualquer parceiro.
 - **Assessoria:** 10% do valor pago. **Êxito:** 10% do honorário recebido (1% do arremate).
+- **Base de toda comissão = LÍQUIDO** (dono, 15/12). Caía no bruto em: curso/e-book pago no Mercado Pago, reconciliações (Asaas e MP), link avulso pago no Asaas e leitura que falhasse. Corrigido em `api/_base-comissao.js` + `20261215_comissao_produto_sempre_liquido.sql`: sem o líquido real, desconta a tarifa do gateway. Teste: `testar:comissao-liquido`.
 - **Rede (níveis 2 a 6: 4/3/2/2/1%)** segue o planejamento: só em mensalidade e curso, e só para quem tem plano pago.
 
 ## 15/12 (noite) — LIGAÇÃO: PEDIDO AUTOMÁTICO E "PODE LIGAR"; DESPACHO DO TRT5 NO JURÍDICO

@@ -27,6 +27,7 @@ import { enviarEmail } from './_email.js';
 import { deveAncorarGarantia } from './_ancora-cdc.js';
 import { logAtividade } from './_atividade.js';
 import { cancelarRecorrenciaPro } from './_recorrencia-unica.js';
+import { baseComissao } from './_base-comissao.js';
 
 // Normaliza o plano para a BASE (top2/clube/assessorado) — o event_id do Purchase precisa
 // bater com o do navegador, que usa a mesma base (sem sufixo _anual/_vista/_mensal).
@@ -416,9 +417,8 @@ export async function ativarPlanoDireto({ userId, planoKey, gateway, cobranca = 
       // BASE DA COMISSÃO = VALOR LÍQUIDO recebido, não o bruto cobrado do cliente (15/09,
       // pedido do dono: "pagar de acordo com o que recebemos"). `cobranca.valorLiquido` vem do
       // gateway (MP: transaction_details.net_received_amount; Asaas: netValue) quando o chamador
-      // já o tem à mão; sem ele, cai no bruto — nunca quebra por falta do dado, só comissiona
-      // sobre um valor maior do que o ideal até o chamador passar a fornecer o líquido.
-      const p_valor = Number(cobranca.valorLiquido ?? cobranca.valor);
+      // já o tem à mão; sem ele, baseComissao desconta a tarifa do gateway — nunca o bruto (15/12).
+      const p_valor = baseComissao({ ...cobranca, gateway, ref: cobranca.gatewayPaymentId });
       const { data: dist, error: eDist } = await supabase.rpc('distribuir_comissao_rede', {
         p_comprador: userId, p_tipo, p_valor, p_gateway_payment_id: String(cobranca.gatewayPaymentId),
       });
@@ -490,7 +490,7 @@ async function ativarTrilhaVeiculos({ userId, gateway, cobranca, temCobrancaReal
   const primeiraVez = !r?.anterior; // nunca teve acesso → boas-vindas; renovação não é estreia
   try {
     const { data: dist, error: eDist } = await supabase.rpc('distribuir_comissao_rede', {
-      p_comprador: userId, p_tipo: 'assinatura', p_valor: Number(cobranca.valorLiquido ?? cobranca.valor),
+      p_comprador: userId, p_tipo: 'assinatura', p_valor: baseComissao({ ...cobranca, gateway, ref: cobranca.gatewayPaymentId }),
       p_gateway_payment_id: String(cobranca.gatewayPaymentId),
     });
     if (eDist) throw new Error(`distribuir_comissao_rede: ${eDist.message}`);
@@ -737,7 +737,7 @@ export async function estornarComissao({ gatewayPaymentId, gateway, motivo = 'ch
 // `valorLiquido` (15/09): valor líquido recebido do gateway (após taxa), usado como BASE da
 // comissão de rede — `valor` (bruto) segue sendo o que BidPro cobrou do cliente e o que vai na
 // NFS-e própria (imposto do BidPro incide sobre o que ele faturou, não sobre o que sobrou depois
-// da taxa do gateway). Sem `valorLiquido`, cai no bruto — nunca quebra por falta do dado.
+// da taxa do gateway). Sem `valorLiquido`, baseComissao desconta a tarifa do gateway.
 export async function processarConfirmado({ valor, valorLiquido, descricao, email, gatewayCustomerId, gatewayPaymentId, gateway, servico, planoForcado = null, planoReferencia = null }) {
   const cliente = await buscarCliente({ gatewayCustomerId, email, gateway });
   if (!cliente) {
@@ -910,7 +910,7 @@ export async function processarConfirmado({ valor, valorLiquido, descricao, emai
       // REDUZIDA (protege a eficiência); os demais (Investidor Pro) usam 'assinatura' (atrativo).
       const p_tipo = ['assessorado', 'assessorado_anual', 'clube', 'clube_anual'].includes(mapeado.plano)
         ? 'venda_direta' : 'assinatura';
-      const p_valor = Number(valorLiquido ?? valor);
+      const p_valor = baseComissao({ valor, valorLiquido, gateway, ref: gatewayPaymentId });
       const { data: dist, error: eDist } = await supabase.rpc('distribuir_comissao_rede', {
         p_comprador: cliente.id, p_tipo, p_valor, p_gateway_payment_id: gatewayPaymentId,
       });

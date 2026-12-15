@@ -21,7 +21,9 @@ import { isCronAuthorized } from './_auth.js';
 import { processarEventoMp } from './mp-webhook.js';
 import { alertarErro } from './_error-alert.js';
 import { processarConfirmado, ativarPlanoDireto, buscarCliente } from './_webhook-core.js';
-import { aplicarEfeitosDaCobranca } from './_cobranca-avulsa-efeitos.js';
+import { aplicarEfeitosDaCobranca, gatewayDoPagamento } from './_cobranca-avulsa-efeitos.js';
+import { liquidoDaCobranca } from './_base-comissao.js';
+import { liquidoAsaas } from './_honorario-liquidacao.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -70,15 +72,17 @@ async function drenarEfeitosDeCobranca() {
       const rm = await sb(`mp_pagamentos?external_ref=eq.${encodeURIComponent(`cobranca:${cob.id}`)}&select=mp_payment_id,status,dados_mp`);
       if (!rm.ok) throw new Error(`mp_pagamentos HTTP ${rm.status}`);
       const pagamentos = await rm.json();
-      const pagou = pagamentos.find((p) => String(p.mp_payment_id) === String(cob.gateway_payment_id));
-      const liquido = Number(pagou?.dados_mp?.transaction_details?.net_received_amount);
+      // Líquido de TODAS as partes (15/12): antes só valia o último pagamento do MP, e link pago no Asaas caía no bruto.
+      // Falha ao ler o Asaas LANÇA: a rodada repete em 1 minuto.
+      const asaas = gatewayDoPagamento(cob.gateway_payment_id) === 'asaas' ? await liquidoAsaas(cob.gateway_payment_id) : null;
+      const liquido = liquidoDaCobranca({ cob, pagamentosMp: pagamentos, asaas });
       const resultado = await aplicarEfeitosDaCobranca(cob, {
         fetch,
         asaasUrl: process.env.ASAAS_ENV === 'sandbox' ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3',
         asaasKey: (process.env.ASAAS_API_KEY || '').trim(),
         mpToken: process.env.MP_ACCESS_TOKEN,
         mpPendentes: pagamentos.filter((p) => ['pending', 'in_process'].includes(p.status)).map((p) => p.mp_payment_id),
-        valorLiquido: liquido > 0 ? liquido : undefined,
+        valorLiquido: liquido,
         processarConfirmado, ativarPlanoDireto, buscarCliente,
         marcarAtivado: async (id) => {
           const m = await sb(`cobrancas_avulsas?id=eq.${id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ produto_ativado_em: new Date().toISOString() }) });

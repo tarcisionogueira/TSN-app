@@ -15,6 +15,7 @@ import { enviarEmail } from './_email.js';
 import { reverterHonorarioEstornado, reverterCobrancaAvulsaEstornada } from './_honorario-estorno.js';
 import { valorConfereComPreco } from './_gateway-taxas.js';
 import { mpSdk } from './_mp-sdk.js';
+import { liquidoMp } from './_base-comissao.js';
 
 // 30 s explícitos (24/09): o SDK do MP pode fazer 1 nova tentativa (12 s cada) — a função não pode
 // morrer no meio de uma cobrança.
@@ -37,6 +38,20 @@ async function rpcProduto(fn, payload) {
     });
     return r.ok ? await r.json() : { ok: false, http: r.status };
   } catch (e) { return { ok: false, erro: String(e?.message || e) }; }
+}
+
+// Curso/e-book pago no MP (reserva do checkout): grava o líquido real ANTES de confirmar (15/12 — faltava, e a
+// comissão saía sobre o bruto). Falha não trava a liberação: confirmar_compra_produto desconta a tarifa do MP.
+async function gravarLiquidoProdutoMp(compraId, liquido) {
+  if (!(liquido > 0)) { console.error('[mp-webhook] produto sem líquido informado', compraId); return; }
+  try {
+    const r = await fetch(`${_SB_URL}/rest/v1/compras_produtos?id=eq.${encodeURIComponent(compraId)}&status=eq.pendente`, {
+      method: 'PATCH',
+      headers: { apikey: _SB_SVC, Authorization: `Bearer ${_SB_SVC}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ valor_liquido: liquido }), signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) console.error('[mp-webhook] líquido do produto: HTTP', r.status, compraId);
+  } catch (e) { console.error('[mp-webhook] líquido do produto:', e?.message || e); }
 }
 
 // reverterHonorarioEstornado / reverterCobrancaAvulsaEstornada (18/09): movidas pra
@@ -428,15 +443,15 @@ export async function processarEventoMp(req, res) {
           const valorBrutoAp = ap.transaction_amount ?? ap.payment?.transaction_amount;
           // O corpo do webhook de assinatura não traz transaction_details (só a API de
           // pagamento traz) — busca o pagamento completo só para achar o valor LÍQUIDO que
-          // vira base da comissão. Falha aqui NUNCA bloqueia a cobrança: cai pro bruto, que já
-          // era o comportamento de sempre.
+          // vira base da comissão. Falha aqui NUNCA bloqueia a cobrança: baseComissao desconta a
+          // tarifa do MP no lugar do líquido real.
           let valorLiquidoAp = null;
           try {
             const pagCompleto = await mpGet(`/v1/payments/${ap.payment.id}`);
             const liq = Number(pagCompleto?.transaction_details?.net_received_amount);
             if (liq > 0) valorLiquidoAp = liq;
-          } catch { /* segue com o bruto */ }
-          cobranca = { gatewayPaymentId: String(ap.payment.id), valor: valorBrutoAp, valorLiquido: valorLiquidoAp ?? valorBrutoAp };
+          } catch { /* sem o líquido: baseComissao estima pela tarifa */ }
+          cobranca = { gatewayPaymentId: String(ap.payment.id), valor: valorBrutoAp, valorLiquido: valorLiquidoAp };
         }
         const result = await ativarPlanoDireto({ userId, planoKey, gateway: 'mercadopago', cobranca });
         return res.status(200).json(result);
@@ -490,9 +505,8 @@ export async function processarEventoMp(req, res) {
   // BASE DA COMISSÃO = valor líquido recebido, não o bruto cobrado do cliente (15/09, pedido do
   // dono). `transaction_details.net_received_amount` só existe (e só é > 0) quando o dinheiro
   // REALMENTE entrou — reserva não capturada vem com ele em 0 (mesmo sinal que `ativar-pro-anual`
-  // já trata à parte); aqui só interessa como base de comissão, então um 0/ausente cai pro bruto.
-  const valorLiquidoMp = Number(pagamento.transaction_details?.net_received_amount) > 0
-    ? Number(pagamento.transaction_details.net_received_amount) : null;
+  // já trata à parte); aqui só interessa como base de comissão, então um 0/ausente vira estimativa pela tarifa.
+  const valorLiquidoMp = liquidoMp(pagamento);
   // Quando o dinheiro deste pagamento chega à conta — prende a comissão até lá (ver
   // registrarLiberacaoPagamento). Só em aprovado: pendente ainda não tem data real.
   if (pagamento.status === 'approved' && pagamento.money_release_date) {
@@ -535,7 +549,7 @@ export async function processarEventoMp(req, res) {
   const contexto = {
     gateway: 'mercadopago',
     valor: pagamento.transaction_amount || 0,
-    valorLiquido: valorLiquidoMp ?? (pagamento.transaction_amount || 0),
+    valorLiquido: valorLiquidoMp,
     descricao: pagamento.description || '',
     email: payer.email || null,
     gatewayCustomerId: payer.id ? String(payer.id) : null,
@@ -595,7 +609,7 @@ export async function processarEventoMp(req, res) {
           return res.status(200).json({ ok: true, duplicado: 'plano_anual' });
         }
         try {
-          const r = await ativarPlanoDireto({ userId: uidAnual, planoKey: `${planoAnualMeta}_anual`, gateway: 'mercadopago', cobranca: { gatewayPaymentId: String(pagamento.id), valor: vAnual, valorLiquido: valorLiquidoMp ?? vAnual } });
+          const r = await ativarPlanoDireto({ userId: uidAnual, planoKey: `${planoAnualMeta}_anual`, gateway: 'mercadopago', cobranca: { gatewayPaymentId: String(pagamento.id), valor: vAnual, valorLiquido: valorLiquidoMp } });
           // Recorrência da mesma trilha para de cobrar (cliente que fechou a aba antes do ativar-pro-anual).
           // Pro anual não toca a trilha principal de assessoria/clube (o parcelamento deles é recorrência principal).
           try {
@@ -771,6 +785,7 @@ export async function processarEventoMp(req, res) {
         return res.status(200).json({ ok: true, cobranca_avulsa: { id: cobId, pago: completou, saldo_restante: completou ? 0 : Math.max(0, esperado - pago) } });
       }
       if (ehProdutoMp) {
+        await gravarLiquidoProdutoMp(extRefMp, valorLiquidoMp);
         result = await rpcProduto('confirmar_compra_produto', { p_compra_id: extRefMp, p_gateway: 'mercadopago', p_gateway_payment_id: String(pagamento.id) });
         if (result && result.ok === false) {
           // Efeito falhou → desmarca a idempotência e devolve 5xx p/ o MP reenviar (senão a
