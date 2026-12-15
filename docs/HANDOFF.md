@@ -6,6 +6,36 @@
 
 
 
+## ▶️ RETOMAR POR AQUI (lista fechada em 15/12, 18h)
+
+Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta ordem. Em 15/12 havia 209 pendências abertas, 120 com a revisão vencida: o detalhe e o estado atual estão no banco (`select * from public.pendencias_abertas();`). Confira lá antes de agir e apague este bloco quando ele for cumprido.
+
+**1. Com data marcada (16 a 20/12)**
+- #689 (dono, **16/12 às 10h**): e-mail ao cliente sobre o leilão de 17/12, escrito e não enviado. O cadastro no leiloeiro fecha 48 h antes; se passar, descartar.
+- #701 (dono, 16/12): dados para a procuração de Porto Alegre. O dono já pediu; ao chegar, enviar ao escritório pelo e-mail BidPro.
+- #700 (Claude, 18/12): guia da diferença do TRT5. Ver se o escritório mandou; da juntada do cálculo correm 5 dias. Cliente sempre em cópia.
+- #695 (dono, 18/12): comprovantes das parcelas 2 a 5 de um arremate; a 6ª vence em 20/12.
+
+**2. Prioridade máxima já vencida, todas do dono**
+- #624 e #674: habilitar o Split no painel do Asaas. Na venda de teste de 13/12 ele recusou, e a comissão caiu no saldo.
+- #633: link da campanha com `?oferta=PALESTRA-PPA7D` (a oferta fecha em 19/12 às 23h59).
+- #553: contato humano com dois pagantes que não usam a plataforma.
+- #572: parecer do jurídico sobre um mandato (enviado em 04/12).
+- #423: revisão do termo com o advogado (item 9.6).
+
+**3. Depois da palestra de 15/12 (dono)**
+- #675: entregar os 4 bônus dentro do curso. #634: lista de presentes do Hotwebinar. #679: contato com quem participou e não comprou. #676: contato obrigatório na entrada da sala.
+
+**4. Do Claude, sem depender de ninguém**
+- #605: enriquecimento da CEF parado desde 27/11 com check verde.
+- #534: lotes com praça futura que sumiram da fonte.
+- #703: primeiro pedido automático de ligação com cliente real (18/12). #694: WhatsApp do assessorado no primeiro uso real.
+- #635: `/comissoes` chama uma consulta só de admin para consultor.
+- Limpar a fila: das 120 vencidas, fechar com prova ou redatar, começando pelas P1.
+
+**5. Testes rápidos do dono no celular**
+- #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
+
 ## 15/12 (noite) — LIGAÇÃO: PEDIDO AUTOMÁTICO E "PODE LIGAR"; DESPACHO DO TRT5 NO JURÍDICO
 
 **Ligação pelo WhatsApp** (continua a entrada do dia, abaixo):
