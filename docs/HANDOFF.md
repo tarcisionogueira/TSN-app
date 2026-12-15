@@ -19,6 +19,16 @@
 
 **Outros do dia:** funil semanal por e-mail às segundas (f6e9d8b4, #583 — conferir 15/12 o heartbeat `funil_semanal`); lote suspenso sai na hora (82664919, 5 lotes do Simon); #653, #655, #652, #646 fechadas; #636 reagendada para 18/12.
 
+## 14/12 — EDITAL_DJEN COM TIPO (#680), SIMON PELO JSON, SUSPENSO ≠ SEM LANCE, PISOS DO MONITOR, MGL/GOLDEN LANCE
+
+**Captura (sessão lateral):**
+- **MGL sem sitemap** (Fernando, Jonas, Lucas) pela API GetBusca (0461183d); pregão do dia com só a data de abertura fica aberto até 23:59 (a5cf3457). **Golden Lance** veículos pelo RSC `/lotes` (f67422b8).
+- **BIASI** foto do `<img class="card-img-cover">` e preço da praça não expirada (528a076c). **RJLEILOES** área "M2" e matrícula da Caixa pelo "Nº DO BEM"; trigger `preservar_link_edital` não segura mais matrícula no lugar do edital (13bed1ba).
+- **Pisos do monitor** revistos com data no comentário (LJUD, MEGA, GRUPOLANCE, WEBLEILOES, LEILOTECH) e explicações de 7 dias para AGOSTINHO_VEICULOS, LEILOESBRASIL e LEJE (003ac1f5).
+- **#680 EDITAL_DJEN** (87b15553): `edital_tipo_bem()` lê o tipo do endereço e só de frases que descrevem o bem, depois de tirar endereço das partes e o modelo do CCIR. Autoteste de 19 casos reais na migração. 358 ativos ganharam tipo (genérico 94% → 64%); o resto é decisão sem descrição do bem. Monitor com teto próprio de 72% para a fonte.
+- **SIMONLEILOES** (c3a5f69b): foto em 40% é o site (lotes sem foto têm `imagens: null`). O parser passou a ler o lote pelo JSON da página: modalidade pelo `genero` (judicial saía extrajudicial), 2ª praça e lance dela, `suspenso`.
+- **Suspenso ≠ sem lance** (82664919): parser que lê suspensão manda `det.suspenso`; o runner desliga como `leilao_suspenso` na hora, sem a janela de 15 dias de proposta e mesmo com praça futura. Os 5 suspensos do Simon saíram. Pendências #687 (estender às outras fontes) e #688 (lote reaberto mantém o motivo de saída).
+
 ## 05/12 — PARCEIROS (SPLIT ASAAS, TERMO v15), #534 FONTES DESLIGADAS, FRAÇÃO IDEAL, LACUNA DE CAPTAÇÃO (#410)
 
 **Parceiros / pagamentos:**

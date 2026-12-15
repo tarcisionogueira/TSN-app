@@ -69,6 +69,10 @@
    > 30d). Auditoria por leiloeiro: `select * from matricula_cobertura();`.
 5. **`link_foto` < 100% em LJUD (62%)** — parte do acervo LJUD não tem `og:image`; há backfill
    por foto de capa. Abaixo de 62% seria regressão.
+6. **`link_foto` ~40–60% em SIMONLEILOES é o site (14/12).** Lote sem foto vem com `imagens: null` no JSON
+   da página e o og:image é `lote-sem-imagem.png` — não há foto para pegar. O parser lê o lote pelo JSON
+   (Next.js): praças, `genero` (judicial/extrajudicial), `suspenso` e `imagens[]`. Lote **suspenso** sai na
+   hora como `leilao_suspenso` (não entra na janela de 15 dias do sem lance). Commits c3a5f69b, 82664919.
 
 ---
 
