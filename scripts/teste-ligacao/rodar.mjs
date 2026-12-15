@@ -53,15 +53,23 @@ try {
   const ate = async (o, s, seg) => { for (let i = 0; i < seg * 2; i++) { if (await ler(s)) return; await dormir(500); } throw new Error(`não aconteceu: ${o}`); };
   await ate('tela carregada', `!!window.T && document.body.innerText.includes('Ligação autorizada')`, 40);
   saida.recursos = await ler(`({ ua: navigator.userAgent, telaAcesa: !!navigator.wakeLock, tipos: ['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].filter((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) })`);
-  await d.findElement(By.xpath("//button[contains(., 'Ligar')]")).click();
+  // O simulador do iPhone às vezes engole o toque do WebDriver: insiste até a tela reagir e registra quantos foram.
+  const tocar = async (nome, reagiu) => {
+    for (let n = 1; n <= 6; n++) {
+      await d.findElement(By.xpath(`//button[contains(., '${nome}')]`)).click();
+      for (let i = 0; i < 8; i++) { if (await ler(reagiu)) { (saida.toques ||= {})[nome] = n; return; } await dormir(500); }
+    }
+    throw new Error(`o toque em "${nome}" não chegou à tela`);
+  };
+  await tocar('Ligar', `![...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Ligar')`);
   await ate('ligação atendida e gravando', `document.body.innerText.includes('Gravando')`, 40);
   await dormir(6000);
   // Corta o microfone: daqui em diante só a voz da pessoa pode estar na gravação.
-  await d.findElement(By.xpath("//button[contains(., 'Microfone')]")).click();
+  await tocar('Microfone', `[...document.querySelectorAll('button')].some((b) => b.textContent.includes('Mudo'))`);
   await dormir(9000);
   saida.tela = await ler('document.body.innerText');
   saida.audio = await ler(`(() => { const a = document.querySelector('audio'); return { tocando: !a.paused, tempo: a.currentTime }; })()`);
-  await d.findElement(By.xpath("//button[contains(., 'Desligar')]")).click();
+  await tocar('Desligar', `![...document.querySelectorAll('button')].some((b) => b.textContent.includes('Desligar'))`);
   await ate('gravação enviada', '!!window.T.b64', 20);
   saida.mime = await ler('window.T.blob.type');
   const total = await ler('window.T.b64.length');
@@ -79,6 +87,7 @@ try {
   saida.resultado = falhas.length ? `FALHOU: ${falhas.join('; ')}` : 'OK';
 } catch (e) {
   saida.resultado = `FALHOU: ${e.message}`;
+  if (d) await d.takeScreenshot().then((f) => { fs.mkdirSync('saida-ligacao', { recursive: true }); fs.writeFileSync(`saida-ligacao/${alvo}-falha.png`, Buffer.from(f, 'base64')); }).catch((x) => console.warn('sem foto:', x.message));
   if (d) saida.estado = await d.executeScript('return { texto: document.body.innerText, avisos: window.avisos, T: window.T && { resposta: !!T.resposta, atendida: T.atendida, erroPessoa: T.erroPessoa, ice: T.pc && T.pc.iceConnectionState, cand: (T.resposta || "").match(/a=candidate.*/g) } }').catch((x) => x.message);
 } finally {
   await d?.quit().catch((e) => console.warn('fechar navegador:', e.message));
