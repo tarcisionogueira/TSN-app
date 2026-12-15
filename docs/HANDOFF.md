@@ -6,6 +6,19 @@
 
 
 
+## 14/12 — GÊMEOS COMPREI × LEILOEIRO, CHAMADO DE DOCUMENTOS FORA DA FILA, ATENDIMENTO (FATIAS 1–3), FUNIL SEMANAL
+
+**Gêmeos (e8ca1881, migração `20261214_gemeos_comprei.sql`):** o mesmo prédio de Feira de Santana aparecia como "PGFN — Comprei" e "Grupo Lance". A página do leiloeiro manda o comprador ao Comprei: é UMA venda, e o leiloeiro credenciado só divulga (o preço dele é a compra imediata; o mínimo do Comprei é a metade).
+- Regra nova `reconciliar_gemeos_comprei()` (par em `gemeos_comprei_pares()`): mesma cidade + preço do Comprei (mínimo, 2× o mínimo ou avaliação) + mesma matrícula OU mesmo ponto (4 casas, geocode por endereço) e área ±5%. Fica o Comprei; o leiloeiro vai para `anunciado_em` e sai com `suprimido_motivo='gemeo_comprei'`. Ligada no `monitor-fontes-cron` depois do coanúncio. 1ª rodada: 402 pares, 400 suprimidos, 34 Comprei religados. Os 24 pares só por endereço foram conferidos um a um.
+- **Causa maior:** coletores (puppeteer, globo, astavero, lgcorretor) regravam `ativo:true, suprimido_motivo:null` a cada coleta e o gatilho `preservar_supressao_gemeo` não segurava esse caso. 128 cópias por matrícula estavam no ar. Agora o gatilho segura (atualizado_em novo + motivo nulo = escrita de coletor). Conferir em 16/12: pendência #682.
+- Correção de diagnóstico: eu disse que só havia dedup HASTA×CEF. Errado: há 8 reconciliadores; o problema era a coleta desfazendo e o Comprei sem matrícula no leiloeiro.
+
+**Chamado de documentos ao leiloeiro (3557ac03, migração `20261214_chamado_doc_fora_da_fila.sql`):** o pedido sai por e-mail e a resposta volta por e-mail, então o chamado sai da fila "Pendentes" (e do contador do cabeçalho) enquanto espera, e volta só com 🔔 (`precisa_dono`). Novo motivo `resposta_incompleta` (respondeu com anexo e ainda falta documento); silêncio de 5 dias depois de "Ciente" volta a avisar. Venda direta pede "regras da venda" em vez de edital; anexo "Regulamento/Regras/Condições de venda" é classificado como `regras_venda` (em Feira, o regulamento tinha entrado como matrícula — corrigido no lote).
+
+**Atendimento (sessão do WhatsApp, 2fe7a47b → 0fc6725d):** fila em abas (Esperando · Abertas · Finalizadas); rascunho por conversa e campo de 16 px; rolagem no celular (bc14b757 — dono confirmar no aparelho); faixa da conversa diz quem conduz e se a janela de 24 h está aberta, e o servidor recusa texto livre fora dela; Dossiê e Arquivos respeitam o escopo de cada atendente (consultor só as dele, advogado fora); 'top2' é o plano Investidor Pro — a única conversa gravada assim virou 'investidor' e o banco agora recusa segmento fora da lista. `wa_estado_do_chamado` apagada pelo dono (registro em 0598a2b1).
+
+**Outros do dia:** funil semanal por e-mail às segundas (f6e9d8b4, #583 — conferir 15/12 o heartbeat `funil_semanal`); lote suspenso sai na hora (82664919, 5 lotes do Simon); #653, #655, #652, #646 fechadas; #636 reagendada para 18/12.
+
 ## 05/12 — PARCEIROS (SPLIT ASAAS, TERMO v15), #534 FONTES DESLIGADAS, FRAÇÃO IDEAL, LACUNA DE CAPTAÇÃO (#410)
 
 **Parceiros / pagamentos:**
