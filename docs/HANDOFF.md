@@ -17,7 +17,7 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 - #695 (dono, 18/12): comprovantes das parcelas 2 a 5 de um arremate; a 6ª vence em 20/12.
 
 **2. Prioridade máxima já vencida, todas do dono**
-- #624 e #674: habilitar o Split no painel do Asaas. Na venda de teste de 13/12 ele recusou, e a comissão caiu no saldo.
+- ~~#624 e #674~~: **Split habilitado no Asaas em 15/12** (dono, com o Token App; conferido no painel). Falta ver a primeira venda real dividir → #705 (Claude, 16/12). A carteira do coprodutor está ativa e apta (`parceiro_split`, não `perfis.asaas_wallet_id`); #631 fechada.
 - #633: link da campanha com `?oferta=PALESTRA-PPA7D` (a oferta fecha em 19/12 às 23h59).
 - #553: contato humano com dois pagantes que não usam a plataforma.
 - #572: parecer do jurídico sobre um mandato (enviado em 04/12).
