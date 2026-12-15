@@ -109,7 +109,7 @@ async function enviarLoteDaVez() {
       { status: 'falhou', motivo: 'INCERTO: reivindicado há mais de 10 min sem desfecho gravado (função interrompida?) — pode ter saído; não reenviado' }, 'return=representation');
     if (incertos?.length) console.error('[wa-lotes] itens em estado incerto (não reenviados):', lote.id, incertos.map((x) => x.id).join(','));
 
-    const itens = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=is.null&order=id.asc&limit=${sala === 'ao_vivo' ? 90 : LOTE_POR_MINUTO}&select=id,telefone,nome`)) || [];
+    const itens = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=is.null&order=id.asc&limit=${sala === 'ao_vivo' ? 40 : LOTE_POR_MINUTO}&select=id,telefone,nome`)) || [];
     if (!itens.length) {
       // Item reivindicado por outra rodada ainda em curso: o lote não acabou.
       const emCurso = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=not.is.null&select=id&limit=1`)) || [];
@@ -126,8 +126,8 @@ async function enviarLoteDaVez() {
     const info = paraTela(t);
     let enviados = 0, falhas = 0, pausou = null, semTempo = 0, jaReivindicados = 0;
     const t0 = Date.now();
-    // 15/12: no evento ao vivo, 3 envios em paralelo sobre a MESMA fila (838 pessoas não cabiam na hora). A reivindicação
-    // por item continua sendo o que impede repetir; `pausou` para todos.
+    // 15/12: 3 em paralelo foi usado só na palestra; o banco caiu logo depois de entrar no ar (a carga maior era a tela de
+    // Atendimento recarregando a cada evento). Fica UM por vez.
     const fila = itens.entries();
     const trabalhar = async () => { for (const [i, it] of fila) {
       if (pausou) break;
@@ -183,7 +183,7 @@ async function enviarLoteDaVez() {
       }, 'resolution=ignore-duplicates,return=minimal')
         .catch((e) => console.error('[wa-lotes] mensagem não espelhada no painel', it.id, e?.message || e));
     } };
-    const fim = await Promise.allSettled(Array.from({ length: sala === 'ao_vivo' ? 3 : 1 }, trabalhar));
+    const fim = await Promise.allSettled([trabalhar()]);
     const erro = fim.find((f) => f.status === 'rejected');
     if (erro && !pausou) throw erro.reason;
     if (pausou) {

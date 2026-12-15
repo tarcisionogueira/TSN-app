@@ -18,6 +18,7 @@ import CampanhasWa from '../components/CampanhasWa';
 import { useIsMobile } from '../utils/useIsMobile';
 import { useLocation } from 'react-router-dom';
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
+import { recarregaAgrupada } from '../utils/recarregaAgrupada';
 import { semMarkdown } from '../utils/semMarkdown';
 import ModelosWhatsapp from '../components/ModelosWhatsapp';
 import LinksVendaAtendimento from '../components/LinksVendaAtendimento';
@@ -361,13 +362,14 @@ export default function Atendimento() {
 
   // Realtime: novos chamados e atualizações
   useEffect(() => {
+    const recarregar = recarregaAgrupada(carregarChamados);
     const ch = supabase.channel('fila-suporte')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chamados' }, (p) => {
-        carregarChamados();
+        recarregar();
         if (p.new?.id) setChamadoAtivo(prev => prev?.id === p.new.id ? { ...prev, ...p.new } : prev);
       })
       .subscribe();
-    return () => supabase.removeChannel(ch);
+    return () => { recarregar.cancelar(); supabase.removeChannel(ch); };
   }, [filtro]);
 
   // Realtime: mensagem nova em QUALQUER conversa sobe a conversa na fila (14/12, dono).

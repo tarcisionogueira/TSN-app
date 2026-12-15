@@ -8,6 +8,7 @@ import { chatDisponivelPara } from '../utils/chatDisponivel';
 import { ehRotaDeCampanha } from '../utils/rotaCampanha';
 import { usePlanos } from '../contexts/PlanosContext';
 import { supabase } from '../utils/supabase';
+import { recarregaAgrupada } from '../utils/recarregaAgrupada';
 import { registrarEvento } from '../utils/tracker';
 import { ROLES_PAGOS_IMOVEIS } from '../utils/leiloeiroAcesso';
 
@@ -232,10 +233,11 @@ export default function Header() {
     };
     contar();
     // Realtime: chamado novo (ou encerrado) mexe no número sem precisar recarregar a página.
+    const recontar = recarregaAgrupada(contar, 15000);
     const ch = supabase.channel('header-fila-atendimento')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'chamados' }, contar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chamados' }, recontar)
       .subscribe();
-    return () => { vivo = false; supabase.removeChannel(ch); };
+    return () => { vivo = false; recontar.cancelar(); supabase.removeChannel(ch); };
   }, [ehEquipe]);
 
   const abrirInstalarApp = () => window.dispatchEvent(new Event('tsn:pwa-install'));
