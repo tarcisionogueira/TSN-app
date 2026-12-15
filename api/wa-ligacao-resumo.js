@@ -34,7 +34,14 @@ async function medir() {
   if (!up.ok) throw new Error(`envio da amostra HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
   const bytes = await baixarGravacao(path);
   await apagarGravacao(path);
-  const apagado = await baixarGravacao(path).then(() => 'NÃO: ainda baixa', (e) => (e.naoExiste ? 'sim' : `incerto: ${e.message}`));
+  // A exclusão é imediata no armazenamento, mas a rede do Storage ainda entrega a cópia por um tempo: mede quanto.
+  const t = Date.now();
+  let apagado = null;
+  while (!apagado && Date.now() - t < 120000) {
+    apagado = await baixarGravacao(path).then(() => null, (e) => (e.naoExiste ? `sim, sumiu em ${Math.round((Date.now() - t) / 1000)} s` : `incerto: ${e.message}`));
+    if (!apagado) await new Promise((r) => setTimeout(r, 10000));
+  }
+  apagado ||= 'NÃO: ainda baixa depois de 120 s';
   const uso = {};
   const t0 = Date.now();
   const transcricao = await transcreverLigacao(bytes, 'audio/webm', uso);
