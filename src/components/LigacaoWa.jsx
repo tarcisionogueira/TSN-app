@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Mic, MicOff, Phone, PhoneOff, X } from 'lucide-react';
 import { apiCall } from '../utils/apiCall';
-import { gravarLigacao, entregarGravacao } from '../utils/gravarLigacao';
+import { abrirSom, fecharSom, gravarLigacao, entregarGravacao } from '../utils/gravarLigacao';
 
 const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const relogio = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -28,6 +28,17 @@ function esperarRede(pc) {
   });
 }
 
+async function abrirMicrofone() {
+  if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') throw new Error('Este navegador não faz ligação. Abra o Atendimento no Chrome, Safari, Edge ou Firefox atualizado (não por dentro do Instagram ou Facebook).');
+  try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch (e) {
+    console.warn('[ligacao] microfone:', e?.name, e?.message);
+    throw new Error(e?.name === 'NotFoundError' ? 'Nenhum microfone encontrado neste aparelho.'
+      : e?.name === 'NotReadableError' ? 'O microfone está em uso por outro aplicativo ou ligação. Feche e tente de novo.'
+      : 'O microfone está bloqueado. Libere o microfone para o BidPro nas permissões do navegador ou nos ajustes do celular e tente de novo.', { cause: e });
+  }
+}
+
 export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
   const [estado, setEstado] = useState(null);      // autorização + gasto
   const [erro, setErro] = useState('');
@@ -37,6 +48,8 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
   const [mudo, setMudo] = useState(false);
   const [gravacao, setGravacao] = useState(''); // '' | gravando | apagada | erro
   const [avisoGravacao, setAvisoGravacao] = useState('');
+  const [somPreso, setSomPreso] = useState(false); // o navegador exige um toque para tocar a voz da pessoa
+  const [avisoMic, setAvisoMic] = useState('');
   const audioRef = useRef(null);
   const lig = useRef({ id: null, pc: null, mic: null, max: 0, inicio: 0, viva: false });
   const emLigacao = ['conectando', 'chamando', 'falando'].includes(fase);
@@ -59,10 +72,61 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
       gravador.parar().then((blob) => (blob.size < 5000 ? null : entregarGravacao(gravId, blob, setAvisoGravacao)))
         .catch((e) => { console.error('[ligacao] gravação:', e?.message || e); setAvisoGravacao(`A ligação não foi transcrita agora: ${e?.message || e}`); });
     }
-    l.mic?.getTracks().forEach((t) => t.stop());
+    l.mic?.getTracks().forEach((t) => { t.onended = null; t.onmute = null; t.onunmute = null; t.stop(); });
     l.pc?.close();
-    l.mic = null; l.pc = null;
+    fecharSom(l.som);
+    l.tela?.release?.().catch((e) => console.warn('[ligacao] soltar tela:', e?.message || e));
+    l.mic = null; l.pc = null; l.som = null; l.tela = null;
+    setSomPreso(false); setAvisoMic('');
   }, []);
+
+  const tocarVoz = useCallback(() => {
+    const a = audioRef.current;
+    if (!a?.srcObject) return;
+    a.play().then(() => setSomPreso(false), (e) => {
+      if (!lig.current.viva || e?.name === 'AbortError') return;
+      console.warn('[ligacao] som preso:', e?.name, e?.message); setSomPreso(true);
+    });
+  }, []);
+
+  // Celular apaga a tela sozinho, e tela apagada corta o microfone. Onde não há esse recurso, o aviso na tela orienta.
+  const manterTelaAcesa = useCallback(async () => {
+    const l = lig.current;
+    if (!navigator.wakeLock || document.visibilityState !== 'visible' || (l.tela && !l.tela.released)) return;
+    try {
+      const t = await navigator.wakeLock.request('screen');
+      if (l.viva) l.tela = t; else await t.release();
+    } catch (e) { console.warn('[ligacao] tela acesa:', e?.message || e); }
+  }, []);
+
+  // Fone conectado ou ligação comum no meio: o sistema encerra ou silencia o microfone. Reabre e troca sem derrubar a ligação.
+  const vigiarMic = useCallback((mic) => {
+    const faixa = mic.getAudioTracks()[0];
+    if (!faixa) return;
+    faixa.onmute = () => setAvisoMic('O aparelho silenciou o seu microfone. Volte para esta tela; se não voltar sozinho, desligue e ligue de novo.');
+    faixa.onunmute = () => setAvisoMic('');
+    faixa.onended = async () => {
+      const l = lig.current;
+      if (!l.viva || l.mic !== mic) return;
+      try {
+        const novo = await abrirMicrofone();
+        if (!l.viva || l.mic !== mic) { novo.getTracks().forEach((t) => t.stop()); return; }
+        const nova = novo.getAudioTracks()[0];
+        nova.enabled = !l.mudo;
+        await l.pc.getSenders()[0].replaceTrack(nova);
+        l.mic = novo; l.gravador?.trocarMic(novo);
+        setAvisoMic(''); vigiarMic(novo);
+      } catch (e) { console.error('[ligacao] microfone caiu:', e?.message || e); setAvisoMic(`Seu microfone parou: ${e?.message || e}`); }
+    };
+  }, []);
+
+  // Voltou para a tela (celular): retoma som, gravação e tela acesa.
+  useEffect(() => {
+    if (!emLigacao) return undefined;
+    const voltou = () => { if (document.visibilityState !== 'visible') return; tocarVoz(); lig.current.gravador?.retomar(); manterTelaAcesa(); };
+    document.addEventListener('visibilitychange', voltou);
+    return () => document.removeEventListener('visibilitychange', voltou);
+  }, [emLigacao, tocarVoz, manterTelaAcesa]);
 
   const pedirFim = useCallback(async () => {
     const { id } = lig.current;
@@ -139,11 +203,13 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
     }
   }
 
-  function comecarGravacao(id) {
+  async function comecarGravacao(id) {
     const l = lig.current;
     try {
       if (!l.mic || !l.remoto) throw new Error('áudio da pessoa ainda não chegou');
-      l.gravador = gravarLigacao(l.mic, l.remoto); l.gravId = id;
+      const gravador = await gravarLigacao(l.mic, l.remoto, l.som);
+      if (!l.viva || l.id !== id) { await gravador.descartar(); return; }
+      l.gravador = gravador; l.gravId = id;
       setGravacao('gravando');
     } catch (e) { console.error('[ligacao] gravação não começou:', e?.message || e); setGravacao('erro'); }
   }
@@ -158,22 +224,19 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
     if (emLigacao) return;
     setErro(''); setAviso('Preparando o microfone…'); setFase('conectando'); setMudo(false); setSeg(0); setGravacao(''); setAvisoGravacao('');
     const l = lig.current;
-    Object.assign(l, { id: null, inicio: 0, viva: true, gravador: null, remoto: null });
+    // Antes de qualquer espera: no iPhone o som só é liberado dentro do próprio toque.
+    Object.assign(l, { id: null, inicio: 0, viva: true, mudo: false, gravador: null, remoto: null, som: abrirSom() });
+    manterTelaAcesa();
     try {
-      if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') throw new Error('Este navegador não faz ligação. Use o Chrome atualizado.');
-      let mic;
-      try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-      catch (e) { console.warn('[ligacao] microfone:', e?.name, e?.message); throw new Error(e?.name === 'NotFoundError' ? 'Nenhum microfone encontrado neste aparelho.' : 'O microfone está bloqueado. Libere no cadeado ao lado do endereço do site e tente de novo.', { cause: e }); }
+      const mic = await abrirMicrofone();
       if (!l.viva) { mic.getTracks().forEach((t) => t.stop()); return; }
-      l.mic = mic;
+      l.mic = mic; vigiarMic(mic);
       const pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
       l.pc = pc;
       mic.getAudioTracks().forEach((t) => pc.addTrack(t, mic));
       pc.ontrack = (ev) => {
         l.remoto = ev.streams[0] || new MediaStream([ev.track]);
-        const a = audioRef.current; if (!a) return;
-        a.srcObject = l.remoto;
-        a.play().catch((e) => setErro(`O navegador bloqueou o som: ${e.message}`));
+        if (audioRef.current) { audioRef.current.srcObject = l.remoto; tocarVoz(); }
       };
       pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' && l.pc === pc) terminar('A conexão de áudio caiu.'); };
       await pc.setLocalDescription(await pc.createOffer());
@@ -191,7 +254,7 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
   function alternarMudo() {
     const novo = !mudo;
     lig.current.mic?.getAudioTracks().forEach((t) => { t.enabled = !novo; });
-    setMudo(novo);
+    lig.current.mudo = novo; setMudo(novo);
   }
 
   const p = estado?.permissao;
@@ -204,13 +267,15 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
   return createPortal(
     <div role="dialog" aria-label={`Ligação para ${nome}`} style={{ position: 'fixed', right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))', zIndex: 4000, width: 'min(340px, calc(100vw - 24px))', boxSizing: 'border-box',
       background: 'white', border: '1px solid #cbd5e1', borderRadius: 14, boxShadow: '0 12px 40px rgba(15,23,42,.25)', padding: 14, fontSize: 13.5, color: '#0f172a', lineHeight: 1.45 }}>
-      <audio ref={audioRef} autoPlay />
+      <audio ref={audioRef} autoPlay playsInline />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         <strong style={{ overflowWrap: 'anywhere' }}>📞 {nome}</strong>
         {!emLigacao && <button type="button" onClick={aoFechar} aria-label="Fechar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: 6 }}><X size={18} /></button>}
       </div>
       {fase === 'falando' && <div style={{ fontSize: 26, fontWeight: 800, textAlign: 'center', fontVariantNumeric: 'tabular-nums', margin: '4px 0 10px' }}>{relogio(seg)}</div>}
-      {emLigacao && <div style={{ marginBottom: 8, fontSize: 12, color: '#64748b' }}>Fique nesta tela: sair dela desliga a ligação.</div>}
+      {emLigacao && <div style={{ marginBottom: 8, fontSize: 12, color: '#64748b' }}>Fique nesta tela: sair dela pode cortar a ligação. No celular, não bloqueie a tela.</div>}
+      {emLigacao && somPreso && <button type="button" onClick={tocarVoz} style={{ ...botao('#0D63DB'), marginBottom: 10 }}>🔊 Toque para ouvir a pessoa</button>}
+      {emLigacao && avisoMic && <div role="alert" style={{ marginBottom: 10, color: '#b45309' }}>{avisoMic}</div>}
       {aviso && <div role="status" style={{ marginBottom: 10, color: '#334155' }}>{aviso}</div>}
       {erro && <div role="alert" style={{ marginBottom: 10, color: '#b91c1c' }}>{erro} {!emLigacao && !estado && <button type="button" onClick={carregar} style={{ background: 'none', border: 'none', color: '#0D63DB', fontWeight: 700, cursor: 'pointer', padding: 0 }}>Tentar de novo</button>}</div>}
 

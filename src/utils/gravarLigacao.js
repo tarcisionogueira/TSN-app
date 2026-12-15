@@ -1,29 +1,68 @@
 // Grava os DOIS lados da ligação do WhatsApp num arquivo só (15/12) e entrega ao servidor, que transcreve e apaga o áudio.
 import { apiCall } from './apiCall';
 
-const TIPOS = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
+// Chrome, Edge, Samsung, Android e Firefox gravam webm/ogg; iPhone e Safari mais antigos só mp4 (AAC, que precisa de mais taxa).
+const TIPOS = [['audio/webm;codecs=opus', 16000], ['audio/mp4', 24000], ['audio/ogg;codecs=opus', 16000], ['', 24000]];
 
-/** Começa a gravar. Lança se o navegador não der conta (a ligação segue sem gravação). */
-export function gravarLigacao(mic, remoto) {
-  const tipo = TIPOS.find((t) => window.MediaRecorder?.isTypeSupported?.(t));
-  if (!tipo) throw new Error('este navegador não grava áudio');
-  const ctx = new AudioContext();
-  const saida = ctx.createMediaStreamDestination();
-  ctx.createMediaStreamSource(mic).connect(saida);
-  ctx.createMediaStreamSource(remoto).connect(saida);
+/** Contexto de áudio. Chame DENTRO do toque no botão: o iPhone só libera som que nasce de um toque. */
+export function abrirSom() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  const ctx = new Ctx();
   ctx.resume().catch((e) => console.warn('[gravacao] contexto de áudio:', e?.message || e));
-  const rec = new MediaRecorder(saida.stream, { mimeType: tipo, audioBitsPerSecond: 16000 });
+  return ctx;
+}
+export function fecharSom(ctx) {
+  if (ctx && ctx.state !== 'closed') ctx.close().catch((e) => console.warn('[gravacao] fechar contexto:', e?.message || e));
+}
+async function ligado(ctx) {
+  if (!ctx || ctx.state === 'closed') return false;
+  await Promise.race([ctx.resume().catch((e) => console.warn('[gravacao] retomar contexto:', e?.message || e)), new Promise((r) => setTimeout(r, 1000))]);
+  return ctx.state === 'running';
+}
+
+function abrirGravador(stream) {
+  let motivo = null;
+  for (const [mimeType, audioBitsPerSecond] of TIPOS) {
+    if (mimeType && !window.MediaRecorder?.isTypeSupported?.(mimeType)) continue;
+    try { return new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond }); }
+    catch (e) { motivo = e; console.warn('[gravacao] formato recusado:', mimeType, e?.message || e); }
+  }
+  throw new Error('este navegador não grava áudio', { cause: motivo });
+}
+
+/**
+ * Começa a gravar. Lança se o navegador não der conta (a ligação segue sem gravação).
+ * O contexto novo vem primeiro: o do toque nasce antes do microfone e, no iPhone, pode ficar em outra taxa. Ele é a reserva.
+ */
+export async function gravarLigacao(mic, remoto, reserva = null) {
+  let ctx = abrirSom();
+  if (!(await ligado(ctx))) {
+    fecharSom(ctx);
+    ctx = reserva;
+    if (!(await ligado(ctx))) throw new Error('o navegador não liberou o áudio para gravar');
+  }
+  const saida = ctx.createMediaStreamDestination();
+  let fonteMic = ctx.createMediaStreamSource(mic);
+  fonteMic.connect(saida);
+  ctx.createMediaStreamSource(remoto).connect(saida);
+  // Ligação comum chegando ou tela apagada suspendem o contexto; sem retomar, o resto sairia mudo.
+  const retomar = () => { if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch((e) => console.warn('[gravacao] retomar contexto:', e?.message || e)); };
+  ctx.onstatechange = retomar;
+  const rec = abrirGravador(saida.stream);
   let pedacos = [];
   rec.ondataavailable = (e) => { if (e.data?.size) pedacos.push(e.data); };
   rec.start(5000);
   const parar = () => new Promise((ok) => {
     const fim = () => {
-      ctx.close().catch((e) => console.warn('[gravacao] fechar contexto:', e?.message || e));
-      ok(new Blob(pedacos, { type: tipo.split(';')[0] }));
+      ctx.onstatechange = null;
+      fecharSom(ctx);
+      ok(new Blob(pedacos, { type: (rec.mimeType || pedacos[0]?.type || 'audio/mp4').split(';')[0].replace('video/', 'audio/') }));
     };
     if (rec.state === 'inactive') fim(); else { rec.onstop = fim; rec.stop(); }
   });
-  return { parar, descartar: async () => { await parar(); pedacos = []; } };
+  const trocarMic = (novo) => { fonteMic.disconnect(); fonteMic = ctx.createMediaStreamSource(novo); fonteMic.connect(saida); };
+  return { parar, retomar, trocarMic, descartar: async () => { await parar(); pedacos = []; } };
 }
 
 async function lerJson(r) {

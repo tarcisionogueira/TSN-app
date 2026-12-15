@@ -1,0 +1,78 @@
+// Faz uma ligação de mentira com a TELA REAL (LigacaoWa) num navegador de verdade e confere som e gravação.
+// Uso: node scripts/teste-ligacao/rodar.mjs <chrome|android|firefox|safari|iphone>  (precisa de selenium-webdriver e ffmpeg)
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createServer } from 'vite';
+import { Builder, By, Capabilities } from 'selenium-webdriver';
+
+const alvo = process.argv[2] || 'chrome';
+const aqui = path.dirname(process.argv[1]);
+const falso = path.resolve(aqui, 'apiCall-falso.js');
+const servidor = await createServer({ configFile: false, root: process.cwd(), logLevel: 'error', server: { port: 5199, host: true },
+  esbuild: { jsx: 'automatic' }, plugins: [{ name: 'api-falsa', enforce: 'pre', resolveId: (id) => (/\/apiCall$/.test(id) ? falso : null) }] });
+await servidor.listen();
+
+const chrome = (extra = {}) => new Capabilities({ browserName: 'chrome', 'goog:chromeOptions': { args: ['--headless=new', '--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'], ...extra } });
+const CAPS = {
+  chrome: () => chrome(),
+  android: () => chrome({ mobileEmulation: { deviceMetrics: { width: 393, height: 851, pixelRatio: 2.75, touch: true }, userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' } }),
+  firefox: () => new Capabilities({ browserName: 'firefox', 'moz:firefoxOptions': { args: ['-headless'], prefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true } } }),
+  safari: () => new Capabilities({ browserName: 'safari', 'webkit:WebRTC': { DisableInsecureMediaCapture: true } }),
+  iphone: () => new Capabilities({ browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceType': 'iPhone', 'webkit:WebRTC': { DisableInsecureMediaCapture: true } }),
+};
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+const saida = { alvo };
+let d;
+try {
+  d = await new Builder().withCapabilities(CAPS[alvo]()).build();
+  const c = await d.getCapabilities();
+  saida.navegador = `${c.get('browserName')} ${c.get('browserVersion')} ${c.get('platformName')} ${c.get('safari:platformVersion') || ''}`.trim();
+  await d.manage().setTimeouts({ script: 30000 });
+  await d.get('http://localhost:5199/scripts/teste-ligacao/index.html');
+  const ler = (s) => d.executeScript(`return (${s})`);
+  const ate = async (o, s, seg) => { for (let i = 0; i < seg * 2; i++) { if (await ler(s)) return; await dormir(500); } throw new Error(`não aconteceu: ${o}`); };
+  await ate('tela carregada', `!!window.T && document.body.innerText.includes('Ligação autorizada')`, 40);
+  saida.recursos = await ler(`({ ua: navigator.userAgent, telaAcesa: !!navigator.wakeLock, tipos: ['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].filter((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) })`);
+  await d.findElement(By.xpath("//button[contains(., 'Ligar')]")).click();
+  await ate('ligação atendida e gravando', `document.body.innerText.includes('Gravando')`, 40);
+  await dormir(6000);
+  // Corta o microfone: daqui em diante só a voz da pessoa pode estar na gravação.
+  await d.findElement(By.xpath("//button[contains(., 'Microfone')]")).click();
+  await dormir(9000);
+  saida.tela = await ler('document.body.innerText');
+  saida.audio = await ler(`(() => { const a = document.querySelector('audio'); return { tocando: !a.paused, tempo: a.currentTime }; })()`);
+  await d.findElement(By.xpath("//button[contains(., 'Desligar')]")).click();
+  await ate('gravação enviada', '!!window.T.b64', 20);
+  saida.mime = await ler('window.T.blob.type');
+  const total = await ler('window.T.b64.length');
+  let b64 = '';
+  while (b64.length < total) b64 += await ler(`window.T.b64.slice(${b64.length}, ${b64.length + 200000})`);
+  await ate('resumo avisado', `document.body.innerText.includes('Resumo da ligação pronto')`, 10);
+  saida.avisos = await ler('window.avisos');
+  fs.mkdirSync('saida-ligacao', { recursive: true });
+  const arq = `saida-ligacao/${alvo}.${/mp4/.test(saida.mime) ? 'm4a' : /ogg/.test(saida.mime) ? 'ogg' : 'webm'}`;
+  fs.writeFileSync(arq, Buffer.from(b64, 'base64'));
+  const wav = `saida-ligacao/${alvo}.wav`;
+  spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', arq, '-ac', '1', '-ar', '16000', wav]);
+  const volume = (ss, t) => Number(/max_volume: (-?[\d.]+|-inf)/.exec(spawnSync('ffmpeg', ['-ss', ss, '-t', t, '-i', wav, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)?.[1] ?? NaN);
+  saida.bytes = fs.statSync(arq).size;
+  saida.segundos = Number((fs.statSync(wav).size / 32000).toFixed(1));
+  saida.kbps = Number((saida.bytes * 8 / saida.segundos / 1000).toFixed(1));
+  saida.volume_mic_db = volume('0.3', '2.5');
+  saida.volume_pessoa_db = volume('9', '5');
+  const falhas = [];
+  if (!saida.audio.tocando || saida.audio.tempo < 5) falhas.push('a voz da pessoa não tocou');
+  if (!(saida.segundos > 12)) falhas.push('gravação curta');
+  if (!(saida.volume_mic_db > -60)) falhas.push('meu microfone não entrou na gravação');
+  if (!(saida.volume_pessoa_db > -45)) falhas.push('a pessoa não entrou na gravação');
+  saida.resultado = falhas.length ? `FALHOU: ${falhas.join('; ')}` : 'OK';
+} catch (e) {
+  saida.resultado = `FALHOU: ${e.message}`;
+  if (d) saida.estado = await d.executeScript('return { texto: document.body.innerText, avisos: window.avisos, T: window.T && { resposta: !!T.resposta, atendida: T.atendida, erroPessoa: T.erroPessoa } }').catch((x) => x.message);
+} finally {
+  await d?.quit().catch((e) => console.warn('fechar navegador:', e.message));
+  await servidor.close();
+}
+console.log(JSON.stringify(saida, null, 1));
+process.exit(saida.resultado === 'OK' ? 0 : 1);

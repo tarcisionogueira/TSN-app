@@ -1,0 +1,44 @@
+name: Teste da ligação em cada navegador
+
+# Ligação de mentira (sem Meta, sem login, sem custo) com a tela real, em Chrome, Android emulado, Firefox, Safari e iPhone simulado.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'teste-ligacao*']
+    paths: ['src/components/LigacaoWa.jsx', 'src/utils/gravarLigacao.js', 'scripts/teste-ligacao/**', '.github/workflows/teste-ligacao.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  ligacao:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { alvo: chrome, so: ubuntu-latest }
+          - { alvo: android, so: ubuntu-latest }
+          - { alvo: firefox, so: ubuntu-latest }
+          - { alvo: safari, so: macos-latest }
+          - { alvo: iphone, so: macos-latest }
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PUPPETEER_SKIP_DOWNLOAD: 'true' }
+      - run: npm i --no-save --ignore-scripts selenium-webdriver@4
+      - if: runner.os == 'macOS'
+        run: brew install ffmpeg && sudo safaridriver --enable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+      - if: matrix.alvo == 'iphone'
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices|to_entries[]|select(.key|test("iOS"))|.value[]|select(.name|startswith("iPhone"))]|last.udid')
+          echo "simulador $id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+      - run: node scripts/teste-ligacao/rodar.mjs ${{ matrix.alvo }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'ligacao-${{ matrix.alvo }}', path: saida-ligacao/, if-no-files-found: ignore, retention-days: 5 }
