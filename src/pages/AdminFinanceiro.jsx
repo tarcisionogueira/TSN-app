@@ -1,3 +1,4 @@
+import { nomePlano } from '../utils/nomePlano';
 import React, { useState, useEffect } from 'react';
 import ExtratoUnificado from '../components/ExtratoUnificado';
 import ConciliacaoBancaria from '../components/ConciliacaoBancaria';
@@ -563,7 +564,7 @@ export function AbaAssinaturas() {
             <div key={a.id} style={{ padding: '14px 22px', borderBottom: '1px solid #f8fafc', display: 'flex', alignItems: 'center', gap: 12 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 600, color: '#111', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.nome || '—'}</div>
-                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{TIER_LABEL[a.role] || a.plano || 'sem plano'}{a.plano_ciclo ? ` · ${a.plano_ciclo}` : ''}</div>
+                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{TIER_LABEL[a.role] || nomePlano(a.plano) || 'sem plano'}{a.plano_ciclo ? ` · ${a.plano_ciclo}` : ''}</div>
               </div>
               <div style={{ textAlign: 'right', fontSize: 11.5, color: '#64748b', minWidth: 92 }}>
                 <div>vence {dataBR(a.plano_vencimento)}</div>
@@ -742,7 +743,7 @@ export function AbaRecusas() {
         <div key={i} style={{ background: '#fff', borderRadius: 12, padding: '14px 16px', border: '1px solid #fee2e2' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ fontWeight: 800, color: '#111' }}>{r.nome || r.email || '(sem nome)'} <span style={{ fontWeight: 500, color: '#64748b' }}>· {r.email || ''}</span></div>
-            <div style={{ fontWeight: 800, color: '#b91c1c' }}>{fmt(r.valor)} {r.plano ? `· ${r.plano}` : ''}</div>
+            <div style={{ fontWeight: 800, color: '#b91c1c' }}>{fmt(r.valor)} {r.plano ? `· ${nomePlano(r.plano)}` : ''}</div>
           </div>
           <div style={{ fontSize: 13.5, color: '#334155', marginTop: 6 }}>{r.motivo}</div>
           <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 6 }}>código: <code>{r.codigo || '—'}</code> · {r.metodo || ''} · {r.origem || ''} · {data(r.em)}</div>

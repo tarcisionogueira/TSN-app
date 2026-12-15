@@ -7,6 +7,7 @@
 // título, nome e o × sumiam embaixo dele. Agora cobre a tela inteira por cima do cabeçalho, com barra própria fixa no
 // topo (nome + fechar), respeita o entalhe, fecha no Esc e trava a rolagem do fundo. Cada informação vira rótulo em
 // cima e valor embaixo, em cartões por assunto, e telefone/e-mail são tocáveis.
+import { nomePlano } from '../utils/nomePlano';
 import { useEffect, useState } from 'react';
 import { X, Loader2, Phone, Mail, MessageCircle } from 'lucide-react';
 import { supabase } from '../utils/supabase';
@@ -132,7 +133,7 @@ export default function DossieCliente({ chamadoId, onClose }) {
               {/* Quem é: selos, contato tocável e há quanto tempo está com a gente. */}
               <section style={estiloCartao}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {id.plano && <span style={chip('#dbeafe', '#1d4ed8')}>Plano: {String(id.plano).replace(/_/g, ' ')}</span>}
+                  {id.plano && <span style={chip('#dbeafe', '#1d4ed8')}>Plano: {nomePlano(id.plano)}</span>}
                   {id.temperatura && <span style={chip(temp?.[0] || '#f1f5f9', temp?.[1] || '#334155')}>{temp?.[2]} {id.temperatura}</span>}
                   {id.cidade && <span style={chip('#f1f5f9', '#334155')}>📍 {id.cidade}</span>}
                 </div>

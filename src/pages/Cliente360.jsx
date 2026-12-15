@@ -1,3 +1,4 @@
+import { nomePlano, semCodigoDePlano } from '../utils/nomePlano';
 import { useState, useEffect } from 'react';
 import { apiCall } from '../utils/apiCall';
 import { tituloProduto } from '../utils/termos';
@@ -258,7 +259,7 @@ export default function Cliente360() {
     const lgpd = base.lgpd || null;
     const linhasAceites = aceites.map(x => `<tr><td>${dt(x.aceito_em)}</td><td>${esc(tituloProduto(x.plano_key))}</td><td style="text-align:right">${x.valor != null ? brlv(x.valor) : '—'}</td><td>${esc(x.termos_versao || '—')}</td><td>${esc(x.gateway || '—')}</td><td>${esc(x.ip || '—')}</td><td style="font-family:monospace;font-size:10px;word-break:break-all">${esc(x.aceite_hash || '—')}</td></tr>`).join('');
     const atividade = (base.atividade || []).filter((a) => noPeriodo(a.em || a.criado_em || a.data))
-      .map(a => `<tr><td>${dt(a.em || a.criado_em || a.data)}</td><td>${esc(a.tipo || a.evento || '')}</td><td>${esc(a.descricao || a.detalhe || a.motivo || '')}</td></tr>`).join('');
+      .map(a => `<tr><td>${dt(a.em || a.criado_em || a.data)}</td><td>${esc(a.tipo || a.evento || '')}</td><td>${esc(semCodigoDePlano(a.descricao || a.detalhe || a.motivo || ''))}</td></tr>`).join('');
     const periodoLabel = (tDe || tAte)
       ? `Período: ${dossieDe ? dossieDe.split('-').reverse().join('/') : 'início'} a ${dossieAte ? dossieAte.split('-').reverse().join('/') : 'hoje'}`
       : 'Período: histórico completo disponível';
@@ -445,7 +446,7 @@ ${Array.isArray(base._truncado) && base._truncado.length ? `<div style="margin-t
                 {stats.erros_abertos_lista.map((e, i) => (
                   <div key={i} style={{ fontSize: 11.5, color: '#7f1d1d', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-                      <b>{e.nome || 'Visitante sem login'}</b>{e.role ? ` (${e.role})` : ''} · <code style={{ color: '#991b1b' }}>{e.rota}</code>
+                      <b>{e.nome || 'Visitante sem login'}</b>{e.role ? ` (${nomePlano(e.role)})` : ''} · <code style={{ color: '#991b1b' }}>{e.rota}</code>
                       {e.ocorrencias > 1 ? ` · ${e.ocorrencias}×` : ''} · <span style={{ color: '#b45309' }}>{e.msg}</span>
                     </span>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
@@ -476,7 +477,7 @@ ${Array.isArray(base._truncado) && base._truncado.length ? `<div style="margin-t
                 {stats.alerta_incompleto_recentes.map((c, i) => (
                   <div key={i} style={{ fontSize: 11.5, color: '#78350f', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-                      <b>{c.nome || 'cliente'}</b>{c.role ? ` (${c.role})` : ''} · <b>{c.encontrados}</b> de {c.vagas}
+                      <b>{c.nome || 'cliente'}</b>{c.role ? ` (${nomePlano(c.role)})` : ''} · <b>{c.encontrados}</b> de {c.vagas}
                       {' '}<span style={{ color: '#92400e' }}>({c.contrato} do filtro · {c.regiao} da região)</span>
                       {c.cidade_ref ? ` · ${c.cidade_ref}${c.uf_ref ? '/' + c.uf_ref : ''}` : ''}
                       {c.raio_max_m ? ` · buscou até ${Math.round(c.raio_max_m / 1000)} km` : ''}
@@ -528,7 +529,7 @@ ${Array.isArray(base._truncado) && base._truncado.length ? `<div style="margin-t
               {(stats.funil_publico.ultimos || []).slice(0, 8).map((e, i) => (
                 <div key={i} style={{ fontSize: 11, color: '#334155', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-                    {e.tipo} · {e.rota}{e.alvo ? ` · ${e.alvo}` : ''}{e.detalhe ? ` · ${e.detalhe}` : ''}
+                    {e.tipo} · {e.rota}{e.alvo ? ` · ${semCodigoDePlano(e.alvo)}` : ''}{e.detalhe ? ` · ${semCodigoDePlano(e.detalhe)}` : ''}
                   </span>
                   <span style={{ flexShrink: 0, color: '#94a3b8' }}>{dataHoraBR(e.criado_em)}</span>
                 </div>
@@ -831,7 +832,7 @@ ${Array.isArray(base._truncado) && base._truncado.length ? `<div style="margin-t
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
                           <span style={{ color: cor, fontWeight: 700 }}>{rot}</span>
-                          {a.detalhe ? <span style={{ color: '#64748b' }}> · {a.detalhe}</span> : ''}
+                          {a.detalhe ? <span style={{ color: '#64748b' }}> · {semCodigoDePlano(a.detalhe)}</span> : ''}
                         </span>
                         <span style={{ flexShrink: 0, color: '#94a3b8' }}>{dataHoraBR(a.criado_em)}</span>
                       </div>
@@ -889,7 +890,7 @@ ${Array.isArray(base._truncado) && base._truncado.length ? `<div style="margin-t
                         <span style={{ color: meta.cor, fontWeight: 700 }}>{meta.rot}</span>
                         {n.alvo ? <span> · {n.alvo}</span> : ''}
                         {n.rota ? <span style={{ color: '#94a3b8' }}> · {n.rota}</span> : ''}
-                        {n.detalhe ? <span style={{ color: '#b45309' }}> · {n.detalhe}</span> : ''}
+                        {n.detalhe ? <span style={{ color: '#b45309' }}> · {semCodigoDePlano(n.detalhe)}</span> : ''}
                       </span>
                       <span style={{ flexShrink: 0, color: '#94a3b8' }}>{dataHoraBR(n.criado_em)}</span>
                     </div>

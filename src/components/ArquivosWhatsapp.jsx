@@ -2,6 +2,7 @@
 // destino ao que a automação NÃO guardou — por regra, pelo WhatsApp cada número só guarda na PRÓPRIA conta; arquivo de
 // um cliente chegando por outro número (o boleto do Marcos repassado ao dono) é decisão de alguém COM LOGIN, aqui.
 // Tudo passa por /api/wa-midia-destino (só equipe; o servidor confere que o arremate é da conta escolhida).
+import { nomePlano } from '../utils/nomePlano';
 import { useEffect, useState } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import { apiCall } from '../utils/apiCall';
@@ -64,7 +65,7 @@ function Destinar({ arquivo, onFeito }) {
       {contas?.length > 0 && (
         <select value={conta?.id || ''} onChange={(e) => { setConta(contas.find((c) => c.id === e.target.value) || null); setAlvo(''); setTipo(''); }} style={campo}>
           <option value="">Escolha a conta…</option>
-          {contas.map((c) => <option key={c.id} value={c.id}>{c.nome} ({c.role})</option>)}
+          {contas.map((c) => <option key={c.id} value={c.id}>{c.nome} ({nomePlano(c.role)})</option>)}
         </select>
       )}
       {conta && (

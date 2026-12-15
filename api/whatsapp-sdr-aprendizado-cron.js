@@ -19,6 +19,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 
+import { nomePlano } from '../src/utils/nomePlano.js';
 import { isCronAuthorized } from './_auth.js';
 import { iaTexto } from './_claude.js';
 
@@ -40,7 +41,7 @@ async function sb(method, path, body, prefer) {
 /** Desfecho legível de uma conversa — é o que separa "funcionou" de "não funcionou". */
 export function desfechoDaConversa(conv, role) {
   if (conv?.optout_em) return 'pediu para sair';
-  if (role && PAGOS.has(role)) return `virou cliente pagante (${role})`;
+  if (role && PAGOS.has(role)) return `virou cliente pagante (${nomePlano(role)})`;
   if (conv?.escalada_em) return 'pediu atendimento humano / fechamento com consultor';
   if (conv?.user_id) return 'tem cadastro (conta grátis)';
   return 'sem conversão até agora';

@@ -1,3 +1,4 @@
+import { nomePlano } from '../utils/nomePlano';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import LancamentosWa from '../components/LancamentosWa';
 import { useAuth } from '../contexts/AuthContext';
@@ -1795,7 +1796,7 @@ ${hash ? `<h2>Verificação de integridade</h2><div class="kv muted">${esc(hashL
       // já havia assinatura ativa (idempotência), e dizer "registrado" ali seria mentir.
       if (data.role) setUsers(users.map(u => u.id === assinUser.id ? { ...u, role: data.role } : u));
       alert(data.criada
-        ? `Assinatura registrada (${assinForm.plano}, ${assinForm.forma}).`
+        ? `Assinatura registrada (${nomePlano(assinForm.plano)}, ${assinForm.forma}).`
           + `${data.fidelidade_meses ? ` Fidelidade ${data.fidelidade_meses} meses.` : ''}`
           + `\n\n${data.aviso_garantia || ''}`
         : `Este cliente JÁ tinha assinatura ativa deste plano — nada foi duplicado.`);
@@ -2385,7 +2386,7 @@ ${hash ? `<h2>Verificação de integridade</h2><div class="kv muted">${esc(hashL
           <div onClick={e => e.stopPropagation()} style={{ background: 'white', borderRadius: 16, padding: 22, width: '100%', maxWidth: 440, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ fontWeight: 800, fontSize: 15, color: '#111', marginBottom: 2 }}>% de êxito — {exito.user?.nome || exito.user?.cpf || 'Membro'}</div>
             <div style={{ fontSize: 12, color: '#64748b', marginBottom: 14, lineHeight: 1.5 }}>
-              Percentual individual deste <strong>{exito.user?.role}</strong> sobre o êxito das arrematações que ele atender.
+              Percentual individual deste <strong>{nomePlano(exito.user?.role)}</strong> sobre o êxito das arrematações que ele atender.
               O admin sempre recebe o <strong>saldo</strong> (total − soma dos envolvidos). Vale só para vendas finalizadas
               <strong> depois</strong> desta configuração — não altera arremates já distribuídos.
             </div>
@@ -2396,7 +2397,7 @@ ${hash ? `<h2>Verificação de integridade</h2><div class="kv muted">${esc(hashL
             ) : (
               <>
                 <div style={{ fontSize: 12.5, color: '#334155', marginBottom: 12 }}>
-                  Padrão do papel <strong>{exito.user?.role}</strong>: <strong>{Number(exito.padrao).toFixed(2)}%</strong> · êxito total {Number(exito.total_pct).toFixed(2)}%
+                  Padrão do papel <strong>{nomePlano(exito.user?.role)}</strong>: <strong>{Number(exito.padrao).toFixed(2)}%</strong> · êxito total {Number(exito.total_pct).toFixed(2)}%
                 </div>
                 <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: '#334155', marginBottom: 12, cursor: 'pointer' }}>
                   <input type="checkbox" checked={exito.usarPadrao} onChange={e => setExito(x => ({ ...x, usarPadrao: e.target.checked, valor: e.target.checked ? String(x.padrao) : x.valor, msg: '' }))} />
@@ -3110,7 +3111,7 @@ function ConfigTab() {
                       <>
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                           <input type="number" min="0" max="100" step="0.01"
-                            title="Desconto % aplicado no checkout quando quem compra já é Investidor Pro (role top2)"
+                            title="Desconto % aplicado no checkout quando quem compra já é Investidor Pro"
                             value={Number(r.desconto_investidor_pro_pct || 0) === 0 ? '' : r.desconto_investidor_pro_pct}
                             placeholder="0"
                             onChange={e => updateRow(r._id, r._tipo, 'desconto_investidor_pro_pct', e.target.value)}
@@ -7219,7 +7220,7 @@ const statusSolDe = (status) => STATUS_SOL_COLORS[status] || { bg: '#f1f5f9', co
 
 function RoleBadge({ role }) {
   const rc = ROLE_BADGE_COLORS[role] || { bg: '#f1f5f9', color: '#475569' };
-  return <span style={{ background: rc.bg, color: rc.color, borderRadius: 8, padding: '2px 10px', fontSize: 12, fontWeight: 700, display: 'inline-block', marginRight: 4 }}>{role}</span>;
+  return <span style={{ background: rc.bg, color: rc.color, borderRadius: 8, padding: '2px 10px', fontSize: 12, fontWeight: 700, display: 'inline-block', marginRight: 4 }}>{nomePlano(role)}</span>;
 }
 
 function SolicitacaoModal({ sol, membros, onClose, onSaved }) {
@@ -7921,7 +7922,7 @@ function EquipeTab() {
               <div style={{ flex: 1, minWidth: 160 }}>
                 <div style={{ fontSize: 12, fontFamily: 'monospace', color: '#475569', marginBottom: 4 }}>{c.token.slice(0, 18)}…</div>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  {(c.roles || []).map(r => { const rc = ROLE_BADGE_COLORS[r] || { bg: '#f1f5f9', color: '#475569' }; return <span key={r} style={{ background: rc.bg, color: rc.color, borderRadius: 6, padding: '1px 8px', fontSize: 11, fontWeight: 700 }}>{r}</span>; })}
+                  {(c.roles || []).map(r => { const rc = ROLE_BADGE_COLORS[r] || { bg: '#f1f5f9', color: '#475569' }; return <span key={r} style={{ background: rc.bg, color: rc.color, borderRadius: 6, padding: '1px 8px', fontSize: 11, fontWeight: 700 }}>{nomePlano(r)}</span>; })}
                 </div>
               </div>
               <div style={{ fontSize: 11, color: '#94a3b8' }}>{new Date(c.criado_em).toLocaleDateString('pt-BR')}</div>
@@ -8558,7 +8559,7 @@ function PrestacaoContasTab() {
             {reembolsos.map(r => (
               <div key={r.id} style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: '#111' }}>{r.nome || r.email || '—'} · {r.plano}{r.valor_ref ? ` · ${fmtBRL(r.valor_ref)}` : ''}</div>
+                  <div style={{ fontWeight: 700, fontSize: 14, color: '#111' }}>{r.nome || r.email || '—'} · {nomePlano(r.plano)}{r.valor_ref ? ` · ${fmtBRL(r.valor_ref)}` : ''}</div>
                   <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{r.email} · gateway: {r.gateway}</div>
                   <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>Solicitado em {new Date(r.solicitado_em).toLocaleString('pt-BR')}</div>
                 </div>
@@ -8654,7 +8655,7 @@ function PrestacaoContasTab() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 14, color: '#111' }}>
-                      {p.perfis?.nome || '—'} <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'capitalize' }}>· {p.perfis?.role || '—'}</span>
+                      {p.perfis?.nome || '—'} <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'capitalize' }}>· {nomePlano(p.perfis?.role) || '—'}</span>
                     </div>
                     <div style={{ fontSize: 15, fontWeight: 800, color: '#059669', marginTop: 2 }}>{fmtBRL(Math.abs(Number(p.valor)))}</div>
                     <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
@@ -8756,7 +8757,7 @@ function PrestacaoContasTab() {
                 {saldos.map(s => (
                   <tr key={s.user_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                     <td style={{ padding: '8px 10px', color: '#111' }}>{s.nome || '—'}</td>
-                    <td style={{ padding: '8px 10px', color: '#64748b', textTransform: 'capitalize' }}>{s.role || '—'}</td>
+                    <td style={{ padding: '8px 10px', color: '#64748b', textTransform: 'capitalize' }}>{nomePlano(s.role) || '—'}</td>
                     <td style={{ padding: '8px 10px', fontWeight: 700, color: '#059669' }}>{fmtBRL(s.saldo_disponivel)}</td>
                     <td style={{ padding: '8px 10px', color: '#d97706' }}>{fmtBRL(s.saque_pendente)}</td>
                     <td style={{ padding: '8px 10px', color: '#64748b' }}>{s.chave_pix || '—'}</td>
@@ -9352,7 +9353,7 @@ function MarketingTab() {
                   {recentes.map((r, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderTop: i ? '1px solid #f1f5f9' : 'none', fontSize: 13, flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 700, color: '#111111' }}>{r.nome}</span>
-                      <span style={{ background: '#eff6ff', color: '#0D63DB', fontSize: 11, fontWeight: 700, padding: '2px 10px', borderRadius: 20 }}>{r.plano}</span>
+                      <span style={{ background: '#eff6ff', color: '#0D63DB', fontSize: 11, fontWeight: 700, padding: '2px 10px', borderRadius: 20 }}>{nomePlano(r.plano)}</span>
                       <span style={{ fontSize: 11, color: 'white', fontWeight: 700, padding: '2px 10px', borderRadius: 20, background: corCanal(r.canal) }}>{r.canal}</span>
                       <span style={{ marginLeft: 'auto', color: '#059669', fontWeight: 700 }}>{fmtR(r.valor)}</span>
                       <span style={{ color: '#94a3b8', fontSize: 12 }}>{r.data ? new Date(r.data).toLocaleDateString('pt-BR') : ''}</span>
@@ -9464,7 +9465,7 @@ function MarketingTab() {
               return (
                 <div key={role} style={{ marginBottom: 8 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 3 }}>
-                    <span>{role}</span><span style={{ fontWeight: 700, color: '#7c3aed' }}>{count}</span>
+                    <span>{nomePlano(role)}</span><span style={{ fontWeight: 700, color: '#7c3aed' }}>{count}</span>
                   </div>
                   <div style={{ background: '#e2e8f0', borderRadius: 4, height: 8 }}>
                     <div style={{ background: 'linear-gradient(90deg,#7c3aed,#a78bfa)', borderRadius: 4, height: 8, width: `${(count / maxV) * 100}%` }} />

@@ -373,7 +373,8 @@ function MainLayout() {
           que trava a conta (contrato, cadastro, KYC, termos). Ele mesmo se cala quando a
           pessoa já assistiu — ver o componente. */}
       {user && <Suspense fallback={null}><BoasVindasModal /></Suspense>}
-      {isLoggedIn && <Suspense fallback={null}><SugestaoImovel /></Suspense>}
+      {/* 15/12 (dono): no Atendimento (tela e app instalado) o card de oportunidades não aparece — cobria a conversa. */}
+      {isLoggedIn && !loc.pathname.startsWith('/atendimento') && !window.location.pathname.startsWith('/atendimento') && <Suspense fallback={null}><SugestaoImovel /></Suspense>}
       <Suspense fallback={null}><ChatSuporte /></Suspense>
       <main style={{ flex: 1 }}>
         <Suspense fallback={<PageLoading />}>

@@ -16,6 +16,7 @@
  * }
  */
 
+import { nomePlano } from '../src/utils/nomePlano.js';
 import { createClient } from '@supabase/supabase-js';
 import { alertarErro } from './_error-alert.js';
 import { emitirNFSeServico, nfseAtivo } from './_nfse.js';
@@ -860,7 +861,7 @@ export async function processarConfirmado({ valor, valorLiquido, descricao, emai
   await logAtividade(cliente.id, 'pagamento_aprovado', descricao || null,
     { gateway, valor, valorLiquido, servico: !!servico, gatewayPaymentId });
   if (mapeado && update.role) {
-    await logAtividade(cliente.id, 'plano_alterado', `${cliente.role} → ${update.role}`,
+    await logAtividade(cliente.id, 'plano_alterado', `${nomePlano(cliente.role)} → ${nomePlano(update.role)}`,
       { de: cliente.role, para: update.role, ciclo: mapeado.ciclo || null, gateway });
   }
 

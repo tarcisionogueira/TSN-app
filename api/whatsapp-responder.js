@@ -31,6 +31,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
+import { nomePlano } from '../src/utils/nomePlano.js';
 import { criarContaPeloWhatsapp } from './_wa-conta.js';
 import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
@@ -243,7 +244,7 @@ async function montarContexto(tel, conv, pendentes = []) {
     + `\nLacunas, em ordem de valor (pergunte no máximo UMA por mensagem e só quando encaixar no assunto): ${falta.length ? falta.join(' · ') : '(perfil completo — foque em ajudar e recomendar)'}`;
 
   const memoria = (perfil
-    ? `Cliente cadastrado: ${perfil.nome || 'sem nome'} · plano atual: ${perfil.role || 'desconhecido'}.`
+    ? `Cliente cadastrado: ${perfil.nome || 'sem nome'} · plano atual: ${nomePlano(perfil.role) || 'desconhecido'}.`
     : `Contato ainda NÃO cadastrado na plataforma${conv.nome ? ` (nome no WhatsApp: ${conv.nome})` : ''} — provável cliente novo.`
   // Anúncio de origem (Clique-para-WhatsApp): diz à IA o que a pessoa clicou, para continuar
   // daquele assunto em vez de recomeçar do zero. Só o título do anúncio — nunca dado de terceiro.
@@ -917,7 +918,7 @@ async function atender(tel, pendentes) {
       const env = await enviarEmail({
         to: process.env.ADMIN_ALERT_EMAIL || 'tarcisioaraujo@reimob.com.br',
         subject: `WhatsApp: ${nomeContato || tel} precisa de você (${motivo})`,
-        html: `<p><b>${escH(nomeContato || 'Contato')}</b> — +${telDig}${perfil ? ` · cliente (${escH(perfil.role)})` : ' · ainda não cadastrado'}</p>
+        html: `<p><b>${escH(nomeContato || 'Contato')}</b> — +${telDig}${perfil ? ` · cliente (${escH(nomePlano(perfil.role))})` : ' · ainda não cadastrado'}</p>
              <p><b>Última mensagem:</b><br>${escH(ultima)}</p>
              <p>O aviso no app de Atendimento NÃO chegou (${escH(p.motivo || 'push não entregue')}). A IA avisou que um especialista vai responder e ficou PAUSADA por 12 h nesta conversa. Responda pela tela de <a href="${SITE}/#/atendimento">Atendimento</a> (sai pelo WhatsApp) ou pelo celular: <a href="https://wa.me/${telDig}">abrir conversa</a>.</p>`,
         meta: { tipo: 'whatsapp_escalada', userId: perfil?.id || null },

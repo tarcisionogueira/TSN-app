@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { nomePlano, semCodigoDePlano } from '../../src/utils/nomePlano.js';
+assert.equal(nomePlano('top2'), 'Investidor Pro');
+assert.equal(nomePlano('top2_anual'), 'Investidor Pro (anual)');
+assert.equal(nomePlano('clube_anual'), 'Leilão Club (anual)');
+assert.equal(nomePlano('desconhecido'), 'desconhecido');
+assert.equal(nomePlano(null), '');
+assert.equal(semCodigoDePlano('explorador → top2'), 'explorador → Investidor Pro');
+assert.equal(semCodigoDePlano(null), null);
+console.log('nome-plano: ok');

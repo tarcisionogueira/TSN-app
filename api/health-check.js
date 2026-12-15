@@ -3,6 +3,7 @@
 // Formato GET/POST com Request/Response (como reconciliar-assinaturas-cron): no Node, `export
 // default` vira assinatura Express e o Response retornado seria ignorado.
 export const config = { runtime: 'nodejs', maxDuration: 120 };
+import { nomePlano } from '../src/utils/nomePlano.js';
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { prazoRespostaEquipe } from './_prazo-atendimento.js';
 import { alertasParaResumo, marcarResumidos, htmlAlertasCentral, registrarAlerta, resolverAlerta, autoresolverAlertas } from './_alertas.js';
@@ -436,7 +437,7 @@ async function handler(req) {
     const reais = casos.filter((c) => c.motivo !== '(sem cobertura)');
     if (!reais.length) return { status: 'ok', detalhe: 'Nenhum cliente travado nos últimos 3 dias' };
     const criticos = reais.filter((c) => c.gravidade === 'critico');
-    const linha = (c) => `${c.nome} (${c.role}) — ${c.motivo}, ${c.tentativas}× — ${String(c.detalhe || '').slice(0, 60)}`;
+    const linha = (c) => `${c.nome} (${nomePlano(c.role)}) — ${c.motivo}, ${c.tentativas}× — ${String(c.detalhe || '').slice(0, 60)}`;
     return {
       status: criticos.length ? 'erro' : 'aviso',
       detalhe: `${reais.length} caso(s): ${reais.slice(0, 4).map(linha).join(' | ')}${reais.length > 4 ? ` … +${reais.length - 4}` : ''}`,

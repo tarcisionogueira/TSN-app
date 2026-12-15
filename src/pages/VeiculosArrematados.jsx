@@ -1,3 +1,4 @@
+import { nomePlano } from '../utils/nomePlano';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Car, Plus, Loader2, FileSignature, CheckCircle2, AlertTriangle, Clock, ExternalLink, X } from 'lucide-react';
@@ -190,7 +191,7 @@ function BuscaCliente({ valor, nome, onEscolher }) {
           {erro && <div style={{ fontSize: 11, color: '#dc2626' }}>Busca falhou: {erro}</div>}
           {res.map(p => (
             <div key={p.id} onClick={() => { onEscolher(p.id, p.nome); setQ(''); setRes([]); }} style={{ padding: '6px 8px', fontSize: 13, cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}>
-              {p.nome} <span style={{ color: '#94a3b8', fontSize: 11 }}>{p.role}</span>
+              {p.nome} <span style={{ color: '#94a3b8', fontSize: 11 }}>{nomePlano(p.role)}</span>
             </div>
           ))}
         </>
