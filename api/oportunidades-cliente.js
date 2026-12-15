@@ -98,7 +98,7 @@ async function selecionar(body, user) {
     return json({ error: semData ? 'Este lote não tem data informada. Confirme que quer enviar assim mesmo.' : 'A próxima praça é em menos de 7 dias. Confirme que quer enviar assim mesmo.', precisa_confirmar: true }, 409);
   }
   const [[perfil], filtros, [autor]] = await Promise.all([
-    sbGet(`perfis?id=eq.${clienteId}&select=id,nome,perfil_investidor,faixa_capital,forma_pagamento,primeiro_lance_prazo,preocupacoes,endereco_cidade,endereco_uf,cidades_interesse,tipos_imovel,triagem_em&limit=1`),
+    sbGet(`perfis?id=eq.${clienteId}&select=id,nome,perfil_investidor,faixa_capital,forma_pagamento,primeiro_lance_prazo,preocupacoes,endereco_cidade,endereco_uf,cidades_interesse,tipos_imovel,perfil_ia,triagem_em&limit=1`),
     sbGet(`filtros_salvos?user_id=eq.${clienteId}&select=filtros,criado_em&order=criado_em.desc&limit=1`),
     sbGet(`perfis?id=eq.${user.id}&select=nome&limit=1`),
   ]);
@@ -107,7 +107,7 @@ async function selecionar(body, user) {
   const centros = interesse.length ? interesse : [centroide(perfil.endereco_cidade, perfil.endereco_uf)].filter(Boolean);
   const pos = lote.latitude != null ? { lat: Number(lote.latitude), lng: Number(lote.longitude) } : null;
   const centro = centros.map((c) => ({ c, d: distanciaKm(c, pos) })).filter((x) => x.d != null).sort((x, y) => x.d - y.d)[0]?.c || centros[0];
-  const { motivos } = pontuarCandidato(lote, { perfil_investidor: perfil.perfil_investidor, tipos: tiposDoInvestidor(perfil), faixa_capital: perfil.faixa_capital, forma_pagamento: perfil.forma_pagamento, tetoPerfil: TETO_FAIXA[perfil.faixa_capital] || null, comportamento: resumoComportamento([]), centro });
+  const { motivos } = pontuarCandidato(lote, { perfil_investidor: perfil.perfil_investidor, tipos: tiposDoInvestidor(perfil), bairros: perfil.perfil_ia?.bairros, faixa_capital: perfil.faixa_capital, forma_pagamento: perfil.forma_pagamento, tetoPerfil: TETO_FAIXA[perfil.faixa_capital] || null, comportamento: resumoComportamento([]), centro });
   const ri = await sb('oportunidades_selecionadas', { method: 'POST', prefer: 'return=representation', body: {
     cliente_id: clienteId, imovel_id: lote.id, motivo_equipe: motivo, selecionada_por: user.id, selecionada_por_nome: autor?.nome || null,
     prazo_curto_confirmado: prazoCurto,
@@ -250,7 +250,7 @@ async function handler(req) {
       const porLote = new Map(); for (const t of tetos) if (!porLote.has(t.imovel_id) && Number(t.teto) > 0) porLote.set(t.imovel_id, Math.round(Number(t.teto)));
       for (const s of selecionadas) s.teto_relatorio = porLote.get(s.imovel_id) || null;
     }
-    const [perfil] = await sbGet(`perfis?id=eq.${clienteId}&select=id,nome,perfil_investidor,faixa_capital,forma_pagamento,primeiro_lance_prazo,preocupacoes,endereco_cidade,endereco_uf,cidades_interesse,tipos_imovel,triagem_em&limit=1`);
+    const [perfil] = await sbGet(`perfis?id=eq.${clienteId}&select=id,nome,perfil_investidor,faixa_capital,forma_pagamento,primeiro_lance_prazo,preocupacoes,endereco_cidade,endereco_uf,cidades_interesse,tipos_imovel,perfil_ia,triagem_em&limit=1`);
     if (!perfil) return json({ error: 'Cliente não encontrado' }, 404);
 
     const perfilInv = perfil.perfil_investidor || null;
@@ -314,7 +314,7 @@ async function handler(req) {
     // O que o cliente abriu no site (60 dias) entra na pontuação, como no e-mail.
     const vistosIds = [...new Set(vistosEv.map((e) => String(e.rota || '').split('/')[2]).filter((x) => RE_UUID.test(x || '')))].slice(0, 100);
     const vistos = vistosIds.length ? await sbGet(`imoveis_leilao?id=in.(${vistosIds.join(',')})&select=tipo,cidade,valor_minimo_ref,valor_minimo`) : [];
-    const ctxBase = { perfil_investidor: perfilInv, tipos: tiposDoInvestidor(perfil), faixa_capital: perfil.faixa_capital, forma_pagamento: perfil.forma_pagamento, primeiro_lance_prazo: perfil.primeiro_lance_prazo, preocupacoes: perfil.preocupacoes, tetoPerfil: tetoFaixa || null, comportamento: resumoComportamento(vistos) };
+    const ctxBase = { perfil_investidor: perfilInv, tipos: tiposDoInvestidor(perfil), bairros: perfil.perfil_ia?.bairros, faixa_capital: perfil.faixa_capital, forma_pagamento: perfil.forma_pagamento, primeiro_lance_prazo: perfil.primeiro_lance_prazo, preocupacoes: perfil.preocupacoes, tetoPerfil: tetoFaixa || null, comportamento: resumoComportamento(vistos) };
 
     const ids = [...achados.keys()];
     // Datas completas só aqui (o retorno da RPC não traz todas): o lote com praça já encerrada sai.

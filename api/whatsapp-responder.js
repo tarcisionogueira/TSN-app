@@ -40,7 +40,7 @@ import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
-import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, PERGUNTA_FAIXA } from './_wa-acervo.js';
+import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA, RE_PEDIU_DOCS, entregarDocumentosNaConversa } from './_wa-parcelas.js';
@@ -268,7 +268,8 @@ async function montarContexto(tel, conv, pendentes = []) {
   const grupo = await grupoVigente(sb);
   const semEmail = emailTravado(hist);
   const textoGrupo = grupo ? `\n\n## GRUPO DO LANÇAMENTO "${grupo.titulo}": ${momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo, semEmail }).texto}` : '';
-  const textoEncerrar = conversaCompleta({ conv, perfil: baseDossie, grupo, hist }) ? `\n\n## ENCERRAMENTO: ${TEXTO_ENCERRAR}` : '';
+  const textoBairro = textoBairros(baseDossie, mensagens);
+  const textoEncerrar = !textoBairro && conversaCompleta({ conv, perfil: baseDossie, grupo, hist }) ? `\n\n## ENCERRAMENTO: ${TEXTO_ENCERRAR}` : '';
   const textoRitmo = '\n\n## OBJETIVO DESTA CONVERSA: (dono, 15/12) três focos, nesta ordem, sempre como conversa: (1) PREENCHER O DOSSIÊ, uma pergunta por mensagem; '
     + (grupo?.data && Date.parse(grupo.data) > Date.now()
       ? '(2) CONVIDAR e LEMBRAR DO EVENTO (pelos blocos INSCRIÇÃO e GRUPO): quem já está inscrita ouve um lembrete natural do dia e da hora quando encaixar, sem repetir em mensagens seguidas; '
@@ -280,7 +281,7 @@ async function montarContexto(tel, conv, pendentes = []) {
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
   const textoInscricao = textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || conv.nome, cadastrado: !!perfil });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoAssessoria(perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}`, mensagens, estagio, grupo, baseDossie };
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}`, mensagens, estagio, grupo, baseDossie };
 }
 
 // INSCREVER PELO WHATSAPP (14/12, dono: "só em ter o nome, e-mail e telefone já pode perguntar se tem interesse na
@@ -337,6 +338,18 @@ export function faltaDossie(perfil = {}) {
     vazioDossie(perfil.cidades_interesse) && 'a cidade onde quer comprar',
     vazioDossie(perfil.faixa_capital) && vazioDossie(perfil.capital_disponivel) && 'quanto tem para investir',
   ].filter(Boolean);
+}
+
+// BAIRROS DE INTERESSE (15/12, dono: "quando já tiver todo o dossiê preenchido, aprimorar a busca para os bairros… não
+// para excluir os demais"). Última pergunta do dossiê: só com o essencial (faltaDossie) e o tipo de imóvel já respondidos,
+// uma vez. A resposta muda a ORDEM dos imóveis (lotesParaCliente), nunca o filtro.
+export function textoBairros(dossie = {}, mensagens = []) {
+  const ia = dossie?.perfil_ia || {};
+  if (faltaDossie(dossie || {}).length || vazioDossie(dossie.tipos_imovel) || ia.bairros?.length || ia.bairros_tanto_faz) return '';
+  if (mensagens.some((m) => m.autor_tipo !== 'cliente' && /\bbairros?\b[^?]*\?/i.test(String(m.conteudo || '')))) return '';
+  const c = dossie.cidades_interesse[0];
+  return `\n\n## BAIRROS DE INTERESSE (o dossiê essencial está completo; é a próxima pergunta): pergunte em quais bairros de ${String(c?.cidade || 'sua cidade').slice(0, 60)} ela tem mais interesse, citando 2 ou 3 conhecidos que combinem com o que ela contou (ex.: perto da praia). `
+    + 'Deixe claro que os outros bairros continuam aparecendo: os escolhidos só vêm primeiro. Registre em bairros= no [[DOSSIE]] só o que ela citar ou confirmar; se tanto faz, bairros=tanto_faz. Pergunte uma vez só, e não nesta mensagem se ela trouxe outra dúvida que precise de resposta longa.';
 }
 
 // (Histórico; desde 15/12 a IA não oferece a equipe — ver o corpo de textoTriagemEquipe.) TRIAGEM (13/12, dono — casos Felipe e Júnior: "a automação é para trazer todo o perfil do
@@ -719,6 +732,8 @@ async function atender(tel, pendentes) {
       // cadastro antes de mostrar qualquer coisa. Filtro exato vazio no BAIRRO: o que existe ali (outra forma de
       // pagamento) e o que existe na cidade (mesma forma) — dito como tal, nunca como se fosse o pedido.
       const encerrado = (l) => encerradoPorDatas(l).encerrado;
+      // 15/12 (dono): bairros de interesse do dossiê (e os que ela acabou de citar) vêm na frente, sem excluir os demais.
+      const preferidos = bairrosPreferidos(p, out.dossie?.bairros ? { perfil_ia: mesclarNoPerfil(baseDossie || {}, out.dossie).patch.perfil_ia || baseDossie?.perfil_ia } : baseDossie);
       // 14/12 (dono): os já mandados a este número não voltam — "não gostei / tem outro?" traz os PRÓXIMOS.
       const excluir = await idsJaEnviados(sb, tel);
       let alternativa = '';
@@ -727,7 +742,7 @@ async function atender(tel, pendentes) {
       // Segura os imóveis até saber a faixa. Busca sem NENHUM resultado não pergunta valor: diz que não há e sugere afrouxar.
       const perguntarFaixa = !!faixa.perguntar && (!r || r.total > 0);
       if (perguntarFaixa) lotesCliente = [];
-      else if (r?.total || !r) lotesCliente = await lotesParaCliente(sb, p, perfil?.id, { encerrado, excluir });
+      else if (r?.total || !r) lotesCliente = await lotesParaCliente(sb, p, perfil?.id, { encerrado, excluir, preferidos });
       else if (r && p.bairro && (p.pagamento || p.pagamentos?.length)) {
         const semPag = { ...p, pagamento: undefined, pagamentos: undefined };
         const semBairro = { ...p, bairro: undefined };
@@ -745,7 +760,11 @@ async function atender(tel, pendentes) {
       const avisoFaixa = perguntarFaixa
         ? `\n\nFALTA A FAIXA DE VALOR: ainda NÃO mostre imóvel, exemplo nem link, e não diga que separou imóveis. Em 1 ou 2 frases diga quantos há no que ela pediu (e a faixa de lances, se vier acima) e termine com esta pergunta, com as suas palavras: "${PERGUNTA_FAIXA}" É a ÚNICA pergunta desta mensagem.`
         : faixa.teto ? `\n\nO teto de ${brl(faixa.teto)} veio do que ela já contou (capital no dossiê): diga em meia frase que buscou até esse valor e que pode mudar.` : '';
-      const dado = textoAcervoParaIa(p, r) + alternativa + seq + avisoFaixa + (lotesCliente.length
+      const nPref = lotesCliente.filter((l) => l.preferido).length;
+      const avisoBairro = preferidos.length && lotesCliente.length
+        ? `\n\nBAIRROS DE INTERESSE DELA: ${preferidos.join(', ').slice(0, 200)}. ${nPref ? `Dos imóveis abaixo, ${nPref} é(são) desses bairros e vêm primeiro${nPref < lotesCliente.length ? '; o resto é de outros bairros da cidade' : ''}.` : 'NENHUM dos imóveis abaixo é desses bairros: diga isso com clareza e apresente-os como opções em outros bairros da cidade.'}`
+        : '';
+      const dado = textoAcervoParaIa(p, r) + alternativa + seq + avisoFaixa + avisoBairro + (lotesCliente.length
         ? `\n\n${lotesCliente.length} imóvel(is) com o link de cada um serão colados AUTOMATICAMENTE logo abaixo da sua resposta (o link abre o imóvel sem login, com criar conta/entrar na própria página). NÃO liste imóveis nem links, nem mande o link da Busca: faça só uma introdução curta (o que buscou e quantos há) e termine dizendo que separou os melhores logo abaixo.`
         : '');
       const segunda = await responderSuporte({ mensagens, catalogo, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY,

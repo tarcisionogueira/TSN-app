@@ -67,6 +67,21 @@ export function cidadesDoTexto(txt) {
   }).filter(Boolean).slice(0, 5);
 }
 
+/**
+ * BAIRROS DE INTERESSE (15/12, dono: "principais, não para excluir os demais, mas que naqueles bairros há um interesse a
+ * mais"): "Calhau@São Luís/MA, Olho d'Água@São Luís/MA" → [{bairro, cidade, uf}]. Sem cidade, fica só o bairro e quem
+ * junta ao perfil completa (se a pessoa só tem UMA cidade). Moram em perfil_ia.bairros e só mudam a ORDEM da busca.
+ */
+export function bairrosDoTexto(txt) {
+  return String(txt || '').split(/[,|]/).map((p) => {
+    const [b, c] = p.split('@');
+    const bairro = limpo(b, 50).replace(/[*%()"\\]/g, '').trim();
+    if (bairro.length < 3 || desconhecido(bairro)) return null;
+    const cid = c ? cidadesDoTexto(c)[0] : null;
+    return cid ? { bairro, cidade: cid.cidade, uf: cid.uf } : { bairro };
+  }).filter(Boolean).slice(0, 8);
+}
+
 /** Lê a linha [[DOSSIE: ...]] e devolve só o que é válido. Nada válido → null. */
 export function lerDossie(texto) {
   const m = /\[\[DOSSIE:([^\]]*)\]\]/.exec(String(texto || ''));
@@ -84,7 +99,10 @@ export function lerDossie(texto) {
       if (xs.length) out[k] = [...new Set(xs)];
     } else if (NUMEROS[k]) { const n = valorEmReais(v); if (n !== null) out[k] = n; }
     else if (k === 'cidades') { const cs = cidadesDoTexto(v); if (cs.length) out.cidades = cs; }
-    else if (k in EXTRAS) {
+    else if (k === 'bairros') {
+      if (/^(tanto[_ ]faz|sem[_ ]prefer[eê]ncia)$/i.test(v)) out.bairros_tanto_faz = 'sim';
+      else { const bs = bairrosDoTexto(v); if (bs.length) out.bairros = bs; }
+    } else if (k in EXTRAS) {
       const x = EXTRAS[k] ? v.toLowerCase() : limpo(v, k === 'observacao' ? 200 : 60);
       if (!EXTRAS[k] || EXTRAS[k].includes(x)) out[k] = x;
     }
@@ -93,6 +111,8 @@ export function lerDossie(texto) {
 }
 
 const vazio = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const chaveBairro = (b) => `${semAcento(b?.bairro)}|${semAcento(b?.cidade)}|${String(b?.uf || '').toUpperCase()}`;
 const chaveCidade = (c) => `${String(c?.cidade || '').toLowerCase()}/${String(c?.uf || '').toUpperCase()}`;
 
 /**
@@ -129,6 +149,19 @@ export function mesclarNoPerfil(atual = {}, dossie = {}, agora = new Date().toIS
   for (const k of Object.keys(EXTRAS)) {
     if (k in dossie && ia[k] !== dossie[k]) { ia[k] = dossie[k]; iaMudou = true; }
   }
+  if (Array.isArray(dossie.bairros)) {
+    const cidades = [...new Map([...(patch.cidades_interesse || atual.cidades_interesse || [])].map((c) => [chaveCidade(c), c])).values()];
+    const antes = Array.isArray(ia.bairros) ? ia.bairros : [];
+    const vistos = new Set(antes.map(chaveBairro));
+    const novos = [];
+    for (const b of dossie.bairros) {
+      const x = b.cidade ? b : (cidades.length === 1 ? { bairro: b.bairro, cidade: cidades[0].cidade, uf: cidades[0].uf } : null);
+      if (!x || vistos.has(chaveBairro(x))) continue; // sem saber a cidade não grava: nome de bairro se repete entre cidades
+      vistos.add(chaveBairro(x)); novos.push(x);
+    }
+    if (novos.length) { ia.bairros = [...antes, ...novos].slice(0, 12); delete ia.bairros_tanto_faz; iaMudou = true; }
+  }
+  if (dossie.bairros_tanto_faz && !ia.bairros?.length && !ia.bairros_tanto_faz) { ia.bairros_tanto_faz = 'sim'; iaMudou = true; }
   if (Object.keys(div).length) ia.divergencias = div;
   if (iaMudou || Object.keys(patch).length) {
     patch.perfil_ia = { ...ia, fonte: 'whatsapp', atualizado_em: agora };
@@ -160,6 +193,8 @@ export function resumoParaIa(perfil = {}) {
   }
   if (ia.compra_para) sabe.push(`compra para=${ia.compra_para}`);
   if (ia.tipo_cidade) sabe.push(`tipo de cidade=${ia.tipo_cidade}`);
+  if (ia.bairros?.length) sabe.push(`bairros de maior interesse=${limpo(ia.bairros.map((b) => `${b.bairro} (${b.cidade}/${b.uf})`).join(', '), 240)}`);
+  if (ia.bairros_tanto_faz) sabe.push('bairro=tanto faz');
   if (ia.caminho) sabe.push(`caminho=${ia.caminho === 'aprender' ? 'quer aprender primeiro' : 'quer já arrematar'}`);
   if (ia.motivacao) sabe.push(`o que a trouxe=${ia.motivacao}`);
   if (ia.observacao) sabe.push(`obs=${ia.observacao}`);

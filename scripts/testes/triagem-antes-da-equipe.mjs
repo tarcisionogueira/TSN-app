@@ -2,7 +2,7 @@
 // Substitui a triagem de 13–14/12: a IA não oferece atendente; escala só com insistência ou no que só a equipe faz.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { textoTriagemEquipe, textoAssessoria, motivoEscalada, passarParaAssessoria, AVISO_RETOMADA } from '../../api/whatsapp-responder.js';
+import { textoBairros, textoTriagemEquipe, textoAssessoria, motivoEscalada, passarParaAssessoria, AVISO_RETOMADA } from '../../api/whatsapp-responder.js';
 
 const completo = { perfil_investidor: ['revenda'], perfil_ia: { caminho: 'aprender' }, cidades_interesse: [{ cidade: 'Maceió', uf: 'AL' }], faixa_capital: '150_400k' };
 for (const a of [{ dossie: {} }, { dossie: completo }, { perfil: { role: 'explorador' }, dossie: {} }, { dossie: {}, lancamentoVigente: true }]) {
@@ -63,4 +63,15 @@ console.log('✓ equipe: a IA resolve pela plataforma, não oferece atendente e 
   assert.equal(await passarParaAssessoria('ch', fake({ gravou: [] })), null, 'nada gravado não é sucesso');
   console.error = erro;
   console.log('✓ Assessoria: o chamado passa para o responsável configurado');
+}
+
+// 15/12 (dono): bairro é a ÚLTIMA pergunta do dossiê, feita uma vez.
+{
+  const cheio = { ...completo, tipos_imovel: ['casa'] };
+  assert.match(textoBairros(cheio), /bairros de Maceió/);
+  assert.equal(textoBairros({ ...cheio, faixa_capital: null }), '', 'dossiê incompleto: ainda não');
+  assert.equal(textoBairros({ ...cheio, perfil_ia: { caminho: 'aprender', bairros: [{ bairro: 'Pajuçara' }] } }), '');
+  assert.equal(textoBairros({ ...cheio, perfil_ia: { caminho: 'aprender', bairros_tanto_faz: 'sim' } }), '');
+  assert.equal(textoBairros(cheio, [{ autor_tipo: 'ia', conteudo: 'Em quais bairros você tem mais interesse?' }]), '', 'não repete');
+  console.log('✓ bairros: última pergunta do dossiê, uma vez só');
 }

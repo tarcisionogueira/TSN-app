@@ -21,6 +21,8 @@
  *   acao=teste_envio    responde, pela Cloud API, a ÚLTIMA mensagem recebida no canal oficial
  *                       (só se ela tiver menos de 24 h — fora da janela a Meta exige template).
  *                       Sem parâmetro de destino de propósito: o log do cron-manual é público.
+ *   acao=ligacoes       SÓ LÊ o que a Meta exige para ligação: limite de mensagens (mínimo 2.000/dia) e as configurações
+ *                       de chamada. Não liga nada: sem tela para atender, o botão de ligar tocaria no vazio.
  *   acao=estado         lê o número
  * Lista FECHADA: só este número e esta WABA.
  */
@@ -127,6 +129,10 @@ export default async function handler(req, res) {
         r = { erro: `envio: ${e?.message || e}` };
       }
     }
+  } else if (acao === 'ligacoes') {
+    const limite = await chamar('GET', `${PHONE_ID}?fields=whatsapp_business_manager_messaging_limit,quality_rating`, null, token);
+    const ajustes = await chamar('GET', `${PHONE_ID}/settings`, null, token);
+    r = limite.ok || ajustes.ok ? { ok: { limite, ajustes } } : { erro: `limite: ${limite.erro} | ajustes: ${ajustes.erro}` };
   } else if (acao === 'criar') {
     r = await chamar('POST', `${WABA}/phone_numbers`, { cc: CC, phone_number: NUMERO, verified_name: NOME }, token);
     if (r.ok?.id) estado.phone_number_id = r.ok.id;

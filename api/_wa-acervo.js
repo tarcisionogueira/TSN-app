@@ -271,7 +271,17 @@ export async function idsJaEnviados(sb, tel) {
  * `quantos` de MAIOR desconto que ainda NÃO foram mandados a este telefone (`excluir`), e quantos ainda restam depois.
  * O retorno é um array (compatível) com `.restantes` e `.jaEnviados` pendurados.
  */
-export async function lotesParaCliente(sb, p, userId, { encerrado, excluir, quantos = 3 } = {}) {
+/**
+ * 15/12 (dono): BAIRROS DE INTERESSE do dossiê na cidade pedida. Só ordenam (vêm na frente), nunca excluem o resto da
+ * cidade. Pedido que já traz bairro não usa a preferência: ali a pessoa disse onde quer.
+ */
+export function bairrosPreferidos(p, dossie = {}) {
+  if (!p?.cidade_norm || p.bairro) return [];
+  const lista = Array.isArray(dossie?.perfil_ia?.bairros) ? dossie.perfil_ia.bairros : [];
+  return lista.filter((b) => b?.bairro && normCidade(b.cidade) === p.cidade_norm && String(b.uf || '').toUpperCase() === p.uf).map((b) => b.bairro);
+}
+
+export async function lotesParaCliente(sb, p, userId, { encerrado, excluir, quantos = 3, preferidos = [] } = {}) {
   const q = [`ativo=eq.true`, `estado=ilike.${encodeURIComponent(p.uf)}`,
     p.cidade_norm ? `cidade_norm=eq.${encodeURIComponent(p.cidade_norm)}` : null,
     p.tipos?.length ? `tipo=in.(${p.tipos.join(',')})` : null,
@@ -285,14 +295,25 @@ export async function lotesParaCliente(sb, p, userId, { encerrado, excluir, quan
     'select=id,titulo,cidade,estado,tipo,bairro,valor_minimo,valor_minimo_ref,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,data_fim,praca1_fim,praca2_fim',
     'order=desconto_percentual.desc', 'limit=80'].filter(Boolean).join('&');
   try {
-    const [lotes, fora] = await Promise.all([
+    const orPref = preferidos.length ? `&or=(${preferidos.map((b) => `bairro.ilike.${encodeURIComponent(padraoBairro(b))}`).join(',')})` : '';
+    const [geral, nosPreferidos, fora] = await Promise.all([
       sb('GET', `imoveis_leilao?${q}`),
+      // Consulta própria: em cidade grande, o bairro preferido pode não estar entre os 80 de maior desconto.
+      orPref ? sb('GET', `imoveis_leilao?${q}${orPref}`).catch((e) => { console.warn('[wa-acervo] bairros preferidos não lidos (segue só por desconto):', e?.message || e); return []; }) : [],
       userId ? sb('GET', `feedback_imovel?user_id=eq.${userId}&sinal=eq.sem_interesse&select=imovel_id&limit=500`) : [],
     ]);
+    const alvos = preferidos.map(semAcentos);
+    const ehPreferido = (l) => { const b = semAcentos(l.bairro); return !!b && alvos.some((a) => b.includes(a)); };
+    const lotes = [...new Map([...(geral || []), ...(nosPreferidos || [])].map((l) => [String(l.id), l])).values()]
+      .sort((a, b) => Number(b.desconto_percentual) - Number(a.desconto_percentual));
     const sem = new Set((fora || []).map((f) => String(f.imovel_id)));
-    const validos = (lotes || []).filter((l) => !sem.has(String(l.id)) && !(encerrado && encerrado(l)));
+    const validos = lotes.filter((l) => !sem.has(String(l.id)) && !(encerrado && encerrado(l)));
     const novos = validos.filter((l) => !excluir?.has(String(l.id).toLowerCase()));
-    const escolhidos = novos.slice(0, quantos);
+    // Preferidos na frente, mas sempre com pelo menos um de outro bairro quando houver (interesse a mais, não exclusão).
+    const pref = alvos.length ? novos.filter(ehPreferido).map((l) => ({ ...l, preferido: true })) : [];
+    const outros = alvos.length ? novos.filter((l) => !ehPreferido(l)) : novos;
+    const frente = pref.slice(0, outros.length ? Math.max(1, quantos - 1) : quantos);
+    const escolhidos = [...frente, ...outros.slice(0, quantos - frente.length)];
     return Object.assign(escolhidos, { restantes: Math.max(0, novos.length - escolhidos.length), jaEnviados: validos.length - novos.length });
   } catch (e) {
     console.warn('[wa-acervo] lotes para o cliente não lidos:', e?.message || e);
@@ -300,6 +321,7 @@ export async function lotesParaCliente(sb, p, userId, { encerrado, excluir, quan
   }
 }
 
+const semAcentos = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const quandoCurto = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 /** Bloco numerado colado embaixo da resposta da IA. A fase 2 (relatório) entende "o 2" / "o segundo" depois disto. */
 export function blocoLotes(lotes, { cliente = true } = {}) {
@@ -308,7 +330,7 @@ export function blocoLotes(lotes, { cliente = true } = {}) {
     const lance = Number(l.valor_minimo_ref ?? l.valor_minimo) || null;
     const nome = String(l.titulo || `${l.tipo || 'Imóvel'} em ${l.cidade}`).replace(/\s+/g, ' ').trim().slice(0, 70);
     const data = l.data_leilao_2 || l.data_leilao;
-    return `${i + 1}) ${nome}${l.bairro ? ` (${String(l.bairro).trim()})` : ''}\n   Lance ${brl(lance)}${l.desconto_percentual ? `, ${Math.round(l.desconto_percentual)}% abaixo da avaliação` : ''}${data ? `, leilão ${quandoCurto(data)}` : ''}\n   ${SITE}/#/imovel/${l.id}`;
+    return `${i + 1}) ${nome}${l.bairro ? ` (${String(l.bairro).trim()}${l.preferido ? ', bairro do seu interesse' : ''})` : ''}\n   Lance ${brl(lance)}${l.desconto_percentual ? `, ${Math.round(l.desconto_percentual)}% abaixo da avaliação` : ''}${data ? `, leilão ${quandoCurto(data)}` : ''}\n   ${SITE}/#/imovel/${l.id}`;
   });
   // Quem ainda não tem conta não pede relatório por aqui (o fluxo exige o perfil) — o convite muda.
   return `${linhas.join('\n\n')}\n\n${cliente

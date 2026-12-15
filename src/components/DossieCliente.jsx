@@ -16,7 +16,7 @@ const ROTULOS = {
   objetivo: 'Objetivo', faixa_capital: 'Faixa de capital', capital_disponivel: 'Capital disponível',
   capacidade_mensal: 'Capacidade mensal', experiencia: 'Experiência', cidades_interesse: 'Cidades de interesse',
   consorcio: 'Consórcio', veiculos: 'Veículos', caminho: 'Caminho',
-  perfil_ia: 'Perfil levantado', interesse: 'Interesse', anuncio: 'Veio do anúncio', primeira_msg: 'Primeira mensagem',
+  bairros: 'Bairros de interesse', bairros_tanto_faz: 'Bairro: tanto faz', perfil_ia: 'Perfil levantado', interesse: 'Interesse', anuncio: 'Veio do anúncio', primeira_msg: 'Primeira mensagem',
   pediu_humano_em: 'Pediu atendente em', motivo_humano: 'Motivo', optout_em: 'Pediu para não receber mensagens', grupo_convidado_em: 'Convidado para o grupo do lançamento', grupo_convidado_link: 'Grupo do convite',
   lotes_vistos_30d: 'Lotes vistos (30 dias)', relatorios: 'Relatórios gerados', ultimo_relatorio: 'Último relatório',
   emails_abertos_30d: 'E-mails abertos (30 dias)', casos: 'Casos de assessoria',
@@ -37,7 +37,7 @@ function valorTexto(chave, v) {
   if (chave === 'perfil_ia' && typeof v === 'string') {
     return v.split(';').map((s) => s.trim()).filter((s) => s && !/=\?$/.test(s)).map((s) => s.replace('=', ': ')).join(' · ') || null;
   }
-  if (typeof v === 'object') return Object.entries(v).filter(([, x]) => x !== '' && x != null).map(([k, x]) => `${ROTULOS[k] || k}: ${typeof x === 'object' ? JSON.stringify(x) : x}`).join(' · ') || null;
+  if (typeof v === 'object') return Object.entries(v).filter(([, x]) => x !== '' && x != null).map(([k, x]) => `${ROTULOS[k] || k}: ${k === 'bairros' && Array.isArray(x) ? x.map((b) => `${b.bairro} (${b.cidade}/${b.uf})`).join(', ') : typeof x === 'object' ? JSON.stringify(x) : x}`).join(' · ') || null;
   return String(v).replace(/_/g, ' ');
 }
 

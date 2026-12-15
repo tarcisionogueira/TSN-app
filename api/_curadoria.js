@@ -40,6 +40,13 @@ export function cidadesDeInteresse(p) {
     .filter((c) => { const k = `${c.cidade.toLowerCase()}|${c.uf}`; if (vistas.has(k)) return false; vistas.add(k); return true; })
     .slice(0, 3);
 }
+// BAIRROS DE INTERESSE (15/12, conversa do WhatsApp): perfil_ia.bairros = [{bairro, cidade, uf}]. Somam pontos, nunca filtram.
+const normTxt = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export function noBairroDeInteresse(im, bairros) {
+  const b = normTxt(im?.bairro);
+  return !!b && (Array.isArray(bairros) ? bairros : []).some((x) => normTxt(x?.bairro).length >= 3 && b.includes(normTxt(x.bairro))
+    && normTxt(x.cidade) === normTxt(im.cidade) && String(x.uf || '').toUpperCase() === String(im.estado || '').toUpperCase());
+}
 // TETO DE CAPITAL por faixa da triagem (folga ~30% cobre entrada+financiamento; 'acima_1mi' =
 // 0 = sem teto). Mora aqui desde 02/10: o e-mail de oportunidades e a tela da equipe
 // (api/oportunidades-cliente.js) leem o MESMO teto — duas cópias divergiriam calado.
@@ -152,6 +159,8 @@ export function pontuarCandidato(im, ctx) {
     pts += Math.max(0, 1 - d / 120) * 18;
     if (d <= 15) motivos.push({ f: 80, t: d < 3 ? 'na sua cidade' : `a ${Math.round(d)} km de você` });
   }
+
+  if (noBairroDeInteresse(im, ctx.bairros)) { pts += 16; motivos.push({ f: 88, t: `no ${String(im.bairro).trim()}, bairro do seu interesse` }); }
 
   // Faixa de preço IDEAL: abaixo do teto não basta — R$ 60 mil para quem tem R$ 400 mil não é o alvo.
   if (ctx.tetoPerfil && p > 0) {

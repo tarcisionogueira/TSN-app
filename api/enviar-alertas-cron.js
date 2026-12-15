@@ -139,7 +139,7 @@ function centroide(cidade, uf) {
 // Este arquivo nunca a adotou: filtrava e MOSTRAVA a 1ª praça. `praca1_fim`/`praca2_fim`
 // entram porque `encerradoPorDatas` passou a lê-las — sem vir no SELECT, o e-mail decidiria
 // o prazo pelo início da 2ª praça e descartaria lote ainda em pregão.
-const SEL = 'id,titulo,endereco,cidade,estado,tipo,modalidade,valor_minimo,valor_minimo_ref,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,data_fim,praca1_fim,praca2_fim,link_foto,fonte,fonte_id,latitude,longitude,score_financeiro,score_localizacao,ocupacao,forma_pagamento,tem_edital_doc,tem_matricula_doc,criado_em';
+const SEL = 'id,titulo,endereco,bairro,cidade,estado,tipo,modalidade,valor_minimo,valor_minimo_ref,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,data_fim,praca1_fim,praca2_fim,link_foto,fonte,fonte_id,latitude,longitude,score_financeiro,score_localizacao,ocupacao,forma_pagamento,tem_edital_doc,tem_matricula_doc,criado_em';
 
 // Foto para o E-MAIL: url ÚNICA e confiável (o e-mail não tem fallback onError como o
 // site). Motivo do "sem foto" em alguns cards: fontes como a Caixa BLOQUEIAM hotlink de
@@ -262,7 +262,7 @@ async function handler(req) {
   const BATCH = testeEmail ? 1000 : Math.min(300, Math.max(20, Number(qs.get('batch')) || 120));
   const cursor = (qs.get('cursor') || '').trim();
 
-  const perfisRaw = await sbGet(`perfis?select=id,nome,role,endereco_cidade,endereco_uf,created_at,faixa_capital,forma_pagamento,perfil_investidor,primeiro_lance_prazo,preocupacoes,interesse_veiculos,veiculo_tipos,veiculo_faixa_fipe,tipos_imovel,cidades_interesse&role=in.(${ROLES})${isUuid(cursor) ? `&id=gt.${cursor}` : ''}&order=id.asc&limit=${BATCH}`) || [];
+  const perfisRaw = await sbGet(`perfis?select=id,nome,role,endereco_cidade,endereco_uf,created_at,faixa_capital,forma_pagamento,perfil_investidor,primeiro_lance_prazo,preocupacoes,interesse_veiculos,veiculo_tipos,veiculo_faixa_fipe,tipos_imovel,cidades_interesse,perfil_ia&role=in.(${ROLES})${isUuid(cursor) ? `&id=gt.${cursor}` : ''}&order=id.asc&limit=${BATCH}`) || [];
   const loteCheio = Array.isArray(perfisRaw) && perfisRaw.length === BATCH;
   const ultimoIdLote = perfisRaw.length ? perfisRaw[perfisRaw.length - 1].id : null; // cursor avança mesmo p/ quem não tem e-mail
 
@@ -918,7 +918,7 @@ async function handler(req) {
         perfil_investidor: perfil.perfil_investidor, tipos: tiposDoPerfil, faixa_capital: perfil.faixa_capital,
         forma_pagamento: perfil.forma_pagamento, tetoPerfil, centro: centroCli,
         primeiro_lance_prazo: perfil.primeiro_lance_prazo, preocupacoes: perfil.preocupacoes,
-        comportamento: vistosMap[perfil.id] || null, cidade: [cidade, uf].filter(Boolean).join('/'),
+        bairros: perfil.perfil_ia?.bairros, comportamento: vistosMap[perfil.id] || null, cidade: [cidade, uf].filter(Boolean).join('/'),
       };
       const pontuados = [...pool.values()]
         .filter(v => (Number(v.im.desconto_percentual) || 0) >= DESC_MIN)

@@ -39,3 +39,18 @@ assert.ok(!r.falta.includes('objetivo') && !r.falta.includes('capital (faixa)'),
 assert.equal(r.falta[0], 'quer aprender primeiro ou já arrematar'); // 10/12: o caminho decide curso × assessoria
 assert.equal(r.falta[1], 'pagamento');
 console.log('ok — dossiê: leitura, vocabulário fechado, triagem prevalece, listas somam, lacunas');
+
+// 15/12 (dono): bairros de interesse — somam, exigem cidade conhecida e nunca viram filtro.
+{
+  const b = lerDossie("[[DOSSIE: bairros=Calhau@São Luís/MA,Olho d'Água]]");
+  assert.deepEqual(b, { bairros: [{ bairro: 'Calhau', cidade: 'São Luís', uf: 'MA' }, { bairro: "Olho d'Água" }] });
+  const uma = { cidades_interesse: [{ cidade: 'São Luís', uf: 'MA', raio_km: 50 }] };
+  const m1 = mesclarNoPerfil(uma, b, 'T').patch;
+  assert.deepEqual(m1.perfil_ia.bairros, [{ bairro: 'Calhau', cidade: 'São Luís', uf: 'MA' }, { bairro: "Olho d'Água", cidade: 'São Luís', uf: 'MA' }], 'uma cidade só: completa');
+  assert.equal(mesclarNoPerfil({ ...uma, ...m1 }, lerDossie('[[DOSSIE: bairros=calhau@Sao Luis/MA]]'), 'T2').mudou, false, 'repetido (sem acento) não regrava');
+  const duas = { cidades_interesse: [{ cidade: 'São Luís', uf: 'MA' }, { cidade: 'Salvador', uf: 'BA' }] };
+  assert.equal(mesclarNoPerfil(duas, { bairros: [{ bairro: 'Centro' }] }, 'T').mudou, false, 'duas cidades e bairro solto: não adivinha');
+  assert.equal(mesclarNoPerfil(uma, lerDossie('[[DOSSIE: bairros=tanto_faz]]'), 'T').patch.perfil_ia.bairros_tanto_faz, 'sim');
+  assert.ok(resumoParaIa({ ...uma, ...m1 }).sabe.some((x) => x.includes('Calhau (São Luís/MA)')));
+  console.log('ok — dossiê: bairros de interesse');
+}

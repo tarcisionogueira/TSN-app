@@ -1,6 +1,6 @@
 // Testes puros: consulta ao acervo e eventos da IA do WhatsApp (api/_wa-acervo.js).
 import assert from 'node:assert/strict';
-import { lerPedidoAcervo, linkBusca, textoAcervoParaIa, proximaSemanal, textoEventosParaIa, normCidade, padraoBairro, blocoLotes, idsNosTextos, lotesParaCliente, faixaDaBusca, PERGUNTA_FAIXA } from '../../api/_wa-acervo.js';
+import { lerPedidoAcervo, linkBusca, textoAcervoParaIa, proximaSemanal, textoEventosParaIa, normCidade, padraoBairro, blocoLotes, idsNosTextos, lotesParaCliente, faixaDaBusca, PERGUNTA_FAIXA, bairrosPreferidos } from '../../api/_wa-acervo.js';
 
 assert.equal(normCidade('Feira de Santana'), 'feiradesantana');
 assert.equal(normCidade('São José dos Campos'), 'saojosedoscampos');
@@ -77,4 +77,28 @@ console.log('ok — acervo: pedido, link filtrado, texto para a IA, falha ≠ ze
   assert.deepEqual(faixaDaBusca(sl, { mensagens: ia('Você pensa em morar, revender ou alugar?') }), { perguntar: true });
   assert.deepEqual(faixaDaBusca(sl, { mensagens: [{ autor_tipo: 'cliente', conteudo: 'até quanto posso financiar?' }] }), { perguntar: true }, 'pergunta da pessoa não conta');
   console.log('ok — faixa de valor antes dos imóveis');
+}
+
+// 15/12 (dono): bairros de interesse vêm na frente, sem excluir os demais.
+{
+  const sl = lerPedidoAcervo('[[ACERVO: uf=MA; cidade=São Luís]]');
+  const dossie = { perfil_ia: { bairros: [{ bairro: 'Calhau', cidade: 'São Luís', uf: 'MA' }, { bairro: 'Barra', cidade: 'Salvador', uf: 'BA' }] } };
+  assert.deepEqual(bairrosPreferidos(sl, dossie), ['Calhau'], 'só os da cidade pedida');
+  assert.deepEqual(bairrosPreferidos({ ...sl, bairro: 'Centro' }, dossie), [], 'pediu um bairro: vale o pedido');
+  const L = (i, bairro, d) => ({ id: U(i), bairro, desconto_percentual: d });
+  const geral = [L(1, 'Centro', 60), L(2, 'Turu', 50), L(3, null, 45)];
+  const pref = [L(7, 'CALHAU', 30), L(8, 'Calhau', 20), L(9, 'Calhau', 10)];
+  const caminhos = [];
+  const falso = (falha) => async (m, path) => { caminhos.push(path); if (!path.startsWith('imoveis_leilao')) return []; if (!path.includes('&or=(bairro.ilike.')) return geral; if (falha) throw new Error('x'); return pref; };
+  const v = await lotesParaCliente(falso(), sl, null, { preferidos: ['Calhau'] });
+  assert.deepEqual(v.map((l) => l.id), [U(7), U(8), U(1)], 'dois do bairro preferido e um de outro');
+  assert.equal(v.restantes, 3);
+  assert.ok(blocoLotes(v).includes('(CALHAU, bairro do seu interesse)') && blocoLotes(v).includes('(Centro)'));
+  const aviso = console.warn; console.warn = () => {};
+  assert.deepEqual((await lotesParaCliente(falso(true), sl, null, { preferidos: ['Calhau'] })).map((l) => l.id), [U(1), U(2), U(3)], 'leitura do bairro falhou: segue por desconto');
+  console.warn = aviso;
+  caminhos.length = 0;
+  await lotesParaCliente(falso(), sl, null, {});
+  assert.equal(caminhos.length, 1, 'sem preferência, nenhuma consulta a mais');
+  console.log('ok — bairros de interesse na frente');
 }
