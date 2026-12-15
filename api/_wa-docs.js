@@ -5,7 +5,8 @@
  * onde é. Se já tiver rastreabilidade através de uma operação de leilão, perguntar se é daquela operação. Se não,
  * perguntar do que é. Se não tiver conexão com nenhuma operação que esteja sendo realizada, recusar o documento."
  *
- * Fluxo (nada entra na pasta do cliente sem o "sim" dele):
+ * Fluxo (nada entra na pasta do cliente sem o "sim" dele, com UMA exceção, do dono em 15/12: documento PESSOAL
+ * claramente no nome do próprio cliente é guardado direto, avisando — ver ehClaramenteDele e guardarDireto):
  *   1. lerDocumentoIA: o Gemini (franquia grátis, mesma chave) lê o PDF/foto e devolve o que é, em nome de quem,
  *      valor, vencimento, processo, endereço.
  *   2. operacoesDaConta: só as da PRÓPRIA conta do telefone — arremates, serviço de cartório aberto, habilitação aberta.
@@ -75,6 +76,20 @@ export function cpfBate(lido, daConta) {
 }
 
 /**
+ * Documento pessoal CLARAMENTE do titular da conta: CPF igual, ou nome completo compatível. Mais exigente que `nomeBate`
+ * (que só evita recusar à toa): aqui todos os nomes do lado mais curto têm de estar no outro, com pelo menos nome e
+ * sobrenome — pai e filho "João Silva Santos" × "João Silva Pereira" continua indo para a pergunta.
+ */
+export function ehClaramenteDele(leitura, conta) {
+  if (leitura?.legivel === false) return false;
+  const cpf = cpfBate(leitura?.cpf, conta?.cpf);
+  if (cpf !== null) return cpf;
+  const a = tokensNome(leitura?.pessoa), b = tokensNome(conta?.nome || conta?.razao_social);
+  const [curto, longo] = a.length <= b.length ? [a, b] : [b, a];
+  return curto.length >= 2 && a[0] === b[0] && curto.every((t) => longo.includes(t));
+}
+
+/**
  * Conta em nome de EMPRESA (cliente assessorado PJ)? O RG de um sócio nunca terá o nome da conta: recusar por "outra
  * pessoa" barraria justamente o documento pedido. Nesse caso a pergunta nomeia a pessoa e quem confirma é o cliente.
  */
@@ -101,7 +116,7 @@ export function pontuar(leitura, op, textoConversa = '') {
 }
 
 /**
- * A decisão, sem I/O. Devolve { acao: 'recusar'|'confirmar'|'lista'|'ignorar', motivo, opcoes, proposta? }.
+ * A decisão, sem I/O. Devolve { acao: 'recusar'|'guardar'|'confirmar'|'lista'|'ignorar', motivo, opcoes, proposta? }.
  *   - 'ignorar': não é documento (foto do imóvel, figurinha) — não guarda e deixa a IA conversar.
  */
 export function decidirProposta({ leitura, ops, conta, outraPessoaNoTexto = false, textoConversa = '' }) {
@@ -118,7 +133,7 @@ export function decidirProposta({ leitura, ops, conta, outraPessoaNoTexto = fals
       return { acao: 'confirmar', motivo: 'documento pessoal em conta de empresa', daEmpresa: titular || null, opcoes: [{ tipo: 'pessoal', tipo_doc: tipoPessoal, rotulo: `documentos da conta (${ROTULO_TIPO[tipoPessoal]})` }] };
     }
     if (deOutro) return { acao: 'recusar', motivo: `documento pessoal de outra pessoa (${titular || 'outro CPF'})` };
-    return { acao: 'confirmar', motivo: 'documento pessoal', opcoes: [{ tipo: 'pessoal', tipo_doc: tipoPessoal, rotulo: `seus documentos pessoais (${ROTULO_TIPO[tipoPessoal]})` }] };
+    return { acao: ehClaramenteDele(leitura, conta) ? 'guardar' : 'confirmar', motivo: 'documento pessoal', opcoes: [{ tipo: 'pessoal', tipo_doc: tipoPessoal, rotulo: `seus documentos pessoais (${ROTULO_TIPO[tipoPessoal]})` }] };
   }
   const deImovel = (ops || []).filter((o) => o.tipo !== 'pessoal');
   if (!deImovel.length) return { acao: 'recusar', motivo: 'nenhuma operação em andamento nesta conta' };
@@ -291,14 +306,14 @@ async function subir(path, bytes, mime) {
 }
 
 /** Guarda o arquivo no destino confirmado. Devolve o texto do destino (para midia_destino) e a frase ao cliente. */
-export async function guardarNoDestino({ m, userId, op, leitura }) {
+export async function guardarNoDestino({ m, userId, op, leitura, direto = false }) {
   const { bytes, mime, ext } = await baixarMidiaWa(m);
   if (bytes.length > 15 * 1024 * 1024) throw new Error('arquivo maior que 15 MB');
   if (op.tipo === 'pessoal') {
     const path = `pessoais/${userId}/${Date.now()}_${nomeSeguro(m, ext, op.tipo_doc.replace('pessoal_', ''))}`;
     await subir(path, bytes, mime);
     const [doc] = await gravar('POST', 'usuario_docs', { user_id: userId, tipo: op.tipo_doc, nome: String(m.midia?.nome || path.split('/').pop()).slice(0, 200), url: path,
-      tamanho_kb: Math.ceil(bytes.length / 1024), descricao: `Recebido pelo WhatsApp e confirmado pelo cliente${leitura?.descricao ? ` — ${String(leitura.descricao).slice(0, 120)}` : ''}` });
+      tamanho_kb: Math.ceil(bytes.length / 1024), descricao: `Recebido pelo WhatsApp e ${direto ? 'identificado pela IA no nome do cliente' : 'confirmado pelo cliente'}${leitura?.descricao ? ` — ${String(leitura.descricao).slice(0, 120)}` : ''}` });
     if (!doc?.id) throw new Error('usuario_docs não devolveu a linha');
     const hab = await habilitacaoAberta(userId).catch(() => null);
     if (hab) {
@@ -326,6 +341,28 @@ export async function guardarNoDestino({ m, userId, op, leitura }) {
     if (!lig?.length) console.warn(`[wa-docs] anexo ${anexo.id} guardado, mas não ligou ao serviço de cartório ${op.servico_id}`);
   }
   return { destino: `imovel_anexos:${anexo.id}`, frase: `Guardado no ${op.tipo === 'cartorio' ? op.rotulo : `arremate ${op.rotulo}`}.` };
+}
+
+/**
+ * Documento pessoal claramente do cliente: guarda sem perguntar e avisa. Devolve 'guardado' | 'ja_tratado'.
+ * Reivindica a mensagem antes (webhook e cron juntos não guardam duas vezes); se guardar falhar, devolve para a fila.
+ */
+export async function guardarDireto({ m, userId, decisao, leitura }) {
+  const op = decisao.opcoes[0];
+  const tomada = await gravar('PATCH', `wa_mensagens?id=eq.${m.id}&midia_arquivado_em=is.null`, { midia_arquivado_em: new Date().toISOString(), midia_destino: 'guardando nos documentos pessoais' });
+  if (!tomada?.length) return 'ja_tratado';
+  let feito;
+  try { feito = await guardarNoDestino({ m, userId, op, leitura, direto: true }); } catch (e) {
+    await gravar('PATCH', `wa_mensagens?id=eq.${m.id}`, { midia_arquivado_em: null, midia_destino: null }, 'return=minimal')
+      .catch((x) => console.error(`[wa-docs] documento ${m.wamid} ficou sem guardar e não voltou para a fila:`, x?.message || x));
+    throw e;
+  }
+  // Daqui em diante o arquivo JÁ está guardado: falha de registro ou de aviso não pode fazê-lo entrar de novo.
+  await gravar('PATCH', `wa_mensagens?id=eq.${m.id}`, { midia_destino: feito.destino, midia_proposta: { estado: 'guardado', direto: true, escolhida: op, leitura, decidido_em: new Date().toISOString() } }, 'return=minimal')
+    .catch((e) => console.error(`[wa-docs] ${m.wamid} guardado em ${feito.destino}, mas a mensagem não foi marcada:`, e?.message || e));
+  await enviarWa(m.telefone, `Recebi e identifiquei o documento. ${feito.frase} Se tiver algo errado, me avise por aqui.`)
+    .catch((e) => console.warn(`[wa-docs] ${m.wamid} guardado, aviso ao cliente não saiu:`, e?.message || e));
+  return 'guardado';
 }
 
 /** Pergunta (ou recusa) sobre um documento já lido. Grava a proposta. Devolve 'perguntado'|'recusado'|'ignorado'. */

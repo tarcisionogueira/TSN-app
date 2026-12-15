@@ -22,7 +22,7 @@ import { normalizarTelefoneBR } from './_telefone.js';
 import { assinarDocumento } from './_storage.js';
 import { graph, preencher } from './_wa-modelo-meta.js';
 import { MODELOS } from './_wa-modelos.js';
-import { lerDocumentoIA, operacoesDaConta, decidirProposta, perguntarSobre, baixarMidiaWa, PRAZO_RESPOSTA_MS } from './_wa-docs.js';
+import { lerDocumentoIA, operacoesDaConta, decidirProposta, guardarDireto, perguntarSobre, baixarMidiaWa, PRAZO_RESPOSTA_MS } from './_wa-docs.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -360,13 +360,14 @@ export async function entregarDocumentosNaConversa(tel, userId, textoPedido, { e
 
 /**
  * DOCUMENTO QUE CHEGA NA CONVERSA (14/12, dono — substitui o arquivamento automático): a IA LÊ o arquivo, tenta ligar a
- * uma operação DA PRÓPRIA conta e PERGUNTA antes de guardar; sem ligação, ou de outra pessoa, RECUSA. Ver api/_wa-docs.js.
+ * uma operação DA PRÓPRIA conta e PERGUNTA antes de guardar; sem ligação, ou de outra pessoa, RECUSA.
+ * Exceção (15/12, dono): documento pessoal claramente no nome do próprio cliente é guardado direto. Ver api/_wa-docs.js.
  * Só pergunta com o envio ligado para o número (WA_BOT_ATIVO / WA_BOT_TESTE); desligado, deixa para a equipe no painel
  * "📎 Arquivos" do Atendimento sem marcar nada. Devolve `respondidos`: telefones que já receberam a pergunta/recusa
  * nesta rodada (o responder não chama a IA para a mesma rajada).
  */
 export async function arquivarMidiasWa({ resolverUsuario, limite = 2 } = {}) {
-  const res = { vistas: 0, perguntadas: 0, recusadas: 0, na_fila: 0, ignoradas: 0, fora: 0, falhas: 0, respondidos: [] };
+  const res = { vistas: 0, guardadas: 0, perguntadas: 0, recusadas: 0, na_fila: 0, ignoradas: 0, fora: 0, falhas: 0, respondidos: [] };
   const desde = new Date(Date.now() - 7 * 86400e3).toISOString();
   const lista = await ler(`wa_mensagens?midia=not.is.null&midia_arquivado_em=is.null&direcao=eq.recebida&tipo=in.(image,document)&criado_em=gt.${encodeURIComponent(desde)}`
     + `&select=id,wamid,telefone,texto,midia,criado_em&order=criado_em.asc&limit=${limite}`);
@@ -395,6 +396,11 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 2 } = {}) {
       const ops = await operacoesDaConta(userId);
       const decisao = decidirProposta({ leitura, ops, conta, outraPessoaNoTexto: RE_DE_OUTRA_PESSOA.test(contexto), textoConversa: contexto });
       if (decisao.acao === 'ignorar') { res.ignoradas++; await marcar('não é documento: não guardado', { estado: 'ignorado', leitura }); continue; }
+      if (decisao.acao === 'guardar') {
+        if (await guardarDireto({ m, userId, decisao, leitura }) === 'guardado') res.guardadas++;
+        if (!res.respondidos.includes(m.telefone)) res.respondidos.push(m.telefone);
+        continue;
+      }
       // Outro documento desta pessoa já espera resposta: este entra na fila e é perguntado depois (uma pergunta por vez).
       const [esperando] = await ler(`wa_mensagens?telefone=eq.${encodeURIComponent(m.telefone)}&midia_proposta->>estado=eq.perguntado`
         + `&criado_em=gt.${encodeURIComponent(new Date(Date.now() - PRAZO_RESPOSTA_MS).toISOString())}&select=id&limit=1`);

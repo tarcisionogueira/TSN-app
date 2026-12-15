@@ -31,9 +31,19 @@ assert.equal(d.acao, 'lista'); assert.equal(d.opcoes.length, 3);
 assert.match(textoPergunta(d, { tipo: 'comprovante_pagamento', valor: 999 }).texto, /0\. Nenhuma/);
 // Sem operação nenhuma → recusa.
 assert.equal(decidirProposta({ leitura: { tipo: 'boleto' }, ops: [], conta }).acao, 'recusar');
-// RG do próprio → confirma nos pessoais; RG de outro → recusa.
+// RG claramente do próprio → guarda direto (15/12); RG de outro → recusa.
 d = decidirProposta({ leitura: { tipo: 'rg_cnh', categoria: 'pessoal', pessoa: 'Tarcisio Nogueira' }, ops: [], conta });
-assert.equal(d.acao, 'confirmar'); assert.equal(d.opcoes[0].tipo_doc, 'pessoal_rg_cnh');
+assert.equal(d.acao, 'guardar'); assert.equal(d.opcoes[0].tipo_doc, 'pessoal_rg_cnh');
+// Na dúvida continua perguntando: só o primeiro nome, sem nome, ilegível, sobrenome final diferente, CPF manda no nome.
+const acaoRg = (l, c) => decidirProposta({ leitura: { tipo: 'rg_cnh', ...l }, ops: [], conta: c }).acao;
+assert.equal(acaoRg({ pessoa: 'Ana' }, { nome: 'Ana Lima Souza' }), 'confirmar');
+assert.equal(acaoRg({}, { nome: 'Ana Lima Souza' }), 'confirmar');
+assert.equal(acaoRg({ pessoa: 'Ana Lima Souza', legivel: false }, { nome: 'Ana Lima Souza' }), 'confirmar');
+assert.equal(acaoRg({ pessoa: 'João Silva Santos' }, { nome: 'João Silva Pereira' }), 'confirmar');
+assert.equal(acaoRg({ pessoa: 'ANA DE LIMA SOUZA' }, { nome: 'Ana Souza' }), 'guardar');
+assert.equal(acaoRg({ pessoa: 'Ana Lima Souza', cpf: '11111111111' }, { nome: 'Ana Lima Souza', cpf: '22222222222' }), 'recusar');
+// Documento de imóvel nunca é guardado direto, mesmo no nome dele.
+assert.equal(decidirProposta({ leitura: { tipo: 'boleto', pessoa: conta.nome }, ops, conta }).acao === 'guardar', false);
 assert.equal(decidirProposta({ leitura: { tipo: 'rg_cnh', pessoa: 'Marcos Silva' }, ops, conta }).acao, 'recusar');
 // Conta de EMPRESA: RG do sócio pergunta citando o nome, em vez de recusar (15/12). Pessoa física segue recusando.
 for (const empresa of [{ nome: 'Alfa Negócios Imob' }, { nome: 'Alfa', cnpj: '11.222.333/0001-81' }]) {
@@ -51,4 +61,28 @@ assert.deepEqual(lerResposta('2', { modo: 'lista', opcoes: [1, 2, 3] }), { escol
 assert.deepEqual(lerResposta('0', { modo: 'lista', opcoes: [1, 2] }), { nao: true });
 assert.equal(lerResposta('7', { modo: 'lista', opcoes: [1, 2] }), null);
 assert.equal(lerResposta('quando vence a próxima parcela?', { modo: 'confirmar' }), null);
+// Guardar direto: uma vez só, avisa, e volta para a fila se o armazenamento falhar.
+{
+  process.env.WA_PHONE_NUMBER_ID = '1'; process.env.WA_TOKEN = 't';
+  const { guardarDireto } = await import('../../api/_wa-docs.js');
+  let msg, docs, enviados, storageOk;
+  const zerar = () => { msg = { midia_arquivado_em: null }; docs = []; enviados = []; storageOk = true; };
+  const J = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json' } });
+  globalThis.fetch = async (url, o = {}) => {
+    const u = String(url), met = o.method || 'GET';
+    if (u.includes('/storage/v1/')) return storageOk ? J({}) : J({}, 500);
+    if (u.includes('/wa_mensagens?id=eq.')) { if (u.includes('midia_arquivado_em=is.null') && msg.midia_arquivado_em) return J([]); Object.assign(msg, JSON.parse(o.body)); return J([{ id: 1 }]); }
+    if (u.includes('/usuario_docs') && met === 'POST') { docs.push(JSON.parse(o.body)); return J([{ id: 'doc1' }], 201); }
+    if (u.includes('/rest/v1/')) return J([]);
+    if (u.includes('/messages')) { enviados.push(JSON.parse(o.body).text.body); return J({ messages: [{ id: 'w' }] }); }
+    if (u.includes('arquivo.teste')) return new Response('%PDF-1.4');
+    return J({ url: 'https://arquivo.teste/x', mime_type: 'application/pdf' });
+  };
+  const arg = { m: { id: 1, wamid: 'wm', telefone: '5500000000000', midia: { id: 'md', mime: 'application/pdf', nome: 'rg.pdf' } }, userId: '11111111-1111-4111-8111-111111111111',
+    decisao: { opcoes: [{ tipo: 'pessoal', tipo_doc: 'pessoal_rg_cnh' }] }, leitura: { tipo: 'rg_cnh' } };
+  zerar(); assert.equal(await guardarDireto(arg), 'guardado');
+  assert.deepEqual([docs.length, docs[0].tipo, msg.midia_destino, enviados.length], [1, 'pessoal_rg_cnh', 'usuario_docs:doc1', 1]); assert.match(enviados[0], /RG\/CNH/);
+  assert.equal(await guardarDireto(arg), 'ja_tratado'); assert.equal(docs.length, 1);
+  zerar(); storageOk = false; await assert.rejects(guardarDireto(arg)); assert.deepEqual([msg.midia_arquivado_em, docs.length, enviados.length], [null, 0, 0]);
+}
 console.log('wa-docs: ok');
