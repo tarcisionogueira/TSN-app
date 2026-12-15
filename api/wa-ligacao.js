@@ -11,7 +11,7 @@ export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { getUser } from './_auth.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
-import { graphLigacao, acaoNaLigacao, telefoneLigavel, lerPermissao, aplicarEvento, registrarNaConversa } from './_wa-ligacao.js';
+import { graphLigacao, acaoNaLigacao, telefoneLigavel, lerPermissao, aplicarEvento, registrarNaConversa, enviarPedidoLigacao, liberadaAte, TEXTO_PEDIDO } from './_wa-ligacao.js';
 import { caminhoGravacao, enderecoDeEnvio } from './_wa-ligacao-resumo.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -19,7 +19,6 @@ const SVC = process.env.SUPABASE_SERVICE_KEY;
 const ANON = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 const ROLES_STAFF = ['admin', 'analista', 'advogado', 'consultor'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TEXTO_PEDIDO = 'Podemos te ligar por aqui, pelo WhatsApp? A ligação é gravada e transcrita para registro do atendimento. Toque abaixo para autorizar.';
 
 async function sb(method, path, body, prefer, { key = SVC, auth = SVC } = {}) {
   const r = await fetch(`${SB}/rest/v1/${path}`, {
@@ -77,7 +76,7 @@ export default async function handler(req, res) {
     const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const [ch] = (await sb('GET', `chamados?id=eq.${chamadoId}&select=id,status,atendente_id`, null, null, { key: ANON, auth: token })) || [];
     if (!ch) { res.status(404).json({ error: 'Chamado não encontrado' }); return; }
-    const [conv] = (await sb('GET', `wa_conversas?chamado_id=eq.${chamadoId}&select=telefone,canal,ultima_msg_deles_em,optout_em&limit=1`)) || [];
+    const [conv] = (await sb('GET', `wa_conversas?chamado_id=eq.${chamadoId}&select=telefone,canal,ultima_msg_deles_em,optout_em,ligacao_liberada_ate&limit=1`)) || [];
     if (!conv || conv.canal !== 'oficial') { res.status(409).json({ error: 'Só dá para ligar em conversa do WhatsApp oficial.' }); return; }
     if (!telefoneLigavel(conv.telefone)) { res.status(409).json({ error: 'Ligação liberada só para números do Brasil.' }); return; }
     const janela = Date.now() - (Date.parse(conv.ultima_msg_deles_em || '') || 0) < 24 * 3600 * 1000;
@@ -86,6 +85,12 @@ export default async function handler(req, res) {
       const [p, gasto] = await Promise.all([graphLigacao('GET', `call_permissions?user_wa_id=${conv.telefone}`), sb('POST', 'rpc/wa_ligacao_gasto', {})]);
       const permissao = p.ok ? lerPermissao(p.ok) : null;
       if (!permissao) { res.status(502).json({ error: `Não consegui ler a autorização na Meta: ${p.erro || 'resposta sem status'}` }); return; }
+      // A etiqueta "liberado" da fila acompanha a Meta (a pessoa pode ter tirado a autorização no aparelho dela).
+      const ate = liberadaAte(permissao);
+      if ((Date.parse(ate || '') || 0) !== (Date.parse(conv.ligacao_liberada_ate || '') || 0)) {
+        await sb('PATCH', `wa_conversas?telefone=eq.${conv.telefone}`, { ligacao_liberada_ate: ate }, 'return=minimal')
+          .catch((e) => console.warn('[wa-ligacao] etiqueta de liberado não atualizada:', e?.message || e));
+      }
       res.status(200).json({ permissao, gasto, janela_aberta: janela, optout: !!conv.optout_em });
       return;
     }
@@ -101,10 +106,8 @@ export default async function handler(req, res) {
     if (b.acao === 'pedir') {
       if (conv.optout_em) { res.status(409).json({ error: 'A pessoa pediu para não receber mensagens ativas.' }); return; }
       if (!janela) { res.status(409).json({ error: 'A pessoa não escreve há mais de 24 h. Espere ela responder para pedir a autorização.' }); return; }
-      const r = await graphLigacao('POST', 'messages', { messaging_product: 'whatsapp', recipient_type: 'individual', to: conv.telefone, type: 'interactive',
-        interactive: { type: 'call_permission_request', action: { name: 'call_permission_request' }, body: { text: TEXTO_PEDIDO } } });
-      const wamid = r.ok?.messages?.[0]?.id;
-      if (!wamid) { res.status(502).json({ error: r.erro || 'A Meta não confirmou o envio do pedido.' }); return; }
+      const { wamid, erro } = await enviarPedidoLigacao(conv.telefone);
+      if (!wamid) { res.status(502).json({ error: erro }); return; }
       // Daqui em diante o pedido JÁ saiu: falha de registro não pode virar "não foi enviado" (a pessoa pediria de novo).
       for (const f of [() => registrarNaConversa(sb, { chamadoId, telefone: conv.telefone, wamid, texto: `📞 Pedido de autorização para ligar: “${TEXTO_PEDIDO}”`, autorId: user.id, autorNome: perfil.nome }), assumir]) {
         await f().catch((e) => console.error('[wa-ligacao] pedido enviado, registro falhou:', e?.message || e));

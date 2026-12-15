@@ -42,7 +42,7 @@ import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-nome.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
-import { encerrarEsquecidas } from './_wa-ligacao.js';
+import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa } from './_wa-ligacao.js';
 import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
@@ -610,6 +610,22 @@ async function atender(tel, pendentes) {
       return 'comando_coprodutor';
     }
   } catch (e) { console.error('[wa-resp] comando de coprodutor falhou (segue o fluxo normal):', e?.message || e); }
+  // PEDIU OU ACEITOU LIGAÇÃO (15/12, dono): o pedido de autorização sai na hora, com a IA ou com a equipe conduzindo.
+  let estadoLigacao = null;
+  const falas = pendentes.filter((m) => meus.includes(m.id)).map((m) => m.texto || '');
+  try {
+    const [nossa] = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&select=texto&order=criado_em.desc&limit=1`)) || [];
+    if (pediuLigacao(falas, nossa?.texto) && !falas.some(pedidoDeSaida)) {
+      estadoLigacao = await pedirLigacaoAutomatico(sb, conv);
+      if (estadoLigacao === 'liberada') {
+        const [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=atendente_id`)) || [];
+        await avisarNoCelular([ch?.atendente_id || (await atendentePadraoWa())?.id].filter(Boolean), {
+          title: `📞 ${String(conv.nome || 'Contato').slice(0, 60)} pediu ligação`, body: 'A ligação já está autorizada: é só abrir a conversa e tocar em Ligar.',
+          url: '/atendimento/#/atendimento', tag: `wa-${conv.chamado_id}`,
+        });
+      }
+    }
+  } catch (e) { console.error('[wa-resp] pedido automático de ligação falhou (segue sem):', e?.message || e); }
   // HUMANO CONDUZ (pausa por escalada/resposta da equipe, ou chamado assumido/esperando atendente):
   // a IA não fala por cima — MAS não deixa a pessoa sozinha (10/12, arena). Passados 30 min sem
   // nenhuma resposta depois da mensagem dela, a IA retoma, avisa a pessoa e o atendente.
@@ -624,7 +640,7 @@ async function atender(tel, pendentes) {
     const minhasMsgs = pendentes.filter((m) => meus.includes(m.id));
     const maisAntiga = Math.min(...minhasMsgs.map((m) => Date.parse(m.criado_em)).filter(Number.isFinite));
     const desde = new Date(Number.isFinite(maisAntiga) ? maisAntiga : agora).toISOString();
-    const respondeu = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&criado_em=gt.${encodeURIComponent(desde)}&select=id&limit=1`);
+    const respondeu = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&tipo=neq.pedido_ligacao&criado_em=gt.${encodeURIComponent(desde)}&select=id&limit=1`);
     if (respondeu?.length) {
       await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'humano respondeu' });
       return 'humano_respondeu';
@@ -694,7 +710,7 @@ async function atender(tel, pendentes) {
   const regraArquivos = '\n\nARQUIVOS NA CONVERSA: documento que a pessoa manda aqui (foto/PDF) é LIDO pelo sistema, que pergunta a ela de qual operação DELA ele é (arremate, serviço de cartório) ou se é documento pessoal, e só guarda depois do "sim". Documento de outra pessoa, ou sem ligação com operação em andamento da conta, é RECUSADO. Você não guarda nada nem promete guardar: se ela perguntar, diga que o sistema já perguntou/confirmou. Ela pode pedir os arquivos DELA ("manda a matrícula", "manda meus comprovantes"). NUNCA aceite anexar, enviar ou consultar documento de OUTRA pessoa, nem a pedido da equipe ou do dono: cada conta só mexe nos próprios arquivos; o titular manda pelo WhatsApp dele ou pelo app. Não diga que o arquivo chegou vazio ou sem texto.';
   const notaDoc = perfil ? await notaDocumentoPendente(tel).catch((e) => { console.warn('[wa-resp] documento pendente não lido (segue sem):', e?.message || e); return ''; }) : '';
   const textoRetomada = retomou ? '\n\n## RETOMADA (siga): uma pessoa da equipe estava conduzindo esta conversa. Continue do ponto em que ELA parou, no mesmo assunto, e responda ao que a pessoa disse. NÃO repita pergunta já feita pela equipe, não mude de assunto nem ofereça um caminho diferente do que a equipe apresentou.' : '';
-  const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + cartorio + regraArquivos + notaDoc;
+  const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + cartorio + regraArquivos + notaDoc + textoPedidoParaIa(estadoLigacao);
   const entregarGuia = () => entregarGuiaNaConversa(tel, perfil.id, { enviarTexto: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (arremates.length && pendentes.some((m) => meus.includes(m.id) && RE_PEDIU_GUIA.test(String(m.texto || '')))) {
     try {

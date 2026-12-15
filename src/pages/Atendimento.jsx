@@ -376,7 +376,7 @@ export default function Atendimento() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chamados_mensagens' }, (p) => {
         const m = p.new; if (!m?.chamado_id) return;
         setChamados((cs) => cs.map((c) => (c.id === m.chamado_id
-          ? { ...c, ult_em: m.criado_em, ult_autor: m.autor_tipo, ult_trecho: String(m.conteudo || '').replace(/\s+/g, ' ').slice(0, 90) } : c)));
+          ? { ...c, ...(/^📞 Autorizou a ligação/.test(m.conteudo || '') ? { liga_ate: new Date(Date.now() + 7 * 86400000).toISOString() } : /^📞 Não autorizou a ligação/.test(m.conteudo || '') ? { liga_ate: null } : {}), ult_em: m.criado_em, ult_autor: m.autor_tipo, ult_trecho: String(m.conteudo || '').replace(/\s+/g, ' ').slice(0, 90) } : c)));
       })
       .subscribe();
     return () => supabase.removeChannel(ch);
@@ -408,7 +408,15 @@ export default function Atendimento() {
       if (!(data || []).length) setErroUlt('');
       let lista = (data || []).filter((c) => filtro !== 'pendentes' || c.tipo !== 'documentos_leiloeiro' || c.precisa_dono);
       if (lista.length) {
-        const { data: ult, error: eUlt } = await supabase.rpc('chamados_ultima_mensagem', { p_ids: lista.map((c) => c.id) });
+        const idsWa = lista.filter((c) => c.canal === 'whatsapp').map((c) => c.id);
+        const [{ data: ult, error: eUlt }, { data: lib, error: eLib }] = await Promise.all([
+          supabase.rpc('chamados_ultima_mensagem', { p_ids: lista.map((c) => c.id) }),
+          idsWa.length ? supabase.rpc('wa_ligacao_liberadas', { p_ids: idsWa }) : { data: [], error: null },
+        ]);
+        // Quem já autorizou ligação (15/12). Ilegível: a fila segue sem a etiqueta, e o motivo fica no console.
+        if (eLib) console.warn('[atendimento] autorizações de ligação:', eLib.message);
+        const liberados = new Map((lib || []).map((l) => [l.chamado_id, l.liberada_ate]));
+        lista = lista.map((c) => ({ ...c, liga_ate: liberados.get(c.id) || null }));
         setErroUlt(eUlt ? (eUlt.message || 'erro desconhecido') : '');
         if (eUlt) console.warn('[atendimento] última mensagem da fila (ordena pela data do chamado):', eUlt.message);
         else {
@@ -982,6 +990,10 @@ export default function Atendimento() {
                   )}
                   <div style={{ fontSize: 11, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                     {etiqueta && <span title={etiqueta.dica} style={{ fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 8, background: etiqueta.bg, color: etiqueta.cor, whiteSpace: 'nowrap', flexShrink: 0 }}>{etiqueta.txt}</span>}
+                    {c.liga_ate && Date.parse(c.liga_ate) > agoraTick && (
+                      <span title={c.liga_ate.startsWith('9999') ? 'A pessoa autorizou ligações pelo WhatsApp' : `Autorizou ligações até ${new Date(c.liga_ate).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`}
+                        style={{ fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 8, background: '#dcfce7', color: '#15803d', whiteSpace: 'nowrap', flexShrink: 0 }}>📞 Pode ligar</span>
+                    )}
                     {/* Quem está com a conversa (10/12): "assumiu" = humano conduz; "IA conduz" = designado, a IA segue até ele assumir. */}
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: c.atendente_id ? '#475569' : '#b45309' }}>{canal} · {quem}</span>
                   </div>

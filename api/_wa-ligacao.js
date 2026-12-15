@@ -5,6 +5,8 @@
  */
 const GRAPH = 'https://graph.facebook.com/v21.0';
 const TOQUE_MAX_MS = 2 * 60000;
+export const TEXTO_PEDIDO = 'Podemos te ligar por aqui, pelo WhatsApp? A ligação é gravada e transcrita para registro do atendimento. Toque abaixo para autorizar.';
+export const LIBERADA_SEMPRE = '9999-12-31T00:00:00Z';
 
 /** Chamada à Graph. Nunca lança: { ok } ou { erro, code }. `incerto` = não sei se a Meta executou. */
 export async function graphLigacao(metodo, caminho, corpo, { token = process.env.WA_TOKEN, phoneId = process.env.WA_PHONE_NUMBER_ID, fetchImpl = fetch } = {}) {
@@ -35,6 +37,71 @@ export function lerPermissao(j) {
     pode_ligar: st !== 'no_permission' && pode('start_call') !== false, pode_pedir: pode('send_call_permission_request') !== false };
 }
 
+/** Até quando está liberado ligar, para a etiqueta da fila (null = não está). Função pura. */
+export function liberadaAte(p) {
+  if (!p || p.status === 'no_permission') return null;
+  return p.status === 'permanent' ? LIBERADA_SEMPRE : p.expira_em;
+}
+
+const plano = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const RE_PEDE_LIGACAO = new RegExp([
+  '\\bme (liga|ligue|ligar|ligam|liguem|telefona|telefone)\\b', '\\b(liga|ligue|liguem) (pra|para) mim\\b',
+  '\\b(pode|podem|poderia|poderiam|consegue|conseguem) (me |nos )?(ligar|telefonar)\\b',
+  '\\b(quero|queria|prefiro|aceito|aguardo|espero|gostaria de|pode ser) (receber )?(a |uma |sua |essa |por |de )*ligac(ao|oes)\\b',
+  '\\b(falar|conversar|resolver|explicar|atender|atendimento)\\b[^.!?\\n]{0,25}\\bpor (telefone|ligacao|chamada)\\b',
+].join('|'));
+const RE_NAO_LIGAR = /\b(nao|nem|sem|evite|pare|parem)\b[^.!?\n]{0,30}\b(lig(a|ar|ue|uem|am|acao|acoes|ando)|telefon\w*)\b/;
+const RE_OFERECEMOS = /\b(posso|podemos|quer que|prefere que)\b[^.!\n]{0,40}\b(lig(ar|ue|uemos)|ligacao)\b|\bte (ligo|ligamos)\b/;
+const RE_ACEITA = /^(sim|pode|podem|claro|quero|aceito|ok(ay)?|certo|beleza|blz|perfeito|com certeza|por favor)\b/;
+
+/** A pessoa pediu ligação, ou aceitou a que a gente ofereceu na mensagem anterior? Função pura. */
+export function pediuLigacao(textos, nossaUltima = '') {
+  const ts = [].concat(textos || []).map(plano).filter(Boolean);
+  if (ts.some((t) => RE_NAO_LIGAR.test(t))) return false;
+  if (ts.some((t) => RE_PEDE_LIGACAO.test(t))) return true;
+  // "Sim" só vale como aceite se for resposta curta a uma oferta de ligação.
+  return RE_OFERECEMOS.test(plano(nossaUltima)) && ts.some((t) => t.length <= 60 && !t.includes('?') && RE_ACEITA.test(t.trim()));
+}
+
+/** Manda o pedido de autorização da Meta. { wamid } ou { erro }. */
+export async function enviarPedidoLigacao(telefone, graph = graphLigacao) {
+  const r = await graph('POST', 'messages', { messaging_product: 'whatsapp', recipient_type: 'individual', to: telefone, type: 'interactive',
+    interactive: { type: 'call_permission_request', action: { name: 'call_permission_request' }, body: { text: TEXTO_PEDIDO } } });
+  const wamid = r.ok?.messages?.[0]?.id;
+  return wamid ? { wamid } : { erro: r.erro || 'A Meta não confirmou o envio do pedido.' };
+}
+
+/**
+ * PEDIDO AUTOMÁTICO (15/12, dono): a pessoa pediu/aceitou ligação → o pedido de autorização sai na hora, dentro da janela
+ * gratuita, sem esperar alguém abrir o Atendimento. Não assume o chamado nem pausa a IA. Quem decide se pode pedir é a Meta
+ * (1 por dia, 2 em 7 dias). Devolve 'pedido' | 'ja_pedido' | 'liberada' | null (não se aplica).
+ */
+export async function pedirLigacaoAutomatico(sb, conv, graph = graphLigacao, agora = Date.now()) {
+  if (!conv?.chamado_id || conv.canal !== 'oficial' || conv.optout_em || !telefoneLigavel(conv.telefone)) return null;
+  if (!(agora - Date.parse(conv.ultima_msg_deles_em || '') < 24 * 3600000)) return null;
+  const c = await graph('GET', `call_permissions?user_wa_id=${conv.telefone}`);
+  const p = c.ok ? lerPermissao(c.ok) : null;
+  if (!p) throw new Error(`autorização ilegível na Meta: ${c.erro || 'sem status'}`);
+  if (p.status !== 'no_permission') return 'liberada';
+  if (!p.pode_pedir) return 'ja_pedido';
+  const r = await enviarPedidoLigacao(conv.telefone, graph);
+  if (r.erro) throw new Error(r.erro);
+  await registrarNaConversa(sb, { chamadoId: conv.chamado_id, telefone: conv.telefone, wamid: r.wamid, texto: `📞 Pedido de autorização para ligar: “${TEXTO_PEDIDO}”`, automatico: true })
+    .catch((e) => console.error('[wa-ligacao] pedido automático enviado, registro falhou:', e?.message || e));
+  return 'pedido';
+}
+
+/** O que a IA precisa saber depois do pedido automático. Função pura. */
+export function textoPedidoParaIa(estado) {
+  if (!estado) return '';
+  const caso = {
+    pedido: 'O sistema ACABOU de mandar, nesta conversa, o pedido de autorização para ligar pelo WhatsApp. Diga em uma frase que o pedido está logo acima e que é só tocar nele e permitir.',
+    ja_pedido: 'O pedido de autorização para ligar JÁ foi mandado nesta conversa e ela ainda não tocou nele. Diga em uma frase que é só procurar o pedido acima e permitir.',
+    liberada: 'Ela JÁ autorizou a ligação e a equipe foi avisada. Diga em uma frase que o pedido de ligação está registrado.',
+  }[estado];
+  return `\n\n## LIGAÇÃO (siga; vale sobre QUANDO PEDIR UMA PESSOA): a pessoa pediu ou aceitou uma ligação. ${caso} NÃO prometa horário, prazo nem quem vai ligar, e não use [[ESCALAR]] por causa disso. Depois siga ajudando no assunto dela por aqui.`;
+}
+
 /** value do webhook `calls` → eventos prontos para a RPC wa_ligacao_evento. Função pura. */
 export function eventosDeLigacao(v = {}) {
   const out = [];
@@ -62,10 +129,10 @@ export function textoLigacao({ status, duracao_s: d }) {
 }
 
 /** Grava no histórico do chamado e da conversa (a IA também precisa saber que houve ligação). */
-export async function registrarNaConversa(sb, { chamadoId, telefone, wamid, texto, autorId, autorNome }) {
-  const [m] = (await sb('POST', 'chamados_mensagens?select=id', { chamado_id: chamadoId, autor_id: autorId, autor_nome: autorNome || 'Equipe', autor_tipo: 'atendente', conteudo: texto, canal: 'whatsapp' }, 'return=representation')) || [];
+export async function registrarNaConversa(sb, { chamadoId, telefone, wamid, texto, autorId, autorNome, automatico = false }) {
+  const [m] = (await sb('POST', 'chamados_mensagens?select=id', { chamado_id: chamadoId, ...(automatico ? { autor_nome: 'Assistente BidPro', autor_tipo: 'ia' } : { autor_id: autorId, autor_nome: autorNome || 'Equipe', autor_tipo: 'atendente' }), conteudo: texto, canal: 'whatsapp' }, 'return=representation')) || [];
   if (!m?.id) throw new Error('mensagem do chamado não gravada');
-  await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone, canal: 'oficial', direcao: 'enviada', autor: 'equipe', texto, ocorrido_em: new Date().toISOString(), chamado_msg_id: m.id }, 'resolution=ignore-duplicates,return=minimal');
+  await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone, canal: 'oficial', direcao: 'enviada', ...(automatico ? { autor: 'ia', tipo: 'pedido_ligacao' } : { autor: 'equipe' }), texto, ocorrido_em: new Date().toISOString(), chamado_msg_id: m.id }, 'resolution=ignore-duplicates,return=minimal');
 }
 
 /** Aplica um evento. Lança se o banco falhar (o webhook devolve 500 e a Meta reentrega). */

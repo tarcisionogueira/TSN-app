@@ -1,6 +1,6 @@
 // Ligação ativa pelo WhatsApp (api/_wa-ligacao.js + leitura no webhook).
 import assert from 'node:assert/strict';
-import { eventosDeLigacao, lerPermissao, telefoneLigavel, textoLigacao, ligacaoEsquecida, aplicarEvento, encerrarEsquecidas } from '../../api/_wa-ligacao.js';
+import { eventosDeLigacao, lerPermissao, telefoneLigavel, textoLigacao, ligacaoEsquecida, aplicarEvento, encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, liberadaAte } from '../../api/_wa-ligacao.js';
 import { lerEntregaWa } from '../../api/whatsapp-webhook.js';
 
 const ID = '00000000-0000-4000-8000-000000000001';
@@ -42,4 +42,25 @@ const w = console.warn; console.warn = () => {};
 const sbF = async (m, p) => (m === 'GET' ? [{ id: ID, call_id: 'w3', criado_em: '2020-01-01T00:00:00Z', max_segundos: 60 }] : assert.fail('fechou sem saber: ' + p));
 assert.equal(await encerrarEsquecidas(sbF, async () => ({ erro: 'rede', incerto: true })), 0);
 console.warn = w;
+
+// Pedido automático (15/12): pediu ou aceitou ligação.
+for (const t of ['Pode me ligar?', 'me liga por favor', 'Prefiro ligação', 'Quero uma ligação', 'vocês podem ligar amanhã?', 'Melhor falar por telefone', 'liga pra mim']) assert.equal(pediuLigacao([t]), true, t);
+for (const t of ['Não me ligue', 'não precisa ligar', 'Quero e pra logo esse mês', 'Sim', 'me manda o link', 'quero a casa ligada à rua', 'Não quero ligação', 'prefiro sem ligação', 'me interessa esse']) assert.equal(pediuLigacao([t]), false, t);
+assert.equal(pediuLigacao(['Pode sim'], 'Posso te ligar agora?'), true);
+assert.equal(pediuLigacao(['Não'], 'Posso te ligar agora?'), false);
+assert.equal(pediuLigacao(['Sim'], 'Você já arrematou antes?'), false);
+const conv = { telefone: '5511999990000', canal: 'oficial', chamado_id: ID, ultima_msg_deles_em: ha(60) };
+const meta = (status, pode) => { const env = []; return { env, g: async (m, p, b) => { if (m === 'GET') return { ok: { permission: { status }, actions: [{ action_name: 'send_call_permission_request', can_perform_action: pode }] } }; env.push(b); return { ok: { messages: [{ id: 'wamid.p' }] } }; } }; };
+const gravou = []; const sbG = async (m, p, b) => { gravou.push([p.split('?')[0], b]); return [{ id: 1 }]; };
+let k = meta('no_permission', true);
+assert.equal(await pedirLigacaoAutomatico(sbG, conv, k.g, agora), 'pedido'); assert.equal(k.env.length, 1);
+assert.equal(gravou[0][1].autor_tipo, 'ia', 'não conta como resposta da equipe'); assert.equal(gravou[1][1].tipo, 'pedido_ligacao');
+k = meta('no_permission', false); assert.equal(await pedirLigacaoAutomatico(sbG, conv, k.g, agora), 'ja_pedido'); assert.equal(k.env.length, 0);
+k = meta('temporary', false); assert.equal(await pedirLigacaoAutomatico(sbG, conv, k.g, agora), 'liberada'); assert.equal(k.env.length, 0);
+const proibida = async () => assert.fail('não deveria falar com a Meta');
+for (const x of [{ optout_em: ha(9) }, { canal: 'evolution' }, { chamado_id: null }, { ultima_msg_deles_em: ha(90000) }, { ultima_msg_deles_em: null }]) assert.equal(await pedirLigacaoAutomatico(sbG, { ...conv, ...x }, proibida, agora), null);
+await assert.rejects(pedirLigacaoAutomatico(sbG, conv, async () => ({ erro: 'rede' }), agora), /ilegível/);
+assert.equal(textoPedidoParaIa(null), ''); assert.match(textoPedidoParaIa('pedido'), /NÃO prometa horário/);
+assert.equal(liberadaAte({ status: 'no_permission' }), null); assert.match(liberadaAte({ status: 'permanent', expira_em: null }), /^9999/);
+assert.equal(perm.conversas[0].ligacao_liberada_ate, new Date((1767168000 + 7 * 86400) * 1000).toISOString());
 console.log('ok — ligação ativa: eventos, autorização, só Brasil, esquecida, recebida recusada');

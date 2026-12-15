@@ -35,7 +35,7 @@ export const config = { runtime: 'edge' };
 
 import { registrarAlerta } from './_alertas.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
-import { eventosDeLigacao, aplicarEvento } from './_wa-ligacao.js';
+import { eventosDeLigacao, aplicarEvento, LIBERADA_SEMPRE } from './_wa-ligacao.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -131,7 +131,9 @@ export function lerEntregaWa(corpo) {
         // e não mexe na janela de 24 h (a pessoa tocou num botão, não escreveu).
         const perm = m.interactive?.call_permission_reply;
         if (perm && tel && m.id) {
-          if (!conversas.has(tel)) conversas.set(tel, { telefone: tel });
+          // Até quando vale: a etiqueta "liberado" da fila (15/12). Sem a data da Meta, 7 dias da resposta.
+          const fim = Number(perm.expiration_timestamp) * 1000 || (Date.parse(carimboWa(m.timestamp) || '') || Date.now()) + 7 * 86400000;
+          conversas.set(tel, { ...(conversas.get(tel) || { telefone: tel }), ligacao_liberada_ate: perm.response !== 'accept' ? null : perm.is_permanent ? LIBERADA_SEMPRE : new Date(fim).toISOString() });
           mensagens.push({ wamid: String(m.id), telefone: tel, direcao: 'recebida', autor: 'pessoa', tipo: 'interactive', ocorrido_em: carimboWa(m.timestamp), resposta_status: 'ignorada', resposta_erro: 'resposta ao pedido de ligação',
             texto: perm.response === 'accept' ? `📞 Autorizou a ligação pelo WhatsApp${perm.is_permanent ? '' : ' (por 7 dias)'}` : '📞 Não autorizou a ligação pelo WhatsApp' });
           continue;
@@ -234,12 +236,14 @@ async function avisarAtendentes(mensagens) {
     const iaResponde = (botLigado || teste.has(c.telefone))
       && !(c.ia_pausada_ate && Date.parse(c.ia_pausada_ate) > Date.now())
       && !(ch && ['em_atendimento', 'aguardando_atendente'].includes(ch.status));
-    if (iaResponde) continue;
+    // Autorizou a ligação: a vez é da equipe, mesmo com a IA conduzindo.
+    const autorizou = mensagens.some((m) => m.telefone === c.telefone && /^📞 Autorizou/.test(m.texto || ''));
+    if (iaResponde && !autorizou) continue;
     let destino = ch?.atendente_id;
     if (!destino) { padrao = padrao === undefined ? await atendentePadraoWa() : padrao; destino = padrao?.id; }
     const ultima = mensagens.filter((m) => m.telefone === c.telefone && m.direcao === 'recebida').pop();
     const r = await avisarNoCelular([destino], {
-      title: `💬 WhatsApp · ${c.nome || 'novo contato'}`,
+      title: autorizou ? `📞 Pode ligar para ${c.nome || 'o contato'}` : `💬 WhatsApp · ${c.nome || 'novo contato'}`,
       body: ultima?.texto || 'Nova mensagem',
       url: '/atendimento/#/atendimento',
       tag: `wa-${c.chamado_id || c.telefone}`,
