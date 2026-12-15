@@ -109,7 +109,7 @@ async function enviarLoteDaVez() {
       { status: 'falhou', motivo: 'INCERTO: reivindicado há mais de 10 min sem desfecho gravado (função interrompida?) — pode ter saído; não reenviado' }, 'return=representation');
     if (incertos?.length) console.error('[wa-lotes] itens em estado incerto (não reenviados):', lote.id, incertos.map((x) => x.id).join(','));
 
-    const itens = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=is.null&order=id.asc&limit=${sala === 'ao_vivo' ? 40 : LOTE_POR_MINUTO}&select=id,telefone,nome`)) || [];
+    const itens = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=is.null&order=id.asc&limit=${sala === 'ao_vivo' ? 90 : LOTE_POR_MINUTO}&select=id,telefone,nome`)) || [];
     if (!itens.length) {
       // Item reivindicado por outra rodada ainda em curso: o lote não acabou.
       const emCurso = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=not.is.null&select=id&limit=1`)) || [];
@@ -126,10 +126,14 @@ async function enviarLoteDaVez() {
     const info = paraTela(t);
     let enviados = 0, falhas = 0, pausou = null, semTempo = 0, jaReivindicados = 0;
     const t0 = Date.now();
-    for (const [i, it] of itens.entries()) {
+    // 15/12: no evento ao vivo, 3 envios em paralelo sobre a MESMA fila (838 pessoas não cabiam na hora). A reivindicação
+    // por item continua sendo o que impede repetir; `pausou` para todos.
+    const fila = itens.entries();
+    const trabalhar = async () => { for (const [i, it] of fila) {
+      if (pausou) break;
       // 13/12: orçamento de tempo — o cron roda a cada minuto com maxDuration 60 s; parar em ~40 s deixa folga
       // para terminar o item em curso (Meta até 15 s) sem a Vercel matar a função no meio. O resto segue pendente.
-      if (Date.now() - t0 > ORCAMENTO_LOTE_MS) { semTempo = itens.length - i; break; }
+      if (Date.now() - t0 > ORCAMENTO_LOTE_MS) { semTempo = semTempo || itens.length - i; break; }
       // 13/12: REIVINDICA antes de enviar (carimba reivindicado_em só se ainda estiver livre): duas rodadas
       // sobrepostas não mandam o mesmo modelo pago. Só quem mudou a linha segue.
       const meu = await sb('PATCH', `wa_lote_itens?id=eq.${it.id}&status=eq.pendente&reivindicado_em=is.null&select=id`,
@@ -178,7 +182,10 @@ async function enviarLoteDaVez() {
         wamid, telefone: it.telefone, canal: 'oficial', direcao: 'enviada', autor: 'equipe', tipo: 'template', texto, ocorrido_em: agora,
       }, 'resolution=ignore-duplicates,return=minimal')
         .catch((e) => console.error('[wa-lotes] mensagem não espelhada no painel', it.id, e?.message || e));
-    }
+    } };
+    const fim = await Promise.allSettled(Array.from({ length: sala === 'ao_vivo' ? 3 : 1 }, trabalhar));
+    const erro = fim.find((f) => f.status === 'rejected');
+    if (erro && !pausou) throw erro.reason;
     if (pausou) {
       await sb('PATCH', `wa_lotes?id=eq.${lote.id}`, { status: 'pausado', motivo_pausa: pausou }, 'return=minimal');
       await avisarNoCelular([lote.criado_por], { title: 'Lote do WhatsApp pausado pela Meta', body: `Lote #${lote.id}: ${pausou}. Os que faltam ficaram na fila.`, url: '/atendimento/' });

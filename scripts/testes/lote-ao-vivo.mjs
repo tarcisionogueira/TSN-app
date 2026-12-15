@@ -16,3 +16,7 @@ assert.equal(loteDaSala(v, cfg, Date.parse('2026-12-16T12:00:00Z')), 'vencido');
 assert.equal(loteDaSala(['Ana', 'outro'], cfg, Date.parse('2026-12-15T23:20:00Z')), null);
 assert.equal(loteDaSala(v, null), null);
 console.log('lote-ao-vivo: ok');
+// Três trabalhadores sobre a mesma fila: cada item uma vez só, mesmo com um deles parando no meio.
+const vistos = []; const fila = Array.from({ length: 30 }, (_, i) => i).entries();
+await Promise.all([1, 2, 3].map(async (k) => { for (const [, it] of fila) { vistos.push(it); await new Promise((r) => setTimeout(r, 1)); if (k === 1) break; } }));
+assert.deepEqual([...vistos].sort((a, b) => a - b), Array.from({ length: 30 }, (_, i) => i));

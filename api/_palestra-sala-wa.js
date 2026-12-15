@@ -46,6 +46,9 @@ export async function lerSala(sb) {
 /** A pessoa disse que já está lá, agradeceu ou recusou: mandar o link de novo seria não ter lido. */
 export const RE_SEM_LINK = /\bj[áa]\s+(?:entrei|estou|t[ôo]|vi|assist)|assistindo|\bobrigad|\bagora\s+n[ãa]o\b|^\s*n[ãa]o\s*[.!]*\s*$|\bn[ãa]o\s+(?:posso|vou|consigo\s+hoje|quero|tenho\s+interesse)/i;
 
+/** Resposta automática de empresa ("agradecemos sua mensagem, retornaremos"): não é a pessoa falando. */
+export const RE_AUTOMATICA = /agradece(?:mos)?\s+(?:o\s+|a\s+)?(?:seu|sua)\s+(?:contato|mensagem)|n[ãa]o\s+estamos\s+dispon|(?:responder|retornar)emos|mensagem\s+autom[áa]tica|hor[áa]rio\s+de\s+(?:atendimento|funcionamento)/i;
+
 /** Manda a quem está na janela e ainda não recebeu. Devolve { enviados: [telefones], falhas }. */
 export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => false, agoraMs = Date.now(), limite = 60 }) {
   const out = { enviados: [], falhas: 0 };
@@ -60,9 +63,16 @@ export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => 
   for (const m of await sb('GET', `wa_mensagens?direcao=eq.enviada&texto=like.${encodeURIComponent(`*${codigo}*`)}&criado_em=gt.${encodeURIComponent(desde)}&select=telefone,criado_em&limit=1000`) || []) {
     const t = Date.parse(m.criado_em); if (!(ultimoLink.get(m.telefone) >= t)) ultimoLink.set(m.telefone, t);
   }
+  // A última fala de cada um vem do BANCO, não da fila do chamador: outra rodada pode já ter pego a mensagem (15/12, "Agora não"
+  // respondido por uma rodada e link mandado pela outra).
+  const ultimaFala = new Map();
+  for (const m of await sb('GET', `wa_mensagens?direcao=eq.recebida&telefone=in.(${convs.map((c) => c.telefone).join(',')})&criado_em=gt.${encodeURIComponent(new Date(agoraMs - 60 * MIN).toISOString())}&select=telefone,texto&order=criado_em.desc&limit=500`) || []) {
+    if (!ultimaFala.has(m.telefone)) ultimaFala.set(m.telefone, String(m.texto || ''));
+  }
   const marcar = (tel, valor, filtro = '') => sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}${filtro}&select=telefone`, { palestra_lembrete_wa: valor, palestra_lembrete_wa_em: new Date(agoraMs).toISOString() }, 'return=representation');
   for (const c of convs) {
-    if (pular(c.telefone)) continue;
+    const fala = ultimaFala.get(c.telefone) || '';
+    if (pular(c.telefone) || RE_SEM_LINK.test(fala) || RE_AUTOMATICA.test(fala)) continue;
     if (ultimoLink.has(c.telefone) && !(Date.parse(c.ultima_msg_deles_em) > ultimoLink.get(c.telefone))) continue;
     const meu = await marcar(c.telefone, s.marca, `&${livre}`);
     if (!meu?.length) continue;

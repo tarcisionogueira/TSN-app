@@ -9,9 +9,10 @@ for (const [h, re] of [['19:55', /começa às 20h/], ['20:05', /acabou de começ
   const t = textoSala({ nome: 'Ana Souza' }, s, em(h)); assert.match(t, re); assert.match(t, /cutt\.ly\/abc123/); console.log(`[${h}] ${t}\n`);
 }
 assert.match(textoSala({}, s, em('20:20')), /^Olá! A palestra/);
-const base = [{ telefone: '1', nome: 'Ana' }, { telefone: '2', nome: 'Bia' }, { telefone: '3', nome: 'Leo' }, { telefone: '4', nome: 'Rui' }, { telefone: '5', nome: 'Eva', ultima_msg_deles_em: '2026-12-15T23:20:00Z' }];
+const base = [{ telefone: '1', nome: 'Ana' }, { telefone: '2', nome: 'Bia' }, { telefone: '3', nome: 'Leo' }, { telefone: '4', nome: 'Rui' }, { telefone: '5', nome: 'Eva', ultima_msg_deles_em: '2026-12-15T23:20:00Z' }, { telefone: '6', nome: 'Gil' }, { telefone: '7', nome: 'Loja' }];
 const marca = {}; const foi = [];
 const sb = async (m, p, b) => {
+  if (p.startsWith('wa_mensagens?direcao=eq.recebida')) return [{ telefone: '6', texto: 'Agora não' }, { telefone: '7', texto: 'Agradecemos sua mensagem. Não estamos disponíveis no momento' }];
   if (p.startsWith('wa_mensagens')) return [{ telefone: '2', criado_em: '2026-12-15T22:34:00Z' }, { telefone: '5', criado_em: '2026-12-15T22:34:00Z' }];
   if (m === 'GET') return base.filter((c) => marca[c.telefone] !== s.marca);
   const t = p.match(/telefone=eq\.(\d)/)[1]; if (p.includes('or=(') && marca[t] === s.marca) return []; marca[t] = b.palestra_lembrete_wa; return [{ telefone: t }];
