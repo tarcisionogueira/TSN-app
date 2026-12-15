@@ -42289,3 +42289,45 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
     - falta de apresentação do apresentador no início: dita pelo único comprador;
     - público de moradia, não de investimento.
     A equipe só respondeu cumprimentos, com 1 resposta de conteúdo em 23 mensagens.
+
+## 14/12 (sessão lateral da Inspeção geral): Atendimento, arena e fatias 0–3
+
+**Pedidos do dono no dia (todos no ar e conferidos no Chrome, exceto onde dito):**
+- Fila por mensagem mais recente, com trecho e horário (RPC `chamados_ultima_mensagem`, commit 0c2462e2), e contador
+  "N pessoas esperando" no topo (e69daa94).
+- Finalizados os chamados da Assel Tech e do orlandopereira190. Felipe Azevedo inscrito na palestra pela
+  `inscricao_fila` (id 4 → conta criada, e-mail de ativação). Nada foi enviado a ele pelo WhatsApp.
+- Arena do Atendimento (30 especialistas, 3 juízes), entregue em fatias:
+  - **Fatia 0 (38288df2):** rascunho por conversa (`src/utils/rascunhos.js`, teste em
+    `scripts/testes/rascunhos-atendimento.mjs`); Enter no celular só quebra linha; campo de 16 px que cresce.
+  - **Fatia 1 (2fe7a47b):**
+    - abas Esperando · Abertas · Finalizadas, com filtros recolhidos e "Mostrando X de Y";
+    - nunca mostra 0 falso: se a RPC falhar, aparece "?";
+    - "(N)" no título da aba do navegador;
+    - Convite/Garantia saíram de cima da fila;
+    - sem o "← Voltar" flutuante no /atendimento (`TEM_VOLTAR_PROPRIO` em App.jsx).
+  - **Conversa não rolava no celular (bc14b757):** o embrulho do miolo não era flex no celular, então a caixa de
+    mensagens crescia e a tela fixa cortava o resto. **Conferido só no computador** → pendência #684 (dono).
+  - **Fatia 2 (06eea702 + 9c25e6b3):**
+    - a faixa da conversa de WhatsApp diz quem conduz e o estado da janela de 24 h (`wa_situacao_do_chamado`, em jsonb);
+    - regra real da IA: a resposta da equipe a cala por 12 h, MAS, se a pessoa escreve e ninguém responde em 30 min, a
+      IA retoma;
+    - a promessa "a IA retoma às HH:MM" segue a MARCA do responder (`aguardando humano` × `humano respondeu`). No
+      Felipe, a dedução pela última mensagem prometia uma retomada que não ia acontecer (forma nº 10);
+    - com a janela fechada, a tela não grava a mensagem e abre os Modelos;
+    - `api/atendimento-whatsapp.js` responde 409 `fora_janela` sem tentar o envio;
+    - `wa_estado_do_chamado` (primeira versão) foi apagada pelo dono (migração 20261214f).
+  - **Fatia 3 (e68e769e):**
+    - `atendente_ve_chamado()` repete no servidor a política de SELECT de `chamados`. ⚠️ Mudou a política? Mude a
+      função junto;
+    - a função passou a valer em `dossie_do_chamado`, `wa_perfil_do_chamado`, `wa_perfil_historico_do_chamado` e
+      `wa_situacao_do_chamado`. Antes, um consultor abria o dossiê de cliente do Club pelo id;
+    - `/api/wa-midia-destino`:
+      - admin e analista: tudo;
+      - consultor: só a lista do escopo dele, sem buscar conta nem guardar;
+      - advogado: fora.
+    - Conferido simulando o Romualdo (consultor, 60aaf3fc).
+  - **Segmento 'top2' (0fc6725d):** 1 chamado de 28/11 tinha o nome do plano no segmento, e só o admin o via. Foi
+    corrigido para 'investidor' e criada a restrição `chamados_segmento_valido`.
+- **Abertas:** #685 (fatia 4: reconexão e push) e #686 (fatia 5: "Enviar e próximo", inscrever na conversa, kit de
+  objeções, ch= nos links e as divergências da arena sem decisão).
