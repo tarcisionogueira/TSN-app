@@ -25,7 +25,10 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const saida = { alvo };
 let d;
 try {
-  d = await new Builder().withCapabilities(CAPS[alvo]()).build();
+  const b = new Builder().withCapabilities(CAPS[alvo]());
+  // safaridriver já aberto pelo workflow: o simulador demora mais do que o Selenium espera para subir o dele.
+  if (['safari', 'iphone'].includes(alvo)) b.usingServer('http://localhost:4444');
+  d = await b.build();
   const c = await d.getCapabilities();
   saida.navegador = `${c.get('browserName')} ${c.get('browserVersion')} ${c.get('platformName')} ${c.get('safari:platformVersion') || ''}`.trim();
   await d.manage().setTimeouts({ script: 30000 });
