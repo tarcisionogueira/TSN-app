@@ -15,6 +15,7 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 - #701 (dono, 16/12): dados para a procuração de Porto Alegre. O dono já pediu; ao chegar, enviar ao escritório pelo e-mail BidPro.
 - #700 (Claude, 18/12): guia da diferença do TRT5. Ver se o escritório mandou; da juntada do cálculo correm 5 dias. Cliente sempre em cópia.
 - #695 (dono, 18/12): comprovantes das parcelas 2 a 5 de um arremate; a 6ª vence em 20/12.
+- #707 (Claude, 16/12): WhatsApp sem o nono dígito fura o pedido de saída. #708 (Claude, 18/12): provar que o banco aguenta um lote. **Os dois antes de qualquer lote grande.**
 
 **2. Prioridade máxima já vencida, todas do dono**
 - ~~#624 e #674~~: **Split habilitado no Asaas em 15/12** (dono, com o Token App; conferido no painel). Falta ver a primeira venda real dividir → #705 (Claude, 16/12). A carteira do coprodutor está ativa e apta (`parceiro_split`, não `perfis.asaas_wallet_id`); #631 fechada.
@@ -35,6 +36,31 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
+
+## 15/12 — PRIMEIRA CAMPANHA EM LOTE PELO WHATSAPP OFICIAL (palestra ao vivo, lote nº 1)
+
+Pedido do dono, com a palestra no ar (20h às 21h). Modelo `lanc_ao_vivo_agora` (Meta, marketing), público "Todos os cadastrados com WhatsApp", nome de cada pessoa e link da sala. Criado às 20h16, concluído às 20h39.
+
+**Resultado (fotografia das 20h44; o definitivo está em `wa_lotes`/`wa_lote_itens` id 1 × `wa_mensagens`)**
+- 838 na fila: 835 enviadas e 3 incertas (itens 207 a 209, no momento da queda do banco; não reenviadas).
+- Das 835: 667 entregues (133 lidas), 84 aguardando entrega, 81 recusadas, 3 sem retorno.
+- Recusas: 39 número que não recebe (131026), 27 limite de marketing por pessoa (131049), 15 experimento da Meta (130472).
+- 30 pessoas escreveram. Botões: 9 "Já entrei", 6 "Agora não". Nenhum pedido de saída; qualidade do número sem rebaixamento.
+- Custo estimado: R$ 230 a R$ 260 (R$ 0,35 por mensagem de marketing, tabela da tela; a fatura da Meta é que vale).
+- Não medido: quantos entraram na sala e quantos compraram por causa do lote (o link curto não separa a origem). Cruzar com #634 e #679.
+- À parte, sem custo: link da sala em texto livre a 19 pessoas com a janela de 24 h aberta, texto mudando com o horário.
+
+**O que foi feito no meio da campanha**
+- `api/_palestra-sala-wa.js` + `app_config.wa_sala_palestra`: uma vez por pessoa, para sozinho no fim do evento. Para outra palestra, trocar a configuração inteira, inclusive a `marca`.
+- `api/_wa-lotes.js` (`loteDaSala`): lote com o link da sala sai depois das 20h e é cancelado 15 min antes do fim. Os demais seguem 9h às 20h.
+- `rotuloPeloTexto`: modelo criado direto na Meta com "Oi, {{1}}" agora recebe o nome da pessoa; antes mandaria o mesmo texto a todos.
+
+**⚠️ O banco caiu às 20h26 e o site falhou por uns 3 minutos.** Primeiros timeouts às 20h19. Causa provável: cada evento em `chamados` fazia cada aba do Atendimento e o contador do menu relerem tudo (4.354 consultas em 9 min, de 2 máquinas). Às 20h24 a sessão pôs 3 envios em paralelo, o que somou carga pouco antes da queda. Corrigido com `src/utils/recarregaAgrupada.js`; envio de volta a um por vez. **Nenhum lote grande antes de fechar #707 e #708.**
+
+**Para a próxima**
+- Disparar 10 a 15 min ANTES do início: o lote começou 16 min depois e levou 23 min. Com um envio por vez (cerca de 30 por minuto), 800 pessoas pedem uns 30 min.
+- Link próprio para cada canal, para medir entrada e venda.
+- #707: resposta sem o nono dígito vira segunda conversa e fura o pedido de saída. #709: IA conversa com resposta automática de empresa.
 
 ## 15/12 — TABELA DE COMISSÕES CONFIRMADA PELO DONO (nada mudou no sistema)
 
