@@ -45,7 +45,8 @@ export async function entregarGravacao(id, blob, aoMudar = () => {}) {
   try {
     aoMudar('Enviando a gravação… não feche a página.');
     const { url } = await lerJson(await apiCall('/api/wa-ligacao', { method: 'POST', body: JSON.stringify({ acao: 'gravacao', id, mime: blob.type }) }));
-    const up = await fetch(url, { method: 'PUT', headers: { 'Content-Type': blob.type }, body: blob });
+    // no-store: sem isto a rede do Storage guardava uma cópia que sobrevivia à exclusão (medido em 15/12).
+    const up = await fetch(url, { method: 'PUT', headers: { 'Content-Type': blob.type, 'Cache-Control': 'no-store' }, body: blob });
     if (!up.ok) throw new Error(`envio do áudio HTTP ${up.status}`);
   } finally { window.removeEventListener('beforeunload', antes); }
   // Daqui em diante o áudio já está no servidor: fechar a página não perde nada (o cron conclui).
