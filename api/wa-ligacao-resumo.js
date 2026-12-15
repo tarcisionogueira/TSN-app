@@ -2,7 +2,7 @@
  * /api/wa-ligacao-resumo — transcreve e resume ligações gravadas (15/12). Separada de wa-ligacao.js porque leva minutos.
  * POST { id }        quem ligou, logo depois de o áudio subir
  * GET  (cron)        as que ficaram para trás (acionada pelo whatsapp-responder; não há vaga para outro cron na Vercel)
- * GET  ?acao=medir   (cron) passa uma ligação SINTÉTICA pela mesma transcrição e devolve consumo e tempo
+ * GET  ?acao=medir[&formato=iphone]   (cron) passa uma ligação SINTÉTICA pela mesma transcrição e devolve consumo e tempo
  */
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
@@ -12,7 +12,7 @@ import { processarGravacao, gravacoesDevidas, transcreverLigacao, resumirLigacao
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const AMOSTRA = 'https://www.bidprobrasil.com.br/testes/ligacao-sintetica.webm';
+const AMOSTRA = 'https://www.bidprobrasil.com.br/testes/ligacao-sintetica';
 
 async function sb(method, path, body, prefer) {
   const r = await fetch(`${SB}/rest/v1/${path}`, {
@@ -23,14 +23,16 @@ async function sb(method, path, body, prefer) {
   return r.status === 204 ? null : r.json().catch(() => null);
 }
 
-async function medir() {
-  const a = await fetch(AMOSTRA, { signal: AbortSignal.timeout(20000) });
+// `iphone`: a mesma conversa em mp4/AAC fragmentado, o formato que o iPhone grava.
+async function medir(iphone) {
+  const mime = iphone ? 'audio/mp4' : 'audio/webm';
+  const a = await fetch(`${AMOSTRA}.${iphone ? 'm4a' : 'webm'}`, { signal: AbortSignal.timeout(20000) });
   if (!a.ok) throw new Error(`amostra HTTP ${a.status}`);
   const amostra = Buffer.from(await a.arrayBuffer());
   // O mesmo caminho da ligação de verdade: envia, baixa, apaga e confirma que sumiu.
   // Nome novo a cada vez: repetido, o download poderia vir de cópia em cache de uma medição anterior.
-  const path = caminhoGravacao(`teste-${Date.now()}`, 'audio/webm');
-  const up = await fetch(await enderecoDeEnvio(path), { method: 'PUT', headers: { 'Content-Type': 'audio/webm', 'Cache-Control': 'no-store' }, body: amostra, signal: AbortSignal.timeout(20000) });
+  const path = caminhoGravacao(`teste-${Date.now()}`, mime);
+  const up = await fetch(await enderecoDeEnvio(path), { method: 'PUT', headers: { 'Content-Type': mime, 'Cache-Control': 'no-store' }, body: amostra, signal: AbortSignal.timeout(20000) });
   if (!up.ok) throw new Error(`envio da amostra HTTP ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
   const bytes = await baixarGravacao(path);
   await apagarGravacao(path);
@@ -44,10 +46,10 @@ async function medir() {
   apagado ||= 'NÃO: ainda baixa depois de 120 s';
   const uso = {};
   const t0 = Date.now();
-  const transcricao = await transcreverLigacao(bytes, 'audio/webm', uso);
+  const transcricao = await transcreverLigacao(bytes, mime, uso);
   const t1 = Date.now();
   const resumo = await resumirLigacao(transcricao);
-  return { bytes: bytes.length, igual: bytes.equals(amostra), apagado, uso, ms_transcricao: t1 - t0, ms_resumo: Date.now() - t1, transcricao, resumo };
+  return { mime, bytes: bytes.length, igual: bytes.equals(amostra), apagado, uso, ms_transcricao: t1 - t0, ms_resumo: Date.now() - t1, transcricao, resumo };
 }
 
 export default async function handler(req, res) {
@@ -56,7 +58,7 @@ export default async function handler(req, res) {
   const cron = isCronAuthorized(req);
   try {
     if (cron) {
-      if (req.query?.acao === 'medir') { res.status(200).json(await medir()); return; }
+      if (req.query?.acao === 'medir') { res.status(200).json(await medir(req.query?.formato === 'iphone')); return; }
       const fim = Date.now() + 20000; // cada uma pode levar ~4 min: começa outra só se a anterior foi rápida
       const feitas = [];
       for (const l of await gravacoesDevidas(sb)) {
