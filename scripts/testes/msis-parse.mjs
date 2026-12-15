@@ -18,9 +18,9 @@ const leilaoBsp = fx('msis-bsp-leilao-8432.html');
 const leilaoMk = fx('msis-mklance-leilao-674.html');
 const catDavi = fx('msis-davimattos-catalogo-externo.html');
 
-// Tenants: 20 (eram 21; Gabriel saiu em 17/11 — site desativado), fonte única, base no domínio da triagem.
-assert.equal(Object.keys(TENANTS).length, 20);
-assert.equal(new Set(Object.values(TENANTS).map((t) => t.fonte)).size, 20, 'fonte duplicada');
+// Tenants: 19 (eram 21; Gabriel saiu em 17/11 e Moniz de Aragão em 13/12 — sites desativados), fonte única, base no domínio da triagem.
+assert.equal(Object.keys(TENANTS).length, 19);
+assert.equal(new Set(Object.values(TENANTS).map((t) => t.fonte)).size, 19, 'fonte duplicada');
 assert.ok(Object.values(TENANTS).every((t) => /^https:\/\/www\.[a-z.]+$/.test(t.base) && t.catalogo === '/Principal.asp'));
 
 // Catálogo: 12 cards abertos, seletor até a página 2.

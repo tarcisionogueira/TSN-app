@@ -1023,6 +1023,13 @@ export function hojeDespedir(conv, ultimaNossaEm, agora = Date.now()) {
   if (silencio >= DESPEDIDA_APOS_MS && h >= 8 && h < 21) return true;
   return fechaEm <= DESPEDIDA_FIM_JANELA_MS && silencio >= 3600 * 1000 && h >= 7 && h < 22;
 }
+// 15/12 (dono): 25 pessoas com vaga na palestra ouviram "vou encerrar nosso atendimento" ANTES dela (duas na manhã do
+// dia). Convidada ao grupo e evento por acontecer (ou em andamento, +2 h): a despedida espera. Puro, testável.
+const DURACAO_EVENTO_MS = 2 * 3600 * 1000;
+export function despedidaEsperaEvento(conv, grupo, agora = Date.now()) {
+  const data = Date.parse(grupo?.data || '');
+  return Number.isFinite(data) && agora < data + DURACAO_EVENTO_MS && jaConvidadoPara(conv, grupo);
+}
 export function textoDespedida(nome) {
   const p = String(nome || '').trim().split(/\s+/)[0] || '';
   const n = /^[\p{L}'-]{2,30}$/u.test(p) ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : '';
@@ -1044,13 +1051,22 @@ async function despedirInativos(soTeste, t0) {
     let ch = null;
     if (conv.chamado_id) [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=id,status`)) || [];
     if (ch && ['aguardando_atendente', 'em_atendimento'].includes(ch.status)) continue;
+    const grupo = await grupoVigente(sb).catch((e) => { console.warn('[wa-resp] grupo vigente ilegível na despedida:', e?.message || e); return null; });
+    if (despedidaEsperaEvento(conv, grupo, agora)) {
+      // Sem mensagem e sem marcar despedida: só fecha o chamado parado, como a despedida fecharia.
+      if (ch && ['aberto', 'saudacao'].includes(ch.status)) {
+        await sb('PATCH', `chamados?id=eq.${ch.id}&status=in.(aberto,saudacao)`, { status: 'finalizado', atualizado_em: new Date().toISOString() }, 'return=minimal')
+          .catch((e) => console.warn('[wa-resp] chamado não finalizado na espera do evento:', e?.message || e));
+      }
+      r.despedidas_aguardando_evento = (r.despedidas_aguardando_evento || 0) + 1;
+      continue;
+    }
     // Reivindica (dois disparos não se despedem duas vezes).
     const meu = await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}&or=(despedida_em.is.null,despedida_em.lt.${encodeURIComponent(conv.ultima_msg_deles_em)})&select=telefone`,
       { despedida_em: new Date().toISOString() }, 'return=representation');
     if (!meu?.length) continue;
     try {
       // Pediu a vaga e não mandou e-mail: em vez de se despedir, guarda a vaga pelo telefone e convida ao grupo.
-      const grupo = await grupoVigente(sb).catch(() => null);
       if (grupo?.link && !jaConvidadoPara(conv, grupo)) {
         const hist = ((await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`)) || []).reverse();
         // 13/12 (dono): ninguém sai da conversa sem o grupo do lançamento. Quem pediu a vaga sem e-mail recebe o texto da

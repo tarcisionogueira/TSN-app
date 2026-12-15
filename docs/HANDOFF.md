@@ -6,6 +6,14 @@
 
 
 
+## 15/12 — WHATSAPP: DESPEDIDA ESPERA A PALESTRA, TRAVA DE DÍVIDA CARA, TESTE MSIS
+
+Leitura de 69 conversas (10 a 15/12): resposta da IA em 13 s (mediana), zero falha de envio; 25 pessoas interessadas na palestra receberam "vou encerrar nosso atendimento" antes dela.
+- **Despedida:** `despedidaEsperaEvento()` em `api/whatsapp-responder.js`. Convidada ao grupo vigente não recebe despedida até 2 h depois do início do evento; o chamado parado é finalizado em silêncio.
+- **Dívida cara:** a IA chamou o limite do cartão de "carta na manga" para uma pessoa com renda de R$ 3–4 mil. Regra absoluta 6 no SYSTEM de `api/chat-suporte.js` (vale para site e WhatsApp): não incentiva empréstimo, cartão ou cheque especial para comprar imóvel.
+- **CI "Testes" vermelho desde 14/12:** `testar:msis` esperava 20 tenants; são 19 desde a saída do Moniz de Aragão (be961630).
+- **Em aberto (decisão do dono):** tempo da equipe quando a pessoa pede humano (38 h, 26 h, 4 h, 1 h e 49 min nos 5 casos).
+
 ## 14/12 — GÊMEOS COMPREI × LEILOEIRO, CHAMADO DE DOCUMENTOS FORA DA FILA, ATENDIMENTO (FATIAS 1–3), FUNIL SEMANAL
 
 **Gêmeos (e8ca1881, migração `20261214_gemeos_comprei.sql`):** o mesmo prédio de Feira de Santana aparecia como "PGFN — Comprei" e "Grupo Lance". A página do leiloeiro manda o comprador ao Comprei: é UMA venda, e o leiloeiro credenciado só divulga (o preço dele é a compra imediata; o mínimo do Comprei é a metade).
