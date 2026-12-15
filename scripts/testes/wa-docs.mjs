@@ -85,4 +85,14 @@ assert.equal(lerResposta('quando vence a próxima parcela?', { modo: 'confirmar'
   assert.equal(await guardarDireto(arg), 'ja_tratado'); assert.equal(docs.length, 1);
   zerar(); storageOk = false; await assert.rejects(guardarDireto(arg)); assert.deepEqual([msg.midia_arquivado_em, docs.length, enviados.length], [null, 0, 0]);
 }
+// Guia e boleto não provam pagamento: entram como guia_parcela; só comprovante entra como comprovante_parcela.
+{
+  const { guardarNoDestino } = await import('../../api/_wa-docs.js');
+  let anexo; const J = (b) => new Response(JSON.stringify(b));
+  globalThis.fetch = async (url, o = {}) => { const u = String(url); if (u.includes('/imovel_anexos')) { anexo = JSON.parse(o.body); return J([{ id: 'x' }]); } return u.includes('arquivo.teste') ? new Response('%PDF') : J({ url: 'https://arquivo.teste/x' }); };
+  for (const [lido, tipo] of [['guia_judicial', 'guia_parcela'], ['boleto', 'guia_parcela'], ['comprovante_pagamento', 'comprovante_parcela']]) {
+    await guardarNoDestino({ m: { wamid: 'w', midia: { id: 'md', mime: 'application/pdf' } }, userId: 'u', op: { tipo: 'arremate', imovel_id: 'i', rotulo: 'x' }, leitura: { tipo: lido } });
+    assert.equal(anexo.tipo, tipo, lido);
+  }
+}
 console.log('wa-docs: ok');

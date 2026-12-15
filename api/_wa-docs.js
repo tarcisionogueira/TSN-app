@@ -20,6 +20,7 @@ import { graph } from './_wa-modelo-meta.js';
 import { medirGemini } from './_uso.js';
 import { habilitacaoAberta } from './_aquisicao-wa.js';
 import { avisarNoCelular } from './_push-equipe.js';
+import { registrarAlerta } from './_alertas.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -116,7 +117,7 @@ export function pontuar(leitura, op, textoConversa = '') {
 }
 
 /**
- * A decisão, sem I/O. Devolve { acao: 'recusar'|'guardar'|'confirmar'|'lista'|'ignorar', motivo, opcoes, proposta? }.
+ * A decisão, sem I/O. Devolve { acao: 'recusar'|'guardar'|'equipe'|'confirmar'|'lista'|'ignorar', motivo, opcoes, proposta? }.
  *   - 'ignorar': não é documento (foto do imóvel, figurinha) — não guarda e deixa a IA conversar.
  */
 export function decidirProposta({ leitura, ops, conta, outraPessoaNoTexto = false, textoConversa = '' }) {
@@ -136,6 +137,10 @@ export function decidirProposta({ leitura, ops, conta, outraPessoaNoTexto = fals
     return { acao: ehClaramenteDele(leitura, conta) ? 'guardar' : 'confirmar', motivo: 'documento pessoal', opcoes: [{ tipo: 'pessoal', tipo_doc: tipoPessoal, rotulo: `seus documentos pessoais (${ROTULO_TIPO[tipoPessoal]})` }] };
   }
   const deImovel = (ops || []).filter((o) => o.tipo !== 'pessoal');
+  // Assessorado mandando papel de arrematação que ainda não cadastramos (15/12, dono: pedimos que mande): quem cadastra é a equipe.
+  if (!deImovel.length && !deOutro && ['assessorado', 'assessorado_anual'].includes(conta?.role) && leitura && leitura.tipo !== 'outro_imovel') {
+    return { acao: 'equipe', motivo: 'arremate ainda não cadastrado' };
+  }
   if (!deImovel.length) return { acao: 'recusar', motivo: 'nenhuma operação em andamento nesta conta' };
   const pont = deImovel.map((o) => ({ o, p: pontuar(leitura, o, textoConversa) })).sort((a, b) => b.p - a.p);
   const melhor = pont[0];
@@ -327,7 +332,8 @@ export async function guardarNoDestino({ m, userId, op, leitura, direto = false 
   const path = `whatsapp/${op.imovel_id}/${String(m.wamid).replace(/[^\w-]+/g, '_').slice(-60)}.${ext}`;
   await subir(path, bytes, mime);
   const tipoAnexo = op.tipo === 'cartorio' ? 'comprovante_cartorio'
-    : ['boleto', 'comprovante_pagamento', 'guia_judicial'].includes(leitura?.tipo) ? 'comprovante_parcela'
+    // Guia/boleto NÃO prova pagamento (15/12): como comprovante, o parcelas-documentos-cron marcaria a parcela PAGA.
+    : leitura?.tipo === 'comprovante_pagamento' ? 'comprovante_parcela' : ['boleto', 'guia_judicial'].includes(leitura?.tipo) ? 'guia_parcela'
       : leitura?.tipo === 'itbi' ? 'itbi' : leitura?.tipo === 'escritura' ? 'escritura' : 'outro';
   const [anexo] = await gravar('POST', 'imovel_anexos', {
     imovel_id: op.imovel_id, tipo: tipoAnexo, storage_path: path, arrematado: op.tipo === 'cartorio' ? !!op.arrematado_id : true,
@@ -366,8 +372,17 @@ export async function guardarDireto({ m, userId, decisao, leitura }) {
 }
 
 /** Pergunta (ou recusa) sobre um documento já lido. Grava a proposta. Devolve 'perguntado'|'recusado'|'ignorado'. */
-export async function perguntarSobre({ m, decisao, leitura, marcar }) {
+export async function perguntarSobre({ m, decisao, leitura, marcar, conta }) {
   if (decisao.acao === 'ignorar') return 'ignorado';
+  if (decisao.acao === 'equipe') {
+    await marcar('com a equipe: arremate ainda não cadastrado', { estado: 'com_equipe', leitura, decidido_em: new Date().toISOString() });
+    await registrarAlerta({
+      chave: `wa-doc-sem-arremate:${conta?.id || m.telefone}`, origem: 'whatsapp', nivel: 'agir', titulo: `${conta?.nome || 'Assessorado'} mandou documento de arrematação não cadastrada`,
+      detalhe: `Recebido pelo WhatsApp: ${descreverLeitura(leitura)}. Cadastre o arremate e guarde o arquivo em Atendimento → 📎 Arquivos (fica disponível por 30 dias).`, link: `${BASE}/#/atendimento`,
+    });
+    await enviarWa(m.telefone, `Recebi ${descreverLeitura(leitura)}. Essa arrematação ainda não está cadastrada na sua conta; já avisei a equipe para cadastrar e guardar o documento.`);
+    return 'equipe';
+  }
   if (decisao.acao === 'recusar') {
     await enviarWa(m.telefone, textoRecusa(decisao.motivo));
     await marcar(`recusado: ${decisao.motivo}`, { estado: 'recusado', motivo: decisao.motivo, leitura, decidido_em: new Date().toISOString() });

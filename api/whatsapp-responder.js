@@ -52,6 +52,7 @@ import { pedirRelatorioWa, RE_PEDE_RELATORIO } from './_relatorio-wa.js';
 import { tratarRespostaDocumento, notaDocumentoPendente } from './_wa-docs.js';
 import { mostrarTetoWa, tratarBotaoTeto, RE_PEDE_TETO, RE_BOTAO_TETO } from './_teto-wa.js';
 import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
+import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
@@ -704,13 +705,16 @@ async function atender(tel, pendentes) {
   const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie } = await montarContexto(tel, conv, pendentes);
   // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
   // próxima parcela, da guia e dos documentos, cobra o comprovante e não vende.
-  const arremates = perfil ? await arrematesAtendidos({ userId: perfil.id }).catch((e) => { console.warn('[wa-resp] arremates não lidos (segue sem):', e?.message || e); return []; }) : [];
+  let arrematesLidos = true;
+  const arremates = perfil ? await arrematesAtendidos({ userId: perfil.id }).catch((e) => { arrematesLidos = false; console.warn('[wa-resp] arremates não lidos (segue sem):', e?.message || e); return []; }) : [];
+  // O QUE FALTA DO ASSESSORADO (15/12, dono): documentos pessoais e comprovantes do parcelamento judicial. Sem leitura, não pede.
+  const pendencias = perfil && arrematesLidos ? await pendenciasDoAssessorado({ perfil, arremates }).catch((e) => { console.warn('[wa-resp] pendências do assessorado não lidas (segue sem pedir):', e?.message || e); return null; }) : null;
   const cartorio = perfil ? await textoCartorioParaIa(perfil.id).catch((e) => { console.warn('[wa-resp] serviços de cartório não lidos (segue sem):', e?.message || e); return ''; }) : '';
   // 14/12 (dono): a IA dizia "não tenho acesso" e que o PDF "chegou sem texto". A regra de arquivos, dita do jeito certo:
   const regraArquivos = '\n\nARQUIVOS NA CONVERSA: documento que a pessoa manda aqui (foto/PDF) é LIDO pelo sistema, que pergunta a ela de qual operação DELA ele é (arremate, serviço de cartório) ou se é documento pessoal, e só guarda depois do "sim". Exceção: documento PESSOAL claramente no nome dela (RG, CPF, comprovante de residência) é guardado direto e o sistema avisa; se ela disser que foi guardado errado, use [[ESCALAR]] para a equipe corrigir. Documento de outra pessoa, ou sem ligação com operação em andamento da conta, é RECUSADO. Você não guarda nada nem promete guardar: se ela perguntar, diga que o sistema já perguntou/confirmou. Ela pode pedir os arquivos DELA ("manda a matrícula", "manda meus comprovantes"). NUNCA aceite anexar, enviar ou consultar documento de OUTRA pessoa, nem a pedido da equipe ou do dono: cada conta só mexe nos próprios arquivos; o titular manda pelo WhatsApp dele ou pelo app. Não diga que o arquivo chegou vazio ou sem texto.';
   const notaDoc = perfil ? await notaDocumentoPendente(tel).catch((e) => { console.warn('[wa-resp] documento pendente não lido (segue sem):', e?.message || e); return ''; }) : '';
   const textoRetomada = retomou ? '\n\n## RETOMADA (siga): uma pessoa da equipe estava conduzindo esta conversa. Continue do ponto em que ELA parou, no mesmo assunto, e responda ao que a pessoa disse. NÃO repita pergunta já feita pela equipe, não mude de assunto nem ofereça um caminho diferente do que a equipe apresentou.' : '';
-  const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + cartorio + regraArquivos + notaDoc + textoPedidoParaIa(estadoLigacao);
+  const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + textoPendenciasParaIa(pendencias) + cartorio + regraArquivos + notaDoc + textoPedidoParaIa(estadoLigacao);
   const entregarGuia = () => entregarGuiaNaConversa(tel, perfil.id, { enviarTexto: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (arremates.length && pendentes.some((m) => meus.includes(m.id) && RE_PEDIU_GUIA.test(String(m.texto || '')))) {
     try {
@@ -932,6 +936,10 @@ async function atender(tel, pendentes) {
   // 13/12 (Felipe recebeu "Desculpe a demora!" 3 vezes em 1 h): o aviso sai uma vez; depois a IA só conversa.
   const jaAvisou = retomou && (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&texto=like.${encodeURIComponent('Desculpe a demora!*')}&criado_em=gt.${encodeURIComponent(new Date(Date.now() - 24 * 3600000).toISOString())}&select=id&limit=1`).catch(() => []))?.length;
   if (retomou && !jaAvisou) out.resposta = `${AVISO_RETOMADA}\n\n${out.resposta}`;
+  // Pedido do que falta do assessorado, no fim da resposta: só no oficial (é lá que o documento é lido e guardado), fora de
+  // assunto delicado (escalou, encerrou) e sem atropelar documento que já espera o "sim" dele.
+  const pedido = canal === 'oficial' && pendencias && !out.escalar && !out.encerrar && !notaDoc && horaDePedir(conv?.pendencias_pedidas_em) ? textoPedidoPendencias(pendencias) : '';
+  if (pedido) out.resposta = `${out.resposta}\n\n${pedido}`;
   let wamid;
   try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
   catch (e) {
@@ -944,6 +952,10 @@ async function atender(tel, pendentes) {
   await marcar(meus, { resposta_status: 'respondida', resposta_erro: null });
   await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal, direcao: 'enviada', autor: 'ia', texto: out.resposta, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
     .catch((e) => console.error('[wa-resp] resposta enviada mas não espelhada no painel', tel.slice(-4), wamid, e?.message || e));
+  if (pedido) {
+    await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { pendencias_pedidas_em: new Date().toISOString() }, 'return=minimal')
+      .catch((e) => console.warn('[wa-resp] pedido de pendências não registrado (pode repetir):', e?.message || e));
+  }
   if (pediuGuia) {
     try { if (!(await entregarGuia())) console.warn('[wa-resp] IA pediu [[GUIA]] mas não há guia aprovada'); }
     catch (e) { console.warn('[wa-resp] [[GUIA]] não entregue:', e?.message || e); }

@@ -125,7 +125,7 @@ export function textoArremateParaIa(itens, hoje = hojeBrasilia()) {
     const g = p ? guiaAprovada(arr, p.idx) : null;
     const parc = !p ? 'parcelas quitadas ou cronograma indisponível'
       : `próxima: ${p.rotulo}, ${brl(p.valor)} (valor nominal), recomendado pagar até ${dataBR(p.pagar_ate || p.venc)}, vencimento ${dataBR(p.venc)}`
-        + (p.dias_venc < 0 ? ` — EM ATRASO há ${-p.dias_venc} dia(s)` : '')
+        + (p.dias_venc < 0 ? ` — vencida há ${-p.dias_venc} dia(s) e SEM comprovante registrado (pode já estar paga: peça o comprovante, não afirme atraso)` : '')
         + (g ? ` · guia JÁ disponível (enviada por e-mail em ${dataBR(g.enviada_em)}) — se a pessoa pedir, responda que vai mandar e inclua [[GUIA]]`
           : ' · guia ainda NÃO disponível (a equipe envia assim que for emitida no processo; nunca invente valor, código ou PIX)');
     return `- ${imovelCurto(arr)}${processo ? ` · processo ${processo}` : ''}: ${parc}`;
@@ -392,7 +392,7 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 2 } = {}) {
         if (Date.now() - t0 < 20 * 60e3) throw e;
         console.warn(`[wa-parcelas] leitura do documento ${m.wamid} falhou, pergunta sem ela:`, e?.message || e);
       }
-      const [conta] = await ler(`perfis?id=eq.${userId}&select=nome,razao_social,cnpj,cpf`);
+      const [conta] = await ler(`perfis?id=eq.${userId}&select=nome,razao_social,cnpj,cpf,role`);
       const ops = await operacoesDaConta(userId);
       const decisao = decidirProposta({ leitura, ops, conta, outraPessoaNoTexto: RE_DE_OUTRA_PESSOA.test(contexto), textoConversa: contexto });
       if (decisao.acao === 'ignorar') { res.ignoradas++; await marcar('não é documento: não guardado', { estado: 'ignorado', leitura }); continue; }
@@ -407,7 +407,7 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 2 } = {}) {
       if (esperando && decisao.acao !== 'recusar') {
         res.na_fila++; await marcar('na fila: pergunta depois do documento anterior', { estado: 'na_fila', decisao, leitura }); continue;
       }
-      const r = await perguntarSobre({ m, decisao, leitura, marcar });
+      const r = await perguntarSobre({ m, decisao, leitura, marcar, conta: { ...conta, id: userId } });
       if (r === 'recusado') res.recusadas++; else res.perguntadas++;
       if (!res.respondidos.includes(m.telefone)) res.respondidos.push(m.telefone);
     } catch (e) {
