@@ -39,7 +39,14 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
 
-## 15/12 (noite, último) — WHATSAPP: DIAGNÓSTICO DE 132 CONVERSAS APLICADO, E MENOS E-MAIL DO JURÍDICO
+## 15/12 (noite, último) — PERFIL DO WHATSAPP COM A MARCA E FICHA DO CURSO PARA A IA
+
+- O número oficial estava sem foto e com o nome pessoal do dono. Logo no ar (`public/whatsapp-perfil.png`, rota `meta-whatsapp-numero?acao=perfil_foto`), site e descrição preenchidos. Nome "BidPro Brasil" pedido, em análise na Meta (#718); aprovado, o `whatsapp-sdr-aprendizado-cron` registra o número de novo sozinho (carona, porque a Vercel está no teto de 100 crons).
+- Selo de conta oficial: nunca pedido. Exige verificação da empresa, que foi rejeitada em 02/12 (#556, dono), número há 30 dias na plataforma (entrou em 10/12), nome aprovado e verificação em duas etapas. Recusa = esperar 30 dias.
+- `cursos_admin.ficha_ia`: fatos confirmados do curso, lidos pela IA do WhatsApp. Mudou a grade, a oferta ou o prazo, edite a ficha. Não há tempo de acesso às aulas nem suporte confirmados (#715): a IA diz que não tem a informação.
+- O webinar promete 5 bônus e a oferta lista 4 (#717).
+
+## 15/12 (noite) — WHATSAPP: DIAGNÓSTICO DE 132 CONVERSAS APLICADO, E MENOS E-MAIL DO JURÍDICO
 
 - **Causa principal:** `responderSuporte` descartava as mensagens da equipe e os modelos de campanha. A IA respondia "Já entrei" com "bem-vindo ao BidPro" e retomava conversa do dono sem saber o que ele disse. No WhatsApp agora entram marcadas `[mensagem da equipe]` (a marca nunca sai para a pessoa).
 - **`api/_wa-fluxo.js` (puro, `npm run testar:wa-fluxo`)** decide sem IA: resposta automática de empresa é ignorada (e não recebe despedida nem link); botões "Já entrei"/"Agora não" têm texto próprio conforme a hora; quem chega só com o texto do anúncio recebe vaga + grupo + pergunta com botões Morar/Alugar/Revender (só com palestra por acontecer); promessa ou link da Busca inventado é refeito com a entrega.
