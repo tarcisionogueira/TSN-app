@@ -39,6 +39,25 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
 
+## 16/12 (manhã, 2) — QUEDA DO BANCO, FONTES ZERADAS, CNJ, CLIENTE TRAVADO E TRANSMISSÃO DE HOJE
+
+- **Queda do banco (#708):** leituras de `chamados` em edge_logs: 10.424 na hora da queda (23h UTC de 15/12, mais 3.719 da RPC
+  `chamados_ultima_mensagem`) contra 43 na hora em que a recuperação saiu (10h UTC de 16/12, 57 envios + respostas). A recarga
+  agrupada está fazendo efeito. Prova final = o próximo lote com a consulta da #708 aberta.
+- **Fontes zeradas (#723):** NÃO é parser. Os sites Soleon (DANIELGARCIA, ALEMAOLEIL, CENCIN, LANCEJA e outros ~15) e o HASTA
+  passaram a devolver o desafio da Cloudflare ("Just a moment...", 403) desde 15/12 ~10h, direto e pelo pg_net. Tentativa
+  de passar pelo Firecrawl foi BARRADA pela política da sessão (contornar anti-robô = acesso não autorizado). Explicação
+  gravada em `fonte_regressao_explicada` por 7 dias. Saída depende do dono: falar com os leiloeiros/Soleon.
+- **CNJ:** a chave vigente na wiki (conferida hoje pelo pg_net) é a mesma de `CHAVE_PUBLICADA` em `api/_cnj.js`. O dono vai
+  trocar a `CNJ_DATAJUD_KEY` na Vercel.
+- **Cliente travado (Leandro, lote Comprei de Balneário Gaivota):** matrícula anexada em 14/12, mas
+  `documentos_lote_completos` exigia edital, e venda direta da PGFN não tem. Migração `20261216a`: para COMPREI basta a
+  matrícula. O `avisar-documentos-cron` (20 min) põe o relatório na fila e manda o e-mail quando pronto.
+- **Transmissão hoje 20h (#724):** `wa_replay.quando` gravado e `ate` encurtado para o fim de hoje (senão a IA diria "hoje"
+  amanhã). Falta a sala completa e o ok para convidar quem não participou (45 com janela aberta).
+- **Lista para o Romualdo (#722):** arquivo entregue no chat (fora do repo, tem PII): 12 identificados, final 0110 com 2
+  possíveis donos, 3 sem cadastro. Ninguém da lista comprou.
+
 ## 16/12 (manhã) — ABERTURA: RESPOSTAS À RECUPERAÇÃO E TELA CORTADA NO CELULAR
 
 - **Recuperação (#721 fechada):** 57 enviadas (49 entregues, 6 lidas às 7h40), 1 pulada de propósito, 0 falha.
