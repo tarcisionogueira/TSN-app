@@ -12,13 +12,22 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 /**
  * Cliente OAuth da conexão pela tela (Meet). 16/12: o cliente antigo da Vercel (GOOGLE_OAUTH_*) mora num projeto
  * do Google Cloud fora da reimob e também serve o Google Ads — trocá-lo derrubaria o Ads. O Meet usa o cliente
- * próprio (GOOGLE_MEET_CLIENT_ID / _SECRET, projeto da reimob) e só cai no antigo se ele não existir.
+ * próprio (GOOGLE_MEET_CLIENT_ID / _SECRET) ou o do Google Ads (mesmo projeto da reimob), e só cai no antigo sem os dois.
  * O refresh token gravado pela tela SÓ renova com o MESMO cliente que o emitiu.
  */
 export function clienteMeet() {
-  const id = (process.env.GOOGLE_MEET_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_ID || '').trim();
-  const secret = (process.env.GOOGLE_MEET_CLIENT_SECRET || process.env.GOOGLE_OAUTH_CLIENT_SECRET || '').trim();
-  return id && secret ? { id, secret, proprio: !!process.env.GOOGLE_MEET_CLIENT_ID } : null;
+  // Ordem: cliente próprio do Meet → cliente do Google Ads (é o "BidPro Brasil - Web" do projeto da reimob, onde a
+  // Meet API está ativa e o retorno /api/google-oauth está cadastrado) → cliente antigo. Sempre o PAR id+secret do
+  // mesmo cliente, nunca o id de um com a chave de outro.
+  const pares = [
+    [process.env.GOOGLE_MEET_CLIENT_ID, process.env.GOOGLE_MEET_CLIENT_SECRET, 'meet'],
+    [process.env.GOOGLE_ADS_CLIENT_ID, process.env.GOOGLE_ADS_CLIENT_SECRET, 'ads'],
+    [process.env.GOOGLE_OAUTH_CLIENT_ID, process.env.GOOGLE_OAUTH_CLIENT_SECRET, 'agenda'],
+  ];
+  for (const [id, secret, origem] of pares) {
+    if (id?.trim() && secret?.trim()) return { id: id.trim(), secret: secret.trim(), origem };
+  }
+  return null;
 }
 
 export const ESCOPOS_GOOGLE = [
