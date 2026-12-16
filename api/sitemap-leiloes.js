@@ -122,6 +122,7 @@ export default async function handler(req, res) {
       const produtos = await lojaEducacional();
       const urls = [
         `<url><loc>${SITE}/leiloes</loc><changefreq>daily</changefreq><priority>0.9</priority></url>`,
+        `<url><loc>${SITE}/sobre</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>`,
         `<url><loc>${SITE}/educacao</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>`,
         `<url><loc>${SITE}/politica-de-reembolso</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>`,
         ...produtos.map((p) => `<url><loc>${SITE}/${p.tipo}/${p.id}/${slug(p.titulo || p.tipo)}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>`),

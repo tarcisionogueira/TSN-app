@@ -64,7 +64,7 @@ const EQUIPE = [
   { emoji: '⚖️', cargo: 'Jurídico', desc: 'Advogados em pós-arrematação, registro e regularização' },
   { emoji: '📊', cargo: 'Análise', desc: 'Analistas que revisam o bem antes do lance do cliente' },
   { emoji: '🏛️', cargo: 'Cartórios', desc: 'Relação direta com cartórios para agilizar o registro' },
-  { emoji: '🎓', cargo: 'Formação', desc: 'Quem forma arrematadores há 8 anos e conduz o clube de negócios' },
+  { emoji: '🎓', cargo: 'Formação', desc: 'Quem atua em leilões desde 2018 e conduz o clube de negócios' },
 ];
 
 // FAQ com 5 (25/10): as duas que decidem a compra no topo. Saíram (estão no git): Bid Score, veículos, cotas
@@ -227,10 +227,12 @@ export default function Landing() {
 
   // PROVA = quem somos. Quatro itens FIXOS, rótulo de uma linha; o "< 5 min" não some mais quando o banco
   // responde (o acervo tem faixa própria logo abaixo).
+  // 15/12 (dono): R$ 75 mi = soma dos lances vencedores PRÓPRIOS + de CLIENTES assessorados. 11 = BA, SP, MG, AL, PI,
+  // GO, PR, RS, RJ, ES e DF. Os mesmos números estão em index.html, public/llms.txt e /sobre (api/publico.js): mude nos 4.
   const PROVA = [
-    { v: 'R$ 70M+', l: 'arrematados com assessoria' },
-    { v: '11', l: 'estados' },
-    { v: '8 anos', l: 'formando arrematadores' },
+    { v: 'R$ 75M+', l: 'arrematados, próprios e de clientes' },
+    { v: '11', l: 'estados, com o DF' },
+    { v: '8 anos', l: 'atuando em leilões' },
     { v: '< 5 min', l: 'por análise' },
   ];
 
@@ -424,7 +426,7 @@ export default function Landing() {
                 itens: ['Analista dedicado que valida o Bid Score', 'Estratégia de lance', 'Documentação, registro e imissão na posse', 'Advogados especializados em pós-arrematação'],
                 nota: 'Valores e contratação dentro da plataforma, para clientes.',
                 botao: 'Criar conta e conhecer', acao: cadastro('formas_assessoria', '/planos?plano=assessorado') },
-              { icon: GraduationCap, cor: '#7c3aed', tag: 'Formação', titulo: 'Aprenda a arrematar', desc: 'O método de quem forma arrematadores há 8 anos.',
+              { icon: GraduationCap, cor: '#7c3aed', tag: 'Formação', titulo: 'Aprenda a arrematar', desc: 'O método de quem atua em leilões desde 2018.',
                 itens: ['Cursos e e-books práticos', 'Aulas ao vivo com especialistas', 'Clube de negócios e comunidade', 'Do primeiro leilão ao portfólio'],
                 botao: 'Ver cursos', acao: cta('formas_cursos', () => nav('/educacao')) },
             ].map(({ icon: Icon, cor, tag, titulo, desc, itens, botao, acao, destaque, nota }) => (
@@ -562,7 +564,7 @@ export default function Landing() {
           {MOSTRAR_EQUIPE && <div style={{ marginTop: 56, background: '#f8fafc', borderRadius: 22, padding: mobile ? '28px 20px' : '36px 36px', display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'minmax(0, 0.9fr) minmax(0, 1.4fr)', gap: 28, alignItems: 'center', border: '1px solid #eef2f7' }}>
             <div>
               <div style={rotulo()}>Quem está do seu lado</div>
-              <h3 style={{ fontSize: 'clamp(22px,3vw,28px)', fontWeight: 900, margin: '0 0 10px', lineHeight: 1.2 }}>8 anos formando arrematadores no Brasil</h3>
+              <h3 style={{ fontSize: 'clamp(22px,3vw,28px)', fontWeight: 900, margin: '0 0 10px', lineHeight: 1.2 }}>8 anos atuando em leilões no Brasil</h3>
               <p style={{ fontSize: 14.5, color: '#64748b', lineHeight: 1.7, margin: 0 }}>O BidPro nasceu da prática no mercado de leilões. A equipe reúne analistas, advogados de pós-arrematação e especialistas em formação.</p>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
@@ -685,7 +687,7 @@ export default function Landing() {
       <section data-lp-secao="cta_final" style={{ ...secao(ESCURO), textAlign: 'center' }}>
         <div style={{ maxWidth: 680, margin: '0 auto' }}>
           <h2 style={{ ...h2('white'), fontSize: 'clamp(28px,5vw,44px)' }}>Seu próximo arremate pode estar no leilão de amanhã.</h2>
-          <p style={{ color: '#94a3b8', fontSize: 16, lineHeight: 1.7, margin: '0 0 30px' }}>Crie sua conta grátis e analise suas primeiras oportunidades hoje — e, quando quiser, conte com a assessoria de quem já fez R$ 70 milhões em arrematações.</p>
+          <p style={{ color: '#94a3b8', fontSize: 16, lineHeight: 1.7, margin: '0 0 30px' }}>Crie sua conta grátis e analise suas primeiras oportunidades hoje — e, quando quiser, conte com a assessoria de quem já fez mais de R$ 75 milhões em arrematações.</p>
           <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button onClick={cadastro('final_cadastro')} style={btnPrim}>Criar minha conta grátis <ArrowRight size={18} /></button>
             <button onClick={cta('final_planos', () => nav('/planos'))} style={btnSec()}>Ver planos e preços</button>

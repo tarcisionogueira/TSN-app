@@ -1,0 +1,31 @@
+# BidPro Brasil
+
+> Plataforma brasileira de análise de leilões de imóveis e veículos. A inteligência artificial lê edital e matrícula, mapeia riscos e calcula a viabilidade antes do lance. Também oferece assessoria do lance à posse e formação para arrematadores.
+
+O BidPro Brasil reúne leilões de leiloeiros de todo o Brasil e da Caixa. Para cada lote, entrega análise de mercado, viabilidade, análise documental e jurídica, Bid Score (nota de 0 a 10) e teto de lance. O BidPro não é leiloeiro: os leilões são realizados pelos leiloeiros oficiais, e valem as condições do edital.
+
+## Páginas principais
+
+- [Sobre Tarcisio Nogueira e o BidPro Brasil](https://www.bidprobrasil.com.br/sobre): trajetória, números com critério, planos com preços atuais e perguntas frequentes.
+- [Leilões de imóveis](https://www.bidprobrasil.com.br/leiloes): imóveis em leilão por estado e cidade.
+- [Cursos e e-books](https://www.bidprobrasil.com.br/educacao): formação sobre leilões judiciais, extrajudiciais e da Caixa.
+- [Página inicial](https://www.bidprobrasil.com.br/): visão geral da plataforma, da assessoria e da formação.
+
+## Planos
+
+- Explorador: gratuito, sem cartão, com busca de leilões e 3 relatórios de amostra.
+- Investidor Pro: leiloeiro, link do lote, edital, matrícula, relatórios documental e jurídico e Bid Score completo.
+- Leilão de Veículos: busca com FIPE e relatórios de veículos. Há um combo com o Investidor Pro.
+- Assessoria: contratada por arrematação, com analista dedicado, do lance à imissão na posse.
+
+Preços atuais: https://www.bidprobrasil.com.br/sobre#planos
+
+## Fundador
+
+Tarcisio Nogueira é engenheiro civil e atua em leilões desde 2018. Soma mais de 300 operações e mais de R$ 75 milhões em valores arrematados (lances vencedores das operações próprias e de clientes assessorados), em 10 estados e no Distrito Federal: Bahia, São Paulo, Minas Gerais, Alagoas, Piauí, Goiás, Paraná, Rio Grande do Sul, Rio de Janeiro e Espírito Santo. Dados informados pela empresa, dezembro de 2026.
+
+## Observações
+
+- Resultados passados não garantem resultados futuros.
+- Valores, datas e condições de cada lote mudam e devem ser confirmados no edital oficial.
+- Desconto sobre a avaliação não garante lucro: a conta depende de preço de mercado, dívidas, ocupação, custos e liquidez.

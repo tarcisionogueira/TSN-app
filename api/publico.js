@@ -490,7 +490,7 @@ ${corpo}
 <footer><div class="in">
   <p><strong>BidPro Brasil</strong> — leilões de imóveis com análise de viabilidade, parecer jurídico e assessoria para arrematar com segurança.
   Também escrito como <em>Bid Pro Brasil</em>.</p>
-  <p><a href="${SITE}/leiloes">Imóveis em leilão por estado</a> · <a href="${SITE}/educacao">Cursos e e-books</a> · <a href="${SITE}/#/planos">Planos</a> · <a href="${SITE}/politica-de-reembolso">Reembolso e arrependimento</a> · <a href="${SITE}/#/termos">Termos</a> · <a href="${SITE}/#/privacidade">Privacidade</a></p>
+  <p><a href="${SITE}/leiloes">Imóveis em leilão por estado</a> · <a href="${SITE}/sobre">Sobre</a> · <a href="${SITE}/educacao">Cursos e e-books</a> · <a href="${SITE}/#/planos">Planos</a> · <a href="${SITE}/politica-de-reembolso">Reembolso e arrependimento</a> · <a href="${SITE}/#/termos">Termos</a> · <a href="${SITE}/#/privacidade">Privacidade</a></p>
   <!-- Contato visível em toda página pública (09/11): o Merchant Center exige dados de contato e política de
        devolução no próprio site antes de aprovar a loja. -->
   <p>Nogueira Empreendimentos LTDA · CNPJ 02.311.492/0001-61 · Feira de Santana/BA · Contato: <a href="mailto:contato@bidprobrasil.com.br">contato@bidprobrasil.com.br</a></p>
@@ -1316,6 +1316,77 @@ async function paginaEducacao() {
   });
 }
 
+// SOBRE (15/12, dono) — a página citável: quem é o Tarcisio, o que é o BidPro, planos com preço e perguntas. Números e
+// critério definidos por ele em 15/12: R$ 75 mi = soma dos lances vencedores próprios + de clientes. Sem superlativo, sem
+// depoimento e sem caso até haver documento e autorização. Preço SÓ do planos_config: leitura falhou = sem preço na tela.
+const ESTADOS_ATUACAO = ['Bahia', 'São Paulo', 'Minas Gerais', 'Alagoas', 'Piauí', 'Goiás', 'Paraná', 'Rio Grande do Sul', 'Rio de Janeiro', 'Espírito Santo'];
+const REDES_TARCISIO = [
+  ['Instagram', 'https://www.instagram.com/tarcisionogueiraleiloes'],
+  ['YouTube', 'https://www.youtube.com/@tarcisionogueiraleiloes'],
+  ['TikTok', 'https://www.tiktok.com/@tarcisionogueiraleiloes'],
+];
+async function paginaSobre() {
+  const pl = await sb('planos_config?ativo=eq.true&plano_key=in.(top2,veiculos,combo)&select=plano_key,nome,preco,preco_anual');
+  const planos = Object.fromEntries((Array.isArray(pl.linhas) ? pl.linhas : []).map((p) => [p.plano_key, p]));
+  const preco = (k) => { const p = planos[k]; const m = brlCentavos(p?.preco); if (!m) return 'Preço na página de planos';
+    const a = brlCentavos(p.preco_anual); return `${m} por mês${a ? ` ou ${a} por ano` : ''}`; };
+  const linhasPlano = [
+    ['Explorador', 'Gratuito, sem cartão', 'Busca de leilões em todo o Brasil e 3 relatórios de amostra (mercado e viabilidade).'],
+    ['Investidor Pro', preco('top2'), 'Leiloeiro, link do lote, edital e matrícula, relatórios documental e jurídico por IA e Bid Score completo.'],
+    ['Leilão de Veículos', preco('veiculos'), 'Busca com FIPE ao lado do lance, leiloeiro e documentos de cada lote e relatórios de veículos por IA.'],
+    ['Combo Imóveis + Veículos', preco('combo'), 'Tudo do Investidor Pro e do Leilão de Veículos.'],
+    ['Assessoria', 'Contratada por arrematação', 'Analista dedicado, estratégia de lance, documentação, registro e imissão na posse. Valores dentro da plataforma.'],
+  ];
+  const estados = `${ESTADOS_ATUACAO.slice(0, -1).join(', ')}, ${ESTADOS_ATUACAO.at(-1)} e Distrito Federal`;
+  const faq = [
+    ['Quem é Tarcisio Nogueira?', 'Engenheiro civil e investidor em leilões, fundador do BidPro Brasil. Arrematou o primeiro imóvel em fevereiro de 2018 e soma mais de 300 operações.'],
+    ['Como são calculados os R$ 75 milhões arrematados?', 'É a soma dos valores de arrematação (lances vencedores) das operações próprias e das operações de clientes assessorados. Não é lucro nem valor de avaliação dos imóveis.'],
+    ['O BidPro Brasil é leiloeiro?', 'Não. O BidPro é uma plataforma de análise, assessoria e formação. Os leilões são realizados pelos leiloeiros oficiais e pela Caixa, e as condições que valem são as do edital.'],
+    ['Como saber se o desconto de um leilão é lucro de verdade?', 'Some ao lance a comissão do leiloeiro, os impostos, o registro, as dívidas que ficam com o comprador, a desocupação e a reforma. Compare o total com o preço real de venda na região. Se não sobrar margem, o desconto era só aparente.'],
+    ['O que conferir no edital e na matrícula antes do lance?', 'No edital: forma de pagamento, comissão, quem paga as dívidas e a situação de ocupação. Na matrícula: penhoras, indisponibilidades, usufruto e outros ônus que possam continuar depois da arrematação.'],
+    ['A análise por IA substitui um advogado?', 'Não. Ela é o primeiro filtro e mostra o que merece estudo mais profundo. Na assessoria, a análise jurídica é conduzida pela equipe.'],
+  ];
+  const p = 'style="margin:0 0 12px;color:#334155;line-height:1.7"';
+  return pagina({
+    titulo: 'Sobre Tarcisio Nogueira e o BidPro Brasil',
+    desc: 'Quem é Tarcisio Nogueira, engenheiro civil que atua em leilões desde 2018, e o que faz o BidPro Brasil: análise por IA, assessoria e formação para arrematar imóveis e veículos.',
+    canonical: `${SITE}/sobre`,
+    migalha: [{ nome: 'Início', url: `${SITE}/` }, { nome: 'Sobre' }],
+    corpo: `<h1>Sobre Tarcisio Nogueira e o BidPro Brasil</h1>
+      <p class="sub">Análise antes do lance: edital, matrícula, dívidas, ocupação, custo total e liquidez.</p>
+      <div class="dados">
+        <div><span>Em leilões desde</span><strong>2018</strong></div>
+        <div><span>Operações</span><strong>Mais de 300</strong></div>
+        <div><span>Valores arrematados*</span><strong>Mais de R$ 75 milhões</strong></div>
+        <div><span>Atuação</span><strong>10 estados + DF</strong></div>
+      </div>
+      <p style="font-size:12.5px;color:#64748b;margin:8px 0 22px">*Soma dos lances vencedores das operações próprias e dos clientes assessorados. Dados informados pela empresa, dezembro de 2026. Resultados passados não garantem resultados futuros.</p>
+      <div class="painel" id="tarcisio"><h2 style="margin-top:0">Quem é Tarcisio Nogueira</h2>
+        <p ${p}>Tarcisio Nogueira é engenheiro civil, de Feira de Santana (BA), investidor em leilões e fundador do BidPro Brasil. Antes dos leilões, administrou uma empresa com mais de 120 funcionários e trabalhou com construção de imóveis.</p>
+        <p ${p}>Arrematou o primeiro imóvel em fevereiro de 2018. Desde então, soma mais de 300 operações, com atuação em ${esc(estados)}.</p>
+        <p ${p}>É autor de livros sobre leilão de imóveis, como <em>Lucre Antes de Arrematar</em>, disponíveis na página de <a href="${SITE}/educacao">cursos e e-books</a>.</p>
+        <p style="margin:0">Canais oficiais: ${REDES_TARCISIO.map(([n, u]) => `<a href="${u}" rel="me noopener">${n}</a>`).join(' · ')}</p>
+      </div>
+      <div class="painel"><h2 style="margin-top:0">O que é o BidPro Brasil</h2>
+        <p ${p}>O BidPro Brasil reúne leilões de imóveis e veículos de leiloeiros de todo o país e da Caixa. Para cada lote, a inteligência artificial lê o edital e a matrícula, estima o valor de mercado, aponta riscos e calcula o teto de lance. O resumo é o Bid Score, uma nota de 0 a 10.</p>
+        <p style="margin:0;color:#334155;line-height:1.7">Serve para quem vai arrematar pela primeira vez e para quem já investe e quer avaliar mais lotes em menos tempo. <a href="${SITE}/leiloes">Veja os leilões abertos por estado</a>.</p>
+      </div>
+      <div class="painel" id="planos"><h2 style="margin-top:0">Planos e preços</h2>
+        ${linhasPlano.map(([n, v, d]) => `<div style="padding:12px 0;border-top:1px solid #e2e8f0"><strong>${esc(n)}</strong> · <span style="color:#0D63DB;font-weight:700">${esc(v)}</span><br/><span style="color:#475569;font-size:14px">${esc(d)}</span></div>`).join('')}
+        <p style="margin:14px 0 0"><a class="cta" style="display:inline-block;margin:0" href="${SITE}/#/login?modo=cadastro">Criar conta grátis</a></p>
+      </div>
+      <div class="painel"><h2 style="margin-top:0">Perguntas frequentes</h2>
+        ${faq.map(([q, r]) => `<h3 style="font-size:16px;margin:16px 0 4px">${esc(q)}</h3><p style="margin:0;color:#334155;line-height:1.7">${esc(r)}</p>`).join('')}
+      </div>`,
+    jsonld: { '@context': 'https://schema.org', '@graph': [
+      { '@type': 'AboutPage', '@id': `${SITE}/sobre`, url: `${SITE}/sobre`, name: 'Sobre Tarcisio Nogueira e o BidPro Brasil', inLanguage: 'pt-BR', mainEntity: { '@id': `${SITE}/sobre#tarcisio` } },
+      { '@type': 'Person', '@id': `${SITE}/sobre#tarcisio`, name: 'Tarcisio Nogueira', alternateName: ['Tarcísio Nogueira', 'Tarcisio de Souza Nogueira de Araujo'], jobTitle: 'Engenheiro civil e fundador do BidPro Brasil', url: `${SITE}/sobre`, worksFor: { '@id': `${SITE}/#organizacao` }, knowsAbout: ['Leilão de imóveis', 'Leilão judicial', 'Leilão extrajudicial', 'Análise de edital', 'Análise de matrícula'], sameAs: REDES_TARCISIO.map(([, u]) => u) },
+      { '@type': 'Organization', '@id': `${SITE}/#organizacao`, name: 'BidPro Brasil', legalName: 'Nogueira Empreendimentos LTDA', url: SITE, founder: { '@id': `${SITE}/sobre#tarcisio` }, sameAs: ['https://www.instagram.com/bidprobrasil'] },
+      { '@type': 'FAQPage', mainEntity: faq.map(([q, r]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: r } })) },
+    ] },
+  });
+}
+
 export default async function handler(req, res) {
   if (!SUPABASE_URL || !SERVICE_KEY) return res.status(500).send('indisponível');
   const u = new URL(req.url, 'http://x');
@@ -1344,6 +1415,8 @@ export default async function handler(req, res) {
       }
     } else if (tipo === 'reembolso') {
       html = paginaReembolso();
+    } else if (tipo === 'sobre') {
+      html = await paginaSobre();
     } else if (tipo === 'educacao') {
       html = await paginaEducacao();
     } else if (tipo === 'curso' || tipo === 'ebook') {
