@@ -23,7 +23,8 @@ export function replayVigente(cfg, agoraMs = Date.now()) {
   if (Array.isArray(cfg.sessoes) && cfg.sessoes.length) {
     const prox = cfg.sessoes.map(Date.parse).filter((t) => Number.isFinite(t) && agoraMs < t + 60 * MIN).sort((a, b) => a - b);
     if (!prox.length) return null;
-    return { ...cfg, quando: prox.map((t) => diaHora(t, agoraMs)).join(', e de novo ') };
+    // 16/12, dono: "é o mesmo conteúdo gravado: diga que será hoje; só para quem não puder, que amanhã tem de novo".
+    return { ...cfg, quando: diaHora(prox[0], agoraMs), reserva: prox[1] ? diaHora(prox[1], agoraMs) : null };
   }
   return cfg;
 }
@@ -33,6 +34,26 @@ function diaHora(t, agoraMs) {
   const rel = dia(t) === dia(agoraMs) ? 'hoje' : dia(t) === dia(agoraMs + 24 * 3600e3) ? 'amanhã' : fmt({ weekday: 'long' }).format(new Date(t));
   const h = fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t)).replace(':00', 'h').replace(':', 'h');
   return `${rel} (${fmt({ day: '2-digit', month: '2-digit' }).format(new Date(t))}), às ${h}`;
+}
+/**
+ * ENCONTRO DA ASSESSORIA (16/12, dono): "para quem tem perfil para assessoria, no sábado às 10h farei um meeting para tirar
+ * dúvidas, mostrar cases e abrir um pouco da operação. O foco é a venda do curso." Config em app_config
+ * `wa_encontro_assessoria`: { quando, ate, agenda? } — `agenda` = link da agenda de avaliação individual. Puro.
+ */
+export function textoEncontroAssessoria(cfg, perfil = null, agoraMs = Date.now()) {
+  if (!cfg?.quando || !(agoraMs < Date.parse(cfg.ate))) return '';
+  if (perfil && ['assessorado', 'assessorado_anual'].includes(perfil.role)) return '';
+  return `\n\n## ENCONTRO DA ASSESSORIA (só para quem tem perfil): ${cfg.quando} o Tarcísio faz um encontro online para tirar dúvidas sobre a Assessoria, mostrar casos e abrir um pouco da operação. `
+    + 'O FOCO DA CONVERSA CONTINUA SENDO O CURSO: não traga o encontro para todo mundo. Mencione SÓ quando a pessoa mostrar perfil ou interesse de Assessoria (quer que alguém procure e acompanhe a compra, procura algo difícil, tem capital e pouco tempo) ou perguntar dela. '
+    + 'Nesse caso, conte do encontro em uma frase e pergunte se ela quer participar. Disse que sim: confirme que a equipe manda o link por aqui e inclua [[OFERTA: assessoria]] e [[ESCALAR]]. '
+    + (cfg.agenda
+      ? `Se ela preferir tratar do caso dela em particular, ofereça uma avaliação individual e mande este link para escolher o horário: ${cfg.agenda} `
+      : 'Se ela preferir tratar do caso dela em particular, diga que dá para marcar uma avaliação individual e que a equipe combina o horário por aqui; inclua [[ESCALAR]]. Não invente horários. ')
+    + 'Não prometa resultado nem preço fora do CATÁLOGO.';
+}
+export async function lerEncontroAssessoria(sb) {
+  const v = (await sb('GET', 'app_config?key=eq.wa_encontro_assessoria&select=value'))?.[0]?.value;
+  return v ? (typeof v === 'string' ? JSON.parse(v) : v) : null;
 }
 export async function lerReplay(sb) {
   const v = (await sb('GET', 'app_config?key=eq.wa_replay&select=value'))?.[0]?.value;
@@ -46,7 +67,8 @@ export function textoReplayParaIa(cfg, conv = {}) {
   if (!cfg) return '';
   // 16/12, dono: "é a mesma live gravada, quem participou não deve ser convidado novamente".
   if (conv?.palestra_assistiu_em) return '\n\n## NOVA TRANSMISSÃO DA PALESTRA: esta pessoa JÁ PARTICIPOU da palestra, e a nova transmissão é o mesmo conteúdo. NÃO a convide, NÃO ofereça link e NÃO inclua [[REPLAY]]. Responda às dúvidas dela e leve à condição especial vigente. Só se ela mesma pedir para rever, diga que o link chega por aqui e inclua [[REPLAY]].';
-  const dia = cfg.quando ? `Será ${cfg.quando}.` : 'O dia e a hora ainda serão confirmados: diga "ainda esta semana" e NÃO invente data nem horário.';
+  const dia = (cfg.quando ? `Será ${cfg.quando}.` : 'O dia e a hora ainda serão confirmados: diga "ainda esta semana" e NÃO invente data nem horário.')
+    + (cfg.reserva ? ` Fale SÓ dessa data. Não anuncie duas sessões: é o mesmo conteúdo. Só se a pessoa disser que não pode nesse horário, conte que haverá de novo ${cfg.reserva}.` : '');
   return `\n\n## NOVA TRANSMISSÃO DA PALESTRA (vale acima do que os outros blocos dizem sobre a palestra já ter passado): quem não assistiu terá outra chance esta semana, gratuita e online. ${dia} `
     + 'Começa do início para cada pessoa que entra e dura cerca de 1 hora. O link chega INDIVIDUALMENTE por este WhatsApp, na hora; não fale em grupo. '
     + (conv?.replay_interesse_em

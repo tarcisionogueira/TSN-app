@@ -19,6 +19,11 @@ const b = (falas, agora, nossas = [modelo]) => respostaDoBotao({ falas, nossas, 
 assert.equal(b(['Já entrei'], '2026-12-15T23:20:00Z').acao, 'na_sala'); assert.ok(!b(['Já entrei'], '2026-12-15T23:20:00Z').texto.includes('?'), 'na sala não se puxa conversa');
 assert.equal(b(['Já entrei'], '2026-12-16T00:27:00Z').acao, 'assistiu'); assert.equal(b(['Agora não'], '2026-12-15T23:20:00Z').acao, 'agora_nao');
 assert.equal(b(['Já entrei', 'quanto custa?'], '2026-12-15T23:20:00Z'), null, 'escreveu algo junto: a IA responde');
+// 16/12: "Já entrei" no aviso da véspera, na manhã seguinte, não é presença.
+{ const velho = [{ ...modelo, criado_em: '2026-12-15T23:32:00Z' }];
+  assert.equal(b(['Já entrei'], '2026-12-16T00:27:00Z', velho).acao, 'assistiu');
+  const r = respostaDoBotao({ falas: ['Já entrei'], nossas: velho, cfgSala: null, nome: 'Domingos', replay: { quando: 'hoje (16/12), às 20h' } }, Date.parse('2026-12-16T13:06:00Z'));
+  assert.equal(r.acao, 'entrei_tarde'); assert.match(r.texto, /chegou a assistir\?.*hoje \(16\/12\).*responder SIM/); }
 assert.equal(b(['Já entrei'], '2026-12-15T23:20:00Z', []), null); assert.equal(b(['Já entrei'], '2026-12-15T23:20:00Z', [{ autor: 'equipe', texto: 'Promoção\n\n[Já entrei · Agora não]' }]), null);
 
 for (const t of ['Quem são vcs', 'Sim, Belo Horizonte', 'Sofri um acidente e estou no hospital', 'vão pastar']) assert.ok(falaPedeResposta(t), t);

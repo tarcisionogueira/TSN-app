@@ -1,6 +1,6 @@
 // Recuperação de venda e nova transmissão (15/12). Sem rede.
 import assert from 'node:assert/strict';
-import { replayVigente, textoReplayParaIa, filtroReplay, porQueNao, enviarRecuperacoes, disseSimAoConvite, naoViuNoConvite, respondeAoConviteDaIa } from '../../api/_wa-recuperacao.js';
+import { textoEncontroAssessoria, replayVigente, textoReplayParaIa, filtroReplay, porQueNao, enviarRecuperacoes, disseSimAoConvite, naoViuNoConvite, respondeAoConviteDaIa } from '../../api/_wa-recuperacao.js';
 import { respostaDoBotao } from '../../api/_wa-fluxo.js';
 const cfg = { ativo: true, marca: 'r', ate: '2026-12-20T02:59:00Z', novos_desde: '2026-12-16T00:00:00Z' };
 const t = (s) => Date.parse(s);
@@ -40,8 +40,15 @@ await enviarRecuperacoes({ sb, enviar, agoraMs: t('2026-12-16T13:01Z') }); asser
 const nossas = [{ autor: 'equipe', texto: 'Estamos AO VIVO\n\n[Já entrei · Agora não]' }];
 assert.match(respostaDoBotao({ falas: ['Agora não'], nossas, replay: cfg }).texto, /transmitida de novo.*link por aqui/); assert.equal(respostaDoBotao({ falas: ['Agora não'], nossas }).acao, 'agora_nao');
 const ses = { ...cfg, sessoes: ['2026-12-16T23:00:00Z', '2026-12-17T23:00:00Z'] };
-assert.equal(replayVigente(ses, t('2026-12-16T13:00Z')).quando, 'hoje (16/12), às 20h, e de novo amanhã (17/12), às 20h');
+assert.equal(replayVigente(ses, t('2026-12-16T13:00Z')).quando, 'hoje (16/12), às 20h'); assert.equal(replayVigente(ses, t('2026-12-16T13:00Z')).reserva, 'amanhã (17/12), às 20h');
+assert.match(textoReplayParaIa(replayVigente(ses, t('2026-12-16T13:00Z'))), /Só se a pessoa disser que não pode.*amanhã \(17\/12\)/);
 assert.equal(replayVigente(ses, t('2026-12-17T01:00Z')).quando, 'amanhã (17/12), às 20h', 'depois da 1ª, ainda dia 16 em Brasília');
 assert.equal(replayVigente(ses, t('2026-12-17T13:00Z')).quando, 'hoje (17/12), às 20h');
 assert.equal(replayVigente(ses, t('2026-12-18T00:30Z')), null, 'as duas acabaram');
 console.log('wa-recuperacao: ok');
+
+{ const enc = { quando: 'neste sábado (19/12), às 10h', ate: '2026-12-19T14:00:00Z' };
+  assert.match(textoEncontroAssessoria(enc, null, t('2026-12-16T15:00Z')), /sábado \(19\/12\).*FOCO.*CURSO.*equipe combina/);
+  assert.match(textoEncontroAssessoria({ ...enc, agenda: 'https://cal/x' }, null, t('2026-12-16T15:00Z')), /https:\/\/cal\/x/);
+  assert.equal(textoEncontroAssessoria(enc, null, t('2026-12-19T15:00Z')), ''); assert.equal(textoEncontroAssessoria(enc, { role: 'assessorado' }, t('2026-12-16T15:00Z')), '');
+  assert.equal(textoEncontroAssessoria(null), ''); console.log('encontro assessoria: ok'); }

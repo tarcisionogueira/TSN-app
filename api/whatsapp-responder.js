@@ -56,7 +56,7 @@ import { tratarRespostaDocumento, notaDocumentoPendente } from './_wa-docs.js';
 import { mostrarTetoWa, tratarBotaoTeto, RE_PEDE_TETO, RE_BOTAO_TETO } from './_teto-wa.js';
 import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
-import { lerReplay, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
+import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
@@ -301,7 +301,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
   const textoInscricao = textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(conv.nome), cadastrado: !!perfil, querVaga });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${textoHoraDeMostrar(baseDossie, mensagens)}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie };
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}${textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${textoHoraDeMostrar(baseDossie, mensagens)}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie };
 }
 
 // INSCREVER PELO WHATSAPP (14/12, dono: "só em ter o nome, e-mail e telefone já pode perguntar se tem interesse na
@@ -691,7 +691,7 @@ async function atender(tel, pendentes) {
   const minhasFalas = pendentes.filter((m) => meus.includes(m.id));
   let nossas = [];
   try {
-    nossas = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&select=autor,tipo,texto&order=criado_em.desc&limit=6`)) || [];
+    nossas = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&select=autor,tipo,texto,criado_em&order=criado_em.desc&limit=6`)) || [];
   } catch (e) { console.warn('[wa-resp] últimas nossas ilegíveis (segue pela IA):', e?.message || e); nossas = null; }
   if (nossas?.length && minhasFalas.length && minhasFalas.every((m) => ehAutomatica(m.texto))) {
     await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'resposta automática de empresa' });

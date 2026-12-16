@@ -50,6 +50,12 @@ export function respostaDoBotao({ falas = [], nossas = [], cfgSala = null, nome 
   if (ultima !== 'ja entrei') return null;
   const fim = Date.parse(cfgSala?.fim || ''); const de = Date.parse(cfgSala?.de || '');
   if (agora >= de && agora < fim) return { acao: 'na_sala', texto: `Que bom ter você lá${oi}! Assiste com calma. Se ficar alguma dúvida, me escreve aqui que eu respondo.` };
+  // 16/12: o Domingos tocou "Já entrei" na manhã seguinte, no aviso da véspera, sem ter assistido (estava de cirurgia), e
+  // ouviu "obrigado por ter participado". Toque mais de 3 h depois do aviso, fora da sala, não é presença: pergunta.
+  const enviadoEm = Date.parse(modelo.criado_em || '');
+  if (Number.isFinite(enviadoEm) && agora - enviadoEm > 3 * 3600e3) {
+    return { acao: 'entrei_tarde', texto: `Oi${oi}! Esse botão era do aviso da palestra. Você chegou a assistir?${replay?.quando ? ` Se não deu, ela vai ser transmitida de novo ${replay.quando}, de graça. É só responder SIM que eu te mando o link na hora.` : ''}` };
+  }
   return { acao: 'assistiu', texto: `Obrigado por ter participado${oi}! O que da palestra mais combinou com o que você procura?` };
 }
 
