@@ -128,7 +128,8 @@ export default function VendasCheckouts({ onContadores }) {
                   <div style={{ fontWeight: 700, color: '#111' }}>{l.produto}</div>
                   <div>Checkout: <strong>{l.checkout_nome}</strong>{l.campanha ? ` · ${l.campanha}` : ''}</div>
                   {(l.origem || l.indicacao) && <div style={{ fontSize: 12.5, color: '#475569' }}>{l.origem ? `Veio de: ${l.origem}` : ''}{l.origem && l.indicacao ? ' · ' : ''}{l.indicacao ? `Indicação: ${l.indicacao}` : ''}</div>}
-                  {l.motivo && <div style={{ color: l.situacao === 'pago' ? '#475569' : '#b91c1c' }}>{l.tentativas_recusadas > 1 ? `${l.tentativas_recusadas} recusas. Última: ` : 'Recusa: '}{l.motivo}</div>}
+                  {l.recuperada_de && <div style={{ color: '#166534', fontWeight: 700 }}>Recuperação automática: recusado no {l.recuperada_de}, aprovado no {l.gateway}.</div>}
+                  {l.motivo && <div style={{ color: l.situacao === 'pago' ? '#475569' : '#b91c1c' }}>{l.tentativas_recusadas > 1 ? `${l.tentativas_recusadas} recusas. Última: ` : l.situacao === 'pago' ? 'Motivo da recusa anterior: ' : 'Recusa: '}{l.motivo}</div>}
                   {l.resolvido && <div style={{ color: '#166534' }}>Já foi pago de outra forma ou em outra tentativa.</div>}
                 </div>
                 <div style={{ flex: '1 1 170px', fontSize: 13, color: '#334155', lineHeight: 1.6 }}>

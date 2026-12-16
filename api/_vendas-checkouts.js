@@ -13,6 +13,11 @@ const ESTORNO_ASAAS = new Set(['REFUNDED', 'REFUND_REQUESTED', 'REFUND_IN_PROGRE
 const MEIO_ASAAS = { BOLETO: 'boleto', CREDIT_CARD: 'cartao', DEBIT_CARD: 'cartao', PIX: 'pix' };
 const MEIO_MP = { credit_card: 'cartao', debit_card: 'cartao', prepaid_card: 'cartao', bank_transfer: 'pix', ticket: 'boleto', account_money: 'saldo MP' };
 const num = (v) => Number(v) || 0;
+// O Asaas manda só o DIA. Lido como meia-noite, o pagamento parecia anterior à recusa da mesma manhã e a venda saía em
+// duas linhas (15/12, dono). Dia sem hora vale como fim do dia em Brasília.
+const ts = (v) => (v ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T23:59:59-03:00` : v).getTime() : 0);
+// Gateway de uma recusa do audit_logs: as do Mercado Pago gravam a referência dele (`uid|plano`, `cobranca:id`…).
+const gwRecusa = (r) => (!r.compra_id && /^(honorario:|cobranca:|servico:|[0-9a-f-]{36}\|)/i.test(r.ref || '') ? 'Mercado Pago' : 'Asaas');
 
 /** Referência gravada na cobrança → de qual checkout ela veio. */
 export function lerReferencia(ref) {
@@ -79,15 +84,15 @@ const decisiva = (lista) => [...lista].sort((a, b) => (PESO[b.situacao] || 0) - 
 
 function montar(base, cobrancas, recusas) {
   const d = decisiva(cobrancas);
-  const recusadas = [...recusas.map((r) => ({ em: r.em, motivo: r.motivo })), ...cobrancas.filter((c) => c.situacao === 'recusado').map((c) => ({ em: c.em, motivo: c.motivo }))]
-    .sort((a, b) => String(b.em).localeCompare(String(a.em)));
-  const linha = { ...base, ...(d || {}), em: base.em || d?.em, valor: d?.valor || base.valor, tentativas_recusadas: recusadas.length, motivo: recusadas[0]?.motivo || null };
+  const recusadas = [...recusas.map((r) => ({ em: r.em, motivo: r.motivo, gateway: gwRecusa(r) })), ...cobrancas.filter((c) => c.situacao === 'recusado').map((c) => ({ em: c.em, motivo: c.motivo, gateway: c.gateway }))]
+    .sort((a, b) => ts(b.em) - ts(a.em));
+  const linha = { ...base, ...(d || {}), em: base.em || d?.em, valor: d?.valor || base.valor, tentativas_recusadas: recusadas.length, motivo: recusadas[0]?.motivo || null, recusadas };
   if (base.forcar) linha.situacao = base.forcar;
   else if (!d) linha.situacao = recusadas.length ? 'recusado' : base.vazio;
   // Cartão recusado e nenhum outro meio em andamento = recusado, mesmo que reste uma fatura de cartão em aberto.
   else if (recusadas.length && ['aguardando', 'vencido'].includes(d.situacao) && d.meio === 'cartao') linha.situacao = 'recusado';
   if (linha.situacao === 'recusado' && !linha.meio) linha.meio = 'cartao';
-  linha.ultima_em = [linha.pago_em, recusadas[0]?.em, linha.em].filter(Boolean).sort((a, b) => new Date(b) - new Date(a))[0] || null;
+  linha.ultima_em = [linha.pago_em, recusadas[0]?.em, linha.em].filter(Boolean).sort((a, b) => ts(b) - ts(a))[0] || null;
   delete linha.forcar; delete linha.vazio;
   return linha;
 }
@@ -194,12 +199,12 @@ export function consolidarVendas({ base, pagamentos = [], assinaturas = {}, clie
 
   // PLANOS: recusa e pagamento da mesma pessoa no mesmo plano, com até 3 dias de distância, são a mesma compra.
   const tent = [...planosPago.flatMap((c) => [c, ...(c.recusas || []).map((r) => ({ uid: r.user_id || c.uid, plano: c.plano, situacao: 'recusado', motivo: r.motivo, em: r.em, meio: 'cartao', gateway: 'Asaas', valor: c.valor, renovacao: c.renovacao }))]),
-    ...recusas.plano.map((r) => ({ uid: r.user_id, plano: r.plano, situacao: 'recusado', motivo: r.motivo, em: r.em, meio: 'cartao', gateway: String(r.ref).includes('|') ? 'Mercado Pago' : 'Asaas', valor: null, renovacao: false }))]
-    .sort((a, b) => new Date(a.em) - new Date(b.em));
+    ...recusas.plano.map((r) => ({ uid: r.user_id, plano: r.plano, situacao: 'recusado', motivo: r.motivo, em: r.em, meio: 'cartao', gateway: gwRecusa(r), valor: null, renovacao: false }))]
+    .sort((a, b) => ts(a.em) - ts(b.em));
   const compras = [];
   for (const t of tent) {
     const g = t.uid && [...compras].reverse().find((x) => x.uid === t.uid && x.plano === t.plano && x.renovacao === t.renovacao
-      && new Date(t.em) - new Date(x.itens[x.itens.length - 1].em) < 3 * 86400_000 && !x.itens.some((i) => i.situacao === 'pago'));
+      && ts(t.em) - ts(x.itens[x.itens.length - 1].em) < 3 * 86400_000 && !x.itens.some((i) => i.situacao === 'pago'));
     if (g) g.itens.push(t); else compras.push({ uid: t.uid, plano: t.plano, renovacao: t.renovacao, itens: [t] });
   }
   for (const g of compras) {
@@ -222,6 +227,23 @@ export function consolidarVendas({ base, pagamentos = [], assinaturas = {}, clie
   for (const l of linhas) { delete l.customer; delete l.uid; delete l.recusas; delete l.tipo; delete l.descricao; delete l.plano; delete l.renovacao; }
   // Recusa já resolvida: a mesma pessoa pagou depois por qualquer checkout — não é mais venda a recuperar.
   const pagos = linhas.filter((l) => l.situacao === 'pago' && l.user_id);
-  for (const l of linhas) if (!l.resolvido && ['recusado', 'nao_concluiu', 'vencido'].includes(l.situacao) && pagos.some((p) => p.user_id === l.user_id && p.produto === l.produto && new Date(p.pago_em || p.em) >= new Date(l.em))) l.resolvido = true;
-  return linhas.sort((a, b) => new Date(b.ultima_em || 0) - new Date(a.ultima_em || 0));
+  for (const l of linhas) {
+    if (l.resolvido || !['recusado', 'nao_concluiu', 'vencido'].includes(l.situacao)) continue;
+    const p = pagos.filter((x) => x.user_id === l.user_id && x.produto === l.produto && ts(x.pago_em || x.em) >= ts(l.em))
+      .sort((a, b) => ts(a.pago_em || a.em) - ts(b.pago_em || b.em))[0];
+    if (!p) continue;
+    l.resolvido = true;
+    // Até 15 dias entre uma e outra é a MESMA venda: a tentativa entra na linha paga e não vira segunda linha.
+    if ((p.checkout === 'renovacao') !== (l.checkout === 'renovacao') || ts(p.pago_em || p.em) - ts(l.em) > 15 * 86400_000) continue;
+    p.recusadas = [...p.recusadas, ...l.recusadas].sort((a, b) => ts(b.em) - ts(a.em));
+    p.tentativas_recusadas = p.recusadas.length; p.motivo = p.recusadas[0]?.motivo || null;
+    l.juntada = true;
+  }
+  // Ninguém escolhe o gateway no checkout: recusa num e aprovação no outro é a reserva do sistema que salvou a venda.
+  for (const l of linhas) {
+    const outro = l.situacao === 'pago' && l.recusadas.find((r) => r.gateway && l.gateway && r.gateway !== l.gateway);
+    if (outro) l.recuperada_de = outro.gateway;
+    delete l.recusadas;
+  }
+  return linhas.filter((l) => !l.juntada).sort((a, b) => ts(b.ultima_em) - ts(a.ultima_em));
 }

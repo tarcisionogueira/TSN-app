@@ -61,7 +61,13 @@ assert.ok(ls.some((l) => l.checkout_nome === 'Sem registro no app'));
 
 // Recusa resolvida por compra paga depois não conta como venda a recuperar
 ls = roda({ compras: [compra(40, 1), compra(41, 1, { status: 'ativo', criado_em: '2026-12-16T01:00:00Z', pago_em: '2026-12-16T01:05:00Z' })], recusas: [{ id: 9, em: '2026-12-15T23:30:00Z', user_id: id(1), compra_id: id(40), motivo: 'm' }] });
-assert.equal(de(ls, 40).resolvido, true);
+assert.equal(de(ls, 40), undefined);                     // entrou na linha paga, sem duplicar
+assert.deepEqual([ls.length, de(ls, 41).tentativas_recusadas], [1, 1]);
+// Recusado num gateway e aprovado no outro no mesmo dia (o Asaas só manda o dia) = UMA venda, recuperada pelo sistema
+ls = roda({ mp: [mp('9', 5, 'rejected', '2026-11-18T14:43:53Z', { motivo: 'fraude' })] }, [pay('as', `${id(5)}|top2`, { subscription: 'sub9', status: 'CONFIRMED', billingType: 'CREDIT_CARD', dateCreated: '2026-11-18', clientPaymentDate: '2026-11-18', value: 89.9 })], { assinaturas: { sub9: '2026-11-18' } });
+assert.deepEqual([ls.length, ls[0].situacao, ls[0].gateway, ls[0].recuperada_de, ls[0].tentativas_recusadas], [1, 'pago', 'Asaas', 'Mercado Pago', 1]);
+// Recusa de um mês não some no pagamento do mês seguinte
+assert.equal(roda({ mp: [mp('r', 1, 'rejected', '2026-10-06T10:00:00Z', { renovacao: true }), mp('s', 1, 'approved', '2026-11-06T10:00:00Z', { renovacao: true })] }).length, 2);
 // Honorário quitado por fora: Pix vencido não é dívida. E link avulso acha o WhatsApp pelo e-mail do cadastro.
 ls = roda({ arrematacoes: [{ id: id(60), user_id: id(1), titulo: 'Casa', quitado: true }], avulsas: [{ id: id(61), descricao: 'Link', valor: 10, status: 'paga', criado_em: '2026-12-01', nome: 'P2', email: 'P2@x.com' }] }, [pay('hq', `honorario|${id(60)}`, { dueDate: '2026-12-01' })]);
 assert.equal(ls.find((l) => l.checkout === 'honorario').resolvido, true);
