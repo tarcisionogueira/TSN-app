@@ -39,6 +39,12 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
 
+## 15/12 (fim da noite) — RECUPERAÇÃO DE VENDA E NOVA TRANSMISSÃO COM LINK INDIVIDUAL
+
+- Dono: acesso vitalício às aulas, suporte pelo WhatsApp com o Romualdo, 5º bônus na oferta (checkout, ficha e texto da IA). Fechadas #715 e #717; a entrega dos bônus segue no #675.
+- **Nova transmissão (gravada) nesta semana:** `app_config.wa_replay`. A IA avisa quem não assistiu e quem chega pelo anúncio e grava o pedido (`[[REPLAY]]` -> `wa_conversas.replay_interesse_em`). `quando` vazio = dia a confirmar. Para mandar o link na hora: `wa_sala_palestra` com `publico: "replay"` e marca nova. O convite ao grupo parou (`grupo` saiu de `wa_lancamentos`, guardado em `grupo_anterior`).
+- **Recuperação:** `wa_recuperacao` + `api/_wa-recuperacao.js` (carona no cron de disparos). Só sai `liberado`, 9h às 20h, dentro da janela de 24 h, uma vez por pessoa, e não sai se ela voltou a falar. 47 rascunhos esperando o ok do dono.
+
 ## 15/12 (noite, último) — PERFIL DO WHATSAPP COM A MARCA E FICHA DO CURSO PARA A IA
 
 - O número oficial estava sem foto e com o nome pessoal do dono. Logo no ar (`public/whatsapp-perfil.png`, rota `meta-whatsapp-numero?acao=perfil_foto`), site e descrição preenchidos. Nome "BidPro Brasil" pedido, em análise na Meta (#718); aprovado, o `whatsapp-sdr-aprendizado-cron` registra o número de novo sozinho (carona, porque a Vercel está no teto de 100 crons).
