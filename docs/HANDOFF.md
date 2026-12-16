@@ -39,6 +39,16 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
 
+## 15/12 (noite, fim) — DOCUMENTOS DAS 6 OPERAÇÕES, VENDA EM DUPLICIDADE E O FRED
+
+- **Documentos:** as 6 arrematações do acervo foram cruzadas com os e-mails ao jurídico e com o Drive do dono. Duas das
+  operações do dono já tinham a matrícula registrada guardada com o tipo errado; corrigido para `matricula_registrada`.
+- **Vendas (9d9aa2d1):** mesma pessoa, mesmo valor e até 15 dias entre um caminho não pago e uma cobrança direta paga = 1 linha.
+  Mensalidade de meses diferentes continua separada.
+- **Fred:** nome da IA do BidPro (WhatsApp e chat do site), decisão do dono. Apresenta-se como assistente virtual e não se
+  passa por pessoa. ⚠️ A conta de teste também se chama Fred (`app_config.contas_teste`): não confundir.
+- **Fred em grupo:** só com a API de grupos da Meta, que exige o selo de Conta Comercial Oficial no número. Pendência no painel.
+
 ## 15/12 (noite) — PROVA DA ARREMATAÇÃO PEDIDA PELO WHATSAPP
 
 - Decisão do dono: a arrematação fica guardada como dado nosso mesmo quando o cliente sai do plano. Quem saiu NÃO é cobrado; o pedido sai quando a pessoa escrever sendo assessorada ou Investidor Pro com arrematação registrada (`api/_wa-pendencias.js`, no máximo 1 vez a cada 7 dias, só em resposta).

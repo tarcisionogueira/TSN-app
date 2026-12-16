@@ -149,7 +149,7 @@ export function textoLigacao({ status, duracao_s: d }) {
 
 /** Grava no histórico do chamado e da conversa (a IA também precisa saber que houve ligação). */
 export async function registrarNaConversa(sb, { chamadoId, telefone, wamid, texto, autorId, autorNome, automatico = false }) {
-  const [m] = (await sb('POST', 'chamados_mensagens?select=id', { chamado_id: chamadoId, ...(automatico ? { autor_nome: 'Assistente BidPro', autor_tipo: 'ia' } : { autor_id: autorId, autor_nome: autorNome || 'Equipe', autor_tipo: 'atendente' }), conteudo: texto, canal: 'whatsapp' }, 'return=representation')) || [];
+  const [m] = (await sb('POST', 'chamados_mensagens?select=id', { chamado_id: chamadoId, ...(automatico ? { autor_nome: 'Fred · Assistente BidPro', autor_tipo: 'ia' } : { autor_id: autorId, autor_nome: autorNome || 'Equipe', autor_tipo: 'atendente' }), conteudo: texto, canal: 'whatsapp' }, 'return=representation')) || [];
   if (!m?.id) throw new Error('mensagem do chamado não gravada');
   await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone, canal: 'oficial', direcao: 'enviada', ...(automatico ? { autor: 'ia', tipo: 'pedido_ligacao' } : { autor: 'equipe' }), texto, ocorrido_em: new Date().toISOString(), chamado_msg_id: m.id }, 'resolution=ignore-duplicates,return=minimal');
 }

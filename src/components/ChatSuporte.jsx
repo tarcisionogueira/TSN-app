@@ -207,7 +207,7 @@ export default function ChatSuporte() {
       if (avisouInatividade.current) return;
       avisouInatividade.current = true;
       await supabase.from('chamados_mensagens').insert({
-        chamado_id: ticket.id, autor_tipo: 'ia', autor_nome: 'BidPro Assistente',
+        chamado_id: ticket.id, autor_tipo: 'ia', autor_nome: 'Fred · Assistente BidPro',
         conteudo: 'Ainda está por aqui? Estou disponível para continuar ajudando. Se não houver resposta em 15 minutos, encerro este atendimento — é só me chamar de novo pelo botão Atendimento quando quiser.',
         anexos: [],
       });
@@ -224,7 +224,7 @@ export default function ChatSuporte() {
       }).eq('id', ticket.id).in('status', ['aberto', 'saudacao']).or('tipo.is.null,tipo.neq.bug').select('id');
       if (fechou?.length) {
         await supabase.from('chamados_mensagens').insert({
-          chamado_id: ticket.id, autor_tipo: 'ia', autor_nome: 'BidPro Assistente',
+          chamado_id: ticket.id, autor_tipo: 'ia', autor_nome: 'Fred · Assistente BidPro',
           conteudo: 'Este atendimento foi encerrado por falta de resposta. Quando precisar, é só me chamar de novo pelo botão Atendimento.',
           anexos: [],
         });
@@ -292,9 +292,9 @@ export default function ChatSuporte() {
       status: 'saudacao',
     }).select().single();
     if (!novo) return;
-    const saud = `Oi, ${nomeUsuario}! 👋 Sou o assistente virtual do BidPro Brasil. Passei para saber: está gostando de navegar pela plataforma? Está conseguindo achar tudo que precisa, ou esbarrou em alguma dificuldade?\n\nSe algo não estiver funcionando como esperado, me conta (pode colar um print aqui com Ctrl+V que eu ajudo na hora 🙂). E sempre que precisar, é só clicar neste botãozinho aqui embaixo que eu te atendo.`;
+    const saud = `Oi, ${nomeUsuario}! 👋 Sou o Fred, assistente virtual do BidPro Brasil. Passei para saber: está gostando de navegar pela plataforma? Está conseguindo achar tudo que precisa, ou esbarrou em alguma dificuldade?\n\nSe algo não estiver funcionando como esperado, me conta (pode colar um print aqui com Ctrl+V que eu ajudo na hora 🙂). E sempre que precisar, é só clicar neste botãozinho aqui embaixo que eu te atendo.`;
     const ins = await supabase.from('chamados_mensagens').insert({
-      chamado_id: novo.id, autor_tipo: 'ia', autor_nome: 'BidPro Assistente', conteudo: saud, anexos: [],
+      chamado_id: novo.id, autor_tipo: 'ia', autor_nome: 'Fred · Assistente BidPro', conteudo: saud, anexos: [],
     });
     // Sem a mensagem gravada o chamado fica MUDO: o badge acende e a conversa abre vazia.
     // Antes o resultado do insert ia para uma variável que a tela usava; agora ninguém o
@@ -435,7 +435,7 @@ export default function ChatSuporte() {
       if (!resposta) throw new Error('IA sem resposta');
       const { error: eIa } = await supabase.from('chamados_mensagens').insert({
         chamado_id: tk.id, autor_tipo: 'ia',
-        autor_nome: 'BidPro Assistente', conteudo: resposta, anexos: [], ...(j.opcoes ? { opcoes: j.opcoes } : {}),
+        autor_nome: 'Fred · Assistente BidPro', conteudo: resposta, anexos: [], ...(j.opcoes ? { opcoes: j.opcoes } : {}),
       });
       if (eIa) console.error('[chat] resposta da IA não gravada', eIa.message);
       if (escalar) {
@@ -449,7 +449,7 @@ export default function ChatSuporte() {
     } catch (e) {
       console.error('[chat] IA falhou', e?.message);
       await supabase.from('chamados_mensagens').insert({
-        chamado_id: tk.id, autor_tipo: 'ia', autor_nome: 'BidPro Assistente',
+        chamado_id: tk.id, autor_tipo: 'ia', autor_nome: 'Fred · Assistente BidPro',
         conteudo: 'Não consegui processar sua mensagem no momento. Passei a sua conversa para a nossa equipe.',
         anexos: [],
       });
@@ -482,7 +482,7 @@ export default function ChatSuporte() {
       atualizado_em: new Date().toISOString(),
     }).eq('id', ticket.id);
     await supabase.from('chamados_mensagens').insert({
-      chamado_id: ticket.id, autor_tipo: 'ia', autor_nome: 'BidPro Assistente',
+      chamado_id: ticket.id, autor_tipo: 'ia', autor_nome: 'Fred · Assistente BidPro',
       conteudo: 'Ótimo! Fico feliz em ter ajudado. Este atendimento foi encerrado. Se tiver mais dúvidas, estarei por aqui.',
       anexos: [],
     });
@@ -647,7 +647,7 @@ export default function ChatSuporte() {
               )}
               <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', marginBottom: 6 }}>Falar com</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-                {[{ k: 'ia', rotulo: 'Assistente (resposta imediata)' }, ...advogados.map(a => ({ k: a.caso_id, rotulo: `${a.nome} · ${a.imovel}`.slice(0, 60), adv: true })), { k: 'equipe', rotulo: 'Equipe de atendimento' }].map(o => (
+                {[{ k: 'ia', rotulo: 'Fred, assistente (resposta imediata)' }, ...advogados.map(a => ({ k: a.caso_id, rotulo: `${a.nome} · ${a.imovel}`.slice(0, 60), adv: true })), { k: 'equipe', rotulo: 'Equipe de atendimento' }].map(o => (
                   <button key={o.k} onClick={() => setDestinoNovo(o.k)}
                     style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer',
                       border: destinoNovo === o.k ? '1px solid #0D63DB' : '1px solid #e2e8f0', background: destinoNovo === o.k ? '#eff6ff' : 'white', color: destinoNovo === o.k ? '#0D63DB' : '#475569' }}>
@@ -698,7 +698,7 @@ export default function ChatSuporte() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 3 }}>
                       {m.autor_tipo !== 'cliente' && <AvatarIA />}
                       <span style={{ fontSize: 10, color: '#94a3b8' }}>
-                        {m.autor_tipo === 'ia' ? 'BidPro Assistente'
+                        {m.autor_tipo === 'ia' ? 'Fred · Assistente BidPro'
                           : m.autor_tipo === 'atendente' ? (m.autor_nome || 'Equipe BidPro')
                           : m.autor_tipo === 'sistema' ? 'Sistema'
                           : 'Você'} · {fmtHora(m.criado_em)}

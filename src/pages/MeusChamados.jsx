@@ -118,7 +118,7 @@ export default function MeusChamados() {
       if (!resposta) throw new Error('IA sem resposta');
       const { error: eIa } = await supabase.from('chamados_mensagens').insert({
         chamado_id: chamadoAtivo.id, autor_tipo: 'ia',
-        autor_nome: 'BidPro Assistente', conteudo: resposta, anexos: [], ...(j.opcoes ? { opcoes: j.opcoes } : {}),
+        autor_nome: 'Fred · Assistente BidPro', conteudo: resposta, anexos: [], ...(j.opcoes ? { opcoes: j.opcoes } : {}),
       });
       if (eIa) console.error('[meus-chamados] resposta da IA não gravada', eIa.message);
       if (escalar) await passarParaEquipe(bug);
@@ -126,7 +126,7 @@ export default function MeusChamados() {
       // 07/11: o `catch` era vazio — IA fora do ar = cliente sem resposta e sem aviso. Agora vai para a equipe.
       console.error('[meus-chamados] IA falhou', e?.message);
       const { error: eAviso } = await supabase.from('chamados_mensagens').insert({
-        chamado_id: chamadoAtivo.id, autor_tipo: 'ia', autor_nome: 'BidPro Assistente',
+        chamado_id: chamadoAtivo.id, autor_tipo: 'ia', autor_nome: 'Fred · Assistente BidPro',
         conteudo: 'Não consegui processar sua mensagem no momento. Passei a sua conversa para a nossa equipe.', anexos: [],
       });
       if (eAviso) console.error('[meus-chamados] aviso de falha não gravado', eAviso.message);
@@ -207,7 +207,7 @@ export default function MeusChamados() {
                     </div>
                   )}
                   <span style={{ fontSize: 11, color: '#94a3b8' }}>
-                    {m.autor_tipo === 'ia' ? 'BidPro Assistente' : m.autor_tipo === 'atendente' ? (m.autor_nome || 'Equipe BidPro Brasil') : 'Você'} · {fmtHora(m.criado_em)}
+                    {m.autor_tipo === 'ia' ? 'Fred · Assistente BidPro' : m.autor_tipo === 'atendente' ? (m.autor_nome || 'Equipe BidPro Brasil') : 'Você'} · {fmtHora(m.criado_em)}
                   </span>
                 </div>
                 <div style={{
