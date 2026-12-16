@@ -743,7 +743,7 @@ export default function Atendimento() {
     <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', alignSelf: 'start', flexWrap: 'wrap' }}>
       {telas.map(([k, l, Icon]) => (
         <button key={k} type="button" onClick={() => setModo(k)} aria-pressed={telaAtual === k}
-          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, minWidth: 140, flex: '0 0 auto', boxSizing: 'border-box', padding: '0 14px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 800, cursor: 'pointer',
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, minWidth: estreito ? 0 : 140, flex: estreito ? '1 1 auto' : '0 0 auto', boxSizing: 'border-box', padding: '0 14px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 800, cursor: 'pointer',
             background: telaAtual === k ? '#111111' : 'white', color: telaAtual === k ? 'white' : '#334155' }}>
           <Icon size={15} /> {l}
         </button>
@@ -752,7 +752,9 @@ export default function Atendimento() {
   );
   if (telaAtual !== 'chamados') {
     return (
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: estreito ? '16px 12px' : '24px 20px', minHeight: 'calc(100vh - 140px)', display: 'grid', gap: 16, alignContent: 'start' }}>
+      // 16/12 (dono, celular): sem coluna explícita a grade media a tabela de Campanhas (cabeçalhos sem quebra) e a página
+      // inteira ficava mais larga que a tela — cartões, abas e textos cortados à direita. minmax(0, 1fr) prende na largura.
+      <div style={{ maxWidth: 1200, margin: '0 auto', padding: estreito ? '16px 12px' : '24px 20px', minHeight: 'calc(100vh - 140px)', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start', boxSizing: 'border-box' }}>
         {menuTelas}
         {telaAtual === 'email' && <CaixaEmail soPessoal={papelAtendimento === 'advogado'} ehDono={papelAtendimento === 'admin'} />}
         {telaAtual === 'campanhas' && (
@@ -1134,7 +1136,9 @@ export default function Atendimento() {
               )}
             </div>
             {/* Celular (11/12): sem quebra, Status + Dossiê + Assumir + Finalizar estouravam a largura da tela. */}
-            <div style={{ display: 'flex', gap: 8, flexWrap: estreito ? 'wrap' : 'nowrap', alignItems: 'center', flexShrink: 0 }}>
+            {/* 16/12 (dono): com flexShrink 0 a linha tomava a largura de tudo junto e o Finalizar saía da tela; no celular ela
+                ocupa a linha inteira e quebra. */}
+            <div style={{ display: 'flex', gap: estreito ? 6 : 8, flexWrap: estreito ? 'wrap' : 'nowrap', alignItems: 'center', ...(estreito ? { flex: '1 1 100%', minWidth: 0 } : { flexShrink: 0 }) }}>
               {(() => {
                 const s = STATUS_CFG[chamadoAtivo.status];
                 return (
@@ -1142,26 +1146,26 @@ export default function Atendimento() {
                 );
               })()}
               <button type="button" onClick={() => setDossieAberto(true)} title="Tudo o que se sabe do cliente: perfil, WhatsApp, inscrições nas LPs e atividade"
-                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', background: 'white', color: '#0D63DB', border: '1px solid #0D63DB', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: 'white', color: '#0D63DB', border: '1px solid #0D63DB', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                 <ClipboardList size={14} /> Dossiê
               </button>
               {chamadoAtivo.canal === 'whatsapp' && situacaoWa?.oficial && chamadoAtivo.status !== 'finalizado' && (
                 <button type="button" disabled={!!ligarPara && ligarPara.id !== chamadoAtivo.id} title={ligarPara && ligarPara.id !== chamadoAtivo.id ? 'Feche a ligação aberta antes de ligar para outra pessoa' : 'Ligar para a pessoa pelo WhatsApp'}
                   onClick={() => setLigarPara({ id: chamadoAtivo.id, nome: chamadoAtivo.user_nome || 'Contato' })}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', background: 'white', color: '#15803d', border: '1px solid #15803d', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer', opacity: ligarPara && ligarPara.id !== chamadoAtivo.id ? 0.5 : 1 }}>
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: 'white', color: '#15803d', border: '1px solid #15803d', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer', opacity: ligarPara && ligarPara.id !== chamadoAtivo.id ? 0.5 : 1 }}>
                   <Phone size={14} /> Ligar
                 </button>
               )}
               {dossieAberto && <DossieCliente chamadoId={chamadoAtivo.id} onClose={() => setDossieAberto(false)} />}
               {['aberto', 'aguardando_atendente'].includes(chamadoAtivo.status) && (
                 <button onClick={assumirChamado}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                   <UserCheck size={14} /> Assumir
                 </button>
               )}
               {chamadoAtivo.status !== 'finalizado' && (
                 <button onClick={finalizarChamado}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', background: '#f1f5f9', color: '#64748b', border: '1px solid #e2e8f0', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: '#f1f5f9', color: '#64748b', border: '1px solid #e2e8f0', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                   <CheckCircle2 size={14} /> Finalizar
                 </button>
               )}

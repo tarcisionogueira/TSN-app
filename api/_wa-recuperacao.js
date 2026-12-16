@@ -41,9 +41,25 @@ export function textoReplayParaIa(cfg, conv = {}) {
 
 /** A nossa última mensagem foi o convite com "responder SIM" e a pessoa disse que sim? Puro. `nossas` vem da mais nova para a mais antiga. */
 export function disseSimAoConvite(nossas, falas) {
-  return /responder SIM que eu garanto a sua vaga/.test(nossas?.[0]?.texto || '')
-    && (falas || []).some((f) => /^\W*(sim|s|quero|claro|pode|com certeza|tenho( sim| interesse)?|garant[ae]|eu quero)(?![a-zà-ú])/i.test(f) && !/\bn[ãa]o\b/i.test(f));
+  // 16/12: os convites dizem "responder SIM", "eu te mando o link por aqui" ou "me avisa que eu mando o link". A Márcia
+  // respondeu "Ok" ao segundo e a IA prometeu avisar sem gravar o pedido: ela ficaria sem o link.
+  return CONVITE.test(nossas?.[0]?.texto || '')
+    && (falas || []).some((f) => /^\W*(sim|s|ok|okay|okk|quero|claro|pode|pode mandar|manda|beleza|blz|com certeza|tenho( sim| interesse)?|garant[ae]|eu quero|👍)(?![a-zà-ú])/i.test(f) && !/\bn[ãa]o\b/i.test(f));
 }
+const CONVITE = /responder SIM|mando o link por aqui/i;
+
+/** O convite perguntou "você conseguiu assistir/ver?" e a resposta foi só um "não" (16/12, Geovane). Não é recusa do
+ *  convite: é "não vi". A IA respondeu com a oferta e esqueceu o link; quem chama garante a pergunta do link. Puro. */
+export function naoViuNoConvite(nossas, falas) {
+  return CONVITE.test(nossas?.[0]?.texto || '') && /conseguiu (assistir|ver)/i.test(nossas[0].texto)
+    && (falas || []).some((f) => /^\W*n[ãa]o(,? (consegui|deu|vi|assisti|pude))?\W*$/i.test(f));
+}
+/** A última mensagem nossa é o convite da recuperação, mandado pela IA? Então a pessoa responde à IA, mesmo com o chamado
+ *  "em atendimento" desde a véspera (16/12, Roseane: "Sim" às 7h38 ficou "aguardando humano" e o pedido não foi gravado). Puro. */
+export function respondeAoConviteDaIa(nossas) {
+  return nossas?.[0]?.autor === 'ia' && CONVITE.test(nossas[0].texto || '');
+}
+export const PERGUNTA_LINK = 'Quer que eu te mande o link da nova transmissão por aqui, pouco antes de começar? É só responder SIM.';
 
 /** Filtro de quem recebe o link na hora: quem pediu, ou quem chegou por anúncio depois da palestra. */
 export function filtroReplay(s) {

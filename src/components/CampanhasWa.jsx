@@ -116,11 +116,11 @@ export default function CampanhasWa({ onFechar, onNova }) {
   }), { enviados: 0, entregues: 0, lidos: 0, responderam: 0, sairam: 0, falhas: 0, pendentes: 0 });
 
   return (
-    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14 }}>
+    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
         <strong style={{ fontSize: 15 }}>📣 Campanhas do WhatsApp</strong>
         <span style={{ fontSize: 11.5, color: '#64748b' }}>Cada rodada sai aos poucos, seg–sáb das 9h às 20h.</span>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           {[7, 30, 90].map((n) => (
             <button key={n} type="button" onClick={() => setDias(n)} style={{ ...btn, background: dias === n ? '#111' : 'white', color: dias === n ? 'white' : '#334155' }}>{n} dias</button>
           ))}
@@ -135,7 +135,7 @@ export default function CampanhasWa({ onFechar, onNova }) {
 
       {(d.estado === 'ok' || d.estado === 'atualizando') && (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8, marginBottom: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(130px, 100%), 1fr))', gap: 8, marginBottom: 12 }}>
             <Cartao titulo={`Enviados (${d.dias}d)`} valor={tot.enviados} sub={tot.pendentes ? `${tot.pendentes} na fila` : 'nenhum na fila'} />
             <Cartao titulo="Entregues" valor={pct(tot.entregues, tot.enviados)} sub={`${tot.entregues} pessoas`} />
             <Cartao titulo="Lidos" valor={pct(tot.lidos, tot.enviados)} sub={`${tot.lidos} pessoas`} />

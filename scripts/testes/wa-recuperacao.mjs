@@ -1,6 +1,6 @@
 // Recuperação de venda e nova transmissão (15/12). Sem rede.
 import assert from 'node:assert/strict';
-import { replayVigente, textoReplayParaIa, filtroReplay, porQueNao, enviarRecuperacoes, disseSimAoConvite } from '../../api/_wa-recuperacao.js';
+import { replayVigente, textoReplayParaIa, filtroReplay, porQueNao, enviarRecuperacoes, disseSimAoConvite, naoViuNoConvite, respondeAoConviteDaIa } from '../../api/_wa-recuperacao.js';
 import { respostaDoBotao } from '../../api/_wa-fluxo.js';
 const cfg = { ativo: true, marca: 'r', ate: '2026-12-20T02:59:00Z', novos_desde: '2026-12-16T00:00:00Z' };
 const t = (s) => Date.parse(s);
@@ -15,7 +15,14 @@ assert.match(porQueNao(l, { ...c, ultima_msg_deles_em: '2026-12-16T10:00Z' }, t(
 const conv16 = [{ texto: 'Se tiver interesse, é só responder SIM que eu garanto a sua vaga e te mando o link.' }];
 for (const f of ['SIM', 'sim, quero', 'Quero', 'Sim!', 'tenho interesse']) assert.ok(disseSimAoConvite(conv16, [f]), f);
 for (const f of ['não', 'simples assim?', 'quero não', 'já assisti']) assert.ok(!disseSimAoConvite(conv16, [f]), f);
-assert.ok(!disseSimAoConvite([{ texto: 'outra' }], ['sim'])); assert.ok(!disseSimAoConvite(null, ['sim']));
+assert.ok(!disseSimAoConvite([{ texto: 'outra' }], ['sim']));
+const marcia = [{ texto: 'Ainda esta semana ela será transmitida de novo. Se quiser, eu te mando o link por aqui.' }];
+for (const f of ['Ok', 'pode mandar', 'manda']) assert.ok(disseSimAoConvite(marcia, [f]), f);
+const geo = [{ texto: 'Oi, Geovane! Você conseguiu ver a palestra de ontem até o fim? Se não deu, é só responder SIM que eu garanto a sua vaga.' }];
+for (const f of ['Não', 'não consegui', 'Nao deu.']) assert.ok(naoViuNoConvite(geo, [f]), f);
+for (const f of ['não tenho interesse', 'sim']) assert.ok(!naoViuNoConvite(geo, [f]), f);
+assert.ok(!naoViuNoConvite(marcia, ['não']), 'sem a pergunta "conseguiu"');
+assert.ok(respondeAoConviteDaIa([{ autor: 'ia', ...geo[0] }])); assert.ok(!respondeAoConviteDaIa([{ autor: 'equipe', ...geo[0] }])); assert.ok(!respondeAoConviteDaIa([{ autor: 'ia', texto: 'oi' }])); assert.ok(!disseSimAoConvite(null, ['sim']));
 // marcada para 7h sai às 7h; não antes.
 assert.equal(porQueNao({ ...l, enviar_apos: '2026-12-16T10:00Z' }, c, t('2026-12-16T10:01Z')), null); assert.equal(porQueNao({ ...l, enviar_apos: '2026-12-16T10:00Z' }, c, t('2026-12-16T09:30Z')), 'espera');
 const estado = { 1: 'liberado', 2: 'liberado' }; const foi = [];

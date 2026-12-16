@@ -56,7 +56,7 @@ import { tratarRespostaDocumento, notaDocumentoPendente } from './_wa-docs.js';
 import { mostrarTetoWa, tratarBotaoTeto, RE_PEDE_TETO, RE_BOTAO_TETO } from './_teto-wa.js';
 import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
-import { lerReplay, textoReplayParaIa, disseSimAoConvite } from './_wa-recuperacao.js';
+import { lerReplay, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
@@ -722,6 +722,9 @@ async function atender(tel, pendentes) {
     const [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=status`).catch((e) => { console.warn('[wa-resp] status do chamado ilegível:', e?.message || e); return []; })) || [];
     if (ch && ['em_atendimento', 'aguardando_atendente'].includes(ch.status)) { humanoConduz = `chamado ${ch.status} — humano conduz`; statusChamado = ch.status; }
   }
+  // 16/12: o convite da recuperação saiu pela IA depois da conversa da equipe; a resposta a ele é da IA (só a pausa por
+  // chamado; pausa explícita de um atendente, `ia_pausada_ate`, continua valendo).
+  if (statusChamado && respondeAoConviteDaIa(nossas)) humanoConduz = null;
   let retomou = false;
   if (humanoConduz) {
     const minhasMsgs = pendentes.filter((m) => meus.includes(m.id));
@@ -1013,6 +1016,8 @@ async function atender(tel, pendentes) {
   } else if (convidaGrupo) out.resposta = colarGrupo(out.resposta, grupo.link, Date.parse(grupo.data) <= Date.now());
   // 16/12: o convite pede "responda SIM"; o sim vale como pedido do link mesmo que a IA esqueça o marcador.
   if (disseSimAoConvite(nossas, minhasFalas.map((m) => m.texto || ''))) out.replay = true;
+  else if (!conv?.replay_interesse_em && naoViuNoConvite(nossas, minhasFalas.map((m) => m.texto || '')) && !out.replay
+    && !/transmiss|link/i.test(out.resposta || '')) out.resposta = `${String(out.resposta || '').trim()}\n\n${PERGUNTA_LINK}`.trim();
   if (out.replay && !conv?.replay_interesse_em) await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { replay_interesse_em: new Date().toISOString() }, 'return=minimal')
     .catch((e) => console.error('[wa-resp] pedido do link da nova transmissão NÃO gravado:', tel.slice(-4), e?.message || e));
   // LINK DA SALA junto da resposta (15/12): a IA respondeu ao que a pessoa disse e o convite coube ([[SALA]]).

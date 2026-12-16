@@ -39,6 +39,17 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
 
+## 16/12 (manhã) — ABERTURA: RESPOSTAS À RECUPERAÇÃO E TELA CORTADA NO CELULAR
+
+- **Recuperação (#721 fechada):** 57 enviadas (49 entregues, 6 lidas às 7h40), 1 pulada de propósito, 0 falha.
+- **Três respostas, três defeitos de leitura (corrigidos em `api/_wa-recuperacao.js` + `whatsapp-responder.js`, teste em `scripts/testes/wa-recuperacao.mjs`):**
+  - Roseane respondeu "Sim" e ficou `aguardando humano`: o chamado seguia `em_atendimento` desde o link mandado pela equipe na véspera. Agora, se a nossa última mensagem é o convite da IA, a resposta é da IA (`respondeAoConviteDaIa`; pausa explícita de atendente continua valendo).
+  - Márcia respondeu "Ok" a "eu te mando o link por aqui" e a IA prometeu avisar sem gravar o pedido. `disseSimAoConvite` passou a reconhecer esse convite e "ok/manda/pode mandar".
+  - Geovane respondeu "Não" a "conseguiu ver até o fim?" e recebeu a oferta, sem o link. `naoViuNoConvite` acrescenta a pergunta do link quando a IA não a fez.
+  - ⚠️ As três ficaram SEM `replay_interesse_em` (foram antes do deploy). Márcia e Roseane pediram o link: gravar à mão antes da transmissão (#720).
+- **Tela cortada no celular (Atendimento):** a grade das telas Campanhas/E-mail/Painel não tinha coluna limitada, então a tabela de Campanhas alargava a página inteira; a barra Status · Dossiê · Ligar · Assumir · Finalizar não quebrava linha (`flexShrink: 0`). Corrigido; **build ok, não conferido no celular**.
+- **Abertura:** segurança 0/0, regras 0, KYC 0, backup em dia, ninguém esperando humano. Erros da Vercel de 24 h são quase todos da queda das 20h26 de 15/12 (#708). Captura: #723 (HASTA e 15 fontes zeradas no mesmo minuto). CNJ: o fallback da chave cobre, mas a `CNJ_DATAJUD_KEY` velha segue na Vercel e o TJSP dá timeout.
+
 ## 16/12 (00h30) — ENCERRAMENTO: RECUPERAÇÃO AGENDADA E O QUE ABRIR PRIMEIRO
 
 - **Agendado (dono autorizou, inclusive de madrugada):** 58 mensagens em `wa_recuperacao` (campanha `ppa7d-dez26`): 5 entre 1h10 e 6h05, cada uma cerca de 30 min antes de a janela de 24 h fechar, e 53 a partir das 7h (8 por minuto). Texto livre, sem custo.
