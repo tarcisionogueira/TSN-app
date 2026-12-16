@@ -9,6 +9,18 @@ const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
+/**
+ * Cliente OAuth da conexão pela tela (Meet). 16/12: o cliente antigo da Vercel (GOOGLE_OAUTH_*) mora num projeto
+ * do Google Cloud fora da reimob e também serve o Google Ads — trocá-lo derrubaria o Ads. O Meet usa o cliente
+ * próprio (GOOGLE_MEET_CLIENT_ID / _SECRET, projeto da reimob) e só cai no antigo se ele não existir.
+ * O refresh token gravado pela tela SÓ renova com o MESMO cliente que o emitiu.
+ */
+export function clienteMeet() {
+  const id = (process.env.GOOGLE_MEET_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_ID || '').trim();
+  const secret = (process.env.GOOGLE_MEET_CLIENT_SECRET || process.env.GOOGLE_OAUTH_CLIENT_SECRET || '').trim();
+  return id && secret ? { id, secret, proprio: !!process.env.GOOGLE_MEET_CLIENT_ID } : null;
+}
+
 export const ESCOPOS_GOOGLE = [
   'openid', 'email',
   'https://www.googleapis.com/auth/calendar.events',
@@ -46,10 +58,11 @@ export async function registrarErroGoogle(msg) {
  */
 export async function tokenGoogle() {
   if (cache && cache.exp > Date.now() + 60_000) return cache;
-  const client_id = process.env.GOOGLE_OAUTH_CLIENT_ID;
-  const client_secret = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
-  if (!client_id || !client_secret) return null;
   const doBanco = await credencialDoBanco();
+  // Credencial da tela → cliente do Meet; refresh token antigo da Vercel → cliente antigo.
+  const cli = doBanco ? clienteMeet() : { id: process.env.GOOGLE_OAUTH_CLIENT_ID, secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET };
+  const client_id = cli?.id; const client_secret = cli?.secret;
+  if (!client_id || !client_secret) return null;
   const refresh_token = doBanco?.refresh_token || process.env.GOOGLE_OAUTH_REFRESH_TOKEN;
   if (!refresh_token) return null;
   const res = await fetch(TOKEN_URL, {

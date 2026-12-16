@@ -6,7 +6,8 @@
  * GET ?code&state     → retorno do Google: troca o code pelo refresh token, grava em `google_credencial` e
  *                       volta para o painel com ?google=ok (ou ?google=erro&motivo=...).
  *
- * ENVS (nomes; o repositório é público): GOOGLE_OAUTH_CLIENT_ID e GOOGLE_OAUTH_CLIENT_SECRET (já existentes).
+ * ENVS (nomes; o repositório é público): GOOGLE_MEET_CLIENT_ID e GOOGLE_MEET_CLIENT_SECRET (cliente "BidPro Brasil - Web",
+ * projeto da reimob); sem eles, usa GOOGLE_OAUTH_CLIENT_ID / _SECRET.
  * No Google Cloud, o cliente OAuth precisa ter este endereço em "URIs de redirecionamento autorizados", e a
  * "Google Meet REST API" precisa estar ativada no projeto.
  */
@@ -15,12 +16,14 @@ export const config = { runtime: 'nodejs', maxDuration: 20 };
 import crypto from 'node:crypto';
 import { getUser } from './_auth.js';
 import { assinarState, lerState } from './ig-oauth.js';
-import { ESCOPOS_GOOGLE, tokenGoogle, temEscopoMeet } from './_google.js';
+import { ESCOPOS_GOOGLE, tokenGoogle, temEscopoMeet, clienteMeet } from './_google.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
-const CLIENT_ID = process.env.GOOGLE_OAUTH_CLIENT_ID;
-const CLIENT_SECRET = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
+// Cliente do Meet (GOOGLE_MEET_CLIENT_ID / _SECRET, projeto da reimob); sem ele, o antigo GOOGLE_OAUTH_*.
+const CLI = clienteMeet();
+const CLIENT_ID = CLI?.id;
+const CLIENT_SECRET = CLI?.secret;
 export const REDIRECT_URI = 'https://www.bidprobrasil.com.br/api/google-oauth';
 const VOLTA = 'https://www.bidprobrasil.com.br/#/admin?aba=Equipe&sub=agenda';
 
@@ -50,7 +53,7 @@ export default async function handler(req, res) {
     try {
       const [perfil] = (await sb('GET', `perfis?id=eq.${user.id}&select=role`)) || [];
       if (perfil?.role !== 'admin') return res.status(403).json({ error: 'Apenas admin' });
-      if (!CLIENT_ID || !CLIENT_SECRET) return res.status(503).json({ error: 'GOOGLE_OAUTH_CLIENT_ID / _SECRET ausentes na Vercel' });
+      if (!CLIENT_ID || !CLIENT_SECRET) return res.status(503).json({ error: 'GOOGLE_MEET_CLIENT_ID / _SECRET ausentes na Vercel' });
 
       if (req.body?.acao === 'status') {
         const [c] = (await sb('GET', 'google_credencial?id=eq.1&select=email,escopos,conectado_em,ultimo_erro,ultimo_erro_em')) || [];
@@ -87,7 +90,7 @@ export default async function handler(req, res) {
   if (q.error) return voltar(res, false, `Google: ${q.error_description || q.error}`);
   if (!q.code) return res.status(200).json({ ok: true, service: 'google-oauth', redirect_uri: REDIRECT_URI, configurado: !!(CLIENT_ID && CLIENT_SECRET) });
   if (!lerState(q.state)) return voltar(res, false, 'link de conexão vencido ou inválido — clique em Conectar de novo');
-  if (!CLIENT_ID || !CLIENT_SECRET) return voltar(res, false, 'GOOGLE_OAUTH_CLIENT_ID / _SECRET ausentes na Vercel');
+  if (!CLIENT_ID || !CLIENT_SECRET) return voltar(res, false, 'GOOGLE_MEET_CLIENT_ID / _SECRET ausentes na Vercel');
 
   try {
     const r = await fetch('https://oauth2.googleapis.com/token', {

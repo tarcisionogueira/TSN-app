@@ -73,7 +73,7 @@ Se um dia o plano virar pago: atualize a linha em `integracao_preco` **e** crie
 
 ## Opcionais que podem estar ou não (confirme em `/api/system-status`, não no chute)
 
-`GOOGLE_ADS_*` (conversão offline do PIX), `ONR_EMAIL`/`ONR_SENHA`, `GOOGLE_OAUTH_*`
+`GOOGLE_ADS_*` (conversão offline do PIX), `ONR_EMAIL`/`ONR_SENHA`, `GOOGLE_OAUTH_*`, `GOOGLE_MEET_CLIENT_ID`/`GOOGLE_MEET_CLIENT_SECRET` (cliente "BidPro Brasil - Web" do projeto da reimob, só para o Meet com transcrição — 16/12)
 (agenda), `META_CAPI_TEST_CODE` (só para a aba "Testar eventos").
 
 ## Como conferir o Meta sem inscrição real
