@@ -94,5 +94,10 @@ assert.equal(lerResposta('quando vence a próxima parcela?', { modo: 'confirmar'
     await guardarNoDestino({ m: { wamid: 'w', midia: { id: 'md', mime: 'application/pdf' } }, userId: 'u', op: { tipo: 'arremate', imovel_id: 'i', rotulo: 'x' }, leitura: { tipo: lido } });
     assert.equal(anexo.tipo, tipo, lido);
   }
+  for (const [lido, descricao, forma, tipo] of [['auto_carta_arrematacao', 'Auto de arrematação', 'parcelado', 'auto_arrematacao'], ['auto_carta_arrematacao', 'Carta de arrematação', 'a_vista', 'carta_arrematacao'],
+    ['comprovante_pagamento', 'Comprovante de pagamento de boleto da CAIXA', 'a_vista', 'comprovante_pagamento'], ['comprovante_pagamento', 'Pagamento do ITBI', 'a_vista', 'outro'], ['comprovante_pagamento', 'Pagamento de boleto', 'parcelado', 'comprovante_parcela']]) {
+    await guardarNoDestino({ m: { wamid: 'w', midia: { id: 'md', mime: 'application/pdf' } }, userId: 'u', op: { tipo: 'arremate', imovel_id: 'i', rotulo: 'x', forma }, leitura: { tipo: lido, descricao } });
+    assert.equal(anexo.tipo, tipo, descricao);
+  }
 }
 console.log('wa-docs: ok');

@@ -21,6 +21,7 @@ import { medirGemini } from './_uso.js';
 import { habilitacaoAberta } from './_aquisicao-wa.js';
 import { avisarNoCelular } from './_push-equipe.js';
 import { registrarAlerta } from './_alertas.js';
+import { provaArrematacao } from './_arremate-prova.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -259,6 +260,7 @@ export async function operacoesDaConta(userId) {
     let valores = [a.valor_arrematacao];
     try { valores = valores.concat((cronograma(a) || []).map((p) => p.valor)); } catch (e) { console.warn('[wa-docs] cronograma ilegível (segue sem parcelas):', e?.message || e); }
     ops.push({ tipo: 'arremate', arrematado_id: a.id, imovel_id: a.imovel_id, rotulo: rotuloArr(a), titulo: a.titulo, cidade: a.cidade,
+      forma: a.parcelamento?.forma === 'parcelado' ? 'parcelado' : 'a_vista',
       endereco: a.imovel?.endereco || null, processo: a.imovel?.numero_processo || null, matricula: a.imovel?.matricula || null,
       valores: valores.map(Number).filter((v) => v > 0) });
   }
@@ -333,6 +335,9 @@ export async function guardarNoDestino({ m, userId, op, leitura, direto = false 
   await subir(path, bytes, mime);
   const tipoAnexo = op.tipo === 'cartorio' ? 'comprovante_cartorio'
     // Guia/boleto NÃO prova pagamento (15/12): como comprovante, o parcelas-documentos-cron marcaria a parcela PAGA.
+    // Auto, carta e pagamento da compra à vista entram com o tipo que a fila "Arremates a confirmar" reconhece (15/12).
+    : leitura?.tipo === 'auto_carta_arrematacao' ? (/carta/i.test(leitura.descricao || '') ? 'carta_arrematacao' : 'auto_arrematacao')
+    : leitura?.tipo === 'comprovante_pagamento' && op.forma === 'a_vista' ? (provaArrematacao({ tipo: 'comprovante_pagamento', titulo: leitura.descricao }) ? 'comprovante_pagamento' : 'outro')
     : leitura?.tipo === 'comprovante_pagamento' ? 'comprovante_parcela' : ['boleto', 'guia_judicial'].includes(leitura?.tipo) ? 'guia_parcela'
       : leitura?.tipo === 'itbi' ? 'itbi' : leitura?.tipo === 'escritura' ? 'escritura' : 'outro';
   const [anexo] = await gravar('POST', 'imovel_anexos', {

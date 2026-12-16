@@ -39,6 +39,14 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
 
+## 15/12 (noite) — PROVA DA ARREMATAÇÃO PEDIDA PELO WHATSAPP
+
+- Decisão do dono: a arrematação fica guardada como dado nosso mesmo quando o cliente sai do plano. Quem saiu NÃO é cobrado; o pedido sai quando a pessoa escrever sendo assessorada ou Investidor Pro com arrematação registrada (`api/_wa-pendencias.js`, no máximo 1 vez a cada 7 dias, só em resposta).
+- A fila "Arremates a confirmar" não olhava os documentos do CASO (chegam por e-mail) e dizia "sem comprovante" com ele guardado. `api/_arremate-prova.js` é a regra única do que prova (ITBI e cartório não valem), usada na fila e no WhatsApp.
+- RG e comprovante de residência que já estão no caso, em nome do cliente, deixam de ser pedidos.
+- Auto, carta e comprovante à vista recebidos pelo WhatsApp entravam como "outro" ou "parcela"; agora entram com o tipo que a fila reconhece.
+- Conciliação: 43 resgates "account_money" saíram de 3.9 para 9.1 (autorizado pelo dono). O credor `account` segue com padrão 3.9: os próximos voltam a cair em receita até o dono decidir.
+
 ## 15/12 (noite) — FINANCEIRO REORGANIZADO E TELA ÚNICA DE VENDAS E CHECKOUTS
 
 Pedido do dono depois de um aviso de "compras no lançamento" que nenhum registro confirmava: não havia onde ver quem gerou boleto ou passou cartão.

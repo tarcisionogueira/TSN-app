@@ -709,7 +709,7 @@ async function atender(tel, pendentes) {
   const sala = await lerSala(sb).catch((e) => { console.warn('[wa-resp] sala da palestra não lida (segue sem):', e?.message || e); return null; });
   let arrematesLidos = true;
   const arremates = perfil ? await arrematesAtendidos({ userId: perfil.id }).catch((e) => { arrematesLidos = false; console.warn('[wa-resp] arremates não lidos (segue sem):', e?.message || e); return []; }) : [];
-  // O QUE FALTA DO ASSESSORADO (15/12, dono): documentos pessoais e comprovantes do parcelamento judicial. Sem leitura, não pede.
+  // O QUE FALTA DO ASSESSORADO ou do Investidor Pro que arrematou (15/12, dono): pessoais, prova da arrematação e parcelas. Sem leitura, não pede.
   const pendencias = perfil && arrematesLidos ? await pendenciasDoAssessorado({ perfil, arremates }).catch((e) => { console.warn('[wa-resp] pendências do assessorado não lidas (segue sem pedir):', e?.message || e); return null; }) : null;
   const cartorio = perfil ? await textoCartorioParaIa(perfil.id).catch((e) => { console.warn('[wa-resp] serviços de cartório não lidos (segue sem):', e?.message || e); return ''; }) : '';
   // 14/12 (dono): a IA dizia "não tenho acesso" e que o PDF "chegou sem texto". A regra de arquivos, dita do jeito certo:

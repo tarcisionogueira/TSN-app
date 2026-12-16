@@ -24,12 +24,24 @@ assert.equal(m.horaDePedir(null), true); assert.equal(m.horaDePedir(new Date().t
 assert.equal(m.horaDePedir(new Date(Date.now() - 8 * 86400e3).toISOString()), true);
 
 // Leitura: só assessorado; falha de leitura LANÇA (nunca vira "você não mandou").
-let status = 200, docs = [{ tipo: 'pessoal_rg_cnh' }], conta = { nome: 'Ana Souza' };
-globalThis.fetch = async (u) => new Response(JSON.stringify(String(u).includes('usuario_docs') ? docs : [conta]), { status });
+let status = 200, docs = [{ tipo: 'pessoal_rg_cnh' }], conta = { nome: 'Ana Souza' }, T = {};
+globalThis.fetch = async (u) => { const t = String(u).match(/v1\/(\w+)/)[1]; return new Response(JSON.stringify(t === 'usuario_docs' ? docs : t === 'perfis' ? [conta] : T[t] || []), { status }); };
 assert.equal(await m.pendenciasDoAssessorado({ perfil: { id: 'u', role: 'top2' }, arremates: [] }), null);
 assert.deepEqual((await m.pendenciasDoAssessorado({ perfil: { id: 'u', role: 'assessorado' }, arremates: [] })).docs, ['certidão de casamento ou de nascimento', 'comprovante de residência']);
 conta = { nome: 'Alfa Negócios Imob' };
 assert.deepEqual((await m.pendenciasDoAssessorado({ perfil: { id: 'u', role: 'assessorado' }, arremates: [] })).docs, ['comprovante de residência']);
+// Arrematação sem prova: pede ao assessorado e ao Investidor Pro que arrematou; quem saiu do plano não é cobrado.
+{
+  const I = '11111111-1111-4111-8111-111111111111'; conta = { nome: 'Ana Souza' };
+  T = { arrematados: [{ id: 'a1', imovel_id: I, titulo: 'Casa na Rua Alfa', parcelamento: { forma: 'a_vista' } }], casos: [{ id: 'c1', imovel_id: I }] };
+  const ler = (role) => m.pendenciasDoAssessorado({ perfil: { id: 'u', role }, arremates: [] });
+  assert.equal(await ler('explorador'), null);
+  for (const role of ['top2', 'assessorado']) { const p = await ler(role); assert.equal(p.semProva.length, 1); const t = m.textoPedidoPendencias(p); assert.match(t, /Rua Alfa\).*comprovante de pagamento da compra/); assert.doesNotMatch(t, /alguma arrematação judicial/); if (role === 'top2') { assert.doesNotMatch(t, /assessoria/); console.log(`---\n${t}`); } }
+  T.caso_documentos = [{ caso_id: 'c1', tipo: 'comprovante_pagamento', titulo: 'Pagamento do ITIV' }]; assert.equal((await ler('top2')).semProva.length, 1, 'ITIV não prova a compra');
+  T.caso_documentos.push({ caso_id: 'c1', tipo: 'comprovante_pagamento', titulo: 'Comprovante de Pagamento de Boleto' }, { caso_id: 'c1', tipo: 'comprovante_residencia', resumo: 'Conta de luz de Ana Lima Souza' }, { caso_id: 'c1', tipo: 'certidao_casamento', pessoa: 'Bia Lima' });
+  const p = await ler('top2'); assert.deepEqual([p.semProva, p.docs], [[], ['certidão de casamento ou de nascimento']]);
+  T.caso_documentos = []; T.arremate_confirmacao = [{ arrematado_id: 'a1' }]; assert.deepEqual((await ler('top2')).semProva, []);
+}
 status = 500; await assert.rejects(m.pendenciasDoAssessorado({ perfil: { id: 'u', role: 'assessorado' }, arremates: [] }));
 
 // Papel de arremate ainda não cadastrado: assessorado vai para a equipe; os demais seguem recusados.

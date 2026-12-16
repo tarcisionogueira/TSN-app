@@ -14,12 +14,12 @@
 export const config = { runtime: 'edge' };
 
 import { getUser, unauthorized } from './_auth.js';
+import { TIPOS_PROVA, provaArrematacao } from './_arremate-prova.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const APP_ORIGIN = process.env.APP_ORIGIN || 'https://bidprobrasil.com.br';
 const ROLES_EQUIPE = ['admin', 'analista'];
-const TIPOS_COMPROVANTE = ['auto_arrematacao', 'carta_arrematacao', 'comprovante_pagamento'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': APP_ORIGIN } });
@@ -45,7 +45,17 @@ async function assinar(storagePath) {
 async function comprovantesDe(imovelIds) {
   const ids = imovelIds.filter((i) => UUID_RE.test(i || ''));
   if (!ids.length) return [];
-  return ler(`imovel_anexos?imovel_id=in.(${ids.join(',')})&tipo=in.(${TIPOS_COMPROVANTE.join(',')})&select=id,imovel_id,tipo,nome,storage_path,url,criado_em&order=criado_em.desc`);
+  return ler(`imovel_anexos?imovel_id=in.(${ids.join(',')})&tipo=in.(${TIPOS_PROVA.join(',')})&select=id,imovel_id,tipo,nome,storage_path,url,criado_em&order=criado_em.desc`);
+}
+// 15/12: o comprovante que chegou por e-mail fica nos documentos do CASO, e a fila dizia "sem comprovante" com ele guardado.
+async function comprovantesDoCaso(arremates) {
+  const alvo = arremates.filter((a) => UUID_RE.test(a.imovel_id || '') && UUID_RE.test(a.user_id || ''));
+  if (!alvo.length) return [];
+  const casos = await ler(`casos?cliente_id=in.(${[...new Set(alvo.map((a) => a.user_id))].join(',')})&select=id,cliente_id,imovel_id`);
+  const ligados = casos.flatMap((c) => alvo.filter((a) => a.user_id === c.cliente_id && a.imovel_id === String(c.imovel_id)).map((a) => ({ caso: c.id, arrematado_id: a.id })));
+  if (!ligados.length) return [];
+  const docs = await ler(`caso_documentos?caso_id=in.(${[...new Set(ligados.map((l) => l.caso))].join(',')})&tipo=in.(${TIPOS_PROVA.join(',')})&storage_path=not.is.null&select=id,caso_id,tipo,nome,titulo,resumo,storage_path&order=criado_em.desc`);
+  return ligados.flatMap((l) => docs.filter((d) => d.caso_id === l.caso && provaArrematacao(d)).map((d) => ({ id: d.id, arrematado_id: l.arrematado_id, tipo: d.tipo, nome: d.titulo || d.nome, storage_path: d.storage_path })));
 }
 
 export default async function handler(req) {
@@ -68,16 +78,17 @@ export default async function handler(req) {
       if (!pend.length) return json({ ok: true, pendentes: [] });
       const userIds = [...new Set(pend.map((a) => a.user_id))];
       const imovIds = [...new Set(pend.map((a) => a.imovel_id).filter((i) => UUID_RE.test(i || '')))];
-      const [perfis, imoveis, comps] = await Promise.all([
+      const [perfis, imoveis, comps, doCaso] = await Promise.all([
         ler(`perfis?id=in.(${userIds.join(',')})&select=id,nome`),
         imovIds.length ? ler(`imoveis_leilao?id=in.(${imovIds.join(',')})&select=id,resultado_leilao,valor_lance_vencedor,valor_minimo,fonte`) : [],
         comprovantesDe(imovIds),
+        comprovantesDoCaso(pend),
       ]);
       const nome = Object.fromEntries(perfis.map((p) => [p.id, p.nome]));
       const imov = Object.fromEntries(imoveis.map((i) => [i.id, i]));
       const pendentes = [];
       for (const a of pend) {
-        const cs = comps.filter((c) => c.imovel_id === a.imovel_id);
+        const cs = [...comps.filter((c) => c.imovel_id === a.imovel_id), ...doCaso.filter((c) => c.arrematado_id === a.id)];
         const comprovantes = await Promise.all(cs.slice(0, 5).map(async (c) => ({ id: c.id, tipo: c.tipo, nome: c.nome, url: c.storage_path ? await assinar(c.storage_path) : c.url })));
         pendentes.push({ ...a, cliente: nome[a.user_id] || null, leilao: imov[a.imovel_id] || null, comprovantes });
       }
@@ -96,9 +107,9 @@ export default async function handler(req) {
 
     if (acao === 'confirmar') {
       const [comp] = await comprovantesDe([a.imovel_id]);
-      if (!comp) return json({ error: 'Sem comprovante anexado ao lote (auto, carta de arrematação ou comprovante de pagamento). Peça ao cliente para anexar em Meus Arrematados → Documentos.' }, 422);
+      if (!comp && !(await comprovantesDoCaso([a])).length) return json({ error: 'Sem comprovante anexado ao lote (auto, carta de arrematação ou comprovante de pagamento). Peça ao cliente para anexar em Meus Arrematados → Documentos.' }, 422);
       const r = await sb('arremate_confirmacao', { method: 'POST', headers: { Prefer: 'return=representation,resolution=merge-duplicates' },
-        body: JSON.stringify({ arrematado_id: id, status: 'confirmado', por: user.id, em: new Date().toISOString(), motivo: motivo || null, comprovante_anexo_id: comp.id }) });
+        body: JSON.stringify({ arrematado_id: id, status: 'confirmado', por: user.id, em: new Date().toISOString(), motivo: motivo || null, comprovante_anexo_id: comp?.id || null }) });
       const [ok] = r.ok ? await r.json().catch(() => []) : [];
       if (!ok) return json({ error: `Não gravei a confirmação (HTTP ${r.status}).` }, 502);
     } else {
