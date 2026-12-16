@@ -225,10 +225,30 @@ export function consolidarVendas({ base, pagamentos = [], assinaturas = {}, clie
   for (const r of semDono) linhas.push({ ...montar({ id: `recusa:${r.id}`, checkout: 'direto', checkout_nome: 'Não identificado', produto: 'Cartão recusado', em: r.em }, [], [r]), ...quem(r.user_id) });
 
   for (const l of linhas) { delete l.customer; delete l.uid; delete l.recusas; delete l.tipo; delete l.descricao; delete l.plano; delete l.renovacao; }
-  // Recusa já resolvida: a mesma pessoa pagou depois por qualquer checkout — não é mais venda a recuperar.
-  const pagos = linhas.filter((l) => l.situacao === 'pago' && l.user_id);
+  // MESMA OPERAÇÃO por dois caminhos (15/12, dono): o Pix da página do honorário venceu e o valor entrou numa cobrança
+  // criada à mão no gateway. Descrições diferentes, mesma pessoa e mesmo valor em até 15 dias: é uma venda só. Fica a
+  // linha paga, com o nome e o checkout da operação registrada no app.
+  const tel = (v) => String(v || '').replace(/\D/g, '').slice(-8), txt = (v) => String(v || '').trim().toLowerCase();
+  const mesmaPessoa = (a, b) => (a.user_id && b.user_id ? a.user_id === b.user_id
+    : (!!txt(a.email) && txt(a.email) === txt(b.email)) || (!!tel(a.telefone) && tel(a.telefone) === tel(b.telefone)) || (!!txt(a.nome) && txt(a.nome) === txt(b.nome)));
+  const usadas = new Set();
   for (const l of linhas) {
-    if (l.resolvido || !['recusado', 'nao_concluiu', 'vencido'].includes(l.situacao)) continue;
+    if (!['honorario', 'avulsa', 'cartorio', 'servico', 'produto'].includes(l.checkout) || !(l.valor > 0)) continue;
+    // Marcada como paga à mão, sem cobrança: a do gateway com o mesmo valor é esse mesmo dinheiro.
+    const pagaSemCobranca = l.situacao === 'pago' && !l.cobranca_id && l.checkout !== 'produto';
+    if (!pagaSemCobranca && !['recusado', 'nao_concluiu', 'vencido'].includes(l.situacao) && !(l.resolvido && l.situacao === 'aguardando')) continue;
+    const p = linhas.find((x) => x.checkout === 'direto' && x.situacao === 'pago' && !usadas.has(x) && Math.abs(x.valor - l.valor) < 0.01
+      && mesmaPessoa(x, l) && Math.abs(ts(x.pago_em || x.em) - ts((pagaSemCobranca && l.pago_em) || l.em)) <= 15 * 86400_000);
+    if (!p) continue;
+    usadas.add(p); l.juntada = true;
+    Object.assign(p, { produto: l.produto, checkout: l.checkout, checkout_nome: l.checkout_nome, user_id: p.user_id || l.user_id, nome: l.nome || p.nome, email: p.email || l.email, telefone: p.telefone || l.telefone, interno: p.interno || l.interno });
+    p.recusadas = [...p.recusadas, ...l.recusadas].sort((a, b) => ts(b.em) - ts(a.em));
+    p.tentativas_recusadas = p.recusadas.length; p.motivo = p.recusadas[0]?.motivo || null;
+  }
+  // Recusa já resolvida: a mesma pessoa pagou depois por qualquer checkout — não é mais venda a recuperar.
+  const pagos = linhas.filter((l) => l.situacao === 'pago' && l.user_id && !l.juntada);
+  for (const l of linhas) {
+    if (l.juntada || l.resolvido || !['recusado', 'nao_concluiu', 'vencido'].includes(l.situacao)) continue;
     const p = pagos.filter((x) => x.user_id === l.user_id && x.produto === l.produto && ts(x.pago_em || x.em) >= ts(l.em))
       .sort((a, b) => ts(a.pago_em || a.em) - ts(b.pago_em || b.em))[0];
     if (!p) continue;

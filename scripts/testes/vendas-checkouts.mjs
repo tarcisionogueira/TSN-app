@@ -72,6 +72,18 @@ assert.equal(roda({ mp: [mp('r', 1, 'rejected', '2026-10-06T10:00:00Z', { renova
 ls = roda({ arrematacoes: [{ id: id(60), user_id: id(1), titulo: 'Casa', quitado: true }], avulsas: [{ id: id(61), descricao: 'Link', valor: 10, status: 'paga', criado_em: '2026-12-01', nome: 'P2', email: 'P2@x.com' }] }, [pay('hq', `honorario|${id(60)}`, { dueDate: '2026-12-01' })]);
 assert.equal(ls.find((l) => l.checkout === 'honorario').resolvido, true);
 assert.equal(ls.find((l) => l.checkout === 'avulsa').telefone, '11999990000');
+// Mesma operação por dois caminhos: Pix do honorário venceu e o valor entrou numa cobrança criada à mão = UMA linha
+const hon = { arrematacoes: [{ id: id(62), user_id: id(1), titulo: 'Casa', quitado: true }], mp: [{ id: 'mh', valor: 500, status: 'cancelled', detalhe: 'expired', criado_em: '2026-12-01T19:22:00Z', metodo: 'pix', ref: `honorario:${id(62)}`, meta: {} }] };
+const manual = (extra) => pay('mn', null, { description: 'Saldo [manual]', value: 500, status: 'CONFIRMED', billingType: 'CREDIT_CARD', dateCreated: '2026-12-01', clientPaymentDate: '2026-12-01', ...extra });
+const cli = { clientes: { cus_1: { name: 'Pessoa 1', email: 'P1@x.com' } } };
+ls = roda(hon, [manual()], cli);
+assert.deepEqual([ls.length, ls[0].situacao, ls[0].produto, ls[0].checkout_nome, ls[0].gateway, ls[0].user_id], [1, 'pago', 'Honorário de êxito: Casa', 'Página do honorário', 'Asaas', id(1)]);
+// …mas outro valor, outra pessoa ou outro mês continuam sendo vendas separadas
+assert.equal(roda(hon, [manual({ value: 501 })], cli).length, 2);
+assert.equal(roda(hon, [manual()], { clientes: { cus_1: { name: 'Outra', email: 'o@x.com' } } }).length, 2);
+assert.equal(roda(hon, [manual({ dateCreated: '2026-10-01', clientPaymentDate: '2026-10-01' })], cli).length, 2);
+// Link avulso baixado à mão + a cobrança que de fato pagou = o mesmo dinheiro, uma vez só
+assert.equal(roda({ avulsas: [{ id: id(63), descricao: 'Assessoria', valor: 500, status: 'paga', criado_em: '2026-12-01', pago_em: '2026-12-02', nome: 'Pessoa 1' }] }, [manual()], cli).length, 1);
 // Conta de teste e equipe marcadas
 assert.equal(roda({ compras: [compra(50, 1)], contas_teste: [id(1)] })[0].interno, true);
 assert.deepEqual(roda({}), []);
