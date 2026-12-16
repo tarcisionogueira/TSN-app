@@ -39,6 +39,15 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
 
+## 16/12 (00h30) — ENCERRAMENTO: RECUPERAÇÃO AGENDADA E O QUE ABRIR PRIMEIRO
+
+- **Agendado (dono autorizou, inclusive de madrugada):** 58 mensagens em `wa_recuperacao` (campanha `ppa7d-dez26`): 5 entre 1h10 e 6h05, cada uma cerca de 30 min antes de a janela de 24 h fechar, e 53 a partir das 7h (8 por minuto). Texto livre, sem custo.
+- **Regra nova:** a linha com `enviar_apos` antes das 9h sai na hora marcada; sem isso vale 9h às 20h. "SIM" ao convite grava `replay_interesse_em` sem depender da IA (`disseSimAoConvite`).
+- **Primeira coisa da próxima sessão (#721):** `select grupo, situacao, motivo, count(*) from wa_recuperacao group by 1,2,3;`, depois respostas, pedidos de link e compras com `PALESTRA-PPA7D`.
+- **Aguardando o dono (#720):** dia e hora da transmissão, endereço completo da sala e o campo telefone desligado no Hotwebinar. Se for quinta (17/12) à noite, as janelas de hoje já terão fechado: mandar uma mensagem curta hoje, perto das 20h, com ok do dono.
+- **Romualdo (#722):** 15 pessoas que ouviram a oferta e estão sem janela; a primeira é quem clicou em comprar.
+- **Em avaliação pelo dono:** oferta mais cedo. Sugestão dada: preço no final e, perto dos 10 min, só o aviso de que haverá uma condição.
+
 ## 16/12 — LINK INDIVIDUAL DA SALA E PALAVRAS DA NOVA TRANSMISSÃO
 
 - **Dono:** nem "ao vivo", nem "gravação". A IA diz "palestra" ou "transmissão"; a quem pergunta de frente, não afirma que é ao vivo (`REGRA_FORMATO`).
