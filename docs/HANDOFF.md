@@ -39,6 +39,16 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
 
+## 15/12 (noite) — FINANCEIRO REORGANIZADO E TELA ÚNICA DE VENDAS E CHECKOUTS
+
+Pedido do dono depois de um aviso de "compras no lançamento" que nenhum registro confirmava: não havia onde ver quem gerou boleto ou passou cartão.
+
+- **Tela:** Admin > Financeiro > Vendas e checkouts (abre por padrão). Uma linha por compra, com checkout de origem, campanha, nome, WhatsApp, meio, situação, motivo da recusa e link do boleto. `src/components/VendasCheckouts.jsx`.
+- **De onde vem:** `api/vendas-checkouts.js` (só admin, só leitura) junta a função `vendas_checkouts_base` com o Asaas ao vivo. Boleto em aberto só existe no Asaas; se ele não responde, a tela avisa que a lista está incompleta. A junção é pura e testada: `api/_vendas-checkouts.js`, `npm run testar:vendas-checkouts`.
+- **Lacuna fechada:** cartão recusado na hora pelo Mercado Pago (pagamento avulso e assinatura logada) não ficava gravado; agora vai para `audit_logs.cartao_recusado`, como já ia no Asaas. `api/assinar-com-cadastro.js` (assinatura de visitante no MP) continua sem registrar, porque o cadastro é desfeito na recusa.
+- **Abas:** as 15 sub-abas viraram 5 grupos (Vendas, Dinheiro em conta, Para resolver, Contabilidade, Configuração). "Recusas" foi absorvida; as chaves antigas de `admin_fin_sub` continuam valendo. A escolha do gateway saiu do meio do saldo do Mercado Pago e foi para Configuração.
+- **Não cobre:** vendas fora do app (Kiwify, Hotwebinar).
+
 ## 15/12 (encerramento, 21h) — O QUE ESTA SESSÃO RESOLVEU E O QUE FICOU
 
 **Resolvido e no ar**

@@ -148,8 +148,9 @@ export function consolidarVendas({ base, pagamentos = [], assinaturas = {}, clie
     const cobr = grupos.get(`${tipo}:${id}`) || []; grupos.delete(`${tipo}:${id}`);
     return [cobr, [...(recusas[tipo][id] || []), ...cobr.flatMap((c) => c.recusas || [])]];
   };
+  const porEmail = Object.fromEntries(Object.values(pessoas).filter((p) => p.email).map((p) => [p.email.toLowerCase(), p]));
   const quem = (uid, extra = {}) => {
-    const p = pessoas[uid] || {}, cli = clientes[extra.customer] || {};
+    const cli = clientes[extra.customer] || {}, p = pessoas[uid] || porEmail[String(extra.email || cli.email || '').toLowerCase()] || {};
     return { user_id: uid || null, nome: extra.nome || p.nome || cli.name || null, email: extra.email || p.email || cli.email || null, telefone: p.tel || cli.mobilePhone || cli.phone || null, interno: !!p.equipe || teste.has(uid) };
   };
   const linhas = [];
@@ -186,6 +187,9 @@ export function consolidarVendas({ base, pagamentos = [], assinaturas = {}, clie
   for (const id of new Set([...[...grupos.keys()].filter((k) => k.startsWith('honorario:')).map((k) => k.slice(10)), ...Object.keys(recusas.honorario)])) {
     const [cobr, rec] = pegar('honorario', id);
     linhas.push({ ...montar({ id: `honorario:${id}`, checkout: 'honorario', checkout_nome: 'Página do honorário', produto: arr[id]?.titulo ? `Honorário de êxito: ${arr[id].titulo}` : 'Honorário de êxito', vazio: 'nao_concluiu' }, cobr, rec), ...quem(arr[id]?.user_id, { customer: cobr[0]?.customer }) });
+    // Quitado por outro caminho (Pix direto, cobrança feita à parte): a tentativa vencida não é dívida.
+    const l = linhas[linhas.length - 1];
+    if (arr[id]?.quitado && l.situacao !== 'pago') l.resolvido = true;
   }
 
   // PLANOS: recusa e pagamento da mesma pessoa no mesmo plano, com até 3 dias de distância, são a mesma compra.
@@ -218,6 +222,6 @@ export function consolidarVendas({ base, pagamentos = [], assinaturas = {}, clie
   for (const l of linhas) { delete l.customer; delete l.uid; delete l.recusas; delete l.tipo; delete l.descricao; delete l.plano; delete l.renovacao; }
   // Recusa já resolvida: a mesma pessoa pagou depois por qualquer checkout — não é mais venda a recuperar.
   const pagos = linhas.filter((l) => l.situacao === 'pago' && l.user_id);
-  for (const l of linhas) if (['recusado', 'nao_concluiu', 'vencido'].includes(l.situacao) && pagos.some((p) => p.user_id === l.user_id && p.produto === l.produto && new Date(p.pago_em || p.em) >= new Date(l.em))) l.resolvido = true;
+  for (const l of linhas) if (!l.resolvido && ['recusado', 'nao_concluiu', 'vencido'].includes(l.situacao) && pagos.some((p) => p.user_id === l.user_id && p.produto === l.produto && new Date(p.pago_em || p.em) >= new Date(l.em))) l.resolvido = true;
   return linhas.sort((a, b) => new Date(b.ultima_em || 0) - new Date(a.ultima_em || 0));
 }

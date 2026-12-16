@@ -62,6 +62,10 @@ assert.ok(ls.some((l) => l.checkout_nome === 'Sem registro no app'));
 // Recusa resolvida por compra paga depois não conta como venda a recuperar
 ls = roda({ compras: [compra(40, 1), compra(41, 1, { status: 'ativo', criado_em: '2026-12-16T01:00:00Z', pago_em: '2026-12-16T01:05:00Z' })], recusas: [{ id: 9, em: '2026-12-15T23:30:00Z', user_id: id(1), compra_id: id(40), motivo: 'm' }] });
 assert.equal(de(ls, 40).resolvido, true);
+// Honorário quitado por fora: Pix vencido não é dívida. E link avulso acha o WhatsApp pelo e-mail do cadastro.
+ls = roda({ arrematacoes: [{ id: id(60), user_id: id(1), titulo: 'Casa', quitado: true }], avulsas: [{ id: id(61), descricao: 'Link', valor: 10, status: 'paga', criado_em: '2026-12-01', nome: 'P2', email: 'P2@x.com' }] }, [pay('hq', `honorario|${id(60)}`, { dueDate: '2026-12-01' })]);
+assert.equal(ls.find((l) => l.checkout === 'honorario').resolvido, true);
+assert.equal(ls.find((l) => l.checkout === 'avulsa').telefone, '11999990000');
 // Conta de teste e equipe marcadas
 assert.equal(roda({ compras: [compra(50, 1)], contas_teste: [id(1)] })[0].interno, true);
 assert.deepEqual(roda({}), []);
