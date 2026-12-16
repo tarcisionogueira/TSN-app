@@ -4,10 +4,12 @@
  *
  * Só texto livre, só no número oficial e só dentro da janela de 24 h (custo zero; quem responde ao modelo do Romualdo abre
  * a janela e recebe). Uma vez por pessoa: não manda a quem já recebeu o link da equipe nem repete se webhook e cron
- * rodarem juntos. Configuração em app_config `wa_sala_palestra`: { sala, titulo, de, inicio, fim, marca }.
+ * rodarem juntos. Configuração em app_config `wa_sala_palestra`: { sala, titulo, de, inicio, fim, marca } e, na
+ * nova transmissão gravada, { publico: 'replay', novos_desde }.
  */
 import { nomeDeTratamento } from './_wa-nome.js';
 import { ehAutomatica, falaPedeResposta } from './_wa-fluxo.js';
+import { filtroReplay } from './_wa-recuperacao.js';
 
 const MIN = 60e3;
 const JANELA_MS = 24 * 3600e3;
@@ -54,8 +56,9 @@ export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => 
   const out = { enviados: [], falhas: 0 };
   if (!s) return out;
   const desde = new Date(agoraMs - JANELA_MS + 2 * MIN).toISOString();
+  const filtro = filtroReplay(s); // nova transmissão: só quem pediu ou chegou por anúncio depois (15/12)
   const livre = `or=(palestra_lembrete_wa.is.null,palestra_lembrete_wa.neq.${encodeURIComponent(s.marca)})`;
-  const convs = await sb('GET', `wa_conversas?canal=eq.oficial&optout_em=is.null&ultima_msg_deles_em=gt.${encodeURIComponent(desde)}&${livre}${soTeste}&select=*&order=ultima_msg_deles_em.desc&limit=${limite}`) || [];
+  const convs = await sb('GET', `wa_conversas?canal=eq.oficial&optout_em=is.null&ultima_msg_deles_em=gt.${encodeURIComponent(desde)}&${livre}${filtro}${soTeste}&select=*&order=ultima_msg_deles_em.desc&limit=${limite}`) || [];
   if (!convs.length) return out;
   const codigo = s.sala.split('/').pop();
   // Quem recebeu o link da EQUIPE só recebe este se escreveu depois (ex.: respondeu ao modelo): aí o texto é o do momento.

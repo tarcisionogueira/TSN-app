@@ -215,11 +215,12 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
   const oferta = canal === 'whatsapp' ? lerOferta(resposta) : null; // produto oferecido nesta mensagem (10/12)
   const conta = canal === 'whatsapp' ? lerConta(resposta) : null; // pedido de conta gratuita com sim + nome + e-mail (11/12)
   const sala = canal === 'whatsapp' && /\[\[SALA\]\]/.test(resposta); // link da sala ao vivo, colado pelo código (15/12)
+  const replay = canal === 'whatsapp' && /\[\[REPLAY\]\]/.test(resposta); // quer o link da nova transmissão (15/12)
   const encerrar = canal === 'whatsapp' && /\[\[ENCERRAR\]\]/.test(resposta); // conversa completa: fecha o chamado (12/12)
   const grupo = canal === 'whatsapp' && /\[\[GRUPO\]\]/.test(resposta); // convite ao grupo do lançamento (11/12): o link é colado pelo código
-  resposta = semMarkdown(resposta.replace(/\[\[(CONTA|PALESTRA)(:[^\]]*)?\]\]/g, '').replace(/\[\[PERFIL:[^\]]*\]\]/g, '').replace(/\[\[DOSSIE:[^\]]*\]\]/g, '').replace(/\[\[ACERVO:[^\]]*\]\]/g, '').replace(/\[\[OFERTA:[^\]]*\]\]/g, '').replace(/\[\[SIM_NAO\]\]/g, '').replace(/\[\[GRUPO\]\]/g, '').replace(/\[\[(?:ENCERRAR|SALA)\]\]/g, '').split(MARCA_EQUIPE).join('').replace('[[ESCALAR]]', '').replace('[[BUG]]', '')).trim();
+  resposta = semMarkdown(resposta.replace(/\[\[(CONTA|PALESTRA)(:[^\]]*)?\]\]/g, '').replace(/\[\[PERFIL:[^\]]*\]\]/g, '').replace(/\[\[DOSSIE:[^\]]*\]\]/g, '').replace(/\[\[ACERVO:[^\]]*\]\]/g, '').replace(/\[\[OFERTA:[^\]]*\]\]/g, '').replace(/\[\[SIM_NAO\]\]/g, '').replace(/\[\[GRUPO\]\]/g, '').replace(/\[\[(?:ENCERRAR|SALA|REPLAY)\]\]/g, '').split(MARCA_EQUIPE).join('').replace('[[ESCALAR]]', '').replace('[[BUG]]', '')).trim();
   const opcoes = !escalar && (simNao || canal !== 'whatsapp' && /esclareceu sua d[úu]vida\?\s*$/i.test(resposta)) ? ['Sim', 'Não'] : null;
-  return { resposta, escalar, bug, perfilLead, dossie, acervo, oferta, conta, grupo, sala, encerrar, falhaIa: !textoIa, opcoes };
+  return { resposta, escalar, bug, perfilLead, dossie, acervo, oferta, conta, grupo, sala, replay, encerrar, falhaIa: !textoIa, opcoes };
 }
 
 export default async function handler(req) {

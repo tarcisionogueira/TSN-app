@@ -37,7 +37,7 @@ export function botoesDoModelo(texto) {
  * `nossas`: o que enviamos, do mais novo para o mais velho ({ autor, texto }). Devolve { texto } quando TODAS as falas
  * pendentes são toque em "Já entrei"/"Agora não" de um modelo sobre a palestra; senão null e a IA responde, já vendo o modelo.
  */
-export function respostaDoBotao({ falas = [], nossas = [], cfgSala = null, nome = '' } = {}, agora = Date.now()) {
+export function respostaDoBotao({ falas = [], nossas = [], cfgSala = null, nome = '', replay = null } = {}, agora = Date.now()) {
   const modelo = nossas.find((m) => m.autor === 'equipe' && botoesDoModelo(m.texto).length);
   if (!modelo || !falas.length || !/ao vivo|palestra|\bsala\b|\baula\b/i.test(modelo.texto)) return null;
   const botoes = botoesDoModelo(modelo.texto).map(limpo);
@@ -45,6 +45,7 @@ export function respostaDoBotao({ falas = [], nossas = [], cfgSala = null, nome 
   if (!ditas.every((f) => botoes.includes(f))) return null;
   const n = nomeDeTratamento(nome); const oi = n ? `, ${n}` : '';
   const ultima = ditas.at(-1);
+  if (ultima === 'agora nao' && replay) return { acao: 'agora_nao_replay', texto: `Sem problema${oi}! ${replay.quando ? `A palestra vai ser transmitida de novo ${replay.quando}` : 'Ainda esta semana a palestra vai ser transmitida de novo'}, de graça. Quer que eu te mande o link por aqui na hora?` };
   if (ultima === 'agora nao') return { acao: 'agora_nao', texto: `Sem problema${oi}! Quando quiser falar de leilão de imóveis ou ver o que tem na sua cidade, é só escrever aqui.` };
   if (ultima !== 'ja entrei') return null;
   const fim = Date.parse(cfgSala?.fim || ''); const de = Date.parse(cfgSala?.de || '');

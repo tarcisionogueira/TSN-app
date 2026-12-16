@@ -55,6 +55,7 @@ import { tratarRespostaDocumento, notaDocumentoPendente } from './_wa-docs.js';
 import { mostrarTetoWa, tratarBotaoTeto, RE_PEDE_TETO, RE_BOTAO_TETO } from './_teto-wa.js';
 import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
+import { lerReplay, textoReplayParaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
 
@@ -299,7 +300,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
   const textoInscricao = textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(conv.nome), cadastrado: !!perfil, querVaga });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoHoraDeMostrar(baseDossie, mensagens)}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie };
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${textoHoraDeMostrar(baseDossie, mensagens)}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie };
 }
 
 // INSCREVER PELO WHATSAPP (14/12, dono: "só em ter o nome, e-mail e telefone já pode perguntar se tem interesse na
@@ -308,6 +309,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
 // deu nome e telefone e saiu sem inscrição. O código decide O QUE falta (inscrita? tem e-mail?); a IA escolhe a frase.
 // Inscrita = linha em homio_leads na campanha do próximo lançamento (telefone pelos 8 últimos dígitos, ou o e-mail
 // que ela mandou), ou a vaga guardada pelo WhatsApp (recebeu o grupo deste lançamento) — a mesma régua do dossiê.
+const replayAgora = () => lerReplay(sb).catch((e) => { console.warn('[wa-resp] nova transmissão ilegível (segue sem):', e?.message || e); return null; });
 async function estadoInscricao(tel, conv, hist = []) {
   let lanc;
   try { lanc = await lancamentoAtual(); }
@@ -561,11 +563,12 @@ export function textoOfertas(conv) {
 // IA respondeu SÓ com marcador ([[PALESTRA]], [[CONTA]], [[GRUPO]], [[ENCERRAR]]): frase curta para a pessoa não
 // ficar sem resposta enquanto o fluxo executa a ação (12/12). Sem ação pendente devolve null.
 export function fraseSoMarcador(out, nomeConversa) {
-  if (!out || out.resposta || !(out.conta || out.grupo || out.encerrar)) return null;
+  if (!out || out.resposta || !(out.conta || out.grupo || out.replay || out.encerrar)) return null;
   const primeiro = String(nomeConversa || '').trim().split(/\s+/)[0];
   const nome = primeiro && /^\p{L}{2,}$/u.test(primeiro) ? `, ${primeiro}` : '';
   if (out.conta) return `Recebi${nome}! Só um instante que já confirmo aqui.`;
   if (out.encerrar) return `Combinado${nome}! Qualquer coisa, é só chamar aqui.`;
+  if (out.replay) return `Combinado${nome}! O link da nova transmissão chega por aqui.`;
   return `Combinado${nome}!`;
 }
 
@@ -577,7 +580,7 @@ async function cobrarBusca(out, { mensagens, memoria, catalogo }) {
   return de_novo?.acervo ? { ...de_novo, dossie: de_novo.dossie || out.dossie, perfilLead: de_novo.perfilLead || out.perfilLead } : out;
 }
 
-const temEntrega = (out) => !!(out?.acervo || out?.grupo || out?.sala || out?.conta || out?.escalar || out?.encerrar);
+const temEntrega = (out) => !!(out?.acervo || out?.grupo || out?.sala || out?.replay || out?.conta || out?.escalar || out?.encerrar);
 /** Prometeu e não mandou, ou ela aceitou o que oferecemos e nada foi junto: refaz UMA vez, já com a entrega (15/12). */
 async function cobrarEntrega(out, { mensagens, memoria, catalogo }) {
   if (!out || out.falhaIa) return out;
@@ -639,7 +642,7 @@ async function enviarComOpcoes(tel, texto, botoes) {
 async function respostaPronta({ tel, conv, falas, nossas, sala }) {
   if (nossas.length) {
     if (!nossas.some((m) => m.autor === 'equipe')) return null;
-    const b = respostaDoBotao({ falas, nossas, cfgSala: sala, nome: conv?.nome });
+    const b = respostaDoBotao({ falas, nossas, cfgSala: sala, nome: conv?.nome, replay: conv?.replay_interesse_em ? null : await replayAgora() });
     if (!b) return null;
     await enviarERegistrar(tel, b.texto, 'oficial');
     return `botao_${b.acao}`;
@@ -1007,6 +1010,8 @@ async function atender(tel, pendentes) {
     out.resposta = out.resposta.split(LUGAR_GRUPO).reduce((a, b) => { const l = convidaGrupo && primeiro ? grupo.link : ''; primeiro = false; return a + l + b; })
       .replace(/\n{3,}/g, '\n\n').trim();
   } else if (convidaGrupo) out.resposta = colarGrupo(out.resposta, grupo.link, Date.parse(grupo.data) <= Date.now());
+  if (out.replay && !conv?.replay_interesse_em) await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { replay_interesse_em: new Date().toISOString() }, 'return=minimal')
+    .catch((e) => console.error('[wa-resp] pedido do link da nova transmissão NÃO gravado:', tel.slice(-4), e?.message || e));
   // LINK DA SALA junto da resposta (15/12): a IA respondeu ao que a pessoa disse e o convite coube ([[SALA]]).
   const mandaSala = !!(sala && !temLinkSala && out.sala && !out.escalar);
   if (mandaSala) out.resposta = `${out.resposta}\n\nPara entrar na palestra agora:\n${sala.sala}`;
@@ -1439,6 +1444,8 @@ async function ensaiar() {
     botao_da_campanha: { nome: 'Edu Teste', hist: [E('Estamos AO VIVO na palestra. Entre agora.\n\n[Já entrei · Agora não]'), P('Já entrei, gostei da parte do financiamento')] },
     aceitou_ver_imoveis: { nome: 'Neide Teste', hist: [P('Procuro casa em São Caetano do Sul até 250 mil para morar'), I('Quer que eu te mande o link da busca já filtrada?'), P('Sim')] },
     duvida_de_compra: { nome: 'Marcio Teste', hist: [P('Antes de comprar o curso: quantas horas de aula são? O acesso é por quanto tempo? Tem suporte?')] },
+    perdeu_palestra: { nome: 'Ana Teste', hist: [P('Não consegui assistir a palestra ontem, estava trabalhando')] },
+    quer_o_link: { nome: 'Ana Teste', hist: [I('Oi, Ana! Ainda esta semana a palestra vai ser transmitida de novo, de graça. Quer que eu te mande o link por aqui na hora?'), P('Quero sim')] },
     duvida_da_grade: { nome: 'Marcio Teste', hist: [P('O que eu vou aprender no curso e o que vem junto? Tem garantia?')] },
   };
   const catalogo = await catalogoWa();
@@ -1449,7 +1456,7 @@ async function ensaiar() {
       const ctx = await montarContexto('5500000000000', conv, [], c.hist);
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, catalogo };
       const out = await cobrarEntrega(await cobrarBusca(await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY }), base), base);
-      return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, escala: !!out?.escalar, oferta: out?.oferta || null }];
+      return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, escala: !!out?.escalar, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));
   return { ensaio: true, ...Object.fromEntries(pares) };

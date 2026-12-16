@@ -1,0 +1,27 @@
+// Recuperação de venda e nova transmissão (15/12). Sem rede.
+import assert from 'node:assert/strict';
+import { replayVigente, textoReplayParaIa, filtroReplay, porQueNao, enviarRecuperacoes } from '../../api/_wa-recuperacao.js';
+import { respostaDoBotao } from '../../api/_wa-fluxo.js';
+const cfg = { ativo: true, marca: 'r', ate: '2026-12-20T02:59:00Z', novos_desde: '2026-12-16T00:00:00Z' };
+const t = (s) => Date.parse(s);
+assert.ok(replayVigente(cfg, t('2026-12-16T12:00Z'))); assert.equal(replayVigente(cfg, t('2026-12-21T12:00Z')), null); assert.equal(replayVigente({ ...cfg, ativo: false }), null); assert.equal(replayVigente(null), null);
+assert.match(textoReplayParaIa(cfg), /NÃO invente data/); assert.match(textoReplayParaIa({ ...cfg, quando: 'quinta, às 20h' }), /quinta, às 20h/);
+assert.ok(!textoReplayParaIa(cfg, { replay_interesse_em: 'x' }).includes('[[REPLAY]]')); assert.equal(textoReplayParaIa(null), '');
+assert.equal(filtroReplay({}), ''); assert.match(filtroReplay({ publico: 'replay', novos_desde: cfg.novos_desde }), /replay_interesse_em\.not\.is\.null.*origem\.not\.is\.null/);
+const l = { id: 1, telefone: '1', texto: 'oi', criado_em: '2026-12-16T02:40:00Z' };
+const c = { canal: 'oficial', ultima_msg_deles_em: '2026-12-15T23:30:00Z' };
+assert.equal(porQueNao(l, c, t('2026-12-16T13:00Z')), null); assert.equal(porQueNao(l, c, t('2026-12-16T11:00Z')), 'espera'); assert.match(porQueNao(l, c, t('2026-12-16T23:40Z')), /janela/);
+assert.match(porQueNao(l, { ...c, ultima_msg_deles_em: '2026-12-16T10:00Z' }, t('2026-12-16T13:00Z')), /voltou/); assert.match(porQueNao(l, { ...c, optout_em: 'x' }, t('2026-12-16T13:00Z')), /sair/);
+const estado = { 1: 'liberado', 2: 'liberado' }; const foi = [];
+const sb = async (m, p, b) => {
+  if (p.startsWith('wa_recuperacao?situacao')) return [1, 2].filter((i) => estado[i] === 'liberado').map((i) => ({ ...l, id: i, telefone: String(i) }));
+  if (m === 'GET') return [{ ...c }];
+  if (m === 'PATCH') { const i = p.match(/id=eq\.(\d)/)[1]; if (p.includes('situacao=eq.liberado') && estado[i] !== 'liberado') return []; estado[i] = b.situacao; return [{ id: i }]; }
+  return null;
+};
+const enviar = async (tel) => { if (tel === '2') throw new Error('meta'); foi.push(tel); return 'w'; };
+assert.deepEqual(await enviarRecuperacoes({ sb, enviar, agoraMs: t('2026-12-16T13:00Z') }), { enviadas: 1, puladas: 0, falhas: 1 });
+await enviarRecuperacoes({ sb, enviar, agoraMs: t('2026-12-16T13:01Z') }); assert.deepEqual(foi, ['1'], 'não repete'); assert.equal(estado[2], 'erro');
+const nossas = [{ autor: 'equipe', texto: 'Estamos AO VIVO\n\n[Já entrei · Agora não]' }];
+assert.match(respostaDoBotao({ falas: ['Agora não'], nossas, replay: cfg }).texto, /transmitida de novo.*link por aqui/); assert.equal(respostaDoBotao({ falas: ['Agora não'], nossas }).acao, 'agora_nao');
+console.log('wa-recuperacao: ok');

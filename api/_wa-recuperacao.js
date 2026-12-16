@@ -1,0 +1,80 @@
+/**
+ * RECUPERAÇÃO DE VENDA E NOVA TRANSMISSÃO DA PALESTRA (15/12, dono: "não quero mandar o link no grupo, mas sim individual,
+ * para quem demonstrou interesse e pessoas novas que entraram depois da live pelas campanhas apenas").
+ *
+ *  - `wa_recuperacao`: mensagem individual em texto livre, escrita por grupo (assistiu / não assistiu / comprador). Só sai com
+ *    situacao='liberado', das 9h às 20h, dentro da janela de 24 h, e só se a pessoa NÃO escreveu depois de a linha ser criada
+ *    (quem voltou a falar já está com a IA ou com a equipe).
+ *  - `app_config.wa_replay`: { ativo, marca, novos_desde, ate, quando }. `quando` vazio = dia a confirmar: a IA não inventa.
+ *    Quem quer o link ganha `wa_conversas.replay_interesse_em` pelo marcador [[REPLAY]].
+ *  - Na hora, quem manda o link é o `_palestra-sala-wa.js`, com `publico: 'replay'` em `wa_sala_palestra`.
+ */
+import { enviarTextoOficial } from './_whatsapp-envio.js';
+
+const MIN = 60e3;
+const JANELA_MS = 24 * 3600e3;
+
+/** A configuração, se a nova transmissão ainda está por acontecer; senão null. Puro. */
+export function replayVigente(cfg, agoraMs = Date.now()) {
+  if (!cfg?.ativo || !cfg.marca) return null;
+  return agoraMs < Date.parse(cfg.ate) ? cfg : null;
+}
+export async function lerReplay(sb) {
+  const v = (await sb('GET', 'app_config?key=eq.wa_replay&select=value'))?.[0]?.value;
+  return replayVigente(typeof v === 'string' ? JSON.parse(v) : v);
+}
+
+export function textoReplayParaIa(cfg, conv = {}) {
+  if (!cfg) return '';
+  const dia = cfg.quando ? `Será ${cfg.quando}.` : 'O dia e a hora ainda serão confirmados: diga "ainda esta semana" e NÃO invente data nem horário.';
+  return `\n\n## NOVA TRANSMISSÃO DA PALESTRA (vale acima do que os outros blocos dizem sobre a palestra já ter passado): quem não assistiu terá outra chance esta semana, gratuita e online. ${dia} `
+    + 'É a palestra gravada: não diga que é ao vivo. O link chega INDIVIDUALMENTE por este WhatsApp, na hora; não fale em grupo. '
+    + (conv?.replay_interesse_em
+      ? 'Esta pessoa JÁ pediu o link: não pergunte de novo; se ela perguntar, confirme que o link chega por aqui.'
+      : 'Se ela perdeu a palestra, não pôde participar, acabou de chegar pelo anúncio ou pede o link: conte isso em uma frase e pergunte se quer receber. Quando ela disser que sim, ou se já pediu o link ou a vaga, inclua a linha [[REPLAY]] e confirme que o link chega por aqui.')
+    + ' Quem já assistiu não precisa deste convite: responda às dúvidas e leve à condição especial vigente. Quem recusou não é convidado de novo.';
+}
+
+/** Filtro de quem recebe o link na hora: quem pediu, ou quem chegou por anúncio depois da palestra. */
+export function filtroReplay(s) {
+  return s?.publico === 'replay' ? `&or=(replay_interesse_em.not.is.null,and(criado_em.gte.${encodeURIComponent(new Date(s.novos_desde).toISOString())},origem.not.is.null))` : '';
+}
+
+/** Pode sair agora? null = sim; senão o motivo. 'espera' não encerra a linha. Puro. */
+export function porQueNao(linha, conv, agoraMs = Date.now()) {
+  const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' }).format(new Date(agoraMs)));
+  if (!conv) return 'conversa não encontrada';
+  if (conv.optout_em) return 'pediu para sair';
+  const ult = Date.parse(conv.ultima_msg_deles_em);
+  if (!(agoraMs < ult + JANELA_MS - 2 * MIN)) return 'janela de 24 h fechada';
+  if (ult > Date.parse(linha.criado_em)) return 'voltou a falar antes do envio';
+  if (h < 9 || h >= 20) return 'espera';
+  return null;
+}
+
+export async function enviarRecuperacoes({ sb, enviar = enviarTextoOficial, agoraMs = Date.now(), limite = 8 }) {
+  const agora = new Date(agoraMs).toISOString();
+  const fila = await sb('GET', `wa_recuperacao?situacao=eq.liberado&or=(enviar_apos.is.null,enviar_apos.lte.${encodeURIComponent(agora)})&select=*&order=id.asc&limit=${limite}`) || [];
+  const out = { enviadas: 0, puladas: 0, falhas: 0 };
+  const gravar = (id, campos, filtro = '') => sb('PATCH', `wa_recuperacao?id=eq.${id}${filtro}&select=id`, campos, 'return=representation');
+  for (const l of fila) {
+    const [conv] = await sb('GET', `wa_conversas?telefone=eq.${encodeURIComponent(l.telefone)}&select=telefone,canal,optout_em,ultima_msg_deles_em`) || [];
+    const motivo = porQueNao(l, conv?.canal === 'oficial' ? conv : null, agoraMs);
+    if (motivo === 'espera') return out;
+    if (motivo) { await gravar(l.id, { situacao: 'pulado', motivo }); out.puladas++; continue; }
+    // Reivindica antes de enviar. Linha presa em 'enviando' NÃO volta sozinha: mandar duas vezes é pior que não mandar.
+    if (!(await gravar(l.id, { situacao: 'enviando' }, '&situacao=eq.liberado'))?.length) continue;
+    let wamid;
+    try { wamid = await enviar(l.telefone, l.texto); } catch (e) {
+      out.falhas++;
+      console.error('[wa-recuperacao] não enviada:', l.id, e?.message || e);
+      await gravar(l.id, { situacao: 'erro', motivo: String(e?.message || e).slice(0, 200) });
+      continue;
+    }
+    out.enviadas++;
+    await gravar(l.id, { situacao: 'enviado', wamid: wamid || null, enviado_em: new Date().toISOString() });
+    if (wamid) await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: l.telefone, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: 'recuperacao', texto: l.texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+      .catch((e) => console.error('[wa-recuperacao] enviada e não espelhada:', wamid, e?.message || e));
+  }
+  return out;
+}
