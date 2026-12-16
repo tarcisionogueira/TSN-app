@@ -1,6 +1,6 @@
 // Recuperação de venda e nova transmissão (15/12). Sem rede.
 import assert from 'node:assert/strict';
-import { replayVigente, textoReplayParaIa, filtroReplay, porQueNao, enviarRecuperacoes } from '../../api/_wa-recuperacao.js';
+import { replayVigente, textoReplayParaIa, filtroReplay, porQueNao, enviarRecuperacoes, disseSimAoConvite } from '../../api/_wa-recuperacao.js';
 import { respostaDoBotao } from '../../api/_wa-fluxo.js';
 const cfg = { ativo: true, marca: 'r', ate: '2026-12-20T02:59:00Z', novos_desde: '2026-12-16T00:00:00Z' };
 const t = (s) => Date.parse(s);
@@ -12,6 +12,10 @@ const l = { id: 1, telefone: '1', texto: 'oi', criado_em: '2026-12-16T02:40:00Z'
 const c = { canal: 'oficial', ultima_msg_deles_em: '2026-12-15T23:30:00Z' };
 assert.equal(porQueNao(l, c, t('2026-12-16T13:00Z')), null); assert.equal(porQueNao(l, c, t('2026-12-16T11:00Z')), 'espera'); assert.match(porQueNao(l, c, t('2026-12-16T23:40Z')), /janela/);
 assert.match(porQueNao(l, { ...c, ultima_msg_deles_em: '2026-12-16T10:00Z' }, t('2026-12-16T13:00Z')), /voltou/); assert.match(porQueNao(l, { ...c, optout_em: 'x' }, t('2026-12-16T13:00Z')), /sair/);
+const conv16 = [{ texto: 'Se tiver interesse, é só responder SIM que eu garanto a sua vaga e te mando o link.' }];
+for (const f of ['SIM', 'sim, quero', 'Quero', 'Sim!', 'tenho interesse']) assert.ok(disseSimAoConvite(conv16, [f]), f);
+for (const f of ['não', 'simples assim?', 'quero não', 'já assisti']) assert.ok(!disseSimAoConvite(conv16, [f]), f);
+assert.ok(!disseSimAoConvite([{ texto: 'outra' }], ['sim'])); assert.ok(!disseSimAoConvite(null, ['sim']));
 // marcada para 7h sai às 7h; não antes.
 assert.equal(porQueNao({ ...l, enviar_apos: '2026-12-16T10:00Z' }, c, t('2026-12-16T10:01Z')), null); assert.equal(porQueNao({ ...l, enviar_apos: '2026-12-16T10:00Z' }, c, t('2026-12-16T09:30Z')), 'espera');
 const estado = { 1: 'liberado', 2: 'liberado' }; const foi = [];

@@ -39,6 +39,12 @@ export function textoReplayParaIa(cfg, conv = {}) {
     + ' Quem já assistiu não precisa deste convite: responda às dúvidas e leve à condição especial vigente. Quem recusou não é convidado de novo.';
 }
 
+/** A nossa última mensagem foi o convite com "responder SIM" e a pessoa disse que sim? Puro. `nossas` vem da mais nova para a mais antiga. */
+export function disseSimAoConvite(nossas, falas) {
+  return /responder SIM que eu garanto a sua vaga/.test(nossas?.[0]?.texto || '')
+    && (falas || []).some((f) => /^\W*(sim|s|quero|claro|pode|com certeza|tenho( sim| interesse)?|garant[ae]|eu quero)(?![a-zà-ú])/i.test(f) && !/\bn[ãa]o\b/i.test(f));
+}
+
 /** Filtro de quem recebe o link na hora: quem pediu, ou quem chegou por anúncio depois da palestra. */
 export function filtroReplay(s) {
   return s?.publico === 'replay' ? `&or=(replay_interesse_em.not.is.null,and(criado_em.gte.${encodeURIComponent(new Date(s.novos_desde).toISOString())},origem.not.is.null))` : '';
