@@ -42590,3 +42590,13 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
     corrigido para 'investidor' e criada a restrição `chamados_segmento_valido`.
 - **Abertas:** #685 (fatia 4: reconexão e push) e #686 (fatia 5: "Enviar e próximo", inscrever na conversa, kit de
   objeções, ch= nos links e as divergências da arena sem decisão).
+
+## 16/12 (tarde) — QUEM PARTICIPOU NÃO É CONVIDADO DE NOVO (a nova transmissão é a mesma palestra gravada)
+- `wa_conversas.palestra_assistiu_em` (migração 20261216b): 55 conversas marcadas (grupos da recuperação que estavam
+  na sala, "Já entrei" na noite de 15/12 e a lista do Hotwebinar, cujos telefones ficaram fora do repo).
+- A IA (`textoReplayParaIa`) não oferece link a quem participou, o botão não manda o convite, e `porQueNao` pula a linha
+  da fila de recuperação com `já participou da palestra`. Se a própria pessoa pedir para rever, ela recebe.
+- `app_config.wa_replay.sessoes` = 16/12 e 17/12 às 20h (23:00Z); `replayVigente` calcula o "quando" das sessões que
+  ainda não acabaram; `ate` = 18/12 00:30Z.
+- Ponto aberto: o botão "Já entrei" da véspera, tocado no dia seguinte, é lido como presença pela IA.
+- Falta do dono: o link da sala de cada sessão para `wa_sala_palestra` (sai 10 min antes, só para quem pediu ou chegou por anúncio).
