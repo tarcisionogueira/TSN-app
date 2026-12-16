@@ -41,15 +41,29 @@ function diaHora(t, agoraMs) {
  * `wa_encontro_assessoria`: { quando, ate, agenda? } — `agenda` = link da agenda de avaliação individual. Puro.
  */
 export function textoEncontroAssessoria(cfg, perfil = null, agoraMs = Date.now()) {
-  if (!cfg?.quando || !(agoraMs < Date.parse(cfg.ate))) return '';
+  if (!cfg) return '';
   if (perfil && ['assessorado', 'assessorado_anual'].includes(perfil.role)) return '';
-  return `\n\n## ENCONTRO DA ASSESSORIA (só para quem tem perfil): ${cfg.quando} o Tarcísio faz um encontro online para tirar dúvidas sobre a Assessoria, mostrar casos e abrir um pouco da operação. `
-    + 'O FOCO DA CONVERSA CONTINUA SENDO O CURSO: não traga o encontro para todo mundo. Mencione SÓ quando a pessoa mostrar perfil ou interesse de Assessoria (quer que alguém procure e acompanhe a compra, procura algo difícil, tem capital e pouco tempo) ou perguntar dela. '
-    + 'Nesse caso, conte do encontro em uma frase e pergunte se ela quer participar. Disse que sim: confirme que a equipe manda o link por aqui e inclua [[OFERTA: assessoria]] e [[ESCALAR]]. '
-    + (cfg.agenda
-      ? `Se ela preferir tratar do caso dela em particular, ofereça uma avaliação individual e mande este link para escolher o horário: ${cfg.agenda} `
-      : 'Se ela preferir tratar do caso dela em particular, diga que dá para marcar uma avaliação individual e que a equipe combina o horário por aqui; inclua [[ESCALAR]]. Não invente horários. ')
-    + 'Não prometa resultado nem preço fora do CATÁLOGO.';
+  const encontro = !!cfg.quando && agoraMs < Date.parse(cfg.ate);
+  // A agenda individual vive mais que o encontro de sábado (vai até 24/12): prazo próprio em `agenda_ate`.
+  const agenda = !!cfg.agenda && agoraMs < Date.parse(cfg.agenda_ate || cfg.ate);
+  if (!encontro && !agenda) return '';
+  let t = '\n\n## ASSESSORIA — ENCONTRO E AVALIAÇÃO INDIVIDUAL: O FOCO DA CONVERSA CONTINUA SENDO O CURSO. Nada disto é para todo mundo. ';
+  if (encontro) {
+    t += `ENCONTRO: ${cfg.quando} o Tarcísio faz um encontro online para tirar dúvidas sobre a Assessoria, mostrar casos e abrir um pouco da operação. `
+      + 'Mencione SÓ quando a pessoa mostrar perfil ou interesse de Assessoria (quer que alguém procure e acompanhe a compra, procura algo difícil, tem capital e pouco tempo) ou perguntar dela. '
+      + 'Conte do encontro em uma frase e pergunte se ela quer participar. Disse que sim: confirme que a equipe manda o link por aqui e inclua [[OFERTA: assessoria]] e [[ESCALAR]]. ';
+  }
+  if (agenda) {
+    // 16/12, dono: "para os que estão aquecidos e na intenção de assessoria, para não desperdiçar o tempo dos atendentes".
+    t += `AVALIAÇÃO INDIVIDUAL (1 hora com a equipe, horário escolhido pela própria pessoa): o link de agendamento é ${cfg.agenda} . `
+      + 'Mande esse link SÓ para quem está AQUECIDO E COM INTENÇÃO CLARA de contratar a Assessoria: perguntou como contratar, quanto custa ou como funciona o acompanhamento, OU descreveu um caso concreto (cidade, tipo de imóvel, valor que tem para investir) pedindo ajuda para comprar. '
+      + 'NÃO mande para curioso, para quem só quer aprender (esse é o público do curso), para quem ainda está decidindo se leilão é para ela nem para quem não disse quanto pretende investir: o tempo da equipe é para quem vai contratar. '
+      + 'Na dúvida, faça antes uma pergunta de qualificação (cidade, tipo de imóvel e valor disponível) e só mande o link se a resposta mostrar intenção real. '
+      + 'Ao mandar, diga em uma frase que é uma conversa individual sobre o caso dela e que ela escolhe o horário no link; não escale para a equipe por isso. Não invente horários. ';
+  } else {
+    t += 'Se a pessoa, com intenção clara de contratar, preferir tratar do caso dela em particular, diga que dá para marcar uma avaliação individual e que a equipe combina o horário por aqui; inclua [[ESCALAR]]. Não invente horários. ';
+  }
+  return t + 'Não prometa resultado nem preço fora do CATÁLOGO.';
 }
 export async function lerEncontroAssessoria(sb) {
   const v = (await sb('GET', 'app_config?key=eq.wa_encontro_assessoria&select=value'))?.[0]?.value;

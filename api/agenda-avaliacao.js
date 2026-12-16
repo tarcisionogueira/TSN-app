@@ -12,6 +12,7 @@ export const config = { runtime: 'nodejs' };
 
 import { checkRateLimit, getIP } from './_rate-limit.js';
 import { enviarEmail } from './_email.js';
+import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { erroNomeCadastro, normalizarNome } from './_nome.js';
 import { erroTelefone, normalizarTelefoneBR, formatarTelefone } from './_telefone.js';
 
@@ -91,9 +92,22 @@ export default async function handler(req, res) {
         text: `${nome} marcou a avaliação individual para ${quando}.\n\nWhatsApp: ${formatarTelefone(telefone)}\nE-mail: ${email}\n${resumo ? `\nSobre o caso:\n${resumo}\n` : ''}\nSala: ${slot.meet_url}`,
         meta: { tipo: 'agenda_avaliacao' }, idempotencyKey: `agenda-dono-${slot.id}`,
       }),
+      // Aviso no app (dono, 16/12): admins + atendente padrão do WhatsApp (o Romualdo). Nunca lança.
+      (async () => {
+        const ra = await fetch(`${SUPABASE_URL}/rest/v1/perfis?role=eq.admin&select=id`, { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } })
+          .catch((e) => { console.error('[agenda-avaliacao] admins ilegíveis:', e?.message || e); return null; });
+        if (ra && !ra.ok) console.error('[agenda-avaliacao] admins ilegíveis:', ra.status);
+        const admins = ra?.ok ? (await ra.json()).map((x) => x.id) : [];
+        const atendente = await atendentePadraoWa();
+        const r = await avisarNoCelular([...admins, atendente?.id], {
+          title: 'Nova avaliação individual', body: `${nome} marcou para ${quando}.`, url: '/atendimento/#/atendimento', tag: `agenda-${slot.id}`,
+        });
+        if (!r.enviados) console.error('[agenda-avaliacao] aviso no app não saiu:', r.motivo);
+        return { ok: true };
+      })(),
     ]);
     // enviarEmail devolve { ok: false, error } em vez de lançar (orçamento, supressão): "não lançou" não é "saiu".
-    const saiu = avisos.map((a, i) => {
+    const saiu = avisos.slice(0, 2).map((a, i) => {
       const ok = a.status === 'fulfilled' && a.value?.ok !== false;
       if (!ok) console.error('[agenda-avaliacao] e-mail', i ? 'do dono' : 'do cliente', 'não saiu:', a.reason?.message || a.value?.error || a.reason);
       return ok;
