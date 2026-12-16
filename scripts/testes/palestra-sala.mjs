@@ -9,6 +9,8 @@ for (const [h, re] of [['19:55', /começa às 20h/], ['20:05', /acabou de começ
   const t = textoSala({ nome: 'Ana Souza' }, s, em(h)); assert.match(t, re); assert.match(t, /cutt\.ly\/abc123/); console.log(`[${h}] ${t}\n`);
 }
 assert.match(textoSala({}, s, em('20:20')), /^Olá! A palestra/);
+const rp = { ...s, publico: 'replay' };
+for (const h of ['19:55', '20:05', '20:55']) { const t = textoSala({ nome: 'Ana' }, rp, em(h)); assert.match(t, /começa do início/); assert.match(t, /sem som/); assert.ok(!/últimos|parte final|acabou de/.test(t)); }
 const base = [{ telefone: '1', nome: 'Ana' }, { telefone: '2', nome: 'Bia' }, { telefone: '3', nome: 'Leo' }, { telefone: '4', nome: 'Rui' }, { telefone: '5', nome: 'Eva', ultima_msg_deles_em: '2026-12-15T23:20:00Z' }, { telefone: '6', nome: 'Gil' }, { telefone: '7', nome: 'Loja' }];
 const marca = {}; const foi = [];
 const sb = async (m, p, b) => {

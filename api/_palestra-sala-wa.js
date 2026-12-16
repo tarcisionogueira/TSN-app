@@ -27,6 +27,12 @@ export function textoSala(conv, s, agoraMs = Date.now()) {
   const nome = nomeDeTratamento(conv?.nome);
   const ini = (t) => (nome ? `${nome}, ${t}` : `Olá! ${t[0].toUpperCase()}${t.slice(1)}`);
   const p = `a palestra *${s.titulo}*`;
+  // Transmissão gravada (relatório de 15/12): o vídeo começa do zero para cada um que entra. Nada de "ao vivo" nem "últimos minutos";
+  // quem abriu sem som perdeu a palestra, e a condição aparece perto dos 45 min.
+  if (s.publico === 'replay') {
+    return `${ini(agoraMs < s.inicioMs ? `${p} abre às ${hora(s.inicioMs)}.` : `${p} já está aberta.`)}\n\nEla começa do início quando você entra:\n${s.sala}\n\n`
+      + 'Separe cerca de 1 hora, porque a condição especial é apresentada no final. Se ficar sem som, toque no vídeo ou no ícone de fone. Qualquer dúvida, me escreve aqui.';
+  }
   const passou = agoraMs - s.inicioMs; const falta = s.fimMs - agoraMs;
   if (passou < 0) return `${ini(`${p} começa às ${hora(s.inicioMs)}, daqui a pouco.`)}\n\nJá pode entrar pelo link:\n${s.sala}\n\nTe espero lá! 👊`;
   if (passou < 10 * MIN) return `${ini(`${p} acabou de começar.`)}\n\nEntre agora e acompanhe desde o início:\n${s.sala}\n\nTe espero lá! 👊`;

@@ -28,7 +28,7 @@ export function textoReplayParaIa(cfg, conv = {}) {
   if (!cfg) return '';
   const dia = cfg.quando ? `Será ${cfg.quando}.` : 'O dia e a hora ainda serão confirmados: diga "ainda esta semana" e NÃO invente data nem horário.';
   return `\n\n## NOVA TRANSMISSÃO DA PALESTRA (vale acima do que os outros blocos dizem sobre a palestra já ter passado): quem não assistiu terá outra chance esta semana, gratuita e online. ${dia} `
-    + 'É a palestra gravada: não diga que é ao vivo. O link chega INDIVIDUALMENTE por este WhatsApp, na hora; não fale em grupo. '
+    + 'É a palestra gravada: não diga que é ao vivo. Começa do início para cada pessoa que entra e dura cerca de 1 hora. O link chega INDIVIDUALMENTE por este WhatsApp, na hora; não fale em grupo. '
     + (conv?.replay_interesse_em
       ? 'Esta pessoa JÁ pediu o link: não pergunte de novo; se ela perguntar, confirme que o link chega por aqui.'
       : 'Se ela perdeu a palestra, não pôde participar, acabou de chegar pelo anúncio ou pede o link: conte isso em uma frase e pergunte se quer receber. Quando ela disser que sim, ou se já pediu o link ou a vaga, inclua a linha [[REPLAY]] e confirme que o link chega por aqui.')
