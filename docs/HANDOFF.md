@@ -46,7 +46,7 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
   - Roseane respondeu "Sim" e ficou `aguardando humano`: o chamado seguia `em_atendimento` desde o link mandado pela equipe na véspera. Agora, se a nossa última mensagem é o convite da IA, a resposta é da IA (`respondeAoConviteDaIa`; pausa explícita de atendente continua valendo).
   - Márcia respondeu "Ok" a "eu te mando o link por aqui" e a IA prometeu avisar sem gravar o pedido. `disseSimAoConvite` passou a reconhecer esse convite e "ok/manda/pode mandar".
   - Geovane respondeu "Não" a "conseguiu ver até o fim?" e recebeu a oferta, sem o link. `naoViuNoConvite` acrescenta a pergunta do link quando a IA não a fez.
-  - ⚠️ As três ficaram SEM `replay_interesse_em` (foram antes do deploy). Márcia e Roseane pediram o link: gravar à mão antes da transmissão (#720).
+  - ⚠️ As três ficaram SEM `replay_interesse_em` (foram antes do deploy). Márcia e Roseane pediram o link: gravado à mão às 7h43 (migração `replay_pedido_marcia_roseane_20261216`). São as 2 únicas com pedido até agora.
 - **Tela cortada no celular (Atendimento):** a grade das telas Campanhas/E-mail/Painel não tinha coluna limitada, então a tabela de Campanhas alargava a página inteira; a barra Status · Dossiê · Ligar · Assumir · Finalizar não quebrava linha (`flexShrink: 0`). Corrigido; **build ok, não conferido no celular**.
 - **Abertura:** segurança 0/0, regras 0, KYC 0, backup em dia, ninguém esperando humano. Erros da Vercel de 24 h são quase todos da queda das 20h26 de 15/12 (#708). Captura: #723 (HASTA e 15 fontes zeradas no mesmo minuto). CNJ: o fallback da chave cobre, mas a `CNJ_DATAJUD_KEY` velha segue na Vercel e o TJSP dá timeout.
 
