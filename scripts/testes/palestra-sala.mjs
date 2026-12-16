@@ -34,3 +34,13 @@ assert.match(await linkIndividual({ ...pes, sb: async (m, p, b) => [{ codigo: b.
 assert.match(await linkIndividual({ ...pes, sb: async (m) => (m === 'POST' ? [] : [{ codigo: 'ab12ab12ab' }]) }), /ab12ab12ab$/);
 assert.equal(await linkIndividual({ ...pes, sb: async () => { throw new Error('fora'); } }), pes.sala);
 console.log('palestra-sala: ok');
+// 16/12: mesma sala em duas sessões; cada uma com a sua marca, link sai 10 min antes.
+{
+  const { salaAberta: sa } = await import('../../api/_palestra-sala-wa.js');
+  const c2 = { sala: 'https://x/y', marca: 'replay', publico: 'replay', sessoes: ['2026-12-16T23:00:00Z', '2026-12-17T23:00:00Z'] };
+  assert.equal(sa(c2, Date.parse('2026-12-16T22:40Z')), null);
+  assert.equal(sa(c2, Date.parse('2026-12-16T22:51Z'))?.marca, 'replay:2026-12-16');
+  assert.equal(sa(c2, Date.parse('2026-12-17T00:01Z')), null);
+  assert.equal(sa(c2, Date.parse('2026-12-17T23:30Z'))?.marca, 'replay:2026-12-17');
+  console.log('palestra-sala sessoes: ok');
+}

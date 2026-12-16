@@ -19,6 +19,16 @@ export const TIPO_LINK_SALA = 'link_sala';
 /** A configuração, se a hora é agora; senão null. */
 export function salaAberta(cfg, agoraMs = Date.now()) {
   if (!cfg?.sala || !cfg.marca) return null;
+  // 16/12: a mesma sala em várias sessões (`sessoes`: inícios ISO, 1 h cada). Cada sessão tem a sua marca, então quem
+  // recebeu o link de uma sessão pode receber o da seguinte.
+  if (Array.isArray(cfg.sessoes)) {
+    for (const ini of cfg.sessoes) {
+      const i = Date.parse(ini); if (!Number.isFinite(i)) continue;
+      const s = salaAberta({ ...cfg, sessoes: undefined, de: undefined, inicio: ini, fim: new Date(i + 60 * MIN).toISOString(), marca: `${cfg.marca}:${String(ini).slice(0, 10)}` }, agoraMs);
+      if (s) return s;
+    }
+    return null;
+  }
   const [inicio, fim] = [cfg.inicio, cfg.fim].map((d) => Date.parse(d));
   const de = cfg.de ? Date.parse(cfg.de) : inicio - 10 * MIN; // 16/12, dono: o link sai 10 minutos antes
   return de <= agoraMs && agoraMs < fim && inicio < fim ? { ...cfg, inicioMs: inicio, fimMs: fim } : null;
