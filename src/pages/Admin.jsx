@@ -11858,7 +11858,7 @@ export default function Admin() {
               // "?" só quando a leitura terminou (ou falhou) e algum contador veio nulo — antes de ler, nada.
               const naoSei = itens.length > 0 && (pendErro || (pend && itens.some(i => i.v == null)));
               return (
-                <button key={g.nome} onClick={() => (comTrabalho.length ? (setFamiliaAberta(g.nome), irPara(comTrabalho[0].ir)) : abrirFamilia(g))}
+                <button key={g.nome} onClick={() => (g.nome === 'Financeiro' ? (setFamiliaAberta(g.nome), irPara({ tab: 'Financeiro', sub: 'vendas' })) : comTrabalho.length ? (setFamiliaAberta(g.nome), irPara(comTrabalho[0].ir)) : abrirFamilia(g))}
                   title={comTrabalho.length ? comTrabalho.map(i => `${i.v} ${i.rot}`).join(' · ') : naoSei ? 'Não consegui contar as pendências agora' : undefined}
                   style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '10px 16px', borderRadius: 10, cursor: 'pointer',
                     // Inativas em BRANCO com texto escuro (30/10, arena): herdavam o estilo de fundo escuro
