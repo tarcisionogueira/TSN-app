@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ehAutomatica, respostaDoBotao, botoesDoModelo, falaPedeResposta, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, dadoInventado, textoHoraDeMostrar, textoTom, etapasDaConversa, somarFunil, ehEnvioAutomatico } from '../../api/_wa-fluxo.js';
 import { quemEInterno } from '../../api/whatsapp-sdr-aprendizado-cron.js';
 import { acoesDeAgora } from '../../api/juridico-devolutivas-cron.js';
+import { limparSaidaWa } from '../../api/whatsapp-responder.js';
 import { lerPedidoAcervo } from '../../api/_wa-acervo.js';
 import { textoSalaParaIa } from '../../api/_palestra-sala-wa.js';
 
@@ -58,4 +59,5 @@ assert.ok(interno({ user_id: 'a' })); assert.ok(interno({ user_id: 'b' })); asse
 assert.deepEqual(acoesDeAgora({ acao_agora: [], pendencias_nossas: ['Pagar guia'] }), [], 'nada a fazer: sem e-mail');
 assert.deepEqual(acoesDeAgora({ acao_agora: ['Empresa: acompanhar despacho do juiz', 'Escritório: aguardar cálculos', 'Manter controle sobre as parcelas', 'Pagar a guia de R$ 381,53 até 20/12'] }), ['Pagar a guia de R$ 381,53 até 20/12']);
 assert.deepEqual(acoesDeAgora({ pendencias_nossas: ['Enviar a certidão'] }), ['Enviar a certidão'], 'IA sem o campo: avisa');
+assert.equal(limparSaidaWa('Aqui está.\n\nIsso esclareceu sua dúvida?'), 'Aqui está.');
 console.log('ok — robô, botões, chegada, promessa, sala, tom, funil e devolutivas');

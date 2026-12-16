@@ -137,6 +137,8 @@ export function limparSaidaWa(texto) {
     // "[link removido]" chegou à pessoa em 14/12 no lugar do convite.
     .replace(/https?:\/\/chat\.whatsapp\.com\/\S+/gi, '')
     .replace(/https?:\/\/[^\s)]+/gi, (u) => (RE_DOMINIO_NOSSO.test(u) ? u : '[link removido]'))
+    // Fecho de central de atendimento, vetado pelo dono: a regra no prompt sozinha não segurava (ensaio de 15/12).
+    .replace(/\s*isso esclareceu sua d[úu]vida\?\s*$/i, '')
     .replace(/[ \t]+([.,!?])/g, '$1')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
