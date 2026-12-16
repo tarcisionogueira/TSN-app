@@ -1,9 +1,9 @@
 // 15/12 (dono: "pode implementar" o diagnóstico do WhatsApp): robô de empresa, botões da campanha, chegada, promessa e funil. Sem rede.
 import assert from 'node:assert/strict';
-import { ehAutomatica, respostaDoBotao, botoesDoModelo, falaPedeResposta, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, dadoInventado, textoHoraDeMostrar, textoTom, etapasDaConversa, somarFunil, ehEnvioAutomatico } from '../../api/_wa-fluxo.js';
+import { ehAutomatica, respostaDoBotao, botoesDoModelo, falaPedeResposta, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, dadoInventado, textoHoraDeMostrar, textoTom, etapasDaConversa, somarFunil, ehEnvioAutomatico } from '../../api/_wa-fluxo.js';
 import { quemEInterno } from '../../api/whatsapp-sdr-aprendizado-cron.js';
 import { acoesDeAgora } from '../../api/juridico-devolutivas-cron.js';
-import { limparSaidaWa } from '../../api/whatsapp-responder.js';
+import { limparSaidaWa, montarCatalogoWa } from '../../api/whatsapp-responder.js';
 import { lerPedidoAcervo } from '../../api/_wa-acervo.js';
 import { textoSalaParaIa } from '../../api/_palestra-sala-wa.js';
 
@@ -60,4 +60,11 @@ assert.deepEqual(acoesDeAgora({ acao_agora: [], pendencias_nossas: ['Pagar guia'
 assert.deepEqual(acoesDeAgora({ acao_agora: ['Empresa: acompanhar despacho do juiz', 'Escritório: aguardar cálculos', 'Manter controle sobre as parcelas', 'Pagar a guia de R$ 381,53 até 20/12'] }), ['Pagar a guia de R$ 381,53 até 20/12']);
 assert.deepEqual(acoesDeAgora({ pendencias_nossas: ['Enviar a certidão'] }), ['Enviar a certidão'], 'IA sem o campo: avisa');
 assert.equal(limparSaidaWa('Aqui está.\n\nIsso esclareceu sua dúvida?'), 'Aqui está.');
+const idC = '11111111-2222-3333-4444-555555555555';
+const cat = montarCatalogoWa({ cursos: [{ id: idC, titulo: 'Curso X', preco: 997, ativo: true, concede_meses: 3 }] });
+const esp = `https://www.bidprobrasil.com.br/p/curso/${idC}?utm_source=whatsapp&oferta=ESPECIAL`;
+const lanca = [{ ativo: true, data: '2026-12-15T23:00:00Z', fecha_em: '2026-12-20T02:59:00Z', oferta: `Preço normal (R$ 997). DEPOIS: o curso por R$ 397 à vista. Link: ${esp} . Fim.` }];
+const vale = catalogoComCondicao(cat, lanca, Date.parse('2026-12-16T12:00:00Z'));
+assert.ok(vale.includes(esp) && vale.includes('R$ 397') && !vale.includes('997')); assert.match(vale, /19\/12/);
+for (const q of ['2026-12-15T23:30:00Z', '2026-12-20T03:00:00Z']) assert.equal(catalogoComCondicao(cat, lanca, Date.parse(q)), cat, 'fora do prazo: preço normal');
 console.log('ok — robô, botões, chegada, promessa, sala, tom, funil e devolutivas');

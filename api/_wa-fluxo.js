@@ -82,6 +82,27 @@ export function textoChegada({ nome, lanc, grupo }, agora = Date.now()) {
 const RE_PROMESSA = /\b(?:(?:j[áa]\s+)?te\s+(?:mando|envio|passo)|vou\s+(?:te\s+)?(?:mandar|enviar|passar|separar|buscar|procurar)|(?:mando|envio)\s+(?:j[áa]|agora|em\s+seguida)|j[áa]\s+(?:te\s+)?(?:mando|envio))\b/i;
 const RE_OFERECEU = /\b(?:quer|posso|gostaria|prefere)\b[^?]*\b(?:mand|envi|mostr|separ|busc|link|ver\b|veja)[^?]*\?/i;
 const RE_ALVO = /link|busca|im[óo]ve|casa|apartamento|terreno|op[çc]/i;
+/**
+ * Condição de lançamento valendo AGORA entra no próprio catálogo, no lugar do preço e do link normais do curso. Com os dois à
+ * vista a IA mandava o normal (R$ 997) com a condição da palestra aberta (ensaio de 15/12). Vale de 1 h depois do evento até
+ * `fecha_em`; só com link nosso de curso que traga `oferta=`. O preço sai do texto cadastrado ("por R$ 397").
+ */
+export function catalogoComCondicao(catalogo = '', lancamentos = [], agora = Date.now()) {
+  let linhas = String(catalogo).split('\n');
+  for (const l of lancamentos || []) {
+    const ini = Date.parse(l?.data) + 3600_000, fim = Date.parse(l?.fecha_em);
+    if (l?.ativo === false || !(agora >= ini && agora < fim)) continue;
+    const link = (String(l.oferta || '').match(/https:\/\/www\.bidprobrasil\.com\.br\/p\/curso\/[0-9a-f-]{36}\?[^\s]*\boferta=[\w-]+/i) || [])[0];
+    if (!link) continue;
+    const id = link.match(/curso\/([0-9a-f-]{36})/i)[1];
+    const preco = (String(l.oferta).match(/\bpor (R\$ ?\d[\d.]*(?:,\d{2})?)/) || [])[1];
+    const ate = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(fim));
+    linhas = linhas.map((x) => (!x.includes(`/p/curso/${id}`) ? x
+      : `${(preco ? x.replace(/": R\$\s?[\d.,]*\d/, `": ${preco} na condição especial de lançamento, que vale até ${ate}`) : x).replace(/https:\/\/\S*\/p\/curso\/\S+/, link)} (é o link da condição especial: mande este)`));
+  }
+  return linhas.join('\n');
+}
+
 const RE_PRODUTO = /\b(?:curso|treinamento|aulas?|acesso|suporte|certificado|m[óo]dulos?)\b/i;
 const RE_DADO = /\b(?:\d+|um|uma|dois|duas|tr[êe]s|seis|doze)\s+(?:anos?|m[êe]s(?:es)?|semanas?|horas?)\b|vital[íi]ci|para sempre|certificado de conclus/gi;
 const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');

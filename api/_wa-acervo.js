@@ -244,6 +244,9 @@ export async function eventosVigentes(sb) {
   }
 }
 
+/** Lançamentos cadastrados, pelo mesmo cache dos eventos. */
+export async function lancamentosLidos(sb) { await eventosVigentes(sb); return _ev?.lancamentos || []; }
+
 /** Grupo do lançamento vigente ({ titulo, link, data }) ou null. Mesmo cache de 10 min dos eventos. */
 export async function grupoVigente(sb) {
   await eventosVigentes(sb);
