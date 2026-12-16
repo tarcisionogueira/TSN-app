@@ -93,6 +93,10 @@ Responda SÓ com JSON: {"resumo": "1 frase", "sugestoes": [{"titulo": "lição c
 export default async function handler(req, res) {
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'não autorizado' }); return; }
   if (!SB || !SVC) { res.status(500).json({ error: 'Supabase não configurado' }); return; }
+  // Carona diária (15/12; a Vercel está no teto de 100 agendamentos): nome do WhatsApp aprovado pela Meta só vale depois de
+  // registrar o número de novo, em até 14 dias. A rota não faz nada quando não há pedido aprovado.
+  await fetch('https://www.bidprobrasil.com.br/api/meta-whatsapp-numero?acao=nome_concluir', { headers: { 'x-cron-secret': process.env.CRON_SECRET }, signal: AbortSignal.timeout(40000) })
+    .then((r) => { if (!r.ok) console.error('[wa-aprendizado] nome_concluir HTTP', r.status); }, (e) => console.error('[wa-aprendizado] nome_concluir:', e?.message || e));
   try {
     const [ultima] = (await sb('GET', 'aprendizado_sugestoes?escopo=eq.whatsapp_sdr&select=criado_em&order=criado_em.desc&limit=1')) || [];
     if (ultima && Date.now() - Date.parse(ultima.criado_em) < 3 * 86400000) { res.status(200).json({ ok: true, pulado: 'lição recente (<3 dias)' }); return; }

@@ -25,6 +25,10 @@
  *                       de chamada. Não liga nada: sem tela para atender, o botão de ligar tocaria no vazio.
  *   acao=ligacoes_ativar     liga a chamada ATIVA: botão de ligar oculto, ninguém liga para nós (15/12, dono). Exige `calls` no webhook.
  *   acao=ligacoes_desativar  desliga as chamadas do número
+ *   acao=perfil         SÓ LÊ o perfil público (foto, textos), o nome em análise e o pedido de selo (conta oficial)
+ *   acao=perfil_foto    põe a logo (public/whatsapp-perfil.png) e preenche site/descrição SE estiverem vazios
+ *   acao=perfil_nome    pede à Meta o nome de exibição NOME (passa por análise)
+ *   acao=nome_concluir  chamada 1x/dia pelo whatsapp-sdr-aprendizado-cron: nome aprovado só vale depois de registrar o número de novo, em até 14 dias
  *   acao=estado         lê o número
  * Lista FECHADA: só este número e esta WABA.
  */
@@ -40,7 +44,9 @@ const GRAPH = 'https://graph.facebook.com/v21.0';
 const WABA = '1864272558198743';
 const CC = '55';
 const NUMERO = '1151044959';
-const NOME = 'BidPro Brasil - Tarcisio Nogueira';
+const NOME = 'BidPro Brasil'; // 15/12 (dono): só a marca, sem o nome pessoal
+const FOTO = 'https://www.bidprobrasil.com.br/whatsapp-perfil.png';
+const CAMPOS_PERFIL = 'about,address,description,email,profile_picture_url,websites,vertical';
 const PHONE_ID = '1524081597449845';
 const APP_ID = '1533306125147104'; // BidPro - Atendimento
 const CALLBACK = 'https://www.bidprobrasil.com.br/api/whatsapp-webhook'; // criado na tela em 10/12 (Gerenciador → Números de telefone)
@@ -73,6 +79,24 @@ async function lerEstado() {
   const { data, error } = await supabase.from('sistema_heartbeat').select('detalhe').eq('chave', 'meta_numero').maybeSingle();
   if (error) throw new Error(`não leu o estado: ${error.message}`);
   try { return JSON.parse(data?.detalhe || '{}'); } catch { return {}; } // padrao-ok: detalhe ilegível = começar do zero
+}
+
+const lerPerfil = async (token) => ({
+  perfil: await chamar('GET', `${PHONE_ID}/whatsapp_business_profile?fields=${CAMPOS_PERFIL}`, null, token),
+  numero: await chamar('GET', `${PHONE_ID}?fields=verified_name,name_status,new_display_name,new_name_status,status`, null, token),
+  selo: await chamar('GET', `${PHONE_ID}?fields=official_business_account,is_official_business_account`, null, token),
+});
+
+/** Foto pela Graph: sessão de upload no app → bytes → handle. Só a logo do nosso site. */
+async function subirFoto(token) {
+  const img = await fetch(FOTO, { signal: AbortSignal.timeout(15000) });
+  if (!img.ok || !/^image\/png/.test(img.headers.get('content-type') || '')) return { erro: `logo: HTTP ${img.status} ${img.headers.get('content-type')}` };
+  const bytes = Buffer.from(await img.arrayBuffer());
+  const sessao = await chamar('POST', `${APP_ID}/uploads?file_length=${bytes.length}&file_type=image/png&file_name=whatsapp-perfil.png`, null, token);
+  if (!sessao.ok?.id) return { erro: `sessão: ${sessao.erro || 'sem id'}` };
+  const up = await fetch(`${GRAPH}/${sessao.ok.id}`, { method: 'POST', headers: { Authorization: `OAuth ${token}`, file_offset: '0' }, body: bytes, signal: AbortSignal.timeout(30000) });
+  const j = await up.json().catch(() => null); // padrao-ok: corpo ilegível cai no erro abaixo
+  return up.ok && j?.h ? { h: j.h } : { erro: `upload: HTTP ${up.status} ${j?.error?.message || j?.debug_info?.message || ''}` };
 }
 
 export default async function handler(req, res) {
@@ -144,6 +168,33 @@ export default async function handler(req, res) {
     const conta = await chamar('GET', `${WABA}?fields=currency,primary_funding_id`, null, token);
     if (conta.ok) conta.ok = { currency: conta.ok.currency || null, tem_pagamento: !!conta.ok.primary_funding_id };
     r = limite.ok || ajustes.ok ? { ok: { limite, ajustes, conta } } : { erro: `limite: ${limite.erro} | ajustes: ${ajustes.erro}` };
+  } else if (acao === 'perfil') {
+    r = { ok: await lerPerfil(token) };
+  } else if (acao === 'perfil_foto') {
+    const antes = await chamar('GET', `${PHONE_ID}/whatsapp_business_profile?fields=${CAMPOS_PERFIL}`, null, token);
+    const foto = antes.ok ? await subirFoto(token) : { erro: `não li o perfil atual: ${antes.erro}` };
+    if (foto.erro) r = foto;
+    else {
+      const p = antes.ok.data?.[0] || {};
+      r = await chamar('POST', `${PHONE_ID}/whatsapp_business_profile`, {
+        messaging_product: 'whatsapp', profile_picture_handle: foto.h,
+        ...(p.websites?.length ? {} : { websites: ['https://www.bidprobrasil.com.br'] }),
+        ...(p.description ? {} : { description: 'Plataforma de leilões de imóveis e veículos, com busca, análise por inteligência artificial e assessoria para arrematar com segurança.' }),
+      }, token);
+      if (r.ok) r.ok = { ...r.ok, lido: await lerPerfil(token) }; // aceitar não é aplicar
+    }
+  } else if (acao === 'perfil_nome') {
+    r = await chamar('POST', `${PHONE_ID}?new_display_name=${encodeURIComponent(NOME)}`, null, token);
+    if (r.ok) r.ok = { ...r.ok, lido: await lerPerfil(token) };
+  } else if (acao === 'nome_concluir') {
+    const n = await chamar('GET', `${PHONE_ID}?fields=verified_name,new_display_name,new_name_status`, null, token);
+    if (n.erro) r = n;
+    else if (n.ok.verified_name === NOME || n.ok.new_display_name !== NOME || n.ok.new_name_status !== 'APPROVED') return res.status(200).json({ acao, ok: true, situacao: n.ok.verified_name === NOME ? 'em uso' : n.ok.new_name_status || 'sem pedido' });
+    else if (!estado.pin) r = { erro: 'nome aprovado, mas falta o PIN para registrar de novo' };
+    else {
+      r = await chamar('POST', `${PHONE_ID}/register`, { messaging_product: 'whatsapp', pin: estado.pin }, token);
+      if (r.ok) r.ok = { ...r.ok, lido: await lerPerfil(token) };
+    }
   } else if (acao === 'criar') {
     r = await chamar('POST', `${WABA}/phone_numbers`, { cc: CC, phone_number: NUMERO, verified_name: NOME }, token);
     if (r.ok?.id) estado.phone_number_id = r.ok.id;

@@ -104,7 +104,7 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {})
   // Curso PAGO e ativo (o "Comece aqui" gratuito de onboarding não é produto para vender).
   const cs = cursos.filter((c) => c.ativo && Number(c.preco) > 0);
   cs.sort((a, b) => Number(b.preco) - Number(a.preco));   // maior ticket primeiro (é o que a IA oferece)
-  for (const c of cs.slice(0, 6)) linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${brl(c.preco)}` : ''}${c.concede_meses ? ` (inclui ${c.concede_meses * 30} dias do Investidor Pro)` : ''}.${c.descricao ? ` O que é: ${String(c.descricao).replace(/\s+/g, ' ').slice(0, 420)}` : ''} Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso`);
+  for (const c of cs.slice(0, 6)) linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${brl(c.preco)}` : ''}${c.concede_meses ? ` (inclui ${c.concede_meses * 30} dias do Investidor Pro)` : ''}.${c.descricao ? ` O que é: ${String(c.descricao).replace(/\s+/g, ' ').slice(0, 420)}` : ''}${c.ficha_ia ? ` FICHA CONFIRMADA: ${String(c.ficha_ia).replace(/\s+/g, ' ').slice(0, 3500)}` : ''} Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso`);
   if (!cs.length) linhas.push('- CURSOS: nenhum disponível ainda — não ofereça.');
   linhas.push(`- CONTA GRÁTIS (só para ver os imóveis): ${SITE}/?${UTM}&utm_content=conta_gratis`);
   return linhas.join('\n');
@@ -118,7 +118,7 @@ async function catalogoBase() {
     const [planos, ebooks, cursos] = await Promise.all([
       sb('GET', 'planos_config?select=plano_key,nome,preco,preco_vista,preco_anual,honorarios_exito_pct,ativo&plano_key=in.(top2,assessorado,veiculos,combo)'),
       sb('GET', 'ebooks_admin?select=id,titulo,preco,ativo,concede_plano,concede_meses&ativo=eq.true&order=criado_em.asc'),
-      sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,concede_meses&ativo=eq.true'),
+      sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,ficha_ia,concede_meses&ativo=eq.true'),
     ]);
     _catalogo = { em: Date.now(), texto: montarCatalogoWa({ planos: planos || [], ebooks: ebooks || [], cursos: cursos || [] }) };
   } catch (e) {
@@ -1439,6 +1439,7 @@ async function ensaiar() {
     botao_da_campanha: { nome: 'Edu Teste', hist: [E('Estamos AO VIVO na palestra. Entre agora.\n\n[Já entrei · Agora não]'), P('Já entrei, gostei da parte do financiamento')] },
     aceitou_ver_imoveis: { nome: 'Neide Teste', hist: [P('Procuro casa em São Caetano do Sul até 250 mil para morar'), I('Quer que eu te mande o link da busca já filtrada?'), P('Sim')] },
     duvida_de_compra: { nome: 'Marcio Teste', hist: [P('Antes de comprar o curso: quantas horas de aula são? O acesso é por quanto tempo? Tem suporte?')] },
+    duvida_da_grade: { nome: 'Marcio Teste', hist: [P('O que eu vou aprender no curso e o que vem junto? Tem garantia?')] },
   };
   const catalogo = await catalogoWa();
   const grupo = await grupoVigente(sb);
