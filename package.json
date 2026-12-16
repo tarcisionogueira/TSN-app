@@ -43,6 +43,7 @@
     "testar:email-referencias": "node scripts/testes/email-referencias.mjs",
     "testar:fipe-triangulacao": "node scripts/testes/fipe-triangulacao.mjs",
     "testar:zero-declarado": "node scripts/testes/zero-declarado-pelo-site.mjs",
+    "testar:vendas-checkouts": "node scripts/testes/vendas-checkouts.mjs",
     "testar:zuk-local-veiculo": "node scripts/testes/zuk-local-veiculo.mjs",
     "testar:area-hectares": "node scripts/testes/area-em-hectares.mjs",
     "testar:area-milhar": "node scripts/testes/area-milhar-e-decimal-com-ponto.mjs",

@@ -1,7 +1,7 @@
 import { iniciarCheckoutMeta } from './_meta-produto.js';
 import { prepararCheckoutRapido, registrarAceiteRapido } from './_checkout-rapido.js';
 import { checkRateLimit, getIP, rateLimitedRes } from './_rate-limit.js';
-import { auditLog } from './_audit.js';
+import { auditLog, auditLogAte } from './_audit.js';
 import { alertarErro } from './_error-alert.js';
 import { cpfDoRegistro, hashCpf, encryptCpf, cpfCriptoAtivo, validarCPF, validarDocumento } from './_cpf.js';
 import { podeContratarAssessoria } from './_assessoria.js';
@@ -188,9 +188,9 @@ function responderCartao(res, lido) {
   return false;
 }
 // Erro do Asaas ao cobrar o cartão: 4xx = recusa (do cartão ou dos dados) → motivo para a tela, sem refazer.
-function recusaCartao(res, e, { userId, ip, ref }) {
+async function recusaCartao(res, e, { userId, ip, ref }) {
   if (!(e?.status >= 400 && e.status < 500)) return false;
-  auditLog({ acao: 'cartao_recusado', user_id: userId || null, ip, detalhes: { ref, codigo: e.code, motivo: String(e.message || '').slice(0, 160) }, sucesso: false });
+  await auditLogAte({ acao: 'cartao_recusado', user_id: userId || null, ip, detalhes: { ref, codigo: e.code, motivo: String(e.message || '').slice(0, 160) }, sucesso: false });
   res.status(402).json({ error: 'cartao_recusado', motivo: String(e.message || '').slice(0, 200) });
   return true;
 }
@@ -544,7 +544,7 @@ export default async function handler(req, res) {
           ...(cartaoFallback || {}),
         });
       } catch (e) {
-        if (cartaoFallback && recusaCartao(res, e, { ip, ref: externalReference })) return;
+        if (cartaoFallback && await recusaCartao(res, e, { ip, ref: externalReference })) return;
         throw e;
       }
       // Linha digitável do boleto, para a tela oferecer "copiar" além do PDF. Falha aqui não
@@ -593,7 +593,7 @@ export default async function handler(req, res) {
         auditLog({ acao: 'fatura_paga_na_tela', user_id: authUser.id, ip, detalhes: { pid, status: r?.status }, sucesso: true });
         return res.status(200).json({ pago: ['CONFIRMED', 'RECEIVED'].includes(r?.status), statusCartao: r?.status || null });
       } catch (e) {
-        if (recusaCartao(res, e, { userId: authUser.id, ip, ref: pid })) return;
+        if (await recusaCartao(res, e, { userId: authUser.id, ip, ref: pid })) return;
         throw e;
       }
     }
@@ -657,7 +657,7 @@ export default async function handler(req, res) {
             ...(cartaoPlano || {}),
           });
         } catch (e) {
-          if (cartaoPlano && recusaCartao(res, e, { userId: authUser?.id, ip, ref: plano })) return;
+          if (cartaoPlano && await recusaCartao(res, e, { userId: authUser?.id, ip, ref: plano })) return;
           throw e;
         }
         linkPagamento = cobranca.invoiceUrl || cobranca.bankSlipUrl;
@@ -690,7 +690,7 @@ export default async function handler(req, res) {
               ...cartaoPlano,
             });
           } catch (e) {
-            if (recusaCartao(res, e, { userId: authUser?.id, ip, ref: plano })) return;
+            if (await recusaCartao(res, e, { userId: authUser?.id, ip, ref: plano })) return;
             throw e;
           }
         }
@@ -918,7 +918,7 @@ export default async function handler(req, res) {
           // seria tentar cobrar o mesmo cartão de novo. A compra segue pendente; a próxima tentativa limpa o que ficou.
           const nomeiaCarteira = partes.some(x => x.item.walletId && String(e?.message || '').includes(x.item.walletId));
           if (cartaoCampos && e?.status >= 400 && e.status < 500 && !nomeiaCarteira) {
-            auditLog({ acao: 'cartao_recusado', user_id: authUser.id, ip, detalhes: { compra_id: ini.compra_id, codigo: e.code, motivo: String(e.message || '').slice(0, 160) }, sucesso: false });
+            await auditLogAte({ acao: 'cartao_recusado', user_id: authUser.id, ip, detalhes: { compra_id: ini.compra_id, codigo: e.code, motivo: String(e.message || '').slice(0, 160) }, sucesso: false });
             // compra_id + total: a tela passa sozinha para o cartão do Mercado Pago (reserva), cobrando ESTA compra.
             return res.status(402).json({ error: 'cartao_recusado', motivo: String(e.message || '').slice(0, 200), compra_id: ini.compra_id, totalCartao, parcelas });
           }
@@ -951,7 +951,7 @@ export default async function handler(req, res) {
         try { linhaDigitavel = (await asaasGet(`/payments/${cobranca.id}/identificationField`))?.identificationField || null; }
         catch (e) { console.error('[asaas produto] linha digitável:', e?.message || e); }
       }
-      auditLog({ acao: 'compra_produto_iniciada', user_id: authUser.id, ip, detalhes: { produto_tipo, produto_id, compra_id: ini.compra_id, customerId, meio, parcelas: meio === 'cartao' ? parcelas : undefined, split: partes.map(x => x.tipo), split_motivo: splitInfo?.ok ? undefined : splitInfo?.motivo, coprod_motivo: coprodInfo?.ok ? undefined : coprodInfo?.motivo }, sucesso: true });
+      await auditLogAte({ acao: 'compra_produto_iniciada', user_id: authUser.id, ip, detalhes: { produto_tipo, produto_id, compra_id: ini.compra_id, customerId, meio, parcelas: meio === 'cartao' ? parcelas : undefined, split: partes.map(x => x.tipo), split_motivo: splitInfo?.ok ? undefined : splitInfo?.motivo, coprod_motivo: coprodInfo?.ok ? undefined : coprodInfo?.motivo }, sucesso: true });
       return res.status(200).json({
         linkPagamento: meio === 'boleto' ? (cobranca.bankSlipUrl || cobranca.invoiceUrl) : (cobranca.invoiceUrl || cobranca.bankSlipUrl),
         paymentId: cobranca.id, compra_id: ini.compra_id, valor: ini.valor, meio,

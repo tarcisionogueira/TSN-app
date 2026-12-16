@@ -16,6 +16,7 @@ export const config = { runtime: 'nodejs', maxDuration: 30 };
 import { getUser } from './_auth.js';
 import { iniciarCheckoutMeta } from './_meta-produto.js';
 import { mpSdk } from './_mp-sdk.js';
+import { auditLogAte } from './_audit.js';
 import { urlWebhookMp } from './_mp-webhook-url.js';
 import { podeContratarAssessoria } from './_assessoria.js';
 import { cpfDoRegistro } from './_cpf.js';
@@ -479,6 +480,7 @@ async function criarAssinaturaTransparente({ plano: planoKey, email, cardTokenId
     sub = await mpPost('/preapproval', body, `tsn-assinatura-tr-${userId}-${planoKey}-${String(cardTokenId).slice(0, 24)}`, deviceId);
   } catch (e) {
     console.error('[mp] preapproval recusado:', e.message);
+    await auditLogAte({ acao: 'cartao_recusado', user_id: userId, detalhes: { ref: `${userId}|${planoKey}`, gateway: 'mercadopago', motivo: String(e.message || '').slice(0, 160) }, sucesso: false });
     throw new Error('Não foi possível autorizar o cartão. Verifique os dados ou tente outro cartão.', { cause: e });
   }
 

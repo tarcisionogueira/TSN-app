@@ -11,7 +11,7 @@ import { registrarEvento } from '../utils/tracker.js';
 import { AZUL } from '../utils/marca';
 import { apiCall } from '../utils/apiCall';
 import { extrairDadosDeArquivo, textoDeArquivo, consolidarDocsImovel } from '../utils/claude';
-import { FinanceiroCaixa, AbaAssinaturas, SinteseFinanceira, AbaRecusas } from './AdminFinanceiro';
+import { FinanceiroCaixa, AbaAssinaturas, SinteseFinanceira } from './AdminFinanceiro';
 import AdminChargebacks from '../components/AdminChargebacks';
 import ExtratoUnificado from '../components/ExtratoUnificado';
 import ConciliacaoBancaria from '../components/ConciliacaoBancaria';
@@ -25,6 +25,7 @@ import { TERMO_JURIDICO, TERMO_JURIDICO_PREAMBULO } from '../components/TermoJur
 import CarteirasSplitAdmin from '../components/CarteirasSplitAdmin'; // 05/12: split Asaas do parceiro
 import NotasFiscaisSaqueAdmin from '../components/NotasFiscaisSaqueAdmin'; // 16/10: nota em todo saque
 import PagamentosConferenciaAdmin from '../components/PagamentosConferenciaAdmin'; // 20/10: #231/#232
+import VendasCheckouts from '../components/VendasCheckouts'; // 20/10: #231/#232
 import CarteiraPropostas from '../components/CarteiraPropostas'; // 14/10: lotes sem lance para proposta
 import Contratos from './Contratos'; // tela ÚNICA de contratos (mesma de "Meus Contratos", modo admin)
 import AdminTurmaCurso from '../components/AdminTurmaCurso'; // 08/12: painel da turma (aula atual, % real, situação)
@@ -8063,58 +8064,62 @@ function EquipeTab() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// FINANCEIRO (HUB) — unifica as telas de dinheiro em sub-abas: Fluxo de caixa (Asaas),
+// FINANCEIRO (HUB) — unifica as telas de dinheiro em grupos de sub-abas: Vendas e checkouts, Asaas,
 // Assinaturas, Gateway & recebimentos (Mercado Pago) e Saques da equipe. Antes eram 3
 // telas separadas — inclusive a de fluxo de caixa/assinaturas, que era ÓRFÃ do menu
 // (só acessível pelos links do Dashboard). Agora tudo mora num lugar só.
 // ═══════════════════════════════════════════════════════════════════════════════
 function FinanceiroHub() {
-  // UM FINANCEIRO SÓ (21/10, dono aprovou): as abas que moravam em /admin/financeiro (Síntese, Extrato,
-  // Conciliação, Monitor, Recusas, Cobrança avulsa, Cartório) vieram para cá; Assinaturas e Fluxo de caixa
-  // existiam nas duas telas. Mercado Pago é o PRINCIPAL (config_financeira.mp ativo) → primeiro e padrão.
-  const SUBS = [
-    { key: 'mp',              label: '🏦 Mercado Pago' },
-    { key: 'sintese',         label: '📊 Síntese' },
-    { key: 'asaas',           label: '💰 Fluxo de caixa' },
-    { key: 'extrato',         label: '🧾 Extrato' },
-    { key: 'conciliacao',     label: '📒 Conciliação e DRE' },
-    { key: 'monitor',         label: '📈 Monitor' },
-    { key: 'assinaturas',     label: '👥 Assinaturas' },
-    { key: 'recusas',         label: '⛔ Recusas' },
-    { key: 'cobranca_avulsa', label: '🔗 Cobrança avulsa' },
-    { key: 'cartorio',        label: '🏛️ Cartório' },
-    { key: 'saques',          label: '💸 Saques da equipe' },
-    { key: 'notas',           label: '📑 Notas fiscais de saque' },
-    { key: 'split',           label: '🔀 Carteiras Asaas (split)' },
-    { key: 'conferencia',     label: '⚖️ Pagamentos a conferir' },
-    { key: 'chargebacks',     label: '⚠️ Chargebacks' },
+  // REORGANIZADO (15/12, dono: "mostrando o que de fato tenho que ver"): eram 15 botões soltos. Agora são cinco grupos
+  // pela PERGUNTA que respondem, e abre em Vendas e checkouts. As chaves antigas seguem valendo (links e atalhos);
+  // "Recusas" foi absorvida pela tela de vendas, que mostra a recusa de todos os gateways e checkouts.
+  const GRUPOS = [
+    { nome: 'Vendas', subs: [['vendas', 'Vendas e checkouts'], ['assinaturas', 'Assinaturas'], ['cobranca_avulsa', 'Cobrança avulsa'], ['cartorio', 'Cartório']] },
+    { nome: 'Dinheiro em conta', subs: [['sintese', 'Resumo'], ['extrato', 'Extrato'], ['asaas', 'Asaas'], ['mp', 'Mercado Pago']] },
+    { nome: 'Para resolver', subs: [['conferencia', 'Pagamentos a conferir', 'conferir'], ['saques', 'Saques da equipe', 'saques'], ['notas', 'Notas fiscais de saque'], ['chargebacks', 'Chargebacks', 'chargebacks']] },
+    { nome: 'Contabilidade', subs: [['conciliacao', 'Conciliação e DRE', 'classificar'], ['monitor', 'Monitor']] },
+    { nome: 'Configuração', subs: [['gateway_ativo', 'Gateway de pagamento'], ['split', 'Carteiras de split']] },
   ];
+  const ANTIGAS = { caixa: 'asaas', gateway: 'mp', recusas: 'vendas' };
   const [sub, setSub] = React.useState(() => {
-    // Abre na Conciliação (30/10, arena): é onde está o trabalho (a classificar) e não gasta as
-    // 2 chamadas ao Mercado Pago que a aba "Mercado Pago" faz a cada abertura.
-    let s = sessionStorage.getItem('admin_fin_sub') || 'conciliacao';
-    if (s === 'caixa') s = 'asaas';   // chaves antigas (#249) → novas
-    if (s === 'gateway') s = 'mp';
-    return SUBS.some((x) => x.key === s) ? s : 'conciliacao';
+    const s = sessionStorage.getItem('admin_fin_sub') || 'vendas', k = ANTIGAS[s] || s;
+    return GRUPOS.some((g) => g.subs.some((x) => x[0] === k)) ? k : 'vendas';
   });
+  const [contadores, setContadores] = React.useState(null);
   const irSub = (k) => {
     setSub(k); sessionStorage.setItem('admin_fin_sub', k);
     try { registrarEvento('click', { alvo: `admin_fin_sub:${k}`, detalhe: `w=${window.innerWidth}` }); } catch { /* telemetria nunca derruba a navegação */ }
   };
+  const grupo = GRUPOS.find((g) => g.subs.some((x) => x[0] === sub));
+  const pend = (x) => (x[2] && contadores?.[x[2]]) || 0;
+  const selo = (n) => n > 0 && <span style={{ marginLeft: 6, padding: '1px 7px', borderRadius: 10, background: '#fee2e2', color: '#b91c1c', fontSize: 11, fontWeight: 800 }}>{n}</span>;
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 6, marginBottom: 22, flexWrap: 'wrap', background: '#f1f5f9', padding: 5, borderRadius: 12, maxWidth: '100%' }}>
-        {SUBS.map(s => (
-          <button key={s.key} onClick={() => irSub(s.key)}
-            style={{ padding: '8px 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 700,
-              background: sub === s.key ? '#fff' : 'transparent', color: sub === s.key ? '#0D63DB' : '#64748b',
-              boxShadow: sub === s.key ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}>
-            {s.label}
+      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', borderBottom: '1px solid #e2e8f0', marginBottom: 10 }}>
+        {GRUPOS.map((g) => (
+          <button key={g.nome} aria-current={g === grupo ? 'true' : undefined}
+            onClick={() => { if (g !== grupo) irSub((g.subs.find((x) => pend(x) > 0) || g.subs[0])[0]); }}
+            style={{ padding: '10px 14px', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 14, fontWeight: 800,
+              color: g === grupo ? '#0D63DB' : '#475569', borderBottom: `3px solid ${g === grupo ? '#0D63DB' : 'transparent'}` }}>
+            {g.nome}{selo(g.subs.reduce((t, x) => t + pend(x), 0))}
           </button>
         ))}
       </div>
+      {grupo.subs.length > 1 && (
+        <div style={{ display: 'flex', gap: 6, marginBottom: 20, flexWrap: 'wrap' }}>
+          {grupo.subs.map((x) => (
+            <button key={x[0]} aria-pressed={sub === x[0]} onClick={() => irSub(x[0])}
+              style={{ padding: '7px 13px', borderRadius: 20, cursor: 'pointer', fontSize: 13, fontWeight: 700,
+                border: `1px solid ${sub === x[0] ? '#0D63DB' : '#cbd5e1'}`, background: sub === x[0] ? '#eff6ff' : '#fff', color: sub === x[0] ? '#0D63DB' : '#475569' }}>
+              {x[1]}{selo(pend(x))}
+            </button>
+          ))}
+        </div>
+      )}
 
+      {sub === 'vendas'          && <VendasCheckouts onContadores={setContadores} />}
+      {sub === 'gateway_ativo'   && <FinanceiroTab so="gateway" />}
       {sub === 'mp'              && <FinanceiroTab />}
       {sub === 'sintese'         && <SinteseFinanceira />}
       {sub === 'asaas'           && <FinanceiroCaixa />}
@@ -8122,7 +8127,6 @@ function FinanceiroHub() {
       {sub === 'conciliacao'     && <ConciliacaoBancaria />}
       {sub === 'monitor'         && <MonitorFinanceiro />}
       {sub === 'assinaturas'     && <AbaAssinaturas />}
-      {sub === 'recusas'         && <AbaRecusas />}
       {sub === 'cobranca_avulsa' && <CobrancaAvulsaAdmin />}
       {sub === 'cartorio'        && <ServicosCartorio ehEquipe ehAdmin />}
       {sub === 'saques'          && <PrestacaoContasTab />}
@@ -8137,7 +8141,7 @@ function FinanceiroHub() {
 // ═══════════════════════════════════════════════════════════════════════════════
 // FINANCEIRO TAB — Gateway (MP/Asaas), saldo MP, saques da equipe
 // ═══════════════════════════════════════════════════════════════════════════════
-function FinanceiroTab() {
+function FinanceiroTab({ so }) {
   const [gateway, setGateway] = React.useState('mp'); // 'mp' | 'asaas'
   const [gwSaving, setGwSaving] = React.useState(false);
   const [gwSaved,  setGwSaved]  = React.useState(false);
@@ -8168,6 +8172,7 @@ function FinanceiroTab() {
       const mp = data?.find(r => r.gateway === 'mp');
       if (mp) setGateway(mp.ativo ? 'mp' : 'asaas');
     });
+    if (so === 'gateway') return; // a Configuração não precisa das duas chamadas ao Mercado Pago
     // Saldo + transações reais do MP
     supabase.auth.getSession().then(({ data: { session } }) => {
       const auth = { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` };
@@ -8176,7 +8181,7 @@ function FinanceiroTab() {
       fetch('/api/mp-admin', { method: 'POST', headers: auth, body: JSON.stringify({ action: 'transacoes', limit: 30 }) })
         .then(r => r.json()).then(d => setMpTx(d)).catch(() => setMpTx(null)).finally(() => setMpTxLoading(false));
     });
-  }, []);
+  }, [so]);
 
   const salvarGateway = async (gw) => {
     setGwSaving(true);
@@ -8208,8 +8213,8 @@ function FinanceiroTab() {
 
   return (
     <div style={{ maxWidth: 860 }}>
-      {/* Gateway ativo */}
-      <div style={S2.card}>
+      {/* Gateway ativo — só na Configuração (15/12): estava no meio do saldo do Mercado Pago, a um toque de trocar sem querer. */}
+      {so === 'gateway' && <div style={S2.card}>
         <div style={{ fontWeight: 800, fontSize: 15, color: '#111', marginBottom: 16 }}>Gateway de pagamento ativo</div>
         <div style={{ fontSize: 13, color: '#64748b', marginBottom: 14, lineHeight: 1.6 }}>
           Escolha qual gateway é tentado <strong>primeiro</strong> em planos e produtos; o outro fica de <strong>reserva</strong> e entra sozinho se o primeiro falhar.<br/>
@@ -8226,8 +8231,9 @@ function FinanceiroTab() {
           {gwSaving && <span style={{ fontSize: 13, color: '#94a3b8' }}>Salvando…</span>}
           {gwSaved  && <span style={{ fontSize: 13, color: '#059669', fontWeight: 700 }}>✓ Salvo</span>}
         </div>
-      </div>
+      </div>}
 
+      {so !== 'gateway' && <>
       {/* Saldo MP */}
       <div style={S2.card}>
         <div style={{ fontWeight: 800, fontSize: 15, color: '#111', marginBottom: 14 }}>Saldo Mercado Pago</div>
@@ -8369,6 +8375,7 @@ function FinanceiroTab() {
         )}
       </div>
 
+      </>}
     </div>
   );
 }
@@ -10777,7 +10784,7 @@ const GRUPOS_ADMIN = [
   { nome: 'Início',        icone: '🏠', desc: 'Visão geral do dia',            tabs: ['Dashboard', 'Alertas'] },
   { nome: 'Administrativo',icone: '🏢', desc: 'Pessoas, contratos e ajustes',  tabs: ['Usuários', 'Convites', 'Equipe', 'Contratos', 'Configurações'] },
   { nome: 'Comercial',     icone: '📣', desc: 'Vendas, ofertas e conteúdo',    tabs: ['Comercial', 'Propostas', 'Marketing', 'Promoções', 'Aula ao vivo', 'Cursos', 'eBooks'] },
-  { nome: 'Financeiro',    icone: '💰', desc: 'Fluxo de caixa e conciliação',  tabs: ['Financeiro'] },
+  { nome: 'Financeiro',    icone: '💰', desc: 'Vendas, saldo e conciliação',  tabs: ['Financeiro'] },
   { nome: 'Operacional',   icone: '⚙️', desc: 'Coleta, dados e qualidade',     tabs: ['Scrapers', 'Registros', 'CNJ', 'Editais', 'Qualidade', 'Demografia'] },
 ];
 

@@ -33,3 +33,11 @@ export function auditLog({ acao, user_id, ip, detalhes, sucesso = true }) {
     body: JSON.stringify({ acao, user_id: user_id || null, ip: ip || null, detalhes: detalhes || null, sucesso }),
   }).catch((e) => { try { console.error('[audit] falha ao gravar:', e?.message || e); } catch { /* nunca trava */ } });
 }
+
+/**
+ * Espera o registro chegar, mas no máximo `ms`: em serverless, quem responde logo depois de um auditLog solto pode
+ * perder o registro. Usado no que a tela de Vendas lê (cartão recusado, compra iniciada), sem travar o pagamento.
+ */
+export function auditLogAte(dados, ms = 2500) {
+  return Promise.race([auditLog(dados), new Promise((ok) => { setTimeout(ok, ms); })]);
+}

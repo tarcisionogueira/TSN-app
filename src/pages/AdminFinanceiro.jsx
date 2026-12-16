@@ -268,11 +268,10 @@ export function FinanceiroCaixa() {
         </div>
       )}
 
-      {/* Conta desta aba: Asaas (gateway de BACKUP). O principal é o Mercado Pago — os
-          recebimentos de verdade (mensalidades, produtos) estão na aba 🏦 Mercado Pago. */}
+      {/* Conta desta aba: só o Asaas. Assinaturas antigas seguem cobradas no Mercado Pago (aba ao lado). */}
       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 28, padding: '7px 14px', borderRadius: 8, background: '#fff', border: '2px solid #e2e8f0', fontSize: 13, fontWeight: 700, color: '#374151' }}>
         <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#94a3b8' }} />
-        Conta Asaas <span style={{ fontWeight: 600, color: '#94a3b8' }}>· gateway de backup (o principal é o Mercado Pago)</span>
+        Conta Asaas <span style={{ fontWeight: 600, color: '#94a3b8' }}>· o que entrou pelo Mercado Pago está na aba ao lado</span>
       </div>
 
       {/* Cards de saldo */}
@@ -714,42 +713,9 @@ function TaxasGateway() {
         {Number(mp.sem_detalhe) > 0
           ? <>⚠️ {mp.sem_detalhe} pagamento(s) aprovado(s) ainda sem o detalhe da taxa no payload do Mercado Pago. Eles entram no bruto, mas ficam FORA do percentual — incluí-los faria a taxa parecer menor do que é.</>
           : 'Todos os pagamentos do período trouxeram o detalhe da taxa.'}
-        {' '}Asaas é o gateway de backup e não tem venda registrada localmente; o extrato dele é lido pela API na aba Fluxo de caixa.
+        {' '}Aqui só entra o Mercado Pago; o extrato do Asaas está na aba Asaas.
       </div>
     </>
-  );
-}
-
-// RECUSAS DE PAGAMENTO (22/08): o código do Mercado Pago traduzido para o motivo + ação.
-// Antes só dava para ler no banco/equipe; aqui o admin vê por que uma cobrança não passou
-// (ex.: "alto risco" do antifraude do MP ≠ falta de saldo) e decide a recuperação.
-export function AbaRecusas() {
-  const [rows, setRows] = useState(null);
-  const [erro, setErro] = useState('');
-  useEffect(() => {
-    supabase.rpc('admin_pagamentos_recusados', { p_dias: 90 })
-      .then(({ data, error }) => { if (error) setErro(error.message || 'Falha ao carregar.'); else setRows(Array.isArray(data) ? data : []); })
-      .catch(e => setErro(String(e?.message || e)));
-  }, []);
-  const fmt = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
-  const data = (s) => { try { return new Date(s).toLocaleString('pt-BR'); } catch { return s; } };
-  if (erro) return <div style={{ color: '#dc2626', fontSize: 14 }}>{erro}</div>;
-  if (rows === null) return <div style={{ color: '#94a3b8' }}>Carregando…</div>;
-  if (!rows.length) return <div style={{ background: '#fff', borderRadius: 12, padding: 24, textAlign: 'center', color: '#64748b' }}>Nenhuma cobrança recusada nos últimos 90 dias. 🎉</div>;
-  return (
-    <div style={{ display: 'grid', gap: 12 }}>
-      <p style={{ fontSize: 13, color: '#64748b', margin: 0 }}>Cobranças recusadas (Mercado Pago) nos últimos 90 dias — {rows.length}. O motivo já vem traduzido do código da operadora.</p>
-      {rows.map((r, i) => (
-        <div key={i} style={{ background: '#fff', borderRadius: 12, padding: '14px 16px', border: '1px solid #fee2e2' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ fontWeight: 800, color: '#111' }}>{r.nome || r.email || '(sem nome)'} <span style={{ fontWeight: 500, color: '#64748b' }}>· {r.email || ''}</span></div>
-            <div style={{ fontWeight: 800, color: '#b91c1c' }}>{fmt(r.valor)} {r.plano ? `· ${nomePlano(r.plano)}` : ''}</div>
-          </div>
-          <div style={{ fontSize: 13.5, color: '#334155', marginTop: 6 }}>{r.motivo}</div>
-          <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 6 }}>código: <code>{r.codigo || '—'}</code> · {r.metodo || ''} · {r.origem || ''} · {data(r.em)}</div>
-        </div>
-      ))}
-    </div>
   );
 }
 

@@ -12,7 +12,7 @@ import { valorAEnviar, POLITICA_PARCELAMENTO } from '../src/utils/parcelamento.j
 import { jurosDoPagamentoMp, bandeiraDoBinMp } from './_gateway-taxas.js';
 import { getUser } from './_auth.js';
 import { checkRateLimit, getIP, rateLimitedResponse } from './_rate-limit.js';
-import { auditLog } from './_audit.js';
+import { auditLog, auditLogAte } from './_audit.js';
 import { cpfDoRegistro, validarCPF, validarDocumento } from './_cpf.js';
 import { mpSdk } from './_mp-sdk.js';
 import { urlWebhookMp } from './_mp-webhook-url.js';
@@ -716,6 +716,9 @@ export default async function handler(req, res) {
       // sem como saber que bandeira foi mandada nem de qual cobrança era.
       console.error('[mp-checkout] erro MP:', data, '| bandeira enviada:', dadosCartao?.metodoPagamentoId || metodoPagamento, '| parcelas:', dadosCartao?.parcelas, '| cobranca:', cobrancaCtx?.cobrancaId || null);
       const codigoMp = data?.cause?.[0]?.code || 'unknown';
+      // Recusa na hora não vira pagamento no Mercado Pago, então não chega pelo webhook: sem este registro ela não
+      // existia em lugar nenhum (Admin → Financeiro → Vendas lê daqui).
+      if (payload.token) await auditLogAte({ acao: 'cartao_recusado', user_id: user?.id || honorarioCtx?.arrematanteId || null, ip, detalhes: { ref: payload.external_reference, gateway: 'mercadopago', codigo: codigoMp, motivo: String(data?.message || '').slice(0, 160) }, sucesso: false });
       // 3028/Invalid payment_method_id = a BANDEIRA que mandamos não confere com o cartão — falha nossa, não
       // recusa do banco. Dizer "cartão recusado" fazia o cliente achar que o banco negou (William, 07/11).
       const bandeiraErrada = String(codigoMp) === '3028' || /payment_method_id/i.test(String(data?.message || ''));
