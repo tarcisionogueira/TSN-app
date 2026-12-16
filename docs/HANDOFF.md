@@ -45,7 +45,7 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 - **Entrou nos primeiros 10 min: 10 de 15 chegaram ao preço. Entrou entre 20h10 e 20h44: 4 de 31.** O lote do WhatsApp saiu das 20h17 às 20h37. Na próxima, o link sai ANTES da hora.
 - A página de entrada teve 119 visitas e 67 entradas. O vídeo começa do zero para cada um; `textoSala` com `publico: "replay"` diz isso, avisa do som e não fala em "últimos minutos".
 - O botão "Já entrei" não prova presença: 18 das 29 pessoas não aparecem no relatório (pode ser outro telefone). A coluna "Tempo de vídeo" vem zerada; use "Participantes por momento".
-- 15 pessoas ouviram a oferta e não têm janela aberta no WhatsApp: lista em pendência P0 (#722 ou seguinte).
+- 15 pessoas ouviram a oferta e não têm janela aberta no WhatsApp: lista em pendência P0 (#722).
 
 ## 15/12 (fim da noite) — RECUPERAÇÃO DE VENDA E NOVA TRANSMISSÃO COM LINK INDIVIDUAL
 
