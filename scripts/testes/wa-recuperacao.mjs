@@ -12,6 +12,8 @@ const l = { id: 1, telefone: '1', texto: 'oi', criado_em: '2026-12-16T02:40:00Z'
 const c = { canal: 'oficial', ultima_msg_deles_em: '2026-12-15T23:30:00Z' };
 assert.equal(porQueNao(l, c, t('2026-12-16T13:00Z')), null); assert.equal(porQueNao(l, c, t('2026-12-16T11:00Z')), 'espera'); assert.match(porQueNao(l, c, t('2026-12-16T23:40Z')), /janela/);
 assert.match(porQueNao(l, { ...c, ultima_msg_deles_em: '2026-12-16T10:00Z' }, t('2026-12-16T13:00Z')), /voltou/); assert.match(porQueNao(l, { ...c, optout_em: 'x' }, t('2026-12-16T13:00Z')), /sair/);
+// marcada para 7h sai às 7h; não antes.
+assert.equal(porQueNao({ ...l, enviar_apos: '2026-12-16T10:00Z' }, c, t('2026-12-16T10:01Z')), null); assert.equal(porQueNao({ ...l, enviar_apos: '2026-12-16T10:00Z' }, c, t('2026-12-16T09:30Z')), 'espera');
 const estado = { 1: 'liberado', 2: 'liberado' }; const foi = [];
 const sb = async (m, p, b) => {
   if (p.startsWith('wa_recuperacao?situacao')) return [1, 2].filter((i) => estado[i] === 'liberado').map((i) => ({ ...l, id: i, telefone: String(i) }));

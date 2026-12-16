@@ -46,13 +46,16 @@ export function filtroReplay(s) {
 
 /** Pode sair agora? null = sim; senão o motivo. 'espera' não encerra a linha. Puro. */
 export function porQueNao(linha, conv, agoraMs = Date.now()) {
-  const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' }).format(new Date(agoraMs)));
+  const horaBr = (ms) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' }).format(new Date(ms)));
+  const h = horaBr(agoraMs);
+  // Antes das 9h só quando a própria linha foi marcada para mais cedo (16/12: janelas que fecham às 7h24 e 8h37).
+  const desde = linha.enviar_apos ? Math.min(9, horaBr(Date.parse(linha.enviar_apos))) : 9;
   if (!conv) return 'conversa não encontrada';
   if (conv.optout_em) return 'pediu para sair';
   const ult = Date.parse(conv.ultima_msg_deles_em);
   if (!(agoraMs < ult + JANELA_MS - 2 * MIN)) return 'janela de 24 h fechada';
   if (ult > Date.parse(linha.criado_em)) return 'voltou a falar antes do envio';
-  if (h < 9 || h >= 20) return 'espera';
+  if (h < desde || h >= 20) return 'espera';
   return null;
 }
 
