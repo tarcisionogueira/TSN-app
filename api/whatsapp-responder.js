@@ -39,6 +39,7 @@ import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
+import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-nome.js';
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom } from './_wa-fluxo.js';
@@ -484,7 +485,7 @@ export function pediuVaga(hist = []) {
 export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semEmail = false, querVaga = false }, agora = Date.now()) {
   if (jaConvidadoPara(conv, grupo)) return { pronto: false, texto: 'esta pessoa JÁ foi convidada para este grupo. Não convide de novo; só se ela pedir o link outra vez, use [[GRUPO]].' };
   const passou = grupo?.data && Date.parse(grupo.data) <= agora;
-  const depois = passou ? ' O evento JÁ ACONTECEU: o grupo é para acompanhar a campanha (avisos, gravação, condição), não diga que o evento ainda vai acontecer.' : '';
+  const depois = passou ? ' O evento JÁ ACONTECEU: o grupo é para acompanhar a campanha (avisos, condição), não diga que o evento ainda vai acontecer.' : '';
   const falta = faltaDossie(perfil);
   const horas = grupo?.data ? (Date.parse(grupo.data) - agora) / 3600000 : null;
   const vespera = horas != null && horas > 0 && horas <= 24;
@@ -492,7 +493,7 @@ export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semE
   // 13/12 (dono): "após algumas perguntas, convidar a pessoa a entrar no grupo… avisar que terá uma condição especial
   // para começar nos leilões pelo Pronto para Arrematar em 7 Dias". Exigir o dossiê inteiro deixou 16 de 41 leads
   // receberem a despedida sem nunca ver o grupo. Agora: 3 falas dela (ou dossiê completo, ou véspera com 2 falas).
-  const convite = `Ao convidar, diga em UMA frase que é pelo grupo que saem os avisos${passou ? ', a gravação' : ' e o link da sala'} e que quem acompanha o grupo vai receber uma condição especial para começar nos leilões pelo Pronto para Arrematar em 7 Dias (não diga o preço da condição antes da palestra).`;
+  const convite = `Ao convidar, diga em UMA frase que é pelo grupo que saem os avisos${passou ? '' : ' e o link da sala'} e que quem acompanha o grupo vai receber uma condição especial para começar nos leilões pelo Pronto para Arrematar em 7 Dias (não diga o preço da condição antes da palestra).`;
   if (querVaga && !passou) return { pronto: true, texto: `ela PEDIU A VAGA: CONVIDE AGORA, nesta resposta (marque [[GRUPO]]). Diga que a vaga dela está guardada por este WhatsApp e que o link da sala chega pelo grupo. ${convite} Uma mensagem curta, com UMA pergunta só.` };
   if (querVaga && passou) return { pronto: true, texto: `ela pediu a vaga numa palestra que JÁ ACONTECEU. Diga isso com clareza em meia frase; NÃO diga que a vaga está guardada nem fale em link da sala. Convide para o grupo (marque [[GRUPO]]): é por lá que saem a condição especial e os próximos avisos. Depois faça UMA pergunta só.` };
   const seguir = falta.length ? ` Depois do convite, siga montando o dossiê, uma pergunta por mensagem: ${falta.join('; ')}.` : '';
@@ -512,14 +513,14 @@ export function vagaSemEmail(hist = []) {
 }
 export function textoVagaSemEmail(nome, grupo) {
   const n = nomeDeTratamento(nome);
-  const quando = grupo?.data && Date.parse(grupo.data) > Date.now() ? ' e o link da sala na hora' : ', a gravação e as condições';
+  const quando = grupo?.data && Date.parse(grupo.data) > Date.now() ? ' e o link da sala na hora' : ' e as condições';
   return `${n ? `${n}, sua` : 'Sua'} vaga fica guardada por este WhatsApp, não precisa do e-mail. Entra no grupo de quem vai participar: é por lá que saem os avisos${quando}.\n\n${grupo.link}\n\nE se quiser me contar o que te trouxe ao leilão, estou por aqui.`;
 }
 
 export function textoConviteGrupo(nome, grupo) {
   const n = nomeDeTratamento(nome);
   const futuro = grupo?.data && Date.parse(grupo.data) > Date.now();
-  return `${n ? `${n}, antes` : 'Antes'} de eu te deixar à vontade: entra no grupo ${futuro ? 'de quem vai participar da palestra' : 'do lançamento'}. É por lá que saem os avisos${futuro ? ' e o link da sala' : ' e a gravação'}, e quem acompanha o grupo recebe uma condição especial para começar nos leilões pelo Pronto para Arrematar em 7 Dias.\n\n${grupo.link}\n\nQualquer dúvida, é só chamar aqui.`;
+  return `${n ? `${n}, antes` : 'Antes'} de eu te deixar à vontade: entra no grupo ${futuro ? 'de quem vai participar da palestra' : 'do lançamento'}. É por lá que saem os avisos${futuro ? ' e o link da sala' : ''}, e quem acompanha o grupo recebe uma condição especial para começar nos leilões pelo Pronto para Arrematar em 7 Dias.\n\n${grupo.link}\n\nQualquer dúvida, é só chamar aqui.`;
 }
 
 export function emailTravado(hist = []) {
@@ -1014,7 +1015,7 @@ async function atender(tel, pendentes) {
     .catch((e) => console.error('[wa-resp] pedido do link da nova transmissão NÃO gravado:', tel.slice(-4), e?.message || e));
   // LINK DA SALA junto da resposta (15/12): a IA respondeu ao que a pessoa disse e o convite coube ([[SALA]]).
   const mandaSala = !!(sala && !temLinkSala && out.sala && !out.escalar);
-  if (mandaSala) out.resposta = `${out.resposta}\n\nPara entrar na palestra agora:\n${sala.sala}`;
+  if (mandaSala) out.resposta = `${out.resposta}\n\nPara entrar na palestra agora:\n${await linkIndividual({ sb, telefone: tel, marca: sala.marca, sala: sala.sala })}`;
   // CONTA/INSCRIÇÃO ANTES DO ENVIO (15/12): o Diego mandou o e-mail e recebeu duas mensagens seguidas; a pergunta ficou soterrada
   // sob a confirmação. Agora sai UMA: o resultado real primeiro e, no fim, só a pergunta da IA.
   let contaFeita = null;

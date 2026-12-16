@@ -24,14 +24,18 @@ export async function lerReplay(sb) {
   return replayVigente(typeof v === 'string' ? JSON.parse(v) : v);
 }
 
+/** 16/12, dono: "não dizer ao vivo, mas também não dizer gravação". Sem mentir a quem pergunta de frente. */
+export const REGRA_FORMATO = ' FORMATO: chame de "palestra" ou "transmissão". Não diga que é ao vivo e não traga por conta própria que é gravada. Se a pessoa perguntar diretamente se é ao vivo ou gravada, NUNCA afirme que é ao vivo: diga em meia frase que o conteúdo foi preparado antes e que as dúvidas são respondidas por aqui.';
+
 export function textoReplayParaIa(cfg, conv = {}) {
   if (!cfg) return '';
   const dia = cfg.quando ? `Será ${cfg.quando}.` : 'O dia e a hora ainda serão confirmados: diga "ainda esta semana" e NÃO invente data nem horário.';
   return `\n\n## NOVA TRANSMISSÃO DA PALESTRA (vale acima do que os outros blocos dizem sobre a palestra já ter passado): quem não assistiu terá outra chance esta semana, gratuita e online. ${dia} `
-    + 'É a palestra gravada: não diga que é ao vivo. Começa do início para cada pessoa que entra e dura cerca de 1 hora. O link chega INDIVIDUALMENTE por este WhatsApp, na hora; não fale em grupo. '
+    + 'Começa do início para cada pessoa que entra e dura cerca de 1 hora. O link chega INDIVIDUALMENTE por este WhatsApp, na hora; não fale em grupo. '
     + (conv?.replay_interesse_em
       ? 'Esta pessoa JÁ pediu o link: não pergunte de novo; se ela perguntar, confirme que o link chega por aqui.'
       : 'Se ela perdeu a palestra, não pôde participar, acabou de chegar pelo anúncio ou pede o link: conte isso em uma frase e pergunte se quer receber. Quando ela disser que sim, ou se já pediu o link ou a vaga, inclua a linha [[REPLAY]] e confirme que o link chega por aqui.')
+    + REGRA_FORMATO
     + ' Quem já assistiu não precisa deste convite: responda às dúvidas e leve à condição especial vigente. Quem recusou não é convidado de novo.';
 }
 

@@ -160,6 +160,10 @@
       "destination": "/api/og-share?tipo=testemunha&id=:token"
     },
     {
+      "source": "/palestra/:codigo",
+      "destination": "/api/sala?c=:codigo"
+    },
+    {
       "source": "/i/:id",
       "destination": "/api/og-share?tipo=imovel&id=:id"
     },

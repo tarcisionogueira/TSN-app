@@ -1,5 +1,6 @@
 // Link da sala na hora da palestra (15/12): texto por horário, uma vez por pessoa. Sem rede.
 import assert from 'node:assert/strict';
+import { linkIndividual, salaComCodigo } from '../../api/_sala-link.js';
 import { RE_SEM_LINK, salaAberta, textoSala, enviarSalaWa } from '../../api/_palestra-sala-wa.js';
 const cfg = { sala: 'https://cutt.ly/abc123', titulo: 'Tema', marca: 'x:sala', de: '2026-12-15T22:50:00Z', inicio: '2026-12-15T23:00:00Z', fim: '2026-12-16T00:00:00Z' };
 const em = (hm) => Date.parse(`2026-12-15T${hm}:00-03:00`);
@@ -10,7 +11,7 @@ for (const [h, re] of [['19:55', /começa às 20h/], ['20:05', /acabou de começ
 }
 assert.match(textoSala({}, s, em('20:20')), /^Olá! A palestra/);
 const rp = { ...s, publico: 'replay' };
-for (const h of ['19:55', '20:05', '20:55']) { const t = textoSala({ nome: 'Ana' }, rp, em(h)); assert.match(t, /começa do início/); assert.match(t, /sem som/); assert.ok(!/últimos|parte final|acabou de/.test(t)); }
+for (const h of ['19:55', '20:05', '20:55']) { const t = textoSala({ nome: 'Ana' }, rp, em(h)); assert.match(t, h < '20' ? /começa às 20h/ : /desde o início/); assert.ok(!/ao vivo|grava/i.test(t)); assert.match(t, /sem som/); assert.ok(!/últimos|parte final|acabou de/.test(t)); }
 const base = [{ telefone: '1', nome: 'Ana' }, { telefone: '2', nome: 'Bia' }, { telefone: '3', nome: 'Leo' }, { telefone: '4', nome: 'Rui' }, { telefone: '5', nome: 'Eva', ultima_msg_deles_em: '2026-12-15T23:20:00Z' }, { telefone: '6', nome: 'Gil' }, { telefone: '7', nome: 'Loja' }];
 const marca = {}; const foi = [];
 const sb = async (m, p, b) => {
@@ -25,4 +26,11 @@ assert.deepEqual([r.enviados, r.falhas], [['1', '5'], 1], 'quem já recebeu da e
 await enviarSalaWa({ sb, enviar, s, pular: (t) => t === '3' }); assert.deepEqual(foi, ['1', '5'], 'não repete; quem escreveu depois do link da equipe recebe');
 for (const t of ['já entrei', 'estou assistindo', 'Obrigada!', 'não posso hoje', 'Agora não', 'Não', 'Já entrei']) assert.ok(RE_SEM_LINK.test(t), t);
 for (const t of ['quero o link', 'sim', 'não consigo entrar', 'não recebi']) assert.ok(!RE_SEM_LINK.test(t), t);
+// 16/12: sem `de`, abre 10 min antes; link individual identifica pelo utm_content e cai no link geral se o banco falhar.
+const { de, ...semDe } = cfg; assert.equal(salaAberta(semDe, em('19:49')), null); assert.ok(salaAberta(semDe, em('19:50')));
+const url = new URL(salaComCodigo('https://x.com/a/?d=1&direct=1', 'ab12ab12ab')); assert.equal(url.searchParams.get('utm_content'), 'ab12ab12ab'); assert.equal(url.searchParams.get('direct'), '1');
+const pes = { telefone: '9', marca: 'm', sala: 'https://x.com/a' };
+assert.match(await linkIndividual({ ...pes, sb: async (m, p, b) => [{ codigo: b.codigo }] }), /\/palestra\/[0-9a-f]{10}$/);
+assert.match(await linkIndividual({ ...pes, sb: async (m) => (m === 'POST' ? [] : [{ codigo: 'ab12ab12ab' }]) }), /ab12ab12ab$/);
+assert.equal(await linkIndividual({ ...pes, sb: async () => { throw new Error('fora'); } }), pes.sala);
 console.log('palestra-sala: ok');

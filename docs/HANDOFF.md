@@ -39,6 +39,14 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
 
+## 16/12 — LINK INDIVIDUAL DA SALA E PALAVRAS DA NOVA TRANSMISSÃO
+
+- **Dono:** nem "ao vivo", nem "gravação". A IA diz "palestra" ou "transmissão"; a quem pergunta de frente, não afirma que é ao vivo (`REGRA_FORMATO`).
+- **Link sai 10 min antes** (padrão de `salaAberta` quando `wa_sala_palestra` não tem `de`).
+- **Só o nome na entrada:** o Hotwebinar permite desligar o telefone na página de login (painel da sala, com o Romualdo). Para não perder quem é quem, cada pessoa recebe `/palestra/<codigo>` (`api/_sala-link.js`, `api/sala.js`, tabela `wa_sala_links`), que anota a abertura e entra com `utm_content=<codigo>`; a coluna existe nos relatórios exportados. Falta provar num relatório real.
+- `sala` precisa ser o endereço completo da sala (applive), não o encurtado, para os UTMs chegarem.
+- Não há preenchimento automático do nome pelo link no código da página deles.
+
 ## 16/12 (madrugada) — O QUE O RELATÓRIO DO HOTWEBINAR MOSTROU (palestra PPA7D de 15/12)
 
 - Funil sem equipe nem família: 61 entraram, 38 chegaram a 15 min, 30 a 30 min, 23 ao início da oferta (~min 42), 19 ao preço (~min 49), 2 clicaram, nenhuma compra registrada até a madrugada.

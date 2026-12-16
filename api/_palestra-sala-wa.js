@@ -9,7 +9,8 @@
  */
 import { nomeDeTratamento } from './_wa-nome.js';
 import { ehAutomatica, falaPedeResposta } from './_wa-fluxo.js';
-import { filtroReplay } from './_wa-recuperacao.js';
+import { filtroReplay, REGRA_FORMATO } from './_wa-recuperacao.js';
+import { linkIndividual } from './_sala-link.js';
 
 const MIN = 60e3;
 const JANELA_MS = 24 * 3600e3;
@@ -18,7 +19,8 @@ export const TIPO_LINK_SALA = 'link_sala';
 /** A configuração, se a hora é agora; senão null. */
 export function salaAberta(cfg, agoraMs = Date.now()) {
   if (!cfg?.sala || !cfg.marca) return null;
-  const [de, inicio, fim] = [cfg.de, cfg.inicio, cfg.fim].map((d) => Date.parse(d));
+  const [inicio, fim] = [cfg.inicio, cfg.fim].map((d) => Date.parse(d));
+  const de = cfg.de ? Date.parse(cfg.de) : inicio - 10 * MIN; // 16/12, dono: o link sai 10 minutos antes
   return de <= agoraMs && agoraMs < fim && inicio < fim ? { ...cfg, inicioMs: inicio, fimMs: fim } : null;
 }
 const hora = (ms) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: 'numeric', minute: '2-digit', hour12: false }).format(new Date(ms)).replace(':00', 'h').replace(':', 'h');
@@ -30,7 +32,7 @@ export function textoSala(conv, s, agoraMs = Date.now()) {
   // Transmissão gravada (relatório de 15/12): o vídeo começa do zero para cada um que entra. Nada de "ao vivo" nem "últimos minutos";
   // quem abriu sem som perdeu a palestra, e a condição aparece perto dos 45 min.
   if (s.publico === 'replay') {
-    return `${ini(agoraMs < s.inicioMs ? `${p} abre às ${hora(s.inicioMs)}.` : `${p} já está aberta.`)}\n\nEla começa do início quando você entra:\n${s.sala}\n\n`
+    return `${agoraMs < s.inicioMs ? `${ini(`${p} começa às ${hora(s.inicioMs)}, daqui a pouco.`)}\n\nEste é o seu link para entrar:` : `${ini(`${p} já começou.`)}\n\nAo entrar, você acompanha desde o início:`}\n${s.sala}\n\n`
       + 'Separe cerca de 1 hora, porque a condição especial é apresentada no final. Se ficar sem som, toque no vídeo ou no ícone de fone. Qualquer dúvida, me escreve aqui.';
   }
   const passou = agoraMs - s.inicioMs; const falta = s.fimMs - agoraMs;
@@ -45,7 +47,7 @@ export function textoSalaParaIa(s, agoraMs = Date.now(), jaTemLink = true) {
   if (!s) return '';
   // 15/12: quem contou algo ou perguntou não recebe o link por cima; a IA responde e decide se o link cabe.
   if (!jaTemLink) return `\n\n## PALESTRA HOJE, ${agoraMs < s.inicioMs ? `COMEÇA ÀS ${hora(s.inicioMs)}` : 'ACONTECENDO AGORA'}: vai até as ${hora(s.fimMs)}. Esta pessoa ainda NÃO recebeu o link da sala. Responda PRIMEIRO ao que ela disse. Se couber, convide em uma frase e inclua a linha [[SALA]]: o sistema cola o link. NÃO inclua [[SALA]] se ela recusou, está irritada ou contou algo delicado (doença, acidente, luto, problema sério). Não escreva link nenhum, não peça e-mail e não ofereça produto.`;
-  return `\n\n## PALESTRA HOJE, ${agoraMs < s.inicioMs ? `COMEÇA ÀS ${hora(s.inicioMs)}` : 'ACONTECENDO AGORA'} (vale acima do resto): vai até as ${hora(s.fimMs)}. O sistema JÁ mandou o link da sala nesta conversa: NÃO escreva link nenhum, não peça e-mail nem inscrição, não convide para o grupo e não ofereça produto. Responda curto ao que a pessoa perguntou e convide a entrar pelo link que está acima.`;
+  return `\n\n## PALESTRA HOJE, ${agoraMs < s.inicioMs ? `COMEÇA ÀS ${hora(s.inicioMs)}` : 'ACONTECENDO AGORA'} (vale acima do resto): vai até as ${hora(s.fimMs)}. O sistema JÁ mandou o link da sala nesta conversa: NÃO escreva link nenhum, não peça e-mail nem inscrição, não convide para o grupo e não ofereça produto. Responda curto ao que a pessoa perguntou e convide a entrar pelo link que está acima.${s.publico === 'replay' ? REGRA_FORMATO : ''}`;
 }
 
 export async function lerSala(sb) {
@@ -66,10 +68,10 @@ export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => 
   const livre = `or=(palestra_lembrete_wa.is.null,palestra_lembrete_wa.neq.${encodeURIComponent(s.marca)})`;
   const convs = await sb('GET', `wa_conversas?canal=eq.oficial&optout_em=is.null&ultima_msg_deles_em=gt.${encodeURIComponent(desde)}&${livre}${filtro}${soTeste}&select=*&order=ultima_msg_deles_em.desc&limit=${limite}`) || [];
   if (!convs.length) return out;
-  const codigo = s.sala.split('/').pop();
+  const codigo = s.publico === 'replay' ? '' : s.sala.split('/').pop(); // na nova transmissão a equipe não manda link à parte
   // Quem recebeu o link da EQUIPE só recebe este se escreveu depois (ex.: respondeu ao modelo): aí o texto é o do momento.
   const ultimoLink = new Map();
-  for (const m of await sb('GET', `wa_mensagens?direcao=eq.enviada&texto=like.${encodeURIComponent(`*${codigo}*`)}&criado_em=gt.${encodeURIComponent(desde)}&select=telefone,criado_em&limit=1000`) || []) {
+  for (const m of codigo && await sb('GET', `wa_mensagens?direcao=eq.enviada&texto=like.${encodeURIComponent(`*${codigo}*`)}&criado_em=gt.${encodeURIComponent(desde)}&select=telefone,criado_em&limit=1000`) || []) {
     const t = Date.parse(m.criado_em); if (!(ultimoLink.get(m.telefone) >= t)) ultimoLink.set(m.telefone, t);
   }
   // A última fala de cada um vem do BANCO, não da fila do chamador: outra rodada pode já ter pego a mensagem (15/12, "Agora não"
@@ -86,7 +88,8 @@ export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => 
     const meu = await marcar(c.telefone, s.marca, `&${livre}`);
     if (!meu?.length) continue;
     try {
-      await enviar(c.telefone, textoSala(c, s, Date.now()));
+      const sala = await linkIndividual({ sb, telefone: c.telefone, marca: s.marca, sala: s.sala });
+      await enviar(c.telefone, textoSala(c, { ...s, sala }, Date.now()));
       out.enviados.push(c.telefone);
     } catch (e) {
       out.falhas++;
