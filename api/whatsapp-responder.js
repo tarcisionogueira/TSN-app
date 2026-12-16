@@ -643,7 +643,7 @@ async function enviarComOpcoes(tel, texto, botoes) {
 async function respostaPronta({ tel, conv, falas, nossas, sala }) {
   if (nossas.length) {
     if (!nossas.some((m) => m.autor === 'equipe')) return null;
-    const b = respostaDoBotao({ falas, nossas, cfgSala: sala, nome: conv?.nome, replay: conv?.replay_interesse_em ? null : await replayAgora() });
+    const b = respostaDoBotao({ falas, nossas, cfgSala: sala, nome: conv?.nome, replay: conv?.replay_interesse_em || conv?.palestra_assistiu_em ? null : await replayAgora() });
     if (!b) return null;
     await enviarERegistrar(tel, b.texto, 'oficial');
     return `botao_${b.acao}`;
@@ -1016,7 +1016,7 @@ async function atender(tel, pendentes) {
   } else if (convidaGrupo) out.resposta = colarGrupo(out.resposta, grupo.link, Date.parse(grupo.data) <= Date.now());
   // 16/12: o convite pede "responda SIM"; o sim vale como pedido do link mesmo que a IA esqueça o marcador.
   if (disseSimAoConvite(nossas, minhasFalas.map((m) => m.texto || ''))) out.replay = true;
-  else if (!conv?.replay_interesse_em && naoViuNoConvite(nossas, minhasFalas.map((m) => m.texto || '')) && !out.replay
+  else if (!conv?.replay_interesse_em && !conv?.palestra_assistiu_em && naoViuNoConvite(nossas, minhasFalas.map((m) => m.texto || '')) && !out.replay
     && !/transmiss|link/i.test(out.resposta || '')) out.resposta = `${String(out.resposta || '').trim()}\n\n${PERGUNTA_LINK}`.trim();
   if (out.replay && !conv?.replay_interesse_em) await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { replay_interesse_em: new Date().toISOString() }, 'return=minimal')
     .catch((e) => console.error('[wa-resp] pedido do link da nova transmissão NÃO gravado:', tel.slice(-4), e?.message || e));

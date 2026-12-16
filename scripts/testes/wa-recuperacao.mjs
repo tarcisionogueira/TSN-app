@@ -7,11 +7,13 @@ const t = (s) => Date.parse(s);
 assert.ok(replayVigente(cfg, t('2026-12-16T12:00Z'))); assert.equal(replayVigente(cfg, t('2026-12-21T12:00Z')), null); assert.equal(replayVigente({ ...cfg, ativo: false }), null); assert.equal(replayVigente(null), null);
 assert.match(textoReplayParaIa(cfg), /NÃO invente data/); assert.match(textoReplayParaIa({ ...cfg, quando: 'quinta, às 20h' }), /quinta, às 20h/);
 assert.ok(!textoReplayParaIa(cfg, { replay_interesse_em: 'x' }).includes('[[REPLAY]]')); assert.equal(textoReplayParaIa(null), '');
+// 16/12, dono: quem participou não é convidado de novo (mesma palestra gravada).
+assert.match(textoReplayParaIa(cfg, { palestra_assistiu_em: 'x' }), /JÁ PARTICIPOU/); assert.ok(!/pergunte se quer receber/.test(textoReplayParaIa(cfg, { palestra_assistiu_em: 'x' })));
 assert.equal(filtroReplay({}), ''); assert.match(filtroReplay({ publico: 'replay', novos_desde: cfg.novos_desde }), /replay_interesse_em\.not\.is\.null.*origem\.not\.is\.null/);
 const l = { id: 1, telefone: '1', texto: 'oi', criado_em: '2026-12-16T02:40:00Z' };
 const c = { canal: 'oficial', ultima_msg_deles_em: '2026-12-15T23:30:00Z' };
 assert.equal(porQueNao(l, c, t('2026-12-16T13:00Z')), null); assert.equal(porQueNao(l, c, t('2026-12-16T11:00Z')), 'espera'); assert.match(porQueNao(l, c, t('2026-12-16T23:40Z')), /janela/);
-assert.match(porQueNao(l, { ...c, ultima_msg_deles_em: '2026-12-16T10:00Z' }, t('2026-12-16T13:00Z')), /voltou/); assert.match(porQueNao(l, { ...c, optout_em: 'x' }, t('2026-12-16T13:00Z')), /sair/);
+assert.match(porQueNao(l, { ...c, ultima_msg_deles_em: '2026-12-16T10:00Z' }, t('2026-12-16T13:00Z')), /voltou/); assert.match(porQueNao(l, { ...c, optout_em: 'x' }, t('2026-12-16T13:00Z')), /sair/); assert.equal(porQueNao(l, { ...c, palestra_assistiu_em: 'x' }, t('2026-12-16T13:00Z')), 'já participou da palestra');
 const conv16 = [{ texto: 'Se tiver interesse, é só responder SIM que eu garanto a sua vaga e te mando o link.' }];
 for (const f of ['SIM', 'sim, quero', 'Quero', 'Sim!', 'tenho interesse']) assert.ok(disseSimAoConvite(conv16, [f]), f);
 for (const f of ['não', 'simples assim?', 'quero não', 'já assisti']) assert.ok(!disseSimAoConvite(conv16, [f]), f);
@@ -37,4 +39,9 @@ assert.deepEqual(await enviarRecuperacoes({ sb, enviar, agoraMs: t('2026-12-16T1
 await enviarRecuperacoes({ sb, enviar, agoraMs: t('2026-12-16T13:01Z') }); assert.deepEqual(foi, ['1'], 'não repete'); assert.equal(estado[2], 'erro');
 const nossas = [{ autor: 'equipe', texto: 'Estamos AO VIVO\n\n[Já entrei · Agora não]' }];
 assert.match(respostaDoBotao({ falas: ['Agora não'], nossas, replay: cfg }).texto, /transmitida de novo.*link por aqui/); assert.equal(respostaDoBotao({ falas: ['Agora não'], nossas }).acao, 'agora_nao');
+const ses = { ...cfg, sessoes: ['2026-12-16T23:00:00Z', '2026-12-17T23:00:00Z'] };
+assert.equal(replayVigente(ses, t('2026-12-16T13:00Z')).quando, 'hoje (16/12), às 20h, e de novo amanhã (17/12), às 20h');
+assert.equal(replayVigente(ses, t('2026-12-17T01:00Z')).quando, 'amanhã (17/12), às 20h', 'depois da 1ª, ainda dia 16 em Brasília');
+assert.equal(replayVigente(ses, t('2026-12-17T13:00Z')).quando, 'hoje (17/12), às 20h');
+assert.equal(replayVigente(ses, t('2026-12-18T00:30Z')), null, 'as duas acabaram');
 console.log('wa-recuperacao: ok');

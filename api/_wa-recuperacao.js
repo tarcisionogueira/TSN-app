@@ -17,7 +17,22 @@ const JANELA_MS = 24 * 3600e3;
 /** A configuração, se a nova transmissão ainda está por acontecer; senão null. Puro. */
 export function replayVigente(cfg, agoraMs = Date.now()) {
   if (!cfg?.ativo || !cfg.marca) return null;
-  return agoraMs < Date.parse(cfg.ate) ? cfg : null;
+  if (!(agoraMs < Date.parse(cfg.ate))) return null;
+  // 16/12 (dono: "hoje de novo às 20h e amanhã de novo"): `sessoes` = inícios em ISO. O "quando" sai das que ainda não
+  // acabaram, com "hoje"/"amanhã" calculados na hora — texto fixo envelhecia ("hoje" dito no dia seguinte).
+  if (Array.isArray(cfg.sessoes) && cfg.sessoes.length) {
+    const prox = cfg.sessoes.map(Date.parse).filter((t) => Number.isFinite(t) && agoraMs < t + 60 * MIN).sort((a, b) => a - b);
+    if (!prox.length) return null;
+    return { ...cfg, quando: prox.map((t) => diaHora(t, agoraMs)).join(', e de novo ') };
+  }
+  return cfg;
+}
+const fmt = (o) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', ...o });
+function diaHora(t, agoraMs) {
+  const dia = (ms) => fmt({ year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+  const rel = dia(t) === dia(agoraMs) ? 'hoje' : dia(t) === dia(agoraMs + 24 * 3600e3) ? 'amanhã' : fmt({ weekday: 'long' }).format(new Date(t));
+  const h = fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t)).replace(':00', 'h').replace(':', 'h');
+  return `${rel} (${fmt({ day: '2-digit', month: '2-digit' }).format(new Date(t))}), às ${h}`;
 }
 export async function lerReplay(sb) {
   const v = (await sb('GET', 'app_config?key=eq.wa_replay&select=value'))?.[0]?.value;
@@ -29,6 +44,8 @@ export const REGRA_FORMATO = ' FORMATO: chame de "palestra" ou "transmissão". N
 
 export function textoReplayParaIa(cfg, conv = {}) {
   if (!cfg) return '';
+  // 16/12, dono: "é a mesma live gravada, quem participou não deve ser convidado novamente".
+  if (conv?.palestra_assistiu_em) return '\n\n## NOVA TRANSMISSÃO DA PALESTRA: esta pessoa JÁ PARTICIPOU da palestra, e a nova transmissão é o mesmo conteúdo. NÃO a convide, NÃO ofereça link e NÃO inclua [[REPLAY]]. Responda às dúvidas dela e leve à condição especial vigente. Só se ela mesma pedir para rever, diga que o link chega por aqui e inclua [[REPLAY]].';
   const dia = cfg.quando ? `Será ${cfg.quando}.` : 'O dia e a hora ainda serão confirmados: diga "ainda esta semana" e NÃO invente data nem horário.';
   return `\n\n## NOVA TRANSMISSÃO DA PALESTRA (vale acima do que os outros blocos dizem sobre a palestra já ter passado): quem não assistiu terá outra chance esta semana, gratuita e online. ${dia} `
     + 'Começa do início para cada pessoa que entra e dura cerca de 1 hora. O link chega INDIVIDUALMENTE por este WhatsApp, na hora; não fale em grupo. '
@@ -73,6 +90,7 @@ export function porQueNao(linha, conv, agoraMs = Date.now()) {
   // Antes das 9h só quando a própria linha foi marcada para mais cedo (16/12: janelas que fecham às 7h24 e 8h37).
   const desde = linha.enviar_apos ? Math.min(9, horaBr(Date.parse(linha.enviar_apos))) : 9;
   if (!conv) return 'conversa não encontrada';
+  if (conv.palestra_assistiu_em) return 'já participou da palestra';
   if (conv.optout_em) return 'pediu para sair';
   const ult = Date.parse(conv.ultima_msg_deles_em);
   if (!(agoraMs < ult + JANELA_MS - 2 * MIN)) return 'janela de 24 h fechada';
@@ -87,7 +105,7 @@ export async function enviarRecuperacoes({ sb, enviar = enviarTextoOficial, agor
   const out = { enviadas: 0, puladas: 0, falhas: 0 };
   const gravar = (id, campos, filtro = '') => sb('PATCH', `wa_recuperacao?id=eq.${id}${filtro}&select=id`, campos, 'return=representation');
   for (const l of fila) {
-    const [conv] = await sb('GET', `wa_conversas?telefone=eq.${encodeURIComponent(l.telefone)}&select=telefone,canal,optout_em,ultima_msg_deles_em`) || [];
+    const [conv] = await sb('GET', `wa_conversas?telefone=eq.${encodeURIComponent(l.telefone)}&select=telefone,canal,optout_em,ultima_msg_deles_em,palestra_assistiu_em`) || [];
     const motivo = porQueNao(l, conv?.canal === 'oficial' ? conv : null, agoraMs);
     if (motivo === 'espera') return out;
     if (motivo) { await gravar(l.id, { situacao: 'pulado', motivo }); out.puladas++; continue; }
