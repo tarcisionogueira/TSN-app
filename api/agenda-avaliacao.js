@@ -64,8 +64,16 @@ export default async function handler(req, res) {
     const telefone = normalizarTelefoneBR(b.telefone);
 
     const limite = new Date(Date.now() + 30 * 60e3).toISOString();
-    const [slot] = await sb('PATCH', `agenda_avaliacao?id=eq.${id}&ativo=eq.true&reservado_em=is.null&inicio=gt.${encodeURIComponent(limite)}&select=id,inicio,meet_url`,
-      { reservado_em: new Date().toISOString(), nome, telefone, email, resumo: resumo || null, origem: String(b.origem || '').slice(0, 60) || null });
+    // A grade é a mesma da reunião com analista (16/12): se alguém reservou esse horário lá no mesmo instante,
+    // o gatilho `agenda_acoplar_avaliacao` recusa com 'horario_ocupado' — é 409, não 500.
+    let slot;
+    try {
+      [slot] = await sb('PATCH', `agenda_avaliacao?id=eq.${id}&ativo=eq.true&reservado_em=is.null&inicio=gt.${encodeURIComponent(limite)}&select=id,inicio,meet_url`,
+        { reservado_em: new Date().toISOString(), nome, telefone, email, resumo: resumo || null, origem: String(b.origem || '').slice(0, 60) || null });
+    } catch (e) {
+      if (/horario_ocupado/.test(e.message)) return res.status(409).json({ error: 'Esse horário acabou de ser reservado. Escolha outro.' });
+      throw e;
+    }
     if (!slot) return res.status(409).json({ error: 'Esse horário acabou de ser reservado. Escolha outro.' });
 
     const quando = quandoExtenso(slot.inicio);
