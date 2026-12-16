@@ -41,6 +41,7 @@ import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-nome.js';
+import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, textoHoraDeMostrar, textoTom } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
 import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, horaDeOferecerLigacao, graphLigacao, TEXTO_PEDIDO_QUENTE } from './_wa-ligacao.js';
@@ -103,7 +104,7 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {})
   // Curso PAGO e ativo (o "Comece aqui" gratuito de onboarding não é produto para vender).
   const cs = cursos.filter((c) => c.ativo && Number(c.preco) > 0);
   cs.sort((a, b) => Number(b.preco) - Number(a.preco));   // maior ticket primeiro (é o que a IA oferece)
-  for (const c of cs.slice(0, 6)) linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${brl(c.preco)}` : ''}. Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso`);
+  for (const c of cs.slice(0, 6)) linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${brl(c.preco)}` : ''}${c.concede_meses ? ` (inclui ${c.concede_meses * 30} dias do Investidor Pro)` : ''}.${c.descricao ? ` O que é: ${String(c.descricao).replace(/\s+/g, ' ').slice(0, 420)}` : ''} Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso`);
   if (!cs.length) linhas.push('- CURSOS: nenhum disponível ainda — não ofereça.');
   linhas.push(`- CONTA GRÁTIS (só para ver os imóveis): ${SITE}/?${UTM}&utm_content=conta_gratis`);
   return linhas.join('\n');
@@ -115,7 +116,7 @@ async function catalogoWa() {
     const [planos, ebooks, cursos] = await Promise.all([
       sb('GET', 'planos_config?select=plano_key,nome,preco,preco_vista,preco_anual,honorarios_exito_pct,ativo&plano_key=in.(top2,assessorado,veiculos,combo)'),
       sb('GET', 'ebooks_admin?select=id,titulo,preco,ativo,concede_plano,concede_meses&ativo=eq.true&order=criado_em.asc'),
-      sb('GET', 'cursos_admin?select=id,titulo,preco,ativo&ativo=eq.true'),
+      sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,concede_meses&ativo=eq.true'),
     ]);
     _catalogo = { em: Date.now(), texto: montarCatalogoWa({ planos: planos || [], ebooks: ebooks || [], cursos: cursos || [] }) };
   } catch (e) {
@@ -264,8 +265,14 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
       + 'Sem data nova, o caminho é (13/12, dono): para quem quer aprender, o curso gravado Pronto para Arrematar em 7 Dias no preço normal (R$ 997, com 90 dias do BidPro Investidor Pro); '
       + 'para quem quer arrematar com alguém do lado, a Assessoria. Não ofereça atendente.');
 
-  const hist = histEnsaio ? [...histEnsaio].reverse() : await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`) || [];
-  const mensagens = hist.reverse().filter((m) => m.texto)
+  const hist = histEnsaio ? [...histEnsaio].reverse() : await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=id,autor,texto&order=criado_em.desc&limit=20`) || [];
+  hist.reverse();
+  // Algo nosso saiu DEPOIS da fala pendente (campanha, link da sala): a fala dela vai para o fim, senão a IA não vê a quem responder.
+  if (hist.length && hist.at(-1).autor !== 'pessoa' && pendentes.length) {
+    const meus = new Set(pendentes.map((m) => m.id));
+    hist.sort((a, b) => meus.has(a.id) - meus.has(b.id));
+  }
+  const mensagens = hist.filter((m) => m.texto)
     .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: m.texto }));
 
   const falasPessoa = hist.filter((m) => m.autor === 'pessoa').length;
@@ -288,7 +295,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
   const textoInscricao = textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(conv.nome), cadastrado: !!perfil, querVaga });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}`, mensagens, estagio, grupo, baseDossie };
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoHoraDeMostrar(baseDossie, mensagens)}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie };
 }
 
 // INSCREVER PELO WHATSAPP (14/12, dono: "só em ter o nome, e-mail e telefone já pode perguntar se tem interesse na
@@ -307,10 +314,12 @@ async function estadoInscricao(tel, conv, hist = []) {
   const noGrupo = !!(lanc.grupo && conv?.grupo_convidado_link === lanc.grupo && conv?.grupo_convidado_em);
   const fim = String(tel || '').replace(/\D/g, '').slice(-8);
   const filtros = [fim.length === 8 && `telefone.like.*${fim}`, email && `email.eq.${email.toLowerCase()}`].filter(Boolean);
-  if (!filtros.length) return { lanc, inscrito: noGrupo ? 'grupo' : false, email };
+  // E-mail uma vez só, depois que a conversa andou (a chegada de 15/12 entrega vaga e grupo sem pedir nada).
+  const pedirEmail = !email && hist.filter((m) => m?.autor === 'pessoa').length >= 3 && !hist.some((m) => m?.autor !== 'pessoa' && /e-?mail/i.test(String(m?.texto || '')));
+  if (!filtros.length) return { lanc, inscrito: noGrupo ? 'grupo' : false, email, pedirEmail };
   try {
     const rows = await sb('GET', `homio_leads?campanha=eq.${encodeURIComponent(lanc.campanha)}&or=(${encodeURIComponent(filtros.join(','))})&select=id&limit=1`);
-    return { lanc, inscrito: rows?.length ? true : noGrupo ? 'grupo' : false, email };
+    return { lanc, inscrito: rows?.length ? true : noGrupo ? 'grupo' : false, email, pedirEmail };
   } catch (e) {
     // Não consegui ler ≠ não inscrita: sem saber, a IA não pergunta de novo nem afirma que inscreveu.
     console.warn('[wa-resp] inscrição ilegível:', e?.message || e);
@@ -318,13 +327,13 @@ async function estadoInscricao(tel, conv, hist = []) {
   }
 }
 
-export function textoInscricaoPalestra({ lanc, inscrito, email, nome, cadastrado = false, querVaga = false } = {}) {
+export function textoInscricaoPalestra({ lanc, inscrito, email, pedirEmail = false, nome, cadastrado = false, querVaga = false } = {}) {
   if (!lanc) return '';
   const perto = quandoPerto(lanc.data);
   const qual = `a palestra online e gratuita "${tituloCurto(lanc.titulo) || 'Como ficar pronto para arrematar em 7 dias'}" (${perto || lanc.curto})`
     + (perto ? `. ATENÇÃO: é ${perto.toUpperCase()}. Diga "${perto}", nunca o dia da semana` : '');
   if (inscrito === true) return `\n\n## INSCRIÇÃO NA PALESTRA: esta pessoa JÁ está inscrita em ${qual}. Não pergunte de novo nem use [[PALESTRA]]; siga montando o dossiê.`;
-  if (inscrito === 'grupo') return `\n\n## INSCRIÇÃO NA PALESTRA: a vaga desta pessoa em ${qual} está guardada e ela já recebeu o link do grupo. NÃO convide de novo. ${email ? `Ela mandou o e-mail (${email}): inclua NESTA resposta a linha [[PALESTRA: nome=<nome>; email=${email}]], uma única vez; o sistema inscreve e confirma.` : 'Se ela mandar o e-mail, inclua na resposta a linha [[PALESTRA: nome=<nome>; email=<email>]]; se não mandar, não cobre.'} Siga montando o dossiê.`;
+  if (inscrito === 'grupo') return `\n\n## INSCRIÇÃO NA PALESTRA: a vaga desta pessoa em ${qual} está guardada e ela já recebeu o link do grupo. NÃO convide de novo. ${email ? `Ela mandou o e-mail (${email}): inclua NESTA resposta a linha [[PALESTRA: nome=<nome>; email=${email}]], uma única vez; o sistema inscreve e confirma.` : pedirEmail ? 'A conversa já andou: se nesta resposta não houver outra pergunta a fazer, peça o e-mail UMA vez, dizendo para que serve (receber o aviso e liberar a conta gratuita). Com o e-mail, inclua a linha [[PALESTRA: nome=<nome>; email=<email>]]; sem ele, não cobre.' : 'Se ela mandar o e-mail, inclua na resposta a linha [[PALESTRA: nome=<nome>; email=<email>]]; se não mandar, não cobre.'} Siga montando o dossiê.`;
   if (inscrito == null) return `\n\n## INSCRIÇÃO NA PALESTRA: não consegui confirmar agora se ela já está inscrita em ${qual}. Só use [[PALESTRA]] se ela pedir a vaga.`;
   const nomeOk = String(nome || '').trim().length >= 2;
   const regraSim = 'A palestra é gratuita: não é oferta de produto, vale mesmo na fase CONHECER. Com o SIM dela (ou se ela já pediu a vaga), inclua NA MESMA resposta a linha [[PALESTRA: nome=<nome>; email=<email>]] — o sistema inscreve, manda a confirmação e o link do grupo; NÃO diga que já inscreveu nem mande link. E nessa mesma resposta já siga o dossiê com UMA pergunta. Se ela disser que não tem interesse, não insista: siga o dossiê.';
@@ -563,6 +572,21 @@ async function cobrarBusca(out, { mensagens, memoria, catalogo }) {
   return de_novo?.acervo ? { ...de_novo, dossie: de_novo.dossie || out.dossie, perfilLead: de_novo.perfilLead || out.perfilLead } : out;
 }
 
+const temEntrega = (out) => !!(out?.acervo || out?.grupo || out?.sala || out?.conta || out?.escalar || out?.encerrar);
+/** Prometeu e não mandou, ou ela aceitou o que oferecemos e nada foi junto: refaz UMA vez, já com a entrega (15/12). */
+async function cobrarEntrega(out, { mensagens, memoria, catalogo }) {
+  const falta = out?.resposta ? ficouDevendo({ resposta: out.resposta, mensagens, entrega: temEntrega(out) }) : null;
+  if (!falta) return out;
+  const nova = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
+    instrucaoInterna: `${falta === 'aceite' ? 'a pessoa ACEITOU o que você ofereceu (imóveis ou link) e sua resposta não entregou' : 'sua resposta promete mandar algo depois, e você não consegue escrever depois'}. Se são imóveis ou busca e você sabe ao menos o ESTADO, responda APENAS com a linha [[ACERVO: …]] com o que ela contou. Se é um link do CATÁLOGO, escreva o link agora. Se falta a cidade, pergunte só a cidade. Não prometa nada para depois.` });
+  // A segunda só vale se resolveu: entregou, ou ao menos parou de prometer.
+  if (!nova || !(temEntrega(nova) || (nova.resposta && !ficouDevendo({ resposta: nova.resposta, mensagens: [], entrega: false })))) {
+    console.warn('[wa-resp] resposta ficou devendo a entrega e a refeita não resolveu:', falta);
+    return out;
+  }
+  return { ...nova, dossie: nova.dossie || out.dossie, perfilLead: nova.perfilLead || out.perfilLead };
+}
+
 /** Link do grupo junto da frase do convite, com a pergunta por último (no fim da mensagem ele soterrava a pergunta). */
 export function colarGrupo(texto, link) {
   const ps = String(texto || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
@@ -582,6 +606,36 @@ export function juntarConfirmacao(confirmacao, resposta, linkGrupo = null, mante
   return [confirmacao,
     linkGrupo && `Entra também no grupo de quem vai participar: é por lá que saem os avisos e o link da sala, e quem acompanha recebe uma condição especial para começar nos leilões pelo Pronto para Arrematar em 7 Dias.\n\n${linkGrupo}`,
     pergunta && pergunta.charAt(0).toUpperCase() + pergunta.slice(1)].filter(Boolean).join('\n\n');
+}
+
+/** Mensagem com até 3 botões de resposta (só no oficial), espelhada no painel com as opções no fim, como os modelos. */
+async function enviarComOpcoes(tel, texto, botoes) {
+  const r = await graphLigacao('POST', 'messages', { messaging_product: 'whatsapp', to: tel, type: 'interactive',
+    interactive: { type: 'button', body: { text: texto.slice(0, 1024) }, action: { buttons: botoes.map(([id, title]) => ({ type: 'reply', reply: { id, title } })) } } });
+  const wamid = r?.ok?.messages?.[0]?.id;
+  // `incerto` = a rede caiu e a Meta pode ter entregue: não manda outra por cima.
+  if (!wamid) throw Object.assign(new Error(r?.erro || 'Meta não devolveu o id da mensagem'), { incerto: !!r?.incerto });
+  await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: 'interactive', texto: `${texto}\n\n[${botoes.map((b) => b[1]).join(' · ')}]`, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+    .catch((e) => console.warn('[wa-resp] mensagem com botões não registrada:', e?.message || e));
+}
+
+/** Respostas que não precisam de IA (15/12): botão da campanha e chegada pelo anúncio. Devolve o nome da ação ou null. */
+async function respostaPronta({ tel, conv, falas, nossas, sala }) {
+  if (nossas.length) {
+    if (!nossas.some((m) => m.autor === 'equipe')) return null;
+    const b = respostaDoBotao({ falas, nossas, cfgSala: sala, nome: conv?.nome });
+    if (!b) return null;
+    await enviarERegistrar(tel, b.texto, 'oficial');
+    return `botao_${b.acao}`;
+  }
+  if (sala || !soPediuVaga(falas)) return null;
+  const [grupo, lanc] = await Promise.all([grupoVigente(sb), lancamentoAtual()]);
+  // Só com palestra por acontecer E o grupo DELA; sem isso a IA explica o que existe hoje.
+  if (!grupo?.link || !lanc || lanc.grupo !== grupo.link || !(Date.parse(lanc.data) > Date.now())) return null;
+  await enviarComOpcoes(tel, textoChegada({ nome: conv?.nome, lanc, grupo }), BOTOES_OBJETIVO);
+  await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { grupo_convidado_em: new Date().toISOString(), grupo_convidado_link: grupo.link }, 'return=minimal')
+    .catch((e) => console.warn('[wa-resp] convite ao grupo não registrado (pode repetir):', e?.message || e));
+  return 'chegada_com_botoes';
 }
 
 async function atender(tel, pendentes) {
@@ -612,6 +666,17 @@ async function atender(tel, pendentes) {
       return 'comando_coprodutor';
     }
   } catch (e) { console.error('[wa-resp] comando de coprodutor falhou (segue o fluxo normal):', e?.message || e); }
+  // RESPOSTA AUTOMÁTICA DE EMPRESA (15/12): "agradece seu contato, retornaremos" não é a pessoa. Ninguém responde nem é avisado; quando
+  // ela escrever de verdade, a conversa segue. Só vale para quem já recebeu algo nosso (o robô responde, não puxa conversa).
+  const minhasFalas = pendentes.filter((m) => meus.includes(m.id));
+  let nossas = [];
+  try {
+    nossas = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&select=autor,tipo,texto&order=criado_em.desc&limit=6`)) || [];
+  } catch (e) { console.warn('[wa-resp] últimas nossas ilegíveis (segue pela IA):', e?.message || e); nossas = null; }
+  if (nossas?.length && minhasFalas.length && minhasFalas.every((m) => ehAutomatica(m.texto))) {
+    await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'resposta automática de empresa' });
+    return 'resposta_automatica';
+  }
   // PEDIU OU ACEITOU LIGAÇÃO (15/12, dono): o pedido de autorização sai na hora, com a IA ou com a equipe conduzindo.
   let estadoLigacao = null;
   const falas = pendentes.filter((m) => meus.includes(m.id)).map((m) => m.texto || '');
@@ -703,10 +768,17 @@ async function atender(tel, pendentes) {
     .catch((e) => { console.warn('[wa-resp] checagem de áudio pendente falhou (segue):', e?.message || e); return []; });
   if (audioNaoTranscrito?.length) return 'aguardando_transcricao';
 
+  const sala = await lerSala(sb).catch((e) => { console.warn('[wa-resp] sala da palestra não lida (segue sem):', e?.message || e); return null; });
+  const pronta = canal === 'oficial' && nossas && !retomou
+    ? await respostaPronta({ tel, conv, falas: minhasFalas.map((m) => m.texto || ''), nossas, sala })
+      .catch((e) => { console.error('[wa-resp] resposta pronta falhou (segue pela IA):', e?.message || e); return e?.incerto ? { incerto: String(e.message) } : null; }) : null;
+  if (pronta?.incerto) { await marcar(meus, { resposta_status: 'erro', resposta_erro: `envio incerto: ${pronta.incerto}`.slice(0, 200) }); return 'erro_envio'; }
+  if (pronta) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: pronta }); return pronta; }
+
   const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie } = await montarContexto(tel, conv, pendentes);
   // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
   // próxima parcela, da guia e dos documentos, cobra o comprovante e não vende.
-  const sala = await lerSala(sb).catch((e) => { console.warn('[wa-resp] sala da palestra não lida (segue sem):', e?.message || e); return null; });
+  const temLinkSala = !!sala && conv?.palestra_lembrete_wa === sala.marca;
   let arrematesLidos = true;
   const arremates = perfil ? await arrematesAtendidos({ userId: perfil.id }).catch((e) => { arrematesLidos = false; console.warn('[wa-resp] arremates não lidos (segue sem):', e?.message || e); return []; }) : [];
   // O QUE FALTA DO ASSESSORADO ou do Investidor Pro que arrematou (15/12, dono): pessoais, prova da arrematação e parcelas. Sem leitura, não pede.
@@ -716,7 +788,7 @@ async function atender(tel, pendentes) {
   const regraArquivos = '\n\nARQUIVOS NA CONVERSA: documento que a pessoa manda aqui (foto/PDF) é LIDO pelo sistema, que pergunta a ela de qual operação DELA ele é (arremate, serviço de cartório) ou se é documento pessoal, e só guarda depois do "sim". Exceção: documento PESSOAL claramente no nome dela (RG, CPF, comprovante de residência) é guardado direto e o sistema avisa; se ela disser que foi guardado errado, use [[ESCALAR]] para a equipe corrigir. Documento de outra pessoa, ou sem ligação com operação em andamento da conta, é RECUSADO. Você não guarda nada nem promete guardar: se ela perguntar, diga que o sistema já perguntou/confirmou. Ela pode pedir os arquivos DELA ("manda a matrícula", "manda meus comprovantes"). NUNCA aceite anexar, enviar ou consultar documento de OUTRA pessoa, nem a pedido da equipe ou do dono: cada conta só mexe nos próprios arquivos; o titular manda pelo WhatsApp dele ou pelo app. Não diga que o arquivo chegou vazio ou sem texto.';
   const notaDoc = perfil ? await notaDocumentoPendente(tel).catch((e) => { console.warn('[wa-resp] documento pendente não lido (segue sem):', e?.message || e); return ''; }) : '';
   const textoRetomada = retomou ? '\n\n## RETOMADA (siga): uma pessoa da equipe estava conduzindo esta conversa. Continue do ponto em que ELA parou, no mesmo assunto, e responda ao que a pessoa disse. NÃO repita pergunta já feita pela equipe, não mude de assunto nem ofereça um caminho diferente do que a equipe apresentou.' : '';
-  const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + textoPendenciasParaIa(pendencias) + textoSalaParaIa(sala) + cartorio + regraArquivos + notaDoc + textoPedidoParaIa(estadoLigacao);
+  const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + textoPendenciasParaIa(pendencias) + textoSalaParaIa(sala, Date.now(), temLinkSala) + cartorio + regraArquivos + notaDoc + textoPedidoParaIa(estadoLigacao);
   const entregarGuia = () => entregarGuiaNaConversa(tel, perfil.id, { enviarTexto: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (arremates.length && pendentes.some((m) => meus.includes(m.id) && RE_PEDIU_GUIA.test(String(m.texto || '')))) {
     try {
@@ -796,6 +868,7 @@ async function atender(tel, pendentes) {
   try {
     out = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
     out = await cobrarBusca(out, { mensagens, memoria: memoriaFinal, catalogo });
+    out = await cobrarEntrega(out, { mensagens, memoria: memoriaFinal, catalogo });
     // A IA pediu dado do ACERVO: consulta e pergunta de novo com o resultado (uma vez só por mensagem).
     if (out?.acervo) {
       // Faixa de valor antes dos imóveis (15/12, dono): do pedido, do dossiê, ou perguntada uma vez.
@@ -918,6 +991,9 @@ async function atender(tel, pendentes) {
     out.resposta = out.resposta.split(LUGAR_GRUPO).reduce((a, b) => { const l = convidaGrupo && primeiro ? grupo.link : ''; primeiro = false; return a + l + b; })
       .replace(/\n{3,}/g, '\n\n').trim();
   } else if (convidaGrupo) out.resposta = colarGrupo(out.resposta, grupo.link);
+  // LINK DA SALA junto da resposta (15/12): a IA respondeu ao que a pessoa disse e o convite coube ([[SALA]]).
+  const mandaSala = !!(sala && !temLinkSala && out.sala && !out.escalar);
+  if (mandaSala) out.resposta = `${out.resposta}\n\nPara entrar na palestra agora:\n${sala.sala}`;
   // CONTA/INSCRIÇÃO ANTES DO ENVIO (15/12): o Diego mandou o e-mail e recebeu duas mensagens seguidas; a pergunta ficou soterrada
   // sob a confirmação. Agora sai UMA: o resultado real primeiro e, no fim, só a pergunta da IA.
   let contaFeita = null;
@@ -961,6 +1037,10 @@ async function atender(tel, pendentes) {
   if (pediuGuia) {
     try { if (!(await entregarGuia())) console.warn('[wa-resp] IA pediu [[GUIA]] mas não há guia aprovada'); }
     catch (e) { console.warn('[wa-resp] [[GUIA]] não entregue:', e?.message || e); }
+  }
+  if (mandaSala) {
+    await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { palestra_lembrete_wa: sala.marca, palestra_lembrete_wa_em: new Date().toISOString() }, 'return=minimal')
+      .catch((e) => console.warn('[wa-resp] link da sala não registrado (pode repetir):', e?.message || e));
   }
   if (out.oferta) await registrarOferta(tel, conv, out.oferta);
   // [[ENCERRAR]]: a IA avisou que encerra → chamado finalizado e despedida registrada (a de silêncio não repete).
@@ -1220,6 +1300,8 @@ async function despedirInativos(soTeste, t0) {
     const tel = conv.telefone;
     const [ult] = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,criado_em&order=criado_em.desc&limit=1`)) || [];
     if (!ult || ult.autor !== 'ia' || !hojeDespedir(conv, ult.criado_em, agora)) continue; // equipe escreveu por último: humano conduz
+    const [dela] = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&autor=eq.pessoa&select=texto&order=criado_em.desc&limit=1`)) || [];
+    if (ehAutomatica(dela?.texto)) continue; // robô de empresa: sem despedida nem convite (15/12)
     let ch = null;
     if (conv.chamado_id) [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=id,status`)) || [];
     if (ch && ['aguardando_atendente', 'em_atendimento'].includes(ch.status)) continue;
@@ -1338,6 +1420,9 @@ async function ensaiar() {
     sem_falar_da_palestra: { nome: 'Carlos Teste', hist: [P('Oi, queria entender como funciona leilão de imóvel')] },
     disse_o_valor: { nome: 'Rui Teste', hist: [P('Quero terreno em Salvador e Feira de Santana'), I('Qual é o seu plano com os terrenos?'), P('Construir e revender'), I('Faz sentido. Até que valor de imóvel você quer ver?'), P('150mil a 500 mil')] },
     equipe_conduzia: { nome: 'Bela Teste', grupo: true, hist: [P('Quero comprar uma casa em Santos para morar'), E('Temos a Assessoria: a equipe procura o imóvel e acompanha você até a chave. Quer que eu te explique como funciona?'), P('Quero sim, como funciona?')] },
+    botao_da_campanha: { nome: 'Edu Teste', hist: [E('Estamos AO VIVO na palestra. Entre agora.\n\n[Já entrei · Agora não]'), P('Já entrei, gostei da parte do financiamento')] },
+    aceitou_ver_imoveis: { nome: 'Neide Teste', hist: [P('Procuro casa em São Caetano do Sul até 250 mil para morar'), I('Quer que eu te mande o link da busca já filtrada?'), P('Sim')] },
+    duvida_de_compra: { nome: 'Marcio Teste', hist: [P('Antes de comprar o curso: quantas horas de aula são? O acesso é por quanto tempo? Tem suporte?')] },
   };
   const catalogo = await catalogoWa();
   const grupo = await grupoVigente(sb);
@@ -1345,7 +1430,8 @@ async function ensaiar() {
     try {
       const conv = { nome: c.nome, canal: 'oficial', ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist);
-      const out = await cobrarBusca(await responderSuporte({ mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo }), { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, catalogo });
+      const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, catalogo };
+      const out = await cobrarEntrega(await cobrarBusca(await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY }), base), base);
       return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, escala: !!out?.escalar, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));

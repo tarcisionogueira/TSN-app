@@ -1,0 +1,142 @@
+/**
+ * FLUXO DA CONVERSA NO WHATSAPP (15/12, dono: "pode implementar" o diagnóstico das 132 conversas de 10 a 15/12).
+ *
+ * O que o código decide sozinho, sem IA, porque a IA errava:
+ *  - resposta automática de empresa ("agradece seu contato…") não é pessoa: ninguém responde (15 conversas com robô);
+ *  - botão da campanha ("Já entrei" / "Agora não") tem resposta própria (12 pessoas na palestra ouviram "bem-vindo ao BidPro");
+ *  - quem chega pelo anúncio recebe vaga + grupo + UMA pergunta de tocar (37 de 69 sumiam na primeira mensagem);
+ *  - promessa ("te mando o link") sem a entrega na mesma mensagem é refeita (a IA só fala quando a pessoa escreve).
+ * Funções puras, testadas em scripts/testes/wa-fluxo.mjs.
+ */
+import { nomeDeTratamento, quandoPerto, soConfirmou, tituloCurto } from './_wa-nome.js';
+
+// ─── Resposta automática de empresa ──────────────────────────────────────────────────────────────────────────────
+const RE_AUTO = [
+  /\bagradece(?:mos)?\s+(?:pel[oa]\s+|o\s+|a\s+)?(?:seu|sua)\s+(?:contato|mensagem)/i,
+  /\bn[ãa]o\s+estamos\s+dispon[íi]ve/i,
+  /\b(?:responder|retornar|entrar)emos\b[^?]*(?:assim\s+que|em\s+breve|contato|mensagem|poss[íi]vel)/i,
+  /\bem\s+breve\s+(?:te\s+)?(?:retorn|respond)/i,
+  /mensagem\s+autom[áa]tica/i,
+  /hor[áa]rios?\s+de\s+(?:atendimento|funcionamento)\s*:/i,
+  /\bfora\s+do\s+(?:meu\s+|nosso\s+)?hor[áa]rio/i,
+  /\bcaso\s+seja\s+(?:o\s+)?(?:seu\s+)?primeiro\s+contato/i,
+  /\bcomo\s+(?:podemos|posso)\s+(?:te\s+|lhe\s+)?ajudar/i,
+  /\bseja\s+(?:muito\s+)?bem[\s-]?vind/i,
+  /\bper[íi]odo\s+de\s+f[ée]rias\b[^?]*\bcontato\b/i,
+];
+export const ehAutomatica = (texto) => RE_AUTO.some((re) => re.test(String(texto || '').replace(/‎/g, '')));
+
+// ─── Botão da campanha ───────────────────────────────────────────────────────────────────────────────────────────
+const limpo = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+/** Botões do modelo, gravados no fim do texto como "[Já entrei · Agora não]". */
+export function botoesDoModelo(texto) {
+  const m = /\[([^\][\n]+(?:\s·\s[^\][\n]+)*)\]\s*$/.exec(String(texto || ''));
+  return m && m[1].includes(' · ') ? m[1].split(' · ').map((b) => b.trim()) : [];
+}
+/**
+ * `nossas`: o que enviamos, do mais novo para o mais velho ({ autor, texto }). Devolve { texto } quando TODAS as falas
+ * pendentes são toque em "Já entrei"/"Agora não" de um modelo sobre a palestra; senão null e a IA responde, já vendo o modelo.
+ */
+export function respostaDoBotao({ falas = [], nossas = [], cfgSala = null, nome = '' } = {}, agora = Date.now()) {
+  const modelo = nossas.find((m) => m.autor === 'equipe' && botoesDoModelo(m.texto).length);
+  if (!modelo || !falas.length || !/ao vivo|palestra|\bsala\b|\baula\b/i.test(modelo.texto)) return null;
+  const botoes = botoesDoModelo(modelo.texto).map(limpo);
+  const ditas = falas.map(limpo);
+  if (!ditas.every((f) => botoes.includes(f))) return null;
+  const n = nomeDeTratamento(nome); const oi = n ? `, ${n}` : '';
+  const ultima = ditas.at(-1);
+  if (ultima === 'agora nao') return { acao: 'agora_nao', texto: `Sem problema${oi}! Quando quiser falar de leilão de imóveis ou ver o que tem na sua cidade, é só escrever aqui.` };
+  if (ultima !== 'ja entrei') return null;
+  const fim = Date.parse(cfgSala?.fim || ''); const de = Date.parse(cfgSala?.de || '');
+  if (agora >= de && agora < fim) return { acao: 'na_sala', texto: `Que bom ter você lá${oi}! Assiste com calma. Se ficar alguma dúvida, me escreve aqui que eu respondo.` };
+  return { acao: 'assistiu', texto: `Obrigado por ter participado${oi}! O que da palestra mais combinou com o que você procura?` };
+}
+
+// ─── Link da sala: só para quem está falando dela ────────────────────────────────────────────────────────────────
+/** A última fala pede uma RESPOSTA (contou algo, perguntou, reclamou): o link automático não passa por cima; a IA responde. */
+export function falaPedeResposta(texto) {
+  const t = String(texto || '').trim();
+  if (!t || soConfirmou(t)) return false;
+  if (t.length <= 80 && /\b(link|sala|palestra|vaga|aula|entrar|participar|assistir|ao vivo)\b/i.test(t)) return false;
+  return !/^(sim|quero|quero sim|sim quero|claro|bora|vou|vou sim|pode|pode mandar|manda|eu quero|com certeza|oi|ola|boa noite|boa tarde|bom dia)$/.test(limpo(t));
+}
+
+// ─── Chegada pelo anúncio ────────────────────────────────────────────────────────────────────────────────────────
+export const BOTOES_OBJETIVO = [['obj_morar', 'Morar'], ['obj_alugar', 'Alugar'], ['obj_revender', 'Revender']];
+/** Só o texto pronto do anúncio (e saudação), sem pergunta nem assunto próprio. */
+export function soPediuVaga(falas = []) {
+  if (!falas.length) return false;
+  const vaga = (t) => t.length <= 140 && !t.includes('?') && !/\bBP-/i.test(t) && /quero (garantir|participar|me inscrever|reservar|assistir)/i.test(t) && /vaga|palestra|aula/i.test(t);
+  const saudacao = (t) => /^(oi+|ola|opa|boa noite|boa tarde|bom dia|tudo bem)$/.test(limpo(t));
+  const ts = falas.map((t) => String(t || '').trim());
+  return ts.some(vaga) && ts.every((t) => vaga(t) || saudacao(t));
+}
+export function textoChegada({ nome, lanc, grupo }, agora = Date.now()) {
+  const n = nomeDeTratamento(nome);
+  const quando = quandoPerto(lanc.data, agora) || lanc.curto;
+  return `Oi${n ? `, ${n}` : ''}! Sua vaga na palestra *${tituloCurto(lanc.titulo)}* está guardada por este WhatsApp. É ${quando}, online e gratuita.\n\n`
+    + `O link da sala sai pelo grupo, entra lá:\n${grupo.link}\n\nE me conta: o imóvel de leilão seria para quê?`;
+}
+
+// ─── Prometeu, entrega ───────────────────────────────────────────────────────────────────────────────────────────
+const RE_PROMESSA = /\b(?:(?:j[áa]\s+)?te\s+(?:mando|envio|passo)|vou\s+(?:te\s+)?(?:mandar|enviar|passar|separar|buscar|procurar)|(?:mando|envio)\s+(?:j[áa]|agora|em\s+seguida)|j[áa]\s+(?:te\s+)?(?:mando|envio))\b/i;
+const RE_OFERECEU = /\b(?:quer|posso|gostaria|prefere)\b[^?]*\b(?:mand|envi|mostr|separ|busc|link|ver\b|veja)[^?]*\?/i;
+const RE_ALVO = /link|busca|im[óo]ve|casa|apartamento|terreno|op[çc]/i;
+/**
+ * A resposta ficou devendo? 'promessa' = disse que manda e não mandou; 'aceite' = oferecemos imóveis/link, ela disse sim e nada
+ * foi junto. `entrega` = a resposta já leva algo (link, imóveis, grupo, inscrição, equipe).
+ */
+export function ficouDevendo({ resposta = '', mensagens = [], entrega = false } = {}) {
+  if (entrega || /https?:\/\//i.test(resposta)) return null;
+  if (resposta.split(/(?<=[.!?\n])/).some((f) => !f.trim().endsWith('?') && RE_PROMESSA.test(f) && RE_ALVO.test(f) && !/\bse\s+(?:voc[êe]|quiser|preferir)/i.test(f))) return 'promessa';
+  const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
+  const nossa = String(mensagens[i]?.conteudo || '');
+  const dela = mensagens.slice(i + 1).map((m) => String(m.conteudo || ''));
+  const sim = dela.length > 0 && dela.every((t) => soConfirmou(t) || /^(sim|quero|claro|pode|manda|com certeza)\b.{0,25}$/.test(limpo(t)));
+  return sim && RE_OFERECEU.test(nossa) && RE_ALVO.test(nossa) ? 'aceite' : null;
+}
+
+/** Já se sabe cidade e valor e nenhum imóvel foi mostrado: é hora de mostrar, não de perguntar mais. */
+export function textoHoraDeMostrar(dossie = {}, mensagens = []) {
+  const c = (dossie?.cidades_interesse || [])[0];
+  if (!c || !(dossie.faixa_capital || dossie.capital_disponivel)) return '';
+  if (mensagens.some((m) => m.autor_tipo !== 'cliente' && /#\/imovel\//.test(String(m.conteudo || '')))) return '';
+  return '\n\n## HORA DE MOSTRAR IMÓVEIS (siga): você já sabe a cidade e quanto ela tem, e ela ainda não viu nenhum imóvel. Se a mensagem dela não trouxe outra pergunta nem assunto delicado, responda agora com a linha [[ACERVO: …]] usando o que ela contou, em vez de fazer outra pergunta.';
+}
+
+const RE_ELOGIO = /^\W*(?:que\s+(?:[óo]timo|legal|bom|bacana|maravilha)|[óo]timo|[óo]tima|excelente|perfeito|maravilha|legal|show)\b/i;
+/** Tom: hora certa e o que NÃO repetir da última mensagem (37% das respostas tinham "ótimo/excelente"; 83%, pergunta). */
+export function textoTom(mensagens = [], agora = Date.now()) {
+  const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(agora));
+  const nossas = mensagens.filter((m) => m.autor_tipo === 'ia').map((m) => String(m.conteudo || ''));
+  const ult = nossas.slice(-2);
+  return `\n\n## AGORA: ${hora} (horário de Brasília). Evento com hora já passada ACABOU: não convide para ele.`
+    + (ult.some((t) => RE_ELOGIO.test(t)) ? '\nVocê já abriu mensagem recente com elogio ("que ótimo", "excelente", "que legal"): nesta, comece direto pelo assunto.' : '')
+    + (ult.length === 2 && ult.every((t) => /\?\s*$/.test(t.trim())) ? '\nSuas duas últimas mensagens terminaram em pergunta: se ela perguntou ou contou algo, entregue uma resposta útil primeiro e só pergunte se for indispensável.' : '');
+}
+
+// ─── Aprendizado: etapas do funil ────────────────────────────────────────────────────────────────────────────────
+// O que sai sozinho (lembrete, despedida, convite, sala, chegada) não é conversa da IA e não pode virar lição sobre ela.
+const RE_NOSSA_AUTOMATICA = /vou encerrar nosso atendimento|antes de eu te deixar à vontade|vaga fica guardada por este WhatsApp|está guardada por este WhatsApp\. É|Te espero lá! 👊|para ver o encerramento:|^Desculpe a demora!|Passando para lembrar|Assiste com calma|Obrigado por ter participado|Quando quiser falar de leilão de imóveis/i;
+export const ehEnvioAutomatico = (m) => m.autor === 'ia' && (['link_sala', 'pedido_ligacao'].includes(m.tipo) || RE_NOSSA_AUTOMATICA.test(String(m.texto || '')));
+
+/** Até onde a conversa chegou. `msgs` em ordem cronológica; `dossie` do perfil ou da conversa. */
+export function etapasDaConversa({ msgs = [], dossie = {}, conv = {}, comprou = false } = {}) {
+  const i = msgs.findIndex((m) => m.autor !== 'pessoa');
+  const primeira = msgs.findIndex((m) => m.autor === 'pessoa');
+  const nossaDepois = msgs.findIndex((m, k) => k > primeira && m.autor !== 'pessoa');
+  const marco = i < primeira ? i : nossaDepois;   // campanha começou: a resposta dela já conta
+  return {
+    respondeu: marco >= 0 && msgs.slice(marco + 1).some((m) => m.autor === 'pessoa'),
+    cidade: (dossie?.cidades_interesse || []).length > 0,
+    valor: !!(dossie?.faixa_capital || dossie?.capital_disponivel),
+    imovel: msgs.some((m) => m.autor !== 'pessoa' && /#\/imovel\//.test(String(m.texto || ''))),
+    oferta: !!conv?.oferta_em || (conv?.ofertas || []).length > 0,
+    comprou,
+  };
+}
+export const NOME_ETAPA = { respondeu: 'responderam', cidade: 'contaram a cidade', valor: 'contaram o valor', imovel: 'receberam imóvel', oferta: 'receberam oferta', comprou: 'compraram' };
+export function somarFunil(lista = []) {
+  return Object.fromEntries([['conversas', lista.length], ...Object.keys(NOME_ETAPA).map((k) => [k, lista.filter((e) => e[k]).length])]);
+}
+export const textoFunil = (f) => `${f.conversas} conversas: ${Object.entries(NOME_ETAPA).map(([k, n]) => `${f[k]} ${n}`).join(', ')}`;

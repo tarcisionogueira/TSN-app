@@ -121,6 +121,7 @@
     "testar:mensagem-grupo": "node scripts/testes/mensagem-de-grupo-nao-inventa-numero.mjs",
     "testar:grupo-sem-email": "node scripts/testes/grupo-sem-email.mjs",
     "testar:fluxo-vaga-wa": "node scripts/testes/fluxo-vaga-wa.mjs",
+    "testar:wa-fluxo": "node scripts/testes/wa-fluxo.mjs",
     "testar:encerrar-conversa-completa": "node scripts/testes/encerrar-conversa-completa.mjs",
     "testar:audio-curto": "node scripts/testes/audio-curto-nao-transcreve.mjs",
     "testar:rajada-texto-e-audio": "node scripts/testes/rajada-texto-e-audio.mjs",

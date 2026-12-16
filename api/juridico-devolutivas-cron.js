@@ -5,7 +5,8 @@
  * análise ainda), lê a conversa inteira do caso (inclusive o histórico importado do Gmail da Reimob) e
  * grava em caso_acompanhamento_analise:
  *   - situação, último movimento e o que se aguarda;
- *   - o que é pendência NOSSA (vai num resumo ao dono, para a decisão);
+ *   - o que é pendência NOSSA e, dentro dela, o que exige AÇÃO AGORA (`acao_agora`). Só a ação vai por e-mail ao dono
+ *     (15/12: "evitar comunicações desnecessárias"): andamento, espera e monitoramento ficam gravados, sem e-mail;
  *   - o intervalo do próximo acompanhamento: 14 dias quando o que se espera é lento (decisão judicial,
  *     carta de arrematação, registro) ou a resposta se repete sem novidade; senão 7. O
  *     casos-acompanhamento-cron respeita casos.acompanhamento_intervalo_dias;
@@ -38,8 +39,17 @@ async function ler(path) {
 }
 
 const SISTEMA = `Você acompanha, para uma empresa de assessoria em leilões de imóveis, a pasta de um cliente que já arrematou o imóvel. Recebe a conversa por e-mail entre a empresa e o escritório de advocacia, em ordem cronológica. Responda SOMENTE com um JSON válido:
-{"situacao":"2-3 frases: onde o processo está hoje","ultimo_movimento":"o último fato concreto, com data se houver","referencia_curta":"até 110 caracteres, para citar no próximo e-mail ao escritório (ex.: \\"o pedido de reconsideração para expedição da Carta de Arrematação, protocolado em 07/10\\")","aguardando":"juiz|cartorio|cliente|escritorio|nos|nada","pendencias_nossas":["o que a EMPRESA ou o CLIENTE precisa fazer, se houver"],"intervalo_dias":7|14,"motivo_intervalo":"uma frase","licoes":[{"tema":"curto","licao":"regra geral útil para OUTROS imóveis, só se o escritório afirmou com clareza"}]}
-Regras: nunca invente fatos, datas ou números; use só o que está nos e-mails. intervalo_dias=14 quando o que se espera depende de prazo longo de terceiros (decisão do juiz, expedição de carta, registro em cartório) ou quando as últimas respostas não trouxeram novidade; senão 7. Lições só quando forem regra geral (não fatos deste caso) e nunca com nome, CPF ou endereço de pessoa: elas entram nos relatórios de outros clientes. Sem travessões no texto.`;
+{"situacao":"2-3 frases: onde o processo está hoje","ultimo_movimento":"o último fato concreto, com data se houver","referencia_curta":"até 110 caracteres, para citar no próximo e-mail ao escritório (ex.: \\"o pedido de reconsideração para expedição da Carta de Arrematação, protocolado em 07/10\\")","aguardando":"juiz|cartorio|cliente|escritorio|nos|nada","pendencias_nossas":["o que a EMPRESA ou o CLIENTE precisa fazer, se houver"],"acao_agora":["só o que a EMPRESA ou o CLIENTE já pode e precisa fazer AGORA"],"intervalo_dias":7|14,"motivo_intervalo":"uma frase","licoes":[{"tema":"curto","licao":"regra geral útil para OUTROS imóveis, só se o escritório afirmou com clareza"}]}
+Regras: nunca invente fatos, datas ou números; use só o que está nos e-mails. intervalo_dias=14 quando o que se espera depende de prazo longo de terceiros (decisão do juiz, expedição de carta, registro em cartório) ou quando as últimas respostas não trouxeram novidade; senão 7. acao_agora: só ação concreta que dependa da empresa ou do cliente e que já possa ser feita hoje (pagar guia que já chegou, enviar documento pedido, responder pergunta ou tomar decisão que o escritório pediu), com o prazo se houver. NÃO entra: aguardar, acompanhar, monitorar, manter controle, tarefa do escritório, nem o que só poderá ser feito depois de outra etapa (ex.: quitar valor cuja guia ainda não saiu). Também não entra o que já consta em "AÇÕES JÁ AVISADAS", salvo se o escritório cobrou de novo ou surgiu prazo novo. Sem nada assim, devolva []. Lições só quando forem regra geral (não fatos deste caso) e nunca com nome, CPF ou endereço de pessoa: elas entram nos relatórios de outros clientes. Sem travessões no texto.`;
+
+// A IA às vezes classifica espera como ação ("acompanhar o despacho"): o código barra o que começa por verbo de espera ou é
+// tarefa do escritório. Campo ausente ou fora do formato = não sei → avisa com as pendências (melhor um e-mail a mais que um prazo perdido).
+const RE_ESPERA = /^(?:(?:a\s+)?(?:empresa|cliente|n[óo]s)\s*:\s*)?(?:aguard|acompanh|monitor|mant(?:er|enha)\s+(?:o\s+)?(?:controle|acompanhamento)|observar|ficar\s+atent)/i;
+const RE_DO_ESCRITORIO = /^(?:o\s+)?(?:escrit[óo]rio|advogad[oa]s?|jur[íi]dico)\s*:/i;
+export function acoesDeAgora(a = {}) {
+  const fonte = Array.isArray(a.acao_agora) ? a.acao_agora : (Array.isArray(a.pendencias_nossas) ? a.pendencias_nossas : []);
+  return fonte.map((x) => String(x || '').trim()).filter((x) => x && !RE_ESPERA.test(x) && !RE_DO_ESCRITORIO.test(x)).slice(0, 8);
+}
 
 // Nossos endereços (reencaminhamentos de importação, cópias internas) não são o escritório falando.
 const RE_NOSSO = /@(reimob\.com\.br|bidprobrasil\.com\.br)$/i;
@@ -72,7 +82,8 @@ async function analisarCaso(casoId, emailId, { seco }) {
   const lote = caso.imovel_id ? (await ler(`imoveis_leilao?id=eq.${caso.imovel_id}&select=estado,modalidade`))[0] : null;
   const uf = lote?.estado || (/\/([A-Z]{2})\b(?!.*\/[A-Z]{2}\b)/.exec(caso.imovel_endereco || '') || [])[1] || null;
   const modalidade = lote?.modalidade || caso.tipo_leilao || null;
-  const ia = await iaTexto({ system: SISTEMA, prompt: `Conversa do caso (${caso.imovel_endereco || 'imóvel arrematado'}):\n\n${conversaTexto(msgs, docsPorPath)}`, maxTokens: 1500, primario: 'claude', timeoutMs: 60000 });
+  const avisadas = (await ler(`caso_acompanhamento_analise?caso_id=eq.${casoId}&select=acao_agora&order=criado_em.desc&limit=5`)).flatMap((x) => x.acao_agora || []);
+  const ia = await iaTexto({ system: SISTEMA, prompt: `${avisadas.length ? `AÇÕES JÁ AVISADAS:\n${[...new Set(avisadas)].map((x) => `- ${x}`).join('\n')}\n\n` : ''}Conversa do caso (${caso.imovel_endereco || 'imóvel arrematado'}):\n\n${conversaTexto(msgs, docsPorPath)}`, maxTokens: 1500, primario: 'claude', timeoutMs: 60000 });
   // Falha da IA não é "nada a aprender": não grava, e a resposta volta na próxima rodada.
   if (!ia) return { caso: casoId, erro: 'IA indisponível' };
   const a = lerJSON(ia.texto);
@@ -84,6 +95,7 @@ async function analisarCaso(casoId, emailId, { seco }) {
     referencia_curta: a.referencia_curta ? String(a.referencia_curta).replace(/\s*[—–]\s*/g, ', ').slice(0, 140) : null,
     aguardando: AGUARDANDO.includes(a.aguardando) ? a.aguardando : null,
     pendencias_nossas: Array.isArray(a.pendencias_nossas) ? a.pendencias_nossas.filter(Boolean).slice(0, 8) : [],
+    acao_agora: acoesDeAgora(a),
     intervalo_dias: intervalo, motivo_intervalo: a.motivo_intervalo || null, provedor: ia.provedor,
   };
   const licoes = (Array.isArray(a.licoes) ? a.licoes : []).filter((l) => l?.licao).slice(0, 5);
@@ -112,7 +124,7 @@ async function analisarCaso(casoId, emailId, { seco }) {
 }
 
 async function avisarDono(resultados) {
-  const comPendencia = resultados.filter((r) => r.analise);
+  const comPendencia = resultados.filter((r) => r.analise?.acao_agora?.length);
   if (!comPendencia.length) return;
   const admin = (await ler('perfis?role=eq.admin&ativo=eq.true&select=id,nome&order=created_at.asc&limit=1'))[0];
   const remet = admin ? (await ler(`equipe_email?user_id=eq.${admin.id}&select=endereco`))[0] : null;
@@ -126,12 +138,12 @@ async function avisarDono(resultados) {
     blocos.push(`<h3 style="margin:18px 0 4px">${esc(cli?.nome || 'Cliente')} · ${esc(c?.imovel_endereco || '')}</h3>`
       + `<p style="margin:4px 0">${esc(a.situacao || '')}</p>`
       + (a.ultimo_movimento ? `<p style="margin:4px 0;color:#475569">Último movimento: ${esc(a.ultimo_movimento)}</p>` : '')
-      + (a.pendencias_nossas.length ? `<p style="margin:4px 0"><b>Pendências nossas:</b></p><ul>${a.pendencias_nossas.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : '')
+      + (a.acao_agora.length ? `<p style="margin:4px 0"><b>O que fazer agora:</b></p><ul>${a.acao_agora.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : '')
       + `<p style="margin:4px 0;color:#475569">Próximo acompanhamento: ${a.intervalo_dias === 14 ? 'quinzenal' : 'semanal'} (${esc(a.motivo_intervalo || '')})</p>`);
   }
   const env = await enviarEmail({
     from: `BidPro Brasil <${remet?.endereco || 'contato@bidprobrasil.com.br'}>`, to: para,
-    subject: `Devolutivas do jurídico: ${comPendencia.length} caso(s) com novidade`,
+    subject: `Jurídico: ${comPendencia.length === 1 ? '1 caso precisa' : `${comPendencia.length} casos precisam`} de uma ação sua`,
     html: `<div style="font-family:Arial,sans-serif;max-width:640px;color:#1e293b;line-height:1.55">${blocos.join('')}<p style="margin-top:18px"><a href="${BASE}/atendimento">Abrir a caixa de e-mail</a></p></div>`,
     meta: { tipo: 'devolutivas_juridico' },
   }).catch((e) => ({ ok: false, error: e?.message }));

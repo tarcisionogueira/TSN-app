@@ -7,6 +7,7 @@
  * rodarem juntos. Configuração em app_config `wa_sala_palestra`: { sala, titulo, de, inicio, fim, marca }.
  */
 import { nomeDeTratamento } from './_wa-nome.js';
+import { ehAutomatica, falaPedeResposta } from './_wa-fluxo.js';
 
 const MIN = 60e3;
 const JANELA_MS = 24 * 3600e3;
@@ -32,8 +33,10 @@ export function textoSala(conv, s, agoraMs = Date.now()) {
   return `${ini(`${p} está nos últimos minutos, até as ${hora(s.fimMs)}.`)}\n\nSe conseguir, entre agora para ver o encerramento:\n${s.sala}`;
 }
 
-export function textoSalaParaIa(s, agoraMs = Date.now()) {
+export function textoSalaParaIa(s, agoraMs = Date.now(), jaTemLink = true) {
   if (!s) return '';
+  // 15/12: quem contou algo ou perguntou não recebe o link por cima; a IA responde e decide se o link cabe.
+  if (!jaTemLink) return `\n\n## PALESTRA HOJE, ${agoraMs < s.inicioMs ? `COMEÇA ÀS ${hora(s.inicioMs)}` : 'ACONTECENDO AGORA'}: vai até as ${hora(s.fimMs)}. Esta pessoa ainda NÃO recebeu o link da sala. Responda PRIMEIRO ao que ela disse. Se couber, convide em uma frase e inclua a linha [[SALA]]: o sistema cola o link. NÃO inclua [[SALA]] se ela recusou, está irritada ou contou algo delicado (doença, acidente, luto, problema sério). Não escreva link nenhum, não peça e-mail e não ofereça produto.`;
   return `\n\n## PALESTRA HOJE, ${agoraMs < s.inicioMs ? `COMEÇA ÀS ${hora(s.inicioMs)}` : 'ACONTECENDO AGORA'} (vale acima do resto): vai até as ${hora(s.fimMs)}. O sistema JÁ mandou o link da sala nesta conversa: NÃO escreva link nenhum, não peça e-mail nem inscrição, não convide para o grupo e não ofereça produto. Responda curto ao que a pessoa perguntou e convide a entrar pelo link que está acima.`;
 }
 
@@ -45,9 +48,6 @@ export async function lerSala(sb) {
 
 /** A pessoa disse que já está lá, agradeceu ou recusou: mandar o link de novo seria não ter lido. */
 export const RE_SEM_LINK = /\bj[áa]\s+(?:entrei|estou|t[ôo]|vi|assist)|assistindo|\bobrigad|\bagora\s+n[ãa]o\b|^\s*n[ãa]o\s*[.!]*\s*$|\bn[ãa]o\s+(?:posso|vou|consigo\s+hoje|quero|tenho\s+interesse)/i;
-
-/** Resposta automática de empresa ("agradecemos sua mensagem, retornaremos"): não é a pessoa falando. */
-export const RE_AUTOMATICA = /agradece(?:mos)?\s+(?:o\s+|a\s+)?(?:seu|sua)\s+(?:contato|mensagem)|n[ãa]o\s+estamos\s+dispon|(?:responder|retornar)emos|mensagem\s+autom[áa]tica|hor[áa]rio\s+de\s+(?:atendimento|funcionamento)/i;
 
 /** Manda a quem está na janela e ainda não recebeu. Devolve { enviados: [telefones], falhas }. */
 export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => false, agoraMs = Date.now(), limite = 60 }) {
@@ -72,7 +72,7 @@ export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => 
   const marcar = (tel, valor, filtro = '') => sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}${filtro}&select=telefone`, { palestra_lembrete_wa: valor, palestra_lembrete_wa_em: new Date(agoraMs).toISOString() }, 'return=representation');
   for (const c of convs) {
     const fala = ultimaFala.get(c.telefone) || '';
-    if (pular(c.telefone) || RE_SEM_LINK.test(fala) || RE_AUTOMATICA.test(fala)) continue;
+    if (pular(c.telefone) || RE_SEM_LINK.test(fala) || ehAutomatica(fala) || falaPedeResposta(fala)) continue;
     if (ultimoLink.has(c.telefone) && !(Date.parse(c.ultima_msg_deles_em) > ultimoLink.get(c.telefone))) continue;
     const meu = await marcar(c.telefone, s.marca, `&${livre}`);
     if (!meu?.length) continue;

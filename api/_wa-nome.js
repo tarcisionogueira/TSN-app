@@ -4,7 +4,7 @@ const NAO_E_NOME = new Set(('deus jeova fe amor vida paz gratidao familia mae pa
   + 'corretor corretora corretores imobiliaria imobiliario imoveis imovel leilao leiloes investidor investidora investimentos '
   + 'advogado advogada advocacia dr dra doutor doutora engenheiro engenheira arquiteto arquiteta contador contadora professor professora pastor pastora '
   + 'loja lojas casa vendas venda empresa grupo oficial cliente contato atendimento suporte comercial eventos studio estudio salao bar restaurante '
-  + 'auto oficina construtora construcoes servicos tecnico tecnica motorista delivery store shop whatsapp usuario user admin teste').split(' '));
+  + 'auto oficina construtora construcoes servicos tecnico tecnica motorista delivery store shop whatsapp usuario user admin teste equipe time familia massoterapeuta terapeuta psicologo psicologa dentista fisioterapeuta nutricionista personal enfermeiro enfermeira medico medica espaco clinica instituto escritorio').split(' '));
 const semAcento = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 /** Primeiro nome para usar na mensagem, ou '' quando o perfil não traz um nome de pessoa. */
