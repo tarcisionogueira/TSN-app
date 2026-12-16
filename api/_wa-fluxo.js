@@ -86,7 +86,10 @@ const RE_ALVO = /link|busca|im[óo]ve|casa|apartamento|terreno|op[çc]/i;
  * A resposta ficou devendo? 'promessa' = disse que manda e não mandou; 'aceite' = oferecemos imóveis/link, ela disse sim e nada
  * foi junto. `entrega` = a resposta já leva algo (link, imóveis, grupo, inscrição, equipe).
  */
+/** Link da Busca escrito pela IA: ela inventa a rota e o filtro (ensaio de 15/12: "#/busca?uf=…", que não abre). Quem monta é o código. */
+export const RE_BUSCA_INVENTADA = /https?:\/\/\S*#\/busc\S*/gi;
 export function ficouDevendo({ resposta = '', mensagens = [], entrega = false } = {}) {
+  if (!entrega && /#\/busc/i.test(resposta)) return 'busca';
   if (entrega || /https?:\/\//i.test(resposta)) return null;
   if (resposta.split(/(?<=[.!?\n])/).some((f) => !f.trim().endsWith('?') && RE_PROMESSA.test(f) && RE_ALVO.test(f) && !/\bse\s+(?:voc[êe]|quiser|preferir)/i.test(f))) return 'promessa';
   const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
@@ -110,8 +113,8 @@ export function textoTom(mensagens = [], agora = Date.now()) {
   const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(agora));
   const nossas = mensagens.filter((m) => m.autor_tipo === 'ia').map((m) => String(m.conteudo || ''));
   const ult = nossas.slice(-2);
-  return `\n\n## AGORA: ${hora} (horário de Brasília). Evento com hora já passada ACABOU: não convide para ele.`
-    + (ult.some((t) => RE_ELOGIO.test(t)) ? '\nVocê já abriu mensagem recente com elogio ("que ótimo", "excelente", "que legal"): nesta, comece direto pelo assunto.' : '')
+  return `\n\n## AGORA: ${hora} (horário de Brasília). Evento com hora já passada ACABOU: não convide para ele nem diga que ainda vai acontecer.\nNão abra a mensagem com elogio genérico ("que ótimo", "que legal", "excelente"): comece pelo assunto.`
+    + (ult.some((t) => RE_ELOGIO.test(t)) ? '\nVocê já fez isso em mensagem recente: nesta, comece direto pelo assunto.' : '')
     + (ult.length === 2 && ult.every((t) => /\?\s*$/.test(t.trim())) ? '\nSuas duas últimas mensagens terminaram em pergunta: se ela perguntou ou contou algo, entregue uma resposta útil primeiro e só pergunte se for indispensável.' : '');
 }
 

@@ -39,6 +39,16 @@ Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta 
 **5. Testes rápidos do dono no celular**
 - #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
 
+## 15/12 (noite, último) — WHATSAPP: DIAGNÓSTICO DE 132 CONVERSAS APLICADO, E MENOS E-MAIL DO JURÍDICO
+
+- **Causa principal:** `responderSuporte` descartava as mensagens da equipe e os modelos de campanha. A IA respondia "Já entrei" com "bem-vindo ao BidPro" e retomava conversa do dono sem saber o que ele disse. No WhatsApp agora entram marcadas `[mensagem da equipe]` (a marca nunca sai para a pessoa).
+- **`api/_wa-fluxo.js` (puro, `npm run testar:wa-fluxo`)** decide sem IA: resposta automática de empresa é ignorada (e não recebe despedida nem link); botões "Já entrei"/"Agora não" têm texto próprio conforme a hora; quem chega só com o texto do anúncio recebe vaga + grupo + pergunta com botões Morar/Alugar/Revender (só com palestra por acontecer); promessa ou link da Busca inventado é refeito com a entrega.
+- **Link da sala** não passa por cima de quem contou algo ou perguntou: a IA responde e decide com `[[SALA]]`.
+- **E-mail** é pedido uma vez só, depois de 3 falas. Carga horária e tempo de acesso do curso não estão no cadastro: a IA diz que não tem a informação, em vez de inventar.
+- **Aprendizado:** fora as contas internas (`app_config.wa_aprendizado_ignorar`, `contas_teste`, equipe, coprodutores) e os robôs; funil medido sobre a semana toda (`?seco=1` mostra sem gastar IA). A rodada de 12/12 não deve ser aprovada. Venda se lê em `compras_produtos`/`mp_pagamentos`: a tabela `compras` está vazia.
+- **Jurídico (dono: "evitar comunicações desnecessárias"):** `juridico-devolutivas-cron` só manda e-mail quando há ação a fazer agora (`caso_acompanhamento_analise.acao_agora`), e não repete a já avisada. Andamento continua gravado e a resposta do escritório continua na caixa.
+- **Para conferir mudança de regra:** Actions → "Chamar rota de cron à mão" → `/api/whatsapp-responder?acao=ensaio` (conversas inventadas, não envia). O log é público: nunca rodar por ali rota que devolve dado de cliente.
+
 ## 15/12 (noite, fim) — DOCUMENTOS DAS 6 OPERAÇÕES, VENDA EM DUPLICIDADE E O FRED
 
 - **Documentos:** as 6 arrematações do acervo foram cruzadas com os e-mails ao jurídico e com o Drive do dono. Duas das

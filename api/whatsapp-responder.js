@@ -41,7 +41,7 @@ import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-nome.js';
-import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, textoHoraDeMostrar, textoTom } from './_wa-fluxo.js';
+import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
 import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, horaDeOferecerLigacao, graphLigacao, TEXTO_PEDIDO_QUENTE } from './_wa-ligacao.js';
@@ -488,6 +488,7 @@ export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semE
   // receberem a despedida sem nunca ver o grupo. Agora: 3 falas dela (ou dossiê completo, ou véspera com 2 falas).
   const convite = `Ao convidar, diga em UMA frase que é pelo grupo que saem os avisos${passou ? ', a gravação' : ' e o link da sala'} e que quem acompanha o grupo vai receber uma condição especial para começar nos leilões pelo Pronto para Arrematar em 7 Dias (não diga o preço da condição antes da palestra).`;
   if (querVaga && !passou) return { pronto: true, texto: `ela PEDIU A VAGA: CONVIDE AGORA, nesta resposta (marque [[GRUPO]]). Diga que a vaga dela está guardada por este WhatsApp e que o link da sala chega pelo grupo. ${convite} Uma mensagem curta, com UMA pergunta só.` };
+  if (querVaga && passou) return { pronto: true, texto: `ela pediu a vaga numa palestra que JÁ ACONTECEU. Diga isso com clareza em meia frase; NÃO diga que a vaga está guardada nem fale em link da sala. Convide para o grupo (marque [[GRUPO]]): é por lá que saem a condição especial e os próximos avisos. Depois faça UMA pergunta só.` };
   const seguir = falta.length ? ` Depois do convite, siga montando o dossiê, uma pergunta por mensagem: ${falta.join('; ')}.` : '';
   if (!falta.length || falasPessoa >= 3 || (vespera && falasPessoa >= 2)) return { pronto: true, texto: `CONVIDE AGORA para o grupo, nesta resposta (marque [[GRUPO]]). ${convite}${seguir}${depois}` };
   return { pronto: false, texto: `Ainda não convide: faça antes mais uma pergunta, como conversa, para conhecer a pessoa: ${falta.join('; ')}. Na próxima resposta você convida. Exceção: se ela pedir o grupo ou a vaga, convide na hora (marque [[GRUPO]]). ${convite}${depois}` };
@@ -578,21 +579,21 @@ async function cobrarEntrega(out, { mensagens, memoria, catalogo }) {
   const falta = out?.resposta ? ficouDevendo({ resposta: out.resposta, mensagens, entrega: temEntrega(out) }) : null;
   if (!falta) return out;
   const nova = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
-    instrucaoInterna: `${falta === 'aceite' ? 'a pessoa ACEITOU o que você ofereceu (imóveis ou link) e sua resposta não entregou' : 'sua resposta promete mandar algo depois, e você não consegue escrever depois'}. Se são imóveis ou busca e você sabe ao menos o ESTADO, responda APENAS com a linha [[ACERVO: …]] com o que ela contou. Se é um link do CATÁLOGO, escreva o link agora. Se falta a cidade, pergunte só a cidade. Não prometa nada para depois.` });
+    instrucaoInterna: `${falta === 'busca' ? 'você escreveu um link da Busca por conta própria, e ele não abre: o sistema é quem monta' : falta === 'aceite' ? 'a pessoa ACEITOU o que você ofereceu (imóveis ou link) e sua resposta não entregou' : 'sua resposta promete mandar algo depois, e você não consegue escrever depois'}. Se são imóveis ou busca e você sabe ao menos o ESTADO, responda APENAS com a linha [[ACERVO: …]] com o que ela contou. Se é um link do CATÁLOGO, escreva o link agora. Se falta a cidade, pergunte só a cidade. Não prometa nada para depois.` });
   // A segunda só vale se resolveu: entregou, ou ao menos parou de prometer.
   if (!nova || !(temEntrega(nova) || (nova.resposta && !ficouDevendo({ resposta: nova.resposta, mensagens: [], entrega: false })))) {
     console.warn('[wa-resp] resposta ficou devendo a entrega e a refeita não resolveu:', falta);
-    return out;
+    return falta === 'busca' ? { ...out, resposta: out.resposta.replace(RE_BUSCA_INVENTADA, `${SITE}/#/buscar?${UTM}&utm_content=acervo`) } : out;
   }
   return { ...nova, dossie: nova.dossie || out.dossie, perfilLead: nova.perfilLead || out.perfilLead };
 }
 
 /** Link do grupo junto da frase do convite, com a pergunta por último (no fim da mensagem ele soterrava a pergunta). */
-export function colarGrupo(texto, link) {
+export function colarGrupo(texto, link, passou = false) {
   const ps = String(texto || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   const i = ps.findIndex((p) => /grupo/i.test(p));
   if (i >= 0) { ps.splice(i + 1, 0, link); return ps.join('\n\n'); }
-  const convite = `O link da sala chega pelo grupo de quem vai participar:\n${link}`;
+  const convite = passou ? `Os avisos e a condição especial saem pelo grupo:\n${link}` : `O link da sala chega pelo grupo de quem vai participar:\n${link}`;
   if (ps.length > 1 && ps.at(-1).includes('?')) ps.splice(-1, 0, convite); else ps.push(convite);
   return ps.join('\n\n');
 }
@@ -990,7 +991,7 @@ async function atender(tel, pendentes) {
     let primeiro = true;
     out.resposta = out.resposta.split(LUGAR_GRUPO).reduce((a, b) => { const l = convidaGrupo && primeiro ? grupo.link : ''; primeiro = false; return a + l + b; })
       .replace(/\n{3,}/g, '\n\n').trim();
-  } else if (convidaGrupo) out.resposta = colarGrupo(out.resposta, grupo.link);
+  } else if (convidaGrupo) out.resposta = colarGrupo(out.resposta, grupo.link, Date.parse(grupo.data) <= Date.now());
   // LINK DA SALA junto da resposta (15/12): a IA respondeu ao que a pessoa disse e o convite coube ([[SALA]]).
   const mandaSala = !!(sala && !temLinkSala && out.sala && !out.escalar);
   if (mandaSala) out.resposta = `${out.resposta}\n\nPara entrar na palestra agora:\n${sala.sala}`;
@@ -1432,7 +1433,7 @@ async function ensaiar() {
       const ctx = await montarContexto('5500000000000', conv, [], c.hist);
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, catalogo };
       const out = await cobrarEntrega(await cobrarBusca(await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY }), base), base);
-      return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, escala: !!out?.escalar, oferta: out?.oferta || null }];
+      return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, escala: !!out?.escalar, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));
   return { ensaio: true, ...Object.fromEntries(pares) };

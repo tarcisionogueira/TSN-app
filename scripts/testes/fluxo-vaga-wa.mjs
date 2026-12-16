@@ -20,7 +20,8 @@ const grupo = { titulo: 'P', link: 'https://chat.whatsapp.com/G', data: new Date
 assert.ok(pediuVaga([{ autor: 'pessoa', texto: 'Oi! Quero garantir minha vaga na palestra' }]));
 assert.ok(!pediuVaga([{ autor: 'ia', texto: 'sua vaga' }, { autor: 'pessoa', texto: 'oi' }]), 'fala da IA não conta');
 assert.equal(momentoDoGrupo({ conv: {}, falasPessoa: 1, grupo, querVaga: true }).pronto, true, 'pediu a vaga: convida na primeira');
-assert.equal(momentoDoGrupo({ conv: {}, falasPessoa: 1, grupo: { ...grupo, data: '2020-01-01T00:00:00Z' }, querVaga: true }).pronto, false, 'evento passou: sem vaga a guardar');
+assert.match(momentoDoGrupo({ conv: {}, falasPessoa: 1, grupo: { ...grupo, data: '2020-01-01T00:00:00Z' }, querVaga: true }).texto, /JÁ ACONTECEU[\s\S]*NÃO diga que a vaga/, 'evento passou: sem vaga a guardar');
+assert.ok(!/link da sala/.test(colarGrupo('Oi.', 'L', true)));
 
 const lanc = { titulo: 'Palestra online e gratuita: Como ficar pronto', curto: 'terça, 15/12, às 20h', data: grupo.data };
 const t = textoInscricaoPalestra({ lanc, inscrito: false, nome: 'Ana', querVaga: true });

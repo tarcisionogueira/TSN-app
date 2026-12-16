@@ -36,9 +36,10 @@ assert.equal(ficouDevendo({ resposta: 'Você pensa em morar?', mensagens: [I('Qu
 assert.equal(ficouDevendo({ resposta: 'Você pensa em morar?', mensagens: [I('Quer que eu te mande o link da busca?'), P('Sim')], entrega: true }), null);
 assert.equal(ficouDevendo({ resposta: 'Até que valor?', mensagens: [I('Já participou de leilão?'), P('Sim')] }), null);
 
+assert.equal(ficouDevendo({ resposta: 'Aqui: https://www.bidprobrasil.com.br/#/busca?uf=SP' }), 'busca');
 assert.match(textoHoraDeMostrar({ cidades_interesse: [{ cidade: 'Santos', uf: 'SP' }], faixa_capital: '150_400k' }, []), /\[\[ACERVO/); assert.equal(textoHoraDeMostrar({ cidades_interesse: [{ cidade: 'Santos' }] }, []), '');
 assert.equal(textoHoraDeMostrar({ cidades_interesse: [{ cidade: 'Santos' }], faixa_capital: 'x' }, [I('veja https://b/#/imovel/1')]), '');
-assert.match(textoTom([I('Que ótimo! Qual cidade?'), P('Santos'), I('E o valor?')], Date.parse('2026-12-16T00:27:00Z')), /21:27[\s\S]*comece direto[\s\S]*terminaram em pergunta/);
+assert.match(textoTom([I('Que ótimo! Qual cidade?'), P('Santos'), I('E o valor?')], Date.parse('2026-12-16T00:27:00Z')), /21:27[\s\S]*comece direto pelo assunto[\s\S]*terminaram em pergunta/);
 
 const m = (autor, texto, tipo) => ({ autor, texto, tipo });
 const e1 = etapasDaConversa({ msgs: [m('pessoa', 'quero a vaga'), m('ia', 'Oi')], conv: {} }); assert.equal(e1.respondeu, false);
