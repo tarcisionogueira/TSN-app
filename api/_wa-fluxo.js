@@ -82,13 +82,35 @@ export function textoChegada({ nome, lanc, grupo }, agora = Date.now()) {
 const RE_PROMESSA = /\b(?:(?:j[áa]\s+)?te\s+(?:mando|envio|passo)|vou\s+(?:te\s+)?(?:mandar|enviar|passar|separar|buscar|procurar)|(?:mando|envio)\s+(?:j[áa]|agora|em\s+seguida)|j[áa]\s+(?:te\s+)?(?:mando|envio))\b/i;
 const RE_OFERECEU = /\b(?:quer|posso|gostaria|prefere)\b[^?]*\b(?:mand|envi|mostr|separ|busc|link|ver\b|veja)[^?]*\?/i;
 const RE_ALVO = /link|busca|im[óo]ve|casa|apartamento|terreno|op[çc]/i;
+const RE_PRODUTO = /\b(?:curso|treinamento|aulas?|acesso|suporte|certificado|m[óo]dulos?)\b/i;
+const RE_DADO = /\b(?:\d+|um|uma|dois|duas|tr[êe]s|seis|doze)\s+(?:anos?|m[êe]s(?:es)?|semanas?|horas?)\b|vital[íi]ci|para sempre|certificado de conclus/gi;
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
+const RE_NAO_SEI = /n[ãa]o (?:tenho|est[áa]|consta|sei|temos|consigo)/i;
 /**
- * A resposta ficou devendo? 'promessa' = disse que manda e não mandou; 'aceite' = oferecemos imóveis/link, ela disse sim e nada
+ * Frases com dado de produto (tempo de acesso, carga horária, suporte) que não está no catálogo nem no contexto. Ensaio de 15/12:
+ * a IA afirmou "acesso liberado por um ano" e "suporte com a nossa equipe"; nenhum dos dois existe no cadastro.
+ * Só olha quando a pessoa perguntou sobre isso: fora daí, "três meses" costuma ser outro assunto.
+ */
+export function dadoInventado({ resposta = '', mensagens = [], base = '' } = {}) {
+  const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
+  const dela = mensagens.slice(i + 1).map((m) => String(m.conteudo || '')).join(' ');
+  if (!/\b(?:acesso|horas|carga hor[áa]ria|suporte|certificado|quanto tempo)\b/i.test(dela) || !RE_PRODUTO.test(dela)) return [];
+  const fonte = semAcento(base);
+  return resposta.split(/(?<=[.!?\n])/).filter((f) => {
+    if (!RE_PRODUTO.test(f) || RE_NAO_SEI.test(f) || f.trim().endsWith('?')) return false;
+    if ((f.match(RE_DADO) || []).some((d) => !fonte.includes(semAcento(d)))) return true;
+    return /\bsuporte\b/i.test(f) && /\bsuporte\b/i.test(dela) && !fonte.includes('suporte');
+  });
+}
+
+/**
+ * A resposta ficou devendo? 'vazia' = não sobrou texto nem ação; 'promessa' = disse que manda e não mandou; 'aceite' = oferecemos imóveis/link, ela disse sim e nada
  * foi junto. `entrega` = a resposta já leva algo (link, imóveis, grupo, inscrição, equipe).
  */
 /** Link da Busca escrito pela IA: ela inventa a rota e o filtro (ensaio de 15/12: "#/busca?uf=…", que não abre). Quem monta é o código. */
 export const RE_BUSCA_INVENTADA = /https?:\/\/\S*#\/busc\S*/gi;
 export function ficouDevendo({ resposta = '', mensagens = [], entrega = false } = {}) {
+  if (!entrega && !resposta.trim()) return 'vazia';
   if (!entrega && /#\/busc/i.test(resposta)) return 'busca';
   if (entrega || /https?:\/\//i.test(resposta)) return null;
   if (resposta.split(/(?<=[.!?\n])/).some((f) => !f.trim().endsWith('?') && RE_PROMESSA.test(f) && RE_ALVO.test(f) && !/\bse\s+(?:voc[êe]|quiser|preferir)/i.test(f))) return 'promessa';

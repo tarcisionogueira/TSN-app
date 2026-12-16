@@ -1,8 +1,9 @@
 // 15/12 (dono: "pode implementar" o diagnóstico do WhatsApp): robô de empresa, botões da campanha, chegada, promessa e funil. Sem rede.
 import assert from 'node:assert/strict';
-import { ehAutomatica, respostaDoBotao, botoesDoModelo, falaPedeResposta, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, textoHoraDeMostrar, textoTom, etapasDaConversa, somarFunil, ehEnvioAutomatico } from '../../api/_wa-fluxo.js';
+import { ehAutomatica, respostaDoBotao, botoesDoModelo, falaPedeResposta, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, dadoInventado, textoHoraDeMostrar, textoTom, etapasDaConversa, somarFunil, ehEnvioAutomatico } from '../../api/_wa-fluxo.js';
 import { quemEInterno } from '../../api/whatsapp-sdr-aprendizado-cron.js';
 import { acoesDeAgora } from '../../api/juridico-devolutivas-cron.js';
+import { lerPedidoAcervo } from '../../api/_wa-acervo.js';
 import { textoSalaParaIa } from '../../api/_palestra-sala-wa.js';
 
 for (const t of ['‎Loja X agradece seu contato. Como podemos ajudar?', 'Olá!!! Como podemos ajudar ?', 'Agradecemos sua mensagem. Não estamos disponíveis no momento, mas responderemos assim que possível.',
@@ -36,6 +37,12 @@ assert.equal(ficouDevendo({ resposta: 'Você pensa em morar?', mensagens: [I('Qu
 assert.equal(ficouDevendo({ resposta: 'Você pensa em morar?', mensagens: [I('Quer que eu te mande o link da busca?'), P('Sim')], entrega: true }), null);
 assert.equal(ficouDevendo({ resposta: 'Até que valor?', mensagens: [I('Já participou de leilão?'), P('Sim')] }), null);
 
+assert.equal(ficouDevendo({ resposta: '' }), 'vazia'); assert.equal(ficouDevendo({ resposta: '', entrega: true }), null, 'só marcador com ação não é vazia');
+const perg = [P('O acesso ao curso é por quanto tempo? Tem suporte?')]; const inv = (resposta, mensagens = perg) => dadoInventado({ resposta, mensagens, base: 'CURSO: R$ 997 (inclui 90 dias do Investidor Pro).' }).length;
+assert.equal(inv('O acesso fica liberado por um ano inteiro.'), 1); assert.equal(inv('O suporte é feito com a nossa equipe.'), 1); assert.equal(inv('O acesso é vitalício.'), 1);
+assert.equal(inv('O curso inclui 90 dias do Investidor Pro.'), 0); assert.equal(inv('Sobre o suporte, não tenho essa informação confirmada.'), 0);
+assert.equal(inv('A posse leva uns seis meses e o acesso ao imóvel depende do juiz.', [P('Quanto custa?')]), 0, 'não perguntou disso');
+assert.equal(lerPedidoAcervo('[[ACERVO: cidade=Santos/SP; tipos=casa]]').uf, 'SP'); assert.equal(lerPedidoAcervo('[[ACERVO: cidade=Santos]]'), null);
 assert.equal(ficouDevendo({ resposta: 'Aqui: https://www.bidprobrasil.com.br/#/busca?uf=SP' }), 'busca');
 assert.match(textoHoraDeMostrar({ cidades_interesse: [{ cidade: 'Santos', uf: 'SP' }], faixa_capital: '150_400k' }, []), /\[\[ACERVO/); assert.equal(textoHoraDeMostrar({ cidades_interesse: [{ cidade: 'Santos' }] }, []), '');
 assert.equal(textoHoraDeMostrar({ cidades_interesse: [{ cidade: 'Santos' }], faixa_capital: 'x' }, [I('veja https://b/#/imovel/1')]), '');

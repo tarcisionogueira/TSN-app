@@ -31,7 +31,8 @@ export function lerPedidoAcervo(texto) {
     const i = par.indexOf('=');
     if (i > 0) kv[par.slice(0, i).trim().toLowerCase()] = par.slice(i + 1).trim();
   }
-  const uf = String(kv.uf || '').toUpperCase();
+  // A sigla às vezes vem grudada na cidade ("Santos/SP") e a uf, vazia: sem isto o pedido era descartado e a resposta saía vazia.
+  const uf = [kv.uf, ...String(kv.cidade || '').split(/[,|/()-]/)].map((x) => String(x || '').trim().toUpperCase()).find((x) => UFS.has(x)) || '';
   if (!UFS.has(uf)) return null;
   const p = { uf };
   // 15/12: "cidade=Salvador,Feira de Santana" virava uma cidade só, colada, e a busca não achava nada. Vale a primeira; as outras

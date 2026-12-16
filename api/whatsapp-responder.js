@@ -41,7 +41,7 @@ import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-nome.js';
-import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom } from './_wa-fluxo.js';
+import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
 import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, horaDeOferecerLigacao, graphLigacao, TEXTO_PEDIDO_QUENTE } from './_wa-ligacao.js';
@@ -576,10 +576,21 @@ async function cobrarBusca(out, { mensagens, memoria, catalogo }) {
 const temEntrega = (out) => !!(out?.acervo || out?.grupo || out?.sala || out?.conta || out?.escalar || out?.encerrar);
 /** Prometeu e não mandou, ou ela aceitou o que oferecemos e nada foi junto: refaz UMA vez, já com a entrega (15/12). */
 async function cobrarEntrega(out, { mensagens, memoria, catalogo }) {
-  const falta = out?.resposta ? ficouDevendo({ resposta: out.resposta, mensagens, entrega: temEntrega(out) }) : null;
+  if (!out || out.falhaIa) return out;
+  // Dado de produto fora do catálogo: refaz uma vez; se insistir, a frase inventada sai e entra a resposta franca.
+  const inventou = (r) => dadoInventado({ resposta: r || '', mensagens, base: catalogo });
+  if (inventou(out.resposta).length) {
+    const outra = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
+      instrucaoInterna: 'sua resposta afirmou tempo de acesso, carga horária, suporte ou certificado que NÃO está no CATÁLOGO. Reescreva: responda só o que está no catálogo e, do resto que ela perguntou, diga com franqueza que não tem a informação confirmada. Mande o link da página do produto.' });
+    if (outra?.resposta && !inventou(outra.resposta).length) return { ...outra, dossie: outra.dossie || out.dossie, perfilLead: outra.perfilLead || out.perfilLead };
+    const limpa = inventou(out.resposta).reduce((t, f) => t.replace(f, ''), out.resposta).trim();
+    console.warn('[wa-resp] dado de produto fora do catálogo retirado da resposta');
+    return { ...out, resposta: `Sobre tempo de acesso, carga horária e suporte, não tenho essa informação confirmada aqui.\n\n${limpa}`.trim() };
+  }
+  const falta = ficouDevendo({ resposta: out.resposta || '', mensagens, entrega: temEntrega(out) });
   if (!falta) return out;
   const nova = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
-    instrucaoInterna: `${falta === 'busca' ? 'você escreveu um link da Busca por conta própria, e ele não abre: o sistema é quem monta' : falta === 'aceite' ? 'a pessoa ACEITOU o que você ofereceu (imóveis ou link) e sua resposta não entregou' : 'sua resposta promete mandar algo depois, e você não consegue escrever depois'}. Se são imóveis ou busca e você sabe ao menos o ESTADO, responda APENAS com a linha [[ACERVO: …]] com o que ela contou. Se é um link do CATÁLOGO, escreva o link agora. Se falta a cidade, pergunte só a cidade. Não prometa nada para depois.` });
+    instrucaoInterna: `${falta === 'vazia' ? 'sua resposta saiu vazia: nenhuma palavra chegaria à pessoa (se você tentou o ACERVO, faltou a sigla do estado em uf=)' : falta === 'busca' ? 'você escreveu um link da Busca por conta própria, e ele não abre: o sistema é quem monta' : falta === 'aceite' ? 'a pessoa ACEITOU o que você ofereceu (imóveis ou link) e sua resposta não entregou' : 'sua resposta promete mandar algo depois, e você não consegue escrever depois'}. Se são imóveis ou busca e você sabe ao menos o ESTADO, responda APENAS com a linha [[ACERVO: …]] com o que ela contou. Se é um link do CATÁLOGO, escreva o link agora. Se falta a cidade, pergunte só a cidade. Não prometa nada para depois.` });
   // A segunda só vale se resolveu: entregou, ou ao menos parou de prometer.
   if (!nova || !(temEntrega(nova) || (nova.resposta && !ficouDevendo({ resposta: nova.resposta, mensagens: [], entrega: false })))) {
     console.warn('[wa-resp] resposta ficou devendo a entrega e a refeita não resolveu:', falta);
