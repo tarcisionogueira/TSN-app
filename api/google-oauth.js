@@ -60,6 +60,8 @@ export default async function handler(req, res) {
           conectado: !!c, email: c?.email || null, conectado_em: c?.conectado_em || null,
           origem: token?.origem || null, meet: temEscopoMeet(token), erro: erroToken || c?.ultimo_erro || null,
           redirect_uri: REDIRECT_URI,
+          // O ID do cliente não é segredo (vai na URL do Google): o início dele diz QUAL cliente a Vercel usa.
+          client_id_inicio: CLIENT_ID.split('.')[0].slice(0, 17),
         });
       }
 
