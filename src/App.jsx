@@ -88,6 +88,7 @@ const ProdutoLanding = lazy(() => import('./pages/ProdutoLanding'));
 const ProdutoPublico = lazy(() => import('./pages/ProdutoPublico'));
 const EducacaoPublico = lazy(() => import('./pages/EducacaoPublico'));
 const LiveInscricao = lazy(() => import('./pages/LiveInscricao'));
+const AgendarAvaliacao = lazy(() => import('./pages/AgendarAvaliacao'));
 const CancelarAlertas = lazy(() => import('./pages/CancelarAlertas'));
 // Tela que abre NO CELULAR pelo QR code do desktop (envio de foto). Pública de propósito: o
 // telefone não tem sessão — quem autoriza é o código de uso único do QR, validado no servidor.
@@ -580,6 +581,8 @@ export default function App() {
           <Route path="/t/:token" element={<TestemunhaLink />} />
           {/* Cliente envia os próprios documentos (15/12): sem login, o código do link só entrega arquivo. */}
           <Route path="/enviar-documentos" element={<EnviarDocumentos />} />
+          {/* Avaliação individual da Assessoria (16/12): pública, sem login, fora do MainLayout. */}
+          <Route path="/agendar" element={<AgendarAvaliacao />} />
           {/* Validação PÚBLICA de documento assinado pelo código do rodapé/QR (12/11). Sem login. */}
           <Route path="/validar" element={<ValidarDocumento />} />
           <Route path="/validar/:codigo" element={<ValidarDocumento />} />

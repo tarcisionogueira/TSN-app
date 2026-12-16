@@ -1,0 +1,107 @@
+/**
+ * /api/agenda-avaliacao — avaliação individual de Assessoria (16/12, dono: "agenda com 4 horários por dia, das 9 às 11h e
+ * das 14 às 16h, para quem quiser uma avaliação individual sobre o caso dele").
+ *
+ * GET  → horários livres de agora em diante (só início e duração; nunca quem marcou nem o link da sala).
+ * POST → { id, nome, telefone, email, resumo } reserva o horário. A reserva é um PATCH condicionado a `reservado_em is null`:
+ *        dois cliques no mesmo horário, um só leva; o outro ouve "acabou de ser reservado" e escolhe outro.
+ * Quem marcou recebe o link do Meet por e-mail; o dono recebe o aviso no e-mail do BidPro.
+ * `agenda_avaliacao` tem RLS sem política: só esta rota (service key) lê e grava.
+ */
+export const config = { runtime: 'nodejs' };
+
+import { checkRateLimit, getIP } from './_rate-limit.js';
+import { enviarEmail } from './_email.js';
+import { erroNomeCadastro, normalizarNome } from './_nome.js';
+import { erroTelefone, normalizarTelefoneBR, formatarTelefone } from './_telefone.js';
+
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+const AVISO_DONO = 'tarcisio@bidprobrasil.com.br';
+const REMETENTE = 'Tarcísio Nogueira | BidPro Brasil <tarcisio@bidprobrasil.com.br>';
+
+async function sb(method, path, body) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    method,
+    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) throw new Error(`supabase ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  return r.json();
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export function quandoExtenso(iso) {
+  const f = (o) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', ...o }).format(new Date(iso));
+  return `${f({ weekday: 'long' })}, ${f({ day: '2-digit', month: '2-digit' })}, às ${f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(':00', 'h').replace(':', 'h')}`;
+}
+const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export default async function handler(req, res) {
+  if (!SUPABASE_URL || !SERVICE_KEY) return res.status(503).json({ error: 'Agenda indisponível no momento.' });
+  try {
+    if (req.method === 'GET') {
+      const agora = new Date(Date.now() + 30 * 60e3).toISOString(); // até 30 min antes ainda dá para marcar
+      const rows = await sb('GET', `agenda_avaliacao?ativo=eq.true&reservado_em=is.null&inicio=gt.${encodeURIComponent(agora)}&select=id,inicio,duracao_min&order=inicio.asc&limit=200`);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json({ horarios: rows });
+    }
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido.' });
+
+    const rl = await checkRateLimit(`agenda:${getIP(req)}`, 6, 600_000);
+    if (!rl.ok) return res.status(429).json({ error: 'Muitas tentativas. Espere alguns minutos e tente de novo.' });
+    const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    const id = Number(b.id);
+    const nome = normalizarNome(b.nome);
+    const email = String(b.email || '').trim().toLowerCase();
+    const resumo = String(b.resumo || '').trim().slice(0, 1000);
+    const erro = !Number.isInteger(id) || id <= 0 ? 'Escolha um horário.'
+      : erroNomeCadastro(nome) || erroTelefone(b.telefone) || (!EMAIL_OK.test(email) ? 'Digite um e-mail válido.' : null);
+    if (erro) return res.status(400).json({ error: erro });
+    const telefone = normalizarTelefoneBR(b.telefone);
+
+    const limite = new Date(Date.now() + 30 * 60e3).toISOString();
+    const [slot] = await sb('PATCH', `agenda_avaliacao?id=eq.${id}&ativo=eq.true&reservado_em=is.null&inicio=gt.${encodeURIComponent(limite)}&select=id,inicio,meet_url`,
+      { reservado_em: new Date().toISOString(), nome, telefone, email, resumo: resumo || null, origem: String(b.origem || '').slice(0, 60) || null });
+    if (!slot) return res.status(409).json({ error: 'Esse horário acabou de ser reservado. Escolha outro.' });
+
+    const quando = quandoExtenso(slot.inicio);
+    const primeiro = nome.split(' ')[0];
+    const avisos = await Promise.allSettled([
+      enviarEmail({
+        from: REMETENTE, to: email, replyTo: AVISO_DONO,
+        subject: `Avaliação individual confirmada: ${quando}`,
+        html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#0f172a;font-size:14px;line-height:1.7">
+          <p>Olá, ${esc(primeiro)}!</p>
+          <p>Sua avaliação individual está confirmada para <strong>${esc(quando)}</strong> (horário de Brasília), com duração de até 1 hora.</p>
+          <p>Vamos conversar sobre o seu caso: o que você procura, quanto pretende investir e como a Assessoria pode acompanhar a sua compra.</p>
+          <p>No horário, é só entrar por este link do Google Meet:<br><a href="${esc(slot.meet_url)}">${esc(slot.meet_url)}</a></p>
+          <p>Se não puder comparecer, responda este e-mail avisando que remarcamos.</p>
+          <p>Até lá!</p>
+          <p>Tarcísio Nogueira<br>BidPro Brasil</p></div>`,
+        text: `Olá, ${primeiro}!\n\nSua avaliação individual está confirmada para ${quando} (horário de Brasília), com duração de até 1 hora.\n\nVamos conversar sobre o seu caso: o que você procura, quanto pretende investir e como a Assessoria pode acompanhar a sua compra.\n\nNo horário, é só entrar por este link do Google Meet:\n${slot.meet_url}\n\nSe não puder comparecer, responda este e-mail avisando que remarcamos.\n\nAté lá!\n\nTarcísio Nogueira\nBidPro Brasil`,
+        meta: { tipo: 'agenda_avaliacao' }, idempotencyKey: `agenda-cliente-${slot.id}`,
+      }),
+      enviarEmail({
+        from: REMETENTE, to: AVISO_DONO, replyTo: email,
+        subject: `Nova avaliação individual: ${nome}, ${quando}`,
+        html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.7"><p><strong>${esc(nome)}</strong> marcou a avaliação individual para <strong>${esc(quando)}</strong>.</p>
+          <p>WhatsApp: ${esc(formatarTelefone(telefone))}<br>E-mail: ${esc(email)}</p>${resumo ? `<p>Sobre o caso:<br>${esc(resumo).replace(/\n/g, '<br>')}</p>` : ''}
+          <p>Sala: <a href="${esc(slot.meet_url)}">${esc(slot.meet_url)}</a></p></div>`,
+        text: `${nome} marcou a avaliação individual para ${quando}.\n\nWhatsApp: ${formatarTelefone(telefone)}\nE-mail: ${email}\n${resumo ? `\nSobre o caso:\n${resumo}\n` : ''}\nSala: ${slot.meet_url}`,
+        meta: { tipo: 'agenda_avaliacao' }, idempotencyKey: `agenda-dono-${slot.id}`,
+      }),
+    ]);
+    // enviarEmail devolve { ok: false, error } em vez de lançar (orçamento, supressão): "não lançou" não é "saiu".
+    const saiu = avisos.map((a, i) => {
+      const ok = a.status === 'fulfilled' && a.value?.ok !== false;
+      if (!ok) console.error('[agenda-avaliacao] e-mail', i ? 'do dono' : 'do cliente', 'não saiu:', a.reason?.message || a.value?.error || a.reason);
+      return ok;
+    });
+    // O link volta na resposta também: a tela mostra a sala mesmo se o e-mail não sair.
+    return res.status(200).json({ ok: true, quando, meet: slot.meet_url, emailEnviado: saiu[0] });
+  } catch (e) {
+    console.error('[agenda-avaliacao] falhou:', e?.message || e);
+    return res.status(500).json({ error: 'Não foi possível concluir agora. Tente de novo em instantes.' });
+  }
+}
