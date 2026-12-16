@@ -2,6 +2,7 @@ export const config = { runtime: 'edge' };
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { checkRateLimit, getIP, rateLimitedResponse } from './_rate-limit.js';
 import { registrarUso } from './_uso.js';
+import { criarSalaMeet } from './_meet.js';
 
 const DAILY_API = 'https://api.daily.co/v1';
 const DOMAIN = 'tsn-reunioes';
@@ -19,8 +20,6 @@ export default async function handler(req) {
   const role = await getUserRoleById(user.id);
   if (!['admin', 'consultor', 'analista', 'advogado'].includes(role)) return forbidden('Apenas consultores podem criar salas de reunião');
 
-  const DAILY_KEY = process.env.DAILY_API_KEY;
-  if (!DAILY_KEY) return new Response(JSON.stringify({ error: 'DAILY_API_KEY não configurada' }), { status: 500 });
 
   let reqBody;
   try {
@@ -32,6 +31,17 @@ export default async function handler(req) {
   if (!solicitacaoId || !reuniaoEm) {
     return new Response(JSON.stringify({ error: 'solicitacaoId e reuniaoEm são obrigatórios' }), { status: 400 });
   }
+
+  // Google Meet com transcrição (16/12, dono). Sem Google conectado, a sala Daily de antes.
+  const gm = await criarSalaMeet({ titulo: 'Reunião da solicitação', inicioISO: new Date(reuniaoEm).toISOString(), origem: 'solicitacao', refId: solicitacaoId });
+  if (gm.sala) {
+    return new Response(JSON.stringify({ meetLink: gm.sala.uri, provedor: 'google_meet', transcricaoAuto: gm.sala.transcricaoAuto }), {
+      status: 200, headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  console.warn('[criar-sala-reuniao] sem Google Meet, usando Daily:', gm.motivo);
+  const DAILY_KEY = process.env.DAILY_API_KEY;
+  if (!DAILY_KEY) return new Response(JSON.stringify({ error: `Sem sala: Google (${gm.motivo}) e DAILY_API_KEY ausente` }), { status: 500 });
 
   const inicioTs = Math.floor(new Date(reuniaoEm).getTime() / 1000);
   // Sala expira 2h após o horário agendado (segurança)

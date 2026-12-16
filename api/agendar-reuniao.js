@@ -9,6 +9,7 @@ export const config = { runtime: 'edge' };
 import { avisarAtendente } from './_push-equipe.js';
 import { getAuthUser } from './_auth.js';
 import { criarEventoAgenda } from './_gcal.js';
+import { criarSalaMeet } from './_meet.js';
 import { registrarUso } from './_uso.js';
 import { pedidoRepetido, respostaRepetido } from './_pedido-unico.js';
 
@@ -176,12 +177,16 @@ export default async function handler(req) {
     }
   }
 
-  // 3. Cria sala Daily.co
+  // 3. Sala: Google Meet com transcrição (16/12, dono) — uma sala por reunião, transcrição guardada depois pelo
+  // meet-transcricoes-cron. Sem Google conectado (ou se ele recusar), cai na sala Daily de antes.
   const DAILY_KEY = process.env.DAILY_API_KEY;
   let meetLink = null;
   let roomName = null;
+  const gm = await criarSalaMeet({ titulo: `Reunião ${reuniao_numero} com analista`, inicioISO: slot.data_hora, origem: 'analista', refId: `${caso_id}:${reuniao_numero}` });
+  if (gm.sala) meetLink = gm.sala.uri;
+  else console.warn('[agendar-reuniao] sem Google Meet, usando Daily:', gm.motivo);
 
-  if (DAILY_KEY) {
+  if (!meetLink && DAILY_KEY) {
     const inicioTs   = Math.floor(new Date(slot.data_hora).getTime() / 1000);
     const expiracaoTs = inicioTs + (30 + 90) * 60;
     roomName = `tsn-${caso_id.slice(0, 8)}-r${reuniao_numero}-${Date.now()}`;

@@ -78,9 +78,24 @@ async function entregarFalhasPorTempo() {
   return n || null;
 }
 
+/**
+ * Carona (16/12): a Vercel está no teto de 100 crons. A cada 15 min esta rotina dispara o coletor de transcrições
+ * do Google Meet (api/meet-transcricoes-cron). Só espera o aceite; a coleta segue do lado de lá.
+ */
+async function dispararTranscricoesMeet() {
+  if (new Date().getUTCMinutes() % 15 >= 5) return;
+  try {
+    const r = await fetch(`${BASE}/api/meet-transcricoes-cron`, { headers: { 'x-cron-secret': CRON_SECRET }, signal: AbortSignal.timeout(4000) });
+    if (!r.ok) console.error('[relatorio-fila] coletor do Meet respondeu', r.status);
+  } catch (e) {
+    console.warn('[relatorio-fila] coletor do Meet disparado sem resposta em 4 s:', e?.message || e);
+  }
+}
+
 export default async function handler(req, res) {
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'não autorizado' }); return; }
   if (!SUPABASE_URL || !SERVICE_KEY || !CRON_SECRET) { res.status(500).json({ error: 'env ausente' }); return; }
+  await dispararTranscricoesMeet();
   const rp = await sb('rpc/relatorio_pedido_pegar', { method: 'POST', body: '{}' });
   if (!rp.ok) { res.status(500).json({ error: `fila ilegível HTTP ${rp.status}` }); return; }
   const [pedido] = await rp.json();

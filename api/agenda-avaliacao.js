@@ -13,6 +13,8 @@ export const config = { runtime: 'nodejs' };
 import { checkRateLimit, getIP } from './_rate-limit.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
+import { criarSalaMeet } from './_meet.js';
+import { criarEventoAgenda } from './_gcal.js';
 import { erroNomeCadastro, normalizarNome } from './_nome.js';
 import { erroTelefone, normalizarTelefoneBR, formatarTelefone } from './_telefone.js';
 
@@ -68,6 +70,21 @@ export default async function handler(req, res) {
 
     const quando = quandoExtenso(slot.inicio);
     const primeiro = nome.split(' ')[0];
+
+    // Sala própria no Google Meet, com transcrição (16/12, dono). Se o Google não estiver conectado ou recusar,
+    // fica o link fixo do horário (sem transcrição) — a reserva já está feita e não pode cair por isso.
+    const gm = await criarSalaMeet({ titulo: `Avaliação individual: ${nome}`, inicioISO: slot.inicio, origem: 'avaliacao', refId: slot.id });
+    if (gm.sala) {
+      slot.meet_url = gm.sala.uri;
+      await sb('PATCH', `agenda_avaliacao?id=eq.${slot.id}&select=id`, { meet_url: gm.sala.uri, meet_space: gm.sala.space })
+        .catch((e) => console.error('[agenda-avaliacao] sala nova não gravada na reserva (o e-mail leva a certa):', e?.message || e));
+      // Convite na agenda do dono, com o cliente convidado (lembrete do próprio Google). Best-effort.
+      await criarEventoAgenda({
+        titulo: `Avaliação individual BidPro: ${nome}`,
+        descricao: `WhatsApp: ${formatarTelefone(telefone)}\nE-mail: ${email}${resumo ? `\n\nSobre o caso:\n${resumo}` : ''}\n\nSala (com transcrição): ${gm.sala.uri}`,
+        local: gm.sala.uri, inicioISO: slot.inicio, duracaoMin: 60, convidados: [{ email, nome }],
+      }).catch((e) => console.error('[agenda-avaliacao] evento na agenda:', e?.message || e));
+    } else console.warn('[agenda-avaliacao] sem Google Meet, link fixo do horário:', gm.motivo);
     const avisos = await Promise.allSettled([
       enviarEmail({
         from: REMETENTE, to: email, replyTo: AVISO_DONO,
@@ -77,10 +94,11 @@ export default async function handler(req, res) {
           <p>Sua avaliação individual está confirmada para <strong>${esc(quando)}</strong> (horário de Brasília), com duração de até 1 hora.</p>
           <p>Vamos conversar sobre o seu caso: o que você procura, quanto pretende investir e como a Assessoria pode acompanhar a sua compra.</p>
           <p>No horário, é só entrar por este link do Google Meet:<br><a href="${esc(slot.meet_url)}">${esc(slot.meet_url)}</a></p>
+          <p>A conversa é transcrita para registro do seu caso e para melhorarmos o nosso atendimento.</p>
           <p>Se não puder comparecer, responda este e-mail avisando que remarcamos.</p>
           <p>Até lá!</p>
           <p>Tarcísio Nogueira<br>BidPro Brasil</p></div>`,
-        text: `Olá, ${primeiro}!\n\nSua avaliação individual está confirmada para ${quando} (horário de Brasília), com duração de até 1 hora.\n\nVamos conversar sobre o seu caso: o que você procura, quanto pretende investir e como a Assessoria pode acompanhar a sua compra.\n\nNo horário, é só entrar por este link do Google Meet:\n${slot.meet_url}\n\nSe não puder comparecer, responda este e-mail avisando que remarcamos.\n\nAté lá!\n\nTarcísio Nogueira\nBidPro Brasil`,
+        text: `Olá, ${primeiro}!\n\nSua avaliação individual está confirmada para ${quando} (horário de Brasília), com duração de até 1 hora.\n\nVamos conversar sobre o seu caso: o que você procura, quanto pretende investir e como a Assessoria pode acompanhar a sua compra.\n\nNo horário, é só entrar por este link do Google Meet:\n${slot.meet_url}\n\nA conversa é transcrita para registro do seu caso e para melhorarmos o nosso atendimento.\n\nSe não puder comparecer, responda este e-mail avisando que remarcamos.\n\nAté lá!\n\nTarcísio Nogueira\nBidPro Brasil`,
         meta: { tipo: 'agenda_avaliacao' }, idempotencyKey: `agenda-cliente-${slot.id}`,
       }),
       enviarEmail({

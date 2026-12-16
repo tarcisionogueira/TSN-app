@@ -10,6 +10,7 @@ import { supabase } from '../utils/supabase';
 import { registrarEvento } from '../utils/tracker.js';
 import { AZUL } from '../utils/marca';
 import { apiCall } from '../utils/apiCall';
+import ConectarGoogle from '../components/ConectarGoogle';
 import { extrairDadosDeArquivo, textoDeArquivo, consolidarDocsImovel } from '../utils/claude';
 import { FinanceiroCaixa, AbaAssinaturas, SinteseFinanceira } from './AdminFinanceiro';
 import AdminChargebacks from '../components/AdminChargebacks';
@@ -11124,6 +11125,7 @@ function AgendaTab() {
   return (
     <div style={{ padding: '0 4px' }}>
       <h2 style={{ fontWeight: 800, fontSize: 18, marginBottom: 20 }}>Agenda de Reuniões</h2>
+      <ConectarGoogle />
 
       {/* Seletor de analista */}
       <div style={{ marginBottom: 20 }}>

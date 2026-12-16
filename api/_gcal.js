@@ -21,36 +21,12 @@
  * + Domain-Wide Delegation, sem depender de refresh token pessoal.
  */
 
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+import { tokenGoogle } from './_google.js';
 
-function creds() {
-  const client_id = process.env.GOOGLE_OAUTH_CLIENT_ID;
-  const client_secret = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
-  const refresh_token = process.env.GOOGLE_OAUTH_REFRESH_TOKEN;
-  if (!client_id || !client_secret || !refresh_token) return null;
-  return { client_id, client_secret, refresh_token };
-}
-
+// 16/12: o token sai de _google.js (credencial conectada pela tela, ou a antiga da Vercel).
+// `gcalConfigurado` só confere o client: a credencial pode estar no banco, e isso só se sabe pedindo o token.
 export function gcalConfigurado() {
-  return !!creds();
-}
-
-async function obterAccessToken(c) {
-  const res = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: c.client_id,
-      client_secret: c.client_secret,
-      refresh_token: c.refresh_token,
-      grant_type: 'refresh_token',
-    }),
-  });
-  const data = await res.json();
-  if (!res.ok || !data.access_token) {
-    throw new Error(`Google token: ${data.error_description || data.error || res.status}`);
-  }
-  return data.access_token;
+  return !!(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET);
 }
 
 /**
@@ -75,10 +51,9 @@ export async function criarEventoAgenda({
   // semanal precisa: um link que não muda toda quarta.
   recorrencia = null,
 }) {
-  const c = creds();
-  if (!c) return null;
-
-  const token = await obterAccessToken(c);
+  const t = await tokenGoogle();
+  if (!t) return null;
+  const token = t.token;
   const calendarId = process.env.GOOGLE_CALENDAR_ID || 'primary';
 
   const inicio = new Date(inicioISO);
@@ -148,15 +123,17 @@ export async function criarEventoAgenda({
  * Cancela um evento previamente criado (best-effort). Silencioso se não configurado.
  */
 export async function cancelarEventoAgenda(eventId) {
-  const c = creds();
-  if (!c || !eventId) return false;
+  if (!eventId) return false;
   try {
-    const token = await obterAccessToken(c);
+    const t = await tokenGoogle();
+    if (!t) return false;
+    const token = t.token;
     const calendarId = process.env.GOOGLE_CALENDAR_ID || 'primary';
     const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=all`;
     const res = await fetch(url, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
     return res.ok || res.status === 410; // 410 = já removido
-  } catch {
+  } catch (e) {
+    console.warn('[gcal] cancelar evento:', e?.message || e);
     return false;
   }
 }
