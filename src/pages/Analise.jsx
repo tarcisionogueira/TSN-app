@@ -1664,11 +1664,14 @@ export default function Analise() {
       if (chk?.matriculaOk === false) {
         registrarEvento('analise_gerar', { alvo: 'mercado', detalhe: 'recusado: lote sem matricula' });
         setFaltaMatMercado({
-          // COMPREI (13/12): venda direta da PGFN nunca publica o documento, só o número — dizer isso de cara
-          // evita a expectativa de que "ainda não tem" vá se resolver sozinho.
-          motivo: (imovelInicial?.fonte === 'COMPREI'
-            ? 'Este é um imóvel de venda direta da PGFN (Comprei). O anúncio informa só o NÚMERO da matrícula; o documento não é publicado, e é por isso que este lote não tem matrícula anexada. Ela pode ser pedida ao corretor credenciado do anúncio ou emitida no cartório de registro. Anexe a matrícula (PDF) e o relatório é gerado na hora. Nada foi cobrado.'
-            : 'O relatório mercadológico só é gerado com a matrícula do imóvel, e este lote ainda não tem. Anexe a matrícula (PDF) e ele é gerado na hora. Nada foi cobrado.') + (chk.frase || ''),
+          // 16/12 (dono): o Comprei só libera a matrícula perto da data da venda. Dizer isso de cara, sem a frase genérica
+          // do pedido ("o leiloeiro publicou sem o documento"), evita a expectativa de um relatório que não vem agora.
+          motivo: imovelInicial?.fonte === 'COMPREI'
+            ? 'Este imóvel é de venda direta da PGFN, pelo Comprei. O Comprei só disponibiliza a matrícula muito perto da data da venda, e o relatório depende dela para avaliar o imóvel. Por isso ainda não é possível gerar este primeiro relatório.'
+              // só promete o e-mail quando o pedido foi registrado de fato (a frase do servidor vem vazia sem ele)
+              + (chk.frase ? ' Já pedimos o documento: assim que ele estiver disponível, você recebe o relatório pronto por e-mail, sem precisar gerar de novo.' : '')
+              + ' Se você já tiver a matrícula, anexe o PDF e ele é gerado na hora. Nada foi cobrado.'
+            : 'O relatório mercadológico só é gerado com a matrícula do imóvel, e este lote ainda não tem. Anexe a matrícula (PDF) e ele é gerado na hora. Nada foi cobrado.' + (chk.frase || ''),
           paginaLeiloeiro: /^https?:\/\//i.test(imovelInicial?.linkEdital || '') ? imovelInicial.linkEdital : null,
         });
         setRelSel(null);
