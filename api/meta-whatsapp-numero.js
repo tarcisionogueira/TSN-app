@@ -27,7 +27,7 @@
  *   acao=ligacoes_desativar  desliga as chamadas do número
  *   acao=perfil         SÓ LÊ o perfil público (foto, textos), o nome em análise e o pedido de selo (conta oficial)
  *   acao=perfil_foto    põe a logo (public/whatsapp-perfil.png) e preenche site/descrição SE estiverem vazios
- *   acao=perfil_textos  grava recado, descrição, e-mail, endereço e site de PERFIL (os mesmos dados do rodapé do site)
+ *   acao=perfil_textos  grava recado, descrição, e-mail e site de PERFIL (os mesmos dados do rodapé do site)
  *   acao=perfil_nome    pede à Meta o nome de exibição NOME (passa por análise)
  *   acao=nome_concluir  chamada 1x/dia pelo whatsapp-sdr-aprendizado-cron: nome aprovado só vale depois de registrar o número de novo, em até 14 dias
  *   acao=estado         lê o número
@@ -47,14 +47,14 @@ const CC = '55';
 const NUMERO = '1151044959';
 const NOME = 'BidPro Brasil'; // 15/12 (dono): só a marca, sem o nome pessoal
 const FOTO = 'https://www.bidprobrasil.com.br/whatsapp-perfil.png';
-// Perfil público (15/12, dono: "deve também aumentar a credibilidade"). Razão social, CNPJ, e-mail e endereço IGUAIS aos do Footer.jsx.
+// Perfil público (15/12, dono: "deve também aumentar a credibilidade"). Razão social, CNPJ e e-mail IGUAIS aos do Footer.jsx.
 // Limites da Meta: about 139, description 512, address 256.
 const PERFIL = {
   about: 'Imóveis e veículos de leilão: busca, análise e assessoria.',
   description: 'O BidPro Brasil ajuda você a encontrar e analisar imóveis e veículos de leilão antes de dar o lance.\n\n'
     + '• Busca de leilões em todo o Brasil\n• Relatórios de mercado e de documentos\n• Curso para quem está começando\n• Assessoria do lance à posse\n\n'
     + 'Nogueira Empreendimentos LTDA\nCNPJ 02.311.492/0001-61\n\nNunca pedimos senha nem código de verificação por aqui.',
-  address: 'Rua Barra Avenida, SN, Conj. Barra do Mendes, Mangabeira, Feira de Santana/BA, CEP 44.056-536',
+  address: '', // 15/12 (dono): sem endereço no perfil; vazio apaga o que estava lá
   email: 'contato@bidprobrasil.com.br',
   websites: ['https://www.bidprobrasil.com.br'],
   vertical: 'PROF_SERVICES',
