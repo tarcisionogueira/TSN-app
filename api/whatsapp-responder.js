@@ -419,7 +419,7 @@ export function textoAssessoria(perfil = null) {
   if (perfil && ['assessorado', 'assessorado_anual'].includes(perfil.role)) return '';
   return '\n\n## ASSESSORIA (maior valor; siga): QUANDO APRESENTAR: ela procura algo específico ou difícil de achar (perto da praia, sítio, chácara, um bairro ou condomínio certo) e os imóveis mostrados não atenderam; ou quer que alguém procure por ela; ou quer já arrematar com alguém do lado. '
     + 'Se você já mostrou imóveis nesta conversa, pode apresentar mesmo que o ESTÁGIO ainda seja CONHECER. '
-    + 'COMO: ligue ao pedido dela e diga em 2 ou 3 frases que, na Assessoria, o nosso time busca os imóveis para ela, confere edital, matrícula e riscos e acompanha a compra do lance até a posse. Termine perguntando se ela quer saber mais e marque [[OFERTA: assessoria]]. Sem link nessa primeira vez; preço (do CATÁLOGO) só se ela perguntar. Nunca prometa achar o imóvel nem prazo. '
+    + 'COMO: ligue ao pedido dela e diga em 2 ou 3 frases que, na Assessoria, o nosso time busca os imóveis para ela, confere edital, matrícula e riscos e acompanha a compra do lance até a posse, com advogado de confiança: o que ela compra é SEGURANÇA para o primeiro arremate. Termine perguntando se ela quer saber mais e marque [[OFERTA: assessoria]]. Sem link nessa primeira vez; preço (do CATÁLOGO) só se ela perguntar. Nunca prometa achar o imóvel nem prazo. '
     + 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, diga que passou a conversa para a equipe, que continua com ela por aqui, e inclua [[OFERTA: assessoria]] e [[ESCALAR]]. Não prometa horário nem ligação. Só perguntou o preço: responda e pergunte se quer seguir; com o sim, passe para a equipe. '
     + 'NÃO QUIS ou achou caro: não insista, desça UM degrau da ESCADA e siga a conversa.';
 }
@@ -546,10 +546,11 @@ export function pediuOferta(textos = []) { return textos.some((t) => RE_PEDIU_OF
 export function estagioConversa({ perfil = {}, falasPessoa = 0, pediu = false } = {}) {
   const ia = perfil.perfil_ia || {};
   const objetivo = !!perfil.perfil_investidor;
-  const caminho = !!ia.caminho;
-  if (pediu) return { fase: 'recomendar', texto: 'A pessoa PEDIU preço/produto agora: responda o que ela pediu, com o produto certo para o perfil (se ainda não sabe o caminho, pergunte-o junto, em uma frase).' };
-  if (objetivo && caminho && falasPessoa >= 3) return { fase: 'recomendar', texto: 'Você já conhece objetivo e caminho: pode recomendar o produto da ESCADA que combina, ligando ao que ela contou — se o momento da conversa pedir.' };
-  const falta = [!objetivo && 'o objetivo dela (renda, revenda, morar…)', !caminho && 'se quer aprender primeiro ou já arrematar', falasPessoa < 3 && 'mais um pouco da história dela'].filter(Boolean);
+  // 16/12 (mentoria): a TRAJETÓRIA (já tentou arrematar?) decide o avatar tanto quanto o caminho — qualquer um dos dois basta.
+  const caminho = !!ia.caminho || !!ia.trajetoria;
+  if (pediu) return { fase: 'recomendar', texto: 'A pessoa PEDIU preço/produto agora: responda o que ela pediu, com o produto certo para o perfil (se ainda não sabe se ela já tentou arrematar, pergunte junto, em uma frase).' };
+  if (objetivo && caminho && falasPessoa >= 3) return { fase: 'recomendar', texto: 'Você já conhece o objetivo e a trajetória/caminho dela: pode recomendar o produto do AVATAR dela (ESCADA), ligando ao que ela contou — se o momento da conversa pedir.' };
+  const falta = [!objetivo && 'o objetivo dela (renda, revenda, morar…)', !caminho && 'se ela já tentou arrematar antes (fez curso, se cadastrou em site, deu lance) ou está chegando agora', falasPessoa < 3 && 'mais um pouco da história dela'].filter(Boolean);
   return { fase: 'conhecer', texto: `CONHECER: ainda falta saber ${falta.join(', ')}. Nesta mensagem NÃO cite produto, preço nem link: converse, entregue algo útil e faça UMA pergunta que descubra o que falta.` };
 }
 

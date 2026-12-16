@@ -98,6 +98,6 @@ console.log('✓ catálogo do WhatsApp: preços do banco, curso grátis fora, li
   const { patch } = mesclarNoPerfil({}, d);
   const r = resumoParaIa(patch);
   ok(r.sabe.some((x) => x.includes('quer aprender primeiro')) && !r.falta.some((x) => x.includes('aprender primeiro')), 'caminho entra no que se sabe');
-  ok(resumoParaIa({}).falta[1].includes('aprender primeiro'), 'caminho é a 2ª lacuna');
+  ok(resumoParaIa({}).falta[1].includes('já tentou arrematar') && resumoParaIa({}).falta[2].includes('aprender primeiro'), 'trajetória é a 2ª lacuna e caminho a 3ª (16/12)');
   console.log('✓ conversa consultiva: só recomenda depois de conhecer objetivo e caminho');
 }

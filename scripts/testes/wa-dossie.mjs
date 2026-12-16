@@ -36,8 +36,16 @@ const r = resumoParaIa(depois);
 assert.ok(r.sabe.some((s) => s.startsWith('objetivo=revenda')));
 assert.ok(r.sabe.includes('compra para=si'));
 assert.ok(!r.falta.includes('objetivo') && !r.falta.includes('capital (faixa)'), 'com capital em R$ a faixa não é lacuna');
-assert.equal(r.falta[0], 'quer aprender primeiro ou já arrematar'); // 10/12: o caminho decide curso × assessoria
-assert.equal(r.falta[1], 'pagamento');
+assert.ok(r.falta[0].startsWith('se já tentou arrematar')); // 16/12: a trajetória separa os avatares
+assert.equal(r.falta[1], 'quer aprender primeiro ou já arrematar'); // 10/12: o caminho decide curso × assessoria
+assert.equal(r.falta[2], 'pagamento');
+{
+  const t = lerDossie('[[DOSSIE: trajetoria=tentou_sem_arrematar]]');
+  const { patch: pt } = mesclarNoPerfil({}, t, 'T3');
+  assert.equal(pt.perfil_ia?.trajetoria, 'tentou_sem_arrematar');
+  assert.ok(resumoParaIa(pt).sabe.some((x) => x.includes('nunca arrematou')));
+  assert.equal(lerDossie('[[DOSSIE: trajetoria=talvez]]')?.trajetoria, undefined, 'fora do vocabulário não grava');
+}
 console.log('ok — dossiê: leitura, vocabulário fechado, triagem prevalece, listas somam, lacunas');
 
 // 15/12 (dono): bairros de interesse — somam, exigem cidade conhecida e nunca viram filtro.

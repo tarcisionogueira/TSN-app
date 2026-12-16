@@ -32,13 +32,17 @@ const EXTRAS = {
   compra_para: ['si', 'terceiros', 'ambos', 'socios'],
   tipo_cidade: null, // texto curto: capital, interior, litoral, região metropolitana...
   caminho: ['aprender', 'arrematar'], // 10/12: quer aprender primeiro ou já arrematar (decide curso × assessoria)
+  // 16/12 (mentoria de lançamento): o que separa os dois avatares é a TRAJETÓRIA, não a curiosidade. Quem já tentou e
+  // não arrematou (ou arrematou e se deu mal) é o avatar do curso Pronto para Arrematar; quem quer construir patrimônio
+  // com segurança, mesmo do zero, é o da Assessoria. Fica gravado para medir a proporção de cada um no público.
+  trajetoria: ['nunca_tentou', 'tentou_sem_arrematar', 'arrematou_ruim', 'ja_arrematou'],
   motivacao: null,                    // o que a trouxe ao leilão, em poucas palavras
   observacao: null,
 };
 const UFS = new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
 
 /** As chaves e valores do [[DOSSIE]] como a IA os recebe (conversa e resumo de ligação). */
-export const VOCABULARIO_DOSSIE = 'objetivo=revenda|locacao|uso_proprio|incorporacao; tipos=apartamento,casa,terreno,comercial,rural; cidades=Cidade/UF,Cidade/UF; bairros=Bairro@Cidade/UF,Bairro@Cidade/UF (só os que ela citou ou confirmou; tanto_faz se não tem preferência); tipo_cidade=texto curto; capital_valor=valor em reais (ex.: 300 mil); capital=ate_50k|50_150k|150_400k|400k_1mi|acima_1mi; parcela_mensal=valor por mês que aguenta (0 se não aguenta parcela); pagamento=a_vista|financiado|avaliando; formas=a_vista,financiado,parcelado_judicial; compra_para=si|terceiros|ambos|socios; prazo=30d|3m|6m|estudando|ja_opero; experiencia=primeira|1_2|recorrente; veiculos=sim|nao; veiculo_tipos=carro,moto,caminhao,van_utilitario,onibus,maquina; consorcio=tem|quero|nao; caminho=aprender|arrematar; motivacao=texto curto (o que a trouxe ao leilão); observacao=texto curto';
+export const VOCABULARIO_DOSSIE = 'objetivo=revenda|locacao|uso_proprio|incorporacao; tipos=apartamento,casa,terreno,comercial,rural; cidades=Cidade/UF,Cidade/UF; bairros=Bairro@Cidade/UF,Bairro@Cidade/UF (só os que ela citou ou confirmou; tanto_faz se não tem preferência); tipo_cidade=texto curto; capital_valor=valor em reais (ex.: 300 mil); capital=ate_50k|50_150k|150_400k|400k_1mi|acima_1mi; parcela_mensal=valor por mês que aguenta (0 se não aguenta parcela); pagamento=a_vista|financiado|avaliando; formas=a_vista,financiado,parcelado_judicial; compra_para=si|terceiros|ambos|socios; prazo=30d|3m|6m|estudando|ja_opero; experiencia=primeira|1_2|recorrente; veiculos=sim|nao; veiculo_tipos=carro,moto,caminhao,van_utilitario,onibus,maquina; consorcio=tem|quero|nao; caminho=aprender|arrematar; trajetoria=nunca_tentou|tentou_sem_arrematar|arrematou_ruim|ja_arrematou (nunca_tentou = só curiosidade, nunca se cadastrou nem fez curso; tentou_sem_arrematar = fez curso, se cadastrou em sites ou deu lance e nunca arrematou; arrematou_ruim = arrematou e teve problema: pagou caro, não conseguiu a posse, dívida; ja_arrematou = arrematou e deu certo); motivacao=texto curto (o que a trouxe ao leilão); observacao=texto curto';
 
 export const COLUNAS_PERFIL = [...new Set([...Object.values(ENUMS).map((e) => e.col), ...Object.values(LISTAS).map((e) => e.col),
   ...Object.values(NUMEROS), 'cidades_interesse', 'perfil_ia'])];
@@ -181,8 +185,15 @@ const ROTULO = {
   preocupacoes: 'preocupações',
 };
 // Ordem de prioridade das LACUNAS: o que mais muda a recomendação vem primeiro.
-const PRIORIDADE = ['perfil_investidor', 'caminho', 'tipos_imovel', 'cidades_interesse', 'faixa_capital', 'forma_pagamento',
+const PRIORIDADE = ['perfil_investidor', 'trajetoria', 'caminho', 'tipos_imovel', 'cidades_interesse', 'faixa_capital', 'forma_pagamento',
   'capacidade_mensal', 'compra_para', 'primeiro_lance_prazo', 'experiencia_leilao', 'interesse_veiculos', 'tipo_cidade'];
+
+const TRAJETORIA = {
+  nunca_tentou: 'nunca tentou (avatar da Assessoria se quer patrimônio com segurança)',
+  tentou_sem_arrematar: 'já tentou e nunca arrematou (avatar do Pronto para Arrematar)',
+  arrematou_ruim: 'arrematou e teve problema (avatar do Pronto para Arrematar; Assessoria se não quer passar por isso de novo)',
+  ja_arrematou: 'já arrematou e deu certo',
+};
 
 /** Texto para a IA: o que já se sabe (não pergunte de novo) e o que falta (em ordem de valor). */
 export function resumoParaIa(perfil = {}) {
@@ -199,10 +210,11 @@ export function resumoParaIa(perfil = {}) {
   if (ia.bairros?.length) sabe.push(`bairros de maior interesse=${limpo(ia.bairros.map((b) => `${b.bairro} (${b.cidade}/${b.uf})`).join(', '), 240)}`);
   if (ia.bairros_tanto_faz) sabe.push('bairro=tanto faz');
   if (ia.caminho) sabe.push(`caminho=${ia.caminho === 'aprender' ? 'quer aprender primeiro' : 'quer já arrematar'}`);
+  if (ia.trajetoria) sabe.push(`trajetória no leilão=${TRAJETORIA[ia.trajetoria] || ia.trajetoria}`);
   if (ia.motivacao) sabe.push(`o que a trouxe=${ia.motivacao}`);
   if (ia.observacao) sabe.push(`obs=${ia.observacao}`);
   const falta = PRIORIDADE.filter((c) => (c in ROTULO ? vazio(perfil[c]) : !ia[c]))
     .filter((c) => !(c === 'faixa_capital' && !vazio(perfil.capital_disponivel)))
-    .map((c) => ROTULO[c] || (c === 'compra_para' ? 'compra para si ou para terceiros' : c === 'caminho' ? 'quer aprender primeiro ou já arrematar' : 'tipo de cidade (capital, interior, litoral)'));
+    .map((c) => ROTULO[c] || (c === 'compra_para' ? 'compra para si ou para terceiros' : c === 'caminho' ? 'quer aprender primeiro ou já arrematar' : c === 'trajetoria' ? 'se já tentou arrematar (nunca tentou, tentou e não arrematou, arrematou e teve problema)' : 'tipo de cidade (capital, interior, litoral)'));
   return { sabe, falta };
 }
