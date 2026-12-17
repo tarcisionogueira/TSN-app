@@ -426,7 +426,10 @@ export function textoAssessoria(perfil = null) {
 /** Título e motivo do aviso à equipe: interesse na Assessoria é venda, não pedido de socorro. */
 export function motivoEscalada(out) {
   if (out?.bug) return 'falha relatada (BUG)';
-  return out?.oferta === 'assessoria' ? 'interesse na Assessoria' : 'pedido de atendimento humano';
+  if (out?.oferta === 'assessoria') return 'interesse na Assessoria';
+  // 17/12 (dono): nos demais produtos a pessoa escolhe entre comprar pelo link e falar com o atendente; quem escolhe o
+  // atendente chega à equipe com o produto no título, para ela abrir a conversa já sabendo o que vender.
+  return out?.oferta && NOME_PRODUTO[out.oferta] ? `quer falar com atendente sobre ${NOME_PRODUTO[out.oferta]}` : 'pedido de atendimento humano';
 }
 
 /**
@@ -451,17 +454,19 @@ export async function passarParaAssessoria(chamadoId, ler = sb) {
 export function textoTriagemEquipe({ perfil = null, dossie = {}, lancamentoVigente = false } = {}) {
   if (perfil && ROLES_PAGANTES.includes(perfil.role)) return '';
   const falta = faltaDossie(dossie || {});
-  // 15/12 (dono): "evitar direcionar ao atendente e focar nas soluções da plataforma… assim evita essa expectativa".
-  // Troca a regra de 14/12 (perguntar se quer falar com a equipe): a IA não oferece mais; só escala se a pessoa INSISTIR
-  // depois de a IA tentar resolver, ou no que só a equipe faz (conta, acesso, pagamento, falha).
+  // 17/12 (dono): "a assessoria… sempre direcionar ao atendente; os demais, validando o interesse, perguntar se quer comprar
+  // ou se quer falar com o atendente". Troca a de 15/12 (nunca oferecer atendente): a IA continua resolvendo pela plataforma
+  // no começo, mas a VENDA validada ganha a escolha. A pessoa que pede gente sem contexto ainda recebe uma pergunta antes.
   const solucoes = lancamentoVigente
-    ? 'a palestra e o GRUPO (condição especial do Pronto para Arrematar em 7 Dias) para quem quer aprender ou está estudando; a Busca de imóveis com o filtro dela; o Investidor Pro para analisar sozinha; a Assessoria, explicada por você e com o link do CATÁLOGO, para quem quer arrematar com a equipe'
-    : 'a Busca de imóveis com o filtro dela; o curso Pronto para Arrematar em 7 Dias para quem quer aprender; o Investidor Pro para analisar sozinha; a Assessoria, explicada por você e com o link do CATÁLOGO, para quem quer arrematar com a equipe';
-  return '\n\n## QUANDO PEDIR UMA PESSOA (siga): NÃO ofereça atendente, consultor, reunião nem ligação por iniciativa própria, e não pergunte se ela quer falar com alguém. '
-    + `Leve para a solução da plataforma que combina com ela: ${solucoes}. `
-    + 'Se ela pedir atendente, consultor ou ligação: acolha em meia frase, diga que consegue ajudar por aqui mesmo e pergunte qual é a dúvida ou o que ela quer resolver; não use [[ESCALAR]] nessa primeira vez. '
-    + 'Use [[ESCALAR]] só quando: ela confirmar interesse na ASSESSORIA (bloco ASSESSORIA); ela INSISTIR em falar com uma pessoa depois disso; ou for problema de conta, acesso, pagamento ou falha da plataforma que você não resolve. '
-    + 'Nesse caso diga apenas que registrou o pedido para a equipe: não prometa ligação, horário, prazo nem que alguém já vai chamar.'
+    ? 'a palestra e o GRUPO (condição especial do Pronto para Arrematar em 7 Dias) para quem quer aprender ou está estudando; a Busca de imóveis com o filtro dela; o Investidor Pro para analisar sozinha; a Assessoria para quem quer arrematar com a equipe'
+    : 'a Busca de imóveis com o filtro dela; o curso Pronto para Arrematar em 7 Dias para quem quer aprender; o Investidor Pro para analisar sozinha; a Assessoria para quem quer arrematar com a equipe';
+  return '\n\n## QUANDO PEDIR UMA PESSOA (siga): no começo da conversa e para dúvida que você resolve, NÃO ofereça atendente, reunião nem ligação: '
+    + `leve para a solução da plataforma que combina com ela (${solucoes}). `
+    + 'A equipe entra por dois caminhos: interesse confirmado na ASSESSORIA (bloco ASSESSORIA) e a escolha "Quero comprar" ou "Falar com atendente" depois de validar o interesse num produto (TRIAGEM POR PRODUTO, marcador [[COMPRAR_OU_EQUIPE]]). '
+    + 'Se a última mensagem dela for "Falar com atendente" (o botão), passe para a equipe na hora: [[OFERTA: produto]] e [[ESCALAR]], sem tentar resolver antes. '
+    + 'Se ela pedir atendente, consultor ou ligação SEM contexto: acolha em meia frase e pergunte o que ela quer resolver; se for compra de um produto, ou se ela insistir, use [[ESCALAR]] (com o [[OFERTA]] do produto, se houver). '
+    + 'Use [[ESCALAR]] também para problema de conta, acesso, pagamento ou falha da plataforma que você não resolve. '
+    + 'Ao escalar, diga apenas que passou o pedido para a equipe e que ela continua por aqui: não prometa ligação, horário, prazo nem que alguém já vai chamar.'
     + (falta.length ? ` Ainda falta saber ${falta.join(', ')}: pergunte uma coisa por vez, como conversa, sem condicionar a ajuda à resposta.` : '');
 }
 
@@ -629,6 +634,9 @@ export function juntarConfirmacao(confirmacao, resposta, linkGrupo = null, mante
     pergunta && pergunta.charAt(0).toUpperCase() + pergunta.slice(1)].filter(Boolean).join('\n\n');
 }
 
+/** Botões da escolha depois do interesse validado (17/12). O título volta como texto da pessoa (webhook), e a IA segue por ele. */
+export const BOTOES_ESCOLHA = [['escolha_comprar', 'Quero comprar'], ['escolha_atendente', 'Falar com atendente']];
+
 /** Mensagem com até 3 botões de resposta (só no oficial), espelhada no painel com as opções no fim, como os modelos. */
 async function enviarComOpcoes(tel, texto, botoes) {
   const r = await graphLigacao('POST', 'messages', { messaging_product: 'whatsapp', to: tel, type: 'interactive',
@@ -638,6 +646,7 @@ async function enviarComOpcoes(tel, texto, botoes) {
   if (!wamid) throw Object.assign(new Error(r?.erro || 'Meta não devolveu o id da mensagem'), { incerto: !!r?.incerto });
   await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: 'interactive', texto: `${texto}\n\n[${botoes.map((b) => b[1]).join(' · ')}]`, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
     .catch((e) => console.warn('[wa-resp] mensagem com botões não registrada:', e?.message || e));
+  return wamid;
 }
 
 /** Respostas que não precisam de IA (15/12): botão da campanha e chegada pelo anúncio. Devolve o nome da ação ou null. */
@@ -1049,7 +1058,17 @@ async function atender(tel, pendentes) {
   const pedido = canal === 'oficial' && !sala && pendencias && !out.escalar && !out.encerrar && !notaDoc && horaDePedir(conv?.pendencias_pedidas_em) ? textoPedidoPendencias(pendencias) : '';
   if (pedido) out.resposta = `${out.resposta}\n\n${pedido}`;
   let wamid;
-  try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
+  // ESCOLHA LINK × ATENDENTE (17/12, dono): interesse validado num produto que não é a Assessoria → a pergunta vai com os
+  // botões. Botão que falhou de vez (não incerto) cai no texto com as duas opções escritas: a pessoa nunca fica sem a pergunta.
+  if (out.escolha && canal === 'oficial' && !pedido && out.resposta.length <= 1024) {
+    try { wamid = await enviarComOpcoes(tel, out.resposta, BOTOES_ESCOLHA); }
+    catch (e) {
+      if (e?.incerto) { await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) }); return 'erro_envio'; }
+      console.warn('[wa-resp] botões da escolha não saíram, vai em texto:', e?.message || e);
+      out.resposta = `${out.resposta}\n\nÉ só responder: Quero comprar, ou Falar com atendente.`;
+    }
+  }
+  if (!wamid) try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
   catch (e) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) });
     return 'erro_envio';
