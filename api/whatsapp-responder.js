@@ -42,7 +42,7 @@ import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-nome.js';
-import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom } from './_wa-fluxo.js';
+import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, textoUltimaChamada, jaOfereceuCondicao, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
 import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, horaDeOferecerLigacao, graphLigacao, TEXTO_PEDIDO_QUENTE, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
@@ -1409,6 +1409,19 @@ async function despedirInativos(soTeste, t0) {
           r.convites_sem_email = (r.convites_sem_email || 0) + 1;
           continue;
         }
+      }
+      // 17/12 (dono): com a condição do lançamento valendo, ninguém sai com "vou encerrar" sem ter visto a condição:
+      // a última mensagem vira a última chamada (prazo + link) e conta como oferta do curso (o retorno vem depois, na janela).
+      const cond = condicaoVigente(await lancamentosLidos(sb).catch((e) => { console.warn('[wa-resp] lançamentos ilegíveis na despedida:', e?.message || e); return []; }), agora);
+      if (cond && !jaOfereceuCondicao(conv, cond)) {
+        await enviarERegistrar(tel, textoUltimaChamada(conv.nome, cond), 'oficial');
+        await registrarOferta(tel, conv, 'curso');
+        if (ch && ch.status !== 'finalizado') {
+          await sb('PATCH', `chamados?id=eq.${ch.id}&status=in.(aberto,saudacao)`, { status: 'finalizado', atualizado_em: new Date().toISOString() }, 'return=minimal')
+            .catch((e) => console.warn('[wa-resp] chamado não finalizado na última chamada:', e?.message || e));
+        }
+        r.ultimas_chamadas = (r.ultimas_chamadas || 0) + 1;
+        continue;
       }
       await enviarERegistrar(tel, engajada ? textoAteLogo(conv.nome) : textoDespedida(conv.nome), 'oficial');
       if (ch && ch.status !== 'finalizado') {

@@ -94,16 +94,44 @@ const RE_ALVO = /link|busca|im[óo]ve|casa|apartamento|terreno|op[çc]/i;
  * vista a IA mandava o normal (R$ 997) com a condição da palestra aberta (ensaio de 15/12). Vale de 1 h depois do evento até
  * `fecha_em`; só com link nosso de curso que traga `oferta=`. O preço sai do texto cadastrado ("por R$ 397").
  */
-export function catalogoComCondicao(catalogo = '', lancamentos = [], agora = Date.now()) {
-  let linhas = String(catalogo).split('\n');
+/** A condição de lançamento valendo agora ({ link, id, preco, fim, ate }) ou null. Mesma régua do catálogo. */
+export function condicaoVigente(lancamentos = [], agora = Date.now()) {
   for (const l of lancamentos || []) {
     const ini = Date.parse(l?.data) + 3600_000, fim = Date.parse(l?.fecha_em);
     if (l?.ativo === false || !(agora >= ini && agora < fim)) continue;
     const link = (String(l.oferta || '').match(/https:\/\/www\.bidprobrasil\.com\.br\/p\/curso\/[0-9a-f-]{36}\?[^\s]*\boferta=[\w-]+/i) || [])[0];
     if (!link) continue;
     const id = link.match(/curso\/([0-9a-f-]{36})/i)[1];
-    const preco = (String(l.oferta).match(/\bpor (R\$ ?\d[\d.]*(?:,\d{2})?)/) || [])[1];
+    const preco = (String(l.oferta).match(/\bpor (R\$ ?\d[\d.]*(?:,\d{2})?)/) || [])[1] || null;
     const ate = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(fim));
+    return { link, id, preco, fim, ate };
+  }
+  return null;
+}
+
+/**
+ * Última chamada da condição (17/12, dono: "a IA vai prendendo… direciona para venda"). Sai NO LUGAR da despedida por silêncio
+ * enquanto a condição vale, uma vez por conversa: em vez de "vou encerrar", o prazo, o que resolve e o link. Sem "ao vivo"
+ * nem "gravado" (dono, 17/12: prefere não dizer).
+ */
+export function textoUltimaChamada(nome, cond) {
+  const n = nomeDeTratamento(nome);
+  const [dia, hora] = String(cond?.ate || '').split(/,?\s+/);
+  return `${n ? `${n}, antes` : 'Antes'} de eu te deixar à vontade: a condição especial do *Pronto para Arrematar em 7 Dias*${cond?.preco ? ` (${cond.preco})` : ''} vale só até ${dia || 'sábado'}${hora ? ` às ${hora}` : ''}. `
+    + 'É o método para você analisar o imóvel, calcular o lance máximo e arrematar com segurança, e já vem com 90 dias do BidPro Investidor Pro.\n\n'
+    + `${cond.link}\n\nSe ficou alguma dúvida, me responde aqui que eu te ajudo.`;
+}
+
+/** Já recebeu oferta do curso depois que a condição abriu? (aí a despedida normal basta) */
+export function jaOfereceuCondicao(conv, cond) {
+  const desde = Number(cond?.fim) - 7 * 86400_000;
+  return (Array.isArray(conv?.ofertas) ? conv.ofertas : []).some((o) => o?.produto === 'curso' && Date.parse(o.em) > desde);
+}
+
+export function catalogoComCondicao(catalogo = '', lancamentos = [], agora = Date.now()) {
+  let linhas = String(catalogo).split('\n');
+  for (const c of [condicaoVigente(lancamentos, agora)].filter(Boolean)) {
+    const { link, id, preco, ate } = c;
     linhas = linhas.map((x) => (!x.includes(`/p/curso/${id}`) ? x
       : `${(preco ? x.replace(/": R\$\s?[\d.,]*\d/, `": ${preco} na condição especial de lançamento, que vale até ${ate}`) : x).replace(/https:\/\/\S*\/p\/curso\/\S+/, link)} (é o link da condição especial: mande este)`));
   }
