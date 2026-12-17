@@ -126,6 +126,9 @@ export const TENANTS = {
   szortyka: { fonte: 'SZORTYKA', leiloeiro: 'Szortyka Leilões', base: 'https://szortykaleiloes.com.br', sufixo: 'Szortyka Leilões' },
   wendelgarcia: { fonte: 'WENDELGARCIA', leiloeiro: 'Wendel Garcia Leiloeiro', base: 'https://wendelgarcia.com.br', sufixo: 'Wendel Garcia' },
   zuccalmaglio: { fonte: 'ZUCCALMAGLIO', leiloeiro: 'Zuccalmaglio Leilões', base: 'https://zuccalmaglioleiloes.com.br', sufixo: 'Zuccalmaglio Leilões' },
+  // 16/12 (auditoria das juntas): JUCISRS mat. 543 (matrícula de 11/2026), fora da FENALEI. /leilao/lotes/imoveis HTTP 200,
+  // "IMÓVEIS 5 itens" e 5 links lote_id distintos (pg_net, grátis).
+  casaverde: { fonte: 'CASAVERDE', leiloeiro: 'Casa Verde Leilões', base: 'https://www.casaverdeleiloes.com.br', sufixo: 'Casa Verde Leilões' },
   // Só VENDA DIRETA de imóvel aberta hoje (0 lote de leilão na listagem; 1 bem /venda-direta/bem_id/N em cada).
   // Os da leva com listagem vazia ou só com venda direta ENCERRADA (amt, assertiva, deborabarz, butiá, alegranzzi,
   // costasalman, fumagalli, gb, oscarleiloes.com.br, pra, aurora, beltrame, bis, ck, cpk, deboramuller, eleva, lipinski,
