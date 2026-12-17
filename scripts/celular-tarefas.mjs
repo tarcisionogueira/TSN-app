@@ -122,6 +122,26 @@ export const LISTA = {
     return { argv: ['node', join(RAIZ, 'scripts/backfill-local-documento.mjs')],
       env: { APLICAR: a.aplicar === true ? '1' : '0', LIMITE: String(limite) }, timeoutMs: 40 * MIN };
   },
+
+  // 17/12: o `status` mostrou carga 13 constante e a rodada das 15h saindo com "já há um runner em execução" —
+  // sem como ver QUEM estava preso. Estes três só leem ou param o que é NOSSO (runner/coletores do repositório).
+  processos: () => ({ argv: ['bash', '-c',
+    'ps -eo pid,etime,pcpu,rss,args 2>/dev/null | grep -E "node|chrom|python|runner-|curl" | grep -v grep | cut -c1-220'],
+  timeoutMs: 1 * MIN }),
+
+  // Linhas do log do runner que citam uma fonte/palavra (ex.: {"padrao":"SOLEON"}), as 60 últimas.
+  'log-busca': (a) => {
+    const padrao = String(a.padrao || '');
+    if (!/^[A-Za-z0-9_]{2,30}$/.test(padrao)) return { erro: 'args.padrao inválido (letras, números e _)' };
+    return { argv: ['bash', '-c', 'grep -n -i -- "$P" ~/bidpro-runner.log | tail -n 60'], env: { P: padrao }, timeoutMs: 1 * MIN };
+  },
+
+  // Para uma rodada presa: o runner e os coletores do repositório (nunca outro processo do aparelho).
+  'parar-runner': () => ({ argv: ['bash', '-c', [
+    'pkill -f "scripts/runner-(celular|residencial).sh" && echo "runner parado" || echo "nenhum runner rodando"',
+    'pkill -f "tsn-app/scripts/(scraper|captura-documentos)" && echo "coletores parados" || echo "nenhum coletor rodando"',
+    'sleep 2; ps -eo pid,etime,args | grep -E "tsn-app/scripts" | grep -v grep | cut -c1-200 || true',
+  ].join('; ')], timeoutMs: 1 * MIN }),
 };
 
 async function rpc(nome, corpo) {
