@@ -86,8 +86,10 @@ export default function Comissoes() {
         // Rejeição de rede vira `null` aqui e cai no aviso de saldo abaixo, sem derrubar o resto.
         apiCall(suporte ? `/api/saque?ver_como=${encodeURIComponent(alvoId)}` : '/api/saque').catch(e => { console.warn('[comissoes] /api/saque', e); return null; }),
       ]);
-      supabase.rpc('admin_taxas_gateway', { p_dias: 90 }).then(({ data, error }) => {
-        if (error || !data?.gateways) return;   // sem permissão (parceiro comum) → coluna "—"
+      // 17/12 (#635): só o admin pode (a RPC levanta 'apenas admin'); para consultor/analista/advogado a chamada só
+      // gerava um 400 por visita. Sem a medição, a coluna fica "—", como já ficava.
+      if (role === 'admin') supabase.rpc('admin_taxas_gateway', { p_dias: 90 }).then(({ data, error }) => {
+        if (error || !data?.gateways) { if (error) console.warn('[comissoes] admin_taxas_gateway', error.message); return; }
         const m = {};
         for (const g of data.gateways) m[g.gateway] = g.pct_efetivo == null ? null : Number(g.pct_efetivo);
         setTaxaReal(m);
@@ -134,7 +136,7 @@ export default function Comissoes() {
     } finally {
       setLoading(false);
     }
-  }, [alvoId]);
+  }, [alvoId, role]);
 
   useEffect(() => {
     if (!ROLES_ELEGÍVEIS.includes(role)) { nav('/'); return; }
