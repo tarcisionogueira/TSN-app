@@ -269,13 +269,17 @@ export default async function handler(req, res) {
   const freioPago = new Date(Date.now() - 20 * 3600000).toISOString();
   const doResidencial = await fontesCobertasPeloResidencial(sb, HB_APURACAO, FONTES_APURACAO_RESIDENCIAL);
   const excluidasIm = doResidencial.length ? `fonte=not.in.(${[...FONTES_APURACAO_NAO_CONFIAVEL, ...doResidencial].join(',')})` : FONTES_EXCLUIDAS_SQL;
-  const rIm = await sb(`imoveis_leilao?and=(or(ativo.eq.true,suprimido_motivo.eq.praca_vencida),or(resultado_leilao.is.null,resultado_leilao.eq.indeterminado),or(resultado_apurado_em.is.null,resultado_apurado_em.lt.${freioPago}))&data_fim=gte.${desde}&data_fim=lt.${hojeBRT}&resultado_apuracao_tentativas=lt.${MAX_TENTATIVAS}&${excluidasIm}&select=id,fonte,modalidade,url_lote,link_edital,resultado_apuracao_tentativas,ativo&order=${ORDEM_FILA},data_fim.desc&limit=${LOTE_TAMANHO}`);
+  const rIm = await sb(`imoveis_leilao?and=(or(ativo.eq.true,suprimido_motivo.eq.praca_vencida),or(modalidade.is.null,modalidade.neq.venda_direta),or(resultado_leilao.is.null,resultado_leilao.eq.indeterminado),or(resultado_apurado_em.is.null,resultado_apurado_em.lt.${freioPago}))&data_fim=gte.${desde}&data_fim=lt.${hojeBRT}&resultado_apuracao_tentativas=lt.${MAX_TENTATIVAS}&${excluidasIm}&select=id,fonte,modalidade,url_lote,link_edital,resultado_apuracao_tentativas,ativo&order=${ORDEM_FILA},data_fim.desc&limit=${LOTE_TAMANHO}`);
   if (!rIm.ok) {
     const detalhe = await rIm.text().catch(() => '');
     console.error('[apurar-resultado-leilao] imoveis', rIm.status, detalhe.slice(0, 300));
     res.status(500).json({ error: 'Falha ao selecionar imóveis', detalhe: detalhe.slice(0, 300) });
     return;
   }
+  // VENDA DIRETA sai NA CONSULTA (17/12), não só aqui: filtrada só em JS, ela vinha no TOPO da fila
+  // (0 tentativas, nunca carimbada — a apuração não se aplica a proposta) e comia 35 das 250 vagas de
+  // TODA rodada, o mesmo defeito do LIMIT que o comentário de 21/09 descreve. O filtro em JS fica como
+  // rede para grafias fora do padrão (`venda online`, `venda-direta`).
   const candidatosImoveis = (await rIm.json().catch(() => []))
     .filter(im => !ehVendaDireta(im.modalidade))
     .map(im => ({ id: im.id, alvo: im.url_lote || im.link_edital, resultado_apuracao_tentativas: im.resultado_apuracao_tentativas, religarSeNaoVendido: im.ativo === false }));
