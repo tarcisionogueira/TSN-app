@@ -95,11 +95,16 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, ...(await cobrarCustas(s, { valor: v, boletoUrl: url, criadoPor: user.id })) });
     }
     if (b.acao === 'onr_pago') {
-      if (s.status !== 'custas_pagas') return res.status(409).json({ error: 'Só depois de o cliente pagar as custas (ou, no seu arremate, do boleto liberado)' });
+      // Boleto pago direto ao cartório (17/12): o dono pode concluir já em 'custas_cobradas', ao conferir o pagamento.
+      if (s.status !== 'custas_pagas' && !(s.status === 'custas_cobradas' && s.parametros?.custas_direto)) return res.status(409).json({ error: 'Só depois de o cliente pagar as custas (ou, no seu arremate, do boleto liberado)' });
       return res.status(200).json({ ok: true, servico: await atualizar(id, { status: 'concluido', onr_pago_em: new Date().toISOString() }) });
     }
     if (b.acao === 'reenviar') {
       const custas = s.status === 'custas_cobradas';
+      if (custas && s.parametros?.custas_direto && s.boleto_url) {
+        const w = await enviarWhats(s, { modelo: MODELO_COBRANCA, oQue: 'custas do cartório (boleto do próprio cartório, o pagamento vai direto para ele)', valor: s.custas_valor, link: s.boleto_url });
+        return res.status(200).json({ ok: w.enviado, whatsapp: w, erro: w.enviado ? null : w.motivo });
+      }
       const cobId = custas ? s.cobranca_custas_id : s.cobranca_id;
       if (!cobId || !['aguardando_pagamento', 'custas_cobradas'].includes(s.status)) return res.status(409).json({ error: 'Não há cobrança em aberto neste serviço' });
       const c = await cobrancaPaga(cobId);

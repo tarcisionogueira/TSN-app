@@ -10,6 +10,7 @@ import RegistroChecklist from '../components/RegistroChecklist';
 import LinkDocumentos from '../components/LinkDocumentos';
 import MatriculaLeitura from '../components/MatriculaLeitura';
 import CartorioCobrancas from '../components/CartorioCobrancas';
+import ItbiPrefeitura from '../components/ItbiPrefeitura';
 import { useIsMobile } from '../utils/useIsMobile';
 import FotoImovel from '../components/FotoImovel';
 import AndamentoProcessoCaso from '../components/AndamentoProcessoCaso';
@@ -525,6 +526,7 @@ function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permit
                   <MatriculaLeitura imovelId={ehUuid(imovelId) ? imovelId : null} arrematadoId={arr.id} onMudou={carregarDocs} />
                   <RegistroChecklist docs={docs} uid={arr.user_id} arr={arr} onProtocolado={carregarDocs} onAbrirDoc={abrirDoc} onAbrirDocPessoal={abrirDocPessoal} />
                   <CartorioCobrancas arr={arr} />
+                  <ItbiPrefeitura cidade={arr.cidade} uf={arr.estado} valorArrematacao={arr.valor_arrematacao} />
                 </>
               )}
               <ServicosCartorio arrematadoId={arr.id} ehEquipe={ehEquipe} ehAdmin={ehEquipe && !soLeitura} />

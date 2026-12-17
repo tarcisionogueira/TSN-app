@@ -142,12 +142,14 @@ export function textoArremateParaIa(itens, hoje = hojeBrasilia()) {
 /** Serviços de cartório do cliente (11/12) para a IA: o que está cobrado, pago e o link — ela nunca inventa valor. */
 export async function textoCartorioParaIa(userId) {
   const servs = await ler(`cartorio_servicos?cliente_id=eq.${userId}&status=in.(aguardando_pagamento,custas_cobradas,pago,aguardando_credito,liberado,protocolado,custas_pagas)`
-    + '&select=id,tipo,status,honorario,custo_estimado,custas_valor,cobranca_id,cobranca_custas_id,comprovantes&order=criado_em.desc&limit=5');
+    + '&select=id,tipo,status,honorario,custo_estimado,custas_valor,cobranca_id,cobranca_custas_id,comprovantes,boleto_url,parametros&order=criado_em.desc&limit=5');
   if (!servs.length) return '';
   const ROT = { visualizacao: 'matrícula de visualização', inteiro_teor: 'certidão de inteiro teor da matrícula', averbacao: 'averbação no cartório', registro: 'registro no cartório' };
   const EST = {
     aguardando_pagamento: (x) => `cobrança EM ABERTO de ${brl(Number(x.honorario) + Number(x.custo_estimado))}, link ${BASE}/#/cobranca/${x.cobranca_id}`,
-    custas_cobradas: (x) => `custas do cartório EM ABERTO: ${brl(x.custas_valor)} (valor exato do boleto do cartório), link ${BASE}/#/cobranca/${x.cobranca_custas_id}`,
+    custas_cobradas: (x) => (x.parametros?.custas_direto && x.boleto_url
+      ? `custas do cartório EM ABERTO: ${brl(x.custas_valor)}, boleto do PRÓPRIO cartório (o cliente paga direto ao cartório, não à BidPro): ${x.boleto_url}`
+      : `custas do cartório EM ABERTO: ${brl(x.custas_valor)} (valor exato do boleto do cartório), link ${BASE}/#/cobranca/${x.cobranca_custas_id}`),
     pago: () => 'pago; o pedido à ONR está sendo feito', aguardando_credito: () => 'pago; o pedido à ONR está sendo feito', liberado: () => 'honorário pago; a equipe vai protocolar no cartório',
     protocolado: () => 'protocolado no cartório; aguardando o cartório informar as custas', custas_pagas: () => 'custas pagas; a equipe paga o boleto do cartório',
   };

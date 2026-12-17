@@ -200,6 +200,17 @@ export async function cobrarCustas(servico, { valor, boletoUrl = null, criadoPor
     await avisarDono({ title: 'Boleto do cartório liberado', body: `${TIPOS[s.tipo].rotulo}: ${brl(v)}. Pague o boleto pela ONR e marque como pago na aba Registro.` });
     return { servico: s, cobranca: null };
   }
+  // 17/12 (dono, reforma tributária): com o BOLETO DO CARTÓRIO em mãos, o cliente paga direto ao cartório — as custas
+  // não passam pelo caixa da BidPro (cobramos só o honorário). Sem boleto (valor informado à mão), cai no fluxo antigo.
+  if (/^https:\/\//i.test(String(boletoUrl || ''))) {
+    const s = await atualizar(servico.id, {
+      status: 'custas_cobradas', custas_valor: v, custo_real: v, boleto_url: boletoUrl, cobranca_custas_id: null, wa_envios: 0,
+      parametros: { ...(servico.parametros || {}), custas_direto: true, comprovantes_antes: (servico.comprovantes || []).length },
+    });
+    const whatsapp = await enviarWhats(s, { modelo: MODELO_COBRANCA, oQue: 'custas do cartório (boleto do próprio cartório, o pagamento vai direto para ele)', valor: v, link: boletoUrl });
+    await avisarDono({ title: 'Boleto do cartório enviado ao cliente', body: `${brl(v)} (${TIPOS[s.tipo].rotulo}): o cliente paga direto ao cartório. Quando ele mandar o comprovante, você confirma e conclui na aba Registro.` });
+    return { servico: s, cobranca: null, whatsapp };
+  }
   const ctx = await contextoDoServico(servico);
   const cob = await criarCobranca({
     descricao: `Custas do cartório — ${TIPOS[servico.tipo].rotulo.toLowerCase()} (${imovelCurto(ctx?.arr)}), repassadas pelo valor do boleto`,

@@ -226,6 +226,20 @@ export default async function handler(req, res) {
           continue;
         }
         // D) custas pagas pelo cliente
+        if (s.status === 'custas_cobradas' && s.parametros?.custas_direto) {
+          // Boleto do cartório pago DIRETO pelo cliente: a prova é o comprovante que ele manda no WhatsApp (arquivado em
+          // `comprovantes`). Chegou comprovante novo → 'custas_pagas' e o dono confere e conclui; senão, lembrete.
+          if ((s.comprovantes || []).length > (Number(s.parametros.comprovantes_antes) || 0)) {
+            log.custas_pagas++;
+            if (seco) continue;
+            await atualizar(s.id, { status: 'custas_pagas', custas_pagas_em: new Date().toISOString(), wa_envios: 0 });
+            await avisarDono({ title: 'Cliente mandou o comprovante do cartório', body: `Serviço #${s.id}: confira o comprovante do boleto de ${brl(s.custas_valor)} e conclua na aba Registro.` });
+          } else if (horasDesde(s.wa_ultimo_em) >= 48 && (s.wa_envios || 0) < 4 && s.boleto_url) {
+            log.lembretes++;
+            if (!seco) await enviarWhats(s, { modelo: MODELO_LEMBRETE, oQue: 'custas do cartório (boleto do próprio cartório)', valor: s.custas_valor, link: s.boleto_url });
+          }
+          continue;
+        }
         if (s.status === 'custas_cobradas') {
           const c = await cobrancaPaga(s.cobranca_custas_id);
           if (c?.paga) {

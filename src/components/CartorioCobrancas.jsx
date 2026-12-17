@@ -96,7 +96,11 @@ export default function CartorioCobrancas({ arr }) {
       {msg && <div style={{ fontSize: 12, color: '#166534', background: '#f0fdf4', borderRadius: 8, padding: '7px 10px' }}>{msg}</div>}
 
       {(st?.servicos || []).map((s) => {
-        const [rot, cor, fundo] = STATUS[s.status] || [s.status, '#475569', '#f1f5f9'];
+        // Boleto do cartório pago direto pelo cliente (17/12): rótulos próprios, as custas não passam pela BidPro.
+        const direto = s.parametros?.custas_direto && ['custas_cobradas', 'custas_pagas'].includes(s.status);
+        const [rot, cor, fundo] = direto
+          ? (s.status === 'custas_cobradas' ? ['Boleto do cartório com o cliente (paga direto)', '#92400e', '#fef3c7'] : ['Comprovante recebido · conferir e concluir', '#9a3412', '#ffedd5'])
+          : STATUS[s.status] || [s.status, '#475569', '#f1f5f9'];
         const cobAberta = s.status === 'custas_cobradas' ? s.cobranca_custas : s.status === 'aguardando_pagamento' ? s.cobranca : null;
         return (
           <div key={s.id} style={{ border: '1px solid #f1f5f9', borderRadius: 10, padding: 9, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: '#334155' }}>
@@ -132,10 +136,10 @@ export default function CartorioCobrancas({ arr }) {
                   </span>
                 )}
                 {s.boleto_url && <a href={s.boleto_url} target="_blank" rel="noopener noreferrer" style={{ ...btn('white', '#9a3412'), textDecoration: 'none' }}><ExternalLink size={11} /> Boleto do cartório</a>}
-                {s.status === 'custas_pagas' && (
+                {(s.status === 'custas_pagas' || (s.status === 'custas_cobradas' && s.parametros?.custas_direto)) && (
                   <button style={btn('#166534')} disabled={ocupado === `o${s.id}`}
-                    onClick={async () => { if (!window.confirm('Confirma que você pagou o boleto do cartório na ONR?')) return; const j = await post(`o${s.id}`, { acao: 'onr_pago', id: s.id }); if (j) setMsg('Serviço concluído.'); }}>
-                    {ocupado === `o${s.id}` ? '…' : 'Paguei o boleto da ONR'}
+                    onClick={async () => { if (!window.confirm(s.parametros?.custas_direto ? 'Confirma que o cliente pagou o boleto direto ao cartório?' : 'Confirma que você pagou o boleto do cartório na ONR?')) return; const j = await post(`o${s.id}`, { acao: 'onr_pago', id: s.id }); if (j) setMsg('Serviço concluído.'); }}>
+                    {ocupado === `o${s.id}` ? '…' : s.parametros?.custas_direto ? 'Cliente pagou o cartório · concluir' : 'Paguei o boleto da ONR'}
                   </button>
                 )}
                 {['aguardando_pagamento', 'liberado', 'custas_cobradas', 'erro'].includes(s.status) && (
