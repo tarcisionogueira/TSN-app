@@ -13,6 +13,8 @@ import { acessoAssessoria } from '../src/lib/assessoria-acesso.js';
 import { logAtividade } from './_atividade.js';
 import { preencherSignatario } from './_signatario.js';
 import { pedidoRepetido, respostaRepetido } from './_pedido-unico.js';
+import { prepararEntrega, enviarComDocumento, emailDaParte, comTimbre } from './_contrato-entrega.js';
+import { emailsDaParte } from './_contrato-pdf.js';
 
 import { ipConfiavel } from './_rate-limit.js';
 // Finalização da assinatura eletrônica de contrato (link público).
@@ -363,6 +365,13 @@ export default async function handler(req) {
       if (Array.isArray(gr) && gr.length) { total = gr.length; assinadas = gr.filter(x => x.status === 'assinado').length; }
     }
     const completo = assinadas >= total;
+    // NUNCA derivar o link do header Origin: ele vem do cliente e o link carrega o TOKEN de
+    // assinatura de cada parte no fragmento — um POST com Origin forjado faria o BidPro enviar,
+    // do seu próprio domínio, um link para o site do atacante com o token de cada signatário.
+    const origin = process.env.APP_ORIGIN || 'https://bidprobrasil.com.br';
+    const { partes, codigo, anexos } = completo
+      ? await prepararEntrega({ sb, supabaseUrl: SUPABASE_URL, id: contrato.id, gid, token, origin })
+      : { partes: [], codigo: null, anexos: null };
     // E-mail do criador (equipe) p/ notificar. O e-mail vive em auth.users, NÃO em
     // perfis — o select antigo (perfis?select=email) falhava silencioso (coluna não
     // existe → catch → null) e o aviso "assinatura registrada" NUNCA saiu. Mesmo
@@ -377,20 +386,17 @@ export default async function handler(req) {
       criadorEmail = au?.email || null;
     }
     if (criadorEmail) {
-      // NUNCA derivar o link do header Origin: ele vem do cliente e o link carrega o TOKEN de
-      // assinatura de cada parte no fragmento — um POST com Origin forjado faria o BidPro enviar,
-      // do seu próprio domínio, um link para o site do atacante com o token de cada signatário.
-      const origin = process.env.APP_ORIGIN || 'https://bidprobrasil.com.br';
-      await enviarEmail({
+      await enviarComDocumento(anexos, (comAnexo) => ({
         to: criadorEmail,
         subject: completo ? `✅ Contrato totalmente assinado: ${titulo}` : `✍️ Assinatura registrada (${assinadas}/${total}): ${titulo}`,
-        html: `<p>Olá${criadorNome ? ' ' + criadorNome : ''}!</p>
+        html: comTimbre(`<p>Olá${criadorNome ? ' ' + escapeHtml(criadorNome) : ''}!</p>
                <p><strong>${escapeHtml(quem)}</strong> assinou o contrato <strong>${escapeHtml(titulo)}</strong>.</p>
                <p>Progresso: <strong>${assinadas} de ${total}</strong> parte(s) assinaram.${completo ? ' O contrato está <strong>totalmente assinado</strong>.' : ''}</p>
-               <p><a href="${origin}#/contratos" style="display:inline-block;padding:10px 18px;background:#0D63DB;color:#fff;border-radius:8px;text-decoration:none;font-weight:700">Ver contratos</a></p>
-               <p>BidPro Brasil</p>`,
+               ${comAnexo ? '<p>O documento assinado está <strong>em anexo</strong>.</p>' : ''}
+               <p><a href="${origin}/#/contratos" style="display:inline-block;padding:10px 18px;background:#0D63DB;color:#fff;border-radius:8px;text-decoration:none;font-weight:700">Ver contratos</a></p>`, origin),
         meta: { tipo: 'contrato' },
-      }).catch(() => {});
+        idempotencyKey: `contrato-criador-${contrato.id}`,
+      })).catch((e) => console.error('[assinar-contrato] aviso ao criador:', e?.message || e));
       // Linha do tempo (Cliente 360) do criador.
       sb('rpc/registrar_atividade', { method: 'POST', body: JSON.stringify({
         p_user_id: contrato.criado_por,
@@ -401,36 +407,17 @@ export default async function handler(req) {
     }
 
     // ENTREGA DO DOCUMENTO ASSINADO (pedido do dono): quando TODAS as partes assinaram, CADA parte
-    // recebe por e-mail o link do documento devidamente assinado (abre em modo leitura pelo token,
-    // sem precisar de conta). Vale para grupo (várias partes) e para contrato de parte única.
-    if (completo) {
-      // NUNCA derivar o link do header Origin: ele vem do cliente e o link carrega o TOKEN de
-      // assinatura de cada parte no fragmento — um POST com Origin forjado faria o BidPro enviar,
-      // do seu próprio domínio, um link para o site do atacante com o token de cada signatário.
-      const origin = process.env.APP_ORIGIN || 'https://bidprobrasil.com.br';
-      let partes = [];
-      if (gid) {
-        partes = await sb(`contratos_link?contrato_grupo_id=eq.${encodeURIComponent(gid)}&select=assinante_email,token`).then(x => x.json()).catch(() => []);
-      } else {
-        partes = [{ assinante_email: contrato.assinante_email, token }];
-      }
-      if (Array.isArray(partes)) {
-        await Promise.all(partes.filter(p => p?.assinante_email && p?.token).map(p =>
-          enviarEmail({
-            to: p.assinante_email,
-            subject: `📄 Documento assinado por todas as partes: ${titulo}`,
-            html: `<p>Olá!</p>
-                   <p>O contrato <strong>${escapeHtml(titulo)}</strong> foi assinado por TODAS as partes e agora tem validade jurídica (MP 2.200-2/2001 e Lei 14.063/2020).</p>
-                   <p>Acesse o documento devidamente assinado, com as informações de assinatura ao final:</p>
-                   <p><a href="${origin}#/c/${p.token}" style="display:inline-block;padding:11px 20px;background:#0D63DB;color:#fff;border-radius:8px;text-decoration:none;font-weight:700">Ver documento assinado</a></p>
-                   <p>Ou copie o link: ${origin}#/c/${p.token}</p>
-                   <p>BidPro Brasil</p>`,
-            meta: { tipo: 'contrato' },
-          }).catch(() => {})
-        ));
-      }
+    // recebe o PDF assinado, no e-mail do convite e no que digitou ao assinar. Quem criou o contrato
+    // já recebeu o anexo acima. Uma por vez: cada e-mail carrega o arquivo inteiro na memória.
+    const enviados = new Set([String(criadorEmail || '').toLowerCase()]);
+    for (const parte of partes) {
+      const para = emailsDaParte(parte).filter((e) => !enviados.has(e));
+      if (!para.length) continue;
+      para.forEach((e) => enviados.add(e));
+      await enviarComDocumento(anexos, (comAnexo) => emailDaParte({ para, parte, titulo, codigo, origin, comAnexo }))
+        .catch((e) => console.error('[assinar-contrato] entrega à parte:', e?.message || e));
     }
-  } catch { /* notificação é best-effort */ }
+  } catch (e) { console.error('[assinar-contrato] notificação (a assinatura já está gravada):', e?.message || e); }
 
   return new Response(JSON.stringify({ ok: true, assinado_em, hash }), { status: 200, headers });
 }

@@ -7,6 +7,7 @@ import { apiCall } from '../utils/apiCall';
 import { useIsMobile } from '../utils/useIsMobile';
 import AssinaturaCanvas from '../components/AssinaturaCanvas';
 import { gerarContratoPDF } from '../components/ContratoPDF';
+import PdfViewer from '../components/PdfViewer';
 
 // TELA ÚNICA de contratos (pedido do dono: um só visual, funcionalidades juntas).
 // - CLIENTE/equipe não-admin: vê os PRÓPRIOS contratos (ler, assinar, ver assinantes, comprovante).
@@ -558,6 +559,8 @@ export default function Contratos() {
                   </div>
                   {ehImg(detalhe.arquivo_nome, detalhe.arquivo_url)
                     ? <img src={detalhe.arquivo_url} alt="Documento" style={{ width: '100%', borderRadius: 10, maxHeight: 520, objectFit: 'contain', background: '#fff', border: '1px solid #e2e8f0' }} />
+                    : /\.pdf($|\?|#)/i.test(detalhe.arquivo_nome || detalhe.arquivo_url)
+                    ? <div style={{ maxHeight: '55vh', overflowY: 'auto' }}><PdfViewer url={detalhe.arquivo_url} /></div>
                     : <iframe src={detalhe.arquivo_url} title="Documento" style={{ width: '100%', height: '55vh', border: '1px solid #e2e8f0', borderRadius: 10, background: '#fff' }} />}
                 </div>
               ) : (
