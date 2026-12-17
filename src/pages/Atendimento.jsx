@@ -117,17 +117,19 @@ const segOf = c => c.segmento || (c.user_id ? 'outro' : 'curioso');
 // POTENCIAL (17/12, regra escolhida pelo dono). Os sinais vêm de chamados_potencial (interesse lido pela IA na
 // conversa + caminho aprender/arrematar); a regra fica aqui, à vista:
 //   Assessoria = pediu assessoria OU quer arrematar já (caminho 'arrematar').
-//   Compra     = interesse em curso, e-book ou plano E está respondendo (temperatura quente ou morna).
+//   Compra     = interesse em curso, e-book ou plano E interesse VALIDADO (17/12, dono pediu ajuste): a IA mandou a
+//                escolha "Quero comprar · Falar com atendente", a pessoa pediu atendente sobre o produto, ou está quente
+//                (pediu preço, link ou pagamento). Morno sozinho não conta mais: inflava a fila com lead de palestra.
 // Assessoria vence quando os dois valem (é o ticket maior). Sem sinal legível, o chamado fica em "Sem sinal".
 const POTENCIAIS = {
   assessoria: { label: 'Assessoria', emoji: '🏛️', cor: '#7c2d12', bg: '#ffedd5', criterio: 'Pediu assessoria ou quer arrematar já (não só aprender).' },
-  compra:     { label: 'Compra',     emoji: '🛒', cor: '#166534', bg: '#dcfce7', criterio: 'Interesse em curso, e-book ou plano e está respondendo (quente ou morno).' },
+  compra:     { label: 'Compra',     emoji: '🛒', cor: '#166534', bg: '#dcfce7', criterio: 'Interesse validado em curso, e-book ou plano: recebeu a escolha comprar × atendente, pediu atendente sobre o produto ou está quente.' },
   sem:        { label: 'Sem sinal',  emoji: '',   cor: '#64748b', bg: '#f1f5f9', criterio: 'A IA ainda não leu interesse, ou a pessoa não está respondendo.' },
 };
 const INTERESSE_COMPRA = ['curso', 'ebook', 'investidor_pro', 'veiculos', 'combo'];
 const potencialDe = (c) => {
   if (c.interesse === 'assessoria' || c.caminho === 'arrematar') return 'assessoria';
-  if (INTERESSE_COMPRA.includes(c.interesse) && ['quente', 'morno'].includes(c.temperatura)) return 'compra';
+  if (INTERESSE_COMPRA.includes(c.interesse) && (c.validado || c.temperatura === 'quente')) return 'compra';
   return 'sem';
 };
 
@@ -433,14 +435,14 @@ export default function Atendimento() {
         const [{ data: ult, error: eUlt }, { data: lib, error: eLib }, { data: pot, error: ePot }] = await Promise.all([
           supabase.rpc('chamados_ultima_mensagem', { p_ids: lista.map((c) => c.id) }),
           idsWa.length ? supabase.rpc('wa_ligacao_liberadas', { p_ids: idsWa }) : { data: [], error: null },
-          supabase.rpc('chamados_potencial', { p_ids: lista.map((c) => c.id) }),
+          supabase.rpc('chamados_potencial_venda', { p_ids: lista.map((c) => c.id) }),
         ]);
         // Potencial (17/12). Ilegível: os chips de potencial avisam "não consegui ler" em vez de mostrar 0.
         setErroPot(ePot ? (ePot.message || 'erro desconhecido') : '');
         if (ePot) console.warn('[atendimento] potencial da fila:', ePot.message);
         else {
           const sinais = new Map((pot || []).map((p) => [p.chamado_id, p]));
-          lista = lista.map((c) => { const p = sinais.get(c.id); return p ? { ...c, interesse: p.interesse, caminho: p.caminho } : c; });
+          lista = lista.map((c) => { const p = sinais.get(c.id); return p ? { ...c, interesse: p.interesse, caminho: p.caminho, validado: !!p.validado } : c; });
         }
         // Quem já autorizou ligação (15/12). Ilegível: a fila segue sem a etiqueta, e o motivo fica no console.
         if (eLib) console.warn('[atendimento] autorizações de ligação:', eLib.message);
