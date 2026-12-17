@@ -106,6 +106,11 @@ export const TENANTS = {
   franklin: { fonte: 'FRANKLINLEIL', leiloeiro: 'Franklin Leilões (Renata Franklin Simões)', base: 'https://www.franklinleiloes.com.br', catalogo: '/sitemap.xml' }, // 19 no feed
   verona: { fonte: 'VERONALEIL', leiloeiro: 'Verona Leilões (Odilson Alves de Oliveira)', base: 'https://www.veronaleiloes.com.br', catalogo: '/sitemap.xml' }, // 14 no feed
   cris: { fonte: 'CRISLEILOES', leiloeiro: 'Cris Leilões (Cristiane Franklin Simões)', base: 'https://www.crisleiloes.com.br', catalogo: '/sitemap.xml' }, // 13 no feed
+  // 17/12 (auditoria das juntas, listas oficiais JUCEG/JUCEMG): feed /sitemap.xml lido pelo banco e passado no motor em seco.
+  // Cruvinel: 58 <listing>, quase tudo gema/joia, todos com a última praça vencida → 0 aberto hoje. Trato Forte: 2 <listing>
+  // (casa em Unaí/MG e um Sandero) com <end_date> 1900-01-01 (sentinela da plataforma) → 0 aberto. Ligados vazios (regra do dono).
+  cruvinel: { fonte: 'CRUVINELLEIL', leiloeiro: 'Leilões Cruvinel (Sergio Luiz Cruvinel, JUCEG 174/025)', base: 'https://www.leiloescruvinel.com.br', catalogo: '/sitemap.xml' }, // 0 aberto (GO)
+  tratoforte: { fonte: 'TRATOFORTE', leiloeiro: 'Trato Forte Leilões (Caio Marcos Campos Caldeira, JUCEMG 1398)', base: 'https://www.tratoforteleiloes.com.br', catalogo: '/sitemap.xml' }, // 0 aberto (MG)
   insigne: { fonte: 'INSIGNELEIL', leiloeiro: 'Insigne Leilões (Cesar Augusto de Souza Santos)', base: 'https://www.insigneleiloes.com.br', catalogo: '/sitemap.xml' }, // 8 no feed
   // 04/11 — SÓ PELO RUNNER RESIDENCIAL (`soResidencial`): o feed dá 400 ao servidor do banco (pg_net) e 200 do IP
   // residencial do dono. Dry-run daqui: LEILAONET 23 enumerados / 22 prontos (inclui imóveis da Justiça Federal),

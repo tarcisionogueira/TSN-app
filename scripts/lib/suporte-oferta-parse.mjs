@@ -39,6 +39,9 @@ export const TENANTS = {
   rapidaovende: { fonte: 'RAPIDAOVENDE', leiloeiro: 'Rapidão Vende', base: 'https://rapidaovende.com.br' }, // 3, TO
   // 26/10 (3ª leva das Juntas, regra do dono: 1 lote já vale): /buscador?categoria=2 dá 404, /busca?tipo=Imoveis abre com
   // `var lote`. Catálogo e lote lidos pelo banco e passados no motor em seco.
+  // 17/12 (auditoria das juntas, JUCESE mat. 102): home Suporte com /busca?tipo=Veiculos e /leiloes/<id>; /busca?tipo=Imoveis
+  // é este front. Seco do motor sobre as páginas lidas pelo banco: 5 enumerados, 5 prontos (Desterro/PB, R$ 80 mil a 700 mil).
+  marcotulio: { fonte: 'MARCOTULIO', leiloeiro: 'Marco Túlio Leilões (Marco Túlio Montenegro Cavalcanti Dias)', base: 'https://www.marcotulioleiloes.com.br' }, // 5, PB
   edgarcarvalho: { fonte: 'EDGARCARVALHO', leiloeiro: 'Edgar de Carvalho Jr. Leiloeiro', base: 'https://edgarcarvalholeiloeiro.com.br' }, // 1, RJ
   // 26/10 — LIGADOS (regra do dono: ATIVO em família que já lemos fica ligado mesmo sem imóvel aproveitável hoje).
   // Pelo banco: /busca?tipo=Imoveis HTTP 200 com o <title> "Busca(dor) | <site>" do front "oferta" (o /buscador antigo dá

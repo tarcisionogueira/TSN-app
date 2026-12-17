@@ -96,6 +96,20 @@ export const TENANTS = {
   // a home lista os LOTES direto (/externo/lote/<id>/<slug>, 8 hoje). Seco com este parser: 8 de 8 lidos com cidade, valor e
   // praça (Lages, Canoinhas, Rio do Sul, Porto União, Camocim/CE…); 2 "Bem" de R$ 5–35 mil saem no naoEhImovel.
   casadoleilao: { fonte: 'CASADOLEILAO', leiloeiro: 'Casa do Leilão (Paulo Castelan Minatto)', base: 'https://casadoleilao.com' },
+  // 17/12 (auditoria das juntas, lista oficial da JUCIS-DF). Catálogo, leilões e lotes lidos pelo banco e passados no motor em
+  // seco. DF Leilões: 2 leilões, 2 imóveis prontos (dfleiloes_822 apartamento e dfleiloes_828 terreno, Brasília). Eixo: só o
+  // leilão SIMULAÇÃO de 2043 (sai como encerrado). Martha Helena: "Não existem leilões cadastrados" — ligada vazia (regra do dono).
+  // De Araújo (JUCIS-DF 117) e Guará (JUCEPAR 26/447-L): 3º layout da plataforma (`../cliente/`, /externo/ dá 404), na RAIZ.
+  // Seco: De Araújo 59 lotes em 3 leilões, 1 imóvel aberto (dearaujo_1736, apartamento no Rio de Janeiro/RJ, R$ 5,68 mi),
+  // 50 veículos/diversos, 8 encerrados. Guará: 4 lotes em 2 leilões, todos encerrados. Delano e Águia (/externo/, layout
+  // clássico): home sem leilão de imóvel hoje (Delano: 1 leilão sem lote). Os três vazios ligados pela regra do dono.
+  dearaujo: { fonte: 'DEARAUJO', leiloeiro: 'De Araújo Leilões (Denise Araújo dos Santos, JUCIS-DF 117)', base: 'https://www.dearaujoleiloes.com.br', catalogo: '/' }, // 1 (RJ)
+  guara: { fonte: 'GUARALEILOES', leiloeiro: 'Guará Leilões (Djalma Rodrigues Nascimento)', base: 'https://www.guaraleiloes.com.br', catalogo: '/' }, // 0 (PR)
+  delano: { fonte: 'DELANOLEIL', leiloeiro: 'Delano Leilões', base: 'https://www.delanoleiloes.com.br' }, // 0
+  aguia: { fonte: 'AGUIALEIL', leiloeiro: 'Águia Leilões', base: 'https://www.aguialeiloes.com.br' }, // 0
+  dfleiloes: { fonte: 'DFLEILOES', leiloeiro: 'DF Leilões (Fernando Cézar Tobias da Silva, JUCIS-DF 13)', base: 'https://dfleiloes.com.br' }, // 2 (DF)
+  eixo: { fonte: 'EIXOLEILOES', leiloeiro: 'Eixo Leilões (Frederico Gustavo Fonseca Iunes, JUCIS-DF 91)', base: 'https://www.eixoleiloes.com.br' }, // 0 (DF)
+  marthahelena: { fonte: 'MARTHAHELENA', leiloeiro: 'Martha Helena Leiloeira (Martha Helena Tobias da Silva, JUCIS-DF 103)', base: 'https://marthahelenaleiloeira.com.br' }, // 0 (DF)
 };
 
 // Leilão/lote de TESTE da plataforma (brasilialeiloes, rodrigo, IPC, marquesbarreto, lucasignacio — 24/10) e de
@@ -337,7 +351,15 @@ function parseResponsivo(h, url) {
   const descricao = completa.length > curta.length ? completa : curta;
   const multi = !!curta && ehEditalMultiBens(completa);
   const pelaBarra = multi ? cidadePorBarra(curta) : { cidade: null };
-  const { cidade, estado } = pelaBarra.cidade ? pelaBarra : cidadeDoLote({ url, local, texto: `${curta} ${completa}` });
+  let { cidade, estado } = pelaBarra.cidade ? pelaBarra : cidadeDoLote({ url, local, texto: `${curta} ${completa}` });
+  // 17/12 (De Araújo, DF): lote sem "-em-<cidade>" no slug e LOCAL só com a UF; a cidade do BEM está no botão
+  // `bem-localizacao` ("RIO DE JANEIRO, RJ"). Só entra se existir no IBGE.
+  if (!cidade) {
+    const bl = (h.match(/class="bem-localizacao"[^>]*>(?:\s*<i[^>]*><\/i>)?\s*([^<,]+),\s*([A-Z]{2})\s*</i) || []);
+    if (bl[1] && Object.prototype.hasOwnProperty.call(MUNICIPIOS, `${bl[2]}|${normCidade(bl[1])}`)) {
+      ({ cidade, estado } = { cidade: comAcento(bl[1].trim(), bl[2], `${curta} ${completa}`), estado: bl[2] });
+    }
+  }
 
   // Praças do cabeçalho: "<b>1º Leilão</b><p> 10/11/2026 às 10:00:00" ou "<b>Data</b><p> …" (uma por praça).
   // `<b class="me-1">1ª Hasta</b>` (26/10, Dux): rótulo com atributo e "Hasta" no lugar de "Leilão".

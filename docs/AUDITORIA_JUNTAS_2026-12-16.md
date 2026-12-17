@@ -95,8 +95,8 @@ thaisteixeira, vargasepinto).
 ## 5. Para decisão do dono (por ordem de custo)
 
 **A. Plataforma conhecida, mas não é só configuração (conferir antes de ligar):**
-- `dfleiloes.com.br` (DF): plataforma Leiloar, 2 imóveis abertos (lotes 822 e 828), mas a página do lote não tem os
-  marcadores dos dois templates que o `leiloar-parse` conhece. Precisa de um teste em seco com fixture.
+- `dfleiloes.com.br` (DF): plataforma Leiloar, 2 imóveis abertos (lotes 822 e 828). **Corrigido em 17/12:** a frase
+  "a página do lote não tem os marcadores" estava errada; o motor em seco leu os dois lotes. Ligado (seção 6).
 - `salgueiroleiloes.com.br` (RS): Leiloar, mas `/externo/` dá 404 e a raiz é uma casca vazia, como em 24/10.
   Segue fora.
 - `marcotulioleiloes.com.br` (SE), `pelesleiloes.com.br` (MG): Suporte Leilões. Marco Tulio hoje só chega pelo DJEN.
@@ -127,3 +127,59 @@ também ficaram sem leitura.
   código. 31 desses domínios não estão no repositório pelo radical; a triagem explica todos (white-label LJUD,
   redirecionamento, white-label Superbid). Isso **não prova** que os lotes chegam hoje.
 - `coletado` = há pelo menos 1 lote ativo cujo host bate com o domínio. Não mede se a cobertura do site é completa.
+
+## 6. 17/12 — os 7 pedidos pelo dono e a 2ª varredura
+
+Tudo lido pelo banco (pg_net, grátis; `bastidor.req`, tarefas `juntas_1712_*`). Nenhum Bright Data, nenhum crédito
+Firecrawl novo. Cada tenant passou antes pelo motor real (`coletarTenant`) em seco sobre as páginas vivas. O cadastro está em
+`supabase/migrations/20261217_juntas_tenants_e_dominios.sql`. A entrada em `fonte_saude` só aparece depois da próxima
+rodada de coleta de cada família.
+
+**Os 7 pedidos:**
+
+| Leiloeiro | Plataforma | Resultado do seco | O que mudou |
+|---|---|---|---|
+| DF Leilões (JUCIS-DF 13) | Leiloar | 2 imóveis prontos (apartamento e terreno, Brasília) | tenant `DFLEILOES` |
+| Marco Tulio (JUCESE 102) | Suporte, front "oferta" | 5 imóveis prontos (Desterro/PB) | tenant `MARCOTULIO` |
+| Eixo (JUCIS-DF 91) | Leiloar | só o leilão de SIMULAÇÃO, 0 imóvel | tenant `EIXOLEILOES` (vazio); domínio da junta corrigido |
+| Martha Helena (JUCIS-DF 103) | Leiloar | "Não existem leilões cadastrados" | tenant `MARTHAHELENA` (vazio); domínio corrigido |
+| Shiokawa (JUCESP 820, JUCER 037/2022) | Ares | já era tenant `SHIOKAWA`; 0 ativo hoje | só o domínio da junta |
+| Alvaro (JUCIS-DF 59) | white-label LJUD | os lotes chegam pela fonte `LJUD` (166 no histórico, 0 ativo hoje) | só o cadastro |
+| Peles (JUCEMG 1330) | Suporte antigo (`/buscador`) | já estava em `SUPORTE_TENANTS`; 0 imóvel hoje | domínio corrigido (o antigo não resolve DNS) |
+
+**Achados na 2ª varredura, em plataforma conhecida, e ligados:**
+
+- De Araújo (JUCIS-DF 117 / JUCEG): Leiloar, 3º layout (na raiz). 59 lotes, **1 imóvel aberto** (apartamento no Rio de
+  Janeiro/RJ). Para ler a cidade desse layout, o `leiloar-parse` agora usa o botão `bem-localizacao` quando o slug e o
+  LOCAL não trazem a cidade.
+- Colosso (JUCEP 23/2019): **1 imóvel**. Leilões PB (JUCEP 07/2013): **2 imóveis**. Os dois usam o template antigo da Suporte
+  e foram para `SUPORTE_TENANTS`.
+- Ligados vazios (a plataforma foi confirmada e não há imóvel aberto hoje): Guará (Leiloar, 4 lotes encerrados), Delano e
+  Águia (Leiloar), Lorena Inácio (LeilãoPro), Breno Henrique (Suporte "lei"), Cruvinel e Trato Forte (Degrau).
+- **Não ligado:** Via Leilões (`vialeiloes.com.br`). É a mesma plataforma do `HCLEILOES` e o motor enumera 67 lotes, mas o
+  seco leu uma caminhonete F-350 como "terreno". O parser `leilovia` precisa de correção antes.
+- Observação sobre o Degrau: o feed da Trato Forte usa `end_date` 1900-01-01 como "sem data". Hoje o `degrau-feed` trata isso
+  como vencido. Não afeta nenhum imóvel aberto agora.
+
+**Juntas que continuam sem leitura** ("não consegui ler", o que não quer dizer "sem leiloeiro"):
+- JUCESP: o VRE só responde ao formulário POST com token antiforgery. Um GET dá 404. A base de SP continua sendo a da FENALEI
+  (530).
+- JUCERN, JUCEAL, JUCEMA e JUCEPI (Sigfácil): a lista é montada em Angular e o endpoint não aparece no bundle principal.
+- JUCEC e JUCAP: erro de certificado SSL. JUCEAC: o DNS não resolve. JUCEPE: a página só monta por JS.
+
+**Famílias de leitor novo** (131 domínios `nao_coletado` sem plataforma conhecida, home lida pelo banco). A ordem é por
+ganho provável, isto é, sites cobertos × menções a imóvel. O número de lotes ativos de cada família **não foi medido**:
+os sites são SPA ou dependem de API.
+
+1. **Angular "/app/"** (mesmo bundle `main.808a8eb6…` em 9 sites: taileiloes, alinemaros, amarquesleiloes, omega1leiloes,
+   hitoleiloes, foxleiloes, gestordeleiloes, vvleiloes, fabrikadeleiloes). A API JSON responde pelo banco:
+   `GET /app/leilaopregao` deu `{"leiloes":[]}` na Tai, e os lotes saem de `POST /app/lotes`. Um leitor cobre os 9.
+2. **NOVASERRANA** (Webzi/"eblonline", 4 sites em MG/ES: leiloesnovaserrana, lorranaleiloes, leonardoveigaleiloes,
+   ruamgotardoleiloes). Já existe `scripts/recon-novaserrana.mjs`. A API pede um token de cliente anônimo, que vem do bundle.
+3. **Leilovia** (Via Leilões): só a correção do parser (ver acima), com 4 imóveis encerrados no catálogo de hoje.
+4. Sites próprios, um leitor para cada, por menções a imóvel na home: lauschnerimoveis (23, Next.js), aleiloeira.leilao.br
+   (15, Vue), maycosantos.lel.br (14), rossileiloes (13), leiloeiropublico (11), celsocunhaleiloes (7). O parquedosleiloes (14)
+   **já tem parser** e está com 0 ativo: é para conferir no monitor, não para escrever leitor.
+5. Sem leitor possível: 16 em WordPress e 3 em Wix (vitrine institucional sem catálogo comum); 5 páginas iguais de 27 KB
+   sem título (correleiloes, leiloeslr, londinaleiloes, emidiomedeiros, bernardini: só o script de consentimento, sem
+   conteúdo); 11 com SSL inválido ou timeout e 5 com DNS morto.

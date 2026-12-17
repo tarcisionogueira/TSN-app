@@ -6002,6 +6002,12 @@ const SUPORTE_TENANTS = [
   // Donizette: só o `.leilao.br` (ver acima). O .com.br é o MESMO site; os dois juntos gerariam o mesmo `fonte_id`.
   // 28/10 (medição da junta `medicao_2810`): /buscador?categoria=2 responde 200 com 12 `article.lote-main` na 1ª página.
   { domain: 'pamelaleiloeira.com.br', leiloeiro: 'Pamela Leiloeira' },
+  // 17/12 (auditoria das juntas, lista oficial da JUCEP-PB): /buscador?categoria=2 HTTP 200 pelo banco com o MESMO
+  // `article.lote-main`. Lido com o seletor do coletor (Chrome, página do banco): Colosso 1 imóvel (cod. 629, apartamento
+  // TRT13, R$ 110 mil), Leilões PB 2 (cod. 43271 apartamento em Manaíra/JP R$ 120 mil; 44426 imóvel rural em Conceição/PB
+  // R$ 65 mil) — os dois sem `bem-index`, o id sai do `.strong-cod`.
+  { domain: 'colossoleiloes.com.br', leiloeiro: 'Colosso Leilões (Samara Barbosa Araújo, JUCEP 23/2019)' },
+  { domain: 'leiloespb.com.br', leiloeiro: 'Leilões PB (Cleber da Silva Melo, JUCEP 07/2013)' },
 ];
 
 // Lote de TESTE do próprio leiloeiro (SUEDPETER 21/08: "LEILÃO TESTE - LOTE 02" no evento

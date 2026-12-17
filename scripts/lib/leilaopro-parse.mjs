@@ -129,6 +129,9 @@ export const TENANTS = {
   // 16/12 (auditoria das juntas): JUCISRS mat. 543 (matrícula de 11/2026), fora da FENALEI. /leilao/lotes/imoveis HTTP 200,
   // "IMÓVEIS 5 itens" e 5 links lote_id distintos (pg_net, grátis).
   casaverde: { fonte: 'CASAVERDE', leiloeiro: 'Casa Verde Leilões', base: 'https://www.casaverdeleiloes.com.br', sufixo: 'Casa Verde Leilões' },
+  // 17/12 (lista oficial da JUCEPAR, mat. 25/442-L): /leilao/lotes/imoveis HTTP 200 com o menu da plataforma e nenhum lote
+  // hoje (seco do motor: 0 enumerado). Ligada vazia (regra do dono).
+  lorenainacio: { fonte: 'LORENAINACIO', leiloeiro: 'Lorena Inácio Leilões', base: 'https://www.lorenainacioleiloes.com.br', sufixo: 'Lorena Inacio Leilões' },
   // Só VENDA DIRETA de imóvel aberta hoje (0 lote de leilão na listagem; 1 bem /venda-direta/bem_id/N em cada).
   // Os da leva com listagem vazia ou só com venda direta ENCERRADA (amt, assertiva, deborabarz, butiá, alegranzzi,
   // costasalman, fumagalli, gb, oscarleiloes.com.br, pra, aurora, beltrame, bis, ck, cpk, deboramuller, eleva, lipinski,

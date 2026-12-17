@@ -23,6 +23,9 @@ export const TENANTS = {
   // 13/12: Luiz Lobato migrou (2ª vez) para este front Next.js ("openleiloes" da Suporte): /busca?tipo=Imoveis dava 404 e a
   // fonte aparecia "fora do ar". Seco em 13/12: 11 leilões abertos/próximos, quase todos de lote único (a página do
   // leilão redireciona ao lote — tratado em extrairUrlsDeLoteVeiculo).
+  // 17/12 (lista oficial da JUCEMAT, mat. 146): /leiloes?situacao=andamento HTTP 200 neste front, "Nenhum leilão encontrado"
+  // hoje. Ligado vazio (regra do dono). O mesmo leiloeiro também opera maisleilao.com.br (SUPORTE).
+  brenohenrique: { fonte: 'BRENOHENRIQUE', leiloeiro: 'Breno Henrique Leilões (Breno Henrique Soares Lopes)', base: 'https://www.brenohenriqueleiloes.com.br', catalogosExtras: EXTRAS },
   luizlobato: { fonte: 'LUIZLOBATO', leiloeiro: 'Luiz Lobato Leilões', base: 'https://luizlobatoleiloeiro.com.br', catalogosExtras: EXTRAS },
 };
 
