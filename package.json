@@ -99,6 +99,7 @@
     "testar:whatsapp": "node scripts/testes/whatsapp-nao-inventa-plano-do-cliente.mjs",
     "testar:wa-sdr": "node scripts/testes/whatsapp-catalogo-venda.mjs",
     "testar:niveis": "node scripts/testes/mercadologico-tres-niveis.mjs",
+    "testar:analise-tecnica": "node scripts/testes/analise-tecnica.mjs",
     "testar:valor-mercado": "node scripts/testes/valor-mercado-nivel3.mjs",
     "testar:mercadologico-4": "node scripts/testes/mercadologico-quatro-casos.mjs",
     "testar:valor-sem-area": "node scripts/testes/valor-sem-area-nao-e-valor.mjs",

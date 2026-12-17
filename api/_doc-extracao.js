@@ -619,3 +619,117 @@ export async function pagamentoAprender(fonte, modalidade, regras) {
     });
   } catch { /* aprendizado nunca bloqueia */ }
 }
+
+/**
+ * FATOS TÉCNICOS DO IMÓVEL (17/12, Análise técnica) — idade, datas, vistoria, conservação e indícios de problema, por regex
+ * (custo zero). Alimenta `doc_fatos.tecnico.<fonte>`; nível e custo são calculados depois, em src/lib/analise-tecnica.js.
+ * Só devolve o que o texto AFIRMA. `fonte`: 'laudo' | 'edital' | 'matricula' (a régua muda: edital traz cláusula genérica
+ * "no estado de conservação em que se encontra", e laudo traz a tabela de Heidecke, que cita trinca sem ser deste imóvel).
+ */
+const MESES_PT = { janeiro: 1, fevereiro: 2, marco: 3, abril: 4, maio: 5, junho: 6, julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12 };
+const MES_RE = '(janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)';
+const DATA_RE = `(\\d{1,2})[/.](\\d{1,2})[/.]((?:19|20)\\d{2})|(\\d{1,2})[ºo°]?\\s+(?:de\\s+)?${MES_RE}\\s+(?:de\\s+)?((?:19|20)\\d{2})`;
+const MES_ANO_RE = `${MES_RE}\\s*(?:de\\s+|/\\s*)((?:19|20)\\d{2})`;
+const mesNum = (s) => MESES_PT[String(s || '').toLowerCase().replace('ç', 'c')] || 0;
+const isoValida = (a, m, d) => {
+  const [A, M, D] = [Number(a), Number(m), Number(d)];
+  const dt = new Date(Date.UTC(A, M - 1, D));
+  if (dt.getUTCMonth() !== M - 1 || dt.getUTCDate() !== D || A < 1950 || dt.getTime() > Date.now() + 864e5) return null;
+  return `${A}-${String(M).padStart(2, '0')}-${String(D).padStart(2, '0')}`;
+};
+const isoDoMatch = (m, i = 1) => (m[i] ? isoValida(m[i + 2], m[i + 1], m[i]) : m[i + 3] ? isoValida(m[i + 5], mesNum(m[i + 4]), m[i + 3]) : null);
+const anoValido = (a) => { const n = Number(a); return n >= 1850 && n <= new Date().getFullYear() ? n : null; };
+// Trecho citado na tela: curto e sem nada que identifique o leiloeiro ou leve a um link.
+const citar = (s, max = 220) => {
+  const x = String(s || '').replace(/\s+/g, ' ').trim().replace(/^[:;,.\-–\s]+/, '');
+  if (!x || /leiloeir|https?:|www\.|@/i.test(x)) return null;
+  return x.length > max ? `${x.slice(0, max).replace(/\s+\S*$/, '')}…` : x.replace(/[;,\s]+$/, '');
+};
+const semVazio = (o) => {
+  const r = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)));
+  return Object.keys(r).length ? r : null;
+};
+
+export function extrairTecnicoTexto(texto, fonte = 'laudo') {
+  const t = String(texto || '').replace(/\s+/g, ' ').replace(/\brep\.\s*(simples|importantes)/gi, 'reparos $1');
+  if (t.length < 120) return null;
+  const out = {};
+
+  const ano = t.match(/ano\s+(?:de|da)\s+(?:constru[çc][ãa]o|edifica[çc][ãa]o)\s*(?:aproximado\s*)?[:\-–]?\s*((?:18|19|20)\d{2})\b/i)
+    || t.match(/(?:im[óo]vel|pr[ée]dio|casa|edif[íi]cio|constru[çc][ãa]o|apartamento|resid[êe]ncia)[^.;]{0,60}?\b(?:constru[íi]d[oa]|edificad[oa]|conclu[íi]d[oa])\s+(?:em|no\s+ano\s+de)\s+((?:18|19|20)\d{2})\b/i);
+  out.anoConstrucao = ano ? anoValido(ano[1]) : null;
+  if (fonte !== 'matricula') {
+    const id = t.match(/idade\s+(?:aparente|real|estimada|aproximada|f[íi]sica)(?:\s+(?:da|do)\s+(?:constru[çc][ãa]o|im[óo]vel|pr[ée]dio|edifica[çc][ãa]o))?\s*(?:[ée]\s+)?(?:de\s+|:\s*|=\s*)(?:aproximadamente\s+|cerca\s+de\s+)?(\d{1,3})(?:,0+)?\b(?!\s*%|[.,]\d)/i);
+    if (id && Number(id[1]) <= 150) out.idadeAnos = Number(id[1]);
+  }
+  if (fonte === 'matricula') {
+    // Cada averbação é um trecho; a data dela é quando a construção foi AVERBADA, não feita.
+    for (const seg of t.split(/(?=\bAV\s*[.\-–]?\s*\d{1,3}\b)/i).slice(1)) {
+      const s = seg.slice(0, 1600);
+      if (!/habite-se|auto\s+de\s+conclus[ãa]o|foi\s+(?:constru[íi]d|edificad)|averba[^.]{0,80}\bconstru[çc][ãa]o|\bEDIFICA[ÇC][ÃA]O\b|\bCONSTRU[ÇC][ÃA]O\s*[.:\-–]/i.test(s) || /\bdemoli/i.test(s)) continue;
+      const m = s.match(new RegExp(DATA_RE, 'i'));
+      const iso = m ? isoDoMatch(m) : null;
+      if (iso) { out.anoAverbacao = Number(iso.slice(0, 4)); break; }
+    }
+    return semVazio(out); // matrícula não descreve conservação nem vistoria
+  }
+
+  if (fonte === 'laudo') {
+    const v = t.match(new RegExp(`(?:data\\s+da\\s+vistoria\\s*:?\\s*|vistoria[^.;]{0,80}?\\b(?:em|dia)\\s+)(?:${DATA_RE})`, 'i'))
+      || t.match(new RegExp(`\\bdia\\s+(?:${DATA_RE})[^.;]{0,60}?vistoria`, 'i'));
+    out.dataVistoria = v ? isoDoMatch(v) : null;
+    // Data do laudo = a data por extenso mais recente (o fecho assinado). Data numérica fica fora: carimbo de
+    // protocolo e tabela de índice também usam esse formato.
+    const datas = [...t.matchAll(new RegExp(`(\\d{1,2})[ºo°]?\\s+(?:de\\s+)?${MES_RE}\\s+(?:de\\s+)?((?:19|20)\\d{2})`, 'gi'))]
+      .map((m) => isoValida(m[3], mesNum(m[2]), m[1])).filter(Boolean).sort();
+    out.dataAvaliacao = datas.pop() || null;
+    out.vistoria = /acesso\s+parcial|vistoriad[oa][^.;]{0,30}parcialmente|n[ãa]o\s+tiv\w+\s+acesso\s+a[o]?s?\s+(?:andar|pavimento|quarto|c[ôo]modo)/i.test(t) ? 'parcial'
+      : /vistoria\s+(?:apenas\s+|somente\s+|exclusivamente\s+)?externa|(?:somente|apenas)\s+(?:a\s+|pela\s+)?(?:parte|[áa]rea|fachada)\s*externa|n[ãa]o\s+(?:foi\s+poss[íi]vel|houve|tiv\w+|obtiv\w+|foi\s+(?:autorizad|permitid)\w+)[^.;]{0,50}(?:acess|adentr|entrada|vistoria\s+interna|interior)/i.test(t) ? 'externa'
+        : /vistoria\s+(?:externa\s+e\s+)?interna|vista\s+interna|interior\s+d[ao]\s+(?:unidade|im[óo]vel|apartamento|casa|resid[êe]ncia)|(?:adentr|ingress)(?:amos|ei|ou)/i.test(t) ? 'interna' : null;
+    out.temFotos = /relat[óo]rio\s+fotogr[áa]fico|fotografias?\s+d[oa]|\bfotos?\s*(?:n[ºo°.]\s*)?0?1\b/i.test(t) ? true : null;
+    out.padrao = t.match(/padr[ãa]o\s+(?:de\s+acabamento|construtivo|de\s+constru[çc][ãa]o)\s*(?:[ée]|:|-)?\s*(alto|m[ée]dio|normal|baixo|simples|popular|econ[ôo]mico|superior|luxo|fino)\b/i)?.[1]?.toLowerCase()
+      || t.match(/im[óo]vel\s+[ée]\s+(?:de\s+)?padr[ãa]o\s+(alto|m[ée]dio|normal|baixo|simples|popular|econ[ôo]mico|superior|luxo|fino)\b/i)?.[1]?.toLowerCase() || null;
+  } else {
+    // Edital: "avaliado em R$ X, em outubro de 2026". Valor ATUALIZADO não é data de avaliação.
+    const a = t.match(new RegExp(`avalia(?:[çc][ãa]o|d[oa])[^;]{0,20}?R\\$\\s*[\\d.,]+([^;]{0,110}?)(?:${DATA_RE}|${MES_ANO_RE})`, 'i'));
+    if (a && !/atualiza|corrigid|leil[ãa]o|pra[çc]a|lance/i.test(a[1])) {
+      out.dataAvaliacao = isoDoMatch(a, 2) || (a[8] && a[9] ? `${a[9]}-${String(mesNum(a[8])).padStart(2, '0')}` : null);
+    }
+  }
+
+  const DESCRITOR = /nov[oa]|[óo]tim|\bbo[am]\b|\bbom\b|excelente|regular|reparos?|razo[áa]vel|\bmau\b|ruim|prec[áa]ri|p[ée]ssim|ru[íi]na|reforma|deteriorad|insalubr/i;
+  for (const m of t.matchAll(/(?:estado\s+(?:geral\s+)?de\s+conserva[çc][ãa]o|estado\s+f[íi]sico)(?:\s+do\s+im[óo]vel)?([^.;]{3,260})/gi)) {
+    if (/em\s+que\s+se\s+encontr|ad\s+corpus|\.{4}|responsab|vistoriar|interessad/i.test(m[0])) continue;
+    // Formulário extraído fora de ordem: o próximo rótulo ("Valor Mínimo Admissível:") encerra o descritor.
+    const trecho = m[1].replace(/\s+\d[\d.,\s]*[A-ZÀ-Ý][^:]{2,40}:.*$/, '');
+    if (DESCRITOR.test(trecho.slice(0, 120))) { out.conservacao = citar(trecho.replace(/^[,\s]*(?:aspecto\s+e\s+apar[êe]ncia\s+)?(?:[ée]|s[ãa]o)?\s*(?:de\s+)?/i, '')); if (out.conservacao) break; }
+  }
+
+  const problemas = [];
+  for (const m of t.matchAll(/infiltra[çc][õoãa]\w*|rachaduras?|trincas?\b|problemas?\s+estrutura\w+|danos?\s+estrutura\w+|estrutura\s+(?:comprometida|abalada)|obra\s+(?:inacabada|paralisada|n[ãa]o\s+conclu[íi]da)|constru[çc][ãa]o\s+inacabada|telhado\s+(?:danificado|comprometido)/gi)) {
+    const antes = t.slice(Math.max(0, m.index - 500), m.index), perto = antes.slice(-70);
+    if (/\b(?:sem|n[ãa]o|aus[êe]ncia|inexist|isent|nenhum)\b/i.test(perto)) continue;
+    if (/heidecke|ross|crit[ée]rio|depreci|entre\s+reparos|tabela|refer[êe]ncia|eventua|caso\s+(?:haja|exist)|poss[íi]ve(?:l|is)/i.test(antes)) continue;
+    const c = citar(t.slice(Math.max(0, t.lastIndexOf(' ', Math.max(0, m.index - 40))), m.index + m[0].length + 50), 120);
+    if (c && problemas.length < 4) problemas.push(c);
+  }
+  out.problemas = problemas;
+  return semVazio(out);
+}
+
+/** Os mesmos campos quando quem leu o PDF foi a IA (leitura que já existia). Valor fora da régua vira null, nunca palpite. */
+export function normalizarTecnicoIA(x) {
+  if (!x || typeof x !== 'object') return null;
+  const data = (v) => { const m = String(v || '').match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/); if (!m) return null; const iso = isoValida(m[1], m[2], m[3] || 1); return iso ? (m[3] ? iso : iso.slice(0, 7)) : null; };
+  const idade = Number(x.idadeAnos);
+  const vist = String(x.vistoria || '').toLowerCase();
+  return semVazio({
+    anoConstrucao: anoValido(x.anoConstrucao),
+    idadeAnos: idade > 0 && idade <= 150 ? Math.round(idade) : null,
+    dataAvaliacao: data(x.dataAvaliacao), dataVistoria: data(x.dataVistoria),
+    vistoria: ['interna', 'parcial', 'externa'].includes(vist) ? vist : null,
+    conservacao: citar(x.conservacao), padrao: citar(x.padrao, 30),
+    temFotos: x.temFotos === true ? true : null,
+    problemas: (Array.isArray(x.problemas) ? x.problemas : []).map((p) => citar(p, 120)).filter(Boolean).slice(0, 4),
+  });
+}

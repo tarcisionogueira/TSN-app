@@ -15,8 +15,9 @@
 export const REUSO_DIAS = Number(process.env.RELATORIO_REUSO_DIAS || 30);
 const DIA_MS = 864e5;
 
-// Campos do formulário que não mudam o relatório: identidade local da tela e texto livre do próprio usuário.
-const FORA_DA_IMPRESSAO = new Set(['id', 'nome', 'observacoes', 'lancamentos', 'imovelIdAcervo', 'status']);
+// Campos do formulário que não mudam o relatório: identidade local da tela e texto livre do próprio usuário. O prazo da obra
+// (17/12) também: o BidPro o preenche sozinho depois da primeira geração e ele não entra na pesquisa nem na margem.
+const FORA_DA_IMPRESSAO = new Set(['id', 'nome', 'observacoes', 'lancamentos', 'imovelIdAcervo', 'status', 'prazoReformaMeses', 'origemPrazoReforma']);
 
 function estavel(v) {
   if (Array.isArray(v)) return v.map(estavel);

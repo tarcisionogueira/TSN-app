@@ -6,6 +6,7 @@ import { notaMetodologicaTexto } from './NotaMetodologica';
 import { vendasDe, locacoesDe, precoM2DoRelatorio } from '../lib/niveis-mercado';
 import { vereditoMercadologico } from '../lib/veredito-mercadologico';
 import { alertaAvaliacaoMercado } from '../utils/alertaAvaliacao';
+import { linhasAnaliseTecnica, explicacaoTeto, tetoDeReforma } from '../lib/analise-tecnica';
 
 // Escape para o rodapé metodológico (texto montado dos dados da geração).
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -211,6 +212,20 @@ ${ind?`
     </div>
   </div>
 </div>`:''}
+
+${(() => {
+  // ANÁLISE TÉCNICA (17/12): mesmos textos da tela (src/lib/analise-tecnica.js). Relatório antigo não tem o objeto → sem seção.
+  const aT = mercado?.analiseTecnica;
+  if (!aT) return '';
+  const tetoRef = tetoDeReforma(d, isAVista); // recalculado com os números deste PDF
+  const td = 'padding:4px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;';
+  return `<div style="margin-bottom:14px;">
+  <h2>Análise Técnica</h2>
+  <table style="width:100%;border-collapse:collapse;font-size:9.5px;">${linhasAnaliseTecnica(aT, tetoRef).map(([k, v]) => `<tr><td style="${td}color:#64748b;width:30%;">${esc(k)}</td><td style="${td}font-weight:600;">${esc(v)}</td></tr>`).join('')}</table>
+  ${aT.profissional.chamar ? `<div class="av" style="margin-top:6px;border:1.5px solid #dc2626;background:#fef2f2;color:#991b1b;border-radius:6px;padding:7px 10px;font-size:10px;"><b>⚠ Chame um profissional antes do lance:</b> ${esc(aT.profissional.motivos.join(' e '))}.</div>` : ''}
+  <div style="font-size:9px;color:#475569;line-height:1.5;margin-top:6px;">${tetoRef ? `${esc(explicacaoTeto(tetoRef))} ` : ''}${aT.avisos.map(esc).join(' ')}</div>
+</div>`;
+})()}
 
 ${sec.pos?`<div class="av"><h2>Posicionamento Estratégico</h2><pre>${sec.pos}</pre></div>`:''}
 

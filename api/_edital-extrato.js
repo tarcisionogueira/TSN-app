@@ -13,7 +13,7 @@ import { assinarDocumento } from './_storage.js';
 import { normalizarDocumento } from './_doc-normalizar.js';
 import { extrairDatasLeilao } from './enriquecer-lote.js';
 import { normalizarDatasPorExtenso } from './_data-br.js';
-import { cacheLer, cacheGravar, chaveUrl, chaveConteudo, extrairMatriculaTexto, extrairPagamentoTexto, extrairCustosTexto, custosSoGerais, extrairIdentidadeTexto, extrairNumeroProcessoTexto } from './_doc-extracao.js';
+import { cacheLer, cacheGravar, chaveUrl, chaveConteudo, extrairMatriculaTexto, extrairPagamentoTexto, extrairCustosTexto, custosSoGerais, extrairIdentidadeTexto, extrairNumeroProcessoTexto, extrairTecnicoTexto } from './_doc-extracao.js';
 import { anthropicFetch } from './_claude.js';
 import { classificarDocumento, blocoParaIA, temTextoUtil } from './_doc-leitura.js';
 
@@ -97,7 +97,7 @@ async function identidadeContaminada(imovelId, logradouro, bairro) {
   } catch { return true; } // padrao-ok: sem conferir, não publica — ficha sem endereço é melhor que endereço de outro
 }
 
-async function publicarDocFatos(imovelId, fatos) {
+export async function publicarDocFatos(imovelId, fatos) {
   if (!SUPABASE_URL || !SERVICE_KEY || !imovelId || !fatos) return;
   if (fatos.identidade?.logradouro && await identidadeContaminada(imovelId, fatos.identidade.logradouro, fatos.identidade.bairro)) {
     console.warn('[doc-fatos] identidade não publicada (logradouro repetido em outras cidades da fonte):', imovelId, fatos.identidade.logradouro);
@@ -687,7 +687,7 @@ export async function extratoEdital(imovelId, { deadline } = {}) {
     // — ou a regeneração deste — já leu este edital → pula download+parse inteiros.
     // Só os FATOS do documento vêm do cache; `pertenceAoLote` é POR LOTE (o mesmo
     // edital cobre vários) e é sempre recalculado abaixo contra os valores DESTE lote.
-    let cond = null, datas = null, pagamento = null, custos = null, identidade = null, processo = null, deCache = false, pracasVisao = null;
+    let cond = null, datas = null, pagamento = null, custos = null, identidade = null, processo = null, deCache = false, pracasVisao = null, tecnico = null;
     const hit = await cacheLer(chaveUrl(url));
     // Cache anterior a 15/10 com DÉBITO e sem a cláusula de quem paga (`responsabilidadeDebitos`): relê o edital
     // uma vez — senão o cartão seguiria pedindo ao cliente para ler o edital que o sistema já tinha lido.
@@ -723,6 +723,7 @@ export async function extratoEdital(imovelId, { deadline } = {}) {
       const cacheConfiavel = !hit.atualizado_em || Date.parse(hit.atualizado_em) >= Date.parse('2026-10-05T13:00:00Z');
       custos = hit.campos.custos || null; identidade = cacheConfiavel ? (hit.campos.identidade || null) : null;
       processo = hit.campos.processo || null;
+      tecnico = cacheConfiavel ? (hit.campos.tecnico || null) : null;
     } else {
       const txt = await lerTexto(url, fim);
       // Genérico só vale se o texto for de edital; rotulado como edital mas com texto de MATRÍCULA também sai.
@@ -863,7 +864,9 @@ export async function extratoEdital(imovelId, { deadline } = {}) {
       // relatório documental o lia, e por isso 1.782 lotes judiciais tinham 3 números.
       processo = extrairNumeroProcessoTexto(txtLote);
       const mat = blocoConfiavel ? extrairMatriculaTexto(txtLote) : null;
-      const campos = { condicoes: cond, datas, pagamento, custos, identidade, ...(processo ? { processo } : {}), ...(mat ? { matricula: mat } : {}) };
+      // Análise técnica (17/12): idade, data da avaliação e conservação são POR LOTE — mesma guarda da identidade.
+      tecnico = blocoConfiavel ? extrairTecnicoTexto(txtLote, 'edital') : null;
+      const campos = { condicoes: cond, datas, pagamento, custos, identidade, ...(tecnico ? { tecnico } : {}), ...(processo ? { processo } : {}), ...(mat ? { matricula: mat } : {}) };
       const meta = { url, imovelId, tipoDoc: 'edital', campos, via: 'regex', confianca: 60 };
       // MULTI-LOTE NÃO PODE CACHEAR POR URL: o mesmo PDF serve outros lotes, cada um com seu
       // próprio bloco — gravar por `chaveUrl` faria o PRÓXIMO lote a ler esta URL herdar o
@@ -893,7 +896,7 @@ export async function extratoEdital(imovelId, { deadline } = {}) {
     // Ficha do imóvel: só publica o que PERTENCE ao lote (edital de outro lote anexado por
     // engano vira anomalia no chamador e não pode virar "informação confirmada" na tela).
     if (pertence) {
-      await publicarDocFatos(imovelId, { identidade, custos, pagamento, fonteEdital: url });
+      await publicarDocFatos(imovelId, { identidade, custos, pagamento, ...(tecnico ? { tecnico: { edital: tecnico } } : {}), fonteEdital: url });
       // Só grava o processo do edital que PERTENCE a este lote. Edital de outro lote anexado
       // por engano gravaria o processo errado — e processo errado no monitor não erra alto:
       // devolve a movimentação de um feito alheio com toda a cara de certa.
@@ -1087,8 +1090,11 @@ export async function extratoMatricula(imovelId, { deadline } = {}) {
       continue;
     }
     const hit = await cacheLer(chaveUrl(url));
+    // Averbação da construção (análise técnica, 17/12): sai do texto já baixado, com ou sem cache.
+    const tecMat = txt ? extrairTecnicoTexto(txt, 'matricula') : null;
+    const fatoTec = tecMat ? { tecnico: { matricula: tecMat } } : {};
     if (hit?.campos?.matricula) {
-      await publicarDocFatos(imovelId, { matricula: hit.campos.matricula, identidade: hit.campos.identidade || null, fonteMatricula: url });
+      await publicarDocFatos(imovelId, { ...fatoTec, matricula: hit.campos.matricula, identidade: hit.campos.identidade || null, fonteMatricula: url });
       return { ...hit.campos.matricula, fonteUrl: url, deCache: true };
     }
     // Texto ausente OU insuficiente = página em IMAGEM. São coisas diferentes de "a
@@ -1108,7 +1114,7 @@ export async function extratoMatricula(imovelId, { deadline } = {}) {
     const meta = { url, imovelId, tipoDoc: 'matricula', campos: { matricula: mat, ...(idm ? { identidade: idm } : {}) }, via: 'regex', confianca: 60 };
     await cacheGravar(chaveUrl(url), meta);
     await cacheGravar(chaveConteudo(txt), meta);
-    await publicarDocFatos(imovelId, { matricula: mat, identidade: idm, fonteMatricula: url });
+    await publicarDocFatos(imovelId, { ...fatoTec, matricula: mat, identidade: idm, fonteMatricula: url });
     // Só encerra aqui se o regex entregou o campo que o mercadológico precisa. Ter lido
     // APENAS o terreno é o pior desfecho possível para retornar satisfeito: é exatamente o
     // número que o anúncio já trazia, e devolvê-lo faz o relatório seguir com a área do

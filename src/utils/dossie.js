@@ -6,6 +6,18 @@
  * A calculadora reproduz a conta do exemplo de Hortolândia do documento (conferida em
  * scripts/testes/dossie.mjs): total investido R$ 197.901,45 · lucro líquido R$ 61.921,27 · margem 31,3%.
  */
+import { linhasAnaliseTecnica, maiorReforma, NAO_INFORMADO } from '../lib/analise-tecnica.js';
+
+// Parte técnica (17/12, Aula 4): o que o aluno leva da análise técnica do lote, com os mesmos textos do relatório.
+// `teto` vem da conta do próprio Dossiê (tetoReformaDossie), com a margem mínima que o aluno escolheu.
+export function linhasTecnicasDossie(analise, teto = null) {
+  if (!analise) return [];
+  const m = new Map(linhasAnaliseTecnica(analise));
+  const l = (k) => [k, m.get(k)];
+  return [l('Idade'), l('Metragem construída'), l('Padrão'), l('Data das fotos'), l('Nível de intervenção'),
+    ['Teto de reforma', teto === null ? `${NAO_INFORMADO}. Preencha o valor de mercado e o lance` : teto > 0 ? `até ${brl(teto)}; acima disso a obra não faz sentido` : 'não cabe reforma: a conta já está no limite da sua margem mínima'],
+    l('Prazo da obra'), l('Precisa de profissional')];
+}
 
 export const PARTES = [
   { n: 1, titulo: 'Perfil de operação', aulas: [1], rotuloAula: 'Aula 1' },
@@ -150,6 +162,12 @@ export function lanceMaximo(c, margemMin) {
     if (calcularOperacao(c, mid).margem >= alvo) lo = mid; else hi = mid;
   }
   return Math.floor(lo / 100) * 100; // arredonda para baixo, em centenas: o limite não pode passar
+}
+
+/** Até quanto investir em reforma sem a margem cair abaixo da mínima do aluno. null = falta venda ou lance; 0 = não cabe. */
+export function tetoReformaDossie(c, margemMin) {
+  if (!(n0(c.venda) > 0) || !(n0(c.lance) > 0)) return null;
+  return maiorReforma((r) => calcularOperacao({ ...c, reforma: r }).margem >= n0(margemMin), n0(c.venda)) || 0;
 }
 
 export const brl = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? '—'

@@ -4,10 +4,11 @@ import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import CidadeAutocomplete from '../components/CidadeAutocomplete';
 import { exportarDossiePdf } from '../components/DossiePDF';
+import { lerAnaliseTecnica } from '../components/AnaliseTecnica';
 import {
   PARTES, parteLiberada, TIPOS_IMOVEL, FORMAS_PAGAMENTO, SAIDAS, MARGEM_SUGERIDA, CHECKLIST_LEILAO, ETAPAS_POS,
   CAMPOS_PERFIL, PRAZO_LANCE, PREOCUPACOES,
-  progressoPerfil, progressoParte, statusDe, calcularOperacao, lanceMaximo, brl,
+  progressoPerfil, progressoParte, statusDe, calcularOperacao, lanceMaximo, brl, linhasTecnicasDossie, tetoReformaDossie,
 } from '../utils/dossie';
 
 /**
@@ -22,6 +23,7 @@ import {
 
 const CAMPOS_P1 = CAMPOS_PERFIL;
 const COLS_IMOVEL = 'id, titulo, tipo, modalidade, cidade, bairro, endereco, area_m2, valor_avaliacao, valor_minimo, valor_minimo_2, data_leilao, data_leilao_2, valor_mercado, url_lote';
+const COLS_ESCOLHIDO = `${COLS_IMOVEL}, criado_em, link_foto, fotos, doc_fatos, ficha_juridica, qtd_imoveis`; // + parte técnica
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 const COR = { azul: '#0D63DB', tinta: '#0f172a', cinza: '#64748b', borda: '#e2e8f0' };
@@ -102,6 +104,7 @@ export default function MeuDossie() {
   const [pf, setPf] = useState(null);                // campos da Parte 1 (perfil)
   const [dz, setDz] = useState(null);                // { imovel_id, partes }
   const [imovel, setImovel] = useState(null);        // imóvel escolhido
+  const [tecnica, setTecnica] = useState(null);      // análise técnica do imóvel escolhido (17/12)
   const [favoritos, setFavoritos] = useState([]);
   const [salvo, setSalvo] = useState({ estado: 'ok', quando: null });
   const [ehEquipe, setEhEquipe] = useState(false);
@@ -139,10 +142,20 @@ export default function MeuDossie() {
 
   // Imóvel escolhido (Parte 2 → 3, 4, 5).
   useEffect(() => {
-    if (!dz?.imovel_id) { setImovel(null); return; }
-    supabase.from('imoveis_leilao_mascarado').select(COLS_IMOVEL).eq('id', dz.imovel_id).maybeSingle()
-      .then(({ data, error }) => { if (error) console.error('[dossie] nao li o imovel escolhido:', error.message); setImovel(data || null); });
-  }, [dz?.imovel_id]);
+    setTecnica(null); // nunca deixar a análise do imóvel anterior sob o novo
+    if (!dz?.imovel_id) { setImovel(null); return undefined; }
+    let vigente = true;
+    supabase.from('imoveis_leilao_mascarado').select(COLS_ESCOLHIDO).eq('id', dz.imovel_id).maybeSingle()
+      .then(async ({ data, error }) => {
+        if (error) console.error('[dossie] nao li o imovel escolhido:', error.message);
+        if (!vigente) return;
+        setImovel(data || null);
+        if (!data || Number(data.qtd_imoveis) > 1) return; // lote com vários imóveis: a metragem não é de um só
+        const { analise } = await lerAnaliseTecnica(uid, data);
+        if (vigente) setTecnica(analise);
+      });
+    return () => { vigente = false; };
+  }, [dz?.imovel_id, uid]);
 
   // Abre na parte pedida (?parte=N), vindo do cartão da aula.
   useEffect(() => {
@@ -222,6 +235,7 @@ export default function MeuDossie() {
   const margemMin = Number(pf?.margem_minima) || MARGEM_SUGERIDA;
   const resultado = calcularOperacao(conta);
   const lanceMax = lanceMaximo(conta, margemMin);
+  const tetoReforma = tetoReformaDossie(conta, margemMin);
 
   if (erro) return <div style={{ maxWidth: 760, margin: '80px auto', padding: 20, textAlign: 'center', color: '#991b1b' }}>{erro}</div>;
   if (!pf || !dz || !curso) return <div style={{ maxWidth: 760, margin: '120px auto', textAlign: 'center', color: '#94a3b8' }}>Carregando o seu Dossiê…</div>;
@@ -230,7 +244,7 @@ export default function MeuDossie() {
   const pctDe = (n) => (n === 1 ? progP1.pct : progressoParte(n, partes, dz.imovel_id));
   const liberada = (n) => ehEquipe || parteLiberada(n, curso.totalAulas);
 
-  const exportar = () => exportarDossiePdf({ perfil: pf, partes, imovel, conta, resultado, lanceMax, margemMin, nome: user?.user_metadata?.nome || '' });
+  const exportar = () => exportarDossiePdf({ perfil: pf, partes, imovel, conta, resultado, lanceMax, margemMin, tecnica, nome: user?.user_metadata?.nome || '' });
 
   // ── Partes ──────────────────────────────────────────────────────────────────────────────────────
   const pagaParcelado = (pf.formas_pagamento || []).some((f) => f !== 'a_vista');
@@ -372,9 +386,24 @@ export default function MeuDossie() {
         </Campo>
         <Campo titulo="Tempo para vender"><Sel value={p3.liquidez} onChange={(v) => setParte(3, 'liquidez', v)} disabled={readOnly} opcoes={[['ate_3', 'Até 3 meses'], ['3_6', '3 a 6 meses'], ['6_12', '6 a 12 meses'], ['mais_12', 'Mais de 12 meses']]} /></Campo>
         <Campo titulo="Ocupação"><Sel value={p3.ocupacao} onChange={(v) => setParte(3, 'ocupacao', v)} disabled={readOnly} opcoes={[['desocupado', 'Desocupado'], ['ocupado', 'Ocupado'], ['nao_informado', 'Não informado']]} /></Campo>
-        <Campo titulo="Reforma estimada"><Dinheiro value={p3.reforma} onChange={(v) => setParte(3, 'reforma', v)} disabled={readOnly} /></Campo>
+        <Campo titulo="Reforma estimada" dica={tetoReforma === null ? 'Orçamento da obra.' : tetoReforma > 0 ? `Teto: ${brl(tetoReforma)}. Acima disso a margem fica abaixo de ${margemMin}%.` : `Não cabe reforma: a conta já está no limite da margem de ${margemMin}%.`}>
+          <Dinheiro value={p3.reforma} onChange={(v) => setParte(3, 'reforma', v)} disabled={readOnly} />
+          {tetoReforma !== null && Number(conta.reforma) > tetoReforma && <div style={{ marginTop: 4, fontSize: 12, fontWeight: 700, color: '#b91c1c' }}>Passa do teto: assim a obra não faz sentido.</div>}
+        </Campo>
         <Campo titulo="Dívidas que ficam com o arrematante" dica="IPTU e condomínio, conforme o edital."><Dinheiro value={p3.dividas} onChange={(v) => setParte(3, 'dividas', v)} disabled={readOnly} /></Campo>
       </div>
+      {tecnica && (
+        <div style={{ marginTop: 14, padding: '12px 14px', border: `1px solid ${COR.borda}`, borderRadius: 10 }}>
+          <div style={{ fontSize: 13, fontWeight: 800, color: COR.tinta, marginBottom: 8 }}>Parte técnica</div>
+          {linhasTecnicasDossie(tecnica, tetoReforma).map(([k, v]) => (
+            <div key={k} style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', fontSize: 12.5, lineHeight: 1.6 }}>
+              <span style={{ color: COR.cinza, flex: '0 0 170px' }}>{k}</span>
+              <span style={{ color: COR.tinta, fontWeight: 600, flex: '1 1 220px', minWidth: 0 }}>{v}</span>
+            </div>
+          ))}
+          {tecnica.avisos.length > 0 && <div style={{ ...ajuda, color: '#b45309', marginTop: 8 }}>{tecnica.avisos.join(' ')}</div>}
+        </div>
+      )}
       <div style={{ ...ajuda, marginTop: 10 }}>A análise jurídica (matrícula, edital, processo) fica no relatório documental do BidPro.</div>
       {imovel && <button type="button" onClick={() => nav(`/imovel/${imovel.id}`)} style={{ marginTop: 10, padding: '8px 14px', borderRadius: 8, border: `1px solid ${COR.azul}`, background: 'white', color: COR.azul, fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>Ver relatórios e pedir análise jurídica deste imóvel →</button>}
     </>

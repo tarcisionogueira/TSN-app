@@ -52,6 +52,8 @@ import EnviarEmailCasoLote from '../components/EnviarEmailCasoLote';
 import { podeVerLeiloeiro, CHECKOUT_LEILOEIRO } from '../utils/leiloeiroAcesso';
 import { usePlanos } from '../contexts/PlanosContext';
 import { tipoDoAnexo } from '../lib/tipo-anexo';
+import AnaliseTecnica from '../components/AnaliseTecnica';
+import { preencherPrazoReforma, tetoDeReforma, ORIGEM_REFORMA, ROTULO_ORIGEM_REFORMA } from '../lib/analise-tecnica';
 
 // Rótulos do tipo de ocupação no Raio-X jurídico (Fase 1).
 const OCUP_LABEL_A = {
@@ -775,7 +777,9 @@ export default function Analise() {
     const texts = ['nome','tipo','endereco','cidade','estado','cep','nomeCondominio','objetivoCompra','origem','status','tabelaAmortizacao','leiloeiro','dataLeilao','observacoes'];
     // Sinal/prazo digitados = escolha do CLIENTE (03/11): o edital não sobrescreve, e o rodapé não os
     // apresenta como lidos no documento.
-    const doCliente = (name === 'sinalPercentual' || name === 'prazoMeses') ? { origemCondicoesPagamento: 'cliente' } : {};
+    const doCliente = (name === 'sinalPercentual' || name === 'prazoMeses') ? { origemCondicoesPagamento: 'cliente' }
+      // Prazo digitado é do cliente: a estimativa do BidPro não volta por cima (17/12).
+      : name === 'prazoReformaMeses' ? { origemPrazoReforma: 'cliente' } : {};
     setD(p => ({ ...p, [name]: texts.includes(name) ? value : (parseFloat(value)||0), ...doCliente }));
   }, []);
 
@@ -785,6 +789,7 @@ export default function Analise() {
 
   const metricas = useMemo(() => calcularMetricasCenario(d, d.valorArrematacao||0, isAVista), [d, isAVista]);
   const teto = useMemo(() => calcularTetoLance(d, isAVista, META, d.valorMercado||0), [d, isAVista, META]);
+  const tetoReforma = useMemo(() => tetoDeReforma(d, isAVista), [d, isAVista]); // acompanha o lance e a forma de pagamento da tela
   const metricasTeto = useMemo(() => calcularMetricasCenario(d, teto, isAVista), [d, teto, isAVista]);
   const isViavel = isUsoProprio ? true : metricas.roi >= META;
   // Pesquisa de mercado veio VAZIA (fonte instável no momento): sem valor de mercado o
@@ -1870,6 +1875,8 @@ export default function Analise() {
     if (aSrv > 0) setD(p => ((Number(p.areaM2) > 0 && !daMatricula) ? p : { ...p, areaM2: aSrv }));
     if (tSrv > 0) setD(p => ((Number(p.areaTerrenoM2) > 0 && !daMatricula) ? p : { ...p, areaTerrenoM2: tSrv }));
     if (r.parecer) { setParecer(r.parecer); setD(p => ({ ...p, parecer: r.parecer })); }
+    // Prazo da obra estimado na Análise técnica (17/12): o que o cliente digitou fica.
+    if (r.mercado?.analiseTecnica) setD(p => { const x = preencherPrazoReforma(p, r.mercado.analiseTecnica); return x ? { ...p, ...x } : p; });
     // ── CUSTOS LIDOS NO EDITAL → PROJEÇÃO (pedido do dono, 06/08) ──────────────────
     // O servidor lê o edital ANTES de pesquisar e extrai o que muda a conta: comissão do
     // leiloeiro (que varia de edital para edital), taxa administrativa, IPTU e condomínio.
@@ -4150,6 +4157,11 @@ export default function Analise() {
               <Field label="Débitos Assumidos (R$)" name="debitosAssumidos" value={d.debitosAssumidos||0} onChange={upN} type="number"/>
               <Field label="Reforma / Retrofit (R$)" name="manutencaoEstimada" value={d.manutencaoEstimada||0} onChange={upN} type="number"/>
               <Field label="Prazo Reforma (meses)" name="prazoReformaMeses" value={d.prazoReformaMeses||3} onChange={upN} type="number"/>
+              {d.origemPrazoReforma === ORIGEM_REFORMA && (
+                <div style={{ gridColumn:'1 / -1', fontSize:11, color:'#1d4ed8', lineHeight:1.5 }}>
+                  Prazo da reforma: {ROTULO_ORIGEM_REFORMA}, pelo cenário conservador. Troque quando tiver o seu.
+                </div>
+              )}
               <Field label="Prazo p/ Venda (meses)" name="prazoVendaMeses" value={d.prazoVendaMeses||12} onChange={upN} type="number"/>
               <Field label="Laudêmio (R$)" name="laudemio" value={d.laudemio||0} onChange={upN} type="number"/>
               <Field label="Foreiro (R$)" name="foreiro" value={d.foreiro||0} onChange={upN} type="number"/>
@@ -5032,6 +5044,9 @@ export default function Analise() {
                   </div>
                 );
               })()}
+
+              {/* ANÁLISE TÉCNICA — idade, conservação, nível de obra, custo e prazo (17/12) */}
+              {mercado?.analiseTecnica && <AnaliseTecnica analise={mercado.analiseTecnica} teto={tetoReforma} />}
 
               {/* PERFIL DA REGIÃO — atratividade e valorização (explica o R$/m² da microrregião) */}
               {mercado.perfilRegiao && (mercado.perfilRegiao.tier || mercado.perfilRegiao.motivos || (mercado.perfilRegiao.atratividades || []).filter(Boolean).length > 0) && (() => {

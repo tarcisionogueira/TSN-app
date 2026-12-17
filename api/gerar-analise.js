@@ -22,10 +22,12 @@ import { referenciaPonderada } from './_indice-ponderacao.js';
 import { aplicarPesos } from './_indice-peso.js';
 import { montarCondicoesPagamento } from './_condicoes-origem.js';
 import { geocodificarCascata, rankNivel, coordValida } from './_geo.js';
-import { extratoEdital, extratoMatricula } from './_edital-extrato.js';
+import { extratoEdital, extratoMatricula, publicarDocFatos } from './_edital-extrato.js';
+import { carregarPDFParse } from './_pdf-safe.js';
+import { montarAnaliseTecnica, preencherPrazoReforma, tetoDeReforma, linhasAnaliseTecnica, explicacaoTeto } from '../src/lib/analise-tecnica.js';
 import { auditarMercadologico, motivoBuscaFraca } from './_auditoria-relatorio.js';
 import { enviarEmail } from './_email.js';
-import { resolverPagamentoDoc, extrairPagamentoTexto } from './_doc-extracao.js';
+import { resolverPagamentoDoc, extrairPagamentoTexto, extrairTecnicoTexto, normalizarTecnicoIA } from './_doc-extracao.js';
 import { pagamentoPrior, pagamentoAprender } from './_doc-extracao.js';
 // MESMA função pura que a tela usa para ROI/ROE/capital/teto. Importada aqui para o
 // servidor RECALCULAR a viabilidade depois de descobrir o valor de mercado (ver o bloco
@@ -1157,7 +1159,7 @@ async function extrairValoresPdf(base64, deadline) {
   const budget = deadline - Date.now();
   if (budget < 12000) return null; // sem tempo suficiente p/ a IA ler o PDF
   const data = await anthropic({
-    model: MODEL, max_tokens: 500,
+    model: MODEL, max_tokens: 1100, // 17/12: 500 não comportava os campos técnicos, e JSON cortado perderia a leitura toda
     system: 'Você lê documentos de leilão de imóvel. Responda SOMENTE JSON válido, sem markdown.',
     messages: [{ role: 'user', content: [
       { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: base64 }, title: 'documento do lote' },
@@ -1166,7 +1168,7 @@ async function extrairValoresPdf(base64, deadline) {
       // ganha 3 campos extras SEM custo de chamada nova (é o mesmo documento, a mesma IA já
       // com ele na tela). Cada campo é uma frase, não estrutura — o texto entra no parecer
       // como CITAÇÃO do documento, não como número calculado.
-      { type: 'text', text: 'Extraia do documento (edital/matrícula/laudo de avaliação): {"avaliacao": number, "lanceMinimo": number, "debitos": string, "condicaoImovel": string, "formaPagamento": string, "enderecoImovel": string, "municipioImovel": string}. avaliacao = valor de AVALIAÇÃO do imóvel (auto/laudo de avaliação) em reais; lanceMinimo = menor lance admitido (1º leilão/praça) em reais — SÓ números (sem "R$", sem pontos de milhar), 0 se não constar. debitos = resumo em UMA frase de dívidas/ônus/encargos que o arrematante assume conforme o documento (IPTU atrasado, condomínio em aberto, hipoteca, penhora etc.) — "" se não mencionar. condicaoImovel = resumo em UMA frase do estado físico/ocupação do imóvel conforme o documento (ex.: "em ruínas", "ocupado", "desocupado", "reformado", "pronto para morar") — "" se não constar. formaPagamento = resumo em UMA frase das formas de pagamento aceitas (à vista, financiado, parcelado, sinal + saldo) — "" se não constar. enderecoImovel = o ENDEREÇO/DESCRIÇÃO DA LOCALIZAÇÃO do IMÓVEL em si (rua, número, bairro, loteamento/condomínio), exatamente como o documento descreve ONDE o imóvel está — NUNCA o endereço de uma das partes, do perito, do procurador ou do cartório — "" se não constar. municipioImovel = o MUNICÍPIO/cidade onde o IMÓVEL está localizado conforme o documento (não a comarca do processo, se forem diferentes) — "" se não constar. NUNCA invente nenhum campo.' },
+      { type: 'text', text: 'Extraia do documento (edital/matrícula/laudo de avaliação): {"avaliacao": number, "lanceMinimo": number, "debitos": string, "condicaoImovel": string, "formaPagamento": string, "enderecoImovel": string, "municipioImovel": string, "tecnico": {"anoConstrucao": number, "idadeAnos": number, "dataAvaliacao": string, "dataVistoria": string, "vistoria": string, "conservacao": string, "problemas": [string], "padrao": string, "temFotos": boolean}}. avaliacao = valor de AVALIAÇÃO do imóvel (auto/laudo de avaliação) em reais; lanceMinimo = menor lance admitido (1º leilão/praça) em reais — SÓ números (sem "R$", sem pontos de milhar), 0 se não constar. debitos = resumo em UMA frase de dívidas/ônus/encargos que o arrematante assume conforme o documento (IPTU atrasado, condomínio em aberto, hipoteca, penhora etc.) — "" se não mencionar. condicaoImovel = resumo em UMA frase do estado físico/ocupação do imóvel conforme o documento (ex.: "em ruínas", "ocupado", "desocupado", "reformado", "pronto para morar") — "" se não constar. formaPagamento = resumo em UMA frase das formas de pagamento aceitas (à vista, financiado, parcelado, sinal + saldo) — "" se não constar. enderecoImovel = o ENDEREÇO/DESCRIÇÃO DA LOCALIZAÇÃO do IMÓVEL em si (rua, número, bairro, loteamento/condomínio), exatamente como o documento descreve ONDE o imóvel está — NUNCA o endereço de uma das partes, do perito, do procurador ou do cartório — "" se não constar. municipioImovel = o MUNICÍPIO/cidade onde o IMÓVEL está localizado conforme o documento (não a comarca do processo, se forem diferentes) — "" se não constar. tecnico = só o que o documento AFIRMA sobre a construção: anoConstrucao (0 se não constar); idadeAnos = idade real ou aparente em anos (0 se não constar); dataAvaliacao = data em que o laudo/auto de avaliação foi feito e dataVistoria = data da vistoria, em AAAA-MM-DD ("" se não constar; nunca a data de protocolo ou de juntada); vistoria = "interna" se o avaliador entrou no imóvel, "parcial" se viu só parte do interior, "externa" se só viu por fora, "" se o documento não diz; conservacao = cópia LITERAL do trecho que descreve o estado de conservação, até 200 caracteres; problemas = cópias LITERAIS curtas de trechos que relatam NESTE imóvel infiltração, rachadura, trinca, dano estrutural, telhado, elétrica ou hidráulica comprometida, ou obra inacabada ([] se não houver; ignore tabela ou texto genérico de critério); padrao = padrão construtivo citado; temFotos = true se o documento traz fotos do imóvel. NUNCA invente nenhum campo.' },
     ] }],
   }, false, { retries: 0, timeoutMs: Math.min(30000, budget - 3000), noFallback: true });
   return parseJSON(extractText(data));
@@ -1187,7 +1189,18 @@ async function extrairValoresPdf(base64, deadline) {
 // o dono foi explícito: "a não leitura de documentação pode gerar impactos". Sem matrícula/
 // edital, lê o primeiro anexo de qualquer tipo (proposta, "outro", etc.), não só "laudo" — é
 // a mesma leitura, só sem exigir que o rótulo bata com /laudo/i.
-async function lerLaudoAvaliacao(imovelId, deadline) {
+//
+// `coleta` (17/12, análise técnica) sai preenchida mesmo quando a função devolve null: { existe, lido, tecnico } separa
+// "não há laudo" de "há laudo e a leitura falhou". A IA é a MESMA chamada de antes; o regex só entra quando ela não leu.
+async function tecnicoDoPdfPorTexto(buf) {
+  try {
+    const PDFParse = await carregarPDFParse();
+    const parser = new PDFParse({ data: new Uint8Array(buf) });
+    try { return extrairTecnicoTexto((await parser.getText())?.text || '', 'laudo'); }
+    finally { await parser.destroy().catch((e) => console.warn('[analise-tecnica] parser não liberado:', e?.message || e)); }
+  } catch (e) { console.warn('[analise-tecnica] texto do laudo não lido:', e?.message || e); return null; }
+}
+async function lerLaudoAvaliacao(imovelId, deadline, coleta = {}) {
   // Log INCONDICIONAL a cada saída (mesmo princípio de [endereco-busca]/[metragem-doc]):
   // sem isto, "não tinha documento", "leitura falhou" e "documento sem nada a acrescentar" são
   // indistinguíveis de fora — e essa distinção é o que valida se a função funciona de verdade.
@@ -1221,19 +1234,32 @@ async function lerLaudoAvaliacao(imovelId, deadline) {
   const ehLaudo = laudo?.tipo === 'laudo' || /laudo/i.test(String(laudo?.nome || ''));
   const nomeDoc = ehLaudo ? 'laudo de avaliação' : `documento anexado ao lote${laudo?.nome ? ` ("${laudo.nome}")` : ''}`;
 
-  let base64 = null;
+  coleta.existe = ehLaudo;
+  const guardarTecnico = async (tecnico) => {
+    if (!tecnico) return;
+    coleta.tecnico = { ...tecnico, nomeDoc: ehLaudo ? 'laudo de avaliação' : 'documento anexado ao lote' };
+    await publicarDocFatos(imovelId, { tecnico: { laudo: coleta.tecnico } });
+  };
+  const tecnicoSemIA = async (b) => { const tec = await tecnicoDoPdfPorTexto(b); coleta.lido = !!tec; await guardarTecnico(tec); };
+
+  let base64 = null, bufLaudo = null;
   try {
     const r = await fetch(laudo.url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(12000) });
     if (!r.ok) return sai('http_nao_ok', { status: r.status, url: laudo.url });
     const buf = Buffer.from(await r.arrayBuffer().catch(() => new ArrayBuffer(0)));
-    if (buf.length && buf.slice(0, 5).toString('latin1') === '%PDF-' && buf.length <= 6_500_000) base64 = buf.toString('base64');
+    const ehPdf = buf.length > 0 && buf.slice(0, 5).toString('latin1') === '%PDF-';
+    if (ehPdf) bufLaudo = buf;
+    if (ehPdf && buf.length > 6_500_000) await tecnicoSemIA(buf); // grande demais para a IA: ao menos o texto, se houver
+    if (ehPdf && buf.length <= 6_500_000) base64 = buf.toString('base64');
     else return sai('nao_e_pdf_valido', { bytes: buf.length, url: laudo.url });
   } catch (e) { return sai('erro_fetch', { erro: String(e?.message || e).slice(0, 160), url: laudo.url }); }
   if (!base64) return sai('sem_base64');
 
   let ext = null;
-  try { ext = await extrairValoresPdf(base64, deadline); } catch (e) { return sai('erro_ia', { erro: String(e?.message || e).slice(0, 160) }); }
-  if (!ext) return sai('ia_sem_resposta');
+  try { ext = await extrairValoresPdf(base64, deadline); } catch (e) { await tecnicoSemIA(bufLaudo); return sai('erro_ia', { erro: String(e?.message || e).slice(0, 160) }); }
+  if (!ext) { await tecnicoSemIA(bufLaudo); return sai('ia_sem_resposta'); }
+  coleta.lido = true;
+  await guardarTecnico(normalizarTecnicoIA(ext.tecnico));
 
   const avalLaudo = Number(ext.avaliacao) || 0;
   const avalCard = Number(im.valor_avaliacao) || 0;
@@ -2249,7 +2275,8 @@ export default async function handler(req, res) {
   // (ver comentário da função). Roda logo em seguida, mesmo orçamento restante — é 1 fetch +
   // 1 leitura de PDF, best-effort.
   let laudoInfo = null;
-  try { laudoInfo = await lerLaudoAvaliacao(String(imovelId), Date.now() + Math.min(20000, Math.max(0, restante() - 215000))); } catch { /* nunca bloqueia o relatório */ }
+  const coletaLaudo = { existe: false, lido: false, tecnico: null };
+  try { laudoInfo = await lerLaudoAvaliacao(String(imovelId), Date.now() + Math.min(20000, Math.max(0, restante() - 215000)), coletaLaudo); } catch { /* nunca bloqueia o relatório */ }
 
   // EXTRATO DO EDITAL (determinístico, SEM await): praças com valores/datas, forma de
   // pagamento e avaliação lidas do DOCUMENTO do lote (pdf-parse + regex, sem IA). Roda
@@ -4150,6 +4177,27 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
         ? Number(mercado.indiceBidPro.aluguel_m2) * 12 / Number(mercado.indiceBidPro.venda_m2) * 100 : 0);
     mercado.classificacaoIntencao = classificarIntencao({ baseTipo, desconto: descontoImovel, yieldBruto: yieldParaCls, cidadeNorm: imDb?.cidade_norm, turismoSazonal: mercado.perfilRegiao?.turismoSazonal });
 
+    // ── ANÁLISE TÉCNICA (17/12, Aula 4 do PPA7D): estado do imóvel e teto de reforma ──────────
+    // Fatos lidos nos documentos (doc_fatos.tecnico, uma chave por fonte) + padrão e metragem deste relatório. Regras em
+    // src/lib/analise-tecnica.js. Sem chamada de IA. Falhou a leitura → o relatório sai sem a seção, com o motivo no log.
+    try {
+      const rT = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=tipo,criado_em,link_foto,fotos,doc_fatos&limit=1`);
+      if (!rT.ok) throw new Error(`HTTP ${rT.status}`);
+      const lt = (await rT.json())?.[0] || {};
+      const tecnico = { ...(lt.doc_fatos?.tecnico || {}), ...(coletaLaudo.tecnico ? { laudo: coletaLaudo.tecnico } : {}) };
+      for (const doc of docsManuais) { // lote manual: o texto dos anexos já veio com o pedido
+        const fonteDoc = doc.tipo === 'outro' ? (/laudo|avalia/i.test(doc.nome) ? 'laudo' : null) : doc.tipo;
+        const lido = fonteDoc && doc.texto ? extrairTecnicoTexto(doc.texto, fonteDoc) : null;
+        if (lido && !tecnico[fonteDoc]) tecnico[fonteDoc] = lido;
+      }
+      mercado.analiseTecnica = montarAnaliseTecnica({
+        tecnico, tipo: mercadoInputs?.tipoImovel || lt.tipo, areaM2, areaTerrenoM2: mercadoInputs?.areaTerrenoM2,
+        areaConfirmada: ['matricula', 'edital'].includes(areaFonte), padrao: mercado.consolidado?.padraoImovel,
+        fotosCapturaEm: lt.criado_em, temFoto: !!lt.link_foto || (Array.isArray(lt.fotos) && lt.fotos.length > 0),
+        laudo: { existe: coletaLaudo.existe, lido: coletaLaudo.lido || !!tecnico.laudo },
+      });
+    } catch (e) { mercado.analiseTecnica = null; console.error('[analise-tecnica] não montada:', String(imovelId), e?.message || e); }
+
     // 2) Laudo (parecer). Carrega os docs do lote para o parecer poder dizer se os
     // débitos informados já constam na documentação (ou apontar onde buscar).
     let parecer = '';
@@ -4270,6 +4318,8 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
             parecerDiag.condicoesEdital = { aplicado: campos.origemCondicoesPagamento, sinal: campos.sinalPercentual, prazo: campos.prazoMeses, parcelaMinimaAplicada, faltando };
           }
         }
+        // PRAZO DA OBRA (17/12): preenche só o que o cliente não digitou. Nenhum valor de reforma entra sozinho na conta.
+        Object.assign(pInp, preencherPrazoReforma(pInp, mercado.analiseTecnica) || {});
         if (usarPraca) {
           parecerDiag.lanceTrocadoPelaPraca = { cliente: vArrCliente, usado: pracaRef.valor, qual: pracaRef.qual, data: pracaRef.data };
           console.log('[praca-referencia]', JSON.stringify({ imovel: String(imovelId), cliente: vArrCliente, usado: pracaRef.valor, qual: pracaRef.qual }));
@@ -4371,6 +4421,12 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
           conteudoParecer += `\n\nCUSTAS DA AÇÃO DE IMISSÃO DE POSSE: NÃO incluídas no capital nem no retorno acima, porque a tabela de custas do TJ${pInp.estado || ''} ainda não está cadastrada. Em leilão ${String(pInp.origem || 'extrajudicial').replace('_', ' ')}, com o imóvel ocupado${pInp.ocupacao ? '' : ' (o anúncio não informa a ocupação)'}, é preciso ajuizar ação de imissão de posse com valor da causa igual ao valor da aquisição. Diga no parágrafo de custos que esse custo existe, que não está na conta e que deve ser confirmado com o advogado. Não invente valor.`;
         } else if (Number(metricasParecer.custasImissao) > 0) {
           conteudoParecer += `\n\nCUSTAS DA AÇÃO DE IMISSÃO DE POSSE (já incluídas no capital e no retorno acima): R$ ${Math.round(Number(metricasParecer.custasImissao)).toLocaleString('pt-BR')} (${metricasParecer.custasImissaoOrigem === 'tabela' ? `calculado pela tabela de custas ${metricasParecer.custasImissaoAno || ''} do TJ${pInp.estado || ''} sobre o valor da causa, que é o valor da aquisição${Number(metricasParecer.custasImissaoAtos) > 0 ? `; inclui R$ ${Math.round(Number(metricasParecer.custasImissaoAtos)).toLocaleString('pt-BR')} de citação do ocupante e cumprimento do mandado de imissão pelo oficial de justiça` : metricasParecer.custasImissaoAtosOrigem === 'sem_tabela' ? '; só as custas de entrada, as diligências do oficial de justiça não estão incluídas' : ''}${Number(metricasParecer.custasImissaoDiferido) > 0 ? `; R$ ${Math.round(Number(metricasParecer.custasImissaoDiferido)).toLocaleString('pt-BR')} disso só é pago se não houver acordo na audiência de conciliação` : ''}` : 'valor informado pelo usuário'}). Em leilão ${String(pInp.origem || 'extrajudicial').replace('_', ' ')}, a posse NÃO vem no mesmo processo: com o imóvel ocupado${pInp.ocupacao ? '' : ' (o anúncio não informa a ocupação, então o cálculo assume ocupado)'}, é preciso ajuizar ação de imissão de posse, o valor da causa é o valor da aquisição e a Justiça Gratuita costuma ser negada. Cite este custo no parágrafo de custos da operação e diga que, se o imóvel estiver desocupado, ele não se aplica.`;
+        }
+        if (mercado.analiseTecnica) {
+          const aT = mercado.analiseTecnica;
+          aT.teto = tetoDeReforma(pInp, isAVistaParecer); // gravado no relatório: a ficha do imóvel lê daqui
+          const daConta = Number(pInp.manutencaoEstimada) > 0 ? 'O valor de reforma da conta foi informado pelo cliente.' : 'NENHUM valor de reforma está na conta: diga isso.';
+          conteudoParecer += `\n\nANÁLISE TÉCNICA (calculada pelo sistema; a tela já mostra a seção, então resuma em até 3 frases no parágrafo de custos e não mude nenhum número; o TETO DE REFORMA é o máximo a investir na obra mantendo o piso, nunca o custo da obra):\n${linhasAnaliseTecnica(aT).map(([k, v]) => `- ${k}: ${v}`).join('\n')}\n${explicacaoTeto(aT.teto)}\n${aT.avisos.join(' ')}\n${daConta} Onde estiver "não informado", diga que não consta; nunca complete com suposição.`;
         }
         // Condições LIDAS no edital (extrato determinístico): o parecer cenariza pela
         // praça real (valores/datas) e cita o pagamento do DOCUMENTO, não suposição.

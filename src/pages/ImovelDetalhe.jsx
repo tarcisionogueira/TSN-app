@@ -26,6 +26,7 @@ import { ACEITA_DOCUMENTO } from '../utils/arquivo';
 import { podeVerLeiloeiro, CHECKOUT_LEILOEIRO } from '../utils/leiloeiroAcesso';
 
 import { reportarErroCliente } from '../utils/reportarErro';
+import { AnaliseTecnicaDoLote } from '../components/AnaliseTecnica';
 // As regras de "o que é documento" moram em src/utils/documento.js — esta tela já
 // aplicava a versão certa; a busca não tinha cópia nenhuma e prometia edital em 2.170
 // lotes que não tinham arquivo. Definição única para as telas não divergirem de novo.
@@ -1107,6 +1108,7 @@ export default function ImovelDetalhe() {
           // arrematação, área da matrícula) — publicados por quem leu o documento.
           nomeCondominio: data.nomecondominio || null,
           docFatos: data.doc_fatos || null, docFatosEm: data.doc_fatos_em || null,
+          criadoEm: data.criado_em || null, // captura do anúncio = data das fotos (análise técnica, 17/12)
           resultadoLeilao: data.resultado_leilao || null, valorLanceVencedor: data.valor_lance_vencedor ?? null,
           // Gêmeos entre leiloeiros (20/10): o principal lista os outros anúncios; a cópia sabe que é cópia.
           anunciadoEm: Array.isArray(data.anunciado_em) ? data.anunciado_em : [],
@@ -2354,6 +2356,12 @@ export default function ImovelDetalhe() {
                 </div>
               );
             })()}
+
+            {/* ANÁLISE TÉCNICA (17/12): quanto custa deixar o imóvel pronto. Lote com vários imóveis fica de fora. */}
+            {imovel.criadoEm && !imovel.qtdImoveis && (
+              <AnaliseTecnicaDoLote uid={effectiveUserId || user?.id} row={{ id: imovel.id, tipo: imovel.tipo, area_m2: imovel.areaM2, criado_em: imovel.criadoEm,
+                link_foto: imovel.foto, fotos: imovel.fotos, doc_fatos: imovel.docFatos, ficha_juridica: imovel.fichaJuridica }} />
+            )}
 
             {/* Aviso de risco */}
             <div style={{ background: '#fffbeb', borderRadius: 16, border: '1px solid #fbbf24', padding: '16px 20px', display: 'flex', gap: 12, alignItems: 'flex-start' }}>

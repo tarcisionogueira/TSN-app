@@ -2,7 +2,7 @@
 // (cabecalhoBidPro + imprimirHtml). Só imprime o que o aluno preencheu; campo vazio vira "—".
 import { imprimirHtml } from './pdfImprimir';
 import { cabecalhoBidPro, ESTILOS_CABECALHO } from './pdfCabecalho';
-import { PARTES, TIPOS_IMOVEL, FORMAS_PAGAMENTO, SAIDAS, PRAZO_LANCE, PREOCUPACOES, CHECKLIST_LEILAO, ETAPAS_POS, brl } from '../utils/dossie';
+import { PARTES, TIPOS_IMOVEL, FORMAS_PAGAMENTO, SAIDAS, PRAZO_LANCE, PREOCUPACOES, CHECKLIST_LEILAO, ETAPAS_POS, brl, linhasTecnicasDossie, tetoReformaDossie } from '../utils/dossie';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const rot = (lista, v) => (Array.isArray(v) ? v : [v]).filter(Boolean).map((x) => (lista.find(([k]) => k === x) || [x, x])[1]).join(', ') || '—';
@@ -13,7 +13,7 @@ const TXT = {
   resultado: { arrematou: 'Arrematou', parou: 'Passou do limite e parou', deserto: 'Leilão deserto', nao_participou: 'Não participou' },
 };
 
-export function exportarDossiePdf({ perfil, partes, imovel, conta, resultado, lanceMax, margemMin, nome }) {
+export function exportarDossiePdf({ perfil, partes, imovel, conta, resultado, lanceMax, margemMin, tecnica = null, nome }) {
   const p2 = partes.p2 || {}; const p3 = partes.p3 || {}; const p5 = partes.p5 || {}; const p6 = partes.p6 || {};
   const cidades = (perfil.cidades_interesse || []).map((c) => `${c.cidade}/${c.uf}`).join('; ');
   const sec = (n, corpo) => `<h2>Parte ${n} — ${esc(PARTES[n - 1].titulo)}</h2>${corpo}`;
@@ -30,7 +30,7 @@ export function exportarDossiePdf({ perfil, partes, imovel, conta, resultado, la
       ['Imóvel', imovel ? [imovel.titulo, imovel.endereco, imovel.cidade].filter(Boolean).join(' — ') : ''],
       ['Valor de mercado', brl(p3.valor_mercado)], ['Tempo para vender', TXT.liquidez[p3.liquidez]], ['Ocupação', TXT.ocupacao[p3.ocupacao]],
       ['Reforma estimada', brl(p3.reforma)], ['Dívidas com o arrematante', brl(p3.dividas)],
-    ])),
+    ]) + (tecnica ? `<p><b>Parte técnica</b></p>${linhas(linhasTecnicasDossie(tecnica, tetoReformaDossie(conta, margemMin)))}${tecnica.avisos.length ? `<p style="color:#92400e">${esc(tecnica.avisos.join(' '))}</p>` : ''}` : '')),
     sec(4, linhas([
       ['Venda', brl(conta.venda)], ['Lance', brl(conta.lance)], ['Comissão', brl(resultado.comissao)], ['ITBI', brl(resultado.itbi)],
       ['Registro', brl(conta.registro)], ['Dívidas', brl(conta.dividas)], ['Advogado', brl(conta.advogado)], ['Desocupação', brl(conta.desocupacao)],
