@@ -95,18 +95,22 @@ export default async function handler(req) {
     const casos = (await cr.json()).map((c) => c.id);
     if (!casos.length) return json({ pendentes: [] });
     const [dr, ar] = await Promise.all([
-      sb(`caso_documentos?caso_id=in.(${casos.join(',')})&aprovado_em=is.null&tipo=in.(${TIPOS_REGISTRO.join(',')})&select=id,caso_id,grupo,tipo,titulo,data_documento,storage_path,criado_em&order=criado_em.asc`),
+      sb(`caso_documentos?caso_id=in.(${casos.join(',')})&tipo=in.(${TIPOS_REGISTRO.join(',')})&select=id,caso_id,grupo,tipo,titulo,data_documento,storage_path,criado_em,aprovado_em&order=criado_em.asc`),
       sb(`imovel_anexos?imovel_id=eq.${imovelId}&select=storage_path`),
     ]);
     if (!dr.ok || !ar.ok) return json({ error: 'Não foi possível conferir os documentos do caso' }, 500);
     const noLote = new Set((await ar.json()).map((a) => a.storage_path).filter(Boolean));
     const vistos = new Set();
     const pendentes = [];
-    for (const d of await dr.json()) {
-      if (noLote.has(d.storage_path)) continue;
+    const docs = await dr.json();
+    const chaveDe = (d) => `${d.tipo}|${String(d.titulo || '').toLowerCase()}`; // a mesma guia reencaminhada 3x conta uma vez
+    // Cópia igual já aprovada (ou já no lote) resolve as outras: não avisa de novo.
+    for (const d of docs) if (d.aprovado_em || noLote.has(d.storage_path)) vistos.add(chaveDe(d));
+    for (const d of docs) {
+      if (d.aprovado_em || noLote.has(d.storage_path)) continue;
       // "Carta de Devolução" do cartório (nota de exigência) já foi lida pela IA como carta_arrematacao (29/11).
       if (d.tipo === 'carta_arrematacao' && /devolu|exig[eê]ncia|nota\b/i.test(d.titulo || '')) continue;
-      const chave = `${d.tipo}|${String(d.titulo || '').toLowerCase()}`; // a mesma carta reencaminhada 2x conta uma vez
+      const chave = chaveDe(d);
       if (vistos.has(chave)) continue;
       vistos.add(chave);
       pendentes.push({ id: d.id, caso_id: d.caso_id, grupo: d.grupo, tipo: d.tipo, titulo: d.titulo, data_documento: d.data_documento, recebido_em: d.criado_em });
