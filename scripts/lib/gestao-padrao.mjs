@@ -80,7 +80,9 @@ export function parseCardPadrao(card, ctx) {
     fonte: 'GESTAOLEILOES',
     fonte_id: `gestao_${base}_${card.idLote}`,
     titulo, tipo: inferirTipo(`${titulo} ${descricao || ''}`.slice(0, 300)),
-    modalidade: card.vendaDireta ? 'venda_direta' : (ctx.judicial ? 'judicial' : 'extrajudicial'),
+    // 17/12: "ALIENAÇÃO POR INICIATIVA PARTICULAR" (Lance Total, TRT-2) é prazo de proposta de 8 meses, não praça.
+    modalidade: card.vendaDireta || /aliena[çc][ãa]o\s+por\s+iniciativa\s+particular/i.test(String(ctx.htmlEvento || '').slice(0, 20000))
+      ? 'venda_direta' : (ctx.judicial ? 'judicial' : 'extrajudicial'),
     estado, cidade, bairro, endereco,
     valor_avaliacao: lance, valor_minimo: lance,
     area_m2: area || 0,

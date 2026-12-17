@@ -189,7 +189,9 @@ export function parseDetalhe(html, url) {
   const descricao = descricaoDe(txt);
   const area = extrairArea(titulo || '', descricao || '');
   // "CLASSIFICAÇÃO Judicial - On-line" no cabeçalho do leilão; "AUTOS Nº" confirma processo.
-  const modalidade = (/classifica[çc][ãa]o[^]{0,20}judicial/i.test(txt) || /autos\s*n[º°.]?\s*:?\s*[\d.\-/]+/i.test(txt))
+  // 17/12: "VENDA DIRETA ATÉ: 03/07/2027" é prazo de proposta, não praça (5 de 5 lotes com data em 2027 eram assim).
+  const modalidade = /venda\s+direta\s+at[ée]/i.test(txt) ? 'venda_direta'
+    : (/classifica[çc][ãa]o[^]{0,20}judicial/i.test(txt) || /autos\s*n[º°.]?\s*:?\s*[\d.\-/]+/i.test(txt))
     ? 'judicial' : 'extrajudicial';
   const mat = (txt.match(/matr[íi]cula\s*(?:n[º°.]?\s*)?([\d.]{3,})/i) || [])[1] || null;
   const docs = anexosJE(html, url);

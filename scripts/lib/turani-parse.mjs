@@ -121,7 +121,8 @@ export function parseDetalhe(json, url, { agora = new Date() } = {}) {
     titulo: (local.cidade && !temCidade ? `${titulo} - ${local.cidade}/${local.estado}` : titulo).slice(0, 200),
     cidade: local.cidade, estado: local.estado,
     valor_avaliacao: aval, valor_minimo: v1, valor_minimo_2: v2,
-    modalidade: CNJ.test(String(d.numero_processo || '')) || String(d.numero_processo_normalizado || '').length >= 20 ? 'judicial' : 'extrajudicial',
+    // 17/12: bandeira "PROPOSTAS / COMPREI" ou "VENDA / EXTRAJUDICIAL" = venda direta com prazo, não leilão.
+    modalidade: /^(PROPOSTA|VENDA)/i.test(String(d.bandeira_titulo || '').trim()) ? 'venda_direta' : CNJ.test(String(d.numero_processo || '')) || String(d.numero_processo_normalizado || '').length >= 20 ? 'judicial' : 'extrajudicial',
     area_m2: area,
     descricao: (obs || infoTexto).slice(0, 8000) || null,
     data_leilao: d1, data_leilao_2: d2,

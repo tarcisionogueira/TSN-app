@@ -24,7 +24,8 @@ const { d, r } = lote(5685);
 eq('5685 título + tipo pelas informações', [r.titulo, r.tipo], ['Conjunto Nº 801 do Edifício Buchaim, no Centro Histórico de Porto Alegre/RS', 'comercial']);
 eq('5685 cidade/UF', [r.cidade, r.estado], ['Porto Alegre', 'RS']);
 eq('5685 avaliação, lance mínimo (= LANCE MÍNIMO das informações), praça única', [r.valor_avaliacao, r.valor_minimo, r.valor_minimo_2, r.data_leilao, r.data_leilao_2], [282936.5, 198055.55, null, '2026-11-10T14:30:00-03:00', null]);
-eq('5685 extrajudicial, aberto', [r.modalidade, d.encerrado], ['extrajudicial', false]);
+// 17/12: bandeira "VENDA / EXTRAJUDICIAL" com data única é a categoria Venda Direta do site (propostas), não praça.
+eq('5685 venda direta extrajudicial, aberto', [r.modalidade, d.encerrado], ['venda_direta', false]);
 eq('5685 url_lote = página pública, edital PDF, matrícula 1.743, 146,98 m²',
   [r.url_lote, /\/uploads\/lotes\/5685\/.+\.pdf$/.test(r.link_edital), r.numero_matricula, r.area_m2],
   ['https://www.turanileiloes.com.br/imoveis/5685-conjunto-no-801-do-edificio-buchaim-no-centro-historico-de-porto-alegrers', true, '1.743', 146.98]);
