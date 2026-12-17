@@ -140,6 +140,8 @@ function montarRow(a, v) {
     link_foto: foto, fotos: fotos.slice(0, 20).map((i) => `${COMPREI_API}/imagem/anuncio/${i}`),
     leiloeiro: 'PGFN — Comprei',
     data_leilao: dataBr(v.prazoParaEncerramento), data_leilao_2: null,
+    // 17/12 (dono): até esta data o devedor pode quitar a dívida e o imóvel sair da venda (2 de 6 anúncios conferidos).
+    devedor_pode_quitar_ate: (dataBr(v.dataFinalNegociacaoDevedor) || '').slice(0, 10) || null,
     forma_pagamento: 'a_vista',
     ativo: !(v.bemVendido === true || a.bemVendido === true),
     suprimido_motivo: (v.bemVendido === true || a.bemVendido === true) ? 'vendido_na_fonte' : null,

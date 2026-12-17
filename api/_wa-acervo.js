@@ -311,7 +311,7 @@ export async function lotesParaCliente(sb, p, userId, { encerrado, excluir, quan
     p.bairro ? `bairro=ilike.${encodeURIComponent(padraoBairro(p.bairro))}` : null,
     p.condominio ? 'nomecondominio=not.is.null' : null,
     'desconto_percentual=gte.1', 'desconto_percentual=lte.95',
-    'select=id,titulo,cidade,estado,tipo,modalidade,bairro,valor_minimo,valor_minimo_ref,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,data_fim,praca1_fim,praca2_fim',
+    'select=id,titulo,cidade,estado,tipo,modalidade,devedor_pode_quitar_ate,bairro,valor_minimo,valor_minimo_ref,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,data_fim,praca1_fim,praca2_fim',
     'order=desconto_percentual.desc', 'limit=80'].filter(Boolean).join('&');
   try {
     const orPref = preferidos.length ? `&or=(${preferidos.map((b) => `bairro.ilike.${encodeURIComponent(padraoBairro(b))}`).join(',')})` : '';
@@ -357,7 +357,8 @@ export function blocoLotes(lotes, { cliente = true } = {}) {
     const lance = Number(l.valor_minimo_ref ?? l.valor_minimo) || null;
     const nome = String(l.titulo || `${l.tipo || 'Imóvel'} em ${l.cidade}`).replace(/\s+/g, ' ').trim().slice(0, 70);
     const data = l.data_leilao_2 || l.data_leilao;
-    return `${i + 1}) ${nome}${l.bairro ? ` (${String(l.bairro).trim()}${l.preferido ? ', bairro do seu interesse' : ''})` : ''}\n   Lance ${brl(lance)}${l.desconto_percentual ? `, ${Math.round(l.desconto_percentual)}% abaixo da avaliação` : ''}${data ? (l.modalidade === 'venda_direta' ? (String(data) < '2031' ? `, venda direta (proposta até ${quandoCurto(data)})` : ', venda direta') : `, leilão ${quandoCurto(data)}`) : ''}\n   ${SITE}/#/imovel/${l.id}`;
+    return `${i + 1}) ${nome}${l.bairro ? ` (${String(l.bairro).trim()}${l.preferido ? ', bairro do seu interesse' : ''})` : ''}\n   Lance ${brl(lance)}${l.desconto_percentual ? `, ${Math.round(l.desconto_percentual)}% abaixo da avaliação` : ''}${data ? (l.modalidade === 'venda_direta' ? (String(data) < '2031' ? `, venda direta (proposta até ${quandoCurto(data)})` : ', venda direta')
+      + (l.devedor_pode_quitar_ate >= new Date().toISOString().slice(0, 10) ? `; o devedor ainda pode quitar a dívida até ${quandoCurto(l.devedor_pode_quitar_ate + 'T12:00:00')}` : '') : `, leilão ${quandoCurto(data)}`) : ''}\n   ${SITE}/#/imovel/${l.id}`;
   });
   // Quem ainda não tem conta não pede relatório por aqui (o fluxo exige o perfil) — o convite muda.
   return `${linhas.join('\n\n')}\n\n${cliente

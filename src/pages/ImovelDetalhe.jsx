@@ -1089,6 +1089,7 @@ export default function ImovelDetalhe() {
           // `leilaoEncerrado` da tela decidia pelo início da 2ª praça e dava por encerrado
           // um lote em pregão (Guarulhos, 28/08). Mapear é o conserto, não consultar mais.
           dataFim: data.data_fim ?? null,
+          devedorAte: data.devedor_pode_quitar_ate ?? null, // 17/12: Comprei — devedor ainda pode quitar até esta data
           praca1Fim: data.praca1_fim ?? null, praca2Fim: data.praca2_fim ?? null,
           pagamento: [data.forma_pagamento], fonte: data.fonte, fonteId: data.fonte_id, atualizadoEm: data.atualizado_em ?? null,
           numeroEdital: data.numero_edital, numeroMatricula: data.numero_matricula,
@@ -2023,6 +2024,11 @@ export default function ImovelDetalhe() {
                     {fmtData(imovel.dataLeilao2, imovel.modalidade)}
                     {imovel.valorMinimo2 ? ` (2ª praça · ${fmtBRL(imovel.valorMinimo2)})` : ' (encerramento — prazo para dar lance)'}
                   </span>
+                </div>
+              )}
+              {imovel.devedorAte && imovel.devedorAte >= new Date().toISOString().slice(0, 10) && (
+                <div style={{ fontSize: 12.5, color: '#92400e', marginTop: 10, lineHeight: 1.5, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 12px' }}>
+                  ⚠️ Até {new Date(imovel.devedorAte + 'T12:00:00').toLocaleDateString('pt-BR')} o devedor ainda pode quitar a dívida, e aí o imóvel sai da venda. Uma proposta feita antes disso pode não seguir adiante.
                 </div>
               )}
               {!imovel.dataLeilao && (
