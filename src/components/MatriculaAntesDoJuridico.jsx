@@ -86,7 +86,7 @@ export default function MatriculaAntesDoJuridico({ casoId, imovelId, onChange })
       {vivos.length > 0 ? (
         <div style={{ fontSize: 11.5, color: '#92400e' }}>Já há um envio esperando matrícula para este lote. Envie agora sem matrícula ou cancele o agendado.</div>
       ) : !info.pode_agendar ? (
-        <div style={{ fontSize: 11.5, color: '#64748b' }}>Pedir matrícula pela ONR: só o administrador. O envio sai agora com a matrícula do leiloeiro.</div>
+        <div style={{ fontSize: 11.5, color: '#64748b' }}>Pedir matrícula pela ONR indisponível agora. O envio sai com a matrícula do leiloeiro.</div>
       ) : (
         <>
           {[

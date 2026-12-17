@@ -7,7 +7,7 @@
  *
  *  GET  ?imovel_id | ?caso_id  → { precos{visualizacao,inteiro_teor}, isento, cliente, lido{cartorio,matricula,...}, agendados[] }
  *  POST { acao:'agendar', caso_id? | imovel_id, modalidade, finalidade?, cartorio:{id,nome,cidade,uf}, matricula,
- *         corpo:{ texto, emails[], relatorios[] } }     (só admin: gasta convênio da ONR)
+ *         corpo:{ texto, emails[], relatorios[] } }     (toda a equipe desde 17/12)
  *       → abre o serviço de cartório (cliente do caso paga; sem cliente/conta do dono = isento e o pedido sai já),
  *         guarda o corpo no bucket e cria o agendamento. O cron do cartório pede a matrícula e, entregue, dispara o envio.
  *  POST { acao:'cancelar', id } → cancela o agendamento (e o serviço, se a cobrança ainda não foi paga).
@@ -57,7 +57,7 @@ export default async function handler(req, res) {
       const servs = servIds.length ? (await sb('GET', `cartorio_servicos?id=in.(${servIds.join(',')})&select=id,status,cobranca_id,erro`)) || [] : [];
       const porId = Object.fromEntries(servs.map((x) => [x.id, x]));
       return res.status(200).json({
-        ok: true, pode_agendar: perfil.role === 'admin', isento: !!pv.isento, caso_id: a.casoId,
+        ok: true, pode_agendar: true /* 17/12 (dono): vale para toda a equipe */, isento: !!pv.isento, caso_id: a.casoId,
         cliente: a.clienteId ? { id: a.clienteId, nome: cli?.[0]?.nome || null } : null,
         precos: { visualizacao: pv, inteiro_teor: pi }, lido,
         agendados: (ags || []).map((x) => {
@@ -71,7 +71,7 @@ export default async function handler(req, res) {
     const b = req.body || {};
 
     if (b.acao === 'cancelar') {
-      if (perfil.role !== 'admin') return res.status(403).json({ error: 'Só o admin cancela' });
+      // 17/12: a equipe agenda, então a equipe também cancela.
       const [ag] = (await sb('GET', `juridico_envios_agendados?id=eq.${String(b.id || '').replace(/[^0-9a-f-]/gi, '')}&select=id,status,cartorio_servico_id`)) || [];
       if (!ag) return res.status(404).json({ error: 'Agendamento não encontrado' });
       if (ag.status !== 'aguardando_matricula') return res.status(409).json({ error: `Agendamento já está "${ag.status}"` });
@@ -87,7 +87,7 @@ export default async function handler(req, res) {
     }
 
     if (b.acao !== 'agendar') return res.status(400).json({ error: 'acao desconhecida' });
-    if (perfil.role !== 'admin') return res.status(403).json({ error: 'Pedir matrícula na ONR gasta créditos do convênio: só o admin, por enquanto' });
+    // 17/12 (dono): liberado para a equipe. Sem crédito na ONR o pedido espera (aguardando_credito) e o dono é avisado.
     const modalidade = b.modalidade === 'inteiro_teor' ? 'inteiro_teor' : b.modalidade === 'visualizacao' ? 'visualizacao' : null;
     if (!modalidade) return res.status(400).json({ error: 'modalidade: visualizacao ou inteiro_teor' });
     const cart = b.cartorio || {};
