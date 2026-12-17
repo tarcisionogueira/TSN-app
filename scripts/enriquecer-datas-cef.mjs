@@ -14,6 +14,7 @@
  */
 import puppeteer from 'puppeteer';
 import { createClient } from '@supabase/supabase-js';
+import { argsNavegador } from './lib/navegador-args.mjs';
 
 const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -275,7 +276,10 @@ async function main() {
   if (!cands?.length) { console.log('CEF: sem candidatos sem data.'); if (!casouOk) process.exitCode = 1; return; }
   console.log(`CEF sem data (não venda direta): ${cands.length} candidatos · conc ${CONC} · limite ${LIMITE}`);
 
-  const browser = await puppeteer.launch({ headless: true, args: BROWSER_ARGS });
+  // 17/12 (#605): também roda no CELULAR (IP de casa, onde a Caixa entrega a página sem desafio) — lá precisa dos
+  // ajustes do Chromium do Android e do executável do Termux. No GitHub nada muda.
+  const browser = await puppeteer.launch({ headless: true, args: argsNavegador(BROWSER_ARGS),
+    ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}) });
   let idx = 0, ok = 0, semData = 0, falha = 0, feitos = 0;
   // Disjuntor: a Caixa bloqueia o IP do runner depois de ~3 min de requisições
   // (todas as páginas passam a dar erro). Sem isso, o job fica ~70 min re-tentando

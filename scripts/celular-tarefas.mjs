@@ -29,6 +29,13 @@ const MIN = 60000;
 
 const intEntre = (v, a, b) => { const n = Number(v); return Number.isInteger(n) && n >= a && n <= b ? n : null; };
 
+// Executável do Chromium do Termux, quando o ambiente do cron não trouxer PUPPETEER_EXECUTABLE_PATH.
+const chromiumDoTermux = () => {
+  if (process.env.PUPPETEER_EXECUTABLE_PATH) return {};
+  const exe = ['/data/data/com.termux/files/usr/bin/chromium-browser', '/data/data/com.termux/files/usr/bin/chromium'].find((f) => existsSync(f));
+  return exe ? { PUPPETEER_EXECUTABLE_PATH: exe } : {};
+};
+
 // comando → (args) => { argv, env?, timeoutMs } | { erro }
 export const LISTA = {
   // Diagnóstico do aparelho: agendador, disco, rede, versão do código, fim do log do runner.
@@ -121,6 +128,16 @@ export const LISTA = {
     if (limite == null) return { erro: 'args.limite deve ser inteiro de 1 a 400' };
     return { argv: ['node', join(RAIZ, 'scripts/backfill-local-documento.mjs')],
       env: { APLICAR: a.aplicar === true ? '1' : '0', LIMITE: String(limite) }, timeoutMs: 40 * MIN };
+  },
+
+  // CAIXA, datas/edital/2ª praça (#605, 17/12): a página detalhe-imovel.asp barra o GitHub e o banco (403 Radware), e o
+  // CSV nacional já vem do celular sem desafio. Mesmo coletor do GitHub, no navegador do aparelho, devagar (conc 1).
+  // Se a Caixa responder o desafio, o disjuntor de 40 erros seguidos para — não tentamos resolver o desafio.
+  'cef-datas': (a) => {
+    const limite = a.limite == null ? 20 : intEntre(a.limite, 1, 600);
+    if (limite == null) return { erro: 'args.limite deve ser inteiro de 1 a 600' };
+    return { argv: ['node', join(RAIZ, 'scripts/enriquecer-datas-cef.mjs')],
+      env: { CEF_DATAS_LIMITE: String(limite), CEF_DATAS_CONC: '1', ...chromiumDoTermux() }, timeoutMs: 80 * MIN };
   },
 
   // 17/12: o `status` mostrou carga 13 constante e a rodada das 15h saindo com "já há um runner em execução" —

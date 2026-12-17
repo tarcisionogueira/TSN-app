@@ -474,7 +474,7 @@ nuvem — pede por SQL:
   → `/api/relatorio-fila-cron` (5 em 5 min) gera pelos mesmos geradores da tela e só conclui com o relatório gravado.
   **Não consome cota de ninguém** (os geradores pulam a cota quando chamados pelo cron — conferido em 04/12; o texto antigo dizia "a cota é de quem recebe"). Acompanhe em `select * from relatorio_pedidos order by id desc;`.
 - **Tarefa no celular (Termux, 5 em 5 min):** `insert into celular_tarefas (comando, args) values ('status', '{}');`
-  Comandos aceitos = LISTA fechada em `scripts/celular-tarefas.mjs` (status · atualizar · processos · log-busca {padrao} · parar-runner · runner {so} · teste {nome} ·
+  Comandos aceitos = LISTA fechada em `scripts/celular-tarefas.mjs` (status · atualizar · processos · log-busca {padrao} · parar-runner · cef-datas {limite} · runner {so} · teste {nome} ·
   coleta-seco {fonte, max} · backfill-local {limite, aplicar} · deps-python). O celular tem Chromium (TUR) e coleta
   GESTAO, RJ, PECINI, SUBLIME, HASTA, LEILOESRN, SOLEON (+veículos), ARNALDO, GLOBO, LEJE, BAYIT, DEGRAU, VLANCE e a Leiloar (lista em `scripts/runner-celular.sh`); PW, VENDASGOV, SUPERBID e o radar seguem no PC. Pulso: heartbeat `celular_vivo`. Comando novo: edite a LISTA, commit, peça `atualizar`. Resultado em `saida`.
 - Depois de reiniciar, o celular só volta a rodar quando o Termux for ABERTO uma vez (sem Termux:Boot — versão Play).
