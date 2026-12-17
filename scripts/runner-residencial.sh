@@ -421,9 +421,11 @@ quer APURACAO_ZUK && { env RESID_APLICAR=1 node scripts/apurar-e-datar-residenci
 # ("Download da lista de imóveis", um por estado) e eles caem em Downloads. Aqui, todo Lista_imoveis_<UF>.csv
 # MAIS NOVO que a última importação é lido pelo scraper.js em modo pasta (CEF_CSV_DIR). Pasta: CEF_CSV_PASTA no
 # ~/.bidpro-runner.env ou, sem ela, a primeira /mnt/c/Users/*/Downloads que tiver os arquivos.
+# 17/12 (dono): também a pasta Download do CELULAR (~/storage/downloads no Termux, depois de `termux-setup-storage`):
+# o dono baixa no Chrome do próprio aparelho e o runner do celular importa sozinho, sem o PC ligado.
 _cef_dir="${CEF_CSV_PASTA:-}"
 if [ -z "$_cef_dir" ]; then
-  for _d in /mnt/c/Users/*/Downloads; do
+  for _d in /mnt/c/Users/*/Downloads "$HOME/storage/downloads"; do
     ls "$_d"/[Ll]ista_imoveis_*.csv >/dev/null 2>&1 && { _cef_dir="$_d"; break; }
   done
 fi

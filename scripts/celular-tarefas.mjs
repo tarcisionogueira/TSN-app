@@ -94,6 +94,19 @@ export const LISTA = {
       env: { DOCS_RESIDENCIAL: '1', DOCS_LOTE: String(lote), DOCS_MAX_MIN: '25' }, timeoutMs: 35 * MIN };
   },
 
+  // CAIXA (17/12, dono: "pode usar o celular para ter acesso"). UMA requisição simples à lista nacional, do IP de
+  // casa, SEM seguir redirecionamento e SEM navegador: se a Caixa responder o CSV, ele vai para a pasta Download do
+  // aparelho e o runner importa; se responder o desafio do antirrobô (302 para perfdrive), PARA e conta — não
+  // tentamos resolver o desafio (decisão de 30/11). Também mostra o que já está na pasta Download para importar.
+  'cef-sonda': () => ({ argv: ['bash', '-c', [
+    'd="$HOME/storage/downloads"; [ -d "$d" ] || { echo "sem acesso à pasta Download: rode termux-setup-storage uma vez"; d="$HOME"; }',
+    'echo "--- CSVs da Caixa já na pasta:"; ls -la "$d"/[Ll]ista_imoveis_*.csv 2>/dev/null || echo "(nenhum)"',
+    't="$(mktemp)"; r=$(curl -sS -o "$t" -w "%{http_code} %{redirect_url}" --max-time 60 -A "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36" https://venda-imoveis.caixa.gov.br/listaweb/Lista_imoveis_geral.csv)',
+    'echo "--- resposta da Caixa: $r ($(wc -c < "$t") bytes)"',
+    'if [ "${r%% *}" = 200 ] && head -c 4000 "$t" | grep -q ";"; then cp "$t" "$d/Lista_imoveis_geral.csv" && echo "CSV salvo em $d — o runner importa na próxima rodada"; else echo "não veio o CSV (antirrobô ou erro) — nada foi importado"; fi',
+    'rm -f "$t"',
+  ].join('; ')], timeoutMs: 3 * MIN }),
+
   // Cidade/UF lida dos documentos guardados (#371). Seco por padrão; {"aplicar":true} grava.
   'backfill-local': (a) => {
     const limite = a.limite == null ? 400 : intEntre(a.limite, 1, 400);
