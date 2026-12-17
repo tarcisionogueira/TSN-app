@@ -3,7 +3,7 @@
 -- cartório crescem com o valor do imóvel, então o honorário tem duas faixas pelo valor da arrematação.
 update regra_negocio set valor = jsonb_build_object(
   'visualizacao', 49, 'inteiro_teor', 89, 'averbacao', 390, 'exigencia_extra', 250,
-  'registro', 1500, 'registro_acima_faixa', 1900, 'registro_faixa_valor', 500000)
+  'registro', 1500, 'registro_acima_faixa', 2000, 'registro_faixa_valor', 500000)
  where chave = 'cartorio.honorarios';
 update regra_negocio set valor = jsonb_build_object('visualizacao', 35, 'inteiro_teor', 85)
  where chave = 'cartorio.custo_estimado';
