@@ -205,7 +205,9 @@ export function parseDetalhe(html, url) {
     cidade: cu ? titleCase(cu[1].trim().toLowerCase()) : null,
     estado: cu ? cu[2].toUpperCase() : (/^[a-z]{2}$/i.test(String(leilao.leiloeiroUf || '').trim()) ? String(leilao.leiloeiroUf).trim().toUpperCase() : null), // "Rj" no Fabiano Ayupp
     valor_avaliacao: avaliacao, valor_minimo: minimo,
-    modalidade: leilao.judicial === false ? 'extrajudicial' : 'judicial',
+    // 17/12: lote de VENDA DIRETA da PGFN (Comprei) anunciado no site do leiloeiro saía 'judicial', e a data-limite da
+    // proposta (até 1 ano) ia ao cliente como "leilão 30/10/2027".
+    modalidade: /^\s*venda direta\b|comprei\.pgfn/i.test(desc) ? 'venda_direta' : leilao.judicial === false ? 'extrajudicial' : 'judicial',
     area_m2: extrairArea(titulo || '', desc.slice(0, 600)) || 0,
     descricao: desc ? desc.slice(0, 6000) : null,
     data_leilao: dataLeilao,

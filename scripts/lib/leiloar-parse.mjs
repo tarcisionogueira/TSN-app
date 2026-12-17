@@ -495,6 +495,8 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
   // "ENVIE SUA PROPOSTA" (26/10, Jussiara: 24 lotes do leilão de venda direta 851, prazo 31/12/2026) é bem recebendo
   // proposta — aberto; tratá-lo como status desconhecido descartava o leilão inteiro como encerrado.
   if (status && !/ABERTO|EM LOTEAMENTO|AGUARDANDO|EM BREVE|PROPOSTA/.test(status)) return { ...det, encerrado: true };
+  // 17/12: "ENVIE SUA PROPOSTA ATÉ…" é venda direta — saía 'judicial' e o prazo da proposta ia ao cliente como data de leilão.
+  if (/PROPOSTA/.test(status || '') || /^\s*envie sua proposta/i.test(det.descricao || '')) det.modalidade = 'venda_direta';
   // 1ª praça vencida e 2ª por vir: o lance de agora é o da 2ª.
   const t = (d) => (d ? Date.parse(d) : NaN);
   if (det.data_leilao_2 && t(det.data_leilao) < agora && t(det.data_leilao_2) >= agora) {
