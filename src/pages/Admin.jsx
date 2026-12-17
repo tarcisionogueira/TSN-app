@@ -9672,12 +9672,14 @@ const ETAPAS_CASO = [
   { key: 'juridico',   label: 'Jurídico',                 cor: '#c2410c', bg: '#fff7ed' },
   { key: 'arremate',   label: 'Arremate em andamento',    cor: '#059669', bg: '#f0fdf4' },
   { key: 'concluido',  label: 'Concluído',                cor: '#64748b', bg: '#f8fafc' },
+  { key: 'descartado', label: 'Descartados',              cor: '#b91c1c', bg: '#fef2f2' },
 ];
 function etapaDoCaso(c) {
   // A etapa VIVA do fluxo é casos.status_etapa (escrita por solicitar análise / reunião /
   // jurídico / arremate / posse). Timestamps cobrem linhas antigas sem status_etapa.
   // NÃO usar analises_mercado aqui: relatório que o CLIENTE gera sozinho não é trabalho
   // da equipe — confundia "Aguardando reunião" com caso que a equipe nem começou.
+  if (c.status_etapa === 'descartado') return 'descartado'; // 17/12: operação declinada (botão na ficha do caso)
   if (c.concluido_em) return 'concluido';
   const se = c.status_etapa || '';
   if (c.arrematado_em || ['arrematado', 'honorarios_pagos', 'procuracao_assinada', 'pos_arrematacao'].includes(se)) return 'arremate';
@@ -9754,6 +9756,8 @@ function CentralEquipeTab() {
     // Papel REAL do cliente. Antes ia 'assessorado' fixo para todo mundo: abrir a ficha pelo
     // Pipeline personificava qualquer cliente como assessorado e a tela de suporte mostrava
     // plano/cota de um plano que ele pode não ter.
+    // 17/12: caso sem cliente cadastrado (assessorado que não criou conta — Marlon): abre direto, sem modo suporte.
+    if (!c.cliente_id) { nav('/caso/' + c.id); return; }
     iniciarSuporte({ id: c.cliente_id, nome: nomes[c.cliente_id] || 'Cliente', role: papeis[c.cliente_id] || 'explorador' });
     nav('/caso/' + c.id);
   };
@@ -9787,11 +9791,11 @@ function CentralEquipeTab() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {porEtapa[e.key].map(c => {
                   const dias = diasDe(c._ultimaAtividade || c.updated_at);
-                  const parado = e.key !== 'concluido' && dias != null && dias >= 7;
+                  const parado = !['concluido', 'descartado'].includes(e.key) && dias != null && dias >= 7;
                   return (
                     <div key={c.id} onClick={() => abrirFicha(c)}
                       style={{ background: 'white', border: `1px solid ${parado ? '#fecaca' : '#e2e8f0'}`, borderRadius: 10, padding: '10px 12px', cursor: 'pointer' }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#111' }}>{nomes[c.cliente_id] || 'Cliente'}</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#111' }}>{c.cliente_id ? (nomes[c.cliente_id] || 'Cliente') : 'Sem conta no sistema'}</div>
                       <div title={c.imovel_endereco || ''} style={{ fontSize: 11, color: '#64748b', margin: '2px 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.imovel_endereco || 'Imóvel —'}</div>
                       <div style={{ fontSize: 10.5, color: '#94a3b8' }}>
                         {c.advogado_id ? `Adv: ${nomes[c.advogado_id] || '—'}` : c.analista_id ? `Analista: ${nomes[c.analista_id] || '—'}` : 'Sem responsável'}

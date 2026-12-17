@@ -72,7 +72,7 @@ const STATUS_ETAPA_LABEL = {
   juridico_solicitado:'Jurídico Solicitado', juridico_concluido:'Parecer Jurídico Pronto',
   segunda_reuniao:'2ª Reunião Agendada', arrematado:'Imóvel Arrematado',
   honorarios_pagos:'Honorários Pagos', procuracao_assinada:'Procuração Assinada',
-  pos_arrematacao:'Pós-Arrematação',
+  pos_arrematacao:'Pós-Arrematação', concluido:'Concluído', descartado:'Operação Descartada',
 };
 
 const STATUS_JOB_COLOR = { aguardando:'#f59e0b', processando:'#3b82f6', concluido:'#10b981', falha_parcial:'#f59e0b', falha:'#ef4444' };
@@ -1376,6 +1376,25 @@ export default function Caso() {
   if (!caso) return null;
 
   const statusAtual = caso.status_etapa;
+  const podeDescartar = ['admin', 'analista', 'consultor'].includes(role);
+  // DESCARTAR / REABRIR (17/12, dono): declínio da operação. A etapa `descartado` tira o caso de todos os
+  // crons e listas que filtram por etapa; a trigger guarda a etapa anterior (etapa_antes_descarte) e o Reabrir
+  // volta para ela. `.select()` prova a gravação — RLS que não alcança a linha devolve error null.
+  const descartarCaso = async () => {
+    const motivo = window.prompt('Descartar esta operação? Ela sai do pipeline e das projeções.\n\nMotivo (opcional):', '');
+    if (motivo === null) return;
+    const { data, error } = await supabase.from('casos')
+      .update({ status_etapa: 'descartado', descartado_motivo: motivo.trim() || null }).eq('id', caso.id).select('*');
+    if (error || !data?.length) { alert('Não foi possível descartar: ' + (error?.message || 'sem permissão para este caso')); return; }
+    setCaso(data[0]);
+  };
+  const reabrirCaso = async () => {
+    if (!window.confirm('Reabrir esta operação? Ela volta para a etapa em que estava.')) return;
+    const { data, error } = await supabase.from('casos')
+      .update({ status_etapa: caso.etapa_antes_descarte || 'analise_solicitada' }).eq('id', caso.id).select('*');
+    if (error || !data?.length) { alert('Não foi possível reabrir: ' + (error?.message || 'sem permissão para este caso')); return; }
+    setCaso(data[0]);
+  };
   const temPosArremate = !!arrematacao || statusAtual === 'arrematado';
   const assessoriaConcluida = !!(caso.posse_em && caso.registro_em);
 
@@ -1428,12 +1447,31 @@ export default function Caso() {
               <span style={{ marginLeft:8, fontSize:11, color:'#64748b' }}>{caso.tipo_leilao === 'judicial' ? 'Leilão Judicial' : caso.tipo_leilao === 'venda_direta' ? 'Venda Direta' : 'Leilão Extrajudicial'}</span>
             </div>
           </div>
+          {podeDescartar && !caso.arrematado_em && statusAtual !== 'concluido' && (
+            statusAtual === 'descartado' ? (
+              <button onClick={reabrirCaso}
+                style={{ padding:'7px 12px', background:'white', color:'#0D63DB', border:'1px solid #bfdbfe', borderRadius:8, fontWeight:700, fontSize:12, cursor:'pointer' }}>
+                Reabrir operação
+              </button>
+            ) : (
+              <button onClick={descartarCaso}
+                style={{ padding:'7px 12px', background:'white', color:'#b91c1c', border:'1px solid #fecaca', borderRadius:8, fontWeight:700, fontSize:12, cursor:'pointer' }}>
+                Descartar operação
+              </button>
+            )
+          )}
           {imovelInit?.url && (
             <a href={imovelInit.url} target="_blank" rel="noreferrer" style={{ display:'flex', alignItems:'center', gap:6, fontSize:12, color:'#0D63DB', fontWeight:700, textDecoration:'none' }}>
               Ver no leiloeiro <ExternalLink size={12}/>
             </a>
           )}
         </div>
+        {statusAtual === 'descartado' && (
+          <div style={{ marginTop:12, background:'#fef2f2', border:'1px solid #fecaca', borderRadius:10, padding:'10px 12px', fontSize:12.5, color:'#991b1b' }}>
+            Operação descartada{caso.descartado_em ? ` em ${new Date(caso.descartado_em).toLocaleDateString('pt-BR')}` : ''}
+            {caso.descartado_motivo ? ` — ${caso.descartado_motivo}` : ''}. Não entra no pipeline nem nas projeções.
+          </div>
+        )}
         <div style={{ marginTop:14 }}>
           <EtapaTimeline status={statusAtual}/>
         </div>
