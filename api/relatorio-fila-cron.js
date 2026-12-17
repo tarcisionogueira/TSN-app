@@ -16,6 +16,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
  */
 import { isCronAuthorized } from './_auth.js';
 import { entregarRelatorioWa } from './_relatorio-wa.js';
+import { entregarFilaEquipe } from './_wa-envio-equipe.js';
 import { sementeDoLote } from '../src/lib/viabilidade-vazio.js';
 import { calcularMetricasCenario, calcularTetoLance } from '../src/utils/calculos.js';
 
@@ -96,6 +97,10 @@ export default async function handler(req, res) {
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'não autorizado' }); return; }
   if (!SUPABASE_URL || !SERVICE_KEY || !CRON_SECRET) { res.status(500).json({ error: 'env ausente' }); return; }
   await dispararTranscricoesMeet();
+  // 16/12: fila de mensagens da EQUIPE pelo WhatsApp (wa_envio_equipe). Vai na carona deste cron (limite de 100 crons
+  // da Vercel). Falha aqui não pode travar a fila de relatórios: loga o motivo e segue.
+  try { const env = await entregarFilaEquipe(); if (env.length) console.log('[relatorio-fila] envios da equipe:', JSON.stringify(env)); }
+  catch (e) { console.error('[relatorio-fila] fila de envio da equipe ilegível:', e?.message || e); }
   const rp = await sb('rpc/relatorio_pedido_pegar', { method: 'POST', body: '{}' });
   if (!rp.ok) { res.status(500).json({ error: `fila ilegível HTTP ${rp.status}` }); return; }
   const [pedido] = await rp.json();
