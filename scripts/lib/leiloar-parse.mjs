@@ -288,7 +288,7 @@ function parseClassico(h, url) {
     titulo: tituloDe(curta || descricao, cidade, estado), cidade, estado,
     valor_avaliacao: avaliacao, valor_minimo: minimo || avaliacao,
     valor_minimo_2: minimo2 && minimo2 !== (minimo || avaliacao) ? minimo2 : null,
-    modalidade: /extrajudicial/i.test(nomeLeilao) ? 'extrajudicial' : 'judicial',
+    modalidade: /venda\s+direta/i.test(nomeLeilao) ? 'venda_direta' : /extrajudicial/i.test(nomeLeilao) ? 'extrajudicial' : 'judicial', // 17/12: OA 'VENDA DIRETA - DESOCUPADOS' saía judicial
     area_m2: extrairAreaM2(descricao) || 0,
     descricao: descricao ? `${nomeLeilao ? `${nomeLeilao}. ` : ''}${descricao}`.slice(0, 8000) : null,
     data_leilao: fins[0] || inicios[0] || null,
@@ -328,7 +328,7 @@ function parseCabecalho(h, url) {
     naoImovel: !!categoria && CATEGORIA_NAO_IMOVEL.test(categoria) && !/im[óo]ve/i.test(categoria),
     titulo: tituloDe(descricao, cidade, estado), cidade, estado,
     valor_avaliacao: avaliacao, valor_minimo: minimo || avaliacao, valor_minimo_2: null,
-    modalidade: /extrajudicial/i.test(nomeLeilao) ? 'extrajudicial' : 'judicial',
+    modalidade: /venda\s+direta/i.test(nomeLeilao) ? 'venda_direta' : /extrajudicial/i.test(nomeLeilao) ? 'extrajudicial' : 'judicial',
     area_m2: extrairAreaM2(descricao) || 0,
     descricao: descricao ? `${nomeLeilao ? `${nomeLeilao}. ` : ''}${descricao}`.slice(0, 8000) : null,
     data_leilao: datas[0] || null, data_leilao_2: datas[1] || null,
