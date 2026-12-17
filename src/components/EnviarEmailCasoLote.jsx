@@ -163,7 +163,7 @@ export default function EnviarEmailCasoLote({ casoId, imovelId, veiculoId, imove
     }
   };
 
-  const podeEnviar = emailPreview && emails.length > 0 && !matriculaAntes?.pendente;
+  const podeEnviar = emailPreview && emails.length > 0 && !matriculaAntes?.pendente; // pendente = falta responder a pergunta da matrícula ou completar cartório/nº
 
   return (
     <div style={cardStyle}>
@@ -242,7 +242,7 @@ export default function EnviarEmailCasoLote({ casoId, imovelId, veiculoId, imove
           )}
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <button onClick={enviar} disabled={enviando || !podeEnviar} style={{ ...btnLocal('#059669'), fontSize: 12, opacity: (enviando || !podeEnviar) ? 0.6 : 1 }}>
-              {enviando ? (matriculaAntes?.modalidade ? 'Gerando PDF e agendando…' : 'Gerando PDF e enviando…') : matriculaAntes?.modalidade ? 'Agendar envio após a matrícula' : 'Confirmar envio'}
+              {enviando ? (matriculaAntes?.modalidade ? 'Gerando PDF e agendando…' : 'Gerando PDF e enviando…') : matriculaAntes?.semResposta ? 'Responda sobre a matrícula' : matriculaAntes?.modalidade ? 'Agendar envio após a matrícula' : 'Confirmar envio'}
             </button>
             <button onClick={() => setEmailPreview(null)} disabled={enviando} style={{ ...btnLocal('#94a3b8'), fontSize: 12 }}>Cancelar</button>
           </div>

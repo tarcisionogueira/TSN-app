@@ -19,7 +19,8 @@ const ROT_SERV = { aguardando_pagamento: 'cliente ainda não pagou', pago: 'pago
 export default function MatriculaAntesDoJuridico({ casoId, imovelId, onChange }) {
   const [info, setInfo] = useState(null);
   const [erro, setErro] = useState('');
-  const [escolha, setEscolha] = useState('nao'); // nao | visualizacao | inteiro_teor
+  // 17/12 (dono): "sempre perguntar" — começa SEM resposta e o envio fica travado até alguém escolher (antes vinha 'nao').
+  const [escolha, setEscolha] = useState(''); // '' (não respondido) | nao | visualizacao | inteiro_teor
   const [finalidade, setFinalidade] = useState('2');
   const [matricula, setMatricula] = useState('');
   const [cart, setCart] = useState({ status: null, escolhido: null, candidatos: [], motivo: '' });
@@ -50,8 +51,10 @@ export default function MatriculaAntesDoJuridico({ casoId, imovelId, onChange })
 
   const cartorio = cart.escolhido && String(cart.escolhido.id) === idEscolhido ? cart.escolhido : cart.candidatos.find((c) => String(c.id) === idEscolhido) || null;
   useEffect(() => {
+    const perguntavel = !!info?.pode_agendar && !(info?.agendados || []).some((a) => ['aguardando_matricula', 'enviando'].includes(a.status));
+    if (!escolha) { onChange?.(perguntavel ? { pendente: true, semResposta: true } : null); return; }
     onChange?.(escolha === 'nao' ? null : (cartorio && matricula.trim() ? { modalidade: escolha, finalidade: Number(finalidade), cartorio, matricula: matricula.trim() } : { pendente: true }));
-  }, [escolha, finalidade, idEscolhido, matricula, cart]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [escolha, finalidade, idEscolhido, matricula, cart, info]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cancelar = async (id) => {
     if (!window.confirm('Cancelar este envio agendado? Se o cliente ainda não pagou, a cobrança da matrícula também é cancelada.')) return;
@@ -67,7 +70,7 @@ export default function MatriculaAntesDoJuridico({ casoId, imovelId, onChange })
 
   return (
     <div style={{ marginTop: 10, padding: 10, border: '1px solid #ddd6fe', background: '#faf5ff', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div style={{ fontSize: 12.5, fontWeight: 800, color: '#111' }}>Pedir matrícula atualizada antes de enviar?</div>
+      <div style={{ fontSize: 12.5, fontWeight: 800, color: '#111' }}>Pedir matrícula atualizada antes de enviar? <span style={{ color: '#b91c1c' }}>(responda para liberar o envio)</span></div>
       {(info.agendados || []).length > 0 && (
         <div style={{ fontSize: 11.5, color: '#334155' }}>
           {info.agendados.map((a) => (
@@ -87,8 +90,8 @@ export default function MatriculaAntesDoJuridico({ casoId, imovelId, onChange })
       ) : (
         <>
           {[
-            ['nao', 'Não, enviar agora', 'Vai com a matrícula disponibilizada pelo leiloeiro.'],
-            ['visualizacao', `Sim, visualização (${info.isento ? 'sem honorário' : fmt(info.precos?.visualizacao?.total_agora)})`, `Link da ONR na hora; ${quem}. O e-mail sai quando a matrícula chegar.`],
+            ['nao', 'Não, enviar agora', 'O cliente não quis (ou já há matrícula recente): vai com a do leiloeiro.'],
+            ['visualizacao', `Sim, visualização (${info.isento ? 'sem honorário' : fmt(info.precos?.visualizacao?.total_agora)})`, `Cliente concordou: a cobrança vai no WhatsApp e, paga, a ONR gera na hora; ${quem}. O e-mail sai junto com a matrícula.`],
             ['inteiro_teor', `Sim, certidão de inteiro teor (${info.isento ? 'sem honorário' : fmt(info.precos?.inteiro_teor?.total_agora)})`, `PDF do cartório, no prazo dele; ${quem}. O e-mail sai quando a certidão chegar.`],
           ].map(([k, t, d]) => (
             <label key={k} style={{ display: 'flex', gap: 6, alignItems: 'flex-start', cursor: 'pointer', fontSize: 12 }}>
@@ -96,7 +99,7 @@ export default function MatriculaAntesDoJuridico({ casoId, imovelId, onChange })
               <span><strong>{t}</strong><br /><span style={{ color: '#64748b', fontSize: 11.5 }}>{d}</span></span>
             </label>
           ))}
-          {escolha !== 'nao' && (
+          {escolha && escolha !== 'nao' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5, paddingLeft: 20 }}>
               {!info.isento && !info.cliente && <div style={{ fontSize: 11.5, color: '#92400e' }}>Sem cliente identificado no lote: a matrícula sai por sua conta, sem cobrança.</div>}
               <label style={{ fontSize: 11.5, color: '#475569' }}>Nº da matrícula{info.lido?.matricula ? ' (lido no documental)' : ''}
