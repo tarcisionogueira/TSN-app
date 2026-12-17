@@ -564,7 +564,7 @@ export default function IndiceConsulta() {
             <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 14, padding: '16px 18px' }}>
               <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', marginBottom: 4 }}>Amostras que sustentam este valor</div>
               <div style={{ fontSize: 11, color: '#64748b', marginBottom: 12 }}>
-                As mais próximas do endereço consultado e de maior peso na precificação. Clique para abrir o anúncio.
+                As mais próximas do endereço consultado e de maior peso na precificação. "abrir anúncio" aparece só quando conferimos que ele ainda está no ar; nos demais, use "buscar".
               </div>
               {['venda', 'locacao'].map((esp) => {
                 const lista = res.amostras.filter(a => a.especie === esp);
@@ -594,7 +594,12 @@ export default function IndiceConsulta() {
                             </div>
                             {Number(a.valor_total) > 0 && <div style={{ fontSize: 10, color: '#94a3b8' }}>{brl(a.valor_total)}</div>}
                             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                              {/^https?:\/\//i.test(a.url || '') && <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" title="Link informado pela pesquisa — pode ter expirado" style={{ fontSize: 10, color: '#0D63DB', fontWeight: 700 }}>abrir anúncio ↗</a>}
+                              {/* 17/12 (dono: "os anúncios não abrem"): link direto só quando o anúncio foi CONFERIDO no ar
+                                  (indice_link_prova). Imovelweb e outros barram o servidor (403) e o anúncio antigo já saiu
+                                  do ar: oferecer o link dava 404. Não conferido → só a busca pelo portal/bairro. */}
+                              {/^https?:\/\//i.test(a.url || '') && a.prova === 'conferido' && <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" title="Anúncio conferido no ar pelo BidPro" style={{ fontSize: 10, color: '#0D63DB', fontWeight: 700 }}>abrir anúncio ↗</a>}
+                              {/^https?:\/\//i.test(a.url || '') && a.prova === 'listagem' && <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" title="Página de resultados do portal onde a amostra apareceu" style={{ fontSize: 10, color: '#0D63DB', fontWeight: 700 }}>ver página de busca ↗</a>}
+                              {/^https?:\/\//i.test(a.url || '') && !['conferido', 'listagem'].includes(a.prova) && <span title="O portal não deixa conferir se o anúncio ainda está no ar (bloqueia acesso automático) — anúncios antigos costumam ter saído. Use 'buscar'." style={{ fontSize: 10, color: '#94a3b8' }}>anúncio não conferido</span>}
                               {(a.url || a.condominio || a.endereco || a.bairro_norm) && <a href={buscaDoAnuncio(a, esp, cidadeRes || form?.cidade)} target="_blank" rel="noopener noreferrer" title="Busca no Google pelo portal, bairro e cidade do anúncio" style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>buscar →</a>}
                             </div>
                           </div>
