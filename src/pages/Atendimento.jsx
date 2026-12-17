@@ -114,6 +114,23 @@ const ORDEM_SEG = ['interno', 'clube', 'assessorado', 'investidor', 'explorador'
 // Resolve o segmento de um chamado (curioso = sem cadastro).
 const segOf = c => c.segmento || (c.user_id ? 'outro' : 'curioso');
 
+// POTENCIAL (17/12, regra escolhida pelo dono). Os sinais vêm de chamados_potencial (interesse lido pela IA na
+// conversa + caminho aprender/arrematar); a regra fica aqui, à vista:
+//   Assessoria = pediu assessoria OU quer arrematar já (caminho 'arrematar').
+//   Compra     = interesse em curso, e-book ou plano E está respondendo (temperatura quente ou morna).
+// Assessoria vence quando os dois valem (é o ticket maior). Sem sinal legível, o chamado fica em "Sem sinal".
+const POTENCIAIS = {
+  assessoria: { label: 'Assessoria', emoji: '🏛️', cor: '#7c2d12', bg: '#ffedd5', criterio: 'Pediu assessoria ou quer arrematar já (não só aprender).' },
+  compra:     { label: 'Compra',     emoji: '🛒', cor: '#166534', bg: '#dcfce7', criterio: 'Interesse em curso, e-book ou plano e está respondendo (quente ou morno).' },
+  sem:        { label: 'Sem sinal',  emoji: '',   cor: '#64748b', bg: '#f1f5f9', criterio: 'A IA ainda não leu interesse, ou a pessoa não está respondendo.' },
+};
+const INTERESSE_COMPRA = ['curso', 'ebook', 'investidor_pro', 'veiculos', 'combo'];
+const potencialDe = (c) => {
+  if (c.interesse === 'assessoria' || c.caminho === 'arrematar') return 'assessoria';
+  if (INTERESSE_COMPRA.includes(c.interesse) && ['quente', 'morno'].includes(c.temperatura)) return 'compra';
+  return 'sem';
+};
+
 // Escopo de atendimento por papel (espelha a RLS no banco).
 // null = vê todos. [] = não atende clientes (canal interno).
 const ESCOPO_PAPEL = {
@@ -224,6 +241,8 @@ export default function Atendimento() {
   const primeiraCargaRef = useRef(true);
   const [segFiltro, setSegFiltro] = useState('todos');
   const [tempFiltro, setTempFiltro] = useState('todas');
+  const [potFiltro, setPotFiltro] = useState('todos');
+  const [erroPot, setErroPot] = useState('');
   const [atendFiltro, setAtendFiltro] = useState('todos');
   const [chamadoAtivo, setChamadoAtivo] = useState(null);
   // Celular (24/09): uma coluna só — ou a fila, ou a conversa. Lado a lado, a conversa
@@ -411,10 +430,18 @@ export default function Atendimento() {
       let lista = (data || []).filter((c) => filtro !== 'pendentes' || c.tipo !== 'documentos_leiloeiro' || c.precisa_dono);
       if (lista.length) {
         const idsWa = lista.filter((c) => c.canal === 'whatsapp').map((c) => c.id);
-        const [{ data: ult, error: eUlt }, { data: lib, error: eLib }] = await Promise.all([
+        const [{ data: ult, error: eUlt }, { data: lib, error: eLib }, { data: pot, error: ePot }] = await Promise.all([
           supabase.rpc('chamados_ultima_mensagem', { p_ids: lista.map((c) => c.id) }),
           idsWa.length ? supabase.rpc('wa_ligacao_liberadas', { p_ids: idsWa }) : { data: [], error: null },
+          supabase.rpc('chamados_potencial', { p_ids: lista.map((c) => c.id) }),
         ]);
+        // Potencial (17/12). Ilegível: os chips de potencial avisam "não consegui ler" em vez de mostrar 0.
+        setErroPot(ePot ? (ePot.message || 'erro desconhecido') : '');
+        if (ePot) console.warn('[atendimento] potencial da fila:', ePot.message);
+        else {
+          const sinais = new Map((pot || []).map((p) => [p.chamado_id, p]));
+          lista = lista.map((c) => { const p = sinais.get(c.id); return p ? { ...c, interesse: p.interesse, caminho: p.caminho } : c; });
+        }
         // Quem já autorizou ligação (15/12). Ilegível: a fila segue sem a etiqueta, e o motivo fica no console.
         if (eLib) console.warn('[atendimento] autorizações de ligação:', eLib.message);
         const liberados = new Map((lib || []).map((l) => [l.chamado_id, l.liberada_ate]));
@@ -670,8 +697,9 @@ export default function Atendimento() {
     return () => { document.title = document.title.replace(/^\(\d+\)\s*/, ''); };
   }, [nEsperando]);
   const nAbertas = filtro === 'pendentes' && !loading && !erroFila ? chamadosNoEscopo.length : null;
-  const nFiltrosAtivos = (segFiltro !== 'todos' ? 1 : 0) + (atendFiltro !== 'todos' ? 1 : 0) + (tempFiltro !== 'todas' ? 1 : 0);
-  const limparFiltros = () => { setSegFiltro('todos'); setAtendFiltro('todos'); setTempFiltro('todas'); setBusca(''); };
+  const nFiltrosAtivos = (segFiltro !== 'todos' ? 1 : 0) + (atendFiltro !== 'todos' ? 1 : 0) + (tempFiltro !== 'todas' ? 1 : 0) + (potFiltro !== 'todos' ? 1 : 0);
+  const limparFiltros = () => { setSegFiltro('todos'); setAtendFiltro('todos'); setTempFiltro('todas'); setPotFiltro('todos'); setBusca(''); };
+  const contPot = (k) => chamadosNoEscopo.filter((c) => potencialDe(c) === k).length;
   const chamadosFiltrados = chamados.filter(c => {
     if (aba === 'esperando' && !esperaResposta(c)) return false;
     // Modo comercial: fila = SÓ chamados dos leads dele (a RLS também entrega os chamados em que ele é o CLIENTE —
@@ -681,6 +709,7 @@ export default function Atendimento() {
     if (atendFiltro !== 'todos' && atendFiltro !== 'sem' && c.atendente_id !== atendFiltro) return false;
     if (segFiltro !== 'todos' && segOf(c) !== segFiltro) return false;
     if (tempFiltro !== 'todas' && c.temperatura !== tempFiltro) return false;
+    if (potFiltro !== 'todos' && (erroPot || potencialDe(c) !== potFiltro)) return false;
     if (!busca.trim()) return true;
     return (c.user_nome || '').toLowerCase().includes(buscaLower) ||
       (c.user_email || '').toLowerCase().includes(buscaLower) ||
@@ -899,6 +928,21 @@ export default function Atendimento() {
                     );
                   })}
                 </div>
+                {/* Potencial (17/12): quem vale atenção para assessoria e para compra. */}
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>Potencial:</span>
+                  {[['todos', 'Todos', null], ...Object.entries(POTENCIAIS).map(([k, p]) => [k, `${p.emoji ? p.emoji + ' ' : ''}${p.label}`, p])].map(([k, l, p]) => {
+                    const sel = potFiltro === k;
+                    return (
+                      <button key={k} onClick={() => setPotFiltro(k)} title={p?.criterio || 'Todos os chamados'}
+                        style={{ padding: '4px 10px', borderRadius: 20, border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                          background: sel ? (p ? p.cor : '#111111') : (p ? p.bg : '#f1f5f9'), color: sel ? 'white' : (p ? p.cor : '#64748b') }}>
+                        {l}{p && !erroPot ? ` ${contPot(k)}` : ''}
+                      </button>
+                    );
+                  })}
+                  {erroPot && <span style={{ fontSize: 11, color: '#991b1b' }}>Não consegui ler o potencial ({erroPot}).</span>}
+                </div>
               </div>
             )}
 
@@ -994,6 +1038,9 @@ export default function Atendimento() {
                   )}
                   <div style={{ fontSize: 11, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                     {etiqueta && <span title={etiqueta.dica} style={{ fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 8, background: etiqueta.bg, color: etiqueta.cor, whiteSpace: 'nowrap', flexShrink: 0 }}>{etiqueta.txt}</span>}
+                    {seg !== 'interno' && potencialDe(c) !== 'sem' && (() => { const p = POTENCIAIS[potencialDe(c)]; return (
+                      <span title={p.criterio} style={{ fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 8, background: p.bg, color: p.cor, whiteSpace: 'nowrap', flexShrink: 0 }}>{p.emoji} {p.label}</span>
+                    ); })()}
                     {c.liga_ate && Date.parse(c.liga_ate) > agoraTick && (
                       <span title={c.liga_ate.startsWith('9999') ? 'A pessoa autorizou ligações pelo WhatsApp' : `Autorizou ligações até ${new Date(c.liga_ate).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`}
                         style={{ fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 8, background: '#dcfce7', color: '#15803d', whiteSpace: 'nowrap', flexShrink: 0 }}>📞 Pode ligar</span>
