@@ -34,6 +34,9 @@ export const TENANTS = {
   reginaaude: { fonte: 'REGINAAUDE', leiloeiro: 'Regina Aude Leilões', base: 'https://www.reginaaudeleiloes.com.br' },
   // 07/12: mesma assinatura leilovia (Campo Grande/MS). O www redireciona para a raiz; a base já é a final.
   hcleiloes: { fonte: 'HCLEILOES', leiloeiro: 'HC Leilões', base: 'https://hcleiloes.com.br' },
+  // 17/12 (auditoria das juntas): mesma assinatura (gtag e /js/basicos.js do HC). Ligada depois de o tipo passar a vir
+  // da CATEGORIA do lote (a F-350 1129 saía "terreno"). Seco 17/12: 67 lotes, 1 imóvel aberto (apartamento 2671, MS).
+  vialeiloes: { fonte: 'VIALEILOES', leiloeiro: 'Via Leilões', base: 'https://www.vialeiloes.com.br' },
 };
 
 const limpar = (s) => decodificarEntidades(String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
@@ -110,6 +113,28 @@ function avaliacaoDoTexto(t) {
   return 0;
 }
 
+// Categoria do cabeçalho do lote: "IMOVEL RESIDENCIAL » CASA TÉRREA", "IMÓVEL COMERCIAL » INDÚSTRIA/FABRICA",
+// "VEÍCULOS » UTILITÁRIOS". O que não for de imóvel (veículo, sucata, bens diversos, máquina) não entra no acervo.
+const semAcentoCat = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+const RE_CAT_IMOVEL = /IMOVE|TERREN|RURA|FAZEND|CHACAR|SITIO|LOTEAMENT|GALPA|PREDI|APARTAMENT|\bCASA/;
+export function categoriaDoLote(h) {
+  return limpar((String(h).match(/Lote:\s*[\w.-]+\s*<\/strong>\s*-\s*([^<]{2,120})<br/i) || [])[1]) || null;
+}
+
+// Subcategoria → tipo do acervo. "INDÚSTRIA/FABRICA" e "RURAL" não têm palavra-chave no tipoDoTexto.
+export function tipoDaCategoria(categoria) {
+  const sub = String(categoria).split('»').pop().trim();
+  const t = tipoDoTexto(sub);
+  if (t && t !== 'Bem' && !/^Im[óo]vel$/.test(t)) return t;
+  const c = semAcentoCat(categoria);
+  if (/INDUSTRI|FABRICA|GALPA|BARRACA/.test(c)) return 'Galpão';
+  if (/RURA|FAZEND|SITIO|CHACAR/.test(c)) return 'Imóvel Rural';
+  if (/TERREN|LOTE/.test(sub.toUpperCase())) return 'Terreno';
+  return 'Imóvel';
+}
+// Troca o 1º pedaço do título ("Terreno - Bairro - Cidade/UF") pelo tipo da categoria; fração ideal fica como está.
+const comTipo = (titulo, tipoCat) => (!tipoCat || /^Fra[çc][ãa]o/.test(titulo) ? titulo : titulo.replace(/^[^-]*?(?=\s-\s|$)/, tipoCat));
+
 const TIPO_ANEXO = [[/edital/i, 'edital'], [/matr[íi]cula/i, 'matricula'], [/laudo|avalia/i, 'laudo']];
 
 export function parseDetalhe(html, url, { agora = new Date() } = {}) {
@@ -149,14 +174,26 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
   // 07/12 (HC Leilões, lote 1400): edital judicial que abre com o preâmbulo ("EDITAL de 1º e 2º LEILÃO… intimação do
   // executado… coproprietários…") e só depois diz "DESCRIÇÃO DO BEM: Fração ideal do lote de terreno…". O começo era o
   // preâmbulo: título "Imóvel" e a fração ideal passava, porque no meio do texto ela parece cláusula de condomínio.
-  const doBem = descricao.match(/DESCRI[ÇC][ÃA]O\s+DOS?\s+BE(?:M|NS)\s*:\s*([\s\S]+)/i)?.[1] || descricao;
+  // 17/12 (Via Leilões, lote 36005): a Justiça do Trabalho marca o bem com "BEM(NS): Parte ideal…".
+  const doBem = descricao.match(/(?:DESCRI[ÇC][ÃA]O\s+DOS?\s+BE(?:M|NS)|\bBEM\s*\(NS\))\s*:\s*([\s\S]+)/i)?.[1] || descricao;
   const inicio = doBem.replace(/Endere[çc]o\s+(?:para|de)\s+visita[çc][ãa]o\s*:[^.]*?(?:\d{5}-?\d{3}|\.)/gi, ' ').slice(0, 400);
-  const tipo = /\bplaca\b|\bchassi\b|\brenavam\b/i.test(inicio) ? 'Bem' : tipoDoTexto(inicio);
+  // 17/12 (Via Leilões, lote 1129): a CATEGORIA do lote ("Lote: 001</strong> - VEÍCULOS » UTILITÁRIOS<br />") manda.
+  // A descrição de uma caminhonete F-350 trazia, colada pelo leiloeiro, a ficha de um terreno de outro site ("Tipo
+  // Terreno · Bairro Jardim América · Área 336 m²"), e o tipo pelo texto saía "Terreno". Categoria fora de imóvel = não
+  // é imóvel, diga o texto o que disser; sem categoria (layout antigo), segue a regra pelo texto.
+  const categoria = categoriaDoLote(h);
+  const catNaoImovel = !!categoria && !RE_CAT_IMOVEL.test(semAcentoCat(categoria));
+  // Categoria de imóvel: o tipo sai da SUBCATEGORIA ("» APARTAMENTO", "» CASA TÉRREA"), não do texto — a casa térrea
+  // do lote 34023 dizia "lote de terreno" antes de "casa" e saía Terreno; o apartamento 2671 não dizia "imóvel" e saía Bem.
+  // Fração ideal: o texto ("fração ideal do lote de terreno") é mais preciso que a categoria do lote (HC 1400).
+  const fatia = /^\s*(?:a\s+)?(?:fra[çc][ãa]o|parte)\s+ideal\b/i.test(inicio);
+  const tipoCat = categoria && !catNaoImovel && !fatia ? tipoDaCategoria(categoria) : null;
+  const tipo = catNaoImovel || /\bplaca\b|\bchassi\b|\brenavam\b/i.test(inicio) ? 'Bem' : (tipoCat || tipoDoTexto(inicio));
   const dataFinal = Date.parse(segunda && segunda > (encerra || '') ? segunda : encerra || '');
   return {
     // O bem que COMEÇA por "fração/parte ideal" é a fatia à venda: o título a mantém (o `tituloDe` a tira), e o
     // `checarQualidade` o descarta pela regra de negócio (fração ideal fora do acervo).
-    titulo: `${/^\s*(?:a\s+)?(?:fra[çc][ãa]o|parte)\s+ideal\b/i.test(inicio) ? 'Fração ideal - ' : ''}${tituloDe(inicio, cidade, estado)}`, cidade, estado,
+    titulo: `${fatia ? 'Fração ideal - ' : ''}${comTipo(tituloDe(inicio, cidade, estado), tipoCat)}`, cidade, estado,
     // Sem nenhum tipo de imóvel no texto ("madeiras serradas", "máquina vending") não é imóvel.
     naoImovel: tipo === 'Bem',
     valor_avaliacao: avaliacao, valor_minimo: minimo,
