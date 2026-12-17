@@ -36,7 +36,18 @@ const DICAS_NOME = [
  * @param {{ docs: Array<{id,tipo,nome}>, pessoais: Array<{id,tipo,nome}> }} p
  * @returns {{ linhas, faltam, avisos, pedirCliente, observacao, selecaoPadrao }}
  */
-export function conferirRegistro({ docs = [], pessoais = [] } = {}) {
+// Documento que veio da pasta do CASO (e-mail do jurídico) entra no lote como `documento_caso`, com o tipo que a IA
+// leu no começo da descrição ("carta_arrematacao · ..."). Sem isto, a carta recebida por e-mail em 26/11 (Feira de
+// Santana) ficava invisível para a conferência e o registro pedia de novo um documento que já tínhamos.
+const TIPOS_DO_CASO = ['carta_arrematacao', 'auto_arrematacao', 'itbi', 'matricula', 'comprovante_pagamento', 'escritura', 'contrato_banco'];
+function tipoReal(d) {
+  if (d?.tipo !== 'documento_caso') return d;
+  const t = String(d.descricao || '').split(' · ')[0].trim();
+  return TIPOS_DO_CASO.includes(t) ? { ...d, tipo: t } : d;
+}
+
+export function conferirRegistro({ docs: docsBrutos = [], pessoais = [] } = {}) {
+  const docs = docsBrutos.map(tipoReal);
   const avisos = [];
   const identidades = pessoais.filter((d) => d.tipo === 'pessoal_rg_cnh');
   const casal = identidades.length >= 2;
@@ -71,7 +82,7 @@ export function conferirRegistro({ docs = [], pessoais = [] } = {}) {
       const chave = String(d.nome || '').trim().toLowerCase();
       let vai = l.envia;
       if (vai && l.k === 'titulo' && d.tipo === 'auto_arrematacao' && l.achados.some((x) => TITULO_REGISTRAVEL.includes(x.tipo))) { vai = false; notas[d.id] = 'a carta já basta'; }
-      if (vai && !ehPdf(d.nome)) { vai = false; notas[d.id] = 'não é PDF: a ONR recusa (converta antes)'; }
+      if (vai && !ehPdf(d.nome) && !ehPdf(d.storage_path)) { vai = false; notas[d.id] = 'não é PDF: a ONR recusa (converta antes)'; }
       if (vai && chave && vistos.has(chave)) { vai = false; notas[d.id] = 'repetido'; }
       if (!l.envia) notas[d.id] = l.porqueNao;
       if (vai) vistos.add(chave);

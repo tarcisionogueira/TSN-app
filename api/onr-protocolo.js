@@ -141,7 +141,9 @@ export default async function handler(req, res) {
         idsPessoal.length ? sb('GET', `usuario_docs?id=in.(${idsPessoal.join(',')})&user_id=eq.${arr.user_id}&select=id,tipo,nome,url,tamanho_kb`) : [],
       ]);
       const docs = [
-        ...(anexos || []).map((d) => ({ id: d.id, origem: 'imovel', tipo: d.tipo, nome: d.nome, path: d.storage_path, kb: d.tamanho_kb })),
+        // Documento vindo da pasta do caso tem como nome o TÍTULO lido pela IA ("Carta de Arrematação - Lote 37"), sem
+        // extensão; o arquivo guardado é PDF. Sem isto a ONR recusava a carta de Feira de Santana como "não é PDF".
+        ...(anexos || []).map((d) => ({ id: d.id, origem: 'imovel', tipo: d.tipo, nome: !ehPdf(d.nome) && ehPdf(d.storage_path) ? `${d.nome}.pdf` : d.nome, path: d.storage_path, kb: d.tamanho_kb })),
         ...(pessoais || []).map((d) => ({ id: d.id, origem: 'pessoal', tipo: d.tipo, nome: d.nome, path: /^https?:\/\//i.test(d.url || '') ? null : d.url, kb: d.tamanho_kb })),
       ];
       if (docs.length !== idsAnexo.length + idsPessoal.length) return res.status(400).json({ error: 'Algum documento selecionado não pertence a este arremate ou a este cliente' });

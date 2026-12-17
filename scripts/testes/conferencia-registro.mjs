@@ -47,5 +47,10 @@ ok(c3.selecaoPadrao.x1 && !c3.selecaoPadrao.x2 && !c3.selecaoPadrao.x3, 'arquivo
 const c4 = conferirRegistro({ docs: [], pessoais: [pessoais[0]] });
 ok(/ou nascimento/.test(c4.linhas.find((l) => l.k === 'estado_civil').rotulo) && !c4.observacao, 'uma pessoa: casamento ou nascimento');
 
+// Carta que veio da pasta do caso (e-mail do jurídico): tipo no começo da descrição, nome sem extensão.
+const c5 = conferirRegistro({ docs: [...docs, { id: 'c9', tipo: 'documento_caso', nome: 'Carta de Arrematação - Lote 37', descricao: 'carta_arrematacao · TRT5 confere a propriedade', storage_path: 'email/x/1_Carta_de_Arrematacao.pdf' }], pessoais });
+ok(c5.linhas.find((l) => l.k === 'titulo').ok, 'carta vinda do caso deixa o título verde');
+ok(c5.selecaoPadrao.c9 && !c5.selecaoPadrao.a1, 'carta vinda do caso vai ao cartório (PDF pelo arquivo), o auto não');
+
 if (falhas) { console.error(`\n${falhas} falha(s)`); process.exit(1); }
 console.log('\nconferência do registro: tudo certo');
