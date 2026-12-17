@@ -85,8 +85,9 @@ async function handler(req) {
     const contextos = new Map();
     for (const { m, a, idx } of fila.slice(0, MAX_POR_RODADA)) {
       if (!contextos.has(m.caso_id)) {
-        const [c] = await ler(`casos?id=eq.${m.caso_id}&select=imovel_endereco,cliente_id`);
-        const [cli] = c ? await ler(`perfis?id=eq.${c.cliente_id}&select=nome`) : [null];
+        const [c] = await ler(`casos?id=eq.${m.caso_id}&select=imovel_endereco,cliente_id,cliente_avulso_nome`);
+        // Caso avulso (sem conta, 17/12): cliente_id NULL — `id=eq.null` seria 400 e travaria o caso.
+        const [cli] = c?.cliente_id ? await ler(`perfis?id=eq.${c.cliente_id}&select=nome`) : [{ nome: c?.cliente_avulso_nome }];
         contextos.set(m.caso_id, `cliente ${cli?.nome || '?'}; imóvel ${c?.imovel_endereco || '?'}; e-mail "${m.assunto || ''}"`);
       }
       let blocos = [];
