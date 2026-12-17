@@ -27,7 +27,7 @@ globalThis.fetch = async (u, o = {}) => {
     enviados.push(e); return J({ id: 'r' });
   }
   if (u.includes('rpc/reservar_orcamento_email')) return J({ permitido: !(cenario.semCota && ++cenario.n % 2) });
-  if (u.includes('rpc/garantir_codigo')) return J('ABCDEFGHJKLMNPQR');
+  if (u.includes('rpc/garantir_codigo_validacao')) return J('ABCDEFGHJKLMNPQR');
   if (u.includes('auth/v1/admin/users')) return J({ email: 'dono@exemplo.com' });
   if (u.includes('contratos_link?token=eq') && (o.method || 'GET') === 'GET') return J([{ ...linhas[0], status: 'aguardando', criado_por: 'u1', verificacao_identidade: 'nenhuma', docs_extras_exigidos: [] }]);
   if (u.includes('contratos_link?contrato_grupo_id') && u.endsWith('select=status')) return J(cenario.parcial ? [{ status: 'assinado' }, { status: 'aguardando' }] : linhas);
