@@ -76,7 +76,7 @@ export default async function handler(req, res) {
         if ((antigos || []).length) return res.status(409).json({ error: `Este arremate já tem "${antigos[0].servico_nome}" contratado no catálogo de serviços: a cobrança do registro é por lá.` });
       }
       // Um serviço aberto do mesmo tipo por arremate: evita cobrar duas vezes o mesmo pedido.
-      const abertos = await sb('GET', `cartorio_servicos?arrematado_id=eq.${arrId}&tipo=eq.${b.tipo}&status=in.(aguardando_pagamento,pago,liberado)&select=id`);
+      const abertos = await sb('GET', `cartorio_servicos?arrematado_id=eq.${arrId}&tipo=eq.${b.tipo}&status=in.(aguardando_pagamento,pago,aguardando_credito,liberado)&select=id`);
       if ((abertos || []).length) return res.status(409).json({ error: 'Já existe um serviço deste tipo aberto para este arremate. Cancele-o antes de abrir outro.' });
       const r = await abrirServico({ arrematadoId: arrId, tipo: b.tipo, idTipoServico: idTipo, parametros, criadoPor: user.id });
       return res.status(200).json({ ok: true, ...r });

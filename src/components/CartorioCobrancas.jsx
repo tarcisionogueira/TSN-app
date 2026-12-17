@@ -18,6 +18,7 @@ const dt = (v) => (v ? new Date(v).toLocaleDateString('pt-BR') : '');
 const STATUS = {
   aguardando_pagamento: ['Aguardando pagamento do cliente', '#92400e', '#fef3c7'],
   pago: ['Pago · pedindo na ONR', '#1e40af', '#dbeafe'],
+  aguardando_credito: ['Pago · compre crédito na ONR', '#9a3412', '#ffedd5'],
   liberado: ['Honorário pago · pode protocolar', '#166534', '#dcfce7'],
   protocolado: ['Protocolado · aguardando boleto do cartório', '#1e40af', '#dbeafe'],
   custas_cobradas: ['Custas cobradas · aguardando cliente', '#92400e', '#fef3c7'],

@@ -45,7 +45,7 @@ export async function habilitacaoAberta(userId) {
 }
 
 const dataBR = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '');
-const ROT_CARTORIO = { aguardando_pagamento: 'cobrança do registro em aberto', custas_cobradas: 'custas do cartório em aberto', pago: 'pago, pedido sendo feito', liberado: 'pago, a equipe vai protocolar', protocolado: 'protocolado no cartório', custas_pagas: 'custas pagas, aguardando o cartório', concluido: 'concluído' };
+const ROT_CARTORIO = { aguardando_pagamento: 'cobrança do registro em aberto', custas_cobradas: 'custas do cartório em aberto', pago: 'pago, pedido sendo feito', aguardando_credito: 'pago, pedido sendo feito', liberado: 'pago, a equipe vai protocolar', protocolado: 'protocolado no cartório', custas_pagas: 'custas pagas, aguardando o cartório', concluido: 'concluído' };
 
 function linhaRegistro(caso, servicos) {
   if (caso?.registro_em) return `Registro: concluído em ${dataBR(caso.registro_em)}.`;

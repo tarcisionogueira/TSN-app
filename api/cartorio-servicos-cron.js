@@ -3,7 +3,11 @@
  * disparado pelo inter-cobrancas-cron (a Vercel limita a 100 crons):
  *  A) cobrança inicial PAGA → matrícula vira 'pago' / registro e averbação viram 'liberado'; WhatsApp "recebemos, mande
  *     o comprovante" ao cliente e aviso ao dono.
- *  B) matrícula 'pago' → faz o pedido na ONR (visualização ou certidão) e grava em onr_matriculas_leitura. A ONR fora do ar
+ *  B) matrícula 'pago' → faz o pedido na ONR (visualização ou certidão) e grava em onr_matriculas_leitura.
+ *     CRÉDITO SOB DEMANDA (17/12, dono): o saldo do convênio fica perto de zero de propósito. Antes de pedir, lê o saldo;
+ *     se não cobre o custo estimado (ou a ONR recusa por saldo, código 53), o serviço vira 'aguardando_credito' e o dono
+ *     recebe UM aviso com quanto comprar. Sem prazo para virar erro: a cada rodada relê o saldo e pede quando cobrir.
+ *     A ONR fora do ar
  *     (o login da homologação já passou de 55 s) NÃO perde o pedido: fica 'pago' com o erro e tenta na próxima rodada;
  *     depois de 24 h vira 'erro' e o dono é avisado.
  *  C) 'protocolado' → consulta o pedido na ONR a cada 6 h; quando o cartório anexa o boleto (VLRegistro / Boletos),
@@ -18,7 +22,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { isCronAuthorized } from './_auth.js';
-import { configOnr, faltaOnr, visualizarMatricula, solicitarCertidaoMatricula, pedidoEprotocolo, lista } from './_onr-ws.js';
+import { configOnr, faltaOnr, saldoCreditos, visualizarMatricula, solicitarCertidaoMatricula, pedidoEprotocolo, lista } from './_onr-ws.js';
 import { sb, atualizar, cobrarCustas, enviarWhats, cobrancaPaga, avisarDono, valorOnr, linkCobranca, TIPOS, MODELO_RECEBIDO, MODELO_LEMBRETE } from './_cartorio-servicos.js';
 import { brl } from './_wa-parcelas.js';
 import { verificarEArquivar } from './_onr-matricula-auto.js';
@@ -115,9 +119,24 @@ export default async function handler(req, res) {
   const log = { seco, pagos: 0, pedidos_onr: 0, custas_cobradas: 0, custas_pagas: 0, lembretes: 0, erros: [] };
   const falha = (s, etapa, e) => { log.erros.push({ id: s.id, etapa, erro: String(e?.message || e).slice(0, 200) }); console.warn(`[cartorio-cron] ${etapa} #${s.id}:`, e?.message || e); };
   try {
-    const servicos = (await sb('GET', 'cartorio_servicos?status=in.(aguardando_pagamento,pago,protocolado,custas_cobradas)&order=criado_em.asc&limit=60')) || [];
+    const servicos = (await sb('GET', 'cartorio_servicos?status=in.(aguardando_pagamento,pago,aguardando_credito,protocolado,custas_cobradas)&order=criado_em.asc&limit=60')) || [];
     const cfg = configOnr();
     const onrOk = faltaOnr(cfg).length === 0;
+    // Saldo do convênio: lido UMA vez por rodada e abatido a cada pedido feito. Ilegível = null → segue o fluxo antigo
+    // (tenta o pedido; se faltar saldo, a própria ONR recusa com 53 e cai no 'aguardando_credito' abaixo).
+    let saldo; // undefined = ainda não lido
+    const lerSaldo = async () => {
+      if (saldo !== undefined) return saldo;
+      try { const v = Number(await saldoCreditos({})); saldo = Number.isFinite(v) ? v : null; }
+      catch (e) { saldo = null; console.warn('[cartorio-cron] saldo da ONR ilegível:', e?.message || e); }
+      return saldo;
+    };
+    const aguardarCredito = async (s, falta, motivo) => {
+      const msg = `aguardando crédito na ONR: ${motivo}`.slice(0, 300);
+      const jaAvisado = s.status === 'aguardando_credito';
+      await atualizar(s.id, { status: 'aguardando_credito', erro: msg });
+      if (!jaAvisado) await avisarDono({ title: 'Compre crédito na ONR', body: `Cliente pagou: ${TIPOS[s.tipo].rotulo} (matrícula ${s.parametros?.matricula || '?'}). Compre ${falta != null ? `${brl(falta)} (estimado)` : 'crédito'} no ri digital (Acesso Conveniado → Extrato e Compra de Créditos). O pedido sai sozinho quando o saldo entrar.` });
+    };
 
     for (const s of servicos) {
       try {
@@ -140,19 +159,28 @@ export default async function handler(req, res) {
           continue;
         }
         // B) matrícula paga → pedido na ONR
-        if (s.status === 'pago' && TIPOS[s.tipo].matricula) {
+        if ((s.status === 'pago' || s.status === 'aguardando_credito') && TIPOS[s.tipo].matricula) {
           if (!onrOk) { falha(s, 'pedido_onr', new Error('ONR não configurado')); continue; }
+          const precisa = Math.max(Number(s.custo_estimado) || 0, 1);
+          const sd = await lerSaldo();
+          if (sd != null && sd < precisa) {
+            log.aguardando_credito = (log.aguardando_credito || 0) + 1;
+            if (!seco) await aguardarCredito(s, Math.round((precisa - sd) * 100) / 100, `saldo ${brl(sd)}, custo estimado ${brl(precisa)}`);
+            continue;
+          }
           log.pedidos_onr++;
           if (seco) continue;
           // TRAVA (12/12, varredura): o pedido à ONR COBRA. Sem trava, timeout depois de a ONR registrar (ou duas rodadas
           // juntas) pedia de novo a cada rodada por 24 h. Só um processo pega a linha (filtro status=pago); se a ONR
           // RESPONDEU recusando (ErroOnr com código, nada cobrado), volta a 'pago'; incerteza fica parada para conferir.
-          const pego = await sb('PATCH', `cartorio_servicos?id=eq.${s.id}&status=eq.pago`, { status: 'erro', erro: 'pedindo na ONR (em andamento)' }, 'return=representation');
+          const pego = await sb('PATCH', `cartorio_servicos?id=eq.${s.id}&status=eq.${s.status}`, { status: 'erro', erro: 'pedindo na ONR (em andamento)' }, 'return=representation');
           if (!pego?.length) continue;
           let pediu = null;
           try {
             pediu = await pedirMatricula(s, cfg);
           } catch (e) {
+            // Saldo insuficiente (código 53 da ONR): não é falha, é o crédito sob demanda — espera sem prazo.
+            if (Number(e?.codigo) === 53) { saldo = 0; await aguardarCredito(s, precisa, String(e?.message || e)); continue; }
             const recusaClara = !!e?.codigo || /n[ãa]o configurado|DataTitulo obrigat/i.test(String(e?.message || ''));
             const desistir = horasDesde(s.pago_em) > 24;
             await atualizar(s.id, recusaClara && !desistir
@@ -163,6 +191,7 @@ export default async function handler(req, res) {
           }
           try {
             const { linha, valor } = pediu;
+            if (saldo != null) saldo = Math.max(0, saldo - (Number(valor) || precisa));
             await atualizar(s.id, { status: 'concluido', onr_matricula_id: linha?.id || null, custo_real: valor, erro: null });
             const dif = valor != null && !s.isento ? Number(s.custo_estimado) - valor : null;
             await avisarDono({ title: `${TIPOS[s.tipo].rotulo} pedida na ONR`, body: `Matrícula ${s.parametros?.matricula}: custo ${valor != null ? brl(valor) : 'não informado'}${dif != null && Math.abs(dif) >= 0.01 ? ` (estimado ${brl(s.custo_estimado)}; diferença ${brl(dif)} ${dif > 0 ? 'a favor do cliente' : 'a nosso cargo'})` : ''}.` });

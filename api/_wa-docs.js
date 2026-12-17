@@ -252,7 +252,7 @@ export async function operacoesDaConta(userId) {
   if (!UUID.test(String(userId || ''))) return [];
   const [arrs, servs] = await Promise.all([
     ler(`arrematados?user_id=eq.${userId}&select=id,imovel_id,titulo,cidade,imovel,valor_arrematacao,parcelamento,data_arrematacao&order=created_at.desc&limit=20`),
-    ler(`cartorio_servicos?cliente_id=eq.${userId}&status=in.(aguardando_pagamento,custas_cobradas,pago,liberado,protocolado,custas_pagas)&imovel_id=not.is.null&select=id,imovel_id,arrematado_id,custas_valor,honorario,comprovantes&order=atualizado_em.desc&limit=5`),
+    ler(`cartorio_servicos?cliente_id=eq.${userId}&status=in.(aguardando_pagamento,custas_cobradas,pago,aguardando_credito,liberado,protocolado,custas_pagas)&imovel_id=not.is.null&select=id,imovel_id,arrematado_id,custas_valor,honorario,comprovantes&order=atualizado_em.desc&limit=5`),
   ]);
   const ops = [];
   for (const a of arrs) {

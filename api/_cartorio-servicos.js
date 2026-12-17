@@ -31,7 +31,7 @@ export const TIPOS = {
 };
 // Operação do e-Protocolo → registro ou averbação (manual ONR 3.6.56).
 export const TIPO_DA_OPERACAO = { 1: 'registro', 2: 'registro', 4: 'registro', 5: 'registro', 6: 'averbacao', 7: 'averbacao', 14: 'averbacao' };
-export const ABERTOS = ['aguardando_pagamento', 'pago', 'liberado', 'protocolado', 'custas_cobradas', 'custas_pagas'];
+export const ABERTOS = ['aguardando_pagamento', 'pago', 'aguardando_credito', 'liberado', 'protocolado', 'custas_cobradas', 'custas_pagas'];
 
 export const MODELO_COBRANCA = 'cartorio_cobranca';
 export const MODELO_LEMBRETE = 'cartorio_cobranca_lembrete';
