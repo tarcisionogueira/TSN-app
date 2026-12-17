@@ -64,11 +64,11 @@ export default function ParecerJuridicoCard({ imovelId }) {
       {itens.map((p, i) => {
         const v = VEREDITO[p.veredito];
         const texto = semCitacao(p.texto);
-        const arquivos = Array.isArray(p.arquivos) ? p.arquivos.filter((a) => a?.arquivo) : [];
+        const arquivos = Array.isArray(p.arquivos) ? p.arquivos.filter((a) => a?.arquivo || /^https:\/\//.test(a?.url || '')) : [];
         return (
           <div key={i} style={{ background: 'white', border: '1px solid #e9d5ff', borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 11, color: '#64748b' }}>{new Date(p.recebido_em).toLocaleDateString('pt-BR')} · {p.origem === 'caso' ? 'Caso de assessoria' : 'Apoio jurídico'}</span>
+              <span style={{ fontSize: 11, color: '#64748b' }}>{new Date(p.recebido_em).toLocaleDateString('pt-BR')} · {p.origem === 'caso' ? 'Caso de assessoria' : p.origem === 'gmail' ? 'Pedido por e-mail (Gmail)' : 'Apoio jurídico'}</span>
               {v && <span style={{ fontSize: 10, fontWeight: 800, padding: '1px 8px', borderRadius: 8, background: v.bg, color: v.cor }}>{v.t}</span>}
               {p.concordancia != null && <span title="Quanto do relatório documental da IA o escritório confirmou" style={{ fontSize: 10, fontWeight: 800, padding: '1px 8px', borderRadius: 8, background: '#eef2ff', color: '#1e3a8a' }}>IA confirmada em {p.concordancia}%</span>}
               {p.licoes > 0 && <span style={{ fontSize: 10, fontWeight: 800, padding: '1px 8px', borderRadius: 8, background: '#f0fdfa', color: '#0f766e' }}>{p.licoes} lições aprendidas</span>}
@@ -85,7 +85,12 @@ export default function ParecerJuridicoCard({ imovelId }) {
             )}
             {arquivos.length > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {arquivos.map((a) => (
+                {arquivos.map((a) => a.url ? (
+                  <a key={a.url} href={a.url} target="_blank" rel="noopener noreferrer"
+                    style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 10px', border: '1px solid #7c3aed', background: 'white', color: '#7c3aed', borderRadius: 8, fontSize: 12, fontWeight: 700, textDecoration: 'none', maxWidth: '100%' }}>
+                    <FileText size={13} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.nome || 'Abrir'}</span>
+                  </a>
+                ) : (
                   <button key={a.arquivo} onClick={() => abrir(a.arquivo)} disabled={abrindo === a.arquivo}
                     style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 10px', border: '1px solid #7c3aed', background: 'white', color: '#7c3aed', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer', maxWidth: '100%' }}>
                     {abrindo === a.arquivo ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <FileText size={13} />}
