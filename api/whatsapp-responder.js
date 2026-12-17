@@ -1322,7 +1322,13 @@ async function retornarOfertas(soTeste, t0) {
 // ainda por sair, para quem pediu para sair, ou duas vezes para a mesma fala da pessoa.
 const DESPEDIDA_APOS_MS = 6 * 3600 * 1000;
 const DESPEDIDA_FIM_JANELA_MS = 60 * 60 * 1000;
-export function hojeDespedir(conv, ultimaNossaEm, agora = Date.now()) {
+// 17/12 (diagnóstico de 141 conversas): 31 pessoas que CONVERSAVAM de verdade (perfil completo, pedido de imóveis)
+// ouviram "vou encerrar" 6 h depois. Engajada só recebe a despedida na última hora da janela da Meta.
+const RE_BOTAO = /^(quero (a )?(minha )?vaga|j[aá] entrei|agora n[aã]o|sim|n[aã]o|ok|okay|obrigad[oa]|blz|beleza|👍)[.!\s]*$/i;
+export function conversaEngajada(textosDela = []) {
+  return textosDela.filter((t) => { const x = String(t || '').trim(); return x.length >= 2 && !RE_BOTAO.test(x); }).length >= 3;
+}
+export function hojeDespedir(conv, ultimaNossaEm, agora = Date.now(), { engajada = false } = {}) {
   if (!conv?.ultima_msg_deles_em || conv.optout_em || !ultimaNossaEm) return false;
   const deles = Date.parse(conv.ultima_msg_deles_em);
   const nossa = Date.parse(ultimaNossaEm);
@@ -1335,7 +1341,7 @@ export function hojeDespedir(conv, ultimaNossaEm, agora = Date.now()) {
   if (fechaEm < 10 * 60 * 1000) return false;
   const silencio = agora - nossa;
   const h = horaBrasilia(new Date(agora));
-  if (silencio >= DESPEDIDA_APOS_MS && h >= 8 && h < 21) return true;
+  if (!engajada && silencio >= DESPEDIDA_APOS_MS && h >= 8 && h < 21) return true;
   return fechaEm <= DESPEDIDA_FIM_JANELA_MS && silencio >= 3600 * 1000 && h >= 7 && h < 22;
 }
 // 15/12 (dono): 25 pessoas com vaga na palestra ouviram "vou encerrar nosso atendimento" ANTES dela (duas na manhã do
@@ -1350,6 +1356,12 @@ export function textoDespedida(nome) {
   return `${n ? `${n}, vou` : 'Vou'} encerrar nosso atendimento por aqui para não te incomodar. Lembre que estamos sempre a uma mensagem de distância: quando quiser tirar uma dúvida ou olhar algum leilão, é só chamar aqui. Um abraço da equipe BidPro!`;
 }
 
+/** Para quem estava conversando de verdade: sem "encerrar", deixa a porta aberta (17/12). */
+export function textoAteLogo(nome) {
+  const n = nomeDeTratamento(nome);
+  return `${n ? `${n}, fico` : 'Fico'} por aqui no aguardo. Quando quiser ver mais imóveis, ajustar a busca ou tirar qualquer dúvida, é só me responder nesta conversa que eu continuo de onde paramos.`;
+}
+
 async function despedirInativos(soTeste, t0) {
   const agora = Date.now();
   const desde = new Date(agora - JANELA_MS + 10 * 60 * 1000).toISOString();
@@ -1362,7 +1374,10 @@ async function despedirInativos(soTeste, t0) {
     const tel = conv.telefone;
     const [ult] = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,criado_em&order=criado_em.desc&limit=1`)) || [];
     if (!ult || ult.autor !== 'ia' || !hojeDespedir(conv, ult.criado_em, agora)) continue; // equipe escreveu por último: humano conduz
-    const [dela] = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&autor=eq.pessoa&select=texto&order=criado_em.desc&limit=1`)) || [];
+    const delas = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&autor=eq.pessoa&criado_em=gte.${encodeURIComponent(desde)}&select=texto&order=criado_em.desc&limit=20`)) || [];
+    const dela = delas[0];
+    const engajada = conversaEngajada(delas.map((m) => m.texto));
+    if (engajada && !hojeDespedir(conv, ult.criado_em, agora, { engajada })) { r.despedidas_adiadas_engajada = (r.despedidas_adiadas_engajada || 0) + 1; continue; }
     if (ehAutomatica(dela?.texto)) continue; // robô de empresa: sem despedida nem convite (15/12)
     let ch = null;
     if (conv.chamado_id) [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=id,status`)) || [];
@@ -1395,7 +1410,7 @@ async function despedirInativos(soTeste, t0) {
           continue;
         }
       }
-      await enviarERegistrar(tel, textoDespedida(conv.nome), 'oficial');
+      await enviarERegistrar(tel, engajada ? textoAteLogo(conv.nome) : textoDespedida(conv.nome), 'oficial');
       if (ch && ch.status !== 'finalizado') {
         await sb('PATCH', `chamados?id=eq.${ch.id}&status=in.(aberto,saudacao)`, { status: 'finalizado', atualizado_em: new Date().toISOString() }, 'return=minimal');
       }

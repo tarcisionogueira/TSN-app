@@ -43,6 +43,7 @@ export function lerPedidoAcervo(texto) {
   if (cidade && cidade !== '?') { p.cidade = cidade; p.cidade_norm = normCidade(cidade); }
   const tipos = String(kv.tipos || '').toLowerCase().split(/[,|/]/).map((t) => t.trim()).filter((t) => TIPOS.has(t));
   if (tipos.length) p.tipos = [...new Set(tipos)];
+  if (/^(sim|s|true|1)$/i.test(String(kv.vaga || '').trim())) p.vaga = true; // só quem pediu vaga/box de garagem (17/12)
   const vmin = valorEmReais(kv.valor_min); if (vmin) p.valor_min = vmin;
   const vmax = valorEmReais(kv.valor_max); if (vmax) p.valor_max = vmax;
   // 14/12 (dono): "parcelado OU financiado" = as duas formas juntas — `pagamento=financiado,parcelado`.
@@ -325,7 +326,9 @@ export async function lotesParaCliente(sb, p, userId, { encerrado, excluir, quan
     const lotes = [...new Map([...(geral || []), ...(nosPreferidos || [])].map((l) => [String(l.id), l])).values()]
       .sort((a, b) => Number(b.desconto_percentual) - Number(a.desconto_percentual));
     const sem = new Set((fora || []).map((f) => String(f.imovel_id)));
-    const validos = lotes.filter((l) => !sem.has(String(l.id)) && !(encerrado && encerrado(l)));
+    // 17/12 (Edson): quem pediu apartamento até R$ 100 mil recebeu "Vaga de Garagem 5 (apto 501)". O acervo grava vaga e
+    // box como `apartamento` (48 ativos), e o desconto alto as põe no topo. Vaga/box só sai para quem pediu vaga.
+    const validos = lotes.filter((l) => !sem.has(String(l.id)) && !(encerrado && encerrado(l)) && (p.vaga || !ehVagaOuBox(l)));
     const novos = validos.filter((l) => !excluir?.has(String(l.id).toLowerCase()));
     // Preferidos na frente, mas sempre com pelo menos um de outro bairro quando houver (interesse a mais, não exclusão).
     const pref = alvos.length ? novos.filter(ehPreferido).map((l) => ({ ...l, preferido: true })) : [];
@@ -339,6 +342,12 @@ export async function lotesParaCliente(sb, p, userId, { encerrado, excluir, quan
   }
 }
 
+/** Vaga de garagem, box ou estacionamento vendido sozinho (não o apartamento "com vaga"). */
+export function ehVagaOuBox(l) {
+  const t = String(l?.titulo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  // Só pelo COMEÇO do título: "Apartamento e vaga de garagem" é apartamento (conferido no acervo em 17/12).
+  return /^\W*(\d+\s*)?(vagas?|box(es)?|garagem|estacionamento)\b/.test(t);
+}
 const semAcentos = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const quandoCurto = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 /** Bloco numerado colado embaixo da resposta da IA. A fase 2 (relatório) entende "o 2" / "o segundo" depois disto. */
