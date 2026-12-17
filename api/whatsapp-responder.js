@@ -45,7 +45,7 @@ import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-n
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
-import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, horaDeOferecerLigacao, graphLigacao, TEXTO_PEDIDO_QUENTE } from './_wa-ligacao.js';
+import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, horaDeOferecerLigacao, graphLigacao, TEXTO_PEDIDO_QUENTE, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
 import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
@@ -420,7 +420,7 @@ export function textoAssessoria(perfil = null) {
   return '\n\n## ASSESSORIA (maior valor; siga): QUANDO APRESENTAR: ela procura algo específico ou difícil de achar (perto da praia, sítio, chácara, um bairro ou condomínio certo) e os imóveis mostrados não atenderam; ou quer que alguém procure por ela; ou quer já arrematar com alguém do lado. '
     + 'Se você já mostrou imóveis nesta conversa, pode apresentar mesmo que o ESTÁGIO ainda seja CONHECER. '
     + 'COMO: ligue ao pedido dela e diga em 2 ou 3 frases que, na Assessoria, o nosso time busca os imóveis para ela, confere edital, matrícula e riscos e acompanha a compra do lance até a posse, com advogado de confiança: o que ela compra é SEGURANÇA para o primeiro arremate. Termine perguntando se ela quer saber mais e marque [[OFERTA: assessoria]]. Sem link nessa primeira vez; preço (do CATÁLOGO) só se ela perguntar. Nunca prometa achar o imóvel nem prazo. '
-    + 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, diga que passou a conversa para a equipe, que continua com ela por aqui, e inclua [[OFERTA: assessoria]] e [[ESCALAR]]. Não prometa horário nem ligação. Só perguntou o preço: responda e pergunte se quer seguir; com o sim, passe para a equipe. '
+    + 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, diga que passou o caso dela para a nossa equipe da Assessoria, que vai entrar em contato, e que logo abaixo vai um pedido para ela autorizar a ligação por aqui pelo WhatsApp (se preferir, a equipe continua por mensagem). Inclua [[OFERTA: assessoria]] e [[ESCALAR]]. Não prometa horário. Só perguntou o preço: responda e pergunte se quer seguir; com o sim, passe para a equipe. '
     + 'NÃO QUIS ou achou caro: não insista, desça UM degrau da ESCADA e siga a conversa.';
 }
 /** Título e motivo do aviso à equipe: interesse na Assessoria é venda, não pedido de socorro. */
@@ -1190,7 +1190,20 @@ async function atender(tel, pendentes) {
     // o atendente do app Atendimento"). O e-mail ao dono só sai se o push NÃO chegou a nenhum aparelho — nunca some calado.
     const assessoria = motivo === 'interesse na Assessoria';
     const responsavel = assessoria ? await passarParaAssessoria(conv?.chamado_id) : null;
-    const p = await avisarNoCelular([responsavel?.id || await destinoAviso()], {
+    // 16/12 (dono): interesse na Assessoria avisa o dono E o Romualdo (admins + atendente padrão), para quem puder assumir
+    // primeiro, e já pede a autorização de ligação: a equipe entra em contato por ligação no WhatsApp.
+    let avisar = [responsavel?.id || await destinoAviso()];
+    if (assessoria) {
+      const admins = ((await sb('GET', 'perfis?role=eq.admin&ativo=eq.true&select=id').catch((e) => { console.warn('[wa-resp] admins ilegíveis (avisa só o responsável):', e?.message || e); return []; })) || []).map((x) => x.id);
+      avisar = [...avisar, ...admins, (await atendentePadraoWa())?.id];
+      if (canal === 'oficial') {
+        try {
+          const lig = await pedirLigacaoAutomatico(sb, conv, graphLigacao, Date.now(), TEXTO_PEDIDO_ASSESSORIA);
+          console.log('[wa-resp] assessoria: pedido de ligação →', lig || 'não se aplica');
+        } catch (e) { console.error('[wa-resp] assessoria: pedido de ligação falhou (a equipe pede pela tela):', e?.message || e); }
+      }
+    }
+    const p = await avisarNoCelular(avisar, {
       title: assessoria ? `💼 ${nomeAviso} quer saber da Assessoria` : `🙋 ${nomeAviso} quer falar com a equipe`,
       body: `${motivo}: ${ultima}`,
       url: '/atendimento/#/atendimento', tag: `wa-${conv.chamado_id || telDig}`,

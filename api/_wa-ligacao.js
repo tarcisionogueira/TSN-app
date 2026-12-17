@@ -7,6 +7,8 @@ const GRAPH = 'https://graph.facebook.com/v21.0';
 const TOQUE_MAX_MS = 2 * 60000;
 export const TEXTO_PEDIDO = 'Podemos te ligar por aqui, pelo WhatsApp? A ligação é gravada e transcrita para registro do atendimento. Toque abaixo para autorizar.';
 export const TEXTO_PEDIDO_QUENTE = 'Se quiser, também podemos te ligar por aqui, pelo WhatsApp, para conversar sobre o que você procura. A ligação é gravada e transcrita para registro do atendimento. Se fizer sentido para você, toque abaixo para autorizar.';
+// 16/12 (dono): interesse confirmado na Assessoria → a equipe assume e liga; o pedido de autorização sai junto.
+export const TEXTO_PEDIDO_ASSESSORIA = 'Para a nossa equipe da Assessoria entrar em contato com você, podemos te ligar por aqui, pelo WhatsApp? A ligação é gravada e transcrita para registro do atendimento. Toque abaixo para autorizar.';
 export const LIBERADA_SEMPRE = '9999-12-31T00:00:00Z';
 
 /** Chamada à Graph. Nunca lança: { ok } ou { erro, code }. `incerto` = não sei se a Meta executou. */
