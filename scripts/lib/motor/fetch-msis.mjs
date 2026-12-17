@@ -99,6 +99,15 @@ export function criarMotorMsis() {
         cob(host).desativado = true;
         return { html: null, via: 'site desativado pelo leiloeiro (MSIS: "Esta página não está disponível")' };
       }
+      // SITE FORA DO AR PARA TODOS (17/12): 52x do Cloudflare = a borda alcançou o leiloeiro e a ORIGEM falhou (526 =
+      // certificado inválido no servidor dele, 521/522 = servidor desligado/sem resposta). Não é o runner sendo recusado:
+      // qualquer navegador recebe o mesmo. Em 16/12 o GP Leilão (1 lote) pintou o workflow inteiro de vermelho com 18
+      // tenants sãos. O registro continua: o `via` leva o HTTP para o fonte_saude ('falhou', balde "fora do ar" do
+      // monitor, explicação [auto] depois de 3 dias) — só não vira falha de COLETA (exit 1), como o site desativado acima.
+      if (/HTTP 52[0-7]\b|HTTP 530\b/.test(p1.motivo || '')) {
+        cob(host).foraDoAr = p1.motivo;
+        return { html: null, via: `catálogo: ${p1.motivo} (site fora do ar na origem, Cloudflare)` };
+      }
       cob(host).falhas.push(`catálogo: ${p1.motivo}`); return { html: null, via: `catálogo: ${p1.motivo}` };
     }
     // O seletor pode mostrar só uma janela de páginas: o teto é recalculado a cada página lida.
@@ -162,7 +171,7 @@ export function tabelaCobertura() {
   const linhas = ['domínio | leilões site (abertos) | lotes declarados nos abertos | lotes lidos | páginas catálogo | via | ok'];
   for (const [host, c] of COBERTURA) {
     const pct = c.declarados ? Math.round((100 * c.lidos) / c.declarados) : (c.leiloesLidos || c.paginas ? 100 : 0);
-    linhas.push(`${host} | ${c.leiloes} (${c.abertos}) | ${c.declarados} | ${c.lidos} | ${c.paginas} | ${[...c.via].join('+') || '-'} | ${c.desativado ? 'site desativado pelo leiloeiro' : pct >= 90 && !c.falhas.length ? 'ok' : `NÃO (${pct}%${c.falhas.length ? ` · ${c.falhas.slice(0, 2).join(' · ')}` : ''})`}`);
+    linhas.push(`${host} | ${c.leiloes} (${c.abertos}) | ${c.declarados} | ${c.lidos} | ${c.paginas} | ${[...c.via].join('+') || '-'} | ${c.desativado ? 'site desativado pelo leiloeiro' : c.foraDoAr ? `site fora do ar na origem (${c.foraDoAr})` : pct >= 90 && !c.falhas.length ? 'ok' : `NÃO (${pct}%${c.falhas.length ? ` · ${c.falhas.slice(0, 2).join(' · ')}` : ''})`}`);
   }
   return linhas.join('\n');
 }
