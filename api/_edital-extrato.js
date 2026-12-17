@@ -973,7 +973,7 @@ async function matriculaPorVisao(url, imovelId, fim) {
       method: 'POST',
       headers: { 'x-api-key': process.env.CLAUDE_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-6', max_tokens: 300,
+        model: 'claude-sonnet-4-6', max_tokens: 400,
         system: 'Você é um EXTRATOR de metragem de matrícula de imóvel. Leia com máxima atenção, INCLUSIVE páginas escaneadas/em imagem. Retorne SOMENTE JSON.',
         messages: [{ role: 'user', content: [
           bloco,
@@ -982,8 +982,10 @@ async function matriculaPorVisao(url, imovelId, fim) {
             + '• "areaTerrenoM2": área do TERRENO/lote.\n'
             + '• "areaTotalM2": área TOTAL (privativa + comum), só se a matrícula disser "área total".\n'
             + '• "numeroMatricula": o número da matrícula.\n'
+            + '• "anoConstrucao": ano em que a construção foi CONCLUÍDA, só se a matrícula afirmar o ano (ex.: "construído em 1998").\n'
+            + '• "anoAverbacao": ano do ato que averbou a CONSTRUÇÃO/edificação/habite-se deste imóvel ou do prédio dele (inclusive quando a matrícula cita a averbação feita em outra matrícula). É a data do ATO, não a da abertura da matrícula nem a de venda, hipoteca ou penhora. Havendo várias, a mais antiga.\n'
             + 'Se o imóvel for terreno sem construção, areaPrivativaM2 = 0. Use ponto decimal. NÃO invente: campo que a matrícula não afirma vai 0 (ou "" no número).\n'
-            + 'Retorne SOMENTE: {"areaPrivativaM2":0,"areaTerrenoM2":0,"areaTotalM2":0,"numeroMatricula":""}' },
+            + 'Retorne SOMENTE: {"areaPrivativaM2":0,"areaTerrenoM2":0,"areaTotalM2":0,"numeroMatricula":"","anoConstrucao":0,"anoAverbacao":0}' },
         ] }],
       }),
     }, { retries: 1, timeoutMs: Math.max(15000, Math.min(60000, fim - Date.now())), noFallback: true });
@@ -1000,12 +1002,18 @@ async function matriculaPorVisao(url, imovelId, fim) {
       areaTotalM2: num(j.areaTotalM2),
       numeroMatricula: String(j.numeroMatricula || '').replace(/\D/g, '').slice(0, 40) || null,
     };
-    if (!mat.areaPrivativaM2 && !mat.areaTerrenoM2 && !mat.areaTotalM2) { diag('IA não achou metragem'); return null; }
-    const meta = { url, imovelId: String(imovelId), tipoDoc: 'matricula', campos: { matricula: mat }, via: 'visao', confianca: 85 };
+    // Análise técnica (17/12): a mesma leitura traz a construção. Ano fora da régua vira nulo, nunca palpite.
+    const ano = (v) => { const n = Number(v); return Number.isInteger(n) && n >= 1850 && n <= new Date().getFullYear() ? n : null; };
+    const tecVals = { anoConstrucao: ano(j.anoConstrucao), anoAverbacao: ano(j.anoAverbacao) };
+    const tec = tecVals.anoConstrucao || tecVals.anoAverbacao ? Object.fromEntries(Object.entries(tecVals).filter(([, v]) => v)) : null;
+    const fatoTec = tec ? { tecnico: { matricula: tec } } : {};
+    if (!mat.areaPrivativaM2 && !mat.areaTerrenoM2 && !mat.areaTotalM2) { await publicarDocFatos(imovelId, fatoTec); diag('IA não achou metragem', { tecnico: tec }); return null; }
+    // `tecnicoLido` marca que esta leitura JÁ pediu a construção: leitura antiga sem ela é refeita uma vez (extratoMatricula).
+    const meta = { url, imovelId: String(imovelId), tipoDoc: 'matricula', campos: { matricula: mat, tecnicoLido: true, ...(tec ? { tecnico: tec } : {}) }, via: 'visao', confianca: 85 };
     await cacheGravar(chaveUrl(url), meta);
     await cacheGravar(`i:${String(imovelId)}`, meta);
-    await publicarDocFatos(imovelId, { matricula: mat, fonteMatricula: url });
-    diag('ok', mat);
+    await publicarDocFatos(imovelId, { ...fatoTec, matricula: mat, fonteMatricula: url });
+    diag('ok', { ...mat, tecnico: tec });
     return { ...mat, fonteUrl: url, deCache: false, via: 'visao' };
   } catch (e) { diag('erro na chamada à IA', { erro: String(e?.message || e).slice(0, 120) }); return null; }
 }
@@ -1026,7 +1034,13 @@ export async function extratoMatricula(imovelId, { deadline } = {}) {
   // precisa e já foi paga — se existe, nada é baixado nem re-lido.
   const porImovel = await cacheLer(`i:${String(imovelId)}`, { maxDias: 36500 });
   if (Number(porImovel?.campos?.matricula?.areaPrivativaM2) > 0) {
-    await publicarDocFatos(imovelId, { matricula: porImovel.campos.matricula });
+    // Leitura anterior a 17/12 não pediu a construção: refaz UMA vez (a nova grava `tecnicoLido`). Falhou → segue com o cache.
+    if (!porImovel.campos.tecnicoLido && /^https?:\/\//i.test(porImovel.url || '')) {
+      const nova = await matriculaPorVisao(porImovel.url, imovelId, fim);
+      if (nova) return nova;
+    }
+    const tecCache = porImovel.campos.tecnico ? { tecnico: { matricula: porImovel.campos.tecnico } } : {};
+    await publicarDocFatos(imovelId, { ...tecCache, matricula: porImovel.campos.matricula });
     return { ...porImovel.campos.matricula, fonteUrl: null, deCache: true, via: 'visao' };
   }
   const anexos = Array.isArray(im.anexos) ? im.anexos : [];
@@ -1092,8 +1106,14 @@ export async function extratoMatricula(imovelId, { deadline } = {}) {
     const hit = await cacheLer(chaveUrl(url));
     // Averbação da construção (análise técnica, 17/12): sai do texto já baixado, com ou sem cache.
     const tecMat = txt ? extrairTecnicoTexto(txt, 'matricula') : null;
-    const fatoTec = tecMat ? { tecnico: { matricula: tecMat } } : {};
+    const tecDoTexto = tecMat || hit?.campos?.tecnico || null;
+    const fatoTec = tecDoTexto ? { tecnico: { matricula: tecDoTexto } } : {};
     if (hit?.campos?.matricula) {
+      // Escaneada e lida por visão antes de 17/12: refaz uma vez para trazer a construção (ver acima).
+      if (!tecDoTexto && !hit.campos.tecnicoLido && hit.extrator?.matricula?.via === 'visao') {
+        const nova = await matriculaPorVisao(url, imovelId, fim);
+        if (nova) return nova;
+      }
       await publicarDocFatos(imovelId, { ...fatoTec, matricula: hit.campos.matricula, identidade: hit.campos.identidade || null, fonteMatricula: url });
       return { ...hit.campos.matricula, fonteUrl: url, deCache: true };
     }

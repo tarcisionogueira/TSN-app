@@ -37,7 +37,7 @@ export const chaveUrl = (url) => 'u:' + String(url || '').split(/[?#]/)[0].slice
 export async function cacheLer(chave, { maxDias = 30 } = {}) {
   if (!SUPABASE_URL || !SERVICE_KEY || !chave) return null;
   try {
-    const r = await sb(`doc_extracoes?chave=eq.${encodeURIComponent(chave)}&select=campos,extrator,atualizado_em&limit=1`);
+    const r = await sb(`doc_extracoes?chave=eq.${encodeURIComponent(chave)}&select=campos,extrator,atualizado_em,url&limit=1`);
     if (!r.ok) return null;
     const [row] = await r.json();
     if (!row) return null;

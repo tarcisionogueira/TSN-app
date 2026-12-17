@@ -1192,6 +1192,24 @@ async function extrairValoresPdf(base64, deadline) {
 //
 // `coleta` (17/12, análise técnica) sai preenchida mesmo quando a função devolve null: { existe, lido, tecnico } separa
 // "não há laudo" de "há laudo e a leitura falhou". A IA é a MESMA chamada de antes; o regex só entra quando ela não leu.
+const LIMITE_PDF_IA = 6_500_000; // mesmo teto das demais leituras de PDF por IA deste arquivo
+// PDF grande demais para a IA: devolve as PRIMEIRAS páginas que cabem no teto (o laudo traz vistoria, idade e conservação no
+// começo; o fim costuma ser foto, ART e anexos). null quando nem 3 páginas cabem ou o PDF não abre — o motivo vai ao log.
+async function pdfAteLimite(buf, limite) {
+  try {
+    const { PDFDocument } = await import('pdf-lib');
+    const orig = await PDFDocument.load(buf, { ignoreEncryption: true });
+    const total = orig.getPageCount();
+    for (let n = Math.min(total - 1, Math.floor(total * (limite / buf.length))); n >= 3; n = Math.floor(n * 0.8)) {
+      const novo = await PDFDocument.create();
+      (await novo.copyPages(orig, [...Array(n).keys()])).forEach((p) => novo.addPage(p));
+      const out = Buffer.from(await novo.save());
+      if (out.length <= limite) return { buf: out, paginas: n, total };
+    }
+    console.warn('[laudo-avaliacao] nem 3 páginas cabem no teto da IA', { bytes: buf.length, total });
+  } catch (e) { console.warn('[laudo-avaliacao] PDF não pôde ser reduzido:', e?.message || e); }
+  return null;
+}
 async function tecnicoDoPdfPorTexto(buf) {
   try {
     const PDFParse = await carregarPDFParse();
@@ -1224,9 +1242,13 @@ async function lerLaudoAvaliacao(imovelId, deadline, coleta = {}) {
     const s = im.anexos.filter(a => a?.url && a.url !== im.link_matricula && a.url !== im.link_edital && a?.tipo !== 'matricula' && a?.tipo !== 'edital');
     return s.length === 1 ? s[0] : null;
   };
-  const laudo = im.anexos.find(a => a?.tipo === 'laudo' || /laudo/i.test(String(a?.nome || '')))
+  // VÁRIOS LAUDOS (17/12, Praia Grande ce64bdab): o leiloeiro anexou o mesmo laudo escaneado duas vezes, 9 MB e 6 MB. Só o
+  // primeiro era tentado, passava do teto da IA e a análise técnica saía sem nada. Agora tenta os laudos em ordem.
+  const laudosRotulados = im.anexos.filter(a => a?.url && (a?.tipo === 'laudo' || /laudo/i.test(String(a?.nome || '')))).slice(0, 3);
+  const laudo = laudosRotulados[0]
     || (semMatriculaNemEdital ? im.anexos.find(a => a?.tipo !== 'matricula' && a?.tipo !== 'edital' && a?.url) : sobra());
   if (!laudo?.url) return sai('sem_anexo_util', { totalAnexos: im.anexos.length, semMatriculaNemEdital });
+  const candidatosLaudo = laudosRotulados.length ? laudosRotulados : [laudo];
   // Rótulo HONESTO pro texto do parecer/anomalia: só chama de "laudo de avaliação" quando for
   // mesmo um (tipo/nome batem) — o fallback pode ser "proposta"/"outro"/anexo sem tipo, e
   // chamar isso de laudo seria a MESMA forma nº10 que este código existe pra evitar em outros
@@ -1242,18 +1264,30 @@ async function lerLaudoAvaliacao(imovelId, deadline, coleta = {}) {
   };
   const tecnicoSemIA = async (b) => { const tec = await tecnicoDoPdfPorTexto(b); coleta.lido = !!tec; await guardarTecnico(tec); };
 
-  let base64 = null, bufLaudo = null;
-  try {
-    const r = await fetch(laudo.url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(12000) });
-    if (!r.ok) return sai('http_nao_ok', { status: r.status, url: laudo.url });
-    const buf = Buffer.from(await r.arrayBuffer().catch(() => new ArrayBuffer(0)));
-    const ehPdf = buf.length > 0 && buf.slice(0, 5).toString('latin1') === '%PDF-';
-    if (ehPdf) bufLaudo = buf;
-    if (ehPdf && buf.length > 6_500_000) await tecnicoSemIA(buf); // grande demais para a IA: ao menos o texto, se houver
-    if (ehPdf && buf.length <= 6_500_000) base64 = buf.toString('base64');
-    else return sai('nao_e_pdf_valido', { bytes: buf.length, url: laudo.url });
-  } catch (e) { return sai('erro_fetch', { erro: String(e?.message || e).slice(0, 160), url: laudo.url }); }
-  if (!base64) return sai('sem_base64');
+  // Baixa os candidatos até achar um PDF que caiba na IA. Nenhum coube: o primeiro PDF vai com as primeiras páginas que cabem
+  // (`pdfAteLimite`) — antes ia só o texto, e laudo escaneado não tem texto. Cada desistência fica no log com o motivo.
+  let base64 = null, bufLaudo = null, grande = null, paginasLidas = null;
+  const tentativas = [];
+  for (const cand of candidatosLaudo) {
+    if (Date.now() > deadline - 12000) { tentativas.push({ url: cand.url, motivo: 'sem_orcamento' }); break; }
+    try {
+      const r = await fetch(cand.url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(12000) });
+      if (!r.ok) { tentativas.push({ url: cand.url, motivo: `http_${r.status}` }); continue; }
+      const buf = Buffer.from(await r.arrayBuffer().catch(() => new ArrayBuffer(0)));
+      if (!(buf.length > 0 && buf.slice(0, 5).toString('latin1') === '%PDF-')) { tentativas.push({ url: cand.url, motivo: 'nao_e_pdf', bytes: buf.length }); continue; }
+      if (buf.length <= LIMITE_PDF_IA) { bufLaudo = buf; base64 = buf.toString('base64'); break; }
+      tentativas.push({ url: cand.url, motivo: 'grande_demais', bytes: buf.length });
+      if (!grande) grande = buf;
+    } catch (e) { tentativas.push({ url: cand.url, motivo: 'erro_fetch', erro: String(e?.message || e).slice(0, 120) }); }
+  }
+  if (!base64 && grande) {
+    bufLaudo = grande;
+    const menor = await pdfAteLimite(grande, LIMITE_PDF_IA);
+    if (menor) { base64 = menor.buf.toString('base64'); paginasLidas = `${menor.paginas} de ${menor.total}`; }
+    else { await tecnicoSemIA(grande); return sai('grande_demais', { tentativas }); }
+  }
+  if (!base64) return sai('nenhum_laudo_legivel', { tentativas });
+  if (tentativas.length || paginasLidas) console.log('[laudo-avaliacao]', JSON.stringify({ imovel: String(imovelId), motivo: 'escolhido', paginasLidas, tentativas }));
 
   let ext = null;
   try { ext = await extrairValoresPdf(base64, deadline); } catch (e) { await tecnicoSemIA(bufLaudo); return sai('erro_ia', { erro: String(e?.message || e).slice(0, 160) }); }
