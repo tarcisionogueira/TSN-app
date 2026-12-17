@@ -28,4 +28,6 @@ export RUNNER_ORIGEM=celular
 # Convivência com o PC: o gate de 72 h faz quem chegar primeiro coletar; o outro pula. O celular vira o reserva sempre ligado.
 export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME,HASTA,LEILOESRN,SOLEON,SOLEON_VEICULOS,ARNALDO,GLOBOLEILOES,LEJE,BAYIT,DEGRAU_RESIDENCIAL,UBERLANDIALEILOES,VLANCE,DOCS}"
 # DOCS (02/12): PDFs bloqueados pelo anti-bot, sem Bright Data — ver o bloco DOCUMENTOS em runner-residencial.sh.
+# CEF (17/12): do IP do celular a Caixa entrega o CSV nacional sem desafio — o runner baixa e importa a cada rodada.
+export CEF_BAIXAR=1
 exec bash "$(dirname "$0")/runner-residencial.sh"

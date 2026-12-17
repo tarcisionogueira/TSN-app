@@ -423,6 +423,22 @@ quer APURACAO_ZUK && { env RESID_APLICAR=1 node scripts/apurar-e-datar-residenci
 # ~/.bidpro-runner.env ou, sem ela, a primeira /mnt/c/Users/*/Downloads que tiver os arquivos.
 # 17/12 (dono): também a pasta Download do CELULAR (~/storage/downloads no Termux, depois de `termux-setup-storage`):
 # o dono baixa no Chrome do próprio aparelho e o runner do celular importa sozinho, sem o PC ligado.
+# 17/12: do IP do CELULAR a Caixa entrega o arquivo nacional a uma requisição simples, sem desafio (medido pelo
+# comando cef-sonda: HTTP 200, 7,8 MB). Com CEF_BAIXAR=1 (só no runner-celular.sh) o runner baixa sozinho, UMA vez
+# por rodada, sem seguir redirecionamento. Se vier o desafio do antirrobô, não baixa nada — não resolvemos desafio.
+if [ "${CEF_BAIXAR:-0}" = 1 ] && [ -d "$HOME/storage/downloads" ]; then
+  _cef_baixa="$(mktemp)"
+  _cef_r=$(curl -sS -o "$_cef_baixa" -w "%{http_code}" --max-time 120 -A "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36" \
+    https://venda-imoveis.caixa.gov.br/listaweb/Lista_imoveis_geral.csv || echo erro)
+  if [ "$_cef_r" = 200 ] && [ "$(wc -c < "$_cef_baixa")" -gt 1000000 ] && head -c 4000 "$_cef_baixa" | grep -q ";"; then
+    mv "$_cef_baixa" "$HOME/storage/downloads/Lista_imoveis_geral.csv"
+    echo "[$(date)] CEF: lista nacional baixada pelo celular ($(wc -c < "$HOME/storage/downloads/Lista_imoveis_geral.csv") bytes)"
+  else
+    rm -f "$_cef_baixa"
+    echo "[$(date)] CEF: a Caixa não entregou o CSV (resposta $_cef_r) — fica o arquivo baixado à mão, se houver"
+    node scripts/runner-carimbo.mjs runner_falha_CEF "download do CSV pelo celular: resposta $_cef_r" || true
+  fi
+fi
 _cef_dir="${CEF_CSV_PASTA:-}"
 if [ -z "$_cef_dir" ]; then
   for _d in /mnt/c/Users/*/Downloads "$HOME/storage/downloads"; do

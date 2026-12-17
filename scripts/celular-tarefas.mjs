@@ -107,6 +107,14 @@ export const LISTA = {
     'rm -f "$t"',
   ].join('; ')], timeoutMs: 3 * MIN }),
 
+  // Importa AGORA o CSV da Caixa que estiver na pasta Download do aparelho (o mais novo), sem esperar a rodada.
+  'cef-importar': () => ({ argv: ['bash', '-c', [
+    'd="$HOME/storage/downloads"; t="$(mktemp -d)"',
+    'f=$(ls -t "$d"/[Ll]ista_imoveis_*.csv 2>/dev/null | head -1); [ -n "$f" ] || { echo "nenhum CSV da Caixa na pasta Download"; exit 2; }',
+    'cp "$f" "$t"/ && echo "importando $(basename "$f") ($(wc -c < "$f") bytes)"',
+    'CEF_CSV_DIR="$t" node scripts/scraper.js; c=$?; rm -rf "$t"; [ $c = 0 ] && touch "$HOME/.bidpro-cef-csv.marca"; exit $c',
+  ].join('; ')], timeoutMs: 40 * MIN }),
+
   // Cidade/UF lida dos documentos guardados (#371). Seco por padrão; {"aplicar":true} grava.
   'backfill-local': (a) => {
     const limite = a.limite == null ? 400 : intEntre(a.limite, 1, 400);
