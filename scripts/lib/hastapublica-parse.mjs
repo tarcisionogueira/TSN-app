@@ -154,7 +154,10 @@ export function montarLoteApiHasta({ leilao, lote, detalhe = null, ehImovel }) {
       // numa linha só e o segundo sumia — 18716 tem os lotes 3, 22 e 25 assim).
       fonte_id: `hastapublica_${lote.id_leilao || leilao?.id_leilao}_${lote.lote}${Number(lote.sub_lote) > 1 ? `-${lote.sub_lote}` : ''}`,
       titulo: titulo.slice(0, 180),
-      modalidade: judicial ? 'judicial' : 'extrajudicial',
+      // 17/12: "Alienação Direta - site Comprei" e "Alienação Particular" são prazo de PROPOSTA (até 1 ano), não praça:
+      // saíam 'judicial' e o prazo ia ao cliente como "leilão 07/06/2027" (24 de 24 lotes com data em 2027).
+      modalidade: /aliena[çc][ãa]o\s+(direta|particular)|comprei|venda\s+direta/i.test(`${leilao?.titulo || ''} ${detalhe?.leilao_titulo || ''}`)
+        ? 'venda_direta' : judicial ? 'judicial' : 'extrajudicial',
       estado: /^[A-Z]{2}$/.test(uf) ? uf : '',
       cidade,
       bairro: '',
