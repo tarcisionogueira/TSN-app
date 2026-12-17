@@ -497,6 +497,10 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
   if (status && !/ABERTO|EM LOTEAMENTO|AGUARDANDO|EM BREVE|PROPOSTA/.test(status)) return { ...det, encerrado: true };
   // 17/12: "ENVIE SUA PROPOSTA ATÉ…" é venda direta — saía 'judicial' e o prazo da proposta ia ao cliente como data de leilão.
   if (/PROPOSTA/.test(status || '') || /^\s*envie sua proposta/i.test(det.descricao || '')) det.modalidade = 'venda_direta';
+  // 17/12 (Jussiara): o evento de venda direta tem data genérica (31/12/2027); o prazo de VERDADE de cada lote está no
+  // texto, "ENVIE SUA PROPOSTA ATÉ: 31/03/2027" — e varia de lote para lote.
+  const prazo = String(det.descricao || '').match(/proposta\s+at[ée]:?\s*(\d{2})\/(\d{2})\/(\d{4})/i);
+  if (det.modalidade === 'venda_direta' && prazo) Object.assign(det, { data_leilao: `${prazo[3]}-${prazo[2]}-${prazo[1]}T23:59:00-03:00`, data_leilao_2: null });
   // 1ª praça vencida e 2ª por vir: o lance de agora é o da 2ª.
   const t = (d) => (d ? Date.parse(d) : NaN);
   if (det.data_leilao_2 && t(det.data_leilao) < agora && t(det.data_leilao_2) >= agora) {
