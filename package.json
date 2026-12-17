@@ -175,7 +175,7 @@
     "testar:d1lance": "node scripts/testes/d1lance-parse.mjs",
     "testar:leiloar2": "node scripts/testes/leiloar-segundo-template.mjs",
     "testar:leiloar-multibens": "node scripts/testes/leiloar-edital-multibens.mjs",
-    "testar:leilovia": "node scripts/testes/leilovia-parse.mjs",
+    "testar:leilovia": "node scripts/testes/leilovia-parse.mjs && node scripts/testes/leilovia-categoria.mjs",
     "testar:hastavip": "node scripts/testes/hastavip-parse.mjs",
     "testar:lancecerto": "node scripts/testes/lancecerto-parse.mjs",
     "testar:labasoft": "node scripts/testes/labasoft-parse.mjs",
