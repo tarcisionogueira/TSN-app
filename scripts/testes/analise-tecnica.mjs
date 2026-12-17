@@ -38,7 +38,7 @@ assert.equal(nivelDoTexto('Bom estado, sem infiltrações ou trincas aparentes')
 assert.equal(nivelDoTexto('ENTRE REGULAR E reparos SIMPLES'), 2);
 assert.equal(nivelDoTexto('necessita de reparos importantes'), 3);
 assert.equal(nivelDoTexto('obra inacabada'), 3); assert.equal(nivelDoTexto('imóvel urbano'), null);
-for (const [p, c] of [['medio_alto', 'alto'], ['médio-alto', 'alto'], ['alto_luxo', 'alto'], ['luxo', 'alto'], ['NORMAL', 'medio'], ['Econômico', 'popular'], ['', null]]) assert.equal(classePadrao(p), c, p);
+for (const [p, c] of [['medio_alto', 'medio_alto'], ['médio-alto', 'medio_alto'], ['alto_luxo', 'alto'], ['luxo', 'alto'], ['NORMAL', 'medio'], ['Econômico', 'popular'], ['', null]]) assert.equal(classePadrao(p), c, p);
 
 const base = { tipo: 'casa', areaM2: 100, areaConfirmada: true, padrao: 'medio', fotosCapturaEm: '2026-12-01', hoje };
 const m = (tecnico, extra = {}) => montarAnaliseTecnica({ ...base, tecnico, ...extra });

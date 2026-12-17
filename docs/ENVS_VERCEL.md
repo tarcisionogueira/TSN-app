@@ -175,7 +175,10 @@ Sem elas os dois lados ficam mudos (não quebra nada — só não manda nada pro
 
 Widget criado no Cloudflare (`BidPro Brasil - Cadastro`, domínio `bidprobrasil.com.br`, modo
 Managed). As duas pontas foram configuradas pelo dono no mesmo dia:
-1. `VITE_TURNSTILE_SITE_KEY` criada na Vercel (Production + Preview + Development).
+1. `VITE_TURNSTILE_SITE_KEY` criada na Vercel. ⚠️ Conferido em 17/12: está **só em Production**, não em Preview.
+   Por isso a versão de teste (`*.vercel.app`) não carrega o captcha e o login por e-mail e senha é recusado
+   ("no captcha_token found"). O login com Google funciona lá. Para liberar a senha nas versões de teste: marcar Preview
+   na variável e incluir o endereço de teste nos hostnames do widget na Cloudflare.
 2. Secret Key colada em Supabase → Authentication → **Attack Protection** (não é
    "Bot and Abuse Protection" nesta versão do painel — o nome mudou) → Enable Captcha
    protection → Turnstile by Cloudflare.

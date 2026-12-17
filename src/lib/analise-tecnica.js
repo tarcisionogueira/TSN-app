@@ -27,12 +27,13 @@ export const NIVEIS = {
 
 const FONTES = ['laudo', 'documental', 'edital', 'matricula'];
 const NOME_FONTE = { laudo: 'laudo de avaliação', documental: 'relatório documental', edital: 'edital', matricula: 'matrícula' };
-const ROTULO_PADRAO = { popular: 'popular', medio: 'médio', alto: 'alto' };
+const ROTULO_PADRAO = { popular: 'popular', medio: 'médio', medio_alto: 'médio-alto', alto: 'alto' };
 
 /** popular | medio | alto, ou null. O relatório usa rótulos variados ("medio_alto", "alto_luxo", "normal"). */
 export function classePadrao(p) {
   const s = String(p || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   if (!s.trim()) return null;
+  if (/medio.?alto/.test(s)) return 'medio_alto'; // o quadro do relatório diz "Médio-alto": a seção usa o mesmo rótulo
   if (/alto|luxo|superior|\bfino\b/.test(s)) return 'alto';
   if (/popular|economic|baixo|simples|proletario|rustico/.test(s)) return 'popular';
   if (/medio|normal/.test(s)) return 'medio';
