@@ -24,6 +24,7 @@ import DocumentosCaso from '../components/DocumentosCaso';
 import ParcelasCaso from '../components/ParcelasCaso';
 import AcompanhamentoJuridicoCaso from '../components/AcompanhamentoJuridicoCaso';
 import AndamentoProcessoCaso from '../components/AndamentoProcessoCaso';
+import EmailsDoCaso from '../components/EmailsDoCaso';
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
 
 // ─── Estilos base ────────────────────────────────────────────────────────────
@@ -1575,6 +1576,7 @@ export default function Caso() {
       {role === 'admin' && (
         <AcompanhamentoJuridicoCaso caso={caso} onSalvo={(c) => setCaso((x) => ({ ...x, ...c }))} cardStyle={{ ...card, marginBottom:20 }} />
       )}
+      {isStaff && <EmailsDoCaso casoId={caso.id} cardStyle={{ ...card, marginBottom:20 }} />}
       {isStaff && <DocumentosCaso casoId={caso.id} podeMover={['admin', 'analista', 'consultor'].includes(role)} cardStyle={{ ...card, marginBottom:20 }} />}
 
       {/* Andamento do processo (prazo processual pós-arremate) — SÓ ADMIN, pedido do dono 24/09.
