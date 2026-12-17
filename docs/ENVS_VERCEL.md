@@ -255,7 +255,7 @@ por e-mail da ONR — **o valor da chave nunca entra no repositório** (repo pú
 | `ONR_WS_CHAVE` | a "Chave" do e-mail da ONR (64 caracteres) |
 | `ONR_WS_EMAIL` | e-mail do usuário administrador do convênio no RI Digital |
 | `ONR_WS_CPF` | CPF do mesmo usuário (só números) |
-| `ONR_WS_URL` | opcional — padrão homologação `https://hml3-ws.onr.org.br`; a URL de produção a ONR ainda não informou |
+| `ONR_WS_URL` | **PRODUÇÃO desde 16/12/2026: `https://ws.onr.org.br`** (definido no painel). ID e chave de produção gerados pelo dono no ri digital (Acesso Conveniado → Olá → Gestão de Usuários → Chave de Acesso); teste OK: login + 3.447 cartórios, hash em maiúsculas. Sem a variável, cai em homologação (`https://hml3-ws.onr.org.br`) |
 | `ONR_WS_HASH_CASE` | opcional — `upper` (padrão) ou `lower`; o "Testar conexão" diz qual a ONR aceita |
 
 ⚠️ O acesso à Homologação3 foi liberado por 30 dias, até 21/11/2026 — pedir prorrogação no mesmo chamado.
