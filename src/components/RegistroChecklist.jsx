@@ -74,6 +74,7 @@ export default function RegistroChecklist({ docs = [], uid, arr, onAbrirDoc, onA
           )}
         </div>
       )}
+      <PendentesDoCaso imovelId={arr?.imovel_id} docsKey={docs.length} onAprovado={onProtocolado} />
       {pedirLink && <LinkDocumentos uid={uid} pedidos={conf.pedirCliente} observacao={conf.observacao} onClose={() => setPedirLink(false)} />}
 
       {['imovel', 'pessoal'].map((g) => (
@@ -104,6 +105,78 @@ export default function RegistroChecklist({ docs = [], uid, arr, onAbrirDoc, onA
       ))}
 
       <ProtocolarOnr arr={arr} linhas={linhas} sel={sel} onProtocolado={onProtocolado} />
+    </div>
+  );
+}
+
+// DOCUMENTO DE REGISTRO PARADO NA PASTA DO CASO (17/12, dono). A carta de Feira de Santana chegou por e-mail em
+// 26/11, a IA a leu como carta, e ela ficou 3 semanas esperando aprovação enquanto esta tela dizia "falta a carta".
+// Aprovar aqui é o MESMO ato da tela do caso (/api/caso-documentos): grava quem aprovou e leva ao lote na hora.
+const ROTULO_PENDENTE = { carta_arrematacao: 'Carta de arrematação', itbi: 'Guia do ITBI' };
+function PendentesDoCaso({ imovelId, docsKey, onAprovado }) {
+  const [lista, setLista] = useState([]);
+  const [erro, setErro] = useState('');
+  const [fazendo, setFazendo] = useState('');
+  const carregar = React.useCallback(async () => {
+    if (!/^[0-9a-f-]{36}$/i.test(String(imovelId || ''))) { setLista([]); return; }
+    try {
+      const r = await apiCall(`/api/caso-documentos?imovel_id=${imovelId}&pendentes_registro=1`);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `Erro ${r.status}`);
+      setLista(Array.isArray(d.pendentes) ? d.pendentes : []); setErro('');
+    } catch (e) { setErro(e.message || 'falha'); }
+  }, [imovelId]);
+  useEffect(() => { carregar(); }, [carregar, docsKey]);
+
+  async function post(corpo) {
+    const r = await apiCall('/api/caso-documentos', { method: 'POST', body: JSON.stringify(corpo) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `Erro ${r.status}`);
+  }
+  async function aprovar(p) {
+    setFazendo(p.id); setErro('');
+    try {
+      // A distribuição ao lote só leva o grupo "arrematação": corrige o grupo antes, se a IA errou.
+      if (p.grupo !== 'arrematacao') await post({ id: p.id, grupo: 'arrematacao' });
+      await post({ id: p.id, aprovar: true });
+      await carregar();
+      onAprovado?.();
+    } catch (e) { setErro(`Não aprovou: ${e.message}`); }
+    setFazendo('');
+  }
+  async function ver(p) {
+    try {
+      const r = await apiCall(`/api/caso-documentos?id=${p.id}`);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.url) throw new Error(d.error || `Erro ${r.status}`);
+      window.open(d.url, '_blank', 'noopener');
+    } catch (e) { setErro(`Não abriu: ${e.message}`); }
+  }
+
+  if (!lista.length && !erro) return null;
+  const data = (v) => (v ? new Date(v).toLocaleDateString('pt-BR') : '');
+  return (
+    <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {erro && <div style={{ fontSize: 11.5, color: '#991b1b' }}>Não consegui conferir a pasta do caso ({erro}).</div>}
+      {lista.map((p) => (
+        <div key={p.id} style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 11.5, color: '#92400e', lineHeight: 1.45 }}>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
+            <span style={{ minWidth: 0 }}>
+              <strong>{ROTULO_PENDENTE[p.tipo] || p.tipo} aguardando aprovação</strong> na pasta do caso: "{p.titulo}"
+              {p.recebido_em ? `, recebida em ${data(p.recebido_em)}` : ''}. Enquanto não for aprovada, o registro não a enxerga.
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginLeft: 19 }}>
+            <button type="button" onClick={() => ver(p)}
+              style={{ padding: '6px 10px', border: '1px solid #f59e0b', borderRadius: 8, background: 'white', color: '#92400e', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Ver documento</button>
+            <button type="button" disabled={!!fazendo} onClick={() => aprovar(p)}
+              style={{ padding: '6px 10px', border: 'none', borderRadius: 8, background: '#d97706', color: 'white', fontWeight: 700, fontSize: 12, cursor: fazendo ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              {fazendo === p.id ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <CheckCircle2 size={12} />} Aprovar e usar no registro
+            </button>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -158,7 +231,7 @@ function ProtocolarOnr({ arr, linhas, sel, onProtocolado }) {
   useEffect(() => { carregar(); }, [carregar]);
 
   const escolhidos = linhas.flatMap((l) => l.achados.map((d) => ({ ...d, grupo: l.grupo }))).filter((d) => sel[d.id]);
-  const naoPdf = escolhidos.filter((d) => !ehPdf(d.nome));
+  const naoPdf = escolhidos.filter((d) => !ehPdf(d.nome) && !ehPdf(d.storage_path)); // vindo do caso: nome é o título
   const cartorioHint = arr?.imovel?.cartorio || '';
   // Sugere a operação pelo título marcado (carta → ordem judicial, escritura → escritura, contrato do banco → 4).
   const sugerida = OPERACOES.find((o) => o.titulos.some((t) => escolhidos.some((d) => d.tipo === t)));

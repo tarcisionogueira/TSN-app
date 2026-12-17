@@ -3,6 +3,8 @@
  *
  *   GET  ?caso_id=<uuid>          → { documentos: [...] }  (lista de caso_documentos, sem links)
  *   GET  ?id=<uuid>               → { url }  (link assinado de 30 min ao arquivo no bucket privado)
+ *   GET  ?imovel_id=<uuid>&pendentes_registro=1 → { pendentes: [...] }  documento de REGISTRO (carta, ITBI…) que
+ *        está na pasta de um caso deste imóvel e ainda não foi aprovado — por isso a aba Registro não o enxerga (17/12)
  *   POST { id, grupo }            → move o documento de grupo (pessoal / arrematacao / outro)
  *
  * A classificação vem do caso-documentos-cron. A correção manual fica gravada com `corrigido_por`: é o
@@ -18,6 +20,7 @@ const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
 const BUCKET       = 'documentos';
 const ROLES_STAFF  = ['admin', 'consultor', 'analista', 'advogado'];
 const GRUPOS       = ['pessoal', 'arrematacao', 'outro'];
+const TIPOS_REGISTRO = ['carta_arrematacao', 'itbi'];
 const isUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ''));
 
 const sb = (path, opts = {}) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
@@ -78,6 +81,37 @@ export default async function handler(req) {
     const imovel = caso ? { endereco: caso.imovel_endereco || '', cidade: m ? m[1].trim() : '', estado: m ? m[2] : '',
       valorMinimo: Number(caso.imovel_valor) || 0, modalidade: /judicial/i.test(caso.tipo_leilao || '') && !/extra/i.test(caso.tipo_leilao || '') ? 'judicial' : 'extrajudicial' } : null;
     return json({ documentos: await r.json(), relatorios, imovel_id: caso?.imovel_id || null, cliente, imovel });
+  }
+
+  // AVISO DA ABA REGISTRO (17/12, dono). A carta de Feira de Santana chegou por e-mail em 26/11, foi lida como
+  // carta_arrematacao e ficou 3 semanas na pasta do caso sem aprovação — e a conferência do registro dizia "falta a
+  // carta". Só tipos que o cartório usa; o que já está no lote (mesmo arquivo) não aparece.
+  if (req.method === 'GET' && url.searchParams.get('pendentes_registro')) {
+    const imovelId = url.searchParams.get('imovel_id');
+    if (!isUuid(imovelId)) return json({ error: 'imovel_id inválido' }, 400);
+    const filtroAdv = perfil.role === 'advogado' ? `&advogado_id=eq.${user.id}` : '';
+    const cr = await sb(`casos?imovel_id=eq.${imovelId}${filtroAdv}&select=id`);
+    if (!cr.ok) return json({ error: 'Não foi possível ler os casos do imóvel' }, 500);
+    const casos = (await cr.json()).map((c) => c.id);
+    if (!casos.length) return json({ pendentes: [] });
+    const [dr, ar] = await Promise.all([
+      sb(`caso_documentos?caso_id=in.(${casos.join(',')})&aprovado_em=is.null&tipo=in.(${TIPOS_REGISTRO.join(',')})&select=id,caso_id,grupo,tipo,titulo,data_documento,storage_path,criado_em&order=criado_em.asc`),
+      sb(`imovel_anexos?imovel_id=eq.${imovelId}&select=storage_path`),
+    ]);
+    if (!dr.ok || !ar.ok) return json({ error: 'Não foi possível conferir os documentos do caso' }, 500);
+    const noLote = new Set((await ar.json()).map((a) => a.storage_path).filter(Boolean));
+    const vistos = new Set();
+    const pendentes = [];
+    for (const d of await dr.json()) {
+      if (noLote.has(d.storage_path)) continue;
+      // "Carta de Devolução" do cartório (nota de exigência) já foi lida pela IA como carta_arrematacao (29/11).
+      if (d.tipo === 'carta_arrematacao' && /devolu|exig[eê]ncia|nota\b/i.test(d.titulo || '')) continue;
+      const chave = `${d.tipo}|${String(d.titulo || '').toLowerCase()}`; // a mesma carta reencaminhada 2x conta uma vez
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+      pendentes.push({ id: d.id, caso_id: d.caso_id, grupo: d.grupo, tipo: d.tipo, titulo: d.titulo, data_documento: d.data_documento, recebido_em: d.criado_em });
+    }
+    return json({ pendentes });
   }
 
   const docId = req.method === 'GET' ? url.searchParams.get('id') : null;
