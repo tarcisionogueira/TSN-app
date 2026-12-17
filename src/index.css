@@ -43,6 +43,13 @@ body { font-family: 'Inter', sans-serif; background: #f1f5f9; margin: 0; }
   textarea {
     font-size: 16px !important;
   }
+  /* 17/12 (print do dono): no iPhone o campo de data vazio vira uma caixa cinza sem texto e larga, que empurra
+     o resto para a linha de baixo. Altura mínima e largura que não passa do pai. */
+  input[type='date'], input[type='month'], input[type='time'] {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 34px;
+  }
 }
 @media print {
   @page { margin: 8mm; size: A4 portrait; }

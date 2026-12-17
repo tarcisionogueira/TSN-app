@@ -59,6 +59,9 @@ export default function EnviarDocumentos() {
     try {
       const d = await chamar('abrir', { codigo });
       setInfo(d); setEnviados(d.recebidos || []); setEstado('pronto');
+      // Link com pedido (17/12): já abre no primeiro documento que falta.
+      const pend = (d.pedidos || []).find((t) => !(d.recebidos || []).includes(t));
+      if (pend) setTipo(pend);
     } catch (e) { setErro(e.message); setEstado(e.motivo ? 'invalido' : 'falha'); }
   }, [codigo]);
   useEffect(() => { abrir(); }, [abrir]);
@@ -78,7 +81,9 @@ export default function EnviarDocumentos() {
         await chamar('confirmar', { codigo, path: p.path, tipo, descricao });
         setEnviados((prev) => [...prev, tipo]);
       }
-      setTipo(''); setDescricao('');
+      // Com pedido: passa sozinho ao próximo que falta (o RG/CNH costuma ter frente e verso — a pessoa reescolhe se precisar).
+      const ja = [...enviados, tipo];
+      setTipo((info?.pedidos || []).find((t) => !ja.includes(t)) || ''); setDescricao('');
     } catch (e) {
       if (e.motivo) { setErro(e.message); setEstado('invalido'); }
       else setErro(e.name === 'TypeError' ? 'Sem conexão. Verifique a internet e tente de novo.' : e.message);
@@ -106,6 +111,9 @@ export default function EnviarDocumentos() {
   }
 
   const nomeTipo = Object.fromEntries(info.tipos);
+  const pedidos = info.pedidos || [];
+  // Com pedido, os tipos pedidos vêm primeiro na lista; os outros continuam disponíveis (o cliente pode ter mais).
+  const tiposOrdem = pedidos.length ? [...info.tipos.filter(([v]) => pedidos.includes(v)), ...info.tipos.filter(([v]) => !pedidos.includes(v))] : info.tipos;
   const contagem = enviados.reduce((m, t) => ({ ...m, [t]: (m[t] || 0) + 1 }), {});
   const travado = !tipo || !!enviando;
   const botao = (principal) => ({
@@ -120,14 +128,29 @@ export default function EnviarDocumentos() {
       <div style={caixa}>
         <div style={{ fontSize: 12, fontWeight: 800, color: '#0D63DB', letterSpacing: 0.4 }}>BidPro Brasil</div>
         <h1 style={{ fontSize: 22, fontWeight: 900, color: '#111', margin: '4px 0 6px' }}>{info.nome ? `${info.nome}, envie seus documentos` : 'Envie seus documentos'}</h1>
-        <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.6, margin: '0 0 18px' }}>Escolha o tipo e tire uma foto ou selecione o arquivo. Repita para cada documento.</p>
+        <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.6, margin: '0 0 18px' }}>{pedidos.length ? 'Só precisamos destes documentos. Tire uma foto ou selecione o arquivo de cada um.' : 'Escolha o tipo e tire uma foto ou selecione o arquivo. Repita para cada documento.'}</p>
+        {pedidos.length > 0 && (
+          <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 14, padding: '12px 14px', marginBottom: 14 }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: '#1e3a8a', marginBottom: 6 }}>O que falta</div>
+            {pedidos.map((t) => {
+              const ok = enviados.includes(t);
+              return (
+                <button key={t} type="button" onClick={() => !enviando && setTipo(t)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: 'none', border: 'none', padding: '5px 0', fontSize: 14.5, color: ok ? '#166534' : '#111', fontWeight: tipo === t ? 800 : 600, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}>
+                  <span aria-hidden style={{ width: 20, flexShrink: 0 }}>{ok ? '✅' : '⬜'}</span>{nomeTipo[t] || t}{ok ? ' — recebido' : ''}
+                </button>
+              );
+            })}
+            {info.observacao && <div style={{ fontSize: 13, color: '#334155', marginTop: 6, lineHeight: 1.5 }}>{info.observacao}</div>}
+          </div>
+        )}
 
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
             <label htmlFor="tipo-doc" style={rotulo}>Qual documento?</label>
             <select id="tipo-doc" value={tipo} onChange={(e) => { setTipo(e.target.value); setErro(''); }} disabled={!!enviando} style={campo}>
               <option value="">Selecione…</option>
-              {info.tipos.map(([v, l]) => <option key={v} value={v}>{l}{contagem[v] ? ' (já enviado)' : ''}</option>)}
+              {tiposOrdem.map(([v, l]) => <option key={v} value={v}>{l}{contagem[v] ? ' (já enviado)' : pedidos.includes(v) ? ' (falta)' : ''}</option>)}
             </select>
           </div>
           {tipo === 'pessoal_outro' && (

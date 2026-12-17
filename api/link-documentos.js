@@ -6,9 +6,11 @@
  * O código do link é permissão de ENTREGA, nunca de leitura (mesmo modelo de captura-handoff.js): a rota pública só
  * devolve o primeiro nome e os tipos que ESTE link já recebeu. O banco guarda o hash do código.
  *
- *   POST ?acao=criar     (equipe) { user_id }              → { url, nome, expira_em }
+ *   POST ?acao=criar     (equipe) { user_id, pedidos?, observacao? } → { url, nome, expira_em }
+ *     `pedidos` (17/12): tipos que a conferência do registro achou faltando — a página do cliente mostra só
+ *     o que falta, em vez de oferecer todos os tipos e receber de novo o que já temos.
  *   POST ?acao=cancelar  (equipe) { user_id }              → cancela todos os links ativos da pessoa
- *   POST ?acao=abrir     (público) { codigo }              → { nome, tipos, recebidos }
+ *   POST ?acao=abrir     (público) { codigo }              → { nome, tipos, recebidos, pedidos, observacao }
  *   POST ?acao=preparar  (público) { codigo, nome, tamanho } → { path, token } para subir direto ao Storage
  *   POST ?acao=confirmar (público) { codigo, path, tipo, descricao? } → confere o arquivo e registra
  *
@@ -99,15 +101,17 @@ async function criar(req, res, body) {
   if (!isUuid(body.user_id)) { res.status(400).json({ error: 'Cliente inválido' }); return; }
   const cliente = await lerUm(`perfis?id=eq.${body.user_id}&select=id,nome`);
   if (!cliente) { res.status(404).json({ error: 'Cliente não encontrado' }); return; }
+  const pedidos = [...new Set((Array.isArray(body.pedidos) ? body.pedidos : []).filter((t) => TIPOS_PESSOAL_OK.includes(t)))].slice(0, 7);
+  const observacao = String(body.observacao || '').trim().slice(0, 300) || null;
   const codigo = randomBytes(16).toString('hex');
   const expira = new Date(Date.now() + VALIDADE_DIAS * 86400_000).toISOString();
   const ins = await sb('link_documentos', {
     method: 'POST', headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ codigo_hash: hashCodigo(codigo), user_id: cliente.id, criado_por: user.id, expira_em: expira }),
+    body: JSON.stringify({ codigo_hash: hashCodigo(codigo), user_id: cliente.id, criado_por: user.id, expira_em: expira, pedidos: pedidos.length ? pedidos : null, observacao }),
   });
   if (!ins.ok) throw new Error(`não gravei o link: ${ins.status} ${(await ins.text()).slice(0, 200)}`);
   // O código vai na query (`?c=`) e não na rota: as ferramentas de medição registram só a rota.
-  res.status(200).json({ ok: true, url: `${BASE}/#/enviar-documentos?c=${codigo}`, nome: primeiroNome(cliente.nome), expira_em: expira, validade_dias: VALIDADE_DIAS });
+  res.status(200).json({ ok: true, url: `${BASE}/#/enviar-documentos?c=${codigo}`, nome: primeiroNome(cliente.nome), expira_em: expira, validade_dias: VALIDADE_DIAS, pedidos, observacao });
 }
 
 async function cancelar(req, res, body) {
@@ -137,7 +141,8 @@ async function publico(req, res, body, acao) {
       sb(`usuario_docs?user_id=eq.${link.user_id}&url=like.${encodeURIComponent(`${prefixo}*`)}&select=tipo&order=criado_em.asc`),
     ]);
     if (!docsR.ok) throw new Error(`usuario_docs ${docsR.status}`);
-    res.status(200).json({ ok: true, nome: primeiroNome(perfil?.nome), tipos: DOC_PESSOAL_TIPOS, recebidos: (await docsR.json()).map((d) => d.tipo), expira_em: link.expira_em });
+    res.status(200).json({ ok: true, nome: primeiroNome(perfil?.nome), tipos: DOC_PESSOAL_TIPOS, recebidos: (await docsR.json()).map((d) => d.tipo), expira_em: link.expira_em,
+      pedidos: Array.isArray(link.pedidos) ? link.pedidos.filter((t) => TIPOS_PESSOAL_OK.includes(t)) : [], observacao: link.observacao || '' });
     return;
   }
 

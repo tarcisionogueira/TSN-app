@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, XCircle, Loader2, Send, RefreshCw } from 'lucide-react';
+import { CheckCircle2, XCircle, Loader2, Send, RefreshCw, AlertTriangle, Lightbulb, Link2 } from 'lucide-react';
 import { apiCall } from '../utils/apiCall';
+import { conferirRegistro } from '../utils/conferenciaRegistro';
+import LinkDocumentos from './LinkDocumentos';
 
 /**
  * DOCUMENTOS PARA O REGISTRO (10/12, pedido do dono) — só equipe, na aba Registro do arremate.
@@ -9,21 +11,13 @@ import { apiCall } from '../utils/apiCall';
  * A seleção é o que vai no protocolo pela ONR (e-Protocolo, /api/onr-protocolo). Ligado em 11/12,
  * depois que a homologação aceitou o protocolo de teste AC003616791. Só o admin envia (cobra créditos).
  */
-const ITENS = [
-  { k: 'titulo', grupo: 'imovel', rotulo: 'Título de aquisição', desc: 'Carta/auto de arrematação (judicial), escritura ou contrato do banco', tipos: ['carta_arrematacao', 'auto_arrematacao', 'escritura', 'contrato_banco'], obrig: true },
-  { k: 'itbi', grupo: 'imovel', rotulo: 'Guia do ITBI paga', desc: 'Guia e comprovante de pagamento', tipos: ['itbi'], obrig: true },
-  { k: 'matricula', grupo: 'imovel', rotulo: 'Matrícula', desc: 'Para conferência; o cartório do registro é o mesmo da matrícula', tipos: ['matricula'], obrig: false },
-  { k: 'pagamento', grupo: 'imovel', rotulo: 'Comprovante de pagamento da arrematação', desc: 'Quitação ou guias pagas', tipos: ['comprovante_pagamento', 'boleto_aquisicao', 'comprovante_parcela'], obrig: false },
-  { k: 'identidade', grupo: 'pessoal', rotulo: 'Documento com foto e CPF', desc: 'RG ou CNH (e CPF, se não constar)', tipos: ['pessoal_rg_cnh', 'pessoal_cpf'], obrig: true },
-  { k: 'estado_civil', grupo: 'pessoal', rotulo: 'Certidão de casamento ou nascimento', desc: 'Estado civil do adquirente', tipos: ['pessoal_certidao'], obrig: true },
-  { k: 'residencia', grupo: 'pessoal', rotulo: 'Comprovante de residência', desc: '', tipos: ['pessoal_comprovante_residencia'], obrig: false },
-  { k: 'procuracao', grupo: 'pessoal', rotulo: 'Procuração', desc: 'Se o adquirente for representado', tipos: ['pessoal_procuracao'], obrig: false },
-];
+// Os itens e a regra de conferência moram em utils/conferenciaRegistro.js (17/12): testável e sem custo.
 
 export default function RegistroChecklist({ docs = [], uid, arr, onAbrirDoc, onAbrirDocPessoal, onProtocolado }) {
   const [pessoais, setPessoais] = useState(null);
   const [erroPessoais, setErroPessoais] = useState('');
   const [sel, setSel] = useState({}); // id do documento → true
+  const [pedirLink, setPedirLink] = useState(false);
 
   useEffect(() => {
     if (!uid) { setPessoais([]); return; }
@@ -39,21 +33,18 @@ export default function RegistroChecklist({ docs = [], uid, arr, onAbrirDoc, onA
     return () => { vivo = false; };
   }, [uid]);
 
-  const linhas = useMemo(() => ITENS.map((it) => {
-    const fonte = it.grupo === 'imovel' ? docs : (pessoais || []);
-    return { ...it, achados: fonte.filter((d) => it.tipos.includes(d.tipo)) };
-  }), [docs, pessoais]);
+  const conf = useMemo(() => conferirRegistro({ docs, pessoais: pessoais || [] }), [docs, pessoais]);
+  const { linhas, faltam } = conf;
 
-  // Pré-seleciona o que existe (uma vez por documento novo).
+  // Pré-seleciona só o que o cartório usa (uma vez por documento novo; a escolha manual da equipe vale depois).
   useEffect(() => {
+    if (pessoais === null) return; // espera os pessoais: senão a seleção nasce sem eles
     setSel((s) => {
       const n = { ...s };
-      linhas.forEach((l) => l.achados.forEach((d) => { if (!(d.id in n)) n[d.id] = true; }));
+      Object.entries(conf.selecaoPadrao).forEach(([id, v]) => { if (!(id in n)) n[id] = v; });
       return n;
     });
-  }, [linhas]);
-
-  const faltam = linhas.filter((l) => l.obrig && !l.achados.length);
+  }, [conf, pessoais]);
 
   return (
     <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 12, background: '#fff', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -66,23 +57,46 @@ export default function RegistroChecklist({ docs = [], uid, arr, onAbrirDoc, onA
       {pessoais === null && <div style={{ fontSize: 12, color: '#64748b' }}><Loader2 size={12} style={{ animation: 'spin 1s linear infinite', verticalAlign: -2 }} /> Lendo documentos pessoais…</div>}
       {erroPessoais && <div style={{ fontSize: 12, color: '#991b1b' }}>Não consegui ler os documentos pessoais ({erroPessoais}). A lista abaixo pode marcar como faltando o que existe.</div>}
 
+      {pessoais !== null && conf.avisos.length > 0 && (
+        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <div style={{ fontSize: 10.5, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.4 }}>Conferência antes do cartório</div>
+          {conf.avisos.map((a, i) => (
+            <div key={i} style={{ display: 'flex', gap: 6, fontSize: 11.5, lineHeight: 1.45, color: a.nivel === 'falta' ? '#991b1b' : a.nivel === 'dica' ? '#92400e' : '#475569' }}>
+              {a.nivel === 'falta' ? <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: 1 }} /> : <Lightbulb size={13} style={{ flexShrink: 0, marginTop: 1 }} />}
+              <span style={{ minWidth: 0 }}>{a.texto}</span>
+            </div>
+          ))}
+          {uid && conf.pedirCliente.length > 0 && (
+            <button type="button" onClick={() => setPedirLink(true)}
+              style={{ alignSelf: 'flex-start', maxWidth: '100%', marginTop: 2, padding: '7px 12px', border: 'none', borderRadius: 8, background: '#0D63DB', color: 'white', fontWeight: 700, fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, textAlign: 'left' }}>
+              <Link2 size={13} style={{ flexShrink: 0 }} /> Pedir ao cliente só o que falta ({conf.pedirCliente.map(([, n]) => n).join(', ')})
+            </button>
+          )}
+        </div>
+      )}
+      {pedirLink && <LinkDocumentos uid={uid} pedidos={conf.pedirCliente} observacao={conf.observacao} onClose={() => setPedirLink(false)} />}
+
       {['imovel', 'pessoal'].map((g) => (
         <div key={g}>
           <div style={{ fontSize: 10.5, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.4, margin: '4px 0' }}>{g === 'imovel' ? 'Do imóvel (aba Documentos)' : 'Pessoais do cliente'}</div>
           {linhas.filter((l) => l.grupo === g).map((l) => (
             <div key={l.k} style={{ display: 'flex', gap: 8, padding: '6px 0', borderTop: '1px solid #f1f5f9', alignItems: 'flex-start' }}>
-              {l.achados.length ? <CheckCircle2 size={15} color="#16a34a" style={{ flexShrink: 0, marginTop: 1 }} /> : <XCircle size={15} color={l.obrig ? '#dc2626' : '#cbd5e1'} style={{ flexShrink: 0, marginTop: 1 }} />}
+              {l.ok ? <CheckCircle2 size={15} color="#16a34a" style={{ flexShrink: 0, marginTop: 1 }} /> : <XCircle size={15} color={l.obrig ? '#dc2626' : '#cbd5e1'} style={{ flexShrink: 0, marginTop: 1 }} />}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 700, color: '#111' }}>{l.rotulo}{!l.obrig && <span style={{ fontWeight: 400, color: '#94a3b8' }}> · se houver</span>}</div>
                 {l.desc && <div style={{ fontSize: 11, color: '#64748b' }}>{l.desc}</div>}
+                {l.motivo && <div style={{ fontSize: 11, color: '#b91c1c', marginTop: 2 }}>{l.motivo}</div>}
                 {l.achados.map((d) => (
-                  <label key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#334155', marginTop: 2 }}>
-                    <input type="checkbox" checked={!!sel[d.id]} onChange={(e) => setSel({ ...sel, [d.id]: e.target.checked })} />
-                    <button type="button" onClick={() => (g === 'imovel' ? onAbrirDoc : onAbrirDocPessoal)?.(d)}
-                      style={{ background: 'none', border: 'none', padding: 0, color: '#1e3a8a', cursor: 'pointer', fontSize: 12, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{d.nome}</button>
-                  </label>
+                  <div key={d.id} style={{ marginTop: 2, minWidth: 0 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#334155', minWidth: 0 }}>
+                      <input type="checkbox" checked={!!sel[d.id]} onChange={(e) => setSel({ ...sel, [d.id]: e.target.checked })} style={{ flexShrink: 0 }} />
+                      <button type="button" onClick={() => (g === 'imovel' ? onAbrirDoc : onAbrirDocPessoal)?.(d)}
+                        style={{ background: 'none', border: 'none', padding: 0, color: '#1e3a8a', cursor: 'pointer', fontSize: 12, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }}>{d.nome}</button>
+                    </label>
+                    {!sel[d.id] && conf.notas[d.id] && <div style={{ fontSize: 10.5, color: '#94a3b8', marginLeft: 22 }}>Não vai ao cartório: {conf.notas[d.id]}</div>}
+                  </div>
                 ))}
-                {!l.achados.length && <div style={{ fontSize: 11, color: l.obrig ? '#b91c1c' : '#94a3b8' }}>{g === 'imovel' ? 'Anexe na aba Documentos.' : 'Anexe em "Documentos pessoais" do cliente.'}</div>}
+                {!l.achados.length && <div style={{ fontSize: 11, color: l.obrig ? '#b91c1c' : '#94a3b8' }}>{g === 'imovel' ? 'Anexe na aba Documentos.' : 'Anexe em "Documentos pessoais" do cliente, ou peça pelo link acima.'}</div>}
               </div>
             </div>
           ))}
@@ -251,7 +265,7 @@ function ProtocolarOnr({ arr, linhas, sel, onProtocolado }) {
               </label>
             ))}
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button onClick={protocolar} disabled={enviando} style={{ padding: '7px 12px', border: 'none', borderRadius: 8, background: '#0D63DB', color: 'white', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
               {enviando ? 'Enviando…' : `Enviar ${escolhidos.length} documento(s) (gasta créditos)`}
             </button>

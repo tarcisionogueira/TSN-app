@@ -363,13 +363,13 @@ function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permit
 
   const inp = { width: '100%', padding: '9px 11px', border: '1px solid #e2e8f0', borderRadius: 9, fontSize: 13, boxSizing: 'border-box', outline: 'none', fontFamily: 'inherit' };
   const tab = (k, label, Icon) => (
-    <button onClick={() => setAba(k)} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 16px', border: 'none', borderRadius: 10, background: aba === k ? '#0D63DB' : '#f1f5f9', color: aba === k ? 'white' : '#64748b', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
+    <button onClick={() => setAba(k)} style={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: 6, padding: '9px 14px', border: 'none', borderRadius: 10, background: aba === k ? '#0D63DB' : '#f1f5f9', color: aba === k ? 'white' : '#64748b', fontWeight: 700, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
       <Icon size={15} /> {label}{k === 'documentos' && docs.length ? ` (${docs.length})` : ''}
     </button>
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingBottom: 72 /* folga para o "Voltar" flutuante não tapar o fim da lista */ }}>
       {/* Cabeçalho: voltar + título + números da operação */}
       <div>
         <button onClick={onBack} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: '7px 12px', fontSize: 13, fontWeight: 700, color: '#334155', cursor: 'pointer', marginBottom: 12 }}>
@@ -443,7 +443,9 @@ function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permit
       </div>
 
       <div style={{ background: 'white', borderRadius: 16, border: '1px solid #e2e8f0' }}>
-        <div style={{ display: 'flex', gap: 8, padding: '14px 20px 0' }}>
+        {/* 17/12 (dono, print do iPhone): as 3 abas não cabiam lado a lado e o #root corta o que vaza
+            (overflow-x: clip) — "Registro" aparecia como "Regist". Linha rolável, sem quebrar o rótulo. */}
+        <div style={{ display: 'flex', gap: 8, padding: '14px clamp(12px, 4vw, 20px) 2px', overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
           {tab('lancamentos', 'Lançamentos', DollarSign)}
           {tab('documentos', 'Documentos', FileText)}
           {/* REGISTRO DO IMÓVEL (07/10, pedido do dono: conduzir o registro na tela do arremate).
@@ -452,7 +454,7 @@ function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permit
           {tab('registro', 'Registro', Landmark)}
         </div>
 
-        <div style={{ padding: 20 }}>
+        <div style={{ padding: 'clamp(12px, 4vw, 20px)' }}>
           {aba === 'lancamentos' && (
             <>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>

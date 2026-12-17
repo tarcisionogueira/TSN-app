@@ -19,7 +19,7 @@ const MODALIDADES = {
 // O travamento de 11/12 foi o LOGIN da ONR (homologação) passando de 55 s. Mensagem que diz o que houve.
 const traduzErro = (m) => (/aborted due to timeout|timeout/i.test(String(m)) ? 'A ONR não respondeu a tempo (o login na homologação está lento). Tente de novo em instantes.' : m);
 const inp = { padding: '8px 10px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13, boxSizing: 'border-box', fontFamily: 'inherit' };
-const btn = (bg, cor = 'white') => ({ padding: '7px 12px', border: bg === 'white' ? '1px solid #cbd5e1' : 'none', borderRadius: 8, background: bg, color: cor, fontWeight: 700, fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 });
+const btn = (bg, cor = 'white') => ({ maxWidth: '100%', whiteSpace: 'normal', textAlign: 'left', padding: '7px 12px', border: bg === 'white' ? '1px solid #cbd5e1' : 'none', borderRadius: 8, background: bg, color: cor, fontWeight: 700, fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 });
 const dt = (v) => (v ? new Date(v.length === 10 ? `${v}T12:00:00` : v).toLocaleDateString('pt-BR') : '');
 const fmt = (v) => (v == null ? '' : 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
@@ -144,7 +144,7 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12, color: '#334155' }}>
           <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.nome}</span>
           <span style={{ color: '#64748b' }}>· emitida em</span>
-          <input type="date" value={dataEmissao} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDataEmissao(e.target.value)} style={{ ...inp, padding: '4px 8px', fontSize: 12 }} />
+          <input type="date" value={dataEmissao} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDataEmissao(e.target.value)} style={{ ...inp, padding: '4px 8px', fontSize: 12, width: 160, maxWidth: '100%', minWidth: 0 }} />
           {dataEmissao !== (a.data_documento || '') && (
             <button style={btn('#0D63DB')} disabled={ocupado === 'data'}
               onClick={async () => { const j = await post('data', { acao: 'data_documento', anexo_id: a.id, data: dataEmissao || null }); if (j) { await carregar(); onMudou?.(); } }}>
