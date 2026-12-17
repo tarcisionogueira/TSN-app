@@ -180,7 +180,8 @@ export async function abrirServico({ arrematadoId = null, casoId = null, imovelI
   }
   if (!ctx.perfil?.email) throw new Error('o cliente não tem e-mail no cadastro (a cobrança precisa dele)');
   const cob = await criarCobranca({
-    descricao: descricaoInicial(tipo, parametros, ctx.arr), valor: total, perfil: ctx.perfil, criadoPor,
+    // 17/12 (dono): a descrição discrimina o que é honorário e o que é taxa de cartório/ONR (repasse).
+    descricao: `${descricaoInicial(tipo, parametros, ctx.arr)} — honorário BidPro ${brl(Number(p.honorario) || 0)}${Number(p.custo_estimado) > 0 && TIPOS[tipo].matricula ? ` + taxa do cartório/ONR (repasse) ${brl(Number(p.custo_estimado))}` : ''}`, valor: total, perfil: ctx.perfil, criadoPor,
     parcelasMax: tipo === 'registro' ? 3 : 1,
   });
   const [s] = (await sb('POST', 'cartorio_servicos', { ...base, status: 'aguardando_pagamento', cobranca_id: cob.id }, 'return=representation')) || [];

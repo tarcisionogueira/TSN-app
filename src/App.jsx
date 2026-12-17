@@ -23,7 +23,6 @@ const ChatSuporte = lazy(() => import('./components/ChatSuporte'));
 const BoasVindasModal = lazy(() => import('./components/BoasVindasModal'));
 import SenhaPendenteModal from './components/SenhaPendenteModal';
 import { useVezDoModal } from './utils/filaModais';
-const SugestaoImovel = lazy(() => import('./components/SugestaoImovel'));
 import PwaInstall from './components/PwaInstall.jsx';
 // Páginas carregadas SOB DEMANDA (code-splitting): cada rota vira um chunk próprio,
 // então o navegador baixa só a tela que o usuário abre — abertura mais rápida e menos
@@ -376,7 +375,8 @@ function MainLayout() {
           pessoa já assistiu — ver o componente. */}
       {user && <Suspense fallback={null}><BoasVindasModal /></Suspense>}
       {/* 15/12 (dono): no Atendimento (tela e app instalado) o card de oportunidades não aparece — cobria a conversa. */}
-      {isLoggedIn && !loc.pathname.startsWith('/atendimento') && !window.location.pathname.startsWith('/atendimento') && <Suspense fallback={null}><SugestaoImovel /></Suspense>}
+      {/* 17/12 (dono): popup "Sugestão para você" DESLIGADO — 5 meses, 86% fechado no ×, 9% clique, 0 relatório gerado.
+          Componente mantido em src/components/SugestaoImovel.jsx; para religar, reimporte (lazy) e renderize aqui. */}
       <Suspense fallback={null}><ChatSuporte /></Suspense>
       <main style={{ flex: 1 }}>
         <Suspense fallback={<PageLoading />}>
