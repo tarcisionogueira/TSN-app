@@ -22,6 +22,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { isCronAuthorized } from './_auth.js';
 import { iaTexto } from './_claude.js';
+import { lerProximosAutos } from './_autos-processo.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -166,6 +167,11 @@ async function handler(req) {
         if (!seco) await adiarNaFila(caso.id).catch((e2) => console.error(`[caso-aprendizado] adiar ${caso.id}:`, e2?.message));
       }
     }
+    // 17/12: a cópia integral do processo (pedida ao jurídico quando a carta chega) é lida à parte, 1 por rodada.
+    try {
+      const aut = await lerProximosAutos({ seco, licoesExistentes: existentes });
+      if (aut) res.autos = aut;
+    } catch (e) { res.falhas++; res.autos = { erro: e?.message }; console.error('[caso-aprendizado] autos:', e?.message); }
   } catch (e) {
     console.error('[caso-aprendizado] falhou:', e?.message);
     return new Response(JSON.stringify({ ok: false, erro: e?.message, ...res }), { status: 500, headers: { 'Content-Type': 'application/json' } });

@@ -25,6 +25,7 @@ const hdr = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Cont
 const sb  = (path, opts = {}) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, { ...opts, headers: { ...hdr, ...(opts.headers || {}) } });
 const MAX_POR_RODADA = 8;
 const MAX_BYTES = 12 * 1024 * 1024; // acima disso, só pelo nome (PDF de edital com centenas de páginas)
+const RE_AUTOS = /(autos|[ií]ntegra|integral|processo[ _-]?completo|c[oó]pia[ _-]?do[ _-]?processo)/i;
 const RE_IMAGEM_DE_ASSINATURA = /^image\d*\.(png|jpe?g|gif)$/i;
 const GRUPOS = ['pessoal', 'arrematacao', 'outro'];
 
@@ -35,8 +36,8 @@ async function ler(path) {
 }
 
 const SISTEMA = `Você organiza a pasta de um cliente que arrematou um imóvel em leilão. Recebe UM documento (anexo de e-mail) e o contexto do caso. Classifique e responda SOMENTE com JSON válido:
-{"grupo":"pessoal|arrematacao|outro","tipo":"rg|cnh|cpf|comprovante_residencia|certidao_casamento|certidao_nascimento|procuracao|edital|matricula|auto_arrematacao|carta_arrematacao|guia_deposito|itbi|iptu|decisao_judicial|exigencia_cartorio|notificacao|comprovante_pagamento|parecer_juridico|laudo|contrato|outro","titulo":"nome curto e claro do documento","resumo":"1-2 frases com o que o documento diz de relevante","data_documento":"AAAA-MM-DD ou null","pessoa":"nome da pessoa a quem o documento pessoal pertence, ou null"}
-Regras: "pessoal" = documento de identificação ou da vida civil/endereço/renda de uma pessoa (RG, CNH, CPF, certidões, comprovante de residência). "arrematacao" = tudo do imóvel, do leilão, do processo, do cartório, de impostos e pagamentos da operação (procuração para a operação também é arrematação). "outro" = assinatura de e-mail, logo, imagem sem conteúdo. Nunca invente dados; o que não estiver no documento fica null.`;
+{"grupo":"pessoal|arrematacao|outro","tipo":"rg|cnh|cpf|comprovante_residencia|certidao_casamento|certidao_nascimento|procuracao|edital|matricula|auto_arrematacao|carta_arrematacao|guia_deposito|itbi|iptu|decisao_judicial|exigencia_cartorio|notificacao|comprovante_pagamento|parecer_juridico|autos_processo|laudo|contrato|outro","titulo":"nome curto e claro do documento","resumo":"1-2 frases com o que o documento diz de relevante","data_documento":"AAAA-MM-DD ou null","pessoa":"nome da pessoa a quem o documento pessoal pertence, ou null"}
+Regras: "pessoal" = documento de identificação ou da vida civil/endereço/renda de uma pessoa (RG, CNH, CPF, certidões, comprovante de residência). "arrematacao" = tudo do imóvel, do leilão, do processo, do cartório, de impostos e pagamentos da operação (procuração para a operação também é arrematação). "outro" = assinatura de e-mail, logo, imagem sem conteúdo. "autos_processo" = cópia integral do processo (muitas peças juntadas: petições, decisões, certidões, em sequência). Nunca invente dados; o que não estiver no documento fica null.`;
 
 function lerJSON(txt) {
   const ini = txt.indexOf('{'), fim = txt.lastIndexOf('}');
@@ -107,7 +108,10 @@ async function handler(req) {
       if (!cl) { res.falhas++; res.itens.push({ nome: a.nome, erro: 'IA indisponível ou fora do formato' }); continue; }
       const linha = {
         caso_id: m.caso_id, email_id: m.id, anexo_idx: idx, nome: a.nome, storage_path: a.arquivo,
-        grupo: GRUPOS.includes(cl.grupo) ? cl.grupo : 'outro', tipo: cl.tipo || null,
+        grupo: GRUPOS.includes(cl.grupo) ? cl.grupo : 'outro',
+        // Íntegra do processo grande demais para a classificação lê só o nome: o nome decide (é ela que o
+        // _autos-processo.js lê depois, inteira).
+        tipo: (!lido && RE_AUTOS.test(a.nome || '')) ? 'autos_processo' : (cl.tipo || null),
         titulo: cl.titulo || a.nome, resumo: cl.resumo || null,
         data_documento: /^\d{4}-\d{2}-\d{2}$/.test(cl.data_documento || '') ? cl.data_documento : null,
         pessoa: cl.pessoa || null, lido, provedor: 'claude-haiku-4-5',

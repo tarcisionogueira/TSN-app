@@ -137,6 +137,19 @@ export function textoPedido({ advogado, cliente, endereco, processo, atualizacao
   return linhas.join('\n');
 }
 
+// 17/12 (dono): concluída a arrematação (a carta chegou na pasta), pedir UMA vez a cópia integral do processo.
+// Ela é lida pelo _autos-processo.js (via caso-aprendizado-cron) e vira lição para os próximos relatórios.
+export function textoPedidoAutos({ advogado, cliente, endereco, processo }) {
+  const imovel = semTracos(endereco) || 'imóvel arrematado';
+  return [
+    `${advogado ? `Dr(a). ${advogado}` : 'Prezados'}, tudo bem?`, '',
+    `Recebemos a carta de arrematação da pasta do(a) cliente ${cliente || '(sem nome)'}, ${imovel}${processo ? `, processo nº ${processo}` : ''}. Obrigado pelo trabalho até aqui.`, '',
+    'Por gentileza, poderiam baixar no sistema do tribunal a cópia integral dos autos (o PDF completo do processo) e nos enviar em resposta a este e-mail? Se o arquivo for grande demais para anexo, um link de download também serve.', '',
+    'Usamos a íntegra para registrar o histórico completo da arrematação e aprimorar as análises dos próximos imóveis.', '',
+    'Obrigado!',
+  ].join('\n');
+}
+
 async function handler(req) {
   if (!isCronAuthorized(req)) return new Response(JSON.stringify({ error: 'não autorizado' }), { status: 401 });
   const seco = new URL(req.url, BASE).searchParams.get('seco') === '1';
@@ -237,6 +250,13 @@ async function handler(req) {
       const [analise] = await ler(`caso_acompanhamento_analise?caso_id=eq.${c.id}&select=referencia_curta&order=criado_em.desc&limit=1`);
       // Conversa do imóvel: assunto da conversa que o escritório já tem → "Re: …" para os dois e-mails.
       const assuntoConversa = c.acompanhamento_assunto ? `Re: ${c.acompanhamento_assunto.replace(/^(re|res|fwd?):\s*/i, '')}` : null;
+      // Íntegra dos autos: só depois que a carta chegou, e só se ainda não veio (pedido único por caso: a trava é `autos|caso`).
+      let pedirAutos = false;
+      if (c.acompanhamento_atualizacao_ativa !== false) {
+        const docsCaso = await ler(`caso_documentos?caso_id=eq.${c.id}&tipo=in.(carta_arrematacao,autos_processo)&select=tipo,titulo`);
+        pedirAutos = docsCaso.some((d) => d.tipo === 'carta_arrematacao' && !/devolu|nota devolutiva/i.test(d.titulo || ''))
+          && !docsCaso.some((d) => d.tipo === 'autos_processo');
+      }
       const envios = [
         ...((atualizaHoje || (seco && c.acompanhamento_atualizacao_ativa !== false)) ? [{ tipo: 'atualizacao', chave: `atualizacao|${c.id}|${semana}`,
           assunto: assuntoConversa || `Acompanhamento — ${cli?.nome || 'cliente'} · ${endereco || 'imóvel arrematado'}`,
@@ -244,6 +264,9 @@ async function handler(req) {
         ...(parcela ? [{ tipo: 'parcela', chave: `parcela|${c.id}|${parcela.idx}|${parcela.venc}|${parcela.marco}`,
           assunto: assuntoConversa || `Guia da ${parcela.rotulo} (vence ${dataBR(parcela.venc)}) — ${cli?.nome || 'cliente'} · ${endereco || 'imóvel arrematado'}`,
           texto: textoPedido({ advogado: adv?.nome, cliente: cli?.nome, endereco, processo, atualizacao: false, parcela, insistencia: parcela.marco !== 5 }) }] : []),
+        ...(pedirAutos ? [{ tipo: 'autos', chave: `autos|${c.id}`,
+          assunto: assuntoConversa || `Cópia integral do processo — ${cli?.nome || 'cliente'} · ${endereco || 'imóvel arrematado'}`,
+          texto: textoPedidoAutos({ advogado: adv?.nome, cliente: cli?.nome, endereco, processo }) }] : []),
       ];
       const destinosBase = () => (c.advogado_id ? destinatarios(c.advogado_id)
         : { to: c.acompanhamento_para.map((e) => e.toLowerCase()), cc: (c.acompanhamento_cc || []).map((e) => e.toLowerCase()).filter((e) => !c.acompanhamento_para.includes(e)) });
@@ -299,7 +322,7 @@ async function handler(req) {
           }) });
           if (!ins.ok) console.error(`[acompanhamento] enviado mas NÃO registrado em email_caixa (caso ${c.id}): HTTP ${ins.status} — a resposta do advogado não vai se ligar ao caso`);
           res.enviados++;
-          if (ev.tipo === 'atualizacao') res.atualizacoes++; else res.parcelas++;
+          if (ev.tipo === 'atualizacao') res.atualizacoes++; else if (ev.tipo === 'autos') res.autos = (res.autos || 0) + 1; else res.parcelas++;
         } catch (e) {
           res.falhas++;
           console.error(`[acompanhamento] envio falhou caso ${c.id} (${ev.tipo}):`, e?.message);
