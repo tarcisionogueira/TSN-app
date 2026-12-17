@@ -65,3 +65,19 @@ console.log('ok — gestão grátis: acento reconstruído, Fidalgo 2/2 lotes do 
   assert.equal(parseCardPadrao(veic, { dominio: 'www.fidalgoleiloes.com.br', idLeilao: '3781', leiloeiro: 'Fidalgo Leilões', htmlEvento: '' }), null, 'veículo continua fora');
 }
 console.log('✓ gestao-fidalgo: imóvel da PGFN sem dois-pontos após a categoria');
+
+// 17/12: nome de município e m² perdidos no latin1 (70 de 307 lotes do Gestão/Fidalgo ficaram com U+FFFD).
+{
+  const { repararLatin1Perdido: rep } = await import('../lib/reparar-latin1.mjs');
+  const casos = [
+    ['RUA DO ARAME, S/N - CH\uFFFD DA JAQUEIRA - MACEI\uFFFD/AL', 'RUA DO ARAME, S/N - CHÃ DA JAQUEIRA - MACEIÓ/AL'],
+    ['COMERCIARIO - CRICI\uFFFDMA/SC', 'COMERCIARIO - CRICIÚMA/SC'],
+    ['Casa com 128m\uFFFD de \uFFFDrea', 'Casa com 128m² de área'],
+    ['19\uFFFD pavimento, 2\uFFFD Vara', '19º pavimento, 2ª Vara'],
+  ];
+  for (const [ent, esp] of casos) {
+    const sai = rep(ent);
+    if (sai !== esp) { console.error(`FALHOU reparo latin1: ${JSON.stringify(ent)} → ${JSON.stringify(sai)} (esperado ${JSON.stringify(esp)})`); process.exit(1); }
+  }
+  console.log('ok reparo latin1: municípios e m²');
+}

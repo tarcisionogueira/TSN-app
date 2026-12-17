@@ -9,6 +9,8 @@
  * Contrato: texto sem U+FFFD sai IDÊNTICO; palavra que o léxico/as regras não resolvem fica como veio (com o
  * U+FFFD) — nunca chuta uma letra. Caixa preservada (MAIÚSCULA, Título, minúscula).
  */
+import { PALAVRAS_MUNICIPIOS } from './municipios-acentuados.mjs';
+
 const FFFD = '�';
 // Ordem = frequência no acervo (a 1ª palavra de um esqueleto é a que vence).
 const PALAVRAS = `área econômica imóvel nº leilão único matrícula são imóveis não até ofício prédio leilões cartório construída
@@ -40,6 +42,13 @@ disponível camboriú butantã pavimento números césar código veículo veícu
 const esqueleto = (w) => w.replace(/[áàâãéêíóôõúüçºª]/g, FFFD);
 const LEXICO = new Map();
 for (const w of PALAVRAS) { const k = esqueleto(w); if (!LEXICO.has(k)) LEXICO.set(k, w); }
+// 17/12: nomes de município (Maceió, Timbaúba, Criciúma…) — só esqueleto ÚNICO na lista e que o léxico acima não
+// resolve; esqueleto que serve a dois municípios (maraú × maraã) fica com o U+FFFD: nunca chuta letra.
+{
+  const porEsq = new Map();
+  for (const w of PALAVRAS_MUNICIPIOS) { const k = esqueleto(w); porEsq.set(k, porEsq.has(k) && porEsq.get(k) !== w ? null : w); }
+  for (const [k, w] of porEsq) if (w && !LEXICO.has(k)) LEXICO.set(k, w);
+}
 
 // Sufixos sem ambiguidade em português (aplicados só quando o léxico não resolveu).
 const SUFIXOS = [
@@ -61,6 +70,8 @@ export function repararLatin1Perdido(texto) {
   return s
     // "1� Praça", "2� Vara" → ª; "19� pavimento", "11� Cartório" → º.
     .replace(new RegExp(`(\\d)${FFFD}(?=\\s*(?:pra[çc${FFFD}]a|vara|regi|zona|se[çc${FFFD}][ãa${FFFD}]o|turma|c[âa${FFFD}]mara))`, 'gi'), '$1ª')
+    // "128m� de área" → m² (o ² do latin1 também vira U+FFFD; 17/12). Antes da regra do º, que comeria o "8�".
+    .replace(new RegExp(`(\\d\\s*)m${FFFD}(?![\\p{L}])`, 'gu'), '$1m²')
     .replace(new RegExp(`(\\d)${FFFD}`, 'g'), '$1º')
     .replace(new RegExp(`[\\p{L}${FFFD}]*${FFFD}[\\p{L}${FFFD}]*`, 'gu'), (tok) => {
       const low = tok.toLowerCase();
