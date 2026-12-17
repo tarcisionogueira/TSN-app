@@ -205,7 +205,7 @@ async function licoesSdr() {
     const rows = await sb('GET', 'aprendizado_sugestoes?escopo=eq.whatsapp_sdr&aplicado=eq.true&select=detalhe&order=criado_em.desc&limit=3') || [];
     const itens = rows.flatMap((r) => (Array.isArray(r?.detalhe?.sugestoes) ? r.detalhe.sugestoes : []))
       .map((it) => [it.titulo, it.acao].filter(Boolean).join(': ').replace(/[\r\n]+/g, ' ').slice(0, 240))
-      .filter(Boolean).slice(0, 12);
+      .filter(Boolean).slice(0, 20); // 17/12: 12 cortava as rodadas aprovadas mais antigas
     _licoes = { em: Date.now(), texto: itens.length ? ` Lições aprovadas pela equipe a partir de conversas anteriores (siga-as): ${itens.map((t) => `• ${t}`).join(' ')}` : '' };
   } catch (e) {
     console.warn('[wa-resp] lições do SDR ilegíveis (segue sem):', e?.message || e);
