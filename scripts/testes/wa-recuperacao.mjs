@@ -45,6 +45,16 @@ assert.match(textoReplayParaIa(replayVigente(ses, t('2026-12-16T13:00Z'))), /Só
 assert.equal(replayVigente(ses, t('2026-12-17T01:00Z')).quando, 'amanhã (17/12), às 20h', 'depois da 1ª, ainda dia 16 em Brasília');
 assert.equal(replayVigente(ses, t('2026-12-17T13:00Z')).quando, 'hoje (17/12), às 20h');
 assert.equal(replayVigente(ses, t('2026-12-18T00:30Z')), null, 'as duas acabaram');
+// 16/12 (Marcos): sessão no ar + quem assistiu e depois pediu para rever.
+{
+  const noAr = replayVigente(ses, t('2026-12-16T23:00:30Z'));
+  assert.equal(noAr.agoraNaSessao, true); assert.equal(replayVigente(ses, t('2026-12-16T13:00Z')).agoraNaSessao, false);
+  const marcos = { palestra_assistiu_em: '2026-12-15T23:00:00Z', replay_interesse_em: '2026-12-16T12:05:31Z' };
+  const txt = textoReplayParaIa(noAr, marcos);
+  assert.ok(!/JÁ PARTICIPOU/.test(txt), 'pediu para rever depois de assistir: não cai na regra de quem já participou');
+  assert.match(txt, /ACONTECENDO AGORA/); assert.match(txt, /não fale em "ontem"/);
+  assert.match(textoReplayParaIa(noAr, { palestra_assistiu_em: '2026-12-16T23:10:00Z', replay_interesse_em: '2026-12-16T12:00:00Z' }), /JÁ PARTICIPOU/, 'assistiu depois do pedido = já participou');
+}
 console.log('wa-recuperacao: ok');
 
 { const enc = { quando: 'neste sábado (19/12), às 10h', ate: '2026-12-19T14:00:00Z' };

@@ -24,7 +24,9 @@ export function replayVigente(cfg, agoraMs = Date.now()) {
     const prox = cfg.sessoes.map(Date.parse).filter((t) => Number.isFinite(t) && agoraMs < t + 60 * MIN).sort((a, b) => a - b);
     if (!prox.length) return null;
     // 16/12, dono: "é o mesmo conteúdo gravado: diga que será hoje; só para quem não puder, que amanhã tem de novo".
-    return { ...cfg, quando: diaHora(prox[0], agoraMs), reserva: prox[1] ? diaHora(prox[1], agoraMs) : null };
+    // `agoraNaSessao`: a sessão já começou e ainda não acabou (16/12, Marcos: respondeu "Ok" ao lembrete das 19h50 e a
+    // IA, sem saber que a transmissão estava no ar, perguntou se ele "aproveitou a transmissão de ontem").
+    return { ...cfg, quando: diaHora(prox[0], agoraMs), reserva: prox[1] ? diaHora(prox[1], agoraMs) : null, agoraNaSessao: prox[0] <= agoraMs };
   }
   return cfg;
 }
@@ -80,10 +82,17 @@ export const REGRA_FORMATO = ' FORMATO: chame de "palestra" ou "transmissão". N
 export function textoReplayParaIa(cfg, conv = {}) {
   if (!cfg) return '';
   // 16/12, dono: "é a mesma live gravada, quem participou não deve ser convidado novamente".
-  if (conv?.palestra_assistiu_em) return '\n\n## NOVA TRANSMISSÃO DA PALESTRA: esta pessoa JÁ PARTICIPOU da palestra, e a nova transmissão é o mesmo conteúdo. NÃO a convide, NÃO ofereça link e NÃO inclua [[REPLAY]]. Responda às dúvidas dela e leve à condição especial vigente. Só se ela mesma pedir para rever, diga que o link chega por aqui e inclua [[REPLAY]].';
+  // Quem assistiu e DEPOIS pediu para rever (16/12, Marcos: "Já entrei" em 15/12, "Tem replay da aula?" em 16/12) é tratado
+  // como quem pediu o link: a regra "já participou, não convide" não pode passar por cima do pedido dela.
+  const pediuRever = !!conv?.replay_interesse_em
+    && (!conv.palestra_assistiu_em || Date.parse(conv.replay_interesse_em) > Date.parse(conv.palestra_assistiu_em));
+  const noAr = cfg.agoraNaSessao
+    ? `A TRANSMISSÃO ESTÁ ACONTECENDO AGORA (começou ${cfg.quando}) e quem pediu já recebeu o link individual por aqui. Se a pessoa responder ao lembrete ("ok", "entrei", "obrigado"), responda curto: bom proveito, e que você fica por aqui para as dúvidas. NÃO pergunte se ela assistiu a palestra anterior, não fale em "ontem" e não mude de assunto. `
+    : '';
+  if (conv?.palestra_assistiu_em && !pediuRever) return '\n\n## NOVA TRANSMISSÃO DA PALESTRA: esta pessoa JÁ PARTICIPOU da palestra, e a nova transmissão é o mesmo conteúdo. NÃO a convide, NÃO ofereça link e NÃO inclua [[REPLAY]]. Responda às dúvidas dela e leve à condição especial vigente. Só se ela mesma pedir para rever, diga que o link chega por aqui e inclua [[REPLAY]].';
   const dia = (cfg.quando ? `Será ${cfg.quando}.` : 'O dia e a hora ainda serão confirmados: diga "ainda esta semana" e NÃO invente data nem horário.')
     + (cfg.reserva ? ` Fale SÓ dessa data. Não anuncie duas sessões: é o mesmo conteúdo. Só se a pessoa disser que não pode nesse horário, conte que haverá de novo ${cfg.reserva}.` : '');
-  return `\n\n## NOVA TRANSMISSÃO DA PALESTRA (vale acima do que os outros blocos dizem sobre a palestra já ter passado): quem não assistiu terá outra chance esta semana, gratuita e online. ${dia} `
+  return `\n\n## NOVA TRANSMISSÃO DA PALESTRA (vale acima do que os outros blocos dizem sobre a palestra já ter passado): ${noAr}quem não assistiu terá outra chance esta semana, gratuita e online. ${dia} `
     + 'Começa do início para cada pessoa que entra e dura cerca de 1 hora. O link chega INDIVIDUALMENTE por este WhatsApp, na hora; não fale em grupo. '
     + (conv?.replay_interesse_em
       ? 'Esta pessoa JÁ pediu o link: não pergunte de novo; se ela perguntar, confirme que o link chega por aqui.'
