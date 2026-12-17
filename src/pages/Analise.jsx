@@ -25,6 +25,7 @@ import { lerComRenovacao } from '../lib/sessao-expirada';
 import { lerCotas, bloqueado } from '../utils/cotaAnalise';
 import { assinarAnexos, chaveDocCanonica, ANEXO_COM_ARQUIVO } from '../utils/docUrl';
 import TabelaAmortizacao from '../components/TabelaAmortizacao';
+import ParecerJuridicoCard from '../components/ParecerJuridicoCard';
 import MatriculaLeitura from '../components/MatriculaLeitura';
 import { gerarPDF } from '../components/RelatorioPDF';
 import { gerarLaudoPDF } from '../components/LaudoPDF';
@@ -3154,6 +3155,8 @@ export default function Analise() {
                   </div>
                 );})}
               </div>
+              {/* 3º relatório (17/12): o parecer do jurídico, quando o lote foi enviado ao escritório. Só equipe. */}
+              {isStaffAnalise && <ParecerJuridicoCard imovelId={imovelInicial?.id} />}
               {docMsg && <div style={{ marginTop:14, padding:'10px 14px', background:'#fef3c7', border:'1px solid #fde68a', borderRadius:10, fontSize:12, color:'#92400e' }}>{docMsg}</div>}
             </div>
           </>
