@@ -41,7 +41,7 @@ export default function ImovelGate() {
       // 05/10 (dono): "apresentar mais informações" — galeria, ocupação, condomínio, pagamento e
       // data da 2ª praça entram; continuam FORA sem login: link do leiloeiro, anexos/documentos,
       // endereço exato/mapa e análise. Após login, a página completa (ImovelDetalhe) abre tudo.
-      .select('id,titulo,cidade,estado,bairro,tipo,area_m2,valor_minimo,valor_minimo_2,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,modalidade,descricao,link_foto,fotos,fonte,fonte_id,ocupacao,forma_pagamento,nomecondominio')
+      .select('id,titulo,cidade,estado,bairro,tipo,area_m2,valor_minimo,valor_minimo_2,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,modalidade,descricao,link_foto,fotos,fonte,fonte_id,ocupacao,forma_pagamento,nomecondominio,devedor_pode_quitar_ate')
       .eq('id', id).maybeSingle()
       // `{ data }` SEM `error` funde "não achei o imóvel" com "não consegui ler" — o
       // postgrest-js não lança em não-2xx. Numa rota PÚBLICA (as 33 mil páginas indexadas)
@@ -83,7 +83,8 @@ export default function ImovelGate() {
     ['Bairro', im.bairro || null],
     ['Avaliação', Number(im.valor_avaliacao) > 0 ? fmtBRL(im.valor_avaliacao) : null],
     ['2ª praça', Number(im.valor_minimo_2) > 0 ? fmtBRL(im.valor_minimo_2) : null],
-    ['Data do leilão', dataBR(im.data_leilao)],
+    // 17/12: venda direta não tem leilão — a data é o prazo para a proposta.
+    [String(im.modalidade || '').toLowerCase() === 'venda_direta' ? 'Prazo da proposta' : 'Data do leilão', String(im.data_leilao || '') < '2031' ? dataBR(im.data_leilao) : null],
     ['Data da 2ª praça', im.data_leilao_2 ? dataBR(im.data_leilao_2) : null],
     ['Ocupação', im.ocupacao ? String(im.ocupacao).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : null],
     ['Condomínio', im.nomecondominio || null],
@@ -157,6 +158,12 @@ export default function ImovelGate() {
                   <strong style={{ color: '#0f172a', textAlign: 'right' }}>{val}</strong>
                 </div>
               ))}
+            </div>
+          )}
+          {/* 17/12 (dono): Comprei/PGFN — até esta data o devedor pode quitar e o imóvel sai da venda. */}
+          {im.devedor_pode_quitar_ate && im.devedor_pode_quitar_ate >= new Date().toISOString().slice(0, 10) && (
+            <div style={{ fontSize: 12.5, color: '#92400e', lineHeight: 1.5, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 12px' }}>
+              ⚠️ Até {dataBR(im.devedor_pode_quitar_ate)} o devedor ainda pode quitar a dívida, e aí o imóvel sai da venda. Uma proposta feita antes disso pode não seguir adiante.
             </div>
           )}
 
