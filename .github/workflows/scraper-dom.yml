@@ -59,6 +59,9 @@ on:
       - 'scripts/lib/leilovia-parse.mjs'
       - 'scripts/lib/motor/fontes/leilovia.mjs'
       - 'scripts/scraper-leilovia.mjs'
+      - 'scripts/lib/mercadobomvalor-parse.mjs'
+      - 'scripts/lib/motor/fontes/mercadobomvalor.mjs'
+      - 'scripts/scraper-mercadobomvalor.mjs'
       - 'scripts/lib/hastavip-parse.mjs'
       - 'scripts/lib/motor/fetch-hastavip.mjs'
       - 'scripts/lib/motor/fontes/hastavip.mjs'
@@ -172,7 +175,7 @@ on:
         required: false
         default: ''
       fontes:
-        description: 'csv: softgt,nortedeminas,leilaoeletronico,suportev2,suportenext,leilovia,hastavip,lancecerto,labasoft,baston,cassiano,arnaldo,novaserrana(recon),alfa,hasta,nordeste,nordeste_veiculos,jeleiloes,kleiloes,leilaoindex,rocha,albertomacedo,francoleiloes,simon,globo,leje,freitas,leiloar,lgcorretor,nakakogue,astavero,suporteoferta,comprei,leilo,lucian,alliance,mvleiloes,dian,parquedosleiloes,campolina,botelho,triacca,jorgebrasil,flaviogarcia,leiloesbrasilto,wrleiloes,turani,benedetto,cristianoescola,d1lance'
+        description: 'csv: softgt,nortedeminas,leilaoeletronico,suportev2,suportenext,leilovia,hastavip,lancecerto,labasoft,baston,cassiano,arnaldo,novaserrana(recon),alfa,hasta,nordeste,nordeste_veiculos,jeleiloes,kleiloes,leilaoindex,rocha,albertomacedo,francoleiloes,simon,globo,leje,freitas,leiloar,lgcorretor,nakakogue,astavero,suporteoferta,comprei,leilo,lucian,alliance,mvleiloes,dian,parquedosleiloes,campolina,botelho,triacca,jorgebrasil,flaviogarcia,leiloesbrasilto,wrleiloes,turani,benedetto,cristianoescola,d1lance,mercadobomvalor'
         required: false
         default: 'alfa,nordeste'
       gravar:
@@ -670,6 +673,17 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           LEILOVIA_DRYRUN: ${{ env.DRYRUN_PADRAO }}
         run: node scripts/scraper-leilovia.mjs
+
+      # 17/12 (dono: "escreva o leitor do mercado.bomvalor"): vitrine Bom Valor/Vlance — bancos (Reverts), Resale, varas
+      # (Bomvalor Judicial) e os sites exclusivos de leiloeiro (América, Muniz, Mult, Tolentino…). Fica de fora o espelho
+      # do Comprei (fonte COMPREI) e o que GLOBOLEILOES/EMILIOMATOS já trazem pelo mesmo ID MBV. Grátis, sem Bright Data.
+      - name: Mercado Bom Valor (redes Bom Valor/Vlance)
+        if: ${{ !cancelled() && (env.RODA_TUDO == 'true' || contains(github.event.inputs.fontes, 'mercadobomvalor')) }}
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          MERCADOBOMVALOR_DRYRUN: ${{ env.DRYRUN_PADRAO }}
+        run: node scripts/scraper-mercadobomvalor.mjs
 
       # 07/12: rede Hasta VIP (Erico Sobral, Tassiana Menezes). Site do leiloeiro lista os leilões; o lote abre no portal
       # leilaovip.com.br com o cookie do /canal (transporte em lib/motor/fetch-hastavip.mjs). Grátis, sem Bright Data.
