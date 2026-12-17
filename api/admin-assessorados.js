@@ -98,6 +98,24 @@ export default async function handler(req) {
       role === 'admin' ? sbJson(`assessorado_designacao?cliente_id=in.(${clienteIds.join(',')})&select=cliente_id,membro_id`) : Promise.resolve([]),
     ]);
 
+    // Assessoria AVULSA (17/12, dono): contratante SEM conta (casos.cliente_id NULL, nome em
+    // cliente_avulso_nome). Entra na lista do admin como um "cliente" próprio, identificado pelo caso,
+    // para a equipe operar daqui — sem designação (que exige conta) e sem nenhum envio ao cliente.
+    if (role === 'admin') {
+      const rAv = await sb('casos?cliente_id=is.null&cliente_avulso_nome=not.is.null&descartado_em=is.null&select=id,cliente_avulso_nome,imovel_id,imovel_endereco,status_etapa,arrematado_em,posse_em,registro_em,juridico_status,created_at&order=created_at.desc');
+      if (rAv.ok) {
+        for (const c of await rAv.json()) {
+          const pid = `avulso:${c.id}`;
+          perfis.push({ id: pid, nome: c.cliente_avulso_nome, telefone: null, role: 'avulso', caso_id: c.id });
+          casos.push({ ...c, cliente_id: pid });
+        }
+        perfis.sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+      } else {
+        console.error('[admin-assessorados] casos avulsos falhou', rAv.status);
+        avisoCfg = (avisoCfg ? `${avisoCfg} ` : '') + 'Não consegui ler as assessorias avulsas (sem conta): elas podem não aparecer na lista.';
+      }
+    }
+
     // Imóveis CONTRATADOS por cobrança avulsa paga (09/11, dono): a Onx pagou "Assessoria para 2 imóveis"
     // e aparecia como "Nenhuma arrematação registrada" — o contrato por link não abre caso (o imóvel ainda
     // não foi escolhido). Leitura que falha NÃO vira zero calado: vai para `aviso` e a tela mostra.
@@ -157,6 +175,8 @@ export default async function handler(req) {
         id: p.id, nome: p.nome, telefone: p.telefone,
         // Designar equipe só vale para o plano vigente (o POST recusa os demais): a tela esconde o ⚙.
         pode_designar: p.role === 'assessorado',
+        avulso: p.role === 'avulso' || undefined,
+        caso_id: p.caso_id || undefined,
         em_andamento: emAndamento, contratadas, concluidas,
         imoveis_contratados: contratadosPorCliente[p.id] || 0,
         casos: casosCliente.map((c) => ({

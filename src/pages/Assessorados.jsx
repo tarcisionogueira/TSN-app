@@ -138,6 +138,8 @@ export default function Assessorados() {
   }
 
   function abrirArrematados(c) {
+    // Assessoria AVULSA (sem conta): não há /arrematados de cliente — abre direto o caso.
+    if (c.caso_id && (c.avulso || !c.id)) { nav(`/caso/${c.caso_id}`); return; }
     nav(`/arrematados?cliente_id=${c.id}&nome=${encodeURIComponent(c.nome || '')}`);
   }
 
@@ -172,7 +174,7 @@ export default function Assessorados() {
       {/* Painel global + agenda (26/11, dono): valores de TODAS as operações realizadas e o
           calendário dos leilões em andamento (aprovados pelo cliente ou casos contratados). */}
       <PainelGlobal totais={dados.totais} />
-      <CalendarioLeiloes agenda={dados.agenda} onAbrirCliente={(ev) => abrirArrematados({ id: ev.cliente_id, nome: ev.cliente_nome })} />
+      <CalendarioLeiloes agenda={dados.agenda} onAbrirCliente={(ev) => abrirArrematados({ id: ev.cliente_id, nome: ev.cliente_nome, avulso: ev.avulso, caso_id: ev.caso_id })} />
 
       {dados.clientes.length > 0 && <ResumoFases clientes={dados.clientes} fase={fase} onFase={setFase} />}
 
@@ -209,6 +211,7 @@ export default function Assessorados() {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14.5, fontWeight: 600, color: '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {c.nome}
+                        {c.avulso && <span title="Contratação avulsa: sem conta no sistema e sem e-mail ao cliente" style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 700, color: '#92400e', background: '#fef3c7', borderRadius: 6, padding: '1px 6px' }}>AVULSA · sem conta</span>}
                       </div>
                       <div style={{ marginTop: 2 }}><BadgesFases c={c} /></div>
                     </div>
@@ -218,7 +221,7 @@ export default function Assessorados() {
                         background: alerta ? '#fff7ed' : sec.bg, color: alerta ? '#c2410c' : sec.cor,
                       }}>{n}</span>
                     )}
-                    {sec.k === 'contratadas' && (
+                    {sec.k === 'contratadas' && !c.avulso && (
                       <button onClick={(e) => { e.stopPropagation(); nav(`/assessorados/${c.id}/oportunidades?nome=${encodeURIComponent(c.nome || '')}`); }}
                         title="Oportunidades pelo perfil do investidor" style={{
                           border: '1px solid #e9d5ff', background: 'white', color: '#7c3aed',

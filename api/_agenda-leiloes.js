@@ -58,7 +58,7 @@ export async function montarAgenda(ler, { clienteIds = null, desdeDias = 31, ago
 
   const [aprovadas, casos] = await Promise.all([
     ler(`oportunidades_selecionadas?${filtroCli}status=eq.aprovada&select=id,cliente_id,imovel_id,decidida_em`),
-    ler(`casos?${filtroCli}arrematado_em=is.null&posse_em=is.null&status_etapa=neq.concluido&imovel_id=not.is.null&select=id,cliente_id,imovel_id,imovel_endereco,imovel_valor`),
+    ler(`casos?${filtroCli}arrematado_em=is.null&posse_em=is.null&status_etapa=neq.concluido&imovel_id=not.is.null&select=id,cliente_id,cliente_avulso_nome,imovel_id,imovel_endereco,imovel_valor`),
   ]);
 
   // Um imóvel por cliente: se o mesmo lote está como caso E como aprovada, vale o caso (é o
@@ -70,17 +70,19 @@ export async function montarAgenda(ler, { clienteIds = null, desdeDias = 31, ago
   }
   for (const c of casos) {
     if (!UUID.test(String(c.imovel_id))) continue;
-    const k = `${c.cliente_id}|${c.imovel_id}`;
+    // Caso AVULSO (17/12): sem conta → cliente_id NULL. A chave usa o caso para não fundir dois avulsos.
+    const k = c.cliente_id ? `${c.cliente_id}|${c.imovel_id}` : `avulso:${c.id}|${c.imovel_id}`;
     const ja = itens.get(k);
-    itens.set(k, { cliente_id: c.cliente_id, imovel_id: String(c.imovel_id), origem: ja ? 'aprovada' : 'caso', caso_id: c.id, endereco: c.imovel_endereco, valor_caso: c.imovel_valor });
+    itens.set(k, { cliente_id: c.cliente_id || null, avulso_nome: c.cliente_avulso_nome || null, imovel_id: String(c.imovel_id), origem: ja ? 'aprovada' : 'caso', caso_id: c.id, endereco: c.imovel_endereco, valor_caso: c.imovel_valor });
   }
   if (!itens.size) return [];
 
   const imovelIds = [...new Set([...itens.values()].map((i) => i.imovel_id))];
-  const cliIds = [...new Set([...itens.values()].map((i) => i.cliente_id))];
+  // NULL de caso avulso não entra no in.(): `in.(null,…)` é 400 no PostgREST e derrubava a agenda inteira.
+  const cliIds = [...new Set([...itens.values()].map((i) => i.cliente_id).filter(Boolean))];
   const [imoveis, perfis] = await Promise.all([
     ler(`imoveis_leilao?id=in.(${imovelIds.join(',')})&select=id,titulo,cidade,estado,endereco,data_leilao,data_leilao_2,valor_avaliacao,valor_minimo,valor_minimo_2,url_lote,resultado_leilao,ativo`),
-    ler(`perfis?id=in.(${cliIds.join(',')})&select=id,nome`),
+    cliIds.length ? ler(`perfis?id=in.(${cliIds.join(',')})&select=id,nome`) : [],
   ]);
   const imv = new Map(imoveis.map((i) => [String(i.id), i]));
   const nome = new Map(perfis.map((p) => [p.id, p.nome]));
@@ -101,9 +103,10 @@ export async function montarAgenda(ler, { clienteIds = null, desdeDias = 31, ago
     for (const p of pracas) {
       if (Date.parse(`${p.data.dia}T23:59:59-03:00`) < limite) continue;
       eventos.push({
-        chave: `${it.cliente_id}|${it.imovel_id}|${p.praca}|${p.data.dia}`,
+        chave: `${it.cliente_id || `avulso:${it.caso_id}`}|${it.imovel_id}|${p.praca}|${p.data.dia}`,
         cliente_id: it.cliente_id,
-        cliente_nome: nome.get(it.cliente_id) || 'Cliente',
+        avulso: !it.cliente_id,
+        cliente_nome: nome.get(it.cliente_id) || it.avulso_nome || 'Cliente',
         imovel_id: it.imovel_id,
         caso_id: it.caso_id,
         origem: it.origem,
@@ -201,7 +204,7 @@ async function totaisImoveis(ler, clienteIds) {
     escopoAdmin ? ler('perfis?role=eq.admin&select=id') : [],
   ]);
   const adminIds = admins.map((a) => a.id);
-  const donosPortfolio = [...new Set([...casos.map((c) => c.cliente_id), ...adminIds])];
+  const donosPortfolio = [...new Set([...casos.map((c) => c.cliente_id), ...adminIds])].filter(Boolean);
   const portfolio = donosPortfolio.length
     ? await ler(`arrematados?user_id=in.(${donosPortfolio.join(',')})&select=user_id,imovel_id,valor_arrematacao,revenda_valor,revenda_data,aval:imovel->>valor_avaliacao`)
     : [];

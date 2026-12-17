@@ -121,7 +121,7 @@ export default async function handler(req, res) {
   try {
     agenda = await montarAgenda(ler, { desdeDias: 0, agora });
     admins = await ler('perfis?role=eq.admin&select=id');
-    const cli = [...new Set(agenda.map((e) => e.cliente_id))];
+    const cli = [...new Set(agenda.map((e) => e.cliente_id).filter(Boolean))];
     designacoes = cli.length ? await ler(`assessorado_designacao?cliente_id=in.(${cli.join(',')})&select=cliente_id,membro_id`) : [];
   } catch (e) {
     // Leitura que falhou NÃO é "nenhum leilão": o cron acusa (502) em vez de sair verde.
@@ -136,8 +136,10 @@ export default async function handler(req, res) {
     if (!etapa) continue;
     out.a_enviar++;
     const chave = `${ev.imovel_id}|${ev.praca || 1}|${ev.dia}|${etapa}`;
-    const cliEmail = await emailDe(ev.cliente_id);
-    const equipe = (await Promise.all(designacoes.filter((d) => d.cliente_id === ev.cliente_id).map((d) => emailDe(d.membro_id)))).filter(Boolean);
+    // Caso AVULSO (sem conta): o cliente NÃO recebe nada (contratação avulsa, dono 17/12); só a equipe.
+    const cliEmail = ev.cliente_id ? await emailDe(ev.cliente_id) : null;
+    const travaId = ev.cliente_id || `avulso-${ev.caso_id}`;
+    const equipe = (await Promise.all(designacoes.filter((d) => ev.cliente_id && d.cliente_id === ev.cliente_id).map((d) => emailDe(d.membro_id)))).filter(Boolean);
     const internos = [...new Set([...equipe, ...adminEmails])].filter((e) => e !== cliEmail);
     const to = cliEmail ? [cliEmail] : internos.slice(0, 1);
     const bcc = cliEmail ? internos : internos.slice(1);
@@ -145,11 +147,11 @@ export default async function handler(req, res) {
     const email = montarEmail(ev, etapa, ev.cliente_nome);
 
     if (seco) { out.previa.push({ chave, etapa, cliente: ev.cliente_nome, to, bcc, subject: email.subject }); continue; }
-    if (!(await travar(ev.cliente_id, chave))) { out.ja_enviados++; continue; }
+    if (!(await travar(travaId, chave))) { out.ja_enviados++; continue; }
     const r = await enviarEmail({ to, bcc: bcc.length ? bcc : undefined, subject: email.subject, html: email.html, text: email.text,
-      meta: { tipo: 'lembrete_leilao', userId: ev.cliente_id }, idempotencyKey: `agenda-leilao-${ev.cliente_id}-${chave.replace(/\|/g, "-")}` });
+      meta: { tipo: 'lembrete_leilao', userId: ev.cliente_id || undefined }, idempotencyKey: `agenda-leilao-${travaId}-${chave.replace(/\|/g, "-")}` });
     if (r?.ok || r?.enfileirado) out.enviados++;
-    else { out.falhas.push({ chave, erro: r?.error || 'desconhecido' }); await liberar(ev.cliente_id, chave); }
+    else { out.falhas.push({ chave, erro: r?.error || 'desconhecido' }); await liberar(travaId, chave); }
   }
 
   const ok = out.falhas.length === 0;
