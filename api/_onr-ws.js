@@ -216,7 +216,10 @@ export async function chamarOnr(servico, metodo, campos = {}, opcoes = {}) {
   let res = null; let erro = null;
   try {
     const token = await pegarToken(cfg);
-    res = await postSoap(cfg, servico, metodo, { Hash: hashOnr(cfg.chave, token, cfg.hashCase), ...campos }, fetch, opcoes.timeoutMs || 30000, opcoes.wrapper || 'oRequest');
+    let corpo = { Hash: hashOnr(cfg.chave, token, cfg.hashCase), ...campos };
+    // `opcoes.ordem`: sequência do WSDL (o .asmx valida a ordem); campos fora dela vão no fim.
+    if (Array.isArray(opcoes.ordem)) corpo = Object.fromEntries([...opcoes.ordem.filter((k) => k in corpo), ...Object.keys(corpo).filter((k) => !opcoes.ordem.includes(k))].map((k) => [k, corpo[k]]));
+    res = await postSoap(cfg, servico, metodo, corpo, fetch, opcoes.timeoutMs || 30000, opcoes.wrapper || 'oRequest');
     const st = statusOnr(res);
     if (!st.ok) throw new ErroOnr(`ONR ${metodo} (${st.codigo}): ${st.descricao}`, { codigo: st.codigo, metodo });
     return res;
@@ -357,4 +360,77 @@ export async function enviarTituloDigital(p, opcoes) {
 export async function saldoCreditos(opcoes) {
   const r = await chamarOnr('Creditos', 'ObterSaldo', {}, opcoes);
   return r.Saldo ?? null;
+}
+
+// ─── Compra de crédito SOB DEMANDA (18/12, dono) ────────────────────────────────────
+// A ONR confirmou em 17/12 (chamado CS1051502): o convênio é só pré-pago, sem pós-pago nem recarga automática, e o WS
+// tem Creditos.ComprarCreditosBoleto (pagamento pela API só por boleto). A spec que temos não traz os campos desse
+// método, então eles são lidos do WSDL publicado pela própria ONR em vez de chutados: campo errado = recusa da ONR
+// sem cobrança, mas também sem boleto — e o cron cairia calado no aviso manual para sempre.
+const wsdlCache = new Map();
+
+/** Campos (nome → tipo XSD) do request de `metodo` no WSDL do serviço, com o nome do invólucro (oRequest). */
+export async function camposDoWsdl(servico, metodo, cfg = configOnr(), fetchImpl = fetch) {
+  const chave = `${cfg.base}/${servico}`;
+  let xml = wsdlCache.get(chave);
+  if (!xml) {
+    const r = await fetchImpl(`${cfg.base}/${servico}.asmx?WSDL`, { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new ErroOnr(`WSDL de ${servico} HTTP ${r.status}`, { metodo, http: r.status });
+    xml = await r.text();
+    if (!/<(\w+:)?definitions/i.test(xml)) throw new ErroOnr(`WSDL de ${servico} não é WSDL`, { metodo });
+    wsdlCache.set(chave, xml);
+  }
+  const tipos = {};
+  for (const m of xml.matchAll(/<(?:\w+:)?complexType\s+name="([^"]+)"[^>]*>([\s\S]*?)<\/(?:\w+:)?complexType>/g)) tipos[m[1]] = m[2];
+  const elementos = (corpo) => [...corpo.matchAll(/<(?:\w+:)?element\b([^>]*)\/?>/g)].map((m) => ({
+    nome: /\bname="([^"]+)"/.exec(m[1])?.[1], tipo: (/\btype="([^"]+)"/.exec(m[1])?.[1] || '').replace(/^\w+:/, ''),
+  })).filter((e) => e.nome);
+  const doTipo = (nome, prof = 0) => {
+    const corpo = tipos[nome];
+    if (!corpo || prof > 4) return [];
+    const base = /<(?:\w+:)?extension\s+base="(?:\w+:)?([^"]+)"/.exec(corpo)?.[1];
+    return [...(base ? doTipo(base, prof + 1) : []), ...elementos(corpo)];
+  };
+  const raiz = new RegExp(`<(?:\\w+:)?element\\s+name="${metodo}"\\s*>([\\s\\S]*?)<\\/(?:\\w+:)?element>`).exec(xml)?.[1];
+  if (!raiz) throw new ErroOnr(`WSDL de ${servico} sem o método ${metodo}`, { metodo });
+  const [inv] = elementos(raiz);
+  if (!inv) throw new ErroOnr(`WSDL: ${metodo} sem parâmetro`, { metodo });
+  const campos = inv.tipo && tipos[inv.tipo] ? doTipo(inv.tipo) : [inv];
+  return { wrapper: inv.tipo && tipos[inv.tipo] ? inv.nome : null, campos };
+}
+
+/** Varre a resposta atrás de link, linha digitável e id da compra (os nomes não estão na spec). */
+export function lerBoleto(res) {
+  const achados = { url: null, linha: null, id: null, campos: [] };
+  const anda = (o, prof = 0) => {
+    if (!o || typeof o !== 'object' || prof > 5) return;
+    for (const [k, v] of Object.entries(o)) {
+      if (v && typeof v === 'object') { anda(v, prof + 1); continue; }
+      const s = String(v ?? '').trim();
+      achados.campos.push(k);
+      if (!achados.url && /^https?:\/\//i.test(s)) achados.url = s;
+      const dig = s.replace(/[\s.\-]/g, '');
+      if (!achados.linha && /^\d{44,48}$/.test(dig)) achados.linha = s;
+      if (!achados.id && /^id/i.test(k) && /^\d+$/.test(s) && Number(s) > 0) achados.id = s;
+    }
+  };
+  anda(res);
+  return achados;
+}
+
+/**
+ * Gera o boleto de compra de `valor` reais em crédito do convênio. COBRA NADA por si: o crédito só entra quando o
+ * boleto for pago. Lança ErroOnr se o WSDL não tiver um campo de valor reconhecível ou se a ONR recusar.
+ */
+export async function comprarCreditosBoleto(valor, opcoes = {}) {
+  const v = Math.round(Number(valor) * 100) / 100;
+  if (!(v > 0)) throw new ErroOnr(`valor de crédito inválido: ${valor}`, { metodo: 'ComprarCreditosBoleto' });
+  const { wrapper, campos } = await camposDoWsdl('Creditos', 'ComprarCreditosBoleto');
+  const campoValor = campos.find((c) => /^(v(a)?l|valor)/i.test(c.nome) && !/hash/i.test(c.nome));
+  if (!campoValor) throw new ErroOnr(`ComprarCreditosBoleto: nenhum campo de valor no WSDL (campos: ${campos.map((c) => c.nome).join(', ')})`, { metodo: 'ComprarCreditosBoleto' });
+  const texto = /int|long|short/i.test(campoValor.tipo) ? String(Math.ceil(v)) : v.toFixed(2);
+  const res = await chamarOnr('Creditos', 'ComprarCreditosBoleto', { [campoValor.nome]: texto }, { ...opcoes, wrapper: wrapper || 'oRequest', ordem: campos.map((c) => c.nome) });
+  const b = lerBoleto(res);
+  if (!b.url && !b.linha) throw new ErroOnr(`ComprarCreditosBoleto respondeu sem link nem linha digitável (campos: ${b.campos.join(', ').slice(0, 300)})`, { metodo: 'ComprarCreditosBoleto' });
+  return { valor: v, url: b.url, linha: b.linha, id: b.id };
 }

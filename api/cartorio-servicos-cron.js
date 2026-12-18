@@ -5,8 +5,8 @@
  *     o comprovante" ao cliente e aviso ao dono.
  *  B) matrícula 'pago' → faz o pedido na ONR (visualização ou certidão) e grava em onr_matriculas_leitura.
  *     CRÉDITO SOB DEMANDA (17/12, dono): o saldo do convênio fica perto de zero de propósito. Antes de pedir, lê o saldo;
- *     se não cobre o custo estimado (ou a ONR recusa por saldo, código 53), o serviço vira 'aguardando_credito' e o dono
- *     recebe UM aviso com quanto comprar. Sem prazo para virar erro: a cada rodada relê o saldo e pede quando cobrir.
+ *     se não cobre o custo estimado (ou a ONR recusa por saldo, código 53), o serviço vira 'aguardando_credito', o
+ *     cron gera pela API o boleto de crédito do valor que falta (18/12) e manda ao dono o link; sem boleto, UM aviso manual. Sem prazo para virar erro: a cada rodada relê o saldo e pede quando cobrir.
  *     A ONR fora do ar
  *     (o login da homologação já passou de 55 s) NÃO perde o pedido: fica 'pago' com o erro e tenta na próxima rodada;
  *     depois de 24 h vira 'erro' e o dono é avisado.
@@ -22,7 +22,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { isCronAuthorized } from './_auth.js';
-import { configOnr, faltaOnr, saldoCreditos, visualizarMatricula, solicitarCertidaoMatricula, pedidoEprotocolo, lista } from './_onr-ws.js';
+import { configOnr, faltaOnr, saldoCreditos, comprarCreditosBoleto, visualizarMatricula, solicitarCertidaoMatricula, pedidoEprotocolo, lista } from './_onr-ws.js';
 import { sb, atualizar, cobrarCustas, enviarWhats, cobrancaPaga, avisarDono, valorOnr, linkCobranca, TIPOS, MODELO_RECEBIDO, MODELO_LEMBRETE } from './_cartorio-servicos.js';
 import { brl } from './_wa-parcelas.js';
 import { verificarEArquivar } from './_onr-matricula-auto.js';
@@ -131,11 +131,36 @@ export default async function handler(req, res) {
       catch (e) { saldo = null; console.warn('[cartorio-cron] saldo da ONR ilegível:', e?.message || e); }
       return saldo;
     };
+    // CRÉDITO SOB DEMANDA COM BOLETO (18/12, dono): faltou saldo → gera pela API UM boleto de crédito no valor que
+    // falta para ESTE pedido (Creditos.ComprarCreditosBoleto) e manda ao dono o link e a linha digitável. O dono paga;
+    // quando o crédito compensar, a rodada seguinte lê o saldo e faz o pedido sozinha. Um boleto por serviço, gerado
+    // uma vez só (fica em parametros.credito_boleto). Se a ONR recusar ou o WSDL não bater, cai no aviso manual de
+    // antes — o pedido nunca se perde, só deixa de ter o boleto pronto.
+    let reservado = 0; // crédito já "prometido" a serviços anteriores nesta rodada (o saldo é um só)
     const aguardarCredito = async (s, falta, motivo) => {
       const msg = `aguardando crédito na ONR: ${motivo}`.slice(0, 300);
       const jaAvisado = s.status === 'aguardando_credito';
-      await atualizar(s.id, { status: 'aguardando_credito', erro: msg });
-      if (!jaAvisado) await avisarDono({ title: 'Compre crédito na ONR', body: `Cliente pagou: ${TIPOS[s.tipo].rotulo} (matrícula ${s.parametros?.matricula || '?'}). Compre ${falta != null ? `${brl(falta)} (estimado)` : 'crédito'} no ri digital (Acesso Conveniado → Extrato e Compra de Créditos). O pedido sai sozinho quando o saldo entrar.` });
+      const par = s.parametros || {};
+      if (par.credito_boleto || par.credito_boleto_erro) {
+        await atualizar(s.id, { status: 'aguardando_credito', erro: msg });
+        return;
+      }
+      const valor = Math.max(Math.round(Number(falta || 0) * 100) / 100, 1);
+      let boleto = null; let erroBoleto = null;
+      try { boleto = await comprarCreditosBoleto(valor, {}); }
+      catch (e) { erroBoleto = String(e?.message || e).slice(0, 300); console.warn(`[cartorio-cron] boleto de crédito #${s.id}:`, erroBoleto); }
+      const parametros = { ...par, ...(boleto ? { credito_boleto: { ...boleto, gerado_em: new Date().toISOString() } } : { credito_boleto_erro: erroBoleto }) };
+      await atualizar(s.id, { status: 'aguardando_credito', erro: msg, parametros });
+      if (boleto) {
+        log.boletos_credito = (log.boletos_credito || 0) + 1;
+        await avisarDono({
+          title: `Boleto de crédito ONR: ${brl(boleto.valor)}`,
+          body: `Cliente pagou: ${TIPOS[s.tipo].rotulo} (matrícula ${par.matricula || '?'}). Pague o boleto de ${brl(boleto.valor)}${boleto.linha ? ` (linha: ${boleto.linha})` : ''}. O pedido sai sozinho quando o crédito compensar.`,
+          ...(boleto.url ? { url: boleto.url } : {}),
+        });
+      } else if (!jaAvisado) {
+        await avisarDono({ title: 'Compre crédito na ONR', body: `Cliente pagou: ${TIPOS[s.tipo].rotulo} (matrícula ${par.matricula || '?'}). O boleto automático falhou (${String(erroBoleto).slice(0, 80)}). Compre ${brl(valor)} no ri digital (Acesso Conveniado → Extrato e Compra de Créditos). O pedido sai sozinho quando o saldo entrar.` });
+      }
     };
 
     for (const s of servicos) {
@@ -163,9 +188,11 @@ export default async function handler(req, res) {
           if (!onrOk) { falha(s, 'pedido_onr', new Error('ONR não configurado')); continue; }
           const precisa = Math.max(Number(s.custo_estimado) || 0, 1);
           const sd = await lerSaldo();
-          if (sd != null && sd < precisa) {
+          const livre = sd != null ? Math.max(0, sd - reservado) : null;
+          if (livre != null && livre < precisa) {
             log.aguardando_credito = (log.aguardando_credito || 0) + 1;
-            if (!seco) await aguardarCredito(s, Math.round((precisa - sd) * 100) / 100, `saldo ${brl(sd)}, custo estimado ${brl(precisa)}`);
+            reservado += livre;
+            if (!seco) await aguardarCredito(s, Math.round((precisa - livre) * 100) / 100, `saldo livre ${brl(livre)}, custo estimado ${brl(precisa)}`);
             continue;
           }
           log.pedidos_onr++;
