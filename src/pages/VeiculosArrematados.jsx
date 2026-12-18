@@ -502,6 +502,42 @@ function RelatoriosVeiculo({ caso, onErro }) {
   );
 }
 
+// ACORDO DE HONORÁRIO DO CASO (18/12, dono): "nas demais prevalece a regra". Vazio = regra geral
+// (5%, mínimo R$ 2.000). Preenchido = o banco recalcula este caso com o % e o mínimo do acordo, e o termo
+// gerado depois já sai com eles. Cobrança já criada NÃO muda: gere a cobrança depois de ajustar o acordo.
+function AcordoHonorario({ caso, ocupado, onAtualizar, onErro }) {
+  const [aberto, setAberto] = useState(false);
+  const [f, setF] = useState({ pct: caso.honorario_acordo_pct ?? '', minimo: caso.honorario_acordo_minimo ?? '', motivo: caso.honorario_acordo_motivo || '' });
+  const travado = ['cobrado', 'pago', 'isento'].includes(caso.honorario_status);
+  async function salvar(remover) {
+    const pct = remover ? null : Number(String(f.pct).replace(',', '.'));
+    const minimo = remover || f.minimo === '' ? null : Number(String(f.minimo).replace(',', '.'));
+    if (!remover && !(pct > 0 && pct <= 100)) { onErro('Informe o % do acordo (entre 0 e 100).'); return; }
+    if (minimo !== null && !(minimo >= 0)) { onErro('Mínimo inválido.'); return; }
+    if (!remover && f.motivo.trim().length < 3) { onErro('Descreva o acordo (com quem e quando foi combinado).'); return; }
+    const ok = await onAtualizar({ honorario_acordo_pct: pct, honorario_acordo_minimo: minimo, honorario_acordo_motivo: remover ? null : f.motivo.trim() },
+      remover ? 'Acordo removido — vale a regra geral.' : 'Acordo do caso salvo — honorário recalculado.');
+    if (ok) setAberto(false);
+  }
+  return (
+    <div style={{ fontSize: 12.5, color: '#475569' }}>
+      {caso.honorario_acordo_pct
+        ? <>Acordo do caso: <b>{caso.honorario_acordo_pct}%{Number(caso.honorario_acordo_minimo) > 0 ? ` · mínimo ${fmtBRL(caso.honorario_acordo_minimo)}` : ' · sem mínimo'}</b>{caso.honorario_acordo_motivo ? ` — ${caso.honorario_acordo_motivo}` : ''}</>
+        : <>Regra geral de veículo (sem acordo específico).</>}
+      {!travado && <button type="button" onClick={() => setAberto(v => !v)} style={{ marginLeft: 8, background: 'none', border: 'none', color: '#7c3aed', fontWeight: 700, cursor: 'pointer', fontSize: 12 }}>{aberto ? 'fechar' : 'ajustar acordo'}</button>}
+      {aberto && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 6 }}>
+          <label style={{ fontSize: 11 }}>% do acordo<input value={f.pct} onChange={e => setF(v => ({ ...v, pct: e.target.value }))} style={{ ...inp, width: 80 }} /></label>
+          <label style={{ fontSize: 11 }}>Mínimo R$ (vazio = sem)<input value={f.minimo} onChange={e => setF(v => ({ ...v, minimo: e.target.value }))} style={{ ...inp, width: 120 }} /></label>
+          <label style={{ fontSize: 11, flex: 1, minWidth: 180 }}>Combinado com quem/quando<input value={f.motivo} onChange={e => setF(v => ({ ...v, motivo: e.target.value }))} style={inp} /></label>
+          <button type="button" disabled={!!ocupado} onClick={() => salvar(false)} style={btn('#7c3aed')}>Salvar acordo</button>
+          {caso.honorario_acordo_pct && <button type="button" disabled={!!ocupado} onClick={() => salvar(true)} style={btn('#64748b', true)}>Voltar à regra</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Assessoria({ caso, ocupado, onAtualizar, onGerarTermo, onErro }) {
   const [cliente, setCliente] = useState({ id: null, nome: null });
   const [cobranca, setCobranca] = useState(null);
@@ -528,6 +564,7 @@ function Assessoria({ caso, ocupado, onAtualizar, onGerarTermo, onErro }) {
         <div style={{ fontSize: 13, color: '#334155', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div>Honorário: <b>{caso.honorario_valor ? fmtBRL(caso.honorario_valor) : 'aguarda o valor do arremate'}</b>
             {caso.honorario_pct ? ` (${caso.honorario_pct}% · mínimo ${fmtBRL(caso.honorario_minimo)})` : ''} · <b style={{ color: '#7c3aed' }}>{HON[caso.honorario_status]}</b></div>
+          <AcordoHonorario caso={caso} ocupado={ocupado} onAtualizar={onAtualizar} onErro={onErro} />
           {cobranca && <div>Cobrança: <a href={`#/cobranca/${cobranca.id}`} target="_blank" rel="noopener noreferrer">{fmtBRL(cobranca.valor)} · {cobranca.status}{cobranca.pago_em ? ` em ${dataBR(cobranca.pago_em)}` : ''}</a></div>}
           {caso.termo_url && <div style={{ overflowWrap: 'anywhere' }}>Termo: <a href={caso.termo_url} target="_blank" rel="noopener noreferrer">{caso.termo_url}</a></div>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

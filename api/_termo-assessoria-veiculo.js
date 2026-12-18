@@ -155,8 +155,13 @@ export async function gerarTermoAssessoriaVeiculo(sb, { casoId, criadoPor = null
     if (!caso) return { ok: false, motivo: 'caso de veículo não encontrado' };
     if (!caso.cliente_id) return { ok: false, motivo: 'caso sem cliente vinculado — o termo precisa de quem assina' };
     if (!caso.assessoria) return { ok: false, motivo: 'caso sem assessoria contratada — marque "assessoria" antes de gerar o termo' };
-    const regra = await regraHonorarioVeiculo(sb);
-    if (!regra) return { ok: false, motivo: 'não consegui ler a regra do honorário (regra_negocio assessoria_veiculo.honorario) — termo NÃO gerado' };
+    const regraGeral = await regraHonorarioVeiculo(sb);
+    if (!regraGeral) return { ok: false, motivo: 'não consegui ler a regra do honorário (regra_negocio assessoria_veiculo.honorario) — termo NÃO gerado' };
+    // ACORDO DO CASO (18/12, dono): % e mínimo combinados com o cliente substituem a regra SÓ neste caso —
+    // os mesmos campos que o banco usa no cálculo (veiculo_casos_antes), para o termo dizer o que se cobra.
+    const regra = Number(caso.honorario_acordo_pct) > 0
+      ? { pct: Number(caso.honorario_acordo_pct), minimo: Number(caso.honorario_acordo_minimo) || 0 }
+      : regraGeral;
 
     const rP = await sb(`perfis?id=eq.${caso.cliente_id}&select=nome&limit=1`);
     if (!rP.ok) return { ok: false, motivo: `leitura do perfil HTTP ${rP.status}` };
