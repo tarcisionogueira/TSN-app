@@ -115,6 +115,35 @@ CONTRATANTE: [NOME DO SIGNATÁRIO] — CPF/CNPJ [CPF/CNPJ DO SIGNATÁRIO]`;
 }
 
 /**
+ * PROCURAÇÃO / MANDATO DO VEÍCULO (18/12, dono: "ao realizar o pagamento ele assine o termo de procuração
+ * ou mandato me autorizando representá-lo para resolver as demandas quanto a essas aquisições").
+ * Espelha a procuração do imóvel (_termo-assessoria.js → procuracaoArrematacao), trocando cartório/ITBI/
+ * imissão por pátio, leiloeiro, vistoria e DETRAN. Mantém as MESMAS vedações: a OUTORGADA não recebe,
+ * não paga com recurso próprio, não aliena nem onera o veículo. Marcadores [.. DO SIGNATÁRIO] ficam crus:
+ * quem preenche é o servidor no aceite (api/cobranca-avulsa-termo.js), com os dados de quem paga.
+ */
+export function procuracaoVeiculo(caso) {
+  const objeto = `ao veículo ${descricaoVeiculo(caso)}${caso.valor_arremate > 0 ? `, arrematado por ${brl(caso.valor_arremate)}${caso.data_arremate ? ` em ${dataBR(caso.data_arremate)}` : ''}` : ''}`;
+  return `PROCURAÇÃO PARTICULAR — REPRESENTAÇÃO NA ARREMATAÇÃO DE VEÍCULO
+
+OUTORGANTE: [NOME DO SIGNATÁRIO], inscrito(a) no CPF/CNPJ nº [CPF/CNPJ DO SIGNATÁRIO], residente e domiciliado(a) em [ENDEREÇO DO SIGNATÁRIO].
+
+OUTORGADA: NOGUEIRA EMPREENDIMENTOS LTDA, inscrita no CNPJ nº 02.311.492/0001-61, com sede em Feira de Santana/BA, neste ato representada por TARCISIO DE SOUZA NOGUEIRA DE ARAUJO, CPF nº 042.293.535-29, que poderá agir por seus sócios, prepostos e associados por ela indicados, sob sua responsabilidade.
+
+1. OBJETO. Pelo presente instrumento particular, a OUTORGANTE nomeia e constitui a OUTORGADA sua bastante procuradora para representá-la e resolver todas as questões e demandas relativas, especificamente, ${objeto}.
+
+2. REPRESENTAÇÃO. A OUTORGADA poderá representar a OUTORGANTE perante o leiloeiro, a plataforma do leilão e o comitente vendedor; o pátio ou depósito onde o veículo se encontra; o DETRAN e as Circunscrições Regionais de Trânsito de qualquer unidade da federação; empresas credenciadas de vistoria (ECV); secretarias de fazenda estaduais, para IPVA, taxas e licenciamento; órgãos autuadores de multas; seguradoras e instituições financeiras, apenas para obter informações e documentos de baixa de gravame; despachantes e demais repartições necessárias. Para isso poderá requerer, retirar, protocolar e assinar requerimentos, termos de responsabilidade, autorizações de retirada, guias, declarações, certidões e documentos; obter a nota de venda/arrematação e o documento do veículo; agendar e acompanhar a retirada, a remoção, a vistoria e a transferência de propriedade; e praticar os demais atos necessários à conclusão da aquisição e à regularização do veículo em nome da OUTORGANTE.
+
+3. RETIRADA. Quando o leiloeiro ou o pátio exigir, a OUTORGADA poderá indicar preposto para a retirada física do veículo, que a fará em nome da OUTORGANTE, mediante apresentação deste instrumento.
+
+4. VEDAÇÕES. São VEDADOS à OUTORGADA: receber ou dar quitação de valores em nome da OUTORGANTE, pagar lance, comissão, estadia ou tributos com recursos próprios em nome dela, alienar, onerar ou prometer o veículo, e transferir estes poderes a terceiros estranhos à OUTORGADA sem anuência expressa da OUTORGANTE.
+
+5. FORMA E VIGÊNCIA. Procuração particular, sem registro ou reconhecimento de firma em cartório, válida pela assinatura eletrônica (MP 2.200-2/2001 e Lei 14.063/2020), vigente até a emissão do documento do veículo em nome da OUTORGANTE, ou até revogação expressa. Se algum órgão exigir firma reconhecida ou instrumento público para ato específico, a OUTORGANTE se obriga a providenciá-lo em até 5 (cinco) dias úteis da solicitação.
+
+OUTORGANTE: [NOME DO SIGNATÁRIO] — CPF/CNPJ [CPF/CNPJ DO SIGNATÁRIO]`;
+}
+
+/**
  * Gera o termo de um caso de veículo (veiculo_casos) e, se pedido e houver honorário a cobrar, a cobrança
  * avulsa do honorário. Nunca lança: devolve { ok:false, motivo } em qualquer falha.
  */
@@ -142,7 +171,17 @@ export async function gerarTermoAssessoriaVeiculo(sb, { casoId, criadoPor = null
     // e se ainda não houver uma (não duplica ao gerar o termo de novo).
     let cobrancaUrl = null, aviso = null;
     if (cobrar) {
-      if (caso.cobranca_id) cobrancaUrl = `${ORIGIN()}/#/cobranca/${caso.cobranca_id}`;
+      if (caso.cobranca_id) {
+        cobrancaUrl = `${ORIGIN()}/#/cobranca/${caso.cobranca_id}`;
+        // Cobrança criada antes de 18/12 não tinha termo: completa SÓ se ainda não paga nem aceita.
+        const rT = await sb(`cobrancas_avulsas?id=eq.${caso.cobranca_id}&termo_texto=is.null&termo_aceito_em=is.null&status=neq.paga`, {
+          method: 'PATCH', headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({ termo_titulo: 'Contrato de Assessoria e Procuração — Veículo arrematado',
+            termo_texto: `${termoAssessoriaVeiculo(regra, caso)}\n\n────────────────────────────\n\n${procuracaoVeiculo(caso)}` }),
+        });
+        if (!rT.ok) aviso = `não consegui anexar termo + procuração à cobrança existente (HTTP ${rT.status})`;
+      }
+      if (caso.cobranca_id) { /* tratado acima */ }
       else if (!(Number(caso.honorario_valor) > 0)) aviso = 'sem valor de arremate ainda — cobrança do honorário não criada';
       else if (['pago', 'isento'].includes(caso.honorario_status)) aviso = `honorário ${caso.honorario_status} — cobrança não criada`;
       else {
@@ -151,6 +190,11 @@ export async function gerarTermoAssessoriaVeiculo(sb, { casoId, criadoPor = null
           body: JSON.stringify({
             descricao: `Assessoria de veículo BidPro — honorário de êxito · ${caso.titulo}${caso.placa ? ` (${caso.placa})` : ''}`.slice(0, 500),
             valor: Number(caso.honorario_valor), destinatario_nome: nome, criado_por: criadoPor,
+            // 18/12 (dono): o cliente ACEITA termo + procuração no ato do pagamento — o checkout
+            // (api/mp-checkout.js) recusa cobrança com termo_texto ainda não aceito. Texto com os
+            // marcadores crus: o aceite preenche com os dados de quem paga (cobranca-avulsa-termo.js).
+            termo_titulo: 'Contrato de Assessoria e Procuração — Veículo arrematado',
+            termo_texto: `${termoAssessoriaVeiculo(regra, caso)}\n\n────────────────────────────\n\n${procuracaoVeiculo(caso)}`,
           }),
         });
         if (!rCob.ok) return { ok: false, motivo: `cobrança do honorário não foi criada (HTTP ${rCob.status}) — termo NÃO gerado para não citar cobrança inexistente` };

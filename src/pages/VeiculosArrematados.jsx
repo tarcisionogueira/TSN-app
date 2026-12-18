@@ -1,7 +1,7 @@
 import { nomePlano } from '../utils/nomePlano';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Car, Plus, Loader2, FileSignature, CheckCircle2, AlertTriangle, Clock, ExternalLink, X } from 'lucide-react';
+import { ArrowLeft, Car, Plus, Loader2, FileSignature, FileText, CheckCircle2, AlertTriangle, Clock, ExternalLink, X } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 import { apiCall } from '../utils/apiCall';
 import { fmtBRL } from '../utils/format';
@@ -129,6 +129,8 @@ export default function VeiculosArrematados() {
 
       {erro && <div style={{ ...card, background: '#fef2f2', color: '#991b1b', marginBottom: 12, fontSize: 13 }}>{erro}</div>}
       {aviso && <div style={{ ...card, background: '#f0fdf4', color: '#166534', marginBottom: 12, fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 10 }}><span style={{ whiteSpace: 'pre-wrap', minWidth: 0, overflowWrap: 'anywhere' }}>{aviso}</span><X size={16} style={{ cursor: 'pointer', flexShrink: 0 }} onClick={() => setAviso('')} /></div>}
+
+      {!carregando && casos.length > 0 && <Totais casos={casos} />}
 
       {novo && <NovoCaso onFechar={() => setNovo(false)} onCriado={async (id) => { setNovo(false); setAviso('Veículo lançado.'); await carregar(); setSelId(id); }} />}
 
@@ -387,6 +389,8 @@ function DetalheCaso({ caso, nomeCliente, eventos, onErro, onAviso, onMudou }) {
         )}
       </div>
 
+      <RelatoriosVeiculo caso={caso} onErro={onErro} />
+
       <Assessoria caso={caso} ocupado={ocupado} onAtualizar={atualizar} onGerarTermo={gerarTermo} onErro={onErro} />
 
       <div style={card}>
@@ -423,6 +427,81 @@ function DetalheCaso({ caso, nomeCliente, eventos, onErro, onAviso, onMudou }) {
   );
 }
 
+// PAINEL DAS ARREMATAÇÕES DE VEÍCULO (18/12, dono: "contabilizado no painel sobre as arrematações
+// realizadas"). Soma os casos já lidos (cancelados fora). Honorário: o valor vem do BANCO (honorario_valor),
+// e "pago" passa a entrar sozinho quando a cobrança é paga (trigger trg_veiculo_caso_cobranca_paga).
+function Totais({ casos }) {
+  const validos = casos.filter(c => c.etapa !== 'cancelado');
+  const soma = (lista, k) => lista.reduce((t, c) => t + (Number(c[k]) || 0), 0);
+  const comAss = validos.filter(c => c.assessoria);
+  const porStatus = (st) => comAss.filter(c => st.includes(c.honorario_status));
+  const itens = [
+    ['Arrematações', String(validos.length), `${validos.filter(c => c.etapa === 'concluido').length} concluída(s)`],
+    ['Total arrematado', fmtBRL(soma(validos, 'valor_arremate')) || 'R$ 0', validos.some(c => c.valor_fipe) ? `FIPE ${fmtBRL(soma(validos, 'valor_fipe'))}` : ''],
+    ['Com assessoria', String(comAss.length), `honorário previsto ${fmtBRL(soma(comAss, 'honorario_valor')) || 'R$ 0'}`],
+    ['Honorário a receber', fmtBRL(soma(porStatus(['pendente', 'cobrado']), 'honorario_valor')) || 'R$ 0', `${porStatus(['cobrado']).length} cobrado(s) · ${porStatus(['pendente']).length} sem cobrança`],
+    ['Honorário recebido', fmtBRL(soma(porStatus(['pago']), 'honorario_valor')) || 'R$ 0', `${porStatus(['pago']).length} pago(s)`],
+  ];
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginBottom: 16 }}>
+      {itens.map(([t, v, sub]) => (
+        <div key={t} style={{ ...card, padding: 12 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.3 }}>{t}</div>
+          <div style={{ fontSize: 18, fontWeight: 800, color: '#111', marginTop: 2 }}>{v}</div>
+          {sub && <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{sub}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// RELATÓRIOS DO VEÍCULO (18/12, dono): os relatórios gerados para o lote ficam guardados (nenhuma rotina
+// apaga analises_veiculo) e aparecem aqui, com a data de geração e da última atualização (a evolução).
+// Vínculo pelo lote do acervo (veiculo_casos.veiculo_id) — o "Arrematei" do cliente já grava o vínculo.
+const VEREDITO = { comprar: ['Comprar', '#15803d'], avaliar_com_cautela: ['Avaliar com cautela', '#92400e'], evitar: ['Evitar', '#b91c1c'] };
+function RelatoriosVeiculo({ caso, onErro }) {
+  const [lista, setLista] = useState(null);
+  useEffect(() => {
+    let vivo = true;
+    if (!caso.veiculo_id) { setLista([]); return undefined; }
+    supabase.from('analises_veiculo').select('id,user_id,status,result,created_at,updated_at').eq('veiculo_id', caso.veiculo_id).order('updated_at', { ascending: false })
+      .then(({ data, error }) => { if (!vivo) return; if (error) { onErro(`Não li os relatórios do veículo: ${error.message}`); setLista([]); } else setLista(data || []); });
+    return () => { vivo = false; };
+  }, [caso.veiculo_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dataHora = (d) => (d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '—');
+  return (
+    <div style={card}>
+      <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}><FileText size={16} /> Relatórios do veículo</div>
+      {!caso.veiculo_id ? (
+        <div style={{ fontSize: 13, color: '#64748b' }}>Caso lançado sem o lote do acervo — sem relatório vinculado. Casos que nascem do botão “Arrematei este veículo” já chegam vinculados.</div>
+      ) : lista === null ? <div style={{ fontSize: 13, color: '#64748b' }}><Loader2 size={14} className="animate-spin" /> Carregando…</div>
+        : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+            {!lista.length && <div style={{ color: '#64748b' }}>Nenhum relatório gerado para este lote ainda.</div>}
+            {lista.map(a => {
+              const r = a.result || {};
+              const ver = VEREDITO[r.recomendacao];
+              return (
+                <div key={a.id} style={{ borderBottom: '1px solid #f1f5f9', paddingBottom: 8 }}>
+                  <div style={{ fontWeight: 700, color: '#111' }}>
+                    {a.user_id === caso.cliente_id ? 'Relatório do cliente' : 'Relatório da equipe'}
+                    {ver && <span style={{ color: ver[1] }}> · {ver[0]}</span>}
+                    {a.status !== 'concluida' && <span style={{ color: '#d97706' }}> · {a.status}</span>}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>
+                    Gerado {dataHora(a.created_at)}{a.updated_at && a.updated_at !== a.created_at ? ` · atualizado ${dataHora(a.updated_at)}` : ''}
+                    {r.fipeValor ? ` · FIPE ${fmtBRL(r.fipeValor)}` : ''}{r.percentualFipe ? ` · lance mínimo ${Math.round(r.percentualFipe)}% da FIPE` : ''}
+                  </div>
+                </div>
+              );
+            })}
+            <a href={`#/analise-veiculo?veiculo=${encodeURIComponent(caso.veiculo_id)}`} style={{ fontSize: 12, color: '#0D63DB', fontWeight: 700 }}>Abrir/gerar relatório deste lote →</a>
+          </div>
+        )}
+    </div>
+  );
+}
+
 function Assessoria({ caso, ocupado, onAtualizar, onGerarTermo, onErro }) {
   const [cliente, setCliente] = useState({ id: null, nome: null });
   const [cobranca, setCobranca] = useState(null);
@@ -454,7 +533,7 @@ function Assessoria({ caso, ocupado, onAtualizar, onGerarTermo, onErro }) {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button disabled={!!ocupado} onClick={() => onGerarTermo(false)} style={btn('#7c3aed', true)}>{ocupado === 'termo' && <Loader2 size={14} className="animate-spin" />} {caso.termo_url ? 'Ver/gerar termo' : 'Gerar termo'}</button>
             {!['cobrado', 'pago', 'isento'].includes(caso.honorario_status) && (
-              <button disabled={!!ocupado || !caso.honorario_valor} onClick={() => onGerarTermo(true)} style={btn('#7c3aed')}>{ocupado === 'cobrar' && <Loader2 size={14} className="animate-spin" />} Termo + cobrança do honorário</button>
+              <button disabled={!!ocupado || !caso.honorario_valor} onClick={() => onGerarTermo(true)} style={btn('#7c3aed')}>{ocupado === 'cobrar' && <Loader2 size={14} className="animate-spin" />} Termo + procuração + cobrança do honorário</button>
             )}
             {caso.honorario_status !== 'pago' && (cobranca?.status === 'paga' || caso.honorario_status === 'cobrado') && (
               <button disabled={!!ocupado} onClick={() => window.confirm('Confirmar que o honorário foi PAGO?') && onAtualizar({ honorario_status: 'pago' }, 'Honorário marcado como pago.')} style={btn('#16a34a')}>Marcar honorário pago</button>

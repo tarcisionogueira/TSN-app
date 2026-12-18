@@ -132,6 +132,25 @@ export default function VeiculoDetalhe() {
   const isMobile = useIsMobile();
   const equipe = ehEquipeVeiculos(role);
   const acesso = useAcessoVeiculos(user, role);
+  // "ARREMATEI ESTE VEÍCULO" (18/12, dono): mesma porta do imóvel — só Assessoria/Club/equipe registra.
+  // Nasce o caso em /admin/veiculos-arrematados; a assessoria de veículo segue NÃO pública (a equipe ativa).
+  const podeSinalizarArremate = !compartilhado && ['assessorado', 'clube', 'admin', 'analista'].includes(role);
+  const [arremate, setArremate] = useState({ estado: '', msg: '' });
+  const sinalizarArremateVeiculo = async (veiculo) => {
+    const txt = window.prompt('Por quanto você arrematou este veículo? (valor do lance vencedor, em R$)');
+    if (txt === null) return;
+    const valor = Number(String(txt).replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+    if (!Number.isFinite(valor) || valor <= 0) { setArremate({ estado: 'erro', msg: 'Valor inválido — informe o valor do arremate.' }); return; }
+    setArremate({ estado: 'enviando', msg: '' });
+    try {
+      const r = await apiCall('/api/sinalizar-arremate-veiculo', { method: 'POST', body: JSON.stringify({ veiculo_id: veiculo.id, valor }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) { setArremate({ estado: 'erro', msg: d.error || `Não foi registrado (HTTP ${r.status}).` }); return; }
+      setArremate({ estado: 'ok', msg: d.ja_existia ? 'Este arremate já estava registrado.' : 'Arremate registrado! A equipe BidPro vai acompanhar a retirada e a documentação com você.' });
+    } catch (e) {
+      setArremate({ estado: 'erro', msg: `Não foi registrado: ${e.message}` });
+    }
+  };
   // No link compartilhado o dado já vem sem leiloeiro: quem não assina vê o cadeado (não um campo vazio).
   const semPlano = !equipe && (compartilhado ? acesso !== true : acesso === false);
   // Visitante (25/10, ficha pública): o desbloqueio passa pelo cadastro com o plano e volta ao checkout.
@@ -549,6 +568,18 @@ export default function VeiculoDetalhe() {
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '11px 16px', background: v.link_lote ? '#0D63DB' : '#e2e8f0', color: v.link_lote ? 'white' : '#94a3b8', borderRadius: 10, fontSize: 13, fontWeight: 700, textDecoration: 'none', pointerEvents: v.link_lote ? 'auto' : 'none' }}>
             Ver no leiloeiro <ExternalLink size={14} />
           </a>
+          )}
+
+          {podeSinalizarArremate && (
+            arremate.estado === 'ok'
+              ? <div style={{ padding: '11px 14px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, fontSize: 12.5, color: '#166534', fontWeight: 600 }}>✓ {arremate.msg}</div>
+              : <>
+                  <button onClick={() => sinalizarArremateVeiculo(v)} disabled={arremate.estado === 'enviando'} title="Registrar que você arrematou este veículo"
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '11px 16px', background: '#16a34a', color: 'white', border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                    {arremate.estado === 'enviando' ? <Loader2 size={14} className="animate-spin" /> : '🏁'} Arrematei este veículo
+                  </button>
+                  {arremate.estado === 'erro' && <div style={{ fontSize: 12, color: '#dc2626' }}>{arremate.msg}</div>}
+                </>
           )}
 
           {/* Proposta de compra direta (veio do card da busca, 30/09) — só lote SEM LANCE apurado. */}
