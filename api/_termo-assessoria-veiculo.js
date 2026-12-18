@@ -107,9 +107,9 @@ CLÁUSULA SÉTIMA — DA CONFIDENCIALIDADE E LGPD
 CLÁUSULA OITAVA — DO FORO
 8.1. As Partes elegem o foro da Comarca de Feira de Santana/BA para dirimir controvérsias, renunciando a qualquer outro por mais privilegiado que seja.
 
-E, por estarem justas e contratadas, as partes assinam o presente instrumento digitalmente. Assinatura eletrônica válida nos termos da MP 2.200-2/2001 e Lei 14.063/2020.
-
-CONTRATADA: NOGUEIRA EMPREENDIMENTOS LTDA — CNPJ 02.311.492/0001-61
+CLÁUSULA NONA — DA FORMALIZAÇÃO
+9.1. Este instrumento é emitido pela CONTRATADA por meio da Plataforma BidPro Brasil, o que vale como sua aceitação de todas as cláusulas, e se aperfeiçoa com o aceite eletrônico da CONTRATANTE, dispensadas a assinatura da CONTRATADA e a de testemunhas.
+9.2. O aceite eletrônico, registrado pela Plataforma com data e hora, endereço IP e código de integridade do texto aceito, é válido nos termos da MP 2.200-2/2001, da Lei nº 14.063/2020 e do art. 784, § 4º, do Código de Processo Civil.
 
 CONTRATANTE: [NOME DO SIGNATÁRIO] — CPF/CNPJ [CPF/CNPJ DO SIGNATÁRIO]`;
 }
