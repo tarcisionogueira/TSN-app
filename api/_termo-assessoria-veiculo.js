@@ -37,7 +37,7 @@ export function descricaoVeiculo(c) {
     `"${c.titulo}${anos && !String(c.titulo).includes(String(c.ano_modelo || c.ano_fabricacao)) ? anos : ''}"`,
     c.placa && `placa ${c.placa}`, c.chassi && `chassi ${c.chassi}`, c.renavam && `RENAVAM ${c.renavam}`,
     c.lote && `lote ${c.lote}`, c.evento && `leilão/evento ${c.evento}`,
-    (c.leiloeiro || c.plataforma) && `realizado por ${[c.leiloeiro, c.plataforma].filter(Boolean).join(' / ')}`,
+    (c.leiloeiro || c.plataforma) && `em leilão ${[c.leiloeiro && `do leiloeiro ${c.leiloeiro}`, c.plataforma && `na plataforma ${c.plataforma}`].filter(Boolean).join(' ')}`,
     c.comitente && `comitente vendedor ${c.comitente}`,
   ].filter(Boolean);
   return partes.join(', ');
