@@ -124,7 +124,12 @@ async function apiCallUmaVez(path, options = {}, _jaRenovou = false) {
   }
   // Diagnóstico (Cliente 360): registra falhas de API sem alterar o retorno.
   if (!res.ok) {
-    try { registrarEvento('api_erro', { alvo: rota, detalhe: `HTTP ${res.status}` }); } catch { /* ignora */ }
+    // 17/12: com o MOTIVO do servidor (só o campo `error`/`motivo`, nunca o corpo inteiro). O 400 do checkout de um comprador
+    // ficou só como "HTTP 400" e não deu para saber se era validade, CEP ou WhatsApp. As mensagens de erro do servidor não
+    // carregam dado de cartão (camposCartao em api/asaas.js) — mesmo assim corta em 120.
+    let motivo = '';
+    try { const b = await res.clone().json(); motivo = String(b?.error || '') + (b?.motivo ? ` · ${b.motivo}` : ''); } catch { /* corpo não-JSON */ }
+    try { registrarEvento('api_erro', { alvo: rota, detalhe: `HTTP ${res.status}${motivo ? ` ${motivo}` : ''}`.slice(0, 140) }); } catch { /* ignora */ }
   } else if (/gerar-analise|gerar-documental|gerar-laudo|indice-mercado|indice-consulta/.test(rota)) {
     // RESULTADO das ações-chave: um 200 pode vir "vazio" (mercadoVazio) ou com erro no corpo — o
     // dono quer o clique E o DESFECHO. Espia o corpo por CLONE (não consome o retorno do chamador),

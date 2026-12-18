@@ -66,6 +66,9 @@ async function gravarLiquidoProduto(compraId, pagReal, asaasUrl, apiKey) {
     // Base = BRUTO menos a tarifa PADRÃO do Asaas (regra comissao.liquido_tarifa_padrao), não o
     // netValue: o bônus de afiliado reduz a tarifa da EMPRESA e esse ganho não vai para o parceiro.
     let bruto = Number(pagReal.value) || 0, n = 1;
+    // 17/12: só a 1ª parcela grava. As demais chegam com a compra já ativa e o update não acha linha `pendente` —
+    // davam 11 "erros" por venda em 12x (falso alarme no monitor de runtime), sem nada a gravar.
+    if (pagReal.installment && Number(pagReal.installmentNumber) > 1) return;
     if (pagReal.installment) {
       const r = await fetch(`${asaasUrl}/installments/${encodeURIComponent(pagReal.installment)}`, {
         headers: { access_token: apiKey }, signal: AbortSignal.timeout(10000),
