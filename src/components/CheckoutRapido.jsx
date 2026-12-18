@@ -13,6 +13,7 @@ import { trackCheckoutIniciado } from '../utils/gtag';
 import { AZUL, NAVY, VERDE, corSuave } from '../utils/marca';
 import CartaoReservaMP from './CartaoReservaMP';
 import CamposCartaoAsaas, { CARTAO_VAZIO, ESTILO_CAMPO, cartaoParaEnvio, erroCartao, mascaraTel, soDigitos, textoRecusa } from './CamposCartaoAsaas';
+import { cartaoCursoParcelado } from '../utils/taxaHonorario.js';
 
 const brl = (v) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const mascaraCpf = (s) => soDigitos(s).slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
@@ -22,8 +23,12 @@ export default function CheckoutRapido({
   extras, refCod, termoTexto, termoVersao, onPago, onVerPagina, onEntrar, rotuloVoltar = 'Ver a página completa do curso',
   inclui = [], garantiaDias = null,
 }) {
-  // `parcelas` = 1 em produto sem parcelamento (cartão à vista); `parcelado` só quando há mais de uma.
+  // `parcelas` = MÁXIMO de parcelas (1 em produto sem parcelamento); `parcelado` só quando há mais de uma.
+  // 18/12 (dono): a pessoa escolhe em quantas vezes (1x até o máximo); o servidor recalcula pela mesma regra.
   const parcelado = parcelas > 1;
+  const [nParc, setNParc] = useState(parcelas > 1 ? parcelas : 1);
+  const opcaoCartao = (n) => (parcelado ? cartaoCursoParcelado(preco, n, parcelas, produto?.cartao_acrescimo_pct) : { parcelas: 1, total: totalCartao, parcela: totalCartao });
+  const escolha = opcaoCartao(nParc);
   const [nome, setNome] = useState(nomePerfil || '');
   const [email, setEmail] = useState('');
   const [tel, setTel] = useState('');
@@ -76,7 +81,7 @@ export default function CheckoutRapido({
     try {
       const comum = {
         produto_tipo: tipo, produto_id: id, ref: refCod || '', extras, meio: parcelas > 0 ? meio : undefined, cpf: soDigitos(cpf), atrib: atribuicaoParaCompra(),
-        ...(comCartao ? { cartao: cartaoParaEnvio(cartao) } : {}),
+        ...(comCartao ? { cartao: cartaoParaEnvio(cartao), parcelas: escolha.parcelas } : {}),
       };
       const corpo = user
         ? { action: 'criar_cobranca_avulsa', ...comum, nome: nomePerfil || nome, email: user.email, ...(soDigitos(tel) ? { telefone: soDigitos(tel) } : {}) }
@@ -87,7 +92,7 @@ export default function CheckoutRapido({
       if (j?.error === 'cartao_recusado') {
         if (j.compra_id) {
           console.warn('[checkout-rapido] Asaas recusou o cartão, indo para o Mercado Pago:', j.motivo);
-          setReserva({ compraId: j.compra_id, parcelas: Number(j.parcelas) || parcelas, totalCartao: Number(j.totalCartao) || totalCartao, titular: cartao.titular });
+          setReserva({ compraId: j.compra_id, parcelas: Number(j.parcelas) || escolha.parcelas, totalCartao: Number(j.totalCartao) || escolha.total, titular: cartao.titular });
           setCartao(CARTAO_VAZIO);
           return;
         }
@@ -121,7 +126,8 @@ export default function CheckoutRapido({
   }
 
   const campo = ESTILO_CAMPO;
-  const valorCartao = parcelado ? `${parcelas}x de R$ ${brl(totalCartao / parcelas)}` : `R$ ${brl(totalCartao)}`;
+  const valorCartao = escolha.parcelas > 1 ? `${escolha.parcelas}x de R$ ${brl(escolha.parcela)}` : `R$ ${brl(escolha.total)}`;
+  const maxCartao = opcaoCartao(parcelas);
   const valorBotao = meio === 'cartao' && parcelas > 0 ? valorCartao : `R$ ${brl(preco)}`;
 
   return (
@@ -134,7 +140,7 @@ export default function CheckoutRapido({
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: restante ? 6 : 16 }}>
             {precoCheio > preco && <span style={{ color: '#94a3b8', textDecoration: 'line-through', fontSize: 15 }}>R$ {brl(precoCheio)}</span>}
             <span style={{ fontSize: 26, fontWeight: 900, color: '#0f172a' }}>R$ {brl(preco)}</span>
-            {parcelado && <span style={{ fontSize: 13, color: '#475569' }}>ou {parcelas}x de R$ {brl(totalCartao / parcelas)}</span>}
+            {parcelado && <span style={{ fontSize: 13, color: '#475569' }}>ou até {parcelas}x de R$ {brl(maxCartao.parcela)}</span>}
           </div>
           {restante && <div style={{ fontSize: 12.5, color: '#b45309', fontWeight: 700, marginBottom: 16 }}>Condição especial termina em {restante}</div>}
           {Array.isArray(inclui) && inclui.length > 0 && !pago && (
@@ -228,6 +234,18 @@ export default function CheckoutRapido({
                     </label>
                   ))}
                 </div>
+              )}
+
+              {meio === 'cartao' && parcelado && (
+                <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#0f172a', margin: '0 0 10px' }}>
+                  Em quantas vezes?
+                  <select value={nParc} onChange={(e) => setNParc(Number(e.target.value))} style={{ ...campo, marginTop: 6, fontWeight: 600 }}>
+                    {Array.from({ length: parcelas }, (_, k) => k + 1).map((n) => {
+                      const o = opcaoCartao(n);
+                      return <option key={n} value={n}>{n === 1 ? `1x de R$ ${brl(o.total)} (à vista, sem juros)` : `${n}x de R$ ${brl(o.parcela)} (total R$ ${brl(o.total)})`}</option>;
+                    })}
+                  </select>
+                </label>
               )}
 
               {meio === 'cartao' && parcelas > 0 && (
