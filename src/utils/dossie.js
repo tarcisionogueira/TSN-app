@@ -124,6 +124,15 @@ export function statusDe(pct) {
 // ── Calculadora (Parte 4) ──────────────────────────────────────────────────────────────────────────
 const n0 = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
+// Mesma premissa do relatório mercadológico (calcularMetricasCenario em utils/calculos.js): para vender mais rápido,
+// a venda é o valor de mercado menos 10%; quem compra para morar não vende, então não tem desconto. Vale só quando o
+// aluno não digitou a venda na Parte 4: o que ele digita lá já é o preço que pretende pedir.
+export const DESCONTO_VENDA_PCT = 10;
+export function vendaPretendida(mercado, saida) {
+  if (!(n0(mercado) > 0)) return null;
+  return saida === 'uso_proprio' ? n0(mercado) : Math.round(n0(mercado) * (1 - DESCONTO_VENDA_PCT / 100));
+}
+
 /** A conta da aula para UM lance. Percentuais em %, valores em R$. */
 export function calcularOperacao(c, lance = c.lance) {
   const L = n0(lance);

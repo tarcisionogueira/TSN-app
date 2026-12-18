@@ -19,3 +19,13 @@ assert.deepEqual(progressoPerfil({ capital_disponivel: 1, cidades_interesse: [{}
   perfil_investidor: 'revenda', formas_pagamento: ['a_vista'], primeiro_lance_prazo: '3m' }), { pct: 86, falta: ['o que mais te preocupa'] });
 assert.equal(parteDaAula(4), 3); assert.equal(parteDaAula(7), 5);
 console.log('ok — dossie');
+
+// Venda com a premissa do relatório (18/12): mercado menos 10%; uso próprio sem desconto; sem mercado, sem venda.
+{
+  const { vendaPretendida } = await import('../../src/utils/dossie.js');
+  assert.equal(vendaPretendida(634004, 'revenda'), 570604);
+  assert.equal(vendaPretendida(634004, undefined), 570604);
+  assert.equal(vendaPretendida(634004, 'uso_proprio'), 634004);
+  assert.equal(vendaPretendida(null, 'revenda'), null);
+  console.log('ok — venda com a premissa do relatório');
+}

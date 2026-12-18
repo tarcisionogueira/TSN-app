@@ -8,7 +8,7 @@ import { lerAnaliseTecnica } from '../components/AnaliseTecnica';
 import {
   PARTES, parteLiberada, TIPOS_IMOVEL, FORMAS_PAGAMENTO, SAIDAS, MARGEM_SUGERIDA, CHECKLIST_LEILAO, ETAPAS_POS,
   CAMPOS_PERFIL, PRAZO_LANCE, PREOCUPACOES,
-  progressoPerfil, progressoParte, statusDe, calcularOperacao, lanceMaximo, brl, linhasTecnicasDossie, tetoReformaDossie,
+  progressoPerfil, progressoParte, statusDe, calcularOperacao, lanceMaximo, brl, linhasTecnicasDossie, tetoReformaDossie, vendaPretendida, DESCONTO_VENDA_PCT,
 } from '../utils/dossie';
 
 /**
@@ -222,7 +222,7 @@ export default function MeuDossie() {
     const p4 = partes.p4 || {};
     const mesesLiq = { ate_3: 3, '3_6': 6, '6_12': 9, mais_12: 15 }[p3.liquidez];
     return {
-      venda: p4.venda ?? p3.valor_mercado ?? null,
+      venda: p4.venda ?? vendaPretendida(p3.valor_mercado, pf?.perfil_investidor),
       lance: p4.lance ?? lancePraca(imovel),
       comissao_pct: p4.comissao_pct ?? 5, itbi_pct: p4.itbi_pct ?? 2,
       registro: p4.registro ?? null, dividas: p4.dividas ?? p3.dividas ?? null,
@@ -231,7 +231,7 @@ export default function MeuDossie() {
       custo_financiamento: p4.custo_financiamento ?? null, corretagem_pct: p4.corretagem_pct ?? 5, imposto_pct: p4.imposto_pct ?? 15,
       entrada_pct: p4.entrada_pct ?? 25, parcelas: p4.parcelas ?? 30,
     };
-  }, [partes.p4, p3.valor_mercado, p3.liquidez, p3.dividas, p3.reforma, imovel]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [partes.p4, p3.valor_mercado, p3.liquidez, p3.dividas, p3.reforma, imovel, pf?.perfil_investidor]); // eslint-disable-line react-hooks/exhaustive-deps
   const margemMin = Number(pf?.margem_minima) || MARGEM_SUGERIDA;
   const resultado = calcularOperacao(conta);
   const lanceMax = lanceMaximo(conta, margemMin);
@@ -418,7 +418,7 @@ export default function MeuDossie() {
     <>
       {cabImovel}
       <div style={grade}>
-        <Campo titulo="Valor de venda" dica="Vem da Parte 3."><Dinheiro value={conta.venda} onChange={(v) => setP4('venda', v)} disabled={readOnly} /></Campo>
+        <Campo titulo="Valor de venda" dica={pf?.perfil_investidor === 'uso_proprio' ? 'Vem da Parte 3.' : `Valor de mercado da Parte 3 menos ${DESCONTO_VENDA_PCT}%, para vender mais rápido (a mesma premissa do relatório do BidPro). Pode trocar pelo preço que você pretende pedir.`}><Dinheiro value={conta.venda} onChange={(v) => setP4('venda', v)} disabled={readOnly} /></Campo>
         <Campo titulo="Lance (teste valores)" dica={imovel ? `Lance mínimo da praça: ${brl(lancePraca(imovel))}` : null}><Dinheiro value={conta.lance} onChange={(v) => setP4('lance', v)} disabled={readOnly} /></Campo>
         <Campo titulo="Margem mínima que você aceita" dica="Lucro líquido. A regra da aula é 30%."><Pct value={pf.margem_minima} onChange={(v) => setPerfil('margem_minima', v)} disabled={readOnly} /></Campo>
       </div>
