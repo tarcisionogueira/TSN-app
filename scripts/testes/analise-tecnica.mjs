@@ -78,7 +78,7 @@ assert.match(linha(vazio, 'Teto de reforma'), /^não informado/);
 assert.equal(vazio.prazoMeses, 3); assert.equal(m({}, { areaM2: 250 }).prazoMeses, 4);
 const semArea = m({}, { areaM2: 0 });
 assert.equal(semArea.prazoMeses, null); assert.equal(linha(semArea, 'Metragem construída'), 'não informado');
-for (const k of ['Idade', 'Data da avaliação', 'Data da vistoria', 'Tipo de vistoria', 'Estado de conservação']) assert.equal(linha(semArea, k), 'não informado');
+for (const k of ['Idade', 'Ano de construção', 'Data da avaliação', 'Data da vistoria', 'Tipo de vistoria', 'Estado de conservação']) assert.equal(linha(semArea, k), 'não informado');
 assert.equal(m({}, { tipo: 'terreno' }), null); assert.equal(m({}, { tipo: 'comercial' }).prazoMeses, null);
 const susp = m({}, { areaM2: 450, areaTerrenoM2: 450, areaConfirmada: false });
 assert.equal(susp.prazoMeses, null); assert.doesNotMatch(linhasAnaliseTecnica(susp, t).find(([k]) => k === 'Teto de reforma')[1], /por m²/, 'área do terreno não é construída');
@@ -103,6 +103,13 @@ const conta = { venda: 400000, lance: 151700, comissao_pct: 5, itbi_pct: 2, corr
 const tD = tetoReformaDossie(conta, 30);
 assert.ok(calcularOperacao({ ...conta, reforma: tD }).margem >= 30 && calcularOperacao({ ...conta, reforma: tD + 200 }).margem < 30);
 assert.equal(tetoReformaDossie({ ...conta, venda: null }, 30), null); assert.equal(tetoReformaDossie({ ...conta, venda: 160000 }, 30), 0);
-assert.equal(linhasTecnicasDossie(lote, tD).length, 8); assert.ok(linhasTecnicasDossie(lote).every(([, v]) => v));
+assert.equal(linhasTecnicasDossie(lote, tD).length, 9); assert.ok(linhasTecnicasDossie(lote).every(([, v]) => v));
 assert.deepEqual(linhasTecnicasDossie(null), []);
+
+// Ano de construção (18/12): explícito, estimado pela idade aparente ou limite pela averbação; sem nada, "não informado".
+const anoC = (tecnico) => linha(m(tecnico), 'Ano de construção');
+assert.equal(anoC({ matricula: { anoConstrucao: 1998 } }), '1998 (matrícula)');
+assert.match(anoC({ laudo: { idadeAnos: 40, dataVistoria: '2026-04-02' } }), /^por volta de 1986, estimado pela idade aparente/);
+assert.match(anoC({ matricula: { anoAverbacao: 2005 } }), /^2005 ou antes, ano da averbação/);
+assert.equal(anoC({}), 'não informado');
 console.log('ok — análise técnica');

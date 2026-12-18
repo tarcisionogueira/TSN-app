@@ -94,7 +94,7 @@ function idadeDoImovel(tec, hoje) {
   }
   // Averbação prova que a construção JÁ existia, não quando foi feita (Porto Velho: habite-se de 2022, idade aparente 15).
   const av = primeiro(tec, 'anoAverbacao');
-  if (av) return { ano: null, anos: Math.max(0, anoAtual - av.valor), aproximado: true, minimo: true, fonte: av.fonte, texto: `construção averbada em ${av.valor}; a obra pode ser mais antiga` };
+  if (av) return { ano: null, anoAverbacao: av.valor, anos: Math.max(0, anoAtual - av.valor), aproximado: true, minimo: true, fonte: av.fonte, texto: `construção averbada em ${av.valor}; a obra pode ser mais antiga` };
   return null;
 }
 
@@ -187,6 +187,15 @@ export function montarAnaliseTecnica({ tecnico = null, tipo = '', areaM2 = null,
   };
 }
 
+// O ano diz COMO foi obtido: idade aparente é a do desgaste, não a da obra; averbação só prova que a obra já existia.
+function anoDeConstrucao(i) {
+  if (!i) return NAO_INFORMADO;
+  if (i.ano && !i.aproximado) return `${i.ano} (${i.fonte})`;
+  if (i.ano) return `por volta de ${i.ano}, estimado pela idade aparente; a obra pode ser de outro ano (${i.fonte})`;
+  if (i.anoAverbacao) return `${i.anoAverbacao} ou antes, ano da averbação da construção (${i.fonte})`;
+  return NAO_INFORMADO;
+}
+
 /** Pares [rótulo, valor] para tela, PDF e Dossiê: um texto só em todos os lugares. */
 export function linhasAnaliseTecnica(a, teto = a?.teto) {
   if (!a) return [];
@@ -195,6 +204,7 @@ export function linhasAnaliseTecnica(a, teto = a?.teto) {
   const fotos = [a.fotos?.captura && `anúncio capturado em ${dataOuNaoInformado(a.fotos.captura)}`, a.fotos?.laudo && `laudo de ${dataOuNaoInformado(a.fotos.laudo)}`].filter(Boolean);
   return [
     ['Idade', a.idade ? `${a.idade.minimo ? 'ao menos ' : a.idade.aproximado ? 'cerca de ' : ''}${a.idade.anos} anos: ${a.idade.texto} (${a.idade.fonte})` : NAO_INFORMADO],
+    ['Ano de construção', anoDeConstrucao(a.idade)],
     ['Metragem construída', a.areaM2 ? `${a.areaM2.toLocaleString('pt-BR')} m²${a.areaConfirmada ? '' : ' (do anúncio)'}` : NAO_INFORMADO],
     ['Padrão', a.padrao ? `${ROTULO_PADRAO[a.padrao]} (${a.padraoFonte})` : NAO_INFORMADO],
     ['Data da avaliação', comFonte(a.dataAvaliacao, dataOuNaoInformado)],

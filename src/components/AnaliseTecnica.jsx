@@ -6,7 +6,7 @@ import { analiseTecnicaDoLote, linhasAnaliseTecnica, explicacaoTeto } from '../l
 
 const COR_NIVEL = { 1: ['#047857', '#ecfdf5', '#a7f3d0'], 2: ['#b45309', '#fffbeb', '#fde68a'], 3: ['#b91c1c', '#fef2f2', '#fecaca'] };
 // Na ficha, só o que ajuda a decidir se vale abrir o relatório.
-const LINHAS_RESUMO = ['Idade', 'Estado de conservação', 'Data da avaliação', 'Tipo de vistoria', 'Data das fotos', 'Teto de reforma', 'Prazo da obra'];
+const LINHAS_RESUMO = ['Idade', 'Ano de construção','Estado de conservação', 'Data da avaliação', 'Tipo de vistoria', 'Data das fotos', 'Teto de reforma', 'Prazo da obra'];
 
 /**
  * Análise do lote para este usuário: a do relatório dele quando existe (usa o padrão e a metragem do relatório), senão a

@@ -14,7 +14,7 @@ export function linhasTecnicasDossie(analise, teto = null) {
   if (!analise) return [];
   const m = new Map(linhasAnaliseTecnica(analise));
   const l = (k) => [k, m.get(k)];
-  return [l('Idade'), l('Metragem construída'), l('Padrão'), l('Data das fotos'), l('Nível de intervenção'),
+  return [l('Idade'), l('Ano de construção'), l('Metragem construída'), l('Padrão'), l('Data das fotos'), l('Nível de intervenção'),
     ['Teto de reforma', teto === null ? `${NAO_INFORMADO}. Preencha o valor de mercado e o lance` : teto > 0 ? `até ${brl(teto)}; acima disso a obra não faz sentido` : 'não cabe reforma: a conta já está no limite da sua margem mínima'],
     l('Prazo da obra'), l('Precisa de profissional')];
 }
