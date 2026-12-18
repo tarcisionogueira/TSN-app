@@ -5,7 +5,7 @@ import { auditLog, auditLogAte } from './_audit.js';
 import { alertarErro } from './_error-alert.js';
 import { cpfDoRegistro, hashCpf, encryptCpf, cpfCriptoAtivo, validarCPF, validarDocumento } from './_cpf.js';
 import { podeContratarAssessoria } from './_assessoria.js';
-import { honorarioComTaxa, cartaoAsaasComTaxa, honorarioSoPorPix } from '../src/utils/taxaHonorario.js';
+import { honorarioComTaxa, cartaoAsaasComTaxa, honorarioSoPorPix, cartaoCursoParcelado } from '../src/utils/taxaHonorario.js';
 import { logAtividade } from './_atividade.js';
 import { planoDaAssinaturaAsaas } from './_recorrencia-unica.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
@@ -771,7 +771,7 @@ export default async function handler(req, res) {
       // 3) Forma de pagamento escolhida NA NOSSA TELA (05/12, PPA7D). Só vale para curso com
       // `cartao_parcelas` no cadastro; o preço do cartão sai daqui (servidor), nunca da tela.
       //   boleto → BOLETO à vista pelo preço da compra; a tela mostra linha digitável + PDF.
-      //   cartao → CREDIT_CARD em N parcelas FIXAS, com o juro repassado (cartao_acrescimo_pct).
+      //   cartao → CREDIT_CARD em 1..cartao_parcelas vezes (escolha da pessoa), juro repassado pela taxa do máximo.
       // Sem `meio` (ou produto sem a configuração) segue o fluxo de sempre: fatura UNDEFINED.
       // 13/12 (dono: nenhum pagamento sai para página externa): produto SEM parcelamento também escolhe o meio na
       // nossa tela — cartão à vista (1x, sem acréscimo) ou boleto.
@@ -784,11 +784,11 @@ export default async function handler(req, res) {
           if (!cr.ok) throw new Error(`cursos_admin_${cr.status}`);   // não conseguir ler ≠ produto sem parcelamento
           [cfg] = await cr.json();
         }
-        parcelas = Number(cfg?.cartao_parcelas) || 0;
-        const pct = parcelas >= 1 ? (Number(cfg?.cartao_acrescimo_pct) || 0) : 0;
-        if (parcelas < 1) parcelas = 1;
+        // 18/12 (dono): a pessoa escolhe de 1x até `cartao_parcelas`; sem escolha, o máximo (comportamento anterior).
+        const c = cartaoCursoParcelado(ini.valor, body.parcelas, Number(cfg?.cartao_parcelas) || 1, cfg?.cartao_acrescimo_pct);
+        parcelas = c.parcelas;
         meio = body.meio;
-        totalCartao = Math.round(Number(ini.valor) * (1 + pct / 100) * 100) / 100;
+        totalCartao = c.total;
       }
       if (meio === 'boleto') {
         // Boleto exige CPF no cliente do Asaas. Cliente antigo achado pelo e-mail pode não ter.

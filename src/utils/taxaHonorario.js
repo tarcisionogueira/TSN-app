@@ -76,3 +76,27 @@ export function cartaoAsaasComTaxa(valor, parcelas, semJurosAte = 1) {
   }
   return { base, parcelas: n, taxa: r2(total - base), total, parcela: r2(total / n) };
 }
+
+/**
+ * Cartão parcelado de CURSO com juro repassado (18/12, dono: a pessoa escolhe em quantas vezes).
+ * O cadastro guarda só o acréscimo do parcelamento MÁXIMO (`cartao_acrescimo_pct` em `cartao_parcelas`).
+ * Dele sai a taxa mensal da tabela Price (PPA7D: 397 → 12x de 41,06 = 3,49% a.m.), e cada número de
+ * parcelas usa essa mesma taxa: 1x = preço à vista, sem juro. Regra ÚNICA: tela, Asaas e Mercado Pago.
+ */
+export function cartaoCursoParcelado(valor, parcelas, parcelasMax, acrescimoPctMax) {
+  const base = r2(Number(valor) || 0);
+  const max = Math.max(1, Math.floor(Number(parcelasMax) || 1));
+  const n = Math.min(Math.max(1, Math.floor(Number(parcelas) || max)), max);
+  const pct = Number(acrescimoPctMax) || 0;
+  if (!(base > 0) || n === 1 || max === 1 || !(pct > 0)) return { parcelas: n, total: base, parcela: r2(base / n) };
+  // Taxa mensal i tal que a parcela Price em `max` vezes dá base*(1+pct)/max (bisseção; função monótona em i).
+  const alvo = (1 + pct / 100) / max;
+  let lo = 0, hi = 1;
+  for (let k = 0; k < 80; k++) {
+    const i = (lo + hi) / 2;
+    if (i / (1 - (1 + i) ** -max) < alvo) lo = i; else hi = i;
+  }
+  const i = (lo + hi) / 2;
+  const parcela = r2(base * i / (1 - (1 + i) ** -n));
+  return { parcelas: n, total: r2(parcela * n), parcela };
+}

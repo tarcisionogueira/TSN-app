@@ -7,7 +7,7 @@
  *   MP_ACCESS_TOKEN  — access_token da conta MP da plataforma (produção)
  *   MP_PUBLIC_KEY    — public_key (usada no frontend para tokenizar cartão)
  */
-import { honorarioComTaxa, gatewayDoBoleto, TETO_BOLETO_MP } from '../src/utils/taxaHonorario.js';
+import { honorarioComTaxa, gatewayDoBoleto, TETO_BOLETO_MP, cartaoCursoParcelado } from '../src/utils/taxaHonorario.js';
 import { valorAEnviar, POLITICA_PARCELAMENTO } from '../src/utils/parcelamento.js';
 import { jurosDoPagamentoMp, bandeiraDoBinMp } from './_gateway-taxas.js';
 import { getUser } from './_auth.js';
@@ -140,18 +140,20 @@ export default async function handler(req, res) {
     const ur = await fetch(`${SB_URL}/auth/v1/admin/users/${compra.user_id}`, { headers: hSb });
     const dono = ur.ok ? await ur.json().catch(() => null) : null;
     if (!dono?.email) return res.status(503).json({ error: 'Não consegui conferir a compra agora. Tente em instantes.' });
-    let n = 1, pct = 0;
+    let maxP = 1, pct = 0;
     if (compra.produto_tipo === 'curso') {
       const pr = await fetch(`${SB_URL}/rest/v1/cursos_admin?id=eq.${compra.produto_id}&select=titulo,cartao_parcelas,cartao_acrescimo_pct`, { headers: hSb });
       if (!pr.ok) return res.status(503).json({ error: 'Não consegui conferir a compra agora. Tente em instantes.' });
       const [cfg] = await pr.json();
-      n = Math.max(1, Number(cfg?.cartao_parcelas) || 1);
-      pct = n >= 1 ? (Number(cfg?.cartao_acrescimo_pct) || 0) : 0;
+      maxP = Math.max(1, Number(cfg?.cartao_parcelas) || 1);
+      pct = Number(cfg?.cartao_acrescimo_pct) || 0;
       descricao = String(cfg?.titulo || descricao).slice(0, 250);
     }
-    if (Math.max(1, Math.floor(Number(dadosCartao?.parcelas) || 1)) !== n) return res.status(400).json({ error: 'Parcelamento diferente do combinado. Recarregue a página.' });
-    // Mesma conta do Asaas (api/asaas.js criar_cobranca_avulsa): total no cartão = preço da compra + acréscimo.
-    valor = Math.round(Number(compra.valor) * (1 + pct / 100) * 100) / 100;
+    // 18/12: as parcelas são as que a pessoa escolheu no Asaas (1..cartao_parcelas). Mesma regra única do Asaas.
+    const pedidas = Math.floor(Number(dadosCartao?.parcelas) || 1);
+    if (!(pedidas >= 1 && pedidas <= maxP)) return res.status(400).json({ error: 'Parcelamento diferente do combinado. Recarregue a página.' });
+    const n = pedidas;
+    valor = cartaoCursoParcelado(compra.valor, n, maxP, pct).total;
     email = dono.email;
     user = { id: compra.user_id, email: dono.email };
     rapidoCtx = { compraId: cid, parcelas: n };

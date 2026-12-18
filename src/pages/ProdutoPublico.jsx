@@ -445,7 +445,7 @@ export default function ProdutoPublico({ tipo }) {
     <div role="radiogroup" aria-label="Forma de pagamento" style={{ display: 'grid', gap: 8, marginBottom: 10 }}>
       {[
         { k: 'boleto', t: 'À vista no boleto', v: `R$ ${brl(totalComExtras)}`, d: 'Acesso liberado assim que o banco compensar (1 a 3 dias úteis).' },
-        { k: 'cartao', t: 'Parcelado no cartão', v: `${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)}`, d: `Total R$ ${brl(totalCartao)} com juros do parcelamento. Acesso na hora.` },
+        { k: 'cartao', t: 'Parcelado no cartão', v: `até ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)}`, d: `Você escolhe em quantas vezes: de 1x sem juros a ${parcelasCartao}x (total R$ ${brl(totalCartao)}). Acesso na hora.` },
       ].map((o) => (
         <label key={o.k} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', padding: '10px 12px', borderRadius: 10,
           border: `2px solid ${meio === o.k ? NAVY : '#e2e8f0'}`, background: meio === o.k ? corSuave(NAVY, '08') : 'white' }}>
@@ -711,7 +711,7 @@ export default function ProdutoPublico({ tipo }) {
       {ehCurso && (
         <HeroVendaCurso produto={produto} temAcesso={temAcesso}
           precoTexto={isPago ? `R$ ${brl(precoBase)}` : null}
-          parcelaTexto={isPago && parcelasCartao > 0 ? `ou ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : null}
+          parcelaTexto={isPago && parcelasCartao > 0 ? `ou até ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : null}
           onComprar={irComprar} onAssistir={() => nav(`/membros/curso/${id}`)} />
       )}
 
@@ -720,7 +720,7 @@ export default function ProdutoPublico({ tipo }) {
         {/* Coluna esquerda, apresentação (estilo Amazon: capa inteira, título, autor, "sobre") */}
         {ehCurso ? <ConteudoVendaCurso produto={produto} aulas={aulas} temAcesso={temAcesso} onComprar={irComprar}
           precoTexto={isPago ? `R$ ${brl(precoBase)}` : null}
-          parcelaTexto={isPago && parcelasCartao > 0 ? `ou ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : null} /> : (
+          parcelaTexto={isPago && parcelasCartao > 0 ? `ou até ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : null} /> : (
         <div>
           {/* Capa em card branco, INTEIRA (objectFit contain) — antes cortava o topo da imagem.
               Sombra com tinta navy da marca em vez de preto genérico. */}
@@ -1055,7 +1055,7 @@ export default function ProdutoPublico({ tipo }) {
                         title={!termoOk ? (aceitouTermo ? 'Complete os dados da nota fiscal para continuar' : 'Marque o aceite do termo para continuar') : undefined}
                         style={{ width: '100%', padding: '15px', background: cor, color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 15, cursor: (comprando || aguardando || !termoOk) ? 'default' : 'pointer', marginBottom: 10, opacity: (comprando || aguardando || !termoOk) ? 0.7 : 1, boxShadow: (comprando || aguardando || !termoOk) ? 'none' : `0 4px 14px ${corSuave(AZUL, '35')}` }}>
                         {comprando ? 'Abrindo pagamento…' : aguardando ? 'Aguardando pagamento…'
-                          : parcelasCartao > 0 ? (meio === 'cartao' ? `Pagar ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : `Gerar boleto de R$ ${brl(totalComExtras)}`)
+                          : parcelasCartao > 0 ? (meio === 'cartao' ? `Pagar no cartão em até ${parcelasCartao}x` : `Gerar boleto de R$ ${brl(totalComExtras)}`)
                           : `Comprar por R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                       </button>
                       </>)
@@ -1129,7 +1129,7 @@ export default function ProdutoPublico({ tipo }) {
                     {isPago && seletorMeio}
                     <button className="bp-btn-hover" onClick={criarContaEComprar} disabled={suLoading || comprando || captcha.pendente}
                       style={{ width: '100%', padding: '15px', background: cor, color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 15, cursor: (suLoading || comprando) ? 'default' : 'pointer', marginBottom: 10, opacity: (suLoading || comprando) ? 0.7 : 1, boxShadow: (suLoading || comprando) ? 'none' : `0 4px 14px ${corSuave(AZUL, '35')}` }}>
-                      {suLoading || comprando ? 'Só um instante…' : isPago ? (parcelasCartao > 0 && meio === 'cartao' ? `Criar conta e pagar ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} →` : `Criar conta e comprar por R$ ${parcelasCartao > 0 ? brl(totalComExtras) : precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} →`) : 'Criar conta e assinar Investidor Pro →'}
+                      {suLoading || comprando ? 'Só um instante…' : isPago ? (parcelasCartao > 0 && meio === 'cartao' ? `Criar conta e pagar no cartão em até ${parcelasCartao}x →` : `Criar conta e comprar por R$ ${parcelasCartao > 0 ? brl(totalComExtras) : precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} →`) : 'Criar conta e assinar Investidor Pro →'}
                     </button>
                     <button className="bp-btn-hover-ghost" onClick={() => nav(`/login?produto=${tipo}:${id}${isPago ? '' : `&plano=top2`}${ref ? `&ref=${ref}` : ''}`)}
                       style={{ width: '100%', padding: '12px', background: 'white', color: '#374151', border: '1px solid #e2e8f0', borderRadius: 12, fontWeight: 600, fontSize: 14, cursor: 'pointer', marginBottom: 16 }}>

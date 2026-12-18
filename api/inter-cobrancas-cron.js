@@ -47,6 +47,25 @@ async function dispararCartorio() {
   }
 }
 
+/**
+ * Classificação de anexos pelo conteúdo (18/12, #660): o GitHub Actions marcado para cada 15 min disparava ~2x/dia e a fila
+ * de lotes ATIVOS passou de 13 mil. Mesmo arranjo do cartório: sem vaga para cron na Vercel, esta rotina de 10 min
+ * dispara a rodada (60 anexos, sem IA, custo zero) e só espera o aceite.
+ */
+async function dispararClassificador() {
+  const base = process.env.APP_BASE_URL || 'https://www.bidprobrasil.com.br';
+  try {
+    const r = await fetch(`${base.replace('://bidprobrasil', '://www.bidprobrasil')}/api/classificar-anexos-cron`, {
+      headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` }, signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) { console.error('[inter-cobrancas-cron] classificador respondeu', r.status); return { erro: `HTTP ${r.status}` }; }
+    return { ok: true };
+  } catch (e) {
+    // Timeout é o normal: a rodada leva ~2 min e segue do lado de lá.
+    return { disparado: true, sem_resposta: String(e?.message || e).slice(0, 80) };
+  }
+}
+
 export default async function handler(req, res) {
   if (!isCronAuthorized(req)) return res.status(401).json({ error: 'Não autorizado' });
   if (!interConfigurado()) return res.status(200).json({ ok: true, pulado: 'sem credencial do Inter' });
@@ -67,8 +86,8 @@ export default async function handler(req, res) {
       if (erro) falhas++;
       if (atual?.baixa_aplicada_em && !linha.baixa_aplicada_em) baixas++;
     }
-    const cartorio = await dispararCartorio();
-    const out = { ok: true, abertas: abertas.length, consultadas, baixas, falhas, cortado, webhook, cartorio };
+    const [cartorio, classificador] = await Promise.all([dispararCartorio(), dispararClassificador()]);
+    const out = { ok: true, abertas: abertas.length, consultadas, baixas, falhas, cortado, webhook, cartorio, classificador };
     console.log('[inter-cobrancas-cron]', JSON.stringify(out));
     return res.status(200).json(out);
   } catch (e) {
