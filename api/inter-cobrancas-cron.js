@@ -48,7 +48,7 @@ async function dispararCartorio() {
 }
 
 /**
- * Classificação de anexos pelo conteúdo (18/12, #660): o GitHub Actions marcado para */15 disparava ~2x/dia e a fila
+ * Classificação de anexos pelo conteúdo (18/12, #660): o GitHub Actions marcado para cada 15 min disparava ~2x/dia e a fila
  * de lotes ATIVOS passou de 13 mil. Mesmo arranjo do cartório: sem vaga para cron na Vercel, esta rotina de 10 min
  * dispara a rodada (60 anexos, sem IA, custo zero) e só espera o aceite.
  */
