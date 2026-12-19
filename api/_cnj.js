@@ -7,10 +7,12 @@ import { extrairPartesProcesso } from './_partes-processo.js';
 
 // A chave do DataJud é PÚBLICA (publicada pelo CNJ em datajud-wiki.cnj.jus.br/api-publica/acesso) e o CNJ a troca
 // sem aviso: em 10/12/2026 a antiga (cDZH…) passou a dar 401 e todo documental saiu "processo não verificado".
-// Ordem: a da Vercel (CNJ_DATAJUD_KEY) e, se o CNJ recusar (401/403), a publicada vigente abaixo. Ao trocar de
-// novo: atualize CHAVE_PUBLICADA com a da wiki (não é segredo) — a variável da Vercel vira opcional.
+// Ordem (19/12): a PUBLICADA vigente abaixo primeiro e a da Vercel (CNJ_DATAJUD_KEY) só se o CNJ recusar (401/403).
+// Antes era o contrário, e a da Vercel ficou velha: toda instância fria gastava uma chamada recusada antes de cair
+// na certa (log "[cnj] chave 0 recusada (HTTP 401)"). Ao trocar de novo: atualize CHAVE_PUBLICADA com a da wiki
+// (não é segredo) — a variável da Vercel vira opcional.
 const CHAVE_PUBLICADA = 'TXpyMllLSUJIOW84aDU4bldtY2M6ZnQxaTN0WkxRcENaanQzWU9aRGw2dw=='; // wiki do CNJ, lida em 12/12/2026
-const CHAVES = [...new Set([process.env.CNJ_DATAJUD_KEY, CHAVE_PUBLICADA].filter(Boolean))];
+const CHAVES = [...new Set([CHAVE_PUBLICADA, process.env.CNJ_DATAJUD_KEY].filter(Boolean))];
 let chaveBoa = 0; // índice da última chave aceita (vale para a instância quente)
 const CNJ_KEY = CHAVES[0];
 const BASE_URL = 'https://api-publica.datajud.cnj.jus.br';
