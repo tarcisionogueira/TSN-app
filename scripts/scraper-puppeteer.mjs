@@ -1391,7 +1391,11 @@ async function scraperSuperbidNet(browser, { portalId, stores, fonte, leiloeiro,
       const diagParcial = all.length > 0 && paginaFalhou
         ? `parou na página ${paginaFalhou.pagina} (${all.length} coletadas até ali): ${paginaFalhou.motivo}` : null;
       // Loja lida INTEIRA: a API informou o total e nós lemos pelo menos isso, sem página falha.
-      const enumeracaoCompleta = !!lojas && !paginaFalhou && Number.isFinite(r1.total) && r1.total > 0 && all.length >= r1.total;
+      // Sem `total` na resposta (19/12, #730: a rodada de 14h41 não varreu a DILSONMOREIRA, 2 abertos × 1 lote velho de
+      // 30/11), vale a outra prova: a paginação chegou ao FIM sozinha (página menor que PS, nenhuma falha, antes do teto).
+      const fimNatural = !paginaFalhou && all.length > 0 && all.length < 100 * PS && all.length % PS !== 0;
+      const enumeracaoCompleta = !!lojas && !paginaFalhou && (Number.isFinite(r1.total) && r1.total > 0
+        ? all.length >= r1.total : fimNatural);
 
       // Segunda passada, SEM fieldList (payload cheio) — só assim `product.galleryJson`
       // sobrevive. Extrai só id+link de cada foto e descarta o resto na hora, pra não
@@ -1637,7 +1641,7 @@ async function scraperSuperbidNet(browser, { portalId, stores, fonte, leiloeiro,
     if (diagParcial) imoveis.coletaParcial = diagParcial;
     if (coleta.enumeracaoCompleta && !diagParcial) {
       imoveis.enumeracaoCompleta = true;
-      console.log(`    ✓ ${leiloeiro}: loja lida inteira (${offers.length} de ${coleta.totalApi} ofertas abertas informadas pela API)`);
+      console.log(`    ✓ ${leiloeiro}: loja lida inteira (${offers.length} de ${coleta.totalApi ?? 'total não informado — paginação terminou sem falha'} ofertas abertas)`);
     }
     return imoveis;
   } catch (err) {
