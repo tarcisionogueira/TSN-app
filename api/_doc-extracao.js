@@ -125,7 +125,7 @@ export function extrairMatriculaTexto(texto) {
     areaPrivativaM2: (areaEdificacao >= 5 ? areaEdificacao : null) || area(privDireto) || area(privInvertido),
     areaTotalM2: area(new RegExp(`[áa]rea\\s+total\\s*(?:de\\s+|com\\s+|:\\s*)?${N}\\s*${UN}`, 'gi')),
     areaTerrenoM2: area(new RegExp(`(?:[áa]rea\\s+d[oe]\\s+terreno|terreno\\s+(?:medindo|com\\s+[áa]rea))\\s*(?:de\\s+|:\\s*)?${N}\\s*${UN}`, 'gi')),
-    numeroMatricula: (t.match(/matr[íi]cula\s*(?:n[ºo°.]?\s*)?[:.]?\s*(\d{1,3}(?:\.\d{3})+|\d{2,7})\b/i)?.[1] || '').replace(/\./g, '') || null,
+    numeroMatricula: (t.match(/matr[íi]cula\s*(?:n[.ºo°]{0,2}\s*)?[:.]?\s*(\d{1,3}(?:\.\d{3})+|\d{2,7})\b/i)?.[1] || '').replace(/\./g, '') || null,
   };
   return (out.areaPrivativaM2 || out.areaTotalM2 || out.areaTerrenoM2 || out.numeroMatricula) ? out : null;
 }

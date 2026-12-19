@@ -159,6 +159,17 @@ const FONTES_INTERNACIONAIS = new Set(['SUPERBID', 'SBID9', 'SBID21', 'SOLD']);
 // real). Zero falso-positivo (nenhum imóvel de verdade seria descartado) — só então ligado.
 // FRAZAO entrou em 28/10 (61 "EQUIPAMENTOS RETORNADOS DAS LOJAS" gravados como imóvel comercial): diff contra os 88
 // ativos da fonte — os 61 equipamentos fora, os 27 imóveis dentro, nenhum outro.
+// Nº da matrícula citado no texto do anúncio (19/12, #405). Devolve só quando há UM número distinto: "matrícula
+// nº 13.843", "Matrícula n.º 5.610", "Matrícula: 31886". Vários números = vários imóveis ou averbações → null.
+export function matriculaUnicaDoTexto(texto) {
+  const t = String(texto || '').replace(/<[^>]+>/g, ' ');
+  const achados = new Set();
+  for (const m of t.matchAll(/matr[íi]cula\s*(?:n[.ºo°]{0,2}\s*)?[:.]?\s*(\d{1,3}(?:\.\d{3})+|\d{2,7})(?![\d.,]\d)/gi)) {
+    achados.add(m[1].replace(/\./g, ''));
+  }
+  return achados.size === 1 ? [...achados][0] : null;
+}
+
 const FONTES_FORA_DO_ACERVO_VALIDADAS = new Set(['SUPERBID', 'LJUD', 'VIP', 'LEILAOBRASIL', 'LEILOTECH', 'ROCHALEILOES', 'FRAZAO']);
 const baseFonte = (f) => String(f || '').trim().toUpperCase().replace(/\s+\d.*$/, ''); // "SBID9 1-500" → "SBID9"
 const ehEstrangeiroPelaCidade = (fonte, cidade) => {
@@ -1528,6 +1539,9 @@ async function scraperSuperbidNet(browser, { portalId, stores, fonte, leiloeiro,
         ocupacao: ext.ocupacao || null,
         // 20/09: descrição real do leiloeiro (Superbid) — mesmo motivo do fix acima (SOLD).
         descricao: desc.replace(/<[^>]+>/g, '').slice(0, 8000),
+        // Nº DA MATRÍCULA DO TEXTO (19/12, #405): a Superbid escreve "Matrícula nº 13.843" e não publica o PDF.
+        // Só grava quando o texto cita UM número só (lote com várias matrículas fica para o documental).
+        ...(matriculaUnicaDoTexto(desc) ? { numero_matricula: matriculaUnicaDoTexto(desc) } : {}),
         link_edital: loteUrl,
         // Galeria (17/09): `galeriaPorId` só vem preenchido com SUPERBID_GALERIA=1 (ver
         // acima) — sem isso, `fotosGaleria` fica `[]` e o comportamento é IDÊNTICO a antes
