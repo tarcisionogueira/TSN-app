@@ -175,6 +175,7 @@ export function parseDetalhe(html, urlLote, { agora = new Date() } = {}) {
     situacao,
     // Lote só de bem móvel/outro (sem `imovel`) não é imóvel — o filtro `tipo_filtro=imoveis` já deveria excluir.
     naoImovel: bens.length > 0 && bens.every((b) => !b.imovel && b.movel_ou_outro),
+    suspenso: !!lote.motivo_suspensao || /suspens/i.test(situacao || ''), // #687: campo da API
     encerrado: FORA.test(situacao) || !!lote.motivo_suspensao || (fim ? Date.parse(fim) < agora : false),
   };
 }

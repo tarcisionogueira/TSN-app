@@ -148,6 +148,7 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
     // "Aberto", "Aguarde", "Em loteamento" seguem; vendido/encerrado/cancelado/suspenso/retirado/condicional saem.
     encerrado: /vendid|encerrad|cancelad|suspens|retirad|arrematad|prejudicad|desert|fechad/i.test(status)
       || (Number.isFinite(fim) && fim < agora),
+    suspenso: /suspens/i.test(status), // #687: campo de status do site
   };
 }
 

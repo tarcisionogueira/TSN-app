@@ -226,6 +226,7 @@ export function parseDetalhe(html, url, { agora = new Date(), tenant = TENANTS.k
     leiloeiro: tenant?.leiloeiro || null,
     status,
     encerrado: RE_FECHADO.test(status) || pracasVencidas,
+    suspenso: /suspens/i.test(status), // #687
   };
 }
 

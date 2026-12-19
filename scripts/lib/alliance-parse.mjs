@@ -130,6 +130,7 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
     naoImovel: /ve[íi]culo|carreta|m[áa]quina|bombas?\b|barco|motocicleta/i.test(tituloLeilao) && !/im[óo]ve|terreno|apartamento|casa|sala|galp[ãa]o|pr[ée]dio/i.test(tituloLeilao),
     // Venda direta sem praça: aberta enquanto o site oferece o lance e o botão não diz o contrário.
     encerrado: fechado || (fim ? Date.parse(fim) < agora : !venda),
+    suspenso: /suspens/i.test(status), // #687: botão de status do site, não palavra solta
   };
 }
 

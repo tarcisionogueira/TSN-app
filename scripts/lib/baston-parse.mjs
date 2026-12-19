@@ -98,6 +98,7 @@ export function parseDetalhe(html, url) {
     link_matricula: anexos.find((a) => a.tipo === 'matricula')?.url || null,
     link_foto: fotos[0] || null,
     encerrado: /Leil[ãa]o\s+(?:Encerrado|Cancelado|Suspenso)|status-encerrado|status-cancelado|status-suspenso/i.test(h),
+    suspenso: /Leil[ãa]o\s+Suspenso|status-suspenso/i.test(h), // #687: selo/classe do site
   };
 }
 

@@ -141,6 +141,7 @@ export async function parseDetalhe(html, url, { fetchFonte = null, agora = new D
     situacao: /suspens/i.test(cabecalho) ? 'Suspenso' : situacao,
     aviso,
     naoImovel: false,
+    suspenso: /suspens/i.test(cabecalho) || /suspens/i.test(situacao || ''), // #687
     encerrado: FORA.test(`${situacao || ''} ${/suspens/i.test(cabecalho) ? 'suspenso' : ''}`) || (data ? Date.parse(data) < agora : false),
   };
 }
