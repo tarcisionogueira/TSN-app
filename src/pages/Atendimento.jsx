@@ -400,15 +400,46 @@ export default function Atendimento() {
     return () => { recarregar.cancelar(); supabase.removeChannel(ch); };
   }, [filtro]);
 
+  // RESSINCRONIZAR (19/12, pendência #685): no celular o realtime cai calado com o app em segundo plano ou sem rede,
+  // e o que chegou nesse meio-tempo nunca aparece. Ao voltar (aba visível, rede de volta ou canal reconectado), relê a
+  // fila e a conversa aberta. Leitura que falha não apaga o que está na tela.
+  const ativoRef = useRef(null);
+  ativoRef.current = chamadoAtivo;
+  const ressincRef = useRef(null);
+  ressincRef.current = async () => {
+    carregarChamados();
+    const c = ativoRef.current; if (!c) return;
+    const { data, error } = await supabase.from('chamados_mensagens').select('*').eq('chamado_id', c.id).order('criado_em', { ascending: true });
+    if (error) { console.warn('[atendimento] ressincronizar conversa:', error.message); return; }
+    if (ativoRef.current?.id === c.id) setMensagens(data || []);
+    const { data: ch, error: eCh } = await supabase.from('chamados').select('*').eq('id', c.id).maybeSingle();
+    if (eCh) console.warn('[atendimento] ressincronizar chamado:', eCh.message);
+    else if (ch && ativoRef.current?.id === c.id) setChamadoAtivo((prev) => (prev?.id === ch.id ? { ...prev, ...ch } : prev));
+  };
+  useEffect(() => {
+    let ultima = 0;
+    const agora = () => { if (Date.now() - ultima < 3000) return; ultima = Date.now(); ressincRef.current?.(); };
+    const vis = () => { if (document.visibilityState === 'visible') agora(); };
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('online', agora);
+    window.addEventListener('focus', agora);
+    return () => { document.removeEventListener('visibilitychange', vis); window.removeEventListener('online', agora); window.removeEventListener('focus', agora); };
+  }, []);
+
   // Realtime: mensagem nova em QUALQUER conversa sobe a conversa na fila (14/12, dono).
   useEffect(() => {
+    let caiu = false;
     const ch = supabase.channel('fila-mensagens')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chamados_mensagens' }, (p) => {
         const m = p.new; if (!m?.chamado_id) return;
         setChamados((cs) => cs.map((c) => (c.id === m.chamado_id
           ? { ...c, ...(/^📞 Autorizou a ligação/.test(m.conteudo || '') ? { liga_ate: new Date(Date.now() + 7 * 86400000).toISOString() } : /^📞 Não autorizou a ligação/.test(m.conteudo || '') ? { liga_ate: null } : {}), ult_em: m.criado_em, ult_autor: m.autor_tipo, ult_trecho: String(m.conteudo || '').replace(/\s+/g, ' ').slice(0, 90) } : c)));
       })
-      .subscribe();
+      // Canal que caiu e voltou: o que chegou enquanto estava fora não vem pelo realtime — relê.
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { if (!caiu) console.warn('[atendimento] realtime caiu:', status); caiu = true; }
+        else if (status === 'SUBSCRIBED' && caiu) { caiu = false; ressincRef.current?.(); }
+      });
     return () => supabase.removeChannel(ch);
   }, []);
 
