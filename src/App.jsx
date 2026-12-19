@@ -246,9 +246,11 @@ function RedirectPlano() {
 
 // Redireciona não-logados para /login preservando o destino
 function PrivateRoute({ children, roles }) {
-  const { isLoggedIn, role, loading, ativo } = useAuth();
+  const { isLoggedIn, role, loading, ativo, userReal, perfilUid } = useAuth();
   const loc = useLocation();
   if (loading) return null;
+  // #430 item 4: rota com papel espera o perfil DESTE usuário (logo após o login ele ainda não chegou).
+  if (roles && isLoggedIn && userReal?.id && perfilUid !== userReal.id) return null;
   // 25/10 (dono, print da tela "Entrar"): visitante que clicou num LOTE ou numa busca é quase sempre gente nova —
   // abre no CADASTRO com o motivo; "Já tenho conta" segue a um clique e o next é preservado nos dois modos.
   if (!isLoggedIn) {

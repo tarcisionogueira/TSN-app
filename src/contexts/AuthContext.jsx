@@ -175,6 +175,9 @@ export function AuthProvider({ children }) {
   const [planoLegado, setPlanoLegado] = useState(false); // assinante antigo (cota 15+15+5)
   const [loading, setLoading]       = useState(true);
   const [mfaPendente, setMfaPendente] = useState(false);
+  // #430 item 4 (19/12): de quem é o perfil (role) já aplicado. No SIGNED_IN o usuário chega antes do papel, e a rota
+  // que exige papel avaliava o 'explorador' inicial e mandava para "/" com replace — o next= do login se perdia.
+  const [perfilUid, setPerfilUid] = useState(null);
   // PostHog (13/10): só identifica quando o perfil terminou de carregar — antes disso o papel é o
   // padrão 'explorador' e a sessão da equipe seria gravada. Sem usuário = visitante anônimo.
   useEffect(() => { if (!loading) identificarPostHog(user?.id || null, user ? role : null); }, [loading, user?.id, role]);
@@ -201,8 +204,8 @@ export function AuthProvider({ children }) {
       if (ref) salvarRef(ref); // localStorage + janela de 30 dias (sobrevive a fechar a aba)
     } catch { /* ignore */ }
     // Verificar expiração de 24h na carga inicial
-    const aplicarPerfil = (p) => {
-      setRole(p.role); setAtivo(p.ativo); setInad(p.inadimplenteDias);
+    const aplicarPerfil = (p, uid) => {
+      setRole(p.role); setAtivo(p.ativo); setInad(p.inadimplenteDias); setPerfilUid(uid ?? null);
       setCadastroIncompleto(p.cadastroIncompleto ?? false); setNome(p.nome || '');
       setPlanoLegado(p.planoLegado ?? false);
     };
@@ -229,7 +232,7 @@ export function AuthProvider({ children }) {
         uGravado = k ? sessaoUtil(JSON.parse(localStorage.getItem(k) || 'null')) : null;
       } catch { /* storage bloqueado: segue como visitante */ }
       const cachedV = uGravado?.id ? loadPerfilCache(uGravado.id) : null;
-      if (uGravado && cachedV && !isSessionExpired()) { setUser(uGravado); aplicarPerfil(cachedV); }
+      if (uGravado && cachedV && !isSessionExpired()) { setUser(uGravado); aplicarPerfil(cachedV, uGravado.id); }
       setLoading(false);
       import('../utils/reportarErro.js')
         .then((m) => m?.reportarErroCliente?.({ msg: `auth: sessão não respondeu em 8s (${uGravado ? (cachedV ? 'liberado com cache' : 'sessão gravada sem cache') : 'sem sessão gravada'})` }))
@@ -252,10 +255,10 @@ export function AuthProvider({ children }) {
       if (!u) { liberar(); return; }
       // Hidrata do cache NA HORA (se houver) e já libera a UI — sem esperar a rede.
       const cached = loadPerfilCache(u.id);
-      if (cached) { aplicarPerfil(cached); liberar(); }
+      if (cached) { aplicarPerfil(cached, u.id); liberar(); }
       // Revalida em 2º plano; só o 1º acesso (sem cache) espera a query.
-      fetchPerfil(u.id).then((p) => { aplicarPerfil(p); if (podeCachear(p)) savePerfilCache(u.id, p); liberar(); })
-        .catch(() => liberar());
+      fetchPerfil(u.id).then((p) => { aplicarPerfil(p, u.id); if (podeCachear(p)) savePerfilCache(u.id, p); liberar(); })
+        .catch(() => { setPerfilUid(u.id); liberar(); });
     }).catch(() => liberar());
 
     // Atualiza atividade em cliques e teclas
@@ -288,6 +291,7 @@ export function AuthProvider({ children }) {
       setTimeout(async () => {
         const p = await fetchPerfil(u?.id);
         setRole(p.role);
+        setPerfilUid(u?.id ?? null);
         setAtivo(p.ativo);
         setInad(p.inadimplenteDias);
         setCadastroIncompleto(p.cadastroIncompleto ?? false);
@@ -501,7 +505,9 @@ export function AuthProvider({ children }) {
           // Roda depois do oauthDest para não competir com ele, e o `limparConvite` garante
           // que aconteça no máximo uma vez.
           const planoPend = lerConvite(CHAVE_PLANO);
-          if (planoPend && !oauthDest) {
+          // #430 item 5 (19/12): perfil ILEGÍVEL (500/rede) devolve role 'explorador' — decidir por ele mandava ao checkout
+          // pagar de novo quem já estava no plano, e apagava o pedido. Sem leitura, o plano pendente espera o próximo login.
+          if (planoPend && !oauthDest && !p.falhouLeitura) {
             limparConvite(CHAVE_PLANO);
             // Já está no plano que pediu (webhook chegou antes, ou pagou por outro caminho):
             // não manda para o checkout cobrar de novo.
@@ -544,7 +550,7 @@ export function AuthProvider({ children }) {
               const atual = window.location.hash.replace(/^#/, '');
               const planoMeta = String(md.pos_cadastro_plano || '').replace(/_anual$/, '');
               const jaNoPlano = !!planoMeta && /^\/checkout/.test(destMeta) && String(p.role || '').replace(/_anual$/, '') === planoMeta;
-              if (destMeta && recente && !jaUsado && !jaNoPlano && /^\/(?!\/)/.test(destMeta) && (atual === '' || atual === '/')) {
+              if (destMeta && recente && !jaUsado && !jaNoPlano && !p.falhouLeitura && /^\/(?!\/)/.test(destMeta) && (atual === '' || atual === '/')) {
                 try { localStorage.setItem(marca, '1'); } catch { /* sem marca: a janela de 3 dias limita a repetição */ }
                 window.location.hash = destMeta;
               }
@@ -687,7 +693,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={{
-      user: usuarioVisivel, userReal: user, mfaPendente, role: roleVisivel, roleReal: role, nome, ativo, inadimplenteDias, loading, cadastroIncompleto, setCadastroIncompleto, planoLegado,
+      user: usuarioVisivel, userReal: user, perfilUid, mfaPendente, role: roleVisivel, roleReal: role, nome, ativo, inadimplenteDias, loading, cadastroIncompleto, setCadastroIncompleto, planoLegado,
       isAdmin: roleVisivel === 'admin',
       isLoggedIn: !!user,
       impersonate, iniciarSuporte, encerrarSuporte, podeImpersonar,
