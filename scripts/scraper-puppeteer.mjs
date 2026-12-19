@@ -500,11 +500,15 @@ async function salvarEFinalizar(imoveis, fonte) {
   const trava = travaDoSweep({ salvos, coletados: imoveis.length, varriveisAntes, ativosAntes, totalRecente });
   const metadeDoAcervo = trava.bloqueado;
   const demaisProtegidos = protegidos.length > MAX_PROTEGIDOS;
-  const sweepBloqueado = imoveis.coletaParcial || eAtivos || metadeDoAcervo || demaisProtegidos;
+  // FONTE PEQUENA COM ENUMERAÇÃO PROVADA (19/12, #730): a DILSONMOREIRA tinha 2 abertos na loja e 16 ativos aqui; a
+  // trava de 50% e o piso de 3 impediam a saída dos 14 que sumiram. Quando o coletor PROVA que leu o catálogo inteiro
+  // (total da API = lidos, sem página falha), a lista curta é a verdade — as outras travas continuam valendo.
+  const enumeracaoProvada = imoveis.enumeracaoCompleta === true && !imoveis.coletaParcial;
+  const sweepBloqueado = imoveis.coletaParcial || eAtivos || (metadeDoAcervo && !enumeracaoProvada) || demaisProtegidos;
   // PISO DO SWEEP (22/10, #277): era `salvos > 50` fixo — fonte pequena (TOTALLEILOES 10, CALIL…) nunca
   // desligava o lote que saiu do site. O que protege contra lista ruim é o freio RELATIVO (metadeDoAcervo)
   // e a coleta parcial; o piso absoluto só evita varrer por 1–2 lotes soltos.
-  const SWEEP_MIN = 3;
+  const SWEEP_MIN = enumeracaoProvada ? 1 : 3;
   if (sweepBloqueado && gravouTudo && salvos >= SWEEP_MIN) {
     const pq = imoveis.coletaParcial ? `coleta parcial (${imoveis.coletaParcial})`
       : eAtivos ? 'acervo ativo não pôde ser contado'
@@ -1281,7 +1285,9 @@ async function scraperSuperbidNet(browser, { portalId, stores, fonte, leiloeiro,
           const r = await fetch(apiUrl(n, fields), { headers: { Accept: 'application/json' } });
           if (!r.ok) return { arr: null, motivo: `HTTP ${r.status}` };
           const d = await r.json();
-          return { arr: d.offers || d.content || d.results || d.items || (Array.isArray(d) ? d : []), motivo: null };
+          // `total` (19/12, #730): quantas ofertas abertas a API diz ter — prova de enumeração completa em loja pequena.
+          const tot = Number(d?.total ?? d?.totalElements ?? d?.totalCount);
+          return { arr: d.offers || d.content || d.results || d.items || (Array.isArray(d) ? d : []), motivo: null, total: Number.isFinite(tot) ? tot : null };
         } catch (e) { return { arr: null, motivo: `erro: ${String(e?.message || e).slice(0, 100)}` }; }
       };
       // 05/10 (pendência 42): o 429 (rate-limit) já chegava no `motivo`, mas o retry só cobria
@@ -1348,6 +1354,8 @@ async function scraperSuperbidNet(browser, { portalId, stores, fonte, leiloeiro,
       const diagVazio = all.length === 0 && motivosPag1.length ? motivosPag1.join(' · ') : null;
       const diagParcial = all.length > 0 && paginaFalhou
         ? `parou na página ${paginaFalhou.pagina} (${all.length} coletadas até ali): ${paginaFalhou.motivo}` : null;
+      // Loja lida INTEIRA: a API informou o total e nós lemos pelo menos isso, sem página falha.
+      const enumeracaoCompleta = !!lojas && !paginaFalhou && Number.isFinite(r1.total) && r1.total > 0 && all.length >= r1.total;
 
       // Segunda passada, SEM fieldList (payload cheio) — só assim `product.galleryJson`
       // sobrevive. Extrai só id+link de cada foto e descarta o resto na hora, pra não
@@ -1378,7 +1386,7 @@ async function scraperSuperbidNet(browser, { portalId, stores, fonte, leiloeiro,
         }
       }
 
-      return { offers: all, galeriaPorId: galeria, diagVazio, diagParcial };
+      return { offers: all, galeriaPorId: galeria, diagVazio, diagParcial, enumeracaoCompleta, totalApi: r1.total ?? null };
     };
     let coleta = await page.evaluate(coletarNaPagina, [portalId, stores || null, buscarGaleria]);
     if (!coleta.offers.length && !naOrigemDaApi && /Failed to fetch/i.test(coleta.diagVazio || '')) {
@@ -1587,6 +1595,10 @@ async function scraperSuperbidNet(browser, { portalId, stores, fonte, leiloeiro,
     // 23/09: a paginação que parou por FALHA (não por fim do catálogo) viaja até o sweep de
     // salvarEFinalizar — antes o aviso morria no log e o sweep aposentava o resto do acervo.
     if (diagParcial) imoveis.coletaParcial = diagParcial;
+    if (coleta.enumeracaoCompleta && !diagParcial) {
+      imoveis.enumeracaoCompleta = true;
+      console.log(`    ✓ ${leiloeiro}: loja lida inteira (${offers.length} de ${coleta.totalApi} ofertas abertas informadas pela API)`);
+    }
     return imoveis;
   } catch (err) {
     console.log(`  Erro ${leiloeiro}: ${err.message.slice(0, 100)}`);
