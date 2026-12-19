@@ -252,6 +252,10 @@ async function totaisImoveis(ler, clienteIds) {
   return t;
 }
 
+// Veículo concluído = retirado E transferido (documento em nome). Regra do dono, 19/12 (regra_negocio
+// 'veiculo_operacao_concluida'): é o paralelo de imissão na posse + registro do imóvel.
+export const VEICULO_CONCLUIDO = ['documentado', 'concluido'];
+
 async function totaisVeiculos(ler, clienteIds) {
   const t = vazio();
   if (Array.isArray(clienteIds) && !clienteIds.length) return t;
@@ -271,7 +275,7 @@ async function totaisVeiculos(ler, clienteIds) {
       aquisicao,
       avaliacao: num(c.valor_fipe) ?? fipe.get(String(c.veiculo_id)) ?? null,
       mercado: c.veiculo_id ? mercadoDe(c.cliente_id, c.veiculo_id) : null,
-      concluida: c.etapa === 'concluido',
+      concluida: VEICULO_CONCLUIDO.includes(c.etapa),
     });
   }
   return t;

@@ -10,7 +10,7 @@
  */
 export const config = { runtime: 'edge' };
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
-import { montarAgenda, totaisRealizadas } from './_agenda-leiloes.js';
+import { montarAgenda, totaisRealizadas, VEICULO_CONCLUIDO } from './_agenda-leiloes.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -205,7 +205,9 @@ export default async function handler(req) {
       // Veículos (19/12): arrematado e não concluído = em andamento; 'concluido' = concluída. Caso aberto sem
       // valor de arremate ainda não é operação (mesma régua de totaisVeiculos em _agenda-leiloes.js).
       const veicCli = (veicCasos || []).filter((v) => v.cliente_id === p.id && (Number(v.valor_total_pago) > 0 || Number(v.valor_arremate) > 0));
-      const veicConcluidos = veicCli.filter((v) => v.etapa === 'concluido').length;
+      // Regra do dono (19/12, regra_negocio 'veiculo_operacao_concluida'): veículo só está CONCLUÍDO com retirada
+      // E transferência — o paralelo de posse + registro do imóvel. Retirado aguardando o documento segue em andamento.
+      const veicConcluidos = veicCli.filter((v) => VEICULO_CONCLUIDO.includes(v.etapa)).length;
       const veicAndamento = veicCli.length - veicConcluidos;
       // Operação própria do ADMIN que não é caso (mesma régua do painel: conta como concluída).
       const deCaso = new Set(casosCliente.map((c) => String(c.imovel_id)));
