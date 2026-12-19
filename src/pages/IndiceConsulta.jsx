@@ -403,6 +403,12 @@ export default function IndiceConsulta() {
               <span style={{ fontSize: 14, fontWeight: 800, color: '#111' }}>{form.cidade}/{form.uf}{reg.bairro_norm ? ` · ${form.bairro}` : ''}</span>
               <span style={{ fontSize: 11, color: '#64748b' }}>nível {nivelLabel} · {reg.n_amostras || 0} amostras{reg.n_venda != null ? ` (${reg.n_venda} venda · ${reg.n_locacao || 0} locação)` : ''}</span>
             </div>
+            {/* #487 (19/12): na cidade o corpus vem das regiões pesquisadas (leilão), até ~39% abaixo do FipeZAP. */}
+            {(reg.nivel || 'cidade') === 'cidade' && (
+              <div style={{ fontSize: 11, color: '#475569', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '6px 10px', marginBottom: 10, lineHeight: 1.5 }}>
+                No nível cidade, o número representa as regiões pesquisadas (onde há imóveis de leilão e relatórios), que costumam ser mais baratas que a média do município; não é a média da cidade inteira.
+              </div>
+            )}
             {/* SUBIU DE NÍVEL (15/11, #484 item 3): com menos de 5 unidades independentes no nível pedido, o valor vem do
                 nível acima — e o cliente lê isso aqui, em vez de achar que o número é da vizinhança. */}
             {reg.nivel_aviso && (
