@@ -67,5 +67,12 @@ export default async function handler(req, res) {
     return;
   }
   console.log('[informar-vendido]', JSON.stringify({ imovelId, userId: user.id }));
+  // #213 (19/12): o log da Vercel some em ~3 dias e o botão ficava sem medida. Rastro durável em eventos_atividade;
+  // falhar aqui não desfaz o aviso (o lote já saiu), só fica no log.
+  const ev = await sb('eventos_atividade', {
+    method: 'POST', headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ user_id: user.id, tipo: 'informar_vendido', rota: '/api/informar-vendido', alvo: imovelId, detalhe: 'CEF desativado pelo aviso do cliente' }),
+  }).catch((e) => ({ ok: false, status: String(e?.message || e) }));
+  if (!ev.ok) console.error('[informar-vendido] rastro não gravado', ev.status);
   res.status(200).json({ ok: true, removido: true });
 }
