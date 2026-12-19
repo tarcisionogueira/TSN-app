@@ -5709,10 +5709,16 @@ function ltNum(v) {
 
 const LT_IMOVEL = /im[oó]vel|imob|apartament|\bcasa\b|terreno|\bl[oó]te\b|rural|urban|s[íi]tio|fazenda|ch[aá]cara|gale|sala comercial|comercial|pr[eé]dio|sobrado|cobertura|kitnet|flat|gleba|\bloja\b/i;
 
+// 19/12 (#371): "LOTE COM 500 CADEIRAS UNIVERSITÁRIAS" entrava como terreno — "lote" é palavra de imóvel E de leilão de
+// bens. Bem móvel nomeado no título, sem nenhuma palavra forte de imóvel, não entra.
+const LT_BEM_MOVEL = /\b(cadeiras?|mesas?|carteiras?|arm[áa]rios?|computadores?|notebooks?|monitores?|m[óo]veis|mobili[áa]rio|equipamentos?|sucatas?|ve[íi]culos?|motos?|motocicletas?|caminh(?:[ãa]o|[õo]es)|tratores?|m[áa]quinas?|ferramentas?|eletr[ôo]nicos?|celulares?|j[óo]ias?)\b/i;
+const LT_IMOVEL_FORTE = /im[oó]vel|apartament|\bcasa\b|terreno|sala comercial|galp[ãa]o|pr[eé]dio|matr[íi]cula|\d+[.,]?\d*\s*m²|fazenda|ch[aá]cara|s[íi]tio/i;
+
 function mapLoteLeilotech(lote, leilao, tenant) {
   if (!lote) return null;
   const loc = lote.location || {};
   const titulo = String(lote.titulo || leilao.title || '').replace(/\s+/g, ' ').trim();
+  if (LT_BEM_MOVEL.test(titulo) && !LT_IMOVEL_FORTE.test(titulo)) return null;
   const ext = extrairDaDescricao(titulo);
   const valorMin = ltNum(lote.lanceAtual) || ltNum(lote.valores) || ltNum(lote.avaliacao);
   const valAval = ltNum(lote.avaliacao);
