@@ -138,6 +138,9 @@ async function main() {
   }
   await registrarSaude(supabase, `${FONTE}_VEICULOS`, rows, 'vlance-api', {
     ok: true, enumerados: lotes.length,
+    // #410 (19/12): gêmeo LJUD não é gravado aqui (o LJUD já o traz). Sem descontá-lo, fonte_captacao_lacuna() lia
+    // "30 no site, 11 no acervo" e acusava 19 faltando — o mesmo erro de instrumento da LEILOESARAUJO em 17/12.
+    candidatos: lotes.length - gemeo,
     motivo: lotes.length && !rows.length ? `${lotes.length} no arquivo e nenhum gravado (gêmeos LJUD: ${gemeo})` : '',
   });
 }
