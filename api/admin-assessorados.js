@@ -35,6 +35,12 @@ async function sbJson(path, opts) {
   return r.json();
 }
 
+async function sbOuNull(path) {
+  const r = await sb(path);
+  if (!r.ok) { console.error('[admin-assessorados] consulta falhou', path, r.status); return null; }
+  return r.json();
+}
+
 // CONCLUÍDA = posse E registro (dono, 15/12). Só um dos dois ainda é "em andamento".
 const concluida = (c) => !!(c.posse_em && c.registro_em);
 const semArremate = (c) => !c.arrematado_em && !c.posse_em && !c.registro_em;
@@ -64,7 +70,27 @@ export default async function handler(req) {
         console.error('[admin-assessorados] casos com posse falhou', rPosse.status);
         avisoCfg = 'Não consegui ler as operações concluídas: a contagem de "concluídas" pode estar menor que a real.';
       }
-      clienteIds = [...new Set([...assessorados.map((p) => p.id), ...comPosse])];
+      // 19/12 (dono): "o contador não conta os carros arrematados e o meu nome não aparece com as minhas
+      // arrematações". Entram também quem tem VEÍCULO arrematado (veiculo_casos) e o administrador com operação
+      // própria (tabela arrematados) — os mesmos que o painel de totais já somava.
+      const [rVeic, rProp] = await Promise.all([
+        sb('veiculo_casos?etapa=neq.cancelado&cliente_id=not.is.null&select=cliente_id'),
+        sb('perfis?role=eq.admin&select=id'),
+      ]);
+      let comVeiculo = [], comPropria = [];
+      if (rVeic.ok) comVeiculo = (await rVeic.json()).map((c) => c.cliente_id);
+      else {
+        console.error('[admin-assessorados] veiculo_casos falhou', rVeic.status);
+        avisoCfg = (avisoCfg ? `${avisoCfg} ` : '') + 'Não consegui ler os veículos arrematados: eles podem faltar na lista.';
+      }
+      const rAdm = rProp.ok ? (await rProp.json()).map((a) => a.id) : null;
+      const rArr = rAdm?.length ? await sb(`arrematados?user_id=in.(${rAdm.join(',')})&select=user_id`) : null;
+      if (rAdm && (!rArr || rArr.ok)) comPropria = rArr ? [...new Set((await rArr.json()).map((a) => a.user_id))] : [];
+      else {
+        console.error('[admin-assessorados] operações próprias falhou', rProp.status);
+        avisoCfg = (avisoCfg ? `${avisoCfg} ` : '') + 'Não consegui ler as operações próprias do administrador.';
+      }
+      clienteIds = [...new Set([...assessorados.map((p) => p.id), ...comPosse, ...comVeiculo, ...comPropria])];
       equipe = membros;
     } else {
       const designados = await sbJson(`assessorado_designacao?membro_id=eq.${user.id}&select=cliente_id`);
@@ -92,11 +118,16 @@ export default async function handler(req) {
     }
     if (!clienteIds.length) return json({ pode_designar: role === 'admin', clientes: [], equipe, aviso: avisoCfg });
 
-    const [perfis, casos, designacoes] = await Promise.all([
+    const [perfis, casos, designacoes, veicCasos, proprias] = await Promise.all([
       sbJson(`perfis?id=in.(${clienteIds.join(',')})&select=id,nome,telefone,role&order=nome.asc`),
-      sbJson(`casos?cliente_id=in.(${clienteIds.join(',')})&select=id,cliente_id,imovel_id,imovel_endereco,status_etapa,arrematado_em,posse_em,registro_em,juridico_status,created_at&order=created_at.desc`),
+      sbJson(`casos?cliente_id=in.(${clienteIds.join(',')})&select=id,cliente_id,imovel_id,imovel_endereco,imovel_valor,status_etapa,arrematado_em,posse_em,registro_em,juridico_status,created_at&order=created_at.desc`),
       role === 'admin' ? sbJson(`assessorado_designacao?cliente_id=in.(${clienteIds.join(',')})&select=cliente_id,membro_id`) : Promise.resolve([]),
+      sbOuNull(`veiculo_casos?cliente_id=in.(${clienteIds.join(',')})&etapa=neq.cancelado&select=id,cliente_id,etapa,valor_arremate,valor_total_pago`),
+      role === 'admin' ? sbOuNull(`arrematados?user_id=in.(${clienteIds.join(',')})&select=user_id,imovel_id,valor_arrematacao`) : Promise.resolve([]),
     ]);
+    // Leitura que falhou não vira "zero veículo" calado: avisa na tela e segue com o resto.
+    if (!veicCasos || !proprias) avisoCfg = (avisoCfg ? `${avisoCfg} ` : '') + 'Não consegui ler veículos ou operações próprias: a contagem pode estar menor que a real.';
+    const adminIds = new Set(perfis.filter((p) => p.role === 'admin').map((p) => p.id));
 
     // Assessoria AVULSA (17/12, dono): contratante SEM conta (casos.cliente_id NULL, nome em
     // cliente_avulso_nome). Entra na lista do admin como um "cliente" próprio, identificado pelo caso,
@@ -171,13 +202,26 @@ export default async function handler(req) {
       // uma vaga do mesmo contrato, por isso é o MAIOR dos dois, não a soma.
       const saldoContrato = Math.max(0, (contratadosPorCliente[p.id] || 0) - emAndamento - concluidas);
       const contratadas = Math.max(casosContratados, saldoContrato);
+      // Veículos (19/12): arrematado e não concluído = em andamento; 'concluido' = concluída. Caso aberto sem
+      // valor de arremate ainda não é operação (mesma régua de totaisVeiculos em _agenda-leiloes.js).
+      const veicCli = (veicCasos || []).filter((v) => v.cliente_id === p.id && (Number(v.valor_total_pago) > 0 || Number(v.valor_arremate) > 0));
+      const veicConcluidos = veicCli.filter((v) => v.etapa === 'concluido').length;
+      const veicAndamento = veicCli.length - veicConcluidos;
+      // Operação própria do ADMIN que não é caso (mesma régua do painel: conta como concluída).
+      const deCaso = new Set(casosCliente.map((c) => String(c.imovel_id)));
+      const propCli = adminIds.has(p.id) ? (proprias || []).filter((a) => a.user_id === p.id && !(a.imovel_id && deCaso.has(String(a.imovel_id)))) : [];
+      const valorArrematado = casosCliente.filter((c) => !semArremate(c)).reduce((t, c) => t + (Number(c.imovel_valor) || 0), 0)
+        + propCli.reduce((t, a) => t + (Number(a.valor_arrematacao) || 0), 0)
+        + veicCli.reduce((t, v) => t + (Number(v.valor_total_pago) || Number(v.valor_arremate) || 0), 0);
       return {
         id: p.id, nome: p.nome, telefone: p.telefone,
         // Designar equipe só vale para o plano vigente (o POST recusa os demais): a tela esconde o ⚙.
         pode_designar: p.role === 'assessorado',
         avulso: p.role === 'avulso' || undefined,
         caso_id: p.caso_id || undefined,
-        em_andamento: emAndamento, contratadas, concluidas,
+        em_andamento: emAndamento + veicAndamento, contratadas, concluidas: concluidas + veicConcluidos + propCli.length,
+        veiculos: veicCli.length, proprias: propCli.length, valor_arrematado: valorArrematado || null,
+        proprio: adminIds.has(p.id) || undefined,
         imoveis_contratados: contratadosPorCliente[p.id] || 0,
         casos: casosCliente.map((c) => ({
           id: c.id, imovel_endereco: c.imovel_endereco, status_etapa: c.status_etapa,

@@ -214,6 +214,13 @@ export default function Assessorados() {
                         {c.avulso && <span title="Contratação avulsa: sem conta no sistema e sem e-mail ao cliente" style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 700, color: '#92400e', background: '#fef3c7', borderRadius: 6, padding: '1px 6px' }}>AVULSA · sem conta</span>}
                       </div>
                       <div style={{ marginTop: 2 }}><BadgesFases c={c} /></div>
+                      {(c.valor_arrematado || c.veiculos > 0 || c.proprias > 0) && (
+                        <div style={{ marginTop: 3, fontSize: 11.5, color: '#64748b' }}>
+                          {c.valor_arrematado ? `${Number(c.valor_arrematado).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })} arrematados` : ''}
+                          {c.veiculos > 0 ? `${c.valor_arrematado ? ' · ' : ''}${c.veiculos} veículo${c.veiculos > 1 ? 's' : ''}` : ''}
+                          {c.proprias > 0 ? `${c.valor_arrematado || c.veiculos > 0 ? ' · ' : ''}${c.proprias} operaç${c.proprias > 1 ? 'ões' : 'ão'} própria${c.proprias > 1 ? 's' : ''}` : ''}
+                        </div>
+                      )}
                     </div>
                     {n > 0 && (
                       <span title={`${n} ${n > 1 ? sec.varios : sec.um}`} style={{
