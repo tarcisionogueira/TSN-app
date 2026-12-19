@@ -718,12 +718,15 @@ export async function rodarFonte(cfg, opts) {
     console.log(`✅ [${tenant.fonte}] ${prontos.length} imóveis gravados/atualizados.`);
     // #428: o upsert religou (`ativo: true`) o que voltou ao catálogo; o motivo velho sai só de quem ficou ativo de
     // fato (gatilho de fração/não-imóvel/praça vencida pode tê-lo segurado — aí o motivo é o dele, não este).
-    const religar = prontos.map(r => r.fonte_id).filter(id => voltaramIds.has(id));
-    if (religar.length) {
+    // 19/12 (#688): vale também para praca_vencida e leilao_suspenso — o leiloeiro reabre/republica a praça, o upsert
+    // religa e o motivo de SAÍDA ficava gravado num lote ativo (76 assim em 19/12). Só limpa quem ficou ativo de fato.
+    const MOTIVOS_DE_SAIDA = ['sumiu_da_fonte', 'praca_vencida', 'leilao_suspenso'];
+    const religar = prontos.map(r => r.fonte_id);
+    for (let i = 0; i < religar.length; i += 200) {
       const { data: rel, error: eRel } = await supabase.from('imoveis_leilao').update({ suprimido_motivo: null })
-        .in('fonte_id', religar).eq('ativo', true).eq('suprimido_motivo', 'sumiu_da_fonte').select('id');
-      if (eRel) console.error(`[${tenant.fonte}] religados sem limpar o motivo:`, eRel.message);
-      else console.log(`♻️ [${tenant.fonte}] ${rel.length} lote(s) que tinham saído como sumiu_da_fonte voltaram ao acervo.`);
+        .in('fonte_id', religar.slice(i, i + 200)).eq('ativo', true).in('suprimido_motivo', MOTIVOS_DE_SAIDA).select('id');
+      if (eRel) { console.error(`[${tenant.fonte}] religados sem limpar o motivo:`, eRel.message); break; }
+      if (rel.length) console.log(`♻️ [${tenant.fonte}] ${rel.length} lote(s) que tinham saído (sumiu/praça vencida/suspenso) voltaram ao acervo.`);
     }
     // `cotaNegada` no ramo de SUCESSO: coleta cortada no meio pelo orçamento devolve lotes
     // de verdade e cai aqui — sem este número a linha vira medição sadia da fonte.
