@@ -42656,3 +42656,6 @@ celular, Y17 · 22/12 conciliação, #391 logs, #730 · 23/12 #410, cobrar o des
   `veiculo_operacao_concluida()` (migração 20261219b); a lista e os totais usam `VEICULO_CONCLUIDO` em
   `api/_agenda-leiloes.js` (mudou a regra, mude os dois). O carro do dono passou para `retirado` (evento no caso):
   retirado em 19/12, aguardando a documentação de transferência dentro do prazo do edital.
+- (19/12, fim) Assessorados: o ⚠ de "mais de um em andamento" volta a valer só para IMÓVEL assessorado
+  (`imoveis_em_andamento`; carro e operação própria não acendem). Subtítulos das fases citam a regra do veículo.
+  Linha do dono esperada: 2 em andamento (Y17 + carro retirado sem transferência), 2 concluídas, R$ 249.323.

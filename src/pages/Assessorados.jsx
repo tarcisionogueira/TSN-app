@@ -31,8 +31,8 @@ import { PainelGlobal, CalendarioLeiloes } from '../components/AgendaLeiloesAsse
 // ganha destaque laranja: pede atenção redobrada da equipe.
 const FASES = [
   { k: 'contratadas', um: 'contratada', varios: 'contratadas', titulo: 'Contratadas', sub: 'contratou, ainda não arrematou', cor: '#7c3aed', bg: '#f3e8ff' },
-  { k: 'em_andamento', um: 'em andamento', varios: 'em andamento', titulo: 'Em andamento', sub: 'arrematou, falta posse ou registro', cor: '#0D63DB', bg: '#eff6ff' },
-  { k: 'concluidas', um: 'concluída', varios: 'concluídas', titulo: 'Concluídas', sub: 'registrado e com imissão de posse', cor: '#15803d', bg: '#f0fdf4' },
+  { k: 'em_andamento', um: 'em andamento', varios: 'em andamento', titulo: 'Em andamento', sub: 'arrematou: imóvel sem posse ou registro, veículo sem retirada ou transferência', cor: '#0D63DB', bg: '#eff6ff' },
+  { k: 'concluidas', um: 'concluída', varios: 'concluídas', titulo: 'Concluídas', sub: 'imóvel com posse e registro, veículo retirado e transferido', cor: '#15803d', bg: '#f0fdf4' },
 ];
 function BadgesFases({ c }) {
   const presentes = FASES.filter((f) => (c[f.k] || 0) > 0);
@@ -41,7 +41,7 @@ function BadgesFases({ c }) {
     <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
       {presentes.map((f) => {
         const n = c[f.k];
-        const alerta = f.k === 'em_andamento' && n > 1;
+        const alerta = f.k === 'em_andamento' && (c.imoveis_em_andamento ?? n) > 1;
         return (
           <span key={f.k} style={{
             fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 20,
@@ -201,7 +201,7 @@ export default function Assessorados() {
             {sec.lista.map((c, i) => {
               const aberto = designarAberto === `${sec.k}:${c.id}`;
               const n = c[sec.k] || 0;
-              const alerta = sec.k === 'em_andamento' && n > 1;
+              const alerta = sec.k === 'em_andamento' && (c.imoveis_em_andamento ?? n) > 1;
               return (
                 <div key={c.id}>
                   <div onClick={() => abrirArrematados(c)} style={{

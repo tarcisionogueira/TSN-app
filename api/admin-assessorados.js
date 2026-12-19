@@ -228,6 +228,8 @@ export default async function handler(req) {
         caso_id: p.caso_id || undefined,
         em_andamento: emAndamento + veicAndamento, contratadas, concluidas: concluidas + veicConcluidos + propCli.length,
         veiculos: veicCli.length, proprias: propCli.length, valor_arrematado: valorArrematado || null,
+        // O ⚠ da tela é para MAIS DE UM IMÓVEL assessorado ao mesmo tempo (22/09); carro e operação própria não contam.
+        imoveis_em_andamento: adminIds.has(p.id) ? 0 : emAndamento,
         proprio: adminIds.has(p.id) || undefined,
         imoveis_contratados: contratadosPorCliente[p.id] || 0,
         casos: casosCliente.map((c) => ({
