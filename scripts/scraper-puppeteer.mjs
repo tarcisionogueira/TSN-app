@@ -3594,7 +3594,7 @@ async function salvarVeiculos(registros, rotulo) {
     let leituraOk = true;
     for (let i = 0; i < aptos.length; i += 200) {
       const ids = aptos.slice(i, i + 200).map(r => r.fonte_id).filter(Boolean);
-      const { data, error } = await supabase.from('veiculos_leilao').select('fonte_id, ativo, status_patio, status_patio_motivo, cidade, estado, fotos, data_leilao').eq('fonte', fonteV).in('fonte_id', ids);
+      const { data, error } = await supabase.from('veiculos_leilao').select('fonte_id, ativo, status_patio, status_patio_motivo, cidade, estado, fotos, data_leilao, descricao').eq('fonte', fonteV).in('fonte_id', ids);
       if (error) { leituraOk = false; console.log(`  ⚠️ ${nome}: não li o pátio anterior (${String(error.message).slice(0, 80)}) — status do dia vale sozinho`); break; }
       for (const d of data || []) anteriores.set(d.fonte_id, d);
     }
@@ -3608,6 +3608,9 @@ async function salvarVeiculos(registros, rotulo) {
       // DATA NÃO ESQUECE (05/10): a data sai do detalhe, lido em rodízio — lote não relido hoje não
       // pode voltar a data_leilao=null (era o que deixava o veículo eterno na vitrine).
       if (!r.data_leilao && prev?.data_leilao) r.data_leilao = prev.data_leilao;
+      // DESCRIÇÃO NÃO ENCOLHE (19/12, #291): a página do lote é lida só para parte dos lotes por rodada (SUPORTE: 60 por
+      // tenant). Lote não relido hoje chega com o TÍTULO como descrição (< 120 car.) e apagava a aba Descrição lida antes.
+      if (prev?.descricao && String(r.descricao || '').length < 120 && prev.descricao.length > String(r.descricao || '').length) r.descricao = prev.descricao;
       // PRAÇA VENCIDA NA ENTRADA (26/10, #357). Toda linha vai com `ativo: true`: o LJUD ainda lista lote de leilão
       // de 09/10 e ele NASCIA ativo em 22/10 (fora da janela de apuração de 10 dias — nunca seria apurado), e o
       // que a limpeza já tinha desligado voltava a cada rodada (invariante resultado_leilao_atrasado). Praça há
@@ -6697,7 +6700,11 @@ async function scraperSuporteVeiculosTenant(browser, tenant) {
     await paginaLote.setUserAgent(USER_AGENT);
     let visitados = 0, comModalidade = 0;
     try {
-      for (const l of bens.values()) {
+      // RODÍZIO (19/12, #291): o teto lia sempre os MESMOS primeiros lotes da listagem; do 61º em diante nunca havia
+      // descrição/anexos. A ordem gira a cada 6 h e, com a descrição preservada no upsert, a cobertura acumula.
+      const lista = [...bens.values()];
+      const giro = lista.length > MAX_DETALHE ? Math.floor(Date.now() / (6 * 3600e3)) % lista.length : 0;
+      for (const l of [...lista.slice(giro), ...lista.slice(0, giro)]) {
         if (visitados >= MAX_DETALHE) break;
         const href = l.href ? (l.href.startsWith('http') ? l.href : `https://${tenant.domain}${l.href}`) : '';
         if (!href || !/\/lote\//.test(href)) continue;
