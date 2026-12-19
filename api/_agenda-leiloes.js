@@ -217,6 +217,8 @@ async function totaisImoveis(ler, clienteIds) {
   const mercadoDe = mapaMercado(mercadologicos, 'imovel_id');
   const port = new Map(portfolio.filter((a) => a.imovel_id).map((a) => [`${a.user_id}|${a.imovel_id}`, a]));
   const deCaso = new Set(casos.map((c) => `${c.cliente_id}|${c.imovel_id}`));
+  // Mesmo imóvel com outro cadastro no portfólio (Y17, 19/12): mesmo lance de um caso do mesmo dono = já contado.
+  const lanceDeCaso = new Set(casos.filter((c) => num(c.imovel_valor)).map((c) => `${c.cliente_id}|${num(c.imovel_valor).toFixed(2)}`));
 
   for (const c of casos) {
     const im = imv.get(String(c.imovel_id));
@@ -233,7 +235,8 @@ async function totaisImoveis(ler, clienteIds) {
   // Operações próprias dos administradores (só no escopo do admin), sem repetir o que já é caso.
   const adminSet = new Set(adminIds);
   for (const a of portfolio) {
-    if (!adminSet.has(a.user_id) || (a.imovel_id && deCaso.has(`${a.user_id}|${a.imovel_id}`))) continue;
+    if (!adminSet.has(a.user_id) || (a.imovel_id && deCaso.has(`${a.user_id}|${a.imovel_id}`))
+      || (num(a.valor_arrematacao) && lanceDeCaso.has(`${a.user_id}|${num(a.valor_arrematacao).toFixed(2)}`))) continue;
     const im = imv.get(String(a.imovel_id));
     const av = num(im?.valor_avaliacao) ?? num(a.aval);
     somar(t, {

@@ -209,7 +209,12 @@ export default async function handler(req) {
       const veicAndamento = veicCli.length - veicConcluidos;
       // Operação própria do ADMIN que não é caso (mesma régua do painel: conta como concluída).
       const deCaso = new Set(casosCliente.map((c) => String(c.imovel_id)));
-      const propCli = adminIds.has(p.id) ? (proprias || []).filter((a) => a.user_id === p.id && !(a.imovel_id && deCaso.has(String(a.imovel_id)))) : [];
+      // O mesmo imóvel pode estar no portfólio com OUTRO cadastro (ex.: Y17: 'arrematado_manual' no portfólio e
+      // 'atribuido_manual' no caso, mesmo lance de R$ 72.500). Mesmo valor de arremate de um caso do cliente = mesmo imóvel.
+      const valoresCaso = new Set(casosCliente.filter((c) => !semArremate(c) && Number(c.imovel_valor) > 0).map((c) => Number(c.imovel_valor).toFixed(2)));
+      const propCli = adminIds.has(p.id) ? (proprias || []).filter((a) => a.user_id === p.id
+        && !(a.imovel_id && deCaso.has(String(a.imovel_id)))
+        && !(Number(a.valor_arrematacao) > 0 && valoresCaso.has(Number(a.valor_arrematacao).toFixed(2)))) : [];
       const valorArrematado = casosCliente.filter((c) => !semArremate(c)).reduce((t, c) => t + (Number(c.imovel_valor) || 0), 0)
         + propCli.reduce((t, a) => t + (Number(a.valor_arrematacao) || 0), 0)
         + veicCli.reduce((t, v) => t + (Number(v.valor_total_pago) || Number(v.valor_arremate) || 0), 0);
