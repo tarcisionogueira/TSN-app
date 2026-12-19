@@ -1002,6 +1002,21 @@ async function scraperMegaLeiloes(browser) {
 // de categoria (só lê título/preço/localização/foto do card), então é reaproveitada tal como
 // está. Só o mapeamento muda: em vez de área/praças de imóvel, extrai marca/ano/placa/km do
 // título (regex compartilhado com os outros pilotos de veículo) e grava em `veiculos_leilao`.
+// DESCRIÇÃO DO VEÍCULO MEGA (19/12, #291): a página do lote é visitada (detalhe.texto), mas a linha gravava só
+// "título — número — vara" (0% dos 58 veículos com descrição real). A aba "Descrição" traz débitos de IPVA/dívida
+// ativa, Renajud, restrição judicial, alienação fiduciária e estado do bem. No texto plano ela vem logo depois dos
+// rótulos das abas ("... Parcelamento e Proposta") e termina onde começa o contrato padrão do site ("Pelo presente e
+// na melhor forma admitida em direito"). Conferido em 2 lotes reais (Amarok e Fiesta). Sem os marcadores, null.
+export function descricaoVeiculoMega(textoDetalhe) {
+  const t = String(textoDetalhe || '').normalize('NFC').replace(/\s+/g, ' ');
+  const m = t.match(/Descri[çc][ãa]o Contrato de compra e venda Lances Parcelamento e Proposta\s+/i);
+  if (!m) return null;
+  let corpo = t.slice(m.index + m[0].length);
+  const fim = corpo.search(/Pelo presente e na melhor forma admitida em direito|DA IMPOSSIBILIDADE DE ARREPENDIMENTO/i);
+  if (fim < 0) return null; // sem o fim conhecido, não grava a página inteira como descrição
+  corpo = corpo.slice(0, fim).trim().slice(0, 3000);
+  return corpo.length >= 20 ? corpo : null;
+}
 function mapearMegaVeiculo(c, detalhe = null) {
   const valores = (c.valores || []).filter(v => v > 0);
   if (!valores.length) return null;
@@ -1015,8 +1030,10 @@ function mapearMegaVeiculo(c, detalhe = null) {
   if (!uf) { const ufPath = (c.href.match(/\/veiculos\/[a-z-]+\/([a-z]{2})\//) || [])[1]; if (ufPath) uf = ufPath.toUpperCase(); }
 
   const titulo = (c.titulo || 'Veículo Mega').slice(0, 180);
-  const descricao = [c.titulo, c.numero, c.instTitle].filter(Boolean).join(' — ').slice(0, 500);
-  const textoCompleto = `${titulo} ${descricao}`;
+  const descricaoLista = [c.titulo, c.numero, c.instTitle].filter(Boolean).join(' — ').slice(0, 500);
+  // `textoCompleto` (marca/ano/placa) continua só com a listagem — a descrição longa cita outros veículos e valores.
+  const textoCompleto = `${titulo} ${descricaoLista}`;
+  const descricao = descricaoVeiculoMega(detalhe?.texto) || descricaoLista;
   // Pátio recebe TAMBÉM o texto da página de detalhe (visitarTextoDetalhe, bounded) — mesmo
   // motivo do ajuste da Suporte (13/09): a listagem é curta demais pro sinal aparecer.
   // Isolado de propósito: só entra aqui, nunca em `textoCompleto` (marca/ano/placa/km).
@@ -3161,6 +3178,22 @@ function extrairModeloPorBarra(texto) {
 // rótulo "Descrição" — nunca a página inteira (que tem menu/rodapé, mesmo risco já documentado
 // pra marca/ano/placa em mapLoteSuporteVeiculo). Sem o rótulo "Descrição", devolve tudo null —
 // não adivinha por texto solto.
+// DESCRIÇÃO DO VEÍCULO (19/12, #291). A página do lote já é visitada (textoDetalhe), mas a linha gravava só o TÍTULO
+// como descrição: 92% dos veículos SUPORTE ficavam com < 120 caracteres, e o que importa na decisão (sinistro, monta,
+// chave, "não operacional", chassi, observações do comitente) estava na página. Conferido em 5 sites (leiloespb,
+// buaiz, goldenlance, liderleiloes, peterlongo): o bloco começa no rótulo "Descrição" (ou "Descrição do bem") e termina
+// em "Formas de pagamento" / "Direito de Preferência" / "Histórico de Lances". Sem o rótulo, null (cai no título).
+export function descricaoVeiculoSuporte(textoDetalhe) {
+  // NFC: há site que manda o acento DECOMPOSTO (e + ^), e aí "Preferência" não casava e o corte passava direto.
+  const t = String(textoDetalhe || '').normalize('NFC').replace(/\s+/g, ' ');
+  const m = t.match(/\bDescri[çc][aã]o(?:\s+do\s+bem)?\b\s*:?\s*/i);
+  if (!m) return null;
+  let corpo = t.slice(m.index + m[0].length);
+  const fim = corpo.search(/\b(?:Formas? de pagamento|Direito de Prefer[êe]ncia|Hist[óo]rico de Lances|Envie sua Proposta|Condi[çc][õo]es de pagamento|Lance inicial|Data do leil[ãa]o|Taxas e total a pagar)\b/i);
+  if (fim >= 0) corpo = corpo.slice(0, fim);
+  corpo = corpo.trim().slice(0, 3000);
+  return corpo.length >= 20 ? corpo : null;
+}
 function extrairCamposDescricao(textoDetalhe) {
   const vazio = { chassi: null, renavam: null, placa: null, cor: null };
   if (!textoDetalhe) return vazio;
@@ -6459,7 +6492,7 @@ function mapLoteSuporteVeiculo(l, tenant, modalidadeDetectada = null, textoDetal
     fonte_id: `slv_${tenantKey}_${l.id}`,
     leiloeiro: tenant.leiloeiro,
     titulo: (titulo || `Veículo ${tenant.leiloeiro}`).slice(0, 180),
-    descricao: titulo.slice(0, 500),
+    descricao: (descricaoVeiculoSuporte(textoDetalhe) || titulo).slice(0, 3000),
     marca: textoCompleto.match(MARCAS_VEICULO)?.[0]?.toUpperCase() ?? null,
     tipo_veiculo: classificarTipoVeiculo(textoCompleto),
     modelo: extrairModeloPorBarra(textoCompleto),
