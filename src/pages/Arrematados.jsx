@@ -26,6 +26,33 @@ const STATUS = {
   venda:      { l: 'À venda',    c: '#0d9488', bg: '#ccfbf1' },
   concluido:  { l: 'Concluído',  c: '#15803d', bg: '#dcfce7' },
 };
+// SITUAÇÃO DA OPERAÇÃO (19/12, dono: "não está bem sinalizado a situação de cada uma"). Mesma régua da tela de
+// Assessorados (api/admin-assessorados.js): imóvel conclui com imissão de posse E registro; veículo com retirada E
+// transferência (regra_negocio 'veiculo.operacao_concluida'). Imóvel sem caso de assessoria e já vendido = concluído.
+const VEIC_ETAPA = { arrematado: 'Arrematado', pagamento_confirmado: 'Pagamento confirmado', documentos_retirada: 'Docs de retirada',
+  retirada_liberada: 'Retirada liberada', retirada_agendada: 'Retirada agendada', retirado: 'Retirado', vistoria: 'Vistoria',
+  transferencia: 'Transferência no DETRAN', documentado: 'Documento em nome', concluido: 'Concluído' };
+const VEIC_CONCLUIDO = ['documentado', 'concluido'];
+const VEIC_RETIRADO = ['retirado', 'vistoria', 'transferencia', 'documentado', 'concluido'];
+const SIT_COR = { andamento: ['#eff6ff', '#0D63DB'], concluida: ['#dcfce7', '#15803d'] };
+const mesAno = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' }) : '');
+function situacaoImovel(a, casos) {
+  const v = Number(a.valor_arrematacao) || 0;
+  const caso = (casos || []).find((c) => (a.imovel_id && String(c.imovel_id) === String(a.imovel_id))
+    || (v > 0 && Number(c.imovel_valor) === v && (c.arrematado_em || c.posse_em || c.registro_em)));
+  const vendido = a.destino === 'venda' && Number(a.revenda_valor) > 0 ? ` · vendido em ${mesAno(a.revenda_data || a.destino_data)}` : '';
+  if (caso) {
+    if (caso.posse_em && caso.registro_em) return { k: 'concluida', l: `Concluída · posse e registro${vendido}` };
+    const falta = [!caso.posse_em && 'posse', !caso.registro_em && 'registro'].filter(Boolean).join(' e ');
+    return { k: 'andamento', l: `Em andamento · falta ${falta}${vendido}` };
+  }
+  if (a.status === 'concluido' || vendido) return { k: 'concluida', l: `Concluída${vendido}` };
+  return { k: 'andamento', l: 'Em andamento' };
+}
+function situacaoVeiculo(v) {
+  if (VEIC_CONCLUIDO.includes(v.etapa)) return { k: 'concluida', l: 'Concluída · retirado e transferido' };
+  return { k: 'andamento', l: VEIC_RETIRADO.includes(v.etapa) ? 'Em andamento · falta transferência' : 'Em andamento · falta retirada e transferência' };
+}
 const CATEGORIAS = ['Arrematação', 'Honorários advocatícios', 'Taxa do leiloeiro', 'ITBI / Registro', 'Reforma', 'IPTU', 'Condomínio', 'Débitos assumidos', 'Venda', 'Aluguel recebido', 'Outro'];
 // Tipo de leilão (22/09, pedido do dono): judicial/extrajudicial/venda direta na lista, e o
 // número do processo quando judicial — só faz sentido lá (execução fiscal/civil tem processo;
@@ -857,6 +884,8 @@ export default function Arrematados() {
   const [mercado, setMercado] = React.useState({}); // imovel_id → valorMercado
   const [avals, setAvals] = React.useState({});     // imovel_id → valor_avaliacao
   const [processos, setProcessos] = React.useState({}); // imovel_id → {modalidade, numero_processo}
+  const [casosSit, setCasosSit] = React.useState([]);   // casos de assessoria do cliente (situação do imóvel)
+  const [veiculos, setVeiculos] = React.useState(null); // veiculo_casos do cliente; null = leitura falhou
   const [loading, setLoading] = React.useState(true);
   const [sel, setSel] = React.useState(null);
   const [novo, setNovo] = React.useState(false);
@@ -878,6 +907,15 @@ export default function Arrematados() {
     setErroCarga('');
     const lista = Array.isArray(data) ? data : [];
     setArrematados(lista);
+    // 19/12: situação por imóvel (caso de assessoria) e os VEÍCULOS arrematados, que não moram em `arrematados`.
+    const [{ data: cs0, error: errCs }, { data: vs, error: errV }] = await Promise.all([
+      supabase.from('casos').select('imovel_id,imovel_valor,arrematado_em,posse_em,registro_em').eq('cliente_id', uid),
+      supabase.from('veiculo_casos').select('id,titulo,marca,modelo,ano_modelo,placa,etapa,etapa_em,valor_arremate,valor_total_pago,valor_fipe').eq('cliente_id', uid).neq('etapa', 'cancelado').order('criado_em', { ascending: false }),
+    ]);
+    if (errCs) console.warn('[arrematados] casos ilegíveis:', errCs.message);
+    if (errV) console.warn('[arrematados] veículos ilegíveis:', errV.message);
+    setCasosSit(errCs ? [] : (cs0 || []));
+    setVeiculos(errV ? null : (vs || []));
     // Situação do arremate (05/10, #34): sem linha = declarado; a equipe confirma ou recusa.
     if (lista.length) {
       const { data: cs, error: errC } = await supabase.from('arremate_confirmacao').select('arrematado_id,status,motivo,em').in('arrematado_id', lista.map(a => a.id));
@@ -1036,7 +1074,7 @@ export default function Arrematados() {
       )}
       {loading ? (
         <div style={{ color: '#94a3b8', fontSize: 14, padding: 20 }}>Carregando…</div>
-      ) : (erroCarga && arrematados.length === 0) ? null : arrematados.length === 0 ? (
+      ) : (erroCarga && arrematados.length === 0) ? null : (arrematados.length === 0 && veiculos?.length) ? null : arrematados.length === 0 ? (
         <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 16, padding: '48px 24px', textAlign: 'center' }}>
           <Home size={40} color="#cbd5e1" />
           <div style={{ fontSize: 15, fontWeight: 800, color: '#334155', margin: '14px 0 6px' }}>{soLeitura ? 'Nenhuma arrematação registrada' : 'Você ainda não fez nenhuma arrematação'}</div>
@@ -1060,6 +1098,18 @@ export default function Arrematados() {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {(() => {
+            const sits = [...arrematados.map((a) => situacaoImovel(a, casosSit)), ...(veiculos || []).map(situacaoVeiculo)];
+            const nA = sits.filter((x) => x.k === 'andamento').length, nC = sits.length - nA;
+            return (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, color: '#475569', margin: '2px 2px 4px' }}>
+                <b style={{ color: '#111' }}>{arrematados.length} imóve{arrematados.length === 1 ? 'l' : 'is'}{veiculos?.length ? ` · ${veiculos.length} veículo${veiculos.length > 1 ? 's' : ''}` : ''}</b>
+                {nA > 0 && <span style={{ fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: SIT_COR.andamento[0], color: SIT_COR.andamento[1] }}>⏳ {nA} em andamento</span>}
+                {nC > 0 && <span style={{ fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: SIT_COR.concluida[0], color: SIT_COR.concluida[1] }}>✓ {nC} concluída{nC > 1 ? 's' : ''}</span>}
+              </div>
+            );
+          })()}
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5, margin: '4px 2px 0' }}>Imóveis</div>
           {arrematados.map(a => {
             const st = STATUS[a.status] || STATUS.arrematado;
             const conf = confirmacoes ? (confirmacoes[a.id] || { status: 'declarado' }) : null; // null = não li (não mostra)
@@ -1088,7 +1138,9 @@ export default function Arrematados() {
                   <div style={{ fontSize: 14.5, fontWeight: 800, color: '#111', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.titulo || 'Imóvel'}</div>
                   <div style={{ fontSize: 12.5, color: '#64748b' }}>{[a.cidade, a.estado].filter(Boolean).join(', ')}</div>
                   <div style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: st.bg, color: st.c }}>{st.l}</span>
+                    {(() => { const sit = situacaoImovel(a, casosSit); const [bg, c] = SIT_COR[sit.k]; return (
+                      <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 20, background: bg, color: c }}>{sit.k === 'concluida' ? '✓ ' : '⏳ '}{sit.l}</span>); })()}
+                    {a.status && a.status !== 'arrematado' && <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: st.bg, color: st.c }}>{st.l}</span>}
                     {conf && <span title={conf.status === 'recusado' && conf.motivo ? `Motivo: ${conf.motivo}` : (conf.status === 'declarado' ? 'Anexe o auto de arrematação ou o comprovante de pagamento em Documentos' : '')}
                       style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: CONF[conf.status][1], color: CONF[conf.status][2] }}>
                       {CONF[conf.status][0]}{conf.status === 'recusado' && conf.motivo ? `: ${conf.motivo.slice(0, 80)}` : ''}</span>}
@@ -1110,6 +1162,39 @@ export default function Arrematados() {
                 </div>
                 {/* Confirmado é registro do negócio: só a equipe remove (o banco também bloqueia). */}
                 {!soLeitura && conf?.status !== 'confirmado' && protegidos && !protegidos.has(a.id) && <button onClick={(e) => remover(a.id, e)} title="Remover" style={{ background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer', fontSize: 20, lineHeight: 1, padding: 4, flexShrink: 0 }}>×</button>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {/* VEÍCULOS ARREMATADOS (19/12, dono): moram em veiculo_casos, não em arrematados — a lista só mostrava imóveis. */}
+      {veiculos === null && !loading && (
+        <div style={{ marginTop: 14, fontSize: 12.5, color: '#c2410c', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, padding: '8px 12px' }}>
+          Não consegui carregar os veículos arrematados agora. Recarregue em instantes.
+        </div>
+      )}
+      {veiculos?.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5, margin: '0 2px' }}>Veículos</div>
+          {veiculos.map((v) => {
+            const sit = situacaoVeiculo(v); const [bg, c] = SIT_COR[sit.k];
+            const valor = Number(v.valor_total_pago) || Number(v.valor_arremate) || null;
+            const fipe = Number(v.valor_fipe) || null;
+            return (
+              <div key={v.id} onClick={() => { if (ehStaff) nav(`/admin/veiculos-arrematados?caso=${v.id}`); }}
+                style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 14px', background: 'white', border: '1px solid #e2e8f0', borderRadius: 14, cursor: ehStaff ? 'pointer' : 'default' }}>
+                <div style={{ width: 64, height: 64, borderRadius: 10, flexShrink: 0, background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26 }}>🚗</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 14.5, fontWeight: 800, color: '#111', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {v.titulo || [v.marca, v.modelo, v.ano_modelo].filter(Boolean).join(' ') || 'Veículo'}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: '#64748b' }}>Etapa: {VEIC_ETAPA[v.etapa] || v.etapa}{v.etapa_em ? ` desde ${new Date(v.etapa_em).toLocaleDateString('pt-BR')}` : ''}{v.placa ? ` · placa ${v.placa}` : ''}</div>
+                  <div style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 20, background: bg, color: c }}>{sit.k === 'concluida' ? '✓ ' : '⏳ '}{sit.l}</span>
+                    {fipe != null && <span style={{ color: '#64748b', fontWeight: 700 }}>FIPE {brl(fipe)}</span>}
+                    {valor != null && <span style={{ color: '#0D63DB', fontWeight: 700 }}>Arremat. {brl(valor)}</span>}
+                  </div>
+                </div>
               </div>
             );
           })}

@@ -100,7 +100,10 @@ export default function VeiculosArrematados() {
       if (eP) setErro(`Casos lidos, mas os nomes dos clientes não: ${eP.message}`);
       else setNomes(Object.fromEntries((ps || []).map(p => [p.id, p.nome])));
     }
-    if (!manterSel || !(data || []).some(c => c.id === selId)) setSelId(data?.[0]?.id || null);
+    // ?caso=<id> (19/12): vindo do card do veículo em /arrematados, abre direto aquele caso.
+    const pedido = new URLSearchParams(window.location.hash.split('?')[1] || '').get('caso');
+    if (pedido && (data || []).some(c => c.id === pedido) && !selId) setSelId(pedido);
+    else if (!manterSel || !(data || []).some(c => c.id === selId)) setSelId(data?.[0]?.id || null);
     setCarregando(false);
   }
   useEffect(() => { carregar(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps

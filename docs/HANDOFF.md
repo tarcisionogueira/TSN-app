@@ -42659,3 +42659,8 @@ celular, Y17 · 22/12 conciliação, #391 logs, #730 · 23/12 #410, cobrar o des
 - (19/12, fim) Assessorados: o ⚠ de "mais de um em andamento" volta a valer só para IMÓVEL assessorado
   (`imoveis_em_andamento`; carro e operação própria não acendem). Subtítulos das fases citam a regra do veículo.
   Linha do dono esperada: 2 em andamento (Y17 + carro retirado sem transferência), 2 concluídas, R$ 249.323.
+- (19/12, fim 2) `/arrematados` (ao clicar no assessorado): cada imóvel ganha a SITUAÇÃO (⏳ em andamento · falta
+  posse/registro, ou ✓ concluída · vendido em mm/aaaa), lida do caso de assessoria (mesmo imovel_id ou mesmo lance);
+  resumo no topo (N imóveis · N veículos · em andamento · concluídas) e seção **Veículos** lida de `veiculo_casos`
+  (etapa + "falta transferência"), que antes não aparecia. Equipe clica no veículo e abre o caso
+  (`/admin/veiculos-arrematados?caso=<id>`).
