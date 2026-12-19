@@ -35,6 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Marca o início do job
+        run: echo "INICIO_JOB=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
       - name: Checkout
         uses: actions/checkout@v4
       - name: Setup Node.js
@@ -60,3 +62,12 @@ jobs:
           CRLEILOES_DRYRUN: ${{ github.event.inputs.dryrun || '0' }}
           CRLEILOES_MAX_LOTES: ${{ github.event.inputs.max_lotes || '30' }}
         run: node scripts/scraper-crleiloes.mjs
+
+      # #502 (19/12): o job só fica verde se a fonte REGISTROU saúde nesta rodada e não veio `falhou` (forma nº 5:
+      # sucesso carimbado sem nada gravado). Só no agendado, que grava; dispatch costuma ser dry-run.
+      - name: A fonte coletou?
+        if: ${{ !cancelled() && github.event_name == 'schedule' && steps.freio.outputs.pular != '1' }}
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: node scripts/verificar-gravou.mjs "$INICIO_JOB" CRLEILOES
