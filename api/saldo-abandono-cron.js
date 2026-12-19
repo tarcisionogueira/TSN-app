@@ -56,7 +56,7 @@ async function handler(req) {
   try {
     // Parceiros com divergência em curso (relógio iniciado) e ainda não abandonados.
     const { data: parceiros } = await supabase.from('perfis')
-      .select('id,nome,role,pj_revalidacao_pendente,abandono_inicio_em,abandono_avisos')
+      .select('id,nome,role,pj_revalidacao_pendente,abandono_inicio_em,abandono_avisos,abandono_avisado_em')
       .in('role', PLANOS_PAGOS).is('abandono_em', null).not('abandono_inicio_em', 'is', null);
 
     for (const p of (parceiros || [])) {
@@ -110,11 +110,20 @@ async function handler(req) {
       const { error: errMarca } = await supabase.from('perfis')
         .update({ abandono_avisos: nivel, abandono_avisado_em: new Date().toISOString() }).eq('id', p.id);
       if (errMarca) { console.error(`[abandono] marca falhou p/ ${p.id}: ${errMarca.message} — aviso NÃO enviado`); continue; }
+      // 19/12 (#670): a marca vinha ANTES e nunca era desfeita — endereço suprimido ou envio falho viravam 3 avisos
+      // FANTASMA e liberavam a reversão aos 90 dias. Agora: entregue (ok) ou enfileirado para amanhã conta; o resto
+      // DESFAZ a marca e tenta no próximo ciclo (sem spam: o que não saiu não chegou a ninguém).
+      let entregue = false, motivo = '';
       try {
         const envio = await enviarEmail({ from: FROM, to: email, subject: e.subject, html: e.html, meta: { tipo: `abandono_aviso_${nivel}`, userId: p.id } });
-        if (envio?.ok === true) avisos++;
-        else console.error(`[abandono] envio falhou p/ ${p.id} (nível ${nivel} já marcado — não repete)`);
-      } catch (errEnv) { console.error(`[abandono] envio falhou p/ ${p.id}: ${errEnv?.message}`); }
+        entregue = envio?.ok === true || envio?.enfileirado === true;
+        motivo = envio?.error || '';
+      } catch (errEnv) { motivo = errEnv?.message || 'exceção'; }
+      if (entregue) { avisos++; continue; }
+      console.error(`[abandono] aviso ${nivel} NÃO entregue p/ ${p.id}: ${motivo} — desfazendo a marca`);
+      const { error: errDesfaz } = await supabase.from('perfis')
+        .update({ abandono_avisos: jaAvisou, abandono_avisado_em: p.abandono_avisado_em ?? null }).eq('id', p.id);
+      if (errDesfaz) console.error(`[abandono] não desfiz a marca p/ ${p.id}: ${errDesfaz.message} — aviso ${nivel} ficou contado sem entrega`);
     }
   } catch (e) {
     return new Response(JSON.stringify({ error: e.message }), { status: 500 });
