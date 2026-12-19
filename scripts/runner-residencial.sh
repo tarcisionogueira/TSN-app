@@ -315,6 +315,10 @@ quer TRIAGEM && { timeout --kill-after=2m 40m env TRIAGEM_HEADLESS=1 TRIAGEM_BLO
 # `fonte_saude` (fonte=VENDASGOV, mais recente) antes de suspeitar do IP de novo.
 rodar VENDASGOV env SCRAPER_FONTES=VENDASGOV node scripts/scraper-puppeteer.mjs
 
+# FRAZAO (19/12, #534): o site limita por IP (HTTP 429) e o runner do GitHub sai com 16–21 de 22 leilões vazios em
+# toda rodada (incompleta não desativa, mas o acervo envelhece). Aqui, de IP residencial. O GitHub segue de reserva.
+rodar FRAZAO env SCRAPER_FONTES=FRAZAO node scripts/scraper-puppeteer.mjs
+
 # GLOBOLEILOES (17/09) — site ganhou Cloudflare (não tinha em 07/09), em cima da migração
 # pra SPA Inertia.js: nem CI/datacenter nem Bright Data Web Unlocker passam (confirmado, ver
 # leiloeiro_conhecimento). De IP residencial passa direto, mesmo remédio de RJ/GESTAO/PECINI —

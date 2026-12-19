@@ -26,8 +26,9 @@ export RUNNER_ORIGEM=celular
 #   UBERLANDIALEILOES (plataforma Leiloar inteira; 7 maiores tenants idênticos ao PC).
 #   VLANCE: faltava `requests` no Termux (comando `deps-python` da fila); depois, 177 imóveis contra 153 do PC em 29/11 → entra.
 # Convivência com o PC: o gate de 72 h faz quem chegar primeiro coletar; o outro pula. O celular vira o reserva sempre ligado.
-export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME,HASTA,LEILOESRN,SOLEON,SOLEON_VEICULOS,ARNALDO,GLOBOLEILOES,LEJE,BAYIT,DEGRAU_RESIDENCIAL,UBERLANDIALEILOES,VLANCE,DOCS}"
+export RUNNER_SO="${RUNNER_SO:-GESTAO,RJ,PECINI,SUBLIME,HASTA,LEILOESRN,SOLEON,SOLEON_VEICULOS,ARNALDO,GLOBOLEILOES,LEJE,BAYIT,DEGRAU_RESIDENCIAL,UBERLANDIALEILOES,VLANCE,FRAZAO,DOCS}"
 # DOCS (02/12): PDFs bloqueados pelo anti-bot, sem Bright Data — ver o bloco DOCUMENTOS em runner-residencial.sh.
 # CEF (17/12): do IP do celular a Caixa entrega o CSV nacional sem desafio — o runner baixa e importa a cada rodada.
 export CEF_BAIXAR=1
+# FRAZAO (19/12, #534): 429 por IP no GitHub; do celular, IP residencial. 1ª rodada pela fila (runner {so:FRAZAO}).
 exec bash "$(dirname "$0")/runner-residencial.sh"
