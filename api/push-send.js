@@ -77,7 +77,9 @@ export default async function handler(req) {
   const payload = {
     title: sanitizeText(title, 100),
     body: sanitizeText(msgBody, 200),
-    url,
+    // Pentest 19/12 (#738 f): a notificação oficial só abre caminho INTERNO do app; link externo vindo
+    // de uma conta de equipe invadida viraria phishing em massa.
+    url: (typeof url === 'string' && /^\/(?!\/)/.test(url) && !url.includes('\\')) ? url.slice(0, 300) : '/',
     tag,
     icon: '/logo.svg',
   };

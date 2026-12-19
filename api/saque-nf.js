@@ -151,7 +151,7 @@ async function lerComIA({ texto, bytes, mime }) {
 
 // A prova de emissão: abre o link da prefeitura e confere se a página cita o número
 // da nota. Best-effort — prefeitura fora do ar não reprova ninguém, vira revisão.
-async function conferirNoEmissor(url, numero) {
+async function conferirNoEmissor(url, numero, cnpjEmitente) {
   if (!url) return { status: 'sem_link', detalhe: 'A nota não traz link de verificação.' };
   // 18/10 (bug bounty): o link vem do PDF, que o parceiro controla — qualquer página pública que citasse o
   // número aprovava a nota sozinha. Só um verificador em domínio de GOVERNO conta como prova; o resto vai
@@ -171,6 +171,14 @@ async function conferirNoEmissor(url, numero) {
     const alvo = so(numero);
     // Número inteiro, com fronteira (não "26" dentro de "2026"), e de pelo menos 3 dígitos.
     const citaNumero = alvo.length >= 3 && new RegExp(`(^|\\D)0*${alvo.replace(/^0+/, '')}(\\D|$)`).test(corpo);
+    // Pentest 19/12 (#738 b): só o número não prova — qualquer página *.gov.br com aquela sequência
+    // (3+ dígitos) confirmava uma nota forjada. A página do verificador tem que citar TAMBÉM o CNPJ do
+    // emitente (com ou sem pontuação); sem isso a nota vai para a equipe, nunca reprova sozinha.
+    const corpoDig = corpo.replace(/[.\/-]/g, '');
+    const citaCnpj = String(cnpjEmitente || '').length === 14 && corpoDig.includes(cnpjEmitente);
+    if (citaNumero && !citaCnpj) {
+      return { status: 'inconclusiva', detalhe: 'O verificador cita o número da nota, mas não o CNPJ do emitente.' };
+    }
     if (citaNumero) {
       return { status: 'confirmada', detalhe: 'O verificador da prefeitura respondeu e cita o número da nota.' };
     }
@@ -359,7 +367,7 @@ export default async function handler(req, res) {
     ressalvas.push('não identifiquei a data de emissão');
   }
 
-  const verif = await conferirNoEmissor(lida.verificacao_url, lida.numero);
+  const verif = await conferirNoEmissor(lida.verificacao_url, lida.numero, emitente);
 
   // O veredito. Aprovação automática exige DUAS coisas: nenhuma divergência nos dados
   // E a confirmação no verificador da prefeitura. Sem o link, o melhor que a máquina
