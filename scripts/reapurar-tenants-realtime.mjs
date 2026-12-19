@@ -33,7 +33,7 @@ const placar = { vendido: 0, cancelado: 0, sem_lance: 0, aberto_ou_indeterminado
 for (const [host, lotes] of porHost) {
   let mapa;
   try { mapa = await buscarRealTimeTenant(host, lotes.map((x) => x.idApi)); }
-  catch (e) { placar.falhas.push(`${host}: ${e.message}`); continue; }
+  catch (e) { console.error('[reapurar-tenants]', host, e.message); placar.falhas.push(`${host}: ${e.message}`); continue; }
   for (const l of lotes) {
     const g = mapa.get(l.idApi);
     if (!g) { placar.sem_dado++; continue; }
