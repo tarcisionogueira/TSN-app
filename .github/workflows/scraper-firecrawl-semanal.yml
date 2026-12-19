@@ -1,4 +1,4 @@
-name: Scraper Firecrawl (semanal) — LEJE + Fernando/Jonas/Lucas + Emílio Matos
+name: Scraper Firecrawl (semanal) — LEJE + Fernando/Jonas/Lucas + Emílio Matos + Cencin/Daniel Garcia
 
 # Fontes atrás de Cloudflare que só passam pelo Firecrawl (lib/motor/fetch-firecrawl.mjs), crédito
 # pago: 1 por página. Dono, 10/10: "se consome créditos, 1x por semana". Custo medido por rodada:
@@ -14,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       fontes:
-        description: 'csv: leje,mgl,emiliomatos'
+        description: 'csv: leje,mgl,emiliomatos,soleon'
         required: false
-        default: 'leje,mgl,emiliomatos'
+        default: 'leje,mgl,emiliomatos,soleon'
       mgl_tenants:
         description: 'csv dos sites MGL (fernando,jonas,lucas) — vazio = todos'
         required: false
@@ -38,7 +38,7 @@ jobs:
     timeout-minutes: 60
     env:
       DRYRUN_PADRAO: ${{ (github.event_name == 'schedule' || github.event.inputs.gravar == '1') && '0' || '1' }}
-      FONTES: ${{ github.event.inputs.fontes || 'leje,mgl,emiliomatos' }}
+      FONTES: ${{ github.event.inputs.fontes || 'leje,mgl,emiliomatos,soleon' }}
     steps:
       - name: Marca o início do job
         run: echo "INICIO_JOB=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
@@ -107,6 +107,24 @@ jobs:
           EMILIOMATOS_MAX_LOTES: '300'
         run: node scripts/scraper-emiliomatos.mjs
 
+      # 19/12 (#723, dono aprovou o crédito): CENCIN e DANIELGARCIA (plataforma SOLEON) atrás do desafio do Cloudflare
+      # desde 15/12 — runner, celular e pg_net levam 403. O Firecrawl abre as listagens com 200. Só estes dois domínios
+      # gastam crédito (SOLEON_FIRECRAWL_HOSTS); ~40 lotes/rodada + listagens ≈ 60 créditos/semana.
+      # A HASTA NÃO entra: o próprio site mostra "Imóveis 0" (conferido pelo Firecrawl em 19/12) — não há o que coletar.
+      - name: SOLEON via Firecrawl (Cencin, Daniel Garcia)
+        if: ${{ !cancelled() && contains(env.FONTES, 'soleon') }}
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          FIRECRAWL_MAX_PAGINAS: '80'
+          SOLEON_FIRECRAWL_HOSTS: 'cencin.com.br,danielgarcialeiloes.com.br'
+          SOLEON_TENANTS: 'CENCIN,DANIELGARCIA'
+          SOLEON_NO_BD: '1'
+          SOLEON_MAX_LOTES: '40'
+          SOLEON_DRYRUN: ${{ env.DRYRUN_PADRAO }}
+        run: node scripts/scraper-soleon.mjs
+
       # 17/11 (auditoria de captura): o job ficava verde com as 4 fontes em firecrawl-500. Reprova quando
       # nenhuma fonte coletou. Só no modo que grava (dry-run não escreve fonte_saude).
       - name: Alguma fonte coletou?
@@ -114,4 +132,4 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-        run: node scripts/verificar-gravou.mjs "$INICIO_JOB" LEJE,FERNANDOLEILOEIRO,JONASLEILOEIRO,LUCASLEILOEIRO,FERNANDOLEILOEIRO_VEICULOS,LUCASLEILOEIRO_VEICULOS,EMILIOMATOS
+        run: node scripts/verificar-gravou.mjs "$INICIO_JOB" LEJE,FERNANDOLEILOEIRO,JONASLEILOEIRO,LUCASLEILOEIRO,FERNANDOLEILOEIRO_VEICULOS,LUCASLEILOEIRO_VEICULOS,EMILIOMATOS,CENCIN,DANIELGARCIA

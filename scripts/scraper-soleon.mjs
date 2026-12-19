@@ -38,6 +38,17 @@ import { idAnuncioComprei, urlVisitarComprei, fichaComprei } from './lib/comprei
 // só carimba "coletei" com linha no acervo.
 import { buscarViaBrightData, ErroBrightData, brightDataDisponivel } from '../api/_brightdata.js';
 import { viaBanco } from './lib/motor/fetch-fonte.mjs';
+import { criarMotorFirecrawl } from './lib/motor/fetch-firecrawl.mjs';
+
+// FIRECRAWL SÓ PARA OS DOMÍNIOS LISTADOS (19/12, #723 — dono aprovou o crédito). CENCIN e DANIELGARCIA passaram a
+// devolver o desafio do Cloudflare ("Just a moment...") desde 15/12 ao runner, ao celular e ao pg_net; o Firecrawl abre
+// as duas listagens com HTTP 200 (conferido pelo conector, 1 crédito cada). Fica depois do grátis e do banco e antes do
+// Bright Data, e só vale para quem estiver em SOLEON_FIRECRAWL_HOSTS (o passo do workflow semanal define) — os outros
+// ~90 tenants nunca gastam crédito por aqui. Orçamento: o helper lê o saldo real e respeita FIRECRAWL_MAX_PAGINAS.
+const FC_HOSTS = new Set((process.env.SOLEON_FIRECRAWL_HOSTS || '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean));
+let FC = null;
+const usaFirecrawl = (host) => FC_HOSTS.has(host.toLowerCase().replace(/^www\./, '')) && !!(process.env.FIRECRAWL_API_KEY || '').trim();
+async function fecharFirecrawl() { if (FC) await FC.fechar(); }
 import { extrairGenerico, extrairData, checarQualidade } from './lib/scraper-core.mjs';
 import { registrarConhecimento, qualidadeColeta } from './lib/conhecimento.mjs';
 // Monitor de fontes: sem esta linha a fonte fica INVISÍVEL ao bug bounty (ver _saude-fonte.mjs).
@@ -344,6 +355,14 @@ async function fetchTenant(url, { timeoutMs = 45000 } = {}) {
     if (b.html) return { html: b.html, via: 'banco' };
     BANCO_FALHAS.set(host, (BANCO_FALHAS.get(host) || 0) + 1);
     console.log(`  ⚠️ via banco falhou em ${host}: ${b.motivo}`);
+  }
+  if (usaFirecrawl(host)) {
+    FC ||= criarMotorFirecrawl({ timeoutMs: 60000, waitFor: 1500 });
+    const f = await FC.fetchFonte(url);
+    if (f.html && !ehChallenge(f.html)) return { html: f.html, via: 'firecrawl' };
+    // O "não" do orçamento tem nome próprio (forma nº 5): não é a fonte que zerou.
+    if (f.semCota) return { html: null, via: 'sem-cota', semCota: true };
+    console.log(`  ⚠️ firecrawl falhou em ${host}: ${f.via}`);
   }
   // Runner RESIDENCIAL (SOLEON_NO_BD=1): o fetch direto já funciona do IP residencial (o SOLEON
   // bloqueia só datacenter, não tem Cloudflare) → NUNCA cair no Bright Data. Pula a página se
@@ -1185,4 +1204,4 @@ async function main() {
   }
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+main().then(fecharFirecrawl).catch(async e => { console.error(e); await fecharFirecrawl(); process.exit(1); });
