@@ -102,16 +102,19 @@ async function extrairEnderecoPdf(base64, deadline) {
 // e, para o lote incluído à mão, a matrícula que veio nos docs da própria análise.
 async function matriculaDisponivel(imovelId, docsManuais) {
   if ((docsManuais || []).some((x) => x.tipo === 'matricula' && (x.texto || x.ext))) return true;
-  const r = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=fonte,tem_matricula_doc&limit=1`);
+  const r = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=id,fonte,tem_matricula_doc,link_matricula,anexos,estado,fonte_id&limit=1`);
   if (!r.ok) { console.error('[mercado] conferência da matrícula falhou: HTTP', r.status); return null; }
   const [im] = await r.json();
   if (!im) return false;
   if (im.tem_matricula_doc || /caixa|cef/i.test(String(im.fonte || ''))) return true;
-  // Anexo de matrícula sem o selo atualizado (ex.: subiu agora e o gatilho ainda não refletiu).
-  const ra = await sb(`imovel_anexos?imovel_id=eq.${encodeURIComponent(String(imovelId))}&tipo=eq.matricula&select=id&limit=1`);
-  if (!ra.ok) { console.error('[mercado] leitura dos anexos falhou: HTTP', ra.status); return null; }
-  const anexos = await ra.json();
-  return Array.isArray(anexos) && anexos.length > 0;
+  // Selo ainda não refletiu (anexo acabou de subir): recalcula pela MESMA função do selo (#565, 19/12). Antes aqui só
+  // valia imovel_anexos.tipo='matricula' — "Mat. 1234.pdf" com tipo 'outro' passava no selo e na tela, não aqui.
+  const ra = await sb('rpc/calc_tem_matricula_doc', {
+    method: 'POST',
+    body: JSON.stringify({ p_id: im.id, p_link: im.link_matricula, p_anexos: im.anexos, p_fonte: im.fonte, p_estado: im.estado, p_fonte_id: im.fonte_id }),
+  });
+  if (!ra.ok) { console.error('[mercado] recálculo do selo de matrícula falhou: HTTP', ra.status); return null; }
+  return (await ra.json()) === true;
 }
 
 async function garantirEnderecoDoc(imovelId, deadline) {

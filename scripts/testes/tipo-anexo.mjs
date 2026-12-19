@@ -6,6 +6,7 @@ assert.equal(t('Matr_cula_vaga_10.pdf'), 'matricula');
 assert.equal(t('MATRÍCULA'), 'matricula');
 assert.equal(t('Visualizar Matrícula'), 'matricula');
 assert.equal(t('RGI'), 'matricula');
+assert.equal(t('Mat. 1234.pdf'), 'matricula'); // #565: só a abreviação, igual ao selo do banco
 assert.equal(t('RGI Mat. 59962'), 'matricula');
 assert.equal(t('Certidão de inteiro teor'), 'matricula');
 assert.equal(t('Edital do leilão'), 'edital');
