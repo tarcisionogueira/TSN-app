@@ -712,6 +712,13 @@ export default async function handler(req, res) {
       erroMp = true;
       data = { message: e.message, cause: e.causa, status: e.status };
     }
+    // Pentest 19/12 (#738 a): o desconto do "sem juros" é calculado com o BIN que o NAVEGADOR informa. A
+    // bandeira o próprio MP confere (erro 3028), mas o BIN dentro da mesma bandeira não. Se o cartão que
+    // pagou não é o do BIN usado no cálculo, fica no log de erros do servidor para conferência.
+    const binPago = String(data?.card?.first_six_digits || '');
+    if (!erroMp && dadosCartao?.bin && binPago && binPago !== String(dadosCartao.bin).slice(0, 6)) {
+      console.error('[mp-checkout] BIN informado difere do cartão que pagou (conferir o valor do sem juros)', { pagamento: data?.id, parcelas: dadosCartao?.parcelas });
+    }
 
     if (erroMp) {
       // 07/11: registra a bandeira enviada e a cobrança — no caso do William só havia o "Invalid payment_method_id",

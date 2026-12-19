@@ -226,6 +226,22 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, ignorado: 'status_nao_pago', status: pagReal.status });
   }
 
+  // Rebaixamento só com o status REAL (pentest 19/12, #738 d): estorno, chargeback e atraso confiavam no
+  // tipo do evento. Quem tivesse o token do webhook rebaixava cliente e estornava comissão com um POST
+  // forjado. Agora o status da API tem que bater; senão ignora e deixa rastro no log (o 2º fator).
+  // Reembolso PARCIAL fica de fora: o status do pagamento continua "recebido" nesse caso.
+  const STATUS_ESPERADO = [
+    [EVENTOS_REEMBOLSO_TOTAL, ['REFUNDED', 'REFUND_REQUESTED', 'REFUND_IN_PROGRESS']],
+    [EVENTOS_CHARGEBACK, ['CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE', 'AWAITING_CHARGEBACK_REVERSAL', 'REFUNDED']],
+    [['PAYMENT_OVERDUE'], ['OVERDUE']],
+  ];
+  for (const [eventos, aceitos] of STATUS_ESPERADO) {
+    if (eventos.includes(tipo) && !aceitos.includes(pagReal.status)) {
+      console.error('[asaas-webhook] evento sem status correspondente na API — ignorado', { tipo, status: pagReal.status, pagamento: pagReal.id });
+      return res.status(200).json({ ok: true, ignorado: 'status_nao_confere', status: pagReal.status });
+    }
+  }
+
   // Idempotência: o Asaas reenvia eventos. Se já tratamos este (pagamento, evento),
   // responde OK sem reprocessar.
   if (await eventoJaProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo })) {
@@ -454,9 +470,13 @@ export default async function handler(req, res) {
           return res.status(200).json({ ok: true, ignorado: 'cobranca_avulsa_valor_incompativel', conferencia: true });
         }
         const completou = valorCob >= esperado - Math.max(1, esperado * 0.01);
-        const patchRes = await fetch(`${SB_URL}/rest/v1/cobrancas_avulsas?id=eq.${cobId}`, {
+        // Trava otimista (pentest 19/12, #738 e): dois pagamentos parciais processados juntos (MP e Asaas,
+        // ou fallback e cron) liam o mesmo valor_pago_pix e um sobrescrevia o outro. O PATCH só vale se o
+        // valor e o status ainda são os lidos; senão 0 linhas → 502 e o gateway reentrega com o valor novo.
+        const travaPix = cob.valor_pago_pix == null ? 'is.null' : `eq.${cob.valor_pago_pix}`;
+        const patchRes = await fetch(`${SB_URL}/rest/v1/cobrancas_avulsas?id=eq.${cobId}&status=eq.aberta&valor_pago_pix=${travaPix}`, {
           method: 'PATCH',
-          headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          headers: { apikey: SB_SVC, Authorization: `Bearer ${SB_SVC}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
           body: JSON.stringify(completou
             ? { status: 'paga', pago_em: new Date().toISOString(), gateway_payment_id: un.id, valor_pago_pix: pagReal.billingType === 'PIX' ? jaPagoPix + valorCob : jaPagoPix }
             : { valor_pago_pix: jaPagoPix + valorCob, gateway_payment_id: un.id }),
@@ -465,6 +485,12 @@ export default async function handler(req, res) {
         if (!patchRes.ok) {
           await removerEventoProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo });
           return res.status(502).json({ error: 'cobranca_avulsa_patch_falhou' });
+        }
+        const linhasPix = await patchRes.json().catch(() => null);
+        if (!Array.isArray(linhasPix) || !linhasPix.length) {
+          console.error('[asaas-webhook] cobranca_avulsa mudou durante o processamento; gateway vai reentregar', { cobId });
+          await removerEventoProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo });
+          return res.status(502).json({ error: 'cobranca_avulsa_concorrente' });
         }
         return res.status(200).json({ ok: true, cobranca_avulsa: { id: cobId, pago: completou, saldo_restante: completou ? 0 : Math.max(0, esperado - valorCob) } });
       }

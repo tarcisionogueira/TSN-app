@@ -771,9 +771,13 @@ export async function processarEventoMp(req, res) {
           return res.status(200).json({ ok: true, ignorado: 'cobranca_avulsa_valor_incompativel', conferencia: true });
         }
         const completou = pago >= esperado - Math.max(1, esperado * 0.01);
-        const patchRes = await fetch(`${_SB_URL}/rest/v1/cobrancas_avulsas?id=eq.${cobId}`, {
+        // Trava otimista (pentest 19/12, #738 e): dois pagamentos parciais processados juntos (MP e Asaas,
+        // ou fallback e cron) liam o mesmo valor_pago_pix e um sobrescrevia o outro. O PATCH só vale se o
+        // valor e o status ainda são os lidos; senão 0 linhas → 502 e o gateway reentrega com o valor novo.
+        const travaPix = cob.valor_pago_pix == null ? 'is.null' : `eq.${cob.valor_pago_pix}`;
+        const patchRes = await fetch(`${_SB_URL}/rest/v1/cobrancas_avulsas?id=eq.${cobId}&status=eq.aberta&valor_pago_pix=${travaPix}`, {
           method: 'PATCH',
-          headers: { apikey: _SB_SVC, Authorization: `Bearer ${_SB_SVC}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          headers: { apikey: _SB_SVC, Authorization: `Bearer ${_SB_SVC}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
           body: JSON.stringify(completou
             ? { status: 'paga', pago_em: new Date().toISOString(), gateway_payment_id: String(pagamento.id), valor_pago_pix: pagamento.payment_method_id === 'pix' ? jaPagoPix + pago : jaPagoPix }
             : { valor_pago_pix: jaPagoPix + pago, gateway_payment_id: String(pagamento.id) }),
@@ -781,6 +785,12 @@ export async function processarEventoMp(req, res) {
         if (!patchRes.ok) {
           await removerEventoProcessado({ gateway: 'mercadopago', gatewayPaymentId: pagamento.id, evento: statusIdem });
           return res.status(502).json({ error: 'cobranca_avulsa_patch_falhou' });
+        }
+        const linhasPix = await patchRes.json().catch(() => null);
+        if (!Array.isArray(linhasPix) || !linhasPix.length) {
+          console.error('[mp-webhook] cobranca_avulsa mudou durante o processamento; gateway vai reentregar', { cobId });
+          await removerEventoProcessado({ gateway: 'mercadopago', gatewayPaymentId: pagamento.id, evento: statusIdem });
+          return res.status(502).json({ error: 'cobranca_avulsa_concorrente' });
         }
         return res.status(200).json({ ok: true, cobranca_avulsa: { id: cobId, pago: completou, saldo_restante: completou ? 0 : Math.max(0, esperado - pago) } });
       }

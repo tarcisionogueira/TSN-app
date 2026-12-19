@@ -83,6 +83,25 @@ export default async function handler(req) {
     return new Response(JSON.stringify({ error: 'Domínio não permitido' }), { status: 403 });
   }
 
+  // Pentest 19/12 (#738 c): a cópia é COMPARTILHADA entre os clientes do imóvel, então a 1ª conta paga
+  // escolhia o que os outros iam ler (qualquer arquivo de um host liberado). Agora, se o lote existe no
+  // acervo, a URL tem que ser um dos links de documento que o coletor gravou para ELE.
+  {
+    const loteRes = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(imovel_id)}&select=link_edital,link_matricula,link_regras_venda,url_lote,anexos&limit=1`);
+    if (!loteRes.ok) {
+      console.error('[baixar-doc] leitura do lote falhou', loteRes.status);
+      return new Response(JSON.stringify({ error: 'Não consegui conferir o imóvel agora. Tente em instantes.' }), { status: 503 });
+    }
+    const [lote] = await loteRes.json().catch(() => []);
+    if (lote) {
+      const conhecidos = JSON.stringify(lote);
+      const alvo = String(url).trim();
+      if (!conhecidos.includes(alvo) && !conhecidos.includes(alvo.replace(/\//g, '\\/'))) {
+        return new Response(JSON.stringify({ error: 'Este link não é um documento deste imóvel.' }), { status: 403 });
+      }
+    }
+  }
+
   // Dedup: 1 cópia compartilhada por imóvel. Se já existe esse tipo de doc para o
   // imóvel (com arquivo no bucket), reusa — sem novo download nem custo.
   const jaRes = await sb(`imovel_anexos?imovel_id=eq.${encodeURIComponent(imovel_id)}&tipo=eq.${encodeURIComponent(tipo)}&storage_path=not.is.null&select=id,url,storage_path&limit=1`);
@@ -127,6 +146,17 @@ export default async function handler(req) {
 
     fileBuffer = await resp.arrayBuffer();
     if (fileBuffer.byteLength > MAX_BYTES) throw new Error('Arquivo excede 20 MB');
+
+    // Tipo pelos BYTES, não pelo cabeçalho da origem (pentest 19/12): um host liberado servindo HTML
+    // gravava text/html no bucket. Só PDF, imagem e Office mantêm o tipo; o resto vira binário.
+    const b = new Uint8Array(fileBuffer.slice(0, 8));
+    const magia = b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46 ? 'application/pdf'
+      : b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 ? 'image/png'
+      : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg'
+      : b[0] === 0x50 && b[1] === 0x4b ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      : b[0] === 0xd0 && b[1] === 0xcf ? 'application/msword'
+      : 'application/octet-stream';
+    contentType = magia;
 
     // Infere extensão
     const ext = contentType.includes('pdf') ? 'pdf'
