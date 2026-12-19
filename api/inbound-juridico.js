@@ -681,7 +681,14 @@ async function tratarRespostaLeiloeiro(data, headers, messageId, token) {
   const aut = autenticacaoDe(headers);
   // Pedido AUTOMÁTICO saiu em nome da equipe: a resposta vai para a caixa comum (dono null), não
   // para o cliente que gerou o relatório.
-  const caixaId = await registrarNaCaixa(data, headers, messageId, { aut, dono: pedido.automatico ? null : pedido.user_id });
+  return await arquivarRespostaLeiloeiro(pedido, data, headers, messageId, token, { aut, dono: pedido.automatico ? null : pedido.user_id });
+}
+
+// `pedido.id` nulo = resposta ao e-mail "Contato" (#414, sem linha em documental_pedidos_leiloeiro): arquiva os
+// documentos no lote do mesmo jeito, mas resposta SEM documento é conversa comum — fica só na caixa, sem chamado.
+async function arquivarRespostaLeiloeiro(pedido, data, headers, messageId, token, opcoesCaixa) {
+  const caixaId = await registrarNaCaixa(data, headers, messageId, opcoesCaixa);
+  if (pedido.contato && !caixaId) return json({ error: 'nao_foi_possivel_registrar' }, 500); // Resend reentrega
   const origem = `email-leiloeiro:${messageId || data?.email_id || token}`;
   const rj = await sb(`imovel_anexos?imovel_id=eq.${pedido.imovel_id}&origem_url=eq.${encodeURIComponent(origem)}&select=id&limit=1`);
   if (rj.ok && (await rj.json().catch(() => [])).length) return json({ ok: true, duplicate: true, leiloeiro: true });
@@ -714,7 +721,7 @@ async function tratarRespostaLeiloeiro(data, headers, messageId, token) {
       imovel_id: pedido.imovel_id, tipo: tipoDoAnexoLeiloeiro(nome, pedido.itens_pedidos), nome,
       url: signed?.signedURL ? `${SUPABASE_URL}/storage/v1${signed.signedURL}` : null, storage_path: path,
       origem_url: origem, tamanho_kb: Math.round(bytes.length / 1024), criado_por: pedido.user_id,
-      role_criador: 'leiloeiro', descricao: 'Enviado pelo leiloeiro em resposta ao pedido de documento',
+      role_criador: 'leiloeiro', descricao: pedido.contato ? 'Enviado pelo leiloeiro em resposta ao e-mail de contato' : 'Enviado pelo leiloeiro em resposta ao pedido de documento',
       data_leilao: dataIso(imovel?.data_leilao), arrematado: false,
     };
     let ins = await sb('imovel_anexos', { method: 'POST', prefer: 'return=representation', body: linha });
@@ -735,14 +742,17 @@ async function tratarRespostaLeiloeiro(data, headers, messageId, token) {
   // marcar `respondido_em` aqui escondia o pedido como atendido (02/12: Zuk × 4, pedido fechado, lote sem nada).
   // Mas NÃO pode sumir (04/12, arena dos chamados): "o leilão foi cancelado por decisão judicial" chegou assim, sem
   // anexo, e ninguém viu por 2 dias. O texto vai para o chamado do lote e o dono é chamado — o lote NÃO muda por texto livre.
+  if (!salvos.length && pedido.contato) return json({ ok: true, pessoal: true, contato_leiloeiro: true, sem_documento: true, caixa_id: caixaId });
   if (!salvos.length) {
     await respostaSemDocumentoNoChamado(pedido, data);
     await reavaliarChamados(pedido.imovel_id);
     return json({ ok: true, leiloeiro: true, pedido_id: pedido.id, sem_documento: true, ignorados, caixa_id: caixaId });
   }
-  const rpd = await sb(`documental_pedidos_leiloeiro?id=eq.${pedido.id}`, { method: 'PATCH', prefer: 'return=representation',
-    body: { respondido_em: new Date().toISOString(), anexos_recebidos: (pedido.anexos_recebidos || 0) + salvos.length } });
-  if (!rpd.ok) console.error('[inbound-leiloeiro] marcar respondido HTTP', rpd.status);
+  if (pedido.id) {
+    const rpd = await sb(`documental_pedidos_leiloeiro?id=eq.${pedido.id}`, { method: 'PATCH', prefer: 'return=representation',
+      body: { respondido_em: new Date().toISOString(), anexos_recebidos: (pedido.anexos_recebidos || 0) + salvos.length } });
+    if (!rpd.ok) console.error('[inbound-leiloeiro] marcar respondido HTTP', rpd.status);
+  }
   // Quem esperava pelo documento é atendido sozinho: toda análise documental deste lote parada em
   // "faltam documentos" ganha regen_motivo, e o regenerar-relatorios-cron re-gera com o arquivo novo.
   if (salvos.length) {
@@ -867,6 +877,18 @@ export default async function handler(req) {
         else console.error('[caixa] busca do envio original HTTP', ro.status);
       }
       const spamMotivo = pessoal.token && respostaDe ? null : await motivoDeSpam(remetente(data).endereco, headers, aut);
+      // #414 (19/12): resposta ao "Contato" mandado ao leiloeiro de um LOTE → documento anexado vira anexo do lote.
+      if (pessoal.token && respostaDe) {
+        const rc = await sb(`caso_emails_enviados?resposta_token=eq.${encodeURIComponent(pessoal.token)}&destino=eq.leiloeiro&imovel_id=not.is.null&select=imovel_id,enviado_por&limit=1`);
+        const [env] = rc.ok ? await rc.json().catch(() => []) : [];
+        if (!rc.ok) console.error('[caixa] envio ao leiloeiro HTTP', rc.status, '— resposta fica só na caixa');
+        if (env?.imovel_id) {
+          return await arquivarRespostaLeiloeiro(
+            { id: null, contato: true, imovel_id: env.imovel_id, user_id: env.enviado_por || pessoal.user_id, itens_pedidos: [], anexos_recebidos: 0, chamado_id: null },
+            data, headers, messageId, pessoal.token,
+            { aut, respostaDe, dono: pessoal.user_id, caixa: pessoal.endereco, pasta: 'entrada' });
+        }
+      }
       const caixaId = await registrarNaCaixa(data, headers, messageId,
         { aut, respostaDe, dono: pessoal.user_id, caixa: pessoal.endereco, pasta: spamMotivo ? 'spam' : 'entrada', spamMotivo });
       if (!caixaId) return json({ error: 'nao_foi_possivel_registrar' }, 500); // Resend reentrega

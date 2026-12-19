@@ -538,6 +538,7 @@ export default async function handler(req) {
     caso_id: casoId, imovel_id: imovelId, veiculo_id: veiculoIdDireto, destino, destinatario_email: destinatarioEmail, enviado_por: user.id,
     anexos_lote: anexosLote.length, anexos_pessoais: docsPessoais.length, texto_enviado: textoFinal,
     resend_id: r.ok ? (r.id || null) : null, status: r.ok ? 'enviado' : 'falha',
+    resposta_token: respostaToken, // #414: liga a resposta do leiloeiro (reply-to pessoal) ao lote
   });
 
   // Caixa de e-mail da equipe (/atendimento → E-mail → Enviados, 23/09): o envio feito do
