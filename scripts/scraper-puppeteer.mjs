@@ -4505,18 +4505,22 @@ async function scraperVendasGov() {
 // ─── PESTANA LEILÕES ──────────────────────────────────────────────────────────
 // Grava 'vendido' nos lotes PESTANA que a API mostrou como "Vendido" (ver a coleta, abaixo).
 // Só toca lote ainda sem resultado (ou indeterminado); `.select()` prova quantos mudaram.
-async function registrarVendidosPestana(vendidos) {
+// 19/12 (#399): também para VEÍCULOS (`tabela = 'veiculos_leilao'`, sem a coluna resultado_origem). O ramo de veículos
+// descartava o "Vendido" sem gravar, e 5.135 veículos PESTANA com pregão passado seguiam sem resultado nenhum.
+async function registrarVendidosPestana(vendidos, tabela = 'imoveis_leilao') {
   let gravados = 0;
   for (const [fonteId, valor] of vendidos) {
-    const patch = { resultado_leilao: 'vendido', resultado_origem: 'api_pestana', resultado_apurado_em: new Date().toISOString() }; // mesmos campos de patchDaApuracao
+    const patch = { resultado_leilao: 'vendido', resultado_apurado_em: new Date().toISOString() }; // mesmos campos de patchDaApuracao
+    if (tabela === 'imoveis_leilao') patch.resultado_origem = 'api_pestana';
+    else patch.teve_lance = true;
     if (valor) patch.valor_lance_vencedor = valor;
-    const { data, error } = await supabase.from('imoveis_leilao').update(patch)
+    const { data, error } = await supabase.from(tabela).update(patch)
       .eq('fonte', 'PESTANA').eq('fonte_id', fonteId)
       .or('resultado_leilao.is.null,resultado_leilao.eq.indeterminado').select('id');
     if (error) { console.log(`    Pestana: vendido ${fonteId} NÃO gravado — ${error.message}`); continue; }
     gravados += data?.length || 0;
   }
-  console.log(`    Pestana: ${vendidos.size} vendido(s) na API · ${gravados} gravado(s) agora`);
+  console.log(`    Pestana${tabela === 'veiculos_leilao' ? ' veículos' : ''}: ${vendidos.size} vendido(s) na API · ${gravados} gravado(s) agora`);
 }
 
 // Grande leiloeiro (líder no Sul). API JSON same-origin (o page.evaluate fetch passa,
@@ -4890,6 +4894,7 @@ async function scraperPestanaVeiculos(browser) {
     const QTD = 300;
     const falhas = [];
     const seen = new Set();
+    const vendidosVeic = new Map();
     for (const leilao of alvo) {
       let lotes = [];
       for (let pg = 1; pg <= 20; pg++) {
@@ -4903,6 +4908,10 @@ async function scraperPestanaVeiculos(browser) {
       if (!Array.isArray(lotes)) continue;
       for (const lote of lotes) {
         if (lote && lote.situacaoId != null && Number(lote.situacaoId) !== 1) continue; // só Disponível
+        // "Vendido" vem com situacaoId=1 (recon 25/09): é o único momento em que a Pestana diz o resultado.
+        if (lote && /^\s*vendid/i.test(String(lote.status || '')) && lote.id != null) {
+          vendidosVeic.set(`pestana_veic_${lote.id}`, Number(lote.valor) > 0 ? Number(lote.valor) : null);
+        }
         if (lote && /vendid|repasse|retirad|arrematad|suspens|cancelad/i.test(String(lote.status || ''))) continue;
         const imo = mapLotePestana(lote, leilao, leiloesPorId, { tipoBem: PESTANA_TIPOBEM_VEICULO });
         if (!imo || seen.has(lote.id)) continue;
@@ -4913,6 +4922,7 @@ async function scraperPestanaVeiculos(browser) {
       }
       await new Promise(r => setTimeout(r, 400));
     }
+    if (vendidosVeic.size) await registrarVendidosPestana(vendidosVeic, 'veiculos_leilao');
     if (falhas.length) veiculos.coletaParcial = `PESTANA veículos: ${falhas.length} leilão(ões) não lidos`;
   } finally { await page.close().catch(() => {}); }
   console.log(`    Pestana veículos: ${veiculos.length} mapeados${[...motivos].map(([m, n]) => ` · ${m}: ${n}`).join('')}`);
