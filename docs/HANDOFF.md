@@ -42600,3 +42600,50 @@ revisar em 5 dias). Ao chegar: `ONR_WS_URL` (+ ID/chave se mudarem) na Vercel e 
   ainda não acabaram; `ate` = 18/12 00:30Z.
 - Ponto aberto: o botão "Já entrei" da véspera, tocado no dia seguinte, é lido como presença pela IA.
 - Falta do dono: o link da sala de cada sessão para `wa_sala_palestra` (sai 10 min antes, só para quem pediu ou chegou por anúncio).
+
+## 16–19/12 — Sessão longa: casos, Meta, checkout, ONR, conciliação e pendências em série
+Lista viva do que ficou aberto: `select * from public.pendencias_abertas();` (o texto abaixo é o PORQUÊ).
+
+**Negócio / cliente**
+- Caso avulso de assessoria (contratação avulsa): aparece em Assessorados SEM conta nem notificação ao cliente, por
+  decisão do dono; os 12 anexos do e-mail foram arquivados e classificados no caso (detalhes só no banco).
+- Caso Y17: pedido enviado à advogada parceira; `acompanhamento_liberado_em` fica nulo até o OK do dono. Checagem
+  agendada (trig_01EbsqUH4UoocfUF1XehwsNx, 21/12 09:10 SP), repetir a cada dia útil até 31/12.
+- Venda de 17/12 do PPA7D (R$ 397 em 12x) com split ao parceiro conferido.
+- Meta: rascunhos de remarketing e de WhatsApp prontos e PAUSADOS — dependem do dono vincular o número oficial à
+  Página. Ao publicar, pausar os 3 anúncios antigos. Texto não diz "ao vivo" nem "gravado" (dono).
+
+**Código (todos no main, build verde)**
+- d506f3df ONR: crédito sob demanda gera boleto pela API (pré-pago; produção exige credencial que o DONO cria com
+  certificado digital no ridigital) — #732 confere o 1º boleto, #568 a credencial.
+- 7214b441 checkout do curso: o comprador escolhe 1x–12x. f93633a6/139fd09f: rotina de 10 min dispara a
+  classificação de anexos pelo conteúdo.
+- 6fb55d75/f20226e2 conciliação: transferência de familiares = empréstimo/devolução (plano 9.4–9.7), resgates e
+  aportes de aplicação classificados, nome do pagador no Mercado Pago (`api/_mp-descricao.js`). A assinatura paga
+  pela mãe do dono conta como receita de cliente. Conferir em 22/12 o sync (R$ 505,52 de resgate, #394).
+- c0b91112 (#687) oito parsers mandam `suspenso` pelo status do site · 17b9fd38 (#213) aviso de "vendido" da Caixa
+  deixa rastro · 0f907d52 (#322) Soleon infere tipo pela descrição · 5969d847 (#587) Emílio Matos coleta pelos
+  runners sem Firecrawl (home dá 403 desde 23/11) · bb8d7d8a (#414) resposta do leiloeiro ao e-mail Contato vira
+  anexo do lote (`caso_emails_enviados.resposta_token`, migração 20261219a) · f2aa349e/c858c362/9a8ddd73 (#430)
+  login espera o perfil certo, plano pendente não decide sem perfil, checkout grava `ref_codigo`, fotos do KYC de
+  convite sobrevivem à confirmação de e-mail (resta só a checagem aal2 no servidor) · 4ca6df2f (#502) trava "a
+  fonte coletou?" em CRLEILOES/MONTENEGRO/ELEILOES.
+- 8626ba45 (#565) a regra de matrícula é UMA: o gerador, sem selo, recalcula via `rpc/calc_tem_matricula_doc`.
+- dd6aa33b (#391) 10 domínios da plataforma do Leilão Eletrônico leem a API GetRealTime direto (lista fechada
+  `TENANTS_REALTIME`; falhou → leitor genérico). **Não reapurar os 160 "sem lance" antigos antes de ver nos logs
+  da Vercel que a leitura direta passa** (procure `[apurar-resultado-leilao] tenant`) — senão 84 confirmados viram
+  indeterminado. Revisar 22/12.
+- aeb3ce73 (#410) VLANCE veículos: a saúde desconta os gêmeos do LJUD (forma nº 10, igual à LEILOESARAUJO).
+
+**Medições sem código**
+- #403 fechada: foto 96% (era 79%), CEF foto 100%, área 100%. Falta de data é quase toda venda direta (normal);
+  o buraco real virou #734 (GRUPOLANCE judicial e CEF venda online).
+- #381: 14 sites citados em editais medidos e gravados em `leiloeiro_triagem` (`pistas = '#381 19/12'`).
+  Candidatos a integrar: doulhetresleiloes (BomValor), galeriapereira, felipefrazao, alvaroleiloes.
+- Convites a leiloeiros (#569) seguem DESLIGADOS pelo freio (3 bounces em 20); decisão do dono.
+
+**Com o dono:** cobrar Franco/Marcelo (#512, Cloudflare 403) e DH (#496); vincular o WhatsApp à Página (Meta);
+credencial de produção do ONR (#568); OK do caso Y17; decisão sobre ler editais por IA dos 42 lotes sem UF.
+
+**Agendado:** 20/12 FRAZAO no celular (tarefa 51, #534) · 21/12 EMILIOMATOS fonte_saude (#587), tarefas 52/53 do
+celular, Y17 · 22/12 conciliação, #391 logs, #730 · 23/12 #410, cobrar o despachante (#700).
