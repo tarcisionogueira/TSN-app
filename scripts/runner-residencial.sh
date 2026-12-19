@@ -319,6 +319,12 @@ rodar VENDASGOV env SCRAPER_FONTES=VENDASGOV node scripts/scraper-puppeteer.mjs
 # toda rodada (incompleta não desativa, mas o acervo envelhece). Aqui, de IP residencial. O GitHub segue de reserva.
 rodar FRAZAO env SCRAPER_FONTES=FRAZAO node scripts/scraper-puppeteer.mjs
 
+# EMILIOMATOS (19/12, #587): eventos e lotes já vêm de graça (direto → banco); a única parte paga era a home montada
+# pelo Firecrawl, que dá 403 em TODA rodada desde 23/11. Lido só 1x/semana, o acervo oscilava com o giro de eventos
+# (302 → 99 → 105 → 36): evento novo esperava até 7 dias e o que acabava no meio da semana seguia ativo. Aqui, a cada
+# 24 h e sem crédito (EMILIOMATOS_SEM_FIRECRAWL=1: fica só a home estática, que é a que funciona).
+rodar EMILIOMATOS env EMILIOMATOS_SEM_FIRECRAWL=1 EMILIOMATOS_DRYRUN=0 EMILIOMATOS_MAX_LOTES=300 node scripts/scraper-emiliomatos.mjs
+
 # GLOBOLEILOES (17/09) — site ganhou Cloudflare (não tinha em 07/09), em cima da migração
 # pra SPA Inertia.js: nem CI/datacenter nem Bright Data Web Unlocker passam (confirmado, ver
 # leiloeiro_conhecimento). De IP residencial passa direto, mesmo remédio de RJ/GESTAO/PECINI —

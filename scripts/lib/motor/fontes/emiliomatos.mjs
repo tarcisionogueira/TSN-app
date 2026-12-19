@@ -25,7 +25,10 @@ function criarMotorEmilio() {
   async function fetchFonte(url, opts = {}) {
     let u; try { u = new URL(url); } catch { return gratis.fetchFonte(url, opts); }
     if (u.pathname !== '/' && u.pathname !== '') return gratis.fetchFonte(url, opts);
-    const [est, mont] = await Promise.all([gratis.fetchFonte(url, opts), fc.fetchFonte(url)]);
+    // EMILIOMATOS_SEM_FIRECRAWL=1 (19/12, runners residencial/celular): a home montada dá 403 em toda rodada desde
+    // 23/11 — rodando a cada 24 h, pedi-la gastaria 1 crédito por dia por nada.
+    const semFc = process.env.EMILIOMATOS_SEM_FIRECRAWL === '1';
+    const [est, mont] = await Promise.all([gratis.fetchFonte(url, opts), semFc ? { html: null, via: 'firecrawl-desligado' } : fc.fetchFonte(url)]);
     if (!mont.html) console.warn(`   [EMILIOMATOS] home montada indisponível (${mont.via}) — só a lista estática nesta rodada`);
     const html = [est.html, mont.html].filter(Boolean).join('\n<!-- emilio: home montada -->\n');
     return html ? { html, via: [est.via, mont.html ? 'firecrawl' : null].filter(Boolean).join('+') } : est;

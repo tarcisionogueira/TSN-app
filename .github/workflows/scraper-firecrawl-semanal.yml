@@ -101,6 +101,8 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
           FIRECRAWL_MAX_PAGINAS: '60'
+          # 19/12 (#587): a home montada pelo Firecrawl dá 403 em toda rodada desde 23/11 — não pede mais.
+          EMILIOMATOS_SEM_FIRECRAWL: '1'
           EMILIOMATOS_DRYRUN: ${{ env.DRYRUN_PADRAO }}
           EMILIOMATOS_MAX_LOTES: '300'
         run: node scripts/scraper-emiliomatos.mjs
