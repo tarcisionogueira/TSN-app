@@ -130,6 +130,10 @@ export const LISTA = {
       env: { APLICAR: a.aplicar === true ? '1' : '0', LIMITE: String(limite) }, timeoutMs: 40 * MIN };
   },
 
+  // #391 (19/12): "sem lance" antigos da plataforma Leilão Eletrônico (Franco, Sublime...). A API GetRealTime recusa
+  // servidor (403 na Vercel); do aparelho é grátis. Seco por padrão; `aplicar: true` corrige só vendido/cancelado.
+  'reapurar-tenants': (a) => ({ argv: ['node', join(RAIZ, 'scripts/reapurar-tenants-realtime.mjs'), ...(a.aplicar === true ? ['--aplicar'] : [])], timeoutMs: 15 * MIN }),
+
   // CAIXA, datas/edital/2ª praça (#605, 17/12): a página detalhe-imovel.asp barra o GitHub e o banco (403 Radware), e o
   // CSV nacional já vem do celular sem desafio. Mesmo coletor do GitHub, no navegador do aparelho, devagar (conc 1).
   // Se a Caixa responder o desafio, o disjuntor de 40 erros seguidos para — não tentamos resolver o desafio.
