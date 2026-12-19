@@ -73,7 +73,11 @@ export function veiculoDoDetalhe(html, url) {
   const slug = slugDoLote(url);
   const lote = loteDoPayload(html, slug);
   if (!lote) return { motivo: 'payload do lote não encontrado na página' };
-  const desc = descricaoDoLote(html, lote);
+  // OBSERVAÇÕES (19/12, #291): nos lotes de pátio o leiloeiro deixa `description` vazio e publica a ficha em
+  // `observation` (aba "Observações": "TAXA/DESALIENAÇÃO: SIM … CARENAGENS COM DANOS; BANCO RASGADO"). Conferido na
+  // página viva do lote 345-001. Mesma leitura (texto inline ou referência "$NN") que a descrição.
+  const obs = descricaoDoLote(html, { description: lote.observation });
+  const desc = [descricaoDoLote(html, lote), obs].map((t) => String(t || '').trim()).filter(Boolean).join('\n');
   const titulo = String(lote.title || '').slice(0, 180);
   const avaliacao = plausV(numPayload(lote.avaliation)) || plausV(num((desc.match(/Avalia[çc][ãa]o:?\s*R\$\s*([\d.]+,\d{2})/i) || [])[1]));
   const minimo = plausV(numPayload(lote.initialBid)) || plausV(numPayload(lote.minimunSale)) || plausV(num((desc.match(/Lance M[íi]nimo:?\s*R\$\s*([\d.]+,\d{2})/i) || [])[1])) || avaliacao;
@@ -103,7 +107,7 @@ export function veiculoDoDetalhe(html, url) {
     // publica descrição nesses lotes; a página não tem "Descrição" nem "Localização do Bem". No
     // lote judicial de controle o mesmo campo vem com 521 caracteres. Dizer "não li a ficha" onde
     // não HÁ ficha mandaria consertar um parser intacto, que é o pior desfecho de um alarme.
-    fichaVazia: typeof lote.description === 'string' && !lote.description.trim(),
+    fichaVazia: typeof lote.description === 'string' && !lote.description.trim() && !String(lote.observation || '').trim(),
     // Foto: o MESMO extrator dos imóveis da NORDESTE (24/24 com foto, 23 distintas). Até 05/10 o coletor de
     // veículos não lia foto nenhuma — 100 de 100 ativos sem foto, escondidos atrás da saúde que media 0% de tudo.
     foto: fotoDeHtml(html, url) || null,

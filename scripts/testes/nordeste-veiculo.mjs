@@ -112,4 +112,15 @@ assert.equal(gol.marca, 'VW'); assert.equal(gol.modelo, 'GOL 1.0'); assert.equal
   const r4 = promoverLeilaoDePatio([lote('213-001', 'MOTOCICLETA YAMAHA/YBR125I', 'indefinido')]);
   assert.equal(r4[0].status_patio, 'indefinido');
 }
+// OBSERVAÇÕES (19/12, #291): lote de pátio com `description` vazio e a ficha em `observation` (forma real do lote 345-001).
+{
+  const { veiculoDoDetalhe } = await import('../lib/nordeste-veiculo.mjs');
+  const slug = '345-001-veiculo-conservado-dafra-zig-50-20132013';
+  const lote = { id: 'x', slug, title: 'VEÍCULO CONSERVADO DAFRA / ZIG 50 - 2013/2013', initialBid: 650, description: '',
+    observation: '<p>TAXA/DESALIENAÇÃO: SIM</p><p>VEÍCULO SEM O PRIMEIRO EMPLACAMENTO; CARENAGENS COM DANOS.</p>', auction: { squares: [] } };
+  const v = veiculoDoDetalhe(`<script>self.__next_f.push([1,${JSON.stringify(JSON.stringify(lote))}])</script>`, U(slug));
+  assert.equal(v.motivo, null);
+  assert.match(v.descricao, /CARENAGENS COM DANOS/, 'observação entra na descrição');
+  assert.equal(v.fichaVazia, false);
+}
 console.log('nordeste-veiculo: todos os casos passaram');
