@@ -28,6 +28,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { getUser, getUserRoleById, isCronAuthorized } from './_auth.js';
 import { checkRateLimit, getIP } from './_rate-limit.js';
 import { inter, interConfigurado } from './_inter.js';
+import { descreverPagamentoMp } from './_mp-descricao.js';
 
 // HOLDING NOGUEIRA (05/10, autorizado pelo dono): o sistema financeiro PESSOAL do dono — projeto
 // separado, outro banco, outro deploy — lê ESTE extrato para enxergar o faturamento do BidPro
@@ -334,10 +335,12 @@ export default async function handler(req, res) {
       // custos de IA, infraestrutura e anúncios pagos no cartão da empresa).
       const somosRecebedor = (meuId == null || collector == null) ? true : String(collector) === meuId;
       const direcao = somosRecebedor ? 'entrada' : 'saida';
-      const desc = p.description || p.payment_method_id || 'Movimentação Mercado Pago';
+      // Pix/transferência não têm `description`: sem o nome de quem pagou, cliente, família e
+      // resgate viravam todos "account_money" (19/12). Ver _mp-descricao.js.
+      const { descricao: desc, extra } = descreverPagamentoMp(p, direcao);
       lancamentos.push({
         banco: 'Mercado Pago', id: String(p.id), data: dia(p.date_approved || p.date_created),
-        descricao: desc, direcao,
+        descricao: desc, direcao, extra,
         bruto, liquido: liquido ?? bruto,
         taxa: liquido != null ? Number(Math.max(0, bruto - liquido).toFixed(2)) : null,
         metodo: p.payment_method_id || null, categoria: classificar(desc, direcao),

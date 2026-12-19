@@ -18,11 +18,17 @@
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { isCronAuthorized } from './_auth.js';
+import { descreverPagamentoMp } from './_mp-descricao.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
 const BASE = process.env.APP_BASE_URL || 'https://bidprobrasil.com.br';
 const DIAS = Number(process.env.CONCILIACAO_SYNC_DIAS || 45);
+const MP_TOKEN = (process.env.MP_ACCESS_TOKEN || process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
+// Lançamentos ANTIGOS do MP (fora da janela de 45 dias) gravados antes de 19/12 sem o nome do pagador:
+// relidos um a um, poucos por rodada, até acabar. Sem isso o histórico de empréstimo de familiar ficaria
+// para sempre como "account_money".
+const MP_RELER_POR_RODADA = 40;
 
 const sb = (path, opts = {}) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
   ...opts,
@@ -51,7 +57,7 @@ export default async function handler(req, res) {
     .map(l => ({
       banco: l.banco, chave_origem: l.id, data: l.data, descricao: l.descricao || '',
       direcao: l.direcao, valor_bruto: l.bruto, valor_liquido: l.liquido, taxa: l.taxa,
-      metodo: l.metodo, classificado_por: 'pendente',
+      metodo: l.metodo, classificado_por: 'pendente', bruto_json: l.extra || null,
     }));
 
   let gravados = 0;
@@ -94,6 +100,41 @@ export default async function handler(req, res) {
     if (!t.ok) console.error('[conciliacao-sync] taxas', t.status, (await t.text().catch(() => '')).slice(0, 200));
   } catch (e) { console.error('[conciliacao-sync] taxas erro', e?.message); }
 
+  // DESCRIÇÃO DO MP (19/12): o upsert acima IGNORA linha já existente, então quem entrou como
+  // "account_money" não ganharia o nome do pagador. A RPC atualiza descrição + bruto_json e devolve
+  // à fila de classificação o que era genérico (mantém decisão explícita do dono, salvo familiar).
+  let mpEnriquecidos = null;
+  try {
+    const itens = linhas.filter(l => l.banco === 'Mercado Pago' && l.bruto_json)
+      .map(l => ({ chave: l.chave_origem, descricao: l.descricao, extra: l.bruto_json }));
+    if (MP_TOKEN) {
+      const vel = await sb(`conciliacao_lancamento?banco=eq.Mercado%20Pago&bruto_json=is.null&select=chave_origem,direcao&order=data.desc&limit=${MP_RELER_POR_RODADA}`);
+      const antigos = vel.ok ? await vel.json() : [];
+      if (!vel.ok) console.error('[conciliacao-sync] mp antigos', vel.status);
+      for (const a of antigos) {
+        if (itens.some(i => i.chave === a.chave_origem)) continue;
+        const r = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(a.chave_origem)}`, {
+          headers: { Authorization: `Bearer ${MP_TOKEN}` }, signal: AbortSignal.timeout(15000),
+        }).catch(e => ({ ok: false, status: 0, erro: e?.message }));
+        if (!r.ok) {
+          console.error('[conciliacao-sync] mp reler', a.chave_origem, r.status, r.erro || '');
+          // 404 é definitivo: marca para não ocupar a vaga da rodada para sempre. Outro status tenta de novo.
+          if (r.status === 404) itens.push({ chave: a.chave_origem, descricao: null, extra: { erro: 'mp_404' } });
+          continue;
+        }
+        const p = await r.json().catch(() => null);
+        if (!p?.id) continue;
+        const d = descreverPagamentoMp(p, a.direcao);
+        itens.push({ chave: a.chave_origem, descricao: d.descricao, extra: d.extra });
+      }
+    }
+    if (itens.length) {
+      const en = await sb('rpc/conciliacao_mp_enriquecer', { method: 'POST', body: JSON.stringify({ p_itens: itens }) });
+      mpEnriquecidos = en.ok ? await en.json().catch(() => null) : null;
+      if (!en.ok) console.error('[conciliacao-sync] mp enriquecer', en.status, (await en.text().catch(() => '')).slice(0, 200));
+    }
+  } catch (e) { console.error('[conciliacao-sync] mp enriquecer erro', e?.message); }
+
   const cl = await sb('rpc/conciliacao_classificar', { method: 'POST', body: JSON.stringify({ p_competencia: null }) });
   const classificados = cl.ok ? await cl.json().catch(() => 0) : 0;
 
@@ -128,6 +169,6 @@ export default async function handler(req, res) {
   // Quantos ainda estão sem conta: é o número que diz se a DRE do mês fecha. Aparece no log
   // mesmo quando é zero — silêncio não distingue "nada pendente" de "cron parou".
   const pend = await (await sb('conciliacao_lancamento?conta=eq.9.9&select=id&limit=1000')).json().catch(() => []);
-  console.log('[conciliacao-sync]', JSON.stringify({ lidos: linhas.length, gravados, classificados, midia, taxas, a_classificar: pend.length, pixHonorario, avisos: ext.avisos }));
-  res.status(200).json({ ok: true, lidos: linhas.length, gravados, classificados, midia, taxas, a_classificar: pend.length, pixHonorario, avisos: ext.avisos });
+  console.log('[conciliacao-sync]', JSON.stringify({ lidos: linhas.length, gravados, classificados, mpEnriquecidos, midia, taxas, a_classificar: pend.length, pixHonorario, avisos: ext.avisos }));
+  res.status(200).json({ ok: true, lidos: linhas.length, gravados, classificados, mpEnriquecidos, midia, taxas, a_classificar: pend.length, pixHonorario, avisos: ext.avisos });
 }
