@@ -738,7 +738,7 @@ export default function Checkout() {
         options: {
           ...captcha.opcoes(),
           emailRedirectTo: `${window.location.origin}/`,
-          data: { nome, role: 'explorador', lgpd_aceito: true, lgpd_data: new Date().toISOString(), ...(promoCode ? { ref_codigo: promoCode } : {}) },
+          data: { nome, role: 'explorador', lgpd_aceito: true, lgpd_data: new Date().toISOString(), ...(refCode ? { ref_codigo: refCode } : {}) },
         },
       });
       if (error) throw error;
@@ -880,7 +880,7 @@ export default function Checkout() {
       await supabase.auth.signUp({
         email, password: senha,
         options: { ...(await captcha.aguardarOpcoes()), emailRedirectTo: `${window.location.origin}/`,
-          data: { nome, role: 'explorador', lgpd_aceito: true, lgpd_data: new Date().toISOString(), ...(promoCode ? { ref_codigo: promoCode } : {}) } },
+          data: { nome, role: 'explorador', lgpd_aceito: true, lgpd_data: new Date().toISOString(), ...(refCode ? { ref_codigo: refCode } : {}) } },
       });
       // 2) tenta logar (best-effort; se a senha divergir de uma conta antiga, o pagamento
       //    ainda vale — o plano cai pelo e-mail no webhook).
