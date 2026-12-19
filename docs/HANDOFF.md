@@ -42647,3 +42647,5 @@ credencial de produção do ONR (#568); OK do caso Y17; decisão sobre ler edita
 
 **Agendado:** 20/12 FRAZAO no celular (tarefa 51, #534) · 21/12 EMILIOMATOS fonte_saude (#587), tarefas 52/53 do
 celular, Y17 · 22/12 conciliação, #391 logs, #730 · 23/12 #410, cobrar o despachante (#700).
+- 586f08e8 (19/12, pedido do dono) Assessorados: veículos arrematados (`veiculo_casos`) e operações próprias do admin
+  (`arrematados`) entram na lista e nas fases; cada linha mostra o valor arrematado. Conferir na tela logado.
