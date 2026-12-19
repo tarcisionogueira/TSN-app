@@ -383,6 +383,20 @@ function inferirTipo(titulo = '') {
   return 'outros';
 }
 
+// Título genérico ("Imóvel", ALEMAOLEIL 22 de 22) caía em 'outros' (#322). Aí o tipo sai do começo da DESCRIÇÃO,
+// com a ordem trocada: na descrição "área" e "chácara" aparecem como medida/origem do lote ("Lote 07, desmembrado
+// da Chácara 69"; "ÁREA DESTINADA A COMÉRCIO ... prédio"), então começo-de-lote e comercial vêm antes.
+export function inferirTipoDescricao(descricao = '') {
+  const t = String(descricao).replace(/^\s*descri[çc][ãa]o:?\s*/i, '').slice(0, 120).toLowerCase();
+  if (/apartament|apto\b|flat|kitnet|studio/.test(t)) return 'apartamento';
+  if (/^\s*(uma\s+)?(lote|terreno|gleba|[áa]rea\s+de\s+terr)/.test(t) && !/casa|sobrado|resid[êe]ncia\b|pr[ée]dio/.test(t)) return 'terreno';
+  if (/casa|sobrado|resid[êe]ncia\b/.test(t)) return 'casa';
+  if (/comerci|loja|\bsala\b|gal[pã]|pr[ée]dio|escrit[óo]rio|edif[íi]cio/.test(t)) return 'comercial';
+  if (/rural|fazenda|s[íi]tio|ch[áa]cara/.test(t) && !/urban/.test(t)) return 'rural'; // "terreno urbano ... da Chácara" é terreno
+  if (/terreno|lote\b|gleba|terras?\b/.test(t)) return 'terreno';
+  return 'outros';
+}
+
 // Detalhe do lote no SOLEON: /item/{id}/detalhes (padrão do RJ). Aceita variações
 // (/lote/{id}, /lotes/{...}/{id}) como salvaguarda — o DEBUG confirma o real por tenant.
 function extrairUrlsDeLote(html, base) {
@@ -573,7 +587,7 @@ function montarRow(tenant, url, det) {
     fonte: tenant.fonte,
     fonte_id: `${tenant.fonte.toLowerCase()}_${id}`,
     titulo: det.titulo || `Imóvel ${tenant.leiloeiro} ${id}`,
-    tipo: inferirTipo(det.titulo || ''),
+    tipo: (() => { const t = inferirTipo(det.titulo || ''); return t === 'outros' ? inferirTipoDescricao(det.descricao || '') : t; })(),
     modalidade: det.modalidade,
     cidade: det.cidade || null,
     estado: det.estado || null,
