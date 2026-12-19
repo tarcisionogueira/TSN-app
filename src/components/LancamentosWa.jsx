@@ -24,6 +24,7 @@ const LINK_OK = /^https:\/\/(www\.)?(bidprobrasil|lucreantesdearrematar)\.com\.b
 export default function LancamentosWa() {
   const [lista, setLista] = useState(null);
   const [erro, setErro] = useState('');
+  const [leituraFalhou, setLeituraFalhou] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [salvoEm, setSalvoEm] = useState(null);
 
@@ -32,7 +33,8 @@ export default function LancamentosWa() {
     supabase.from('app_config').select('value').eq('key', 'wa_lancamentos').maybeSingle()
       .then(({ data, error }) => {
         if (!vivo) return;
-        if (error) { setErro(`Não consegui ler os lançamentos: ${error.message}`); setLista([]); return; }
+        // 19/12 (#654): leitura falhou = lista DESCONHECIDA, não vazia. Salvar por cima apagaria os lançamentos.
+        if (error) { setErro(`Não consegui ler os lançamentos: ${error.message}. Recarregue antes de salvar.`); setLista([]); setLeituraFalhou(true); return; }
         try { const v = data?.value ? JSON.parse(data.value) : []; setLista(Array.isArray(v) ? v : []); }
         catch (e) { setErro(`O valor salvo não é uma lista válida (${e.message}). Salvar de novo substitui.`); setLista([]); }
       });
@@ -42,6 +44,7 @@ export default function LancamentosWa() {
   const mudar = (i, campo, valor) => setLista((l) => l.map((x, k) => (k === i ? { ...x, [campo]: valor } : x)));
 
   async function salvar(nova = lista) {
+    if (leituraFalhou) { setErro('A lista salva não foi lida; salvar agora apagaria os lançamentos. Recarregue a página.'); return; }
     const limpa = nova.filter((l) => String(l.titulo || '').trim()).map((l) => ({ ...l, titulo: l.titulo.trim() }));
     const linkRuim = limpa.find((l) => l.link && !LINK_OK.test(l.link));
     if (linkRuim) { setErro(`O link de "${linkRuim.titulo}" precisa ser do bidprobrasil.com.br ou do lucreantesdearrematar.com.br — a IA apaga link de outro domínio da resposta.`); return; }

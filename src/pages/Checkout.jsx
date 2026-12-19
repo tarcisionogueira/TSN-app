@@ -817,6 +817,9 @@ export default function Checkout() {
       const data = await res.json();
       if (data?.codigo_necessario) esquecerComprovanteEmail(email);
       if (!res.ok) {
+        // 409 também é "comando repetido" (_pedido-unico.js): não é e-mail com conta, e mandar a pessoa entrar
+        // escondia que a 1ª tentativa pode ter assinado (#654).
+        if (res.status === 409 && data?.repetido) { setSuErro(data.error); return; }
         if (res.status === 409) { setSuErro('Este e-mail já tem conta. Clique em "Já tenho conta — Entrar".'); setEtapa('ident'); return; }
         throw new Error(data.error || 'Não foi possível concluir a assinatura.');
       }
