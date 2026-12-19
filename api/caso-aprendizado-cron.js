@@ -23,6 +23,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
 import { isCronAuthorized } from './_auth.js';
 import { iaTexto } from './_claude.js';
 import { lerProximosAutos } from './_autos-processo.js';
+import { gerarProximaRetrospectiva } from './_caso-retrospectiva.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -143,6 +144,7 @@ async function handler(req) {
   const seco = url.searchParams.get('seco') === '1';
   const casoForcado = url.searchParams.get('caso');
   const res = { seco, processados: 0, licoes: 0, nada_novo: 0, falhas: 0, resultados: [] };
+  const t0 = Date.now();
   try {
     if (casoForcado && !/^[0-9a-f-]{36}$/i.test(casoForcado)) throw new Error('caso inválido');
     const casos = await ler(`casos?${casoForcado ? `id=eq.${casoForcado}&` : ''}select=id,imovel_id,imovel_endereco,cliente_id,tipo_leilao&order=created_at.desc&limit=300`);
@@ -172,6 +174,15 @@ async function handler(req) {
       const aut = await lerProximosAutos({ seco, licoesExistentes: existentes });
       if (aut) res.autos = aut;
     } catch (e) { res.falhas++; res.autos = { erro: e?.message }; console.error('[caso-aprendizado] autos:', e?.message); }
+    // 19/12 (#619): retrospectiva de ponta a ponta do próximo marco de arremate (1 por rodada). `?retro=<uuid>`
+    // força um caso (com `seco=1`, mostra sem gravar).
+    try {
+      const retroForcado = url.searchParams.get('retro');
+      if (retroForcado && !/^[0-9a-f-]{36}$/i.test(retroForcado)) throw new Error('retro inválido');
+      // A IA da retrospectiva pode levar até 120 s: só entra se a rodada ainda tem folga no maxDuration de 300 s.
+      const rt = Date.now() - t0 > 150000 ? { adiada: 'sem folga de tempo nesta rodada' } : await gerarProximaRetrospectiva({ seco, licoesExistentes: existentes, casoForcado: retroForcado });
+      if (rt) { res.retrospectiva = rt; if (rt.erro) res.falhas++; }
+    } catch (e) { res.falhas++; res.retrospectiva = { erro: e?.message }; console.error('[caso-aprendizado] retrospectiva:', e?.message); }
   } catch (e) {
     console.error('[caso-aprendizado] falhou:', e?.message);
     return new Response(JSON.stringify({ ok: false, erro: e?.message, ...res }), { status: 500, headers: { 'Content-Type': 'application/json' } });
