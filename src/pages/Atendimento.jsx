@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, Phone, BarChart3, ClipboardList, Bell } from 'lucide-react';
+import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, Phone, BarChart3, ClipboardList, Bell, MoreVertical, Plus, Camera, FileText, ChevronLeft } from 'lucide-react';
 import AlertasCentral from '../components/AlertasCentral';
 import DossieCliente from '../components/DossieCliente';
 import LigacaoWa from '../components/LigacaoWa';
@@ -255,6 +255,13 @@ export default function Atendimento() {
   // 11/12 (dono): cada versão do perfil que a IA levantou (wa_perfil_historico, nunca apaga).
   const [perfilWaHist, setPerfilWaHist] = useState([]);
   const [dossieAberto, setDossieAberto] = useState(false);
+  // 19/12 (dono): histórico da MESMA conversa anterior a este chamado (chamados antigos nasciam separados) e, no
+  // celular, o cabeçalho compacto com detalhes recolhidos e a folha "+" de atalhos, no jeito do WhatsApp.
+  const [histAnterior, setHistAnterior] = useState(null);   // null = não se aplica/carregando · { itens, erro }
+  const [verHistAnt, setVerHistAnt] = useState(false);
+  const [detalhesCel, setDetalhesCel] = useState(false);
+  const [folhaMais, setFolhaMais] = useState(false);
+  const cameraRef = useRef();
   // Ligação pelo WhatsApp (15/12): guarda PARA QUEM, separado da conversa aberta — trocar de conversa não derruba.
   const [ligarPara, setLigarPara] = useState(null);
   const [arquivosWaAberto, setArquivosWaAberto] = useState(false);
@@ -469,6 +476,7 @@ export default function Atendimento() {
     setDossieAberto(false);
     setAtalho(null);
     setMensagens([]);
+    setHistAnterior(null); setVerHistAnt(false); setDetalhesCel(false); setFolhaMais(false);
     const { data, error: eMsg } = await supabase.from('chamados_mensagens').select('*')
       .eq('chamado_id', c.id).order('criado_em', { ascending: true });
     if (seq !== abrirSeqRef.current) return;   // o operador já abriu outro chamado
@@ -487,6 +495,11 @@ export default function Atendimento() {
       if (seq !== abrirSeqRef.current) return;
       if (eHist) console.error('[atendimento] histórico do perfil do WhatsApp:', eHist.message);
       else setPerfilWaHist(Array.isArray(hist) ? hist : []);
+      // Falha de leitura vira AVISO na tela, nunca "não há conversa anterior".
+      const { data: ant, error: eAnt } = await supabase.rpc('wa_historico_anterior', { p_chamado: c.id, p_limite: 200 });
+      if (seq !== abrirSeqRef.current) return;
+      if (eAnt) console.error('[atendimento] conversa anterior:', eAnt.message);
+      setHistAnterior(eAnt ? { itens: [], erro: eAnt.message } : { itens: Array.isArray(ant) ? ant : [], erro: null });
     }
   }
 
@@ -666,6 +679,14 @@ export default function Atendimento() {
 
   const fmtData = d => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
   const fmtHora = d => new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  // Separador de dia na conversa (19/12): "Hoje", "Ontem" ou a data, como no WhatsApp.
+  const rotuloDia = (d) => {
+    const x = new Date(d); const hoje = new Date();
+    const ontem = new Date(hoje); ontem.setDate(hoje.getDate() - 1);
+    if (x.toDateString() === hoje.toDateString()) return 'Hoje';
+    if (x.toDateString() === ontem.toDateString()) return 'Ontem';
+    return x.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: x.getFullYear() === hoje.getFullYear() ? undefined : 'numeric' });
+  };
   // Contadores restritos ao escopo do papel: sem isso o resumo somava chamados que a
   // lista (abaixo) esconde por escopo — aparecia "1 Aberto" com a fila vazia (ex.: um
   // chamado de 'explorador' visto por um Analista, cujo escopo não inclui esse segmento).
@@ -797,6 +818,122 @@ export default function Atendimento() {
       </div>
     );
   }
+
+  // Peças do cabeçalho do chamado ativo (19/12): no computador ficam na faixa de cima; no celular, recolhidas em "⋮".
+  const infoChamadoJsx = !chamadoAtivo ? null : (
+            <div style={{ minWidth: 0, flex: estreito ? '1 1 220px' : '1 1 0' }}>
+              <div style={{ fontWeight: 800, fontSize: 15, color: '#111111', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {chamadoAtivo.titulo}
+                {(() => { const sg = SEGMENTOS[segOf(chamadoAtivo)] || SEGMENTOS.outro; return (
+                  <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: sg.bg, color: sg.cor }}>{sg.label}</span>
+                ); })()}
+                {/* Quem responde precisa saber por onde a resposta SAI: neste chamado ela vai
+                    por e-mail, não aparece em tela nenhuma para o cliente. */}
+                {chamadoAtivo.canal === 'email' && (
+                  <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: '#e0e7ff', color: '#3730a3' }}>✉ por e-mail</span>
+                )}
+                {chamadoAtivo.canal === 'whatsapp' && (
+                  <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: '#d1fae5', color: '#065f46' }}>🟢 WhatsApp</span>
+                )}
+                {chamadoAtivo.canal === 'instagram' && (
+                  <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: '#fce7f3', color: '#9d174d' }}>📸 Instagram</span>
+                )}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>Lead:</span>
+                {Object.entries(TEMPERATURAS).map(([k, t]) => {
+                  const sel = chamadoAtivo.temperatura === k;
+                  return (
+                    <button key={k} type="button" onClick={() => definirTemperatura(k)} disabled={salvandoTemp}
+                      title={`${t.criterio}${sel ? '' : ` — clique para marcar como ${t.label.toLowerCase()} (vale 7 dias)`}`}
+                      style={{ fontSize: 11, fontWeight: 800, padding: '2px 9px', borderRadius: 10, cursor: 'pointer', border: `1px solid ${sel ? t.cor : '#e2e8f0'}`, background: sel ? t.bg : 'white', color: sel ? t.cor : '#64748b' }}>
+                      {t.emoji} {t.label}
+                    </button>
+                  );
+                })}
+                <details style={{ fontSize: 10.5, color: '#64748b' }}>
+                  <summary style={{ cursor: 'pointer', color: '#0D63DB', fontWeight: 700 }}>critérios</summary>
+                  <div style={{ marginTop: 4, display: 'grid', gap: 3, maxWidth: 420, lineHeight: 1.4 }}>
+                    <div style={{ color: '#334155', fontWeight: 700 }}>
+                      {!chamadoAtivo.temperatura ? 'Sem classificação ainda.'
+                        : chamadoAtivo.temperatura_origem === 'operador' ? 'Marcado por você/equipe (vale 7 dias; depois a regra volta a classificar).'
+                        : (chamadoAtivo.temperatura_motivo || TEMPERATURAS[chamadoAtivo.temperatura]?.criterio || '')}
+                    </div>
+                    {Object.values(TEMPERATURAS).map((t) => <div key={t.label}><strong style={{ color: t.cor }}>{t.emoji} {t.label}:</strong> {t.criterio}</div>)}
+                    <div style={{ color: '#94a3b8' }}>Recalculado sozinho a cada 5 min. Se você marcar à mão, vale por 7 dias.</div>
+                  </div>
+                </details>
+              </div>
+              {/* O PORQUÊ da etiqueta (11/12): sem ele o atendente não sabe se o 🔥 é conversa viva ou um "oi" de semana passada. */}
+              <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3, display: 'none' }}>
+                {!chamadoAtivo.temperatura ? 'Sem classificação ainda.'
+                  : chamadoAtivo.temperatura_origem === 'operador' ? 'Marcado por você/equipe (vale 7 dias; depois a regra volta a classificar).'
+                  : (chamadoAtivo.temperatura_motivo || TEMPERATURAS[chamadoAtivo.temperatura]?.criterio || '')}
+              </div>
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                <User size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                {chamadoAtivo.user_nome || chamadoAtivo.user_email}
+                {chamadoAtivo.atendente_nome && <> · Atend.: <strong>{chamadoAtivo.atendente_nome}</strong></>}
+                {perfilWa?.telefone && !perfilWa.telefone.includes('@') && <> · +{perfilWa.telefone}</>}
+              </div>
+              {chamadoAtivo.canal === 'whatsapp' && perfilWa && (perfilWa.perfil_lead || perfilWa.interesse || perfilWa.anuncio || perfilWa.optout_em) && (
+                <details style={{ marginTop: 4, fontSize: 11.5, color: '#334155', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '4px 10px', lineHeight: 1.5 }}>
+                  <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Perfil do investidor (IA){perfilWa.interesse ? ` · interesse: ${perfilWa.interesse.replace('_', ' ')}` : ''}{perfilWa.optout_em ? ' · ⛔ não quer mensagens ativas' : ''}</summary>
+                  {perfilWa.interesse && <span style={{ fontWeight: 800, color: '#0D63DB' }}>interesse: {perfilWa.interesse.replace('_', ' ')} · </span>}
+                  {perfilWa.perfil_lead ? perfilWa.perfil_lead.replace(/interesse\s*=\s*[a-z_]+;?/i, '').replace(/[a-z_]+=\?;?\s*/gi, '').trim() : 'ainda sem dados'}
+                  {perfilWa.anuncio && <div>Veio do anúncio: “{perfilWa.anuncio}”</div>}
+                  {perfilWa.optout_em && <div style={{ color: '#b91c1c', fontWeight: 700 }}>Pediu para não receber mensagens ativas.</div>}
+                  {perfilWaHist.length > 1 && (
+                    <details style={{ marginTop: 4 }}>
+                      <summary style={{ cursor: 'pointer', color: '#0D63DB', fontWeight: 700 }}>Como o perfil evoluiu ({perfilWaHist.length} versões)</summary>
+                      {perfilWaHist.map((h, i) => (
+                        <div key={i} style={{ borderTop: '1px dashed #e2e8f0', paddingTop: 3, marginTop: 3, minWidth: 0, overflowWrap: 'anywhere' }}>
+                          <span style={{ color: '#64748b' }}>{new Date(h.registrado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>{' · '}
+                          {Object.entries(h.campos || {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || h.perfil_lead || h.interesse || '—'}
+                        </div>
+                      ))}
+                    </details>
+                  )}
+                </details>
+              )}
+            </div>
+  );
+  const acoesChamadoJsx = !chamadoAtivo ? null : (<>
+            {/* Celular (11/12): sem quebra, Status + Dossiê + Assumir + Finalizar estouravam a largura da tela. */}
+            {/* 16/12 (dono): com flexShrink 0 a linha tomava a largura de tudo junto e o Finalizar saía da tela; no celular ela
+                ocupa a linha inteira e quebra. */}
+            <div style={{ display: 'flex', gap: estreito ? 6 : 8, flexWrap: estreito ? 'wrap' : 'nowrap', alignItems: 'center', ...(estreito ? { flex: '1 1 100%', minWidth: 0 } : { flexShrink: 0 }) }}>
+              {(() => {
+                const s = STATUS_CFG[chamadoAtivo.status];
+                return (
+                  <span style={{ fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 20, background: s?.bg, color: s?.cor }}>{s?.label}</span>
+                );
+              })()}
+              <button type="button" onClick={() => setDossieAberto(true)} title="Tudo o que se sabe do cliente: perfil, WhatsApp, inscrições nas LPs e atividade"
+                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: 'white', color: '#0D63DB', border: '1px solid #0D63DB', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                <ClipboardList size={14} /> Dossiê
+              </button>
+              {!estreito && chamadoAtivo.canal === 'whatsapp' && situacaoWa?.oficial && chamadoAtivo.status !== 'finalizado' && (
+                <button type="button" disabled={!!ligarPara && ligarPara.id !== chamadoAtivo.id} title={ligarPara && ligarPara.id !== chamadoAtivo.id ? 'Feche a ligação aberta antes de ligar para outra pessoa' : 'Ligar para a pessoa pelo WhatsApp'}
+                  onClick={() => setLigarPara({ id: chamadoAtivo.id, nome: chamadoAtivo.user_nome || 'Contato' })}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: 'white', color: '#15803d', border: '1px solid #15803d', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer', opacity: ligarPara && ligarPara.id !== chamadoAtivo.id ? 0.5 : 1 }}>
+                  <Phone size={14} /> Ligar
+                </button>
+              )}
+              {!estreito && ['aberto', 'aguardando_atendente'].includes(chamadoAtivo.status) && (
+                <button onClick={assumirChamado}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                  <UserCheck size={14} /> Assumir
+                </button>
+              )}
+              {chamadoAtivo.status !== 'finalizado' && (
+                <button onClick={finalizarChamado}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: '#f1f5f9', color: '#64748b', border: '1px solid #e2e8f0', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                  <CheckCircle2 size={14} /> Finalizar
+                </button>
+              )}
+            </div>
+  </>);
 
   return (
     <div style={estreito
@@ -1101,132 +1238,68 @@ export default function Atendimento() {
 
           {/* Cabeçalho do chamado ativo — compacto (14/12, dono: "mal consigo ver a conversa"): o perfil e os
               critérios ficam recolhidos; a conversa ganha a altura. */}
-          <div style={{ padding: estreito ? 'calc(env(safe-area-inset-top) + 8px) 10px 8px' : '10px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: estreito ? 'center' : 'flex-start', flexWrap: estreito ? 'wrap' : 'nowrap', gap: 8, flexShrink: 0 }}>
-            {estreito && (
+          {estreito ? (<>
+            {/* CELULAR (19/12, dono, prints do WhatsApp): barra fina com voltar, avatar, nome e ligar; o resto
+                (etiqueta do lead, perfil, Dossiê, Finalizar) fica em "⋮", recolhido. A conversa ganha a tela. */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: 'calc(env(safe-area-inset-top) + 6px) 6px 6px 0', borderBottom: '1px solid #e2e8f0', background: 'white', flexShrink: 0 }}>
               <button type="button" onClick={fecharConversaCel} aria-label="Voltar à fila"
-                style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 2, padding: '6px 8px 6px 2px', border: 'none', background: 'none', color: '#0D63DB', fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>
-                ‹ Voltar
+                style={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 44, border: 'none', background: 'none', color: '#0D63DB', cursor: 'pointer', padding: 0 }}>
+                <ChevronLeft size={26} />
               </button>
-            )}
-            <div style={{ minWidth: 0, flex: estreito ? '1 1 220px' : '1 1 0' }}>
-              <div style={{ fontWeight: 800, fontSize: 15, color: '#111111', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                {chamadoAtivo.titulo}
-                {(() => { const sg = SEGMENTOS[segOf(chamadoAtivo)] || SEGMENTOS.outro; return (
-                  <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: sg.bg, color: sg.cor }}>{sg.label}</span>
-                ); })()}
-                {/* Quem responde precisa saber por onde a resposta SAI: neste chamado ela vai
-                    por e-mail, não aparece em tela nenhuma para o cliente. */}
-                {chamadoAtivo.canal === 'email' && (
-                  <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: '#e0e7ff', color: '#3730a3' }}>✉ por e-mail</span>
-                )}
-                {chamadoAtivo.canal === 'whatsapp' && (
-                  <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: '#d1fae5', color: '#065f46' }}>🟢 WhatsApp</span>
-                )}
-                {chamadoAtivo.canal === 'instagram' && (
-                  <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: '#fce7f3', color: '#9d174d' }}>📸 Instagram</span>
-                )}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>Lead:</span>
-                {Object.entries(TEMPERATURAS).map(([k, t]) => {
-                  const sel = chamadoAtivo.temperatura === k;
-                  return (
-                    <button key={k} type="button" onClick={() => definirTemperatura(k)} disabled={salvandoTemp}
-                      title={`${t.criterio}${sel ? '' : ` — clique para marcar como ${t.label.toLowerCase()} (vale 7 dias)`}`}
-                      style={{ fontSize: 11, fontWeight: 800, padding: '2px 9px', borderRadius: 10, cursor: 'pointer', border: `1px solid ${sel ? t.cor : '#e2e8f0'}`, background: sel ? t.bg : 'white', color: sel ? t.cor : '#64748b' }}>
-                      {t.emoji} {t.label}
-                    </button>
-                  );
-                })}
-                <details style={{ fontSize: 10.5, color: '#64748b' }}>
-                  <summary style={{ cursor: 'pointer', color: '#0D63DB', fontWeight: 700 }}>critérios</summary>
-                  <div style={{ marginTop: 4, display: 'grid', gap: 3, maxWidth: 420, lineHeight: 1.4 }}>
-                    <div style={{ color: '#334155', fontWeight: 700 }}>
-                      {!chamadoAtivo.temperatura ? 'Sem classificação ainda.'
-                        : chamadoAtivo.temperatura_origem === 'operador' ? 'Marcado por você/equipe (vale 7 dias; depois a regra volta a classificar).'
-                        : (chamadoAtivo.temperatura_motivo || TEMPERATURAS[chamadoAtivo.temperatura]?.criterio || '')}
-                    </div>
-                    {Object.values(TEMPERATURAS).map((t) => <div key={t.label}><strong style={{ color: t.cor }}>{t.emoji} {t.label}:</strong> {t.criterio}</div>)}
-                    <div style={{ color: '#94a3b8' }}>Recalculado sozinho a cada 5 min. Se você marcar à mão, vale por 7 dias.</div>
-                  </div>
-                </details>
-              </div>
-              {/* O PORQUÊ da etiqueta (11/12): sem ele o atendente não sabe se o 🔥 é conversa viva ou um "oi" de semana passada. */}
-              <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3, display: 'none' }}>
-                {!chamadoAtivo.temperatura ? 'Sem classificação ainda.'
-                  : chamadoAtivo.temperatura_origem === 'operador' ? 'Marcado por você/equipe (vale 7 dias; depois a regra volta a classificar).'
-                  : (chamadoAtivo.temperatura_motivo || TEMPERATURAS[chamadoAtivo.temperatura]?.criterio || '')}
-              </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                <User size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                {chamadoAtivo.user_nome || chamadoAtivo.user_email}
-                {chamadoAtivo.atendente_nome && <> · Atend.: <strong>{chamadoAtivo.atendente_nome}</strong></>}
-                {perfilWa?.telefone && !perfilWa.telefone.includes('@') && <> · +{perfilWa.telefone}</>}
-              </div>
-              {chamadoAtivo.canal === 'whatsapp' && perfilWa && (perfilWa.perfil_lead || perfilWa.interesse || perfilWa.anuncio || perfilWa.optout_em) && (
-                <details style={{ marginTop: 4, fontSize: 11.5, color: '#334155', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '4px 10px', lineHeight: 1.5 }}>
-                  <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Perfil do investidor (IA){perfilWa.interesse ? ` · interesse: ${perfilWa.interesse.replace('_', ' ')}` : ''}{perfilWa.optout_em ? ' · ⛔ não quer mensagens ativas' : ''}</summary>
-                  {perfilWa.interesse && <span style={{ fontWeight: 800, color: '#0D63DB' }}>interesse: {perfilWa.interesse.replace('_', ' ')} · </span>}
-                  {perfilWa.perfil_lead ? perfilWa.perfil_lead.replace(/interesse\s*=\s*[a-z_]+;?/i, '').replace(/[a-z_]+=\?;?\s*/gi, '').trim() : 'ainda sem dados'}
-                  {perfilWa.anuncio && <div>Veio do anúncio: “{perfilWa.anuncio}”</div>}
-                  {perfilWa.optout_em && <div style={{ color: '#b91c1c', fontWeight: 700 }}>Pediu para não receber mensagens ativas.</div>}
-                  {perfilWaHist.length > 1 && (
-                    <details style={{ marginTop: 4 }}>
-                      <summary style={{ cursor: 'pointer', color: '#0D63DB', fontWeight: 700 }}>Como o perfil evoluiu ({perfilWaHist.length} versões)</summary>
-                      {perfilWaHist.map((h, i) => (
-                        <div key={i} style={{ borderTop: '1px dashed #e2e8f0', paddingTop: 3, marginTop: 3, minWidth: 0, overflowWrap: 'anywhere' }}>
-                          <span style={{ color: '#64748b' }}>{new Date(h.registrado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>{' · '}
-                          {Object.entries(h.campos || {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || h.perfil_lead || h.interesse || '—'}
-                        </div>
-                      ))}
-                    </details>
-                  )}
-                </details>
-              )}
-            </div>
-            {/* Celular (11/12): sem quebra, Status + Dossiê + Assumir + Finalizar estouravam a largura da tela. */}
-            {/* 16/12 (dono): com flexShrink 0 a linha tomava a largura de tudo junto e o Finalizar saía da tela; no celular ela
-                ocupa a linha inteira e quebra. */}
-            <div style={{ display: 'flex', gap: estreito ? 6 : 8, flexWrap: estreito ? 'wrap' : 'nowrap', alignItems: 'center', ...(estreito ? { flex: '1 1 100%', minWidth: 0 } : { flexShrink: 0 }) }}>
-              {(() => {
-                const s = STATUS_CFG[chamadoAtivo.status];
-                return (
-                  <span style={{ fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 20, background: s?.bg, color: s?.cor }}>{s?.label}</span>
-                );
-              })()}
-              <button type="button" onClick={() => setDossieAberto(true)} title="Tudo o que se sabe do cliente: perfil, WhatsApp, inscrições nas LPs e atividade"
-                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: 'white', color: '#0D63DB', border: '1px solid #0D63DB', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
-                <ClipboardList size={14} /> Dossiê
+              {(() => { const sg = SEGMENTOS[segOf(chamadoAtivo)] || SEGMENTOS.outro; const nome = chamadoAtivo.user_nome || chamadoAtivo.titulo || 'Contato'; return (
+                <div aria-hidden style={{ flex: '0 0 auto', width: 38, height: 38, borderRadius: '50%', background: sg.bg, color: sg.cor, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 16 }}>
+                  {String(nome).replace(/^[^A-Za-zÀ-ÿ0-9]+/, '').charAt(0).toUpperCase() || '?'}
+                </div>
+              ); })()}
+              <button type="button" onClick={() => setDetalhesCel(v => !v)} aria-expanded={detalhesCel}
+                style={{ flex: '1 1 auto', minWidth: 0, textAlign: 'left', background: 'none', border: 'none', padding: '2px 6px', cursor: 'pointer' }}>
+                <div style={{ fontWeight: 800, fontSize: 16, color: '#111b21', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {chamadoAtivo.user_nome || chamadoAtivo.titulo}
+                </div>
+                <div style={{ fontSize: 12, color: '#667781', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {STATUS_CFG[chamadoAtivo.status]?.label || chamadoAtivo.status}
+                  {chamadoAtivo.temperatura && TEMPERATURAS[chamadoAtivo.temperatura] ? ` · ${TEMPERATURAS[chamadoAtivo.temperatura].emoji} ${TEMPERATURAS[chamadoAtivo.temperatura].label}` : ''}
+                  {chamadoAtivo.atendente_nome ? ` · ${chamadoAtivo.atendente_nome}` : ''}
+                </div>
               </button>
-              {chamadoAtivo.canal === 'whatsapp' && situacaoWa?.oficial && chamadoAtivo.status !== 'finalizado' && (
-                <button type="button" disabled={!!ligarPara && ligarPara.id !== chamadoAtivo.id} title={ligarPara && ligarPara.id !== chamadoAtivo.id ? 'Feche a ligação aberta antes de ligar para outra pessoa' : 'Ligar para a pessoa pelo WhatsApp'}
-                  onClick={() => setLigarPara({ id: chamadoAtivo.id, nome: chamadoAtivo.user_nome || 'Contato' })}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: 'white', color: '#15803d', border: '1px solid #15803d', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer', opacity: ligarPara && ligarPara.id !== chamadoAtivo.id ? 0.5 : 1 }}>
-                  <Phone size={14} /> Ligar
-                </button>
-              )}
-              {dossieAberto && <DossieCliente chamadoId={chamadoAtivo.id} onClose={() => setDossieAberto(false)} />}
               {['aberto', 'aguardando_atendente'].includes(chamadoAtivo.status) && (
-                <button onClick={assumirChamado}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
-                  <UserCheck size={14} /> Assumir
+                <button type="button" onClick={assumirChamado}
+                  style={{ flex: '0 0 auto', padding: '7px 11px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 18, fontWeight: 800, fontSize: 12.5, cursor: 'pointer' }}>
+                  Assumir
                 </button>
               )}
-              {chamadoAtivo.status !== 'finalizado' && (
-                <button onClick={finalizarChamado}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: '#f1f5f9', color: '#64748b', border: '1px solid #e2e8f0', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
-                  <CheckCircle2 size={14} /> Finalizar
+              {chamadoAtivo.canal === 'whatsapp' && situacaoWa?.oficial && chamadoAtivo.status !== 'finalizado' && (
+                <button type="button" aria-label="Ligar pelo WhatsApp" disabled={!!ligarPara && ligarPara.id !== chamadoAtivo.id}
+                  onClick={() => setLigarPara({ id: chamadoAtivo.id, nome: chamadoAtivo.user_nome || 'Contato' })}
+                  style={{ flex: '0 0 auto', width: 42, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'none', color: '#15803d', cursor: 'pointer', opacity: ligarPara && ligarPara.id !== chamadoAtivo.id ? 0.4 : 1 }}>
+                  <Phone size={21} />
                 </button>
               )}
+              <button type="button" onClick={() => setDetalhesCel(v => !v)} aria-label="Detalhes e ações" aria-expanded={detalhesCel}
+                style={{ flex: '0 0 auto', width: 38, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: detalhesCel ? '#f1f5f9' : 'none', borderRadius: 8, color: '#334155', cursor: 'pointer' }}>
+                <MoreVertical size={21} />
+              </button>
             </div>
+            {detalhesCel && (
+              <div style={{ padding: '10px 12px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', maxHeight: '48dvh', overflowY: 'auto', flexShrink: 0, display: 'grid', gap: 10 }}>
+                {infoChamadoJsx}
+                {acoesChamadoJsx}
+              </div>
+            )}
+          </>) : (
+          <div style={{ padding: estreito ? 'calc(env(safe-area-inset-top) + 8px) 10px 8px' : '10px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: estreito ? 'center' : 'flex-start', flexWrap: estreito ? 'wrap' : 'nowrap', gap: 8, flexShrink: 0 }}>
+            {infoChamadoJsx}
+            {acoesChamadoJsx}
           </div>
+          )}
+          {dossieAberto && <DossieCliente chamadoId={chamadoAtivo.id} onClose={() => setDossieAberto(false)} />}
 
           {/* Miolo: painéis do cliente + mensagens rolam juntos, entre o cabeçalho e a caixa de resposta (fixos).
               14/12 (dono, celular/app): no celular este embrulho era um bloco SEM altura limitada — a caixa de
               mensagens dentro dele tinha `flex: 1; minHeight: 0`, mas o pai não era flex, então ela crescia até o
               tamanho do conteúdo e a tela fixa (`overflow: hidden`) cortava o resto: a conversa não rolava. Agora o
               MESMO embrulho rola no celular e no computador. */}
-          <div ref={msgBoxRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', display: 'flex', flexDirection: 'column', background: estreito ? '#f8fafc' : undefined }}>
+          <div ref={msgBoxRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', display: 'flex', flexDirection: 'column', background: estreito ? '#efeae2' : undefined }}>
 
           {/* Saque PJ do cliente em atendimento (05/10, pendência 114): o parceiro costuma abrir
               chamado justamente sobre o saque travado em validação, e decidir exigia sair para o
@@ -1245,7 +1318,7 @@ export default function Atendimento() {
 
           {/* Mensagens */}
           <div style={estreito
-            ? { padding: '12px 10px', flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 12, background: '#f8fafc' }
+            ? { padding: '10px 8px', flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 6, background: '#efeae2' }
             : { padding: '20px', flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
             {/* `[]` inicial diz "vazio confirmado" antes de o servidor responder: por um instante a
     tela afirma que não há nada e depois se corrige sozinha — o "pisca" que o dono relatou.
@@ -1253,15 +1326,100 @@ export default function Atendimento() {
             {!loading && mensagens.length === 0 && (
               <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: 13, padding: 20 }}>Sem mensagens ainda</div>
             )}
-            {mensagens.map(m => {
+            {/* CONVERSA ANTERIOR (19/12, dono: "o operador deve ter acesso ao histórico"): mensagens do mesmo
+                WhatsApp de antes deste chamado. Erro de leitura aparece; vazio confirmado não mostra nada. */}
+            {chamadoAtivo.canal === 'whatsapp' && histAnterior && (histAnterior.erro || histAnterior.itens.length > 0) && (
+              <div style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                {histAnterior.erro ? (
+                  <div style={{ fontSize: 12, color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '6px 10px' }}>
+                    Não consegui ler a conversa anterior ({histAnterior.erro}).
+                  </div>
+                ) : (<>
+                  <button type="button" onClick={() => setVerHistAnt(v => !v)}
+                    style={{ fontSize: 12, fontWeight: 800, color: '#0D63DB', background: 'white', border: '1px solid #cbd5e1', borderRadius: 16, padding: '6px 14px', cursor: 'pointer' }}>
+                    {verHistAnt ? 'Ocultar' : 'Ver'} conversa anterior · {histAnterior.itens.length}{histAnterior.itens.length >= 200 ? '+' : ''} mensagens
+                  </button>
+                  {verHistAnt && (
+                    <div style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 5, opacity: 0.88 }}>
+                      {histAnterior.itens.map((h, i) => {
+                        const dela = h.autor === 'pessoa';
+                        const novoDia = i === 0 || new Date(histAnterior.itens[i - 1].criado_em).toDateString() !== new Date(h.criado_em).toDateString();
+                        return (
+                          <React.Fragment key={`ant-${h.id}`}>
+                            {novoDia && <div style={{ alignSelf: 'center', fontSize: 11, fontWeight: 700, color: '#54656f', background: '#ffffffd9', padding: '3px 10px', borderRadius: 8 }}>{rotuloDia(h.criado_em)}</div>}
+                            <div style={{ alignSelf: dela ? 'flex-start' : 'flex-end', maxWidth: '84%', background: dela ? 'white' : h.autor === 'ia' ? '#e7f0ff' : '#d9fdd3', border: '1px solid #e2e8f0', borderRadius: 10, padding: '5px 9px 3px', fontSize: 13, lineHeight: 1.4, color: '#111b21', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                              {!dela && <div style={{ fontSize: 11, fontWeight: 800, color: h.autor === 'ia' ? '#0D63DB' : '#047857' }}>{h.autor === 'ia' ? 'Fred · IA' : 'Equipe'}</div>}
+                              {h.texto || `[${h.tipo || 'mensagem'}]`}
+                              <div style={{ fontSize: 10, color: '#667781', textAlign: 'right' }}>{fmtHora(h.criado_em)}</div>
+                            </div>
+                          </React.Fragment>
+                        );
+                      })}
+                      <div style={{ alignSelf: 'center', fontSize: 11, color: '#64748b', fontWeight: 700, padding: '4px 0' }}>— início deste atendimento —</div>
+                    </div>
+                  )}
+                </>)}
+              </div>
+            )}
+            {mensagens.map((m, i) => {
               const isSistema = m.autor_tipo === 'sistema';
               const incoming = m.autor_tipo === 'cliente' || m.autor_tipo === 'advogado';
               const bg = m.autor_tipo === 'cliente' ? '#f8fafc' : m.autor_tipo === 'ia' ? '#eff6ff'
                 : m.autor_tipo === 'advogado' ? '#ccfbf1' : isSistema ? '#fef9c3' : '#ecfdf5';
               const bd = m.autor_tipo === 'cliente' ? '#e2e8f0' : m.autor_tipo === 'ia' ? '#bae6fd'
                 : m.autor_tipo === 'advogado' ? '#5eead4' : isSistema ? '#fde68a' : '#86efac';
+              const novoDia = i === 0 || new Date(mensagens[i - 1].criado_em).toDateString() !== new Date(m.criado_em).toDateString();
+              const separador = novoDia && (
+                <div style={{ alignSelf: 'center', fontSize: 11.5, fontWeight: 700, color: '#54656f', background: estreito ? '#ffffffe6' : '#f1f5f9', padding: '4px 12px', borderRadius: 8, boxShadow: estreito ? '0 1px 1px rgba(0,0,0,.08)' : 'none', margin: '4px 0' }}>
+                  {rotuloDia(m.criado_em)}
+                </div>
+              );
+              const corpo = (<>
+                  {m.conteudo_html
+                    ? <EmailHtml html={m.conteudo_html} />
+                    : (() => {
+                      // Espelho de modelo da Meta: a 1ª linha ("📋 Modelo "x":") é rótulo interno — o cliente recebe só o corpo.
+                      const mm = /^📋 Modelo "([^"]+)"([^\n]*):\n/.exec(m.conteudo || '');
+                      if (!mm) return <TextoComLinks texto={m.autor_tipo === 'ia' ? semMarkdown(m.conteudo) : m.conteudo} />;
+                      return (<>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', marginBottom: 5 }} title="Só a equipe vê este rótulo; o cliente recebe apenas o texto abaixo">
+                          📋 Modelo da Meta · {mm[1]}{mm[2]} <span style={{ fontWeight: 500 }}>(rótulo interno, o cliente não vê)</span>
+                        </div>
+                        <TextoComLinks texto={m.conteudo.slice(mm[0].length)} />
+                      </>);
+                    })()}
+                  {(m.anexos || []).map((a, j) => a.tipo === 'audio_wa'
+                    ? <AudioWa key={j} msgId={a.wa_msg_id} conteudo={m.conteudo} />
+                    : a.tipo === 'imagem'
+                    ? <img key={j} src={a.url} alt={a.nome} style={{ maxWidth: 200, display: 'block', marginTop: 8, borderRadius: 8 }} />
+                    : <a key={j} href={a.url} download={a.nome} style={{ display: 'block', marginTop: 6, fontSize: 12, color: '#0D63DB' }}>{a.nome}</a>
+                  )}
+              </>);
+              // CELULAR (19/12, dono, prints do WhatsApp): balão com quem fala no alto e a hora dentro, fundo bege.
+              if (estreito) {
+                const fundo = isSistema ? '#fff5c4' : incoming ? 'white' : m.autor_tipo === 'ia' ? '#e7f0ff' : '#d9fdd3';
+                return (
+                  <React.Fragment key={m.id}>
+                    {separador}
+                    <div style={{ display: 'flex', justifyContent: isSistema ? 'center' : incoming ? 'flex-start' : 'flex-end' }}>
+                      <div style={{ maxWidth: isSistema ? '92%' : m.conteudo_html ? '96%' : '84%', width: m.conteudo_html ? '96%' : undefined, minWidth: 0, background: fundo, borderRadius: 10, padding: isSistema ? '5px 10px' : '6px 9px 4px', boxShadow: '0 1px 1px rgba(0,0,0,.1)', fontSize: isSistema ? 12.5 : 14.5, lineHeight: 1.4, color: '#111b21', textAlign: isSistema ? 'center' : 'left', overflowWrap: 'anywhere', ...(isSistema ? {} : incoming ? { borderTopLeftRadius: 3 } : { borderTopRightRadius: 3 }) }}>
+                        {!incoming && !isSistema && (
+                          <div style={{ fontSize: 11.5, fontWeight: 800, color: m.autor_tipo === 'ia' ? '#0D63DB' : '#047857', marginBottom: 2 }}>
+                            {m.autor_tipo === 'ia' ? 'Fred · IA' : (m.autor_nome || 'Atendente')}
+                          </div>
+                        )}
+                        {m.autor_tipo === 'advogado' && <div style={{ fontSize: 11.5, fontWeight: 800, color: '#0f766e', marginBottom: 2 }}>⚖️ Advogado (por e-mail)</div>}
+                        {corpo}
+                        <div style={{ fontSize: 10.5, color: '#667781', textAlign: 'right', marginTop: 2, whiteSpace: 'nowrap' }}>{fmtHora(m.criado_em)}</div>
+                      </div>
+                    </div>
+                  </React.Fragment>
+                );
+              }
               return (
-              <div key={m.id} style={{ display: 'flex', flexDirection: 'column', alignItems: isSistema ? 'center' : incoming ? 'flex-start' : 'flex-end' }}>
+              <React.Fragment key={m.id}>
+              {separador}
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: isSistema ? 'center' : incoming ? 'flex-start' : 'flex-end' }}>
                 <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 3 }}>
                   {m.autor_tipo === 'ia' ? (
                     <><Bot size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />Fred · Assistente BidPro · {fmtHora(m.criado_em)}</>
@@ -1287,27 +1445,10 @@ export default function Atendimento() {
                   {m.autor_tipo === 'ia' && (
                     <div style={{ fontSize: 10, fontWeight: 700, color: '#0D63DB', marginBottom: 5 }}>Resposta automática</div>
                   )}
-                  {m.conteudo_html
-                    ? <EmailHtml html={m.conteudo_html} />
-                    : (() => {
-                      // Espelho de modelo da Meta: a 1ª linha ("📋 Modelo "x":") é rótulo interno — o cliente recebe só o corpo.
-                      const mm = /^📋 Modelo "([^"]+)"([^\n]*):\n/.exec(m.conteudo || '');
-                      if (!mm) return <TextoComLinks texto={m.autor_tipo === 'ia' ? semMarkdown(m.conteudo) : m.conteudo} />;
-                      return (<>
-                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', marginBottom: 5 }} title="Só a equipe vê este rótulo; o cliente recebe apenas o texto abaixo">
-                          📋 Modelo da Meta · {mm[1]}{mm[2]} <span style={{ fontWeight: 500 }}>(rótulo interno, o cliente não vê)</span>
-                        </div>
-                        <TextoComLinks texto={m.conteudo.slice(mm[0].length)} />
-                      </>);
-                    })()}
-                  {(m.anexos || []).map((a, i) => a.tipo === 'audio_wa'
-                    ? <AudioWa key={i} msgId={a.wa_msg_id} conteudo={m.conteudo} />
-                    : a.tipo === 'imagem'
-                    ? <img key={i} src={a.url} alt={a.nome} style={{ maxWidth: 200, display: 'block', marginTop: 8, borderRadius: 8 }} />
-                    : <a key={i} href={a.url} download={a.nome} style={{ display: 'block', marginTop: 6, fontSize: 12, color: '#0D63DB' }}>{a.nome}</a>
-                  )}
+                  {corpo}
                 </div>
               </div>
+              </React.Fragment>
               );
             })}
             <div ref={msgEndRef} />
@@ -1347,7 +1488,7 @@ export default function Atendimento() {
                   os mais usados no alto. Uma aba aberta por vez para não empurrar a conversa para cima. */}
               <div style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                 {chamadoAtivo.canal === 'whatsapp' && (
-                <details style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, padding: '5px 12px', fontSize: 12, flex: '1 1 260px', color: '#065f46', lineHeight: 1.5 }}>
+                <details style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: estreito ? 8 : 10, padding: estreito ? '3px 10px' : '5px 12px', fontSize: estreito ? 11.5 : 12, flex: '1 1 260px', color: '#065f46', lineHeight: 1.5 }}>
                   <summary style={{ cursor: 'pointer' }}>
                     {!situacaoWa ? <>🟢 <strong>Resposta sai pelo WhatsApp</strong></>
                       : situacaoWa.janelaFechada ? <span style={{ color: '#b91c1c' }}>🔒 <strong>Janela de 24 h fechada</strong> · só Modelos da Meta</span>
@@ -1363,7 +1504,7 @@ export default function Atendimento() {
                   Sua resposta sai pelo WhatsApp e a IA fica calada nesta conversa por 12 h. Mas, se a pessoa escrever e ninguém responder em <strong>30 min</strong>, a IA retoma e avisa — ninguém fica sozinho. <strong>Assumir</strong> também cala a IA; ao <strong>Finalizar</strong>, ela volta a atender. Texto livre só até 24 h depois da última mensagem da pessoa; depois disso, use <strong>Modelos da Meta</strong>.
                 </details>
               )}
-                {[['prontas', '💬 Respostas prontas'], ['links', '🔗 Links de venda'], ...(chamadoAtivo.canal === 'whatsapp' ? [['modelos', '📋 Modelos da Meta']] : [])].map(([k, l]) => {
+                {!estreito && [['prontas', '💬 Respostas prontas'], ['links', '🔗 Links de venda'], ...(chamadoAtivo.canal === 'whatsapp' ? [['modelos', '📋 Modelos da Meta']] : [])].map(([k, l]) => {
                   const sel = atalho === k;
                   return (
                     <button key={k} type="button" onClick={() => setAtalho(sel ? null : k)}
@@ -1388,10 +1529,39 @@ export default function Atendimento() {
                   onFechar={() => setAtalho(null)}
                   onEnviado={() => { abrirChamado(chamadoAtivo); carregarChamados(); }} />
               )}
-              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+              {/* CELULAR (19/12): a folha "+" junta anexos e atalhos numa grade, como o "+" do WhatsApp. */}
+              {estreito && folhaMais && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10, padding: '10px 4px 12px', marginBottom: 6, borderBottom: '1px solid #f1f5f9' }}>
+                  {[
+                    { k: 'prontas', rot: 'Respostas prontas', ic: <MessageCircle size={22} />, cor: '#0D63DB' },
+                    { k: 'links', rot: 'Links de venda', ic: <span style={{ fontSize: 20 }}>🔗</span>, cor: '#7c3aed' },
+                    ...(chamadoAtivo.canal === 'whatsapp' ? [{ k: 'modelos', rot: 'Modelos da Meta', ic: <ClipboardList size={22} />, cor: '#15803d' }] : []),
+                    { k: 'doc', rot: 'Documento', ic: <FileText size={22} />, cor: '#475569' },
+                    { k: 'camera', rot: 'Câmera', ic: <Camera size={22} />, cor: '#db2777' },
+                  ].map((o) => (
+                    <button key={o.k} type="button"
+                      onClick={() => { setFolhaMais(false); if (o.k === 'doc') fileRef.current?.click(); else if (o.k === 'camera') cameraRef.current?.click(); else setAtalho(o.k); }}
+                      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, background: 'none', border: 'none', cursor: 'pointer', padding: 0, minWidth: 0 }}>
+                      <span style={{ width: 52, height: 52, borderRadius: '50%', background: `${o.cor}14`, color: o.cor, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{o.ic}</span>
+                      <span style={{ fontSize: 11.5, color: '#334155', fontWeight: 600, textAlign: 'center', lineHeight: 1.2 }}>{o.rot}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {estreito && atalho && (
+                <button type="button" onClick={() => setAtalho(null)} style={{ display: 'block', margin: '0 0 6px auto', fontSize: 12, fontWeight: 700, color: '#64748b', background: 'none', border: 'none', cursor: 'pointer' }}>Fechar atalho ✕</button>
+              )}
+              <div style={{ display: 'flex', gap: estreito ? 6 : 8, alignItems: 'flex-end' }}>
+                {estreito ? (
+                  <button type="button" onClick={() => setFolhaMais(v => !v)} aria-label="Anexos e atalhos" aria-expanded={folhaMais}
+                    style={{ background: folhaMais ? '#e2e8f0' : 'none', border: 'none', color: '#334155', cursor: 'pointer', borderRadius: '50%', width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transform: folhaMais ? 'rotate(45deg)' : 'none', transition: 'transform .15s' }}>
+                    <Plus size={24} />
+                  </button>
+                ) : (
                 <button onClick={() => fileRef.current?.click()} aria-label="Anexar arquivo" style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 8, borderRadius: 8, ...(toque ? { minWidth: 44, minHeight: 44 } : {}) }}>
                   <Paperclip size={16} />
                 </button>
+                )}
                 <textarea
                   ref={campoRef} value={texto} onPaste={handlePaste} enterKeyHint={enterEnvia ? 'send' : 'enter'}
                   spellCheck lang="pt-BR" autoCorrect="on" autoCapitalize="sentences"
@@ -1420,13 +1590,14 @@ export default function Atendimento() {
                     : (chamadoAtivo.canal === 'email' ? 'Responder por e-mail…' : chamadoAtivo.canal === 'whatsapp' ? 'Responder pelo WhatsApp…' : chamadoAtivo.canal === 'instagram' ? 'Responder pelo direct…' : 'Responder ao cliente…')}
                   rows={estreito ? 1 : 2}
                   // 16 px no celular: abaixo disso o iPhone dá zoom na página ao tocar no campo.
-                  style={{ flex: 1, padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: 10, fontSize: (estreito || toque) ? 16 : 13, resize: 'none', outline: 'none', fontFamily: 'inherit', lineHeight: 1.4, overflowY: 'auto' }}
+                  style={{ flex: 1, minWidth: 0, padding: estreito ? '11px 14px' : '9px 12px', border: '1px solid #e2e8f0', borderRadius: estreito ? 22 : 10, fontSize: (estreito || toque) ? 16 : 13, resize: 'none', outline: 'none', fontFamily: 'inherit', lineHeight: 1.4, overflowY: 'auto', ...(estreito ? { background: '#f8fafc', maxHeight: 140 } : {}) }}
                 />
                 <button onClick={enviarMensagem} disabled={(!texto.trim() && !anexos.length) || enviando} aria-label="Enviar"
-                  style={{ background: '#111111', color: 'white', border: 'none', borderRadius: 10, padding: 10, ...(toque ? { minWidth: 44, minHeight: 44 } : {}), cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: ((!texto.trim() && !anexos.length) || enviando) ? 0.5 : 1 }}>
+                  style={{ background: estreito ? '#0D63DB' : '#111111', color: 'white', border: 'none', borderRadius: estreito ? '50%' : 10, padding: 10, ...(toque || estreito ? { minWidth: 44, minHeight: 44 } : {}), flexShrink: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: ((!texto.trim() && !anexos.length) || enviando) ? 0.5 : 1 }}>
                   {enviando ? <Loader2 size={15} style={{ animation: 'spin 1s linear infinite' }} /> : <Send size={15} />}
                 </button>
                 <input ref={fileRef} type="file" accept={ACEITA_DOCUMENTO} style={{ display: 'none' }} onChange={handleFile} />
+                <input ref={cameraRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={handleFile} />
               </div>
             </div>
           ) : (

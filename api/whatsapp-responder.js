@@ -1672,6 +1672,13 @@ export default async function handler(req, res) {
   } catch (e) { console.error('[wa-resp] lembrete da palestra:', e?.message || e); resultado.lembrete_erro = String(e?.message || e).slice(0, 160); }
   try { Object.assign(resultado, await despedirInativos(soTeste, t0)); }
   catch (e) { console.error('[wa-resp] despedidas:', e?.message || e); resultado.despedida_erro = String(e?.message || e).slice(0, 160); }
+  // 19/12 (dono): janela de 24 h vencida = atendimento encerrado, também com humano conduzindo. Se a pessoa voltar,
+  // o gatilho `wa_espelhar_no_chamado` reabre o MESMO chamado (histórico inteiro). Roda em qualquer modo do bot.
+  try {
+    const n = await sb('POST', 'rpc/wa_encerrar_janelas_vencidas', { p_limite: 100 });
+    if (typeof n !== 'number') throw new Error(`resposta inesperada: ${JSON.stringify(n).slice(0, 80)}`);
+    if (n) resultado.encerrados_janela_24h = n;
+  } catch (e) { console.error('[wa-resp] encerramento pela janela de 24 h:', e?.message || e); resultado.encerramento_erro = String(e?.message || e).slice(0, 160); }
   console.log('[wa-resp]', JSON.stringify(resultado));
   res.status(200).json({ ok: true, ...(teste.length ? { modo: 'teste', numeros: teste.length } : {}), conversas: porTel.size, temperaturas, ...resultado });
 }
