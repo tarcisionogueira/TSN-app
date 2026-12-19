@@ -37,6 +37,11 @@ export const CHAVE_DESTINO = 'tsn_destino_pendente';
 // Guardado como `<user_id>:<cpf>` e aplicado no 1º login SÓ se o usuário for o mesmo; apagado assim
 // que o servidor grava (ou recusa por CPF inválido). O banco nunca recebe o texto claro (só hash+cifra).
 export const CHAVE_CPF = 'tsn_cpf_pendente';
+// FOTOS DO KYC DO CONVITE DE EQUIPE (19/12, #430 item 2). `salvar_kyc_equipe` exige sessão (anon não tem EXECUTE), e
+// com confirmação de e-mail o signUp não devolve sessão — as 3 fotos eram perdidas e pedidas de novo antes do saque.
+// Guardadas como JSON `{uid, token, fotos}` (fotos já comprimidas, ~0,5 MB) e salvas no 1º login ANTES do resgate do
+// convite (o RPC só grava em convite ainda ativo). Apagadas no desfecho ou ao expirar a janela.
+export const CHAVE_KYC_EQUIPE = 'tsn_kyc_equipe_pendente';
 
 // Guarda o token com carimbo de tempo. NÃO normaliza a caixa: o token de equipe é um
 // `crypto.randomUUID()` (minúsculo) e o RPC compara com igualdade sensível a caixa

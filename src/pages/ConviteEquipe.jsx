@@ -8,7 +8,7 @@ import { useCaptcha } from '../hooks/useCaptcha.jsx'; // #234: sem captchaToken 
 import { CheckCircle2, ArrowRight, Loader2, AlertCircle, Eye, EyeOff, Camera, Upload, RefreshCw } from 'lucide-react';
 import { apiCall } from '../utils/apiCall';
 import { useAuth } from '../contexts/AuthContext';
-import { salvarConvite, lerConvite, limparConvite, salvarTermosAceitos, CHAVE_EQUIPE, CHAVE_CLIENTE, CHAVE_CPF } from '../utils/convitePendente';
+import { salvarConvite, lerConvite, limparConvite, salvarTermosAceitos, CHAVE_EQUIPE, CHAVE_CLIENTE, CHAVE_CPF, CHAVE_KYC_EQUIPE } from '../utils/convitePendente';
 import { TERMO_PARCEIRO, TERMO_PARCEIRO_PREAMBULO, TERMO_PARCEIRO_VERSAO, DECLARACAO_REPASSE } from '../components/ConviteParceiro';
 import { TERMO_JURIDICO, TERMO_JURIDICO_PREAMBULO, TERMO_JURIDICO_VERSAO } from '../components/TermoJuridico';
 
@@ -630,15 +630,22 @@ export default function ConviteEquipe() {
       // EM SILÊNCIO — e o retorno do RPC nem era checado. Salvando antes, o convite ainda está
       // ativo e as fotos entram; e agora o resultado é conferido, porque KYC perdido só
       // reaparece pedindo tudo de novo ao usuário.
-      if (selfie_rosto_compressed || doc_frente_compressed || selfie_doc_compressed) {
+      const fotosKyc = {
+        selfie_rosto: selfie_rosto_compressed,
+        doc_frente: doc_frente_compressed,
+        selfie_doc: selfie_doc_compressed,
+        validado_em: new Date().toISOString(),
+      };
+      // #430 item 2 (19/12): sem sessão (confirmação de e-mail) o RPC recusa sempre — as fotos vão para o 1º login.
+      if ((selfie_rosto_compressed || doc_frente_compressed || selfie_doc_compressed) && !signUpData?.session && signUpData?.user?.id) {
+        salvarConvite(CHAVE_KYC_EQUIPE, JSON.stringify({ uid: signUpData.user.id, token, fotos: fotosKyc }));
+        if (!lerConvite(CHAVE_KYC_EQUIPE)) {
+          setAvisosPos((v) => [...v, 'Não consegui guardar suas fotos de verificação (KYC) neste aparelho. Avise o administrador — elas serão solicitadas novamente antes de você poder sacar.']);
+        }
+      } else if (selfie_rosto_compressed || doc_frente_compressed || selfie_doc_compressed) {
         const { data: rKyc, error: eKyc } = await supabase.rpc('salvar_kyc_equipe', {
           p_token: token,
-          p_fotos: {
-            selfie_rosto: selfie_rosto_compressed,
-            doc_frente: doc_frente_compressed,
-            selfie_doc: selfie_doc_compressed,
-            validado_em: new Date().toISOString(),
-          },
+          p_fotos: fotosKyc,
         });
         // `salvar_kyc_equipe` devolve BOOLEAN (`return found`), não `{ok,erro}` — testar
         // `rKyc?.ok === false` nunca é verdadeiro (booleano não tem `.ok`), então uma recusa

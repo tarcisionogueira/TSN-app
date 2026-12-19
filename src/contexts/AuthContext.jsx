@@ -5,7 +5,7 @@ import { salvarRef, lerRef, limparRef } from '../utils/ref';
 import { lerMarketing } from '../utils/marketing';
 import { anonId, registrarEvento } from '../utils/tracker';
 import { identificarPostHog } from '../utils/posthog';
-import { salvarConvite, lerConvite, limparConvite, lerTermosAceitos, limparTermosAceitos, CHAVE_EQUIPE, CHAVE_CLIENTE, CHAVE_PLANO, CHAVE_LEILOEIRO, CHAVE_DESTINO, CHAVE_CPF } from '../utils/convitePendente';
+import { salvarConvite, lerConvite, limparConvite, lerTermosAceitos, limparTermosAceitos, CHAVE_EQUIPE, CHAVE_CLIENTE, CHAVE_PLANO, CHAVE_LEILOEIRO, CHAVE_DESTINO, CHAVE_CPF, CHAVE_KYC_EQUIPE } from '../utils/convitePendente';
 import { apiCall } from '../utils/apiCall';
 import { lerComRenovacao, ehErroDeSessao } from '../lib/sessao-expirada';
 
@@ -424,6 +424,21 @@ export function AuthProvider({ children }) {
           // como explorador e nada indicava o porquê. Agora: sucesso OU recusa definitiva
           // (inválido/expirado/já usado) descartam; falha TRANSITÓRIA preserva o token para
           // a próxima sessão tentar de novo. Uso único e validade são garantidos no RPC.
+          // FOTOS DO KYC do convite (#430 item 2, 19/12) — ANTES do resgate: `salvar_kyc_equipe` só grava em convite
+          // ainda ativo, e `usar_convite_equipe` o desativa. Só o dono da conta aplica; recusa (false) é definitiva.
+          try {
+            const kycRaw = lerConvite(CHAVE_KYC_EQUIPE);
+            if (kycRaw) {
+              let kyc = null;
+              try { kyc = JSON.parse(kycRaw); } catch { kyc = null; }
+              if (!kyc?.token || !kyc?.fotos || kyc.uid !== u.id) limparConvite(CHAVE_KYC_EQUIPE);
+              else {
+                const { data: rK, error: eK } = await supabase.rpc('salvar_kyc_equipe', { p_token: kyc.token, p_fotos: kyc.fotos });
+                if (!eK) limparConvite(CHAVE_KYC_EQUIPE);
+                if (eK || rK !== true) console.warn('[convite-equipe] KYC pendente não salvo:', eK?.message || 'convite sem gravação disponível');
+              }
+            }
+          } catch (e) { console.warn('[convite-equipe] KYC adiado:', e?.message || e); }
           const conviteEq = lerConvite(CHAVE_EQUIPE);
           if (conviteEq) {
             try {
