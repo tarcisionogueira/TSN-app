@@ -14,6 +14,8 @@ import PlayerVideo from '../components/PlayerVideo';
 import TarefaAulaCard from '../components/TarefaAulaCard';
 import VitrineAluno from '../components/VitrineAluno';
 import { CURSOS, PLANOS } from '../data/cursos';
+import { VITRINE } from '../utils/vitrineCurso';
+import { PLANOS_PAGOS } from '../utils/posseCurso';
 
 // ── localStorage fallback ─────────────────────────────────────────────────────
 function getProgressoLocal() {
@@ -30,7 +32,6 @@ function getPlano() { return localStorage.getItem('tsn_plano_membro') || 'explor
 // automática) para ele — pedido do dono, 13/09. Os demais planos pagos e a equipe interna
 // continuam com acesso total, sem mudança. `top2` ainda pode ganhar um curso específico de
 // graça via `planos_gratis` no cadastro do curso (linha abaixo), ou comprando avulso.
-const PLANOS_PAGOS = ['assessorado','clube','analista','consultor','advogado','admin'];
 const MAT_ICON = { excel: '📊', word: '📝', ppt: '📽️', pdf: '📄', link: '🔗' };
 
 // URL de página do PRÓPRIO app (https://www.bidprobrasil.com.br/#/perfil?aba=investidor, ou só
@@ -87,22 +88,28 @@ export default function Curso() {
   const cursoStatic = CURSOS.find(c => c.id === id);
   const [cursoDb, setCursoDb] = useState(null);
   const [carregandoCurso, setCarregandoCurso] = useState(false);
+  // Leitura do curso FALHOU (≠ curso não encontrado). Sem isto um erro de rede virava "Curso não encontrado" (19/12, arena).
+  const [erroCurso, setErroCurso] = useState('');
+  const [tentativa, setTentativa] = useState(0);
   const curso = cursoStatic || cursoDb;
   // Role from auth takes precedence over localStorage fallback
   const plano = role || getPlano();
 
   useEffect(() => {
     if (cursoStatic || !id) return;
-    setCarregandoCurso(true); setCursoDb(null);
+    setCarregandoCurso(true); setCursoDb(null); setErroCurso('');
     (async () => {
-      const { data: c } = await supabase.from('cursos_admin').select('*').eq('id', id).eq('ativo', true).single();
+      const { data: c, error: errC } = await supabase.from('cursos_admin').select('*').eq('id', id).eq('ativo', true).maybeSingle();
+      if (errC) { console.error('[curso] nao li o curso:', errC.message); setErroCurso('Não consegui carregar o curso agora.'); setCarregandoCurso(false); return; }
       if (!c) { setCarregandoCurso(false); return; }
       // SEM `select('*')` e sem `video_url` (03/09): a coluna saiu da leitura pública, então
       // `*` passaria a falhar por permissão e derrubaria a tela inteira. O catálogo vem aqui;
       // o vídeo vem da RPC `aula_video`, no play, depois de o servidor conferir plano e
       // liberação do módulo.
-      const { data: as } = await supabase.from('aulas_admin')
+      const { data: as, error: errA } = await supabase.from('aulas_admin')
         .select('id, curso_id, modulo, titulo, descricao, duracao, gratis, ordem, materiais').eq('curso_id', id).order('ordem');
+      // Aulas ilegíveis não podem virar "curso sem aula": é erro, com botão de tentar de novo.
+      if (errA) { console.error('[curso] nao li as aulas:', errA.message); setErroCurso('Não consegui carregar as aulas agora.'); setCarregandoCurso(false); return; }
       const modMap = {};
       (as || []).forEach(a => {
         const m = a.modulo || 'Módulo 1';
@@ -136,11 +143,13 @@ export default function Curso() {
       });
       setCarregandoCurso(false);
     })();
-  }, [id, cursoStatic]);
+  }, [id, cursoStatic, tentativa]);
 
   // progresso: { [aula_id]: true }
   const [progresso, setProgresso] = useState(getProgressoLocal());
   const [loadingProgresso, setLoadingProgresso] = useState(false);
+  // Progresso do servidor ilegível: a vitrine diz "indisponível" em vez de pintar 0% (19/12, arena).
+  const [progressoErro, setProgressoErro] = useState(false);
   const [licaoAtiva, setLicaoAtiva] = useState(null);
   // O VÍDEO NÃO VEM MAIS COM O CATÁLOGO (03/09). `aulas_admin.video_url` saiu da leitura
   // pública, e quem entrega a URL é a RPC `aula_video`, que confere plano E liberação do
@@ -193,7 +202,9 @@ export default function Curso() {
       .eq('user_id', effectiveUserId || user.id)   // suporte vê o progresso do CLIENTE
       .eq('curso_id', id)
       .then(({ data, error }) => {
-        if (!error && data) {
+        if (error) { console.warn('[curso] progresso ilegivel:', error.message); setProgressoErro(true); }
+        else if (data) {
+          setProgressoErro(false);
           const map = {};
           data.forEach(r => { if (r.concluida) map[r.aula_id] = true; });
           // Merge with local (local wins if Supabase table doesn't exist yet)
@@ -202,7 +213,7 @@ export default function Curso() {
         }
         setLoadingProgresso(false);
       })
-      .catch(() => setLoadingProgresso(false));
+      .catch((e) => { console.warn('[curso] progresso ilegivel:', e?.message || e); setProgressoErro(true); setLoadingProgresso(false); });
   }, [user, effectiveUserId, id]);
 
   // ── Salvar progresso no Supabase + localStorage ─────────────────────────────
@@ -312,6 +323,18 @@ export default function Curso() {
     );
   }
 
+  if (!curso && erroCurso) {
+    return (
+      <div style={{ maxWidth:800, margin:'80px auto', textAlign:'center', padding:20 }}>
+        <h2 style={{ color:'#334155' }}>{erroCurso}</h2>
+        <p style={{ color:'#64748b', fontSize:14 }}>Isso costuma ser a conexão. Seu acesso continua o mesmo.</p>
+        <button onClick={()=>setTentativa(t => t + 1)} style={{ background:'#0D63DB', color:'white', border:'none', borderRadius:10, padding:'10px 20px', fontWeight:700, cursor:'pointer', marginTop:16 }}>
+          Tentar de novo
+        </button>
+      </div>
+    );
+  }
+
   if (!curso) {
     return (
       <div style={{ maxWidth:800, margin:'80px auto', textAlign:'center', padding:20 }}>
@@ -354,7 +377,7 @@ export default function Curso() {
     const proxima = todasLicoes.find((l) => !progresso[l.id] && podeAbrir(l)) || todasLicoes.find(podeAbrir) || null;
     return (
       <VitrineAluno curso={curso} todasLicoes={todasLicoes} progresso={progresso} pct={pct} concluidas={concluidas}
-        proxima={proxima} podeAssistir={pode} abreQuando={abreQuando}
+        proxima={proxima} podeAssistir={pode} abreQuando={abreQuando} progressoErro={progressoErro}
         onAssistir={(lic) => { setLicaoAtiva(lic); setEmVitrine(false); window.scrollTo({ top: 0 }); }}
         onDossie={() => nav('/membros/dossie')} onVoltar={() => nav('/membros')} />
     );
@@ -365,6 +388,8 @@ export default function Curso() {
   const proximaLicao = licaoIdx < todasLicoes.length - 1 ? todasLicoes[licaoIdx + 1] : null;
 
   return (
+    // TEMA ÚNICO (19/12, arena): a aula fica no mesmo fundo escuro da vitrine, em vez de voltar ao branco de painel.
+    <div style={{ background: VITRINE.fundo, minHeight: 'calc(100vh - 64px)' }}>
     <div className="curso-grid" style={{ maxWidth:1280, margin:'0 auto', padding:'20px', display:'grid', gridTemplateColumns:'360px minmax(0, 1fr)', gap:20, alignItems:'start' }}>
       {/* NO CELULAR O PLAYER SUMIA (relato do dono, 11/08). A grade era `360px 1fr` FIXO, sem
           media query: numa tela de ~390px a barra lateral sozinha consumia 360, e a coluna do
@@ -512,17 +537,17 @@ export default function Curso() {
       <div className="curso-conteudo" style={{ display:'flex', flexDirection:'column', gap:16, minWidth:0 }}>
 
         {/* Breadcrumb */}
-        <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:13, color:'#94a3b8', flexWrap:'wrap' }}>
+        <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:13, color:VITRINE.textoSuave, flexWrap:'wrap' }}>
           {cursoDb && (
             <button onClick={()=>{ setEmVitrine(true); window.scrollTo({ top: 0 }); }}
               style={{ display:'inline-flex', alignItems:'center', gap:4, background:'#0B1B33', color:'white', border:'none', borderRadius:8, padding:'6px 12px', fontSize:12.5, fontWeight:700, cursor:'pointer', marginRight:6 }}>
               <ChevronLeft size={14}/> Voltar às aulas
             </button>
           )}
-          <span style={{ cursor:'pointer', color:'#0D63DB', fontWeight:600 }} onClick={()=>nav('/membros')}>Membros</span>
+          <span style={{ cursor:'pointer', color:VITRINE.dourado, fontWeight:600 }} onClick={()=>nav('/membros')}>Membros</span>
           <ChevronRight size={13}/>
-          <span style={{ color:'#64748b' }}>{curso.titulo}</span>
-          {licaoAtiva && <><ChevronRight size={13}/><span style={{ color:'#64748b' }}>{licaoAtiva.titulo}</span></>}
+          <span>{curso.titulo}</span>
+          {licaoAtiva && <><ChevronRight size={13}/><span>{licaoAtiva.titulo}</span></>}
         </div>
 
         {licaoAtiva && (
@@ -671,6 +696,11 @@ export default function Curso() {
                           const interna = rotaInterna(mt.url);
                           if (interna) return <button key={i} type="button" onClick={() => nav(interna)} style={estilo}>{rotulo}</button>;
                           const ehArquivo = mt.tipo && mt.tipo !== 'link';
+                          // Só https vira link (19/12): um `javascript:`/`data:` cadastrado por engano não pode virar clique.
+                          if (!/^https:\/\//i.test(String(mt.url || ''))) {
+                            console.warn('[curso] material com URL fora de https ignorada:', mt.nome);
+                            return <span key={i} style={{ ...estilo, opacity: 0.6, cursor: 'default' }} title="Link indisponível">{rotulo}</span>;
+                          }
                           return (
                             <a key={i} href={mt.url} target="_blank" rel="noreferrer" {...(ehArquivo ? { download: true } : {})} style={estilo}>
                               {rotulo}
@@ -798,6 +828,7 @@ export default function Curso() {
           </div>
         </div>
       )}
+    </div>
     </div>
   );
 }

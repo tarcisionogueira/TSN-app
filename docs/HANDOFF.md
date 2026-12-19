@@ -42671,3 +42671,17 @@ celular, Y17 · 22/12 conciliação, #391 logs, #730 · 23/12 #410, cobrar o des
   para quando a equipe abre). Fora de propósito: honorário, cobrança, edição, chassi/RENAVAM e registro interno. Imóvel
   ganhou `EtapasImovel` (arrematado → posse → registro → concluída, do caso de assessoria; sem caso não aparece). No
   computador, com uma operação aberta, a lista de imóveis e veículos fica à esquerda (300px) e o detalhe à direita.
+
+- **19/12 — Redesenho da Área de Membros e da tela do curso (arena de 24 agentes, vencedora P10+P3+P5).**
+  `VitrineAluno.jsx`: as fileiras de 1 card viraram EMENTA vertical por dia (todas as aulas à vista, descrição, duração,
+  status) + "O que você sai sabendo" e "Quem ensina", lidos de `conteudoVenda` (curso sem texto não mostra). Duração
+  total só se TODAS as aulas tiverem `mm:ss` (`parseDuracao`/`totalDuracao` em `vitrineCurso.js`). Bio: "9 anos" →
+  "Desde 2018" (fev/2018 não fecha 9 anos). `Curso.jsx`: erro de leitura do curso/aulas ≠ "não encontrado" (botão
+  tentar de novo); progresso ilegível não pinta 0%; material só vira link se for https; modo aula no fundo escuro.
+  `Membros.jsx` reescrita: tema escuro, "Olá, {nome}", hero com o curso em andamento, "Meus cursos" (sem preço) e
+  "Disponíveis para você" (preço → /p/curso/:id); posse por `src/utils/posseCurso.js` (régua única com Curso.jsx);
+  modo suporte/compras ilegíveis = card neutro (nunca põe o curso do aluno à venda). Saíram: chip de plano vazio,
+  filtros vazios, "∞", modal de simular plano/Asaas, pacote fixo, modal de cancelamento morto. "Compartilhar/Vender"
+  virou a faixa "Seus links de indicação" (só parceiro). Banco: invariante `curso_regra_modulo_orfa` em
+  `qa_invariantes()` (migração 20261219c; testado em seco: acusa 1 e desfaz). Pendências do dono: #735 (dias 5–7) e
+  #736 (materiais legíveis por anon, REVOKE pronto).

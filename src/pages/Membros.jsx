@@ -1,17 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Play, CheckCircle2, BookOpen, Star,
-  ChevronRight, Crown, Search, AlertTriangle, Share2, Check,
-} from 'lucide-react';
-import { CATEGORIAS, PLANOS, PACOTE } from '../data/cursos';
+import { Play, CheckCircle2, ChevronRight, Crown, Share2, Check } from 'lucide-react';
+import { PLANOS } from '../data/cursos';
 import { driveImage } from '../utils/driveUrl';
 import CapaCurso from '../components/CapaCurso';
-import { fetchPlanosComConfig } from '../utils/planosConfig';
 import { supabase } from '../utils/supabase';
-import { setItemSeguro } from '../utils/storageSeguro.js';
 import { useAuth } from '../contexts/AuthContext';
-import { apiCall } from '../utils/apiCall';
+import { VITRINE as V, bannerDoCurso, totalDuracao, formatarDuracaoTotal } from '../utils/vitrineCurso';
+import { cursoLiberadoPorPlano } from '../utils/posseCurso';
 
 // Progresso salvo no localStorage (fallback)
 function getProgressoLocal() {
@@ -22,11 +18,6 @@ function getPlano() {
   return localStorage.getItem('tsn_plano_membro') || 'explorador';
 }
 
-function podeAssistir(licao, planAtual) {
-  if (licao.gratis) return true;
-  if (planAtual === 'admin') return true;
-  return planAtual === 'assessorado' || planAtual === 'clube';
-}
 
 // Selo de acesso/preço no estilo "vitrine" (Amazon): grátis, incluso no plano, ou preço.
 //
@@ -86,558 +77,360 @@ function EbookCapa({ capa, titulo }) {
   );
 }
 
+// ÁREA DE MEMBROS (19/12, arena; dono: "parece desorganizado, como se faltasse algo; não aumenta a credibilidade").
+// Mesmo tema escuro da vitrine do curso. O aluno vê primeiro o que ELE tem ("Meus cursos", sem preço) e depois o que
+// pode conhecer ("Disponíveis para você", com preço, levando à página de venda). Saíram: o chip de plano vazio, os
+// filtros que davam lista vazia, o "∞ acesso", a janela antiga de simular plano e o pacote fixo no código. O botão de
+// afiliado saiu dos cards e foi para uma faixa própria, só de parceiro.
+// LEITURA QUE FALHA NÃO VIRA CONTEÚDO: catálogo ilegível mostra aviso + "tentar de novo"; progresso ilegível não
+// pinta 0%; posse ilegível (ou modo suporte, em que a RLS das compras devolve vazio SEM erro) deixa o card neutro,
+// sem preço — nunca põe o curso do aluno à venda para ele.
 export default function Membros() {
   const nav = useNavigate();
-  const { user, role, effectiveUserId } = useAuth();
-  const [categoria, setCategoria] = useState('Todos');
-  const [busca, setBusca] = useState('');
+  const { user, role, effectiveUserId, nome } = useAuth();
+  const plano = role || getPlano();
+  const alvoId = effectiveUserId || user?.id;
+  const suporte = !!(user?.id && alvoId && alvoId !== user.id);
   const [progresso, setProgresso] = useState(getProgressoLocal());
-  const [plano, setPlano] = useState(role || getPlano());
-  const [showPlanos, setShowPlanos] = useState(false);
-  const [showCancelar, setShowCancelar] = useState(false);
-  const [cancelando, setCancelando] = useState(false);
-  const [cancelMsg, setCancelMsg] = useState('');
+  const [progressoErro, setProgressoErro] = useState(false);
   const [cursos, setCursos] = useState([]);
   const [ebooks, setEbooks] = useState([]);
-  // Carregando o catálogo: enquanto true, o Hero mostra "—" no lugar de zeros. Sem isto,
-  // a tela abria com "0 Aulas · 0 Cursos · 0 eBooks" por um instante até o fetch resolver —
-  // parecia bug (o dono reportou "aparece tudo zerado e num instante carrega"). Zero é uma
-  // RESPOSTA (não há cursos); "—" é "ainda carregando" — a distinção que faltava.
   const [carregando, setCarregando] = useState(true);
-  const [leitura, setLeitura] = useState({});   // { [ebook_id]: {pct, pagina, total_paginas} }
-  // Preços dos planos: começa no estático (render imediato) e é sobrescrito com os
-  // valores AO VIVO do admin (planos_config). Antes usava só o estático (cursos.js),
-  // então mudar um preço no admin NÃO refletia na área de membros.
-  const [planos, setPlanos] = useState(PLANOS);
-  // Preço do PACOTE de cursos AO VIVO do admin (planos_config.pacote); estático como fallback.
-  const [precoPacote, setPrecoPacote] = useState(PACOTE.preco);
-  // PARCEIRO: mostra o botão "Compartilhar / vender" nos cursos e ebooks, gerando um LINK DE
-  // AFILIADO reutilizável (mesmo link p/ quantas pessoas quiser) vinculado ao parceiro pelo
-  // codigo_indicacao. A venda pelo link (/p/{tipo}/{id}?ref=) já atribui o comprador ao parceiro.
+  const [erroCatalogo, setErroCatalogo] = useState('');
+  const [tentativa, setTentativa] = useState(0);
+  const [posse, setPosse] = useState(null); // Set de curso_id comprados; null = não sei (falha ou suporte)
+  const [leitura, setLeitura] = useState({}); // { [ebook_id]: {pct, pagina, total_paginas} }
+  const [categoria, setCategoria] = useState('Todos');
   const [ehParceiro, setEhParceiro] = useState(false);
   const [meuCodigo, setMeuCodigo] = useState('');
+
+  // PARCEIRO: link de afiliado reutilizável (codigo_indicacao fixo do parceiro).
   useEffect(() => {
     if (!user?.id) { setEhParceiro(false); return; }
-    // Suporte: o código de indicação (link de afiliado) é o do usuário VISTO, não o do admin.
-    const alvoId = effectiveUserId || user.id;
-    const suporte = alvoId !== user.id;
     supabase.from('perfis').select('parceiro_aceite_em, codigo_indicacao').eq('id', alvoId).maybeSingle()
-      .then(async ({ data }) => {
+      .then(async ({ data, error }) => {
+        if (error) console.warn('[membros] perfil de parceiro ilegivel:', error.message);
         const parceiro = !!data?.parceiro_aceite_em || role === 'admin';
         setEhParceiro(parceiro);
         if (!parceiro) return;
         let cod = data?.codigo_indicacao;
         // Não GERA código no suporte (seria escrita como admin); só usa o existente/uid.
-        if (!cod && !suporte) { try { await supabase.rpc('gerar_codigo_indicacao', { p_id: user.id }); const { data: p2 } = await supabase.from('perfis').select('codigo_indicacao').eq('id', user.id).maybeSingle(); cod = p2?.codigo_indicacao; } catch { /* fallback no uid */ } }
+        if (!cod && !suporte) {
+          try {
+            await supabase.rpc('gerar_codigo_indicacao', { p_id: user.id });
+            const { data: p2 } = await supabase.from('perfis').select('codigo_indicacao').eq('id', user.id).maybeSingle();
+            cod = p2?.codigo_indicacao;
+          } catch (e) { console.warn('[membros] nao gerei o codigo de indicacao:', e?.message || e); }
+        }
         setMeuCodigo(cod || alvoId);
-      }).catch(() => {});
-  }, [user?.id, role, effectiveUserId]);
+      });
+  }, [user?.id, role, alvoId, suporte]);
 
-  // Carregar cursos, aulas e ebooks
+  // Catálogo: cursos, a duração das aulas e os eBooks. Relê quando a aba volta (preço mudado no admin).
   useEffect(() => {
+    let vivo = true;
     async function fetchData() {
       try {
-      const { data: cs } = await supabase.from('cursos_admin').select('*').eq('ativo', true).order('ordem');
-      // Colunas explícitas, sem `video_url` (03/09): a área de membros monta CATÁLOGO — nunca
-      // tocou o vídeo — e `select('*')` passaria a falhar por permissão desde que a coluna saiu
-      // da leitura pública.
-      const { data: as } = await supabase.from('aulas_admin')
-        .select('id, curso_id, modulo, titulo, descricao, duracao, gratis, ordem, materiais').order('ordem');
-      // Defesa em profundidade: além de ativo=true, exige o ARQUIVO do ebook — um registro
-      // legado ativado antes da trava de rascunho (caso "só capa" de 30/07) não aparece na
-      // loja mesmo que o flag esteja errado no banco.
-      //
-      // EXCETO tipo_conteudo='estruturado' (10/09) — o formato .docx→capítulos (Sessão 23,
-      // Parte 10) NUNCA tem arquivo_url por design (o conteúdo mora em ebook_capitulos), e
-      // essa trava de 30/07 é ANTERIOR a esse formato existir — nunca foi atualizada pra ele.
-      // "O Lance Que Muda Tudo" (10/09) foi o 1º eBook criado JÁ nascendo estruturado, sem
-      // nunca ter tido PDF: ativo=true no banco, zero capítulo faltando, e mesmo assim sumia
-      // da loja — a trava de 30/07 barrava um ebook completo por engano. O único estruturado
-      // anterior ("Lucre Antes de Arrematar") escapava por acidente: carregava um arquivo_url
-      // de antes de virar estruturado, então nunca expôs esta lacuna. A garantia de que
-      // ativo=true SÓ acontece com capítulo salvo já existe no gate de publicação
-      // (Admin.jsx:toggleAtivo) — aqui não precisa reconferir count(ebook_capitulos).
-      // Duas buscas + merge por id, em vez de um `.or()` com `and()` aninhado: essa combinação
-      // nunca foi usada em nenhum outro lugar do código (só `.or()` simples existe, em
-      // Admin.jsx), e este ambiente não tem como testar a sintaxe contra o Supabase ao vivo
-      // antes de publicar. Um filtro mal formado aqui devolveria 400 e apagaria a loja INTEIRA
-      // (pior que o bug original, que só escondia 1 eBook) — cada chamada abaixo usa só
-      // encadeamento já comprovado (o `.not()/.neq()` já rodava sozinho na linha anterior).
-      const cols = 'id, titulo, descricao, capa_url, gratuito, ativo, preco, comissao_pct, assinatura, planos_gratis, criado_em';
-      const [{ data: esEstruturado }, { data: esComArquivo }] = await Promise.all([
-        supabase.from('ebooks_admin').select(cols).eq('ativo', true).eq('tipo_conteudo', 'estruturado'),
-        supabase.from('ebooks_admin').select(cols).eq('ativo', true).not('arquivo_url', 'is', null).neq('arquivo_url', ''),
-      ]);
-      const porId = new Map();
-      for (const e of [...(esEstruturado || []), ...(esComArquivo || [])]) porId.set(e.id, e);
-      const es = [...porId.values()].sort((a, b) => new Date(b.criado_em) - new Date(a.criado_em));
-
-      const cursosComModulos = (cs || []).map(c => {
-        const aulasC = (as || []).filter(a => a.curso_id === c.id);
-        const modulosMap = {};
-        aulasC.forEach(a => {
-          const mod = a.modulo || 'Módulo 1';
-          if (!modulosMap[mod]) modulosMap[mod] = { titulo: mod, licoes: [] };
-          modulosMap[mod].licoes.push({ id: a.id, titulo: a.titulo, descricao: a.descricao, duracao: a.duracao, gratis: a.gratis });
-        });
-        return { ...c, bg: c.cor + '20', modulos: Object.values(modulosMap), aulas: aulasC.length };
-      });
-
-      setCursos(cursosComModulos);
-      setEbooks(es || []);
-      } finally { setCarregando(false); }
+        const { data: cs, error: errCs } = await supabase.from('cursos_admin')
+          .select('id, titulo, subtitulo, descricao, cor, nivel, categoria, preco, gratuito, destaque, ordem, capa_url, planos_gratis, slug, tem_dossie')
+          .eq('ativo', true).order('ordem');
+        if (errCs) throw errCs;
+        const ids = (cs || []).map((c) => c.id);
+        let as = [];
+        if (ids.length) {
+          const { data, error } = await supabase.from('aulas_admin').select('id, curso_id, duracao').in('curso_id', ids).order('ordem');
+          if (error) throw error;
+          as = data || [];
+        }
+        // eBook ativo COM arquivo, ou estruturado (capítulos no banco, sem arquivo_url por desenho — 10/09).
+        const cols = 'id, titulo, descricao, capa_url, gratuito, ativo, preco, comissao_pct, assinatura, planos_gratis, criado_em';
+        const [{ data: esEstruturado, error: e1 }, { data: esComArquivo, error: e2 }] = await Promise.all([
+          supabase.from('ebooks_admin').select(cols).eq('ativo', true).eq('tipo_conteudo', 'estruturado'),
+          supabase.from('ebooks_admin').select(cols).eq('ativo', true).not('arquivo_url', 'is', null).neq('arquivo_url', ''),
+        ]);
+        if (e1 || e2) console.warn('[membros] eBooks ilegiveis:', (e1 || e2).message);
+        const porId = new Map();
+        for (const e of [...(esEstruturado || []), ...(esComArquivo || [])]) porId.set(e.id, e);
+        if (!vivo) return;
+        setCursos((cs || []).map((c) => {
+          const aulasC = as.filter((a) => a.curso_id === c.id);
+          return { ...c, aulaIds: aulasC.map((a) => a.id), aulas: aulasC.length, duracao: formatarDuracaoTotal(totalDuracao(aulasC)) };
+        }));
+        setEbooks([...porId.values()].sort((a, b) => new Date(b.criado_em) - new Date(a.criado_em)));
+        setErroCatalogo((e1 && e2) ? 'Não consegui carregar os eBooks agora.' : '');
+      } catch (e) {
+        console.error('[membros] catalogo ilegivel:', e?.message || e);
+        if (vivo) setErroCatalogo('Não consegui carregar seus cursos agora.');
+      } finally { if (vivo) setCarregando(false); }
     }
-    const recarregar = () => {
-      fetchData();
-      // Preços dos planos AO VIVO do admin (planos_config).
-      fetchPlanosComConfig().then(setPlanos).catch(() => {});
-      supabase.from('planos_config').select('preco').eq('plano_key', 'pacote').maybeSingle()
-        .then(({ data }) => { if (data && data.preco != null) setPrecoPacote(Number(data.preco)); }).catch(() => {});
-    };
-    recarregar();
-    // 02/09 — A VITRINE RELÊ QUANDO A ABA VOLTA. O catálogo era buscado uma vez, no mount:
-    // quem muda o preço no /admin numa aba e volta para esta não remonta nada, e o card
-    // segue com o valor antigo, sem erro e sem sinal — só F5 resolvia. É o mesmo mecanismo
-    // que o PlanosContext já usa para os planos, aplicado aqui a cursos e eBooks.
-    const aoVoltar = () => { if (!document.hidden) recarregar(); };
+    fetchData();
+    const aoVoltar = () => { if (!document.hidden) fetchData(); };
     document.addEventListener('visibilitychange', aoVoltar);
-    return () => document.removeEventListener('visibilitychange', aoVoltar);
-  }, []);
+    return () => { vivo = false; document.removeEventListener('visibilitychange', aoVoltar); };
+  }, [tentativa]);
 
-  // EVOLUÇÃO DA LEITURA dos eBooks. Sem isto o progresso que o leitor conta só existiria
-  // DENTRO do leitor; aqui ele vira o que interessa na vitrine: "continuar de onde parei".
-  // Efeito próprio (dep em user?.id) porque o usuário chega DEPOIS da primeira renderização —
-  // pendurar no fetchData(), que roda com [], faria a consulta sair antes de haver sessão.
+  // Compras avulsas de curso. Suporte = não sei (a RLS só mostra as compras do PRÓPRIO usuário, vazio sem erro).
+  useEffect(() => {
+    if (!user?.id || suporte) { setPosse(null); return; }
+    supabase.from('compras_produtos').select('produto_id').eq('user_id', user.id).eq('produto_tipo', 'curso').eq('status', 'ativo') // padrao-ok: o suporte sai na linha de cima (posse desconhecida); aqui o usuário é o próprio aluno
+      .then(({ data, error }) => {
+        if (error) { console.warn('[membros] compras ilegiveis:', error.message); setPosse(null); return; }
+        setPosse(new Set((data || []).map((r) => String(r.produto_id))));
+      });
+  }, [user?.id, suporte]);
+
+  // Progresso das aulas (do aluno VISTO, no suporte).
+  useEffect(() => {
+    if (!user) return;
+    supabase.from('aula_progresso').select('aula_id, concluida').eq('user_id', alvoId)
+      .then(({ data, error }) => {
+        if (error) { console.warn('[membros] progresso ilegivel:', error.message); setProgressoErro(true); return; }
+        setProgressoErro(false);
+        const map = {};
+        (data || []).forEach((r) => { if (r.concluida) map[r.aula_id] = true; });
+        setProgresso((prev) => ({ ...prev, ...map }));
+      });
+  }, [user, alvoId]);
+
+  // Evolução da leitura dos eBooks ("continuar de onde parei").
   useEffect(() => {
     if (!user?.id) { setLeitura({}); return; }
-    supabase.from('leitura_progresso')
-      .select('item_id, pct, pagina, total_paginas').eq('item_tipo', 'ebook')
-      .then(({ data }) => {
+    supabase.from('leitura_progresso').select('item_id, pct, pagina, total_paginas').eq('item_tipo', 'ebook')
+      .then(({ data, error }) => {
+        if (error) { console.warn('[membros] leitura dos eBooks ilegivel:', error.message); return; }
         const mapa = {};
-        (data || []).forEach(r => { mapa[r.item_id] = r; });
+        (data || []).forEach((r) => { mapa[r.item_id] = r; });
         setLeitura(mapa);
       });
   }, [user?.id]);
 
-  // Carregar progresso do Supabase (merge com local)
-  useEffect(() => {
-    if (!user) return;
-    supabase
-      .from('aula_progresso')
-      .select('aula_id, concluida')
-      .eq('user_id', effectiveUserId || user.id)   // suporte vê o progresso do CLIENTE
-      .then(({ data, error }) => {
-        if (!error && data && data.length > 0) {
-          const map = {};
-          data.forEach(r => { if (r.concluida) map[r.aula_id] = true; });
-          setProgresso(prev => ({ ...prev, ...map }));
-        }
-      })
-      .catch(() => {});
-  }, [user, effectiveUserId]);
-
-  const cursosFiltrados = cursos.filter(c => {
-    const matchCat = categoria === 'Todos' || c.categoria === categoria;
-    const matchBusca = !busca || c.titulo.toLowerCase().includes(busca.toLowerCase()) || (c.descricao || '').toLowerCase().includes(busca.toLowerCase());
-    return matchCat && matchBusca;
+  const comPct = cursos.map((c) => {
+    const feitas = c.aulaIds.filter((id) => progresso[id]).length;
+    return { ...c, feitas, pct: c.aulas ? Math.round((feitas / c.aulas) * 100) : 0 };
   });
+  const situacao = (c) => {
+    if (cursoLiberadoPorPlano(c, plano) || posse?.has(String(c.id))) return 'meu';
+    return posse ? 'disponivel' : 'neutro';
+  };
+  const categorias = [...new Set(cursos.map((c) => c.categoria).filter(Boolean))];
+  const filtrados = comPct.filter((c) => categoria === 'Todos' || c.categoria === categoria);
+  const meus = filtrados.filter((c) => situacao(c) !== 'disponivel');
+  const disponiveis = filtrados.filter((c) => situacao(c) === 'disponivel');
+  const continuar = progressoErro ? null
+    : comPct.filter((c) => situacao(c) === 'meu' && c.pct > 0 && c.pct < 100).sort((a, b) => b.pct - a.pct)[0] || null;
+  const destaque = progressoErro ? null : continuar || comPct.find((c) => situacao(c) === 'meu' && c.pct < 100 && Number(c.preco) > 0) || null;
+  const bannerHero = destaque ? bannerDoCurso(destaque) : null;
+  const ehEquipe = ['admin', 'analista', 'consultor', 'advogado'].includes(plano);
+  const rotuloPlano = ehEquipe ? 'Equipe BidPro' : PLANOS[plano]?.nome ? `Plano ${PLANOS[plano].nome}` : null;
+  const primeiroNome = String(nome || '').trim().split(/\s+/)[0];
+  const preco = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const totalAulas = cursos.reduce((n, c) => n + c.aulas, 0);
 
-  const totalAulas = cursos.reduce((s, c) => s + c.aulas, 0);
-  const aulasConcluidas = Object.keys(progresso).filter(k => progresso[k]).length;
-  const cursosDestaques = cursos.filter(c => c.destaque);
+  const secaoTitulo = (t, sub) => (
+    <div style={{ margin: '34px 0 14px' }}>
+      <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#fff' }}>{t}</h2>
+      {sub && <div style={{ fontSize: 13, color: V.textoSuave, marginTop: 3 }}>{sub}</div>}
+    </div>
+  );
 
-  // Calcular pct por curso para "continuar assistindo"
-  const cursosComPct = cursos.map(c => {
-    const allLicoes = c.modulos.flatMap(m => m.licoes);
-    const total = allLicoes.length;
-    const feitas = allLicoes.filter(l => progresso[l.id]).length;
-    const pct = total > 0 ? Math.round(feitas / total * 100) : 0;
-    return { ...c, pct, feitas, totalLicoes: total };
-  });
-
-  const cursosEmProgresso = cursosComPct.filter(c => c.pct > 0 && c.pct < 100);
-
-  useEffect(() => { if (role) setPlano(role); }, [role]);
-
-  const ativarPlano = (p) => {
-    setItemSeguro('tsn_plano_membro', p);
-    setPlano(p);
-    setShowPlanos(false);
+  // Card de curso. Até 3 itens: horizontal e largo (2 cursos não viram buraco numa grade de 5); 4 ou mais: grade.
+  const CardCurso = ({ c, largo }) => {
+    const sit = situacao(c);
+    const abrir = () => nav(sit === 'disponivel' ? `/p/curso/${c.id}` : `/membros/curso/${c.id}`);
+    const cta = sit === 'disponivel' ? 'Conhecer o curso'
+      : sit === 'neutro' ? 'Abrir curso'
+        : progressoErro ? 'Abrir curso' : c.pct >= 100 ? 'Rever o curso' : c.pct > 0 ? `Continuar · ${c.pct}%` : 'Começar';
+    const meta = [`${c.aulas} ${c.aulas === 1 ? 'aula' : 'aulas'}`, c.duracao && `${c.duracao} de vídeo`].filter(Boolean).join(' · ');
+    return (
+      <div onClick={abrir} className="mb-card"
+        style={{ display: 'flex', flexDirection: largo ? 'row' : 'column', background: V.vidro, border: `1px solid ${V.vidroBorda}`, borderRadius: 16, overflow: 'hidden', cursor: 'pointer', transition: 'transform .18s, box-shadow .18s' }}>
+        <div className={largo ? 'mb-capa-larga' : undefined} style={{ width: largo ? 320 : '100%', flexShrink: 0 }}>
+          <CapaCurso curso={c} preencher proporcao="16/9" raio={0} legenda={c.capa_url ? null : c.categoria} />
+        </div>
+        <div style={{ padding: largo ? '18px 22px' : '14px 16px', display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 0 }}>
+          {c.nivel && <div style={{ fontSize: 11, fontWeight: 800, color: V.dourado, textTransform: 'uppercase', letterSpacing: 1 }}>{c.nivel}</div>}
+          <div style={{ fontSize: largo ? 18 : 15, fontWeight: 900, color: '#fff', lineHeight: 1.3 }}>{c.titulo}</div>
+          {c.subtitulo && <div style={{ fontSize: 13, color: V.textoSuave, lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{c.subtitulo}</div>}
+          <div style={{ fontSize: 12, color: V.textoSuave }}>{meta}</div>
+          {sit === 'meu' && !progressoErro && c.feitas > 0 && (
+            <div style={{ height: 4, background: 'rgba(255,255,255,0.12)', borderRadius: 3, overflow: 'hidden', maxWidth: 320 }}>
+              <div style={{ height: 4, width: `${c.pct}%`, background: c.pct >= 100 ? '#34d399' : V.dourado }} />
+            </div>
+          )}
+          <div style={{ marginTop: 'auto', paddingTop: 8, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            {sit === 'disponivel' && <span style={{ fontSize: 16, fontWeight: 900, color: '#fff' }}>{Number(c.preco) > 0 ? preco(c.preco) : 'Grátis'}</span>}
+            {sit === 'meu' && !progressoErro && c.pct >= 100 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 800, color: '#34d399' }}><CheckCircle2 size={14} /> Concluído</span>}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 9, fontSize: 13, fontWeight: 800,
+              background: sit === 'disponivel' ? 'rgba(255,255,255,0.12)' : '#fff', color: sit === 'disponivel' ? '#fff' : '#0b1220' }}>
+              {sit !== 'disponivel' && <Play size={13} fill="#0b1220" />} {cta}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+  const Lista = ({ itens }) => {
+    if (itens.length <= 3) return <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 900 }}>{itens.map((c) => <CardCurso key={c.id} c={c} largo />)}</div>;
+    return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>{itens.map((c) => <CardCurso key={c.id} c={c} />)}</div>;
   };
 
-  // Botão de LINK DE AFILIADO por produto (só parceiro). O link é REUTILIZÁVEL — o codigo_indicacao
-  // é fixo do parceiro, serve para infinitas pessoas. Leva à página pública /p/{tipo}/{id}?ref=…,
-  // que atribui o comprador ao parceiro. stopPropagation p/ não abrir o card ao clicar no botão.
-  const CompartilharProduto = ({ tipo, id, nome }) => {
+  // Faixa do parceiro: o link de venda reutilizável de cada produto pago, fora da área de estudo.
+  const LinkIndicacao = ({ tipo, id, nomeProduto }) => {
     const [copiado, setCopiado] = useState(false);
-    if (!ehParceiro) return null;
     const url = `${window.location.origin}/#/p/${tipo}/${id}?ref=${meuCodigo || user?.id || ''}`;
-    const compartilhar = async (e) => {
-      e.stopPropagation();
-      // COPIA o link DIRETO (pedido do dono: nada de abrir a folha de compartilhamento do
-      // sistema — fica melhor colar onde quiser). Fallback p/ navegadores sem clipboard API.
+    const copiar = async () => {
       try {
         if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
-        else { const ta = document.createElement('textarea'); ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); }
+        else window.prompt('Copie o link de venda:', url);
         setCopiado(true); setTimeout(() => setCopiado(false), 1800);
       } catch { window.prompt('Copie o link de venda:', url); }
     };
     return (
-      <button onClick={compartilhar}
-        style={{ marginTop: 8, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '7px 10px', border: '1px solid #bfdbfe', background: copiado ? '#dcfce7' : '#eff6ff', color: copiado ? '#166534' : '#0D63DB', borderRadius: 8, fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>
-        {copiado ? <><Check size={13} /> Link copiado</> : <><Share2 size={13} /> Compartilhar / Vender</>}
-      </button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderTop: `1px solid ${V.vidroBorda}` }}>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: V.texto, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <span style={{ color: V.textoSuave }}>{tipo === 'curso' ? 'Curso' : 'eBook'} · </span>{nomeProduto}
+        </span>
+        <button onClick={copiar} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: `1px solid ${V.vidroBorda}`, background: copiado ? '#065f46' : 'rgba(255,255,255,0.08)', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+          {copiado ? <><Check size={13} /> Copiado</> : <><Share2 size={13} /> Copiar link</>}
+        </button>
+      </div>
     );
   };
+  const vendaveis = [...cursos.filter((c) => Number(c.preco) > 0).map((c) => ({ tipo: 'curso', id: c.id, nome: c.titulo })),
+    ...ebooks.filter((e) => Number(e.preco) > 0).map((e) => ({ tipo: 'ebook', id: e.id, nome: e.titulo }))];
 
   return (
-    <div style={{ maxWidth:1280, margin:'0 auto', padding:'24px 20px' }}>
+    <div style={{ background: V.fundo, minHeight: 'calc(100vh - 64px)', color: V.texto, paddingBottom: 56 }}>
+      <style>{`
+        .mb-card:hover{ transform:translateY(-2px); box-shadow:0 14px 34px rgba(0,0,0,.45); }
+        @media (max-width:700px){ .mb-card{ flex-direction:column !important; } .mb-capa-larga{ width:100% !important; }
+          .mb-hero-txt{ padding:26px 18px !important; } .mb-hero-titulo{ font-size:25px !important; } .mb-pad{ padding:0 14px !important; } }
+      `}</style>
 
-      {/* Hero */}
-      <div style={{ background:'linear-gradient(135deg, #111111 0%, #1e1b4b 50%, #111111 100%)', borderRadius:20, padding:'40px 48px', marginBottom:28, position:'relative', overflow:'hidden' }}>
-        <div style={{ position:'absolute', top:-60, right:-60, width:240, height:240, borderRadius:'50%', background:'rgba(99,102,241,0.15)' }}/>
-        <div style={{ position:'absolute', bottom:-40, right:120, width:160, height:160, borderRadius:'50%', background:'rgba(37,99,235,0.12)' }}/>
-        <div style={{ position:'relative', zIndex:1 }}>
-          <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:16 }}>
-            <div style={{ background:'#6366f1', borderRadius:10, padding:'8px 14px', fontSize:12, fontWeight:800, color:'white', textTransform:'uppercase', letterSpacing:1 }}>
-              Área de Membros
-            </div>
-            <div style={{ background:'rgba(255,255,255,0.1)', borderRadius:10, padding:'8px 14px', fontSize:12, fontWeight:700, color:'#94a3b8' }}>
-              Plano atual: <span style={{ color:'white' }}>{PLANOS[plano]?.nome}</span>
-            </div>
+      {/* HERO: o curso em andamento (ou o próximo a começar) com o banner dele; sem nenhum, só a saudação */}
+      <section style={{ position: 'relative', minHeight: bannerHero ? 340 : 200, display: 'flex', alignItems: 'flex-end', overflow: 'hidden', background: `linear-gradient(135deg, ${V.fundo} 0%, ${V.fundo2} 100%)` }}>
+        {bannerHero && <img src={bannerHero} alt="" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'right center' }} />}
+        {bannerHero && <div aria-hidden style={{ position: 'absolute', inset: 0, background: `linear-gradient(90deg, ${V.fundo} 0%, ${V.fundo} 50%, ${V.fundo}b3 63%, ${V.fundo}00 85%), linear-gradient(0deg, ${V.fundo} 0%, transparent 45%)` }} />}
+        <div className="mb-hero-txt" style={{ position: 'relative', maxWidth: 1200, width: '100%', margin: '0 auto', padding: '34px 28px 30px', boxSizing: 'border-box' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+            <span style={{ fontSize: 12, fontWeight: 800, color: V.dourado, textTransform: 'uppercase', letterSpacing: 1.6 }}>Área de Membros</span>
+            {rotuloPlano && <span style={{ fontSize: 11.5, fontWeight: 700, color: V.texto, background: V.vidro, border: `1px solid ${V.vidroBorda}`, borderRadius: 20, padding: '3px 10px' }}>{rotuloPlano}</span>}
           </div>
-          <h1 style={{ margin:'0 0 12px', fontSize:32, fontWeight:900, color:'white', lineHeight:1.2 }}>
-            Sua trilha de conhecimento<br/>em leilões imobiliários
+          <h1 className="mb-hero-titulo" style={{ margin: '0 0 6px', fontSize: 30, fontWeight: 900, color: '#fff', lineHeight: 1.2 }}>
+            {primeiroNome ? `Olá, ${primeiroNome}. Seus treinamentos` : 'Seus treinamentos'}
           </h1>
-          <p style={{ margin:'0 0 24px', fontSize:15, color:'#94a3b8', maxWidth:500, lineHeight:1.7 }}>
-            {carregando
-              ? 'Do zero ao portfólio profissional, com metodologia exclusiva BidPro Brasil.'
-              : `Do zero ao portfólio profissional. ${cursos.length} cursos, ${totalAulas} aulas com metodologia exclusiva BidPro Brasil.`}
-          </p>
-          <div style={{ display:'flex', gap:10, flexWrap:'wrap' }}>
-            <div style={{ display:'flex', gap:20, flexWrap:'wrap' }}>
-              {[
-                [totalAulas, 'Aulas'],
-                [cursos.length, 'Cursos'],
-                [ebooks.length, 'eBooks'],
-                [aulasConcluidas, 'Concluídas'],
-                ['∞', 'Acesso'],
-              ].map(([v,l])=>(
-                <div key={l} style={{ textAlign:'center' }}>
-                  {/* "—" enquanto carrega (v numérico ainda em 0); '∞' e afins são string e passam direto. */}
-                  <div style={{ fontSize:26, fontWeight:900, color:'white' }}>{carregando && typeof v === 'number' ? '—' : v}</div>
-                  <div style={{ fontSize:11, color:'#64748b', fontWeight:600, textTransform:'uppercase' }}>{l}</div>
-                </div>
-              ))}
-            </div>
-            {/* Gerenciar/cancelar plano saiu daqui: vai no Perfil ("Cancelar plano"). Aqui fica
-                só o CTA de upgrade para quem é Explorador (venda), sem gestão de plano. */}
-            <div style={{ marginLeft:'auto', display:'flex', gap:10, alignItems:'center' }}>
-              {plano === 'explorador' && (
-                <button onClick={()=>setShowPlanos(true)}
-                  style={{ padding:'11px 22px', background:'#6366f1', color:'white', border:'none', borderRadius:10, fontWeight:700, fontSize:14, cursor:'pointer', display:'flex', alignItems:'center', gap:8 }}>
-                  <Crown size={15}/> Fazer upgrade
-                </button>
-              )}
-            </div>
+          <div style={{ fontSize: 13.5, color: V.textoSuave, marginBottom: destaque ? 18 : 0 }}>
+            {carregando || erroCatalogo ? 'BidPro Brasil' : [`${cursos.length} ${cursos.length === 1 ? 'curso' : 'cursos'}`, `${totalAulas} aulas`, ebooks.length ? `${ebooks.length} eBooks` : null].filter(Boolean).join(' · ')}
           </div>
-        </div>
-      </div>
-
-      {/* ── Continuar assistindo ─────────────────────────────────────────────── */}
-      {cursosEmProgresso.length > 0 && (
-        <div style={{ marginBottom:28 }}>
-          <div style={{ fontSize:12, fontWeight:800, color:'#0D63DB', textTransform:'uppercase', letterSpacing:1, marginBottom:14, display:'flex', alignItems:'center', gap:6 }}>
-            <Play size={13} fill="#0D63DB"/> Continuar assistindo
-          </div>
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(340px,1fr))', gap:14 }}>
-            {cursosEmProgresso.map(c => (
-              <div key={c.id} onClick={()=>nav(`/membros/curso/${c.id}`)}
-                style={{ background:'white', borderRadius:16, border:'1px solid #dbeafe', padding:'16px 18px', cursor:'pointer', display:'flex', gap:14, alignItems:'center', boxShadow:'0 2px 8px rgba(37,99,235,0.08)', transition:'all 0.2s' }}
-                onMouseEnter={e=>{ e.currentTarget.style.boxShadow='0 8px 24px rgba(37,99,235,0.15)'; e.currentTarget.style.transform='translateY(-2px)'; }}
-                onMouseLeave={e=>{ e.currentTarget.style.boxShadow='0 2px 8px rgba(37,99,235,0.08)'; e.currentTarget.style.transform='none'; }}>
-                {/* Mini capa */}
-                <CapaCurso curso={c} tamanho={56} raio={12}/>
-                <div style={{ flex:1, minWidth:0 }}>
-                  <div style={{ fontWeight:800, fontSize:14, color:'#111111', marginBottom:4, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{c.titulo}</div>
-                  {/* Barra de progresso */}
-                  <div style={{ height:6, background:'#f1f5f9', borderRadius:6, overflow:'hidden', marginBottom:4 }}>
-                    <div style={{ height:6, background:c.cor, width:`${c.pct}%`, borderRadius:6, transition:'width 0.4s' }}/>
+          {destaque && (
+            <div style={{ maxWidth: 520 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: V.dourado, textTransform: 'uppercase', letterSpacing: 1.2, marginBottom: 4 }}>{continuar ? 'Continue de onde parou' : 'Comece por aqui'}</div>
+              <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginBottom: 8 }}>{destaque.titulo}</div>
+              {continuar && (
+                <div style={{ maxWidth: 340, marginBottom: 14 }}>
+                  <div style={{ height: 5, background: 'rgba(255,255,255,0.15)', borderRadius: 4, overflow: 'hidden' }}>
+                    <div style={{ height: 5, width: `${continuar.pct}%`, background: V.dourado }} />
                   </div>
-                  <div style={{ fontSize:11, color:'#64748b' }}>{c.pct}% concluído · {c.feitas} de {c.totalLicoes} aulas</div>
-                </div>
-                <ChevronRight size={16} color={c.cor}/>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Destaques */}
-      {cursosDestaques.length > 0 && (
-        <div style={{ marginBottom:24 }}>
-          <div style={{ fontSize:12, fontWeight:800, color:'#f59e0b', textTransform:'uppercase', letterSpacing:1, marginBottom:12, display:'flex', alignItems:'center', gap:6 }}>
-            <Star size={13} fill="#f59e0b"/> Cursos em destaque
-          </div>
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(400px,1fr))', gap:14 }}>
-            {cursosDestaques.map(c => (
-              <div key={c.id} onClick={()=>nav(`/membros/curso/${c.id}`)}
-                style={{ background:`linear-gradient(135deg, ${c.cor}15 0%, white 60%)`, borderRadius:16, border:`2px solid ${c.cor}40`, padding:'20px 22px', cursor:'pointer', display:'flex', gap:16, alignItems:'center' }}
-                onMouseEnter={e=>e.currentTarget.style.borderColor=c.cor} onMouseLeave={e=>e.currentTarget.style.borderColor=c.cor+'40'}>
-                <CapaCurso curso={c} tamanho={64} raio={14}/>
-                <div style={{ flex:1 }}>
-                  <div style={{ display:'flex', gap:6, marginBottom:6 }}>
-                    <span style={{ fontSize:10, fontWeight:700, padding:'2px 8px', borderRadius:20, background:c.bg, color:c.cor }}>{c.nivel}</span>
-                    <span style={{ fontSize:10, fontWeight:700, padding:'2px 8px', borderRadius:20, background:'#fef3c7', color:'#92400e' }}>★ Destaque</span>
-                  </div>
-                  <div style={{ fontWeight:900, fontSize:16, color:'#111111', marginBottom:4 }}>{c.titulo}</div>
-                  <div style={{ fontSize:12, color:'#64748b', lineHeight:1.5, marginBottom:8 }}>{c.subtitulo}</div>
-                  <div style={{ display:'flex', gap:12, fontSize:11, color:'#94a3b8' }}>
-                    <span><BookOpen size={11}/> {c.aulas} aulas</span>
-                    <span style={{ marginLeft:'auto', fontWeight:800, color:c.preco===0?'#10b981':c.cor }}>
-                      {c.preco===0?'Gratuito':`R$ ${Number(c.preco).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight size={18} color={c.cor}/>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Busca e filtros */}
-      <div style={{ display:'flex', gap:12, marginBottom:16, flexWrap:'wrap', alignItems:'center' }}>
-        <div style={{ position:'relative', flex:1, minWidth:200 }}>
-          <Search size={14} color="#94a3b8" style={{ position:'absolute', left:11, top:'50%', transform:'translateY(-50%)' }}/>
-          <input value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Buscar curso..."
-            style={{ width:'100%', padding:'9px 11px 9px 32px', border:'1px solid #e2e8f0', borderRadius:10, fontSize:13, boxSizing:'border-box' }}/>
-        </div>
-        <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
-          {CATEGORIAS.map(cat => (
-            <button key={cat} onClick={()=>setCategoria(cat)}
-              style={{ padding:'7px 14px', border:'1px solid #e2e8f0', borderRadius:20, fontSize:12, fontWeight:700, cursor:'pointer', background:categoria===cat?'#111111':'white', color:categoria===cat?'white':'#64748b', transition:'all 0.15s' }}>
-              {cat}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Grade de cursos */}
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(200px,1fr))', gap:16 }}>
-        {cursosFiltrados.map(c => {
-          const cp = cursosComPct.find(x => x.id === c.id) || c;
-          const pct = cp.pct ?? 0;
-          const concluidas = cp.feitas ?? 0;
-          return (
-            <div key={c.id} onClick={()=>nav(`/membros/curso/${c.id}`)}
-              style={{ background:'white', borderRadius:16, border:'1px solid #e2e8f0', overflow:'hidden', cursor:'pointer', transition:'all 0.2s', boxShadow:'0 1px 3px rgba(0,0,0,0.05)' }}
-              onMouseEnter={e=>{ e.currentTarget.style.boxShadow='0 8px 24px rgba(0,0,0,0.12)'; e.currentTarget.style.transform='translateY(-3px)'; }}
-              onMouseLeave={e=>{ e.currentTarget.style.boxShadow='0 1px 3px rgba(0,0,0,0.05)'; e.currentTarget.style.transform='none'; }}>
-
-              {/* Capa */}
-              {/* PAISAGEM 16/9 (11/08): a capa do curso é a mesma arte do vídeo. Num container
-                  2/3 (retrato) a arte 16/9 do dono aparecia cortada nas laterais, com faixa
-                  preta — foi o que ele viu no celular. Curso é vídeo; vídeo é paisagem.
-                  eBook segue retrato, porque capa de livro é retrato. */}
-              <CapaCurso curso={c} preencher proporcao="16/9" raio={0} legenda={c.capa_url ? null : c.categoria}/>
-
-              {/* Barra de progresso */}
-              {concluidas > 0 && (
-                <div style={{ height:3, background:'#f1f5f9' }}>
-                  <div style={{ height:3, background:c.cor, width:`${pct}%` }}/>
+                  <div style={{ fontSize: 12, color: V.textoSuave, marginTop: 5 }}>{continuar.feitas} de {continuar.aulas} aulas · {continuar.pct}%</div>
                 </div>
               )}
-
-              <div style={{ padding:'12px 14px' }}>
-                <div style={{ fontWeight:800, fontSize:13, color:'#111111', lineHeight:1.4, display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical', overflow:'hidden', minHeight:37 }}>{c.titulo}</div>
-                <div style={{ fontSize:11, color:'#64748b', marginTop:3 }}>{c.aulas} aula{c.aulas === 1 ? '' : 's'} · BidPro Brasil</div>
-                {concluidas > 0 && pct < 100 ? (
-                  <div style={{ fontSize:10.5, color:'#0D63DB', fontWeight:700, marginTop:5 }}>{pct}% concluído · continue</div>
-                ) : pct === 100 ? (
-                  <div style={{ fontSize:10.5, color:'#10b981', fontWeight:700, marginTop:5 }}>✅ Concluído</div>
-                ) : (
-                  <div style={{ fontSize:12.5, fontWeight:900, marginTop:5, color: Number(c.preco) > 0 ? '#111' : '#059669' }}>
-                    {Number(c.preco) > 0 ? `R$ ${Number(c.preco).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Grátis'}
-                  </div>
-                )}
-                <CompartilharProduto tipo="curso" id={c.id} nome={c.titulo} />
-              </div>
+              <button onClick={() => nav(`/membros/curso/${destaque.id}`)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '12px 22px', background: '#fff', color: '#0b1220', border: 'none', borderRadius: 10, fontWeight: 900, fontSize: 14.5, cursor: 'pointer' }}>
+                <Play size={17} fill="#0b1220" /> {continuar ? 'Continuar' : 'Começar'}
+              </button>
             </div>
-          );
-        })}
-      </div>
+          )}
+        </div>
+      </section>
 
-      {/* Seção de eBooks — vitrine estilo Amazon (capa + título + autor + preço/CTA) */}
-      {ebooks.length > 0 && (
-        <div style={{ marginTop:24 }}>
-          <div style={{ fontSize:12, fontWeight:800, color:'#6366f1', textTransform:'uppercase', letterSpacing:1, marginBottom:14, display:'flex', alignItems:'center', gap:6 }}>
-            📖 eBooks & Materiais
+      <div className="mb-pad" style={{ maxWidth: 1200, margin: '0 auto', padding: '0 28px', boxSizing: 'border-box' }}>
+        {erroCatalogo && (
+          <div style={{ marginTop: 22, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 12, padding: '12px 14px', fontSize: 13.5, color: '#fecaca', fontWeight: 600 }}>
+            {erroCatalogo}
+            <button onClick={() => { setCarregando(true); setTentativa((t) => t + 1); }} style={{ background: '#fff', color: '#991b1b', border: 'none', borderRadius: 8, padding: '6px 12px', fontWeight: 800, fontSize: 12.5, cursor: 'pointer' }}>Tentar de novo</button>
           </div>
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(190px,1fr))', gap:18 }}>
-            {ebooks.map(eb => {
-              const ac = acessoMaterial(eb, plano);
-              return (
-              <div key={eb.id} onClick={()=>nav(`/membros/ebook/${eb.id}`)}
-                style={{ background:'white', borderRadius:14, border:'1px solid #e2e8f0', overflow:'hidden', cursor:'pointer', transition:'all 0.2s', boxShadow:'0 1px 3px rgba(0,0,0,0.05)', display:'flex', flexDirection:'column' }}
-                onMouseEnter={e=>{ e.currentTarget.style.boxShadow='0 10px 28px rgba(0,0,0,0.14)'; e.currentTarget.style.transform='translateY(-3px)'; }}
-                onMouseLeave={e=>{ e.currentTarget.style.boxShadow='0 1px 3px rgba(0,0,0,0.05)'; e.currentTarget.style.transform='none'; }}>
-                {/* Capa com moldura clara (destaca a arte, como na vitrine) */}
-                <div style={{ padding:'16px 16px 10px', background:'linear-gradient(180deg,#f8fafc,#fff)', display:'flex', justifyContent:'center' }}>
-                  <div style={{ width:'72%', aspectRatio:'2/3', borderRadius:6, overflow:'hidden', boxShadow:'0 6px 16px rgba(15,23,42,0.18)' }}>
-                    <EbookCapa capa={eb.capa_url} titulo={eb.titulo}/>
-                  </div>
-                </div>
-                <div style={{ padding:'0 14px 14px', display:'flex', flexDirection:'column', gap:5, flex:1 }}>
-                  <div style={{ fontWeight:800, fontSize:13, color:'#0f172a', lineHeight:1.35, display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical', overflow:'hidden', minHeight:35 }}>{eb.titulo}</div>
-                  <div style={{ fontSize:11.5, color:'#64748b' }}>por <span style={{ color:'#0D63DB' }}>BidPro Brasil</span></div>
-                  {(() => {
-                    // Barrinha de leitura: só aparece para quem já começou. Quem nunca abriu
-                    // vê o card limpo de sempre.
-                    const lp = leitura[eb.id];
-                    const pctLido = Math.min(100, Math.max(0, Number(lp?.pct) || 0));
-                    if (!lp || pctLido <= 0) return null;
-                    return (
-                      <div style={{ marginTop:4 }}>
-                        <div style={{ height:3, borderRadius:2, background:'#eef2f7', overflow:'hidden' }}>
-                          <div style={{ height:'100%', width:`${pctLido}%`, background: pctLido >= 100 ? '#16a34a' : '#0D63DB' }}/>
-                        </div>
-                        <div style={{ fontSize:10.5, color:'#94a3b8', marginTop:3, fontWeight:700 }}>
-                          {pctLido >= 100 ? '✓ Leitura concluída' : `${pctLido}% lido · pág. ${lp.pagina}${lp.total_paginas ? ` de ${lp.total_paginas}` : ''}`}
-                        </div>
+        )}
+        {progressoErro && (
+          <div style={{ marginTop: 14, fontSize: 12.5, color: V.textoSuave }}>Seu progresso está indisponível agora. Os cursos continuam liberados.</div>
+        )}
+        {carregando && <div style={{ marginTop: 30, color: V.textoSuave, fontSize: 14 }}>Carregando seus treinamentos…</div>}
+
+        {!carregando && categorias.length >= 2 && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 24 }}>
+            {['Todos', ...categorias].map((cat) => (
+              <button key={cat} onClick={() => setCategoria(cat)}
+                style={{ padding: '7px 14px', borderRadius: 20, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', border: `1px solid ${V.vidroBorda}`, background: categoria === cat ? '#fff' : 'transparent', color: categoria === cat ? '#0b1220' : V.texto }}>
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!carregando && meus.length > 0 && (<>{secaoTitulo('Meus cursos')}<Lista itens={meus} /></>)}
+        {!carregando && disponiveis.length > 0 && (<>{secaoTitulo('Disponíveis para você', 'Treinamentos que você ainda não tem')}<Lista itens={disponiveis} /></>)}
+        {!carregando && !erroCatalogo && !cursos.length && (
+          <div style={{ marginTop: 30, color: V.textoSuave, fontSize: 14 }}>Nenhum curso publicado ainda.</div>
+        )}
+        {!carregando && plano === 'explorador' && (
+          <button onClick={() => nav('/planos')}
+            style={{ marginTop: 22, display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 18px', background: 'rgba(255,255,255,0.08)', color: '#fff', border: `1px solid ${V.vidroBorda}`, borderRadius: 10, fontWeight: 800, fontSize: 13.5, cursor: 'pointer' }}>
+            <Crown size={15} color={V.dourado} /> Ver os planos do BidPro <ChevronRight size={15} />
+          </button>
+        )}
+
+        {/* eBooks — capa retrato (livro é retrato) */}
+        {ebooks.length > 0 && (
+          <>
+            {secaoTitulo('eBooks e materiais')}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 18 }}>
+              {ebooks.map((eb) => {
+                const ac = acessoMaterial(eb, plano);
+                const lp = leitura[eb.id];
+                const pctLido = Math.min(100, Math.max(0, Number(lp?.pct) || 0));
+                return (
+                  <div key={eb.id} onClick={() => nav(`/membros/ebook/${eb.id}`)} className="mb-card"
+                    style={{ background: V.vidro, border: `1px solid ${V.vidroBorda}`, borderRadius: 14, overflow: 'hidden', cursor: 'pointer', display: 'flex', flexDirection: 'column', transition: 'transform .18s, box-shadow .18s' }}>
+                    <div style={{ padding: '16px 16px 10px', display: 'flex', justifyContent: 'center' }}>
+                      <div style={{ width: '72%', aspectRatio: '2/3', borderRadius: 6, overflow: 'hidden', boxShadow: '0 8px 20px rgba(0,0,0,0.45)' }}>
+                        <EbookCapa capa={eb.capa_url} titulo={eb.titulo} />
                       </div>
-                    );
-                  })()}
-                  <div style={{ marginTop:'auto', display:'flex', alignItems:'center', justifyContent:'space-between', gap:8, paddingTop:6 }}>
-                    <span style={{ fontSize:13, fontWeight:900, color:ac.cor }}>{ac.txt}</span>
-                    <span style={{ fontSize:11, fontWeight:800, color:'#b45309', background:'#fef3c7', padding:'3px 9px', borderRadius:6, whiteSpace:'nowrap' }}>
-                      {Number(leitura[eb.id]?.pct) > 0 && Number(leitura[eb.id]?.pct) < 100 ? 'Continuar →' : 'Ler eBook →'}
-                    </span>
+                    </div>
+                    <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: 5, flex: 1 }}>
+                      <div style={{ fontWeight: 800, fontSize: 13.5, color: '#fff', lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', minHeight: 36 }}>{eb.titulo}</div>
+                      <div style={{ fontSize: 11.5, color: V.textoSuave }}>BidPro Brasil</div>
+                      {lp && pctLido > 0 && (
+                        <div style={{ marginTop: 4 }}>
+                          <div style={{ height: 3, borderRadius: 2, background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
+                            <div style={{ height: '100%', width: `${pctLido}%`, background: pctLido >= 100 ? '#34d399' : V.dourado }} />
+                          </div>
+                          <div style={{ fontSize: 10.5, color: V.textoSuave, marginTop: 3, fontWeight: 700 }}>
+                            {pctLido >= 100 ? 'Leitura concluída' : `${pctLido}% lido · pág. ${lp.pagina}${lp.total_paginas ? ` de ${lp.total_paginas}` : ''}`}
+                          </div>
+                        </div>
+                      )}
+                      <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 8 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 900, color: ac.txt.startsWith('R$') ? '#fff' : '#34d399' }}>{ac.txt}</span>
+                        <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0b1220', background: V.dourado, padding: '3px 9px', borderRadius: 6, whiteSpace: 'nowrap' }}>
+                          {pctLido > 0 && pctLido < 100 ? 'Continuar' : 'Ler'}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <CompartilharProduto tipo="ebook" id={eb.id} nome={eb.titulo} />
-                </div>
-              </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Modal de planos */}
-      {showPlanos && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.6)', zIndex:1000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}
-          onClick={()=>setShowPlanos(false)}>
-          <div style={{ background:'white', borderRadius:20, padding:'32px', maxWidth:860, width:'100%', boxShadow:'0 24px 60px rgba(0,0,0,0.3)', maxHeight:'90vh', overflowY:'auto' }}
-            onClick={e=>e.stopPropagation()}>
-            <h2 style={{ margin:'0 0 4px', fontSize:22, fontWeight:900 }}>Planos de Acesso</h2>
-            <p style={{ margin:'0 0 24px', color:'#64748b', fontSize:14 }}>Escolha o plano ideal para sua jornada em leilões imobiliários</p>
-
-            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:14, marginBottom:20 }}>
-              {Object.entries(planos).map(([k,p])=>(
-                <div key={k} onClick={()=>ativarPlano(k)}
-                  style={{ borderRadius:16, border:`2px solid ${plano===k?p.cor:p.destaque?p.cor+'60':'#e2e8f0'}`, padding:'20px 18px', cursor:'pointer', background:plano===k?p.cor+'10':p.destaque?p.cor+'06':'white', transition:'all 0.15s', position:'relative' }}
-                  onMouseEnter={e=>e.currentTarget.style.borderColor=p.cor} onMouseLeave={e=>e.currentTarget.style.borderColor=plano===k?p.cor:p.destaque?p.cor+'60':'#e2e8f0'}>
-                  {p.destaque && <div style={{ position:'absolute', top:-10, left:'50%', transform:'translateX(-50%)', background:p.cor, color:'white', fontSize:10, fontWeight:800, padding:'3px 12px', borderRadius:20, whiteSpace:'nowrap' }}>⭐ MAIS POPULAR</div>}
-                  <div style={{ fontWeight:900, fontSize:16, color:p.cor, marginBottom:6 }}>{p.nome}</div>
-                  <div style={{ fontSize:28, fontWeight:900, color:'#111111', lineHeight:1 }}>
-                    {p.precoLabel}
-                  </div>
-                  {p.periodicidade && <div style={{ fontSize:12, color:'#94a3b8', marginBottom:12 }}>{p.periodicidade}</div>}
-                  {!p.periodicidade && <div style={{ marginBottom:12 }}/>}
-                  <div style={{ fontSize:11, color:'#64748b', lineHeight:1.6, marginBottom:14 }}>{p.descricao}</div>
-                  <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
-                    {p.recursos.map((r,i)=>(
-                      <div key={i} style={{ fontSize:11, color: r.startsWith('✅')?'#374151':'#94a3b8' }}>{r}</div>
-                    ))}
-                  </div>
-                  {plano===k
-                    ? <div style={{ marginTop:14, fontSize:11, fontWeight:700, color:p.cor, display:'flex', alignItems:'center', gap:4 }}><CheckCircle2 size={12}/> Plano ativo</div>
-                    : <button style={{ marginTop:14, width:'100%', padding:'9px', background:p.cor, color:'white', border:'none', borderRadius:8, fontWeight:700, fontSize:12, cursor:'pointer' }}>
-                        {k==='explorador'?'Usar gratuitamente':`Assinar ${p.nome}`}
-                      </button>
-                  }
-                </div>
-              ))}
+                );
+              })}
             </div>
+          </>
+        )}
 
-            {/* Pacote de cursos */}
-            <div style={{ borderRadius:14, border:'2px dashed #f59e0b', padding:'18px 20px', background:'#fffbeb', display:'flex', alignItems:'center', gap:16, flexWrap:'wrap' }}>
-              <div style={{ flex:1, minWidth:200 }}>
-                <div style={{ fontSize:12, fontWeight:800, color:'#92400e', textTransform:'uppercase', letterSpacing:1, marginBottom:4 }}>📦 {PACOTE.titulo}</div>
-                <div style={{ fontSize:13, color:'#78350f' }}>Todos os 4 cursos pagos em um único pacote, economize <strong>R$ {Math.max(0, PACOTE.precoOriginal - precoPacote)}</strong></div>
-              </div>
-              <div style={{ textAlign:'right' }}>
-                <div style={{ fontSize:12, color:'#94a3b8', textDecoration:'line-through' }}>R$ {PACOTE.precoOriginal}</div>
-                <div style={{ fontSize:24, fontWeight:900, color:'#92400e' }}>R$ {precoPacote}</div>
-                <button style={{ marginTop:6, padding:'8px 18px', background:'#f59e0b', color:'white', border:'none', borderRadius:8, fontWeight:700, fontSize:12, cursor:'pointer' }}>
-                  Adquirir pacote
-                </button>
-              </div>
-            </div>
-
-            <p style={{ margin:'14px 0 0', fontSize:11, color:'#94a3b8', textAlign:'center' }}>
-              Em produção, pagamentos serão processados via Asaas. Por ora, selecione para simular o acesso.
-            </p>
+        {/* PARCEIRO: links de venda fora dos cards de estudo */}
+        {ehParceiro && vendaveis.length > 0 && (
+          <div style={{ marginTop: 40, background: V.vidro, border: `1px solid ${V.vidroBorda}`, borderRadius: 16, padding: '16px 20px 6px' }}>
+            <div style={{ fontSize: 15, fontWeight: 900, color: '#fff' }}>Seus links de indicação</div>
+            <div style={{ fontSize: 12.5, color: V.textoSuave, margin: '3px 0 8px' }}>O mesmo link serve para quantas pessoas quiser; a venda fica atribuída a você.</div>
+            {vendaveis.map((v) => <LinkIndicacao key={`${v.tipo}-${v.id}`} tipo={v.tipo} id={v.id} nomeProduto={v.nome} />)}
           </div>
-        </div>
-      )}
-
-      {/* Modal de cancelamento */}
-      {showCancelar && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.55)', zIndex:9999, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}
-          onClick={e => e.target === e.currentTarget && setShowCancelar(false)}>
-          <div style={{ background:'white', borderRadius:16, padding:28, width:'100%', maxWidth:440, boxShadow:'0 20px 60px rgba(0,0,0,0.25)' }}>
-            {cancelMsg ? (
-              <div style={{ textAlign:'center', padding:'20px 0' }}>
-                <div style={{ fontSize:36 }}>{cancelMsg.includes('Erro') ? '❌' : '✅'}</div>
-                <p style={{ fontWeight:700, color:'#111111', marginTop:12 }}>{cancelMsg}</p>
-                <button onClick={() => setShowCancelar(false)} style={{ marginTop:16, padding:'10px 24px', background:'#111111', color:'white', border:'none', borderRadius:8, fontWeight:700, cursor:'pointer' }}>Fechar</button>
-              </div>
-            ) : (
-              <>
-                <div style={{ display:'flex', alignItems:'center', gap:12, marginBottom:16 }}>
-                  <AlertTriangle size={24} color="#ef4444" />
-                  <h3 style={{ margin:0, fontSize:18, fontWeight:800, color:'#111111' }}>Cancelar plano</h3>
-                </div>
-                <p style={{ fontSize:14, color:'#475569', marginBottom:8, lineHeight:1.6 }}>
-                  Ao cancelar, você perde o acesso aos recursos do plano <strong>{PLANOS[plano]?.nome}</strong> ao final do período atual.
-                </p>
-                <p style={{ fontSize:13, color:'#64748b', marginBottom:20, lineHeight:1.6 }}>
-                  Tem certeza? Se preferir, pode fazer o downgrade para um plano menor.
-                </p>
-                <div style={{ display:'flex', gap:10 }}>
-                  <button onClick={() => setShowCancelar(false)}
-                    style={{ flex:1, padding:'11px', border:'1px solid #e2e8f0', borderRadius:8, background:'white', color:'#475569', fontWeight:600, fontSize:13, cursor:'pointer' }}>
-                    Manter plano
-                  </button>
-                  <button disabled={cancelando} onClick={async () => {
-                    if (!user?.email) return;
-                    setCancelando(true);
-                    try {
-                      // Cancela a renovação automática nos dois gateways (MP é o
-                      // principal; Asaas é o fallback) — idempotente por e-mail.
-                      const [rMp, rAs] = await Promise.allSettled([
-                        apiCall('/api/mp', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'cancelar_assinatura', email: user.email }) }),
-                        apiCall('/api/asaas', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'cancelar_assinatura', email: user.email }) }),
-                      ]);
-                      const okMp = rMp.status === 'fulfilled' && rMp.value.ok;
-                      const okAs = rAs.status === 'fulfilled' && rAs.value.ok;
-                      if (!okMp && !okAs) throw new Error('Não foi possível cancelar a renovação. Fale com o suporte.');
-                      setCancelMsg('Renovação automática cancelada. Você mantém o acesso até o fim do período já pago, sem novas cobranças.');
-                    } catch(e) {
-                      setCancelMsg('Erro: ' + e.message);
-                    }
-                    setCancelando(false);
-                  }}
-                    style={{ flex:1, padding:'11px', border:'none', borderRadius:8, background:'#ef4444', color:'white', fontWeight:700, fontSize:13, cursor:'pointer', opacity: cancelando ? 0.6 : 1 }}>
-                    {cancelando ? 'Cancelando…' : 'Sim, cancelar'}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
