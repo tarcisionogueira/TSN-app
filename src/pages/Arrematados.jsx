@@ -15,6 +15,7 @@ import { useIsMobile } from '../utils/useIsMobile';
 import FotoImovel from '../components/FotoImovel';
 import AndamentoProcessoCaso from '../components/AndamentoProcessoCaso';
 import PagamentoArremate from '../components/PagamentoArremate';
+import { VeiculoClienteDetalhe, EtapasImovel } from '../components/SituacaoOperacao';
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
 import { ANEXO_COM_ARQUIVO } from '../utils/docUrl';
 
@@ -36,10 +37,13 @@ const VEIC_CONCLUIDO = ['documentado', 'concluido'];
 const VEIC_RETIRADO = ['retirado', 'vistoria', 'transferencia', 'documentado', 'concluido'];
 const SIT_COR = { andamento: ['#eff6ff', '#0D63DB'], concluida: ['#dcfce7', '#15803d'] };
 const mesAno = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' }) : '');
-function situacaoImovel(a, casos) {
+function casoDoImovel(a, casos) {
   const v = Number(a.valor_arrematacao) || 0;
-  const caso = (casos || []).find((c) => (a.imovel_id && String(c.imovel_id) === String(a.imovel_id))
-    || (v > 0 && Number(c.imovel_valor) === v && (c.arrematado_em || c.posse_em || c.registro_em)));
+  return (casos || []).find((c) => (a.imovel_id && String(c.imovel_id) === String(a.imovel_id))
+    || (v > 0 && Number(c.imovel_valor) === v && (c.arrematado_em || c.posse_em || c.registro_em))) || null;
+}
+function situacaoImovel(a, casos) {
+  const caso = casoDoImovel(a, casos);
   const vendido = a.destino === 'venda' && Number(a.revenda_valor) > 0 ? ` · vendido em ${mesAno(a.revenda_data || a.destino_data)}` : '';
   if (caso) {
     if (caso.posse_em && caso.registro_em) return { k: 'concluida', l: `Concluída · posse e registro${vendido}` };
@@ -132,7 +136,7 @@ const ehUuid = (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f
 
 // `podeRemover` espelha a policy `imovel_anexos_delete` (admin/analista). Não é cosmético:
 // mostrar lixeira para quem o banco não autoriza produz a mentira do "removido" que volta.
-function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permitirAnexo = !soLeitura, ehEquipe = false }) {
+function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permitirAnexo = !soLeitura, ehEquipe = false, caso = null }) {
   const [aba, setAba] = React.useState(arr._abaInicial || 'lancamentos');
   // Contratos VINCULADOS a esta arrematação (aparecem junto dos documentos, mesmo assinados).
   const [contratosVinc, setContratosVinc] = React.useState([]); // só LEITURA (vincular é no módulo de Contratos)
@@ -412,6 +416,9 @@ function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permit
         <StatOp label="Arrematação" valor={arrematacao} cor="#0D63DB" />
         <StatOp label="ROE × mercado" valor={lucro} cor={lucro == null ? null : (lucro >= 0 ? '#15803d' : '#dc2626')} sub={lucroPct == null ? null : `${lucroPct >= 0 ? '+' : ''}${lucroPct.toFixed(0)}% sobre a arrematação`} />
       </div>
+
+      {/* SITUAÇÃO DA OPERAÇÃO (19/12): posse e registro do caso de assessoria, a mesma régua da equipe. */}
+      <EtapasImovel caso={caso} />
 
       {/* PAGAMENTO (29/09, pedido do dono): data da arrematação + cronograma + lembrete de vencimento. */}
       <PagamentoArremate arr={arr} podeEditar={ehEquipe || !soLeitura} ehEquipe={ehEquipe}
@@ -888,6 +895,7 @@ export default function Arrematados() {
   const [veiculos, setVeiculos] = React.useState(null); // veiculo_casos do cliente; null = leitura falhou
   const [loading, setLoading] = React.useState(true);
   const [sel, setSel] = React.useState(null);
+  const [selVeic, setSelVeic] = React.useState(null); // veículo aberto (19/12: versão do cliente, só leitura)
   const [novo, setNovo] = React.useState(false);
   const [verDocsPessoais, setVerDocsPessoais] = React.useState(false);
   const [verLinkDocs, setVerLinkDocs] = React.useState(false);
@@ -910,7 +918,7 @@ export default function Arrematados() {
     // 19/12: situação por imóvel (caso de assessoria) e os VEÍCULOS arrematados, que não moram em `arrematados`.
     const [{ data: cs0, error: errCs }, { data: vs, error: errV }] = await Promise.all([
       supabase.from('casos').select('imovel_id,imovel_valor,arrematado_em,posse_em,registro_em').eq('cliente_id', uid),
-      supabase.from('veiculo_casos').select('id,titulo,marca,modelo,ano_modelo,placa,etapa,etapa_em,valor_arremate,valor_total_pago,valor_fipe').eq('cliente_id', uid).neq('etapa', 'cancelado').order('criado_em', { ascending: false }),
+      supabase.from('veiculo_casos').select('id,titulo,marca,modelo,ano_modelo,cor,placa,etapa,etapa_em,valor_arremate,valor_total_pago,valor_fipe,data_arremate,local_retirada,retirada_desde,estadia_a_partir,estadia_diaria,link_lote,leiloeiro,plataforma,evento,lote').eq('cliente_id', uid).neq('etapa', 'cancelado').order('criado_em', { ascending: false }),
     ]);
     if (errCs) console.warn('[arrematados] casos ilegíveis:', errCs.message);
     if (errV) console.warn('[arrematados] veículos ilegíveis:', errV.message);
@@ -1031,9 +1039,39 @@ export default function Arrematados() {
   );
 
   return (
-    <div style={{ maxWidth: 900, margin: '0 auto', padding: isMobile ? '16px 12px' : '28px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {sel ? (
-        <Detalhe arr={sel} soLeitura={soLeitura} ehEquipe={['admin', 'analista', 'consultor', 'advogado'].includes(role)} podeRemover={['admin', 'analista'].includes(role)} permitirAnexo={permitirAnexo} onBack={() => { setSel(null); carregar(); }} onChange={(u) => { setSel(u); setArrematados(prev => prev.map(a => a.id === u.id ? u : a)); }} />
+    <div style={{ maxWidth: (sel || selVeic) && !isMobile ? 1200 : 900, margin: '0 auto', padding: isMobile ? '16px 12px' : '28px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {(sel || selVeic) ? (
+        // OPERAÇÃO ABERTA (19/12, dono): no computador, a lista de imóveis e veículos fica à esquerda e a situação da
+        // operação escolhida à direita, como na tela da equipe. No celular, o detalhe ocupa a tela toda.
+        <div style={isMobile ? undefined : { display: 'grid', gridTemplateColumns: '300px minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
+          {!isMobile && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, position: 'sticky', top: 82 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5, margin: '0 2px' }}>Suas operações</div>
+              {[...arrematados.map((a) => ({ tipo: 'imovel', id: a.id, obj: a, titulo: a.titulo || 'Imóvel', sub: [a.cidade, a.estado].filter(Boolean).join(', '), sit: situacaoImovel(a, casosSit) })),
+                ...(veiculos || []).map((v) => ({ tipo: 'veiculo', id: v.id, obj: v, titulo: v.titulo || [v.marca, v.modelo, v.ano_modelo].filter(Boolean).join(' ') || 'Veículo', sub: VEIC_ETAPA[v.etapa] || v.etapa, sit: situacaoVeiculo(v) }))]
+                .map((it) => {
+                  const ativo = it.tipo === 'imovel' ? sel?.id === it.id : selVeic?.id === it.id;
+                  const [bg, c] = SIT_COR[it.sit.k];
+                  return (
+                    <button key={`${it.tipo}-${it.id}`} onClick={() => { if (it.tipo === 'imovel') { setSelVeic(null); setSel(it.obj); } else { setSel(null); setSelVeic(it.obj); } window.scrollTo({ top: 0 }); }}
+                      style={{ textAlign: 'left', background: 'white', border: ativo ? '2px solid #0D63DB' : '1px solid #e2e8f0', borderRadius: 12, padding: ativo ? '9px 11px' : '10px 12px', cursor: 'pointer', fontFamily: 'inherit' }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase' }}>{it.tipo === 'imovel' ? 'Imóvel' : 'Veículo'}</div>
+                      <div style={{ fontSize: 13.5, fontWeight: 800, color: '#111', lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{it.titulo}</div>
+                      {it.sub && <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{it.sub}</div>}
+                      <span style={{ display: 'inline-block', marginTop: 6, fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 20, background: bg, color: c }}>{it.sit.k === 'concluida' ? '✓ ' : '⏳ '}{it.sit.l}</span>
+                    </button>
+                  );
+                })}
+            </div>
+          )}
+          <div style={{ minWidth: 0 }}>
+            {sel ? (
+              <Detalhe key={sel.id} arr={sel} caso={casoDoImovel(sel, casosSit)} soLeitura={soLeitura} ehEquipe={['admin', 'analista', 'consultor', 'advogado'].includes(role)} podeRemover={['admin', 'analista'].includes(role)} permitirAnexo={permitirAnexo} onBack={() => { setSel(null); carregar(); }} onChange={(u) => { setSel(u); setArrematados(prev => prev.map(a => a.id === u.id ? u : a)); }} />
+            ) : (
+              <VeiculoClienteDetalhe key={selVeic.id} v={selVeic} ehStaff={ehStaff} onBack={() => setSelVeic(null)} onAbrirGestao={() => nav(`/admin/veiculos-arrematados?caso=${selVeic.id}`)} />
+            )}
+          </div>
+        </div>
       ) : (
       <>
       <div>
@@ -1181,8 +1219,10 @@ export default function Arrematados() {
             const valor = Number(v.valor_total_pago) || Number(v.valor_arremate) || null;
             const fipe = Number(v.valor_fipe) || null;
             return (
-              <div key={v.id} onClick={() => { if (ehStaff) nav(`/admin/veiculos-arrematados?caso=${v.id}`); }}
-                style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 14px', background: 'white', border: '1px solid #e2e8f0', borderRadius: 14, cursor: ehStaff ? 'pointer' : 'default' }}>
+              <div key={v.id} onClick={() => { setSelVeic(v); window.scrollTo({ top: 0 }); }}
+                style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 14px', background: 'white', border: '1px solid #e2e8f0', borderRadius: 14, cursor: 'pointer' }}
+                onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 4px 14px rgba(0,0,0,0.08)'; }}
+                onMouseLeave={e => { e.currentTarget.style.boxShadow = 'none'; }}>
                 <div style={{ width: 64, height: 64, borderRadius: 10, flexShrink: 0, background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26 }}>🚗</div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14.5, fontWeight: 800, color: '#111', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

@@ -42664,3 +42664,10 @@ celular, Y17 · 22/12 conciliação, #391 logs, #730 · 23/12 #410, cobrar o des
   resumo no topo (N imóveis · N veículos · em andamento · concluídas) e seção **Veículos** lida de `veiculo_casos`
   (etapa + "falta transferência"), que antes não aparecia. Equipe clica no veículo e abre o caso
   (`/admin/veiculos-arrematados?caso=<id>`).
+
+- **19/12 — Versão do CLIENTE da tela de veículos arrematados** (pedido do dono). Em `/arrematados`, o veículo agora abre
+  `VeiculoClienteDetalhe` (`src/components/SituacaoOperacao.jsx`): régua das 10 etapas, arremate/total pago/FIPE, datas de
+  retirada e estadia, local de retirada e o andamento com `visivel_cliente` (a RLS já filtra; o componente repete o filtro
+  para quando a equipe abre). Fora de propósito: honorário, cobrança, edição, chassi/RENAVAM e registro interno. Imóvel
+  ganhou `EtapasImovel` (arrematado → posse → registro → concluída, do caso de assessoria; sem caso não aparece). No
+  computador, com uma operação aberta, a lista de imóveis e veículos fica à esquerda (300px) e o detalhe à direita.
