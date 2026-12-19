@@ -159,6 +159,14 @@ const FONTES_INTERNACIONAIS = new Set(['SUPERBID', 'SBID9', 'SBID21', 'SOLD']);
 // real). Zero falso-positivo (nenhum imóvel de verdade seria descartado) — só então ligado.
 // FRAZAO entrou em 28/10 (61 "EQUIPAMENTOS RETORNADOS DAS LOJAS" gravados como imóvel comercial): diff contra os 88
 // ativos da fonte — os 61 equipamentos fora, os 27 imóveis dentro, nenhum outro.
+// "Endereço Completo: Rua X, 147, Campinas/SP" no texto do anúncio (19/12, #405) — até "Características do Imóvel".
+export function enderecoCompletoDoTexto(texto) {
+  const t = String(texto || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const m = t.match(/endere[çc]o completo\s*:?\s*(.+?)(?=\s*caracter[íi]sticas do im[óo]vel|$)/i);
+  const e = (m?.[1] || '').replace(/[.\s]+$/, '').trim();
+  return e.length >= 8 && e.length < 200 ? e : null; // longo demais = o rótulo não fechou; não engole a descrição
+}
+
 // Nº da matrícula citado no texto do anúncio (19/12, #405). Devolve só quando há UM número distinto: "matrícula
 // nº 13.843", "Matrícula n.º 5.610", "Matrícula: 31886". Vários números = vários imóveis ou averbações → null.
 export function matriculaUnicaDoTexto(texto) {
@@ -1528,7 +1536,8 @@ async function scraperSuperbidNet(browser, { portalId, stores, fonte, leiloeiro,
         estado: (estadoMatch?.[1] || loc.state || loc.uf || '').toString().toUpperCase().slice(0, 2),
         cidade: toTitleCase((locStr || '').replace(/\s*[-–]\s*[A-Z]{2}\s*$/, '').trim()),
         bairro: toTitleCase(str(loc.neighborhood)),
-        endereco: toTitleCase(str(loc.street)),
+        // 19/12 (#405): sem `street` na API, o anúncio costuma trazer "Endereço Completo: …" no texto.
+        endereco: toTitleCase(str(loc.street)) || enderecoCompletoDoTexto(desc) || '',
         valor_avaliacao: valAval,
         valor_minimo: valMin,
         valor_piso_proposta: pisoPropostaSuperbid(of, valMin, det),
