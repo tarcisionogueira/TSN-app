@@ -57,9 +57,12 @@ function ehUrlDoNossoStorage(url) {
 
 // PATH do nosso bucket privado (ex.: `pj/<uuid>/kyc-doc-frente-123.jpg`). Só reconhece a forma
 // exata que os nossos gravadores usam — nunca um caminho arbitrário do cliente.
-function pathDoNossoBucket(v) {
+// Pentest #513 (19/12): o path tem que estar na pasta do PRÓPRIO titular (`pj/<dono>/`). Antes aceitava
+// qualquer uuid, e uma linha forjada em usuario_docs podia apontar para a selfie/documento de outra pessoa.
+function pathDoNossoBucket(v, dono) {
   const s = String(v || '');
-  return /^pj\/[0-9a-f-]{36}\/[A-Za-z0-9._-]+$/.test(s) ? s : null;
+  if (!dono || !/^[0-9a-f-]{36}$/i.test(String(dono))) return null;
+  return /^pj\/[0-9a-f-]{36}\/[A-Za-z0-9._-]+$/.test(s) && s.startsWith(`pj/${dono}/`) ? s : null;
 }
 
 // Assina o path com a SERVICE KEY, na hora. Por que o servidor faz isso em vez de confiar na
@@ -85,10 +88,10 @@ async function assinarPathPrivado(path) {
 
 // Baixa uma imagem (URL assinada do bucket privado) → base64 p/ o Claude Vision. Cap de ~4MB
 // (limite prático do Vision e da memória do Edge). Retorna null se não for imagem/for grande demais.
-async function urlImagemParaBase64(url, { aceitaPdf = false } = {}) {
+async function urlImagemParaBase64(url, { aceitaPdf = false, dono = null } = {}) {
   let alvo = url;
   if (!ehUrlDoNossoStorage(alvo)) {
-    const path = pathDoNossoBucket(alvo);
+    const path = pathDoNossoBucket(alvo, dono);
     if (!path) return null;
     alvo = await assinarPathPrivado(path);
     if (!alvo) return null;
@@ -150,7 +153,7 @@ async function validarRostoContraDocumento(user, selfieB64, selfieMedia, claudeK
   // 3) Documento fora do nosso Storage → sem match automático: revisão manual (linha forjada em
   //    usuario_docs nunca aprova sozinha — ver ehUrlDoNossoStorage). PDF (CNH digital) ENTRA no match
   //    desde 05/10: o modelo lê o PDF como documento.
-  const docImg = await urlImagemParaBase64(doc.url, { aceitaPdf: true });
+  const docImg = await urlImagemParaBase64(doc.url, { aceitaPdf: true, dono: user.id });
   if (!docImg) {
     await marcarIdentidade(user.id, { identidade_pendente: true });
     return jsonResp({ ok: false, pendente: true, mensagem: 'Selfie recebida. Não consegui abrir o documento enviado; a conferência será feita pela equipe em breve.' });
@@ -221,7 +224,7 @@ export default async function handler(req) {
     const [eu] = await rp.json().catch(() => []);
     if (eu?.role !== 'admin') return new Response(JSON.stringify({ ok: false, mensagem: 'Apenas admin.' }), { status: 403 });
     const selfie = await buscarSelfieUsuario(alvo);
-    const img = selfie ? await urlImagemParaBase64(selfie.url) : null;
+    const img = selfie ? await urlImagemParaBase64(selfie.url, { dono: alvo }) : null;
     if (!img) return new Response(JSON.stringify({ ok: false, mensagem: 'Selfie do titular não encontrada ou ilegível — ele precisa refazer a selfie.' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     return await validarRostoContraDocumento({ id: alvo }, img.base64, img.mediaType, claudeKeyEnv);
   }
@@ -231,7 +234,7 @@ export default async function handler(req) {
   // esta sessão, do próprio titular — o código do QR nunca vale como credencial aqui.
   if (body.selfie_do_acervo === true) {
     const selfie = await buscarSelfieUsuario(user.id);
-    const img = selfie ? await urlImagemParaBase64(selfie.url) : null;
+    const img = selfie ? await urlImagemParaBase64(selfie.url, { dono: user.id }) : null;
     if (!img) {
       return new Response(JSON.stringify({ ok: false, mensagem: 'Ainda não recebi a selfie enviada pelo celular. Aguarde alguns segundos e tente de novo.' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }

@@ -8,7 +8,9 @@ import { getUser } from './_auth.js';
 import { checkRateLimit, getIP } from './_rate-limit.js';
 import { anthropicFetch } from './_claude.js';
 
-const MODELOS_PERMITIDOS = ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6', 'claude-opus-4-8'];
+// Pentest #513 (19/12): o Opus saiu da lista. O app só pede Sonnet/Haiku (src/utils/claude.js), e com
+// prompt livre qualquer conta grátis usava a chave da casa no modelo mais caro.
+const MODELOS_PERMITIDOS = ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6'];
 
 export default async function handler(req, res) {
   const origin = process.env.APP_ORIGIN || 'https://bidprobrasil.com.br';
@@ -27,6 +29,13 @@ export default async function handler(req, res) {
 
   const user = await getUser(req);
   if (!user) return res.status(401).json({ error: 'Não autenticado' });
+  // Teto POR USUÁRIO (19/12, #513): o limite só por IP deixava várias contas em IPs diferentes usarem
+  // o proxy sem fim. 20/min cobre o uso real da Análise; 300/dia corta abuso sem tocar em quem trabalha.
+  const uid = user.id; // padrao-ok: id do usuário autenticado, só como chave do limitador
+  const rlMin = await checkRateLimit(`claude:u:${uid}`, 20, 60_000);
+  if (!rlMin.ok) return res.status(429).json({ error: 'Muitas requisições. Aguarde alguns segundos.' });
+  const rlDia = await checkRateLimit(`claude:dia:${uid}`, 300, 86_400_000);
+  if (!rlDia.ok) return res.status(429).json({ error: 'Limite diário de leitura por IA atingido. Tente amanhã ou fale com o suporte.' });
 
   const apiKey = process.env.CLAUDE_KEY;
   if (!apiKey) return res.status(500).json({ error: 'CLAUDE_KEY not configured' });
