@@ -25,6 +25,46 @@ export function idLoteLeilaoEletronico(url) {
   return m ? Number(m[1]) : null;
 }
 
+// OUTROS TENANTS DA MESMA PLATAFORMA (#391, 19/12). Auditoria de 30/11 pela API GetRealTime de cada domínio, nos 160
+// "sem lance" gravados antes do conserto de 30/10: 39 eram VENDIDOS (FRANCO 32, SUBLIME 5, BARRETO 1, VIVA 1) e 14
+// suspensos. Lista FECHADA de propósito: muitos sites usam a URL /lote/<slug>/<id>/ sem serem desta plataforma.
+// Aqui só tentativa direta (grátis), sem Bright Data; falhou → o chamador segue pelo leitor genérico, como antes.
+export const TENANTS_REALTIME = new Set([
+  'www.francoleiloes.com.br', 'www.sublimeleiloes.com.br', 'www.barretoleiloes.com.br', 'www.vivaleiloes.com.br',
+  'www.pecinileiloes.com.br', 'www.tabaleiloes.com.br', 'www.destakleiloes.com.br', 'www.inovaleilao.com.br',
+  'www.lucasleiloeiro.com.br', 'www.fernandoleiloeiro.com.br',
+]);
+
+/** `{ host, id }` de um lote de tenant da plataforma (fora o leilaoeletronico.com.br), ou null. */
+export function alvoTenantRealTime(url) {
+  const m = String(url || '').match(/^https?:\/\/([^/]+)\/lote\/[^/]+\/(\d+)\/?(?:[?#].*)?$/i);
+  if (!m) return null;
+  const host = m[1].toLowerCase().startsWith('www.') ? m[1].toLowerCase() : `www.${m[1].toLowerCase()}`;
+  return TENANTS_REALTIME.has(host) ? { host, id: Number(m[2]) } : null;
+}
+
+/** Tempo real de vários lotes de UM tenant, só por fetch direto. LANÇA em falha (o chamador cai no genérico). */
+export async function buscarRealTimeTenant(host, ids) {
+  const mapa = new Map();
+  const unicos = [...new Set(ids.filter(Boolean))];
+  for (let i = 0; i < unicos.length; i += POR_CHAMADA) {
+    const r = await fetch(`https://${host}/ApiEngine/GetRealTime`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8', Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' },
+      body: JSON.stringify({ IDs_Leiloes_Lote: unicos.slice(i, i + POR_CHAMADA), IsLances: false }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok || !/json/i.test(r.headers.get('content-type') || '')) throw new Error(`${host} GetRealTime HTTP ${r.status}`);
+    const resp = await r.json();
+    if (!Array.isArray(resp?.Lotes)) throw new Error(`${host}: API sem a lista "Lotes"`);
+    for (const l of resp.Lotes) {
+      const g = Array.isArray(l?.GetLoteRealTime) ? l.GetLoteRealTime[0] : null;
+      if (g && l.ID_Leiloes_Lote) mapa.set(Number(l.ID_Leiloes_Lote), g);
+    }
+  }
+  return mapa;
+}
+
 async function chamar(ids, proposito) {
   const corpo = JSON.stringify({ IDs_Leiloes_Lote: ids, IsLances: false });
   const headers = { 'Content-Type': 'application/json; charset=utf-8', Accept: 'application/json' };

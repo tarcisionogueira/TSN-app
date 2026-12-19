@@ -21,7 +21,7 @@ export const config = { runtime: 'nodejs', maxDuration: 30 };
 import { getUser } from './_auth.js';
 import { fetchLote } from './enriquecer-lote.js';
 import { apurarResultadoDoTexto, patchDaApuracao } from './_resultado-leilao.js';
-import { idLoteLeilaoEletronico, buscarRealTimeLeilaoEletronico, achadoDoRealTimeLeilaoEletronico } from './_resultado-leilaoeletronico.js';
+import { idLoteLeilaoEletronico, buscarRealTimeLeilaoEletronico, achadoDoRealTimeLeilaoEletronico, alvoTenantRealTime, buscarRealTimeTenant } from './_resultado-leilaoeletronico.js';
 import { checkRateLimit, rateLimitedRes } from './_rate-limit.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -82,7 +82,16 @@ export default async function handler(req, res) {
 
   let achado;
   const idLE = idLoteLeilaoEletronico(alvo);
-  if (idLE) {
+  // Outro tenant da plataforma (#391): API direta; falhou → leitor genérico abaixo, como antes.
+  const tenant = alvoTenantRealTime(alvo);
+  let gTen = null;
+  if (tenant) {
+    try { gTen = (await buscarRealTimeTenant(tenant.host, [tenant.id])).get(tenant.id) || null; }
+    catch (e) { console.warn('[reapurar-resultado] tenant', tenant.host, String(e?.message || e).slice(0, 160)); }
+  }
+  if (gTen) {
+    achado = achadoDoRealTimeLeilaoEletronico(gTen);
+  } else if (idLE) {
     // Leilão Eletrônico: só a API diz o resultado (o HTML é modelo — ver _resultado-leilaoeletronico.js).
     let g = null;
     try { g = (await buscarRealTimeLeilaoEletronico([idLE], { proposito: 'geral_cliente' })).get(idLE) || null; }

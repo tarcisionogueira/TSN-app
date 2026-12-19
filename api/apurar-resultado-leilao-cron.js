@@ -31,7 +31,7 @@ export const config = { runtime: 'nodejs', maxDuration: 280 };
 import { isCronAuthorized } from './_auth.js';
 import { fetchLote } from './enriquecer-lote.js';
 import { apurarResultadoDoTexto, patchDaApuracao } from './_resultado-leilao.js';
-import { idLoteLeilaoEletronico, buscarRealTimeLeilaoEletronico, achadoDoRealTimeLeilaoEletronico } from './_resultado-leilaoeletronico.js';
+import { idLoteLeilaoEletronico, buscarRealTimeLeilaoEletronico, achadoDoRealTimeLeilaoEletronico, alvoTenantRealTime, buscarRealTimeTenant } from './_resultado-leilaoeletronico.js';
 import { fontesCobertasPeloResidencial, FONTES_APURACAO_RESIDENCIAL, HB_APURACAO } from './_residencial.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -127,6 +127,15 @@ async function apurarLote(tabela, candidatos, T0, orcamentoRestante, tentarProxy
     try { realTimeLE = await buscarRealTimeLeilaoEletronico(idsLE, { proposito: 'geral' }); }
     catch (e) { erroLE = e; console.error('[apurar-resultado-leilao] leilaoeletronico API:', String(e?.message || e).slice(0, 200)); }
   }
+  // Outros tenants da mesma plataforma (#391): uma chamada por domínio, só direta. Domínio que falhar fica fora do
+  // mapa e os lotes dele seguem pelo leitor genérico (que desde 30/10 já não lê o "Sem lance" do modelo).
+  const realTimeTen = new Map();
+  const porHost = new Map();
+  for (const c of candidatos) { const a = alvoTenantRealTime(c.alvo); if (a) porHost.set(a.host, [...(porHost.get(a.host) || []), a.id]); }
+  for (const [host, ids] of porHost) {
+    try { realTimeTen.set(host, await buscarRealTimeTenant(host, ids)); }
+    catch (e) { console.warn('[apurar-resultado-leilao] tenant', host, String(e?.message || e).slice(0, 160)); }
+  }
   const fila = [...candidatos];
   const trabalhador = async () => { while (fila.length) {
     const c = fila.shift();
@@ -136,6 +145,19 @@ async function apurarLote(tabela, candidatos, T0, orcamentoRestante, tentarProxy
       semUrl++;
       await sb(`${tabela}?id=eq.${encodeURIComponent(c.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' },
         body: JSON.stringify({ resultado_leilao: 'indeterminado', resultado_apurado_em: new Date().toISOString(), resultado_apuracao_tentativas: tentativas }) }).catch(() => {});
+      continue;
+    }
+    const tenant = alvoTenantRealTime(c.alvo);
+    const gTen = tenant ? realTimeTen.get(tenant.host)?.get(tenant.id) : null;
+    if (gTen) {
+      const achadoT = achadoDoRealTimeLeilaoEletronico(gTen);
+      const patchT = patchDaApuracao(achadoT, { tabela, tentativasAntes: c.resultado_apuracao_tentativas, religarSeNaoVendido: !!c.religarSeNaoVendido });
+      if (achadoT?.aberto) abertos++;
+      else if (achadoT?.resultado === 'cancelado') cancelados++;
+      else if (achadoT?.resultado === 'vendido') vendidos++;
+      else if (achadoT?.resultado) semLance++;
+      else indeterminados++;
+      await sb(`${tabela}?id=eq.${encodeURIComponent(c.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patchT) }).catch(() => {}); // padrao-ok: mesmo padrão do ramo do Leilão Eletrônico; falhar só repete o lote na próxima rodada
       continue;
     }
     const idLE = idLoteLeilaoEletronico(c.alvo);
