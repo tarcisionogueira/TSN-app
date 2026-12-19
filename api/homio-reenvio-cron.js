@@ -17,6 +17,7 @@ import { isCronAuthorized } from './_auth.js';
 import { sb, avisarHomio, enviarEmailAtivacao, APP_URL, SEGREDO } from './_homio-io.js';
 import { veioDeForaDaHomio } from './_homio.js';
 import { sincronizarHomio } from './_homio-sync.js';
+import { sincronizarConversasHomio } from './_homio-conversas.js';
 import { palestraForaHomio } from './_palestra-fora-homio.js';
 
 export default async function handler(req, res) {
@@ -65,6 +66,12 @@ export default async function handler(req, res) {
     out.sincronia = await sincronizarHomio({ forcar: req.query?.sincronizar === '1' });
     if (out.sincronia?.falhas?.length) console.error('[homio-sync] falhas', out.sincronia.falhas.join(' | '));
   } catch (err) { out.erros.push(`sincronia: ${String(err?.message || err).slice(0, 200)}`); }
+
+  // 4c. Acervo das conversas da Homio (19/12, #582): incremental, no máx. 15 conversas / 30 s por rodada.
+  try {
+    out.conversas = await sincronizarConversasHomio();
+    if (out.conversas?.erros?.length) console.error('[homio-conversas]', out.conversas.erros.join(' | '));
+  } catch (err) { out.erros.push(`conversas: ${String(err?.message || err).slice(0, 200)}`); }
 
   // 4b. Inscrito na palestra FORA da Homio (13/12): contato criado na Homio (funil do Romualdo) + confirmação e
   //     lembrete do dia por e-mail, com o grupo onde o link da sala sai. Ver api/_palestra-fora-homio.js.
