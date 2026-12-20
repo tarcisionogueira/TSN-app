@@ -1182,7 +1182,10 @@ async function paginaImovel(id) {
 // continua 100% no app de sempre (`/#/p/:tipo/:id`, ProdutoPublico.jsx), sem mudar
 // nada do checkout. Ainda não está ligada em `handler()` nem no vercel.json — é a
 // prévia pedida antes de decidir publicar.
-async function paginaProduto(tipo, id) {
+// `canal` (20/12): o feed do Shopping aponta o curso para ESTA página (indexável) com ?canal=google_shopping, e o
+// botão repassa o canal à LP do app. Até 20/12 o feed apontava para /p/curso, que o robots.txt bloqueia (Disallow: /p/)
+// e responde noindex: o robô do Merchant Center não conseguia abrir a página de destino do curso.
+async function paginaProduto(tipo, id, canal = '') {
   const tabela = tipo === 'curso' ? 'cursos_admin' : 'ebooks_admin';
   const camposCurso = tipo === 'curso' ? ',subtitulo,nivel' : '';
   const campos = `id,titulo,descricao,capa_url,preco,gratuito,ativo,slug${camposCurso}`;
@@ -1191,6 +1194,7 @@ async function paginaProduto(tipo, id) {
   if (!p) return null;
 
   const rotulo = tipo === 'curso' ? 'Curso' : 'eBook';
+  const qsCanal = /^[a-z0-9_]{1,40}$/.test(canal) ? `?canal=${canal}` : '';
   const canonical = `${SITE}/${tipo}/${p.id}/${slug(p.titulo)}`;
   const preco = p.gratuito ? null : brlCentavos(p.preco);
   const descTexto = String(p.descricao || '').trim();
@@ -1198,8 +1202,10 @@ async function paginaProduto(tipo, id) {
   const paragrafos = descTexto.split(/\n+/).map((par) => par.trim()).filter(Boolean);
 
   return pagina({
-    titulo: `${p.titulo} — ${rotulo} BidPro Brasil${preco ? ` | ${preco}` : ''}`,
-    desc: `${descCurta}${descTexto.length > 155 ? '…' : ''}`,
+    // AUTOR no <title> e na descrição (20/12): "livros tarcisio nogueira" não trazia o BidPro — o nome só estava no JSON-LD,
+    // e é o <title> que o Google mais pesa para casar a busca pelo nome de quem escreveu.
+    titulo: `${p.titulo} — ${rotulo} de Tarcísio Nogueira | BidPro Brasil${preco ? ` | ${preco}` : ''}`,
+    desc: `${rotulo} de Tarcísio Nogueira. ${descCurta}`.slice(0, 160) + (descTexto.length > 130 ? '…' : ''),
     canonical,
     migalha: [
       { nome: 'Início', url: `${SITE}/` },
@@ -1219,7 +1225,7 @@ async function paginaProduto(tipo, id) {
         <div class="acao">
           ${preco ? `<div class="lance-lbl">Valor</div><div class="lance-val">${esc(preco)}</div>` : ''}
           ${p.nivel ? `<div style="margin:8px 0"><span class="chip">${esc(p.nivel)}</span></div>` : ''}
-          <a class="cta" href="${SITE}/#/p/${tipo}/${esc(p.id)}">${p.gratuito ? 'Acessar grátis' : 'Comprar agora'}</a>
+          <a class="cta" href="${SITE}/#/p/${tipo}/${esc(p.id)}${qsCanal}">${p.gratuito ? 'Acessar grátis' : 'Comprar agora'}</a>
           ${p.gratuito ? '' : `<ul class="bullets"><li>Acesso imediato após o pagamento</li><li>Leia no celular ou no computador</li><li><a href="${SITE}/politica-de-reembolso">7 dias para arrependimento</a> com reembolso integral</li></ul>`}
         </div>
       </aside>
@@ -1301,7 +1307,7 @@ async function paginaEducacao() {
       </div></a>`;
   }).join('');
   return pagina({
-    titulo: 'Cursos e e-books sobre leilão de imóveis — BidPro Brasil',
+    titulo: 'Cursos e livros de Tarcísio Nogueira sobre leilão de imóveis — BidPro Brasil',
     desc: 'Aprenda a comprar imóveis em leilão com segurança: e-books e cursos sobre leilões da Caixa, judiciais e extrajudiciais, análise de edital e matrícula e como lucrar antes de arrematar.',
     canonical: `${SITE}/educacao`,
     migalha: [{ nome: 'Início', url: `${SITE}/` }, { nome: 'Cursos e e-books' }],
@@ -1348,7 +1354,7 @@ export default async function handler(req, res) {
       html = await paginaEducacao();
     } else if (tipo === 'curso' || tipo === 'ebook') {
       if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(404).send('Produto não encontrado.');
-      html = await paginaProduto(tipo, id);
+      html = await paginaProduto(tipo, id, String(u.searchParams.get('canal') || '').toLowerCase());
       if (!html) return res.status(404).send('Produto não encontrado.');
     } else if (tipo === 'uf') {
       if (!UFS.includes(uf)) return res.status(404).send('Estado não encontrado.');

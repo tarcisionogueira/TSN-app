@@ -42,9 +42,10 @@ export default async function handler(req, res) {
 <title>${xml(`${p.titulo} — ${AUTOR} | ${p.tipo === 'curso' ? 'Curso online' : 'E-book'} sobre leilão de imóveis`.slice(0, 150))}</title>
 <description>${xml(`${p.tipo === 'curso' ? 'Curso online' : 'E-book'} de ${AUTOR}. ${desc}`.slice(0, 5000))}</description>
 <link>${xml(p.tipo === 'curso'
-  // Curso (13/12, dono): o clique cai na LP de venda (/p/curso → /#/p/curso), com o canal que tira a venda de
-  // qualquer parceiro (regra comissao.canal_proprio). O redirecionamento repassa a query para a LP.
-  ? `${SITE}/p/curso/${p.id}?canal=google_shopping`
+  // Curso (20/12): página do produto no servidor, com o canal que tira a venda de qualquer parceiro (regra
+  // comissao.canal_proprio) — o botão dela repassa o canal à LP. Até 20/12 apontava para /p/curso, que o robots.txt
+  // BLOQUEIA (Disallow: /p/) e responde noindex: o Merchant Center não conseguia rastrear a página de destino.
+  ? `${SITE}/curso/${p.id}/${slug(p.titulo)}?canal=google_shopping`
   : `${SITE}/${p.tipo}/${p.id}/${slug(p.titulo)}`)}</link>
 <g:image_link>${xml(p.capa_url)}</g:image_link>
 <g:availability>in_stock</g:availability>
