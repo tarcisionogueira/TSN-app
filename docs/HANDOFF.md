@@ -42686,3 +42686,55 @@ celular, Y17 · 22/12 conciliação, #391 logs, #730 · 23/12 #410, cobrar o des
   `qa_invariantes()` (migração 20261219c; testado em seco: acusa 1 e desfaz). Pendências do dono: #735 (dias 5–7) e
   #736 (materiais legíveis por anon, REVOKE pronto).
 - **19/12 — Atendimento WhatsApp: fecha na janela de 24 h, reabre o MESMO chamado, histórico anterior e layout de celular (dono).** `wa_encerrar_janelas_vencidas()` (migração `20261219d`, chamada no fim de `api/whatsapp-responder.js`, cron de 5 min já existente) finaliza chamado de WhatsApp oficial com a última mensagem DA PESSOA > 24 h, inclusive com humano conduzindo; fora: `precisa_dono` e modelo da Meta mandado depois da janela (espera 24 h a partir dele). Nota de sistema no chamado. Ensaio em seco: 57 dos 58 de "Abertas" fechariam. O gatilho `wa_espelhar_no_chamado` agora REABRE o chamado finalizado (pessoa → `aberto`, equipe/modelo → `em_atendimento`, IA → `saudacao`) em vez de criar outro. `wa_historico_anterior(p_chamado)` traz as mensagens do mesmo telefone anteriores ao chamado (os que nasceram separados antes disto) — botão "Ver conversa anterior" na tela. Celular (`Atendimento.jsx`, só `estreito`): barra fina (voltar, avatar, nome, Assumir, Ligar, ⋮ com etiqueta/perfil/Dossiê/Finalizar), fundo e balões no jeito do WhatsApp com hora dentro, separador de dia (também no computador), faixa de modo fina e botão "+" com grade (Respostas prontas, Links, Modelos, Documento, Câmera). Não conferido logado no celular pelo dono.
+
+## 19/12 (tarde e noite) — PENDÊNCIAS EM SÉRIE: PENTEST, ÍNDICE, VEÍCULOS, TENANTS, RETROSPECTIVA
+
+**Fechadas com prova (pendencia_fechar):**
+- #487 · e8a9270d: o Índice no nível cidade avisa que o número representa as regiões pesquisadas (tela, PDF, análise
+  e relatório).
+- #513 pentest com 3 agentes:
+  - 9f3000ec: migração 20261219g restaura a proteção de `pj_validada_*` no gatilho de perfil e zera a validação ao
+    trocar CNPJ ou PIX. Migração 20261219h: `upload_proprio` só deixa gravar em `pj/<uid>/` ou `nf/<uid>/` (equipe
+    grava em qualquer lugar). validar-selfie exige `pj/<dono>/`. /api/claude sem Opus, com limite por usuário de
+    20/min e 300/dia.
+  - 971f54f0: saque-nf exige o CNPJ na página do emissor; push-send só aceita URL interna.
+  - be699937: cobrança avulsa com trava otimista nos dois webhooks; Asaas confere o status esperado; mp-checkout
+    registra BIN divergente; baixar-doc só serve link do próprio lote e confere o tipo pelo conteúdo.
+  - O que é decisão do dono virou #737 (KYC compara só o rosto, autoindicação, equipe vê docs pessoais e CPFs,
+    estorno parcial estorna a comissão inteira, Explorador sacando).
+- #690: invariante `relatorio_em_anuncio_republicado` (migração 20261219i, c96132d6); mediu 0, revisar 19/01.
+- #391 · 4a7255be e fc979d59: `scripts/reapurar-tenants-realtime.mjs` + comando de celular `reapurar-tenants {aplicar}`.
+  38 vendidos corrigidos (FRANCO 32, SUBLIME 5, VIVA 1); FERNANDO e LUCAS respondem 403.
+  - ⚠️ 4a7255be subiu com o build quebrado (comandos ligados com `;`). Encadeie com `&&`.
+- #534: fila `sumiu_da_fonte` com praça futura conferida na fonte viva, via pg_net. Está correta:
+  - COMPREI: a ficha do anúncio diz `situacaoAnuncio=4` (encerrado) e ele está fora de `/anuncio/publico`.
+  - BALDISSERA: o pregão está em status "Privado" (`/app/pregao/init`).
+  - FRAZAO: os desligamentos são todos `praca_vencida`.
+- #619: 1ª retrospectiva (caso Y17, marco arrematado) com 8 lições, sem PII. Uma era especulativa: o prompt foi
+  corrigido em 5e6bed2b e o dono apagou a lição (restam 7).
+- #397 descartada.
+
+**Correções de coleta (verificar na próxima rodada):**
+- #291 descrição dos veículos:
+  - a417a537: SUPORTE e MEGA leem a aba Descrição. MEGA foi de 0% para 73%.
+  - 8b9621c2: detalhe SUPORTE em rodízio de 6 h; "DESCRIÇÃO NÃO ENCOLHE" no upsert genérico de veículos (mantém a
+    anterior quando a nova tem < 120 caracteres).
+  - cccf8970: NORDESTE lê `observation`, onde fica a ficha dos lotes de pátio.
+  - Faltam WEBLEILOES, GLOBO e VIP (páginas montadas por JS, precisam de navegador). PURCENA: limite do site
+    (bloqueio anti-robô). Remedir em 22/12.
+- #730 · 9d65ac39: loja Superbid sem `total` na API também prova leitura inteira pelo fim natural da paginação. Verde em
+  21/12: `dilson_5066428` inativo por `sumiu_da_fonte`.
+
+**Estado das demais:**
+- #725 Porto Alegre: pasta 95840961 aberta no escritório; proposta retificada para R$ 400 mil; procuração não assinada.
+  Revisar 22/12.
+- #625: adiada para 12/01 (4 componentes de pagamento ignoram a chave de gateway do Admin; mexer depois do lançamento).
+- #723 HASTA e Leiloar/Soleon: desafio do Cloudflare, sem contornar; decisão do dono.
+- #718 nome no WhatsApp: em análise na Meta, prazo 29/12.
+- Esperando terceiros: #663 (Dr. Roberto), #732 (ONR), #200 e #319 (Inter).
+
+**Armadilhas da sessão:**
+- `log-busca` do celular lê só o `~/bidpro-runner.log` do aparelho. A coleta da DILSON (e da SUPERBID) roda no PC,
+  cujo log a sessão não lê.
+- Página Next/RSC: o texto não aparece no HTML; procure as chaves no payload (`\"observation\"`).
+- Regex do Postgres aceita repetição de no máximo 255.
