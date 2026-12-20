@@ -42738,3 +42738,44 @@ celular, Y17 · 22/12 conciliação, #391 logs, #730 · 23/12 #410, cobrar o des
   cujo log a sessão não lê.
 - Página Next/RSC: o texto não aparece no HTML; procure as chaves no payload (`\"observation\"`).
 - Regex do Postgres aceita repetição de no máximo 255.
+
+## 20/12 — Livros e curso fora do Google, Merchant Center, KDP Select e royalties da Amazon
+
+**Pergunta do dono:** buscou "livros tarcisio nogueira" e "curso leilao" no Google e não achou o BidPro.
+
+**Diagnóstico (Search Console via Windsor, 3 meses):** 20 mil impressões em 6,7 mil páginas e ZERO em `/educacao`,
+`/ebook/...` e `/curso/...`. Três causas:
+1. `sitemap-hubs.xml` (loja + produtos) **nunca tinha sido enviado** ao Search Console. Só havia `sitemap.xml` e
+   `sitemap-leiloes.xml`. Propriedade de DOMÍNIO exige a URL completa no campo (só o nome do arquivo dá "inválido").
+2. O feed do Merchant Center apontava o curso para `/p/curso/...`, que o robots.txt bloqueia (`Disallow: /p/`) e que
+   responde noindex. O curso estava **Reprovado** ("Não foi possível verificar as páginas dos produtos").
+3. O nome do autor só estava no JSON-LD, não no `<title>`.
+
+**Commit 51764280:** feed aponta o curso para `/curso/<id>/<nome>?canal=google_shopping`; `paginaProduto` recebe
+`canal` (validado `^[a-z0-9_]{1,40}$`) e o repassa no botão para `/#/p/curso/<id>?canal=...`; títulos e descrição com
+"eBook/Curso de Tarcísio Nogueira"; `/educacao` com "Cursos e livros de Tarcísio Nogueira". Conferido no ar.
+
+**Feito pelo dono, com a sessão guiando no Chrome:** `sitemap-hubs.xml` enviado; indexação pedida para `/educacao`,
+os 3 e-books e o curso ("Lucre Antes de Arrematar" já estava indexado: o problema era o título); feed relido às
+11:23 de 20/12. O curso seguia Reprovado logo depois, o que é normal: a verificação da página roda à parte.
+**Checagem agendada** (tarefa local `checar-curso-merchant-center`, 21/12 10:00).
+
+**Amazon KDP:** a descrição do livro na Amazon NÃO aceita URL (KDP Metadata Guidelines), por isso o link da loja não
+foi colocado lá. Os 3 e-books da Amazon estavam no **KDP Select (exclusividade digital)**, e dois deles também estão
+à venda no BidPro e no Shopping. O dono escolheu sair do Select: a renovação foi desligada em "Arrematar Imóveis na
+Caixa Econômica" (sai em 08/01/2027) e "Lucre Antes de Arrematar" (sai em 28/02/2027). Por decisão do dono, os dois
+continuam à venda no BidPro até lá. Pendência registrada para 09/01/2027; depois, o link vai DENTRO do e-book
+(página "Sobre o autor").
+
+**Royalties da Amazon nunca recebidos:** o pagamento 369691897 (Amazon.com.br, 12/09/2026) estava com status Falha.
+Causa: a conta bancária 805 estava como Pessoa física (CPF), mas com titular "NOGUEIRA EMPREENDIMENTOS LTDA" e data de
+nascimento 01/08/1998 (na identidade, 20/11/1990); o nome da identidade tinha "ARAUO", sem o J. O dono corrigiu a
+identidade e passou os Detalhes da conta para Pessoa física; a sessão corrigiu titular e nascimento da conta
+bancária. O KDP respondeu "Tudo pronto… verificaremos". Pendência registrada para 31/01/2027 e **checagem agendada**
+(`checar-pagamento-amazon-kdp`, 02/02/2027 10:00). Se não houver pagamento: KDP Fale conosco > Pagamentos, citando
+o 369691897.
+
+**Armadilhas:**
+- Merchant Center: "Atualizar" o feed não muda o status do produto na hora. A verificação da página de destino é
+  outra etapa e leva horas ou dias.
+- O KDP Select vale até o fim do período de 90 dias, mesmo com a renovação desligada.
