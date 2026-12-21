@@ -21,3 +21,22 @@ assert.ok(!limparSaidaWa('veja https://chat.whatsapp.com/x').includes('removido'
 assert.match(textoTriagemEquipe({ dossie: {} }), /NÃO ofereça atendente/);
 assert.match(textoTriagemEquipe({ dossie: {}, lancamentoVigente: true }), /GRUPO/);
 console.log('ok — grupo sem "[link removido]"; equipe só com insistência');
+
+// 21/12 (dono): imóvel com link só para plano que inclua imóveis; gratuito monta o dossiê e vai ao Pro/palestra.
+const { podeReceberImoveis, textoImoveisSemPlano, textoComoChamar } = await import('../../api/whatsapp-responder.js');
+for (const role of ['top2', 'assessorado', 'combo', 'admin']) assert.ok(podeReceberImoveis({ role }), role);
+for (const p of [null, { role: 'explorador' }, { role: 'veiculos' }]) assert.ok(!podeReceberImoveis(p), JSON.stringify(p));
+assert.match(textoImoveisSemPlano(), /NÃO mande imóvel/); assert.match(textoImoveisSemPlano(), /OFERTA: investidor_pro/);
+assert.match(textoImoveisSemPlano({ grupo: { link: 'x' } }), /palestra/);
+const basico = textoNivelAtendimento({ role: 'explorador' });
+assert.ok(!/link aberto/.test(basico)); assert.match(basico, /não mande imóvel nem link/);
+console.log('ok — imóveis com link só para pagante; gratuito recebe a contagem e o direcionamento');
+
+// 21/12 (dono): perfil "Deus é maior", ".", emoji → a IA pergunta como prefere ser chamada, uma vez.
+assert.match(textoComoChamar({ conv: { nome: 'Deus é maior 🙌' } }), /como você prefere que eu te chame/);
+assert.match(textoComoChamar({ conv: { nome: 'Marcelo Souza' } }), /posso te chamar de Marcelo/);
+assert.match(textoComoChamar({ conv: { nome: '.', nome_tratamento: 'ju' } }), /chamada de Ju/);
+const ja = textoComoChamar({ conv: { nome: '🫡' }, mensagens: [{ autor_tipo: 'ia', conteudo: 'Como você prefere que eu te chame?' }] });
+assert.match(ja, /NÃO pergunte de novo/); assert.match(ja, /não use nome nenhum/);
+assert.match(textoComoChamar({ perfil: { nome: 'Neuma Nogueira' }, conv: { nome: 'x' } }), /chame de Neuma/);
+console.log('ok — como chamar: pergunta uma vez, nome pedido vence o do perfil');

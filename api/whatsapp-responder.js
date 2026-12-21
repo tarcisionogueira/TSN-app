@@ -41,7 +41,7 @@ import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
-import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou } from './_wa-nome.js';
+import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, textoUltimaChamada, jaOfereceuCondicao, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
@@ -258,7 +258,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
   const textoLigacao = await textoUltimaLigacao(sb, tel).catch((e) => { console.warn('[wa-resp] última ligação ilegível (segue sem):', e?.message || e); return ''; });
   const memoria = (perfil
     ? `Cliente cadastrado: ${perfil.nome || 'sem nome'} · plano atual: ${nomePlano(perfil.role) || 'desconhecido'}.`
-    : `Contato ainda NÃO cadastrado na plataforma${nomeDeTratamento(conv.nome) ? ` (nome no WhatsApp: ${conv.nome}; chame de ${nomeDeTratamento(conv.nome)} e NÃO peça o nome nem o nome completo)` : conv.nome ? ` (o nome do perfil, "${String(conv.nome).slice(0, 60)}", não parece nome de pessoa: não a chame assim; use o nome que ela disser na conversa)` : ''} — provável cliente novo.`
+    : 'Contato ainda NÃO cadastrado na plataforma — provável cliente novo.'
   // Anúncio de origem (Clique-para-WhatsApp): diz à IA o que a pessoa clicou, para continuar
   // daquele assunto em vez de recomeçar do zero. Só o título do anúncio — nunca dado de terceiro.
   ) + (conv.perfil_lead ? ` Perfil já levantado (não pergunte de novo): ${conv.perfil_lead}.` : '')
@@ -300,8 +300,8 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
-  const textoInscricao = textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(conv.nome), cadastrado: !!perfil, querVaga });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}${textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${textoHoraDeMostrar(baseDossie, mensagens)}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie };
+  const textoInscricao = textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}${textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie };
 }
 
 // INSCREVER PELO WHATSAPP (14/12, dono: "só em ter o nome, e-mail e telefone já pode perguntar se tem interesse na
@@ -392,6 +392,40 @@ const ROLES_PAGANTES = ['top2', 'top2_anual', 'assessorado', 'assessorado_anual'
 // quem quer coisa mais elaborada, recomendar que assine"). O código decide o nível pelo plano; a IA só escolhe a frase.
 // Completo = qualquer plano PAGO (inclusive Veículos e Combo) e a equipe (admin/consultor testam pelo próprio número).
 const ROLES_IA_COMPLETA = new Set([...ROLES_PAGANTES, 'combo', 'combo_anual', 'veiculos', 'veiculos_anual', 'admin', 'consultor']);
+// IMÓVEIS COM LINK SÓ PARA PAGANTE (21/12, dono: "pessoas que não são pagantes estão recebendo link de imóvel sem ter o
+// perfil de investimento criado… o gratuito deve montar o dossiê e direcionar para que se torne pagante ou participe do
+// evento"). Revoga a decisão de 14/12 (link para todo mundo). Veículos não entra: o plano dele não cobre imóvel.
+const ROLES_IMOVEIS = new Set([...ROLES_PAGANTES, 'combo', 'combo_anual', 'admin', 'consultor']);
+export const podeReceberImoveis = (perfil) => !!(perfil && ROLES_IMOVEIS.has(perfil.role));
+
+/** Texto para a IA quando quem pediu imóveis não tem plano que os inclua: conta quantos, não mostra, direciona. */
+export function textoImoveisSemPlano({ grupo = null } = {}) {
+  return '\n\nIMÓVEIS SÃO DO PLANO PAGO: esta pessoa não tem plano que inclua imóveis. NÃO mande imóvel, exemplo, endereço nem link (nem de imóvel, nem da Busca) e não diga que separou imóveis.'
+    + ' Em 1 ou 2 frases diga QUANTOS encontrou no filtro dela (e a faixa de lances, se vier acima) e que o perfil dela já fica guardado para a busca.'
+    + ' Depois direcione: os imóveis com link, leiloeiro, edital e análise de cada um vêm no Investidor Pro (mande o link do CATÁLOGO, exatamente como está, e marque [[OFERTA: investidor_pro]])'
+    + (grupo?.link ? '; e, se ela quer aprender antes, convide para a palestra gratuita e o grupo (bloco GRUPO)' : '')
+    + '. Se o DOSSIÊ ainda tem lacuna, termine com UMA pergunta dela.';
+}
+
+// COMO CHAMAR (21/12, dono): o perfil do WhatsApp nem sempre traz o nome ("Deus é maior", "família", ".", emoji, "FlyGold
+// Viagens"), e a IA chamava a pessoa assim (".Andrea", "Alexsolucao", "Flygold"). Agora pergunta no começo, uma vez, e o
+// nome que ela disser vai para wa_conversas.nome_tratamento pelo [[DOSSIE: chamar=…]].
+export function textoComoChamar({ perfil = null, conv = {}, mensagens = [] } = {}) {
+  const escolhido = limparEscolhido(conv?.nome_tratamento);
+  const gravar = ' Se em algum momento ela disser como prefere ser chamada, grave no [[DOSSIE: chamar=<como ela disse>]].';
+  if (escolhido) return `\n\n## COMO CHAMAR: ela pediu para ser chamada de ${escolhido}. Use só esse nome (sem exagero: não em toda mensagem). Não pergunte de novo.${gravar}`;
+  const doCadastro = perfil?.nome ? nomeDeTratamento(perfil.nome) : '';
+  if (doCadastro) return `\n\n## COMO CHAMAR: chame de ${doCadastro} (nome do cadastro). Não pergunte o nome.${gravar}`;
+  const doPerfil = nomeDeTratamento(conv?.nome);
+  if (jaPerguntouNome(mensagens)) {
+    return `\n\n## COMO CHAMAR: você já perguntou como ela prefere ser chamada. NÃO pergunte de novo. ${doPerfil ? `Até ela dizer, pode chamar de ${doPerfil}.` : 'Até ela dizer, não use nome nenhum.'}${gravar}`;
+  }
+  const perfilTxt = conv?.nome ? ` (o perfil do WhatsApp diz "${String(conv.nome).replace(/["\r\n]/g, ' ').slice(0, 60)}", e perfil nem sempre é nome: às vezes é "Deus", "família", emoji ou nome de empresa)` : '';
+  return `\n\n## COMO CHAMAR: ainda não sabemos como ela prefere ser chamada${perfilTxt}. NESTA resposta, depois de responder ao que ela disse, pergunte de forma leve como ela prefere ser chamada`
+    + `${doPerfil ? ` (ex.: "posso te chamar de ${doPerfil}?")` : ' (ex.: "como você prefere que eu te chame?")'}; essa é a pergunta desta mensagem (a do dossiê fica para a próxima), salvo se outro bloco exigir uma pergunta única. `
+    + `Não chame a pessoa pelo nome do perfil antes de ela confirmar, e não peça nome completo.${gravar}`;
+}
+
 export function textoNivelAtendimento(perfil = null) {
   if (perfil && ROLES_IA_COMPLETA.has(perfil.role)) {
     return '\n\n## NÍVEL DE ATENDIMENTO: COMPLETO (cliente pagante). Pode aprofundar: explicar edital e matrícula em termos gerais, '
@@ -399,7 +433,7 @@ export function textoNivelAtendimento(perfil = null) {
   }
   return '\n\n## NÍVEL DE ATENDIMENTO: BÁSICO (contato sem plano pago — conta grátis ou ainda sem conta). Para todos vale:'
     + ' (1) conhecer a pessoa e completar o DOSSIÊ; (2) responder dúvida GERAL de leilão em poucas frases (o que é judicial e extrajudicial, as duas formas a prazo, os passos, os riscos comuns);'
-    + ' (3) BUSCAR e mostrar imóveis do acervo pelo filtro dela, quantas vezes ela pedir — e oferecer isso por iniciativa própria quando souber cidade e tipo (o sistema manda os mais descontados com o link aberto, e os próximos se ela recusar);'
+    + ' (3) CONSULTAR o acervo pelo filtro dela ([[ACERVO]]) e dizer QUANTOS imóveis há e a faixa de lances — mas imóvel com link, leiloeiro, edital e análise é do plano pago: não mande imóvel nem link; direcione ao Investidor Pro ou à palestra/grupo vigente;'
     + ' (4) planos, cursos, preços, cadastro, acesso e pagamento; (5) pedido de pessoa: siga o bloco QUANDO PEDIR UMA PESSOA.'
     + ' Respostas CURTAS: no máximo 3 parágrafos pequenos. NÃO faça aqui o trabalho do plano pago:'
     + ' analisar um imóvel específico (edital, matrícula, ocupação, dívidas, viabilidade), calcular custos e lucro de um arremate, definir estratégia ou valor de lance,'
@@ -571,8 +605,8 @@ export function textoOfertas(conv) {
 // ficar sem resposta enquanto o fluxo executa a ação (12/12). Sem ação pendente devolve null.
 export function fraseSoMarcador(out, nomeConversa) {
   if (!out || out.resposta || !(out.conta || out.grupo || out.replay || out.encerrar)) return null;
-  const primeiro = String(nomeConversa || '').trim().split(/\s+/)[0];
-  const nome = primeiro && /^\p{L}{2,}$/u.test(primeiro) ? `, ${primeiro}` : '';
+  const n = nomeDeTratamento(nomeConversa);
+  const nome = n ? `, ${n}` : '';
   if (out.conta) return `Recebi${nome}! Só um instante que já confirmo aqui.`;
   if (out.encerrar) return `Combinado${nome}! Qualquer coisa, é só chamar aqui.`;
   if (out.replay) return `Combinado${nome}! O link da nova transmissão chega por aqui.`;
@@ -653,7 +687,7 @@ async function enviarComOpcoes(tel, texto, botoes) {
 async function respostaPronta({ tel, conv, falas, nossas, sala }) {
   if (nossas.length) {
     if (!nossas.some((m) => m.autor === 'equipe')) return null;
-    const b = respostaDoBotao({ falas, nossas, cfgSala: sala, nome: conv?.nome, replay: conv?.replay_interesse_em || conv?.palestra_assistiu_em ? null : await replayAgora() });
+    const b = respostaDoBotao({ falas, nossas, cfgSala: sala, nome: nomeDaConversa(conv), replay: conv?.replay_interesse_em || conv?.palestra_assistiu_em ? null : await replayAgora() });
     if (!b) return null;
     await enviarERegistrar(tel, b.texto, 'oficial');
     return `botao_${b.acao}`;
@@ -662,7 +696,7 @@ async function respostaPronta({ tel, conv, falas, nossas, sala }) {
   const [grupo, lanc] = await Promise.all([grupoVigente(sb), lancamentoAtual()]);
   // Só com palestra por acontecer E o grupo DELA; sem isso a IA explica o que existe hoje.
   if (!grupo?.link || !lanc || lanc.grupo !== grupo.link || !(Date.parse(lanc.data) > Date.now())) return null;
-  await enviarComOpcoes(tel, textoChegada({ nome: conv?.nome, lanc, grupo }), BOTOES_OBJETIVO);
+  await enviarComOpcoes(tel, textoChegada({ nome: nomeDaConversa(conv), lanc, grupo }), BOTOES_OBJETIVO);
   await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { grupo_convidado_em: new Date().toISOString(), grupo_convidado_link: grupo.link }, 'return=minimal')
     .catch((e) => console.warn('[wa-resp] convite ao grupo não registrado (pode repetir):', e?.message || e));
   return 'chegada_com_botoes';
@@ -896,7 +930,8 @@ async function atender(tel, pendentes) {
   }
 
   let out;
-  let lotesCliente = []; // fase 3 (12/12): 3 lotes reais colados embaixo da resposta, só para quem é cliente
+  let lotesCliente = [];
+  let pediuImoveisSemPlano = false; // 21/12: pediu imóveis sem plano → a oferta do Investidor Pro é a resposta, não "cedo demais" // fase 3 (12/12): 3 lotes reais colados embaixo da resposta, só para quem é cliente
   const catalogo = await catalogoWa();
   try {
     out = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
@@ -904,6 +939,7 @@ async function atender(tel, pendentes) {
     out = await cobrarEntrega(out, { mensagens, memoria: memoriaFinal, catalogo });
     // A IA pediu dado do ACERVO: consulta e pergunta de novo com o resultado (uma vez só por mensagem).
     if (out?.acervo) {
+      pediuImoveisSemPlano = !podeReceberImoveis(perfil);
       // Faixa de valor antes dos imóveis (15/12, dono): do pedido, do dossiê, ou perguntada uma vez.
       const faixa = faixaDaBusca(out.acervo, { mensagens, dossie: {
         faixa_capital: out.dossie?.capital || baseDossie?.faixa_capital, capital_disponivel: out.dossie?.capital_valor || baseDossie?.capital_disponivel } });
@@ -928,9 +964,10 @@ async function atender(tel, pendentes) {
       // depende do resumo, e sem ele a pessoa só recebia o link da Busca, que pede cadastro (14/12, dono).
       // Segura os imóveis até saber a faixa. Busca sem NENHUM resultado não pergunta valor: diz que não há e sugere afrouxar.
       const perguntarFaixa = !!faixa.perguntar && (!r || r.total > 0);
-      if (perguntarFaixa) lotesCliente = [];
+      const liberaLotes = podeReceberImoveis(perfil);
+      if (perguntarFaixa || !liberaLotes) lotesCliente = [];
       else if (r?.total || !r) lotesCliente = await lotesParaCliente(sb, p, perfil?.id, { encerrado, excluir, preferidos });
-      else if (r && p.bairro && (p.pagamento || p.pagamentos?.length)) {
+      else if (r && p.bairro && (p.pagamento || p.pagamentos?.length) && liberaLotes) {
         const semPag = { ...p, pagamento: undefined, pagamentos: undefined };
         const semBairro = { ...p, bairro: undefined };
         const [noBairro, naCidade] = await Promise.all([consultarAcervo(sb, semPag), consultarAcervo(sb, semBairro)]);
@@ -952,20 +989,21 @@ async function atender(tel, pendentes) {
         ? `\n\nBAIRROS DE INTERESSE DELA: ${preferidos.join(', ').slice(0, 200)}. ${nPref ? `Dos imóveis abaixo, ${nPref} é(são) desses bairros e vêm primeiro${nPref < lotesCliente.length ? '; o resto é de outros bairros da cidade' : ''}.` : 'NENHUM dos imóveis abaixo é desses bairros: diga isso com clareza e apresente-os como opções em outros bairros da cidade.'}`
         : '';
       const avisoCidades = p.outras_cidades?.length ? `\n\nELA TAMBÉM CITOU: ${p.outras_cidades.join(', ')}. Este resultado é SÓ de ${p.cidade}: diga isso e pergunte se quer ver ${p.outras_cidades[0]} em seguida.` : '';
-      const dado = textoAcervoParaIa(p, r) + avisoCidades + alternativa + seq + avisoFaixa + avisoBairro + (lotesCliente.length
+      const dado = textoAcervoParaIa(p, r) + avisoCidades + alternativa + seq + avisoFaixa + avisoBairro + (!liberaLotes && !perguntarFaixa ? textoImoveisSemPlano({ grupo }) : '') + (lotesCliente.length
         ? `\n\n${lotesCliente.length} imóvel(is) com o link de cada um serão colados AUTOMATICAMENTE logo abaixo da sua resposta (o link abre o imóvel sem login, com criar conta/entrar na própria página). NÃO liste imóveis nem links, nem mande o link da Busca: faça só uma introdução curta (o que buscou e quantos há) e termine dizendo que separou os melhores logo abaixo.`
         : '');
       const segunda = await responderSuporte({ mensagens, catalogo, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY,
         memoria: `${memoriaFinal}\n\n## RESULTADO DA CONSULTA AO ACERVO (dado real de agora — use para responder; NÃO peça [[ACERVO]] de novo):\n${dado}` });
       if (segunda?.resposta) out = { ...segunda, dossie: segunda.dossie || out.dossie, perfilLead: segunda.perfilLead || out.perfilLead };
-      else if (!out.resposta) out = { ...out, resposta: perguntarFaixa ? PERGUNTA_FAIXA : lotesCliente.length ? 'Separei os imóveis que encontrei, logo abaixo:' : `Separei a busca já filtrada para você (ela pede um cadastro rápido antes): ${linkBusca(p)}` };
+      else if (!out.resposta) out = { ...out, resposta: perguntarFaixa ? PERGUNTA_FAIXA : !liberaLotes ? 'Encontrei imóveis no que você pediu. Cada um com o link, o leiloeiro, o edital e a análise vem no Investidor Pro. Quer que eu te explique como funciona?' : lotesCliente.length ? 'Separei os imóveis que encontrei, logo abaixo:' : `Separei a busca já filtrada para você (ela pede um cadastro rápido antes): ${linkBusca(p)}` };
       // A IA respondeu sem perguntar nada: o código garante a pergunta.
       if (perguntarFaixa && !String(out.resposta || '').includes('?')) out.resposta = `${out.resposta}\n\n${PERGUNTA_FAIXA}`;
     }
     // Ofertou cedo demais (fase CONHECER e ela não pediu): refaz UMA vez, sem produto.
     // Exceção (15/12, dono): a Assessoria depois de já ter mostrado imóveis, quando o pedido é difícil de achar.
     const assessoriaCabe = out?.oferta === 'assessoria' && mensagens.some((m) => m.autor_tipo !== 'cliente' && /#\/imovel\//.test(String(m.conteudo || '')));
-    if (estagio?.fase === 'conhecer' && out?.oferta && !assessoriaCabe && !out.escalar) {
+    const proPorImoveis = out?.oferta === 'investidor_pro' && pediuImoveisSemPlano;
+    if (estagio?.fase === 'conhecer' && out?.oferta && !assessoriaCabe && !proPorImoveis && !out.escalar) {
       const refeita = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
         instrucaoInterna: 'sua resposta anterior ofereceu um produto cedo demais. Reescreva SEM produto, preço nem link: reaja ao que a pessoa disse, entregue algo útil e faça UMA pergunta para conhecê-la melhor (objetivo, ou se quer aprender primeiro ou já arrematar).' });
       if (refeita?.resposta && !refeita.oferta) out = { ...refeita, dossie: refeita.dossie || out.dossie, perfilLead: refeita.perfilLead || out.perfilLead };
@@ -981,7 +1019,7 @@ async function atender(tel, pendentes) {
   // resposta, nem inscrição, e o Romualdo teve de assumir. Com ação pendente, uma frase curta segura a conversa
   // e o resto do fluxo (inscrição, grupo, encerramento) segue normalmente.
   if (!out?.resposta && out) {
-    const frase = fraseSoMarcador(out, conv?.nome);
+    const frase = fraseSoMarcador(out, nomeDaConversa(conv));
     if (frase) { out.resposta = frase; console.warn('[wa-resp] IA devolveu só marcador; frase padrão para não deixar a pessoa sem resposta'); }
   }
   if (!out?.resposta) {
@@ -1010,7 +1048,7 @@ async function atender(tel, pendentes) {
   // 13/12 (Orlando, "Certinho, vou aguardar"): a limpeza tirou tudo e o envio vazio voltou "Meta 400: text.body is
   // required" — a pessoa ficou sem resposta. Sem texto útil, vai a frase curta (ou a do marcador).
   if (!String(out.resposta || '').trim()) {
-    out.resposta = fraseSoMarcador({ ...out, resposta: '' }, conv?.nome) || `Combinado${nomeDeTratamento(conv?.nome) ? `, ${nomeDeTratamento(conv.nome)}` : ''}! Qualquer dúvida, estou por aqui.`;
+    out.resposta = fraseSoMarcador({ ...out, resposta: '' }, nomeDaConversa(conv)) || `Combinado${nomeDeTratamento(nomeDaConversa(conv)) ? `, ${nomeDeTratamento(nomeDaConversa(conv))}` : ''}! Qualquer dúvida, estou por aqui.`;
     console.warn('[wa-resp] resposta vazia depois da limpeza; frase padrão no lugar');
   }
   if (lotesCliente.length) out.resposta = `${out.resposta}\n\n${blocoLotes(lotesCliente, { cliente: !!perfil?.id })}`;
@@ -1126,6 +1164,12 @@ async function atender(tel, pendentes) {
   }
   // Etiqueta quente/morno/frio no CHAMADO (é o que a tela de Atendimento mostra). Só quando a IA
   // é a dona da etiqueta: depois que o operador troca à mão (origem 'operador'), a IA não mexe.
+  // 21/12: o nome que ela pediu vale para TODA mensagem desta conversa (lembretes e convites incluídos), não só no perfil.
+  const chamar = limparEscolhido(out.dossie?.chamar);
+  if (chamar && chamar !== conv?.nome_tratamento) {
+    await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { nome_tratamento: chamar }, 'return=minimal')
+      .catch((e) => console.warn('[wa-resp] nome de tratamento não gravado:', e?.message || e));
+  }
   if (out.dossie) {
     try {
       if (perfil && perfilDossie) {
@@ -1403,7 +1447,7 @@ async function despedirInativos(soTeste, t0) {
         // 13/12 (dono): ninguém sai da conversa sem o grupo do lançamento. Quem pediu a vaga sem e-mail recebe o texto da
         // vaga; os demais, o convite com a condição especial — no lugar da despedida.
         {
-          await enviarERegistrar(tel, vagaSemEmail(hist) ? textoVagaSemEmail(conv.nome, grupo) : textoConviteGrupo(conv.nome, grupo), 'oficial');
+          await enviarERegistrar(tel, vagaSemEmail(hist) ? textoVagaSemEmail(nomeDaConversa(conv), grupo) : textoConviteGrupo(nomeDaConversa(conv), grupo), 'oficial');
           await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { grupo_convidado_em: new Date().toISOString(), grupo_convidado_link: grupo.link }, 'return=minimal')
             .catch((e) => console.warn('[wa-resp] convite ao grupo não registrado:', e?.message || e));
           r.convites_sem_email = (r.convites_sem_email || 0) + 1;
@@ -1414,7 +1458,7 @@ async function despedirInativos(soTeste, t0) {
       // a última mensagem vira a última chamada (prazo + link) e conta como oferta do curso (o retorno vem depois, na janela).
       const cond = condicaoVigente(await lancamentosLidos(sb).catch((e) => { console.warn('[wa-resp] lançamentos ilegíveis na despedida:', e?.message || e); return []; }), agora);
       if (cond && !jaOfereceuCondicao(conv, cond)) {
-        await enviarERegistrar(tel, textoUltimaChamada(conv.nome, cond), 'oficial');
+        await enviarERegistrar(tel, textoUltimaChamada(nomeDaConversa(conv), cond), 'oficial');
         await registrarOferta(tel, conv, 'curso');
         if (ch && ch.status !== 'finalizado') {
           await sb('PATCH', `chamados?id=eq.${ch.id}&status=in.(aberto,saudacao)`, { status: 'finalizado', atualizado_em: new Date().toISOString() }, 'return=minimal')
@@ -1423,7 +1467,7 @@ async function despedirInativos(soTeste, t0) {
         r.ultimas_chamadas = (r.ultimas_chamadas || 0) + 1;
         continue;
       }
-      await enviarERegistrar(tel, engajada ? textoAteLogo(conv.nome) : textoDespedida(conv.nome), 'oficial');
+      await enviarERegistrar(tel, engajada ? textoAteLogo(nomeDaConversa(conv)) : textoDespedida(nomeDaConversa(conv)), 'oficial');
       if (ch && ch.status !== 'finalizado') {
         await sb('PATCH', `chamados?id=eq.${ch.id}&status=in.(aberto,saudacao)`, { status: 'finalizado', atualizado_em: new Date().toISOString() }, 'return=minimal');
       }

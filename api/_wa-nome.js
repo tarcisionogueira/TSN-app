@@ -9,11 +9,36 @@ const semAcento = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036
 
 /** Primeiro nome para usar na mensagem, ou '' quando o perfil não traz um nome de pessoa. */
 export function nomeDeTratamento(nome) {
-  const bruto = String(nome || '').trim();
+  // Nome que a PRÓPRIA pessoa pediu na conversa (21/12, nomeDaConversa): vale como ela escreveu, sem a régua do perfil.
+  if (nome && typeof nome === 'object') return limparEscolhido(nome.escolhido);
+  // 21/12: ".Andrea do Prado" saiu "Legal, .Andrea!" e "Ferreirinha😀" levava o emoji — pontuação e emoji nas pontas saem.
+  const bruto = String(nome || '').trim().replace(/^[^\p{L}]+/u, '');
   if (!bruto || /[@\d]/.test(bruto)) return '';
-  const p = bruto.split(/\s+/)[0];
+  const p = bruto.split(/\s+/)[0].replace(/[^\p{L}'’-]+$/u, '');
   if (!/^[\p{L}'’-]{3,30}$/u.test(p) || NAO_E_NOME.has(semAcento(p))) return '';
   return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+}
+
+/** Como a pessoa pediu para ser chamada: texto curto, só letras/espaço/ponto/hífen, ou ''. */
+export function limparEscolhido(v) {
+  const t = String(v || '').replace(/[^\p{L}\s.'’-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+  return /\p{L}{2,}/u.test(t) ? t.replace(/(^|\s)(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase()) : '';
+}
+
+/**
+ * O nome a usar com esta conversa (21/12, dono: "tem pessoas que no WhatsApp não colocam o nome: colocam Deus, família ou
+ * até pontuação, e a IA fica chamando dessa forma"). O nome que ela PEDIU (wa_conversas.nome_tratamento) vence o do perfil.
+ * Devolve o que `nomeDeTratamento` entende: { escolhido } ou o nome cru do perfil.
+ */
+export function nomeDaConversa(conv) {
+  const e = limparEscolhido(conv?.nome_tratamento);
+  return e ? { escolhido: e } : conv?.nome;
+}
+
+/** A IA já perguntou como a pessoa prefere ser chamada? (pergunta uma vez só) */
+export const RE_PERGUNTOU_NOME = /como (voc[eê] )?(prefere|gostaria de|quer) (que eu te chame|ser chamad[oa]|que eu (o|a) chame)|posso te chamar de/i;
+export function jaPerguntouNome(mensagens = []) {
+  return mensagens.some((m) => m.autor_tipo === 'ia' && RE_PERGUNTOU_NOME.test(String(m.conteudo || '')));
 }
 
 /** "hoje, às 20h" | "amanhã, às 20h" | null (longe: usa a data por extenso). */

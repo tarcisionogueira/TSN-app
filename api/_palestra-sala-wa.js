@@ -7,7 +7,7 @@
  * rodarem juntos. Configuração em app_config `wa_sala_palestra`: { sala, titulo, de, inicio, fim, marca } e, na
  * nova transmissão gravada, { publico: 'replay', novos_desde }.
  */
-import { nomeDeTratamento } from './_wa-nome.js';
+import { nomeDeTratamento, nomeDaConversa } from './_wa-nome.js';
 import { ehAutomatica, falaPedeResposta } from './_wa-fluxo.js';
 import { filtroReplay, REGRA_FORMATO } from './_wa-recuperacao.js';
 import { linkIndividual } from './_sala-link.js';
@@ -36,7 +36,7 @@ export function salaAberta(cfg, agoraMs = Date.now()) {
 const hora = (ms) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: 'numeric', minute: '2-digit', hour12: false }).format(new Date(ms)).replace(':00', 'h').replace(':', 'h');
 
 export function textoSala(conv, s, agoraMs = Date.now()) {
-  const nome = nomeDeTratamento(conv?.nome);
+  const nome = nomeDeTratamento(nomeDaConversa(conv));
   const ini = (t) => (nome ? `${nome}, ${t}` : `Olá! ${t[0].toUpperCase()}${t.slice(1)}`);
   const p = `a palestra *${s.titulo}*`;
   // Transmissão gravada (relatório de 15/12): o vídeo começa do zero para cada um que entra. Nada de "ao vivo" nem "últimos minutos";
