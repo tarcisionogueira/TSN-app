@@ -900,14 +900,17 @@ export default function Caso() {
   // Certidões recomendadas do laudo documental (raio-X jurídico) → checklist.
   const slugCert = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 60);
   useEffect(() => {
-    if (!caso?.imovel_id) return;
+    // 21/12: caso AVULSO não tem cliente_id — `.eq('user_id', null)` virava o texto "null" e o PostgREST respondia 400
+    // (erros_cliente 19/12). Sem cliente não há laudo dele; a lista começa vazia.
+    if (!caso?.imovel_id || !caso?.cliente_id) { setCertidoes([]); return; }
     let cancel = false;
     (async () => {
       // 19/08: sem o filtro de usuário, staff (que enxerga várias linhas por RLS) podia
       // receber o checklist de certidões do laudo de OUTRO cliente. O laudo que vale é o do
       // cliente DESTE caso.
-      const { data } = await supabase.from('analises_documental').select('result').eq('imovel_id', caso.imovel_id).eq('user_id', caso.cliente_id).limit(8);
+      const { data, error } = await supabase.from('analises_documental').select('result').eq('imovel_id', caso.imovel_id).eq('user_id', caso.cliente_id).limit(8);
       if (cancel) return;
+      if (error) { console.warn('[caso] certidões do laudo não lidas:', error.message); return; }
       let lista = [];
       for (const r of (data || [])) {
         const c = r?.result?.raioX?.certidoesRecomendadas;
@@ -917,7 +920,7 @@ export default function Caso() {
       setCertStatus(caso.certidoes_status && typeof caso.certidoes_status === 'object' ? caso.certidoes_status : {});
     })();
     return () => { cancel = true; };
-  }, [caso?.imovel_id, caso?.certidoes_status]);
+  }, [caso?.imovel_id, caso?.cliente_id, caso?.certidoes_status]);
 
   const toggleCert = async (nome) => {
     const k = slugCert(nome);
