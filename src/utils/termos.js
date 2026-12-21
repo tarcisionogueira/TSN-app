@@ -1,3 +1,4 @@
+import { textoFaixas, resumoFaixas } from './honorarioFaixas';
 // Termo de ciência de compra — versionado para rastreabilidade (chargeback).
 // Ao mudar o texto, incremente a versão: o aceite grava a versão vigente.
 // v3.0 (30/07/2026): termo AMPLO por produto — natureza informativa, IA, ausência de
@@ -36,7 +37,7 @@ export const TERMOS_VERSAO = '3.3';
 // assessorado 3.3 (23/10): a assessoria passa a incluir o Combo (Investidor Pro + Leilão de Veículos).
 // termos_uso 3.5 (05/12): pagamento de saque uma vez por mês, no dia 10 (item 8.4). Sobe JUNTO com
 // regra_negocio.saque.exige_termos_vigentes.versao ('termos_uso-v3.5').
-const VERSAO_FAMILIA = { assessorado: '3.3', clube: '3.2', termos_uso: '3.5' };
+const VERSAO_FAMILIA = { assessorado: '3.4', clube: '3.2', termos_uso: '3.5' };
 
 // ─── REGISTRO CENTRAL POR PRODUTO/SERVIÇO (pedido do dono, 30/07) ────────────────
 // Cada produto tem TÍTULO amigável (auditoria/comprovante/360) e TERMO próprio
@@ -157,7 +158,7 @@ export function termoDoProduto(key, { nome, valorLabel, modelo, inclui, bonus } 
     c.push('7. ACESSO IMEDIATO A CONTEÚDO DIGITAL. Solicito o acesso imediato ao conteúdo, antes do fim do prazo de arrependimento. Estou ciente de que, exercido o arrependimento no prazo legal, o estorno será integral; contudo, o consumo substancial do conteúdo no período poderá ser considerado na apuração de uso de má-fé do direito.');
   }
   if (base.honorarios) {
-    c.push('7. HONORÁRIOS DE ÊXITO. Estou ciente de que, em caso de arrematação bem-sucedida com apoio da assessoria, incidem 10% (dez por cento) de honorários de êxito sobre o valor da arrematação, observado o HONORÁRIO MÍNIMO de R$ 7.000,00 (sete mil reais) sempre que o valor apurado pelo percentual resultar inferior a esse montante, conforme contrato de prestação de serviços. Estou ciente e concordo que TODOS os pagamentos devidos nesta contratação — inclusive os honorários de êxito — devem ser processados EXCLUSIVAMENTE pelos meios de pagamento disponibilizados na Plataforma; o pagamento de qualquer valor por fora da Plataforma, por qualquer meio informal, configura quebra contratual por tentativa de extravio de valores e exime o BidPro Brasil de qualquer responsabilidade sobre a continuidade das etapas subsequentes do fluxo de arrematação, sem prejuízo da exigibilidade integral dos valores devidos.');
+    c.push('7. HONORÁRIOS DE ÊXITO. Estou ciente de que, em caso de arrematação bem-sucedida com apoio da assessoria, incidem honorários de êxito sobre o valor da arrematação pelo percentual da faixa em que ele se enquadrar — ' + textoFaixas() + ' —, observado o HONORÁRIO MÍNIMO de R$ 7.000,00 (sete mil reais) sempre que o valor apurado pelo percentual resultar inferior a esse montante, conforme contrato de prestação de serviços. Estou ciente e concordo que TODOS os pagamentos devidos nesta contratação — inclusive os honorários de êxito — devem ser processados EXCLUSIVAMENTE pelos meios de pagamento disponibilizados na Plataforma; o pagamento de qualquer valor por fora da Plataforma, por qualquer meio informal, configura quebra contratual por tentativa de extravio de valores e exime o BidPro Brasil de qualquer responsabilidade sobre a continuidade das etapas subsequentes do fluxo de arrematação, sem prejuízo da exigibilidade integral dos valores devidos.');
   }
   // 8. Conta pessoal + PI
   c.push('8. CONTA PESSOAL E PROPRIEDADE INTELECTUAL. O acesso é pessoal e intransferível; o compartilhamento de credenciais ou a revenda de conteúdo autoriza a suspensão da conta. Relatórios, análises, cursos, ebooks, marcas e software são protegidos por direitos autorais e de propriedade intelectual, sendo vedadas reprodução, distribuição ou uso comercial sem autorização escrita, ressalvado o uso do relatório pelo próprio contratante na negociação do imóvel analisado.');
@@ -185,7 +186,7 @@ export function termoDoProduto(key, { nome, valorLabel, modelo, inclui, bonus } 
  * @param {string} p.valorLabel  Valor formatado (ex.: "R$ 49,90")
  * @param {'recorrente'|'unico'|'parcelado'} p.modelo  Modelo de cobrança
  * @param {string} [p.inclui]    Resumo do que está incluso
- * @param {boolean} [p.honorarios] Se incide 10% de honorários em caso de êxito
+ * @param {boolean} [p.honorarios] Se incidem honorários de êxito (tabela por faixa) em caso de êxito
  */
 export function montarTermo({ nome, valorLabel, modelo = 'unico', inclui = '', honorarios = false }) {
   const cobranca = modelo === 'recorrente' ? 'assinatura mensal recorrente'
@@ -200,7 +201,7 @@ export function montarTermo({ nome, valorLabel, modelo = 'unico', inclui = '', h
     linhas.push('Autorizo a cobrança recorrente e estou ciente de que posso cancelar a qualquer momento pela plataforma, sem multa.');
   }
   if (honorarios) {
-    linhas.push('Estou ciente de que, em caso de arrematação bem-sucedida, incidirão 10% de honorários sobre o valor arrematado, com honorário mínimo de R$ 7.000,00 quando o percentual resultar em valor inferior.');
+    linhas.push('Estou ciente de que, em caso de arrematação bem-sucedida, incidirão honorários de êxito sobre o valor arrematado pela tabela de faixas (' + resumoFaixas() + '), com honorário mínimo de R$ 7.000,00 quando o percentual resultar em valor inferior.');
   }
   linhas.push('Reconheço esta cobrança como legítima e de minha responsabilidade. Confirmo a leitura dos Termos de Uso e da Política de Privacidade.');
   return linhas.join(' ');

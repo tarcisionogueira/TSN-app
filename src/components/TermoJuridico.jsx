@@ -26,7 +26,8 @@
 import React from 'react';
 import { DECLARACAO_REPASSE } from './ConviteParceiro';
 
-export const TERMO_JURIDICO_VERSAO = 'v9-2026-10'; // v9 (16/10): nota fiscal em todo saque, repasse pelo bruto (item 7)
+export const TERMO_JURIDICO_VERSAO = 'v10-2026-12'; // v10 (21/12): honorário de êxito por FAIXA (10% → 6%); participações passam a ser fatias do honorário (item 6)
+// v9 (16/10): nota fiscal em todo saque, repasse pelo bruto (item 7)
 // v8 (16/10): parceiro passa a 1 ponto percentual do arrematado (10% do honorário) — item 6
 // v7 (10/10): intermediação do pagamento e responsabilidade fiscal (item 7)
 
@@ -55,7 +56,7 @@ export const TERMO_JURIDICO = [
   },
   {
     t: '6. Como você é remunerado',
-    d: 'A remuneração é por ÊXITO. Quando a arrematação de um cliente que você acompanhou se concretiza, o BidPro Brasil recebe honorário de êxito de 10% sobre o valor arrematado, e esse honorário é dividido MEIO A MEIO entre você e a plataforma, depois de descontada a participação do parceiro que indicou o cliente, quando houver. Na prática: (a) SEM parceiro envolvido, você recebe 50% do honorário — 5% do valor arrematado; (b) COM parceiro, o parceiro recebe um ponto percentual (10% do honorário) e o restante é dividido meio a meio, cabendo a você 4,5% do valor arrematado. O desconto do parceiro sai igualmente dos dois lados, nunca só do seu. (c) Se VOCÊ MESMO for o parceiro que indicou o cliente, acumula as duas participações — 5,5% do valor arrematado —, desde que também tenha aderido ao Programa de Parceiros. Você pode ter um percentual individual diferente, registrado no seu perfil, que prevalece sobre o padrão quando existir. Essa participação remunera TODO o seu trabalho no caso — a análise, o parecer, a reunião com o investidor e o acompanhamento —, e não há cobrança nem pagamento à parte por nenhuma dessas etapas. NÃO há remuneração fixa, por hora, por parecer emitido, por reunião realizada ou por caso que não resulte em arrematação. O valor é calculado sobre o estado vigente das regras no momento em que a arrematação é distribuída; casos já distribuídos não são recalculados.',
+    d: 'A remuneração é por ÊXITO. Quando a arrematação de um cliente que você acompanhou se concretiza, o BidPro Brasil recebe honorário de êxito sobre o valor arrematado pela tabela por faixa do contrato com o cliente (10% até R$ 2 milhões, decrescendo por faixa até 6% acima de R$ 10 milhões, com honorário mínimo), e esse honorário é dividido MEIO A MEIO entre você e a plataforma, depois de descontada a participação do parceiro que indicou o cliente, quando houver. Na prática: (a) SEM parceiro envolvido, você recebe 50% do honorário (numa arrematação de até R$ 2 milhões, 5% do valor arrematado); (b) COM parceiro, o parceiro recebe 10% do honorário e o restante é dividido meio a meio, cabendo a você 45% do honorário (4,5% do valor arrematado até R$ 2 milhões). O desconto do parceiro sai igualmente dos dois lados, nunca só do seu. (c) Se VOCÊ MESMO for o parceiro que indicou o cliente, acumula as duas participações — 55% do honorário —, desde que também tenha aderido ao Programa de Parceiros. Você pode ter um percentual individual diferente, registrado no seu perfil, que prevalece sobre o padrão quando existir. Essa participação remunera TODO o seu trabalho no caso — a análise, o parecer, a reunião com o investidor e o acompanhamento —, e não há cobrança nem pagamento à parte por nenhuma dessas etapas. NÃO há remuneração fixa, por hora, por parecer emitido, por reunião realizada ou por caso que não resulte em arrematação. O valor é calculado sobre o estado vigente das regras no momento em que a arrematação é distribuída; casos já distribuídos não são recalculados.',
   },
   {
     t: '7. Quando e como você recebe',

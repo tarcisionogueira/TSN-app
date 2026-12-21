@@ -33,6 +33,7 @@ export const config = { runtime: 'edge' };
 
 import { getAuthUser, getUserRoleById } from './_auth.js';
 import { gerarTermoAssessoria, gerarProcuracao } from './_termo-assessoria.js';
+import { honorarioExito } from '../src/utils/honorarioFaixas.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -226,13 +227,10 @@ export default async function handler(req) {
   let arrematacao_id = null, honorarios_valor = null;
   if (promover_assessorado === true && valor > 0 && caso?.id) {
     try {
-      const cfgRes = await sb('config_honorarios?id=eq.1&select=total_pct,honorario_minimo');
+      const cfgRes = await sb('config_honorarios?id=eq.1&select=total_pct,honorario_minimo,faixas');
       const [cfg] = cfgRes.ok ? await cfgRes.json().catch(() => []) : [];
-      const totalPct = Number(cfg?.total_pct) || 10;
-      // HONORÁRIO MÍNIMO (termo de adesão, decisão do dono 30/07): R$ 7.000,00 sempre que
-      // o percentual resultar em valor inferior a esse montante.
-      const minimo = Number(cfg?.honorario_minimo) || 7000;
-      honorarios_valor = Math.max(Math.round(valor * (totalPct / 100) * 100) / 100, minimo);
+      // 21/12: tabela por faixa (10% → 6%) + HONORÁRIO MÍNIMO (R$ 7.000, termo de adesão 30/07) — mesma conta do banco
+      honorarios_valor = honorarioExito(valor, { ...cfg, honorario_minimo: Number(cfg?.honorario_minimo) || 7000 }).honorario;
       const arrRes = await sb('arrematacoes?on_conflict=caso_id', {
         method: 'POST',
         headers: { Prefer: 'resolution=merge-duplicates,return=representation' },

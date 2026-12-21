@@ -99,7 +99,7 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {})
   const combo = planos.find((p) => p.plano_key === 'combo' && p.ativo);
   if (combo) linhas.push(`- ${combo.nome} (quem quer imóveis E veículos): ${brl(combo.preco)}/mês${combo.preco_anual ? ` ou ${brl(combo.preco_anual)}/ano` : ''}. Link: ${SITE}/?${UTM}&utm_content=plano_combo#/planos`);
   const ass = planos.find((p) => p.plano_key === 'assessorado' && p.ativo);
-  if (ass) linhas.push(`- ${ass.nome} (equipe faz a arrematação com o cliente, do edital à posse): ${brl(ass.preco)} parcelado${ass.preco_vista ? ` ou ${brl(ass.preco_vista)} à vista` : ''}${Number(ass.honorarios_exito_pct) > 0 ? ` + ${Number(ass.honorarios_exito_pct)}% de êxito sobre a arrematação` : ''}. Contrata pelo site. Link: ${SITE}/?${UTM}&utm_content=plano_assessoria#/planos?plano=assessorado`);
+  if (ass) linhas.push(`- ${ass.nome} (equipe faz a arrematação com o cliente, do edital à posse): ${brl(ass.preco)} parcelado${ass.preco_vista ? ` ou ${brl(ass.preco_vista)} à vista` : ''}${Number(ass.honorarios_exito_pct) > 0 ? ' + êxito por faixa sobre a arrematação (10% até R$ 2 milhões, decrescendo até 6% acima de R$ 10 milhões; mínimo R$ 7.000)' : ''}. Contrata pelo site. Link: ${SITE}/?${UTM}&utm_content=plano_assessoria#/planos?plano=assessorado`);
   for (const e of ebooks.filter((x) => x.ativo && Number(x.preco) > 0).slice(0, 6)) {
     linhas.push(`- E-BOOK "${e.titulo}": ${brl(e.preco)}${e.concede_plano === 'top2' && e.concede_meses ? ` (inclui ${e.concede_meses} mês do Investidor Pro)` : ''}. Link: ${SITE}/p/ebook/${e.id}?${UTM}&utm_content=ebook`);
   }

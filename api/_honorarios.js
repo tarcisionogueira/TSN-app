@@ -17,6 +17,8 @@
 
 // Projeta a distribuição de UMA arrematação a partir do estado ATUAL.
 // `db` → função REST (retorna { data }). `arr` → linha de arrematacoes.
+import { honorarioExito } from '../src/utils/honorarioFaixas.js';
+
 export async function calcularDistribuicao(db, arr) {
   const valor = Number(arr.valor_arrematado || 0);
   // SEM FALLBACK (16/10). Havia um padrão embutido aqui ({consultor_pct: 0, ...}) — cópia que
@@ -24,16 +26,16 @@ export async function calcularDistribuicao(db, arr) {
   // 0% para o parceiro e era GRAVADA assim (forma 2 do CLAUDE.md: "não consegui ler" virando
   // "não há"). Dinheiro não se calcula com número inventado: lança, e quem chama
   // (liquidarHonorario, monitor) já trata exceção.
-  const lida = await db('config_honorarios?id=eq.1&select=total_pct,admin_pct,advogado_pct,analista_pct,consultor_pct,honorario_minimo');
+  const lida = await db('config_honorarios?id=eq.1&select=total_pct,admin_pct,advogado_pct,analista_pct,consultor_pct,honorario_minimo,faixas');
   const cfg = lida.data?.[0];
   if (!cfg) throw new Error(`config_honorarios ilegível (HTTP ${lida.status ?? '?'}) — distribuição não calculada`);
   const total = Number(cfg.total_pct) || 10;
   // HONORÁRIO MÍNIMO (termo de adesão, decisão do dono 30/07): o texto que o cliente aceita
   // promete R$ 7.000,00 sempre que 10% do valor arrematado ficar abaixo disso. O total
   // distribuído tem que refletir o que foi de fato cobrado — nunca o percentual cru.
-  const minimo = Number(cfg.honorario_minimo) || 7000;
-  const honorarioBase = valor * total / 100;
-  const honorarioReal = Math.max(honorarioBase, minimo);
+  // FAIXAS (21/12): o honorário cobrado segue a tabela por faixa (10% → 6%) com o mínimo. `total` (10)
+  // continua sendo só a BASE das fatias: parceiro 1 de 10 = 10% do honorário, qualquer que seja a faixa.
+  const honorarioReal = honorarioExito(valor, { ...cfg, honorario_minimo: Number(cfg.honorario_minimo) || 7000 }).honorario;
   // `created_at` (06/10): `perfis` não tem `criado_em` — o 400 deixava adminRow vazio, a linha do admin saía
   // sem id e `distribuirHonorarios` a DESCARTAVA (filtra `l.id`): a fatia do admin nunca seria creditada.
   const adminRow = (await db('perfis?role=eq.admin&ativo=eq.true&select=id,nome&order=created_at.asc&limit=1')).data?.[0];

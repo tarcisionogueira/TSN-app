@@ -19,6 +19,7 @@
 // Sem dependência de supabase-js: roda no Edge (atribuir-arremate) e no Node (auto-contrato).
 
 import { dadosConhecidosDoSignatario, preencherSignatario } from './_signatario.js';
+import { textoFaixas, lerFaixas } from '../src/utils/honorarioFaixas.js';
 
 const BASE = `CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE ASSESSORIA PARA ARREMATAÇÃO EM LEILÕES
 
@@ -40,8 +41,8 @@ CLÁUSULA SEGUNDA — DAS EXCLUSÕES DE ESCOPO
 
 CLÁUSULA TERCEIRA — DA REMUNERAÇÃO E HONORÁRIOS
 3.1. Pelos serviços iniciais de assessoria (referentes a 1 imóvel), a CONTRATANTE pagará à CONTRATADA, conforme a modalidade escolhida no ato da contratação: (a) R$ 6.000,00 (seis mil reais) parcelados em 12 (doze) parcelas mensais de R$ 500,00 (quinhentos reais); ou (b) R$ 4.800,00 (quatro mil e oitocentos reais) em pagamento único à vista, com 20% (vinte por cento) de desconto sobre o total parcelado. O pagamento é feito via PIX/cartão em favor da NOGUEIRA EMPREENDIMENTOS LTDA.
-3.2. A título de honorários de êxito na arrematação, a CONTRATANTE pagará o percentual fixo de 10% (dez por cento) sobre o valor final da arrematação do bem, independentemente da modalidade de pagamento escolhida.
-3.3. Fica estipulado o valor mínimo de R$ 5.000,00 (cinco mil reais) a título de honorários de êxito, caso o percentual de 10% resulte em montante inferior.
+3.2. A título de honorários de êxito na arrematação, a CONTRATANTE pagará sobre o valor final da arrematação do bem o percentual da faixa em que esse valor se enquadrar: ${textoFaixas()}. O percentual independe da modalidade de pagamento escolhida.
+3.3. Fica estipulado o valor mínimo de R$ 7.000,00 (sete mil reais) a título de honorários de êxito, caso o percentual da faixa resulte em montante inferior.
 3.4. O pagamento dos honorários de êxito deverá ser feito de forma simultânea ao pagamento da comissão do leiloeiro e da arrematação, seja a aquisição à vista ou financiada/hipotecada/parcelada.
 3.5. Os honorários não se confundem com a comissão do leiloeiro, custas processuais, taxas, impostos (ITBI, IPVA etc.) ou despesas de remoção, de exclusiva responsabilidade da CONTRATANTE.
 3.6. Na modalidade hipotecada (parcelamento do leilão judicial), o escopo ordinário limita-se ao arremate e imissão na posse; o acompanhamento das parcelas mensais dependerá de profissional próprio da CONTRATANTE ou de contratação complementar com a CONTRATADA.
@@ -85,12 +86,12 @@ const ORIGIN = () => process.env.APP_ORIGIN || 'https://bidprobrasil.com.br';
 export async function precosAssessoria(sb) {
   const [rP, rH] = await Promise.all([
     sb('planos_config?plano_key=eq.assessorado&select=preco,preco_vista&limit=1'),
-    sb('config_honorarios?id=eq.1&select=total_pct,honorario_minimo'),
+    sb('config_honorarios?id=eq.1&select=total_pct,honorario_minimo,faixas'),
   ]);
   if (!rP.ok || !rH.ok) return null;
   const [p] = await rP.json(); const [h] = await rH.json();
   if (!(Number(p?.preco) > 0)) return null;
-  return { parcelado: Number(p.preco), vista: Number(p.preco_vista) || null, pct: Number(h?.total_pct) || 10, minimo: Number(h?.honorario_minimo) || null };
+  return { parcelado: Number(p.preco), vista: Number(p.preco_vista) || null, pct: Number(h?.total_pct) || 10, minimo: Number(h?.honorario_minimo) || null, faixas: lerFaixas(h) };
 }
 
 // isento · a cobrar (parcelado/vista → cobrança avulsa) · já pago (parcelado_pago/vista_pago → só registra)
@@ -108,7 +109,7 @@ export function termoAssessoria(precos, atribuido = null) {
   const opcaoVista = precos.vista ? `; ou (b) ${brl(precos.vista)} em pagamento único à vista` : '';
   let t = BASE
     .replace(/^3\.1\. [^\n]*$/m, `3.1. Pelos serviços iniciais de assessoria (referentes a 1 imóvel), a CONTRATANTE pagará à CONTRATADA, conforme a modalidade escolhida no ato da contratação: (a) ${brl(precos.parcelado)} parcelados em 12 (doze) parcelas mensais de ${parcela}${opcaoVista}. O pagamento é feito pelos meios da Plataforma BidPro Brasil, em favor da NOGUEIRA EMPREENDIMENTOS LTDA.`)
-    .replace(/^3\.2\. A título de honorários de êxito na arrematação, a CONTRATANTE pagará o percentual fixo de 10% \(dez por cento\)/m, `3.2. A título de honorários de êxito na arrematação, a CONTRATANTE pagará o percentual fixo de ${precos.pct}%`)
+    .replace(/^3\.2\. [^\n]*$/m, precos.faixas ? `3.2. A título de honorários de êxito na arrematação, a CONTRATANTE pagará sobre o valor final da arrematação do bem o percentual da faixa em que esse valor se enquadrar: ${textoFaixas(precos.faixas)}. O percentual independe da modalidade de pagamento escolhida.` : `3.2. A título de honorários de êxito na arrematação, a CONTRATANTE pagará o percentual fixo de ${precos.pct}% sobre o valor final da arrematação do bem, independentemente da modalidade de pagamento escolhida.`)
     .replace(/^3\.3\. [^\n]*$/m, precos.minimo ? `3.3. Fica estipulado o valor mínimo de ${brl(precos.minimo)} a título de honorários de êxito, caso o percentual resulte em montante inferior.` : '$&');
   if (!atribuido) return t;
 

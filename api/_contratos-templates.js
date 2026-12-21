@@ -15,6 +15,8 @@
  * [ENDEREÇO_SIGNATÁRIO], [CIDADE_UF_SIGNATÁRIO], [CEP_SIGNATÁRIO]
  */
 
+import { textoFaixas } from "../src/utils/honorarioFaixas.js";
+
 const EMPRESA = {
   razao: 'NOGUEIRA EMPREENDIMENTOS LTDA',
   cnpj: '02.311.492/0001-61',
@@ -200,8 +202,8 @@ CLÁUSULA SEGUNDA — DAS EXCLUSÕES DE ESCOPO
 
 CLÁUSULA TERCEIRA — DA REMUNERAÇÃO E HONORÁRIOS
 3.1. Pelos serviços iniciais de assessoria (referentes a 1 imóvel), a CONTRATANTE pagará à CONTRATADA o valor de [VALOR_SERVICO], de forma imediata à assinatura deste contrato, via PIX em favor da ${EMPRESA.razao} (chave CNPJ nº ${EMPRESA.cnpj}).
-3.2. A título de honorários de êxito na arrematação, a CONTRATANTE pagará o percentual fixo de 10% (dez por cento) sobre o valor final da arrematação do bem.
-3.3. Fica estipulado o valor mínimo de R$ 5.000,00 (cinco mil reais) a título de honorários de êxito, caso o percentual de 10% resulte em montante inferior.
+3.2. A título de honorários de êxito na arrematação, a CONTRATANTE pagará sobre o valor final da arrematação do bem o percentual da faixa em que esse valor se enquadrar: ${textoFaixas()}.
+3.3. Fica estipulado o valor mínimo de R$ 7.000,00 (sete mil reais) a título de honorários de êxito, caso o percentual da faixa resulte em montante inferior.
 3.4. O pagamento dos honorários de êxito deverá ser feito de forma simultânea ao pagamento da comissão do leiloeiro e da arrematação, seja a aquisição à vista ou financiada/hipotecada/parcelada.
 3.5. Os honorários não se confundem com a comissão do leiloeiro, custas processuais, taxas, impostos (ITBI, IPVA etc.) ou despesas de remoção, de exclusiva responsabilidade da CONTRATANTE.
 3.6. Na modalidade hipotecada (parcelamento do leilão judicial), o escopo ordinário limita-se ao arremate e imissão na posse; o acompanhamento das parcelas mensais dependerá de profissional próprio da CONTRATANTE ou de contratação complementar com a CONTRATADA.

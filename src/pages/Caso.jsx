@@ -26,6 +26,7 @@ import AcompanhamentoJuridicoCaso from '../components/AcompanhamentoJuridicoCaso
 import AndamentoProcessoCaso from '../components/AndamentoProcessoCaso';
 import EmailsDoCaso from '../components/EmailsDoCaso';
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
+import { honorarioExito } from '../utils/honorarioFaixas';
 
 // ─── Estilos base ────────────────────────────────────────────────────────────
 const card = { background:'white', borderRadius:16, border:'1px solid #e2e8f0', padding:'20px 22px', boxShadow:'0 1px 4px rgba(0,0,0,0.04)' };
@@ -1091,7 +1092,8 @@ export default function Caso() {
 
       // HONORÁRIO MÍNIMO (termo de adesão, decisão do dono 30/07): o texto já promete
       // R$ 7.000,00 sempre que 10% ficar abaixo disso — o cálculo tinha que aplicar o piso.
-      const honorariosValor = Math.max(valor * (honorariosConfig.total_pct / 100), Number(honorariosConfig.honorario_minimo) || 7000);
+      // 21/12: tabela por faixa (10% → 6%) com o mínimo — a mesma conta que o banco aplica
+      const honorariosValor = honorarioExito(valor, { ...honorariosConfig, honorario_minimo: Number(honorariosConfig.honorario_minimo) || 7000 }).honorario;
 
       // 19/08: `user.id` aqui era o defeito de identidade do modo suporte — o staff
       // registrando pelo cliente gravava a arrematação EM NOME DO ADMIN (e o rateio de
@@ -2262,15 +2264,17 @@ export default function Caso() {
                 </div>
                 {arrForm.valor_arrematado && (() => {
                   const valorNum = parseFloat(String(arrForm.valor_arrematado).replace(/\./g,'').replace(',','.')) || 0;
-                  const minimo = Number(honorariosConfig.honorario_minimo) || 7000;
-                  const estimado = Math.max(valorNum * honorariosConfig.total_pct / 100, minimo);
-                  const aplicouMinimo = estimado === minimo && valorNum * honorariosConfig.total_pct / 100 < minimo;
+                  const calc = honorarioExito(valorNum, { ...honorariosConfig, honorario_minimo: Number(honorariosConfig.honorario_minimo) || 7000 });
+                  const estimado = calc.honorario;
+                  const aplicouMinimo = calc.aplicou === 'minimo';
+                  const base = Number(honorariosConfig.total_pct) || 10;
                   return (
                     <div style={{ padding:'10px 14px', background:'#f0fdf4', borderRadius:8, fontSize:12, color:'#166534' }}>
-                      Honorários estimados ({Number(honorariosConfig.total_pct).toFixed(2)}%): <strong>{fmt(estimado)}</strong>
+                      Honorários estimados ({calc.pct}% — faixa do valor): <strong>{fmt(estimado)}</strong>
                       {aplicouMinimo && <span style={{ marginLeft:6, fontSize:10.5, color:'#92400e', fontWeight:700 }}>(honorário mínimo aplicado)</span>}
+                      {calc.aplicou === 'faixa_anterior' && <span style={{ marginLeft:6, fontSize:10.5, color:'#92400e', fontWeight:700 }}>(piso da faixa anterior)</span>}
                       <div style={{ fontSize:11, marginTop:4, color:'#64748b' }}>
-                        Admin {Number(honorariosConfig.admin_pct).toFixed(2)}% · Advogado {Number(honorariosConfig.advogado_pct).toFixed(2)}% · Analista {Number(honorariosConfig.analista_pct).toFixed(2)}%
+                        Fatias do honorário: Admin {Math.round(Number(honorariosConfig.admin_pct) / base * 100)}% · Advogado {Math.round(Number(honorariosConfig.advogado_pct) / base * 100)}% · Analista {Math.round(Number(honorariosConfig.analista_pct) / base * 100)}%
                       </div>
                     </div>
                   );

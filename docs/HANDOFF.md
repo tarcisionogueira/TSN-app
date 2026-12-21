@@ -42779,3 +42779,23 @@ o 369691897.
 - Merchant Center: "Atualizar" o feed não muda o status do produto na hora. A verificação da página de destino é
   outra etapa e leva horas ou dias.
 - O KDP Select vale até o fim do período de 90 dias, mesmo com a renovação desligada.
+
+## 21/12 — Honorário de êxito por FAIXA (decisão do dono, sugestão do Dr. Roberto Cajado)
+
+**Tabela vigente** (percentual cheio de propósito — "número quebrado dá espaço para barganha"):
+até R$ 2 mi **10%** · até 4 mi **9%** · até 6 mi **8%** · até 10 mi **7%** · acima **6%**. O percentual incide sobre
+o valor TOTAL; o honorário nunca fica abaixo do máximo da faixa anterior (200 mil · 360 mil · 480 mil · 700 mil), para
+que arrematar mais nunca custe menos; o mínimo de R$ 7.000 continua.
+
+- **Fonte da verdade:** `config_honorarios.faixas` (jsonb) + `public.honorario_exito_valor(valor)` — a trava
+  `arrematacoes_protege_honorarios` usa a função. A mesma conta em JS: `src/utils/honorarioFaixas.js`
+  (`honorarioExito`), usada por `_honorarios.js` (distribuição), `atribuir-arremate.js` e `Caso.jsx`.
+  `total_pct = 10` segue só como BASE das fatias (parceiro 1/10 = 10% do honorário em qualquer faixa).
+- **Regra registrada:** `regra_negocio.honorario.exito_faixas` (aplicada_por `honorario_exito_valor`); auditoria 0 crítico.
+- **Não recalcula o passado:** honorário já gravado fica como está.
+- **Textos atualizados:** contrato de assessoria (`_termo-assessoria.js` 3.2/3.3 — a 3.3 dizia R$ 5.000, agora R$ 7.000),
+  modelo operacional (`_contratos-templates.js`), termo de ciência (`termos.js`, assessorado v3.4), termo do advogado
+  (v10: participação em % do honorário), Programa de Parceiros (v17, item 3d), PagarHonorario, cursos.js, atendimento WhatsApp.
+  Advogados e parceiros vão ver o re-aceite (versão nova).
+- **Cópia estática:** `FAIXAS_VIGENTES` em honorarioFaixas.js alimenta os TEXTOS. Mudou a tabela no banco → mude lá e suba as versões.
+
