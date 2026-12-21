@@ -1,0 +1,54 @@
+name: Pestana — resultado na hora do pregão
+
+# 21/12 (#399): a Pestana só mostra "Vendido" entre o fechamento do lote e o fim do leilão; depois o lote some da API.
+# A coleta diária (veiculos-puppeteer.yml, 12h UTC) roda fora dessa janela e gravou 0 vendido em 5.135 veículos.
+# Pregões: 10h e 14h de Brasília, seg–qui. Esta leitura curta só lê os leilões do momento e só grava resultado
+# (vendido) — não coleta acervo nem desliga lote. Custo: minutos do GitHub (repo público), sem Bright Data.
+on:
+  schedule:
+    - cron: '37 14,16,19 * * 1-5'   # 11h37, 13h37 e 16h37 de Brasília
+  workflow_dispatch:
+
+jobs:
+  pestana-resultado:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            libatk-bridge2.0-0 libdrm2 libxkbcommon0 libxcomposite1 \
+            libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 \
+            libpango-1.0-0 libcairo2 libatspi2.0-0 libgtk-3-0
+
+      - name: Ler resultado dos pregões em andamento
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SCRAPER_FONTES: PESTANA_RESULTADO
+        run: node scripts/scraper-puppeteer.mjs
+
+      - name: Notify on failure
+        if: failure() || cancelled()
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          curl -s -L --post301 --post302 --post303 -X POST "${APP_BASE_URL:-https://bidprobrasil.com.br}/api/notify-scraper" \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{"tipo":"Pestana resultado","etapa":"'"$JOB_STATUS"'","mensagem":"Leitura de resultado da Pestana falhou ou estourou o tempo.","run_id":"'$GITHUB_RUN_ID'","run_url":"https://github.com/'$GITHUB_REPOSITORY'/actions/runs/'$GITHUB_RUN_ID'"}' || true
+        continue-on-error: true
