@@ -4547,11 +4547,11 @@ async function scraperVendasGov() {
 // Só toca lote ainda sem resultado (ou indeterminado); `.select()` prova quantos mudaram.
 // 19/12 (#399): também para VEÍCULOS (`tabela = 'veiculos_leilao'`, sem a coluna resultado_origem). O ramo de veículos
 // descartava o "Vendido" sem gravar, e 5.135 veículos PESTANA com pregão passado seguiam sem resultado nenhum.
-async function registrarVendidosPestana(vendidos, tabela = 'imoveis_leilao') {
+async function registrarVendidosPestana(vendidos, tabela = 'imoveis_leilao', origem = 'api_pestana') {
   let gravados = 0;
   for (const [fonteId, valor] of vendidos) {
     const patch = { resultado_leilao: 'vendido', resultado_apurado_em: new Date().toISOString() }; // mesmos campos de patchDaApuracao
-    if (tabela === 'imoveis_leilao') patch.resultado_origem = 'api_pestana';
+    if (tabela === 'imoveis_leilao') patch.resultado_origem = origem;
     else patch.teve_lance = true;
     if (valor) patch.valor_lance_vencedor = valor;
     const { data, error } = await supabase.from(tabela).update(patch)
@@ -4564,55 +4564,69 @@ async function registrarVendidosPestana(vendidos, tabela = 'imoveis_leilao') {
   return gravados;
 }
 
-// RESULTADO DA PESTANA NA HORA DO PREGÃO (21/12, #399). O lote só mostra "Vendido" entre o fechamento dele e o fim do
-// leilão; depois some da /api/v2/lote (recon 25/09). A coleta diária roda fora dessa janela e gravou 0 vendido em 5.135
-// veículos e 5.346 imóveis com pregão passado. Esta leitura curta roda DURANTE os pregões (10h e 14h de Brasília, seg–qui;
-// ver veiculos-puppeteer.yml): só os leilões do momento, só grava resultado. Não faz upsert nem sweep do acervo.
-// Carimba `pestana_resultado` com o que leu — "0 vendido" com "0 leilão na janela" não é a mesma coisa que com 3.
+// RESULTADO DA PESTANA PELO LANCE (21/12, #399). Medido ao vivo em 21/12: a /api/v2/lote IGNORA leilao/page/qtd (uma
+// chamada devolve TODOS os ~924 lotes correntes, 7,8 MB) e NÃO tem status "Vendido" (só Disponível/Retirado). O que ela
+// mostra é o lance ao vivo: `valor` > 0 com `arrematante` mascarado = maior lance do momento. A primeira versão deste
+// modo (8380eb5b) procurava "Vendido" página a página e leu 71.148 "lotes" (a mesma lista ~77 vezes) para achar 0.
+// Agora: UMA leitura; grava o último lance visto (só em lote sem resultado — a tela só mostra o valor com resultado
+// apurado); e lote PESTANA com lance >= mínimo gravado, pregão passado e AUSENTE de uma lista sã vira 'vendido'.
+// Não infere 'sem_lance' (lance no último segundo existe). Lista curta ou com falha = não conclui nada (forma 4).
 async function apurarResultadoPestana(browser) {
   const page = await browser.newPage();
-  const out = { leiloes_na_janela: 0, lotes_lidos: 0, vendidos_vistos: 0, falhas: [] };
+  const out = { lotes_lidos: 0, com_lance: 0, abaixo_do_minimo: 0, lances_gravados: 0, vendidos_por_sumico: 0, falhas: [] };
   try {
     await page.setUserAgent(USER_AGENT);
     await page.setExtraHTTPHeaders({ 'Accept-Language': 'pt-BR,pt;q=0.9' });
     try { await page.goto(`${PESTANA_BASE}/lotes/veiculos`, { waitUntil: 'domcontentloaded', timeout: 45000 }); }
     catch (e) { console.log(`    Pestana resultado: goto (${String(e.message).slice(0, 35)})`); }
     await new Promise(r => setTimeout(r, 4000));
-    const leiloes = await page.evaluate(async () => {
-      try { const r = await fetch('/api/v2/leilao', { headers: { Accept: 'application/json' } }); return r.ok ? await r.json() : `HTTP ${r.status}`; }
-      catch (e) { return `rede: ${String(e?.message || e).slice(0, 40)}`; }
-    }).catch((e) => `evaluate: ${String(e?.message || e).slice(0, 40)}`);
-    if (!Array.isArray(leiloes)) { out.falhas.push(`lista de leilões: ${leiloes}`); return out; }
-    // Janela: começou nas últimas 10 h ou começa nos próximos 30 min (o leilão de 14h fecha lote a lote até a noite).
-    const agora = Date.now();
-    const alvo = leiloes.filter((l) => l?.id != null && l.data && Date.parse(l.data) <= agora + 30 * 60e3 && Date.parse(l.data) >= agora - 10 * 3600e3);
-    out.leiloes_na_janela = alvo.length;
-    const vendVeic = new Map(), vendImov = new Map();
-    for (const leilao of alvo) {
-      for (let pg = 1; pg <= 20; pg++) {
-        const pagina = await paginaLotesPestana(page, leilao.id, pg, 300);
-        if (!Array.isArray(pagina)) { out.falhas.push(`leilão ${leilao.id} p${pg} (${pagina})`); break; }
-        out.lotes_lidos += pagina.length;
-        for (const lote of pagina) {
-          if (!lote || lote.id == null || !/^\s*vendid/i.test(String(lote.status || ''))) continue;
-          const valor = Number(lote.valor) > 0 ? Number(lote.valor) : null;
-          // O id do lote é um só; a tabela certa é a que tiver o fonte_id (o update da outra não acha nada).
-          vendVeic.set(`pestana_veic_${lote.id}`, valor);
-          vendImov.set(`pestana_${lote.id}`, valor);
-        }
-        if (pagina.length < 300) break;
-        await new Promise(r => setTimeout(r, 400));
+    const lotes = await paginaLotesPestana(page, 0, 1, 2000);
+    if (!Array.isArray(lotes)) { out.falhas.push(`lista de lotes: ${lotes}`); return out; }
+    out.lotes_lidos = lotes.length;
+    const naApi = new Set();
+    const lances = new Map(); // id do lote → valor
+    for (const l of lotes) {
+      if (!l || l.id == null) continue;
+      naApi.add(String(l.id));
+      const valor = Number(l.valor);
+      if (!(valor > 0) || !String(l.arrematante || '').trim()) continue;
+      out.com_lance++;
+      const minimo = Number(l.lanceMinimo);
+      if (minimo > 0 && valor < minimo) { out.abaixo_do_minimo++; continue; } // condicional: não é venda
+      lances.set(String(l.id), valor);
+    }
+    for (const [id, valor] of lances) {
+      for (const [tabela, fonteId, extra] of [['veiculos_leilao', `pestana_veic_${id}`, { teve_lance: true }], ['imoveis_leilao', `pestana_${id}`, {}]]) {
+        const { data, error } = await supabase.from(tabela).update({ valor_lance_vencedor: valor, ...extra })
+          .eq('fonte', 'PESTANA').eq('fonte_id', fonteId).is('resultado_leilao', null).select('id');
+        if (error) { out.falhas.push(`lance ${fonteId}: ${error.message.slice(0, 40)}`); continue; }
+        out.lances_gravados += data?.length || 0;
       }
     }
-    out.vendidos_vistos = vendVeic.size;
-    if (vendVeic.size) {
-      out.gravados_veiculos = await registrarVendidosPestana(vendVeic, 'veiculos_leilao');
-      out.gravados_imoveis = await registrarVendidosPestana(vendImov);
+    if (out.falhas.length || naApi.size < 100) { out.falhas.push(`sem conclusão por sumiço (lista com ${naApi.size} lotes)`); return out; }
+    const agora = Date.now();
+    for (const tabela of ['veiculos_leilao', 'imoveis_leilao']) {
+      const { data, error } = await supabase.from(tabela).select('fonte_id, data_leilao, valor_lance_vencedor')
+        .eq('fonte', 'PESTANA').is('resultado_leilao', null).gt('valor_lance_vencedor', 0).limit(2000);
+      if (error) { out.falhas.push(`${tabela}: ${error.message.slice(0, 40)}`); continue; }
+      const vend = new Map();
+      for (const r of data || []) {
+        const id = String(r.fonte_id || '').replace(/^pestana_(veic_)?/, '');
+        const quando = Date.parse(r.data_leilao);
+        if (!id || naApi.has(id) || !(quando < agora - 3600e3)) continue; // ainda listado, ou pregão sem data/não passado
+        vend.set(r.fonte_id, Number(r.valor_lance_vencedor));
+      }
+      if (vend.size) {
+        const g = await registrarVendidosPestana(vend, tabela, 'api_pestana_lance');
+        out.vendidos_por_sumico += g;
+      }
     }
-  } finally { await page.close().catch(() => {}); }
-  console.log(`    Pestana resultado: ${out.leiloes_na_janela} leilão(ões) na janela · ${out.lotes_lidos} lote(s) lidos · ${out.vendidos_vistos} vendido(s)${out.falhas.length ? ` · FALHAS: ${out.falhas.slice(0, 3).join('; ')}` : ''}`);
-  const { error } = await supabase.rpc('registrar_heartbeat', { p_chave: 'pestana_resultado', p_detalhe: JSON.stringify(out) });
-  if (error) console.log(`    Pestana resultado: carimbo não gravado — ${error.message}`);
+  } finally {
+    await page.close().catch(() => {});
+    console.log(`    Pestana resultado: ${out.lotes_lidos} lote(s) · ${out.com_lance} com lance (${out.abaixo_do_minimo} abaixo do mínimo) · ${out.lances_gravados} lance(s) gravado(s) · ${out.vendidos_por_sumico} vendido(s) por sumiço${out.falhas.length ? ` · FALHAS: ${out.falhas.slice(0, 3).join('; ')}` : ''}`);
+    const { error } = await supabase.rpc('registrar_heartbeat', { p_chave: 'pestana_resultado', p_detalhe: JSON.stringify(out) });
+    if (error) console.log(`    Pestana resultado: carimbo não gravado — ${error.message}`);
+  }
   return out;
 }
 
@@ -7756,7 +7770,7 @@ async function main() {
       const veiculos = await scraperSodreVeiculos(browser);
       await salvarVeiculos(veiculos);
     }
-    // PESTANA — RESULTADO na hora do pregão (21/12, #399): só grava vendido; não coleta acervo.
+    // PESTANA — RESULTADO pelo lance ao vivo (21/12, #399): grava lance e vendido por sumiço; não coleta acervo.
     if (ONLY.includes('PESTANA_RESULTADO')) {
       console.log('\n📋 Pestana (resultado do pregão)...');
       const r = await apurarResultadoPestana(browser);
