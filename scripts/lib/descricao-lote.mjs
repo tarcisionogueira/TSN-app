@@ -19,6 +19,9 @@ const limpar = (h) => decodificarEntidades(String(h || '')
 
 const PAINEL = {
   MEGA: /<div[^>]+id="tab-description"[^>]*>\s*<div[^>]*class="content"[^>]*>([\s\S]*?)<\/div>/i,
+  // GRUPOLANCE (21/12): <h2 class="section-title">Descrição do lote</h2> <div class="text-justify"> <p>… — sem âncora, o
+  // genérico pegava o card de "imóvel semelhante" (outro lote, outra cidade) em 117 de 182 lotes ativos.
+  GRUPOLANCE: /<h2[^>]*class="section-title"[^>]*>\s*Descri[çc][ãa]o do lote\s*<\/h2>\s*<div[^>]*class="text-justify"[^>]*>([\s\S]*?)<\/div>/i,
   ZUK: /<h3[^>]*class="property-info-title"[^>]*>\s*Descri[çc][ãa]o do im[óo]vel\s*<\/h3>\s*<div[^>]*class="property-info-text"[^>]*>([\s\S]*?)<\/p>/i,
 };
 

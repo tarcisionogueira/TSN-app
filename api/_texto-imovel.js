@@ -25,6 +25,11 @@ const RE_RUIDO_SITE = /(especialistas?\s+em\s+leil|cadastre-se|fale\s+conosco|po
 // no mesmo bloco = lista de cards, não descrição.
 const RE_CARD_OUTRO_LOTE = /[A-Za-zÀ-ÿ]\s*\/\s*[A-Z]{2}\s+R\$\s*[\d.]+,\d{2}/g;
 const ehVitrineDeLotes = (b) => (b.match(RE_CARD_OUTRO_LOTE) || []).length >= 2;
+// E UM card sozinho (21/12): "Apartamento, 3 quartos, 2 vagas, 86m², Casa Amarela, Recife/PE R$ 337.500,00" é um
+// "imóvel semelhante" da GRUPOLANCE — curto, termina em "Cidade/UF R$ valor". Passava no crivo (tem m² e vocabulário) e
+// virou a descrição de 117 de 182 lotes ativos (terreno em Dourados descrito como apartamento no Recife). Descrição de
+// verdade não termina em preço de card.
+const ehCardDeOutroLote = (b) => b.length <= 300 && /[A-Za-zÀ-ÿ]\s*\/\s*[A-Z]{2}\s+R\$\s*[\d.]+,\d{2}\s*$/.test(b);
 
 /**
  * Melhor bloco de texto do CORPO que descreve o imóvel, ou null.
@@ -49,7 +54,7 @@ export function extrairDescricaoDoCorpo(html) {
     // "confrontando ... a &aacute;rea verde" — o bloco entrou por outros sinais, mas um
     // texto cujo único sinal fosse a área acentuada teria sido descartado como não-imóvel.
     .map(b => decodificarEntidades(b.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim())
-    .filter(b => b.length >= 60 && b.length <= 4000 && !RE_RUIDO_SITE.test(b) && !ehVitrineDeLotes(b));
+    .filter(b => b.length >= 60 && b.length <= 4000 && !RE_RUIDO_SITE.test(b) && !ehVitrineDeLotes(b) && !ehCardDeOutroLote(b));
 
   // QUALIFICA cada bloco isoladamente (mesmo crivo de sempre: sinal forte + vocabulário).
   const vocabDe = (b) => new Set((b.match(new RegExp(RE_VOCAB_IMOVEL.source, 'gi')) || []).map(t => t.toLowerCase()));

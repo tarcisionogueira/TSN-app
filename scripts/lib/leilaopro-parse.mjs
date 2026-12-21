@@ -202,7 +202,8 @@ export function inferirTipo(titulo = '', url = '') {
   // Só o CAMINHO da URL (31/10): o domínio é do leiloeiro, não do lote — "casaforteleiloes.com.br" fazia todo lote da
   // Casa Forte sair "casa" (um complexo industrial de R$ 21,7 mi em Canela/RS).
   const t = (titulo + ' ' + String(url || '').replace(/^[a-z]+:\/\/[^/]+/i, '')).toLowerCase();
-  if (/apartament|apto|flat|kitnet|studio|cobertura/.test(t)) return 'apartamento';
+  // "Aptº 304 c/ 110,00m²" (21/12, INOVALEILAO): 8 apartamentos caíam em "terreno" — `apto` não casa `aptº`.
+  if (/apartament|apto|\bapt[º°.]|flat|kitnet|studio|cobertura/.test(t)) return 'apartamento';
   // "Fazenda Tamboré Residencial 2 - Casa" (15/10): fazenda é nome de lugar quando o texto nomeia unidade urbana.
   if (/s[íi]tio|ch[áa]cara|rural|gleba/.test(t) || (/fazenda/.test(t) && !fazendaEhNome(titulo))) return 'rural';
   if (/casa|sobrado|residenc/.test(t)) return 'casa';
