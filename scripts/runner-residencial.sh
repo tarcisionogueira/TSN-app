@@ -470,8 +470,15 @@ if [ -n "$_cef_dir" ]; then
     else
       node scripts/runner-carimbo.mjs runner_falha_CEF "importação do CSV manual falhou" || true
     fi
+  else
+    # 21/12: o CSV baixado não entrou e a rodada terminou sem rastro nenhum. "Não achei arquivo novo" vira carimbo,
+    # com o mais recente que existe na pasta — senão ninguém distingue "não baixou" de "baixou e o runner não viu".
+    _cef_ult="$(ls -t "$_cef_dir"/[Ll]ista_imoveis_*.csv 2>/dev/null | head -1)"
+    node scripts/runner-carimbo.mjs runner_falha_CEF "nenhum CSV mais novo que a marca em $_cef_dir; mais recente: $(basename "$_cef_ult" 2>/dev/null) $(date -r "$_cef_ult" '+%d/%m %H:%M' 2>/dev/null); marca: $(date -r "$_cef_marca" '+%d/%m %H:%M' 2>/dev/null)" || true
   fi
   rm -rf "$_cef_tmp"
+else
+  node scripts/runner-carimbo.mjs runner_falha_CEF "nenhum Lista_imoveis_*.csv em /mnt/c/Users/*/Downloads (nem CEF_CSV_PASTA)" || true
 fi
 
 # ── ÚLTIMA DA FILA: HASTA (é a rodada longa) ────────────────────────────────────────────────
