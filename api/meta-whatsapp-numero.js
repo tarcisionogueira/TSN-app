@@ -205,7 +205,14 @@ export default async function handler(req, res) {
   } else if (acao === 'nome_concluir') {
     const n = await chamar('GET', `${PHONE_ID}?fields=verified_name,new_display_name,new_name_status`, null, token);
     if (n.erro) r = n;
-    else if (n.ok.verified_name === NOME || n.ok.new_display_name !== NOME || n.ok.new_name_status !== 'APPROVED') return res.status(200).json({ acao, ok: true, situacao: n.ok.verified_name === NOME ? 'em uso' : n.ok.new_name_status || 'sem pedido' });
+    else if (n.ok.verified_name === NOME || n.ok.new_display_name !== NOME || n.ok.new_name_status !== 'APPROVED') {
+      // 21/12 (#718): sem este carimbo, o status do nome em análise só existia no painel da Meta — o banco mostrava a
+      // última leitura manual (16/12) e "em análise há 5 dias" não se distinguia de "a rotina parou". Só o status, sem PIN.
+      const situacao = n.ok.verified_name === NOME ? 'em uso' : n.ok.new_name_status || 'sem pedido';
+      const { error: eHb } = await supabase.rpc('registrar_heartbeat', { p_chave: 'meta_nome', p_detalhe: JSON.stringify({ situacao, verified_name: n.ok.verified_name || null, new_display_name: n.ok.new_display_name || null }) });
+      if (eHb) console.error('[meta-numero] carimbo meta_nome:', eHb.message);
+      return res.status(200).json({ acao, ok: true, situacao });
+    }
     else if (!estado.pin) r = { erro: 'nome aprovado, mas falta o PIN para registrar de novo' };
     else {
       r = await chamar('POST', `${PHONE_ID}/register`, { messaging_product: 'whatsapp', pin: estado.pin }, token);
