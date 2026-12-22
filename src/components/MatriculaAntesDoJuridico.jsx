@@ -14,7 +14,7 @@ import { apiCall } from '../utils/apiCall';
 const fmt = (v) => (v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const inp = { padding: '7px 9px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5, fontFamily: 'inherit', boxSizing: 'border-box' };
 const ROT = { aguardando_matricula: 'esperando a matrícula', enviando: 'enviando', enviado: 'enviado', erro: 'parado', cancelado: 'cancelado' };
-const ROT_SERV = { aguardando_pagamento: 'cliente ainda não pagou', pago: 'pago, pedindo na ONR', concluido: 'matrícula pedida', cancelado: 'cancelado', erro: 'erro na ONR' };
+const ROT_SERV = { aguardando_pagamento: 'cliente ainda não pagou', pago: 'pago, pedindo na ONR', aguardando_credito: 'esperando crédito na ONR (pague o boleto)', concluido: 'matrícula pedida', cancelado: 'cancelado', erro: 'erro na ONR' };
 
 export default function MatriculaAntesDoJuridico({ casoId, imovelId, onChange }) {
   const [info, setInfo] = useState(null);
@@ -78,6 +78,7 @@ export default function MatriculaAntesDoJuridico({ casoId, imovelId, onChange })
               <span>Envio agendado ({a.modalidade === 'inteiro_teor' ? 'inteiro teor' : 'visualização'}): <strong>{ROT[a.status] || a.status}</strong>
                 {a.status === 'aguardando_matricula' && a.servico ? ` · ${ROT_SERV[a.servico.status] || a.servico.status}` : ''}{a.erro ? ` · ${a.erro}` : ''}</span>
               {a.status === 'aguardando_matricula' && a.servico?.status === 'aguardando_pagamento' && a.servico.link && <a href={a.servico.link} target="_blank" rel="noopener noreferrer" style={{ color: '#0D63DB', fontWeight: 700 }}>link da cobrança</a>}
+              {a.status === 'aguardando_matricula' && a.servico?.status === 'aguardando_credito' && a.servico.credito_boleto?.url && <a href={a.servico.credito_boleto.url} target="_blank" rel="noopener noreferrer" style={{ color: '#9a3412', fontWeight: 700 }}>boleto de crédito ONR{a.servico.credito_boleto.valor ? ` (R$ ${Number(a.servico.credito_boleto.valor).toFixed(2).replace('.', ',')})` : ''}</a>}
               {a.status === 'aguardando_matricula' && info.pode_agendar && <button type="button" onClick={() => cancelar(a.id)} style={{ background: 'none', border: 'none', color: '#b91c1c', fontWeight: 700, cursor: 'pointer', fontSize: 11.5, padding: 0 }}>cancelar</button>}
             </div>
           ))}

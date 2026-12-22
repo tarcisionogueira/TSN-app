@@ -118,6 +118,9 @@ export default function CartorioCobrancas({ arr }) {
             </div>
             {s.wa_motivo && <div style={{ fontSize: 11, color: /NÃO/.test(s.wa_motivo) ? '#92400e' : '#64748b' }}>WhatsApp: {s.wa_motivo}{s.wa_ultimo_em ? ` (${dt(s.wa_ultimo_em)})` : ''}</div>}
             {s.erro && <div style={{ fontSize: 11, color: '#991b1b' }}>ONR: {s.erro}</div>}
+            {s.status === 'aguardando_credito' && s.parametros?.credito_boleto?.url && (
+              <a href={s.parametros.credito_boleto.url} target="_blank" rel="noopener noreferrer" style={{ ...btn('white', '#9a3412'), textDecoration: 'none', alignSelf: 'flex-start' }}><ExternalLink size={11} /> Boleto de crédito ONR {brl(s.parametros.credito_boleto.valor)} · o pedido sai sozinho quando compensar</a>
+            )}
             {st.pode_gravar && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 {cobAberta?.link && (
