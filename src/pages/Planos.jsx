@@ -407,7 +407,7 @@ export default function Planos() {
                 'Relatório de viabilidade e análise documental e jurídica',
                 '10 relatórios mercadológicos + 10 documentais por mês',
                 'Comparativos de mercado e rentabilidade do aluguel',
-                'Todos os eBooks da plataforma inclusos',
+                'Todos os eBooks da plataforma, inclusos no valor do plano',
                 'Assessor de leilão com IA no WhatsApp',
               ].map(t => <CheckItem key={t} txt={t} light />)}
               <button onClick={() => setProAberto(v => !v)} style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: '#93c5fd', fontWeight: 800, fontSize: 13, cursor: 'pointer', padding: '4px 0', display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -451,9 +451,9 @@ export default function Planos() {
               {/* Educação em destaque (pedido do dono, 13/09): bônus real, não é rodapé de
                   lista — ganha caixa própria pra não se perder entre os outros itens. */}
               <div style={{ marginTop: 8, padding: '12px 14px', background: 'rgba(96,165,250,0.14)', border: '1px solid rgba(96,165,250,0.32)', borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 9 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#bfdbfe', textTransform: 'uppercase', letterSpacing: 1 }}>🎓 Educação — bônus exclusivo</div>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#bfdbfe', textTransform: 'uppercase', letterSpacing: 1 }}>🎓 Educação — inclusa no plano</div>
                 {[
-                  'Todos os eBooks da plataforma inclusos, sem custo extra',
+                  'Todos os eBooks da plataforma, inclusos no valor do plano',
                   'Cursos gratuitos de introdução ao método',
                   'Desconto exclusivo em cursos pagos premium',
                 ].map(t => <CheckItem key={t} txt={t} light />)}

@@ -6,6 +6,12 @@
 
 
 
+## 22/12 (tarde, 2) — Livros "inclusos no valor" e pauta do contador
+
+- Texto dos planos: o livro deixou de ser "sem custo extra"/"bônus" e passou a "incluso no valor do plano" (`Planos.jsx`, `src/data/cursos.js`). Motivo (dono): a comunicação contradizia a separação do valor na nota.
+- Pauta da reunião de 23/12 com o contador criada como documento no Claude (pendência 743). Nenhuma divisão de valor está definida nem programada.
+- Revezar na nota o livro que o assinante já tem: NÃO implementar sem aval escrito do contador (risco de simulação). Alternativa em estudo: revista digital mensal, com entrega nova a cada mês.
+
 ## 22/12 (tarde) — Área de Membros: produto abre a página de venda; parceiro tem dois links
 
 - **Clique no produto que a pessoa não tem → página de venda** (`/p/curso|ebook/:id`). O curso já fazia; o eBook caía na tela "🔒 Adquira". Quem já tem acesso segue direto para o conteúdo. Régua do eBook: `ebookLiberadoPorPlano` (`utils/posseCurso.js`), igual à da `EbookPage`.
