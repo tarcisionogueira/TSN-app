@@ -238,3 +238,86 @@ export function descartarFotoGenerica(rows) {
   }
   return { rows, descartadas };
 }
+
+// ═══ API PÚBLICA (22/12) ════════════════════════════════════════════════════════════════════
+// O site virou um app Next.js entre 20 e 21/12: `/imoveis` passou a servir a casca da busca, sem
+// nenhum card no HTML, e a coleta caiu para ZERO com HTTP 200 (WEBLEILOES 167 ativos congelados).
+// Os lotes agora vêm de uma API JSON que o próprio site chama, sem login:
+//   GET /api/core/publico/busca?categoria=imoveis|veiculos&pagina=N → { total, paginas, lotes[] }
+//   GET /api/core/publico/lotes/<id>                                → detalhe (descrição, documentos)
+// Medido por pg_net em 22/12: 191 imóveis em 8 páginas, 26 veículos em 2. O `codigo` do lote é o
+// mesmo número que a URL antiga terminava (22 de 24 da 1ª página casam com o acervo), então o
+// fonte_id NÃO muda e a troca não duplica nada. O endereço público do lote mudou para
+// `/lote/<slug>-<id>/`, onde `id` é o número interno da API (não o `codigo`).
+export const API_WL = `${BASE}/api/core/publico`;
+
+// Mesmo corte de slug do site (bundle 9680, função do link do lote): até 80 caracteres, cortado
+// no último hífen depois da posição 20, sem hífen sobrando no fim.
+export function urlLoteApiWebLeiloes(l) {
+  let s = String(l?.slug || '');
+  if (s.length > 80) { s = s.slice(0, 80); const i = s.lastIndexOf('-'); if (i > 20) s = s.slice(0, i); }
+  s = s.replace(/-+$/g, '');
+  return `${BASE}/lote/${s ? `${s}-` : ''}${l.id}/`;
+}
+
+const absWL = (u) => (u ? (/^https?:\/\//i.test(u) ? u : `${BASE}${u}`) : null);
+const tituloCidade = (s) => {
+  const t = String(s || '').trim();
+  // A API manda umas cidades em CAIXA ALTA ("SÃO PAULO") e outras certas ("Olímpia"): só mexe nas primeiras.
+  return t && t === t.toUpperCase() ? t.toLowerCase().replace(/(^|\s)(\S)/g, (_, a, b) => a + b.toUpperCase()) : t;
+};
+const TIPO_DOC = (t) => (/matr[íi]cula/i.test(t) ? 'matricula' : /edital/i.test(t) ? 'edital' : 'outro');
+
+/** Documentos do detalhe da API → anexos no formato do acervo ({url, nome, tipo}). */
+export function anexosApiWebLeiloes(det) {
+  return (Array.isArray(det?.documentos) ? det.documentos : [])
+    .filter((d) => d && d.url)
+    .map((d) => ({ url: absWL(d.url), nome: String(d.nome || d.tipo || 'Documento').slice(0, 120), tipo: TIPO_DOC(`${d.tipo} ${d.nome}`) }));
+}
+
+/** Praças da API em ordem: [{ n, fim (ISO), valor }]. */
+export function pracasApiWebLeiloes(l) {
+  return (Array.isArray(l?.pracas) ? l.pracas : [])
+    .map((p) => ({ n: Number(p.numero) || 1, fim: p.termino || null, valor: Number(p.valor) || 0 }))
+    .sort((a, b) => a.n - b.n);
+}
+
+/**
+ * Lote de IMÓVEL da API (item da busca + detalhe opcional) → linha do acervo. `null` quando não
+ * dá para identificar o lote (sem `codigo`). Valor vigente = `valorInicial` (é o da praça em
+ * andamento: no lote 26303, 2ª praça, R$ 777.840,06 = o valor da 2ª praça).
+ */
+export function mapaApiWebLeiloes(l, det = null) {
+  if (!l || !l.codigo) return null;
+  const d = det || {};
+  const pracas = pracasApiWebLeiloes(l);
+  const p1 = pracas.find((p) => p.n === 1) || pracas[0] || null;
+  const p2 = pracas.find((p) => p.n === 2) || null;
+  // Avaliação: a da API, ou o maior valor entre as praças se este for maior (mesmo critério do card).
+  // O site às vezes atualiza o valor da 1ª praça acima da avaliação declarada (lote 26079: R$ 121.356,65
+  // × avaliação R$ 120.128,65): o maior dos dois evita desconto negativo na vitrine.
+  const avaliacao = Math.max(Number(l.valorAvaliacao) || 0, ...pracas.map((p) => p.valor), 0);
+  const vigente = Number(l.valorInicial) || (p1 ? p1.valor : 0);
+  const modalidade = l.vendaDireta ? 'venda_direta' : l.judicial ? 'judicial' : 'extrajudicial';
+  const area = Number(l.area) > 0 ? (/^ha$/i.test(String(l.areaUnidade || '')) ? Math.round(Number(l.area) * 10000) : Number(l.area)) : 0;
+  const url = urlLoteApiWebLeiloes(l);
+  const anexos = anexosApiWebLeiloes(d);
+  const primeiro = (tipo) => (anexos.find((a) => a.tipo === tipo) || {}).url || null;
+  const titulo = String(l.titulo || '').replace(/\s+/g, ' ').trim();
+  return {
+    fonte: 'WEBLEILOES', fonte_id: `webleiloes_${l.codigo}`,
+    titulo: titulo.slice(0, 180),
+    tipo: normalizarTipo(`${String(l.subcategoria || '').replace(/-/g, ' ')} ${l.tipo || ''} ${titulo}`),
+    modalidade, estado: String(l.uf || '').toUpperCase(), cidade: tituloCidade(l.cidade),
+    bairro: String(l.bairro || d.bairro || '').trim(), endereco: String(d.endereco || '').slice(0, 250),
+    valor_avaliacao: avaliacao, valor_minimo: vigente || avaliacao, area_m2: area,
+    descricao: String(d.descricao || titulo).replace(/\s+/g, ' ').trim().slice(0, 4000),
+    link_edital: primeiro('edital') || url, url_lote: url,
+    ...(primeiro('matricula') ? { link_matricula: primeiro('matricula') } : {}),
+    ...(anexos.length ? { anexos } : {}),
+    link_foto: absWL(l.imagem?.full || l.imagem?.min) || null,
+    leiloeiro: 'WebLeilões', forma_pagamento: 'a_vista',
+    data_leilao: p1 ? p1.fim : null,
+    data_leilao_2: p2 ? p2.fim : null,
+  };
+}
