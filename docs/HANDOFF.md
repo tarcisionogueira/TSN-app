@@ -6,38 +6,30 @@
 
 
 
-## ▶️ RETOMAR POR AQUI (lista fechada em 15/12, 21h)
+## ▶️ RETOMAR POR AQUI (fechado em 22/12, noite)
 
-Na próxima sessão, depois do ritual de abertura, comece por esta lista, nesta ordem. Em 15/12 havia 209 pendências abertas, 120 com a revisão vencida: o detalhe e o estado atual estão no banco (`select * from public.pendencias_abertas();`). Confira lá antes de agir e apague este bloco quando ele for cumprido.
+Substitui o bloco de 15/12. A lista viva está no banco (`select * from public.pendencias_abertas();`); aqui fica só o que tem hora marcada e o porquê do que foi feito em 21–22/12.
 
-**1. Com data marcada (16 a 20/12)**
-- #689 (dono, **16/12 às 10h**): e-mail ao cliente sobre o leilão de 17/12, escrito e não enviado. O cadastro no leiloeiro fecha 48 h antes; se passar, descartar.
-- #701 (dono, 16/12): dados para a procuração de Porto Alegre. O dono já pediu; ao chegar, enviar ao escritório pelo e-mail BidPro.
-- #700 (Claude, 18/12): guia da diferença do TRT5. Ver se o escritório mandou; da juntada do cálculo correm 5 dias. Cliente sempre em cópia.
-- #695 (dono, 18/12): comprovantes das parcelas 2 a 5 de um arremate; a 6ª vence em 20/12.
-- #708 (Claude, 18/12): provar que o banco aguenta um lote de WhatsApp. **Antes de qualquer lote grande.** (#707, do nono dígito, corrigida em 15/12.)
+**Com hora marcada (já agendado, não refazer):**
+- **22/12 09:10 SP** — lembrete do caso Y17 (trig_01Wvey7rgAm9HsVTbzqWVJr1): ver resposta da Dra. Polliane no email_caixa/Gmail; sem resposta, reagenda para o próximo dia útil 9h10 até 31/12. `acompanhamento_liberado_em` só com OK do dono.
+- **23/12 09:20 SP** — cobrança da guia do TRT5 (#700, trig_01YBsciQVcbSBgRUKH2gb2UG): só envia se não chegou guia/cálculo desde 15/12. BidPro → Enock, cc Marcos. Depois: resend_id no #700 e revisar +3 dias úteis.
 
-**2. Prioridade máxima já vencida, todas do dono**
-- ~~#624 e #674~~: **Split habilitado no Asaas em 15/12** (dono, com o Token App; conferido no painel). Falta ver a primeira venda real dividir → #705 (Claude, 16/12). A carteira do coprodutor está ativa e apta (`parceiro_split`, não `perfis.asaas_wallet_id`); #631 fechada.
-- #633: link da campanha com `?oferta=PALESTRA-PPA7D` (a oferta fecha em 19/12 às 23h59).
-- #553: contato humano com dois pagantes que não usam a plataforma.
-- #572: parecer do jurídico sobre um mandato (enviado em 04/12).
-- #423: revisão do termo com o advogado (item 9.6).
+**Conferir em 23/12:**
+- **#399 Pestana** — `pestana_resultado` no heartbeat: `vendidos_por_sumico > 0` e uma amostra batendo com o site (a apuração agora parte do lance vivo da `/api/v2/lote`).
+- **#410** — OESTELEILOES deve sair de `fonte_captacao_lacuna()` (Astavero grava `candidatos`). Sobra RJLEILOES (Cloudflare, #741).
+- **#742** — BAYIT zerado desde 20/12 (bloqueia IP de datacenter; precisa do log do PC com BAYIT_NO_BD=1); FRAZAO com 429.
+- **#718** (heartbeat `meta_nome`), **#723** (HASTA dom-403), **#725** (procuração, sem e-mail novo desde 18/12), **#663** (diagnóstico do Roberto), **#678**, **#741**.
 
-**3. Depois da palestra de 15/12 (dono)**
-- #675: entregar os 4 bônus dentro do curso. #634: lista de presentes do Hotwebinar. #679: contato com quem participou e não comprou. #676: contato obrigatório na entrada da sala.
+**Feito em 21–22/12 (o porquê está nos commits):**
+- CEF reimportada pelo dono (16.879 → 21.896 ativos). O passo CEF do runner agora grava `runner_falha_CEF` quando pula por falta de CSV novo (antes pulava calado). Tarefas 61/62 do celular continuam na fila: o celular está sem sinal desde 20/12 18:45 UTC; volta quando o Termux for aberto.
+- #671 fechada: `emails_fila.headers`, leitura paginada no live-lembrete, `inscricao_fila.utm`.
+- Caso avulso (sem `cliente_id`) não dispara mais 400 em guia-parcela, parcelas-documentos e caso-aprendizado.
+- `qa_invariantes` 86 s → 46 s (junção uuid em `relatorio_em_anuncio_republicado`). Continua acima dos 12 s do alvo.
+- `alerta_acima_do_capital`: falso positivo. Comparava o envio com a faixa de HOJE, e o lead da palestra chegou sem faixa. `alertas_enviados.teto_enviado` passa a guardar o teto do envio. **Decisão do dono em aberto:** pedir a faixa de capital no formulário da Homio.
+- `matricula_area_de_outro_lote`: `publicarDocFatos` não publica área repetida em 2+ outras cidades da fonte (mesma régua da identidade). 3 lotes CENTRALSUL limpos.
+- `praca_fim_antes_do_inicio`: o gatilho `trg_zzzzz_praca_fim_coerente` zera o encerramento anterior à abertura (lote relistado). 5 corrigidos. Área de 2 terrenos corrigida à mão (resto de milhar).
 
-**4. Do Claude, sem depender de ninguém**
-- #605: enriquecimento da CEF parado desde 27/11 com check verde.
-- #534: lotes com praça futura que sumiram da fonte.
-- #703: primeiro pedido automático de ligação com cliente real (18/12). #694: WhatsApp do assessorado no primeiro uso real.
-- #709 e #712 (18/12): IA do WhatsApp não conversar com resposta automática de empresa, nem fazer pergunta de venda a quem já entrou na palestra.
-- #710 e #711 (22/12): primeiro pedido de saída real; 19 conversas dobradas antigas na fila.
-- #635: `/comissoes` chama uma consulta só de admin para consultor.
-- Limpar a fila: das 120 vencidas, fechar com prova ou redatar, começando pelas P1.
-
-**5. Testes rápidos do dono no celular**
-- #684: rolagem da conversa. #692: mandar foto de RG pelo WhatsApp. #693: link de envio de documentos, com a câmera.
+**Do dono:** vincular o WhatsApp +551151044959 à Página para publicar os rascunhos Meta (IDs no #582/sessão 15/12); Cloudflare de RJ/Hammer/HASTA (#723/#741); abrir o Termux.
 
 ## 16/12 (manhã, 2) — QUEDA DO BANCO, FONTES ZERADAS, CNJ, CLIENTE TRAVADO E TRANSMISSÃO DE HOJE
 
