@@ -14,6 +14,8 @@
   3.396 seguem sem data; só então fechar #765.
 - **Imóvel do dono (Feira de Santana, 8444404911731, venda direta):** está na lista da BA gerada em 21/12, mas o site já
   diz "Nenhum imóvel encontrado". O BidPro tira quando a lista nova vier sem ele (a releitura de datas não visita venda direta).
+  ~21h (BRT) o dono baixou de novo o Lista_imoveis_BA.csv: ainda "Data de geração 21/12/2026", com o imóvel (Rua Celina 580,
+  bairro SUBAE; os únicos da Lagoa Salgada são 2 aptos na Rua Palmeira Branca). A resposta vem da 1ª lista gerada em 22/12+.
 - **Caixa sem resposta:** ceven@caixa.gov.br é o e-mail oficial de "Venda de imóveis" (abre na hora = filtro de segurança, não
   pessoa). Contato de superintendência regional não é público; achado: GIHAB/SA (Av. ACM 1113, Torre Pituba, 8º andar — de
   cadastro de CNPJ) e dehab@caixa.gov.br / (61) 3206-4774 (DEHAB, sede). Em 22/12 os 3 e-mails ao ceven (Porto Alegre 19/11,
