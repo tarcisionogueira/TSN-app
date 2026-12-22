@@ -69,6 +69,23 @@ export async function preco(tipo, arrematadoId, { clienteId = null } = {}) {
   return r;
 }
 
+/**
+ * Preço REAL da ONR para (cartório, tipo): o último valor pago, aprendido dos pedidos feitos (RPC
+ * cartorio_custo_onr). null = cartório sem histórico ou leitura falhou; quem chama cai na estimativa fixa da regra.
+ * 22/12: a estimativa fixa (R$ 35) ficou abaixo dos R$ 39,58 do 2º RI de Feira de Santana e o boleto saiu curto.
+ */
+export async function custoOnr(idCartorio, tipo) {
+  const id = Number(idCartorio);
+  if (!id || !TIPOS[tipo]?.matricula) return null;
+  try {
+    const v = Number(await sb('POST', 'rpc/cartorio_custo_onr', { p_id_cartorio: id, p_tipo: tipo }));
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch (e) {
+    console.warn(`[cartorio] preço real do cartório ${id} ilegível (usa a estimativa fixa):`, e?.message || e);
+    return null;
+  }
+}
+
 /** Valor "1234,56" / "1.234,56" / 1234.56 da ONR → número (null se ilegível ou zero). */
 export function valorOnr(v) {
   if (v === null || v === undefined || v === '') return null;
@@ -293,6 +310,14 @@ export async function abrirServico({ arrematadoId = null, casoId = null, imovelI
   const ctx = arrematadoId ? await arremateCompleto(arrematadoId) : await loteCompleto(imovelId, clienteId);
   if (!ctx) throw new Error('arremate não encontrado');
   const p = await preco(tipo, arrematadoId, { clienteId: ctx.arr.user_id });
+  // 22/12: o preço real do cartório, quando já conhecido, substitui a estimativa fixa (só pesa no total quando as
+  // custas NÃO vão no boleto da ONR; com boleto, define o valor do boleto de crédito).
+  const real = await custoOnr(parametros?.id_cartorio, tipo);
+  if (real != null) {
+    const antes = Number(p.custo_estimado) || 0;
+    p.custo_estimado = real;
+    if (!p.isento && !p.custas_no_boleto_onr) p.total_agora = Math.round(((Number(p.total_agora) || 0) - antes + real) * 100) / 100;
+  }
   const total = Number(p.total_agora) || 0;
   const custasNoBoleto = !!p.custas_no_boleto_onr;
   const base = {

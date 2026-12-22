@@ -23,7 +23,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { isCronAuthorized } from './_auth.js';
 import { configOnr, faltaOnr, saldoCreditos, comprarCreditosBoleto, visualizarMatricula, solicitarCertidaoMatricula, pedidoEprotocolo, lista } from './_onr-ws.js';
-import { sb, atualizar, cobrarCustas, enviarWhats, cobrancaPaga, avisarDono, valorOnr, linkCobranca, TIPOS, MODELO_RECEBIDO, MODELO_LEMBRETE, enviarBoletoCredito, avisarMatriculaLiberada } from './_cartorio-servicos.js';
+import { sb, atualizar, cobrarCustas, enviarWhats, cobrancaPaga, avisarDono, valorOnr, linkCobranca, TIPOS, MODELO_RECEBIDO, MODELO_LEMBRETE, enviarBoletoCredito, avisarMatriculaLiberada, custoOnr } from './_cartorio-servicos.js';
 import { brl } from './_wa-parcelas.js';
 import { verificarEArquivar, arquivarVisualizacao } from './_onr-matricula-auto.js';
 
@@ -194,7 +194,9 @@ export default async function handler(req, res) {
         // B) matrícula paga → pedido na ONR
         if ((s.status === 'pago' || s.status === 'aguardando_credito') && TIPOS[s.tipo].matricula) {
           if (!onrOk) { falha(s, 'pedido_onr', new Error('ONR não configurado')); continue; }
-          const precisa = Math.max(Number(s.custo_estimado) || 0, 1);
+          // 22/12: preço REAL do cartório (último pago), quando já conhecido, vence a estimativa gravada na abertura.
+          const real = await custoOnr(s.parametros?.id_cartorio, s.tipo);
+          const precisa = Math.max(Number(s.custo_estimado) || 0, real || 0, 1);
           const sd = await lerSaldo();
           const livre = sd != null ? Math.max(0, sd - reservado) : null;
           if (livre != null && livre < precisa) {
@@ -218,7 +220,20 @@ export default async function handler(req, res) {
             // 22/12: a VisualizarMatricula_v2 recusa saldo com o código 2112 ("Erro! Saldo Insuficiente."), não o 53.
             // Sem isto o serviço ficava 'pago' tentando de hora em hora e, passadas 24 h, virava 'erro' como se travado.
             const semSaldo = Number(e?.codigo) === 53 || Number(e?.codigo) === 2112 || /saldo insuficiente/i.test(String(e?.message || ''));
-            if (semSaldo) { saldo = 0; await aguardarCredito(s, precisa, String(e?.message || e)); continue; }
+            if (semSaldo) {
+              // 22/12: o saldo lido COBRIA o que estimamos e a ONR recusou mesmo assim → o preço do cartório é maior
+              // que a estimativa (era R$ 35 contra R$ 39,58 em Feira de Santana). Sem isto o pedido ficava recusado de
+              // hora em hora, em silêncio. Avisa UMA vez: o preço aparece no painel do ri digital antes de confirmar.
+              const estimativaBaixa = sd != null && sd >= precisa && !s.parametros?.aviso_preco_acima;
+              saldo = 0; await aguardarCredito(s, precisa, String(e?.message || e));
+              if (estimativaBaixa) {
+                await avisarDono({ title: 'Preço da ONR acima da estimativa', body: `Serviço #${s.id} (matrícula ${s.parametros?.matricula || '?'}${s.parametros?.cartorio_nome ? `, ${s.parametros.cartorio_nome}` : ''}): o saldo de ${brl(sd)} cobria a estimativa de ${brl(precisa)} e a ONR recusou por saldo. Veja o preço no painel do ri digital e compre a diferença; o pedido sai sozinho quando o saldo cobrir.` });
+                const [atual] = (await sb('GET', `cartorio_servicos?id=eq.${s.id}&select=parametros`)) || [];
+                await atualizar(s.id, { parametros: { ...(atual?.parametros || s.parametros || {}), aviso_preco_acima: new Date().toISOString() } })
+                  .catch((e2) => console.warn(`[cartorio-cron] marca do aviso de preço #${s.id} não gravou:`, e2?.message || e2));
+              }
+              continue;
+            }
             const recusaClara = !!e?.codigo || /n[ãa]o configurado|DataTitulo obrigat/i.test(String(e?.message || ''));
             const desistir = horasDesde(s.pago_em) > 24;
             await atualizar(s.id, recusaClara && !desistir
