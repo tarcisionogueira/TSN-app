@@ -15,7 +15,10 @@
 
 // v2: força a limpeza do cache velho (o activate apaga caches != CACHE) — some o shell/manifest
 // antigos que ainda mostravam "BidPro Brasil — Leilão de Imóveis" no título do PWA instalado.
-const CACHE = 'bidpro-shell-v2';
+// v3 (22/12): apaga caches envenenados. Chunk que sumiu no deploy vinha como 200 + index.html
+// (rewrite de SPA) e o SWR guardava esse HTML no lugar do .js: a tela ficava presa em
+// "Atualizando" mesmo depois de recarregar (assessorados no iPhone do dono).
+const CACHE = 'bidpro-shell-v3';
 const SHELL = '/';
 
 self.addEventListener('install', e => {
@@ -80,7 +83,9 @@ self.addEventListener('fetch', e => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(req);
     const rede = fetch(req).then(resp => {
-      if (resp && resp.ok && (resp.type === 'basic' || resp.type === 'default')) {
+      // HTML nunca é guardado no lugar de um asset: é a página de fallback, não o arquivo pedido.
+      const html = (resp?.headers.get('content-type') || '').includes('text/html');
+      if (resp && resp.ok && !html && (resp.type === 'basic' || resp.type === 'default')) {
         cache.put(req, resp.clone()).catch(() => {});
       }
       return resp;
