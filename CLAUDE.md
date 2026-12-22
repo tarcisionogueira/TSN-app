@@ -487,7 +487,11 @@ lições novas (`proposta`, o dono ativa no Admin → Qualidade) e **audita** ca
 descumprida em N de M). Quando o dono der uma instrução sobre argumentação/atendimento da IA numa sessão, **grave a
 regra** (além de qualquer ajuste de código):
 `insert into ia_diretrizes (tema, regra, porque, origem, status, prioridade, decidido_em) values ('<tema>', '<regra em 1-3 frases>', 'Dono, dd/mm: <caso>', 'dono', 'ativa', 1, now());`
-Temas: qualificacao · pagamento · oferta · preco · imoveis · evento · tom · conversa. Regra que muda outra: arquive a
+Temas: qualificacao · pagamento · oferta · preco · imoveis · evento · tom · conversa.
+**Onde mora cada coisa (22/12):** regra fixa de abordagem (entender desejo/emoção/intenção antes de oferecer, escada de
+oferta, avatares, objeções) = `api/chat-suporte.js`; instrução do dono e lição aprovada = `ia_diretrizes`; **quem PAGOU
+depois de conversar = `ia_casos_referencia`** (o supervisor grava até 3 por dia com desejo, emoção, intenção, objeções,
+gatilho e momento da oferta, e compara as conversas da semana com eles; a IA que conversa não vê os casos, só as diretrizes). Regra que muda outra: arquive a
 antiga (`status='arquivada'`). Para ver se as regras pegaram:
 `select id, origem, left(regra,80), ultima_auditoria from ia_diretrizes where status='ativa' order by (ultima_auditoria->>'violadas')::int desc nulls last;`
 

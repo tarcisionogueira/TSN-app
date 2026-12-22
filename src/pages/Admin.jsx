@@ -9987,11 +9987,17 @@ function QualidadeTab() {
   // prompt; as propostas do supervisor esperam aqui. As RPCs devolvem a linha mudada: sem linha, nada mudou (forma nº 3).
   const [dir, setDir] = React.useState([]);
   const [dirErro, setDirErro] = React.useState('');
+  const [casos, setCasos] = React.useState([]);
+  const [casosErro, setCasosErro] = React.useState('');
   const [novaRegra, setNovaRegra] = React.useState({ regra: '', tema: 'conversa', porque: '' });
   const carregarDir = React.useCallback(async () => {
     const { data, error } = await supabase.rpc('admin_ia_diretrizes');
     if (error) { setDirErro(`Não consegui ler as diretrizes: ${error.message}`); return; }
     setDirErro(''); setDir(Array.isArray(data) ? data : []);
+    // Casos de referência (22/12): quem pagou depois de conversar. Falha aqui não esconde as diretrizes; vira aviso próprio.
+    const c = await supabase.rpc('admin_ia_casos_referencia');
+    if (c.error) setCasosErro(`Não consegui ler os casos de referência: ${c.error.message}`);
+    else { setCasosErro(''); setCasos(Array.isArray(c.data) ? c.data : []); }
   }, []);
   const decidirDir = async (id, status) => {
     const { data, error } = await supabase.rpc('admin_ia_diretriz_decidir', { p_id: id, p_status: status });
@@ -10121,6 +10127,17 @@ function QualidadeTab() {
             </div>
           );
         })}
+        <div style={{ marginTop:14, fontSize:12.5, fontWeight:700, color:'#0f172a' }}>💳 Casos de referência — quem pagou depois de conversar ({casos.length})</div>
+        <div style={{ fontSize:11.5, color:'#64748b', marginBottom:6 }}>O supervisor compara as conversas da semana com estes casos e propõe diretrizes. A IA que conversa não vê os casos, só as diretrizes ativas.</div>
+        {casosErro && <div style={{ fontSize:12.5, color:'#b91c1c', marginBottom:6 }}>{casosErro}</div>}
+        {!casos.length && !casosErro && <div style={{ fontSize:12.5, color:'#94a3b8' }}>Nenhum caso ainda: entram sozinhos 1x por dia, a cada pagamento de quem conversou no WhatsApp.</div>}
+        {casos.map(c => (
+          <div key={c.id} style={{ border:'1px solid #e2e8f0', borderRadius:10, padding:'8px 12px', marginBottom:6, fontSize:12, color:'#334155', lineHeight:1.5 }}>
+            <div style={{ fontWeight:700, color:'#0f172a' }}>{c.produto}{c.valor ? ` · R$ ${Number(c.valor).toLocaleString('pt-BR')}` : ''} · {new Date(c.pago_em).toLocaleDateString('pt-BR')}
+              <span style={{ fontWeight:400, color:'#64748b' }}>{c.dias_ate_pagar != null ? ` · ${c.dias_ate_pagar} dia(s) da 1ª fala ao pagamento` : ''}{c.falas_ate_oferta != null ? ` · oferta após ${c.falas_ate_oferta} fala(s) dela` : ' · sem oferta registrada da IA'}</span></div>
+            {[['Desejo', c.desejo], ['Emoção', c.emocao], ['Intenção', c.intencao], ['Objeções', c.objecoes], ['Gatilho', c.gatilho], ['Momento da oferta', c.momento_oferta], ['Lição', c.licao]].filter(([, v]) => v).map(([k, v]) => <div key={k}><b>{k}:</b> {v}</div>)}
+          </div>
+        ))}
       </div>
 
       {/* Sugestões do supervisor de IA (Gemini) — meta-aprendizado; o dono revisa e aprova. */}
