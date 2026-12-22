@@ -24,6 +24,7 @@ export const config = { runtime: 'nodejs', maxDuration: 120 };
 import { isCronAuthorized } from './_auth.js';
 import { rotearEmailComAnexo, anexoEhEnfeite } from './_roteador-anexos.js';
 import { enviarEmail } from './_email.js';
+import { RE_ASSUNTO_SERVICO, avisarDono } from './_cartorio-servicos.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -132,6 +133,39 @@ async function gravarNoLote(m, imovelId, roleCriador, seco) {
   return { salvos, ignorados, falhas };
 }
 
+/**
+ * COMPROVANTE DO BOLETO DA ONR (22/12, dono): o e-mail do boleto pede "responda com o comprovante". A resposta traz
+ * "serviço de cartório #N" no assunto; só vale se o remetente for a pessoa a quem mandamos (ou alguém da equipe).
+ * Cada anexo vira `comprovante_cartorio` do lote e entra em cartorio_servicos.comprovantes.
+ */
+async function gravarComprovanteCartorio(m, sv, interno, seco) {
+  const salvos = [], falhas = [], ids = [];
+  for (const [idx, a] of (m.anexos || []).entries()) {
+    if (anexoEhEnfeite({ nome: a?.nome, content_type: a?.content_type, tamanho_bytes: Number(a?.tamanho) })) continue;
+    if (!a?.arquivo) { falhas.push(`${a?.nome}: sem arquivo guardado`); continue; }
+    if (seco) { salvos.push(a.nome); continue; }
+    const origem = `email-caixa:${m.id}:${idx}`;
+    let [g] = await ler(`imovel_anexos?imovel_id=eq.${enc(sv.imovel_id)}&origem_url=eq.${enc(origem)}&select=id&limit=1`);
+    if (!g) {
+      const ins = await sb('imovel_anexos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
+        imovel_id: sv.imovel_id, tipo: 'comprovante_cartorio', nome: String(a.nome || 'comprovante').slice(0, 160), storage_path: a.arquivo,
+        origem_url: origem, tamanho_kb: Number(a.tamanho) ? Math.round(Number(a.tamanho) / 1024) : null, role_criador: interno ? 'equipe' : 'cliente',
+        arrematado: !!sv.arrematado_id, descricao: `Comprovante recebido por e-mail — serviço de cartório #${sv.id}`,
+      }) });
+      [g] = ins.ok ? await ins.json().catch(() => []) : [];
+      if (!g?.id) { falhas.push(`${a.nome}: imovel_anexos HTTP ${ins.status}`); continue; }
+    }
+    ids.push(g.id); salvos.push(a.nome);
+  }
+  if (!seco && ids.length) {
+    const novos = [...new Set([...(sv.comprovantes || []), ...ids])];
+    const r = await sb(`cartorio_servicos?id=eq.${sv.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ comprovantes: novos, atualizado_em: new Date().toISOString() }) });
+    const linhas = r.ok ? await r.json().catch(() => []) : [];
+    if (!linhas.length) falhas.push(`comprovante guardado, mas não ligou ao serviço #${sv.id} (HTTP ${r.status})`);
+  }
+  return { salvos, falhas };
+}
+
 async function handler(req) {
   if (!isCronAuthorized(req)) return new Response(JSON.stringify({ error: 'não autorizado' }), { status: 401 });
   const seco = new URL(req.url, BASE).searchParams.get('seco') === '1';
@@ -164,6 +198,30 @@ async function handler(req) {
         const docs = (m.anexos || []).filter((a) => !anexoEhEnfeite({ nome: a?.nome, content_type: a?.content_type, tamanho_bytes: Number(a?.tamanho) }));
         if (docs.some((a) => !a?.arquivo)) {
           if (Date.now() - Date.parse(m.criado_em) < ESPERA_ARQUIVO_MS) continue;
+        }
+        // Resposta ao e-mail do boleto da ONR com o comprovante (antes do roteador geral: a prova é o "#N" do assunto).
+        const servNo = String(m.assunto || '').match(RE_ASSUNTO_SERVICO);
+        if (servNo) {
+          const [sv] = await ler(`cartorio_servicos?id=eq.${Number(servNo[1])}&select=id,imovel_id,arrematado_id,comprovantes,parametros`);
+          const contatos = [sv?.parametros?.credito_boleto?.email?.para, sv?.parametros?.liberacao_email?.para].filter(Boolean).map((x) => String(x).toLowerCase());
+          const daEquipe = equipe.has(de) || (ADMIN_EMAIL && de === ADMIN_EMAIL) || /@bidprobrasil\.com\.br$/.test(de);
+          if (sv?.imovel_id && (contatos.includes(de) || daEquipe)) {
+            const g = await gravarComprovanteCartorio(m, sv, daEquipe, seco);
+            const item = { id: m.id, de, assunto: String(m.assunto || '').slice(0, 80), regra: 'cartorio_comprovante', destino: { tipo: 'cartorio', id: sv.id }, arquivos: g.salvos };
+            if (g.falhas.length) { item.status = 'erro'; if (!seco) await marcar(m.id, 'erro', { regra: item.regra, destino: item.destino, motivo: g.falhas.join(' | ').slice(0, 500) }); }
+            else if (!g.salvos.length) { item.status = 'ruido'; if (!seco) await marcar(m.id, 'ruido', { regra: item.regra, destino: item.destino, motivo: 'só logotipo/assinatura, nenhum comprovante' }); }
+            else {
+              item.status = 'gravado';
+              if (!seco) {
+                await marcar(m.id, 'gravado', { regra: item.regra, destino: item.destino, motivo: 'resposta ao e-mail do boleto da ONR' });
+                await avisarDono({ title: 'Comprovante do boleto ONR recebido', body: `Serviço #${sv.id} (matrícula ${sv.parametros?.matricula || '?'}): ${g.salvos.length} arquivo(s) por e-mail. A matrícula sai sozinha quando o crédito compensar.` });
+              }
+              if (!daEquipe) await confirmar({ m, chave: `cartorio:${sv.id}`, contatos: [de], salvos: g.salvos, seco, res });
+            }
+            res.decisoes[item.status] = (res.decisoes[item.status] || 0) + 1;
+            res.itens.push(item);
+            continue;
+          }
         }
         const msgId = m.message_id || '';
         const jaNoLote = msgId ? (await ler(`imovel_anexos?origem_url=eq.${enc(`email-leiloeiro:${msgId}`)}&select=imovel_id&limit=1`))[0] : null;

@@ -1,5 +1,5 @@
 /**
- * /api/cartorio-servicos-cron — o que anda sozinho na cobrança dos serviços de cartório (11/12, dono). A cada 10 min,
+ * /api/cartorio-servicos-cron — o que anda sozinho na cobrança dos serviços de cartório (11/12, dono). De hora em hora (22/12; antes a cada 10 min),
  * disparado pelo inter-cobrancas-cron (a Vercel limita a 100 crons):
  *  A) cobrança inicial PAGA → matrícula vira 'pago' / registro e averbação viram 'liberado'; WhatsApp "recebemos, mande
  *     o comprovante" ao cliente e aviso ao dono.
@@ -23,7 +23,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { isCronAuthorized } from './_auth.js';
 import { configOnr, faltaOnr, saldoCreditos, comprarCreditosBoleto, visualizarMatricula, solicitarCertidaoMatricula, pedidoEprotocolo, lista } from './_onr-ws.js';
-import { sb, atualizar, cobrarCustas, enviarWhats, cobrancaPaga, avisarDono, valorOnr, linkCobranca, TIPOS, MODELO_RECEBIDO, MODELO_LEMBRETE } from './_cartorio-servicos.js';
+import { sb, atualizar, cobrarCustas, enviarWhats, cobrancaPaga, avisarDono, valorOnr, linkCobranca, TIPOS, MODELO_RECEBIDO, MODELO_LEMBRETE, enviarBoletoCredito, avisarMatriculaLiberada } from './_cartorio-servicos.js';
 import { brl } from './_wa-parcelas.js';
 import { verificarEArquivar } from './_onr-matricula-auto.js';
 
@@ -142,7 +142,12 @@ export default async function handler(req, res) {
       const jaAvisado = s.status === 'aguardando_credito';
       const par = s.parametros || {};
       if (par.credito_boleto || par.credito_boleto_erro) {
-        await atualizar(s.id, { status: 'aguardando_credito', erro: msg });
+        const novo = await atualizar(s.id, { status: 'aguardando_credito', erro: msg });
+        // 22/12 (dono): boleto gerado antes do e-mail existir (ou e-mail que falhou) → manda UMA vez por aqui.
+        if (par.credito_boleto && !par.credito_boleto.email) {
+          const em = await enviarBoletoCredito(novo).catch((e) => ({ ok: false, erro: String(e?.message || e) }));
+          if (!em?.ok) console.warn(`[cartorio-cron] e-mail do boleto #${s.id}:`, em?.erro);
+        }
         return;
       }
       const valor = Math.max(Math.round(Number(falta || 0) * 100) / 100, 1);
@@ -153,6 +158,9 @@ export default async function handler(req, res) {
       await atualizar(s.id, { status: 'aguardando_credito', erro: msg, parametros });
       if (boleto) {
         log.boletos_credito = (log.boletos_credito || 0) + 1;
+        const [atual] = (await sb('GET', `cartorio_servicos?id=eq.${s.id}&select=*`)) || [];
+        const em = atual ? await enviarBoletoCredito(atual).catch((e) => ({ ok: false, erro: String(e?.message || e) })) : { ok: false, erro: 'serviço ilegível' };
+        if (!em?.ok) console.warn(`[cartorio-cron] e-mail do boleto #${s.id}:`, em?.erro);
         await avisarDono({
           title: `Boleto de crédito ONR: ${brl(boleto.valor)}`,
           body: `Cliente pagou: ${TIPOS[s.tipo].rotulo} (matrícula ${par.matricula || '?'}). Pague o boleto de ${brl(boleto.valor)}${boleto.linha ? ` (linha: ${boleto.linha})` : ''}. O pedido sai sozinho quando o crédito compensar.`,
@@ -219,7 +227,11 @@ export default async function handler(req, res) {
           try {
             const { linha, valor } = pediu;
             if (saldo != null) saldo = Math.max(0, saldo - (Number(valor) || precisa));
-            await atualizar(s.id, { status: 'concluido', onr_matricula_id: linha?.id || null, custo_real: valor, erro: null });
+            const concl = await atualizar(s.id, { status: 'concluido', onr_matricula_id: linha?.id || null, custo_real: valor, erro: null });
+            // 22/12 (dono): "ele faz a comunicação e liberação" — a pessoa vinculada recebe a matrícula pelo mesmo fio.
+            const em = await avisarMatriculaLiberada(concl, linha).catch((e) => ({ ok: false, erro: String(e?.message || e) }));
+            await atualizar(s.id, { parametros: { ...(concl.parametros || {}), liberacao_email: em } }).catch((e) => console.warn('[cartorio-cron] desfecho do e-mail de liberação não gravou:', e?.message || e));
+            if (!em?.ok) await avisarDono({ title: 'Matrícula pedida, e-mail não saiu', body: `Serviço #${s.id}: ${String(em?.erro || '').slice(0, 90)}. Mande o link à pessoa pela tela.` });
             const dif = valor != null && !s.isento ? Number(s.custo_estimado) - valor : null;
             await avisarDono({ title: `${TIPOS[s.tipo].rotulo} pedida na ONR`, body: `Matrícula ${s.parametros?.matricula}: custo ${valor != null ? brl(valor) : 'não informado'}${dif != null && Math.abs(dif) >= 0.01 ? ` (estimado ${brl(s.custo_estimado)}; diferença ${brl(dif)} ${dif > 0 ? 'a favor do cliente' : 'a nosso cargo'})` : ''}.` });
           } catch (e) {

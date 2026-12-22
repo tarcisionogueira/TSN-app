@@ -17,6 +17,8 @@
  */
 import { avisarNoCelular } from './_push-equipe.js';
 import { enviarModeloParcela, imovelCurto, brl } from './_wa-parcelas.js';
+import { saldoCreditos, comprarCreditosBoleto } from './_onr-ws.js';
+import { enviarEmail } from './_email.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -161,6 +163,130 @@ const descricaoInicial = (tipo, p, arr) => {
  * Abre um serviço para o arremate. Isento (arremate do dono) não gera cobrança: matrícula entra como 'pago' (o cron pede
  * na ONR) e registro/averbação como 'liberado'. Cliente: cobrança + WhatsApp, status 'aguardando_pagamento'.
  */
+// ─── MATRÍCULA SOB DEMANDA (22/12, dono) ─────────────────────────────────────────────────────────────────────────
+// O saldo do convênio fica zerado. No PEDIDO, o sistema gera o boleto de crédito da ONR no valor que falta e manda por
+// e-mail à pessoa vinculada (sem pessoa = estudo do dono: vai a quem pediu). Ela paga direto à ONR e RESPONDE o e-mail
+// com o comprovante (rotear-anexos-cron liga o anexo ao serviço pelo "#N" do assunto). O cron lê o saldo, pede a
+// matrícula quando o crédito compensa e manda a matrícula liberada pelo mesmo fio. Honorário (terceiros) é cobrança à parte.
+export const REMETENTE_CARTORIO = 'Tarcísio Nogueira | BidPro Brasil <tarcisio@bidprobrasil.com.br>';
+export const RE_ASSUNTO_SERVICO = /servi[çc]o de cart[óo]rio #(\d+)/i;
+export const assuntoServico = (s) => `${TIPOS[s.tipo]?.rotulo || 'Serviço de cartório'} — matrícula ${s.parametros?.matricula || '?'} (serviço de cartório #${s.id})`;
+
+async function emailDaConta(userId) {
+  if (!UUID.test(String(userId || ''))) return null;
+  const u = await fetch(`${SB}/auth/v1/admin/users/${userId}`, { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` }, signal: AbortSignal.timeout(8000) });
+  if (!u.ok) throw new Error(`e-mail da conta ilegível (auth ${u.status})`);
+  return (await u.json().catch(() => null))?.email || null;
+}
+
+/** Quem recebe os e-mails do serviço: o cliente vinculado; sem cliente (estudo), quem pediu. */
+export async function destinatarioDoServico(s) {
+  const ctx = await contextoDoServico(s);
+  if (ctx?.perfil?.email) return { nome: ctx.perfil.nome || null, email: ctx.perfil.email, ctx, quem: 'cliente' };
+  const email = await emailDaConta(s.criado_por);
+  const [p] = UUID.test(String(s.criado_por || '')) ? (await sb('GET', `perfis?id=eq.${s.criado_por}&select=nome`)) || [] : [];
+  return { nome: p?.nome || null, email, ctx, quem: 'quem_pediu' };
+}
+
+const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** E-mail no formato CARTA (dono, 26/10): saudação, parágrafos curtos, fecho e assinatura em linhas próprias. */
+function carta(nome, paragrafos) {
+  const texto = [`Olá, ${primeiroNome(nome)}!`, ...paragrafos.filter(Boolean), 'Obrigado!', 'Tarcísio Nogueira\nBidPro Brasil'].join('\n\n');
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;color:#1e293b;line-height:1.6">${texto.split('\n\n').map((p) => `<p style="margin:0 0 14px;white-space:pre-wrap">${escHtml(p)}</p>`).join('')}</div>`;
+  return { texto, html };
+}
+
+async function enviarDoServico(s, { tipoEmail, paragrafos, chave }) {
+  const d = await destinatarioDoServico(s);
+  if (!d.email) throw new Error('ninguém com e-mail para receber (cliente sem e-mail e quem pediu sem conta)');
+  const { texto, html } = carta(d.nome, paragrafos(d));
+  const r = await enviarEmail({
+    from: REMETENTE_CARTORIO, to: d.email, subject: assuntoServico(s), text: texto, html,
+    idempotencyKey: `cartorio:${s.id}:${chave}`.slice(0, 250), meta: { tipo: tipoEmail, userId: s.cliente_id || null },
+  });
+  const ok = !!(r?.ok || r?.enfileirado);
+  return { ok, para: d.email, quem: d.quem, em: new Date().toISOString(), erro: ok ? null : String(r?.error || 'falha no envio').slice(0, 200) };
+}
+
+/** Manda (ou reenvia) o boleto de crédito da ONR por e-mail e grava o desfecho em parametros.credito_boleto.email. */
+export async function enviarBoletoCredito(s, { reenvio = false } = {}) {
+  const b = s.parametros?.credito_boleto;
+  if (!b?.url && !b?.linha) throw new Error('o serviço não tem boleto de crédito gerado');
+  const honorarioAberto = !s.isento && s.status === 'aguardando_pagamento' && s.cobranca_id;
+  const m = s.parametros?.matricula || '?';
+  const email = await enviarDoServico(s, {
+    tipoEmail: 'cartorio_boleto_credito', chave: `boleto:${b.gerado_em || ''}${reenvio ? `:re:${Date.now()}` : ''}`,
+    paragrafos: (d) => [
+      `Segue o boleto das custas da ${TIPOS[s.tipo].rotulo.toLowerCase()} da matrícula ${m}${s.parametros?.cartorio_nome ? ` (${s.parametros.cartorio_nome})` : ''}, referente ao imóvel ${imovelCurto(d.ctx?.arr || {})}.`,
+      `Valor: ${brl(b.valor)}\nBoleto: ${b.url || '(use a linha digitável)'}${b.linha ? `\nLinha digitável: ${b.linha}` : ''}`,
+      'Esse valor é pago direto à ONR (Registro de Imóveis Eletrônico), que repassa ao cartório.',
+      honorarioAberto ? `O honorário da BidPro (${brl(s.honorario)}) é cobrado à parte, por este link: ${linkCobranca(s.cobranca_id)}` : null,
+      'Depois de pagar, por favor responda este e-mail com o comprovante anexado. Assim o pagamento fica registrado junto do pedido.',
+      `Quando o pagamento compensar, pedimos a matrícula ao cartório e enviamos a você por aqui mesmo${honorarioAberto ? ' (depois de confirmado também o honorário)' : ''}.`,
+    ],
+  });
+  const [atual] = (await sb('GET', `cartorio_servicos?id=eq.${s.id}&select=parametros`)) || [];
+  const par = atual?.parametros || s.parametros || {};
+  await atualizar(s.id, { parametros: { ...par, credito_boleto: { ...(par.credito_boleto || b), email } } });
+  return email;
+}
+
+/**
+ * No pedido de matrícula: lê o saldo (descontando o que outros serviços na fila vão consumir) e, se não cobrir, gera o
+ * boleto de crédito do valor que falta e manda por e-mail. Nunca lança: o desfecho vai em parametros (boleto ou erro).
+ */
+export async function prepararCreditoSobDemanda(s) {
+  if (!TIPOS[s.tipo]?.matricula) return null;
+  const precisa = Math.max(Number(s.custo_estimado) || 0, 1);
+  let livre = null;
+  try {
+    const v = Number(await saldoCreditos({}));
+    if (Number.isFinite(v)) {
+      const fila = (await sb('GET', `cartorio_servicos?status=in.(pago,aguardando_credito)&id=neq.${s.id}&tipo=in.(visualizacao,inteiro_teor)&select=custo_estimado`)) || [];
+      livre = Math.max(0, v - fila.reduce((t, x) => t + (Number(x.custo_estimado) || 0), 0));
+    }
+  } catch (e) { console.warn(`[cartorio] saldo da ONR ilegível no pedido #${s.id} (gera o boleto cheio):`, e?.message || e); }
+  if (livre != null && livre >= precisa) return { cobre: true, livre };
+  const falta = Math.max(Math.round((precisa - (livre || 0)) * 100) / 100, 1);
+  let boleto;
+  try { boleto = await comprarCreditosBoleto(falta, {}); }
+  catch (e) {
+    const erro = String(e?.message || e).slice(0, 300);
+    await atualizar(s.id, { parametros: { ...(s.parametros || {}), credito_boleto_erro: erro } }).catch((e2) => console.warn('[cartorio] erro do boleto não gravou:', e2?.message || e2));
+    await avisarDono({ title: 'Boleto de crédito ONR não saiu', body: `Serviço #${s.id} (matrícula ${s.parametros?.matricula || '?'}): ${erro.slice(0, 90)}. Compre ${brl(falta)} no ri digital; o pedido sai sozinho quando o saldo entrar.` });
+    return { erro };
+  }
+  const novo = await atualizar(s.id, { parametros: { ...(s.parametros || {}), credito_boleto: { ...boleto, gerado_em: new Date().toISOString() } } });
+  let email;
+  try { email = await enviarBoletoCredito(novo); }
+  catch (e) { email = { ok: false, erro: String(e?.message || e).slice(0, 200) }; console.warn(`[cartorio] e-mail do boleto #${s.id}:`, email.erro); }
+  if (!email?.ok) await avisarDono({ title: 'Boleto ONR gerado, e-mail não saiu', body: `Serviço #${s.id}: ${String(email?.erro || '').slice(0, 80)}. Baixe o boleto na tela e mande à pessoa.`, ...(boleto.url ? { url: boleto.url } : {}) });
+  return { boleto, email };
+}
+
+/** Matrícula pedida na ONR: comunica a pessoa vinculada (visualização = link; inteiro teor = prazo do cartório). */
+export async function avisarMatriculaLiberada(s, linha) {
+  const m = s.parametros?.matricula || '?';
+  return enviarDoServico(s, {
+    tipoEmail: 'cartorio_matricula_liberada', chave: `liberada:${linha?.id || ''}`,
+    paragrafos: () => (s.tipo === 'visualizacao'
+      ? [
+        `O pagamento compensou e a matrícula ${m} já está liberada${s.parametros?.cartorio_nome ? ` pelo ${s.parametros.cartorio_nome}` : ''}.`,
+        linha?.url ? `Para visualizar: ${linha.url}\n\nO link vale 24 horas a partir da primeira abertura. Recomendo salvar o PDF assim que abrir.` : 'O link de visualização fica disponível com a nossa equipe; se precisar, é só responder este e-mail.',
+      ]
+      : [
+        `O pagamento compensou e a certidão de inteiro teor da matrícula ${m} já foi pedida ao cartório${linha?.prazo_entrega ? `, com prazo de entrega em ${linha.prazo_entrega}` : ''}.`,
+        'Assim que o cartório emitir, enviamos a certidão a você por aqui.',
+      ]),
+  });
+}
+
+/**
+ * Abre um serviço para o arremate (ou para o lote, com o cliente cadastrado vinculado). Isento (lista
+ * `cartorio.isentos_honorario`) não gera cobrança: matrícula entra como 'pago' e registro/averbação como 'liberado'.
+ * Terceiro: cobrança do HONORÁRIO + WhatsApp ('aguardando_pagamento'). Matrícula: as custas vão no boleto da ONR,
+ * gerado e mandado por e-mail já no pedido (prepararCreditoSobDemanda).
+ */
 export async function abrirServico({ arrematadoId = null, casoId = null, imovelId = null, clienteId = null, tipo, idTipoServico = null, parametros = {}, criadoPor }) {
   if (!TIPOS[tipo]) throw new Error('tipo de serviço inválido');
   // Sem arremate (12/12, matrícula pedida no envio ao jurídico): o lote e o cliente do caso fazem o papel do arremate.
@@ -168,6 +294,7 @@ export async function abrirServico({ arrematadoId = null, casoId = null, imovelI
   if (!ctx) throw new Error('arremate não encontrado');
   const p = await preco(tipo, arrematadoId, { clienteId: ctx.arr.user_id });
   const total = Number(p.total_agora) || 0;
+  const custasNoBoleto = !!p.custas_no_boleto_onr;
   const base = {
     arrematado_id: arrematadoId, caso_id: UUID.test(String(casoId || '')) ? casoId : null,
     imovel_id: UUID.test(String(ctx.arr.imovel_id || '')) ? ctx.arr.imovel_id : null,
@@ -176,19 +303,22 @@ export async function abrirServico({ arrematadoId = null, casoId = null, imovelI
   };
   if (p.isento || total <= 0) {
     const [s] = (await sb('POST', 'cartorio_servicos', { ...base, status: TIPOS[tipo].matricula ? 'pago' : 'liberado', pago_em: new Date().toISOString() }, 'return=representation')) || [];
-    return { servico: s, cobranca: null, whatsapp: null };
+    if (!s?.id) throw new Error('o serviço de cartório não foi gravado');
+    const credito = custasNoBoleto ? await prepararCreditoSobDemanda(s) : null;
+    return { servico: s, cobranca: null, whatsapp: null, credito };
   }
   if (!ctx.perfil?.email) throw new Error('o cliente não tem e-mail no cadastro (a cobrança precisa dele)');
   const cob = await criarCobranca({
     // 17/12 (dono): a descrição discrimina o que é honorário e o que é taxa de cartório/ONR (repasse).
-    descricao: `${descricaoInicial(tipo, parametros, ctx.arr)} — honorário BidPro ${brl(Number(p.honorario) || 0)}${Number(p.custo_estimado) > 0 && TIPOS[tipo].matricula ? ` + taxa do cartório/ONR (repasse) ${brl(Number(p.custo_estimado))}` : ''}`, valor: total, perfil: ctx.perfil, criadoPor,
+    descricao: `${descricaoInicial(tipo, parametros, ctx.arr)} — honorário BidPro ${brl(Number(p.honorario) || 0)}${Number(p.custo_estimado) > 0 && TIPOS[tipo].matricula && !custasNoBoleto ? ` + taxa do cartório/ONR (repasse) ${brl(Number(p.custo_estimado))}` : ''}`, valor: total, perfil: ctx.perfil, criadoPor,
     parcelasMax: tipo === 'registro' ? 3 : 1,
   });
   const [s] = (await sb('POST', 'cartorio_servicos', { ...base, status: 'aguardando_pagamento', cobranca_id: cob.id }, 'return=representation')) || [];
   if (!s?.id) throw new Error(`cobrança ${cob.id} criada, mas o serviço não foi gravado`);
-  const oQue = TIPOS[tipo].matricula ? `${TIPOS[tipo].rotulo.toLowerCase()} (custas e honorário)` : `honorário do ${TIPOS[tipo].rotulo.toLowerCase()}`;
+  const oQue = TIPOS[tipo].matricula ? (custasNoBoleto ? `honorário da ${TIPOS[tipo].rotulo.toLowerCase()} (as custas vão no boleto da ONR, por e-mail)` : `${TIPOS[tipo].rotulo.toLowerCase()} (custas e honorário)`) : `honorário do ${TIPOS[tipo].rotulo.toLowerCase()}`;
   const whatsapp = await enviarWhats(s, { modelo: MODELO_COBRANCA, oQue, valor: total, link: cob.link });
-  return { servico: s, cobranca: cob, whatsapp };
+  const credito = custasNoBoleto ? await prepararCreditoSobDemanda(s) : null;
+  return { servico: s, cobranca: cob, whatsapp, credito };
 }
 
 /** Custas do cartório → cobrança do valor exato (isento: só avisa o dono para pagar o boleto). */
