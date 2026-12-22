@@ -106,20 +106,21 @@ export default function EnviarEmailCasoLote({ casoId, imovelId, veiculoId, imove
   // quando a ONR entregar — depois de o cliente pagar, se houver cliente.
   const agendar = async () => {
     const m = matriculaAntes;
-    if (!window.confirm(`Agendar o envio ao jurídico para depois da ${m.modalidade === 'inteiro_teor' ? 'certidão de inteiro teor' : 'matrícula de visualização'} (${m.matricula}, ${m.cartorio.nome})?\n\nO e-mail NÃO sai agora. Se houver cliente, ele recebe a cobrança no WhatsApp; quando a matrícula chegar, a pasta vai sozinha com a matrícula do leiloeiro e a nova.`)) return;
+    if (!window.confirm(`Agendar o envio ao jurídico para depois da ${m.modalidade === 'inteiro_teor' ? 'certidão de inteiro teor' : 'matrícula de visualização'} (${m.matricula}, ${m.cartorio.nome})?\n\nO e-mail NÃO sai agora. O boleto das custas da ONR vai por e-mail a quem você vinculou (terceiro recebe também a cobrança do honorário); quando a matrícula chegar, a pasta vai sozinha com a matrícula do leiloeiro e a nova.`)) return;
     setEnviando(true); setMsg('');
     try {
       const { relatorios, falhas: falhasPdf } = await relatoriosEmPdf(montarRelatorios());
       const r = await apiCall('/api/juridico-agendar', { method: 'POST', body: JSON.stringify({
         acao: 'agendar', ...(casoId ? { caso_id: casoId } : { imovel_id: imovelId }), modalidade: m.modalidade, finalidade: m.finalidade,
-        cartorio: m.cartorio, matricula: m.matricula, corpo: { texto: emailPreview.texto, emails, relatorios },
+        cartorio: m.cartorio, matricula: m.matricula, cliente_id: m.cliente_id ?? null, corpo: { texto: emailPreview.texto, emails, relatorios },
       }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `Erro ${r.status}`);
       const cob = d.cobranca
         ? ` Cobrança de ${d.rotulo.toLowerCase()} criada: ${d.whatsapp?.enviado ? 'enviada ao cliente no WhatsApp' : `o WhatsApp não saiu (${d.whatsapp?.motivo || 'sem motivo'}), mande o link: ${d.cobranca.link}`}.`
-        : ' Sem cobrança (operação sua): o pedido à ONR sai na próxima rodada, em até 10 minutos.';
-      setMsg(`🗓️ Envio ao jurídico agendado.${cob} Quando a matrícula chegar, a pasta sai sozinha e você recebe o aviso.${falhasPdf.length ? ` ⚠️ Sem PDF de: ${falhasPdf.join('; ')} (vai como .html).` : ''}`);
+        : ' Sem honorário.';
+      const bol = d.credito?.boleto ? ` Boleto da ONR de R$ ${Number(d.credito.boleto.valor).toFixed(2).replace('.', ',')} ${d.credito.email?.ok ? `enviado por e-mail para ${d.credito.email.para}` : `gerado, mas o e-mail não saiu (${d.credito.email?.erro || 'sem motivo'}): baixe pela tela`}.` : d.credito?.cobre ? ' O saldo da ONR já cobre: o pedido sai na próxima rodada.' : d.credito?.erro ? ` ⚠️ O boleto da ONR não saiu: ${d.credito.erro}` : '';
+      setMsg(`🗓️ Envio ao jurídico agendado.${cob}${bol} Quando a matrícula chegar, a pasta sai sozinha e você recebe o aviso.${falhasPdf.length ? ` ⚠️ Sem PDF de: ${falhasPdf.join('; ')} (vai como .html).` : ''}`);
       setEmailPreview(null);
     } catch (e) {
       setMsg(`Erro: ${e.message}`);
