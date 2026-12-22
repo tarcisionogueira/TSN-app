@@ -2,7 +2,7 @@
  * api/_notas-fiscais.js — emissão das notas de venda (22/12, dono). Carona do reconciliar-assinaturas-cron (de hora
  * em hora; a Vercel está no teto de 100 crons).
  *
- *   venda paga → compor() → até 2 linhas em notas_fiscais → serviço: Asaas (NFS-e) · livro/revista: Base (NF-e)
+ *   venda paga → compor() → até 2 linhas em notas_fiscais → serviço: WebISS (ou Asaas, `emissor_servico`) · livro/revista: Base (NF-e)
  *
  * Decisões:
  *  - Nota AVULSA para o cliente (`customer`), sem vínculo com a cobrança: a do Asaas vinculada nasce para o total da
@@ -10,19 +10,24 @@
  *    motivo (e para não criar um recebimento a mais no financeiro). A emissão AUTOMÁTICA do painel fica desligada.
  *  - Nunca duplicar nota: antes de emitir, procura pelo que já existe (externalReference no Asaas; pedido gravado +
  *    Idempotency-Key no Base). Se não consegue conferir, não emite.
- *  - Reembolso depois da nota emitida não cancela sozinho: vira `cancelar` e avisa (prazo e forma são do contador).
+ *  - WebISS: o número do RPS é reservado ANTES do envio e a prefeitura recusa número repetido; reenviar é seguro.
+ *  - Venda devolvida: a nota do WebISS é cancelada aqui (`webiss.cancelar_devolucao`); recusou, fica `cancelar` e avisa.
+ *    As do Asaas e do Base só avisam.
  */
 import { createHmac } from 'node:crypto';
 import { supabase } from './_webhook-core.js';
 import { cpfDoRegistro } from './_cpf.js';
 import { aPartirDoPerfil, faltando, COLUNAS_PERFIL_NF } from './_dados-nf.js';
 import { alertarErro } from './_error-alert.js';
+import * as webiss from './_webiss.js';
+import { lerCertificado } from './_certificado-nf.js';
 import { compor, composicaoDe, servicoDe, faltaParaLigar, statusBase, statusAsaas } from './_nf-regras.js';
 
 const LOTE = 15, MAX_TENTATIVAS = 5, JANELA_DIAS = 45;
 const agora = () => new Date().toISOString();
 const hojeBR = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const enc = encodeURIComponent;
+const pausa = () => new Promise((r) => setTimeout(r, process.env.VERCEL_ENV === 'test' ? 0 : 4000)); // o WebISS bloqueia pedidos em rajada (22/12)
 
 class Recusa extends Error {}         // o fornecedor entendeu e disse não: repetir igual não resolve
 class Transitorio extends Error {}    // rede, 5xx, limite: tenta na próxima hora
@@ -91,6 +96,15 @@ export async function registrarVendaAsaas({ id, user_id, plano, valor }) {
   } catch (e) { alertarErro({ rota: 'notas-fiscais', erro: `assinatura Asaas fora da fila: ${e.message}`, extra: { pagamento: id } }); }
 }
 
+/** Assinatura paga no Asaas e devolvida: a nota acompanha. Nunca lança (o webhook segue). */
+export async function registrarDevolucaoAsaas(id) {
+  try {
+    const { data, error } = await supabase.from('notas_fiscais').select('id,status').eq('origem', 'asaas').eq('origem_id', String(id));
+    if (error) throw new Error(error.message);
+    for (const n of data) await devolver(n);
+  } catch (e) { alertarErro({ rota: 'notas-fiscais', erro: `devolução sem refletir na nota: ${e.message}`, extra: { pagamento: id } }); }
+}
+
 async function enfileirar(cfg) {
   const janela = new Date(Date.now() - JANELA_DIAS * 864e5).toISOString();
   const inicio = `${cfg.inicio}T00:00:00-03:00`;
@@ -113,9 +127,15 @@ async function salvar(id, campos) {
   if (error || !data?.length) throw new Error(`gravar nota ${id}: ${error?.message || 'linha não encontrada'}`);
 }
 
-// Venda devolvida: a nota que não saiu é descartada; a que saiu pede decisão.
+// Venda devolvida: a nota que não saiu é descartada; a que saiu (ou pode ter saído) vai para `cancelar`.
+async function devolver(n) {
+  if (['cancelar', 'cancelada'].includes(n.status)) return;
+  const saiu = ['enviando', 'processando', 'emitida'].includes(n.status) || n.rps_numero;
+  await salvar(n.id, saiu ? { status: 'cancelar', tentativas: 0, erro: 'Venda devolvida depois da nota: cancelar ou emitir devolução.' } : { status: 'cancelada', erro: 'Venda devolvida antes da nota.' });
+  if (saiu) alertarErro({ rota: 'notas-fiscais', erro: 'Venda devolvida com nota emitida: cancelar a nota', extra: { nota: n.id } });
+}
 async function tratarEstornos() {
-  const { data: notas, error } = await supabase.from('notas_fiscais').select('id,origem,origem_id,status')
+  const { data: notas, error } = await supabase.from('notas_fiscais').select('id,origem,origem_id,status,rps_numero')
     .in('origem', ['compra', 'mp']).in('status', ['aguardando_dados', 'pendente', 'erro', 'processando', 'emitida'])
     .gte('created_at', new Date(Date.now() - 120 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(1000);
   if (error) throw new Error(`estornos: ${error.message}`);
@@ -128,10 +148,77 @@ async function tratarEstornos() {
       r.data.forEach((x) => devolvidas.add(`${origem}:${x[col]}`));
     }
   }
-  for (const n of notas.filter((x) => devolvidas.has(`${x.origem}:${x.origem_id}`))) {
-    const saiu = ['processando', 'emitida'].includes(n.status);
-    await salvar(n.id, saiu ? { status: 'cancelar', erro: 'Venda devolvida depois da nota: cancelar ou emitir devolução.' } : { status: 'cancelada', erro: 'Venda devolvida antes da nota.' });
-    if (saiu) alertarErro({ rota: 'notas-fiscais', erro: 'Venda devolvida com nota emitida: cancelar a nota', extra: { nota: n.id } });
+  for (const n of notas.filter((x) => devolvidas.has(`${x.origem}:${x.origem_id}`))) await devolver(n);
+}
+
+// ── WebISS ──
+const cfgWebiss = (cfg) => ({ ...cfg.webiss, cnpj: String(cfg.webiss?.cnpj || '').replace(/\D/g, '') });
+async function certificado() {
+  let c;
+  try { c = await lerCertificado(); } catch (e) { throw new Transitorio(e.message); }
+  if (!c) throw new Transitorio('certificado digital ainda não enviado no Admin');
+  return c;
+}
+async function codigoMunicipio(cidade, uf) {
+  const norm = cidade.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const { data, error } = await supabase.from('cidade_socio').select('ibge_codigo').eq('nivel', 'cidade').eq('cidade_norm', norm).eq('uf', uf);
+  if (error) throw new Transitorio(`código da cidade: ${error.message}`);
+  if (data.length !== 1) throw new Recusa(`Cidade não reconhecida: ${cidade}/${uf}. Corrija o endereço do cliente.`);
+  return data[0].ibge_codigo;
+}
+const camposWebiss = (nf) => ({ status: nf.cancelada ? 'cancelada' : 'emitida', externo_id: nf.numero, numero: nf.numero, codigo_verificacao: nf.codigo_verificacao, xml: nf.xml, erro: null, emitida_em: agora() });
+/** Nota achada pelo RPS: só vale se for DESTA venda (o mesmo número pode ter sido usado à mão no portal). */
+function conferirDona(nf, nota, doc) {
+  const outra = (nf.valor && Math.abs(nf.valor - Number(nota.valor)) > 0.009) || (doc && nf.doc_tomador && nf.doc_tomador !== doc);
+  if (outra) throw Object.assign(new Recusa(`O RPS ${nota.rps_serie}/${nota.rps_numero} já foi usado em outra nota. Ajuste o próximo número e tente de novo.`), { liberar: { rps_numero: null, emissor: null } });
+  return nf;
+}
+async function emitirServicoWebiss(cfg, nota, t) {
+  const w = cfgWebiss(cfg), s = servicoDe(cfg, nota.chave), cert = await certificado();
+  const codigoMunicipioTomador = await codigoMunicipio(t.cidade, t.uf);
+  const { data: numero, error } = await supabase.rpc('nf_reservar_rps', { p_id: nota.id, p_serie: String(w.serie), p_inicio: Number(w.proximo_rps) });
+  if (error || !(Number(numero) > 0)) throw new Transitorio(`reservar RPS: ${error?.message || 'sem número'}`);
+  const n = { ...nota, rps_numero: Number(numero), rps_serie: nota.rps_serie || String(w.serie) };
+  await pausa();
+  try {
+    const nf = await webiss.gerar(w, cert, { numero: n.rps_numero, serie: n.rps_serie, data: hojeBR(), valor: nota.valor, descricao: nota.descricao, s, tomador: t, codigoMunicipioTomador });
+    if (nf) return camposWebiss(nf);
+  } catch (e) {
+    if (!webiss.rpsRepetido(e)) throw e.transitorio ? new Transitorio(e.message) : new Recusa(e.message);
+    // A nota já saiu numa tentativa anterior: buscar, nunca emitir de novo.
+    let nf = null;
+    await pausa();
+    try { nf = await webiss.consultarPorRps(w, { numero: n.rps_numero, serie: n.rps_serie }); } catch (e2) { console.error('[notas-fiscais] consulta do RPS', e2.message); }
+    if (nf) return camposWebiss(conferirDona(nf, n, t.doc));
+  }
+  return { status: 'processando', erro: null }; // acompanhar() consulta pelo RPS (a prefeitura só responde à noite)
+}
+async function cancelarWebiss(cfg) {
+  if (!cfg.webiss?.cancelar_devolucao) return;
+  const { data, error } = await supabase.from('notas_fiscais').select('id,numero,valor,tentativas,rps_serie,rps_numero')
+    .eq('status', 'cancelar').eq('emissor', 'webiss').lt('tentativas', MAX_TENTATIVAS).order('updated_at', { ascending: true }).limit(LOTE);
+  if (error) throw new Error(`cancelamentos: ${error.message}`);
+  if (!data.length) return;
+  const w = cfgWebiss(cfg), cert = await certificado();
+  for (const n of data) {
+    try {
+      let numero = n.numero;
+      await pausa();
+      if (!numero) {
+        const nf = await webiss.consultarPorRps(w, { numero: n.rps_numero, serie: n.rps_serie });
+        numero = nf && conferirDona(nf, n).numero;
+        if (!numero) throw new webiss.ErroWebiss('nota ainda não localizada na prefeitura', { transitorio: true });
+        await salvar(n.id, { numero, externo_id: numero, xml: nf.xml, codigo_verificacao: nf.codigo_verificacao });
+        if (nf.cancelada) { await salvar(n.id, { status: 'cancelada', erro: null }); continue; }
+        await pausa();
+      }
+      await webiss.cancelar(w, cert, numero);
+      await salvar(n.id, { status: 'cancelada', erro: 'Venda devolvida: nota cancelada na prefeitura.' });
+    } catch (e) {
+      const tentativas = e.transitorio ? n.tentativas : MAX_TENTATIVAS;
+      await salvar(n.id, { tentativas, erro: `Cancelamento pendente: ${e.message}`.slice(0, 500) });
+      if (!e.transitorio) alertarErro({ rota: 'notas-fiscais', erro: 'A prefeitura recusou o cancelamento da nota', extra: { nota: n.id } });
+    }
   }
 }
 
@@ -208,6 +295,9 @@ function camposBase(s, pedido) {
     erro: status === 'erro' ? `Nota recusada (${s.invoiceStatus}). O motivo aparece no Base.` : null, ...(status === 'emitida' ? { emitida_em: agora() } : {}) };
 }
 
+// Nota que já começou num emissor termina nele: trocar a configuração no meio não pode gerar a segunda.
+const porWebiss = (cfg, nota) => (nota.emissor ? nota.emissor === 'webiss' : cfg.emissor_servico === 'webiss' && !nota.externo_id);
+
 async function emitirUma(cfg, nota) {
   const { data: dono, error } = await supabase.from('notas_fiscais').update({ status: 'enviando', updated_at: agora() })
     .eq('id', nota.id).eq('status', nota.status).select('id');
@@ -217,30 +307,40 @@ async function emitirUma(cfg, nota) {
     const t = nota.user_id ? await tomador(nota.user_id) : null;
     const f = t ? faltando(t) : ['cadastro do cliente'];
     if (f.length) { await salvar(nota.id, { status: 'aguardando_dados', erro: `Falta: ${f.join(', ')}` }); return 'aguardando_dados'; }
-    const campos = nota.tipo === 'servico' ? await emitirServico(cfg, nota, t) : await emitirProduto(cfg, nota, t);
+    const campos = nota.tipo !== 'servico' ? await emitirProduto(cfg, nota, t) : porWebiss(cfg, nota) ? await emitirServicoWebiss(cfg, nota, t) : await emitirServico(cfg, nota, t);
     await salvar(nota.id, campos);
     if (campos.status === 'erro') alertarErro({ rota: 'notas-fiscais', erro: `Nota de ${nota.tipo} recusada`, extra: { nota: nota.id } });
     return campos.status;
   } catch (e) {
     const n = (nota.tentativas || 0) + 1;
     const parar = e instanceof Recusa || n >= MAX_TENTATIVAS;
-    await salvar(nota.id, { status: parar ? 'erro' : 'pendente', tentativas: n, erro: String(e.message).slice(0, 500) });
+    await salvar(nota.id, { status: parar ? 'erro' : 'pendente', tentativas: n, erro: String(e.message).slice(0, 500), ...e.liberar });
     if (parar) alertarErro({ rota: 'notas-fiscais', erro: `Nota de ${nota.tipo} parou`, extra: { nota: nota.id } });
     return parar ? 'erro' : 'tentar_de_novo';
   }
 }
 
 async function acompanhar(cfg) {
-  const { data, error } = await supabase.from('notas_fiscais').select('id,tipo,externo_id,created_at')
+  const { data, error } = await supabase.from('notas_fiscais').select('id,tipo,valor,emissor,rps_serie,rps_numero,externo_id,created_at')
     .eq('status', 'processando').order('updated_at', { ascending: true }).limit(LOTE);
   if (error) throw new Error(`acompanhar: ${error.message}`);
   for (const n of data) {
     try {
+      if (n.emissor === 'webiss') {
+        await pausa();
+        const nf = await webiss.consultarPorRps(cfgWebiss(cfg), { numero: n.rps_numero, serie: n.rps_serie });
+        if (nf) await salvar(n.id, camposWebiss(conferirDona(nf, n)));
+        continue;
+      }
       const c = n.tipo === 'servico' ? camposAsaas(await asaas(`/invoices/${enc(n.externo_id)}`)) : camposBase(await base(cfg, `/salesOrders/${enc(n.externo_id)}`), n.externo_id);
       await salvar(n.id, c);
       if (c.status === 'erro') alertarErro({ rota: 'notas-fiscais', erro: `Nota de ${n.tipo} recusada`, extra: { nota: n.id } });
       else if (c.status === 'processando' && Date.now() - new Date(n.created_at) > 3 * 864e5) alertarErro({ rota: 'notas-fiscais', erro: 'Nota parada em processamento há mais de 3 dias', extra: { nota: n.id } });
-    } catch (e) { console.error('[notas-fiscais] acompanhar', n.id, e.message); }
+    } catch (e) {
+      console.error('[notas-fiscais] acompanhar', n.id, e.message);
+      if (e instanceof Recusa) await salvar(n.id, { status: 'erro', erro: e.message.slice(0, 500), ...e.liberar });
+      else if (Date.now() - new Date(n.created_at) > 3 * 864e5) alertarErro({ rota: 'notas-fiscais', erro: 'Nota sem retorno há mais de 3 dias', extra: { nota: n.id } });
+    }
   }
 }
 
@@ -283,6 +383,10 @@ async function conferirContas(cfg) {
       return { total: v.totalCount, lista: (v.data || []).map((x) => ({ id: x.id, nome: String(x.description || '').slice(0, 110), iss: x.issTax })) };
     });
   }
+  if (cfg.emissor_servico === 'webiss') {
+    r.webiss_certificado = await passo(async () => { const c = await lerCertificado(); return c ? `válido até ${c.valido_ate.slice(0, 10)}` : 'ainda não enviado'; });
+    r.webiss_acesso = await passo(() => webiss.conferirAcesso(cfgWebiss(cfg)));
+  }
   const { error } = await supabase.from('sistema_heartbeat').upsert({ chave: 'nf_conferencia', ultimo_em: agora(), detalhe: JSON.stringify(r) }, { onConflict: 'chave' });
   if (error) throw new Error(`gravar conferência: ${error.message}`);
   const { error: e2 } = await supabase.from('app_config').update({ value: JSON.stringify({ ...cfg, conferir: false }) }).eq('key', 'nf_emissao').select('key');
@@ -296,11 +400,12 @@ export async function processarNotas() {
     if (cfg?.conferir) await conferirContas(cfg);
     if (!cfg?.ativo) return { ativo: false };
     const falta = faltaParaLigar(cfg);
-    for (const k of ['ASAAS_API_KEY', 'BASE_API_KEY']) if (!(process.env[k] || '').trim()) falta.push(k);
+    for (const k of cfg.emissor_servico === 'webiss' ? ['BASE_API_KEY'] : ['ASAAS_API_KEY', 'BASE_API_KEY']) if (!(process.env[k] || '').trim()) falta.push(k);
     if (falta.length) { alertarErro({ rota: 'notas-fiscais', erro: `Emissão ligada sem: ${falta.join(', ')}` }); return { ativo: true, falta }; }
 
     const novas = await enfileirar(cfg);
     await tratarEstornos();
+    await cancelarWebiss(cfg).catch((e) => alertarErro({ rota: 'notas-fiscais', erro: `cancelamentos parados: ${e.message}` }));
     // Rodada que caiu no meio: volta à fila (cada passo confere o que já existe antes de emitir).
     const presa = await supabase.from('notas_fiscais').update({ status: 'pendente', updated_at: agora() })
       .eq('status', 'enviando').lt('updated_at', new Date(Date.now() - 30 * 60000).toISOString()).select('id');

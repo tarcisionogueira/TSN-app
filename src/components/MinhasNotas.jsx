@@ -3,6 +3,8 @@ import { supabase } from '../utils/supabase';
 import { apiCall } from '../utils/apiCall';
 import DadosNotaFiscal from './DadosNotaFiscal';
 
+const rotulo = (n) => `${n.tipo === 'servico' ? 'Nota de serviço' : 'Nota de livros e revista'}${n.numero ? ` nº ${n.numero}` : ''}`;
+
 /**
  * Notas do cliente na Área de Membros (22/12). A compra rápida só pede CPF; a nota de livro exige endereço. Em vez de
  * alongar o checkout, o endereço é pedido aqui, e só a quem tem nota esperando por ele. Sem nota, não aparece nada.
@@ -16,7 +18,7 @@ export default function MinhasNotas({ userId }) {
     if (!userId) return undefined;
     let vivo = true;
     (async () => {
-      const { data, error } = await supabase.from('notas_fiscais').select('id,tipo,numero,pdf_url,status,emitida_em')
+      const { data, error } = await supabase.from('notas_fiscais').select('id,tipo,numero,codigo_verificacao,pdf_url,status,emitida_em')
         .eq('user_id', userId).in('status', ['aguardando_dados', 'emitida']).order('created_at', { ascending: false }).limit(24);
       if (error) { console.error('[MinhasNotas]', error.message); return; }
       if (!vivo) return;
@@ -30,7 +32,7 @@ export default function MinhasNotas({ userId }) {
     return () => { vivo = false; };
   }, [userId]);
 
-  const prontas = notas.filter((n) => n.status === 'emitida' && n.pdf_url);
+  const prontas = notas.filter((n) => n.status === 'emitida' && (n.pdf_url || n.numero));
   const falta = nf && !nf.completo;
   if (!falta && !salvo && !prontas.length) return null;
   return (
@@ -46,9 +48,9 @@ export default function MinhasNotas({ userId }) {
         <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
           {prontas.map((n) => (
             <li key={n.id} style={{ padding: '7px 0', fontSize: 14 }}>
-              <a href={n.pdf_url} target="_blank" rel="noopener noreferrer" style={{ color: '#0D63DB', fontWeight: 700 }}>
-                {n.tipo === 'servico' ? 'Nota de serviço' : 'Nota de livros e revista'}{n.numero ? ` nº ${n.numero}` : ''}
-              </a>{n.emitida_em ? `, ${new Date(n.emitida_em).toLocaleDateString('pt-BR')}` : ''}
+              {n.pdf_url
+                ? <a href={n.pdf_url} target="_blank" rel="noopener noreferrer" style={{ color: '#0D63DB', fontWeight: 700 }}>{rotulo(n)}</a>
+                : <><strong>{rotulo(n)}</strong>{n.codigo_verificacao ? `, código de verificação ${n.codigo_verificacao}` : ''}</>}{n.emitida_em ? `, ${new Date(n.emitida_em).toLocaleDateString('pt-BR')}` : ''}
             </li>))}
         </ul>)}
     </section>

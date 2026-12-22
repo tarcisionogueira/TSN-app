@@ -252,7 +252,7 @@
     "testar:wa-audio": "node scripts/testes/wa-audio.mjs",
     "testar:rotulo-dentro-do-link": "node scripts/testes/rotulo-dentro-do-link.mjs",
     "testar:comissao-liquido": "node scripts/testes/comissao-sobre-o-liquido.mjs",
-    "testar:notas-fiscais": "node scripts/testes/notas-fiscais.mjs",
+    "testar:notas-fiscais": "node scripts/testes/notas-fiscais.mjs && node scripts/testes/notas-webiss.mjs",
     "testar:lancamento-data-do-texto": "node scripts/testes/lancamento-data-do-texto.mjs"
   },
   "dependencies": {
@@ -266,6 +266,7 @@
     "lucide-react": "^1.17.0",
     "mammoth": "^1.12.2",
     "mercadopago": "^3.6.1",
+    "node-forge": "^1.4.5",
     "pdf-lib": "^1.17.1",
     "pdf-parse": "^2.4.5",
     "pdfjs-dist": "^4.10.38",

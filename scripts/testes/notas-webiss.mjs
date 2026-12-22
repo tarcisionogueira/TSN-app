@@ -1,0 +1,113 @@
+// NFS-e direto no WebISS (22/12): assinatura válida, certificado cifrado, NUNCA duas notas para a mesma venda e
+// cancelamento junto com a devolução. Prefeitura e banco falsos.
+import assert from 'node:assert/strict';
+import { createHash, createVerify, randomBytes } from 'node:crypto';
+import forge from 'node-forge';
+Object.assign(process.env, { VITE_SUPABASE_URL: 'http://banco.teste', SUPABASE_URL: 'http://banco.teste', SUPABASE_SERVICE_KEY: 'teste', BASE_API_KEY: 'teste', VERCEL_ENV: 'test', CPF_ENC_KEY: randomBytes(32).toString('base64') });
+const U = '11111111-1111-4111-8111-111111111111', hoje = new Date().toISOString();
+
+// certificado de mentira, em .pfx
+const par = forge.pki.rsa.generateKeyPair(2048), x = forge.pki.createCertificate();
+x.publicKey = par.publicKey; x.serialNumber = '01'; x.validity.notBefore = new Date(Date.now() - 864e5); x.validity.notAfter = new Date(Date.now() + 90 * 864e5);
+x.setSubject([{ name: 'commonName', value: 'EMPRESA TESTE:11111111000191' }]); x.setIssuer([{ name: 'commonName', value: 'AC TESTE' }]); x.sign(par.privateKey, forge.md.sha256.create());
+const pfx = Buffer.from(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(par.privateKey, [x], 'senha-teste', { algorithm: '3des' })).getBytes(), 'binary');
+const { abrirPfx, cifrar, decifrar } = await import('../../api/_certificado-nf.js');
+const c = abrirPfx(pfx, 'senha-teste');
+assert.equal(c.documento, '11111111000191'); assert.equal(c.titular, 'EMPRESA TESTE');
+assert.throws(() => abrirPfx(pfx, 'errada'), /Senha/); assert.throws(() => abrirPfx(Buffer.from('oi'), 'x'), /não é um certificado/);
+const selo = cifrar('segredo'); assert.equal(decifrar(selo), 'segredo'); assert.ok(!Buffer.from(selo, 'base64').toString().includes('segredo'));
+
+const cfg = { ativo: true, ambiente: 'producao', inicio: '2020-01-01', emissor_servico: 'webiss',
+  webiss: { ambiente: 'homologacao', cnpj: '11111111000191', inscricao_municipal: '1', codigo_municipio: '2910800', serie: 'A', proximo_rps: 50, cancelar_devolucao: true },
+  servico: { item_lista: '8.02', cnae: '8599699', codigo_tributacao: '8.02', aliquota_iss: 5 },
+  publicacoes: { livro: { base_produto_id: 1 }, revista: { base_produto_id: 2 } }, composicoes: { 'curso:x': { servico: 1, descricao: 'Curso <7 dias> & apoio' } } };
+const { faltaParaLigar } = await import('../../api/_nf-regras.js');
+assert.deepEqual(faltaParaLigar(cfg), []);
+assert.ok(faltaParaLigar({ ...cfg, webiss: { ...cfg.webiss, serie: null, proximo_rps: null } }).includes('série do RPS'));
+
+const db = {
+  app_config: [{ key: 'nf_emissao', value: JSON.stringify(cfg) }], mp_pagamentos: [], sistema_heartbeat: [],
+  compras_produtos: ['c1', 'c2'].map((id) => ({ id, user_id: U, produto_tipo: 'curso', produto_id: 'x', valor: 498.5, itens_extras: null, status: 'ativo', gateway: 'asaas', pago_em: hoje })),
+  perfis: [{ id: U, nome: 'Cliente Teste', cpf: '52998224725', cpf_enc: null, endereco_cep: '44000000', endereco_logradouro: 'Rua A', endereco_numero: '1', endereco_complemento: null, endereco_bairro: 'Centro', endereco_cidade: 'São Félix', endereco_uf: 'BA' }],
+  cidade_socio: [{ nivel: 'cidade', cidade_norm: 'saofelix', uf: 'BA', ibge_codigo: '2929008' }],
+  nf_certificado: [{ id: 1, conteudo: cifrar(JSON.stringify({ key: c.key, cert: c.cert })), valido_ate: c.valido_ate }], notas_fiscais: [],
+};
+const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
+let seq = 0; const pref = { notas: new Map(), canceladas: [], envios: 0, cair: true, noite: false };
+const desesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const pega = (s, t) => new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`).exec(s)?.[1];
+
+function conferirAssinatura(xml, tag) {
+  const el = new RegExp(`<${tag} Id="([^"]+)">[\\s\\S]*?</${tag}>`).exec(xml);
+  const canon = el[0].replace(`<${tag} `, `<${tag} xmlns="http://www.abrasf.org.br/nfse.xsd" `);
+  assert.equal(createHash('sha1').update(canon).digest('base64'), pega(xml, 'DigestValue')); assert.ok(xml.includes(`URI="#${el[1]}"`));
+  const si = `<SignedInfo xmlns="http://www.w3.org/2000/09/xmldsig#">${pega(xml, 'SignedInfo')}</SignedInfo>`;
+  assert.ok(createVerify('RSA-SHA1').update(si).verify(c.cert, pega(xml, 'SignatureValue'), 'base64'), 'assinatura confere com o certificado');
+}
+function prefeitura(o) {
+  const xml = desesc(pega(o.body, 'nfseDadosMsg')); const op = /<(\w+)Request/.exec(o.body)[1];
+  const volta = (m) => new Response(`<e><outputXML xmlns="">${esc(m)}</outputXML></e>`);
+  const erro = (cod, msg) => volta(`<R><ListaMensagemRetorno><MensagemRetorno><Codigo>${cod}</Codigo><Mensagem>${msg}</Mensagem></MensagemRetorno></ListaMensagemRetorno></R>`);
+  const nota = (n) => `<CompNfse><Nfse><InfNfse><Numero>${n.numero}</Numero><CodigoVerificacao>ABC</CodigoVerificacao><DeclaracaoPrestacaoServico><InfDeclaracaoPrestacaoServico><ValorServicos>498.50</ValorServicos><Tomador><Cpf>52998224725</Cpf></Tomador></InfDeclaracaoPrestacaoServico></DeclaracaoPrestacaoServico></InfNfse></Nfse></CompNfse>`;
+  if (op === 'GerarNfse') {
+    pref.envios++; conferirAssinatura(xml, 'InfDeclaracaoPrestacaoServico');
+    assert.ok(xml.includes('<ItemListaServico>8.02</ItemListaServico><CodigoCnae>8599699</CodigoCnae><CodigoTributacaoMunicipio>802</') && xml.includes(xml.includes('<ValorServicos>498.50') ? '<ValorIss>24.93</ValorIss>' : '<ValorIss>15.00</ValorIss>') && xml.includes('<CodigoMunicipio>2929008</CodigoMunicipio><Uf>BA'));
+    assert.ok(xml.includes('Curso &lt;7 dias&gt; &amp; apoio') && xml.includes('<Email>'));
+    const n = pega(xml, 'IdentificacaoRps').match(/<Numero>(\d+)/)[1];
+    if (pref.notas.has(n)) return erro('E10', 'RPS já informado.');
+    pref.notas.set(n, { numero: String(900 + pref.notas.size) });
+    if (pref.cair) { pref.cair = false; throw new Error('conexão caiu'); }
+    return volta(`<R><ListaNfse>${nota(pref.notas.get(n))}</ListaNfse></R>`);
+  }
+  if (op === 'ConsultarNfsePorRps') return pref.noite ? volta(`<R>${nota(pref.notas.get(pega(xml, 'Numero')))}</R>`) : erro('L000', 'Consultas bloqueadas');
+  assert.equal(op, 'CancelarNfse'); conferirAssinatura(xml, 'InfPedidoCancelamento');
+  pref.canceladas.push(pega(xml, 'Numero')); return volta('<R><RetCancelamento><NfseCancelamento><Confirmacao><DataHora>x</DataHora></Confirmacao></NfseCancelamento></RetCancelamento></R>');
+}
+globalThis.fetch = async (url, o = {}) => {
+  const u = new URL(String(url?.url || url)); o = { method: 'GET', ...o };
+  if (u.hostname === 'homologacao.webiss.com.br') return prefeitura(o);
+  assert.equal(u.hostname, 'banco.teste', `chamada fora do previsto: ${u.hostname}`);
+  if (u.pathname.startsWith('/auth/')) return J({ id: U, email: 'cliente' + '@' + 'example.com' });
+  if (u.pathname.endsWith('/rpc/nf_reservar_rps')) {
+    const p = JSON.parse(o.body), n = db.notas_fiscais.find((l) => l.id === p.p_id);
+    n.rps_numero ??= Math.max(p.p_inicio, 1 + Math.max(0, ...db.notas_fiscais.map((l) => l.rps_numero || 0))); n.rps_serie = p.p_serie; n.emissor = 'webiss'; return J(n.rps_numero);
+  }
+  const tab = db[u.pathname.split('/').pop()]; assert.ok(tab, `tabela inesperada ${u.pathname}`);
+  const testa = (l) => [...u.searchParams].every(([k, v]) => {
+    if (['select', 'order', 'limit', 'on_conflict', 'columns'].includes(k)) return true;
+    const [, op, arg] = v.match(/^(not\.is|eq|in|gte|gt|lt)\.(.*)$/s) || assert.fail(`filtro não previsto ${k}=${v}`), y = l[k];
+    if (op === 'eq') return String(y) === arg;
+    if (op === 'in') return arg.slice(1, -1).split(',').map((s) => s.replace(/^"|"$/g, '')).includes(String(y));
+    if (op === 'not.is') return y != null;
+    const [a, b] = /^\d+(\.\d+)?$/.test(arg) ? [Number(y), Number(arg)] : [new Date(y), new Date(arg)];
+    return op === 'gte' ? a >= b : op === 'gt' ? a > b : a < b;
+  });
+  if (o.method === 'POST') {
+    const novas = [].concat(JSON.parse(o.body)).filter((n) => !tab.some((l) => l.origem_id === n.origem_id && l.tipo === n.tipo)).map((n) => ({ id: `n${++seq}`, tentativas: 0, externo_id: null, emissor: null, rps_numero: null, numero: null, created_at: hoje, updated_at: hoje, ...n }));
+    tab.push(...novas); return J(novas, 201);
+  }
+  const achadas = tab.filter(testa); if (o.method === 'PATCH') achadas.forEach((l) => Object.assign(l, JSON.parse(o.body)));
+  return J(String(new Headers(o.headers).get('accept')).includes('pgrst.object') ? achadas[0] ?? null : achadas);
+};
+const { processarNotas } = await import('../../api/_notas-fiscais.js');
+const rodar = async () => { const r = await processarNotas(); assert.equal(r.erro, undefined, r.erro); };
+const n = (id) => db.notas_fiscais.find((l) => l.origem_id === id);
+
+// 1. a conexão cai DEPOIS de a prefeitura emitir: reenvia o MESMO número, é recusado como repetido e não sai outra
+await rodar(); assert.equal(db.notas_fiscais.length, 2); assert.deepEqual([n('c1').status, n('c2').status].sort(), ['emitida', 'pendente']);
+assert.deepEqual(db.notas_fiscais.map((l) => l.rps_numero).sort(), [50, 51]);
+await rodar(); const caida = db.notas_fiscais.find((l) => l.status === 'processando'); assert.ok(caida, 'repetido de dia espera a consulta da noite');
+pref.noite = true; await rodar(); assert.equal(caida.status, 'emitida'); assert.equal(caida.numero, '900'); assert.equal(caida.codigo_verificacao, 'ABC');
+assert.equal(pref.notas.size, 2, 'duas vendas, duas notas'); assert.equal(pref.envios, 3);
+
+// 2. venda devolvida: a nota é cancelada na prefeitura, uma vez só
+db.compras_produtos[0].status = 'estornado'; await rodar(); await rodar();
+assert.equal(n('c1').status, 'cancelada'); assert.deepEqual(pref.canceladas, [n('c1').numero]); assert.equal(n('c2').status, 'emitida');
+
+// 3. RPS já usado à mão em outra nota: para e avisa, não assume a nota alheia
+db.compras_produtos.push({ ...db.compras_produtos[1], id: 'c3', valor: 498.5 }); pref.notas.set('52', { numero: '999' });
+db.compras_produtos.at(-1).valor = 300; await rodar();
+assert.equal(n('c3').status, 'erro'); assert.match(n('c3').erro, /já foi usado em outra nota/); assert.equal(n('c3').numero, null); assert.equal(n('c3').rps_numero, null);
+console.log('ok: notas-webiss');
+process.exit(0);

@@ -38,9 +38,19 @@ export function faltaParaLigar(cfg) {
   const produtos = Object.entries(cfg.composicoes || {}).filter(([, c]) => Number(c?.servico) > 0);
   if (!produtos.length) f.push('divisão dos produtos');
   const semAlgum = (ok) => produtos.some(([chave]) => !ok(servicoDe(cfg, chave)));
-  if (semAlgum((x) => x.municipalServiceId || x.municipalServiceCode)) f.push('código do serviço');
-  if (semAlgum((x) => x.municipalServiceName)) f.push('nome do serviço');
-  if (semAlgum((x) => x.taxes)) f.push('impostos da nota de serviço');
+  if (cfg.emissor_servico === 'webiss') {
+    const w = cfg.webiss || {};
+    if (!['producao', 'homologacao'].includes(w.ambiente)) f.push('ambiente do WebISS');
+    if (!w.cnpj || !w.inscricao_municipal || !w.codigo_municipio) f.push('dados da empresa no WebISS');
+    if (!w.serie) f.push('série do RPS');
+    if (!(Number(w.proximo_rps) > 0)) f.push('próximo número do RPS');
+    if (semAlgum((x) => x.item_lista && x.cnae && x.codigo_tributacao)) f.push('códigos do serviço na prefeitura');
+    if (semAlgum((x) => Number(x.aliquota_iss) > 0)) f.push('alíquota de ISS');
+  } else {
+    if (semAlgum((x) => x.municipalServiceId || x.municipalServiceCode)) f.push('código do serviço');
+    if (semAlgum((x) => x.municipalServiceName)) f.push('nome do serviço');
+    if (semAlgum((x) => x.taxes)) f.push('impostos da nota de serviço');
+  }
   for (const k of PUBLICACOES) if (!cfg.publicacoes?.[k]?.base_produto_id) f.push(`cadastro de ${k} no Base`);
   return f;
 }

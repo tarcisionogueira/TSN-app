@@ -6,6 +6,18 @@
 
 
 
+## 22/12 (16h) — Nota de serviço direto na prefeitura (WebISS): programada e DESLIGADA
+
+- **Decisão do dono:** Asaas só cobra; NFS-e sai pelo WebISS (`nf_emissao.emissor_servico = 'webiss'`); livro e revista seguem no Base. O caminho pelo Asaas continua no código como reserva (`emissor_servico: 'asaas'`).
+- **Código:** `api/_webiss.js` (XML, assinatura, serviço), `api/_certificado-nf.js` + `api/nf-certificado.js` (A1 enviado em Admin → Financeiro → Contabilidade → Notas de venda; confere o CNPJ, guarda cifrado em `nf_certificado`, não guarda a senha), fluxo em `api/_notas-fiscais.js`. Certificado NÃO vai em variável da Vercel: o Edge limita cada uma a 5 KB.
+- **Nota em dobro:** `nf_reservar_rps` reserva o número antes do envio e a prefeitura recusa número repetido. Repetido → consulta pelo RPS, nunca emite outra. As consultas só respondem fora de 8h–20h.
+- **Devolução:** nota do WebISS é cancelada junto (`webiss.cancelar_devolucao`), inclusive assinatura devolvida no Asaas; se a prefeitura recusar, fica `cancelar` e avisa. Nota do Base continua só avisando. Substituição de nota não foi programada.
+- **Provado contra a homologação da prefeitura (dados fictícios):** esquema aceito com NBS, IBS/CBS e e-mail do tomador, e assinatura aceita (passou de E324 para E179, empresa não autorizada). NÃO provado: emissão e cancelamento de verdade, que dependem do certificado e do cadastro da empresa.
+- **O serviço bloqueia rajada (L999):** há pausa de 4 s entre chamadas; não teste em paralelo.
+- **Impostos:** o serviço só devolve notas prestadas e tomadas. Guia, débitos e situação da empresa ficam no portal.
+- **Falta (743):** série e próximo número do RPS, `item_lista`, `cnae`, `codigo_tributacao` e `aliquota_iss` por produto (`composicoes[chave].fiscal`), certificado, autorização de webservice, `inicio`. Teste em `webiss.ambiente = 'homologacao'` antes de `producao`.
+- Teste: `npm run testar:notas-fiscais`.
+
 ## 22/12 (noite, 2) — Emissão das duas notas: pronta e DESLIGADA
 
 - **Fluxo:** venda paga → `notas_fiscais` (até 2 linhas) → serviço no Asaas (NFS-e) e livro/revista no Base (NF-e). Roda de hora em hora de carona no `reconciliar-assinaturas-cron` (Vercel no teto de 100 crons). Código: `api/_notas-fiscais.js`, regras puras em `api/_nf-regras.js`, avisos do Base em `api/base-webhook.js`.

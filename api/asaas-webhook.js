@@ -2,7 +2,7 @@
  * Webhook Asaas → normaliza eventos e delega ao _webhook-core.js
  * Documentação Asaas: https://docs.asaas.com/reference/webhooks
  */
-import { registrarVendaAsaas } from './_notas-fiscais.js';
+import { registrarVendaAsaas, registrarDevolucaoAsaas } from './_notas-fiscais.js';
 import crypto from 'crypto';
 import {
   processarConfirmado,
@@ -634,6 +634,7 @@ export default async function handler(req, res) {
         motivo: pag?.chargeback?.reason || pag?.chargeback?.status || tipo,
         raw: event,
       });
+      await registrarDevolucaoAsaas(idServico);
       return res.status(200).json(result);
     }
     // Reembolso (refund): estorna a comissão de rede e (no total) suspende o acesso.
@@ -669,6 +670,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, cobranca_estorno: r });
       }
       const result = await processarReembolso({ ...contexto, suspender: !parcial });
+      if (!parcial) await registrarDevolucaoAsaas(idServico);
       return res.status(200).json(result);
     }
     // Eventos ignorados (PAYMENT_CREATED, etc.)
