@@ -295,7 +295,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
   // "Estamos AO VIVO agora!" que ele recebeu em 15/12. O histórico ia sem data, então mensagem nossa antiga parecia atual.
   // Agora o que é NOSSO e tem mais de 6 h vai carimbado com a data e marcado como passado.
   const mensagens = hist.filter((m) => m.texto)
-    .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: carimboDoPassado(m) + String(m.texto).replace(RE_CARIMBO, '') }));
+    .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: avisoVencido(m) || carimboDoPassado(m) + String(m.texto).replace(RE_CARIMBO, '') }));
 
   const falasPessoa = hist.filter((m) => m.autor === 'pessoa').length;
   const pediu = pediuOferta(pendentes.map((m) => m.texto));
@@ -604,14 +604,17 @@ export function pediuVaga(hist = []) {
 export const cabeConvite = (out) => !!(out?.resposta && !out.escalar && !out.encerrar && !out.acervo && !out.bug && out.oferta !== 'assessoria');
 /** Convite do anúncio sem o dia e a hora (no ensaio de 22/12 saiu só o link): entra a frase pronta antes da pergunta. O link é colado depois do "grupo". Puro. */
 export function completarConvite(resposta, grupo, agora = Date.now()) {
-  const txt = String(resposta || '').trim();
+  const txt = limparSaidaWa(resposta);
   const t = Date.parse(grupo?.data || '');
   if (!txt || !(t > agora) || /\b\d{1,2}\s?(h|horas)\b/i.test(txt)) return txt;
   const dia = (ms) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }).format(new Date(ms));
   const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t)).replace(':00', 'h').replace(':', 'h');
   const quando = dia(t) === dia(agora) ? 'Hoje' : dia(t) === dia(agora + 86400000) ? 'Amanhã' : `Dia ${dia(t)}`;
   const convite = `${quando}, às ${hora}, o Tarcísio dá uma aula gratuita e online sobre como se preparar para arrematar imóveis em leilão. O link da sala e os avisos saem no grupo:`;
-  const ps = txt.split(/\n{2,}/).map((x) => x.trim()).filter((x) => x && !(/grupo/i.test(x) && !x.includes('?')));
+  const todos = txt.split(/\n{2,}/).map((x) => x.trim()).filter((x) => x && !(/grupo/i.test(x) && !x.includes('?')));
+  // O parágrafo da pergunta vai para o fim, venha onde vier.
+  const q = todos.findLastIndex((x) => x.includes('?'));
+  const ps = q < 0 ? todos : [...todos.slice(0, q), ...todos.slice(q + 1), todos[q]];
   const ult = ps.at(-1) || '';
   if (!ult.includes('?')) return [...ps, convite].join('\n\n');
   // A pergunta fica por último, mesmo quando veio no mesmo parágrafo da resposta.
@@ -733,6 +736,13 @@ export function proximoDaAssessoria(d = {}) {
     .filter(([v]) => !tem(v)).map(([, n]) => n);
 }
 const HORAS_MENSAGEM_ANTIGA = 6;
+/** Modelo de evento ("estamos AO VIVO", "começa em 1 hora", link da sala) com mais de 6 h: o texto não vai à IA, que falava em "aula de ontem". Puro. */
+export function avisoVencido(m, agoraMs = Date.now()) {
+  const em = Date.parse(m?.ocorrido_em || '');
+  if (m?.autor === 'pessoa' || !(agoraMs - em >= HORAS_MENSAGEM_ANTIGA * 3600e3)) return '';
+  if (!/estamos ao vivo|come[çc]a em \d|link de acesso:/i.test(String(m.texto || ''))) return '';
+  return `[aviso de ${new Date(em).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })} sobre um evento que já acabou: não comente nem cite]`;
+}
 /** Prefixo para mensagem NOSSA (IA ou equipe/modelo) com mais de 6 h: data e aviso de que descreve o passado. */
 export function carimboDoPassado(m, agoraMs = Date.now()) {
   if (m.autor === 'pessoa' || !m.ocorrido_em) return '';

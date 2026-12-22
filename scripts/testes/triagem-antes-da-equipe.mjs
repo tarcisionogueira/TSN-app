@@ -181,3 +181,14 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   assert.deepEqual(proximoDaAssessoria({ cidades_interesse: [1], tipos_imovel: ['casa'], perfil_investidor: ['revenda'], capital_disponivel: 1e5, formas_pagamento: ['a_vista'] }), []);
   console.log('✓ sem vazamento de carimbo, sem "ao vivo" falso e uma pergunta por mensagem');
 }
+{
+  const { avisoVencido, completarConvite, limparSaidaWa } = await import('../../api/whatsapp-responder.js');
+  const velho = new Date(Date.now() - 6 * 86400e3).toISOString();
+  const a = avisoVencido({ autor: 'equipe', texto: 'Oi! Estamos AO VIVO agora! Entre', ocorrido_em: velho });
+  assert.match(a, /já acabou/); assert.doesNotMatch(a, /AO VIVO/); assert.equal(limparSaidaWa(a + ' Oi!'), 'Oi!');
+  assert.equal(avisoVencido({ autor: 'equipe', texto: 'Estamos AO VIVO agora!', ocorrido_em: new Date().toISOString() }), '');
+  assert.equal(avisoVencido({ autor: 'pessoa', texto: 'estamos ao vivo?', ocorrido_em: velho }), ''); assert.equal(avisoVencido({ autor: 'ia', texto: 'Estamos ao vivo' }), '');
+  const c = completarConvite('Aqui é o Fred.\n\nMe conta: o que te chamou atenção?\n\nEstou por aqui.', { data: '2026-12-22T23:00:00Z' }, Date.parse('2026-12-22T11:00:00Z'));
+  assert.match(c, /Estou por aqui\.\n\nHoje, às 20h[\s\S]*grupo:\n\nMe conta: o que te chamou atenção\?$/);
+  console.log('✓ aviso vencido fora do histórico e pergunta sempre por último');
+}
