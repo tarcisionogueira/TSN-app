@@ -265,7 +265,7 @@ export default function MatriculaLeitura({ imovelId, arrematadoId = null, onMudo
             Boleto da ONR de {fmt(resultado.credito.boleto.valor)} gerado.{' '}
             {resultado.credito.email?.ok ? `Enviado por e-mail para ${resultado.credito.email.para}.` : `O e-mail não saiu (${resultado.credito.email?.erro || 'sem motivo'}): baixe e mande.`}{' '}
             {resultado.credito.boleto.url && <a href={resultado.credito.boleto.url} target="_blank" rel="noopener noreferrer" style={{ color: '#9a3412', fontWeight: 700 }}>Baixar o boleto</a>}
-          </>) : resultado.credito?.cobre ? 'O saldo da ONR já cobre: a matrícula é pedida na próxima rodada (até 10 min).'
+          </>) : resultado.credito?.cobre ? 'O saldo da ONR já cobre: a matrícula é pedida na próxima rodada (de hora em hora).'
             : resultado.credito?.erro ? <span style={{ color: '#991b1b' }}>O boleto da ONR não saiu: {resultado.credito.erro}</span> : 'Pedido registrado.'}
           {resultado.cobranca && <div style={{ marginTop: 3 }}>Honorário: <a href={resultado.cobranca.link} target="_blank" rel="noopener noreferrer" style={{ color: '#0D63DB', fontWeight: 700 }}>link da cobrança</a> ({resultado.whatsapp?.enviado ? 'enviado no WhatsApp' : `WhatsApp não saiu: ${resultado.whatsapp?.motivo || 'sem motivo'}`}).</div>}
           <div style={{ color: '#475569', marginTop: 3 }}>A pessoa responde o e-mail com o comprovante; quando compensar, a matrícula sai sozinha e vai a ela por e-mail.</div>

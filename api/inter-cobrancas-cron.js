@@ -30,7 +30,7 @@ async function registrarWebhookUmaVez() {
 /**
  * Serviços de cartório (11/12): a rodada mora em /api/cartorio-servicos-cron (gru1, a ONR exige origem no Brasil), mas a
  * Vercel aceita no máximo 100 crons e já estávamos em 100. Esta rotina, que roda a cada 10 min e é a que dá baixa nas
- * cobranças, dispara aquela. Só espera o aceite: a outra função segue rodando sozinha depois que respondermos.
+ * cobranças, dispara aquela (de hora em hora desde 22/12, ver cartorioNestaRodada). Só espera o aceite: a outra função segue rodando sozinha depois que respondermos.
  */
 async function dispararCartorio() {
   const base = process.env.APP_BASE_URL || 'https://www.bidprobrasil.com.br';
@@ -46,6 +46,14 @@ async function dispararCartorio() {
     return { disparado: true, sem_resposta: String(e?.message || e).slice(0, 80) };
   }
 }
+
+/**
+ * 22/12 (dono): a rodada do cartório passa a ser DE HORA EM HORA (era a cada 10 min, junto desta). Cada rodada com
+ * pedido pendente faz login na ONR (já passou de 55 s na homologação), e o que ela espera (pagamento do honorário,
+ * compensação do boleto de crédito, certidão do cartório) anda em horas, não em minutos. Dispara só na primeira rodada
+ * de cada hora (minutos 0–9, no compasso de 10 min deste cron); as baixas do Inter continuam a cada 10 min.
+ */
+const cartorioNestaRodada = (agora = new Date()) => agora.getUTCMinutes() < 10;
 
 /**
  * Classificação de anexos pelo conteúdo (18/12, #660): o GitHub Actions marcado para cada 15 min disparava ~2x/dia e a fila
@@ -86,7 +94,10 @@ export default async function handler(req, res) {
       if (erro) falhas++;
       if (atual?.baixa_aplicada_em && !linha.baixa_aplicada_em) baixas++;
     }
-    const [cartorio, classificador] = await Promise.all([dispararCartorio(), dispararClassificador()]);
+    const [cartorio, classificador] = await Promise.all([
+      cartorioNestaRodada() ? dispararCartorio() : Promise.resolve({ pulado: 'cartório roda de hora em hora' }),
+      dispararClassificador(),
+    ]);
     const out = { ok: true, abertas: abertas.length, consultadas, baixas, falhas, cortado, webhook, cartorio, classificador };
     console.log('[inter-cobrancas-cron]', JSON.stringify(out));
     return res.status(200).json(out);
