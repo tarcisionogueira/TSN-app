@@ -145,3 +145,14 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   assert.ok(cabeConvite({ resposta: 'oi' })); assert.ok(!cabeConvite({ resposta: 'oi', escalar: true })); assert.ok(!cabeConvite({ resposta: 'oi', oferta: 'assessoria' }));
   console.log('✓ anúncio do workshop: convite na primeira resposta; recusou, avalia o potencial');
 }
+{
+  const { completarConvite, colarGrupo } = await import('../../api/whatsapp-responder.js');
+  const g = { data: '2026-12-22T23:00:00Z', link: 'https://g' }; const ag = Date.parse('2026-12-22T11:00:00Z');
+  const c = completarConvite('Aqui é o Fred. O que te chamou atenção?', g, ag);
+  assert.match(c, /^Aqui é o Fred\.\n\nHoje, às 20h, o Tarcísio[\s\S]*grupo:\n\nO que te chamou atenção\?$/);
+  assert.match(colarGrupo(c, g.link), /grupo:\n\nhttps:\/\/g\n\nO que te chamou atenção\?$/);
+  assert.match(completarConvite('Oi!', { data: '2026-12-23T23:00:00Z' }, ag), /Amanhã, às 20h/);
+  assert.equal(completarConvite('A aula é hoje às 20h. Topa?', g, ag), 'A aula é hoje às 20h. Topa?');
+  assert.equal(completarConvite('Oi?', g, Date.parse('2026-12-23T01:00:00Z')), 'Oi?', 'evento passado não entra');
+  console.log('✓ convite do anúncio sempre com dia e hora');
+}

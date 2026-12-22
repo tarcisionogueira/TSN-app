@@ -573,6 +573,23 @@ export function pediuVaga(hist = []) {
 // pediram "mais informações" e só receberam perguntas: o momento do grupo e o estágio CONHECER seguravam o convite.
 /** A resposta comporta o link do grupo? Não quando foi para a equipe, encerrou, falou de Assessoria ou mostrou imóveis. Puro. */
 export const cabeConvite = (out) => !!(out?.resposta && !out.escalar && !out.encerrar && !out.acervo && !out.bug && out.oferta !== 'assessoria');
+/** Convite do anúncio sem o dia e a hora (no ensaio de 22/12 saiu só o link): entra a frase pronta antes da pergunta. O link é colado depois do "grupo". Puro. */
+export function completarConvite(resposta, grupo, agora = Date.now()) {
+  const txt = String(resposta || '').trim();
+  const t = Date.parse(grupo?.data || '');
+  if (!txt || !(t > agora) || /\b\d{1,2}\s?(h|horas)\b/i.test(txt)) return txt;
+  const dia = (ms) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }).format(new Date(ms));
+  const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t)).replace(':00', 'h').replace(':', 'h');
+  const quando = dia(t) === dia(agora) ? 'Hoje' : dia(t) === dia(agora + 86400000) ? 'Amanhã' : `Dia ${dia(t)}`;
+  const convite = `${quando}, às ${hora}, o Tarcísio dá uma aula gratuita e online sobre como se preparar para arrematar imóveis em leilão. O link da sala e os avisos saem no grupo:`;
+  const ps = txt.split(/\n{2,}/).map((x) => x.trim()).filter((x) => x && !(/grupo/i.test(x) && !x.includes('?')));
+  const ult = ps.at(-1) || '';
+  if (!ult.includes('?')) return [...ps, convite].join('\n\n');
+  // A pergunta fica por último, mesmo quando veio no mesmo parágrafo da resposta.
+  const frases = ult.split(/(?<=[.!?])\s+/);
+  const i = frases.findIndex((f) => f.trim().endsWith('?'));
+  return [...ps.slice(0, -1), frases.slice(0, i).join(' '), convite, frases.slice(i).join(' ')].filter(Boolean).join('\n\n');
+}
 /** Última posição dela sobre o evento é um "não"? `hist` cronológico ({ autor, texto }). "Não posso hoje" não é recusa (há outra noite). Puro. */
 export function recusouEvento(hist = []) {
   for (let i = hist.length - 1; i >= 0; i--) {
@@ -1094,7 +1111,7 @@ async function atender(tel, pendentes) {
   }
   if (campanhaAssessoria && out?.resposta) out.resposta = segurarAgenda(out.resposta, mensagens);
   // Anúncio do workshop: o convite não depende de a IA lembrar do marcador.
-  if (garantirConvite && cabeConvite(out)) out.grupo = true;
+  if (garantirConvite && cabeConvite(out)) { out.grupo = true; if (!/chat\.whatsapp\.com/i.test(out.resposta)) out.resposta = completarConvite(out.resposta, grupo); }
   // SÓ MARCADOR, SEM TEXTO (12/12, Roneì e Silvia): a pessoa mandou o e-mail e a IA respondeu apenas
   // "[[PALESTRA: …]]". Limpo o marcador, o texto ficava vazio e o código saía aqui ANTES de inscrever: nem
   // resposta, nem inscrição, e o Romualdo teve de assumir. Com ação pendente, uma frase curta segura a conversa
@@ -1663,7 +1680,7 @@ async function ensaiar() {
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, catalogo };
       const primeira = await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       const out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
-      if (ctx.garantirConvite && cabeConvite(out)) out.grupo = true;
+      if (ctx.garantirConvite && cabeConvite(out)) { out.grupo = true; out.resposta = completarConvite(out.resposta, grupo); }
       if (ctx.campanhaAssessoria && out?.resposta) out.resposta = segurarAgenda(out.resposta, ctx.mensagens);
       return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, escala: !!out?.escalar, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
