@@ -6,6 +6,36 @@
 
 
 
+## 22/12 (noite, 4) — IA do WhatsApp: reserva, aprendizado centralizado, respostas duplicadas e casos de quem pagou
+
+**Reserva, não forma de pagamento (`c2a5876f`)** — a IA perguntava "à vista ou parcelado" (Vitória/ES 3x; "aceitam
+parcelamento" para Lidia e Carapicuíba). Regra do dono: o que importa é QUANTO a pessoa tem de reserva; o caminho (à vista
+ou a prazo) depende do uso e da reserva e quem orienta é o assessor. Prompt base, dossiê da Assessoria e `proximoDaAssessoria`.
+
+**Aprendizado em `ia_diretrizes` (`2f78aa4d`)** — uma regra por linha (dono = ativa e prioridade 1; supervisor = proposta
+até o dono ativar no Admin → Qualidade). As ativas entram em toda resposta (`api/_ia-diretrizes.js`, cache 10 min) e o
+`whatsapp-sdr-aprendizado-cron` audita cada uma ("descumprida em N de M"). Antes, só as lições das 3 últimas rodadas entravam.
+Seção nova no CLAUDE.md: instrução do dono sobre conversa vira linha na tabela.
+
+**Nome e e-mail só na hora (`8cdb0b9c`)** — `segurarDadosPessoais` corta pedido de nome/e-mail na Assessoria até a pergunta
+do especialista; `semNomeCompleto` em todo canal. Diretriz 25.
+
+**Resposta dupla (`822c3eac`)** — 2ª mensagem 7–15 s depois da 1ª escapava da rajada de 6 s e saíam duas respostas
+(Cascavel, Itapevi, Rio Verde…). `cobertaPelaSeguinte`: a rodada antiga não envia se há texto/áudio mais novo da pessoa em
+outra rodada; marca `resposta_erro='coberta pela resposta à mensagem seguinte'` (teto 90 s). Conferir:
+`select count(*) from wa_mensagens where resposta_erro='coberta pela resposta à mensagem seguinte';` (0 logo após o deploy).
+
+**Entender antes de oferecer + casos de quem pagou (`a4e64eb9`)** — bloco no prompt (desejo, emoção e intenção antes de
+qualquer produto; leitura emocional); saíram "forma de pagamento" do dossiê e a objeção que respondia com parcelamento/FGTS.
+Diretrizes 26 (oferta) e 27 (tom). Tabela `ia_casos_referencia` (RLS sem política; RPC `admin_ia_casos_referencia`): o cron
+grava até 3/dia quem pagou depois de conversar (análise por IA + números medidos: falas até a 1ª oferta, dias até pagar) e o
+supervisor compara a semana com eles. **Rodado à mão em 22/12 (cron-manual.yml): 22 pagamentos candidatos, 0 casos — e 0 é a
+resposta certa**: nenhum pagante falou com a IA ANTES de pagar (6 nunca falaram; 3 começaram em 11–15/12, já clientes). O
+1º caso real nasce quando alguém conversar e depois pagar. Dica: `gh workflow run` no Git Bash precisa de
+`MSYS_NO_PATHCONV=1`, senão a rota vira caminho do Windows e o workflow responde "rota inválida".
+
+Pendências: **#762** (teste `whatsapp-catalogo-venda.mjs` falhando desde antes desta sessão) e **#763** (conferir a trava de resposta dupla e o 1º caso de referência).
+
 ## 22/12 (noite, 3) — Matrícula de Feira de Santana, preço real da ONR, pasta do imóvel e comparativo de matrícula
 
 **Matrícula 47708 (2º RI Feira de Santana, lote `7a389e2c`)** — o serviço #1 nunca saiu: a estimativa fixa era R$ 35 e a
