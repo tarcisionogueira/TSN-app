@@ -15,6 +15,13 @@ const SITE = 'https://www.bidprobrasil.com.br';
 const brl = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const utm = (canal, conteudo) => `utm_source=${encodeURIComponent(canal || 'atendimento')}&utm_medium=atendimento&utm_campaign=operador&utm_content=${conteudo}`;
 
+// Da revista mensal, só a edição mais nova entra na lista de links.
+export function soUltimaRevista(ebooks) {
+  const lista = ebooks || [];
+  const ultima = Math.max(0, ...lista.filter((e) => e.colecao === 'revista').map((e) => Number(e.edicao) || 0));
+  return lista.filter((e) => e.colecao !== 'revista' || Number(e.edicao) === ultima);
+}
+
 export function montarLinksVenda({ planos = [], cursos = [], ebooks = [], campanhas = [] }, canal) {
   const itens = [];
   // CONDIÇÃO DE CAMPANHA (11/12, dono): o link com o código (?oferta=) que cobra o preço especial até o prazo.
@@ -77,7 +84,7 @@ export default function LinksVendaAtendimento({ canal, onInserir }) {
       const [pl, cu, eb, us, oc] = await Promise.all([
         supabase.from('planos_config').select('plano_key,nome,preco,ativo').in('plano_key', ['top2', 'veiculos', 'combo']),
         supabase.from('cursos_admin').select('id,titulo,preco,ativo').eq('ativo', true),
-        supabase.from('ebooks_admin').select('id,titulo,preco,ativo').eq('ativo', true).order('criado_em', { ascending: true }),
+        supabase.from('ebooks_admin').select('id,titulo,preco,ativo,colecao,edicao').eq('ativo', true).order('criado_em', { ascending: true }),
         supabase.from('atendimento_atalhos_uso').select('chave,usos,ultimo_em'),
         supabase.rpc('ofertas_campanha_equipe'),
       ]);
@@ -90,7 +97,7 @@ export default function LinksVendaAtendimento({ canal, onInserir }) {
       // Sem os códigos some só o link com desconto; os de preço cheio continuam. O motivo fica registrado.
       if (oc.error) console.warn('[links-venda] links de campanha indisponíveis:', oc.error.message);
       setUsos(Object.fromEntries((us.data || []).map((u) => [u.chave, u])));
-      setDados({ carregando: false, erro: '', itens: montarLinksVenda({ planos: pl.data || [], cursos: cu.data || [], ebooks: eb.data || [], campanhas: (oc.data || []).map((o) => ({ ...o, fecha_em: o.fecha_em ? new Date(o.fecha_em).getTime() : null })) }, canal) });
+      setDados({ carregando: false, erro: '', itens: montarLinksVenda({ planos: pl.data || [], cursos: cu.data || [], ebooks: soUltimaRevista(eb.data), campanhas: (oc.data || []).map((o) => ({ ...o, fecha_em: o.fecha_em ? new Date(o.fecha_em).getTime() : null })) }, canal) });
     })().catch((e) => { if (vivo) setDados({ carregando: false, erro: e?.message || 'falha de rede', itens: [] }); });
     return () => { vivo = false; };
   }, [canal]);

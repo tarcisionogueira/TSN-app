@@ -631,7 +631,7 @@ export default async function handler(req, res) {
     if (tem !== true) {
       if (!ra.ok) console.error('[gerar-analise-veiculo] conferência do plano falhou: HTTP', ra.status);
       res.status(ra.ok ? 402 : 503).json(ra.ok
-        ? { error: 'O relatório de veículos faz parte do plano Leilão de Veículos (R$ 29,90/mês).', motivo: 'sem_plano' }
+        ? { error: 'O relatório de veículos faz parte do Investidor Pro, que inclui imóveis e veículos.', motivo: 'sem_plano' }
         : { error: 'Não consegui conferir o seu plano agora. Tente de novo em instantes.' });
       return;
     }
@@ -652,7 +652,7 @@ export default async function handler(req, res) {
       // SEM PLANO (20/10, decisão do dono): limite 0 = não assina Veículos/Combo. O relatório traz o
       // leiloeiro e o link do lote — crédito avulso não pode virar a porta dos fundos do desbloqueio.
       if (cota && cota.ok === false && Number(cota.limite) === 0) {
-        res.status(402).json({ error: 'O relatório de veículos faz parte do plano Leilão de Veículos (R$ 29,90/mês).', motivo: 'sem_plano', cota });
+        res.status(402).json({ error: 'O relatório de veículos faz parte do Investidor Pro, que inclui imóveis e veículos.', motivo: 'sem_plano', cota });
         return;
       }
       if (cota && cota.ok === false) {

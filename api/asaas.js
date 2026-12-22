@@ -61,8 +61,7 @@ const PLANOS_FALLBACK = {
   assessorado:       { nome: 'Assessorado (12× R$ 500)',   valor: 500.00,   ciclo: 'MONTHLY', maxPayments: 12 },
   assessorado_vista: { nome: 'Assessorado (À Vista)',       valor: 4800.00,  avulso: true },
   // 20/10: segunda trilha (ver "DUAS TRILHAS" em _webhook-core.js). O plano vai na externalReference.
-  veiculos:          { nome: 'Leilão de Veículos',          valor: 29.90,    ciclo: 'MONTHLY', maxPayments: undefined },
-  combo:             { nome: 'Combo Imóveis + Veículos',    valor: 99.90,    ciclo: 'MONTHLY', maxPayments: undefined },
+  // Veículos e Combo saíram de venda em 22/12 (o Investidor Pro inclui veículos): sem fallback = "plano inválido".
 };
 
 async function getPlanosConfig() {

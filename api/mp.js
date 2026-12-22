@@ -184,11 +184,11 @@ const PLANOS_CONFIG = {
   top2:              { nome: 'Investidor Pro',               valor: 89.90,    recorrente: true, frequency: 1,  frequency_type: 'months' },
   top2_anual:        { nome: 'Investidor Pro (Anual)',       valor: 899.00,   recorrente: true, frequency: 12, frequency_type: 'months' },
   // 20/10 (decisão do dono): segunda TRILHA de assinatura — ver "DUAS TRILHAS" em _webhook-core.js.
-  veiculos:          { nome: 'Leilão de Veículos',           valor: 29.90,    recorrente: true, frequency: 1,  frequency_type: 'months' },
-  combo:             { nome: 'Combo Imóveis + Veículos',     valor: 99.90,    recorrente: true, frequency: 1,  frequency_type: 'months' },
+  veiculos:          { foraDeVenda: true, nome: 'Leilão de Veículos',           valor: 29.90,    recorrente: true, frequency: 1,  frequency_type: 'months' },
+  combo:             { foraDeVenda: true, nome: 'Combo Imóveis + Veículos',     valor: 99.90,    recorrente: true, frequency: 1,  frequency_type: 'months' },
   // 21/10 (dono): anual em todos os planos, mesmo desconto do Pro (10 meses pelo preço de 12) — preço do planos_config.
-  veiculos_anual:    { nome: 'Leilão de Veículos (Anual)',   valor: 299.00,   recorrente: true, frequency: 12, frequency_type: 'months' },
-  combo_anual:       { nome: 'Combo Imóveis + Veículos (Anual)', valor: 999.00, recorrente: true, frequency: 12, frequency_type: 'months' },
+  veiculos_anual:    { foraDeVenda: true, nome: 'Leilão de Veículos (Anual)',   valor: 299.00,   recorrente: true, frequency: 12, frequency_type: 'months' },
+  combo_anual:       { foraDeVenda: true, nome: 'Combo Imóveis + Veículos (Anual)', valor: 999.00, recorrente: true, frequency: 12, frequency_type: 'months' },
 };
 
 // Espelha os preços do admin (planos_config) respeitando mensal×total: clube.preco é
@@ -200,7 +200,7 @@ async function carregarPrecos() {
   const cfg = JSON.parse(JSON.stringify(PLANOS_CONFIG)); // fallback conhecido-bom
   try {
     if (SB_URL && SB_KEY) {
-      const r = await fetch(`${SB_URL}/rest/v1/planos_config?select=plano_key,nome,preco,preco_vista,preco_anual`, {
+      const r = await fetch(`${SB_URL}/rest/v1/planos_config?select=plano_key,nome,preco,preco_vista,preco_anual,ativo`, {
         headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(6000),
       });
       if (r.ok) {
@@ -214,6 +214,7 @@ async function carregarPrecos() {
         if (num(T?.preco) != null)       { cfg.top2.valor = num(T.preco); if (T.nome) cfg.top2.nome = T.nome; }
         if (num(T?.preco_anual) != null)   cfg.top2_anual.valor = num(T.preco_anual);
         for (const k of ['veiculos', 'combo']) {
+          cfg[k].foraDeVenda = cfg[`${k}_anual`].foraDeVenda = by[k]?.ativo !== true;
           if (num(by[k]?.preco) > 0) { cfg[k].valor = num(by[k].preco); if (by[k].nome) cfg[k].nome = by[k].nome; }
           if (num(by[k]?.preco_anual) > 0) { cfg[`${k}_anual`].valor = num(by[k].preco_anual); if (by[k].nome) cfg[`${k}_anual`].nome = `${by[k].nome} (Anual)`; }
         }
@@ -222,6 +223,12 @@ async function carregarPrecos() {
   } catch { /* mantém o fallback hardcoded */ }
   _precoCache = { at: Date.now(), cfg };
   return cfg;
+}
+
+// PLANO ÚNICO (22/12, dono): o Investidor Pro inclui veículos. Venda nova de Veículos/Combo é recusada aqui, e não
+// só na tela; religar é planos_config.ativo = true. Preço ilegível = fora de venda (fallback de PLANOS_CONFIG).
+function recusarForaDeVenda(cfg) {
+  if (cfg?.foraDeVenda) throw new Error('Este plano não é mais vendido: o Investidor Pro já inclui imóveis e veículos.');
 }
 
 // ─── Handlers ────────────────────────────────────────────────────────────────
@@ -234,6 +241,7 @@ async function carregarPrecos() {
 async function criarPreferencia({ plano: planoKey, email, nome, cpf, userId, parcelas = null, split = null }) {
   const cfg = (await carregarPrecos())[planoKey];
   if (!cfg) throw new Error(`Plano inválido: ${planoKey}`);
+  recusarForaDeVenda(cfg);
 
   // Split de pagamento: [{ metodo, valor }]
   if (split && split.length > 1) {
@@ -404,6 +412,7 @@ async function precoPromocional(promo, userId, planoKey) {
 async function criarAssinatura({ plano: planoKey, email, nome, cpf, userId, promo }) {
   const cfg = (await carregarPrecos())[planoKey];
   if (!cfg || !cfg.recorrente) throw new Error(`Plano ${planoKey} não é recorrente`);
+  recusarForaDeVenda(cfg);
   const pr = await precoPromocional(promo, userId, planoKey);
 
   const body = {
@@ -442,6 +451,7 @@ async function criarAssinatura({ plano: planoKey, email, nome, cpf, userId, prom
 async function criarAssinaturaTransparente({ plano: planoKey, email, cardTokenId, userId, deviceId, promo }) {
   const cfg = (await carregarPrecos())[planoKey];
   if (!cfg || !cfg.recorrente) throw new Error(`Plano ${planoKey} não é recorrente`);
+  recusarForaDeVenda(cfg);
   const pr = await precoPromocional(promo, userId, planoKey);
   if (!cardTokenId) throw new Error('Token do cartão ausente');
   if (!email) throw new Error('E-mail do pagador ausente');

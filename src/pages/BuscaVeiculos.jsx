@@ -426,14 +426,14 @@ export default function BuscaVeiculos({ embutido = false } = {}) {
   const { user, role } = useAuth();
   // Preço SÓ do planos_config (25/10, "todo preço vem de usePlanos") — era "R$ 29,90/mês" fixo no convite.
   const planosCtx = usePlanos();
-  const precoVeic = planosCtx?.veiculos?.doBanco && Number(planosCtx.veiculos.preco) > 0 ? Number(planosCtx.veiculos.preco) : null;
+  const precoVeic = planosCtx?.top2?.doBanco && Number(planosCtx.top2.preco) > 0 ? Number(planosCtx.top2.preco) : null;
   const equipe = ehEquipeVeiculos(role);
   const acesso = useAcessoVeiculos(user, role);
   // 25/10 (arena pré-login): o clique de desbloqueio passa a ser medido (lp_cta) e o visitante vai direto ao
   // CADASTRO (o Login também abriria em cadastro por causa do next=/checkout — aqui fica explícito).
   const desbloquear = () => {
     registrarEvento('lp_cta', { alvo: `veiculos_desbloquear${user ? '' : '_anon'}` });
-    const planoVeic = new URLSearchParams(String(CHECKOUT_VEICULOS).split('?')[1] || '').get('plano') || 'veiculos';
+    const planoVeic = new URLSearchParams(String(CHECKOUT_VEICULOS).split('?')[1] || '').get('plano') || 'top2';
     nav(user ? CHECKOUT_VEICULOS : `/login?modo=cadastro&plano=${encodeURIComponent(planoVeic)}&next=${encodeURIComponent(CHECKOUT_VEICULOS)}`);
   };
   // Filtros e página sobrevivem a abrir um veículo e voltar (pedido do dono, 24/09) — por aba,
@@ -602,7 +602,7 @@ export default function BuscaVeiculos({ embutido = false } = {}) {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 14, padding: '12px 16px' }}>
           <div style={{ fontSize: 13, color: '#1e3a8a', lineHeight: 1.5, flex: 1, minWidth: 0 }}>
             <strong>Descubra quem é o leiloeiro de cada carro</strong> e gere o relatório por IA antes de dar o lance.
-            <span style={{ color: '#475569' }}> Plano Leilão de Veículos{precoVeic ? ` — R$ ${precoVeic.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mês` : ''}.</span>
+            <span style={{ color: '#475569' }}> Investidor Pro, imóveis e veículos num plano só{precoVeic ? ` — R$ ${precoVeic.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mês` : ''}.</span>
           </div>
           <button onClick={desbloquear} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 16px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 10, fontWeight: 800, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
             <Lock size={14} /> Desbloquear o leiloeiro
@@ -832,7 +832,7 @@ export default function BuscaVeiculos({ embutido = false } = {}) {
                       🔨 {v.leiloeiro}
                     </div>
                   ) : !equipe && acesso === false && (
-                    <button onClick={e => { e.stopPropagation(); desbloquear(); }} title="Plano Leilão de Veículos: veja o leiloeiro e gere o relatório por IA"
+                    <button onClick={e => { e.stopPropagation(); desbloquear(); }} title="Investidor Pro: veja o leiloeiro e gere o relatório por IA"
                       style={{ position: 'absolute', bottom: 8, left: 8, display: 'flex', alignItems: 'center', gap: 4, background: 'rgba(15,23,42,0.82)', color: 'white', fontSize: 9, fontWeight: 800, padding: '3px 8px', borderRadius: 8, border: 'none', cursor: 'pointer' }}>
                       <Lock size={10} /> Leiloeiro — desbloquear
                     </button>

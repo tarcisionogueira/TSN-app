@@ -341,7 +341,8 @@ export default async function handler(req, res) {
   let planoAnualCtx = null;
   if (proposito === 'plano_anual') {
     const planoA = req.body?.plano == null ? 'top2' : String(req.body.plano);
-    if (!['top2', 'veiculos', 'combo'].includes(planoA)) return res.status(400).json({ error: 'Plano anual inválido.' });
+    if (['veiculos', 'combo'].includes(planoA)) return res.status(409).json({ error: 'Este plano não é mais vendido: o Investidor Pro já inclui imóveis e veículos.' }); // plano único (22/12)
+    if (planoA !== 'top2') return res.status(400).json({ error: 'Plano anual inválido.' });
     const SB_URL = process.env.VITE_SUPABASE_URL, SB_KEY = process.env.SUPABASE_SERVICE_KEY;
     // Assessoria inclui o Combo (23/10): a tela recusa, e o servidor também (24/10 — o botão do anual pulava a
     // trava da tela). Leitura ilegível = recusa: cobrar R$ 999 de quem já tem o produto é o erro caro.

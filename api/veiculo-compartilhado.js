@@ -53,7 +53,7 @@ function sanear(v) {
     ...v,
     descricao: semLinks(v.descricao),
     // Pátio sai só como cidade/UF (as colunas cidade/estado): o endereço do pátio leva ao leiloeiro,
-    // e no app ele também é do plano Leilão de Veículos (25/10).
+    // e no app ele também é do Investidor Pro (22/12).
     raw: {},
   };
 }

@@ -4,8 +4,8 @@ import { supabase } from './supabase';
 /**
  * LEILÃO DE VEÍCULOS ABERTO AO PÚBLICO, LEILOEIRO SÓ COM PLANO (20/10, decisão do dono).
  *
- * Grátis: localizar o carro com o que temos (fotos, preço, FIPE, local, sinais do lote). Plano Veículos
- * (R$ 29,90) ou Combo (R$ 99,90): quem é o leiloeiro, link do lote, documentos, local do pátio e o
+ * Grátis: localizar o carro com o que temos (fotos, preço, FIPE, local, sinais do lote). Investidor Pro
+ * (plano único desde 22/12: imóveis e veículos): quem é o leiloeiro, link do lote, documentos, local do pátio e o
  * relatório por IA. A regra mora no BANCO (supabase/migrations/20261020_veiculos_publico_acesso.sql):
  *   • a tabela `veiculos_leilao` só é legível pela equipe;
  *   • o público lê `veiculos_vitrine` (sem nada que leve ao leiloeiro);
@@ -18,8 +18,8 @@ export const ehEquipeVeiculos = (role) => ROLES_EQUIPE_VEICULOS.includes(role);
 export const fonteVeiculos = (role) => (ehEquipeVeiculos(role) ? 'veiculos_leilao' : 'veiculos_vitrine');
 export const rotaVeiculo = (role, id) => (ehEquipeVeiculos(role) ? `/admin/veiculos-leilao/${id}` : `/veiculo/${id}`);
 export const rotaBuscaVeiculos = (role) => (ehEquipeVeiculos(role) ? '/admin/veiculos-leilao' : '/veiculos');
-export const CHECKOUT_VEICULOS = '/checkout?plano=veiculos';
-export const CHECKOUT_COMBO = '/checkout?plano=combo';
+// `de=veiculos` só diz de onde a pessoa veio: o texto do checkout e a volta ao veículo depois de pagar.
+export const CHECKOUT_VEICULOS = '/checkout?plano=top2&de=veiculos';
 
 // Campos restritos (leiloeiro, link, descrição, anexos, placa, pátio) por id. Sem acesso o banco devolve
 // lista vazia → Map vazio. Erro de leitura LANÇA: "não consegui ler" não pode virar "não tem leiloeiro".

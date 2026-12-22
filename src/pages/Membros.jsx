@@ -144,7 +144,7 @@ export default function Membros() {
           as = data || [];
         }
         // eBook ativo COM arquivo, ou estruturado (capítulos no banco, sem arquivo_url por desenho — 10/09).
-        const cols = 'id, titulo, descricao, capa_url, gratuito, ativo, preco, comissao_pct, assinatura, planos_gratis, criado_em';
+        const cols = 'id, titulo, descricao, capa_url, gratuito, ativo, preco, comissao_pct, assinatura, planos_gratis, criado_em, colecao, edicao, paginas';
         const [{ data: esEstruturado, error: e1 }, { data: esComArquivo, error: e2 }] = await Promise.all([
           supabase.from('ebooks_admin').select(cols).eq('ativo', true).eq('tipo_conteudo', 'estruturado'),
           supabase.from('ebooks_admin').select(cols).eq('ativo', true).not('arquivo_url', 'is', null).neq('arquivo_url', ''),
@@ -359,11 +359,14 @@ export default function Membros() {
         )}
 
         {/* eBooks — capa retrato (livro é retrato) */}
-        {ebooks.length > 0 && (
-          <>
-            {secaoTitulo('eBooks e materiais')}
+        {[
+          ['Revista BidPro', 'Uma edição por mês sobre leilão de imóveis e de veículos. Inclusa no valor do Investidor Pro.', ebooks.filter((e) => e.colecao === 'revista').sort((a, b) => b.edicao - a.edicao)],
+          ['eBooks e materiais', '', ebooks.filter((e) => e.colecao !== 'revista')],
+        ].filter(([, , lista]) => lista.length > 0).map(([tituloSecao, sub, lista]) => (
+          <React.Fragment key={tituloSecao}>
+            {secaoTitulo(tituloSecao, sub)}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 18 }}>
-              {ebooks.map((eb) => {
+              {lista.map((eb) => {
                 const ac = acessoMaterial(eb, plano);
                 // Não tem o livro → página de venda. Posse desconhecida → a tela do livro decide.
                 const aVenda = !!posse && !ebookLiberadoPorPlano(eb, plano) && !posse.has(`ebook:${eb.id}`);
@@ -401,8 +404,8 @@ export default function Membros() {
                 );
               })}
             </div>
-          </>
-        )}
+          </React.Fragment>
+        ))}
 
         {/* PARCEIRO: links de venda fora dos cards de estudo */}
         {ehParceiro && vendaveis.length > 0 && (

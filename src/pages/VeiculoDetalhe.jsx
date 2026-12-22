@@ -20,7 +20,7 @@ import { usePlanos } from '../contexts/PlanosContext';
 
 // 20/10 (dono): a tela passou a atender CLIENTE também (rota /veiculo/:id, login obrigatório). A equipe
 // segue lendo a tabela completa; o cliente lê a vitrine pública e recebe leiloeiro/link/documentos/pátio
-// só com o plano Veículos ou Combo (ver utils/veiculosAcesso.js — a trava mora no banco). Sem o plano,
+// só com o Investidor Pro (ver utils/veiculosAcesso.js — a trava mora no banco). Sem o plano,
 // cada ponto que levaria ao leiloeiro vira o convite de desbloqueio.
 // EXCEÇÃO deliberada (05/10, dono): o LINK DE COMPARTILHAMENTO (/#/v/<token>, rota pública) abre
 // esta MESMA tela em modo `compartilhado` — uma tela só, sem cópia. Nele o dado vem de
@@ -156,11 +156,11 @@ export default function VeiculoDetalhe() {
   // Visitante (25/10, ficha pública): o desbloqueio passa pelo cadastro com o plano e volta ao checkout.
   // Preço SÓ do planos_config (25/10, regra do dono "todo preço vem de usePlanos") — era "R$ 29,90" fixo.
   const planosCtx = usePlanos();
-  const precoVeic = planosCtx?.veiculos?.doBanco && Number(planosCtx.veiculos.preco) > 0 ? Number(planosCtx.veiculos.preco) : null;
+  const precoVeic = planosCtx?.top2?.doBanco && Number(planosCtx.top2.preco) > 0 ? Number(planosCtx.top2.preco) : null;
   const precoVeicLabel = precoVeic ? `R$ ${precoVeic.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mês` : null;
   const desbloquear = () => {
     registrarEvento('lp_cta', { alvo: `veiculo_ficha_desbloquear${user ? '' : '_anon'}` });
-    nav(user ? CHECKOUT_VEICULOS : `/login?modo=cadastro&plano=veiculos&next=${encodeURIComponent(CHECKOUT_VEICULOS)}`);
+    nav(user ? CHECKOUT_VEICULOS : `/login?modo=cadastro&plano=top2&next=${encodeURIComponent(CHECKOUT_VEICULOS)}`);
   };
   const [v, setV] = useState(null);
   const [carregando, setCarregando] = useState(true);
@@ -544,7 +544,7 @@ export default function VeiculoDetalhe() {
             <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: '13px 14px' }}>
               <div style={{ fontSize: 13, fontWeight: 800, color: '#1e3a8a' }}>Gere o relatório e desbloqueie o leiloeiro</div>
               <div style={{ fontSize: 12.5, color: '#334155', marginTop: 4, lineHeight: 1.5 }}>
-                Com o plano Leilão de Veículos você vê quem é o leiloeiro, abre o lote, os documentos e o endereço do pátio, e gera o relatório por IA deste carro (10 por mês).
+                Com o Investidor Pro você vê quem é o leiloeiro, abre o lote, os documentos e o endereço do pátio, e gera o relatório por IA deste carro (10 por mês). O mesmo plano vale para imóveis.
               </div>
               <button onClick={desbloquear} style={{ marginTop: 10, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '12px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 10, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
                 <Lock size={15} /> {precoVeicLabel ? `Desbloquear por ${precoVeicLabel}` : 'Desbloquear o leiloeiro'}
@@ -632,7 +632,7 @@ export default function VeiculoDetalhe() {
             <MapPin size={14} /> Abrir no mapa
           </a>
         )}
-        {semPlano && <div style={{ fontSize: 12, color: '#1d4ed8', marginTop: 8, fontWeight: 700 }}>🔒 O endereço do pátio e os documentos do lote são liberados no plano Leilão de Veículos.</div>}
+        {semPlano && <div style={{ fontSize: 12, color: '#1d4ed8', marginTop: 8, fontWeight: 700 }}>🔒 O endereço do pátio e os documentos do lote são liberados no Investidor Pro.</div>}
         <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 10, lineHeight: 1.5 }}>Visitação e retirada são agendadas com o leiloeiro — confira dia e horário no edital ou na página do lote.</div>
       </div>
 

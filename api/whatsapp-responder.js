@@ -101,14 +101,16 @@ function parcelaCurso(c) {
 export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {}) {
   const linhas = [];
   const pro = planos.find((p) => p.plano_key === 'top2' && p.ativo);
-  if (pro) linhas.push(`- PLANO ${pro.nome} (degrau abaixo da assessoria e do curso — ela mesma analisa os imóveis): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — relatórios de mercado e jurídico de cada imóvel, filtros, calculadora e o Assessor de leilão com IA no WhatsApp completo. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos`);
+  if (pro) linhas.push(`- PLANO ${pro.nome} (degrau abaixo da assessoria e do curso — ela mesma analisa os imóveis): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — IMÓVEIS E VEÍCULOS num plano só: relatórios de mercado e jurídico de cada imóvel, leiloeiro, pátio e relatório com FIPE de cada veículo, filtros, calculadora, a Revista BidPro todo mês e o Assessor de leilão com IA no WhatsApp completo. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos`);
   const vei = planos.find((p) => p.plano_key === 'veiculos' && p.ativo);
   if (vei) linhas.push(`- PLANO ${vei.nome} (quem quer carro/moto/caminhão de leilão): ${brl(vei.preco)}/mês${vei.preco_anual ? ` ou ${brl(vei.preco_anual)}/ano` : ''} — leilões de veículos com leiloeiro, link do lote e relatório por IA. Link: ${SITE}/?${UTM}&utm_content=plano_veiculos#/planos`);
   const combo = planos.find((p) => p.plano_key === 'combo' && p.ativo);
   if (combo) linhas.push(`- ${combo.nome} (quem quer imóveis E veículos): ${brl(combo.preco)}/mês${combo.preco_anual ? ` ou ${brl(combo.preco_anual)}/ano` : ''}. Link: ${SITE}/?${UTM}&utm_content=plano_combo#/planos`);
   const ass = planos.find((p) => p.plano_key === 'assessorado' && p.ativo);
   if (ass) linhas.push(`- ${ass.nome} (equipe faz a arrematação com o cliente, do edital à posse): ${brl(ass.preco)} parcelado${ass.preco_vista ? ` ou ${brl(ass.preco_vista)} à vista` : ''}${Number(ass.honorarios_exito_pct) > 0 ? ' + êxito por faixa sobre a arrematação (10% até R$ 2 milhões, decrescendo até 6% acima de R$ 10 milhões; mínimo R$ 7.000)' : ''}. Contrata pelo site. Link: ${SITE}/?${UTM}&utm_content=plano_assessoria#/planos?plano=assessorado`);
-  for (const e of ebooks.filter((x) => x.ativo && Number(x.preco) > 0).slice(0, 6)) {
+  // Da revista, só a edição mais nova: senão 12 edições ocupariam o catálogo inteiro.
+  const ultima = Math.max(0, ...ebooks.filter((x) => x.ativo && x.colecao === 'revista').map((x) => Number(x.edicao) || 0));
+  for (const e of ebooks.filter((x) => x.ativo && Number(x.preco) > 0 && (x.colecao !== 'revista' || Number(x.edicao) === ultima)).slice(0, 7)) {
     linhas.push(`- E-BOOK "${e.titulo}": ${brl(e.preco)}${e.concede_plano === 'top2' && e.concede_meses ? ` (inclui ${e.concede_meses} mês do Investidor Pro)` : ''}. Link: ${SITE}/p/ebook/${e.id}?${UTM}&utm_content=ebook`);
   }
   // Curso PAGO e ativo (o "Comece aqui" gratuito de onboarding não é produto para vender).
@@ -127,7 +129,7 @@ async function catalogoBase() {
   try {
     const [planos, ebooks, cursos] = await Promise.all([
       sb('GET', 'planos_config?select=plano_key,nome,preco,preco_vista,preco_anual,honorarios_exito_pct,ativo&plano_key=in.(top2,assessorado,veiculos,combo)'),
-      sb('GET', 'ebooks_admin?select=id,titulo,preco,ativo,concede_plano,concede_meses&ativo=eq.true&order=criado_em.asc'),
+      sb('GET', 'ebooks_admin?select=id,titulo,preco,ativo,colecao,edicao,concede_plano,concede_meses&ativo=eq.true&order=criado_em.asc'),
       sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,ficha_ia,concede_meses,cartao_parcelas,cartao_acrescimo_pct&ativo=eq.true'),
     ]);
     _catalogo = { em: Date.now(), texto: montarCatalogoWa({ planos: planos || [], ebooks: ebooks || [], cursos: cursos || [] }) };

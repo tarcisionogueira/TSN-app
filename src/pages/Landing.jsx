@@ -168,7 +168,6 @@ export default function Landing() {
   const precoDe = (key) => { const p = planosCtx?.[key]; return p?.doBanco && Number(p.preco) > 0 ? p : null; };
   const pro = precoDe('top2');
   const proMesAnual = pro && Number(pro.precoAnual) > 0 ? Number(pro.precoAnual) / 12 : null;
-  const veic = precoDe('veiculos');
 
   // Avisa o banner "Instalar app" (PwaInstall) para só aparecer depois que a pessoa rolar.
   useEffect(() => {
@@ -585,7 +584,7 @@ export default function Landing() {
             <div style={rotulo()}>Planos</div>
             <h2 style={h2()}>Comece grátis. Evolua no seu ritmo.</h2>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'repeat(4, minmax(0, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'repeat(3, minmax(0, 1fr))', gap: 16 }}>
             {[
               { key: 'explorador', nome: 'Explorador', tag: 'Para começar', cor: '#64748b', preco: 'Grátis', sub: 'sem cartão',
                 itens: ['Busca de leilões em todo o Brasil', '3 relatórios de amostra: mercado + viabilidade', 'Calculadora de arrematação', 'Cursos gratuitos'],
@@ -594,14 +593,10 @@ export default function Landing() {
               { key: 'top2', nome: 'Investidor Pro', tag: 'Mais popular', cor: AZUL, destaque: true,
                 preco: pro ? `${pro.precoLabel}/mês` : null,
                 sub: pro && proMesAnual ? `${brl2(proMesAnual)}/mês no anual` : null,
-                itens: ['Leiloeiro, link do lote, edital e matrícula liberados', 'Relatório documental e jurídico por IA', 'Bid Score completo', 'Alertas de oportunidade por e-mail'],
+                itens: ['Imóveis e veículos num plano só', 'Leiloeiro, link do lote, edital e matrícula liberados', 'Relatório documental e jurídico por IA', 'Relatório de veículos com FIPE e teto de lance', 'Revista BidPro todo mês, inclusa no valor', 'Alertas de oportunidade por e-mail'],
                 botao: 'Assinar o Investidor Pro' },
-              { key: 'veiculos', nome: 'Leilão de Veículos', tag: 'Novo', cor: '#0f766e',
-                preco: veic ? `${veic.precoLabel}/mês` : null, sub: null,
-                itens: ['Busca com FIPE em todo o Brasil', 'Leiloeiro e documentos de cada lote', 'Relatórios de veículos por IA', 'Combo com o Investidor Pro'],
-                botao: 'Assinar Veículos' },
               { key: 'assessorado', nome: 'Assessoria', tag: 'Para clientes', cor: '#d97706', preco: 'Por arrematação', sub: 'valores dentro da plataforma',
-                itens: ['Tudo do Combo: imóveis + veículos', 'Analista dedicado', 'Do lance à imissão na posse', 'Registro via plataforma'],
+                itens: ['Tudo do Investidor Pro: imóveis e veículos', 'Analista dedicado', 'Do lance à imissão na posse', 'Registro via plataforma'],
                 botao: 'Criar conta e conhecer' },
             ].map(({ key, nome, tag, cor, preco, sub, itens, fora, destaque, botao }) => (
               <div key={nome} style={{ background: 'white', borderRadius: 18, border: destaque ? `2px solid ${cor}` : '1px solid #e2e8f0', padding: '22px 20px', position: 'relative', display: 'flex', flexDirection: 'column', boxShadow: destaque ? `0 10px 30px ${cor}22` : 'none' }}>

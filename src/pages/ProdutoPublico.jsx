@@ -320,7 +320,7 @@ export default function ProdutoPublico({ tipo }) {
           // As colunas da janela e do downsell PRECISAM estar aqui: a lista é explícita, e
           // coluna que não se pede volta `undefined` — a oferta simplesmente não existiria
           // para eBook, sem erro nenhum para acusar.
-          .select('id, titulo, descricao, capa_url, preco, gratuito, ativo, upsell_produtos, bump_produtos, oferta_abre_em, oferta_fecha_em, oferta_preco, downsell_oferta, requer_cartao_bonus, concede_plano, concede_meses')
+          .select('id, titulo, descricao, capa_url, preco, gratuito, ativo, upsell_produtos, bump_produtos, oferta_abre_em, oferta_fecha_em, oferta_preco, downsell_oferta, requer_cartao_bonus, concede_plano, concede_meses, colecao, edicao, paginas')
           .eq('id', id).eq('ativo', true).single();
         if (eE && eE.code !== 'PGRST116') setErroLeitura(true);
         setProduto(e);
@@ -716,6 +716,7 @@ export default function ProdutoPublico({ tipo }) {
   // Curso tem página de VENDA própria (11/12, dono): banner, fundo navy do vídeo e painéis de vidro.
   // eBook segue no layout claro de antes.
   const ehCurso = tipo === 'curso';
+  const ehRevista = produto?.colecao === 'revista';
   // Checkout direto do produto com cartão do bônus (os eBooks): a cobrança dele só existe nesta caixa de compra,
   // então a tela mostra só ela, sem a apresentação.
   const soCompra = modoTela === '2' && isPago && !temAcesso;
@@ -767,13 +768,13 @@ export default function ProdutoPublico({ tipo }) {
               : <div style={{ width: '100%', height: 280, borderRadius: 8, background: `linear-gradient(135deg, ${cor} 0%, ${cor}88 100%)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 72 }}>{tipo === 'curso' ? produto.emoji || '🎓' : '📖'}</div>}
           </div>
 
-          <div style={{ fontSize: 11, fontWeight: 800, color: cor, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 8 }}>{tipo === 'curso' ? 'Curso' : 'eBook'}</div>
+          <div style={{ fontSize: 11, fontWeight: 800, color: cor, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 8 }}>{tipo === 'curso' ? 'Curso' : ehRevista ? 'Revista digital' : 'eBook'}</div>
           <h1 style={{ fontSize: 28, fontWeight: 900, lineHeight: 1.25, margin: '0 0 6px', color: '#111111' }}>{produto.titulo}</h1>
           <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 16 }}>por <strong style={{ color: AZUL }}>BidPro Brasil</strong></div>
           {produto.subtitulo && <p style={{ color: '#374151', fontSize: 15, fontWeight: 600, margin: '0 0 16px' }}>{produto.subtitulo}</p>}
           {produto.descricao && (
             <div style={{ marginBottom: 24 }}>
-              <div style={{ fontSize: 13, fontWeight: 800, color: '#111111', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10, paddingLeft: 10, borderLeft: `3px solid ${AZUL}` }}>Sobre este {tipo === 'curso' ? 'curso' : 'eBook'}</div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: '#111111', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10, paddingLeft: 10, borderLeft: `3px solid ${AZUL}` }}>{ehRevista ? 'Nesta edição' : `Sobre este ${tipo === 'curso' ? 'curso' : 'eBook'}`}</div>
               <p style={{ color: '#374151', fontSize: 14.5, lineHeight: 1.8, margin: 0, whiteSpace: 'pre-wrap' }}>{produto.descricao}</p>
             </div>
           )}
@@ -928,7 +929,7 @@ export default function ProdutoPublico({ tipo }) {
                 </div>
                 <button className="bp-btn-hover" onClick={() => nav(tipo === 'curso' ? `/membros/curso/${id}` : `/membros/ebook/${id}`)}
                   style={{ width: '100%', padding: '14px', background: cor, color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 15, cursor: 'pointer', marginBottom: 10 }}>
-                  {tipo === 'curso' ? 'Acessar curso →' : 'Ler eBook →'}
+                  {tipo === 'curso' ? 'Acessar curso →' : ehRevista ? 'Ler a revista →' : 'Ler eBook →'}
                 </button>
               </>
             ) : (

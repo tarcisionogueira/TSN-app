@@ -310,7 +310,7 @@ export const PLANOS = {
     bg: '#dbeafe',
     homepage: true,
     destaque: true,
-    descricao: 'Relatório completo de viabilidade + análise jurídica documental',
+    descricao: 'Imóveis e veículos de leilão: relatórios por IA e o leiloeiro de cada lote',
     recursos: [
       '✅ Acesso completo à busca de imóveis em leilão',
       '✅ Relatório mercadológico com valor real de mercado',
@@ -320,17 +320,21 @@ export const PLANOS = {
       '✅ Alertas de risco (usufruto, penhora, ônus reais)',
       '✅ 10 relatórios mercadológicos/mês',
       '✅ 10 relatórios documentais e jurídicos/mês',
+      '✅ Veículos: leiloeiro, link do lote, documentos e pátio de cada carro',
+      '✅ 10 relatórios por IA de veículos/mês (condição, FIPE e teto de lance)',
       '✅ Acesso à Calculadora de Arrematação',
+      '✅ Revista BidPro: uma edição nova por mês, inclusa no valor do plano',
       '✅ Todos os eBooks da plataforma, inclusos no valor do plano',
     ],
     limite_analises: 10,
     relatorio: true,
     portfolio: false,
   },
-  // 20/10 (decisão do dono): Leilão de Veículos (29,90) e Combo (99,90) — assinaturas mensais. Preço vivo vem
-  // de planos_config; estes valores são o fallback. Veículos NÃO tem assessoria.
+  // FORA DE VENDA desde 22/12 (plano único: o Investidor Pro inclui veículos). As entradas ficam para dar nome a
+  // registro antigo; `ativo: false` é o fallback de planos_config.ativo.
   veiculos: {
     id: 'veiculos',
+    ativo: false,
     nome: 'Leilão de Veículos',
     preco: 29.90,
     precoLabel: 'R$ 29,90',
@@ -355,6 +359,7 @@ export const PLANOS = {
   },
   combo: {
     id: 'combo',
+    ativo: false,
     nome: 'Combo Imóveis + Veículos',
     preco: 99.90,
     precoLabel: 'R$ 99,90',

@@ -82,7 +82,7 @@ export function transcricao(msgs) {
   return msgs.filter((m) => m.texto).map((m) => `${m.autor === 'pessoa' ? 'LEAD' : ehEnvioAutomatico(m) ? 'AUTOMÁTICA' : m.autor === 'ia' ? 'IA' : 'EQUIPE'}: ${String(m.texto).replace(/\s+/g, ' ').slice(0, ehEnvioAutomatico(m) ? 90 : 280)}`).join('\n');
 }
 
-const SYSTEM = `Você é um coordenador de SDR experiente revisando conversas de WhatsApp de uma plataforma de leilões de imóveis e veículos (BidPro). Produtos: Investidor Pro (imóveis), plano Veículos, Combo (imóveis + veículos), Assessoria (equipe arremata com o cliente) e e-books de entrada.
+const SYSTEM = `Você é um coordenador de SDR experiente revisando conversas de WhatsApp de uma plataforma de leilões de imóveis e veículos (BidPro). Produtos: Investidor Pro (imóveis e veículos num plano só), Assessoria (equipe arremata com o cliente) e e-books de entrada.
 Sua tarefa: a partir das conversas e dos DESFECHOS, extrair lições CONCRETAS para a IA que conversa vender melhor — que pergunta de qualificação fez a conversa andar, que objeção travou e como contornar, que oferta casou com que perfil, em que momento a pessoa esfriou.
 Quem fala: LEAD (a pessoa), IA (a que você orienta), EQUIPE (gente ou campanha) e AUTOMÁTICA (texto fixo do sistema: NÃO é da IA, não gere lição sobre ele).
 O dono já decidiu e nenhuma lição pode contrariar: uma pergunta por mensagem; o e-mail é complemento e nunca se insiste nele; a IA não oferece atendente, ligação nem reunião (só o interesse confirmado na Assessoria vai para a equipe); nada de prometer enviar depois.

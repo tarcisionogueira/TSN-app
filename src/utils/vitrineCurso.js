@@ -90,7 +90,8 @@ const CONTEUDO = {
     },
     incluso: [
       { t: 'Treinamento em vídeo', d: 'Valor: R$ 997,00. 7 aulas organizadas por dia, com acesso vitalício, no computador ou no celular.' },
-      { t: '1 ano de BidPro Investidor Pro', d: 'Valor: R$ 899,00. Os 12 meses do plano são liberados junto com o curso.' },
+      { t: '1 ano de BidPro Investidor Pro', d: 'Valor: R$ 899,00. Imóveis e veículos, por 12 meses, liberados junto com o curso.' },
+      { t: 'Revista BidPro por 12 meses', d: 'Uma edição digital por mês sobre leilão de imóveis e de veículos, inclusa no seu ano de Investidor Pro.' },
       { t: '3 livros digitais', d: 'Valor: R$ 139,70. "Lucre Antes de Arrematar", "O Lance Que Muda Tudo" e "Leilões Caixa: Mais Fácil do que Você Imagina".' },
       { t: 'Dossiê de Arrematação', d: 'A cada aula você preenche uma parte do seu plano. No fim, tem o seu dossiê pronto para usar.' },
       { t: 'Workshop: imóveis financiados e parcelados', d: 'Valor: R$ 497,00. Como comprar imóveis de leilão financiados e parcelados.' },
@@ -107,7 +108,8 @@ const CONTEUDO = {
       'Relatório mercadológico e de viabilidade financeira com IA',
       'Relatório documental e processual com IA',
       'Calculadora de lance para o seu planejamento',
-      'Até 10 relatórios com IA por mês, durante 1 ano',
+      'Até 10 relatórios de imóveis com IA por mês, durante 1 ano',
+      'Veículos de leilão: leiloeiro, pátio e até 10 relatórios por mês com FIPE e teto de lance',
     ],
     paraQuem: [
       'Quem quer começar a investir em imóveis de leilão e não sabe por onde começar.',
@@ -120,12 +122,12 @@ const CONTEUDO = {
     ],
     garantia: 'Garantia incondicional: comprou e não era o que esperava? Você tem 15 dias para pedir o cancelamento e recebe todo o valor de volta.',
     // Resumo do que a compra inclui, para a cláusula 1 do termo de contratação.
-    termoInclui: 'acesso vitalício às 7 aulas do treinamento; 12 meses do plano BidPro Investidor Pro; os e-books "Lucre Antes de Arrematar", '
+    termoInclui: 'acesso vitalício às 7 aulas do treinamento; 12 meses do plano BidPro Investidor Pro (imóveis e veículos), com as edições mensais da Revista BidPro publicadas no período; os e-books "Lucre Antes de Arrematar", '
       + '"O Lance Que Muda Tudo" e "Leilões Caixa: Mais Fácil do que Você Imagina"; e os bônus de conteúdo descritos na página de venda',
     faq: [
       { p: 'Preciso de experiência ou de formação em Direito ou engenharia?', r: 'Não. O treinamento parte do zero e ensina a seguir o processo e a usar as ferramentas; a parte técnica pesada fica com a IA e, quando a operação exigir, com o profissional certo.' },
       { p: 'Vou arrematar em 7 dias?', r: 'Os 7 dias são de preparação: ao final, você sabe analisar, planejar e participar. A arrematação acontece quando aparecer a oportunidade certa, e o seu 1 ano de Investidor Pro existe para isso.' },
-      { p: 'Como eu acesso depois de pagar?', r: 'Sua conta é criada na hora da compra. Com o pagamento confirmado, o curso e os 3 livros aparecem na sua Área de Membros do BidPro e o Investidor Pro é liberado.' },
+      { p: 'Como eu acesso depois de pagar?', r: 'Sua conta é criada na hora da compra. Com o pagamento confirmado, o curso, os 3 livros e a revista do mês aparecem na sua Área de Membros do BidPro e o Investidor Pro é liberado.' },
       { p: 'Posso parcelar?', r: 'Sim. À vista no Pix ou no boleto, ou em até 12x no cartão de crédito, com juros.' },
       { p: 'E depois de 1 ano?', r: 'O curso e os livros continuam com você. O Investidor Pro volta ao plano gratuito, sem cobrança automática, e você decide se quer assinar.' },
       { p: 'Já sou assinante do Investidor Pro. O que muda?', r: 'Os 12 meses são somados ao período que você já tem.' },

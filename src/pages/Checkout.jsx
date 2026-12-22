@@ -132,7 +132,7 @@ function IdentificacaoCpfAssessoria({ nav, refCode }) {
 
   const beneficio = (
     <p style={{ color: '#64748b', fontSize: 12.5, lineHeight: 1.6, marginBottom: 18 }}>
-      Sem mensalidade: enquanto a assessoria estiver ativa, você tem <strong style={{ color: '#94a3b8' }}>tudo do Combo — Investidor Pro e Leilão de Veículos</strong> incluído.
+      Sem mensalidade: enquanto a assessoria estiver ativa, você tem <strong style={{ color: '#94a3b8' }}>tudo do Investidor Pro, imóveis e veículos</strong> incluído.
     </p>
   );
 
@@ -182,6 +182,17 @@ export default function Checkout() {
   // seguinte. (Até 06/10 era o fluxo Pro→assessoria; links antigos com ?apos seguem valendo.) Assim o
   // link único de assessoria vira uma jornada só, reaproveitando os checkouts já testados.
   const aposPlano = params.get('apos') || '';
+  // PLANO ÚNICO (22/12, dono): link antigo de Veículos ou Combo abre o Investidor Pro, que inclui os dois. A volta
+  // do pagamento (`status`) não é redirecionada, para confirmar o que foi pago.
+  useEffect(() => {
+    const antigo = /^(veiculos|combo)(_anual)?$/.exec(params.get('plano') || '');
+    if (!antigo || params.get('status')) return;
+    const p = new URLSearchParams(params);
+    p.set('plano', 'top2');
+    if (antigo[2]) p.set('ciclo', 'anual');
+    if (antigo[1] === 'veiculos') p.set('de', 'veiculos');
+    nav(`/checkout?${p}`, { replace: true });
+  }, [params, nav]);
   // Oferta do Combo no link de qualquer plano (21/10, dono) — troca o plano mantendo ref/promo do link.
   const irParaCombo = () => { const p = new URLSearchParams(params); p.set('plano', 'combo'); nav(`/checkout?${p}`); window.scrollTo(0, 0); };
   const promoCode = params.get('promo')?.toUpperCase() || '';
@@ -192,7 +203,7 @@ export default function Checkout() {
   // `/checkout?plano=X&status=approved` sem o `volta` (o back_url é montado em api/mp.js).
   const voltaParam = (params.get('volta') || '').trim();
   const voltaId = RE_UUID.test(voltaParam) ? voltaParam.toLowerCase() : '';
-  const voltaEhVeiculo = planoKey === 'veiculos' || /^veiculos_/.test(String(planoKey || '')) || (planoKey === 'combo' && params.get('de') === 'veiculos');
+  const voltaEhVeiculo = planoKey === 'veiculos' || /^veiculos_/.test(String(planoKey || '')) || (['combo', 'top2'].includes(planoKey) && params.get('de') === 'veiculos');
   const rotaVolta = voltaId ? `${voltaEhVeiculo ? '/veiculo/' : '/imovel/'}${voltaId}` : '';
   useEffect(() => {
     if (!rotaVolta) return;
@@ -205,7 +216,7 @@ export default function Checkout() {
       const rota = o && Date.now() - Number(o.ts) < 2 * 3600 * 1000 && /^\/(imovel|veiculo)\/[0-9a-f-]{36}$/.test(String(o.rota || '')) ? o.rota : '';
       // Checkout abandonado não pode sequestrar a compra seguinte de OUTRA trilha (imóvel × veículo).
       if (rota.startsWith('/imovel/') && /^veiculos/.test(String(planoKey || ''))) return '';
-      if (rota.startsWith('/veiculo/') && /^(top2|clube|assessorado)/.test(String(planoKey || ''))) return '';
+      if (rota.startsWith('/veiculo/') && /^(clube|assessorado)/.test(String(planoKey || ''))) return '';
       return rota;
     } catch { return ''; /* storage bloqueado: fica com o da URL */ }
   };
@@ -389,7 +400,7 @@ export default function Checkout() {
   React.useEffect(() => {
     if (!plano && planoKey !== 'explorador') nav('/');
     // Plano desligado no banco (ex.: Leilão Club, aposentado em 21/10) não vende por link antigo.
-    else if (plano?.ativo === false && mpStatus !== 'approved') nav('/planos', { replace: true });
+    else if (plano?.ativo === false && mpStatus !== 'approved' && !/^(veiculos|combo)/.test(planoKey)) nav('/planos', { replace: true });
   }, [planoKey, plano?.ativo]);
 
   // Ativa plano quando MP redireciona de volta com status=approved.
@@ -955,19 +966,7 @@ export default function Checkout() {
       // Combo trocaria o plano de imóveis por um Pro (revisão 20/10).
       const bloqueio = await bloqueioCompraVeiculos();
       if (bloqueio) { setErro(bloqueio); return; }
-      // Pro → anual com acesso a veículos (revisão 20/10): se o acesso vier do Combo, o anual o substitui e os
-      // veículos acabam no fim do período. Avisa antes; quem tem o Veículos separado não perde nada.
-      if (ehTrocaCiclo && cicloAlvo === 'anual') {
-        const { data: temAcesso, error: eAc } = await supabase.rpc('tem_acesso_veiculos');
-        // Mesma falha fechada: sem saber se há Combo, não troca o ciclo às cegas.
-        if (eAc) {
-          console.warn('[checkout] leitura do acesso a veículos falhou:', eAc.message);
-          setErro('Não conseguimos confirmar agora se a sua conta tem acesso a veículos (ele pode acabar na troca para o anual). A troca não foi iniciada e nada foi cobrado: tente novamente em alguns segundos.');
-          return;
-        }
-        if (temAcesso === true && !window.confirm('Se você assina o Combo Imóveis + Veículos, o plano anual substitui o Combo e o acesso a veículos acaba no fim do período já pago (assine o Leilão de Veículos à parte para manter). Continuar?')) return;
-        return await gerarLink();
-      }
+      if (ehTrocaCiclo && cicloAlvo === 'anual') return await gerarLink();
       if (ehTrocaCiclo && cicloAlvo === 'mensal') return await agendarCiclo();
       if (ehMudanca) return await mudarPlano();
       if (planoKey === 'assessorado') return setShowPagamento(true);
@@ -1444,7 +1443,7 @@ export default function Checkout() {
           {/* Texto da coluna conforme o plano (21/10): o de Veículos falava de imóveis. */}
           <h2 style={{ fontSize: 26, fontWeight: 900, lineHeight: 1.25, margin: '0 0 14px' }}>
             {planoKey === 'veiculos' ? 'Arremate veículos sabendo quanto valem e de quem são.'
-              : planoKey === 'combo' ? 'Imóveis e veículos de leilão, com segurança, numa assinatura só.'
+              : ['combo', 'top2'].includes(planoKey) ? 'Imóveis e veículos de leilão, com segurança, num plano só.'
                 : 'Arremate imóveis com segurança e inteligência de dados.'}
           </h2>
           <p style={{ color: '#cbd5e1', fontSize: 14, lineHeight: 1.6, margin: '0 0 24px' }}>
@@ -1461,7 +1460,7 @@ export default function Checkout() {
             ] : [
               [TrendingUp, 'Viabilidade real', 'Relatórios de mercado e fluxo de caixa antes de dar o lance.'],
               [ShieldCheck, 'Risco jurídico mapeado', 'Análise de edital, matrícula e processo para evitar surpresas.'],
-              [MapPin, planoKey === 'combo' ? 'Imóveis e veículos no Brasil inteiro' : 'Imóveis no Brasil inteiro', planoKey === 'combo' ? 'Lotes da Caixa e dos maiores leiloeiros, e o leiloeiro de cada carro desbloqueado.' : 'Milhares de oportunidades da Caixa e dos maiores leiloeiros, num só lugar.'],
+              [MapPin, ['combo', 'top2'].includes(planoKey) ? 'Imóveis e veículos no Brasil inteiro' : 'Imóveis no Brasil inteiro', ['combo', 'top2'].includes(planoKey) ? 'Lotes da Caixa e dos maiores leiloeiros, e o leiloeiro de cada carro desbloqueado.' : 'Milhares de oportunidades da Caixa e dos maiores leiloeiros, num só lugar.'],
               [Headphones, 'Suporte da equipe', 'Assessoria humana quando você precisar avançar na arrematação.'],
             ]).map(([Icon, t, d]) => (
               <div key={t} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>

@@ -357,10 +357,10 @@ export default function AnaliseVeiculo() {
         <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 14, padding: 20, textAlign: 'center' }}>
           <div style={{ fontSize: 15, fontWeight: 900, color: '#1e3a8a' }}>Desbloqueie o relatório deste veículo</div>
           <p style={{ color: '#334155', fontSize: 13, margin: '8px 0 14px', lineHeight: 1.55 }}>
-            O plano Leilão de Veículos libera o relatório por IA (10 por mês), quem é o leiloeiro, o lote, os documentos e o endereço do pátio.
+            O Investidor Pro libera o relatório por IA (10 por mês), quem é o leiloeiro, o lote, os documentos e o endereço do pátio. O mesmo plano vale para imóveis.
           </p>
           <button onClick={() => nav(CHECKOUT_VEICULOS)} style={{ padding: '13px 22px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
-            Assinar por R$ 29,90/mês
+            Ver o Investidor Pro
           </button>
         </div>
       )}

@@ -19,14 +19,14 @@ import BotaoWhatsappLp from '../components/BotaoWhatsappLp';
 // contexto); o visitante recebe "Como contrato a assessoria?" (24/10, reorganização da tela).
 const buildFAQS = ({ precoMesLabel, mesAnualLabel, anoLabel, economiaPctLabel, logado }) => [
   { q: 'Posso cancelar o plano a qualquer momento?', r: 'Sim. No plano mensal (sem fidelidade), cancele quando quiser, sem multa. No plano anual, você cancela a renovação automática a qualquer momento, sem novas cobranças e sem estorno do período já contratado, mantendo o acesso até o fim dos 12 meses.' },
-  { q: 'O que o plano Leilão de Veículos libera?', r: 'A busca de veículos com FIPE é aberta. O plano mostra o leiloeiro de cada veículo, o link do lote, os documentos e o endereço do pátio, e inclui 10 relatórios por IA de veículos por mês (condição, FIPE e teto de lance).' },
-  { q: 'Vale a pena o Combo?', r: 'Se você acompanha imóveis e veículos, sim: o Combo junta o Investidor Pro e o Leilão de Veículos numa assinatura só, por menos do que os dois separados.' },
+  { q: 'O Investidor Pro vale para imóveis e para veículos?', r: 'Sim, é um plano só. Em imóveis, você vê o leiloeiro, o lote, o edital e a matrícula e gera 10 relatórios de mercado e 10 documentais por mês. Em veículos, vê o leiloeiro, o lote, os documentos e o endereço do pátio e gera mais 10 relatórios por mês (condição, FIPE e teto de lance).' },
+  { q: 'O que é a Revista BidPro?', r: 'É a nossa revista digital mensal sobre leilão de imóveis e de veículos: números do mês, uma matéria de cada assunto, uma conta explicada e um checklist. A edição do mês está inclusa no valor do Investidor Pro e fica na Área de Membros. Também é vendida avulsa.' },
   ...(logado ? [
     { q: 'O plano Assessoria cobre quantas arrematações?', r: 'Uma arrematação por contrato. O assessorado tem até 12 meses para realizar a arrematação, buscando oportunidades e também recebendo indicações da nossa equipe, com acompanhamento completo do início até a imissão de posse.' },
     // (FAQ de honorários removido da tela comercial — detalhes ficam no checkout/contrato)
     { q: 'O Leilão Club inclui arrematações ilimitadas?', r: 'Sim. Com o Clube você tem acesso a assessoria contínua para todas as arrematações durante a vigência do plano.' },
   ] : [
-    { q: 'Como contrato a assessoria?', r: 'A assessoria é contratada por arrematação, dentro da plataforma: crie sua conta grátis para ver valores e condições. Enquanto ela estiver ativa, você tem tudo do Combo — Investidor Pro e Leilão de Veículos —, sem mensalidade.' },
+    { q: 'Como contrato a assessoria?', r: 'A assessoria é contratada por arrematação, dentro da plataforma: crie sua conta grátis para ver valores e condições. Enquanto ela estiver ativa, você tem tudo do Investidor Pro, imóveis e veículos, sem mensalidade.' },
   ]),
   { q: 'Posso pagar parcelado no cartão?', r: 'Sim. Aceitamos crédito, débito e PIX. Parcelamento em até 12× disponível, a partir da 4ª parcela os juros são assumidos pelo cliente conforme a operadora.' },
   { q: 'O que é o relatório de viabilidade?', r: 'Nossa IA analisa edital, matrícula e documentos do imóvel e gera um relatório completo com análise mercadológica, financeira e jurídica em menos de 5 minutos.' },
@@ -197,8 +197,6 @@ export default function Planos() {
   };
 
   const atual = (key) => user && (key === role || `${key}_anual` === role);
-  // Assessoria inclui o Combo (23/10, regra_negocio['assessoria.inclui_combo']): Veículos e Combo já são dele.
-  const assessoriaIncluiCombo = !!user && /^assessorado/.test(String(role || ''));
 
   // Posição do plano na escada (p/ rotular a CTA como atual/upgrade/downgrade quando logado).
   const RANK = { explorador: 0, top2: 1, top2_anual: 1, assessorado: 2, assessorado_anual: 2, clube: 3, clube_anual: 3 };
@@ -299,7 +297,7 @@ export default function Planos() {
             Escolha o plano para <span style={{ color: '#60a5fa' }}>arrematar com segurança</span>
           </h1>
           <p style={{ color: '#94a3b8', fontSize: 'clamp(14px,1.8vw,16px)', maxWidth: 560, margin: '0 auto 18px', lineHeight: 1.6 }}>
-            Comece grátis. Assine quando quiser os relatórios completos de imóveis, de veículos ou dos dois.
+            Comece grátis. Assine quando quiser os relatórios completos: imóveis e veículos num plano só.
           </p>
           <div style={{ display: 'flex', gap: 22, justifyContent: 'center', flexWrap: 'wrap', marginBottom: PLANOS.top2?.precoAnual > 0 ? 22 : 0 }}>
             {[{ icon: Shield, txt: 'Análise jurídica incluída' }, { icon: Zap, txt: 'Relatório em menos de 5 min' }, { icon: Users, txt: '+8 anos no mercado' }].map(({ icon: Icon, txt }) => (
@@ -349,9 +347,8 @@ export default function Planos() {
         })()}
 
 
-        {/* ── 3 planos lado a lado (21/10, dono): Explorador · Investidor Pro · Leilão de Veículos. O Combo é
-            oferecido ao abrir o link de qualquer um (components/OfertaCombo.jsx, no Checkout) e na faixa abaixo. ── */}
-        <div className="grid-3 grid-planos" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr)', gap: 20, maxWidth: 1100, margin: '0 auto 28px', alignItems: 'stretch' }}>
+        {/* ── 2 planos (22/12, dono): Explorador e Investidor Pro, que inclui imóveis E veículos. ── */}
+        <div className="grid-3 grid-planos" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.2fr)', gap: 20, maxWidth: 860, margin: '0 auto 28px', alignItems: 'stretch' }}>
 
           {/* Explorador */}
           <div id="plano-explorador" style={{ background: 'white', borderRadius: 20, border: atual('explorador') ? '2px solid #0D63DB' : '1px solid #e2e8f0', padding: '32px 28px', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 20px rgba(0,0,0,0.06)' }}>
@@ -396,7 +393,7 @@ export default function Planos() {
             </div>
             </div>
             <p style={{ fontSize: 14, color: '#bfdbfe', marginBottom: 24, lineHeight: 1.7 }}>
-              Viabilidade por IA + análise documental e jurídica de cada imóvel, antes do lance.
+              Imóveis e veículos num plano só: relatórios por IA e o leiloeiro de cada lote, antes do lance.
             </p>
             {/* Lista CURTA (24/10): os 5 que vendem; o resto em "ver tudo" — a lista de 20 itens deixava os
                 outros dois cartões com um vão branco até o botão. */}
@@ -406,7 +403,8 @@ export default function Planos() {
                 'Quem é o leiloeiro, link do lote, edital e matrícula',
                 'Relatório de viabilidade e análise documental e jurídica',
                 '10 relatórios mercadológicos + 10 documentais por mês',
-                'Comparativos de mercado e rentabilidade do aluguel',
+                'Veículos: leiloeiro, pátio e 10 relatórios por mês com FIPE e teto de lance',
+                'Revista BidPro todo mês, inclusa no valor do plano',
                 'Todos os eBooks da plataforma, inclusos no valor do plano',
                 'Assessor de leilão com IA no WhatsApp',
               ].map(t => <CheckItem key={t} txt={t} light />)}
@@ -433,6 +431,13 @@ export default function Planos() {
                 'Pede o relatório do imóvel por mensagem',
               ].map(t => <CheckItem key={t} txt={t} light />)}
 
+              <GroupLabel txt="🚗 Leilão de veículos" />
+              {[
+                'Quem é o leiloeiro, link do lote e documentos de cada veículo',
+                'Endereço do pátio para visita e retirada',
+                'Relatório por IA: condição, FIPE e teto de lance',
+              ].map(t => <CheckItem key={t} txt={t} light />)}
+
               <GroupLabel txt="📈 Inteligência de mercado" />
               {[
                 'Comparativos de mercado (condomínio/rua)',
@@ -445,6 +450,7 @@ export default function Planos() {
               {[
                 '10 relatórios mercadológicos/mês',
                 '10 relatórios documentais e jurídicos/mês',
+                '10 relatórios de veículos/mês',
                 'Relatórios adicionais por crédito, sem limite',
               ].map(t => <CheckItem key={t} txt={t} light />)}
 
@@ -453,6 +459,7 @@ export default function Planos() {
               <div style={{ marginTop: 8, padding: '12px 14px', background: 'rgba(96,165,250,0.14)', border: '1px solid rgba(96,165,250,0.32)', borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 9 }}>
                 <div style={{ fontSize: 10.5, fontWeight: 800, color: '#bfdbfe', textTransform: 'uppercase', letterSpacing: 1 }}>🎓 Educação — inclusa no plano</div>
                 {[
+                  'Revista BidPro: uma edição nova por mês sobre imóveis e veículos',
                   'Todos os eBooks da plataforma, inclusos no valor do plano',
                   'Cursos gratuitos de introdução ao método',
                   'Desconto exclusivo em cursos pagos premium',
@@ -467,58 +474,7 @@ export default function Planos() {
             <BotaoCompartilhar planoKey="top2" dark />
           </div>
 
-          {/* Leilão de Veículos */}
-          {ativoPlano('veiculos') && (
-            <div id="plano-veiculos" style={{ background: 'white', borderRadius: 20, border: '1px solid #99f6e4', padding: '32px 28px', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 20px rgba(0,0,0,0.06)' }}>
-              <div style={{ display: 'inline-block', alignSelf: 'flex-start', background: '#ccfbf1', color: '#0f766e', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Leilão de Veículos</div>
-              <div style={CABECALHO}>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
-                  <div style={{ ...PRECO_TOPO, color: '#111' }}>{periodo === 'anual' && PLANOS.veiculos?.precoAnual ? pLabel('veiculos', 'precoMensalAnualLabel', 'R$ 24,92') : pLabel('veiculos', 'precoLabel', 'R$ 29,90')}</div>
-                  <div style={{ fontSize: 14, color: '#64748b' }}>/mês</div>
-                </div>
-                {periodo === 'anual' && PLANOS.veiculos?.precoAnual
-                  ? <div style={{ fontSize: 13, color: '#15803d', fontWeight: 700 }}>{pLabel('veiculos', 'precoAnualLabel', 'R$ 299,00')}/ano · economize {fmtR(PLANOS.veiculos.preco * 12 - PLANOS.veiculos.precoAnual)}</div>
-                  : <div style={{ fontSize: 12.5, color: '#94a3b8' }}>{PLANOS.veiculos?.precoAnual ? `ou ${pLabel('veiculos', 'precoMensalAnualLabel', '')}/mês no plano anual (-${descAnual('veiculos')}%) · ` : ''}Cancele quando quiser</div>}
-              </div>
-              <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, lineHeight: 1.7 }}>
-                Ache o carro de graça. Com o plano, veja quem é o leiloeiro, abra o lote e gere o relatório por IA antes de dar o lance.
-              </p>
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 32 }}>
-                {['Busca de veículos com FIPE em todo o Brasil', 'Selo com o nome do leiloeiro em cada veículo', 'Link do lote, documentos e endereço do pátio', '10 relatórios por IA de veículos/mês (condição, FIPE e teto de lance)'].map(t => <CheckItem key={t} txt={t} />)}
-              </div>
-              <button onClick={() => { if (!assessoriaIncluiCombo) ir('veiculos'); }} disabled={assessoriaIncluiCombo}
-                style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 12, background: assessoriaIncluiCombo ? '#f1f5f9' : '#0f766e', color: assessoriaIncluiCombo ? '#94a3b8' : 'white', fontWeight: 800, fontSize: 15, cursor: assessoriaIncluiCombo ? 'default' : 'pointer' }}>
-                {assessoriaIncluiCombo ? 'Incluído na sua assessoria' : 'Desbloquear veículos →'}
-              </button>
-              <BotaoCompartilhar planoKey="veiculos" />
-            </div>
-          )}
         </div>
-
-        {/* ── Combo Imóveis + Veículos (20/10; faixa desde 21/10) ── preço e economia do planos_config. */}
-        {ativoPlano('combo') && (
-          <div id="plano-combo" style={{ maxWidth: 1100, margin: '0 auto 22px', background: 'linear-gradient(135deg,#4c1d95 0%,#6d28d9 100%)', border: '2px solid #8b5cf6', borderRadius: 20, padding: '22px 26px', display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', boxShadow: '0 12px 32px rgba(109,40,217,0.25)' }}>
-            <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, color: '#ddd6fe' }}>Combo Imóveis + Veículos</div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: 'white', margin: '4px 0' }}>
-                Investidor Pro + Leilão de Veículos por {periodo === 'anual' && PLANOS.combo?.precoAnual ? `${pLabel('combo', 'precoAnualLabel', 'R$ 999,00')}/ano` : `${pLabel('combo', 'precoLabel', 'R$ 99,90')}/mês`}
-              </div>
-              <div style={{ fontSize: 13.5, color: '#ede9fe', lineHeight: 1.6 }}>
-                Relatórios de imóveis e de veículos e o leiloeiro de cada carro desbloqueado, numa assinatura só
-                {PLANOS.top2?.preco && PLANOS.veiculos?.preco && PLANOS.combo?.preco && PLANOS.top2.preco + PLANOS.veiculos.preco > PLANOS.combo.preco
-                  ? <> — <strong style={{ color: '#86efac' }}>economize {fmtR(PLANOS.top2.preco + PLANOS.veiculos.preco - PLANOS.combo.preco)}/mês</strong></> : null}.
-                {ativoPlano('assessorado') && <> Contratando a <strong style={{ color: 'white' }}>Assessoria</strong>, o Combo vem incluído, sem mensalidade.</>}
-              </div>
-            </div>
-            <div style={{ flex: '0 1 240px', minWidth: 0, width: '100%' }}>
-              <button onClick={() => { if (!assessoriaIncluiCombo) ir('combo'); }} disabled={assessoriaIncluiCombo}
-                style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 12, background: assessoriaIncluiCombo ? 'rgba(255,255,255,0.18)' : 'white', color: assessoriaIncluiCombo ? '#ede9fe' : '#5b21b6', fontWeight: 900, fontSize: 15, cursor: assessoriaIncluiCombo ? 'default' : 'pointer' }}>
-                {assessoriaIncluiCombo ? 'Incluído na sua assessoria' : 'Assinar o Combo →'}
-              </button>
-              <BotaoCompartilhar planoKey="combo" dark />
-            </div>
-          </div>
-        )}
 
         {/* ── Garantias numa faixa fina (24/10; antes eram 3 cartões grandes depois da assessoria) ── */}
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '10px 28px', maxWidth: 1100, margin: '0 auto 56px', padding: '14px 18px', background: 'white', border: '1px solid #e2e8f0', borderRadius: 14 }}>
@@ -528,30 +484,31 @@ export default function Planos() {
         </div>
 
         {/* ── Compare os planos (24/10): substitui a lista longa para quem quer comparar lado a lado.
-            Texto, não preço — o preço vive nos cartões (planos_config). Combo = Pro + Veículos. ── */}
+            Texto, não preço — o preço vive nos cartões (planos_config). ── */}
         <div style={{ maxWidth: 1000, margin: '0 auto 64px' }}>
           <h2 style={{ fontSize: 'clamp(22px,3.4vw,30px)', fontWeight: 900, color: '#111', textAlign: 'center', margin: '0 0 20px' }}>Compare os planos</h2>
           <div style={{ overflowX: 'auto', background: 'white', border: '1px solid #e2e8f0', borderRadius: 16 }}>
-            <table style={{ width: '100%', minWidth: 620, borderCollapse: 'collapse', fontSize: 13.5 }}>
+            <table style={{ width: '100%', minWidth: 340, borderCollapse: 'collapse', fontSize: 13.5 }}>
               <thead>
                 <tr style={{ background: '#f8fafc' }}>
-                  {['', 'Explorador', 'Investidor Pro', 'Veículos', 'Combo'].map((h, i) => (
-                    <th key={h || 'rec'} style={{ textAlign: i ? 'center' : 'left', padding: '14px 14px', fontWeight: 900, color: i === 2 ? '#084BA6' : i === 3 ? '#0f766e' : i === 4 ? '#6d28d9' : '#111', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{h}</th>
+                  {['', 'Explorador', 'Investidor Pro'].map((h, i) => (
+                    <th key={h || 'rec'} style={{ textAlign: i ? 'center' : 'left', padding: '14px 14px', fontWeight: 900, color: i === 2 ? '#084BA6' : '#111', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {[
-                  ['Busca de leilões de imóveis em todo o Brasil', '✓', '✓', '✓', '✓'],
-                  ['Busca de veículos com FIPE', '✓', '✓', '✓', '✓'],
-                  ['Relatório de mercado + viabilidade', '3 de amostra', '10/mês', '3 de amostra', '10/mês'],
-                  ['Relatório documental e jurídico', '—', '10/mês', '—', '10/mês'],
-                  ['Leiloeiro, link do lote, edital e matrícula (imóveis)', '—', '✓', '—', '✓'],
-                  ['Comparativos, SAC/Price e rentabilidade do aluguel', '—', '✓', '—', '✓'],
-                  ['Leiloeiro, documentos e pátio de cada veículo', '—', '—', '✓', '✓'],
-                  ['Relatórios de veículos por IA', '—', '—', '10/mês', '10/mês'],
-                  ['Todos os eBooks da plataforma', '—', '✓', '—', '✓'],
-                  ['Calculadora e cursos gratuitos', '✓', '✓', '✓', '✓'],
+                  ['Busca de leilões de imóveis em todo o Brasil', '✓', '✓'],
+                  ['Busca de veículos com FIPE', '✓', '✓'],
+                  ['Relatório de mercado + viabilidade', '3 de amostra', '10/mês'],
+                  ['Relatório documental e jurídico', '—', '10/mês'],
+                  ['Leiloeiro, link do lote, edital e matrícula (imóveis)', '—', '✓'],
+                  ['Comparativos, SAC/Price e rentabilidade do aluguel', '—', '✓'],
+                  ['Leiloeiro, documentos e pátio de cada veículo', '—', '✓'],
+                  ['Relatórios de veículos por IA', '—', '10/mês'],
+                  ['Revista BidPro, uma edição por mês', '—', '✓'],
+                  ['Todos os eBooks da plataforma', '—', '✓'],
+                  ['Calculadora e cursos gratuitos', '✓', '✓'],
                 ].map(([rec, ...cols], r) => (
                   <tr key={rec} style={{ background: r % 2 ? '#fcfdff' : 'white' }}>
                     <td style={{ padding: '12px 14px', color: '#334155', fontWeight: 600, borderBottom: '1px solid #f1f5f9' }}>{rec}</td>
@@ -565,7 +522,7 @@ export default function Planos() {
           </div>
           {ativoPlano('assessorado') && (
             <p style={{ fontSize: 13, color: '#64748b', textAlign: 'center', margin: '12px 0 0' }}>
-              A <strong style={{ color: '#c2410c' }}>Assessoria</strong> inclui tudo da coluna Combo, sem mensalidade, enquanto estiver ativa.
+              A <strong style={{ color: '#c2410c' }}>Assessoria</strong> inclui tudo do Investidor Pro, sem mensalidade, enquanto estiver ativa.
             </p>
           )}
         </div>
@@ -588,7 +545,7 @@ export default function Planos() {
             <div style={{ fontSize: 40, marginBottom: 12 }}>🤝</div>
             <h3 style={{ fontSize: 19, fontWeight: 800, color: '#111', marginBottom: 10 }}>Também oferecemos assessoria e mentoria em leilões</h3>
             <p style={{ color: '#64748b', fontSize: 14, lineHeight: 1.7, margin: '0 0 20px' }}>
-              Acompanhamento completo da análise à imissão de posse, e mentoria contínua para escalar com método. Valores e contratação ficam dentro da plataforma, para clientes — e a assessoria já inclui tudo do Combo: Investidor Pro e Leilão de Veículos, sem mensalidade.
+              Acompanhamento completo da análise à imissão de posse, e mentoria contínua para escalar com método. Valores e contratação ficam dentro da plataforma, para clientes — e a assessoria já inclui tudo do Investidor Pro, imóveis e veículos, sem mensalidade.
             </p>
             {/* Regra do dono (23/10): contratar exige CONTA (não exige o Pro). Visitante vai ao cadastro e volta
                 direto ao card da assessoria, que logado mostra o preço. */}
@@ -605,7 +562,7 @@ export default function Planos() {
             <div id="plano-assessorado" style={{ background: 'white', borderRadius: 20, border: atual('assessorado') ? '2px solid #d97706' : '1px solid #fed7aa', padding: '32px 28px', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 24px rgba(217,119,6,0.08)' }}>
               <div style={{ display: 'inline-block', alignSelf: 'flex-start', background: '#fff7ed', color: '#c2410c', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Assessoria</div>
               {/* Desde 06/10 a assessoria NÃO exige o Investidor Pro (regra_negocio['assessoria.inclui_pro']):
-                  todo cliente vê o preço e contrata direto — e desde 23/10 o Combo inteiro (Pro + Veículos) vem
+                  todo cliente vê o preço e contrata direto — e desde 23/10 imóveis e veículos vêm
                   incluído enquanto ela está ativa (regra_negocio['assessoria.inclui_combo']). */}
               <PrecoComercial planoKey="assessorado" />
               <div style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>1 arrematação · pagamento único</div>
@@ -613,7 +570,7 @@ export default function Planos() {
                 Assessoria completa para 1 arrematação, da análise do imóvel até a imissão de posse. Acesso à plataforma por 12 meses, extensível até a conclusão.
               </p>
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 11, marginBottom: 28 }}>
-                {['Tudo do Combo incluído: Investidor Pro + Leilão de Veículos (sem mensalidade)', 'Análise jurídica e estratégia de lance', 'Acompanhamento até a imissão de posse', 'Suporte com documentação pós-arrematação', 'Registro do imóvel via plataforma (ONR)', '12 meses de acesso · extensível até a posse'].map(t => <CheckItem key={t} txt={t} />)}
+                {['Tudo do Investidor Pro incluído: imóveis e veículos (sem mensalidade)', 'Análise jurídica e estratégia de lance', 'Acompanhamento até a imissão de posse', 'Suporte com documentação pós-arrematação', 'Registro do imóvel via plataforma (ONR)', '12 meses de acesso · extensível até a posse'].map(t => <CheckItem key={t} txt={t} />)}
               </div>
               {/* Assessoria é POR ARREMATAÇÃO (regra do dono): quem já é assessorado pode
                   contratar a PRÓXIMA operação — o Checkout valida se a atual já teve o

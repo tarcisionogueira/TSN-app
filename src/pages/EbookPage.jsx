@@ -7,6 +7,7 @@ import { driveImage, driveId, drivePreview, driveDownload } from '../utils/drive
 import PdfReader from '../components/PdfReader';
 import LeitorPaginado from '../components/LeitorPaginado';
 import LeitorEstruturado from '../components/LeitorEstruturado';
+import LeitorRevista, { lerPaginas, imprimirRevista } from '../components/LeitorRevista';
 import { baixarEbookPdf } from '../utils/ebookPdf';
 import LinksVendaParceiro from '../components/LinksVendaParceiro';
 
@@ -36,10 +37,11 @@ export default function EbookPage() {
   useEffect(() => {
     if (!id) return;
     // Metadados só — NUNCA arquivo_url (vem por RPC de entitlement abaixo).
-    supabase.from('ebooks_admin').select('id, titulo, descricao, capa_url, gratuito, ativo, preco, comissao_pct, assinatura, planos_gratis, criado_em, tipo_conteudo').eq('id', id).single()
-      // RASCUNHO não é público: eBook inativo (incompleto) não abre pela URL (só no painel admin).
-      .then(({ data }) => { setEbook(data && data.ativo ? data : null); setLoading(false); });
-  }, [id]);
+    supabase.from('ebooks_admin').select('id, titulo, descricao, capa_url, gratuito, ativo, preco, comissao_pct, assinatura, planos_gratis, criado_em, tipo_conteudo, colecao, edicao, paginas').eq('id', id).single()
+      // RASCUNHO não é público: eBook inativo (incompleto) não abre pela URL (só no painel admin). Edição da revista
+      // agendada abre para o admin revisar antes da data (o servidor confere em ebook_tem_acesso).
+      .then(({ data }) => { setEbook(data && (data.ativo || (data.colecao === 'revista' && role === 'admin')) ? data : null); setLoading(false); });
+  }, [id, role]);
 
   // A URL do arquivo vem SÓ da RPC de entitlement server-side (obter_arquivo_ebook):
   // devolve a URL apenas se grátis / plano / compra ativa. Fecha o vazamento de
@@ -120,6 +122,16 @@ export default function EbookPage() {
     );
   }
 
+  if (leitorEstruturado && podeLeitorEstruturado && ebook.colecao === 'revista') {
+    return (
+      <LeitorRevista
+        capitulos={capitulos} titulo={ebook.titulo} capa={ebook.capa_url}
+        onClose={() => setLeitorEstruturado(false)} onBuscar={() => nav('/buscar')}
+        itemId={ebook.id} supabase={supabase} userId={user?.id}
+      />
+    );
+  }
+
   if (leitorEstruturado && podeLeitorEstruturado) {
     return (
       <LeitorEstruturado
@@ -191,7 +203,7 @@ export default function EbookPage() {
                   {!pdfUrl && podeLeitorEstruturado && (
                     // Estruturado não tem arquivo: o PDF (capa + sumário + capítulos) é montado aqui
                     // com os capítulos que a RPC de entitlement já liberou.
-                    <button onClick={() => baixarEbookPdf({ titulo: ebook.titulo, capaUrl: ebook.capa_url, capitulos })}
+                    <button onClick={() => (ebook.colecao === 'revista' ? imprimirRevista({ paginas: lerPaginas(capitulos), titulo: ebook.titulo, capa: ebook.capa_url }) : baixarEbookPdf({ titulo: ebook.titulo, capaUrl: ebook.capa_url, capitulos }))}
                       style={{ flex:1, minWidth:140, padding:'13px 24px', background:'white', color:'#111111', border:'1px solid #e2e8f0', borderRadius:10, fontWeight:700, fontSize:15, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
                       <Download size={18}/> Baixar PDF
                     </button>
@@ -204,7 +216,7 @@ export default function EbookPage() {
               {/* Parceiro: compartilha o link de VENDA (com o código dele) — vende o
                   eBook avulso sem precisar dar acesso à plataforma. */}
               {Number(ebook.preco || 0) > 0 && <LinksVendaParceiro tipo="ebook" id={ebook.id} nome={ebook.titulo}
-                legenda="Ganhe comissão indicando este eBook: os dois links já vão com o seu código." style={{ marginTop:16, paddingTop:16, borderTop:'1px solid #eef2f7' }}/>}
+                legenda="Ganhe comissão indicando este título: os dois links já vão com o seu código." style={{ marginTop:16, paddingTop:16, borderTop:'1px solid #eef2f7' }}/>}
             </div>
           </div>
         </div>
