@@ -6,6 +6,14 @@
 
 
 
+## 22/12 (noite) — Notas fiscais pela integração: o que a documentação confirma
+
+- **Asaas emite só NFS-e** (`POST /v3/invoices`, com `value` próprio, ligada a `payment`, `installment` ou só a `customer`). A automação do painel emite sobre o TOTAL da cobrança na conta de origem e ignora o split: para o kit ela fica DESLIGADA e o valor vai pela API.
+- **NF-e (livro e revista) sai pelo Base**, que tem API própria (docs.baseerp.com.br): cliente e produto → `POST /api/v1/salesOrders` (aceita `paymentId` da cobrança do Asaas) → `POST /api/v1/salesOrders/{id}/invoice` com `type` 55. Resultado por webhook (`INVOICE_NFE_AUTHORIZED`). Sem mensalidade; exige conta PJ, inscrição estadual e certificado A1 (a API não aceita A3). Na Bahia, os dados do contador são obrigatórios na NF-e.
+- **A testar no sandbox antes de programar:** uma cobrança com NFS-e de parte do valor e pedido do Base com o restante. A documentação não trata desse caso.
+- **Coprodutor:** a resposta do Asaas é técnica (cada conta pode emitir a sua parte à mão). A regra fiscal é a Cosit 94/2025: no Simples, a receita da empresa é o total da venda. Contador confirma (pendência 743).
+- **2027:** campos de IBS/CBS passam a ser exigidos em toda nota a partir de 01/01. PIS e Cofins acabam.
+
 ## 22/12 (tarde, 3) — Plano único com veículos e Revista BidPro mensal
 
 - **Plano único (dono):** Investidor Pro, R$ 89,90/mês, passa a incluir veículos (`tem_acesso_veiculos` e `limite_ia_efetivo`: 10 relatórios de veículo/mês; regra `investidor_pro.inclui_veiculos`). Leilão de Veículos e Combo saíram de venda: `planos_config.ativo=false` + recusa em `api/mp.js`, `api/mp-checkout.js` e `api/asaas.js`. Link antigo (`?plano=veiculos|combo`) cai no Pro. Ninguém assinava os dois. Religar = `ativo=true` e desfazer os textos.
