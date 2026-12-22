@@ -252,6 +252,7 @@
     "testar:wa-audio": "node scripts/testes/wa-audio.mjs",
     "testar:rotulo-dentro-do-link": "node scripts/testes/rotulo-dentro-do-link.mjs",
     "testar:comissao-liquido": "node scripts/testes/comissao-sobre-o-liquido.mjs",
+    "testar:notas-fiscais": "node scripts/testes/notas-fiscais.mjs",
     "testar:lancamento-data-do-texto": "node scripts/testes/lancamento-data-do-texto.mjs"
   },
   "dependencies": {

@@ -6,6 +6,16 @@
 
 
 
+## 22/12 (noite, 2) — Emissão das duas notas: pronta e DESLIGADA
+
+- **Fluxo:** venda paga → `notas_fiscais` (até 2 linhas) → serviço no Asaas (NFS-e) e livro/revista no Base (NF-e). Roda de hora em hora de carona no `reconciliar-assinaturas-cron` (Vercel no teto de 100 crons). Código: `api/_notas-fiscais.js`, regras puras em `api/_nf-regras.js`, avisos do Base em `api/base-webhook.js`.
+- **Liga/desliga e divisão** moram em `app_config.nf_emissao` (`ativo`, `inicio`, códigos do contador, composição por produto). A tela Admin → Financeiro → Contabilidade → Notas de venda mostra o que falta.
+- **Nota avulsa, sem vínculo com a cobrança**, nos dois lados: evita a nota sobre o total e atende também quem paga pelo Mercado Pago. Emissão automática do painel do Asaas fica DESLIGADA.
+- **Sem divisão definida ou com itens adicionais** → linha com erro, nunca palpite. **Endereço faltando** → a Área de Membros pede ao cliente. **Venda devolvida após a nota** → `cancelar` + alerta; a forma é do contador.
+- **Falta para ligar (pendência 743):** conta Base liberada, A1 enviado no Base, inscrição estadual, `BASE_API_KEY` e `BASE_WEBHOOK_TOKEN` na Vercel, códigos do contador, cadastro dos 2 produtos no Base, webhook, uma nota de cada em homologação. NENHUMA chamada real foi feita ainda aos dois serviços.
+- `api/_nfse.js` (gancho antigo, nunca ligado) saiu: ligado junto, emitiria em dobro.
+- Teste: `npm run testar:notas-fiscais` (inclui queda de conexão no meio sem nota em dobro).
+
 ## 22/12 (noite) — Notas fiscais pela integração: o que a documentação confirma
 
 - **Asaas emite só NFS-e** (`POST /v3/invoices`, com `value` próprio, ligada a `payment`, `installment` ou só a `customer`). A automação do painel emite sobre o TOTAL da cobrança na conta de origem e ignora o split: para o kit ela fica DESLIGADA e o valor vai pela API.

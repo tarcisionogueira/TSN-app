@@ -2,6 +2,7 @@
  * Webhook Asaas → normaliza eventos e delega ao _webhook-core.js
  * Documentação Asaas: https://docs.asaas.com/reference/webhooks
  */
+import { registrarVendaAsaas } from './_notas-fiscais.js';
 import crypto from 'crypto';
 import {
   processarConfirmado,
@@ -506,6 +507,14 @@ export default async function handler(req, res) {
           // da CONTA pelo userId — é o payer_email dos mandatos do MP.
           if (cli?.id) await cancelarOutrasRecorrencias({ userId: cli.id, email: custEmail, asaasCustomerId: custId, manterAsaasSubId: pagReal.subscription, manterPlano: contexto.planoReferencia || 'principal', origem: 'asaas-confirmado' });
         } catch (e) { console.error('[asaas-webhook] recorrência única:', e?.message || e); }
+      }
+      // Nota da assinatura paga pelo Asaas (22/12). Só grava na fila; desligado = no-op. Nunca lança.
+      if (result?.plano && !contexto.servico) {
+        try {
+          const cliNota = await buscarCliente({ gatewayCustomerId: custId, email: custEmail, gateway: 'asaas' });
+          const un = await unidadeServico();
+          await registrarVendaAsaas({ id: un.id, user_id: cliNota?.id, plano: result.plano, valor: un.valor });
+        } catch (e) { console.error('[asaas-webhook] nota fiscal:', e?.message || e); }
       }
       return res.status(200).json(result);
     }

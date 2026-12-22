@@ -9,6 +9,7 @@ import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { VITRINE as V, bannerDoCurso, totalDuracao, formatarDuracaoTotal } from '../utils/vitrineCurso';
 import { cursoLiberadoPorPlano, ebookLiberadoPorPlano } from '../utils/posseCurso';
+import MinhasNotas from '../components/MinhasNotas';
 import LinksVendaParceiro from '../components/LinksVendaParceiro';
 
 // Progresso salvo no localStorage (fallback)
@@ -346,6 +347,7 @@ export default function Membros() {
           </div>
         )}
 
+        {user?.id && <div style={{ marginTop: 22 }}><MinhasNotas userId={user.id} /></div>}
         {!carregando && meus.length > 0 && (<>{secaoTitulo('Meus cursos')}<Lista itens={meus} /></>)}
         {!carregando && disponiveis.length > 0 && (<>{secaoTitulo('Disponíveis para você', 'Treinamentos que você ainda não tem')}<Lista itens={disponiveis} /></>)}
         {!carregando && !erroCatalogo && !cursos.length && (

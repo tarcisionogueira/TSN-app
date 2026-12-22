@@ -1,0 +1,270 @@
+/**
+ * api/_notas-fiscais.js — emissão das notas de venda (22/12, dono). Carona do reconciliar-assinaturas-cron (de hora
+ * em hora; a Vercel está no teto de 100 crons).
+ *
+ *   venda paga → compor() → até 2 linhas em notas_fiscais → serviço: Asaas (NFS-e) · livro/revista: Base (NF-e)
+ *
+ * Decisões:
+ *  - Nota AVULSA para o cliente (`customer`), sem vínculo com a cobrança: a do Asaas vinculada nasce para o total da
+ *    cobrança e as vendas pelo Mercado Pago não têm cobrança lá. No Base, o pedido vai sem `orderPayments` pelo mesmo
+ *    motivo (e para não criar um recebimento a mais no financeiro). A emissão AUTOMÁTICA do painel fica desligada.
+ *  - Nunca duplicar nota: antes de emitir, procura pelo que já existe (externalReference no Asaas; pedido gravado +
+ *    Idempotency-Key no Base). Se não consegue conferir, não emite.
+ *  - Reembolso depois da nota emitida não cancela sozinho: vira `cancelar` e avisa (prazo e forma são do contador).
+ */
+import { supabase } from './_webhook-core.js';
+import { cpfDoRegistro } from './_cpf.js';
+import { aPartirDoPerfil, faltando, COLUNAS_PERFIL_NF } from './_dados-nf.js';
+import { alertarErro } from './_error-alert.js';
+import { compor, composicaoDe, faltaParaLigar, statusBase, statusAsaas } from './_nf-regras.js';
+
+const LOTE = 15, MAX_TENTATIVAS = 5, JANELA_DIAS = 45;
+const agora = () => new Date().toISOString();
+const hojeBR = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+const enc = encodeURIComponent;
+
+class Recusa extends Error {}         // o fornecedor entendeu e disse não: repetir igual não resolve
+class Transitorio extends Error {}    // rede, 5xx, limite: tenta na próxima hora
+
+async function chamar(url, chave, { method = 'GET', body, headers = {} } = {}) {
+  let r;
+  try {
+    r = await fetch(url, {
+      method, headers: { access_token: chave, 'Content-Type': 'application/json', 'User-Agent': 'app-notas', ...headers },
+      body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000),
+    });
+  } catch (e) { throw new Transitorio(`sem resposta: ${e.message}`); }
+  const txt = await r.text().catch(() => '');
+  const rota = `${method} ${new URL(url).pathname}`;
+  if (!r.ok) {
+    const m = `HTTP ${r.status} em ${rota}: ${txt.slice(0, 300)}`;
+    // 401/403 é chave, não a nota: não queima a nota por isso.
+    throw r.status >= 500 || [401, 403, 408, 409, 429].includes(r.status) ? new Transitorio(m) : new Recusa(m);
+  }
+  try { return txt ? JSON.parse(txt) : {}; } catch { throw new Transitorio(`resposta ilegível em ${rota}`); }
+}
+const asaas = (path, o) => chamar(`${process.env.ASAAS_ENV === 'sandbox' ? 'https://api-sandbox.asaas.com' : 'https://api.asaas.com'}/v3${path}`, (process.env.ASAAS_API_KEY || '').trim(), o);
+const base = (cfg, path, o) => chamar(`${cfg.ambiente === 'sandbox' ? 'https://api-sandbox.baseerp.com.br' : 'https://api.baseerp.com.br'}/api/v2${path}`, (process.env.BASE_API_KEY || '').trim(), o);
+
+export async function lerConfigNF() {
+  const { data, error } = await supabase.from('app_config').select('value').eq('key', 'nf_emissao').maybeSingle();
+  if (error) throw new Error(`config nf_emissao ilegível: ${error.message}`);
+  return data?.value ? JSON.parse(data.value) : null;
+}
+
+/** Linhas de nota de UMA venda (puro). Sem composição → uma linha com erro e
+ * tentativas = -1 (o "Tentar de novo" recusa: sairia tudo como serviço). */
+export function linhasDaVenda(cfg, { origem, origem_id, user_id, chave, valor, extras }) {
+  const v = Number(valor);
+  if (!(v > 0)) return [];
+  const comp = composicaoDe(cfg, chave);
+  const d = extras ? null : compor(v, comp);
+  const b = { origem, origem_id: String(origem_id), user_id, ambiente: cfg.ambiente };
+  if (!d) {
+    return [{ ...b, tipo: 'servico', valor: v, itens: [], status: 'erro', tentativas: -1, descricao: chave,
+      erro: extras ? 'Venda com itens adicionais: defina a divisão desta compra.' : `Sem divisão definida para ${chave}.` }];
+  }
+  return [
+    d.servico > 0 && { ...b, tipo: 'servico', valor: d.servico, itens: [], status: 'pendente', erro: null, descricao: comp.descricao || 'Serviços BidPro Brasil' },
+    d.produto > 0 && { ...b, tipo: 'produto', valor: d.produto, itens: d.itens, status: 'pendente', erro: null, descricao: d.itens.map((i) => cfg.publicacoes?.[i.publicacao]?.nome || i.publicacao).join(' + ') },
+  ].filter(Boolean);
+}
+
+async function gravarVendas(cfg, vendas) {
+  const linhas = vendas.flatMap((v) => linhasDaVenda(cfg, v));
+  if (!linhas.length) return 0;
+  const { data, error } = await supabase.from('notas_fiscais')
+    .upsert(linhas, { onConflict: 'origem,origem_id,tipo', ignoreDuplicates: true }).select('id');
+  if (error) throw new Error(`fila de notas: ${error.message}`);
+  return data?.length || 0;
+}
+
+/** Assinatura paga pelo Asaas (não há tabela própria desses pagamentos; o webhook avisa). Nunca lança. */
+export async function registrarVendaAsaas({ id, user_id, plano, valor }) {
+  try {
+    const cfg = await lerConfigNF();
+    if (!cfg?.ativo || !user_id || hojeBR() < String(cfg.inicio)) return;
+    await gravarVendas(cfg, [{ origem: 'asaas', origem_id: id, user_id, chave: `plano:${plano}`, valor }]);
+  } catch (e) { alertarErro({ rota: 'notas-fiscais', erro: `assinatura Asaas fora da fila: ${e.message}`, extra: { pagamento: id } }); }
+}
+
+async function enfileirar(cfg) {
+  const janela = new Date(Date.now() - JANELA_DIAS * 864e5).toISOString();
+  const inicio = `${cfg.inicio}T00:00:00-03:00`;
+  const desde = new Date(inicio) > new Date(janela) ? new Date(inicio).toISOString() : janela;
+  const c = await supabase.from('compras_produtos').select('id,user_id,produto_tipo,produto_id,valor,itens_extras')
+    .eq('status', 'ativo').gt('valor', 0).in('gateway', ['asaas', 'mercadopago']).gte('pago_em', desde).order('pago_em', { ascending: false }).limit(500);
+  if (c.error) throw new Error(`compras: ${c.error.message}`);
+  const m = await supabase.from('mp_pagamentos').select('mp_payment_id,user_id,plano_key,valor')
+    .eq('status', 'approved').not('plano_key', 'is', null).not('user_id', 'is', null).gte('criado_em', desde).order('criado_em', { ascending: false }).limit(1000);
+  if (m.error) throw new Error(`mensalidades: ${m.error.message}`);
+  return gravarVendas(cfg, [
+    ...c.data.map((x) => ({ origem: 'compra', origem_id: x.id, user_id: x.user_id, chave: `${x.produto_tipo}:${x.produto_id}`, valor: x.valor,
+      extras: Array.isArray(x.itens_extras) ? x.itens_extras.length > 0 : !!x.itens_extras && Object.keys(x.itens_extras).length > 0 })),
+    ...m.data.map((x) => ({ origem: 'mp', origem_id: x.mp_payment_id, user_id: x.user_id, chave: `plano:${x.plano_key}`, valor: x.valor })),
+  ]);
+}
+
+async function salvar(id, campos) {
+  const { data, error } = await supabase.from('notas_fiscais').update({ ...campos, updated_at: agora() }).eq('id', id).select('id');
+  if (error || !data?.length) throw new Error(`gravar nota ${id}: ${error?.message || 'linha não encontrada'}`);
+}
+
+// Venda devolvida: a nota que não saiu é descartada; a que saiu pede decisão.
+async function tratarEstornos() {
+  const { data: notas, error } = await supabase.from('notas_fiscais').select('id,origem,origem_id,status')
+    .in('origem', ['compra', 'mp']).in('status', ['aguardando_dados', 'pendente', 'erro', 'processando', 'emitida'])
+    .gte('created_at', new Date(Date.now() - 120 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(1000);
+  if (error) throw new Error(`estornos: ${error.message}`);
+  const devolvidas = new Set();
+  for (const [origem, tabela, col, st] of [['compra', 'compras_produtos', 'id', ['estornado', 'cancelado']], ['mp', 'mp_pagamentos', 'mp_payment_id', ['refunded', 'charged_back', 'cancelled']]]) {
+    const ids = [...new Set(notas.filter((n) => n.origem === origem).map((n) => n.origem_id))];
+    for (let i = 0; i < ids.length; i += 100) {
+      const r = await supabase.from(tabela).select(col).in(col, ids.slice(i, i + 100)).in('status', st);
+      if (r.error) throw new Error(`estornos ${tabela}: ${r.error.message}`);
+      r.data.forEach((x) => devolvidas.add(`${origem}:${x[col]}`));
+    }
+  }
+  for (const n of notas.filter((x) => devolvidas.has(`${x.origem}:${x.origem_id}`))) {
+    const saiu = ['processando', 'emitida'].includes(n.status);
+    await salvar(n.id, saiu ? { status: 'cancelar', erro: 'Venda devolvida depois da nota: cancelar ou emitir devolução.' } : { status: 'cancelada', erro: 'Venda devolvida antes da nota.' });
+    if (saiu) alertarErro({ rota: 'notas-fiscais', erro: 'Venda devolvida com nota emitida: cancelar a nota', extra: { nota: n.id } });
+  }
+}
+
+async function tomador(userId) {
+  const { data: p, error } = await supabase.from('perfis').select(COLUNAS_PERFIL_NF).eq('id', userId).maybeSingle();
+  if (error) throw new Transitorio(`perfil: ${error.message}`);
+  if (!p) return null;
+  const { data: u, error: e2 } = await supabase.auth.admin.getUserById(userId);
+  if (e2) throw new Transitorio(`conta: ${e2.message}`);
+  return aPartirDoPerfil(p, { cpf: await cpfDoRegistro(p), email: u?.user?.email || '' });
+}
+
+async function emitirServico(cfg, nota, t) {
+  const ja = await asaas(`/invoices?externalReference=${enc(nota.id)}`);
+  if (!Array.isArray(ja.data)) throw new Transitorio('não consegui conferir se a nota já existe');
+  let nf = ja.data.find((x) => x.status !== 'CANCELED');
+  if (nf?.status === 'ERROR') nf = await asaas(`/invoices/${nf.id}/authorize`, { method: 'POST' });
+  if (!nf) {
+    const cad = { name: t.nome, cpfCnpj: t.doc, email: t.email, postalCode: t.cep, address: t.logradouro, addressNumber: t.numero, complement: t.complemento || undefined, province: t.bairro };
+    const achado = await asaas(`/customers?cpfCnpj=${enc(t.doc)}`);
+    if (!Array.isArray(achado.data)) throw new Transitorio('não consegui conferir o cliente no Asaas');
+    const cliente = achado.data[0]
+      ? await asaas(`/customers/${achado.data[0].id}`, { method: 'PUT', body: cad })
+      : await asaas('/customers', { method: 'POST', body: { ...cad, notificationDisabled: true } });
+    const s = cfg.servico;
+    nf = await asaas('/invoices', { method: 'POST', body: {
+      customer: cliente.id, externalReference: nota.id, value: Number(nota.valor), deductions: 0, effectiveDate: hojeBR(),
+      serviceDescription: nota.descricao, observations: 'Livros e revistas digitais desta compra constam em nota própria.',
+      municipalServiceId: s.municipalServiceId || undefined, municipalServiceCode: s.municipalServiceCode || undefined,
+      municipalServiceName: s.municipalServiceName, taxes: s.taxes,
+    } });
+  }
+  return camposAsaas(nf);
+}
+function camposAsaas(nf) {
+  const status = statusAsaas(nf.status);
+  return { status, externo_id: String(nf.id), numero: nf.number ? String(nf.number) : null, pdf_url: nf.pdfUrl || null, xml_url: nf.xmlUrl || null,
+    erro: status === 'erro' ? String(nf.statusDescription || 'O Asaas recusou a nota.').slice(0, 500) : null, ...(status === 'emitida' ? { emitida_em: agora() } : {}) };
+}
+
+async function emitirProduto(cfg, nota, t) {
+  let pedido = nota.externo_id;
+  if (!pedido) {
+    const end = { postalCode: t.cep, address: t.logradouro, addressNumber: t.numero, complement: t.complemento || undefined, province: t.bairro, cityName: t.cidade, stateAbbrev: t.uf, country: 'Brasil' };
+    const cad = { name: t.nome, cpfCnpj: t.doc, email: t.email, billingAddress: end, taxInformation: { typeOfTaxPayer: 'NAO_CONTRIBUINTE', finalConsumer: true } };
+    const achado = await base(cfg, `/customers?cpfCnpj=${enc(t.doc)}`);
+    const lista = Array.isArray(achado) ? achado : achado.content || achado.data;
+    if (!Array.isArray(lista)) throw new Transitorio('não consegui conferir o cliente no Base');
+    const cliente = lista[0]
+      ? await base(cfg, `/customers/${lista[0].id}`, { method: 'PUT', body: cad })
+      : await base(cfg, '/customers', { method: 'POST', body: cad, headers: { 'Idempotency-Key': `cli-${nota.id}` } });
+    const customerId = cliente.id || lista[0]?.id;
+    if (!customerId) throw new Transitorio('o Base não devolveu o cliente');
+    const novo = await base(cfg, '/salesOrders', { method: 'POST', headers: { 'Idempotency-Key': nota.id }, body: {
+      issueDate: hojeBR(), customerId, externalReference: nota.id, typeOfShipping: 'SEM_FRETE',
+      orderItems: nota.itens.map((i) => {
+        const p = cfg.publicacoes[i.publicacao];
+        return { productId: Number(p.base_produto_id), unitPrice: i.valor, quantity: 1, ...(p.cClassTrib ? { cClassTrib: p.cClassTrib } : {}) };
+      }),
+    } });
+    if (!novo.id) throw new Transitorio('o Base não devolveu o pedido');
+    pedido = String(novo.id);
+    await salvar(nota.id, { externo_id: pedido }); // antes da nota: se cair aqui, a próxima rodada continua deste pedido
+  }
+  const atual = await base(cfg, `/salesOrders/${pedido}`);
+  let s = atual;
+  if (!atual.invoiceId) s = await base(cfg, `/salesOrders/${pedido}/invoice`, { method: 'POST', body: { type: '55' } });
+  else if (statusBase(atual.invoiceStatus) === 'erro') s = await base(cfg, `/salesOrders/${pedido}/invoiceReissue`, { method: 'PUT' });
+  return camposBase(s, pedido);
+}
+function camposBase(s, pedido) {
+  const status = statusBase(s.invoiceStatus);
+  return { status, externo_id: String(pedido), numero: s.invoiceNumber ? String(s.invoiceNumber) : null,
+    erro: status === 'erro' ? `Nota recusada (${s.invoiceStatus}). O motivo aparece no Base.` : null, ...(status === 'emitida' ? { emitida_em: agora() } : {}) };
+}
+
+async function emitirUma(cfg, nota) {
+  const { data: dono, error } = await supabase.from('notas_fiscais').update({ status: 'enviando', updated_at: agora() })
+    .eq('id', nota.id).eq('status', nota.status).select('id');
+  if (error) throw new Error(`reservar nota: ${error.message}`);
+  if (!dono.length) return 'outra_rodada';
+  try {
+    const t = nota.user_id ? await tomador(nota.user_id) : null;
+    const f = t ? faltando(t) : ['cadastro do cliente'];
+    if (f.length) { await salvar(nota.id, { status: 'aguardando_dados', erro: `Falta: ${f.join(', ')}` }); return 'aguardando_dados'; }
+    const campos = nota.tipo === 'servico' ? await emitirServico(cfg, nota, t) : await emitirProduto(cfg, nota, t);
+    await salvar(nota.id, campos);
+    if (campos.status === 'erro') alertarErro({ rota: 'notas-fiscais', erro: `Nota de ${nota.tipo} recusada`, extra: { nota: nota.id } });
+    return campos.status;
+  } catch (e) {
+    const n = (nota.tentativas || 0) + 1;
+    const parar = e instanceof Recusa || n >= MAX_TENTATIVAS;
+    await salvar(nota.id, { status: parar ? 'erro' : 'pendente', tentativas: n, erro: String(e.message).slice(0, 500) });
+    if (parar) alertarErro({ rota: 'notas-fiscais', erro: `Nota de ${nota.tipo} parou`, extra: { nota: nota.id } });
+    return parar ? 'erro' : 'tentar_de_novo';
+  }
+}
+
+async function acompanhar(cfg) {
+  const { data, error } = await supabase.from('notas_fiscais').select('id,tipo,externo_id,created_at')
+    .eq('status', 'processando').order('updated_at', { ascending: true }).limit(LOTE);
+  if (error) throw new Error(`acompanhar: ${error.message}`);
+  for (const n of data) {
+    try {
+      const c = n.tipo === 'servico' ? camposAsaas(await asaas(`/invoices/${enc(n.externo_id)}`)) : camposBase(await base(cfg, `/salesOrders/${enc(n.externo_id)}`), n.externo_id);
+      await salvar(n.id, c);
+      if (c.status === 'erro') alertarErro({ rota: 'notas-fiscais', erro: `Nota de ${n.tipo} recusada`, extra: { nota: n.id } });
+      else if (c.status === 'processando' && Date.now() - new Date(n.created_at) > 3 * 864e5) alertarErro({ rota: 'notas-fiscais', erro: 'Nota parada em processamento há mais de 3 dias', extra: { nota: n.id } });
+    } catch (e) { console.error('[notas-fiscais] acompanhar', n.id, e.message); }
+  }
+}
+
+/** Uma rodada. Nunca lança: a conciliação de assinaturas não pode cair por causa de nota. */
+export async function processarNotas() {
+  try {
+    const cfg = await lerConfigNF();
+    if (!cfg?.ativo) return { ativo: false };
+    const falta = faltaParaLigar(cfg);
+    for (const k of ['ASAAS_API_KEY', 'BASE_API_KEY']) if (!(process.env[k] || '').trim()) falta.push(k);
+    if (falta.length) { alertarErro({ rota: 'notas-fiscais', erro: `Emissão ligada sem: ${falta.join(', ')}` }); return { ativo: true, falta }; }
+
+    const novas = await enfileirar(cfg);
+    await tratarEstornos();
+    // Rodada que caiu no meio: volta à fila (cada passo confere o que já existe antes de emitir).
+    const presa = await supabase.from('notas_fiscais').update({ status: 'pendente', updated_at: agora() })
+      .eq('status', 'enviando').lt('updated_at', new Date(Date.now() - 30 * 60000).toISOString()).select('id');
+    if (presa.error) throw new Error(`notas presas: ${presa.error.message}`);
+    await acompanhar(cfg);
+    const { data: fila, error } = await supabase.from('notas_fiscais').select('*').in('status', ['pendente', 'aguardando_dados'])
+      .order('updated_at', { ascending: true }).limit(LOTE);
+    if (error) throw new Error(`fila: ${error.message}`);
+    const resultado = {};
+    for (const n of fila) { const r = await emitirUma(cfg, n); resultado[r] = (resultado[r] || 0) + 1; }
+    return { ativo: true, novas, resultado };
+  } catch (e) {
+    alertarErro({ rota: 'notas-fiscais', erro: e.message });
+    return { erro: e.message };
+  }
+}

@@ -262,3 +262,7 @@ por e-mail da ONR — **o valor da chave nunca entra no repositório** (repo pú
 | `ONR_WS_HASH_CASE` | opcional — `upper` (padrão) ou `lower`; o "Testar conexão" diz qual a ONR aceita |
 
 ⚠️ O acesso à Homologação3 foi liberado por 30 dias, até 21/11/2026 — pedir prorrogação no mesmo chamado.
+
+## Notas fiscais (22/12, ainda NÃO configuradas)
+- `BASE_API_KEY`: chave do Base by Asaas (Configurações > Chaves de API). Emite a nota de livro e revista.
+- `BASE_WEBHOOK_TOKEN`: token que cadastramos no webhook do Base.

@@ -24,6 +24,7 @@ import { tituloProduto, termoDoProduto } from '../utils/termos';
 import { TERMO_PARCEIRO, TERMO_PARCEIRO_PREAMBULO } from '../components/ConviteParceiro';
 import { TERMO_JURIDICO, TERMO_JURIDICO_PREAMBULO } from '../components/TermoJuridico';
 import CarteirasSplitAdmin from '../components/CarteirasSplitAdmin'; // 05/12: split Asaas do parceiro
+import NotasVendaAdmin from '../components/NotasVendaAdmin'; // 22/12: notas das vendas (serviço e publicações)
 import NotasFiscaisSaqueAdmin from '../components/NotasFiscaisSaqueAdmin'; // 16/10: nota em todo saque
 import PagamentosConferenciaAdmin from '../components/PagamentosConferenciaAdmin'; // 20/10: #231/#232
 import VendasCheckouts from '../components/VendasCheckouts'; // 20/10: #231/#232
@@ -8078,7 +8079,7 @@ function FinanceiroHub() {
     { nome: 'Vendas', subs: [['vendas', 'Vendas e checkouts'], ['assinaturas', 'Assinaturas'], ['cobranca_avulsa', 'Cobrança avulsa'], ['cartorio', 'Cartório']] },
     { nome: 'Dinheiro em conta', subs: [['sintese', 'Resumo'], ['extrato', 'Extrato'], ['asaas', 'Asaas'], ['mp', 'Mercado Pago']] },
     { nome: 'Para resolver', subs: [['conferencia', 'Pagamentos a conferir', 'conferir'], ['saques', 'Saques da equipe', 'saques'], ['notas', 'Notas fiscais de saque'], ['chargebacks', 'Chargebacks', 'chargebacks']] },
-    { nome: 'Contabilidade', subs: [['conciliacao', 'Conciliação e DRE', 'classificar'], ['monitor', 'Monitor']] },
+    { nome: 'Contabilidade', subs: [['nf_vendas', 'Notas de venda'], ['conciliacao', 'Conciliação e DRE', 'classificar'], ['monitor', 'Monitor']] },
     { nome: 'Configuração', subs: [['gateway_ativo', 'Gateway de pagamento'], ['split', 'Carteiras de split']] },
   ];
   const ANTIGAS = { caixa: 'asaas', gateway: 'mp', recusas: 'vendas' };
@@ -8131,6 +8132,7 @@ function FinanceiroHub() {
       {sub === 'cobranca_avulsa' && <CobrancaAvulsaAdmin />}
       {sub === 'cartorio'        && <ServicosCartorio ehEquipe ehAdmin />}
       {sub === 'saques'          && <PrestacaoContasTab />}
+      {sub === 'nf_vendas'       && <NotasVendaAdmin />}
       {sub === 'notas'           && <NotasFiscaisSaqueAdmin />}
       {sub === 'split'           && <CarteirasSplitAdmin />}
       {sub === 'conferencia'     && <PagamentosConferenciaAdmin />}

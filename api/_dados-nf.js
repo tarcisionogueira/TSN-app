@@ -1,7 +1,7 @@
 /**
  * api/_dados-nf.js — dados do TOMADOR da nota fiscal (07/11, dono).
  *
- * A emissão ainda não é automática (api/_nfse.js está preparado e desligado), mas os dados são pedidos já na
+ * A emissão (api/_notas-fiscais.js, 22/12) usa estes dados, que são pedidos já na
  * cobrança: completos → o pagamento segue direto; faltando algo → a tela pede só o que falta. O mesmo registro
  * alimenta o `payer` do Mercado Pago e o `pagador` do Inter, então quem paga não digita duas vezes.
  * Sem dependência de Node: roda no Edge (cobranca-avulsa-info) e no Node (mp-checkout, inter).

@@ -11,6 +11,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
+import { processarNotas } from './_notas-fiscais.js';
 import { isCronAuthorized } from './_auth.js';
 import { ativarPlanoDireto, suspenderPlanoDireto, ehTrilhaVeiculos } from './_webhook-core.js';
 import { planoDaAssinaturaAsaas } from './_recorrencia-unica.js';
@@ -366,5 +367,7 @@ async function handler(req) {
   } catch (e) {
     return new Response(JSON.stringify({ error: e.message }), { status: 500 });
   }
-  return new Response(JSON.stringify({ ok: true, verificados, corrigidos, rebaixados, signatario }), { headers: { 'Content-Type': 'application/json' } });
+  // Carona (22/12): notas de venda. Nunca lança; com app_config.nf_emissao desligado só lê a configuração.
+  const notas = await processarNotas();
+  return new Response(JSON.stringify({ ok: true, verificados, corrigidos, rebaixados, signatario, notas }), { headers: { 'Content-Type': 'application/json' } });
 }

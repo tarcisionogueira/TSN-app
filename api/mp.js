@@ -83,7 +83,7 @@ async function mpPut(path, body) {
 // O webhook do MP nem sempre dispara/chega a tempo (config do painel, latência).
 // No fluxo transparente o cliente fica autenticado aqui, então ativamos o role na
 // hora via PostgREST — mesma semântica de ativarPlanoDireto (_webhook-core.js), mas
-// sem arrastar deps Node (_nfse) para o bundle Edge. O TIER mora em `role`; NÃO
+// sem arrastar deps Node para o bundle Edge. O TIER mora em `role`; NÃO
 // gravar em `plano` (check constraint gratuito|analista|gestor). Idempotente.
 const SB_URL = (process.env.VITE_SUPABASE_URL || '').trim();
 const SB_KEY = (process.env.SUPABASE_SERVICE_KEY || '').trim();

@@ -19,8 +19,6 @@
 import { nomePlano } from '../src/utils/nomePlano.js';
 import { createClient } from '@supabase/supabase-js';
 import { alertarErro } from './_error-alert.js';
-import { emitirNFSeServico, nfseAtivo } from './_nfse.js';
-import { cpfDoRegistro } from './_cpf.js';
 import { enviarPurchaseCapi, purchaseEventId } from './_meta-capi.js';
 import { enviarConversaoOffline, googleAdsAtivo } from './_google-ads.js';
 import { enviarEmail } from './_email.js';
@@ -889,28 +887,6 @@ export async function processarConfirmado({ valor, valorLiquido, descricao, emai
       });
     } catch (e) {
       console.error(`[${gateway}] registrar_preco_contratado:`, e.message);
-    }
-  }
-
-  // NFS-e (serviço) — GANCHO preparado; no-op enquanto NFSE_* não configurado.
-  // Quando ativo, emite a nota do tomador (perfil) com o valor pago. Nunca
-  // bloqueia a ativação do plano (try/catch + função que não lança).
-  if (mapeado && Number(valor) > 0 && nfseAtivo()) {
-    try {
-      const { data: tomador } = await supabase.from('perfis')
-        .select('nome, cpf, cpf_enc, endereco_cep, endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro, endereco_cidade, endereco_uf')
-        .eq('id', cliente.id).single();
-      const cpfTomador = await cpfDoRegistro(tomador);
-      const r = await emitirNFSeServico({
-        tomador: { ...(tomador || {}), cpf: cpfTomador, email },
-        valor,
-        descricao: descricao || `Assinatura ${mapeado.plano} — BidPro Brasil`,
-        referencia: gatewayPaymentId,
-      });
-      if (r?.ok) console.log(`[${gateway}] NFS-e emitida (${mapeado.plano})`);
-      else if (!r?.skipped) console.error(`[${gateway}] NFS-e falhou:`, JSON.stringify(r).slice(0, 300));
-    } catch (e) {
-      console.error(`[${gateway}] NFS-e (gancho):`, e.message);
     }
   }
 
