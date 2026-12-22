@@ -92,7 +92,7 @@ export default async function handler(req, res) {
         const r = await fetch(`${APP_URL}/api/homio-lead?campanha=${encodeURIComponent(it.campanha)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-homio-secret': SEGREDO() },
-          body: JSON.stringify({ nome: it.nome || '', email: it.email, telefone: it.telefone || undefined, utm: { utm_source: it.origem || 'fila', utm_medium: 'fila', utm_campaign: it.campanha } }),
+          body: JSON.stringify({ nome: it.nome || '', email: it.email, telefone: it.telefone || undefined, utm: it.utm || { utm_source: it.origem || 'fila', utm_medium: 'fila', utm_campaign: it.campanha } }), // #671: a origem do pedido (ctwa/ia) prevalece
           signal: AbortSignal.timeout(25000),
         });
         const j = await r.json().catch(() => ({}));

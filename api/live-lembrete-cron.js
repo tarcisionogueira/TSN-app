@@ -169,6 +169,18 @@ export function corpo(etapa, { nome, ev, agora = Date.now() }) {
   };
 }
 
+// Lê todas as páginas de uma consulta (o PostgREST devolve no máximo 1.000 por chamada, sem erro). Erro em
+// QUALQUER página devolve o erro — nunca a lista parcial como se fosse a inteira (forma nº 4).
+async function lerTudo(consulta, pagina = 1000) {
+  const tudo = [];
+  for (let de = 0; ; de += pagina) {
+    const { data, error } = await consulta().range(de, de + pagina - 1);
+    if (error) return { data: null, error };
+    tudo.push(...(data || []));
+    if (!data || data.length < pagina) return { data: tudo, error: null };
+  }
+}
+
 export default async function handler(req, res) {
   if (!isCronAuthorized(req)) return res.status(401).json({ error: 'nao_autorizado' });
 
@@ -216,15 +228,17 @@ export default async function handler(req, res) {
     // inscrito ficaria sem o link da sala, e o cron sairia verde tendo mandado zero e-mail.
     const edicao = edicaoDe(ev.data_hora);
 
-    const { data: inscritos, error: eIns } = await supabase.from('live_inscricoes')
-      .select('id, nome, email, user_id').eq('evento_id', ev.id).eq('edicao', edicao);
+    // Paginado (#671, 22/12): o PostgREST corta em 1.000 linhas sem erro — edição grande deixava inscrito sem lembrete.
+    const { data: inscritos, error: eIns } = await lerTudo(() => supabase.from('live_inscricoes')
+      .select('id, nome, email, user_id').eq('evento_id', ev.id).eq('edicao', edicao).order('id'));
     if (eIns) return res.status(500).json({ error: 'inscritos_ilegiveis', evento: ev.slug, detalhe: eIns.message });
 
     // Dedup. `error` checado e ABORTA: se esta leitura virasse lista vazia, o cron
     // concluiria "ninguém recebeu ainda" e reenviaria para a lista inteira — de hora em
     // hora, durante toda a janela. Melhor não mandar nesta rodada do que mandar de novo.
-    const { data: jaEnviados, error: eDedup } = await supabase.from('live_lembretes')
-      .select('email').eq('evento_id', ev.id).eq('etapa', etapa).eq('edicao', edicao);
+    // Paginado também: o dedup truncado em 1.000 reenviaria o lembrete a quem já recebeu.
+    const { data: jaEnviados, error: eDedup } = await lerTudo(() => supabase.from('live_lembretes')
+      .select('email').eq('evento_id', ev.id).eq('etapa', etapa).eq('edicao', edicao).order('email'));
     if (eDedup) return res.status(500).json({ error: 'dedup_ilegivel', evento: ev.slug, detalhe: eDedup.message });
     const bloqueados = new Set((jaEnviados || []).map(r => String(r.email || '').toLowerCase()));
 

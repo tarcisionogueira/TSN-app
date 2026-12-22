@@ -95,6 +95,7 @@ async function handler(req) {
           : item.reply_to ? (item.reply_to.includes(',') ? item.reply_to.split(/\s*,\s*/).filter(Boolean) : item.reply_to) : undefined,
         // Campanha sai assinada pelo Tarcísio (carta), não pelo noreply, mas do endereço de comunicação.
         from: /^campanha_/.test(item.tipo || '') ? REMETENTE_COMUNICACAO : undefined,
+        headers: item.headers || undefined, // #671: List-Unsubscribe guardado no enfileirar
         meta: { tipo: item.tipo || undefined, userId: item.user_id || undefined },
       });
     } catch (e) {

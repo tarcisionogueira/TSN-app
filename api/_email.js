@@ -128,7 +128,7 @@ export async function reservarOrcamentoEmail(tipo) {
 // Represa um e-mail que não coube no orçamento de hoje. Guarda o payload inteiro pra
 // `drenar-fila-emails-cron.js` chamar `enviarEmail` de novo amanhã — inclusive reaplicando a
 // supressão (a lista pode ter mudado entre hoje e o dia do envio real).
-async function enfileirar({ to, cc, subject, html, text, replyTo, meta }) {
+async function enfileirar({ to, cc, subject, html, text, replyTo, headers, meta }) {
   if (!SB_URL || !SB_KEY) return false;
   try {
     const r = await fetch(`${SB_URL}/rest/v1/emails_fila`, {
@@ -143,6 +143,8 @@ async function enfileirar({ to, cc, subject, html, text, replyTo, meta }) {
         reply_to: (Array.isArray(replyTo) ? replyTo.filter(Boolean).join(', ') : replyTo) || null,
         tipo: meta?.tipo || null,
         user_id: meta?.userId || null,
+        // #671 (22/12): sem isto a campanha represada saía sem List-Unsubscribe one-click.
+        headers: headers && Object.keys(headers).length ? headers : null,
       }),
     });
     return r.ok;
@@ -293,7 +295,7 @@ export async function enviarEmail({ from, to, cc, bcc, subject, html, text, atta
       })));
       return { ok: false, error: 'orcamento_diario_excedido', enfileirado: false };
     }
-    const enfileirou = await enfileirar({ to: destinos, cc, subject, html, text, replyTo, meta });
+    const enfileirou = await enfileirar({ to: destinos, cc, subject, html, text, replyTo, headers, meta });
     await registrarEmailLog(destinos.map((dest) => ({
       user_id: meta?.userId || null,
       destinatario: String(dest).toLowerCase().slice(0, 200),

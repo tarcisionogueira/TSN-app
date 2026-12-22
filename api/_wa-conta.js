@@ -52,6 +52,7 @@ async function sb(path, opts = {}) {
  * Nunca lança: falha vira situacao 'erro' com o motivo, e o texto diz à pessoa que a equipe vai concluir.
  */
 export async function criarContaPeloWhatsapp(tel, conta) {
+  let utmPedido = null; // #671: vai junto para a fila se falhar, para o reenvio não trocar ctwa/ia por 'fila'
   try {
     const [conv] = (await sb(`wa_conversas?telefone=eq.${encodeURIComponent(tel)}&select=user_id,nome,origem`)) || [];
     // Conta: cliente reconhecido não cria nada. Palestra: inscreve mesmo assim (a porta reconhece a conta existente).
@@ -80,6 +81,7 @@ export async function criarContaPeloWhatsapp(tel, conta) {
     const utm = conta.palestra
       ? { utm_source: doAnuncio ? 'whatsapp_anuncio' : 'whatsapp', utm_medium: doAnuncio ? 'ctwa' : 'ia', utm_campaign: 'ppa7d_whatsapp', utm_content: conv?.origem?.source_id || null }
       : { utm_source: 'whatsapp', utm_medium: 'ia', utm_campaign: 'conta_gratis' };
+    utmPedido = utm;
     const r = await fetch(`${BASE}/api/homio-lead?campanha=${encodeURIComponent(campanha)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-homio-secret': segredo },
@@ -131,17 +133,17 @@ export async function criarContaPeloWhatsapp(tel, conta) {
     }
     return { situacao: 'conta_criada', texto: `Pronto! Criei a sua conta gratuita no BidPro. Mandei um e-mail para ${conta.email} com o link para você definir a sua senha e entrar. Se não aparecer em alguns minutos, olhe a caixa de spam.` };
   } catch (e) {
-    if (conta?.email) await enfileirar(conta, tel, conta.palestra ? 'lancamento' : 'whatsapp'); // a porta resolve a campanha vigente
+    if (conta?.email) await enfileirar(conta, tel, conta.palestra ? 'lancamento' : 'whatsapp', utmPedido); // a porta resolve a campanha vigente
     return { situacao: 'erro', motivo: String(e?.message || e).slice(0, 200), texto: textoFalha() };
   }
 }
 
 // Falhou agora? Fica na fila e o homio-reenvio-cron conclui em até 10 min (12/12): a promessa feita na
 // conversa ("a equipe conclui") passa a ter quem cumpra. Índice único evita duplicar o pedido aberto.
-async function enfileirar(conta, tel, campanha) {
+async function enfileirar(conta, tel, campanha, utm = null) {
   try {
     await sb('inscricao_fila', { method: 'POST', headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({ email: String(conta.email).trim().toLowerCase(), nome: conta.nome || null, telefone: tel, campanha, origem: 'whatsapp' }) });
+      body: JSON.stringify({ email: String(conta.email).trim().toLowerCase(), nome: conta.nome || null, telefone: tel, campanha, origem: 'whatsapp', utm }) });
   } catch (e) {
     // 409 = já há pedido aberto para esse e-mail/campanha (índice único parcial): é o desfecho certo, não erro.
     if (!/HTTP 409/.test(String(e?.message))) console.error('[wa-conta] não enfileirou a inscrição:', e?.message || e);
