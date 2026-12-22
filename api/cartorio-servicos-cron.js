@@ -215,7 +215,10 @@ export default async function handler(req, res) {
             pediu = await pedirMatricula(s, cfg);
           } catch (e) {
             // Saldo insuficiente (código 53 da ONR): não é falha, é o crédito sob demanda — espera sem prazo.
-            if (Number(e?.codigo) === 53) { saldo = 0; await aguardarCredito(s, precisa, String(e?.message || e)); continue; }
+            // 22/12: a VisualizarMatricula_v2 recusa saldo com o código 2112 ("Erro! Saldo Insuficiente."), não o 53.
+            // Sem isto o serviço ficava 'pago' tentando de hora em hora e, passadas 24 h, virava 'erro' como se travado.
+            const semSaldo = Number(e?.codigo) === 53 || Number(e?.codigo) === 2112 || /saldo insuficiente/i.test(String(e?.message || ''));
+            if (semSaldo) { saldo = 0; await aguardarCredito(s, precisa, String(e?.message || e)); continue; }
             const recusaClara = !!e?.codigo || /n[ãa]o configurado|DataTitulo obrigat/i.test(String(e?.message || ''));
             const desistir = horasDesde(s.pago_em) > 24;
             await atualizar(s.id, recusaClara && !desistir
