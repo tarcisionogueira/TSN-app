@@ -54,7 +54,7 @@ export default async function handler(req, res) {
         a.clienteId ? sb('GET', `perfis?id=eq.${a.clienteId}&select=nome`) : [],
       ]);
       const servIds = (ags || []).map((x) => x.cartorio_servico_id).filter(Boolean);
-      const servs = servIds.length ? (await sb('GET', `cartorio_servicos?id=in.(${servIds.join(',')})&select=id,status,cobranca_id,erro`)) || [] : [];
+      const servs = servIds.length ? (await sb('GET', `cartorio_servicos?id=in.(${servIds.join(',')})&select=id,status,cobranca_id,erro,parametros`)) || [] : [];
       const porId = Object.fromEntries(servs.map((x) => [x.id, x]));
       return res.status(200).json({
         ok: true, pode_agendar: true /* 17/12 (dono): vale para toda a equipe */, isento: !!pv.isento, caso_id: a.casoId,
@@ -62,7 +62,8 @@ export default async function handler(req, res) {
         precos: { visualizacao: pv, inteiro_teor: pi }, lido,
         agendados: (ags || []).map((x) => {
           const s = porId[x.cartorio_servico_id];
-          return { ...x, servico: s ? { status: s.status, erro: s.erro, link: linkCobranca(s.cobranca_id) } : null };
+          // 22/12: o boleto de CRÉDITO da ONR (saldo zerado) só ia por push e não aparecia em tela nenhuma — vai junto.
+          return { ...x, servico: s ? { status: s.status, erro: s.erro, link: linkCobranca(s.cobranca_id), credito_boleto: s.parametros?.credito_boleto || null } : null };
         }),
       });
     }
