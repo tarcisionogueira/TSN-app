@@ -42817,3 +42817,4 @@ Revisão das conversas das últimas 30 h (anúncio do workshop e campanha da Ass
   - Duas respostas seguidas quando a pessoa manda duas mensagens rápidas (Cascavel, 09:33).
   - O Mário real ainda não recebeu o link: a equipe precisa mandar à mão (janela de 24 h aberta até 23/12 às 08:40).
 
+- **Preço na campanha da Assessoria (dono, 22/12):** quem pergunta recebe o preço do catálogo e o êxito por faixa, e na mesma mensagem o convite para a reunião com o especialista (pergunta o que falta do dossiê ou "quer agendar?"). Texto em `app_config.wa_lancamentos`, cópia anterior em `wa_lancamentos_backup_20261222c` (migração 20261222_assessoria_preco_e_reuniao.sql).
