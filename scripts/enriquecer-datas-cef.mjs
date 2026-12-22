@@ -32,6 +32,13 @@ const supabase = createClient(SB, KEY);
 // minúsculo "Server Error / Status Code 504". networkidle2 "carrega" essa página
 // sem falhar, mas ela NÃO tem data — se tratada como "sem data" e marcada como
 // enriquecida, o imóvel nunca mais é tentado. Detectamos o erro para RE-tentar.
+// Página de detalhe de imóvel que saiu da venda: a Caixa devolve a busca vazia, com o menu do site
+// ("Buscar imóveis · Minhas disputas") e "Nenhum imóvel encontrado para o filtro selecionado" (conferido em 22/12).
+function ehForaDoSiteCEF(txt) {
+  return !!txt && /Nenhum im[óo]vel encontrado/i.test(txt) && /Minhas\s*disputas|Buscar\s*im[óo]veis/i.test(txt)
+    && !/n[úu]mero do im[óo]vel/i.test(txt);
+}
+
 function paginaComErro(txt) {
   if (!txt || txt.length < 500) return true;
   if (/server error|status code\s*5\d\d|request id|erro inesperado|forbidden|access denied|indispon[íi]vel/i.test(txt)) return true;
@@ -280,7 +287,7 @@ async function main() {
   // ajustes do Chromium do Android e do executável do Termux. No GitHub nada muda.
   const browser = await puppeteer.launch({ headless: true, args: argsNavegador(BROWSER_ARGS),
     ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}) });
-  let idx = 0, ok = 0, semData = 0, falha = 0, feitos = 0;
+  let idx = 0, ok = 0, semData = 0, falha = 0, feitos = 0, foraDoSite = 0;
   // Disjuntor: a Caixa bloqueia o IP do runner depois de ~3 min de requisições
   // (todas as páginas passam a dar erro). Sem isso, o job fica ~70 min re-tentando
   // à toa. Abortamos após muitos erros seguidos e deixamos o resto p/ a próxima run.
@@ -300,6 +307,9 @@ async function main() {
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
         txt = await page.evaluate(() => document.body?.innerText || '');
       } catch { txt = ''; }
+      // 22/12 (#765): imóvel que a Caixa tirou do site responde a página de busca vazia — não é erro de borda e
+      // não pode contar para o disjuntor (o lote relistado em massa tem metade fora do site).
+      if (ehForaDoSiteCEF(txt)) return { txt, erro: false };
       if (!paginaComErro(txt)) return { txt, erro: false };
       await sleep(2000 * (tent + 1)); // 2s, 4s
     }
@@ -317,6 +327,15 @@ async function main() {
         // fila e ser re-tentado na próxima execução (não perde o imóvel).
         falha++;
         if (++errosSeguidos >= CORTE_ERROS) { bloqueado = true; break; }
+      } else if (ehForaDoSiteCEF(txt)) {
+        // 22/12 (#765): a Caixa tirou o imóvel do site. Antes o lote ficava no ar até sumir do CSV — e o CSV baixado
+        // à mão pode ter dias. Desliga como sumiu_da_fonte; volta sozinho se reaparecer no CSV (reativar_imoveis_cef).
+        errosSeguidos = 0;
+        const { data: off, error: errOff } = await supabase.from('imoveis_leilao')
+          .update({ ativo: false, suprimido_motivo: 'sumiu_da_fonte', enriquecido_em: new Date().toISOString() })
+          .eq('id', im.id).select('id');
+        if (errOff) console.error(`  ${im.id}: falha ao desligar imóvel fora do site da Caixa: ${errOff.message}`);
+        else if (off?.length) foraDoSite++;
       } else {
         errosSeguidos = 0;
         const patch = { enriquecido_em: new Date().toISOString() };
@@ -376,10 +395,10 @@ async function main() {
   await Promise.all(Array.from({ length: CONC }, () => worker()));
   await browser.close();
   if (bloqueado) console.log(`ATENÇÃO: a Caixa bloqueou o runner após ${errosSeguidos} erros seguidos — abortado; o restante fica p/ a próxima execução.`);
-  console.log(`FIM CEF datas: preenchidas ${ok} · sem-data-na-pagina ${semData} · falha ${falha} · processados ${feitos}`);
+  console.log(`FIM CEF datas: preenchidas ${ok} · sem-data-na-pagina ${semData} · fora-do-site ${foraDoSite} · falha ${falha} · processados ${feitos}`);
   // #605: até 09/12 o bloqueio total (antirrobô da Caixa desde 29/11) terminava VERDE, sem ler UMA página —
   // o freio entregue como sucesso (forma nº 5 do CLAUDE.md). Não lemos nada = falha visível, com o motivo.
-  if (ok + semData === 0 && falha > 0) {
+  if (ok + semData + foraDoSite === 0 && falha > 0) {
     console.error(`🛑 Nenhuma página da Caixa lida (${falha} recusadas): o antirrobô bloqueou este runner. Data/edital seguem só pelo casamento com o leiloeiro${casouOk ? '' : ' — que TAMBÉM falhou'}.`);
     process.exitCode = 1;
   } else if (!casouOk) {

@@ -6,6 +6,26 @@
 
 
 
+## 22/12 (noite, 7) — Baixas de lotes: Caixa relistada sumia como "praça vencida" (#765) e LJUD (#766)
+
+**Pedido do dono:** um lote da Caixa que estava ok apareceu offline; "acredito terem muito mais baixas, apure em todos".
+
+- **Causa (Caixa):** o CSV não traz data; `preservar_data_leilao` mantinha a data da edição ANTERIOR e
+  `trg_zz_desativa_leilao_encerrado` desligava na própria gravação. Importação manual de 21/12 (23h UTC): **3.396 lotes**
+  de leilão/licitação desligados (1.630 licitação com `resultado_leilao='vendido'` falso de out/26). Amostra de 40 no site da
+  Caixa: **19 à venda** com licitação/leilão em jan–fev/2027 (ex. 8444415807396 Timon, 13/01/2027), 19 fora do site, 2 indefinidos.
+  O total da CEF subiu (16.879 → 19.269) e escondia o buraco.
+- **Conserto:** migração `20261222g_cef_relistada_perde_data_vencida.sql` (aplicada): gravação sem data de lote CEF de
+  leilão/licitação com a edição gravada já encerrada zera datas, praças, 2ª praça e resultado → "data a confirmar".
+  `enriquecer-datas-cef.mjs`: página "Nenhum imóvel encontrado" deixa de contar para o disjuntor e desliga o lote como
+  `sumiu_da_fonte`. **Não testado em seco** (o teste exigia UPDATE no conector; bloqueado) — a prova é a religação.
+- **Religação (dono roda):** `supabase/operacoes/20261222_religar_cef_relistadas.sql` (UPDATE dos 3.396 + tarefa `cef-datas`
+  600 no celular). Conferir depois: `returning` todo `ativo=true` e, após as rodadas do celular, `fora-do-site` no log.
+- **Outras fontes:** LJUD — ~20% dos 1.012 desligados por praça vencida seguem "Aberto para Lance" em novo ciclo
+  (ex. /lote/104247/235598, próximos ciclos 08/01/2027…); scraper não regrava a data do ciclo seguinte → **#766**.
+  Pestana/Fernando/Biasi/Leilopar/Taba/Win: datas de 15–21/12, encerramento real de fim de ano (só a Zuk foi aberta no site).
+  ⚠️ `atualizado_em` é a última COLETA, não o momento da baixa (não há gatilho que o carimbe): "desligado antes do fim" por ele é ilusão.
+
 ## 22/12 (noite, 6) — Holding separada, livro de vendas com parcelas e pauta objetiva do contador
 
 **Decisão do dono:** conciliação, DRE e contato com a Maxximus são da holding (regra `financeiro.conciliacao_e_contabilidade_na_holding`, trava `contabilidade_envio_permitido`). O BidPro só vende, emite notas e entrega à holding o livro de vendas do mês.
