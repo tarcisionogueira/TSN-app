@@ -42791,3 +42791,21 @@ que arrematar mais nunca custe menos; o mínimo de R$ 7.000 continua.
   Advogados e parceiros vão ver o re-aceite (versão nova).
 - **Cópia estática:** `FAIXAS_VIGENTES` em honorarioFaixas.js alimenta os TEXTOS. Mudou a tabela no banco → mude lá e suba as versões.
 
+## 22/12 — WhatsApp das campanhas: "ao vivo agora" fora de hora e "a equipe entra em contato"
+
+Revisão das conversas das últimas 30 h (anúncio do workshop e campanha da Assessoria). Dois defeitos corrigidos, ambos em produção:
+
+- **"O Tarcísio está ao vivo agora" às 8h55** (João, que voltou pelo anúncio): a IA copiou o modelo `lanc_ao_vivo_agora` que ele
+  recebeu em 15/12. O histórico ia à IA **sem data**. Agora mensagem NOSSA (IA ou equipe/modelo) com mais de 6 h entra
+  carimbada com a data e o aviso de que "agora/hoje/ao vivo" ali não vale (`carimboDoPassado`, whatsapp-responder.js).
+- **"Sua solicitação está registrada; um especialista entra em contato"** (Mário, campanha Assessoria, dossiê completo e e-mail):
+  ninguém ia chamar e ele ficou "no aguardo" sem o link. `ficouDevendo` (_wa-fluxo.js) ganhou o caso `contato`
+  (`RE_CONTATO_PROMETIDO`): sem link nem escalação, a resposta é refeita uma vez, com o link `/#/agendar` quando já há e-mail.
+- **Ensaio** (`/api/whatsapp-responder?acao=ensaio` pelo cron-manual): casos novos `modelo_antigo_ao_vivo` e
+  `assessoria_no_aguardo`. Os dois passaram (run 51078625794): o primeiro não fala mais em "ao vivo", o segundo manda o link.
+- **Observado e não mexido:**
+  - O senhor de Cascavel/Tocantins (campanha Assessoria) recebeu o preço quando perguntou. O bloco geral permite isso;
+    a campanha diz "preço na reunião", e o Ademir ouviu "na reunião". O dono gostou da conversa; a decisão fica com ele.
+  - Duas respostas seguidas quando a pessoa manda duas mensagens rápidas (Cascavel, 09:33).
+  - O Mário real ainda não recebeu o link: a equipe precisa mandar à mão (janela de 24 h aberta até 23/12 às 08:40).
+
