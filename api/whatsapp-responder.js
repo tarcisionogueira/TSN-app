@@ -478,6 +478,17 @@ export function veioPelaAssessoria({ conv = {}, falas = [] } = {}) {
   return RE_CAMPANHA_ASSESSORIA.test(String(conv?.origem?.headline || ''));
 }
 export const AGENDA_ASSESSORIA = `${SITE}/#/agendar`;
+const RE_PERGUNTOU_REUNIAO = /(marcar|agendar|conversa|reuni[ãa]o)[^?]{0,160}\?/i;
+/** O link da agenda só sai depois de termos PERGUNTADO se ela quer marcar com o especialista (no ensaio de 22/12 a IA mandou os dois
+ *  juntos). Antes disso o código tira a frase do link e garante a pergunta. `mensagens` em ordem cronológica. Puro. */
+export function segurarAgenda(resposta, mensagens = []) {
+  const txt = String(resposta || '');
+  if (!/#\/agendar/.test(txt)) return txt;
+  if (mensagens.some((m) => m.autor_tipo !== 'cliente' && /especialista/i.test(m.conteudo || '') && RE_PERGUNTOU_REUNIAO.test(m.conteudo || ''))) return txt;
+  const limpo = txt.split('\n').map((l) => (/#\/agendar/.test(l) ? l.split(/(?<=[.!?:])\s+/).filter((f) => !/#\/agendar/.test(f) && !/:$/.test(f.trim()) && f.trim() !== '.').join(' ') : l))
+    .filter((l, i, a) => !(/:\s*$/.test(l) && !(a[i + 1] || '').trim())).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return limpo.includes('?') ? limpo : `${limpo}\n\nQuer marcar uma conversa com um dos nossos especialistas?`.trim();
+}
 export function textoCampanhaAssessoria() {
   return '\n\n## CAMPANHA DA ASSESSORIA (siga; vale acima de qualquer outro bloco ou regra de escada, evento, curso, busca de imóveis e pedido de pessoa): ela chegou pela campanha da Assessoria. O objetivo é uma reunião com um dos nossos especialistas, e ela só marca depois de preparada. '
     + 'NÃO convide para palestra ou grupo, NÃO ofereça curso nem plano, NÃO busque imóveis ([[ACERVO]]) e NÃO peça autorização para ligar. '
@@ -1046,6 +1057,7 @@ async function atender(tel, pendentes) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: `IA: ${String(e?.message || e).slice(0, 150)}` });
     return 'erro_ia';
   }
+  if (campanhaAssessoria && out?.resposta) out.resposta = segurarAgenda(out.resposta, mensagens);
   // SÓ MARCADOR, SEM TEXTO (12/12, Roneì e Silvia): a pessoa mandou o e-mail e a IA respondeu apenas
   // "[[PALESTRA: …]]". Limpo o marcador, o texto ficava vazio e o código saía aqui ANTES de inscrever: nem
   // resposta, nem inscrição, e o Romualdo teve de assumir. Com ação pendente, uma frase curta segura a conversa
@@ -1611,6 +1623,7 @@ async function ensaiar() {
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, catalogo };
       const primeira = await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       const out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
+      if (ctx.campanhaAssessoria && out?.resposta) out.resposta = segurarAgenda(out.resposta, ctx.mensagens);
       return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, escala: !!out?.escalar, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));

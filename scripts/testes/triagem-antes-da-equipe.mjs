@@ -111,3 +111,16 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   assert.match(f, /daAssessoria \? null : await grupoVigente/);
   console.log('✓ campanha da Assessoria: dossiê → preparada → sim → agenda; sem palestra, grupo ou ligação');
 }
+{
+  const { segurarAgenda } = await import('../../api/whatsapp-responder.js');
+  const L = 'https://www.bidprobrasil.com.br/#/agendar';
+  const nossa = (conteudo) => ({ autor_tipo: 'ia', conteudo });
+  const perg = 'Quer marcar a conversa com um dos nossos especialistas?';
+  assert.equal(segurarAgenda(`Resumo do caso. ${perg}\n\n${L}`, [nossa('Qual é o seu e-mail?')]), `Resumo do caso. ${perg}`);
+  const so = segurarAgenda(`Entendi o seu caso.\n\nEscolha o dia por este link:\n${L}`, []);
+  assert.doesNotMatch(so, /agendar|link/); assert.match(so, /Entendi o seu caso\.\n\nQuer marcar/);
+  assert.doesNotMatch(segurarAgenda(`Marque por aqui: ${L} . Até lá!`, []), /https/);
+  assert.match(segurarAgenda(`Escolha aqui:\n${L}`, [nossa(perg)]), /agendar/, 'depois da pergunta o link sai');
+  assert.equal(segurarAgenda('Qual cidade?', []), 'Qual cidade?');
+  console.log('✓ agenda da Assessoria: link só depois da pergunta');
+}
