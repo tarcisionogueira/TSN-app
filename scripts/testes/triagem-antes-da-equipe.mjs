@@ -124,3 +124,24 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   assert.equal(segurarAgenda('Qual cidade?', []), 'Qual cidade?');
   console.log('✓ agenda da Assessoria: link só depois da pergunta');
 }
+// 22/12 (dono): anúncio do workshop convida já na primeira resposta; recusou → avalia o potencial, sem insistir.
+{
+  const { recusouEvento, chegouPeloWorkshop, momentoDoGrupo, cabeConvite } = await import('../../api/whatsapp-responder.js');
+  const P = (texto) => ({ autor: 'pessoa', texto }); const I = (texto) => ({ autor: 'ia', texto });
+  assert.ok(recusouEvento([P('Não tenho interesse na aula')])); assert.ok(recusouEvento([P('não quero participar')]));
+  assert.ok(recusouEvento([I('Quer participar da aula?'), P('Não, obrigado')]));
+  assert.ok(!recusouEvento([I('Você já tentou arrematar?'), P('Não')])); assert.ok(!recusouEvento([P('Não posso hoje')]));
+  assert.ok(!recusouEvento([P('Não tenho interesse em carro')])); assert.ok(!recusouEvento([P('não quero participar'), P('Mudei de ideia, quero minha vaga')]));
+  const conv = { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } };
+  assert.ok(chegouPeloWorkshop({ conv, falas: ['Posso ter mais informações?'] }));
+  assert.ok(!chegouPeloWorkshop({ conv, assessoria: true })); assert.ok(!chegouPeloWorkshop({ conv, falas: ['vocês têm assessoria?'] }));
+  assert.ok(!chegouPeloWorkshop({ conv: { ...conv, palestra_assistiu_em: 'x' } })); assert.ok(!chegouPeloWorkshop({ conv: {} }));
+  const agora = Date.parse('2026-12-22T11:00:00Z'); const grupo = { link: 'https://g', data: '2026-12-22T23:00:00Z', titulo: 't' };
+  const m = momentoDoGrupo({ conv, grupo, falasPessoa: 1, workshop: true }, agora);
+  assert.ok(m.pronto && m.convite); assert.match(m.texto, /CONVIDE AGORA/);
+  assert.ok(!momentoDoGrupo({ conv: { ...conv, grupo_convidado_em: 'x', grupo_convidado_link: 'https://g' }, grupo, falasPessoa: 1, workshop: true }, agora).convite, 'convida uma vez só');
+  assert.ok(!momentoDoGrupo({ conv, grupo, falasPessoa: 1, workshop: true }, Date.parse('2026-12-23T01:00:00Z')).convite, 'evento passado não convida');
+  assert.match(momentoDoGrupo({ conv, grupo, falasPessoa: 4, workshop: true, recusou: true }, agora).texto, /não convide de novo[\s\S]*R\$ 100 mil/);
+  assert.ok(cabeConvite({ resposta: 'oi' })); assert.ok(!cabeConvite({ resposta: 'oi', escalar: true })); assert.ok(!cabeConvite({ resposta: 'oi', oferta: 'assessoria' }));
+  console.log('✓ anúncio do workshop: convite na primeira resposta; recusou, avalia o potencial');
+}

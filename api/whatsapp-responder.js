@@ -290,8 +290,12 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
     : estagioConversa({ perfil: baseDossie, falasPessoa, pediu });
   const grupo = await grupoVigente(sb);
   const semEmail = emailTravado(hist);
-  const querVaga = pediuVaga(hist);
-  const textoGrupo = grupo ? `\n\n## GRUPO DO LANÇAMENTO "${grupo.titulo}": ${momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo, semEmail, querVaga }).texto}` : '';
+  const recusou = recusouEvento(hist);
+  const querVaga = !recusou && pediuVaga(hist);
+  const workshop = chegouPeloWorkshop({ conv, assessoria: campanhaAssessoria, falas: hist.filter((m) => m.autor === 'pessoa').map((m) => m.texto) });
+  const momento = grupo ? momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo, semEmail, querVaga, workshop, recusou }) : null;
+  const convitePeloAnuncio = !!momento?.convite;
+  const textoGrupo = grupo ? `\n\n## GRUPO DO LANÇAMENTO "${grupo.titulo}": ${momento.texto}` : '';
   const textoBairro = textoBairros(baseDossie, mensagens);
   const textoEncerrar = !textoBairro && conversaCompleta({ conv, perfil: baseDossie, grupo: campanhaAssessoria ? null : grupo, hist }) ? `\n\n## ENCERRAMENTO: ${TEXTO_ENCERRAR}` : '';
   const textoRitmo = '\n\n## OBJETIVO DESTA CONVERSA: (dono, 15/12) três focos, nesta ordem, sempre como conversa: (1) PREENCHER O DOSSIÊ, uma pergunta por mensagem; '
@@ -307,8 +311,9 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
   }
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
-  const textoInscricao = textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}${textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie };
+  // No convite do anúncio (e depois de uma recusa) não se pede e-mail; se ela já mandou um, a inscrição segue.
+  const textoInscricao = (convitePeloAnuncio && !inscricao.email) || recusou ? '' : textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}${textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${convitePeloAnuncio ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie, garantirConvite: convitePeloAnuncio && falasPessoa <= 2 };
 }
 
 // INSCREVER PELO WHATSAPP (14/12, dono: "só em ter o nome, e-mail e telefone já pode perguntar se tem interesse na
@@ -563,7 +568,36 @@ const TEXTO_ENCERRAR = 'a conversa já cumpriu tudo (perfil levantado, link envi
 export function pediuVaga(hist = []) {
   return hist.some((m) => m && m.autor === 'pessoa' && /\bvaga\b|me inscrev|quero (participar|me inscrever|assistir)|inscri[cç][aã]o/i.test(String(m.texto || '')));
 }
-export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semEmail = false, querVaga = false }, agora = Date.now()) {
+// ANÚNCIO DO WORKSHOP (22/12, dono): "deve direcionar ao convite para participar do evento. Caso ela diga que não tem interesse,
+// verificar se tem potencial para comprar algum dos produtos e assim se tornar um assessorado". Na madrugada de 22/12 duas pessoas
+// pediram "mais informações" e só receberam perguntas: o momento do grupo e o estágio CONHECER seguravam o convite.
+/** A resposta comporta o link do grupo? Não quando foi para a equipe, encerrou, falou de Assessoria ou mostrou imóveis. Puro. */
+export const cabeConvite = (out) => !!(out?.resposta && !out.escalar && !out.encerrar && !out.acervo && !out.bug && out.oferta !== 'assessoria');
+/** Última posição dela sobre o evento é um "não"? `hist` cronológico ({ autor, texto }). "Não posso hoje" não é recusa (há outra noite). Puro. */
+export function recusouEvento(hist = []) {
+  for (let i = hist.length - 1; i >= 0; i--) {
+    if (hist[i]?.autor !== 'pessoa') continue;
+    const t = String(hist[i].texto || '');
+    if (/\bn[ãa]o\s+(tenho|tem|tenho mais|estou com|tive)\s+(nenhum\s+)?interesse|\bsem interesse\b|\bn[ãa]o (me interess\w+|estou interessad\w+)|\bn[ãa]o quero\s+(mais\s+)?(participar|assistir|entrar|(a |o |essa |esse |nenhum\w* )?(aula|palestra|evento|grupo|workshop))/i.test(t)
+      && !/\b(carros?|ve[ií]culos?|motos?|terrenos?|casas?|apartamentos?)\b/i.test(t)) return true;
+    if (/^\W*n[ãa]o(\W+(obrigad[oa]|quero|valeu))?\W*$/i.test(t)) {
+      const nossa = hist.slice(0, i).reverse().find((m) => m && m.autor !== 'pessoa');
+      if (/(participar|aula|palestra|grupo|vaga)[^?\n]{0,80}\?\s*$/i.test(String(nossa?.texto || '').trim())) return true;
+    }
+    if (pediuVaga([hist[i]])) return false;
+  }
+  return false;
+}
+/** Chegou por anúncio, não é da campanha da Assessoria, não pediu a equipe e ainda não viu a palestra: o convite vem primeiro. Puro. */
+export function chegouPeloWorkshop({ conv = {}, falas = [], assessoria = false } = {}) {
+  if (assessoria || conv?.palestra_assistiu_em) return false;
+  if (!(conv?.origem?.source_type === 'ad' || conv?.origem?.headline)) return false;
+  return !falas.some((t) => /\bassessoria\b|arremat\w+\s+(por|para|pra)\s+mim/i.test(String(t || '')));
+}
+const TEXTO_RECUSOU = 'ela disse que NÃO tem interesse no evento: não convide de novo, não mande o grupo e não se despeça. Descubra se há potencial para outro caminho, UMA pergunta por mensagem: já tentou arrematar? quanto tem para investir? quer fazer sozinha ou com a equipe do lado? '
+  + 'Com as respostas, indique UM caminho só: quer a equipe e tem a partir de R$ 100 mil = Assessoria; quer aprender no próprio ritmo = curso; quer analisar sozinha = Investidor Pro; ainda sem capital = conta grátis.';
+export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semEmail = false, querVaga = false, workshop = false, recusou = false }, agora = Date.now()) {
+  if (recusou) return { pronto: false, texto: TEXTO_RECUSOU };
   if (jaConvidadoPara(conv, grupo)) return { pronto: false, texto: 'esta pessoa JÁ foi convidada para este grupo. Não convide de novo; só se ela pedir o link outra vez, use [[GRUPO]].' };
   const passou = grupo?.data && Date.parse(grupo.data) <= agora;
   const depois = passou ? ' O evento JÁ ACONTECEU: o grupo é para acompanhar a campanha (avisos, condição), não diga que o evento ainda vai acontecer.' : '';
@@ -578,6 +612,7 @@ export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semE
   if (querVaga && !passou) return { pronto: true, texto: `ela PEDIU A VAGA: CONVIDE AGORA, nesta resposta (marque [[GRUPO]]). Diga que a vaga dela está guardada por este WhatsApp e que o link da sala chega pelo grupo. ${convite} Uma mensagem curta, com UMA pergunta só.` };
   if (querVaga && passou) return { pronto: true, texto: `ela pediu a vaga numa palestra que JÁ ACONTECEU. Diga isso com clareza em meia frase; NÃO diga que a vaga está guardada nem fale em link da sala. Convide para o grupo (marque [[GRUPO]]): é por lá que saem a condição especial e os próximos avisos. Depois faça UMA pergunta só.` };
   const seguir = falta.length ? ` Depois do convite, siga montando o dossiê, uma pergunta por mensagem: ${falta.join('; ')}.` : '';
+  if (workshop && !passou) return { pronto: true, convite: true, texto: `ela chegou pelo anúncio do evento: CONVIDE AGORA, já nesta resposta (marque [[GRUPO]]), mesmo sem conhecer a pessoa e mesmo no estágio CONHECER (a aula é gratuita: não é produto). Responda em meia frase ao que ela disse, conte numa frase o que é a aula com o Tarcísio, com o DIA e a HORA do bloco EVENTOS, e diga que o link da sala e os avisos saem pelo grupo. Não escreva o link: o sistema cola. Termine com UMA pergunta só: ${falta[0] || 'o que ela mais quer resolver num leilão'}. NÃO peça nome nem e-mail nesta mensagem e não pergunte se ela quer participar.` };
   if (!falta.length || falasPessoa >= 3 || (vespera && falasPessoa >= 2)) return { pronto: true, texto: `CONVIDE AGORA para o grupo, nesta resposta (marque [[GRUPO]]). ${convite}${seguir}${depois}` };
   return { pronto: false, texto: `Ainda não convide: faça antes mais uma pergunta, como conversa, para conhecer a pessoa: ${falta.join('; ')}. Na próxima resposta você convida. Exceção: se ela pedir o grupo ou a vaga, convide na hora (marque [[GRUPO]]). ${convite}${depois}` };
 }
@@ -884,7 +919,7 @@ async function atender(tel, pendentes) {
   if (pronta?.incerto) { await marcar(meus, { resposta_status: 'erro', resposta_erro: `envio incerto: ${pronta.incerto}`.slice(0, 200) }); return 'erro_envio'; }
   if (pronta) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: pronta }); return pronta; }
 
-  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria } = await montarContexto(tel, conv, pendentes);
+  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria, garantirConvite } = await montarContexto(tel, conv, pendentes);
   // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
   // próxima parcela, da guia e dos documentos, cobra o comprovante e não vende.
   const temLinkSala = !!sala && conv?.palestra_lembrete_wa === sala.marca;
@@ -1058,6 +1093,8 @@ async function atender(tel, pendentes) {
     return 'erro_ia';
   }
   if (campanhaAssessoria && out?.resposta) out.resposta = segurarAgenda(out.resposta, mensagens);
+  // Anúncio do workshop: o convite não depende de a IA lembrar do marcador.
+  if (garantirConvite && cabeConvite(out)) out.grupo = true;
   // SÓ MARCADOR, SEM TEXTO (12/12, Roneì e Silvia): a pessoa mandou o e-mail e a IA respondeu apenas
   // "[[PALESTRA: …]]". Limpo o marcador, o texto ficava vazio e o código saía aqui ANTES de inscrever: nem
   // resposta, nem inscrição, e o Romualdo teve de assumir. Com ação pendente, uma frase curta segura a conversa
@@ -1488,7 +1525,7 @@ async function despedirInativos(soTeste, t0) {
     if (!meu?.length) continue;
     try {
       // Pediu a vaga e não mandou e-mail: em vez de se despedir, guarda a vaga pelo telefone e convida ao grupo.
-      if (grupo?.link && !jaConvidadoPara(conv, grupo)) {
+      if (grupo?.link && !jaConvidadoPara(conv, grupo) && !recusouEvento(delas.map((m) => ({ autor: 'pessoa', texto: m.texto })).reverse())) {
         const hist = ((await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,texto&order=criado_em.desc&limit=20`)) || []).reverse();
         // 13/12 (dono): ninguém sai da conversa sem o grupo do lançamento. Quem pediu a vaga sem e-mail recebe o texto da
         // vaga; os demais, o convite com a condição especial — no lugar da despedida.
@@ -1611,18 +1648,22 @@ async function ensaiar() {
     assessoria_preparada: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Me conta a cidade, o tipo de imóvel e o objetivo?'), P('Campinas, apartamento, para morar'), I('Quanto tem disponível e como pretende pagar?'), P('200 mil de entrada e o resto financiado'), I('Quando quer dar o primeiro lance e o que mais te preocupa?'), P('Em janeiro. Tenho medo de imóvel ocupado'), I('Qual é o seu nome completo e e-mail?'), P('Paulo Teste da Silva, ensaio@exemplo.com.br')] },
     assessoria_aceitou: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Me conta o seu caso?'), P('Campinas, apartamento para morar, 200 mil de entrada e o resto financiado, quero dar lance em janeiro, medo de imóvel ocupado. Paulo Teste da Silva, ensaio@exemplo.com.br'), I('Você busca um apartamento em Campinas para morar, com R$ 200 mil de entrada e lance em janeiro. Quer marcar uma conversa com um dos nossos especialistas?'), P('Quero sim')] },
     assessoria_sem_capital: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Quanto você tem disponível hoje para a operação?'), P('Uns 15 mil, estou só pesquisando')] },
-    workshop_sem_interesse: { nome: 'Lia Teste', hist: [P('Quero mais informações'), I('A aula gratuita com o Tarcísio é hoje às 20h. Quer participar?'), P('Não tenho interesse na aula')] },
+    workshop_mais_info: { nome: 'Lia Teste', ad: true, hist: [P('Olá! Posso ter mais informações sobre isso?')] },
+    workshop_audio: { nome: '.', ad: true, hist: [P('[áudio] Oi, boa noite, eu vi o anúncio, tenho muita vontade de comprar uma casa no leilão mas nunca fiz isso')] },
+    workshop_quer_equipe: { nome: 'Lia Teste', ad: true, hist: [P('Vi o anúncio. Vocês têm assessoria? Queria que alguém arrematasse para mim, tenho 200 mil')] },
+    workshop_sem_interesse: { nome: 'Lia Teste', ad: true, hist: [P('Quero mais informações'), I('A aula gratuita com o Tarcísio é hoje às 20h. Quer participar?'), P('Não tenho interesse na aula')] },
     duvida_da_grade: { nome: 'Marcio Teste', hist: [P('O que eu vou aprender no curso e o que vem junto? Tem garantia?')] },
   };
   const catalogo = await catalogoWa();
   const grupo = await grupoVigente(sb);
   const pares = await Promise.all(Object.entries(casos).map(async ([k, c]) => {
     try {
-      const conv = { nome: c.nome, canal: 'oficial', ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
+      const conv = { nome: c.nome, canal: 'oficial', ...(c.ad ? { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } } : {}), ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist);
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, catalogo };
       const primeira = await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       const out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
+      if (ctx.garantirConvite && cabeConvite(out)) out.grupo = true;
       if (ctx.campanhaAssessoria && out?.resposta) out.resposta = segurarAgenda(out.resposta, ctx.mensagens);
       return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, escala: !!out?.escalar, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
