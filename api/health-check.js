@@ -873,6 +873,20 @@ async function handler(req) {
     };
   }));
 
+  // ── EXTRATO DO INTER (22/12) ─────────────────────────────────────────────────────────────
+  // A baixa do honorário pago por Pix estático (honorario_pix_conciliar) só acha o crédito se o extrato do Inter entrou.
+  // O conciliacao-sync-cron (1x/dia) carimba `inter_extrato` só quando leu o Inter por inteiro. Parado = o cliente que
+  // pagou por Pix continua aparecendo como devedor, sem erro em lugar nenhum. > 36 h = erro.
+  itens.push(await check('Banco Inter — extrato para a baixa do Pix', async () => {
+    const r = await sb('sistema_heartbeat?chave=eq.inter_extrato&select=ultimo_em,detalhe');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const [hb] = await r.json();
+    if (!hb?.ultimo_em) return { status: 'aviso', detalhe: 'O extrato do Inter ainda não foi carimbado — confira a próxima rodada do conciliacao-sync-cron (08h25 UTC).' };
+    const horas = (Date.now() - Date.parse(hb.ultimo_em)) / 3600000;
+    if (horas <= 36) return { status: 'ok', detalhe: `Lido há ${Math.round(horas)} h · ${hb.detalhe || ''}` };
+    return { status: 'erro', detalhe: `O extrato do Inter não entra há ${Math.round(horas)} h: honorário pago por Pix estático não está tendo baixa. Ver logs do conciliacao-sync-cron e as credenciais INTER_*.` };
+  }));
+
   try {
     const agoraIso = new Date().toISOString();
     const rEx = await sb(`health_check_explicado?explicado_ate=gt.${encodeURIComponent(agoraIso)}&select=nome,explicacao,explicado_ate`);

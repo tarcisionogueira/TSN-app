@@ -513,7 +513,7 @@ Financeiro › Notas fiscais). Regra em `regra_negocio` (`financeiro.conciliacao
 consultam. **Não religue** a sub-aba de conciliação, o Monitor, o selo "a classificar" nem o envio ao contador, e não
 classifique lançamento em 9.9: isso é trabalho da holding. As tabelas `conciliacao_*` ficam congeladas como histórico
 (apagá-las é decisão do dono). O `conciliacao-sync-cron` continua vivo **só** porque dá a baixa do honorário pago por Pix
-(`honorario_pix_conciliar`) — reduzi-lo é a pendência #753, não desligá-lo.
+(`honorario_pix_conciliar`): desde 22/12 ele importa SÓ o extrato do Inter e faz essa baixa (carimbo `inter_extrato`, cobrado no health-check). Não o desligue.
 
 ## ✉️ E-mail enviado à mão pela sessão (Resend MCP) = formato de CARTA (dono, 26/10)
 
