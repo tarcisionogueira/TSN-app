@@ -47,7 +47,8 @@ end $$;
 revoke all on function public.nf_reprocessar(uuid) from public, anon;
 grant execute on function public.nf_reprocessar(uuid) to authenticated;
 
--- Composição já anunciada: curso R$ 997 = 498,50 em publicações + 498,50 em curso e serviços; mensalidade = 1/3 revista.
+-- Composição já anunciada: curso R$ 997 = 498,50 em publicações + 498,50 em curso e serviços; mensalidade = 1/3 revista;
+-- anual de R$ 899 = 12 revistas (R$ 358,80) + serviço, como está na pauta do contador.
 -- Os campos nulos são os códigos que o contador informa. `inicio`: só vendas pagas a partir dessa data.
 insert into public.app_config (key, value) values ('nf_emissao', $j${
   "ativo": false, "ambiente": "producao", "inicio": null,
@@ -59,7 +60,7 @@ insert into public.app_config (key, value) values ('nf_emissao', $j${
   "composicoes": {
     "curso:76a935f1-6a1c-4d87-bc20-33b1699db330": {"servico": 498.50, "livro": 139.70, "revista": 358.80, "descricao": "Curso Pronto para Arrematar em 7 Dias, com acompanhamento e acesso ao sistema BidPro"},
     "plano:top2": {"servico": 60.00, "revista": 29.90, "descricao": "Assinatura Investidor Pro, acesso ao sistema BidPro"},
-    "plano:top2_anual": {"servico": 60.00, "revista": 29.90, "descricao": "Assinatura anual Investidor Pro, acesso ao sistema BidPro"},
+    "plano:top2_anual": {"servico": 540.20, "revista": 358.80, "descricao": "Assinatura anual Investidor Pro, acesso ao sistema BidPro"},
     "ebook:*": {"livro": 1}
   }
 }$j$) on conflict (key) do nothing;

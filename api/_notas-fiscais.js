@@ -85,7 +85,9 @@ export async function registrarVendaAsaas({ id, user_id, plano, valor }) {
   try {
     const cfg = await lerConfigNF();
     if (!cfg?.ativo || !user_id || hojeBR() < String(cfg.inicio)) return;
-    await gravarVendas(cfg, [{ origem: 'asaas', origem_id: id, user_id, chave: `plano:${plano}`, valor }]);
+    // O webhook devolve `top2` para os dois ciclos; o Pro mensal nunca passou de R$ 99,90 e o anual começa em R$ 449,90.
+    const chave = plano === 'top2' && Number(valor) > 200 ? 'plano:top2_anual' : `plano:${plano}`;
+    await gravarVendas(cfg, [{ origem: 'asaas', origem_id: id, user_id, chave, valor }]);
   } catch (e) { alertarErro({ rota: 'notas-fiscais', erro: `assinatura Asaas fora da fila: ${e.message}`, extra: { pagamento: id } }); }
 }
 

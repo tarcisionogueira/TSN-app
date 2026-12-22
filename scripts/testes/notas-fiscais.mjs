@@ -6,7 +6,7 @@ const CURSO = '76a935f1-6a1c-4d87-bc20-33b1699db330', U = '11111111-1111-4111-81
 const cfg = { ativo: true, ambiente: 'sandbox', inicio: '2020-01-01',
   servico: { municipalServiceCode: '1.01', municipalServiceName: 'Treinamento', taxes: { iss: 2, retainIss: false } },
   publicacoes: { livro: { nome: 'Livro', base_produto_id: 1 }, revista: { nome: 'Revista', base_produto_id: 2 } },
-  composicoes: { [`curso:${CURSO}`]: { servico: 498.5, livro: 139.7, revista: 358.8, descricao: 'Curso' }, 'plano:top2': { servico: 60, revista: 29.9 }, 'ebook:*': { livro: 1 } } };
+  composicoes: { [`curso:${CURSO}`]: { servico: 498.5, livro: 139.7, revista: 358.8, descricao: 'Curso' }, 'plano:top2': { servico: 60, revista: 29.9 }, 'plano:top2_anual': { servico: 540.2, revista: 358.8 }, 'ebook:*': { livro: 1 } } };
 const hoje = new Date().toISOString();
 const perfil = (id, extra) => ({ id, nome: 'Cliente Teste', cpf: '52998224725', cpf_enc: null, endereco_cep: '01310000', endereco_logradouro: 'Rua A', endereco_numero: '1', endereco_complemento: null, endereco_bairro: 'Centro', endereco_cidade: 'São Paulo', endereco_uf: 'SP', ...extra });
 const db = {
@@ -76,7 +76,7 @@ globalThis.fetch = async (url, o = {}) => {
 };
 
 const { compor, faltaParaLigar } = await import('../../api/_nf-regras.js');
-const { processarNotas } = await import('../../api/_notas-fiscais.js');
+const { processarNotas, registrarVendaAsaas } = await import('../../api/_notas-fiscais.js');
 const { camposDoEvento, linkDoBase } = await import('../../api/base-webhook.js');
 const comp = cfg.composicoes[`curso:${CURSO}`];
 
@@ -122,6 +122,10 @@ assert.equal(nota('c1', 'servico').status, 'emitida'); assert.equal(nota('c1', '
 // 5. devolução: nota emitida pede decisão, não some
 db.compras_produtos[0].status = 'estornado'; await processarNotas();
 assert.equal(nota('c1', 'servico').status, 'cancelar'); assert.equal(nota('m1', 'servico').status, 'emitida');
+
+// 5b. anual pago pelo Asaas usa a divisão anual
+await registrarVendaAsaas({ id: 'inst:9', user_id: U, plano: 'top2', valor: 899 });
+assert.equal(nota('inst:9', 'produto').valor, 358.8); assert.equal(nota('inst:9', 'servico').valor, 540.2);
 
 // 6. aviso do Base
 assert.equal(linkDoBase('https://api.baseerp.com.br/link/1'), 'https://api.baseerp.com.br/link/1');
