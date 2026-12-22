@@ -167,7 +167,7 @@ export default async function handler(req, res) {
         : null;
       const p = rows?.[0] || (tipo === 'curso' ? CURSOS : EBOOKS || []).find((x) => String(x.id) === id);
       if (/^https?:\/\//.test(p?.capa_url || '')) img = p.capa_url;
-      titulo = p ? `${rot}: ${p.titulo} — BidPro Brasil` : `${rot} — BidPro Brasil`;
+      titulo = p ? `${/^Revista /.test(p.titulo) ? '' : `${rot}: `}${p.titulo} — BidPro Brasil` : `${rot} — BidPro Brasil`;
       desc = String(p?.descricao || p?.subtitulo || 'Conteúdo educacional sobre leilões de imóveis, do BidPro Brasil.').slice(0, 200);
     } else if (tipo === 'convite' && idOk) {
       // LINK CURTO DE INDICAÇÃO. `/r/<codigo>` existia no `vercel.json` apontando para o
