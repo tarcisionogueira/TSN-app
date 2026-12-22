@@ -1,4 +1,4 @@
-import { textoFaixas, resumoFaixas } from './honorarioFaixas';
+import { textoFaixas, resumoFaixas } from './honorarioFaixas.js';
 // Termo de ciência de compra — versionado para rastreabilidade (chargeback).
 // Ao mudar o texto, incremente a versão: o aceite grava a versão vigente.
 // v3.0 (30/07/2026): termo AMPLO por produto — natureza informativa, IA, ausência de
