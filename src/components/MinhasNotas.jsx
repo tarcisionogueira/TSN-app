@@ -40,7 +40,7 @@ export default function MinhasNotas({ userId }) {
       {falta && !salvo && (
         <>
           <p style={{ margin: '0 0 12px', fontSize: 14, color: '#475569' }}>Complete seu endereço para emitirmos a nota da sua compra.</p>
-          <DadosNotaFiscal alvo={{ perfil: true }} nf={nf} soCpf onSalvo={() => setSalvo(true)} />
+          <DadosNotaFiscal alvo={{ perfil: true }} nf={nf} soCpf textoBotao="Salvar endereço" onSalvo={() => setSalvo(true)} />
         </>)}
       {prontas.length > 0 && (
         <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>

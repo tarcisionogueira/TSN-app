@@ -18,7 +18,7 @@ const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', '
  * Quem grava é o servidor (api/dados-nota-fiscal.js), que valida tudo de novo.
  */
 // alvo: { cobranca_id } (link de cobrança) · { arrematacao_id } (honorário) · { perfil: true } (compras com login).
-export default function DadosNotaFiscal({ cobrancaId, alvo: alvoProp, nf, emailSugerido = '', nomeSugerido = '', onSalvo, soCpf = false }) {
+export default function DadosNotaFiscal({ cobrancaId, alvo: alvoProp, nf, emailSugerido = '', nomeSugerido = '', onSalvo, soCpf = false, textoBotao = 'Salvar e continuar para o pagamento' }) {
   const alvo = alvoProp || { cobranca_id: cobrancaId };
   const [editando, setEditando] = useState(!nf?.completo);
   const [trocarDoc, setTrocarDoc] = useState(!nf?.tem_doc);
@@ -122,7 +122,7 @@ export default function DadosNotaFiscal({ cobrancaId, alvo: alvoProp, nf, emailS
       {erro && <div role="alert" style={{ fontSize: 12.5, color: '#b91c1c', fontWeight: 600 }}>{erro}</div>}
       <button onClick={salvar} disabled={salvando}
         style={{ padding: 12, background: AZUL, color: 'white', border: 'none', borderRadius: 10, fontWeight: 800, fontSize: 14, cursor: salvando ? 'default' : 'pointer', opacity: salvando ? 0.7 : 1 }}>
-        {salvando ? 'Salvando…' : 'Salvar e continuar para o pagamento'}
+        {salvando ? 'Salvando…' : textoBotao}
       </button>
       <style>{'@keyframes spin{to{transform:rotate(360deg);}}'}</style>
     </div>
