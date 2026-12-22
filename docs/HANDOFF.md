@@ -17,6 +17,11 @@
 - **Impostos:** o serviço só devolve notas prestadas e tomadas. Guia, débitos e situação da empresa ficam no portal.
 - **Falta (743):** série e próximo número do RPS, `item_lista`, `cnae`, `codigo_tributacao` e `aliquota_iss` por produto (`composicoes[chave].fiscal`), certificado, autorização de webservice, `inicio`. Teste em `webiss.ambiente = 'homologacao'` antes de `producao`.
 - Teste: `npm run testar:notas-fiscais`.
+- **22/12, 16h40 (portais lidos no Chrome do dono):**
+  - **WebISS:** última NFS-e em 27/06/2024, RPS série 1 nº 25950 (17.06, cód. 1706). Gravado `webiss.serie = 1`, `proximo_rps = 25951` (migração `20261222d`). A prefeitura só autoriza 03.02, 17.02, 17.06 e 17.07: **8.02, 1.05 e 17.01 não estão autorizadas** e os CNAEs não cobrem ensino nem software. Por isso os códigos por produto não foram gravados. A empresa não está no Simples, então IBS/CBS já é exigido. A razão social na prefeitura continua Clube Conselheiro; a Atualização Cadastral só muda fantasia e logo.
+  - **Certificado:** A1 enviado no Admin, o CNPJ confere. Conferência das 16h30: certificado OK, aviso do Base cadastrado, homologação com **E179**. A homologação é outro site, com usuário (CPF e e-mail, cadastro do dono) e CeC próprios. Pedido de aprovação mandado a callcenter2@webiss.com.br às 16h40.
+  - **Asaas:** a configuração de notas nunca foi concluída, então não emite nada.
+  - **Base:** regime trocado para 3-Regime Normal (pedido do dono). IE e IM vazios na unidade de negócio. Certificado **não** está salvo como A1: o que aparece é o A3 do Windows. Só existe o produto de demonstração.
 
 ## 22/12 (noite, 2) — Emissão das duas notas: pronta e DESLIGADA
 
