@@ -34,7 +34,11 @@ export function assinar(tag, id, miolo, cert) {
   return `<${tag} Id="${id}">${miolo}</${tag}><Signature xmlns="${DS}"><SignedInfo>${info}</SignedInfo><SignatureValue>${valor}</SignatureValue><KeyInfo><X509Data><X509Certificate>${x509}</X509Certificate></X509Data></KeyInfo></Signature>`;
 }
 
-const prestador = (w) => `${doc(w.cnpj)}${t('InscricaoMunicipal', w.inscricao_municipal)}`;
+// A homologação tem uma cidade fictícia: o próprio portal manda usar o código 9999999 em todo campo de município
+// (aviso da tela de pedido do CeC, 22/12). Com o código de Feira de Santana a nota de teste seria recusada.
+const HML = '9999999';
+const mun = (w) => (w.ambiente === 'homologacao' ? HML : w.codigo_municipio);
+const prestador = (w) =>`${doc(w.cnpj)}${t('InscricaoMunicipal', w.inscricao_municipal)}`;
 const rps = (n) => `<IdentificacaoRps>${t('Numero', n.numero)}${t('Serie', n.serie)}<Tipo>1</Tipo></IdentificacaoRps>`;
 
 /** Miolo da declaração. `s` = item_lista, cnae, codigo_tributacao, aliquota_iss (%), nbs?, ibscbs? { cst, cClassTrib, cIndOp }. */
@@ -44,10 +48,10 @@ export function declaracao(w, { numero, serie, data, valor, descricao, s, tomado
   return `<Rps Id="rps${numero}">${rps({ numero, serie })}${t('DataEmissao', data)}<Status>1</Status></Rps>${t('Competencia', data)}`
     + `<Servico><Valores>${t('ValorServicos', din(valor))}${t('ValorIss', din(iss))}${t('Aliquota', din(s.aliquota_iss))}</Valores><IssRetido>2</IssRetido>`
     + `${t('ItemListaServico', s.item_lista)}${t('CodigoCnae', s.cnae)}${t('CodigoTributacaoMunicipio', String(s.codigo_tributacao).replace(/\D/g, ''))}${t('CodigoNbs', s.nbs)}`
-    + `${t('Discriminacao', limpo(descricao).slice(0, 2000))}${t('CodigoMunicipio', w.codigo_municipio)}<ExigibilidadeISS>1</ExigibilidadeISS>${t('MunicipioIncidencia', w.codigo_municipio)}</Servico>`
+    + `${t('Discriminacao', limpo(descricao).slice(0, 2000))}${t('CodigoMunicipio', mun(w))}<ExigibilidadeISS>1</ExigibilidadeISS>${t('MunicipioIncidencia', mun(w))}</Servico>`
     + `<Prestador>${prestador(w)}</Prestador>`
     + `<Tomador><IdentificacaoTomador>${doc(tomador.doc)}</IdentificacaoTomador>${t('RazaoSocial', tomador.nome.slice(0, 150))}`
-    + `<Endereco>${t('Endereco', tomador.logradouro)}${t('Numero', tomador.numero.slice(0, 10))}${t('Complemento', tomador.complemento)}${t('Bairro', tomador.bairro.slice(0, 60))}${t('CodigoMunicipio', codigoMunicipioTomador)}${t('Uf', tomador.uf)}${t('Cep', tomador.cep)}</Endereco>`
+    + `<Endereco>${t('Endereco', tomador.logradouro)}${t('Numero', tomador.numero.slice(0, 10))}${t('Complemento', tomador.complemento)}${t('Bairro', tomador.bairro.slice(0, 60))}${t('CodigoMunicipio', w.ambiente === 'homologacao' ? HML : codigoMunicipioTomador)}${t('Uf', tomador.uf)}${t('Cep', tomador.cep)}</Endereco>`
     // Sem o e-mail do cliente a prefeitura não aceita o cancelamento pelo sistema.
     + `${tomador.email ? `<Contato>${t('Email', tomador.email.slice(0, 80))}</Contato>` : ''}</Tomador><OptanteSimplesNacional>2</OptanteSimplesNacional><IncentivoFiscal>2</IncentivoFiscal>`
     + (k ? `<IBSCBS><finNFSe>0</finNFSe><indFinal>1</indFinal>${t('cIndOp', k.cIndOp)}<indDest>0</indDest><valores><trib><gIBSCBS>${t('CST', k.cst)}${t('cClassTrib', k.cClassTrib)}</gIBSCBS></trib></valores></IBSCBS>` : '');
@@ -95,7 +99,7 @@ export async function consultarPorRps(w, { numero, serie }) {
 }
 /** `motivo` 2 = serviço não prestado (devolução). Só volta sem lançar quando a prefeitura confirmou. */
 export async function cancelar(w, cert, numero, motivo = 2) {
-  const miolo = `<IdentificacaoNfse>${t('Numero', numero)}${prestador(w)}${t('CodigoMunicipio', w.codigo_municipio)}</IdentificacaoNfse>${t('CodigoCancelamento', motivo)}`;
+  const miolo = `<IdentificacaoNfse>${t('Numero', numero)}${prestador(w)}${t('CodigoMunicipio', mun(w))}</IdentificacaoNfse>${t('CodigoCancelamento', motivo)}`;
   const xml = await operar(w, 'CancelarNfse', `<CancelarNfseEnvio xmlns="${NS}"><Pedido>${assinar('InfPedidoCancelamento', `canc${numero}`, miolo, cert)}</Pedido></CancelarNfseEnvio>`);
   if (!/<(?:\w+:)?(Confirmacao|DataHora)/.test(xml)) throw new ErroWebiss('WebISS não confirmou o cancelamento', { transitorio: true });
 }

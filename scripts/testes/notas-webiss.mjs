@@ -54,7 +54,7 @@ function prefeitura(o) {
   const nota = (n) => `<CompNfse><Nfse><InfNfse><Numero>${n.numero}</Numero><CodigoVerificacao>ABC</CodigoVerificacao><DeclaracaoPrestacaoServico><InfDeclaracaoPrestacaoServico><ValorServicos>498.50</ValorServicos><Tomador><Cpf>52998224725</Cpf></Tomador></InfDeclaracaoPrestacaoServico></DeclaracaoPrestacaoServico></InfNfse></Nfse></CompNfse>`;
   if (op === 'GerarNfse') {
     pref.envios++; conferirAssinatura(xml, 'InfDeclaracaoPrestacaoServico');
-    assert.ok(xml.includes('<ItemListaServico>8.02</ItemListaServico><CodigoCnae>8599699</CodigoCnae><CodigoTributacaoMunicipio>802</') && xml.includes(xml.includes('<ValorServicos>498.50') ? '<ValorIss>24.93</ValorIss>' : '<ValorIss>15.00</ValorIss>') && xml.includes('<CodigoMunicipio>2929008</CodigoMunicipio><Uf>BA'));
+    assert.ok(xml.includes('<ItemListaServico>8.02</ItemListaServico><CodigoCnae>8599699</CodigoCnae><CodigoTributacaoMunicipio>802</') && xml.includes(xml.includes('<ValorServicos>498.50') ? '<ValorIss>24.93</ValorIss>' : '<ValorIss>15.00</ValorIss>') && xml.includes('<CodigoMunicipio>9999999</CodigoMunicipio><Uf>BA') && xml.includes('<MunicipioIncidencia>9999999</'));  // homologação: cidade fictícia 9999999 em todo campo
     assert.ok(xml.includes('Curso &lt;7 dias&gt; &amp; apoio') && xml.includes('<Email>'));
     const n = pega(xml, 'IdentificacaoRps').match(/<Numero>(\d+)/)[1];
     if (pref.notas.has(n)) return erro('E10', 'RPS já informado.');
