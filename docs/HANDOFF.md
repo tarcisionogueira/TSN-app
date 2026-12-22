@@ -6,6 +6,16 @@
 
 
 
+## 22/12 (noite, 6) — Holding separada, livro de vendas com parcelas e pauta objetiva do contador
+
+**Decisão do dono:** conciliação, DRE e contato com a Maxximus são da holding (regra `financeiro.conciliacao_e_contabilidade_na_holding`, trava `contabilidade_envio_permitido`). O BidPro só vende, emite notas e entrega à holding o livro de vendas do mês.
+
+- `conciliacao-sync-cron` reduzido a importar o extrato do Inter + `honorario_pix_conciliar` (heartbeat `inter_extrato`, item no health-check). #753 fecha em 23/12 pela tarefa agendada `fechar-753-inter`, depois da rodada do Inter.
+- `/api/livro-vendas?competencia=AAAA-MM` (token `HOLDING_API_TOKEN`, cron ou admin): compras, mensalidades MP, avulsas e Asaas, com a divisão serviço × publicações e as notas. Desde a50ed5f8, cartão parcelado no Asaas traz `parcelamento`, `chaves_holding` (todas as parcelas), `total_pago` e `juros_cliente`, porque cada parcela cai no extrato com id próprio. A holding casa por qualquer chave (a1035bf no repo da holding) e lança os juros como receita financeira.
+- Caso real: compra fcc8d81f, curso R$ 397 em 12x de R$ 41,06 (total R$ 492,72) no Asaas, 1º crédito 18/01/2027. O `valor_liquido` 472,57 > 397 é o total com juros menos a tarifa padrão, não erro.
+- Pauta da reunião com o contador (23/12, 14h) gravada no Fred da holding (caso "Reunião com o contador 23/12…", migração 20261222460000): 3 objetivos (operação, comunicação com a contabilidade, crédito e patrimônio), 8 tópicos, 28 perguntas, essenciais 1, 2, 5, 6, 9, 10, 13, 20, 24. O dono pede "a pauta" ao Fred.
+- **Próximo passo:** pendência nova "Aplicar as respostas da reunião com o contador" (Claude, revisar 24/12): preencher `nf_emissao`, testar no WebISS de homologação e, se o contador aceitar NF-e pelo próprio sistema na Sefaz-BA (pergunta 13), avaliar emissor próprio no lugar do Base (sem custo por nota).
+
 ## 22/12 (noite, 5) — Notas fiscais: Base pronto, WebISS de teste pedido, pauta do contador consolidada
 
 Emissão continua **DESLIGADA** (`nf_emissao.ativo = false`). Pendência **743** reagendada para 23/12 com o andamento.
