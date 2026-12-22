@@ -6,6 +6,33 @@
 
 
 
+## 22/12 (noite, 3) — Matrícula de Feira de Santana, preço real da ONR, pasta do imóvel e comparativo de matrícula
+
+**Matrícula 47708 (2º RI Feira de Santana, lote `7a389e2c`)** — o serviço #1 nunca saiu: a estimativa fixa era R$ 35 e a
+visualização custa **R$ 39,58**; a ONR recusou com 2112 de hora em hora. O painel do ri digital também diz "não habilitado"
+para o usuário do convênio. Dois e-mails ao suporte no fio **CS1051502** (preço/departamento e habilitar TODOS os serviços
+no painel e no WS) → pendência **#758**. A matrícula saiu pela conta pessoal do dono (pedido 85308) e está na pasta do lote
+(`imovel_anexos` 253f588b). Serviço #1 cancelado com o motivo; o convênio ficou com R$ 35. Pendência #752 fechada.
+
+**Estimativa pelo preço real (`67b64578`)** — `cartorio_custo_onr(cartório, tipo)` = último preço pago, aprendido de
+`onr_matriculas_leitura.valor_total` (todo pedido do WS) e de `cartorio_preco_onr` (preço visto no painel, semeado com
+5335/visualização/39,58). `abrirServico` e o cron usam esse preço; sem histórico, a estimativa fixa da regra. Recusa por
+saldo com o saldo lido cobrindo a estimativa → push ao dono UMA vez ("Preço da ONR acima da estimativa").
+
+**Pasta do imóvel sempre atualizada (`af193c41`)** — upload de matrícula nova NÃO apaga mais a anterior (vira "Matrícula
+anterior (substituída em dd/mm)"); o cron do cartório (bloco E) busca e arquiva a certidão de inteiro teor pedida por
+serviço avulso; o acompanhamento do e-Protocolo arquiva os PDFs devolvidos (dedup em `onr_protocolos.docs_arquivados`).
+⚠️ O campo da matrícula registrada no GetPedidoAC_v4 não está na spec: a varredura é por FORMA (PDF) → pendência #759.
+
+**Comparativo com a matrícula atualizada no documental** — `api/_comparar-matricula.js` lê a matrícula que o relatório
+usou (anexo anterior à geração, ou o link lido) e a mais nova da pasta, e grava `result.comparativoMatricula` (atos novos,
+alterações, impacto no parecer, risco sugerido, recomendações). Botão no relatório (`/api/documental-comparar-matricula`),
+tópico na tela (`src/components/ComparativoMatricula.jsx`) e no PDF; o cron gera sozinho quando é ele que traz a matrícula
+(até 2 relatórios por imóvel). Não consome cota. Teste real em Feira de Santana: AV.3 → AV.4 (leilões negativos e quitação
+de 30/10/2025), "parecer melhora", risco sugerido verde; **o dono aprovou e o risco do relatório dele foi para verde**
+(`result.nivelRiscoAjuste` guarda quem, quando e por quê). Uso/custo a medir → #760. O tópico na TELA não foi visto
+renderizado (o link direto caiu na home); o dado está gravado.
+
 ## 22/12 (16h) — Nota de serviço direto na prefeitura (WebISS): programada e DESLIGADA
 
 - **Decisão do dono:** Asaas só cobra; NFS-e sai pelo WebISS (`nf_emissao.emissor_servico = 'webiss'`); livro e revista seguem no Base. O caminho pelo Asaas continua no código como reserva (`emissor_servico: 'asaas'`).
