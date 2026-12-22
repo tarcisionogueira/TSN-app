@@ -118,9 +118,12 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   const perg = 'Quer marcar a conversa com um dos nossos especialistas?';
   assert.equal(segurarAgenda(`Resumo do caso. ${perg}\n\n${L}`, [nossa('Qual é o seu e-mail?')]), `Resumo do caso. ${perg}`);
   const so = segurarAgenda(`Entendi o seu caso.\n\nEscolha o dia por este link:\n${L}`, []);
-  assert.doesNotMatch(so, /agendar|link/); assert.match(so, /Entendi o seu caso\.\n\nQuer marcar/);
+  assert.doesNotMatch(so, /agendar|link/); assert.match(so, /Entendi o seu caso\.\n\nQuer falar/);
   assert.doesNotMatch(segurarAgenda(`Marque por aqui: ${L} . Até lá!`, []), /https/);
-  assert.match(segurarAgenda(`Escolha aqui:\n${L}`, [nossa(perg)]), /agendar/, 'depois da pergunta o link sai');
+  const dela = (conteudo) => ({ autor_tipo: 'cliente', conteudo });
+  assert.equal(segurarAgenda(`Perfeito, Paulo!\n\nEscolha o dia por aqui:\n${L}`, [nossa(perg), dela('Quero')]), 'Perfeito, Paulo!\n\nMe passa o seu e-mail para eu liberar o link do agendamento?');
+  assert.match(segurarAgenda(`Escolha aqui:\n${L}`, [nossa(perg), dela('Quero'), nossa('Me passa o seu e-mail para eu liberar o link do agendamento?'), dela('a@b.com')]), /agendar/, 'com o e-mail o link sai');
+  assert.match(segurarAgenda(`Escolha aqui:\n${L}`, [nossa(perg), dela('Quero'), nossa('Me passa o seu e-mail para eu liberar o link?'), dela('não uso')]), /agendar/, 'não insiste no e-mail');
   assert.equal(segurarAgenda('Qual cidade?', []), 'Qual cidade?');
   console.log('✓ agenda da Assessoria: link só depois da pergunta');
 }

@@ -483,24 +483,32 @@ export function veioPelaAssessoria({ conv = {}, falas = [] } = {}) {
   return RE_CAMPANHA_ASSESSORIA.test(String(conv?.origem?.headline || ''));
 }
 export const AGENDA_ASSESSORIA = `${SITE}/#/agendar`;
-const RE_PERGUNTOU_REUNIAO = /(marcar|agendar|conversa|reuni[ãa]o)[^?]{0,160}\?/i;
-/** O link da agenda só sai depois de termos PERGUNTADO se ela quer marcar com o especialista (no ensaio de 22/12 a IA mandou os dois
- *  juntos). Antes disso o código tira a frase do link e garante a pergunta. `mensagens` em ordem cronológica. Puro. */
+const RE_PERGUNTOU_REUNIAO = /(marcar|agendar|conversa|falar|reuni[ãa]o)[^?]{0,160}\?/i;
+/** O link da agenda só sai depois de (a) termos PERGUNTADO se ela quer falar com o especialista e (b) termos o e-mail dela, ou ao
+ *  menos o pedido dele já feito (22/12, dono: "me passa seu e-mail para eu liberar o link do agendamento"). Antes disso o código tira a
+ *  frase do link e garante a pergunta da vez. `mensagens` em ordem cronológica. Puro. */
 export function segurarAgenda(resposta, mensagens = []) {
   const txt = String(resposta || '');
   if (!/#\/agendar/.test(txt)) return txt;
-  if (mensagens.some((m) => m.autor_tipo !== 'cliente' && /especialista/i.test(m.conteudo || '') && RE_PERGUNTOU_REUNIAO.test(m.conteudo || ''))) return txt;
+  const nossas = mensagens.filter((m) => m.autor_tipo !== 'cliente').map((m) => String(m.conteudo || ''));
+  const perguntou = nossas.some((t) => /especialista/i.test(t) && RE_PERGUNTOU_REUNIAO.test(t));
+  const temEmail = mensagens.some((m) => m.autor_tipo === 'cliente' && RE_EMAIL.test(String(m.conteudo || ''))) || nossas.some((t) => /e-?mail[^?]*\?|(passa|manda|envia|informa|diz)[^.?!]{0,30}e-?mail/i.test(t));
+  if (perguntou && temEmail) return txt;
   const limpo = txt.split('\n').map((l) => (/#\/agendar/.test(l) ? l.split(/(?<=[.!?:])\s+/).filter((f) => !/#\/agendar/.test(f) && !/:$/.test(f.trim()) && f.trim() !== '.').join(' ') : l))
     .filter((l, i, a) => !(/:\s*$/.test(l) && !(a[i + 1] || '').trim())).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  return limpo.includes('?') ? limpo : `${limpo}\n\nQuer marcar uma conversa com um dos nossos especialistas?`.trim();
+  if (!perguntou) return limpo.includes('?') ? limpo : `${limpo}\n\nQuer falar com um dos nossos especialistas?`.trim();
+  if (/e-?mail/i.test(limpo)) return limpo;
+  // Frase que só apresentava o link ("escolha o dia por aqui") perde o sentido sem ele: sai junto.
+  const base = limpo.split(/\n{2,}/).filter((x) => !/\blink\b|por aqui|abaixo|escolh|acess/i.test(x)).join('\n\n').trim();
+  return `${base || 'Perfeito!'}\n\nMe passa o seu e-mail para eu liberar o link do agendamento?`;
 }
 export function textoCampanhaAssessoria() {
   return '\n\n## CAMPANHA DA ASSESSORIA (siga; vale acima de qualquer outro bloco ou regra de escada, evento, curso, busca de imóveis e pedido de pessoa): ela chegou pela campanha da Assessoria. O objetivo é uma reunião com um dos nossos especialistas, e ela só marca depois de preparada. '
     + 'NÃO convide para palestra ou grupo, NÃO ofereça curso nem plano, NÃO busque imóveis ([[ACERVO]]) e NÃO peça autorização para ligar. '
-    + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: cidade ou região; tipo de imóvel; morar, revender ou alugar; quanto tem disponível para a operação; à vista, financiamento ou FGTS; quando pretende dar o primeiro lance; o que mais a preocupa num leilão; nome completo e e-mail. '
+    + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: cidade ou região; tipo de imóvel; morar, revender ou alugar; quanto tem de reserva para a operação; à vista, financiamento ou FGTS. Tipo de imóvel e valor são OBRIGATÓRIOS: se ela pular ou responder outra coisa, retome a pergunta com gentileza (ex.: "casa, apartamento ou terreno?", "de quanto a quanto você pensa em investir?"). Prazo do primeiro lance e o que a preocupa são complemento: no máximo UMA pergunta sobre isso, e nunca seguram a reunião. NÃO peça nome completo nem e-mail nesta fase. '
     + 'Antes disso NÃO mande o link da agenda. Se ela pedir logo a reunião ou uma pessoa, diga que o especialista precisa chegar com o caso dela estudado e faça a próxima pergunta; se insistir numa pessoa, use [[OFERTA: assessoria]] e [[ESCALAR]]. '
-    + '2) PREPARADA = objetivo e região definidos, a partir de R$ 100 mil para operar e intenção de arrematar em breve: resuma o caso em até 2 frases e pergunte se quer marcar a conversa com um dos nossos especialistas. Não diga a ela que está "preparada" nem prometa resultado ou ausência de problema. Marque [[OFERTA: assessoria]]. Ainda sem link. '
-    + `3) Com o SIM dela a essa pergunta, escreva 1 ou 2 frases e, na linha de baixo, o link (nunca o link sozinho): diga que por ele ela escolhe o dia e a hora da conversa com o especialista, que dura 1 hora pelo Google Meet, e que é só confirmar por lá: ${AGENDA_ASSESSORIA} . Sem [[ESCALAR]]. Não diga que já marcou. `
+    + '2) PREPARADA = região, tipo de imóvel, objetivo e a partir de R$ 100 mil para operar: na mesma mensagem, confirme o que ela contou num resumo de até 2 frases (região, tipo, objetivo, valor e forma de pagamento) e pergunte se quer falar com um dos nossos especialistas. Não diga a ela que está "preparada" nem prometa resultado ou ausência de problema. Marque [[OFERTA: assessoria]]. Ainda sem link. '
+    + `3) Com o SIM dela, ainda SEM link, peça o e-mail: "Me passa o seu e-mail para eu liberar o link do agendamento?". Se ela já mandou o e-mail na conversa, pule. Não use [[PALESTRA]] nem [[CONTA]] com esse e-mail. 4) Com o e-mail (ou se ela não quiser passar: não insista), escreva 1 ou 2 frases e, na linha de baixo, o link (nunca o link sozinho): diga que por ele ela escolhe o dia e a hora da conversa com o especialista, que dura 1 hora pelo Google Meet, e que é só confirmar por lá: ${AGENDA_ASSESSORIA} . Sem [[ESCALAR]]. Não diga que já marcou. `
     + 'NÃO PREPARADA (menos de R$ 100 mil, só curiosidade ou sem previsão): acolha, diga com franqueza que a Assessoria é para quem já vai operar e, só neste caso, convide para a palestra gratuita dos EVENTOS, se houver uma futura; com o sim dela, use [[GRUPO]]. '
     + 'Dúvida geral de leilão: responda em poucas frases e volte ao dossiê. Preço, contrato e prazo: o especialista apresenta na reunião. "90 dias" é plano de trabalho: nunca prometa arremate nem prazo.';
 }
@@ -1662,8 +1670,10 @@ async function ensaiar() {
     assessoria_chegada: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.')] },
     assessoria_pede_reuniao: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Em qual cidade ou região você quer arrematar?'), P('Campinas. Me manda o link para marcar a reunião')] },
     assessoria_disse_o_valor: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Em qual cidade ou região você quer arrematar?'), P('Campinas, apartamento para morar'), I('Quanto você tem disponível hoje para a operação?'), P('120 mil')] },
-    assessoria_preparada: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Me conta a cidade, o tipo de imóvel e o objetivo?'), P('Campinas, apartamento, para morar'), I('Quanto tem disponível e como pretende pagar?'), P('200 mil de entrada e o resto financiado'), I('Quando quer dar o primeiro lance e o que mais te preocupa?'), P('Em janeiro. Tenho medo de imóvel ocupado'), I('Qual é o seu nome completo e e-mail?'), P('Paulo Teste da Silva, ensaio@exemplo.com.br')] },
-    assessoria_aceitou: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Me conta o seu caso?'), P('Campinas, apartamento para morar, 200 mil de entrada e o resto financiado, quero dar lance em janeiro, medo de imóvel ocupado. Paulo Teste da Silva, ensaio@exemplo.com.br'), I('Você busca um apartamento em Campinas para morar, com R$ 200 mil de entrada e lance em janeiro. Quer marcar uma conversa com um dos nossos especialistas?'), P('Quero sim')] },
+    assessoria_preparada: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Me conta a cidade, o tipo de imóvel e o objetivo?'), P('Campinas, apartamento, para morar'), I('Quanto tem disponível e como pretende pagar?'), P('200 mil de entrada e o resto financiado'), I('Quando quer dar o primeiro lance?'), P('Em janeiro')] },
+    assessoria_vaga: { nome: 'Ademar Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Qual cidade ou região você tem em mente?'), P('Fortaleza, Aldeota, Cambeba'), I('Qual é o seu objetivo: morar, revender ou alugar?'), P('Morar')] },
+    assessoria_aceitou: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Me conta o seu caso?'), P('Campinas, apartamento para morar, 200 mil de entrada e o resto financiado, quero dar lance em janeiro'), I('Você busca um apartamento em Campinas para morar, com R$ 200 mil de entrada e lance em janeiro. Quer falar com um dos nossos especialistas?'), P('Quero sim')] },
+    assessoria_mandou_email: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Me conta o seu caso?'), P('Campinas, apartamento para morar, 200 mil à vista'), I('Um apartamento em Campinas para morar, com R$ 200 mil à vista. Quer falar com um dos nossos especialistas?'), P('Quero sim'), I('Perfeito! Me passa o seu e-mail para eu liberar o link do agendamento?'), P('ensaio@exemplo.com.br')] },
     assessoria_sem_capital: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Quanto você tem disponível hoje para a operação?'), P('Uns 15 mil, estou só pesquisando')] },
     workshop_mais_info: { nome: 'Lia Teste', ad: true, hist: [P('Olá! Posso ter mais informações sobre isso?')] },
     workshop_audio: { nome: '.', ad: true, hist: [P('[áudio] Oi, boa noite, eu vi o anúncio, tenho muita vontade de comprar uma casa no leilão mas nunca fiz isso')] },
