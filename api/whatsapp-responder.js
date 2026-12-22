@@ -1306,6 +1306,17 @@ async function atender(tel, pendentes) {
   // assunto delicado (escalou, encerrou) e sem atropelar documento que já espera o "sim" dele.
   const pedido = canal === 'oficial' && !sala && pendencias && !out.escalar && !out.encerrar && !notaDoc && horaDePedir(conv?.pendencias_pedidas_em) ? textoPedidoPendencias(pendencias) : '';
   if (pedido) out.resposta = `${out.resposta}\n\n${pedido}`;
+  // Resposta dupla (22/12): outra rodada já cuida de mensagem mais nova desta pessoa → esta não envia (ver cobertaPelaSeguinte).
+  {
+    const minhasMsgs = pendentes.filter((m) => meus.includes(m.id));
+    const ultima = minhasMsgs.map((m) => m.criado_em).sort().pop();
+    const seguintes = ultima ? await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&criado_em=gt.${encodeURIComponent(ultima)}&select=id,autor,tipo,resposta_status,criado_em&order=criado_em.asc&limit=20`)
+      .catch((e) => { console.warn('[wa-resp] não conferi mensagem mais nova (envia assim mesmo):', e?.message || e); return []; }) : [];
+    if (cobertaPelaSeguinte(minhasMsgs, seguintes || [])) {
+      await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'coberta pela resposta à mensagem seguinte' });
+      return 'coberta_pela_seguinte';
+    }
+  }
   let wamid;
   // ESCOLHA LINK × ATENDENTE (17/12, dono): interesse validado num produto que não é a Assessoria → a pergunta vai com os
   // botões. Botão que falhou de vez (não incerto) cai no texto com as duas opções escritas: a pessoa nunca fica sem a pergunta.
@@ -1740,6 +1751,26 @@ async function usuarioDoTelefone(tel) {
   return achados.length === 1 ? achados[0].id : null;
 }
 
+// RESPOSTA DUPLA (22/12, dono: "corrija também as respostas duplicadas da IA"). A espera da rajada (6 s) não pega quem
+// manda a 2ª mensagem 7–15 s depois ("O nossa seria no Paraná" / "Cidade de cascavel", "130 mil" / "150 mil"): a 1ª rodada
+// já está gerando a resposta (~10 s) quando a 2ª mensagem abre outra rodada, e saem duas respostas que se atropelam.
+// Na hora de ENVIAR, a rodada antiga confere: chegou mensagem mais nova da pessoa que outra rodada está respondendo (ou já
+// respondeu)? Então desiste; a resposta da outra lê o histórico inteiro, com estas mensagens dentro. Teto de 90 s: quem
+// escreve sem parar não fica sem resposta.
+export const TETO_ADIAR_MS = 90_000;
+/** `minhas` = mensagens desta rodada ({id, criado_em}); `seguintes` = mensagens da conversa criadas depois da mais nova
+ *  delas, em ordem. true = não envie, outra rodada cobre. Puro. */
+export function cobertaPelaSeguinte(minhas = [], seguintes = [], agora = Date.now()) {
+  const tempos = minhas.map((m) => Date.parse(m.criado_em)).filter(Number.isFinite);
+  if (!tempos.length || agora - Math.min(...tempos) > TETO_ADIAR_MS) return false;
+  const ids = new Set(minhas.map((m) => m.id));
+  // Só texto e áudio: figurinha, reação e botão podem nunca virar resposta da IA, e esta rodada ficaria calada à toa.
+  const novas = seguintes.filter((m) => m.autor === 'pessoa' && !ids.has(m.id) && ['text', 'audio'].includes(m.tipo || 'text'));
+  if (!novas.length) return false;
+  if (novas.some((m) => ['pendente', 'processando'].includes(m.resposta_status))) return true;
+  const primeira = Date.parse(novas[0].criado_em);
+  return seguintes.some((m) => m.autor === 'ia' && (m.tipo || 'text') === 'text' && Date.parse(m.criado_em) > primeira);
+}
 // Espera da rajada: quanto falta para a mensagem pendente mais nova completar RAJADA_MS (0 = responde já).
 export const RAJADA_MS = 6000;
 export function esperaRajada(fila = [], agora = Date.now()) {
