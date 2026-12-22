@@ -89,3 +89,25 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   assert.equal(textoBairros(cheio, [{ autor_tipo: 'ia', conteudo: 'Em quais bairros você tem mais interesse?' }]), '', 'não repete');
   console.log('✓ bairros: última pergunta do dossiê, uma vez só');
 }
+
+// 22/12 (dono): campanha própria da Assessoria — dossiê, pessoa preparada, "sim" e só então a agenda; sem grupo nem ligação.
+{
+  const { veioPelaAssessoria, textoCampanhaAssessoria } = await import('../../api/whatsapp-responder.js');
+  const ad = { origem: { headline: 'Assessoria para arrematar seu imóvel' } };
+  const ppa = { origem: { headline: 'Pronto para Arrematar Imóveis em 7 Dias' } };
+  const pronta = 'Oi! Quero a assessoria para arrematar meu imóvel.';
+  assert.equal(veioPelaAssessoria({ conv: ad, falas: ['Oi'] }), true);
+  assert.equal(veioPelaAssessoria({ conv: ppa, falas: ['Quero garantir minha vaga', pronta, 'Campinas'] }), true, 'o sinal mais novo vale');
+  assert.equal(veioPelaAssessoria({ conv: ad, falas: [pronta, 'Quero participar da palestra'] }), false);
+  assert.equal(veioPelaAssessoria({ conv: ad, falas: [pronta, 'Não quero palestra'] }), true);
+  assert.equal(veioPelaAssessoria({ conv: ppa, falas: ['Quero mais informações'] }), false);
+  assert.equal(veioPelaAssessoria({}), false);
+  const c = textoCampanhaAssessoria();
+  assert.match(c, /R\$ 100 mil/); assert.match(c, /especialistas/); assert.match(c, /Com o SIM[\s\S]*#\/agendar/);
+  assert.match(textoAssessoria(null), /R\$ 100 mil/); assert.doesNotMatch(textoAssessoria(null), /150 mil/);
+  // Fiação: os dois pedidos automáticos de ligação e a despedida com grupo respeitam a campanha.
+  const f = readFileSync(new URL('../../api/whatsapp-responder.js', import.meta.url), 'utf8');
+  assert.match(f, /!campanhaAssessoria && !estadoLigacao/); assert.match(f, /canal === 'oficial' && !campanhaAssessoria/);
+  assert.match(f, /daAssessoria \? null : await grupoVigente/);
+  console.log('✓ campanha da Assessoria: dossiê → preparada → sim → agenda; sem palestra, grupo ou ligação');
+}

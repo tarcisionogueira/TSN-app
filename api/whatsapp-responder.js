@@ -283,13 +283,17 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
 
   const falasPessoa = hist.filter((m) => m.autor === 'pessoa').length;
   const pediu = pediuOferta(pendentes.map((m) => m.texto));
-  const estagio = estagioConversa({ perfil: baseDossie, falasPessoa, pediu });
+  const campanhaAssessoria = !['assessorado', 'assessorado_anual'].includes(perfil?.role)
+    && veioPelaAssessoria({ conv, falas: hist.filter((m) => m.autor === 'pessoa').map((m) => m.texto) });
+  const estagio = campanhaAssessoria
+    ? { fase: 'assessoria', texto: 'siga os passos do bloco CAMPANHA DA ASSESSORIA.' }
+    : estagioConversa({ perfil: baseDossie, falasPessoa, pediu });
   const grupo = await grupoVigente(sb);
   const semEmail = emailTravado(hist);
   const querVaga = pediuVaga(hist);
   const textoGrupo = grupo ? `\n\n## GRUPO DO LANÇAMENTO "${grupo.titulo}": ${momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo, semEmail, querVaga }).texto}` : '';
   const textoBairro = textoBairros(baseDossie, mensagens);
-  const textoEncerrar = !textoBairro && conversaCompleta({ conv, perfil: baseDossie, grupo, hist }) ? `\n\n## ENCERRAMENTO: ${TEXTO_ENCERRAR}` : '';
+  const textoEncerrar = !textoBairro && conversaCompleta({ conv, perfil: baseDossie, grupo: campanhaAssessoria ? null : grupo, hist }) ? `\n\n## ENCERRAMENTO: ${TEXTO_ENCERRAR}` : '';
   const textoRitmo = '\n\n## OBJETIVO DESTA CONVERSA: (dono, 15/12) três focos, nesta ordem, sempre como conversa: (1) PREENCHER O DOSSIÊ, uma pergunta por mensagem; '
     + (grupo?.data && Date.parse(grupo.data) > Date.now()
       ? '(2) CONVIDAR e LEMBRAR DO EVENTO (pelos blocos INSCRIÇÃO e GRUPO): quem já está inscrita ouve um lembrete natural do dia e da hora quando encaixar, sem repetir em mensagens seguidas; '
@@ -298,6 +302,9 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
     + 'A equipe pode assumir a conversa quando quiser (o sistema cuida disso): não anuncie nem ofereça, salvo no bloco ASSESSORIA. '
     + 'NUNCA prometa que alguém vai chamar ou ligar, nem prazo ("ainda hoje", "em minutos"): resolva por aqui, com as soluções da plataforma. '
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
+  if (campanhaAssessoria) {
+    return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoCampanhaAssessoria()}`, mensagens, estagio, grupo, baseDossie };
+  }
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
   const textoInscricao = textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
@@ -451,11 +458,35 @@ export function textoNivelAtendimento(perfil = null) {
 // de a pessoa confirmar o interesse. Quem já é da Assessoria não recebe o bloco.
 export function textoAssessoria(perfil = null) {
   if (perfil && ['assessorado', 'assessorado_anual'].includes(perfil.role)) return '';
-  return '\n\n## ASSESSORIA (maior valor; siga): QUANDO APRESENTAR: ela procura algo específico ou difícil de achar (perto da praia, sítio, chácara, um bairro ou condomínio certo) e os imóveis mostrados não atenderam; ou quer que alguém procure por ela; ou quer já arrematar com alguém do lado; ou é o AVATAR DA ASSESSORIA: tem a partir de uns R$ 150 mil (à vista, de venda de imóvel, de herança ou inventário) ou quer construir patrimônio e renda segura para a família (filhos, netos) e pede segurança. '
+  return '\n\n## ASSESSORIA (maior valor; siga): QUANDO APRESENTAR: ela procura algo específico ou difícil de achar (perto da praia, sítio, chácara, um bairro ou condomínio certo) e os imóveis mostrados não atenderam; ou quer que alguém procure por ela; ou quer já arrematar com alguém do lado; ou é o AVATAR DA ASSESSORIA: tem a partir de R$ 100 mil (à vista, de venda de imóvel, de herança ou inventário) ou quer construir patrimônio e renda segura para a família (filhos, netos) e pede segurança. '
     + 'Se você já mostrou imóveis nesta conversa, pode apresentar mesmo que o ESTÁGIO ainda seja CONHECER. '
     + 'COMO: ligue ao pedido dela e diga em 2 ou 3 frases que, na Assessoria, o nosso time busca os imóveis para ela, confere edital, matrícula e riscos e acompanha a compra do lance até a posse, com advogado de confiança: o que ela compra é SEGURANÇA para o primeiro arremate. Termine perguntando se ela quer saber mais e marque [[OFERTA: assessoria]]. Sem link nessa primeira vez; preço (do CATÁLOGO) só se ela perguntar. Nunca prometa achar o imóvel nem prazo. '
     + 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, diga que passou o caso dela para a nossa equipe da Assessoria, que vai entrar em contato, e que logo abaixo vai um pedido para ela autorizar a ligação por aqui pelo WhatsApp (se preferir, a equipe continua por mensagem). Inclua [[OFERTA: assessoria]] e [[ESCALAR]]. Não prometa horário. Só perguntou o preço: responda e pergunte se quer seguir; com o sim, passe para a equipe. '
     + 'NÃO QUIS ou achou caro: não insista, desça UM degrau da ESCADA e siga a conversa.';
+}
+// CAMPANHA PRÓPRIA DA ASSESSORIA (22/12, dono: "não enviando o link diretamente, mas confirmando que a pessoa está preparada,
+// montando o dossiê e então direcionando para o agendamento com um dos nossos especialistas"). Quem chega por ela não recebe
+// os blocos da palestra/grupo nem o pedido de ligação, que mandavam o contrário do texto do lançamento.
+const RE_CAMPANHA_ASSESSORIA = /assessoria para arrematar/i;
+/** Chegou pela campanha da assessoria? Vale o sinal mais novo: a fala dela (mensagem pronta × pediu a palestra) e, sem fala, o anúncio. Puro. */
+export function veioPelaAssessoria({ conv = {}, falas = [] } = {}) {
+  for (const f of [...falas].reverse()) {
+    const t = String(f || '');
+    if (RE_CAMPANHA_ASSESSORIA.test(t)) return true;
+    if (/\b(quero|queria|gostaria|garantir|me inscrev\w*)\b.{0,40}\b(vaga|palestra|aula|workshop)\b/i.test(t) && !/\bn[ãa]o\b/i.test(t)) return false;
+  }
+  return RE_CAMPANHA_ASSESSORIA.test(String(conv?.origem?.headline || ''));
+}
+export const AGENDA_ASSESSORIA = `${SITE}/#/agendar`;
+export function textoCampanhaAssessoria() {
+  return '\n\n## CAMPANHA DA ASSESSORIA (siga; vale acima de qualquer outro bloco ou regra de escada, evento, curso, busca de imóveis e pedido de pessoa): ela chegou pela campanha da Assessoria. O objetivo é uma reunião com um dos nossos especialistas, e ela só marca depois de preparada. '
+    + 'NÃO convide para palestra ou grupo, NÃO ofereça curso nem plano, NÃO busque imóveis ([[ACERVO]]) e NÃO peça autorização para ligar. '
+    + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: cidade ou região; tipo de imóvel; morar, revender ou alugar; quanto tem disponível para a operação; à vista, financiamento ou FGTS; quando pretende dar o primeiro lance; o que mais a preocupa num leilão; nome completo e e-mail. '
+    + 'Antes disso NÃO mande o link da agenda. Se ela pedir logo a reunião ou uma pessoa, diga que o especialista precisa chegar com o caso dela estudado e faça a próxima pergunta; se insistir numa pessoa, use [[OFERTA: assessoria]] e [[ESCALAR]]. '
+    + '2) PREPARADA = objetivo e região definidos, a partir de R$ 100 mil para operar e intenção de arrematar em breve: resuma o caso em até 2 frases e pergunte se quer marcar a conversa com um dos nossos especialistas. Marque [[OFERTA: assessoria]]. Ainda sem link. '
+    + `3) Com o SIM dela a essa pergunta, mande o link para ela escolher o dia e a hora (1 hora, pelo Google Meet): ${AGENDA_ASSESSORIA} . Sem [[ESCALAR]]. Não diga que já marcou. `
+    + 'NÃO PREPARADA (menos de R$ 100 mil, só curiosidade ou sem previsão): acolha, diga com franqueza que a Assessoria é para quem já vai operar e, só neste caso, convide para a palestra gratuita dos EVENTOS, se houver uma futura; com o sim dela, use [[GRUPO]]. '
+    + 'Dúvida geral de leilão: responda em poucas frases e volte ao dossiê. Preço, contrato e prazo: o especialista apresenta na reunião. "90 dias" é plano de trabalho: nunca prometa arremate nem prazo.';
 }
 /** Título e motivo do aviso à equipe: interesse na Assessoria é venda, não pedido de socorro. */
 export function motivoEscalada(out) {
@@ -842,7 +873,7 @@ async function atender(tel, pendentes) {
   if (pronta?.incerto) { await marcar(meus, { resposta_status: 'erro', resposta_erro: `envio incerto: ${pronta.incerto}`.slice(0, 200) }); return 'erro_envio'; }
   if (pronta) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: pronta }); return pronta; }
 
-  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie } = await montarContexto(tel, conv, pendentes);
+  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria } = await montarContexto(tel, conv, pendentes);
   // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
   // próxima parcela, da guia e dos documentos, cobra o comprovante e não vende.
   const temLinkSala = !!sala && conv?.palestra_lembrete_wa === sala.marca;
@@ -935,7 +966,8 @@ async function atender(tel, pendentes) {
   const catalogo = await catalogoWa();
   try {
     out = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
-    out = await cobrarBusca(out, { mensagens, memoria: memoriaFinal, catalogo });
+    // Na campanha da assessoria o valor é parte do dossiê, não pedido de imóveis.
+    if (!campanhaAssessoria) out = await cobrarBusca(out, { mensagens, memoria: memoriaFinal, catalogo });
     out = await cobrarEntrega(out, { mensagens, memoria: memoriaFinal, catalogo });
     // A IA pediu dado do ACERVO: consulta e pergunta de novo com o resultado (uma vez só por mensagem).
     if (out?.acervo) {
@@ -1225,7 +1257,7 @@ async function atender(tel, pendentes) {
     }
     // Quente e conversando: o pedido de ligação já fica feito, depois da resposta (15/12, dono). Não em assunto que foi
     // para a equipe, conversa encerrada ou cliente com arremate em andamento.
-    if (!estadoLigacao && !out.escalar && !out.encerrar && arrematesLidos && !arremates.length && canal === 'oficial') {
+    if (!campanhaAssessoria && !estadoLigacao && !out.escalar && !out.encerrar && arrematesLidos && !arremates.length && canal === 'oficial') {
       try {
         const msgs = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=direcao,tipo,texto,criado_em&order=criado_em.desc&limit=200`)) || [];
         if (horaDeOferecerLigacao({ temperatura: nova?.depois || chAtual?.temperatura, msgs })) {
@@ -1259,7 +1291,7 @@ async function atender(tel, pendentes) {
     if (assessoria) {
       const admins = ((await sb('GET', 'perfis?role=eq.admin&ativo=eq.true&select=id').catch((e) => { console.warn('[wa-resp] admins ilegíveis (avisa só o responsável):', e?.message || e); return []; })) || []).map((x) => x.id);
       avisar = [...avisar, ...admins, (await atendentePadraoWa())?.id];
-      if (canal === 'oficial') {
+      if (canal === 'oficial' && !campanhaAssessoria) {
         try {
           const lig = await pedirLigacaoAutomatico(sb, conv, graphLigacao, Date.now(), TEXTO_PEDIDO_ASSESSORIA);
           console.log('[wa-resp] assessoria: pedido de ligação →', lig || 'não se aplica');
@@ -1426,7 +1458,9 @@ async function despedirInativos(soTeste, t0) {
     let ch = null;
     if (conv.chamado_id) [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=id,status`)) || [];
     if (ch && ['aguardando_atendente', 'em_atendimento'].includes(ch.status)) continue;
-    const grupo = await grupoVigente(sb).catch((e) => { console.warn('[wa-resp] grupo vigente ilegível na despedida:', e?.message || e); return null; });
+    // Campanha da assessoria: a despedida não vira convite ao grupo nem última chamada do curso (22/12).
+    const daAssessoria = veioPelaAssessoria({ conv, falas: delas.map((m) => m.texto).reverse() });
+    const grupo = daAssessoria ? null : await grupoVigente(sb).catch((e) => { console.warn('[wa-resp] grupo vigente ilegível na despedida:', e?.message || e); return null; });
     if (despedidaEsperaEvento(conv, grupo, agora)) {
       // Sem mensagem e sem marcar despedida: só fecha o chamado parado, como a despedida fecharia.
       if (ch && ['aberto', 'saudacao'].includes(ch.status)) {
@@ -1456,7 +1490,7 @@ async function despedirInativos(soTeste, t0) {
       }
       // 17/12 (dono): com a condição do lançamento valendo, ninguém sai com "vou encerrar" sem ter visto a condição:
       // a última mensagem vira a última chamada (prazo + link) e conta como oferta do curso (o retorno vem depois, na janela).
-      const cond = condicaoVigente(await lancamentosLidos(sb).catch((e) => { console.warn('[wa-resp] lançamentos ilegíveis na despedida:', e?.message || e); return []; }), agora);
+      const cond = daAssessoria ? null : condicaoVigente(await lancamentosLidos(sb).catch((e) => { console.warn('[wa-resp] lançamentos ilegíveis na despedida:', e?.message || e); return []; }), agora);
       if (cond && !jaOfereceuCondicao(conv, cond)) {
         await enviarERegistrar(tel, textoUltimaChamada(nomeDaConversa(conv), cond), 'oficial');
         await registrarOferta(tel, conv, 'curso');
@@ -1559,6 +1593,13 @@ async function ensaiar() {
     duvida_de_compra: { nome: 'Marcio Teste', hist: [P('Antes de comprar o curso: quantas horas de aula são? O acesso é por quanto tempo? Tem suporte?')] },
     perdeu_palestra: { nome: 'Ana Teste', hist: [P('Não consegui assistir a palestra ontem, estava trabalhando')] },
     quer_o_link: { nome: 'Ana Teste', hist: [I('Oi, Ana! Ainda esta semana a palestra vai ser transmitida de novo, de graça. Quer que eu te mande o link por aqui na hora?'), P('Quero sim')] },
+    assessoria_chegada: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.')] },
+    assessoria_pede_reuniao: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Em qual cidade ou região você quer arrematar?'), P('Campinas. Me manda o link para marcar a reunião')] },
+    assessoria_disse_o_valor: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Em qual cidade ou região você quer arrematar?'), P('Campinas, apartamento para morar'), I('Quanto você tem disponível hoje para a operação?'), P('120 mil')] },
+    assessoria_preparada: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Me conta a cidade, o tipo de imóvel e o objetivo?'), P('Campinas, apartamento, para morar'), I('Quanto tem disponível e como pretende pagar?'), P('200 mil de entrada e o resto financiado'), I('Quando quer dar o primeiro lance e o que mais te preocupa?'), P('Em janeiro. Tenho medo de imóvel ocupado'), I('Qual é o seu nome completo e e-mail?'), P('Paulo Teste da Silva, ensaio@exemplo.com.br')] },
+    assessoria_aceitou: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Me conta o seu caso?'), P('Campinas, apartamento para morar, 200 mil de entrada e o resto financiado, quero dar lance em janeiro, medo de imóvel ocupado. Paulo Teste da Silva, ensaio@exemplo.com.br'), I('Você busca um apartamento em Campinas para morar, com R$ 200 mil de entrada e lance em janeiro. Quer marcar uma conversa com um dos nossos especialistas?'), P('Quero sim')] },
+    assessoria_sem_capital: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Quanto você tem disponível hoje para a operação?'), P('Uns 15 mil, estou só pesquisando')] },
+    workshop_sem_interesse: { nome: 'Lia Teste', hist: [P('Quero mais informações'), I('A aula gratuita com o Tarcísio é hoje às 20h. Quer participar?'), P('Não tenho interesse na aula')] },
     duvida_da_grade: { nome: 'Marcio Teste', hist: [P('O que eu vou aprender no curso e o que vem junto? Tem garantia?')] },
   };
   const catalogo = await catalogoWa();
@@ -1568,7 +1609,8 @@ async function ensaiar() {
       const conv = { nome: c.nome, canal: 'oficial', ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist);
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, catalogo };
-      const out = await cobrarEntrega(await cobrarBusca(await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY }), base), base);
+      const primeira = await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
+      const out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
       return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, escala: !!out?.escalar, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));
