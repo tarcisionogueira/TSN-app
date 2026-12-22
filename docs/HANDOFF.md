@@ -58,7 +58,10 @@ resposta certa**: nenhum pagante falou com a IA ANTES de pagar (6 nunca falaram;
 1º caso real nasce quando alguém conversar e depois pagar. Dica: `gh workflow run` no Git Bash precisa de
 `MSYS_NO_PATHCONV=1`, senão a rota vira caminho do Windows e o workflow responde "rota inválida".
 
-Pendências: **#762** (teste `whatsapp-catalogo-venda.mjs` falhando desde antes desta sessão) e **#763** (conferir a trava de resposta dupla e o 1º caso de referência).
+Pendências: **#762 resolvida** (`9cf05ade`: o teste `whatsapp-catalogo-venda.mjs` procurava "10% de êxito" e o catálogo
+mudou em 21/12 para êxito por faixa — o teste era o velho). **#763 aberta até 27/12**: conferir a trava de resposta dupla e o
+1º caso de referência. Em 22/12 ~22h40: 7 falas desde o deploy, 0 sem resposta, 0 seguradas (ninguém mandou duas seguidas),
+0 casos. Fecha quando a trava segurar ao menos uma sem deixar ninguém sem retorno; 0 caso sem venda via conversa não é defeito.
 
 ## 22/12 (noite, 3) — Matrícula de Feira de Santana, preço real da ONR, pasta do imóvel e comparativo de matrícula
 
