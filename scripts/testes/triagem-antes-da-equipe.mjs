@@ -179,6 +179,8 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   const fim = 'É isso? Quer falar com um dos nossos especialistas?'; assert.equal(umaPergunta(fim), fim);
   assert.match(proximoDaAssessoria({ cidades_interesse: [{ cidade: 'X' }] })[0], /tipo de imóvel/);
   assert.deepEqual(proximoDaAssessoria({ cidades_interesse: [1], tipos_imovel: ['casa'], perfil_investidor: ['revenda'], capital_disponivel: 1e5, formas_pagamento: ['a_vista'] }), []);
+  // 22/12 (dono): forma de pagamento não é pergunta do dossiê — com a reserva, a ficha está completa.
+  assert.deepEqual(proximoDaAssessoria({ cidades_interesse: [1], tipos_imovel: ['casa'], perfil_investidor: ['revenda'], capital_disponivel: 1e5 }), []);
   console.log('✓ sem vazamento de carimbo, sem "ao vivo" falso e uma pergunta por mensagem');
 }
 {
