@@ -73,7 +73,16 @@ export default async function handler(req, res) {
       if (buf.subarray(0, 5).toString() !== '%PDF-') tipoConteudo = 'nao_pdf';
       else if (buf.length > MAX_BYTES) tipoConteudo = 'grande';
       else {
-        const { tipo, cabeca } = await tipoPorConteudoPdf(buf, { comTexto: true });
+        const { tipo, cabeca, erro } = await tipoPorConteudoPdf(buf, { comTexto: true });
+        // 22/12: ARQUIVO defeituoso (o pdf.js abriu e o arquivo não é um PDF válido) é desfecho do arquivo, não do leitor:
+        // marca 'pdf_invalido' e sai da fila. Antes ele ficava sem marca e voltava no topo de toda rodada; três desses
+        // seguidos (os mais novos da fila) derrubavam o freio abaixo e a classificação parou com 500+ anexos atrás.
+        if (cabeca === '(falha de leitura)' && /invalid pdf structure|bad xref|invalid xref|password|encrypted|unexpected end|no pdf header|invalid root/i.test(String(erro || ''))) {
+          const mi = await marcar(a.id, { tipo_conteudo: 'pdf_invalido' });
+          if (!mi.ok) throw new Error(`gravar ${a.id} (pdf_invalido): HTTP ${mi.status} ${mi.corpo || 'nenhuma linha alterada'}`);
+          resumo.porTipo.pdf_invalido = (resumo.porTipo.pdf_invalido || 0) + 1;
+          continue;
+        }
         if (cabeca === '(falha de leitura)') {   // o pdf.js não abriu: não é "indefinido", é "não consegui ler"
           resumo.falhasLeitura++;
           if (++falhasSeguidas >= 3) throw new Error('3 PDFs seguidos sem leitura — pdf.js quebrado? rodada interrompida');

@@ -164,3 +164,53 @@ export async function verificarEArquivar(reg, { userId = null, role = null } = {
   if (!atual.length) throw new Error('consulta feita, mas o pedido não foi atualizado no sistema');
   return { status, tipoResp: tipoResp || null, motivo, urls, anexoId, aviso, devolvido: tipoResp === 'D' };
 }
+
+/**
+ * VISUALIZAÇÃO NOS DOCUMENTOS DO LOTE (22/12, dono: "o documento pode ser disponibilizado junto aos documentos do lote").
+ * Pedida a visualização, ela entra em `imovel_anexos` do lote com o nome `matricula_onr_visualizacao_<nº>` — a tela
+ * (Analise.jsx, caixa "Documentos do leiloeiro") reconhece o prefixo e mostra "Matrícula atualizada (ONR)" com a data.
+ * Se o link da ONR devolver o PDF, guardamos a cópia no nosso Storage (não expira); se devolver o visualizador (página),
+ * o anexo aponta para o link, que vale 24 h depois de aberto, e a descrição diz isso. Nunca lança: devolve
+ * { anexoId, copia, aviso } e quem chama segue (a matrícula já foi pedida e paga, o anexo é conveniência).
+ */
+export async function arquivarVisualizacao(linha, { userId = null } = {}) {
+  try {
+    if (!linha?.id || !linha.url) return { anexoId: null, aviso: 'a ONR não devolveu o link da visualização' };
+    let imovelId = linha.imovel_id;
+    if (!imovelId && linha.arrematado_id) {
+      const [a] = (await sb('GET', `arrematados?id=eq.${linha.arrematado_id}&select=imovel_id`)) || [];
+      if (UUID.test(String(a?.imovel_id || ''))) imovelId = a.imovel_id;
+    }
+    if (!UUID.test(String(imovelId || ''))) return { anexoId: null, aviso: 'sem imóvel-âncora para guardar a matrícula' };
+    const num = String(linha.matricula || '').replace(/[^\w.-]+/g, '');
+    const hoje = new Date().toISOString().slice(0, 10);
+    let copia = null;
+    try {
+      const r = await fetch(linha.url, { signal: AbortSignal.timeout(30000) });
+      if (!r.ok) throw new Error(`download ${r.status}`);
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.subarray(0, 4).toString() === '%PDF') {
+        const nome = `matricula_onr_visualizacao_${num}.pdf`;
+        const path = `casos/${imovelId}/${Date.now()}_${nome}`;
+        const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, { method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/pdf' }, body: buf });
+        if (!up.ok) throw new Error(`storage ${up.status}`);
+        copia = { nome, path, kb: Math.round(buf.byteLength / 1024) };
+      }
+    } catch (e) {
+      // O visualizador da ONR costuma ser página, não PDF: aí o anexo fica com o link (é o esperado, não falha).
+      console.warn('[onr-auto] visualização sem cópia em PDF (fica o link):', e?.message || e);
+    }
+    const [novo] = (await sb('POST', 'imovel_anexos', {
+      imovel_id: imovelId, tipo: 'outro', arrematado: !!linha.arrematado_id, criado_por: userId, data_documento: hoje,
+      ...(copia
+        ? { nome: copia.nome, storage_path: copia.path, tamanho_kb: copia.kb, descricao: 'Matrícula atualizada (visualização pedida pela ONR)' }
+        : { nome: `matricula_onr_visualizacao_${num}`, url: linha.url, descricao: 'Matrícula atualizada (visualização da ONR): o link vale 24 h depois de aberto' }),
+    }, 'return=representation')) || [];
+    if (!novo?.id) return { anexoId: null, aviso: 'a matrícula foi pedida, mas não entrou nos documentos do lote' };
+    await sb('PATCH', `onr_matriculas_leitura?id=eq.${linha.id}`, { anexo_id: novo.id }, 'return=minimal');
+    return { anexoId: novo.id, copia: !!copia };
+  } catch (e) {
+    console.warn('[onr-auto] visualização para os documentos do lote:', e?.message || e);
+    return { anexoId: null, aviso: String(e?.message || e).slice(0, 200) };
+  }
+}

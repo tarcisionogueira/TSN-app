@@ -433,7 +433,7 @@ export default function Analise() {
     let cancel = false;
     (async () => {
       const { data, error: eAnexos } = await supabase.from('imovel_anexos')
-        .select('id,tipo,tipo_conteudo,nome,url,criado_em')
+        .select('id,tipo,tipo_conteudo,nome,url,criado_em,data_documento')
         .eq('imovel_id', idImovel)
         .or(ANEXO_COM_ARQUIVO)
         .in('tipo', ['matricula', 'edital', 'regras_venda', 'laudo', 'proposta', 'auto_arrematacao', 'carta_arrematacao', 'contrato_banco', 'escritura', 'boleto_sinal', 'boleto_aquisicao', 'matricula_registrada', 'outro']);
@@ -2676,7 +2676,11 @@ export default function Analise() {
               // releitura não voltou (ou quando o id não é do acervo).
               const anexosScrape = Array.isArray(anexosLote) ? anexosLote
                 : (Array.isArray(imovelInicial?.anexos) ? imovelInicial.anexos : []);
-              const acharAnexo = (t) => docsLeiloeiro.find(x => x.tipo === t) || anexosScrape.find(x => x.tipo === t);
+              // 22/12 (dono): matrícula ATUALIZADA pedida pela ONR (visualização ou certidão de inteiro teor) tem linha
+              // própria, com a data — não se mistura com a matrícula do leiloeiro (na CEF esta vence sempre).
+              const ehDaOnr = (x) => /^(matricula_onr_|certidao_inteiro_teor_matricula_)/i.test(String(x?.nome || ''));
+              const docsOnr = docsLeiloeiro.filter(ehDaOnr).sort((a, b) => String(b.criado_em || '').localeCompare(String(a.criado_em || '')));
+              const acharAnexo = (t) => docsLeiloeiro.find(x => x.tipo === t && !ehDaOnr(x)) || anexosScrape.find(x => x.tipo === t);
               const temLaudo = !!acharAnexo('laudo');
               const base = isVendaDireta ? ['regras_venda','matricula'] : ['edital','matricula'];
               // Laudo de avaliação entra quando existe (traz o valor oficial — pesa no mercadológico).
@@ -2776,6 +2780,7 @@ export default function Analise() {
               for (const a of todosAnexos) {
                 const u = (a?.url && /^https?:\/\//.test(a.url)) ? a.url : null;
                 if (!u) continue;
+                if (ehDaOnr(a)) continue; // tem linha própria ("Matrícula atualizada"), abaixo
                 const k = kDoc(u);
                 if (urlsMostradas.has(k) || vistos.has(k)) continue;
                 // já contemplado pelos tópicos padrão? (evita duplicar laudo/edital/etc.)
@@ -2801,7 +2806,14 @@ export default function Analise() {
               // link único ao leiloeiro (para o que faltou, ex.: edital não coletado).
               const temExtras = extras.length > 0;
               const principais = docsView.filter(d => d.fileUrl || !temExtras);
-              const docsFinal = [...principais, ...extras];
+              const fmtDia = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '');
+              const onrView = docsOnr.filter(a => a?.url && /^https?:\/\//.test(a.url)).map((a, i) => ({
+                t: `onr_${i}`, url: a.url, fileUrl: a.url, anexoId: a.id,
+                label: `${/^certidao_inteiro_teor/i.test(a.nome) ? 'Certidão de inteiro teor (ONR)' : 'Matrícula atualizada (ONR)'}${fmtDia(a.data_documento || a.criado_em) ? ` · ${fmtDia(a.data_documento || a.criado_em)}` : ''}`,
+                // Visualização sem cópia em PDF: o link é o visualizador da ONR, que vale 24 h depois de aberto.
+                nota: /^matricula_onr_/i.test(a.nome) && !/\.pdf$/i.test(a.nome) ? 'link da ONR · 24 h' : null,
+              }));
+              const docsFinal = [...principais, ...onrView, ...extras];
               const algum = docsFinal.some(x => x.url);
               // Faltou algum doc padrão (sem arquivo) e temos página do leiloeiro?
               const faltando = docsView.some(d => !d.fileUrl);
@@ -2815,6 +2827,7 @@ export default function Analise() {
                       <FileText size={14} style={{ flexShrink:0 }}/>
                       <span style={{ overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{it.label}</span>
                       {/* "no site" era lido como "existe no site" — e o link só abre a PÁGINA do lote (05/10). */}
+                      {it.nota && <span title="O visualizador da ONR vale 24 h depois de aberto; depois, peça de novo pela aba de matrícula" style={{ fontSize:10, color:'#7c3aed', fontWeight:700, flexShrink:0 }}>{it.nota}</span>}
                       {it.viaPagina && <span title="Não temos o arquivo — o link abre a página do lote no leiloeiro" style={{ fontSize:10, color:'#b45309', fontWeight:700, flexShrink:0 }}>não capturado · ver site</span>}
                       <ExternalLink size={11} style={{ marginLeft:'auto', flexShrink:0 }}/>
                     </a>

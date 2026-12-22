@@ -25,7 +25,7 @@ import { isCronAuthorized } from './_auth.js';
 import { configOnr, faltaOnr, saldoCreditos, comprarCreditosBoleto, visualizarMatricula, solicitarCertidaoMatricula, pedidoEprotocolo, lista } from './_onr-ws.js';
 import { sb, atualizar, cobrarCustas, enviarWhats, cobrancaPaga, avisarDono, valorOnr, linkCobranca, TIPOS, MODELO_RECEBIDO, MODELO_LEMBRETE, enviarBoletoCredito, avisarMatriculaLiberada } from './_cartorio-servicos.js';
 import { brl } from './_wa-parcelas.js';
-import { verificarEArquivar } from './_onr-matricula-auto.js';
+import { verificarEArquivar, arquivarVisualizacao } from './_onr-matricula-auto.js';
 
 const BASE_ENVIO = (process.env.APP_BASE_URL || 'https://www.bidprobrasil.com.br').replace('://bidprobrasil', '://www.bidprobrasil');
 const dataBR = (t) => new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -215,7 +215,10 @@ export default async function handler(req, res) {
             pediu = await pedirMatricula(s, cfg);
           } catch (e) {
             // Saldo insuficiente (código 53 da ONR): não é falha, é o crédito sob demanda — espera sem prazo.
-            if (Number(e?.codigo) === 53) { saldo = 0; await aguardarCredito(s, precisa, String(e?.message || e)); continue; }
+            // 22/12: a VisualizarMatricula_v2 recusa saldo com o código 2112 ("Erro! Saldo Insuficiente."), não o 53.
+            // Sem isto o serviço ficava 'pago' tentando de hora em hora e, passadas 24 h, virava 'erro' como se travado.
+            const semSaldo = Number(e?.codigo) === 53 || Number(e?.codigo) === 2112 || /saldo insuficiente/i.test(String(e?.message || ''));
+            if (semSaldo) { saldo = 0; await aguardarCredito(s, precisa, String(e?.message || e)); continue; }
             const recusaClara = !!e?.codigo || /n[ãa]o configurado|DataTitulo obrigat/i.test(String(e?.message || ''));
             const desistir = horasDesde(s.pago_em) > 24;
             await atualizar(s.id, recusaClara && !desistir
@@ -228,6 +231,11 @@ export default async function handler(req, res) {
             const { linha, valor } = pediu;
             if (saldo != null) saldo = Math.max(0, saldo - (Number(valor) || precisa));
             const concl = await atualizar(s.id, { status: 'concluido', onr_matricula_id: linha?.id || null, custo_real: valor, erro: null });
+            // 22/12 (dono): a visualização entra nos documentos do lote (caixa "Documentos do leiloeiro"). Nunca lança.
+            if (s.tipo !== 'inteiro_teor') {
+              const arq = await arquivarVisualizacao(linha, { userId: s.criado_por });
+              if (!arq.anexoId) log.erros.push({ id: s.id, etapa: 'documentos do lote', erro: arq.aviso });
+            }
             // 22/12 (dono): "ele faz a comunicação e liberação" — a pessoa vinculada recebe a matrícula pelo mesmo fio.
             const em = await avisarMatriculaLiberada(concl, linha).catch((e) => ({ ok: false, erro: String(e?.message || e) }));
             await atualizar(s.id, { parametros: { ...(concl.parametros || {}), liberacao_email: em } }).catch((e) => console.warn('[cartorio-cron] desfecho do e-mail de liberação não gravou:', e?.message || e));

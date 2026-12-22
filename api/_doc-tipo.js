@@ -48,5 +48,5 @@ export async function tipoPorConteudoPdf(buf, { comTexto = false } = {}) {
       const tipo = classificarTipoPorTexto(res?.text || '');
       return comTexto ? { tipo, cabeca: String(res?.text || '').replace(/\s+/g, ' ').trim().slice(0, 160) } : tipo;
     } finally { await parser.destroy().catch(() => {}); }
-  } catch (e) { console.error('[doc-tipo] leitura do PDF falhou:', String(e?.message || e).slice(0, 80)); return comTexto ? { tipo: null, cabeca: '(falha de leitura)' } : null; }
+  } catch (e) { console.error('[doc-tipo] leitura do PDF falhou:', String(e?.message || e).slice(0, 80)); return comTexto ? { tipo: null, cabeca: '(falha de leitura)', erro: String(e?.message || e).slice(0, 160) } : null; }
 }

@@ -144,8 +144,11 @@ async function catalogoBase() {
 // Qualquer outro link vira "[link removido]" — a IA não entrega link de terceiro nem sob prompt injection.
 export const RE_DOMINIO_NOSSO = /^https?:\/\/(?:www\.)?(?:bidprobrasil|lucreantesdearrematar)\.com\.br(?:[/?#]|$)/i;
 
+// 22/12 (Cláudio, 13h07): a IA copiou o carimbo interno do histórico no começo da resposta. Ele nunca sai para a pessoa, nem truncado.
+const RE_CARIMBO = /\[\s*(?:mensagem|aviso) de \d{1,2}\/\d{1,2}[^\]\n]{0,300}(?:\]|(?=\n)|$)[ \t]*/gi;
 export function limparSaidaWa(texto) {
   return String(texto || '')
+    .replace(RE_CARIMBO, '')
     .replace(/\[\[[A-Z]+:?[^\]]*\]?\]?/g, '')
     // Link de grupo do WhatsApp quem cola é o CÓDIGO (depois desta limpeza); se a IA escrever um, some calado —
     // "[link removido]" chegou à pessoa em 14/12 no lugar do convite.
@@ -292,7 +295,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
   // "Estamos AO VIVO agora!" que ele recebeu em 15/12. O histórico ia sem data, então mensagem nossa antiga parecia atual.
   // Agora o que é NOSSO e tem mais de 6 h vai carimbado com a data e marcado como passado.
   const mensagens = hist.filter((m) => m.texto)
-    .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: carimboDoPassado(m) + m.texto }));
+    .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: carimboDoPassado(m) + String(m.texto).replace(RE_CARIMBO, '') }));
 
   const falasPessoa = hist.filter((m) => m.autor === 'pessoa').length;
   const pediu = pediuOferta(pendentes.map((m) => m.texto));
@@ -320,13 +323,15 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
     + 'NUNCA prometa que alguém vai chamar ou ligar, nem prazo ("ainda hoje", "em minutos"): resolva por aqui, com as soluções da plataforma. '
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
   if (campanhaAssessoria) {
-    return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoCampanhaAssessoria()}`, mensagens, estagio, grupo, baseDossie };
+    return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoCampanhaAssessoria(baseDossie)}`, mensagens, estagio, grupo, baseDossie };
   }
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
   // No convite do anúncio (e depois de uma recusa) não se pede e-mail; se ela já mandou um, a inscrição segue.
   const textoInscricao = (convitePeloAnuncio && !inscricao.email) || recusou ? '' : textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}${textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${convitePeloAnuncio ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie, garantirConvite: convitePeloAnuncio && falasPessoa <= 2 };
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil)}${textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${convitePeloAnuncio ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie, convitePeloAnuncio,
+    // Contato antigo que volta pelo anúncio (22/12, João) vale como chegada: o convite sai completo do mesmo jeito.
+    garantirConvite: convitePeloAnuncio && (falasPessoa <= 2 || /mais informa[çc]|saber mais/i.test(String([...hist].reverse().find((m) => m.autor === 'pessoa')?.texto || ''))) };
 }
 
 // INSCREVER PELO WHATSAPP (14/12, dono: "só em ter o nome, e-mail e telefone já pode perguntar se tem interesse na
@@ -515,7 +520,8 @@ export function segurarAgenda(resposta, mensagens = []) {
   const base = limpo.split(/\n{2,}/).filter((x) => !/\blink\b|por aqui|abaixo|escolh|acess/i.test(x)).join('\n\n').trim();
   return `${base || 'Perfeito!'}\n\nMe passa o seu e-mail para eu liberar o link do agendamento?`;
 }
-export function textoCampanhaAssessoria() {
+export function textoCampanhaAssessoria(dossie = null) {
+  const faltam = dossie ? proximoDaAssessoria(dossie) : [];
   return '\n\n## CAMPANHA DA ASSESSORIA (siga; vale acima de qualquer outro bloco ou regra de escada, evento, curso, busca de imóveis e pedido de pessoa): ela chegou pela campanha da Assessoria. O objetivo é uma reunião com um dos nossos especialistas, e ela só marca depois de preparada. '
     + 'NÃO convide para palestra ou grupo, NÃO ofereça curso nem plano, NÃO busque imóveis ([[ACERVO]]) e NÃO peça autorização para ligar. '
     + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: cidade ou região; tipo de imóvel; morar, revender ou alugar; quanto tem de reserva para a operação; à vista, financiamento ou FGTS. Tipo de imóvel e valor são OBRIGATÓRIOS: se ela pular ou responder outra coisa, retome a pergunta com gentileza (ex.: "casa, apartamento ou terreno?", "de quanto a quanto você pensa em investir?"). Prazo do primeiro lance e o que a preocupa são complemento: no máximo UMA pergunta sobre isso, e nunca seguram a reunião. NÃO peça nome completo nem e-mail nesta fase. '
@@ -523,7 +529,9 @@ export function textoCampanhaAssessoria() {
     + '2) PREPARADA = região, tipo de imóvel, objetivo e a partir de R$ 100 mil para operar: na mesma mensagem, confirme o que ela contou num resumo de até 2 frases (região, tipo, objetivo, valor e forma de pagamento) e pergunte se quer falar com um dos nossos especialistas. Não diga a ela que está "preparada" nem prometa resultado ou ausência de problema. Marque [[OFERTA: assessoria]]. Ainda sem link. '
     + `3) Com o SIM dela, ainda SEM link, peça o e-mail: "Me passa o seu e-mail para eu liberar o link do agendamento?". Se ela já mandou o e-mail na conversa, pule. Não use [[PALESTRA]] nem [[CONTA]] com esse e-mail. 4) Com o e-mail (ou se ela não quiser passar: não insista), escreva 1 ou 2 frases e, na linha de baixo, o link (nunca o link sozinho): diga que por ele ela escolhe o dia e a hora da conversa com o especialista, que dura 1 hora pelo Google Meet, e que é só confirmar por lá: ${AGENDA_ASSESSORIA} . Sem [[ESCALAR]]. Não diga que já marcou. `
     + 'NÃO PREPARADA (menos de R$ 100 mil, só curiosidade ou sem previsão): acolha, diga com franqueza que a Assessoria é para quem já vai operar e, só neste caso, convide para a palestra gratuita dos EVENTOS, se houver uma futura; com o sim dela, use [[GRUPO]]. '
-    + 'Dúvida geral de leilão: responda em poucas frases e volte ao dossiê. Preço, contrato e prazo: o especialista apresenta na reunião. "90 dias" é plano de trabalho: nunca prometa arremate nem prazo.';
+    + 'Dúvida geral de leilão: responda em poucas frases e volte ao dossiê. PREÇO: não puxe o assunto; se ELA perguntar, diga na hora o preço da Assessoria do CATÁLOGO (parcelado e à vista) e, em meia frase, o êxito por faixa, e na mesma mensagem faça a próxima pergunta do dossiê ou, se ele está completo, pergunte se quer falar com um dos nossos especialistas. Contrato e prazo: na reunião. "90 dias" é plano de trabalho: nunca prometa arremate nem prazo. '
+    + 'UMA PERGUNTA SÓ por mensagem, sobre UM assunto. Errado: "qual tipo de imóvel e qual é o seu objetivo?". Certo: "Qual tipo de imóvel você procura?".'
+    + (faltam.length ? ` Pela ficha faltam, nesta ordem: ${faltam.join('; ')}. Pergunte só o PRIMEIRO que ela também não tenha respondido na conversa (a ficha pode estar atrasada).` : '');
 }
 /** Título e motivo do aviso à equipe: interesse na Assessoria é venda, não pedido de socorro. */
 export function motivoEscalada(out) {
@@ -695,10 +703,41 @@ export function jaConvidadoPara(conv, grupo) {
 // ESTÁGIO DA CONVERSA (10/12, dono: "procurar saber mais da pessoa… conversa amigável e direcional, sem bate-pronto").
 // O código decide quando a IA pode recomendar: só depois de conhecer o OBJETIVO e o CAMINHO (aprender × arrematar)
 // e de pelo menos 3 falas da pessoa — ou antes, se ela PEDIR preço/como comprar. Prompt sozinho não segurou.
+/** "Está ao vivo agora" fora do horário do evento é falso: a frase sai antes do envio (22/12, João às 8h55). `emCurso` = há sala aberta. Puro. */
+export function semAoVivoFalso(resposta, { grupo = null, emCurso = false } = {}, agora = Date.now()) {
+  const txt = String(resposta || '');
+  const t = Date.parse(grupo?.data || '');
+  if (emCurso || (Number.isFinite(t) && agora >= t - 5 * 60000 && agora <= t + 2 * 3600e3)) return txt;
+  const falso = /\bao vivo\b.{0,25}\b(agora|neste momento)\b|\bagora\b.{0,15}\bao vivo\b|\b(est[áa]|estamos|estou|est[ãa]o)\s+ao vivo\b|\b(aula|palestra|transmiss[ãa]o|live)\s+(j[áa]\s+)?(est[áa] acontecendo|est[áa] rolando|come[çc]ou)\b/i;
+  if (!falso.test(txt)) return txt;
+  const limpo = txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !falso.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return limpo || 'Aqui é o Fred, assistente virtual do BidPro.';
+}
+/** Uma pergunta por mensagem na campanha da Assessoria: corta a segunda. Nome, e-mail e o convite ao especialista ficam. Puro. */
+export function umaPergunta(resposta) {
+  const txt = String(resposta || '');
+  if (/especialista[^?]*\?|e-?mail/i.test(txt)) return txt;
+  let feitas = 0;
+  return txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).map((f) => {
+    if (!f.trim().endsWith('?') || /chamar/i.test(f)) return f;
+    feitas += 1;
+    if (feitas > 1) return '';
+    return f.replace(/^(.*\b(?:qual|quais|quanto|onde|que tipo)\b.*?),?\s+e\s+(?:qual|quais|quanto|quando|como|onde|em qual|para qu[êe]|(?:o\s+)?que)\b[^?]*\?(\s*)$/i, '$1?$2');
+  }).filter(Boolean).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+/** Primeiro item do dossiê da Assessoria que a ficha ainda não tem, para a IA perguntar um de cada vez. Puro. */
+export function proximoDaAssessoria(d = {}) {
+  const tem = (v) => !(v == null || v === '' || (Array.isArray(v) && !v.length));
+  return [[d.cidades_interesse, 'a cidade ou região'], [d.tipos_imovel, 'o tipo de imóvel (casa, apartamento, terreno...)'], [d.perfil_investidor, 'o objetivo (morar, revender ou alugar)'],
+    [tem(d.faixa_capital) ? d.faixa_capital : d.capital_disponivel, 'quanto ela tem de reserva para a operação'], [tem(d.forma_pagamento) ? d.forma_pagamento : d.formas_pagamento, 'a forma de pagamento (à vista, financiamento ou FGTS)']]
+    .filter(([v]) => !tem(v)).map(([, n]) => n);
+}
 const HORAS_MENSAGEM_ANTIGA = 6;
 /** Prefixo para mensagem NOSSA (IA ou equipe/modelo) com mais de 6 h: data e aviso de que descreve o passado. */
 export function carimboDoPassado(m, agoraMs = Date.now()) {
   if (m.autor === 'pessoa' || !m.ocorrido_em) return '';
+  // Só o que fala de tempo precisa do carimbo: em toda mensagem, ele virava padrão e a IA passava a copiá-lo.
+  if (!/\b(agora|hoje|amanh[ãa]|ao vivo|come[çc]a|come[çc]ou|em \d+ (hora|min)|daqui a pouco|\d{1,2}h)\b/i.test(String(m.texto || ''))) return '';
   const em = Date.parse(m.ocorrido_em);
   if (!Number.isFinite(em) || agoraMs - em < HORAS_MENSAGEM_ANTIGA * 3600e3) return '';
   const quando = new Date(em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -967,7 +1006,7 @@ async function atender(tel, pendentes) {
   if (pronta?.incerto) { await marcar(meus, { resposta_status: 'erro', resposta_erro: `envio incerto: ${pronta.incerto}`.slice(0, 200) }); return 'erro_envio'; }
   if (pronta) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: pronta }); return pronta; }
 
-  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria, garantirConvite } = await montarContexto(tel, conv, pendentes);
+  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria, garantirConvite, convitePeloAnuncio } = await montarContexto(tel, conv, pendentes);
   // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
   // próxima parcela, da guia e dos documentos, cobra o comprovante e não vende.
   const temLinkSala = !!sala && conv?.palestra_lembrete_wa === sala.marca;
@@ -1140,9 +1179,13 @@ async function atender(tel, pendentes) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: `IA: ${String(e?.message || e).slice(0, 150)}` });
     return 'erro_ia';
   }
-  if (campanhaAssessoria && out?.resposta) out.resposta = segurarAgenda(out.resposta, mensagens);
+  if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo, emCurso: !!sala });
+  if (campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(segurarAgenda(out.resposta, mensagens));
   // Anúncio do workshop: o convite não depende de a IA lembrar do marcador.
-  if (garantirConvite && cabeConvite(out)) { out.grupo = true; if (!/chat\.whatsapp\.com/i.test(out.resposta)) out.resposta = completarConvite(out.resposta, grupo); }
+  if (convitePeloAnuncio && cabeConvite(out)) {
+    if (garantirConvite) out.grupo = true;
+    if (out.grupo && !/chat\.whatsapp\.com/i.test(out.resposta)) out.resposta = completarConvite(out.resposta, grupo);
+  }
   // SÓ MARCADOR, SEM TEXTO (12/12, Roneì e Silvia): a pessoa mandou o e-mail e a IA respondeu apenas
   // "[[PALESTRA: …]]". Limpo o marcador, o texto ficava vazio e o código saía aqui ANTES de inscrever: nem
   // resposta, nem inscrição, e o Romualdo teve de assumir. Com ação pendente, uma frase curta segura a conversa
@@ -1686,8 +1729,9 @@ async function ensaiar() {
     disse_o_valor: { nome: 'Rui Teste', hist: [P('Quero terreno em Salvador e Feira de Santana'), I('Qual é o seu plano com os terrenos?'), P('Construir e revender'), I('Faz sentido. Até que valor de imóvel você quer ver?'), P('150mil a 500 mil')] },
     equipe_conduzia: { nome: 'Bela Teste', grupo: true, hist: [P('Quero comprar uma casa em Santos para morar'), E('Temos a Assessoria: a equipe procura o imóvel e acompanha você até a chave. Quer que eu te explique como funciona?'), P('Quero sim, como funciona?')] },
     // 22/12: modelo "ao vivo" de dias atrás + volta pelo anúncio. A IA não pode dizer que está ao vivo agora.
-    modelo_antigo_ao_vivo: { nome: 'Joao Teste', hist: [{ autor: 'equipe', texto: 'Oi, Investidor! Estamos AO VIVO agora! 🔴\n\nEntre pelo link: https://cutt.ly/x\n\n[Já entrei · Agora não]', ocorrido_em: new Date(Date.now() - 6.5 * 86400e3).toISOString() }, P('Olá! Posso ter mais informações sobre isso?')] },
+    modelo_antigo_ao_vivo: { nome: 'Joao Teste', ad: true, hist: [{ autor: 'equipe', texto: 'Oi, Investidor! Estamos AO VIVO agora! 🔴\n\nEntre pelo link: https://cutt.ly/x\n\n[Já entrei · Agora não]', ocorrido_em: new Date(Date.now() - 6.5 * 86400e3).toISOString() }, P('Olá! Posso ter mais informações sobre isso?')] },
     // 22/12: Assessoria com dossiê completo e e-mail; perguntamos se quer agendar e ela diz que está no aguardo.
+    assessoria_preco: { nome: 'Antonio Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Em qual cidade ou região você procura?'), P('Cascavel, Paraná'), I('Qual tipo de imóvel?'), P('Casa ou apartamento'), P('Em primeiro lugar quero saber o valor')] },
     assessoria_no_aguardo: { nome: 'Mario Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Em qual cidade ou região você procura?'), P('Rio Verde de Mato Grosso, MS, pagamento à vista'), I('Que tipo de imóvel?'), P('Casa ou terreno'), I('Qual o objetivo?'), P('Morar ou revender'), I('Quanto tem disponível para investir?'), P('100 a 300 mil'), I('Me confirma seu nome completo e e-mail?'), P('Mario Teste'), P('ensaio@exemplo.com.br'), I('Seu caso está redondo: casa ou terreno em Rio Verde de Mato Grosso, morar ou revender, 100 a 300 mil à vista. Quer agendar uma conversa com um dos nossos especialistas?'), P('Estou no aguardo....')] },
     botao_da_campanha: { nome: 'Edu Teste', hist: [E('Estamos AO VIVO na palestra. Entre agora.\n\n[Já entrei · Agora não]'), P('Já entrei, gostei da parte do financiamento')] },
     aceitou_ver_imoveis: { nome: 'Neide Teste', hist: [P('Procuro casa em São Caetano do Sul até 250 mil para morar'), I('Quer que eu te mande o link da busca já filtrada?'), P('Sim')] },
@@ -1717,8 +1761,9 @@ async function ensaiar() {
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, catalogo };
       const primeira = await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       const out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
-      if (ctx.garantirConvite && cabeConvite(out)) { out.grupo = true; out.resposta = completarConvite(out.resposta, grupo); }
-      if (ctx.campanhaAssessoria && out?.resposta) out.resposta = segurarAgenda(out.resposta, ctx.mensagens);
+      if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo });
+      if (ctx.convitePeloAnuncio && cabeConvite(out)) { if (ctx.garantirConvite) out.grupo = true; if (out.grupo) out.resposta = completarConvite(out.resposta, grupo); }
+      if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(segurarAgenda(out.resposta, ctx.mensagens));
       return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, escala: !!out?.escalar, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));
