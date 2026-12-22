@@ -175,7 +175,9 @@ async function coletar(tenant) {
   console.log(`✅ [${tenant.fonte}] ${n} imóveis gravados/atualizados.`);
   if (completa) await varrerSumidos(tenant, noSite);
   else console.log(`  [${tenant.fonte}] varredura PULADA — listagem parcial.`);
-  await registrarSaude(supabase, tenant.fonte, prontos, 'astavero-api', { enumerados: itens.length });
+  // candidatos (22/12, #410): o que a listagem prova que está ABERTO e é imóvel. Sem isto a lacuna comparava os 41
+  // enumerados (inclui lote já fechado e não-imóvel) com o acervo e acusava OESTELEILOES 31/41 sem buraco real.
+  await registrarSaude(supabase, tenant.fonte, prontos, 'astavero-api', { enumerados: itens.length, candidatos: noSite.size });
   await registrarConhecimento(supabase, { fonte: tenant.fonte, plataforma: 'Astavero (Angular + API JSON)', acesso: 'fetch-post',
     custo: 'gratis', anti_bot: 'nenhum', enumeracao: 'POST /app/lotes {categoria:"Imóveis"} + /app/pregao/init por leilão + /app/pregao/lote {id} por lote',
     url_lote: '/pregao/<leilão>/<lote>', scraper: 'scraper-astavero.mjs', qualidade: qualidadeColeta(prontos) });
