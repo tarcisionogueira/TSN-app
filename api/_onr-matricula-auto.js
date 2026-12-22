@@ -126,8 +126,8 @@ export async function verificarEArquivar(reg, { userId = null, role = null } = {
   const status = String(s0.Status || '').trim() || null;
   const motivo = s0.MotivoDevolucao || s0['MotivoDevolução'] || null;
   let anexoId = reg.anexo_id || null; let aviso = null;
+  let imovelId = reg.imovel_id || null;
   if (urls.length && !anexoId) {
-    let imovelId = reg.imovel_id;
     if (!imovelId && reg.arrematado_id) {
       const [a] = (await sb('GET', `arrematados?id=eq.${reg.arrematado_id}&select=imovel_id`)) || [];
       if (UUID.test(String(a?.imovel_id || ''))) imovelId = a.imovel_id;
@@ -162,7 +162,7 @@ export async function verificarEArquivar(reg, { userId = null, role = null } = {
     anexo_id: anexoId, retorno: { TipoResposta: tipoResp || null, MotivoDevolucao: motivo, Status: status }, atualizado_em: new Date().toISOString(),
   }, 'return=representation')) || [];
   if (!atual.length) throw new Error('consulta feita, mas o pedido não foi atualizado no sistema');
-  return { status, tipoResp: tipoResp || null, motivo, urls, anexoId, aviso, devolvido: tipoResp === 'D' };
+  return { status, tipoResp: tipoResp || null, motivo, urls, anexoId, aviso, imovelId, devolvido: tipoResp === 'D' };
 }
 
 /**
@@ -208,9 +208,83 @@ export async function arquivarVisualizacao(linha, { userId = null } = {}) {
     }, 'return=representation')) || [];
     if (!novo?.id) return { anexoId: null, aviso: 'a matrícula foi pedida, mas não entrou nos documentos do lote' };
     await sb('PATCH', `onr_matriculas_leitura?id=eq.${linha.id}`, { anexo_id: novo.id }, 'return=minimal');
-    return { anexoId: novo.id, copia: !!copia };
+    return { anexoId: novo.id, copia: !!copia, imovelId };
   } catch (e) {
     console.warn('[onr-auto] visualização para os documentos do lote:', e?.message || e);
     return { anexoId: null, aviso: String(e?.message || e).slice(0, 200) };
   }
+}
+
+/**
+ * DOCUMENTOS DO REGISTRO NA PASTA DO IMÓVEL (22/12, dono: "sempre que qualquer pessoa gerar uma matrícula, um
+ * registro, mantenha atualizado na pasta do imóvel"). Lê o retorno do acompanhamento do e-Protocolo
+ * (GetPedidoAC_v4) e guarda em `imovel_anexos` todo PDF que vier nele — por link ou em base64 — menos boleto e nota
+ * de exigência. ⚠️ O nome exato do campo que traz a matrícula registrada não está na spec que temos e nenhum registro
+ * real passou ainda pelo WS: por isso a varredura é por FORMA (PDF), não por nome de campo, e cada campo encontrado
+ * fica no log. Dedup por protocolo (`onr_protocolos.docs_arquivados`). Nunca lança: devolve { arquivados, avisos }.
+ */
+export async function arquivarDocsRegistro(protocolo, retorno, { userId = null } = {}) {
+  const out = { arquivados: 0, avisos: [] };
+  try {
+    if (!protocolo?.id || !retorno || typeof retorno !== 'object') return out;
+    let imovelId = protocolo.imovel_id;
+    if (!UUID.test(String(imovelId || '')) && protocolo.arrematado_id) {
+      const [a] = (await sb('GET', `arrematados?id=eq.${protocolo.arrematado_id}&select=imovel_id`)) || [];
+      imovelId = a?.imovel_id;
+    }
+    if (!UUID.test(String(imovelId || ''))) { out.avisos.push('protocolo sem imóvel-âncora'); return out; }
+    const achados = [];
+    const andar = (v, caminho) => {
+      if (v == null || achados.length >= 10) return;
+      if (typeof v === 'string') {
+        if (/exig|boleto/i.test(caminho)) return;
+        const s = v.trim();
+        if (/^https:\/\/\S+$/i.test(s) && /\.pdf(\?|$)|download|arquivo|certid|anexo/i.test(s + caminho)) achados.push({ caminho, url: s });
+        else if (s.length > 800 && s.startsWith('JVBER')) achados.push({ caminho, b64: s });
+        return;
+      }
+      if (Array.isArray(v)) v.forEach((x, i) => andar(x, `${caminho}[${i}]`));
+      else if (typeof v === 'object') for (const [k, x] of Object.entries(v)) andar(x, caminho ? `${caminho}.${k}` : k);
+    };
+    andar(retorno, '');
+    if (!achados.length) return out;
+    const [p] = (await sb('GET', `onr_protocolos?id=eq.${protocolo.id}&select=docs_arquivados,numero_protocolo,matricula`)) || [];
+    const feitos = new Set((p?.docs_arquivados || []).map((x) => x.chave));
+    const novos = [];
+    for (const [i, a] of achados.entries()) {
+      const chave = a.url ? a.url.split('?')[0].slice(0, 300) : `b64:${a.b64.length}:${a.b64.slice(-40)}`;
+      if (feitos.has(chave)) continue;
+      console.log(`[onr-registro] protocolo ${protocolo.id}: PDF no campo ${a.caminho}`);
+      try {
+        let buf;
+        if (a.url) {
+          const r = await fetch(a.url, { signal: AbortSignal.timeout(60000) });
+          if (!r.ok) throw new Error(`download ${r.status}`);
+          buf = Buffer.from(await r.arrayBuffer());
+        } else buf = Buffer.from(a.b64, 'base64');
+        if (buf.subarray(0, 4).toString() !== '%PDF') throw new Error('não é PDF');
+        const num = String(p?.matricula || protocolo.matricula || '').replace(/[^\w.-]+/g, '') || 'sem_numero';
+        const nome = `matricula_registro_onr_${num}_${String(p?.numero_protocolo || protocolo.id).replace(/[^\w.-]+/g, '').slice(0, 30)}_${i + 1}.pdf`;
+        const path = `casos/${imovelId}/${Date.now()}_${nome}`;
+        const up = await fetch(`${SB}/storage/v1/object/documentos/${path}`, { method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/pdf' }, body: buf });
+        if (!up.ok) throw new Error(`storage ${up.status}`);
+        const [novo] = (await sb('POST', 'imovel_anexos', {
+          imovel_id: imovelId, tipo: 'outro', nome, storage_path: path, arrematado: !!protocolo.arrematado_id,
+          descricao: `Documento do registro (ONR e-Protocolo${p?.numero_protocolo ? ` ${p.numero_protocolo}` : ''}, campo ${a.caminho})`.slice(0, 300),
+          tamanho_kb: Math.round(buf.byteLength / 1024), criado_por: userId, data_documento: new Date().toISOString().slice(0, 10),
+        }, 'return=representation')) || [];
+        if (!novo?.id) throw new Error('não entrou na pasta');
+        novos.push({ chave, anexo_id: novo.id, campo: a.caminho, em: new Date().toISOString() });
+        out.arquivados++;
+      } catch (e) {
+        console.warn(`[onr-registro] PDF de ${a.caminho} não arquivado:`, e?.message || e);
+        out.avisos.push(`${a.caminho}: ${e?.message || e}`);
+      }
+    }
+    if (novos.length) await sb('PATCH', `onr_protocolos?id=eq.${protocolo.id}`, { docs_arquivados: [...(p?.docs_arquivados || []), ...novos] }, 'return=minimal');
+  } catch (e) {
+    console.warn('[onr-registro] arquivar documentos do registro:', e?.message || e);
+    out.avisos.push(String(e?.message || e).slice(0, 200));
+  }
+  return out;
 }

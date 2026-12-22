@@ -21,6 +21,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
 import { getUser } from './_auth.js';
 import { preco as precoCartorio, abrirServico, atualizar as atualizarServico, sb as sbCartorio, TIPO_DA_OPERACAO } from './_cartorio-servicos.js';
 import { configOnr, faltaOnr, listarCartorios, enviarTituloDigital, pedidoEprotocolo, URL_HOMOLOGACAO, TIPO_SERVICO, VIA_RUA } from './_onr-ws.js';
+import { arquivarDocsRegistro } from './_onr-matricula-auto.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -202,20 +203,22 @@ export default async function handler(req, res) {
 
     if (b.acao === 'acompanhar') {
       if (!UUID.test(String(b.id || ''))) return res.status(400).json({ error: 'id obrigatório' });
-      const [p] = (await sb('GET', `onr_protocolos?id=eq.${b.id}&select=id,id_pedido`)) || [];
+      const [p] = (await sb('GET', `onr_protocolos?id=eq.${b.id}&select=id,id_pedido,imovel_id,arrematado_id,matricula`)) || [];
       if (!p?.id_pedido) return res.status(404).json({ error: 'Protocolo sem pedido da ONR' });
       let r;
       try { r = await pedidoEprotocolo(p.id_pedido, { userId: user.id }); } catch (e) {
         console.warn('[onr-protocolo] acompanhar:', e?.message || e);
         return res.status(200).json({ ok: false, erro: e.message, codigo: e.codigo ?? null });
       }
+      // 22/12 (dono): PDF do registro que vier no acompanhamento entra na pasta do imóvel (nunca lança).
+      const arq = await arquivarDocsRegistro(p, r, { userId: user.id });
       const retorno = enxuto(r);
       const statusOnr = String(r?.Status ?? r?.StatusPedido ?? r?.DescricaoStatus ?? '').trim();
       const atual = (await sb('PATCH', `onr_protocolos?id=eq.${p.id}`, {
         retorno, atualizado_em: new Date().toISOString(), ...(statusOnr ? { notas: `ONR: ${statusOnr}` } : {}),
       }, 'return=representation')) || [];
       if (!atual.length) return res.status(200).json({ ok: false, erro: 'Consulta feita, mas o protocolo não foi atualizado no sistema' });
-      return res.status(200).json({ ok: true, status: statusOnr || null, retorno });
+      return res.status(200).json({ ok: true, status: statusOnr || null, retorno, docs_na_pasta: arq.arquivados, avisos_pasta: arq.avisos });
     }
 
     return res.status(400).json({ error: 'acao desconhecida' });

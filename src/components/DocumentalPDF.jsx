@@ -188,6 +188,22 @@ export function corpoDocumental({ imovel: d = {}, parecer: P = {}, bidscore: sb 
   <ul style="margin:0;padding-left:18px;">${lac.map(l => `<li style="color:#92400e;">${esc(l)}</li>`).join('')}</ul>
 </div>` : '';
 
+  // 22/12 (dono): tópico "Comparativo com a matrícula atualizada" (api/_comparar-matricula.js).
+  const CM = P.comparativoMatricula;
+  const dBr = (v) => { try { const x = new Date(String(v).length === 10 ? `${v}T12:00:00` : v); return isNaN(x) ? '' : x.toLocaleDateString('pt-BR'); } catch { return ''; } };
+  const comparativoHtml = CM && CM.resumo ? `
+<h2>Comparativo com a matrícula atualizada</h2>
+<div class="av" style="border:1px solid #ddd6fe;background:#f5f3ff;border-radius:8px;padding:12px 14px;">
+  <div style="font-size:10px;color:#6b7280;margin-bottom:6px;">Matrícula de ${esc(dBr(CM.nova && CM.nova.data) || '?')} comparada com ${CM.base && CM.base.origem === 'atos_do_relatorio' ? 'os atos lidos por este relatório (matrícula anterior não estava em arquivo)' : 'a matrícula lida por este relatório'}${CM.ultimoAtoAnterior || CM.ultimoAtoAtual ? ` · último ato: ${esc(CM.ultimoAtoAnterior || '?')} → ${esc(CM.ultimoAtoAtual || '?')}` : ''}.
+  <strong style="color:#4c1d95;">${CM.mudou ? esc(({ mantem: 'Parecer mantido', melhora: 'Parecer melhora', piora: 'Parecer piora' })[CM.impactoParecer] || '') : 'Sem mudança na matrícula'}</strong></div>
+  <p style="margin:0 0 6px;">${esc(CM.resumo)}</p>
+  ${(CM.atosNovos || []).length ? `<ul style="margin:0 0 6px;padding-left:18px;">${CM.atosNovos.map(a => `<li><strong>${esc(a.ato || '—')}${a.data ? ` · ${esc(dBr(a.data))}` : ''}</strong>: ${esc(a.descricao)} <em>(impacto ${esc(a.impacto)})</em></li>`).join('')}</ul>` : ''}
+  ${(CM.alteracoes || []).length ? `<ul style="margin:0 0 6px;padding-left:18px;">${CM.alteracoes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+  ${CM.parecerAtualizado ? `<p style="margin:0 0 6px;"><strong>No parecer:</strong> ${esc(CM.parecerAtualizado)}${CM.nivelRiscoSugerido && CM.nivelRiscoSugerido !== P.nivelRisco ? ` <strong>Risco sugerido: ${esc(CM.nivelRiscoSugerido)}.</strong>` : ''}</p>` : ''}
+  ${(CM.recomendacoes || []).length ? `<ul style="margin:0 0 6px;padding-left:18px;">${CM.recomendacoes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+  ${CM.limitacoes ? `<div style="font-size:10px;color:#92400e;">Limitação: ${esc(CM.limitacoes)}</div>` : ''}
+</div>` : '';
+
   const local = [d.cidade, d.estado].filter(Boolean).join('/');
   const geradoEm = (() => { try { return new Date(P.geradoEm || Date.now()).toLocaleDateString('pt-BR'); } catch { return new Date().toLocaleDateString('pt-BR'); } })();
 
@@ -234,6 +250,7 @@ ${paHtml}
 ${checklistHtml}
 ${partesProcessoHtml(P.partesProcesso, esc)}
 ${raioXHtml}
+${comparativoHtml}
 ${parecerHtml}
 ${lacunasHtml}
 ${certidoesHtml}

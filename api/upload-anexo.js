@@ -46,6 +46,7 @@ const TIPOS_OK     = ['matricula', 'edital', 'regras_venda', ...TIPOS_ARREMATE, 
 // encerram a assessoria (`regra_negocio['assessoria.encerramento']`) — duplicata ali é ruído no
 // exato ponto que decide o fim de um serviço pago.
 const TIPOS_UNICOS = ['matricula', 'edital', 'carta_arrematacao', 'matricula_registrada'];
+const GUARDA_ANTERIOR = ['matricula', 'matricula_registrada'];
 const MAX_BYTES    = 20 * 1024 * 1024; // 20 MB
 
 function sb(path, opts = {}) {
@@ -214,6 +215,22 @@ export default async function handler(req) {
   };
 
   let anexo;
+  let guardouAnterior = false;
+  // 22/12 (dono: "sempre que qualquer pessoa gerar uma matrícula, mantenha atualizado na pasta do imóvel"): matrícula
+  // nova NÃO apaga a anterior — ela fica na pasta como "Matrícula anterior" (é a base do comparativo do relatório
+  // documental, api/_comparar-matricula.js). Antes o arquivo antigo era apagado do Storage na troca.
+  if (anterior && GUARDA_ANTERIOR.includes(tipo)) {
+    const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    const dem = await sb(`imovel_anexos?id=eq.${anterior.id}`, { method: 'PATCH', body: JSON.stringify({ tipo: 'outro', descricao: `Matrícula anterior (substituída em ${hoje})` }) });
+    const demotada = dem.ok ? await dem.json().catch(() => []) : [];
+    if (!demotada.length) {
+      await storage(`object/${BUCKET}/${storagePath}`, { method: 'DELETE' });
+      console.error('upload-anexo: matrícula anterior não foi guardada:', dem.status, await dem.text().catch(() => ''));
+      return json({ error: 'Erro ao guardar a matrícula anterior; nada foi trocado' }, 500);
+    }
+    guardouAnterior = true;
+    anterior = null; // a vaga do tipo ficou livre: segue para o insert abaixo, sem apagar arquivo nenhum
+  }
   if (anterior) {
     // Substitui o registro existente (não há policy de UPDATE p/ client; aqui é service key)
     const upd = await sb(`imovel_anexos?id=eq.${anterior.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -237,5 +254,5 @@ export default async function handler(req) {
     [anexo] = await ins.json();
   }
 
-  return json({ anexo_id: anexo?.id, url_publica: urlPublica, storage_path: storagePath, replaced: !!anterior });
+  return json({ anexo_id: anexo?.id, url_publica: urlPublica, storage_path: storagePath, replaced: !!anterior || guardouAnterior, anterior_guardada: guardouAnterior });
 }

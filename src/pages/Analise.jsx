@@ -30,6 +30,7 @@ import MatriculaLeitura from '../components/MatriculaLeitura';
 import { gerarPDF } from '../components/RelatorioPDF';
 import { gerarLaudoPDF } from '../components/LaudoPDF';
 import { gerarDocumentalPDF, rotuloExecutado } from '../components/DocumentalPDF';
+import ComparativoMatricula from '../components/ComparativoMatricula';
 import { PartesProcesso } from '../components/PartesProcesso';
 import { gerarCombinadoPDF } from '../components/CombinadoPDF';
 import { scoreBidPro, scoreLabel } from '../utils/score';
@@ -3509,6 +3510,9 @@ export default function Analise() {
                   </div>
                 );
               })()}
+              {/* 22/12 (dono): matrícula mais nova na pasta do imóvel → tópico comparando com a que o relatório leu. */}
+              <ComparativoMatricula imovelId={imovelInicial?.id} parecer={parecerDocumental} docs={docsLeiloeiro}
+                onAtualizado={(c) => setParecerDocumental(p => (p ? { ...p, comparativoMatricula: c } : p))} />
               {parecerDocumental.parecer && (
                 <div style={{ fontSize:15, color:'#1e293b', lineHeight:1.85, whiteSpace:'pre-wrap', fontWeight:400 }}>
                   {parecerDocumental.parecer.replace(/§\s*SEÇÃO:/g, '\n§ ').trim()}

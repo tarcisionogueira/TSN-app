@@ -25,10 +25,28 @@ import { isCronAuthorized } from './_auth.js';
 import { configOnr, faltaOnr, saldoCreditos, comprarCreditosBoleto, visualizarMatricula, solicitarCertidaoMatricula, pedidoEprotocolo, lista } from './_onr-ws.js';
 import { sb, atualizar, cobrarCustas, enviarWhats, cobrancaPaga, avisarDono, valorOnr, linkCobranca, TIPOS, MODELO_RECEBIDO, MODELO_LEMBRETE, enviarBoletoCredito, avisarMatriculaLiberada, custoOnr } from './_cartorio-servicos.js';
 import { brl } from './_wa-parcelas.js';
-import { verificarEArquivar, arquivarVisualizacao } from './_onr-matricula-auto.js';
+import { verificarEArquivar, arquivarVisualizacao, arquivarDocsRegistro } from './_onr-matricula-auto.js';
+import { compararMatricula } from './_comparar-matricula.js';
 
 const BASE_ENVIO = (process.env.APP_BASE_URL || 'https://www.bidprobrasil.com.br').replace('://bidprobrasil', '://www.bidprobrasil');
 const dataBR = (t) => new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+// 22/12 (dono): matrícula nova na pasta do imóvel → o comparativo com a matrícula que o relatório documental leu sai
+// sozinho, nos relatórios documentais mais recentes do imóvel (até 2 por rodada: cada um é uma leitura de IA). Nunca lança.
+async function compararNosRelatorios(imovelId, log) {
+  if (!imovelId) return;
+  try {
+    const docs = (await sb('GET', `analises_documental?imovel_id=eq.${imovelId}&status=eq.concluida&select=user_id&order=updated_at.desc&limit=2`)) || [];
+    for (const d of docs) {
+      const r = await compararMatricula({ imovelId, userId: d.user_id });
+      log.comparativos = (log.comparativos || 0) + (r.ok && !r.jaFeito ? 1 : 0);
+      if (!r.ok) log.erros.push({ id: `imovel ${imovelId}`, etapa: 'comparativo da matrícula', erro: String(r.erro).slice(0, 200) });
+    }
+  } catch (e) {
+    console.warn(`[cartorio-cron] comparativo da matrícula, imóvel ${imovelId}:`, e?.message || e);
+    log.erros.push({ id: `imovel ${imovelId}`, etapa: 'comparativo da matrícula', erro: String(e?.message || e).slice(0, 200) });
+  }
+}
 
 async function encerrarAgendado(ag, status, campos = {}) {
   const r = await sb('PATCH', `juridico_envios_agendados?id=eq.${ag.id}`, { status, atualizado_em: new Date().toISOString(), ...campos }, 'return=representation');
@@ -250,6 +268,7 @@ export default async function handler(req, res) {
             if (s.tipo !== 'inteiro_teor') {
               const arq = await arquivarVisualizacao(linha, { userId: s.criado_por });
               if (!arq.anexoId) log.erros.push({ id: s.id, etapa: 'documentos do lote', erro: arq.aviso });
+              else if (arq.copia) await compararNosRelatorios(arq.imovelId, log);
             }
             // 22/12 (dono): "ele faz a comunicação e liberação" — a pessoa vinculada recebe a matrícula pelo mesmo fio.
             const em = await avisarMatriculaLiberada(concl, linha).catch((e) => ({ ok: false, erro: String(e?.message || e) }));
@@ -271,6 +290,12 @@ export default async function handler(req, res) {
           const [p] = s.onr_protocolo_id ? (await sb('GET', `onr_protocolos?id=eq.${s.onr_protocolo_id}&select=id,id_pedido`)) || [] : [];
           if (!p?.id_pedido) continue;
           const r = await pedidoEprotocolo(p.id_pedido, {});
+          // 22/12 (dono): PDF que vier no acompanhamento (matrícula registrada, certidão) entra na pasta do imóvel.
+          if (!seco) {
+            const [proto] = (await sb('GET', `onr_protocolos?id=eq.${p.id}&select=id,imovel_id,arrematado_id,matricula`)) || [];
+            const arq = await arquivarDocsRegistro(proto, r, { userId: s.criado_por });
+            if (arq.arquivados) await compararNosRelatorios(proto?.imovel_id, log);
+          }
           const boletos = lista(r?.Boletos, Object.keys(r?.Boletos || {})[0]);
           const url = boletos.map((x) => x?.URLBoleto).find((u) => /^https?:\/\//i.test(String(u || ''))) || null;
           const v = valorOnr(r?.VLRegistro);
@@ -316,6 +341,18 @@ export default async function handler(req, res) {
           }
         }
       } catch (e) { falha(s, s.status, e); }
+    }
+    // E) 22/12 (dono): certidão de inteiro teor pedida que ainda não entrou na pasta do imóvel. Antes só o envio agendado
+    // ao jurídico (F) e o botão "Verificar" da tela buscavam o PDF; a certidão pedida por serviço avulso ficava na ONR.
+    if (onrOk && !seco) {
+      const pend = (await sb('GET', `onr_matriculas_leitura?modalidade=eq.inteiro_teor&anexo_id=is.null&criado_em=gt.${new Date(Date.now() - 30 * 864e5).toISOString()}&atualizado_em=lt.${new Date(Date.now() - 2 * 36e5).toISOString()}&select=id,modalidade,id_pedido,imovel_id,arrematado_id,matricula,anexo_id,status&order=atualizado_em.asc&limit=5`)) || [];
+      for (const m of pend.filter((x) => x.id_pedido && !/devolvid/i.test(String(x.status || '')))) {
+        try {
+          const v = await verificarEArquivar(m, {});
+          if (v.anexoId) { log.certidoes_arquivadas = (log.certidoes_arquivadas || 0) + 1; await compararNosRelatorios(v.imovelId || m.imovel_id, log); }
+          if (v.devolvido) await avisarDono({ title: 'Certidão devolvida pelo cartório', body: `Matrícula ${m.matricula}: ${String(v.motivo || 'sem motivo').slice(0, 90)}.` });
+        } catch (e) { falha({ id: `certidão ${m.id}` }, 'certidao_inteiro_teor', e); } // padrao-ok: falha() grava o motivo no log da rodada e no console
+      }
     }
     // F) envios ao jurídico esperando matrícula (depois do B: a visualização pedida nesta rodada já sai agora)
     log.agendados = {};
