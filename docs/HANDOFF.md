@@ -18,6 +18,7 @@
 - Teste: `npm run testar:notas-fiscais` (inclui queda de conexão no meio sem nota em dobro).
 
 - **22/12, 15h:** código de serviço e impostos agora podem ser por produto (`composicoes[chave].fiscal`, vence o padrão `servico`); `notas_fiscais.chave` guarda o produto. Empresa: Lucro Presumido, NFS-e pelo WebISS (opção Prefeitura no Asaas). Curso em cadastro no 8.02, a validar com o contador.
+- **22/12, 15h30 (conferência das contas):** chave do Base OK. O Base recusou o cadastro do aviso por falta de `email`; corrigido com o e-mail público de contato e conferência reaberta. No Asaas a prefeitura exige certificado e aceita cancelamento; o cadastro fiscal ainda aparecia sem inscrição municipal, CNAE e série do RPS. Emissão continua desligada.
 
 ## 22/12 (noite) — Notas fiscais pela integração: o que a documentação confirma
 

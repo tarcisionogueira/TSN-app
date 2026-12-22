@@ -265,7 +265,7 @@ async function conferirContas(cfg) {
       const l = await base(cfg, '/webhooks');
       if (!Array.isArray(l.data)) throw new Error('lista de avisos ilegível');
       if (l.data.some((w) => w.url === URL_AVISO)) return 'já cadastrado';
-      await base(cfg, '/webhooks', { method: 'POST', body: { name: 'Notas do aplicativo', url: URL_AVISO, enabled: true, interrupted: false, sendType: 'NON_SEQUENTIALLY', authToken: tokenWebhookBase(), events: EVENTOS } });
+      await base(cfg, '/webhooks', { method: 'POST', body: { name: 'Notas do aplicativo', url: URL_AVISO, email: 'contato@bidprobrasil.com.br', enabled: true, interrupted: false, sendType: 'NON_SEQUENTIALLY', authToken: tokenWebhookBase(), events: EVENTOS } });
       return 'cadastrado agora';
     });
   }

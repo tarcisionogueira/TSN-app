@@ -61,7 +61,7 @@ globalThis.fetch = async (url, o = {}) => {
     return J(ext.invoices.find((i) => p.endsWith(i.id)));
   }
   assert.equal(u.hostname, 'api-sandbox.baseerp.com.br');
-  if (p === '/api/v2/webhooks') { if (o.method === 'POST') ext.avisos.push(b); return J({ data: ext.avisos }); }
+  if (p === '/api/v2/webhooks') { if (o.method === 'POST') { assert.ok(b.email, 'o Base recusa aviso sem email (22/12)'); ext.avisos.push(b); } return J({ data: ext.avisos }); }
   if (p === '/api/v2/customers') { if (o.method === 'POST') ext.clientesBase.push({ id: 9, ...b }); return J(o.method === 'POST' ? ext.clientesBase.at(-1) : { content: ext.clientesBase }); }
   if (p.startsWith('/api/v2/customers/')) return J({ id: 9 });
   if (p === '/api/v2/salesOrders') {
