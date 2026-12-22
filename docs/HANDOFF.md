@@ -6,6 +6,14 @@
 
 
 
+## 22/12 (16h20) — Sessão encerrada: onde a próxima continua
+
+- **Notas fiscais:** o emissor do WebISS entrou na `main` às 16h11 (push feito fora desta sessão, na conta do dono) e a emissão segue DESLIGADA. A tela do certificado está em Admin → Financeiro → Contabilidade → Notas de venda. O que falta está na seção abaixo e na pendência 743.
+- **Base:** o cadastro do aviso falhou às 15h31 por falta de e-mail; a correção está no ar e a nova tentativa é às 16h30. Ler `sistema_heartbeat` chave `nf_conferencia`: esperado `base_aviso = "cadastrado agora"`, e agora também `webiss_certificado` e `webiss_acesso`.
+- **Livro e revista direto na SEFAZ-BA** (em vez do Base, cerca de R$ 0,49 por nota): a SEFAZ publica o webservice, mas é outra integração e o credenciamento da empresa não foi confirmado. Recomendado começar pelo Base.
+- **Holding (repositório próprio):** as duas rotinas de documentos foram publicadas, mas a fila `drive_fila` ainda não rodou (16h00 e 16h10 passaram sem registro; 32 itens pendentes). Conferir primeiro se o agendamento aparece nos crons da Vercel desse projeto.
+- **Sem emissão real até agora:** nenhuma nota saiu, nem de teste com o CNPJ da empresa.
+
 ## 22/12 (16h) — Nota de serviço direto na prefeitura (WebISS): programada e DESLIGADA
 
 - **Decisão do dono:** Asaas só cobra; NFS-e sai pelo WebISS (`nf_emissao.emissor_servico = 'webiss'`); livro e revista seguem no Base. O caminho pelo Asaas continua no código como reserva (`emissor_servico: 'asaas'`).
