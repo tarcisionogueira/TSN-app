@@ -13,6 +13,8 @@
 - **`?checkout=1`** (`ProdutoPublico.jsx`): curso abre o `CheckoutRapido`; eBook (cartão do bônus) mostra só a caixa de compra, sem a apresentação. `?ref=` sem `checkout` é sempre a página de venda, mesmo na mesma aba.
 - **WhatsApp:** cada link do parceiro tem botão de envio; o link passou a `/p/...` (og-share), que agora lê nome e capa do banco. A IA de atendimento pode mandar link de compra a quem vai ao evento, se a pessoa pedir ou quiser comprar (`20261222b_wa_lancamento_permite_link_compra.sql`); "não prometa bônus" continua no texto.
 - **Capa cortada no celular:** as molduras usavam `object-fit: cover`. `components/ImagemInteira.jsx` mostra a capa completa, com a sobra preenchida por ela desfocada (Área de Membros, vitrine /educacao, página de venda, "Leve também"). No celular, o banner do topo fica inteiro acima do texto.
+- **Reajuste dos livros (dono):** "Lucre" e "O Lance" R$ 49,90, "Leilões Caixa" R$ 39,90 (`20261222c_reajuste_preco_ebooks.sql`). O kit segue R$ 997; livros 139,70 e total 4.020,70. Pesquisa: 10 livros do tema, 6 até R$ 29,90 e 4 acima de R$ 50; nenhuma venda paga dos três até aqui.
+- **Nota fiscal do kit:** a emissão está desligada (`api/_nfse.js`). O Asaas só emite nota de serviço; livro (NF-e) exige o Base ou outro emissor. Divisão dos R$ 997 a definir com o contador.
 - **Corrigido:** sem código de indicação, a Área de Membros punha o ID do usuário no `?ref=`, e `comprar_produto_iniciar` só casa com `codigo_indicacao` — a venda sairia sem comissão. Agora o código é gerado no clique; se falhar, a tela avisa e não copia link sem código.
 
 ## ▶️ RETOMAR POR AQUI (fechado em 22/12, noite)

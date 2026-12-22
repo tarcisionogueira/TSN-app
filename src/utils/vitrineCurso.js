@@ -91,14 +91,14 @@ const CONTEUDO = {
     incluso: [
       { t: 'Treinamento em vídeo', d: 'Valor: R$ 997,00. 7 aulas organizadas por dia, com acesso vitalício, no computador ou no celular.' },
       { t: '1 ano de BidPro Investidor Pro', d: 'Valor: R$ 899,00. Os 12 meses do plano são liberados junto com o curso.' },
-      { t: '3 livros digitais', d: 'Valor: R$ 74,70. "Lucre Antes de Arrematar", "O Lance Que Muda Tudo" e "Leilões Caixa: Mais Fácil do que Você Imagina".' },
+      { t: '3 livros digitais', d: 'Valor: R$ 139,70. "Lucre Antes de Arrematar", "O Lance Que Muda Tudo" e "Leilões Caixa: Mais Fácil do que Você Imagina".' },
       { t: 'Dossiê de Arrematação', d: 'A cada aula você preenche uma parte do seu plano. No fim, tem o seu dossiê pronto para usar.' },
       { t: 'Workshop: imóveis financiados e parcelados', d: 'Valor: R$ 497,00. Como comprar imóveis de leilão financiados e parcelados.' },
       { t: 'Workshop: posse de imóveis', d: 'Valor: R$ 297,00. Estratégias para tomar posse de imóveis arrematados, mesmo que estejam ocupados.' },
       { t: 'Guia das primeiras 48 horas', d: 'Valor: R$ 197,00. O que fazer nas primeiras 48 horas após a arrematação.' },
       { t: 'Dois encontros ao vivo', d: 'Valor: R$ 497,00. Com o Tarcísio, para analisar oportunidades reais.' },
       { t: 'Aula: parceria e assessoria', d: 'Valor: R$ 497,00. Arrematar em parceria e prestar assessoria a investidores.' },
-      { t: 'Valor total: R$ 3.955,70', d: 'Você paga só R$ 997,00 e leva tudo o que está nesta lista.' },
+      { t: 'Valor total: R$ 4.020,70', d: 'Você paga só R$ 997,00 e leva tudo o que está nesta lista.' },
     ],
     ferramenta: [
       'Mais de 40 mil imóveis de leilão em mais de 3.500 cidades, num lugar só',
