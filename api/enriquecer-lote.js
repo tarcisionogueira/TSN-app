@@ -296,6 +296,22 @@ export function datasLjud(txt) { // exportada (05/10, #98): os VEÍCULOS LJUD le
   const p2 = pracas.find(p => p.n === 2) || null;
   const ultima = p2 || p1;
   if (ultima.t < Date.now() - 86400000) {
+    // PRAÇAS VENCIDAS, VENDA DIRETA EM CICLOS (22/12, #766). Depois das praças a página publica
+    // "1º Ciclo - 08/01/2027 16:00 … 4º Ciclo - 10/02/2027" e o lote segue "Aberto para Lance".
+    // Ler só os Encerramentos dava encerradaEm = 11/12 e o lote caía como praça vencida todo dia
+    // (a coleta religava pela API, que já traz o ciclo em dt_fechamento, e a releitura desligava de
+    // novo): ~20% dos LJUD desligados estavam abertos. Ciclo futuro → próximo ciclo é a data do
+    // lote e o último ciclo é o prazo. Ciclo só vale aqui: com praça futura, a praça manda (acima).
+    const RE_CICLO = /(\d+)\s*[º°ª]\s*Ciclo\s*-\s*(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/gi;
+    const ciclos = [...txt.matchAll(RE_CICLO)]
+      .map(([, , d, mo, y, hh = '12', mm = '00']) => ({ dia: `${y}-${mo}-${d}`, t: Date.parse(`${y}-${mo}-${d}T${hh}:${mm}:00-03:00`) }))
+      .filter(c => Number.isFinite(c.t) && c.t >= Date.now() - 86400000)
+      .sort((a, b) => a.t - b.t);
+    if (ciclos.length) {
+      const prox = ciclos[0], ult = ciclos[ciclos.length - 1];
+      const fim = ult.t > prox.t ? new Date(ult.t).toISOString() : null;
+      return { inicio: prox.dia, fim, encerradaEm: null, encerramento: new Date(ult.t).toISOString(), praca2: null, ciclo: true };
+    }
     return { inicio: null, fim: null, encerradaEm: ultima.dia, encerramento: ultima.iso, praca2: null };
   }
   return { inicio: p1.dia, fim: p2 ? p2.iso : null, encerradaEm: null, encerramento: ultima.iso, praca2: p2 ? p2.iso : null };

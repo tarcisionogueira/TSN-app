@@ -6,6 +6,19 @@
 
 
 
+## 22/12 (noite, 8) — LJUD: venda direta em ciclos era lida como praça vencida (#766)
+
+- **Causa:** depois das duas praças a página do lote publica "1º Ciclo - 08/01/2027 … 4º Ciclo - 10/02/2027" e o lote
+  segue "Aberto para Lance". `datasLjud` (api/enriquecer-lote.js) lia só os Encerramentos → `encerradaEm` = 11/12; a
+  releitura em rodízio do runner residencial (`apurar-e-datar-residencial.mjs`, sobrescreve a data do LJUD) gravava e o
+  gatilho desligava. A coleta (API, `dt_fechamento` = próximo ciclo) religava no dia seguinte e a releitura desligava de
+  novo. Em 22/12: API com 1.062 imóveis abertos × 611 ativos no BidPro.
+- **Conserto:** praças vencidas + Ciclo futuro → `inicio` = próximo ciclo, `fim` = último ciclo. Teste em
+  `scripts/testes/datas-ljud.mjs`; conferido na página real (lote 104247/235598 → 08/01/2027 / 10/02/2027).
+- **Religação:** nenhuma à mão — a coleta diária grava `ativo: true` com a data da API. **Conferir em 23/12** se os
+  ativos do LJUD sobem para perto do total aberto da API e se nenhum lote com ciclo futuro cai como `praca_vencida`;
+  só então fechar #766.
+
 ## 22/12 (noite, 7) — Baixas de lotes: Caixa relistada sumia como "praça vencida" (#765) e LJUD (#766)
 
 **Pedido do dono:** um lote da Caixa que estava ok apareceu offline; "acredito terem muito mais baixas, apure em todos".

@@ -19,6 +19,12 @@ ok(uma.inicio === '2099-09-30' && uma.fim === null, `encerramento único → in�
 const passada = extrairDatasLeilao(pagina('1º Encerramento - 13/08/2020 11:00 2º Encerramento - 20/08/2020 11:00'));
 ok(passada.encerradaEm === '2020-08-20' && passada.inicio === null, 'datas passadas → encerradaEm (a última praça)');
 
+// 22/12 (lote 104247/235598, Andaraí/RJ): praças vencidas e venda direta em ciclos futuros → lote aberto.
+const ciclo = extrairDatasLeilao(pagina('2 lote(s) em RJ 1º Encerramento - 11/12/2020 15:00 2º Encerramento - 11/12/2020 17:15 1º Ciclo - 08/01/2099 16:00 2º Ciclo - 11/01/2099 16:00 3º Ciclo - 25/01/2099 16:00 4º Ciclo - 10/02/2099 16:00 voltar para o leilão'));
+ok(ciclo.encerradaEm === null && ciclo.inicio === '2099-01-08' && ciclo.fim === '2099-02-10T19:00:00.000Z', `praças vencidas + ciclo futuro → próximo ciclo / último ciclo (${ciclo.inicio} / ${ciclo.fim} / ${ciclo.encerradaEm})`);
+const cicloVencido = extrairDatasLeilao(pagina('1º Encerramento - 11/12/2020 15:00 2º Encerramento - 11/12/2020 17:15 1º Ciclo - 08/01/2021 16:00 2º Ciclo - 11/01/2021 16:00'));
+ok(cicloVencido.encerradaEm === '2020-12-11' && cicloVencido.inicio === null, 'praças e ciclos vencidos → encerradaEm (como antes)');
+
 ok(extrairDatasLeilao(pagina('sem rótulo nenhum 24/09/2026')).inicio === null, 'sem rótulo → nada (não cai no genérico)');
 
 // 07/10 (99369/217021): leilão unificado do TRT-2 — a página diz "Leilão - 03/11/2026 10:00", sem "Encerramento".
