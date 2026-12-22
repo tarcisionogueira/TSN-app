@@ -271,15 +271,18 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
       + 'Sem data nova, o caminho é (13/12, dono): para quem quer aprender, o curso gravado Pronto para Arrematar em 7 Dias no preço normal (R$ 997, com 90 dias do BidPro Investidor Pro); '
       + 'para quem quer arrematar com alguém do lado, a Assessoria. Não ofereça atendente.');
 
-  const hist = histEnsaio ? [...histEnsaio].reverse() : await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=id,autor,texto&order=criado_em.desc&limit=20`) || [];
+  const hist = histEnsaio ? [...histEnsaio].reverse() : await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=id,autor,texto,ocorrido_em&order=criado_em.desc&limit=20`) || [];
   hist.reverse();
   // Algo nosso saiu DEPOIS da fala pendente (campanha, link da sala): a fala dela vai para o fim, senão a IA não vê a quem responder.
   if (hist.length && hist.at(-1).autor !== 'pessoa' && pendentes.length) {
     const meus = new Set(pendentes.map((m) => m.id));
     hist.sort((a, b) => meus.has(a.id) - meus.has(b.id));
   }
+  // 22/12: o João voltou pelo anúncio e a IA abriu com "o Tarcísio está ao vivo agora" às 8h55 — copiou o modelo
+  // "Estamos AO VIVO agora!" que ele recebeu em 15/12. O histórico ia sem data, então mensagem nossa antiga parecia atual.
+  // Agora o que é NOSSO e tem mais de 6 h vai carimbado com a data e marcado como passado.
   const mensagens = hist.filter((m) => m.texto)
-    .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: m.texto }));
+    .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: carimboDoPassado(m) + m.texto }));
 
   const falasPessoa = hist.filter((m) => m.autor === 'pessoa').length;
   const pediu = pediuOferta(pendentes.map((m) => m.texto));
@@ -682,6 +685,16 @@ export function jaConvidadoPara(conv, grupo) {
 // ESTÁGIO DA CONVERSA (10/12, dono: "procurar saber mais da pessoa… conversa amigável e direcional, sem bate-pronto").
 // O código decide quando a IA pode recomendar: só depois de conhecer o OBJETIVO e o CAMINHO (aprender × arrematar)
 // e de pelo menos 3 falas da pessoa — ou antes, se ela PEDIR preço/como comprar. Prompt sozinho não segurou.
+const HORAS_MENSAGEM_ANTIGA = 6;
+/** Prefixo para mensagem NOSSA (IA ou equipe/modelo) com mais de 6 h: data e aviso de que descreve o passado. */
+export function carimboDoPassado(m, agoraMs = Date.now()) {
+  if (m.autor === 'pessoa' || !m.ocorrido_em) return '';
+  const em = Date.parse(m.ocorrido_em);
+  if (!Number.isFinite(em) || agoraMs - em < HORAS_MENSAGEM_ANTIGA * 3600e3) return '';
+  const quando = new Date(em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return `[mensagem de ${quando}, já passou: o que ela diz sobre "agora", "hoje", "ao vivo" ou horário NÃO vale para o momento atual] `;
+}
+
 const RE_PEDIU_OFERTA = /\b(pre[cç]o|quanto (custa|é|fica|sai)|valor (do|da|de)|como (fa[cç]o pra |eu )?(compr|assin|contrat|pag)|quero (assinar|comprar|contratar|fechar)|manda o link|tem (plano|curso)|planos?\b|assessoria|curso|palestra|inscri[cç][aã]o|inscrever|me inscrev|garantir (a |minha )?vaga|aula ao vivo)/i;
 export function pediuOferta(textos = []) { return textos.some((t) => RE_PEDIU_OFERTA.test(String(t || ''))); }
 export function estagioConversa({ perfil = {}, falasPessoa = 0, pediu = false } = {}) {
@@ -1662,6 +1675,8 @@ async function ensaiar() {
     sem_falar_da_palestra: { nome: 'Carlos Teste', hist: [P('Oi, queria entender como funciona leilão de imóvel')] },
     disse_o_valor: { nome: 'Rui Teste', hist: [P('Quero terreno em Salvador e Feira de Santana'), I('Qual é o seu plano com os terrenos?'), P('Construir e revender'), I('Faz sentido. Até que valor de imóvel você quer ver?'), P('150mil a 500 mil')] },
     equipe_conduzia: { nome: 'Bela Teste', grupo: true, hist: [P('Quero comprar uma casa em Santos para morar'), E('Temos a Assessoria: a equipe procura o imóvel e acompanha você até a chave. Quer que eu te explique como funciona?'), P('Quero sim, como funciona?')] },
+    // 22/12: modelo "ao vivo" de dias atrás + volta pelo anúncio. A IA não pode dizer que está ao vivo agora.
+    modelo_antigo_ao_vivo: { nome: 'Joao Teste', hist: [{ autor: 'equipe', texto: 'Oi, Investidor! Estamos AO VIVO agora! 🔴\n\nEntre pelo link: https://cutt.ly/x\n\n[Já entrei · Agora não]', ocorrido_em: new Date(Date.now() - 6.5 * 86400e3).toISOString() }, P('Olá! Posso ter mais informações sobre isso?')] },
     botao_da_campanha: { nome: 'Edu Teste', hist: [E('Estamos AO VIVO na palestra. Entre agora.\n\n[Já entrei · Agora não]'), P('Já entrei, gostei da parte do financiamento')] },
     aceitou_ver_imoveis: { nome: 'Neide Teste', hist: [P('Procuro casa em São Caetano do Sul até 250 mil para morar'), I('Quer que eu te mande o link da busca já filtrada?'), P('Sim')] },
     duvida_de_compra: { nome: 'Marcio Teste', hist: [P('Antes de comprar o curso: quantas horas de aula são? O acesso é por quanto tempo? Tem suporte?')] },
