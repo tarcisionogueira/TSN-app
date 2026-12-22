@@ -89,6 +89,9 @@ export function textoChegada({ nome, lanc, grupo }, agora = Date.now()) {
 const RE_PROMESSA = /\b(?:(?:j[áa]\s+)?te\s+(?:mando|envio|passo)|vou\s+(?:te\s+)?(?:mandar|enviar|passar|separar|buscar|procurar)|(?:mando|envio)\s+(?:j[áa]|agora|em\s+seguida)|j[áa]\s+(?:te\s+)?(?:mando|envio))\b/i;
 const RE_OFERECEU = /\b(?:quer|posso|gostaria|prefere)\b[^?]*\b(?:mand|envi|mostr|separ|busc|link|ver\b|veja)[^?]*\?/i;
 const RE_ALVO = /link|busca|im[óo]ve|casa|apartamento|terreno|op[çc]/i;
+// 22/12: o Mário (campanha Assessoria) disse "estou no aguardo" e ouviu "sua solicitação já está registrada; um especialista
+// entra em contato" — ficou sem o link de agendamento, e ninguém ia chamar. Quem marca a reunião é a pessoa, pelo link.
+export const RE_CONTATO_PROMETIDO = /\b(?:(?:j[áa]\s+)?est[áa]\s+registrad|(?:foi|ficou)\s+registrad|(?:vai|v[ãa]o|ir[áa]|ir[ãa]o)\s+(?:te\s+)?(?:entrar\s+em\s+contato|chamar|ligar|retornar)|entra(?:r[áa])?\s+em\s+contato\s+com\s+voc[êe]|(?:te|lhe)\s+(?:chama|liga|retorna)\s+(?:em\s+breve|logo|assim\s+que))/i;
 /**
  * Condição de lançamento valendo AGORA entra no próprio catálogo, no lugar do preço e do link normais do curso. Com os dois à
  * vista a IA mandava o normal (R$ 997) com a condição da palestra aberta (ensaio de 15/12). Vale de 1 h depois do evento até
@@ -169,6 +172,7 @@ export function ficouDevendo({ resposta = '', mensagens = [], entrega = false } 
   if (!entrega && !resposta.trim()) return 'vazia';
   if (!entrega && /#\/busc/i.test(resposta)) return 'busca';
   if (entrega || /https?:\/\//i.test(resposta)) return null;
+  if (RE_CONTATO_PROMETIDO.test(resposta)) return 'contato';
   if (resposta.split(/(?<=[.!?\n])/).some((f) => !f.trim().endsWith('?') && RE_PROMESSA.test(f) && RE_ALVO.test(f) && !/\bse\s+(?:voc[êe]|quiser|preferir)/i.test(f))) return 'promessa';
   const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
   const nossa = String(mensagens[i]?.conteudo || '');
