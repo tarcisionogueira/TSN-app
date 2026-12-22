@@ -25,7 +25,7 @@ export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { getUser } from './_auth.js';
 import { preco as precoCartorio } from './_cartorio-servicos.js';
-import { dadosDoImovel, resolverCartorio, verificarEArquivar, cartoriosDaUf } from './_onr-matricula-auto.js';
+import { dadosDoImovel, resolverCartorio, verificarEArquivar, cartoriosDaUf, arquivarVisualizacao } from './_onr-matricula-auto.js';
 import { configOnr, faltaOnr, visualizarMatricula, reabrirMatricula, solicitarCertidaoMatricula, FINALIDADES_CERTIDAO, URL_HOMOLOGACAO, TIPO_SERVICO } from './_onr-ws.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -202,7 +202,8 @@ export default async function handler(req, res) {
           ambiente: cfg.base, pedido_por: user.id,
         }, 'return=representation')) || [];
         if (!r.URLVisualizacao) console.warn('[onr-matricula] pedir: ONR aceitou mas não devolveu URLVisualizacao', r.IDPedidoArisp);
-        return res.status(200).json({ ok: true, registro: linha || null, url: r.URLVisualizacao || null, valor_total: num(r.ValorTotal) });
+        const arq = linha ? await arquivarVisualizacao(linha, { userId: user.id }) : { aviso: 'pedido sem registro' }; // nunca lança
+        return res.status(200).json({ ok: true, registro: linha || null, url: r.URLVisualizacao || null, valor_total: num(r.ValorTotal), anexo_id: arq.anexoId || null, aviso: arq.anexoId ? null : arq.aviso });
       } catch (e) {
         console.warn('[onr-matricula] pedir:', e?.message || e);
         return res.status(200).json({ ok: false, erro: e.message, codigo: e.codigo ?? null });
