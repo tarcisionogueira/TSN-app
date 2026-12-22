@@ -33,6 +33,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { nomePlano } from '../src/utils/nomePlano.js';
 import { cartaoCursoParcelado } from '../src/utils/taxaHonorario.js';
+import { textoDiretrizes, SELECT_ATIVAS } from './_ia-diretrizes.js';
 import { criarContaPeloWhatsapp } from './_wa-conta.js';
 import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
@@ -208,21 +209,19 @@ export function codigoClienteDoTexto(texto) {
   return m ? m[1].toLowerCase() : null;
 }
 
-// LIÇÕES DO SDR: sugestões que o agente de aprendizado (whatsapp-sdr-aprendizado-cron) extraiu das
-// conversas e que o DONO marcou como aplicadas no Admin → Qualidade. Só as aprovadas entram no
-// prompt: as conversas vêm de terceiros, e texto delas nunca vira instrução sem revisão humana.
+// DIRETRIZES APRENDIDAS (22/12, dono): instruções do dono + lições do supervisor (whatsapp-sdr-aprendizado-cron) que o
+// dono ativou, uma por linha em `ia_diretrizes` (api/_ia-diretrizes.js). Antes vinham das 3 últimas RODADAS aprovadas em
+// aprendizado_sugestoes, e a 4ª aprovação tirava do prompt, calada, tudo o que fora aprovado antes. Proposta do
+// supervisor nunca entra aqui: só `status = ativa`.
 let _licoes = { em: 0, texto: '' };
 async function licoesSdr() {
   if (Date.now() - _licoes.em < 10 * 60_000) return _licoes.texto;
   try {
-    const rows = await sb('GET', 'aprendizado_sugestoes?escopo=eq.whatsapp_sdr&aplicado=eq.true&select=detalhe&order=criado_em.desc&limit=3') || [];
-    const itens = rows.flatMap((r) => (Array.isArray(r?.detalhe?.sugestoes) ? r.detalhe.sugestoes : []))
-      .map((it) => [it.titulo, it.acao].filter(Boolean).join(': ').replace(/[\r\n]+/g, ' ').slice(0, 240))
-      .filter(Boolean).slice(0, 20); // 17/12: 12 cortava as rodadas aprovadas mais antigas
-    _licoes = { em: Date.now(), texto: itens.length ? ` Lições aprovadas pela equipe a partir de conversas anteriores (siga-as): ${itens.map((t) => `• ${t}`).join(' ')}` : '' };
+    _licoes = { em: Date.now(), texto: textoDiretrizes((await sb('GET', SELECT_ATIVAS)) || []) };
   } catch (e) {
-    console.warn('[wa-resp] lições do SDR ilegíveis (segue sem):', e?.message || e);
-    _licoes = { em: Date.now(), texto: '' };
+    // Sem as diretrizes a IA volta ao comportamento do código puro: erro alto, para aparecer no get_runtime_errors.
+    console.error('[wa-resp] diretrizes da IA ilegíveis (segue sem):', e?.message || e);
+    _licoes = { em: Date.now() - 9 * 60_000, texto: _licoes.texto }; // mantém o último texto bom e tenta de novo em 1 min
   }
   return _licoes.texto;
 }

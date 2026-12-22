@@ -479,6 +479,18 @@ nuvem — pede por SQL:
   GESTAO, RJ, PECINI, SUBLIME, HASTA, LEILOESRN, SOLEON (+veículos), ARNALDO, GLOBO, LEJE, BAYIT, DEGRAU, VLANCE e a Leiloar (lista em `scripts/runner-celular.sh`); PW, VENDASGOV, SUPERBID e o radar seguem no PC. Pulso: heartbeat `celular_vivo`. Comando novo: edite a LISTA, commit, peça `atualizar`. Resultado em `saida`.
 - Depois de reiniciar, o celular só volta a rodar quando o Termux for ABERTO uma vez (sem Termux:Boot — versão Play).
 
+## 🧠 Instrução do dono sobre como a IA conversa = linha em `ia_diretrizes` (dono, 22/12)
+
+O aprendizado da IA do WhatsApp mora em `ia_diretrizes` (uma regra por linha; `api/_ia-diretrizes.js`). As `ativa`
+entram em toda resposta da IA e no prompt do supervisor (`whatsapp-sdr-aprendizado-cron`), que a cada rodada **propõe**
+lições novas (`proposta`, o dono ativa no Admin → Qualidade) e **audita** cada ativa nas conversas (`ultima_auditoria`:
+descumprida em N de M). Quando o dono der uma instrução sobre argumentação/atendimento da IA numa sessão, **grave a
+regra** (além de qualquer ajuste de código):
+`insert into ia_diretrizes (tema, regra, porque, origem, status, prioridade, decidido_em) values ('<tema>', '<regra em 1-3 frases>', 'Dono, dd/mm: <caso>', 'dono', 'ativa', 1, now());`
+Temas: qualificacao · pagamento · oferta · preco · imoveis · evento · tom · conversa. Regra que muda outra: arquive a
+antiga (`status='arquivada'`). Para ver se as regras pegaram:
+`select id, origem, left(regra,80), ultima_auditoria from ia_diretrizes where status='ativa' order by (ultima_auditoria->>'violadas')::int desc nulls last;`
+
 ## 💳 Ferramentas com franquia grátis — NÃO gerar custo novo (dono, 22/10)
 
 **Regra:** nada de custo novo de uso. Toda ferramenta com franquia tem freio que lê o consumo REAL e,

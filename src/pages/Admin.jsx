@@ -9983,6 +9983,27 @@ function QualidadeTab() {
     if (error) { console.error('[aprendizado] aplicar sugestão:', error.message); return; }
     setSug(s => s.map(x => x.id === id ? { ...x, aplicado } : x));
   };
+  // DIRETRIZES DA IA (22/12, dono): o que a IA do WhatsApp aprendeu, uma regra por linha (ia_diretrizes). As ativas entram no
+  // prompt; as propostas do supervisor esperam aqui. As RPCs devolvem a linha mudada: sem linha, nada mudou (forma nº 3).
+  const [dir, setDir] = React.useState([]);
+  const [dirErro, setDirErro] = React.useState('');
+  const [novaRegra, setNovaRegra] = React.useState({ regra: '', tema: 'conversa', porque: '' });
+  const carregarDir = React.useCallback(async () => {
+    const { data, error } = await supabase.rpc('admin_ia_diretrizes');
+    if (error) { setDirErro(`Não consegui ler as diretrizes: ${error.message}`); return; }
+    setDirErro(''); setDir(Array.isArray(data) ? data : []);
+  }, []);
+  const decidirDir = async (id, status) => {
+    const { data, error } = await supabase.rpc('admin_ia_diretriz_decidir', { p_id: id, p_status: status });
+    if (error || !data?.length) { setDirErro(`Não mudou: ${error?.message || 'sem permissão ou diretriz inexistente'}`); return; }
+    carregarDir();
+  };
+  const criarDir = async () => {
+    if (novaRegra.regra.trim().length < 10) { setDirErro('Escreva a regra com pelo menos 10 caracteres.'); return; }
+    const { data, error } = await supabase.rpc('admin_ia_diretriz_criar', { p_regra: novaRegra.regra, p_tema: novaRegra.tema, p_porque: novaRegra.porque });
+    if (error || !data?.length) { setDirErro(`Não salvou: ${error?.message || 'sem permissão'}`); return; }
+    setNovaRegra({ regra: '', tema: 'conversa', porque: '' }); carregarDir();
+  };
   // Anomalias de relatório (achado 13/09): `relatorio_anomalias` era gravada pelo gerador
   // e só LIDA (health-check e o cron de aprendizado) — nada marcava `resolvido`, então a
   // fila só crescia (42 abertas, 2 resolvidas em 14 dias) e o alerta do painel de saúde
@@ -10005,7 +10026,7 @@ function QualidadeTab() {
     if (error) { console.error('[anomalias] resolver:', error.message); return; }
     setAnom(a => a.filter(x => x.id !== id));
   };
-  React.useEffect(() => { carregar(); carregarSug(); carregarAnom(); }, [carregar, carregarSug, carregarAnom]);
+  React.useEffect(() => { carregar(); carregarSug(); carregarAnom(); carregarDir(); }, [carregar, carregarSug, carregarAnom, carregarDir]);
   const alertas = (inv || []).filter(i => i.status === 'alerta');
   const listaSug = (d) => {
     const arr = d?.sugestoes?.sugestoes || d?.sugestoes || [];
@@ -10055,6 +10076,53 @@ function QualidadeTab() {
         </div>
       )}
 
+      {/* Diretrizes da IA do WhatsApp (22/12): instruções do dono + lições do supervisor, uma por linha. */}
+      <div style={{ marginTop: 22 }}>
+        <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:8, flexWrap:'wrap' }}>
+          <h3 style={{ margin:0, fontSize:15 }}>🧠 Diretrizes da IA do WhatsApp</h3>
+          <span style={{ fontSize:12, color:'#64748b' }}>As ativas entram em toda resposta da IA. O supervisor propõe e confere, a cada rodada, se cada uma foi cumprida.</span>
+          <button onClick={carregarDir} style={{ marginLeft:'auto', padding:'6px 10px', borderRadius:8, border:'1px solid #e2e8f0', background:'white', cursor:'pointer' }}>↻</button>
+        </div>
+        {dirErro && <div style={{ fontSize:12.5, color:'#b91c1c', marginBottom:8 }}>{dirErro}</div>}
+        <div style={{ border:'1px solid #e2e8f0', borderRadius:12, padding:'10px 12px', marginBottom:10, background:'#f8fafc' }}>
+          <div style={{ fontSize:12.5, fontWeight:700, color:'#0f172a', marginBottom:6 }}>Nova instrução sua (entra ativa)</div>
+          <textarea value={novaRegra.regra} onChange={e => setNovaRegra(n => ({ ...n, regra: e.target.value }))} maxLength={500} rows={2}
+            placeholder="Ex.: Pergunte quanto a pessoa tem de reserva; não pergunte a forma de pagamento." style={{ width:'100%', fontSize:13, padding:8, borderRadius:8, border:'1px solid #cbd5e1', boxSizing:'border-box' }} />
+          <div style={{ display:'flex', gap:8, marginTop:6, flexWrap:'wrap' }}>
+            <select value={novaRegra.tema} onChange={e => setNovaRegra(n => ({ ...n, tema: e.target.value }))} style={{ fontSize:12.5, padding:'6px 8px', borderRadius:8, border:'1px solid #cbd5e1' }}>
+              {['qualificacao','pagamento','oferta','preco','imoveis','evento','tom','conversa'].map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+            <input value={novaRegra.porque} onChange={e => setNovaRegra(n => ({ ...n, porque: e.target.value }))} maxLength={600} placeholder="Por quê (opcional): o caso que motivou"
+              style={{ flex:1, minWidth:180, fontSize:12.5, padding:'6px 8px', borderRadius:8, border:'1px solid #cbd5e1' }} />
+            <button onClick={criarDir} style={{ fontSize:12, fontWeight:700, padding:'6px 12px', borderRadius:8, border:'none', background:'#0f172a', color:'white', cursor:'pointer' }}>Salvar</button>
+          </div>
+        </div>
+        {!dir.length ? (
+          <div style={{ fontSize:13, color:'#94a3b8' }}>Nenhuma diretriz carregada.</div>
+        ) : dir.map(d => {
+          const au = d.ultima_auditoria;
+          return (
+            <div key={d.id} style={{ border:'1px solid ' + (d.status === 'proposta' ? '#fde68a' : '#e2e8f0'), borderRadius:10, padding:'8px 12px', marginBottom:6, background: d.status === 'proposta' ? '#fffbeb' : d.status === 'arquivada' ? '#f8fafc' : 'white', opacity: d.status === 'arquivada' ? 0.6 : 1 }}>
+              <div style={{ display:'flex', gap:8, alignItems:'flex-start', justifyContent:'space-between', flexWrap:'wrap' }}>
+                <div style={{ flex:1, minWidth:220, fontSize:12.5, color:'#334155', lineHeight:1.5 }}>
+                  <span style={{ fontSize:10.5, fontWeight:700, color: d.origem === 'dono' ? '#7c3aed' : '#0369a1', marginRight:6 }}>{d.origem === 'dono' ? 'DONO' : 'SUPERVISOR'} · {d.tema}{d.status !== 'ativa' ? ` · ${d.status}` : ''}</span>
+                  {d.regra}
+                  {d.porque && <div style={{ color:'#64748b', fontSize:11.5 }}>{d.porque}</div>}
+                  {d.substitui_id && <div style={{ color:'#92400e', fontSize:11.5 }}>Substitui a diretriz nº {d.substitui_id} (ativar arquiva a antiga).</div>}
+                  {au && <div style={{ fontSize:11.5, color: au.violadas ? '#b91c1c' : '#059669' }}>
+                    {au.violadas ? `Descumprida em ${au.violadas} de ${au.conversas} conversas` : `Cumprida nas ${au.conversas} conversas lidas`} ({new Date(au.em).toLocaleDateString('pt-BR')}){au.exemplo ? ` — ${au.exemplo}` : ''}
+                  </div>}
+                </div>
+                <div style={{ display:'flex', gap:6 }}>
+                  {d.status !== 'ativa' && <button onClick={() => decidirDir(d.id, 'ativa')} style={{ fontSize:11, fontWeight:700, padding:'4px 10px', borderRadius:8, border:'1px solid #a7f3d0', background:'#ecfdf5', color:'#059669', cursor:'pointer' }}>Ativar</button>}
+                  {d.status !== 'arquivada' && <button onClick={() => decidirDir(d.id, 'arquivada')} style={{ fontSize:11, fontWeight:700, padding:'4px 10px', borderRadius:8, border:'1px solid #e2e8f0', background:'white', color:'#64748b', cursor:'pointer' }}>{d.status === 'proposta' ? 'Descartar' : 'Arquivar'}</button>}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
       {/* Sugestões do supervisor de IA (Gemini) — meta-aprendizado; o dono revisa e aprova. */}
       <div style={{ marginTop: 22 }}>
         <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:8 }}>
@@ -10071,9 +10139,10 @@ function QualidadeTab() {
               <div style={{ fontSize:13, fontWeight:700, color:'#0f172a' }}>{s.resumo || 'Revisão de qualidade'}</div>
               <div style={{ display:'flex', alignItems:'center', gap:8 }}>
                 <span style={{ fontSize:11, color:'#94a3b8' }}>{s.criado_em ? new Date(s.criado_em).toLocaleDateString('pt-BR') : ''}</span>
-                <button onClick={() => aplicarSug(s.id, !s.aplicado)} style={{ fontSize:11, fontWeight:700, padding:'4px 10px', borderRadius:8, border:'1px solid ' + (s.aplicado ? '#a7f3d0' : '#e2e8f0'), background: s.aplicado ? '#ecfdf5' : 'white', color: s.aplicado ? '#059669' : '#334155', cursor:'pointer' }}>
+                {/* 22/12: rodada do SDR do WhatsApp não é mais aprovada aqui — cada lição virou diretriz própria (painel acima). */}
+                {s.escopo === 'whatsapp_sdr' ? <span style={{ fontSize:11, color:'#64748b' }}>lições no painel de diretrizes</span> : <button onClick={() => aplicarSug(s.id, !s.aplicado)} style={{ fontSize:11, fontWeight:700, padding:'4px 10px', borderRadius:8, border:'1px solid ' + (s.aplicado ? '#a7f3d0' : '#e2e8f0'), background: s.aplicado ? '#ecfdf5' : 'white', color: s.aplicado ? '#059669' : '#334155', cursor:'pointer' }}>
                   {s.aplicado ? '✓ Aplicada' : 'Marcar aplicada'}
-                </button>
+                </button>}
               </div>
             </div>
             <ul style={{ margin:'4px 0 0', paddingLeft:18 }}>
