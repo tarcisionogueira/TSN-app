@@ -159,3 +159,25 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   assert.equal(completarConvite('Oi?', g, Date.parse('2026-12-23T01:00:00Z')), 'Oi?', 'evento passado não entra');
   console.log('✓ convite do anúncio sempre com dia e hora');
 }
+// 22/12: nada interno vaza, "ao vivo" só no horário, uma pergunta por mensagem e a ficha da Assessoria em ordem.
+{
+  const { limparSaidaWa, carimboDoPassado, semAoVivoFalso, umaPergunta, proximoDaAssessoria } = await import('../../api/whatsapp-responder.js');
+  const velho = new Date(Date.now() - 86400e3).toISOString();
+  const c = carimboDoPassado({ autor: 'equipe', texto: 'Estamos AO VIVO agora!', ocorrido_em: velho });
+  assert.match(c, /^\[mensagem de/); assert.equal(carimboDoPassado({ autor: 'ia', texto: 'Qual cidade?', ocorrido_em: velho }), '');
+  assert.equal(limparSaidaWa(c + 'Oi, tudo bem?'), 'Oi, tudo bem?');
+  assert.equal(limparSaidaWa('[mensagem de 22/12, 13:00, já passou: o que ela diz sobre "agora" ou horário NÃO vale per_venda_curso] Olá!'), 'Olá!', 'o vazamento real');
+  assert.equal(limparSaidaWa('[mensagem de 22/12, 13:00, já passou\n\nOlá!'), 'Olá!');
+  const g = { data: '2026-12-22T23:00:00Z' }; const as9 = Date.parse('2026-12-22T12:00:00Z'); const as2030 = Date.parse('2026-12-22T23:30:00Z');
+  const f = 'Oi, João! O Tarcísio está ao vivo agora mostrando o erro. Você já viu algum imóvel?';
+  assert.equal(semAoVivoFalso(f, { grupo: g }, as9), 'Oi, João! Você já viu algum imóvel?');
+  assert.equal(semAoVivoFalso(f, { grupo: g }, as2030), f, 'no horário pode'); assert.equal(semAoVivoFalso(f, { emCurso: true }, as9), f);
+  assert.equal(semAoVivoFalso('A aula é ao vivo?', { grupo: g }, as9), 'A aula é ao vivo?');
+  assert.equal(umaPergunta('Maravilha. Qual tipo de imóvel você está buscando e qual é o seu objetivo?'), 'Maravilha. Qual tipo de imóvel você está buscando?');
+  assert.equal(umaPergunta('Casa ou apartamento? E busca para morar ou alugar?'), 'Casa ou apartamento?');
+  assert.equal(umaPergunta('Posso te chamar de Ana? Qual cidade você procura?'), 'Posso te chamar de Ana? Qual cidade você procura?');
+  const fim = 'É isso? Quer falar com um dos nossos especialistas?'; assert.equal(umaPergunta(fim), fim);
+  assert.match(proximoDaAssessoria({ cidades_interesse: [{ cidade: 'X' }] })[0], /tipo de imóvel/);
+  assert.deepEqual(proximoDaAssessoria({ cidades_interesse: [1], tipos_imovel: ['casa'], perfil_investidor: ['revenda'], capital_disponivel: 1e5, formas_pagamento: ['a_vista'] }), []);
+  console.log('✓ sem vazamento de carimbo, sem "ao vivo" falso e uma pergunta por mensagem');
+}
