@@ -504,6 +504,17 @@ e só para a fila abaixo. Antes de gastar, confira o saldo:
 3. Emílio Matos: conferir se os ~86 veículos já vêm pelo portal SUPERBID antes de coletar (#282).
 4. Recon das fontes pequenas restantes de veículo (Sublime, Uberlândia, Hasta, Leilotech/Topo).
 
+## 🏛️ Conciliação e contabilidade são da HOLDING (dono, 22/12)
+
+Desde a competência **2026-11**, conciliação bancária, DRE, fechamento do mês e todo contato com a contabilidade
+(Maxximus) são feitos pela **holding**, não por este app. Aqui ficam **vendas e notas fiscais de venda** (aba
+Financeiro › Notas fiscais). Regra em `regra_negocio` (`financeiro.conciliacao_e_contabilidade_na_holding`) e trava em
+`contabilidade_envio_permitido(competencia)`, que o `contabilidade-mensal-cron` e o botão Enviar de `api/conciliacao.js`
+consultam. **Não religue** a sub-aba de conciliação, o Monitor, o selo "a classificar" nem o envio ao contador, e não
+classifique lançamento em 9.9: isso é trabalho da holding. As tabelas `conciliacao_*` ficam congeladas como histórico
+(apagá-las é decisão do dono). O `conciliacao-sync-cron` continua vivo **só** porque dá a baixa do honorário pago por Pix
+(`honorario_pix_conciliar`) — reduzi-lo é a pendência #753, não desligá-lo.
+
 ## ✉️ E-mail enviado à mão pela sessão (Resend MCP) = formato de CARTA (dono, 26/10)
 
 **Canal (dono, 07/12):** todo e-mail sobre leilão, arrematação ou caso de cliente (inclusive ao jurídico) sai pelo

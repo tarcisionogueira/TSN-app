@@ -104,6 +104,21 @@ export default async function handler(req, res) {
 
   const chave = `contabilidade_envio_${comp}`;
   try {
+    // 22/12 (dono): conciliação e contabilidade passaram para a HOLDING desde 2026-11. A regra mora em
+    // regra_negocio e quem decide é contabilidade_envio_permitido(). Não conseguiu ler → `ler` lança e NÃO envia.
+    const permitido = await ler('rpc/contabilidade_envio_permitido', { method: 'POST', body: JSON.stringify({ p_competencia: comp }) });
+    if (permitido !== true) {
+      const detalhe = `pulado ${comp} (${acao}): conciliação e contabilidade são da holding`;
+      const hb = await sb('sistema_heartbeat?on_conflict=chave', {
+        method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ chave: 'contabilidade_mensal', ultimo_em: new Date().toISOString(), detalhe }),
+      });
+      if (!hb.ok) console.error('[contabilidade-mensal] carimbo do pulo', hb.status);
+      console.log('[contabilidade-mensal]', detalhe);
+      res.status(200).json({ ok: true, pulado: true, motivo: 'transferido_holding', comp, acao });
+      return;
+    }
+
     const marca = await ler(`sistema_heartbeat?chave=eq.${chave}&select=ultimo_em,detalhe`);
     if (acao === 'envio' && marca.length && !soDono) {
       res.status(200).json({ ok: true, ja_enviado: marca[0] });

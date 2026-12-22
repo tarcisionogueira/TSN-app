@@ -15,8 +15,6 @@ import { extrairDadosDeArquivo, textoDeArquivo, consolidarDocsImovel } from '../
 import { FinanceiroCaixa, AbaAssinaturas, SinteseFinanceira } from './AdminFinanceiro';
 import AdminChargebacks from '../components/AdminChargebacks';
 import ExtratoUnificado from '../components/ExtratoUnificado';
-import ConciliacaoBancaria from '../components/ConciliacaoBancaria';
-import MonitorFinanceiro from '../components/MonitorFinanceiro';
 import CobrancaAvulsaAdmin from '../components/CobrancaAvulsaAdmin';
 import { gerarContratoPDF } from '../components/ContratoPDF';
 import { imprimirHtml } from '../components/pdfImprimir';
@@ -8079,10 +8077,12 @@ function FinanceiroHub() {
     { nome: 'Vendas', subs: [['vendas', 'Vendas e checkouts'], ['assinaturas', 'Assinaturas'], ['cobranca_avulsa', 'Cobrança avulsa'], ['cartorio', 'Cartório']] },
     { nome: 'Dinheiro em conta', subs: [['sintese', 'Resumo'], ['extrato', 'Extrato'], ['asaas', 'Asaas'], ['mp', 'Mercado Pago']] },
     { nome: 'Para resolver', subs: [['conferencia', 'Pagamentos a conferir', 'conferir'], ['saques', 'Saques da equipe', 'saques'], ['notas', 'Notas fiscais de saque'], ['chargebacks', 'Chargebacks', 'chargebacks']] },
-    { nome: 'Contabilidade', subs: [['nf_vendas', 'Notas de venda'], ['conciliacao', 'Conciliação e DRE', 'classificar'], ['monitor', 'Monitor']] },
+    // 22/12 (dono): conciliação, DRE, Monitor e envio ao contador foram para a HOLDING (regra_negocio
+    // financeiro.conciliacao_e_contabilidade_na_holding). Aqui ficam só as notas de venda. Não religar.
+    { nome: 'Notas fiscais', subs: [['nf_vendas', 'Notas de venda']] },
     { nome: 'Configuração', subs: [['gateway_ativo', 'Gateway de pagamento'], ['split', 'Carteiras de split']] },
   ];
-  const ANTIGAS = { caixa: 'asaas', gateway: 'mp', recusas: 'vendas' };
+  const ANTIGAS = { caixa: 'asaas', gateway: 'mp', recusas: 'vendas', conciliacao: 'nf_vendas', monitor: 'nf_vendas' };
   const [sub, setSub] = React.useState(() => {
     const s = sessionStorage.getItem('admin_fin_sub') || 'vendas', k = ANTIGAS[s] || s;
     return GRUPOS.some((g) => g.subs.some((x) => x[0] === k)) ? k : 'vendas';
@@ -8126,8 +8126,6 @@ function FinanceiroHub() {
       {sub === 'sintese'         && <SinteseFinanceira />}
       {sub === 'asaas'           && <FinanceiroCaixa />}
       {sub === 'extrato'         && <ExtratoUnificado />}
-      {sub === 'conciliacao'     && <ConciliacaoBancaria />}
-      {sub === 'monitor'         && <MonitorFinanceiro />}
       {sub === 'assinaturas'     && <AbaAssinaturas />}
       {sub === 'cobranca_avulsa' && <CobrancaAvulsaAdmin />}
       {sub === 'cartorio'        && <ServicosCartorio ehEquipe ehAdmin />}
@@ -10801,8 +10799,7 @@ const GRUPOS_ADMIN = [
 const PENDENCIAS_FAMILIA = {
   'Início':      [{ k: 'clientes_travados', rot: 'cliente(s) travado(s)', ir: { tab: 'Dashboard' } },
                   { k: 'chamados_sem_resposta', rot: 'chamado(s) sem resposta', ir: { tab: 'Dashboard' } }],
-  'Financeiro':  [{ k: 'a_classificar', rot: 'a classificar', ir: { tab: 'Financeiro', sub: 'conciliacao' } },
-                  { k: 'chargebacks', rot: 'chargeback(s) aberto(s)', ir: { tab: 'Financeiro', sub: 'chargebacks' } }],
+  'Financeiro':  [{ k: 'chargebacks', rot: 'chargeback(s) aberto(s)', ir: { tab: 'Financeiro', sub: 'chargebacks' } }],
   'Operacional': [{ k: 'fontes_zeradas', rot: 'fonte(s) zerada(s)', ir: { tab: 'Scrapers' } }],
 };
 

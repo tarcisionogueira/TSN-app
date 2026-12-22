@@ -466,6 +466,17 @@ REGRAS OBRIGATÓRIAS:
 
   // ── ENVIAR À CONTABILIDADE ────────────────────────────────────────────────────────────────
   if (acao === 'enviar') {
+    // 22/12 (dono): conciliação e contabilidade são da HOLDING desde 2026-11 (regra_negocio). Mesma função que o
+    // cron mensal consulta; sem resposta legível, não envia.
+    const pr = await sb('rpc/contabilidade_envio_permitido', { method: 'POST', body: JSON.stringify({ p_competencia: ate.slice(0, 7) }) });
+    const permitido = pr.ok ? await pr.json().catch(() => null) : null;
+    if (permitido !== true) {
+      if (!pr.ok) console.error('[conciliacao] enviar: trava ilegível', pr.status);
+      res.status(pr.ok ? 409 : 502).json({ error: pr.ok
+        ? 'Não enviado: desde novembro de 2026 a conciliação e o envio à contabilidade são feitos pela holding.'
+        : 'Não enviado: não consegui conferir se este mês pode sair daqui. Tente de novo em instantes.' });
+      return;
+    }
     // TRAVA (30/10, arena): o contador só recebe competência PRONTA, a mesma regra do envio
     // automático do dia 3. E com CONTABILIDADE_EMAIL configurado o destino é SEMPRE ele — um erro
     // de digitação no campo mandaria nomes e CPFs de pagadores para um estranho.
