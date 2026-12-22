@@ -97,11 +97,33 @@ async function identidadeContaminada(imovelId, logradouro, bairro) {
   } catch { return true; } // padrao-ok: sem conferir, não publica — ficha sem endereço é melhor que endereço de outro
 }
 
+// ÁREA DA MATRÍCULA CONTAMINADA (22/12): mesma régua da identidade. 4 lotes CENTRALSUL de 2 cidades, cada um com o
+// SEU PDF de matrícula, saíram com areaTerrenoM2 = 1080 (a do lote de 1.080 m²) — o invariante
+// matricula_area_de_outro_lote acusou. Se a mesma área já está em lotes ativos da fonte em 2+ outras cidades, não publica.
+async function areaMatriculaContaminada(imovelId, area) {
+  const h = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` };
+  try {
+    const r1 = await fetch(`${SUPABASE_URL}/rest/v1/imoveis_leilao?id=eq.${encodeURIComponent(imovelId)}&select=fonte,cidade_norm&limit=1`, { headers: h, signal: AbortSignal.timeout(6000) });
+    if (!r1.ok) return true;
+    const [im] = await r1.json();
+    if (!im?.fonte) return true;
+    const r2 = await fetch(`${SUPABASE_URL}/rest/v1/imoveis_leilao?fonte=eq.${encodeURIComponent(im.fonte)}&ativo=eq.true&id=neq.${encodeURIComponent(imovelId)}`
+      + `&doc_fatos->matricula->>areaTerrenoM2=eq.${encodeURIComponent(String(area))}&select=cidade_norm&limit=20`, { headers: h, signal: AbortSignal.timeout(6000) });
+    if (!r2.ok) return true;
+    const outras = new Set((await r2.json()).map((x) => x.cidade_norm).filter((c) => c && c !== im.cidade_norm));
+    return outras.size >= 2;
+  } catch { return true; } // padrao-ok: sem conferir, não publica — ficha sem a área é melhor que a área de outro lote
+}
+
 export async function publicarDocFatos(imovelId, fatos) {
   if (!SUPABASE_URL || !SERVICE_KEY || !imovelId || !fatos) return;
   if (fatos.identidade?.logradouro && await identidadeContaminada(imovelId, fatos.identidade.logradouro, fatos.identidade.bairro)) {
     console.warn('[doc-fatos] identidade não publicada (logradouro repetido em outras cidades da fonte):', imovelId, fatos.identidade.logradouro);
     fatos = { ...fatos, identidade: null };
+  }
+  if (fatos.matricula?.areaTerrenoM2 && await areaMatriculaContaminada(imovelId, fatos.matricula.areaTerrenoM2)) {
+    console.warn('[doc-fatos] área da matrícula não publicada (repetida em outras cidades da fonte):', imovelId, fatos.matricula.areaTerrenoM2);
+    fatos = { ...fatos, matricula: { ...fatos.matricula, areaTerrenoM2: null } };
   }
   const uteis = Object.fromEntries(Object.entries(fatos).filter(([, v]) => v && (typeof v !== 'object' || Object.values(v).some((x) => x !== null && x !== ''))));
   if (!Object.keys(uteis).length) return;
