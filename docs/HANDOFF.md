@@ -6,6 +6,30 @@
 
 
 
+## 22/12 (noite, 5) — Notas fiscais: Base pronto, WebISS de teste pedido, pauta do contador consolidada
+
+Emissão continua **DESLIGADA** (`nf_emissao.ativo = false`). Pendência **743** reagendada para 23/12 com o andamento.
+
+- **Base (by Asaas):** regime normal, IE 048038430, IM 120170, certificado A1 (válido até 20/05/2027, o dono subiu).
+  Produtos: livro digital (ident 129807717, NCM 4901.99.00) e revista digital (129807718, NCM 4902.90.00), unidade UN.
+  CFOP, grupo de impostos e cClassTrib em **branco de propósito**, esperando o contador. Gravado em
+  `nf_emissao.publicacoes.*.base_produto_id/ncm` (migração `20261222e_nf_produtos_base.sql`). **Não conferido:** que o
+  "ident" do Base é o `productId` da API; se a 1ª nota de teste disser "produto não encontrado", é aqui.
+- **WebISS de homologação:** é um site à parte (homologacao.webiss.com.br), com usuário próprio (criado pelo dono) e
+  CeC próprio. **CeC nº 3612** pedido em 22/12 (PJ prestador; CNAE principal 7490104 + 7319002 e 8599699; atividades
+  17.01, 1.05, 8.02, 17.06). E-mail ao callcenter2@webiss.com.br com o nº do CeC, CNPJ e IM enviado pelo BidPro.
+  Falta a aprovação → aí a conferência horária para de dar E179 → nota de teste + cancelamento, **com ok do dono, um por vez**.
+- **Homologação usa município 9999999** em todo campo (cidade fictícia; o portal exige). `api/_webiss.js` (`mun(w)`),
+  produção intacta (commit cfb1a5f5).
+- **Assessorados travado em "Atualizando" no iPhone (corrigido, 733f0bb1):** o rewrite da SPA servia index.html (200)
+  para chunk `/assets/*.js` que sumiu e o service worker cacheava esse HTML como JS. Agora `/assets/` faltante = 404 e o
+  `sw.js` (v3) não cacheia HTML como asset.
+- **Pauta do contador (reunião 23/12, 14h) consolidada:** 9 tópicos, 43 perguntas numeradas; as que travam a emissão:
+  6, 7, 8, 10, 15, 16, 18, 28, 30. Mesma numeração no **Fred** (holding, migração `20261222450000_fred_pauta_contador_consolidada.sql`)
+  e no documento https://claude.ai/artifact/RyDkPoiPufhERtyg3G7p5u.
+- **Depois da reunião (esta sessão do BidPro):** com as respostas, preencher a fiscal de `composicoes` (item, código
+  municipal, alíquota), CFOP/CST/cClassTrib nos produtos do Base, testar em homologação e só então pedir ao dono para ligar.
+
 ## 22/12 (noite, 4) — IA do WhatsApp: reserva, aprendizado centralizado, respostas duplicadas e casos de quem pagou
 
 **Reserva, não forma de pagamento (`c2a5876f`)** — a IA perguntava "à vista ou parcelado" (Vitória/ES 3x; "aceitam
