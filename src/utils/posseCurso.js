@@ -14,3 +14,10 @@ export function cursoLiberadoPorPlano(curso, plano) {
   const pg = Array.isArray(curso?.planos_gratis) ? curso.planos_gratis : [];
   return pg.includes(plano) || (plano === 'top2' && pg.includes('top2_anual'));
 }
+
+// eBook: a mesma régua da EbookPage — aqui o Investidor Pro (top2) lê o acervo inteiro.
+export function ebookLiberadoPorPlano(ebook, plano) {
+  if (!(Number(ebook?.preco) > 0)) return true;
+  if (plano === 'top2' || PLANOS_PAGOS.includes(plano)) return true;
+  return Array.isArray(ebook?.planos_gratis) && ebook.planos_gratis.includes(plano);
+}

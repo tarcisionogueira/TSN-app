@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Sun, Moon, Minus, Plus, Download, BookOpen, Share2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Sun, Moon, Minus, Plus, Download, BookOpen } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { driveImage, driveId, drivePreview, driveDownload } from '../utils/driveUrl';
@@ -8,6 +8,7 @@ import PdfReader from '../components/PdfReader';
 import LeitorPaginado from '../components/LeitorPaginado';
 import LeitorEstruturado from '../components/LeitorEstruturado';
 import { baixarEbookPdf } from '../utils/ebookPdf';
+import LinksVendaParceiro from '../components/LinksVendaParceiro';
 
 export default function EbookPage() {
   const { id } = useParams();
@@ -202,7 +203,8 @@ export default function EbookPage() {
 
               {/* Parceiro: compartilha o link de VENDA (com o código dele) — vende o
                   eBook avulso sem precisar dar acesso à plataforma. */}
-              {Number(ebook.preco || 0) > 0 && <CompartilharVender ebookId={ebook.id}/>}
+              {Number(ebook.preco || 0) > 0 && <LinksVendaParceiro tipo="ebook" id={ebook.id}
+                legenda="Ganhe comissão indicando este eBook: os dois links já vão com o seu código." style={{ marginTop:16, paddingTop:16, borderTop:'1px solid #eef2f7' }}/>}
             </div>
           </div>
         </div>
@@ -331,50 +333,6 @@ export default function EbookPage() {
   );
 }
 
-// Botão de PARCEIRO: gera (ou reaproveita) o código de indicação do usuário logado e
-// copia o link público de venda do eBook — /#/p/ebook/:id?ref=CÓDIGO. Quem comprar por
-// esse link gera comissão para o parceiro (comissao_pct do produto).
-function CompartilharVender({ ebookId }) {
-  const { user, effectiveUserId } = useAuth();
-  const [copiado, setCopiado] = useState(false);
-  const [busy, setBusy] = useState(false);
-  if (!user) return null;
-
-  async function gerarECopiar() {
-    setBusy(true);
-    try {
-      // Suporte: link de afiliado do usuário VISTO; não gera código como admin.
-      const alvoId = effectiveUserId || user.id;
-      const suporte = alvoId !== user.id;
-      let { data: perfil } = await supabase.from('perfis').select('codigo_indicacao').eq('id', alvoId).single();
-      let codigo = perfil?.codigo_indicacao;
-      if (!codigo && !suporte) {
-        await supabase.rpc('gerar_codigo_indicacao', { p_id: user.id });
-        const { data: p2 } = await supabase.from('perfis').select('codigo_indicacao').eq('id', user.id).single();
-        codigo = p2?.codigo_indicacao;
-      }
-      const link = `${window.location.origin}/#/p/ebook/${ebookId}${codigo ? `?ref=${codigo}` : ''}`;
-      let ok = false;
-      try { await navigator.clipboard.writeText(link); ok = true; } catch { /* clipboard bloqueado */ }
-      if (ok) { setCopiado(true); setTimeout(() => setCopiado(false), 2500); }
-      else { window.prompt('Copie o link de venda:', link); }
-    } catch { /* silencioso */ }
-    finally { setBusy(false); }
-  }
-
-  return (
-    <div style={{ marginTop:16, paddingTop:16, borderTop:'1px solid #eef2f7' }}>
-      <button onClick={gerarECopiar} disabled={busy}
-        style={{ width:'100%', padding:'11px 18px', background:'#f8fafc', color:'#334155', border:'1px solid #e2e8f0', borderRadius:10, fontWeight:700, fontSize:14, cursor: busy?'default':'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
-        <Share2 size={16}/> {copiado ? '✓ Link de venda copiado!' : busy ? 'Gerando…' : 'Compartilhar para vender'}
-      </button>
-      <p style={{ fontSize:11.5, color:'#94a3b8', textAlign:'center', margin:'8px 0 0' }}>
-        Ganhe comissão indicando este eBook — o link já vai com o seu código de parceiro.
-      </p>
-    </div>
-  );
-}
-
 function AcessoBloqueado({ nav, ebook }) {
   const preco = Number(ebook.preco || 0);
   const gratis = preco === 0;
@@ -390,7 +348,7 @@ function AcessoBloqueado({ nav, ebook }) {
           ? 'Este material é liberado após o login.'
           : `Acesse por ${precoLabel} ou incluído no plano Investidor Pro.`}
       </p>
-      <button onClick={() => nav(gratis ? '/login' : `/p/ebook/${ebook.id}`)}
+      <button onClick={() => nav(gratis ? '/login' : `/p/ebook/${ebook.id}`, { state: { pagina: true } })}
         style={{ padding:'12px 30px', background:'#0D63DB', color:'white', border:'none', borderRadius:10, fontWeight:700, fontSize:15, cursor:'pointer' }}>
         {gratis ? 'Fazer login' : 'Ver opções de acesso →'}
       </button>

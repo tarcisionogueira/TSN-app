@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { supabase } from '../utils/supabase';
 import { useCaptcha } from '../hooks/useCaptcha.jsx'; // #234: sem captchaToken o Supabase recusa login/cadastro
 import { AZUL, NAVY, LATAO, VERDE, corDoProduto, corSuave } from '../utils/marca';
@@ -18,6 +18,7 @@ import DadosNotaFiscal from '../components/DadosNotaFiscal';
 import { trackProdutoVisualizado, trackCheckoutIniciado, trackPlanContratado } from '../utils/gtag';
 import { atribuicaoParaCompra } from '../utils/marketing';
 import CheckoutRapido from '../components/CheckoutRapido';
+import LinksVendaParceiro from '../components/LinksVendaParceiro';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
 
 export default function ProdutoPublico({ tipo }) {
@@ -25,6 +26,7 @@ export default function ProdutoPublico({ tipo }) {
   const { id } = useParams();
   const nav = useNavigate();
   const [params] = useSearchParams();
+  const location = useLocation();
   const ref = params.get('ref') || '';
   // CONDIÇÃO DE CAMPANHA (11/12, dono): o link da campanha leva `?oferta=<código>`. Guardado por produto para
   // sobreviver ao cadastro/login no meio do caminho. Quem confere e cobra é o servidor; sem código = preço cheio.
@@ -65,12 +67,25 @@ export default function ProdutoPublico({ tipo }) {
   // oferta (preço cheio) segue com a página completa.
   const chaveRapido = `bp_rapido_${tipo}_${id}`;
   const [rapidoBonus, setRapidoBonus] = useState(false);   // bônus com cartão do MP barrado → paga pela tela do Asaas
-  const [modoRapido, setModoRapido] = useState(() => {
+  // CHECKOUT DIRETO (22/12, dono): o parceiro tem dois links. `?checkout=1` abre no pagamento (marca '2');
+  // `?ref=` sozinho, ou clique vindo da Área de Membros (state.pagina), é a página de venda e apaga a marca — o login
+  // devolve sem `ref`, então quem estava no checkout volta para ele.
+  const checkoutUrl = params.get('checkout') === '1';
+  const querPagina = !checkoutUrl && !ofertaUrl && (!!ref || !!location.state?.pagina);
+  const lerModo = () => {
+    const daUrl = checkoutUrl ? '2' : ofertaUrl ? '1' : '';
     try {
-      if (ofertaUrl) { sessionStorage.setItem(chaveRapido, '1'); return true; }
-      return sessionStorage.getItem(chaveRapido) === '1';
-    } catch { return !!ofertaUrl; }
-  });
+      if (daUrl) { sessionStorage.setItem(chaveRapido, daUrl); return daUrl; }
+      if (querPagina) { sessionStorage.removeItem(chaveRapido); return ''; }
+      return sessionStorage.getItem(chaveRapido) || '';
+    } catch { return daUrl; }
+  };
+  const [modoTela, setModoTela] = useState(lerModo);
+  const modoRapido = !!modoTela;
+  const setModoRapido = (v) => setModoTela(v ? '1' : '');
+  // Outro link colado na MESMA aba só troca o hash: a tela não remonta, então o modo é relido aqui.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setModoTela(lerModo()); }, [tipo, id, checkoutUrl, ofertaUrl, querPagina]);
   const refDaCompra = () => (canal ? '' : (ref || lerRef()));
   const { user, role, effectiveUserId, nome: nomePerfil } = useAuth();
   const [produto, setProduto] = useState(null);
@@ -700,6 +715,10 @@ export default function ProdutoPublico({ tipo }) {
   // Curso tem página de VENDA própria (11/12, dono): banner, fundo navy do vídeo e painéis de vidro.
   // eBook segue no layout claro de antes.
   const ehCurso = tipo === 'curso';
+  // Checkout direto do produto com cartão do bônus (os eBooks): a cobrança dele só existe nesta caixa de compra,
+  // então a tela mostra só ela, sem a apresentação.
+  const soCompra = modoTela === '2' && isPago && !temAcesso;
+  const verPagina = () => { try { sessionStorage.removeItem(chaveRapido); } catch { /* sessão indisponível */ } setModoTela(''); window.scrollTo(0, 0); };
   const irComprar = () => document.getElementById('comprar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
     <div style={{ minHeight: '100vh', background: ehCurso ? `linear-gradient(180deg, ${VITRINE.fundo} 0%, ${VITRINE.fundo2} 45%, ${VITRINE.fundo} 100%)` : '#f8fafc', color: '#111111' }}>
@@ -715,17 +734,27 @@ export default function ProdutoPublico({ tipo }) {
         </button>
       </header>
 
-      {ehCurso && (
+      {ehCurso && !soCompra && (
         <HeroVendaCurso produto={produto} temAcesso={temAcesso}
           precoTexto={isPago ? `R$ ${brl(precoBase)}` : null}
           parcelaTexto={isPago && parcelasCartao > 0 ? `ou até ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : null}
           onComprar={irComprar} onAssistir={() => nav(`/membros/curso/${id}`)} />
       )}
 
-      <div style={{ maxWidth: ehCurso ? 1080 : 1040, margin: '0 auto', padding: '32px 20px 60px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 360px', gap: 36, alignItems: 'start', boxSizing: 'border-box' }} className="produto-grid">
+      <div style={{ maxWidth: soCompra ? 480 : ehCurso ? 1080 : 1040, margin: '0 auto', padding: '32px 20px 60px', display: 'grid', gridTemplateColumns: soCompra ? 'minmax(0,1fr)' : 'minmax(0,1fr) 360px', gap: 36, alignItems: 'start', boxSizing: 'border-box' }} className="produto-grid">
 
         {/* Coluna esquerda, apresentação (estilo Amazon: capa inteira, título, autor, "sobre") */}
-        {ehCurso ? <ConteudoVendaCurso produto={produto} aulas={aulas} temAcesso={temAcesso} onComprar={irComprar}
+        {soCompra ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: -16 }}>
+            {produto.capa_url && <img src={driveImage(produto.capa_url)} alt="" style={{ width: 64, borderRadius: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.18)' }} />}
+            <div style={{ minWidth: 0 }}>
+              <h1 style={{ fontSize: 18, fontWeight: 900, lineHeight: 1.3, margin: 0, color: ehCurso ? '#fff' : '#111111' }}>{produto.titulo}</h1>
+              <button type="button" onClick={verPagina} style={{ background: 'none', border: 'none', padding: 0, marginTop: 5, color: ehCurso ? '#93c5fd' : AZUL, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>
+                Ver a página completa {ehCurso ? 'do curso' : 'do e-book'}
+              </button>
+            </div>
+          </div>
+        ) : ehCurso ? <ConteudoVendaCurso produto={produto} aulas={aulas} temAcesso={temAcesso} onComprar={irComprar}
           precoTexto={isPago ? `R$ ${brl(precoBase)}` : null}
           parcelaTexto={isPago && parcelasCartao > 0 ? `ou até ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : null} /> : (
         <div>
@@ -776,7 +805,7 @@ export default function ProdutoPublico({ tipo }) {
             Foto, descrição e um botão que INCLUI NO CARRINHO. Fica fora da caixa de
             compra (é escolha, não parte da oferta), mas soma no mesmo pedido — o cliente
             nunca sai desta página. */}
-        {isPago && upsell.length > 0 && (
+        {isPago && !soCompra && upsell.length > 0 && (
           <div style={{ marginTop: 36, paddingTop: 28, borderTop: '1px solid #e5e7eb' }}>
             <div style={{ fontSize: 13, fontWeight: 800, color: ehCurso ? '#fff' : '#111111', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4, paddingLeft: 10, borderLeft: `3px solid ${LATAO}` }}>
               Leve também
@@ -1156,6 +1185,11 @@ export default function ProdutoPublico({ tipo }) {
               ← Voltar para o início
             </button>
           </div>
+          {isPago && !soCompra && (
+            <LinksVendaParceiro tipo={tipo} id={id} soParceiro titulo="Vender como parceiro"
+              legenda="A página de venda apresenta tudo; o checkout direto abre no pagamento. Os dois levam o seu código. Só você, parceiro, vê esta caixa."
+              style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: '16px 18px', marginTop: 14 }} />
+          )}
         </div>
       </div>
 

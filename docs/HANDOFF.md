@@ -6,6 +6,13 @@
 
 
 
+## 22/12 (tarde) — Área de Membros: produto abre a página de venda; parceiro tem dois links
+
+- **Clique no produto que a pessoa não tem → página de venda** (`/p/curso|ebook/:id`). O curso já fazia; o eBook caía na tela "🔒 Adquira". Quem já tem acesso segue direto para o conteúdo. Régua do eBook: `ebookLiberadoPorPlano` (`utils/posseCurso.js`), igual à da `EbookPage`.
+- **Parceiro: dois links, um em cima do outro** (`components/LinksVendaParceiro.jsx` + `utils/linksVenda.js`): página de venda (`?ref=`) e checkout direto (`?ref=&checkout=1`). Aparecem na faixa da Área de Membros, dentro do curso/eBook e na própria página de venda (ali só para parceiro com aceite ou admin).
+- **`?checkout=1`** (`ProdutoPublico.jsx`): curso abre o `CheckoutRapido`; eBook (cartão do bônus) mostra só a caixa de compra, sem a apresentação. `?ref=` sem `checkout` é sempre a página de venda, mesmo na mesma aba.
+- **Corrigido:** sem código de indicação, a Área de Membros punha o ID do usuário no `?ref=`, e `comprar_produto_iniciar` só casa com `codigo_indicacao` — a venda sairia sem comissão. Agora o código é gerado no clique; se falhar, a tela avisa e não copia link sem código.
+
 ## ▶️ RETOMAR POR AQUI (fechado em 22/12, noite)
 
 Substitui o bloco de 15/12. A lista viva está no banco (`select * from public.pendencias_abertas();`); aqui fica só o que tem hora marcada e o porquê do que foi feito em 21–22/12.

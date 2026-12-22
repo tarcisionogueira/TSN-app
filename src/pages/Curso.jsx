@@ -2,9 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Play, Lock, CheckCircle2, BookOpen, ChevronLeft,
-  ChevronDown, ChevronUp, Award, Crown, ArrowRight, ArrowLeft, ChevronRight, Share2,
+  ChevronDown, ChevronUp, Award, Crown, ArrowRight, ArrowLeft, ChevronRight,
 } from 'lucide-react';
 import { supabase } from '../utils/supabase';
+import LinksVendaParceiro from '../components/LinksVendaParceiro';
 import { setItemSeguro } from '../utils/storageSeguro.js';
 import { useAuth } from '../contexts/AuthContext';
 import CapaCurso from '../components/CapaCurso';
@@ -312,7 +313,7 @@ export default function Curso() {
     if (cursoDb.gratuito || !(Number(cursoDb.preco) > 0)) return;
     const libs = cursoDb.modulos.flatMap((m) => m.licoes);
     if (libs.some((l) => podeAssistir(l, plano, comprouAvulso, cursoDb.planos_gratis, cursoDb.gratuito))) return;
-    nav(`/p/curso/${id}`, { replace: true });
+    nav(`/p/curso/${id}`, { replace: true, state: { pagina: true } });
   }, [cursoDb, authCarregando, role, posseLida, plano, comprouAvulso, id, nav]);
 
   if (!curso && carregandoCurso) {
@@ -461,7 +462,7 @@ export default function Curso() {
 
           {/* Parceiro: link de venda do curso (só cursos do banco, pagos) */}
           {cursoDb && Number(curso.preco || 0) > 0 && user && (
-            <div style={{ marginTop:12 }}><CompartilharCurso cursoId={curso.id}/></div>
+            <div style={{ marginTop:12 }}><LinksVendaParceiro tipo="curso" id={curso.id} escuro/></div>
           )}
         </div>
 
@@ -830,41 +831,5 @@ export default function Curso() {
       )}
     </div>
     </div>
-  );
-}
-
-// Parceiro: gera/reaproveita o código de indicação e copia o link de venda do curso
-// (/#/p/curso/:id?ref=CÓDIGO). Quem comprar por esse link gera comissão para o parceiro.
-function CompartilharCurso({ cursoId }) {
-  const { user, effectiveUserId } = useAuth();
-  const [copiado, setCopiado] = useState(false);
-  const [busy, setBusy] = useState(false);
-  if (!user) return null;
-  async function gerarECopiar() {
-    setBusy(true);
-    try {
-      // Suporte: link de afiliado do usuário VISTO; não gera código como admin.
-      const alvoId = effectiveUserId || user.id;
-      const suporte = alvoId !== user.id;
-      let { data: perfil } = await supabase.from('perfis').select('codigo_indicacao').eq('id', alvoId).single();
-      let codigo = perfil?.codigo_indicacao;
-      if (!codigo && !suporte) {
-        await supabase.rpc('gerar_codigo_indicacao', { p_id: user.id });
-        const { data: p2 } = await supabase.from('perfis').select('codigo_indicacao').eq('id', user.id).single();
-        codigo = p2?.codigo_indicacao;
-      }
-      const link = `${window.location.origin}/#/p/curso/${cursoId}${codigo ? `?ref=${codigo}` : ''}`;
-      let ok = false;
-      try { await navigator.clipboard.writeText(link); ok = true; } catch { /* clipboard bloqueado */ }
-      if (ok) { setCopiado(true); setTimeout(() => setCopiado(false), 2500); }
-      else window.prompt('Copie o link de venda:', link);
-    } catch { /* silencioso */ }
-    finally { setBusy(false); }
-  }
-  return (
-    <button onClick={gerarECopiar} disabled={busy}
-      style={{ marginTop:14, width:'100%', padding:'9px 12px', background:'rgba(255,255,255,0.14)', color:'white', border:'1px solid rgba(255,255,255,0.25)', borderRadius:8, fontWeight:700, fontSize:12, cursor: busy?'default':'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:7 }}>
-      <Share2 size={13}/> {copiado ? '✓ Link copiado!' : busy ? 'Gerando…' : 'Compartilhar para vender'}
-    </button>
   );
 }

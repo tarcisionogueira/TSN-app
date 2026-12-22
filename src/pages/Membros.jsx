@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Play, CheckCircle2, ChevronRight, Crown, Share2, Check } from 'lucide-react';
+import { Play, CheckCircle2, ChevronRight, Crown } from 'lucide-react';
 import { PLANOS } from '../data/cursos';
 import { driveImage } from '../utils/driveUrl';
 import CapaCurso from '../components/CapaCurso';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { VITRINE as V, bannerDoCurso, totalDuracao, formatarDuracaoTotal } from '../utils/vitrineCurso';
-import { cursoLiberadoPorPlano } from '../utils/posseCurso';
+import { cursoLiberadoPorPlano, ebookLiberadoPorPlano } from '../utils/posseCurso';
+import LinksVendaParceiro from '../components/LinksVendaParceiro';
 
 // Progresso salvo no localStorage (fallback)
 function getProgressoLocal() {
@@ -98,7 +99,7 @@ export default function Membros() {
   const [carregando, setCarregando] = useState(true);
   const [erroCatalogo, setErroCatalogo] = useState('');
   const [tentativa, setTentativa] = useState(0);
-  const [posse, setPosse] = useState(null); // Set de curso_id comprados; null = não sei (falha ou suporte)
+  const [posse, setPosse] = useState(null); // Set de 'tipo:id' comprados; null = não sei (falha ou suporte)
   const [leitura, setLeitura] = useState({}); // { [ebook_id]: {pct, pagina, total_paginas} }
   const [categoria, setCategoria] = useState('Todos');
   const [ehParceiro, setEhParceiro] = useState(false);
@@ -122,7 +123,7 @@ export default function Membros() {
             cod = p2?.codigo_indicacao;
           } catch (e) { console.warn('[membros] nao gerei o codigo de indicacao:', e?.message || e); }
         }
-        setMeuCodigo(cod || alvoId);
+        setMeuCodigo(cod || ''); // sem código, o botão gera no clique; o id no lugar dele não dá comissão
       });
   }, [user?.id, role, alvoId, suporte]);
 
@@ -169,13 +170,13 @@ export default function Membros() {
     return () => { vivo = false; document.removeEventListener('visibilitychange', aoVoltar); };
   }, [tentativa]);
 
-  // Compras avulsas de curso. Suporte = não sei (a RLS só mostra as compras do PRÓPRIO usuário, vazio sem erro).
+  // Compras avulsas (curso e eBook). Suporte = não sei (a RLS só mostra as compras do PRÓPRIO usuário, vazio sem erro).
   useEffect(() => {
     if (!user?.id || suporte) { setPosse(null); return; }
-    supabase.from('compras_produtos').select('produto_id').eq('user_id', user.id).eq('produto_tipo', 'curso').eq('status', 'ativo') // padrao-ok: o suporte sai na linha de cima (posse desconhecida); aqui o usuário é o próprio aluno
+    supabase.from('compras_produtos').select('produto_tipo, produto_id').eq('user_id', user.id).in('produto_tipo', ['curso', 'ebook']).eq('status', 'ativo') // padrao-ok: o suporte sai na linha de cima (posse desconhecida); aqui o usuário é o próprio aluno
       .then(({ data, error }) => {
         if (error) { console.warn('[membros] compras ilegiveis:', error.message); setPosse(null); return; }
-        setPosse(new Set((data || []).map((r) => String(r.produto_id))));
+        setPosse(new Set((data || []).map((r) => `${r.produto_tipo}:${r.produto_id}`)));
       });
   }, [user?.id, suporte]);
 
@@ -209,7 +210,7 @@ export default function Membros() {
     return { ...c, feitas, pct: c.aulas ? Math.round((feitas / c.aulas) * 100) : 0 };
   });
   const situacao = (c) => {
-    if (cursoLiberadoPorPlano(c, plano) || posse?.has(String(c.id))) return 'meu';
+    if (cursoLiberadoPorPlano(c, plano) || posse?.has(`curso:${c.id}`)) return 'meu';
     return posse ? 'disponivel' : 'neutro';
   };
   const categorias = [...new Set(cursos.map((c) => c.categoria).filter(Boolean))];
@@ -236,7 +237,7 @@ export default function Membros() {
   // Card de curso. Até 3 itens: horizontal e largo (2 cursos não viram buraco numa grade de 5); 4 ou mais: grade.
   const CardCurso = ({ c, largo }) => {
     const sit = situacao(c);
-    const abrir = () => nav(sit === 'disponivel' ? `/p/curso/${c.id}` : `/membros/curso/${c.id}`);
+    const abrir = () => (sit === 'disponivel' ? nav(`/p/curso/${c.id}`, { state: { pagina: true } }) : nav(`/membros/curso/${c.id}`));
     const cta = sit === 'disponivel' ? 'Conhecer o curso'
       : sit === 'neutro' ? 'Abrir curso'
         : progressoErro ? 'Abrir curso' : c.pct >= 100 ? 'Rever o curso' : c.pct > 0 ? `Continuar · ${c.pct}%` : 'Começar';
@@ -274,28 +275,6 @@ export default function Membros() {
     return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>{itens.map((c) => <CardCurso key={c.id} c={c} />)}</div>;
   };
 
-  // Faixa do parceiro: o link de venda reutilizável de cada produto pago, fora da área de estudo.
-  const LinkIndicacao = ({ tipo, id, nomeProduto }) => {
-    const [copiado, setCopiado] = useState(false);
-    const url = `${window.location.origin}/#/p/${tipo}/${id}?ref=${meuCodigo || user?.id || ''}`;
-    const copiar = async () => {
-      try {
-        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
-        else window.prompt('Copie o link de venda:', url);
-        setCopiado(true); setTimeout(() => setCopiado(false), 1800);
-      } catch { window.prompt('Copie o link de venda:', url); }
-    };
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderTop: `1px solid ${V.vidroBorda}` }}>
-        <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: V.texto, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          <span style={{ color: V.textoSuave }}>{tipo === 'curso' ? 'Curso' : 'eBook'} · </span>{nomeProduto}
-        </span>
-        <button onClick={copiar} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: `1px solid ${V.vidroBorda}`, background: copiado ? '#065f46' : 'rgba(255,255,255,0.08)', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-          {copiado ? <><Check size={13} /> Copiado</> : <><Share2 size={13} /> Copiar link</>}
-        </button>
-      </div>
-    );
-  };
   const vendaveis = [...cursos.filter((c) => Number(c.preco) > 0).map((c) => ({ tipo: 'curso', id: c.id, nome: c.titulo })),
     ...ebooks.filter((e) => Number(e.preco) > 0).map((e) => ({ tipo: 'ebook', id: e.id, nome: e.titulo }))];
 
@@ -385,10 +364,12 @@ export default function Membros() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 18 }}>
               {ebooks.map((eb) => {
                 const ac = acessoMaterial(eb, plano);
+                // Não tem o livro → página de venda. Posse desconhecida → a tela do livro decide.
+                const aVenda = !!posse && !ebookLiberadoPorPlano(eb, plano) && !posse.has(`ebook:${eb.id}`);
                 const lp = leitura[eb.id];
                 const pctLido = Math.min(100, Math.max(0, Number(lp?.pct) || 0));
                 return (
-                  <div key={eb.id} onClick={() => nav(`/membros/ebook/${eb.id}`)} className="mb-card"
+                  <div key={eb.id} onClick={() => (aVenda ? nav(`/p/ebook/${eb.id}`, { state: { pagina: true } }) : nav(`/membros/ebook/${eb.id}`))} className="mb-card"
                     style={{ background: V.vidro, border: `1px solid ${V.vidroBorda}`, borderRadius: 14, overflow: 'hidden', cursor: 'pointer', display: 'flex', flexDirection: 'column', transition: 'transform .18s, box-shadow .18s' }}>
                     <div style={{ padding: '16px 16px 10px', display: 'flex', justifyContent: 'center' }}>
                       <div style={{ width: '72%', aspectRatio: '2/3', borderRadius: 6, overflow: 'hidden', boxShadow: '0 8px 20px rgba(0,0,0,0.45)' }}>
@@ -411,7 +392,7 @@ export default function Membros() {
                       <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 8 }}>
                         <span style={{ fontSize: 12.5, fontWeight: 900, color: ac.txt.startsWith('R$') ? '#fff' : '#34d399' }}>{ac.txt}</span>
                         <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0b1220', background: V.dourado, padding: '3px 9px', borderRadius: 6, whiteSpace: 'nowrap' }}>
-                          {pctLido > 0 && pctLido < 100 ? 'Continuar' : 'Ler'}
+                          {aVenda ? 'Conhecer' : pctLido > 0 && pctLido < 100 ? 'Continuar' : 'Ler'}
                         </span>
                       </div>
                     </div>
@@ -426,8 +407,15 @@ export default function Membros() {
         {ehParceiro && vendaveis.length > 0 && (
           <div style={{ marginTop: 40, background: V.vidro, border: `1px solid ${V.vidroBorda}`, borderRadius: 16, padding: '16px 20px 6px' }}>
             <div style={{ fontSize: 15, fontWeight: 900, color: '#fff' }}>Seus links de indicação</div>
-            <div style={{ fontSize: 12.5, color: V.textoSuave, margin: '3px 0 8px' }}>O mesmo link serve para quantas pessoas quiser; a venda fica atribuída a você.</div>
-            {vendaveis.map((v) => <LinkIndicacao key={`${v.tipo}-${v.id}`} tipo={v.tipo} id={v.id} nomeProduto={v.nome} />)}
+            <div style={{ fontSize: 12.5, color: V.textoSuave, margin: '3px 0 8px' }}>A página de venda apresenta o produto inteiro; o checkout direto abre no pagamento, para quem já decidiu. Os dois levam o seu código.</div>
+            {vendaveis.map((v) => (
+              <div key={`${v.tipo}-${v.id}`} style={{ display: 'flex', alignItems: 'center', gap: '10px 16px', flexWrap: 'wrap', padding: '12px 0', borderTop: `1px solid ${V.vidroBorda}` }}>
+                <span style={{ flex: '1 1 220px', minWidth: 0, fontSize: 13.5, fontWeight: 700, color: V.texto, lineHeight: 1.4 }}>
+                  <span style={{ color: V.textoSuave, fontWeight: 500 }}>{v.tipo === 'curso' ? 'Curso' : 'eBook'} · </span>{v.nome}
+                </span>
+                <LinksVendaParceiro tipo={v.tipo} id={v.id} codigo={meuCodigo} escuro style={{ flex: '0 1 260px' }} />
+              </div>
+            ))}
           </div>
         )}
       </div>
