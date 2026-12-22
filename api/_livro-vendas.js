@@ -23,6 +23,23 @@ export function intervaloDoMes(competencia) {
 
 const chaveHolding = (banco, id) => (banco && id ? `bidpro|${banco}|${id}` : null);
 
+/**
+ * Cartão parcelado no Asaas (22/12): cada parcela cai no extrato como um pagamento PRÓPRIO, com id próprio, mês a mês.
+ * Com só a chave da 1ª parcela, a holding casava 1 de 12 e via as outras 11 como recebimento sem venda. Aqui a venda
+ * leva o parcelamento inteiro: `chaves_holding` tem todas as parcelas, e `total_pago` é o que o cliente pagou — no
+ * parcelado com acréscimo é MAIOR que o preço (`valor`), e a diferença (`juros_cliente`) é receita financeira, não venda.
+ */
+function comParcelamento(banco, valor, parc) {
+  if (!parc) return {};
+  const total = parc.parcelas.reduce((t, x) => t + cent(x.valor), 0) / 100;
+  return {
+    parcelamento: parc,
+    chaves_holding: parc.parcelas.map((x) => chaveHolding(banco, x.id)),
+    total_pago: total,
+    juros_cliente: Math.max(0, (cent(total) - cent(valor)) / 100),
+  };
+}
+
 function divisao(cfg, chave, valor, extras) {
   if (!cfg || extras) return null;
   const d = compor(valor, composicaoDe(cfg, chave));
@@ -40,8 +57,9 @@ function divisao(cfg, chave, valor, extras) {
  * @param {Object} p.nomes   user_id → nome
  * @param {Set} p.contasTeste
  * @param {Object} [p.pagamentoDaAvulsa]  gateway_payment_id → { banco, valor } do pagamento que quitou a cobrança avulsa
+ * @param {Object} [p.parcelamentosAsaas] gateway_payment_id → { id, parcelas:[{id, valor, liquido, vencimento, situacao, credito_em}] }
  */
-export function montarLivro({ competencia, cfg, compras, mps, avulsas, notas, nomes, contasTeste, pagamentoDaAvulsa = {} }) {
+export function montarLivro({ competencia, cfg, compras, mps, avulsas, notas, nomes, contasTeste, pagamentoDaAvulsa = {}, parcelamentosAsaas = {} }) {
   const notasDe = new Map();
   for (const n of notas) {
     const k = `${n.origem}|${n.origem_id}`;
@@ -66,6 +84,7 @@ export function montarLivro({ competencia, cfg, compras, mps, avulsas, notas, no
       valor: Number(c.valor), valor_liquido: c.valor_liquido == null ? null : Number(c.valor_liquido),
       situacao: c.status === 'ativo' ? 'paga' : c.status, divisao: divisao(cfg, chave, c.valor, extras),
       notas: notasDe.get(`compra|${c.id}`) || [],
+      ...comParcelamento(banco, c.valor, parcelamentosAsaas[String(c.gateway_payment_id)]),
     });
   }
 
@@ -121,6 +140,11 @@ export function montarLivro({ competencia, cfg, compras, mps, avulsas, notas, no
     });
   }
 
+  for (const v of vendas) {
+    if (!v.chaves_holding) v.chaves_holding = v.chave_holding ? [v.chave_holding] : [];
+    if (v.total_pago == null) v.total_pago = v.valor;
+    if (v.juros_cliente == null) v.juros_cliente = 0;
+  }
   vendas.sort((x, y) => String(x.data).localeCompare(String(y.data)));
   const pagas = vendas.filter((v) => v.situacao === 'paga');
   const soma = (arr, f) => arr.reduce((t, v) => t + cent(f(v)), 0) / 100;
@@ -128,6 +152,7 @@ export function montarLivro({ competencia, cfg, compras, mps, avulsas, notas, no
     vendas: vendas.length,
     pagas: pagas.length,
     bruto_pago: soma(pagas, (v) => v.valor),
+    juros_cliente: soma(pagas, (v) => v.juros_cliente),
     servico: soma(pagas.filter((v) => v.divisao), (v) => v.divisao.servico),
     publicacoes: soma(pagas.filter((v) => v.divisao), (v) => v.divisao.publicacoes.reduce((t, i) => t + Number(i.valor), 0)),
     sem_divisao: pagas.filter((v) => !v.divisao).length,

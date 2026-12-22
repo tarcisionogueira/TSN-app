@@ -9,9 +9,12 @@ assert.equal(intervaloDoMes('12/2026'), null);
 const cfg = { composicoes: { 'curso:c1': { servico: 70, livro: 30 }, 'plano:top2': { servico: 100 } } };
 const REAL = 'u-real', TESTE = 'u-teste';
 const livro = montarLivro({
-  competencia: '2026-12', cfg, pagamentoDaAvulsa: { '780': { banco: 'Mercado Pago', valor: 280 } }, nomes: { [REAL]: 'Cliente Real' }, contasTeste: new Set([TESTE]),
+  competencia: '2026-12', cfg,
+  parcelamentosAsaas: { pay_p1: { id: 'inst_1', parcelas: Array.from({ length: 12 }, (_, i) => ({ id: i ? `pay_p${i + 1}` : 'pay_p1', valor: 41.06 })) } },
+  pagamentoDaAvulsa: { '780': { banco: 'Mercado Pago', valor: 280 } }, nomes: { [REAL]: 'Cliente Real' }, contasTeste: new Set([TESTE]),
   compras: [
     { id: 'k1', user_id: REAL, produto_tipo: 'curso', produto_id: 'c1', valor: 100, valor_liquido: 95, status: 'ativo', pago_em: '2026-12-03T10:00:00Z', gateway: 'mercadopago', gateway_payment_id: 555 },
+    { id: 'k3', user_id: REAL, produto_tipo: 'curso', produto_id: 'c1', valor: 397, status: 'ativo', pago_em: '2026-12-17T22:59:00Z', gateway: 'asaas', gateway_payment_id: 'pay_p1' },
     { id: 'k2', user_id: TESTE, produto_tipo: 'curso', produto_id: 'c1', valor: 100, status: 'ativo', pago_em: '2026-12-04T10:00:00Z', gateway: 'asaas' },
   ],
   mps: [
@@ -31,7 +34,14 @@ const livro = montarLivro({
   ],
 });
 const por = Object.fromEntries(livro.vendas.map((v) => [`${v.origem}|${v.id}`, v]));
-assert.deepEqual(Object.keys(por).sort(), ['asaas|pay_1', 'avulsa|av1', 'compra|k1', 'mp|777', 'mp|778'].sort());
+assert.deepEqual(Object.keys(por).sort(), ['asaas|pay_1', 'avulsa|av1', 'compra|k1', 'compra|k3', 'mp|777', 'mp|778'].sort());
+// parcelado no Asaas: as 12 parcelas viram chaves da mesma venda, e o acréscimo pago pelo cliente fica à parte
+assert.equal(por['compra|k3'].chaves_holding.length, 12);
+assert.equal(por['compra|k3'].chaves_holding[11], 'bidpro|Asaas|pay_p12');
+assert.equal(por['compra|k3'].total_pago, 492.72);
+assert.equal(por['compra|k3'].juros_cliente, 95.72);
+assert.deepEqual(por['compra|k1'].chaves_holding, ['bidpro|Mercado Pago|555']);
+assert.equal(por['compra|k1'].total_pago, 100);
 assert.equal(por['compra|k1'].chave_holding, 'bidpro|Mercado Pago|555');
 assert.deepEqual(por['compra|k1'].divisao, { servico: 70, publicacoes: [{ publicacao: 'livro', valor: 30 }] });
 assert.equal(por['compra|k1'].notas.length, 2);
@@ -40,12 +50,13 @@ assert.equal(por['avulsa|av1'].chave_holding, 'bidpro|Mercado Pago|780');
 assert.equal(por['avulsa|av1'].valor_no_gateway, 280);
 assert.equal(por['asaas|pay_1'].chave_holding, 'bidpro|Asaas|pay_1');
 assert.equal(livro.resumo.vendas, livro.vendas.length);
-assert.equal(livro.resumo.pagas, 4);
-assert.equal(livro.resumo.bruto_pago, 100 + 89.9 + 300 + 89.9);
-assert.equal(livro.resumo.servico, 70 + 89.9);
-assert.equal(livro.resumo.publicacoes, 30);
+assert.equal(livro.resumo.pagas, 5);
+assert.equal(livro.resumo.bruto_pago, 100 + 89.9 + 300 + 89.9 + 397);
+assert.equal(livro.resumo.juros_cliente, 95.72);
+assert.equal(livro.resumo.servico, 437.8);
+assert.equal(livro.resumo.publicacoes, 149.1);
 assert.equal(livro.resumo.com_nota_emitida, 1);
-assert.equal(livro.resumo.sem_nota, 3);
+assert.equal(livro.resumo.sem_nota, 4);
 // sem configuração: divisão nula, nada inventado
 const semCfg = montarLivro({ competencia: '2026-12', cfg: null, nomes: {}, contasTeste: new Set(), compras: [{ id: 'k9', user_id: REAL, produto_tipo: 'curso', produto_id: 'c1', valor: 50, status: 'ativo', pago_em: '2026-12-01T12:00:00Z', gateway: 'asaas', gateway_payment_id: 'x' }], mps: [], avulsas: [], notas: [] });
 assert.equal(semCfg.vendas[0].divisao, null);

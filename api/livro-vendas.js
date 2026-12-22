@@ -21,6 +21,30 @@ import { lerConfigNF, lerContasTeste } from './_notas-fiscais.js';
 import { intervaloDoMes, montarLivro } from './_livro-vendas.js';
 
 const PAGINA = 1000;
+const ASAAS_URL = process.env.ASAAS_ENV === 'sandbox' ? 'https://api-sandbox.asaas.com/v3' : 'https://api.asaas.com/v3';
+
+async function asaasGet(path) {
+  const chave = (process.env.ASAAS_API_KEY || '').trim();
+  if (!chave) throw new Error('ASAAS_API_KEY ausente');
+  const r = await fetch(`${ASAAS_URL}${path}`, { headers: { access_token: chave, 'User-Agent': 'BidPro' }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`Asaas ${path.split('?')[0]} HTTP ${r.status}`);
+  return r.json();
+}
+
+/** Parcelamento de uma compra no Asaas (cartão em N vezes). À vista → null. Falha de leitura lança. */
+async function parcelamentoAsaas(paymentId) {
+  const id = String(paymentId);
+  const instId = id.startsWith('inst:') ? id.slice(5) : (await asaasGet(`/payments/${encodeURIComponent(id)}`)).installment;
+  if (!instId) return null;
+  const inst = await asaasGet(`/payments?installment=${encodeURIComponent(instId)}&limit=100`);
+  if (!Array.isArray(inst?.data) || !inst.data.length) throw new Error(`parcelas do parcelamento ${instId} não vieram`);
+  if (inst.hasMore) throw new Error(`parcelamento ${instId} com mais de 100 parcelas`);
+  const parcelas = inst.data.map((x) => ({
+    id: String(x.id), valor: Number(x.value), liquido: x.netValue == null ? null : Number(x.netValue),
+    vencimento: x.dueDate || null, situacao: x.status || null, credito_em: x.creditDate || x.estimatedCreditDate || null,
+  })).sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)));
+  return { id: String(instId), parcelas };
+}
 
 /** Lê todas as páginas de uma consulta. Erro em qualquer página lança: meia lista não é lista. */
 async function lerTodas(nome, montar) {
@@ -99,7 +123,14 @@ export default async function handler(req, res) {
       for (const p of pg) pagamentoDaAvulsa[String(p.mp_payment_id)] = { banco: 'Mercado Pago', valor: p.valor };
     }
 
-    const livro = montarLivro({ competencia, cfg, compras, mps, avulsas, notas, nomes, contasTeste, pagamentoDaAvulsa });
+    // Cartão parcelado no Asaas: cada parcela entra no extrato com id próprio (ver comParcelamento em _livro-vendas.js).
+    const parcelamentosAsaas = {};
+    for (const c of compras.filter((x) => x.gateway === 'asaas' && x.gateway_payment_id && !contasTeste.has(x.user_id))) {
+      const p = await parcelamentoAsaas(c.gateway_payment_id);
+      if (p) parcelamentosAsaas[String(c.gateway_payment_id)] = p;
+    }
+
+    const livro = montarLivro({ competencia, cfg, compras, mps, avulsas, notas, nomes, contasTeste, pagamentoDaAvulsa, parcelamentosAsaas });
     const avisos = [
       'Assinaturas pagas pelo Asaas só aparecem a partir de quando a fila de notas as registrou; o extrato do Asaas é a referência para elas.',
       'Cobrança avulsa entra no mês em que foi dada como paga; o pagamento no gateway pode ser de outro mês (valor_no_gateway). Sem banco = paga fora do Mercado Pago (Pix/boleto): case pelo id_extrato.',
