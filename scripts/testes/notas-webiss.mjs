@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash, createVerify, randomBytes } from 'node:crypto';
 import forge from 'node-forge';
 Object.assign(process.env, { VITE_SUPABASE_URL: 'http://banco.teste', SUPABASE_URL: 'http://banco.teste', SUPABASE_SERVICE_KEY: 'teste', BASE_API_KEY: 'teste', VERCEL_ENV: 'test', CPF_ENC_KEY: randomBytes(32).toString('base64') });
-const U = '11111111-1111-4111-8111-111111111111', hoje = new Date().toISOString();
+const U = '11111111-1111-4111-8111-111111111111', REAL = '33333333-3333-4333-8333-333333333333', hoje = new Date().toISOString();
 
 // certificado de mentira, em .pfx
 const par = forge.pki.rsa.generateKeyPair(2048), x = forge.pki.createCertificate();
@@ -26,8 +26,10 @@ assert.deepEqual(faltaParaLigar(cfg), []);
 assert.ok(faltaParaLigar({ ...cfg, webiss: { ...cfg.webiss, serie: null, proximo_rps: null } }).includes('série do RPS'));
 
 const db = {
-  app_config: [{ key: 'nf_emissao', value: JSON.stringify(cfg) }], mp_pagamentos: [], sistema_heartbeat: [],
-  compras_produtos: ['c1', 'c2'].map((id) => ({ id, user_id: U, produto_tipo: 'curso', produto_id: 'x', valor: 498.5, itens_extras: null, status: 'ativo', gateway: 'asaas', pago_em: hoje })),
+  app_config: [{ key: 'nf_emissao', value: JSON.stringify(cfg) }, { key: 'contas_teste', value: JSON.stringify([{ id: U }]) }], mp_pagamentos: [], sistema_heartbeat: [],
+  compras_produtos: [...['c1', 'c2'].map((id) => ({ id, user_id: U, produto_tipo: 'curso', produto_id: 'x', valor: 498.5, itens_extras: null, status: 'ativo', gateway: 'asaas', pago_em: hoje })),
+    // cliente de verdade comprando enquanto o WebISS está em homologação: a venda dele NÃO pode virar nota de teste
+    { id: 'real1', user_id: REAL, produto_tipo: 'curso', produto_id: 'x', valor: 498.5, itens_extras: null, status: 'ativo', gateway: 'asaas', pago_em: hoje }],
   perfis: [{ id: U, nome: 'Cliente Teste', cpf: '52998224725', cpf_enc: null, endereco_cep: '44000000', endereco_logradouro: 'Rua A', endereco_numero: '1', endereco_complemento: null, endereco_bairro: 'Centro', endereco_cidade: 'São Félix', endereco_uf: 'BA' }],
   cidade_socio: [{ nivel: 'cidade', cidade_norm: 'saofelix', uf: 'BA', ibge_codigo: '2929008' }],
   nf_certificado: [{ id: 1, conteudo: cifrar(JSON.stringify({ key: c.key, cert: c.cert })), valido_ate: c.valido_ate }], notas_fiscais: [],
@@ -96,6 +98,9 @@ const n = (id) => db.notas_fiscais.find((l) => l.origem_id === id);
 
 // 1. a conexão cai DEPOIS de a prefeitura emitir: reenvia o MESMO número, é recusado como repetido e não sai outra
 await rodar(); assert.equal(db.notas_fiscais.length, 2); assert.deepEqual([n('c1').status, n('c2').status].sort(), ['emitida', 'pendente']);
+// 0. (22/12) a nota de teste é gravada no ambiente do WebISS, não no do Base; e a venda real fica fora do teste
+assert.ok(db.notas_fiscais.every((l) => l.ambiente === 'homologacao'), 'nota de serviço no ambiente do WebISS');
+assert.equal(n('real1'), undefined, 'venda de cliente real não vira nota de homologação');
 assert.deepEqual(db.notas_fiscais.map((l) => l.rps_numero).sort(), [50, 51]);
 await rodar(); const caida = db.notas_fiscais.find((l) => l.status === 'processando'); assert.ok(caida, 'repetido de dia espera a consulta da noite');
 pref.noite = true; await rodar(); assert.equal(caida.status, 'emitida'); assert.equal(caida.numero, '900'); assert.equal(caida.codigo_verificacao, 'ABC');
@@ -109,5 +114,15 @@ assert.equal(n('c1').status, 'cancelada'); assert.deepEqual(pref.canceladas, [n(
 db.compras_produtos.push({ ...db.compras_produtos[1], id: 'c3', valor: 498.5 }); pref.notas.set('52', { numero: '999' });
 db.compras_produtos.at(-1).valor = 300; await rodar();
 assert.equal(n('c3').status, 'erro'); assert.match(n('c3').erro, /já foi usado em outra nota/); assert.equal(n('c3').numero, null); assert.equal(n('c3').rps_numero, null);
+// 4. (22/12) WebISS vai para produção: a venda real entra agora, com o RPS de produção começando do zero da sequência
+const homolog = db.notas_fiscais.length;
+db.app_config[0].value = JSON.stringify({ ...cfg, webiss: { ...cfg.webiss, ambiente: 'producao' } });
+const { linhasDaVenda, linhaDoAmbienteCerto, ambienteDaNota } = await import('../../api/_notas-fiscais.js');
+const cfgProd = { ...cfg, webiss: { ...cfg.webiss, ambiente: 'producao' } };
+assert.equal(ambienteDaNota(cfgProd, 'servico'), 'producao'); assert.equal(ambienteDaNota({ ...cfg, ambiente: 'sandbox' }, 'produto'), 'sandbox');
+const [lr] = linhasDaVenda(cfgProd, { origem: 'compra', origem_id: 'real1', user_id: REAL, chave: 'curso:x', valor: 498.5 });
+assert.ok(linhaDoAmbienteCerto(lr, new Set([U])), 'cliente real entra em produção');
+assert.ok(!linhaDoAmbienteCerto({ ...lr, user_id: U }, new Set([U])), 'conta de teste nunca leva nota real');
+assert.ok(homolog >= 3);
 console.log('ok: notas-webiss');
 process.exit(0);

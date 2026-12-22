@@ -1,6 +1,6 @@
 // Notas de venda (22/12): divisão exata do valor pago, uma nota por parte e NUNCA nota em dobro. Banco, Asaas e Base falsos.
 import assert from 'node:assert/strict';
-Object.assign(process.env, { VITE_SUPABASE_URL: 'http://banco.teste', SUPABASE_URL: 'http://banco.teste', SUPABASE_SERVICE_KEY: 'teste', ASAAS_API_KEY: 'teste', BASE_API_KEY: 'teste', VERCEL_ENV: 'test' });
+Object.assign(process.env, { VITE_SUPABASE_URL: 'http://banco.teste', SUPABASE_URL: 'http://banco.teste', SUPABASE_SERVICE_KEY: 'teste', ASAAS_API_KEY: 'teste', BASE_API_KEY: 'teste', VERCEL_ENV: 'test', ASAAS_ENV: 'sandbox' });
 
 const CURSO = '76a935f1-6a1c-4d87-bc20-33b1699db330', U = '11111111-1111-4111-8111-111111111111', V = '22222222-2222-4222-8222-222222222222';
 const cfg = { ativo: true, ambiente: 'sandbox', inicio: '2020-01-01',
@@ -10,7 +10,8 @@ const cfg = { ativo: true, ambiente: 'sandbox', inicio: '2020-01-01',
 const hoje = new Date().toISOString();
 const perfil = (id, extra) => ({ id, nome: 'Cliente Teste', cpf: '52998224725', cpf_enc: null, endereco_cep: '01310000', endereco_logradouro: 'Rua A', endereco_numero: '1', endereco_complemento: null, endereco_bairro: 'Centro', endereco_cidade: 'São Paulo', endereco_uf: 'SP', ...extra });
 const db = {
-  app_config: [{ key: 'nf_emissao', value: JSON.stringify({ ...cfg, ativo: false }) }],
+  // Tudo aqui é ambiente de teste: só emite para conta de teste (22/12).
+  app_config: [{ key: 'nf_emissao', value: JSON.stringify({ ...cfg, ativo: false }) }, { key: 'contas_teste', value: JSON.stringify([{ id: U }, { id: V }]) }],
   compras_produtos: [
     { id: 'c1', user_id: U, produto_tipo: 'curso', produto_id: CURSO, valor: 997, itens_extras: [], status: 'ativo', gateway: 'asaas', pago_em: hoje },
     { id: 'c2', user_id: V, produto_tipo: 'ebook', produto_id: 'x', valor: 39.9, itens_extras: null, status: 'ativo', gateway: 'mercadopago', pago_em: hoje },
@@ -51,7 +52,7 @@ globalThis.fetch = async (url, o = {}) => {
   const u = new URL(String(url?.url || url)); o = { method: 'GET', ...o };
   if (u.hostname === 'banco.teste') return u.pathname.startsWith('/auth/') ? J({ id: U, email: 'teste@example.com' }) : banco(u, o);
   const b = o.body ? JSON.parse(o.body) : null, p = u.pathname;
-  if (u.hostname === 'api.asaas.com') {
+  if (u.hostname === 'api-sandbox.asaas.com') {
     if (p === '/v3/fiscalInfo') return J({ simplesNacional: true, municipalInscription: '123', username: 'SEGREDO', certificateSent: true });
     if (p.startsWith('/v3/fiscalInfo/')) return J({ data: [{ id: '7', description: 'Treinamento', issTax: 2 }], totalCount: 1 });
     if (p === '/v3/customers') { if (o.method === 'POST') ext.clientesAsaas.push({ id: 'cus_1', ...b }); return J(o.method === 'POST' ? ext.clientesAsaas.at(-1) : { data: ext.clientesAsaas }); }

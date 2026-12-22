@@ -58,6 +58,18 @@ export async function lerConfigNF() {
   return data?.value ? JSON.parse(data.value) : null;
 }
 
+/**
+ * Ambiente em que a nota deste TIPO vai sair: cada emissor tem o seu. Até 22/12 toda linha gravava `cfg.ambiente` (o do
+ * Base): com o WebISS em homologação, a nota de serviço de teste nascia marcada como "producao", reservava o RPS da
+ * sequência REAL e deixava a venda verdadeira como "emitida" para sempre (a chave é origem+origem_id+tipo).
+ */
+export function ambienteDaNota(cfg, tipo) {
+  if (tipo !== 'servico') return cfg.ambiente;
+  if (cfg.emissor_servico === 'webiss') return cfg.webiss?.ambiente;
+  return process.env.ASAAS_ENV === 'sandbox' ? 'sandbox' : 'producao';
+}
+export const AMBIENTES_DE_TESTE = new Set(['homologacao', 'sandbox']);
+
 /** Linhas de nota de UMA venda (puro). Sem composição → uma linha com erro e
  * tentativas = -1 (o "Tentar de novo" recusa: sairia tudo como serviço). */
 export function linhasDaVenda(cfg, { origem, origem_id, user_id, chave, valor, extras }) {
@@ -65,19 +77,38 @@ export function linhasDaVenda(cfg, { origem, origem_id, user_id, chave, valor, e
   if (!(v > 0)) return [];
   const comp = composicaoDe(cfg, chave);
   const d = extras ? null : compor(v, comp);
-  const b = { origem, origem_id: String(origem_id), user_id, chave, ambiente: cfg.ambiente };
+  const b = { origem, origem_id: String(origem_id), user_id, chave };
   if (!d) {
-    return [{ ...b, tipo: 'servico', valor: v, itens: [], status: 'erro', tentativas: -1, descricao: chave,
+    return [{ ...b, ambiente: ambienteDaNota(cfg, 'servico'), tipo: 'servico', valor: v, itens: [], status: 'erro', tentativas: -1, descricao: chave,
       erro: extras ? 'Venda com itens adicionais: defina a divisão desta compra.' : `Sem divisão definida para ${chave}.` }];
   }
   return [
-    d.servico > 0 && { ...b, tipo: 'servico', valor: d.servico, itens: [], status: 'pendente', erro: null, descricao: comp.descricao || 'Serviços BidPro Brasil' },
-    d.produto > 0 && { ...b, tipo: 'produto', valor: d.produto, itens: d.itens, status: 'pendente', erro: null, descricao: d.itens.map((i) => cfg.publicacoes?.[i.publicacao]?.nome || i.publicacao).join(' + ') },
+    d.servico > 0 && { ...b, ambiente: ambienteDaNota(cfg, 'servico'), tipo: 'servico', valor: d.servico, itens: [], status: 'pendente', erro: null, descricao: comp.descricao || 'Serviços BidPro Brasil' },
+    d.produto > 0 && { ...b, ambiente: ambienteDaNota(cfg, 'produto'), tipo: 'produto', valor: d.produto, itens: d.itens, status: 'pendente', erro: null, descricao: d.itens.map((i) => cfg.publicacoes?.[i.publicacao]?.nome || i.publicacao).join(' + ') },
   ].filter(Boolean);
 }
 
+/** Ids de `app_config.contas_teste`. Ilegível → lança: sem saber quem é teste, não dá para separar os ambientes. */
+async function lerContasTeste() {
+  const { data, error } = await supabase.from('app_config').select('value').eq('key', 'contas_teste').maybeSingle();
+  if (error) throw new Error(`contas de teste ilegíveis: ${error.message}`);
+  let lista;
+  try { lista = data?.value ? JSON.parse(data.value) : []; } catch { throw new Error('contas de teste ilegíveis: formato inválido'); }
+  if (!Array.isArray(lista)) throw new Error('contas de teste ilegíveis: não é uma lista');
+  return new Set(lista.map((e) => (typeof e === 'string' ? e : e?.id)).filter(Boolean));
+}
+
+/**
+ * Ambiente de teste só emite para conta de teste, e produção só para cliente de verdade. Assim a venda real nunca é
+ * "gasta" num teste (fica para quando o emissor for para produção) e a conta de teste nunca leva nota fiscal real.
+ */
+export const linhaDoAmbienteCerto = (linha, contasTeste) => AMBIENTES_DE_TESTE.has(linha.ambiente) === contasTeste.has(linha.user_id);
+
 async function gravarVendas(cfg, vendas) {
-  const linhas = vendas.flatMap((v) => linhasDaVenda(cfg, v));
+  const todas = vendas.flatMap((v) => linhasDaVenda(cfg, v));
+  if (!todas.length) return 0;
+  const contasTeste = await lerContasTeste();
+  const linhas = todas.filter((l) => linhaDoAmbienteCerto(l, contasTeste));
   if (!linhas.length) return 0;
   const { data, error } = await supabase.from('notas_fiscais')
     .upsert(linhas, { onConflict: 'origem,origem_id,tipo', ignoreDuplicates: true }).select('id');
