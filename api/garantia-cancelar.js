@@ -22,6 +22,7 @@ import { getUser } from './_auth.js';
 import { enviarEmail } from './_email.js';
 import { hashCpf, cpfDoRegistro } from './_cpf.js';
 import { alertarErro } from './_error-alert.js';
+import { mesesDeCompraVigentes } from './_webhook-core.js';
 import { planoDaAssinaturaAsaas } from './_recorrencia-unica.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 
@@ -198,7 +199,7 @@ export default async function handler(req, res) {
   if (typeof corpo === 'string') { try { corpo = JSON.parse(corpo); } catch { corpo = {}; } } // padrao-ok: corpo inválido = trilha principal (o padrão de antes)
   if (corpo?.trilha === 'veiculos') { await garantiaVeiculos({ user, email, res }); return; }
 
-  const [perfil] = await (await sb(`perfis?id=eq.${user.id}&select=role,role_anterior,plano_pago_em,plano_ciclo,mp_id,mp_preapproval_id,asaas_id,nome,cpf,cpf_enc`)).json().catch(() => []);
+  const [perfil] = await (await sb(`perfis?id=eq.${user.id}&select=role,role_anterior,plano_pago_em,plano_ciclo,plano_vencimento,mp_id,mp_preapproval_id,asaas_id,nome,cpf,cpf_enc`)).json().catch(() => []);
   if (!perfil) { res.status(404).json({ error: 'Perfil não encontrado' }); return; }
 
   const rolePagante = PAGANTES.includes(perfil.role) ? perfil.role : (PAGANTES.includes(perfil.role_anterior) ? perfil.role_anterior : null);
@@ -252,9 +253,11 @@ export default async function handler(req, res) {
     // processarVencido em _webhook-core.js, que resolve o mesmo risco lançando erro para o
     // webhook reentregar — aqui não há reentrega, então a rede de segurança é alertar +
     // marcar a linha para o admin resolver manualmente).
+    // Meses ganhos numa compra de curso (22/12, PPA7D) não são desta assinatura: o reembolso dela não os leva.
+    const mesesDoCurso = mesesDeCompraVigentes(perfil);
     const rDowngrade = await sb(`perfis?id=eq.${user.id}`, {
       method: 'PATCH', headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({ role: 'explorador', role_anterior: null, plano_pago_em: null, plano_ciclo: null, plano_vencimento: null, ciclo_agendado: null,
+      body: JSON.stringify({ ...(mesesDoCurso ? { plano_ciclo: 'cortesia' } : { role: 'explorador', role_anterior: null, plano_pago_em: null, plano_ciclo: null, plano_vencimento: null }), ciclo_agendado: null,
         ...(combo ? { acesso_veiculos_ate: new Date().toISOString(), veiculos_pago_em: null } : {}) }),
     }).catch(() => null);
     const rebaixamentoConfirmado = !!rDowngrade && rDowngrade.ok;

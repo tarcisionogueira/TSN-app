@@ -121,7 +121,7 @@ export function textoUltimaChamada(nome, cond) {
   const n = nomeDeTratamento(nome);
   const [dia, hora] = String(cond?.ate || '').split(/,?\s+/);
   return `${n ? `${n}, antes` : 'Antes'} de eu te deixar à vontade: a condição especial do *Pronto para Arrematar em 7 Dias*${cond?.preco ? ` (${cond.preco})` : ''} vale só até ${dia || 'sábado'}${hora ? ` às ${hora}` : ''}. `
-    + 'É o método para você analisar o imóvel, calcular o lance máximo e arrematar com segurança, e já vem com 90 dias do BidPro Investidor Pro.\n\n'
+    + 'É o método para você analisar o imóvel, calcular o lance máximo e arrematar com segurança, e já vem com 1 ano do BidPro Investidor Pro.\n\n'
     + `${cond.link}\n\nSe ficou alguma dúvida, me responde aqui que eu te ajudo.`;
 }
 

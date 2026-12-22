@@ -32,6 +32,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { nomePlano } from '../src/utils/nomePlano.js';
+import { cartaoCursoParcelado } from '../src/utils/taxaHonorario.js';
 import { criarContaPeloWhatsapp } from './_wa-conta.js';
 import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
@@ -90,6 +91,13 @@ const UTM = 'utm_source=whatsapp&utm_medium=ia&utm_campaign=perpetuo';
 // rota vai depois do "#" e a UTM antes — `capturarMarketing` lê a query de antes do "#". Os links
 // /p/ebook e /p/curso passam pelo og-share, que já redireciona para /#/p/... levando a query.
 const brl = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// Parcela do cartão calculada pelo cadastro (mesma conta do checkout): a ficha não guarda valor que envelhece.
+function parcelaCurso(c) {
+  const n = Number(c.cartao_parcelas) || 0;
+  if (n < 2) return '';
+  const p = cartaoCursoParcelado(c.preco, n, n, c.cartao_acrescimo_pct);
+  return ` à vista ou até ${n}x de ${brl(p.parcela)} no cartão (total ${brl(p.total)})`;
+}
 export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {}) {
   const linhas = [];
   const pro = planos.find((p) => p.plano_key === 'top2' && p.ativo);
@@ -106,7 +114,7 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {})
   // Curso PAGO e ativo (o "Comece aqui" gratuito de onboarding não é produto para vender).
   const cs = cursos.filter((c) => c.ativo && Number(c.preco) > 0);
   cs.sort((a, b) => Number(b.preco) - Number(a.preco));   // maior ticket primeiro (é o que a IA oferece)
-  for (const c of cs.slice(0, 6)) linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${brl(c.preco)}` : ''}${c.concede_meses ? ` (inclui ${c.concede_meses * 30} dias do Investidor Pro)` : ''}.${c.descricao ? ` O que é: ${String(c.descricao).replace(/\s+/g, ' ').slice(0, 420)}` : ''}${c.ficha_ia ? ` FICHA CONFIRMADA: ${String(c.ficha_ia).replace(/\s+/g, ' ').slice(0, 3500)}` : ''} Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso`);
+  for (const c of cs.slice(0, 6)) linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${brl(c.preco)}${parcelaCurso(c)}` : ''}${c.concede_meses ? ` (inclui ${c.concede_meses === 12 ? '1 ano' : `${c.concede_meses * 30} dias`} do Investidor Pro)` : ''}.${c.descricao ? ` O que é: ${String(c.descricao).replace(/\s+/g, ' ').slice(0, 420)}` : ''}${c.ficha_ia ? ` FICHA CONFIRMADA: ${String(c.ficha_ia).replace(/\s+/g, ' ').slice(0, 3500)}` : ''} Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso`);
   if (!cs.length) linhas.push('- CURSOS: nenhum disponível ainda — não ofereça.');
   linhas.push(`- CONTA GRÁTIS (só para ver os imóveis): ${SITE}/?${UTM}&utm_content=conta_gratis`);
   return linhas.join('\n');
@@ -120,7 +128,7 @@ async function catalogoBase() {
     const [planos, ebooks, cursos] = await Promise.all([
       sb('GET', 'planos_config?select=plano_key,nome,preco,preco_vista,preco_anual,honorarios_exito_pct,ativo&plano_key=in.(top2,assessorado,veiculos,combo)'),
       sb('GET', 'ebooks_admin?select=id,titulo,preco,ativo,concede_plano,concede_meses&ativo=eq.true&order=criado_em.asc'),
-      sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,ficha_ia,concede_meses&ativo=eq.true'),
+      sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,ficha_ia,concede_meses,cartao_parcelas,cartao_acrescimo_pct&ativo=eq.true'),
     ]);
     _catalogo = { em: Date.now(), texto: montarCatalogoWa({ planos: planos || [], ebooks: ebooks || [], cursos: cursos || [] }) };
   } catch (e) {
@@ -268,7 +276,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null) {
   const memoriaFinal = memoria + (eventos
     ? `\n\n## EVENTOS E LANÇAMENTOS VIGENTES (as ÚNICAS datas, condições e prazos que você pode citar):\n${eventos}`
     : '\n\n## EVENTOS E LANÇAMENTOS: nenhum vigente agora — não mencione aula, lançamento, condição especial nem prazo de oferta. '
-      + 'Sem data nova, o caminho é (13/12, dono): para quem quer aprender, o curso gravado Pronto para Arrematar em 7 Dias no preço normal (R$ 997, com 90 dias do BidPro Investidor Pro); '
+      + 'Sem data nova, o caminho é (13/12, dono): para quem quer aprender, o curso gravado Pronto para Arrematar em 7 Dias no preço normal (R$ 997, com 1 ano do BidPro Investidor Pro e 3 livros digitais); '
       + 'para quem quer arrematar com alguém do lado, a Assessoria. Não ofereça atendente.');
 
   const hist = histEnsaio ? [...histEnsaio].reverse() : await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=id,autor,texto,ocorrido_em&order=criado_em.desc&limit=20`) || [];

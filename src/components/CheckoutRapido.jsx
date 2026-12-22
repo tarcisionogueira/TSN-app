@@ -21,7 +21,7 @@ const mascaraCpf = (s) => soDigitos(s).slice(0, 11).replace(/(\d{3})(\d)/, '$1.$
 export default function CheckoutRapido({
   tipo, id, produto, preco, precoCheio, parcelas, totalCartao, restante, user, nomePerfil,
   extras, refCod, termoTexto, termoVersao, onPago, onVerPagina, onEntrar, rotuloVoltar = 'Ver a página completa do curso',
-  inclui = [], garantiaDias = null,
+  inclui = [], garantiaDias = null, meioInicial = null,
 }) {
   // `parcelas` = MÁXIMO de parcelas (1 em produto sem parcelamento); `parcelado` só quando há mais de uma.
   // 18/12 (dono): a pessoa escolhe em quantas vezes (1x até o máximo); o servidor recalcula pela mesma regra.
@@ -34,10 +34,10 @@ export default function CheckoutRapido({
   const [tel, setTel] = useState('');
   const [cpf, setCpf] = useState('');
   const [aceite, setAceite] = useState(false);
-  const [meio, setMeio] = useState(parcelas > 0 ? 'cartao' : 'boleto');
+  const [meio, setMeio] = useState(meioInicial && parcelas > 0 ? meioInicial : parcelas > 0 ? 'cartao' : 'boleto');
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
-  const [pronto, setPronto] = useState(null); // { compraId, meio, link, linha, vencimento }
+  const [pronto, setPronto] = useState(null); // { compraId, meio, link, linha, vencimento, pix }
   const [copiado, setCopiado] = useState(false);
   const [pago, setPago] = useState(false);
   // Cartão digitado aqui (13/12, dono): vai direto ao Asaas pelo servidor, sem abrir a fatura do Asaas.
@@ -119,7 +119,7 @@ export default function CheckoutRapido({
         return;
       }
       if (!j.linkPagamento) throw new Error('Não foi possível gerar o pagamento. Tente de novo.');
-      setPronto({ compraId: j.compra_id, meio: j.meio, link: j.linkPagamento, linha: j.linhaDigitavel || null, vencimento: j.vencimento || null });
+      setPronto({ compraId: j.compra_id, meio: j.meio, link: j.linkPagamento, linha: j.linhaDigitavel || null, vencimento: j.vencimento || null, pix: j.pix || null });
     } catch (e) {
       setErro(e?.message || 'Erro ao gerar o pagamento.');
     } finally { setEnviando(false); }
@@ -174,6 +174,21 @@ export default function CheckoutRapido({
                 <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: 14, fontSize: 14, color: '#92400e', lineHeight: 1.6 }}>
                   <strong>Pagamento em análise.</strong> O emissor do cartão está conferindo a compra. Assim que aprovar, o acesso chega no seu e-mail.
                 </div>
+              ) : pronto.meio === 'pix' ? (
+                <div style={{ textAlign: 'center' }}>
+                  <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a', marginBottom: 6 }}>Pague com Pix</div>
+                  <div style={{ fontSize: 13, color: '#475569', marginBottom: 12 }}>R$ {brl(preco)}. {pronto.pix ? 'Abra o app do seu banco e leia o QR Code ou use o copia e cola.' : 'O QR Code está na página segura do Asaas.'}</div>
+                  {pronto.pix ? (<>
+                    {pronto.pix.imagem && <img src={`data:image/png;base64,${pronto.pix.imagem}`} alt="QR Code do Pix" width={200} height={200} style={{ display: 'block', margin: '0 auto 12px', border: '1px solid #e2e8f0', borderRadius: 12 }} />}
+                    <div style={{ fontFamily: 'monospace', fontSize: 11.5, wordBreak: 'break-all', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 10px', marginBottom: 8, textAlign: 'left' }}>{pronto.pix.copiaCola}</div>
+                    <button onClick={() => navigator.clipboard?.writeText(pronto.pix.copiaCola).then(() => setCopiado(true)).catch(() => setCopiado(false))}
+                      style={{ width: '100%', padding: 13, background: VERDE, color: 'white', border: 'none', borderRadius: 10, fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>
+                      {copiado ? 'Código Pix copiado ✓' : 'Copiar código Pix'}
+                    </button>
+                  </>) : (
+                    <a href={pronto.link} target="_blank" rel="noopener noreferrer" style={{ display: 'block', padding: 15, background: AZUL, color: 'white', borderRadius: 12, fontWeight: 800, fontSize: 16, textDecoration: 'none' }}>Abrir o Pix →</a>
+                  )}
+                </div>
               ) : pronto.meio === 'boleto' ? (
                 <>
                   <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a', marginBottom: 6 }}>Seu boleto está pronto</div>
@@ -223,6 +238,8 @@ export default function CheckoutRapido({
                 <div role="radiogroup" aria-label="Forma de pagamento" style={{ display: 'grid', gap: 8, margin: '4px 0 12px' }}>
                   {[
                     { k: 'cartao', t: 'Cartão de crédito', v: valorCartao, d: 'Acesso na hora, assim que o cartão aprovar.' },
+                    // Pix só no curso parcelável (22/12, PPA7D: "R$ 997 à vista, Pix ou boleto"); os demais produtos seguem como estavam.
+                    ...(parcelado ? [{ k: 'pix', t: 'Pix à vista', v: `R$ ${brl(preco)}`, d: 'Acesso assim que o Pix for confirmado.' }] : []),
                     { k: 'boleto', t: 'Boleto à vista', v: `R$ ${brl(preco)}`, d: 'Acesso quando o banco compensar (1 a 3 dias úteis).' },
                   ].map((o) => (
                     <label key={o.k} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', padding: '10px 12px', borderRadius: 10, border: `2px solid ${meio === o.k ? NAVY : '#e2e8f0'}`, background: meio === o.k ? corSuave(NAVY, '08') : 'white' }}>

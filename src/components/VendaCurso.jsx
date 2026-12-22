@@ -84,6 +84,10 @@ const ICONE_PILAR = [TrendingUp, Wrench, Scale];
 // opcionais e só aparecem quando o texto do curso (utils/vitrineCurso.js) as traz. Preço: SÓ o que o servidor
 // cobra (precoTexto) — a condição especial da palestra é da abordagem comercial, nunca anunciada aqui.
 export function ConteudoVendaCurso({ produto, aulas, precoTexto, parcelaTexto, temAcesso, onComprar }) {
+  // Garantia e plano vêm do cadastro do curso (cursos_admin): o texto acompanha o que a compra libera de fato.
+  const garantiaDias = Number(produto?.garantia_dias) || 7;
+  const mesesPro = produto?.concede_plano === 'top2' ? Number(produto?.concede_meses) || 0 : 0;
+  const bonusPro = !mesesPro ? '' : ` + ${mesesPro === 12 ? '1 ano' : `${mesesPro * 30} dias`} de Investidor Pro`;
   const c = conteudoVenda(produto);
   const [aberta, setAberta] = useState(0);
   const modulos = aulas.reduce((acc, a) => {
@@ -275,7 +279,7 @@ export function ConteudoVendaCurso({ produto, aulas, precoTexto, parcelaTexto, t
         <section style={{ ...vidro, padding: '18px 22px', display: 'flex', gap: 14, alignItems: 'center' }}>
           <ShieldCheck size={34} color={V.dourado} style={{ flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 15.5, fontWeight: 800, color: '#fff', marginBottom: 3 }}>Garantia de 7 dias</div>
+            <div style={{ fontSize: 15.5, fontWeight: 800, color: '#fff', marginBottom: 3 }}>Garantia de {garantiaDias} dias</div>
             <div style={{ fontSize: 13.5, lineHeight: 1.6, color: V.textoSuave }}>{c.garantia}</div>
           </div>
         </section>
@@ -296,14 +300,14 @@ export function ConteudoVendaCurso({ produto, aulas, precoTexto, parcelaTexto, t
       {c && !temAcesso && precoTexto && onComprar && (
         <section style={{ borderRadius: 18, padding: '26px 24px', textAlign: 'center', background: `linear-gradient(120deg, ${V.fundo2} 0%, ${V.azulVideo} 100%)`, border: `1px solid ${V.vidroBorda}` }}>
           <div style={{ fontSize: 12, fontWeight: 800, color: V.dourado, textTransform: 'uppercase', letterSpacing: 1.4, marginBottom: 6 }}>Pronto para começar?</div>
-          <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginBottom: 4 }}>{produto.titulo} + 90 dias de Investidor Pro</div>
+          <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginBottom: 4 }}>{produto.titulo}{bonusPro}</div>
           <div style={{ fontSize: 30, fontWeight: 900, color: '#fff', marginTop: 10 }}>{precoTexto}</div>
           {parcelaTexto && <div style={{ fontSize: 13, color: V.textoSuave, marginTop: 2 }}>{parcelaTexto}</div>}
           <button className="bp-btn-hover" onClick={onComprar}
             style={{ marginTop: 16, padding: '15px 28px', background: V.dourado, color: '#111', border: 'none', borderRadius: 12, fontWeight: 900, fontSize: 16, cursor: 'pointer' }}>
             Quero ficar pronto para arrematar →
           </button>
-          {c?.garantia && <div style={{ fontSize: 12, color: V.textoSuave, marginTop: 10 }}>Garantia de 7 dias · Acesso liberado com o pagamento confirmado</div>}
+          {c?.garantia && <div style={{ fontSize: 12, color: V.textoSuave, marginTop: 10 }}>Garantia de {garantiaDias} dias · Acesso liberado com o pagamento confirmado</div>}
         </section>
       )}
     </div>

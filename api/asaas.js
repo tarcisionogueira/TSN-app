@@ -771,12 +771,13 @@ export default async function handler(req, res) {
       // 3) Forma de pagamento escolhida NA NOSSA TELA (05/12, PPA7D). Só vale para curso com
       // `cartao_parcelas` no cadastro; o preço do cartão sai daqui (servidor), nunca da tela.
       //   boleto → BOLETO à vista pelo preço da compra; a tela mostra linha digitável + PDF.
+      //   pix    → PIX à vista (22/12, PPA7D); a tela mostra o QR Code e o copia e cola.
       //   cartao → CREDIT_CARD em 1..cartao_parcelas vezes (escolha da pessoa), juro repassado pela taxa do máximo.
       // Sem `meio` (ou produto sem a configuração) segue o fluxo de sempre: fatura UNDEFINED.
       // 13/12 (dono: nenhum pagamento sai para página externa): produto SEM parcelamento também escolhe o meio na
       // nossa tela — cartão à vista (1x, sem acréscimo) ou boleto.
       let meio = null, parcelas = 0, totalCartao = null;
-      if (['boleto', 'cartao'].includes(body.meio)) {
+      if (['boleto', 'cartao', 'pix'].includes(body.meio)) {
         let cfg = null;
         if (produto_tipo === 'curso') {
           const cr = await fetch(`${SB}/rest/v1/cursos_admin?id=eq.${encodeURIComponent(produto_id)}&select=cartao_parcelas,cartao_acrescimo_pct`,
@@ -790,8 +791,8 @@ export default async function handler(req, res) {
         meio = body.meio;
         totalCartao = c.total;
       }
-      if (meio === 'boleto') {
-        // Boleto exige CPF no cliente do Asaas. Cliente antigo achado pelo e-mail pode não ter.
+      if (meio === 'boleto' || meio === 'pix') {
+        // Boleto e Pix exigem CPF no cliente do Asaas. Cliente antigo achado pelo e-mail pode não ter.
         const cpfLimpo = cpf?.replace(/\D/g, '') || '';
         if (!cpfLimpo) return res.status(400).json({ error: 'cpf_necessario' });
         const atual = searchData.data?.[0];
@@ -887,10 +888,10 @@ export default async function handler(req, res) {
       };
 
       const descricao = String(ini.titulo || 'Produto BidPro').slice(0, 120);
-      const corpoCobranca = (comSplit) => meio === 'boleto'
+      const corpoCobranca = (comSplit) => (meio === 'boleto' || meio === 'pix')
         ? {
-            customer: customerId, billingType: 'BOLETO', value: Number(ini.valor),
-            dueDate: new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10),   // boleto à vista: 3 dias
+            customer: customerId, billingType: meio === 'pix' ? 'PIX' : 'BOLETO', value: Number(ini.valor),
+            dueDate: new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10),   // à vista: 3 dias
             description: descricao, externalReference: ini.compra_id, ...(comSplit ? { split: partes.map(x => x.item) } : {}),
           }
         : meio === 'cartao'
@@ -951,11 +952,20 @@ export default async function handler(req, res) {
         try { linhaDigitavel = (await asaasGet(`/payments/${cobranca.id}/identificationField`))?.identificationField || null; }
         catch (e) { console.error('[asaas produto] linha digitável:', e?.message || e); }
       }
+      // QR do Pix: falha aqui não desfaz a cobrança (a fatura do Asaas também mostra o QR); a tela cai no link.
+      let pix = null;
+      if (meio === 'pix') {
+        try {
+          const q = await asaasGet(`/payments/${cobranca.id}/pixQrCode`);
+          if (q?.payload) pix = { imagem: q.encodedImage || null, copiaCola: q.payload, expira: q.expirationDate || null };
+          else console.error('[asaas produto] QR do Pix sem payload:', cobranca.id);
+        } catch (e) { console.error('[asaas produto] QR do Pix:', e?.message || e); }
+      }
       await auditLogAte({ acao: 'compra_produto_iniciada', user_id: authUser.id, ip, detalhes: { produto_tipo, produto_id, compra_id: ini.compra_id, customerId, meio, parcelas: meio === 'cartao' ? parcelas : undefined, split: partes.map(x => x.tipo), split_motivo: splitInfo?.ok ? undefined : splitInfo?.motivo, coprod_motivo: coprodInfo?.ok ? undefined : coprodInfo?.motivo }, sucesso: true });
       return res.status(200).json({
         linkPagamento: meio === 'boleto' ? (cobranca.bankSlipUrl || cobranca.invoiceUrl) : (cobranca.invoiceUrl || cobranca.bankSlipUrl),
         paymentId: cobranca.id, compra_id: ini.compra_id, valor: ini.valor, meio,
-        linhaDigitavel, vencimento: meio === 'boleto' ? (cobranca.dueDate || null) : undefined,
+        pix, linhaDigitavel, vencimento: meio === 'boleto' ? (cobranca.dueDate || null) : undefined,
         totalCartao: meio === 'cartao' ? totalCartao : undefined, parcelas: meio === 'cartao' ? parcelas : undefined,
         // Cartão digitado: CONFIRMED/RECEIVED = aprovado agora (o webhook libera o acesso e manda o e-mail).
         pago: cartaoCampos ? ['CONFIRMED', 'RECEIVED'].includes(cobranca.status) : undefined,

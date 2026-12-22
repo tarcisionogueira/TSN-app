@@ -13,7 +13,7 @@ import { senhaForte, requisitosSenha } from '../lib/senha.js';
 import { validarNome, normalizarNome } from '../lib/nome.js';
 import PagamentoServico from '../components/PagamentoServico';
 import { HeroVendaCurso, ConteudoVendaCurso } from '../components/VendaCurso';
-import { VITRINE } from '../utils/vitrineCurso';
+import { VITRINE, conteudoVenda } from '../utils/vitrineCurso';
 import DadosNotaFiscal from '../components/DadosNotaFiscal';
 import { trackProdutoVisualizado, trackCheckoutIniciado, trackPlanContratado } from '../utils/gtag';
 import { atribuicaoParaCompra } from '../utils/marketing';
@@ -86,7 +86,8 @@ export default function ProdutoPublico({ tipo }) {
   const [aguardando, setAguardando] = useState(false);
   const [erroCompra, setErroCompra] = useState('');
   // Checkout com escolha de meio (05/12, PPA7D): só para curso com `cartao_parcelas` no cadastro.
-  const [meio, setMeio] = useState(() => (params.get('meio') === 'cartao' ? 'cartao' : 'boleto')); // LP manda ?meio=cartao
+  const [meio, setMeio] = useState(() => (['cartao', 'pix'].includes(params.get('meio')) ? params.get('meio') : 'boleto')); // LP manda ?meio=cartao
+  const [escolheuMeio, setEscolheuMeio] = useState(() => !!params.get('meio')); // escolha explícita segue para a tela de pagamento
   const [boleto, setBoleto] = useState(null);           // { linha, url, vencimento } — exibido nesta tela
   const [linhaCopiada, setLinhaCopiada] = useState(false);
   const [aceitouTermo, setAceitouTermo] = useState(false); // termo próprio de curso/ebook
@@ -427,7 +428,8 @@ export default function ProdutoPublico({ tipo }) {
     ? Number(produto?.desconto_investidor_pro_pct || 0) : 0;
   // Assinante do MESMO plano que o curso concede (05/12, dono): paga a diferença (preço − meses ×
   // mensalidade) e segue pagando a assinatura, sem ganhar os meses. Espelha comprar_produto_iniciar.
-  const pagaDiferenca = tipo === 'curso' && ['top2', 'top2_anual'].includes(role)
+  // `assinante_soma_meses` (22/12, PPA7D): paga o preço cheio e soma os meses ao período que já tem.
+  const pagaDiferenca = tipo === 'curso' && !produto?.assinante_soma_meses && ['top2', 'top2_anual'].includes(role)
     && produto?.concede_plano === 'top2' && Number(produto?.concede_meses) > 0 && Number(precoTop2Cheio) > 0;
   const precoBase = pagaDiferenca
     ? Math.max(0, Math.round((precoCheio - Number(produto.concede_meses) * Number(precoTop2Cheio)) * 100) / 100)
@@ -445,11 +447,12 @@ export default function ProdutoPublico({ tipo }) {
     <div role="radiogroup" aria-label="Forma de pagamento" style={{ display: 'grid', gap: 8, marginBottom: 10 }}>
       {[
         { k: 'boleto', t: 'À vista no boleto', v: `R$ ${brl(totalComExtras)}`, d: 'Acesso liberado assim que o banco compensar (1 a 3 dias úteis).' },
+        { k: 'pix', t: 'À vista no Pix', v: `R$ ${brl(totalComExtras)}`, d: 'Acesso liberado assim que o Pix for confirmado.' },
         { k: 'cartao', t: 'Parcelado no cartão', v: `até ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)}`, d: `Você escolhe em quantas vezes: de 1x sem juros a ${parcelasCartao}x (total R$ ${brl(totalCartao)}). Acesso na hora.` },
       ].map((o) => (
         <label key={o.k} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', padding: '10px 12px', borderRadius: 10,
           border: `2px solid ${meio === o.k ? NAVY : '#e2e8f0'}`, background: meio === o.k ? corSuave(NAVY, '08') : 'white' }}>
-          <input type="radio" name="meio" checked={meio === o.k} onChange={() => setMeio(o.k)} style={{ marginTop: 3 }} />
+          <input type="radio" name="meio" checked={meio === o.k} onChange={() => { setMeio(o.k); setEscolheuMeio(true); }} style={{ marginTop: 3 }} />
           <span style={{ flex: 1 }}>
             <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: 700, fontSize: 14, color: '#0f172a' }}>
               <span>{o.t}</span><span>{o.v}</span>
@@ -551,6 +554,10 @@ export default function ProdutoPublico({ tipo }) {
     planoNome: 'Investidor Pro',
     precoAssinatura: precoTop2Cheio ? `R$ ${precoTop2Cheio.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : undefined,
   } : undefined;
+
+  // Garantia estendida do curso e o que a compra inclui (22/12, PPA7D): o termo tem de dizer o que a página promete.
+  const garantiaTermo = tipo === 'curso' && Number(produto?.garantia_dias) > 7
+    ? { garantiaDias: Number(produto.garantia_dias), inclui: conteudoVenda(produto)?.termoInclui } : {};
 
   // ── O CARTÃO DO DOWNSELL ───────────────────────────────────────────────────
   // Usado em dois lugares (dentro da buy box e no aviso de saída), então mora aqui.
@@ -681,8 +688,8 @@ export default function ProdutoPublico({ tipo }) {
         parcelas={parcelasCartao || 1} totalCartao={parcelasCartao ? totalCartao : totalComExtras} restante={restante} user={user} nomePerfil={nomePerfil}
         extras={[...aceitos.map(a => ({ tipo: a.tipo, id: a.id })), ...extraOferta]} refCod={refDaCompra()}
         rotuloVoltar={`Ver a página completa ${tipo === 'curso' ? 'do curso' : 'do e-book'}`}
-        inclui={Array.isArray(vigente?.inclui) ? vigente.inclui : []} garantiaDias={Number(vigente?.garantia_dias) || null}
-        termoTexto={termoDoProduto(`${tipo}_${id}`, { nome: produto?.titulo, valorLabel: `R$ ${brl(totalComExtras)}`, bonus: bonusTermo }).texto}
+        inclui={Array.isArray(vigente?.inclui) ? vigente.inclui : []} garantiaDias={Number(vigente?.garantia_dias) || null} meioInicial={escolheuMeio ? meio : null}
+        termoTexto={termoDoProduto(`${tipo}_${id}`, { nome: produto?.titulo, valorLabel: `R$ ${brl(totalComExtras)}`, bonus: bonusTermo, ...garantiaTermo }).texto}
         termoVersao={versaoTermoProduto(`${tipo}_${id}`)}
         onPago={() => setComprouAvulso(true)}
         onEntrar={() => nav(`/login?produto=${tipo}:${id}${ref ? `&ref=${ref}` : ''}`)}
@@ -1015,7 +1022,7 @@ export default function ProdutoPublico({ tipo }) {
                           <details style={{ marginTop: 4 }}>
                             <summary style={{ color: '#0D63DB', cursor: 'pointer', fontWeight: 600 }}>Ver termo (versão {versaoTermoProduto(`${tipo}_${id}`)})</summary>
                             <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#64748b', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 10px', whiteSpace: 'pre-wrap' }}>
-                              {termoDoProduto(`${tipo}_${id}`, { nome: produto?.titulo, valorLabel: `R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, bonus: bonusTermo }).texto}
+                              {termoDoProduto(`${tipo}_${id}`, { nome: produto?.titulo, valorLabel: `R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, bonus: bonusTermo, ...garantiaTermo }).texto}
                             </p>
                           </details>
                         </span>
@@ -1055,7 +1062,7 @@ export default function ProdutoPublico({ tipo }) {
                         title={!termoOk ? (aceitouTermo ? 'Complete os dados da nota fiscal para continuar' : 'Marque o aceite do termo para continuar') : undefined}
                         style={{ width: '100%', padding: '15px', background: cor, color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 15, cursor: (comprando || aguardando || !termoOk) ? 'default' : 'pointer', marginBottom: 10, opacity: (comprando || aguardando || !termoOk) ? 0.7 : 1, boxShadow: (comprando || aguardando || !termoOk) ? 'none' : `0 4px 14px ${corSuave(AZUL, '35')}` }}>
                         {comprando ? 'Abrindo pagamento…' : aguardando ? 'Aguardando pagamento…'
-                          : parcelasCartao > 0 ? (meio === 'cartao' ? `Pagar no cartão em até ${parcelasCartao}x` : `Gerar boleto de R$ ${brl(totalComExtras)}`)
+                          : parcelasCartao > 0 ? (meio === 'cartao' ? `Pagar no cartão em até ${parcelasCartao}x` : `${meio === 'pix' ? 'Pagar no Pix:' : 'Gerar boleto de'} R$ ${brl(totalComExtras)}`)
                           : `Comprar por R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                       </button>
                       </>)
@@ -1116,7 +1123,7 @@ export default function ProdutoPublico({ tipo }) {
                           <details style={{ marginTop: 4 }}>
                             <summary style={{ color: '#0D63DB', cursor: 'pointer', fontWeight: 600 }}>Ver termo (versão {versaoTermoProduto(`${tipo}_${id}`)})</summary>
                             <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#64748b', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 10px', whiteSpace: 'pre-wrap' }}>
-                              {termoDoProduto(`${tipo}_${id}`, { nome: produto?.titulo, valorLabel: `R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, bonus: bonusTermo }).texto}
+                              {termoDoProduto(`${tipo}_${id}`, { nome: produto?.titulo, valorLabel: `R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, bonus: bonusTermo, ...garantiaTermo }).texto}
                             </p>
                           </details>
                         </span>

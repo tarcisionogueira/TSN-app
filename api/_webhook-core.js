@@ -532,6 +532,20 @@ async function ativarTrilhaVeiculos({ userId, gateway, cobranca, temCobrancaReal
  *   'papel_acima_do_plano' — a cobrança recusada é de um plano MENOR que o papel atual (anti-flip);
  *   'anual_vigente'        — ciclo anual com vencimento no futuro: os 12 meses já foram pagos.
  */
+// MESES GANHOS NUMA COMPRA (22/12, PPA7D): assinante MENSAL que comprou o curso tem os meses em plano_vencimento
+// (só conceder_plano_usuario grava data futura no ciclo mensal).
+// 'cortesia' entra junto: a reconciliação revisita todo dia o mandato cancelado e, sem isto, derrubaria na 2ª passada. O fim da mensalidade não pode levar o que ele pagou à parte.
+export function mesesDeCompraVigentes(cliente, agoraMs = Date.now()) {
+  return ['mensal', 'cortesia'].includes(cliente?.plano_ciclo) && /^top2/.test(cliente?.role || '') && !!cliente?.plano_vencimento
+    && new Date(cliente.plano_vencimento).getTime() > agoraMs;
+}
+// A mensalidade acabou: o acesso segue como cortesia até a data, e o reconciliar rebaixa no vencimento.
+async function virarCortesia(userId) {
+  const { error } = await supabase.from('perfis').update({ plano_ciclo: 'cortesia' }).eq('id', userId);
+  if (error) throw new Error(error.message);
+  return { ok: true, ignorado: 'meses_de_compra_vigentes' };
+}
+
 export function guardaRebaixeRecorrencia(cliente, planoKey, agoraMs = Date.now()) {
   const RANK = { explorador: 0, top2: 1, combo: 1, assessorado: 2, clube: 3 };
   const rPlano = RANK[planoBase(planoKey)], rPapel = RANK[planoBase(cliente?.role)];
@@ -564,6 +578,7 @@ export async function suspenderPlanoDireto({ userId, gateway, planoKey = null })
       && new Date(cliente.plano_vencimento).getTime() > Date.now()) {
     return { ok: true, ignorado: 'anual_vigente' };
   }
+  if (mesesDeCompraVigentes(cliente)) return virarCortesia(userId);
   const ROLES_PAGANTES = ['top2', 'assessorado', 'clube', 'top2_anual', 'assessorado_anual', 'clube_anual'];
   // ─── RECORRÊNCIA NÃO TEM INADIMPLÊNCIA (regra do dono, 17/08) ──────────────────────────
   // "Não há inadimplência em recorrência do Investidor Pro — ele é reduzido a explorador.
@@ -957,6 +972,7 @@ export async function processarVencido({ gatewayCustomerId, email, gateway, serv
   // serviço seria rebaixado a explorador com documentos em prazo de expiração.
   if (servico) return { ok: true, servico: true, suspensao_ignorada: true };
   const cliente = await buscarCliente({ gatewayCustomerId, email, gateway });
+  if (cliente && mesesDeCompraVigentes(cliente)) return virarCortesia(cliente.id);
   if (cliente && !cliente.inadimplente_desde) {
     const ROLES_PAGANTES = ['top2', 'assessorado', 'clube', 'top2_anual', 'assessorado_anual', 'clube_anual'];
     // 18/09: mesma régua de fidelidade de processarRecusado/suspenderPlanoDireto —
@@ -1197,6 +1213,11 @@ export async function processarRecusado({ gatewayCustomerId, email, motivo, gate
       const { error } = await supabase.from('perfis').update(update).eq('id', cliente.id);
       if (error) throw new Error(error.message);
       return { ok: true, suspensao_ignorada: naoRebaixa };
+    }
+    if (mesesDeCompraVigentes(cliente)) {
+      const { error } = await supabase.from('perfis').update({ ...update, plano_ciclo: 'cortesia' }).eq('id', cliente.id);
+      if (error) throw new Error(error.message);
+      return { ok: true, suspensao_ignorada: 'meses_de_compra_vigentes' };
     }
     if (ROLES_PAGANTES.includes(cliente.role) && !cliente.inadimplente_desde) {
       const temFidelidade = ROLES_COM_FIDELIDADE.includes(cliente.role);

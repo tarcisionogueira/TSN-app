@@ -58,7 +58,10 @@ async function listar(user, res) {
   if (!Array.isArray(efet) || !efet.includes(user.id)) { res.status(403).json({ error: MOTIVOS.so_dono_ou_romualdo }); return; }
 
   const desde = new Date(Date.now() - 60 * 86400e3).toISOString();
-  const compras = await sb(`compras_produtos?oferta_campanha=not.is.null&via_bonus=is.false&status=neq.pendente&or=(pago_em.gte.${desde},criado_em.gte.${desde})&select=id,user_id,produto_tipo,produto_id,valor,status,pago_em,oferta_campanha,garantia_reembolso_em&order=pago_em.desc.nullslast&limit=100`);
+  // Curso com garantia própria no cadastro (cursos_admin.garantia_dias, 22/12): a compra sem código também entra.
+  const comGarantia = await sb('cursos_admin?garantia_dias=gt.0&select=id,garantia_dias');
+  const origem = comGarantia.length ? `or(oferta_campanha.not.is.null,produto_id.in.(${comGarantia.map((c) => c.id).join(',')}))` : 'oferta_campanha.not.is.null';
+  const compras = await sb(`compras_produtos?via_bonus=is.false&status=neq.pendente&and=(${origem},or(pago_em.gte.${desde},criado_em.gte.${desde}))&select=id,user_id,produto_tipo,produto_id,valor,status,pago_em,oferta_campanha,garantia_reembolso_em&order=pago_em.desc.nullslast&limit=100`);
   if (!compras.length) { res.status(200).json({ compras: [] }); return; }
   const ids = [...new Set(compras.map((c) => c.user_id))].join(',');
   const prods = [...new Set(compras.map((c) => c.produto_id))].join(',');
@@ -73,10 +76,11 @@ async function listar(user, res) {
   const lista = [];
   for (const c of compras) {
     const av = await sb('rpc/garantia_campanha_avaliar', { method: 'POST', body: JSON.stringify({ p_compra: c.id, p_quem: user.id }) });
-    const dias = ofertas.find((o) => o.codigo === c.oferta_campanha && o.produto_id === c.produto_id)?.garantia_dias || null;
+    const dias = ofertas.find((o) => o.codigo === c.oferta_campanha && o.produto_id === c.produto_id)?.garantia_dias
+      || (!c.oferta_campanha && comGarantia.find((g) => g.id === c.produto_id)?.garantia_dias) || null;
     lista.push({
       id: c.id, user_id: c.user_id, nome: nome[c.user_id]?.nome || null, 
-      produto: titulo[c.produto_id] || c.produto_tipo, valor: c.valor, status: c.status, pago_em: c.pago_em, oferta: c.oferta_campanha,
+      produto: titulo[c.produto_id] || c.produto_tipo, valor: c.valor, status: c.status, pago_em: c.pago_em, oferta: c.oferta_campanha || 'garantia do curso',
       garantia_ate: c.pago_em && dias ? new Date(Date.parse(c.pago_em) + dias * 86400e3).toISOString() : null,
       reembolsada_em: c.garantia_reembolso_em, pode: !!av?.pode, motivo: av?.pode ? null : (MOTIVOS[av?.motivo] || av?.motivo || 'não conferido'),
     });

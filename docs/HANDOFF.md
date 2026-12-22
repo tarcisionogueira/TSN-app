@@ -21,6 +21,7 @@ Substitui o bloco de 15/12. A lista viva está no banco (`select * from public.p
 - **#718** (heartbeat `meta_nome`), **#723** (HASTA dom-403), **#725** (procuração, sem e-mail novo desde 18/12), **#663** (diagnóstico do Roberto), **#678**, **#741**.
 
 **Feito em 21–22/12 (o porquê está nos commits):**
+- **PPA7D, oferta do webinar de 22/12** (`20261222_ppa7d_oferta_1ano_livros_garantia15.sql`): R$ 997 sem prazo, 12 meses de Investidor Pro + 3 e-books (`bonus_produtos`), garantia de 15 dias e Pix no checkout. Mora em `cursos_admin` (`garantia_dias`, `assinante_soma_meses`) + `vitrineCurso.js`, NÃO em `produto_oferta_campanha`, que só vale com `?oferta=`. Assinante paga cheio e soma os meses; se a mensalidade acabar, os meses do curso seguem como cortesia (`mesesDeCompraVigentes`). Teste: `scripts/testes/ppa7d-oferta-1ano.mjs`.
 - CEF reimportada pelo dono (16.879 → 21.896 ativos). O passo CEF do runner agora grava `runner_falha_CEF` quando pula por falta de CSV novo (antes pulava calado). Tarefas 61/62 do celular continuam na fila: o celular está sem sinal desde 20/12 18:45 UTC; volta quando o Termux for aberto.
 - #671 fechada: `emails_fila.headers`, leitura paginada no live-lembrete, `inscricao_fila.utm`.
 - Caso avulso (sem `cliente_id`) não dispara mais 400 em guia-parcela, parcelas-documentos e caso-aprendizado.

@@ -37,7 +37,7 @@ export const TERMOS_VERSAO = '3.3';
 // assessorado 3.3 (23/10): a assessoria passa a incluir o Combo (Investidor Pro + Leilão de Veículos).
 // termos_uso 3.5 (05/12): pagamento de saque uma vez por mês, no dia 10 (item 8.4). Sobe JUNTO com
 // regra_negocio.saque.exige_termos_vigentes.versao ('termos_uso-v3.5').
-const VERSAO_FAMILIA = { assessorado: '3.4', clube: '3.2', termos_uso: '3.5' };
+const VERSAO_FAMILIA = { assessorado: '3.4', clube: '3.2', termos_uso: '3.5', produto: '3.4' /* 22/12: garantia estendida na cláusula 6 */ };
 
 // ─── REGISTRO CENTRAL POR PRODUTO/SERVIÇO (pedido do dono, 30/07) ────────────────
 // Cada produto tem TÍTULO amigável (auditoria/comprovante/360) e TERMO próprio
@@ -84,7 +84,7 @@ export function versaoTermoProduto(key) {
 // resguardo sobre o que é comercializado. Os parâmetros são opcionais: sem eles o texto
 // sai com o rótulo genérico do produto — suficiente para o comprovante; no checkout,
 // passe nome/valor/modelo reais.
-export function termoDoProduto(key, { nome, valorLabel, modelo, inclui, bonus } = {}) {
+export function termoDoProduto(key, { nome, valorLabel, modelo, inclui, bonus, garantiaDias } = {}) {
   const fam = familiaTermo(key);
   if (fam === 'termos_uso') {
     // Re-aceite dos termos da plataforma (não é compra): declaração simples e ampla.
@@ -152,7 +152,8 @@ export function termoDoProduto(key, { nome, valorLabel, modelo, inclui, bonus } 
   } else if (mod === 'parcelado') {
     c.push('6. PAGAMENTO. O valor é pago à vista ou parcelado em até 12×, conforme escolhido no checkout. Nos termos do art. 49 do CDC, posso desistir em até 7 dias corridos da contratação, com estorno integral, ressalvada a remuneração proporcional de serviços já efetivamente prestados a meu pedido nesse período.');
   } else {
-    c.push('6. PAGAMENTO. Pagamento único, com acesso liberado após a confirmação. Nos termos do art. 49 do CDC, posso desistir em até 7 dias corridos da contratação, com estorno integral.');
+    c.push('6. PAGAMENTO. Pagamento único, com acesso liberado após a confirmação. Nos termos do art. 49 do CDC, posso desistir em até 7 dias corridos da contratação, com estorno integral.'
+      + (garantiaDias > 7 ? ` Além do prazo legal, esta compra tem GARANTIA INCONDICIONAL de ${garantiaDias} dias corridos, contados da confirmação do pagamento, com reembolso integral; o reembolso encerra o acesso ao conteúdo, ao plano e aos bônus concedidos.` : ''));
   }
   if (fam === 'produto') {
     c.push('7. ACESSO IMEDIATO A CONTEÚDO DIGITAL. Solicito o acesso imediato ao conteúdo, antes do fim do prazo de arrependimento. Estou ciente de que, exercido o arrependimento no prazo legal, o estorno será integral; contudo, o consumo substancial do conteúdo no período poderá ser considerado na apuração de uso de má-fé do direito.');
