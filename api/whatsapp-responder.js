@@ -519,6 +519,34 @@ export function segurarAgenda(resposta, mensagens = []) {
   const base = limpo.split(/\n{2,}/).filter((x) => !/\blink\b|por aqui|abaixo|escolh|acess/i.test(x)).join('\n\n').trim();
   return `${base || 'Perfeito!'}\n\nMe passa o seu e-mail para eu liberar o link do agendamento?`;
 }
+// NOME E E-MAIL NA HORA CERTA (22/12, dono: "corrija também o pedido de nome e e-mail antes da hora"). O prompt já proibia,
+// e mesmo assim o Mário (Rio Verde/MS) ouviu "me confirma seu nome completo e o seu melhor e-mail" no meio do dossiê, antes
+// de ouvir a pergunta do especialista. Regra só no texto escorrega; esta é a trava, irmã do segurarAgenda.
+/** "Nome completo" nunca é pedido em fluxo nenhum (o telefone já identifica): vira só "nome". Puro. */
+export function semNomeCompleto(resposta) {
+  return String(resposta || '').replace(/\bnome completo\b/gi, (m) => (m[0] === 'N' ? 'Nome' : 'nome'));
+}
+const PERGUNTA_DO_DOSSIE = {
+  'a cidade ou região': 'Em qual cidade ou região você procura?',
+  'o tipo de imóvel (casa, apartamento, terreno...)': 'Qual tipo de imóvel você procura: casa, apartamento ou terreno?',
+  'o objetivo (morar, revender ou alugar)': 'É para morar, revender ou alugar?',
+  'quanto ela tem de reserva para a operação': 'Quanto você tem separado para essa operação?',
+};
+/** Na campanha da Assessoria, nome e e-mail só depois de PERGUNTARMOS se ela quer falar com o especialista. Antes disso a
+ *  frase do pedido sai e, se a resposta ficar sem pergunta, entra a próxima do dossiê (ou a do especialista, com o dossiê
+ *  completo). `mensagens` em ordem cronológica; `dossie` = ficha conhecida. Puro. */
+export function segurarDadosPessoais(resposta, mensagens = [], dossie = null) {
+  const txt = semNomeCompleto(resposta);
+  const nossas = mensagens.filter((m) => m.autor_tipo !== 'cliente').map((m) => String(m.conteudo || ''));
+  if (nossas.some((t) => /especialista/i.test(t) && RE_PERGUNTOU_REUNIAO.test(t))) return txt;
+  const PEDE = /\b(e-?mail|seu nome|como (voc[eê]|a senhora|o senhor) se chama|nome (de|para) cadastro)\b/i;
+  const pediu = (f) => PEDE.test(f) && (/\?\s*$/.test(f.trim()) || /\b(me (passa|manda|envia|informa|confirma|diz)|preciso|pode me)\b/i.test(f));
+  if (!txt.split(/(?<=[.!?])\s+/).some(pediu)) return txt;
+  const limpo = txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !pediu(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (limpo.includes('?')) return limpo;
+  const falta = proximoDaAssessoria(dossie || {})[0];
+  return `${limpo}\n\n${falta ? (PERGUNTA_DO_DOSSIE[falta] || `Me conta ${falta}?`) : 'Quer falar com um dos nossos especialistas?'}`.trim();
+}
 export function textoCampanhaAssessoria(dossie = null) {
   const faltam = dossie ? proximoDaAssessoria(dossie) : [];
   return '\n\n## CAMPANHA DA ASSESSORIA (siga; vale acima de qualquer outro bloco ou regra de escada, evento, curso, busca de imóveis e pedido de pessoa): ela chegou pela campanha da Assessoria. O objetivo é uma reunião com um dos nossos especialistas, e ela só marca depois de preparada. '
@@ -1190,7 +1218,8 @@ async function atender(tel, pendentes) {
     return 'erro_ia';
   }
   if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo, emCurso: !!sala });
-  if (campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(segurarAgenda(out.resposta, mensagens));
+  if (campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(segurarAgenda(segurarDadosPessoais(out.resposta, mensagens, baseDossie), mensagens));
+  else if (out?.resposta) out.resposta = semNomeCompleto(out.resposta);
   // Anúncio do workshop: o convite não depende de a IA lembrar do marcador.
   if (convitePeloAnuncio && cabeConvite(out)) {
     if (garantirConvite) out.grupo = true;
@@ -1773,7 +1802,8 @@ async function ensaiar() {
       const out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
       if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo });
       if (ctx.convitePeloAnuncio && cabeConvite(out)) { if (ctx.garantirConvite) out.grupo = true; if (out.grupo) out.resposta = completarConvite(out.resposta, grupo); }
-      if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(segurarAgenda(out.resposta, ctx.mensagens));
+      if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(segurarAgenda(segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie), ctx.mensagens));
+      else if (out?.resposta) out.resposta = semNomeCompleto(out.resposta);
       return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, escala: !!out?.escalar, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));
