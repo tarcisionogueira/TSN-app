@@ -12,6 +12,7 @@
  *    Idempotency-Key no Base). Se não consegue conferir, não emite.
  *  - Reembolso depois da nota emitida não cancela sozinho: vira `cancelar` e avisa (prazo e forma são do contador).
  */
+import { createHmac } from 'node:crypto';
 import { supabase } from './_webhook-core.js';
 import { cpfDoRegistro } from './_cpf.js';
 import { aPartirDoPerfil, faltando, COLUNAS_PERFIL_NF } from './_dados-nf.js';
@@ -241,10 +242,56 @@ async function acompanhar(cfg) {
   }
 }
 
+/** Token do aviso do Base: deriva da chave, para não existir mais um segredo a cadastrar. Chave trocada = recriar o webhook. */
+export const tokenWebhookBase = () => {
+  const k = (process.env.BASE_API_KEY || '').trim();
+  return k ? createHmac('sha256', k).update('base-webhook').digest('hex') : '';
+};
+const URL_AVISO = 'https://bidprobrasil.com.br/api/base-webhook';
+const EVENTOS = ['INVOICE_NFE_AUTHORIZED', 'INVOICE_NFE_ERROR', 'INVOICE_NFE_CANCELED', 'INVOICE_NFE_CANCELLATION_ERROR'];
+
+/**
+ * Conferência das duas contas, SEM emitir nada (roda com a emissão desligada quando `conferir: true`). Só leitura, mais
+ * o cadastro do aviso no Base. Grava o resultado em sistema_heartbeat `nf_conferencia`: situação, nunca senha ou chave.
+ */
+async function conferirContas(cfg) {
+  const passo = async (f) => { try { return await f(); } catch (e) { return { falhou: String(e.message).slice(0, 220) }; } };
+  const r = { chave_base: !!(process.env.BASE_API_KEY || '').trim(), chave_asaas: !!(process.env.ASAAS_API_KEY || '').trim() };
+  if (r.chave_base) {
+    r.base_acesso = await passo(async () => { await base(cfg, '/customers?size=1'); return 'ok'; });
+    if (r.base_acesso === 'ok') r.base_aviso = await passo(async () => {
+      const l = await base(cfg, '/webhooks');
+      if (!Array.isArray(l.data)) throw new Error('lista de avisos ilegível');
+      if (l.data.some((w) => w.url === URL_AVISO)) return 'já cadastrado';
+      await base(cfg, '/webhooks', { method: 'POST', body: { name: 'Notas do aplicativo', url: URL_AVISO, enabled: true, interrupted: false, sendType: 'NON_SEQUENTIALLY', authToken: tokenWebhookBase(), events: EVENTOS } });
+      return 'cadastrado agora';
+    });
+  }
+  if (r.chave_asaas) {
+    r.asaas_exigencias = await passo(async () => {
+      const m = await asaas('/fiscalInfo/municipalOptions');
+      return { acesso: m.authenticationType, cancela: m.supportsCancellation, regime_especial: m.usesSpecialTaxRegimes, item_lista: m.usesServiceListItem, ajuda_codigo: m.municipalServiceCodeHelp };
+    });
+    r.asaas_cadastro = await passo(async () => {
+      const f = await asaas('/fiscalInfo');
+      return { simples: f.simplesNacional, cnae: f.cnae, tem_inscricao_municipal: !!f.municipalInscription, regime_especial: f.specialTaxRegime, item_lista: f.serviceListItem, serie: f.rpsSerie, tem_certificado: !!f.certificateSent, tem_senha: !!f.passwordSent };
+    });
+    r.asaas_servicos = await passo(async () => {
+      const v = await asaas('/fiscalInfo/services?limit=100');
+      return { total: v.totalCount, lista: (v.data || []).map((x) => ({ id: x.id, nome: String(x.description || '').slice(0, 110), iss: x.issTax })) };
+    });
+  }
+  const { error } = await supabase.from('sistema_heartbeat').upsert({ chave: 'nf_conferencia', ultimo_em: agora(), detalhe: JSON.stringify(r) }, { onConflict: 'chave' });
+  if (error) throw new Error(`gravar conferência: ${error.message}`);
+  const { error: e2 } = await supabase.from('app_config').update({ value: JSON.stringify({ ...cfg, conferir: false }) }).eq('key', 'nf_emissao').select('key');
+  if (e2) throw new Error(`fechar conferência: ${e2.message}`);
+}
+
 /** Uma rodada. Nunca lança: a conciliação de assinaturas não pode cair por causa de nota. */
 export async function processarNotas() {
   try {
     const cfg = await lerConfigNF();
+    if (cfg?.conferir) await conferirContas(cfg);
     if (!cfg?.ativo) return { ativo: false };
     const falta = faltaParaLigar(cfg);
     for (const k of ['ASAAS_API_KEY', 'BASE_API_KEY']) if (!(process.env[k] || '').trim()) falta.push(k);

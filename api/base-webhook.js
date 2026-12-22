@@ -1,11 +1,12 @@
 /**
  * POST /api/base-webhook — avisos de nota de produto (NF-e) do Base by Asaas (22/12).
  * Traz o que a consulta do pedido não traz: PDF, XML e o motivo da recusa. Se um aviso se perder, o cron ainda
- * fecha o status consultando o pedido. Autenticado pelo token que cadastramos no webhook (header asaas-access-token).
+ * fecha o status consultando o pedido. Autenticado pelo token derivado da chave (tokenWebhookBase) (header asaas-access-token).
  */
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 import { supabase } from './_webhook-core.js';
 import { timingSafeEqualStr } from './_auth.js';
+import { tokenWebhookBase } from './_notas-fiscais.js';
 import { alertarErro } from './_error-alert.js';
 
 // Só guarda link do próprio Base: o cliente vai clicar nele.
@@ -23,7 +24,7 @@ export function camposDoEvento(ev, nf) {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido' });
-  const token = (process.env.BASE_WEBHOOK_TOKEN || '').trim();
+  const token = tokenWebhookBase();
   if (!token || !timingSafeEqualStr(String(req.headers['asaas-access-token'] || ''), token)) return res.status(401).json({ error: 'Não autorizado' });
   const ev = req.body?.event, nf = req.body?.invoiceNfe || {};
   const campos = camposDoEvento(ev, nf);

@@ -18,9 +18,9 @@ const db = {
     { id: 'c4', user_id: U, produto_tipo: 'curso', produto_id: CURSO, valor: 997, itens_extras: null, status: 'ativo', gateway: 'manual', pago_em: hoje }],
   mp_pagamentos: [{ mp_payment_id: 'm1', user_id: U, plano_key: 'top2', valor: 89.9, status: 'approved', criado_em: hoje }],
   perfis: [perfil(U), perfil(V, { endereco_cep: null, endereco_logradouro: null })],
-  notas_fiscais: [],
+  notas_fiscais: [], sistema_heartbeat: [],
 };
-const ext = { invoices: [], pedidos: [], clientesAsaas: [], clientesBase: [], posts: { invoices: 0, pedidos: 0, nfe: 0 }, cairDepoisDaNota: false, cairDepoisDoPedido: false };
+const ext = { avisos: [], invoices: [], pedidos: [], clientesAsaas: [], clientesBase: [], posts: { invoices: 0, pedidos: 0, nfe: 0 }, cairDepoisDaNota: false, cairDepoisDoPedido: false };
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
 let seq = 0;
 
@@ -36,6 +36,7 @@ function banco(u, o) {
     const [a, b] = /^\d+(\.\d+)?$/.test(arg) ? [Number(x), Number(arg)] : [new Date(x), new Date(arg)];
     return op === 'gte' ? a >= b : op === 'gt' ? a > b : a < b;
   });
+  if (o.method === 'POST' && u.pathname.endsWith('sistema_heartbeat')) { tab.push(...[].concat(JSON.parse(o.body))); return J(null, 201); }
   if (o.method === 'POST') {
     const novas = [].concat(JSON.parse(o.body)).filter((n) => !tab.some((l) => l.origem === n.origem && l.origem_id === n.origem_id && l.tipo === n.tipo))
       .map((n) => ({ id: `nota-${++seq}`, tentativas: 0, externo_id: null, created_at: hoje, updated_at: hoje, ...n }));
@@ -51,6 +52,8 @@ globalThis.fetch = async (url, o = {}) => {
   if (u.hostname === 'banco.teste') return u.pathname.startsWith('/auth/') ? J({ id: U, email: 'teste@example.com' }) : banco(u, o);
   const b = o.body ? JSON.parse(o.body) : null, p = u.pathname;
   if (u.hostname === 'api.asaas.com') {
+    if (p === '/v3/fiscalInfo') return J({ simplesNacional: true, municipalInscription: '123', username: 'SEGREDO', certificateSent: true });
+    if (p.startsWith('/v3/fiscalInfo/')) return J({ data: [{ id: '7', description: 'Treinamento', issTax: 2 }], totalCount: 1 });
     if (p === '/v3/customers') { if (o.method === 'POST') ext.clientesAsaas.push({ id: 'cus_1', ...b }); return J(o.method === 'POST' ? ext.clientesAsaas.at(-1) : { data: ext.clientesAsaas }); }
     if (p.startsWith('/v3/customers/')) return J({ id: 'cus_1' });
     if (p === '/v3/invoices' && o.method === 'GET') return J({ data: ext.invoices.filter((i) => i.externalReference === u.searchParams.get('externalReference')) });
@@ -58,6 +61,7 @@ globalThis.fetch = async (url, o = {}) => {
     return J(ext.invoices.find((i) => p.endsWith(i.id)));
   }
   assert.equal(u.hostname, 'api-sandbox.baseerp.com.br');
+  if (p === '/api/v2/webhooks') { if (o.method === 'POST') ext.avisos.push(b); return J({ data: ext.avisos }); }
   if (p === '/api/v2/customers') { if (o.method === 'POST') ext.clientesBase.push({ id: 9, ...b }); return J(o.method === 'POST' ? ext.clientesBase.at(-1) : { content: ext.clientesBase }); }
   if (p.startsWith('/api/v2/customers/')) return J({ id: 9 });
   if (p === '/api/v2/salesOrders') {
@@ -87,6 +91,13 @@ assert.ok(faltaParaLigar({ ...cfg, servico: {} }).length >= 3);
 
 // 2. desligado não toca em nada
 assert.deepEqual(await processarNotas(), { ativo: false }); assert.equal(db.notas_fiscais.length, 0);
+
+// 2b. conferência: lê as contas, cadastra o aviso uma vez, não emite e não guarda credencial
+const ligarConferir = () => { db.app_config[0].value = JSON.stringify({ ...cfg, ativo: false, conferir: true }); };
+ligarConferir(); await processarNotas(); ligarConferir(); await processarNotas();
+assert.equal(JSON.parse(db.app_config[0].value).conferir, false); assert.equal(ext.avisos.length, 1); assert.ok(ext.avisos[0].authToken.length === 64);
+const conf = db.sistema_heartbeat.at(-1).detalhe; assert.ok(conf.includes('"base_acesso":"ok"') && !conf.includes('SEGREDO') && !conf.includes(ext.avisos[0].authToken));
+assert.equal(db.notas_fiscais.length + ext.posts.invoices + ext.posts.nfe, 0);
 
 // 3. ligado, com a conexão caindo DEPOIS de o Asaas criar a nota e DEPOIS de o Base criar o pedido
 db.app_config[0].value = JSON.stringify(cfg); ext.cairDepoisDaNota = true; ext.cairDepoisDoPedido = true;

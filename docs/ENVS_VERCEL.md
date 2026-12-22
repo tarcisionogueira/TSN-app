@@ -263,6 +263,5 @@ por e-mail da ONR — **o valor da chave nunca entra no repositório** (repo pú
 
 ⚠️ O acesso à Homologação3 foi liberado por 30 dias, até 21/11/2026 — pedir prorrogação no mesmo chamado.
 
-## Notas fiscais (22/12, ainda NÃO configuradas)
-- `BASE_API_KEY`: chave do Base by Asaas (Configurações > Chaves de API). Emite a nota de livro e revista.
-- `BASE_WEBHOOK_TOKEN`: token que cadastramos no webhook do Base.
+## Notas fiscais (22/12)
+- `BASE_API_KEY`: chave do Base by Asaas (cadastrada em 22/12). Emite a nota de livro e revista; o token do webhook do Base deriva dela.
