@@ -11,9 +11,10 @@
  * Não bloqueia nada; só observa e avisa. data_leilao ausente NÃO dispara alerta
  * (é esperado em licitação/venda direta — preenchido depois pelo edital/on-demand).
  */
-export const config = { runtime: 'nodejs', maxDuration: 30 };
+export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { alertarErro } from './_error-alert.js';
+import { publicarRevista } from './_revista-publicar.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -27,6 +28,9 @@ import { isCronAuthorized } from './_auth.js';
 export default async function handler(req, res) {
   // Auth de cron em tempo CONSTANTE (helper compartilhado isCronAuthorized).
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'Não autorizado' }); return; }
+
+  // Carona da revista mensal (22/12): primeiro, para não depender da medição abaixo. Nunca lança.
+  const revista = await publicarRevista(SUPABASE_URL, SERVICE_KEY);
 
   let stats = null;
   try {
@@ -88,5 +92,5 @@ export default async function handler(req, res) {
   }
 
   console.log('[monitor-dados]', JSON.stringify({ regressoes, pinos_genericos: pinosGenericos, stats }));
-  return res.status(200).json({ ok: true, regressoes, pinos_genericos: pinosGenericos, stats });
+  return res.status(200).json({ ok: true, revista, regressoes, pinos_genericos: pinosGenericos, stats });
 }
