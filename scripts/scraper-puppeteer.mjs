@@ -34,7 +34,7 @@ import { urlDiretaDoDocumento } from '../api/_anexo-nome.js';
 import { cortarOutrosLotes, datasLjud } from '../api/enriquecer-lote.js';
 import { pracasZuk } from './lib/zuk-pracas.mjs';
 import { cardDoDetalheZuk, pagamentoZuk } from './lib/zuk-detalhe.mjs';
-import { mapaCardWebLeiloes, extrairCardsWebLeiloes, descartarFotoGenerica } from './lib/webleiloes-lote.mjs';
+import { descartarFotoGenerica, mapaApiWebLeiloes, anexosApiWebLeiloes, pracasApiWebLeiloes, urlLoteApiWebLeiloes, API_WL } from './lib/webleiloes-lote.mjs';
 import { fichaVip } from './lib/vip-ficha.mjs';
 import { enderecoObsPestana } from './lib/pestana-endereco.mjs';
 import { localizacaoGrupoLance } from './lib/grupolance-localizacao.mjs';
@@ -5340,54 +5340,61 @@ export async function scraperHastaPublica(browser) {
   }
 }
 
-async function scraperWebLeiloes(browser) {
-  console.log('  WebLeilões — /imoveis paginado (estrutura nova de 07/10)...');
-  const page = await browser.newPage();
-  await page.setUserAgent(USER_AGENT);
-  await page.setExtraHTTPHeaders({ 'Accept-Language': 'pt-BR,pt;q=0.9' });
-  const bens = new Map();
-  let total = 0;
-  try {
-    // PAGINAÇÃO: `?pagina=N`. Medido no recon de 07/10 — `?page=N` é IGNORADO e devolve a
-    // página 1, então com o parâmetro errado o coletor leria o mesmo lote repetidamente e
-    // acharia que tinha paginado. O teto de 12 páginas é defensivo; quem manda parar é o
-    // "X-Y de N itens" da própria página, ou uma página que não trouxe lote novo.
-    for (let pagina = 1; pagina <= 12; pagina++) {
-      const url = pagina === 1 ? `${WEBLEILOES_BASE}/imoveis` : `${WEBLEILOES_BASE}/imoveis?pagina=${pagina}`;
-      const antes = bens.size;
-      try {
-        const resp = await page.goto(url, { waitUntil: 'networkidle2', timeout: 45000 });
-        const status = resp ? resp.status() : 0;
-        // 404 aqui é mudança de rota, não "acabou": as rotas /busca e /leiloes morreram assim
-        // em 06-07/10 e o coletor leu o 404 como lista vazia por dois dias.
-        if (status >= 400) { console.log(`    WebLeilões ${url}: HTTP ${status} — parando`); break; }
-        await new Promise(r => setTimeout(r, 2000));
-        const { lotes, itens } = await page.evaluate(extrairCardsWebLeiloes).catch(() => ({ lotes: [], itens: 0 }));
-        if (itens) total = itens;
-        for (const l of lotes) {
-          const row = mapaCardWebLeiloes(l);
-          if (row && !bens.has(row.fonte_id)) bens.set(row.fonte_id, row);
-        }
-        console.log(`    WebLeilões ${pagina === 1 ? '/imoveis' : `?pagina=${pagina}`}: +${bens.size - antes} (total ${bens.size}${total ? ` de ${total}` : ''})`);
-      } catch (e) { console.log(`    WebLeilões página ${pagina}: ${String(e.message).slice(0, 60)}`); break; }
-      // Para quando a página não acrescentou nada (fim real, ou paginação ignorada) ou quando
-      // já se tem tudo o que o site declara.
-      if (bens.size === antes) break;
-      if (total && bens.size >= total) break;
-    }
-  } finally { await page.close(); }
-  const imoveis = [...bens.values()].filter(im => im.valor_minimo > 0 || (im.cidade && im.estado));
+// API PÚBLICA (22/12). O site virou app Next.js entre 20 e 21/12 e `/imoveis` passou a servir só a
+// casca da busca: o leitor de cards achava ZERO com HTTP 200 e a fonte congelou em 167 ativos. Os
+// lotes vêm agora de JSON (scripts/lib/webleiloes-lote.mjs, `mapaApiWebLeiloes`), sem navegador.
+// Erro de API LANÇA (não vira "lista vazia"): HTTP não-2xx e corpo que não é a busca esperada.
+const pausaWL = (ms) => new Promise((r) => setTimeout(r, ms));
+async function jsonWebLeiloes(caminho) {
+  const r = await fetch(`${API_WL}${caminho}`, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', 'Accept-Language': 'pt-BR,pt;q=0.9' }, signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status} em ${caminho}`);
+  return r.json();
+}
+
+// Lê a busca paginada de uma categoria. Para no `paginas` que a própria API declara (teto 30).
+async function buscaApiWebLeiloes(categoria) {
+  const lotes = new Map();
+  let total = 0, paginas = 1;
+  for (let pagina = 1; pagina <= Math.min(paginas, 30); pagina++) {
+    const j = await jsonWebLeiloes(`/busca?categoria=${categoria}${pagina > 1 ? `&pagina=${pagina}` : ''}`);
+    if (!j || !Array.isArray(j.lotes)) throw new Error(`busca ${categoria} p${pagina}: resposta sem "lotes"`);
+    total = Number(j.total) || total;
+    paginas = Number(j.paginas) || paginas;
+    for (const l of j.lotes) if (l?.codigo && l.categoria === categoria && !lotes.has(l.codigo)) lotes.set(l.codigo, l);
+    await pausaWL(200);
+  }
+  return { lotes: [...lotes.values()], total };
+}
+
+// Detalhe de cada lote (descrição longa e documentos). Falha de UM lote não derruba a coleta: o
+// lote segue com os dados da busca, e o número de falhas vai para o log.
+async function detalhesApiWebLeiloes(lotes, rotulo) {
+  const porId = new Map();
+  let falhas = 0, primeiro = '';
+  for (const l of lotes) {
+    try { porId.set(l.id, await jsonWebLeiloes(`/lotes/${l.id}`)); }
+    catch (e) { falhas++; if (!primeiro) primeiro = String(e?.message || e).slice(0, 80); }
+    await pausaWL(150);
+  }
+  if (falhas) console.log(`    ${rotulo}: ${falhas} detalhe(s) sem resposta (1º: ${primeiro}) — seguem com os dados da busca`);
+  return porId;
+}
+
+async function scraperWebLeiloes() {
+  console.log('  WebLeilões — API pública /busca?categoria=imoveis (site novo de 21/12)...');
+  const { lotes, total } = await buscaApiWebLeiloes('imoveis');
+  console.log(`    WebLeilões: ${lotes.length} lotes na busca${total ? ` de ${total} declarados` : ''}`);
+  const det = await detalhesApiWebLeiloes(lotes, 'WebLeilões');
+  const imoveis = lotes.map((l) => mapaApiWebLeiloes(l, det.get(l.id))).filter((im) => im && (im.valor_minimo > 0 || (im.cidade && im.estado)));
   const { descartadas } = descartarFotoGenerica(imoveis);
   if (descartadas) console.log(`    WebLeilões: ${descartadas} foto(s) genérica(s) "sem foto" descartadas (mesmo arquivo em 2+ lotes)`);
-  // O site DIZ quantos tem. Se o que saiu daqui for bem menos, é regressão silenciosa — a
-  // mesma classe do "+0 sem erro" que deixou esta fonte zerada por dois dias.
+  // O site DIZ quantos tem. Se o que saiu daqui for bem menos, é regressão silenciosa.
   if (total && imoveis.length < total * 0.8) {
     console.log(`    ⚠️ WebLeilões: ${imoveis.length} de ${total} itens declarados pelo site`);
-    // Mesmo sinal que o sweep de salvarEFinalizar já respeita: coleta parcial não aposenta ninguém.
     imoveis.coletaParcial = `${imoveis.length} de ${total} itens declarados`;
   }
   imoveis.declarados = total;
-  console.log(`  ✅ WebLeilões: ${imoveis.length} imóveis`);
+  console.log(`  ✅ WebLeilões: ${imoveis.length} imóveis (${imoveis.filter((i) => i.anexos?.length).length} com documento)`);
   return imoveis;
 }
 
@@ -5478,51 +5485,39 @@ function mapLoteWebLeiloesVeiculo(l, detalhe = null) {
   };
 }
 
-async function scraperWebLeiloesVeiculos(browser) {
-  // ROTA NOVA (21/10). O site trocou a estrutura em 06-07/10 e só o coletor de imóveis migrou: este
-  // seguia em `/busca?tipo=Veículos` com o seletor `/oferta/…/veiculos/` — 0 card desde então, e os
-  // 29 veículos antigos ficaram ativos sem atualização (desligar exige > 50 salvos). Agora é o mesmo
-  // caminho dos imóveis: `/veiculos?pagina=N` + extrairCardsWebLeiloes('veiculos').
-  console.log('  WebLeilões (veículos) — /veiculos paginado (estrutura nova de 07/10)...');
-  const page = await browser.newPage();
-  await page.setUserAgent(USER_AGENT);
-  await page.setExtraHTTPHeaders({ 'Accept-Language': 'pt-BR,pt;q=0.9' });
-  const bens = new Map();
-  let total = 0;
-  try {
-    for (let pagina = 1; pagina <= 12; pagina++) {
-      const url = pagina === 1 ? `${WEBLEILOES_BASE}/veiculos` : `${WEBLEILOES_BASE}/veiculos?pagina=${pagina}`;
-      const antes = bens.size;
-      try {
-        const resp = await page.goto(url, { waitUntil: 'networkidle2', timeout: 45000 });
-        if (resp && resp.status() >= 400) { console.log(`    WebLeilões veículos ${url}: HTTP ${resp.status()} — parando`); break; }
-        await new Promise(r => setTimeout(r, 2000));
-        const { lotes, itens } = await page.evaluate(extrairCardsWebLeiloes, 'veiculos').catch(() => ({ lotes: [], itens: 0 })); // padrao-ok: falha de evaluate = página sem card; o laço para logo abaixo
-        if (itens) total = itens;
-        for (const c of lotes) {
-          // /veiculos/<categoria>/<uf>/<cidade>/<slug>-<ID>: id, UF e cidade são segmentos da URL.
-          const m = String(c.href || '').match(/\/veiculos\/([a-z0-9-]+)\/([a-z]{2})\/([a-z0-9-]+)\/(.+?)-(\d+)(?:[?#]|$)/i);
-          if (!m || bens.has(m[5])) continue;
-          if (/sucata|pecas|maquina|trator|embarcac|aeronave/i.test(`${m[1]} ${m[4]}`)) continue;
-          const cidade = toTitleCase(m[3].replace(/-/g, ' '));
-          bens.set(m[5], { href: c.href, id: m[5], descPct: '', local: `${cidade}/${m[2].toUpperCase()}`,
-            alt: m[4].replace(new RegExp(`-${m[2]}$`, 'i'), '').replace(/-/g, ' ').toUpperCase(), img: c.img || '', texto: c.texto || '' });
-        }
-        console.log(`    WebLeilões veículos ${pagina === 1 ? '/veiculos' : `?pagina=${pagina}`}: +${bens.size - antes} (total ${bens.size}${total ? ` de ${total}` : ''})`);
-      } catch (e) { console.log(`    WebLeilões veículos página ${pagina}: ${String(e.message).slice(0, 60)}`); break; }
-      if (bens.size === antes) break;
-      if (total && bens.size >= total) break;
-    }
-  } finally { await page.close(); }
-  const lista = [...bens.values()];
-  const detalhePorId = await visitarTextoDetalhe(browser, lista, {
-    getUrl: (l) => (String(l.href || '').startsWith('http') ? l.href : `${WEBLEILOES_BASE}${l.href}`),
-    getId: (l) => l.id, max: 60, label: 'WebLeilões veículos',
-  });
-  const veiculos = lista.map((l) => mapLoteWebLeiloesVeiculo(l, detalhePorId.get(l.id))).filter(v => v.valor_minimo > 0);
+async function scraperWebLeiloesVeiculos() {
+  // API PÚBLICA (22/12), o mesmo caminho dos imóveis — ver jsonWebLeiloes. O `codigo` da API é o
+  // número em que a URL antiga terminava, então o fonte_id (`webleiloes_veic_<codigo>`) não muda.
+  console.log('  WebLeilões (veículos) — API pública /busca?categoria=veiculos...');
+  const { lotes, total } = await buscaApiWebLeiloes('veiculos');
+  const lista = lotes.filter((l) => !/sucata|pe[çc]as|m[áa]quina|trator|embarca|aeronave/i.test(`${l.subcategoria || ''} ${l.titulo || ''}`));
+  console.log(`    WebLeilões veículos: ${lista.length} de ${lotes.length} na busca${total ? ` (${total} declarados)` : ''}`);
+  const det = await detalhesApiWebLeiloes(lista, 'WebLeilões veículos');
+  const veiculos = lista.map((l) => {
+    const d = det.get(l.id) || null;
+    const pr = pracasApiWebLeiloes(l);
+    const valor = Number(l.valorInicial) || 0;
+    const cidade = toTitleCase(String(l.cidade || ''));
+    const uf = String(l.uf || '').toUpperCase();
+    const base = mapLoteWebLeiloesVeiculo({
+      href: urlLoteApiWebLeiloes(l), id: l.codigo, local: cidade && uf ? `${cidade}/${uf}` : '',
+      alt: `${l.titulo || ''}${d?.descricao ? ` ${d.descricao}` : ''}`.slice(0, 500),
+      img: l.imagem?.full ? `${WEBLEILOES_BASE}${l.imagem.full}` : '',
+      texto: `R$ ${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ${l.vendaDireta ? 'venda direta' : l.judicial ? 'judicial' : 'extrajudicial'}`,
+      descPct: '',
+    }, d ? { texto: String(d.descricao || ''), anexos: anexosApiWebLeiloes(d) } : null);
+    const avaliacao = Number(l.valorAvaliacao) || null;
+    return {
+      ...base,
+      titulo: String(l.titulo || base.titulo).replace(/\s+/g, ' ').trim().slice(0, 180),
+      modalidade: l.vendaDireta ? 'venda_direta' : l.judicial ? 'judicial' : 'extrajudicial',
+      valor_minimo: valor, valor_avaliacao: avaliacao,
+      desconto_percentual: descontoPercentualVeiculo(valor, avaliacao),
+      data_leilao: (pr.find((p) => p.n === 1) || pr[0] || {}).fim || null,
+      raw: { id: l.id, codigo: l.codigo, leilaoCodigo: l.leilaoCodigo, vendedor: l.vendedor },
+    };
+  }).filter((v) => v.valor_minimo > 0);
   console.log(`  ✅ WebLeilões (veículos): ${veiculos.length} mapeados`);
-  // Os da rota antiga (`/oferta/`, ids renumerados pelo site) saem SÓ depois de a rota nova gravar —
-  // mesmo cuidado de aposentarRotaAntigaWebLeiloes (imóveis): nunca zera a fonte.
   veiculos.aposentarRotaAntiga = veiculos.length > 0;
   return veiculos;
 }
@@ -7946,18 +7941,12 @@ async function main() {
       console.log(`  ⚠️ Grupo Lance falhou (segue sem derrubar o job): ${String(e.message).slice(0, 120)}`);
     }
 
-    // 15. WebLeilões — server-rendered (/imoveis?pagina=N desde 07/10). Foto no card; edital/
-    // matrícula na página do lote → enriquecerDocumentosLote vasculha. Blindado.
+    // 15. WebLeilões — API JSON pública desde 22/12 (site virou app Next.js). Blindado.
     if (rodar('WEBLEILOES')) console.log('\n📋 WebLeilões...');
     if (rodar('WEBLEILOES')) try {
-      const imoveis = await scraperWebLeiloes(browser);
-      try { await enriquecerDocumentosLote(browser, imoveis, { cap: 120 }); }
-      catch (e) { console.log(`  ⚠️ Enriquecimento de documentos WebLeilões falhou (segue sem): ${e.message.slice(0, 80)}`); }
-      // De novo DEPOIS do enriquecimento: a página do lote devolve a versão grande do mesmo
-      // "sem foto" (sem o `_thumb`) e o enriquecimento a gravava onde o card tinha sido limpo —
-      // 18 dos 45 lotes na 1ª coleta real de 07/10.
-      const fotoGen = descartarFotoGenerica(imoveis).descartadas;
-      if (fotoGen) console.log(`    WebLeilões: ${fotoGen} foto(s) genérica(s) descartadas após o enriquecimento`);
+      // 22/12: edital e matrícula já vêm do detalhe da API (anexos) — a página do lote virou app
+      // Next.js sem conteúdo no HTML, então o enriquecimento por página não acharia nada.
+      const imoveis = await scraperWebLeiloes();
       total += await salvarEFinalizar(imoveis, 'WEBLEILOES');
       await aposentarRotaAntigaWebLeiloes(imoveis);
       await registrarSaude('WEBLEILOES', imoveis, 'principal', validarColeta(imoveis, 'WEBLEILOES'));
@@ -7982,7 +7971,7 @@ async function main() {
     // outros pilotos de veículo (ver .github/workflows/veiculos-puppeteer.yml).
     if (ONLY.includes('WEBLEILOES_VEICULOS')) {
       console.log('\n📋 WebLeilões (veículos, piloto)...');
-      const veiculosWebLeiloes = await scraperWebLeiloesVeiculos(browser);
+      const veiculosWebLeiloes = await scraperWebLeiloesVeiculos();
       const salvosWL = await salvarVeiculos(veiculosWebLeiloes);
       // Rota antiga (`/oferta/`) aposentada só depois de a nova gravar algo — e `.select()` prova quantos saíram.
       if (veiculosWebLeiloes.aposentarRotaAntiga && salvosWL > 0) {

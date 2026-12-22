@@ -5,7 +5,7 @@
  * valida nada; o que valida é bater com o que a fonte publica.
  */
 import assert from 'node:assert/strict';
-import { loteDaUrl, pracasDoCard, mapaCardWebLeiloes, caminhoDoHref, descartarFotoGenerica } from '../lib/webleiloes-lote.mjs';
+import { loteDaUrl, pracasDoCard, mapaCardWebLeiloes, caminhoDoHref, descartarFotoGenerica, mapaApiWebLeiloes, urlLoteApiWebLeiloes, anexosApiWebLeiloes } from '../lib/webleiloes-lote.mjs';
 
 // ─── A URL NOVA ───────────────────────────────────────────────────────────────────────────
 const U1 = '/imoveis/casas/sp/itapetininga/casa-em-condominio-44m2-vila-belo-horizonte-itapetininga-sp-25931';
@@ -163,5 +163,49 @@ assert.equal(mapaCardWebLeiloes({ href: U1, texto: C_JUD, img: 'https://x/y.jpg'
   const dup = [F(1, 'aa', 'x.png'), F(1, 'aa', 'x.png')];
   assert.equal(descartarFotoGenerica(dup).descartadas, 0);
 }
+
+
+// ─── API PÚBLICA (22/12) — itens REAIS de /api/core/publico/busca?categoria=imoveis ────────────
+// O site virou app Next.js e `/imoveis` deixou de ter card no HTML (coleta 0 com HTTP 200).
+const API_26303 = { id: 985, uf: 'DF', area: 94, slug: 'apartamento-94m2-aguas-claras-brasilia-df', tipo: 'Apartamento', praca: 2,
+  bairro: 'Sul (Águas Claras)', cidade: 'Brasília', codigo: '26303', imagem: { full: '/api/core/publico/fotos/1551' },
+  pracas: [{ valor: 730000, inicio: '2026-12-21T12:00:00.000Z', numero: 1, termino: '2026-12-21T19:00:00.000Z' },
+    { valor: 777840.06, inicio: '2026-12-21T19:00:00.000Z', numero: 2, termino: '2026-12-22T17:00:00.000Z' }],
+  titulo: 'Apartamento, 94m², Águas Claras, Brasília - DF', judicial: false, categoria: 'imoveis', subcategoria: 'apartamentos',
+  vendaDireta: false, valorInicial: 777840.06, valorAvaliacao: 777840.06 };
+const DET_985 = { documentos: [
+  { id: 1537, url: '/api/core/publico/documentos/1537', tipo: 'Edital', nome: 'Edital - lote 26303.pdf' },
+  { id: 1538, url: '/api/core/publico/documentos/1538', tipo: 'Matrícula', nome: 'Matrícula - lote 26303.pdf' },
+  { id: 1648, url: '/api/core/publico/documentos/1648', tipo: 'Outro documento', nome: '09122026_merged.pdf' }] };
+const a1 = mapaApiWebLeiloes(API_26303, DET_985);
+// fonte_id = `codigo`, o MESMO número da URL antiga: a troca não duplica o acervo.
+assert.equal(a1.fonte_id, 'webleiloes_26303');
+assert.equal(a1.url_lote, 'https://www.webleiloes.com.br/lote/apartamento-94m2-aguas-claras-brasilia-df-985/');
+assert.equal(a1.valor_minimo, 777840.06);
+assert.equal(a1.modalidade, 'extrajudicial');
+assert.equal(a1.estado, 'DF');
+assert.equal(a1.area_m2, 94);
+assert.equal(a1.tipo, 'apartamento');
+assert.equal(a1.data_leilao, '2026-12-21T19:00:00.000Z');
+assert.equal(a1.data_leilao_2, '2026-12-22T17:00:00.000Z');
+assert.equal(a1.link_foto, 'https://www.webleiloes.com.br/api/core/publico/fotos/1551');
+assert.equal(a1.link_edital, 'https://www.webleiloes.com.br/api/core/publico/documentos/1537');
+assert.equal(a1.link_matricula, 'https://www.webleiloes.com.br/api/core/publico/documentos/1538');
+assert.deepEqual(anexosApiWebLeiloes(DET_985).map((d) => d.tipo), ['edital', 'matricula', 'outro']);
+// Sem detalhe: segue com a busca, link do edital cai na página do lote e não inventa matrícula.
+const a1s = mapaApiWebLeiloes(API_26303);
+assert.equal(a1s.link_edital, a1s.url_lote);
+assert.equal('link_matricula' in a1s, false);
+// Lote 26079: a 1ª praça (R$ 121.356,65) está ACIMA da avaliação declarada (R$ 120.128,65) — a
+// avaliação usada é a maior, senão a vitrine mostraria desconto negativo.
+const a2 = mapaApiWebLeiloes({ ...API_26303, codigo: '26079', valorInicial: 121356.65, valorAvaliacao: 120128.65, judicial: true,
+  pracas: [{ numero: 1, termino: '2027-01-26T17:00:00.000Z', valor: 121356.65 }, { numero: 2, termino: '2027-02-16T17:00:00.000Z', valor: 84090.06 }] });
+assert.equal(a2.valor_avaliacao, 121356.65);
+assert.equal(a2.modalidade, 'judicial');
+// Cidade em CAIXA ALTA (como vem nos veículos: "SÃO PAULO") é normalizada; a certa fica como está.
+assert.equal(mapaApiWebLeiloes({ ...API_26303, cidade: 'SÃO PAULO' }).cidade, 'São Paulo');
+// Slug longo: o corte é o mesmo do site (80 caracteres, no último hífen).
+assert.equal(urlLoteApiWebLeiloes({ id: 7, slug: 'a'.repeat(30) + '-' + 'b'.repeat(60) }), `https://www.webleiloes.com.br/lote/${'a'.repeat(30)}-7/`);
+assert.equal(mapaApiWebLeiloes({ ...API_26303, codigo: '' }), null);
 
 console.log('webleiloes-lote: todos os casos passaram');
