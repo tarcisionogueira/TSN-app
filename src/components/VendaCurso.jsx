@@ -3,6 +3,7 @@
 // player — o visitante não sabia se estava comprando ou assistindo. Aqui só tem VENDA: banner, o que é,
 // o que está incluído, o conteúdo (sem vídeo), para quem é, perguntas. Quem já comprou é mandado para a
 // área do aluno (/membros/curso/:id), que é a tela de assistir.
+import ImagemInteira from './ImagemInteira';
 import React, { useState } from 'react';
 import { CheckCircle2, Lock, PlayCircle, ChevronDown, XCircle, ShieldCheck, TrendingUp, Wrench, Scale, Search } from 'lucide-react';
 import { VITRINE as V, conteudoVenda, bannerDoCurso } from '../utils/vitrineCurso';
@@ -29,13 +30,13 @@ export function HeroVendaCurso({ produto, precoTexto, parcelaTexto, temAcesso, o
   const c = conteudoVenda(produto);
   return (
     <section style={{ position: 'relative', overflow: 'hidden' }}>
-      <style>{'@media (max-width:700px){ .venda-faixa{ margin-left:8px !important; margin-right:8px !important; padding:16px !important; } }'}</style>
+      <style>{'@media (max-width:700px){ .venda-faixa{ margin:12px 8px 0 !important; padding:16px !important; } }'}</style>
       {/* Brilho azul do vídeo atrás do banner */}
       <div aria-hidden style={{ position: 'absolute', inset: 0, background: `radial-gradient(ellipse 70% 60% at 50% 0%, ${V.azulVideo}66 0%, transparent 70%)` }} />
       <div style={{ position: 'relative', maxWidth: 1080, margin: '0 auto', padding: '28px 20px 8px', boxSizing: 'border-box' }}>
         {banner ? (
           <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', borderRadius: 20, overflow: 'hidden', border: `1px solid ${V.vidroBorda}`, boxShadow: '0 30px 80px rgba(0,0,0,0.55)' }}>
-            <img src={banner} alt={produto.titulo} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+            <ImagemInteira src={banner} alt={produto.titulo} />
           </div>
         ) : (
           <div style={{ borderRadius: 20, border: `1px solid ${V.vidroBorda}`, padding: '56px 36px', background: `linear-gradient(120deg, ${V.fundo2} 0%, ${V.azulVideo} 100%)` }}>

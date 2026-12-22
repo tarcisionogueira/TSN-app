@@ -40,13 +40,14 @@ export default function VitrineAluno({
         .vit-aula:not([disabled]):hover .vit-play{ background:${V.dourado} !important; }
         @media (max-width:1000px){ .vit-corpo{ grid-template-columns:minmax(0,1fr); } }
         @media (max-width:700px){ .vit-hero-txt{ padding:22px 18px !important; } .vit-hero-titulo{ font-size:24px !important; }
-          .vit-thumb{ width:112px !important; } .vit-pad{ padding:8px 14px 0 !important; } }
+          .vit-thumb{ width:112px !important; } .vit-pad{ padding:8px 14px 0 !important; }
+          .vit-hero{ flex-direction:column; align-items:stretch !important; } .vit-hero-img{ position:static !important; height:auto !important; } .vit-hero-sombra{ display:none; } }
       `}</style>
 
       {/* HERO: banner do curso com o texto sobre um degradê à esquerda */}
-      <section style={{ position: 'relative', minHeight: 360, display: 'flex', alignItems: 'flex-end', overflow: 'hidden' }}>
-        {banner && <img src={banner} alt="" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'right center' }} />}
-        <div aria-hidden style={{ position: 'absolute', inset: 0, background: `linear-gradient(90deg, ${V.fundo} 0%, ${V.fundo} 52%, ${V.fundo}b3 64%, ${V.fundo}00 85%), linear-gradient(0deg, ${V.fundo} 0%, transparent 40%)` }} />
+      <section className="vit-hero" style={{ position: 'relative', minHeight: 360, display: 'flex', alignItems: 'flex-end', overflow: 'hidden' }}>
+        {banner && <img className="vit-hero-img" src={banner} alt="" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'right center' }} />}
+        <div className="vit-hero-sombra" aria-hidden style={{ position: 'absolute', inset: 0, background: `linear-gradient(90deg, ${V.fundo} 0%, ${V.fundo} 52%, ${V.fundo}b3 64%, ${V.fundo}00 85%), linear-gradient(0deg, ${V.fundo} 0%, transparent 40%)` }} />
         <div className="vit-hero-txt" style={{ position: 'relative', maxWidth: 1200, width: '100%', margin: '0 auto', padding: '36px 28px 30px', boxSizing: 'border-box' }}>
           <button onClick={onVoltar}
             style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: V.textoSuave, fontSize: 13, fontWeight: 700, cursor: 'pointer', padding: 0, marginBottom: 18 }}>

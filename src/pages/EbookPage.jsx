@@ -203,7 +203,7 @@ export default function EbookPage() {
 
               {/* Parceiro: compartilha o link de VENDA (com o código dele) — vende o
                   eBook avulso sem precisar dar acesso à plataforma. */}
-              {Number(ebook.preco || 0) > 0 && <LinksVendaParceiro tipo="ebook" id={ebook.id}
+              {Number(ebook.preco || 0) > 0 && <LinksVendaParceiro tipo="ebook" id={ebook.id} nome={ebook.titulo}
                 legenda="Ganhe comissão indicando este eBook: os dois links já vão com o seu código." style={{ marginTop:16, paddingTop:16, borderTop:'1px solid #eef2f7' }}/>}
             </div>
           </div>

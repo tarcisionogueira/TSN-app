@@ -18,6 +18,7 @@ import DadosNotaFiscal from '../components/DadosNotaFiscal';
 import { trackProdutoVisualizado, trackCheckoutIniciado, trackPlanContratado } from '../utils/gtag';
 import { atribuicaoParaCompra } from '../utils/marketing';
 import CheckoutRapido from '../components/CheckoutRapido';
+import ImagemInteira from '../components/ImagemInteira';
 import LinksVendaParceiro from '../components/LinksVendaParceiro';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
 
@@ -821,7 +822,7 @@ export default function ProdutoPublico({ tipo }) {
                     style={{ border: `1px solid ${noCarrinho ? VERDE : '#e5e7eb'}`, borderRadius: 14, overflow: 'hidden',
                       background: noCarrinho ? corSuave(VERDE, '0d') : '#fff', display: 'flex', flexDirection: 'column', boxShadow: noCarrinho ? `0 4px 14px ${corSuave(VERDE, '20')}` : '0 1px 3px rgba(0,0,0,0.04)', transition: 'box-shadow 0.15s' }}>
                     {u.capa_url
-                      ? <img src={u.capa_url} alt="" style={{ width: '100%', height: 118, objectFit: 'cover', display: 'block' }} />
+                      ? <div style={{ position: 'relative', height: 118, overflow: 'hidden' }}><ImagemInteira src={driveImage(u.capa_url)} /></div>
                       : <div style={{ height: 118, background: `linear-gradient(135deg, ${AZUL} 0%, ${AZUL}88 100%)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 38 }}>{u.tipo === 'curso' ? (u.emoji || '🎓') : '📖'}</div>}
                     <div style={{ padding: '13px 14px', display: 'flex', flexDirection: 'column', flex: 1 }}>
                       <div style={{ fontSize: 10, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 }}>{u.tipo === 'curso' ? 'Curso' : 'eBook'}</div>
@@ -1186,7 +1187,7 @@ export default function ProdutoPublico({ tipo }) {
             </button>
           </div>
           {isPago && !soCompra && (
-            <LinksVendaParceiro tipo={tipo} id={id} soParceiro titulo="Vender como parceiro"
+            <LinksVendaParceiro tipo={tipo} id={id} nome={produto.titulo} soParceiro titulo="Vender como parceiro"
               legenda="A página de venda apresenta tudo; o checkout direto abre no pagamento. Os dois levam o seu código. Só você, parceiro, vê esta caixa."
               style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: '16px 18px', marginTop: 14 }} />
           )}

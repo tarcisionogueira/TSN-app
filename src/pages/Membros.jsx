@@ -4,6 +4,7 @@ import { Play, CheckCircle2, ChevronRight, Crown } from 'lucide-react';
 import { PLANOS } from '../data/cursos';
 import { driveImage } from '../utils/driveUrl';
 import CapaCurso from '../components/CapaCurso';
+import ImagemInteira from '../components/ImagemInteira';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { VITRINE as V, bannerDoCurso, totalDuracao, formatarDuracaoTotal } from '../utils/vitrineCurso';
@@ -71,8 +72,7 @@ function EbookCapa({ capa, titulo }) {
   const [erro, setErro] = useState(false);
   if (!capa || erro) return <EbookCover titulo={titulo} />;
   return (
-    <img src={driveImage(capa)} alt={titulo}
-      style={{ width:'100%', height:'100%', objectFit:'cover', display:'block', background:'#f1f5f9' }}
+    <ImagemInteira src={driveImage(capa)} alt={titulo}
       onError={() => setErro(true)}
       onLoad={(e) => { if (!e.currentTarget.naturalWidth) setErro(true); }} />
   );
@@ -283,13 +283,14 @@ export default function Membros() {
       <style>{`
         .mb-card:hover{ transform:translateY(-2px); box-shadow:0 14px 34px rgba(0,0,0,.45); }
         @media (max-width:700px){ .mb-card{ flex-direction:column !important; } .mb-capa-larga{ width:100% !important; }
-          .mb-hero-txt{ padding:26px 18px !important; } .mb-hero-titulo{ font-size:25px !important; } .mb-pad{ padding:0 14px !important; } }
+          .mb-hero-txt{ padding:26px 18px !important; } .mb-hero-titulo{ font-size:25px !important; } .mb-pad{ padding:0 14px !important; }
+          .mb-hero{ flex-direction:column; align-items:stretch !important; } .mb-hero-img{ position:static !important; height:auto !important; } .mb-hero-sombra{ display:none; } }
       `}</style>
 
       {/* HERO: o curso em andamento (ou o próximo a começar) com o banner dele; sem nenhum, só a saudação */}
-      <section style={{ position: 'relative', minHeight: bannerHero ? 340 : 200, display: 'flex', alignItems: 'flex-end', overflow: 'hidden', background: `linear-gradient(135deg, ${V.fundo} 0%, ${V.fundo2} 100%)` }}>
-        {bannerHero && <img src={bannerHero} alt="" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'right center' }} />}
-        {bannerHero && <div aria-hidden style={{ position: 'absolute', inset: 0, background: `linear-gradient(90deg, ${V.fundo} 0%, ${V.fundo} 50%, ${V.fundo}b3 63%, ${V.fundo}00 85%), linear-gradient(0deg, ${V.fundo} 0%, transparent 45%)` }} />}
+      <section className="mb-hero" style={{ position: 'relative', minHeight: bannerHero ? 340 : 200, display: 'flex', alignItems: 'flex-end', overflow: 'hidden', background: `linear-gradient(135deg, ${V.fundo} 0%, ${V.fundo2} 100%)` }}>
+        {bannerHero && <img className="mb-hero-img" src={bannerHero} alt="" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'right center' }} />}
+        {bannerHero && <div className="mb-hero-sombra" aria-hidden style={{ position: 'absolute', inset: 0, background: `linear-gradient(90deg, ${V.fundo} 0%, ${V.fundo} 50%, ${V.fundo}b3 63%, ${V.fundo}00 85%), linear-gradient(0deg, ${V.fundo} 0%, transparent 45%)` }} />}
         <div className="mb-hero-txt" style={{ position: 'relative', maxWidth: 1200, width: '100%', margin: '0 auto', padding: '34px 28px 30px', boxSizing: 'border-box' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
             <span style={{ fontSize: 12, fontWeight: 800, color: V.dourado, textTransform: 'uppercase', letterSpacing: 1.6 }}>Área de Membros</span>
@@ -372,7 +373,7 @@ export default function Membros() {
                   <div key={eb.id} onClick={() => (aVenda ? nav(`/p/ebook/${eb.id}`, { state: { pagina: true } }) : nav(`/membros/ebook/${eb.id}`))} className="mb-card"
                     style={{ background: V.vidro, border: `1px solid ${V.vidroBorda}`, borderRadius: 14, overflow: 'hidden', cursor: 'pointer', display: 'flex', flexDirection: 'column', transition: 'transform .18s, box-shadow .18s' }}>
                     <div style={{ padding: '16px 16px 10px', display: 'flex', justifyContent: 'center' }}>
-                      <div style={{ width: '72%', aspectRatio: '2/3', borderRadius: 6, overflow: 'hidden', boxShadow: '0 8px 20px rgba(0,0,0,0.45)' }}>
+                      <div style={{ width: '72%', position: 'relative', aspectRatio: '2/3', borderRadius: 6, overflow: 'hidden', boxShadow: '0 8px 20px rgba(0,0,0,0.45)' }}>
                         <EbookCapa capa={eb.capa_url} titulo={eb.titulo} />
                       </div>
                     </div>
@@ -413,7 +414,7 @@ export default function Membros() {
                 <span style={{ flex: '1 1 220px', minWidth: 0, fontSize: 13.5, fontWeight: 700, color: V.texto, lineHeight: 1.4 }}>
                   <span style={{ color: V.textoSuave, fontWeight: 500 }}>{v.tipo === 'curso' ? 'Curso' : 'eBook'} · </span>{v.nome}
                 </span>
-                <LinksVendaParceiro tipo={v.tipo} id={v.id} codigo={meuCodigo} escuro style={{ flex: '0 1 260px' }} />
+                <LinksVendaParceiro tipo={v.tipo} id={v.id} nome={v.nome} codigo={meuCodigo} escuro style={{ flex: '1 1 260px', maxWidth: 320 }} />
               </div>
             ))}
           </div>

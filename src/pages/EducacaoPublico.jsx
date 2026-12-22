@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import ImagemInteira from '../components/ImagemInteira';
 import { useNavigate } from 'react-router-dom';
 import { GraduationCap, BookOpen, Gift, Sparkles, PlayCircle } from 'lucide-react';
 import { supabase } from '../utils/supabase';
@@ -26,9 +27,8 @@ function Capa({ url, titulo, emoji }) {
   // (Membros.jsx, EbookCover). Com 3/4 (mais baixa) o object-fit:cover cortava topo/base da
   // imagem 2/3 para caber na caixa — achado do dono, 12/09 (capas de ebook cortadas na vitrine).
   return (
-    <div style={{ width: '100%', aspectRatio: '2/3', overflow: 'hidden', background: '#f1f5f9' }}>
-      <img src={driveImage(url)} alt={titulo}
-        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+    <div style={{ position: 'relative', width: '100%', aspectRatio: '2/3', overflow: 'hidden', background: '#f1f5f9' }}>
+      <ImagemInteira src={driveImage(url)} alt={titulo}
         onError={() => setErro(true)}
         onLoad={(e) => { if (!e.currentTarget.naturalWidth) setErro(true); }} />
     </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { driveImage } from '../utils/driveUrl';
+import ImagemInteira from './ImagemInteira';
 
 /**
  * CAPA DO CURSO — imagem quando existe, monograma quando não existe.
@@ -57,16 +58,15 @@ export default function CapaCurso({
     // ignora a declarada — então a caixa ficava com a altura certa e a imagem preenchia só
     // uma faixa no topo, deixando o resto no cinza de fundo. Foi o que o dono viu no iPhone:
     // "a imagem da capa está cortada".
-    // Com a proporção no DIV e a imagem em 100%×100% + object-fit, o enquadramento é o mesmo
-    // em qualquer navegador e para arquivo de qualquer dimensão — retrato, paisagem ou quadrado.
+    // Com a proporção no DIV e a imagem em 100%×100%, o enquadramento é o mesmo em qualquer navegador;
+    // `ImagemInteira` (22/12) mostra a capa completa em qualquer proporção, sem cortar.
     // `display:block` sobrescreve o flex do `base`: com imagem não há o que centralizar, e
     // flex + align-items:center é justamente onde a altura do filho vira imprevisível.
     return (
-      <div className={className} style={{ ...base, display: 'block', background: '#e2e8f0' }}>
-        <img
+      <div className={className} style={{ ...base, display: 'block', position: 'relative', background: '#e2e8f0' }}>
+        <ImagemInteira
           src={driveImage(capa)}
           alt={curso?.titulo || 'Capa do curso'}
-          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center', display: 'block' }}
           // Capa quebrada não pode virar um vão cinza sem explicação: some e fica o fundo.
           onError={(e) => { e.currentTarget.style.display = 'none'; }}
         />

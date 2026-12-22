@@ -160,7 +160,13 @@ export default async function handler(req, res) {
     } else if ((tipo === 'curso' || tipo === 'ebook') && idOk) {
       destino = `/#/p/${tipo}/${id}`;
       const rot = tipo === 'curso' ? 'Curso' : 'E-book';
-      const p = (tipo === 'curso' ? CURSOS : EBOOKS || []).find((x) => String(x.id) === id);
+      // O catálogo de verdade está no banco (22/12): sem isto o link do parceiro saía no WhatsApp só como "Curso", sem
+      // nome nem capa. A lista fixa fica de reserva.
+      const rows = /^[0-9a-f-]{36}$/i.test(id)
+        ? await sb(tipo === 'curso' ? `cursos_admin?id=eq.${id}&ativo=eq.true&select=id,titulo,subtitulo,capa_url` : `ebooks_admin?id=eq.${id}&ativo=eq.true&select=id,titulo,descricao,capa_url`)
+        : null;
+      const p = rows?.[0] || (tipo === 'curso' ? CURSOS : EBOOKS || []).find((x) => String(x.id) === id);
+      if (/^https?:\/\//.test(p?.capa_url || '')) img = p.capa_url;
       titulo = p ? `${rot}: ${p.titulo} — BidPro Brasil` : `${rot} — BidPro Brasil`;
       desc = String(p?.descricao || p?.subtitulo || 'Conteúdo educacional sobre leilões de imóveis, do BidPro Brasil.').slice(0, 200);
     } else if (tipo === 'convite' && idOk) {

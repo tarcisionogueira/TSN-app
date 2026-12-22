@@ -462,7 +462,7 @@ export default function Curso() {
 
           {/* Parceiro: link de venda do curso (só cursos do banco, pagos) */}
           {cursoDb && Number(curso.preco || 0) > 0 && user && (
-            <div style={{ marginTop:12 }}><LinksVendaParceiro tipo="curso" id={curso.id} escuro/></div>
+            <div style={{ marginTop:12 }}><LinksVendaParceiro tipo="curso" id={curso.id} nome={curso.titulo} escuro/></div>
           )}
         </div>
 
