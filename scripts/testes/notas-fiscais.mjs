@@ -6,7 +6,7 @@ const CURSO = '76a935f1-6a1c-4d87-bc20-33b1699db330', U = '11111111-1111-4111-81
 const cfg = { ativo: true, ambiente: 'sandbox', inicio: '2020-01-01',
   servico: { municipalServiceCode: '1.01', municipalServiceName: 'Treinamento', taxes: { iss: 2, retainIss: false } },
   publicacoes: { livro: { nome: 'Livro', base_produto_id: 1 }, revista: { nome: 'Revista', base_produto_id: 2 } },
-  composicoes: { [`curso:${CURSO}`]: { servico: 498.5, livro: 139.7, revista: 358.8, descricao: 'Curso' }, 'plano:top2': { servico: 60, revista: 29.9 }, 'plano:top2_anual': { servico: 540.2, revista: 358.8 }, 'ebook:*': { livro: 1 } } };
+  composicoes: { [`curso:${CURSO}`]: { servico: 498.5, livro: 139.7, revista: 358.8, descricao: 'Curso' }, 'plano:top2': { fiscal: { municipalServiceId: '105' }, servico: 60, revista: 29.9 }, 'plano:top2_anual': { servico: 540.2, revista: 358.8 }, 'ebook:*': { livro: 1 } } };
 const hoje = new Date().toISOString();
 const perfil = (id, extra) => ({ id, nome: 'Cliente Teste', cpf: '52998224725', cpf_enc: null, endereco_cep: '01310000', endereco_logradouro: 'Rua A', endereco_numero: '1', endereco_complemento: null, endereco_bairro: 'Centro', endereco_cidade: 'São Paulo', endereco_uf: 'SP', ...extra });
 const db = {
@@ -75,7 +75,7 @@ globalThis.fetch = async (url, o = {}) => {
   return J(ped);
 };
 
-const { compor, faltaParaLigar } = await import('../../api/_nf-regras.js');
+const { compor, faltaParaLigar, servicoDe } = await import('../../api/_nf-regras.js');
 const { processarNotas, registrarVendaAsaas } = await import('../../api/_notas-fiscais.js');
 const { camposDoEvento, linkDoBase } = await import('../../api/base-webhook.js');
 const comp = cfg.composicoes[`curso:${CURSO}`];
@@ -88,6 +88,11 @@ for (let c = 1; c < 120000; c += 37) { const d = compor(c / 100, comp); assert.e
 assert.equal(compor(100, null), null);
 assert.deepEqual(faltaParaLigar(cfg), []);
 assert.ok(faltaParaLigar({ ...cfg, servico: {} }).length >= 3);
+// código por produto: vence o padrão, e um produto sem código segura a emissão
+const porProduto = { ...cfg, composicoes: { ...cfg.composicoes, 'plano:top2': { ...cfg.composicoes['plano:top2'], fiscal: { municipalServiceId: '105' } } } };
+assert.equal(servicoDe(porProduto, 'plano:top2').municipalServiceId, '105');
+assert.equal(servicoDe(porProduto, 'plano:top2_anual').municipalServiceId, cfg.servico.municipalServiceId);
+assert.ok(faltaParaLigar({ ...porProduto, servico: { ...cfg.servico, municipalServiceId: null, municipalServiceCode: null } }).includes('código do serviço'));
 
 // 2. desligado não toca em nada
 assert.deepEqual(await processarNotas(), { ativo: false }); assert.equal(db.notas_fiscais.length, 0);
@@ -109,6 +114,8 @@ assert.equal(nota('c3', 'servico').status, 'erro'); assert.equal(nota('c3', 'ser
 await processarNotas(); await processarNotas();
 assert.deepEqual(ext.posts, { invoices: 2, pedidos: 2, nfe: 2 }, 'nenhuma nota em dobro');
 assert.deepEqual(ext.invoices.map((i) => i.value).sort(), [498.5, 60]);
+assert.equal(ext.invoices.find((i) => i.value === 60).municipalServiceId, '105', 'código do próprio produto');
+assert.notEqual(ext.invoices.find((i) => i.value === 498.5).municipalServiceId, '105');
 assert.ok(ext.invoices.every((i) => !i.payment && i.customer), 'nota avulsa, sem vínculo com a cobrança cheia');
 assert.ok(ext.pedidos.every((x) => !x.orderPayments));
 

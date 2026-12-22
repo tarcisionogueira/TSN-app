@@ -26,14 +26,21 @@ export function compor(valor, comp) {
 
 export const composicaoDe = (cfg, chave) => cfg?.composicoes?.[chave] || cfg?.composicoes?.[`${String(chave).split(':')[0]}:*`] || null;
 
+/** Código e impostos da nota de serviço DESTE produto: o que está em `composicoes[..].fiscal` vence o padrão `servico`. */
+export const servicoDe = (cfg, chave) => ({ ...(cfg?.servico || {}), ...(composicaoDe(cfg, chave)?.fiscal || {}) });
+
 /** O que ainda falta para ligar a emissão (vazio = pronto). */
 export function faltaParaLigar(cfg) {
   if (!cfg) return ['configuração nf_emissao'];
   const f = [];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(cfg.inicio || ''))) f.push('data de início');
-  if (!cfg.servico?.municipalServiceId && !cfg.servico?.municipalServiceCode) f.push('código do serviço');
-  if (!cfg.servico?.municipalServiceName) f.push('nome do serviço');
-  if (!cfg.servico?.taxes) f.push('impostos da nota de serviço');
+  // Cada produto com parte de serviço precisa do código dele (ou do padrão).
+  const produtos = Object.entries(cfg.composicoes || {}).filter(([, c]) => Number(c?.servico) > 0);
+  if (!produtos.length) f.push('divisão dos produtos');
+  const semAlgum = (ok) => produtos.some(([chave]) => !ok(servicoDe(cfg, chave)));
+  if (semAlgum((x) => x.municipalServiceId || x.municipalServiceCode)) f.push('código do serviço');
+  if (semAlgum((x) => x.municipalServiceName)) f.push('nome do serviço');
+  if (semAlgum((x) => x.taxes)) f.push('impostos da nota de serviço');
   for (const k of PUBLICACOES) if (!cfg.publicacoes?.[k]?.base_produto_id) f.push(`cadastro de ${k} no Base`);
   return f;
 }

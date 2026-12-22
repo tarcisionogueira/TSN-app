@@ -17,7 +17,7 @@ import { supabase } from './_webhook-core.js';
 import { cpfDoRegistro } from './_cpf.js';
 import { aPartirDoPerfil, faltando, COLUNAS_PERFIL_NF } from './_dados-nf.js';
 import { alertarErro } from './_error-alert.js';
-import { compor, composicaoDe, faltaParaLigar, statusBase, statusAsaas } from './_nf-regras.js';
+import { compor, composicaoDe, servicoDe, faltaParaLigar, statusBase, statusAsaas } from './_nf-regras.js';
 
 const LOTE = 15, MAX_TENTATIVAS = 5, JANELA_DIAS = 45;
 const agora = () => new Date().toISOString();
@@ -60,7 +60,7 @@ export function linhasDaVenda(cfg, { origem, origem_id, user_id, chave, valor, e
   if (!(v > 0)) return [];
   const comp = composicaoDe(cfg, chave);
   const d = extras ? null : compor(v, comp);
-  const b = { origem, origem_id: String(origem_id), user_id, ambiente: cfg.ambiente };
+  const b = { origem, origem_id: String(origem_id), user_id, chave, ambiente: cfg.ambiente };
   if (!d) {
     return [{ ...b, tipo: 'servico', valor: v, itens: [], status: 'erro', tentativas: -1, descricao: chave,
       erro: extras ? 'Venda com itens adicionais: defina a divisão desta compra.' : `Sem divisão definida para ${chave}.` }];
@@ -156,7 +156,7 @@ async function emitirServico(cfg, nota, t) {
     const cliente = achado.data[0]
       ? await asaas(`/customers/${achado.data[0].id}`, { method: 'PUT', body: cad })
       : await asaas('/customers', { method: 'POST', body: { ...cad, notificationDisabled: true } });
-    const s = cfg.servico;
+    const s = servicoDe(cfg, nota.chave);
     nf = await asaas('/invoices', { method: 'POST', body: {
       customer: cliente.id, externalReference: nota.id, value: Number(nota.valor), deductions: 0, effectiveDate: hojeBR(),
       serviceDescription: nota.descricao, observations: 'Livros e revistas digitais desta compra constam em nota própria.',

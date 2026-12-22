@@ -17,6 +17,8 @@
 - `api/_nfse.js` (gancho antigo, nunca ligado) saiu: ligado junto, emitiria em dobro.
 - Teste: `npm run testar:notas-fiscais` (inclui queda de conexão no meio sem nota em dobro).
 
+- **22/12, 15h:** código de serviço e impostos agora podem ser por produto (`composicoes[chave].fiscal`, vence o padrão `servico`); `notas_fiscais.chave` guarda o produto. Empresa: Lucro Presumido, NFS-e pelo WebISS (opção Prefeitura no Asaas). Curso em cadastro no 8.02, a validar com o contador.
+
 ## 22/12 (noite) — Notas fiscais pela integração: o que a documentação confirma
 
 - **Asaas emite só NFS-e** (`POST /v3/invoices`, com `value` próprio, ligada a `payment`, `installment` ou só a `customer`). A automação do painel emite sobre o TOTAL da cobrança na conta de origem e ignora o split: para o kit ela fica DESLIGADA e o valor vai pela API.
