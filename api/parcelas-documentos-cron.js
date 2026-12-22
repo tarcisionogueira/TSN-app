@@ -69,6 +69,7 @@ async function registrar(arrId, idx, { guia = null, pagamento = null, paga = fal
 
 // Arremate do caso: mesmo cliente e mesmo imóvel; sem imóvel em comum, o ÚNICO arremate parcelado do cliente.
 async function arremateDoCaso(caso) {
+  if (!caso.cliente_id) return null; // caso avulso: "user_id=eq.null" é 400 e derrubava a leitura (22/12)
   const arrs = await ler(`arrematados?user_id=eq.${caso.cliente_id}&parcelamento=not.is.null&select=id,user_id,imovel_id,titulo,valor_arrematacao,data_arrematacao,parcelamento`);
   return arrs.find((a) => caso.imovel_id && String(a.imovel_id) === String(caso.imovel_id)) || (arrs.length === 1 ? arrs[0] : null);
 }

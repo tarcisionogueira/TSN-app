@@ -109,7 +109,8 @@ export default async function handler(req, res) {
     try {
       const [caso] = await sbGet(`casos?id=eq.${casoId}&select=id,cliente_id,imovel_id`);
       if (!caso) { res.status(404).json({ error: 'Caso não encontrado' }); return; }
-      const arrs = await sbGet(`arrematados?user_id=eq.${caso.cliente_id}&parcelamento=not.is.null&select=id,imovel_id,titulo,valor_arrematacao,data_arrematacao,parcelamento`);
+      // Caso avulso (sem cliente_id): "user_id=eq.null" é 400 do PostgREST e a tela mostrava erro (22/12). Sem cliente, sem arremate.
+      const arrs = caso.cliente_id ? await sbGet(`arrematados?user_id=eq.${caso.cliente_id}&parcelamento=not.is.null&select=id,imovel_id,titulo,valor_arrematacao,data_arrematacao,parcelamento`) : [];
       const a = arrs.find((x) => caso.imovel_id && String(x.imovel_id) === String(caso.imovel_id)) || (!caso.imovel_id && arrs.length === 1 ? arrs[0] : null); // 19/10: caso com imóvel não herda o arremate de OUTRO imóvel
       const docs = await sbGet(`caso_documentos?caso_id=eq.${casoId}&tipo=in.(guia_deposito,comprovante_pagamento)&select=id,tipo,titulo,nome,parcela_idx,parcela_status,parcela_aviso,criado_em&order=criado_em.desc&limit=40`);
       if (!a) { res.status(200).json({ ok: true, arrematado: null, itens: [], docs }); return; }

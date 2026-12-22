@@ -77,8 +77,8 @@ async function processarCaso(caso, cursor, licoesExistentes, { seco }) {
     : [];
   if (!docs.length && !ands.length && !movs.length) return { caso: caso.id, nada_novo: true };
 
-  const [doc] = caso.imovel_id ? await ler(`analises_documental?imovel_id=eq.${caso.imovel_id}&user_id=eq.${caso.cliente_id}&status=eq.concluida&select=result,updated_at&limit=1`) : [];
-  const [merc] = caso.imovel_id ? await ler(`analises_mercado?imovel_id=eq.${caso.imovel_id}&user_id=eq.${caso.cliente_id}&status=eq.concluida&select=result,updated_at&limit=1`) : [];
+  const [doc] = caso.imovel_id && caso.cliente_id ? await ler(`analises_documental?imovel_id=eq.${caso.imovel_id}&user_id=eq.${caso.cliente_id}&status=eq.concluida&select=result,updated_at&limit=1`) : [];
+  const [merc] = caso.imovel_id && caso.cliente_id ? await ler(`analises_mercado?imovel_id=eq.${caso.imovel_id}&user_id=eq.${caso.cliente_id}&status=eq.concluida&select=result,updated_at&limit=1`) : [];
 
   const blocos = [
     `Imóvel: ${caso.imovel_endereco || '?'} · UF ${uf || '?'} · modalidade ${modalidade || '?'}${numeros.length ? ` · processo ${numeros.join(', ')}` : ''}`,
