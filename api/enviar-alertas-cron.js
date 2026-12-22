@@ -1157,8 +1157,9 @@ async function handler(req) {
               method: 'POST',
               headers: { ...hdr, 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' },
               // `valor_ref_enviado` (24/09): o valor que a rede de segurança checou contra o teto — o
-              // invariante `alerta_acima_do_capital` julga ESTE, não o valor de hoje do lote.
-              body: JSON.stringify(selec.map(({ im, pontos }) => ({ user_id: perfil.id, imovel_id: im.id, valor_ref_enviado: Number(im.valor_minimo_ref ?? im.valor_minimo) || null, curadoria, pontos: pontos ?? null }))),
+              // invariante `alerta_acima_do_capital` julga ESTE, não o valor de hoje do lote. `teto_enviado` (22/12): o teto
+              // vigente NO ENVIO (0 = sem faixa declarada ainda) — a faixa preenchida depois não pode acusar o envio antigo.
+              body: JSON.stringify(selec.map(({ im, pontos }) => ({ user_id: perfil.id, imovel_id: im.id, valor_ref_enviado: Number(im.valor_minimo_ref ?? im.valor_minimo) || null, teto_enviado: tetoPerfil || 0, curadoria, pontos: pontos ?? null }))),
               signal: AbortSignal.timeout(15000),
             });
             if (!rDed.ok) { gravacoesFalhas++; console.error('[alertas] DEDUP NÃO GRAVADO (os mesmos imóveis podem voltar)', perfil.id, rDed.status, (await rDed.text().catch(() => '')).slice(0, 200)); }
