@@ -9,7 +9,7 @@ const t = montarCatalogoWa({
 });
 const ok = (c, m) => { if (!c) { console.error('FALHOU:', m, '\n' + t); process.exit(1); } };
 ok(t.includes('R$ 89,90/mês') && t.includes('R$ 899,00/ano'), 'preço do plano');
-ok(t.includes('R$ 5.000,00 à vista') && t.includes('10% de êxito'), 'assessoria');
+ok(t.includes('R$ 5.000,00 à vista') && t.includes('êxito por faixa') && t.includes('10% até R$ 2 milhões') && t.includes('mínimo R$ 7.000'), 'assessoria');
 ok(t.includes('inclui 1 mês do Investidor Pro'), 'e-book com mês do sistema');
 ok(t.includes('nenhum disponível ainda') && !t.includes('Comece aqui'), 'curso grátis não é oferta');
 ok((t.match(/utm_medium=ia/g) || []).length === 4 && t.includes('plano_assessoria#/planos?plano=assessorado'), 'todo link com UTM da IA, assessoria inclusive');
