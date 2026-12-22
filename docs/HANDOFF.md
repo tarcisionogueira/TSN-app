@@ -24,6 +24,17 @@
 - **Coprodutor:** a resposta do Asaas é técnica (cada conta pode emitir a sua parte à mão). A regra fiscal é a Cosit 94/2025: no Simples, a receita da empresa é o total da venda. Contador confirma (pendência 743).
 - **2027:** campos de IBS/CBS passam a ser exigidos em toda nota a partir de 01/01. PIS e Cofins acabam.
 
+## 22/12 (tarde, 4) — WebLeilões pela API, fontes abaixo do normal, P0 e retomada de Cascavel
+
+- **WebLeilões (corrigido, e915a1f8):** o site virou app Next.js em 20–21/12 e a página que o coletor lia passou a vir sem lotes (zero com HTTP 200). Coleta agora pela API pública `/api/core/publico/busca?categoria=imoveis|veiculos&pagina=N` + detalhe `/lotes/<id>` (`scripts/lib/webleiloes-lote.mjs`, `mapaApiWebLeiloes`). O `codigo` do lote é o id antigo, então `fonte_id` não mudou. Rodada de 22/12: 191 lidos, 181 imóveis gravados (10 frações barradas), 189 com documento; 26 veículos. **O `descricao` da API traz CPF e nome de devedor: nunca em teste ou fixture (repo público).** Ressalva: `tem_matricula_doc` não acendeu na amostra mesmo com `link_matricula` gravado; espera a conferência de documentos marcar (não verificado).
+- **CEF 9h UTC = 403 em todas as UFs** é o antirrobô Radware (#541), não regressão: o acervo vem do PC de casa com CSV manual (21/12, 20.807). Explicação gravada em `fonte_regressao_explicada` até 29/12. Alarme real: 3+ dias sem rodada ok do PC.
+- **Nakakogue, Flex e Mercado Bom Valor:** caíram só na madrugada de 22/12; pg_net à tarde abriu (Nakakogue 626 lotes, Flex 12 leilões, MBV 200). Saem na próxima coleta.
+- **Fontes abaixo do piso** (Tonial 520→20, Pecini 91→5, Fernando veículos 163→98, Leilões Brasil, e-Leilões, Frederico, BSP, Picelli veículos, Montenegro): sites encolheram com o fim dos leilões de dezembro; `enumerados ≈ total` em todas. 9 explicações gravadas por 14 dias.
+- **Vencidos ainda ativos** (Tonial 495, SITELEILOES 505, TORRES3 362, Frazão 199, Zuk 152) são todos `sem_lance` recente: regra `busca.so_disputaveis` (15 dias, só no filtro "Sem lance"). Não é defeito de limpeza.
+- **Bayit (#742):** segue zerado; site bloqueia datacenter, só o PC de casa diagnostica (offline desde 20/12).
+- **P0:** #572 fechada (mandato Marlon e Solange assinado 5/5 em 15/12). Abertas: #746 Cascavel, #553 Neuma/Airton (Airton virou assessorado e segue sem uso), #722 palestra, #423 termo, #665 Romualdo.
+- **Cascavel (#746):** retomada enviada 13h11 pela fila `wa_recuperacao` (id 60, wamid gravado), com link da avaliação individual. **Para mandar texto livre pela sessão, este é o caminho:** inserir linha `situacao='liberado'` (id é identity, não passar) — o `whatsapp-disparos-cron` (1 min) envia só dentro da janela de 24 h, das 9h às 20h, e pula quem voltou a falar ou pediu para sair. Janela fecha 23/12 09:34.
+
 ## 22/12 (tarde, 3) — Plano único com veículos e Revista BidPro mensal
 
 - **Plano único (dono):** Investidor Pro, R$ 89,90/mês, passa a incluir veículos (`tem_acesso_veiculos` e `limite_ia_efetivo`: 10 relatórios de veículo/mês; regra `investidor_pro.inclui_veiculos`). Leilão de Veículos e Combo saíram de venda: `planos_config.ativo=false` + recusa em `api/mp.js`, `api/mp-checkout.js` e `api/asaas.js`. Link antigo (`?plano=veiculos|combo`) cai no Pro. Ninguém assinava os dois. Religar = `ativo=true` e desfazer os textos.
