@@ -89,7 +89,7 @@ export function linhasDaVenda(cfg, { origem, origem_id, user_id, chave, valor, e
 }
 
 /** Ids de `app_config.contas_teste`. Ilegível → lança: sem saber quem é teste, não dá para separar os ambientes. */
-async function lerContasTeste() {
+export async function lerContasTeste() {
   const { data, error } = await supabase.from('app_config').select('value').eq('key', 'contas_teste').maybeSingle();
   if (error) throw new Error(`contas de teste ilegíveis: ${error.message}`);
   let lista;
