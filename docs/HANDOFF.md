@@ -6,6 +6,21 @@
 
 
 
+## 22/12 (noite, 9) — Fecho: religação da Caixa feita, datas no celular e e-mails ao dehab
+
+- **Religação CEF (#765):** o dono rodou `supabase/operacoes/20261222_religar_cef_relistadas.sql`: 3.396 linhas `ativo=true`,
+  CEF ativos 19.269 → 22.665. Celular voltou 20h30 (BRT), baixou o código (tarefa 69) e roda 6 rodadas `cef-datas` 600
+  (63–68). Na 1ª, em ~10 min: 251 lidos, 70 `sumiu_da_fonte`. **Conferir em 23/12:** fila 63–68 `concluida` e quantos dos
+  3.396 seguem sem data; só então fechar #765.
+- **Imóvel do dono (Feira de Santana, 8444404911731, venda direta):** está na lista da BA gerada em 21/12, mas o site já
+  diz "Nenhum imóvel encontrado". O BidPro tira quando a lista nova vier sem ele (a releitura de datas não visita venda direta).
+- **Caixa sem resposta:** ceven@caixa.gov.br é o e-mail oficial de "Venda de imóveis" (abre na hora = filtro de segurança, não
+  pessoa). Contato de superintendência regional não é público; achado: GIHAB/SA (Av. ACM 1113, Torre Pituba, 8º andar — de
+  cadastro de CNPJ) e dehab@caixa.gov.br / (61) 3206-4774 (DEHAB, sede). Em 22/12 os 3 e-mails ao ceven (Porto Alegre 19/11,
+  pedido de CSV 16/12, Feira de Santana 22/12) foram **encaminhados ao dehab** pelo Resend; os de imóvel com `replyTo` do
+  token original (resposta cai na conversa do app); os PDFs de Porto Alegre foram num 2º e-mail (link assinado de 1 h gerado
+  com a chave do `~/.bidpro-runner.env` no WSL). Canais vivos: WhatsApp 0800 104 0 104 (#ImoveisCAIXA) e chat do site.
+
 ## 22/12 (noite, 8) — LJUD: venda direta em ciclos era lida como praça vencida (#766)
 
 - **Causa:** depois das duas praças a página do lote publica "1º Ciclo - 08/01/2027 … 4º Ciclo - 10/02/2027" e o lote
