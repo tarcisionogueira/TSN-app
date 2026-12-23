@@ -16,7 +16,7 @@
 - **Não cobre:** dentro de anexos.
 - **Depois do arremate o cliente é informado por REPASSE, sem cópia (dono, 23/12):** `casos.copiar_cliente` agora significa "manter informado". A cada
   pedido automático ao escritório, o `casos-acompanhamento-cron` manda ao cliente um e-mail separado dizendo o que foi pedido. A resposta do escritório
-  vai pelo botão "Repassar ao cliente" da caixa (equipe revisa e envia). "Responder a todos" tira o cliente do Cc. Só o caso do Marcos está ligado.
+  vai pelo botão "Repassar ao cliente" da caixa (equipe revisa e envia). "Responder a todos" tira o cliente do Cc. Ligado para Marcos e Rafael.
   Teste sem envio: `npm run testar:ocultar-contato`.
 - `ia_diretrizes` 34: a IA não passa o contato de um ao outro.
 - **Grupo de assessorado (pendência 714):** dono + cliente + IA, SEM o advogado. O número do BidPro está sem selo e sem pedido (`oba_status`
