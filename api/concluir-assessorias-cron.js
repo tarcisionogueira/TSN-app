@@ -18,6 +18,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 import { isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
 import { cancelarRecorrenciaPro } from './_recorrencia-unica.js';
+import { emailDoUsuario } from './_meet.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -54,6 +55,7 @@ async function handler(req) {
       avisos.falhas.push({ user_id: u.user_id, erro: String(e?.message || e).slice(0, 160) });
     }
   }
+  if (avisos.falhas.length) console.error('[concluir-assessorias] AVISO DE CONCLUSÃO NÃO SAIU', JSON.stringify(avisos.falhas));
   // MATRÍCULA REGISTRADA SEM DATA NO CASO (15/12; era a conferência do #235): o documento foi anexado, mas
   // ninguém informou o registro. Documento não conclui sozinho (pode ser a matrícula do leilão): avisa a equipe
   // UMA vez por assinatura (trava em webhook_eventos_processados) para conferir e informar a data no caso.
@@ -108,12 +110,14 @@ async function handler(req) {
 }
 
 async function avisarConclusao({ user_id: userId, role }) {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/perfis?id=eq.${encodeURIComponent(userId)}&select=nome,email,acesso_veiculos_ate`, {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/perfis?id=eq.${encodeURIComponent(userId)}&select=nome,acesso_veiculos_ate`, {
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
   });
   if (!r.ok) throw new Error(`perfil HTTP ${r.status}`);
   const [p] = await r.json();
-  if (!p?.email) throw new Error('perfil sem e-mail');
+  if (!p) throw new Error('perfil não encontrado');
+  // O e-mail mora no Auth: `perfis` não tem essa coluna, e pedi-la dava 400 (até 23/12 nenhum aviso saiu).
+  const email = await emailDoUsuario(userId);
   const base = process.env.APP_ORIGIN || 'https://bidprobrasil.com.br';
   const nome = String(p.nome || '').trim().split(' ')[0] || 'Investidor';
   const manteveProprio = /^top2/.test(String(role || ''));
@@ -129,7 +133,7 @@ async function avisarConclusao({ user_id: userId, role }) {
     ? `Os benefícios do <strong>Investidor Pro</strong> vinham incluídos na assessoria e se encerram com ela. ${linhaVeic} Para manter os de imóveis, você pode <strong>contratar uma nova assessoria</strong> ou <strong>assinar o Investidor Pro</strong>.`
     : 'Os benefícios do <strong>Investidor Pro</strong> (imóveis e veículos) vinham incluídos na assessoria e se encerram com ela. Para mantê-los, você pode <strong>contratar uma nova assessoria</strong> para o próximo imóvel ou <strong>assinar o Investidor Pro</strong>.';
   const env = await enviarEmail({
-    to: p.email,
+    to: email,
     subject: 'Sua assessoria foi concluída — próximos passos',
     html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:540px;margin:0 auto;color:#1e293b">
       <h2 style="color:#0D63DB;margin:0 0 12px">Parabéns, ${nome}! 🏠</h2>

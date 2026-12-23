@@ -9,7 +9,11 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 function sb(path) {
   return fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
-  }).then(r => r.json());
+  }).then(async (r) => {
+    // Erro do banco não pode sair no arquivo como se fosse dado do titular: era assim até 23/12.
+    if (!r.ok) throw new Error(`${path.split('?')[0]} HTTP ${r.status}`);
+    return r.json();
+  });
 }
 
 export default async function handler(req) {
@@ -24,18 +28,28 @@ export default async function handler(req) {
 
   const userId = user.id;
 
-  const [perfil, compras, chamados, alertas, filtrosSalvos, buscaHistorico] = await Promise.all([
-    sb(`perfis?id=eq.${userId}&select=nome,email,cpf,cpf_enc,telefone,role,created_at`),
-    sb(`compras?user_id=eq.${userId}&select=produto,valor,created_at`),
-    sb(`chamados?user_id=eq.${userId}&select=titulo,status,created_at`),
-    sb(`alertas_email?user_id=eq.${userId}&select=filtros,ativo,created_at`),
-    sb(`filtros_salvos?user_id=eq.${userId}&select=nome,filtros,criado_em`),
-    sb(`busca_historico?user_id=eq.${userId}&select=estado,cidade,tipo_imovel,criado_em&limit=100`),
-  ]);
+  let lidos;
+  try {
+    lidos = await Promise.all([
+      sb(`perfis?id=eq.${userId}&select=nome,cpf,cpf_enc,telefone,role,created_at`),
+      sb(`compras?user_id=eq.${userId}&select=tipo,referencia,valor,status,created_at`),
+      sb(`chamados?user_id=eq.${userId}&select=titulo,status,criado_em`),
+      sb(`alertas_email?user_id=eq.${userId}&select=descricao,filtros,ativo,criado_em`),
+      sb(`filtros_salvos?user_id=eq.${userId}&select=nome,filtros,criado_em`),
+      sb(`busca_historico?user_id=eq.${userId}&select=estado,cidade,tipo_imovel,criado_em&order=criado_em.desc&limit=100`),
+    ]);
+    if (!lidos[0]?.length) throw new Error('perfil não encontrado');
+  } catch (e) {
+    console.error('[lgpd-exportar]', e?.message);
+    return new Response(JSON.stringify({ error: 'Não foi possível reunir os seus dados agora. Tente novamente.' }), {
+      status: 502, headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  const [perfil, compras, chamados, alertas, filtrosSalvos, buscaHistorico] = lidos;
 
   // Decifra o CPF do titular para a exportação (é o próprio dono pedindo os
   // seus dados). Remove o campo cifrado do JSON entregue.
-  const titular = (Array.isArray(perfil) ? perfil[0] : null) || {};
+  const titular = { email: user.email || null, ...perfil[0] };
   if (titular.cpf_enc || titular.cpf) titular.cpf = await cpfDoRegistro(titular);
   delete titular.cpf_enc;
 

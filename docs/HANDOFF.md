@@ -43124,3 +43124,6 @@ Revisão das conversas das últimas 30 h (anúncio do workshop e campanha da Ass
   `_reuniao-aprendizado.js` analisa todas as origens; analista e solicitação gravam o dossiê na conta (`gravarDossieNoPerfil`).
 - **Conserto:** `/api/agendar-reuniao` pedia `perfis.email` (não existe), dava 400 e quebrava DEPOIS de reservar o horário. Zero reuniões até aqui.
 - **Pendente do dono:** a Google Calendar API está DESLIGADA no projeto da credencial; nenhum evento/convite sai (a sala e a transcrição funcionam).
+- **`perfis` não tem `email` (23/12):** o aviso de assessoria concluída nunca saiu (1 cliente afetado, concluída em 16/12; reenvio é decisão do dono) e
+  a exportação LGPD ia sem titular, compras, chamados e alertas (colunas inexistentes). Consertados; na exportação, falha de leitura agora é erro 502.
+  `verificar:schema` passou a ler também a URL montada à mão (`tabela?col=eq.x&select=a,b`, `scripts/lib/rest-colunas.mjs`): 6.430 usos, 0 errados.
