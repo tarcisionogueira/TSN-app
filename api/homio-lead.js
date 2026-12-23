@@ -21,6 +21,7 @@ import { erroTelefone, limparTelefone, normalizarTelefoneBR } from './_telefone.
 import { lerLeadHomio, campanhaDe, segredoConfere, tokenAtivacao, VALIDADE_ATIVACAO_DIAS, veioDeForaDaHomio } from './_homio.js';
 import { SUPABASE_URL, SERVICE_KEY, SEGREDO, sb, atualizarLead, enviarEmailAtivacao, avisarHomio } from './_homio-io.js';
 import { resolverCampanha } from './_lancamento.js';
+import { createHash } from 'node:crypto';
 
 function senhaAleatoria() {
   const b = new Uint8Array(18);
@@ -40,7 +41,63 @@ async function contaPorEmail(email) {
   return lista.find((u) => String(u.email || '').toLowerCase() === email) || null;
 }
 
+/**
+ * 23/12 (dono): rastro de TODA chamada, com o desfecho — inclusive a repetida (que volta `repetido` sem gravar
+ * nada em homio_leads) e a recusada (401/400/429/502). Sem isso não dava para saber se um lead que a Meta contou
+ * deixou de ser CHAMADO aqui ou foi absorvido/recusado aqui. E-mail só como sha256. Tabela: homio_lead_chamadas.
+ * Falha ao gravar o rastro não muda a resposta (a inscrição é o que importa), mas fica no log.
+ */
+async function registrarChamada(req, status, corpo, duracaoMs) {
+  try {
+    // 401 vem de quem NÃO tem o segredo: teto próprio para um ataque não encher a tabela.
+    if (status === 401 && !(await checkRateLimit('homio-lead:log401', 200, 600_000)).ok) return;
+    const lido = lerLeadHomio(req.body);
+    const resultado = corpo?.repetido ? `repetido:${corpo.situacao || '?'}`
+      : corpo?.situacao ? String(corpo.situacao)
+      : `erro:${String(corpo?.error || 'sem corpo').slice(0, 80)}`;
+    const r = await sb('homio_lead_chamadas', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      signal: AbortSignal.timeout(4000),
+      body: JSON.stringify({
+        status_http: status,
+        resultado,
+        campanha_param: req.query?.campanha ? String(req.query.campanha).slice(0, 80) : null,
+        email_sha256: lido.email ? createHash('sha256').update(lido.email.trim()).digest('hex') : null,
+        contact_id: lido.contactId || null,
+        utm_source: lido.utm.utm_source || null,
+        utm_medium: lido.utm.utm_medium || null,
+        utm_campaign: lido.utm.utm_campaign || null,
+        utm_content: lido.utm.utm_content || null,
+        utm_term: lido.utm.utm_term || null,
+        duracao_ms: duracaoMs,
+      }),
+    });
+    if (!r.ok) console.error('[homio-lead] rastro da chamada não gravado', r.status, (await r.text().catch(() => '')).slice(0, 200));
+  } catch (e) {
+    console.error('[homio-lead] rastro da chamada não gravado', e?.message || e);
+  }
+}
+
 export default async function handler(req, res) {
+  const inicio = Date.now();
+  let status = 200; let corpo = null;
+  // Mesmo `res`, só anotando o que a rota respondeu (a rota usa apenas res.status().json()).
+  const resp = {
+    status(c) { status = c; res.status(c); return resp; },
+    json(b) { corpo = b; return res.json(b); },
+  };
+  try {
+    return await tratar(req, resp);
+  } catch (e) {
+    status = 500; corpo = { error: String(e?.message || e).slice(0, 80) };
+    throw e;
+  } finally {
+    await registrarChamada(req, status, corpo, Date.now() - inicio);
+  }
+}
+
+async function tratar(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido' });
   if (!SUPABASE_URL || !SERVICE_KEY) return res.status(500).json({ error: 'Configuração ausente' });
 
