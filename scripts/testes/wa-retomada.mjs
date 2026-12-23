@@ -45,6 +45,14 @@ assert.match(motivoRecusa('Passando para lembrar da aula de hoje às 20h, combin
 assert.match(motivoRecusa('Antes de eu te deixar à vontade, um convite especial.'), /pronta/);
 assert.equal(motivoRecusa('A aula passa de novo hoje, às 20h, e você consegue ver do começo. Dá para você nesse horário?', [dita]), null);
 assert.equal(motivoRecusa(''), 'vazia');
+// Textos que a IA escreveu no ensaio de 23/12 em produção.
+assert.match(motivoRecusa('Sem problemas, hoje às 20h tem outra apresentação ao vivo com o Tarcísio. Você consegue acompanhar hoje?'), /ao vivo/);
+assert.match(motivoRecusa('A gravação não fica no ar, mas a palestra passa de novo hoje às 20h. Consegue ver?'), /gravação/);
+assert.match(motivoRecusa('Boa noite! Hoje às 20h a palestra passa de novo. Consegue ver?'), /cumprimentou/);
+assert.match(motivoRecusa('Aqui é o Fred, assistente virtual do BidPro. Você quer falar com um especialista?', ['Santos tem boa procura.']), /apresentou/);
+const reserva = 'Quanto você tem separado de reserva para essa operação?';
+assert.match(motivoRecusa(`Pensando em um apartamento para morar em Vitória, me conta: ${reserva.toLowerCase()}`, [reserva]), /repete uma pergunta/);
+assert.equal(motivoRecusa('Para o apartamento em Vitória, sua reserva fica abaixo ou acima de R$ 100 mil?', [reserva]), null);
 
 // O lembrete respeita a mesma régua.
 const ev = { data: grupo.data, campanha: 'c1', titulo: 'Palestra X', hora: '20h', grupo: grupo.link };
