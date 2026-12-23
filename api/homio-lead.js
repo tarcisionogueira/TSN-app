@@ -81,19 +81,22 @@ async function registrarChamada(req, status, corpo, duracaoMs) {
 
 export default async function handler(req, res) {
   const inicio = Date.now();
-  let status = 200; let corpo = null;
-  // Mesmo `res`, só anotando o que a rota respondeu (a rota usa apenas res.status().json()).
+  let status = 200;
+  // Mesmo `res`, só anotando o que a rota responde (a rota usa apenas res.status().json()). O rastro é gravado
+  // ANTES de a resposta sair: a Vercel congela a função quando ela termina, e o que vinha depois do res.json()
+  // nunca chegou ao banco (primeiro deploy de 23/12, conferido com uma chamada 401 que não deixou linha).
   const resp = {
     status(c) { status = c; res.status(c); return resp; },
-    json(b) { corpo = b; return res.json(b); },
+    async json(b) {
+      await registrarChamada(req, status, b, Date.now() - inicio);
+      return res.json(b);
+    },
   };
   try {
     return await tratar(req, resp);
   } catch (e) {
-    status = 500; corpo = { error: String(e?.message || e).slice(0, 80) };
+    await registrarChamada(req, 500, { error: String(e?.message || e) }, Date.now() - inicio);
     throw e;
-  } finally {
-    await registrarChamada(req, status, corpo, Date.now() - inicio);
   }
 }
 
