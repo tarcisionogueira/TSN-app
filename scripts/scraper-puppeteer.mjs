@@ -189,6 +189,13 @@ const ehEstrangeiroPelaCidade = (fonte, cidade) => {
 // NUNCA armazenar — mostrar R$999.999.999 é falha crítica e perde confiabilidade. Anula
 // (o lote fica "sem lance" até o valor ser confirmado no edital).
 const SENTINELAS_VALOR = new Set([999999999, 99999999, 9999999999, 111111111, 123456789]);
+// MEGA e ZUK gravavam o lance inicial também como avaliação quando o card tinha uma praça só (até 23/12).
+// Esse valor antigo não pode ser preservado nem trazido do banco: é cópia do mínimo, não avaliação.
+const FONTES_AVAL_COPIA_MINIMO = new Set(['MEGA', 'ZUK']);
+export function avaliacaoEraOMinimo(lote, aval) {
+  const a = Number(aval) || 0, m = Number(lote?.valor_minimo) || 0;
+  return FONTES_AVAL_COPIA_MINIMO.has(lote?.fonte) && a > 0 && m > 0 && Math.abs(a - m) < 0.01;
+}
 const semSentinela = (v) => (SENTINELAS_VALOR.has(Number(v)) ? null : v);
 
 // ENDEREÇO QUE É RÓTULO DE PRAÇA (08/10, caso do dono: sbid_5027338 exibia "Praça única -, 13").
@@ -374,7 +381,7 @@ async function salvarImoveis(imoveis, fonte) {
         row.score_viabilidade = Math.min(100, Math.round((1 - row.valor_minimo / row.valor_avaliacao) * 150));
       }
       const avalPrev = Number(prev.valor_avaliacao) || 0;
-      if (!(Number(row.valor_avaliacao) > 0) && avalPrev > 0 && !SENTINELAS_VALOR.has(avalPrev)) {
+      if (!(Number(row.valor_avaliacao) > 0) && avalPrev > 0 && !SENTINELAS_VALOR.has(avalPrev) && !avaliacaoEraOMinimo(row, avalPrev)) {
         row.valor_avaliacao = avalPrev;
         const vm = Number(row.valor_minimo) || 0;
         if (vm > 0 && avalPrev >= vm) {
@@ -858,11 +865,15 @@ async function coletarMegaPagina(page) {
   });
 }
 
-function mapearMega(c) {
+export function mapearMega(c) {
   const valores = (c.valores || []).filter(v => v > 0);
   if (!valores.length) return null;
-  const valAval = Math.max(...valores);   // 1ª praça ≈ avaliação
   const valMin = Math.min(...valores);    // última praça = piso/lance mínimo
+  // 1ª praça ≈ avaliação SÓ quando o card mostra mais de um valor (23/12). Com praça única (leilão de banco,
+  // 2º leilão), max = min e a avaliação saía igual ao lance inicial: 3.890 de 5.610 lotes. Caso conferido:
+  // Araraquara x132314, card R$ 72.500, "Valor de Avaliação R$ 582.000,00" na página do lote. Sem o 2º
+  // valor, a avaliação fica 0 e `enriquecerDocumentosLote` a lê da página (extrairAvaliacaoHtml).
+  const valAval = Math.max(...valores) > valMin ? Math.max(...valores) : 0;
   if (!valMin) return null;
 
   // 2ª PRAÇA (ADITIVO): com as praças emparelhadas, guardamos a OUTRA praça (a que não é o
@@ -2409,8 +2420,10 @@ async function scraperPortalZuk(browser) {
       if (seen.has(id)) return null;
       seen.add(id);
       const vals = c.valores.map(v => parseBRL(v)).filter(v => v > 0);
-      const valAval = vals.length ? Math.max(...vals) : 0;
       const valMin = vals.length ? Math.min(...vals) : 0;
+      // A ZUK NÃO publica avaliação (23/12, páginas lidas: só "Em leilão pelo valor de R$ X" / "Lance inicial").
+      // Com duas praças, a 1ª é a referência que já se usava; com uma só, copiar o mínimo inventava "desconto 0%".
+      const valAval = vals.length && Math.max(...vals) > valMin ? Math.max(...vals) : 0;
       if (!valMin) return null;
       const pm = c.href.match(/\/imovel\/([a-z]{2})\/([^/]+)\//i);
       const uf = (pm?.[1] || '').toUpperCase();
@@ -7007,7 +7020,7 @@ async function relatorioCapitacao() {
 // Valor de AVALIAÇÃO ancorado na palavra "avaliação" no texto da página (espelho de
 // api/enriquecer-lote.js:extrairAvaliacao — duplicado aqui para o script não arrastar
 // as dependências de runtime da API). 1º valor plausível ganha.
-function extrairAvaliacaoHtml(html) {
+export function extrairAvaliacaoHtml(html) {
   if (!html) return null;
   const txt = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ');
   const re = /avalia[cç][aã]?[o]?\w*[^R$\d]{0,18}R?\$?\s*(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})/gi;
@@ -7121,7 +7134,9 @@ async function enriquecerDocumentosLote(browser, imoveis, { cap = 150, deadlineM
         // GALERIA já gravada (08/10): sem isto o lote parecia "sem galeria" todo dia e voltava ao rodízio.
         if (Array.isArray(db.fotos) && db.fotos.length > (Array.isArray(im.fotos) ? im.fotos.length : 0)) im.fotos = db.fotos;
         if (!(Number(im.area_m2) > 0) && Number(db.area_m2) > 0) im.area_m2 = Number(db.area_m2);
-        if (!(Number(im.valor_avaliacao) > 0) && Number(db.valor_avaliacao) > 0) im.valor_avaliacao = Number(db.valor_avaliacao);
+        // Avaliação = mínimo gravada por MEGA/ZUK antes de 23/12 era o lance inicial copiado (ver mapearMega):
+        // trazê-la de volta impediria a página do lote de ser lida e o valor errado ficaria para sempre.
+        if (!(Number(im.valor_avaliacao) > 0) && Number(db.valor_avaliacao) > 0 && !avaliacaoEraOMinimo(im, db.valor_avaliacao)) im.valor_avaliacao = Number(db.valor_avaliacao);
         // REEXAMINA o que já estava gravado antes de carregar pra frente (achado 19/09, chácara
         // SUPERBID: 3 de 5 anexos eram texto de compartilhamento, gravados ANTES do reforço em
         // _doc-scan.js). Sem isto, lixo que um dia passou pelo filtro furado ficava imune para
@@ -7163,7 +7178,8 @@ async function enriquecerDocumentosLote(browser, imoveis, { cap = 150, deadlineM
     // Também visita lotes SEM avaliação (GL/SODRE/BIASI/VIP não trazem no card da
     // listagem, só no detalhe): o valor é extraído do MESMO HTML que já renderizamos
     // p/ os documentos — custo marginal zero. Bounded pelos mesmos cap + deadline.
-    const faltaAval = !(Number(im.valor_avaliacao) > 0);
+    // ZUK fora (23/12): a página do lote não publica avaliação — visitar só gastaria a vaga de outro lote.
+    const faltaAval = !(Number(im.valor_avaliacao) > 0) && im.fonte !== 'ZUK';
     // E lotes SEM ÁREA, pelo mesmo motivo (P3 de 21/08): o card do BIASI não traz m² e o
     // mapper gravava area_m2:0 fixo — a fonte inteira (324 ativos) ficou 0% de área e foi
     // ela quem empurrou o invariante lote_sem_area_nem_matricula de 404→558. A área mora
