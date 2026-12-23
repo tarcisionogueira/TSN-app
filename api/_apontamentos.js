@@ -177,12 +177,14 @@ export function pistasProcessuais(leituras) {
 export function textoParaViabilidade(leituras) {
   if (!leituras?.length) return '';
   const linhas = [];
+  // Copropriedade, fração, usufruto e ocupação mudam o PREÇO, mesmo quando a leitura marcou só "jurídico" (23/12: casa de dois ex-cônjuges).
+  const mexeNoPreco = (a) => a?.afeta !== 'juridico' || (a.gravidade !== 'baixa' && /copropri|cond[ôo]min[oa]s?\b|parte ideal|fra[çc][ãa]o|usufrut|nua.propriedade|ocupad/i.test(a.ponto || ''));
   for (const l of leituras) {
     const cond = (l.condicoes || []).filter((c) => /pagament|parcel|financ|fgts|comiss|taxa|d[ée]bito|iptu|condom|ocupa|desocupa|pra[çc]a|fra[çc]|parte ideal/i.test(c?.tema || '')).slice(0, 10);
     for (const c of cond) linhas.push(`- ${l.tipoDocumento} · ${c.tema}: "${String(c.texto).slice(0, 300)}"`);
-    for (const a of (l.apontamentos || []).filter((x) => x?.afeta !== 'juridico').slice(0, 8)) linhas.push(`- ${l.tipoDocumento} · ponto de atenção (${a.gravidade}): ${a.ponto}`);
+    for (const a of (l.apontamentos || []).filter(mexeNoPreco).slice(0, 8)) linhas.push(`- ${l.tipoDocumento} · ponto de atenção (${a.gravidade}): ${a.ponto}`);
   }
-  const jur = leituras.flatMap((l) => (l.apontamentos || []).filter((a) => a?.afeta === 'juridico' && a.gravidade !== 'baixa').map((a) => a.ponto)).slice(0, 6);
+  const jur = leituras.flatMap((l) => (l.apontamentos || []).filter((a) => a && !mexeNoPreco(a) && a.gravidade !== 'baixa').map((a) => a.ponto)).slice(0, 6);
   if (jur.length) linhas.push(`- Para o relatório documental e jurídico (só avise que existe e que será aprofundado lá, sem analisar): ${jur.join('; ')}`);
   return linhas.length ? `DOCUMENTOS DO LOTE LIDOS NA ÍNTEGRA (matrícula, edital, regras e anexos; use o que muda preço, custo, forma de pagamento ou prazo e cite como informação do documento; não cite nome nem CPF de pessoa):\n${linhas.join('\n')}` : '';
 }

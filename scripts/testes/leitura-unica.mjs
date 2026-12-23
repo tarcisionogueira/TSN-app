@@ -27,8 +27,8 @@ assert.equal(pistasProcessuais([]).nome, null);
 
 const t = textoDaLeitura(m, 'Matrícula');
 assert.match(t, /LEITURA INTEGRAL/); assert.match(t, /R-1/);
-const v = textoParaViabilidade([{ ...m, condicoes: [{ tema: 'comissão', texto: '5%' }], apontamentos: [{ ponto: 'usufruto', gravidade: 'alta', afeta: 'juridico' }, { ponto: 'IPTU', gravidade: 'media', afeta: 'custo' }] }]);
-assert.match(v, /comissão/); assert.match(v, /IPTU/); assert.match(v, /jurídico.*usufruto/); assert.doesNotMatch(v, /Fulano/);
+const v = textoParaViabilidade([{ ...m, condicoes: [{ tema: 'comissão', texto: '5%' }], apontamentos: [{ ponto: 'penhora antiga', gravidade: 'alta', afeta: 'juridico' }, { ponto: 'copropriedade de dois ex-cônjuges', gravidade: 'alta', afeta: 'juridico' }, { ponto: 'IPTU', gravidade: 'media', afeta: 'custo' }] }]);
+assert.match(v, /comissão/); assert.match(v, /IPTU/); assert.match(v, /jurídico.*penhora antiga/); assert.match(v, /atenção \(alta\): copropriedade/); assert.doesNotMatch(v, /Fulano/);
 assert.equal(textoParaViabilidade([]), '');
 
 const c = candidatos({ link_matricula: 'https://x.test/m.pdf', link_edital: 'https://x.test/e.pdf', anexos: [{ url: 'https://x.test/foto.jpg', nome: 'fachada' }, { url: 'https://x.test/l.pdf', nome: 'Laudo' }, { url: 'https://x.test/m.pdf', nome: 'Matrícula' }] },
