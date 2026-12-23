@@ -36,7 +36,7 @@ assert.equal(textoAnuncioParaParecer(null), '');
 
 // ── Os dois relatórios recebem o material ──
 const ler = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
-assert.match(ler('api/gerar-analise.js'), /_anuncio: textoAnuncioParaParecer\(anuncioLido\)/);
+assert.match(ler('api/gerar-analise.js'), /_anuncio: \[textoAnuncioParaParecer\(anuncioLido\), textoParaViabilidade\(/); // anúncio + leitura única
 const doc = ler('api/gerar-documental.js');
 assert.match(doc, /fotos,link_foto,descricao&limit=1/);
 assert.match(doc, /DESCRIÇÃO DO LOTE NO ANÚNCIO/);

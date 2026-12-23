@@ -14,6 +14,7 @@ import { impressaoDoc, lerDocumento, gravarLeitura, MODELO_LEITURA, MODELO_ANEXO
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const MAX_DOCS = 6;
+const TETO_DIA_MICRO = (Number(process.env.LEITURA_DOCS_TETO_USD_DIA) || 10) * 1e6; // freio de custo: passou disso no dia, para até o dia seguinte
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
 async function ler(path) {
@@ -77,6 +78,13 @@ export default async function handler(req, res) {
       ler(`imovel_anexos?imovel_id=eq.${imovelId}&storage_path=not.is.null&select=tipo,nome,url,storage_path&order=criado_em.desc&limit=30`),
       ler(`documento_leituras?imovel_id=eq.${imovelId}&modelo=in.(${forcado || `${MODELO_LEITURA},${MODELO_ANEXO}`})&versao=eq.${VERSAO_LEITURA}&select=hash,modelo,rotulo,tipo,leitura,completa,motivo`),
     ]);
+    const hoje = await ler(`documento_leituras?criado_em=gte.${new Date().toISOString().slice(0, 10)}&select=custo_micro&limit=1000`);
+    const gastoHoje = hoje.reduce((s, l) => s + (Number(l.custo_micro) || 0), 0);
+    if (gastoHoje >= TETO_DIA_MICRO) {
+      console.warn('[ler-documentos] teto do dia atingido', (gastoHoje / 1e6).toFixed(2));
+      await desfecho('falha', { erro: 'teto de custo do dia atingido' });
+      res.status(429).json({ error: 'teto de custo do dia atingido' }); return;
+    }
     if (!im) { res.status(404).json({ error: 'Lote não encontrado' }); return; }
     const falhas = [];
     const baixados = (await Promise.all(candidatos(im, anexos).slice(0, 12).map((c) => baixar(c)

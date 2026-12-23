@@ -2478,7 +2478,11 @@ export default async function handler(req, res) {
       || (!!da.edital && arquivoAlemDe(['matricula', 'matricula_registrada']))
       || (ehCaixaFonteDoc && leuMatriculaFinal);
     const faltando = [];
-    if (!leuMatriculaFinal) faltando.push('matricula');
+    // MÍNIMO PARA GERAR (dono, 23/12): edital + matrícula, OU edital + regras da venda, os dois em ARQUIVO lido. Sem a
+    // matrícula o relatório sai com confiança baixa e dizendo o que faltou (faltaDocEssencial, abaixo).
+    const leuArquivoTipo = (t) => lidos.some((l) => l.arquivo && tipoLido(l) === t);
+    const minimoSemMatricula = !leuMatriculaFinal && leuArquivoTipo('edital') && leuArquivoTipo('regras_venda');
+    if (!leuMatriculaFinal && !minimoSemMatricula) faltando.push('matricula');
     if (!leuEdital) faltando.push(isVendaDiretaDoc ? 'regras_venda' : 'edital');
     // Link da página do lote no leiloeiro (para o cliente buscar o doc que falta).
     const paginaLeiloeiro = [row?.link_edital, row?.link_regras_venda].find(u => /^https?:\/\//i.test(u || '')) || null;
@@ -2580,7 +2584,7 @@ export default async function handler(req, res) {
     // Exceção já existente e mantida: venda online da Caixa usa as REGRAS PADRONIZADAS (conteúdo
     // conhecido do prompt); com a matrícula lida, a falha do PDF genérico não trava (ver acima).
     const regrasCaixaPadrao = (n) => ehCaixaFonteDoc && leuMatriculaFinal && n.tipo === 'regras_venda';
-    const naoLidosBloqueiam = naoLidos.filter((n) => !n.inexistente && !n.porLimite && !regrasCaixaPadrao(n)
+    const naoLidosBloqueiam = naoLidos.filter((n) => !n.inexistente && !n.porLimite && !regrasCaixaPadrao(n) && !(minimoSemMatricula && n.tipo === 'matricula')
       && !(n.tipo && n.tipo !== 'anexo' && tiposLidosSet.has(n.tipo)));
     const areaIdentificada = [exL.areaPrivativaM2, exL.areaTotalM2, exL.areaTerrenoM2].some((v) => Number(v) > 0);
     // As movimentações vêm de `extracao.movimentacoesMatricula` (emitido no COMEÇO do JSON) e, na
