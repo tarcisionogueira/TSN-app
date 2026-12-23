@@ -500,6 +500,17 @@ export default function Atendimento() {
     setLoading(false);
   }
 
+  // Link direto (23/12): a fila do Início abre a própria conversa. /atendimento?chamado=<uuid>
+  const chamadoDaUrl = new URLSearchParams(loc.search).get('chamado');
+  useEffect(() => {
+    if (!/^[0-9a-f-]{36}$/i.test(chamadoDaUrl || '')) return;
+    setModo('chamados');
+    supabase.from('chamados').select('*').eq('id', chamadoDaUrl).maybeSingle().then(({ data, error }) => {
+      if (error || !data) alert(`Não consegui abrir esta conversa${error ? ` (${error.message})` : ': ela não existe mais'}.`);
+      else abrirChamado(data);
+    });
+  }, [chamadoDaUrl]);
+
   async function abrirDaAgenda(id) {
     const { data, error } = await supabase.from('chamados').select('*').eq('id', id).maybeSingle();
     if (error || !data) { alert(`Não consegui abrir esta conversa${error ? ` (${error.message})` : ''}.`); return; }

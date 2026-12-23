@@ -1,5 +1,6 @@
 import { nomePlano, semCodigoDePlano } from '../utils/nomePlano';
 import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { apiCall } from '../utils/apiCall';
 import { tituloProduto } from '../utils/termos';
 import { LinhaDoTempoCliente, ConversasDoDia } from '../components/RegistroInteracoes';
@@ -83,6 +84,8 @@ const EMAIL_TIPO_LABEL = { oportunidades: 'Oportunidades', boas_vindas: 'Boas-vi
 const emailTipoLabel = (t) => EMAIL_TIPO_LABEL[t] || (t ? t.charAt(0).toUpperCase() + t.slice(1) : 'E-mail');
 
 export default function Cliente360() {
+  const { search } = useLocation();
+  const idDaUrl = new URLSearchParams(search).get('id');
   const [termo, setTermo] = useState('');
   const [perfilFiltro, setPerfilFiltro] = useState('');
   const [acessoFiltro, setAcessoFiltro] = useState('');
@@ -118,6 +121,8 @@ export default function Cliente360() {
   useEffect(() => {
     const t = termo.trim();
     if (t.length === 1) return;
+    // Aberta por link direto: a busca vazia de entrada apagaria a ficha que acabou de abrir.
+    if (idDaUrl && !t && !perfilFiltro && !acessoFiltro) return;
     const id = setTimeout(async () => {
       setBuscando(true); setErro(''); setDados(null);
       try {
@@ -143,6 +148,9 @@ export default function Cliente360() {
       else { setResultados(null); setDados({ ...j, _busca: u }); }
     } catch { setErro('Falha ao carregar o cliente.'); } finally { setCarregando(false); }
   };
+
+  // Link direto (23/12): a fila do Início abre o próprio cliente, não a busca vazia. /cliente-360?id=<uuid>
+  useEffect(() => { if (/^[0-9a-f-]{36}$/i.test(idDaUrl || '')) abrir({ id: idDaUrl }); }, [idDaUrl]);
 
   // Volta do 360 do cliente para a lista (recarrega com o termo atual).
   const voltar = () => {

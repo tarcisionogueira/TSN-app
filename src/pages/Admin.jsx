@@ -30,6 +30,7 @@ import CarteiraPropostas from '../components/CarteiraPropostas'; // 14/10: lotes
 import Contratos from './Contratos'; // tela ÚNICA de contratos (mesma de "Meus Contratos", modo admin)
 import AdminTurmaCurso from '../components/AdminTurmaCurso'; // 08/12: painel da turma (aula atual, % real, situação)
 import AgendaAssessoria from '../components/AgendaAssessoria'; // 23/12: bloquear, liberar, confirmar e cancelar reuniões
+import InicioAdmin from '../components/InicioAdmin'; // 23/12: tela Início (fila + dinheiro, pessoas, território)
 import AlertasCentral from '../components/AlertasCentral'; // 10/12: central única dos alertas internos
 import MercadoEvolucao from '../components/MercadoEvolucao'; // 26/10: evolução mensal imóveis × veículos
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
@@ -4338,31 +4339,13 @@ function LeiloeiroContatoManager() {
   );
 }
 
-// Receita MENSAL-equivalente de um plano, a partir do planos_config. ÚNICA regra de
-// MRR do dashboard — antes o marcador do topo e o detalhe por plano divergiam: o
-// detalhe rotulava a Assessoria (pacote de R$6.000/12m) e o Leilão Club (R$60.000)
-// como "/mês" e somava o valor CHEIO, fazendo o MRR de UM plano (R$6.000) superar o
-// MRR TOTAL do topo (R$599,80). Aqui: pacote de prazo fixo (acesso_meses>1) =
-// preço/meses; recorrente barato (≤R$200) = o próprio preço; preço alto sem meses
-// (clube) = preço/12. Fallback no valor atual se o config ainda não carregou.
-function mrrMensalPlano(plano, fallback = 0) {
-  const preco = Number(plano?.preco);
-  if (!(preco > 0)) return fallback;
-  const meses = Number(plano?.acesso_meses) || 0;
-  if (meses > 1) return preco / meses;
-  if (preco <= 200) return preco;
-  return preco / 12;
-}
-
-
 // Painel "Custos & Uso das Integrações" — marcadores de teto (grátis/orçamento)
 // por provedor pago (Gemini, Claude, geocoders, Resend, Daily, Bright Data), para
 // não haver surpresa ao estourar cota/custo. Fonte: /api/uso-integracoes.
-function PainelCustosUso({ controlado = false, uso: usoProp = null, erro: erroProp = false }) {
-  const [usoState, setUso] = React.useState(null);
-  const [erroState, setErro] = React.useState(false);
+function PainelCustosUso() {
+  const [uso, setUso] = React.useState(null);
+  const [erro, setErro] = React.useState(false);
   React.useEffect(() => {
-    if (controlado) return; // dado vem do pai (evita 2ª chamada a /api/uso-integracoes)
     let vivo = true;
     (async () => {
       try {
@@ -4373,9 +4356,7 @@ function PainelCustosUso({ controlado = false, uso: usoProp = null, erro: erroPr
       } catch { if (vivo) setErro(true); }
     })();
     return () => { vivo = false; };
-  }, [controlado]);
-  const uso = controlado ? usoProp : usoState;
-  const erro = controlado ? erroProp : erroState;
+  }, []);
 
   const COR = { verde: '#10b981', amarelo: '#f59e0b', vermelho: '#dc2626' };
   const brl = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -5131,281 +5112,26 @@ function PainelDocsLeiloeiro() {
   );
 }
 
-function DashboardTab({ irParaTab }) {
-  const planosCtx = usePlanos();
-  const pNome = (key) => planosCtx?.[key]?.nome || key;
-  const [dados, setDados] = useState(null);
-  const [erroContadores, setErroContadores] = useState(null);
-  const [asaasDados, setAsaasDados] = useState(null);
-  const [mpSaldo, setMpSaldo] = useState(null); // saldo Mercado Pago (gateway principal)
-  const [loading, setLoading] = useState(true);
-  const [asaasLoading, setAsaasLoading] = useState(true);
-  const [fotoStats, setFotoStats] = useState({ total: 0, noStorage: 0 });
-  const [custos, setCustos] = useState(null); // /api/uso-integracoes (câmbio real + custo real de IA)
-  const [custosErro, setCustosErro] = useState(false); // fonte de custos indisponível (p/ o painel Custos)
-  const [usuariosDetalhe, setUsuariosDetalhe] = useState(false);
+// SAÚDE DO SISTEMA (23/12): saiu do Início, onde o banner nunca dava "ok" e escondia o cliente parado. O Início mostra uma
+// linha; o diagnóstico completo, os alertas internos e as chaves moram aqui (Operacional). A chave da aba continua
+// 'Alertas' porque os e-mails e pushes já enviados apontam para ?aba=Alertas.
+function SaudeSistemaTab({ irParaTab }) {
   const [healthLogs, setHealthLogs] = useState([]);
+  const [healthErro, setHealthErro] = useState('');
   const [healthOpen, setHealthOpen] = useState(false);
-  const [consultivoAberto, setConsultivoAberto] = useState(false); // seções consultivas (colapsadas)
-  const [equipeDetalhe, setEquipeDetalhe] = useState(null); // key clicked
-  const [equipeMembros, setEquipeMembros] = useState([]);
-  const [equipeMetrics, setEquipeMetrics] = useState({});
-  const [periodo, setPeriodo] = useState('mes');
-  const [dataInicio, setDataInicio] = useState('');
-  const [dataFim, setDataFim] = useState('');
   const [hcItemAberto, setHcItemAberto] = React.useState(null);
   const [acaoStatus, setAcaoStatus] = React.useState({});
 
-  function getRange(p, ini, fim) {
-    const now = new Date();
-    if (p === 'hoje') {
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-      return { inicio: start, fim: now.toISOString() };
-    }
-    if (p === '7d') {
-      return { inicio: new Date(now - 7 * 24 * 3600 * 1000).toISOString(), fim: now.toISOString() };
-    }
-    if (p === 'custom' && ini && fim) {
-      return { inicio: new Date(ini).toISOString(), fim: new Date(fim + 'T23:59:59').toISOString() };
-    }
-    // mes (default)
-    return { inicio: new Date(now.getFullYear(), now.getMonth(), 1).toISOString(), fim: now.toISOString() };
-  }
-
   async function loadHealth() {
-    const { data } = await supabase.from('health_check_logs').select('*').order('executado_em', { ascending: false }).limit(30);
-    setHealthLogs(data || []);
+    const { data, error } = await supabase.from('health_check_logs').select('*').order('executado_em', { ascending: false }).limit(30);
+    setHealthErro(error ? error.message : '');
+    if (!error) setHealthLogs(data || []);
   }
-
-  async function loadEquipeDetalhe(roleKey, p, ini, fim) {
-    setEquipeDetalhe(roleKey);
-    const { data: membros, error: errMembros } = await supabase.from('perfis').select('id, nome, created_at').eq('role', roleKey);
-    if (errMembros) console.error('[equipe detalhe]', errMembros.message);
-    const mapaEmails = await emailsPorIds((membros || []).map((m) => m.id));
-    setEquipeMembros((membros || []).map((m) => ({ ...m, email: mapaEmails.get(m.id) || '' })));
-    if (!membros?.length) { setEquipeMetrics({}); return; }
-    const ids = membros.map(m => m.id);
-    const range = getRange(p || periodo, ini ?? dataInicio, fim ?? dataFim);
-    // ⚠️ A COLUNA DE DATA NÃO É A MESMA EM TODAS ESTAS TABELAS (corrigido 11/08). `chamados`
-    // e `sdr_leads` usam `criado_em`; `comissoes` e `solicitacoes` usam `created_at`. As duas
-    // últimas estavam filtrando por uma coluna inexistente → 400 do PostgREST → `data`
-    // undefined → o painel de produtividade contava ZERO comissão e ZERO solicitação para
-    // todo mundo, sem um erro na tela. Analista produtivo aparecia como analista parado.
-    const [{ data: chamados, error: e1 }, { data: comissoes, error: e2 }, { data: leadsSDR, error: e3 }, { data: reunioes, error: e4 }] = await Promise.all([
-      supabase.from('chamados').select('atendente_id, status').in('atendente_id', ids).gte('criado_em', range.inicio).lte('criado_em', range.fim),
-      supabase.from('comissoes').select('beneficiario_id, valor_comissao, status').in('beneficiario_id', ids).gte('created_at', range.inicio).lte('created_at', range.fim),
-      supabase.from('sdr_leads').select('consultor_id, status').in('consultor_id', ids).gte('criado_em', range.inicio).lte('criado_em', range.fim),
-      supabase.from('solicitacoes').select('analista_id, status').in('analista_id', ids).gte('created_at', range.inicio).lte('created_at', range.fim),
-    ]);
-    // Falha de leitura vira ZERO na tela, que é indistinguível de "não houve atividade".
-    // Registrar é o mínimo para o próximo caso não levar 4 meses para aparecer.
-    const errosProd = [e1, e2, e3, e4].filter(Boolean);
-    if (errosProd.length) console.error('[produtividade] leitura falhou:', errosProd.map(e => e.message).join(' · '));
-    const m = {};
-    ids.forEach(id => {
-      m[id] = {
-        chamados: (chamados || []).filter(c => c.atendente_id === id).length,
-        chamadosFin: (chamados || []).filter(c => c.atendente_id === id && c.status === 'finalizado').length,
-        comissao: (comissoes || []).filter(c => c.beneficiario_id === id && c.status !== 'cancelado').reduce((s, c) => s + Number(c.valor_comissao), 0),
-        leadsSDR: (leadsSDR || []).filter(l => l.consultor_id === id).length,
-        leadsConv: (leadsSDR || []).filter(l => l.consultor_id === id && l.status === 'convertido').length,
-        analises: (reunioes || []).filter(r => r.analista_id === id).length,
-        analisesOk: (reunioes || []).filter(r => r.analista_id === id && r.status === 'concluido').length,
-      };
-    });
-    setEquipeMetrics(m);
-  }
-
   async function rodarHealthCheck() {
     await apiCall('/api/health-check', { method: 'POST' });
     loadHealth();
   }
-
-  useEffect(() => {
-    if (periodo === 'custom' && (!dataInicio || !dataFim)) return;
-    const range = getRange(periodo, dataInicio, dataFim);
-    async function load() {
-      // Contagens/MRR/acervo AGREGADOS no SERVIDOR (RPC admin_dashboard_contadores): 1 chamada,
-      // sem puxar a tabela `perfis` inteira pro cliente (escala p/ 10k+ usuários). E o
-      // `imoveis_ativos` sai da MESMA fonte do /api/scraper-status (acervo_stats) → o KPI
-      // "imóveis ativos" não diverge mais entre o Dashboard e a Operação de Coleta.
-      // `error` CHECADO: sem isto, uma RPC que falha deixa `m` indefinido e TODA a linha de
-      // cima vira zero — "Total usuários 0 · MRR R$ 0,00 · Inadimplentes 0 · Reembolsos 0".
-      // E "0 inadimplentes" se lê como BOA NOTÍCIA. O painel de cobertura logo abaixo já
-      // checava o erro e se escondia; a mesma tela tinha dois comportamentos opostos.
-      const { data: m, error: errCont } = await supabase.rpc('admin_dashboard_contadores', { p_inicio: range.inicio, p_fim: range.fim });
-      if (errCont || !m) {
-        setDados(null);
-        setErroContadores(errCont?.message || 'resposta vazia');
-        setLoading(false);
-        return;
-      }
-      setErroContadores(null);
-
-      // Contagem já normalizada no servidor (anuais somados ao plano-base; resto em "outros").
-      const contagem = { admin: 0, explorador: 0, top2: 0, assessorado: 0, clube: 0, consultor: 0, analista: 0, advogado: 0, outros: 0, ...(m?.contagem || {}) };
-      // `mrr_base` já vem CRUZADO no servidor: por plano, quantos ATIVOS (não inadimplentes)
-      // são mensais e quantos são anuais. Cruzar isso no cliente exigiria supor quem é o
-      // inadimplente — e suposição em conta de dinheiro erra calada.
-      const base = m?.mrr_base || {};
-
-      // MRR pelo preço REAL do planos_config, mensal-equivalente. Duas correções de 12/08:
-      //  · O ANUAL não custa o preço mensal. A contagem funde `top2_anual` em `top2` (proposital,
-      //    para o detalhe por plano), e o MRR multiplicava tudo por R$49,90 — mas o anual do top2
-      //    é R$449,90, ou R$37,49/mês. Eram 33% a mais por assinante anual. Havia zero anuais
-      //    quando isto foi escrito, então o número estava certo e erraria na primeira venda.
-      //  · INADIMPLENTE não paga. O topo somava todo mundo enquanto o detalhe por plano já
-      //    descontava os inadimplentes — dois números da mesma tela prontos para discordar no
-      //    primeiro atraso.
-      const mrrPlano = (key, precoMensalFallback) => {
-        const cfg = planosCtx?.[key];
-        const b = base[key] || {};
-        const pMensal = mrrMensalPlano(cfg, precoMensalFallback);
-        // `precoMensalAnual` = preco_anual/12, já normalizado em utils/planosConfig.
-        const pAnual = Number(cfg?.precoMensalAnual) > 0 ? Number(cfg.precoMensalAnual) : pMensal;
-        return (Number(b.mensais) || 0) * pMensal + (Number(b.anuais) || 0) * pAnual;
-      };
-      // ASSINATURA e CONTRATO separados. Somados, davam um "MRR" em que 71% era amortização de
-      // pacote de prazo fixo (Assessoria R$6.000/12) — receita que não se repete sozinha e que
-      // some inteira quando o contrato acaba. Chamar isso de recorrente prometia uma
-      // previsibilidade que o número não tem.
-      // Sem fallback de preço (28/10): o `49.90` era o preço VELHO do top2 (hoje 89,90) e, como o
-      // efeito não dependia de `planosCtx`, o MRR ficava calculado com ele quando os contadores
-      // chegavam antes do planos_config. Preço não lido = 0 até o config chegar e o efeito rodar de novo.
-      const mrrAssinatura = mrrPlano('top2', 0);
-      const contratoMensalizado = mrrPlano('assessorado', 0) + mrrPlano('clube', 0);
-      const mrr = mrrAssinatura + contratoMensalizado; // mantido p/ os marcos e o rateio abaixo
-      const taxaPix = mrr * 0.01;
-      const receita = m?.receita || {};
-
-      // Pagante = tier pago (top2/assessorado/clube já vem com anual somado ao mensal em
-      // `contagem`, mesma normalização do servidor) — EXCLUI admin/consultor/analista/advogado
-      // de propósito: são papel interno, não cliente. Mesmo critério de PLANOS_PAGOS em
-      // AdminFinanceiro.jsx, só que a partir da contagem já agregada (sem puxar `perfis` de novo).
-      const usuariosPagos = (contagem.top2 || 0) + (contagem.assessorado || 0) + (contagem.clube || 0);
-      // "Se todo mundo pagasse": só os EXPLORADOR (grátis) têm pra onde subir — quem já é
-      // pagante já está contado no MRR real. Assume conversão pro plano de ENTRADA (Investidor
-      // Pro), não o mix atual — é a leitura mais conservadora e a mais fácil de explicar.
-      const precoEntrada = mrrMensalPlano(planosCtx?.top2, 0);
-      const receitaPotencial = mrr + (contagem.explorador || 0) * precoEntrada;
-
-      setDados({
-        contagem,
-        total: m?.total || 0, // total REAL de perfis (inclui anuais/leiloeiro/pacote/outros)
-        usuariosPagos,
-        receitaPotencial,
-        mrr,
-        mrrAssinatura,
-        contratoMensalizado,
-        receita,
-        taxaPix,
-        liquido: mrr - taxaPix,
-        inadimplentes: m?.inadimplentes || 0,
-        reembolsosPendentes: m?.reembolsos_pendentes || 0,
-        novosMes: m?.novos || 0,
-        dbSizeMB: m?.db_size_mb ?? null,
-      });
-      // Acervo (imóveis ativos + fotos no Storage) vem na MESMA RPC — sem os 2 counts client-side.
-      setFotoStats({ total: m?.imoveis_ativos || 0, noStorage: m?.fotos_storage || 0 });
-      setLoading(false);
-    }
-
-    load();
-    if (equipeDetalhe) loadEquipeDetalhe(equipeDetalhe, periodo, dataInicio, dataFim);
-  }, [periodo, dataInicio, dataFim, planosCtx]);
-
-  // Fontes que NÃO dependem do período (saldo Asaas/MP, custos de integrações, health-check):
-  // buscam 1× na montagem. Antes estavam no mesmo efeito do seletor de período — cada troca de
-  // período re-batia Asaas + Mercado Pago + /api/uso-integracoes à toa (chamadas pagas). Como
-  // essas três ignoram o intervalo de datas, ficam fora do efeito com deps de período.
-  useEffect(() => {
-    async function loadAsaas() {
-      try {
-        const res = await apiCall('/api/asaas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'financas' }) });
-        const data = await res.json();
-        if (res.ok) setAsaasDados(data);
-        else setAsaasDados({ error: data?.error || 'Erro desconhecido' });
-      } catch (_) {
-        setAsaasDados({ error: 'Falha de conexão com Asaas' });
-      }
-      setAsaasLoading(false);
-    }
-
-    async function loadMp() {
-      try {
-        const res = await apiCall('/api/mp-admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'saldo' }) });
-        const data = await res.json();
-        setMpSaldo(res.ok ? data : { error: data?.error || 'indisponível' });
-      } catch { setMpSaldo({ error: 'Falha de conexão com Mercado Pago' }); }
-    }
-
-    async function loadCustos() {
-      // Câmbio real (usd_brl) + custo REAL de IA/integrações do mês (total_mes.custo_brl), p/ o
-      // "custo mensal estimado de infra" refletir o gasto de verdade, não um número chumbado.
-      // Fonte ÚNICA de /api/uso-integracoes — o painel "Custos & Uso" reusa este estado (não busca
-      // de novo), evitando a 2ª chamada ao mesmo endpoint por carga do Dashboard.
-      try {
-        const res = await apiCall('/api/uso-integracoes');
-        const data = await res.json();
-        setCustos(res.ok ? data : null);
-        setCustosErro(!res.ok);
-      } catch { setCustos(null); setCustosErro(true); }
-    }
-
-    loadAsaas();
-    loadMp();
-    loadCustos();
-    loadHealth();
-  }, []);
-
-  function marcoAsaas(mrr) {
-    if (mrr >= 100000) return { cor: '#7c3aed', label: 'Tier Enterprise', desc: 'Exigir conta dedicada e taxa máxima de 0,3% no PIX' };
-    if (mrr >= 30000) return { cor: '#dc2626', label: 'Alto Volume', desc: 'Negociar taxa diferenciada — meta abaixo de 0,5%' };
-    if (mrr >= 10000) return { cor: '#d97706', label: 'Volume Médio', desc: 'Contatar comercial Asaas — redução de 1% para ~0,7% no PIX é possível' };
-    return { cor: '#10b981', label: 'Crescimento', desc: `Falta R$ ${Number(10000 - mrr).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MRR para negociar desconto de taxa com o Asaas` };
-  }
-
-  const fmt = (v) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const fmtN = (v) => Number(v).toLocaleString('pt-BR');
-
-  if (loading) return <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>Carregando dashboard…</div>;
-
-  // Falha da RPC de contadores aparece COMO FALHA. O anterior era pior que uma tela de erro:
-  // todos os indicadores caíam para zero, e "0 inadimplentes / 0 reembolsos pendentes" tem
-  // exatamente a cara de um dia bom.
-  if (erroContadores || !dados) {
-    return (
-      <div style={{ ...S.card, borderLeft: '4px solid #dc2626', margin: 20 }}>
-        <div style={{ fontWeight: 800, color: '#991b1b', fontSize: 15, marginBottom: 6 }}>
-          Não foi possível carregar os indicadores
-        </div>
-        <div style={{ fontSize: 13, color: '#475569' }}>
-          {erroContadores || 'a consulta não retornou dados'}. Os números NÃO estão em zero — eles
-          não foram lidos. Recarregue a página; se persistir, é problema no banco ou na permissão.
-        </div>
-      </div>
-    );
-  }
-
-  const marco = marcoAsaas(dados.mrr);
-  const proximo = dados.mrr < 10000 ? 10000 : dados.mrr < 30000 ? 30000 : dados.mrr < 100000 ? 100000 : null;
-  const progresso = proximo ? Math.min(100, (dados.mrr / proximo) * 100) : 100;
-
-  // Custos de infra (fidelidade): câmbio REAL do /api/uso-integracoes (env APP_USD_BRL, ~5,4) em
-  // vez de um valor chumbado; custo REAL de IA/integrações do mês; storage das fotos calculado com
-  // o câmbio real. Ficam em escopo do componente p/ o card de Storage E o "Total" usarem o MESMO.
-  const cambioUsdBrl = custos?.usd_brl ?? 5.4;
-  const custoIABrl = custos?.total_mes?.custo_brl || 0;         // Claude/Gemini/geocode/Resend/etc.
-  const custoIAProjBrl = custos?.total_mes?.projecao_custo_brl ?? null;
-  const storageCustoBRL = (fotoStats.noStorage * 0.00015) * 0.021 * cambioUsdBrl; // ~150 KB/foto · $0,021/GB
-
-  const statCard = (label, value, sub, cor = '#0D63DB') => (
-    <div style={{ background: '#111111', borderRadius: 12, padding: '20px 22px', flex: 1, minWidth: 160 }}>
-      <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>{label}</div>
-      <div style={{ fontSize: 28, fontWeight: 900, color: cor, lineHeight: 1 }}>{value}</div>
-      {sub && <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>{sub}</div>}
-    </div>
-  );
+  useEffect(() => { loadHealth(); }, []);
 
   const hcLast = healthLogs[0];
   const hcCor = { ok: '#059669', aviso: '#d97706', erro: '#dc2626' };
@@ -5514,7 +5240,8 @@ function DashboardTab({ irParaTab }) {
         </div>
       )}
 
-      {!hcLast && (
+      {healthErro && <div style={{ ...S.card, color: '#b45309', fontSize: 13 }}>Não consegui ler as verificações: {healthErro}</div>}
+      {!hcLast && !healthErro && (
         <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 16px', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontSize: 13, color: '#64748b' }}>🔧 Automação de saúde — nenhuma execução ainda</span>
           <button onClick={rodarHealthCheck} style={{ fontSize: 12, padding: '4px 12px', background: '#111111', color: 'white', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 700 }}>▶ Rodar agora</button>
@@ -5569,304 +5296,8 @@ function DashboardTab({ irParaTab }) {
           ))}
         </div>
       )}
-
-      {/* ── Filtro de período ── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5 }}>Período:</span>
-        {[
-          { key: 'hoje', label: 'Hoje' },
-          { key: '7d',   label: 'Últimos 7 dias' },
-          { key: 'mes',  label: 'Este mês' },
-          { key: 'custom', label: 'Personalizado' },
-        ].map(({ key, label }) => (
-          <button key={key} onClick={() => setPeriodo(key)}
-            style={{ fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 20, border: '2px solid', cursor: 'pointer',
-              borderColor: periodo === key ? '#0D63DB' : '#e2e8f0',
-              background: periodo === key ? '#eff6ff' : 'white',
-              color: periodo === key ? '#0D63DB' : '#64748b' }}>
-            {label}
-          </button>
-        ))}
-        {periodo === 'custom' && (
-          <>
-            <input type="date" value={dataInicio} onChange={e => setDataInicio(e.target.value)}
-              style={{ fontSize: 12, padding: '4px 10px', border: '2px solid #e2e8f0', borderRadius: 8, color: '#111111', outline: 'none' }} />
-            <span style={{ fontSize: 12, color: '#94a3b8' }}>até</span>
-            <input type="date" value={dataFim} onChange={e => setDataFim(e.target.value)}
-              style={{ fontSize: 12, padding: '4px 10px', border: '2px solid #e2e8f0', borderRadius: 8, color: '#111111', outline: 'none' }} />
-          </>
-        )}
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#111111', margin: 0 }}>Dashboard</h2>
-        <div style={{ fontSize: 12, color: '#94a3b8' }}>Atualizado agora · {new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
-      </div>
-
-      {/* Stat cards — 09/09: Inadimplentes/Reembolsos saíram daqui (métrica de COBRANÇA, não de
-          visão geral do negócio) e foram pra Financeiro › Síntese, onde já tem contexto de caixa
-          ao redor. Entraram Usuários pagos e Receita potencial, que respondem a pergunta que o
-          dashboard não respondia: quanto do que já temos está convertido, e quanto falta. */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
-        {statCard('Total usuários', fmtN(dados.total), `+${dados.novosMes} ${periodo === 'hoje' ? 'hoje' : periodo === '7d' ? 'nos últimos 7 dias' : periodo === 'custom' ? 'no período' : 'este mês'}`, '#60a5fa')}
-        {/* % sobre o total REAL (dados.total), não sobre a soma dos tiers — assim admin/consultor/
-            etc. contam no denominador e a taxa não fica artificialmente alta. */}
-        {statCard('Usuários pagos', fmtN(dados.usuariosPagos || 0),
-          dados.total > 0 ? `${((dados.usuariosPagos || 0) / dados.total * 100).toFixed(1)}% de conversão do total` : 'sem usuários ainda',
-          '#0D63DB')}
-        {/* RECEBIDO é caixa: entrou de verdade, no período selecionado. Era o número que
-            faltava — o card antigo mostrava só a projeção por plano (R$ 699,60) enquanto
-            entravam R$ 4.615 no mês, porque 95% vem de avulso, que a projeção não vê. */}
-        {statCard('Recebido no período',
-          `R$ ${fmt(dados.receita?.recebido || 0)}`,
-          `${fmtN(dados.receita?.pagamentos || 0)} pagto(s) · recorrente R$ ${fmt(dados.receita?.recorrente || 0)} · avulso R$ ${fmt(dados.receita?.avulso || 0)} · só Mercado Pago`,
-          '#10b981')}
-        {/* Assinatura SEM o pacote de prazo fixo dentro: é o que se repete sozinho. */}
-        {statCard('Assinaturas (MRR)',
-          `R$ ${fmt(dados.mrrAssinatura || 0)}`,
-          (dados.contratoMensalizado || 0) > 0
-            ? `projeção mensal · + R$ ${fmt(dados.contratoMensalizado)}/mês de contrato de prazo fixo`
-            : 'projeção mensal das assinaturas ativas',
-          '#34d399')}
-        {/* Cenário, não meta: assume cada Explorador virando Investidor Pro (entrada), não o mix
-            atual de planos — é a leitura mais fácil de explicar e a mais conservadora das duas. */}
-        {statCard('Receita potencial (100% pagante)',
-          `R$ ${fmt(dados.receitaPotencial || 0)}`,
-          `se cada Explorador virasse Investidor Pro · hoje: R$ ${fmt(dados.mrr || 0)}`,
-          '#7c3aed')}
-      </div>
-
-      {/* INÍCIO ENXUTO (21/10, dono aprovou a limpeza): funil → Marketing, leitura de eBooks → eBooks, documentos
-          por leiloeiro + diagnóstico/auditoria → Qualidade; "usuários por plano", membro da equipe e monitor de
-          coleta já têm tela própria (Usuários, Equipe, Operação de Coleta). */}
-      {/* Cobertura de relatórios & inteligência (o que ocorre no sistema — dado real) */}
-      <PainelCoberturaRelatorios />
-
-      {/* Custos & Uso das integrações pagas + infraestrutura, num bloco só (21/10).
-          Recebe o dado JÁ buscado pelo Dashboard (loadCustos) — não busca /api/uso-integracoes de novo. */}
-      <PainelCustosUso controlado uso={custos} erro={custosErro} />
-      {/* Infraestrutura */}
-          <div style={S.card}>
-            <div style={{ fontWeight: 700, fontSize: 15, color: '#111111', marginBottom: 14 }}>Infraestrutura & Custos</div>
-
-            {/* Supabase — DB size + usuários */}
-            {(() => {
-              const dbMB = dados.dbSizeMB ?? 0;
-              const limiteFreeMB = 500;
-              const limiteProMB = 8192;
-              const pctFree = Math.min(100, (dbMB / limiteFreeMB) * 100);
-              const planoAtivo = dados.total > 40000 || dbMB > 400 ? 'Pro' : 'Free';
-              const alertaDB = dbMB > 400 || dados.total > 40000;
-              const alertaUsuarios = dados.total > 40000;
-              const corDB = dbMB > 400 ? '#dc2626' : dbMB > 300 ? '#d97706' : '#10b981';
-              return (
-                <div style={{ padding: '12px 0', borderBottom: '1px solid #f1f5f9' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13, color: '#111111' }}>Supabase (Banco de Dados)</div>
-                      <div style={{ fontSize: 11, color: '#64748b' }}>Plano {planoAtivo} · {fmtN(dados.total)} usuários de 50.000</div>
-                    </div>
-                    <div style={{ fontWeight: 700, fontSize: 13, color: planoAtivo === 'Pro' ? '#d97706' : '#10b981' }}>
-                      {planoAtivo === 'Pro' ? '~R$ 150/mês' : 'R$ 0/mês'}
-                    </div>
-                  </div>
-                  {/* Barra de uso do banco */}
-                  <div style={{ marginBottom: 4 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#64748b', marginBottom: 3 }}>
-                      <span>Armazenamento: {dados.dbSizeMB !== null ? `${dbMB.toFixed(1)} MB de 500 MB gratuitos` : 'Carregando…'}</span>
-                      <span style={{ fontWeight: 700, color: corDB }}>{pctFree.toFixed(2)}%</span>
-                    </div>
-                    <div style={{ background: '#f1f5f9', borderRadius: 6, height: 7, overflow: 'hidden' }}>
-                      <div style={{ width: `${pctFree}%`, height: '100%', background: corDB, borderRadius: 6, transition: 'width 0.6s' }} />
-                    </div>
-                  </div>
-                  {/* Barra de usuários */}
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#64748b', marginBottom: 3 }}>
-                      <span>Usuários ativos: {fmtN(dados.total)} de 50.000</span>
-                      <span style={{ fontWeight: 700, color: alertaUsuarios ? '#dc2626' : '#10b981' }}>{((dados.total / 50000) * 100).toFixed(2)}%</span>
-                    </div>
-                    <div style={{ background: '#f1f5f9', borderRadius: 6, height: 7, overflow: 'hidden' }}>
-                      <div style={{ width: `${Math.min(100, (dados.total / 50000) * 100)}%`, height: '100%', background: alertaUsuarios ? '#dc2626' : '#10b981', borderRadius: 6, transition: 'width 0.6s' }} />
-                    </div>
-                  </div>
-                  {alertaDB && (
-                    <div style={{ marginTop: 8, padding: '7px 10px', background: '#fef3c7', borderRadius: 7, fontSize: 11, color: '#92400e', fontWeight: 600 }}>
-                      ⚠️ Banco próximo de 500 MB. Upgrade para Pro ($25/mês ≈ R$ 150) — 8 GB de espaço, backups diários automáticos.
-                    </div>
-                  )}
-                  {alertaUsuarios && (
-                    <div style={{ marginTop: 6, padding: '7px 10px', background: '#fef2f2', borderRadius: 7, fontSize: 11, color: '#991b1b', fontWeight: 600 }}>
-                      🚨 Limite de usuários próximo. Faça upgrade antes de atingir 50.000.
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-
-            {/* Egress (saída de dados) */}
-            <div style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 13, color: '#111111' }}>Supabase — Banda de Saída (Egress)</div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>Limite gratuito: 5 GB/mês · Monitore no painel Supabase</div>
-                </div>
-                <a href="https://supabase.com/dashboard/project/_/settings/billing" target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, fontSize: 12, color: '#0D63DB', textDecoration: 'none', whiteSpace: 'nowrap' }}>Ver painel →</a>
-              </div>
-              <div style={{ marginTop: 6, padding: '7px 10px', background: '#eff6ff', borderRadius: 7, fontSize: 11, color: '#084BA6', lineHeight: 1.5 }}>
-                💡 Mantenha no Supabase apenas textos e lógica. Imagens, PDFs e vídeos devem ir para a Bunny.net — isso reduz drasticamente o egress e adia o upgrade.
-              </div>
-            </div>
-
-            {/* Bunny.net */}
-            <div style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 13, color: '#111111' }}>Bunny.net (Vídeos & Arquivos)</div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>CDN + Storage · $0,01/GB armazenado · $0,005/GB transferido</div>
-                </div>
-                <div style={{ fontWeight: 700, fontSize: 13, color: '#10b981' }}>~R$ 1–5/mês</div>
-              </div>
-              <div style={{ marginTop: 5, fontSize: 11, color: '#64748b' }}>
-                Com o volume atual o custo de IOF+spread do cartão é menor que R$ 2. Confirme no painel Bunny a fatura do mês.
-              </div>
-            </div>
-
-            {/* Vercel */}
-            <div style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 13, color: '#111111' }}>Vercel (Hosting + Edge Functions)</div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>Plano Free · 100 GB egress · Serverless ilimitado</div>
-                </div>
-                <div style={{ fontWeight: 700, fontSize: 13, color: '#10b981' }}>R$ 0/mês</div>
-              </div>
-            </div>
-
-            {/* Anthropic */}
-            <div style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 13, color: '#111111' }}>Anthropic — Laudos & KYC</div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>Pay-as-you-go · Haiku Vision por análise</div>
-                </div>
-                <div style={{ fontWeight: 700, fontSize: 13, color: '#10b981' }}>~R$ 0,08/doc</div>
-              </div>
-            </div>
-
-            {/* Scrapers & Storage operacional */}
-            {(() => {
-              // storageCustoBRL já calculado em escopo do componente com o câmbio REAL (usd_brl).
-              const semFoto = fotoStats.total - fotoStats.noStorage;
-              const pctFotos = fotoStats.total > 0 ? Math.round((fotoStats.noStorage / fotoStats.total) * 100) : 0;
-              return (
-                <div style={{ padding: '12px 0', borderBottom: '1px solid #f1f5f9' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13, color: '#111111' }}>Scrapers & Storage Fotos</div>
-                      <div style={{ fontSize: 11, color: '#64748b' }}>Supabase Storage · ~150 KB/foto · $0,021/GB/mês</div>
-                    </div>
-                    <div style={{ fontWeight: 700, fontSize: 13, color: storageCustoBRL < 1 ? '#10b981' : '#d97706' }}>
-                      {storageCustoBRL < 0.01 ? 'R$ 0' : `~R$ ${storageCustoBRL.toFixed(2)}`}/mês
-                    </div>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)', gap: 8, marginBottom: 8 }}>
-                    {[
-                      { label: 'Imóveis ativos', val: fmtN(fotoStats.total), cor: '#0D63DB' },
-                      { label: 'Fotos no Storage', val: `${fmtN(fotoStats.noStorage)} (${pctFotos}%)`, cor: pctFotos > 80 ? '#10b981' : pctFotos > 30 ? '#d97706' : '#dc2626' },
-                      { label: 'Sem foto', val: fmtN(semFoto), cor: semFoto > 1000 ? '#d97706' : '#64748b' },
-                    ].map(c => (
-                      <div key={c.label} style={{ background: '#f8fafc', borderRadius: 8, padding: '8px 10px', textAlign: 'center' }}>
-                        <div style={{ fontSize: 14, fontWeight: 800, color: c.cor }}>{c.val}</div>
-                        <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>{c.label}</div>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 6 }}>
-                    {[
-                      { nome: 'GitHub Actions (scrapers)', custo: 'Grátis', desc: 'Repo público — ilimitado', cor: '#10b981' },
-                      { nome: 'Nominatim / OSM (geocod)', custo: 'Grátis', desc: '1 req/s · uso moderado', cor: '#10b981' },
-                      { nome: 'Scraper Caixa', custo: 'Grátis', desc: 'API pública Caixa via GH Actions', cor: '#10b981' },
-                      { nome: 'ScraperAPI (opcional)', custo: 'US$ 49/mês', desc: 'Leiloeiros privados — não ativado', cor: '#94a3b8' },
-                    ].map(s => (
-                      <div key={s.nome} style={{ background: '#f8fafc', borderRadius: 7, padding: '7px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <div>
-                          <div style={{ fontSize: 11, fontWeight: 600, color: '#111' }}>{s.nome}</div>
-                          <div style={{ fontSize: 10, color: '#64748b' }}>{s.desc}</div>
-                        </div>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: s.cor, whiteSpace: 'nowrap' }}>{s.custo}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Asaas */}
-            <div style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 13, color: '#111111' }}>Asaas Gateway (PIX)</div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>~1% por transação PIX</div>
-                </div>
-                <div style={{ fontWeight: 700, fontSize: 13, color: dados.mrr > 8000 ? '#d97706' : '#10b981' }}>R$ {fmt(dados.taxaPix)}/mês</div>
-              </div>
-              {dados.mrr > 8000 && <div style={{ marginTop: 6, fontSize: 11, color: '#d97706', fontWeight: 600 }}>⚠️ MRR acima de R$ 10k: contatar comercial Asaas para reduzir taxa para ~0,7%</div>}
-            </div>
-
-            {/* Total mensal — agora com o custo REAL de IA/integrações do mês (não mais um fixo
-                de R$3): Supabase (degrau do plano Pro) + storage das fotos + IA/integrações + PIX. */}
-            {(() => {
-              const supabaseFix = (dados.dbSizeMB > 400 || dados.total > 40000 ? 150 : 0);
-              const totalMensal = supabaseFix + storageCustoBRL + custoIABrl + dados.taxaPix;
-              const cor = totalMensal > 200 ? '#d97706' : '#10b981';
-              return (
-                <div style={{ marginTop: 14, padding: '12px 14px', background: '#111111', borderRadius: 10 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ fontSize: 13, color: '#94a3b8', fontWeight: 600 }}>Custo mensal estimado de infra</div>
-                    <div style={{ fontSize: 18, fontWeight: 900, color: cor }}>R$ {fmt(totalMensal)}</div>
-                  </div>
-                  <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 6, textAlign: 'right' }}>
-                    Supabase R$ {fmt(supabaseFix)} · Storage R$ {fmt(storageCustoBRL)} · IA/integrações R$ {fmt(custoIABrl)}
-                    {custoIAProjBrl != null && ` (projeção mês R$ ${fmt(custoIAProjBrl)})`} · PIX R$ {fmt(dados.taxaPix)}
-                    {!custos && ' · ⏳ custo de IA carregando…'}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-          {/* Saldo consolidado (Asaas + Mercado Pago) — o detalhe do Asaas e o Marco Comercial saíram em 21/10 */}
-          <div style={S.card}>
-            <div style={{ fontWeight: 700, fontSize: 15, color: '#111111', marginBottom: 12 }}>Financeiro — saldo consolidado</div>
-            {/* Saldo unificado (Asaas + Mercado Pago) — clique para destrinchar */}
-            {(() => {
-              const asaasDisp = Number(asaasDados?.balance?.balance) || 0;
-              const mpDisp = Number(mpSaldo?.available_balance) || 0;
-              const mpIndispon = !!mpSaldo?.error;
-              const total = asaasDisp + (mpIndispon ? 0 : mpDisp);
-              const recebidoMes = Number(asaasDados?.statsMes?.revenue) || 0;
-              const abrirFinanceiro = () => { sessionStorage.setItem('admin_fin_sub', 'asaas'); if (irParaTab) irParaTab('Financeiro'); };
-              return (
-                <div onClick={abrirFinanceiro} style={{ cursor: 'pointer' }}>
-                  <div style={{ background: 'linear-gradient(135deg,#065f46,#059669)', borderRadius: 12, padding: '16px 18px', marginBottom: 12, color: 'white', cursor: 'pointer' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, opacity: 0.9, textTransform: 'uppercase', letterSpacing: 0.5 }}>Saldo disponível (Asaas + Mercado Pago)</span>
-                      <span style={{ fontSize: 11, opacity: 0.85 }}>destrinchar →</span>
-                    </div>
-                    <div style={{ fontSize: 26, fontWeight: 900, margin: '6px 0 4px' }}>R$ {fmt(total)}</div>
-                    <div style={{ fontSize: 11, opacity: 0.9 }}>
-                      Asaas R$ {fmt(asaasDisp)} · Mercado Pago {mpIndispon ? '(consultar no painel MP)' : `R$ ${fmt(mpDisp)}`}
-                    </div>
-                    <div style={{ fontSize: 11, opacity: 0.95, marginTop: 6, borderTop: '1px solid rgba(255,255,255,0.22)', paddingTop: 6 }}>
-                      Recebido no mês (Asaas): <strong>R$ {fmt(recebidoMes)}</strong> · o saldo zera após o saque para o banco
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-
-      {/* ── Quadro de Configurações & Pendências ─────────────────────────────── */}
+      <AlertasCentral />
+      <div style={{ height: 16 }} />
       <SystemStatusCard />
     </div>
   );
@@ -8076,7 +7507,7 @@ function FinanceiroHub() {
   // "Recusas" foi absorvida pela tela de vendas, que mostra a recusa de todos os gateways e checkouts.
   const GRUPOS = [
     { nome: 'Vendas', subs: [['vendas', 'Vendas e checkouts'], ['assinaturas', 'Assinaturas'], ['cobranca_avulsa', 'Cobrança avulsa'], ['cartorio', 'Cartório']] },
-    { nome: 'Dinheiro em conta', subs: [['sintese', 'Resumo'], ['extrato', 'Extrato'], ['asaas', 'Asaas'], ['mp', 'Mercado Pago']] },
+    { nome: 'Dinheiro em conta', subs: [['sintese', 'Resumo'], ['extrato', 'Extrato'], ['asaas', 'Asaas'], ['mp', 'Mercado Pago'], ['custos', 'Custos de IA e serviços']] },
     { nome: 'Para resolver', subs: [['conferencia', 'Pagamentos a conferir', 'conferir'], ['saques', 'Saques da equipe', 'saques'], ['notas', 'Notas fiscais de saque'], ['chargebacks', 'Chargebacks', 'chargebacks']] },
     // 22/12 (dono): conciliação, DRE, Monitor e envio ao contador foram para a HOLDING (regra_negocio
     // financeiro.conciliacao_e_contabilidade_na_holding). Aqui ficam só as notas de venda. Não religar.
@@ -8124,6 +7555,7 @@ function FinanceiroHub() {
       {sub === 'vendas'          && <VendasCheckouts onContadores={setContadores} />}
       {sub === 'gateway_ativo'   && <FinanceiroTab so="gateway" />}
       {sub === 'mp'              && <FinanceiroTab />}
+      {sub === 'custos'          && <PainelCustosUso />}
       {sub === 'sintese'         && <SinteseFinanceira />}
       {sub === 'asaas'           && <FinanceiroCaixa />}
       {sub === 'extrato'         && <ExtratoUnificado />}
@@ -10873,27 +10305,27 @@ function LiveTab() {
 // Ficaram quatro, não três: Comercial e Financeiro respondem perguntas diferentes — o que vendemos
 // e o que entrou/saiu — e juntá-las devolveria o amontoado num único botão.
 const GRUPOS_ADMIN = [
-  { nome: 'Início',        icone: '🏠', desc: 'Visão geral do dia',            tabs: ['Dashboard', 'Alertas'] },
+  { nome: 'Início',        icone: '🏠', desc: 'O que precisa de você hoje',    tabs: ['Dashboard'] },
   { nome: 'Administrativo',icone: '🏢', desc: 'Pessoas, contratos e ajustes',  tabs: ['Usuários', 'Convites', 'Equipe', 'Contratos', 'Configurações'] },
   { nome: 'Comercial',     icone: '📣', desc: 'Vendas, ofertas e conteúdo',    tabs: ['Comercial', 'Propostas', 'Marketing', 'Promoções', 'Aula ao vivo', 'Cursos', 'eBooks'] },
   { nome: 'Financeiro',    icone: '💰', desc: 'Vendas, saldo e conciliação',  tabs: ['Financeiro'] },
-  { nome: 'Operacional',   icone: '⚙️', desc: 'Coleta, dados e qualidade',     tabs: ['Scrapers', 'Registros', 'CNJ', 'Editais', 'Qualidade', 'Demografia'] },
+  { nome: 'Operacional',   icone: '⚙️', desc: 'Coleta, dados e qualidade',     tabs: ['Scrapers', 'Registros', 'CNJ', 'Editais', 'Qualidade', 'Demografia', 'Alertas'] },
 ];
 
 // Contadores "precisa de você" por família (chaves = o que admin_precisa_de_voce() devolve).
 // Só entra aqui o que normalmente fica em ZERO — contador que nunca zera vira papel de parede.
 // `ir` = para onde o clique leva (aba e, no Financeiro, a sub-aba).
 const PENDENCIAS_FAMILIA = {
-  'Início':      [{ k: 'clientes_travados', rot: 'cliente(s) travado(s)', ir: { tab: 'Dashboard' } },
-                  { k: 'chamados_sem_resposta', rot: 'chamado(s) sem resposta', ir: { tab: 'Dashboard' } }],
-  'Financeiro':  [{ k: 'chargebacks', rot: 'chargeback(s) aberto(s)', ir: { tab: 'Financeiro', sub: 'chargebacks' } }],
+  'Início':      [{ k: 'fila', rot: 'para resolver', ir: { tab: 'Dashboard' } }],
+  'Financeiro':  [{ k: 'chargebacks', rot: 'chargeback(s) aberto(s)', ir: { tab: 'Financeiro', sub: 'chargebacks' } },
+                  { k: 'conferir', rot: 'pagamento(s) a conferir', ir: { tab: 'Financeiro', sub: 'conferencia' } }],
   'Operacional': [{ k: 'fontes_zeradas', rot: 'fonte(s) zerada(s)', ir: { tab: 'Scrapers' } }],
 };
 
 // Rótulos amigáveis das abas — a CHAVE interna (usada em tab===..., sessionStorage) NÃO muda,
 // só o texto do botão. "Scrapers" vira "Operação de Coleta" (reposicionamento pedido).
 const ROTULO_TAB = {
-  Alertas: '🔔 Alertas',
+  Alertas: '🩺 Saúde e alertas',
   Scrapers: '📡 Operação de Coleta',
   Veiculos: '🚗 Veículos',
   CNJ: '⚖️ CNJ',
@@ -11890,7 +11322,6 @@ export default function Admin() {
     if (t === tab && sub) { setTab(''); setTimeout(() => mudarTab(t), 0); } // remonta o hub para abrir a sub certa
     else mudarTab(t);
   };
-  const pendTodas = Object.keys(PENDENCIAS_FAMILIA).flatMap(n => pendDaFamilia(n));
 
   if (loading) {
     return <div style={{ ...S.page, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><p style={{ color: '#64748b' }}>Carregando...</p></div>;
@@ -11918,10 +11349,10 @@ export default function Admin() {
         </button>
       </div>
 
-      {/* Simulador de Role */}
-      <div style={{ background: '#1e1b4b', padding: '10px 24px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', borderBottom: '1px solid #312e81' }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: '#a5b4fc', textTransform: 'uppercase', letterSpacing: 1 }}>🎭 Simular como:</span>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      {/* Simulador de Role — recolhido (23/12); com simulação ligada fica aberto, para o "Sair" nunca sumir. */}
+      <details open={!!roleSimulado} style={{ background: '#1e1b4b', padding: '8px 24px', borderBottom: '1px solid #312e81' }}>
+        <summary style={{ fontSize: 13, fontWeight: 700, color: '#a5b4fc', cursor: 'pointer' }}>Simular como{roleSimulado ? ` (${ROLES_SIMULAVEIS.find(r => r.key === roleSimulado)?.label || roleSimulado})` : ''}</summary>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '8px 0 6px' }}>
           {ROLES_SIMULAVEIS.map(r => (
             <button key={r.key} onClick={() => simularRole(roleSimulado === r.key ? null : r.key)}
               style={{ padding: '4px 12px', borderRadius: 20, border: 'none', fontWeight: 700, fontSize: 11, cursor: 'pointer', background: roleSimulado === r.key ? r.cor : 'rgba(255,255,255,0.08)', color: roleSimulado === r.key ? 'white' : '#94a3b8', transition: 'all 0.15s' }}>
@@ -11935,8 +11366,8 @@ export default function Admin() {
             </button>
           )}
         </div>
-        <span style={{ fontSize: 11.5, color: '#a5b4fc', marginLeft: 'auto' }}>Abre o app como uma conta nova desse plano · nada é gravado</span>
-      </div>
+        <span style={{ fontSize: 12, color: '#a5b4fc' }}>Abre o app como uma conta nova desse plano · nada é gravado</span>
+      </details>
 
       <div style={S.body}>
         <div style={{ ...S.tabs, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'stretch' }}>
@@ -11986,34 +11417,8 @@ export default function Admin() {
           })()}
         </div>
 
-        {/* PRECISA DE VOCÊ — a fila do dia no topo do Início (30/10, arena). Só aparece o que tem
-            trabalho; vazio mostra "em dia" com a hora da leitura, e leitura falha diz que falhou. */}
-        {tab === 'Dashboard' && (pend || pendErro) && (
-          <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '12px 16px', marginBottom: 16 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 900, color: '#111', marginBottom: 8 }}>Precisa de você</div>
-            {pendErro ? (
-              <div style={{ fontSize: 12.5, color: '#b45309' }}>Não consegui ler as pendências agora — os números abaixo seguem valendo; tente recarregar em instantes.</div>
-            ) : pendTodas.some(p => p.v > 0) ? (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {pendTodas.filter(p => p.v > 0).map(p => (
-                  <button key={p.k} onClick={() => irPara(p.ir)}
-                    style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid #fcd34d', background: '#fffbeb', color: '#92400e', fontSize: 12.5, fontWeight: 800, cursor: 'pointer' }}>
-                    {p.v} {p.rot} →
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div style={{ fontSize: 12.5, color: '#059669', fontWeight: 700 }}>
-                {pendTodas.some(p => p.v == null)
-                  ? <span style={{ color: '#94a3b8' }}>Nada pendente no que consegui contar — {pendTodas.filter(p => p.v == null).map(p => p.rot).join(', ')} ficou sem leitura</span>
-                  : 'Em dia'}
-                {pend?.lido_em ? ` · conferido às ${new Date(pend.lido_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}
-              </div>
-            )}
-          </div>
-        )}
-        {tab === 'Dashboard'      && <DashboardTab irParaTab={mudarTab} />}
-        {tab === 'Alertas'        && <AlertasCentral />}
+        {tab === 'Dashboard'      && <InicioAdmin pend={pend} pendErro={pendErro} irPara={irPara} />}
+        {tab === 'Alertas'        && <SaudeSistemaTab irParaTab={mudarTab} />}
         {tab === 'Aula ao vivo'   && <LiveTab />}
         {tab === 'Cursos'         && <CursosTab />}
         {tab === 'eBooks'         && <EbooksTab />}
@@ -12029,7 +11434,7 @@ export default function Admin() {
         {tab === 'CNJ'            && <CnjTab />}
         {tab === 'Editais'        && <RadarEditaisTab />}
         {tab === 'Qualidade'      && <QualidadeTab />}
-        {tab === 'Demografia'     && <DemografiaTab />}
+        {tab === 'Demografia'     && <><DemografiaTab /><PainelCoberturaRelatorios /></>}
         {tab === 'Configurações'  && <ConfigTab />}
         {tab === 'Financeiro'     && <FinanceiroHub />}
         {tab === 'Marketing'      && <MarketingTab />}

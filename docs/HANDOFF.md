@@ -6,6 +6,30 @@
 
 
 
+## 23/12 — Admin › Início refeito: fila "Precisa de você", quatro blocos e fotografia mensal
+
+**Pedido do dono:** arena sobre a tela Início (enxugar, tirar o analítico demais, mapear perfis e território com
+rastreabilidade para valuation). Aprovou as ações 1, 2 e 3 em 23/12.
+
+- **Tela (`src/components/InicioAdmin.jsx`):** fila com nome, motivo, tempo parado e botão que abre o próprio caso; Dinheiro do
+  mês, Pessoas (Homio separada), Território (com "Onde agir") e uma linha de sistema. No máximo 10 números, cada um abre a lista
+  ou o módulo; leitura que falha aparece como "Não consegui ler", nunca zero. Bloco novo só entra se outro sair.
+- **Regra da fila (`admin_precisa_de_voce`):** chamado em que a última fala é do cliente entra em 24 h (pagante) ou 72 h (demais).
+  Conta de teste fica fora (`contas_fora_da_conta`).
+- **Saiu:** Infraestrutura & Custos (texto fixo), receita potencial, MRR projetado, filtro de período. **Mudou de lugar:** saúde,
+  alertas e chaves → Operacional › Saúde e alertas (a chave da aba segue `Alertas`, os links antigos valem); custos de IA →
+  Financeiro › Dinheiro em conta; cobertura de relatórios → Demografia. "Simular como" ficou recolhido.
+- **Links diretos novos:** `/cliente-360?id=<uuid>` e `/atendimento?chamado=<uuid>`.
+- **Fotografia mensal:** `indicadores-mensais-cron` (23h50 de Brasília, diário) regrava o mês corrente em `indicadores_mensais` e
+  FECHA na última noite, com código SHA-256 em `indicadores_fechamentos` e e-mail ao dono. Só totais. Dezembro/2026 já tem a
+  primeira medição (21 indicadores). Mudou a definição de um indicador? Suba `versao` em `indicadores_fotografar`.
+- **Venda ≠ crédito na conta:** o "Recebido no período" antigo somava movimentação da conta do Mercado Pago, inclusive despesas
+  (`origem='terceiro'`). `vendas_pagas()` conta só o que cliente pagou.
+- **Testado** com dados fictícios (cheio, vazio e falha; computador e celular) e as RPCs no banco real como admin e visitante.
+  **Falta ver:** a tela com login real e a primeira rodada do cron.
+- **Dono:** rodar `supabase/operacoes/20261223_fechar_funcoes_do_inicio.sql` (REVOKE) — até lá a auditoria mostra 1 atenção.
+  Decidir: o que o parceiro enxerga da base; segundo fator dos 2 admins; se os Pix grandes marcados `terceiro` são receita.
+
 ## 23/12 (manhã) — WhatsApp: a IA agenda a reunião da Assessoria na conversa (publicado DESLIGADO)
 
 - **Chave:** `app_config.wa_agenda_modo` = `{"modo":"desligado|teste|ligado","teste":["<telefone>"]}`. Desligado = fluxo do link
