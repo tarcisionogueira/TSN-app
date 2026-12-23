@@ -49,7 +49,7 @@ export function caminhoDaRetomada({ conv = {}, falas = [], assessoria = false, r
 }
 
 const TEXTO_CAMINHO = {
-  evento: ({ quando, convidada }) => `CAMINHO = EVENTO: levar a pessoa à palestra gratuita e online com o Tarcísio, ${quando}. Chame de "palestra". Diga em uma frase por que vale a pena PARA O CASO DELA, com esse dia e hora, sem afirmar que a palestra trata de um tema específico se isso não estiver nos dados do evento. `
+  evento: ({ quando, convidada }) => `CAMINHO = EVENTO: levar a pessoa à palestra gratuita e online com o Tarcísio, ${quando}. Chame de "palestra". O conteúdo dela é um só: o Tarcísio mostra na prática como analisar um imóvel de leilão antes do lance. Ligue isso ao caso dela em uma frase, com esse dia e hora, e NÃO diga que a palestra trata de outro tema (imóvel ocupado, posse, dívida, financiamento). `
     + (convidada ? 'Ela JÁ TEM o link do grupo: não mande de novo nem explique o grupo.' : 'O link da sala sai pelo grupo: diga isso em meia frase, sem escrever link (o sistema cola).')
     + ' Se ela disse que não conseguiu assistir ou procurava a gravação, diga só que a palestra passa de novo nesse dia e hora, sem explicar se existe gravação. Se ela recebeu o link de uma noite anterior e não disse se assistiu, pergunte se conseguiu ver e avise que tem de novo. Não ofereça produto nem fale preço.',
   assessoria: () => 'CAMINHO = ASSESSORIA: levar à conversa com um dos nossos especialistas. Se falta cidade, tipo de imóvel, objetivo ou reserva, retome a pergunta que ficou sem resposta de um jeito mais fácil de responder, dizendo para que serve. Se já temos tudo e a reserva é de R$ 100 mil ou mais, resuma o caso dela em uma frase e pergunte se quer falar com um especialista. Reserva menor que isso: não convide para o especialista; indique o Investidor Pro. Não convide para palestra nem grupo.',
@@ -70,7 +70,7 @@ export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', c
     + (ultimaFala ? `A última coisa que ela disse foi: "${String(ultimaFala).slice(0, 300)}". Comece por isso, principalmente se ficou sem resposta. ` : '')
     + `${TEXTO_CAMINHO[caminho](({ quando, convidada, condicao }))} `
     + 'Este caminho vale acima dos blocos INSCRIÇÃO, GRUPO, ESTÁGIO e ENCERRAMENTO. Use só o que ela contou; não invente fato. Não repita frase, pergunta nem link que já está na conversa: se precisar da mesma informação, pergunte de outro jeito. '
-    + 'Vá direto ao assunto, sem cumprimento ("bom dia", "boa noite") e sem se apresentar: a conversa já começou. Proibido: "ao vivo", "gravação", "passando para lembrar", "antes de te deixar à vontade", "vou encerrar", "qualquer dúvida é só chamar", prometer que alguém vai chamar, pedir e-mail ou nome completo, mandar lista de imóveis. '
+    + 'Vá direto ao assunto, sem cumprimento ("bom dia", "boa noite") e sem se apresentar: a conversa já começou. Não prometa resultado ("sem erro", "sem risco", "garantido"). Proibido: "ao vivo", "gravação", "passando para lembrar", "antes de te deixar à vontade", "vou encerrar", "qualquer dúvida é só chamar", prometer que alguém vai chamar, pedir e-mail ou nome completo, mandar lista de imóveis. '
     + `Termine com UMA pergunta fácil de responder com uma palavra. Escreva só a mensagem${caminho === 'evento' ? '' : '; se citar um produto, inclua o marcador [[OFERTA: produto]]'}.`
     + (evitar ? ` ATENÇÃO: sua tentativa anterior foi recusada (${evitar}). Escreva diferente.` : '');
 }
@@ -85,6 +85,9 @@ export function repeticao(a, b) {
 const RE_CHAVAO = /passando (?:aqui )?(?:so )?para lembrar|deixar a vontade|encerrar (?:o |nosso |este )?atendimento|e so (?:me )?chamar/;
 const RE_APRESENTACAO = /\baqui e o fred\b|\bsou o fred\b|assistente virtual/;
 const RE_CUMPRIMENTO = /^\W*(?:(?:oi|ola)\b[^.!?]{0,30}[.!?,]\s*)?(?:bom dia|boa tarde|boa noite)\b/;
+const RE_TEMA = /\b(?:des)?ocupa(?:d|c)|\bimissao\b|\bposse\b|\bdividas?\b|\bfinancia/;
+const RE_EVENTO = /\b(?:palestra|aula|transmissao|apresentacao)\b/;
+const RE_PROMESSA = /\bsem (?:nenhum )?(?:erros?|riscos?|surpresas?|armadilhas?)\b|\bsem cair em\b|\b(?:lucro|retorno|resultado) (?:garantid|cert)o\b/;
 const perguntas = (t) => String(t || '').match(/[^.!?\n:]+\?/g) || [];
 /** Por que esta mensagem não pode sair; null = pode. */
 export function motivoRecusa(texto, nossas = []) {
@@ -93,11 +96,13 @@ export function motivoRecusa(texto, nossas = []) {
   if (t.length > 700) return 'longa demais';
   if (RE_CHAVAO.test(plano(t))) return 'usou frase pronta proibida';
   if (/\bao vivo\b|\bgravacao\b/.test(plano(t))) return 'disse "ao vivo" ou falou de gravação';
+  if (RE_EVENTO.test(plano(t)) && RE_TEMA.test(plano(t))) return 'atribuiu à palestra um tema que ela não anuncia: diga só que mostra como analisar um imóvel de leilão antes do lance';
+  if (RE_PROMESSA.test(plano(t))) return 'prometeu resultado ou ausência de risco';
   if (RE_CUMPRIMENTO.test(plano(t))) return 'cumprimentou no meio da conversa';
   if (nossas.length && RE_APRESENTACAO.test(plano(t))) return 'se apresentou de novo';
   if (RE_CONTATO_PROMETIDO.test(t)) return 'prometeu contato da equipe';
   if (nossas.some((n) => repeticao(t, n) >= 0.65)) return 'repete mensagem que ela já recebeu';
   // Ensaio de 23/12: a mensagem era nova e a PERGUNTA era a mesma, palavra por palavra.
-  if (perguntas(t).some((p) => nossas.some((n) => perguntas(n).some((q) => repeticao(p, q) >= 0.8)))) return 'repete uma pergunta já feita: pergunte de outro jeito, por exemplo com duas faixas para escolher';
+  if (perguntas(t).some((p) => nossas.some((n) => perguntas(n).some((q) => repeticao(p, q) >= 0.8 || repeticao(q, p) >= 0.8)))) return 'repete uma pergunta já feita: pergunte de outro jeito, por exemplo com duas faixas para escolher';
   return null;
 }

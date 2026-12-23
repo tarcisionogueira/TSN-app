@@ -52,6 +52,12 @@ assert.match(motivoRecusa('Boa noite! Hoje às 20h a palestra passa de novo. Con
 assert.match(motivoRecusa('Aqui é o Fred, assistente virtual do BidPro. Você quer falar com um especialista?', ['Santos tem boa procura.']), /apresentou/);
 const reserva = 'Quanto você tem separado de reserva para essa operação?';
 assert.match(motivoRecusa(`Pensando em um apartamento para morar em Vitória, me conta: ${reserva.toLowerCase()}`, [reserva]), /repete uma pergunta/);
+// Segundo ensaio (23/12): a pergunta antiga inteira dentro de uma frase maior; tema inventado; promessa.
+assert.match(motivoRecusa('Para eu ajustar os próximos passos com a equipe, quanto você tem separado de reserva para essa operação?', [reserva]), /repete uma pergunta/);
+assert.match(motivoRecusa('A palestra é hoje, às 20h, e mostra exatamente como funciona a imissão de posse. Você consegue participar?'), /tema/);
+assert.match(motivoRecusa('O curso te ensina exatamente como achar e avaliar essas oportunidades sem erro. Quer conhecer?'), /prometeu resultado/);
+assert.equal(motivoRecusa('Nossa equipe acompanha tudo da arrematação até a posse. Quer falar com um especialista?'), null, 'posse na Assessoria é fato');
+assert.equal(motivoRecusa('Hoje, às 20h, o Tarcísio mostra na palestra como analisar um imóvel antes do lance. Você consegue participar?'), null);
 assert.equal(motivoRecusa('Para o apartamento em Vitória, sua reserva fica abaixo ou acima de R$ 100 mil?', [reserva]), null);
 
 // O lembrete respeita a mesma régua.
