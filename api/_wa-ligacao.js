@@ -6,7 +6,6 @@
 const GRAPH = 'https://graph.facebook.com/v21.0';
 const TOQUE_MAX_MS = 2 * 60000;
 export const TEXTO_PEDIDO = 'Podemos te ligar por aqui, pelo WhatsApp? A ligação é gravada e transcrita para registro do atendimento. Toque abaixo para autorizar.';
-export const TEXTO_PEDIDO_QUENTE = 'Se quiser, também podemos te ligar por aqui, pelo WhatsApp, para conversar sobre o que você procura. A ligação é gravada e transcrita para registro do atendimento. Se fizer sentido para você, toque abaixo para autorizar.';
 // 16/12 (dono): interesse confirmado na Assessoria → a equipe assume e liga; o pedido de autorização sai junto.
 export const TEXTO_PEDIDO_ASSESSORIA = 'Para a nossa equipe da Assessoria entrar em contato com você, podemos te ligar por aqui, pelo WhatsApp? A ligação é gravada e transcrita para registro do atendimento. Toque abaixo para autorizar.';
 export const LIBERADA_SEMPRE = '9999-12-31T00:00:00Z';
@@ -57,11 +56,18 @@ const RE_NAO_LIGAR = /\b(nao|nem|sem|evite|pare|parem)\b[^.!?\n]{0,30}\b(lig(a|a
 const RE_OFERECEMOS = /\b(posso|podemos|quer que|prefere que)\b[^.!\n]{0,40}\b(lig(ar|ue|uemos)|ligacao)\b|\bte (ligo|ligamos)\b/;
 const RE_ACEITA = /^(sim|pode|podem|claro|quero|aceito|ok(ay)?|certo|beleza|blz|perfeito|com certeza|por favor)\b/;
 
+const RE_VIDEO = /\b(video|meet|meeting|reuniao|videochamada|videoconferencia)\b/;
+const RE_ESCOLHEU_LIGACAO = /\b(lig(a|ar|ue|uem|acao|acoes)|telefone|telefonema|chamada|primeira)\b/;
+/** A nossa última mensagem perguntou "ligação ou reunião por vídeo"? Função pura. */
+export const perguntouPreferencia = (nossa = '') => plano(nossa).split(/(?<=[.!?\n])/).some((f) => f.includes('?') && RE_VIDEO.test(f) && /\b(lig(ar|ue|uem|uemos|acao)|telefone)\b/.test(f));
+
 /** A pessoa pediu ligação, ou aceitou a que a gente ofereceu na mensagem anterior? Função pura. */
 export function pediuLigacao(textos, nossaUltima = '') {
   const ts = [].concat(textos || []).map(plano).filter(Boolean);
   if (ts.some((t) => RE_NAO_LIGAR.test(t))) return false;
   if (ts.some((t) => RE_PEDE_LIGACAO.test(t))) return true;
+  // "Prefere que a gente te ligue ou uma reunião por vídeo?" (23/12): só vale a escolha clara; "sim" e "tanto faz" não escolhem.
+  if (perguntouPreferencia(nossaUltima)) return ts.some((t) => RE_ESCOLHEU_LIGACAO.test(t)) && !ts.some((t) => RE_VIDEO.test(t));
   // "Sim" só vale como aceite se for resposta curta a uma oferta de ligação.
   return RE_OFERECEMOS.test(plano(nossaUltima)) && ts.some((t) => t.length <= 60 && !t.includes('?') && RE_ACEITA.test(t.trim()));
 }
@@ -94,24 +100,6 @@ export async function pedirLigacaoAutomatico(sb, conv, graph = graphLigacao, ago
   return 'pedido';
 }
 
-/**
- * LEAD QUENTE QUE ESTÁ CONVERSANDO (15/12, dono): deixa a autorização pronta sem esperar a pessoa pedir ligação. A etiqueta
- * "quente" sozinha não basta: ela também marca quem só tocou no botão do anúncio. `msgs` = últimas da conversa, a mais nova
- * primeiro ({ direcao, tipo, texto, criado_em }). Oferece uma vez a cada 30 dias, nunca a quem recusou, das 8h às 20h. Pura.
- */
-export function horaDeOferecerLigacao({ temperatura, msgs = [], agora = Date.now() }) {
-  if (temperatura !== 'quente') return false;
-  const hora = (new Date(agora).getUTCHours() + 21) % 24; // Brasília
-  if (hora < 8 || hora >= 20) return false;
-  const ha = (m) => agora - Date.parse(m.criado_em);
-  if (msgs.some((m) => /^📞 Não autorizou/.test(m.texto || ''))) return false;
-  if (msgs.some((m) => /^📞 (Pedido de autorização|Autorizou)/.test(m.texto || '') && ha(m) < 30 * 86400000)) return false;
-  const dela = msgs.filter((m) => m.direcao === 'recebida' && m.tipo !== 'interactive');
-  if (dela.filter((m) => ha(m) < 48 * 3600000).length < 3) return false;
-  if (dela.some((m) => RE_NAO_LIGAR.test(plano(m.texto)))) return false;
-  return !/^(nao|n)\b/.test(plano(dela[0].texto).trim()); // acabou de dizer não a alguma coisa: não é hora
-}
-
 /** O que a IA precisa saber depois do pedido automático. Função pura. */
 export function textoPedidoParaIa(estado) {
   if (!estado) return '';
@@ -120,7 +108,7 @@ export function textoPedidoParaIa(estado) {
     ja_pedido: 'O pedido de autorização para ligar JÁ foi mandado nesta conversa e ela ainda não tocou nele. Diga em uma frase que é só procurar o pedido acima e permitir.',
     liberada: 'Ela JÁ autorizou a ligação e a equipe foi avisada. Diga em uma frase que o pedido de ligação está registrado.',
   }[estado];
-  return `\n\n## LIGAÇÃO (siga; vale sobre QUANDO PEDIR UMA PESSOA): a pessoa pediu ou aceitou uma ligação. ${caso} NÃO prometa horário, prazo nem quem vai ligar, e não use [[ESCALAR]] por causa disso. Depois siga ajudando no assunto dela por aqui.`;
+  return `\n\n## LIGAÇÃO (siga; vale sobre QUANDO PEDIR UMA PESSOA, CAMPANHA DA ASSESSORIA e AGENDA DA REUNIÃO): a pessoa pediu ou aceitou uma ligação. ${caso} NÃO prometa horário, prazo nem quem vai ligar, não ofereça horário de reunião junto e não use [[ESCALAR]] por causa disso. Depois siga ajudando no assunto dela por aqui.`;
 }
 
 /** value do webhook `calls` → eventos prontos para a RPC wa_ligacao_evento. Função pura. */

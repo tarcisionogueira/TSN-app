@@ -105,9 +105,9 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   const c = textoCampanhaAssessoria();
   assert.match(c, /R\$ 100 mil/); assert.match(c, /especialistas/); assert.match(c, /Com o SIM[\s\S]*#\/agendar/);
   assert.match(textoAssessoria(null), /R\$ 100 mil/); assert.doesNotMatch(textoAssessoria(null), /150 mil/);
-  // Fiação: os dois pedidos automáticos de ligação e a despedida com grupo respeitam a campanha.
+  // Fiação: o pedido automático de ligação e a despedida com grupo respeitam a campanha.
   const f = readFileSync(new URL('../../api/whatsapp-responder.js', import.meta.url), 'utf8');
-  assert.match(f, /!campanhaAssessoria && !estadoLigacao/); assert.match(f, /canal === 'oficial' && !campanhaAssessoria/);
+  assert.doesNotMatch(f, /horaDeOferecerLigacao|TEXTO_PEDIDO_QUENTE/, '23/12: nada de pedido de ligação espontâneo'); assert.match(f, /canal === 'oficial' && !campanhaAssessoria/);
   assert.match(f, /daAssessoria \? null : await grupoVigente/);
   console.log('✓ campanha da Assessoria: dossiê → preparada → sim → agenda; sem palestra, grupo ou ligação');
 }

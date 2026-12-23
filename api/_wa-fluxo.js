@@ -181,6 +181,21 @@ export function ficouDevendo({ resposta = '', mensagens = [], entrega = false } 
   return sim && RE_OFERECEU.test(nossa) && RE_ALVO.test(nossa) ? 'aceite' : null;
 }
 
+const RE_DESPEDIU = /\b(obrigad\w*|valeu|vlw|tchau|ate (logo|mais|breve)|vou pensar|depois (eu |te )?(vejo|falo|retorno|volto|chamo)|mais tarde|agora nao|nao (quero|tenho interesse|preciso))\b|^(nao|n)\b/;
+/**
+ * A resposta termina sem próximo passo? (23/12, dono: "parou falando que os descontos em leilão costumam impressionar e tive que
+ * interagir para retomar".) Sem pergunta, sem link e sem entrega, a conversa morre. Quem se despediu, agradeceu ou disse não fica em paz.
+ */
+export function semProximoPasso({ resposta = '', falas = [], entrega = false } = {}) {
+  if (entrega || !resposta.trim() || /\?|https?:\/\//i.test(resposta)) return false;
+  return !falas.some((f) => RE_DESPEDIU.test(limpo(f)));
+}
+/** A última pergunta de um texto da IA, ou '' (recusa marcador, link e preço: serve só para continuar a conversa). */
+export function soAPergunta(texto = '') {
+  const q = (String(texto || '').replace(/\[\[[^\]]*\]\]/g, ' ').split(/(?<=[.!?])\s+|\n+/).filter((x) => x.trim().endsWith('?'))).pop()?.trim() || '';
+  return q.length > 160 || /https?:|R\$/i.test(q) ? '' : q;
+}
+
 /** Já se sabe cidade e valor e nenhum imóvel foi mostrado: é hora de mostrar, não de perguntar mais. */
 export function textoHoraDeMostrar(dossie = {}, mensagens = []) {
   const c = (dossie?.cidades_interesse || [])[0];

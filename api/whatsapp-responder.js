@@ -44,10 +44,10 @@ import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
-import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, textoUltimaChamada, jaOfereceuCondicao, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom } from './_wa-fluxo.js';
+import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, textoUltimaChamada, jaOfereceuCondicao, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
-import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, horaDeOferecerLigacao, graphLigacao, TEXTO_PEDIDO_QUENTE, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
+import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
 import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
@@ -61,7 +61,7 @@ import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, 
 import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, semPerguntas, soCancelar, avisarDonoAgenda, TIPO_CONFIRMAR } from './_wa-agenda.js';
-import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa } from './_whatsapp-envio.js';
+import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -484,7 +484,7 @@ export function textoAssessoria(perfil = null, comAgenda = false) {
   return '\n\n## ASSESSORIA (maior valor; siga): QUANDO APRESENTAR: ela procura algo específico ou difícil de achar (perto da praia, sítio, chácara, um bairro ou condomínio certo) e os imóveis mostrados não atenderam; ou quer que alguém procure por ela; ou quer já arrematar com alguém do lado; ou é o AVATAR DA ASSESSORIA: tem a partir de R$ 100 mil de reserva (guardado, de venda de imóvel, de herança ou inventário) ou quer construir patrimônio e renda segura para a família (filhos, netos) e pede segurança. '
     + 'Se você já mostrou imóveis nesta conversa, pode apresentar mesmo que o ESTÁGIO ainda seja CONHECER. '
     + 'COMO: ligue ao pedido dela e diga em 2 ou 3 frases que, na Assessoria, o nosso time busca os imóveis para ela, confere edital, matrícula e riscos e acompanha a compra do lance até a posse, com advogado de confiança: o que ela compra é SEGURANÇA para o primeiro arremate. Termine perguntando se ela quer saber mais e marque [[OFERTA: assessoria]]. Sem link nessa primeira vez; preço (do CATÁLOGO) só se ela perguntar. Nunca prometa achar o imóvel nem prazo. '
-    + (comAgenda ? 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, complete o que faltar (tipo de imóvel e reserva, uma pergunta por mensagem) e, com a partir de R$ 100 mil de reserva, pergunte se ela quer conversar por vídeo com um dos nossos especialistas; com o sim, siga o bloco AGENDA DA REUNIÃO. Marque [[OFERTA: assessoria]]. Não ofereça ligação. '
+    + (comAgenda ? 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, complete o que faltar (tipo de imóvel e reserva, uma pergunta por mensagem) e, com a partir de R$ 100 mil de reserva, pergunte se ela prefere que a gente ligue por aqui ou uma reunião por vídeo com alguém da nossa equipe, pelo bloco AGENDA DA REUNIÃO. Marque [[OFERTA: assessoria]]. '
       : 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, diga que passou o caso dela para a nossa equipe da Assessoria, que vai entrar em contato, e que logo abaixo vai um pedido para ela autorizar a ligação por aqui pelo WhatsApp (se preferir, a equipe continua por mensagem). Inclua [[OFERTA: assessoria]] e [[ESCALAR]]. Não prometa horário. Só perguntou o preço: responda e pergunte se quer seguir; com o sim, passe para a equipe. ')
     + 'NÃO QUIS ou achou caro: não insista, desça UM degrau da ESCADA e siga a conversa.';
 }
@@ -555,8 +555,8 @@ export function textoCampanhaAssessoria(dossie = null, comAgenda = false) {
     + 'NÃO convide para palestra ou grupo, NÃO ofereça curso nem plano, NÃO busque imóveis ([[ACERVO]]) e NÃO peça autorização para ligar. '
     + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: cidade ou região; tipo de imóvel; morar, revender ou alugar; quanto tem de reserva para a operação. Tipo de imóvel e reserva são OBRIGATÓRIOS: se ela pular ou responder outra coisa, retome a pergunta com gentileza (ex.: "casa, apartamento ou terreno?", "quanto você tem separado para essa operação?"). FORMA DE PAGAMENTO NÃO É PERGUNTA DO DOSSIÊ (dono, 22/12): não pergunte à vista, financiamento, parcelamento ou FGTS, nem qual ela prefere, e não diga que uma forma dá mais lucro; quem orienta isso é o especialista na reunião, pelo uso do imóvel e pela reserva. Se ela contar como pensa pagar, registre e siga; se perguntar qual é melhor, diga em 1 frase que depende do uso e da reserva e que o especialista vai orientar na conversa. Prazo do primeiro lance e o que a preocupa são complemento: no máximo UMA pergunta sobre isso, e nunca seguram a reunião. NÃO peça nome completo nem e-mail nesta fase. '
     + 'Antes disso NÃO mande o link da agenda. Se ela pedir logo a reunião ou uma pessoa, diga que o especialista precisa chegar com o caso dela estudado e faça a próxima pergunta; se insistir numa pessoa, use [[OFERTA: assessoria]] e [[ESCALAR]]. '
-    + '2) PREPARADA = região, tipo de imóvel, objetivo e a partir de R$ 100 mil para operar: na mesma mensagem, confirme o que ela contou num resumo de até 2 frases (região, tipo, objetivo e reserva; a forma de pagamento só se ela contou) e pergunte se quer falar com um dos nossos especialistas. Não diga a ela que está "preparada" nem prometa resultado ou ausência de problema. Marque [[OFERTA: assessoria]]. Ainda sem link. '
-    + (comAgenda ? '3) Com o SIM dela, ofereça os horários pelo bloco AGENDA DA REUNIÃO ([[AGENDA: oferecer]]), sem pedir nome completo nem e-mail antes. '
+    + '2) PREPARADA = região, tipo de imóvel, objetivo e a partir de R$ 100 mil para operar: na mesma mensagem, confirme o que ela contou num resumo de até 2 frases (região, tipo, objetivo e reserva; a forma de pagamento só se ela contou) e ' + (comAgenda ? 'pergunte se ela prefere que a gente ligue por aqui ou uma reunião por vídeo com um dos nossos especialistas' : 'pergunte se quer falar com um dos nossos especialistas') + '. Não diga a ela que está "preparada" nem prometa resultado ou ausência de problema. Marque [[OFERTA: assessoria]]. Ainda sem link. '
+    + (comAgenda ? '3) Escolheu vídeo (ou só disse sim): ofereça os horários pelo bloco AGENDA DA REUNIÃO ([[AGENDA: oferecer]]), sem pedir nome completo nem e-mail antes. '
       : `3) Com o SIM dela, ainda SEM link, peça o e-mail: "Me passa o seu e-mail para eu liberar o link do agendamento?". Se ela já mandou o e-mail na conversa, pule. Não use [[PALESTRA]] nem [[CONTA]] com esse e-mail. 4) Com o e-mail (ou se ela não quiser passar: não insista), escreva 1 ou 2 frases e, na linha de baixo, o link (nunca o link sozinho): diga que por ele ela escolhe o dia e a hora da conversa com o especialista, que dura 1 hora pelo Google Meet, e que é só confirmar por lá: ${AGENDA_ASSESSORIA} . Sem [[ESCALAR]]. Não diga que já marcou. `)
     + 'NÃO PREPARADA (menos de R$ 100 mil, só curiosidade ou sem previsão): acolha, diga com franqueza que a Assessoria é para quem já vai operar e, só neste caso, convide para a palestra gratuita dos EVENTOS, se houver uma futura; com o sim dela, use [[GRUPO]]. '
     + 'Dúvida geral de leilão: responda em poucas frases e volte ao dossiê. PREÇO: não puxe o assunto; se ELA perguntar, diga na hora o preço da Assessoria do CATÁLOGO (parcelado e à vista) e, em meia frase, o êxito por faixa, e na mesma mensagem faça a próxima pergunta do dossiê ou, se ele está completo, pergunte se quer falar com um dos nossos especialistas. Contrato e prazo: na reunião. "90 dias" é plano de trabalho: nunca prometa arremate nem prazo. '
@@ -828,7 +828,7 @@ async function cobrarBusca(out, { mensagens, memoria, catalogo }) {
 
 const temEntrega = (out) => !!(out?.acervo || out?.grupo || out?.sala || out?.replay || out?.conta || out?.escalar || out?.encerrar || out?.agenda);
 /** Prometeu e não mandou, ou ela aceitou o que oferecemos e nada foi junto: refaz UMA vez, já com a entrega (15/12). */
-async function cobrarEntrega(out, { mensagens, memoria, catalogo, comAgenda = false }) {
+async function cobrarEntrega(out, { mensagens, memoria, catalogo, comAgenda = false, ligacao = false }) {
   if (!out || out.falhaIa) return out;
   // Dado de produto fora do catálogo: refaz uma vez; se insistir, a frase inventada sai e entra a resposta franca.
   const inventou = (r) => dadoInventado({ resposta: r || '', mensagens, base: catalogo });
@@ -840,7 +840,7 @@ async function cobrarEntrega(out, { mensagens, memoria, catalogo, comAgenda = fa
     console.warn('[wa-resp] dado de produto fora do catálogo retirado da resposta');
     return { ...out, resposta: `Sobre tempo de acesso, carga horária e suporte, não tenho essa informação confirmada aqui.\n\n${limpa}`.trim() };
   }
-  const falta = ficouDevendo({ resposta: out.resposta || '', mensagens, entrega: temEntrega(out) });
+  const falta = ficouDevendo({ resposta: out.resposta || '', mensagens, entrega: temEntrega(out) || (ligacao && !!out.resposta) });
   if (!falta) return out;
   const nova = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
     instrucaoInterna: `${falta === 'vazia' ? 'sua resposta saiu vazia: nenhuma palavra chegaria à pessoa (se você tentou o ACERVO, faltou a sigla do estado em uf=)' : falta === 'busca' ? 'você escreveu um link da Busca por conta própria, e ele não abre: o sistema é quem monta' : falta === 'aceite' ? 'a pessoa ACEITOU o que você ofereceu (imóveis ou link) e sua resposta não entregou' : falta === 'contato' ? 'sua resposta diz que o pedido está registrado ou que alguém da equipe vai entrar em contato. Isso NÃO acontece: ninguém vai chamar. Reescreva sem essa promessa. ' + (comAgenda ? 'Se ela quer falar com um especialista, ofereça os horários agora com a linha [[AGENDA: oferecer]]' : 'Se ela quer falar com um especialista (campanha Assessoria) e já deu o e-mail, mande AGORA o link para ela mesma escolher dia e hora: https://www.bidprobrasil.com.br/#/agendar ; se falta o e-mail, peça o e-mail') + '. Fora da Assessoria, resolva por aqui com as soluções da plataforma' : 'sua resposta promete mandar algo depois, e você não consegue escrever depois'}. Se são imóveis ou busca e você sabe ao menos o ESTADO, responda APENAS com a linha [[ACERVO: …]] com o que ela contou. Se é um link do CATÁLOGO, escreva o link agora. Se falta a cidade, pergunte só a cidade. Não prometa nada para depois.` });
@@ -1164,13 +1164,17 @@ async function atender(tel, pendentes) {
   let lotesCliente = [];
   let pediuImoveisSemPlano = false; // 21/12: pediu imóveis sem plano → a oferta do Investidor Pro é a resposta, não "cedo demais" // fase 3 (12/12): 3 lotes reais colados embaixo da resposta, só para quem é cliente
   const catalogo = await catalogoWa();
+  // "Digitando…" enquanto a IA escreve (23/12, dono: "fica parecendo que parou de mandar msg"). Dura até 25 s ou até a resposta.
+  const digitando = () => (canal === 'oficial' ? mostrarDigitando(minhasFalas.at(-1)?.wamid) : null);
+  digitando();
   try {
     out = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
     // Na campanha da assessoria o valor é parte do dossiê, não pedido de imóveis.
     if (!campanhaAssessoria) out = await cobrarBusca(out, { mensagens, memoria: memoriaFinal, catalogo });
-    out = await cobrarEntrega(out, { mensagens, memoria: memoriaFinal, catalogo, comAgenda: !!usaAgenda });
+    out = await cobrarEntrega(out, { mensagens, memoria: memoriaFinal, catalogo, comAgenda: !!usaAgenda, ligacao: !!estadoLigacao });
     // A IA pediu dado do ACERVO: consulta e pergunta de novo com o resultado (uma vez só por mensagem).
     if (out?.acervo) {
+      digitando();
       pediuImoveisSemPlano = !podeReceberImoveis(perfil);
       // Faixa de valor antes dos imóveis (15/12, dono): do pedido, do dossiê, ou perguntada uma vez.
       const faixa = faixaDaBusca(out.acervo, { mensagens, dossie: {
@@ -1240,6 +1244,17 @@ async function atender(tel, pendentes) {
         instrucaoInterna: 'sua resposta anterior ofereceu um produto cedo demais. Reescreva SEM produto, preço nem link: reaja ao que a pessoa disse, entregue algo útil e faça UMA pergunta para conhecê-la melhor (objetivo, ou se quer aprender primeiro ou já arrematar).' });
       if (refeita?.resposta && !refeita.oferta) out = { ...refeita, dossie: refeita.dossie || out.dossie, perfilLead: refeita.perfilLead || out.perfilLead };
       else console.warn('[wa-resp] oferta cedo demais e a refeita não serviu; segue a original');
+    }
+    // RESPOSTA QUE MORRE (23/12): afirmou e parou, sem pergunta nem entrega. A resposta fica; a IA escreve só a pergunta que a continua.
+    if (!estadoLigacao && !agenda?.reserva && !lotesCliente.length && !arremates.length && !['assessorado', 'assessorado_anual'].includes(perfil?.role)
+      && semProximoPasso({ resposta: out?.resposta || '', falas, entrega: temEntrega({ ...out, acervo: null }) })) {
+      digitando();
+      const passo = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
+        instrucaoInterna: `você já escreveu esta resposta, que vai ser enviada: "${out.resposta.slice(0, 900)}". Ela termina sem próximo passo e a conversa morre aqui. Escreva SÓ UMA pergunta curta para vir logo depois dela, que avance o caso (o que ainda falta saber, ou o próximo passo natural). Não repita o que ela já respondeu, não cite preço nem link, não use marcador.` })
+        .catch((e) => { console.warn('[wa-resp] próximo passo não gerado (segue sem):', e?.message || e); return null; });
+      const pergunta = soAPergunta(passo?.resposta);
+      if (pergunta) out.resposta = `${out.resposta.trim()}\n\n${pergunta}`;
+      else console.warn('[wa-resp] resposta sem próximo passo e a pergunta não veio');
     }
   }
   catch (e) {
@@ -1496,16 +1511,8 @@ async function atender(tel, pendentes) {
       });
       if (!r.enviados) console.warn('[wa-resp] lead quente sem aviso no celular:', r.motivo || 'push não entregue');
     }
-    // Quente e conversando: o pedido de ligação já fica feito, depois da resposta (15/12, dono). Não em assunto que foi
-    // para a equipe, conversa encerrada ou cliente com arremate em andamento.
-    if (!campanhaAssessoria && !estadoLigacao && !out.agenda && !agenda?.reserva && !out.escalar && !out.encerrar && arrematesLidos && !arremates.length && canal === 'oficial') {
-      try {
-        const msgs = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=direcao,tipo,texto,criado_em&order=criado_em.desc&limit=200`)) || [];
-        if (horaDeOferecerLigacao({ temperatura: nova?.depois || chAtual?.temperatura, msgs })) {
-          await pedirLigacaoAutomatico(sb, conv, graphLigacao, Date.now(), TEXTO_PEDIDO_QUENTE);
-        }
-      } catch (e) { console.error('[wa-resp] pedido de ligação ao lead quente falhou:', e?.message || e); }
-    }
+    // 23/12 (dono): o pedido de ligação não sai mais sozinho ao lead quente (chegava no meio da qualificação). A IA pergunta se
+    // prefere ligação ou vídeo, e o pedido só vai a quem escolheu ou pediu (pediuLigacao).
   }
 
   if (agendaFeita?.escalar && !out.escalar) { await passarAgendaAoDono(tel, conv, agendaFeita.escalar); return 'respondida_escalada'; }
@@ -1843,11 +1850,21 @@ export function cobertaPelaSeguinte(minhas = [], seguintes = [], agora = Date.no
   return seguintes.some((m) => m.autor === 'ia' && (m.tipo || 'text') === 'text' && Date.parse(m.criado_em) > primeira);
 }
 // Espera da rajada: quanto falta para a mensagem pendente mais nova completar RAJADA_MS (0 = responde já).
-export const RAJADA_MS = 6000;
+// 23/12: de 6 s para 4 s (dono: "o tempo entre as mensagens é bem espaçado"); o áudio do André chegou 3 s depois do texto.
+export const RAJADA_MS = 4000;
 export function esperaRajada(fila = [], agora = Date.now()) {
   const maisNova = Math.max(...fila.map((m) => Date.parse(m.criado_em)).filter(Number.isFinite), -Infinity);
   if (!Number.isFinite(maisNova)) return 0;
   return Math.max(0, Math.min(RAJADA_MS, maisNova + RAJADA_MS - agora));
+}
+/** "Digitando…" já durante a espera, só onde é a IA que vai responder (nem humano conduzindo, nem descadastrado). */
+async function digitandoNaEspera(fila) {
+  const porTel = new Map(fila.map((m) => [m.telefone, m.wamid]));
+  const tels = [...porTel.keys()].slice(-10);
+  const convs = (await sb('GET', `wa_conversas?telefone=in.(${tels.map(encodeURIComponent).join(',')})&canal=eq.oficial&optout_em=is.null&select=telefone,ia_pausada_ate,chamado_id`)) || [];
+  const chs = convs.map((c) => c.chamado_id).filter(Boolean);
+  const comHumano = new Set((chs.length ? (await sb('GET', `chamados?id=in.(${chs.join(',')})&status=in.(em_atendimento,aguardando_atendente)&select=id`)) || [] : []).map((c) => c.id));
+  await Promise.all(convs.filter((c) => !comHumano.has(c.chamado_id) && !(Date.parse(c.ia_pausada_ate || '') > Date.now())).map((c) => mostrarDigitando(porTel.get(c.telefone))));
 }
 // Conversas com áudio recebido há menos de 3 min e ainda não transcrito: a conversa espera a transcrição.
 export function telefonesComAudioPendente(fila = [], agora = Date.now()) {
@@ -1958,6 +1975,7 @@ export default async function handler(req, res) {
   // (a mensagem mais nova com RAJADA_MS de idade) e lê a fila de novo, para responder tudo numa mensagem só.
   const espera = esperaRajada(fila, Date.now());
   if (espera > 0) {
+    if (ativo || teste.length) digitandoNaEspera(fila).catch((e) => console.warn('[wa-resp] "digitando" na espera:', e?.message || e));
     await new Promise((r) => setTimeout(r, espera));
     const nova = await lerFila();
     if (!nova?.erro) fila = nova;

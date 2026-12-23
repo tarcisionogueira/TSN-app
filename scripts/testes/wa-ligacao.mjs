@@ -1,6 +1,6 @@
 // Ligação ativa pelo WhatsApp (api/_wa-ligacao.js + leitura no webhook).
 import assert from 'node:assert/strict';
-import { eventosDeLigacao, lerPermissao, telefoneLigavel, textoLigacao, ligacaoEsquecida, aplicarEvento, encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, liberadaAte, horaDeOferecerLigacao, TEXTO_PEDIDO_QUENTE } from '../../api/_wa-ligacao.js';
+import { eventosDeLigacao, lerPermissao, telefoneLigavel, textoLigacao, ligacaoEsquecida, aplicarEvento, encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, liberadaAte, perguntouPreferencia } from '../../api/_wa-ligacao.js';
 import { lerEntregaWa } from '../../api/whatsapp-webhook.js';
 
 const ID = '00000000-0000-4000-8000-000000000001';
@@ -64,22 +64,10 @@ assert.equal(textoPedidoParaIa(null), ''); assert.match(textoPedidoParaIa('pedid
 assert.equal(liberadaAte({ status: 'no_permission' }), null); assert.match(liberadaAte({ status: 'permanent', expira_em: null }), /^9999/);
 assert.equal(perm.conversas[0].ligacao_liberada_ate, new Date((1767168000 + 7 * 86400) * 1000).toISOString());
 
-// Lead quente conversando (15/12): o pedido já fica feito. `agora` = 12h em Brasília.
-const dela = (texto, s = 60, tipo = 'text') => ({ direcao: 'recebida', tipo, texto, criado_em: ha(s) });
-const nossa = (texto, s = 60) => ({ direcao: 'enviada', tipo: 'text', texto, criado_em: ha(s) });
-const papo = [dela('Até 300 mil', 60), dela('Salvador', 300), dela('Quero uma casa', 600)];
-const of = (msgs, x = {}) => horaDeOferecerLigacao({ temperatura: 'quente', msgs, agora, ...x });
-assert.equal(of(papo), true);
-assert.equal(of(papo, { temperatura: 'morno' }), false);
-assert.equal(of([dela('Oi! Quero garantir minha vaga')]), false, 'só tocou no anúncio');
-assert.equal(of([]), false);
-assert.equal(of(papo, { agora: agora + 9 * 3600000 }), false, '21h: não é hora');
-assert.equal(of([...papo, nossa('📞 Pedido de autorização para ligar: “…”', 5 * 86400)]), false, 'já pediu há 5 dias');
-assert.equal(of([...papo, nossa('📞 Pedido de autorização para ligar: “…”', 40 * 86400)]), true);
-assert.equal(of([...papo, dela('📞 Não autorizou a ligação pelo WhatsApp', 90 * 86400, 'interactive')]), false, 'recusou: nunca mais sozinho');
-assert.equal(of([dela('Não preciso mais não'), ...papo]), false);
-assert.equal(of([...papo, dela('prefiro que não me ligue', 900)]), false);
-k = meta('no_permission', true); await pedirLigacaoAutomatico(sbG, conv, k.g, agora, TEXTO_PEDIDO_QUENTE);
-assert.equal(k.env[0].interactive.body.text, TEXTO_PEDIDO_QUENTE);
-assert.equal(pediuLigacao(['Sim'], TEXTO_PEDIDO_QUENTE), true, '"sim" digitado em vez do toque');
+// Preferência (23/12, dono): perguntar "ligação ou vídeo" e só pedir a autorização a quem escolheu ligação.
+const PREF = 'Prefere que a gente te ligue por aqui ou uma reunião por vídeo com alguém da nossa equipe?';
+for (const t of ['Ligação', 'pode ligar', 'Prefiro que me liguem', 'por telefone', 'a primeira']) assert.equal(pediuLigacao([t], PREF), true, t);
+for (const t of ['Vídeo', 'Meeting', 'reunião', 'chamada de vídeo', 'Sim', 'pode ser', 'tanto faz', 'não me liga']) assert.equal(pediuLigacao([t], PREF), false, t);
+assert.equal(pediuLigacao(['Sim'], 'Quer que a gente te ligue por aqui?'), true, 'oferta só de ligação segue aceitando "sim"');
+assert.equal(perguntouPreferencia('Vamos falar por vídeo. Posso te ligar?'), false);
 console.log('ok — ligação ativa: eventos, autorização, só Brasil, esquecida, recebida recusada');

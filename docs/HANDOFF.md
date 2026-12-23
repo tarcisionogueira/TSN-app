@@ -6,6 +6,15 @@
 
 
 
+## 23/12 (tarde) — WhatsApp: teste do dono, ligação na hora certa, "digitando" e conversa que não morre
+
+Teste real do dono com a agenda em modo de teste: reservou, remarcou (o horário antigo voltou a ficar livre) e cancelou; nenhuma reserva nem evento sobrou. Três queixas, três causas:
+- **Ligação fora de hora:** o pedido automático ao lead "quente" (15/12) disparou logo depois da pergunta da faixa de valor. Removido para TODOS. Agora a IA pergunta, já com a pessoa preparada, se prefere ligação ou reunião por vídeo; o pedido de autorização só sai a quem escolheu ligação ou pediu (`perguntouPreferencia` em `_wa-ligacao.js`; "sim" sem escolher não vale como ligação).
+- **Demora:** 16 a 33 s, dos quais 7,5 s de espera proposital. Espera de rajada caiu de 6 para 4 s e aparece "digitando…" (`mostrarDigitando`, que também marca a mensagem como lida) desde a espera, só onde é a IA que responde.
+- **Resposta que morre:** "Interessante" recebeu uma afirmação sem pergunta. Resposta sem pergunta, link nem entrega ganha UMA pergunta curta (`semProximoPasso`), menos para quem se despediu, agradeceu ou disse não.
+
+Ainda NÃO testado de verdade: o "sim" que confirma a reunião e o convite do Google por e-mail (o teste cancelou antes). A chave segue em teste.
+
 ## 23/12 — Admin › Início refeito: fila "Precisa de você", quatro blocos e fotografia mensal
 
 **Pedido do dono:** arena sobre a tela Início (enxugar, tirar o analítico demais, mapear perfis e território com

@@ -109,6 +109,19 @@ export async function enviarTextoOficial(para, texto, { token = process.env.WA_T
   return wamid;
 }
 
+/** Mostra "digitando…" na conversa (até 25 s ou até a resposta) e marca como lida a mensagem dela. Só oficial; sem custo. Nunca lança. */
+export async function mostrarDigitando(wamid, { token = process.env.WA_TOKEN, phoneId = process.env.WA_PHONE_NUMBER_ID, fetchImpl = fetch } = {}) {
+  if (!/^wamid\./.test(String(wamid || '')) || !token || !phoneId) return false;
+  try {
+    const r = await fetchImpl(`${GRAPH}/${phoneId}/messages`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: wamid, typing_indicator: { type: 'text' } }), signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) console.warn('[wa-envio] "digitando" recusado:', r.status, (await r.text().catch(() => '')).slice(0, 160));
+    return r.ok;
+  } catch (e) { console.warn('[wa-envio] "digitando" não saiu:', e?.message || e); return false; }
+}
+
 /** Envia pelo canal ativo. Devolve o id da mensagem ou lança com o motivo do provedor. */
 export async function enviarTextoWhatsapp(para, texto, opts = {}) {
   const canal = opts.canal || canalWhatsapp();
