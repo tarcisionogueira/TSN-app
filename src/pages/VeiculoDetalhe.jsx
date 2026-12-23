@@ -627,6 +627,11 @@ export default function VeiculoDetalhe() {
             ⚠ Pátio não confirmado — não há sinal de que o bem esteja com o devedor ou precise ser retomado, mas o leiloeiro não confirma que já foi recolhido. Confira no edital antes do lance.
           </div>
         )}
+        {v.status_patio === 'indefinido' && (
+          <div style={{ fontSize: 12, color: '#9a3412', fontWeight: 700, marginTop: 6, background: '#ffedd5', padding: '6px 10px', borderRadius: 8, lineHeight: 1.45 }}>
+            ⚠ Localização não confirmada: pergunte ao leiloeiro onde está o carro. O anúncio não diz se ele já foi recolhido; pode ainda estar com o devedor e precisar ser retomado.
+          </div>
+        )}
         {patio.mapaUrl && (
           <a href={patio.mapaUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 10, fontSize: 13, fontWeight: 700, color: '#0D63DB', textDecoration: 'none' }}>
             <MapPin size={14} /> Abrir no mapa

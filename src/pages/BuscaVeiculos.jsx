@@ -26,7 +26,9 @@ const POR_PAGINA = 20;
 // 06/12 (dono, "Libere ambos"): só fica fora o veículo que ainda precisa de RETOMADA (o executado esconde o carro).
 // 'nao_confirmado' volta, com selo: local de vistoria informado OU origem não identificada sem sinal de retomada
 // (trigger trg_veiculo_origem_venda). 'indefinido' = judicial sem prova, "em mãos de" ou sinal de retomada — fora.
-const PATIO_VISIVEL = ['confirmado', 'nao_confirmado'];
+// 23/12 (dono, "Mostrar com aviso"): nos sites de veiculo_fonte_com_aviso o 'indefinido' também aparece, com selo próprio —
+// o banco marca exibir_com_aviso, nunca quando o texto diz que o carro está com o devedor.
+const PATIO_VISIVEL = 'status_patio.in.(confirmado,nao_confirmado),exibir_com_aviso.is.true';
 const COLUNAS = [
   'id', 'titulo', 'descricao', 'marca', 'marca_busca', 'modelo', 'ano_fabricacao', 'ano_modelo', 'placa', 'km',
   'valor_minimo', 'valor_avaliacao', 'valor_fipe', 'fipe_status', 'desconto_percentual', 'desconto_fipe_percentual', 'modalidade', 'origem_venda', 'cidade', 'estado', 'fotos', 'data_leilao', 'leiloeiro',
@@ -479,7 +481,7 @@ export default function BuscaVeiculos({ embutido = false } = {}) {
   async function diagnosticarVazio(f) {
     const ativos = Object.keys(ROTULO_FILTRO).filter(k => filtroAtivo(f, k));
     if (ativos.length < 2) return;
-    const base = () => supabase.from(fonteVeiculos(role)).select('id', { count: 'exact', head: true }).eq('ativo', true).in('status_patio', PATIO_VISIVEL);
+    const base = () => supabase.from(fonteVeiculos(role)).select('id', { count: 'exact', head: true }).eq('ativo', true).or(PATIO_VISIVEL);
     try {
       const contagens = await Promise.all(ativos.map(async k => {
         const { count, error } = await aplicarFiltros(base(), f, new Set([k]));
@@ -513,7 +515,7 @@ export default function BuscaVeiculos({ embutido = false } = {}) {
         // 05/10 (opção 2 do dono): além dos CONFIRMADOS em pátio, entram os 'nao_confirmado' — local de
         // vistoria informado e nenhum sinal de devedor —, sempre com o selo "Pátio não confirmado".
         // `indefinido` (nada, ou "em mãos de" uma pessoa) continua fora.
-        .in('status_patio', PATIO_VISIVEL);
+        .or(PATIO_VISIVEL);
       q = aplicarFiltros(q, f);
       const [coluna, dir] = f.ordenacao === 'valor_asc' ? ['valor_minimo', true]
         : f.ordenacao === 'valor_desc' ? ['valor_minimo', false]
@@ -541,7 +543,7 @@ export default function BuscaVeiculos({ embutido = false } = {}) {
         // sem trazer linhas). Falha de uma contagem = esse aviso não aparece, em vez de um número errado.
         const ativos = FILTROS_SEM_INFO.filter((d) => d.ativo(f));
         Promise.all(ativos.map(async (d) => {
-          const base = supabase.from(fonteVeiculos(role)).select('id', { count: 'exact', head: true }).eq('ativo', true).in('status_patio', PATIO_VISIVEL);
+          const base = supabase.from(fonteVeiculos(role)).select('id', { count: 'exact', head: true }).eq('ativo', true).or(PATIO_VISIVEL);
           const { count: n, error: e2 } = await d.semInfo(aplicarFiltros(base, f, new Set([d.k])));
           if (e2) { console.warn(`[veiculos] contagem sem informação (${d.k}) falhou:`, e2.message); return null; }
           return n > 0 ? { k: d.k, n } : null;
@@ -859,6 +861,9 @@ export default function BuscaVeiculos({ embutido = false } = {}) {
                     ); })()}
                     {v.status_patio === 'nao_confirmado' && (
                       <span title="Não há sinal de que o veículo esteja com o devedor ou precise ser retomado — mas o leiloeiro não confirma que já foi recolhido a pátio. Confira no edital antes do lance." style={{ fontSize: 9, fontWeight: 800, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 8 }}>Pátio não confirmado</span>
+                    )}
+                    {v.status_patio === 'indefinido' && (
+                      <span title="O anúncio não diz onde o carro está. Pode ainda estar com o devedor e precisar ser retomado. Pergunte ao leiloeiro antes do lance." style={{ fontSize: 9, fontWeight: 800, background: '#ffedd5', color: '#9a3412', padding: '1px 6px', borderRadius: 8 }}>⚠️ Localização não confirmada</span>
                     )}
                     {v.is_sucata && (
                       <span title="Vendido sem ATPV-E — só certificado de baixa; a transferência não é a padrão" style={{ fontSize: 9, fontWeight: 800, background: '#fecaca', color: '#991b1b', padding: '1px 6px', borderRadius: 8 }}>⚠️ Sucata</span>
