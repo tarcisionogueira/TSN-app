@@ -28,6 +28,7 @@
  *      que nunca existiu: 400 no PostgREST, o cliente logado aparecia sem telefone nenhum e o
  *      lead chegava à equipe sem número — com a tela prometendo que alguém entraria em contato.
  *      Os itens 1 e 2 não pegavam: a tabela existe e `whatsapp` não é coluna de data.
+ *      Desde 23/12 vale também para a URL montada à mão (`tabela?col=eq.x&select=a,b`), que é como `api/` consulta.
  *   4. toda RPC chamada no código (`rpc/NOME`, `.rpc('NOME')`) existe como função no banco —
  *      forma #7 do CLAUDE.md, agora para FUNÇÕES (o item 1 só cobria TABELAS). Acrescentado em
  *      21/08 (gap #4) depois de achar `registrar-compra-produto.js` chamando
@@ -50,6 +51,7 @@
  */
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { colunasRest } from './lib/rest-colunas.mjs';
 
 const RAIZ = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const DIRS = ['api', 'src', 'scripts'];
@@ -122,6 +124,9 @@ function coletarReferencias() {
       const bruto = readFileSync(join(RAIZ, rel), 'utf8');
       const src = semComentarios(bruto);
       const linhasBrutas = bruto.split('\n');
+
+      // Consulta montada na URL (`tabela?col=eq.x&select=a,b`): ver scripts/lib/rest-colunas.mjs.
+      for (const r of colunasRest(bruto)) refs.push({ arquivo: rel, linha: r.linha, tabela: r.tabela, coluna: r.coluna, deSelect: true, rest: true });
 
       for (const m of src.matchAll(/\.from\(\s*['"]([a-zA-Z0-9_]+)['"]\s*\)/g)) {
         // `supabase.storage.from('documentos')` é BUCKET, não tabela. Sem esta exclusão o
@@ -373,7 +378,7 @@ console.error('  Lembre do efeito real: não dá tela de erro. O PostgREST devol
 console.error('  `{ data }` sem `error` vira lista vazia, e a tela mente com cara de certa.\n');
 for (const p of problemas) {
   console.error(`  ${p.arquivo}:${p.linha}`);
-  console.error(`    ${p.tipo} → ${p.tabela}${p.coluna ? '.' + p.coluna : ''}${p.ehRpc ? '()' : ''}${p.deSelect ? '   (pedida no .select)' : ''}`);
+  console.error(`    ${p.tipo} → ${p.tabela}${p.coluna ? '.' + p.coluna : ''}${p.ehRpc ? '()' : ''}${p.deSelect ? '   (pedida na consulta)' : ''}`);
   if (p.sugestao) {
     const rotulo = p.ehRpc ? 'funções parecidas que existem' : p.deSelect ? 'nomes parecidos que existem' : 'colunas de data que existem nessa tabela';
     console.error(`    ${rotulo}: ${p.sugestao}`);
