@@ -6,6 +6,18 @@
 
 
 
+## 23/12 — Contato de cliente e advogado oculto nos repasses
+
+**Pedido do dono:** um lado não pode ficar com o telefone ou o e-mail do outro (risco de ser atravessado). Advogado não entra em grupo com cliente.
+
+- `src/utils/ocultarContato.js` troca telefone, e-mail e link de WhatsApp por asteriscos; preserva processo, CPF, CNPJ, CEP, valores e boleto
+  (`npm run testar:ocultar-contato`). Usado em: Encaminhar da caixa (ligado sozinho em e-mail de caso/jurídico, com caixinha para desligar), os dois
+  e-mails do canal cliente e advogado (`_atendimento-canal.js`, canal ainda DESLIGADO) e a resposta do advogado gravada no chamado.
+- **Não cobre:** dentro de anexos; e a CÓPIA (Cc), em que os dois veem o endereço um do outro. Só o caso do Marcos tem `copiar_cliente` ligado.
+- `ia_diretrizes` 34: a IA não passa o contato de um ao outro.
+- **Grupo de assessorado (pendência 714):** dono + cliente + IA, SEM o advogado. O número do BidPro está sem selo e sem pedido (`oba_status`
+  NOT_STARTED); empresa verificada em 09/12, 30 dias de número em 09/01/2027.
+
 ## 23/12 — Encerramento da sessão: Agenda no Atendimento, reunião vira dossiê e e-mail lido do lugar certo
 
 **Pedidos do dono:** grade de 6 horários com link da reunião no app, para ele e o Romualdo; toda reunião agendada transcrita, para o

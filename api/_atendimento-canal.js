@@ -8,6 +8,7 @@
 import { avisarAtendente } from './_push-equipe.js';
 import { enviarEmail } from './_email.js';
 import { textoPrazo } from './_prazo-atendimento.js';
+import { ocultarContatos, nomeSemContato } from '../src/utils/ocultarContato.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -106,15 +107,15 @@ export async function emailAoAdvogado({ chamado, caso, clienteNome, texto, chave
   const imovel = caso.imovel_endereco || 'imóvel do caso';
   const { html, text } = carta([
     'Prezado(a) Doutor(a),',
-    `${clienteNome || 'O cliente'}, assessorado(a) do BidPro Brasil, enviou esta mensagem sobre o caso do imóvel ${imovel}:`,
-    texto,
+    `${nomeSemContato(clienteNome, 'O cliente')}, assessorado(a) do BidPro Brasil, enviou esta mensagem sobre o caso do imóvel ${imovel}:`,
+    ocultarContatos(texto), // 23/12 (dono): o contato de um lado não chega ao outro
     'Para responder, basta responder a este e-mail. A sua resposta chega ao cliente pelo Atendimento da plataforma e fica registrada no caso.',
     'Pedimos o retorno em até 3 dias úteis. Se não for possível, avise a equipe respondendo a este e-mail.',
     'Atenciosamente,',
   ]);
   return enviarEmail({
     from: 'BidPro Brasil Jurídico <contato@bidprobrasil.com.br>', to: para, cc: cc.length ? cc : undefined,
-    replyTo: replyDoFio(chamado.email_token), subject: `Mensagem do cliente — ${imovel}`, html, text,
+    replyTo: replyDoFio(chamado.email_token), subject: ocultarContatos(`Mensagem do cliente — ${imovel}`), html, text,
     meta: { tipo: 'atendimento_advogado', userId: chamado.user_id }, idempotencyKey: chaveEnvio,
   });
 }
@@ -278,14 +279,14 @@ export async function emailAoClienteRespostaDoAdvogado({ chamado, autorNome, tex
   if (!chamado.user_email) return { ok: false, error: 'chamado sem e-mail do cliente' };
   const { html, text } = carta([
     `Olá${chamado.user_nome ? `, ${chamado.user_nome}` : ''},`,
-    `${autorNome || 'O advogado do seu caso'} respondeu à sua mensagem:`,
-    texto,
+    `${nomeSemContato(autorNome, 'O advogado do seu caso')} respondeu à sua mensagem:`,
+    ocultarContatos(texto),
     `Você pode responder a este e-mail ou continuar pelo botão Atendimento da plataforma: ${APP_URL}`,
     'Atenciosamente,',
   ]);
   return enviarEmail({
     from: 'BidPro Brasil <noreply@bidprobrasil.com.br>', to: [chamado.user_email],
-    replyTo: replyDoFio(chamado.email_token), subject: `Resposta do advogado — ${chamado.titulo || 'seu caso'}`, html, text,
+    replyTo: replyDoFio(chamado.email_token), subject: ocultarContatos(`Resposta do advogado — ${chamado.titulo || 'seu caso'}`), html, text,
     meta: { tipo: 'atendimento_advogado', userId: chamado.user_id },
   });
 }

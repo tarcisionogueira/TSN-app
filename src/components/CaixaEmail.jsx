@@ -6,6 +6,7 @@ import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { apiCall } from '../utils/apiCall';
 import EmailHtml from './EmailHtml';
+import { ocultarContatos } from '../utils/ocultarContato';
 import CampoEmails, { separarEmails } from './CampoEmails';
 import RevisarTexto from './RevisarTexto';
 import CobrarPosicao from './CobrarPosicao';
@@ -958,9 +959,30 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
     // ANEXOS VÃO JUNTO (09/10, dono: "Encaminhar a conversa" chegou sem os anexos). Como em todo
     // cliente de e-mail: encaminhar leva os anexos; responder leva só o texto. Vai a REFERÊNCIA de
     // cada anexo (mensagem + id ou posição); o servidor busca o arquivo e recusa o envio se faltar um.
+    // CONTATOS OCULTOS (23/12, dono): e-mail de caso ou do jurídico é encaminhado sem o telefone e o e-mail do
+    // cliente e do advogado, para um não chamar o outro por fora. A troca é feita AQUI, à vista de quem envia, e
+    // a caixinha abaixo do texto liga e desliga.
+    const original = corpo.slice(0, 18000);
+    const oculto = ocultarContatos(original);
+    const ocultar = msgs.some((m) => m.caso_id || m.categoria === 'juridico');
     const encaminhar_anexos = msgs.flatMap((m) => (m.anexos || []).map((a, i) => ({ id: m.id, anexo_id: a.id || undefined, anexo_idx: i, nome: a.nome || 'anexo' }))
       .filter((x, i) => { const a = (m.anexos || [])[i]; return a && a.enviado !== false && (a.id || a.arquivo || (m.direcao === 'saida' && m.resend_email_id)); }));
-    abrirCompor({ de: dePadrao, para: '', cc: '', assunto: `Fwd: ${String(ult?.assunto || '').replace(RE_PREFIXO, '')}`, texto: corpo.slice(0, 18000), responder_a: null, encaminhar_anexos });
+    abrirCompor({ de: dePadrao, para: '', cc: '', assunto: `Fwd: ${String(ult?.assunto || '').replace(RE_PREFIXO, '')}`, texto: ocultar ? oculto : original, responder_a: null, encaminhar_anexos,
+      ...(oculto !== original ? { contatos: { original, oculto, ligado: ocultar } } : {}) });
+  }
+  // Liga/desliga a troca no trecho encaminhado, sem mexer no que a pessoa já escreveu acima dele. Trecho editado à
+  // mão: ocultar vale para o texto todo; mostrar de novo não dá (o original não está mais ali) e a tela avisa.
+  function alternarContatos(marcar) {
+    setCompor((c) => {
+      if (!c?.contatos) return c;
+      const { original, oculto } = c.contatos;
+      const [de, para] = marcar ? [original.trim(), oculto.trim()] : [oculto.trim(), original.trim()];
+      const texto = String(c.texto || '');
+      if (texto.includes(de)) return { ...c, texto: texto.split(de).join(para), contatos: { ...c.contatos, ligado: marcar } };
+      if (marcar) return { ...c, texto: ocultarContatos(texto), contatos: { ...c.contatos, ligado: true } };
+      setErro('O trecho encaminhado foi editado, então não dá para mostrar os contatos de novo. Feche e encaminhe outra vez.');
+      return c;
+    });
   }
 
   // SÓ O ANEXO AO CLIENTE (10/10, dono): o advogado responde com a guia da parcela e ela segue ao
@@ -1762,10 +1784,17 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
                 </div>
               </div>
             )}
+            {compor.contatos && (
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 8, fontSize: 12.5, color: '#334155', fontWeight: 600, cursor: 'pointer' }}>
+                <input type="checkbox" checked={compor.contatos.ligado} onChange={e => alternarContatos(e.target.checked)} style={{ marginTop: 2 }} />
+                <span>Ocultar telefones e e-mails do texto encaminhado
+                  {compor.encaminhar_anexos?.length > 0 && <span style={{ display: 'block', fontWeight: 400, color: '#64748b' }}>Os anexos vão como estão: confira se há contato dentro deles.</span>}</span>
+              </label>
+            )}
             {compor.cliente_caso && (
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, color: '#047857', fontWeight: 600, cursor: 'pointer' }}>
                 <input type="checkbox" checked={String(compor.cc || '').toLowerCase().split(/[,;\s]+/).includes(compor.cliente_caso.email)} onChange={e => alternarClienteCc(e.target.checked)} />
-                Copiar o cliente{compor.cliente_caso.nome ? ` (${compor.cliente_caso.nome})` : ''} — {compor.cliente_caso.email}
+                Copiar o cliente{compor.cliente_caso.nome ? ` (${compor.cliente_caso.nome})` : ''} — {compor.cliente_caso.email} · em cópia, ele e o advogado veem o e-mail um do outro
               </label>
             )}
             {compor.responder_a && (

@@ -12,6 +12,7 @@ export const config = { runtime: 'edge' };
 import { anthropicFetch } from './_claude.js';
 import { referenciasNormalizadas } from './_email-referencias.js';
 import { anexoEhEnfeite } from './_roteador-anexos.js';
+import { ocultarContatos, nomeSemContato } from '../src/utils/ocultarContato.js';
 import { TIPO_JURIDICO_CLIENTE, lerLista, emailAoAdvogado, emailAoClienteRespostaDoAdvogado, remetenteDoCaso } from './_atendimento-canal.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
@@ -496,6 +497,9 @@ async function encaminharParaAtendimento(data, headers, messageId, caixaId = nul
       if (!doCaso) { console.warn('[inbound-atendimento] remetente fora do caso no fio do advogado', chamado.id); return json({ ok: true, ignorado: 'remetente_fora_do_caso' }); }
     }
   }
+  // 23/12 (dono): o cliente lê esta conversa na tela. Telefone e e-mail do advogado entram ocultos; o original
+  // completo continua na caixa de e-mail da equipe.
+  const deAdvogado = fioAdvogado && !falaDoCliente && !remetenteInterno(endereco);
   let novo = false;
   if (!chamado) {
     // RATE LIMIT (19/08, decisao do dono: 15/remetente/hora). So na CRIACAO de chamado novo
@@ -569,14 +573,15 @@ async function encaminharParaAtendimento(data, headers, messageId, caixaId = nul
   const rm = await sb('chamados_mensagens', {
     method: 'POST', prefer: 'return=representation',
     body: {
-      chamado_id: chamado.id, autor_id: null, autor_nome: nome || endereco,
+      chamado_id: chamado.id, autor_id: null, autor_nome: deAdvogado ? nomeSemContato(nome, 'Advogado do caso') : (nome || endereco),
       // O CHECK da coluna só aceita cliente/atendente/ia/sistema: o advogado entra como atendente, com o próprio nome.
       autor_tipo: remetenteInterno(endereco) ? 'sistema' : (fioAdvogado && !falaDoCliente ? 'atendente' : 'cliente'),
-      conteudo: corpo || `[mensagem sem texto — ler no painel do Resend, id ${data?.email_id || '?'}]`,
+      conteudo: (deAdvogado ? ocultarContatos(corpo) : corpo) || `[mensagem sem texto — ler no painel do Resend, id ${data?.email_id || '?'}]`,
       // Versão HTML do e-mail (parágrafos, links, imagens), quando a API a devolveu. A tela
       // do Atendimento a renderiza SÓ dentro de iframe sandbox — ver o comentário da coluna.
       // `conteudo` (texto) segue sendo a fonte para IA, busca e notificação.
-      conteudo_html: htmlParaGuardar(data?.html),
+      // Do advogado, só o texto: no HTML o contato também mora em link, assinatura e histórico citado.
+      conteudo_html: deAdvogado ? null : htmlParaGuardar(data?.html),
       anexos, canal: 'email', email_message_id: messageId || null,
     },
   });

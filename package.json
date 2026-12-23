@@ -44,6 +44,7 @@
     "testar:codigo-validacao": "node scripts/testes/codigo-validacao.mjs",
     "testar:cnj-cache": "node scripts/testes/cnj-cache.mjs",
     "testar:doc-blocos": "node scripts/testes/doc-blocos.mjs",
+    "testar:ocultar-contato": "node scripts/testes/ocultar-contato.mjs",
     "testar:email-referencias": "node scripts/testes/email-referencias.mjs",
     "testar:fipe-triangulacao": "node scripts/testes/fipe-triangulacao.mjs",
     "testar:zero-declarado": "node scripts/testes/zero-declarado-pelo-site.mjs",
