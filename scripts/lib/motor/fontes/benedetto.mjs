@@ -4,6 +4,7 @@
  * numa página só (a paginação da plataforma está comentada). O lote traz tudo num JSON (`<status-leilao :config>`).
  * Parser puro em lib/benedetto-parse.mjs; teste em scripts/testes/benedetto-parse.mjs.
  */
+import { comTituloLimpo } from '../../veiculos-menores.mjs';
 import { TENANTS, CATALOGO, extrairUrlsDeLote, extrairUrlsDeEvento, idDaUrl, parseDetalhe, montarRow, checarQualidade } from '../../benedetto-parse.mjs';
 
 export const TENANTS_POR_CHAVE = TENANTS;
@@ -16,6 +17,8 @@ export default {
   maxPages: 1,    // página única (30 lotes em 30/10, finalizados inclusos)
   maxRefresh: 40,
   tenants: Object.values(TENANTS),
+  // VEÍCULOS (23/12, pendência 798).
+  veiculos: { catalogo: '/leiloes?category_id=3', maxPages: 1, parseDetalhe: comTituloLimpo(parseDetalhe), complemento: () => ({}) },
   parse: { extrairUrlsDeLote, extrairUrlsDeEvento, idDaUrl, parseDetalhe, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'PowerWeb (Laravel + Vue), server-rendered', acesso: 'fetch-direto', custo: 'gratis', anti_bot: 'nenhum',

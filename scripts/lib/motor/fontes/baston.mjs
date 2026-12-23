@@ -4,6 +4,7 @@
  * `eventosEmTodasPaginas`): `/leiloes/imoveis` → leilão → `/leilao/<id>/lote/<n>/<slug>`.
  * Parser em lib/baston-parse.mjs.
  */
+import { comTituloLimpo } from '../../veiculos-menores.mjs';
 import {
   TENANTS, extrairUrlsDeEvento, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade,
 } from '../../baston-parse.mjs';
@@ -20,6 +21,8 @@ export default {
   maxPagesEvento: 1,
   maxEventos: 160,
   tenants: Object.values(TENANTS),
+  // VEÍCULOS (23/12, pendência 798).
+  veiculos: { catalogo: '/leiloes/veiculos', maxPages: 5, parseDetalhe: comTituloLimpo(parseDetalhe) },
   parse: { extrairUrlsDeEvento, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'Baston (ASP.NET, HTML do servidor)', acesso: 'fetch-direto (sem UA: IIS dá 400 a navegador)', custo: 'gratis', anti_bot: 'nenhum',

@@ -43285,4 +43285,6 @@ Revisão das conversas das últimas 30 h (anúncio do workshop e campanha da Ass
 - Veículos da plataforma Soleon (LANCEJA, DANIELGARCIA, GOLDLEILOES…) seguem sem coleta desde 14-15/12 pelo desafio do Cloudflare: #723.
 - **Leilo e D1 Lance, veículos ligados (23/12):** só os imóveis deles vinham. Leilo: ~470 lotes com leilão marcado, lidos da própria lista (`detalhesDoCatalogoVeiculo`);
   o estoque sem data (~2.600) e a sucata ficam fora. D1 Lance: 36; com depositário citado o lote fica `indefinido`. O teto `VEIC_MAX_LOTES` agora conta só página de lote aberta.
-- Ainda sem veículo: Grupo Lance (32), Marcus Vinicius, Paulo Botelho, Turani e outros menores: ver a pendência de cobertura de veículos.
+- **Grupo Lance e sites menores ligados (23/12, "Ligar agora")**: 9 fontes novas no coletor de veículos (grupolance, turani, botelho, benedetto, marcusvinicius, suporteoferta, eleiloes, baston, leiloar). Reusam o leitor de imóvel; o que muda fica em `scripts/lib/veiculos-menores.mjs` (Grupo Lance: `grupolance-veiculo.mjs`; o parâmetro de página é `pagina`). Direito sobre o carro continua escrito no título ("Direitos sobre …").
+- De passagem: imóvel do Marcus Vinícius em leilão de fase única saía sem valor e sem data; corrigido no mesmo leitor.
+- Fora, com motivo: Lance Certo (só lote de teste), Kwara (cotas e peças), Frazão (403 na conexão direta), Soleon (pendência 723) e os 14 sites com desafio. Não contornar.

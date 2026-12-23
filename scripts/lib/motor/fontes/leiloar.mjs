@@ -11,6 +11,8 @@
  * Fora (recon 24-25/10): brasilialeiloes (só leilão de TESTE), curiau (só veículos — UNIFAP), salgueiro (home sem
  * leilão) e tenorio (só veículos/DETRAN; leilão 894 "em elaboração").
  */
+import { leiloarDetalhe } from '../../veiculos-menores.mjs';
+import { slugPareceVeiculo } from '../../veiculo-do-lote.mjs';
 import {
   TENANTS, extrairUrlsDeEvento, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade,
 } from '../../leiloar-parse.mjs';
@@ -28,6 +30,8 @@ export default {
   maxRefresh: 80,
   maxPagesEvento: 1,
   tenants: Object.values(TENANTS),
+  // VEÍCULOS (23/12, pendência 798).
+  veiculos: { catalogo: '/externo/', maxPages: 1, urlCandidata: slugPareceVeiculo, parseDetalhe: leiloarDetalhe(parseDetalhe) },
   parse: { extrairUrlsDeEvento, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'Plataforma Leiloar (CakePHP, HTML estático) — 2 templates: l-cabecalho e Bootstrap responsivo', acesso: 'fetch-direto', custo: 'gratis',

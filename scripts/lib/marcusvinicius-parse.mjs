@@ -61,7 +61,7 @@ const FORA = /encerrad|arrematad|vendid|cancelad|suspens|retirad|sustad|adiad|fi
 
 /** `<dt>1º leilão</dt><dd>19/11/2026 às 08h<br><small>até 03/12/2026 às 14h</small></dd>` → { inicio, fim }. */
 function fase(h, n) {
-  const m = h.match(new RegExp(`<dt>\\s*${n}º leil[ãa]o\\s*</dt>\\s*<dd>([\\s\\S]*?)</dd>`, 'i'));
+  const m = h.match(new RegExp(`<dt>\\s*${n ? `${n}º ` : ''}leil[ãa]o\\s*</dt>\\s*<dd>([\\s\\S]*?)</dd>`, 'i'));
   if (!m) return null;
   const [ini, fim] = [m[1].split(/<small/i)[0], (m[1].match(/at[ée]\s*([^<]+)/i) || [])[1]];
   return { inicio: iso(ini), fim: iso(fim) || iso(ini) };
@@ -77,9 +77,11 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
   const orgao = textoDe(blocoLeilao.replace(/<a[\s\S]*$/i, '')).replace(/\s*·\s*$/, '');
   const corpo = textoDe((h.match(/<section class="lo-descricao">([\s\S]*?)(?:<div class="lo-arquivos|<\/section>)/i) || [])[1]).replace(/^Descri[çc][ãa]o\s*/i, '');
   const status = textoDe((h.match(/<span class="lc-status[^"]*">([\s\S]*?)<\/span>/i) || [])[1]);
-  const v1 = num((h.match(/inicial \(1º leil[ãa]o\)<\/span><\/span>\s*<strong>R\$\s*<span class="currentBidAmount">([\d.,]+)/i) || [])[1]);
+  const v1 = num((h.match(/inicial \(1º leil[ãa]o\)<\/span><\/span>\s*<strong>R\$\s*<span class="currentBidAmount">([\d.,]+)/i)
+    || h.match(/>(?:inicial|atual)<\/span><\/span>\s*<strong>R\$\s*<span class="currentBidAmount">([\d.,]+)/i) || [])[1]);
+  // Leilão de fase única (23/12): "Valor inicial" sem "(1º leilão)" e <dt>Leilão</dt> sem número; saía sem valor e sem data.
   const v2 = num((h.match(/<dt>Valor inicial \(2º leil[ãa]o\)<\/dt>\s*<dd>R\$\s*([\d.,]+)/i) || [])[1]);
-  const f1 = fase(h, 1), f2 = fase(h, 2);
+  const f1 = fase(h, 1) || fase(h, 0), f2 = fase(h, 2);
   const edital = (h.match(/href="(https?:\/\/[^"]+\/upload\/files\/[^"]+\.pdf)"[^>]*>[\s\S]{0,120}?Edital/i) || [])[1] || null;
   const fotos = [...new Set([...h.matchAll(/(?:src|href|data-src)="((?:https?:\/\/[^"]+\/)?upload\/img\/[^"]+\.(?:jpe?g|png|webp))"/gi)].map((m) => m[1]))]
     .filter((u) => !/banner|martel/i.test(u))

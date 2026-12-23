@@ -3,6 +3,7 @@
  * editais do DJEN em 10/10. Server-rendered, sem Cloudflare → motor `fetch` grátis (Bright Data só
  * como 2ª chance, dentro do teto semanal). Parser puro em lib/suporte-oferta-parse.mjs.
  */
+import { ofertaUrls, ofertaDetalhe } from '../../veiculos-menores.mjs';
 import {
   TENANTS, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade,
 } from '../../suporte-oferta-parse.mjs';
@@ -20,6 +21,8 @@ export default {
   maxPages: 14,   // 30/10: DH tem 11 páginas de 20 (215 lotes); folga para crescer
 
   tenants: Object.values(TENANTS),
+  // VEÍCULOS (23/12, pendência 798).
+  veiculos: { catalogo: '/busca?tipo=Veiculos', maxPages: 14, extrairUrlsDeLote: ofertaUrls, parseDetalhe: ofertaDetalhe, complemento: () => ({}) },
   parse: { extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'Suporte Leilões — front-end "oferta" (JSON var lote/var leilao)', acesso: 'fetch-direto',

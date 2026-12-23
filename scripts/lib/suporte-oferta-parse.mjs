@@ -85,7 +85,7 @@ export function extrairUrlsDeLote(html, base) {
   }
   return urls;
 }
-export const idDaUrl = (url) => (String(url).match(/\/ofertas?\/leilao\/imoveis\/[a-z0-9-]+\/\d+\/(?:id-)?(\d+)/i) || [])[1] || null;
+export const idDaUrl = (url) => (String(url).match(/\/ofertas?\/leilao\/(?:imoveis|veiculos)\/[a-z0-9-]+\/\d+\/(?:id-)?(\d+)/i) || [])[1] || null;
 
 // `var <nome> = {...};` — JSON numa linha só. null = não achou/ilegível (nunca lança).
 export function varJson(html, nome) {

@@ -3,6 +3,7 @@
  * (Laravel, "@lstonon"), server-rendered, sem anti-bot → fetch direto, grátis. `/lotes/imoveis` já lista só lotes de
  * imóvel (12 por página). Parser puro em lib/botelho-parse.mjs; teste em scripts/testes/botelho-parse.mjs.
  */
+import { botelhoDetalhe } from '../../veiculos-menores.mjs';
 import { TENANTS, extrairUrlsDeLote, extrairUrlsDeEvento, idDaUrl, parseDetalhe, montarRow, checarQualidade } from '../../botelho-parse.mjs';
 
 export const TENANTS_POR_CHAVE = TENANTS;
@@ -15,6 +16,8 @@ export default {
   maxPages: 10,   // 30/10: 66 lotes em 6 páginas
   maxRefresh: 40,
   tenants: Object.values(TENANTS),
+  // VEÍCULOS (23/12, pendência 798).
+  veiculos: { catalogo: '/lotes/veiculos', maxPages: 5, parseDetalhe: botelhoDetalhe(parseDetalhe), complemento: () => ({}) },
   parse: { extrairUrlsDeLote, extrairUrlsDeEvento, idDaUrl, parseDetalhe, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'Própria (Laravel, @lstonon), server-rendered', acesso: 'fetch-direto', custo: 'gratis', anti_bot: 'nenhum',

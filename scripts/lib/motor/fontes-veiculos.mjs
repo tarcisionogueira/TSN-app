@@ -34,5 +34,16 @@ import mercadobomvalor from './fontes/mercadobomvalor.mjs';
 // 23/12: Leilo (~470 com leilão marcado) e D1 Lance (36) — só os imóveis deles eram coletados.
 import leilo from './fontes/leilo.mjs';
 import d1lance from './fontes/d1lance.mjs';
+// 23/12 (pendência 798): Grupo Lance e os sites menores que já eram lidos para imóvel.
+import grupolance from './fontes/grupolance.mjs';
+import turani from './fontes/turani.mjs';
+import botelho from './fontes/botelho.mjs';
+import benedetto from './fontes/benedetto.mjs';
+import marcusvinicius from './fontes/marcusvinicius.mjs';
+import suporteoferta from './fontes/suporteoferta.mjs';
+import eleiloes from './fontes/eleiloes.mjs';
+import baston from './fontes/baston.mjs';
+import leiloar from './fontes/leiloar.mjs';
 
-export const FONTES_VEICULOS = [freitas, globo, leilaobrasil, mgl, jeleiloes, kleiloes, simon, nakakogue, ares, suportev2, vixleiloes, lancevip, portaldosleiloes, leilaoeletronico, suportelei, suedpeter, leilaopro, emiliomatos, mercadobomvalor, leilo, d1lance];
+export const FONTES_VEICULOS = [freitas, globo, leilaobrasil, mgl, jeleiloes, kleiloes, simon, nakakogue, ares, suportev2, vixleiloes, lancevip, portaldosleiloes, leilaoeletronico, suportelei, suedpeter, leilaopro, emiliomatos, mercadobomvalor, leilo, d1lance,
+  grupolance, turani, botelho, benedetto, marcusvinicius, suporteoferta, eleiloes, baston, leiloar];

@@ -4,6 +4,7 @@
  * lista só imóveis (8 por página, abertos primeiro); o detalhe é o JSON público `/lotes/<id>/atualiza-pagina`.
  * Parser puro em lib/turani-parse.mjs; teste em scripts/testes/turani-parse.mjs.
  */
+import { turaniUrls, comTituloLimpo } from '../../veiculos-menores.mjs';
 import { TENANTS, extrairUrlsDeLote, extrairUrlsDeEvento, idDaUrl, parseDetalhe, montarRow, checarQualidade } from '../../turani-parse.mjs';
 
 export const TENANTS_POR_CHAVE = TENANTS;
@@ -17,6 +18,8 @@ export default {
   maxPages: 60,
   maxRefresh: 40,
   tenants: Object.values(TENANTS),
+  // VEÍCULOS (23/12, pendência 798).
+  veiculos: { catalogo: '/veiculos', maxPages: 10, extrairUrlsDeLote: turaniUrls, parseDetalhe: comTituloLimpo(parseDetalhe), complemento: () => ({}) },
   parse: { extrairUrlsDeLote, extrairUrlsDeEvento, idDaUrl, parseDetalhe, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'Própria (Laravel + Vue, duo.studio); detalhe em JSON público', acesso: 'fetch-direto', custo: 'gratis', anti_bot: 'nenhum (Cloudflare só CDN)',

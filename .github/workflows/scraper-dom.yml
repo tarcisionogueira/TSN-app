@@ -167,6 +167,8 @@ on:
       - 'scripts/scraper-d1lance.mjs'
       - 'scripts/lib/d1lance-parse.mjs'
       - 'scripts/lib/motor/fontes/d1lance.mjs'
+      - 'scripts/lib/veiculos-menores.mjs'
+      - 'scripts/lib/grupolance-veiculo.mjs'
       - '.github/workflows/scraper-dom.yml'
   workflow_dispatch:
     inputs:
@@ -856,7 +858,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          VEIC_FONTES: globo,jeleiloes,kleiloes,simon,nakakogue,suportev2,vixleiloes,lancevip,portaldosleiloes,suportelei,suedpeter,emiliomatos,mercadobomvalor,leilo,d1lance
+          VEIC_FONTES: globo,jeleiloes,kleiloes,simon,nakakogue,suportev2,vixleiloes,lancevip,portaldosleiloes,suportelei,suedpeter,emiliomatos,mercadobomvalor,leilo,d1lance,grupolance,turani,botelho,benedetto,marcusvinicius,suporteoferta,eleiloes,baston,leiloar
           VEIC_DRYRUN: ${{ env.DRYRUN_PADRAO }}
           VEIC_MAX_LOTES: '80'
         run: node scripts/scraper-veiculos-motor.mjs
