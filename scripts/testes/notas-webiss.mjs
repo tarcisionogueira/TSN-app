@@ -14,7 +14,7 @@ const pfx = Buffer.from(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(par.privateKe
 const { abrirPfx, cifrar, decifrar } = await import('../../api/_certificado-nf.js');
 const c = abrirPfx(pfx, 'senha-teste');
 assert.equal(c.documento, '11111111000191'); assert.equal(c.titular, 'EMPRESA TESTE');
-assert.throws(() => abrirPfx(pfx, 'errada'), /Senha/); assert.throws(() => abrirPfx(Buffer.from('oi'), 'x'), /não é um certificado/);
+assert.throws(() => abrirPfx(pfx, 'errada'), /Senha/); assert.throws(() => abrirPfx(Buffer.from('oi'), 'x'), /não é um certificado/); // schema-ok: Buffer.from, não é tabela
 const selo = cifrar('segredo'); assert.equal(decifrar(selo), 'segredo'); assert.ok(!Buffer.from(selo, 'base64').toString().includes('segredo'));
 
 const cfg = { ativo: true, ambiente: 'producao', inicio: '2020-01-01', emissor_servico: 'webiss',

@@ -8,8 +8,8 @@ const { colunasRest } = await import('../lib/rest-colunas.mjs');
 
 // 1. O leitor de colunas da trava.
 const cols = (t) => colunasRest(t).map((r) => `${r.tabela}.${r.coluna}`).join(' ');
-assert.equal(cols('f(`perfis?id=eq.${x}&select=nome,email`)'), 'perfis.id perfis.nome perfis.email');
-assert.equal(cols('f(`${B}/rest/v1/casos?select=a:numero,cliente(nome,email),meta->>x&order=criado_em.desc&limit=1`)'), 'casos.numero casos.meta casos.criado_em');
+assert.equal(cols('f(`perfis?id=eq.${x}&select=nome,email`)'), 'perfis.id perfis.nome perfis.email'); // schema-ok: exemplo do teste
+assert.equal(cols('f(`${B}/rest/v1/casos?select=a:numero,cliente(nome,email),meta->>x&order=criado_em.desc&limit=1`)'), 'casos.numero casos.meta casos.criado_em'); // schema-ok: exemplo do teste
 assert.equal(cols('f(`t?${filtro}&select=${campos}`)'), '');
 assert.equal(cols('f(`t?select=x`) // schema-ok: tabela de terceiro'), '');
 
