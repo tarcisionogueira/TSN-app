@@ -59,6 +59,7 @@ eq('grupolance: foto deste lote, sem miniatura, e edital', [g1.fotos.length, g1.
 eq('grupolance: caminhão pela categoria, duas praças', [g2.titulo, g2.valor_minimo, g2.valor_minimo_2], ['Caminhão M.BENZ/LS 1938 2000/2000', 80000, 40000]);
 eq('grupolance: depois da última praça, encerrado', GL.parseDetalhe(pag(1), urls.get('1'), { agora: new Date('2027-03-01') }).encerrado, true);
 
+eq('leiloar: tenant na raiz usa o catálogo dele', FONTES_VEICULOS.find((f) => f.chave === 'leiloar').veiculos.tenants.find((t) => t.fonte === 'FLAVIOCOSTA').catalogoVeiculos, '/');
 const chaves = FONTES_VEICULOS.map((f) => f.chave);
 eq('todas registradas no coletor', ['grupolance', 'turani', 'botelho', 'benedetto', 'marcusvinicius', 'suporteoferta', 'eleiloes', 'baston', 'leiloar'].filter((c) => !chaves.includes(c)), []);
 console.log(`${ok} ok, ${falhas} falha(s)`);

@@ -31,7 +31,8 @@ export default {
   maxPagesEvento: 1,
   tenants: Object.values(TENANTS),
   // VEÍCULOS (23/12, pendência 798).
-  veiculos: { catalogo: '/externo/', maxPages: 1, urlCandidata: slugPareceVeiculo, parseDetalhe: leiloarDetalhe(parseDetalhe) },
+  // Tenant na raiz do domínio tem o catálogo em '/': sem isto o coletor buscava /externo/ e dava "falhou" em 10 deles.
+  veiculos: { catalogo: '/externo/', tenants: Object.values(TENANTS).map((t) => ({ ...t, catalogoVeiculos: t.catalogo || '/externo/' })), maxPages: 1, urlCandidata: slugPareceVeiculo, parseDetalhe: leiloarDetalhe(parseDetalhe) },
   parse: { extrairUrlsDeEvento, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'Plataforma Leiloar (CakePHP, HTML estático) — 2 templates: l-cabecalho e Bootstrap responsivo', acesso: 'fetch-direto', custo: 'gratis',
