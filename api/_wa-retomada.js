@@ -120,7 +120,8 @@ const RE_APRESENTACAO = /\baqui e o fred\b|\bsou o fred\b|assistente virtual/;
 const RE_CUMPRIMENTO = /^\W*(?:(?:oi|ola)\b[^.!?]{0,30}[.!?,]\s*)?(?:bom dia|boa tarde|boa noite)\b/;
 const RE_TEMA = /\b(?:des)?ocupa(?:d|c)|\bimissao\b|\bposse\b|\bdividas?\b|\bfinancia/;
 const RE_EVENTO = /\b(?:palestra|aula|transmissao|apresentacao)\b/;
-const RE_PROMESSA = /\b(?:evit|elimin|afast|tir)\w* (?:qualquer|todo|todos os|o) riscos?\b|\b(?:zero|nenhum) riscos?\b|\bsem errar\b|\bsem (?:nenhum )?(?:erros?|riscos?|surpresas?|armadilhas?)\b|\bsem cair em\b|\b(?:lucro|retorno|resultado) (?:garantid|cert)o\b/;
+const RE_CHAMAR = /\b(?:especialistas?|equipe|alguem|consultor(?:es|a)?)\b[^.!?]{0,40}\b(?:te|lhe) (?:cham|lig|procur)\w+|\b(?:te|lhe) (?:chamar|ligar) para convers/;
+const RE_PROMESSA = /\b100 ?% segur|\b(?:evit|elimin|afast|tir)\w* (?:qualquer|todo|todos os|o) riscos?\b|\b(?:zero|nenhum) riscos?\b|\bsem errar\b|\bsem (?:nenhum )?(?:erros?|riscos?|surpresas?|armadilhas?)\b|\bsem cair em\b|\b(?:lucro|retorno|resultado) (?:garantid|cert)o\b/;
 const perguntas = (t) => String(t || '').match(/[^.!?\n:]+\?/g) || [];
 /** Por que esta mensagem não pode sair; null = pode. */
 export function motivoRecusa(texto, nossas = [], { eventoEm = null } = {}) {
@@ -129,7 +130,8 @@ export function motivoRecusa(texto, nossas = [], { eventoEm = null } = {}) {
   if (t.length > 700) return 'longa demais';
   if (RE_CHAVAO.test(plano(t))) return 'usou frase pronta proibida';
   if (/\bao vivo\b|\bgrava(?:cao|coes|d[ao]s?)\b/.test(plano(t).replace(/cursos? gravados?/g, ' '))) return 'disse "ao vivo" ou falou de gravação';
-  if (RE_EVENTO.test(plano(t)) && RE_TEMA.test(plano(t))) return 'atribuiu à palestra um tema que ela não anuncia: diga só que mostra como analisar um imóvel de leilão antes do lance';
+  // Por frase: acolher o medo dela numa frase e convidar na outra é certo; dizer que a palestra trata daquilo, não.
+  if (plano(t).split(/[.!?]+/).some((f) => RE_EVENTO.test(f) && RE_TEMA.test(f))) return 'atribuiu à palestra um tema que ela não anuncia: acolha o medo dela em uma frase e, em outra, diga só que a palestra mostra como analisar um imóvel de leilão antes do lance';
   // O Marcos (23/12) ouviu só "conseguiu acompanhar ontem?": sem o próximo horário, a mensagem não leva à palestra.
   if (eventoEm) {
     const hora = new Date(Date.parse(eventoEm) - 3 * H).getUTCHours();
@@ -138,7 +140,7 @@ export function motivoRecusa(texto, nossas = [], { eventoEm = null } = {}) {
   if (RE_PROMESSA.test(plano(t))) return 'prometeu resultado ou ausência de risco';
   if (RE_CUMPRIMENTO.test(plano(t))) return 'cumprimentou no meio da conversa';
   if (nossas.length && RE_APRESENTACAO.test(plano(t))) return 'se apresentou de novo';
-  if (RE_CONTATO_PROMETIDO.test(t)) return 'prometeu contato da equipe';
+  if (RE_CHAMAR.test(plano(t)) || RE_CONTATO_PROMETIDO.test(t)) return 'prometeu que alguém vai chamar: pergunte se ELA quer conversar com um especialista';
   if (nossas.some((n) => repeticao(t, n) >= 0.65)) return 'repete mensagem que ela já recebeu';
   // Ensaio de 23/12: a mensagem era nova e a PERGUNTA era a mesma, palavra por palavra.
   if (perguntas(t).some((p) => nossas.some((n) => perguntas(n).some((q) => repeticao(p, q) >= 0.8 || repeticao(q, p) >= 0.8)))) return 'repete uma pergunta já feita: pergunte de outro jeito, por exemplo com duas faixas para escolher';

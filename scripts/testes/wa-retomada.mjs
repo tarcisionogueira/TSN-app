@@ -87,6 +87,11 @@ assert.equal(motivoRecusa('Você procura casa ou apartamento em Vitória?', []),
 assert.match(motivoRecusa('Quer uma equipe conferindo tudo com você para evitar qualquer risco?'), /prometeu/);
 assert.match(motivoRecusa('O curso ensina a calcular o lance sem errar. Quer ver?'), /prometeu/);
 assert.equal(motivoRecusa('Nossa equipe confere os riscos antes do lance. Quer falar com um especialista?'), null);
+// Ensaio das 17h45 (23/12).
+assert.match(motivoRecusa('Posso pedir para um dos nossos especialistas te chamar para conversar sobre isso?'), /alguém vai chamar/);
+assert.equal(motivoRecusa('Você quer conversar com um dos nossos especialistas sobre Santos?'), null);
+assert.match(motivoRecusa('Nossa equipe garante que o leiloeiro e o processo são 100% seguros, quer ver?'), /prometeu/);
+assert.equal(motivoRecusa('O medo de imóvel ocupado é comum. Hoje, às 20h, a palestra mostra como analisar um imóvel antes do lance. Você consegue entrar?', [], ev20), null, 'acolher o medo não é inventar tema');
 // ÚLTIMA CHANCE (23/12): ninguém fica sem mensagem antes de a janela de 24 h fechar. Horas de Brasília.
 const { prazoDaRetomada, ultimaChance, toqueRecente, lembradaDoEvento } = await import('../../api/_wa-retomada.js');
 const { equipeParada, hojeDespedir: despedir } = await import('../../api/whatsapp-responder.js');
