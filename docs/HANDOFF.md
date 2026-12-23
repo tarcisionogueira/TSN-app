@@ -47,6 +47,8 @@ leads que a Meta conta e não chegam ao Homio/BidPro; registrar toda chamada rec
   pedido automático ao escritório, o `casos-acompanhamento-cron` manda ao cliente um e-mail separado dizendo o que foi pedido. A resposta do escritório
   vai pelo botão "Repassar ao cliente" da caixa (equipe revisa e envia). "Responder a todos" tira o cliente do Cc. Ligado para Marcos e Rafael.
   Teste sem envio: `npm run testar:ocultar-contato`.
+- **Recesso do jurídico (dono, 23/12):** `app_config.juridico_recesso_ate` = último dia parado (hoje `2027-01-10`). Até lá o `casos-acompanhamento-cron` não pede
+  andamento nem autos (Rafael e Marcos voltam em 11/01). A guia de parcela continua saindo, porque tem vencimento.
 - `ia_diretrizes` 34: a IA não passa o contato de um ao outro.
 - **Grupo de assessorado (pendência 714):** dono + cliente + IA, SEM o advogado. O número do BidPro está sem selo e sem pedido (`oba_status`
   NOT_STARTED); empresa verificada em 09/12, 30 dias de número em 09/01/2027.

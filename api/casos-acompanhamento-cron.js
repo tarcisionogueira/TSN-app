@@ -214,7 +214,12 @@ async function handler(req) {
       else { res.falhas++; console.error(`[acompanhamento] aviso sem advogado falhou caso ${c.id}:`, env?.error); await liberar(chave); }
     }
     const semana = semanaIso(new Date(`${hoje}T12:00:00Z`));
-    const diaDeAtualizacao = atualizarAgora || new Date(`${hoje}T12:00:00Z`).getUTCDay() === DIA_ATUALIZACAO;
+    // RECESSO do escritório (dono, 23/12): app_config.juridico_recesso_ate = último dia parado (AAAA-MM-DD). Até lá não sai
+    // pedido de andamento nem de cópia dos autos. A GUIA de parcela continua saindo: tem vencimento e não pode esperar.
+    const recessoAte = String((await ler('app_config?key=eq.juridico_recesso_ate&select=value&limit=1'))[0]?.value || '').trim();
+    const emRecesso = !atualizarAgora && /^\d{4}-\d{2}-\d{2}$/.test(recessoAte) && hoje <= recessoAte;
+    if (emRecesso) res.recesso_ate = recessoAte;
+    const diaDeAtualizacao = !emRecesso && (atualizarAgora || new Date(`${hoje}T12:00:00Z`).getUTCDay() === DIA_ATUALIZACAO);
 
     for (const c of casos) {
       const [cli] = await ler(`perfis?id=eq.${c.cliente_id}&select=nome`);
@@ -271,7 +276,7 @@ async function handler(req) {
       let pedirAutos = false;
       if (c.acompanhamento_atualizacao_ativa !== false) {
         const docsCaso = await ler(`caso_documentos?caso_id=eq.${c.id}&tipo=in.(carta_arrematacao,autos_processo)&select=tipo,titulo`);
-        pedirAutos = docsCaso.some((d) => d.tipo === 'carta_arrematacao' && !/devolu|nota devolutiva/i.test(d.titulo || ''))
+        pedirAutos = !emRecesso && docsCaso.some((d) => d.tipo === 'carta_arrematacao' && !/devolu|nota devolutiva/i.test(d.titulo || ''))
           && !docsCaso.some((d) => d.tipo === 'autos_processo');
       }
       const envios = [

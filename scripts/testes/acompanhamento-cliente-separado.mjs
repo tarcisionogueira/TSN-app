@@ -7,6 +7,7 @@ process.env.SUPABASE_SERVICE_KEY = 'teste'; process.env.CRON_SECRET = 'segredo';
 let falhas = 0;
 const ok = (c, o) => { if (c) console.log(`  ✓ ${o}`); else { falhas++; console.log(`  ✗ ${o}`); } };
 const CLIENTE = 'cliente@exemplo.com', ESCRITORIO = 'doutor@escritorio.adv.br';
+let recesso = null, agora = '&atualizar_agora=1', docs = [], parcelamento = null;
 let copiar = true, enviados = [], caixa = [], leituras = [];
 const J = (b, status = 200) => new Response(status === 204 ? null : JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
 globalThis.fetch = async (url, opts = {}) => {
@@ -22,13 +23,16 @@ globalThis.fetch = async (url, opts = {}) => {
   if (u.includes('perfis?role=eq.admin')) return J([{ id: 'adm', nome: 'Admin' }]);
   if (u.includes('equipe_email')) return J([{ endereco: 'dono@bidprobrasil.com.br' }]);
   if (u.includes('/casos?')) return J([{ id: 'c1', cliente_id: 'u1', advogado_id: null, imovel_id: null, imovel_endereco: 'Rua A, 10', acompanhamento_para: [ESCRITORIO], acompanhamento_cc: [], acompanhamento_liberado_em: '2026-01-01', acompanhamento_intervalo_dias: 7, copiar_cliente: copiar }]);
+  if (u.includes('juridico_recesso_ate')) return J(recesso ? [{ value: recesso }] : []);
+  if (u.includes('/caso_documentos?')) return J(docs);
+  if (u.includes('/arrematados?')) return J(parcelamento ? [{ id: 'a1', valor_arrematacao: 1000, data_arrematacao: '2026-09-16', parcelamento }] : []);
   if (u.includes('/perfis?')) return J([{ nome: 'Maria Souza' }]);
   if (u.includes('/email_caixa?')) { leituras.push(u); return J([]); }
   return J([]);
 };
 const { GET } = await import('../../api/casos-acompanhamento-cron.js');
 const rodar = async (q = '') => { enviados = []; caixa = []; leituras = [];
-  const r = await GET(new Request(`http://x/api/casos-acompanhamento-cron?atualizar_agora=1${q}`, { headers: { 'x-cron-secret': 'segredo', authorization: 'Bearer segredo' } })); return r.json(); };
+  const r = await GET(new Request(`http://x/api/casos-acompanhamento-cron?x=1${agora}${q}`, { headers: { 'x-cron-secret': 'segredo', authorization: 'Bearer segredo' } })); return r.json(); };
 const lista = (v) => [].concat(v || []).map((e) => String(e).toLowerCase());
 
 let r = await rodar();
@@ -43,5 +47,18 @@ copiar = false; r = await rodar();
 ok(enviados.length === 1 && lista(enviados[0].to).includes(ESCRITORIO), 'desligado no caso: só o escritório recebe');
 copiar = true; r = await rodar('&seco=1');
 ok(enviados.length === 0 && r.previa[0].avisa_cliente === CLIENTE && !lista(r.previa[0].cc).includes(CLIENTE), 'prévia mostra o aviso e não envia');
+
+// Recesso do escritório: relógio fixo, sem o atalho atualizar_agora. Parcela 4 vence em 14/01/2027 (pagar até 13/01).
+const DataReal = Date;
+const relogio = (iso) => { const t = DataReal.parse(iso); globalThis.Date = class extends DataReal { constructor(...a) { super(...(a.length ? a : [t])); } static now() { return t; } }; };
+agora = ''; recesso = '2027-01-10'; docs = [{ tipo: 'carta_arrematacao', titulo: 'Carta' }];
+relogio('2027-01-04T12:20:00Z'); r = await rodar();
+ok(enviados.length === 0 && r.recesso_ate === '2027-01-10', 'segunda 04/01, no recesso: nada sai');
+relogio('2027-01-11T12:20:00Z'); docs = []; r = await rodar();
+ok(enviados.length === 2 && r.atualizacoes === 1, 'segunda 11/01: o pedido sai, com o aviso ao cliente');
+parcelamento = { forma: 'parcelado', pagas: [0, 1, 2, 3], parcelas: 16, entrada_pct: 25, entrada_venc: '2026-09-16', primeira_venc: '2026-10-16' };
+relogio('2027-01-08T12:20:00Z'); r = await rodar();
+ok(r.parcelas === 1 && r.atualizacoes === 0, 'sexta 08/01, no recesso: a guia da parcela sai mesmo assim');
+globalThis.Date = DataReal;
 if (falhas) { console.error(`\n${falhas} falha(s)`); process.exit(1); }
 console.log('\nTudo certo.');
