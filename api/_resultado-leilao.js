@@ -94,9 +94,9 @@ function apurarSuporte(html, txt, hojeISO) {
     }
     return { resultado: null, aberto: true, novaData: Object.keys(nova).length ? nova : null };
   }
-  if (/vendid|arrematad|condicional/.test(st)) return { resultado: 'vendido', valor: lanceAtual >= 1000 ? lanceAtual : null };
+  if (/vendid|arrematad|condicional/.test(st)) return { resultado: 'vendido', valor: lanceAtual >= 1000 ? lanceAtual : null, lances: tab && nLances > 0 ? nLances : null };
   if (tab && /encerrad|desert|sem licit|n[ãa]o vendid|finalizad/.test(st)) {
-    return (nLances > 0 || lanceAtual > 0) ? { resultado: 'vendido', valor: lanceAtual >= 1000 ? lanceAtual : null } : { resultado: 'sem_lance', valor: null };
+    return (nLances > 0 || lanceAtual > 0) ? { resultado: 'vendido', valor: lanceAtual >= 1000 ? lanceAtual : null, lances: tab && nLances > 0 ? nLances : null } : { resultado: 'sem_lance', valor: null, lances: tab ? 0 : null };
   }
   return null;
 }
@@ -156,7 +156,8 @@ function apurarMega(txt) {
   const m = txt.match(/Leil[ãa]o encerrado\s*R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})[\s\S]{0,400}?\bLances\s+(\d+)/i);
   if (!m) return null;
   const valor = parseFloat(m[1].replace(/\./g, '').replace(',', '.'));
-  return Number(m[2]) > 0 ? { resultado: 'vendido', valor: valor >= 1000 ? valor : null } : { resultado: 'sem_lance', valor: null };
+  const lances = Number(m[2]);
+  return lances > 0 ? { resultado: 'vendido', valor: valor >= 1000 ? valor : null, lances } : { resultado: 'sem_lance', valor: null, lances: 0 };
 }
 
 // Extrai o resultado do TEXTO já limpo da página (tags removidas). Devolve
@@ -258,6 +259,8 @@ export function patchDaApuracao(achado, { tabela, tentativasAntes = 0, religarSe
   if (achado?.resultado) {
     patch.resultado_leilao = achado.resultado;
     if (achado.valor) patch.valor_lance_vencedor = achado.valor;
+    // Número de lances (23/12): só as fontes que o mostram na página (Mega, Suporte Leilões). Nulo = não mostra.
+    if (Number.isInteger(achado.lances)) patch.qtd_lances = achado.lances;
   } else {
     patch.resultado_leilao = 'indeterminado';
   }

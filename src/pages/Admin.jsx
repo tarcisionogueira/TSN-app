@@ -4986,6 +4986,84 @@ function PainelCoberturaRelatorios() {
   );
 }
 
+// RESULTADO DOS LEILÕES (23/12, pedido do dono): quantos dos lotes encerrados foram arrematados e por
+// quanto, em imóveis e veículos — "apenas um número de norteamento". Vem de `mercado_resultado_dia`,
+// recalculado a cada rodada do apurar-resultado-leilao-cron (3 em 3 h). Disputa = parte dos arrematados
+// com valor comparável que saiu a 70%+, 50–70%, 40–50% e abaixo de 40% da avaliação (FIPE no veículo).
+// Falha de leitura vira aviso, nunca "0% arrematados": zero seria um veredito falso sobre o mercado.
+function PainelResultadosLeilao() {
+  const [dias, setDias] = React.useState(30);
+  const [r, setR] = React.useState(null);
+  React.useEffect(() => {
+    let vivo = true;
+    setR(null);
+    supabase.rpc('mercado_resultados_resumo', { p_dias: dias }).then(({ data, error }) => {
+      if (vivo) setR(error || !data ? { erro: error?.message || 'sem resposta' } : data);
+    });
+    return () => { vivo = false; };
+  }, [dias]);
+  const fmtN = (v) => Number(v || 0).toLocaleString('pt-BR');
+  const pct = (v) => (v == null ? '—' : `${Number(v).toLocaleString('pt-BR')}%`);
+  const MOD = { extrajudicial: 'Extrajudicial', judicial: 'Judicial', venda_direta: 'Venda direta', venda_online: 'Venda on-line', nao_identificado: 'Não identificada', outra: 'Outra' };
+  const bloco = (titulo, base, c) => {
+    if (!c) return <div style={{ fontSize: 12, color: '#94a3b8' }}>{titulo}: nenhum resultado apurado no período.</div>;
+    const faixas = [['70% ou mais', c.de_70_mais, '#059669'], ['50 a 70%', c.de_50_a_70, '#0D63DB'], ['40 a 50%', c.de_40_a_50, '#d97706'], ['abaixo de 40%', c.ate_40, '#dc2626']];
+    return (
+      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '12px 14px' }}>
+        <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3 }}>{titulo}</div>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 6 }}>
+          <span style={{ fontSize: 26, fontWeight: 900, color: '#111111' }}>{pct(c.pct_vendidos)}</span>
+          <span style={{ fontSize: 12, color: '#64748b' }}>arrematados · {fmtN(c.vendidos)} de {fmtN(c.encerrados)} encerrados</span>
+        </div>
+        <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>
+          Arremate médio: <strong>{pct(c.pct_medio)}</strong> {base} · {fmtN(c.com_valor)} com valor comparável
+          {c.com_lances > 0 ? <> · {Number(c.lances_medio).toLocaleString('pt-BR')} lances em média ({fmtN(c.com_lances)} lotes)</> : ' · nº de lances: registro começou em 23/12'}
+        </div>
+        <div style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase', margin: '10px 0 4px' }}>Índice de disputa — arrematados a</div>
+        <div style={{ display: 'flex', height: 10, borderRadius: 5, overflow: 'hidden', background: '#e2e8f0' }}>
+          {faixas.map(([rot, v, cor]) => v > 0 && <div key={rot} title={`${rot}: ${v}%`} style={{ width: `${v}%`, background: cor }} />)}
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', marginTop: 6, fontSize: 11, color: '#475569' }}>
+          {faixas.map(([rot, v, cor]) => <span key={rot}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: cor, marginRight: 4 }} />{rot}: <strong>{pct(v)}</strong></span>)}
+        </div>
+        {Array.isArray(c.modalidades) && c.modalidades.length > 0 && (
+          <div style={{ marginTop: 8, fontSize: 11, color: '#64748b' }}>
+            {c.modalidades.map(m => `${MOD[m.modalidade] || m.modalidade} ${pct(m.pct_vendidos)} (${fmtN(m.vendidos)}/${fmtN(m.encerrados)})`).join(' · ')}
+          </div>
+        )}
+      </div>
+    );
+  };
+  return (
+    <div style={{ ...S.card, marginTop: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ fontWeight: 700, fontSize: 15, color: '#111111' }}>🔨 Resultado dos leilões</div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {[7, 30, 90].map(d => (
+            <button key={d} onClick={() => setDias(d)} style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 20, cursor: 'pointer',
+              border: '1px solid ' + (dias === d ? '#0D63DB' : '#e2e8f0'), background: dias === d ? '#eff6ff' : '#fff', color: dias === d ? '#0D63DB' : '#64748b' }}>{d} dias</button>
+          ))}
+        </div>
+      </div>
+      {!r ? <div style={{ fontSize: 13, color: '#94a3b8' }}>Carregando resultados…</div>
+        : r.erro ? <div style={{ fontSize: 13, color: '#dc2626' }}>Não consegui ler os resultados agora ({r.erro}).</div>
+        : (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10 }}>
+              {bloco('Imóveis', 'da avaliação', r.classes?.imovel)}
+              {bloco('Veículos', 'da FIPE', r.classes?.veiculo)}
+            </div>
+            <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 8 }}>
+              Número de norteamento. Encerrado = arrematado ou sem lance (resultado ilegível e cancelado ficam fora). Percentual sobre a avaliação do edital ou a FIPE, não sobre o preço de mercado.
+              {r.registro_desde ? ` Registro desde ${new Date(r.registro_desde + 'T12:00:00').toLocaleDateString('pt-BR')}.` : ''}
+              {r.atualizado_em ? ` Atualizado ${new Date(r.atualizado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.` : ''}
+            </div>
+          </>
+        )}
+    </div>
+  );
+}
+
 // Quantas pessoas já leram cada eBook (RPC admin_ebooks_leitura → leitura_progresso, a
 // mesma tabela que já alimenta "continuar de onde parou" em Membros.jsx — nunca tinha um
 // agregado admin). Pedido do dono (13/09, noite): parte da atratividade do plano Investidor
@@ -11417,7 +11495,7 @@ export default function Admin() {
           })()}
         </div>
 
-        {tab === 'Dashboard'      && <InicioAdmin pend={pend} pendErro={pendErro} irPara={irPara} />}
+        {tab === 'Dashboard'      && <><InicioAdmin pend={pend} pendErro={pendErro} irPara={irPara} /><PainelResultadosLeilao /></>}
         {tab === 'Alertas'        && <SaudeSistemaTab irParaTab={mudarTab} />}
         {tab === 'Aula ao vivo'   && <LiveTab />}
         {tab === 'Cursos'         && <CursosTab />}

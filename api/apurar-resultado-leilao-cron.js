@@ -330,7 +330,20 @@ export default async function handler(req, res) {
 
   // Log incondicional (mesmo princípio já usado em outras rotinas desta base): sem isto, "não
   // havia candidato hoje" e "a rotina parou de rodar" são indistinguíveis de fora.
-  const resumo = { imoveis: resumoImoveis, veiculos: resumoVeiculos, proxyIspLigado };
+  // REGISTRO DIÁRIO DOS RESULTADOS (23/12, pedido do dono): recalcula os últimos 35 dias de
+  // `mercado_resultado_dia` a partir do que esta e as outras apurações (runner residencial, scripts)
+  // gravaram. É o que alimenta o contador do painel admin (% arrematados e índice de disputa).
+  // Falha aqui não desfaz a apuração: fica no resumo com o motivo e a próxima rodada recalcula.
+  let registro = null;
+  try {
+    const rReg = await sb('rpc/mercado_resultado_registrar', { method: 'POST', body: '{}' });
+    registro = rReg.ok ? { ok: true, linhas: await rReg.json().catch(() => null) } : { ok: false, erro: `HTTP ${rReg.status} ${(await rReg.text().catch(() => '')).slice(0, 200)}` };
+  } catch (e) {
+    registro = { ok: false, erro: String(e?.message || e).slice(0, 200) };
+  }
+  if (!registro.ok) console.error('[apurar-resultado-leilao] registro diario', registro.erro);
+
+  const resumo = { imoveis: resumoImoveis, veiculos: resumoVeiculos, proxyIspLigado, registro };
   console.log('[apurar-resultado-leilao]', JSON.stringify(resumo));
   res.status(200).json({ ok: true, ...resumo });
 }
