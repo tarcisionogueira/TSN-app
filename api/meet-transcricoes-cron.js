@@ -11,7 +11,7 @@ export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { createClient } from '@supabase/supabase-js';
 import { isCronAuthorized } from './_auth.js';
-import { coletarTranscricoes } from './_meet.js';
+import { coletarTranscricoes, completarCoanfitrioes } from './_meet.js';
 import { extrairLicoes } from './_licoes-reuniao.js';
 import { analisarReunioesPendentes } from './_reuniao-aprendizado.js';
 import { gravarDossieDaLigacao } from './_wa-ligacao-resumo.js';
@@ -41,8 +41,9 @@ export default async function handler(req, res) {
     }).catch((e) => { erroColeta = e; return {}; });
     // A análise anda mesmo com o Google fora: transcrição já guardada não espera a próxima coleta dar certo.
     const analise = await analisarReunioesPendentes(sb, { gravarDossie: gravarDossieDaLigacao });
+    const equipe = await completarCoanfitrioes().catch((e) => { erroColeta ||= e; return {}; });
     if (erroColeta) throw erroColeta;
-    const placar = { ...coleta, ...analise };
+    const placar = { ...coleta, ...analise, ...equipe };
     const { error } = await supabase.rpc('registrar_heartbeat', { p_chave: 'meet_transcricoes', p_detalhe: JSON.stringify(placar).slice(0, 200) });
     if (error) console.warn('[meet-transcricoes] heartbeat:', error.message);
     return res.status(200).json({ ok: true, ...placar });

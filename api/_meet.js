@@ -87,7 +87,51 @@ export async function criarSalaMeet({ titulo, inicioISO, origem, refId }) {
     // A sala existe e serve; só a coleta da transcrição fica sem saber dela. Grita no log.
     console.error('[meet] sala criada mas NÃO registrada (transcrição não será coletada):', space.name, e?.message || e);
   }
+  if (origem === 'avaliacao') await incluirCoanfitrioes(t.token, { space_name: space.name });
   return { sala: { uri: space.meetingUri, space: space.name, codigo: space.meetingCode || null, transcricaoAuto } };
+}
+
+/** E-mails de quem conduz a reunião além do dono da conta Google: consultores e analistas ativos. Lança se não conseguir ler. */
+async function emailsDaEquipe() {
+  const ps = await sb('GET', 'perfis?role=in.(consultor,analista)&ativo=is.true&select=id&limit=20');
+  return Promise.all((ps || []).map(async ({ id }) => {
+    const r = await fetch(`${SB}/auth/v1/admin/users/${id}`, { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(`e-mail da equipe ilegível: ${r.status}`);
+    const email = (await r.json())?.email;
+    if (!email) throw new Error('pessoa da equipe sem e-mail');
+    return email;
+  }));
+}
+
+/**
+ * Põe a equipe como COANFITRIÃ da sala (23/12). O Google só começa a transcrever quando o anfitrião ou um coanfitrião
+ * entra: sem isto, a reunião que o consultor conduz sozinho não vira texto. Nunca lança: a sala já existe e serve; a
+ * falha fica em `meet_salas.coanfitrioes_erro` e o cron tenta de novo.
+ */
+export async function incluirCoanfitrioes(token, sala) {
+  let total = 0; let erro = null;
+  try {
+    for (const email of await emailsDaEquipe()) {
+      await meet(token, 'POST', `${sala.space_name}/members`, { email, role: 'COHOST' })
+        .catch((e) => { if (e.status !== 409) throw e; }); // 409 = já é membro
+      total++;
+    }
+  } catch (e) { erro = String(e?.message || e).slice(0, 300); console.error('[meet] coanfitrião não incluído:', erro); }
+  await sb('PATCH', `meet_salas?space_name=eq.${encodeURIComponent(sala.space_name)}`,
+    { coanfitrioes: erro ? null : total, coanfitrioes_erro: erro, coanfitrioes_tentativas: (sala.coanfitrioes_tentativas || 0) + 1 }, 'return=minimal')
+    .catch((e) => console.error('[meet] coanfitriões não anotados:', e?.message || e));
+  return !erro;
+}
+
+/** Salas da avaliação individual em que a equipe ainda não entrou como coanfitriã (criadas antes, ou recusadas). */
+export async function completarCoanfitrioes({ limite = 3 } = {}) {
+  const salas = await sb('GET', `meet_salas?origem=eq.avaliacao&coanfitrioes=is.null&coanfitrioes_tentativas=lt.5&order=inicio.desc&limit=${limite}&select=space_name,coanfitrioes_tentativas`);
+  if (!salas?.length) return { coanfitrioes: 0 };
+  const t = await tokenGoogle();
+  if (!t) throw new Error('Google não conectado: há salas sem coanfitrião');
+  let ok = 0;
+  for (const s of salas) if (await incluirCoanfitrioes(t.token, s)) ok++;
+  return { coanfitrioes: ok, ...(ok < salas.length ? { coanf_falhas: salas.length - ok } : {}) };
 }
 
 async function todasAsPaginas(token, path, chave) {

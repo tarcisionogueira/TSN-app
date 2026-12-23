@@ -43064,3 +43064,6 @@ Revisão das conversas das últimas 30 h (anúncio do workshop e campanha da Ass
 - **Ritmo do supervisor:** o corte de 3 dias cravados virava 4 (12, 16 e 21/12); agora 3 dias menos 2 h, e `maxTokens` 7000 (a auditoria de ~27
   diretrizes podia cortar o JSON). 1ª rodada com auditoria: 24/12 06:41 UTC.
 - **Atenção:** reserva no link fixo do horário (sem `meet_space`) não é transcrita; a tela avisa e cria a sala própria.
+- **Romualdo inicia a reunião (dono, 23/12):** o Google só começa a transcrever quando o anfitrião ou um COANFITRIÃO entra, e a sala é da conta
+  do dono. `incluirCoanfitrioes` (`_meet.js`) põe consultores e analistas ativos como COHOST em toda sala `avaliacao`; recusa fica em
+  `meet_salas.coanfitrioes_erro` e o `meet-transcricoes-cron` tenta de novo (até 5). A pessoa precisa entrar no Meet com o MESMO e-mail do BidPro.
