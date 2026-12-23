@@ -53,6 +53,16 @@ leads que a Meta conta e não chegam ao Homio/BidPro; registrar toda chamada rec
 - **Grupo de assessorado (pendência 714):** dono + cliente + IA, SEM o advogado. O número do BidPro está sem selo e sem pedido (`oba_status`
   NOT_STARTED); empresa verificada em 09/12, 30 dias de número em 09/01/2027.
 
+### Encerramento desta sessão (23/12): contatos ocultos, repasse ao cliente e recesso do jurídico
+
+- **No ar:** `bb080229` (contatos ocultos), `0d1d83ef` (repasse sem cópia), `c26438a5` (pausa do recesso). Nenhum e-mail foi enviado na sessão.
+- **Não testado na tela (exige login):** a caixinha de ocultar no Encaminhar, o botão "Repassar ao cliente" e a saída do cliente do Cc. As rotinas
+  foram simuladas com dados fictícios. O primeiro envio real dos avisos ao cliente será conferido em 11/01.
+- **Pagamento de parcela não aparece por integração:** DataJud dá só data e tipo da petição, e o DJEN só o texto das publicações. Comprovante vem do cliente.
+- **Decisões do dono:** não mandar e-mail ao Rafael agora (confirmar e dar baixa quando houver o grupo); não pedir antes a guia do Marcos.
+- **Pendências:** 714 (grupo do caso, selo a partir de 09/01), 790 (parcelas do Rafael), 791 (guia da parcela 4 do Marcos, pagar até 13/01).
+- **Contabilidade:** o dono apresenta o Fred na reunião com a Maxximus. Ninguém escreve a eles antes disso.
+
 ## 23/12 — Encerramento da sessão: Agenda no Atendimento, reunião vira dossiê e e-mail lido do lugar certo
 
 **Pedidos do dono:** grade de 6 horários com link da reunião no app, para ele e o Romualdo; toda reunião agendada transcrita, para o
