@@ -103,7 +103,7 @@ export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', c
     + 'Mostre que você lembra dela: puxe UM detalhe concreto que ela contou (cidade, tipo de imóvel, objetivo, medo, prazo), sem resumir a conversa toda. '
     + `${TEXTO_CAMINHO[caminho](({ quando, convidada, condicao }))} `
     + 'Este caminho vale acima dos blocos INSCRIÇÃO, GRUPO, ESTÁGIO e ENCERRAMENTO. Use só o que ela contou; não invente fato. Não repita frase, pergunta nem link que já está na conversa: se precisar da mesma informação, pergunte de outro jeito. '
-    + 'Vá direto ao assunto, sem cumprimento ("bom dia", "boa noite") e sem se apresentar: a conversa já começou. Não prometa resultado ("sem erro", "sem risco", "garantido"). Proibido: "ao vivo", "gravação", "passando para lembrar", "antes de te deixar à vontade", "vou encerrar", "qualquer dúvida é só chamar", prometer que alguém vai chamar, pedir e-mail ou nome completo, mandar lista de imóveis. '
+    + 'Vá direto ao assunto, sem cumprimento ("bom dia", "boa noite") e sem se apresentar: a conversa já começou. Não prometa resultado ("sem erro", "sem risco", "evitar qualquer risco", "garantido"). Proibido: "ao vivo", "gravação", "passando para lembrar", "antes de te deixar à vontade", "vou encerrar", "qualquer dúvida é só chamar", prometer que alguém vai chamar, pedir e-mail ou nome completo, mandar lista de imóveis. '
     + `Termine com UMA pergunta fácil de responder com uma palavra. Escreva só a mensagem${caminho === 'evento' ? '' : '; se citar um produto, inclua o marcador [[OFERTA: produto]]'}.`
     + (evitar ? ` ATENÇÃO: sua tentativa anterior foi recusada (${evitar}). Escreva diferente.` : '');
 }
@@ -120,16 +120,21 @@ const RE_APRESENTACAO = /\baqui e o fred\b|\bsou o fred\b|assistente virtual/;
 const RE_CUMPRIMENTO = /^\W*(?:(?:oi|ola)\b[^.!?]{0,30}[.!?,]\s*)?(?:bom dia|boa tarde|boa noite)\b/;
 const RE_TEMA = /\b(?:des)?ocupa(?:d|c)|\bimissao\b|\bposse\b|\bdividas?\b|\bfinancia/;
 const RE_EVENTO = /\b(?:palestra|aula|transmissao|apresentacao)\b/;
-const RE_PROMESSA = /\bsem (?:nenhum )?(?:erros?|riscos?|surpresas?|armadilhas?)\b|\bsem cair em\b|\b(?:lucro|retorno|resultado) (?:garantid|cert)o\b/;
+const RE_PROMESSA = /\b(?:evit|elimin|afast|tir)\w* (?:qualquer|todo|todos os|o) riscos?\b|\b(?:zero|nenhum) riscos?\b|\bsem errar\b|\bsem (?:nenhum )?(?:erros?|riscos?|surpresas?|armadilhas?)\b|\bsem cair em\b|\b(?:lucro|retorno|resultado) (?:garantid|cert)o\b/;
 const perguntas = (t) => String(t || '').match(/[^.!?\n:]+\?/g) || [];
 /** Por que esta mensagem não pode sair; null = pode. */
-export function motivoRecusa(texto, nossas = []) {
+export function motivoRecusa(texto, nossas = [], { eventoEm = null } = {}) {
   const t = String(texto || '').trim();
   if (t.length < 15) return 'vazia';
   if (t.length > 700) return 'longa demais';
   if (RE_CHAVAO.test(plano(t))) return 'usou frase pronta proibida';
   if (/\bao vivo\b|\bgrava(?:cao|coes|d[ao]s?)\b/.test(plano(t).replace(/cursos? gravados?/g, ' '))) return 'disse "ao vivo" ou falou de gravação';
   if (RE_EVENTO.test(plano(t)) && RE_TEMA.test(plano(t))) return 'atribuiu à palestra um tema que ela não anuncia: diga só que mostra como analisar um imóvel de leilão antes do lance';
+  // O Marcos (23/12) ouviu só "conseguiu acompanhar ontem?": sem o próximo horário, a mensagem não leva à palestra.
+  if (eventoEm) {
+    const hora = new Date(Date.parse(eventoEm) - 3 * H).getUTCHours();
+    if (!new RegExp(`\\b${hora} ?(?:h|:)`).test(plano(t))) return `não disse que a palestra é às ${hora}h: diga o dia e a hora`;
+  }
   if (RE_PROMESSA.test(plano(t))) return 'prometeu resultado ou ausência de risco';
   if (RE_CUMPRIMENTO.test(plano(t))) return 'cumprimentou no meio da conversa';
   if (nossas.length && RE_APRESENTACAO.test(plano(t))) return 'se apresentou de novo';

@@ -1704,7 +1704,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
     let texto = semNomeCompleto(semAoVivoFalso(limparSaidaWa(out.resposta), { grupo: ctx.grupo }));
     if (ctx.campanhaAssessoria) texto = umaPergunta(comAgenda ? segurarDadosPessoais(texto, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(texto, ctx.mensagens, ctx.baseDossie), ctx.mensagens));
     if (comAgenda) texto = limparTextoAgenda(texto, null, { estrito: false }).texto;
-    return { out, texto, recusa: motivoRecusa(texto, nossas) };
+    return { out, texto, recusa: motivoRecusa(texto, nossas, { eventoEm: grupo?.data || null }) };
   };
   let r = await pedir();
   for (let i = 0; i < 2 && r.recusa; i++) r = await pedir(r.recusa);

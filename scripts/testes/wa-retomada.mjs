@@ -79,6 +79,14 @@ assert.deepEqual((await roda(async () => ({ texto: 'da IA' }))).saiu, ['da IA'])
 assert.equal((await roda(async () => ({ calar: 'hostil' }))).saiu.length, 0, 'irritada: silêncio');
 assert.match((await roda(async () => { throw new Error('IA fora'); })).saiu[0], /hoje, às 20h/, 'IA fora: texto de reserva');
 assert.equal((await roda(async () => ({ texto: 'x' }), h(1))).saiu.length, 0, 'mensagem nossa há 1 h: espera');
+// Pontos fracos do ensaio das 17h35 (23/12).
+const ev20 = { eventoEm: '2026-12-23T23:00:00Z' };
+assert.match(motivoRecusa('Você conseguiu acompanhar a palestra de ontem?', [], ev20), /20h/);
+assert.equal(motivoRecusa('Conseguiu acompanhar ontem? Hoje, às 20h, a palestra passa de novo. Dá para você?', [], ev20), null);
+assert.equal(motivoRecusa('Você procura casa ou apartamento em Vitória?', []), null, 'fora do evento não exige horário');
+assert.match(motivoRecusa('Quer uma equipe conferindo tudo com você para evitar qualquer risco?'), /prometeu/);
+assert.match(motivoRecusa('O curso ensina a calcular o lance sem errar. Quer ver?'), /prometeu/);
+assert.equal(motivoRecusa('Nossa equipe confere os riscos antes do lance. Quer falar com um especialista?'), null);
 // ÚLTIMA CHANCE (23/12): ninguém fica sem mensagem antes de a janela de 24 h fechar. Horas de Brasília.
 const { prazoDaRetomada, ultimaChance, toqueRecente, lembradaDoEvento } = await import('../../api/_wa-retomada.js');
 const { equipeParada, hojeDespedir: despedir } = await import('../../api/whatsapp-responder.js');
