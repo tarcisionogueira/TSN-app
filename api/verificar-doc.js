@@ -34,6 +34,8 @@ const sb = (path, opts = {}) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
   headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json', ...(opts.headers || {}) },
 });
 
+// `nao_publicada` = a Caixa respondeu 404 ao celular (23/12). 'parcial' é o nome antigo, que o banco nunca aceitou.
+const esgotada = (f) => f?.status === 'parcial' || (f?.status === 'erro' && f?.erro === 'nao_publicada');
 const ehCef = (fonte) => /caixa|cef/i.test(fonte || '');
 // Espelha src/utils/documento.js (ehMatriculaValida): arquivo de verdade, não página.
 const ehArquivo = (v) => typeof v === 'string' && /^https?:\/\//i.test(v.trim())
@@ -82,7 +84,7 @@ async function testarHotlink(url) {
 // visível — retenção limpou — volta para a fila).
 async function enfileirar(imovelId, hdniip) {
   try {
-    const r = await sb(`cef_matricula_fila?imovel_id=eq.${encodeURIComponent(imovelId)}&select=id,status`);
+    const r = await sb(`cef_matricula_fila?imovel_id=eq.${encodeURIComponent(imovelId)}&select=id,status,erro`);
     if (!r.ok) return null;
     const [linha] = await r.json().catch(() => []);
     if (!linha) {
@@ -90,7 +92,7 @@ async function enfileirar(imovelId, hdniip) {
       return 'acionada';
     }
     if (linha.status === 'pendente' || linha.status === 'processando') return 'em_andamento';
-    if (linha.status === 'parcial') return 'esgotada';
+    if (esgotada(linha)) return 'esgotada';
     // 'ok' sem anexo (chegamos aqui = sem anexo) ou 'erro': tenta de novo.
     await sb(`cef_matricula_fila?id=eq.${linha.id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'pendente', erro: null }) });
     return 'acionada';
@@ -161,9 +163,9 @@ export default async function handler(req) {
   // 3) Fila de captura como ORÁCULO (só CEF): 'parcial' = 4 tentativas dentro da página
   //    do imóvel sem achar — resposta definitiva sem gastar rede.
   if (cef) {
-    const filaRes = await sb(`cef_matricula_fila?imovel_id=eq.${encodeURIComponent(imovelId)}&select=status`);
+    const filaRes = await sb(`cef_matricula_fila?imovel_id=eq.${encodeURIComponent(imovelId)}&select=status,erro`);
     const [fila] = filaRes.ok ? await filaRes.json().catch(() => []) : [];
-    if (fila?.status === 'parcial') return json({ disponivel: false, motivo: 'nao_localizada', busca: 'esgotada' });
+    if (esgotada(fila)) return json({ disponivel: false, motivo: 'nao_localizada', busca: 'esgotada' });
   }
 
   // 4) Testa o hotlink de verdade.

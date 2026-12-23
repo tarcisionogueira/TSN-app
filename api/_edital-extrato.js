@@ -1071,16 +1071,26 @@ async function matriculaPorVisao(url, imovelId, fim) {
   } catch (e) { diag('erro na chamada à IA', { erro: String(e?.message || e).slice(0, 120) }); return null; }
 }
 
+// O link gravado no anexo vence (1 h quando salvo pelo documental): assina de novo pelo caminho do arquivo.
+async function linkDaCopia(anexo, headers) {
+  if (!anexo?.storage_path) return anexo?.url || null;
+  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/documentos/${anexo.storage_path}`, {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 1800 }), signal: AbortSignal.timeout(6000),
+  }).catch((e) => { console.warn('[matricula-copia] não assinou:', e?.message || e); return null; });
+  const s = r?.ok ? await r.json().catch(() => null) : null;
+  return s?.signedURL ? `${SUPABASE_URL}/storage/v1${s.signedURL}` : anexo.url || null;
+}
 export async function extratoMatricula(imovelId, { deadline } = {}) {
   if (!SUPABASE_URL || !SERVICE_KEY) return null;
   const fim = Number(deadline) || (Date.now() + 30000);
-  let im = null, anexoAcervo = null;
+  let im = null, nossaCopia = null;
   try {
     const hdr = { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } };
     const r = await fetch(`${SUPABASE_URL}/rest/v1/imoveis_leilao?id=eq.${encodeURIComponent(imovelId)}&select=link_matricula,link_edital,url_lote,anexos&limit=1`, hdr);
     [im] = await r.json();
-    const ra = await fetch(`${SUPABASE_URL}/rest/v1/imovel_anexos?imovel_id=eq.${encodeURIComponent(imovelId)}&tipo=eq.matricula&select=url&limit=1`, hdr);
-    [anexoAcervo] = await ra.json().catch(() => []);
+    const ra = await fetch(`${SUPABASE_URL}/rest/v1/imovel_anexos?imovel_id=eq.${encodeURIComponent(imovelId)}&tipo=eq.matricula&select=url,storage_path&order=criado_em.desc&limit=1`, hdr);
+    const [anexo] = ra.ok ? await ra.json().catch(() => []) : [];
+    nossaCopia = await linkDaCopia(anexo, hdr.headers);
   } catch { return null; }
   if (!im) return null;
   // 1º: leitura por VISÃO do documental (confiança 90), publicada por imóvel. É a mais
@@ -1097,10 +1107,12 @@ export async function extratoMatricula(imovelId, { deadline } = {}) {
     return { ...porImovel.campos.matricula, fonteUrl: null, deCache: true, via: 'visao' };
   }
   const anexos = Array.isArray(im.anexos) ? im.anexos : [];
+  // A NOSSA CÓPIA VEM PRIMEIRO (23/12): a Caixa responde 403 ao servidor, e a visão só tenta o 1º candidato sem texto.
+  // Com o link dela na frente, a cópia guardada nunca era lida.
   const cands = [...new Set([
+    nossaCopia,
     ...anexos.filter(a => a?.tipo === 'matricula').map(a => a.url),
     im.link_matricula,
-    anexoAcervo?.url,
   ].filter(u => u && /^https?:\/\//i.test(u) && !/matricula\.asp|detalhe-imovel\.asp/i.test(u)))].slice(0, 3);
   const paginasLote = [...new Set([im.url_lote, im.link_edital].filter(u => u && /^https?:\/\//i.test(u) && !/\.(pdf|docx?)(\?|#|$)/i.test(u)))];
   // MATRÍCULA SÓ NA PÁGINA DO LOTE (24/11): sem candidato direto, procura o link "Matrícula" na página.

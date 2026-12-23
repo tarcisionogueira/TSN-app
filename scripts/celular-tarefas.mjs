@@ -15,6 +15,7 @@
  * passa a aceitar depois de puxar o código.
  */
 import './lib/env-runner.mjs';
+import { drenarMatriculasCef } from './matricula-cef-residencial.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
@@ -210,6 +211,9 @@ async function main() {
   // sinal de vida"). Falha aqui não impede a tarefa — mas deixa rastro.
   try { await rpc('registrar_heartbeat', { p_chave: 'celular_vivo', p_detalhe: `${host} · ${new Date().toISOString()}` }); }
   catch (e) { console.warn('[celular-tarefas] sinal de vida não gravou:', e.message); }
+  // MATRÍCULAS DA CAIXA (23/12): a Caixa só entrega o PDF a IP de casa. Fila vazia = uma consulta e segue.
+  try { const m = await drenarMatriculasCef(); if (m.fila) console.log('[matricula-cef]', JSON.stringify(m)); }
+  catch (e) { console.warn('[matricula-cef] fila não drenada:', e.message); }
   // EMENDA TAREFAS (30/11): uma por rodada deixava uma fila de 10 simulações com ~1 h de espera. Segue pegando enquanto
   // houver fila e a rodada tiver começado há menos de 3 min — a tarefa longa termina, e a próxima fica para o próximo
   // disparo (o flock do cron impede duas execuções juntas).

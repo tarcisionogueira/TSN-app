@@ -3234,7 +3234,7 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
       : areaDeOutroDoc && areaM2 === areaDeOutroDoc.valor ? areaDeOutroDoc.fonte : 'informada';
     let imDb = null; // reusado depois para semear/ler o Índice BidPro da microrregião
     try {
-      [imDb] = await (await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=fonte,modalidade,ocupacao,valor_avaliacao,valor_minimo,valor_minimo_2,data_leilao,data_leilao_2,area_m2,ficha_juridica,cidade_norm,estado,bairro,latitude,longitude,tem_matricula_doc,forma_pagamento,doc_fatos,ficha_cef,titulo,correcao_edital&limit=1`)).json();
+      [imDb] = await (await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=fonte,fonte_id,modalidade,ocupacao,valor_avaliacao,valor_minimo,valor_minimo_2,data_leilao,data_leilao_2,area_m2,ficha_juridica,cidade_norm,estado,bairro,latitude,longitude,tem_matricula_doc,forma_pagamento,doc_fatos,ficha_cef,titulo,correcao_edital&limit=1`)).json();
       const n = Number(imDb?.valor_avaliacao) || 0;
       const vminDb = Number(imDb?.valor_minimo) || 0;
       const sentinela = [999999999, 99999999, 9999999999, 111111111, 123456789].includes(n);
@@ -3334,7 +3334,10 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
     if (areaFonte !== 'matricula' && imDb) {
       try {
         if (/caixa|cef/i.test(String(imDb.fonte || ''))) {
-          await sb('cef_matricula_fila?on_conflict=imovel_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ imovel_id: String(imovelId), status: 'pendente' }) });
+          // `hdniip` é obrigatório: sem ele o banco recusava (400) e o pedido nunca entrou na fila (23/12).
+          const hdniip = String(imDb.fonte_id || '').replace(/\D/g, '');
+          const rf = hdniip && await sb('cef_matricula_fila?on_conflict=imovel_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ imovel_id: String(imovelId), hdniip, status: 'pendente' }) });
+          if (!rf || !rf.ok) console.warn('[metragem-doc] matrícula da Caixa não entrou na fila', String(imovelId), rf ? rf.status : 'sem número do imóvel');
         } else if (imDb.tem_matricula_doc) {
           await sb('documentos_fila?on_conflict=imovel_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ imovel_id: String(imovelId), status: 'pendente', solicitado_em: new Date().toISOString() }) });
         }

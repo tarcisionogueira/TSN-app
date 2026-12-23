@@ -1156,6 +1156,14 @@ export default function ImovelDetalhe() {
     return () => { cancel = true; };
   }, [imovel?.id, imovel?.resultadoLeilao]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // MATRÍCULA DA CAIXA (23/12): quem abre o imóvel costuma gerar o relatório em seguida. Pede a captura já na abertura,
+  // para a nossa cópia estar pronta (o celular busca a cada 5 min). Quando já temos o arquivo, o servidor só confirma.
+  useEffect(() => {
+    if (!user?.id || !imovel?.id || !/caixa|cef/i.test(imovel.fonte || '')) return;
+    apiCall('/api/verificar-doc', { method: 'POST', body: JSON.stringify({ imovel_id: imovel.id }) })
+      .catch((e) => console.warn('[matrícula] captura não pedida:', e?.message || e));
+  }, [user?.id, imovel?.id, imovel?.fonte]);
+
   // On-demand: ao abrir um imóvel de LEILOEIRO (não-CEF) ainda não vasculhado,
   // varre a página do lote atrás de matrícula/edital/regras/anexos/foto e traz
   // pra cá. Cada leiloeiro guarda esses arquivos em lugar diferente — o servidor

@@ -289,8 +289,8 @@ async function main() {
         // Concluído: com a matrícula (ideal) OU após esgotar as tentativas de obtê-la
         // (segue com edital/condições; a matrícula vira diligência do analista).
         await supabase.from('cef_matricula_fila').update({
-          status: temMatricula ? 'ok' : 'parcial',
-          erro: temMatricula ? null : 'matricula nao localizada apos varias tentativas',
+          status: temMatricula ? 'ok' : 'erro', // 23/12: 'parcial' não passa no CHECK da tabela e o lote voltava para sempre
+          erro: temMatricula ? null : 'nenhum_documento_capturado', // o celular tenta (matricula-cef-residencial.mjs)
           processado_em: new Date().toISOString(),
         }).eq('id', item.id);
       } else {
