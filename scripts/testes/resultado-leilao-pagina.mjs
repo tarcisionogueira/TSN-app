@@ -38,5 +38,21 @@ const kl2 = ler('<script>{"statusString":"Aberto para lances"}</script> Data 23/
 ok(kl2?.aberto && kl2.novaData?.data_leilao_2 === '2099-10-07T10:00:00-03:00', '2ª praça por vir → aberto + data da 2ª praça');
 ok(ler('<script>{"statusString":"Aberto para lances"}</script> sem data nenhuma', KL)?.novaData === null, 'aberto sem data futura → aberto, sem data');
 
+// 23/12 (BIASI): "N&#227;o Vendido" com o acento em entidade — o lance inicial virava venda.
+{
+  const { apurarResultadoDoTexto: ap } = await import('../../api/_resultado-leilao.js');
+  const biasi = '<div>2&#186; Leil&#227;o dia 01/12/2026 &#224;s 14h00</div><span>N&#227;o Vendido</span> Lance Inicial - R$ 4.403.964,24 Incremento Mínimo - R$ 5.000,00 Lance Atual: R$ 0,00';
+  const r = ap(biasi, 'https://www.biasileiloes.com.br/sale/detail?id=64815');
+  if (!r || r.resultado !== 'sem_lance') throw new Error(`BIASI Não Vendido saiu ${JSON.stringify(r)}`);
+  console.log('ok — BIASI "N&#227;o Vendido" é sem lance');
+  const vend = ap('<b>Vendido</b> Lance Inicial - R$ 247.500,00 Incremento Mínimo - R$ 5.000,00 Visitas - 14000 Encerramento: 26/11/2026 Maior Lance: R$ 397.500,00 Ganhador: S*****EU', 'https://www.biasileiloes.com.br/sale/detail?id=62570');
+  if (vend?.resultado !== 'vendido' || vend.valor !== 397500) throw new Error(`BIASI vendido saiu ${JSON.stringify(vend)}`);
+  console.log('ok — BIASI vendido usa o Maior Lance, não o lance inicial');
+  const rem = ap('Lote 007 removido - 2&#186; Leil&#227;o > Lote 007 Atenção esse lote foi removido do leilão Cadastre-se', 'https://www.biasileiloes.com.br/sale/detail?id=63969');
+  if (rem?.resultado !== 'cancelado') throw new Error(`BIASI removido saiu ${JSON.stringify(rem)}`);
+  console.log('ok — BIASI lote removido é cancelado');
+}
+
 console.log(falhas ? `\n✗ ${falhas} falha(s)\n` : '\n✓ todos os casos passaram\n');
 process.exit(falhas ? 1 : 0);
+

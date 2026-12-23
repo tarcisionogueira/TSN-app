@@ -22,6 +22,8 @@
  * cláusula padrão, nunca.
  */
 
+import { decodificarEntidades } from './_texto-imovel.js';
+
 // "vendido"/"arrematado" aparecem como PALAVRA inteira dentro de "NÃO vendido"/"NÃO
 // arrematado" — um `\b` sozinho casa os dois sentidos. Por isso a busca é NEGATION-AWARE:
 // cada ocorrência só conta como sinal de VENDA quando os ~20 caracteres antes dela não têm
@@ -164,15 +166,39 @@ function apurarMega(txt) {
 // `{ resultado: 'vendido'|'sem_lance'|'cancelado', valor: number|null }`, `{ resultado: null, aberto: true,
 // novaData }` (pregão ainda aberto — Suporte Leilões) ou `null` (indeterminado/sem sinal).
 // `url` (opcional, 24/09): escolhe o leitor próprio da fonte quando existe (ZUK).
+// ─── BIASI (biasileiloes.com.br) — leitor próprio (23/12, 91 páginas reais) ─────────────────────
+// O status vem colado no lance inicial: "Não Vendido Lance Inicial - R$ 4.403.964,24" ou "Vendido Lance
+// Inicial - R$ 247.500,00", e o arremate em "Maior Lance: R$ 397.500,00 Ganhador: S*****EU". O genérico
+// lia o LANCE INICIAL como valor (Brasília: gravado 247.500, arremate real 397.500) e, sem decodificar o
+// "N&#227;o", dava os "Não Vendido" como vendidos — 76 de 91 "vendidos" da fonte em 23/12.
+// Sem o status escrito (pregão aberto, página de outro formato) → null, e o genérico decide.
+export function apurarBiasi(txt) {
+  // "Atenção esse lote foi removido do leilão" (Curitiba 63969, gravado como vendido por R$ 842.896).
+  if (/\blote\s+foi\s+removido\s+do\s+leil[ãa]o\b/i.test(txt)) return { resultado: 'cancelado', valor: null };
+  const st = txt.match(/\b(n[ãa]o\s+)?vendido\s+lance\s+inicial\b/i);
+  if (!st) return null;
+  if (st[1]) return { resultado: 'sem_lance', valor: null };
+  const ml = txt.match(/maior\s+lance\s*:\s*r\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+  const valor = ml ? parseFloat(ml[1].replace(/\./g, '').replace(',', '.')) : null;
+  return { resultado: 'vendido', valor: valor && valor >= 1000 ? valor : null };
+}
+
 export function apurarResultadoDoTexto(html, url = '') {
   if (!html) return null;
   // MODELO DE PÁGINA NÃO É CONTEÚDO (30/10). `<script type="text/x-jquery-tmpl">` e afins são o
   // esqueleto que o navegador preenche depois; tirar só as tags deixava o texto deles no `txt`, e o
   // ramo `{forelse} Sem lance` do Leilão Eletrônico virava "sem lance" em lote ARREMATADO.
   const semModelo = String(html).replace(/<script\b[^>]*\btype\s*=\s*["']?text\/(?:x-jquery-tmpl|x-template|template|html|x-handlebars-template)\b[^>]*>[\s\S]*?<\/script>/gi, ' ');
-  const txt = semModelo.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ');
+  // ENTIDADES DECODIFICADAS (23/12, BIASI): a página escreve "N&#227;o Vendido Lance Inicial - R$ 4.403.964,24".
+  // Sem decodificar, a negação `n[aã]o` não casava, e "Vendido R$ …" virava VENDIDO pelo lance inicial:
+  // Goiânia, Frederico Westphalen e Piracicaba gravados como vendidos sem lance nenhum ("Lance Atual: R$ 0,00").
+  const txt = decodificarEntidades(semModelo.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ')).replace(/\s+/g, ' ');
   if (/portalzuk\.com\.br/i.test(String(url))) return apurarZuk(txt);
   if (/leilaovip\.com\.br/i.test(String(url))) return apurarVip(txt);
+  if (/biasileiloes\.com\.br/i.test(String(url))) {
+    const r = apurarBiasi(txt);
+    if (r) return r;
+  }
   if (/megaleiloes\.com\.br/i.test(String(url))) {
     const r = apurarMega(txt);
     if (r) return r; // sem o cabeçalho de encerrado → genérico (que agora exige o R$ DEPOIS da palavra)
