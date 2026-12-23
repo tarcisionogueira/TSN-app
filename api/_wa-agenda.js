@@ -69,15 +69,17 @@ export function listaHorarios(livres, agoraMs = Date.now()) {
   for (const l of livres) { const k = diaTexto(l.inicio, agoraMs); dias.set(k, [...(dias.get(k) || []), `às ${horaTexto(l.inicio)}`]); }
   return [...dias].map(([d, hs]) => `${d} ${hs.length > 1 ? `${hs.slice(0, -1).join(', ')} ou ${hs.at(-1)}` : hs[0]}`).join('; ');
 }
-// Os três textos abaixo são do dono (23/12), palavra por palavra.
-export const textoReserva = (nome, r, agoraMs) => `${comNome(nome, 'sua reunião')} ficou para ${diaTexto(r.inicio, agoraMs)}, às ${horaTexto(r.inicio)} (horário de Brasília). Pode confirmar por aqui? O link para entrar na hora é este: ${r.meet_url}`;
+// Os três textos abaixo são do dono (23/12). LINK DA SALA SÓ DEPOIS DO SIM (dono, 23/12, no teste): enquanto a reunião é provisória,
+// nenhuma mensagem leva `meet_url`; quem confirma recebe em textoConfirmado.
+const LINK_DEPOIS = 'Assim que você confirmar, eu te mando o link da reunião.';
+export const textoReserva = (nome, r, agoraMs) => `${comNome(nome, 'sua reunião')} ficou para ${diaTexto(r.inicio, agoraMs)}, às ${horaTexto(r.inicio)} (horário de Brasília). Pode confirmar por aqui? ${LINK_DEPOIS}`;
 export const textoIndisponivel = (nome, livres, agoraMs) => `${comNome(nome, 'obrigado')} por responder! Esse horário não está mais disponível. Ainda tenho: ${listaHorarios(livres, agoraMs)}. Qual fica melhor para você? Assim que você me confirmar, deixo reservado.`;
 export function textoLembrete(nome, r, agoraMs = Date.now()) {
   const min = Math.round((Date.parse(r.inicio) - agoraMs) / 60000);
-  return `${comNome(nome, 'nossa reunião')} é daqui a ${min >= 50 ? '1 hora' : `${min} minutos`}, às ${horaTexto(r.inicio)}. Você confirma a presença? O link é este: ${r.meet_url}`;
+  return `${comNome(nome, 'nossa reunião')} é daqui a ${min >= 50 ? '1 hora' : `${min} minutos`}, às ${horaTexto(r.inicio)}. Você confirma a presença? ${r.estado === 'confirmada' ? `O link é este: ${r.meet_url}` : LINK_DEPOIS}`;
 }
 export const textoOferta = (livres, agoraMs) => `Tenho estes horários livres (horário de Brasília): ${listaHorarios(livres, agoraMs)}. Qual fica melhor para você?`;
-const PEDE_EMAIL = 'Qual é o seu melhor e-mail? Assim eu registro na reunião e você recebe o convite na sua agenda.';
+const PEDE_EMAIL = 'Qual é o seu melhor e-mail? Assim eu deixo registrado na sua reunião.';
 export const textoConfirmado = (nome, r, agoraMs) => `Confirmado${nome ? `, ${nome}` : ''}! Sua reunião é ${quando(r.inicio, agoraMs)} (horário de Brasília). O link para entrar na hora é este: ${r.meet_url}${r.email ? '' : `\n\n${PEDE_EMAIL}`}`;
 const textoFalhaBanco = (nome) => comNome(nome, 'tive um problema para acessar a agenda agora e ainda não reservei o seu horário. Já avisei a equipe, que continua com você por aqui.');
 const textoPassou = (nome) => comNome(nome, 'ainda não consegui acertar o seu horário. Passei a conversa para o Tarcísio, que combina com você por aqui.');
@@ -287,7 +289,10 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
       const o = await oferecer(false, '');
       return pedido.acao === 'confirmar' && !o.escalar ? { ...o, texto: `${comNome(nome, 'o horário que eu tinha separado não está mais reservado.')} ${textoOferta(escolherOpcoes(await livresAgora(sb)), agoraMs)}` } : o;
     }
-    if (pedido.acao === 'link') return { texto: `O link da sua reunião, ${quando(atual.inicio, agoraMs)}, é este: ${atual.meet_url}`, tipo: atual.estado === 'confirmada' ? TIPO_AGENDA : TIPO_CONFIRMAR };
+    if (pedido.acao === 'link') {
+      return atual.estado === 'confirmada' ? { texto: `O link da sua reunião, ${quando(atual.inicio, agoraMs)}, é este: ${atual.meet_url}`, tipo: TIPO_AGENDA }
+        : { texto: `${comNome(nome, `você confirma a reunião de ${quando(atual.inicio, agoraMs)}?`)} ${LINK_DEPOIS}`, tipo: TIPO_CONFIRMAR };
+    }
     if (pedido.acao === 'cancelar') {
       if (!RE_CANCELA.test(plano(falas.join(' ')))) return { texto: comNome(nome, `você quer cancelar a reunião de ${quando(atual.inicio, agoraMs)}?`), tipo: TIPO_AGENDA };
       const r = await rpc(sb, 'agenda_cancelar', { p_id: atual.id, p_telefone: tel, p_motivo: 'pedido pelo WhatsApp' });
@@ -333,9 +338,27 @@ export async function atalhoAgenda({ sb, tel, conv, falas, ultimaNossa, agenda, 
     agenda.reserva = r.reserva;
     // Mandou só o e-mail: esta é a resposta. Com pergunta junto, a IA responde e isto vai na frente.
     const resto = falas.join(' ').replace(email, '').replace(new RegExp(RE_EMAIL.source, 'gi'), '').replace(/[^\p{L}?]/gu, '');
-    return { texto: r.texto, tipo: agenda.reserva.estado === 'confirmada' ? TIPO_AGENDA : TIPO_CONFIRMAR, juntarComIa: /\?/.test(resto) || resto.length > 25 };
+    const confirmada = agenda.reserva.estado === 'confirmada'; const juntarComIa = /\?/.test(resto) || resto.length > 25;
+    return { texto: confirmada || juntarComIa ? r.texto : `${r.texto}\n\nVocê confirma a reunião de ${quando(agenda.reserva.inicio, agoraMs)}? ${LINK_DEPOIS}`, tipo: confirmada ? TIPO_AGENDA : TIPO_CONFIRMAR, juntarComIa };
   }
   return null;
+}
+
+/**
+ * "Ok" ao horário que a EQUIPE combinou (dono, 23/12: o lead respondeu "Ok" e a reunião seguia sem confirmar). Com humano conduzindo
+ * a IA não fala, mas o sim vale: só marca no banco e avisa o dono; não manda nada à pessoa, por isso independe da chave.
+ * Exige que a nossa última mensagem peça a confirmação e cite a hora da reunião dela. Devolve true se confirmou.
+ */
+export async function confirmarCombinadoPelaEquipe({ sb, tel, falas = [], ultimaNossa, agoraMs = Date.now(), d = DEPS }) {
+  const nossa = String(ultimaNossa?.texto || '');
+  if (ultimaNossa?.autor !== 'equipe' || !/\bconfirm|pode ser\b|tudo bem\b/i.test(nossa) || !disseSimReuniao(falas)) return false;
+  const r = await rpc(sb, 'agenda_do_telefone', { p_telefone: tel });
+  if (!r?.id || r.estado === 'confirmada' || !horasCitadas([nossa]).includes(horaNum(r.inicio))) return false;
+  const c = await rpc(sb, 'agenda_confirmar', { p_id: r.id, p_telefone: tel });
+  if (!c?.ok) throw new Error(`agenda_confirmar: ${c?.motivo || 'resposta inesperada'}`);
+  await convidar(c.reserva, d);
+  await d.avisar(sb, { titulo: `✅ Reunião confirmada: ${quem(c.reserva)}`, corpo: `${quando(r.inicio, agoraMs)}. Respondeu ao horário que a equipe combinou.`, tag: `agenda-${r.id}` });
+  return true;
 }
 
 /** A conversa do WhatsApp deste telefone (com ou sem o 9), a mais recente. */

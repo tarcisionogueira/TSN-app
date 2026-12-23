@@ -60,7 +60,7 @@ import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
 import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
-import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, semPerguntas, soCancelar, avisarDonoAgenda, TIPO_CONFIRMAR } from './_wa-agenda.js';
+import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -962,6 +962,9 @@ async function atender(tel, pendentes) {
       }
     }
   } catch (e) { console.error('[wa-resp] pedido automático de ligação falhou (segue sem):', e?.message || e); }
+  // "Ok" ao horário combinado pela equipe confirma a reunião, mesmo com humano conduzindo (23/12). Não envia nada à pessoa.
+  await confirmarCombinadoPelaEquipe({ sb, tel, falas, ultimaNossa: nossas?.[0] })
+    .catch((e) => console.error('[wa-resp] confirmação da reunião combinada pela equipe falhou:', e?.message || e));
   // HUMANO CONDUZ (pausa por escalada/resposta da equipe, ou chamado assumido/esperando atendente):
   // a IA não fala por cima — MAS não deixa a pessoa sozinha (10/12, arena). Passados 30 min sem
   // nenhuma resposta depois da mensagem dela, a IA retoma, avisa a pessoa e o atendente.

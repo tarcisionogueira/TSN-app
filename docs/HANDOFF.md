@@ -13,6 +13,10 @@ Teste real do dono com a agenda em modo de teste: reservou, remarcou (o horário
 - **Demora:** 16 a 33 s, dos quais 7,5 s de espera proposital. Espera de rajada caiu de 6 para 4 s e aparece "digitando…" (`mostrarDigitando`, que também marca a mensagem como lida) desde a espera, só onde é a IA que responde.
 - **Resposta que morre:** "Interessante" recebeu uma afirmação sem pergunta. Resposta sem pergunta, link nem entrega ganha UMA pergunta curta (`semProximoPasso`), menos para quem se despediu, agradeceu ou disse não.
 
+**Link da sala só depois do "sim" (dono, mesmo dia):** reserva, lembrete e pedido de link de reunião ainda provisória não levam o link; ele sai na mensagem de confirmação.
+
+**"Ok" ao horário combinado pela equipe confirma sozinho** (`confirmarCombinadoPelaEquipe`): antes, com humano conduzindo, o "Ok" ficava parado e a reunião seguia sem confirmar. Só marca e avisa o dono; não envia nada à pessoa.
+
 Ainda NÃO testado de verdade: o "sim" que confirma a reunião e o convite do Google por e-mail (o teste cancelou antes). A chave segue em teste.
 
 ## 23/12 — Rotinas agendadas: de 100 para 82, com grupos

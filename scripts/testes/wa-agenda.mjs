@@ -41,8 +41,13 @@ const reservar = (s) => A.lerPedidoAgenda(`[[AGENDA: reservar=${s}]]`);
 const testes = {
   async '1 horário livre: reserva, sala própria e pedido de confirmação'() {
     const w = mundo(); const r = await w.exec(TEL, reservar('2026-12-28 14:00'), ['pode ser às 14h']);
-    assert.equal(r.texto, `Paulo, sua reunião ficou para hoje (28/12), às 14h (horário de Brasília). Pode confirmar por aqui? O link para entrar na hora é este: ${L}propria`);
-    assert.equal(r.tipo, A.TIPO_CONFIRMAR); assert.equal(w.hs[0].estado, 'provisoria'); assert.equal(w.log.avisos.length, 1);
+    assert.equal(r.texto, `Paulo, sua reunião ficou para hoje (28/12), às 14h (horário de Brasília). Pode confirmar por aqui? Assim que você confirmar, eu te mando o link da reunião.`);
+    // Link só depois do sim (dono, 23/12): pedir o link antes não o libera; confirmar libera.
+    const p = await w.exec(TEL, { acao: 'link' }, ['me manda o link']); assert.doesNotMatch(p.texto, /https?:/); assert.equal(p.tipo, A.TIPO_CONFIRMAR);
+    assert.doesNotMatch(A.textoLembrete('Paulo', w.hs[0], AGORA), /https?:/);
+    assert.ok((await w.exec(TEL, { acao: 'confirmar' }, ['sim'])).texto.includes(`${L}propria`));
+    assert.ok((await w.exec(TEL, { acao: 'link' }, ['me manda o link'])).texto.includes(`${L}propria`));
+    assert.equal(r.tipo, A.TIPO_CONFIRMAR); assert.equal(w.hs[0].estado, 'confirmada'); assert.equal(w.log.avisos.length, 2);
   },
   async '2 e 3 ocupado, bloqueado ou fora da grade: oferece outros; na segunda vez passa ao dono'() {
     const w = mundo(); await w.exec(TEL, reservar('2026-12-28 14:00'), ['14h']); w.hs[1].bloq = true;
@@ -88,6 +93,17 @@ const testes = {
       await A.rodadaAgenda(base); assert.equal(env.length, 1); assert.equal(w.log.avisos.length, n + 1);
     }
     delete w.hs[0].lembrete_em; await A.rodadaAgenda({ ...base, cfg: { modo: 'desligado', teste: [] } }); assert.ok(!w.hs[0].lembrete_em, 'desligado não toca em lembrete');
+  },
+  async '6b "ok" ao horário combinado pela equipe confirma sem falar com a pessoa'() {
+    const w = mundo(); Object.assign(w.hs[0], { reservado_em: 'x', telefone: TEL, estado: null, nome: 'Paulo Teste' });
+    const nossa = { autor: 'equipe', texto: 'Surgiu um compromisso às 11h. Consigo te atender hoje às 14h, já reservado. Me confirma por aqui?' };
+    const c = (falas, x = nossa) => A.confirmarCombinadoPelaEquipe({ sb: w.sb, tel: TEL, falas, ultimaNossa: x, agoraMs: AGORA, d: w.d });
+    for (const [f, x] of [[['Ok, mas às 15h']], [['não posso']], [['Ok'], { ...nossa, autor: 'ia' }], [['Ok'], { autor: 'equipe', texto: 'Me confirma a cidade?' }], [['Ok'], { autor: 'equipe', texto: 'Pode ser às 16h?' }], [['Ok'], undefined]]) {
+      if (x === undefined && f[0] === 'Ok') assert.equal(await A.confirmarCombinadoPelaEquipe({ sb: w.sb, tel: TEL, falas: f }), false); else assert.equal(await c(f, x), false);
+    }
+    assert.equal(w.hs[0].estado, null);
+    assert.equal(await c(['Ok']), true); assert.equal(w.hs[0].estado, 'confirmada'); assert.equal(w.log.avisos.length, 1);
+    assert.equal(await c(['Ok']), false, 'já confirmada: não avisa de novo');
   },
   async '7 banco fora: não diz que reservou e passa à equipe'() {
     const w = mundo({ quebra: true }); const r = await w.exec(TEL, reservar('2026-12-28 14:00'), ['14h']);
