@@ -15,6 +15,20 @@ Teste real do dono com a agenda em modo de teste: reservou, remarcou (o horário
 
 Ainda NÃO testado de verdade: o "sim" que confirma a reunião e o convite do Google por e-mail (o teste cancelou antes). A chave segue em teste.
 
+## 23/12 — Rotinas agendadas: de 100 para 82, com grupos
+
+**Pedido do dono:** sair do teto de 100 crons da Vercel mantendo a eficiência.
+
+- **Como ficou:** `/api/grupo-cron?grupo=<nome>` dispara em fila as rotas de `api/_grupos-cron.js`. Cada rota segue sendo a sua
+  função (tempo, região e logs próprios). Grupos: `madrugada` (limpezas, 04h UTC), `periodicas` (semanais e mensais, 07h),
+  `manha` (09h), `avisos` (12h). `lancamento-remarketing-cron` (4 agendamentos) e `health-check` (2) viraram um cada, mesmos horários.
+- **Fora dos grupos, de propósito:** dinheiro, resposta a cliente e o que roda mais de uma vez por dia.
+- **Rotina nova sem hora exata:** acrescente em `_grupos-cron.js`, não no `vercel.json`. O build reprova rota inexistente, rota
+  agendada nos dois lugares, grupo sem agendamento, mais de 5 rotas num dia e mais de 100 crons.
+- **Vigilância:** carimbo `grupo_cron_<nome>` em `sistema_heartbeat`, cobrado no health-check ("Rotinas agrupadas").
+- **Saída futura:** a Vercel vai trocar `crons` por `schedules` (limite de 10.000 por time no Pro), hoje em beta e com entrega
+  duplicada possível. Não migrar enquanto for beta: o ganho atual não compensa o risco nas rotinas de cobrança e envio.
+
 ## 23/12 — Admin › Início refeito: fila "Precisa de você", quatro blocos e fotografia mensal
 
 **Pedido do dono:** arena sobre a tela Início (enxugar, tirar o analítico demais, mapear perfis e território com

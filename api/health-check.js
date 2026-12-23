@@ -7,6 +7,7 @@ import { nomePlano } from '../src/utils/nomePlano.js';
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { prazoRespostaEquipe } from './_prazo-atendimento.js';
 import { alertasParaResumo, marcarResumidos, htmlAlertasCentral, registrarAlerta, resolverAlerta, autoresolverAlertas } from './_alertas.js';
+import { GRUPOS } from './_grupos-cron.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -897,6 +898,25 @@ async function handler(req) {
     const horas = (Date.now() - Date.parse(hb.ultimo_em)) / 3600000;
     if (horas <= 36) return { status: 'ok', detalhe: `Medida há ${Math.round(horas)} h · ${hb.detalhe || ''}` };
     return { status: 'erro', detalhe: `Os indicadores do mês não são fotografados há ${Math.round(horas)} h. Se o mês virar assim, o histórico fica com a última medição. Ver logs do socio-ingestao-cron.` };
+  }));
+
+  // ── GRUPOS DE ROTINAS (23/12) ─────────────────────────────────────────────────────────────
+  // api/grupo-cron.js carimba `grupo_cron_<nome>` todo dia. Parado = várias rotinas pararam juntas.
+  itens.push(await check('Rotinas agrupadas', async () => {
+    const r = await sb('sistema_heartbeat?chave=like.grupo_cron_*&select=chave,ultimo_em,detalhe');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const lidos = new Map((await r.json()).map((h) => [h.chave, h]));
+    const nunca = [], paradas = [], comFalha = [];
+    for (const g of Object.keys(GRUPOS)) {
+      const h = lidos.get(`grupo_cron_${g}`);
+      if (!h?.ultimo_em) { nunca.push(g); continue; }
+      const horas = Math.round((Date.now() - Date.parse(h.ultimo_em)) / 3600000);
+      if (horas > 36) paradas.push(`${g} (${horas} h)`);
+      else if (/falhou/.test(h.detalhe || '')) comFalha.push(`${g}: ${h.detalhe}`);
+    }
+    if (paradas.length || comFalha.length) return { status: 'erro', detalhe: [paradas.length && `Grupo sem rodar: ${paradas.join(', ')}`, ...comFalha].filter(Boolean).join(' · ') };
+    if (nunca.length) return { status: 'aviso', detalhe: `Ainda não rodou: ${nunca.join(', ')} — confira a próxima rodada do grupo-cron.` };
+    return { status: 'ok', detalhe: `${Object.keys(GRUPOS).length} grupos rodaram nas últimas 36 h, sem falha.` };
   }));
 
   try {

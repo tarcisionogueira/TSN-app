@@ -319,11 +319,7 @@
     },
     {
       "path": "/api/health-check",
-      "schedule": "0 6 * * *"
-    },
-    {
-      "path": "/api/health-check",
-      "schedule": "0 22 * * *"
+      "schedule": "0 6,22 * * *"
     },
     {
       "path": "/api/enviar-alertas-cron",
@@ -338,16 +334,8 @@
       "schedule": "0 * * * *"
     },
     {
-      "path": "/api/onr-health",
-      "schedule": "0 7 * * 1"
-    },
-    {
       "path": "/api/renovacao-avisos-cron",
       "schedule": "0 9 * * *"
-    },
-    {
-      "path": "/api/aviso-cortesia-vencendo-cron",
-      "schedule": "0 12 * * *"
     },
     {
       "path": "/api/parcelas-arremate-cron",
@@ -430,18 +418,6 @@
       "schedule": "0 10 * * *"
     },
     {
-      "path": "/api/juridico-lembretes-cron",
-      "schedule": "0 12 * * 1-5"
-    },
-    {
-      "path": "/api/limpar-analises-cron",
-      "schedule": "0 4 * * *"
-    },
-    {
-      "path": "/api/limpar-imoveis-stale-cron",
-      "schedule": "0 5 * * *"
-    },
-    {
       "path": "/api/desativar-encerrados-cron",
       "schedule": "37 * * * *"
     },
@@ -460,10 +436,6 @@
     {
       "path": "/api/conciliacao-sync-cron",
       "schedule": "25 8 * * *"
-    },
-    {
-      "path": "/api/contabilidade-mensal-cron",
-      "schedule": "0 12 1-5 * *"
     },
     {
       "path": "/api/enriquecer-proximidades",
@@ -498,16 +470,8 @@
       "schedule": "0 */6 * * *"
     },
     {
-      "path": "/api/monitor-dados-cron",
-      "schedule": "0 9 * * *"
-    },
-    {
       "path": "/api/enriquecer-datas-cron",
       "schedule": "0 13,20 * * *"
-    },
-    {
-      "path": "/api/regeocod-imprecisos",
-      "schedule": "0 6 * * 0"
     },
     {
       "path": "/api/diagnostico-ia?forcar=1",
@@ -522,16 +486,8 @@
       "schedule": "0 */6 * * *"
     },
     {
-      "path": "/api/moderador-cron",
-      "schedule": "0 8 * * 1"
-    },
-    {
       "path": "/api/reconciliar-asaas-cron",
       "schedule": "45 */6 * * *"
-    },
-    {
-      "path": "/api/seguranca-auditoria-cron",
-      "schedule": "15 5 * * 1"
     },
     {
       "path": "/api/regenerar-relatorios-cron",
@@ -562,32 +518,12 @@
       "schedule": "5 0 * * *"
     },
     {
-      "path": "/api/ranks-recalc-cron",
-      "schedule": "0 6 1 * *"
-    },
-    {
-      "path": "/api/pj-revalidacao-cron",
-      "schedule": "0 5 1 * *"
-    },
-    {
-      "path": "/api/backfill-mp-pagamentos-cron",
-      "schedule": "0 3 * * 0"
-    },
-    {
       "path": "/api/saldo-abandono-cron",
       "schedule": "30 6 * * *"
     },
     {
-      "path": "/api/saldo-disponivel-aviso-cron",
-      "schedule": "0 12 * * *"
-    },
-    {
       "path": "/api/ativacao-nudge-cron",
       "schedule": "0 12 * * *"
-    },
-    {
-      "path": "/api/limpar-eventos-cron",
-      "schedule": "0 4 * * *"
     },
     {
       "path": "/api/indice-reforco-cron",
@@ -596,10 +532,6 @@
     {
       "path": "/api/meta-insights-cron",
       "schedule": "10 8 * * *"
-    },
-    {
-      "path": "/api/limpar-fotos-orfas-cron",
-      "schedule": "20 4 * * *"
     },
     {
       "path": "/api/socio-ingestao-cron",
@@ -615,27 +547,11 @@
     },
     {
       "path": "/api/lancamento-remarketing-cron",
-      "schedule": "0 12 * * *"
-    },
-    {
-      "path": "/api/lancamento-remarketing-cron",
-      "schedule": "0 16 * * *"
-    },
-    {
-      "path": "/api/lancamento-remarketing-cron",
-      "schedule": "0 22 * * *"
-    },
-    {
-      "path": "/api/lancamento-remarketing-cron",
-      "schedule": "0 1 * * *"
+      "schedule": "0 1,12,16,22 * * *"
     },
     {
       "path": "/api/live-lembrete-cron",
       "schedule": "0 * * * *"
-    },
-    {
-      "path": "/api/adotar-orfaos-cron",
-      "schedule": "10 9 * * *"
     },
     {
       "path": "/api/convidar-live-cron",
@@ -652,10 +568,6 @@
     {
       "path": "/api/processar-analise-jobs-cron",
       "schedule": "*/30 * * * *"
-    },
-    {
-      "path": "/api/ig-token-cron",
-      "schedule": "17 9 * * *"
     },
     {
       "path": "/api/instagram-gatilhos",
@@ -704,6 +616,22 @@
     {
       "path": "/api/leiloes-agenda-cron",
       "schedule": "17 10,13 * * *"
+    },
+    {
+      "path": "/api/grupo-cron?grupo=madrugada",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/grupo-cron?grupo=periodicas",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/grupo-cron?grupo=manha",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/grupo-cron?grupo=avisos",
+      "schedule": "0 12 * * *"
     }
   ]
 }

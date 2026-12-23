@@ -35,11 +35,34 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GRUPOS, rotasDoDia } from '../api/_grupos-cron.js';
 
 // TETO DE CRONS DA VERCEL (23/12): com 101 o build passa e o DEPLOY inteiro é recusado, travando a publicação de todos.
-const totalCrons = (JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).crons || []).length;
+const crons = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).crons || [];
+const totalCrons = crons.length;
 if (totalCrons > 100) {
-  console.error(`❌ vercel.json tem ${totalCrons} crons e a Vercel aceita 100. Rode o novo de carona num cron existente (ex.: api/_indicadores-mensais.js).`);
+  console.error(`❌ vercel.json tem ${totalCrons} crons e a Vercel aceita 100. Ponha o novo num grupo de api/_grupos-cron.js.`);
+  process.exit(1);
+}
+// Rotina de grupo: arquivo existe, não está agendada duas vezes, o grupo está agendado e nenhum dia passa de 5 rotas.
+const errosGrupo = [];
+const agendadas = crons.map((c) => c.path);
+for (const [grupo, rotas] of Object.entries(GRUPOS)) {
+  if (!agendadas.includes(`/api/grupo-cron?grupo=${grupo}`)) errosGrupo.push(`grupo "${grupo}" sem agendamento no vercel.json`);
+  for (const { rota } of rotas) {
+    if (!existsSync(new URL(`../api/${rota}.js`, import.meta.url))) errosGrupo.push(`${rota}: arquivo não existe em api/`);
+    if (agendadas.some((p) => p.split('?')[0] === `/api/${rota}`)) errosGrupo.push(`${rota}: está no grupo "${grupo}" E no vercel.json (rodaria duas vezes)`);
+  }
+  for (let d = 0; d < 366; d++) {
+    const data = new Date(Date.UTC(2026, 0, 1 + d));
+    if (rotasDoDia(grupo, data).length > 5) { errosGrupo.push(`grupo "${grupo}" passa de 5 rotas em ${data.toISOString().slice(0, 10)}`); break; }
+  }
+}
+for (const p of agendadas.filter((x) => x.startsWith('/api/grupo-cron'))) {
+  if (!Object.hasOwn(GRUPOS, p.split('grupo=')[1] || '')) errosGrupo.push(`${p}: grupo não existe em api/_grupos-cron.js`);
+}
+if (errosGrupo.length) {
+  console.error(`❌ grupos de rotinas:\n  ${errosGrupo.join('\n  ')}`);
   process.exit(1);
 }
 
