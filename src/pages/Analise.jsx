@@ -16,7 +16,7 @@ import { extrairDadosDocumento, extrairDadosDocumentoUrl, gerarParecer, extrairD
 import { ehTextoSoCarimbo, ehEditalMultiLote, textoUtil, escolherParcelamento, ehNomeDeCarimbo } from '../utils/loteNoEdital';
 import { calcularMetricasCenario, calcularTetoLance, calcularSAC, calcularPrice, calcularVPL, calcularTIR, calcularPayback, calcularMultiplo, fluxoLocacao, TMA_PADRAO, fmt, fmtPct, moedaOuTraco, pctOuTraco, SEM_MEDIDA } from '../utils/calculos';
 import { caixaMatriculaUrl, caixaRegrasVendaUrl } from '../utils/caixa';
-import { ehDocArquivo, hrefDoc } from '../utils/documento';
+import { ehDocArquivo, ehMatriculaValida, hrefDoc } from '../utils/documento';
 import { loadImoveis, saveImoveis, generateId } from '../utils/storage';
 import { useAuth } from '../contexts/AuthContext';
 import { useAnalises } from '../contexts/AnalisesContext';
@@ -1614,14 +1614,39 @@ export default function Analise() {
   // senão o laudo iria com a viabilidade dos dados velhos.
   // A tela já sabe que o lote tem matrícula? (só para poupar a consulta; quem decide é o servidor)
   const matriculaNaTela = () => {
-    const ehArqMat = (v) => /^https?:\/\//i.test(v || '') && !/matricula\.asp|detalhe-imovel\.asp/i.test(v);
+    // 23/12: link que NÃO é arquivo não prova matrícula. Rio Claro/WebLeilões tinha link sem o selo: a tela pulava a
+    // conferência, o servidor recusava, e o cartão com "pedir ao leiloeiro" nunca aparecia. Mesma régua do selo.
     return !!(/caixa|cef/i.test(String(imovelInicial?.fonte || ''))
       || imovelInicial?.temMatriculaDoc || seloDocs?.matricula
       || docsLeiloeiro.some(x => tipoDoAnexo(x) === 'matricula')
-      || (anexosLote || []).some(x => tipoDoAnexo(x) === 'matricula')
-      || ehArqMat(imovelInicial?.linkMatricula)
+      || (anexosLote || []).some(x => tipoDoAnexo(x) === 'matricula' && ehMatriculaValida(x?.url))
+      || ehMatriculaValida(imovelInicial?.linkMatricula)
       || textoMatricula.trim()
       || docsManuais.some(x => x.tipo === 'matricula' && !x.lendo && (x.texto || x.ext)));
+  };
+  // Pergunta ao servidor se o lote tem matrícula; a mesma rota já registra o pedido ao leiloeiro. null = não consegui conferir.
+  const conferirMatriculaDoLote = async (idLote) => {
+    try {
+      const rc = await apiCall('/api/pedido-documentos-lote', { method: 'POST', body: JSON.stringify({ imovel_id: idLote, faltando: ['matricula'] }) });
+      const chk = await rc.json().catch(() => null);
+      if (!rc.ok && chk?.matriculaOk === undefined) { console.warn('[mercado] conferência da matrícula:', rc.status, chk?.error); return null; }
+      return chk;
+    } catch (e) { console.warn('[mercado] conferência da matrícula (rede):', e?.message || e); return null; }
+  };
+  // Cartão "falta a matrícula": anexar ou (equipe) pedir ao leiloeiro. É o único lugar com esses botões no mercadológico.
+  const mostrarFaltaMatricula = (chk) => {
+    setFaltaMatMercado({
+      // 16/12 (dono): o Comprei só libera a matrícula perto da data da venda. Dizer isso de cara, sem a frase genérica
+      // do pedido ("o leiloeiro publicou sem o documento"), evita a expectativa de um relatório que não vem agora.
+      motivo: imovelInicial?.fonte === 'COMPREI'
+        ? 'Este imóvel é de venda direta da PGFN, pelo Comprei. O Comprei só disponibiliza a matrícula muito perto da data da venda, e o relatório depende dela para avaliar o imóvel. Por isso ainda não é possível gerar este primeiro relatório.'
+          // só promete o e-mail quando o pedido foi registrado de fato (a frase do servidor vem vazia sem ele)
+          + (chk?.frase ? ' Já pedimos o documento: assim que ele estiver disponível, você recebe o relatório pronto por e-mail, sem precisar gerar de novo.' : '')
+          + ' Se você já tiver a matrícula, anexe o PDF e ele é gerado na hora. Nada foi cobrado.'
+        : 'O relatório mercadológico só é gerado com a matrícula do imóvel, e este lote ainda não tem. Anexe a matrícula (PDF) e ele é gerado na hora. Nada foi cobrado.' + (chk?.frase || ''),
+      paginaLeiloeiro: /^https?:\/\//i.test(imovelInicial?.linkEdital || '') ? imovelInicial.linkEdital : null,
+    });
+    setRelSel(null);
   };
   const gerarRelMercado = async (override = null, opcoes = {}) => {
     const ov = (override && typeof override === 'object' && !override.nativeEvent && !override.target) ? override : null;
@@ -1662,26 +1687,10 @@ export default function Analise() {
     // pede a matrícula ao leiloeiro (ou abre o chamado da equipe) com as travas de sempre. Se a
     // consulta falhar, segue: o servidor de geração confere de novo e recusa sem cobrar.
     if (!paraUserId && !opcoes?.matriculaAnexada && !matriculaNaTela()) {
-      let chk = null;
-      try {
-        const rc = await apiCall('/api/pedido-documentos-lote', { method: 'POST', body: JSON.stringify({ imovel_id: idAlvo, faltando: ['matricula'] }) });
-        chk = await rc.json().catch(() => null);
-        if (!rc.ok && chk?.matriculaOk === undefined) { console.warn('[mercado] conferência da matrícula:', rc.status, chk?.error); chk = null; }
-      } catch (e) { console.warn('[mercado] conferência da matrícula (rede):', e?.message || e); }
+      const chk = await conferirMatriculaDoLote(idAlvo);
       if (chk?.matriculaOk === false) {
         registrarEvento('analise_gerar', { alvo: 'mercado', detalhe: 'recusado: lote sem matricula' });
-        setFaltaMatMercado({
-          // 16/12 (dono): o Comprei só libera a matrícula perto da data da venda. Dizer isso de cara, sem a frase genérica
-          // do pedido ("o leiloeiro publicou sem o documento"), evita a expectativa de um relatório que não vem agora.
-          motivo: imovelInicial?.fonte === 'COMPREI'
-            ? 'Este imóvel é de venda direta da PGFN, pelo Comprei. O Comprei só disponibiliza a matrícula muito perto da data da venda, e o relatório depende dela para avaliar o imóvel. Por isso ainda não é possível gerar este primeiro relatório.'
-              // só promete o e-mail quando o pedido foi registrado de fato (a frase do servidor vem vazia sem ele)
-              + (chk.frase ? ' Já pedimos o documento: assim que ele estiver disponível, você recebe o relatório pronto por e-mail, sem precisar gerar de novo.' : '')
-              + ' Se você já tiver a matrícula, anexe o PDF e ele é gerado na hora. Nada foi cobrado.'
-            : 'O relatório mercadológico só é gerado com a matrícula do imóvel, e este lote ainda não tem. Anexe a matrícula (PDF) e ele é gerado na hora. Nada foi cobrado.' + (chk.frase || ''),
-          paginaLeiloeiro: /^https?:\/\//i.test(imovelInicial?.linkEdital || '') ? imovelInicial.linkEdital : null,
-        });
-        setRelSel(null);
+        mostrarFaltaMatricula(chk);
         return;
       }
     }
@@ -1831,6 +1840,11 @@ export default function Analise() {
     setTextoMatricula('');
     setDocsManuais([]);
     setUrlEdital(imovelInicial?.linkEdital || '');
+    // O pedido ao leiloeiro é DESTE lote: sem zerar, o próximo imóvel abria com "✓ Pedido enviado" e sem o botão (23/12).
+    setFaltaMatMercado(null);
+    setPedidoLeiloeiroTexto(null);
+    setTextoLeiloeiro('');
+    setPedidoLeiloeiroEnviado(false);
   }, [imovelInicial?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Reidrata o aviso a partir do que o documental GRAVOU (analises_mercado.correcoes_sugeridas).
   // Sem isto o alerta só existia na resposta HTTP daquela geração: recarregar a página — ou
@@ -1848,6 +1862,16 @@ export default function Analise() {
       aplicadoRef.current = entry.updatedAt;
       registrarEvento('analise_gerar', { alvo: 'mercado', detalhe: `falhou: ${String(entry.erro || 'sem motivo').slice(0, 120)}` });
       showMsg(entry.erro || 'Erro ao gerar o relatório mercadológico.', 'error');
+      // Recusa do SERVIDOR por falta de matrícula mostra o mesmo cartão da pré-checagem (23/12): só o aviso de erro
+      // deixava a pessoa clicando em Gerar sem saída (3 vezes em 13 s, no meio de uma gravação). O cartão abre já; a
+      // frase do pedido ao leiloeiro entra quando a rota responder.
+      if (entry.motivoErro === 'sem_matricula') {
+        mostrarFaltaMatricula(null);
+        const idLote = imovelInicial?.id;
+        if (/^[0-9a-f-]{36}$/i.test(String(idLote || ''))) {
+          conferirMatriculaDoLote(idLote).then(chk => { if (chk?.frase && idAcervoRef.current === idLote) mostrarFaltaMatricula(chk); });
+        }
+      }
       carregarCota(); // ex.: bloqueio por limite/sem-crédito veio do servidor
       return;
     }

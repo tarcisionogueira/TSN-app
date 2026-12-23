@@ -314,13 +314,13 @@ export function AnalisesProvider({ children }) {
     const imovelId = meta?.imovelId;
     if (!imovelId) return;
     if (await barrarPorTermos('mercado', 'mercado', meta, payload, upsert)) return;
-    upsert({ ...meta, status: 'gerando', startedAt: Date.now(), erro: null, result: null });
+    upsert({ ...meta, status: 'gerando', startedAt: Date.now(), erro: null, motivoErro: null, result: null });
     apiCall('/api/gerar-analise', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ imovelId, titulo: meta.titulo, cidade: meta.cidade, estado: meta.estado, imovel: meta.imovel || null, paraUserId: meta.paraUserId || undefined, ...payload }),
     }).then(r => r.json()).then(d => {
       if (d?.result) upsert({ imovelId, status: 'concluida', result: d.result, erro: null });
-      else if (d?.error) { registrarEvento('api_erro', { alvo: 'gerar-analise', detalhe: `erro_corpo imovel=${imovelId}: ${d.error}` }); upsert({ imovelId, status: 'erro', erro: d.error }); }
+      else if (d?.error) { registrarEvento('api_erro', { alvo: 'gerar-analise', detalhe: `erro_corpo imovel=${imovelId}: ${d.error}` }); upsert({ imovelId, status: 'erro', erro: d.error, motivoErro: d.motivo || null }); }
       // Resposta sem result nem error → NUNCA deixa preso em 'gerando' (o recarregar
       // reconcilia com o banco caso o servidor ainda esteja processando de verdade).
       else { registrarEvento('api_erro', { alvo: 'gerar-analise', detalhe: `resposta_vazia imovel=${imovelId}` }); upsert({ imovelId, status: 'erro', erro: 'Não foi possível gerar agora. Tente novamente.' }); }

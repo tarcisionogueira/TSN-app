@@ -38,8 +38,12 @@ export const ehUrl = (v) => typeof v === 'string' && /^https?:\/\//i.test(v.trim
 const DOC_API_PESTANA = /^https?:\/\/api\.pestanaleiloes\.com\.br\/sgl\/v1\/leiloes\/\d+\/(lotes\/\d+\/)?(edital|editallote|matricula|laudo|regulamento|anexos?|documentos?)\/\d+\/?(\?|#|$)/i;
 // LEJE (22/10): docs.php?doc=N — o ".pdf" está só no nome do link.
 const DOC_LEJE = /^https?:\/\/(www\.)?leje\.com\.br\/docs\.php\?doc=\d+$/i;
+// WebLeilões e Resale/CALIL (23/12): PDF servido por id, sem extensão no endereço (conferido: devolvem %PDF).
+const DOC_WEBLEILOES = /^https?:\/\/(www\.)?webleiloes\.com\.br\/api\/core\/publico\/documentos\/\d+\/?(\?|#|$)/i;
+const DOC_RESALE = /^https?:\/\/cdn\.resale\.com\.br\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(\?|#|$)/i;
 export const ehDocArquivo = (v) => ehUrl(v)
-  && (/\.(pdf|docx?|odt|rtf)(\?|#|$)/i.test(v.trim()) || /\/storage\/v1\/object\/(sign|public)\//i.test(v) || DOC_API_PESTANA.test(v.trim()) || DOC_LEJE.test(v.trim()));
+  && (/\.(pdf|docx?|odt|rtf)(\?|#|$)/i.test(v.trim()) || /\/storage\/v1\/object\/(sign|public)\//i.test(v) || DOC_API_PESTANA.test(v.trim()) || DOC_LEJE.test(v.trim())
+    || DOC_WEBLEILOES.test(v.trim()) || DOC_RESALE.test(v.trim()));
 
 /**
  * Matrícula: além de ser arquivo, não pode ser o `matricula.asp` da Caixa — aquela

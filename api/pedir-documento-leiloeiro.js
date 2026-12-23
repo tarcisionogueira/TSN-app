@@ -148,7 +148,7 @@ export default async function handler(req) {
   // Antes, sem análise documental gerada o pedido era recusado — mesmo com o próprio lote dizendo
   // que a matrícula não foi publicada. Os sinais `tem_*_doc` são os mesmos que a tela usa.
   const faltaNoAcervo = [
-    !imovel.tem_matricula_doc && !imovel.link_matricula ? 'matricula' : null,
+    !imovel.tem_matricula_doc ? 'matricula' : null, // 23/12: só o selo decide; link quebrado (Barreto/Silva, 404) não é matrícula
     imovel.tem_edital_doc === false ? 'edital' : null,
   ].filter(Boolean);
   const apontados = [...new Set([...(Array.isArray(result.faltando) ? result.faltando : []), ...faltaNoAcervo])].filter(t => DOC_FALTA_LABEL[t]);

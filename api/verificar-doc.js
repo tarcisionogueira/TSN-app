@@ -37,7 +37,9 @@ const sb = (path, opts = {}) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
 const ehCef = (fonte) => /caixa|cef/i.test(fonte || '');
 // Espelha src/utils/documento.js (ehMatriculaValida): arquivo de verdade, não página.
 const ehArquivo = (v) => typeof v === 'string' && /^https?:\/\//i.test(v.trim())
-  && (/\.pdf(\?|#|$)/i.test(v.trim()) || /\/storage\/v1\/object\/(sign|public)\//i.test(v))
+  && (/\.pdf(\?|#|$)/i.test(v.trim()) || /\/storage\/v1\/object\/(sign|public)\//i.test(v)
+    || /^https?:\/\/(www\.)?webleiloes\.com\.br\/api\/core\/publico\/documentos\/\d+\/?(\?|#|$)/i.test(v.trim())
+    || /^https?:\/\/cdn\.resale\.com\.br\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(\?|#|$)/i.test(v.trim()))
   && !/matricula\.asp/i.test(v);
 
 // Testa o hotlink lendo só o PRIMEIRO chunk (basta a assinatura %PDF-). Devolve:
