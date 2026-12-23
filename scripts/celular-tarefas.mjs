@@ -155,7 +155,7 @@ export const LISTA = {
   'log-busca': (a) => {
     const padrao = String(a.padrao || '');
     if (!/^[A-Za-z0-9_]{2,30}$/.test(padrao)) return { erro: 'args.padrao inválido (letras, números e _)' };
-    return { argv: ['bash', '-c', 'grep -n -i -- "$P" ~/bidpro-runner.log | tail -n 60'], env: { P: padrao }, timeoutMs: 1 * MIN };
+    return { argv: ['bash', '-c', 'grep -h -n -i -- "$P" ~/bidpro-runner.log ~/bidpro-tarefas.log | tail -n 60'], env: { P: padrao }, timeoutMs: 1 * MIN };
   },
 
   // Para uma rodada presa: o runner e os coletores do repositório (nunca outro processo do aparelho).
@@ -212,8 +212,15 @@ async function main() {
   try { await rpc('registrar_heartbeat', { p_chave: 'celular_vivo', p_detalhe: `${host} · ${new Date().toISOString()}` }); }
   catch (e) { console.warn('[celular-tarefas] sinal de vida não gravou:', e.message); }
   // MATRÍCULAS DA CAIXA (23/12): a Caixa só entrega o PDF a IP de casa. Fila vazia = uma consulta e segue.
-  try { const m = await drenarMatriculasCef(); if (m.fila) console.log('[matricula-cef]', JSON.stringify(m)); }
-  catch (e) { console.warn('[matricula-cef] fila não drenada:', e.message); }
+  // O desfecho vai para o banco: falha que só existe no log do aparelho ninguém vê.
+  let rastro = null;
+  try { const m = await drenarMatriculasCef(); if (m.fila) rastro = JSON.stringify(m); }
+  catch (e) { rastro = `FALHOU: ${e.message}${e.cause?.message ? ` (${e.cause.message})` : ''}`; }
+  if (rastro) {
+    console.log('[matricula-cef]', rastro);
+    try { await rpc('registrar_heartbeat', { p_chave: 'celular_matricula_cef', p_detalhe: rastro.slice(0, 400) }); }
+    catch (e) { console.warn('[matricula-cef] rastro não gravou:', e.message); }
+  }
   // EMENDA TAREFAS (30/11): uma por rodada deixava uma fila de 10 simulações com ~1 h de espera. Segue pegando enquanto
   // houver fila e a rodada tiver começado há menos de 3 min — a tarefa longa termina, e a próxima fica para o próximo
   // disparo (o flock do cron impede duas execuções juntas).
