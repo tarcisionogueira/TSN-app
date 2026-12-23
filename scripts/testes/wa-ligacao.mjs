@@ -1,6 +1,6 @@
 // Ligação ativa pelo WhatsApp (api/_wa-ligacao.js + leitura no webhook).
 import assert from 'node:assert/strict';
-import { eventosDeLigacao, lerPermissao, telefoneLigavel, textoLigacao, ligacaoEsquecida, aplicarEvento, encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, liberadaAte, perguntouPreferencia } from '../../api/_wa-ligacao.js';
+import { eventosDeLigacao, lerPermissao, telefoneLigavel, textoLigacao, ligacaoEsquecida, aplicarEvento, encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, liberadaAte, perguntouPreferencia, segurarHorarios, PERGUNTA_PREFERENCIA } from '../../api/_wa-ligacao.js';
 import { lerEntregaWa } from '../../api/whatsapp-webhook.js';
 
 const ID = '00000000-0000-4000-8000-000000000001';
@@ -70,4 +70,14 @@ for (const t of ['Ligação', 'pode ligar', 'Prefiro que me liguem', 'por telefo
 for (const t of ['Vídeo', 'Meeting', 'reunião', 'chamada de vídeo', 'Sim', 'pode ser', 'tanto faz', 'não me liga']) assert.equal(pediuLigacao([t], PREF), false, t);
 assert.equal(pediuLigacao(['Sim'], 'Quer que a gente te ligue por aqui?'), true, 'oferta só de ligação segue aceitando "sim"');
 assert.equal(perguntouPreferencia('Vamos falar por vídeo. Posso te ligar?'), false);
+// Horários só depois da escolha.
+const C = (conteudo) => ({ autor_tipo: 'cliente', conteudo }); const N = (conteudo) => ({ autor_tipo: 'ia', conteudo });
+const of = (resposta, pref = '') => ({ resposta, agenda: { acao: 'oferecer', pref } });
+let h = segurarHorarios(of(`Perfeito. ${PREF}`), [C('Campinas'), N('Quer falar com um especialista?'), C('Quero sim')]);
+assert.equal(h.agenda, null); assert.equal(h.resposta, `Perfeito. ${PREF}`);
+h = segurarHorarios(of('Apartamento em Campinas, 200 mil. Certo?'), [C('Em janeiro')]);
+assert.equal(h.agenda, null); assert.equal(h.resposta, `Apartamento em Campinas, 200 mil.\n\n${PERGUNTA_PREFERENCIA}`);
+for (const ms of [[C('Meeting')], [C('quero marcar uma reunião')], [N(PREF), C('Sim')]]) assert.ok(segurarHorarios(of('Combinado!'), ms).agenda);
+assert.ok(segurarHorarios(of('Certo.', 'tarde'), [C('de tarde')]).agenda); assert.equal(PREF, PERGUNTA_PREFERENCIA);
+assert.deepEqual(segurarHorarios({ resposta: 'x', agenda: { acao: 'reservar' } }, []).agenda, { acao: 'reservar' });
 console.log('ok — ligação ativa: eventos, autorização, só Brasil, esquecida, recebida recusada');

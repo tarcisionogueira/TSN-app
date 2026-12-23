@@ -47,7 +47,7 @@ import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, textoUltimaChamada, jaOfereceuCondicao, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
-import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
+import { encerrarEsquecidas, pediuLigacao, segurarHorarios, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
 import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
@@ -1270,6 +1270,7 @@ async function atender(tel, pendentes) {
     const l = limparTextoAgenda(out.resposta || '', agenda.reserva, { estrito: !!(campanhaAssessoria || agenda.reserva || out.agenda) });
     out.resposta = l.texto;
     if (l.tirou && !out.agenda && !out.escalar) out.agenda = agenda.reserva ? { acao: 'link' } : { acao: 'oferecer', pref: '' };
+    if (!agenda.reserva && !agenda.erro && !out.escalar && !estadoLigacao) out = segurarHorarios(out, mensagens);
     if (out.agenda) {
       if (out.escalar && !out.bug && out.oferta === 'assessoria') out.escalar = false; // a reunião É o encaminhamento
       Object.assign(out, { escolha: false, encerrar: false, grupo: false, conta: null });
@@ -1920,7 +1921,8 @@ async function ensaiar(comAgenda = false) {
       const ctx = await montarContexto('5500000000000', conv, [], c.hist, comAgenda);
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal + (agenda ? textoAgendaParaIa(agenda) : ''), catalogo, comAgenda };
       const primeira = await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
-      const out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
+      let out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
+      if (agenda && !out?.escalar) out = segurarHorarios(out, ctx.mensagens);
       if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo });
       if (ctx.convitePeloAnuncio && cabeConvite(out)) { if (ctx.garantirConvite) out.grupo = true; if (out.grupo) out.resposta = completarConvite(out.resposta, grupo); }
       if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda ? segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie), ctx.mensagens));
