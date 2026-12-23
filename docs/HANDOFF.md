@@ -6,6 +6,22 @@
 
 
 
+## 23/12 (manhã) — WhatsApp: a IA agenda a reunião da Assessoria na conversa (publicado DESLIGADO)
+
+- **Chave:** `app_config.wa_agenda_modo` = `{"modo":"desligado|teste|ligado","teste":["<telefone>"]}`. Desligado = fluxo do link
+  `/agendar`, como antes. Chave ilegível conta como desligado. **Só ligar depois do ok do dono** (número de teste + fim do
+  acompanhamento manual de 23/12). Ao ligar, trocar a diretriz nº 25 de `ia_diretrizes`, que ainda manda pedir e-mail para liberar o link.
+- **Como funciona:** a IA só escreve `[[AGENDA: oferecer|reservar=AAAA-MM-DD HH:MM|remarcar=...|confirmar|cancelar|link]]`; quem grava é
+  `api/_wa-agenda.js`, pelas funções `agenda_*` do banco (`20261223a`), e o texto só sai depois de gravado. Horário, link ou "está
+  marcado" escrito pela IA é retirado (`limparTextoAgenda`). Provisória segura 2 h contadas das 8h às 20h.
+- **E-mail (dono, 23/12):** pedido depois da reserva, sem travá-la. Quando chega: grava na reserva, garante a conta Explorador e
+  entra como convidado no evento do Google.
+- **Já vale com a chave desligada:** `/agendar` usa `agenda_reservar` (entra confirmada, 1 h de antecedência, uma reunião futura por
+  telefone); provisória vencida é liberada pelo cron de 5 min; Admin › Equipe › Agenda tem bloquear, liberar, confirmar e cancelar.
+  Bloquear horário com lead mostra o nome e o texto para o dono aprovar antes.
+- **Lembrete de 1 h:** só com a chave ligada, uma vez, janela de 24 h aberta, sem opt-out nem IA pausada; senão, só avisa o dono.
+- **Tardes de 24 e 31/12 bloqueadas.** Teste: `npm run testar:wa-agenda`. Ensaio sem reservar: `whatsapp-responder?acao=ensaio&agenda=1`.
+
 ## 22/12 (noite, 10) — Webinar PPA7D de 22/12: diagnóstico e sala de 23–24/12
 
 - **Resultado (relatórios do Hotwebinar + Meta + banco):** R$ 1.053 em anúncio em 21–22/12 (Leads R$ 739, 88 Lead no pixel; WhatsApp R$ 314, 29 conversas) → 54 inscritos em `homio_leads` (`lanc-20261222`) → 16 acessos na sala, que são ~10 pessoas de fora (Stella e Aczime em dois aparelhos, Romualdo é equipe, Altoona/EUA parece teste) → 11 aos 15 min, 8 aos 45, 5 de fora na oferta → **1 clique no botão (21h23) e 0 venda** (`compras_produtos` e `mp_pagamentos` vazios em 4 dias). 4 dos 5 participantes identificados vieram dos anúncios (cruzamento por telefone).

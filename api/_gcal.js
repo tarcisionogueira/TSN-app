@@ -137,3 +137,21 @@ export async function cancelarEventoAgenda(eventId) {
     return false;
   }
 }
+
+/**
+ * Atualiza título e convidados de um evento já criado (23/12: o e-mail da pessoa chega depois da reserva pelo WhatsApp).
+ * O Google manda o convite sozinho (`sendUpdates=all`). Devolve true só com 2xx; não configurado ou recusado = false.
+ */
+export async function atualizarEventoAgenda(eventId, { titulo, convidados = [] } = {}) {
+  if (!eventId) return false;
+  const t = await tokenGoogle();
+  if (!t) return false;
+  const attendees = convidados.filter((g) => g.email).map((g) => ({ email: g.email, displayName: g.nome || undefined }));
+  const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(process.env.GOOGLE_CALENDAR_ID || 'primary')}/events/${encodeURIComponent(eventId)}?sendUpdates=all`;
+  const res = await fetch(url, {
+    method: 'PATCH', headers: { Authorization: `Bearer ${t.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...(titulo ? { summary: titulo } : {}), ...(attendees.length ? { attendees } : {}) }),
+  });
+  if (!res.ok) { console.error('[gcal] atualizar evento:', res.status, (await res.text().catch(() => '')).slice(0, 200)); return false; }
+  return true;
+}

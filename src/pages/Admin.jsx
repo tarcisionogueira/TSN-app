@@ -29,6 +29,7 @@ import VendasCheckouts from '../components/VendasCheckouts'; // 20/10: #231/#232
 import CarteiraPropostas from '../components/CarteiraPropostas'; // 14/10: lotes sem lance para proposta
 import Contratos from './Contratos'; // tela ÚNICA de contratos (mesma de "Meus Contratos", modo admin)
 import AdminTurmaCurso from '../components/AdminTurmaCurso'; // 08/12: painel da turma (aula atual, % real, situação)
+import AgendaAssessoria from '../components/AgendaAssessoria'; // 23/12: bloquear, liberar, confirmar e cancelar reuniões
 import AlertasCentral from '../components/AlertasCentral'; // 10/12: central única dos alertas internos
 import MercadoEvolucao from '../components/MercadoEvolucao'; // 26/10: evolução mensal imóveis × veículos
 import { ACEITA_DOCUMENTO } from '../utils/arquivo';
@@ -11214,6 +11215,7 @@ function AgendaTab() {
   return (
     <div style={{ padding: '0 4px' }}>
       <h2 style={{ fontWeight: 800, fontSize: 18, marginBottom: 20 }}>Agenda de Reuniões</h2>
+      <AgendaAssessoria />
       <ConectarGoogle />
 
       {/* Seletor de analista */}

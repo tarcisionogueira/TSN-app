@@ -3,8 +3,8 @@
  * das 14 às 16h, para quem quiser uma avaliação individual sobre o caso dele").
  *
  * GET  → horários livres de agora em diante (só início e duração; nunca quem marcou nem o link da sala).
- * POST → { id, nome, telefone, email, resumo } reserva o horário. A reserva é um PATCH condicionado a `reservado_em is null`:
- *        dois cliques no mesmo horário, um só leva; o outro ouve "acabou de ser reservado" e escolhe outro.
+ * POST → { id, nome, telefone, email, resumo } reserva o horário, já confirmado (a pessoa preencheu o formulário), pela função
+ *        `agenda_reservar` do banco (23/12), a mesma da IA do WhatsApp: um horário para uma pessoa, uma reunião futura por telefone.
  * Quem marcou recebe o link do Meet por e-mail; o dono recebe o aviso no e-mail do BidPro.
  * `agenda_avaliacao` tem RLS sem política: só esta rota (service key) lê e grava.
  */
@@ -44,8 +44,7 @@ export default async function handler(req, res) {
   if (!SUPABASE_URL || !SERVICE_KEY) return res.status(503).json({ error: 'Agenda indisponível no momento.' });
   try {
     if (req.method === 'GET') {
-      const agora = new Date(Date.now() + 30 * 60e3).toISOString(); // até 30 min antes ainda dá para marcar
-      const rows = await sb('GET', `agenda_avaliacao?ativo=eq.true&reservado_em=is.null&inicio=gt.${encodeURIComponent(agora)}&select=id,inicio,duracao_min&order=inicio.asc&limit=200`);
+      const rows = await sb('POST', 'rpc/agenda_livres', {}); // com 1 h de antecedência, sem bloqueados nem ocupados
       res.setHeader('Cache-Control', 'no-store');
       return res.status(200).json({ horarios: rows });
     }
@@ -63,18 +62,16 @@ export default async function handler(req, res) {
     if (erro) return res.status(400).json({ error: erro });
     const telefone = normalizarTelefoneBR(b.telefone);
 
-    const limite = new Date(Date.now() + 30 * 60e3).toISOString();
-    // A grade é a mesma da reunião com analista (16/12): se alguém reservou esse horário lá no mesmo instante,
-    // o gatilho `agenda_acoplar_avaliacao` recusa com 'horario_ocupado' — é 409, não 500.
-    let slot;
-    try {
-      [slot] = await sb('PATCH', `agenda_avaliacao?id=eq.${id}&ativo=eq.true&reservado_em=is.null&inicio=gt.${encodeURIComponent(limite)}&select=id,inicio,meet_url`,
-        { reservado_em: new Date().toISOString(), nome, telefone, email, resumo: resumo || null, origem: String(b.origem || '').slice(0, 60) || null });
-    } catch (e) {
-      if (/horario_ocupado/.test(e.message)) return res.status(409).json({ error: 'Esse horário acabou de ser reservado. Escolha outro.' });
-      throw e;
-    }
-    if (!slot) return res.status(409).json({ error: 'Esse horário acabou de ser reservado. Escolha outro.' });
+    const OCUPADO = 'Esse horário acabou de ser reservado. Escolha outro.';
+    const [escolhido] = await sb('GET', `agenda_avaliacao?id=eq.${id}&select=inicio`);
+    if (!escolhido) return res.status(409).json({ error: OCUPADO });
+    const r = await sb('POST', 'rpc/agenda_reservar', {
+      p_inicio: escolhido.inicio, p_telefone: telefone, p_nome: nome, p_origem: String(b.origem || 'site').slice(0, 60), p_confirmada: true, p_email: email, p_resumo: resumo || null,
+    });
+    // Página aberta: quem digita o telefone de outra pessoa não fica sabendo o horário nem recebe a sala dela.
+    if (r?.motivo === 'ja_tem' || r?.ja_era) return res.status(409).json({ error: 'Este WhatsApp já tem uma reunião marcada. Para trocar o horário ou receber o link, chame a gente no WhatsApp.' });
+    if (!r?.ok) return res.status(409).json({ error: OCUPADO });
+    const slot = r.reserva;
 
     const quando = quandoExtenso(slot.inicio);
     const primeiro = nome.split(' ')[0];
@@ -87,11 +84,14 @@ export default async function handler(req, res) {
       await sb('PATCH', `agenda_avaliacao?id=eq.${slot.id}&select=id`, { meet_url: gm.sala.uri, meet_space: gm.sala.space })
         .catch((e) => console.error('[agenda-avaliacao] sala nova não gravada na reserva (o e-mail leva a certa):', e?.message || e));
       // Convite na agenda do dono, com o cliente convidado (lembrete do próprio Google). Best-effort.
-      await criarEventoAgenda({
+      const ev = await criarEventoAgenda({
         titulo: `Avaliação individual BidPro: ${nome}`,
         descricao: `WhatsApp: ${formatarTelefone(telefone)}\nE-mail: ${email}${resumo ? `\n\nSobre o caso:\n${resumo}` : ''}\n\nSala (com transcrição): ${gm.sala.uri}`,
         local: gm.sala.uri, inicioISO: slot.inicio, duracaoMin: 60, convidados: [{ email, nome }],
       }).catch((e) => console.error('[agenda-avaliacao] evento na agenda:', e?.message || e));
+      // Com o id, remarcar ou cancelar pelo WhatsApp tira o evento da agenda.
+      if (ev?.eventId) await sb('PATCH', `agenda_avaliacao?id=eq.${slot.id}&select=id`, { gcal_evento_id: ev.eventId })
+        .catch((e) => console.error('[agenda-avaliacao] id do evento não gravado:', e?.message || e));
     } else console.warn('[agenda-avaliacao] sem Google Meet, link fixo do horário:', gm.motivo);
     const avisos = await Promise.allSettled([
       enviarEmail({
