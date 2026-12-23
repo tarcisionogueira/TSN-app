@@ -555,7 +555,10 @@ async function main() {
 
   // Zero pronto não é "a fonte está vazia" — é coleta quebrada até prova em contrário
   // (mesmo princípio de todos os coletores do repo, ver scraper-gestao.mjs).
-  if (!prontos.length) {
+  // Feed cheio e nenhum imóvel NOVO é o dia comum, não coleta quebrada (23/12): saía aqui com total 0, o monitor acusava a
+  // fonte zerada, e as praças dos 59 já conhecidos deixavam de ser renovadas logo abaixo.
+  const jaConhecidosNoFeed = todosCandidatos.length - candidatos.length;
+  if (!prontos.length && !jaConhecidosNoFeed) {
     await registrarSaude(supabase, 'BAYIT', [], 'feed_xml', {
       ok: false, semCota: semCotaVisto,
       metricas: { n: 0, uf_pct: 0, valor_pct: 0, link_pct: 0, foto_pct: 0 },
@@ -573,7 +576,7 @@ async function main() {
     return;
   }
 
-  const { error } = await supabase.from('imoveis_leilao').upsert(prontos, { onConflict: 'fonte_id', ignoreDuplicates: false });
+  const { error } = !prontos.length ? { error: null } : await supabase.from('imoveis_leilao').upsert(prontos, { onConflict: 'fonte_id', ignoreDuplicates: false });
   if (error) { console.error('erro ao gravar:', error.message); process.exit(1); }
   console.log(`✅ ${prontos.length} imóveis do Portal Bayit gravados/atualizados.`);
 
