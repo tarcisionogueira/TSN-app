@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, Phone, BarChart3, ClipboardList, Bell, MoreVertical, Plus, Camera, FileText, ChevronLeft } from 'lucide-react';
+import { MessageCircle, CheckCircle2, Send, Paperclip, Bot, Loader2, UserCheck, RefreshCw, AlertCircle, Clock, User, Mail, Megaphone, Phone, CalendarDays, BarChart3, ClipboardList, Bell, MoreVertical, Plus, Camera, FileText, ChevronLeft } from 'lucide-react';
 import AlertasCentral from '../components/AlertasCentral';
 import DossieCliente from '../components/DossieCliente';
 import LigacaoWa from '../components/LigacaoWa';
@@ -22,6 +22,7 @@ import { recarregaAgrupada } from '../utils/recarregaAgrupada';
 import { semMarkdown } from '../utils/semMarkdown';
 import ModelosWhatsapp from '../components/ModelosWhatsapp';
 import LinksVendaAtendimento from '../components/LinksVendaAtendimento';
+import AgendaReunioes from '../components/AgendaReunioes';
 import GarantiaCampanha from '../components/GarantiaCampanha';
 import { ehAppInstalado, instalarAppAtendimento, noEnderecoDoApp } from '../utils/manifestoAtendimento';
 
@@ -307,9 +308,10 @@ export default function Atendimento() {
   // 11/12 (dono): o menu é de TELAS — cada botão mostra só a sua tela ('chamados' | 'email' | 'campanhas' |
   // 'painel'). Antes Campanhas e Painel abriam EMPILHADOS sobre a fila, como filtros acumulados.
   // 11/12: o push de falha abre ?modo=alertas direto na central.
-  const modoDaUrl = (search) => (abreCaixa(search) ? 'email' : new URLSearchParams(search).get('modo') === 'alertas' ? 'alertas' : null);
+  const modoDaUrl = (search) => (abreCaixa(search) ? 'email' : new URLSearchParams(search).get('modo') === 'alertas' ? 'alertas' : new URLSearchParams(search).get('modo') === 'agenda' ? 'agenda' : null);
   const [modo, setModo] = useState(() => modoDaUrl(loc.search) || 'chamados');
   useEffect(() => { const m = modoDaUrl(loc.search); if (m) setModo(m); }, [loc.search]);
+  const [agendaPara, setAgendaPara] = useState(null);   // 23/12: conversa de onde se pediu "Reunião"
   const fileRef = useRef();
   const msgEndRef = useRef();
   // Caixa que ROLA a conversa (13/12, dono: "clico numa conversa e a tela inteira sobe e desce, a lista da esquerda
@@ -496,6 +498,13 @@ export default function Atendimento() {
       setChamados(lista);
     }
     setLoading(false);
+  }
+
+  async function abrirDaAgenda(id) {
+    const { data, error } = await supabase.from('chamados').select('*').eq('id', id).maybeSingle();
+    if (error || !data) { alert(`Não consegui abrir esta conversa${error ? ` (${error.message})` : ''}.`); return; }
+    setModo('chamados');
+    abrirChamado(data);
   }
 
   async function abrirChamado(c) {
@@ -805,6 +814,8 @@ export default function Atendimento() {
   // Campanhas e Painel sumiam porque só eram desenhados na tela de chamados).
   const telas = [
     ['chamados', 'Chamados', MessageCircle, true],
+    // 23/12 (dono): a agenda das reuniões da Assessoria, com o link da sala, dentro do app de atendimento.
+    ['agenda', 'Agenda', CalendarDays, podeCampanha],
     ['email', 'E-mail', Mail, podeCaixa],
     ['campanhas', 'Campanhas', Megaphone, podeCampanha],
     ['painel', 'Painel de abordagens', BarChart3, ehDonoSistema],
@@ -825,7 +836,7 @@ export default function Atendimento() {
     // Tamanho fixo (24/09, pedido do dono): a grade da página não estica os botões.
     <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', alignSelf: 'start', flexWrap: 'wrap' }}>
       {telas.map(([k, l, Icon]) => (
-        <button key={k} type="button" onClick={() => setModo(k)} aria-pressed={telaAtual === k}
+        <button key={k} type="button" onClick={() => { if (k === 'agenda') setAgendaPara(null); setModo(k); }} aria-pressed={telaAtual === k}
           style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, minWidth: estreito ? 0 : 140, flex: estreito ? '1 1 auto' : '0 0 auto', boxSizing: 'border-box', padding: '0 14px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 800, cursor: 'pointer',
             background: telaAtual === k ? '#111111' : 'white', color: telaAtual === k ? 'white' : '#334155' }}>
           <Icon size={15} /> {l}
@@ -844,6 +855,7 @@ export default function Atendimento() {
           <CampanhasWa key={campanhasVer}
             onNova={() => { setModo('chamados'); setDestinoNova('publico'); setNovaConversa(false); setTimeout(() => setNovaConversa(true), 0); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
         )}
+        {telaAtual === 'agenda' && <AgendaReunioes pessoaInicial={agendaPara} aoAbrirConversa={abrirDaAgenda} />}
         {telaAtual === 'painel' && <PainelAbordagens />}
         {telaAtual === 'alertas' && <AlertasCentral />}
       </div>
@@ -944,6 +956,13 @@ export default function Atendimento() {
                 style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: 'white', color: '#0D63DB', border: '1px solid #0D63DB', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                 <ClipboardList size={14} /> Dossiê
               </button>
+              {podeCampanha && chamadoAtivo.canal === 'whatsapp' && (
+                <button type="button" title="Marcar a reunião individual da Assessoria com esta pessoa"
+                  onClick={() => { setAgendaPara({ chamado_id: chamadoAtivo.id, nome: chamadoAtivo.user_nome || '', telefone: '' }); setModo('agenda'); }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: estreito ? '7px 10px' : '8px 14px', background: 'white', color: '#0D63DB', border: '1px solid #0D63DB', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                  <CalendarDays size={14} /> Reunião
+                </button>
+              )}
               {!estreito && chamadoAtivo.canal === 'whatsapp' && situacaoWa?.oficial && chamadoAtivo.status !== 'finalizado' && (
                 <button type="button" disabled={!!ligarPara && ligarPara.id !== chamadoAtivo.id} title={ligarPara && ligarPara.id !== chamadoAtivo.id ? 'Feche a ligação aberta antes de ligar para outra pessoa' : 'Ligar para a pessoa pelo WhatsApp'}
                   onClick={() => setLigarPara({ id: chamadoAtivo.id, nome: chamadoAtivo.user_nome || 'Contato' })}

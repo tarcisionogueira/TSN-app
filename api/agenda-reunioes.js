@@ -1,0 +1,151 @@
+/**
+ * /api/agenda-reunioes — a agenda das reuniões individuais da Assessoria dentro do Atendimento (23/12, dono: "um campo
+ * para a gente poder acessar essa agenda e o link da reunião"). Só equipe que atende (admin, analista, consultor).
+ *
+ * GET  → a grade (6 horários por dia útil), dos últimos 14 dias aos próximos 21, com quem marcou, o link da sala, a
+ *        situação da transcrição e da análise; e os leads quentes para a Assessoria que ainda não têm reunião.
+ * POST { acao: 'marcar', inicio, chamado_id | telefone, nome, email?, assunto? } → reserva já confirmada (a equipe combinou
+ *        com a pessoa), com sala própria. NÃO manda mensagem a ninguém: a tela entrega o texto com o link para enviar.
+ * POST { acao: 'criar_sala', id } → sala própria do Meet com transcrição para reserva que ficou no link fixo do horário.
+ *
+ * Quem reserva é a função `agenda_reservar` do banco (trava por horário e por telefone, mexe nas duas agendas juntas).
+ * Bloquear, confirmar e cancelar ficam no Admin › Equipe › Agenda.
+ */
+export const config = { runtime: 'nodejs', maxDuration: 60 };
+
+import { getUser, getUserRoleById } from './_auth.js';
+import { criarSalaMeet } from './_meet.js';
+import { criarEventoAgenda } from './_gcal.js';
+import { conversaDoTelefone } from './_reuniao-aprendizado.js';
+import { erroTelefone, normalizarTelefoneBR, formatarTelefone } from './_telefone.js';
+
+const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const SVC = process.env.SUPABASE_SERVICE_KEY;
+const PAPEIS = ['admin', 'analista', 'consultor'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const RECUSAS = {
+  indisponivel: 'Esse horário não está mais livre. Escolha outro.',
+  telefone_invalido: 'Telefone inválido: informe DDD e número.',
+};
+
+async function sb(method, path, body, prefer) {
+  const r = await fetch(`${SB}/rest/v1/${path}`, {
+    method, headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(8000),
+  });
+  if (!r.ok) throw new Error(`PostgREST ${r.status} em ${path.split('?')[0]}: ${(await r.text().catch(() => '')).slice(0, 200)}`);
+  return r.status === 204 ? null : r.json().catch(() => null);
+}
+
+/** Linha da agenda + sala + transcrição → o que a tela mostra. Pura. */
+export function montarHorario(a, { sala = null, transcricao = null, ocupadoPorAnalista = false, chamadoId = null } = {}) {
+  const reservado = !!a.reservado_em;
+  const situacao = reservado ? (a.estado || 'reservada') : ocupadoPorAnalista ? 'analista' : a.ativo ? 'livre' : 'bloqueado';
+  const base = { id: a.id, inicio: a.inicio, duracao_min: a.duracao_min, situacao };
+  if (!reservado) return base;
+  return {
+    ...base, nome: a.nome, telefone: a.telefone, email: a.email, resumo: a.resumo, origem: a.origem, expira_em: a.expira_em || null,
+    meet_url: a.meet_url, sala_propria: !!a.meet_space, chamado_id: chamadoId,
+    transcricao: transcricao ? transcricao.analise_status : sala?.status === 'sem_transcricao' ? 'sem_transcricao' : a.meet_space ? 'aguardando' : 'sem_sala',
+    motivo: transcricao?.analise_erro || (sala?.status === 'sem_transcricao' ? sala.ultimo_erro : null),
+    analise: transcricao?.analise || null,
+  };
+}
+
+async function listar() {
+  const de = encodeURIComponent(new Date(Date.now() - 14 * 86400e3).toISOString());
+  const ate = encodeURIComponent(new Date(Date.now() + 22 * 86400e3).toISOString());
+  const [agenda, slots, quentes] = await Promise.all([
+    sb('GET', `agenda_avaliacao?inicio=gte.${de}&inicio=lte.${ate}&select=*&order=inicio.asc&limit=500`),
+    sb('GET', `slots_reuniao?data_hora=gte.${de}&data_hora=lte.${ate}&reservado_por=not.is.null&select=data_hora&limit=500`),
+    sb('POST', 'rpc/reunioes_leads_quentes', {}),
+  ]);
+  const reservadas = agenda.filter((a) => a.reservado_em);
+  const espacos = reservadas.map((a) => a.meet_space).filter(Boolean).map((s) => `"${s}"`).join(',');
+  const [salas, transcricoes, conversas] = await Promise.all([
+    espacos ? sb('GET', `meet_salas?space_name=in.(${encodeURIComponent(espacos)})&select=space_name,status,ultimo_erro`) : [],
+    espacos ? sb('GET', `transcricoes_reuniao?meet_space=in.(${encodeURIComponent(espacos)})&select=meet_space,analise_status,analise_erro,analise`) : [],
+    Promise.all(reservadas.map((a) => conversaDoTelefone(sb, a.telefone))),
+  ]);
+  const chamadoDe = new Map(reservadas.map((a, i) => [a.id, conversas[i]?.chamado_id || null]));
+  const doAnalista = new Set(slots.map((s) => Date.parse(s.data_hora)));
+  return {
+    horarios: agenda.map((a) => montarHorario(a, {
+      sala: salas.find((s) => s.space_name === a.meet_space), transcricao: transcricoes.find((t) => t.meet_space === a.meet_space),
+      ocupadoPorAnalista: doAnalista.has(Date.parse(a.inicio)), chamadoId: chamadoDe.get(a.id),
+    })),
+    quentes: quentes.map((q) => ({ nome: q.nome, telefone: q.telefone, chamado_id: q.chamado_id, temperatura: q.temperatura, ultima_msg_em: q.ultima_msg_em })),
+  };
+}
+
+/** Sala própria + convite na agenda Google. A reserva já existe: falha aqui não a derruba, volta como aviso. */
+async function darSala(reserva) {
+  const gm = await criarSalaMeet({ titulo: `Avaliação individual: ${reserva.nome || 'lead'}`, inicioISO: reserva.inicio, origem: 'avaliacao', refId: reserva.id });
+  if (!gm.sala) return { aviso: `A sala com transcrição não foi criada (${gm.motivo}). Vale o link fixo do horário, sem transcrição.` };
+  // Só grava se a reserva ainda é a mesma e ninguém criou outra sala no mesmo instante.
+  const ok = await sb('PATCH', `agenda_avaliacao?id=eq.${reserva.id}&meet_space=is.null&reservado_em=eq.${encodeURIComponent(reserva.reservado_em)}&select=id`,
+    { meet_url: gm.sala.uri, meet_space: gm.sala.space }, 'return=representation');
+  if (!ok?.length) return { conflito: true };
+  const ev = await criarEventoAgenda({
+    titulo: `Avaliação individual BidPro: ${reserva.nome || 'lead'}`,
+    descricao: `WhatsApp: ${formatarTelefone(normalizarTelefoneBR(reserva.telefone))}${reserva.resumo ? `\n\nSobre o caso:\n${reserva.resumo}` : ''}\n\nSala (com transcrição): ${gm.sala.uri}`,
+    local: gm.sala.uri, inicioISO: reserva.inicio, duracaoMin: reserva.duracao_min || 60, convidados: [],
+  }).catch((e) => { console.error('[agenda-reunioes] evento na agenda:', e?.message || e); return null; });
+  const evId = ev?.eventId || ev?.id;
+  if (evId) await sb('PATCH', `agenda_avaliacao?id=eq.${reserva.id}`, { gcal_evento_id: evId }, 'return=minimal').catch((e) => console.error('[agenda-reunioes] evento não anotado:', e?.message || e));
+  return { meet_url: gm.sala.uri, aviso: gm.sala.transcricaoAuto ? null : 'O Google criou a sala sem ligar a transcrição sozinha: ligue em Atividades › Transcrição ao entrar.' };
+}
+
+async function marcar(b, res) {
+  const inicio = Date.parse(b.inicio);
+  if (!Number.isFinite(inicio)) return res.status(400).json({ error: 'Escolha um horário.' });
+  let telefone = String(b.telefone || '').replace(/\D/g, '');
+  if (UUID.test(String(b.chamado_id || ''))) {
+    const [c] = (await sb('GET', `wa_conversas?chamado_id=eq.${b.chamado_id}&select=telefone&limit=1`)) || [];
+    if (c?.telefone) telefone = c.telefone;
+  }
+  const erroTel = !telefone ? 'Informe o WhatsApp da pessoa.' : erroTelefone(normalizarTelefoneBR(telefone));
+  const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const email = String(b.email || '').trim().toLowerCase();
+  const erro = erroTel || (nome.length < 2 ? 'Informe o nome da pessoa.' : email && !EMAIL_OK.test(email) ? 'E-mail inválido.' : null);
+  if (erro) return res.status(400).json({ error: erro });
+  const r = await sb('POST', 'rpc/agenda_reservar', {
+    p_inicio: new Date(inicio).toISOString(), p_telefone: normalizarTelefoneBR(telefone), p_nome: nome, p_origem: 'atendimento', p_confirmada: true,
+    p_email: email || null, p_resumo: String(b.assunto || '').trim().slice(0, 1000) || null, p_antecedencia_min: 0,
+  });
+  if (!r?.ok) {
+    const quando = r?.reserva?.inicio && new Date(r.reserva.inicio).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+    return res.status(409).json({ error: r?.motivo === 'ja_tem' ? `Esta pessoa já tem reunião marcada para ${quando}.` : RECUSAS[r?.motivo] || 'Não foi possível marcar agora.' });
+  }
+  if (r.ja_era) return res.status(200).json({ ok: true, ja_era: true, id: r.reserva.id, meet_url: r.reserva.meet_url });
+  const sala = await darSala(r.reserva);
+  return res.status(200).json({ ok: true, id: r.reserva.id, meet_url: sala.meet_url || r.reserva.meet_url, aviso: sala.aviso || null });
+}
+
+export default async function handler(req, res) {
+  if (!SB || !SVC) return res.status(500).json({ error: 'Supabase não configurado' });
+  res.setHeader('Cache-Control', 'no-store');
+  const user = await getUser(req);
+  if (!user) return res.status(401).json({ error: 'Não autenticado' });
+  try {
+    if (!PAPEIS.includes(await getUserRoleById(user.id))) return res.status(403).json({ error: 'Só a equipe de atendimento' });
+    if (req.method === 'GET') return res.status(200).json(await listar());
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido' });
+    const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    if (b.acao === 'marcar') return await marcar(b, res);
+    if (b.acao === 'criar_sala') {
+      const [reserva] = Number.isInteger(b.id) ? (await sb('GET', `agenda_avaliacao?id=eq.${b.id}&reservado_em=not.is.null&select=*`)) || [] : [];
+      if (!reserva || Date.parse(reserva.inicio) < Date.now() - 3600e3) return res.status(404).json({ error: 'Reunião não encontrada ou já passou.' });
+      if (reserva.meet_space) return res.status(200).json({ ok: true, meet_url: reserva.meet_url });
+      const sala = await darSala(reserva);
+      if (sala.conflito) return res.status(409).json({ error: 'A reserva mudou agora mesmo. Atualize a agenda.' });
+      if (!sala.meet_url) return res.status(502).json({ error: sala.aviso });
+      return res.status(200).json({ ok: true, ...sala });
+    }
+    return res.status(400).json({ error: 'Ação desconhecida' });
+  } catch (e) {
+    console.error('[agenda-reunioes]', e?.message || e);
+    return res.status(502).json({ error: 'Não consegui ler ou gravar a agenda agora. Tente de novo.' });
+  }
+}

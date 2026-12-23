@@ -43038,3 +43038,13 @@ Revisão das conversas das últimas 30 h (anúncio do workshop e campanha da Ass
   - O Mário real ainda não recebeu o link: a equipe precisa mandar à mão (janela de 24 h aberta até 23/12 às 08:40).
 
 - **Preço na campanha da Assessoria (dono, 22/12):** quem pergunta recebe o preço do catálogo e o êxito por faixa, e na mesma mensagem o convite para a reunião com o especialista (pergunta o que falta do dossiê ou "quer agendar?"). Texto em `app_config.wa_lancamentos`, cópia anterior em `wa_lancamentos_backup_20261222c` (migração 20261222_assessoria_preco_e_reuniao.sql).
+
+## 23/12 — Agenda no Atendimento e reunião alimentando a IA do WhatsApp
+- **Tela:** Atendimento › Agenda (`AgendaReunioes.jsx`, `/api/agenda-reunioes`; admin, analista, consultor): próximas reuniões com o link, grade de
+  6 horários, leads quentes sem reunião (`reunioes_leads_quentes()`), reuniões feitas com a análise. Botão "Reunião" na conversa. Marcar NÃO envia
+  mensagem: a tela dá o texto. Bloquear/confirmar/cancelar e a IA que agenda na conversa são da sessão paralela (`20261223a`, `wa_agenda_modo`).
+- **Aprendizado:** a transcrição da avaliação individual era guardada e nada a lia. Agora `_reuniao-aprendizado.js` (no `meet-transcricoes-cron`)
+  gera análise em `transcricoes_reuniao.analise`, completa o dossiê, entra no contexto da IA (`textoUltimaLigacao`) e no supervisor sem identificação.
+- **Ritmo do supervisor:** o corte de 3 dias cravados virava 4 (12, 16 e 21/12); agora 3 dias menos 2 h, e `maxTokens` 7000 (a auditoria de ~27
+  diretrizes podia cortar o JSON). 1ª rodada com auditoria: 24/12 06:41 UTC.
+- **Atenção:** reserva no link fixo do horário (sem `meet_space`) não é transcrita; a tela avisa e cria a sala própria.

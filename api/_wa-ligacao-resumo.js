@@ -8,6 +8,7 @@
 import { iaTexto } from './_claude.js';
 import { transcreverBytes } from './_wa-audio.js';
 import { COLUNAS_PERFIL, VOCABULARIO_DOSSIE, lerDossie, mesclarNoPerfil } from './_wa-dossie.js';
+import { textoUltimaReuniao } from './_reuniao-aprendizado.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -176,8 +177,13 @@ export async function gravacoesDevidas(sb) {
   return ls.filter((l) => acaoDaGravacao(l));
 }
 
-/** Última ligação com resumo, para a IA do WhatsApp continuar de onde a conversa parou. */
+/** Última ligação e última reunião por vídeo (23/12) com resumo, para a IA do WhatsApp continuar de onde a conversa parou. */
 export async function textoUltimaLigacao(sb, telefone) {
+  // Uma leitura que falha não apaga a outra.
+  const reuniao = await textoUltimaReuniao(sb, telefone).catch((e) => { console.warn('[wa-ligacao] última reunião ilegível (segue sem):', e?.message || e); return ''; });
+  return `${await textoLigacao(sb, telefone)}${reuniao}`;
+}
+async function textoLigacao(sb, telefone) {
   const [l] = (await sb('GET', `wa_ligacoes?telefone=eq.${encodeURIComponent(telefone)}&resumo=not.is.null&select=criado_em,resumo&order=criado_em.desc&limit=1`)) || [];
   if (!l?.resumo?.resumo) return '';
   const r = l.resumo;
