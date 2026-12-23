@@ -62,13 +62,18 @@ const MOD = { extrajudicial: 'leilão de banco', judicial: 'leilão judicial', v
 function Caso({ rotulo, c, veiculo }) {
   if (!c) return null;
   const oque = veiculo ? c.veiculo : `${maiuscula(c.tipo)} em ${c.cidade}${c.uf ? ` (${c.uf})` : ''}${c.bairro ? `, ${c.bairro}` : ''}`;
-  const base = veiculo ? `FIPE ${reais(c.fipe)}` : `avaliado em ${reais(c.avaliacao)}`;
+  // Avaliação desconhecida (o leiloeiro só publicou o mínimo) vem nula: a frase não inventa percentual sobre ela.
+  const base = veiculo ? `FIPE ${reais(c.fipe)}` : c.avaliacao ? `avaliado em ${reais(c.avaliacao)}` : '';
   return (
     <div style={{ background: '#fff', border: `1px solid ${C.linha}`, borderRadius: 10, padding: '9px 12px', marginBottom: 7 }}>
       <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: 1, textTransform: 'uppercase', color: C.ouro }}>{rotulo}</div>
       <div style={{ fontSize: 14, fontWeight: 800, color: C.noite, lineHeight: 1.3 }}>{oque}</div>
       <div style={{ fontSize: 13, color: C.tinta, lineHeight: 1.4 }}>
-        {base}{c.minimo ? `, mínimo ${reais(c.minimo)}` : ''}: arrematado por <b>{reais(c.lance)}</b> ({c.pct}%{veiculo ? ' da FIPE' : ' da avaliação'}){!veiculo && MOD[c.modalidade] ? `, ${MOD[c.modalidade]}` : ''}
+        {base}{c.minimo ? `${base ? ', m' : 'M'}ínimo ${reais(c.minimo)}` : ''}: arrematado por <b>{reais(c.lance)}</b>
+        {c.pct != null ? ` (${c.pct}%${veiculo ? ' da FIPE' : ' da avaliação'})` : ''}
+        {c.vezes_minimo ? `, ${String(c.vezes_minimo).replace('.', ',')} vezes o mínimo` : ''}
+        {c.lances ? `, ${c.lances} lances` : ''}
+        {!veiculo && MOD[c.modalidade] ? `, ${MOD[c.modalidade]}` : ''}
       </div>
     </div>
   );
