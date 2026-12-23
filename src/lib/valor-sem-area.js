@@ -34,6 +34,9 @@ export function limparContaSemArea(consolidado) {
   return { ...(consolidado || {}), valorEstimadoImovel: 0, areaConsiderada: 0, baseCalculo: '', yieldBruto: 0, yieldLiquido: 0 };
 }
 
+/** Sem área conhecida numa base por m², a conta da IA é sobre área suposta, mesmo quando ela própria não deu o valor. */
+export const contaSemArea = ({ areaM2, baseTipo }) => BASES_POR_M2.includes(baseTipo) && !(Number(areaM2) > 0);
+
 /** O relatório achou o preço do m², mas falta a área construída para virar valor? (a tela pede a metragem) */
 export function faltaAreaParaValor({ mercado, tipo, areaM2, valorMercado }) {
   if (!mercado || Number(areaM2) > 0 || Number(valorMercado) > 0) return false;

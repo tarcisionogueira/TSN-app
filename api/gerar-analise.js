@@ -37,7 +37,7 @@ import { NIVEIS, vendasDe, locacoesDe, totalAmostrasDe, MIN_AMOSTRAS_ANTES_DO_NI
 import { aplicarCondicoesEdital } from '../src/lib/condicoes-pagamento.js';
 import { MIN_COMPARAVEIS_LOCAIS, cidadeEscritaDaAmostra } from '../src/lib/origem-amostras.js';
 import { avaliarTerrenoExcedente, fraseTerrenoExcedente } from '../src/lib/terreno-excedente.js';
-import { valorDaIaUtilizavel, limparContaSemArea } from '../src/lib/valor-sem-area.js';
+import { valorDaIaUtilizavel, limparContaSemArea, contaSemArea } from '../src/lib/valor-sem-area.js';
 import { indicePrecifica, indiceApenasContexto, rotuloNivelIndice } from '../src/lib/indice-precifica.js';
 import { comCascataBusca } from './_busca-modelo.js';
 import { somaAreasMultiBem, avaliacaoAtualizadaDoTexto } from './_texto-imovel.js';
@@ -3966,9 +3966,12 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
     const iaUso = valorDaIaUtilizavel({ valorIa: mercado?.consolidado?.valorEstimadoImovel, areaM2, baseTipo });
     if (iaUso.descartado && mercado) {
       mercado.valorIaDescartado = iaUso.descartado;
-      mercado.consolidado = limparContaSemArea(mercado.consolidado);
-      mercado.yieldBruto = 0; mercado.yieldLiquido = 0; // o rendimento saiu do mesmo valor recusado
       console.log('[valor-sem-area]', JSON.stringify({ imovel: String(imovelId), ...iaUso.descartado }));
+    }
+    // Fora do `if` de propósito: a IA pode zerar o valor e ainda deixar "× 120 m² estimados" na conta (Rio Claro, 23/12).
+    if (mercado && contaSemArea({ areaM2, baseTipo })) {
+      mercado.consolidado = limparContaSemArea(mercado.consolidado);
+      mercado.yieldBruto = 0; mercado.yieldLiquido = 0; // o rendimento saiu da mesma área suposta
     }
     const vEstIA = iaUso.valor;
     let valorMercado = null;

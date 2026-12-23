@@ -33,5 +33,10 @@ ok(!faltaAreaParaValor({ mercado: null, tipo: 'casa' }), 'sem relatório, não p
 const ext = readFileSync(new URL('../../api/_edital-extrato.js', import.meta.url), 'utf8');
 ok(/output_config: \{ format: FORMATO_MATRICULA \}/.test(ext) && /const FORMATO_MATRICULA = \{/.test(ext) && /pedir\(false\)/.test(ext), 'leitura da matrícula presa ao formato, com volta ao modo antigo se a API recusar');
 
+{ // 23/12: valor zerado pela própria IA (ou pesquisa reaproveitada) não pode deixar a conta suposta passar
+  const { contaSemArea } = await import('../../src/lib/valor-sem-area.js');
+  const certo = contaSemArea({ areaM2: 0, baseTipo: 'residencial' }) && !contaSemArea({ areaM2: 98, baseTipo: 'residencial' }) && !contaSemArea({ areaM2: 0, baseTipo: 'terreno' });
+  if (!certo) { console.error('✗ conta sobre área suposta'); process.exit(1); }
+}
 console.log(falhas ? `\n✗ ${falhas} falha(s)` : '\n✓ todos os casos passaram');
 process.exit(falhas ? 1 : 0);
