@@ -79,4 +79,28 @@ assert.deepEqual((await roda(async () => ({ texto: 'da IA' }))).saiu, ['da IA'])
 assert.equal((await roda(async () => ({ calar: 'hostil' }))).saiu.length, 0, 'irritada: silêncio');
 assert.match((await roda(async () => { throw new Error('IA fora'); })).saiu[0], /hoje, às 20h/, 'IA fora: texto de reserva');
 assert.equal((await roda(async () => ({ texto: 'x' }), h(1))).saiu.length, 0, 'mensagem nossa há 1 h: espera');
+// ÚLTIMA CHANCE (23/12): ninguém fica sem mensagem antes de a janela de 24 h fechar. Horas de Brasília.
+const { prazoDaRetomada, ultimaChance, toqueRecente, lembradaDoEvento } = await import('../../api/_wa-retomada.js');
+const { equipeParada, hojeDespedir: despedir } = await import('../../api/whatsapp-responder.js');
+const br = (s) => `2026-12-${s}:00-03:00`; const ms = (s) => Date.parse(br(s));
+assert.equal(prazoDaRetomada(br('22T18:15')), ms('23T18:05'), 'fecha de tarde: 10 min antes');
+assert.equal(prazoDaRetomada(br('23T03:21')), ms('23T21:00'), 'fecha de madrugada: 21h da véspera');
+assert.equal(prazoDaRetomada(br('23T08:21')), ms('23T21:00'), 'fecha cedo: 21h da véspera');
+assert.equal(prazoDaRetomada(br('22T23:52')), ms('23T21:00'), 'fecha tarde da noite: 21h do mesmo dia');
+assert.equal(prazoDaRetomada(br('22T21:30'), br('23T20:00')), ms('23T19:50'), 'convidada: antes da palestra, não durante');
+assert.equal(prazoDaRetomada(br('22T14:00'), br('23T20:00')), ms('23T13:50'), 'palestra depois do prazo não muda nada');
+assert.ok(ultimaChance(br('22T18:15'), ms('23T17:30')) && !ultimaChance(br('22T18:15'), ms('23T16:30')) && !ultimaChance(br('22T18:15'), ms('23T18:10')));
+assert.ok(!ultimaChance(undefined));
+assert.ok(despedir({ ultima_msg_deles_em: br('23T03:21') }, br('23T03:22'), ms('23T20:10'), { engajada: true }), 'engajada com janela de madrugada: sai às 20h');
+assert.ok(toqueRecente(br('23T06:59'), br('23T17:26'), ms('23T20:30')), 'botão às 17h26: nada às 20h30');
+assert.ok(!toqueRecente(br('23T14:23'), br('23T14:24'), ms('23T20:30')), 'resposta normal não é recomeço');
+assert.ok(lembradaDoEvento({ ultima_msg_deles_em: br('22T23:52'), palestra_lembrete_wa_em: br('23T08:00') }, br('23T20:00'), ms('23T19:00')));
+assert.ok(!lembradaDoEvento({ ultima_msg_deles_em: br('22T19:28'), palestra_lembrete_wa_em: br('22T19:35') }, br('23T20:00'), ms('23T19:00')), 'lembrete da noite anterior não conta');
+const eq = (x = {}) => equipeParada({ conv: { ultima_msg_deles_em: br('22T17:34'), ...x.conv }, ult: { autor: 'equipe', criado_em: br('22T18:08'), ...x.ult }, status: x.status || 'em_atendimento', agora: ms(x.em || '23T17:00') });
+assert.equal(eq(), true, 'parada com a equipe na última hora: a IA assume');
+assert.equal(eq({ ult: { autor: 'pessoa', criado_em: br('22T17:34') } }), true, 'ela escreveu e ninguém respondeu');
+assert.equal(eq({ em: '23T12:00' }), false, 'ainda há tempo: é da equipe');
+assert.equal(eq({ ult: { criado_em: br('23T16:00') } }), false, 'equipe falou há 1 h');
+assert.equal(eq({ conv: { escalada_em: br('22T17:40') } }), false, 'pediu humano e espera');
+assert.equal(eq({ status: 'aguardando_atendente' }), false); assert.equal(eq({ status: 'finalizado' }), false);
 console.log('ok — retomada: uma por silêncio, caminho pela conversa, sem frase pronta nem repetição');

@@ -22,6 +22,9 @@
 - **Ensaio sem enviar:** `/api/whatsapp-responder?acao=ensaio&retomada=1` pelo `cron-manual`. Teste: `testar:wa-retomada`.
 - **LIGADA em 23/12 (ok do dono)** após seis ensaios sem envio. Também são recusados: "ao vivo"/gravação, cumprimento ou reapresentação no meio, pergunta já feita,
   tema que a palestra não anuncia e promessa de resultado. Para desligar tudo: `RETOMADA_LIGADA = false` em `api/whatsapp-responder.js` (o botão continua).
+- **Ninguém fica sem mensagem antes de a janela de 24 h fechar (23/12, dono):** `prazoDaRetomada` = 10 min antes; se fecha entre 21h e 9h, 21h da véspera; se cai durante a
+  palestra para a qual foi convidada, 10 min antes dela. Na última hora útil a IA retoma também a conversa PARADA COM A EQUIPE (2 h sem ninguém escrever) e fica com ela (`retomarDaEquipe`).
+  Fora: pediu humano e espera, reunião marcada, despedida, irritação. Segue uma mensagem por silêncio (`toqueRecente`, `lembradaDoEvento`; o botão também conta).
 - **Medir em uma semana:** taxa de resposta das retomadas contra os números acima.
 
 ## 23/12 — Leiloeiros: baixas, documentos que faltavam e leitura única

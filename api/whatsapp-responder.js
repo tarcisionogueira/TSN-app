@@ -41,7 +41,7 @@ import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
-import { jaRetomada, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa } from './_wa-retomada.js';
+import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa } from './_wa-retomada.js';
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
@@ -1598,6 +1598,7 @@ export function hojeRetornar(conv, agora = Date.now()) {
   if (Date.parse(conv.ultima_msg_deles_em) > Date.parse(conv.oferta_em)) return false; // ela respondeu depois da oferta
   const h = horaBrasilia(new Date(agora));
   if (desdeOferta >= RETORNO_APOS_MS && h >= 8 && h < 21) return true;
+  if (desdeOferta >= RETORNO_MIN_MS && ultimaChance(conv.ultima_msg_deles_em, agora)) return true; // janela que fecha de madrugada (23/12)
   return fechaEm <= RETORNO_FIM_JANELA_MS && desdeOferta >= RETORNO_MIN_MS && h >= 7 && h < 22;
 }
 const NOME_PRODUTO = { assessoria: 'a Assessoria', curso: 'o curso', investidor_pro: 'o Investidor Pro', combo: 'o Combo', veiculos: 'o plano de Veículos', explorador: 'a conta grátis', ebook: 'o e-book' };
@@ -1605,7 +1606,7 @@ const NOME_PRODUTO = { assessoria: 'a Assessoria', curso: 'o curso', investidor_
 async function retornarOfertas(soTeste, t0) {
   const agora = Date.now();
   const desde = new Date(agora - JANELA_MS + 10 * 60 * 1000).toISOString();
-  const cands = await sb('GET', `wa_conversas?oferta_em=not.is.null&retorno_em=is.null&optout_em=is.null&canal=eq.oficial&ultima_msg_deles_em=gt.${encodeURIComponent(desde)}${soTeste}&select=*&limit=30`)
+  const cands = await sb('GET', `wa_conversas?oferta_em=not.is.null&retorno_em=is.null&optout_em=is.null&canal=eq.oficial&ultima_msg_deles_em=gt.${encodeURIComponent(desde)}${soTeste}&select=*&order=ultima_msg_deles_em.asc&limit=30`)
     .catch((e) => { console.warn('[wa-resp] retornos: não li as conversas:', e?.message || e); return []; });
   const r = { retornos: 0 };
   const cfgAgenda = await lerModoAgenda(sb);
@@ -1616,7 +1617,7 @@ async function retornarOfertas(soTeste, t0) {
     if (await temReuniaoFutura(cfgAgenda, tel)) continue;
     // A última fala tem de ser NOSSA (a oferta, sem resposta). Equipe escreveu depois? Humano conduz.
     const [ult] = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,criado_em&order=criado_em.desc&limit=1`)) || [];
-    if (!ult || ult.autor !== 'ia') continue;
+    if (!ult || ult.autor !== 'ia' || toqueRecente(conv.ultima_msg_deles_em, ult.criado_em, agora)) continue;
     // Reivindica (dois disparos não retornam duas vezes).
     const meu = await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}&retorno_em=is.null&select=telefone`, { retorno_em: new Date().toISOString() }, 'return=representation');
     if (!meu?.length) continue;
@@ -1651,7 +1652,7 @@ const RE_BOTAO = /^(quero (a )?(minha )?vaga|j[aá] entrei|agora n[aã]o|sim|n[a
 export function conversaEngajada(textosDela = []) {
   return textosDela.filter((t) => { const x = String(t || '').trim(); return x.length >= 2 && !RE_BOTAO.test(x); }).length >= 3;
 }
-export function hojeDespedir(conv, ultimaNossaEm, agora = Date.now(), { engajada = false } = {}) {
+export function hojeDespedir(conv, ultimaNossaEm, agora = Date.now(), { engajada = false, eventoEm = null } = {}) {
   if (!conv?.ultima_msg_deles_em || conv.optout_em || !ultimaNossaEm) return false;
   const deles = Date.parse(conv.ultima_msg_deles_em);
   const nossa = Date.parse(ultimaNossaEm);
@@ -1665,6 +1666,7 @@ export function hojeDespedir(conv, ultimaNossaEm, agora = Date.now(), { engajada
   const silencio = agora - nossa;
   const h = horaBrasilia(new Date(agora));
   if (!engajada && silencio >= DESPEDIDA_APOS_MS && h >= 8 && h < 21) return true;
+  if (silencio >= 3600 * 1000 && ultimaChance(conv.ultima_msg_deles_em, agora, eventoEm)) return true; // também a janela que fecha de madrugada (23/12)
   return fechaEm <= DESPEDIDA_FIM_JANELA_MS && silencio >= 3600 * 1000 && h >= 7 && h < 22;
 }
 // 15/12 (dono): 25 pessoas com vaga na palestra ouviram "vou encerrar nosso atendimento" ANTES dela (duas na manhã do
@@ -1678,13 +1680,13 @@ export function despedidaEsperaEvento(conv, grupo, agora = Date.now()) {
  * RETOMADA (23/12, api/_wa-retomada.js): a mensagem que sai quando a pessoa está calada, escrita a partir do que ela falou.
  * Devolve { texto, caminho, oferta, grupo } ou { calar: motivo }. Falha da IA LANÇA: quem chama decide o que fazer.
  */
-async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = false, hist = null }) {
+async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = false, hist = null, pedida = motivo === 'devolvida' }) {
   const ctx = await montarContexto(tel, conv, [], hist, comAgenda);
   const falas = ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => String(m.conteudo || ''));
   const nossas = ctx.mensagens.filter((m) => m.autor_tipo !== 'cliente').map((m) => String(m.conteudo || ''));
   const recusou = recusouEvento(ctx.mensagens.map((m) => ({ autor: m.autor_tipo === 'cliente' ? 'pessoa' : 'ia', texto: m.conteudo })));
   const caminho = caminhoDaRetomada({ conv, falas, assessoria: !!ctx.campanhaAssessoria, recusou, grupo: ctx.grupo });
-  if (motivo !== 'devolvida') { // devolvida pela equipe: foi pedido, a IA fala
+  if (!pedida) { // devolvida pelo botão: foi pedido, a IA fala
     const humor = humorDaPessoa(falas);
     if (humor) return { calar: humor };
     if (falas.length && ehAutomatica(falas.at(-1))) return { calar: 'resposta automática de empresa' };
@@ -1746,6 +1748,9 @@ export async function devolverParaIa(chamadoId) {
     const r = await comporRetomada({ tel, conv: { ...conv, ia_pausada_ate: null, escalada_em: null }, motivo: 'devolvida', comAgenda: agendaLigada(await lerModoAgenda(sb), tel) });
     if (r.calar) throw new Error(r.calar);
     await enviarRetomada(tel, conv, r);
+    // Conta como a mensagem deste silêncio: sem a marca, sairia outra horas depois.
+    await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { despedida_em: new Date().toISOString() }, 'return=minimal')
+      .catch((e) => console.error('[wa-resp] devolvida enviada e não marcada (pode repetir):', e?.message || e));
     await marcar(ids, { resposta_status: 'respondida', resposta_erro: 'devolvida à IA' });
     return { ok: true, enviada: true, texto: r.texto };
   } catch (e) {
@@ -1755,32 +1760,80 @@ export async function devolverParaIa(chamadoId) {
   }
 }
 
+/**
+ * CONVERSA PARADA COM A EQUIPE (23/12): na última hora útil da janela e ninguém escreve há 2 h, a IA retoma e fica com a conversa — depois
+ * disso só modelo pago. Puro. Fora: quem pediu humano e ainda espera, e o que a equipe finalizou.
+ */
+export function equipeParada({ conv, ult, status, agora = Date.now(), eventoEm = null }) {
+  if (!ult || !['em_atendimento', 'aberto'].includes(status)) return false;
+  const comEquipe = status === 'em_atendimento' || ult.autor === 'equipe';
+  if (!comEquipe || Date.parse(conv.escalada_em || '') >= Date.parse(conv.ultima_msg_deles_em)) return false;
+  return agora - Date.parse(ult.criado_em) >= 2 * 3600e3 && ultimaChance(conv.ultima_msg_deles_em, agora, eventoEm);
+}
+/** Devolve true se a mensagem saiu. A conversa só muda de mãos depois de a IA ter o que dizer. */
+async function retomarDaEquipe(conv, ch, cfgAgenda) {
+  const tel = conv.telefone;
+  const meu = await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}&or=(despedida_em.is.null,despedida_em.lt.${encodeURIComponent(conv.ultima_msg_deles_em)})&select=telefone`,
+    { despedida_em: new Date().toISOString() }, 'return=representation');
+  if (!meu?.length) return false;
+  let rt;
+  try { rt = await comporRetomada({ tel, conv: { ...conv, ia_pausada_ate: null }, motivo: 'devolvida', pedida: false, comAgenda: agendaLigada(cfgAgenda, tel) }); }
+  catch (e) {
+    console.error('[wa-resp] parada com a equipe: a IA não escreveu', tel.slice(-4), e?.message || e);
+    await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { despedida_em: conv.despedida_em || null }, 'return=minimal')
+      .catch((e2) => console.error('[wa-resp] marca da retomada não devolvida:', e2?.message || e2));
+    throw e;
+  }
+  if (!rt.texto) { console.log('[wa-resp] parada com a equipe, calada', tel.slice(-4), rt.calar); return false; }
+  const solto = await sb('PATCH', `chamados?id=eq.${ch.id}&status=in.(em_atendimento,aberto)&select=id`, { status: 'aberto', atualizado_em: new Date().toISOString() }, 'return=representation');
+  if (!solto?.length) return false; // a equipe mexeu nela agora
+  await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { ia_pausada_ate: null }, 'return=minimal');
+  const espera = (await sb('PATCH', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.recebida&or=(resposta_status.eq.pendente,and(resposta_status.eq.ignorada,resposta_erro.like.${encodeURIComponent(ESPERANDO)}*))&select=id`,
+    { resposta_status: 'respondida', resposta_erro: 'retomada antes do fim da janela' }, 'return=representation')) || [];
+  try { await enviarRetomada(tel, conv, rt); return true; }
+  catch (e) {
+    console.error('[wa-resp] parada com a equipe: não enviada', tel.slice(-4), e?.message || e);
+    await marcar(espera.map((m) => m.id), { resposta_status: 'pendente' }).catch((e2) => console.error('[wa-resp] falas não voltaram à fila:', e2?.message || e2));
+    throw e;
+  }
+}
+
 async function despedirInativos(soTeste, t0) {
   const agora = Date.now();
   const desde = new Date(agora - JANELA_MS + 10 * 60 * 1000).toISOString();
-  const cands = await sb('GET', `wa_conversas?canal=eq.oficial&optout_em=is.null&ultima_msg_deles_em=gt.${encodeURIComponent(desde)}${soTeste}&select=*&limit=50`)
+  const cands = await sb('GET', `wa_conversas?canal=eq.oficial&optout_em=is.null&ultima_msg_deles_em=gt.${encodeURIComponent(desde)}${soTeste}&select=*&order=ultima_msg_deles_em.asc&limit=100`)
     .catch((e) => { console.warn('[wa-resp] despedidas: não li as conversas:', e?.message || e); return []; });
   const r = { despedidas: 0 };
   const cfgAgenda = await lerModoAgenda(sb);
+  const evento = await grupoVigente(sb).catch((e) => { console.warn('[wa-resp] grupo vigente ilegível na retomada:', e?.message || e); return null; });
   for (const conv of cands || []) {
     if (!RETOMADA_LIGADA || Date.now() - t0 > ORCAMENTO_RETOMADA_MS) break;
     if (jaRetomada(conv, agora)) continue; // uma mensagem nossa por silêncio: lembrete, retorno e retomada contam juntos (23/12)
     const tel = conv.telefone;
     const [ult] = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,criado_em&order=criado_em.desc&limit=1`)) || [];
-    if (!ult || ult.autor !== 'ia' || !hojeDespedir(conv, ult.criado_em, agora)) continue; // equipe escreveu por último: humano conduz
+    if (!ult) continue;
+    const eventoEm = evento && jaConvidadoPara(conv, evento) ? evento.data : null;
+    if (eventoEm && lembradaDoEvento(conv, eventoEm, agora)) continue;
+    let ch = null;
+    if (conv.chamado_id) [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=id,status`)) || [];
+    if (ch && equipeParada({ conv, ult, status: ch.status, agora, eventoEm })) {
+      if (await temReuniaoFutura(cfgAgenda, tel)) continue;
+      try { if (await retomarDaEquipe(conv, ch, cfgAgenda)) r.retomadas_da_equipe = (r.retomadas_da_equipe || 0) + 1; }
+      catch (e) { console.error('[wa-resp] retomada da equipe não saiu', tel.slice(-4), e?.message || e); r.despedida_falhas = (r.despedida_falhas || 0) + 1; }
+      continue;
+    }
+    if (ult.autor !== 'ia' || toqueRecente(conv.ultima_msg_deles_em, ult.criado_em, agora) || !hojeDespedir(conv, ult.criado_em, agora, { eventoEm })) continue; // equipe escreveu por último: humano conduz
     if (await temReuniaoFutura(cfgAgenda, tel)) continue;
     const delas = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&autor=eq.pessoa&criado_em=gte.${encodeURIComponent(desde)}&select=texto&order=criado_em.desc&limit=20`)) || [];
     const dela = delas[0];
     const engajada = conversaEngajada(delas.map((m) => m.texto));
-    if (engajada && !hojeDespedir(conv, ult.criado_em, agora, { engajada })) { r.despedidas_adiadas_engajada = (r.despedidas_adiadas_engajada || 0) + 1; continue; }
+    if (engajada && !hojeDespedir(conv, ult.criado_em, agora, { engajada, eventoEm })) { r.despedidas_adiadas_engajada = (r.despedidas_adiadas_engajada || 0) + 1; continue; }
     if (ehAutomatica(dela?.texto)) continue; // robô de empresa: sem despedida nem convite (15/12)
-    let ch = null;
-    if (conv.chamado_id) [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=id,status`)) || [];
     if (ch && ['aguardando_atendente', 'em_atendimento'].includes(ch.status)) continue;
     // Campanha da assessoria: a despedida não vira convite ao grupo nem última chamada do curso (22/12).
     const daAssessoria = veioPelaAssessoria({ conv, falas: delas.map((m) => m.texto).reverse() });
     const grupo = daAssessoria ? null : await grupoVigente(sb).catch((e) => { console.warn('[wa-resp] grupo vigente ilegível na despedida:', e?.message || e); return null; });
-    if (despedidaEsperaEvento(conv, grupo, agora)) {
+    if (despedidaEsperaEvento(conv, grupo, agora) && !ultimaChance(conv.ultima_msg_deles_em, agora, eventoEm)) { // última hora útil: não espera (23/12)
       // Sem mensagem e sem marcar despedida: só fecha o chamado parado, como a despedida fecharia.
       if (ch && ['aberto', 'saudacao'].includes(ch.status)) {
         await sb('PATCH', `chamados?id=eq.${ch.id}&status=in.(aberto,saudacao)`, { status: 'finalizado', atualizado_em: new Date().toISOString() }, 'return=minimal')
@@ -1929,11 +1982,13 @@ async function ensaiarRetomada() {
     sem_evento_sem_capital: { nome: 'Rita Teste', motivo: 'silencio', hist: [...naoQuer, I('Sem problema. Quanto você tem separado?'), P('Uns 40 mil, quero aprender a comprar para revender em Campinas'), I('Dá para começar com terreno ou parcelamento.')] },
     achou_caro: { nome: 'Rita Teste', motivo: 'oferta', conv: oferta('curso'), hist: [P('Quero aprender a arrematar em Campinas para revender, tenho 40 mil'), I('O Pronto para Arrematar em 7 Dias ensina do edital ao lance, por R$ 997.'), P('Achei caro'), I('Entendo.')] },
     devolvida_link_equipe: { nome: 'Marcio Teste', motivo: 'devolvida', conv: jaNoGrupo, hist: [P('Olá! Posso ter mais informações sobre isso?'), I('Hoje, às 20h, o Tarcísio dá uma aula gratuita.'), { ...E('Olá! Segue o seu link de acesso à palestra de hoje, às 20h.'), ocorrido_em: new Date(Date.now() - 20 * 3600e3).toISOString() }, P('Ok'), E('Ótimo! Te aguardo lá.'), P('Ok')] },
+    equipe_parada: { nome: 'Hugo Teste', motivo: 'devolvida', pedida: false, hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Em qual cidade ou região você procura?'), P('Vitória, para morar, tenho uns 150 mil'), E('Tem algum bairro de preferência?'), P('Praia do Canto seria bom, é perto da escola da minha filha')] },
+    engajada_ultima_hora: { nome: 'Nara Teste', motivo: 'silencio', hist: [...naoQuer, P('Quero comprar um terreno em Sorocaba para construir, mas já caí em golpe uma vez'), I('Sinto muito por isso. Você chegou a perder dinheiro?'), P('Perdi 8 mil num site falso'), I('Isso marca mesmo. Hoje, quanto você tem separado para o terreno?')] },
     despediu: { nome: 'Pat Teste', motivo: 'silencio', hist: [P('Quero saber do plano'), I('O Investidor Pro sai por R$ 89,90 por mês.'), P('Vou estudar tudo isso com mais tempo'), I('Faz sentido.'), P('Beleza')] },
   };
   const pares = await Promise.all(Object.entries(casos).map(async ([k, c]) => {
     try {
-      const r = await comporRetomada({ tel: '5500000000000', conv: { telefone: '5500000000000', nome: c.nome, canal: 'oficial', ...c.conv }, motivo: c.motivo, produto: 'o curso', hist: c.hist });
+      const r = await comporRetomada({ tel: '5500000000000', conv: { telefone: '5500000000000', nome: c.nome, canal: 'oficial', ...c.conv }, motivo: c.motivo, produto: 'o curso', hist: c.hist, ...(c.pedida === false ? { pedida: false } : {}) });
       return [k, { ...r, texto: r.texto?.replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), grupo: !!r.grupo }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));

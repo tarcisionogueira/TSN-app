@@ -24,6 +24,38 @@ export function jaRetomada(conv, agora = Date.now()) {
     || (depois(conv.palestra_lembrete_wa_em) && agora - Date.parse(conv.palestra_lembrete_wa_em) < VALE_LEMBRETE_MS);
 }
 
+/**
+ * ÚLTIMA CHANCE (23/12, dono: "que a IA retome a conversa antes de acabar o tempo para mandar alguma mensagem"). Último momento decente para
+ * escrever antes de a janela de 24 h fechar: 10 min antes; se fecha entre 21h e 9h, vale as 21h anteriores (Brasília = UTC-3: 21h é a virada
+ * do dia em UTC); se cai durante a palestra para a qual foi convidada, 10 min antes de ela começar.
+ */
+const DIA = 24 * H, MIN = 60e3;
+export function prazoDaRetomada(delesEm, eventoEm = null) {
+  const deles = Date.parse(delesEm || '');
+  if (!Number.isFinite(deles)) return NaN;
+  let prazo = deles + DIA - 10 * MIN;
+  const hora = new Date(prazo - 3 * H).getUTCHours();
+  if (hora < 9 || hora >= 21) prazo = Math.floor(prazo / DIA) * DIA;
+  const ev = Date.parse(eventoEm || '');
+  if (prazo > ev - 10 * MIN && prazo < ev + 2 * H) prazo = ev - 10 * MIN;
+  return prazo;
+}
+/** Está na última hora útil para falar com ela? */
+export function ultimaChance(delesEm, agora = Date.now(), eventoEm = null) {
+  const falta = prazoDaRetomada(delesEm, eventoEm) - agora;
+  return falta > 0 && falta <= H;
+}
+/** A última fala é da IA e já foi um recomeço (3 h ou mais depois da dela, há menos de 10 h)? Então não cabe outro. */
+export function toqueRecente(delesEm, nossaEm, agora = Date.now()) {
+  const nossa = Date.parse(nossaEm || '');
+  return nossa - Date.parse(delesEm || '') >= 3 * H && agora - nossa < VALE_LEMBRETE_MS;
+}
+/** Lembrete desta palestra já saiu no dia dela e ela ainda não começou: ele é a mensagem deste silêncio. */
+export function lembradaDoEvento(conv, eventoEm, agora = Date.now()) {
+  const ev = Date.parse(eventoEm || ''), l = Date.parse(conv?.palestra_lembrete_wa_em || '');
+  return agora < ev && l >= Date.parse(conv?.ultima_msg_deles_em || '') && ev - l < 13 * H;
+}
+
 const RE_HOSTIL = /charlat|golpistas?\b|picaret|enganador|bando de|\bspam\b|(?:para|pare|parem|chega) (?:de|com) (?:me )?(?:mand|envi|mensag)|enchendo/;
 const RE_ENCERROU = /\b(?:tchau|vou (?:pensar|(?:estudar|analisar|avaliar|ver) .{0,25}(?:calma|tempo|tudo|isso))|depois (?:eu )?(?:te )?(?:falo|retorno|volto|chamo|vejo)|pode deixar|agora nao|nao (?:quero|tenho interesse|preciso))\b|^(?:muito )?(?:obrigad[oa]|valeu|vlw)\W*$/;
 /** 'hostil' (acusou ou mandou parar: silêncio sempre) · 'encerrou' (se despediu: não insistir) · null. Vale a última fala com conteúdo. */
@@ -61,13 +93,14 @@ const TEXTO_CAMINHO = {
 /** A nota interna que vai à IA. `motivo`: 'silencio' | 'lembrete' | 'oferta' | 'devolvida'. */
 export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', convidada = false, condicao = '', produto = '', ultimaFala = '', evitar = '' } = {}) {
   const contexto = {
-    silencio: 'a pessoa parou de responder e a janela do WhatsApp vai fechar',
+    silencio: 'a pessoa parou de responder e esta é a sua chance de reatar a conversa (não diga isso a ela)',
     lembrete: 'o evento está chegando e a pessoa está calada',
     oferta: `a pessoa não respondeu depois que você apresentou ${produto || 'um produto'}`,
     devolvida: 'alguém da equipe conduzia esta conversa e a devolveu para você: continue do ponto em que a equipe parou, sem se apresentar de novo, sem anunciar a troca e sem repetir o que a equipe já disse ou perguntou',
   }[motivo];
   return `${contexto}. Releia a conversa inteira e escreva UMA mensagem curta (até 3 frases, no máximo 60 palavras) que continue o assunto DELA. `
     + (ultimaFala ? `A última coisa que ela disse foi: "${String(ultimaFala).slice(0, 300)}". Comece por isso, principalmente se ficou sem resposta. ` : '')
+    + 'Mostre que você lembra dela: puxe UM detalhe concreto que ela contou (cidade, tipo de imóvel, objetivo, medo, prazo), sem resumir a conversa toda. '
     + `${TEXTO_CAMINHO[caminho](({ quando, convidada, condicao }))} `
     + 'Este caminho vale acima dos blocos INSCRIÇÃO, GRUPO, ESTÁGIO e ENCERRAMENTO. Use só o que ela contou; não invente fato. Não repita frase, pergunta nem link que já está na conversa: se precisar da mesma informação, pergunte de outro jeito. '
     + 'Vá direto ao assunto, sem cumprimento ("bom dia", "boa noite") e sem se apresentar: a conversa já começou. Não prometa resultado ("sem erro", "sem risco", "garantido"). Proibido: "ao vivo", "gravação", "passando para lembrar", "antes de te deixar à vontade", "vou encerrar", "qualquer dúvida é só chamar", prometer que alguém vai chamar, pedir e-mail ou nome completo, mandar lista de imóveis. '
