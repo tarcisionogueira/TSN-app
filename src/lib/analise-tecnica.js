@@ -25,8 +25,8 @@ export const NIVEIS = {
   3: { nome: 'Reforma pesada', escopo: 'infiltração, estrutura, elétrica, hidráulica, telhado ou obra inacabada' },
 };
 
-const FONTES = ['laudo', 'documental', 'edital', 'matricula'];
-const NOME_FONTE = { laudo: 'laudo de avaliação', documental: 'relatório documental', edital: 'edital', matricula: 'matrícula' };
+const FONTES = ['laudo', 'documental', 'edital', 'matricula', 'anuncio']; // `anuncio` (fotos, 23/12) por último: documento manda
+const NOME_FONTE = { anuncio: 'anúncio (fotos)', laudo: 'laudo de avaliação', documental: 'relatório documental', edital: 'edital', matricula: 'matrícula' };
 const ROTULO_PADRAO = { popular: 'popular', medio: 'médio', medio_alto: 'médio-alto', alto: 'alto' };
 
 /** popular | medio | alto, ou null. O relatório usa rótulos variados ("medio_alto", "alto_luxo", "normal"). */

@@ -37,7 +37,7 @@ import { NIVEIS, vendasDe, locacoesDe, totalAmostrasDe, MIN_AMOSTRAS_ANTES_DO_NI
 import { aplicarCondicoesEdital } from '../src/lib/condicoes-pagamento.js';
 import { MIN_COMPARAVEIS_LOCAIS, cidadeEscritaDaAmostra } from '../src/lib/origem-amostras.js';
 import { avaliarTerrenoExcedente, fraseTerrenoExcedente } from '../src/lib/terreno-excedente.js';
-import { valorDaIaUtilizavel } from '../src/lib/valor-sem-area.js';
+import { valorDaIaUtilizavel, limparContaSemArea } from '../src/lib/valor-sem-area.js';
 import { indicePrecifica, indiceApenasContexto, rotuloNivelIndice } from '../src/lib/indice-precifica.js';
 import { comCascataBusca } from './_busca-modelo.js';
 import { somaAreasMultiBem, avaliacaoAtualizadaDoTexto } from './_texto-imovel.js';
@@ -46,6 +46,7 @@ import { extrairEnderecoMatricula } from './_registro-matricula.js';
 import { enderecoDoTexto } from './_endereco-do-texto.js';
 import { areaCorroborada, fatorArea, areaMedianaComparaveis, matriculaParcial } from './_area-coerencia.js';
 import { docsManuaisSaneados } from './_docs-manuais.js';
+import { lerAnuncio, areaComProva, tecnicoDoAnuncio, textoAnuncioParaParecer } from './_leitura-anuncio.js';
 import { dataLeilaoIso } from './_data-br.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { mercadoDeOutroUsuario, copiaParaReuso } from './_reuso-relatorio.js';
@@ -1162,7 +1163,7 @@ async function extrairValoresPdf(base64, deadline) {
   const budget = deadline - Date.now();
   if (budget < 12000) return null; // sem tempo suficiente p/ a IA ler o PDF
   const data = await anthropic({
-    model: MODEL, max_tokens: 1100, // 17/12: 500 não comportava os campos técnicos, e JSON cortado perderia a leitura toda
+    model: MODEL, max_tokens: 1300, // 17/12: 500 não comportava os campos técnicos, e JSON cortado perderia a leitura toda
     system: 'Você lê documentos de leilão de imóvel. Responda SOMENTE JSON válido, sem markdown.',
     messages: [{ role: 'user', content: [
       { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: base64 }, title: 'documento do lote' },
@@ -1171,7 +1172,7 @@ async function extrairValoresPdf(base64, deadline) {
       // ganha 3 campos extras SEM custo de chamada nova (é o mesmo documento, a mesma IA já
       // com ele na tela). Cada campo é uma frase, não estrutura — o texto entra no parecer
       // como CITAÇÃO do documento, não como número calculado.
-      { type: 'text', text: 'Extraia do documento (edital/matrícula/laudo de avaliação): {"avaliacao": number, "lanceMinimo": number, "debitos": string, "condicaoImovel": string, "formaPagamento": string, "enderecoImovel": string, "municipioImovel": string, "tecnico": {"anoConstrucao": number, "idadeAnos": number, "dataAvaliacao": string, "dataVistoria": string, "vistoria": string, "conservacao": string, "problemas": [string], "padrao": string, "temFotos": boolean}}. avaliacao = valor de AVALIAÇÃO do imóvel (auto/laudo de avaliação) em reais; lanceMinimo = menor lance admitido (1º leilão/praça) em reais — SÓ números (sem "R$", sem pontos de milhar), 0 se não constar. debitos = resumo em UMA frase de dívidas/ônus/encargos que o arrematante assume conforme o documento (IPTU atrasado, condomínio em aberto, hipoteca, penhora etc.) — "" se não mencionar. condicaoImovel = resumo em UMA frase do estado físico/ocupação do imóvel conforme o documento (ex.: "em ruínas", "ocupado", "desocupado", "reformado", "pronto para morar") — "" se não constar. formaPagamento = resumo em UMA frase das formas de pagamento aceitas (à vista, financiado, parcelado, sinal + saldo) — "" se não constar. enderecoImovel = o ENDEREÇO/DESCRIÇÃO DA LOCALIZAÇÃO do IMÓVEL em si (rua, número, bairro, loteamento/condomínio), exatamente como o documento descreve ONDE o imóvel está — NUNCA o endereço de uma das partes, do perito, do procurador ou do cartório — "" se não constar. municipioImovel = o MUNICÍPIO/cidade onde o IMÓVEL está localizado conforme o documento (não a comarca do processo, se forem diferentes) — "" se não constar. tecnico = só o que o documento AFIRMA sobre a construção: anoConstrucao (0 se não constar); idadeAnos = idade real ou aparente em anos (0 se não constar); dataAvaliacao = data em que o laudo/auto de avaliação foi feito e dataVistoria = data da vistoria, em AAAA-MM-DD ("" se não constar; nunca a data de protocolo ou de juntada); vistoria = "interna" se o avaliador entrou no imóvel, "parcial" se viu só parte do interior, "externa" se só viu por fora, "" se o documento não diz; conservacao = cópia LITERAL do trecho que descreve o estado de conservação, até 200 caracteres; problemas = cópias LITERAIS curtas de trechos que relatam NESTE imóvel infiltração, rachadura, trinca, dano estrutural, telhado, elétrica ou hidráulica comprometida, ou obra inacabada ([] se não houver; ignore tabela ou texto genérico de critério); padrao = padrão construtivo citado; temFotos = true se o documento traz fotos do imóvel. NUNCA invente nenhum campo.' },
+      { type: 'text', text: 'Extraia do documento (edital/matrícula/laudo de avaliação): {"avaliacao": number, "lanceMinimo": number, "debitos": string, "condicaoImovel": string, "formaPagamento": string, "enderecoImovel": string, "municipioImovel": string, "areaConstruidaM2": number, "trechoArea": string, "tecnico": {"anoConstrucao": number, "idadeAnos": number, "dataAvaliacao": string, "dataVistoria": string, "vistoria": string, "conservacao": string, "problemas": [string], "padrao": string, "temFotos": boolean}}. avaliacao = valor de AVALIAÇÃO do imóvel (auto/laudo de avaliação) em reais; lanceMinimo = menor lance admitido (1º leilão/praça) em reais — SÓ números (sem "R$", sem pontos de milhar), 0 se não constar. debitos = resumo em UMA frase de dívidas/ônus/encargos que o arrematante assume conforme o documento (IPTU atrasado, condomínio em aberto, hipoteca, penhora etc.) — "" se não mencionar. condicaoImovel = resumo em UMA frase do estado físico/ocupação do imóvel conforme o documento (ex.: "em ruínas", "ocupado", "desocupado", "reformado", "pronto para morar") — "" se não constar. formaPagamento = resumo em UMA frase das formas de pagamento aceitas (à vista, financiado, parcelado, sinal + saldo) — "" se não constar. enderecoImovel = o ENDEREÇO/DESCRIÇÃO DA LOCALIZAÇÃO do IMÓVEL em si (rua, número, bairro, loteamento/condomínio), exatamente como o documento descreve ONDE o imóvel está — NUNCA o endereço de uma das partes, do perito, do procurador ou do cartório — "" se não constar. municipioImovel = o MUNICÍPIO/cidade onde o IMÓVEL está localizado conforme o documento (não a comarca do processo, se forem diferentes) — "" se não constar. areaConstruidaM2 = área CONSTRUÍDA/edificada (casa) ou PRIVATIVA/útil (apartamento, sala) DESTE imóvel declarada no documento — nunca a do terreno, nunca estimada, 0 se não constar; trechoArea = cópia LITERAL do trecho que declara essa área, até 200 caracteres. tecnico = só o que o documento AFIRMA sobre a construção: anoConstrucao (0 se não constar); idadeAnos = idade real ou aparente em anos (0 se não constar); dataAvaliacao = data em que o laudo/auto de avaliação foi feito e dataVistoria = data da vistoria, em AAAA-MM-DD ("" se não constar; nunca a data de protocolo ou de juntada); vistoria = "interna" se o avaliador entrou no imóvel, "parcial" se viu só parte do interior, "externa" se só viu por fora, "" se o documento não diz; conservacao = cópia LITERAL do trecho que descreve o estado de conservação, até 200 caracteres; problemas = cópias LITERAIS curtas de trechos que relatam NESTE imóvel infiltração, rachadura, trinca, dano estrutural, telhado, elétrica ou hidráulica comprometida, ou obra inacabada ([] se não houver; ignore tabela ou texto genérico de critério); padrao = padrão construtivo citado; temFotos = true se o documento traz fotos do imóvel. NUNCA invente nenhum campo.' },
     ] }],
   }, false, { retries: 0, timeoutMs: Math.min(30000, budget - 3000), noFallback: true });
   return parseJSON(extractText(data));
@@ -1368,6 +1369,8 @@ async function lerLaudoAvaliacao(imovelId, deadline, coleta = {}) {
     // PARA A BUSCA" mais abaixo, que também tem a leitura da matrícula para comparar.
     enderecoLaudo: String(ext.enderecoImovel || '').trim() || null,
     municipioLaudo: String(ext.municipioImovel || '').trim() || null,
+    // ÁREA CONSTRUÍDA DO LAUDO (23/12): o laudo era lido e a metragem dele, ignorada. Só vale com o trecho que a prova.
+    areaLaudo: ehLaudo ? areaComProva(ext.areaConstruidaM2, ext.trechoArea) : 0,
     nomeDoc,
     url: laudo.url,
   };
@@ -2038,6 +2041,7 @@ ${inp._laudo.condicaoImovel ? `- Condição/ocupação do imóvel conforme o doc
 ${inp._laudo.debitos ? `- Débitos/ônus mencionados no documento: ${inp._laudo.debitos} — trate como CUSTO/RISCO da operação na seção de débitos e na defesa.` : ''}
 ${inp._laudo.formaPagamento ? `- Forma de pagamento mencionada no documento: ${inp._laudo.formaPagamento}` : ''}
 ` : ''}
+${inp._anuncio || ''}
 ${inp._divergencia ? `
 ⚠️ DIVERGÊNCIA DE LOCALIZAÇÃO ENTRE DOCUMENTOS DO LOTE (leitura automática — cite ao cliente com transparência, é informação relevante para a decisão, não a esconda):
 ${inp._divergencia.resolvida
@@ -2327,6 +2331,14 @@ export default async function handler(req, res) {
   // edital e é colhida no bloco de área. Sem depender do laudo documental ter rodado.
   const extratoMatriculaP = extratoMatricula(String(imovelId), { deadline: Date.now() + Math.min(45000, Math.max(12000, restante() - 100000)) }).catch(() => null);
 
+  // FOTOS, DESCRIÇÃO E DEMAIS ANEXOS (23/12, dono: ler tudo o que o leiloeiro fornece). Em paralelo com as duas de cima.
+  const leituraAnuncioP = (async () => {
+    const r = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=id,link_foto,fotos,descricao,anexos,link_matricula,link_edital&limit=1`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const [im] = await r.json();
+    return im ? lerAnuncio(im, { deadline: Date.now() + Math.min(45000, Math.max(12000, restante() - 100000)) }) : null;
+  })().catch((e) => { console.warn('[leitura-anuncio] não leu o lote:', e?.message || e); return null; });
+
   // Triangula o imóvel-alvo (endereço+CEP+IBGE, grátis) se a coord for imprecisa — âncora do raio
   // de 250m/1km. Grava a coord melhor (durável). Time-boxed; roda ANTES da busca para o recorte por
   // raio já usar a âncora certa. Só re-geocodifica os ~27% imprecisos (os precisos passam direto).
@@ -2588,6 +2600,7 @@ export default async function handler(req, res) {
   const tPre = Date.now();
   try { matriculaPre = await colher(extratoMatriculaP); } catch { matriculaPre = null; }
   try { editalPre = await colher(extratoEditalP); } catch { editalPre = null; }
+  let anuncioLido = await colher(leituraAnuncioP);
   // LOTE COM VÁRIAS MATRÍCULAS (04/11, Porto Trapiche): a matrícula lida pode ser de UMA das unidades — a área
   // dela não substitui a do lote (api/_area-coerencia.js · matriculaParcial). Vale para os três pontos abaixo.
   const textoLoteMat = `${imovel?.titulo || ''} ${descricaoImovel || ''}`;
@@ -2677,6 +2690,18 @@ export default async function handler(req, res) {
       }
     }
     if (Object.keys(usados).length) console.log('[identidade-doc]', JSON.stringify({ imovel: String(imovelId), ...usados }));
+  }
+
+  // ÁREA NO LAUDO OU NO ANÚNCIO (23/12): matrícula, edital e acervo sem metragem. Só PREENCHE o vazio, só com trecho
+  // que a prove (`areaComProva`), e nunca em terreno/rural (lá a área é a do lote).
+  let areaDeOutroDoc = null;
+  if (mercadoInputs && !(Number(mercadoInputs.areaM2) > 0) && !(areaAcervoPre >= 5) && !/terreno|rural/.test(String(mercadoInputs.tipoImovel || ''))) {
+    const aLaudo = Number(laudoInfo?.areaLaudo) || 0, aAnuncio = Number(anuncioLido?.areaConstruidaM2) || 0;
+    if (aLaudo > 0 || aAnuncio > 0) {
+      areaDeOutroDoc = aLaudo > 0 ? { valor: aLaudo, fonte: 'laudo' } : { valor: aAnuncio, fonte: 'acervo' };
+      mercadoInputs.areaM2 = areaDeOutroDoc.valor;
+      console.log('[area-outro-doc]', JSON.stringify({ imovel: String(imovelId), ...areaDeOutroDoc }));
+    }
   }
 
   // REGERAÇÃO NÃO PODE DESTRUIR O RELATÓRIO QUE JÁ ESTAVA PRONTO (07/08 — achado da varredura
@@ -3205,7 +3230,8 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
     // sobre a área do cliente. Sem documental ainda, usa a área informada e a coerência abaixo
     // protege o número. Também lemos avaliação/fonte para a checagem de coerência.
     let areaM2 = Number(mercadoInputs.areaM2) || 0;
-    let avalDb = 0, fonteDb = '', areaFonte = areaDoEdital > 0 && areaM2 === areaDoEdital ? 'edital' : 'informada';
+    let avalDb = 0, fonteDb = '', areaFonte = areaDoEdital > 0 && areaM2 === areaDoEdital ? 'edital'
+      : areaDeOutroDoc && areaM2 === areaDeOutroDoc.valor ? areaDeOutroDoc.fonte : 'informada';
     let imDb = null; // reusado depois para semear/ler o Índice BidPro da microrregião
     try {
       [imDb] = await (await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=fonte,modalidade,ocupacao,valor_avaliacao,valor_minimo,valor_minimo_2,data_leilao,data_leilao_2,area_m2,ficha_juridica,cidade_norm,estado,bairro,latitude,longitude,tem_matricula_doc,forma_pagamento,doc_fatos,ficha_cef,titulo,correcao_edital&limit=1`)).json();
@@ -3233,6 +3259,8 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
       // na matrícula — nunca um número mudo passando por medição própria.
       const aAcervo = Number(imDb?.area_m2) || 0;
       if (areaM2 <= 0 && aAcervo >= 5 && aAcervo <= 100000) { areaM2 = aAcervo; areaFonte = 'acervo'; }
+      // O anúncio não traz área e ela não veio do edital: quem digitou foi o cliente (a tela diz "informada por você").
+      else if (areaM2 > 0 && !(aAcervo > 0) && areaFonte === 'informada') areaFonte = 'cliente';
       const aDoc = Number(imDb?.ficha_juridica?.areaPrivativaM2) || 0;
       const docParcial = matriculaParcial({ texto: textoLoteMat, areaMatricula: aDoc, areaAnuncio: areaAnunciada || aAcervo }).parcial;
       if (aDoc >= 5 && aDoc <= 100000 && !docParcial) { areaM2 = aDoc; areaFonte = 'matricula'; } // autoritativa
@@ -3938,7 +3966,8 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
     const iaUso = valorDaIaUtilizavel({ valorIa: mercado?.consolidado?.valorEstimadoImovel, areaM2, baseTipo });
     if (iaUso.descartado && mercado) {
       mercado.valorIaDescartado = iaUso.descartado;
-      mercado.consolidado = { ...(mercado.consolidado || {}), valorEstimadoImovel: 0 };
+      mercado.consolidado = limparContaSemArea(mercado.consolidado);
+      mercado.yieldBruto = 0; mercado.yieldLiquido = 0; // o rendimento saiu do mesmo valor recusado
       console.log('[valor-sem-area]', JSON.stringify({ imovel: String(imovelId), ...iaUso.descartado }));
     }
     const vEstIA = iaUso.valor;
@@ -4221,7 +4250,11 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
       const rT = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=tipo,criado_em,link_foto,fotos,doc_fatos&limit=1`);
       if (!rT.ok) throw new Error(`HTTP ${rT.status}`);
       const lt = (await rT.json())?.[0] || {};
-      const tecnico = { ...(lt.doc_fatos?.tecnico || {}), ...(coletaLaudo.tecnico ? { laudo: coletaLaudo.tecnico } : {}) };
+      // As fotos são lidas em paralelo: se não ficaram prontas antes da pesquisa, a esta altura já terminaram.
+      if (!anuncioLido) anuncioLido = await Promise.race([leituraAnuncioP, new Promise((r) => setTimeout(() => r(null), 3000))]);
+      mercado.leituraAnuncio = anuncioLido || null;
+      const doAnuncio = tecnicoDoAnuncio(anuncioLido);
+      const tecnico = { ...(lt.doc_fatos?.tecnico || {}), ...(coletaLaudo.tecnico ? { laudo: coletaLaudo.tecnico } : {}), ...(doAnuncio ? { anuncio: doAnuncio } : {}) };
       for (const doc of docsManuais) { // lote manual: o texto dos anexos já veio com o pedido
         const fonteDoc = doc.tipo === 'outro' ? (/laudo|avalia/i.test(doc.nome) ? 'laudo' : null) : doc.tipo;
         const lido = fonteDoc && doc.texto ? extrairTecnicoTexto(doc.texto, fonteDoc) : null;
@@ -4229,7 +4262,7 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
       }
       mercado.analiseTecnica = montarAnaliseTecnica({
         tecnico, tipo: mercadoInputs?.tipoImovel || lt.tipo, areaM2, areaTerrenoM2: mercadoInputs?.areaTerrenoM2,
-        areaConfirmada: ['matricula', 'edital'].includes(areaFonte), padrao: mercado.consolidado?.padraoImovel,
+        areaConfirmada: ['matricula', 'edital', 'laudo'].includes(areaFonte), padrao: mercado.consolidado?.padraoImovel,
         fotosCapturaEm: lt.criado_em, temFoto: !!lt.link_foto || (Array.isArray(lt.fotos) && lt.fotos.length > 0),
         laudo: { existe: coletaLaudo.existe, lido: coletaLaudo.lido || !!tecnico.laudo },
       });
@@ -4335,6 +4368,7 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
           // Débitos/condição/forma de pagamento LIDOS do laudo (não digitados pelo cliente) —
           // `promptParecer` cita como informação do PRÓPRIO documento, nunca como premissa.
           _laudo: laudoInfo,
+          _anuncio: textoAnuncioParaParecer(anuncioLido), // fotos, descrição e demais anexos (23/12)
           // Divergência de localização ENTRE DOCUMENTOS (matrícula × laudo), quando houve —
           // ver bloco "ENDEREÇO RICO PARA A BUSCA" acima. `promptParecer` expõe ao cliente em
           // vez de esconder a incerteza atrás de um endereço só.

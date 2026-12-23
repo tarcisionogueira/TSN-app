@@ -476,6 +476,17 @@ async function gravarProcessoDoLote(imovelId, numero) {
   }
 }
 
+// Resposta presa ao formato (23/12), como na matrícula: texto fora do JSON não custa mais a leitura do edital.
+const FORMATO_EDITAL = (() => {
+  const texto = { type: 'string' }, numero = { type: 'number' }, simNaoOuNada = { anyOf: [{ type: 'boolean' }, { type: 'null' }] };
+  const praca = { ordem: { type: 'integer' }, inicio: texto, fim: texto, hora: texto, valor: numero };
+  const campos = {
+    descricaoImovel: texto, tipoImovel: texto, areaConstruidaM2: numero, areaTerrenoM2: numero, enderecoCompleto: texto,
+    pracas: { type: 'array', items: { type: 'object', additionalProperties: false, properties: praca, required: Object.keys(praca) } },
+    condicoesPagamento: texto, parcelamentoPermitido: simNaoOuNada, parcelas: numero, sinalPct: numero, financiavel: simNaoOuNada,
+  };
+  return { type: 'json_schema', schema: { type: 'object', additionalProperties: false, properties: campos, required: Object.keys(campos) } };
+})();
 /**
  * EDITAL POR VISÃO — o caminho que a matrícula tinha e o edital não (17/08).
  *
@@ -535,11 +546,12 @@ async function editalPorVisao(url, imovelId, fim, alvo = {}) {
     ? `ATENÇÃO: este documento pode reunir VÁRIOS LOTES de leilão (um edital judicial cobrindo vários processos). Encontre e leia SOMENTE o lote cuja Avaliação seja aproximadamente R$ ${alvoAval || '?'}${alvoMin ? ` e/ou Lance Mínimo aproximadamente R$ ${alvoMin}` : ''} — ignore os demais lotes do documento, mesmo que apareçam antes. Se nenhum lote bater com esses valores (tolerância de ~5%), devolva os campos vazios em vez de descrever outro lote.\n\n`
     : '';
   try {
-    const resp = await anthropicFetch({
+    const pedir = (comFormato) => anthropicFetch({
       method: 'POST',
       headers: { 'x-api-key': process.env.CLAUDE_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-6', max_tokens: 900,
+        model: 'claude-sonnet-4-6', max_tokens: 1500,
+        ...(comFormato ? { output_config: { format: FORMATO_EDITAL } } : {}),
         system: 'Você é um EXTRATOR de dados de edital de leilão de imóvel. Leia com máxima atenção, INCLUSIVE páginas escaneadas/em imagem. Retorne SOMENTE JSON.',
         messages: [{ role: 'user', content: [
           bloco,
@@ -578,6 +590,8 @@ async function editalPorVisao(url, imovelId, fim, alvo = {}) {
         ] }],
       }),
     }, { retries: 1, timeoutMs: Math.max(15000, Math.min(60000, fim - Date.now())), noFallback: true });
+    let resp = await pedir(true);
+    if (resp.status === 400 && fim - Date.now() > 15000) { diag('formato recusado pela API; repetindo sem ele'); resp = await pedir(false); }
     if (!resp.ok) { diag('IA respondeu erro', { http: resp.status }); return null; } // `.ok` ANTES do corpo
     const data = await resp.json().catch(() => null);
     const texto = (data?.content || []).map((b) => b?.text || '').join('').trim();
@@ -961,6 +975,17 @@ export async function extratoEdital(imovelId, { deadline } = {}) {
  * da visão completa do documental (90), que lê o conjunto dos documentos e continua mandando.
  * Só roda quando o grátis falhou E existe documento, respeitando a cascata do arquivo.
  */
+const FORMATO_MATRICULA = {
+  type: 'json_schema',
+  schema: {
+    type: 'object', additionalProperties: false,
+    properties: {
+      areaPrivativaM2: { type: 'number' }, areaTerrenoM2: { type: 'number' }, areaTotalM2: { type: 'number' },
+      numeroMatricula: { type: 'string' }, anoConstrucao: { type: 'integer' }, anoAverbacao: { type: 'integer' },
+    },
+    required: ['areaPrivativaM2', 'areaTerrenoM2', 'areaTotalM2', 'numeroMatricula', 'anoConstrucao', 'anoAverbacao'],
+  },
+};
 async function matriculaPorVisao(url, imovelId, fim) {
   const diag = (motivo, extra = {}) => console.log('[matricula-visao]', JSON.stringify({ imovel: String(imovelId), motivo, ...extra }));
   // Toda desistência é REGISTRADA. A versão de 15/08 (manhã) saía calada em três pontos
@@ -991,17 +1016,20 @@ async function matriculaPorVisao(url, imovelId, fim) {
     if (!bloco) { diag('formato não legível', { kind: doc.kind, detalhe: doc.motivo || null }); return null; }
   } catch (e) { diag('erro no download', { erro: String(e?.message || e).slice(0, 120) }); return null; }
   try {
-    const resp = await anthropicFetch({
+    // RESPOSTA PRESA AO FORMATO (23/12, Rio Claro/SP): "retorne SOMENTE JSON" é pedido, não garantia. A IA leu a
+    // matrícula e respondeu em prosa; a leitura inteira foi jogada fora ("resposta sem JSON").
+    const pedir = (comFormato) => anthropicFetch({
       method: 'POST',
       headers: { 'x-api-key': process.env.CLAUDE_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
         model: 'claude-sonnet-4-6', max_tokens: 400,
+        ...(comFormato ? { output_config: { format: FORMATO_MATRICULA } } : {}),
         system: 'Você é um EXTRATOR de metragem de matrícula de imóvel. Leia com máxima atenção, INCLUSIVE páginas escaneadas/em imagem. Retorne SOMENTE JSON.',
         messages: [{ role: 'user', content: [
           bloco,
           { type: 'text', text: 'Extraia as metragens da DESCRIÇÃO DO IMÓVEL nesta matrícula.\n'
             + '• "areaPrivativaM2": área PRIVATIVA (apartamento/sala) ou CONSTRUÍDA/EDIFICADA (casa) — a área da EDIFICAÇÃO. NÃO é a do terreno/lote, NÃO é a área comum, NÃO é a fração ideal. Se a matrícula DECOMPÕE a área ("776,43 m² de área construída, sendo 710,43 m² para a residência e 66,00 m² para a piscina"), use SÓ a da edificação (710,43): piscina, quadra, deck e telheiro não são área construída para avaliação.\n'
-            + '• "areaTerrenoM2": área do TERRENO/lote.\n'
+            + '• "areaTerrenoM2": área do TERRENO/lote. Se a matrícula não der a área, mas der as medidas de um lote RETANGULAR (frente igual aos fundos e lados iguais: "12,00 metros de frente, igual medida nos fundos, 15,00 de cada lado"), devolva frente × lado (180). Lote irregular sem área declarada: 0.\n'
             + '• "areaTotalM2": área TOTAL (privativa + comum), só se a matrícula disser "área total".\n'
             + '• "numeroMatricula": o número da matrícula.\n'
             + '• "anoConstrucao": ano em que a construção foi CONCLUÍDA, só se a matrícula afirmar o ano (ex.: "construído em 1998").\n'
@@ -1011,6 +1039,9 @@ async function matriculaPorVisao(url, imovelId, fim) {
         ] }],
       }),
     }, { retries: 1, timeoutMs: Math.max(15000, Math.min(60000, fim - Date.now())), noFallback: true });
+    let resp = await pedir(true);
+    // Formato recusado (400) não pode custar a leitura: repete como era antes, só com o pedido no texto.
+    if (resp.status === 400 && fim - Date.now() > 12000) { diag('formato recusado pela API; repetindo sem ele'); resp = await pedir(false); }
     if (!resp.ok) { diag('IA respondeu erro', { http: resp.status }); return null; } // `.ok` ANTES do corpo
     const data = await resp.json().catch(() => null);
     const texto = (data?.content || []).map((b) => b?.text || '').join('').trim();

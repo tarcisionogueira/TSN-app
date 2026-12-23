@@ -24,3 +24,19 @@ export function valorDaIaUtilizavel({ valorIa, areaM2, baseTipo }) {
   }
   return { valor: Math.round(v), descartado: null };
 }
+
+/**
+ * Tira do consolidado tudo o que a IA calculou sobre a área que supôs (23/12, casa em Rio Claro/SP). Zerar só o
+ * valor deixava na tela "R$ 3.750,55/m² × 120 m² de área padrão estimada" e um rendimento de 6,67%: os 120 m² não
+ * estão em documento nenhum, e quem lia entendia que a metragem era conhecida e a conta é que tinha falhado.
+ */
+export function limparContaSemArea(consolidado) {
+  return { ...(consolidado || {}), valorEstimadoImovel: 0, areaConsiderada: 0, baseCalculo: '', yieldBruto: 0, yieldLiquido: 0 };
+}
+
+/** O relatório achou o preço do m², mas falta a área construída para virar valor? (a tela pede a metragem) */
+export function faltaAreaParaValor({ mercado, tipo, areaM2, valorMercado }) {
+  if (!mercado || Number(areaM2) > 0 || Number(valorMercado) > 0) return false;
+  if (/terreno|rural|gleba|fazenda|s[ií]tio|ch[aá]cara|vaga/i.test(String(tipo || ''))) return false;
+  return Number(mercado.precoMedioM2) > 0 || mercado.valorIaDescartado?.motivo === 'area_desconhecida';
+}

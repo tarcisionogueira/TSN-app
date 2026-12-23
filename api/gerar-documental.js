@@ -997,7 +997,7 @@ export default async function handler(req, res) {
   // Carrega os documentos do lote do banco (fonte da verdade).
   let row = null;
   try {
-    const [r] = await (await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=tipo,endereco,cidade,estado,modalidade,fonte,fonte_id,url_lote,link_edital,link_matricula,link_regras_venda,anexos,numero_processo,ficha_cef,data_leilao,data_fim,area_m2,valor_avaliacao,valor_minimo,fracionado,matricula_checada_em,fotos,link_foto&limit=1`)).json();
+    const [r] = await (await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=tipo,endereco,cidade,estado,modalidade,fonte,fonte_id,url_lote,link_edital,link_matricula,link_regras_venda,anexos,numero_processo,ficha_cef,data_leilao,data_fim,area_m2,valor_avaliacao,valor_minimo,fracionado,matricula_checada_em,fotos,link_foto,descricao&limit=1`)).json();
     row = r || null;
   } catch { /* segue com o que veio no body */ }
 
@@ -1402,6 +1402,12 @@ export default async function handler(req, res) {
     if (body?.textoEdital) blocos.push({ type: 'text', text: `=== EDITAL (texto informado) ===\n${String(body.textoEdital).slice(0, 60000)}` });
     if (body?.textoMatricula) blocos.push({ type: 'text', text: `=== MATRÍCULA (texto informado) ===\n${String(body.textoMatricula).slice(0, 60000)}` });
 
+    // DESCRIÇÃO DO LOTE (23/12, dono: ler tudo o que o leiloeiro fornece). Traz ressalva que muda o risco e às vezes só
+    // está ali ("a alienação recai só sobre os direitos aquisitivos"). Não entra em `lidos`: não é documento e não
+    // pode satisfazer a trava de matrícula/edital.
+    const descricaoLote = String(row?.descricao || '').trim();
+    if (descricaoLote.length >= 40) blocos.push({ type: 'text', text: `=== DESCRIÇÃO DO LOTE NO ANÚNCIO (texto do leiloeiro, NÃO é documento cartorário; havendo contradição, valem a matrícula e o edital, e a divergência deve ser apontada) ===\n${descricaoLote.slice(0, 12000)}` });
+
     // FOTOS DO IMÓVEL (18/09, pedido do dono): até então o documental só lia DOCUMENTOS
     // (matrícula/edital/anexos) — nunca a foto do anúncio. Sem isso, uma edificação pronta
     // e substancial numa matrícula registrada só como "terreno" (área construída não
@@ -1415,7 +1421,7 @@ export default async function handler(req, res) {
       // em 30 dias leram foto (o cruzamento foto × matrícula de 18/09 nunca rodou). A CAPA vai primeiro: ela é
       // re-hospedada no nosso bucket em várias fontes (BAYIT, CEF), então é lida de graça mesmo quando o CDN do
       // leiloeiro barra o servidor.
-      const listaFotos = [...new Set([row?.link_foto, ...(Array.isArray(row?.fotos) ? row.fotos : [])].filter((u) => /^https?:\/\//i.test(String(u || ''))))].slice(0, 4);
+      const listaFotos = [...new Set([row?.link_foto, ...(Array.isArray(row?.fotos) ? row.fotos : [])].filter((u) => /^https?:\/\//i.test(String(u || ''))))].slice(0, 8); // 23/12: eram 4; o teto de 15 s abaixo continua valendo
       const deadlineFotos = Math.min(deadline, Date.now() + 15000);
       for (const urlFoto of listaFotos) {
         if (Date.now() > deadlineFotos) break;

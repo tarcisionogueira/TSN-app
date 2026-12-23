@@ -17,6 +17,7 @@ import { ehTextoSoCarimbo, ehEditalMultiLote, textoUtil, escolherParcelamento, e
 import { calcularMetricasCenario, calcularTetoLance, calcularSAC, calcularPrice, calcularVPL, calcularTIR, calcularPayback, calcularMultiplo, fluxoLocacao, TMA_PADRAO, fmt, fmtPct, moedaOuTraco, pctOuTraco, SEM_MEDIDA } from '../utils/calculos';
 import { caixaMatriculaUrl, caixaRegrasVendaUrl } from '../utils/caixa';
 import { ehDocArquivo, ehMatriculaValida, hrefDoc } from '../utils/documento';
+import { faltaAreaParaValor } from '../lib/valor-sem-area';
 import { loadImoveis, saveImoveis, generateId } from '../utils/storage';
 import { useAuth } from '../contexts/AuthContext';
 import { useAnalises } from '../contexts/AnalisesContext';
@@ -1723,6 +1724,7 @@ export default function Analise() {
   // Item 2: correções que o documental achou nos docs e que impactam o mercadológico já gerado
   // (ex.: cidade/metragem diferentes) — a tela informa o IMPACTO e oferece regerar ao usuário.
   const [correcoesMercado, setCorrecoesMercado] = useState(null);
+  const [areaDigitada, setAreaDigitada] = useState('');
   // Custos lidos NO EDITAL que o sistema aplicou sozinho na projeção (comissão, taxa
   // administrativa, IPTU, condomínio) — a tela precisa dizer o que mudou e por quê.
   const [custosEdital, setCustosEdital] = useState(null);
@@ -1841,6 +1843,7 @@ export default function Analise() {
     setDocsManuais([]);
     setUrlEdital(imovelInicial?.linkEdital || '');
     // O pedido ao leiloeiro é DESTE lote: sem zerar, o próximo imóvel abria com "✓ Pedido enviado" e sem o botão (23/12).
+    setAreaDigitada('');
     setFaltaMatMercado(null);
     setPedidoLeiloeiroTexto(null);
     setTextoLeiloeiro('');
@@ -2518,7 +2521,10 @@ export default function Analise() {
   // servidor: achado real 12/09, galpão de Feira de Santana — matrícula confirmou 2.500 m²,
   // mercado.areaAlerta saiu null, e mesmo assim a tela mostrava "área não confirmada".
   const areaConfirmadaPelaMatricula = mercado?.metodologia?.area?.fonte === 'matricula';
-  const _aArea = Number(d.areaM2) || Number(d.areaTerrenoM2) || 0;
+  // Terreno só é base quando o imóvel É terreno: R$/m² de casa × área do lote seria um valor inventado (23/12).
+  const tipoPorTerreno = !d.tipo || /terreno|rural|gleba|fazenda|s[ií]tio|ch[aá]cara/i.test(String(d.tipo));
+  const semAreaConstruida = faltaAreaParaValor({ mercado, tipo: d.tipo, areaM2: d.areaM2, valorMercado: d.valorMercado });
+  const _aArea = Number(d.areaM2) || (tipoPorTerreno ? Number(d.areaTerrenoM2) : 0) || 0;
   const _aPm2 = Number(mercado?.precoMedioM2) || 0;
   const _aAvalM2 = Number(d.valorAvaliacao) > 0 && _aArea > 0 ? Number(d.valorAvaliacao) / _aArea : 0;
   // `avaliacaoDefasada` (04/11): o servidor concluiu que a área é sustentada pelo lote e a avaliação é que destoa.
@@ -4270,7 +4276,7 @@ export default function Analise() {
         {/* ── VALORES DE REFERÊNCIA (topo): avaliação do leilão + lance mínimo da
              praça + venda estimada no mercado. Os 3 números que o leigo compara. ── */}
         {(() => {
-          const area = Number(d.areaM2) || Number(d.areaTerrenoM2) || 0;
+          const area = Number(d.areaM2) || (tipoPorTerreno ? Number(d.areaTerrenoM2) : 0) || 0;
           // 'matricula' | 'acervo' | 'informada' | 'cliente' — gravado pelo gerador.
           const fonteArea = mercado?.metodologia?.area?.fonte || null;
           const pm2 = precoM2DoRelatorio(mercado);
@@ -4376,7 +4382,7 @@ export default function Analise() {
                 <div style={{ fontSize:10.5, opacity:0.85, marginTop:10, lineHeight:1.5 }}>
                   Base de mercado: <strong>Índice BidPro</strong> (base própria da região) — sem anúncios comparáveis ativos no momento; a conta de comparáveis não se aplica.
                 </div>
-              ) : mercado?.consolidado?.baseCalculo ? (
+              ) : semAreaConstruida ? null : mercado?.consolidado?.baseCalculo ? (
                 <div style={{ fontSize:10.5, opacity:0.85, marginTop:10, lineHeight:1.5 }}>
                   Base de mercado ({(mercado?.consolidado?.unidadeValor || '').replace(/_/g,' ') || 'por tipo'}): {mercado.consolidado.baseCalculo}.{fraseOrigemAmostras(mercado, d.cidade, nAmostras)} Valor conservador para revenda em prazo saudável.
                   {mercado?.consolidado?.terrenoExcedente?.haExcedente && !mercado.consolidado.terrenoExcedente.avaliado && (
@@ -4400,12 +4406,31 @@ export default function Analise() {
                   comparáveis passam de 3x; abaixo disso o erro passava inteiramente calado. */}
               {!areaSuspeita && area > 0 && fonteArea !== 'matricula' && (
                 <div style={{ fontSize:10.5, opacity:0.75, marginTop:6, lineHeight:1.5 }}>
-                  Metragem de {fmt(area)} m² {fonteArea === 'cliente' ? 'informada por você' : fonteArea === 'edital' ? 'lida no edital do leilão' : 'conforme o anúncio do leiloeiro'} — <strong>não confirmada na matrícula</strong>. O valor de mercado é calculado sobre ela; o relatório documental lê a matrícula e confirma a área real.
+                  Metragem de {fmt(area)} m² {fonteArea === 'cliente' ? 'informada por você' : fonteArea === 'edital' ? 'lida no edital do leilão' : fonteArea === 'laudo' ? 'lida no laudo de avaliação' :'conforme o anúncio do leiloeiro'} — <strong>não confirmada na matrícula</strong>. O valor de mercado é calculado sobre ela; o relatório documental lê a matrícula e confirma a área real.
                 </div>
               )}
             </div>
           );
         })()}
+        {/* ── FALTA A ÁREA CONSTRUÍDA (23/12): achamos o preço do m² e nenhum documento diz a metragem da casa. Antes a
+            tela só mostrava "—" e ninguém entendia por que as contas não saíram. ── */}
+        {semAreaConstruida && !gerandoMercado && (
+          <div style={{ background:'#fffbeb', border:'2px solid #f59e0b', borderRadius:14, padding:'16px 18px', color:'#78350f', lineHeight:1.6 }}>
+            <div style={{ fontSize:15, fontWeight:900, color:'#92400e', marginBottom:4 }}>Falta só a área construída para fechar as contas</div>
+            <div style={{ fontSize:13 }}>
+              {Number(mercado?.precoMedioM2) > 0 && <>Encontramos o preço da região: <strong>R$ {fmt(mercado.precoMedioM2)} por m²</strong>. </>}
+              Não encontramos a metragem construída nos documentos deste leilão{Number(d.areaTerrenoM2) > 0 ? <> (só a do terreno: {fmt(d.areaTerrenoM2)} m²)</> : null}. Sem ela não dá para calcular valor de mercado, lucro e teto de lance, e não vamos inventar um número. O carnê do IPTU e o cadastro da prefeitura costumam informar.
+            </div>
+            <div style={{ display:'flex', gap:8, flexWrap:'wrap', alignItems:'center', marginTop:10 }}>
+              <input type="number" min="5" inputMode="decimal" aria-label="Área construída em metros quadrados" placeholder="Área construída (m²)" value={areaDigitada} onChange={e => setAreaDigitada(e.target.value)}
+                style={{ padding:'9px 12px', border:'1px solid #fcd34d', borderRadius:8, fontSize:14, width:190 }}/>
+              <button disabled={!(Number(areaDigitada) >= 5)} onClick={() => { const areaM2 = Number(areaDigitada); up('areaM2', areaM2); gerarRelMercado({ areaM2 }); }}
+                style={{ padding:'9px 16px', background: Number(areaDigitada) >= 5 ? '#d97706' : '#d6d3d1', color:'white', border:'none', borderRadius:8, fontWeight:800, fontSize:13, cursor: Number(areaDigitada) >= 5 ? 'pointer' : 'not-allowed' }}>
+                Calcular com esta metragem
+              </button>
+            </div>
+          </div>
+        )}
         {/* ── CUSTOS DO EDITAL APLICADOS NA PROJEÇÃO: o cliente precisa saber que a conta
             mudou por causa do DOCUMENTO (e não por um ajuste invisível do sistema). ── */}
         {custosEdital?.aplicados?.length > 0 && (
