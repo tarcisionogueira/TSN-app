@@ -20,6 +20,8 @@
 - **Devolver para a IA:** `POST /api/atendimento-whatsapp {chamado_id, acao:'devolver_ia'}` tira a pausa, reabre o chamado e a IA continua na hora.
   Janela de 24 h fechada: devolve, mas só fala quando a pessoa escrever.
 - **Ensaio sem enviar:** `/api/whatsapp-responder?acao=ensaio&retomada=1` pelo `cron-manual`. Teste: `testar:wa-retomada`.
+- **LIGADA em 23/12 (ok do dono)** após seis ensaios sem envio. Também são recusados: "ao vivo"/gravação, cumprimento ou reapresentação no meio, pergunta já feita,
+  tema que a palestra não anuncia e promessa de resultado. Para desligar tudo: `RETOMADA_LIGADA = false` em `api/whatsapp-responder.js` (o botão continua).
 - **Medir em uma semana:** taxa de resposta das retomadas contra os números acima.
 
 ## 23/12 — Leiloeiros: baixas, documentos que faltavam e leitura única

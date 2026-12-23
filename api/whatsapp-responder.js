@@ -69,7 +69,7 @@ const SVC = process.env.SUPABASE_SERVICE_KEY;
 const JANELA_MS = 24 * 3600 * 1000;
 const PAUSA_ESCALADA_MS = 12 * 3600 * 1000;
 const ORCAMENTO_MS = 45000;
-const RETOMADA_LIGADA = false; // 23/12: sobe desligada, ensaia em produção sem enviar, e só então liga
+const RETOMADA_LIGADA = true; // ligada em 23/12 (ok do dono) depois de seis ensaios sem envio; false desliga todas as retomadas automáticas
 const ORCAMENTO_RETOMADA_MS = 35000; // cada retomada pode levar duas chamadas à IA; a função morre aos 60 s
 // 10/12 (arena): humano conduz, mas a pessoa não fica sozinha — 30 min sem resposta, a IA retoma.
 export const ESPERA_HUMANO_MS = 30 * 60000;
@@ -1705,7 +1705,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
     return { out, texto, recusa: motivoRecusa(texto, nossas) };
   };
   let r = await pedir();
-  if (r.recusa) r = await pedir(r.recusa);
+  for (let i = 0; i < 2 && r.recusa; i++) r = await pedir(r.recusa);
   if (r.recusa) return { calar: `texto recusado: ${r.recusa}`, caminho };
   const convida = !!grupo && !convidada;
   return { texto: convida ? colarGrupo(r.texto, grupo.link) : r.texto, caminho, oferta: caminho === 'evento' ? null : r.out.oferta || null, grupo: convida ? grupo : null };

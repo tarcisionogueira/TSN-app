@@ -48,6 +48,7 @@ assert.equal(motivoRecusa(''), 'vazia');
 // Textos que a IA escreveu no ensaio de 23/12 em produção.
 assert.match(motivoRecusa('Sem problemas, hoje às 20h tem outra apresentação ao vivo com o Tarcísio. Você consegue acompanhar hoje?'), /ao vivo/);
 assert.match(motivoRecusa('A gravação não fica no ar, mas a palestra passa de novo hoje às 20h. Consegue ver?'), /gravação/);
+assert.match(motivoRecusa('A palestra não fica gravada, mas passa de novo hoje, às 20h. Consegue entrar?'), /gravação/);
 assert.match(motivoRecusa('Boa noite! Hoje às 20h a palestra passa de novo. Consegue ver?'), /cumprimentou/);
 assert.match(motivoRecusa('Aqui é o Fred, assistente virtual do BidPro. Você quer falar com um especialista?', ['Santos tem boa procura.']), /apresentou/);
 const reserva = 'Quanto você tem separado de reserva para essa operação?';

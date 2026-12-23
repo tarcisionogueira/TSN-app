@@ -95,7 +95,7 @@ export function motivoRecusa(texto, nossas = []) {
   if (t.length < 15) return 'vazia';
   if (t.length > 700) return 'longa demais';
   if (RE_CHAVAO.test(plano(t))) return 'usou frase pronta proibida';
-  if (/\bao vivo\b|\bgravacao\b/.test(plano(t))) return 'disse "ao vivo" ou falou de gravação';
+  if (/\bao vivo\b|\bgrava(?:cao|coes|d[ao]s?)\b/.test(plano(t).replace(/cursos? gravados?/g, ' '))) return 'disse "ao vivo" ou falou de gravação';
   if (RE_EVENTO.test(plano(t)) && RE_TEMA.test(plano(t))) return 'atribuiu à palestra um tema que ela não anuncia: diga só que mostra como analisar um imóvel de leilão antes do lance';
   if (RE_PROMESSA.test(plano(t))) return 'prometeu resultado ou ausência de risco';
   if (RE_CUMPRIMENTO.test(plano(t))) return 'cumprimentou no meio da conversa';
