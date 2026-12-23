@@ -83,6 +83,12 @@
       ],
       "maxDuration": 300
     },
+    "api/ler-documentos.js": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 300
+    },
     "api/gerar-documental.js": {
       "regions": [
         "gru1"

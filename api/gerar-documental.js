@@ -8,7 +8,6 @@
 // financeira e o mercado ficam no relatório MERCADOLÓGICO (gerar-analise.js).
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
-import { createHash } from 'node:crypto';
 import { getUser, isCronAuthorized } from './_auth.js';
 import { logAtividade } from './_atividade.js';
 import { leilaoEncerrado, respostaLeilaoEncerrado, ehEquipe } from './_leilao-encerrado.js';
@@ -17,10 +16,11 @@ import { refererExigido } from './_foto-hotlink.js';
 import { capturarDocsLoginOnDemand, temLoginParaFonte } from './_leiloeiro-auth.js';
 import { anthropicFetch } from './_claude.js';
 import { custoRespostaClaude, registrarCustoGeracao, registrarUso } from './_uso.js';
-import { buscarProcessosCNJ, gerarParecerRisco, buscarDjen } from './_cnj.js';
+import { buscarProcessosCNJ, gerarParecerRisco, buscarDjen, normalizarNomeParte } from './_cnj.js';
 import { buscarQSA } from './_pj-socio.js';
 import { aprenderNaEmissao, vicioRegen } from './_aprendizado.js';
 import { normalizarDocumento } from './_doc-normalizar.js';
+import { temTextoUtil } from './_doc-leitura.js';
 import { consultarComunicaDJEN } from './_laudo-fontes.js';
 import { juntarPartesDocumento } from './_partes-processo.js';
 import { geocodificarCascata, coordValida, rankNivel } from './_geo.js';
@@ -36,6 +36,7 @@ import { docsManuaisSaneados, textosDosDocsManuais } from './_docs-manuais.js';
 import { dataLeilaoIso } from './_data-br.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { condicoesDaOferta } from './_superbid-condicoes.js';
+import { impressaoDoc, leiturasDoLote, textoDaLeitura, pistasProcessuais, ORIENTACAO_JURIDICA } from './_apontamentos.js';
 import { documentalDeOutroUsuario, copiaParaReuso } from './_reuso-relatorio.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -670,6 +671,8 @@ async function lerDoc(url, deadline, info = {}) {
   return doc;
 }
 
+const mesmoNome = (a, b) => !!a && !!b && normalizarNomeParte(a) === normalizarNomeParte(b);
+
 const promptDocumental = (im, temProc) => `Você é advogado especialista em leilões de imóveis. Analise os DOCUMENTOS anexados (edital, matrícula e demais anexos do lote)${temProc ? ' e os PROCESSOS consultados no CNJ' : ''} e produza uma ANÁLISE DOCUMENTAL E JURÍDICA do imóvel:
 - Tipo: ${im.tipo || 'imóvel'} — ${im.endereco || ''}, ${im.cidade || ''}/${im.estado || ''}
 - Modalidade: ${im.modalidade || 'não informada'}
@@ -1263,6 +1266,10 @@ export default async function handler(req, res) {
     // PDF chega por duas URLs diferentes (a cópia em `imovel_anexos` e a URL montada da
     // fonte), que são strings distintas.
     const vistosConteudo = new Set();
+    // LEITURA ÚNICA (23/12, dono): o que o mercadológico já leu na íntegra não é relido por imagem aqui. Casa pelo
+    // CONTEÚDO do arquivo; documento sem leitura completa segue como PDF, igual a antes. Ver `_apontamentos.js`.
+    const leiturasProntas = podeCache ? await leiturasDoLote(String(imovelId)) : new Map();
+    const leiturasUsadas = [];
     // DOCUMENTOS FORNECIDOS QUE NÃO CONSEGUIMOS LER (01/10, regra do dono: "se não conseguiu ler o
     // documento não pode liberar o relatório"). Cada falha entra aqui com o motivo; a trava de
     // liberação, depois da IA, decide. 404/410 = o leiloeiro não tem mais o arquivo naquele link
@@ -1337,9 +1344,7 @@ export default async function handler(req, res) {
         // O hash tem de sair do que o documento REALMENTE é: `doc.text` está vazio num bloco
         // de imagem, então mandar imagem pelo ramo de texto daria o MESMO hash para todas —
         // e da segunda em diante cada uma seria descartada como "duplicata".
-        const impressao = (doc.kind === 'pdf' || doc.kind === 'imagem')
-          ? `${doc.kind}:${createHash('sha1').update(doc.base64).digest('hex')}`
-          : `txt:${createHash('sha1').update(String(doc.text || '')).digest('hex')}`;
+        const impressao = impressaoDoc(doc);
         if (vistosConteudo.has(impressao)) {
           console.log('[documental] duplicata ignorada', JSON.stringify({ rotulo: u.rotulo, tipo: tipoDoc || u.tipo || null }));
           continue; // NÃO consome vaga do cap: sobra para um documento DIFERENTE
@@ -1385,12 +1390,18 @@ export default async function handler(req, res) {
         const tipoArquivo = u.tipo || tipoDoc;
         const tipoFinal = ehPaginaLote && ['edital', 'regras_venda', 'regras', 'matricula', 'matricula_registrada'].includes(tipoArquivo) ? 'pagina_lote' : tipoArquivo;
         const rotuloFinal = tipoFinal === 'pagina_lote' ? `Página do lote no site do leiloeiro (não é o ${u2.rotulo}; só o texto do anúncio)` : u2.rotulo;
-        lidos.push({ rotulo: rotuloFinal, url: u.url, kind: doc.kind, cache: deCache, tipo: tipoFinal, charsTexto, arquivo: !ehPaginaLote });
+        lidos.push({ rotulo: rotuloFinal, url: u.url, kind: doc.kind, cache: deCache, tipo: tipoFinal, charsTexto, arquivo: !ehPaginaLote, ...(leiturasProntas.has(impressao) ? { leituraUnica: true } : {}) });
         // PDF vira bloco `document`, IMAGEM vira bloco `image` (matrícula fotografada ou
         // digitalizada em JPEG/PNG — a IA lê as duas), e texto segue como texto. O `else`
         // antigo mandava tudo que não fosse PDF como texto, o que transformava imagem em
         // ruído no prompt. Ver `_doc-leitura.js`.
-        if (doc.kind === 'pdf') blocos.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: doc.base64 }, title: u2.rotulo });
+        const pronta = leiturasProntas.get(impressao)?.leitura;
+        if (pronta) {
+          leiturasUsadas.push(pronta);
+          // Com camada de texto no PDF, o texto integral vai junto (barato): nada do original se perde.
+          const integral = temTextoUtil(textoParaChecar) ? `\n\nTEXTO INTEGRAL DO ARQUIVO:\n${textoParaChecar.slice(0, 60000)}` : '';
+          blocos.push({ type: 'text', text: textoDaLeitura(pronta, rotuloFinal) + integral });
+        } else if (doc.kind === 'pdf') blocos.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: doc.base64 }, title: u2.rotulo });
         else if (doc.kind === 'imagem') blocos.push({ type: 'image', source: { type: 'base64', media_type: doc.mediaType, data: doc.base64 } });
         else blocos.push({ type: 'text', text: `=== ${rotuloFinal} (${u.url}) ===\n${doc.text}` });
       }
@@ -1554,7 +1565,8 @@ export default async function handler(req, res) {
     await flush();
 
     // 2) Consulta o CNJ (quando há processo e UF). Modalidade judicial prioriza.
-    const procNum = body?.processoNumero || row?.numero_processo || null;
+    const pistas = pistasProcessuais(leiturasUsadas);
+    const procNum = body?.processoNumero || row?.numero_processo || (pistas.processo && cnjValido(pistas.processo) ? pistas.processo : null);
     const procNome = body?.processoNome || null;
     let cnj = null;
     const temBuscaCnj = (procNum || procNome) && im.estado;
@@ -1575,6 +1587,13 @@ export default async function handler(req, res) {
     // 'pendente' como o DEFAULT de etapa que ainda nem começou (linha ~92 abaixo) — reusar o
     // mesmo nome aqui faria toda etapa "ainda não iniciada" (mercadológico incluso, mesmo
     // componente de tela) piscar o ícone de alerta indevidamente.
+    // PROCESSOS DO DEVEDOR ANTES DO PARECER (23/12): sem processo confirmado, a busca por nome só rodava depois da IA e
+    // o parecer saía sem ela. Com o nome já lido, consulta agora; o resultado é reaproveitado mais abaixo.
+    let cnjNomePre = null;
+    if (!cnj?.total && pistas.nome && deadline - Date.now() > 60000) {
+      try { cnjNomePre = await buscarProcessosCNJ({ nome_parte: pistas.nome, documento: pistas.documento, modalidade: im.modalidade, deadlineMs: 30000 }); }
+      catch (e) { console.warn('[documental] CNJ por nome (antes do parecer) falhou:', e?.message || e); }
+    }
     // Auditoria 30/09 (itens 1 e 10): o que CONFIRMA o processo do lote é a consulta por NÚMERO; a
     // busca por nome (DJEN) acha processos da parte, não prova este. E falha ≠ "não localizado".
     let cnjConfirmaNumero = !!(procNum && cnj?.total);
@@ -1606,6 +1625,11 @@ export default async function handler(req, res) {
     if (temProc) {
       const resumoProc = cnj.processos.slice(0, 8).map(p => `- ${p.numero} (${p.tribunal || ''}) classe ${p.classe || '-'} | riscos: ${(p.riscos || []).map(r => r.categoria).join(', ') || 'nenhum'}`).join('\n');
       content.push({ type: 'text', text: `=== PROCESSOS CNJ (${cnj.total}) ===\nParecer automático: ${cnj.parecer?.texto || ''}\n${resumoProc}` });
+    }
+    if (leiturasUsadas.length) content.push({ type: 'text', text: ORIENTACAO_JURIDICA });
+    if (cnjNomePre?.total) {
+      const l = (cnjNomePre.processos || []).slice(0, 8).map((p) => `- ${p.numero} (${p.tribunal || ''}) classe ${p.classe || '-'} | riscos: ${(p.riscos || []).map((r) => r.categoria).join(', ') || 'nenhum'}${p.homonimo_possivel ? ' | PODE SER HOMÔNIMO: não afirme que é do devedor' : ''}`).join('\n');
+      content.push({ type: 'text', text: `=== PROCESSOS EM NOME DO DEVEDOR (busca por nome, ${cnjNomePre.total}) ===\nNão são o processo do leilão. Avalie se algum atinge o imóvel ou questiona a venda.\n${l}` });
     }
     // PUBLICAÇÕES DO DJEN NO PARECER (01/10, pendência de 30/09): o DJEN era consultado só DEPOIS da
     // IA e entrava no relatório como "N comunicações" — o TEOR (suspensão, embargos, nulidade da
@@ -1832,6 +1856,13 @@ export default async function handler(req, res) {
       }
     } catch { /* nunca trava o laudo */ }
 
+    // O devedor já veio da leitura única: não paga o passe focado para descobrir de novo.
+    if (!docOk && pistas.documento && ((pistas.documento.length === 11 && cpfValido(pistas.documento)) || (pistas.documento.length === 14 && cnpjValido(pistas.documento)))
+      && (!execNome || mesmoNome(execNome, pistas.nome))) {
+      execDoc = pistas.documento; ex.executadoDoc = execDoc; docOk = true;
+      if (!execNome) { execNome = pistas.nome; ex.executadoNome = execNome; }
+    }
+
     // ── FALLBACK 1: PASSE DE EXTRAÇÃO FOCADO ───────────────────────────────────
     // O passe geral (que produz o parecer inteiro) às vezes NÃO captura o CPF/nome/
     // processo da matrícula — aí certidões e CNJ não rodam e o relatório sai "vazio".
@@ -1887,7 +1918,7 @@ export default async function handler(req, res) {
       if (folgaNome < 8000) { cnjViaNome = true; cnjNomeFalhou = true; }
       else {
         try {
-          cnjNome = await buscarProcessosCNJ({ nome_parte: execNome, documento: execDoc || null, modalidade: im.modalidade, deadlineMs: Math.min(40000, folgaNome) });
+          cnjNome = (cnjNomePre && !cnjNomePre.erros?.length && mesmoNome(execNome, pistas.nome)) ? cnjNomePre : await buscarProcessosCNJ({ nome_parte: execNome, documento: execDoc || null, modalidade: im.modalidade, deadlineMs: Math.min(40000, folgaNome) });
           cnjViaNome = true;
           cnjNomeFalhou = !!cnjNome?.erros?.length && !cnjNome?.total;
           if (cnjNome && cnjNome.total) cnj = cnjNome;

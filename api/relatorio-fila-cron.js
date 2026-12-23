@@ -93,6 +93,23 @@ async function dispararTranscricoesMeet() {
   }
 }
 
+/**
+ * LEITURA DOS DOCUMENTOS sem clique (23/12): até 3 pedidos de `leitura_pedidos` por rodada. Só espera o aceite; quem lê
+ * e grava o desfecho é /api/ler-documentos.
+ */
+async function dispararLeituras() {
+  const r = await sb('leitura_pedidos?status=eq.pendente&select=id,imovel_id,modelo&order=id.asc&limit=3');
+  if (!r.ok) { console.error('[relatorio-fila] fila de leitura ilegível HTTP', r.status); return; }
+  const pendentes = await r.json();
+  await Promise.all(pendentes.map(async (p) => {
+    const c = await sb(`leitura_pedidos?id=eq.${p.id}&status=eq.pendente`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ status: 'processando' }) });
+    if (!c.ok || !(await c.json()).length) return;
+    await fetch(`${BASE}/api/ler-documentos`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-cron-secret': CRON_SECRET },
+      body: JSON.stringify({ imovelId: p.imovel_id, modelo: p.modelo, pedidoId: p.id }), signal: AbortSignal.timeout(5000) })
+      .catch((e) => { if (e?.name !== 'TimeoutError') console.error('[relatorio-fila] leitura não disparou', p.id, e?.message || e); });
+  }));
+}
+
 export default async function handler(req, res) {
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'não autorizado' }); return; }
   if (!SUPABASE_URL || !SERVICE_KEY || !CRON_SECRET) { res.status(500).json({ error: 'env ausente' }); return; }
@@ -101,6 +118,7 @@ export default async function handler(req, res) {
   // da Vercel). Falha aqui não pode travar a fila de relatórios: loga o motivo e segue.
   try { const env = await entregarFilaEquipe(); if (env.length) console.log('[relatorio-fila] envios da equipe:', JSON.stringify(env)); }
   catch (e) { console.error('[relatorio-fila] fila de envio da equipe ilegível:', e?.message || e); }
+  try { await dispararLeituras(); } catch (e) { console.error('[relatorio-fila] fila de leitura:', e?.message || e); }
   const rp = await sb('rpc/relatorio_pedido_pegar', { method: 'POST', body: '{}' });
   if (!rp.ok) { res.status(500).json({ error: `fila ilegível HTTP ${rp.status}` }); return; }
   const [pedido] = await rp.json();

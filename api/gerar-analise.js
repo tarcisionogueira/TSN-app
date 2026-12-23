@@ -47,6 +47,7 @@ import { enderecoDoTexto } from './_endereco-do-texto.js';
 import { areaCorroborada, fatorArea, areaMedianaComparaveis, matriculaParcial } from './_area-coerencia.js';
 import { docsManuaisSaneados } from './_docs-manuais.js';
 import { lerAnuncio, areaComProva, tecnicoDoAnuncio, textoAnuncioParaParecer } from './_leitura-anuncio.js';
+import { pedirLeitura, textoParaViabilidade } from './_apontamentos.js';
 import { dataLeilaoIso } from './_data-br.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { mercadoDeOutroUsuario, copiaParaReuso } from './_reuso-relatorio.js';
@@ -2339,6 +2340,10 @@ export default async function handler(req, res) {
     return im ? lerAnuncio(im, { deadline: Date.now() + Math.min(45000, Math.max(12000, restante() - 100000)) }) : null;
   })().catch((e) => { console.warn('[leitura-anuncio] não leu o lote:', e?.message || e); return null; });
 
+  // LEITURA ÚNICA (23/12, dono): matrícula, edital, regras e anexos lidos NA ÍNTEGRA em outra função, sem disputar o
+  // tempo deste relatório. O que ficar pronto entra no parecer; tudo fica guardado para o documental não reler.
+  const leituraDocsP = pedirLeitura(imovelId);
+
   // Triangula o imóvel-alvo (endereço+CEP+IBGE, grátis) se a coord for imprecisa — âncora do raio
   // de 250m/1km. Grava a coord melhor (durável). Time-boxed; roda ANTES da busca para o recorte por
   // raio já usar a âncora certa. Só re-geocodifica os ~27% imprecisos (os precisos passam direto).
@@ -4351,6 +4356,11 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
         // comparáveis era corrigido; o texto do parecer citava sempre o endereço cru do cliente
         // (muitas vezes vazio). `pInp.endereco`/`nomeCondominio` agora herdam o valor já
         // enriquecido quando o do cliente vier vazio ou só com o bairro.
+        // Espera a leitura dos documentos só com folga (o parecer precisa de ~130 s).
+        const leituraDocs = await Promise.race([leituraDocsP, new Promise((r) => setTimeout(() => r(null), Math.min(45000, Math.max(1000, restante() - 130000))))]);
+        const docsLidos = (leituraDocs?.documentos || []).filter((x) => x.leitura);
+        mercado.leituraDocumentos = { lidos: docsLidos.length, completos: docsLidos.filter((x) => x.completa).length, prontaATempo: !!leituraDocs };
+        console.log('[leitura-documentos]', JSON.stringify({ imovel: String(imovelId), ...mercado.leituraDocumentos }));
         const pInp = {
           ...parecerInputs.d,
           endereco: String(parecerInputs.d?.endereco || '').trim() || mercadoInputs?.endereco || '',
@@ -4374,7 +4384,7 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
           // Débitos/condição/forma de pagamento LIDOS do laudo (não digitados pelo cliente) —
           // `promptParecer` cita como informação do PRÓPRIO documento, nunca como premissa.
           _laudo: laudoInfo,
-          _anuncio: textoAnuncioParaParecer(anuncioLido), // fotos, descrição e demais anexos (23/12)
+          _anuncio: [textoAnuncioParaParecer(anuncioLido), textoParaViabilidade(docsLidos.map((x) => x.leitura))].filter(Boolean).join('\n\n'), // fotos, descrição, anexos e documentos na íntegra (23/12)
           // Divergência de localização ENTRE DOCUMENTOS (matrícula × laudo), quando houve —
           // ver bloco "ENDEREÇO RICO PARA A BUSCA" acima. `promptParecer` expõe ao cliente em
           // vez de esconder a incerteza atrás de um endereço só.

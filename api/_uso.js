@@ -12,6 +12,8 @@ const PRECO = {
   'claude-sonnet-4-6':          { in: 3e-6,    out: 15e-6 },
   'claude-sonnet-5':            { in: 3e-6,    out: 15e-6 },
   'claude-haiku-4-5':           { in: 1e-6,    out: 5e-6  },
+  'claude-sonnet-5-6':          { in: 2e-6,    out: 10e-6 },
+  'claude-haiku-5-5':           { in: 0.10e-6, out: 0.50e-6 }, // até 100 mil tokens de entrada; acima, 5x
   'gemini-2.5-flash':           { in: 0.30e-6, out: 2.50e-6 },
   'gemini-2.5-flash-lite':      { in: 0.10e-6, out: 0.40e-6 },
   'gemini-2.5-pro':             { in: 1.25e-6, out: 10e-6  },
