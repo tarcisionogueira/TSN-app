@@ -9,7 +9,7 @@ export const config = { runtime: 'edge' };
 import { avisarAtendente } from './_push-equipe.js';
 import { getAuthUser } from './_auth.js';
 import { criarEventoAgenda } from './_gcal.js';
-import { criarSalaMeet } from './_meet.js';
+import { criarSalaMeet, emailDoUsuario } from './_meet.js';
 import { registrarUso } from './_uso.js';
 import { pedidoRepetido, respostaRepetido } from './_pedido-unico.js';
 
@@ -233,12 +233,15 @@ export default async function handler(req) {
   const [reuniao] = await reuniaoRes.json();
 
   // 5. Busca dados do cliente e analista para email
-  const [clienteRes, analistaRes] = await Promise.all([
-    sb(`perfis?id=eq.${user.id}&select=nome,email`),
-    caso.analista_id ? sb(`perfis?id=eq.${caso.analista_id}&select=nome,email`) : Promise.resolve({ json: async () => [] }),
-  ]);
-  const [cliente] = await clienteRes.json();
-  const [analista] = await analistaRes.json();
+  // O e-mail mora no Auth: pedir `email` a `perfis` dava 400 e derrubava a rota DEPOIS de reservar o horário (23/12).
+  const pessoa = async (id) => {
+    const [nome, email] = await Promise.all([
+      sb(`perfis?id=eq.${id}&select=nome`).then(async (r) => { if (!r.ok) throw new Error(`perfil ilegível: ${r.status}`); return (await r.json())[0]?.nome; }),
+      emailDoUsuario(id),
+    ].map((p) => p.catch((e) => { console.error('[agendar-reuniao] dados da pessoa:', e?.message || e); return null; })));
+    return { nome, email };
+  };
+  const [cliente, analista] = await Promise.all([pessoa(user.id), caso.analista_id ? pessoa(caso.analista_id) : null]);
 
   const dataFormatada = fmtDataHora(slot.data_hora);
   const tituloReu = reuniao_numero === 1 ? '1ª Reunião de Análise' : '2ª Reunião — Aprovação';

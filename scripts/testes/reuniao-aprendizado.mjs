@@ -26,13 +26,27 @@ const LONGA = 'Cliente: quero comprar uma casa para alugar. '.repeat(20);
 
 // 1. Grava análise e ficha na conversa certa: mesmo final, outro DDD não serve; com/sem 55 e 9º dígito serve.
 {
-  const { sb, patches } = banco({ transcricoes: [{ id: 'a', transcricao: LONGA, meet_space: 'spaces/x' }], agenda: [{ nome: 'Fulana', telefone: '71900001111' }],
+  const { sb, patches } = banco({ transcricoes: [{ id: 'a', origem: 'avaliacao', transcricao: LONGA, meet_space: 'spaces/x' }], agenda: [{ nome: 'Fulana', telefone: '71900001111' }],
     conversas: [{ telefone: '5511900001111' }, { telefone: '557100001111' }] });
   const fichas = [];
   const p = await analisarReunioesPendentes(sb, { analisar: async () => lida, gravarDossie: async (_s, tel, d) => fichas.push([tel, d]) });
   assert.equal(p.analisadas, 1);
   assert.deepEqual(fichas, [['557100001111', lida.dossie]]);
   assert.equal(patches[0][1].analise_status, 'pronta'); assert.equal(patches[0][1].telefone, '557100001111');
+}
+// 1b. Reunião com analista: a pessoa vem do caso e o dossiê vai para a conta dela, mesmo sem conversa no WhatsApp.
+{
+  const patches = []; const contas = [];
+  const sb = async (m, path, body) => {
+    if (m === 'PATCH') { patches.push(body); return null; }
+    if (path.startsWith('transcricoes_reuniao')) return [{ id: 'd', origem: 'analista', ref_id: 'caso1:2', transcricao: LONGA }];
+    if (path.startsWith('casos?id=eq.caso1&')) return [{ cliente_id: 'u1' }];
+    if (path.startsWith('perfis?id=eq.u1&')) return [{ nome: 'Fulana', telefone: '71900001111' }];
+    if (path.startsWith('wa_conversas')) return [];
+    throw new Error(`rota não prevista: ${path}`);
+  };
+  const p = await analisarReunioesPendentes(sb, { analisar: async () => lida, gravarDossie: async () => { throw new Error('não era por aqui'); }, gravarNoPerfil: async (_s, id, d) => contas.push([id, d]) });
+  assert.equal(p.analisadas, 1); assert.deepEqual(contas, [['u1', lida.dossie]]); assert.equal(patches[0].telefone, '71900001111');
 }
 // 2. Teste de sala não vira aprendizado e não gasta IA.
 {

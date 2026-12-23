@@ -1,6 +1,6 @@
 /**
  * REUNIÃO → IA DO WHATSAPP (23/12, dono: "a reunião tem que ser transcrita para aprendizado da IA que conversa no WhatsApp").
- * A transcrição da avaliação individual (transcricoes_reuniao, origem 'avaliacao') vira:
+ * A transcrição de TODA reunião agendada (avaliação individual, com analista ou de solicitação) vira:
  *  1. ficha da pessoa: só fato que ELA disse entra no dossiê (mesma regra da ligação: não sobrescreve o que ela marcou);
  *  2. memória da conversa: a IA do WhatsApp passa a saber o que foi tratado (textoUltimaReuniao);
  *  3. lição SEM identificação, lida pelo supervisor (whatsapp-sdr-aprendizado-cron), que propõe diretriz para o dono ativar.
@@ -63,20 +63,37 @@ export async function conversaDoTelefone(sb, telefone) {
   return cs.find((c) => chaveTel(c.telefone) === chave) || null;
 }
 
-/** Transcrições da avaliação individual que ainda não ensinaram nada. Devolve o placar. */
-export async function analisarReunioesPendentes(sb, { gravarDossie, limite = 2, analisar = analisarComIA }) {
-  const ts = (await sb('GET', `transcricoes_reuniao?origem=eq.avaliacao&analise_status=eq.pendente&select=id,transcricao,meet_space,telefone,analise_tentativas&order=created_at.asc&limit=${limite}`)) || [];
+/**
+ * Quem era a pessoa da reunião: { nome, telefone, userId }. Avaliação: pela SALA, não pelo horário (horário cancelado pode ter
+ * sido dado a outra pessoa; a sala é de uma reserva só). Analista e solicitação: pela conta de quem é o caso.
+ */
+async function pessoaDaReuniao(sb, t) {
+  const um = async (path) => ((await sb('GET', path)) || [])[0] || null;
+  if (t.origem === 'avaliacao') {
+    const ag = t.meet_space ? await um(`agenda_avaliacao?meet_space=eq.${encodeURIComponent(t.meet_space)}&reservado_em=not.is.null&select=nome,telefone`) : null;
+    return { nome: ag?.nome || null, telefone: ag?.telefone || t.telefone || null, userId: null };
+  }
+  const caso = t.origem === 'analista' ? String(t.ref_id || '').split(':')[0] : null;
+  const userId = caso ? (await um(`casos?id=eq.${encodeURIComponent(caso)}&select=cliente_id`))?.cliente_id
+    : t.solicitacao_id ? (await um(`solicitacoes?id=eq.${encodeURIComponent(t.solicitacao_id)}&select=user_id`))?.user_id : null;
+  const perfil = userId ? await um(`perfis?id=eq.${userId}&select=nome,telefone`) : null;
+  return { nome: perfil?.nome || null, telefone: perfil?.telefone || null, userId: perfil ? userId : null };
+}
+
+/** Transcrições que ainda não ensinaram nada. Devolve o placar. */
+export async function analisarReunioesPendentes(sb, { gravarDossie, gravarNoPerfil, limite = 2, analisar = analisarComIA }) {
+  const ts = (await sb('GET', `transcricoes_reuniao?analise_status=eq.pendente&select=id,origem,ref_id,solicitacao_id,transcricao,meet_space,telefone,analise_tentativas&order=created_at.asc&limit=${limite}`)) || [];
   const placar = { analisadas: 0, curtas: 0, falhas: 0 };
   for (const t of ts) {
     const gravar = (campos) => sb('PATCH', `transcricoes_reuniao?id=eq.${t.id}`, campos, 'return=minimal');
     try {
       if (String(t.transcricao || '').trim().length < MIN_CARACTERES) { await gravar({ analise_status: 'curta', analisada_em: new Date().toISOString() }); placar.curtas++; continue; }
-      // Pela SALA, não pelo horário: horário cancelado pode ter sido dado a outra pessoa; a sala é de uma reserva só.
-      const [ag] = t.meet_space ? (await sb('GET', `agenda_avaliacao?meet_space=eq.${encodeURIComponent(t.meet_space)}&reservado_em=not.is.null&select=nome,telefone`)) || [] : [];
-      const { analise, dossie } = await analisar(t.transcricao, ag?.nome);
-      const conv = ag?.telefone ? await conversaDoTelefone(sb, ag.telefone) : null;
-      if (dossie && conv) await gravarDossie(sb, conv.telefone, dossie);
-      await gravar({ analise, telefone: conv?.telefone || ag?.telefone || t.telefone || null, analise_status: 'pronta', analise_erro: null, analisada_em: new Date().toISOString() });
+      const p = await pessoaDaReuniao(sb, t);
+      const { analise, dossie } = await analisar(t.transcricao, p.nome);
+      const conv = p.telefone ? await conversaDoTelefone(sb, p.telefone) : null;
+      if (dossie && p.userId) await gravarNoPerfil(sb, p.userId, dossie);
+      else if (dossie && conv) await gravarDossie(sb, conv.telefone, dossie);
+      await gravar({ analise, telefone: conv?.telefone || p.telefone, analise_status: 'pronta', analise_erro: null, analisada_em: new Date().toISOString() });
       placar.analisadas++;
     } catch (e) {
       const n = (t.analise_tentativas || 0) + 1;
