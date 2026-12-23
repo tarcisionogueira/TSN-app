@@ -55,6 +55,55 @@ function Numeros({ itens }) {
   );
 }
 
+// Destaques do mês (22/12): o que FOI ARREMATADO nos 30 dias antes da publicação, medido pela avaliação (ou FIPE).
+// Os números entram no dia da publicação (revista_destaques); antes disso a página só mostra o texto.
+const pctDe = (a, b) => (a > 0 && b > 0 ? `${Math.round((a / b) * 100)}%` : '—');
+const MOD = { extrajudicial: 'leilão de banco', judicial: 'leilão judicial', venda_online: 'venda on-line da Caixa', venda_direta: 'venda direta da Caixa' };
+function Caso({ rotulo, c, veiculo }) {
+  if (!c) return null;
+  const oque = veiculo ? c.veiculo : `${maiuscula(c.tipo)} em ${c.cidade}${c.uf ? ` (${c.uf})` : ''}${c.bairro ? `, ${c.bairro}` : ''}`;
+  const base = veiculo ? `FIPE ${reais(c.fipe)}` : `avaliado em ${reais(c.avaliacao)}`;
+  return (
+    <div style={{ background: '#fff', border: `1px solid ${C.linha}`, borderRadius: 10, padding: '9px 12px', marginBottom: 7 }}>
+      <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: 1, textTransform: 'uppercase', color: C.ouro }}>{rotulo}</div>
+      <div style={{ fontSize: 14, fontWeight: 800, color: C.noite, lineHeight: 1.3 }}>{oque}</div>
+      <div style={{ fontSize: 13, color: C.tinta, lineHeight: 1.4 }}>
+        {base}{c.minimo ? `, mínimo ${reais(c.minimo)}` : ''}: arrematado por <b>{reais(c.lance)}</b> ({c.pct}%{veiculo ? ' da FIPE' : ' da avaliação'}){!veiculo && MOD[c.modalidade] ? `, ${MOD[c.modalidade]}` : ''}
+      </div>
+    </div>
+  );
+}
+function Destaques({ p, veiculo }) {
+  const d = p.dados;
+  const base = veiculo ? 'da FIPE' : 'da avaliação';
+  return (<>
+    <Chapeu>Destaques do mês · {veiculo ? 'veículos' : 'imóveis'}</Chapeu><H>{p.titulo}</H>
+    {d ? (<>
+      <Numeros itens={[
+        [num(d.vendidos), `${veiculo ? 'veículos' : 'imóveis'} arrematados em ${d.dias || 30} dias`],
+        [pctDe(d.vendidos, d.encerrados), `dos ${num(d.encerrados)} leilões encerrados terminaram em venda`],
+        [d.mediana_pct != null ? `${d.mediana_pct}%` : '—', `${base}: o valor do meio pago`],
+        veiculo ? [num(d.com_valor), 'arremates com valor e FIPE para comparar'] : [num(d.acima_minimo), 'saíram acima do lance mínimo (houve disputa)'],
+      ]} />
+      <Barras titulo={`Por quanto saíram (% ${base})`} itens={(d.faixas || []).map(([f, n]) => [f, n])} />
+      <div style={{ marginTop: 12 }}>
+        {veiculo ? (<>
+          <Caso rotulo="O mais caro arrematado" c={d.mais_caro} veiculo />
+          <Caso rotulo="O maior desconto" c={d.maior_desconto} veiculo />
+        </>) : (<>
+          <Caso rotulo="O imóvel residencial mais caro arrematado" c={d.mais_caro} />
+          <Caso rotulo="O maior desconto" c={d.maior_desconto} />
+          <Caso rotulo="A maior disputa" c={d.maior_disputa} />
+        </>)}
+      </div>
+    </>) : <P>Os números do mês entram nesta página no dia da publicação.</P>}
+    {p.leitura && <P style={{ marginTop: 10, fontSize: 14 }}>{p.leitura}</P>}
+    <div style={{ fontSize: 11, color: C.suave }}>
+      Fonte: resultados registrados pelo BidPro{d ? ` nos ${d.dias || 30} dias até ${data(d.em)}, ${num(d.com_valor)} deles com valor de arremate` : ''}. Percentual sobre {veiculo ? 'a FIPE' : 'a avaliação do edital'}, não sobre o preço de mercado.
+    </div>
+  </>);
+}
+
 export function PaginaRevista({ p, capa, titulo, aoClicar }) {
   const d = p.dados;
   switch (p.tipo) {
@@ -89,6 +138,10 @@ export function PaginaRevista({ p, capa, titulo, aoClicar }) {
         <P style={{ marginTop: 14, fontSize: 14 }}>{p.leitura}</P>
         <div style={{ fontSize: 11, color: C.suave }}>Fonte: acervo do BidPro{d ? ` em ${data(d.em)}` : ''}. O lance mínimo é o ponto de partida, não o preço final.</div>
       </>);
+    case 'destaques_imoveis':
+      return <Destaques p={p} />;
+    case 'destaques_veiculos':
+      return <Destaques p={p} veiculo />;
     case 'passos':
       return (<>
         <Chapeu>Passo a passo</Chapeu><H>{p.titulo}</H>{p.intro && <P>{p.intro}</P>}
