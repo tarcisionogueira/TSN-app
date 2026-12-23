@@ -29,6 +29,8 @@ Atendimento e reunião alimentando a IA do WhatsApp" (fim do arquivo).
 especialista; reserva alta recebe resposta curta, com o custo e a reunião.
 **Reserva (`conferirCapital`, `_wa-dossie.js`):** a pessoa disse "60 mil", a IA gravou só a faixa, buscou até o teto dela (150 mil) e depois leu o próprio
 texto como reserva. Agora valor que não está nas falas da pessoa não entra, e a resposta clara à pergunta da reserva entra sempre.
+**Conferido no ensaio com a IA real (nada enviado):** explica antes de perguntar, diz o preço quando perguntam e, com pouca reserva, não convida ao especialista.
+Casos novos no ensaio: `assessoria_60_mil`, `assessoria_capital_alto`, `sem_plano_quer_ver`.
 **Transcrição de reunião → IA do WhatsApp:** já ligada (`_reuniao-aprendizado.js`); a 1ª reunião real é a de 23/12, 16h. Conferir `transcricoes_reuniao.analise_status`.
 
 ## 23/12 (tarde) — WhatsApp: teste do dono, ligação na hora certa, "digitando" e conversa que não morre
