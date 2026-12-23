@@ -19,7 +19,7 @@ export default {
   maxRefresh: 40,
   tenants: Object.values(TENANTS),
   // VEÍCULOS (23/12, pendência 798).
-  veiculos: { catalogo: '/veiculos', maxPages: 10, extrairUrlsDeLote: turaniUrls, parseDetalhe: comTituloLimpo(parseDetalhe), complemento: () => ({}) },
+  veiculos: { catalogo: '/veiculos', maxPages: 60, extrairUrlsDeLote: turaniUrls, parseDetalhe: comTituloLimpo(parseDetalhe), complemento: () => ({}) },
   parse: { extrairUrlsDeLote, extrairUrlsDeEvento, idDaUrl, parseDetalhe, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'Própria (Laravel + Vue, duo.studio); detalhe em JSON público', acesso: 'fetch-direto', custo: 'gratis', anti_bot: 'nenhum (Cloudflare só CDN)',
