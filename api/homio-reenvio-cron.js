@@ -5,7 +5,10 @@
  *    (a Homio para de mandar lembrete e segue para a sequência do lançamento).
  * 2. Reenvia à Homio os avisos que falharam (até 10 tentativas por lead).
  * 3. Reenvia o e-mail de ativação que falhou por erro (não o que foi para a fila por orçamento:
- *    esse sai sozinho na drenagem da fila, e reenviar aqui seria mandar duas vezes).
+ *    esse sai sozinho na drenagem da fila, e reenviar aqui seria mandar duas vezes). Também NÃO
+ *    reenvia o `suprimido` (endereço na lista de supressão): isso é recusa definitiva, não falha
+ *    passageira. Até 23/12 entrava aqui e um único lead foi retentado a cada 10 min por 7 dias
+ *    (~1.000 linhas `suprimido` no emails_log, inflando a contagem de bloqueados).
  *
  * 4. Sincroniza contatos da Homio que ainda não estão no BidPro (api/_homio-sync.js).
  *
@@ -52,7 +55,7 @@ export default async function handler(req, res) {
   } else out.erros.push(`avisos pendentes HTTP ${p.status}`);
 
   const desde = new Date(Date.now() - 7 * 86400000).toISOString();
-  const e = await sb(`homio_leads?situacao=eq.conta_criada&email_ativacao_em=is.null&email_ativacao_erro=not.is.null&email_ativacao_erro=not.like.enfileirado*&recebido_em=gte.${desde}&select=*&limit=20`);
+  const e = await sb(`homio_leads?situacao=eq.conta_criada&email_ativacao_em=is.null&email_ativacao_erro=not.is.null&email_ativacao_erro=not.like.enfileirado*&email_ativacao_erro=not.like.suprimido*&recebido_em=gte.${desde}&select=*&limit=20`);
   if (e.ok) {
     for (const lead of await e.json().catch(() => [])) {
       const r = await enviarEmailAtivacao(lead);

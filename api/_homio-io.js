@@ -97,7 +97,11 @@ export async function enviarEmailAtivacao(lead) {
     await atualizarLead(lead.id, { email_ativacao_em: new Date().toISOString(), email_ativacao_erro: null });
     return { ok: true };
   }
-  const motivo = r?.enfileirado ? 'enfileirado: orçamento diário do Resend excedido (sai na drenagem da fila)' : String(r?.error || 'falha desconhecida');
+  // `suprimido` é recusa DEFINITIVA (endereço na lista de supressão): o cron de reenvio pula todo
+  // motivo que começa com essa palavra. Não mude o prefixo sem mudar o filtro de homio-reenvio-cron.js.
+  const motivo = r?.enfileirado ? 'enfileirado: orçamento diário do Resend excedido (sai na drenagem da fila)'
+    : r?.suprimido ? 'suprimido: endereço na lista de supressão (bounce/reclamação), não se reenvia'
+    : String(r?.error || 'falha desconhecida');
   await atualizarLead(lead.id, { email_ativacao_erro: motivo.slice(0, 300) });
   return { ok: false, erro: motivo, enfileirado: !!r?.enfileirado };
 }
