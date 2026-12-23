@@ -6,6 +6,22 @@
 
 
 
+## 23/12 — Encerramento da sessão: Agenda no Atendimento, reunião vira dossiê e e-mail lido do lugar certo
+
+**Pedidos do dono:** grade de 6 horários com link da reunião no app, para ele e o Romualdo; toda reunião agendada transcrita, para o
+aprendizado da IA e o dossiê do investidor; corrigir as rotas que pediam e-mail a `perfis`. Detalhe técnico na seção "Agenda no
+Atendimento e reunião alimentando a IA do WhatsApp" (fim do arquivo).
+
+- **No ar:** aba Atendimento › Agenda; coanfitrião em toda sala; transcrição, análise e dossiê para todas as origens; aviso à equipe
+  quando a sala sai sem transcrição; `/api/agendar-reuniao`, aviso de assessoria concluída e exportação LGPD consertados;
+  `verificar:schema` lê também a consulta montada na URL.
+- **Aviso de assessoria concluída:** o único cliente que ficou sem ele recebeu em 23/12, 10h11 (à mão, autorizado pelo dono; entregue).
+- **Reunião de 23/12, 16h (reserva 434):** confirmada pela pessoa, link novo já enviado. É a primeira reunião real.
+- **Ainda não provado:** transcrição, análise e dossiê com conversa de verdade (pendência na lista, conferir em 24/12).
+- **Depende do dono:** ligar a Google Calendar API (pendência 781); sem ela nenhum evento ou convite sai.
+- **Trava de schema vermelha no GitHub** só por `revista_destaques()`: a migração está no checkout local, sem commit, de outra sessão.
+- **Próxima rodada do supervisor da IA:** 24/12, 06:41 UTC, a primeira que audita todas as diretrizes.
+
 ## 23/12 — Avaliação de 7 dias da IA do WhatsApp e a reserva errada na ficha
 
 **Medido:** 65 pessoas, 0 compras. Quem chega com "mais informações": 24 de 31 param depois da 1ª resposta. Assessoria: 7 de 13.
@@ -43147,6 +43163,6 @@ Revisão das conversas das últimas 30 h (anúncio do workshop e campanha da Ass
   `_reuniao-aprendizado.js` analisa todas as origens; analista e solicitação gravam o dossiê na conta (`gravarDossieNoPerfil`).
 - **Conserto:** `/api/agendar-reuniao` pedia `perfis.email` (não existe), dava 400 e quebrava DEPOIS de reservar o horário. Zero reuniões até aqui.
 - **Pendente do dono:** a Google Calendar API está DESLIGADA no projeto da credencial; nenhum evento/convite sai (a sala e a transcrição funcionam).
-- **`perfis` não tem `email` (23/12):** o aviso de assessoria concluída nunca saiu (1 cliente afetado, concluída em 16/12; reenvio é decisão do dono) e
+- **`perfis` não tem `email` (23/12):** o aviso de assessoria concluída nunca saiu (1 cliente afetado, concluída em 16/12; avisado à mão em 23/12) e
   a exportação LGPD ia sem titular, compras, chamados e alertas (colunas inexistentes). Consertados; na exportação, falha de leitura agora é erro 502.
   `verificar:schema` passou a ler também a URL montada à mão (`tabela?col=eq.x&select=a,b`, `scripts/lib/rest-colunas.mjs`): 6.430 usos, 0 errados.
