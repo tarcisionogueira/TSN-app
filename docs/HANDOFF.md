@@ -6,6 +6,35 @@
 
 
 
+## 23/12 — Campanhas: reenvio da ativação parou de insistir em endereço bloqueado e a perda de leads da Meta ganhou rastro
+
+**Pedidos do dono (via rotina de check-in das campanhas):** corrigir o reenvio que insistia em endereço bloqueado; investigar os
+leads que a Meta conta e não chegam ao Homio/BidPro; registrar toda chamada recebida para medir a perda.
+
+- **Reenvio da ativação Homio (no ar, commit `1b736f0c`):** `homio-reenvio-cron` tratava `suprimido` (endereço na lista de supressão)
+  como falha passageira e tentava a cada 10 min por 7 dias. Um lead gerou 251 linhas `suprimido` no `emails_log` de 21 a 23/12 (sem
+  custo: nada saía pelo Resend). Agora o filtro pula motivo que começa com `suprimido` e `_homio-io.js` grava esse prefixo de forma
+  explícita. Conferido: a rodada seguinte ao deploy não tentou mais.
+- **Leads perdidos (diagnóstico):** a página `lucreantesdearrematar.com.br/ppa7d` é própria (não é o construtor da Homio) e envia o
+  formulário ao `homio-vercel-backend-v2` do desenvolvedor da página (fora da nossa Vercel). O GTM só dispara `Lead` no navegador quando
+  esse servidor confirma contato NOVO, com o mesmo `event_id` do servidor (deduplica). Por dia (fuso do pixel, Los Angeles), Lead do
+  navegador × chamadas que viraram linha em `homio_leads`: 09–12/12 batiam (24/25, 17/18, 20/22, 15/22); de 13/12 em diante 2 a 3×
+  (14/12 75×39 · 21/12 80×27 · 22/12 60×19), igual em todos os anúncios. Visualização é pouco (1–7/dia). Nenhuma recusa da nossa rota
+  nos logs. Sobram: o servidor da página não repassa todos, ou repetidas absorvidas (`repetido` não gravava nada).
+- **Rastro de toda chamada (no ar, commits `d395ab0b` e `a691b406`):** tabela `homio_lead_chamadas` (migração
+  `20261223_homio_lead_chamadas.sql`, aplicada; RLS sem política; e-mail só como sha256). `homio-lead.js` grava status, resultado
+  (`conta_criada`, `ja_tinha_conta`, `repetido:<situacao>`, `erro:<motivo>`), `?campanha=`, UTMs e `contact_id`. O rastro é gravado ANTES
+  de responder: a primeira versão gravava depois do `res.json()` e a Vercel congelava a função (a chamada 401 de teste não deixou linha).
+  Conferido em produção: linha 1 = teste 401 (`campanha_param = 'teste-rastro'`, pode ser apagada pelo dono).
+- **Pendência 789 (claude, revisar em 30/12):** no próximo dia com anúncio de Leads, comparar o Lead do navegador
+  (`ads_get_dataset_stats`, pixel 1861189981704142, `event_source`) com `homio_lead_chamadas` por dia. Poucas chamadas = perda no
+  servidor da página (falar com o desenvolvedor dela); muitas `repetido`/erro = perda aqui.
+- **Campanhas no fechamento:** `[Leads][Pronto para Arrematar em 7 Dias]` pausada em 23/12. Cadastro a R$ 13,85 (21/12) e R$ 15,37
+  (22/12) só na campanha de Leads; ativação do lançamento `lanc-20261222`: 0 de 48. Nova campanha de WhatsApp `Assessoria 90 Dias`
+  (22–25/12), R$ 5,05 por conversa. Primeira venda atribuída aos anúncios: curso a R$ 397 em 17/12 (oferta `PALESTRA-PPA7D`).
+- **Para a checagem de "pagante sem cobrança":** incluir `compras_produtos` (status `ativo`). Sem ela, curso com plano concedido e
+  cortesia de curso apareciam como conta paga sem rastro (alarme falso de 20/11 a 18/12).
+
 ## 23/12 — Contato de cliente e advogado oculto nos repasses
 
 **Pedido do dono:** um lado não pode ficar com o telefone ou o e-mail do outro (risco de ser atravessado). Advogado não entra em grupo com cliente.
