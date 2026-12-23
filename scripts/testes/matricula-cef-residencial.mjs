@@ -1,7 +1,7 @@
 // npm run testar:matricula-cef — matrícula da Caixa: captura pelo celular e leitura pela NOSSA cópia (23/12).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { urlMatricula, desfecho } from '../matricula-cef-residencial.mjs';
+import { urlMatricula, desfecho, jaTemArquivo } from '../matricula-cef-residencial.mjs';
 
 assert.equal(urlMatricula('ba', '8444404911731'), 'https://venda-imoveis.caixa.gov.br/editais/matricula/BA/8444404911731.pdf');
 assert.equal(urlMatricula('', '8444404911731'), null);
@@ -12,6 +12,9 @@ assert.equal(desfecho(200, Buffer.from('<html>desafio</html>'.repeat(400))), 'se
 assert.equal(desfecho(403, null), 'sem_acesso');
 assert.equal(desfecho(302, null), 'sem_acesso');
 assert.equal(desfecho(404, null), 'nao_publicada', 'só o 404 é definitivo');
+
+assert.ok(jaTemArquivo({ id: 1, storage_path: 'casos/x/manual.pdf' }), 'arquivo que já existe não é trocado');
+assert.ok(!jaTemArquivo({ id: 1, storage_path: null }) && !jaTemArquivo(null));
 
 const ler = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 // `hdniip` é obrigatório no banco: sem ele o pedido voltava 400 e ninguém via.

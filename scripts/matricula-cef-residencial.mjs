@@ -41,13 +41,16 @@ async function sb(path, opts = {}) {
 async function sbJson(path, opts) { const r = await sb(path, opts); return r.json(); }
 const marcar = (id, campos) => sb(`rest/v1/cef_matricula_fila?id=eq.${id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(campos) });
 
-async function salvar(imovelId, buf, origem) {
+/** O banco aceita UMA matrícula por imóvel. Arquivo que já existe (inclusive o anexado à mão) nunca é trocado. */
+export const jaTemArquivo = (anexo) => !!anexo?.storage_path;
+const anexoAtual = async (imovelId) => (await sbJson(`rest/v1/imovel_anexos?imovel_id=eq.${imovelId}&tipo=eq.matricula&select=id,storage_path&limit=1`))[0] || null;
+
+async function salvar(imovelId, buf, origem, ja) {
   const path = `casos/${imovelId}/matricula_cef_auto.pdf`;
   await sb(`storage/v1/object/${BUCKET}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf', 'x-upsert': 'true' }, body: buf });
   const { signedURL } = await sbJson(`storage/v1/object/sign/${BUCKET}/${path}`, { method: 'POST', body: JSON.stringify({ expiresIn: 31536000 }) });
   const linha = { imovel_id: imovelId, tipo: 'matricula', nome: 'Matrícula (CEF, automática).pdf', url: signedURL ? `${SB}/storage/v1${signedURL}` : null,
     storage_path: path, origem_url: origem, tamanho_kb: Math.round(buf.length / 1024), role_criador: 'sistema' };
-  const [ja] = await sbJson(`rest/v1/imovel_anexos?imovel_id=eq.${imovelId}&storage_path=eq.${encodeURIComponent(path)}&select=id&limit=1`);
   await sb(`rest/v1/imovel_anexos${ja ? `?id=eq.${ja.id}` : ''}`, { method: ja ? 'PATCH' : 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(linha) });
 }
 
@@ -55,9 +58,11 @@ export async function drenarMatriculasCef({ lote = 10 } = {}) {
   const corte = new Date(Date.now() - 3600000).toISOString();
   const filtro = `or=(status.eq.pendente,and(status.eq.erro,erro.eq.${SEM_ACESSO},or(processado_em.is.null,processado_em.lt.${corte})))`;
   const fila = await sbJson(`rest/v1/cef_matricula_fila?${filtro}&select=id,imovel_id,hdniip,tentativas&order=criado_em.desc&limit=${lote}`);
-  const r = { fila: fila.length, salvas: 0, nao_publicadas: 0, sem_acesso: 0 };
-  for (const item of fila) {
-    const agora = () => new Date().toISOString();
+  const r = { fila: fila.length, salvas: 0, ja_tinham: 0, falhas: 0, nao_publicadas: 0, sem_acesso: 0 };
+  const agora = () => new Date().toISOString();
+  for (const item of fila) try {
+    const ja = await anexoAtual(item.imovel_id);
+    if (jaTemArquivo(ja)) { await marcar(item.id, { status: 'ok', erro: null, processado_em: agora() }); r.ja_tinham++; continue; }
     const [im] = await sbJson(`rest/v1/imoveis_leilao?id=eq.${item.imovel_id}&select=estado&limit=1`);
     const url = urlMatricula(im?.estado, item.hdniip);
     if (!url) { await marcar(item.id, { status: 'erro', erro: 'sem UF ou número do imóvel', processado_em: agora() }); continue; }
@@ -70,7 +75,7 @@ export async function drenarMatriculasCef({ lote = 10 } = {}) {
     const d = desfecho(status, buf);
     const tentativas = (item.tentativas || 0) + 1;
     if (d === 'pdf') {
-      await salvar(item.imovel_id, buf, url);
+      await salvar(item.imovel_id, buf, url, ja);
       await marcar(item.id, { status: 'ok', erro: null, tentativas, processado_em: agora() });
       r.salvas++;
     } else if (d === NAO_PUBLICADA) {
@@ -83,6 +88,9 @@ export async function drenarMatriculasCef({ lote = 10 } = {}) {
       break;
     }
     await new Promise((ok) => setTimeout(ok, 1500));
+  } catch (e) { // um imóvel com problema não pode travar a fila inteira
+    r.falhas++; r.motivo = String(e?.message || e).slice(0, 200);
+    await marcar(item.id, { status: 'erro', erro: `falha ao guardar: ${r.motivo}`.slice(0, 300), processado_em: agora() });
   }
   return r;
 }
