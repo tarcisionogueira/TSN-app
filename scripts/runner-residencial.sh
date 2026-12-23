@@ -458,10 +458,12 @@ fi
 if [ -n "$_cef_dir" ]; then
   _cef_marca="$HOME/.bidpro-cef-csv.marca"
   _cef_tmp="$(mktemp -d)"
+  # A BARRA no fim importa (23/12): no Termux a pasta Download é um ATALHO, e o find sem barra não entra em atalho. O
+  # celular baixava a lista todo dia e nunca a importava; só entrava quando alguém rodava o comando cef-importar.
   if [ -f "$_cef_marca" ]; then
-    find "$_cef_dir" -maxdepth 1 -iname 'Lista_imoveis_*.csv' -newer "$_cef_marca" -exec cp {} "$_cef_tmp"/ \;
+    find "$_cef_dir/" -maxdepth 1 -iname 'Lista_imoveis_*.csv' -newer "$_cef_marca" -exec cp {} "$_cef_tmp"/ \;
   else
-    find "$_cef_dir" -maxdepth 1 -iname 'Lista_imoveis_*.csv' -mtime -3 -exec cp {} "$_cef_tmp"/ \;
+    find "$_cef_dir/" -maxdepth 1 -iname 'Lista_imoveis_*.csv' -mtime -3 -exec cp {} "$_cef_tmp"/ \;
   fi
   if ls "$_cef_tmp"/*.csv >/dev/null 2>&1; then
     echo "[$(date)] CEF: importando $(ls "$_cef_tmp" | wc -l) CSV(s) baixados à mão de $_cef_dir"
