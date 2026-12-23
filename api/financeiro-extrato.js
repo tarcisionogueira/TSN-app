@@ -237,9 +237,19 @@ export default async function handler(req, res) {
     // `FONTES_PARADAS`. Quando houver saque de verdade por aqui, revisitar com uma chave
     // dedicada e escopo mínimo.
     const semPermissaoSaque = transfers.falhou && transfers.code === 'insufficient_permission';
-    if (semPermissaoSaque) {
-      avisos.push('Asaas: as SAÍDAS não são lidas — a chave de API não tem (por decisão nossa) permissão de saque. Já houve saída por aqui (outubro/2026), então o resultado desta conta sai MAIOR que o real nesses períodos. Os comprovantes ficam em pix_rastro.');
+    // SAÍDAS SÓ COM LEITURA (23/12, dono): `/transfers` pede TRANSFER:READ e traz o recebedor; `/financialTransactions` pede
+    // FINANCIAL_TRANSACTION:READ e traz também conta paga e tarifa. Nenhuma das duas move dinheiro. Sem a primeira, as
+    // transferências vêm da segunda; com ela, o extrato completa só as contas pagas (senão a transferência contaria duas vezes).
+    let saidasExtrato = null;
+    const ft = await asaasPaginado(`/financialTransactions?startDate=${desde}&finishDate=${ate}`);
+    if (!ft.falhou) {
+      const tipos = transfers.falhou ? /^(TRANSFER|BILL_PAYMENT)/ : /^BILL_PAYMENT/;
+      saidasExtrato = ft.itens.filter((x) => tipos.test(x.type || ''));
+      if (ft.truncado) marcarBanco('Asaas', `mais de ${MAX_PAGINAS * PAGINA} movimentos no extrato — a leitura parou no teto. Reduza o período.`);
+    } else if (ft.code !== 'insufficient_permission') {
+      marcarBanco('Asaas', 'a leitura do extrato FALHOU (a API recusou ou não respondeu). Contas pagas e tarifas podem faltar.');
     }
+    if (semPermissaoSaque && !saidasExtrato) avisos.push('Asaas: as SAÍDAS não foram lidas. Libere na chave de API só as permissões de leitura (TRANSFER:READ e FINANCIAL_TRANSACTION:READ); a de movimentar dinheiro não é necessária. Já houve saída por aqui (outubro/2026), então o resultado desta conta pode sair MAIOR que o real.');
     const falhasReais = [recebidos.falhou && 'recebimentos', (transfers.falhou && !semPermissaoSaque) && 'transferências/saídas'].filter(Boolean);
     if (falhasReais.length) {
       marcarBanco('Asaas', `a leitura de ${falhasReais.join(' e ')} FALHOU (a API recusou ou não respondeu). O que não foi lido não está somado.`);
@@ -252,7 +262,7 @@ export default async function handler(req, res) {
     // também quando a chamada tinha falhado — e aí ele REAFIRMAVA a leitura errada, ensinando
     // a ler "vazio = o principal não falhou" (que é o que o CLAUDE.md instrui) num caso em que
     // vazio significava 403. Vazio por falha é o oposto de vazio por ausência de movimento.
-    if (!recebidos.falhou && (!transfers.falhou || semPermissaoSaque) && !recebidos.itens.length && !transfers.itens.length) {
+    if (!recebidos.falhou && (!transfers.falhou || saidasExtrato) && !recebidos.itens.length && !transfers.itens.length && !saidasExtrato?.length) {
       avisos.push('Asaas (gateway de backup) sem lançamentos no período — esperado quando o Mercado Pago não falhou. Se você esperava movimento aqui, confira a ASAAS_API_KEY do ambiente.');
     }
     for (const p of recebidos.itens) {
@@ -266,7 +276,7 @@ export default async function handler(req, res) {
       });
     }
     for (const t of transfers.itens) {
-      const desc = t.description || `Transferência ${t.type || ''}`.trim();
+      const desc = [t.description || `Transferência ${t.type || ''}`.trim(), t.bankAccount?.ownerName].filter(Boolean).join(' — ');
       lancamentos.push({
         banco: 'Asaas', id: String(t.id), data: dia(t.dateCreated || t.effectiveDate),
         descricao: desc, direcao: 'saida',
@@ -274,6 +284,17 @@ export default async function handler(req, res) {
         taxa: num(t.transferFee), metodo: t.type || null,
         categoria: classificar(desc || 'transferencia', 'saida') === 'nao_classificado'
           ? 'saque_e_transferencia' : classificar(desc || 'transferencia', 'saida'),
+      });
+    }
+    for (const x of saidasExtrato || []) {
+      const valor = num(x.value); // negativo = saiu; positivo = estorno de saída
+      const direcao = valor < 0 ? 'saida' : 'entrada';
+      const desc = x.description || `Asaas ${x.type}`;
+      const cat = classificar(desc, direcao);
+      lancamentos.push({
+        banco: 'Asaas', id: String(x.id), data: dia(x.date), descricao: desc, direcao,
+        bruto: Math.abs(valor), liquido: Math.abs(valor), taxa: 0, metodo: x.type,
+        categoria: /^(nao_classificado|receita_nao_classificada)$/.test(cat) ? 'saque_e_transferencia' : cat,
       });
     }
   } else {
