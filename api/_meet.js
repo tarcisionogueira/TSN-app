@@ -11,6 +11,8 @@
  * Roda no Edge e no Node (só fetch). Toda resposta do Google é conferida: "sem transcrição" só é gravado
  * quando o Google DISSE que não há, nunca porque a leitura falhou.
  */
+import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
+import { enviarEmail } from './_email.js';
 import { tokenGoogle, temEscopoMeet, registrarErroGoogle } from './_google.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -48,11 +50,48 @@ async function meet(token, method, path, body) {
   return j || {};
 }
 
+/** Falha passageira (rede, 429, 5xx) tenta de novo. Recusa (4xx) não, nem estouro de tempo: a rota Edge tem 25 s. */
+async function criarSpace(token, config) {
+  for (let i = 0; ; i++) {
+    try { return await meet(token, 'POST', 'spaces', { config }); }
+    catch (e) {
+      if (i >= 2 || e.name === 'TimeoutError' || (e.status && e.status !== 429 && e.status < 500)) throw e;
+      console.warn('[meet] sala: nova tentativa após', e?.message || e);
+      await new Promise((ok) => setTimeout(ok, 700 * (i + 1)));
+    }
+  }
+}
+
+/**
+ * Toda reunião agendada tem de ser transcrita (dono, 23/12). Quando a sala não sai ou sai sem transcrição, a equipe fica
+ * sabendo na hora, por qualquer caminho que tenha marcado: celular e, sem aparelho, e-mail. Nunca lança.
+ */
+async function avisarSemTranscricao({ inicioISO, origem, motivo }) {
+  const quando = new Date(inicioISO).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+  const title = 'Reunião sem transcrição'; const url = origem === 'avaliacao' ? '/#/atendimento?modo=agenda' : '/#/admin';
+  const body = `${quando}: ${origem === 'avaliacao' ? 'abra a Agenda e toque em "Criar sala com transcrição"' : 'confira a sala desta reunião'}. Motivo: ${motivo}`;
+  try {
+    const admins = ((await sb('GET', 'perfis?role=eq.admin&ativo=is.true&select=id')) || []).map((x) => x.id);
+    const p = await avisarNoCelular([...admins, (await atendentePadraoWa())?.id], { title, body, url, tag: `sem-transcricao-${inicioISO}` });
+    if (p.enviados) return;
+    const texto = body.replace(/[<>&]/g, ' ');
+    const r = await enviarEmail({ to: process.env.ADMIN_ALERT_EMAIL || 'tarcisio@bidprobrasil.com.br', subject: `${title}: ${quando}`, html: `<p>${texto}</p>`, text: texto, meta: { tipo: 'agenda_aviso' } });
+    if (!r?.ok) throw new Error(r?.error || 'e-mail recusado');
+  } catch (e) { console.error('[meet] aviso de reunião sem transcrição NÃO saiu:', e?.message || e); }
+}
+
+/** Cria a sala e, se ela não vier com transcrição, avisa a equipe. Mesmo retorno de `abrirSala`. */
+export async function criarSalaMeet(dados) {
+  const r = await abrirSala(dados);
+  if (!r.sala?.transcricaoAuto) await avisarSemTranscricao({ ...dados, motivo: r.motivo || 'o Google criou a sala sem ligar a transcrição' });
+  return r;
+}
+
 /**
  * Cria a sala. Devolve { sala: { uri, space, codigo, transcricaoAuto } } ou { sala: null, motivo }.
  * Nunca lança: reunião marcada não pode cair porque o Google falhou — cai na sala de reserva.
  */
-export async function criarSalaMeet({ titulo, inicioISO, origem, refId }) {
+async function abrirSala({ titulo, inicioISO, origem, refId }) {
   let t;
   try { t = await tokenGoogle(); } catch (e) { console.error('[meet] token:', e?.message || e); return { sala: null, motivo: String(e?.message || e) }; }
   if (!t) return { sala: null, motivo: 'Google não conectado' };
@@ -61,16 +100,14 @@ export async function criarSalaMeet({ titulo, inicioISO, origem, refId }) {
   const base = { accessType: 'OPEN' }; // quem tem o link entra sem bater na porta (cliente usa Gmail próprio)
   let space; let transcricaoAuto = true;
   try {
-    space = await meet(t.token, 'POST', 'spaces', {
-      config: { ...base, artifactConfig: { transcriptionConfig: { autoTranscriptionGeneration: 'ON' } } },
-    });
+    space = await criarSpace(t.token, { ...base, artifactConfig: { transcriptionConfig: { autoTranscriptionGeneration: 'ON' } } });
   } catch (e) {
     // A transcrição automática depende do plano e da política do Workspace. Se o Google recusar SÓ ela,
     // a sala sai sem — e isso fica registrado (transcricao_auto=false), não escondido.
     console.error('[meet] sala com transcrição automática recusada:', e?.message || e);
     if (e.status === 401 || e.status === 403) await registrarErroGoogle(e.message);
     transcricaoAuto = false;
-    try { space = await meet(t.token, 'POST', 'spaces', { config: base }); }
+    try { space = await criarSpace(t.token, base); }
     catch (e2) { console.error('[meet] sala recusada:', e2?.message || e2); return { sala: null, motivo: String(e2?.message || e2) }; }
   }
   if (!space?.name || !space?.meetingUri) return { sala: null, motivo: 'Google respondeu sem a sala' };
@@ -87,20 +124,23 @@ export async function criarSalaMeet({ titulo, inicioISO, origem, refId }) {
     // A sala existe e serve; só a coleta da transcrição fica sem saber dela. Grita no log.
     console.error('[meet] sala criada mas NÃO registrada (transcrição não será coletada):', space.name, e?.message || e);
   }
-  if (origem === 'avaliacao') await incluirCoanfitrioes(t.token, { space_name: space.name });
+  await incluirCoanfitrioes(t.token, { space_name: space.name });
   return { sala: { uri: space.meetingUri, space: space.name, codigo: space.meetingCode || null, transcricaoAuto } };
 }
 
 /** E-mails de quem conduz a reunião além do dono da conta Google: consultores e analistas ativos. Lança se não conseguir ler. */
 async function emailsDaEquipe() {
   const ps = await sb('GET', 'perfis?role=in.(consultor,analista)&ativo=is.true&select=id&limit=20');
-  return Promise.all((ps || []).map(async ({ id }) => {
-    const r = await fetch(`${SB}/auth/v1/admin/users/${id}`, { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` }, signal: AbortSignal.timeout(8000) });
-    if (!r.ok) throw new Error(`e-mail da equipe ilegível: ${r.status}`);
-    const email = (await r.json())?.email;
-    if (!email) throw new Error('pessoa da equipe sem e-mail');
-    return email;
-  }));
+  return Promise.all((ps || []).map(({ id }) => emailDoUsuario(id)));
+}
+
+/** E-mail de uma conta (mora no Auth: a tabela `perfis` NÃO tem coluna de e-mail). Lança se não conseguir ler. */
+export async function emailDoUsuario(id) {
+  const r = await fetch(`${SB}/auth/v1/admin/users/${id}`, { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`e-mail da conta ilegível: ${r.status}`);
+  const email = (await r.json())?.email;
+  if (!email) throw new Error('conta sem e-mail');
+  return email;
 }
 
 /**
@@ -123,9 +163,9 @@ export async function incluirCoanfitrioes(token, sala) {
   return !erro;
 }
 
-/** Salas da avaliação individual em que a equipe ainda não entrou como coanfitriã (criadas antes, ou recusadas). */
+/** Salas em que a equipe ainda não entrou como coanfitriã (criadas antes, ou recusadas). */
 export async function completarCoanfitrioes({ limite = 3 } = {}) {
-  const salas = await sb('GET', `meet_salas?origem=eq.avaliacao&coanfitrioes=is.null&coanfitrioes_tentativas=lt.5&order=inicio.desc&limit=${limite}&select=space_name,coanfitrioes_tentativas`);
+  const salas = await sb('GET', `meet_salas?coanfitrioes=is.null&coanfitrioes_tentativas=lt.5&order=inicio.desc&limit=${limite}&select=space_name,coanfitrioes_tentativas`);
   if (!salas?.length) return { coanfitrioes: 0 };
   const t = await tokenGoogle();
   if (!t) throw new Error('Google não conectado: há salas sem coanfitrião');

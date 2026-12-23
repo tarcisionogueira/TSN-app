@@ -103,20 +103,23 @@ export async function apagarGravacao(path) {
 }
 
 /** Completa o dossiê com o que a pessoa disse (no perfil ligado, ou na conversa enquanto não há conta). */
+/** Dossiê direto na conta (reunião de quem não tem conversa no WhatsApp). Devolve false se a conta não existe. */
+export async function gravarDossieNoPerfil(sb, userId, dossie) {
+  const [perfil] = (await sb('GET', `perfis?id=eq.${userId}&select=${COLUNAS_PERFIL.join(',')}`)) || [];
+  if (!perfil) return false;
+  const { patch, mudou } = mesclarNoPerfil(perfil, dossie);
+  if (mudou) {
+    const ok = await sb('PATCH', `perfis?id=eq.${userId}&select=id`, patch, 'return=representation');
+    if (!ok?.length) throw new Error('dossiê não gravado no perfil');
+  }
+  return true;
+}
 export async function gravarDossieDaLigacao(sb, telefone, dossie) {
   const tel = encodeURIComponent(telefone);
   const [conv] = (await sb('GET', `wa_conversas?telefone=eq.${tel}&select=user_id,dossie`)) || [];
   if (!conv) return;
   if (conv.user_id) {
-    const [perfil] = (await sb('GET', `perfis?id=eq.${conv.user_id}&select=${COLUNAS_PERFIL.join(',')}`)) || [];
-    if (perfil) {
-      const { patch, mudou } = mesclarNoPerfil(perfil, dossie);
-      if (mudou) {
-        const ok = await sb('PATCH', `perfis?id=eq.${conv.user_id}&select=id`, patch, 'return=representation');
-        if (!ok?.length) throw new Error('dossiê não gravado no perfil');
-      }
-      return;
-    }
+    if (await gravarDossieNoPerfil(sb, conv.user_id, dossie)) return;
   }
   const ant = conv.dossie || {};
   const junto = { ...ant, ...dossie };

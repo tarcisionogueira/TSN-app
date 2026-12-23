@@ -43115,3 +43115,8 @@ Revisão das conversas das últimas 30 h (anúncio do workshop e campanha da Ass
 - **Romualdo inicia a reunião (dono, 23/12):** o Google só começa a transcrever quando o anfitrião ou um COANFITRIÃO entra, e a sala é da conta
   do dono. `incluirCoanfitrioes` (`_meet.js`) põe consultores e analistas ativos como COHOST em toda sala `avaliacao`; recusa fica em
   `meet_salas.coanfitrioes_erro` e o `meet-transcricoes-cron` tenta de novo (até 5). A pessoa precisa entrar no Meet com o MESMO e-mail do BidPro.
+- **Toda reunião agendada é transcrita e vai ao dossiê (dono, 23/12):** os quatro caminhos (Atendimento, `/agendar`, WhatsApp, analista/solicitação)
+  passam por `criarSalaMeet`, que agora repete falha passageira e, se a sala não sair com transcrição, avisa a equipe na hora (celular ou e-mail).
+  `_reuniao-aprendizado.js` analisa todas as origens; analista e solicitação gravam o dossiê na conta (`gravarDossieNoPerfil`).
+- **Conserto:** `/api/agendar-reuniao` pedia `perfis.email` (não existe), dava 400 e quebrava DEPOIS de reservar o horário. Zero reuniões até aqui.
+- **Pendente do dono:** a Google Calendar API está DESLIGADA no projeto da credencial; nenhum evento/convite sai (a sala e a transcrição funcionam).
