@@ -98,7 +98,9 @@ export async function enumerar(fetchFonte, tenant, cfg, { maxPages, debug, semBD
     if (cfg.eventosEmTodasPaginas && cfg.parse.extrairUrlsDeEvento) for (const [id, u] of cfg.parse.extrairUrlsDeEvento(r.html, tenant.base)) eventosPaginas.set(id, u);
     if (cfg.parse.detalhesDoCatalogo) for (const [u, det] of cfg.parse.detalhesDoCatalogo(r.html, tenant.base)) detCatalogo.set(u, det);
     if (debug) console.log(`   [${tenant.fonte}] pág ${p} (${r.via}): +${urls.size - antes} (total ${urls.size})`);
-    if (urls.size === antes && eventosPaginas.size === antesEv) break;
+    // `continuarPaginando(html)` (23/12, LEILO): as primeiras páginas podem ser só do leilão que acabou de terminar — página
+    // sem lote aproveitável não é o fim da lista. Sem o gancho, nada muda.
+    if (urls.size === antes && eventosPaginas.size === antesEv && !cfg.parse.continuarPaginando?.(r.html)) break;
     if (p === maxPages && temProxima(r.html, p)) cortada = `catálogo no teto de ${maxPages} página(s)`;
     await sleep(400);
   }

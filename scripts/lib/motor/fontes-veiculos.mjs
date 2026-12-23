@@ -31,5 +31,8 @@ import leilaopro from './fontes/leilaopro.mjs';
 import emiliomatos from './fontes/emiliomatos.mjs';
 // 23/12: Mercado Bom Valor — a mesma API de busca dos imóveis, segmento veículos.
 import mercadobomvalor from './fontes/mercadobomvalor.mjs';
+// 23/12: Leilo (~470 com leilão marcado) e D1 Lance (36) — só os imóveis deles eram coletados.
+import leilo from './fontes/leilo.mjs';
+import d1lance from './fontes/d1lance.mjs';
 
-export const FONTES_VEICULOS = [freitas, globo, leilaobrasil, mgl, jeleiloes, kleiloes, simon, nakakogue, ares, suportev2, vixleiloes, lancevip, portaldosleiloes, leilaoeletronico, suportelei, suedpeter, leilaopro, emiliomatos, mercadobomvalor];
+export const FONTES_VEICULOS = [freitas, globo, leilaobrasil, mgl, jeleiloes, kleiloes, simon, nakakogue, ares, suportev2, vixleiloes, lancevip, portaldosleiloes, leilaoeletronico, suportelei, suedpeter, leilaopro, emiliomatos, mercadobomvalor, leilo, d1lance];

@@ -6,6 +6,7 @@
  */
 import {
   TENANTS, extrairUrlsDeEvento, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade,
+  extrairUrlsDeVeiculo, detalhesDoCatalogoVeiculo, temLoteDeLeilao,
 } from '../../leilo-parse.mjs';
 
 export const TENANTS_POR_CHAVE = TENANTS;
@@ -22,6 +23,9 @@ export default {
   maxPagesEvento: 5,
   eventosEmTodasPaginas: false,
   tenants: Object.values(TENANTS),
+  // VEÍCULOS (23/12): a lista geral traz os lotes com leilão marcado antes do estoque; 40 páginas = 1.440 lotes.
+  veiculos: { catalogo: '/leilao/', paginaParam: 'pagina', maxPages: 40, extrairUrlsDeLote: extrairUrlsDeVeiculo,
+    extrairUrlsDeEvento: () => new Map(), detalhesDoCatalogo: detalhesDoCatalogoVeiculo, continuarPaginando: temLoteDeLeilao },
   parse: { extrairUrlsDeEvento, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'Leilo (Vue/Quasar SSR, estado em window.__INITIAL_STATE__)', acesso: 'fetch-direto', custo: 'gratis', anti_bot: 'nenhum',

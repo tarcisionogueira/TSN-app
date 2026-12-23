@@ -78,5 +78,15 @@ eq('"Leilão sem edital." reconhecido', [leilaoSemEdital('<p>Leilão sem edital.
 retirarEdital(rEd);
 eq('sem edital: some o link, fica a matrícula', [rEd.link_edital, rEd.anexos.length], [null, 1]);
 
+// Veículos (23/12)
+{
+  const { parseDetalheVeiculo } = await import('../lib/d1lance-parse.mjs');
+  const pag = (sub, cat, desc) => `<div wire:snapshot="${JSON.stringify({ data: { lote: { id: 9, titulo_do_lote: 'Centro - Santos - SP', subtitulo_do_lote: sub, status: 'INICIADO', pracas_do_lote: [{ valor: '3000.00', termino: '2099-01-27 15:00:00' }], bens_do_lote: [{ valor_atual_do_bem: '6000.00', descricao_do_bem: desc, categoria: { nome: cat } }] } }, memo: { name: 'sidebar' } }).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></div>`;
+  const a = parseDetalheVeiculo(pag('HONDA CG 125 - 1988 - Preta', 'Motos', 'LOCALIZAÇÃO DO(S) BEM(NS): Rua X'), 'https://d1lance.com.br/lote/x/9');
+  eq('veículos: moto com ano e localização legível', [a.titulo, /LOCALIZAÇÃO do bem: Rua X/.test(a.descricao)], ['Motocicleta HONDA CG 125 1988/1988', true]);
+  const b = parseDetalheVeiculo(pag('Volkswagen I/VW Amarok - 2012', 'Caminhões', 'Depositário: Fulano. LOCALIZAÇÃO DO(S) BEM(NS): Rua X'), 'https://d1lance.com.br/lote/x/9');
+  eq('veículos: marca repetida sai; com depositário a localização não vira prova', [b.titulo, /do bem:/.test(b.descricao)], ['Caminhão I/VW Amarok 2012/2012', false]);
+}
+
 console.log(falhas ? `\n${falhas} falha(s), ${ok} ok` : `✓ d1lance-parse: ${ok}/${ok} asserções`);
 if (falhas) process.exit(1);

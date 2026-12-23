@@ -87,7 +87,7 @@ async function coletarTenant(cfg, fetchFonte, tenant) {
   const cfgV = {
     ...cfg, catalogo: v.catalogo, paginaParam: v.paginaParam || cfg.paginaParam, maxPages: v.maxPages ?? cfg.maxPages ?? 3,
     maxPagesEvento: v.maxPagesEvento ?? cfg.maxPagesEvento,
-    parse: { ...cfg.parse, extrairUrlsDeLote: v.extrairUrlsDeLote || cfg.parse.extrairUrlsDeLote, detalhesDoCatalogo: v.detalhesDoCatalogo || cfg.parse.detalhesDoCatalogo, urlCandidata: v.urlCandidata,
+    parse: { ...cfg.parse, extrairUrlsDeLote: v.extrairUrlsDeLote || cfg.parse.extrairUrlsDeLote, detalhesDoCatalogo: v.detalhesDoCatalogo || cfg.parse.detalhesDoCatalogo, urlCandidata: v.urlCandidata, continuarPaginando: v.continuarPaginando,
       // Nível 2 só de veículo (26/10, Portal dos Leilões: o catálogo de veículo são os LEILÕES abertos).
       extrairUrlsDeEvento: v.extrairUrlsDeEvento || cfg.parse.extrairUrlsDeEvento },
   };
@@ -146,7 +146,8 @@ async function coletarTenant(cfg, fetchFonte, tenant) {
     const ia = ant.get(idDe(a))?.atualizado_em ?? null, ib = ant.get(idDe(b))?.atualizado_em ?? null;
     if (ia === null || ib === null) return (ia === null ? 0 : 1) - (ib === null ? 0 : 1);
     return ia < ib ? -1 : ia > ib ? 1 : 0;
-  }).slice(0, MAX_LOTES);
+    // O teto é de PÁGINAS DE LOTE abertas: lote que já veio pronto da lista não gasta acesso e entra sempre (23/12, Leilo).
+  }).filter(((abertas) => (u) => en.detCatalogo?.has(u) || abertas++ < MAX_LOTES)(0));
   console.log(`[${tenant.fonte}] veículos: enumerados ${en.urls.length}${en.via ? ` (via ${en.via})` : ''} · no banco ${ant.size}${recusados.size ? ` · ${recusados.size} recusado(s) recentemente, pulados` : ''} · lendo ${alvo.length}`);
 
   const rows = []; const motivos = new Map(); let sem = 0, cota = 0;

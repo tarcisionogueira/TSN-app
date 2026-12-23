@@ -4,7 +4,7 @@
  * anti-bot → fetch direto, grátis. `/navegar-pelo-mapa?tipo_filtro=imoveis` lista TODOS os imóveis numa página só
  * (115 em 30/10; `?page` é ignorado). Parser puro em lib/d1lance-parse.mjs; teste em scripts/testes/d1lance-parse.mjs.
  */
-import { TENANTS, CATALOGO, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade, totalDoCatalogo, editalDoFragmento, aplicarEdital, leilaoSemEdital, retirarEdital } from '../../d1lance-parse.mjs';
+import { CATALOGO_VEICULOS, parseDetalheVeiculo, TENANTS, CATALOGO, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade, totalDoCatalogo, editalDoFragmento, aplicarEdital, leilaoSemEdital, retirarEdital } from '../../d1lance-parse.mjs';
 
 export const TENANTS_POR_CHAVE = TENANTS;
 
@@ -33,6 +33,8 @@ export default {
   maxPages: 1,    // catálogo inteiro numa página (Livewire `lastPage: 1`); o totalDoCatalogo acusa se isso mudar
   maxRefresh: 40,
   tenants: Object.values(TENANTS),
+  // VEÍCULOS (23/12). `complemento` vazio: tudo já vem do JSON do lote.
+  veiculos: { catalogo: CATALOGO_VEICULOS, maxPages: 1, listaCompleta: true, parseDetalhe: parseDetalheVeiculo, complemento: () => ({}) },
   // Sem `extrairUrlsDeEvento`: com ele o motor não confere o `totalDoCatalogo` (nível de evento não existe aqui).
   parse: { extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade, totalDoCatalogo },
   enriquecerProntos: enriquecer,

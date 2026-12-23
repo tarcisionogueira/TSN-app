@@ -107,9 +107,52 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
   };
 }
 
+// ── VEÍCULOS (23/12, pedido do dono) ──────────────────────────────────────────────────────────
+// /leilao/?pagina=N lista tudo: primeiro os lotes COM leilão marcado (468 em 23/12), depois o estoque ainda sem data
+// (2.611), que não tem como ser arrematado e fica fora. A página do lote não acrescenta nada à lista, então nenhuma é aberta.
+// Sucata, equipamento e imóvel são categorias próprias do site: só estas quatro são veículo.
+const TIPOS_VEICULO = { Carros: '', Utilitarios: '', Motos: 'Motocicleta ', Pesados: 'Caminhão ' };
+const RE_JA_DIZ_TIPO = /reboque|carreta|^sr\/|[ôo]nibus|caminh|moto/i;
+export function detalhesDoCatalogoVeiculo(html, base, { agora = new Date() } = {}) {
+  const out = new Map();
+  for (const l of lotesDoEstado(estadoDaPagina(html))) {
+    const data = iso(l?.leilao?.data);
+    if (!l?.id || !(l.tipo in TIPOS_VEICULO) || l.situacao !== 'LiberadoLeilao' || !data || Date.parse(data) < agora) continue;
+    const v = l.veiculo || {}, loc = l.localizacao || {}, uf = String(loc.estado || '').toUpperCase();
+    const fab = Number(v.anoFabricacao) || Number(v.anoModelo) || 0, mod = Number(v.anoModelo) || fab;
+    const nome = String(l.nome || '').replace(/\s*\(\s*\d+\s*P\s*\)/i, '').replace(/\s*\([^)]*$/, '').replace(/\s+/g, ' ').trim();
+    const retomada = /[a-z]/i.test(v.retomada || '') ? String(v.retomada) : '';
+    const reais = (n) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+    out.set(urlDoLote(base, l.id), {
+      titulo: `${RE_JA_DIZ_TIPO.test(nome) ? '' : TIPOS_VEICULO[l.tipo]}${nome}${mod ? ` ${fab}/${mod}` : ''}`,
+      cidade: loc.cidade ? titleCase(String(loc.cidade).toLowerCase()) : null, estado: /^[A-Z]{2}$/.test(uf) ? uf : null, bairro: null,
+      valor_avaliacao: 0, valor_minimo: Number(l.valor?.minimo) || 0, valor_minimo_2: null, modalidade: 'extrajudicial', area_m2: 0,
+      descricao: [
+        // A categoria do site prova que é veículo mesmo com marca que o leitor não conhece (JAECOO).
+        `Veículo da categoria ${l.tipo}.`,
+        l.leilao.nome && `${String(l.leilao.nome).trim()}.`, retomada && `Origem: ${retomada}.`,
+        l.comitente?.nome && `Vendedor: ${l.comitente.nome}.`, v.cor && `Cor: ${v.cor}.`, Number(v.km) > 0 && `Km: ${v.km}.`,
+        Number(v.valorMercado) > 0 && `Valor de mercado informado pelo leiloeiro: R$ ${reais(v.valorMercado)}.`,
+        /APROVADO|REPROVADO/.test(l.laudoCautelarResultado || '') && `Laudo cautelar: ${l.laudoCautelarResultado.toLowerCase()}.`,
+        Number(l.valor?.totalDespesas) > 0 && `Despesas informadas além do lance: R$ ${reais(l.valor.totalDespesas)}.`,
+        l.permiteFinanciamento && 'O leiloeiro informa que aceita financiamento.',
+        loc.nome && `Pátio do leiloeiro: ${loc.nome}.`,
+      ].filter(Boolean).join(' '),
+      data_leilao: data, data_leilao_2: null,
+      fotos: (l.fotosUrls || []).filter((u) => /^https?:\/\//.test(u)), link_foto: (l.fotosUrls || [])[0] || null,
+      link_edital: null, link_matricula: null, anexos: [], encerrado: false,
+    });
+  }
+  return out;
+}
+/** Ainda há lote de leilão nesta página? Depois deles vem só o estoque sem data: ali a lista útil acabou. */
+export const temLoteDeLeilao = (html) => lotesDoEstado(estadoDaPagina(html)).some((l) => l?.leilao?.data);
+export const extrairUrlsDeVeiculo = (html, base) => new Map([...detalhesDoCatalogoVeiculo(html, base).keys()].map((u) => [idDaUrl(u), u]));
+
 export const montarRow = (url, det, tenant) => ({
   ...montarRowDom(url, det, tenant, idDaUrl(url), inferirTipo),
   bairro: det.bairro || null,
   valor_minimo_2: det.valor_minimo_2 || null,
+  ...(det.fotos?.length ? { fotos: det.fotos } : {}),
 });
 export { checarQualidade };

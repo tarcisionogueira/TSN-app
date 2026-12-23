@@ -180,6 +180,26 @@ export function parseDetalhe(html, urlLote, { agora = new Date() } = {}) {
   };
 }
 
+// VEÍCULOS (23/12): mesma lista com `tipo_filtro=veiculos` (36). O título é o do bem ("HONDA CG 125 - 1988 - Preta"), não
+// o endereço. "LOCALIZAÇÃO DO(S) BEM(NS)" vira "do bem" para o classificador de pátio ler — menos quando a página cita
+// um depositário: em leilão judicial ele costuma ser o próprio devedor, e aí o lote fica como indefinido.
+export const CATALOGO_VEICULOS = '/navegar-pelo-mapa?tipo_filtro=veiculos';
+export function parseDetalheVeiculo(html, url, opts) {
+  const det = parseDetalhe(html, url, opts?.agora ? opts : undefined);
+  if (!det) return null;
+  const lote = componenteLivewire(html, 'sidebar').lote, bem = (lote.bens_do_lote || [])[0] || {};
+  const nome = String(lote.subtitulo_do_lote || bem.identificador_do_bem || '').trim();
+  const ano = (nome.match(/\s-\s((?:19|20)\d{2})\b/) || [])[1];
+  const marca = nome.replace(/\s+-\s.*$/, '').replace(/^.*?\bimp\/\s*/i, '').replace(/^\S+\s+(?=I\/)/, '');
+  const cat = bem.categoria?.nome || '';
+  const prefixo = /moto|caminh/i.test(marca) ? '' : /moto/i.test(cat) ? 'Motocicleta ' : /caminh/i.test(cat) ? 'Caminhão ' : '';
+  const desc = [bem.descricao_do_bem, bem.informacoes_complementares, det.descricao].filter(Boolean).join(' ');
+  return {
+    ...det, titulo: marca ? `${prefixo}${marca}${ano ? ` ${ano}/${ano}` : ''}` : det.titulo,
+    descricao: /deposit[áa]ri[oa]\s*:/i.test(desc) ? desc : desc.replace(/do\(s\) bem\(ns\)/gi, 'do bem'),
+  };
+}
+
 // EDITAL EM ARQUIVO (23/12). `/edital_do_leilao/<id>` devolve um fragmento em um de dois formatos: leilão de banco =
 // visualizador com o PDF em `data-baixar` (midia.d1lance.com.br/…pdf); judicial = o edital inteiro em HTML
 // (`conteudo-editor`), sem arquivo (`/<id>/pdf` dá 404). Só o primeiro tem o que trocar; no segundo o link da página fica.

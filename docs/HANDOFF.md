@@ -43280,3 +43280,6 @@ Revisão das conversas das últimas 30 h (anúncio do workshop e campanha da Ass
 - Veículos: mesma API, `segment=veiculos` (bloco `veiculos` em `motor/fontes/mercadobomvalor.mjs`, no `VEIC_FONTES` do `scraper-dom.yml`). 9 no site: 6 entram; 2 estão com o executado e 1 é lancha.
 - Suporte Leilões, veículos: teto da lista subiu de 60 para 100 páginas (a Líder tem 65; quase tudo sucata, fora por regra).
 - Veículos da plataforma Soleon (LANCEJA, DANIELGARCIA, GOLDLEILOES…) seguem sem coleta desde 14-15/12 pelo desafio do Cloudflare: #723.
+- **Leilo e D1 Lance, veículos ligados (23/12):** só os imóveis deles vinham. Leilo: ~470 lotes com leilão marcado, lidos da própria lista (`detalhesDoCatalogoVeiculo`);
+  o estoque sem data (~2.600) e a sucata ficam fora. D1 Lance: 36; com depositário citado o lote fica `indefinido`. O teto `VEIC_MAX_LOTES` agora conta só página de lote aberta.
+- Ainda sem veículo: Grupo Lance (32), Marcus Vinicius, Paulo Botelho, Turani e outros menores: ver a pendência de cobertura de veículos.

@@ -243,6 +243,7 @@ const RE_CATEGORIA_MOTO = /trail|motocicl|\bmoto\b|scooter|custom|naked|street|c
 export function tituloDeVeiculo(titulo, categoria) {
   const t = String(titulo || '').replace(/[,\s]*(?:de\s+)?placa\s+[A-Z]{3}[\s-]?\d[A-Z0-9]\d{2}(?:\s*\/\s*[A-Z]{2})?/i, '')
     .replace(/\bc\/\s*/gi, 'com ')
+    .replace(/,\s*(?:diesel|gasolina|flex|[áa]lcool|etanol)\s*$/i, '')
     .replace(/^ram(?=\s+\d{4}\b)/i, 'DODGE RAM').replace(/(\d{4})\/\s+(\d{4})/, '$1/$2').replace(/\s+/g, ' ').trim();
   return RE_CATEGORIA_MOTO.test(categoria || '') && !/moto/i.test(t) ? `Motocicleta ${t}` : t;
 }

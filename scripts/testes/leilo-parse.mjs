@@ -32,5 +32,21 @@ eq('vendido sai', parseDetalhe(html.replace('"situacao":"LiberadoLeilao"', '"sit
 eq('DF → Brasília', cidadeDoNome('Águas Claras/DF - Apartamento com 102,5 m²'), { cidade: 'Brasília', estado: 'DF', bairro: 'Águas Claras' });
 eq('cidade inexistente fica sem cidade', cidadeDoNome('Lugar Nenhum/GO - Terreno').cidade, null);
 
+// Veículos (23/12)
+{
+  const { detalhesDoCatalogoVeiculo } = await import('../lib/leilo-parse.mjs');
+  const id = (n) => `00000000-0000-0000-0000-00000000000${n}`;
+  const lote = (n, x) => ({ id: id(n), tipo: 'Carros', situacao: 'LiberadoLeilao', nome: 'FIAT/MOBI LIKE (4P)', valor: { minimo: 24600 }, leilao: { nome: 'Leilão X', data: '2027-01-10T12:00:00.000Z' }, localizacao: { nome: 'Patio Central/GO', cidade: 'EUSÉBIO', estado: 'CE' }, veiculo: { anoFabricacao: 2023, anoModelo: 2024, km: 80274, retomada: '-' }, ...x });
+  const lotes = [lote(1), lote(2, { tipo: 'Sucatas' }), lote(3, { leilao: undefined, situacao: undefined }), lote(4, { tipo: 'Pesados', nome: 'VOLKSWAGEN/24.280 CRM 6X2' }), lote(5, { leilao: { data: '2026-01-01T00:00:00Z' } })];
+  const m = detalhesDoCatalogoVeiculo(`<script>window.__INITIAL_STATE__=${JSON.stringify({ elastic: { lotes } })}</script>`, 'https://leilo.com.br', { agora: new Date('2026-12-23T12:00:00Z') });
+  eq('veículos: sucata, estoque sem leilão e leilão passado ficam fora', [...m.keys()].map((u) => u.at(-2)), ['1', '4']);
+  const { temLoteDeLeilao } = await import('../lib/leilo-parse.mjs');
+  const pagina = (ls) => `<script>window.__INITIAL_STATE__=${JSON.stringify({ elastic: { lotes: ls } })}</script>`;
+  eq('veículos: página só de leilão terminado continua; só estoque para', [temLoteDeLeilao(pagina([lotes[4]])), temLoteDeLeilao(pagina([lotes[2]]))], [true, false]);
+  const d = m.get(`https://leilo.com.br/lote/${id(1)}/`);
+  eq('veículos: título com ano, cidade e valor', [d.titulo, d.cidade, d.estado, d.valor_minimo], ['FIAT/MOBI LIKE 2023/2024', 'Eusébio', 'CE', 24600]);
+  eq('veículos: pesado é caminhão', m.get(`https://leilo.com.br/lote/${id(4)}/`).titulo, 'Caminhão VOLKSWAGEN/24.280 CRM 6X2 2023/2024');
+}
+
 console.log(falhas ? `\n${falhas} falha(s), ${ok} ok` : `✓ leilo-parse: ${ok}/${ok} asserções`);
 if (falhas) process.exit(1);
