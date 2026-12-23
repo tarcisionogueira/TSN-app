@@ -12,6 +12,7 @@
  *   • Sem API escondida (XHR só /filters/, 2.8KB de filtros).
  */
 import { inferirTipo, cidadeUF, extrairArea, proximaData, checarQualidade } from './leilaopro-parse.mjs';
+import { decodificarEntidades } from '../../api/_texto-imovel.js';
 import { textoDe, valorPorRotulo, tituloDeSlug, cidadeUFDeSlug, anexosDeHtml, montarRowDom } from './dom-parse-util.mjs';
 
 export const TENANTS = {
@@ -30,6 +31,17 @@ export function extrairUrlsDeLote(html, base) {
 export const idDaUrl = url => (String(url).match(/\/lote\/(\d+)/) || [])[1] || null;
 
 const slugDa = url => (String(url).match(/\/lote\/\d+\/([a-z0-9-]+)/i) || [])[1] || '';
+
+// DESCRIÇÃO (23/12): estava fixa em null ("não há descrição") e o cliente via só "30.000 m² — Cidade/UF". A página traz o
+// texto do leiloeiro na coluna do lote, entre <lote-descricao-header> e <lote-status>. Sem os dois marcos → null.
+export function descricaoDoLote(html) {
+  const m = String(html || '').match(/<\/lote-descricao-header>([\s\S]*?)<lote-status\b/i);
+  if (!m) return null;
+  const txt = decodificarEntidades(m[1].replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>|<\/(?:p|li|div|h\d)>/gi, '\n').replace(/<[^>]+>/g, ' '))
+    .replace(/[ \t\u00a0]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  return txt.length >= 60 ? txt.slice(0, 8000) : null;
+}
 
 export function parseDetalhe(html, url) {
   const txt = textoDe(html);
@@ -64,7 +76,7 @@ export function parseDetalhe(html, url) {
     titulo, cidade, estado,
     valor_avaliacao: avaliacao, valor_minimo: minimo,
     modalidade, area_m2: area,
-    descricao: null,
+    descricao: descricaoDoLote(html),
     data_leilao: proximaData(txt.slice(0, 4000)),
     numero_matricula: mat, ...docs,
     // NÃO usar estaEncerrado genérico aqui: a página renderizada carrega o MENU do site, que

@@ -9,7 +9,7 @@
 //   2253: casa em Camaçari, Porto Bank (PARTICULAR), praça vencida em 27/10 e recebendo propostas → encerrado.
 //   1581: casa no Jardim Santo Amaro (SP) com penhora de 50% — o bem vai INTEIRO à praça (art. 843), 2ª praça a 75%.
 import fs from 'fs';
-import { TENANTS, extrairUrlsDeLote, parseDetalhe, montarRow, checarQualidade, idDaUrl, totalDoCatalogo } from '../lib/d1lance-parse.mjs';
+import { TENANTS, extrairUrlsDeLote, parseDetalhe, montarRow, checarQualidade, idDaUrl, totalDoCatalogo, editalDoFragmento, aplicarEdital, leilaoSemEdital, retirarEdital } from '../lib/d1lance-parse.mjs';
 const ler = (n) => fs.readFileSync(new URL(`./fixtures/d1lance-${n}.html`, import.meta.url), 'utf8');
 const B = 'https://d1lance.com.br/lote';
 const U2233 = `${B}/agua-chata-guarulhossp/2233`;
@@ -65,6 +65,18 @@ eq('1581 bem inteiro: 1ª praça já passou, corrente = 2ª a 75% da avaliação
 eq('encerrado pela situação', parseDetalhe(ler('lote-2233').replace(/AGUARDANDO_INICIO/g, 'SUSPENSO'), U2233, { agora: HOJE }).encerrado, true);
 eq('encerrado depois da última praça', parseDetalhe(ler('lote-2233'), U2233, { agora: new Date('2026-12-17T00:00:00-03:00') }).encerrado, true);
 eq('página sem o componente sidebar → null', parseDetalhe('<body>nada</body>', U2233), null);
+
+// 23/12: fragmento /edital_do_leilao/<id> — leilão de banco traz o PDF em data-baixar; judicial traz só o texto.
+const PDF = 'https://midia.d1lance.com.br/public/documentos/leilao/anexos/leilao_1_teste.pdf';
+eq('fragmento com PDF', editalDoFragmento(`<div class="hb-edital-pdf" data-pdf="https://d1lance.com.br/edital_do_leilao/1/pdf" data-baixar="${PDF}"></div>`), PDF);
+eq('fragmento em HTML (judicial) → null', editalDoFragmento('<div class="conteudo-editor"><p>EDITAL DE LEILÃO</p></div>'), null);
+eq('arquivo de outro domínio não vale', editalDoFragmento('<div class="hb-edital-pdf" data-baixar="https://exemplo.com/d1lance.com.br/x.pdf">'), null);
+const rEd = { link_edital: 'https://d1lance.com.br/edital_do_leilao/1', anexos: [{ tipo: 'matricula', url: 'm.pdf' }, { tipo: 'edital', nome: 'Edital', url: 'https://d1lance.com.br/edital_do_leilao/1' }] };
+aplicarEdital(rEd, PDF);
+eq('troca link e anexo pelo PDF', [rEd.link_edital, rEd.anexos.map((a) => a.url)], [PDF, ['m.pdf', PDF]]);
+eq('"Leilão sem edital." reconhecido', [leilaoSemEdital('<p>Leilão sem edital.</p>'), leilaoSemEdital('<p>EDITAL DE LEILÃO</p>')], [true, false]);
+retirarEdital(rEd);
+eq('sem edital: some o link, fica a matrícula', [rEd.link_edital, rEd.anexos.length], [null, 1]);
 
 console.log(falhas ? `\n${falhas} falha(s), ${ok} ok` : `✓ d1lance-parse: ${ok}/${ok} asserções`);
 if (falhas) process.exit(1);

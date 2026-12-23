@@ -180,6 +180,27 @@ export function parseDetalhe(html, urlLote, { agora = new Date() } = {}) {
   };
 }
 
+// EDITAL EM ARQUIVO (23/12). `/edital_do_leilao/<id>` devolve um fragmento em um de dois formatos: leilão de banco =
+// visualizador com o PDF em `data-baixar` (midia.d1lance.com.br/…pdf); judicial = o edital inteiro em HTML
+// (`conteudo-editor`), sem arquivo (`/<id>/pdf` dá 404). Só o primeiro tem o que trocar; no segundo o link da página fica.
+export function editalDoFragmento(html) {
+  const tag = (String(html || '').match(/<[^>]*\bhb-edital-pdf\b[^>]*>/i) || [])[0] || '';
+  const url = (tag.match(/\bdata-baixar=["'](https:\/\/(?:[a-z0-9-]+\.)*d1lance\.com\.br\/[^"']+\.pdf)["']/i) || [])[1];
+  return url ? url.replace(/&amp;/g, '&') : null;
+}
+// O site diz por extenso quando o leilão ainda não tem edital: aí o link que montamos não leva a documento nenhum.
+export const leilaoSemEdital = (html) => /Leil[ãa]o sem edital/i.test(String(html || ''));
+export function retirarEdital(row) {
+  row.anexos = (row.anexos || []).filter((a) => !(a.tipo === 'edital' && a.url === row.link_edital));
+  row.link_edital = null;
+}
+export function aplicarEdital(row, pdf) {
+  if (!pdf) return false;
+  row.anexos = (row.anexos || []).map((a) => (a.tipo === 'edital' && a.url === row.link_edital ? { ...a, url: pdf } : a));
+  row.link_edital = pdf;
+  return true;
+}
+
 export const montarRow = (url, det, tenant) => ({
   ...montarRowDom(url, det, tenant, idDaUrl(url), inferirTipo),
   valor_minimo_2: det.valor_minimo_2 || null,

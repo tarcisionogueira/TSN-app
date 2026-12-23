@@ -3751,7 +3751,9 @@ async function detalheFrazao(page, url) {
       const html = await r.text();
       const t = (new DOMParser().parseFromString(html, 'text/html').body?.innerText || '').replace(/\s+/g, ' ');
       const g = (re) => { const m = t.match(re); return m ? (m[1] || m[0]).trim() : null; };
+      const iPainel = html.search(/class="label-destaque"[^>]*>\s*Informa(?:ç|&#231;|&ccedil;)(?:õ|&#245;|&otilde;)es sobre o Lote/i);
       return {
+        painel: iPainel >= 0 ? html.slice(Math.max(0, iPainel - 40), iPainel + 40000) : '', // 23/12: texto do lote (descricaoDoPainel)
         areaTxt: g(/[áa]rea[^:]*:?\s*([\d.,]+)\s*m²/i) || g(/([\d.,]+)\s*m²/i),
         ocupacao: g(/\b(DESOCUPAD[AO]|OCUPAD[AO])\b/i),
         matriculaTxt: g(/matr[íi]cula[:\s]*n?[º°]?\s*([\d.\/-]{3,})/i),
@@ -3949,8 +3951,11 @@ async function scraperFrazao(browser) {
     // Enriquece cada lote pela PÁGINA DE DETALHE: área real, ocupação e matrícula
     // (o CSV/listagem não traz). Cap de segurança + gentileza entre requisições.
     const brl2num = (s) => { const n = parseFloat(String(s || '').replace(/\./g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
-    let enr = 0, errDet = 0;
-    for (const im of imoveis.slice(0, 400)) {
+    let enr = 0, errDet = 0, comDescr = 0;
+    // 23/12: o 429 chega por volta do 27º detalhe e a lista vinha sempre na mesma ordem — só os primeiros eram lidos. Começa
+    // 25 lotes adiante a cada dia; o que já foi lido volta pelo merge do enriquecerDocumentosLote.
+    const iniDet = imoveis.length ? (Math.floor(Date.now() / 86_400_000) * 25) % imoveis.length : 0;
+    for (const im of [...imoveis.slice(iniDet), ...imoveis.slice(0, iniDet)].slice(0, 400)) {
       const d = await detalheFrazao(page, im.link_edital);
       if (d?.erro) {
         if (!errDet) console.log(`    Frazão detalhe falhou (${im.fonte_id}): ${d.erro}`);
@@ -3967,11 +3972,13 @@ async function scraperFrazao(browser) {
         if (d.ocupacao) im.ocupacao = /desocupad/i.test(d.ocupacao) ? 'Desocupado' : 'Ocupado';
         const av = brl2num(d.avaliacaoTxt);
         if (av > 0) im.valor_avaliacao = av;
+        const desc = descricaoDoPainel('FRAZAO', d.painel);
+        if (desc) { im.descricao = desc; comDescr++; }
         enr++;
       }
       await new Promise(r => setTimeout(r, 1200));
     }
-    console.log(`    Frazão: ${enr}/${imoveis.length} enriquecidos (área/ocupação/matrícula)${errDet ? ` · ${errDet} detalhe(s) falharam` : ''}`);
+    console.log(`    Frazão: ${enr}/${imoveis.length} enriquecidos (área/ocupação/matrícula) · descrição do lote em ${comDescr}${errDet ? ` · ${errDet} detalhe(s) falharam` : ''}`);
     return imoveis;
   } catch (err) {
     console.log(`  Erro Frazão: ${err.message.slice(0, 100)}`);
@@ -7049,6 +7056,10 @@ function extrairValorAtualWebLeiloesHtml(html) {
 function descricaoEhEcoDoTitulo(im) {
   const d = String(im.descricao || '').trim();
   const t = String(im.titulo || '').trim();
+  // FRAZAO (23/12): o card grava "título · endereço" (endereço longo passava por descrição e segurava o eco), e o
+  // extrator genérico gravou a cláusula de regularização no lugar do texto do imóvel. Os dois são "sem descrição".
+  if (im.fonte === 'FRAZAO' && (/^(?:Eventual regulariza|Caber[áa] ao Arrematante verificar)/i.test(d)
+    || d === [t, String(im.endereco || '').trim()].filter(Boolean).join(' · '))) return true;
   return !d || (t && d.replace(t, '').replace(/[\s—·|-]+/g, '').length < 40);
 }
 
@@ -7103,7 +7114,7 @@ async function enriquecerDocumentosLote(browser, imoveis, { cap = 150, deadlineM
         // grava `...im`, e o card do dia traz a descrição como ECO do título e o endereço vazio:
         // todo lote que ficava fora do rodízio de visitas daquele dia voltava ao eco no banco.
         // Mesmo defeito que este merge já resolvia para área/avaliação/documentos (21/08).
-        if (descricaoEhEcoDoTitulo(im) && db.descricao && !descricaoEhEcoDoTitulo({ titulo: im.titulo, descricao: db.descricao })) im.descricao = db.descricao;
+        if (descricaoEhEcoDoTitulo(im) && db.descricao && !descricaoEhEcoDoTitulo({ fonte: im.fonte, titulo: im.titulo, endereco: im.endereco, descricao: db.descricao })) im.descricao = db.descricao;
         if (!im.endereco && db.endereco) im.endereco = db.endereco;
         if (!im.cep && db.cep) im.cep = db.cep;
         if (!im.ocupacao && db.ocupacao) im.ocupacao = db.ocupacao;

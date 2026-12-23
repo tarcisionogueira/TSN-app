@@ -8,7 +8,7 @@
  * endereço e CEP. Lote de parceiro (Balbino, Bom Valor) aponta para o site do parceiro.
  * Acesso: fetch direto; se o runner levar 403, a mesma página pelo banco (pg_net, grátis).
  *
- * Env: GLOBO_DRYRUN (default '1') · GLOBO_MAX_DETALHE (400) · VITE_SUPABASE_URL, SUPABASE_SERVICE_KEY.
+ * Env: GLOBO_DRYRUN (default '1') · GLOBO_MAX_DETALHE (400) · GLOBO_MAX_EDITAL (250) · VITE_SUPABASE_URL, SUPABASE_SERVICE_KEY.
  */
 import './lib/env-runner.mjs';
 import { createClient } from '@supabase/supabase-js';
@@ -24,6 +24,9 @@ if (!SB_URL || !SB_KEY) { console.error('Faltam VITE_SUPABASE_URL / SUPABASE_SER
 const supabase = createClient(SB_URL, SB_KEY);
 const DRYRUN = process.env.GLOBO_DRYRUN !== '0';
 const MAX_DETALHE = Number(process.env.GLOBO_MAX_DETALHE || 400);
+// 23/12: teto à parte para reler lote que já tem foto e anexo e só não tem o edital (a fila antiga não toma o lugar do lote
+// novo). O edital é do LEILÃO: uma página lida serve a todos os lotes do mesmo `auction.id`.
+const MAX_EDITAL = Number(process.env.GLOBO_MAX_EDITAL || 250);
 const MAX_COMPREI = Number(process.env.GLOBO_MAX_COMPREI || 200);
 const MAX_PAGINAS = 150;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
@@ -142,18 +145,23 @@ async function main() {
   // detalhes toda rodada custava ~20 min pela via banco (dry-run 29/09). Leitura falha → lê todos.
   // Paginado: o PostgREST corta em 1.000 linhas e o resto releria detalhe todo dia.
   const comFoto = new Set();
+  const semEdital = new Set();
+  const editalDoEvento = new Map(); // auction.id → URL do PDF, ou null quando o leilão não publica
   for (let de = 0; ; de += 1000) {
-    const { data, error: eJa } = await supabase.from('imoveis_leilao').select('fonte_id, anexos').eq('fonte', FONTE)
+    const { data, error: eJa } = await supabase.from('imoveis_leilao').select('fonte_id, anexos, link_edital').eq('fonte', FONTE)
       .not('link_foto', 'is', null).order('fonte_id').range(de, de + 999);
-    if (eJa) { comFoto.clear(); console.log(`  aviso: não li quem já tem foto (${eJa.message}) — lê o detalhe de todos`); break; }
+    if (eJa) { comFoto.clear(); semEdital.clear(); console.log(`  aviso: não li quem já tem foto (${eJa.message}) — lê o detalhe de todos`); break; }
     // Só pula quem tem foto E anexo (08/10, #177): o leiloeiro sobe a matrícula depois da 1ª
     // leitura, e "já tem foto" deixava o lote sem documento para sempre (medido: matrícula na
     // página, nada no banco). Lote sem anexo é minoria e volta à fila do teto MAX_DETALHE.
-    for (const r of data || []) if (Array.isArray(r.anexos) && r.anexos.length) comFoto.add(r.fonte_id);
+    for (const r of data || []) if (Array.isArray(r.anexos) && r.anexos.length) {
+      comFoto.add(r.fonte_id);
+      if (!r.link_edital) semEdital.add(r.fonte_id);
+    }
     if (!data || data.length < 1000) break;
   }
   const comprei = { lidos: 0, falhas: 0, semFicha: 0, vendidos: 0 };
-  const prontos = []; let gravados = 0; let fracao = 0, semPraca = 0, semLocal = 0, detalhes = 0, semDetalhe = 0, pulados = 0;
+  const prontos = []; let gravados = 0; let fracao = 0, semPraca = 0, semLocal = 0, detalhes = 0, semDetalhe = 0, pulados = 0, relidosEdital = 0;
   // Comprei (PGFN) é coletado NA ORIGEM desde 10/10 (scraper-comprei.mjs, fonte COMPREI). Cada corretor
   // credenciado publica o SEU anúncio do mesmo bem — o link da Globo tem outro id de anúncio, então a chave
   // é o BEM: matrícula + UF (111 de 128 casaram em 10/10). Bem que já está na COMPREI ativa sai daqui como
@@ -175,12 +183,17 @@ async function main() {
     if (!previa.valor_minimo) { semPraca++; continue; }
     if (!previa.cidade || !previa.estado) { semLocal++; continue; }
     let det = null;
-    if (!l.url && comFoto.has(previa.fonte_id)) pulados++;
-    else if (!l.url && detalhes < MAX_DETALHE) {
-      try { det = lerDetalhe(await baixar(previa.url_lote)); detalhes++; await sleep(250); }
+    const soEdital = !l.url && comFoto.has(previa.fonte_id) && semEdital.has(previa.fonte_id)
+      && !editalDoEvento.has(l.auction?.id) && relidosEdital < MAX_EDITAL;
+    if (!l.url && comFoto.has(previa.fonte_id) && !soEdital) pulados++;
+    else if (!l.url && (soEdital || detalhes < MAX_DETALHE)) {
+      if (soEdital) relidosEdital++;
+      try { det = lerDetalhe(await baixar(previa.url_lote)); if (!soEdital) detalhes++; if (det && l.auction?.id) editalDoEvento.set(l.auction.id, det.edital); await sleep(250); }
       catch (e) { semDetalhe++; if (semDetalhe <= 3) console.log(`  ${previa.fonte_id}: detalhe não lido (${String(e.message).slice(0, 60)})`); }
     }
     const row = montarRowGlobo(l, det);
+    // Lote não relido: só a coluna link_edital (sem `anexos`, que apagaria os da rodada anterior).
+    if (!det && semEdital.has(row.fonte_id) && editalDoEvento.get(l.auction?.id)) row.link_edital = editalDoEvento.get(l.auction.id);
     // Venda direta da PGFN (Comprei, #185): o parceiro só manda o link; a API pública do anúncio
     // traz matrícula, cartório, processo, ônus, CEP e endereço. Sem arquivo (o Comprei não publica).
     const idComprei = idAnuncioComprei(row.url_lote);
@@ -212,8 +225,8 @@ async function main() {
   const porLeiloeiro = prontos.reduce((m, r) => ({ ...m, [r.leiloeiro]: (m[r.leiloeiro] || 0) + 1 }), {});
   const pct = (f) => Math.round((100 * prontos.filter(f).length) / Math.max(1, prontos.length));
   if (comprei.lidos || comprei.falhas) console.log(`  Comprei (PGFN): ${comprei.lidos} anúncios lidos · ${comprei.semFicha} sem ficha · ${comprei.vendidos} vendidos · ${comprei.falhas} falhas`);
-  console.log(`  ${prontos.length} prontos · ${fracao} fração ideal (fora) · ${semPraca} sem praça vigente · ${semLocal} sem cidade/UF · detalhe lido em ${detalhes} (${semDetalhe} falhas, ${pulados} já com foto)`);
-  console.log(`  por leiloeiro: ${JSON.stringify(porLeiloeiro)} · foto ${pct((r) => r.link_foto)}% · área ${pct((r) => r.area_m2 > 0)}% · anexos ${pct((r) => r.anexos?.length)}%`);
+  console.log(`  ${prontos.length} prontos · ${fracao} fração ideal (fora) · ${semPraca} sem praça vigente · ${semLocal} sem cidade/UF · detalhe lido em ${detalhes} (${semDetalhe} falhas, ${pulados} já com foto) · relidos só pelo edital ${relidosEdital}`);
+  console.log(`  por leiloeiro: ${JSON.stringify(porLeiloeiro)} · foto ${pct((r) => r.link_foto)}% · área ${pct((r) => r.area_m2 > 0)}% · anexos ${pct((r) => r.anexos?.length)}% · edital lido em ${prontos.filter((r) => r.link_edital).length}`);
 
   if (DRYRUN) {
     console.log(JSON.stringify(prontos.slice(0, 3).map((r) => ({ ...r, descricao: r.descricao.slice(0, 100) })), null, 2));

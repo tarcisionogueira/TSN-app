@@ -71,7 +71,8 @@ export function detalhesDoCatalogo(html, base) {
       const r = sede ? inferirUF({ cidade: sede.trim() }) : null;
       if (r?.via === 'cidade_unica') estado = r.uf;
     }
-    const mat = (texto.match(/matr[íi]cula\s*(?:n[º°.o]?\s*)?([\d.]{3,})/i) || [])[1] || null;
+    // 23/12: "Matrícula: 22814" (dois-pontos, leilões da CAIXA) não casava e 599 lotes ficavam sem o número.
+    const mat = (texto.match(/matr[íi]cula\s*(?:n[º°.o]?\s*)?:?\s*([\d.]{3,})/i) || [])[1] || null;
     out.set(url, {
       categoria,
       titulo: texto.length > 140 ? `${texto.slice(0, 137).replace(/\s+\S*$/, '').replace(/[\s,;.-]+$/, '')}…` : texto,

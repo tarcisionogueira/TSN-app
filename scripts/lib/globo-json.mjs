@@ -39,13 +39,23 @@ export function lerListagem(html) {
   return { lotes: p.data, pagina: Number(p.current_page) || 1, ultima: Number(p.last_page) || 1, total: Number(p.total) || 0 };
 }
 
+// EDITAL DO LEILÃO (23/12): o PDF não está em `lot.files` — é o nome do arquivo em `lot.auction.notices`, na raiz do CDN
+// (conferido: 200 application/pdf). Lia-se só `files`, e 986 de 1.024 lotes próprios saíam sem edital. Só a página do
+// lote traz o campo; a listagem manda `auction` sem ele.
+export function editalDoLeilao(auction) {
+  const arq = String(auction?.notices || '').trim();
+  return /^[^\s"'<>?#]+\.(?:pdf|docx?)$/i.test(arq) ? (/^https?:/i.test(arq) ? arq : `${CDN}/${arq.replace(/^\/+/, '')}`) : null;
+}
+
 export function lerDetalhe(html) {
   const lot = dataPage(html)?.props?.lot;
   if (!lot) return null;
   const fotos = (lot.images || []).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((i) => i?.name && `${CDN}/lots/images/intern_${i.name}`).filter(Boolean);
   const anexos = (lot.files || []).map((f) => f?.file && { nome: String(f.name || 'Documento').slice(0, 120), url: `${CDN}/lots/files/${f.file}`, tipo: tipoDoc(f.name) }).filter(Boolean);
+  const edital = editalDoLeilao(lot.auction);
+  if (edital && !anexos.some((a) => a.url === edital)) anexos.push({ nome: 'Edital do leilão', url: edital, tipo: 'edital' });
   return {
-    fotos, anexos,
+    fotos, anexos, edital,
     endereco: String(lot.street || '').trim(), cep: /^\d{8}$/.test(String(lot.zip_code || '').replace(/\D/g, '')) ? String(lot.zip_code).replace(/\D/g, '') : null,
     processo: lot.process_number || null,
   };

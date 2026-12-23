@@ -24,6 +24,11 @@ eq('GRUPOLANCE: não pega o card de outro lote', /Recife/.test(gl), false);
 eq('genérico: card de outro lote não vira descrição', /Recife/.test(extrairDescricaoDoCorpo(F('grupolance')) || ''), false);
 eq('genérico: card sozinho → null', extrairDescricaoDoCorpo('<div>Apartamento, 3 quartos, 2 vagas, 86m², Casa Amarela, Recife/PE R$ 337.500,00</div>'), null);
 
+// FRAZAO (23/12): estrutura real, texto fictício.
+const fz = descricaoDoPainel('FRAZAO', `<p class="label-destaque"> Informações sobre o Lote </p>
+<div class="row"><div class="col-lg-8 col-12"><div class="card p-3"><p>CIDADE/UF - CENTRO - APARTAMENTO</p><p>Rua Exemplo, n&#186; 10. &#193;rea &#250;til: 50,00m&#178;. Matr&#237;cula 1.234.</p><p>Eventual regularização de confrontações por conta do arrematante.</p></div></div></div><div>Outro lote</div>`);
+eq('FRAZAO: painel inteiro, do endereço à cláusula', [fz?.slice(0, 9), /Área útil: 50,00m²\. Matrícula 1\.234/.test(fz), /Eventual/.test(fz), /Outro lote/.test(fz)], ['CIDADE/UF', true, true, false]);
+
 eq('sem painel → null', descricaoDoPainel('ZUK', '<html><p>Casa bonita com 3 quartos e matrícula</p></html>'), null);
 eq('fonte sem regra → null', descricaoDoPainel('GLOBOLEILOES', F('mega')), null);
 

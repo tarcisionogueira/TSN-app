@@ -2,7 +2,7 @@
  * scripts/testes/globo-json.mjs — 29/09. GLOBOLEILOES pelo JSON `data-page` (lib/globo-json.mjs).
  * Campos e valores no formato medido nas páginas reais (pg_net, 29/09).
  */
-import { dataPage, lerListagem, lerDetalhe, montarRowGlobo, pracaAtual, leiloeiroGlobo, tipoGlobo, identidadeLoteGlobo, areaDaUrlBomValor } from '../lib/globo-json.mjs';
+import { dataPage, lerListagem, lerDetalhe, editalDoLeilao, montarRowGlobo, pracaAtual, leiloeiroGlobo, tipoGlobo, identidadeLoteGlobo, areaDaUrlBomValor } from '../lib/globo-json.mjs';
 
 let falhas = 0;
 const ok = (c, oque) => { if (c) console.log(`  ✓ ${oque}`); else { falhas++; console.log(`  ✗ ${oque}`); } };
@@ -65,6 +65,12 @@ ok(areaDaUrlBomValor(mooca) === 330 && areaDaUrlBomValor('…/lote-a-t-1-302-m-p
   && areaDaUrlBomValor('…/apto-a-t-45-99-m-centro-x-sp-1') === 45.99 && areaDaUrlBomValor(parceiro.url) === 0, 'área da URL: 330 · 1.302 (milhar) · 45,99 (decimal) · sem padrão = 0');
 r = montarRowGlobo({ ...parceiro, url: mooca, title: 'Loja - Mooca', full_title: 'Lote 7 - SP - São Paulo | Loja - Mooca', description: '' });
 ok(r.area_m2 === 330 && r.descricao === '', `parceiro sem descrição: área ${r.area_m2} pela URL, descrição vazia (não inventa)`);
+
+// 23/12: o edital é do leilão (`auction.notices`), não de `files`.
+const comEdital = lerDetalhe(pagina({ component: 'Lots/Show/Index', props: { lot: { images: [], files: [{ file: 'x.pdf', name: 'Matrícula 1' }], auction: { id: 9, notices: 'leilao-teste-abc.pdf' } } } }));
+r = montarRowGlobo(proprio, comEdital);
+ok(r.link_edital === 'https://d1etsb4iun2r36.cloudfront.net/auctions/leilao-teste-abc.pdf' && r.anexos.length === 2 && r.link_matricula.endsWith('x.pdf'), 'edital do leilão vira anexo e link_edital, sem perder a matrícula');
+ok(editalDoLeilao({ notices: null }) === null && editalDoLeilao({ notices: '<p>texto</p>' }) === null && editalDoLeilao(undefined) === null, 'sem arquivo em notices → null (não inventa link)');
 
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }
 console.log('\nok');

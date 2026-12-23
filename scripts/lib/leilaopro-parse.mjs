@@ -17,7 +17,7 @@
  *   • Docs: /uploads/media/documentos_leilao/… (edital) e /documentos_bem/… (matrícula/laudo).
  */
 import { fazendaEhNome } from '../../api/_tipo.js';
-import { extrairGenerico, checarQualidade } from './scraper-core.mjs';
+import { extrairGenerico, checarQualidade, ehFracaoIdeal } from './scraper-core.mjs';
 import { decodificarEntidades, extrairAreaM2 } from '../../api/_texto-imovel.js';
 import { rotuloDoBloco, classificar } from '../../api/_doc-scan.js';
 import MUNICIPIOS from '../../api/_municipios.js';
@@ -46,7 +46,7 @@ export const TENANTS = {
   // Wersdoerfer, SC/PR). NÃO é a fonte HASTAPUBLICA (hastapublica.com.br, outra empresa, SP/DF): domínio, leiloeiro e
   // UFs diferentes, e nenhum dos lotes estava no acervo. Mesma plataforma (mercure2.leilaopro.com.br + /leilao/lotes/
   // imoveis com 40 links lote_id na pág. 1), aberta pelo banco grátis.
-  hastapublicalel: { fonte: 'HASTAPUBLICALEL', leiloeiro: 'Hasta Pública Leilões (Giovanni Wersdoerfer)', base: 'https://www.hastapublica.lel.br', sufixo: 'Hasta Pública Leilões' },
+  hastapublicalel: { fonte: 'HASTAPUBLICALEL', leiloeiro: 'Hasta Pública Leilões (Giovanni Wersdoerfer)', base: 'https://www.hastapublica.lel.br', sufixo: 'Hasta Pública Leilões', descricaoDoCorpo: true },
   // 24/10 — levantamento das Juntas Comerciais (leiloeiro_triagem `junta_2410`): leiloeiros NÃO coletados na mesma
   // plataforma. Catálogo + 3–5 lotes de cada pelo banco (grátis), passados no parser em seco. `sufixo` = nome do site
   // no og:title, que sai do título (ver limparTitulo). Conferidos contra a página: renovar_10335 Joinville/SC
@@ -452,7 +452,21 @@ export function modalidadeLeilaoPro(txt, url = '', titulo = '', temPraca = false
   return (!temPraca && /venda\s*direta/i.test(t)) ? 'venda_direta' : 'extrajudicial';
 }
 
-export function parseDetalhe(html, url) {
+// DESCRIÇÃO DO LEILOEIRO (23/12): bloco DESCRIÇÃO + OBSERVAÇÕES da página, com as quebras. Ligado por tenant
+// (`descricaoDoCorpo`): o og:description destes lotes é só o título ("Terreno de 656m², Rua X"), e a página traz matrícula,
+// confrontações, ônus e vistoria. Se o texto inteiro acionar a regra de fração ideal e o curto não, fica o curto — a
+// decisão de tirar lote do acervo continua sendo a de antes (ver o comentário do og:description em parseDetalhe).
+export function descricaoDoCorpo(html) {
+  const t = decodificarEntidades(String(html || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>|<\/(?:p|li|div|h\d|span|i|button)>/gi, '\n').replace(/<[^>]+>/g, ' '))
+    .replace(/[ \t\u00a0]+/g, ' ').replace(/\s*\n\s*/g, '\n');
+  const FIM = '(?=\\n(?:[ÚU]LTIMOS LANCES|OBSERVA[ÇC][ÕO]ES|INFORMA[ÇC][ÕO]ES |LOCALIZA[ÇC][ÃA]O|EDITAL E DOCUMENTOS|DOCUMENTOS)\\b)';
+  const bloco = (nome) => (t.match(new RegExp(`\\n${nome}\\s+keyboard_arrow_down\\s+([\\s\\S]{20,12000}?)${FIM}`)) || [])[1]?.trim() || '';
+  const desc = bloco('DESCRI[ÇC][ÃA]O'), obs = bloco('OBSERVA[ÇC][ÕO]ES');
+  return desc ? [desc, obs && `Observações: ${obs}`].filter(Boolean).join('\n').slice(0, 8000) : null;
+}
+
+export function parseDetalhe(html, url, { tenant } = {}) {
   const base = extrairGenerico(html, url) || {};
   const titulo = limparTitulo(base.titulo, url);
   // DESCRIÇÃO do og:description (nível do título: endereço + área), NÃO do corpo. O corpo do
@@ -533,7 +547,10 @@ export function parseDetalhe(html, url) {
     // /documentos_bem/ virava "matrícula" — inclusive o edital, que é publicado ali — e o 1º deles ia para
     // link_matricula. Sem título legível: /documentos_leilao/ ainda é edital; /documentos_bem/ fica genérico e o
     // leitor do relatório decide pelo conteúdo.
-    const rotulo = rotuloDoBloco(html, m[1]);
+    let rotulo = rotuloDoBloco(html, m[1]);
+    // 23/12: o item "Edital de Leilão" traz o subtítulo "Documento oficial com todas as regras e condições do leilão", e era
+    // ele que classificava — o edital entrava como "regras" e link_edital ficava vazio. Vale o título quando ele diz Edital.
+    if (/^Documento oficial com todas as regras/i.test(rotulo || '') && /documentos_leilao/.test(low)) rotulo = 'Edital de Leilão';
     const peloRotulo = rotulo ? classificar(rotulo) : 'anexo';
     const tipo = peloRotulo !== 'anexo' ? peloRotulo
       : /documentos_leilao|edital/.test(low) ? 'edital'
@@ -543,6 +560,12 @@ export function parseDetalhe(html, url) {
     anexos.push({ tipo, nome: (rotulo && rotulo.length > 2 ? rotulo : NOMES[tipo] || 'Documento').slice(0, 90), url: abs });
     if (tipo === 'edital' && !link_edital) link_edital = abs;
     if (tipo === 'matricula' && !link_matricula) link_matricula = abs;
+  }
+
+  if (tenant?.descricaoDoCorpo) {
+    const completa = descricaoDoCorpo(html);
+    if (completa && completa.length > (descricaoOut || '').length
+      && (!ehFracaoIdeal({ titulo: tituloOut, descricao: completa }) || ehFracaoIdeal({ titulo: tituloOut, descricao: descricaoOut }))) descricaoOut = completa;
   }
 
   return {

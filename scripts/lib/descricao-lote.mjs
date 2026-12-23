@@ -22,6 +22,9 @@ const PAINEL = {
   // GRUPOLANCE (21/12): <h2 class="section-title">Descrição do lote</h2> <div class="text-justify"> <p>… — sem âncora, o
   // genérico pegava o card de "imóvel semelhante" (outro lote, outra cidade) em 117 de 182 lotes ativos.
   GRUPOLANCE: /<h2[^>]*class="section-title"[^>]*>\s*Descri[çc][ãa]o do lote\s*<\/h2>\s*<div[^>]*class="text-justify"[^>]*>([\s\S]*?)<\/div>/i,
+  // FRAZAO (23/12): <p class="label-destaque">Informações sobre o Lote</p> … <div class="card p-3"> <p>…. O genérico
+  // escolhia um parágrafo de cláusula ("Eventual regularização de confrontações…") em 54 lotes, com o texto do imóvel ao lado.
+  FRAZAO: /<p[^>]*class="label-destaque"[^>]*>\s*Informa[çc][õo]es sobre o Lote\s*<\/p>\s*<div[^>]*>\s*<div[^>]*>\s*<div[^>]*class="card[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
   ZUK: /<h3[^>]*class="property-info-title"[^>]*>\s*Descri[çc][ãa]o do im[óo]vel\s*<\/h3>\s*<div[^>]*class="property-info-text"[^>]*>([\s\S]*?)<\/p>/i,
 };
 

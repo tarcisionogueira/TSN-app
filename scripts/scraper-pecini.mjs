@@ -38,6 +38,7 @@ import { registrarSaude } from './_saude-fonte.mjs';
 import { inferirUF } from './lib/inferir-uf.mjs';
 import { pisoEnumeracao, demaisParaUmaRodada } from './lib/sweep-trava.mjs';
 import { planejarFilaSitemap, naoImovelPelaPagina } from './lib/pecini-fila.mjs';
+import { rotuloDoDocumento, chaveDoDocumento } from './lib/pecini-docs.mjs';
 import { modalidadeDoCorpo } from './lib/pecini-modalidade.mjs';
 
 // MULTI-LEILOEIRO (27/09): a plataforma ASP.NET "DefaultClean" (suaplataformadeleilao.com.br) é
@@ -151,12 +152,12 @@ function extrairDocs(html) {
   const vistos = new Set();
   for (const m of html.matchAll(/<a\b[^>]*href=["']([^"']+\.pdf(?:\?[^"']*)?)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
     const url = absPecini(m[1]);
-    if (!url || vistos.has(url)) continue; vistos.add(url);
+    if (!url || vistos.has(url) || vistos.has(chaveDoDocumento(url))) continue; vistos.add(url); vistos.add(chaveDoDocumento(url));
     // DECODIFICA ENTIDADES ANTES DE CLASSIFICAR (17/08). O rótulo vinha cru: um link
     // "Matr&#xED;cula" não casava com /matr[íi]cul/ e a matrícula que EXISTE no site do
     // leiloeiro nunca virava anexo de matrícula — o cliente lia "Matrícula: no site" com o
     // documento publicado. A prova estava no acervo: anexo gravado como "Edital do Leil&#xE3;o".
-    const rotulo = decodificarEntidades((m[2] || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const rotulo = rotuloDoDocumento(html, m.index, m[2]);   // 23/12: "Visualizar" → o nome que está no <li>
     const alvo = `${rotulo} ${url}`.toLowerCase();
     const tipo = /matr[íi]cul/.test(alvo) ? 'matricula'
       : /edital/.test(alvo) ? 'edital'

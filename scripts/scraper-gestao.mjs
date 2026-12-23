@@ -76,6 +76,7 @@ const UFS_VALIDAS = new Set(Object.keys(MUNICIPIOS).map((k) => k.split('|')[0]))
 import { fetchResidencial, fecharHeadless, estatisticaResidencial, decodificarCorpo } from './lib/fetch-residencial.mjs';
 import { viaBanco } from './lib/motor/fetch-fonte.mjs';
 import { repararLatin1Perdido } from './lib/reparar-latin1.mjs';
+import { descricaoDoCard } from './lib/gestao-descricao.mjs';
 import { ehPadrao, fatiarCardsPadrao, pracasPadrao, parseCardPadrao } from './lib/gestao-padrao.mjs';
 
 // vincoleiloes.com.br: recon 26/07 viu o MESMO back-office (leilao.php?idLeilao=N), mas é uma
@@ -487,7 +488,8 @@ function parseCard(card, ctx) {
 
   // 20/09 (pedido do dono: descrição completa, como o leiloeiro publica) — GESTAOLEILOES
   // batia no teto de 500 em produção (23/153 lotes truncados exatamente nesse tamanho).
-  const descricao = (txt.match(/DESCRI[ÇC][ÃA]O:\s*(.+?)(?:\s*-\s*VALOR DE AVALIA|\s*IPTU:|$)/i) || [])[1]?.trim()?.slice(0, 8000) || null;
+  const descricao = (txt.match(/DESCRI[ÇC][ÃA]O:\s*(.+?)(?:\s*-\s*VALOR DE AVALIA|\s*IPTU:|$)/i) || [])[1]?.trim()?.slice(0, 8000)
+    || descricaoDoCard(html); // 23/12: card sem o rótulo da CAIXA ("Descrição legal: …", Banco do Brasil)
   const tituloBase = [inferirRotulo(txt), cidade, estado].filter(Boolean).join(' - ');
   const temDesconto = valorAval > 0 && valorMinimo > 0 && valorMinimo <= valorAval;
 
