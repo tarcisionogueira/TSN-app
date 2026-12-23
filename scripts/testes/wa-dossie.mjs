@@ -1,6 +1,6 @@
 // Testes puros do dossiê do investidor pela conversa do WhatsApp (api/_wa-dossie.js).
 import assert from 'node:assert/strict';
-import { lerDossie, mesclarNoPerfil, resumoParaIa, valorEmReais, cidadesDoTexto } from '../../api/_wa-dossie.js';
+import { lerDossie, mesclarNoPerfil, resumoParaIa, valorEmReais, cidadesDoTexto, conferirCapital } from '../../api/_wa-dossie.js';
 
 assert.equal(valorEmReais('R$ 300 mil'), 300000);
 assert.equal(valorEmReais('1,5 mi'), 1500000);
@@ -27,6 +27,24 @@ assert.equal(patch.cidades_interesse, undefined, 'cidade repetida não regrava')
 assert.equal(patch.capital_disponivel, 300000);
 assert.equal(patch.capacidade_mensal, 3000);
 assert.deepEqual(patch.perfil_ia, { compra_para: 'si', tipo_cidade: 'interior', divergencias: { perfil_investidor: 'locacao' }, fonte: 'whatsapp', atualizado_em: 'T' });
+
+// 23/12: a reserva é a que a pessoa disse, não o teto da faixa nem o "até 150 mil" que a própria IA escreveu.
+{
+  const I = (conteudo) => ({ autor_tipo: 'ia', conteudo }); const C = (conteudo) => ({ autor_tipo: 'cliente', conteudo });
+  const Q = I('Quanto você tem separado de reserva para investir nessa casa?');
+  const sessenta = { capital: '50_150k', capital_valor: 60000 };
+  assert.deepEqual(conferirCapital({ capital: '50_150k' }, [Q, C('60 mil')]), sessenta, 'a faixa sozinha vira o valor dito');
+  assert.deepEqual(conferirCapital(null, [Q, C('60 mil')]), sessenta, 'entra mesmo se a IA esquecer');
+  assert.deepEqual(conferirCapital({ capital_valor: 150000, objetivo: 'uso_proprio' }, [Q, C('60 mil'), I('Temos 50 casas até 150 mil.'), C('Quero')]), { objetivo: 'uso_proprio' }, 'número da IA não vira reserva');
+  assert.equal(conferirCapital({ capital_valor: 300000 }, [Q, C('100 a 300....')]).capital_valor, 300000, 'número sem "mil" vale');
+  assert.equal(conferirCapital(null, [Q, C('100 a 300....')]), null, 'dois valores: o código não escolhe');
+  assert.equal(conferirCapital(null, [Q, C('Dar uns 100.000 ou mais')]).capital_valor, 100000);
+  assert.equal(conferirCapital({ capital_valor: 1000000 }, [C('É só para investimento. Tem 1 milhão.')]).capital, '400k_1mi');
+  assert.equal(conferirCapital({ capital_valor: 200000 }, [Q, C('uns duzentos mil')]).capital_valor, 200000, 'por extenso fica com a IA');
+  assert.equal(conferirCapital(null, [Q, C('minha renda é 4 mil')]), null, 'renda não é reserva');
+  assert.equal(conferirCapital(null, [I('Qual cidade?'), C('Rua 1500')]), null);
+  assert.equal(conferirCapital(null, []), null);
+}
 
 // Nada novo → nada a gravar (não reescreve a cada mensagem).
 const depois = { ...atual, ...patch };

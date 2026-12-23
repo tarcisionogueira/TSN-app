@@ -66,6 +66,33 @@ export function valorEmReais(txt) {
   return v > 1e10 ? null : Math.round(v);
 }
 
+const RE_VALOR = /(?<![\d.,/])(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)\s*(mil|k|milh(?:ao|ão|oes|ões)|mi)?(?![\d/%a-zà-ú])/gi;
+const RE_EXTENSO = /\b(cem|cento|duzent|trezent|quatrocent|quinhent|seiscent|setecent|oitocent|novecent|dez|vinte|trinta|quarenta|cinquenta|cinqüenta|sessenta|setenta|oitenta|noventa|meio|um|dois|tr[eê]s|quatro|cinco)\w*\b[^.?!]{0,20}\b(mil|milh)/i;
+const RE_PERGUNTOU_RESERVA = /quanto[^?]{0,60}(reserva|separad|separar|dispon[ií]vel|investir|para operar)[^?]*\?/i;
+/**
+ * A RESERVA É A QUE A PESSOA DISSE (23/12): ela respondeu "60 mil", a IA gravou só a faixa (50 a 150 mil), buscou até o teto da
+ * faixa e depois leu o próprio "até 150 mil" como se fosse a reserva. Aqui o código confere: valor que não está nas falas dela
+ * não entra na ficha, e a resposta clara à nossa pergunta da reserva entra mesmo que a IA esqueça. `mensagens` em ordem
+ * cronológica ({ autor_tipo, conteudo }). Puro; não altera o que recebe.
+ */
+export function conferirCapital(dossie, mensagens = []) {
+  const d = { ...(dossie || {}) };
+  const dela = mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => String(m.conteudo || ''));
+  if (d.capital_valor !== undefined && !dela.some((t) => RE_EXTENSO.test(t))) {
+    const ditos = dela.flatMap((t) => [...t.matchAll(RE_VALOR)].flatMap((m) => { const n = valorEmReais(m[1]); return m[2] ? [valorEmReais(m[1] + m[2])] : [n, n * 1e3, n * 1e6]; }));
+    if (!ditos.includes(d.capital_valor)) delete d.capital_valor;
+  }
+  const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
+  const resposta = i < 0 ? '' : mensagens.slice(i + 1).map((m) => String(m.conteudo || '')).join('\n');
+  if (resposta && RE_PERGUNTOU_RESERVA.test(String(mensagens[i].conteudo || '')) && !/parcela|por m[eê]s|mensa|renda|sal[aá]rio/i.test(resposta)) {
+    const vs = [...resposta.matchAll(RE_VALOR)].map((m) => valorEmReais(m[1] + (m[2] || '')));
+    if (vs.length === 1 && vs[0] >= 1000) d.capital_valor = vs[0];
+  }
+  const v = d.capital_valor;
+  if (v > 0) d.capital = v <= 50000 ? 'ate_50k' : v <= 150000 ? '50_150k' : v <= 400000 ? '150_400k' : v <= 1000000 ? '400k_1mi' : 'acima_1mi';
+  return Object.keys(d).length ? d : null;
+}
+
 /** "Feira de Santana/BA, Salvador-BA" → [{cidade, uf, raio_km}] (o formato que a triagem grava). */
 export function cidadesDoTexto(txt) {
   return String(txt || '').split(/[,|]/).map((p) => {

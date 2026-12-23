@@ -6,6 +6,15 @@
 
 
 
+## 23/12 — Avaliação de 7 dias da IA do WhatsApp e a reserva errada na ficha
+
+**Medido:** 65 pessoas, 0 compras. Quem chega com "mais informações": 24 de 31 param depois da 1ª resposta. Assessoria: 7 de 13.
+**Diretrizes 30 a 33 ativadas pelo dono:** responder antes de perguntar; não prometer imóveis a quem não tem plano; menos de R$ 100 mil não vai ao
+especialista; reserva alta recebe resposta curta, com o custo e a reunião.
+**Reserva (`conferirCapital`, `_wa-dossie.js`):** a pessoa disse "60 mil", a IA gravou só a faixa, buscou até o teto dela (150 mil) e depois leu o próprio
+texto como reserva. Agora valor que não está nas falas da pessoa não entra, e a resposta clara à pergunta da reserva entra sempre.
+**Transcrição de reunião → IA do WhatsApp:** já ligada (`_reuniao-aprendizado.js`); a 1ª reunião real é a de 23/12, 16h. Conferir `transcricoes_reuniao.analise_status`.
+
 ## 23/12 (tarde) — WhatsApp: teste do dono, ligação na hora certa, "digitando" e conversa que não morre
 
 Teste real do dono com a agenda em modo de teste: reservou, remarcou (o horário antigo voltou a ficar livre) e cancelou; nenhuma reserva nem evento sobrou. Três queixas, três causas:
@@ -29,6 +38,8 @@ código E2E, natureza (contas próprias, entrada de terceiro, saída, não ident
   tudo e `api/_pix-rastro.js` lê com tolerância). O Asaas entra à mão, pelos comprovantes por e-mail.
 - **Asaas `/transfers`:** a decisão de não habilitar segue valendo (a mesma permissão move dinheiro), mas a premissa mudou: em
   outubro a conta teve saídas (valores em `pix_rastro`), que não entraram na conciliação nem no pacote do contador (pendência 779).
+- **Saídas do Asaas sem poder de pagar (23/12, tarde):** `financeiro-extrato` lê `/transfers` (`TRANSFER:READ`, traz o recebedor) e
+  `/financialTransactions` (`FINANCIAL_TRANSACTION:READ`, traz conta paga e tarifa). O dono libera só essas duas leituras na chave.
 - **Nome e documento de pessoa ficam só no banco.** Não copiar para o repo, que é público.
 
 ## 23/12 — Rotinas agendadas: de 100 para 82, com grupos
