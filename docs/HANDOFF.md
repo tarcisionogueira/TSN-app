@@ -6,6 +6,19 @@
 
 
 
+## 23/12 — Leiloeiros: baixas, documentos que faltavam e leitura única
+
+**Pedido do dono:** revisar a comunicação com os leiloeiros (baixas e documentos), garantir edital + matrícula ou edital + regras, usar a descrição do
+leiloeiro, e fazer o documental aproveitar a leitura do mercadológico.
+
+- **Edital que o site publicava e não gravávamos:** GLOBOLEILOES (estava em `lot.auction.notices`) 74 → 1.049 de 1.070; PW (rótulo no `<li>`) 0 → 583 de 583;
+  D1LANCE (PDF atrás da página do edital). **Descrição:** NAKAKOGUE (relação do edital da Caixa, casada por nº do lote E matrícula) 611 → 23 curtas,
+  HASTAPUBLICALEL, ALFA, GESTAOLEILOES, FRAZAO. Testes: `testar:descricao-e-edital` e `testar:edital-caixa-itens`.
+- **Caixa:** o celular baixava a lista todo dia e nunca a importava (`find` não entra em atalho sem a barra final). Importação de um estado só não mede mais a fonte.
+- **Bayit:** dia sem imóvel novo gravava total 0 e parava de renovar as praças. **Bom Valor:** site refeito em Nuxt, falta parser novo (`pendencias_projeto`).
+- **Leitura única:** `api/_apontamentos.js` + `api/ler-documentos.js`, tabelas `documento_leituras` e `leitura_pedidos`. Comparação em lotes reais: Sonnet 5.6
+  leu os mesmos atos do 4.6 em metade do tempo pelo mesmo custo; o Haiku falhou numa matrícula de 9 páginas e perdeu um dígito de processo, então só lê anexos.
+
 ## 23/12 — Encerramento da sessão: Início refeito, rotinas da Vercel e rastreabilidade do Pix
 
 **Pedidos do dono:** arena da tela Início e execução do resultado; lista dos Pix "terceiro"; rotinas da Vercel longe do teto; saber quem pagou e quem
