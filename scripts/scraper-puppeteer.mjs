@@ -6748,11 +6748,11 @@ async function scraperSuporteVeiculosTenant(browser, tenant) {
   await page.setUserAgent(USER_AGENT);
   await page.setExtraHTTPHeaders({ 'Accept-Language': 'pt-BR,pt;q=0.9' });
   // Teto menor que o do bloco de imóveis: é piloto, catálogo de veículo por tenant
-  // tende a ser bem menor. `page=`, não `pagina=` — ver scraperSuporteTenant (21/10).
+  // tende a ser bem menor. Teto de 100 páginas (23/12): a Líder tem 65 e as 5 últimas nunca eram lidas. `page=`, não `pagina=` — ver scraperSuporteTenant (21/10).
   let bens, parcial;
   if (tenant.lotesRsc) { await page.close().catch(() => {}); ({ bens, parcial } = await paginarLotesRscSuporte(tenant)); }
   else {
-    try { ({ bens, parcial } = await paginarBuscadorSuporte(page, tenant, 1, 3 * 60 * 1000)); }
+    try { ({ bens, parcial } = await paginarBuscadorSuporte(page, tenant, 1, 5 * 60 * 1000, 100)); }
     finally { await page.close().catch(() => {}); }
   }
 

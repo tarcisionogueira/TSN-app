@@ -83,5 +83,15 @@ eq('encerrado: "Não Vendido" encerra mesmo com data futura; DF = Brasília', [d
 eq('página sem sharedData.lote → null (não "lote vazio")', parseDetalhe('<html><body>Carregando...</body></html>', uE), null);
 eq('categorias', ['Fazenda / Sítio / Chácara', 'Casa_Condominio Residencial', 'Galpao Industrial', 'Apartamento Misto', 'Predio Residencial', 'Xyz'].map(tipoDaCategoria), ['rural', 'casa', 'comercial', 'apartamento', 'casa', null]);
 
+// Veículos (23/12)
+const { tituloDeVeiculo, cidadeDaDescricao } = await import('../lib/mercadobomvalor-parse.mjs');
+const listaV = JSON.stringify({ items: [{ lot_id: 700010, title: 'FIAT/STRADA FIRE 2006/2007', category: 'Picape / Caminhonete', segment: 'Veículos', ends_at: '2099-01-01T00:00:00Z', images: [] }] });
+eq('veículo: URL no segmento próprio', extrairUrlsDeLote(listaV).get('700010'), `${BASE}/veiculos/picape-caminhonete/fiat-strada-fire-2006-2007-700010`);
+eq('veículo: placa sai do título', tituloDeVeiculo('Fiat/Strada Endurance CS de placa ABC 1D23, 2020/ 2021', 'Sedan'), 'Fiat/Strada Endurance CS, 2020/2021');
+eq('veículo: picape RAM ganha a marca', tituloDeVeiculo('RAM 2500 LARAMIE 2012/2012, diesel', 'Picape'), 'DODGE RAM 2500 LARAMIE 2012/2012, diesel');
+eq('veículo: moto pela categoria', tituloDeVeiculo('HONDA/XR 200R - 1995/1995', 'Trail ou Big trail'), 'Motocicleta HONDA/XR 200R - 1995/1995');
+eq('veículo: cidade na localização, OAB/SP não é cidade', cidadeDaDescricao('Localização: Rua X, nº 1, Jardim Y, Americana/SP, CEP 1, OAB/SP nº 3'), { cidade: 'Americana', estado: 'SP' });
+eq('veículo: sem cidade no texto → null', cidadeDaDescricao('OAB/SP nº 3, KM/L'), null);
+
 console.log(falhas ? `\n${falhas} falha(s), ${ok} ok` : `✓ mercadobomvalor-parse: ${ok}/${ok} asserções`);
 if (falhas) process.exit(1);

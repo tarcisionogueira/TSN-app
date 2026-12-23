@@ -32,6 +32,7 @@ import MUNICIPIOS from '../../api/_municipios.js';
 
 export const BASE = 'https://mercado.bomvalor.com.br';
 export const CATALOGO = '/api/search/lots?segment=imoveis&limit=100';
+export const CATALOGO_VEICULOS = '/api/search/lots?segment=veiculos&limit=100';
 export const TENANTS = {
   mercadobomvalor: { fonte: 'MERCADOBOMVALOR', leiloeiro: 'Bom Valor', base: BASE, catalogo: CATALOGO },
 };
@@ -65,7 +66,7 @@ export function extrairUrlsDeLote(txt, _base, agora = Date.now()) {
   for (const it of listaJson(txt)?.items || []) {
     if (!/^\d{4,8}$/.test(String(it?.lot_id ?? ''))) continue;
     const id = String(it.lot_id);
-    out.set(id, `${BASE}/imoveis/${slug(it.category) || 'imovel'}/${slug(it.title) || 'lote'}-${id}`);
+    out.set(id, `${BASE}/${/ve[íi]culo/i.test(it.segment || '') ? 'veiculos' : 'imoveis'}/${slug(it.category) || 'imovel'}/${slug(it.title) || 'lote'}-${id}`);
     if (Date.parse(it.ends_at) < agora - FOLGA_VENCIDO_MS) vencidosNaLista.add(id);
     const rede = (String(it.images?.[0] || '').match(/cloudfront\.net\/public\/([a-z0-9-]+)\//) || [])[1];
     if (rede === 'imoveis-in-out' && /compra por proposta/i.test(it.event || '')) espelhosComprei.add(id);
@@ -222,6 +223,35 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
     espelhoComprei,
     encerrado,
   };
+}
+
+// ── VEÍCULOS (23/12, pedido do dono) ──────────────────────────────────────────────────────────
+// A cidade só vem no texto ("Localização: Rua Uruguai, nº 853, …, Americana/SP"); STRC é o setor de cargas de Brasília,
+// onde fica o depósito do leiloeiro do TRT-10.
+export function cidadeDaDescricao(texto) {
+  const t = String(texto || '');
+  for (const m of t.matchAll(/([A-Za-zÀ-ÿ' ]{3,40})\s*[/–-]\s*([A-Z]{2})\b/g)) {
+    if (!UFS.has(m[2])) continue;
+    const c = municipio(m[1].trim(), m[2]);
+    if (c) return { cidade: c, estado: m[2] };
+  }
+  return /\bSTRC\b/.test(t) ? { cidade: 'Brasília', estado: 'DF' } : null;
+}
+
+const RE_CATEGORIA_MOTO = /trail|motocicl|\bmoto\b|scooter|custom|naked|street|ciclomotor/i;
+/** Título limpo para o leitor de marca/modelo: sem a placa no meio, e com "Motocicleta" quando só a categoria diz. */
+export function tituloDeVeiculo(titulo, categoria) {
+  const t = String(titulo || '').replace(/[,\s]*(?:de\s+)?placa\s+[A-Z]{3}[\s-]?\d[A-Z0-9]\d{2}(?:\s*\/\s*[A-Z]{2})?/i, '')
+    .replace(/\bc\/\s*/gi, 'com ')
+    .replace(/^ram(?=\s+\d{4}\b)/i, 'DODGE RAM').replace(/(\d{4})\/\s+(\d{4})/, '$1/$2').replace(/\s+/g, ' ').trim();
+  return RE_CATEGORIA_MOTO.test(categoria || '') && !/moto/i.test(t) ? `Motocicleta ${t}` : t;
+}
+
+export function parseDetalheVeiculo(html, url, opts) {
+  const det = parseDetalhe(html, url, opts?.agora ? opts : undefined);
+  if (!det) return null;
+  const local = det.cidade ? null : cidadeDaDescricao(det.descricao);
+  return { ...det, ...(local || {}), titulo: tituloDeVeiculo(det.titulo, det.categoria) };
 }
 
 export function montarRow(url, det, tenant) {

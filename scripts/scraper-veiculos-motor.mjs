@@ -219,6 +219,7 @@ async function main() {
     try {
       for (const tenant of (cfg.veiculos.tenants || cfg.tenants)) {
         try {
+          await cfg.veiculos.antes?.(supabase);
           const r = await coletarTenant(cfg, motor.fetchFonte, tenant);
           if (!DRYRUN && r.rows.length) console.log(`✅ [${tenant.fonte}] ${await gravar(r.rows)} veículos gravados/atualizados.`);
           // SUMIDOS (só fonte cujo catálogo vem INTEIRO numa chamada — `listaCompleta`): veículo ativo que

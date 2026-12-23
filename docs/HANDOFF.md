@@ -43272,3 +43272,9 @@ Revisão das conversas das últimas 30 h (anúncio do workshop e campanha da Ass
 - **`perfis` não tem `email` (23/12):** o aviso de assessoria concluída nunca saiu (1 cliente afetado, concluída em 16/12; avisado à mão em 23/12) e
   a exportação LGPD ia sem titular, compras, chamados e alertas (colunas inexistentes). Consertados; na exportação, falha de leitura agora é erro 502.
   `verificar:schema` passou a ler também a URL montada à mão (`tabela?col=eq.x&select=a,b`, `scripts/lib/rest-colunas.mjs`): 6.430 usos, 0 errados.
+
+### 23/12 — Bom Valor: imóveis pela API nova e veículos ligados
+- Imóveis: a busca do site virou Nuxt; o leitor usa `/api/search/lots` (450 de 450). 114 lotes repetidos do Emílio Matos saíram como `gemeo_mesmo_id`.
+- Veículos: mesma API, `segment=veiculos` (bloco `veiculos` em `motor/fontes/mercadobomvalor.mjs`, no `VEIC_FONTES` do `scraper-dom.yml`). 9 no site: 6 entram; 2 estão com o executado e 1 é lancha.
+- Suporte Leilões, veículos: teto da lista subiu de 60 para 100 páginas (a Líder tem 65; quase tudo sucata, fora por regra).
+- Veículos da plataforma Soleon (LANCEJA, DANIELGARCIA, GOLDLEILOES…) seguem sem coleta desde 14-15/12 pelo desafio do Cloudflare: #723.
