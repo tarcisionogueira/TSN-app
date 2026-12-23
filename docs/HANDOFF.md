@@ -6,6 +6,24 @@
 
 
 
+## 23/12 — Encerramento da sessão: Início refeito, rotinas da Vercel e rastreabilidade do Pix
+
+**Pedidos do dono:** arena da tela Início e execução do resultado; lista dos Pix "terceiro"; rotinas da Vercel longe do teto; saber quem pagou e quem
+recebeu cada Pix; ler as saídas do Asaas sem dar poder de pagar. Detalhe técnico nas seções de 23/12 abaixo (Início, Rotinas agendadas, Rastreabilidade).
+
+- **No ar:** Início novo, rotinas em grupos (100 → 82), `pix_rastro`/`pix_rastreio` (`603ee14b`) e saídas do Asaas só com leitura (`97c5bfbf`).
+- **Asaas, decisão do dono:** comando nosso não pode pagar sozinho. Por isso a chave recebe só `TRANSFER:READ` e `FINANCIAL_TRANSACTION:READ`, e a permissão
+  de movimentar dinheiro continua desligada. A leitura foi testada com respostas simuladas; a real depende de o dono liberar (pendência 786). A tela onde se
+  escolhe a permissão não foi confirmada na documentação.
+- **Quem pagou, aprendido hoje:** a API do Mercado Pago não diz o nome do pagador, só o banco. O `payer.id` / `account_id` `3500689710` é GENÉRICO (repete em
+  Inter, Sicredi, Bradesco, Asaas e Kiwify): nunca usar para ligar dois Pix. O COMPROVANTE do app do Mercado Pago traz nome, CNPJ e conta de quem pagou.
+- **Comprovantes na holding:** o dono manda pelo WhatsApp de lá. Leitura pelo `consulta.yml` do repositório da holding (só leitura; não imprimir dado pessoal
+  no log). Um dos três Pix sem pagador já foi provado assim; os outros dois esperam comprovante (792). Nenhum conta como receita.
+- **Do dono:** 773 (rodar `supabase/operacoes/20261223_fechar_funcoes_do_inicio.sql`, revisar 26/12), 779 e 782 (outubro: receita em dobro e saídas do Asaas
+  fora; avisar holding e contador), 786 (chave do Asaas), 792 (dois comprovantes). Ainda sem decisão: o que o parceiro vê da base; segundo fator dos 2 admins.
+- **Do Claude:** 24/12, 780 (primeira rodada dos grupos de rotinas; repetir 27–28/12 e 01/01) e 783 (primeira leitura do Inter em `pix_rastro`; os nomes dos
+  campos ainda não foram vistos numa resposta real, ajustar `api/_pix-rastro.js` se vierem vazios). 01/01, 774 (fotografia mensal e fechamento de dezembro).
+
 ## 23/12 — Campanhas: reenvio da ativação parou de insistir em endereço bloqueado e a perda de leads da Meta ganhou rastro
 
 **Pedidos do dono (via rotina de check-in das campanhas):** corrigir o reenvio que insistia em endereço bloqueado; investigar os
