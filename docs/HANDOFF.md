@@ -6,6 +6,14 @@
 
 
 
+## 22/12 (noite, 10) — Webinar PPA7D de 22/12: diagnóstico e sala de 23–24/12
+
+- **Resultado (relatórios do Hotwebinar + Meta + banco):** R$ 1.053 em anúncio em 21–22/12 (Leads R$ 739, 88 Lead no pixel; WhatsApp R$ 314, 29 conversas) → 54 inscritos em `homio_leads` (`lanc-20261222`) → 16 acessos na sala, que são ~10 pessoas de fora (Stella e Aczime em dois aparelhos, Romualdo é equipe, Altoona/EUA parece teste) → 11 aos 15 min, 8 aos 45, 5 de fora na oferta → **1 clique no botão (21h23) e 0 venda** (`compras_produtos` e `mp_pagamentos` vazios em 4 dias). 4 dos 5 participantes identificados vieram dos anúncios (cruzamento por telefone).
+- **Por que o comparecimento foi baixo (~18%):** o link saiu às 18h08 (equipe, 13 pessoas, mais o grupo) e não houve reforço perto das 20h; quem entrou depois das 20h10 não chegou à oferta (mesmo padrão de 15/12). As UTMs vieram vazias no Hotwebinar e os e-mails são provisórios: só dá para identificar pelo telefone.
+- **Feito:** `wa_sala_palestra` apontava para 16–17/12. Agora tem as sessões de 23 e 24/12 com o **mesmo link de 22/12** (`data_palestra=22122026`, decisão do dono), endereço completo, `novos_desde` 21/12 (`20261222j_wa_sala_palestra_23_24dez.sql`). O link individual sai das 19h50 às 21h a quem está com a janela aberta e chegou por anúncio ou pediu.
+- **Anúncios:** os conjuntos terminam em 24/12 às 20h. Está certo, porque o evento tem sessões em 22, 23 e 24/12.
+- **Pendências:** #769 (dono: UTM do botão da oferta, a visita chegou como equipe/atendimento), #770 (conferir as sessões de 23–24/12: a sala com a data de 22/12, links individuais e funil), #771 (Lead 88 na Meta × 54 no banco).
+
 ## 22/12 (noite, 9) — Fecho: religação da Caixa feita, datas no celular e e-mails ao dehab
 
 - **Religação CEF (#765):** o dono rodou `supabase/operacoes/20261222_religar_cef_relistadas.sql`: 3.396 linhas `ativo=true`,
