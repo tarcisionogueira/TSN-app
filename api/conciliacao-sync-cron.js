@@ -15,6 +15,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { isCronAuthorized } from './_auth.js';
+import { linhasDeRastro } from './_pix-rastro.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -31,8 +32,14 @@ export default async function handler(req, res) {
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'não autorizado' }); return; }
   if (!SUPABASE_URL || !SERVICE_KEY) { res.status(500).json({ error: 'Supabase não configurado' }); return; }
 
+  // Primeira rodada da rastreabilidade do Pix (23/12): lê 190 dias; depois, a janela normal. A conciliação segue só nos DIAS.
+  const jaTem = await sb('pix_rastro?fonte=eq.inter_extrato&select=chave&limit=1').then((x) => (x.ok ? x.json() : null))
+    .catch((e) => { console.error('[conciliacao-sync] pix_rastro', e?.message); return null; });
+  const janela = jaTem && !jaTem.length ? Math.max(DIAS, 190) : DIAS;
+  const corte = new Date(Date.now() - DIAS * 86400000).toISOString().slice(0, 10);
+
   // O extrato é lido pela rota interna (a mesma das telas de dinheiro), que aceita o CRON_SECRET.
-  const r = await fetch(`${BASE}/api/financeiro-extrato?dias=${DIAS}&lista=completa`, {
+  const r = await fetch(`${BASE}/api/financeiro-extrato?dias=${janela}&lista=completa`, {
     headers: { 'x-cron-secret': process.env.CRON_SECRET || '' },
   });
   if (!r.ok) {
@@ -45,7 +52,7 @@ export default async function handler(req, res) {
   // O Inter só conta como lido se a rota o leu (credencial presente) e não o marcou como incompleto.
   const interLido = (ext.contas || []).some((c) => c.banco === INTER) && !(ext.bancos_incompletos || []).includes(INTER);
   const linhas = (ext.lancamentos || [])
-    .filter((l) => l.banco === INTER && l.data && l.id)
+    .filter((l) => l.banco === INTER && l.data && l.id && l.data >= corte)
     .map((l) => ({
       banco: l.banco, chave_origem: l.id, data: l.data, descricao: l.descricao || '',
       direcao: l.direcao, valor_bruto: l.bruto, valor_liquido: l.liquido, taxa: l.taxa,
@@ -76,6 +83,19 @@ export default async function handler(req, res) {
     console.error('[conciliacao-sync] Inter não lido por inteiro', JSON.stringify({ incompletos: ext.bancos_incompletos, avisos: ext.avisos }));
   }
 
+  // RASTREABILIDADE (23/12, dono): pagador, recebedor e E2E de cada Pix do Inter. Falha aqui não segura a baixa do honorário.
+  let pixRastro = null;
+  try {
+    const rastro = linhasDeRastro((ext.lancamentos || []).filter((l) => l.banco === INTER));
+    if (rastro.length) {
+      const g = await sb('pix_rastro?on_conflict=chave', {
+        method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rastro),
+      });
+      if (!g.ok) throw new Error(`HTTP ${g.status}: ${(await g.text().catch(() => '')).slice(0, 200)}`);
+    }
+    pixRastro = { gravados: rastro.length, sem_e2e: rastro.filter((x) => !x.e2e).length, sem_nome: rastro.filter((x) => !x.pagador_nome || !x.recebedor_nome).length };
+  } catch (e) { console.error('[conciliacao-sync] pix_rastro', e?.message); pixRastro = { erro: String(e?.message || e).slice(0, 200) }; }
+
   // HONORÁRIO POR PIX ESTÁTICO (11/12, dono): com o extrato do Inter recém-importado, baixa o pedido que tem UM
   // crédito Pix com o valor exato. Falha aqui fica no log e no retorno.
   let pixHonorario = null;
@@ -104,7 +124,7 @@ export default async function handler(req, res) {
     }
   } catch (e) { console.error('[conciliacao-sync] honorario_pix erro', e?.message); }
 
-  const saida = { ok: true, inter_lido: interLido, inter_lancamentos: linhas.length, pixHonorario, avisos: ext.avisos };
+  const saida = { ok: true, inter_lido: interLido, inter_lancamentos: linhas.length, pixRastro, pixHonorario, avisos: ext.avisos };
   console.log('[conciliacao-sync]', JSON.stringify(saida));
   res.status(200).json(saida);
 }

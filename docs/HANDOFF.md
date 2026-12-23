@@ -19,6 +19,18 @@ Teste real do dono com a agenda em modo de teste: reservou, remarcou (o horário
 
 Ainda NÃO testado de verdade: o "sim" que confirma a reunião e o convite do Google por e-mail (o teste cancelou antes). A chave segue em teste.
 
+## 23/12 — Rastreabilidade do Pix (`pix_rastro` e a visão `pix_rastreio`)
+
+**Pedido do dono:** saber pagador e credor de cada Pix. `select * from pix_rastreio order by em desc;` traz quem pagou, quem recebeu,
+código E2E, natureza (contas próprias, entrada de terceiro, saída, não identificado) e a prova.
+
+- **De onde vem o nome:** o Mercado Pago esconde o pagador e só dá banco + E2E. O Inter entra sozinho pelo `conciliacao-sync-cron`
+  (bloco `detalhes` do extrato completo; os nomes dos campos do Pix não constam da documentação aberta, por isso `bruto` guarda
+  tudo e `api/_pix-rastro.js` lê com tolerância). O Asaas entra à mão, pelos comprovantes por e-mail.
+- **Asaas `/transfers`:** a decisão de não habilitar segue valendo (a mesma permissão move dinheiro), mas a premissa mudou: em
+  outubro a conta teve saídas (valores em `pix_rastro`), que não entraram na conciliação nem no pacote do contador (pendência 779).
+- **Nome e documento de pessoa ficam só no banco.** Não copiar para o repo, que é público.
+
 ## 23/12 — Rotinas agendadas: de 100 para 82, com grupos
 
 **Pedido do dono:** sair do teto de 100 crons da Vercel mantendo a eficiência.

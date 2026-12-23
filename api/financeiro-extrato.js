@@ -238,7 +238,7 @@ export default async function handler(req, res) {
     // dedicada e escopo mínimo.
     const semPermissaoSaque = transfers.falhou && transfers.code === 'insufficient_permission';
     if (semPermissaoSaque) {
-      avisos.push('Asaas: as SAÍDAS não são lidas — a chave de API não tem (por decisão nossa) permissão de saque. Como a conta nunca teve transferência, isto não subtrai nada do resultado. Reveja se passar a haver saque por aqui.');
+      avisos.push('Asaas: as SAÍDAS não são lidas — a chave de API não tem (por decisão nossa) permissão de saque. Já houve saída por aqui (outubro/2026), então o resultado desta conta sai MAIOR que o real nesses períodos. Os comprovantes ficam em pix_rastro.');
     }
     const falhasReais = [recebidos.falhou && 'recebimentos', (transfers.falhou && !semPermissaoSaque) && 'transferências/saídas'].filter(Boolean);
     if (falhasReais.length) {
@@ -379,6 +379,8 @@ export default async function handler(req, res) {
         banco: 'Banco Inter', id: String(t.idTransacao), data: dia(t.dataTransacao || t.dataInclusao),
         descricao: desc, direcao, bruto: valor, liquido: valor, taxa: null,
         metodo: t.tipoTransacao || null, categoria: classificar(desc, direcao),
+        // Pagador, recebedor e E2E do Pix, para pix_rastro. Tem CPF/CNPJ: sai só para o cron, nunca para a tela nem a holding.
+        ...(ehCron && t.detalhes ? { detalhes_banco: { ...t.detalhes, dataInclusao: t.dataInclusao } } : {}),
       });
     }
   } else {
