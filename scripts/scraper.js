@@ -1885,9 +1885,9 @@ async function main() {
 
   // Registra a saúde da fonte CEF (maior acervo) — antes ela não era monitorada.
   // Alimenta os cards do dashboard e o alerta por e-mail se a coleta quebrar.
-  // Só a rodada com TODAS as UFs mede a fonte (23/12): importar um estado gravava 546 como se fosse a Caixa inteira e o
+  // Rodada de poucos estados não mede a fonte (23/12; 20 e não 27: a lista nacional pode vir sem lote no AP): importar um estado gravava 546 como se fosse a Caixa inteira e o
   // monitor acusava queda de 20 mil lotes que não aconteceu.
-  if (ufs.length < TODAS_UFS.length && !ufsComFalha.length) console.log(`🩺 rodada parcial (${ufs.join(',')}): ${total} gravados, sem registrar medição da CEF`);
+  if (ufs.length < 20 && !ufsComFalha.length) console.log(`🩺 rodada parcial (${ufs.join(',')}): ${total} gravados, sem registrar medição da CEF`);
   else try {
     await supabase.from('fonte_saude').insert({
       fonte: 'CEF', total, estrategia: process.env.CEF_CSV_DIR ? 'csv_manual' : 'csv',
