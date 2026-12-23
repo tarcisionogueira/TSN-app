@@ -3,13 +3,13 @@
  * os lotes de imóvel das redes da plataforma (bancos via Reverts, Resale, varas via "bomvalorjudicial", os sites
  * exclusivos de leiloeiro — América, Muniz, Mult, Paulo Tolentino… — e a rede imóveis.io). Pedido do dono em 17/12.
  *
- * Recon 17/12 (pg_net, grátis, sem anti-bot):
- *   • Lista: `/busca/segmento/imoveis?perPage=N&page=P`, HTML do servidor. Cada card é
- *     `<a href="/imoveis/<categoria>/<slug>-<ID>" class="… link-leilao" data-id="<ID>">`; o ID no fim da URL é o ID
- *     MBV do lote — a CHAVE da fonte. O botão "Ver mais" pagina por script (`?perPage=${perPage}&page=${nextPage}`),
- *     então não há link de próxima página no HTML: a paginação termina na página que não traz lote novo.
- *   • O contador do script (`'453' <= perPage`) declara 6 a mais do que a lista entrega lida inteira (447 com
- *     perPage=500, 17/12) — não serve de prova de lista completa, por isso a fonte NÃO declara `totalDoCatalogo`.
+ * Recon 17/12 e 23/12 (pg_net, grátis, sem anti-bot):
+ *   • Lista: por volta de 22/12 a busca virou Nuxt e `/busca/segmento/imoveis?perPage=100` passou a responder 400. A página
+ *     nova lê a API pública `/api/search/lots?segment=imoveis&limit=100` (100 é o teto aceito): `items[]` (lot_id, title,
+ *     category, event, images), `page_info.next_cursor` (vai em `&cursor=`) e `meta.total`. Em 23/12, 5 páginas = 450 de
+ *     450 declarados — o total agora prova lista completa (`totalDoCatalogo`).
+ *   • URL do lote: a mesma de antes, `/imoveis/<categoria>/<slug>-<ID>`. A lista não a traz; ela é montada de categoria e
+ *     título (o site abre pelo ID, com qualquer slug). O ID no fim é o ID MBV — a CHAVE da fonte.
  *   • Lote: `sharedData = { … lote: {JSON} … }` numa linha só, com título, categoria, praças (data, lance inicial),
  *     avaliação (`leilao.vl_avaliacaoempresa`), localização com coordenadas, fotos, anexos (edital/matrícula) e processo.
  *
@@ -31,8 +31,9 @@ import { normCidade } from './inferir-uf.mjs';
 import MUNICIPIOS from '../../api/_municipios.js';
 
 export const BASE = 'https://mercado.bomvalor.com.br';
+export const CATALOGO = '/api/search/lots?segment=imoveis&limit=100';
 export const TENANTS = {
-  mercadobomvalor: { fonte: 'MERCADOBOMVALOR', leiloeiro: 'Bom Valor', base: BASE, catalogo: '/busca/segmento/imoveis?perPage=100' },
+  mercadobomvalor: { fonte: 'MERCADOBOMVALOR', leiloeiro: 'Bom Valor', base: BASE, catalogo: CATALOGO },
 };
 
 export const idDaUrl = (url) => (String(url || '').match(/-(\d{4,8})(?:[/?#]|$)/) || [])[1] || null;
@@ -40,34 +41,54 @@ export const idDaUrl = (url) => (String(url || '').match(/-(\d{4,8})(?:[/?#]|$)/
 // Estado do processo (uma rodada = um processo): IDs que a lista mostrou como espelho do Comprei e IDs que outra
 // fonte já coleta. São conjuntos, não cache: só dizem "não leia este".
 const espelhosComprei = new Set();
+// Lote que a API ainda lista muito depois de encerrado (23/12: 6 de um leilão de 23/11, a página responde 404 "Lote não
+// encontrado"). Uma semana de folga: praça que acabou de passar pode ganhar outra, e quem decide é a página do lote.
+const vencidosNaLista = new Set();
+const FOLGA_VENCIDO_MS = 7 * 864e5;
 let idsJaColetados = new Set();
 export function definirIdsJaColetados(ids) { idsJaColetados = new Set([...ids].map(String)); }
 export const ehEspelhoComprei = (id) => espelhosComprei.has(String(id));
 
-const RE_CARD = /href="(\/imoveis\/[^"]+)"\s+class="[^"]*\blink-leilao\b[^"]*"\s+data-id="(\d+)"/g;
+// Como o site escreve: "Terreno A.T. 596 m² - Setor Suleste, Cachoeira Dourada/GO" → terreno-a-t-596-m-setor-suleste-….
+const slug = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
-/** Lista → Map id → url. Anota os espelhos do Comprei (rede imoveis-in-out + selo "Compra por Proposta"). */
-export function extrairUrlsDeLote(html) {
-  const h = String(html || '');
+function listaJson(txt) {
+  try { const j = JSON.parse(String(txt || '')); return Array.isArray(j?.items) ? j : null; } catch (e) {
+    console.warn(`[mercadobomvalor] lista ilegível (a API de busca mudou?): ${String(e?.message || e).slice(0, 80)}`);
+    return null;
+  }
+}
+
+/** Lista (JSON) → Map id → url. Anota os espelhos do Comprei (rede imoveis-in-out + evento "Compra por Proposta"). */
+export function extrairUrlsDeLote(txt, _base, agora = Date.now()) {
   const out = new Map();
-  const achados = [...h.matchAll(RE_CARD)];
-  achados.forEach((m, i) => {
-    const id = m[2];
-    out.set(id, `${BASE}${m[1]}`);
-    const fim = i + 1 < achados.length ? achados[i + 1].index : h.length;
-    const card = h.slice(m.index, Math.min(fim, m.index + 20000));
-    const rede = (card.match(/cloudfront\.net\/public\/([a-z0-9-]+)\//) || [])[1];
-    const selo = decodificarEntidades((card.match(/<p class="tw-w-full tw-truncate[^>]*>\s*([^<]*?)\s*<\/p>/) || [])[1] || '');
-    if (rede === 'imoveis-in-out' && /compra por proposta/i.test(selo)) espelhosComprei.add(id);
-  });
+  for (const it of listaJson(txt)?.items || []) {
+    if (!/^\d{4,8}$/.test(String(it?.lot_id ?? ''))) continue;
+    const id = String(it.lot_id);
+    out.set(id, `${BASE}/imoveis/${slug(it.category) || 'imovel'}/${slug(it.title) || 'lote'}-${id}`);
+    if (Date.parse(it.ends_at) < agora - FOLGA_VENCIDO_MS) vencidosNaLista.add(id);
+    const rede = (String(it.images?.[0] || '').match(/cloudfront\.net\/public\/([a-z0-9-]+)\//) || [])[1];
+    if (rede === 'imoveis-in-out' && /compra por proposta/i.test(it.event || '')) espelhosComprei.add(id);
+  }
   return out;
 }
-export function extrairUrlsDeEvento() { return new Map(); }
 
-/** Filtro de URL do motor: fora o espelho do Comprei e o que a Globo Leilões já traz. */
+/** URL da próxima página, ou null quando a lista acabou. */
+export function proximaPagina(txt, urlCatalogo) {
+  const cursor = listaJson(txt)?.page_info?.next_cursor;
+  return cursor ? `${urlCatalogo}&cursor=${encodeURIComponent(cursor)}` : null;
+}
+
+/** Quantos imóveis o site declara (`meta.total`), ou null. */
+export function totalDoCatalogo(txt) {
+  const t = listaJson(txt)?.meta?.total;
+  return Number.isInteger(t) ? t : null;
+}
+
+/** Filtro de URL do motor: fora o espelho do Comprei, o vencido e o que Globo Leilões/Emílio Matos já trazem. */
 export function urlCandidata(url) {
   const id = idDaUrl(url);
-  return !!id && !espelhosComprei.has(id) && !idsJaColetados.has(id);
+  return !!id && !espelhosComprei.has(id) && !vencidosNaLista.has(id) && !idsJaColetados.has(id);
 }
 
 /** O JSON do lote embutido em `sharedData` (uma linha). null = não achou / ilegível. */

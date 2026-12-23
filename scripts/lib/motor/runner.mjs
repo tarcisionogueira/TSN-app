@@ -62,7 +62,10 @@ export async function enumerar(fetchFonte, tenant, cfg, { maxPages, debug, semBD
   // Teto batido só é CORTE se a página tem link para a próxima ("?page=N+1"): fonte que lê 1 página por evento
   // (BASTON, ALBERTOMACEDO) ou cujo catálogo cabe no teto acusava "lista incompleta" toda rodada (23/10) e a
   // varredura nunca rodava. Paginação só por script não deixa link — aí vale o freio relativo da varredura.
-  const temProxima = (html, p) => new RegExp(`[?&]${cfg.paginaParam || 'page'}=${p + 1}(?!\\d)`).test(String(html || '').replace(/&amp;/g, '&'));
+  // PRÓXIMA PÁGINA POR CURSOR (23/12, MERCADOBOMVALOR): a lista é uma API que devolve o cursor da página seguinte, sem
+  // número. `parse.proximaPagina(html, urlDoCatalogo)` devolve a URL da próxima ou null (acabou). Sem o gancho, nada muda.
+  const proximaUrl = (html, cat) => cfg.parse.proximaPagina(html, `${tenant.base}${cat}`);
+  const temProxima = (html, p) => cfg.parse.proximaPagina ? !!proximaUrl(html, '') : new RegExp(`[?&]${cfg.paginaParam || 'page'}=${p + 1}(?!\\d)`).test(String(html || '').replace(/&amp;/g, '&'));
   // CATÁLOGOS EXTRAS DO TENANT (16/11, EDUARDOVIVIAN): site que não usa a categoria padrão e espalha os imóveis em
   // categorias próprias (/leilao/lotes/apartamentos, /casas, /terrenos…). A padrão vinha vazia e a fonte coletava
   // 1 de 9 lotes há semanas. Cada extra é lido com a mesma paginação; tenant sem o campo: laço idêntico ao de antes.
@@ -72,7 +75,8 @@ export async function enumerar(fetchFonte, tenant, cfg, { maxPages, debug, semBD
   for (let p = 1; p <= maxPages; p++) {
     // Catálogo que já traz querystring (`/busca?tipo=Imoveis`, `/lotes/?&cate[]=111`) pagina com `&`: o `?` fixo gerava
     // `/busca?tipo=Imoveis?page=2` — o servidor lê tipo="Imoveis?page=2" e a página 2 nunca vinha (24/10, Suporte oferta).
-    const url = `${tenant.base}${cat}${p > 1 ? `${cat.includes('?') ? '&' : '?'}${cfg.paginaParam}=${p}` : ''}`; // tenant.catalogo: id de categoria varia por site (Viva, 10/10)
+    if (p > 1 && cfg.parse.proximaPagina && !temProxima(htmlAnterior)) break;
+    const url = p > 1 && cfg.parse.proximaPagina ? proximaUrl(htmlAnterior, cat) : `${tenant.base}${cat}${p > 1 ? `${cat.includes('?') ? '&' : '?'}${cfg.paginaParam}=${p}` : ''}`; // tenant.catalogo: id de categoria varia por site (Viva, 10/10)
     const r = await fetchFonte(url, { semBD });
     // Página 1 recusada: guarda o `via` da FALHA (ex.: 'dom-403') para o motivo em fonte_saude.
     // Página SEGUINTE que não abre é lista cortada, não fim do catálogo (26/10): sem isto a varredura de sumidos

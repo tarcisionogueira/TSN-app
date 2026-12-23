@@ -1,12 +1,13 @@
 // MERCADO BOM VALOR (mercado.bomvalor.com.br, 17/12) — fixtures SINTÉTICAS no formato do site (o JSON `sharedData.lote`
 // e o card da lista, como vistos em 17/12), com dados inventados: as páginas reais de lote judicial trazem nome de
 // executado e de juiz, e o repositório é público.
-//   lista: 4 cards — 1 espelho do Comprei (imoveis-in-out + "Compra por Proposta"), 1 imoveis-in-out de outro selo,
+//   lista (JSON da API de busca, 23/12): 4 itens — 1 espelho do Comprei (imoveis-in-out + "Compra por Proposta"), 1 imoveis-in-out de outro selo,
 //          1 judicial, 1 Resale;
 //   judicial: duas praças, edital + matrícula, processo; resale: praça única, área em hectares, cidade do JSON que não
 //   existe (vale a do título), avaliação do EVENTO com 2 lotes (não é deste); comprei: espelho; encerrado: "Não Vendido", DF.
 import fs from 'fs';
-import { TENANTS, BASE, extrairUrlsDeLote, urlCandidata, definirIdsJaColetados, ehEspelhoComprei, idDaUrl, parseDetalhe, montarRow, checarQualidade, tipoDaCategoria } from '../lib/mercadobomvalor-parse.mjs';
+import { enumerar } from '../lib/motor/runner.mjs';
+import { TENANTS, BASE, extrairUrlsDeLote, proximaPagina, totalDoCatalogo, urlCandidata, definirIdsJaColetados, ehEspelhoComprei, idDaUrl, parseDetalhe, montarRow, checarQualidade, tipoDaCategoria } from '../lib/mercadobomvalor-parse.mjs';
 
 const ler = (n) => fs.readFileSync(new URL(`./fixtures/mercadobomvalor-${n}.html`, import.meta.url), 'utf8');
 const HOJE = new Date('2026-12-17T12:00:00-03:00');
@@ -15,8 +16,24 @@ let ok = 0, falhas = 0;
 const eq = (nome, a, b) => { const passou = JSON.stringify(a) === JSON.stringify(b); passou ? ok++ : falhas++; if (!passou) console.log(`✗ ${nome}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
 
 // Lista
-const lista = extrairUrlsDeLote(ler('lista'));
+const LISTA = fs.readFileSync(new URL('./fixtures/mercadobomvalor-lista.json', import.meta.url), 'utf8');
+const lista = extrairUrlsDeLote(LISTA);
 eq('lista: 4 cards, id MBV → url absoluta', [lista.size, lista.get('700001')], [4, `${BASE}/imoveis/terreno/terreno-a-t-250-m-jd-exemplo-itanhaem-sp-700001`]);
+eq('lista: slug como o site escreve (número com ponto e vírgula, ² fora)', lista.get('700005'), `${BASE}/imoveis/casa/casa-a-t-77-137-50-m-centro-exemplo-sp-700005`);
+const velho = (id, ends_at) => ({ lot_id: id, title: 'Apto', category: 'Apartamento', ends_at });
+const vis = extrairUrlsDeLote(JSON.stringify({ items: [velho(900001, '2026-11-23T19:01:00+00:00'), velho(900002, '2026-12-15T19:01:00+00:00')] }), BASE, HOJE.getTime());
+eq('lista: vencido há mais de uma semana não é lido; o recente é', [...vis.values()].filter(urlCandidata).map(idDaUrl), ['900002']);
+eq('lista: próxima página pelo cursor, total declarado', [proximaPagina(LISTA, 'https://x/l?a=1'), totalDoCatalogo(LISTA)], ['https://x/l?a=1&cursor=abc%2B%2F%3D', 450]);
+eq('lista: última página não tem próxima; HTML no lugar do JSON não vira lote', [proximaPagina('{"items":[],"page_info":{"next_cursor":null}}', 'x'), extrairUrlsDeLote('<html></html>').size, totalDoCatalogo('<html></html>')], [null, 0, null]);
+// Motor: segue o cursor até acabar; página do meio que não abre = lista cortada (a varredura de sumidos não roda).
+const pag = (ids, prox) => JSON.stringify({ items: ids.map((lot_id) => ({ lot_id, title: 'Casa', category: 'Casa' })), page_info: { next_cursor: prox }, meta: { total: 3 } });
+const cfgT = { parse: { extrairUrlsDeLote, proximaPagina, totalDoCatalogo } };
+const TT = { fonte: 'TESTE', base: 'https://x', catalogo: '/l?a=1' };
+const abrir = (paginas) => async (u) => ({ html: paginas[u] ?? null, via: 'teste' });
+const p1 = pag([800001, 800002], 'c2');
+const cheia = await enumerar(abrir({ 'https://x/l?a=1': p1, 'https://x/l?a=1&cursor=c2': pag([800003], null) }), TT, cfgT, { maxPages: 12 });
+const meio = await enumerar(abrir({ 'https://x/l?a=1': p1 }), TT, cfgT, { maxPages: 12 });
+eq('motor: cursor lê as 2 páginas; a que falha corta a lista', [cheia.urls.length, !!cheia.cortada, meio.urls.length, /página 2/.test(meio.cortada || '')], [3, false, 2, true]);
 eq('espelho do Comprei anotado só pelo selo + rede', ['700003', '700005', '700001'].map(ehEspelhoComprei), [true, false, false]);
 definirIdsJaColetados(['700002']);
 eq('urlCandidata: fora o espelho e o que a Globo já traz', [...lista.values()].filter(urlCandidata).map(idDaUrl), ['700005', '700001']);

@@ -1,0 +1,65 @@
+{
+ "query": {
+  "applied_filters": {
+   "segment": [
+    "imoveis"
+   ]
+  }
+ },
+ "items": [
+  {
+   "lot_id": 700003,
+   "title": "Apto A.U. 100 m² - Boa Viagem, Recife/PE",
+   "category": "Apartamento",
+   "event": "Compra por Proposta",
+   "segment": "Imóveis",
+   "ends_at": "2027-02-04T17:00:00+00:00",
+   "images": [
+    "https://d3r4ngrkezrhn6.cloudfront.net/public/imoveis-in-out/fotos/imoveis/327x244/x.jpg"
+   ],
+   "initial_amount": 1000
+  },
+  {
+   "lot_id": 700005,
+   "title": "Casa A.T. 77.137,50 m² - Centro, Exemplo/SP",
+   "category": "Casa",
+   "event": "Iniciativa Particular",
+   "segment": "Imóveis",
+   "ends_at": "2027-02-04T17:00:00+00:00",
+   "images": [
+    "https://d3r4ngrkezrhn6.cloudfront.net/public/imoveis-in-out/fotos/imoveis/327x244/x.jpg"
+   ],
+   "initial_amount": 1000
+  },
+  {
+   "lot_id": 700001,
+   "title": "Terreno A.T. 250 m² - Jd. Exemplo, Itanhaém/SP",
+   "category": "Terreno",
+   "event": "Tribunal de Justiça",
+   "segment": "Imóveis",
+   "ends_at": "2027-02-04T17:00:00+00:00",
+   "images": [
+    "https://d3r4ngrkezrhn6.cloudfront.net/public/bomvalorjudicial/fotos/imoveis/327x244/x.jpg"
+   ],
+   "initial_amount": 1000
+  },
+  {
+   "lot_id": 700002,
+   "title": "Lote A.T. 14,22 ha - Boa Ventura, Sumidouro/RJ",
+   "category": "Lote Residencial",
+   "event": "Resale Outlet Imobiliário",
+   "segment": "Imóveis",
+   "ends_at": "2027-02-04T17:00:00+00:00",
+   "images": [],
+   "initial_amount": 1000
+  }
+ ],
+ "page_info": {
+  "limit": 4,
+  "has_next_page": true,
+  "next_cursor": "abc+/="
+ },
+ "meta": {
+  "total": 450
+ }
+}
