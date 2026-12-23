@@ -37,12 +37,15 @@ const DOC_ANTES = /(?:cpf|cnpj|rg|processo|autos|matr[ií]cula|protocolo|inscri[
 // Depois de "tel:", "whatsapp" etc. vale qualquer coisa com cara de número de telefone (8 a 13 dígitos).
 const FONE_ROTULO = /(\b(?:tel(?:efones?|s)?|cel(?:ulares?|ular)?|whats(?:app)?|wpp|zap|fones?|contatos?)\b[.:\s–-]{0,5}(?:é\s+|n[ºo°]\s*)?)(\+?\(?\d[\d\s().-]{6,17}\d)(?![.,\-/]?\d)/gi;
 const LINK_WA = /(?:https?:\/\/)?(?:wa\.me|(?:api|web)\.whatsapp\.com|chat\.whatsapp\.com)\/[^\s<>"')\]]+/gi;
+// Site de escritório leva ao telefone em um clique (assinatura de e-mail de advogado quase sempre traz).
+const SITE_ADV = /(?<![a-z0-9.-])(?:https?:\/\/)?(?:[a-z0-9-]{1,63}\.){1,5}adv\.br\b(?:\/[^\s<>"')\]]*)?/gi;
 const EMAIL = /[a-z0-9](?:[a-z0-9._%+'-]*[a-z0-9_+-])?@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}/gi;
 
 export function ocultarContatos(texto) {
   if (texto === null || texto === undefined) return texto;
   let t = String(texto);
   t = t.replace(EMAIL, (e) => (NOSSO.test(e) ? e : EMAIL_OCULTO));
+  t = t.replace(SITE_ADV, '[site oculto]');
   t = t.replace(LINK_WA, '[link de WhatsApp oculto]');
   t = t.replace(FONE_ROTULO, (tudo, rotulo, num) => {
     const n = num.replace(/\D/g, '').length;

@@ -10,8 +10,8 @@ import { supabase } from '../utils/supabase';
  *    (antes o único "ligado" era ignorado em caso com advogado vinculado).
  *  - Frequência da atualização: 7/14/21/28 dias, sempre às segundas. Escolhida aqui, a leitura das devolutivas
  *    (juridico-devolutivas-cron) não sobrescreve mais (acompanhamento_intervalo_manual).
- *  - Copiar o cliente: o cliente vai em cópia nesses e-mails e vem marcado por padrão ao responder e-mail do
- *    caso na caixa (CaixaEmail).
+ *  - Manter o cliente informado (casos.copiar_cliente; 23/12, dono): em vez de cópia, ele recebe um e-mail SEPARADO
+ *    dizendo o que foi pedido. A resposta do escritório vai pelo botão "Repassar ao cliente" da caixa (CaixaEmail).
  * Só operação ARREMATADA recebe lembrete (regra do dono, 17/10) — o cron já filtra pela etapa.
  */
 const RE_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -72,7 +72,7 @@ export default function AcompanhamentoJuridicoCaso({ caso, onSalvo, cardStyle })
       </p>
       {!ETAPAS_ARREMATE.includes(caso.status_etapa) && (
         <p style={{ margin: '0 0 12px', fontSize: 12, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '6px 10px' }}>
-          Os pedidos automáticos começam depois do arremate. Até lá, vale só a cópia ao cliente ao responder e-mail deste caso.
+          Os pedidos automáticos começam depois do arremate. Até lá, nada sai sozinho.
         </p>
       )}
       <div style={{ display: 'grid', gap: 12 }}>
@@ -96,7 +96,7 @@ export default function AcompanhamentoJuridicoCaso({ caso, onSalvo, cardStyle })
         <label style={chk}><input type="checkbox" checked={guia} onChange={(e) => setGuia(e.target.checked)} />
           <span>Pedir a guia de cada parcela<span style={nota}>5 dias antes do vencimento, e de novo na véspera se a guia não chegou.</span></span></label>
         <label style={chk}><input type="checkbox" checked={copiarCliente} onChange={(e) => setCopiarCliente(e.target.checked)} />
-          <span>Copiar o cliente nas comunicações com o jurídico<span style={nota}>O cliente vai em cópia nesses e-mails (e recebe as respostas do escritório com "Responder a todos"), e vem marcado ao responder e-mail deste caso na caixa.</span></span></label>
+          <span>Manter o cliente informado<span style={nota}>A cada pedido ao escritório, o cliente recebe um e-mail separado dizendo o que foi pedido. Um não vê o contato do outro. As respostas você manda pelo botão "Repassar ao cliente", na caixa de e-mail.</span></span></label>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <button onClick={salvar} disabled={salvando}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: 'none', background: '#0D63DB', color: 'white', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>

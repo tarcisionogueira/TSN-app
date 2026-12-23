@@ -914,33 +914,25 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
       assunto: /^re:/i.test(m.assunto || '') ? m.assunto : `Re: ${m.assunto || ''}`,
       texto: '', responder_a: m.id, chamado_id: m.chamado_id, citar: false,
     });
-    // 12/11 (dono): resposta a e-mail de CASO oferece copiar o cliente — marcado por padrão quando o caso pede
-    // (casos.copiar_cliente). Leitura falhou: a caixa avisa e a resposta segue sem a opção (nunca cópia silenciosa).
+    // 23/12 (dono): cliente e advogado não ficam em cópia um do outro. Num "Responder a todos" de e-mail do
+    // escritório, o cliente do caso sai do Cc e recebe pelo botão "Repassar ao cliente", sem os contatos.
     const casoId = m.caso_id || conversa.find((x) => x.caso_id)?.caso_id;
-    if (!soPessoal && casoId) {
+    if (!soPessoal && casoId && ccTodos) {
       apiCall('/api/email-caixa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'cliente_do_caso', caso_id: casoId }) })
         .then(lerJsonSeguro)
         .then((j) => {
-          if (!j?.ok || !j.email) { if (j?.error) setAviso(`Sem a opção de copiar o cliente: ${j.error}`); return; }
+          if (!j?.ok || !j.email) { if (j?.error) setAviso(`Confira o Cc: não consegui ver se o cliente do caso está nele (${j.error}).`); return; }
           const email = String(j.email).toLowerCase();
+          if (email === String(m.de_email || '').toLowerCase()) return;
           setCompor((c) => {
             if (!c || c.responder_a !== m.id) return c;
             const cc = String(c.cc || '').split(/[,;\s]+/).filter(Boolean);
-            const novoCc = j.copiar_cliente && !cc.map((e) => e.toLowerCase()).includes(email) ? [...cc, email].join(', ') : c.cc;
-            return { ...c, cliente_caso: { email, nome: j.nome || null }, cc: novoCc };
+            const sem = cc.filter((e) => e.toLowerCase() !== email);
+            return sem.length === cc.length ? c : { ...c, cc: sem.join(', '), cliente_fora_cc: j.nome || 'O cliente' };
           });
         })
-        .catch((e) => { console.error('[caixa] cliente do caso:', e?.message); setAviso('Não consegui ler o cliente do caso — a opção de copiá-lo não aparece nesta resposta.'); });
+        .catch((e) => { console.error('[caixa] cliente do caso:', e?.message); setAviso('Confira o Cc: não consegui ver se o cliente do caso está nele.'); });
     }
-  }
-  // Liga/desliga o cliente do caso no Cc da resposta (12/11).
-  function alternarClienteCc(marcar) {
-    setCompor((c) => {
-      if (!c?.cliente_caso) return c;
-      const email = c.cliente_caso.email;
-      const cc = String(c.cc || '').split(/[,;\s]+/).filter(Boolean).filter((e) => e.toLowerCase() !== email);
-      return { ...c, cc: (marcar ? [...cc, email] : cc).join(', ') };
-    });
   }
   // Encaminhar (25/09): só a última mensagem OU a conversa inteira. Cada mensagem entra sem o
   // histórico citado dela (senão a conversa se repetiria dentro de si mesma a cada resposta).
@@ -1001,6 +993,29 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
       texto: `Olá${primeiro ? `, ${primeiro}` : ''}!\n\nSegue em anexo a guia de pagamento da parcela do seu arremate${j.endereco ? ` (${j.endereco})` : ''}.\n\nConfira o valor e o vencimento e, depois de pagar, responda este e-mail com o comprovante para registrarmos.\n\nQualquer dúvida, é só responder.`,
       responder_a: null, encaminhar_anexos, caso_id: m.caso_id,
     });
+  }
+
+  // REPASSAR AO CLIENTE (23/12, dono): depois do arremate o cliente acompanha tudo, mas pelo BidPro. O texto da
+  // mensagem segue num e-mail separado, sem telefone, e-mail ou site do escritório, e a equipe revisa antes de enviar.
+  async function repassarAoCliente(m) {
+    setErro('');
+    try {
+      const res = await apiCall('/api/email-caixa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'cliente_do_caso', caso_id: m.caso_id }) });
+      const j = await lerJsonSeguro(res);
+      if (!res.ok || !j.ok) { setErro(j.error || `Não consegui achar o cliente do caso (HTTP ${res.status}).`); return; }
+      if (String(j.email).toLowerCase() === String(m.de_email || '').toLowerCase()) { setErro('Esta mensagem foi escrita pelo próprio cliente, não há o que repassar.'); return; }
+      const primeiro = String(j.nome || '').split(' ')[0];
+      const original = separarCitacao(m.texto).principal.slice(0, 15000).trim();
+      const oculto = ocultarContatos(original);
+      await abrirCompor({
+        de: meuEndereco ? 'pessoal' : dePadrao, para: j.email, cc: '',
+        assunto: `Atualização do seu imóvel${j.endereco ? ` — ${j.endereco}` : ''}`,
+        texto: `Olá${primeiro ? `, ${primeiro}` : ''}!\n\nRecebemos do jurídico esta atualização sobre o seu imóvel${j.endereco ? ` (${j.endereco})` : ''}:\n\n${oculto}\n\nQualquer dúvida, é só responder este e-mail.`,
+        responder_a: null, caso_id: m.caso_id,
+        encaminhar_anexos: (m.anexos || []).map((a, i) => ({ id: m.id, anexo_id: a.id || undefined, anexo_idx: i, nome: a.nome || 'anexo' })),
+        ...(oculto !== original ? { contatos: { original, oculto, ligado: true } } : {}),
+      });
+    } catch (e) { console.error('[caixa] repassar ao cliente:', e?.message); setErro(`Não consegui preparar o repasse: ${e.message}`); }
   }
 
   // Sobe os arquivos e põe em compor.anexos. `inline` = imagem colada: o marcador "[imagem: nome]"
@@ -1452,6 +1467,7 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
                   {ultimaEntrada && pasta !== 'spam' && <button onClick={() => responder(ultimaEntrada)} style={{ ...btn(false), marginRight: 6 }}><Reply size={13} /> Responder</button>}
                   {ultimaEntrada && pasta !== 'spam' && temOutros(ultimaEntrada) && <BotaoIcone titulo="Responder a todos" Icon={ReplyAll} onClick={() => responder(ultimaEntrada, true)} />}
                   <BotaoIcone titulo={conversa.length > 1 ? 'Encaminhar a última mensagem' : 'Encaminhar'} Icon={Forward} onClick={() => encaminhar([conversa[conversa.length - 1] || ativa])} />
+                  {!soPessoal && ultimaEntrada?.caso_id && pasta !== 'spam' && <button onClick={() => repassarAoCliente(ultimaEntrada)} title="E-mail separado, sem o telefone e o e-mail do escritório. Você revisa antes de enviar." style={{ ...btn(false), marginLeft: 6, color: '#047857' }}><Forward size={13} /> Repassar ao cliente</button>}
                   <span style={{ width: 1, height: 20, background: '#e2e8f0', margin: '0 4px' }} />
                   {pasta === 'entrada' && <BotaoIcone titulo="Mover para Spam" Icon={ShieldAlert} onClick={() => mover(() => 'spam', 'Movido para Spam.')} />}
                   {pasta === 'spam' && <BotaoIcone titulo="Não é spam (devolver à Entrada)" Icon={Undo2} onClick={() => mover(() => 'entrada', 'Devolvido à Entrada. (Não abre chamado automaticamente — responda daqui se precisar.)')} />}
@@ -1791,11 +1807,8 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
                   {compor.encaminhar_anexos?.length > 0 && <span style={{ display: 'block', fontWeight: 400, color: '#64748b' }}>Os anexos vão como estão: confira se há contato dentro deles.</span>}</span>
               </label>
             )}
-            {compor.cliente_caso && (
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, color: '#047857', fontWeight: 600, cursor: 'pointer' }}>
-                <input type="checkbox" checked={String(compor.cc || '').toLowerCase().split(/[,;\s]+/).includes(compor.cliente_caso.email)} onChange={e => alternarClienteCc(e.target.checked)} />
-                Copiar o cliente{compor.cliente_caso.nome ? ` (${compor.cliente_caso.nome})` : ''} — {compor.cliente_caso.email} · em cópia, ele e o advogado veem o e-mail um do outro
-              </label>
+            {compor.cliente_fora_cc && (
+              <div style={{ marginTop: 8, fontSize: 12.5, color: '#047857' }}>{compor.cliente_fora_cc} saiu da cópia para o escritório não ver o e-mail dele. Para informá-lo, use "Repassar ao cliente" na mensagem.</div>
             )}
             {compor.responder_a && (
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12, color: '#475569', cursor: 'pointer' }}>

@@ -13,7 +13,11 @@
 - `src/utils/ocultarContato.js` troca telefone, e-mail e link de WhatsApp por asteriscos; preserva processo, CPF, CNPJ, CEP, valores e boleto
   (`npm run testar:ocultar-contato`). Usado em: Encaminhar da caixa (ligado sozinho em e-mail de caso/jurídico, com caixinha para desligar), os dois
   e-mails do canal cliente e advogado (`_atendimento-canal.js`, canal ainda DESLIGADO) e a resposta do advogado gravada no chamado.
-- **Não cobre:** dentro de anexos; e a CÓPIA (Cc), em que os dois veem o endereço um do outro. Só o caso do Marcos tem `copiar_cliente` ligado.
+- **Não cobre:** dentro de anexos.
+- **Depois do arremate o cliente é informado por REPASSE, sem cópia (dono, 23/12):** `casos.copiar_cliente` agora significa "manter informado". A cada
+  pedido automático ao escritório, o `casos-acompanhamento-cron` manda ao cliente um e-mail separado dizendo o que foi pedido. A resposta do escritório
+  vai pelo botão "Repassar ao cliente" da caixa (equipe revisa e envia). "Responder a todos" tira o cliente do Cc. Só o caso do Marcos está ligado.
+  Teste sem envio: `npm run testar:ocultar-contato`.
 - `ia_diretrizes` 34: a IA não passa o contato de um ao outro.
 - **Grupo de assessorado (pendência 714):** dono + cliente + IA, SEM o advogado. O número do BidPro está sem selo e sem pedido (`oba_status`
   NOT_STARTED); empresa verificada em 09/12, 30 dias de número em 09/01/2027.

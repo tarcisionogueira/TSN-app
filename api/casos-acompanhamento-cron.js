@@ -150,6 +150,20 @@ export function textoPedidoAutos({ advogado, cliente, endereco, processo }) {
   ].join('\n');
 }
 
+// 23/12 (dono): depois do arremate o cliente acompanha, mas sem ficar em cópia com o escritório (um via o e-mail do
+// outro). Com `copiar_cliente` ligado ele recebe este aviso separado; a resposta do escritório é repassada pela equipe
+// no botão "Repassar ao cliente" da caixa. O pedido dos autos é para uso interno e não gera aviso.
+export function textoAvisoCliente({ cliente, endereco, tipo, parcela }) {
+  const primeiro = String(cliente || '').trim().split(/\s+/)[0];
+  const imovel = semTracos(endereco) || 'seu imóvel arrematado';
+  const pedido = tipo === 'atualizacao' ? `Pedimos hoje ao jurídico o andamento do processo do seu imóvel (${imovel}).`
+    : tipo === 'parcela' && parcela ? `Pedimos hoje ao jurídico a guia da ${parcela.rotulo} do seu imóvel (${imovel}), com valor nominal de ${brl(parcela.valor)} e vencimento em ${dataBR(parcela.venc)}.`
+      : null;
+  if (!pedido) return null;
+  return [`Olá${primeiro ? `, ${primeiro}` : ''}!`, '', pedido, '',
+    `Quando a resposta chegar, ${tipo === 'parcela' ? 'enviamos a guia a você' : 'repassamos a você'}. Se tiver alguma dúvida ou informação nova, basta responder este e-mail.`, '', 'Obrigado!'].join('\n');
+}
+
 async function handler(req) {
   if (!isCronAuthorized(req)) return new Response(JSON.stringify({ error: 'não autorizado' }), { status: 401 });
   const seco = new URL(req.url, BASE).searchParams.get('seco') === '1';
@@ -216,6 +230,9 @@ async function handler(req) {
           if (p && marcoGuia(p.dias) !== null) parcela = { ...p, marco: marcoGuia(p.dias) };
         } catch (e) { res.falhas++; console.error(`[acompanhamento] cronograma ilegível ${arr.id}:`, e?.message); }
       }
+      // Mensagem DO cliente na pasta (23/12: ele responde ao aviso separado) não é guia do escritório nem conversa dele.
+      const emailCliente = String((await usuarioAuth(c.cliente_id))?.email || '').toLowerCase();
+      const semCliente = emailCliente ? `&de_email=neq.${encodeURIComponent(emailCliente)}` : '';
       let processo = null;
       let endereco = RE_PLACEHOLDER.test(c.imovel_endereco || '') ? null : c.imovel_endereco;
       if (/^[0-9a-f-]{36}$/i.test(String(c.imovel_id || ''))) {
@@ -233,7 +250,7 @@ async function handler(req) {
       if (parcela && parcela.marco !== 5) {
         const desde = new Date(Date.parse(`${parcela.venc}T12:00:00Z`) - 7 * 864e5).toISOString();
         // `anexos` nunca é nulo (default '[]'): o filtro antigo `not.is.null` contava qualquer resposta como guia.
-        const veio = await ler(`email_caixa?caso_id=eq.${c.id}&direcao=eq.entrada&anexos=neq.[]&criado_em=gte.${desde}&select=id&limit=1`);
+        const veio = await ler(`email_caixa?caso_id=eq.${c.id}&direcao=eq.entrada&anexos=neq.[]&criado_em=gte.${desde}${semCliente}&select=id&limit=1`);
         if (veio.length) { res.guia_ja_recebida = (res.guia_ja_recebida || 0) + 1; parcela = null; }
       }
       // 12/11 (dono): atualização LIGA/DESLIGA por caso e frequência obedecida (7/14/21/28 dias, sempre às
@@ -270,31 +287,49 @@ async function handler(req) {
       ];
       const destinosBase = () => (c.advogado_id ? destinatarios(c.advogado_id)
         : { to: c.acompanhamento_para.map((e) => e.toLowerCase()), cc: (c.acompanhamento_cc || []).map((e) => e.toLowerCase()).filter((e) => !c.acompanhamento_para.includes(e)) });
-      // 12/11 (dono): "copiar o cliente" no caso → o cliente vai em cópia; o "Responder a todos" do escritório
-      // chega a ele também. E-mail do cliente ilegível: segue sem ele e registra (não bloqueia o pedido).
-      const destinosDoCaso = async () => {
-        const d = await destinosBase();
-        if (!c.copiar_cliente) return d;
-        const em = String((await usuarioAuth(c.cliente_id))?.email || '').toLowerCase();
-        if (!em) { console.error(`[acompanhamento] copiar_cliente ligado no caso ${c.id}, mas o cliente não tem e-mail legível — seguiu sem cópia`); return d; }
-        return { to: d.to, cc: [...new Set([...(d.cc || []), em])].filter((e) => !d.to.includes(e)) };
+      // Aviso separado ao cliente. O pedido ao escritório JÁ saiu: falha aqui registra e segue, sem desfazer a trava.
+      const avisarCliente = async (ev) => {
+        const texto = textoAvisoCliente({ cliente: cli?.nome, endereco, tipo: ev.tipo, parcela });
+        if (!texto) return;
+        try {
+          if (!emailCliente) throw new Error('cliente sem e-mail legível');
+          const token = crypto.randomUUID().replace(/-/g, '').slice(0, 24);
+          const assunto = `Acompanhamento do seu imóvel${semTracos(endereco) ? `: ${semTracos(endereco)}` : ''}`.slice(0, 300);
+          const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;color:#1e293b;line-height:1.6;white-space:pre-wrap">${esc(texto)}</div>`
+            + `<p style="font-family:Arial,Helvetica,sans-serif;color:#475569;font-size:13px;margin-top:18px">${esc(ASSINATURA)}<br>BidPro Brasil</p>`;
+          const env = await enviarEmail({
+            from: `${ASSINATURA} (BidPro Brasil) <${remet.endereco}>`, to: [emailCliente], replyTo: remet.endereco.replace('@', `+${token}@`),
+            subject: assunto, html, text: `${texto}\n\n${ASSINATURA}\nBidPro Brasil`,
+            meta: { tipo: 'acompanhamento_cliente', userId: c.cliente_id }, idempotencyKey: `acompanhamento-cliente:${ev.chave}`, semFila: true,
+          });
+          if (!env?.ok) throw new Error(env?.error || 'envio sem confirmação');
+          res.avisos_cliente = (res.avisos_cliente || 0) + 1;
+          const ins = await sb('email_caixa', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({
+            direcao: 'saida', pasta: 'enviados', caixa: remet.endereco, de_email: remet.endereco, de_nome: ASSINATURA, dono: admin.id,
+            para: [emailCliente], cc: [], assunto, texto: `${texto}\n\n${ASSINATURA}\nBidPro Brasil`, html, resend_email_id: env.id || null, lido: true,
+            enviado_por: admin.id, resposta_token: token, caso_id: c.id,
+          }) });
+          if (!ins.ok) console.error(`[acompanhamento] aviso ao cliente enviado mas NÃO registrado (caso ${c.id}): HTTP ${ins.status}`);
+        } catch (e) { res.falhas++; console.error(`[acompanhamento] aviso ao cliente falhou caso ${c.id}:`, e?.message); }
       };
       if (seco || !liberado) {
-        const d = await destinosDoCaso();
+        const d = await destinosBase();
         res.previa.push({ caso: c.id, cliente: cli?.nome, aguardando_aprovacao: !liberado, para: d.to, cc: d.cc,
-          envios: envios.map((e) => ({ chave: e.chave, assunto: e.assunto, texto: e.texto })) });
+          avisa_cliente: c.copiar_cliente ? (emailCliente || '(cliente sem e-mail legível)') : null,
+          envios: envios.map((e) => ({ chave: e.chave, assunto: e.assunto, texto: e.texto,
+            ...(c.copiar_cliente ? { texto_cliente: textoAvisoCliente({ cliente: cli?.nome, endereco, tipo: e.tipo, parcela }) } : {}) })) });
         continue;
       }
       // Última mensagem conhecida do caso (importada do Gmail, resposta do escritório ou envio anterior):
       // o e-mail responde a ela e entra na mesma conversa do lado do escritório.
       // Fora: reencaminhamentos internos (Fwd: do Gmail da Reimob para a caixa do BidPro, 15/10) e âncoras —
       // o escritório nunca recebeu essas mensagens, e responder a elas partiria a conversa do lado dele.
-      const [ult] = await ler(`email_caixa?caso_id=eq.${c.id}&message_id=not.is.null&assunto=not.ilike.fwd:*&assunto=not.ilike.*ncora:*&select=message_id,referencias&order=criado_em.desc&limit=1`);
+      const [ult] = await ler(`email_caixa?caso_id=eq.${c.id}&message_id=not.is.null&assunto=not.ilike.fwd:*&assunto=not.ilike.*ncora:*${semCliente}&select=message_id,referencias&order=criado_em.desc&limit=1`);
       const fio = ult ? { 'In-Reply-To': ult.message_id, References: `${ult.referencias || ''} ${ult.message_id}`.trim().split(/\s+/).slice(-20).join(' ') } : null;
       let destinos = null;
       for (const ev of envios) {
         if (!(await travar(ev.chave, c.id))) { res.ja_enviados++; continue; }
-        destinos = destinos || await destinosDoCaso();
+        destinos = destinos || await destinosBase();
         const { to: para, cc } = destinos;
         if (!para.length) { res.sem_email_advogado.push(c.id); await liberar(ev.chave); continue; }
         const textoFinal = `${ev.texto}\n\n${ASSINATURA}\nBidPro Brasil`;
@@ -322,6 +357,7 @@ async function handler(req) {
           }) });
           if (!ins.ok) console.error(`[acompanhamento] enviado mas NÃO registrado em email_caixa (caso ${c.id}): HTTP ${ins.status} — a resposta do advogado não vai se ligar ao caso`);
           res.enviados++;
+          if (c.copiar_cliente) await avisarCliente(ev);
           if (ev.tipo === 'atualizacao') res.atualizacoes++; else if (ev.tipo === 'autos') res.autos = (res.autos || 0) + 1; else res.parcelas++;
         } catch (e) {
           res.falhas++;
