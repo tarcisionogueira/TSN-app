@@ -11,8 +11,12 @@ import { custoRespostaClaude } from './_uso.js';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
-export const VERSAO_LEITURA = 1; // mudou o formato ou a régua de completude: suba, e as leituras antigas deixam de valer
-export const MODELO_LEITURA = process.env.LEITURA_DOCS_MODELO || 'claude-sonnet-4-6';
+export const VERSAO_LEITURA = 2; // mudou o formato ou a régua de completude: suba, e as leituras antigas deixam de valer
+// Medido em 23/12 em lotes reais: o Sonnet 5.6 leu os mesmos atos do 4.6 em metade do tempo e pelo mesmo custo. O Haiku
+// custa 1/17, mas deixou uma matrícula de 9 páginas sem leitura e perdeu um dígito de processo: fica só com os anexos.
+export const MODELO_LEITURA = process.env.LEITURA_DOCS_MODELO || 'claude-sonnet-5-6';
+export const MODELO_ANEXO = process.env.LEITURA_ANEXOS_MODELO || 'claude-haiku-5-5';
+export const modeloPara = (peso) => (peso <= 2 ? MODELO_LEITURA : MODELO_ANEXO); // 0 matrícula · 1 edital · 2 regras de venda
 export const MODELOS_ACEITOS = ['claude-sonnet-4-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'];
 
 const sb = (path, opts = {}) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
@@ -52,7 +56,7 @@ LOTE EM ANÁLISE: ${im.titulo || im.tipo || 'imóvel'} · ${[im.endereco, im.cid
 
 Preencha:
 - tipoDocumento: pelo conteúdo, não pelo nome do arquivo. PDF que junta edital e matrícula: "edital", e preencha também "atos".
-- legibilidade: "total" só se conseguiu ler tudo; senão "parcial" ou "ilegivel", e em "naoLido" diga qual página, ato ou trecho ficou de fora.
+- legibilidade: vale só para as páginas DESTE arquivo. "total" quando leu todas elas; "parcial" ou "ilegivel" quando alguma página, ato ou trecho ficou sem ler, e então diga qual em "naoLido". Não tornam a leitura parcial: outro documento que não veio junto (a matrícula citada no edital, por exemplo), assinatura ou rubrica manuscrita, carimbo de recibo e marca d'água, desde que nenhum ato, nome, valor, data ou cláusula tenha se perdido.
 - resumo: até 4 frases.
 - identificacao: pares campo e valor, usando estes nomes quando existirem: numeroMatricula, cartorio, cartorioCns, comarca, inscricaoImobiliaria, numeroEdital, numeroProcesso, vara, juiz, leiloeiro, condominioNome, condominioCnpj, areaPrivativaM2, areaTotalM2, areaTerrenoM2, fracaoIdeal, vagas, anoConstrucao, valorAvaliacao, dataAvaliacao, dataEmissao.
 - descricaoImovel: a descrição do imóvel como está no documento, com endereço, áreas e confrontações.
@@ -62,7 +66,7 @@ Preencha:
 - condicoes (edital, regras, decisões): uma linha por tema com o texto LITERAL da cláusula: datas e valores das praças, forma de pagamento, parcelamento, financiamento e FGTS, comissão, taxas, débitos de IPTU e condomínio e de quem são, ocupação e desocupação, sub-rogação, venda no estado em que se encontra, parte ou fração do imóvel, direito de preferência, intimações, recursos, desistência e multa.
 - apontamentos: tudo o que muda preço, custo ou segurança da compra e merece aprofundamento: penhora, indisponibilidade, usufruto, alienação fiduciária ativa, ação sobre o imóvel, consolidação, divergência de área ou de endereço, construção não averbada, débito assumido, prazo curto. "afeta": custo, juridico ou ambos. "trecho": cópia literal que prova.
 
-Copie números, nomes e datas exatamente. Não invente nem complete: campo sem informação fica "" e lista sem itens fica [].`;
+Copie números, nomes e datas exatamente, dígito por dígito (processo no padrão CNJ tem 20 dígitos). Não invente nem complete: campo sem informação fica "" e lista sem itens fica [].`;
 
 /**
  * A leitura pode substituir o arquivo? Devolve o motivo quando não pode. Matrícula com número pulado na sequência dos
@@ -117,11 +121,13 @@ export async function gravarLeitura(imovelId, hash, modelo, dados) {
 }
 
 /** Leituras COMPLETAS do lote, por impressão do arquivo. Banco fora = mapa vazio com aviso: o documental lê os PDFs. */
-export async function leiturasDoLote(imovelId, { modelo = MODELO_LEITURA } = {}) {
+export async function leiturasDoLote(imovelId) {
   try {
-    const r = await sb(`documento_leituras?imovel_id=eq.${encodeURIComponent(imovelId)}&modelo=eq.${modelo}&versao=eq.${VERSAO_LEITURA}&completa=is.true&select=hash,rotulo,tipo,leitura`);
+    const r = await sb(`documento_leituras?imovel_id=eq.${encodeURIComponent(imovelId)}&modelo=in.(${MODELO_ANEXO},${MODELO_LEITURA})&versao=eq.${VERSAO_LEITURA}&completa=is.true&select=hash,modelo,rotulo,tipo,leitura`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return new Map((await r.json()).map((l) => [l.hash, l]));
+    // Mesmo arquivo lido pelos dois modelos: a do principal entra por último e vence.
+    const linhas = (await r.json()).sort((a, b) => (a.modelo === MODELO_LEITURA) - (b.modelo === MODELO_LEITURA));
+    return new Map(linhas.map((l) => [l.hash, l]));
   } catch (e) { console.warn('[apontamentos] leituras do lote não vieram:', e?.message || e); return new Map(); }
 }
 

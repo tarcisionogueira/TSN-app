@@ -9,7 +9,7 @@ import { fetchExternoSeguro } from './_allowed-hosts.js';
 import { urlDocumento } from './_storage.js';
 import { normalizarDocumento } from './_doc-normalizar.js';
 import { registrarCustoGeracao } from './_uso.js';
-import { impressaoDoc, lerDocumento, gravarLeitura, MODELO_LEITURA, MODELOS_ACEITOS, VERSAO_LEITURA } from './_apontamentos.js';
+import { impressaoDoc, lerDocumento, gravarLeitura, MODELO_LEITURA, MODELO_ANEXO, MODELOS_ACEITOS, modeloPara, VERSAO_LEITURA } from './_apontamentos.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -40,7 +40,7 @@ export function candidatos(im, anexos) {
   const vistos = new Set();
   return [...guardados, ...links]
     .filter((x) => { const k = x.anexo?.storage_path || x.url; if (vistos.has(k)) return false; vistos.add(k); return true; })
-    .map((x, i) => ({ ...x, i })).sort((a, b) => peso(a.tipo, a.rotulo) - peso(b.tipo, b.rotulo) || a.i - b.i);
+    .map((x, i) => ({ ...x, i, peso: peso(x.tipo, x.rotulo) })).sort((a, b) => a.peso - b.peso || a.i - b.i);
 }
 
 async function baixar(c) {
@@ -52,10 +52,10 @@ async function baixar(c) {
   const d = await normalizarDocumento(Buffer.from(await r.arrayBuffer()), { url, contentType: r.headers.get('content-type') || '' });
   // Mesmos cortes do lerDoc do documental: a impressão só casa se o conteúdo for idêntico.
   const um = (x) => (x.kind === 'texto' ? { kind: 'text', text: String(x.texto || '').slice(0, 60000) } : { kind: x.kind, base64: x.base64, mediaType: x.mediaType });
-  if (d.kind === 'pacote') return d.itens.map((it) => ({ doc: um(it), rotulo: `${c.rotulo} › ${it.nome || 'arquivo'}` }));
+  if (d.kind === 'pacote') return d.itens.map((it) => ({ doc: um(it), rotulo: `${c.rotulo} › ${it.nome || 'arquivo'}`, peso: c.peso }));
   if (d.kind === 'texto' && !d.convertido) throw new Error('é a página do lote, não um documento');
   if (!['pdf', 'imagem', 'texto'].includes(d.kind)) throw new Error(d.motivo || 'formato não legível');
-  return [{ doc: um(d), rotulo: c.rotulo }];
+  return [{ doc: um(d), rotulo: c.rotulo, peso: c.peso }];
 }
 
 export default async function handler(req, res) {
@@ -70,12 +70,12 @@ export default async function handler(req, res) {
       body: JSON.stringify({ status, resultado, concluido_em: new Date().toISOString() }), signal: AbortSignal.timeout(10000) });
     if (!r.ok) console.error('[ler-documentos] desfecho não gravou', pedidoId, r.status);
   };
-  const modelo = MODELOS_ACEITOS.includes(pedido) ? pedido : MODELO_LEITURA;
+  const forcado = MODELOS_ACEITOS.includes(pedido) ? pedido : null; // só nos testes comparativos
   try {
     const [[im], anexos, prontas] = await Promise.all([
       ler(`imoveis_leilao?id=eq.${imovelId}&select=id,titulo,tipo,endereco,cidade,estado,modalidade,link_matricula,link_edital,link_regras_venda,anexos&limit=1`),
       ler(`imovel_anexos?imovel_id=eq.${imovelId}&storage_path=not.is.null&select=tipo,nome,url,storage_path&order=criado_em.desc&limit=30`),
-      ler(`documento_leituras?imovel_id=eq.${imovelId}&modelo=eq.${modelo}&versao=eq.${VERSAO_LEITURA}&select=hash,rotulo,tipo,leitura,completa,motivo`),
+      ler(`documento_leituras?imovel_id=eq.${imovelId}&modelo=in.(${forcado || `${MODELO_LEITURA},${MODELO_ANEXO}`})&versao=eq.${VERSAO_LEITURA}&select=hash,modelo,rotulo,tipo,leitura,completa,motivo`),
     ]);
     if (!im) { res.status(404).json({ error: 'Lote não encontrado' }); return; }
     const falhas = [];
@@ -83,10 +83,11 @@ export default async function handler(req, res) {
       .catch((e) => { falhas.push({ rotulo: c.rotulo, motivo: String(e?.message || e).slice(0, 120) }); return []; })))).flat();
     const porHash = new Map();
     for (const b of baixados) { const h = impressaoDoc(b.doc); if (!porHash.has(h)) porHash.set(h, b); }
-    const guardadas = new Map(prontas.map((p) => [p.hash, p]));
+    const guardadas = new Map(prontas.map((p) => [`${p.hash}|${p.modelo}`, p]));
     let custo = 0;
     const docs = await Promise.all([...porHash].slice(0, MAX_DOCS).map(async ([hash, b]) => {
-      const ja = guardadas.get(hash);
+      const modelo = forcado || modeloPara(b.peso);
+      const ja = guardadas.get(`${hash}|${modelo}`);
       if (ja) return { ...ja, reaproveitada: true };
       const t = Date.now();
       try {
@@ -101,8 +102,8 @@ export default async function handler(req, res) {
       }
     }));
     const lidos = docs.filter(Boolean);
-    if (custo) await registrarCustoGeracao('leitura_documentos', { imovelId, custoMicro: custo, ok: lidos.some((d) => d.completa), meta: { modelo, docs: lidos.length, falhas: falhas.length } });
-    console.log('[ler-documentos]', JSON.stringify({ imovel: imovelId, modelo, ms: Date.now() - T0, custo, lidos: lidos.map((d) => ({ tipo: d.tipo, completa: d.completa, motivo: d.motivo, atos: d.leitura?.atos?.length || 0, ja: !!d.reaproveitada })), falhas }));
+    if (custo) await registrarCustoGeracao('leitura_documentos', { imovelId, custoMicro: custo, ok: lidos.some((d) => d.completa), meta: { modelo: forcado || MODELO_LEITURA, docs: lidos.length, falhas: falhas.length } });
+    console.log('[ler-documentos]', JSON.stringify({ imovel: imovelId, modelo: forcado || MODELO_LEITURA, ms: Date.now() - T0, custo, lidos: lidos.map((d) => ({ tipo: d.tipo, completa: d.completa, motivo: d.motivo, atos: d.leitura?.atos?.length || 0, ja: !!d.reaproveitada })), falhas }));
     await desfecho(lidos.length ? 'concluido' : 'falha', { ms: Date.now() - T0, custo, falhas, lidos: lidos.map((d) => ({ tipo: d.tipo, completa: d.completa, motivo: d.motivo })) });
     res.status(200).json({ ok: true, ms: Date.now() - T0, custo, falhas, documentos: lidos.map((d) => ({ rotulo: d.rotulo, tipo: d.tipo, completa: d.completa, motivo: d.motivo, leitura: d.leitura })) });
   } catch (e) {
