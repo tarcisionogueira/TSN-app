@@ -704,10 +704,6 @@
     {
       "path": "/api/leiloes-agenda-cron",
       "schedule": "17 10,13 * * *"
-    },
-    {
-      "path": "/api/indicadores-mensais-cron",
-      "schedule": "50 2 * * *"
     }
   ]
 }

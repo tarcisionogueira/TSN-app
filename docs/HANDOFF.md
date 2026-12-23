@@ -20,7 +20,8 @@ rastreabilidade para valuation). Aprovou as ações 1, 2 e 3 em 23/12.
   alertas e chaves → Operacional › Saúde e alertas (a chave da aba segue `Alertas`, os links antigos valem); custos de IA →
   Financeiro › Dinheiro em conta; cobertura de relatórios → Demografia. "Simular como" ficou recolhido.
 - **Links diretos novos:** `/cliente-360?id=<uuid>` e `/atendimento?chamado=<uuid>`.
-- **Fotografia mensal:** `indicadores-mensais-cron` (23h50 de Brasília, diário) regrava o mês corrente em `indicadores_mensais` e
+- **Fotografia mensal:** `api/_indicadores-mensais.js`, de carona no `socio-ingestao-cron` (23h50 de Brasília, diário; a Vercel
+  recusa o deploy com mais de 100 crons, e a 101ª derrubou a 1ª publicação desta tela) regrava o mês corrente em `indicadores_mensais` e
   FECHA na última noite, com código SHA-256 em `indicadores_fechamentos` e e-mail ao dono. Só totais. Dezembro/2026 já tem a
   primeira medição (21 indicadores). Mudou a definição de um indicador? Suba `versao` em `indicadores_fotografar`.
 - **Venda ≠ crédito na conta:** o "Recebido no período" antigo somava movimentação da conta do Mercado Pago, inclusive despesas

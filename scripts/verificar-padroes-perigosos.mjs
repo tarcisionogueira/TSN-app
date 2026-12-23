@@ -36,6 +36,13 @@ import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from '
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// TETO DE CRONS DA VERCEL (23/12): com 101 o build passa e o DEPLOY inteiro é recusado, travando a publicação de todos.
+const totalCrons = (JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).crons || []).length;
+if (totalCrons > 100) {
+  console.error(`❌ vercel.json tem ${totalCrons} crons e a Vercel aceita 100. Rode o novo de carona num cron existente (ex.: api/_indicadores-mensais.js).`);
+  process.exit(1);
+}
+
 // fileURLToPath, não `.pathname` (22/11): no Windows, com acento no caminho ("Tarcísio"),
 // `.pathname` vinha "/C:/Users/Tarc%C3%ADsio/..." — a pasta "não existia", NENHUM arquivo era
 // lido e a trava aprovava tudo. Passou assim um catch sem motivo que a Vercel (Linux) barrou.

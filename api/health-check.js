@@ -888,15 +888,15 @@ async function handler(req) {
   }));
 
   // ── FOTOGRAFIA MENSAL DOS INDICADORES (23/12) ────────────────────────────────────────────
-  // indicadores-mensais-cron (23h50 de Brasília, todo dia). Parado na virada do mês = o histórico daquele mês não se refaz.
+  // api/_indicadores-mensais.js, de carona no socio-ingestao-cron (23h50 de Brasília, todo dia). Parado na virada do mês = o histórico daquele mês não se refaz.
   itens.push(await check('Indicadores — fotografia mensal', async () => {
     const r = await sb('sistema_heartbeat?chave=eq.indicadores_mensais&select=ultimo_em,detalhe');
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const [hb] = await r.json();
-    if (!hb?.ultimo_em) return { status: 'aviso', detalhe: 'A fotografia mensal ainda não rodou — confira a próxima rodada do indicadores-mensais-cron (23h50 de Brasília).' };
+    if (!hb?.ultimo_em) return { status: 'aviso', detalhe: 'A fotografia mensal ainda não rodou — confira a próxima rodada do socio-ingestao-cron (23h50 de Brasília).' };
     const horas = (Date.now() - Date.parse(hb.ultimo_em)) / 3600000;
     if (horas <= 36) return { status: 'ok', detalhe: `Medida há ${Math.round(horas)} h · ${hb.detalhe || ''}` };
-    return { status: 'erro', detalhe: `Os indicadores do mês não são fotografados há ${Math.round(horas)} h. Se o mês virar assim, o histórico fica com a última medição. Ver logs do indicadores-mensais-cron.` };
+    return { status: 'erro', detalhe: `Os indicadores do mês não são fotografados há ${Math.round(horas)} h. Se o mês virar assim, o histórico fica com a última medição. Ver logs do socio-ingestao-cron.` };
   }));
 
   try {

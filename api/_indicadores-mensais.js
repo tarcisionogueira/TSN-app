@@ -1,6 +1,7 @@
 /**
- * /api/indicadores-mensais-cron — FOTOGRAFIA MENSAL dos indicadores (23/12, arena da tela Início).
+ * FOTOGRAFIA MENSAL dos indicadores (23/12, arena da tela Início).
  *
+ * De CARONA no /api/socio-ingestao-cron: a Vercel recusa o deploy inteiro com mais de 100 crons, e o projeto está no teto.
  * Roda todo dia às 23h50 de Brasília (02h50 UTC). Até o mês fechar, cada rodada regrava a foto do mês corrente; na última
  * noite do mês (ou na primeira rodada seguinte, se aquela falhou) a competência FECHA e não muda mais. Diário, e não
  * mensal, de propósito: uma rodada única que falhasse no dia 31 perderia o mês para sempre — perfil preenchido e
@@ -9,10 +10,7 @@
  * No fechamento, os totais e o código de conferência (SHA-256) vão por e-mail ao dono: a prova fica também FORA do banco.
  * Só totais, nenhum dado pessoal.
  */
-export const config = { runtime: 'nodejs', maxDuration: 60 };
-
 import { createClient } from '@supabase/supabase-js';
-import { isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
 
 const supabase = createClient(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
@@ -23,8 +21,8 @@ export const valorTxt = (l) => (!l.medido || l.valor == null ? 'não medido'
   : l.unidade === 'R$' ? `R$ ${Number(l.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     : Number(l.valor).toLocaleString('pt-BR'));
 
-export default async function handler(req, res) {
-  if (!isCronAuthorized(req)) return res.status(401).json({ error: 'unauthorized' });
+/** Nunca lança: a rotina que dá a carona segue mesmo se a fotografia falhar. */
+export async function fotografarIndicadores() {
   try {
     const { data: foto, error } = await supabase.rpc('indicadores_fotografar');
     if (error) throw new Error(`fotografia: ${error.message}`);
@@ -59,9 +57,9 @@ export default async function handler(req, res) {
     const { error: eHb } = await supabase.rpc('registrar_heartbeat',
       { p_chave: 'indicadores_mensais', p_detalhe: `${foto.competencia} · ${foto.gravados} gravado(s) · ${foto.nao_medidos} não medido(s)` });
     if (eHb) console.error('[indicadores] carimbo não gravado:', eHb.message);
-    return res.status(200).json({ ok: true, ...foto, enviados });
+    return { ok: true, ...foto, enviados };
   } catch (e) {
     console.error('[indicadores]', e?.message || e);
-    return res.status(500).json({ ok: false, error: String(e?.message || e) });
+    return { ok: false, error: String(e?.message || e) };
   }
 }

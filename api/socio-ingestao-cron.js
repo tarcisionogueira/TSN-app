@@ -26,6 +26,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { isCronAuthorized, getUserRole } from './_auth.js';
+import { fotografarIndicadores } from './_indicadores-mensais.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -280,6 +281,9 @@ export default async function handler(req, res) {
   const url = new URL(req.url, 'http://x');
   const forcada = url.searchParams.get('fonte') || '';
   const todas = url.searchParams.get('todas') === '1';
+
+  // CARONA (23/12): fotografia mensal dos indicadores, só na rodada do cron (23h50 de Brasília), antes do IBGE, que é lento.
+  if (!url.search && isCronAuthorized(req)) console.log('[indicadores]', JSON.stringify(await fotografarIndicadores()));
 
   // SONDA DE METADADOS: `?metadados=4714` devolve os nomes das variáveis daquele agregado do
   // IBGE e não escreve nada. Existe porque descobrir o agregado certo era um ciclo de
