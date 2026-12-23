@@ -1,0 +1,95 @@
+/**
+ * RETOMADA DA CONVERSA PELO WHATSAPP (23/12, dono: "deveria interpretar o fluxo da conversa e falas do lead para garantir a condução
+ * ao evento ou agendamento da assessoria ou, caso não tenha perfil de assessoria, a compra do curso ou mensalidade caso ache caro").
+ *
+ * Antes, quem ficava calado recebia textos fixos de rotinas que não se enxergavam: o Walkyr contou que não tinha assistido e procurava
+ * a gravação, e ouviu "antes de eu te deixar à vontade…" às 8h00 e "passando para lembrar…" às 8h05, com o mesmo link e nenhuma
+ * palavra sobre o que ele disse. Em 10 dias, 46 convites desses e nenhuma resposta.
+ *
+ * Agora: UMA mensagem nossa por silêncio, escrita a partir do que a pessoa falou, com UM caminho. O código decide o caminho, quando
+ * calar e o que é repetição; a IA escreve. Funções puras, testadas em scripts/testes/wa-retomada.mjs.
+ */
+import { RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
+
+const H = 3600e3;
+const plano = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
+/** Já mandamos algo por conta própria depois da última fala dela? Lembrete ou link da sala vale por 10 h: passado o evento, cabe UMA retomada. */
+export const VALE_LEMBRETE_MS = 10 * H;
+export function jaRetomada(conv, agora = Date.now()) {
+  const deles = Date.parse(conv?.ultima_msg_deles_em || '');
+  if (!Number.isFinite(deles)) return false;
+  const depois = (v) => Date.parse(v || '') >= deles;
+  return depois(conv.despedida_em) || depois(conv.retorno_em)
+    || (depois(conv.palestra_lembrete_wa_em) && agora - Date.parse(conv.palestra_lembrete_wa_em) < VALE_LEMBRETE_MS);
+}
+
+const RE_HOSTIL = /charlat|golpistas?\b|picaret|enganador|bando de|\bspam\b|(?:para|pare|parem|chega) (?:de|com) (?:me )?(?:mand|envi|mensag)|enchendo/;
+const RE_ENCERROU = /\b(?:tchau|vou (?:pensar|(?:estudar|analisar|avaliar|ver) .{0,25}(?:calma|tempo|tudo|isso))|depois (?:eu )?(?:te )?(?:falo|retorno|volto|chamo|vejo)|pode deixar|agora nao|nao (?:quero|tenho interesse|preciso))\b|^(?:muito )?(?:obrigad[oa]|valeu|vlw)\W*$/;
+/** 'hostil' (acusou ou mandou parar: silêncio sempre) · 'encerrou' (se despediu: não insistir) · null. Vale a última fala com conteúdo. */
+export function humorDaPessoa(falas = []) {
+  const ts = falas.map(plano).filter(Boolean);
+  if (ts.slice(-3).some((t) => RE_HOSTIL.test(t))) return 'hostil';
+  const ult = [...ts].reverse().find((t) => !/^(?:ok|okay|blz|beleza|ta bom|👍\S*)\W*$/u.test(t)) || '';
+  return RE_ENCERROU.test(ult) ? 'encerrou' : null;
+}
+
+const RE_CARO = /\b(?:caro|cara demais|muito alto|nao tenho (?:esse|esse valor|condicoes|dinheiro)|sem (?:dinheiro|condicoes)|fora do (?:meu )?orcamento|pesad[oa]|apertad[oa])\b/;
+/**
+ * Um caminho só: assessoria (veio por ela, já demonstrou interesse) → evento (há um por acontecer e ela não recusou nem assistiu)
+ * → pro (achou o curso caro) → solucao (Assessoria se tem reserva e quer a equipe; senão o curso).
+ */
+export function caminhoDaRetomada({ conv = {}, falas = [], assessoria = false, recusou = false, grupo = null } = {}, agora = Date.now()) {
+  const ofertas = Array.isArray(conv?.ofertas) ? conv.ofertas : [];
+  if (assessoria || conv?.interesse === 'assessoria' || ofertas.at(-1)?.produto === 'assessoria') return 'assessoria';
+  const caro = ofertas.some((o) => ['curso', 'combo'].includes(o?.produto)) && falas.slice(-4).some((t) => RE_CARO.test(plano(t)));
+  if (caro) return 'pro';
+  if (grupo?.data && Date.parse(grupo.data) > agora && !recusou && !conv?.palestra_assistiu_em) return 'evento';
+  return 'solucao';
+}
+
+const TEXTO_CAMINHO = {
+  evento: ({ quando, convidada }) => `CAMINHO = EVENTO: levar a pessoa à aula gratuita e online com o Tarcísio, ${quando}. Diga em uma frase o que a aula resolve PARA O CASO DELA, com esse dia e hora. `
+    + (convidada ? 'Ela JÁ TEM o link do grupo: não mande de novo nem explique o grupo.' : 'O link da sala sai pelo grupo: diga isso em meia frase, sem escrever link (o sistema cola).')
+    + ' Se ela disse que não conseguiu assistir ou procurava a gravação, diga que esta é a nova chance de ver. Se ela recebeu o link de uma noite anterior e não disse se assistiu, pergunte se conseguiu ver e avise que tem de novo. Não ofereça produto nem fale preço.',
+  assessoria: () => 'CAMINHO = ASSESSORIA: levar à conversa com um dos nossos especialistas. Se falta cidade, tipo de imóvel, objetivo ou reserva, retome a pergunta que ficou sem resposta de um jeito mais fácil de responder, dizendo para que serve. Se já temos tudo e a reserva é de R$ 100 mil ou mais, resuma o caso dela em uma frase e pergunte se quer falar com um especialista. Reserva menor que isso: não convide para o especialista; indique o Investidor Pro. Não convide para palestra nem grupo.',
+  pro: () => 'CAMINHO = MENSALIDADE: ela achou caro. Reconheça sem discutir e apresente o BidPro Investidor Pro pelo valor mensal do CATÁLOGO, ligado à cidade e ao imóvel que ela contou. Termine perguntando se esse caminho cabe melhor. Não ofereça o curso de novo.',
+  solucao: ({ condicao }) => 'CAMINHO = SOLUÇÃO: não convide para palestra. Se ela tem R$ 100 mil ou mais de reserva ou quer alguém do lado, o caminho é a ASSESSORIA: pergunte se quer falar com um especialista. Senão, é o curso Pronto para Arrematar em 7 Dias, ligado à dificuldade que ela contou. '
+    + `Se você ainda não sabe o objetivo ou a reserva dela, NÃO ofereça produto: faça a pergunta que falta. Se ela já recusou ou achou caro, desça um degrau (Investidor Pro mensal).${condicao ? ` A condição especial do curso vale até ${condicao}: diga o prazo, uma vez.` : ''}`,
+};
+
+/** A nota interna que vai à IA. `motivo`: 'silencio' | 'lembrete' | 'oferta' | 'devolvida'. */
+export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', convidada = false, condicao = '', produto = '', ultimaFala = '', evitar = '' } = {}) {
+  const contexto = {
+    silencio: 'a pessoa parou de responder e a janela do WhatsApp vai fechar',
+    lembrete: 'o evento está chegando e a pessoa está calada',
+    oferta: `a pessoa não respondeu depois que você apresentou ${produto || 'um produto'}`,
+    devolvida: 'alguém da equipe conduzia esta conversa e a devolveu para você: continue do ponto em que a equipe parou, sem se apresentar de novo, sem anunciar a troca e sem repetir o que a equipe já disse ou perguntou',
+  }[motivo];
+  return `${contexto}. Releia a conversa inteira e escreva UMA mensagem curta (até 3 frases, no máximo 60 palavras) que continue o assunto DELA. `
+    + (ultimaFala ? `A última coisa que ela disse foi: "${String(ultimaFala).slice(0, 300)}". Comece por isso, principalmente se ficou sem resposta. ` : '')
+    + `${TEXTO_CAMINHO[caminho](({ quando, convidada, condicao }))} `
+    + 'Este caminho vale acima dos blocos INSCRIÇÃO, GRUPO, ESTÁGIO e ENCERRAMENTO. Use só o que ela contou; não invente fato. Não repita frase, pergunta nem link que já está na conversa: se precisar da mesma informação, pergunte de outro jeito. '
+    + 'Proibido: "passando para lembrar", "antes de te deixar à vontade", "vou encerrar", "qualquer dúvida é só chamar", prometer que alguém vai chamar, pedir e-mail ou nome completo, mandar lista de imóveis. '
+    + `Termine com UMA pergunta fácil de responder com uma palavra. Escreva só a mensagem${caminho === 'evento' ? '' : '; se citar um produto, inclua o marcador [[OFERTA: produto]]'}.`
+    + (evitar ? ` ATENÇÃO: sua tentativa anterior foi recusada (${evitar}). Escreva diferente.` : '');
+}
+
+const palavras = (t) => new Set((plano(t).replace(/https?:\S+/g, ' ').match(/[a-z0-9]{4,}/g)) || []);
+/** Quanto de `a` já estava em `b` (0 a 1), por palavras. */
+export function repeticao(a, b) {
+  const x = palavras(a), y = palavras(b);
+  if (x.size < 5) return 0;
+  return [...x].filter((p) => y.has(p)).length / x.size;
+}
+const RE_CHAVAO = /passando (?:aqui )?(?:so )?para lembrar|deixar a vontade|encerrar (?:o |nosso |este )?atendimento|e so (?:me )?chamar/;
+/** Por que esta mensagem não pode sair; null = pode. */
+export function motivoRecusa(texto, nossas = []) {
+  const t = String(texto || '').trim();
+  if (t.length < 15) return 'vazia';
+  if (t.length > 700) return 'longa demais';
+  if (RE_CHAVAO.test(plano(t))) return 'usou frase pronta proibida';
+  if (RE_CONTATO_PROMETIDO.test(t)) return 'prometeu contato da equipe';
+  if (nossas.some((n) => repeticao(t, n) >= 0.65)) return 'repete mensagem que ela já recebeu';
+  return null;
+}

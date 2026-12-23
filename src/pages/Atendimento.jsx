@@ -583,6 +583,25 @@ export default function Atendimento() {
     setChamadoAtivo(p => ({ ...p, status: 'em_atendimento', atendente_id: user.id, atendente_nome: nomeAtendente }));
   }
 
+  // DEVOLVER À IA (23/12, dono): tira a pausa e a IA continua a triagem na hora, a partir do que já foi conversado.
+  const [devolvendo, setDevolvendo] = useState(false);
+  async function devolverParaIa() {
+    if (!chamadoAtivo || devolvendo) return;
+    if (!window.confirm(`Devolver a conversa com ${chamadoAtivo.user_nome || 'este contato'} para a IA?\n\nEla lê o que já foi conversado e manda a próxima mensagem agora.`)) return;
+    const id = chamadoAtivo.id;
+    setDevolvendo(true);
+    try {
+      const r = await apiCall('/api/atendimento-whatsapp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chamado_id: id, acao: 'devolver_ia' }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { alert(`Não consegui devolver à IA: ${d.error || `erro ${r.status}`}`); return; }
+      setChamadoAtivo((p) => (p?.id === id ? { ...p, status: 'aberto' } : p));
+      if (idRascunhoRef.current === id) setEstadoWa((e) => (e ? { ...e, ia_pausada_ate: null } : e));
+      carregarChamados();
+      if (!d.enviada) alert(d.motivo || 'Devolvida à IA.');
+    } catch (e) { alert(`Não consegui devolver à IA: ${e?.message || e}`); }
+    finally { setDevolvendo(false); }
+  }
+
   async function finalizarChamado() {
     if (!chamadoAtivo || !window.confirm(`Finalizar o chamado "${chamadoAtivo.titulo}"?`)) return;
     // 11/12: o resultado era descartado — no teste do dono o chamado seguiu "aguardando atendente" e a IA calada,
@@ -1561,8 +1580,14 @@ export default function Atendimento() {
                       <span style={{ color: '#b45309', fontWeight: 700 }}> · janela fecha às {horaCurta(situacaoWa.fimJanela)}</span>
                     )}
                     {' · '}<u>como funciona</u>
+                    {situacaoWa?.humano && !situacaoWa.optout && chamadoAtivo.status !== 'finalizado' && (
+                      <button type="button" disabled={devolvendo} onClick={(e) => { e.preventDefault(); devolverParaIa(); }}
+                          style={{ marginLeft: 8, border: '1px solid #15803d', background: 'white', color: '#15803d', borderRadius: 14, padding: '2px 10px', fontSize: 12, fontWeight: 800, cursor: devolvendo ? 'wait' : 'pointer' }}>
+                          🤖 {devolvendo ? 'Devolvendo…' : 'Devolver para a IA'}
+                        </button>
+                    )}
                   </summary>
-                  Sua resposta sai pelo WhatsApp e a IA fica calada nesta conversa por 12 h. Mas, se a pessoa escrever e ninguém responder em <strong>30 min</strong>, a IA retoma e avisa — ninguém fica sozinho. <strong>Assumir</strong> também cala a IA; ao <strong>Finalizar</strong>, ela volta a atender. Texto livre só até 24 h depois da última mensagem da pessoa; depois disso, use <strong>Modelos da Meta</strong>.
+                  Sua resposta sai pelo WhatsApp e a IA fica calada nesta conversa por 12 h. Mas, se a pessoa escrever e ninguém responder em <strong>30 min</strong>, a IA retoma e avisa — ninguém fica sozinho. <strong>Assumir</strong> também cala a IA; ao <strong>Finalizar</strong>, ela volta a atender quando a pessoa escrever. <strong>Devolver para a IA</strong> faz ela continuar a triagem na hora, a partir do que já foi conversado. Texto livre só até 24 h depois da última mensagem da pessoa; depois disso, use <strong>Modelos da Meta</strong>.
                 </details>
               )}
                 {!estreito && [['prontas', '💬 Respostas prontas'], ['links', '🔗 Links de venda'], ...(chamadoAtivo.canal === 'whatsapp' ? [['modelos', '📋 Modelos da Meta']] : [])].map(([k, l]) => {

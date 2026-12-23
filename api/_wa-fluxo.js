@@ -112,25 +112,6 @@ export function condicaoVigente(lancamentos = [], agora = Date.now()) {
   return null;
 }
 
-/**
- * Última chamada da condição (17/12, dono: "a IA vai prendendo… direciona para venda"). Sai NO LUGAR da despedida por silêncio
- * enquanto a condição vale, uma vez por conversa: em vez de "vou encerrar", o prazo, o que resolve e o link. Sem "ao vivo"
- * nem "gravado" (dono, 17/12: prefere não dizer).
- */
-export function textoUltimaChamada(nome, cond) {
-  const n = nomeDeTratamento(nome);
-  const [dia, hora] = String(cond?.ate || '').split(/,?\s+/);
-  return `${n ? `${n}, antes` : 'Antes'} de eu te deixar à vontade: a condição especial do *Pronto para Arrematar em 7 Dias*${cond?.preco ? ` (${cond.preco})` : ''} vale só até ${dia || 'sábado'}${hora ? ` às ${hora}` : ''}. `
-    + 'É o método para você analisar o imóvel, calcular o lance máximo e arrematar com segurança, e já vem com 1 ano do BidPro Investidor Pro.\n\n'
-    + `${cond.link}\n\nSe ficou alguma dúvida, me responde aqui que eu te ajudo.`;
-}
-
-/** Já recebeu oferta do curso depois que a condição abriu? (aí a despedida normal basta) */
-export function jaOfereceuCondicao(conv, cond) {
-  const desde = Number(cond?.fim) - 7 * 86400_000;
-  return (Array.isArray(conv?.ofertas) ? conv.ofertas : []).some((o) => o?.produto === 'curso' && Date.parse(o.em) > desde);
-}
-
 export function catalogoComCondicao(catalogo = '', lancamentos = [], agora = Date.now()) {
   let linhas = String(catalogo).split('\n');
   for (const c of [condicaoVigente(lancamentos, agora)].filter(Boolean)) {
@@ -217,7 +198,7 @@ export function textoTom(mensagens = [], agora = Date.now()) {
 
 // ─── Aprendizado: etapas do funil ────────────────────────────────────────────────────────────────────────────────
 // O que sai sozinho (lembrete, despedida, convite, sala, chegada) não é conversa da IA e não pode virar lição sobre ela.
-const RE_NOSSA_AUTOMATICA = /vou encerrar nosso atendimento|por aqui no aguardo\. Quando quiser ver mais im|antes de eu te deixar à vontade|vaga fica guardada por este WhatsApp|está guardada por este WhatsApp\. É|Te espero lá! 👊|para ver o encerramento:|^Desculpe a demora!|Passando para lembrar|Assiste com calma|Obrigado por ter participado|Quando quiser falar de leilão de imóveis/i;
+const RE_NOSSA_AUTOMATICA = /vou encerrar nosso atendimento|por aqui no aguardo\. Quando quiser ver mais im|antes de eu te deixar à vontade|vaga fica guardada por este WhatsApp|está guardada por este WhatsApp\. É|Te espero lá! 👊|para ver o encerramento:|^Desculpe a demora!|Passando para lembrar|^Oi[^!]*! A palestra |Assiste com calma|Obrigado por ter participado|Quando quiser falar de leilão de imóveis/i;
 export const ehEnvioAutomatico = (m) => m.autor === 'ia' && (['link_sala', 'pedido_ligacao'].includes(m.tipo) || RE_NOSSA_AUTOMATICA.test(String(m.texto || '')));
 
 /** Até onde a conversa chegou. `msgs` em ordem cronológica; `dossie` do perfil ou da conversa. */

@@ -11,6 +11,7 @@
  * antes do dia: 45 min antes de fechar, ou das 20h às 21h se ela fecha de madrugada. Só das 8h às 21h de Brasília.
  */
 import { nomeDeTratamento, tituloCurto, nomeDaConversa } from './_wa-nome.js';
+import { jaRetomada } from './_wa-retomada.js';
 
 const H = 3600e3;
 // 15/12: quem escrevia no dia recebia o lembrete segundos depois da resposta da IA (Diego: 4 mensagens em 2 min), e a pergunta
@@ -22,7 +23,10 @@ const VESPERA_MS = 36 * H;
 const JANELA_MS = 24 * H;
 const FECHANDO_MS = 45 * 60e3;
 const ATE_ANTES_MS = 10 * 60e3;
-const RE_FALOU_PALESTRA = /palestra|vaga|\baula\b|inscri|\blive\b/i;
+// 23/12: quem disse que não assistiu ou procurou a gravação também está falando dela (Walkyr).
+const RE_FALOU_PALESTRA = /palestra|vaga|\baula\b|inscri|\blive\b|\bassisti|grava[çc][ãa]o|transmiss[ãa]o/i;
+// 23/12: o Milton recebeu o convite e o lembrete no mesmo minuto; o Walkyr, com 5 min. Mensagem nossa recente já é o lembrete.
+const NOSSA_RECENTE_MS = 4 * H;
 
 const horaBrasilia = (ms) => Number(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false }).format(new Date(ms))) % 24;
 const diaBrasilia = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(ms));
@@ -33,6 +37,8 @@ export function lembreteWaDevido({ conv, ev, agoraMs = Date.now() }) {
   if (!Number.isFinite(dataMs) || !conv) return null;
   if (conv.optout_em || (conv.canal && conv.canal !== 'oficial')) return null;
   if (ev.campanha && conv.palestra_lembrete_wa === ev.campanha) return null;
+  if (jaRetomada(conv, agoraMs)) return null;                     // uma mensagem nossa por silêncio (23/12)
+  if (Date.parse(conv.ia_pausada_ate || '') > agoraMs) return null; // a equipe conduz
   const ult = Date.parse(conv.ultima_msg_deles_em);
   if (!Number.isFinite(ult)) return null;
   const fechaEm = ult + JANELA_MS;
@@ -58,7 +64,7 @@ export function falouDaPalestra(textosDaPessoa = []) {
 }
 
 /** Texto em formato de mensagem curta. Puro, testável. */
-export function textoLembreteWa(conv, ev, agoraMs = Date.now()) {
+export function textoLembreteWa(conv, ev, agoraMs = Date.now()) { // reserva: só quando a IA não conseguiu escrever
   const nome = nomeDeTratamento(nomeDaConversa(conv));
   const ola = nome ? `Oi, ${nome}!` : 'Oi!';
   const dataMs = Date.parse(ev.data);
@@ -68,17 +74,17 @@ export function textoLembreteWa(conv, ev, agoraMs = Date.now()) {
   // O título do lançamento costuma vir "Palestra online e gratuita: Como…" e o texto já diz "online e gratuita".
   const tituloLimpo = tituloCurto(ev.titulo);
   const titulo = tituloLimpo ? `"${tituloLimpo}"` : 'gratuita';
-  const ondeLink = ev.sala
+  const ondeLink = !ev.sala && ev.grupo && conv.grupo_convidado_link === ev.grupo ? 'O link da sala sai no grupo que já te mandei por aqui.' : ev.sala
     ? `O link da sala: ${ev.sala}`
     : ev.grupo ? `O link da sala é enviado no grupo de quem vai participar: ${ev.grupo}` : 'O link da sala chega por e-mail.';
-  return `${ola} Passando para lembrar: a palestra ${titulo} ${quando}, às ${ev.hora}, online e gratuita, com o Tarcísio.\n\n${ondeLink}\n\nSe tiver alguma dúvida, é só me responder aqui.`;
+  return `${ola} A palestra ${titulo} ${quando}, às ${ev.hora}, online e gratuita, com o Tarcísio.\n\n${ondeLink}\n\nVocê vai conseguir assistir?`;
 }
 
 /**
  * Uma rodada (chamada pelo cron do whatsapp-responder). `sb(method, path, body, prefer)` e `enviar(tel, texto)` vêm do
  * chamador. Reivindica a conversa ANTES de enviar (dois disparos não lembram duas vezes).
  */
-export async function lembrarPalestraWa({ sb, enviar, ev, soTeste = '', agoraMs = Date.now(), limite = 30 }) {
+export async function lembrarPalestraWa({ sb, enviar, ev, soTeste = '', agoraMs = Date.now(), limite = 100, compor = null, temTempo = () => true }) {
   const out = { lembretes_palestra: 0 };
   if (!ev?.data || !ev.campanha) return out;
   const dataMs = Date.parse(ev.data);
@@ -90,6 +96,9 @@ export async function lembrarPalestraWa({ sb, enviar, ev, soTeste = '', agoraMs 
   for (const conv of cands || []) {
     const tipo = lembreteWaDevido({ conv, ev, agoraMs });
     if (!tipo) continue;
+    if (!temTempo()) break;
+    const [nossa] = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(conv.telefone)}&direcao=eq.enviada&select=criado_em&order=criado_em.desc&limit=1`) || [];
+    if (agoraMs - Date.parse(nossa?.criado_em || '') < NOSSA_RECENTE_MS) continue;
     const convidado = ev.grupo && conv.grupo_convidado_link === ev.grupo;
     if (!convidado) {
       const falas = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(conv.telefone)}&autor=eq.pessoa&criado_em=gte.${encodeURIComponent(vinte1)}&select=texto&limit=40`);
@@ -99,8 +108,16 @@ export async function lembrarPalestraWa({ sb, enviar, ev, soTeste = '', agoraMs 
       { palestra_lembrete_wa: ev.campanha, palestra_lembrete_wa_em: new Date(agoraMs).toISOString() }, 'return=representation');
     if (!meu?.length) continue;
     try {
-      if (await enviar(conv.telefone, textoLembreteWa(conv, ev, agoraMs))) {
+      // A IA escreve a partir da conversa; `calar` = veio pela Assessoria, recusou, se despediu ou está irritada: a marca fica e nada sai.
+      const r = compor ? await compor(conv).catch((e) => { console.error('[palestra-lembrete-wa] IA não escreveu, vai o texto de reserva:', e?.message || e); return null; }) : null;
+      if (r?.calar) { out.lembretes_calados = (out.lembretes_calados || 0) + 1; continue; }
+      if (await enviar(conv.telefone, r?.texto || textoLembreteWa(conv, ev, agoraMs))) {
         out.lembretes_palestra++;
+        // Continua chamada para o evento: o link individual sai para ela 10 min antes (a sala só manda a quem demonstrou interesse).
+        if (r?.texto && !conv.replay_interesse_em) {
+          await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(conv.telefone)}`, { replay_interesse_em: new Date(agoraMs).toISOString() }, 'return=minimal')
+            .catch((e3) => console.warn('[palestra-lembrete-wa] interesse no link individual não registrado:', e3?.message || e3));
+        }
         // O lembrete leva o link do grupo: vale como convite, senão a pessoa recebe o mesmo link de novo logo depois (15/12).
         if (ev.grupo && !ev.sala && !convidado) {
           await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(conv.telefone)}`, { grupo_convidado_em: new Date(agoraMs).toISOString(), grupo_convidado_link: ev.grupo }, 'return=minimal')

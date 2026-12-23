@@ -6,6 +6,22 @@
 
 
 
+## 23/12 — WhatsApp: uma retomada por silêncio, escrita a partir da conversa, e botão "Devolver para a IA"
+
+**Pedidos do dono:** a IA deve interpretar as falas do lead e conduzir ao evento, à Assessoria, ao curso ou à mensalidade; e um jeito de devolver a conversa à IA.
+
+- **O que havia:** convite de despedida e lembrete da palestra eram textos fixos de rotinas que não se enxergavam (o mesmo contato recebeu os dois em 5 min,
+  sem resposta ao que tinha dito). Em 10 dias: 46 convites e 0 respostas; 76 lembretes e 6 respostas; 65 "vou encerrar" e 6 respostas.
+- **Agora (`api/_wa-retomada.js` + `comporRetomada` no `whatsapp-responder.js`):** o código escolhe UM caminho (Assessoria se veio por ela ou já mostrou
+  interesse; evento se há um por acontecer; Investidor Pro se achou o curso caro; senão Assessoria ou curso conforme a reserva), a IA escreve, e uma
+  checagem recusa frase pronta, promessa de contato e repetição. Despedida, retorno da oferta e lembrete contam juntos: `jaRetomada`.
+- **Silêncio:** quem se despediu, está irritado ou veio pela Assessoria (no caso do lembrete) não recebe. Falhou a IA: a despedida tenta na rodada
+  seguinte; o lembrete usa o texto de reserva.
+- **Devolver para a IA:** `POST /api/atendimento-whatsapp {chamado_id, acao:'devolver_ia'}` tira a pausa, reabre o chamado e a IA continua na hora.
+  Janela de 24 h fechada: devolve, mas só fala quando a pessoa escrever.
+- **Ensaio sem enviar:** `/api/whatsapp-responder?acao=ensaio&retomada=1` pelo `cron-manual`. Teste: `testar:wa-retomada`.
+- **Medir em uma semana:** taxa de resposta das retomadas contra os números acima.
+
 ## 23/12 — Leiloeiros: baixas, documentos que faltavam e leitura única
 
 **Pedido do dono:** revisar a comunicação com os leiloeiros (baixas e documentos), garantir edital + matrícula ou edital + regras, usar a descrição do

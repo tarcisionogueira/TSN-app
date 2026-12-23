@@ -1,0 +1,67 @@
+// Retomada da conversa (23/12, dono): uma mensagem nossa por silêncio, escrita a partir do que a pessoa falou, com um caminho só.
+import assert from 'node:assert/strict';
+import { jaRetomada, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, repeticao, motivoRecusa } from '../../api/_wa-retomada.js';
+import { lembreteWaDevido, falouDaPalestra, lembrarPalestraWa } from '../../api/_palestra-lembrete-wa.js';
+
+const agora = Date.parse('2026-12-23T11:05:00Z'); // 8h05 de Brasília
+const h = (x) => new Date(agora - x * 3600e3).toISOString();
+const grupo = { link: 'https://chat.whatsapp.com/X', data: '2026-12-23T23:00:00Z' };
+
+// O caso que originou: convite às 8h00 e lembrete às 8h05, sem ela ter dito nada no meio.
+const calada = { ultima_msg_deles_em: h(14), despedida_em: h(0.1) };
+assert.equal(jaRetomada(calada, agora), true, 'já saiu uma mensagem neste silêncio');
+assert.equal(jaRetomada({ ...calada, ultima_msg_deles_em: h(0.05) }, agora), false, 'ela respondeu: conta de novo');
+assert.equal(jaRetomada({ ultima_msg_deles_em: h(5), palestra_lembrete_wa_em: h(3) }, agora), true, 'lembrete também conta');
+assert.equal(jaRetomada({ ultima_msg_deles_em: h(20), palestra_lembrete_wa_em: h(12) }, agora), false, 'passado o evento cabe uma retomada');
+assert.equal(jaRetomada({}, agora), false);
+
+assert.equal(humorDaPessoa(['Olá', 'Bando de charlatão', 'ok']), 'hostil');
+assert.equal(humorDaPessoa(['Vou estudar tudo isso com mais tempo', 'Beleza']), 'encerrou', 'o "beleza" não apaga a despedida');
+assert.equal(humorDaPessoa(['Obrigado!']), 'encerrou');
+assert.equal(humorDaPessoa(['Tenho medo de golpe em leilão']), null, 'medo de golpe é dúvida, não acusação');
+assert.equal(humorDaPessoa(['Não assisti, queria o link da gravação', 'ok']), null);
+
+const c = (x) => caminhoDaRetomada(x, agora);
+assert.equal(c({ grupo }), 'evento');
+assert.equal(c({ grupo, recusou: true }), 'solucao', 'recusou o evento: solução');
+assert.equal(c({ grupo, conv: { palestra_assistiu_em: h(30) } }), 'solucao', 'já assistiu: solução');
+assert.equal(c({ grupo: { ...grupo, data: h(2) } }), 'solucao', 'evento passou');
+assert.equal(c({ grupo, assessoria: true }), 'assessoria', 'campanha da Assessoria não vai para a palestra');
+const curso = { ofertas: [{ produto: 'curso', em: h(4) }] };
+assert.equal(c({ grupo, conv: curso, falas: ['Achei caro'] }), 'pro', 'achou o curso caro: mensalidade');
+assert.equal(c({ conv: curso, falas: ['um carro para revender'] }), 'solucao', '"carro" não é "caro"');
+
+for (const caminho of ['evento', 'assessoria', 'pro', 'solucao']) {
+  for (const motivo of ['silencio', 'lembrete', 'oferta', 'devolvida']) {
+    const t = instrucaoRetomada({ caminho, motivo, quando: 'hoje, às 20h', ultimaFala: 'Não assisti' });
+    assert.ok(t.includes('Não assisti') && !/undefined/.test(t), `${caminho}/${motivo}`);
+  }
+}
+
+const dita = 'Hoje, às 20h, o Tarcísio dá uma aula gratuita mostrando como arrematar com segurança. O link da sala sai no grupo.';
+assert.ok(repeticao(dita, dita) === 1);
+assert.match(motivoRecusa(dita, [dita]), /repete/);
+assert.match(motivoRecusa('Passando para lembrar da aula de hoje às 20h, combinado?'), /pronta/);
+assert.match(motivoRecusa('Antes de eu te deixar à vontade, um convite especial.'), /pronta/);
+assert.equal(motivoRecusa('A aula passa de novo hoje, às 20h, e você consegue ver do começo. Dá para você nesse horário?', [dita]), null);
+assert.equal(motivoRecusa(''), 'vazia');
+
+// O lembrete respeita a mesma régua.
+const ev = { data: grupo.data, campanha: 'c1', titulo: 'Palestra X', hora: '20h', grupo: grupo.link };
+const conv = { telefone: '5500000000000', nome: 'Ana', canal: 'oficial', ultima_msg_deles_em: h(14) };
+assert.equal(lembreteWaDevido({ conv, ev, agoraMs: agora }), 'dia');
+assert.equal(lembreteWaDevido({ conv: { ...conv, despedida_em: h(0.1) }, ev, agoraMs: agora }), null, 'convite saiu há 5 min: sem lembrete');
+assert.equal(lembreteWaDevido({ conv: { ...conv, ia_pausada_ate: h(-3) }, ev, agoraMs: agora }), null, 'a equipe conduz');
+assert.ok(falouDaPalestra(['Não assisti, queria o link da gravação']));
+const roda = async (compor, nossa = null) => {
+  const saiu = [];
+  const sb = async (m, p) => (m === 'PATCH' ? [{ telefone: 'x' }] : p.startsWith('wa_conversas') ? [conv]
+    : p.includes('direcao=eq.enviada') ? (nossa ? [{ criado_em: nossa }] : []) : [{ texto: 'quero a vaga' }]);
+  const r = await lembrarPalestraWa({ sb, ev, agoraMs: agora, compor, enviar: async (_t, x) => { saiu.push(x); return 'id'; } });
+  return { saiu, r };
+};
+assert.deepEqual((await roda(async () => ({ texto: 'da IA' }))).saiu, ['da IA']);
+assert.equal((await roda(async () => ({ calar: 'hostil' }))).saiu.length, 0, 'irritada: silêncio');
+assert.match((await roda(async () => { throw new Error('IA fora'); })).saiu[0], /hoje, às 20h/, 'IA fora: texto de reserva');
+assert.equal((await roda(async () => ({ texto: 'x' }), h(1))).saiu.length, 0, 'mensagem nossa há 1 h: espera');
+console.log('ok — retomada: uma por silêncio, caminho pela conversa, sem frase pronta nem repetição');

@@ -27,7 +27,7 @@ console.log('✓ catálogo do WhatsApp: preços do banco, curso grátis fora, li
 // SDR/closer (10/12, dono): oferta registrada pelo marcador, retorno UMA vez dentro da janela de 24 h.
 {
   const { lerOferta } = await import('../../api/chat-suporte.js');
-  const { hojeRetornar, hojeDespedir, despedidaEsperaEvento, textoDespedida, textoOfertas, montarCatalogoWa: m } = await import('../../api/whatsapp-responder.js');
+  const { hojeRetornar, hojeDespedir, despedidaEsperaEvento, textoOfertas, montarCatalogoWa: m } = await import('../../api/whatsapp-responder.js');
   const ok = (c, msg) => { if (!c) { console.error('FALHOU:', msg); process.exit(1); } };
   ok(lerOferta('texto\n[[OFERTA: curso]]') === 'curso', 'marcador de oferta');
   ok(lerOferta('[[OFERTA: qualquer]]') === null, 'oferta fora do vocabulário é ignorada');
@@ -57,7 +57,6 @@ console.log('✓ catálogo do WhatsApp: preços do banco, curso grátis fora, li
   ok(!hojeDespedir({ ...cv, ultima_msg_deles_em: h(23.95) }, h(6.5), agora), 'janela fechando em 3 min: tarde demais');
   ok(!hojeDespedir({ ...cv, ultima_msg_deles_em: new Date(Date.parse('2026-12-11T02:00:00Z') - 7 * 3600e3).toISOString() },
     new Date(Date.parse('2026-12-11T02:00:00Z') - 6.5 * 3600e3).toISOString(), Date.parse('2026-12-11T02:00:00Z')), '23h: não despede');
-  ok(textoDespedida('MARIA silva').startsWith('Maria, vou encerrar') && textoDespedida('').startsWith('Vou encerrar'), 'texto da despedida');
   // 15/12: inscrita no grupo não ouve "vou encerrar" antes da palestra
   const gr = { link: 'https://chat.whatsapp.com/Teste123', data: '2026-12-15T23:00:00.000Z' };
   const conv = { grupo_convidado_em: '2026-12-14T11:00:00Z', grupo_convidado_link: gr.link };
