@@ -191,3 +191,42 @@ A Secretaria Geral respondeu ao pedido por e-mail: a lista está em `https://www
 06/08/2026. Entraram os 19 que faltavam e 3 situações foram corrigidas (`20261223_juntas_jucern_lista_oficial.sql`).
 Nenhum dos 19 é leiloeiro novo: todos já estavam em outra UF. Site próprio do RN sem coleta: só `mnleilao.com.br`
 (Laravel próprio; em 23/12 todos os leilões listados já tinham terminado, o último em 09/12).
+
+## 8. 23/12 — as listas oficiais das outras juntas
+
+Pedido do dono: atualizar o cadastro com as listas que abrirem. Foram lidas as páginas oficiais de **24 juntas** (todas menos
+SP, RS e RN, esta na seção 7). Metade dos estados vinha do espelho da FENALEI, que é incompleto. Migração:
+`20261223b_juntas_listas_oficiais.sql` (contatos só no banco, porque o repositório é público).
+
+- **611 incluídos**: AC 22, AL 19, AM 25, AP 12, CE 31, DF 102, ES 1, GO 27, MA 39, MG 33, MS 78, MT 3, PA 27, PB 22, PI 20,
+  PR 7, RJ 11, RO 19, RR 13, SC 12, SE 46, TO 42. BA e PE não tinham falta. São 136 pessoas inéditas (49 ativas); o resto já
+  constava em outra UF.
+- **79 situações corrigidas**, mais a MS 14, que estava gravada como "Data da" (é Alvaro Mendes da Silva Junior, cancelado).
+- **Nomes corrigidos**: AL 03/2023, PR 25/442, MG 1364 e 28 do RJ gravados com código HTML ("JO&#195;O").
+- Total: 3.177 matrículas, 2.650 ativas. Conferência do gravado contra o extraído: hash idêntico nas 611 linhas.
+
+**Correção da seção 3:** o DF foi subcontado em 16/12 (121; a página tem 153, com acentos decompostos). O PE é lido pela API
+`https://portal.jucepe.pe.gov.br:3005/v1/leiloeiros`, que devolve também CPF e filiação: usar só nome, matrícula, situação e contato.
+
+**Limites da leitura**
+- SP e RS não lidas: SP exige pesquisa no formulário; a lista atual do RS está atrás de verificação anti-robô (vale a planilha de 03/12).
+- RJ: lidos só os "Regulares" (174). MT publica só os regulares. AP e CE não informam situação.
+- ES (jun/2026) e BA (ago/2026) publicam lista antiga: não corrigiram situação.
+- AC não publica a matrícula de 6: chave `posse:AAAA-MM-DD`. DF 245 e MT 140 saem com duas pessoas cada: a segunda leva `(repetida)`.
+
+**Ativos no nosso cadastro que NÃO estão na lista oficial** (nada foi alterado; decisão do dono)
+- CE: Edna Nayanne Lemos Bezerra (50), William Marden Pereira Machado (77). GO: Valdivino Fernandes de Freitas (011/90).
+- MG: Humberto Amaro Batista Filho (1448), Cibelle Simonetti Sales, Dora Plat, Henrique Reis de Oliveira Borba, Janaina da Silva
+  Vispo, Mike Dutra Fleitas, Sued Peter Bastos Dyna.
+- PI: Danilo Rodrigues Braga, Luthero Caixeta Barbosa Junior, Rogério Menezes Nunes. PR: Augusto Parmeggiani Pestana M. Gomes
+  (20/321; cancelado em SC). RO: Edinalva Alves de Oliveira (049/2024).
+- RJ (fora dos "Regulares"; podem estar em outra situação): Rafael Corrêa Mascarenhas Moreira (364), Rafael Tonassi Souto (324),
+  Rogério Menezes Nunes (53), Sandra Rita da Cruz (354).
+- ES: Tiago Tessler Blecher (085/2022), em lista antiga. PE 26700003110: a junta traz Mateus de Freitas Machado nesse número; o
+  nosso cadastro, Jesaias Izidio Albuquerque.
+- Linhas duplicadas nossas, com matrícula truncada: SE 08 e 96, TO 43 e MG `pdf:horany…`.
+
+**Sites que apareceram agora e ainda não são coletados** (23): alexleiloes, arthurnunes.leilao.br, bastosleiloeiro, bessaleiloes,
+britoleiloes, carrollruralleiloes, cliqueleiloes, conradoleiloeiro, gdleiloes, gustavoleileiro.com (não abre), hastalegal, ibecleiloes,
+leilance, leilaomanaus.lel.br, leiloesmwd, leiloesrionegro, marianalemospinto, marianapintoleiloes, moreirapimenta (.bl e .lel),
+pmklog, wirnacampos, wrleiloes. Não foi verificado se têm lote de imóvel aberto.
