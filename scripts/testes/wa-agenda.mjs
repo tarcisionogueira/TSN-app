@@ -6,7 +6,7 @@ const TEL = '5500900000001'; const T2 = '5500900000002';
 const L = 'https://sala.teste/';
 function mundo({ quebra = false } = {}) {
   const hs = ['2026-12-28T17:00:00Z', '2026-12-28T18:00:00Z', '2026-12-29T12:00:00Z', '2026-12-29T17:00:00Z'].map((inicio, i) => ({ id: i + 1, inicio, meet_url: `${L}fixa${i}` }));
-  const log = { avisos: [], convites: [], contas: [], cancelados: [], tentativas: 0 };
+  const log = { avisos: [], urls: [], emails: [], convites: [], contas: [], cancelados: [], tentativas: 0 };
   const do_ = (t) => hs.find((h) => h.reservado_em && h.telefone === t) || null;
   const soltar = (h) => { for (const k of ['reservado_em', 'telefone', 'estado', 'email', 'gcal_evento_id']) delete h[k]; };
   const sb = async (m, p, b) => {
@@ -19,7 +19,7 @@ function mundo({ quebra = false } = {}) {
       if (ant && !b.p_remarcar) return { ok: false, motivo: 'ja_tem', reserva: { ...ant } };
       if (!h || h.reservado_em || h.bloq) return { ok: false, motivo: 'indisponivel' };
       const anterior = ant && { ...ant }; if (ant) soltar(ant);
-      Object.assign(h, { reservado_em: 'x', telefone: b.p_telefone, nome: b.p_nome, estado: 'provisoria', email: b.p_email });
+      Object.assign(h, { reservado_em: 'x', telefone: b.p_telefone, nome: b.p_nome, estado: b.p_confirmada ? 'confirmada' : 'provisoria', email: b.p_email });
       return { ok: true, reserva: { ...h }, anterior };
     }
     if (p === 'rpc/agenda_confirmar') { const h = hs[b.p_id - 1]; const ja_era = h.estado === 'confirmada'; h.estado = 'confirmada'; return { ok: true, ja_era, reserva: { ...h } }; }
@@ -32,22 +32,21 @@ function mundo({ quebra = false } = {}) {
     throw new Error(`chamada inesperada: ${p}`);
   };
   const d = { criarSala: async () => ({ sala: { uri: `${L}propria`, space: 's/1' } }), criarEvento: async () => ({ eventId: 'ev1' }), cancelarEvento: async (i) => log.cancelados.push(i),
-    atualizarEvento: async (i, x) => { log.convites.push(x.convidados.map((c) => c.email)); return true; }, avisar: async (_s, a) => log.avisos.push(a.titulo),
-    criarConta: async (_t, c) => { log.contas.push(c.email); return { situacao: 'conta_criada' }; }, emailConta: async () => null };
+    atualizarEvento: async (i, x) => { log.convites.push(x.convidados.map((c) => c.email)); return true; }, avisar: async (_s, a) => { log.avisos.push(a.titulo); log.urls.push(a.url); },
+    email: async (e) => { log.emails.push(e); return { ok: true }; }, criarConta: async (_t, c) => { log.contas.push(c.email); return { situacao: 'conta_criada' }; }, emailConta: async () => null };
   const exec = (tel, pedido, falas, x = {}) => A.executarAgenda({ sb, tel, conv: { nome: 'Paulo Teste', agenda_tentativas: log.tentativas }, pedido, falas, agoraMs: AGORA, d, ...x });
   return { hs, log, sb, d, exec };
 }
 const reservar = (s) => A.lerPedidoAgenda(`[[AGENDA: reservar=${s}]]`);
 const testes = {
-  async '1 horário livre: reserva, sala própria e pedido de confirmação'() {
+  async '1 horário livre: já fica confirmada, com o link na mesma mensagem (dono, 24/12)'() {
     const w = mundo(); const r = await w.exec(TEL, reservar('2026-12-28 14:00'), ['pode ser às 14h']);
-    assert.equal(r.texto, `Paulo, sua reunião ficou para hoje (28/12), às 14h (horário de Brasília). Pode confirmar por aqui? Assim que você confirmar, eu te mando o link da reunião.`);
-    // Link só depois do sim (dono, 23/12): pedir o link antes não o libera; confirmar libera.
-    const p = await w.exec(TEL, { acao: 'link' }, ['me manda o link']); assert.doesNotMatch(p.texto, /https?:/); assert.equal(p.tipo, A.TIPO_CONFIRMAR);
-    assert.doesNotMatch(A.textoLembrete('Paulo', w.hs[0], AGORA), /https?:/);
-    assert.ok((await w.exec(TEL, { acao: 'confirmar' }, ['sim'])).texto.includes(`${L}propria`));
+    assert.match(r.texto, /^Confirmado, Paulo! Sua reunião é hoje \(28\/12\), às 14h \(horário de Brasília\)/); assert.ok(r.texto.includes(`${L}propria`)); assert.match(r.texto, /melhor e-mail/);
+    assert.equal(r.tipo, A.TIPO_AGENDA); assert.equal(w.hs[0].estado, 'confirmada');
+    assert.deepEqual(w.log.avisos, ['📅 Reunião marcada: Paulo Teste'], 'um aviso só à equipe');
     assert.ok((await w.exec(TEL, { acao: 'link' }, ['me manda o link'])).texto.includes(`${L}propria`));
-    assert.equal(r.tipo, A.TIPO_CONFIRMAR); assert.equal(w.hs[0].estado, 'confirmada'); assert.equal(w.log.avisos.length, 2);
+    // Escolher de novo o mesmo horário repete a confirmação, sem novo aviso.
+    assert.match((await w.exec(TEL, reservar('2026-12-28 14:00'), ['14h'])).texto, /^Confirmado/); assert.equal(w.log.avisos.length, 1);
   },
   async '2 e 3 ocupado, bloqueado ou fora da grade: oferece outros; na segunda vez passa ao dono'() {
     const w = mundo(); await w.exec(TEL, reservar('2026-12-28 14:00'), ['14h']); w.hs[1].bloq = true;
@@ -56,8 +55,9 @@ const testes = {
     assert.doesNotMatch(r.texto, /demanda|15h/); assert.ok(!r.escalar);
     const r2 = await w.exec(T2, reservar('2026-12-28 15:00'), ['15h']); assert.ok(r2.escalar);
   },
-  async '4 sim confirma; ressalva não; e-mail registra, cria conta e convida'() {
-    const w = mundo(); await w.exec(TEL, reservar('2026-12-28 14:00'), ['14h']);
+  async '4 provisória antiga: sim confirma; ressalva não; e-mail registra, cria conta e convida'() {
+    const w = mundo(); await w.exec(TEL, reservar('2026-12-28 14:00'), ['14h']); w.hs[0].estado = 'provisoria';
+    assert.doesNotMatch(A.textoLembrete('Paulo', w.hs[0], AGORA), /https?:/);
     const at = async (falas, tipo = A.TIPO_CONFIRMAR) => A.atalhoAgenda({ sb: w.sb, tel: TEL, conv: { nome: 'Paulo Teste' }, falas, ultimaNossa: { tipo }, agenda: await A.lerAgenda(w.sb, TEL), agoraMs: AGORA, d: w.d });
     for (const f of ['obrigado', 'sim, mas às 15h', 'não', 'confirmo?', 'talvez', 'boa tarde']) assert.equal(await at([f]), null, f);
     assert.equal(await at(['sim'], 'text'), null, 'sim a outra pergunta não confirma'); assert.equal(w.hs[0].estado, 'provisoria');
@@ -69,8 +69,7 @@ const testes = {
     assert.equal(await at(['paulo@exemplo.com'], A.TIPO_AGENDA), null, 'o mesmo e-mail não repete');
   },
   async '4b e-mail já dito na conversa: não pergunta de novo'() {
-    const w = mundo(); await w.exec(TEL, reservar('2026-12-28 14:00'), ['14h'], { historico: ['meu email é ana@exemplo.com'] });
-    const r = await w.exec(TEL, { acao: 'confirmar' }, ['sim']);
+    const w = mundo(); const r = await w.exec(TEL, reservar('2026-12-28 14:00'), ['14h'], { historico: ['meu email é ana@exemplo.com'] });
     assert.match(r.texto, /convite para ana@exemplo\.com/); assert.doesNotMatch(r.texto, /melhor e-mail/); assert.deepEqual(w.log.contas, ['ana@exemplo.com']);
   },
   async '5 remarcar e cancelar soltam o horário antigo'() {
@@ -82,16 +81,26 @@ const testes = {
     await w.exec(TEL, { acao: 'cancelar' }, ['quero cancelar']); assert.ok(!w.hs[2].reservado_em);
     assert.ok(A.soCancelar(['Cancelar'])); assert.ok(!A.soCancelar(['sair']));
   },
-  async '6 lembrete uma vez, com janela aberta; fechada, só avisa o dono'() {
+  async '6 lembrete uma vez, para a pessoa e a equipe; janela fechada, só a equipe'() {
     const w = mundo(); Object.assign(w.hs[0], { reservado_em: 'x', telefone: TEL, estado: 'confirmada', lembrar: true, nome: 'Paulo Teste' });
     const env = []; const base = { sb: w.sb, cfg: { modo: 'ligado', teste: [] }, enviar: async (c, t) => { env.push(t); return 'id'; }, agoraMs: Date.parse('2026-12-28T16:00:00Z'), d: w.d };
     w.sb.conv = { telefone: TEL, nome: 'Paulo Teste', ultima_msg_deles_em: '2026-12-28T12:00:00Z' };
     await A.rodadaAgenda(base); await A.rodadaAgenda(base);
-    assert.deepEqual(env, [`Paulo, nossa reunião é daqui a 1 hora, às 14h. Você confirma a presença? O link é este: ${L}fixa0`]);
+    assert.deepEqual(env, [`Paulo, nossa reunião é daqui a 1 hora, às 14h. O link para entrar é este: ${L}fixa0\n\nSe precisar trocar o horário, é só me avisar por aqui.`]);
+    // A equipe recebe junto, uma vez, e o toque abre a sala.
+    assert.deepEqual(w.log.avisos, ['🔔 Reunião em 1 hora: Paulo Teste']); assert.deepEqual(w.log.urls, [`${L}fixa0`]);
     for (const x of [{ ultima_msg_deles_em: '2026-12-27T10:00:00Z' }, { optout_em: '2026-12-28T00:00:00Z' }, { ia_pausada_ate: '2026-12-28T20:00:00Z' }]) {
       delete w.hs[0].lembrete_em; w.sb.conv = { telefone: TEL, ultima_msg_deles_em: '2026-12-28T12:00:00Z', ...x }; const n = w.log.avisos.length;
       await A.rodadaAgenda(base); assert.equal(env.length, 1); assert.equal(w.log.avisos.length, n + 1);
     }
+    // Fora da janela com e-mail na reserva: o lembrete vai por e-mail, com timbre e link, e a equipe sabe.
+    assert.equal(w.log.emails.length, 0, 'sem e-mail na reserva não tenta');
+    delete w.hs[0].lembrete_em; w.hs[0].email = 'paulo@exemplo.com'; w.sb.conv = { telefone: TEL, ultima_msg_deles_em: '2026-12-27T10:00:00Z' };
+    await A.rodadaAgenda(base); await A.rodadaAgenda(base); const [m] = w.log.emails;
+    assert.equal(w.log.emails.length, 1); assert.equal(m.to, 'paulo@exemplo.com'); assert.match(m.html, /logo\.png/); assert.ok(m.html.includes(`${L}fixa0`) && m.text.includes(`${L}fixa0`)); assert.ok(m.semFila);
+    assert.equal(w.hs[0].lembrete_status, 'enviado_email'); assert.equal(w.log.avisos.at(-1), '🔔 Reunião em 1 hora: Paulo Teste');
+    // Pediu para sair: nem e-mail.
+    delete w.hs[0].lembrete_em; w.sb.conv = { telefone: TEL, ultima_msg_deles_em: '2026-12-28T12:00:00Z', optout_em: '2026-12-28T00:00:00Z' }; await A.rodadaAgenda(base); assert.equal(w.log.emails.length, 1);
     delete w.hs[0].lembrete_em; await A.rodadaAgenda({ ...base, cfg: { modo: 'desligado', teste: [] } }); assert.ok(!w.hs[0].lembrete_em, 'desligado não toca em lembrete');
   },
   async '6b "ok" ao horário combinado pela equipe confirma sem falar com a pessoa'() {

@@ -6,6 +6,15 @@
 
 
 
+## 24/12 — Agenda pela conversa LIGADA para todos; reunião nasce confirmada e a equipe entra no lembrete
+
+- **Dono, 24/12:** `wa_agenda_modo` passou de `teste` para `ligado` (backup `wa_agenda_modo_backup_20261224`). Diretriz 25 trocada: não pede e-mail antes de marcar nem manda link.
+- **Sempre confirmada:** `executarAgenda` reserva com `p_confirmada: true` e manda o link do Meet na mesma mensagem. O fluxo da provisória segue só para reserva antiga.
+- **Lembrete de 1 h:** vai para a pessoa sem pedir confirmação. Dono e Romualdo (admins + atendente padrão) recebem push junto, saia ou não o da pessoa; o toque abre a sala (`public/sw.js`, só `meet.google.com`).
+- **Fora da janela de 24 h, sem conversa ou envio falho:** o lembrete da pessoa vai por e-mail com timbre (`emailLembrete`, `lembrete_status='enviado_email'`). Descadastrado e conversa conduzida pela equipe: não vai.
+- **Campanha da Assessoria (`wa_lancamentos`):** 4 perguntas (cidade; investir ou morar; comprar logo ou aprender; R$ 100 mil ou mais). A IA só lê 1.400 caracteres da `oferta`; acima disso é cortado.
+- **Pendente:** `textoCampanhaAssessoria` ainda trata o tipo de imóvel como obrigatório, e com a agenda ligada ela e `textoAgendaParaIa` ainda oferecem ligação ou vídeo (a diretriz 43 diz para não oferecer ligação).
+
 ## 24/12 — Crédito do Gemini zerado: áudio não transcrito e IA dizendo "sem som"
 
 - **O que houve.** O pré-pago do Gemini zerou na noite de 23/12 (HTTP 402). O texto seguiu pelo Claude; a transcrição de áudio só existe no

@@ -120,6 +120,8 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = e.notification.data?.url || '/';
+  // Lembrete de reunião (24/12): o toque abre a sala do Google Meet, não o app. Só este endereço externo é aceito.
+  if (/^https:\/\/meet\.google\.com\//.test(url)) { e.waitUntil(self.clients.openWindow(url)); return; }
 
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
