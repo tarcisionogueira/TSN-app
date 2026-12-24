@@ -33,6 +33,9 @@ O dono pediu para conferir se o aprendizado dos livros chegou à IA. Chegou em 1
 - **O que houve (Wyron):** o dono pediu autorização para ligar, ele leu e digitou "Sim". A Meta só libera pelo botão do pedido; com a equipe conduzindo, a IA fica calada e ninguém explicava.
 - **Código:** `depoisDoPedido` e `TEXTO_ORIENTACAO` em `api/_wa-ligacao.js`; o respondedor manda a orientação uma vez por pedido (tipo `orientacao_ligacao`), com a IA ou a equipe conduzindo. Não conta como resposta da equipe.
 - **Janela da ligação:** mostra a resposta escrita e se a orientação já saiu, e confere a autorização sozinha a cada 20 s enquanto espera.
+- **Texto nunca libera:** a Meta recusa a ligação sem o toque no botão (erro 138006). Saída sem botão: telefone comum, sem gravação nem transcrição.
+- **"Devolver para IA" não manda a orientação:** a IA segue a triagem e o "Sim" sai da fila. Para orientar na hora, a equipe escreve na própria conversa.
+- **Em aberto (em `pendencias_projeto`):** ligar para o Wyron quando ele autorizar; conferir o primeiro envio real da orientação (só testado com conversa simulada).
 
 ## 24/12 — Avaliação da palestra: "Muito boa" vai para a oferta; comentário só para Regular/Não gostei
 
