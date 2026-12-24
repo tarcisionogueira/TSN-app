@@ -111,7 +111,7 @@ export function textoPosAvaliacao(data, { pagante = false, critica: c = null } =
     + 'JÁ PERGUNTAMOS e ela respondeu: SIM ("faz sentido", "quero", "já pensei, sim") = mande AGORA o link do curso do CATÁLOGO, com 1 frase do que fazer lá, sem outra pergunta antes; perguntou preço ou como funciona = responda e pergunte de novo, em outras palavras; ficou em dúvida ou disse que ainda não = pergunte o que está pesando e responda a isso; achou caro = o Investidor Pro; não quer = não insista. Não invente vaga limitada, prazo nem desconto. '
     + `NOTA REGULAR OU NÃO GOSTEI (ou crítica) (dono, 24/12): a meta é REVERTER a impressão e levar à REUNIÃO COM O ESPECIALISTA, que é onde essa venda se salva. Um passo por mensagem: 1) OUVIR: ${ouvir}. `
     + `2) CONHECER: ${falta.length ? `falta saber ${falta.join('; ')}. Pergunte uma coisa por mensagem, ligada ao que ela comentou, no máximo 3 perguntas. Se com esta mensagem ela completou o que faltava, vá ao passo 3 já.` : 'o DOSSIÊ já tem o essencial: não pergunte mais nada do perfil, vá ao passo 3.'} `
-    + `3) CONVIDAR${c?.pronto ? ' (É AGORA, nesta mensagem)' : ''}: diga em uma frase que numa conversa por vídeo o especialista olha o caso DELA (o ponto que ela criticou, a cidade, o objetivo), o que uma palestra para muita gente não faz, e pergunte "Quer falar com um dos nossos especialistas?". Vale para QUALQUER reserva, mesmo abaixo de R$ 100 mil (exceção à regra de lá). Com o SIM, siga os passos seguintes do bloco REUNIÃO COM O ESPECIALISTA. Não ofereça curso nem plano antes do convite: só se ela perguntar, ou se recusar a reunião e continuar interessada. `
+    + `3) CONVIDAR${c?.pronto ? ' (É AGORA, nesta mensagem)' : ''}: diga em uma frase que numa conversa por vídeo o especialista olha o caso DELA (o ponto que ela criticou, a cidade, o objetivo), o que uma palestra para muita gente não faz, e pergunte "Quer falar com um dos nossos especialistas?". A conversa tem até 1 hora: não cite outra duração. Vale para QUALQUER reserva, mesmo abaixo de R$ 100 mil (exceção à regra de lá). Com o SIM, siga os passos seguintes do bloco REUNIÃO COM O ESPECIALISTA. Não ofereça curso nem plano antes do convite: só se ela perguntar, ou se recusar a reunião e continuar interessada. `
     + 'ASSESSORIA (qualquer nota): se ela quer que a equipe arremate por ela ou quer alguém do lado e tem a partir de R$ 100 mil, diga em uma frase o que a equipe faz e pergunte se quer falar com um dos nossos especialistas (preço só se ela perguntar); com o SIM, os passos seguintes do bloco REUNIÃO COM O ESPECIALISTA. Não diga que já marcou nem que alguém vai ligar, e não use [[ESCALAR]].';
 }
 
@@ -156,8 +156,8 @@ export function garantirOfertaDoElogio(resposta, hist = []) {
   const txt = String(resposta || '');
   if (!txt.trim() || /treinamento|especialista|assessoria|pronto para arrematar/i.test(txt)) return txt;
   const i = hist.findLastIndex((m) => m?.autor !== 'pessoa' && ehConvite(m));
-  if (i < 0 || hist.slice(i + 1).some((m) => m.autor !== 'pessoa')) return txt;
-  const dela = hist.slice(i + 1).map((m) => String(m.texto || '').trim()).filter(Boolean);
+  if (i < 0 || hist.slice(i + 1).some((m) => m.autor !== 'pessoa' && !PEDIDOS.includes(m.texto))) return txt;
+  const dela = hist.slice(i + 1).filter((m) => m.autor === 'pessoa').map((m) => String(m.texto || '').trim()).filter(Boolean);
   if (dela.map(notaQueAbre).filter(Boolean).at(-1) !== 'muito_boa' || dela.some((t) => RE_SEM_INTERESSE.test(t) || NAO_FOI.test(t))) return txt;
   return `${semPerguntas(txt)}\n\n${OFERTA_POS_NOTA.replace(/^Que bom que você gostou! /, '')}`.trim();
 }
