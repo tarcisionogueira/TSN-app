@@ -112,9 +112,41 @@ export function semEnsinar(texto) {
 const PERGUNTA = /\?|^\s*(como|qual|quais|quem|quanto|quando|posso|pode|d[áa] (para|pra)|e se|se eu|tem como|consigo)\b/im;
 const TEMA_REGRA = /\b(extra)?judicia(l|is)\b|(primeir|segund)[oa] (leil[aã]o|pra[cç]a)|lance m[ií]nimo|menor (valor|lance)|ocupad|desocup|despej|(gente|algu[ée]m|pessoa|fam[ií]lia|inquilino|dono) (morando|dentro|mora)|(condom[ií]nio|iptu).{0,40}(atras|d[ií]vida|deve|pag)|d[ií]vidas?|d[ée]bitos?|desist|anula|cancela\w* .{0,20}arremat|matr[ií]cula|\bitbi\b|comiss[aã]o do leil|\bposse\b|(perco|perder?|devolv).{0,40}(dinheiro|lance|valor)|lance.{0,40}(ganh|venc|perd)|arremat\w+.{0,80}(problema|parcela|financi)|\bfgts\b/i;
 const TEMA_CONSORCIO = /cons[óo]rcio|carta (de cr[ée]dito|contemplada)/i;
-export function notaDaDuvida(fala) {
+/**
+ * Ela tem dinheiro para o lance do CONSÓRCIO? (24/12, dono: "eu gosto de consórcio quando tenho o capital de contemplá-lo para
+ * ficar com o imóvel como aluguel".) Vale a fala mais recente que diga que tem ou que não tem. true | false | null (não disse).
+ * O valor da carta não é capital, e o preço do imóvel que ela procura também não. Puro.
+ */
+const VALOR = /\d[\d.,]*\s*(mil\b|k\b|milh)|R\$\s*\d{2,3}[.\s]?\d{3}/i;
+const RESERVA = /tenho|guardad|reserva|junt(ei|ad)|separad|dispon[íi]vel|em m[ãa]os|capital|dinheiro|poupan|aplicad|investid/i;
+const SEM_RESERVA = /(n[ãa]o tenho|n[ãa]o temos|sem|nenhum|zero).{0,25}(dinheiro|reserva|capital|guardad|entrada|nada|valor|\d+ ?mil)/i;
+const TEM_CAPITAL = /tenho (o |um |algum )?(capital|dinheiro|reserva)|(capital|dinheiro) (guardado|dispon[íi]vel|para (o lance|contemplar))/i;
+export function temCapital(mensagens = []) {
+  for (let i = mensagens.length - 1; i >= 0; i--) {
+    if (mensagens[i]?.autor_tipo !== 'cliente') continue;
+    const t = String(mensagens[i].conteudo || '');
+    if (SEM_RESERVA.test(t)) return false;
+    const semCarta = t.replace(/(carta|cr[ée]dito|contemplad[ao])[^.!?\n]{0,30}?(R\$\s*)?\d[\d.,]*\s*(mil\b|k\b|milh\w*)?/gi, ' ');
+    if (TEM_CAPITAL.test(semCarta)) return true;
+    const perguntamos = /quanto[^?]*(tem|guardad|reserva|separad|dispon)[^?]*\?/i.test(String(mensagens[i - 1]?.conteudo || '')) && mensagens[i - 1]?.autor_tipo !== 'cliente';
+    if (semCarta.split(/[.!?]+(?=\s|$)|\n+/).some((f) => VALOR.test(f) && (perguntamos || RESERVA.test(f)))) return true;
+  }
+  return null;
+}
+
+const JA_TEM_CARTA = /(tenho|temos|tem|minha|peguei|fui|j[áa]).{0,40}(carta|contemplad)/i;
+const CONSORCIO_REGRAS = ' A carta não paga lance de leilão. NÃO diga que a carta paga parcela, quita ou financia imóvel já comprado, nem que ela entra no imóvel arrematado: combinar a carta com um arremate é estratégia que o especialista monta com ela. Não prometa contemplação nem data, e não compare com outros grupos.';
+const LINK_ALAVANCAGEM = 'https://www.bidprobrasil.com.br/#/alavancagem';
+/** Consórcio para quem não é assinante: o caminho muda se ela já tem a carta, se tem o capital ou se não tem. */
+function notaDoConsorcio(t, capital) {
+  const inicio = 'ela falou de consórcio e não é assinante pago. Até 4 frases curtas. ';
+  if (JA_TEM_CARTA.test(t)) return `${inicio}Ela JÁ TEM a carta: não ofereça grupo novo. Diga que a carta contemplada compra o imóvel numa venda comum, e que o aluguel ajuda na parcela; combinada com um arremate, é estratégia que o especialista monta.${CONSORCIO_REGRAS} Termine perguntando quanto ela tem em dinheiro, fora a carta (se já disse, convide para a conversa com o especialista).`;
+  if (capital === true) return `${inicio}Ela TEM capital, e é nesse caso que o consórcio mais vale a pena. Comece por aí, respondendo que sim. O caminho, nesta ordem: usar o dinheiro como lance DENTRO do consórcio para buscar a contemplação; contemplada, a carta compra o imóvel numa venda comum; ela fica com o imóvel alugado, e o aluguel ajuda a pagar a parcela. Diga em poucas palavras que o lance aumenta a chance, mas não garante a contemplação. NÃO fale de sorteio, nem dos grupos de 650 pessoas, a não ser que ela tenha perguntado do nosso consórcio ou do prazo. NÃO puxe o dinheiro dela para o leilão, não fale de arrematar e não pergunte a cidade nesta resposta.${CONSORCIO_REGRAS} Se citar a carta e o leilão, é só para dizer que são caminhos separados. Diga que o parceiro de consórcio monta o plano com ela pelo valor que tem e que o interesse se registra em ${LINK_ALAVANCAGEM}. Termine com UMA pergunta: que valor de imóvel ela pensa em comprar para alugar.`;
+  return `${inicio}${capital === false ? 'Ela NÃO tem capital para o lance. ' : ''}Fatos: a carta, depois de CONTEMPLADA, compra imóvel numa venda comum; temos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês; sorteio não tem data e pode demorar; o interesse se registra em ${LINK_ALAVANCAGEM}.${CONSORCIO_REGRAS} Termine com UMA pergunta${capital === false ? ': que valor de parcela cabe no mês dela' : ': se ela já tem algum dinheiro guardado para dar de lance no consórcio, porque isso muda o caminho'}.`;
+}
+export function notaDaDuvida(fala, mensagens = null) {
   const t = String(fala || '');
-  if (TEMA_CONSORCIO.test(t)) return 'ela falou de consórcio e não é assinante pago. Até 3 frases, só com estes fatos: a carta não paga lance de leilão, que é com dinheiro próprio; a carta, depois de CONTEMPLADA, compra imóvel numa venda comum; combinar a carta com um arremate é estratégia que o especialista monta com ela. Se ela tem capital para o lance do consórcio e quer alugar: contemplar, comprar e alugar é o melhor uso. Se não tem capital, ou perguntou do consórcio daqui ou de prazo: temos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês; sorteio não tem data e pode demorar; o interesse se registra em https://www.bidprobrasil.com.br/#/alavancagem. NÃO diga que a carta paga parcela, quita ou financia imóvel já comprado. Termine com UMA pergunta sobre quanto ela tem em dinheiro, se ainda não disse; se já disse, se quer registrar o interesse ou conversar com o especialista.';
+  if (TEMA_CONSORCIO.test(t)) return notaDoConsorcio(t, temCapital(mensagens || [{ autor_tipo: 'cliente', conteudo: t }]));
   if (PERGUNTA.test(t) && TEMA_REGRA.test(t)) return 'isto é dúvida de leilão e ela não é assinante pago: NÃO responda à dúvida, nem em parte, nem com "depende de…" detalhado, nem dizendo se dá ou não dá. Escreva 2 ou 3 frases: uma que mostre domínio (o que esse ponto muda no resultado de um arremate) e o direcionamento, com UMA pergunta: prefere aprender a analisar por conta própria (curso ou Investidor Pro, onde o assessor com IA responde isso a fundo) ou ter a equipe junto com ela? Se ela JÁ arrematou e tem um problema, acolha, diga que há prazo correndo e que o caso pede análise do especialista, e convide para a conversa com ele. Não pergunte a cidade agora. Se a fala for só sobre preço, produto, cadastro ou acesso, ignore esta nota.';
   return '';
 }

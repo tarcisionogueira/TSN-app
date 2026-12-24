@@ -74,6 +74,20 @@ console.log('✓ trava: explicação de leilão não sai para quem não paga');
 // A dúvida reconhecida na fala da pessoa; pedido de imóvel, preço e perfil não caem aqui.
 const { notaDaDuvida } = await import('../../api/_conhecimento-leilao.js');
 for (const f of ['Se o apartamento tiver condomínio e IPTU atrasado, quem paga?', 'E se tiver gente morando no imóvel do banco?', 'Qual a diferença de judicial e extrajudicial?', 'Se eu der o lance e não ganhar, perco o dinheiro?', 'No segundo leilão do banco, qual é o menor valor que aceitam?', 'descobri um problema que não estava no edital, posso desistir?']) assert.match(notaDaDuvida(f), /NÃO responda à dúvida/, f);
-assert.match(notaDaDuvida('tenho uma carta de crédito contemplada'), /650 pessoas/);
+assert.match(notaDaDuvida('Como funciona o consórcio de vocês?'), /650 pessoas/);
 for (const f of ['Quero apartamento em condomínio em Santos, tem opção?', 'Quanto custa o curso?', 'Tenho 80 mil guardados', 'Como faço para assinar o Investidor Pro?', 'Oi, tudo bem?', '', null]) assert.equal(notaDaDuvida(f), '', String(f));
 console.log('✓ dúvida de leilão reconhecida na fala; pedido de imóvel e de produto passam');
+
+// Consórcio (24/12, dono): com capital = lance no consórcio, comprar e alugar; sem capital = o grupo do parceiro.
+const { temCapital } = await import('../../api/_conhecimento-leilao.js');
+const C = (conteudo) => ({ autor_tipo: 'cliente', conteudo }); const F = (conteudo) => ({ autor_tipo: 'ia', conteudo });
+for (const f of ['Tenho 80 mil guardados', 'juntei R$ 120.000', 'tenho capital para contemplar']) assert.equal(temCapital([C(f)]), true, f);
+for (const f of ['Não tenho dinheiro guardado, consigo pagar uma parcela', 'estou sem reserva']) assert.equal(temCapital([C(f)]), false, f);
+for (const f of ['Tenho uma carta de crédito contemplada de 70 mil', 'Quero um imóvel de 200 mil', 'Consórcio vale a pena?']) assert.equal(temCapital([C(f)]), null, f);
+assert.equal(temCapital([F('Quanto você tem guardado?'), C('uns 150 mil'), F('Qual cidade?'), C('Santos')]), true);
+assert.equal(temCapital([C('tenho 80 mil guardados'), C('na verdade não tenho mais reserva')]), false);
+const comCapital = notaDaDuvida('Consórcio vale a pena? Tenho 80 mil guardados');
+assert.match(comCapital, /lance DENTRO do consórcio/); assert.match(comCapital, /NÃO puxe o dinheiro dela para o leilão/);
+assert.match(notaDaDuvida('Consórcio serve?', [C('Não tenho dinheiro guardado'), C('Consórcio serve?')]), /NÃO tem capital/);
+assert.match(notaDaDuvida('Tenho uma carta contemplada de 70 mil'), /JÁ TEM a carta/);
+console.log('✓ consórcio: com capital, sem capital e quem já tem a carta seguem caminhos diferentes');

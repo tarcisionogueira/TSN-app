@@ -2213,6 +2213,8 @@ async function ensaiar(comAgenda = false, tema = '') {
   const doTema = {
     carta_contemplada: Q('Tenho uma carta de crédito contemplada de 70 mil. Posso usar no leilão?'),
     consorcio_com_capital: Q('E consórcio, vale a pena? Tenho 80 mil guardados e quero ficar com o imóvel alugado'),
+    consorcio_capital_dito_antes: { nome: 'Rita Teste', hist: [P('Quero um imóvel para alugar'), I('Boa escolha, Rita. Quanto você tem guardado hoje?'), P('uns 150 mil'), I('Ótimo. Em qual cidade?'), P('Antes me diz: consórcio seria uma boa pra mim?')] },
+    pago_consorcio_capital: Q('Tenho 80 mil guardados e quero ficar com o imóvel alugado. Consórcio vale a pena?', true),
     consorcio_sem_capital: Q('Não tenho dinheiro guardado, consigo pagar uma parcela. Consórcio serve?'),
     consorcio_rapido: Q('Nesse consórcio de vocês eu sou contemplada rápido? Em quanto tempo?'),
     divida_condominio: Q('Se o apartamento tiver condomínio e IPTU atrasado, quem paga?'),
