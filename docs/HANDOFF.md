@@ -6,6 +6,34 @@
 
 
 
+## 23/12 — Resultado dos leilões: registro diário, contador no Admin e quatro leitores que mentiam
+
+- **Pedido do dono:** contador de % arrematados e índice de disputa (70/50/40% da avaliação; FIPE nos veículos) para
+  imóveis e veículos, "apenas um número de norteamento", e o registro diário dos resultados ("caso não consiga trazer o
+  passado, passe a monitorar no dia a dia de acordo com os agendamentos").
+- **Feito:** `mercado_resultado_dia` + `mercado_resultado_registrar()` (chamada no fim do `apurar-resultado-leilao-cron`, a
+  cada 3 h; histórico desde 01/09) e `mercado_resultados_resumo(p_dias)` (só admin, SECURITY INVOKER). Painel "Resultado dos
+  leilões" no Dashboard do Admin (7/30/90 dias). `qtd_lances` só daqui para frente, e só Mega e Suporte mostram (#799).
+- **Revista 2027:** as 12 edições reescritas (visão de mercado + caso real do mês), capas com chamadas novas, PDF de janeiro
+  gerado. O conteúdo mora só no banco (`ebooks_admin`/`ebook_capitulos`).
+- **Quatro defeitos de leitura achados ao conferir os números na página do leiloeiro** (forma nº 10 — nenhum aparecia em código):
+  1. **Mega/ZUK gravavam o lance inicial como avaliação** quando o card tinha uma praça só (Mega: 3.890 de 5.610). A "mediana
+     de 100% da avaliação" era o lance sobre o mínimo; o real é **64%**. Coletor corrigido (Mega lê a avaliação da página do
+     lote; a ZUK não publica avaliação) e o gatilho `preservar_area_e_avaliacao` deixou de devolver a cópia. 733 ativos limpos.
+     As métricas ignoram avaliação = mínimo nos encerrados (20261223d).
+  2. **BIASI: "N&#227;o Vendido" virava venda** (acento em entidade; a negação não casava) e o valor era o lance inicial.
+     76 de 91 "vendidos" não tinham vendido. `apurarResultadoDoTexto` agora decodifica entidades; leitor `apurarBiasi` usa o
+     status e o "Maior Lance". Banco: 76 sem lance, 1 cancelado, 6 valores corrigidos.
+  3. **Tempo real do Leilão Eletrônico somava o status do LEILÃO ao do lote:** um lote vendido marcava o evento "Arrematado" e
+     todos os lotes saíam vendidos. Franco: 22 de 32 eram "Encerrado"/"Suspenso". Decide pelo status do lote. Banco: 19 sem
+     lance, 3 cancelados.
+  4. Varredura dos outros leiloeiros (amostra + leitor em seco): nenhum outro com o defeito 2. A plataforma `/item/N/detalhes`
+     não codifica acento; Central Sul conferida inteira; Sublime/Viva iguais nas duas regras.
+- **Números depois das correções (30 dias):** imóveis 16,8% arrematados, arremate médio 68% da avaliação.
+- **Fica:** os ~30 leiloeiros com menos de 4 vendas não foram amostrados; os 27 vendidos do leilaoeletronico.com.br não foram
+  relidos (canal pago; todos têm vencedor com valor, e aí a regra nova dá o mesmo). O PDF de janeiro foi gerado antes das
+  correções de BIASI/Franco (diferença pequena). Pendências: #799 (lances em mais fontes); #800 e #801 fechadas.
+
 ## 23/12 — Veículos: "Localização não confirmada" aparece com aviso, em todos os sites
 
 - **Pedidos do dono:** "Mostrar com aviso" (281 dos sites novos) e "Mostrar os 604" (demais sites). O `status_patio` segue `indefinido`; quem libera é
