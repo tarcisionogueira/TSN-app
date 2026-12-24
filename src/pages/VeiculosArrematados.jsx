@@ -162,7 +162,7 @@ export default function VeiculosArrematados() {
         : !casos.length ? <div style={{ ...card, textAlign: 'center', color: '#64748b' }}>Nenhum veículo lançado ainda.</div>
         : (
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 330px) minmax(0, 1fr)', gap: 16, alignItems: 'start' }} className="veic-grid">
-            <style>{'@media (max-width: 860px) { .veic-grid { grid-template-columns: 1fr !important; } }'}</style>
+            <style>{'@media (max-width: 860px) { .veic-grid { grid-template-columns: minmax(0, 1fr) !important; } }'}</style>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {casos.map(c => {
                 const i = ETAPAS.findIndex(e => e.k === c.etapa);
@@ -639,7 +639,7 @@ function DocumentosVeiculo({ caso, docs, erroLeitura, onErro, onAviso, onMudou }
               </div>
               <label style={{ fontSize: 12, color: '#475569' }}><input type="checkbox" checked={d.visivel_cliente} disabled={!!ocupado} onChange={() => alternarVisivel(d)} /> Visível ao cliente</label>
               <button type="button" onClick={() => abrir(d)} style={{ ...btn('#0D63DB', true), padding: '5px 10px', fontSize: 12 }}>Abrir</button>
-              {role === 'admin' && <button type="button" onClick={() => excluir(d)} disabled={!!ocupado} title="Excluir documento" aria-label={`Excluir ${d.nome}`} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer' }}><Trash2 size={15} /></button>}
+              {role === 'admin' && <button type="button" onClick={() => excluir(d)} disabled={!!ocupado} title="Excluir documento" aria-label={`Excluir ${d.nome}`} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', padding: 9, lineHeight: 0 }}><Trash2 size={15} /></button>}
             </div>
           ))}
     </div>
