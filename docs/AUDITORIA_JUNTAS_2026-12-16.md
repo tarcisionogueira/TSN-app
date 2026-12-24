@@ -183,3 +183,11 @@ os sites são SPA ou dependem de API.
 5. Sem leitor possível: 16 em WordPress e 3 em Wix (vitrine institucional sem catálogo comum); 5 páginas iguais de 27 KB
    sem título (correleiloes, leiloeslr, londinaleiloes, emidiomedeiros, bernardini: só o script de consentimento, sem
    conteúdo); 11 com SSL inválido ou timeout e 5 com DNS morto.
+
+## 7. 23/12 — JUCERN lida
+
+A Secretaria Geral respondeu ao pedido por e-mail: a lista está em `https://www.jucern.rn.gov.br/postagem/leiloeiros/`
+(HTML simples, sem login; o banco/pg_net dá timeout, `curl` do PC abre). 28 leiloeiros, 10 IRREGULAR, atualizada em
+06/08/2026. Entraram os 19 que faltavam e 3 situações foram corrigidas (`20261223_juntas_jucern_lista_oficial.sql`).
+Nenhum dos 19 é leiloeiro novo: todos já estavam em outra UF. Site próprio do RN sem coleta: só `mnleilao.com.br`
+(Laravel próprio; em 23/12 todos os leilões listados já tinham terminado, o último em 09/12).
