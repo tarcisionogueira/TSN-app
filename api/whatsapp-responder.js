@@ -1807,6 +1807,9 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
     if (falas.length && ehAutomatica(falas.at(-1))) return { calar: 'resposta automática de empresa' };
     if (motivo === 'lembrete' && caminho !== 'evento') return { calar: `caminho é ${caminho}` };
   }
+  // Pedir a opinião de novo é texto fixo: no ensaio de 24/12 a IA supôs um motivo que a pessoa não deu ("o tempo é precioso").
+  const pedeOpiniao = caminho === 'palestra_opiniao' ? textoProntoDoCaminho(caminho) : '';
+  if (pedeOpiniao) return nossas.includes(pedeOpiniao) ? { calar: 'opinião já pedida de novo', caminho } : { texto: pedeOpiniao, caminho, oferta: null, grupo: null };
   const grupo = caminho === 'evento' ? ctx.grupo : null;
   const convidada = !!grupo && jaConvidadoPara(conv, grupo);
   const cond = caminho === 'solucao' ? condicaoVigente(await lancamentosLidos(sb)) : null;
