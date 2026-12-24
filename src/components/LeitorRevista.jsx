@@ -109,6 +109,47 @@ function Destaques({ p, veiculo }) {
   </>);
 }
 
+// Arremate de destaque (24/12): cliente real, com foto e fala tirada do vídeo de depoimento dele, e na página seguinte a
+// operação em datas. Fala entre aspas é o que a pessoa disse; valor e data vêm dos documentos do caso, nunca do vídeo.
+// Só entra na edição com a autorização do cliente. `foto` aceita qualquer endereço de imagem.
+const Foto = ({ src, alt, legenda, proporcao = '3 / 2', foco = 'center' }) => (
+  <figure style={{ margin: '0 0 14px' }}>
+    <div style={{ position: 'relative', aspectRatio: proporcao, borderRadius: 12, overflow: 'hidden' }}>
+      <img src={src} alt={alt || ''} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: foco }} />
+    </div>
+    {legenda && <figcaption style={{ fontSize: 11.5, color: C.suave, marginTop: 5 }}>{legenda}</figcaption>}
+  </figure>
+);
+function ArremateDestaque({ p }) {
+  return (<>
+    <Chapeu>Arremate de destaque</Chapeu><H>{p.titulo}</H>
+    {p.foto && <Foto src={p.foto} alt={p.legenda} legenda={p.legenda} proporcao={p.proporcao} foco={p.foco} />}
+    {(p.falas || []).map(([fala, quem], i) => (
+      <blockquote key={fala} style={{ margin: '0 0 13px', borderLeft: `4px solid ${i ? C.azul : C.ouro}`, padding: '1px 0 1px 13px' }}>
+        <div style={{ fontSize: i ? 15 : 17.5, lineHeight: 1.42, fontWeight: i ? 700 : 800, color: C.noite }}>“{fala}”</div>
+        <div style={{ fontSize: 12.5, color: C.suave, marginTop: 4, fontWeight: 700 }}>{quem}</div>
+      </blockquote>
+    ))}
+    {(p.paragrafos || []).map((t) => <P key={t} style={{ fontSize: 15, lineHeight: 1.55 }}>{t}</P>)}
+  </>);
+}
+function ArremateOperacao({ p }) {
+  return (<>
+    <Chapeu>Arremate de destaque · a operação</Chapeu><H>{p.titulo}</H>
+    {p.foto && <Foto src={p.foto} alt={p.legenda} legenda={p.legenda} proporcao={p.proporcao || '16 / 8'} foco={p.foco} />}
+    {p.numeros?.length > 0 && <Numeros itens={p.numeros} />}
+    <div style={{ marginTop: 14 }}>
+      {(p.etapas || []).map(([quando, oque]) => (
+        <div key={quando + oque} style={{ display: 'flex', gap: 12, padding: '7px 0', borderBottom: `1px solid ${C.linha}`, fontSize: 14, lineHeight: 1.4 }}>
+          <span style={{ width: 78, flexShrink: 0, fontWeight: 900, color: C.azul }}>{quando}</span><span style={{ color: C.tinta }}>{oque}</span>
+        </div>
+      ))}
+    </div>
+    {p.leitura && <P style={{ margin: '12px 0 8px', fontSize: 14 }}>{p.leitura}</P>}
+    <div style={{ fontSize: 11, color: C.suave }}>{p.fonte || 'Fonte: documentos do caso.'} Cada operação tem seu prazo e seu risco: este resultado não é promessa para outras.</div>
+  </>);
+}
+
 export function PaginaRevista({ p, capa, titulo, aoClicar }) {
   const d = p.dados;
   switch (p.tipo) {
@@ -147,6 +188,10 @@ export function PaginaRevista({ p, capa, titulo, aoClicar }) {
       return <Destaques p={p} />;
     case 'destaques_veiculos':
       return <Destaques p={p} veiculo />;
+    case 'arremate_destaque':
+      return <ArremateDestaque p={p} />;
+    case 'arremate_operacao':
+      return <ArremateOperacao p={p} />;
     case 'passos':
       return (<>
         <Chapeu>Passo a passo</Chapeu><H>{p.titulo}</H>{p.intro && <P>{p.intro}</P>}

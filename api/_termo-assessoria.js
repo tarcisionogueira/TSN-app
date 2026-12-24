@@ -20,6 +20,7 @@
 
 import { dadosConhecidosDoSignatario, preencherSignatario } from './_signatario.js';
 import { textoFaixas, lerFaixas } from '../src/utils/honorarioFaixas.js';
+import { CLAUSULA_IMAGEM } from '../src/lib/autorizacaoImagem.js';
 
 const BASE = `CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE ASSESSORIA PARA ARREMATAÇÃO EM LEILÕES
 
@@ -66,10 +67,12 @@ CLÁUSULA SEXTA — DA ANTICORRUPÇÃO E DA PREVENÇÃO À LAVAGEM DE DINHEIRO
 
 CLÁUSULA SÉTIMA — DA CONFIDENCIALIDADE, PROPRIEDADE INTELECTUAL E LGPD
 7.1. As estratégias de arrematação e análises jurídicas da CONTRATADA são protegidas por sigilo profissional e direitos intelectuais.
-7.2. As Partes observam a Lei nº 13.709/2018 (LGPD), resguardando as informações financeiras e pessoais trocadas na operação, limitadas ao estritamente necessário para a execução dos serviços.
+7.2. As Partes observam a Lei nº 13.709/2018 (LGPD), resguardando as informações financeiras e pessoais trocadas na operação, limitadas ao estritamente necessário para a execução dos serviços, ressalvado o que a CONTRATANTE autorizar na Cláusula Oitava.
 
-CLÁUSULA OITAVA — DO FORO
-8.1. As Partes elegem o foro da Comarca de Feira de Santana/BA para dirimir controvérsias, renunciando a qualquer outro por mais privilegiado que seja.
+${CLAUSULA_IMAGEM}
+
+CLÁUSULA NONA — DO FORO
+9.1. As Partes elegem o foro da Comarca de Feira de Santana/BA para dirimir controvérsias, renunciando a qualquer outro por mais privilegiado que seja.
 
 E, por estarem justas e contratadas, as partes assinam o presente instrumento digitalmente, com apontamento de testemunha. Assinatura eletrônica válida nos termos da MP 2.200-2/2001 e Lei 14.063/2020.
 

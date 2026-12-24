@@ -12,6 +12,7 @@ import { escapeHtml } from './_sanitize.js';
 import { acessoAssessoria } from '../src/lib/assessoria-acesso.js';
 import { logAtividade } from './_atividade.js';
 import { preencherSignatario } from './_signatario.js';
+import { temEscolhaImagem, marcarEscolhaImagem } from '../src/lib/autorizacaoImagem.js';
 import { pedidoRepetido, respostaRepetido } from './_pedido-unico.js';
 import { prepararEntrega, enviarComDocumento, emailDaParte, comTimbre } from './_contrato-entrega.js';
 import { emailsDaParte } from './_contrato-pdf.js';
@@ -47,7 +48,8 @@ export default async function handler(req) {
 
   let body;
   try { body = await req.json(); } catch { return new Response(JSON.stringify({ error: 'JSON inválido' }), { status: 400, headers }); }
-  const { token, tipo_pessoa, dados, assinatura, docs_identidade, testemunha, geo, evento } = body || {};
+  const { token, tipo_pessoa, assinatura, docs_identidade, testemunha, geo, evento } = body || {};
+  let { dados } = body || {};
 
   // FUNIL DE ASSINATURA (rastreio anônimo): corpo só com { evento, token } — o signatário não tem
   // sessão, então registramos "abriu o link"/"avançou etapa" na linha do tempo de QUEM CRIOU o
@@ -175,9 +177,16 @@ export default async function handler(req) {
   const assinado_em = new Date().toISOString();
   // O texto ASSINADO não pode ter lacuna (01/10): marcador do signatário que sobrou é preenchido com o
   // que ele próprio digitou no formulário de assinatura, ANTES do hash — o hash vincula o texto final.
-  const conteudoFinal = preencherSignatario(contrato.conteudo || '', {
+  let conteudoFinal = preencherSignatario(contrato.conteudo || '', {
     nome: dados?.nome, documento: dados?.cpf || dados?.cnpj, endereco: typeof dados?.endereco === 'string' ? dados.endereco : null,
   });
+  // AUTORIZAÇÃO DE IMAGEM (24/12): a escolha entra no TEXTO (e no hash) e fica consultável em
+  // dados_signatario.autoriza_imagem. Sem escolha explícita, vale NÃO AUTORIZO.
+  if (temEscolhaImagem(conteudoFinal)) {
+    const autoriza = body.autoriza_imagem === true;
+    conteudoFinal = marcarEscolhaImagem(conteudoFinal, autoriza);
+    dados = { ...dados, autoriza_imagem: autoriza };
+  }
   // Hash inclui o CONTEÚDO do contrato → vincula a assinatura ao texto assinado
   const hash = await sha256(conteudoFinal + JSON.stringify(dados) + assinatura + token + assinado_em);
 

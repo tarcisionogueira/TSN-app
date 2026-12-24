@@ -6,6 +6,20 @@
 
 
 
+## 24/12 — Revista: "Arremate de destaque" e autorização de imagem no termo de assessoria
+
+**Decisões do dono:** a revista mostra um arremate de cliente por edição, com foto do vídeo, fala transcrita e a operação (objetivo: autoridade).
+Matheus e Ana Paula em janeiro (nº 1), Marcos e Ingrid em fevereiro (nº 2); **os dois casais já autorizaram** (dono, 24/12). A cláusula nova vale só
+para **novas contratações**: termo já enviado ou assinado fica como está.
+- Tipos de página `arremate_destaque` e `arremate_operacao` em `LeitorRevista.jsx`. Duas páginas por edição, após a página 7 (a 3 e a 4 são citadas no texto).
+  O texto mora só no banco; quem insere é `revista_inserir_paginas(edicao, depois_de, paginas)`.
+- Não publicar: endereço, nome de ocupante, valor de dívida, documentos, advogado.
+- **Valor de mercado do Marcos só pelo terreno** (o galpão está em ruína): R$ 550/m² (mediana do Índice para terreno no Subaé) × 6.335 m² = R$ 3,48 mi.
+  O relatório do caso diz R$ 7,24 mi porque multiplica por 2.500 m² construídos. Base fina (10 lotes de até 800 m²), e a página diz isso.
+- Termo de assessoria (imóvel): Cláusula Oitava, de imagem e divulgação da operação; o Foro virou Nona. É ESCOLHA (LGPD exige consentimento livre): o
+  cliente marca na tela, o servidor grava no texto antes do hash e em `dados_signatario.autoriza_imagem`. Sem escolha = NÃO AUTORIZO.
+  Fonte: `src/lib/autorizacaoImagem.js`. Teste: `node scripts/testes/termo-autorizacao-imagem.mjs`. Termo de veículo e do Club não mudaram.
+
 ## 24/12 — WhatsApp: a IA não repassa para a equipe, leva ao agendamento
 
 **Decisão do dono (caso Sidney, corretor):** a IA não direciona a conversa a ninguém da equipe, nem ao dono. Tria o potencial e leva à reunião
