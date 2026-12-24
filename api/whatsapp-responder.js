@@ -62,7 +62,7 @@ import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
 import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
-import { escaladaCabe, proximoDaReuniao, textoReuniaoEspecialista, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
+import { destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
 import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, textoReuniaoMarcada, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
 
@@ -843,7 +843,7 @@ async function trocarPorReuniao(out, { mensagens, memoria, catalogo, capital = n
   const nova = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo, instrucaoInterna: INSTRUCAO_REUNIAO })
     .catch((e) => { console.warn('[wa-resp] resposta pela reunião não gerada:', e?.message || e); return null; });
   const dados = { dossie: nova?.dossie || out.dossie, perfilLead: nova?.perfilLead || out.perfilLead };
-  if (nova && !nova.falhaIa && !nova.escalar && (nova.resposta || nova.agenda) && !RE_CONTATO_PROMETIDO.test(nova.resposta || '')) return { ...nova, acervo: null, ...dados };
+  if (nova && !nova.falhaIa && !nova.escalar && (nova.resposta || nova.agenda) && !RE_CONTATO_PROMETIDO.test(nova.resposta || '') && !disseRepasse(nova.resposta)) return { ...nova, acervo: null, ...dados };
   console.warn('[wa-resp] a IA insistiu no repasse; entra o próximo passo da reunião');
   const pobre = Number(capital) > 0 && Number(capital) < 100000;
   return { ...out, ...dados, escalar: false, escolha: false, encerrar: false, acervo: null,
@@ -1287,7 +1287,9 @@ async function atender(tel, pendentes) {
     return 'erro_ia';
   }
   // 24/12 (dono): quem não é cliente não é repassado à equipe; o caminho é a reunião com o especialista.
-  if (out?.escalar && !escaladaCabe({ out, perfil, falas: mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo), reuniao, arremates })) {
+  const destino = out ? destinoDoRepasse({ out, perfil, falas: mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo), reuniao, arremates }) : 'nada';
+  if (destino === 'escalar') out.escalar = true;
+  if (destino === 'reuniao') {
     out = await trocarPorReuniao(out, { mensagens, memoria: memoriaFinal, catalogo, capital: out.dossie?.capital_valor || baseDossie?.capital_disponivel, comAgenda: !!usaAgenda });
   }
   if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo, emCurso: !!sala });
@@ -2106,7 +2108,9 @@ async function ensaiar(comAgenda = false) {
       const primeira = await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       let out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
       const escalouAntes = !!out?.escalar;
-      if (out?.escalar && !escaladaCabe({ out, falas: c.hist.filter((m) => m.autor === 'pessoa').slice(-1).map((m) => m.texto) })) out = await trocarPorReuniao(out, { ...base, capital: ctx.baseDossie?.capital_disponivel });
+      const destino = out ? destinoDoRepasse({ out, falas: ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo) }) : 'nada';
+      if (destino === 'escalar') out.escalar = true;
+      if (destino === 'reuniao') out = await trocarPorReuniao(out, { ...base, capital: ctx.baseDossie?.capital_disponivel });
       if (agenda && !out?.escalar) out = segurarHorarios(out, ctx.mensagens);
       if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo });
       if (ctx.convitePeloAnuncio && cabeConvite(out)) { if (ctx.garantirConvite) out.grupo = true; if (out.grupo) out.resposta = completarConvite(out.resposta, grupo); }

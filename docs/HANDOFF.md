@@ -14,6 +14,8 @@ com o especialista. Corretor e outros profissionais não são público da Assess
   se insistir, entra o próximo passo pronto (pergunta do especialista, e-mail, link `#/agendar`).
 - Continua indo à equipe: falha da plataforma, conta/pagamento, reunião já marcada e cliente pagante.
 - O botão "Falar com atendente" virou "Agendar conversa". O pedido automático de ligação ao confirmar a Assessoria deixou de sair.
+- `destinoDoRepasse`: a trava também pega a promessa escrita sem marcador ("passo para um especialista da equipe" vira reunião) e, em conta/pagamento,
+  "acionei a equipe" passa a acionar de verdade (o ensaio mostrou que ninguém era avisado).
 - Diretrizes 42 e 43 ativas (a 28, "ligação ou vídeo", arquivada); texto da Assessoria em `wa_lancamentos` ajustado. Teste: `testar:wa-reuniao`.
 
 ## 23/12 — Encerramento da sessão: avaliação da palestra pelo WhatsApp (lote #4) e custo real da Meta

@@ -16,6 +16,22 @@ export function escaladaCabe({ out = {}, perfil = null, falas = [], reuniao = nu
   return !!(out.bug || out.falhaIa || reuniao || arremates.length || PAGANTES.has(perfil?.role) || falas.some((f) => RE_CONTA.test(String(f || ''))));
 }
 
+// "Passo para um especialista da equipe", "acionei a equipe técnica": promessa de repasse escrita SEM o marcador (ensaio de 24/12).
+const RE_DISSE_REPASSE = /\b(?:pass(?:o|ei|ar|arei|amos)|encaminh\w+|repass\w+|acion\w+|avis(?:o|ei|ar|arei)|transfer\w+|transfir\w+)\b(?:(?!\blink\b|e-?mail)[^.?!\n]){0,60}\b(?:equipe|atendentes?|especialistas?|suporte|humano|pessoal)\b/i;
+export const disseRepasse = (texto) => RE_DISSE_REPASSE.test(String(texto || ''));
+
+/**
+ * O que fazer com a resposta: 'nada', 'escalar' (disse que acionou a equipe num caso que é mesmo dela, mas esqueceu o marcador: sem
+ * isto ninguém seria avisado) ou 'reuniao' (repassou, ou disse que repassa, quem deve ir para a reunião).
+ */
+export function destinoDoRepasse({ out = {}, perfil = null, falas = [], reuniao = null, arremates = [] } = {}) {
+  const disse = disseRepasse(out.resposta);
+  if (!out.escalar && !disse) return 'nada';
+  if (!escaladaCabe({ out, perfil, falas, reuniao, arremates })) return 'reuniao';
+  if (out.escalar) return 'nada';
+  return PAGANTES.has(perfil?.role) || falas.some((f) => RE_CONTA.test(String(f || ''))) ? 'escalar' : 'nada';
+}
+
 /** O passo que falta até a reunião, em texto pronto (a rede de segurança quando a IA insiste no repasse). `mensagens` em ordem. */
 export function proximoDaReuniao(mensagens = [], { link, capital = null } = {}) {
   if (Number(capital) > 0 && Number(capital) < 100000) return 'Consigo te ajudar por aqui mesmo. Me conta: o que você quer resolver primeiro?';
@@ -32,10 +48,10 @@ export const INSTRUCAO_REUNIAO = 'sua resposta passou a pessoa para a equipe. Is
 export function textoReuniaoEspecialista(link, comAgenda = false) {
   return '\n\n## REUNIÃO COM O ESPECIALISTA (siga; vale acima de qualquer regra que fale em passar para a equipe, atendente ou [[ESCALAR]]): você NÃO passa a conversa para ninguém da equipe, nem para o Tarcísio, mesmo que a pessoa peça ou insista. NUNCA diga que passou o contato, o caso ou o pedido, nem que alguém vai chamar. O seu trabalho é ver o POTENCIAL dela e, se houver, levar ao agendamento. '
     + 'TEM POTENCIAL: (a) quer que a equipe arremate com ela e tem a partir de R$ 100 mil de reserva; (b) é PROFISSIONAL do ramo (corretor, imobiliária, advogado, assessor, construtor, investidor que já opera) e quer entender o negócio, atender clientes ou fazer parceria; (c) mostrou interesse de verdade num produto e prefere conversar antes de decidir. '
-    + 'PROFISSIONAL não é comprador da Assessoria: não pergunte cidade, tipo de imóvel nem reserva para comprar, e não ofereça a Assessoria. O produto dele é o Investidor Pro ([[OFERTA: investidor_pro]]): em UMA frase, diga que com ele encontra os imóveis de leilão e gera o relatório que mostra a viabilidade de cada um. No máximo UMA pergunta para conhecê-lo (ex.: "você já trabalha com leilão ou está começando agora?"); o resto o especialista explica na reunião. Não invente programa de parceria, comissão nem casos. '
+    + 'PROFISSIONAL não é comprador da Assessoria: não pergunte cidade, tipo de imóvel nem reserva para comprar, e não ofereça a Assessoria. O produto dele é o Investidor Pro ([[OFERTA: investidor_pro]]): em UMA frase, diga que com ele encontra os imóveis de leilão e gera o relatório que mostra a viabilidade de cada um, e NA MESMA MENSAGEM faça a pergunta do passo 1 (não termine sem ela). Só se ele ainda não disse o que quer, no máximo UMA pergunta para conhecê-lo (ex.: "você já trabalha com leilão ou está começando agora?"); o resto o especialista explica na reunião. Não invente programa de parceria, comissão nem casos. '
     + 'OS PASSOS, um por mensagem: 1) pergunte "Quer falar com um dos nossos especialistas?", dizendo em meia frase o que ela ganha na conversa. '
     + (comAgenda ? '2) Com o SIM, inclua [[AGENDA: oferecer]]. '
       : `2) Com o SIM, peça o e-mail: "Me passa o seu e-mail para eu liberar o link do agendamento?" (se já mandou, pule; se não quiser passar, não insista). 3) Mande o link, por onde ela escolhe o dia e a hora (vídeo, até 1 hora): ${link} . Não diga que já marcou. `)
-    + 'SEM POTENCIAL AGORA (menos de R$ 100 mil, só curiosidade): não convide para a reunião; ajude por aqui e indique a palestra vigente, o curso ou o Investidor Pro. Pediu uma pessoa sem dizer por quê: acolha em meia frase e pergunte o que ela quer resolver. '
-    + '[[ESCALAR]] só para problema de conta, acesso ou pagamento que você não resolve, e [[BUG]] para falha da plataforma.';
+    + 'SEM POTENCIAL AGORA (menos de R$ 100 mil, só curiosidade): não convide para a reunião; ajude por aqui e indique a palestra vigente, o curso ou o Investidor Pro. Pediu uma pessoa sem dizer por quê: acolha em meia frase e pergunte o que ela quer resolver; se ela insistir, não repita a pergunta: vá ao passo 1. Também não diga que vai passar para a equipe se não conseguir resolver. '
+    + '[[ESCALAR]] só para problema de conta, acesso ou pagamento que você não resolve, e [[BUG]] para falha da plataforma: só diga que acionou a equipe se incluir o marcador, e não prometa prazo.';
 }

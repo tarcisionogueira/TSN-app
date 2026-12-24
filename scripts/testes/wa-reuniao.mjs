@@ -1,7 +1,7 @@
 // 24/12 (dono, caso Sidney): quem não é cliente nunca é repassado à equipe; com potencial, vai para a reunião agendada.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { escaladaCabe, proximoDaReuniao, textoReuniaoEspecialista } from '../../api/_wa-reuniao.js';
+import { escaladaCabe, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista } from '../../api/_wa-reuniao.js';
 import { ficouDevendo } from '../../api/_wa-fluxo.js';
 import { textoCampanhaAssessoria, BOTOES_ESCOLHA } from '../../api/whatsapp-responder.js';
 const L = 'https://www.bidprobrasil.com.br/#/agendar'; const e = { escalar: true };
@@ -13,6 +13,13 @@ assert.equal(escaladaCabe({ out: e, perfil: { role: 'explorador' }, falas: ['oi'
 for (const f of ['Paguei e não liberou', 'quero reembolso', 'não consigo acessar minha conta', 'quero cancelar a assinatura']) assert.ok(escaladaCabe({ out: e, falas: [f] }), f);
 assert.ok(escaladaCabe({ out: { bug: true } })); assert.ok(escaladaCabe({ out: { falhaIa: true } }));
 assert.ok(escaladaCabe({ out: e, perfil: { role: 'top2' } })); assert.ok(escaladaCabe({ out: e, reuniao: { id: 1 } }));
+
+const d = (resposta, falas, x = {}) => destinoDoRepasse({ out: { resposta, ...x }, falas });
+assert.equal(d('Se for algo que eu não consiga resolver, passo para um especialista da equipe.', ['Quero uma pessoa']), 'reuniao');
+assert.equal(d('Acionei a equipe técnica agora.', ['Paguei o curso e não consigo acessar']), 'escalar', 'disse que acionou: aciona mesmo');
+assert.equal(d('Acionei a equipe técnica agora.', ['Paguei'], { escalar: true }), 'nada'); assert.equal(d('Oi', ['oi'], { escalar: true }), 'reuniao');
+for (const s of ['Quer falar com um dos nossos especialistas?', 'Me passa o seu e-mail para eu liberar o link do agendamento?', 'Vou passar o link para você falar com o especialista.', 'A equipe acompanha você do edital à posse.', 'Um advogado e a equipe do lado.']) assert.ok(!disseRepasse(s), s);
+assert.ok(!disseRepasse(proximoDaReuniao([P('oi')], { link: L })));
 
 const passo = (m, c) => proximoDaReuniao(m, { link: L, capital: c });
 const perg = I(passo([P('oi')])); assert.match(perg.conteudo, /especialistas\?$/);
