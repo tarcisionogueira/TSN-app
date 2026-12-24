@@ -55,6 +55,6 @@ ok('cidade do corpo continua valendo', cid(cidadeDoCorpo('DESCRIÇÃO keyboard_a
 ok('linhas de ônibus não são veículo; ônibus é', !ehVeiculoInteiro('38 LINHAS INTERMUNICIPAIS DE ONIBUS 12 ONIBUS SCANIA K310') && ehVeiculoInteiro('ONIBUS SCANIA K310'));
 const vz = veiculoDoLote({ titulo: 'GM / VECTRA GLS; PLACA ABC-1234; ANO/MODELO 2000/2001; COR PRETA', descricao: '', valor_minimo: 4000, url_lote: 'https://x.com.br/leilao/s/lote_id/1', data_leilao: '2099-01-01' }, { id: '1', fonte: 'X' });
 ok('placa não entra no modelo', vz.row?.modelo === 'VECTRA GLS' && vz.row?.ano_modelo === 2001, vz.row?.modelo || vz.motivo);
-ok('carro e ações de empresa não são imóvel', ['FIAT STRADA', 'AÇÕES DA EMPRESA X EMPREENDIMENTOS IMOBILIÁRIOS LTDA'].every(tituloNaoEhImovel));
+ok('carro e ações de empresa não são imóvel', ['FIAT STRADA', 'KAWASAKI / VULCAN S ABS (NACIONAL)', 'AÇÕES DA EMPRESA X EMPREENDIMENTOS IMOBILIÁRIOS LTDA'].every(tituloNaoEhImovel));
 ok('imóvel com nome parecido continua imóvel', !['TERRENO NA AVENIDA HENRY FORD', 'FORD COMERCIAL - SALA 12', 'FRAÇÃO DE TERRENO', 'EM IMBÉ, NA RUA PASSO FUNDO', 'PARTICIPAÇÃO DE 50% EM CASA'].some(tituloNaoEhImovel));
 if (falhas) { console.error(`${falhas} falha(s)`); process.exit(1); }

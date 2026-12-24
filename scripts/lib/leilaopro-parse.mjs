@@ -399,7 +399,7 @@ export function tituloNaoEhImovel(titulo = '') {
   const t = String(titulo || '').trim();
   if (/^(?:a[çc][õo]es|cotas|quotas|participa[çc][ãa]o)\s+(?:sociais\s+|societ[áa]ria\s+)?(?:d[aeo]|n[ao])\s+(?:empresa|sociedade)/i.test(t)) return true;
   if (/\b(?:im[óo]ve(?:l|is)|terreno|casa|apart|apto|sala|loja|pr[ée]dio|edif[íi]cio|galp|lote urbano|[áa]rea|matr[íi]cula|hectare|rua|avenida)/i.test(t)) return false;
-  return /^(?:(?:um|01)\s+)?(?:ve[íi]culo|autom[óo]vel|motocicleta|caminh[ãa]o|caminhonete|fiat|vw|volkswagen|gm|chevrolet|ford|honda|yamaha|renault|toyota|hyundai|citro[eë]n|peugeot|nissan|mitsubishi|mmc)[\s/]/i.test(t);
+  return /^(?:(?:um|01)\s+)?(?:ve[íi]culo|autom[óo]vel|motocicleta|caminh[ãa]o|caminhonete|fiat|vw|volkswagen|gm|chevrolet|ford|honda|yamaha|renault|toyota|hyundai|citro[eë]n|peugeot|nissan|mitsubishi|mmc|kawasaki|suzuki|jeep|bmw|audi|kia|scania|volvo|iveco|m\.? ?benz|mercedes|dafra|shineray|triumph|harley)[\s/]/i.test(t);
 }
 
 // "TERRENO DE ESQUINA COM 414 M2 EM CACHOEIRINHA RS - AVENIDA…" (24/12, JAC): "em <cidade> UF" sem barra nem hífen. A sigla
