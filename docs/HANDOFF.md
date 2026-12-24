@@ -6,6 +6,14 @@
 
 
 
+## 24/12 — WhatsApp: caso Geovane (oferta repetida e adiamento) e mídia visível na conversa
+
+- **Caso Geovane:** já tinha visto o curso várias vezes, disse "quero um imóvel barato" e recebeu a oferta de novo; depois "quando eu for comprar aí falo com vcs" e ouviu outra pergunta. `_wa-retomada.js`: `semTerceiraOferta` (mesmo produto oferecido 2 vezes = responde e faz UM convite ao especialista; não vale quando ela pede preço, link ou o produto, nem logo após avaliar a palestra) e `adiou` (despedida educada; também não recebe retomada).
+- **Achado no teste:** `aceitouProduto` lia "Quero um imóvel barato" como sim ao curso, porque começa com "quero" (`RE_QUER_IMOVEL`, `_wa-venda.js`).
+- **Depois do não:** `depoisDoNao` tira as perguntas e, se já conversou e viu a oferta, faz o convite único. Quem já recebeu o link não ouve "faz sentido?" outra vez.
+- **Mídia no Atendimento (dono):** `api/wa-midia.js` + `_wa-midia.js` + `MidiaWa.jsx` mostram foto, figurinha, vídeo e documento, e dão play no áudio. O arquivo vai para `documentos/whatsapp-midia/` (só equipe; o recusado pela triagem não é guardado). O webhook não gravava o id da figurinha: as 3 antigas não têm volta. A CSP não tinha `media-src` e bloqueava o player. Reação com emoji só no número oficial.
+- **Placar da avaliação da palestra (24/12, 18h):** 9 "Muito boa", 2 "Não gostei", nenhum sim, link ou compra. Balanço final em 26/12 e conferência da mídia no login real: ver `pendencias_projeto`.
+
 ## 24/12 — Telas de arrematados e do caso no celular + três funções do Início fechadas
 
 - **Publicado:** `6a59bab2` (documentos do veículo), `8828fd60` (Arrematados, Veículos arrematados, Assessorados, cartório, cabeçalho) e
