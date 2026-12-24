@@ -71,5 +71,8 @@ for (const nome of ['LEILÃO DE VEÍCULOS DIVERSOS', 'LEILÃO ONLINE DE MÓVEIS 
   assert.equal(lerPaginaVeiculoLeilaoPro(pagina(`INFORMAÇÕES ADICIONAIS keyboard_arrow_down Leilão ${nome} Data do Leilão SEG.`)).empresa, false, nome);
 
 // Página sem os blocos (template mudou): sem ficha, sem prova.
+// 24/12: leilão da Senad = órgão público (bem perdido em favor da União).
+const senad = 'DESCRIÇÃO keyboard_arrow_down CIRCULÁVEL ÚLTIMOS LANCES 3 keyboard_arrow_down x INFORMAÇÕES ADICIONAIS keyboard_arrow_down Leilão LEILÃO SENAD - TD Data do Leilão QUA.';
+assert.equal(lerPaginaVeiculoLeilaoPro(senad).orgaoPublico, true);
 assert.deepEqual(lerPaginaVeiculoLeilaoPro('<html></html>'), { leilao: null, judicial: false, orgaoPublico: false, empresa: false, descricao: null, observacoes: null });
 console.log('leilaopro-veiculo: ok');

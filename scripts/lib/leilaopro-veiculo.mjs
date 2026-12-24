@@ -37,7 +37,8 @@ function blocoJudicialPreenchido(txt) {
   }
   return false;
 }
-const RE_ORGAO = /\b(prefeitura|munic[íi]pio|c[âa]mara (?:municipal|de vereadores)|governo d[oe]|secretaria|celic|detran|daer|dnit|autarquia|cons[óo]rcio (?:p[úu]blico|intermunicipal)|servi[çc]o aut[ôo]nomo|saae|fundo municipal)\b/i;
+// 24/12: Senad (Zaccarias, ~60 veículos): bem apreendido e já perdido em favor da União; não há devedor com o carro.
+const RE_ORGAO = /\b(senad|secretaria nacional de pol[íi]ticas sobre drogas|prefeitura|munic[íi]pio|c[âa]mara (?:municipal|de vereadores)|governo d[oe]|secretaria|celic|detran|daer|dnit|autarquia|cons[óo]rcio (?:p[úu]blico|intermunicipal)|servi[çc]o aut[ôo]nomo|saae|fundo municipal)\b/i;
 
 const textoDe = (html) => String(html || '').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
   .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
