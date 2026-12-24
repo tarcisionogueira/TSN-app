@@ -33,6 +33,9 @@ com o especialista. Corretor e outros profissionais não são público da Assess
 - **Abaixo de R$ 100 mil: curso ou Investidor Pro, com link só depois do sim (dono, 24/12).** `api/_wa-venda.js`: `textoVendaComPergunta` no prompt e a trava
   `segurarLinkVenda`, que tira o link de plano, curso ou e-book e deixa a pergunta do benefício. Vale para todo não pagante, na conversa e na retomada.
   A diretriz 32 (palestra para quem tem menos) foi arquivada. Teste: `testar:wa-venda`.
+- `garantirConviteReuniao`: corretor e quem insiste numa pessoa recebem o convite para a reunião, não outra pergunta.
+- **O foco é a compra direta (dono, 24/12):** disse sim, vai o link, sem oferecer conversa junto. Interessou e não fechou, com qualquer reserva: aí a IA oferece
+  agendar com o especialista (botões "Quero comprar" e "Agendar conversa"). Diretriz 44.
 - Diretrizes 42 e 43 ativas (a 28, "ligação ou vídeo", arquivada); texto da Assessoria em `wa_lancamentos` ajustado. Teste: `testar:wa-reuniao`.
 
 ## 23/12 — Encerramento da sessão: avaliação da palestra pelo WhatsApp (lote #4) e custo real da Meta

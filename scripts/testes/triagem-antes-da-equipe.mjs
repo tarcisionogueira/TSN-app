@@ -41,7 +41,7 @@ assert.equal(motivoEscalada({ escalar: true, oferta: 'xyz' }), 'pedido de atendi
   assert.match(roteiro, /TRIAGEM POR PRODUTO/);
   assert.match(roteiro, /VALIDAR O INTERESSE/);
   assert.match(roteiro, /COMO CONVERSAR/);
-  assert.match(roteiro, /Assessoria não tem essa escolha/);
+  assert.match(roteiro, /Assessoria não tem link de compra/);
 }
 console.log('✓ triagem por produto: valida o interesse, escolha link × atendente, Assessoria vai à reunião');
 

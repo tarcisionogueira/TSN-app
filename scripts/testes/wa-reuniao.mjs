@@ -1,7 +1,7 @@
 // 24/12 (dono, caso Sidney): quem não é cliente nunca é repassado à equipe; com potencial, vai para a reunião agendada.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { escaladaCabe, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista } from '../../api/_wa-reuniao.js';
+import { garantirConviteReuniao, escaladaCabe, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista } from '../../api/_wa-reuniao.js';
 import { ficouDevendo } from '../../api/_wa-fluxo.js';
 import { textoCampanhaAssessoria, BOTOES_ESCOLHA } from '../../api/whatsapp-responder.js';
 const L = 'https://www.bidprobrasil.com.br/#/agendar'; const e = { escalar: true };
@@ -21,11 +21,18 @@ assert.equal(d('Acionei a equipe técnica agora.', ['Paguei'], { escalar: true }
 for (const s of ['Quer falar com um dos nossos especialistas?', 'Me passa o seu e-mail para eu liberar o link do agendamento?', 'Vou passar o link para você falar com o especialista.', 'A equipe acompanha você do edital à posse.', 'Um advogado e a equipe do lado.']) assert.ok(!disseRepasse(s), s);
 assert.ok(!disseRepasse(proximoDaReuniao([P('oi')], { link: L })));
 
+const g = garantirConviteReuniao; const r0 = 'Com o Investidor Pro você encontra os imóveis.\n\nVocê já trabalha com leilão?';
+const cor = g(r0, [P('Não estou procurando imóvel sou corretor de imóveis só quero entender como funciona este tipo de negócio')]);
+assert.match(cor, /encontra os imóveis/); assert.match(cor, /especialistas[^?]*\?$/); assert.equal((cor.match(/\?/g) || []).length, 1);
+assert.match(g('O que você precisa?', [P('Quero falar com um atendente'), I('O que você quer resolver?'), P('Quero falar com uma pessoa, não com robô')]), /especialistas\?$/);
+for (const m of [[P('Quero falar com um atendente')], [P('sou corretor e quero uma casa para morar')], [P('sou corretor'), I('Quer falar com um dos nossos especialistas?'), P('não')], [P('sou corretor. Quanto custa?')], [P('meu corretor me falou do leilão')]]) assert.equal(g(r0, m), r0, m.at(-1).conteudo);
+
 const passo = (m, c) => proximoDaReuniao(m, { link: L, capital: c });
 const perg = I(passo([P('oi')])); assert.match(perg.conteudo, /especialistas\?$/);
 const mail = I(passo([perg, P('Ok')])); assert.match(mail.conteudo, /e-mail/); assert.doesNotMatch(mail.conteudo, /https/);
 assert.ok(passo([perg, P('Ok'), mail, P('a@b.com')]).includes(L)); assert.ok(passo([perg, P('Ok'), mail, P('não uso')]).includes(L), 'não insiste no e-mail');
-assert.doesNotMatch(passo([P('oi')], 15000), /especialista/, 'sem capital não vai para a reunião');
+assert.doesNotMatch(passo([P('oi')], 15000), /especialista/, 'sem capital: o produto vem primeiro');
+assert.match(passo([I('O Investidor Pro mostra a viabilidade. Faz sentido para você?'), P('vou pensar')], 15000), /especialistas\?$/, 'interessou e não fechou: agenda');
 
 for (const t of [passo([]), mail.conteudo]) assert.equal(ficouDevendo({ resposta: t }), null);
 assert.equal(ficouDevendo({ resposta: 'Deixa eu passar seu contato para eles entrarem em contato com você.' }), 'contato');

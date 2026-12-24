@@ -30,6 +30,9 @@ const PERGUNTA = {
 const tipoDoLink = (t) => (/\/p\/curso\//i.test(t) ? 'curso' : /\/p\/ebook\//i.test(t) ? 'ebook' : 'investidor_pro');
 export const perguntaDoProduto = (tipo = 'curso') => PERGUNTA[tipo] || PERGUNTA.curso;
 
+/** Já apresentamos curso, Investidor Pro ou livro nesta conversa? */
+export const jaOfereceuProduto = (mensagens = []) => mensagens.some((m) => m.autor_tipo !== 'cliente' && RE_PRODUTO.test(String(m.conteudo || '')));
+
 /** Tira o link de venda que ela ainda não aceitou receber e deixa, no lugar, a pergunta do benefício. */
 export function segurarLinkVenda(resposta, mensagens = []) {
   const txt = String(resposta || '');
@@ -47,8 +50,9 @@ export function segurarLinkVenda(resposta, mensagens = []) {
 /** Bloco do prompt para quem não é pagante. */
 export function textoVendaComPergunta() {
   return '\n\n## CURSO OU INVESTIDOR PRO, E O LINK SÓ DEPOIS DO SIM (dono, 24/12; vale acima de qualquer regra que mande o link na hora): '
-    + 'MENOS DE R$ 100 MIL de reserva: o caminho é o CURSO (quer aprender, tem medo de errar, nunca arrematou) ou a mensalidade do sistema, o INVESTIDOR PRO (já sabe o básico e quer procurar e analisar sozinha, ou achou o curso caro). Não ofereça a Assessoria nem a reunião, nem use [[COMPRAR_OU_EQUIPE]], e não troque a oferta pela palestra (só fale dela se a pessoa perguntar). '
+    + 'MENOS DE R$ 100 MIL de reserva: o caminho é o CURSO (quer aprender, tem medo de errar, nunca arrematou) ou a mensalidade do sistema, o INVESTIDOR PRO (já sabe o básico e quer procurar e analisar sozinha, ou achou o curso caro). Não ofereça a Assessoria e não troque a oferta pela palestra (só fale dela se a pessoa perguntar). '
     + 'COMO OFERECER, para qualquer reserva: 1) em 2 ou 3 frases, diga o que ela ganha com o produto, ligado ao que ela contou, e termine perguntando se faz sentido para ela. NESSA MENSAGEM NÃO VAI LINK, nem a frase "segue o link", e o preço só se ela perguntou. Marque [[OFERTA: produto]]. '
     + '2) SÓ quando ela responder que SIM (ou pedir para comprar ou o link), mande o link do CATÁLOGO exatamente como está, com 1 frase do que fazer lá. '
-    + 'Perguntou preço, garantia ou como funciona: responda e pergunte de novo, em outras palavras, se faz sentido; pergunta não é sim. Disse não ou hesitou: entenda o motivo, sem link.';
+    + 'Perguntou preço, garantia ou como funciona: responda e pergunte de novo, em outras palavras, se faz sentido; pergunta não é sim. Hesitou: entenda o motivo com uma pergunta leve, sem link. '
+    + 'O FOCO É A COMPRA DIRETA: não ofereça a conversa com o especialista junto com o produto nem no lugar dele. INTERESSOU E NÃO FECHOU (gostou mas disse "vou pensar", continua em dúvida depois da sua resposta, ou já recebeu o link e não comprou), com qualquer reserva: aí sim, UMA vez, pergunte se quer falar com um dos nossos especialistas para tirar as dúvidas sobre o produto, com [[COMPRAR_OU_EQUIPE]] em linha separada; com o sim, siga os passos do agendamento. Disse que não tem interesse: não convide.';
 }
