@@ -14,9 +14,15 @@
  *  - `descartar(slug, nome)` tira o que não é imóvel ANTES de abrir o detalhe (cada abertura pode custar
  *    crédito). `<property_type>` não serve para isso: vem `other` até para fazenda (JINKINGS).
  */
+/**
+ * `<end_date>1900-01-01` é o vazio da plataforma (Clique Leilões, 24/12): o leilão tem dia de pregão (`<start_date>`) e não tem
+ * fechamento. Lido ao pé da letra, o lote parecia encerrado há um século e o site inteiro ficava com 0 aberto.
+ */
+export const comFimReal = (xml) => String(xml || '').replace(/(<start_date>\s*(20\d{2}-[\d-]+T[\d:]+)\s*<\/start_date>\s*<end_date>)\s*1900-01-01T[\d:]+/gi, '$1$2');
+
 export function lotesDoFeed(xml, base, { hojeISO = new Date().toISOString().slice(0, 10), descartar } = {}) {
   const urls = new Map();
-  for (const [, item] of String(xml || '').matchAll(/<listing>([\s\S]*?)<\/listing>/gi)) {
+  for (const [, item] of comFimReal(xml).matchAll(/<listing>([\s\S]*?)<\/listing>/gi)) {
     const m = item.match(/<url>\s*([^<\s]*\/lote\/([^<\s/]+)\/(\d+)\/?)\s*<\/url>/i);
     if (!m) continue;
     const [, u, slug, id] = m;

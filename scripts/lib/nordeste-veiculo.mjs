@@ -31,10 +31,13 @@ export function tipoVeiculo(titulo) {
   // Lote de pátio ("VEÍCULO CONSERVADO HONDA CG 125 …") não diz o tipo: moto pela marca/modelo.
   if (/\b(dafra|shineray|traxx|sundown|kasinski|haojue|jtz|garinni)\b/.test(t)
     || /\b(honda|yamaha|suzuki)\b[\s/]*(cg|cb|cbx|biz|pop|titan|fan|bros|nxr|xre|nx|twister|lead|pcx|ybr|factor|fazer|crypton|xtz|lander|neo|yes|intruder|dt|xt)\b/.test(t)) return 'moto';
+  // 24/12 (Grupo Carvalho, Celso Cunha): "HONDA/CB250F", "YAMAHA/YS150 FAZER" saíam carro. A Yamaha não faz carro.
+  if (/\byamaha\b|\bsuzuki\b[\s/]*(?:gt|gsx?|dl|dr|en|gn)\b|\bhonda\b[\s/]*(?:cb|cbr|cg|nxr?|xr|xl|xre|nc|sh|adv|elite|pcx)\s?\d/.test(t)) return 'moto';
   if (/[ôo]nibus/.test(t)) return 'onibus';
   if (/caminh[ãa]o|cavalo mec/.test(t)) return 'caminhao';
   // Modelo que é SÓ caminhão e o título não diz "caminhão" (05/11, Silva: "AXOR 3344S6X4 | Mercedes Benz" saía carro).
   if (/\b(axor|actros|atego|accelo|constellation|tector|stralis)\b/.test(t)) return 'caminhao';
+  if (/\bford\b[\s/]*cargo\b|\b(?:m\.?\s?benz|mercedes(?:[\s-]benz)?)\b[\s/]*l\s?\d{3,4}\b|\biveco\b[\s/]*cursor\b/.test(t)) return 'caminhao';
   if (/reboque|carreta/.test(t)) return 'reboque';
   if (/\bvan\b|furg[ãa]o|utilit[áa]rio/.test(t)) return 'van_utilitario';
   return 'carro';
@@ -43,7 +46,8 @@ export function tipoVeiculo(titulo) {
 // "AUTOMÓVEL CHEVROLET/S10 LTZ DD2 2.8 TDI 4X2 CD DIES. AUT, ANO 2012/2013"
 // "VEÍCULO I/TOYOTA HILUX 4CD SR5, ANO 1998/1998" · "MOTOCICLETA HONDA/CG 160 FAN, ANO 2018/2018"
 export function marcaModeloAno(titulo) {
-  const t = String(titulo || '').replace(/\s+/g, ' ').trim();
+  // "ITAÚNA/MG - LAND ROVER EVOQUE - 2013/2013 - Leilão 00005" (Clique, 24/12): a marca saía "ITAÚNA".
+  const t = String(titulo || '').replace(/\s+/g, ' ').trim().replace(/^[A-Za-zÀ-ÿ' ]{3,40}\/[A-Z]{2}\s+-\s+/, '').replace(/\s+-\s+Leil[ãa]o\s+\d+$/i, '');
   const semTipo = t.replace(/^(ve[íi]culo|autom[óo]vel|motocicleta|motoneta|ciclomotor|moto|[ôo]nibus|micro-?[ôo]nibus|caminh[ãa]o|caminhonete|camioneta|utilit[áa]rio|van|furg[ãa]o|reboque|semi-?reboque|carreta)\b\s*:?\s*/i, '');
   const ano = t.match(/\bano\s*:?\s*(19[5-9]\d|20[0-4]\d)\s*\/\s*(19[5-9]\d|20[0-4]\d)/i) || t.match(/\b(19[5-9]\d|20[0-4]\d)\s*\/\s*(19[5-9]\d|20[0-4]\d)\b/);
   // "VEÍCULO CONSERVADO VW GOL 1.0 - 2004/2005": sai o "CONSERVADO" (é o lote de pátio, não a marca)
@@ -54,7 +58,7 @@ export function marcaModeloAno(titulo) {
   let [marcaBruta, ...resto] = corpo.split('/');
   // Sem barra ("I/TOYOTA HILUX" vira "TOYOTA HILUX"): 1ª palavra, se for marca conhecida.
   if (!resto.length) {
-    const m = corpo.trim().match(/^(\S+)\s+(.+)$/);
+    const m = corpo.trim().match(/^(land\s+rover|\S+)\s+(.+)$/i);
     if (m && RE_MARCA.test(m[1])) { marcaBruta = m[1]; resto = [m[2]]; }
   }
   const marca = resto.length ? marcaBruta.trim().toUpperCase().replace(/^M\.?\s*BENZ$/, 'MERCEDES-BENZ') : null; // "Mercedes-Benz" inteiro também é marca (07/12, Emílio Matos)
@@ -65,7 +69,7 @@ export function marcaModeloAno(titulo) {
   };
 }
 
-export const RE_MARCA = /^(honda|yamaha|fiat|ford|volkswagen|vw|chevrolet|gm|renault|toyota|hyundai|nissan|peugeot|citroen|jeep|mitsubishi|suzuki|kawasaki|bmw|iveco|scania|volvo|mercedes(?:-benz)?|m\.?benz|kia|chery|jac|audi|land|dafra|shineray|haojue|agrale|marcopolo|mpolo|chrysler|dodge|porsche|jaguar|subaru|byd|gwm|troller|lifan|caoa|lexus|harley|triumph|ducati|ktm|bajaj|volare|jinbei|foton)$/i;
+export const RE_MARCA = /^(honda|yamaha|fiat|ford|volkswagen|vw|chevrolet|gm|renault|toyota|hyundai|nissan|peugeot|citroen|jeep|mitsubishi|suzuki|kawasaki|bmw|iveco|scania|volvo|mercedes(?:-benz)?|m\.?benz|kia|chery|jac|audi|land(?:\s+rover)?|dafra|shineray|haojue|agrale|marcopolo|mpolo|chrysler|dodge|porsche|jaguar|subaru|byd|gwm|troller|lifan|caoa|lexus|harley|triumph|ducati|ktm|bajaj|volare|jinbei|foton)$/i;
 
 const dataISO = v => (v && !isNaN(new Date(v)) ? new Date(v).toISOString() : null);
 

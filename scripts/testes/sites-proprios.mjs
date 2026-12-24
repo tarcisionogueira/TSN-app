@@ -1,0 +1,87 @@
+// Sites próprios (24/12): Grupo Carvalho, Leilões Freire, Celso Cunha, Rossi e Mayco Santos. Páginas sintéticas no formato real;
+// sem placa, telefone, e-mail nem nome de parte.
+import * as P from '../lib/sites-proprios-parse.mjs';
+import { comFimReal, lotesDoFeed } from '../lib/degrau-feed.mjs';
+import { parseDetalhe as detalheLB } from '../lib/leilaobrasil-parse.mjs';
+import { ehVeiculoDoFeed } from '../lib/mgl-parse.mjs';
+import { veiculoDoLote } from '../lib/veiculo-do-lote.mjs';
+import { tipoVeiculo, marcaModeloAno } from '../lib/nordeste-veiculo.mjs';
+import { FONTES_VEICULOS } from '../lib/motor/fontes-veiculos.mjs';
+
+let ok = 0, falhas = 0;
+const eq = (nome, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) ok++; else { falhas++; console.error(`✗ ${nome}\n   veio ${JSON.stringify(a)}\n   era  ${JSON.stringify(b)}`); } };
+const agora = new Date('2026-12-24T12:00:00-03:00');
+const T = P.TENANTS, attr = (o) => JSON.stringify(o).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+const rsc = (s) => `<script>self.__next_f.push([1,${JSON.stringify(s)}])</script>`;
+const linha = (url, det, t) => veiculoDoLote(P.montarRowVeiculo(url, det, t), { id: P.idDaUrl(url), fonte: t.fonte });
+
+// ── Grupo Carvalho ──
+const leilao = (extra = {}) => rsc(`7:["$",{"leilao":${JSON.stringify({ id: 9, name: 'MUNICIPAL - DIREITO A DOCUMENTO', status: 'futuro', cidade: 'UBATUBA', dataHoraEncerramento: '2027-01-11T12:00:00.000Z',
+  edital: 'https://x/edital.pdf', Classificacoes: [{ descricao: 'DIREITO A DOCUMENTO' }], LeilaoLogo: { description: 'Prefeitura Municipal de Ubatuba' },
+  Lotes: [{ id: 81, titulo: 'HONDA / CB250F TWISTER-VERMELHA-2020 / 2021', descricao: 'HONDA / CB250F TWISTER   -COMBUSTIVEL: "GASOL"', lanceMinimo: 780.6, observacao: 'CONSERVADO', cidade: 'BOLSAO SANTA CRUZ DO RIO PARDO', endereco: 'RODOVIA X, KM 1, SANTA CRUZ DO RIO PARDO - SP.', fotos: ['https://x/1.jpg', 'https://x/2.jpg'] }], ...extra })}}]`);
+const lotesC = [...P.detalhesDoCatalogo(leilao(), T.carvalho.base, agora)];
+eq('carvalho: um lote', lotesC.length, 1);
+eq('carvalho: id sai da URL', P.idDaUrl(lotesC[0][0]), '81');
+eq('carvalho: título, valor baixo, cidade e UF', [lotesC[0][1].titulo, lotesC[0][1].valor_minimo, lotesC[0][1].cidade, lotesC[0][1].estado, lotesC[0][1].encerrado], ['HONDA/CB250F TWISTER 2020/2021', 780.6, 'Santa Cruz do Rio Pardo', 'SP', false]);
+const vC = linha(lotesC[0][0], lotesC[0][1], T.carvalho).row;
+eq('carvalho: linha pronta', [vC?.tipo_veiculo, vC?.status_patio, vC?.fotos?.length, vC?.valor_avaliacao, vC?.fonte_id], ['moto', 'confirmado', 2, null, 'grupocarvalho_veic_81']);
+eq('carvalho: evento de sucata fica fora', P.detalhesDoCatalogo(leilao({ name: 'SUCATA PARA DESMONTE' }), T.carvalho.base, agora).size, 0);
+eq('carvalho: sessão passada = encerrado', [...P.detalhesDoCatalogo(leilao({ dataHoraEncerramento: '2026-12-01T12:00:00.000Z' }), T.carvalho.base, agora).values()][0].encerrado, true);
+eq('carvalho: home pula leilão encerrado', [...P.extrairUrlsDeEvento(`<a href="/leilao/novo/9">x</a><a href="/leilao/velho/8">x</a>${rsc('{"status":"futuro","slug":"novo"},{"status":"encerrado","slug":"velho"}')}`, T.carvalho.base).keys()], ['9']);
+
+// ── Leilões Freire ──
+const cartao = (id, s) => `<div class="leilao_titulo"><a href="${T.freire.base}/leilao/${id}">L</a></div><div>${s}</div><div class="home_info_leilao_titulo">L ${s}</div>`;
+eq('freire: só leilão aberto', [...P.extrairUrlsDeEvento(cartao(1, 'Suspenso') + cartao(2, 'Aberto para Lances'), T.freire.base).keys()], ['2']);
+eq('freire: o select traz todos os lotes', [...P.extrairUrlsDeLote('<option value="0">MOSTRAR TODOS</option><option value="31">LOTE 001</option><option value="32">LOTE 002</option>', T.freire.base).keys()], ['31', '32']);
+const freire = (lote = {}, l = {}) => P.parseDetalhe(`<x :data-lote="${attr({ nome: 'RENAULT/KWID ZEN 2, ANO/MODELO 24/25, COR BRANCA A ÁLCOOL.', situacao: 2, valor_lance: '19100.00', valor_avaliacao: '15000.00', midia: '["lotes\\/a.jpeg"]', ...lote })}" :data-leilao="${attr({ titulo: 'PREFEITURA M. DE JOAQUIM GOMES - AL', tipo_leilao_id: 2, data: '2026-12-29T13:00:00.000000Z', arquivo_edital: '[{"download_link":"leiloes\\\\e.pdf"}]', ...l })}"></x>`, `${T.freire.base}/leilao/lote/31`, { agora });
+const f = freire();
+eq('freire: ficha', [f.titulo, f.valor_minimo, f.valor_avaliacao, f.cidade, f.estado, f.link_foto, f.link_edital, f.encerrado],
+  ['RENAULT/KWID ZEN 2 2024/2025', 19100, undefined, 'Joaquim Gomes', 'AL', `${T.freire.base}/storage/lotes/a.jpeg`, `${T.freire.base}/storage/leiloes/e.pdf`, false]);
+eq('freire: retirado = encerrado', freire({ situacao: 3 }).encerrado, true);
+eq('freire: leilão de terceiros não inventa cidade', freire({}, { titulo: 'LEILÃO DE TERCEIROS' }).cidade, null);
+eq('freire: sucata não vira veículo', linha(`${T.freire.base}/leilao/lote/31`, freire({ nome: 'MMC/PAJERO DAKAR SUCATA.' }), T.freire).motivo, 'não é veículo inteiro');
+
+// ── Celso Cunha ──
+eq('celso: cada leilão entra inteiro e com o filtro Circulação', [...P.extrairUrlsDeEvento(`<a href="${T.celso.base}/leilao/42/leilao-x">x</a>`, T.celso.base).values()], [`${T.celso.base}/leilao/42/leilao-x`, `${T.celso.base}/leilao/42/leilao-x?situacao=1`]);
+eq('celso: cartão de sucata não é aberto', [...P.extrairUrlsDeLote('<div class="item"><a href="/lote/1/a">x</a><p> SUCATA, 2016</p></div><div class="item"><a href="/lote/2/b">x</a><p> </p></div>', T.celso.base).keys()], ['2']);
+const celsoHtml = `<div class="box-white title-lote"> SHINERAY/50Q </div><div class="title-leilao"><i></i> Leilão: <a href="/leilao/37/piau">x</a></div><p>Lance atual: R$ 950,00</p><p>Comitente: Município de Piau/MG » Marca: SHINERAY » Ano: 2015/2016 » Tipo de bem: Moto » Pátio: LEILOEIRO Observações</p>`;
+const c = P.parseDetalhe(celsoHtml, `${T.celso.base}/lote/5/x`, { agora });
+eq('celso: ficha', [c.titulo, c.valor_minimo, c.cidade, c.estado, tipoVeiculo(c.titulo)], ['SHINERAY/50Q 2015/2016', 950, 'Piau', 'MG', 'moto']);
+eq('celso: a data vem da página do leilão', [P.eventoCelso(celsoHtml), P.dataEventoCelso('<title>Leilão: X data: 13/01/2027 às 09:30 - Celso</title>')], [`${T.celso.base}/leilao/37/piau`, '2027-01-13T09:30:00-03:00']);
+eq('celso: leilão que já passou encerra o lote', [P.comDataDoEvento(c, '2026-12-01T09:00:00-03:00', agora).encerrado, P.comDataDoEvento(c, '2027-01-13T09:30:00-03:00', agora).encerrado], [true, false]);
+
+// ── Rossi ──
+const card = (id, t) => `<a class="text-center font-16" href="${T.rossi.base}/lote/detalhe/${id}/X"> ${t} </a>`;
+const urlsR = [...P.extrairUrlsDeLote(card(1, '[ VÍDEO ] CAMINHÃO VW 13.150 ANO 2002') + card(2, 'EMPILHADEIRA YALE') + card(3, 'TORNO MECÂNICO'), T.rossi.base).values()];
+eq('rossi: o título do cartão decide o que abrir', urlsR.filter(P.candidataVeiculo).map(P.idDaUrl), ['1']);
+for (const [t, v] of [['TOYOTA BANDEIRANTES - PRATA - ANO 1983', true], ['VW/GOL CL 1.6 MI ANO 1998/1999', true], ['01 UN. - MOTOR 10 HP 380/660', false], ['EIXO ZF MOD. APL 345/350', false],
+  ['CARROCERIA PARA CAMINHÃO TOCO ANO 2010', false], ['VOLVO MOTOR COMPLETO 2012', false], ['Caixa registradora ano 1970', false], ['4 telefones antigos, 2 relógios mecânicos', false]]) eq(`rossi: ${t}`, P.veiculoNoTituloSolto(t), v);
+const rossiImovel = P.parseDetalhe(`<h4 class="no-margin-top m-l-15">LEILÃO EXTRAJUD. ALIENAÇÃO FIDUC.–LEI 9.514/97 -APTO Nº 302 DO BL.51 Araras /SP</h4><p>Lance inicial R$ 214.769,29</p><p>Especificações 1º LEILÃO : R$ 214.769,29 Avaliação - Dia 20/01/2027 às 11h00 a 26/01/2027 às 11h00 - 2º LEILÃO : R$ 167.886,85 - Dívida - Dia 26/01/2027 às 11h01 a 15/02/2027 às 12h00 - área total de 94,647 metros quadrados, sendo 41,850 metros quadrados de área real privativa Local do lote Avenida X, 896, COND. Y. Araras, SP - 00000-000 Últimos lances</p><p>Data: 26.01.2027 às 11:00</p><a href="/lote/matricula/5024/9"> &nbsp;Matricula</a>`, `${T.rossi.base}/lote/detalhe/9#x`, { agora });
+eq('rossi: imóvel com duas praças', [rossiImovel.titulo, rossiImovel.valor_avaliacao, rossiImovel.valor_minimo, rossiImovel.data_leilao, rossiImovel.data_leilao_2, rossiImovel.area_m2, rossiImovel.cidade, rossiImovel.estado, rossiImovel.link_matricula, rossiImovel.encerrado],
+  ['APTO Nº 302 DO BL.51 Araras /SP', 214769.29, 167886.85, '2027-01-26', '2027-02-15', 41.85, 'Araras', 'SP', `${T.rossi.base}/lote/matricula/5024/9`, false]);
+eq('rossi: a URL gravada não leva o título', P.montarRow(`${T.rossi.base}/lote/detalhe/9#abc`, rossiImovel, T.rossi).url_lote, `${T.rossi.base}/lote/detalhe/9`);
+
+// ── Mayco Santos ──
+const feed = (s, cat = 'Imóveis') => JSON.stringify({ lotes: [{ id: 7, titulo: 'Prédio Comercial (218,50 m²)', descricao: 'Avaliação atualizada: R$ 400.000,00.', categoria: cat, leilao: 'Venda Direta Judicial', lance_minimo: 200000, cidade: 'São Luiz', estado: 'RR', encerramento: '2027-02-26T12:00:00-04:00', situacao: s, url: `${T.mayco.base}/leilao?id=7` }] });
+const m = [...P.detalhesDoCatalogo(feed('aberto'), T.mayco.base, agora)][0];
+eq('mayco: ficha', [P.idDaUrl(m[0]), m[1].valor_avaliacao, m[1].valor_minimo, m[1].area_m2, m[1].modalidade, m[1].data_leilao, m[1].encerrado], ['7', 400000, 200000, 218.5, 'judicial', '2027-02-26', false]);
+eq('mayco: só imóvel; feed ilegível = vazio', [P.detalhesDoCatalogo(feed('aberto', 'Veículos'), T.mayco.base, agora).size, P.detalhesDoCatalogo('<html>', T.mayco.base, agora).size], [0, 0]);
+
+// ── Clique (Degrau): 1900-01-01 = "sem fechamento" ──
+const item = (ini) => `<listing><url>https://x.com/lote/itauna-mg-land-rover-evoque-2013/6/</url><start_date>${ini}</start_date>\n<end_date>1900-01-01T00:00:00</end_date></listing>`;
+eq('clique: vale o dia do pregão', [lotesDoFeed(item('2027-01-12T10:00:00'), 'https://x.com', { hojeISO: '2026-12-24' }).size, lotesDoFeed(item('2026-01-12T10:00:00'), 'https://x.com', { hojeISO: '2026-12-24' }).size], [1, 0]);
+eq('clique: fechamento de verdade não muda', comFimReal('<start_date>2027-01-01T10:00:00</start_date><end_date>2027-01-12T10:00:00</end_date>').includes('2027-01-12'), true);
+eq('clique: Land Rover é veículo', ehVeiculoDoFeed('itauna-mg-land-rover-evoque', ''), true);
+
+// ── IBEC: o bem vem no resumo do leilão ──
+const ibec = (idResumo) => detalheLB(`<script>var lote = ${JSON.stringify({ id: 881, valorAvaliacao: 727102, valorInicial: 727102, leilao: { titulo: '1ª VARA', judicial: true, stats: { lote: { id: idResumo, bem: { siteTitulo: 'TERRENO URBANO', cidade: 'São Gabriel do Oeste', uf: 'MS' } } } } })};</script>`, 'https://www.ibecleiloes.com.br/eventos/leilao/x/lote/881/x');
+eq('ibec: título e cidade do bem', [ibec(881)?.titulo, ibec(881)?.cidade], ['TERRENO URBANO', 'São Gabriel do Oeste']);
+eq('ibec: resumo de outro lote não é usado', ibec(5)?.cidade === 'São Gabriel do Oeste', false);
+
+// ── tipo ──
+for (const [t, tipo] of [['YAMAHA/YS150 FAZER SED', 'moto'], ['HONDA/CB250F TWISTER', 'moto'], ['HONDA/CIVIC LXS', 'carro'], ['HONDA/CR-V EXL', 'carro'], ['FORD/CARGO 2626', 'caminhao'], ['FORD/KA', 'carro'], ['M.BENZ/L 2219', 'caminhao'], ['M.BENZ / L1620', 'caminhao'], ['MERCEDES BENZ CLASSE A 200', 'carro'], ['IVECO/CURSOR 450E33T', 'caminhao'], ['SUZUKI GT-550cc', 'moto'], ['SUZUKI/GRAND VITARA', 'carro']]) eq(`tipo: ${t}`, tipoVeiculo(t), tipo);
+eq('título que começa pela cidade', [marcaModeloAno('ITAÚNA/MG - LAND ROVER EVOQUE 5D - 2013/2013 - Leilão 00005').marca, marcaModeloAno('HONDA/CG 160 FAN 2022/2022').marca], ['LAND ROVER', 'HONDA']);
+eq('a fonte está na lista dos veículos', FONTES_VEICULOS.some((x) => x.chave === 'sitesproprios' && x.veiculos), true);
+
+console.log(`${falhas ? '✗' : '✓'} sites-proprios: ${ok} ok, ${falhas} falha(s)`);
+process.exit(falhas ? 1 : 0);

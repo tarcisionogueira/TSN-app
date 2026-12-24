@@ -188,6 +188,7 @@
     "testar:leiloesbrasilto": "node scripts/testes/leiloesbrasilto-parse.mjs",
     "testar:wrleiloes": "node scripts/testes/wrleiloes-parse.mjs",
     "testar:turani": "node scripts/testes/turani-parse.mjs",
+    "testar:sites-proprios": "node scripts/testes/sites-proprios.mjs",
     "testar:benedetto": "node scripts/testes/benedetto-parse.mjs",
     "testar:cristianoescola": "node scripts/testes/cristianoescola-parse.mjs",
     "testar:d1lance": "node scripts/testes/d1lance-parse.mjs",

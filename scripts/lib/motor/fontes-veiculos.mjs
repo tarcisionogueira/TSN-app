@@ -44,6 +44,8 @@ import suporteoferta from './fontes/suporteoferta.mjs';
 import eleiloes from './fontes/eleiloes.mjs';
 import baston from './fontes/baston.mjs';
 import leiloar from './fontes/leiloar.mjs';
+// 24/12: Grupo Carvalho, Leilões Freire, Celso Cunha e Rossi — sites próprios que nenhuma plataforma cobria.
+import { veiculos as sitesproprios } from './fontes/sitesproprios.mjs';
 
 export const FONTES_VEICULOS = [freitas, globo, leilaobrasil, mgl, jeleiloes, kleiloes, simon, nakakogue, ares, suportev2, vixleiloes, lancevip, portaldosleiloes, leilaoeletronico, suportelei, suedpeter, leilaopro, emiliomatos, mercadobomvalor, leilo, d1lance,
-  grupolance, turani, botelho, benedetto, marcusvinicius, suporteoferta, eleiloes, baston, leiloar];
+  grupolance, turani, botelho, benedetto, marcusvinicius, suporteoferta, eleiloes, baston, leiloar, sitesproprios];

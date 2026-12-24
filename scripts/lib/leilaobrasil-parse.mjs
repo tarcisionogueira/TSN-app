@@ -61,6 +61,8 @@ export const TENANTS = {
   // Parnaíba/MA, evento 270; residencial em Baraúna/PB, evento 500) são os 2 links que extrairUrlsDeLote acha (100%).
   // esleiloes.com.br NÃO entra: lá os eventos são multi-lote (/eventos/leilao/<id>/<slug> sem /lote) e só 1 dos 4 cai
   // neste caminho — a cobertura ficaria < 90%.
+  // 24/12: IBEC (MS) — a home lista os eventos neste mesmo template (/eventos/leilao/<id>/<slug>/lote).
+  ibec: { fonte: 'IBECLEILOES', leiloeiro: 'IBEC Leilões', base: 'https://www.ibecleiloes.com.br' },
   atlantico: { fonte: 'ATLANTICOLEILOES', leiloeiro: 'Atlântico Leilões', base: 'https://atlanticoleiloes.com.br' },
 };
 
@@ -150,6 +152,9 @@ function parseDetalheFallback(html, url) {
 
 export function parseDetalhe(html, url) {
   const lote = extrairJsonLote(html);
+  // IBEC (24/12): o `bem` com título, cidade e foto vem dentro do resumo do leilão (`leilao.stats.lote.bem`). Só vale se for o MESMO lote.
+  const doResumo = lote?.leilao?.stats?.lote;
+  if (lote && !lote.bem && doResumo?.bem?.siteTitulo && doResumo.id === lote.id) return parseLoteObj({ ...lote, bem: { ...doResumo.bem, descricao: lote.descricao || doResumo.bem.siteTitulo } });
   if (lote && !lote.bem && lote.descricao && lote.leilao) return parseLoteObj({ ...lote, bem: bemDaPagina(lote, html) });
   if (!lote || !lote.bem) return parseDetalheFallback(html, url);
   return parseLoteObj(lote);

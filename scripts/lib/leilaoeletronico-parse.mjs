@@ -16,7 +16,7 @@
  * ⚠️ `<rate>` vem em DOIS formatos no mesmo feed: "15000000,00 BRL" (reais) e "169390200 BRL" (CENTAVOS —
  *    lote 2419: price 1693902,00, 1ª praça 169390200 = a avaliação, 2ª 84695100 = 50%). Sem vírgula = centavos.
  */
-import { lotesDoFeed, ehFeedDegrau } from './degrau-feed.mjs';
+import { comFimReal, lotesDoFeed, ehFeedDegrau } from './degrau-feed.mjs';
 import { naoImovelDoFeed, ehVeiculoDoFeed } from './mgl-parse.mjs';
 import { inferirTipo, extrairArea, checarQualidade } from './leilaopro-parse.mjs';
 import { num, plaus, titleCase, montarRowDom, UF_POR_NOME, UFS, cidadeUFBare, semPrefixoCidade } from './dom-parse-util.mjs';
@@ -124,6 +124,7 @@ export const TENANTS = {
   // "Cloudflare 403" (recon antigo pelo domínio raiz); pelo www e sem cabeçalho de navegador, abre.
   legis: { fonte: 'LEGISLEILOES', leiloeiro: 'Legis Leilões', base: 'https://www.legisleiloes.com.br', catalogo: '/sitemap.xml' }, // 295 no feed (108 imóveis, 95 veículos)
   zalli: { fonte: 'ZALLILEILOES', leiloeiro: 'Zalli Leilões', base: 'https://www.zallileiloes.com.br', catalogo: '/sitemap.xml' }, // 43 no feed (~40 aptos SP)
+  clique: { fonte: 'CLIQUELEILOES', leiloeiro: 'Clique Leilões', base: 'https://www.cliqueleiloes.com.br', catalogo: '/sitemap.xml' }, // 24/12
   ag: { fonte: 'AGLEILOES', leiloeiro: 'AG Leilões', base: 'https://www.agleiloes.com.br', catalogo: '/sitemap.xml' }, // 4 no feed (2 imóveis) — NÃO é a AGS (AGSLEILOES)
 };
 
@@ -143,7 +144,7 @@ export function valorDoFeed(s) {
 // praça vencida é "encerrado" no detalhe.
 export function itensDoFeed(xml) {
   const out = new Map();
-  for (const [, item] of String(xml || '').matchAll(/<listing>([\s\S]*?)<\/listing>/gi)) {
+  for (const [, item] of comFimReal(xml).matchAll(/<listing>([\s\S]*?)<\/listing>/gi)) {
     const u = (item.match(/<url>\s*([^<\s]*\/lote\/[^<\s/]+\/(\d+)\/?)\s*<\/url>/i) || []);
     if (!u[2]) continue;
     const tag = (n) => limpo((item.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`, 'i')) || [])[1]);

@@ -38,7 +38,7 @@ const RE_SLUG_NAO_IMOVEL = /ve[ií]culo|onibus|caminhao|carro|moto|maquin|trator
 // Feed (15/10): o slug de veículo às vezes é só marca/modelo (`yamaha-nmax-2020`, `honda-fit-2012`, VIVA) e
 // a plataforma publica lotes de demonstração (`exemplo-de-leilao`, JINKINGS). O nome do lote passa pelo
 // mesmo crivo — "HONDA FIT 2012" sem marca no slug ainda cai.
-const RE_MARCA_VEICULO = /\b(honda|yamaha|suzuki|kawasaki|fiat|volkswagen|vw|chevrolet|gm|ford|toyota|hyundai|renault|nissan|jeep|peugeot|citroen|mitsubishi|kia|bmw|mercedes|audi|scania|iveco|volvo|nmax|biz|titan)\b/i;
+const RE_MARCA_VEICULO = /\b(honda|yamaha|suzuki|kawasaki|fiat|volkswagen|vw|chevrolet|gm|ford|toyota|hyundai|renault|nissan|jeep|peugeot|citroen|mitsubishi|kia|bmw|mercedes|audi|land\s?rover|porsche|dodge|chery|byd|scania|iveco|volvo|nmax|biz|titan)\b/i;
 const RE_DEMO = /exemplo-de-leilao|^exemplo/i;
 export const naoImovelDoFeed = (slug, nome) => RE_SLUG_NAO_IMOVEL.test(slug) || RE_DEMO.test(slug)
   || RE_MARCA_VEICULO.test(slug.replace(/-/g, ' ')) || RE_SLUG_NAO_IMOVEL.test(nome) || RE_MARCA_VEICULO.test(nome);
