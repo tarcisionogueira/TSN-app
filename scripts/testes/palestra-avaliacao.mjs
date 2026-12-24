@@ -61,8 +61,8 @@ assert.ok(situacaoDoModelo(novo, { status: 'APPROVED', category: 'MARKETING' }, 
 assert.ok(situacaoDoModelo(novo, { status: 'REJECTED' }, agora).pausar); assert.ok(situacaoDoModelo(novo, undefined, agora).pausar);
 const h = [{ autor: 'equipe', texto, ocorrido_em: '2026-12-26T12:00:00Z' }, { autor: 'pessoa', texto: 'Muito boa' }];
 assert.equal(palestraAvaliada(h, agora), '17/12'); assert.equal(palestraAvaliada(h, agora + 20 * 86400e3), null); assert.equal(palestraAvaliada([{ autor: 'pessoa', texto }], agora), null);
-assert.ok(!/ao vivo|grava[çc]/i.test(textoPosAvaliacao('17/12', 'x') + OFERTA_POS_NOTA));
-assert.doesNotMatch(textoPosAvaliacao('17/12', 'x', { pagante: true }), /OFERTA: curso/);
+assert.ok(!/ao vivo|grava[çc]/i.test(textoPosAvaliacao('17/12') + OFERTA_POS_NOTA));
+assert.doesNotMatch(textoPosAvaliacao('17/12', { pagante: true }), /OFERTA: curso/);
 const { aceitouProduto, RE_LINK_VENDA } = await import('../../api/_wa-venda.js');
 assert.doesNotMatch(OFERTA_POS_NOTA, RE_LINK_VENDA);
 for (const [t, ok] of [['Sim', true], ['Faz sentido', true], ['Já pensei sim', true], ['Quanto custa?', false], ['Ainda não', false], ['vou pensar', false], ['Já pensei, mas não agora', false]]) assert.equal(aceitouProduto([{ autor_tipo: 'ia', conteudo: OFERTA_POS_NOTA }, { autor_tipo: 'cliente', conteudo: t }]), ok, t);
@@ -70,3 +70,21 @@ const pt = (start, pricing_category, volume, cost, pricing_type = 'REGULAR') => 
 const pr = precosDaMeta({ pricing_analytics: { data: [{ data_points: [pt(1797000000, 'UTILITY', 10, 0.35), pt(1798000000, 'UTILITY', 10, 0.4), pt(1798000000, 'UTILITY', 5, 0, 'FREE_CUSTOMER_SERVICE')] }] } });
 assert.deepEqual([pr.UTILITY.preco, pr.UTILITY.volume, pr.MARKETING], [0.04, 20, undefined]); assert.deepEqual(precosDaMeta({}), {});
 console.log('ok: espera da Meta, conversa e custo');
+
+// Nota baixa → ouvir, completar o dossiê, reunião com o especialista (24/12, dono)
+const { situacaoDaCritica, garantirConviteDaCritica } = await import('../../api/_palestra-avaliacao.js');
+const cv = { autor: 'equipe', texto }; const pes = (t) => ({ autor: 'pessoa', texto: t }); const ia = (t) => ({ autor: 'ia', texto: t });
+const inicio = [cv, pes('Regular'), ia(PEDE_COMENTARIO)];
+assert.equal(situacaoDaCritica([cv, pes('Muito boa')], []), null); assert.equal(situacaoDaCritica([pes('Regular')], []), null);
+assert.equal(situacaoDaCritica(inicio, []).pronto, false, 'primeiro ouve o motivo');
+const comMotivo = [...inicio, pes('faltou exemplo')];
+assert.equal(situacaoDaCritica(comMotivo, []).pronto, true); assert.equal(situacaoDaCritica(comMotivo, ['a cidade']).pronto, false);
+const tres = [...comMotivo, ia('Morar?'), pes('Sim'), ia('Onde?'), pes('Recife'), ia('Quanto?'), pes('pouco')];
+assert.equal(situacaoDaCritica(tres, ['x']).pronto, true, 'três perguntas bastam');
+assert.equal(situacaoDaCritica([...comMotivo, ia('Quer falar com um dos nossos especialistas?'), pes('hoje não')], []).pronto, false, 'convida uma vez');
+assert.equal(situacaoDaCritica([...comMotivo, pes('não tenho interesse')], []).pronto, false);
+assert.match(garantirConviteDaCritica('Obrigado, Ana. Qual a sua cidade?', { pronto: true }), /^Obrigado, Ana\.\n\n.*especialistas\?$/s);
+assert.equal(garantirConviteDaCritica('Oi?', { pronto: false }), 'Oi?'); assert.equal(garantirConviteDaCritica('Oi?', undefined), 'Oi?');
+assert.match(textoPosAvaliacao('17/12', { critica: { faltas: ['a cidade'] } }), /falta saber a cidade/);
+assert.match(textoPosAvaliacao('17/12', { critica: { faltas: [], pronto: true } }), /É AGORA/);
+console.log('ok: nota baixa vai à reunião');

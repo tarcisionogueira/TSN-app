@@ -17,6 +17,14 @@ número ignorada(s)`); evento de conta sem metadata segue; sem a variável, nada
 `scripts/testes/whatsapp-escuta-e-envio.mjs` (nosso / outro / sem metadata). CI verde, produção READY (`b0803ad`).
 Não houve mensagem real de teste depois do deploy. Detalhes do lado da holding: `docs/HANDOFF.md` do repo holding-nogueira.
 
+## 24/12 — Avaliação da palestra: nota baixa vai para a reunião com o especialista
+
+Regra do dono: Regular/Não gostei → ouvir o motivo → completar o dossiê (só o que falta, até 3 perguntas) → convidar para a reunião,
+para reverter e salvar a venda. Vale para qualquer reserva (exceção à regra dos R$ 100 mil). `situacaoDaCritica` diz a hora do convite e
+`garantirConviteDaCritica` o coloca se a IA esquecer. Muito boa segue com OFERTA_POS_NOTA.
+Corrigido junto (Oseias): chamado `em_atendimento` só pelo envio do link da sala (19 dos 96 convidados) atrasava a oferta em 30 min;
+quem responde ao convite volta para a IA na hora, salvo pausa explícita ou quem espera uma pessoa.
+
 ## 24/12 — IA do WhatsApp fecha a venda sozinha (aprendizado de conexão, persuasão e venda)
 
 O dono pediu para conferir se o aprendizado dos livros chegou à IA. Chegou em 17/12 (`0c0e0bb8`, bloco COMO CONVERSAR de

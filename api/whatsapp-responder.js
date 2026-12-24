@@ -39,7 +39,7 @@ import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
-import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, PEDE_COMENTARIO, OFERTA_POS_NOTA } from './_palestra-avaliacao.js';
+import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, situacaoDaCritica, garantirConviteDaCritica, PEDE_COMENTARIO, OFERTA_POS_NOTA } from './_palestra-avaliacao.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa } from './_wa-retomada.js';
@@ -336,7 +336,8 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   // Já assistiu e foi convidada a avaliar (23/12): feedback, dossiê, curso; assessoria pelo agendamento. Sem convite, grupo nem pedido de ligação.
   const assistiu = palestraAvaliada(hist);
   if (assistiu && !['assessorado', 'assessorado_anual'].includes(perfil?.role)) {
-    return { perfil, perfilDossie, posPalestra: true, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${ESTAGIO_POS_PALESTRA.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoTom(mensagens)}${ehPagante(perfil) ? '' : textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda) + textoVendaComPergunta()}${textoPosAvaliacao(assistiu, AGENDA_ASSESSORIA, { pagante: ehPagante(perfil) })}`, mensagens, estagio: ESTAGIO_POS_PALESTRA, grupo: null, baseDossie };
+    const critica = ehPagante(perfil) ? null : situacaoDaCritica(hist, faltaDossie(baseDossie || {}));
+    return { perfil, perfilDossie, posPalestra: true, critica: critica || { faltas: faltaDossie(baseDossie || {}) }, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${ESTAGIO_POS_PALESTRA.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoTom(mensagens)}${ehPagante(perfil) ? '' : textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda) + textoVendaComPergunta()}${textoPosAvaliacao(assistiu, { pagante: ehPagante(perfil), critica: critica || { faltas: faltaDossie(baseDossie || {}) } })}`, mensagens, estagio: ESTAGIO_POS_PALESTRA, grupo: null, baseDossie };
   }
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo, comAgenda });
   const inscricao = await estadoInscricao(tel, conv, hist);
@@ -963,6 +964,12 @@ async function atender(tel, pendentes) {
         await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'nota repetida' });
         return 'avaliacao_repetida';
       }
+      // 24/12 (Oseias): chamado "em atendimento" só porque a equipe mandou o link da sala fazia a oferta esperar 30 min. Quem responde
+      // ao convite da avaliação volta para a IA; o atendente segue designado. Pausa explícita e quem espera uma pessoa ficam como estão.
+      if ((pedir || ofertar) && conv?.chamado_id && !(Date.parse(conv.ia_pausada_ate || '') > agora)) {
+        await sb('PATCH', `chamados?id=eq.${conv.chamado_id}&status=eq.em_atendimento`, { status: 'aberto', atualizado_em: new Date().toISOString() }, 'return=minimal')
+          .catch((e) => console.warn('[wa-resp] chamado da avaliação não voltou para a IA:', e?.message || e));
+      }
       if (pedir && !conv?.optout_em) {
         await enviarERegistrar(tel, PEDE_COMENTARIO, canal);
         await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'avaliacao_palestra' });
@@ -1124,7 +1131,7 @@ async function atender(tel, pendentes) {
   if (pronta?.incerto) { await marcar(meus, { resposta_status: 'erro', resposta_erro: `envio incerto: ${pronta.incerto}`.slice(0, 200) }); return 'erro_envio'; }
   if (pronta) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: pronta }); return pronta; }
 
-  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria, posPalestra, garantirConvite, convitePeloAnuncio } = await montarContexto(tel, conv, pendentes, null, !!agenda);
+  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria, posPalestra, critica, garantirConvite, convitePeloAnuncio } = await montarContexto(tel, conv, pendentes, null, !!agenda);
   // MUITO BOA (24/12, dono): "perguntar se já pensou na oferta, se faz sentido"; o link sai no sim, pela IA. Cliente pagante e quem veio
   // pela Assessoria não recebem esta pergunta: seguem com a IA.
   if (ofertarPosNota && posPalestra && !ehPagante(perfil) && !retomou) {
@@ -1345,6 +1352,7 @@ async function atender(tel, pendentes) {
   else if (out?.resposta) out.resposta = semNomeCompleto(ehPagante(perfil) || posPalestra || usaAgenda || reuniao ? out.resposta : segurarAgenda(out.resposta, mensagens));
   if (out?.resposta && !ehPagante(perfil)) {
     out.resposta = segurarLinkVenda(out.resposta, mensagens, catalogo);
+    if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !out.agenda) out.resposta = garantirConviteDaCritica(out.resposta, critica);
     if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !usaAgenda) out.resposta = garantirConviteReuniao(out.resposta, mensagens, { capital: out.dossie?.capital_valor || baseDossie?.capital_disponivel });
   }
   if (!usaAgenda && out) out.agenda = null;
@@ -2152,11 +2160,17 @@ async function ensaiar(comAgenda = false) {
       avaliou_oferta_ainda_nao: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Ainda não, estou pensando')],
       avaliou_critica: [P('Não gostei'), E(PEDE_COMENTARIO), P('Muito enrolado, só queria vender no final')],
       avaliou_regular: [P('Regular'), E(PEDE_COMENTARIO), P('Podia ter mais exemplos de imóvel ocupado')],
+      regular_direto: [P('Regular, achei muito básico')],
+      regular_segunda: [P('Regular'), E(PEDE_COMENTARIO), P('Achei básico'), I('Obrigado por contar. Você pensa em leilão para morar, alugar ou revender?'), P('Revender')],
+      regular_tres_perguntas: [P('Não gostei'), E(PEDE_COMENTARIO), P('Muito corrido'), I('Você quer morar, alugar ou revender?'), P('Alugar'), I('Em qual cidade?'), P('Curitiba'), I('Quer aprender ou já arrematar?'), P('Aprender')],
+      regular_aceitou: [P('Regular'), E(PEDE_COMENTARIO), P('Achei básico'), I('Numa conversa por vídeo ele olha o seu caso. Quer falar com um dos nossos especialistas?'), P('Quero sim')],
+      regular_recusou: [P('Regular'), E(PEDE_COMENTARIO), P('Achei básico'), I('Quer falar com um dos nossos especialistas?'), P('Reunião não, mas como eu aprendo a analisar?')],
       avaliou_quer_assessoria: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Não tenho tempo, queria que vocês arrematassem para mim, tenho 300 mil, apartamento em Santos para alugar')],
       avaliou_assessoria_email: [P('Muito boa, quero a equipe comigo, tenho 300 mil para apartamento em Santos'), I('Quer falar com um dos nossos especialistas?'), P('Quero'), I('Me passa o seu e-mail para eu liberar o link do agendamento?'), P('ensaio@exemplo.com.br')],
       avaliou_sem_interesse: [P('Regular'), E(PEDE_COMENTARIO), P('Achei ok, mas não tenho interesse agora')],
       nao_participou: [P('Não consegui participar')],
     }).map(([k, h]) => [k, { nome: 'Lia Teste', hist: [{ autor: 'equipe', texto: 'Oi, Lia. Você participou da palestra do BidPro em 17/12, sobre como arrematar imóveis em leilão. Como você avalia a palestra?\n\n[Muito boa · Regular · Não gostei]', ocorrido_em: new Date().toISOString() }, ...h] }])),
+    regular_dossie_completo: { nome: 'Lia Teste', dossie: { objetivo: 'revenda', caminho: 'aprender', capital_valor: 60000, cidades: [{ cidade: 'Curitiba', uf: 'PR' }] }, hist: [{ autor: 'equipe', texto: 'Oi, Lia. Você participou da palestra do BidPro em 17/12, sobre como arrematar imóveis em leilão. Como você avalia a palestra?', ocorrido_em: new Date().toISOString() }, P('Regular'), E(PEDE_COMENTARIO), P('Faltou mostrar como calcular a reforma')] },
     duvida_da_grade: { nome: 'Marcio Teste', hist: [P('O que eu vou aprender no curso e o que vem junto? Tem garantia?')] },
   };
   const catalogo = await catalogoWa();
@@ -2165,7 +2179,7 @@ async function ensaiar(comAgenda = false) {
   const agenda = comAgenda ? { ...(await lerAgenda(sb, '5500000000000')), reserva: null } : null;
   const pares = await Promise.all(Object.entries(casos).map(async ([k, c]) => {
     try {
-      const conv = { nome: c.nome, canal: 'oficial', ...(c.ad ? { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } } : {}), ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
+      const conv = { nome: c.nome, canal: 'oficial', ...(c.dossie ? { dossie: c.dossie } : {}), ...(c.ad ? { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } } : {}), ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist, comAgenda);
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal + (agenda ? textoAgendaParaIa(agenda) : ''), catalogo, comAgenda };
       const primeira = await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
@@ -2181,6 +2195,7 @@ async function ensaiar(comAgenda = false) {
       else if (out?.resposta) out.resposta = semNomeCompleto(ctx.posPalestra || agenda ? out.resposta : segurarAgenda(out.resposta, ctx.mensagens));
       const linkAntes = RE_LINK_VENDA.test(out?.resposta || '');
       if (out?.resposta) out.resposta = segurarLinkVenda(out.resposta, ctx.mensagens, catalogo);
+      if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda) out.resposta = garantirConviteDaCritica(out.resposta, ctx.critica);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !agenda) out.resposta = garantirConviteReuniao(out.resposta, ctx.mensagens, { capital: ctx.baseDossie?.capital_disponivel });
       return [k, { aviso_pago: avisoPago, link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
