@@ -78,6 +78,11 @@ import { viaBanco } from './lib/motor/fetch-fonte.mjs';
 import { repararLatin1Perdido } from './lib/reparar-latin1.mjs';
 import { descricaoDoCard } from './lib/gestao-descricao.mjs';
 import { ehPadrao, fatiarCardsPadrao, pracasPadrao, parseCardPadrao } from './lib/gestao-padrao.mjs';
+import { brutoClassico, brutoGrade, brutoFidalgo, pracasDoEvento, veiculoDaGestao } from './lib/gestao-veiculos.mjs';
+import { listaPorPost, carregarLista, comoCardPadrao, fichaDoLote, FECHADO } from './lib/gestao-fidalgo.mjs';
+import { ehVeiculoInteiro } from './lib/veiculo-do-lote.mjs';
+import { patioPreservado } from './lib/patio-veiculo.mjs';
+import { classificarVazio } from './lib/veiculos-saude.mjs';
 
 // vincoleiloes.com.br: recon 26/07 viu o MESMO back-office (leilao.php?idLeilao=N), mas é uma
 // instalação PRÓPRIA (fotos em vincoleiloes.com.br/sishp, UTF-8, outro layout de lote — ver
@@ -690,6 +695,7 @@ async function coletarEvento(dominio, idLeilao) {
     data_leilao: dataEvento(mEnc ? mEnc[1] : textoData),
     htmlEvento: html, // p/ resolver a foto pelo idLote no HTML INTEIRO (ver parseCard)
   };
+  if (listaPorPost(dominio, html)) return coletarEventoFidalgo(ctx, textoCompleto);
   let cards = fatiarCards(html);
   let parse = parseCard;
   // EVENTO INTEIRO NO LAYOUT CLÁSSICO (21/10). A página traz 20 lotes de "Total de lotes N" (granado
@@ -749,11 +755,111 @@ async function coletarEvento(dominio, idLeilao) {
   // Leilão de lote único: o título do leilão descreve o lote (ver parseCardGrade/parseCard).
   ctx.lotesNoEvento = cards.length;
   const rows = [];
+  // VEÍCULOS (24/12, #817): o card que não é imóvel era jogado fora com a página já baixada. Ver lib/gestao-veiculos.mjs.
+  ctx.pracas = pracasDoEvento(textoData.length > 100 && idxData >= 0 ? textoCompleto.slice(Math.max(0, idxData - 100), idxData + 400) : cabecalho);
+  ctx.judicial ??= /Tipo:\s*Judicial/i.test(textoCompleto);
+  const bruto = parse === parseCard ? brutoClassico : parse === parseCardGrade ? brutoGrade : null;
+  const veiculos = [];
   for (const c of cards) {
     const row = parse(c, ctx);
-    if (row) rows.push(row);
+    if (row) { rows.push(row); continue; }
+    const b = bruto?.(c);
+    if (b) veiculos.push({ card: c, bruto: b, ctx });
   }
-  return { rows, bloqueado: false, total: cards.length, leiloeiro: ctx.leiloeiro, imoveisDeclarados: ctx.imoveisDeclarados };
+  return { rows, veiculos, bloqueado: false, total: cards.length, leiloeiro: ctx.leiloeiro, imoveisDeclarados: ctx.imoveisDeclarados };
+}
+
+// FIDALGO desde 24/12: a lista vem por POST com sessão e o card não traz a descrição — a página do lote traz (ver
+// lib/gestao-fidalgo.mjs). Vale para o computador, o celular e o GitHub (acesso direto); a leitura pelo banco não mantém
+// sessão, então onde o site recusar o acesso direto a primeira recusa encerra o domínio na rodada (sem insistir).
+let detalhesFidalgo = 0, fidalgoRecusou = false;
+const FIDALGO_FICHAS_CAP = Number(process.env.GESTAO_FIDALGO_CAP || 200);
+async function coletarEventoFidalgo(ctx, textoCompleto) {
+  if ((!RESIDENCIAL && !GRATIS) || fidalgoRecusou) return { rows: [], veiculos: [], bloqueado: true };
+  let lista;
+  try { lista = await carregarLista(ctx.idLeilao); }
+  catch (e) { console.error(`  [fidalgo] ${e?.message || e}`); fidalgoRecusou = !RESIDENCIAL; return { rows: [], veiculos: [], bloqueado: true }; }
+  if (lista.cards.length < lista.declarados) console.error(`  [fidalgo] leilão ${ctx.idLeilao}: ${lista.cards.length} de ${lista.declarados} lotes lidos`);
+  ctx.judicial = /Leil[ãa]o:\s*Judicial/i.test(textoCompleto);
+  Object.assign(ctx, pracasPadrao(textoCompleto));
+  ctx.pracas = [ctx.data_leilao, ctx.data_leilao_2].filter(Boolean);
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const vencido = ctx.pracas.length > 0 && [...ctx.pracas].sort().pop() < hoje;
+  const rows = [], veiculos = []; let semFicha = 0;
+  for (const c of vencido ? [] : lista.cards.filter((x) => !FECHADO.test(x.status))) {
+    let ficha = null;
+    if (detalhesFidalgo < FIDALGO_FICHAS_CAP) {
+      detalhesFidalgo++;
+      const h = await bd(`https://${ctx.dominio}/lote.php?idLote=${c.idLote}`, { valido: (x) => !!x && /lote-detalhe-descricao/.test(x) });
+      ficha = h ? fichaDoLote(h) : null;
+      await sleep(250);
+    }
+    // Sem a ficha o card diz só "Imóvel 800m²": gravar trocaria o título e a descrição bons de ontem por isso.
+    if (!ficha) { semFicha++; continue; }
+    if (c.classe === 'veiculo') {
+      veiculos.push({ ctx: { ...ctx, htmlEvento: c.html }, card: { idLote: c.idLote, vendaDireta: false, html: c.html }, bruto: brutoFidalgo(c, ficha) });
+      continue;
+    }
+    const row = parseCardPadrao(comoCardPadrao(c, ficha), { ...ctx, htmlEvento: '' });
+    if (!row) continue;
+    if (ficha.avaliacao > row.valor_minimo) row.valor_avaliacao = ficha.avaliacao;
+    rows.push(row);
+  }
+  if (semFicha) console.error(`  [fidalgo] leilão ${ctx.idLeilao}: ${semFicha} lote(s) sem a página do lote — fica o que já está gravado`);
+  return { rows, veiculos, bloqueado: false, total: lista.cards.length, leiloeiro: ctx.leiloeiro, imoveisDeclarados: lista.cards.filter((x) => x.classe === 'imovel').length };
+}
+
+// Grava os veículos lidos nas mesmas páginas dos imóveis. Só o layout em grade abre a página do lote (sem descrição no
+// card), e só de lote vigente com cara de veículo. Nunca derruba a coleta de imóveis: o erro vai para a saúde própria.
+const VEIC_DETALHE_CAP = Number(process.env.GESTAO_VEIC_DETALHE_CAP || (RESIDENCIAL || GRATIS ? 80 : 0));
+async function coletarVeiculos(candidatos, { incompleta }) {
+  const FONTE = 'GESTAOLEILOES_VEICULOS';
+  const porId = new Map(), motivos = new Map(); let abertos = 0, sem = 0;
+  const conta = (m) => motivos.set(m, (motivos.get(m) || 0) + 1);
+  for (const { card, bruto, ctx } of candidatos) {
+    let r = veiculoDaGestao(bruto, card, ctx);
+    if (bruto.precisaDetalhe && r.row) {
+      if (porId.has(r.row.fonte_id)) continue;            // mesma instalação em outro domínio
+      if (!ehVeiculoInteiro(bruto.titulo)) { conta('não é veículo inteiro'); continue; }
+      if (abertos >= VEIC_DETALHE_CAP) { sem++; continue; }
+      abertos++;
+      const h = await bd(r.row.link_lote, { valido: (x) => !!x && /Descri[çc][ãa]o do lote/i.test(x) });
+      const d = h ? extrairDetalheGrade(h) : {};
+      // Sem a ficha não dá para saber se é sucata ou se está com o executado: não grava pela metade.
+      if (!d.descricao) { sem++; continue; }
+      r = veiculoDaGestao({ ...bruto, descricao: [d.descricao, d.endereco ? `Local do bem: ${d.endereco}` : ''].filter(Boolean).join(' ') }, card, ctx);
+      await sleep(300);
+    }
+    if (!r.row || r.motivo) { conta(r.motivo); continue; }
+    if (!porId.has(r.row.fonte_id)) porId.set(r.row.fonte_id, r.row);
+  }
+  const rows = [...porId.values()];
+  const porque = [sem ? `sem detalhe ${sem}` : '', ...[...motivos].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([m, n]) => `${m}: ${n}`)].filter(Boolean).join(' · ');
+  console.log(`\n🚗 veículos: ${rows.length} prontos de ${candidatos.length} candidato(s)${porque ? ` · ${porque}` : ''}`);
+  for (const v of rows) console.log(`  [${DRYRUN ? 'seco' : 'ok'}] ${v.fonte_id} · ${v.tipo_veiculo} · ${v.marca || '?'} ${v.modelo || ''} ${v.ano_modelo || ''} · R$ ${v.valor_minimo} · ${v.cidade || '?'}/${v.estado || '?'} · ${String(v.data_leilao).slice(0, 10)} · pátio ${v.status_patio}`);
+  if (DRYRUN) return;
+  if (rows.length) {
+    const { data, error } = await supabase.from('veiculos_leilao').select('fonte_id,status_patio,status_patio_motivo').eq('fonte', 'GESTAOLEILOES').in('fonte_id', rows.map((v) => v.fonte_id));
+    if (error) throw new Error(`leitura dos veículos já gravados: ${error.message}`);
+    const ant = new Map((data || []).map((v) => [v.fonte_id, v]));
+    const grupos = new Map();   // mesmo conjunto de colunas por upsert: foto que não veio hoje não apaga a de ontem
+    for (const v of rows) {
+      const a = ant.get(v.fonte_id);
+      if (patioPreservado(v, a)) { v.status_patio = a.status_patio; v.status_patio_motivo = a.status_patio_motivo; }
+      const k = Object.keys(v).sort().join(','); (grupos.get(k) || grupos.set(k, []).get(k)).push(v);
+    }
+    let n = 0;
+    for (const g of grupos.values()) for (let i = 0; i < g.length; i += 100) {
+      const { data: ok, error: e } = await supabase.from('veiculos_leilao').upsert(g.slice(i, i + 100), { onConflict: 'fonte,fonte_id' }).select('id');
+      if (e) throw new Error(`upsert veículos: ${e.message}`);
+      n += ok?.length || 0;
+    }
+    console.log(`✅ ${n} veículos do cluster gravados/atualizados.`);
+  }
+  const lidos = rows.length + sem + [...motivos.values()].reduce((a, n) => a + n, 0);
+  const vazio = incompleta ? null : classificarVazio({ fetchOk: true, rows, enumerados: candidatos.length, lidos, porRegra: motivos.get('encerrado') || 0, porque });
+  await registrarSaude(supabase, FONTE, rows, ESTRATEGIA, { ok: rows.length > 0 || !!vazio, vazio: !!vazio, semCota: semCotaVisto, enumerados: candidatos.length,
+    motivo: vazio || (rows.length ? null : `${candidatos.length} candidatos e nenhum gravado (${porque || 'eventos não abriram'})`) });
 }
 
 async function debugRecon() {
@@ -812,10 +918,12 @@ async function main() {
 
   // 2) Coleta cada evento; dedup GLOBAL de lotes por idLote (fonte_id).
   const porId = new Map();
+  const candVeiculos = [];
   let bloq = 0;
   for (const { dom, id } of alvo) {
-    const { rows, bloqueado, total, imoveisDeclarados } = await coletarEvento(dom, id);
+    const { rows, veiculos, bloqueado, total, imoveisDeclarados } = await coletarEvento(dom, id);
     if (bloqueado) { bloq++; continue; }
+    candVeiculos.push(...veiculos);
     for (const r of rows) if (!porId.has(r.fonte_id)) porId.set(r.fonte_id, r);
     console.log(`  [${dom}] evento ${id}: ${total ?? 0} card(s) lido(s) · +${rows.length} imóvel(is)${imoveisDeclarados != null ? ` de ${imoveisDeclarados} declarado(s)` : ''} (total únicos ${porId.size})`);
     await sleep(500);
@@ -832,6 +940,11 @@ async function main() {
     if (/^gestao_sfrazao_/.test(k) && r.modalidade !== 'venda_direta' && r.data_leilao && String(r.data_leilao).slice(0, 10) < hoje) { porId.delete(k); historicos++; }
   }
   if (historicos) console.log(`  [sfrazao] ${historicos} lote(s) de leilão já realizado fora (histórico da home).`);
+  try { await coletarVeiculos(candVeiculos, { incompleta: bloq > 0 || !alvo.length }); }
+  catch (e) {
+    console.error(`veículos falhou (imóveis seguem): ${e?.message || e}`);
+    if (!DRYRUN) await registrarSaude(supabase, 'GESTAOLEILOES_VEICULOS', [], ESTRATEGIA, { ok: false, motivo: String(e?.message || e).slice(0, 200) }).catch((e2) => console.error(`  saúde não gravada: ${e2?.message || e2}`));
+  }
   const todos = [...porId.values()];
   if (!DRYRUN) await completarDetalheGrade(todos);   // 1 request por imóvel: só quando vai gravar
   const prontos = todos.filter(r => !checarQualidade(r, { estrito: false }).descartar);
