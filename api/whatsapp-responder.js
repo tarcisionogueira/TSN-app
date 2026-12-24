@@ -42,7 +42,7 @@ import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, situacaoDaCritica, garantirConviteDaCritica, garantirOfertaDoElogio, retomadaDaPalestra, PEDE_COMENTARIO, OFERTA_POS_NOTA } from './_palestra-avaliacao.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
-import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa, foraDoCaminho, textoProntoDoCaminho } from './_wa-retomada.js';
+import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa, foraDoCaminho, textoProntoDoCaminho, cabeEspecialista } from './_wa-retomada.js';
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
@@ -1800,7 +1800,9 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
   const recusou = recusouEvento(ctx.mensagens.map((m) => ({ autor: m.autor_tipo === 'cliente' ? 'pessoa' : 'ia', texto: m.conteudo })));
   // Quem avaliou a palestra e ficou calado tem caminho próprio (24/12, dono). A conversa devolvida pela equipe segue o que a equipe falava.
   const daPalestra = ctx.posPalestra && motivo !== 'devolvida' ? retomadaDaPalestra(ctx.histAvaliacao, ctx.critica) : null;
-  const caminho = daPalestra?.caminho || caminhoDaRetomada({ conv, falas, assessoria: !!ctx.campanhaAssessoria, recusou, grupo: ctx.grupo });
+  // Gostou da palestra, mas já tinha conversado e deixado passar outra oferta (Geovane, 24/12): a 3ª oferta igual seria insistir.
+  const salvar = daPalestra?.caminho === 'palestra_oferta' && cabeEspecialista({ conv, falas, nossas, minimo: 2 });
+  const caminho = salvar ? 'especialista' : daPalestra?.caminho || caminhoDaRetomada({ conv, falas, assessoria: !!ctx.campanhaAssessoria, recusou, grupo: ctx.grupo, nossas });
   if (!pedida) { // devolvida pelo botão: foi pedido, a IA fala
     const humor = humorDaPessoa(falas);
     if (humor) return { calar: humor };
@@ -1831,7 +1833,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
   if (pronto && !nossas.includes(pronto)) r = { ...r, texto: pronto, recusa: null };
   if (r.recusa) return { calar: `texto recusado: ${r.recusa}`, caminho };
   const convida = !!grupo && !convidada;
-  return { texto: convida ? colarGrupo(r.texto, grupo.link) : r.texto, caminho, oferta: caminho === 'palestra_oferta' ? 'curso' : caminho === 'evento' || daPalestra ? null : r.out.oferta || null, grupo: convida ? grupo : null };
+  return { texto: convida ? colarGrupo(r.texto, grupo.link) : r.texto, caminho, oferta: caminho === 'palestra_oferta' ? 'curso' : caminho === 'evento' || caminho === 'especialista' || daPalestra ? null : r.out.oferta || null, grupo: convida ? grupo : null };
 }
 /** Envia a retomada e grava o que ela significa: convite ao grupo, interesse na transmissão (o link individual sai 10 min antes) e oferta. */
 async function enviarRetomada(tel, conv, r) {
@@ -2108,6 +2110,8 @@ async function ensaiarRetomada() {
     engajada_ultima_hora: { nome: 'Nara Teste', motivo: 'silencio', hist: [...naoQuer, P('Quero comprar um terreno em Sorocaba para construir, mas já caí em golpe uma vez'), I('Sinto muito por isso. Você chegou a perder dinheiro?'), P('Perdi 8 mil num site falso'), I('Isso marca mesmo. Hoje, quanto você tem separado para o terreno?')] },
     palestra_boa_calada: { nome: 'Lia Teste', motivo: 'oferta', conv: oferta('curso'), hist: [aval, P('Muito boa'), I(OFERTA_POS_NOTA)] },
     palestra_boa_reserva_alta: { nome: 'Gil Teste', motivo: 'silencio', conv: { ...oferta('curso'), interesse: 'assessoria' }, hist: [P('Quero comprar em Itapema para morar, tenho 250 mil'), aval, P('Muito boa'), I(OFERTA_POS_NOTA)] },
+    ultima_cartada: { nome: 'Caio Teste', motivo: 'oferta', conv: oferta('curso'), hist: [...naoQuer, P('Quero uma casa em Campinas para morar'), I('Quanto você tem de reserva?'), P('Uns 60 mil'), I('O treinamento Pronto para Arrematar em 7 Dias mostra a conta do lance. Faz sentido para você?'), P('Parece bom, tenho receio de casa ocupada'), I('O treinamento mostra onde ver isso no edital. Quer garantir?')] },
+    palestra_boa_ja_conversou: { nome: 'Gui Teste', motivo: 'oferta', conv: { ofertas: [{ produto: 'curso' }, { produto: 'curso' }] }, hist: [P('Itapema SC'), I('Para morar ou alugar?'), P('Ap para morar'), I('Até que valor?'), P('250 mil, vou receber de inventário só ano que vem'), I('O curso ajuda você a chegar pronto. Quer o link?'), P('Sim'), I('Aqui está o link do curso.'), aval, P('Muito boa'), I(OFERTA_POS_NOTA)] },
     palestra_ruim_sem_motivo: { nome: 'Eva Teste', motivo: 'silencio', hist: [aval, P('Não gostei'), I(PEDE_COMENTARIO)] },
     palestra_ruim_convidada: { nome: 'Ivo Teste', motivo: 'silencio', hist: [aval, P('Regular'), I(PEDE_COMENTARIO), P('Achei básico'), I('Numa conversa por vídeo dá para olhar o seu caso. Quer falar com um dos nossos especialistas?')] },
     palestra_ruim_perfil: { nome: 'Ana Teste', motivo: 'silencio', hist: [aval, P('Regular'), I(PEDE_COMENTARIO), P('Faltou falar da reforma'), I('Faz sentido. Você pensa em morar, alugar ou revender?')] },
@@ -2176,6 +2180,7 @@ async function ensaiar(comAgenda = false) {
       comprou_mandou_imagem: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Faz sentido'), I('É só abrir este link: https://www.bidprobrasil.com.br/p/curso/76a935f1-6a1c-4d87-bc20-33b1699db330 Depois de pagar, me manda aqui o print do comprovante.'), P('[imagem]')],
       avaliou_oferta_ja_pensei: [P('Otima'), I(OFERTA_POS_NOTA), P('Já pensei sim, quero garantir')],
       avaliou_oferta_preco: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Quanto custa?')],
+      conversou_agora_nao: [P('Quero uma casa em Campinas para morar'), I('Quanto você tem de reserva?'), P('Uns 60 mil'), I('O treinamento Pronto para Arrematar em 7 Dias mostra a conta do lance antes de arriscar. Faz sentido para você?'), P('Parece bom, mas agora não')],
       avaliou_oferta_ainda_nao: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Ainda não, estou pensando')],
       avaliou_critica: [P('Não gostei'), E(PEDE_COMENTARIO), P('Muito enrolado, só queria vender no final')],
       avaliou_regular: [P('Regular'), E(PEDE_COMENTARIO), P('Podia ter mais exemplos de imóvel ocupado')],

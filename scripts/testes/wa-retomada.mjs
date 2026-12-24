@@ -142,3 +142,22 @@ for (const k of ['palestra_oferta', 'palestra_opiniao', 'palestra_reuniao', 'pal
 assert.ok(aceitouProduto([{ autor_tipo: 'ia', conteudo: textoProntoDoCaminho('palestra_oferta') }, { autor_tipo: 'cliente', conteudo: 'Sim' }]), 'o sim ao segundo contato libera o link');
 assert.equal(foraDoCaminho('solucao', 'qualquer'), null);
 console.log('✓ segundo contato depois da avaliação');
+
+// Gatilhos e "acompanhar não é insistir" (24/12, dono): as aberturas reais que ninguém respondeu não saem mais.
+for (const t of ['Fico feliz que tenha achado muito boa! Você prefere aprender ou arrematar?', 'Josiane, fico feliz que tenha achado muito boa! Já tentou?', 'Fico contente que tenha gostado da palestra! Faz sentido?']) assert.match(motivoRecusa(t, []) || '', /elogio/, t);
+assert.equal(motivoRecusa('Bom ponto o da reforma: ela muda a conta do lance. Faz sentido para você?', []), null);
+assert.match(instrucaoRetomada({ caminho: 'solucao', motivo: 'silencio' }), /GATILHOS.*ACOMPANHAR NÃO É INSISTIR/s);
+console.log('✓ gatilhos');
+
+// Última cartada (24/12, dono): conversou, recebeu oferta e não fechou = convite ao especialista, uma vez só.
+const quatro = ['Quero casa em Campinas', 'Para morar', '60 mil', 'Parece bom'];
+assert.equal(c({ conv: curso, falas: quatro }), 'especialista');
+assert.equal(c({ conv: curso, falas: quatro, nossas: ['Quer falar com um dos nossos especialistas?'] }), 'solucao', 'já convidada: não repete');
+assert.equal(c({ conv: curso, falas: ['Muito boa'] }), 'solucao', 'mal conversou');
+assert.equal(c({ falas: quatro }), 'solucao', 'nunca recebeu oferta');
+assert.equal(c({ conv: curso, falas: [...quatro, 'Achei caro'] }), 'pro', 'achou caro: primeiro a mensalidade');
+assert.equal(c({ conv: { ofertas: [...curso.ofertas, { produto: 'investidor_pro' }] }, falas: [...quatro, 'Achei caro'] }), 'especialista', 'a mensalidade já foi oferecida');
+assert.equal(foraDoCaminho('especialista', textoProntoDoCaminho('especialista')), null);
+assert.equal(motivoRecusa(textoProntoDoCaminho('especialista'), []), null);
+assert.doesNotMatch(instrucaoRetomada({ caminho: 'especialista', motivo: 'oferta' }), /undefined/);
+console.log('✓ última cartada');

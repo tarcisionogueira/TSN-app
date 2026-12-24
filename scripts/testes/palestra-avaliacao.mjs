@@ -92,7 +92,7 @@ console.log('ok: nota baixa vai à reunião');
 const { garantirOfertaDoElogio: gOf } = await import('../../api/_palestra-avaliacao.js');
 const elogio = [cv, pes('Muito boa, gostei dos exemplos')];
 const comOf = gOf('Que bom! Dá para começar com pouco. Qual a sua faixa?', elogio);
-assert.match(comOf, /^Que bom! Dá para começar com pouco\.\n\nO próximo passo da palestra é o treinamento/); assert.doesNotMatch(comOf, /faixa/);
+assert.match(comOf, /^Que bom! Dá para começar com pouco\.\n\nNa palestra você viu o caminho.*treinamento/); assert.doesNotMatch(comOf, /faixa/);
 assert.ok(aceitouProduto([{ autor_tipo: 'ia', conteudo: comOf }, { autor_tipo: 'cliente', conteudo: 'Faz sim' }]));
 for (const h2 of [[cv, pes('Muito boa tarde')], [cv, pes('Muito boa, mas não tenho interesse')], [cv, pes('Regular, básico')], [...elogio, ia('Oi'), pes('sim')], [], undefined]) assert.equal(gOf('Qual a sua cidade?', h2), 'Qual a sua cidade?');
 assert.match(gOf('Que bom! Morar ou alugar?', [cv, pes('Muito boa'), ia('Obrigado! Me conta em uma frase: o que você mais gostou e o que faltou?'), pes('Gostei de tudo')]), /treinamento/);

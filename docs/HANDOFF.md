@@ -6,6 +6,13 @@
 
 
 
+## 24/12 — IA do WhatsApp: gatilhos, acompanhar sem insistir e última cartada
+- **Auditoria (25 dias, 213 retomadas):** 1ª mensagem no silêncio = 18% de resposta em 24 h (39/213); 2ª no mesmo silêncio = 6% (7/120). O número da 2ª tem viés (só chega nela quem já ignorou a 1ª).
+- **O que teve resposta:** algo concreto e fácil de aceitar ("responda SIM que eu garanto a vaga") ou detalhe que a pessoa contou. **O que não teve:** elogio repetido + mesma oferta ou pergunta de perfil.
+- **`api/_gatilhos.js`:** `GATILHOS` (um por mensagem, só fato verdadeiro), `SEM_INSISTIR` e `ULTIMA_CARTADA`, no roteiro (`chat-suporte.js`) e na retomada (`_wa-retomada.js`). Reabrir com elogio é recusado por código (`RE_ELOGIO`).
+- **Última cartada (dono):** conversou (4+ falas), recebeu oferta e não fechou = convite ao especialista, uma vez só, com qualquer reserva (`cabeEspecialista`). Achou caro: antes a mensalidade.
+- **Falta medir:** comparar a taxa de resposta das retomadas depois de 24/12 com os 18%. Ensaio: `/api/whatsapp-responder?acao=ensaio&retomada=1`.
+
 ## 24/12 — Documentos da arrematação de VEÍCULO (o que o imóvel já tinha)
 
 - Tabela `veiculo_caso_anexos` + pasta `veiculos/{caso}/` do bucket `documentos` (migração `20261224d`). Equipe (admin/analista) lança; cliente

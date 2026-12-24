@@ -13,7 +13,7 @@ export const PEDE_COMENTARIO = 'Obrigado pela sinceridade! Me conta em uma frase
 const PEDIDOS = [PEDE_COMENTARIO, 'Obrigado! Me conta em uma frase: o que você mais gostou e o que faltou?'];
 // Sem link nem preço, e sem supor que ela viu a oferta (parte saiu antes do fim). Cita o treinamento e termina em pergunta: é o que
 // `aceitouProduto` (api/_wa-venda.js) exige para liberar o link no "sim".
-export const OFERTA_POS_NOTA = 'Que bom que você gostou! O próximo passo da palestra é o treinamento Pronto para Arrematar em 7 Dias, que ensina a escolher o imóvel, ler o edital e a matrícula e calcular o lance antes de arriscar o seu dinheiro.\n\nVocê já pensou em garantir a sua vaga, faz sentido para você?';
+export const OFERTA_POS_NOTA = 'Que bom que você gostou! Na palestra você viu o caminho. O que costuma travar depois é sentar sozinho na frente de um edital e saber se aquele imóvel vale o lance. É isso que você pratica no treinamento Pronto para Arrematar em 7 Dias.\n\nVocê já pensou em garantir a sua vaga, faz sentido para você?';
 const NOTAS = { 'muito boa': 'muito_boa', regular: 'regular', 'não gostei': 'nao_gostei' };
 const VALIDADE_MS = 14 * 86400e3;
 const REPETIDA_MS = 2 * 60e3;

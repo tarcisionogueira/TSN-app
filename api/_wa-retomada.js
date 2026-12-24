@@ -10,6 +10,7 @@
  * calar e o que é repetição; a IA escreve. Funções puras, testadas em scripts/testes/wa-retomada.mjs.
  */
 import { RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
+import { GATILHOS, SEM_INSISTIR } from './_gatilhos.js';
 
 const H = 3600e3;
 const plano = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
@@ -83,13 +84,21 @@ const RE_CARO = /\b(?:caro|cara demais|muito alto|nao tenho (?:esse|esse valor|c
  * Um caminho só: assessoria (veio por ela, já demonstrou interesse) → evento (há um por acontecer e ela não recusou nem assistiu)
  * → pro (achou o curso caro) → solucao (Assessoria se tem reserva e quer a equipe; senão o curso).
  */
-export function caminhoDaRetomada({ conv = {}, falas = [], assessoria = false, recusou = false, grupo = null } = {}, agora = Date.now()) {
+/**
+ * Última cartada (24/12, dono): já conversou de verdade (4 falas ou mais), já recebeu oferta de produto e não comprou. Um convite só: se
+ * já chamamos para o especialista, null. `minimo` = quantas ofertas já saíram.
+ */
+export function cabeEspecialista({ conv = {}, falas = [], nossas = [], minimo = 1 } = {}) {
+  const ofertas = (Array.isArray(conv?.ofertas) ? conv.ofertas : []).filter((o) => o?.produto && o.produto !== 'assessoria');
+  return ofertas.length >= minimo && falas.length >= 4 && !nossas.some((t) => /especialista/.test(plano(t)));
+}
+export function caminhoDaRetomada({ conv = {}, falas = [], assessoria = false, recusou = false, grupo = null, nossas = [] } = {}, agora = Date.now()) {
   const ofertas = Array.isArray(conv?.ofertas) ? conv.ofertas : [];
   if (assessoria || conv?.interesse === 'assessoria' || ofertas.at(-1)?.produto === 'assessoria') return 'assessoria';
   const caro = ofertas.some((o) => ['curso', 'combo'].includes(o?.produto)) && falas.slice(-4).some((t) => RE_CARO.test(plano(t)));
-  if (caro) return 'pro';
+  if (caro && !ofertas.some((o) => o?.produto === 'investidor_pro')) return 'pro';
   if (grupo?.data && Date.parse(grupo.data) > agora && !recusou && !conv?.palestra_assistiu_em) return 'evento';
-  return 'solucao';
+  return cabeEspecialista({ conv, falas, nossas }) ? 'especialista' : 'solucao';
 }
 
 // Depois da avaliação da palestra (24/12, dono; quem decide é retomadaDaPalestra). `pronto` sai se a IA fugir do caminho nas tentativas.
@@ -111,6 +120,12 @@ const DA_PALESTRA = {
     ok: (t) => /especialista[^?]*\?/.test(t) && !/treinamento|\bcurso\b|investidor pro/.test(t),
     motivo: 'pergunte se ela quer falar com um dos nossos especialistas, sem oferecer produto',
     pronto: 'Pelo que você contou, uma conversa por vídeo ajuda mais do que uma palestra, porque olha só o seu caso. Quer falar com um dos nossos especialistas?',
+  },
+  especialista: {
+    texto: () => 'CAMINHO = ESPECIALISTA (última cartada, com qualquer reserva): vocês já conversaram, ela já recebeu a oferta e não fechou. Não ofereça produto de novo nem cobre se viu o link. Retome UM ponto do caso dela, diga em meia frase o que ela ganha numa conversa por vídeo e pergunte se quer falar com um dos nossos especialistas.',
+    ok: (t) => /especialista[^?]*\?/.test(t) && !/treinamento|\bcurso\b|investidor pro/.test(t),
+    motivo: 'pergunte se ela quer falar com um dos nossos especialistas, sem oferecer produto',
+    pronto: 'Às vezes o que falta é alguém olhar o seu caso com calma, com os seus números e a sua região. Quer fazer isso por vídeo com um dos nossos especialistas?',
   },
   palestra_perfil: {
     texto: ({ falta }) => `CAMINHO = PERFIL: ela criticou a palestra e já contou o motivo. Cite o ponto dela em meia frase e pergunte ${falta}, de um jeito fácil de responder. Não ofereça produto nem reunião nesta mensagem.`,
@@ -144,6 +159,7 @@ export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', c
     + (ultimaFala ? `A última coisa que ela disse foi: "${String(ultimaFala).slice(0, 300)}". Comece por isso, principalmente se ficou sem resposta. ` : '')
     + 'Mostre que você lembra dela: puxe UM detalhe concreto que ela contou (cidade, tipo de imóvel, objetivo, medo, prazo), sem resumir a conversa toda. '
     + `${TEXTO_CAMINHO[caminho](({ quando, convidada, condicao, falta }))} `
+    + `${GATILHOS} ${SEM_INSISTIR} `
     + 'Este caminho vale acima dos blocos INSCRIÇÃO, GRUPO, ESTÁGIO e ENCERRAMENTO. Use só o que ela contou; não invente fato. Não repita frase, pergunta nem link que já está na conversa: se precisar da mesma informação, pergunte de outro jeito. '
     + 'Vá direto ao assunto, sem cumprimento ("bom dia", "boa noite") e sem se apresentar: a conversa já começou. Não prometa resultado ("sem erro", "sem risco", "evitar qualquer risco", "garantido"). Proibido: "ao vivo", "gravação", "passando para lembrar", "antes de te deixar à vontade", "vou encerrar", "qualquer dúvida é só chamar", prometer que alguém vai chamar, pedir e-mail ou nome completo, mandar lista de imóveis. '
     + `Termine com UMA pergunta fácil de responder com uma palavra. Escreva só a mensagem${caminho === 'evento' ? '' : '; se citar um produto, inclua o marcador [[OFERTA: produto]]'}.`
@@ -157,6 +173,7 @@ export function repeticao(a, b) {
   if (x.size < 5) return 0;
   return [...x].filter((p) => y.has(p)).length / x.size;
 }
+const RE_ELOGIO = /^\W*(?:[a-z]+, )?(?:que bom|fico (?:muito )?(?:feliz|contente)|bom saber|legal) (?:que|saber)/;
 const RE_CHAVAO = /passando (?:aqui )?(?:so )?para lembrar|deixar a vontade|encerrar (?:o |nosso |este )?atendimento|e so (?:me )?chamar/;
 const RE_APRESENTACAO = /\baqui e o fred\b|\bsou o fred\b|assistente virtual/;
 const RE_CUMPRIMENTO = /^\W*(?:(?:oi|ola)\b[^.!?]{0,30}[.!?,]\s*)?(?:bom dia|boa tarde|boa noite)\b/;
@@ -180,6 +197,7 @@ export function motivoRecusa(texto, nossas = [], { eventoEm = null } = {}) {
     if (!new RegExp(`\\b${hora} ?(?:h|:)`).test(plano(t))) return `não disse que a palestra é às ${hora}h: diga o dia e a hora`;
   }
   if (RE_PROMESSA.test(plano(t))) return 'prometeu resultado ou ausência de risco';
+  if (RE_ELOGIO.test(plano(t))) return 'reabriu com elogio que ela já ouviu: comece por algo novo e útil para ela, com um dos gatilhos';
   if (RE_CUMPRIMENTO.test(plano(t))) return 'cumprimentou no meio da conversa';
   if (nossas.length && RE_APRESENTACAO.test(plano(t))) return 'se apresentou de novo';
   if (RE_CHAMAR.test(plano(t)) || RE_CONTATO_PROMETIDO.test(t)) return 'prometeu que alguém vai chamar: pergunte se ELA quer conversar com um especialista';
