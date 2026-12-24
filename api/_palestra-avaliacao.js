@@ -162,6 +162,25 @@ export function garantirOfertaDoElogio(resposta, hist = []) {
   return `${semPerguntas(txt)}\n\n${OFERTA_POS_NOTA.replace(/^Que bom que você gostou! /, '')}`.trim();
 }
 
+/**
+ * SEGUNDO CONTATO de quem avaliou e ficou calado (24/12, dono): Muito boa volta só ao treinamento; nota baixa volta a pedir a opinião ou
+ * segue para a reunião. Antes valia o roteiro geral, que sem objetivo ou reserva mandava perguntar o perfil (Alex, Oseias, Josiane).
+ * null = a conversa já foi para outro assunto e segue o roteiro geral. Puro.
+ */
+export function retomadaDaPalestra(hist = [], critica = null) {
+  if (critica?.recusou) return null;
+  if (critica && 'comentou' in critica) {
+    if (!critica.comentou) return { caminho: 'palestra_opiniao' };
+    return critica.pronto || critica.convidou || !critica.faltas?.length ? { caminho: 'palestra_reuniao' } : { caminho: 'palestra_perfil', falta: critica.faltas[0] };
+  }
+  const i = hist.findLastIndex((m) => m?.autor !== 'pessoa' && ehConvite(m));
+  if (i < 0) return null;
+  const depois = hist.slice(i + 1);
+  if (depois.filter((m) => m.autor === 'pessoa').map((m) => notaQueAbre(m.texto)).filter(Boolean).at(-1) !== 'muito_boa') return null;
+  const f = depois.findLastIndex((m) => m.autor === 'pessoa');
+  return depois.slice(f + 1).some((m) => /treinamento|pronto para arrematar/i.test(String(m.texto || ''))) ? { caminho: 'palestra_oferta' } : null;
+}
+
 /** Resumo por sessão para a tela de Campanhas. Puro. */
 export function resumirAvaliacoes(linhas = []) {
   const s = new Map();

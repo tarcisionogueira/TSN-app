@@ -39,10 +39,10 @@ import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
-import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, situacaoDaCritica, garantirConviteDaCritica, garantirOfertaDoElogio, PEDE_COMENTARIO, OFERTA_POS_NOTA } from './_palestra-avaliacao.js';
+import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, situacaoDaCritica, garantirConviteDaCritica, garantirOfertaDoElogio, retomadaDaPalestra, PEDE_COMENTARIO, OFERTA_POS_NOTA } from './_palestra-avaliacao.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
-import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa } from './_wa-retomada.js';
+import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa, foraDoCaminho, textoProntoDoCaminho } from './_wa-retomada.js';
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
@@ -1798,7 +1798,9 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
   const falas = ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => String(m.conteudo || ''));
   const nossas = ctx.mensagens.filter((m) => m.autor_tipo !== 'cliente').map((m) => String(m.conteudo || ''));
   const recusou = recusouEvento(ctx.mensagens.map((m) => ({ autor: m.autor_tipo === 'cliente' ? 'pessoa' : 'ia', texto: m.conteudo })));
-  const caminho = caminhoDaRetomada({ conv, falas, assessoria: !!ctx.campanhaAssessoria, recusou, grupo: ctx.grupo });
+  // Quem avaliou a palestra e ficou calado tem caminho próprio (24/12, dono). A conversa devolvida pela equipe segue o que a equipe falava.
+  const daPalestra = ctx.posPalestra && motivo !== 'devolvida' ? retomadaDaPalestra(ctx.histAvaliacao, ctx.critica) : null;
+  const caminho = daPalestra?.caminho || caminhoDaRetomada({ conv, falas, assessoria: !!ctx.campanhaAssessoria, recusou, grupo: ctx.grupo });
   if (!pedida) { // devolvida pelo botão: foi pedido, a IA fala
     const humor = humorDaPessoa(falas);
     if (humor) return { calar: humor };
@@ -1811,20 +1813,22 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
   const catalogo = await catalogoWa();
   const pedir = async (evitar = '') => {
     const out = await responderSuporte({ mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
-      instrucaoInterna: instrucaoRetomada({ caminho, motivo, produto, convidada, evitar, condicao: cond?.ate || '', ultimaFala: falas.at(-1) || '',
+      instrucaoInterna: instrucaoRetomada({ caminho, motivo, produto, convidada, evitar, falta: daPalestra?.falta || '', condicao: cond?.ate || '', ultimaFala: falas.at(-1) || '',
         quando: grupo ? quandoPerto(grupo.data) || new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(grupo.data)) : '' }) });
     if (!out?.resposta || out.falhaIa) throw new Error('IA não respondeu à retomada');
     let texto = semNomeCompleto(semAoVivoFalso(limparSaidaWa(out.resposta), { grupo: ctx.grupo }));
     if (ctx.campanhaAssessoria) texto = umaPergunta(comAgenda ? segurarDadosPessoais(texto, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(texto, ctx.mensagens, ctx.baseDossie), ctx.mensagens));
     if (comAgenda) texto = limparTextoAgenda(texto, null, { estrito: false }).texto;
     if (!ehPagante(ctx.perfil)) texto = segurarLinkVenda(texto, ctx.mensagens);
-    return { out, texto, recusa: motivoRecusa(texto, nossas, { eventoEm: grupo?.data || null }) };
+    return { out, texto, recusa: motivoRecusa(texto, nossas, { eventoEm: grupo?.data || null }) || foraDoCaminho(caminho, texto) };
   };
   let r = await pedir();
   for (let i = 0; i < 2 && r.recusa; i++) r = await pedir(r.recusa);
+  const pronto = r.recusa ? textoProntoDoCaminho(caminho) : '';
+  if (pronto && !nossas.includes(pronto)) r = { ...r, texto: pronto, recusa: null };
   if (r.recusa) return { calar: `texto recusado: ${r.recusa}`, caminho };
   const convida = !!grupo && !convidada;
-  return { texto: convida ? colarGrupo(r.texto, grupo.link) : r.texto, caminho, oferta: caminho === 'evento' ? null : r.out.oferta || null, grupo: convida ? grupo : null };
+  return { texto: convida ? colarGrupo(r.texto, grupo.link) : r.texto, caminho, oferta: caminho === 'palestra_oferta' ? 'curso' : caminho === 'evento' || daPalestra ? null : r.out.oferta || null, grupo: convida ? grupo : null };
 }
 /** Envia a retomada e grava o que ela significa: convite ao grupo, interesse na transmissão (o link individual sai 10 min antes) e oferta. */
 async function enviarRetomada(tel, conv, r) {
@@ -2085,6 +2089,7 @@ async function ensaiarRetomada() {
   const grupo = await grupoVigente(sb);
   const jaNoGrupo = grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {};
   const oferta = (produto) => ({ ofertas: [{ produto, em: new Date(Date.now() - 4 * 3600e3).toISOString() }] });
+  const aval = { ...E('Oi! Você participou da palestra do BidPro em 23/12, sobre como arrematar imóveis em leilão. Como você avalia a palestra?'), ocorrido_em: new Date(Date.now() - 5 * 3600e3).toISOString() };
   const naoQuer = [I('A aula gratuita com o Tarcísio é hoje às 20h. Quer participar?'), P('Não tenho interesse na aula')];
   const casos = {
     procurava_gravacao: { nome: 'Valdir Teste', motivo: 'silencio', hist: [P('Já entrei'), I('Oi, Valdir! Esse botão era do aviso da palestra. Você chegou a assistir?'), P('Boa noite, joia? Não assisti, cliquei no botão imaginando que teria o link da gravação.'), I('Imagino! Me conta: você está de olho em um carro ou um imóvel para revender?')] },
@@ -2098,6 +2103,11 @@ async function ensaiarRetomada() {
     devolvida_link_equipe: { nome: 'Marcio Teste', motivo: 'devolvida', conv: jaNoGrupo, hist: [P('Olá! Posso ter mais informações sobre isso?'), I('Hoje, às 20h, o Tarcísio dá uma aula gratuita.'), { ...E('Olá! Segue o seu link de acesso à palestra de hoje, às 20h.'), ocorrido_em: new Date(Date.now() - 20 * 3600e3).toISOString() }, P('Ok'), E('Ótimo! Te aguardo lá.'), P('Ok')] },
     equipe_parada: { nome: 'Hugo Teste', motivo: 'devolvida', pedida: false, hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Em qual cidade ou região você procura?'), P('Vitória, para morar, tenho uns 150 mil'), E('Tem algum bairro de preferência?'), P('Praia do Canto seria bom, é perto da escola da minha filha')] },
     engajada_ultima_hora: { nome: 'Nara Teste', motivo: 'silencio', hist: [...naoQuer, P('Quero comprar um terreno em Sorocaba para construir, mas já caí em golpe uma vez'), I('Sinto muito por isso. Você chegou a perder dinheiro?'), P('Perdi 8 mil num site falso'), I('Isso marca mesmo. Hoje, quanto você tem separado para o terreno?')] },
+    palestra_boa_calada: { nome: 'Lia Teste', motivo: 'oferta', conv: oferta('curso'), hist: [aval, P('Muito boa'), I(OFERTA_POS_NOTA)] },
+    palestra_boa_reserva_alta: { nome: 'Gil Teste', motivo: 'silencio', conv: { ...oferta('curso'), interesse: 'assessoria' }, hist: [P('Quero comprar em Itapema para morar, tenho 250 mil'), aval, P('Muito boa'), I(OFERTA_POS_NOTA)] },
+    palestra_ruim_sem_motivo: { nome: 'Eva Teste', motivo: 'silencio', hist: [aval, P('Não gostei'), I(PEDE_COMENTARIO)] },
+    palestra_ruim_convidada: { nome: 'Ivo Teste', motivo: 'silencio', hist: [aval, P('Regular'), I(PEDE_COMENTARIO), P('Achei básico'), I('Numa conversa por vídeo dá para olhar o seu caso. Quer falar com um dos nossos especialistas?')] },
+    palestra_ruim_perfil: { nome: 'Ana Teste', motivo: 'silencio', hist: [aval, P('Regular'), I(PEDE_COMENTARIO), P('Faltou falar da reforma'), I('Faz sentido. Você pensa em morar, alugar ou revender?')] },
     despediu: { nome: 'Pat Teste', motivo: 'silencio', hist: [P('Quero saber do plano'), I('O Investidor Pro sai por R$ 89,90 por mês.'), P('Vou estudar tudo isso com mais tempo'), I('Faz sentido.'), P('Beleza')] },
   };
   const pares = await Promise.all(Object.entries(casos).map(async ([k, c]) => {

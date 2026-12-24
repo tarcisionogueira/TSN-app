@@ -92,7 +92,37 @@ export function caminhoDaRetomada({ conv = {}, falas = [], assessoria = false, r
   return 'solucao';
 }
 
+// Depois da avaliação da palestra (24/12, dono; quem decide é retomadaDaPalestra). `pronto` sai se a IA fugir do caminho nas tentativas.
+const DA_PALESTRA = {
+  palestra_oferta: {
+    texto: () => 'CAMINHO = TREINAMENTO: ela gostou da palestra e não respondeu à pergunta sobre o treinamento. Fale SÓ do Pronto para Arrematar em 7 Dias: UM benefício concreto, diferente do que já foi dito, em uma frase, e termine perguntando, em outras palavras, se faz sentido para ela começar por ele. Uma pergunta só, que dê para responder com "sim". SEM link e sem preço. NÃO pergunte objetivo, cidade, reserva, prazo nem experiência, e não ofereça Assessoria, equipe nem outra opção.',
+    ok: (t) => /treinamento|pronto para arrematar/.test(t) && /(?:faz sentido|garantir|quer comecar|vamos comecar|topa)[^.!?]*\?\W*$/.test(t) && !/\bou\b[^.!?]*\?|assessoria|especialista|\bequipe\b/.test(t),
+    motivo: 'fale só do treinamento e termine com uma única pergunta de "faz sentido para você", sem alternativa com "ou"',
+    pronto: 'Muita gente trava na hora de decidir se uma oportunidade de leilão compensa de verdade. O treinamento mostra essa conta na prática, passo a passo.\n\nFaz sentido para você começar por ele?',
+  },
+  palestra_opiniao: {
+    texto: () => 'CAMINHO = OPINIÃO: ela não gostou (ou achou regular) e ainda não disse o motivo. Só peça a opinião de novo, de um jeito fácil de responder, por exemplo dando duas ou três opções (o conteúdo, o tempo, a forma de explicar). Não se justifique, NÃO ofereça produto nem reunião e NÃO pergunte objetivo, cidade ou reserva.',
+    ok: (t) => /\?\W*$/.test(t) && !/treinamento|curso|investidor pro|assessoria|especialista|reserva|\bcidade\b/.test(t),
+    motivo: 'só peça a opinião sobre a palestra, sem produto, reunião ou pergunta de perfil',
+    pronto: 'A sua opinião ajuda a gente a melhorar de verdade. O que mais pesou para você na palestra: o conteúdo, o tempo ou a forma de explicar?',
+  },
+  palestra_reuniao: {
+    texto: () => 'CAMINHO = REUNIÃO: ela criticou a palestra e já contou o motivo. Cite o ponto dela em meia frase, diga que numa conversa por vídeo dá para olhar o caso DELA e pergunte se quer falar com um dos nossos especialistas. Vale para qualquer reserva. Não ofereça produto.',
+    ok: (t) => /especialista[^?]*\?/.test(t) && !/treinamento|\bcurso\b|investidor pro/.test(t),
+    motivo: 'pergunte se ela quer falar com um dos nossos especialistas, sem oferecer produto',
+    pronto: 'Pelo que você contou, uma conversa por vídeo ajuda mais do que uma palestra, porque olha só o seu caso. Quer falar com um dos nossos especialistas?',
+  },
+  palestra_perfil: {
+    texto: ({ falta }) => `CAMINHO = PERFIL: ela criticou a palestra e já contou o motivo. Cite o ponto dela em meia frase e pergunte ${falta}, de um jeito fácil de responder. Não ofereça produto nem reunião nesta mensagem.`,
+    ok: (t) => /\?\W*$/.test(t) && !/treinamento|\bcurso\b|investidor pro/.test(t), motivo: 'faça só a pergunta que falta, sem oferecer produto', pronto: '',
+  },
+};
+/** A mensagem fugiu do caminho pós-palestra? Devolve o motivo (para a nova tentativa) ou null. Outros caminhos: sempre null. */
+export const foraDoCaminho = (caminho, texto) => (DA_PALESTRA[caminho] && !DA_PALESTRA[caminho].ok(plano(texto)) ? DA_PALESTRA[caminho].motivo : null);
+export const textoProntoDoCaminho = (caminho) => DA_PALESTRA[caminho]?.pronto || '';
+
 const TEXTO_CAMINHO = {
+  ...Object.fromEntries(Object.entries(DA_PALESTRA).map(([k, v]) => [k, v.texto])),
   evento: ({ quando, convidada }) => `CAMINHO = EVENTO: levar a pessoa à palestra gratuita e online com o Tarcísio, ${quando}. Chame de "palestra". O conteúdo dela é um só: o Tarcísio mostra na prática como analisar um imóvel de leilão antes do lance. Ligue isso ao caso dela em uma frase, com esse dia e hora, e NÃO diga que a palestra trata de outro tema (imóvel ocupado, posse, dívida, financiamento). `
     + (convidada ? 'Ela JÁ TEM o link do grupo: não mande de novo nem explique o grupo.' : 'O link da sala sai pelo grupo: diga isso em meia frase, sem escrever link (o sistema cola).')
     + ' Se ela disse que não conseguiu assistir ou procurava a gravação, diga só que a palestra passa de novo nesse dia e hora, sem explicar se existe gravação. Se ela recebeu o link de uma noite anterior e não disse se assistiu, pergunte se conseguiu ver e avise que tem de novo. Não ofereça produto nem fale preço.',
@@ -103,7 +133,7 @@ const TEXTO_CAMINHO = {
 };
 
 /** A nota interna que vai à IA. `motivo`: 'silencio' | 'lembrete' | 'oferta' | 'devolvida'. */
-export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', convidada = false, condicao = '', produto = '', ultimaFala = '', evitar = '' } = {}) {
+export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', convidada = false, condicao = '', produto = '', ultimaFala = '', evitar = '', falta = '' } = {}) {
   const contexto = {
     silencio: 'a pessoa parou de responder e esta é a sua chance de reatar a conversa (não diga isso a ela)',
     lembrete: 'o evento está chegando e a pessoa está calada',
@@ -113,7 +143,7 @@ export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', c
   return `${contexto}. Releia a conversa inteira e escreva UMA mensagem curta (até 3 frases, no máximo 60 palavras) que continue o assunto DELA. `
     + (ultimaFala ? `A última coisa que ela disse foi: "${String(ultimaFala).slice(0, 300)}". Comece por isso, principalmente se ficou sem resposta. ` : '')
     + 'Mostre que você lembra dela: puxe UM detalhe concreto que ela contou (cidade, tipo de imóvel, objetivo, medo, prazo), sem resumir a conversa toda. '
-    + `${TEXTO_CAMINHO[caminho](({ quando, convidada, condicao }))} `
+    + `${TEXTO_CAMINHO[caminho](({ quando, convidada, condicao, falta }))} `
     + 'Este caminho vale acima dos blocos INSCRIÇÃO, GRUPO, ESTÁGIO e ENCERRAMENTO. Use só o que ela contou; não invente fato. Não repita frase, pergunta nem link que já está na conversa: se precisar da mesma informação, pergunte de outro jeito. '
     + 'Vá direto ao assunto, sem cumprimento ("bom dia", "boa noite") e sem se apresentar: a conversa já começou. Não prometa resultado ("sem erro", "sem risco", "evitar qualquer risco", "garantido"). Proibido: "ao vivo", "gravação", "passando para lembrar", "antes de te deixar à vontade", "vou encerrar", "qualquer dúvida é só chamar", prometer que alguém vai chamar, pedir e-mail ou nome completo, mandar lista de imóveis. '
     + `Termine com UMA pergunta fácil de responder com uma palavra. Escreva só a mensagem${caminho === 'evento' ? '' : '; se citar um produto, inclua o marcador [[OFERTA: produto]]'}.`

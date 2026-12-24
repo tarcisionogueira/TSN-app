@@ -120,3 +120,25 @@ assert.equal(eq({ ult: { criado_em: br('23T16:00') } }), false, 'equipe falou h�
 assert.equal(eq({ conv: { escalada_em: br('22T17:40') } }), false, 'pediu humano e espera');
 assert.equal(eq({ status: 'aguardando_atendente' }), false); assert.equal(eq({ status: 'finalizado' }), false);
 console.log('ok — retomada: uma por silêncio, caminho pela conversa, sem frase pronta nem repetição');
+
+// Segundo contato de quem avaliou a palestra (24/12, dono: Alex, Oseias e Josiane ouviram pergunta de perfil).
+const { foraDoCaminho, textoProntoDoCaminho } = await import('../../api/_wa-retomada.js');
+const { retomadaDaPalestra, situacaoDaCritica, OFERTA_POS_NOTA, PEDE_COMENTARIO } = await import('../../api/_palestra-avaliacao.js');
+const { aceitouProduto } = await import('../../api/_wa-venda.js');
+const cv = { autor: 'equipe', texto: 'Oi! Você participou da palestra do BidPro em 23/12. Como você avalia a palestra?' };
+const p = (texto) => ({ autor: 'pessoa', texto }), i = (texto) => ({ autor: 'ia', texto });
+const rp = (hist, faltas = ['a cidade']) => retomadaDaPalestra(hist, situacaoDaCritica(hist, faltas) || { faltas });
+const boa = [cv, p('Muito boa'), i(OFERTA_POS_NOTA)], ruim = [cv, p('Não gostei'), i(PEDE_COMENTARIO)];
+assert.equal(rp(boa).caminho, 'palestra_oferta'); assert.equal(rp([cv, p('Otima'), i('ok'), p('Gostei de tudo'), { autor: 'equipe', texto: OFERTA_POS_NOTA }]).caminho, 'palestra_oferta');
+assert.equal(rp([...boa, p('Qual a cidade com mais leilão?'), i('São Paulo.')]), null, 'mudou de assunto: roteiro geral');
+assert.equal(rp([p('oi')]), null); assert.equal(retomadaDaPalestra([], null), null);
+assert.equal(rp(ruim).caminho, 'palestra_opiniao');
+assert.deepEqual(rp([...ruim, p('faltou exemplo'), i('E a cidade?')]), { caminho: 'palestra_perfil', falta: 'a cidade' });
+assert.equal(rp([...ruim, p('faltou exemplo'), i('Quer falar com um dos nossos especialistas?')]).caminho, 'palestra_reuniao'); assert.equal(rp([...ruim, p('faltou exemplo'), i('ok')], []).caminho, 'palestra_reuniao');
+for (const t of ['você se imagina começando a dar lances já neste mês ou ainda está estudando o assunto?', 'Você já chegou a tentar arrematar algum imóvel de leilão antes?', 'você prefere aprender o passo a passo com o treinamento ou já arrematar com uma equipe te acompanhando?']) assert.ok(foraDoCaminho('palestra_oferta', t), t);
+assert.equal(foraDoCaminho('palestra_oferta', 'O treinamento ajuda a analisar os imóveis. Faz sentido para você dar esse passo agora?'), null, 'a do Ronaldo');
+for (const k of ['palestra_oferta', 'palestra_opiniao', 'palestra_reuniao']) { assert.equal(foraDoCaminho(k, textoProntoDoCaminho(k)), null, k); assert.equal(motivoRecusa(textoProntoDoCaminho(k), [OFERTA_POS_NOTA, PEDE_COMENTARIO]), null, k); }
+for (const k of ['palestra_oferta', 'palestra_opiniao', 'palestra_reuniao', 'palestra_perfil']) assert.doesNotMatch(instrucaoRetomada({ caminho: k, motivo: 'oferta', falta: 'a cidade' }), /undefined/);
+assert.ok(aceitouProduto([{ autor_tipo: 'ia', conteudo: textoProntoDoCaminho('palestra_oferta') }, { autor_tipo: 'cliente', conteudo: 'Sim' }]), 'o sim ao segundo contato libera o link');
+assert.equal(foraDoCaminho('solucao', 'qualquer'), null);
+console.log('✓ segundo contato depois da avaliação');
