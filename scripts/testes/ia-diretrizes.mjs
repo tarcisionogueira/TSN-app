@@ -40,6 +40,7 @@ const { textoLeilao, planoCompleto } = await import('../../api/_conhecimento-lei
 for (const role of ['top2', 'top2_anual', 'assessorado', 'clube', 'combo', 'veiculos', 'admin']) assert.ok(planoCompleto(role), role);
 for (const role of ['explorador', null, undefined, '']) assert.ok(!planoCompleto(role), String(role));
 for (const re of [/carta não paga lance/, /metade da avaliação/, /25% ou mais de entrada/, /Nunca prometa contemplação/, /nunca Pix para pessoa física/]) assert.match(textoLeilao(true), re);
+assert.doesNotMatch(textoLeilao(true), /Súmula/);
 for (const v of [false, undefined, 'true']) { assert.match(textoLeilao(v), /NÃO tire dúvida de leilão/); assert.doesNotMatch(textoLeilao(v), /metade da avaliação|30 meses|preço vil/); }
 const { readFileSync } = await import('node:fs');
 const chat = readFileSync(new URL('../../api/chat-suporte.js', import.meta.url), 'utf8');

@@ -6,6 +6,14 @@
 
 
 
+## 24/12 — IA: dúvida de leilão só para assinante pago; consórcio
+
+- **Regra (dono):** quem não assina plano pago não recebe resposta de dúvida de leilão. A IA fala com propriedade e direciona: especialista, curso ou Investidor Pro. Vale no site e no WhatsApp; o plano é lido no servidor (`planoCompleto`).
+- **`api/_conhecimento-leilao.js`:** base completa só para pagante; `notaDaDuvida` reconhece a dúvida na fala e `ensinaLeilao` refaz ou corta a resposta que ainda ensinar. Só instrução no prompt NÃO bastou: em dois ensaios a IA explicou mesmo assim.
+- **Consórcio:** diretrizes 51 a 55 ativas. A carta não paga lance; parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês, sem promessa de prazo nem comparação com o mercado.
+- **Não conferido na fonte:** regras próprias da Caixa (site não abriu) e os acórdãos do STJ (lidos em sites jurídicos).
+- **Ensaio, sem enviar nada:** `/api/whatsapp-responder?acao=ensaio&tema=leilao` (11 perguntas de não assinante, 3 de assinante).
+
 ## 24/12 — WhatsApp: caso Geovane (oferta repetida e adiamento) e mídia visível na conversa
 
 - **Caso Geovane:** já tinha visto o curso várias vezes, disse "quero um imóvel barato" e recebeu a oferta de novo; depois "quando eu for comprar aí falo com vcs" e ouviu outra pergunta. `_wa-retomada.js`: `semTerceiraOferta` (mesmo produto oferecido 2 vezes = responde e faz UM convite ao especialista; não vale quando ela pede preço, link ou o produto, nem logo após avaliar a palestra) e `adiou` (despedida educada; também não recebe retomada).
