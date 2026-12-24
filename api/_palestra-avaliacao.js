@@ -115,6 +115,14 @@ export function textoPosAvaliacao(data, { pagante = false, critica: c = null } =
     + 'ASSESSORIA (qualquer nota): se ela quer que a equipe arremate por ela ou quer alguém do lado e tem a partir de R$ 100 mil, diga em uma frase o que a equipe faz e pergunte se quer falar com um dos nossos especialistas (preço só se ela perguntar); com o SIM, os passos seguintes do bloco REUNIÃO COM O ESPECIALISTA. Não diga que já marcou nem que alguém vai ligar, e não use [[ESCALAR]].';
 }
 
+// "Muito boa, gostei dos exemplos": a nota abre a frase e o resto é comentário. Só para conduzir a conversa; o que se grava é notaDoTexto.
+const RE_ABRE_BOA = /^(?:(?:foi|achei|a palestra foi) )?(?:muito boa(?! (?:tarde|noite))|muito bom(?! dia)|(?:muito )?otim[ao]|excelente|adorei|amei|gostei (?:muito|bastante|demais))\b/;
+const RE_ABRE_BAIXA = /^(?:(?:foi|achei|a palestra foi) )?(?:regular|mais ou menos|razoavel|nao gostei|ruim|pessim[ao]|horrivel)\b/;
+function notaQueAbre(t) {
+  const limpo = String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return notaDoTexto(t) || (RE_ABRE_BOA.test(limpo) ? 'muito_boa' : RE_ABRE_BAIXA.test(limpo) ? 'regular' : null);
+}
+const semPerguntas = (txt) => txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 const RE_CONVIDOU = /especialista[^?]{0,160}\?/i;
 const RE_SEM_INTERESSE = /\b(?:n[ãa]o (?:tenho|h[áa]) (?:mais )?interesse|sem interesse|n[ãa]o quero|agora n[ãa]o|n[ãa]o,? obrigad[oa])\b/i;
 /**
@@ -126,7 +134,7 @@ export function situacaoDaCritica(hist = [], faltas = []) {
   if (i < 0) return null;
   const depois = hist.slice(i + 1);
   const dela = depois.filter((m) => m.autor === 'pessoa').map((m) => String(m.texto || '').trim()).filter(Boolean);
-  const nota = dela.map(notaDoTexto).filter(Boolean).at(-1);
+  const nota = dela.map(notaQueAbre).filter(Boolean).at(-1);
   if (!nota || nota === 'muito_boa') return null;
   const nossas = depois.filter((m) => m.autor !== 'pessoa').map((m) => String(m.texto || ''));
   const comentou = dela.some((t) => !notaDoTexto(t));
@@ -140,8 +148,18 @@ export function situacaoDaCritica(hist = [], faltas = []) {
 export function garantirConviteDaCritica(resposta, critica) {
   const txt = String(resposta || '');
   if (!critica?.pronto || !txt.trim() || /especialista/i.test(txt)) return txt;
-  const sem = txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  return `${sem}\n\nNuma conversa por vídeo dá para olhar o seu caso de perto, o que uma palestra para muita gente não consegue. Quer falar com um dos nossos especialistas?`.trim();
+  return `${semPerguntas(txt)}\n\nNuma conversa por vídeo dá para olhar o seu caso de perto, o que uma palestra para muita gente não consegue. Quer falar com um dos nossos especialistas?`.trim();
+}
+
+/** Elogiou com um comentário junto e a IA respondeu sem falar do treinamento: a pergunta dela dá lugar à da oferta, uma vez. Puro. */
+export function garantirOfertaDoElogio(resposta, hist = []) {
+  const txt = String(resposta || '');
+  if (!txt.trim() || /treinamento|especialista|assessoria|pronto para arrematar/i.test(txt)) return txt;
+  const i = hist.findLastIndex((m) => m?.autor !== 'pessoa' && ehConvite(m));
+  if (i < 0 || hist.slice(i + 1).some((m) => m.autor !== 'pessoa')) return txt;
+  const dela = hist.slice(i + 1).map((m) => String(m.texto || '').trim()).filter(Boolean);
+  if (dela.map(notaQueAbre).filter(Boolean).at(-1) !== 'muito_boa' || dela.some((t) => RE_SEM_INTERESSE.test(t) || NAO_FOI.test(t))) return txt;
+  return `${semPerguntas(txt)}\n\n${OFERTA_POS_NOTA.replace(/^Que bom que você gostou! /, '')}`.trim();
 }
 
 /** Resumo por sessão para a tela de Campanhas. Puro. */

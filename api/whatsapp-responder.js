@@ -39,7 +39,7 @@ import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
-import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, situacaoDaCritica, garantirConviteDaCritica, PEDE_COMENTARIO, OFERTA_POS_NOTA } from './_palestra-avaliacao.js';
+import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, situacaoDaCritica, garantirConviteDaCritica, garantirOfertaDoElogio, PEDE_COMENTARIO, OFERTA_POS_NOTA } from './_palestra-avaliacao.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa } from './_wa-retomada.js';
@@ -337,7 +337,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   const assistiu = palestraAvaliada(hist);
   if (assistiu && !['assessorado', 'assessorado_anual'].includes(perfil?.role)) {
     const critica = ehPagante(perfil) ? null : situacaoDaCritica(hist, faltaDossie(baseDossie || {}));
-    return { perfil, perfilDossie, posPalestra: true, critica: critica || { faltas: faltaDossie(baseDossie || {}) }, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${ESTAGIO_POS_PALESTRA.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoTom(mensagens)}${ehPagante(perfil) ? '' : textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda) + textoVendaComPergunta()}${textoPosAvaliacao(assistiu, { pagante: ehPagante(perfil), critica: critica || { faltas: faltaDossie(baseDossie || {}) } })}`, mensagens, estagio: ESTAGIO_POS_PALESTRA, grupo: null, baseDossie };
+    return { perfil, perfilDossie, posPalestra: true, histAvaliacao: ehPagante(perfil) ? [] : hist, critica: critica || { faltas: faltaDossie(baseDossie || {}) }, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${ESTAGIO_POS_PALESTRA.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoTom(mensagens)}${ehPagante(perfil) ? '' : textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda) + textoVendaComPergunta()}${textoPosAvaliacao(assistiu, { pagante: ehPagante(perfil), critica: critica || { faltas: faltaDossie(baseDossie || {}) } })}`, mensagens, estagio: ESTAGIO_POS_PALESTRA, grupo: null, baseDossie };
   }
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo, comAgenda });
   const inscricao = await estadoInscricao(tel, conv, hist);
@@ -1131,7 +1131,7 @@ async function atender(tel, pendentes) {
   if (pronta?.incerto) { await marcar(meus, { resposta_status: 'erro', resposta_erro: `envio incerto: ${pronta.incerto}`.slice(0, 200) }); return 'erro_envio'; }
   if (pronta) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: pronta }); return pronta; }
 
-  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria, posPalestra, critica, garantirConvite, convitePeloAnuncio } = await montarContexto(tel, conv, pendentes, null, !!agenda);
+  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria, posPalestra, critica, histAvaliacao, garantirConvite, convitePeloAnuncio } = await montarContexto(tel, conv, pendentes, null, !!agenda);
   // MUITO BOA (24/12, dono): "perguntar se já pensou na oferta, se faz sentido"; o link sai no sim, pela IA. Cliente pagante e quem veio
   // pela Assessoria não recebem esta pergunta: seguem com a IA.
   if (ofertarPosNota && posPalestra && !ehPagante(perfil) && !retomou) {
@@ -1352,7 +1352,11 @@ async function atender(tel, pendentes) {
   else if (out?.resposta) out.resposta = semNomeCompleto(ehPagante(perfil) || posPalestra || usaAgenda || reuniao ? out.resposta : segurarAgenda(out.resposta, mensagens));
   if (out?.resposta && !ehPagante(perfil)) {
     out.resposta = segurarLinkVenda(out.resposta, mensagens, catalogo);
-    if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !out.agenda) out.resposta = garantirConviteDaCritica(out.resposta, critica);
+    if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !out.agenda) {
+      out.resposta = garantirConviteDaCritica(out.resposta, critica);
+      const comOferta = garantirOfertaDoElogio(out.resposta, histAvaliacao);
+      if (comOferta !== out.resposta) { out.resposta = comOferta; out.oferta = 'curso'; }
+    }
     if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !usaAgenda) out.resposta = garantirConviteReuniao(out.resposta, mensagens, { capital: out.dossie?.capital_valor || baseDossie?.capital_disponivel });
   }
   if (!usaAgenda && out) out.agenda = null;
@@ -2195,7 +2199,7 @@ async function ensaiar(comAgenda = false) {
       else if (out?.resposta) out.resposta = semNomeCompleto(ctx.posPalestra || agenda ? out.resposta : segurarAgenda(out.resposta, ctx.mensagens));
       const linkAntes = RE_LINK_VENDA.test(out?.resposta || '');
       if (out?.resposta) out.resposta = segurarLinkVenda(out.resposta, ctx.mensagens, catalogo);
-      if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda) out.resposta = garantirConviteDaCritica(out.resposta, ctx.critica);
+      if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda) out.resposta = garantirOfertaDoElogio(garantirConviteDaCritica(out.resposta, ctx.critica), ctx.histAvaliacao);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !agenda) out.resposta = garantirConviteReuniao(out.resposta, ctx.mensagens, { capital: ctx.baseDossie?.capital_disponivel });
       return [k, { aviso_pago: avisoPago, link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
