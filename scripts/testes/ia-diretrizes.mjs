@@ -69,3 +69,10 @@ for (const f of [
 const limpa = semEnsinar('No segundo leilão o lance mínimo é a dívida.\n[[PERFIL: interesse=curso]]');
 assert.match(limpa, /arrematar com a nossa equipe/); assert.match(limpa, /\[\[PERFIL: interesse=curso\]\]/); assert.doesNotMatch(limpa, /mínimo/);
 console.log('✓ trava: explicação de leilão não sai para quem não paga');
+
+// A dúvida reconhecida na fala da pessoa; pedido de imóvel, preço e perfil não caem aqui.
+const { notaDaDuvida } = await import('../../api/_conhecimento-leilao.js');
+for (const f of ['Se o apartamento tiver condomínio e IPTU atrasado, quem paga?', 'E se tiver gente morando no imóvel do banco?', 'Qual a diferença de judicial e extrajudicial?', 'Se eu der o lance e não ganhar, perco o dinheiro?', 'No segundo leilão do banco, qual é o menor valor que aceitam?', 'descobri um problema que não estava no edital, posso desistir?']) assert.match(notaDaDuvida(f), /NÃO responda à dúvida/, f);
+assert.match(notaDaDuvida('tenho uma carta de crédito contemplada'), /650 pessoas/);
+for (const f of ['Quero apartamento em condomínio em Santos, tem opção?', 'Quanto custa o curso?', 'Tenho 80 mil guardados', 'Como faço para assinar o Investidor Pro?', 'Oi, tudo bem?', '', null]) assert.equal(notaDaDuvida(f), '', String(f));
+console.log('✓ dúvida de leilão reconhecida na fala; pedido de imóvel e de produto passam');

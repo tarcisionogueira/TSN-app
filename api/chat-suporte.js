@@ -10,7 +10,7 @@ import { lerDossie, VOCABULARIO_DOSSIE } from './_wa-dossie.js';
 import { lerPedidoAcervo } from './_wa-acervo.js';
 import { semMarkdown } from '../src/utils/semMarkdown.js';
 import { GATILHOS, SEM_INSISTIR, ULTIMA_CARTADA } from './_gatilhos.js';
-import { textoLeilao, planoCompleto, ensinaLeilao, semEnsinar, NAO_ENSINE } from './_conhecimento-leilao.js';
+import { textoLeilao, planoCompleto, ensinaLeilao, semEnsinar, NAO_ENSINE, notaDaDuvida } from './_conhecimento-leilao.js';
 
 const SYSTEM = `Você é o Fred, assistente virtual do BidPro Brasil, plataforma especializada em análise de imóveis em leilão judicial e extrajudicial no Brasil.
 
@@ -229,6 +229,12 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
     else messages.push({ role: 'user', content: nota });
   }
   if (!messages.length || messages[messages.length - 1].role !== 'user') return { resposta: null, escalar: false };
+
+  // Dúvida de leilão de quem não é assinante pago (24/12): a nota vai colada na última fala dela.
+  if (!completo && !instrucaoInterna) {
+    const nota = notaDaDuvida([...(mensagens || [])].reverse().find((m) => m.autor_tipo === 'cliente')?.conteudo);
+    if (nota) messages[messages.length - 1].content += `\n(nota interna, não é da pessoa: ${nota})`;
+  }
 
   const system = `${SYSTEM}${textoLeilao(completo)}${CANAL_HINT[canal] || ''}${catalogo ? `\n\n## CATÁLOGO (dados vivos do sistema — preços e links válidos agora; prevalece sobre "direcione à página de Planos")\n${catalogo}` : ''}${memoria ? `\n\n## Histórico deste cliente (use como contexto, não mencione diretamente ao cliente):\n${memoria}` : ''}`;
   const gerar = async (msgs) => {

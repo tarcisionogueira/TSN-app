@@ -29,7 +29,7 @@ JUDICIAL (vem de um processo)
 
 EXTRAJUDICIAL (banco retoma imóvel financiado e não pago)
 - O devedor é intimado e tem 15 dias para pagar. Sem pagar, o imóvel passa para o nome do banco, que faz o 1º leilão em até 60 dias e o 2º nos 15 dias seguintes.
-- 1º leilão: valor do imóvel no contrato. 2º: o valor da dívida com encargos; sem lance assim, o banco PODE aceitar a partir de metade da avaliação, se quiser. Sem venda, o imóvel fica com o banco, que costuma oferecer em venda direta.
+- 1º leilão: valor do imóvel no contrato. 2º: o valor da dívida com encargos; sem lance assim, o banco PODE aceitar menos, se quiser, mas nunca abaixo de metade da avaliação. Sem venda, o imóvel fica com o banco, que costuma oferecer em venda direta.
 - Até a data do 2º leilão o devedor tem preferência para recomprar pagando a dívida e as despesas.
 - Ocupado: quem compra pode pedir na Justiça a desocupação em 60 dias (liminar), além de taxa de ocupação de 1% ao mês. Discussão do devedor sobre o contrato em regra vira indenização e não impede a posse; a exceção é a falta de notificação dele. O prazo real varia; acordo de saída costuma ser o caminho mais rápido.
 
@@ -83,6 +83,8 @@ const ENSINA = [
   /(primeir[oa]|segund[oa]|1[ºª]|2[ºª])\s+(leil[aã]o|pra[cç]a).{0,120}(m[ií]nimo|d[ií]vida|saldo devedor|avalia[cç]|metade)/i,
   /lance m[ií]nimo\s+(é|costuma|ser[áa]|fica|pode|equivale)|pre[cç]o vil/i,
   /\b(extra)?judicial\b.{0,100}\b(ju[ií]z|d[ií]vida|financiamento|retom\w+|aliena[cç][aã]o fiduci[áa]ria)/i,
+  /desist\w+.{0,40}(é|fica) .{0,20}(dif[ií]cil|raro|poss[ií]vel)|(raro|dif[ií]cil|d[áa] (para|pra)|pode|consegue) .{0,20}(desistir|reverter|anular|cancelar)|brechas?/i,
+  /(carta|cons[óo]rcio).{0,220}(parcelas? d[oe] (financiamento|im[óo]vel)|pagar (as )?parcelas|contemplada ou n[ãa]o|financia\w* (a parcela|o im[óo]vel))/i,
   /cau[cç][aã]o|imiss[aã]o na posse|liminar|sub-?rog/i,
   /\bart(igo|s?\.)\s*\d|\blei\s+(n[ºo.]*\s*)?\d|\bpor lei\b|\bpela lei\b|\bCPC\b|\bSTJ\b/i,
   /\d+\s*%\s*(ou mais\s*)?(da avalia|de entrada|do lance|de comiss|de ITBI)/i,
@@ -101,4 +103,18 @@ export function semEnsinar(texto) {
   const marcas = String(texto || '').match(/\[\[[^\]]*\]\]/g) || [];
   const resto = ensinaLeilao(texto).reduce((t, f) => t.replace(f, ''), String(texto || '').replace(/\[\[[^\]]*\]\]/g, '')).replace(/\n{3,}/g, '\n\n').trim();
   return [resto.includes('?') && resto.length > 90 ? resto : DIRECIONA, ...marcas].join('\n');
+}
+
+/**
+ * A DÚVIDA, reconhecida na fala da pessoa (24/12): no 2º ensaio a IA ainda explicou desistência e ocupação. A nota vai colada na
+ * última fala, que pesa mais que o prompt. Devolve '' quando não é dúvida de leilão nem consórcio. Puro.
+ */
+const PERGUNTA = /\?|^\s*(como|qual|quais|quem|quanto|quando|posso|pode|d[áa] (para|pra)|e se|se eu|tem como|consigo)\b/im;
+const TEMA_REGRA = /\b(extra)?judicia(l|is)\b|(primeir|segund)[oa] (leil[aã]o|pra[cç]a)|lance m[ií]nimo|menor (valor|lance)|ocupad|desocup|despej|(gente|algu[ée]m|pessoa|fam[ií]lia|inquilino|dono) (morando|dentro|mora)|(condom[ií]nio|iptu).{0,40}(atras|d[ií]vida|deve|pag)|d[ií]vidas?|d[ée]bitos?|desist|anula|cancela\w* .{0,20}arremat|matr[ií]cula|\bitbi\b|comiss[aã]o do leil|\bposse\b|(perco|perder?|devolv).{0,40}(dinheiro|lance|valor)|lance.{0,40}(ganh|venc|perd)|arremat\w+.{0,80}(problema|parcela|financi)|\bfgts\b/i;
+const TEMA_CONSORCIO = /cons[óo]rcio|carta (de cr[ée]dito|contemplada)/i;
+export function notaDaDuvida(fala) {
+  const t = String(fala || '');
+  if (TEMA_CONSORCIO.test(t)) return 'ela falou de consórcio e não é assinante pago. Até 3 frases, só com estes fatos: a carta não paga lance de leilão, que é com dinheiro próprio; a carta, depois de CONTEMPLADA, compra imóvel numa venda comum; combinar a carta com um arremate é estratégia que o especialista monta com ela. Se ela tem capital para o lance do consórcio e quer alugar: contemplar, comprar e alugar é o melhor uso. Se não tem capital, ou perguntou do consórcio daqui ou de prazo: temos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês; sorteio não tem data e pode demorar; o interesse se registra em https://www.bidprobrasil.com.br/#/alavancagem. NÃO diga que a carta paga parcela, quita ou financia imóvel já comprado. Termine com UMA pergunta sobre quanto ela tem em dinheiro, se ainda não disse; se já disse, se quer registrar o interesse ou conversar com o especialista.';
+  if (PERGUNTA.test(t) && TEMA_REGRA.test(t)) return 'isto é dúvida de leilão e ela não é assinante pago: NÃO responda à dúvida, nem em parte, nem com "depende de…" detalhado, nem dizendo se dá ou não dá. Escreva 2 ou 3 frases: uma que mostre domínio (o que esse ponto muda no resultado de um arremate) e o direcionamento, com UMA pergunta: prefere aprender a analisar por conta própria (curso ou Investidor Pro, onde o assessor com IA responde isso a fundo) ou ter a equipe junto com ela? Se ela JÁ arrematou e tem um problema, acolha, diga que há prazo correndo e que o caso pede análise do especialista, e convide para a conversa com ele. Não pergunte a cidade agora. Se a fala for só sobre preço, produto, cadastro ou acesso, ignore esta nota.';
+  return '';
 }
