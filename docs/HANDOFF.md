@@ -6,6 +6,35 @@
 
 
 
+## 23/12 — Encerramento da sessão: notas do treinamento (duas notas), pedido à contabilidade e situação do WebISS
+
+**Decisões do dono (após reunião presencial com o contador; aval só verbal até agora)**
+- R$ 997 do PPA7D = nota de produto R$ 498,50 (3 livros R$ 139,70 + 12 revistas R$ 358,80, preço cheio) + nota de serviço
+  R$ 498,50 (treinamento em aulas gravadas + 1 ano de sistema). Com desconto, as partes caem na mesma proporção. Já era a
+  composição de `nf_emissao`: não reabrir sem fato novo.
+- A LP fica como está. As aulas bônus serão gravadas e entram no treinamento (serviço).
+- Romualdo pode emitir a nota da parte dele do split direto ao cliente, pela conta Asaas dele (contador, verbal).
+
+**Feito**
+- `20261223g_nf_descricao_treinamento.sql` (`50cf8ae5`, aplicada): descrição da nota de serviço sem "acompanhamento".
+- E-mail ao fiscal da Maxximus com o Paulo em cópia (23/12, 17h41, Gmail Reimob, a pedido do dono): códigos do serviço e ISS,
+  códigos do livro e da revista, confirmação escrita da divisão. Sem resposta até 22h15.
+
+**Situação da emissão (DESLIGADA, 0 notas em `notas_fiscais`)**
+- WebISS conferido em 23/12, só consulta: **produção responde e reconhece a empresa** (E86 = lote inexistente, sem E179);
+  homologação segue **E179**, CeC 3612 sem aprovação nem resposta do suporte.
+- Trava principal: 8.02 (ensino) e 1.05 (software) não autorizados na prefeitura (consulta de 22/12).
+- Base (NF-e de livro/revista) pronto do nosso lado; faltam os códigos fiscais. Não depende da prefeitura.
+
+**Ao retomar**
+- `JANELA_DIAS = 45` em `api/_notas-fiscais.js`: a mensalidade de 01/12 sai da fila em 15/01 e o curso de 17/12 em 31/01/2027.
+- A revista nº 1 saiu em 22/12, depois das 3 mensalidades de dezembro: perguntar ao contador se elas podem levar revista na
+  nota ou se vão inteiras como serviço (não estava no e-mail).
+- Nota do Romualdo: faltam CNPJ e dados fiscais dele, certificado na conta Asaas dele, contrato/termo, e o código descontar a
+  parte dele em `linhasDaVenda`. O split só existe no Asaas (venda no Mercado Pago fica fora).
+- A LP ainda promete dois encontros "ao vivo"; se forem gravados, o texto muda (dono).
+- O dono não quis programar cobrança ao suporte do WebISS.
+
 ## 23/12 — Resultado dos leilões: registro diário, contador no Admin e quatro leitores que mentiam
 
 - **Pedido do dono:** contador de % arrematados e índice de disputa (70/50/40% da avaliação; FIPE nos veículos) para
