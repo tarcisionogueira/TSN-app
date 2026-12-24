@@ -17,7 +17,16 @@ const corpo = { object: 'whatsapp_business_account', entry: [{ changes: [{ field
   message_echoes: [{ from: '5575911112222', to: '5575977776666', id: 'wamid.E', timestamp: '1790000003', type: 'text', text: { body: 'Oi, aqui é o Tarcisio' } }],
 } }] }] };
 const { conversas, mensagens, statuses } = lerEntregaWa(corpo);
-assert.equal(mensagens.filter((m) => m.autor === 'pessoa').length, 2, 'reação não é mensagem a responder');
+assert.equal(mensagens.filter((m) => m.autor === 'pessoa' && m.resposta_status === 'pendente').length, 2, 'reação não é mensagem a responder');
+assert.equal(mensagens.find((m) => m.wamid === 'wamid.R').texto, 'Reagiu com 👍', 'mas aparece na conversa (24/12)');
+{
+  const r = lerEntregaWa({ entry: [{ changes: [{ field: 'messages', value: { messages: [
+    { from: '5575999998888', id: 'f1', timestamp: '1790000000', type: 'sticker', sticker: { id: '77', mime_type: 'image/webp' } },
+    { from: '5575999998888', id: 'f2', timestamp: '1790000001', type: 'reaction', reaction: { message_id: 'x' } },
+  ] } }] }] });
+  assert.equal(r.mensagens.length, 1, 'tirou a reação: nada a mostrar');
+  assert.equal(r.mensagens[0].texto, '[figurinha]'); assert.equal(r.mensagens[0].midia.id, '77');
+}
 assert.equal(mensagens.find((m) => m.wamid === 'wamid.B').texto, '[imagem: print]');
 assert.equal(mensagens.find((m) => m.wamid === 'wamid.A').resposta_status, 'pendente');
 const echo = mensagens.find((m) => m.wamid === 'wamid.E');
@@ -82,3 +91,11 @@ console.log('✓ whatsapp: escuta, assinatura, telefone e envio conferidos');
   if ('origem' in sem.conversas[0]) { console.error('FALHOU: mensagem sem referral apagaria a origem'); process.exit(1); }
   console.log('ok — referral do anúncio vira origem; mensagem sem referral não apaga');
 }
+
+// Mídia na conversa (24/12): tipo desconhecido nunca abre no navegador, e o arquivo recusado pela triagem não é guardado.
+const { mimeSeguro, caminhoDaMidia, podeGuardar } = await import('../../api/_wa-midia.js');
+assert.equal(mimeSeguro('image/webp'), 'image/webp'); assert.equal(mimeSeguro('audio/ogg; codecs=opus'), 'audio/ogg');
+for (const x of ['text/html', 'image/svg+xml', '', null]) assert.equal(mimeSeguro(x), 'application/octet-stream', String(x));
+assert.equal(caminhoDaMidia(12, 'image/jpeg'), 'whatsapp-midia/12.jpg');
+assert.equal(podeGuardar({ midia_proposta: { estado: 'recusado' } }), false); assert.equal(podeGuardar({ midia_proposta: null }), true);
+console.log('✓ mídia na conversa');

@@ -135,8 +135,10 @@ export function lerEntregaEvolution(corpo) {
       if (!c.ultima_msg_deles_em || (quando || '') > c.ultima_msg_deles_em) c.ultima_msg_deles_em = quando || new Date().toISOString();
       conversas.set(tel, c);
       // Áudio (11/12): guarda a chave para o responder baixar pela Evolution e transcrever (api/_wa-audio.js).
-      const audio = d.message?.audioMessage ? { origem: 'evolution', id, mime: d.message.audioMessage.mimetype || null } : null;
-      mensagens.push({ wamid: id, telefone: tel, direcao: 'recebida', autor: 'pessoa', tipo: d.messageType || 'text', texto, ocorrido_em: quando, resposta_status: 'pendente', ...(audio ? { midia: audio } : {}) });
+      // Foto, figurinha, vídeo e documento (24/12): a mesma chave, para a equipe ver na conversa (/api/wa-midia).
+      const [, arq] = Object.entries(d.message || {}).find(([k]) => /^(?:audio|image|sticker|video|document)Message$/.test(k)) || [];
+      const midia = arq ? { origem: 'evolution', id, mime: arq.mimetype || null, ...(arq.fileName ? { nome: String(arq.fileName).slice(0, 200) } : {}) } : null;
+      mensagens.push({ wamid: id, telefone: tel, direcao: 'recebida', autor: 'pessoa', tipo: d.messageType || 'text', texto, ocorrido_em: quando, resposta_status: 'pendente', ...(midia ? { midia } : {}) });
     }
   } else if (evento === 'messages.update') {
     for (const d of itens) {

@@ -220,7 +220,7 @@ export default function MeusChamados() {
                   whiteSpace: 'pre-wrap', overflowWrap: 'break-word',
                 }}>
                   {m.autor_tipo === 'ia' ? semMarkdown(m.conteudo) : m.conteudo}
-                  {(m.anexos || []).map((a, i) => a.tipo === 'imagem'
+                  {(m.anexos || []).filter((a) => !/_wa$/.test(a.tipo || '')).map((a, i) => a.tipo === 'imagem'
                     ? <img key={i} src={a.url} alt={a.nome} style={{ maxWidth: 220, display: 'block', marginTop: 8, borderRadius: 8 }} />
                     : <a key={i} href={a.url} download={a.nome} style={{ display: 'block', marginTop: 6, fontSize: 12, color: m.autor_tipo === 'cliente' ? 'rgba(255,255,255,0.9)' : '#0D63DB', textDecoration: 'underline' }}>{a.nome}</a>
                   )}

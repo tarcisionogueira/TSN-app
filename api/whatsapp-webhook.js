@@ -98,7 +98,7 @@ export function textoDaMensagem(m) {
   if (m.type === 'interactive') return m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || null;
   if (['image', 'video', 'document', 'audio', 'sticker'].includes(m.type)) {
     const leg = m[m.type]?.caption;
-    return `[${m.type === 'audio' ? 'áudio' : m.type === 'image' ? 'imagem' : m.type === 'document' ? 'documento' : m.type}${leg ? `: ${leg}` : ''}]`;
+    return `[${m.type === 'audio' ? 'áudio' : m.type === 'image' ? 'imagem' : m.type === 'document' ? 'documento' : m.type === 'sticker' ? 'figurinha' : 'vídeo'}${leg ? `: ${leg}` : ''}]`;
   }
   if (m.type === 'location') return '[localização]';
   if (m.type === 'reaction') return null;            // reação não é mensagem a responder
@@ -144,6 +144,16 @@ export function lerEntregaWa(corpo, numeroDestino) {
             texto: perm.response === 'accept' ? `📞 Autorizou a ligação pelo WhatsApp${perm.is_permanent ? '' : ' (por 7 dias)'}` : '📞 Não autorizou a ligação pelo WhatsApp' });
           continue;
         }
+        // Reação com emoji (24/12, dono: ver o que a pessoa enviou): aparece na conversa, mas não é pergunta para a IA nem abre a janela de 24 h.
+        // Sem emoji = a pessoa tirou a reação.
+        if (m.type === 'reaction') {
+          const emoji = String(m.reaction?.emoji || '').slice(0, 16);
+          if (tel && m.id && emoji) {
+            if (!conversas.has(tel)) conversas.set(tel, { telefone: tel });
+            mensagens.push({ wamid: String(m.id), telefone: tel, direcao: 'recebida', autor: 'pessoa', tipo: 'reaction', texto: `Reagiu com ${emoji}`, ocorrido_em: carimboWa(m.timestamp), resposta_status: 'ignorada', resposta_erro: 'reação com emoji' });
+          }
+          continue;
+        }
         const texto = textoDaMensagem(m);
         if (!tel || !m.id || texto == null) continue;
         const quando = carimboWa(m.timestamp);
@@ -160,7 +170,7 @@ export function lerEntregaWa(corpo, numeroDestino) {
         conversas.set(tel, c);
         // Foto/PDF (10/12): guarda o id da Meta para o comprovante de parcela ser arquivado (api/_wa-parcelas.js).
         // Áudio (11/12): o mesmo id, para o responder transcrever (api/_wa-audio.js).
-        const md = ['image', 'document', 'audio'].includes(m.type) && m[m.type]?.id ? { id: String(m[m.type].id), mime: m[m.type].mime_type || null, nome: m.document?.filename || null } : null;
+        const md = ['image', 'document', 'audio', 'sticker', 'video'].includes(m.type) && m[m.type]?.id ? { id: String(m[m.type].id), mime: m[m.type].mime_type || null, nome: m.document?.filename || null } : null;
         // Resposta citando uma mensagem nossa (botão de modelo): o id citado diz A QUAL indicação/parcela ela responde (12/12).
         const ctx = m.context?.id ? { contexto_wamid: String(m.context.id) } : null;
         mensagens.push({ wamid: String(m.id), telefone: tel, direcao: 'recebida', autor: 'pessoa', tipo: m.type || 'text', texto, ocorrido_em: quando, resposta_status: 'pendente', ...(md ? { midia: md } : {}), ...(ctx || {}) });

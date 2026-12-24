@@ -9,6 +9,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { apiCall } from '../utils/apiCall';
 import ConviteParceiro from '../components/ConviteParceiro';
 import EmailHtml from '../components/EmailHtml';
+import MidiaWa, { especieDaMidia, textoSemMarcador } from '../components/MidiaWa';
 import { autocorrigir } from '../utils/autocorrigir';
 import { lerRascunho, salvarRascunho } from '../utils/rascunhos';
 import RespostasProntas from '../components/RespostasProntas';
@@ -1456,7 +1457,7 @@ export default function Atendimento() {
                             {novoDia && <div style={{ alignSelf: 'center', fontSize: 11, fontWeight: 700, color: '#54656f', background: '#ffffffd9', padding: '3px 10px', borderRadius: 8 }}>{rotuloDia(h.criado_em)}</div>}
                             <div style={{ alignSelf: dela ? 'flex-start' : 'flex-end', maxWidth: '84%', background: dela ? 'white' : h.autor === 'ia' ? '#e7f0ff' : '#d9fdd3', border: '1px solid #e2e8f0', borderRadius: 10, padding: '5px 9px 3px', fontSize: 13, lineHeight: 1.4, color: '#111b21', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
                               {!dela && <div style={{ fontSize: 11, fontWeight: 800, color: h.autor === 'ia' ? '#0D63DB' : '#047857' }}>{h.autor === 'ia' ? 'Fred · IA' : 'Equipe'}</div>}
-                              {h.texto || `[${h.tipo || 'mensagem'}]`}
+                              {dela && especieDaMidia(h.tipo) ? <><span>{textoSemMarcador(h.texto)}</span><MidiaWa msgId={h.id} especie={especieDaMidia(h.tipo)} /></> : h.texto || `[${h.tipo || 'mensagem'}]`}
                               <div style={{ fontSize: 10, color: '#667781', textAlign: 'right' }}>{fmtHora(h.criado_em)}</div>
                             </div>
                           </React.Fragment>
@@ -1487,7 +1488,7 @@ export default function Atendimento() {
                     : (() => {
                       // Espelho de modelo da Meta: a 1ª linha ("📋 Modelo "x":") é rótulo interno — o cliente recebe só o corpo.
                       const mm = /^📋 Modelo "([^"]+)"([^\n]*):\n/.exec(m.conteudo || '');
-                      if (!mm) return <TextoComLinks texto={m.autor_tipo === 'ia' ? semMarkdown(m.conteudo) : m.conteudo} />;
+                      if (!mm) return <TextoComLinks texto={m.autor_tipo === 'ia' ? semMarkdown(m.conteudo) : (m.anexos || []).some((a) => a.tipo === 'midia_wa') ? textoSemMarcador(m.conteudo) : m.conteudo} />;
                       return (<>
                         <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', marginBottom: 5 }} title="Só a equipe vê este rótulo; o cliente recebe apenas o texto abaixo">
                           📋 Modelo da Meta · {mm[1]}{mm[2]} <span style={{ fontWeight: 500 }}>(rótulo interno, o cliente não vê)</span>
@@ -1496,7 +1497,9 @@ export default function Atendimento() {
                       </>);
                     })()}
                   {(m.anexos || []).map((a, j) => a.tipo === 'audio_wa'
-                    ? <AudioWa key={j} msgId={a.wa_msg_id} conteudo={m.conteudo} />
+                    ? <React.Fragment key={j}><MidiaWa msgId={a.wa_msg_id} especie="audio" /><AudioWa msgId={a.wa_msg_id} conteudo={m.conteudo} /></React.Fragment>
+                    : a.tipo === 'midia_wa'
+                    ? <MidiaWa key={j} msgId={a.wa_msg_id} especie={a.especie} />
                     : a.tipo === 'imagem'
                     ? <img key={j} src={a.url} alt={a.nome} style={{ maxWidth: 200, display: 'block', marginTop: 8, borderRadius: 8 }} />
                     : <a key={j} href={a.url} download={a.nome} style={{ display: 'block', marginTop: 6, fontSize: 12, color: '#0D63DB' }}>{a.nome}</a>

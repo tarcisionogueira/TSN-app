@@ -31,6 +31,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
+import { guardarMidiasRecentes } from './_wa-midia.js';
 import { nomePlano } from '../src/utils/nomePlano.js';
 import { cartaoCursoParcelado } from '../src/utils/taxaHonorario.js';
 import { textoDiretrizes, SELECT_ATIVAS } from './_ia-diretrizes.js';
@@ -2321,6 +2322,8 @@ export default async function handler(req, res) {
     midias = await arquivarMidiasWa({ resolverUsuario: usuarioDoTelefone })
       .catch((e) => { console.error('[wa-resp] arquivar mídias:', e?.message || e); return { erro: String(e?.message || e).slice(0, 160) }; });
   }
+  // Foto, figurinha e vídeo guardados antes de vencerem no WhatsApp, para a equipe ver na conversa (24/12).
+  await guardarMidiasRecentes(sb).catch((e) => console.error('[wa-resp] mídias da conversa não guardadas:', e?.message || e));
   // Quem acabou de receber a pergunta (ou a recusa) do documento já foi respondido: a IA não fala por cima na mesma rajada.
   for (const tel of midias?.respondidos || []) {
     const ids = fila.filter((f) => f.telefone === tel).map((f) => f.id);
