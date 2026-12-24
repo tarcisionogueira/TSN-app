@@ -161,3 +161,18 @@ assert.equal(foraDoCaminho('especialista', textoProntoDoCaminho('especialista'))
 assert.equal(motivoRecusa(textoProntoDoCaminho('especialista'), []), null);
 assert.doesNotMatch(instrucaoRetomada({ caminho: 'especialista', motivo: 'oferta' }), /undefined/);
 console.log('✓ última cartada');
+
+// Depois do não (24/12, dono)
+const { depoisDoNao } = await import('../../api/_wa-retomada.js');
+const { segurarLinkVenda } = await import('../../api/_wa-venda.js');
+const cl = (conteudo) => ({ autor_tipo: 'cliente', conteudo }), ia = (conteudo) => ({ autor_tipo: 'ia', conteudo });
+const semInt = [ia(PEDE_COMENTARIO), cl('Achei ok, mas não tenho interesse agora')];
+assert.equal(depoisDoNao('Agradeço o retorno, Lia.\n\nPara eu entender melhor, em qual cidade você pensa?', semInt), 'Agradeço o retorno, Lia.');
+const conversa = [cl('Casa em Campinas'), ia('Qual a reserva?'), cl('60 mil'), ia('O treinamento mostra a conta. Faz sentido para você?'), cl('Parece bom, mas agora não')];
+assert.match(depoisDoNao('Entendi, Lia. O que pesou: o valor ou o momento?', conversa), /^Entendi, Lia\.\n\nSe ajudar.*especialistas\?$/s);
+assert.doesNotMatch(depoisDoNao('Entendi. E a cidade?', [...conversa.slice(0, 3), ia('O treinamento ajuda. Quer falar com um dos nossos especialistas?'), cl('Agora não')]), /\?/, 'recusou o convite: para');
+assert.equal(depoisDoNao('Tudo bem! Em qual cidade?', [ia('Você já deu algum lance?'), cl('Agora não')]), 'Tudo bem! Em qual cidade?', 'não é recusa');
+const url = 'https://www.bidprobrasil.com.br/p/curso/76a935f1-6a1c-4d87-bc20-33b1699db330';
+assert.doesNotMatch(segurarLinkVenda(`Obrigado por mandar o comprovante. Já ficou registrado aqui. O link é ${url}`, [cl('Faz sentido'), ia(`É só abrir: ${url}`), cl('[imagem]')]), /\?/);
+assert.match(foraDoCaminho('palestra_oferta', 'O treinamento mostra muita coisa. Sabia disso? Faz sentido para você?'), /mais de uma pergunta/);
+console.log('✓ depois do não');

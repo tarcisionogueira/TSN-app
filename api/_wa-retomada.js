@@ -133,7 +133,11 @@ const DA_PALESTRA = {
   },
 };
 /** A mensagem fugiu do caminho pós-palestra? Devolve o motivo (para a nova tentativa) ou null. Outros caminhos: sempre null. */
-export const foraDoCaminho = (caminho, texto) => (DA_PALESTRA[caminho] && !DA_PALESTRA[caminho].ok(plano(texto)) ? DA_PALESTRA[caminho].motivo : null);
+export const foraDoCaminho = (caminho, texto) => {
+  if (!DA_PALESTRA[caminho]) return null;
+  if ((String(texto || '').match(/\?/g) || []).length > 1) return 'fez mais de uma pergunta: deixe só a última, a do próximo passo';
+  return DA_PALESTRA[caminho].ok(plano(texto)) ? null : DA_PALESTRA[caminho].motivo;
+};
 export const textoProntoDoCaminho = (caminho) => DA_PALESTRA[caminho]?.pronto || '';
 
 const TEXTO_CAMINHO = {
@@ -164,6 +168,25 @@ export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', c
     + 'Vá direto ao assunto, sem cumprimento ("bom dia", "boa noite") e sem se apresentar: a conversa já começou. Não prometa resultado ("sem erro", "sem risco", "evitar qualquer risco", "garantido"). Proibido: "ao vivo", "gravação", "passando para lembrar", "antes de te deixar à vontade", "vou encerrar", "qualquer dúvida é só chamar", prometer que alguém vai chamar, pedir e-mail ou nome completo, mandar lista de imóveis. '
     + `Termine com UMA pergunta fácil de responder com uma palavra. Escreva só a mensagem${caminho === 'evento' ? '' : '; se citar um produto, inclua o marcador [[OFERTA: produto]]'}.`
     + (evitar ? ` ATENÇÃO: sua tentativa anterior foi recusada (${evitar}). Escreva diferente.` : '');
+}
+
+/**
+ * DEPOIS DO NÃO (24/12, dono: "acompanhar, mas não insistir"). No ensaio, "não tenho interesse agora" recebeu outra pergunta de perfil. Agora,
+ * quem dispensou não recebe pergunta: se já conversou e já viu a oferta, sai UM convite ao especialista (última cartada); senão, a despedida.
+ */
+const RE_OFERTA = /treinamento|pronto para arrematar|investidor pro/;
+export function depoisDoNao(resposta, mensagens = []) {
+  const txt = String(resposta || '');
+  const ehDela = (m) => (m.autor_tipo || m.autor) === 'cliente' || m.autor === 'pessoa';
+  const fala = (m) => String(m.conteudo ?? m.texto ?? '');
+  const falas = mensagens.filter(ehDela).map(fala), nossas = mensagens.filter((m) => !ehDela(m)).map((m) => plano(fala(m)));
+  const ult = plano(falas.at(-1));
+  // "Agora não" só é recusa se a nossa última mensagem ofereceu algo; pode ser resposta a "já deu algum lance?".
+  if (!ult || !dispensouLink([ult]) || !(/interesse|desisti/.test(ult) || RE_OFERTA.test(nossas.at(-1) || ''))) return txt;
+  if (/especialista[^?]*\?\s*$/.test(plano(txt)) && !nossas.some((t) => /especialista/.test(t))) return txt;
+  const base = txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ').replace(/^(?:para|pra) .{0,80}:$/i, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim() || 'Tudo bem, obrigado por me dizer.';
+  const salva = falas.length >= 3 && humorDaPessoa(falas) !== 'hostil' && nossas.some((t) => RE_OFERTA.test(t)) && !nossas.some((t) => /especialista/.test(t));
+  return salva ? `${base}\n\nSe ajudar, dá para olhar o seu caso com calma numa conversa por vídeo. Quer falar com um dos nossos especialistas?` : base;
 }
 
 const palavras = (t) => new Set((plano(t).replace(/https?:\S+/g, ' ').match(/[a-z0-9]{4,}/g)) || []);

@@ -82,6 +82,8 @@ export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
   // Só vale a pergunta que já é sobre o produto; outra qualquer sairia junto e viraria interrogatório.
   if (limpo.split(/(?<=[.!?\n])\s*/).some((f) => /\?\s*$/.test(f) && /faz sentido|combina|te ajud|para voc[êe]/i.test(f)) && RE_PRODUTO.test(limpo)) return limpo;
   const sem = limpo.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // Já mandamos o link antes (depois do sim): perguntar "faz sentido?" outra vez, até a quem mandou o comprovante, é voltar atrás na venda.
+  if (sem && mensagens.some((m) => m.autor_tipo !== 'cliente' && RE_LINK_VENDA.test(String(m.conteudo || '')))) return sem;
   const tipo = tipoDoLink(link);
   return RE_PRODUTO.test(sem) && sem.length > 90 ? `${sem}\n\nFaz sentido para você?` : `${sem}\n\n${perguntaDoProduto(tipo)}`.trim();
 }
