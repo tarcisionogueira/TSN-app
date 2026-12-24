@@ -6,6 +6,20 @@
 
 
 
+## 24/12 — Telas de arrematados e do caso no celular + três funções do Início fechadas
+
+- **Publicado:** `6a59bab2` (documentos do veículo), `8828fd60` (Arrematados, Veículos arrematados, Assessorados, cartório, cabeçalho) e
+  `9124f4f5` (tela do caso). O pior era em `ParcelasCaso.jsx`: "Aprovar e enviar" ficava FORA da tela em 360 px; no celular cada parcela
+  virou bloco (classe `parc-caso`, até 640 px), no computador segue tabela. Nome de arquivo e link longos alargavam a página inteira.
+- **Como foi medido:** navegador em 320/360/1280 px com dados fictícios, como equipe e cliente. Sem aparelho físico nem caso real. Na tela do
+  caso, cliente e advogado foram medidos em 320 px ANTES dos últimos ajustes; só o admin foi medido de novo depois.
+- **Não mexido:** o botão fixo "Guia pós-arremate" pode cobrir conteúdo até rolar a tela.
+- **Para testar `/caso/:id` no `npm run dev`:** a tela não abre sozinha. `src/` importa `api/_foto-hotlink.js`, `_data-br.js`,
+  `_leilao-encerrado.js` e `_nf-regras.js`, e o proxy do Vite manda `/api` para a porta 3000. Sem nada lá, dá "Failed to fetch dynamically
+  imported module" e a página recarrega sem parar. Saída usada: servidor temporário na 3000 entregando só esses arquivos. Produção não é afetada.
+- **Segurança:** `admin_inicio`, `admin_inicio_lista` e `indicadores_fotografar` não são mais chamáveis sem login (a última, só pelo servidor).
+  O dono rodou `supabase/operacoes/20261223_fechar_funcoes_do_inicio.sql`; `auditoria_seguranca()` = 0 crítico, 0 atenção; pendência 773 fechada.
+
 ## 24/12 — IA do WhatsApp: gatilhos, acompanhar sem insistir e última cartada
 - **Auditoria (25 dias, 213 retomadas):** 1ª mensagem no silêncio = 18% de resposta em 24 h (39/213); 2ª no mesmo silêncio = 6% (7/120). O número da 2ª tem viés (só chega nela quem já ignorou a 1ª).
 - **O que teve resposta:** algo concreto e fácil de aceitar ("responda SIM que eu garanto a vaga") ou detalhe que a pessoa contou. **O que não teve:** elogio repetido + mesma oferta ou pergunta de perfil.
