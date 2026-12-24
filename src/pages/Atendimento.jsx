@@ -21,7 +21,7 @@ import { ACEITA_DOCUMENTO } from '../utils/arquivo';
 import { recarregaAgrupada } from '../utils/recarregaAgrupada';
 import { semMarkdown } from '../utils/semMarkdown';
 import ModelosWhatsapp from '../components/ModelosWhatsapp';
-import LinksVendaAtendimento from '../components/LinksVendaAtendimento';
+import LinksVendaAtendimento, { linkAgenda, fraseDoLink, contarUsoAtalho } from '../components/LinksVendaAtendimento';
 import AgendaReunioes from '../components/AgendaReunioes';
 import GarantiaCampanha from '../components/GarantiaCampanha';
 import { ehAppInstalado, instalarAppAtendimento, noEnderecoDoApp } from '../utils/manifestoAtendimento';
@@ -599,6 +599,15 @@ export default function Atendimento() {
     }).eq('id', chamadoAtivo.id).select('id,status');
     if (error || !data?.length) { alert(`Não consegui assumir o chamado${error ? `: ${error.message}` : ' (sem permissão sobre ele)'}.`); return; }
     setChamadoAtivo(p => ({ ...p, status: 'em_atendimento', atendente_id: user.id, atendente_nome: nomeAtendente }));
+  }
+
+  // 24/12 (dono): link da reunião com o especialista a um toque. Só preenche a resposta; quem envia é o operador.
+  function inserirAgenda() {
+    const it = linkAgenda(chamadoAtivo?.canal);
+    const frase = fraseDoLink(it);
+    contarUsoAtalho(it.chave);
+    setTexto((t) => (t.trim() ? `${t.replace(/\s+$/, '')}\n${frase}` : frase));
+    setAtalho(null);
   }
 
   // DEVOLVER À IA (23/12, dono): tira a pausa e a IA continua a triagem na hora, a partir do que já foi conversado.
@@ -1617,6 +1626,12 @@ export default function Atendimento() {
                     </button>
                   );
                 })}
+                {!estreito && (
+                  <button type="button" onClick={inserirAgenda} title="Põe na resposta o link para a pessoa escolher o dia e o horário"
+                    style={{ border: '1px solid #99f6e4', background: '#f0fdfa', color: '#0f766e', borderRadius: 20, padding: '5px 12px', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>
+                    📅 Agendar reunião
+                  </button>
+                )}
               </div>
               {atalho === 'prontas' && (
                 <RespostasProntas contatoNome={chamadoAtivo.user_nome}
@@ -1638,13 +1653,14 @@ export default function Atendimento() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10, padding: '10px 4px 12px', marginBottom: 6, borderBottom: '1px solid #f1f5f9' }}>
                   {[
                     { k: 'prontas', rot: 'Respostas prontas', ic: <MessageCircle size={22} />, cor: '#0D63DB' },
+                    { k: 'agenda', rot: 'Agendar reunião', ic: <span style={{ fontSize: 20 }}>📅</span>, cor: '#0f766e' },
                     { k: 'links', rot: 'Links de venda', ic: <span style={{ fontSize: 20 }}>🔗</span>, cor: '#7c3aed' },
                     ...(chamadoAtivo.canal === 'whatsapp' ? [{ k: 'modelos', rot: 'Modelos da Meta', ic: <ClipboardList size={22} />, cor: '#15803d' }] : []),
                     { k: 'doc', rot: 'Documento', ic: <FileText size={22} />, cor: '#475569' },
                     { k: 'camera', rot: 'Câmera', ic: <Camera size={22} />, cor: '#db2777' },
                   ].map((o) => (
                     <button key={o.k} type="button"
-                      onClick={() => { setFolhaMais(false); if (o.k === 'doc') fileRef.current?.click(); else if (o.k === 'camera') cameraRef.current?.click(); else setAtalho(o.k); }}
+                      onClick={() => { setFolhaMais(false); if (o.k === 'doc') fileRef.current?.click(); else if (o.k === 'camera') cameraRef.current?.click(); else if (o.k === 'agenda') inserirAgenda(); else setAtalho(o.k); }}
                       style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, background: 'none', border: 'none', cursor: 'pointer', padding: 0, minWidth: 0 }}>
                       <span style={{ width: 52, height: 52, borderRadius: '50%', background: `${o.cor}14`, color: o.cor, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{o.ic}</span>
                       <span style={{ fontSize: 11.5, color: '#334155', fontWeight: 600, textAlign: 'center', lineHeight: 1.2 }}>{o.rot}</span>

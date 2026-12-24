@@ -15,6 +15,15 @@ const SITE = 'https://www.bidprobrasil.com.br';
 const brl = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const utm = (canal, conteudo) => `utm_source=${encodeURIComponent(canal || 'atendimento')}&utm_medium=atendimento&utm_campaign=operador&utm_content=${conteudo}`;
 
+// REUNIÃO COM O ESPECIALISTA (24/12, dono: "um link para que eu possa encaminhar, disponível no chat do atendimento"). É a mesma
+// agenda pública que a IA do WhatsApp oferece (AGENDA_ASSESSORIA); `origem` fica na reserva e separa a do operador da da IA.
+export function linkAgenda(canal) {
+  return {
+    chave: 'link:agenda', grupo: 'Reunião', titulo: 'Agendar reunião com o especialista', preco: 'Gratuito', fixo: true,
+    url: `${SITE}/?origem=${encodeURIComponent(`atendimento-${canal || 'chat'}`)}#/agendar`,
+  };
+}
+
 // Da revista mensal, só a edição mais nova entra na lista de links.
 export function soUltimaRevista(ebooks) {
   const lista = ebooks || [];
@@ -23,7 +32,7 @@ export function soUltimaRevista(ebooks) {
 }
 
 export function montarLinksVenda({ planos = [], cursos = [], ebooks = [], campanhas = [] }, canal) {
-  const itens = [];
+  const itens = [linkAgenda(canal)];
   // CONDIÇÃO DE CAMPANHA (11/12, dono): o link com o código (?oferta=) que cobra o preço especial até o prazo.
   // Só chega aqui o código vigente que o servidor devolveu a quem pode fazer campanha (ofertas_campanha_equipe).
   for (const o of campanhas) {
@@ -55,6 +64,7 @@ export function montarLinksVenda({ planos = [], cursos = [], ebooks = [], campan
 
 // Frase pronta que vai para a resposta junto com o link — o operador só ajusta se quiser.
 export function fraseDoLink(it) {
+  if (it.grupo === 'Reunião') return `Para conversar com o nosso especialista, é só escolher o melhor dia e horário por aqui: ${it.url}`;
   if (it.grupo === 'Grátis') return `Você pode criar sua conta grátis e ver os imóveis por aqui: ${it.url}`;
   if (it.grupo === 'Assinatura') return `Segue o link do plano ${it.titulo} (${it.preco}): ${it.url}`;
   if (it.grupo === 'Campanha') return `Segue o link com a condição especial do "${it.titulo.replace(/ — condição especial$/, '')}" (${it.preco.split(' (')[0]}, válida por tempo limitado): ${it.url}`;
@@ -63,12 +73,19 @@ export function fraseDoLink(it) {
 }
 
 const COR = {
+  Reunião: { emoji: '📅', cor: '#0f766e', bg: '#ccfbf1' },
   Assinatura: { emoji: '💎', cor: '#1d4ed8', bg: '#dbeafe' },
   Campanha: { emoji: '🎟️', cor: '#b91c1c', bg: '#fee2e2' },
   Curso: { emoji: '🎓', cor: '#7c3aed', bg: '#ede9fe' },
   'E-book': { emoji: '📘', cor: '#b45309', bg: '#fef3c7' },
   Grátis: { emoji: '🆓', cor: '#047857', bg: '#d1fae5' },
 };
+
+// Soma +1 no uso do atalho. Falhar aqui só perde a ordem da lista, nunca o envio.
+export async function contarUsoAtalho(chave) {
+  const { error } = await supabase.rpc('atendimento_atalho_usado', { p_chave: chave });
+  if (error) console.warn('[links-venda] uso não contado:', error.message);
+}
 
 // 10/12 (dono): cartões com o nome inteiro, preço e a frase que vai na resposta; a lista sobe pelos
 // mais usados (atendimento_atalhos_uso, somado por Inserir/Copiar via RPC que confere o papel).
@@ -104,8 +121,7 @@ export default function LinksVendaAtendimento({ canal, onInserir }) {
 
   const contar = async (chave) => {
     setUsos((u) => ({ ...u, [chave]: { ...(u[chave] || {}), usos: (u[chave]?.usos || 0) + 1, ultimo_em: new Date().toISOString() } }));
-    const { error } = await supabase.rpc('atendimento_atalho_usado', { p_chave: chave });
-    if (error) console.warn('[links-venda] uso não contado:', error.message);
+    await contarUsoAtalho(chave);
   };
 
   const copiar = async (it) => {
@@ -116,7 +132,7 @@ export default function LinksVendaAtendimento({ canal, onInserir }) {
 
   const lista = dados.itens
     .filter((it) => casaBusca(`${it.grupo} ${it.titulo} ${it.preco} ${fraseDoLink(it).replace(it.url, '')}`, busca))
-    .sort((a, b) => (usos[b.chave]?.usos || 0) - (usos[a.chave]?.usos || 0)
+    .sort((a, b) => Number(!!b.fixo) - Number(!!a.fixo) || (usos[b.chave]?.usos || 0) - (usos[a.chave]?.usos || 0)
       || String(usos[b.chave]?.ultimo_em || '').localeCompare(String(usos[a.chave]?.ultimo_em || '')));
 
   return (
