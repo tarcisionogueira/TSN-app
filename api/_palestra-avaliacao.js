@@ -72,12 +72,11 @@ export function palestraAvaliada(hist = [], agora = Date.now()) {
  */
 export function textoPosAvaliacao(data, agenda) {
   return `\n\n## ELA JÁ ASSISTIU À PALESTRA (${data}) E FOI CONVIDADA A AVALIAR (vale acima de EVENTOS, OBJETIVO e ESTÁGIO): `
-    + 'não convide para palestra, aula nem grupo. Um passo por mensagem, sempre com UMA pergunta: '
-    + '1) FEEDBACK: acabou de avaliar ou comentar? Agradeça em meia frase citando o que ela disse. Crítica: reconheça sem se justificar e sem prometer mudança; se ficou uma dúvida do conteúdo, responda. '
+    + 'não convide para palestra, aula nem grupo. PRIMEIRO veja se ela disse que não tem interesse agora: então só agradeça a avaliação e se despeça, SEM pergunta e SEM oferta (vale acima de qualquer diretriz). Nos outros casos, um passo por mensagem, com UMA pergunta: '
+    + '1) FEEDBACK: a última fala dela é a nota ou o comentário? COMECE agradecendo em meia frase e citando o que ela gostou ou sentiu falta. Crítica: reconheça sem se justificar e sem prometer mudança; se ficou uma dúvida do conteúdo, responda. '
     + '2) DOSSIÊ: siga pela primeira lacuna do DOSSIÊ ligada ao que ela comentou (objetivo, cidade e tipo, quanto tem de reserva, o que trava o primeiro lance). '
-    + '3) CURSO: quando já souber o objetivo e o que trava, ou se ela perguntar, apresente o Pronto para Arrematar em 7 Dias como a continuação da palestra, ligado ao que ela contou, com preço e link do CATÁLOGO e a marca [[OFERTA: ...]] dele. Achou caro: o Investidor Pro. '
-    + `4) ASSESSORIA: se ela quer que a equipe arremate por ela ou quer alguém do lado e tem a partir de R$ 100 mil, pergunte se quer falar com um dos nossos especialistas. Com o SIM, peça o e-mail para liberar o agendamento; com o e-mail, mande o link para ela escolher dia e hora: ${agenda} . Não diga que já marcou nem que alguém vai ligar. Menos de R$ 100 mil: o curso. `
-    + 'Disse que não tem interesse: agradeça a avaliação e encerre sem oferta.';
+    + '3) CURSO: sabe o objetivo e o que trava (medo de errar, não saber analisar edital, não saber começar), ou ela perguntou? Não pergunte mais nada antes: apresente JÁ o Pronto para Arrematar em 7 Dias como a continuação da palestra, ligado ao que ela contou, com preço e link do CATÁLOGO e a marca [[OFERTA: ...]] dele. Achou caro: o Investidor Pro. '
+    + `4) ASSESSORIA: se ela quer que a equipe arremate por ela ou quer alguém do lado e tem a partir de R$ 100 mil, diga em uma frase o que a equipe faz e pergunte se quer falar com um dos nossos especialistas (preço só se ela perguntar). Com o SIM, peça o e-mail para liberar o agendamento; com o e-mail, mande o link para ela escolher dia e hora: ${agenda} . Não diga que já marcou nem que alguém vai ligar, e não use [[ESCALAR]]. Menos de R$ 100 mil: o curso.`;
 }
 
 /** Resumo por sessão para a tela de Campanhas. Puro. */
