@@ -11,6 +11,8 @@ const RE_NAO = /\b(?:n[ãa]o|nem|depois|talvez|agora n)\b/i;
 const RE_SIM = /^\W*(?:sim|(?:acho|acredito|creio) que (?:sim|faz)|com ctz|uhum|aham|bora|t[áa] bom|certo|j[áa] pensei|quero|claro|faz\b|pode|manda|envia|com certeza|ok|isso|bora|vamos|aceito|tenho interesse|gostei|perfeito|top|show|combinado|👍)/i;
 // Pedir para comprar (ou o link da compra) já é o sim. "Quero comprar uma casa" e "manda o link dos imóveis" não são.
 const RE_QUER_COMPRAR = /^\W*quero (?:comprar|assinar)\W*$|\b(?:comprar|assinar|contratar|adquirir|pagar|pago|fazer|matricul\w+)\b[^.?!]{0,30}\b(?:curso|treinamento|investidor pro|plano|assinatura|mensalidade|e-?book|livro|sistema)\b|\b(?:como|onde) (?:eu )?(?:fa[çc]o para )?(?:assin|pag)\w+/i;
+// "Quero um imóvel barato" (Geovane, 24/12) responde ao que ela procura, não ao produto: não é sim.
+const RE_QUER_IMOVEL = /^\W*(?:eu )?(?:quero|tenho interesse)\b(?![^.?!]*\b(?:curso|treinamento|investidor pro|plano|link)\b)[^.?!]{0,40}\b(?:im[óo]ve(?:l|is)|casas?|apartamentos?|apto|ap|terrenos?|lotes?|ch[áa]caras?|s[íi]tios?|galp[ãa]o)\b/i;
 const RE_PEDE_LINK = /\blink\b(?![^.?!]{0,25}\b(?:im[óo]ve|casa|apartamento|terreno|palestra|aula|grupo|sala|leil|reuni|agend))/i;
 
 /** Ela disse sim ao produto que apresentamos, ou pediu ela mesma para comprar? `mensagens` em ordem. */
@@ -19,7 +21,7 @@ export function aceitouProduto(mensagens = []) {
   const nossa = String(mensagens[i]?.conteudo || '');
   const dela = mensagens.slice(i + 1).map((m) => String(m.conteudo || '').trim()).filter(Boolean);
   if (dela.some((t) => !/\bn[ãa]o (?:quero|tenho interesse|vou)\b/i.test(t) && (RE_QUER_COMPRAR.test(t) || RE_PEDE_LINK.test(t)))) return true;
-  return /\?/.test(nossa) && RE_PRODUTO.test(nossa) && dela.some((t) => (soConfirmou(t) || RE_SIM.test(t)) && !RE_NAO.test(t));
+  return /\?/.test(nossa) && RE_PRODUTO.test(nossa) && dela.some((t) => (soConfirmou(t) || RE_SIM.test(t)) && !RE_NAO.test(t) && !RE_QUER_IMOVEL.test(t));
 }
 
 const PERGUNTA = {

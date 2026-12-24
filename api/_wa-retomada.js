@@ -9,6 +9,7 @@
  * Agora: UMA mensagem nossa por silêncio, escrita a partir do que a pessoa falou, com UM caminho. O código decide o caminho, quando
  * calar e o que é repetição; a IA escreve. Funções puras, testadas em scripts/testes/wa-retomada.mjs.
  */
+import { aceitouProduto } from './_wa-venda.js';
 import { RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { GATILHOS, SEM_INSISTIR } from './_gatilhos.js';
 
@@ -57,6 +58,14 @@ export function lembradaDoEvento(conv, eventoEm, agora = Date.now()) {
   return agora < ev && l >= Date.parse(conv?.ultima_msg_deles_em || '') && ev - l < 13 * H;
 }
 
+/**
+ * ADIOU (24/12, Geovane): "Quando eu for comprar aí falo com vcs" recebeu outra pergunta. É despedida educada: ela diz que NOS procura depois.
+ * "Quando eu receber, falo com quem?" é dúvida, e "quando for a data vocês me avisam?" é pedido: os dois ficam de fora pelo "?".
+ */
+const RE_PROCURO = '(?:(?:te|lhe|vos|os|as) )?(?:falo|chamo|procuro|aviso|retorno|volto|entro em contato|dou (?:um )?(?:retorno|toque))|(?:vou (?:te |lhe )?|irei )(?:falar com|chamar|procurar|avisar|retornar|voltar|entrar em contato)';
+const RE_ADIOU = new RegExp(`\\b(?:quando|assim que|na hora que|no dia que|se) .{2,60}?\\b(?:${RE_PROCURO})\\b|\\b(?:(?:mais )?(?:pra|para) (?:a )?frente|mais tarde|(?:no )?ano que vem|(?:em )?janeiro|qualquer coisa|futuramente) .{0,20}?\\b(?:${RE_PROCURO})\\b`);
+export const adiou = (t) => { const x = plano(t); return !x.includes('?') && RE_ADIOU.test(x); };
+
 const RE_HOSTIL = /charlat|golpistas?\b|picaret|enganador|bando de|\bspam\b|(?:para|pare|parem|chega) (?:de|com) (?:me )?(?:mand|envi|mensag)|enchendo/;
 const RE_ENCERROU = /\b(?:tchau|vou (?:pensar|(?:estudar|analisar|avaliar|ver) .{0,25}(?:calma|tempo|tudo|isso))|depois (?:eu )?(?:te )?(?:falo|retorno|volto|chamo|vejo)|pode deixar|deixa(?:r)? (?:como esta|(?:pra|para) la)|agora nao|nao (?:quero|tenho interesse|preciso))\b|^(?:muito )?(?:obrigad[oa]|valeu|vlw)\W*$/;
 /** 'hostil' (acusou ou mandou parar: silêncio sempre) · 'encerrou' (se despediu: não insistir) · null. Vale a última fala com conteúdo. */
@@ -64,7 +73,7 @@ export function humorDaPessoa(falas = []) {
   const ts = falas.map(plano).filter(Boolean);
   if (ts.slice(-3).some((t) => RE_HOSTIL.test(t))) return 'hostil';
   const ult = [...ts].reverse().find((t) => !/^(?:ok|okay|blz|beleza|ta bom|👍\S*)\W*$/u.test(t)) || '';
-  return RE_ENCERROU.test(ult) ? 'encerrou' : null;
+  return RE_ENCERROU.test(ult) || adiou(ult) ? 'encerrou' : null;
 }
 
 /**
@@ -174,6 +183,8 @@ export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', c
  * DEPOIS DO NÃO (24/12, dono: "acompanhar, mas não insistir"). No ensaio, "não tenho interesse agora" recebeu outra pergunta de perfil. Agora,
  * quem dispensou não recebe pergunta: se já conversou e já viu a oferta, sai UM convite ao especialista (última cartada); senão, a despedida.
  */
+const CONVITE_ESPECIALISTA = 'Se ajudar, dá para olhar o seu caso com calma numa conversa por vídeo. Quer falar com um dos nossos especialistas?';
+const semFrases = (txt, tira) => txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !tira(f)).join(' ').replace(/^(?:para|pra) .{0,80}:$/i, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 const RE_OFERTA = /treinamento|pronto para arrematar|investidor pro/;
 export function depoisDoNao(resposta, mensagens = []) {
   const txt = String(resposta || '');
@@ -182,11 +193,39 @@ export function depoisDoNao(resposta, mensagens = []) {
   const falas = mensagens.filter(ehDela).map(fala), nossas = mensagens.filter((m) => !ehDela(m)).map((m) => plano(fala(m)));
   const ult = plano(falas.at(-1));
   // "Agora não" só é recusa se a nossa última mensagem ofereceu algo; pode ser resposta a "já deu algum lance?".
-  if (!ult || !dispensouLink([ult]) || !(/interesse|desisti/.test(ult) || RE_OFERTA.test(nossas.at(-1) || ''))) return txt;
+  if (!ult || !(adiou(ult) || (dispensouLink([ult]) && (/interesse|desisti/.test(ult) || RE_OFERTA.test(nossas.at(-1) || ''))))) return txt;
   if (/especialista[^?]*\?\s*$/.test(plano(txt)) && !nossas.some((t) => /especialista/.test(t))) return txt;
-  const base = txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ').replace(/^(?:para|pra) .{0,80}:$/i, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim() || 'Tudo bem, obrigado por me dizer.';
+  const base = semFrases(txt, (f) => /\?\s*$/.test(f)) || 'Tudo bem, obrigado por me dizer.';
   const salva = falas.length >= 3 && humorDaPessoa(falas) !== 'hostil' && nossas.some((t) => RE_OFERTA.test(t)) && !nossas.some((t) => /especialista/.test(t));
-  return salva ? `${base}\n\nSe ajudar, dá para olhar o seu caso com calma numa conversa por vídeo. Quer falar com um dos nossos especialistas?` : base;
+  return salva ? `${base}\n\n${CONVITE_ESPECIALISTA}` : base;
+}
+
+/**
+ * TERCEIRA OFERTA IGUAL (24/12, Geovane): já tinha visto o curso várias vezes, com link, respondeu "quero um imóvel barato" e a IA ofereceu o
+ * curso de novo. Quem já recebeu a MESMA oferta duas vezes e não comprou não recebe a terceira: a IA responde ao que ela disse e faz UM convite
+ * ao especialista; já convidada, só responde. Não vale quando ela pede preço, link ou o próprio produto, disse sim, ou acabou de avaliar a
+ * palestra (regra do dono: Muito boa recebe a pergunta da oferta). Puro.
+ */
+const PRODUTOS = [/\b(?:curso|treinamento)\b|pronto para arrematar/, /investidor pro/];
+const RE_PEDIU_PRODUTO = /\b(?:preco|custa|custo do|quanto (?:e|fica|sai)|valor d[oe]|qual (?:e )?o valor|link|curso|treinamento|investidor pro|plano|mensalidade|assinatura|garantia|parcel\w*|cartao|pix|boleto|pag(?:ar|uei|amento)|comprovante|inscri\w+|matricular|aprend\w+|aulas?|vaga)\b/;
+const RE_POS_NOTA = /avalia a palestra|o que voce mais gostou/;
+export function semTerceiraOferta(resposta, mensagens = []) {
+  const txt = String(resposta || ''), p = plano(txt);
+  const vende = (t, re) => re.test(t) && (/\?/.test(t) || /https?:\S*\/p\/curso|#\/planos/.test(t));
+  const re = PRODUTOS.find((r) => vende(p, r));
+  if (!re || aceitouProduto(mensagens)) return txt;
+  const conv = mensagens.map((m) => ({ dela: m.autor_tipo === 'cliente', t: plano(m.conteudo) })).filter((m) => m.t);
+  const i = conv.findLastIndex((m) => !m.dela);
+  const dela = conv.slice(i + 1).map((m) => m.t);
+  if (!dela.length || dela.some((t) => RE_PEDIU_PRODUTO.test(t)) || RE_POS_NOTA.test(conv[i]?.t || '')) return txt;
+  // Resposta a "quanto custa?" não é oferta nova: não entra na conta.
+  const ofertas = conv.filter((m, k) => !m.dela && vende(m.t, re) && !(conv[k - 1]?.dela && RE_PEDIU_PRODUTO.test(conv[k - 1].t))).length;
+  if (ofertas < 2) return txt;
+  const chamada = conv.some((m) => !m.dela && /especialista/.test(m.t));
+  if (/especialista[^?]*\?\s*$/.test(p) && !chamada) return txt;
+  const base = semFrases(txt, (f) => /\?\s*$/.test(f) || re.test(plano(f)) || /https?:/.test(f));
+  if (chamada) return base || 'Entendi. Quando quiser olhar um imóvel ou tirar uma dúvida, é só me chamar por aqui.';
+  return `${base || 'Entendi.'}\n\n${CONVITE_ESPECIALISTA}`;
 }
 
 const palavras = (t) => new Set((plano(t).replace(/https?:\S+/g, ' ').match(/[a-z0-9]{4,}/g)) || []);

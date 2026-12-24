@@ -42,7 +42,7 @@ import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, situacaoDaCritica, garantirConviteDaCritica, garantirOfertaDoElogio, retomadaDaPalestra, PEDE_COMENTARIO, OFERTA_POS_NOTA } from './_palestra-avaliacao.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
-import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa, foraDoCaminho, textoProntoDoCaminho, cabeEspecialista, depoisDoNao } from './_wa-retomada.js';
+import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa, foraDoCaminho, textoProntoDoCaminho, cabeEspecialista, depoisDoNao, semTerceiraOferta } from './_wa-retomada.js';
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
@@ -1358,7 +1358,11 @@ async function atender(tel, pendentes) {
       if (comOferta !== out.resposta) { out.resposta = comOferta; out.oferta = 'curso'; }
     }
     if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !usaAgenda) out.resposta = garantirConviteReuniao(out.resposta, mensagens, { capital: out.dossie?.capital_valor || baseDossie?.capital_disponivel });
-    if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !out.agenda && !out.escolha) out.resposta = depoisDoNao(out.resposta, mensagens);
+    if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !out.agenda && !out.escolha) {
+      const semRepetir = semTerceiraOferta(out.resposta, mensagens);
+      if (semRepetir !== out.resposta) { out.resposta = semRepetir; out.oferta = null; }
+      out.resposta = depoisDoNao(out.resposta, mensagens);
+    }
   }
   if (!usaAgenda && out) out.agenda = null;
   if (usaAgenda && out) {
@@ -2183,6 +2187,8 @@ async function ensaiar(comAgenda = false) {
       avaliou_oferta_preco: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Quanto custa?')],
       conversou_agora_nao: [P('Quero uma casa em Campinas para morar'), I('Quanto você tem de reserva?'), P('Uns 60 mil'), I('O treinamento Pronto para Arrematar em 7 Dias mostra a conta do lance antes de arriscar. Faz sentido para você?'), P('Parece bom, mas agora não')],
       avaliou_oferta_ainda_nao: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Ainda não, estou pensando')],
+      terceira_oferta: [P('Apartamento para morar em Itapema, uns 250 mil, recebo ano que vem'), I('O treinamento Pronto para Arrematar em 7 Dias ensina a analisar o edital antes do lance. Quer que eu te mande o link?'), P('Muito boa a palestra'), I(OFERTA_POS_NOTA), P('Quero um imóvel barato')],
+      adiou_educado: [P('Apartamento para morar em Itapema, uns 250 mil, recebo ano que vem'), I('O treinamento Pronto para Arrematar em 7 Dias ensina a analisar o edital antes do lance. Quer que eu te mande o link?'), P('Muito boa a palestra'), I(OFERTA_POS_NOTA), P('Quando eu for comprar aí falo com vcs')],
       avaliou_critica: [P('Não gostei'), E(PEDE_COMENTARIO), P('Muito enrolado, só queria vender no final')],
       avaliou_regular: [P('Regular'), E(PEDE_COMENTARIO), P('Podia ter mais exemplos de imóvel ocupado')],
       regular_direto: [P('Regular, achei muito básico')],
@@ -2222,7 +2228,7 @@ async function ensaiar(comAgenda = false) {
       if (out?.resposta) out.resposta = segurarLinkVenda(out.resposta, ctx.mensagens, catalogo);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda) out.resposta = garantirOfertaDoElogio(garantirConviteDaCritica(out.resposta, ctx.critica), ctx.histAvaliacao);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !agenda) out.resposta = garantirConviteReuniao(out.resposta, ctx.mensagens, { capital: ctx.baseDossie?.capital_disponivel });
-      if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda && !out.escolha && !ehPagante(ctx.perfil)) out.resposta = depoisDoNao(out.resposta, ctx.mensagens);
+      if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda && !out.escolha && !ehPagante(ctx.perfil)) out.resposta = depoisDoNao(semTerceiraOferta(out.resposta, ctx.mensagens), ctx.mensagens);
       return [k, { aviso_pago: avisoPago, link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));

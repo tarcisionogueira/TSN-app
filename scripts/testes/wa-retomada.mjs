@@ -176,3 +176,24 @@ const url = 'https://www.bidprobrasil.com.br/p/curso/76a935f1-6a1c-4d87-bc20-33b
 assert.doesNotMatch(segurarLinkVenda(`Obrigado por mandar o comprovante. Já ficou registrado aqui. O link é ${url}`, [cl('Faz sentido'), ia(`É só abrir: ${url}`), cl('[imagem]')]), /\?/);
 assert.match(foraDoCaminho('palestra_oferta', 'O treinamento mostra muita coisa. Sabia disso? Faz sentido para você?'), /mais de uma pergunta/);
 console.log('✓ depois do não');
+
+// Caso Geovane (24/12, dono): adiar é despedida, e a mesma oferta não sai pela terceira vez.
+const { adiou, semTerceiraOferta } = await import('../../api/_wa-retomada.js');
+for (const t of ['Quando eu for comprar aí falo com vcs', 'quando for comprar eu chamo', 'Mais para frente eu procuro vocês', 'Assim que receber eu entro em contato', 'ano que vem eu chamo', 'qualquer coisa te chamo']) assert.equal(adiou(t), true, t);
+for (const t of ['Quando eu for comprar, falo com quem?', 'Quando é o próximo leilão', 'Quero comprar ano que vem', 'Vou receber só ano que vem', 'Se eu arrematar vou ter que pagar dívida', 'Quero um imóvel barato']) assert.equal(adiou(t), false, t);
+assert.equal(humorDaPessoa(['Quando eu for comprar aí falo com vcs']), 'encerrou', 'não recebe retomada');
+const curso2 = 'O treinamento Pronto para Arrematar em 7 Dias ensina a ler o edital. Faz sentido para você?';
+const geo = [cl('Apartamento em Itapema'), ia(curso2), cl('Vou receber só ano que vem'), ia(curso2)];
+const saiu = 'Todo mundo busca desconto em leilão, e o cuidado precisa ser dobrado.\n\nPara morar na Meia Praia, o treinamento Pronto para Arrematar em 7 Dias te ensina a encontrar.\n\nFaz sentido para você dar esse passo agora?';
+const barato = semTerceiraOferta(saiu, [...geo, cl('Quero um imóvel barato')]);
+assert.match(barato, /^Todo mundo busca[^\n]*dobrado\.\n\nSe ajudar.*especialistas\?$/s);
+assert.doesNotMatch(barato, /treinamento/);
+assert.doesNotMatch(semTerceiraOferta(saiu, [...geo, cl('sei'), ia('Quer falar com um dos nossos especialistas?'), cl('Quero um imóvel barato')]), /\?|treinamento/, 'já convidada: só responde');
+assert.equal(semTerceiraOferta(saiu, [...geo.slice(0, 3), cl('Quero um imóvel barato')]), saiu, 'uma oferta só: pode oferecer de novo');
+for (const t of ['Quanto custa o curso?', 'Me manda o link', 'Faz sentido sim', 'quero aprender a analisar']) assert.equal(semTerceiraOferta(saiu, [...geo, cl(t)]), saiu, t);
+assert.equal(semTerceiraOferta(saiu, [...geo, ia('Como você avalia a palestra?'), cl('Muito boa')]), saiu, 'Muito boa recebe a pergunta da oferta');
+assert.equal(semTerceiraOferta('Com o Investidor Pro você procura sozinha. Faz sentido?', [...geo, cl('Achei caro')]), 'Com o Investidor Pro você procura sozinha. Faz sentido?', 'outro produto');
+assert.match(depoisDoNao('Tudo bem, Geovane! Estamos à disposição!\n\nAté lá, você acompanha os leilões?', [...geo, cl('Quando eu for comprar aí falo com vcs')]), /^Tudo bem, Geovane! Estamos à disposição!\n\nSe ajudar.*especialistas\?$/s);
+assert.equal(aceitouProduto([ia(curso2), cl('Quero um imóvel barato')]), false, 'procura imóvel, não disse sim ao curso');
+for (const t of ['Quero', 'Quero sim', 'Quero o curso para comprar minha casa', 'Sim, quero arrematar um imóvel']) assert.equal(aceitouProduto([ia(curso2), cl(t)]), true, t);
+console.log('✓ caso Geovane');
