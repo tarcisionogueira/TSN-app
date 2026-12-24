@@ -22,6 +22,7 @@
 //    orientação chega às duas IAs.
 
 import { medirGemini } from './_uso.js';
+import { avisarSeSemCredito } from './_credito-gemini.js';
 
 const LIMITE_INLINE_BYTES = 18 * 1024 * 1024; // folga sob o teto de ~20 MB do request inline
 
@@ -112,6 +113,7 @@ export async function geminiFetch(options, { timeoutMs = 15000 } = {}) {
     if (!res.ok) {
       const det = await res.text().catch(() => '');
       console.error(`[gemini] HTTP ${res.status}: ${det.slice(0, 160)}`);
+      await avisarSeSemCredito(res.status, det);
       return null;
     }
     const data = await res.json();

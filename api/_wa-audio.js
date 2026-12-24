@@ -10,6 +10,7 @@
  */
 import { graph } from './_wa-modelo-meta.js';
 import { medirGemini } from './_uso.js';
+import { avisarSeSemCredito } from './_credito-gemini.js';
 
 const MAX_BYTES = 15 * 1024 * 1024; // nota de voz de vários minutos ainda cabe; acima disso é outra coisa
 const PROMPT = 'Transcreva fielmente este áudio em português do Brasil. Devolva SOMENTE o texto falado, sem '
@@ -54,6 +55,22 @@ export const ehAudio = (tipo) => tipo === 'audio' || tipo === 'audioMessage';
 /** Áudio que chegou e não tem fala (toque sem querer, silêncio): a IA diz que veio sem som e segue (12/12). */
 export const AUDIO_SEM_FALA = '[áudio sem fala]';
 
+/**
+ * TRANSCRIÇÃO QUE FALHOU ≠ ÁUDIO SEM FALA (24/12, Wyron e Sidney). O banco guarda "[áudio]" puro; lido assim, a IA disse
+ * "seu áudio chegou sem som" com o áudio perfeito. Para a IA vai este marcador, que diz de quem é a falha.
+ */
+export const AUDIO_NAO_ABERTO = '[áudio que NÓS não conseguimos abrir: falha nossa, o áudio dela tem som]';
+/** Troca o "[áudio]" puro pelo marcador da falha. Transcrição e "[áudio sem fala]" passam intactos. Puro. */
+export const audioParaIa = (texto) => (/^\s*\[áudio\]\s*$/i.test(String(texto || '')) ? AUDIO_NAO_ABERTO : String(texto || ''));
+
+const RE_SEM_SOM = /(?:o |seu |o seu )?áudio\s+(?:(?:chegou|veio|ficou|está|estava)\s+)(?:aqui\s+)?(?:sem (?:som|fala|áudio)|mudo|vazio|em silêncio)(?:\s+(?:aqui|para mim|pra mim))?/gi;
+/** Trava da resposta: a IA só pode dizer "sem som" se a transcrição ouviu e não achou fala. `falas` = o que ela está respondendo. Puro. */
+export function corrigirSemSom(resposta, falas = []) {
+  const limpas = falas.map((f) => String(f || '').trim());
+  if (!limpas.some((f) => /^\[áudio\]$/i.test(f)) || limpas.includes(AUDIO_SEM_FALA)) return String(resposta || '');
+  return String(resposta || '').replace(RE_SEM_SOM, (m) => `${/^\p{Lu}/u.test(m) ? 'Não' : 'não'} consegui abrir o seu áudio aqui`);
+}
+
 /** Texto que a conversa guarda para o áudio transcrito. */
 export function textoDoAudio(transcricao) {
   const t = String(transcricao || '').replace(/\s+/g, ' ').trim();
@@ -82,7 +99,11 @@ export async function transcreverBytes(bytes, mime = 'audio/ogg', { prompt = PRO
     }),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!r.ok) throw new Error(`Gemini HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`);
+  if (!r.ok) {
+    const det = await r.text().catch(() => '');
+    await avisarSeSemCredito(r.status, det);
+    throw new Error(`Gemini HTTP ${r.status}: ${det.slice(0, 160)}`);
+  }
   const data = await r.json();
   if (uso) Object.assign(uso, data?.usageMetadata, { fim: data?.candidates?.[0]?.finishReason });
   medirGemini(model, data, 'transcricao_audio'); // entra no painel Custos & Uso

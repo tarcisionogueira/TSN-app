@@ -18,6 +18,7 @@
 import { cronograma } from '../src/utils/parcelamentoArremate.js';
 import { graph } from './_wa-modelo-meta.js';
 import { medirGemini } from './_uso.js';
+import { avisarSeSemCredito } from './_credito-gemini.js';
 import { habilitacaoAberta } from './_aquisicao-wa.js';
 import { avisarNoCelular } from './_push-equipe.js';
 import { registrarAlerta } from './_alertas.js';
@@ -231,7 +232,11 @@ export async function lerDocumentoIA(bytes, mime) {
     }),
     signal: AbortSignal.timeout(25000),
   });
-  if (!r.ok) throw new Error(`Gemini HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`);
+  if (!r.ok) {
+    const det = await r.text().catch(() => '');
+    await avisarSeSemCredito(r.status, det);
+    throw new Error(`Gemini HTTP ${r.status}: ${det.slice(0, 160)}`);
+  }
   const data = await r.json();
   medirGemini(model, data, 'leitura_documento_wa');
   const cand = data?.candidates?.[0];

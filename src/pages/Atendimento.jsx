@@ -47,7 +47,23 @@ const STATUS_CFG = {
 // O gatilho do banco atualiza a mensagem do chamado quando a transcrição chega.
 function AudioWa({ msgId, conteudo }) {
   const [estado, setEstado] = useState({ fase: 'parado' });
-  if (String(conteudo || '').replace(/\s+/g, '').length > '[áudio]'.length) return null; // já transcrito
+  const [causa, setCausa] = useState(null); // por que não há transcrição (24/12: dizia "não encontrou fala" sem ter ouvido)
+  const transcrito = String(conteudo || '').replace(/\s+/g, '').length > '[áudio]'.length;
+  useEffect(() => {
+    if (transcrito || !msgId) return undefined;
+    let vivo = true;
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const r = await fetch(`/api/wa-audio?id=${encodeURIComponent(msgId)}&motivo=1`, { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json();
+        if (vivo) setCausa(j);
+      } catch (e) { console.warn('[atendimento] motivo do áudio não lido:', e?.message || e); }
+    })();
+    return () => { vivo = false; };
+  }, [msgId, transcrito]);
+  if (transcrito) return null;
   async function transcrever() {
     setEstado({ fase: 'carregando' });
     try {
@@ -67,14 +83,16 @@ function AudioWa({ msgId, conteudo }) {
         ? (estado.kb <= 4
           ? 'Áudio de menos de 2 segundos, sem fala (provável toque sem querer no microfone).'
           : `Transcrito de novo: o áudio não tem fala compreensível (cerca de ${Math.max(1, Math.round(estado.kb / 2))} s).`)
-        : 'A transcrição não encontrou fala neste áudio.'}
+        : causa?.falhou ? `Transcrição não feita: ${causa.motivo}`
+        : causa?.motivo ? `Sem transcrição: ${causa.motivo}`
+        : 'Este áudio ainda não foi transcrito.'}
       {estado.fase !== 'vazio' && (
         <button onClick={transcrever} disabled={estado.fase === 'carregando'}
           style={{ marginLeft: 6, fontSize: 11, color: '#0D63DB', background: 'none', border: '1px solid #cbd5e1', borderRadius: 8, padding: '2px 8px', cursor: 'pointer' }}>
           {estado.fase === 'carregando' ? 'Transcrevendo…' : 'Transcrever de novo'}
         </button>
       )}
-      {estado.fase === 'erro' && <div style={{ color: '#b91c1c', marginTop: 4 }}>Não consegui: {estado.motivo}</div>}
+      {estado.fase === 'erro' && <div style={{ color: '#b91c1c', marginTop: 4 }}>{/^não consegui/i.test(estado.motivo) ? estado.motivo : `Não consegui: ${estado.motivo}`}</div>}
     </div>
   );
 }

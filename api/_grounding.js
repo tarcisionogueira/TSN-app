@@ -27,6 +27,7 @@
  * formato de ninguém.
  */
 import { medirGemini } from './_uso.js';
+import { avisarSeSemCredito } from './_credito-gemini.js';
 
 const GEMINI_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
@@ -53,7 +54,7 @@ export async function groundingGemini({ prompt, sistema, timeoutMs, maxOutputTok
           // JSON vem truncado (configuração validada no piloto A/B).
           generationConfig: { maxOutputTokens, thinkingConfig: { thinkingBudget: 0 } },
         }) });
-    if (!r.ok) { const b = await r.text().catch(() => ''); return { __falhou: true, __erroApi: `HTTP ${r.status}: ${b.slice(0, 120)}` }; }
+    if (!r.ok) { const b = await r.text().catch(() => ''); await avisarSeSemCredito(r.status, b); return { __falhou: true, __erroApi: `HTTP ${r.status}: ${b.slice(0, 120)}` }; }
     const data = await r.json();
     // O custo volta para o chamador acumular na medição por geração (custo_micro), além de
     // já ficar registrado no painel por provedor/dia.

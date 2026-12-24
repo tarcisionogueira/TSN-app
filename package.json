@@ -139,6 +139,7 @@
     "testar:wa-fluxo": "node scripts/testes/wa-fluxo.mjs",
     "testar:wa-retomada": "node scripts/testes/wa-retomada.mjs",
     "testar:encerrar-conversa-completa": "node scripts/testes/encerrar-conversa-completa.mjs",
+    "testar:credito-gemini": "node scripts/testes/credito-gemini.mjs",
     "testar:audio-curto": "node scripts/testes/audio-curto-nao-transcreve.mjs",
     "testar:rajada-texto-e-audio": "node scripts/testes/rajada-texto-e-audio.mjs",
     "testar:so-marcador-nao-silencia": "node scripts/testes/so-marcador-nao-silencia.mjs",

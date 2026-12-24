@@ -6,6 +6,16 @@
 
 
 
+## 24/12 — Crédito do Gemini zerado: áudio não transcrito e IA dizendo "sem som"
+
+- **O que houve.** O pré-pago do Gemini zerou na noite de 23/12 (HTTP 402). O texto seguiu pelo Claude; a transcrição de áudio só existe no
+  Gemini. Dois áudios falharam (wa_mensagens 3078 e 3100) e a IA disse que chegaram "sem som".
+- **Fala.** `[áudio]` puro (falha nossa) vira `AUDIO_NAO_ABERTO` para a IA, e `corrigirSemSom` troca a frase na resposta. "Sem som" só vale para
+  `[áudio sem fala]`, quando a transcrição rodou e não ouviu ninguém.
+- **Painel.** `GET /api/wa-audio?id=&motivo=1` devolve o motivo em português; antes o painel dizia "não encontrou fala" em qualquer falha.
+- **Aviso.** `api/_credito-gemini.js`: a primeira recusa por crédito vira alerta crítico (push ao dono, 1x a cada 12 h). O health-check testa 2x/dia e
+  fecha o mesmo alerta quando o crédito volta. O Google não informa saldo pela chave: não há aviso ANTES de acabar.
+
 ## 24/12 — Capas da vitrine de Educação e suíte de testes verde (sessão encerrada)
 
 - **Moldura da vitrine é 2:3.** Arte 16:9 nela vira faixa com borrão em cima e embaixo. Curso com arte deitada ganha `capaVertical` em

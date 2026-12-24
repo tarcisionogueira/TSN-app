@@ -11,6 +11,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { getUser } from './_auth.js';
+import { motivoLegivel } from './_credito-gemini.js';
 import { baixarMidia, guardarAudio, ehAudio, transcreverBytes, textoDoAudio, AUDIO_SEM_FALA } from './_wa-audio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -34,8 +35,17 @@ export default async function handler(req, res) {
   try {
     const [perfil] = await ler(`perfis?id=eq.${user.id}&select=role`);
     if (!perfil || !ROLES_STAFF.includes(perfil.role)) { res.status(403).json({ error: 'Apenas equipe' }); return; }
-    const [m] = await ler(`wa_mensagens?id=eq.${id}&select=id,tipo,direcao,midia`);
+    const [m] = await ler(`wa_mensagens?id=eq.${id}&select=id,tipo,direcao,midia,midia_destino`);
     if (!m || !ehAudio(m.tipo) || !m.midia?.id) { res.status(404).json({ error: 'Áudio não encontrado' }); return; }
+
+    // GET ?motivo=1 (24/12): por que este áudio está sem transcrição, em português. O painel dizia "não encontrou fala" até
+    // quando a transcrição nem tinha rodado. Sem falha gravada, `motivo` vem null (ainda na fila).
+    if (req.method === 'GET' && String(req.query?.motivo || '') === '1') {
+      res.setHeader('Cache-Control', 'no-store');
+      const d = String(m.midia_destino || '');
+      res.status(200).json({ falhou: /^transcrição falhou/i.test(d), motivo: motivoLegivel(d) || null });
+      return;
+    }
 
     let bytes = null, mime = m.midia.mime || 'audio/ogg';
     if (m.midia.arquivo) {
@@ -76,6 +86,6 @@ export default async function handler(req, res) {
   } catch (e) {
     const motivo = String(e?.message || e).slice(0, 200);
     console.error(`[wa-audio] ${id}:`, motivo);
-    res.status(502).json({ error: `Não consegui buscar o áudio: ${motivo}` });
+    res.status(502).json({ error: /gemini/i.test(motivo) ? `Não consegui transcrever: ${motivoLegivel(motivo)}` : `Não consegui buscar o áudio: ${motivo}` });
   }
 }

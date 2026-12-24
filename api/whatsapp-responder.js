@@ -52,7 +52,7 @@ import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, 
 import { encerrarEsquecidas, pediuLigacao, segurarHorarios, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
 import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
-import { transcreverAudiosPendentes, ehAudio } from './_wa-audio.js';
+import { transcreverAudiosPendentes, audioParaIa, corrigirSemSom, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA, RE_PEDIU_DOCS, entregarDocumentosNaConversa } from './_wa-parcelas.js';
 import { tratarBotaoOportunidade, mostrarIndicacoesWa, RE_BOTAO_OPORTUNIDADE, RE_PEDE_INDICACOES } from './_oportunidade-wa.js';
 import { pedirRelatorioWa, RE_PEDE_RELATORIO } from './_relatorio-wa.js';
@@ -302,7 +302,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   // "Estamos AO VIVO agora!" que ele recebeu em 15/12. O histórico ia sem data, então mensagem nossa antiga parecia atual.
   // Agora o que é NOSSO e tem mais de 6 h vai carimbado com a data e marcado como passado.
   const mensagens = hist.filter((m) => m.texto)
-    .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: avisoVencido(m) || carimboDoPassado(m) + String(m.texto).replace(RE_CARIMBO, '') }));
+    .map((m) => ({ autor_tipo: m.autor === 'pessoa' ? 'cliente' : m.autor === 'ia' ? 'ia' : 'equipe', conteudo: avisoVencido(m) || carimboDoPassado(m) + audioParaIa(String(m.texto).replace(RE_CARIMBO, '')) }));
 
   const falasPessoa = hist.filter((m) => m.autor === 'pessoa').length;
   const pediu = pediuOferta(pendentes.map((m) => m.texto));
@@ -1362,7 +1362,7 @@ async function atender(tel, pendentes) {
   const LUGAR_GRUPO = '⟦GRUPO⟧';
   const escreveuGrupo = /https?:\/\/chat\.whatsapp\.com\/\S+/i.test(out.resposta || '');
   if (escreveuGrupo) out.resposta = String(out.resposta).replace(/https?:\/\/chat\.whatsapp\.com\/\S+/gi, LUGAR_GRUPO);
-  out.resposta = limparSaidaWa(out.resposta);
+  out.resposta = corrigirSemSom(limparSaidaWa(out.resposta), minhasFalas.map((m) => m.texto));
   // 13/12 (Orlando, "Certinho, vou aguardar"): a limpeza tirou tudo e o envio vazio voltou "Meta 400: text.body is
   // required" — a pessoa ficou sem resposta. Sem texto útil, vai a frase curta (ou a do marcador).
   if (!String(out.resposta || '').trim()) {

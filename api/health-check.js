@@ -8,6 +8,7 @@ import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { prazoRespostaEquipe } from './_prazo-atendimento.js';
 import { alertasParaResumo, marcarResumidos, htmlAlertasCentral, registrarAlerta, resolverAlerta, autoresolverAlertas } from './_alertas.js';
 import { GRUPOS } from './_grupos-cron.js';
+import { NOME_CHECK_CREDITO, PAGINA_CREDITO, semCreditoGemini } from './_credito-gemini.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -568,6 +569,22 @@ async function handler(req) {
     if (problemas.length) return { status: 'erro', detalhe: `Pesquisa de mercado PARADA — ${problemas.join(' · ')}${avisos.length ? ` · ${avisos.join(' · ')}` : ''}. Conferir créditos do Gemini e o motivo gravado em geracao_custos.meta.` };
     if (avisos.length) return { status: 'aviso', detalhe: avisos.join(' · ') };
     return { status: 'ok', detalhe: 'Índice e mercadológico sem falhas seguidas na semana' };
+  }));
+
+  // ── GEMINI — CRÉDITO (24/12) ── Pergunta de uma palavra (fração de centavo). O aviso na hora sai de api/_credito-gemini.js, na
+  // primeira recusa; aqui confirma 2x/dia e, com o crédito de volta, fecha o mesmo alerta.
+  itens.push(await check(NOME_CHECK_CREDITO, async () => {
+    const key = (process.env.GEMINI_API_KEY || '').trim();
+    if (!key) return { status: 'aviso', detalhe: 'GEMINI_API_KEY ausente: áudios do WhatsApp não são transcritos.' };
+    const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(12000),
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Responda OK.' }] }], generationConfig: { maxOutputTokens: 5, thinkingConfig: { thinkingBudget: 0 } } }),
+    });
+    if (r.ok) return { status: 'ok', detalhe: 'Gemini respondendo, com crédito.' };
+    const det = await r.text().catch(() => '');
+    if (semCreditoGemini(r.status, det)) return { status: 'erro', detalhe: `O crédito do Gemini acabou: áudios do WhatsApp não são transcritos e o texto vai para o Claude, mais caro. Recarregue em ${PAGINA_CREDITO}` };
+    return { status: 'aviso', detalhe: `Gemini HTTP ${r.status}: ${det.slice(0, 160)}` };
   }));
 
   itens.push(await check('Relatórios — falhas de geração', async () => {
