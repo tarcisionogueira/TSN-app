@@ -100,6 +100,10 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   assert.equal(veioPelaAssessoria({}), false);
   const c = textoCampanhaAssessoria();
   assert.match(c, /R\$ 100 mil/); assert.match(c, /especialistas/); assert.match(c, /Com o SIM[\s\S]*#\/agendar/);
+  const { textoAgendaParaIa } = await import('../../api/_wa-agenda.js');
+  const ca = textoCampanhaAssessoria({}, true);
+  assert.match(ca, /\[\[AGENDA: oferecer\]\]/); assert.doesNotMatch(ca, /#\/agendar/);
+  for (const x of [ca, c, textoAssessoria(null, true), textoAgendaParaIa({ livres: [] })]) assert.doesNotMatch(x, /prefere que a gente|Tipo de imóvel e reserva são OBRIG/i);
   assert.match(textoAssessoria(null), /R\$ 100 mil/); assert.doesNotMatch(textoAssessoria(null), /150 mil/);
   // Fiação: o pedido automático de ligação e a despedida com grupo respeitam a campanha.
   const f = readFileSync(new URL('../../api/whatsapp-responder.js', import.meta.url), 'utf8');
@@ -173,17 +177,19 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   assert.equal(umaPergunta('Casa ou apartamento? E busca para morar ou alugar?'), 'Casa ou apartamento?');
   assert.equal(umaPergunta('Posso te chamar de Ana? Qual cidade você procura?'), 'Posso te chamar de Ana? Qual cidade você procura?');
   const fim = 'É isso? Quer falar com um dos nossos especialistas?'; assert.equal(umaPergunta(fim), fim);
-  assert.match(proximoDaAssessoria({ cidades_interesse: [{ cidade: 'X' }] })[0], /tipo de imóvel/);
-  assert.deepEqual(proximoDaAssessoria({ cidades_interesse: [1], tipos_imovel: ['casa'], perfil_investidor: ['revenda'], capital_disponivel: 1e5, formas_pagamento: ['a_vista'] }), []);
+  // 24/12 (dono): quatro perguntas — cidade, investir ou morar, comprar logo ou aprender, R$ 100 mil. Tipo de imóvel não é uma delas.
+  assert.equal(proximoDaAssessoria({}).length, 4); assert.doesNotMatch(proximoDaAssessoria({}).join(), /tipo de im/);
+  assert.match(proximoDaAssessoria({ cidades_interesse: [{ cidade: 'X' }] })[0], /investir ou morar/);
+  assert.deepEqual(proximoDaAssessoria({ cidades_interesse: [1], perfil_investidor: ['revenda'], perfil_ia: { caminho: 'arrematar' }, capital_disponivel: 1e5, formas_pagamento: ['a_vista'] }), []);
   {
     const { segurarDadosPessoais, semNomeCompleto } = await import('../../api/whatsapp-responder.js');
     const cli = (c) => ({ autor_tipo: 'cliente', conteudo: c }); const nos = (c) => ({ autor_tipo: 'ia', conteudo: c });
-    const completo = { cidades_interesse: [1], tipos_imovel: ['casa'], perfil_investidor: ['revenda'], capital_disponivel: 1e5 };
+    const completo = { cidades_interesse: [1], perfil_investidor: ['revenda'], perfil_ia: { caminho: 'arrematar' }, capital_disponivel: 1e5 };
     // Caso real do Mário (22/12): dossiê completo, especialista ainda não perguntado → sai o pedido, entra a pergunta certa.
     const r1 = segurarDadosPessoais('É ótimo ter essa tranquilidade, Mario. Para fecharmos essa parte, me confirma por favor seu nome completo e o seu melhor e-mail?', [cli('100 a 300'), nos('Quanto tem?')], completo);
     assert.doesNotMatch(r1, /e-?mail|nome/i); assert.match(r1, /especialistas\?$/);
     // Dossiê incompleto → a próxima pergunta do dossiê, não a do especialista.
-    assert.match(segurarDadosPessoais('Entendi. Qual o seu e-mail?', [], { cidades_interesse: [1] }), /tipo de imóvel/);
+    assert.match(segurarDadosPessoais('Entendi. Qual o seu e-mail?', [], { cidades_interesse: [1] }), /investir ou para morar/);
     // Depois de perguntarmos do especialista, o e-mail é o passo certo e fica.
     const ok = 'Perfeito! Me passa o seu e-mail para eu liberar o link do agendamento?';
     assert.equal(segurarDadosPessoais(ok, [nos('Quer falar com um dos nossos especialistas?'), cli('Quero')], completo), ok);
@@ -192,7 +198,7 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   }
   console.log('✓ nome e e-mail só depois da pergunta do especialista; nunca nome completo');
   // 22/12 (dono): forma de pagamento não é pergunta do dossiê — com a reserva, a ficha está completa.
-  assert.deepEqual(proximoDaAssessoria({ cidades_interesse: [1], tipos_imovel: ['casa'], perfil_investidor: ['revenda'], capital_disponivel: 1e5 }), []);
+  assert.deepEqual(proximoDaAssessoria({ cidades_interesse: [1], perfil_investidor: ['revenda'], perfil_ia: { caminho: 'arrematar' }, capital_disponivel: 1e5 }), []);
   console.log('✓ sem vazamento de carimbo, sem "ao vivo" falso e uma pergunta por mensagem');
 }
 {

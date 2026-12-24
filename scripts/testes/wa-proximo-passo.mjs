@@ -22,7 +22,7 @@ assert.equal(await mostrarDigitando(null, { token: 't', phoneId: '1', fetchImpl:
 assert.equal(await mostrarDigitando('wamid.X', { token: 't', phoneId: '1', fetchImpl: async () => { throw new Error('rede'); } }), false, 'nunca derruba a resposta');
 
 const PREF = 'Prefere que a gente te ligue por aqui ou uma reunião por vídeo com alguém da nossa equipe?';
-assert.ok(textoAgendaParaIa({ livres: [] }).includes(PREF));
+assert.ok(!textoAgendaParaIa({ livres: [] }).includes(PREF), '24/12 (dono): não oferece ligação');
 for (const estrito of [true, false]) assert.equal(limparTextoAgenda(PREF, null, { estrito }).texto, PREF, 'a pergunta não é cortada pela trava de horário');
 // 23/12 (Luzia): reunião marcada pelo site e a IA seguiu com a triagem.
 for (const f of ['Ok', 'Obrg', 'Ate', 'Sim, obrg', 'até segunda!', '👍']) assert.ok(soFechou(f), f);

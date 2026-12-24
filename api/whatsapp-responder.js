@@ -49,7 +49,7 @@ import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
-import { encerrarEsquecidas, pediuLigacao, segurarHorarios, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
+import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
 import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, audioParaIa, corrigirSemSom, ehAudio } from './_wa-audio.js';
@@ -497,8 +497,8 @@ export function textoAssessoria(perfil = null, comAgenda = false) {
   return '\n\n## ASSESSORIA (maior valor; siga): QUANDO APRESENTAR: ela procura algo específico ou difícil de achar (perto da praia, sítio, chácara, um bairro ou condomínio certo) e os imóveis mostrados não atenderam; ou quer que alguém procure por ela; ou quer já arrematar com alguém do lado; ou é o AVATAR DA ASSESSORIA: tem a partir de R$ 100 mil de reserva (guardado, de venda de imóvel, de herança ou inventário) ou quer construir patrimônio e renda segura para a família (filhos, netos) e pede segurança. '
     + 'Se você já mostrou imóveis nesta conversa, pode apresentar mesmo que o ESTÁGIO ainda seja CONHECER. '
     + 'COMO: ligue ao pedido dela e diga em 2 ou 3 frases que, na Assessoria, o nosso time busca os imóveis para ela, confere edital, matrícula e riscos e acompanha a compra do lance até a posse, com advogado de confiança: o que ela compra é SEGURANÇA para o primeiro arremate. Termine perguntando se ela quer saber mais e marque [[OFERTA: assessoria]]. Sem link nessa primeira vez; preço (do CATÁLOGO) só se ela perguntar. Nunca prometa achar o imóvel nem prazo. '
-    + (comAgenda ? 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, complete o que faltar (tipo de imóvel e reserva, uma pergunta por mensagem) e, com a partir de R$ 100 mil de reserva, pergunte se ela prefere que a gente ligue por aqui ou uma reunião por vídeo com alguém da nossa equipe, pelo bloco AGENDA DA REUNIÃO. Marque [[OFERTA: assessoria]]. '
-      : 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, complete o que faltar (tipo de imóvel e reserva, uma pergunta por mensagem) e, com a partir de R$ 100 mil de reserva, siga os passos do bloco REUNIÃO COM O ESPECIALISTA até o agendamento. Marque [[OFERTA: assessoria]]. ')
+    + (comAgenda ? 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, complete o que faltar (cidade e reserva, uma pergunta por mensagem) e, com a partir de R$ 100 mil de reserva, ofereça os horários da reunião por vídeo pelo bloco AGENDA DA REUNIÃO ([[AGENDA: oferecer]]). Marque [[OFERTA: assessoria]]. '
+      : 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, complete o que faltar (cidade e reserva, uma pergunta por mensagem) e, com a partir de R$ 100 mil de reserva, siga os passos do bloco REUNIÃO COM O ESPECIALISTA até o agendamento. Marque [[OFERTA: assessoria]]. ')
     + 'NÃO QUIS ou achou caro: não insista, desça UM degrau da ESCADA e siga a conversa.';
 }
 // CAMPANHA PRÓPRIA DA ASSESSORIA (22/12, dono: "não enviando o link diretamente, mas confirmando que a pessoa está preparada,
@@ -543,9 +543,9 @@ export function semNomeCompleto(resposta) {
 }
 const PERGUNTA_DO_DOSSIE = {
   'a cidade ou região': 'Em qual cidade ou região você procura?',
-  'o tipo de imóvel (casa, apartamento, terreno...)': 'Qual tipo de imóvel você procura: casa, apartamento ou terreno?',
-  'o objetivo (morar, revender ou alugar)': 'É para morar, revender ou alugar?',
-  'quanto ela tem de reserva para a operação': 'Quanto você tem separado para essa operação?',
+  'o objetivo (investir ou morar)': 'É para investir ou para morar?',
+  'se quer comprar logo ou aprender primeiro': 'Você quer comprar logo ou primeiro aprender mais sobre leilão?',
+  'se tem R$ 100 mil ou mais de reserva para a operação': 'Você já tem R$ 100 mil ou mais reservados para a compra?',
 };
 /** Na campanha da Assessoria, nome e e-mail só depois de PERGUNTARMOS se ela quer falar com o especialista. Antes disso a
  *  frase do pedido sai e, se a resposta ficar sem pergunta, entra a próxima do dossiê (ou a do especialista, com o dossiê
@@ -566,14 +566,14 @@ export function textoCampanhaAssessoria(dossie = null, comAgenda = false) {
   const faltam = dossie ? proximoDaAssessoria(dossie) : [];
   return '\n\n## CAMPANHA DA ASSESSORIA (siga; vale acima de qualquer outro bloco ou regra de escada, evento, curso, busca de imóveis e pedido de pessoa): ela chegou pela campanha da Assessoria. O objetivo é uma reunião com um dos nossos especialistas, e ela só marca depois de preparada. '
     + 'NÃO convide para palestra ou grupo, NÃO ofereça curso nem plano (salvo a NÃO PREPARADA, abaixo), NÃO busque imóveis ([[ACERVO]]) e NÃO peça autorização para ligar. '
-    + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: cidade ou região; tipo de imóvel; morar, revender ou alugar; quanto tem de reserva para a operação. Tipo de imóvel e reserva são OBRIGATÓRIOS: se ela pular ou responder outra coisa, retome a pergunta com gentileza (ex.: "casa, apartamento ou terreno?", "quanto você tem separado para essa operação?"). FORMA DE PAGAMENTO NÃO É PERGUNTA DO DOSSIÊ (dono, 22/12): não pergunte à vista, financiamento, parcelamento ou FGTS, nem qual ela prefere, e não diga que uma forma dá mais lucro; quem orienta isso é o especialista na reunião, pelo uso do imóvel e pela reserva. Se ela contar como pensa pagar, registre e siga; se perguntar qual é melhor, diga em 1 frase que depende do uso e da reserva e que o especialista vai orientar na conversa. Prazo do primeiro lance e o que a preocupa são complemento: no máximo UMA pergunta sobre isso, e nunca seguram a reunião. NÃO peça nome completo nem e-mail nesta fase. '
+    + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: cidade de interesse; se é para investir ou morar; se quer comprar logo ou primeiro aprender sobre leilão; se já tem R$ 100 mil ou mais de reserva para a operação. São SÓ estas quatro (dono, 24/12). A reserva é OBRIGATÓRIA: se ela pular ou responder outra coisa, retome a pergunta com gentileza (ex.: "você já tem R$ 100 mil ou mais reservados para a compra?"). TIPO DE IMÓVEL NÃO É PERGUNTA DO DOSSIÊ: se ela contar, registre; se não, siga, o especialista vê na reunião. FORMA DE PAGAMENTO NÃO É PERGUNTA DO DOSSIÊ (dono, 22/12): não pergunte à vista, financiamento, parcelamento ou FGTS, nem qual ela prefere, e não diga que uma forma dá mais lucro; quem orienta isso é o especialista na reunião, pelo uso do imóvel e pela reserva. Se ela contar como pensa pagar, registre e siga; se perguntar qual é melhor, diga em 1 frase que depende do uso e da reserva e que o especialista vai orientar na conversa. Prazo do primeiro lance e o que a preocupa são complemento: no máximo UMA pergunta sobre isso, e nunca seguram a reunião. NÃO peça nome completo nem e-mail nesta fase. '
     + 'Antes disso NÃO mande o link da agenda. Se ela pedir logo a reunião ou uma pessoa, diga que o especialista precisa chegar com o caso dela estudado e faça a próxima pergunta. Exceção: PROFISSIONAL do ramo (corretor, advogado, assessor...) que não procura imóvel para si não passa por este dossiê: siga a parte PROFISSIONAL do bloco REUNIÃO COM O ESPECIALISTA. '
-    + '2) PREPARADA = região, tipo de imóvel, objetivo e a partir de R$ 100 mil para operar: na mesma mensagem, confirme o que ela contou num resumo de até 2 frases (região, tipo, objetivo e reserva; a forma de pagamento só se ela contou) e ' + (comAgenda ? 'pergunte se ela prefere que a gente ligue por aqui ou uma reunião por vídeo com um dos nossos especialistas' : 'pergunte se quer falar com um dos nossos especialistas') + '. Não diga a ela que está "preparada" nem prometa resultado ou ausência de problema. Marque [[OFERTA: assessoria]]. Ainda sem link. '
-    + (comAgenda ? '3) Escolheu vídeo (ou só disse sim): ofereça os horários pelo bloco AGENDA DA REUNIÃO ([[AGENDA: oferecer]]), sem pedir nome completo nem e-mail antes. '
+    + '2) PREPARADA = cidade ou região, objetivo, quer comprar logo e a partir de R$ 100 mil para operar: na mesma mensagem, confirme o que ela contou num resumo de até 2 frases (região, objetivo e reserva; tipo de imóvel e forma de pagamento só se ela contou) e ' + (comAgenda ? 'ofereça os horários da reunião por vídeo pelo bloco AGENDA DA REUNIÃO ([[AGENDA: oferecer]]), sem perguntar antes se ela quer nem como prefere falar' : 'pergunte se quer falar com um dos nossos especialistas') + '. Não diga a ela que está "preparada" nem prometa resultado ou ausência de problema. Marque [[OFERTA: assessoria]]. Ainda sem link. '
+    + (comAgenda ? '3) Escolheu um horário: siga o bloco AGENDA DA REUNIÃO, sem pedir nome completo nem e-mail antes. '
       : `3) Com o SIM dela, ainda SEM link, peça o e-mail: "Me passa o seu e-mail para eu liberar o link do agendamento?". Se ela já mandou o e-mail na conversa, pule. Não use [[PALESTRA]] nem [[CONTA]] com esse e-mail. 4) Com o e-mail (ou se ela não quiser passar: não insista), escreva 1 ou 2 frases e, na linha de baixo, o link (nunca o link sozinho): diga que por ele ela escolhe o dia e a hora da conversa com o especialista, que dura 1 hora pelo Google Meet, e que é só confirmar por lá: ${AGENDA_ASSESSORIA} . Sem [[ESCALAR]]. Não diga que já marcou. `)
-    + 'NÃO PREPARADA (menos de R$ 100 mil, só curiosidade ou sem previsão): acolha, diga com franqueza que a Assessoria é para quem já vai operar e, só neste caso, apresente o curso ou o Investidor Pro pelos benefícios e pergunte se faz sentido para ela, sem link (bloco CURSO OU INVESTIDOR PRO). '
-    + 'Dúvida geral de leilão: responda em poucas frases e volte ao dossiê. PREÇO: não puxe o assunto; se ELA perguntar, diga na hora o preço da Assessoria do CATÁLOGO (parcelado e à vista) e, em meia frase, o êxito por faixa, e na mesma mensagem faça a próxima pergunta do dossiê ou, se ele está completo, pergunte se quer falar com um dos nossos especialistas. Contrato e prazo: na reunião. "90 dias" é plano de trabalho: nunca prometa arremate nem prazo. '
-    + 'UMA PERGUNTA SÓ por mensagem, sobre UM assunto. Errado: "qual tipo de imóvel e qual é o seu objetivo?". Certo: "Qual tipo de imóvel você procura?".'
+    + 'NÃO PREPARADA (menos de R$ 100 mil, quer aprender primeiro, só curiosidade ou sem previsão): acolha, diga com franqueza que a Assessoria é para quem já vai operar e, só neste caso, apresente o curso ou o Investidor Pro pelos benefícios e pergunte se faz sentido para ela, sem link (bloco CURSO OU INVESTIDOR PRO). '
+    + 'Dúvida geral de leilão: responda em poucas frases e volte ao dossiê. PREÇO: não puxe o assunto; se ELA perguntar, diga na hora o preço da Assessoria do CATÁLOGO (parcelado e à vista) e, em meia frase, o êxito por faixa, e na mesma mensagem faça a próxima pergunta do dossiê ou, se ele está completo, ' + (comAgenda ? 'ofereça os horários ([[AGENDA: oferecer]])' : 'pergunte se quer falar com um dos nossos especialistas') + '. Contrato e prazo: na reunião. "90 dias" é plano de trabalho: nunca prometa arremate nem prazo. '
+    + 'UMA PERGUNTA SÓ por mensagem, sobre UM assunto. Errado: "em qual cidade e qual é o seu objetivo?". Certo: "Em qual cidade ou região você procura?".'
     + (faltam.length ? ` Pela ficha faltam, nesta ordem: ${faltam.join('; ')}. Pergunte só o PRIMEIRO que ela também não tenha respondido na conversa (a ficha pode estar atrasada).` : '');
 }
 /** Título e motivo do aviso à equipe: interesse na Assessoria é venda, não pedido de socorro. */
@@ -747,8 +747,10 @@ export function umaPergunta(resposta) {
 /** Primeiro item do dossiê da Assessoria que a ficha ainda não tem, para a IA perguntar um de cada vez. Puro. */
 export function proximoDaAssessoria(d = {}) {
   const tem = (v) => !(v == null || v === '' || (Array.isArray(v) && !v.length));
-  return [[d.cidades_interesse, 'a cidade ou região'], [d.tipos_imovel, 'o tipo de imóvel (casa, apartamento, terreno...)'], [d.perfil_investidor, 'o objetivo (morar, revender ou alugar)'],
-    [tem(d.faixa_capital) ? d.faixa_capital : d.capital_disponivel, 'quanto ela tem de reserva para a operação']]
+  return [[d.cidades_interesse, 'a cidade ou região'], [d.perfil_investidor, 'o objetivo (investir ou morar)'],
+    // As quatro perguntas do dono (24/12); o tipo de imóvel saiu: quem trata é o especialista.
+    [d.perfil_ia?.caminho, 'se quer comprar logo ou aprender primeiro'],
+    [tem(d.faixa_capital) ? d.faixa_capital : d.capital_disponivel, 'se tem R$ 100 mil ou mais de reserva para a operação']]
     // Forma de pagamento saiu da lista (22/12, dono): a IA pergunta a RESERVA; à vista × a prazo é o assessor quem orienta.
     .filter(([v]) => !tem(v)).map(([, n]) => n);
 }
@@ -1303,7 +1305,8 @@ async function atender(tel, pendentes) {
   }
   if (!out?.escalar) await avisarPago();   // com [[ESCALAR]] a equipe já é avisada pelo repasse, adiante
   if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo, emCurso: !!sala });
-  if (campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(usaAgenda ? segurarDadosPessoais(out.resposta, mensagens, baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, mensagens, baseDossie), mensagens));
+  // Com reunião já marcada o e-mail pode ser pedido (vai no convite) e não cabe outra pergunta de triagem.
+  if (campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda?.reserva ? semNomeCompleto(out.resposta) : usaAgenda ? segurarDadosPessoais(out.resposta, mensagens, baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, mensagens, baseDossie), mensagens));
   else if (out?.resposta) out.resposta = semNomeCompleto(ehPagante(perfil) || posPalestra || usaAgenda || reuniao ? out.resposta : segurarAgenda(out.resposta, mensagens));
   if (out?.resposta && !ehPagante(perfil)) {
     out.resposta = segurarLinkVenda(out.resposta, mensagens);
@@ -1315,7 +1318,6 @@ async function atender(tel, pendentes) {
     const l = limparTextoAgenda(out.resposta || '', agenda.reserva, { estrito: !!(campanhaAssessoria || agenda.reserva || out.agenda) });
     out.resposta = l.texto;
     if (l.tirou && !out.agenda && !out.escalar) out.agenda = agenda.reserva ? { acao: 'link' } : { acao: 'oferecer', pref: '' };
-    if (!agenda.reserva && !agenda.erro && !out.escalar && !estadoLigacao) out = segurarHorarios(out, mensagens);
     if (out.agenda) {
       if (out.escalar && !out.bug && out.oferta === 'assessoria') out.escalar = false; // a reunião É o encaminhamento
       Object.assign(out, { escolha: false, encerrar: false, grupo: false, conta: null });
@@ -1565,8 +1567,8 @@ async function atender(tel, pendentes) {
       });
       if (!r.enviados) console.warn('[wa-resp] lead quente sem aviso no celular:', r.motivo || 'push não entregue');
     }
-    // 23/12 (dono): o pedido de ligação não sai mais sozinho ao lead quente (chegava no meio da qualificação). A IA pergunta se
-    // prefere ligação ou vídeo, e o pedido só vai a quem escolheu ou pediu (pediuLigacao).
+    // 23/12 (dono): o pedido de ligação não sai mais sozinho ao lead quente (chegava no meio da qualificação). 24/12: a IA
+    // também não oferece ligação; oferece os horários da reunião. O pedido só vai a quem pediu (pediuLigacao).
   }
 
   if (agendaFeita?.escalar && !out.escalar) { await passarAgendaAoDono(tel, conv, agendaFeita.escalar); return 'respondida_escalada'; }
@@ -2132,7 +2134,6 @@ async function ensaiar(comAgenda = false) {
       const destino = out ? destinoDoRepasse({ out, falas: ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo) }) : 'nada';
       if (destino === 'escalar') out.escalar = true;
       if (destino === 'reuniao') out = await trocarPorReuniao(out, { ...base, capital: ctx.baseDossie?.capital_disponivel });
-      if (agenda && !out?.escalar) out = segurarHorarios(out, ctx.mensagens);
       if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo });
       if (ctx.convitePeloAnuncio && cabeConvite(out)) { if (ctx.garantirConvite) out.grupo = true; if (out.grupo) out.resposta = completarConvite(out.resposta, grupo); }
       if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda ? segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie), ctx.mensagens));

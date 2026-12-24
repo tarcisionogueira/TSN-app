@@ -61,22 +61,6 @@ const RE_ESCOLHEU_LIGACAO = /\b(lig(a|ar|ue|uem|acao|acoes)|telefone|telefonema|
 /** A nossa última mensagem perguntou "ligação ou reunião por vídeo"? Função pura. */
 export const perguntouPreferencia = (nossa = '') => plano(nossa).split(/(?<=[.!?\n])/).some((f) => f.includes('?') && RE_VIDEO.test(f) && /\b(lig(ar|ue|uem|uemos|acao)|telefone)\b/.test(f));
 
-export const PERGUNTA_PREFERENCIA = 'Prefere que a gente te ligue por aqui ou uma reunião por vídeo com alguém da nossa equipe?';
-/**
- * Horários só depois da escolha (ensaio de 23/12: a IA perguntava "ligação ou vídeo?" e já mandava os horários junto). Segura a
- * oferta e deixa a pergunta. Já escolheu = ela falou em vídeo, reunião ou horário, ou já fizemos a pergunta. `mensagens` do contexto. Pura.
- */
-export function segurarHorarios(out, mensagens = []) {
-  if (out?.agenda?.acao !== 'oferecer' || out.agenda.pref) return out;
-  const escolheu = mensagens.some((m) => (m.autor_tipo === 'cliente'
-    ? RE_VIDEO.test(plano(m.conteudo)) || /\b(horarios?|agendar|agenda|marcar|remarcar)\b/.test(plano(m.conteudo)) : perguntouPreferencia(m.conteudo)));
-  if (escolheu) return out;
-  const t = String(out.resposta || '').trim();
-  const resposta = perguntouPreferencia(t) ? t
-    : [t.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !f.trim().endsWith('?')).join(' ')).join('\n').trim(), PERGUNTA_PREFERENCIA].filter(Boolean).join('\n\n');
-  return { ...out, agenda: null, resposta };
-}
-
 /** A pessoa pediu ligação, ou aceitou a que a gente ofereceu na mensagem anterior? Função pura. */
 export function pediuLigacao(textos, nossaUltima = '') {
   const ts = [].concat(textos || []).map(plano).filter(Boolean);
