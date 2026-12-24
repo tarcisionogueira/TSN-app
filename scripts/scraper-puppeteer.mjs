@@ -49,7 +49,7 @@ import { localVeiculoZuk } from './lib/zuk-local-veiculo.mjs';
 import { galeriaDoHtml, montarFotos, fotosPreservadas } from './lib/galeria-veiculo.mjs';
 import { fotoDoMeta } from './lib/dom-parse-util.mjs';
 import { travaDoSweep, medianaTotais, tenantParcial, likePrefixo, MAX_PROTEGIDOS, codigosMapaZuk, semOsVivos, statusSuporteNavegado, todosFechadosNoSite, restantesPorEvento, amostraDoEvento, eventoFechadoNoSite } from './lib/sweep-trava.mjs';
-import { dataDoCartaoSuporte } from './lib/suporte-cartao.mjs';
+import { dataDoCartaoSuporte, dataDoLeilaoSuporte, dataPorLeilaoSuporte, nomeDoLeilaoSuporte } from './lib/suporte-cartao.mjs';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -6545,7 +6545,7 @@ async function suporteRestantesFechados(browser, tenant, prefixo) {
 // sempre guardado e marca/modelo/placa/km saem por REGEX, que não depende de
 // seletor nenhum). OPT-IN só (SUPORTE_VEICULOS), mesmo motivo da Sodré: piloto
 // aguardando validação de dado real antes de entrar na rodada diária.
-function mapLoteSuporteVeiculo(l, tenant, modalidadeDetectada = null, textoDetalhe = '', anexosDetalhe = undefined, galeriaDetalhe = undefined) {
+function mapLoteSuporteVeiculo(l, tenant, modalidadeDetectada = null, textoDetalhe = '', anexosDetalhe = undefined, galeriaDetalhe = undefined, dataDetalhe = null) {
   if (!l || !l.id) return null;
   const titulo = String(l.descricao || l.tipo || '').replace(/\s+/g, ' ').trim();
   if (RE_SUPORTE_TESTE.test(`${titulo} ${l.href || ''}`)) return null;
@@ -6623,7 +6623,7 @@ function mapLoteSuporteVeiculo(l, tenant, modalidadeDetectada = null, textoDetal
     fotos: montarFotos(l.foto, galeriaDetalhe),
     anexos: anexosDetalhe,
     forma_pagamento: 'a_vista',
-    data_leilao: null,
+    data_leilao: dataDetalhe || l.prazo || null,   // `prazo` = front novo (Golden Lance), que já o traz na lista
     status_patio: statusPatio,
     status_patio_motivo: statusPatioMotivo,
     motor_alerta: REGEX_MOTOR_ALERTA.test(textoCompleto) || null,
@@ -6795,6 +6795,8 @@ async function scraperSuporteVeiculosTenant(browser, tenant) {
   const anexosPorLote = new Map();
   // Galeria do bem, da mesma visita (29/09) — ver scripts/lib/galeria-veiculo.mjs.
   const fotosPorLote = new Map();
+  // Data do leilão, da mesma visita (24/12): até aqui TODO veículo SUPORTE era gravado sem data e ficava na busca depois do leilão.
+  const dataPorLote = new Map();
   if (bens.size) {
     const paginaLote = await browser.newPage();
     await paginaLote.setUserAgent(USER_AGENT);
@@ -6813,6 +6815,7 @@ async function scraperSuporteVeiculosTenant(browser, tenant) {
           const html = await paginaLote.content();
           const txt = htmlParaTextoPlano(html);
           textoDetalhePorLote.set(l.id, txt);
+          dataPorLote.set(l.id, dataDoLeilaoSuporte(html));
           anexosPorLote.set(l.id, extrairAnexosPdfDeHtml(html));
           fotosPorLote.set(l.id, galeriaDoHtml('SUPORTE', html, { capa: l.foto }));
           const mod = modalidadeSuporteVeiculo(txt);
@@ -6830,8 +6833,10 @@ async function scraperSuporteVeiculosTenant(browser, tenant) {
 
   const veiculos = [];
   const seen = new Set();
+  const dataPorLeilao = dataPorLeilaoSuporte([...dataPorLote].map(([id, data]) => ({ href: bens.get(id)?.href, data })));
   for (const l of bens.values()) {
-    const row = mapLoteSuporteVeiculo(l, tenant, modalidadePorLote.get(l.id) || null, textoDetalhePorLote.get(l.id) || '', anexosPorLote.get(l.id), fotosPorLote.get(l.id));
+    const dataLote = dataPorLote.has(l.id) ? dataPorLote.get(l.id) : dataPorLeilao.get(nomeDoLeilaoSuporte(l.href));
+    const row = mapLoteSuporteVeiculo(l, tenant, modalidadePorLote.get(l.id) || null, textoDetalhePorLote.get(l.id) || '', anexosPorLote.get(l.id), fotosPorLote.get(l.id), dataLote);
     if (!row || seen.has(row.fonte_id)) continue;
     seen.add(row.fonte_id);
     veiculos.push(row);
