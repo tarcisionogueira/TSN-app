@@ -40,6 +40,8 @@ import { createClient } from '@supabase/supabase-js';
 import { isCronAuthorized } from './_auth.js';
 import { enviarTextoOficial } from './_whatsapp-envio.js';
 import { criarModelos, statusModelos } from './_wa-modelos.js';
+import { custoDaMeta } from './_wa-custo.js';
+import { graph } from './_wa-modelo-meta.js';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 const WABA = '1864272558198743';
@@ -123,6 +125,17 @@ export default async function handler(req, res) {
   if (estado.phone_number_id !== PHONE_ID) estado = { phone_number_id: PHONE_ID, historico: estado.historico || [] };
   const acao = String(req.query?.acao || 'estado');
   let r;
+
+  // Preço por mensagem que a Meta cobrou (23/12). Fica no heartbeat 'wa_custo_meta'; o log do cron-manual é público, então só diz se leu.
+  if (acao === 'custos') {
+    const sb = async (m, p, b) => {
+      const { data, error } = m === 'GET' ? await supabase.from('sistema_heartbeat').select('detalhe').eq('chave', 'wa_custo_meta') : await supabase.rpc('registrar_heartbeat', b);
+      if (error) throw new Error(error.message);
+      return data;
+    };
+    try { const c = await custoDaMeta({ graph, sb, waba: WABA, forcar: true }); return res.status(200).json({ acao, ok: true, categorias: Object.keys(c.precos).length }); }
+    catch (e) { console.error('[meta-numero] custos:', e?.message || e); return res.status(502).json({ acao, error: String(e?.message || e).slice(0, 200) }); }
+  }
 
   // Modelos de mensagem (10/12): criar os de api/_wa-modelos.js e ler o status da análise da Meta.
   // Resultado vai para o heartbeat PRÓPRIO 'meta_modelos' (o log do cron-manual é público).

@@ -14,7 +14,10 @@
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { getUser } from './_auth.js';
-import { paraTela, modelosAprovados, preencher, enviarModelo, ofertasCampanhaAbertas, sufixoComOferta } from './_wa-modelo-meta.js';
+import { MODELO_AVALIACAO, resumirAvaliacoes } from './_palestra-avaliacao.js';
+import { custoDaMeta } from './_wa-custo.js';
+import { WABA } from './_wa-modelos.js';
+import { graph, paraTela, modelosAprovados, preencher, enviarModelo, ofertasCampanhaAbertas, sufixoComOferta } from './_wa-modelo-meta.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -26,6 +29,7 @@ export const PUBLICOS = {
   pagantes: 'Clientes pagantes',
   homio: 'Leads da Homio (página de lançamento)',
   whatsapp: 'Quem já conversou no WhatsApp oficial',
+  palestra: 'Quem participou da palestra',
 };
 // Quem opera CAMPANHAS e envio para público (10/12, dono: o Romualdo gerencia as campanhas no app de Atendimento).
 export const PAPEIS_CAMPANHA = ['admin', 'consultor', 'analista'];
@@ -77,6 +81,16 @@ export default async function handler(req, res) {
       res.status(200).json({ contatos: (await rpc('wa_contatos_buscar', { p_termo: termo })) || [] });
       return;
     }
+    // AVALIAÇÕES DA PALESTRA (23/12): notas e comentários por sessão, na tela de Campanhas.
+    if (req.method === 'GET' && req.query?.avaliacoes) {
+      if (!podeCampanha) { res.status(403).json({ error: 'Só o dono e a equipe de campanhas' }); return; }
+      const linhas = (await sb('GET', 'palestra_avaliacoes?select=telefone,sessao,nota,comentario&order=criado_em.desc&limit=1000')) || [];
+      const tels = [...new Set(linhas.filter((l) => l.comentario).map((l) => l.telefone))].slice(0, 200);
+      const nomes = tels.length ? (await sb('GET', `wa_conversas?telefone=in.(${tels.map(encodeURIComponent).join(',')})&select=telefone,nome`)) || [] : [];
+      const porTel = new Map(nomes.map((n) => [n.telefone, n.nome]));
+      res.status(200).json({ sessoes: resumirAvaliacoes(linhas.map((l) => ({ ...l, nome: porTel.get(l.telefone) }))) });
+      return;
+    }
     // PRÉVIA DE PÚBLICO (dono e equipe de campanhas): quantos recebem e quantos o filtro de repetição tira.
     if (req.method === 'GET' && req.query?.publico) {
       if (!podeCampanha) { res.status(403).json({ error: 'Envio para um público é do dono e da equipe de campanhas' }); return; }
@@ -105,7 +119,13 @@ export default async function handler(req, res) {
           janela = { aberta: !!ate && ate > new Date(), ate: ate?.toISOString() || null, optout: !!conv.optout_em, canal: conv.canal };
         }
       }
-      res.status(200).json({ modelos, janela });
+      // Preço por mensagem do que a Meta cobrou por último; sem leitura a tela avisa que é estimativa.
+      let custo = null;
+      if (podeCampanha) {
+        try { custo = await custoDaMeta({ graph, sb, waba: WABA }); }
+        catch (e) { console.warn('[atend-modelos] custo da Meta ilegível (a tela mostra estimativa):', e?.message || e); }
+      }
+      res.status(200).json({ modelos, janela, custo });
       return;
     }
 
@@ -140,6 +160,8 @@ export default async function handler(req, res) {
       if (!podeCampanha) { res.status(403).json({ error: 'Envio para um público é do dono e da equipe de campanhas' }); return; }
       const { publico, campanha, agendar } = req.body.lote || {};
       if (!PUBLICOS[publico]) { res.status(400).json({ error: 'Escolha o público' }); return; }
+      // "Você participou da palestra": só para quem participou.
+      if (nome === MODELO_AVALIACAO && publico !== 'palestra') { res.status(400).json({ error: 'Este modelo diz "você participou da palestra": use o público "Quem participou da palestra".' }); return; }
       // abre_* = "você fez X no site": só vale para quem fez X. Num público inteiro seria mentira.
       if (/^abre_/.test(String(nome))) { res.status(400).json({ error: 'Modelos "abre_" falam de uma ação da pessoa (busca, cadastro…) e não servem para um público inteiro. Escolha um de lançamento ou reativação.' }); return; }
       const tl = (await modelosAprovados()).find((m) => m.name === nome);

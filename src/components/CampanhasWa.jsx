@@ -32,6 +32,42 @@ function Cartao({ titulo, valor, sub, cor = '#111' }) {
   );
 }
 
+const NOTAS = [['muito_boa', 'Muito boa'], ['regular', 'Regular'], ['nao_gostei', 'Não gostei']];
+
+// Notas e comentários do modelo de avaliação da palestra (23/12).
+function AvaliacoesPalestra() {
+  const [a, setA] = useState({ estado: 'carregando', sessoes: [] });
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      try {
+        const r = await apiCall('/api/atendimento-modelos?avaliacoes=1');
+        const j = await r.json().catch(() => null);
+        if (!vivo) return;
+        setA(r.ok && j ? { estado: 'ok', sessoes: j.sessoes || [] } : { estado: 'erro', sessoes: [], erro: j?.error || `HTTP ${r.status}` });
+      } catch (e) { if (vivo) setA({ estado: 'erro', sessoes: [], erro: e?.message || 'falha de rede' }); }
+    })();
+    return () => { vivo = false; };
+  }, []);
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div style={{ fontSize: 13, fontWeight: 800, margin: '4px 0 6px' }}>Avaliações da palestra</div>
+      {a.estado === 'carregando' && <div style={{ fontSize: 12, color: '#64748b' }}>Carregando…</div>}
+      {a.estado === 'erro' && <div style={{ fontSize: 12, color: '#b91c1c' }}>⚠️ Não consegui ler as avaliações: {a.erro}</div>}
+      {a.estado === 'ok' && !a.sessoes.length && <div style={{ fontSize: 12, color: '#64748b' }}>Nenhuma avaliação recebida ainda.</div>}
+      {a.sessoes.map((s) => (
+        <div key={s.sessao} style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: '8px 11px', marginBottom: 6, fontSize: 12 }}>
+          <b>{/^\d{4}-/.test(s.sessao) ? s.sessao.split('-').reverse().join('/') : s.sessao}</b>
+          {' · '}{NOTAS.map(([k, l]) => `${l}: ${s[k]}`).join(' · ')}
+          {s.comentarios.map((c, i) => (
+            <div key={i} style={{ marginTop: 5, color: '#334155', whiteSpace: 'pre-wrap' }}>“{c.texto}” <span style={{ color: '#64748b' }}>{[c.nome, NOTAS.find(([k]) => k === c.nota)?.[1]].filter(Boolean).join(' · ')}</span></div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function CampanhasWa({ onFechar, onNova }) {
   const [dias, setDias] = useState(30);
   const [d, setD] = useState({ estado: 'carregando' });
@@ -206,6 +242,7 @@ export default function CampanhasWa({ onFechar, onNova }) {
             </div>
           )}
           <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 8 }}>“Responderam” = escreveu de volta em até 7 dias depois do envio. “Lidos” depende de a pessoa ter a confirmação de leitura ligada (fica abaixo do real).</div>
+          <AvaliacoesPalestra />
         </>
       )}
     </div>

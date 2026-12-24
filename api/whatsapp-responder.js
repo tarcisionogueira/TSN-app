@@ -39,6 +39,7 @@ import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
+import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, PEDE_COMENTARIO } from './_palestra-avaliacao.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa } from './_wa-retomada.js';
@@ -327,6 +328,11 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
   if (campanhaAssessoria) {
     return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoCampanhaAssessoria(baseDossie, comAgenda)}`, mensagens, estagio, grupo, baseDossie };
+  }
+  // Já assistiu e foi convidada a avaliar (23/12): feedback, dossiê, curso; assessoria pelo agendamento. Sem convite, grupo nem pedido de ligação.
+  const assistiu = palestraAvaliada(hist);
+  if (assistiu && !['assessorado', 'assessorado_anual'].includes(perfil?.role)) {
+    return { perfil, perfilDossie, posPalestra: true, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoPosAvaliacao(assistiu, AGENDA_ASSESSORIA)}`, mensagens, estagio, grupo: null, baseDossie };
   }
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
@@ -923,12 +929,25 @@ async function atender(tel, pendentes) {
   const minhasFalas = pendentes.filter((m) => meus.includes(m.id));
   let nossas = [];
   try {
-    nossas = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&select=autor,tipo,texto,criado_em&order=criado_em.desc&limit=6`)) || [];
+    nossas = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&select=wamid,autor,tipo,texto,criado_em&order=criado_em.desc&limit=6`)) || [];
   } catch (e) { console.warn('[wa-resp] últimas nossas ilegíveis (segue pela IA):', e?.message || e); nossas = null; }
   if (nossas?.length && minhasFalas.length && minhasFalas.every((m) => ehAutomatica(m.texto))) {
     await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'resposta automática de empresa' });
     return 'resposta_automatica';
   }
+  // AVALIAÇÃO DA PALESTRA (23/12): guarda nota e comentário mesmo com a equipe conduzindo. Só o toque no botão tem resposta
+  // pronta (uma vez); quem escreveu segue o fluxo normal. Falha ao guardar não tira a pessoa da conversa.
+  try {
+    const av = canal === 'oficial' ? lerAvaliacao({ minhas: minhasFalas, nossas: nossas || [], saida: pedidoDeSaida }) : null;
+    if (av) {
+      const { pedir } = await gravarAvaliacao(sb, tel, av);
+      if (pedir && !conv?.optout_em) {
+        await enviarERegistrar(tel, PEDE_COMENTARIO, canal);
+        await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'avaliacao_palestra' });
+        return 'avaliacao_palestra';
+      }
+    }
+  } catch (e) { console.error('[wa-resp] avaliação da palestra não registrada (segue o fluxo normal):', e?.message || e); }
   // PEDIU OU ACEITOU LIGAÇÃO (15/12, dono): o pedido de autorização sai na hora, com a IA ou com a equipe conduzindo.
   let estadoLigacao = null;
   const falas = pendentes.filter((m) => meus.includes(m.id)).map((m) => m.texto || '');
@@ -1065,7 +1084,7 @@ async function atender(tel, pendentes) {
   if (pronta?.incerto) { await marcar(meus, { resposta_status: 'erro', resposta_erro: `envio incerto: ${pronta.incerto}`.slice(0, 200) }); return 'erro_envio'; }
   if (pronta) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: pronta }); return pronta; }
 
-  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria, garantirConvite, convitePeloAnuncio } = await montarContexto(tel, conv, pendentes, null, !!agenda);
+  const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria, posPalestra, garantirConvite, convitePeloAnuncio } = await montarContexto(tel, conv, pendentes, null, !!agenda);
   // Quem já é assessorado tem reunião com o analista dele: só vê a agenda se tiver uma reserva aqui.
   const usaAgenda = agenda && (agenda.reserva || !['assessorado', 'assessorado_anual'].includes(perfil?.role));
   // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
@@ -1544,7 +1563,7 @@ async function atender(tel, pendentes) {
     if (assessoria) {
       const admins = ((await sb('GET', 'perfis?role=eq.admin&ativo=eq.true&select=id').catch((e) => { console.warn('[wa-resp] admins ilegíveis (avisa só o responsável):', e?.message || e); return []; })) || []).map((x) => x.id);
       avisar = [...avisar, ...admins, (await atendentePadraoWa())?.id];
-      if (canal === 'oficial' && !campanhaAssessoria && !usaAgenda) {
+      if (canal === 'oficial' && !campanhaAssessoria && !posPalestra && !usaAgenda) {
         try {
           const lig = await pedirLigacaoAutomatico(sb, conv, graphLigacao, Date.now(), TEXTO_PEDIDO_ASSESSORIA);
           console.log('[wa-resp] assessoria: pedido de ligação →', lig || 'não se aplica');
@@ -2045,6 +2064,15 @@ async function ensaiar(comAgenda = false) {
     workshop_audio: { nome: '.', ad: true, hist: [P('[áudio] Oi, boa noite, eu vi o anúncio, tenho muita vontade de comprar uma casa no leilão mas nunca fiz isso')] },
     workshop_quer_equipe: { nome: 'Lia Teste', ad: true, hist: [P('Vi o anúncio. Vocês têm assessoria? Queria que alguém arrematasse para mim, tenho 200 mil')] },
     workshop_sem_interesse: { nome: 'Lia Teste', ad: true, hist: [P('Quero mais informações'), I('A aula gratuita com o Tarcísio é hoje às 20h. Quer participar?'), P('Não tenho interesse na aula')] },
+    // 23/12: depois da avaliação da palestra (modelo evt_avaliacao_palestra).
+    ...Object.fromEntries(Object.entries({
+      avaliou_elogio: [P('Muito boa'), E(PEDE_COMENTARIO), P('Gostei dos exemplos, faltou falar como começar com pouco dinheiro')],
+      avaliou_critica: [P('Não gostei'), E(PEDE_COMENTARIO), P('Muito enrolado, só queria vender no final')],
+      avaliou_quer_curso: [P('Muito boa'), E(PEDE_COMENTARIO), P('Gostei de tudo'), I('Que bom, Lia! O que você quer com o primeiro leilão: morar, alugar ou revender?'), P('Revender. Tenho 40 mil guardados mas tenho medo de errar no edital')],
+      avaliou_quer_assessoria: [P('Muito boa'), E(PEDE_COMENTARIO), P('Gostei. Mas não tenho tempo, queria que vocês arrematassem para mim, tenho 300 mil, apartamento em Santos para alugar')],
+      avaliou_assessoria_email: [P('Muito boa, quero a equipe comigo, tenho 300 mil para apartamento em Santos'), I('Quer falar com um dos nossos especialistas?'), P('Quero'), I('Me passa o seu e-mail para eu liberar o link do agendamento?'), P('ensaio@exemplo.com.br')],
+      avaliou_sem_interesse: [P('Regular'), E(PEDE_COMENTARIO), P('Achei ok, mas não tenho interesse agora')],
+    }).map(([k, h]) => [k, { nome: 'Lia Teste', hist: [{ autor: 'equipe', texto: 'Oi, Lia. Você participou da palestra do BidPro em 17/12, sobre como arrematar imóveis em leilão. Como você avalia a palestra?\n\n[Muito boa · Regular · Não gostei]', ocorrido_em: new Date().toISOString() }, ...h] }])),
     duvida_da_grade: { nome: 'Marcio Teste', hist: [P('O que eu vou aprender no curso e o que vem junto? Tem garantia?')] },
   };
   const catalogo = await catalogoWa();

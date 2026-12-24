@@ -17,7 +17,7 @@
  * o gatilho `wa_espelhar_no_chamado` abre o chamado para o atendente padrão, e a IA (se ligada)
  * responde — por isso o lote NÃO pausa a IA, ao contrário do envio individual.
  */
-import { modelosAprovados, paraTela, preencher, enviarModelo } from './_wa-modelo-meta.js';
+import { todosModelos, paraTela, preencher, enviarModelo } from './_wa-modelo-meta.js';
 import { avisarNoCelular } from './_push-equipe.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -68,11 +68,28 @@ export function primeiroNomeLote(nome) {
   return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
 }
 
-/** Variáveis de UM destinatário: a 1ª, se for o nome, vira o nome dele; o resto é fixo. */
-export function variaveisDaPessoa(fixas, rotulos, nome) {
+/** Variáveis de UM destinatário: a 1ª, se for o nome, vira o nome dele; no público 'palestra', a data vira a da sessão DELE (23/12). */
+export function variaveisDaPessoa(fixas, rotulos, nome, origem = null) {
   const v = [...(fixas || [])];
   if (v.length && /nome/i.test(rotulos?.[0] || '')) v[0] = primeiroNomeLote(nome) || v[0];
+  const s = /^palestra:\d{4}-(\d{2})-(\d{2})$/.exec(origem || '');
+  if (s) (rotulos || []).forEach((r, i) => { if (/^data da palestra$/i.test(r) && i < v.length) v[i] = `${s[2]}/${s[1]}`; });
   return v;
+}
+
+/**
+ * O modelo do lote pode sair? (23/12, dono: disparar a avaliação que a Meta ainda analisava.) Em análise = o lote ESPERA, sem
+ * travar os outros. Quem esperou e voltou aprovado como MARKETING pausa: custa umas 9 vezes mais do que o dono viu. Puro.
+ */
+export const ESPERA_META = 'aguardando a Meta aprovar o modelo';
+const ESPERA_MAX_MS = 10 * 86400e3;
+export function situacaoDoModelo(lote, t, agora = Date.now()) {
+  if (t?.status === 'PENDING') {
+    return agora - Date.parse(lote.criado_em) > ESPERA_MAX_MS ? { pausar: 'a Meta não aprovou o modelo em 10 dias' } : { esperar: true };
+  }
+  if (t?.status !== 'APPROVED') return { pausar: 'o modelo não está aprovado na Meta' };
+  if (lote.motivo_pausa === ESPERA_META && t.category === 'MARKETING') return { pausar: 'a Meta aprovou o modelo como marketing (mais caro que utilidade): confirme o custo antes de enviar' };
+  return { enviar: true };
 }
 
 /** Uma rodada: até LOTE_POR_MINUTO envios do lote mais antigo em andamento. Devolve o resumo. */
@@ -89,16 +106,34 @@ export async function processarLotes() {
 
 async function enviarLoteDaVez() {
   {
-    const [lote] = (await sb('GET', 'wa_lotes?status=eq.enviando&order=id.asc&limit=1&select=*')) || [];
-    if (!lote) { return { ok: true, lotes: 0 }; }
+    const abertos = (await sb('GET', 'wa_lotes?status=eq.enviando&order=id.asc&limit=10&select=*')) || [];
+    if (!abertos.length) { return { ok: true, lotes: 0 }; }
     const cfgSala = (await sb('GET', 'app_config?key=eq.wa_sala_palestra&select=value'))?.[0]?.value;
-    const sala = loteDaSala(lote.variaveis, typeof cfgSala === 'string' ? JSON.parse(cfgSala) : cfgSala);
+    let lote = null, sala = null, t = null, modelos = null; const aguardando = [];
+    for (const l of abertos) {
+    sala = loteDaSala(l.variaveis, typeof cfgSala === 'string' ? JSON.parse(cfgSala) : cfgSala);
     if (sala === 'vencido') {
-      const fora = await sb('PATCH', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=is.null&select=id`, { status: 'pulado', motivo: 'o evento ao vivo estava terminando' }, 'return=representation');
-      await sb('PATCH', `wa_lotes?id=eq.${lote.id}&status=eq.enviando`, { status: 'cancelado', motivo_pausa: 'o evento ao vivo estava terminando', concluido_em: new Date().toISOString() }, 'return=minimal');
-      return { ok: true, lote: lote.id, cancelado: 'evento ao vivo terminando', nao_enviados: fora?.length || 0 };
+      const fora = await sb('PATCH', `wa_lote_itens?lote_id=eq.${l.id}&status=eq.pendente&reivindicado_em=is.null&select=id`, { status: 'pulado', motivo: 'o evento ao vivo estava terminando' }, 'return=representation');
+      await sb('PATCH', `wa_lotes?id=eq.${l.id}&status=eq.enviando`, { status: 'cancelado', motivo_pausa: 'o evento ao vivo estava terminando', concluido_em: new Date().toISOString() }, 'return=minimal');
+      return { ok: true, lote: l.id, cancelado: 'evento ao vivo terminando', nao_enviados: fora?.length || 0 };
     }
-    if (sala !== 'ao_vivo' && !emHorarioDeLote()) { return { ok: true, lote: lote.id, aguardando: 'fora do horário comercial' }; }
+    if (sala !== 'ao_vivo' && !emHorarioDeLote()) { aguardando.push({ lote: l.id, motivo: 'fora do horário comercial' }); continue; }
+    modelos ||= await todosModelos();
+    t = modelos.find((m) => m.name === l.modelo && m.status === 'APPROVED') || modelos.find((m) => m.name === l.modelo);
+    const sit = situacaoDoModelo(l, t);
+    if (sit.esperar) {
+      if (l.motivo_pausa !== ESPERA_META) await sb('PATCH', `wa_lotes?id=eq.${l.id}&status=eq.enviando`, { motivo_pausa: ESPERA_META }, 'return=minimal');
+      aguardando.push({ lote: l.id, motivo: ESPERA_META }); continue;
+    }
+    if (sit.pausar) {
+      await sb('PATCH', `wa_lotes?id=eq.${l.id}&status=eq.enviando`, { status: 'pausado', motivo_pausa: sit.pausar }, 'return=minimal');
+      await avisarNoCelular([l.criado_por], { title: 'Lote do WhatsApp pausado', body: `Lote #${l.id} (${l.modelo}): ${sit.pausar}. Nada mais foi enviado.`, url: '/atendimento/' });
+      return { ok: false, lote: l.id, pausado: sit.pausar };
+    }
+    if (l.motivo_pausa) await sb('PATCH', `wa_lotes?id=eq.${l.id}&status=eq.enviando`, { motivo_pausa: null }, 'return=minimal');
+    lote = l; break;
+    }
+    if (!lote) return { ok: true, aguardando };
 
     // 13/12 (bug bounty): a REIVINDICAÇÃO é `reivindicado_em` preenchido com o status ainda 'pendente' (sem estado novo
     // no check da tabela — trocá-lo exigiria DROP CONSTRAINT). Reivindicado há mais de 10 min = função morta entre
@@ -109,19 +144,13 @@ async function enviarLoteDaVez() {
       { status: 'falhou', motivo: 'INCERTO: reivindicado há mais de 10 min sem desfecho gravado (função interrompida?) — pode ter saído; não reenviado' }, 'return=representation');
     if (incertos?.length) console.error('[wa-lotes] itens em estado incerto (não reenviados):', lote.id, incertos.map((x) => x.id).join(','));
 
-    const itens = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=is.null&order=id.asc&limit=${sala === 'ao_vivo' ? 40 : LOTE_POR_MINUTO}&select=id,telefone,nome`)) || [];
+    const itens = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=is.null&order=id.asc&limit=${sala === 'ao_vivo' ? 40 : LOTE_POR_MINUTO}&select=id,telefone,nome,origem`)) || [];
     if (!itens.length) {
       // Item reivindicado por outra rodada ainda em curso: o lote não acabou.
       const emCurso = (await sb('GET', `wa_lote_itens?lote_id=eq.${lote.id}&status=eq.pendente&reivindicado_em=not.is.null&select=id&limit=1`)) || [];
       if (emCurso.length) return { ok: true, lote: lote.id, aguardando: 'itens em envio por outra rodada', incertos: incertos?.length || 0 };
       await sb('PATCH', `wa_lotes?id=eq.${lote.id}&status=eq.enviando`, { status: 'concluido', concluido_em: new Date().toISOString() }, 'return=minimal');
       return { ok: true, lote: lote.id, concluido: true, incertos: incertos?.length || 0 };
-    }
-    const t = (await modelosAprovados()).find((m) => m.name === lote.modelo);
-    if (!t) {
-      await sb('PATCH', `wa_lotes?id=eq.${lote.id}`, { status: 'pausado', motivo_pausa: 'modelo deixou de estar aprovado na Meta' }, 'return=minimal');
-      await avisarNoCelular([lote.criado_por], { title: 'Lote do WhatsApp pausado', body: `O modelo "${lote.modelo}" não está mais aprovado na Meta. Nada mais foi enviado.`, url: '/atendimento/' });
-      return { ok: false, lote: lote.id, pausado: 'modelo não aprovado' };
     }
     const info = paraTela(t);
     let enviados = 0, falhas = 0, pausou = null, semTempo = 0, jaReivindicados = 0;
@@ -155,7 +184,7 @@ async function enviarLoteDaVez() {
         throw e;
       }
       if (conv?.optout_em) { await sb('PATCH', `wa_lote_itens?id=eq.${it.id}`, { status: 'pulado', motivo: 'pediu para sair' }, 'return=minimal'); continue; }
-      const vars = variaveisDaPessoa(lote.variaveis, info.rotulos, it.nome);
+      const vars = variaveisDaPessoa(lote.variaveis, info.rotulos, it.nome, it.origem);
       let wamid;
       try {
         wamid = await enviarModelo(it.telefone, t, vars, lote.botao_url);

@@ -8,8 +8,8 @@ import { casaBusca } from '../utils/buscaTexto';
 // (a rota soma +1 a cada envio): quanto mais usado, mais no alto.
 // Dois usos: dentro de uma conversa (`chamadoId`) ou abrindo conversa nova (número + nome).
 const CAT = {
-  UTILITY: { label: 'Utilidade · ~R$ 0,04', cor: '#065f46', bg: '#d1fae5' },
-  MARKETING: { label: 'Marketing · ~R$ 0,35', cor: '#9a3412', bg: '#ffedd5' },
+  UTILITY: { label: 'Utilidade', cor: '#065f46', bg: '#d1fae5' },
+  MARKETING: { label: 'Marketing', cor: '#9a3412', bg: '#ffedd5' },
 };
 const nomeBonito = (n) => n.replace(/^(abre|lanc|evt)_/, '').replace(/_/g, ' ');
 const preencher = (t, v) => String(t || '').replace(/\{\{(\d+)\}\}/g, (_, n) => v[Number(n) - 1] || `[${n}]`);
@@ -20,8 +20,19 @@ const PUBLICOS = [
   ['pagantes', 'Clientes pagantes'],
   ['homio', 'Leads da Homio (página de lançamento)'],
   ['whatsapp', 'Quem já conversou no WhatsApp oficial'],
+  ['palestra', 'Quem participou da palestra'],
 ];
+// Públicos que se dividem (campanha da Homio, sessão da palestra).
+const DIVIDE = new Set(['homio', 'palestra']);
+const AVALIACAO = 'evt_avaliacao_palestra';
+const diaBr = (d) => String(d).split('-').reverse().slice(0, 2).join('/');
+// Estimativa só enquanto a Meta não informou cobrança da categoria; com cobrança, vale o preço dela (api/_wa-custo.js).
 const PRECO = { UTILITY: 0.04, MARKETING: 0.35 };
+function precoDe(categoria, custo) {
+  const real = custo?.moeda === 'BRL' ? custo?.precos?.[categoria] : null;
+  return real?.preco > 0 ? { valor: real.preco, dia: real.dia } : { valor: PRECO[categoria] ?? PRECO.MARKETING, dia: null };
+}
+const brlFino = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 4 });
 const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 // `ehDono` = pode enviar para um PÚBLICO e criar campanha (dono, consultor e analista — 10/12).
@@ -61,7 +72,7 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
         const j = await r.json().catch(() => null);
         if (!vivo) return;
         if (!r.ok || !j) setCarga({ estado: 'erro', modelos: [], janela: null, erro: j?.error || `HTTP ${r.status}` });
-        else setCarga({ estado: 'ok', modelos: j.modelos || [], janela: j.janela || null, erro: '' });
+        else setCarga({ estado: 'ok', modelos: j.modelos || [], janela: j.janela || null, custo: j.custo || null, erro: '' });
       } catch (e) {
         if (vivo) setCarga({ estado: 'erro', modelos: [], janela: null, erro: e?.message || 'falha de rede' });
       }
@@ -94,7 +105,7 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
     (async () => {
       try {
         const q = new URLSearchParams({ publico, modelo: sel?.nome || '' });
-        if (publico === 'homio' && campanha) q.set('campanha', campanha);
+        if (DIVIDE.has(publico) && campanha) q.set('campanha', campanha);
         const r = await apiCall(`/api/atendimento-modelos?${q}`);
         const j = await r.json().catch(() => null);
         if (!vivo) return;
@@ -112,13 +123,13 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
 
   const lista = useMemo(() => {
     // Busca pelo título, pelo texto inteiro, pelos campos e pelos botões do modelo.
-    return carga.modelos.filter((m) => !(emLote && /^abre_/.test(m.nome))).filter((m) => casaBusca(`${nomeBonito(m.nome)} ${m.nome} ${m.corpo} ${m.rotulos.join(' ')} ${m.botoes.join(' ')} ${(CAT[m.categoria] || CAT.MARKETING).label}`, busca));
-  }, [carga.modelos, busca, emLote]);
+    return carga.modelos.filter((m) => !(emLote && (/^abre_/.test(m.nome) || (m.nome === AVALIACAO && publico !== 'palestra')))).filter((m) => casaBusca(`${nomeBonito(m.nome)} ${m.nome} ${m.corpo} ${m.rotulos.join(' ')} ${m.botoes.join(' ')} ${(CAT[m.categoria] || CAT.MARKETING).label}`, busca));
+  }, [carga.modelos, busca, emLote, publico]);
 
   function escolher(m) {
     setSel(m); setMsg(null);
     const primeiro = emLote ? 'Investidor' : (String((novo ? nome : contatoNome) || '').trim().split(/\s+/)[0] || '');
-    setVars(Array.from({ length: m.variaveis }, (_, i) => (i === 0 && /nome/i.test(m.rotulos[0] || '') ? primeiro : '')));
+    setVars(Array.from({ length: m.variaveis }, (_, i) => (i === 0 && /nome/i.test(m.rotulos[0] || '') ? primeiro : emLote && publico === 'palestra' && m.rotulos[i] === 'Data da palestra' ? 'data de cada pessoa' : '')));
     setBotaoUrl(m.botao_url?.exemplo || '');
   }
 
@@ -150,14 +161,15 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
     if (agendada) { await agendarCampanha(); return; }
     const aptos = previa.estado === 'ok' ? previa.aptos : null;
     if (!aptos) { setMsg({ erro: true, t: previa.estado === 'ok' ? 'Ninguém para receber neste público agora (todos já receberam há pouco ou pediram para sair).' : 'Espere a contagem do público.' }); return; }
-    const custo = aptos * (PRECO[sel.categoria] ?? PRECO.MARKETING);
+    const preco = precoDe(sel.categoria, carga.custo);
+    const custo = aptos * preco.valor;
     const rotulo = PUBLICOS.find(([k]) => k === publico)?.[1] || publico;
-    if (!window.confirm(`Enviar o modelo "${nomeBonito(sel.nome)}" para ${aptos} pessoa(s)?\n\nPúblico: ${rotulo}${campanha ? ` · ${campanha}` : ''}\nCusto estimado na Meta: ~${brl(custo)}\n\nSai aos poucos, só seg–sáb das 9h às 20h. Dá para cancelar no painel.`)) return;
+    if (!window.confirm(`Enviar o modelo "${nomeBonito(sel.nome)}" para ${aptos} pessoa(s)?\n\nPúblico: ${rotulo}${campanha ? ` · ${campanha}` : ''}\nCusto na Meta: ~${brl(custo)} (${brlFino(preco.valor)} por pessoa${preco.dia ? `, cobrado em ${diaBr(preco.dia)}` : ', estimativa'})\n\nSai aos poucos, só seg–sáb das 9h às 20h. Dá para cancelar no painel.`)) return;
     setEnviando(true); setMsg(null);
     try {
       const r = await apiCall('/api/atendimento-modelos', {
         method: 'POST',
-        body: JSON.stringify({ nome: sel.nome, variaveis: vars, botao_url: botaoUrl || undefined, lote: { publico, campanha: publico === 'homio' ? (campanha || null) : null } }),
+        body: JSON.stringify({ nome: sel.nome, variaveis: vars, botao_url: botaoUrl || undefined, lote: { publico, campanha: DIVIDE.has(publico) ? (campanha || null) : null } }),
       });
       const j = await r.json().catch(() => null);
       if (!r.ok || !j?.ok) { setMsg({ erro: true, t: j?.error || `Falhou (HTTP ${r.status})` }); return; }
@@ -184,7 +196,7 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
       const r = await apiCall('/api/atendimento-modelos', {
         method: 'POST',
         body: JSON.stringify({ nome: sel.nome, variaveis: vars, botao_url: botaoUrl || undefined,
-          lote: { publico, campanha: publico === 'homio' ? (campanha || null) : null, agendar: { nome: nomeCamp.trim(), quando: dt.toISOString(), repetir_dias: rep } } }),
+          lote: { publico, campanha: DIVIDE.has(publico) ? (campanha || null) : null, agendar: { nome: nomeCamp.trim(), quando: dt.toISOString(), repetir_dias: rep } } }),
       });
       const j = await r.json().catch(() => null);
       if (!r.ok || !j?.ok) { setMsg({ erro: true, t: j?.error || `Falhou (HTTP ${r.status})` }); return; }
@@ -255,7 +267,7 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
 
       {emLote && (
         <div style={{ marginBottom: 8, display: 'grid', gap: 6 }}>
-          <select style={input} value={publico} onChange={(e) => { setPublico(e.target.value); setCampanha(''); }}>
+          <select style={input} value={publico} onChange={(e) => { setPublico(e.target.value); setCampanha(''); setSel(null); }}>
             {PUBLICOS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
           {publico === 'homio' && (
@@ -264,13 +276,19 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
               {(previa.campanhas_homio || []).map((c) => <option key={c.campanha} value={c.campanha}>{c.campanha} ({c.n})</option>)}
             </select>
           )}
+          {publico === 'palestra' && (
+            <select style={input} value={campanha} onChange={(e) => setCampanha(e.target.value)}>
+              <option value="">Todas as sessões (cada pessoa com a data da sua)</option>
+              {(previa.sessoes_palestra || []).map((c) => <option key={c.campanha} value={c.campanha}>{diaBr(c.campanha)} ({c.n})</option>)}
+            </select>
+          )}
           <div style={{ fontSize: 11.5, padding: '6px 9px', borderRadius: 8, background: '#f8fafc', color: '#334155' }}>
             {previa.estado === 'carregando' && 'Contando o público…'}
             {previa.estado === 'erro' && <span style={{ color: '#b91c1c' }}>⚠️ Não consegui contar: {previa.erro}</span>}
             {previa.estado === 'ok' && (
               <>
                 <b>{previa.publico}</b> no público (sem quem pediu para sair e sem a equipe)
-                {sel ? <> · <b>{previa.aptos}</b> recebem este modelo{previa.publico > previa.aptos ? ` (${previa.publico - previa.aptos} já receberam há pouco)` : ''} · custo estimado ~<b>{brl(previa.aptos * (PRECO[sel.categoria] ?? PRECO.MARKETING))}</b></> : ' · escolha o modelo para ver o custo'}
+                {sel ? <> · <b>{previa.aptos}</b> recebem este modelo{previa.publico > previa.aptos ? ` (${previa.publico - previa.aptos} já receberam há pouco)` : ''} · custo ~<b>{brl(previa.aptos * precoDe(sel.categoria, carga.custo).valor)}</b> ({brlFino(precoDe(sel.categoria, carga.custo).valor)} por pessoa{precoDe(sel.categoria, carga.custo).dia ? `, o que a Meta cobrou em ${diaBr(precoDe(sel.categoria, carga.custo).dia)}` : ', estimativa'})</> : ' · escolha o modelo para ver o custo'}
               </>
             )}
           </div>
@@ -309,7 +327,7 @@ export default function ModelosWhatsapp({ chamadoId, contatoNome, onEnviado, onF
                 <div key={m.nome} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 9, background: '#f8fafc' }}>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
                     <span style={{ fontWeight: 800, fontSize: 12.5, color: '#111', textTransform: 'capitalize' }}>{nomeBonito(m.nome)}</span>
-                    <span style={{ fontSize: 9.5, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: c.bg, color: c.cor }}>{c.label}</span>
+                    <span style={{ fontSize: 9.5, fontWeight: 800, padding: '1px 6px', borderRadius: 8, background: c.bg, color: c.cor }}>{c.label} · ~{brlFino(precoDe(m.categoria, carga.custo).valor)}</span>
                     {m.usos > 0 && <span style={{ fontSize: 10, color: '#64748b' }}>usado {m.usos}×</span>}
                     <button type="button" onClick={() => escolher(m)}
                       style={{ marginLeft: 'auto', background: '#075e54', color: 'white', border: 'none', borderRadius: 7, padding: '4px 10px', fontSize: 11.5, fontWeight: 800, cursor: 'pointer' }}>Usar este</button>

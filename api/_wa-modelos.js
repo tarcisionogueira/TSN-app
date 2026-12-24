@@ -190,6 +190,11 @@ export const MODELOS = [
     name: 'abre_nao_assistiu', category: 'UTILITY', rotulos: ['Nome', 'Data da palestra'],
     components: [corpo('Oi, {{1}}. Notamos que você se inscreveu na palestra de {{2}}, mas o acesso não foi registrado. Você conseguiu assistir?', ['Maria', '15/12']), respostas('Assisti', 'Não consegui')],
   },
+  // 23/12 (dono): criado direto na Meta. Respostas em api/_palestra-avaliacao.js; público 'palestra' (data por pessoa).
+  {
+    name: 'evt_avaliacao_palestra', category: 'UTILITY', rotulos: ['Nome', 'Data da palestra'],
+    components: [corpo('Oi, {{1}}. Você participou da palestra do BidPro em {{2}}, sobre como arrematar imóveis em leilão. Como você avalia a palestra? Se quiser, responda também com um comentário, contando o que você gostou e o que não gostou.', ['Ana', '15/12']), respostas('Muito boa', 'Regular', 'Não gostei')],
+  },
   // ── Serviço (utilidade) ────────────────────────────────────────────────────────────────
   {
     name: 'conta_criada', category: 'UTILITY',

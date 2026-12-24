@@ -53,10 +53,11 @@ export function paraTela(t, usos) {
   };
 }
 
-export async function modelosAprovados() {
+export async function todosModelos() {
   const j = await graph(`${WABA}/message_templates?fields=name,status,category,components,language&limit=200`);
-  return (j.data || []).filter((t) => t.status === 'APPROVED' && t.name !== 'hello_world');
+  return (j.data || []).filter((t) => t.name !== 'hello_world');
 }
+export const modelosAprovados = async () => (await todosModelos()).filter((t) => t.status === 'APPROVED');
 
 
 /** Componentes do envio (corpo + botão com link variável), a partir do modelo da Meta. */
