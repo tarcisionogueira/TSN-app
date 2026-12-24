@@ -113,6 +113,7 @@
     "testar:mercadologico-4": "node scripts/testes/mercadologico-quatro-casos.mjs",
     "testar:matricula-cef": "node scripts/testes/matricula-cef-residencial.mjs",
     "testar:leitura-unica": "node scripts/testes/leitura-unica.mjs",
+    "testar:terreno-com-casa": "node scripts/testes/terreno-com-casa.mjs",
     "testar:edital-caixa-itens": "node scripts/testes/edital-caixa-itens.mjs",
     "testar:descricao-e-edital": "node scripts/testes/descricao-e-edital-publicados.mjs",
     "testar:leitura-anuncio": "node scripts/testes/leitura-anuncio.mjs",

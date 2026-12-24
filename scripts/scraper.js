@@ -8,6 +8,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { decodificarEntidades } from '../api/_texto-imovel.js';
 import { precoVendaDiretaSuperbid } from '../api/_superbid-preco.js';
+import { edificacaoNoAnuncio } from '../api/_tipo-edificado.js';
 import https from 'https';
 import fs from 'fs';
 import path from 'path';
@@ -428,14 +429,17 @@ async function scraperCEFcsv(uf) {
       const enderecoLimpo = toTitleCase((m.logradouro || '').replace(/\s*[-–,]?\s*CEP[:\s]+\d{5}-?\d{3}/i, '').trim())
         .replace(/^(Rua|Avenida|Av\.?|Estrada|Travessa|Alameda|Rodovia|Pra[çc]a)\s+\1(?=\s|,|$)/i, '$1');
       const numeroMatricula = m.numero_matricula || extrairMatriculaTexto(m.descricao_csv);
-      const areaM2 = extrairAreaM2(m.descricao_csv);
-      const tipoNorm = inferirTipoCEF(m);
+      // "Terreno" com casa em cima (24/12): o próprio texto da Caixa traz cômodos ou área construída separada da do terreno.
+      const tipoCEF = inferirTipoCEF(m);
+      const comCasa = tipoCEF === 'terreno' ? edificacaoNoAnuncio(m.descricao_csv) : null;
+      const areaM2 = comCasa ? comCasa.construida : extrairAreaM2(m.descricao_csv);
+      const tipoNorm = comCasa ? 'casa' : tipoCEF;
       const TIPO_LABEL = { apartamento: 'Apartamento', casa: 'Casa', terreno: 'Terreno', comercial: 'Imóvel comercial', rural: 'Imóvel rural', imovel: 'Imóvel' };
       const descParts = [m.modalidade, m.tipo, m.situacao_ocup, m.descricao_csv].filter(Boolean);
       return {
         fonte: 'CEF',
         fonte_id: `cef_${numeroLimpo}`,
-        titulo: `${m.tipo || TIPO_LABEL[tipoNorm]} — ${m.bairro} ${m.cidade} ${uf}`.trim(),
+        titulo: `${(!comCasa && m.tipo) || TIPO_LABEL[tipoNorm]} — ${m.bairro} ${m.cidade} ${uf}`.trim(),
         tipo: tipoNorm,
         modalidade: modalidadeNorm,
         estado: uf,

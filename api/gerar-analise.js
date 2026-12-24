@@ -45,6 +45,7 @@ import { normalizarTipo } from './_tipo.js';
 import { extrairEnderecoMatricula } from './_registro-matricula.js';
 import { enderecoDoTexto } from './_endereco-do-texto.js';
 import { areaCorroborada, fatorArea, areaMedianaComparaveis, matriculaParcial } from './_area-coerencia.js';
+import { areasCaixa, edificacaoNoAnuncio, edificacaoNaMatricula } from './_tipo-edificado.js';
 import { docsManuaisSaneados } from './_docs-manuais.js';
 import { lerAnuncio, areaComProva, tecnicoDoAnuncio, textoAnuncioParaParecer } from './_leitura-anuncio.js';
 import { pedirLeitura, textoParaViabilidade } from './_apontamentos.js';
@@ -2368,10 +2369,12 @@ export default async function handler(req, res) {
   // de escolher às cegas — exposta ao parecer via `pInp._divergencia` mais abaixo.
   let divergenciaLocalizacao = null;
   let descricaoImovel = null; // usada adiante pela soma de áreas de lote com vários bens
+  let fichaCefPre = null; // nº da matrícula na ficha da Caixa: confere se a matrícula lida é deste lote
   let areaAcervoPre = 0; // área do anúncio no acervo — o edital só preenche quando ela também é 0
   try {
-    const [imA] = await (await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=endereco,bairro,cidade,estado,titulo,descricao,nomecondominio,fonte,situacao_geo,restricoes_geo,area_m2,tipo&limit=1`)).json();
+    const [imA] = await (await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=endereco,bairro,cidade,estado,titulo,descricao,nomecondominio,fonte,situacao_geo,restricoes_geo,area_m2,tipo,ficha_cef&limit=1`)).json();
     descricaoImovel = imA?.descricao || null;
+    fichaCefPre = imA?.ficha_cef || null;
     areaAcervoPre = Number(imA?.area_m2) || 0;
     // TIPO GENÉRICO (15/10, SUBLIME Vila Sônia): a tela mandou "outros" (estado antigo do lote) e o acervo já
     // dizia "apartamento". O tipo orienta os comparáveis — vale o específico do acervo.
@@ -2614,10 +2617,34 @@ export default async function handler(req, res) {
     console.log('[matricula-parcial]', JSON.stringify({ imovel: String(imovelId), matriculas: parcialPre.matriculas, lida: Number(matriculaPre.areaPrivativaM2) || null, anuncio: areaAnunciada }));
     try { await registrarAnomalia('matricula_parcial_multi', imovel?.fonte || '', imovelId, 'area_m2', `Lote com ${parcialPre.matriculas.length} matrículas (${parcialPre.matriculas.join(', ')}); a matrícula lida dá ${matriculaPre.areaPrivativaM2} m² contra ${areaAnunciada} m² do lote — mantida a área do lote.`, true); } catch { /* best-effort */ }
   }
+  // TERRENO COM CASA EM CIMA (24/12, Feira de Santana): o anúncio ou a averbação na matrícula provam a construção → o tipo
+  // vira casa ANTES da busca, com a área construída e a do terreno cada uma no seu lugar. Ver api/_tipo-edificado.js.
+  let edificacao = null;
+  if (mercadoInputs && /terreno/i.test(String(mercadoInputs.tipoImovel || ''))) {
+    const doAnuncio = edificacaoNoAnuncio(descricaoImovel);
+    edificacao = doAnuncio || (parcialPre.parcial ? null : edificacaoNaMatricula({
+      matricula: matriculaPre, numeroDoLote: fichaCefPre?.matricula, terrenoAnuncio: areasCaixa(descricaoImovel)?.terreno || areaAnunciada, descricao: descricaoImovel }));
+    if (edificacao) {
+      mercadoInputs.tipoImovel = 'casa';
+      mercadoInputs.areaM2 = edificacao.construida; // 0 = casa sem área declarada: a matrícula completa; a do lote não serve
+      if (edificacao.terreno > 0) mercadoInputs.areaTerrenoM2 = edificacao.terreno;
+      if (parecerInputs?.d) Object.assign(parecerInputs.d, { tipo: 'casa', areaM2: mercadoInputs.areaM2, areaTerrenoM2: mercadoInputs.areaTerrenoM2 });
+      console.log('[terreno-com-casa]', JSON.stringify({ imovel: String(imovelId), ...edificacao }));
+      try {
+        const rt = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&tipo=eq.terreno`, { method: 'PATCH', headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({ tipo: 'casa', area_m2: edificacao.construida || null, ...(/^Terreno —/.test(imovel?.titulo || '') ? { titulo: imovel.titulo.replace(/^Terreno/, 'Casa') } : {}) }) });
+        if (!rt.ok) console.warn('[terreno-com-casa] acervo não corrigido', rt.status);
+        await registrarAnomalia('terreno_com_edificacao', imovel?.fonte || '', imovelId, 'tipo',
+          `Anunciado como terreno, tem construção (${edificacao.prova}): ${edificacao.construida || '?'} m² construídos em ${edificacao.terreno || '?'} m² de terreno. Avaliado como casa.`, true);
+      } catch (e) { console.warn('[terreno-com-casa] registro:', e?.message || e); }
+    }
+  }
   if (mercadoInputs && matriculaPre && !parcialPre.parcial) {
     const aMat = Number(matriculaPre.areaPrivativaM2) || 0;
     const aTer = Number(matriculaPre.areaTerrenoM2) || 0;
-    if (aMat >= 5 && aMat <= 100000) mercadoInputs.areaM2 = aMat;
+    // Terreno que segue terreno não recebe área de EDIFICAÇÃO: sem prova de que é deste lote, ela virava "área do terreno" (24/12).
+    const soTerreno = /terreno/i.test(String(mercadoInputs.tipoImovel || '')) && areaAnunciada > 0;
+    if (aMat >= 5 && aMat <= 100000 && !soTerreno) mercadoInputs.areaM2 = aMat;
     if (aTer >= 5 && aTer <= 10000000 && !(Number(mercadoInputs.areaTerrenoM2) > 0)) mercadoInputs.areaTerrenoM2 = aTer;
     // TERRENO: a área da matrícula É a área do imóvel (28/09). Só `areaTerrenoM2` recebia a
     // matrícula; `areaM2` — a que vai no pedido da pesquisa e na conta do valor — ficava com a do
@@ -2797,7 +2824,8 @@ export default async function handler(req, res) {
     // errado (rural, R$/hectare). Corrigido o tipo, reaproveitá-la devolveria o MESMO valor por hectare para
     // uma casa. Pesquisa em hectare só serve a rural, e rural só aceita pesquisa em hectare.
     const unidadeCache = String(recente?.mercado?.consolidado?.unidadeValor || '');
-    const unidadeConfere = !unidadeCache || ((unidadeCache === 'hectare') === (baseReuso === 'rural'));
+    // Idem para lote × casa (24/12): pesquisa em m² de terreno só serve a terreno.
+    const unidadeConfere = !unidadeCache || (((unidadeCache === 'hectare') === (baseReuso === 'rural')) && !(unidadeCache === 'm2_terreno' && baseReuso === 'residencial'));
     const reusoValido = recente && unidadeConfere && (cacheTypeAware(recente.mercado) || ['residencial', 'comercial', 'industrial'].includes(baseReuso));
     if (reusoValido) {
       mercado = { ...recente.mercado, reaproveitado: true, pesquisaEm: recente.em };
@@ -3237,6 +3265,8 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
     let areaM2 = Number(mercadoInputs.areaM2) || 0;
     let avalDb = 0, fonteDb = '', areaFonte = areaDoEdital > 0 && areaM2 === areaDoEdital ? 'edital'
       : areaDeOutroDoc && areaM2 === areaDeOutroDoc.valor ? areaDeOutroDoc.fonte : 'informada';
+    // Terreno com área conhecida: área de EDIFICAÇÃO lida em documento não é a do lote (24/12, ver api/_tipo-edificado.js).
+    const terrenoMedido = /terreno/i.test(String(mercadoInputs.tipoImovel || '')) && areaM2 > 0;
     let imDb = null; // reusado depois para semear/ler o Índice BidPro da microrregião
     try {
       [imDb] = await (await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&select=fonte,fonte_id,modalidade,ocupacao,valor_avaliacao,valor_minimo,valor_minimo_2,data_leilao,data_leilao_2,area_m2,ficha_juridica,cidade_norm,estado,bairro,latitude,longitude,tem_matricula_doc,forma_pagamento,doc_fatos,ficha_cef,titulo,correcao_edital&limit=1`)).json();
@@ -3268,7 +3298,7 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
       else if (areaM2 > 0 && !(aAcervo > 0) && areaFonte === 'informada') areaFonte = 'cliente';
       const aDoc = Number(imDb?.ficha_juridica?.areaPrivativaM2) || 0;
       const docParcial = matriculaParcial({ texto: textoLoteMat, areaMatricula: aDoc, areaAnuncio: areaAnunciada || aAcervo }).parcial;
-      if (aDoc >= 5 && aDoc <= 100000 && !docParcial) { areaM2 = aDoc; areaFonte = 'matricula'; } // autoritativa
+      if (aDoc >= 5 && aDoc <= 100000 && !docParcial && !terrenoMedido) { areaM2 = aDoc; areaFonte = 'matricula'; } // autoritativa
     } catch { /* segue com a área informada */ }
 
     // ── METRAGEM DA MATRÍCULA sem depender do documental (05/08) ────────────────
@@ -3297,7 +3327,18 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
       }
       const aMat = Number(mat?.areaPrivativaM2) || 0;
       const matParcial = matriculaParcial({ texto: textoLoteMat, areaMatricula: aMat, areaAnuncio: areaAnunciada || Number(areaM2) || 0 }).parcial;
-      if (aMat >= 5 && aMat <= 100000 && !matParcial) {
+      // A matrícula chegou DEPOIS da busca e mostra casa no terreno: os comparáveis já são de lote. O parecer avisa e o
+      // acervo é corrigido, para a próxima geração já sair como casa (a pesquisa em m² de terreno não é reaproveitada).
+      const casaTardia = terrenoMedido && !matParcial ? edificacaoNaMatricula({ matricula: mat, numeroDoLote: imDb?.ficha_cef?.matricula,
+        terrenoAnuncio: areaAnunciada, descricao: descricaoImovel }) : null;
+      if (casaTardia) {
+        mercado.edificacaoTardia = casaTardia;
+        try {
+          const rt = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(String(imovelId))}&tipo=eq.terreno`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ tipo: 'casa', area_m2: casaTardia.construida }) });
+          if (!rt.ok) console.warn('[terreno-com-casa] acervo não corrigido', rt.status);
+        } catch (e) { console.warn('[terreno-com-casa] acervo não corrigido', e?.message || e); }
+      }
+      if (aMat >= 5 && aMat <= 100000 && !matParcial && !terrenoMedido) {
         // A referência da divergência é a área ANUNCIADA, capturada antes de a matrícula
         // sobrescrever o input da busca — senão a comparação seria matrícula×matrícula e o
         // aviso ao cliente nunca dispararia.
@@ -4384,7 +4425,8 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
           // Débitos/condição/forma de pagamento LIDOS do laudo (não digitados pelo cliente) —
           // `promptParecer` cita como informação do PRÓPRIO documento, nunca como premissa.
           _laudo: laudoInfo,
-          _anuncio: [textoAnuncioParaParecer(anuncioLido), textoParaViabilidade(docsLidos.map((x) => x.leitura))].filter(Boolean).join('\n\n'), // fotos, descrição, anexos e documentos na íntegra (23/12)
+          _anuncio: [textoAnuncioParaParecer(anuncioLido), textoParaViabilidade(docsLidos.map((x) => x.leitura)),
+            mercado?.edificacaoTardia ? `ATENÇÃO (obrigatório citar): a matrícula tem construção averbada de ${mercado.edificacaoTardia.construida} m² neste lote, anunciado como terreno. O valor de mercado acima foi calculado só como terreno e NÃO inclui a construção: trate a viabilidade como indicativa e oriente gerar o relatório de novo.` : ''].filter(Boolean).join('\n\n'), // fotos, descrição, anexos e documentos na íntegra (23/12)
           // Divergência de localização ENTRE DOCUMENTOS (matrícula × laudo), quando houve —
           // ver bloco "ENDEREÇO RICO PARA A BUSCA" acima. `promptParecer` expõe ao cliente em
           // vez de esconder a incerteza atrás de um endereço só.

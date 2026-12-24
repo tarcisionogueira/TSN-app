@@ -6,6 +6,19 @@
 
 
 
+## 24/12 — "Terreno" com casa averbada na matrícula saía avaliado como terreno (Conceição, Feira de Santana/BA)
+
+Dono: "a matrícula consta a averbação de uma casa, então não é terreno". Três causas somadas: (1) o relatório é de 19/12 e a cópia da
+matrícula só entrou em 23/12 (a Caixa responde 403 ao servidor); (2) mesmo lida, dela só se aproveitava a METRAGEM, nunca a construção;
+(3) o anúncio da Caixa já trazia "1 qto, sala, cozinha" e 27,15 m² × 111,84 m² de terreno, mas o tipo vinha da 1ª palavra. Resultado:
+R$/m² de terreno × área da casa = R$ 16.984 (avaliação R$ 76.000). Leitura confirmou: Av-1 de 22/10/2018, Casa nº 38, 27,15 m².
+- `api/_tipo-edificado.js`: prova de casa no anúncio (cômodos, ou área construída separada da do terreno) ou na matrícula (só com o número
+  ou o terreno batendo: há matrícula de OUTRO imóvel gravada em lotes). `gerar-analise.js` troca para casa ANTES da busca, corrige o
+  acervo e registra a anomalia `terreno_com_edificacao`; se a matrícula só chega depois da busca, o parecer avisa e manda gerar de novo.
+- `scripts/scraper.js` já grava como casa; lotes antigos: migração `20261224_terreno_com_casa_cef.sql` (70).
+- Limite conhecido: casa provada SÓ pela matrícula volta a "terreno" na coleta diária da Caixa; o relatório corrige de novo ao gerar.
+- Fora daqui: terrenos com cômodos no texto em outros leiloeiros e matrícula de outro imóvel em `doc_fatos`.
+
 ## 24/12 — Webhook do WhatsApp do BidPro só aceita o próprio número (PR #397)
 
 A holding passou a ter WhatsApp oficial próprio — app "Assessor Nogueira" (999003396246089) e WABA "Holding Nogueira"

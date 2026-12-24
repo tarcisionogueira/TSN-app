@@ -1034,6 +1034,7 @@ async function matriculaPorVisao(url, imovelId, fim) {
             + '• "numeroMatricula": o número da matrícula.\n'
             + '• "anoConstrucao": ano em que a construção foi CONCLUÍDA, só se a matrícula afirmar o ano (ex.: "construído em 1998").\n'
             + '• "anoAverbacao": ano do ato que averbou a CONSTRUÇÃO/edificação/habite-se deste imóvel ou do prédio dele (inclusive quando a matrícula cita a averbação feita em outra matrícula). É a data do ATO, não a da abertura da matrícula nem a de venda, hipoteca ou penhora. Havendo várias, a mais antiga.\n'
+            + 'Leia TODAS as averbações: casa averbada depois da descrição do lote ("construção da casa, com área construída de 27,15 m²") vale como área da edificação; construção com DEMOLIÇÃO averbada não vale.\n'
             + 'Se o imóvel for terreno sem construção, areaPrivativaM2 = 0. Use ponto decimal. NÃO invente: campo que a matrícula não afirma vai 0 (ou "" no número).\n'
             + 'Retorne SOMENTE: {"areaPrivativaM2":0,"areaTerrenoM2":0,"areaTotalM2":0,"numeroMatricula":"","anoConstrucao":0,"anoAverbacao":0}' },
         ] }],
