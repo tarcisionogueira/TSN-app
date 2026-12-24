@@ -110,14 +110,18 @@ export async function buscarRealTimeLeilaoEletronico(ids, { proposito = 'geral' 
  */
 export function achadoDoRealTimeLeilaoEletronico(g) {
   if (!g) return null;
-  const status = `${g.StatusLote || ''} ${g.Lote_SubStatus || ''} ${g.StatusLeilao || ''}`.toLowerCase();
+  // Status do LOTE decide; o do LEILÃO só na falta dele (23/12, Franco). `StatusLeilao` é o do evento inteiro:
+  // basta um lote arrematado para ele virar "Arrematado", e somado ao do lote fazia todo lote do leilão sair
+  // vendido — 22 de 32 "vendidos" da Franco eram "Encerrado" sem lance ou "Suspenso", sem vencedor nem valor.
+  const stLote = `${g.StatusLote || ''} ${g.Lote_SubStatus || ''}`.trim();
+  const status = (stLote || String(g.StatusLeilao || '')).toLowerCase();
   const valorVencedor = Number(g.Vencedor?.Valor) || 0;
   const lanceAtual = Number(g.ValorLanceAtual) || 0;
   if (/arrematad|vendid/.test(status) || Number(g.ID_Leiloes_Lance_Vencedor) > 0 || valorVencedor > 0) {
     const valor = valorVencedor || lanceAtual;
     return { resultado: 'vendido', valor: valor >= 1000 ? valor : null };
   }
-  if (/cancelad/.test(status)) return { resultado: 'cancelado', valor: null };
+  if (/cancelad|suspens|retirad/.test(status)) return { resultado: 'cancelado', valor: null };
   if (/encerrad/.test(status)) {
     const temProposta = Number(g.ID_Leiloes_Proposta) > 0 || Number(g.ID_Leiloes_Lance_PropostaAtual) > 0;
     if (lanceAtual > 0 || temProposta) return null; // lance/proposta sem vencedor: condicional → indeterminado
