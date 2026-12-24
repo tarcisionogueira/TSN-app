@@ -42,6 +42,14 @@ com o especialista. Corretor e outros profissionais não são público da Assess
   ou se o celular não recebeu), sem depender de [[ESCALAR]] e sem pausar a IA.
 - Diretrizes 42 e 43 ativas (a 28, "ligação ou vídeo", arquivada); texto da Assessoria em `wa_lancamentos` ajustado. Teste: `testar:wa-reuniao`.
 
+**Encerramento da sessão (24/12)**
+- No ar: `93faa78f`, `f9d6dc1b`, `9e59c34a`, `d3c0a27b`, `a0208203`. Ensaio final com a IA real: 45 casos, nenhum erro.
+- O corretor do caso recebeu o convite para a reunião às 7h55 (fila `wa_envio_equipe`) e a conversa voltou para a IA. Sem resposta até o encerramento.
+- Para refazer o ensaio, sem enviar nada: `gh workflow run cron-manual.yml -f rota='/api/whatsapp-responder?acao=ensaio' -f metodo=GET`.
+  Espere o deploy ficar `success` antes: um ensaio rodou cedo demais e avaliou a versão antiga.
+- "Pagou e não acessa": se a própria IA marca o repasse, vale o caminho antigo (só o atendente, e-mail se o celular falhar, IA pausada até 30 min).
+- Pendências abertas no banco (origem `sessao 24/12 WhatsApp sem repasse`): primeiro aviso real de "pagou e não acessa" e o retorno do corretor.
+
 ## 23/12 — Encerramento da sessão: avaliação da palestra pelo WhatsApp (lote #4) e custo real da Meta
 
 **Decisões do dono**
