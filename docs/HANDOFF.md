@@ -6,6 +6,17 @@
 
 
 
+## 24/12 — Webhook do WhatsApp do BidPro só aceita o próprio número (PR #397)
+
+A holding passou a ter WhatsApp oficial próprio — app "Assessor Nogueira" (999003396246089) e WABA "Holding Nogueira"
+(1044564332029562), número (11) 5296-0405 — **dentro da mesma BM - Reimob** do BidPro (os outros portfólios do dono não
+servem: "Tarcisio Araujo" impedido de anunciar, "Mimo For Men" é da Nanda, limite de criação atingido). Apps separados já
+têm webhooks separados, mas `api/whatsapp-webhook.js` não conferia o destino. Agora `lerEntregaWa(corpo, numeroDestino)`
+descarta a entrega cujo `value.metadata.phone_number_id` não é o `WA_PHONE_NUMBER_ID` (log `[wa] N entrega(s) para outro
+número ignorada(s)`); evento de conta sem metadata segue; sem a variável, nada muda. Teste novo em
+`scripts/testes/whatsapp-escuta-e-envio.mjs` (nosso / outro / sem metadata). CI verde, produção READY (`b0803ad`).
+Não houve mensagem real de teste depois do deploy. Detalhes do lado da holding: `docs/HANDOFF.md` do repo holding-nogueira.
+
 ## 24/12 — IA do WhatsApp fecha a venda sozinha (aprendizado de conexão, persuasão e venda)
 
 O dono pediu para conferir se o aprendizado dos livros chegou à IA. Chegou em 17/12 (`0c0e0bb8`, bloco COMO CONVERSAR de
