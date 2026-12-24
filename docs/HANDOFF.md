@@ -6,6 +6,16 @@
 
 
 
+## 23/12 — Encerramento da sessão: veículos dos sites menores, aviso de localização e tela em branco
+
+- **Coleta de veículos:** Grupo Lance, Turani e sites menores ligados (`f02bfabd`, `602c79b0`, `8f252a45`): 348 veículos de 21 leiloeiros no dia.
+- **Localização não confirmada:** visível em todos os sites, com aviso (seção própria abaixo; regra `veiculo.localizacao_com_aviso`). Busca do cliente em 23/12:
+  5.765 abertos (3.294 confirmado, 1.615 pátio não confirmado, 856 localização não confirmada). Ficaram fora 21 itens que não eram veículo e 1 em posse da devedora.
+- **Promessa retirada:** busca e checkout diziam "só veículos já recolhidos ao pátio". Falta o dono conferir anúncios e vídeos (pendência aberta).
+- **Tela em branco no deploy:** recuperação no próprio HTML (seção abaixo). Falta vê-la agir num deploy real (pendência aberta).
+- **CSP e cache:** mudou só o `vercel.json`, com o HTML igual? O servidor responde 304 sem a CSP nova, e quem já abriu a página segue com a antiga até o HTML mudar.
+  Aconteceu em `/atendimento/` (inofensivo: o React faz o mesmo desvio). Ao conferir uma CSP nova, abra um endereço ainda não visitado.
+
 ## 23/12 — Encerramento da sessão: notas do treinamento (duas notas), pedido à contabilidade e situação do WebISS
 
 **Decisões do dono (após reunião presencial com o contador; aval só verbal até agora)**
