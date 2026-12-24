@@ -107,6 +107,7 @@ export const TENANTS = {
   guara: { fonte: 'GUARALEILOES', leiloeiro: 'Guará Leilões (Djalma Rodrigues Nascimento)', base: 'https://www.guaraleiloes.com.br', catalogo: '/' }, // 0 (PR)
   delano: { fonte: 'DELANOLEIL', leiloeiro: 'Delano Leilões', base: 'https://www.delanoleiloes.com.br' }, // 0
   aguia: { fonte: 'AGUIALEIL', leiloeiro: 'Águia Leilões', base: 'https://www.aguialeiloes.com.br' }, // 0
+  innova: { fonte: 'INNOVALEILOES', leiloeiro: 'Innova Leilões', base: 'https://innovaleiloes.com.br', catalogo: '/' }, // 24/12: 8 lotes (GO/TO)
   dfleiloes: { fonte: 'DFLEILOES', leiloeiro: 'DF Leilões (Fernando Cézar Tobias da Silva, JUCIS-DF 13)', base: 'https://dfleiloes.com.br' }, // 2 (DF)
   eixo: { fonte: 'EIXOLEILOES', leiloeiro: 'Eixo Leilões (Frederico Gustavo Fonseca Iunes, JUCIS-DF 91)', base: 'https://www.eixoleiloes.com.br' }, // 0 (DF)
   marthahelena: { fonte: 'MARTHAHELENA', leiloeiro: 'Martha Helena Leiloeira (Martha Helena Tobias da Silva, JUCIS-DF 103)', base: 'https://marthahelenaleiloeira.com.br' }, // 0 (DF)

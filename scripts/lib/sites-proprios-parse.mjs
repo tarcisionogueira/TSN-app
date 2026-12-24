@@ -5,7 +5,9 @@
  *   · LEILOESFREIRE (AL/PE, Laravel): o <select> do evento lista todos os lotes; a página do lote traz o JSON dele;
  *   · CELSOCUNHA (CE): eventos do órgão de trânsito são quase todos sucata — `?situacao=1` é o filtro "Circulação" do site;
  *   · ROSSILEILOES (SP): dezenas de leilões de máquina com veículos no meio; quem decide é o título do cartão;
- *   · MAYCOSANTOS (RR): /api/lotes.json, feed público que o próprio site anuncia.
+ *   · MAYCOSANTOS (RR): /api/lotes.json, feed público que o próprio site anuncia;
+ *   · ARREMATE (Uruguaiana/RS): valor e encerramento só estão no cartão da lista (a ficha os preenche por JavaScript);
+ *   · DAUX (SC): home → leilão → lote, em iso-8859-1.
  * Puro, sem rede. Teste: `npm run testar:sites-proprios`.
  */
 import { inferirTipo, checarQualidade, extrairArea } from './leilaopro-parse.mjs';
@@ -23,9 +25,11 @@ export const TENANTS = {
   celso: { fonte: 'CELSOCUNHA', leiloeiro: 'Celso Cunha Leilões (Celso Alves Cunha)', base: 'https://www.celsocunhaleiloes.com.br', catalogo: '/agenda-de-leiloes' },
   rossi: { fonte: 'ROSSILEILOES', leiloeiro: 'Rossi Leilões', base: 'https://www.rossileiloes.com.br', catalogo: '/' },
   mayco: { fonte: 'MAYCOSANTOS', leiloeiro: 'Mayco Silva dos Santos (JUCERR 006/17)', base: 'https://maycosantos.lel.br', catalogo: '/api/lotes.json' },
+  arremate: { fonte: 'ARREMATELEL', leiloeiro: 'Marcos Vinicius Menezes Quadros (Arremate)', base: 'https://www.arremate.lel.br', catalogo: '/leiloes-judiciais' },
+  daux: { fonte: 'DAUXLEILOES', leiloeiro: 'Daux Leilões (Felipe Gonzaga Daux)', base: 'https://daux.com.br', catalogo: '/' },
 };
-export const TENANTS_VEICULOS = [TENANTS.carvalho, TENANTS.freire, TENANTS.celso, TENANTS.rossi].map((t) => ({ ...t, catalogoVeiculos: t.catalogo }));
-export const TENANTS_IMOVEIS = [{ ...TENANTS.rossi, catalogo: '/leilao/LeilaoPorCategoria/2/leilao-imoveis' }, TENANTS.mayco];
+export const TENANTS_VEICULOS = [TENANTS.carvalho, TENANTS.freire, TENANTS.celso, TENANTS.rossi, TENANTS.arremate, TENANTS.daux].map((t) => ({ ...t, catalogoVeiculos: t.catalogo }));
+export const TENANTS_IMOVEIS = [{ ...TENANTS.rossi, catalogo: '/leilao/LeilaoPorCategoria/2/leilao-imoveis' }, TENANTS.mayco, TENANTS.arremate, TENANTS.daux];
 
 const siteDe = (url) => Object.keys(TENANTS).find((k) => String(url || '').startsWith(TENANTS[k].base)) || null;
 const passou = (iso, agora) => !!iso && new Date(iso) < agora;
@@ -119,6 +123,11 @@ export function extrairUrlsDeEvento(html, base) {
       const id = (c.match(/\/leilao\/(\d+)/) || [])[1];
       if (id && /Aberto para Lances/i.test(c.split('home_info_leilao_titulo')[0])) out.set(id, `${base}/leilao/${id}`);
     }
+  } else if (site === 'daux') {
+    for (const c of h.split('class="datas"').slice(1)) {
+      const id = (c.match(/href="\/leilao\/(\d+)"/) || [])[1];
+      if (id && !/Suspenso|Encerrado|Cancelado/i.test(c.split('</li>')[0])) out.set(id, `${base}/leilao/${id}`);
+    }
   } else if (site === 'celso') {
     for (const m of h.matchAll(/href="(?:https:\/\/www\.celsocunhaleiloes\.com\.br)?(\/leilao\/(\d+)\/[^"?]+)"/g)) {
       out.set(m[2], base + m[1]); out.set(`${m[2]}c`, `${base}${m[1]}?situacao=1`);
@@ -142,6 +151,24 @@ export function extrairUrlsDeLote(html, base, agora = new Date()) {
   if (site === 'rossi') for (const m of h.matchAll(/<a class="text-center font-16" href="[^"]*\/lote\/detalhe\/(\d+)[^"]*">([\s\S]*?)<\/a>/g)) {
     out.set(m[1], `${base}/lote/detalhe/${m[1]}#${encodeURIComponent(textoDe(m[2]).trim())}`);
   }
+  if (site === 'daux') {
+    const nome = textoDe((h.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
+    for (const c of h.split(/id="lotes"/).slice(1).join('').split(/<li>/i).slice(1)) {
+      const id = (c.match(/\/leilao\/lote\/(\d+)/) || c.match(/name='id_lote_(\d+)'/) || [])[1];
+      const titulo = textoDe((c.match(/class="titulo_lote"[^>]*>([\s\S]*?)<\/div>/) || [])[1] || '').replace(/[\s(]+$/, '').trim() || nome;
+      if (id) out.set(id, `${base}/leilao/lote/${id}#${encodeURIComponent(titulo)}`);
+    }
+  }
+  // Vai depois do "#": título|valor|encerramento|cidade. "Lance Mínimo" no site é o INCREMENTO; o preço é o "Valor Atual".
+  if (site === 'arremate') for (const c of h.split('class="meu-card').slice(1)) {
+    const t = textoDe(`<i ${c}`), id = (c.match(/detalhes\/(\d+)/) || [])[1], titulo = ((t.match(/ITEM:\s*(.+?)\s+In[íi]cio\b/) || [])[1] || '').trim();
+    if (!id || out.has(id) || !titulo || /\bteste\b|\bgado\b|bovin/i.test(titulo)) continue;
+    const dia = (r) => ((t.match(new RegExp(`${r}\\s+(\\d{2}/\\d{2}/\\d{4})`)) || [])[1] || '').split('/').reverse().join('-');
+    const ini = dia('In[íi]cio'); let fim = dia('Final') || ini;
+    if (fim < ini) fim = ini.slice(0, 4) + fim.slice(4); // "Início 12/02/2027 · Final 24/02/2026": ano digitado errado (o edital diz 2027)
+    const campos = [titulo, (t.match(/Valor Atual\s+R\$\s*([\d.,]+)/) || [])[1] || '', fim, (t.match(/\bCidade\s+(.+?)\s+Valor Atual/) || [])[1] || ''];
+    out.set(id, `${base}/detalhes/${id}#${encodeURIComponent(campos.map((x) => x.replace(/\|/g, '/')).join('|'))}`);
+  }
   return out;
 }
 export const detalhesDoCatalogo = (html, base, agora = new Date()) => {
@@ -149,7 +176,9 @@ export const detalhesDoCatalogo = (html, base, agora = new Date()) => {
   return site === 'carvalho' ? detalhesCarvalho(html, base, agora) : site === 'mayco' ? detalhesMayco(html, agora) : new Map();
 };
 export function candidataVeiculo(url) {
-  const t = decodeURIComponent(String(url).split('#')[1] || '');
+  const t = decodeURIComponent(String(url).split('#')[1] || '').split('|')[0];
+  if (siteDe(url) === 'daux') return /ve[íi]culo|motocic|autom[óo]vel|caminh|carro|\bmoto\b/i.test(t);
+  if (siteDe(url) === 'arremate') return !/\b(?:apartamento|apto|casa|terreno|im[óo]vel|box|[áa]rea|campo|fra[çc][ãa]o)\b|\d\s+e\s+[A-Z]/i.test(t); // "CB500 e CG 125": dois bens num lote só
   return !t || veiculoNoTituloSolto(semVideo(t));
 }
 // A Rossi vende de tudo (medido em 24/12: 200 títulos, 20 passavam no filtro comum e só 2 eram veículo — "MOTOR 10 HP", "EIXO ZF",
@@ -161,7 +190,7 @@ export function veiculoNoTituloSolto(t) {
 }
 export function idDaUrl(url) {
   const u = String(url || '').split('#')[0];
-  return (u.match(/[?&]id=(\d+)/) || u.match(/\/lote\/(?:detalhe\/)?(\d+)/) || u.match(/\/(\d+)\/?$/) || [])[1] || null;
+  return (u.match(/[?&]id=(\d+)/) || u.match(/\/(?:lote\/(?:detalhe\/)?|detalhes\/)(\d+)/) || u.match(/\/(\d+)\/?$/) || [])[1] || null;
 }
 const semVideo = (t) => String(t || '').replace(/\[\s*v[íi]deos?\s*\]/gi, ' ').replace(/\s+/g, ' ').trim();
 
@@ -248,9 +277,60 @@ function linkRotulo(h, rotulo) {
   try { return new URL(m[1], TENANTS.rossi.base).href; } catch { return null; } // padrao-ok: href malformado = sem link
 }
 
+const MARCA_DO_MODELO = [[/^(?:gol|golf|fox|voyage|saveiro|parati|polo|kombi|fusca)\b/i, 'VW'], [/^(?:fiorino|uno|palio|siena|strada|toro|doblo|argo)\b/i, 'FIAT'], [/^(?:celta|corsa|onix|prisma|s10|montana|cruze)\b/i, 'CHEVROLET'], [/^(?:fiesta|ka|ecosport|ranger|focus)\b/i, 'FORD']];
+function detalheArremate(html, url, agora) {
+  const [nome, valor, fim, cidadeCartao] = decodeURIComponent(String(url).split('#')[1] || '').split('|');
+  const h = String(html || ''), i = h.indexOf('Tipo de Leil');
+  if (!nome || !fim || i < 0) return null;
+  // Uma linha por parágrafo, para tirar a que nomeia as partes do processo.
+  const linhas = decodificarEntidades(h.slice(i).split(/Aguardando lances/)[0].replace(/<(?:br|\/p|\/div|\/li)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ')).split('\n')
+    .map((x) => x.replace(/\s+/g, ' ').trim()).filter((x) => x && !/EXEQUENTE|EXECUTAD|@|^(?:Tipo de Leil|Valor Atual|Lance Atual|R\$$|In[íi]cio em)/i.test(x));
+  const aviso = linhas.findIndex((x) => /^ATEN[ÇC][ÃA]O - Todas/i.test(x));
+  const texto = (aviso < 0 ? linhas : linhas.slice(0, aviso)).filter((x) => !/^\S+\.pdf$|^Item:/i.test(x)).join('\n'), marca = (MARCA_DO_MODELO.find(([r]) => r.test(nome)) || [])[1];
+  const ano = (nome.match(/\b(?:19[5-9]\d|20[0-3]\d)\b/) || texto.match(/\b(?:19[5-9]\d|20[0-3]\d)\b(?=[^\n]{0,40}placas)/) || [])[0];
+  const lugar = `${nome}\n${texto}`.match(/\b(?:em|de)\s+((?:[A-ZÀ-Ú][a-zà-ÿ]+\s?){1,3}?)\s*[-–]\s*RS\b/);
+  const cidade = (cidadeCartao || lugar?.[1] || '').trim() || null;
+  const aval = reais((texto.match(/avalia(?:d[oa]|[çc][ãa]o)[^R\n]{0,60}R\$\s*([\d.,]+\d)/i) || [])[1]), atual = reais(valor);
+  const noTitulo = nome.match(/\bENCERRA\b.*\bdia (\d{2})\/(\d{2})\/(\d{2})\b/i), dia = noTitulo ? `20${noTitulo[3]}-${noTitulo[2]}-${noTitulo[1]}` : fim;
+  const fotos = [...new Set([...h.matchAll(/https:\/\/www\.arremate\.lel\.br\/fotos\/[^"'<>]+?\.(?:jpe?g|png|webp)/gi)].map((m) => encodeURI(m[0])))].filter((f) => !/semfoto/.test(f));
+  return {
+    titulo: marca ? `${marca}/${nome.split(/[;,]/)[0].replace(/\b(?:19[5-9]\d|20[0-3]\d)\b.*$/, '').trim()}${ano ? ` ${ano}/${ano}` : ''}` : nome,
+    descricao: texto, cidade, estado: cidade ? 'RS' : null, 
+    // O site abre o "Valor Atual" um incremento abaixo do mínimo (249.000 + 1.000 = a avaliação, que é o mínimo da 1ª praça).
+    valor_minimo: atual < aval && atual > aval * 0.95 ? aval : atual, valor_avaliacao: aval,
+    data_leilao: dia, modalidade: 'judicial', area_m2: extrairArea(texto) || 0, numero_matricula: numeroMatriculaDoTexto(texto) || null,
+    link_edital: (h.match(/https:\/\/www\.arremate\.lel\.br\/arquivos\/[^"']+\.pdf/i) || [])[0] || null, fotos, link_foto: fotos[0] || null, encerrado: passou(`${dia}T23:59:00-03:00`, agora),
+  };
+}
+
+function detalheDaux(html, url, agora) {
+  const h = decodificarEntidades(String(html || '').replace(/&nbsp;/g, ' ')), t = textoDe(h);
+  const titulo = ((t.match(/Descri[çc][ãa]o:\s*(.+?)\s*(?:Valor da Avalia[çc][ãa]o|Lance Inicial):/) || [])[1] || '').trim();
+  const fim = dataBr((t.match(/ENCERRAMENTO:\s*([\d/]+\s*[àa]s\s*[\d:]+)/i) || [])[1]);
+  if (!titulo || !fim) return null;
+  // "Requerente: … Interessado: …" fica fora: começa no bem.
+  const desc = ((t.match(/DESCRI[ÇC][ÃA]O DO LOTE\s+([\s\S]*?)(?:\(\s*Valor da Avalia|Voltar ao leil)/) || [])[1] || '').replace(/^[\s\S]*?(?=\bBem\s*:|\bIm[óo]vel\s*:|\bVe[íi]culo\s*:)/i, '').replace(/\b(?:Requerente|Requerido|Exequente|Executad[oa]|Interessad[oa]|Autor|R[ée]u)\s*:[^.]*\./gi, '').trim();
+  // "Município de X, Comarca de Y/SC": vale o município. "emplacada em Lages/SC" não diz onde o veículo está.
+  const municipio = (desc.match(/Munic[íi]pio de\s+([A-ZÀ-Ú][^,/.;]+)/) || [])[1];
+  const soEmplacado = !/\bEM\s+[^,/]+\/\s*[A-Z]{2}\b/i.test(titulo) && /emplacad[oa]\s+em/i.test(desc);
+  // Matrícula só a DO bem ("Matriculado … sob o nº"): a descrição cita as dos confrontantes.
+  const matricula = (desc.match(/Matriculad[oa][^.;]{0,90}?\bsob\s+o?\s*n[º°o.]*\s*([\d.]*\d)/i) || [])[1] || null;
+  const terreno = /^\s*(?:UM\s+)?TERRENO/i.test(titulo) ? (desc.match(/terreno[^.;]{0,60}?[áa]rea\s+(?:aproximada\s+)?de\s+([\d.]+(?:,\d+)?)\s*m²/i) || [])[1] : null;
+  const uf = (titulo.match(/\/\s*([A-Z]{2})\b/) || desc.match(/[A-Za-zÀ-ÿ]\s*\/\s*([A-Z]{2})\b/) || [])[1];
+  const cidade = (titulo.match(/\bEM\s+([^,/]+?)\s*\/\s*[A-Z]{2}\b/i) || desc.match(/([A-ZÀ-Ú][a-zà-ÿ]+(?:\s(?:d[aeo]s?\s)?[A-ZÀ-Ú][a-zà-ÿ]+)*)\s*\/\s*[A-Z]{2}\b/) || [])[1];
+  const fotos = [...new Set([...h.matchAll(/(?:src|href)="(\/sistema\/sys\/arquivos\/lote_img\/[^"]+)"/gi)].map((m) => TENANTS.daux.base + m[1]))];
+  const doc = (r) => { const m = h.match(new RegExp(`href="(/downloads/[^"]+)"[^>]*>\\s*[^<]*${r}`, 'i')); return m ? TENANTS.daux.base + m[1] : null; };
+  return {
+    titulo, descricao: desc || titulo, cidade: municipio ? municipio.trim() : cidade && !soEmplacado ? titleCase(cidade.trim()) : null, estado: UFS.has(uf) ? uf : null, valor_avaliacao: reais((t.match(/Valor da Avalia[çc][ãa]o:\s*R\$\s*([\d.,]+)/) || desc.match(/Avalia[çc][ãa]o em [\d/]+:\s*R\$\s*([\d.,]+)/) || [])[1]),
+    valor_minimo: reais((t.match(/Lance Inicial:\s*R\$\s*([\d.,]+)/i) || [])[1]), data_leilao: fim.slice(0, 10), modalidade: /Tipo:\s*Judicial/i.test(t) ? 'judicial' : 'extrajudicial',
+    area_m2: reais(terreno) || extrairArea(desc) || extrairArea(titulo) || 0, numero_matricula: matricula, link_edital: doc('Edital'), link_matricula: doc('Matr[íi]cula'),
+    fotos, link_foto: fotos[0] || null, encerrado: /Leil[ãa]o Suspenso|\b(?:Arrematado|Encerrado|Cancelado)\b/i.test(t.split(/DESCRI[ÇC][ÃA]O DO LOTE/)[0]) || passou(fim, agora),
+  };
+}
+
 export function parseDetalhe(html, url, opts) {
   const agora = opts?.agora || new Date(), site = siteDe(url);
-  return site === 'freire' ? detalheFreire(html, url, agora) : site === 'celso' ? detalheCelso(html) : site === 'rossi' ? detalheRossi(html, url, agora) : null;
+  return site === 'freire' ? detalheFreire(html, url, agora) : site === 'celso' ? detalheCelso(html) : site === 'rossi' ? detalheRossi(html, url, agora) : site === 'arremate' ? detalheArremate(html, url, agora) : site === 'daux' ? detalheDaux(html, url, agora) : null;
 }
 /** Título de veículo: na Rossi o cartão mistura nome e ficha; nos outros já vem limpo. */
 export function parseDetalheVeiculo(html, url, opts) {

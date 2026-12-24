@@ -61,6 +61,29 @@ eq('rossi: imóvel com duas praças', [rossiImovel.titulo, rossiImovel.valor_ava
   ['APTO Nº 302 DO BL.51 Araras /SP', 214769.29, 167886.85, '2027-01-26', '2027-02-15', 41.85, 'Araras', 'SP', `${T.rossi.base}/lote/matricula/5024/9`, false]);
 eq('rossi: a URL gravada não leva o título', P.montarRow(`${T.rossi.base}/lote/detalhe/9#abc`, rossiImovel, T.rossi).url_lote, `${T.rossi.base}/lote/detalhe/9`);
 
+// ── Arremate ──
+const cartaoA = (id, item, ini, fim, valor, cidade = '') => `<div class="meu-card mb-p"><span>ITEM: </span><span class="titulo-item mb-2">${item}</span><div>Início</div><div>${ini} - 06:00:00</div><div>Final</div><div>${fim} - 11:00:00</div><div>Encerramento</div><div>No horário final previsto</div>${cidade ? `<div>Cidade</div><div>${cidade}</div>` : ''}<div>Valor Atual</div><div>R$ ${valor}</div><div>Lance Mínimo</div><div>R$ 100,00</div><a href="detalhes/${id}">Ver detalhes</a></div>`;
+const listaA = P.extrairUrlsDeLote(cartaoA(1, 'LEILAO TESTE', '05/10/2026', '05/10/2026', '10,00') + cartaoA(2, 'Lote de Gado Bovino', '21/01/2027', '28/01/2027', '64.598,90') + cartaoA(3, 'Fiorino 2001 com o leiloeiro', '12/02/2027', '24/02/2026', '16.628,00')
+  + cartaoA(4, 'CB500 e CG 125', '21/01/2027', '28/01/2027', '25.090,00') + cartaoA(5, 'Apartamento 4 D', '11/02/2027', '08/03/2027', '249.000,00', 'Uruguaiana'), T.arremate.base);
+eq('arremate: teste e gado ficam fora', [...listaA.keys()], ['3', '4', '5']);
+eq('arremate: só o veículo sozinho é candidato', [...listaA.values()].filter(P.candidataVeiculo).map(P.idDaUrl), ['3']);
+const fichaA = P.parseDetalhe('<p>Tipo de Leilão: x</p><p>EXEQUENTE: FULANO EXECUTADO: BELTRANO</p><p>A camionete em mau estado.</p><p>Avaliada em R$16.728,00.</p>', listaA.get('3'), { agora });
+eq('arremate: preço, ano errado corrigido e partes fora do texto', [fichaA.titulo, fichaA.valor_minimo, fichaA.data_leilao, /FULANO|BELTRANO/.test(fichaA.descricao), fichaA.encerrado], ['FIAT/Fiorino 2001/2001', 16728, '2027-02-24', false, false]);
+
+// ── Daux ──
+const itemD = (id, s) => `<li><div class="datas">02/02/2027</div><a href="/leilao/${id}">x</a><div>${s}</div></li>`;
+eq('daux: leilão suspenso não é aberto', [...P.extrairUrlsDeEvento(itemD(310, 'Leilão Suspenso') + itemD(312, 'Aguardando Abertura'), T.daux.base).keys()], ['312']);
+const loteD = [...P.extrairUrlsDeLote(`<ul id="lotes"><li><input name='id_lote_477' /><div class="numero_lote">LOTE Único <span>02/03/2027 15:00</span></div><div class="titulo_lote">UMA MOTOCICLETA HONDA/XRE 300</div><div>Lance Inicial: R$ 9.500,00</div></li></ul>`, T.daux.base).values()];
+eq('daux: título do lote decide se é veículo', [P.idDaUrl(loteD[0]), P.candidataVeiculo(loteD[0]), P.candidataVeiculo(`${T.daux.base}/leilao/lote/1#UM%20TERRENO`)], ['477', true, false]);
+const dx = P.parseDetalhe('<p>DIA E HORA DO ENCERRAMENTO: 02/02/2027 às 15:00 Aguardando Abertura</p><a href="/downloads/leilao/312/arquivo/490">Edital</a><p>Tipo: Judicial Descrição: UM TERRENO COM BENFEITORIAS EM PALHOÇA/SC Valor da Avaliação: R$ 294.364,24 Lance Inicial: R$ 150.000,00</p><p>DESCRIÇÃO DO LOTE Processo nº: 1. Requerente: Fulana de Tal. Interessado: Beltrano. Bem : Im&oacute;vel com área de 319,93m&sup2;. Voltar ao leilão</p>', `${T.daux.base}/leilao/lote/476`, { agora });
+eq('daux: ficha sem nome das partes', [dx.cidade, dx.estado, dx.valor_minimo, dx.valor_avaliacao, dx.data_leilao, dx.encerrado, dx.link_edital, /Fulana|Beltrano/.test(dx.descricao)], ['Palhoça', 'SC', 150000, 294364.24, '2027-02-02', false, `${T.daux.base}/downloads/leilao/312/arquivo/490`, false]);
+const fichaD = (tipo, titulo, desc) => P.parseDetalhe(`<p>DIA E HORA DO ENCERRAMENTO: 23/02/2027 às 14:00 Aguardando Abertura</p><p>Tipo: ${tipo} Descrição: ${titulo} Lance Inicial: R$ 9.500,00</p><p>DESCRIÇÃO DO LOTE ${desc} Voltar ao leilão</p>`, `${T.daux.base}/leilao/lote/9`, { agora });
+const dr = fichaD('Judicial', 'TERRENO COM 30.000,00M², EM SANTO AMARO DA IMPERATRIZ/SC', 'BEM: Um Terreno Rural, com a área de 30.000,00m², Município de Águas Mornas, Comarca de Santo Amaro da Imperatriz/SC. NORTE, com Fulano (Matrícula nº 25.093). Matriculado sob o nº 28.329, do ORI.');
+eq('daux: município do bem e matrícula do bem, não a do confrontante', [dr.cidade, dr.estado, dr.numero_matricula, dr.area_m2], ['Águas Mornas', 'SC', '28.329', 30000]);
+eq('daux: área do terreno, não a da casa', fichaD('Judicial', 'UM TERRENO COM BENFEITORIAS EM PALHOÇA/SC', 'Bem : Imóvel com casa de alvenaria com aproximadamente 60 m², construída sobre um terreno com área aproximada de 319,93m².').area_m2, 319.93);
+const dm = fichaD('Extrajudicial', 'UMA MOTOCICLETA HONDA/XRE 300', 'Bem : Uma Motocicleta HONDA/XRE 300, ANO/MODELO 2015/2015, emplacada em Lages/SC. Avaliação em 01/06/2026: R$ 17.950,00.');
+eq('daux: moto sem avaliação no topo; emplacamento não é localização', [dm.titulo, dm.cidade, dm.estado, dm.valor_avaliacao, dm.valor_minimo, dm.modalidade], ['UMA MOTOCICLETA HONDA/XRE 300', null, 'SC', 17950, 9500, 'extrajudicial']);
+
 // ── Mayco Santos ──
 const feed = (s, cat = 'Imóveis') => JSON.stringify({ lotes: [{ id: 7, titulo: 'Prédio Comercial (218,50 m²)', descricao: 'Avaliação atualizada: R$ 400.000,00.', categoria: cat, leilao: 'Venda Direta Judicial', lance_minimo: 200000, cidade: 'São Luiz', estado: 'RR', encerramento: '2027-02-26T12:00:00-04:00', situacao: s, url: `${T.mayco.base}/leilao?id=7` }] });
 const m = [...P.detalhesDoCatalogo(feed('aberto'), T.mayco.base, agora)][0];

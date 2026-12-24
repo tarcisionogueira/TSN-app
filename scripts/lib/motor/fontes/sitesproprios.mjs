@@ -1,5 +1,5 @@
 /**
- * FONTE (config) — SITES PRÓPRIOS DE LEILOEIRO (24/12): Grupo Carvalho, Leilões Freire, Celso Cunha, Rossi e Mayco Santos.
+ * FONTE (config) — SITES PRÓPRIOS DE LEILOEIRO (24/12): Grupo Carvalho, Leilões Freire, Celso Cunha, Rossi, Mayco Santos, Arremate e Daux.
  * Um arquivo só porque cada site é pequeno; cada leiloeiro continua sendo a sua própria `fonte` (saúde e baseline).
  * Fetch direto, grátis. Parser puro em lib/sites-proprios-parse.mjs; teste em scripts/testes/sites-proprios.mjs.
  */

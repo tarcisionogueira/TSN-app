@@ -494,7 +494,7 @@ jobs:
         run: node scripts/scraper-turani.mjs
 
       # 24/12: Rossi e Mayco Santos (imóveis). Os veículos destes sites saem no job `veiculos`.
-      - name: Rodar scraper dos SITES PRÓPRIOS (Rossi, Mayco Santos)
+      - name: Rodar scraper dos SITES PRÓPRIOS (Rossi, Mayco Santos, Arremate, Daux)
         if: ${{ !cancelled() && (env.RODA_TUDO == 'true' || contains(github.event.inputs.fontes, 'sitesproprios')) }}
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
@@ -892,7 +892,7 @@ jobs:
 
       # 24/12: Grupo Carvalho, Leilões Freire, Celso Cunha e Rossi. Passo próprio porque o teto de 80 lotes por rodada não cobre
       # um leilão de 140 veículos marcado para a semana seguinte. Só fetch direto (grátis).
-      - name: Veículos — sites próprios (Grupo Carvalho, Freire, Celso Cunha, Rossi)
+      - name: Veículos — sites próprios (Grupo Carvalho, Freire, Celso Cunha, Rossi, Arremate, Daux)
         if: ${{ !cancelled() && (env.RODA_TUDO == 'true' || contains(github.event.inputs.fontes, 'veiculos') || contains(github.event.inputs.fontes, 'sitesproprios')) }}
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
