@@ -17,6 +17,7 @@
  *    lote 2419: price 1693902,00, 1ª praça 169390200 = a avaliação, 2ª 84695100 = 50%). Sem vírgula = centavos.
  */
 import { comFimReal, lotesDoFeed, ehFeedDegrau } from './degrau-feed.mjs';
+import { tipoDoDocumento } from './docs-do-lote.mjs';
 import { naoImovelDoFeed, ehVeiculoDoFeed } from './mgl-parse.mjs';
 import { inferirTipo, extrairArea, checarQualidade } from './leilaopro-parse.mjs';
 import { num, plaus, titleCase, montarRowDom, UF_POR_NOME, UFS, cidadeUFBare, semPrefixoCidade } from './dom-parse-util.mjs';
@@ -312,13 +313,15 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
   // `/downloadlote/…` (o regex exigia `/download/` e a Destak saía com 0 anexo em 307 de 307); GF `<li><a /preview/…>
   // Matrícula</a></li>` — só visualização, com o NOME DENTRO do link. Nome = texto do <li> sem os rótulos de botão;
   // link = o de baixar, senão o de visualizar. Sem isso o edital/matrícula não chegava à IA nem ao investidor.
+  // 24/12: o EDITAL fica em `/downloadleilao/<leilao>/<uuid>.pdf` (é do leilão, não do lote) e era descartado. `/download/` sem
+  // arquivo (ou `/downloadlote/140/202/`) é o botão que pede login: 45 "matrículas" da Barreto eram esse link vazio.
   const vistos = new Set();
   const anexos = [...secao(h, 'dg-lote-documentos').matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)].flatMap(([, li]) => {
     const hrefs = [...li.matchAll(/href=["']([^"']+)["']/gi)].map((m) => m[1]);
-    const dl = hrefs.find((u) => /\/download(?:lote)?\//i.test(u)) || hrefs.find((u) => /\/preview(?:lote)?\//i.test(u));
+    const dl = hrefs.find((u) => /\/download(?:lote|leilao)?\/(?:[^/]+\/)*[^/]+\.\w{2,5}(?:\?|$)/i.test(u)) || hrefs.find((u) => /\/preview(?:lote|leilao)?\/(?:[^/]+\/)*[^/]+\.\w{2,5}(?:\?|$)/i.test(u));
     if (!dl) return []; // "Fale com o especialista", "Imprimir Lote": <li> sem documento
     const n = limpo(li.replace(/<svg[\s\S]*?<\/svg>/gi, ' ')).replace(/\b(Visualizar|Baixar|Download)\b/gi, ' ').replace(/\s+/g, ' ').trim();
-    const tipo = /matr[íi]cula/i.test(n) ? 'matricula' : /edital/i.test(n) ? 'edital' : /laudo|avalia/i.test(n) ? 'laudo' : 'outro';
+    const tipo = tipoDoDocumento(n);
     let abs; try { abs = new URL(dl, url).href; } catch { return []; }
     if (vistos.has(abs)) return [];
     vistos.add(abs);

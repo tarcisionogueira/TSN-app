@@ -14,6 +14,7 @@
  *   • Cidade escrita "Getúlio Vargas-RS" (hífen, não barra).
  */
 import { inferirTipo, checarQualidade } from './leilaopro-parse.mjs';
+import { montarDocumentos } from './docs-do-lote.mjs';
 import { num, titleCase, montarRowDom } from './dom-parse-util.mjs';
 import { decodificarEntidades, extrairAreaM2, numeroMatriculaDoTexto } from '../../api/_texto-imovel.js';
 import { cidadeDoTexto } from './lucian-parse.mjs';
@@ -108,7 +109,8 @@ function parseDetalheNovo(h, url, { agora, tenant }) {
     fotos,
     link_edital: edital ? edital.url : url,
     link_matricula: matricula ? matricula.url : null,
-    anexos: [...(edital ? [{ tipo: 'edital', nome: 'Edital', url: edital.url }] : []), ...(matricula ? [{ tipo: 'matricula', nome: matricula.nome || 'Matrícula', url: matricula.url }] : [])],
+    // 24/12: todos os PDFs do lote (segunda matrícula, laudo), não só o primeiro de cada tipo.
+    anexos: montarDocumentos([...(edital ? [{ nome: 'Edital', url: edital.url }] : []), ...pdfs.filter((p) => p !== edital)]).anexos,
     numero_matricula: numeroMatriculaDoTexto(`${bem} ${desc}`) || null,
     // Lunelli leiloa maquinário judicial ao lado do imóvel ("Cabines de pintura", "Um tear", "Janelas e portas").
     naoImovel: (VEICULO.test(bem) || NAO_IMOVEL_BEM.test(bem)) && !/im[óo]vel|terreno|casa|apartamento|sala|pr[ée]dio|[áa]rea de terra|fra[çc][ãa]o de terras/i.test(bem),

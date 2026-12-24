@@ -13,6 +13,7 @@
  * A avaliação não é publicada (só o lance inicial de cada praça) — fica 0, sem inventar.
  */
 import { inferirTipo, checarQualidade } from './leilaopro-parse.mjs';
+import { montarDocumentos } from './docs-do-lote.mjs';
 import { titleCase, montarRowDom } from './dom-parse-util.mjs';
 import { decodificarEntidades, extrairAreaM2, numeroMatriculaDoTexto } from '../../api/_texto-imovel.js';
 import { normCidade } from './inferir-uf.mjs';
@@ -79,7 +80,9 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
   const arq = (re) => (l.arquivos || []).find((a) => re.test(a?.descricao || '') && /^https?:\/\//.test(a?.url || ''))?.url || null;
   const matricula = arq(/matr[íi]cula/i);
   const edital = arq(/edital/i) || (/^https?:\/\//.test(leilao.editalUrl || '') ? leilao.editalUrl : null);
-  const anexos = [edital && { tipo: 'edital', nome: 'Edital', url: edital }, matricula && { tipo: 'matricula', nome: 'Matrícula', url: matricula }].filter(Boolean);
+  // 24/12: laudo, certidões e os demais arquivos do lote também entram.
+  const { anexos } = montarDocumentos([edital && { nome: 'Edital', url: edital }, matricula && { nome: 'Matrícula', url: matricula },
+    ...(l.arquivos || []).map((a) => ({ nome: a?.descricao, url: a?.url }))].filter((a) => /^https?:\/\//.test(a?.url || '')));
 
   // Praças: 1ª em leilao.data, 2ª em leilao.dataSegundaPraca (valor.segundaPraca). Venda direta: prazo em dataFim, sem praça.
   let d1 = venda ? null : iso(leilao.data || l.dataFim), d2 = venda ? null : iso(leilao.dataSegundaPraca);

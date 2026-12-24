@@ -234,6 +234,13 @@ console.log('✓ leilaoeletronico: feed + página → linha (todos os casos)');
   const dg = parseDetalhe(gf, 'https://www.gfleiloes.com.br/lote/leilao-extrajudicial-sicoob/427/', { agora: AGORA });
   assert.deepEqual(dg.anexos.map((a) => a.tipo), ['matricula', 'laudo', 'edital']);
   assert.equal(dg.link_matricula, 'https://www.gfleiloes.com.br/preview/ec1fcbbb-abc8-4d13-b254-30d3cea39ae0.pdf');
+
+  // (24/12) o edital é do LEILÃO (/downloadleilao/); "/download/" sem arquivo é o botão que pede login.
+  const doLeilao = casca(`<ul><li>Edital do Leilão <a href="https://www.exemplo.com.br/previewleilao/1/aa.pdf">Visualizar</a> <a href="https://www.exemplo.com.br/downloadleilao/1/aa.pdf">Baixar</a></li>
+ <li>Matrícula <a href="https://www.exemplo.com.br/downloadlote/1/2/bb.pdf">Baixar</a></li><li>Edital do Leilão É necessário estar logado <a href="https://www.exemplo.com.br/download/">Baixar</a></li><li>Laudo <a href="https://www.exemplo.com.br/previewlote/1/2/">Visualizar</a> <a href="https://www.exemplo.com.br/downloadlote/1/2/">Baixar</a></li></ul>`);
+  const de = parseDetalhe(doLeilao, 'https://www.exemplo.com.br/lote/casa/2/', { agora: AGORA });
+  assert.deepEqual(de.anexos.map((x) => [x.tipo, x.nome]), [['edital', 'Edital do Leilão'], ['matricula', 'Matrícula']]);
+  assert.equal(de.link_edital, 'https://www.exemplo.com.br/downloadleilao/1/aa.pdf');
 }
 console.log('ok — anexos nos 3 temas e galeria completa');
 

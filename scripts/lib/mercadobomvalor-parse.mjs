@@ -183,6 +183,9 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
     tipo: /edital/i.test(a.nm) ? 'edital' : /matr[íi]cula/i.test(a.nm) ? 'matricula' : /laudo|avalia/i.test(a.nm) ? 'laudo' : 'documento',
     nome: String(a.nm || 'Documento').trim(), url: a.nm_url,
   }));
+  // 24/12: as condições de venda são um PDF do LEILÃO (`leilao.condicao`), fora da lista de anexos do lote.
+  const condicoes = L.condicao?.url_pathcartoriocomprova;
+  if (/^https?:\/\/.+\.pdf$/i.test(condicoes || '')) anexos.push({ tipo: 'regras', nome: 'Condições de venda do leilão', url: condicoes });
   const fotos = [...new Set((Array.isArray(l.fotos) ? l.fotos : []).filter((f) => /^https?:\/\//.test(String(f))))];
   const rede = String(L.nm_rede || l.nm_rede_rota || '');
   const tipoLeilao = `${L.nm_statusleilao || ''} ${L.titulo_tipoleilao || ''}`;
