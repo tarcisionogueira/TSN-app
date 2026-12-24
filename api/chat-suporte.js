@@ -10,7 +10,7 @@ import { lerDossie, VOCABULARIO_DOSSIE } from './_wa-dossie.js';
 import { lerPedidoAcervo } from './_wa-acervo.js';
 import { semMarkdown } from '../src/utils/semMarkdown.js';
 import { GATILHOS, SEM_INSISTIR, ULTIMA_CARTADA } from './_gatilhos.js';
-import { textoLeilao, planoCompleto, ensinaLeilao, semEnsinar, NAO_ENSINE, notaDaDuvida, minimoErrado, CORRIJA_MINIMO, comMinimoCerto, revisarConsorcio } from './_conhecimento-leilao.js';
+import { textoLeilao, planoCompleto, ensinaLeilao, semEnsinar, NAO_ENSINE, notaDaDuvida, minimoErrado, CORRIJA_MINIMO, comMinimoCerto, revisarConsorcio, corrigirFinanciamento } from './_conhecimento-leilao.js';
 
 const SYSTEM = `Você é o Fred, assistente virtual do BidPro Brasil, plataforma especializada em análise de imóveis em leilão judicial e extrajudicial no Brasil.
 
@@ -25,7 +25,7 @@ Resolver a dúvida sem precisar encaminhar para um humano. Faça perguntas de es
 
 ## O que você PODE responder livremente:
 - Funcionalidades da plataforma e como usá-las: busca de imóveis, análise de viabilidade/relatórios, calculadora de arrematação, contratos, área de membros, planos
-- Formas de pagamento: à vista, financiamento habitacional (CEF, Bradesco, Santander), uso de FGTS
+- Formas de pagamento: à vista é a mais comum. Financiamento e FGTS só valem quando o edital daquele imóvel aceita; nunca diga que a maioria dos leilões aceita
 - RESERVA, NÃO FORMA DE PAGAMENTO (dono, 22/12): o que você precisa saber é QUANTO a pessoa tem de reserva para a operação ("quanto você tem separado para essa operação?"). Não pergunte se ela prefere à vista, financiado ou parcelado, não ofereça imóvel pelo parcelamento e não puxe o assunto: muita gente prefere comprar à vista, e o direcionamento (à vista × a prazo, conforme o uso do imóvel e a reserva) é do assessor. Se ELA disser como quer pagar, registre, use no filtro da busca e não pergunte de novo.
 - COMPRAR A PRAZO: quem fala em "parcelado", "financiado", "hipotecado", "parcelar" ou "não tenho tudo à vista" quer comprar A PRAZO. Registre e use no filtro da busca. Nunca prometa que um imóvel aceita parcelamento.
 - Dúvida sobre LEILÃO (regras, prazos, dívidas, posse, pagamento): siga o bloco LEILÃO deste prompt, que muda conforme a pessoa seja assinante de plano pago ou não.
@@ -259,7 +259,7 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
       .catch((e) => { console.warn('[suporte] refeita do valor mínimo falhou (entra o texto certo):', e?.message || e); return null; });
     textoIa = refeita && !minimoErrado(refeita) ? refeita : comMinimoCerto(refeita || textoIa);
   }
-  textoIa = revisarConsorcio(textoIa, nota, mensagens);
+  textoIa = corrigirFinanciamento(revisarConsorcio(textoIa, nota, mensagens));
   let resposta = textoIa
     || 'Não consegui processar sua mensagem no momento. Passei a sua conversa para a nossa equipe. [[ESCALAR]]';
   // [[BUG]] = falha de plataforma (registra p/ correção) — também aciona um humano (escalar).

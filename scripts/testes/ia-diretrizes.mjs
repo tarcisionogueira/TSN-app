@@ -133,3 +133,14 @@ const l2 = revisarConsorcio('O negócio é que o lance aumenta a chance, mas nã
 assert.equal(l2, 'O negócio é que o lance aumenta a chance, mas não garante a contemplação.\n\nQue valor de imóvel?');
 assert.match(revisarConsorcio('A carta não paga lance de leilão. O lance não garante. Que valor?', comCapital), /não paga lance de leilão/);
 console.log('✓ consórcio com capital: não puxa para o leilão');
+
+// Os dois deslizes da rodada final (frases reais): promessa de financiamento e ordem da carta.
+const { corrigirFinanciamento } = await import('../../api/_conhecimento-leilao.js');
+const fin = 'Se você quer começar agora e não tem capital guardado para o lance, o caminho mais seguro é juntar uma reserva ou explorar o financiamento habitacional (CEF, Bradesco, Santander), que a maioria dos leilões aceita.';
+assert.equal(corrigirFinanciamento(`${fin}\n\nQual cidade?`), 'Financiamento depende do edital de cada imóvel: só vale quando ele aceita.\n\nQual cidade?');
+assert.doesNotMatch(revisarConsorcio(`Temos um parceiro com grupos de 650 pessoas.\n\n${fin}`, notaSem), /inanciament/);
+for (const f of ['Encontrei 14 imóveis, e 9 aceitam financiamento.', 'Muitos imóveis de banco são só à vista e não aceitam financiamento.', 'Financiamento e FGTS só valem quando o edital aceita.', 'O curso ensina a ler o edital.', '', null]) assert.equal(corrigirFinanciamento(f), f);
+const ordem = revisarConsorcio('Faz sentido sim. Com 150 mil você tem capital para usar como alavancagem: a carta de consórcio entra depois que você compra o imóvel numa venda comum, e o aluguel ajuda a pagar a parcela. Mas contemplação não é garantida.\n\nQue valor?', comCapital);
+assert.match(ordem, /alavancagem: contemplada, a carta compra o imóvel numa venda comum, e o aluguel ajuda/); assert.doesNotMatch(ordem, /entra depois/);
+const boa = 'Contemplada, a carta compra o imóvel numa venda comum e o aluguel ajuda depois. O lance não garante. Que valor?'; assert.equal(revisarConsorcio(boa, comCapital), boa);
+console.log('✓ financiamento depende do edital; a carta é que compra o imóvel');

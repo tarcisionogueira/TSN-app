@@ -141,7 +141,7 @@ const LINK_ALAVANCAGEM = 'https://www.bidprobrasil.com.br/#/alavancagem';
 function notaDoConsorcio(t, capital, completo) {
   const inicio = `ela falou de consórcio e ${completo ? 'é' : 'não é'} assinante pago. Até 4 frases curtas. `;
   if (JA_TEM_CARTA.test(t)) return `${inicio}Ela JÁ TEM a carta: não ofereça grupo novo. Diga que a carta contemplada compra o imóvel numa venda comum, e que o aluguel ajuda na parcela; combinada com um arremate, é estratégia que o especialista monta.${CONSORCIO_REGRAS} Termine perguntando quanto ela tem em dinheiro, fora a carta (se já disse, convide para a conversa com o especialista).`;
-  if (capital === true) return `${inicio}Ela TEM capital, e é nesse caso que o consórcio mais vale a pena. Comece por aí, respondendo que sim. O caminho, nesta ordem: usar o dinheiro como lance DENTRO do consórcio para buscar a contemplação; contemplada, a carta compra o imóvel numa venda comum; ela fica com o imóvel alugado, e o aluguel ajuda a pagar a parcela. Diga em poucas palavras que o lance aumenta a chance, mas não garante a contemplação. NÃO fale de sorteio, nem dos grupos de 650 pessoas, a não ser que ela tenha perguntado do nosso consórcio ou do prazo. NÃO puxe o dinheiro dela para o leilão, não fale de arrematar e não pergunte a cidade nesta resposta.${CONSORCIO_REGRAS} Se citar a carta e o leilão, é só para dizer que são caminhos separados. Diga que o parceiro de consórcio monta o plano com ela pelo valor que tem e que o interesse se registra em ${LINK_ALAVANCAGEM}. Termine com UMA pergunta: que valor de imóvel ela pensa em comprar para alugar.`;
+  if (capital === true) return `${inicio}Ela TEM capital, e é nesse caso que o consórcio mais vale a pena. Comece por aí, respondendo que sim. O caminho, nesta ordem: usar o dinheiro como lance DENTRO do consórcio para buscar a contemplação; contemplada, a carta COMPRA o imóvel numa venda comum (a carta vem antes e é ela que paga o imóvel: nunca diga que entra depois da compra); ela fica com o imóvel alugado, e o aluguel ajuda a pagar a parcela. Diga em poucas palavras que o lance aumenta a chance, mas não garante a contemplação. NÃO fale de sorteio, nem dos grupos de 650 pessoas, a não ser que ela tenha perguntado do nosso consórcio ou do prazo. NÃO puxe o dinheiro dela para o leilão, não fale de arrematar e não pergunte a cidade nesta resposta.${CONSORCIO_REGRAS} Se citar a carta e o leilão, é só para dizer que são caminhos separados. Diga que o parceiro de consórcio monta o plano com ela pelo valor que tem e que o interesse se registra em ${LINK_ALAVANCAGEM}. Termine com UMA pergunta: que valor de imóvel ela pensa em comprar para alugar.`;
   return `${inicio}${capital === false ? 'Ela NÃO tem capital para o lance. ' : ''}Fatos: a carta, depois de CONTEMPLADA, compra imóvel numa venda comum; temos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês; sorteio não tem data e pode demorar; o interesse se registra em ${LINK_ALAVANCAGEM}.${CONSORCIO_REGRAS} Termine com UMA pergunta${capital === false ? ', escrita assim: "Que valor de parcela do consórcio cabe no seu mês?" (é a parcela do consórcio, não de aluguel nem do leilão). Não diga que o consórcio entra depois de um arremate' : ': se ela já tem algum dinheiro guardado para dar de lance no consórcio, porque isso muda o caminho'}.`;
 }
 // Lance mínimo do 2º leilão (24/12): no ensaio a IA disse ao assinante "nunca abaixo da metade" e, em seguida, que o banco podia aceitar menos.
@@ -177,13 +177,36 @@ function semLeilao(texto) {
       return FALA_LEILAO.test(curta) ? '' : curta;
     }).filter(Boolean).join(' '))).join('').replace(/\n{3,}/g, '\n\n').trim();
 }
+/**
+ * FINANCIAMENTO (24/12): no ensaio a IA disse que "a maioria dos leilões aceita" financiamento. Não há base: depende do edital de cada
+ * imóvel. Vale para todos (assinante ou não). Contagem real do acervo ("9 aceitam financiamento") não cai aqui. Puro.
+ */
+const PROMETE_FINANCIAR = /(maioria|quase tod[oa]s?|tod[oa]s? (os|as)|muit[oa]s|(boa|grande) parte|geralmente|normalmente|em geral|em regra|costum\w+|sempre).{0,80}(aceita\w*|permite\w*|d[áa] (para|pra)|pode\w*).{0,40}(financi|fgts)|(financi\w+|fgts).{0,80}(maioria|quase tod[oa]s?|tod[oa]s? (os|as)|muit[oa]s|(boa|grande) parte|geralmente|normalmente|em geral|costum\w+).{0,40}(aceita|permite|leil|im[óo]ve)/i;
+const NEGA_FINANCIAR = /n[ãa]o (aceita|permite|d[áa]|pode)|s[óo] (se|quando|vale)|depende|[àa] vista/i;
+const FINANCIAR_CERTO = 'Financiamento depende do edital de cada imóvel: só vale quando ele aceita.';
+export function corrigirFinanciamento(texto) {
+  if (!texto) return texto;
+  let posto = false;
+  return String(texto).split(/(\n+)/).map((p) => p.split(/(?<=[.!?])\s+/).map((f) => {
+    if (!PROMETE_FINANCIAR.test(f) || NEGA_FINANCIAR.test(f)) return f;
+    if (posto) return '';
+    posto = true; return FINANCIAR_CERTO;
+  }).filter(Boolean).join(' ')).join('').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** ORDEM DA CARTA (24/12), de quem tem capital: a carta contemplada é que COMPRA o imóvel; não "entra depois que você compra". Puro. */
+const CARTA_DEPOIS = /(?:a |uma )?(?:carta(?: de cons[óo]rcio)?|cons[óo]rcio)(?: contemplada)?,? (?:s[óo] )?(?:entra|serve|vem|funciona|[ée] usad[ao]|se usa)[^.!?;:,—–]{0,30}(?:depois|ap[óo]s)[^.!?;:,—–]*/i;
+const CARTA_CERTA = 'contemplada, a carta compra o imóvel numa venda comum';
+function ordemCerta(texto) {
+  return texto.replace(CARTA_DEPOIS, (m, i) => (/(^|[.!?]\s+|\n)$/.test(texto.slice(0, i)) ? CARTA_CERTA[0].toUpperCase() + CARTA_CERTA.slice(1) : CARTA_CERTA));
+}
 const PERGUNTA_PARCELA = 'Que valor de parcela do consórcio cabe no seu mês?';
 /** Quem NÃO tem capital: saem as perguntas da IA (ela perguntava reserva, cidade, aluguel) e a ideia de que a carta só serve depois do arremate. */
 function semCapital(texto, jaPerguntou) {
   const marcas = texto.match(/\[\[[^\]]*\]\]/g) || [];
   const paragrafos = texto.replace(/\[\[[^\]]*\]\]/g, '').split(/\n+/).map((p) => p.split(/(?<=[.!?])\s+/)
     .filter((f) => !/\?\s*\S{0,3}$/.test(f)
-      && !/(carta|cons[óo]rcio|ela).{0,60}(s[óo] )?(depois|ap[óo]s)[^.!?]{0,40}(compr|arremat|im[óo]vel j[áa]|j[áa] (ter|é seu))|(formas|outra forma) de pagamento|mando o link/i.test(f)).join(' ').trim()).filter(Boolean);
+      && !/(carta|cons[óo]rcio|ela).{0,60}(s[óo] )?(depois|ap[óo]s)[^.!?]{0,40}(compr|arremat|im[óo]vel j[áa]|j[áa] (ter|é seu))|(formas|outra forma) de pagamento|mando o link|financiament|fgts/i.test(f)).join(' ').trim()).filter(Boolean);
   let t = paragrafos.join('\n\n');
   if (!/650/.test(t)) t = `${t}\n\nTemos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês. O sorteio não tem data e pode demorar.`.trim();
   if (!t.includes(LINK_ALAVANCAGEM)) t = `${t}\n\nPara registrar o interesse, é por aqui: ${LINK_ALAVANCAGEM}`;
@@ -194,7 +217,7 @@ export function revisarConsorcio(texto, nota, mensagens = []) {
     return semCapital(String(texto), (mensagens || []).some((m) => String(m?.conteudo || '').includes(PERGUNTA_PARCELA)));
   }
   if (!texto || !String(nota || '').includes('Ela TEM capital')) return texto;
-  let t = semLeilao(String(texto));
+  let t = semLeilao(ordemCerta(String(texto)));
   const avisou = /(n[ãa]o|nem|sem)[^.!?\n]{0,40}(garant|certeza)/i.test(t);
   if (!avisou) {
     const aviso = 'Só um ponto: o lance aumenta a chance, mas não garante a contemplação.';
