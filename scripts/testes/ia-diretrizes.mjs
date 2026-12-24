@@ -108,7 +108,7 @@ assert.match(umParagrafo, /não garante a contemplação\.\n\nQue valor de imóv
 const jaAvisou = 'Vale. O lance aumenta a chance, mas não garante. Que valor?'; assert.equal(revisarConsorcio(jaAvisou, comCapital), jaAvisou);
 assert.equal(revisarConsorcio(semAviso, ''), semAviso); assert.equal(revisarConsorcio(null, comCapital), null);
 assert.match(notaDaDuvida('Consórcio serve?', [C('Não tenho dinheiro guardado')]), /Que valor de parcela do consórcio cabe no seu mês\?/);
-assert.match(notaDaDuvida('No segundo leilão do banco, qual é o menor valor que aceitam?', null, true), /abaixo da metade ele não pode aceitar/);
+assert.match(notaDaDuvida('No segundo leilão do banco, qual é o menor valor que aceitam?', null, true), /A metade só limita o caso 2/);
 console.log('✓ aviso de garantia, consórcio sem leilão, pergunta da parcela e valor mínimo do segundo leilão');
 
 // Sem capital: só a instrução falhou em duas rodadas seguidas (frases reais); o código fecha com a pergunta da parcela.
@@ -144,3 +144,14 @@ const ordem = revisarConsorcio('Faz sentido sim. Com 150 mil você tem capital p
 assert.match(ordem, /alavancagem: contemplada, a carta compra o imóvel numa venda comum, e o aluguel ajuda/); assert.doesNotMatch(ordem, /entra depois/);
 const boa = 'Contemplada, a carta compra o imóvel numa venda comum e o aluguel ajuda depois. O lance não garante. Que valor?'; assert.equal(revisarConsorcio(boa, comCapital), boa);
 console.log('✓ financiamento depende do edital; a carta é que compra o imóvel');
+
+// Rodada de 24/12, 20h35 (frases reais): a metade só vale quando ninguém cobre a dívida; e quem não tem reserva não ouve "a reserva que você tem".
+const ruim = 'O mínimo é a dívida com os encargos. Se ninguém cobrir, o banco pode aceitar menos, de pelo menos metade da avaliação.\n\nSe a avaliação é 500 mil, o banco não aceita lance menor que 250 mil, mesmo que a dívida seja menor.';
+assert.ok(minimoErrado(ruim));
+assert.ok(!minimoErrado('Lance que cobre a dívida é aceito, mesmo que a dívida seja menor que metade da avaliação.'));
+assert.ok(!minimoErrado(comMinimoCerto('')));
+assert.match(textoLeilao(true), /lance que cobre a dívida é aceito, mesmo que a dívida seja menor que metade/);
+const sc = revisarConsorcio('Consórcio ajuda, mas funciona diferente do leilão. A carta contemplada compra o imóvel numa venda comum, não no leilão — o lance você paga com dinheiro que já tem separado.\n\nTemos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês.\n\nEnquanto isso, o lance em leilão com a reserva que você tem faz mais sentido.\n\nQue valor cabe?', notaSem);
+assert.match(sc, /A carta contemplada compra o imóvel numa venda comum, não no leilão\.?/); assert.doesNotMatch(sc, /reserva|já tem|faz mais sentido/); assert.match(sc, /650/); assert.match(sc, /cabe no seu mês\?$/);
+assert.match(revisarConsorcio('A carta não paga o lance do leilão, que é à vista.', notaSem), /não paga o lance do leilão/);
+console.log('✓ segundo leilão: dívida menor que a metade vale; sem capital não ouve "a reserva que você tem"');
