@@ -34,6 +34,14 @@
   relidos (canal pago; todos têm vencedor com valor, e aí a regra nova dá o mesmo). O PDF de janeiro foi gerado antes das
   correções de BIASI/Franco (diferença pequena). Pendências: #799 (lances em mais fontes); #800 e #801 fechadas.
 
+## 23/12 — Tela em branco durante a publicação: a página se recupera sozinha
+
+- **Visto no site real:** no meio de um deploy, `index.html` apontava para `main-*.js` que respondia 404. Nada do app roda, e a recarga de
+  `reportarErro.js` está dentro desse arquivo. Tela branca até a pessoa recarregar.
+- **Agora:** bloco inline no topo de `index.html` e `atendimento.html` (idênticos, um hash na CSP) espera 1,5 s · 4 · 8 · 15 · 20 s entre recargas, mostra
+  "Atualizando para a versão nova…" e, esgotado, um botão. Mudou o bloco: mude nos dois e rode `verificar:csp --print`. Teste: `testar:recuperacao-entrada`.
+- **Achado, não corrigido:** `atendimento.html` tem 2 scripts inline sem hash na CSP (conversão de caminho e "abre direto na fila"); `verificar:csp` só olha o `index.html`.
+
 ## 23/12 — Veículos: "Localização não confirmada" aparece com aviso, em todos os sites
 
 - **Pedidos do dono:** "Mostrar com aviso" (281 dos sites novos) e "Mostrar os 604" (demais sites). O `status_patio` segue `indefinido`; quem libera é

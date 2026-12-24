@@ -2,6 +2,68 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // RECUPERAÇÃO DA TROCA DE VERSÃO (23/12) — se o main.js (ou o CSS principal) some no meio de um deploy, nada do app
+      // roda e a tela fica branca. A recarga de src/utils/reportarErro.js não cobre: ela está dentro do arquivo que faltou.
+      // Tenta 5 vezes, esperando mais a cada uma; depois mostra um botão. Sem sessionStorage não dá para contar: só o botão.
+      // Este bloco é IDÊNTICO em index.html e atendimento.html (um hash só na CSP; scripts/testes/recuperacao-entrada.mjs).
+      (function () {
+        var ESPERAS = [1500, 4000, 8000, 15000, 20000], acionado = false;
+        function recarregar() {
+          window.__bpRecarregando = true;
+          try {
+            var u = new URL(location.href);
+            u.searchParams.set('_r', String(Date.now()));
+            location.replace(u.toString());
+          } catch (e) { location.reload(); }
+        }
+        function mostrar(texto, comBotao) {
+          var raiz = document.getElementById('root');
+          if (!raiz || raiz.childNodes.length) return;
+          var cx = document.createElement('div');
+          cx.id = 'bp-entrada';
+          cx.setAttribute('role', 'status');
+          cx.style.cssText = 'min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;'
+            + 'gap:18px;padding:24px;box-sizing:border-box;text-align:center;background:#f1f5f9;color:#0f172a;font:600 16px/1.5 system-ui,sans-serif';
+          var p = document.createElement('div');
+          p.textContent = texto;
+          cx.appendChild(p);
+          if (comBotao) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = 'Recarregar a página';
+            b.style.cssText = 'padding:14px 22px;background:#0D63DB;color:#fff;border:0;border-radius:11px;font:800 15px system-ui,sans-serif;cursor:pointer';
+            b.onclick = function () { try { sessionStorage.removeItem('bp_entrada'); } catch (e) { /* segue */ } recarregar(); };
+            cx.appendChild(b);
+          }
+          raiz.appendChild(cx);
+        }
+        function agir() {
+          var raiz = document.getElementById('root');
+          if (raiz && raiz.childNodes.length) return;
+          if (navigator.onLine === false) {
+            window.addEventListener('online', recarregar);
+            mostrar('Sem conexão com a internet. A página abre sozinha quando ela voltar.', true);
+            return;
+          }
+          var n = ESPERAS.length;
+          try {
+            var g = JSON.parse(sessionStorage.getItem('bp_entrada') || 'null');
+            n = g && Date.now() - g.em < 120000 ? g.n : 0;
+            sessionStorage.setItem('bp_entrada', JSON.stringify({ n: n + 1, em: Date.now() }));
+          } catch (e) { n = ESPERAS.length; }
+          if (n >= ESPERAS.length) { mostrar('Não conseguimos carregar a página. Tente de novo em instantes.', true); return; }
+          mostrar('Atualizando para a versão nova…', false);
+          setTimeout(recarregar, ESPERAS[n]);
+        }
+        window.addEventListener('error', function (e) {
+          var el = e.target, alvo = el && (el.tagName === 'SCRIPT' ? el.src : el.tagName === 'LINK' && el.rel === 'stylesheet' ? el.href : '');
+          if (acionado || !alvo || alvo.indexOf(location.origin + '/assets/') !== 0) return;
+          acionado = true;
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agir); else agir();
+        }, true);
+      })();
+    </script>
     <!-- LINK CURTO /r/CODIGO (23/08) — servido por rewrite para ESTE arquivo e desviado AQUI.
          O `vercel.json` manda `/r/:codigo` para `/index.html` (arquivo estático, que existe
          sempre) e o script abaixo troca para a rota da calculadora antes do app subir.
