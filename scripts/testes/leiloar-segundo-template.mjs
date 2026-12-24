@@ -3,6 +3,7 @@
 import fs from 'fs';
 import { TENANTS, extrairUrlsDeEvento, extrairUrlsDeLote, parseDetalhe, montarRow, checarQualidade, ehTeste, cidadeDoLote } from '../lib/leiloar-parse.mjs';
 import { naoEhImovel } from '../lib/dom-parse-util.mjs';
+import * as FONTE from '../lib/motor/fontes/leiloar.mjs';
 
 const F = (n) => fs.readFileSync(new URL(`./fixtures/${n}.html`, import.meta.url), 'utf8');
 const AGORA = new Date('2026-10-25T12:00:00-03:00');
@@ -73,6 +74,26 @@ eq('IPC: avaliação, 2ª praça do texto, matrícula "matriculado sob o nº"', 
 eq('IPC: pronto', pronto(ipc), true);
 const fr = linha('leiloar-ipc-lote-fracao', 'https://ipcleiloes.com.br/externo/lote/1270/matricula-6-197-a-fracao-correspondente-em-anastacio', TENANTS.ipc).row;
 eq('IPC: "A fração correspondente à 50%" sai como fração ideal', checarQualidade(fr, { estrito: false }).faltando, ['fracao_ideal']);
+
+// ── 24/12: "FECHADO" antes de a 1ª praça abrir, leilão em várias páginas e lote sem nome no endereço ──
+{
+  const html = fs.readFileSync(new URL('./fixtures/leiloar-ipc-lote-endereco.html', import.meta.url), 'utf8').replace(/(id="l-status"[^>]*>)[^<]*/, '$1FECHADO');
+  const u = 'https://ipcleiloes.com.br/externo/lote/1278/x-em-ponta-pora';
+  eq('FECHADO antes da abertura = ainda vai abrir', parseDetalhe(html, u, { agora: new Date('2026-09-01T12:00:00-03:00') }).encerrado, false);
+  eq('FECHADO depois da abertura = fora', parseDetalhe(html, u, { agora: new Date('2026-10-29T12:00:00-03:00') }).encerrado, true);
+
+  const B = 'https://www.dearaujoleiloes.com.br', pedidos = [];
+  const cartao = (id, t) => `<h5 class="bem-card-descricao"> <a href="/lote/${id}" target="">${t}</a></h5>`;
+  const pags = { [`${B}/leilao/27`]: `${cartao(1, 'AUTOMÓVEL FIAT UNO 1995/1996 ABC-1234')}<a href="leilao/27/2"> 2</a>`, [`${B}/leilao/27/2`]: cartao(2, 'BETONEIRA 400 LITROS') };
+  const m = FONTE.comPaginasDoLeilao({ fetchFonte: async (x) => { pedidos.push(x); return { html: pags[x] || null, via: 'gratis' }; } });
+  const p1 = await m.fetchFonte(`${B}/leilao/27`), p2 = await m.fetchFonte(`${B}/leilao/27?page=2`), p3 = await m.fetchFonte(`${B}/leilao/27?page=3`);
+  eq('páginas pelo caminho, e nenhum pedido além da última', [pedidos, /[?]page=2/.test(p1.html), !!p2.html, p3.html], [[`${B}/leilao/27`, `${B}/leilao/27/2`], true, true, null]);
+  const v = FONTE.default.veiculos, urls = [...v.extrairUrlsDeLote(p1.html, B).values(), ...v.extrairUrlsDeLote(p2.html, B).values()];
+  eq('lote só com número: o título do cartão decide', urls.filter(v.urlCandidata), [`${B}/lote/1`]);
+  const ficha = `<b>LOCAL:</b> BRASILIA-DF<h6 class="text-center mb-3"><strong>1º Leilão Público – Veículos do DER/DF</strong></h6>`;
+  eq('a ficha de teste é lida', !!parseDetalhe(ficha, `${B}/lote/1`), true);
+  eq('o nome vem do cartão, sem a placa', v.parseDetalhe(ficha, `${B}/lote/1`).titulo, 'FIAT UNO 1995/1996');
+}
 
 console.log(falhas ? `\n${falhas} falha(s), ${ok} ok` : `✓ leiloar 2º template: ${ok}/${ok} asserções`);
 if (falhas) process.exit(1);

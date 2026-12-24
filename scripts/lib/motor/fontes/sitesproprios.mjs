@@ -14,14 +14,18 @@ export const TENANTS_POR_CHAVE = TENANTS;
 /** A Rossi pagina pelo caminho (/leilao/detalhe/<id>/2), não por ?page=2. */
 function criarMotor() {
   const m = criarMotorFetch('sitesproprios');
-  return { ...m, fetchFonte: (url, o) => m.fetchFonte(String(url).replace(/(rossileiloes\.com\.br\/leilao\/detalhe\/\d+)\?page=(\d+)$/, '$1/$2?flow=1').split('#')[0], o) };
+  return { ...m, async fetchFonte(url, o) {
+    const r = await m.fetchFonte(String(url).replace(/(rossileiloes\.com\.br\/leilao\/detalhe\/\d+)\?page=(\d+)$/, '$1/$2?flow=1').split('#')[0], o);
+    // A Valero escreve o link da próxima página como "page&#x3D;2": sem decodificar, o motor não vê que há mais.
+    return r?.html && /valeroleiloes\.com\.br\/leiloes\?/.test(url) ? { ...r, html: r.html.replace(/&#x3D;/g, '=') } : r;
+  } };
 }
 
 const conhecimento = {
   plataforma: 'Próprias (Next.js, Laravel, PHP)', acesso: 'fetch-direto', custo: 'gratis', anti_bot: 'nenhum',
   enumeracao: 'catálogo de leilões → leilão → lotes (Grupo Carvalho e Mayco: lotes prontos no JSON)', url_lote: '/lote/…', scraper: 'scraper-sitesproprios.mjs',
 };
-const base = { chave: 'sitesproprios', fetch: 'fetch', criarMotor, catalogo: '/', paginaParam: 'page', maxPages: 1, maxPagesEvento: 12, maxEventos: 60, maxRefresh: 60, conhecimento };
+const base = { chave: 'sitesproprios', fetch: 'fetch', criarMotor, catalogo: '/', paginaParam: 'page', eventosEmTodasPaginas: true, maxPages: 1, maxPagesEvento: 12, maxEventos: 60, maxRefresh: 60, conhecimento };
 
 export default {
   ...base, tenants: TENANTS_IMOVEIS,

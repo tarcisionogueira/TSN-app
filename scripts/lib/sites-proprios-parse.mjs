@@ -7,15 +7,17 @@
  *   · ROSSILEILOES (SP): dezenas de leilões de máquina com veículos no meio; quem decide é o título do cartão;
  *   · MAYCOSANTOS (RR): /api/lotes.json, feed público que o próprio site anuncia;
  *   · ARREMATE (Uruguaiana/RS): valor e encerramento só estão no cartão da lista (a ficha os preenche por JavaScript);
- *   · DAUX (SC): home → leilão → lote, em iso-8859-1.
+ *   · DAUX (SC): home → leilão → lote, em iso-8859-1;
+ *   · VALERO (SP): saiu da Suporte em 24/12 para site próprio; lista de leilões em páginas → leilão → lote.
  * Puro, sem rede. Teste: `npm run testar:sites-proprios`.
  */
 import { inferirTipo, checarQualidade, extrairArea } from './leilaopro-parse.mjs';
 import { montarRowDom, num, plaus, titleCase, textoDe, UFS } from './dom-parse-util.mjs';
 import { decodificarEntidades, numeroMatriculaDoTexto } from '../../api/_texto-imovel.js';
 import { limparNome } from './veiculos-menores.mjs';
-import { ehVeiculoInteiro } from './veiculo-do-lote.mjs';
+import { ehVeiculoInteiro, slugPareceVeiculo } from './veiculo-do-lote.mjs';
 import { tipoVeiculo } from './nordeste-veiculo.mjs';
+import { cidadePorBarra } from './leiloar-parse.mjs';
 
 export { checarQualidade };
 
@@ -27,9 +29,10 @@ export const TENANTS = {
   mayco: { fonte: 'MAYCOSANTOS', leiloeiro: 'Mayco Silva dos Santos (JUCERR 006/17)', base: 'https://maycosantos.lel.br', catalogo: '/api/lotes.json' },
   arremate: { fonte: 'ARREMATELEL', leiloeiro: 'Marcos Vinicius Menezes Quadros (Arremate)', base: 'https://www.arremate.lel.br', catalogo: '/leiloes-judiciais' },
   daux: { fonte: 'DAUXLEILOES', leiloeiro: 'Daux Leilões (Felipe Gonzaga Daux)', base: 'https://daux.com.br', catalogo: '/' },
+  valero: { fonte: 'VALEROLEILOES', leiloeiro: 'Valero Leilões (José Valero Santos Junior)', base: 'https://www.valeroleiloes.com.br', catalogo: '/leiloes?tipo=todos', maxPages: 12 },
 };
-export const TENANTS_VEICULOS = [TENANTS.carvalho, TENANTS.freire, TENANTS.celso, TENANTS.rossi, TENANTS.arremate, TENANTS.daux].map((t) => ({ ...t, catalogoVeiculos: t.catalogo }));
-export const TENANTS_IMOVEIS = [{ ...TENANTS.rossi, catalogo: '/leilao/LeilaoPorCategoria/2/leilao-imoveis' }, TENANTS.mayco, TENANTS.arremate, TENANTS.daux];
+export const TENANTS_VEICULOS = [TENANTS.carvalho, TENANTS.freire, TENANTS.celso, TENANTS.rossi, TENANTS.arremate, TENANTS.daux, TENANTS.valero].map((t) => ({ ...t, catalogoVeiculos: t.catalogo }));
+export const TENANTS_IMOVEIS = [{ ...TENANTS.rossi, catalogo: '/leilao/LeilaoPorCategoria/2/leilao-imoveis' }, TENANTS.mayco, TENANTS.arremate, TENANTS.daux, TENANTS.valero];
 
 const siteDe = (url) => Object.keys(TENANTS).find((k) => String(url || '').startsWith(TENANTS[k].base)) || null;
 const passou = (iso, agora) => !!iso && new Date(iso) < agora;
@@ -132,6 +135,8 @@ export function extrairUrlsDeEvento(html, base) {
     for (const m of h.matchAll(/href="(?:https:\/\/www\.celsocunhaleiloes\.com\.br)?(\/leilao\/(\d+)\/[^"?]+)"/g)) {
       out.set(m[2], base + m[1]); out.set(`${m[2]}c`, `${base}${m[1]}?situacao=1`);
     }
+  } else if (site === 'valero') {
+    for (const m of h.matchAll(/href="(?:https:\/\/www\.valeroleiloes\.com\.br)?(\/leiloes\/(\d+)(?:\/[^"?#]*)?)"/g)) if (!out.has(m[2])) out.set(m[2], base + m[1]);
   } else if (site === 'rossi') {
     for (const m of h.matchAll(/leilao\/detalhe\/(\d+)(?=[/"?])/g)) out.set(m[1], `${base}/leilao/detalhe/${m[1]}`);
   }
@@ -142,6 +147,7 @@ export function extrairUrlsDeLote(html, base, agora = new Date()) {
   const out = new Map(), h = String(html || ''), site = siteDe(base);
   if (site === 'carvalho') for (const u of detalhesCarvalho(h, base, agora).keys()) out.set(idDaUrl(u), u);
   if (site === 'mayco') for (const u of detalhesMayco(h, agora).keys()) out.set(idDaUrl(u), u);
+  if (site === 'valero') for (const m of h.matchAll(/href="(?:https:\/\/www\.valeroleiloes\.com\.br)?(\/lotes\/(\d+)(\/[^"?#]+)?)"/g)) if (!out.has(m[2]) || m[3]) out.set(m[2], base + m[1]);
   if (site === 'freire') for (const m of h.matchAll(/<option[^>]*value="(\d+)"[^>]*>\s*LOTE\s+\w+/gi)) out.set(m[1], `${base}/leilao/lote/${m[1]}`);
   if (site === 'celso') for (const c of h.split('<div class="item">').slice(1)) {
     const m = c.match(/href="(\/lote\/(\d+)\/[^"]+)"/);
@@ -177,6 +183,7 @@ export const detalhesDoCatalogo = (html, base, agora = new Date()) => {
 };
 export function candidataVeiculo(url) {
   const t = decodeURIComponent(String(url).split('#')[1] || '').split('|')[0];
+  if (siteDe(url) === 'valero') return !/\/lotes\/\d+\/./.test(url) || slugPareceVeiculo(url);
   if (siteDe(url) === 'daux') return /ve[íi]culo|motocic|autom[óo]vel|caminh|carro|\bmoto\b/i.test(t);
   if (siteDe(url) === 'arremate') return !/\b(?:apartamento|apto|casa|terreno|im[óo]vel|box|[áa]rea|campo|fra[çc][ãa]o)\b|\d\s+e\s+[A-Z]/i.test(t); // "CB500 e CG 125": dois bens num lote só
   return !t || veiculoNoTituloSolto(semVideo(t));
@@ -190,7 +197,7 @@ export function veiculoNoTituloSolto(t) {
 }
 export function idDaUrl(url) {
   const u = String(url || '').split('#')[0];
-  return (u.match(/[?&]id=(\d+)/) || u.match(/\/(?:lote\/(?:detalhe\/)?|detalhes\/)(\d+)/) || u.match(/\/(\d+)\/?$/) || [])[1] || null;
+  return (u.match(/[?&]id=(\d+)/) || u.match(/\/(?:lotes?\/(?:detalhe\/)?|detalhes\/)(\d+)/) || u.match(/\/(\d+)\/?$/) || [])[1] || null;
 }
 const semVideo = (t) => String(t || '').replace(/\[\s*v[íi]deos?\s*\]/gi, ' ').replace(/\s+/g, ' ').trim();
 
@@ -328,8 +335,46 @@ function detalheDaux(html, url, agora) {
   };
 }
 
+/** Valero: status, valores e praças estão no quadro lateral; o anúncio repetido do Comprei (PGFN) já entra pela fonte dele. */
+function detalheValero(html, url, agora) {
+  const h = decodificarEntidades(String(html || '').replace(/&nbsp;/g, ' ')), quadro = h.split('class="vl-bid-panel"')[1];
+  const nome = textoDe((h.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || '').replace(/^\s*(?:Lote|Item)\s+\w+\s*[-–—]\s*/i, '').trim();
+  if (!quadro || !nome) return null;
+  const q = textoDe(quadro.split(/Hist[óo]rico|class="vl-lote-lances"/)[0]);
+  const status = textoDe((quadro.match(/class="vl-status-pill[^"]*">([\s\S]*?)<\/span>\s*(?:<span|<\/div>)/) || [])[1] || '').trim();
+  const pracas = [...q.matchAll(/(?:\d\s*ª\s*Pra[çc]a|Pra[çc]a\s+[úu]nica)\s+(\d{2})\/(\d{2})\/(\d{2})\s+(\d{2}:\d{2})\s+R\$\s*([\d.,]+)/gi)]
+    .map((m) => ({ data: `20${m[3]}-${m[2]}-${m[1]}T${m[4]}:00-03:00`, valor: reais(m[5]) }));
+  const futuras = pracas.filter((p) => !passou(p.data, agora)), [p1, p2] = futuras.length ? futuras : pracas;
+  const corpo = (h.match(/class="vl-lote-desc-body[^>]*>([\s\S]*?)(?:<aside|<div class="vl-lote-docs")/) || [])[1] || '';
+  const desc = semPartes(textoDe(corpo.replace(/<\/(?:p|li|div)>|<br[^>]*>/gi, '. '))).replace(/(?:\s*\.){2,}/g, '.').trim();
+  // "Rua X — Bairro - Sapucaí-Mirim, MG"; há lote com o quadro só com a rua ou sem ele — aí vale o "CIDADE/UF" do nome ou do texto.
+  const endereco = textoDe((h.match(/Local do bem([\s\S]*?)(?:Ver mais|class="vl-bid-panel")/) || [])[1] || '').trim(), noLocal = endereco.match(/^(.*),\s*([A-Z]{2})$/);
+  const achada = noLocal ? { cidade: noLocal[1].split(/\s+[-–—]\s+/).pop().trim(), estado: noLocal[2] } : cidadePorBarra(nome, desc);
+  const fotos = [...new Set([...h.matchAll(/(?:data-full|src)="(https:\/\/www\.valeroleiloes\.com\.br\/storage\/lotes\/\d+\/fotos\/[^"]+)"/g)].map((m) => m[1]))];
+  const docs = [...h.matchAll(/<a href="([^"]+\/documentos\/[^"]+)"[^>]*>\s*<span><span class="name">([^<]*)/g)].map((m) => ({ url: m[1], nome: m[2].trim() }));
+  const doc = (r) => docs.find((d) => r.test(d.nome))?.url || null;
+  return {
+    titulo: nome, cidade: achada.cidade || null, estado: UFS.has(achada.estado) ? achada.estado : null,
+    // Com depositário nomeado o endereço pode ser o do próprio devedor: não vai como local de vistoria.
+    descricao: [desc || nome, endereco && !/deposit[áa]ri[oa]/i.test(desc) && `Local do bem: ${endereco}`].filter(Boolean).join('. '),
+    valor_avaliacao: reais((q.match(/Avalia[çc][ãa]o\s+R\$\s*([\d.,]+)/i) || [])[1]),
+    valor_minimo: p1?.valor || reais((q.match(/(?:Lance|Proposta)\s+(?:inicial|atual)\s+R\$\s*([\d.,]+)/i) || [])[1]),
+    data_leilao: p1?.data || null, data_leilao_2: p2?.data || null, valor_minimo_2: p2?.valor && p2.valor !== p1.valor ? p2.valor : null,
+    modalidade: /vl-badge[^>]*>\s*Venda direta/i.test(h) ? 'venda_direta' : /vl-badge[^>]*>\s*Extrajudicial/i.test(h) ? 'extrajudicial' : 'judicial',
+    area_m2: extrairArea(`${nome} ${desc}`) || 0, numero_matricula: (textoDe(h).match(/,\s*[A-Z]{2}\s+Matr[íi]cula\s+([\d.]*\d)/) || [])[1] || null,
+    link_edital: doc(/edital/i), link_matricula: doc(/matr[íi]cula/i), fotos, link_foto: fotos[0] || null, naoImovel: slugPareceVeiculo(url),
+    encerrado: !/^(?:aguardando|ativo|aberto|em andamento|em breve|em disputa)/i.test(status) || /comprei\.pgfn\.gov\.br\/anuncio/i.test(h) || (pracas.length > 0 && !futuras.length),
+  };
+}
+/** Nome e CPF das partes do processo não vão ao app; "com o depositário" fica, porque diz onde o bem está. */
+const semPartes = (t) => String(t || '')
+  .replace(/\s*\(\s*(?:CPF|CNPJ)[^)]*\)/gi, '').replace(/\b(?:CPF|CNPJ|CIC|RG)\b[^\d.;]{0,12}[\d./-]{6,}/gi, '')
+  .replace(/\b(?:Propriet[áa]ri[oa]s?|Exequentes?|Executad[oa]s?|Requerentes?|Requerid[oa]s?|Credor(?:a|es)?|Devedor(?:a|es)?)\s*:\s*[^.;]*(?:[.;]|$)/gi, '')
+  .replace(/\b(Deposit[áa]ri[oa])\s*:\s*[^.;]*/gi, '$1 nomeado(a) nos autos').replace(/\s+/g, ' ').trim();
+
 export function parseDetalhe(html, url, opts) {
   const agora = opts?.agora || new Date(), site = siteDe(url);
+  if (site === 'valero') return detalheValero(html, url, agora);
   return site === 'freire' ? detalheFreire(html, url, agora) : site === 'celso' ? detalheCelso(html) : site === 'rossi' ? detalheRossi(html, url, agora) : site === 'arremate' ? detalheArremate(html, url, agora) : site === 'daux' ? detalheDaux(html, url, agora) : null;
 }
 /** Título de veículo: na Rossi o cartão mistura nome e ficha; nos outros já vem limpo. */
@@ -338,7 +383,8 @@ export function parseDetalheVeiculo(html, url, opts) {
   return det && siteDe(url) === 'rossi' ? { ...det, titulo: limparNome(det.titulo) || det.titulo } : det;
 }
 export function montarRow(url, det, tenant) {
-  return montarRowDom(String(url).split('#')[0], det, tenant, idDaUrl(url), inferirTipo);
+  const row = montarRowDom(String(url).split('#')[0], det, tenant, idDaUrl(url), inferirTipo);
+  return det.valor_minimo_2 ? { ...row, valor_minimo_2: det.valor_minimo_2 } : row;
 }
 /** Veículo leva a galeria inteira; a tabela de imóveis não tem essa coluna. */
 export const montarRowVeiculo = (url, det, tenant) => ({ ...montarRow(url, det, tenant), ...(det.fotos?.length ? { fotos: det.fotos } : {}) });

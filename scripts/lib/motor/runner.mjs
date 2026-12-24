@@ -292,6 +292,8 @@ const DIAS_FOME = 3;
 // Lote cuja 1ª praça venceu há até `DIAS_TRANSICAO` e que não foi relido desde então vai para a frente, da praça mais
 // antiga para a mais nova, até METADE do teto (mín. 1). Sem `data_leilao` no meta, nada muda.
 const DIAS_TRANSICAO = 3;
+const DIAS_REMARCADO = 5;
+const REMARCADOS_TETO = 10;
 // Fim do dia da praça em Brasília: "2026-11-18" → 2026-11-18T23:59:59-03:00 (a praça pode ser à noite).
 const fimDaPraca = (d) => (/^\d{4}-\d{2}-\d{2}/.test(String(d || '')) ? Date.parse(`${String(d).slice(0, 10)}T23:59:59-03:00`) : null);
 // Linhas por upsert: 100 × ~28 ms ≈ 3 s, longe do statement timeout mesmo com a base sob carga.
@@ -354,9 +356,17 @@ export function planejarAlvo({ urls, meta, chaveDe, maxLotes, maxRefresh, recusa
     .slice(0, Math.floor(teto / 2));
   for (const c of famintos) boostIds.add(c.id);
   const conhecidas = [...transicao, ...semFotoBoost, ...famintos, ...porOrdemBase.filter(c => !boostIds.has(c.id))];
-  const releitura = conhecidas.slice(0, teto).map(c => c.url);
+  // REMARCADOS (24/12, MLLEILOES): lote desligado por praça vencida que o site CONTINUA listando pode ter ganhado data nova
+  // (Nortelândia: 17/11 → 17/02/2027) e nunca era relido. Entra no fim da releitura (que nunca paga), no máximo
+  // REMARCADOS_TETO por rodada e só depois de DIAS_REMARCADO sem leitura; o que segue vencido vai para a memória de recusa.
+  const vencidos = urls.filter(u => { const m = meta.get(chaveDe(u)); return m && m.ativo === false && m.suprimido_motivo === 'praca_vencida'
+      && !recusados.has(chaveDe(u)) && (Date.parse(m.atualizado_em) || 0) < agora - DIAS_REMARCADO * 864e5; })
+    .sort((a, b) => (Date.parse(meta.get(chaveDe(a)).atualizado_em) || 0) - (Date.parse(meta.get(chaveDe(b)).atualizado_em) || 0) || (chaveDe(a) < chaveDe(b) ? -1 : 1));
+  const vagas = Math.min(vencidos.length, REMARCADOS_TETO, Math.max(teto - conhecidas.length, Math.floor(teto / 4)));
+  const remarcados = vencidos.slice(0, Math.max(0, vagas));
+  const releitura = [...conhecidas.slice(0, teto - remarcados.length).map(c => c.url), ...remarcados];
   return {
-    novos, releitura, voltaram,
+    novos, releitura, voltaram, remarcados,
     alvo: [...novos.slice(0, maxLotes), ...releitura],
     iReleitura: usadosPorNovos,
   };
@@ -406,22 +416,24 @@ export async function coletarTenant(supabase, fetchFonte, tenant, cfg, { maxLote
     // Memória de recusa (#238). Falhar aqui só custa leitura repetida (o comportamento antigo), nunca dado
     // errado — então segue sem ela, mas deixa o motivo no log.
     const recusados = new Set();
-    const semMeta = ids.filter(id => !meta.has(id));
+    const semMeta = ids.filter(id => !meta.has(id) || meta.get(id).suprimido_motivo === 'praca_vencida');
     for (let i = 0; i < semMeta.length; i += 200) {
       const { data, error } = await supabase.from('coleta_lote_recusado')
         .select('fonte_id').in('fonte_id', semMeta.slice(i, i + 200)).gt('rever_apos', new Date().toISOString());
       if (error) { console.log(`⚠️ [${tenant.fonte}] memória de recusa ilegível — segue relendo os recusados: ${error.message}`); break; }
       for (const r of data || []) recusados.add(r.fonte_id);
     }
-    nRecusados = recusados.size;
+    nRecusados = [...recusados].filter(id => !meta.has(id)).length;
     // Fonte NUNCA coletada (nada no banco): `novos` são todas as urls e não há releitura —
     // o caminho antigo, intacto.
-    const { novos, releitura, alvo, iReleitura, voltaram } = planejarAlvo({
+    const { novos, releitura, alvo, iReleitura, voltaram, remarcados } = planejarAlvo({
       urls, meta, chaveDe: u => idFonte(tenant, cfg.parse.idDaUrl(u)),
       maxLotes, maxRefresh: cfg.maxRefresh, recusados,
     });
     for (const [k, m] of meta) if (m.ativo !== false) metaAtivo.add(k);
     let pararReleitura = false;
+    const remarcadosIds = new Set(remarcados.map(u => idFonte(tenant, cfg.parse.idDaUrl(u))));
+    const hojeBr = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
     voltaramIds = new Set(voltaram.map(u => idFonte(tenant, cfg.parse.idDaUrl(u))));
     console.log(`[${tenant.fonte}] no banco ${meta.size} · novos ${novos.length}${voltaram.length ? ` (${voltaram.length} voltaram ao catálogo)` : ''} · releitura ${releitura.length}${recusados.size ? ` · ${recusados.size} recusado(s) recentemente, pulados` : ''} · processando ${alvo.length}`);
     const t0 = Date.now();
@@ -489,12 +501,17 @@ export async function coletarTenant(supabase, fetchFonte, tenant, cfg, { maxLote
         encerrados++;
         const fid = idFonte(tenant, cfg.parse.idDaUrl(url));
         if (i < iReleitura) recusas.push({ fonte_id: fid, motivo: 'encerrado', dias: 30 });
+        else if (remarcadosIds.has(fid)) recusas.push({ fonte_id: fid, motivo: 'praça vencida, sem data nova', dias: 7 });
         // Lote ATIVO no acervo que a própria página diz encerrado (#277, 26/10): era só contado e seguia ativo — o
         // site ainda o lista, então o sweep de sumidos também não o tira (RAFAELLEILOEIRO: 5 de 6 ativos assim).
         else if (metaAtivo.has(fid)) { encerradosAtivos.push(fid); if (det.suspenso) suspensosAtivos.add(fid); }
         continue;
       }
       const row = cfg.parse.montarRow(url, det, tenant);
+      // Só volta quem tem data FUTURA na página: sem data, o que o tirou do ar continua valendo.
+      if (remarcadosIds.has(row.fonte_id) && ![row.data_leilao, row.data_leilao_2].some(d => d && String(d).slice(0, 10) >= hojeBr)) {
+        encerrados++; recusas.push({ fonte_id: row.fonte_id, motivo: 'praça vencida, sem data nova', dias: 7 }); continue;
+      }
       // Sem foto no parser, a do meta da página (og:image filtrado) — #289. anularFotoRepetida, adiante, ainda derruba
       // o og:image de TEMPLATE (o mesmo em todo lote).
       if (html) {

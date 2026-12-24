@@ -98,7 +98,7 @@ async function coletarTenant(cfg, fetchFonte, tenant) {
   v.cobertura?.zerar();
   let en = null;
   for (const catalogo of catalogos) {
-    const r = await enumerar(fetchFonte, { ...tenant, catalogo }, cfgV, { maxPages: cfgV.maxPages, debug: false, semBD: SEM_BD });
+    const r = await enumerar(fetchFonte, { ...tenant, catalogo }, cfgV, { maxPages: Math.max(cfgV.maxPages || 1, tenant.maxPages || 0), debug: false, semBD: SEM_BD });
     if (!en) { en = { ...r, urls: [...r.urls] }; continue; }
     en.urls = [...new Set([...en.urls, ...r.urls])];
     for (const [u, d] of r.detCatalogo || []) en.detCatalogo.set(u, d);

@@ -106,5 +106,25 @@ for (const [t, tipo] of [['YAMAHA/YS150 FAZER SED', 'moto'], ['HONDA/CB250F TWIS
 eq('título que começa pela cidade', [marcaModeloAno('ITAÚNA/MG - LAND ROVER EVOQUE 5D - 2013/2013 - Leilão 00005').marca, marcaModeloAno('HONDA/CG 160 FAN 2022/2022').marca], ['LAND ROVER', 'HONDA']);
 eq('a fonte está na lista dos veículos', FONTES_VEICULOS.some((x) => x.chave === 'sitesproprios' && x.veiculos), true);
 
+// ── Valero (24/12: saiu da Suporte para site próprio) ──
+{
+  const B = T.valero.base, lote = (o = {}) => `<h1 class="x">Lote 1 - ${o.nome || 'CASA COM 120 M² CENTRO'}</h1><span class="vl-badge vl-badge-dark">Judicial</span> Centro - Taubaté, SP <span>Matrícula 1.234</span>
+    <img src="${B}/storage/lotes/7/fotos/a.png"><div class="vl-lote-desc-body text-muted"><p>${o.desc || 'IMÓVEL: casa com área construída de 120,00 m²'}</p></div>
+    <div class="vl-lote-docs"><a href="${B}/storage/leiloes/5/documentos/e.pdf" class="d"> <span><span class="name">Edital</span></span></a><a href="${B}/storage/leiloes/5/documentos/m.pdf" class="d"> <span><span class="name">matrícula taubaté</span></span></a></div>
+    Local do bem <p>Rua Um — Centro - Taubaté, SP</p> Ver mais deste leilão <div class="vl-bid-panel"><span class="vl-status-pill"><span class="dot"></span>${o.status || 'Aguardando Início'}</span> <span class="vl-badge">1ª Praça</span></div>
+    Avaliação R$ 300.000,00 Lance inicial R$ 300.000,00 Praça Data Valor de Abertura 1ª Praça ${o.p1 || '14/01/27'} 13:30 R$ 300.000,00 2ª Praça 04/02/27 13:30 R$ 150.000,00 ${o.fim || ''}`;
+  const u = `${B}/lotes/7/casa-com-120-m-centro`, d = P.parseDetalhe(lote(), u, { agora });
+  eq('valero: casa', [d.titulo, d.cidade, d.estado, d.valor_minimo, d.valor_minimo_2, d.data_leilao, d.data_leilao_2, d.numero_matricula, d.encerrado, d.naoImovel],
+    ['CASA COM 120 M² CENTRO', 'Taubaté', 'SP', 300000, 150000, '2027-01-14T13:30:00-03:00', '2027-02-04T13:30:00-03:00', '1.234', false, false]);
+  eq('valero: documentos e id', [d.link_edital, d.link_matricula, P.montarRow(u, d, T.valero).fonte_id], [`${B}/storage/leiloes/5/documentos/e.pdf`, `${B}/storage/leiloes/5/documentos/m.pdf`, 'valeroleiloes_7']);
+  eq('valero: cidade com hífen; sem cidade no quadro, a do nome', [lote().replaceAll('Taubaté, SP</p>', 'Sapucaí-Mirim, MG</p>'), lote({ nome: 'TERRENO CENTRO EM BURITIZAL/SP' }).replace('Rua Um — Centro - Taubaté, SP', 'Rua Um')].map((x) => { const y = P.parseDetalhe(x, u, { agora }); return [y.cidade, y.estado]; }), [['Sapucaí-Mirim', 'MG'], ['Buritizal', 'SP']]);
+  const d2 = P.parseDetalhe(lote({ p1: '14/12/26' }), u, { agora });
+  eq('valero: 1ª praça vencida, vale a 2ª', [d2.valor_minimo, d2.data_leilao, d2.encerrado], [150000, '2027-02-04T13:30:00-03:00', false]);
+  eq('valero: arrematado, suspenso e anúncio do Comprei ficam fora', [{ status: 'Arrematado' }, { status: 'Suspenso' }, { fim: 'https://comprei.pgfn.gov.br/anuncio/detalhe/1' }].map((o) => P.parseDetalhe(lote(o), u, { agora }).encerrado), [true, true, true]);
+  const c = P.parseDetalhe(lote({ nome: 'VEÍCULO FIAT UNO 2010/2011', desc: 'VEÍCULO: Fiat Uno. Proprietário: executado FULANO DE TAL (CPF 000.000.000-00). Depositária: Beltrana de Tal (CPF 000.000.000-00). Bem com o executado.' }), `${B}/lotes/8/veiculo-fiat-uno-2010-2011`, { agora });
+  eq('valero: nome e CPF de parte não passam; onde o bem está, passa', [/fulano|beltrana|000\.000/i.test(c.descricao), /com o executado/.test(c.descricao), c.naoImovel], [false, true, true]);
+  eq('valero: eventos e lotes', [[...P.extrairUrlsDeEvento(`<a href="${B}/leiloes/5/a-b">x</a><a href="${B}/leiloes/agenda">y</a>`, B).keys()], [...P.extrairUrlsDeLote(`<a href="${B}/lotes/7">x</a><a href="${u}">y</a>`, B).values()]], [['5'], [u]]);
+}
+
 console.log(`${falhas ? '✗' : '✓'} sites-proprios: ${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

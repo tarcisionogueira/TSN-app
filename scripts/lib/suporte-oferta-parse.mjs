@@ -67,8 +67,8 @@ export const TENANTS = {
   ramos: { fonte: 'RAMOSLEILOES', leiloeiro: 'Ramos Leilões (Ely da Luz Ramos)', base: 'https://www.elydaluzramos.com.br' }, // 4 (SC)
   rodrigocosta: { fonte: 'RODRIGOCOSTA', leiloeiro: 'Rodrigo Costa Leiloeiro', base: 'https://www.rodrigocostaleiloeiro.com.br' }, // 3 (RJ)
   camila: { fonte: 'CAMILALEILOES', leiloeiro: 'Camila Leilões (Camila Nogueira Lima)', base: 'https://www.camilaleiloes.com.br' }, // 1 (RJ)
-  // FORA: sevidanesleiloeira.com.br — catálogo com 20 imóveis, mas a página de lote responde HTTP 500 (3 de 3 testadas
-  // pelo banco em 27/10, inclusive a URL exata do card): sem página lida não há lote.
+  // 24/12: a Sevidanes estava fora porque a página do lote respondia 500 (27/10); voltou a abrir.
+  sevidanes: { fonte: 'SEVIDANES', leiloeiro: 'Sandra Sevidanes (Sandra Regina Sevidanes Rodrigues, JUCERJA 165)', base: 'https://www.sevidanesleiloeira.com.br' }, // RJ
   // 28/10: Luiz Lobato estava em SUPORTE_TENANTS (front antigo) desde 29/08 com 0 lote — /buscador?categoria=2 dá 404, o
   // site migrou para este front. Seco: 22 enumerados, 22 lidos, 6 em aberto (MG/SP), cidade de todos pelo título.
   // 13/12: Luiz Lobato saiu deste front (catálogo 404) para o Next.js "openleiloes" — agora em motor/fontes/suportelei.mjs.

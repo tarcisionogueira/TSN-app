@@ -167,5 +167,18 @@ const eq = (nome, a, b) => {
   eq('sem lote em transição: ordem idêntica à de antes', sem.releitura, ['velho','antiga']);
 }
 
-console.log(falhas ? `\n${falhas} FALHA(S)` : '\n14/14 cenários passam');
+// 15) REMARCADO (24/12): praça vencida que o site continua listando é relida — só ela, no fim e nunca como lote novo
+{
+  const meta = metaDe([{u:'ativo',tocado:'2026-08-28T00:00:00Z',foto:1},{u:'venceu',tocado:'2026-08-10T00:00:00Z',ativo:false},
+    {u:'recente',tocado:'2026-08-28T00:00:00Z',ativo:false},{u:'gemeo',tocado:'2026-08-01T00:00:00Z',ativo:false},{u:'lembrado',tocado:'2026-08-01T00:00:00Z',ativo:false}]);
+  for (const u of ['venceu','recente','lembrado']) meta.get(`f_${u}`).suprimido_motivo = 'praca_vencida';
+  meta.get('f_gemeo').suprimido_motivo = 'gemeo_entre_leiloeiros';
+  const urls = ['ativo','venceu','recente','gemeo','lembrado'], recusados = new Set(['f_lembrado']);
+  const r = planejarAlvo({ urls, meta, chaveDe, maxLotes: 8, agora: AGORA, recusados });
+  eq('remarcado: só o vencido há dias, fora da memória de recusa', [r.remarcados, r.releitura, r.novos, r.iReleitura], [['venceu'], ['ativo','venceu'], [], 0]);
+  const cheio = planejarAlvo({ urls, meta, chaveDe, maxLotes: 1, agora: AGORA, recusados });
+  eq('sem folga, o ativo tem a vaga e o teto não estoura', cheio.releitura, ['ativo']);
+}
+
+console.log(falhas ? `\n${falhas} FALHA(S)` : '\n15/15 cenários passam');
 process.exit(falhas ? 1 : 0);

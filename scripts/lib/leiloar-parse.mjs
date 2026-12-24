@@ -153,6 +153,20 @@ export function extrairUrlsDeLote(html, base) {
   return urls;
 }
 export const idDaUrl = (url) => (String(url).match(/\/lote\/(\d+)/) || [])[1] || null;
+/** Há página `n` do MESMO leilão? A plataforma pagina pelo caminho: `leilao/27/2` (De Araújo, 24/12: 188 lotes em 4 páginas). */
+export function temPaginaDoLeilao(html, url, n) {
+  const id = (String(url).match(/\/leilao\/(\d+)/) || [])[1];
+  return !!id && new RegExp(`href=["'][^"']*leilao/${id}/${n}["']`).test(String(html || ''));
+}
+/** Título do cartão por URL do lote: há tema sem nome no endereço ("/lote/1548"), e é o nome que diz se é veículo. */
+export function titulosDosCartoes(html, base) {
+  const out = new Map();
+  for (const m of String(html || '').matchAll(/class="bem-card-descricao"[^>]*>\s*<a[^>]*href="([^"]*\/lote\/\d+[^"]*)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const titulo = limpar(m[2]);
+    try { if (titulo) out.set(new URL(new URL(m[1], base).pathname, base).href, titulo); } catch { /* href inválido: segue sem o título */ }
+  }
+  return out;
+}
 
 // "23/09/2026 às 14:00:00" → ISO com fuso de Brasília.
 const dataHora = (s) => {
@@ -259,7 +273,7 @@ export const matriculaDe = (t) => ((t.match(/matr[íi]cula(?:d[oa]\s+sob\s+o)?(?
 const dataPlausivel = (iso) => (iso && Number(iso.slice(0, 4)) <= new Date().getFullYear() + 3 ? iso : null);
 
 // ── 1º TEMPLATE (l-cabecalho-*) ──────────────────────────────────────────────────────────────────
-function parseClassico(h, url) {
+function parseClassico(h, url, agora) {
   const nomeLeilao = limpar((h.match(/class="l-cabecalho-nome">([\s\S]*?)<\/span>/i) || [])[1]);
   const local = limpar((h.match(/class="l-cabecalho-infos-local">([\s\S]*?)<\/span>/i) || [])[1]).replace(/^[\s,]+/, '');
   const curta = limpar((h.match(/<div id="l-lote-descricao">[\s\S]*?<p>([\s\S]*?)<\/p>/i) || [])[1]);
@@ -287,7 +301,9 @@ function parseClassico(h, url) {
   const fotoAbs = foto && !/default\.(jpe?g|png)/i.test(foto) ? new URL(foto.replace('/externo/../', '/'), url).href : null;
   const pdf = (h.match(/href="([^"]+\.pdf)"[^>]*class="l-itm-imprimir"/i) || h.match(/class="l-itm-imprimir"[^>]*href="([^"]+\.pdf)"/i) || [])[1];
   const edital = pdf ? new URL(pdf.replace(/\/externo\/bens\/\.\.\/\.\.\//, '/'), url).href : null;
-  const status = limpar((h.match(/<span id="l-status"[^>]*>([\s\S]*?)<\/span>/i) || [])[1]).toUpperCase();
+  let status = limpar((h.match(/<span id="l-status"[^>]*>([\s\S]*?)<\/span>/i) || [])[1]).toUpperCase();
+  // 24/12 (IPC): antes de a 1ª praça ABRIR a plataforma escreve "FECHADO" — ainda não recebe lance, não terminou.
+  if (status === 'FECHADO' && inicios[0] && Date.parse(inicios[0]) > agora) status = 'EM BREVE';
 
   return {
     nomeLeilao, status,
@@ -441,7 +457,7 @@ export function itemDoEdital(completa, curta) {
 // (PDF da matrícula) e auction (title "Extrajudicial - BRDE Balneário Camboriú/SC - 1º LEILÃO", next_date ISO).
 // Cada leilão é UMA praça (o 2º leilão é outro evento), então não há data_leilao_2.
 // "…, em Balneário Camboriú/SC" → a cidade só vale se o par existir no IBGE (maior sufixo de até 4 palavras).
-function cidadePorBarra(...textos) {
+export function cidadePorBarra(...textos) {
   for (const t of textos) {
     for (const m of String(t || '').matchAll(/((?:[A-Za-zÀ-ÿ'.-]+\s+){0,3}[A-Za-zÀ-ÿ'.-]+)\s*\/\s*([A-Z]{2})\b/g)) {
       const pal = m[1].trim().split(/\s+/);
@@ -492,9 +508,11 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
   const angular = !classico && /<script id="ng-state"/.test(h);
   const cabecalho = !classico && !angular && /<div class="cabecalho"[\s\S]*?<span class="nome">/i.test(h);
   if (!classico && !angular && !cabecalho && !/<b>\s*LOCAL:\s*<\/b>|class="mb-0 destaque"/i.test(h)) return null; // nenhum dos templates
-  const lido = classico ? parseClassico(h, url) : angular ? parseAngular(h, url) : cabecalho ? parseCabecalho(h, url) : parseResponsivo(h, url);
+  const lido = classico ? parseClassico(h, url, agora) : angular ? parseAngular(h, url) : cabecalho ? parseCabecalho(h, url) : parseResponsivo(h, url);
   if (!lido) return null;
   const { nomeLeilao, status, ...det } = lido;
+  // Tema sem fim claro da descrição (De Araújo): o quadro de lances e o código da página vinham juntos no texto do bem.
+  if (det.descricao) det.descricao = det.descricao.split(/\s*(?:[ÚU]LTIMOS LANCES SUPERADOS|var loteEl\b)/)[0].trim();
   // Leilão/lote de teste da plataforma: nunca vira lote.
   if (ehTeste(nomeLeilao) || ehTeste((String(url).match(/\/lote\/\d+\/([a-z0-9-]+)/) || [])[1])) return { encerrado: true, teste: true };
   // Status do lote diferente de ABERTO (VENDIDO, ENCERRADO, SUSPENSO, RETIRADO, CANCELADO…) = fora.

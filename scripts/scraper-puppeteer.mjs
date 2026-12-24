@@ -6043,7 +6043,7 @@ async function scraperLeilotech(browser) {
 const SUPORTE_TENANTS = [
   { domain: 'liderleiloes.com.br', leiloeiro: 'Líder Leilões' },
   // Backlog TRT-15 (recon 23/07 confirmou white-label SUPORTE, com imóveis reais):
-  { domain: 'valeroleiloes.com.br', leiloeiro: 'Valero Leilões' },
+  // valeroleiloes.com.br saiu daqui em 24/12: trocou a Suporte por site próprio (VALEROLEILOES, motor/fontes/sitesproprios.mjs).
   { domain: 'gustavoreisleiloes.com.br', leiloeiro: 'Gustavo Reis Leilões' },
   // Backlog SUPORTE (recon-suporte 20/08, GRÁTIS via Puppeteer): confirmados /buscador?categoria=2
   // com imóveis reais e SEM redirect PGFN. leilaobrasil ficou de fora (voltou 0 lotes — mudou de
