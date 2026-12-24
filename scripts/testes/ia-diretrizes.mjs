@@ -125,3 +125,11 @@ for (const f of [
 assert.match(revisarConsorcio('Oi.\n[[DOSSIE: a=b]]', notaSem), /\[\[DOSSIE: a=b\]\]$/);
 assert.doesNotMatch(revisarConsorcio('Certo.', notaSem, [F('Que valor de parcela do consórcio cabe no seu mês?')]), /Que valor de parcela/);
 console.log('✓ consórcio sem capital: uma pergunta só, a da parcela, com o link');
+
+// Com capital, o leilão não entra (frases reais da 3ª rodada): lance é o do consórcio.
+const l1 = revisarConsorcio('Sim. Com os 150 mil, dá pra usar como lance num leilão para aumentar a chance de contemplação do consórcio — a carta depois compra o imóvel. Claro que lance não garante contemplação.\n\nQue valor de imóvel?', comCapital);
+assert.match(l1, /lance no consórcio para aumentar a chance/); assert.doesNotMatch(l1, /leil/);
+const l2 = revisarConsorcio('O negócio é que o lance aumenta a chance, mas não garante a contemplação, então você precisa estar preparada também para arrematar direto em leilão se encontrar um imóvel bom.\n\nQue valor de imóvel?', comCapital);
+assert.equal(l2, 'O negócio é que o lance aumenta a chance, mas não garante a contemplação.\n\nQue valor de imóvel?');
+assert.match(revisarConsorcio('A carta não paga lance de leilão. O lance não garante. Que valor?', comCapital), /não paga lance de leilão/);
+console.log('✓ consórcio com capital: não puxa para o leilão');

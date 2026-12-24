@@ -163,6 +163,20 @@ export const comMinimoCerto = (texto) => [MINIMO_CERTO, ...(String(texto || '').
  * CONSÓRCIO de quem tem capital: garante no código o que a IA esquecia no ensaio (24/12): dizer que o lance não garante a
  * contemplação, e não chamar o caminho de "consórcio + leilão". Só mexe quando a nota de capital valeu. Puro.
  */
+/** Tira da resposta o convite ao leilão. Fica só a frase que NEGA ("a carta não paga lance de leilão"). O lance é o do consórcio. */
+const FALA_LEILAO = /leil[ãa]o|leil[õo]es|arremat/i;
+const NEGA_LEILAO = /(n[ãa]o|nunca|nem)[^.!?,;]{0,40}(leil|arremat)|caminhos separados/i;
+function semLeilao(texto) {
+  return texto
+    .replace(/cons[óo]rcio\s*(\+|e|com)\s*leil[ãa]o/gi, 'consórcio para aluguel')
+    .replace(/(lances?) (num|no|em|em um|de|do) leil[ãa]o(?=[^.!?]{0,60}contempla)/gi, '$1 no consórcio')
+    .split(/(\n+)/).map((p) => (/^\n*$/.test(p) ? p : p.split(/(?<=[.!?])\s+/).map((f) => {
+      if (!FALA_LEILAO.test(f) || NEGA_LEILAO.test(f)) return f;
+      const corte = f.slice(0, f.search(FALA_LEILAO)).search(/\s*[,;—–][^,;—–]*$/);
+      const curta = corte > 40 ? `${f.slice(0, corte).trim()}.` : '';
+      return FALA_LEILAO.test(curta) ? '' : curta;
+    }).filter(Boolean).join(' '))).join('').replace(/\n{3,}/g, '\n\n').trim();
+}
 const PERGUNTA_PARCELA = 'Que valor de parcela do consórcio cabe no seu mês?';
 /** Quem NÃO tem capital: saem as perguntas da IA (ela perguntava reserva, cidade, aluguel) e a ideia de que a carta só serve depois do arremate. */
 function semCapital(texto, jaPerguntou) {
@@ -180,7 +194,7 @@ export function revisarConsorcio(texto, nota, mensagens = []) {
     return semCapital(String(texto), (mensagens || []).some((m) => String(m?.conteudo || '').includes(PERGUNTA_PARCELA)));
   }
   if (!texto || !String(nota || '').includes('Ela TEM capital')) return texto;
-  let t = String(texto).replace(/cons[óo]rcio\s*(\+|e|com)\s*leil[ãa]o/gi, 'consórcio para aluguel');
+  let t = semLeilao(String(texto));
   const avisou = /(n[ãa]o|nem|sem)[^.!?\n]{0,40}(garant|certeza)/i.test(t);
   if (!avisou) {
     const aviso = 'Só um ponto: o lance aumenta a chance, mas não garante a contemplação.';
