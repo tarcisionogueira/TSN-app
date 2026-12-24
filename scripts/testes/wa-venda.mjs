@@ -42,5 +42,7 @@ const comLink = segurarLinkVenda(`Aqui está:\n${CURSO}\n\nO que achou de dar es
 assert.ok(comLink.endsWith(PEDE_COMPROVANTE)); assert.ok(comLink.includes(CURSO)); assert.doesNotMatch(comLink, /\?$|O que achou/m);
 assert.ok(deu.endsWith(PEDE_COMPROVANTE));
 assert.doesNotMatch(segurarLinkVenda(`De novo: ${CURSO}`, [I(PEDE_COMPROVANTE), P('manda o link do curso')], CAT), /comprovante/);
+const dela2 = segurarLinkVenda(`Aqui: ${CURSO}\nMe manda o print do comprovante, combinado?`, [ofC, P('Sim')], CAT);
+assert.match(dela2, /combinado\?\n\nO acesso é liberado/); assert.equal((dela2.match(/comprovante/g) || []).length, 1);
 assert.match(PEDE_COMPROVANTE, /compensado/); assert.doesNotMatch(direto, /comprovante/);
 console.log('✓ link de venda só depois do sim');

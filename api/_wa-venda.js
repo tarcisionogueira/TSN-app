@@ -57,11 +57,15 @@ export function entregarLinkVenda(resposta, mensagens = [], catalogo = '') {
   return `${sem || 'Que bom!'}\n\nÉ só abrir este link e escolher a forma de pagamento:\n${link}`;
 }
 
-export const PEDE_COMPROVANTE = 'Depois de pagar, me manda aqui o print do comprovante para eu registrar a sua compra. O acesso é liberado automaticamente assim que o pagamento for compensado.';
+const LIBERA = 'O acesso é liberado automaticamente assim que o pagamento for compensado.';
+export const PEDE_COMPROVANTE = `Depois de pagar, me manda aqui o print do comprovante para eu registrar a sua compra. ${LIBERA}`;
 /** Link de pagamento vai com o pedido do print (24/12, dono: só registro; quem libera é a compensação). Pede uma vez por conversa. Puro. */
 export function pedirComprovante(resposta, mensagens = []) {
   const txt = String(resposta || '');
-  if (!RE_LINK_VENDA.test(txt) || /comprovante/i.test(txt) || mensagens.some((m) => m.autor_tipo !== 'cliente' && /comprovante/i.test(String(m.conteudo || '')))) return txt;
+  if (!RE_LINK_VENDA.test(txt)) return txt;
+  // A IA já pediu o print com as palavras dela: falta só dizer o que libera o acesso.
+  if (/comprovante/i.test(txt)) return /compensa/i.test(txt) ? txt : `${txt.trim()}\n\n${LIBERA}`;
+  if (mensagens.some((m) => m.autor_tipo !== 'cliente' && /comprovante/i.test(String(m.conteudo || '')))) return txt;
   // Pergunta solta depois do link ("o que achou de dar esse passo?") disputa com a compra: sai.
   const linhas = txt.split('\n'); const i = linhas.findLastIndex((l) => RE_LINK_VENDA.test(l));
   const fim = linhas.slice(i + 1).map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' '));
