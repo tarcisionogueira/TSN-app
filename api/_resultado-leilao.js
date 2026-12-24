@@ -103,6 +103,35 @@ function apurarSuporte(html, txt, hojeISO) {
   return null;
 }
 
+// ─── SUPORTE LEILÕES, página nova (`/eventos/leilao/…/lote/N`) — 24/12, 381 páginas lidas ──────────
+// O lote vem em `var lote = {…,"sobra":false,"status":100,…,"valorArremate":19800,…}` dentro de <script>, sem a
+// palavra "vendido" no texto: 177 veículos e 5 imóveis ARREMATADOS estavam "indeterminado", e 35 veículos ainda
+// ABERTOS saíam "sem lance" (o genérico lia o rótulo do modelo). Códigos do próprio site (lote.*.js, STATUS_*):
+// 0 rascunho · 1 aberto · 2 em pregão · 3 aberto p/ propostas · 5 homologando · 7 condicional · 8 sem licitantes ·
+// 9 baixa oferta · 10 retirado · 11 cancelado · 12 prejudicado · 31 repasse · 100 vendido.
+// Devolve `undefined` quando a página não tem esse bloco (o chamador segue para os outros leitores); `null` =
+// leu e o estado não é resultado (condicional, baixa oferta, código novo) — o genérico não pode opinar.
+export function apurarSuporteLote(html, hojeISO) {
+  const i = String(html).search(/\bvar\s+lote\s*=\s*\{"id":\d+/);
+  if (i < 0) return undefined;
+  const lote = String(html).slice(i).split('\n')[0];
+  const st = lote.match(/"sobra":(?:true|false|null),"status":(\d+)/);
+  if (!st) return undefined;
+  const num = (k) => { const m = lote.match(new RegExp(`"${k}":"?(\\d+(?:\\.\\d+)?)"?[,}]`)); return m ? Number(m[1]) : 0; };
+  const temLance = num('valorLanceAtual') > 0;
+  switch (Number(st[1])) {
+    case 100: { const v = num('valorArremate') || num('valorLanceAtual'); return { resultado: 'vendido', valor: v >= 1000 ? v : null }; }
+    case 8: return { resultado: 'sem_lance', valor: null };
+    case 31: return temLance ? null : { resultado: 'sem_lance', valor: null };
+    case 10: case 11: case 12: return { resultado: 'cancelado', valor: null };
+    case 0: case 1: case 2: case 3: case 5: {
+      const d2 = (lote.match(/"data2":\{"date":"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/) || []);
+      return { resultado: null, aberto: true, novaData: d2[1] && d2[1] > hojeISO ? { data_leilao_2: `${d2[1]}T${d2[2]}:00-03:00` } : null };
+    }
+    default: return null;
+  }
+}
+
 // ─── FRAZÃO (frazaoleiloes.com.br) — 05/10, #44, página real lida por pg_net ──────────────────
 // 112 de 117 lotes "indeterminado". Causa: o lote seguia ABERTO — "Liberado para Lance" com o 2º
 // leilão por vir ("2º Leilão: 05/10/2026 às 15h00") —, mas sem a data da 2ª praça no acervo o cron
@@ -206,6 +235,10 @@ export function apurarResultadoDoTexto(html, url = '') {
   if (/frazaoleiloes\.com\.br/i.test(String(url))) {
     const r = apurarFrazao(html, new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }));
     if (r) return r; // status não reconhecido → cai no genérico
+  }
+  {
+    const r = apurarSuporteLote(html, new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }));
+    if (r !== undefined) return r;
   }
   if (/\/oferta\/leilao\//i.test(String(url)) || /"statusString"\s*:/.test(String(html))) {
     const r = apurarSuporte(html, txt, new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }));

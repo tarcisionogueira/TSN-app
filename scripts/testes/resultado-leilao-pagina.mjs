@@ -53,6 +53,20 @@ ok(ler('<script>{"statusString":"Aberto para lances"}</script> sem data nenhuma'
   console.log('ok — BIASI lote removido é cancelado');
 }
 
+console.log('\nSUPORTE, página nova (var lote)');
+{
+  const U = 'https://exemplo.com.br/eventos/leilao/x/lote/1/carro';
+  const pg = (status, extra = '', leilao = '') => `<span>Sem lances</span><script>var lote = {"id":1,"numero":66,"sobra":false,"status":${status},"sucata":false,${extra}"arrematante":{"id":9,"status":2},"leilao":{"status":99${leilao}}};\nvar x = 1;</script>`;
+  const v = ler(pg(100, '"valorLanceAtual":"19800.00","valorArremate":19800,'), U);
+  ok(v?.resultado === 'vendido' && v.valor === 19800, 'código 100 → vendido, com o valor do arremate (era indeterminado)');
+  ok(ler(pg(8, '"valorLanceAtual":null,"valorArremate":null,'), U)?.resultado === 'sem_lance', 'código 8 → sem lance');
+  const ab = ler(pg(1, '"valorLanceAtual":null,'), U);
+  ok(ab?.aberto === true && ab.resultado === null && ab.novaData === null, 'código 1 → ainda aberto (era "sem lance" falso)');
+  ok(ler(pg(1, '', ',"data2":{"date":"2099-01-10 14:00:00.000000"}'), U)?.novaData?.data_leilao_2 === '2099-01-10T14:00:00-03:00', 'aberto com 2ª praça futura → leva a data');
+  ok(ler(pg(10), U)?.resultado === 'cancelado' && ler(pg(11), U)?.resultado === 'cancelado', 'retirado e cancelado saem');
+  ok(ler(pg(7, '"valorLanceAtual":"9000.00",'), U) === null && ler(pg(9, '"valorLanceAtual":"9000.00",'), U) === null, 'condicional e baixa oferta não são resultado');
+  ok(ler(pg(31), U)?.resultado === 'sem_lance' && ler(pg(31, '"valorLanceAtual":"9000.00",'), U) === null, 'repasse: sem lance só quando não houve lance');
+}
+
 console.log(falhas ? `\n✗ ${falhas} falha(s)\n` : '\n✓ todos os casos passaram\n');
 process.exit(falhas ? 1 : 0);
-
