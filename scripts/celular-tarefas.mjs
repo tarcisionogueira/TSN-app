@@ -82,6 +82,7 @@ export const LISTA = {
       SOLEON_VEICULOS: { arq: 'scripts/scraper-soleon.mjs', env: { SOLEON_VEICULOS: '1', SOLEON_NO_BD: '1', SOLEON_DRYRUN: '1', SOLEON_VEIC_MAX_LOTES: String(max), SOLEON_TENANTS: 'LANCEJA' } },
       ARNALDO: { arq: 'scripts/scraper-arnaldo.mjs', env: { ARNALDO_DRYRUN: '1' } },
       GLOBOLEILOES: { arq: 'scripts/scraper-globo.mjs', env: { GLOBO_DRYRUN: '1' } },
+      SEUIMOVELBB: { arq: 'scripts/scraper-seuimovelbb.mjs', env: { SEUIMOVELBB_DRYRUN: '1', SEUIMOVELBB_MAX_LOTES: String(max) } },
       LEJE: { arq: 'scripts/scraper-leje.mjs', env: { LEJE_DRYRUN: '1' } },
       BAYIT: { arq: 'scripts/scraper-bayit.mjs', env: { BAYIT_NO_BD: '1', BAYIT_DRYRUN: '1' } },
       DEGRAU_RESIDENCIAL: { arq: 'scripts/scraper-leilaoeletronico.mjs', env: { LEILAOELETRONICO_TENANTS: 'leilaonet,positivo', LEILAOELETRONICO_DRYRUN: '1' } },
