@@ -15,6 +15,10 @@ ok(apurarResultadoDoTexto(pag('Retirado', null, '900.00', 2), U)?.resultado === 
 ok(apurarResultadoDoTexto(pag('Arrematado Não Pago', '900', '900.00', 2), U) === null, 'Arrematado Não Pago → indeterminado');
 const ab = apurarResultadoDoTexto(pag('Aberto para Lance', null, null, 0, 222, '1º Encerramento - 01/01/2020 10:00 1º Ciclo - 04/01/2099 15:00 2º Ciclo - 09/01/2099 15:00'), U);
 ok(ab?.aberto && ab.novaData.praca1_fim.startsWith('2099-01-04') && ab.novaData.praca2_fim.startsWith('2099-01-09'), 'aberto → datas futuras');
+const un = apurarResultadoDoTexto(pag('Aberto para Lance', null, null, 0, 222, 'LEILÃO UNIFICADO 191 lotes Leilão - 18/02/2099 10:00'), U);
+ok(un?.novaData?.praca1_fim.startsWith('2099-02-18T10:00') && !un.novaData.praca2_fim, 'aberto com "Leilão - data" → data nova');
+const enc = apurarResultadoDoTexto(pag('Aberto para Lance', null, null, 0, 222, 'Leilão - 18/02/2099 10:00 Encerramento - 20/02/2099 10:00'), U);
+ok(enc?.novaData?.praca1_fim.startsWith('2099-02-20'), 'Encerramento manda sobre "Leilão -"');
 ok(apurarResultadoDoTexto(pag('Vendido', '6843', '6843.00', 19, 999, 'Vendido R$ 6.843,00'), U) === null, 'página de OUTRO lote não vira resultado deste');
 ok(paginaEncerradaLjud(pag('Vendido', '1', '1', 1), U) && !paginaEncerradaLjud(pag('Vendido', '1', '1', 1, 999), U) && !paginaEncerradaLjud('<html>Finalizado</html>', U), 'página encerrada só vale com o lote pedido');
 ok(!paginaEncerradaLjud(pag('Vendido', '1', '1', 1), 'https://outro.com.br/lote/1/222'), 'outro site não entra');

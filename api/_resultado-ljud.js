@@ -47,8 +47,11 @@ export function apurarLjud(html, url) {
   if (/^(retirado|exclu[ií]do|cancelado)$/.test(s)) return { resultado: 'cancelado', valor: null };
   if (/^aberto para lance/.test(s)) {
     // Segue aberto: devolve as datas FUTURAS da própria página (encerramento ou ciclo), para o imóvel não ficar vencido.
-    const ts = [...String(html).replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ')
-      .matchAll(/(?:Encerramento|Ciclo)\s*-\s*(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/gi)]
+    // "Leilão - 18/02/2027 10:00" (unificado do TRT-2) só vale sem Encerramento nem Ciclo, como em datasLjud.
+    const txt = String(html).replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ');
+    const ler = (rot) => [...txt.matchAll(new RegExp(`(?:${rot})\\s*-\\s*(\\d{2})\\/(\\d{2})\\/(\\d{4})(?:\\s+(\\d{2}):(\\d{2}))?`, 'gi'))];
+    const achados = ler('Encerramento|Ciclo');
+    const ts = (achados.length ? achados : ler('Leil[ãa]o'))
       .map(([, d, m, a, hh = '23', mm = '59']) => `${a}-${m}-${d}T${hh}:${mm}:00-03:00`).filter((x) => Date.parse(x) > Date.now()).sort();
     if (!ts.length) return { resultado: null, aberto: true };
     const novaData = { praca1_fim: ts[0] };
