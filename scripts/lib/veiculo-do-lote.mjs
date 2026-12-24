@@ -26,7 +26,8 @@ const RE_NAO_VEICULO = /\b(sucata|(?:portas?|rodas?|pneus?|bancos?|motor|pe[çc]
 // 28/11 (ANANDALEILOES: 27 imóveis gravados como "carro" — "Apto c/ 02 qtos", "Cobertura Duplex", "Casa de 2 pav c/
 // 268m²", "Lote c/ 420m²", "FRAÇÃO IDEAL DE 50% DE LOTE", "ÁREA DE 74,5 HECTARES"): o título não tinha nenhum termo daqui
 // e a palavra "veículo" do menu/ficha decidia. Termos ESPECÍFICOS — "lote" sozinho é comum em veículo ("Lote 01 - Uno").
-const RE_IMOVEL_FORTE = /\b(im[óo]vel|terreno|apartamento|apto|matr[íi]cula\s+n|casa\s+(?:t[ée]rrea|residencial|de|com|c\/)|sobrado|cobertura\s+(?:duplex|triplex|linear|de|com|c\/)|sala\s+comercial|galp[ãa]o|fazenda|ch[áa]cara|s[íi]tio|propriedade\s+rural|[áa]rea\s+rural|hectares?|fra[çc][ãa]o\s+ideal|lote\s+(?:urbano|rural|murado)|lote\s+(?:de|com|c\/)\s*\d[\d.,]*\s*m|qtos|quartos)(?![\wÀ-ÿ])/i;
+// 24/12 (VZ Leilões): "Uma Gleba de Terras … Buritis/MG" saía carro — o "/MG" casava com a marca MG.
+const RE_IMOVEL_FORTE = /\b(im[óo]vel|terreno|glebas?|apartamento|apto|matr[íi]cula\s+n|casa\s+(?:t[ée]rrea|residencial|de|com|c\/)|sobrado|cobertura\s+(?:duplex|triplex|linear|de|com|c\/)|sala\s+comercial|galp[ãa]o|fazenda|ch[áa]cara|s[íi]tio|propriedade\s+rural|[áa]rea\s+rural|hectares?|fra[çc][ãa]o\s+ideal|lote\s+(?:urbano|rural|murado)|lote\s+(?:de|com|c\/)\s*\d[\d.,]*\s*m|qtos|quartos)(?![\wÀ-ÿ])/i;
 
 /**
  * Pré-filtro pelo SLUG da URL (21/10, Leilão Brasil/Luthero: a home lista ~290 anúncios de tudo e o

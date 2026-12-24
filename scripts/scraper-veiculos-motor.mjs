@@ -162,6 +162,8 @@ async function coletarTenant(cfg, fetchFonte, tenant) {
     const det = detPronto || await (v.parseDetalhe || cfg.parse.parseDetalhe)(r.html, url, { fetchFonte, tenant });
     if (!det) { sem++; continue; }
     if (det.encerrado) { motivos.set('encerrado', (motivos.get('encerrado') || 0) + 1); lembrar(url, 'encerrado', 30); continue; }
+    // O catálogo já deu o lote, mas os documentos moram na página dele (Suporte clássico, 24/12).
+    if (detPronto && v.completarDet) await v.completarDet(det, url);
     const imo = cfg.parse.montarRow(url, det, tenant);
     // Gancho por fonte: o que a página de VEÍCULO tem e o parser de imóvel não lê (título real,
     // comitente, local). Só preenche o que veio — nunca troca dado lido por vazio.

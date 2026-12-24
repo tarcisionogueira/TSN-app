@@ -20,6 +20,9 @@ export default {
   maxPagesEvento: 1,
   maxEventos: 40,
   tenants: Object.values(TENANTS),
+  // VEÍCULOS (24/12): a home lista leilão de todo tipo e o lote de carro mora no mesmo endereço do de imóvel. O endereço não
+  // diz o que é; quem decide é `veiculoDoLote` (o recusado fica na memória, não é relido toda rodada).
+  veiculos: { catalogo: '/', maxPages: 1 },
   parse: { extrairUrlsDeEvento, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'SoftGT (PHP, HTML do servidor)', acesso: 'fetch-direto', custo: 'gratis', anti_bot: 'nenhum',

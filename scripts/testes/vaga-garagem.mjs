@@ -60,3 +60,5 @@ assert.equal(vg322({ titulo: 'Imóvel', descricao: 'Descrição: Apartamento 302
 assert.equal(vg322({ titulo: '(PORTO ALEGRE/RS) APARTAMENTO 301 COM BOX', descricao: '' }), false, 'apartamento com box no título continua imóvel');
 assert.equal(vg322({ titulo: 'Mat. 2.636', descricao: 'Casa de alvenaria com garagem para 2 carros' }), false, 'casa com garagem continua imóvel');
 console.log('vaga #322: todos os casos passaram');
+assert.equal(vg322({ titulo: 'Direito Real de Uso da Vaga de Garagem do Imóvel de Matrícula 53.669', descricao: '' }), true, 'PB Castro 3498 (24/12): direito real de uso da vaga');
+assert.equal(vg322({ titulo: 'Direito Real de Uso do Terreno com 300 m²', descricao: '' }), false, 'direito real de uso de terreno continua imóvel');

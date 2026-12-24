@@ -490,7 +490,8 @@ export function ehForaDoAcervo(imovel) {
 const RE_VAGA_INICIO = /^((uma?|01|02|03|04|duas|tr[eê]s|\d{1,2})\s*(\([^)]*\)\s*)?)?(vagas?|box(es)?|garage(m|ns)|estacionamentos?)(?![a-zà-ú])/;
 const VAGA_AREA_MAX = 70;
 // 01/11 (#322): + "(CANOAS/RS) " e "DIREITOS E AÇÕES SOBRE O " antes do box (RAUPP 6597 escapava).
-const RE_VAGA_PREFIXO = /^\s*(\(?\s*lote\s*\d+\s*\)?\s*[-:]?\s*|oportunidade\s*:\s*|im[oó]vel\s*:\s*|\(\s*[a-zà-ú' .-]{2,40}\s*\/\s*[a-z]{2}\s*\)\s*|(os\s+)?direitos(\s+e\s+a[çc][õo]es)?\s+(aquisitivos\s+)?(sobre|do|da|de)\s+(o|a)?\s*|[-–:.\s]+|\d+\s*[-–.)]\s+)*/;
+// "Direito real de uso da vaga de garagem do imóvel de matrícula…" (24/12, PB Castro) também é vaga.
+const RE_VAGA_PREFIXO = /^\s*(direito\s+real\s+de\s+uso\s+(sobre\s+)?(d?[oa]\s+)?|\(?\s*lote\s*\d+\s*\)?\s*[-:]?\s*|oportunidade\s*:\s*|im[oó]vel\s*:\s*|\(\s*[a-zà-ú' .-]{2,40}\s*\/\s*[a-z]{2}\s*\)\s*|(os\s+)?direitos(\s+e\s+a[çc][õo]es)?\s+(aquisitivos\s+)?(sobre|do|da|de)\s+(o|a)?\s*|[-–:.\s]+|\d+\s*[-–.)]\s+)*/;
 // Título que não diz nada ("Imóvel", "Lote 3", "Mat. 2.636"): o que está à venda está no começo da descrição (ALEMAO 14685: "BOX 02 do edifício…").
 const RE_VAGA_TITULO_GENERICO = /^\s*(im[oó]vel|lote\s*\d*|mat(r[ií]cula)?\.?\s*(n[º°o.]*\s*)?[\d.]+)\s*$/i;
 const RE_VAGA_UNIDADE_TITULO = /(apartament|(?<![a-zà-ú])apto(?![a-zà-ú])|(?<![a-zà-ú])casa(?![a-zà-ú])|sobrado|(?<![a-zà-ú])sala(?![a-zà-ú])|(?<![a-zà-ú])loja(?![a-zà-ú])|terreno|pr[eé]dio|galp[aã]o|cobertura|kitnet|(?<![a-zà-ú])studio(?![a-zà-ú])|(?<![a-zà-ú])flat(?![a-zà-ú])|conjunto\s+comercial)/i;

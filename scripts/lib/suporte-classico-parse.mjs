@@ -17,6 +17,7 @@
 import { decodificarEntidades } from '../../api/_texto-imovel.js';
 import { inferirTipo, extrairArea } from './leilaopro-parse.mjs';
 import { plaus, montarRowDom } from './dom-parse-util.mjs';
+import { docsDoHtml, montarDocumentos } from './docs-do-lote.mjs';
 import { brl, dataBR, cidadeIbge, cidadeDoTexto, RE_FECHADO, checarQualidade } from './suporte-next-parse.mjs';
 
 export const TENANTS = {
@@ -25,6 +26,8 @@ export const TENANTS = {
   marco: { fonte: 'MARCOLEILOES', leiloeiro: 'Marco Aurélio Leiloeiro', base: 'https://www.marcoleiloes.com.br' },
   // 07/12 (retriagem_0712): home voltou a responder (antes 404); mesmo template — /categoria/Imóveis → /lote/<id>/<slug>.
   mariano: { fonte: 'MARIANOLEILOES', leiloeiro: 'Mariano Leilões', base: 'https://www.marianoleiloes.com.br' },
+  // 24/12: MJ Leilões (SP) — leilões de prefeitura, imóvel e veículo. Card com "Primeira praça" (abertura) + "Encerramento".
+  mj: { fonte: 'MJLEILOES', leiloeiro: 'MJ Leilões', base: 'https://www.mjleiloes.com.br' },
 };
 
 const semTags = (h) => decodificarEntidades(String(h || '').replace(/<!--[\s\S]*?-->/g, '').replace(/<br\s*\/?>/gi, '\n')
@@ -60,14 +63,16 @@ export function totalDaCategoria(html, nome = 'Im') {
 
 export function detalheDoCard(c, url, { agora = new Date() } = {}) {
   const h = c.html;
-  const titulo = umaLinha((h.match(/<h3>([\s\S]*?)<\/h3>/) || [])[1]);
+  const titulo = umaLinha((h.match(/<h3[^>]*>([\s\S]*?)<\/h3>/) || [])[1]);
   if (!titulo) return null;
   const descricao = semTags((h.match(/<p class="descricao">([\s\S]*?)<div class="(?:info-more|lote-stats)"/) || [])[1]).slice(0, 8000) || null;
   const loc = umaLinha((h.match(/Localiza[çc][ãa]o:\s*([\s\S]*?)<\/small>/) || [])[1]);
   const [cidLoc, ufLoc] = loc.split(/\s*\/\s*/);
   const uf = /^[A-Z]{2}$/.test(String(ufLoc || '').trim().toUpperCase()) ? ufLoc.trim().toUpperCase() : null;
   const doTexto = cidadeDoTexto(`${titulo} | ${descricao || ''}`, uf);
-  const pracas = [...h.matchAll(/<strong>\s*(Primeira|Segunda|Terceira|[ÚU]nica)\s+pra[çc]a:\s*<\/strong>\s*([^<]+)/gi)]
+  // Card com "Encerramento:" e uma praça só (MJ): a praça é a ABERTURA dos lances; o leilão é no encerramento.
+  const fim = /Segunda\s+pra[çc]a/i.test(h) ? null : dataBR((h.match(/<strong>\s*Encerramento:\s*<\/strong>\s*([^<]+)/i) || [])[1]);
+  const pracas = fim ? [{ iso: fim, n: 'Encerramento', t: Date.parse(fim) }] : [...h.matchAll(/<strong>\s*(Primeira|Segunda|Terceira|[ÚU]nica)\s+pra[çc]a:\s*<\/strong>\s*([^<]+)/gi)]
     .map((m) => ({ iso: dataBR(m[2]), n: m[1] })).map((p) => ({ ...p, t: Date.parse(p.iso || '') })).filter((p) => Number.isFinite(p.t));
   const valor = plaus(brl((h.match(/<div class="stats valorAtual">\s*<span>([^<]*)<\/span>/) || [])[1]));
   const status = umaLinha((h.match(/<a class="lote-status[^"]*">([\s\S]*?)<\/a>/) || [])[1]);
@@ -90,6 +95,12 @@ export function detalheDoCard(c, url, { agora = new Date() } = {}) {
   };
 }
 
+/** Documentos da página do lote (edital do leilão + arquivos do bem). O PDF usado como FOTO na galeria não é documento. */
+export function documentosDaPagina(html, texto = '') {
+  const s = String(html || '').replace(/<a[^>]*>\s*<img[^>]*>\s*<\/a>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
+  return montarDocumentos(docsDoHtml(s), { texto });
+}
+
 export function detalhesDoCatalogo(html, base) {
   const out = new Map();
   for (const c of cards(html)) {
@@ -104,6 +115,6 @@ export function detalhesDoCatalogo(html, base) {
 export const parseDetalhe = () => null;
 export function montarRow(url, det, tenant) {
   const row = montarRowDom(url, det, tenant, det.id, inferirTipo);
-  return { ...row, tipo: det.tipo || row.tipo, link_edital: url };
+  return { ...row, tipo: det.tipo || row.tipo, link_edital: det.link_edital || url };
 }
 export { checarQualidade };

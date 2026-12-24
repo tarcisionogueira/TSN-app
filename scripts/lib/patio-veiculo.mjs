@@ -28,8 +28,11 @@ export const SINAL_EXECUTADO = /\b(n[ãa]o localizado|sujeito a busca e apreens[
 const SINAL_EM_MAOS_DE_PESSOA = /em m[ãa]os de\s+(?!.{0,40}(leiloeir|p[áa]tio|dep[óo]sito))/i;
 const SINAL_LOCAL_INFORMADO = /(local\s+(para|de)\s+vistoria|vistoria\s*:|localiza[çc][ãa]o( do bem)?\s*:|localiza[çc][ãa]o do bem|local do bem|bem (se )?encontra-se|endere[çc]o (do bem|para visita[çc][ãa]o|de visita[çc][ãa]o)|visita[çc][ãa]o(\s+externa)?\s*:|local de exposi[çc][ãa]o)/i;
 
+// "MOTOR: 31******57 - NÚMERO NÃO LOCALIZADO": o que não se achou foi a GRAVAÇÃO do número, não o veículo (MJ Leilões, 24/12).
+const RE_NUMERO_NAO_ACHADO = /\b(?:n[úu]mero|numera[çc][ãa]o|n[º°o]\.?|chassi|motor|c[âa]mbio|renavam|crlv|crv|documentos?|manual|estepe|hod[ôo]metro)(?:\s+d[eoa]s?\s+(?:motor|chassi|c[âa]mbio))?\s*:?\s*(?:-\s*)?n[ãa]o\s+localizad[oa]s?\b/gi;
+
 export function classificarPatio(texto) {
-  const t = String(texto || '');
+  const t = String(texto || '').replace(RE_NUMERO_NAO_ACHADO, ' ');
   if (SINAL_EXECUTADO.test(t)) return { status: 'excluido', motivo: 'sinal textual de bem ainda não recolhido/apreendido' };
   if (SINAL_PATIO.test(t)) return { status: 'confirmado', motivo: 'sinal textual de bem já em pátio/disponível' };
   if (SINAL_EM_MAOS_DE_PESSOA.test(t)) return { status: 'indefinido', motivo: 'bem "em mãos de" uma pessoa — pode ser o devedor' };

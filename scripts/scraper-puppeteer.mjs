@@ -49,6 +49,7 @@ import { localVeiculoZuk } from './lib/zuk-local-veiculo.mjs';
 import { galeriaDoHtml, montarFotos, fotosPreservadas } from './lib/galeria-veiculo.mjs';
 import { fotoDoMeta } from './lib/dom-parse-util.mjs';
 import { travaDoSweep, medianaTotais, tenantParcial, likePrefixo, MAX_PROTEGIDOS, codigosMapaZuk, semOsVivos, statusSuporteNavegado, todosFechadosNoSite, restantesPorEvento, amostraDoEvento, eventoFechadoNoSite } from './lib/sweep-trava.mjs';
+import { dataDoCartaoSuporte } from './lib/suporte-cartao.mjs';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -6109,9 +6110,12 @@ const SUPORTE_TENANTS = [
   // FICARAM DE FORA, de propósito: leiloesgoias.com.br (é o MESMO site da Bueno — mesmos 9 lotes, mesmo HTML);
   // kleiberleiloes/kleiberjrleiloes/alvaroantonioleiloes/lumussaleiloes (um banco só, os MESMOS 2 lotes nos quatro,
   // cidade ilegível no card — 27/10: o kleiberleiloes entrou como o representante do banco, bloco 27/10 abaixo); www.facanhaleiloes.com.br (= facanhaleiloes); emleilao.com.br (493 itens, todos
-  // "Leilão CAIXA … licitação aberta" — imóvel da Caixa, que já entra pela fonte CEF; duplicaria); trileiloes.com.br
-  // (vitrine de "Melhor Proposta" sem praça nem data, foto em 1 de 24 cards).
+  // "Leilão CAIXA … licitação aberta" — imóvel da Caixa, que já entra pela fonte CEF; duplicaria).
   { domain: 'buenoleiloes.com.br', leiloeiro: 'Bueno Leilões' },
+  // 24/12: TriLeilões ENTRA (Cristiano Schontag, JUCISRS 328 / JUCEPAR / JUCESC 565). O catálogo passou a trazer data. O
+  // evento "+ de 500 imóveis Brasil" (342 de 396 lotes no dia) é cópia dos anúncios do Comprei, que já coletamos na fonte
+  // COMPREI — a descrição diz "na Plataforma COMPREI". Fica fora pelo endereço; sobram os do próprio leiloeiro (54).
+  { domain: 'trileiloes.com.br', leiloeiro: 'TriLeilões (Cristiano da Rosa Schontag)', foraDoAcervo: /\/eventos\/leilao\/de-500-imoveis-brasil/i },
   { domain: 'facanhaleiloes.com.br', leiloeiro: 'Façanha Leilões' },
   { domain: 'maisleilao.com.br', leiloeiro: 'Mais Leilão' },
   { domain: 'peterlongo.leilao.br', leiloeiro: 'Peterlongo Leilões' },
@@ -6266,7 +6270,9 @@ function cidadeUfDoTexto(txt) {
 
 function mapLoteSuporte(l, tenant, datas = null, descDetalhe = null) {
   if (!l || !l.id) return null;
-  const titulo = String(l.descricao || l.tipo || '').replace(/\s+/g, ' ').trim();
+  // Lote que é cópia de outra fonte: pelo endereço do evento (tenant) ou pelo que a própria descrição declara.
+  if (tenant.foraDoAcervo?.test(l.href || '') || /na\s+Plataforma\s+COMPREI\b/i.test(descDetalhe || '')) return null;
+  const titulo = String(l.descricao || l.tipo || '').replace(/\s+/g, ' ').trim().replace(/^Melhor Proposta\s*\*+\s*/i, '');
   const loc = String(l.local || '').replace(/\s+/g, ' ').trim();
   const lm = loc.match(/^(.*?)\s*[-–]\s*([A-Za-z]{2})\s*$/);
   let cidade = lm ? lm[1].trim() : '';
@@ -6318,7 +6324,7 @@ function mapLoteSuporte(l, tenant, datas = null, descDetalhe = null) {
     url_lote: link,
     link_foto: (l.foto && /^https?:\/\//.test(l.foto)) ? l.foto : null,
     leiloeiro: tenant.leiloeiro,
-    data_leilao: datas?.primeira || null,
+    data_leilao: datas?.primeira || (datas?.segunda ? null : dataDoCartaoSuporte(l.cartao)),
     data_leilao_2: datas?.segunda || null,
     forma_pagamento: 'a_vista',
   };
@@ -6343,6 +6349,7 @@ function suporteParsePagina(page) {
         local: (c.querySelector('.r2 span, [class*="location"] + span')?.textContent || '').trim(),
         valor: (valEl?.textContent || '').trim(),
         foto: img ? (img.getAttribute('src') || '') : '',
+        cartao: (c.textContent || '').replace(/\s+/g, ' ').slice(0, 600),
       });
     });
     return out;
@@ -6379,7 +6386,7 @@ async function scraperSuporteTenant(browser, tenant) {
     for (const l of ordemVisita) {
       if (visitados >= MAX_DETALHE) break;
       const href = l.href ? (l.href.startsWith('http') ? l.href : `https://${tenant.domain}${l.href}`) : '';
-      if (!href || !/\/lote\//.test(href)) continue;
+      if (!href || !/\/lote\//.test(href) || tenant.foraDoAcervo?.test(href)) continue;
       try {
         await paginaLote.goto(href, { waitUntil: 'domcontentloaded', timeout: 30000 });
         const html = await paginaLote.content();

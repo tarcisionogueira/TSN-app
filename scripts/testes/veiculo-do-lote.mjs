@@ -66,3 +66,9 @@ console.log('\nveiculo-do-lote: todos os casos passaram');
   ok(r2.row?.modelo === 'A4 2.0T 180HP', `PESTANA Gasolina no fim → ${r2.row?.modelo} (${r2.motivo || ''})`);
 }
 if (falhas) process.exit(1);
+// 24/12 — VZ Leilões: "…Buritis/MG" casava com a marca MG e a gleba saía carro de R$ 3 milhões.
+{
+  const g = veiculoDoLote({ ...base, titulo: 'Uma Gleba de Terras no Distrito de Serra Bonita - Comarca de Buritis/MG', descricao: '' }, { id: 'g1', fonte: 'VZLEILOES' });
+  ok(!g.row, `gleba em Buritis/MG não é veículo (${g.motivo})`);
+  if (falhas) process.exit(1);
+}

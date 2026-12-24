@@ -14,7 +14,7 @@
  *             "ENDEREÇO DO BEM: … - Aparecida De Goiânia/GO", "DESCRIÇÃO DO BEM: …".
  */
 import { inferirTipo, extrairArea, proximaData, checarQualidade } from './leilaopro-parse.mjs';
-import { num, plaus, textoDe, titleCase, montarRowDom, cidadeUFBare, RE_IMG_DESCARTA } from './dom-parse-util.mjs';
+import { num, plaus, textoDe, titleCase, montarRowDom, cidadeUFBare, RE_IMG_DESCARTA, UF_POR_NOME } from './dom-parse-util.mjs';
 import { decodificarEntidades } from '../../api/_texto-imovel.js';
 import MUNICIPIOS from '../../api/_municipios.js';
 import { normCidade } from './inferir-uf.mjs';
@@ -35,9 +35,9 @@ export const TENANTS = {
   // parser (`cidadeDaDescricao` + descrição da seção "DETALHE DO LOTE"; testar:softgt-cidade). Home sem leilão hoje
   // (conferido pelo banco em 27/10) — ligada vazia, regra do dono.
   rmm: { fonte: 'RMMLEILOES', leiloeiro: 'RMM Leilões', base: 'https://rmmleiloes.com.br', catalogo: '/' }, // 0 (PR)
-  // pbcastro.com.br (PR) segue FORA: 21 leilões de 1 lote cada; a cidade agora sai do corpo (fixture 3470/1), mas a DATA
-  // da praça não está nem no leilão nem no lote — só no card da home ("1ª HASTA: 10/11/2026 - 11:00"), que o motor não
-  // leva até o detalhe — e moto/carro (Honda CG 160, Kia Sportage, Fiat Uno) passam como imóvel. Pede data do card.
+  // 24/12: PB Castro entra — a data, que só existe no cartão da home, agora chega ao lote (`datasDoCartao`), e carro/moto
+  // vão para a coleta de veículos (o motor de imóveis já os recusa pela descrição).
+  pbcastro: { fonte: 'PBCASTRO', leiloeiro: 'PB Castro Leilões (Plínio Barroso de Castro Filho)', base: 'https://www.pbcastro.com.br', catalogo: '/' },
 };
 
 /** Catálogo → leilões (nível 2 do motor). */
@@ -45,11 +45,34 @@ export const TENANTS = {
 // os três "nunca tiveram lote" desde 26/10 com 7 / 8 / 4 leilões abertos na home (Araújo: "IMÓVEIS (11)"). A página
 // do edital lista os lotes em `detalhe-lote/<L>/<O>`, que extrairUrlsDeLote já lê.
 export function extrairUrlsDeEvento(html, base) {
+  guardarDatasDosCartoes(html, base);
   const out = new Map();
   for (const m of String(html || '').matchAll(/href=["']?\/?((?:lotes|leiloes|detalhe-edital)\/(\d+))\/?(?=["'\s>])/gi)) {
     try { out.set(m[2], new URL(`/${m[1]}`, base).href); } catch { /* url inválida: ignora */ }
   }
   return out;
+}
+
+// DATA SÓ NO CARTÃO (24/12, PB Castro): "1ª HASTA: 02/02/2027 - 11:00 2ª HASTA: 18/02/2027" ou "VENDA DIRETA ATÉ 20/01/2027"
+// está no cartão da home e em nenhuma página de dentro. Guarda por site + leilão; `parseDetalhe` usa quando a página do
+// lote não tem "Data do Leilão". Cartão com duas rodadas de hastas: vale a primeira que ainda não terminou.
+const cartoes = new Map();
+export function datasDoCartao(texto, hoje = new Date().toISOString().slice(0, 10)) {
+  const t = String(texto || '');
+  const hastas = [...t.matchAll(/([12])\s*[ªº°]\s*(?:hasta|leil[ãa]o|pra[çc]a)\s*:?\s*(\d{2}\/\d{2}\/\d{4})/gi)].map((m) => [m[1], dataBr(m[2])]);
+  const rodadas = [];
+  for (const [n, d] of hastas) { if (n === '1' || !rodadas.length) rodadas.push([d, null]); else rodadas[rodadas.length - 1][1] = d; }
+  const r = rodadas.find(([a, b]) => (b || a) >= hoje) || rodadas[rodadas.length - 1];
+  if (r) return { data_leilao: r[0], data_leilao_2: r[1] };
+  const ate = dataBr((t.match(/\bat[ée]\s+(?:o\s+dia\s+)?(\d{2}\/\d{2}\/\d{4})/i) || [])[1]);
+  return ate ? { data_leilao: ate, data_leilao_2: null } : null;
+}
+function guardarDatasDosCartoes(html, base) {
+  for (const c of String(html || '').split(/<ul[^>]*class=["']chamada-leilao["'][^>]*>/i).slice(1)) {
+    const id = (c.match(/href=["']?\/?(?:lotes|leiloes)\/(\d+)/i) || [])[1];
+    const d = id && datasDoCartao(limpo(c.split(/<\/ul>/i)[0]));
+    if (d) cartoes.set(`${new URL(base).host}|${id}`, d);
+  }
 }
 
 /** Leilão → lotes (`tela_lance(L, O)` ou link direto `detalhe-lote/L/O`). */
@@ -72,7 +95,7 @@ function cidadeUf(...textos) {
   for (const t of textos) {
     const ms = [...String(t || '').matchAll(/([A-Za-zÀ-ÿ'][A-Za-zÀ-ÿ' .]{1,40}?)\s*\/\s*([A-Z]{2})\b/g)];
     const m = ms[ms.length - 1];
-    if (m) return { cidade: titleCase(m[1].replace(/^.*\s-\s/, '').replace(/^.*\s(?:em|no|na|,)\s+/i, '').replace(/^.*,\s*/, '').trim()), estado: m[2] };
+    if (m) return { cidade: titleCase(m[1].replace(/^.*\s-\s/, '').replace(/^.*\b(?:comarca|munic[íi]pio)\s+de\s+/i, '').replace(/^.*\s(?:em|no|na|,)\s+/i, '').replace(/^.*,\s*/, '').trim()), estado: m[2] };
   }
   return { cidade: null, estado: null };
 }
@@ -81,14 +104,19 @@ function cidadeUf(...textos) {
 // não diz a cidade e não há "ENDEREÇO DO BEM" — ela mora no corpo: "situado na cidade de Mariluz-PR" (RMM, 26/10),
 // "… matrícula 10.769 do 7º CRI de Curitiba/Pr" (PB Castro 3470/1). Cada "<palavras>[-/]<UF>" do texto, com o maior
 // sufixo de até 4 palavras que o IBGE conhece; a UF pode vir minúscula ("Pr"). Sem casar o IBGE, não chuta.
+// 24/12: a UF também vem por extenso ("4º CRI de Curitiba/Paraná"). E "nesta Capital" num processo da Justiça do Trabalho do
+// Paraná (CNJ …5.09.…) é Curitiba — é assim que o oficial descreve o endereço no auto de penhora.
 function cidadeDaDescricao(desc) {
-  for (const m of String(desc || '').matchAll(/((?:[A-Za-zÀ-ÿ'.]+\s+){0,3}[A-Za-zÀ-ÿ'.]+)\s*[-/]\s*([A-Za-z]{2})\b/g)) {
-    const uf = m[2].toUpperCase(), pal = m[1].trim().split(/\s+/);
+  for (const m of String(desc || '').matchAll(/((?:[A-Za-zÀ-ÿ'.]+\s+){0,3}[A-Za-zÀ-ÿ'.]+)\s*[-/]\s*([A-Za-zÀ-ÿ]+)(?![A-Za-zÀ-ÿ])/g)) {
+    const uf = m[2].length === 2 ? m[2].toUpperCase() : UF_POR_NOME[m[2].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()];
+    if (!uf) continue;
+    const pal = m[1].trim().split(/\s+/);
     for (let i = 0; i < pal.length; i++) {
       const nome = pal.slice(i).join(' ');
       if (Object.prototype.hasOwnProperty.call(MUNICIPIOS, `${uf}|${normCidade(nome)}`)) return { cidade: titleCase(nome), estado: uf };
     }
   }
+  if (/\bnesta\s+capital\b/i.test(desc || '') && /\d{7}-\d{2}\.\d{4}\.5\.09\.\d{4}/.test(desc)) return { cidade: 'Curitiba', estado: 'PR' };
   return { cidade: null, estado: null };
 }
 
@@ -111,7 +139,9 @@ export function parseDetalhe(html, url) {
   const minimo = valor(txt, /Lance\s+Inicial\s*:?/) || valor(txt, /Lance\s+M[íi]nimo[^:R]{0,60}:?/) || valor(txt, /Valor\s+M[íi]nimo\s+de\s+Venda\s*:?/);
   // 2ª praça: o "Lance Mínimo" depois de "2° Hasta"/"2º Leilão".
   const seg = txt.match(/2\s*[°º]\s*(?:Hasta|Leil[ãa]o|Pra[çc]a)[\s\S]{0,300}?Encerramento\s+em\s*:?\s*(\d{2}\/\d{2}\/\s*\d{4})/i);
-  const data = dataBr((txt.match(/Data do Leil[ãa]o\s*:\s*(\d{2}\/\d{2}\/\d{4})/i) || [])[1]) || proximaData(txt.slice(0, 6000));
+  const propria = dataBr((txt.match(/Data do Leil[ãa]o\s*:\s*(\d{2}\/\d{2}\/\d{4})/i) || [])[1]);
+  const cartao = propria ? null : cartoes.get(`${new URL(url).host}|${(String(idDaUrl(url) || '')).split('_')[0]}`);
+  const data = propria || cartao?.data_leilao || proximaData(txt.slice(0, 6000));
   // PB Castro/RMM: sem "DESCRIÇÃO DO BEM:" — o texto vem na seção "DETALHE DO LOTE" (até o rodapé).
   const descricao = ((txt.match(/DESCRI[ÇC][ÃA]O DO BEM\s*:\s*([\s\S]{20,2500}?)(?:Valor M[íi]nimo de Venda|Em caso de diverg|LOTE \d{3}\b|$)/i) || [])[1] || '').trim()
     || ((txt.match(/DETALHE DO LOTE\s+([\s\S]{20,2500}?)(?:Edif[íi]cio PB Castro|Acesso R[áa]pido|Copyright|$)/i) || [])[1] || '').trim() || null;
@@ -136,7 +166,7 @@ export function parseDetalhe(html, url) {
     valor_avaliacao: avaliacao || minimo, valor_minimo: minimo || avaliacao,
     modalidade: /extrajudicial/i.test(txt) ? 'extrajudicial' : /processo|vara|hasta|penhor/i.test(txt) ? 'judicial' : 'extrajudicial',
     area_m2: extrairArea(titulo || '', `${descricao || ''} ${txt.slice(0, 1500)}`),
-    descricao, data_leilao: data, data_leilao_2: seg ? dataBr(seg[1]) : null,
+    descricao, data_leilao: data, data_leilao_2: (seg && dataBr(seg[1])) || cartao?.data_leilao_2 || null,
     numero_matricula: mat, anexos,
     link_edital: anexos.find((a) => a.tipo === 'edital')?.url || null,
     link_matricula: anexos.find((a) => a.tipo === 'matricula')?.url || null,

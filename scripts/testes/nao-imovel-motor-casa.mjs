@@ -11,3 +11,6 @@ const B = 'M.benz/mpolo Torino - 2013/2014';
 assert.equal(naoEhImovel(`${B} Veículo placa JDY6G65. Endereço de localização do Bem: Garagem no Setor Sol Nascente, Lote 01`, B), true, 'ônibus M.Benz/Marcopolo');
 assert.equal(naoEhImovel('Lote de terreno e FIAT/UNO 2010', 'Lote de terreno e FIAT/UNO 2010'), false, 'lote misto com terreno segue imóvel');
 console.log('nao-imovel-motor-casa: ok');
+// 24/12 (PB Castro 3327): cofre, mesas e computadores saíam imóvel comercial.
+assert.equal(naoEhImovel('Bens Diversos de Escritório cofre de aço, mesa para escritório, computadores', 'Bens Diversos de Escritório'), true, 'móveis de escritório');
+assert.equal(naoEhImovel('Casa em Curitiba/PR com bens móveis dentro', 'Casa em Curitiba/PR'), false, 'casa com bens móveis segue imóvel');

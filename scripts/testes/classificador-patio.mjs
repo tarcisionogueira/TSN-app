@@ -22,4 +22,9 @@ assert.equal(st('01 (um) veículo I/VW TIGUAN 2.0 TSI (Importado), ano/modelo 20
 // 'confirmado' já provado não é rebaixado por uma leitura fraca; herança de leilão é recalculada
 assert.equal(patioPreservado({ status_patio: 'nao_confirmado' }, { status_patio: 'confirmado', status_patio_motivo: 'sinal textual' }), true);
 assert.equal(patioPreservado({ status_patio: 'indefinido' }, { status_patio: 'confirmado', status_patio_motivo: 'leilão de pátio: 3 lote(s)' }), false);
+// 24/12 (MJ Leilões): o NÚMERO do motor não localizado não é o veículo não localizado
+assert.notEqual(st('MOTOR: 31 ******57 - NÚMERO NÃO LOCALIZADO. Localização: Conceição da Barra de Minas / MG'), 'excluido');
+assert.notEqual(st('Chassi não localizado; vistoria no pátio.'), 'excluido');
+assert.equal(st('Veículo não localizado pelo oficial de justiça'), 'excluido');
+assert.equal(st('Número do motor não localizado. Bem em poder do executado.'), 'excluido');
 console.log('classificador-patio: todos os casos passaram');
