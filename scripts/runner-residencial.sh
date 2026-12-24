@@ -340,6 +340,10 @@ rodar GLOBOLEILOES env GLOBO_DRYRUN=0 node scripts/scraper-globo.mjs
 # não — ver lib/motor/fontes/leje.mjs). Não estava aqui: ficou zerado sem nenhum caminho vivo.
 rodar LEJE env LEJE_DRYRUN=0 node scripts/scraper-leje.mjs
 
+# SEU IMÓVEL BB (24/12, #812) — portal de imóveis do Banco do Brasil. 403 ao servidor do GitHub já no catálogo; do PC abre
+# direto, grátis. Roda aqui por decisão do dono (24/12), 1x/dia. Os lotes que a GESTAOLEILOES já traz saem como repetidos.
+rodar SEUIMOVELBB env SEUIMOVELBB_DRYRUN=0 node scripts/scraper-seuimovelbb.mjs
+
 # BAYIT (16/11) — era a única fonte no caminho PAGO: o site recusa IP de datacenter (400 pelo pg_net), mas de IP
 # residencial o /sitemap.xml (feed XML completo) abre direto. Aqui sai de graça; o scraper-bayit.yml da CI continua
 # pelo Bright Data como rede de segurança.

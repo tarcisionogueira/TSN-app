@@ -400,7 +400,8 @@ jobs:
       - name: Seu Imóvel BB (portal de imóveis do Banco do Brasil — venda direta)
         # 24/12 (#812): catálogo por POST com sessão (transporte próprio); matrícula e condições de venda vêm da página da
         # operadora. Seco de 24/12: 225 no portal, 138 já coletados pela GESTAOLEILOES (descartados), 85 novos. Grátis; ~6 min.
-        if: ${{ !cancelled() && (env.RODA_TUDO == 'true' || contains(github.event.inputs.fontes, 'seuimovelbb')) }}
+        # Só no disparo manual: o portal deu 403 a este servidor (24/12); a coleta diária é no runner residencial.
+        if: ${{ !cancelled() && contains(github.event.inputs.fontes, 'seuimovelbb') }}
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
