@@ -1,6 +1,6 @@
 // 24/12 (dono): abaixo de R$ 100 mil, curso ou Investidor Pro; o link só sai depois que a pessoa diz sim ao benefício.
 import assert from 'node:assert/strict';
-import { aceitouProduto, segurarLinkVenda, RE_LINK_VENDA, textoVendaComPergunta } from '../../api/_wa-venda.js';
+import { entregarLinkVenda, aceitouProduto, segurarLinkVenda, RE_LINK_VENDA, textoVendaComPergunta } from '../../api/_wa-venda.js';
 import { proximoDaReuniao } from '../../api/_wa-reuniao.js';
 const P = (conteudo) => ({ autor_tipo: 'cliente', conteudo }); const I = (conteudo) => ({ autor_tipo: 'ia', conteudo });
 const PRO = 'https://www.bidprobrasil.com.br/?utm_source=whatsapp#/planos', CURSO = 'https://www.bidprobrasil.com.br/p/curso/abc?utm_source=whatsapp';
@@ -18,6 +18,17 @@ const pro = segurarLinkVenda(`O Investidor Pro mostra os imóveis e a viabilidad
 assert.doesNotMatch(pro, /https?:/); assert.equal((pro.match(/\?/g) || []).length, 1);
 assert.ok(RE_LINK_VENDA.test(segurarLinkVenda(`É só assinar aqui:\n${PRO}`, [of, P('Sim')])), 'com o sim, o link vai');
 for (const t of ['Oi, tudo bem?', 'Agende: https://www.bidprobrasil.com.br/#/agendar', 'https://chat.whatsapp.com/x']) assert.equal(segurarLinkVenda(t, [P('oi')]), t);
+
+// 24/12: quem disse sim e ficou sem link recebe o link; na dúvida sobre qual produto, ou com pergunta junto, nada muda.
+const CAT = `- PLANO Investidor Pro. Link: https://x.com/?utm_content=plano_pro#/planos\n- CURSO "Pronto". Link: ${CURSO}`;
+const ofC = I('O treinamento ensina a ler o edital. Faz sentido para você?');
+const deu = segurarLinkVenda('Boa escolha. Posso te mandar o link do curso?', [ofC, P('Faz sim')], CAT);
+assert.ok(deu.includes(CURSO)); assert.doesNotMatch(deu, /Posso te mandar/); assert.match(deu, /^Boa escolha\./);
+assert.match(entregarLinkVenda('Legal!', [of, P('Sim')], CAT), /plano_pro#\/planos/);
+for (const [n, d] of [[ofC, 'Sim, quanto custa?'], [ofC, 'vou pensar'], [I('Você já fez algum curso de leilão?'), 'Sim'], [I('Prefere o treinamento ou o Investidor Pro, faz sentido?'), 'Sim']]) assert.equal(entregarLinkVenda('Certo.', [n, P(d)], CAT), 'Certo.', d);
+for (const r of ['Escolha o horário: https://www.bidprobrasil.com.br/#/agendar', 'No lançamento sai mais em conta.', `Aqui: ${CURSO}`]) assert.equal(entregarLinkVenda(r, [ofC, P('Sim')], CAT), r);
+assert.equal(entregarLinkVenda('Certo.', [ofC, P('Sim')], ''), 'Certo.', 'sem catálogo não inventa link');
+assert.equal(segurarLinkVenda('Acesse o link do catálogo.', [P('oi')]), 'Acesse o link.');
 
 const pobre = proximoDaReuniao([P('quero uma pessoa')], { link: 'x', capital: 40000 });
 assert.match(pobre, /treinamento/); assert.doesNotMatch(pobre, /https?:|especialista/);

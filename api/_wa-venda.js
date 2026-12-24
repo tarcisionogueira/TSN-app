@@ -33,11 +33,35 @@ export const perguntaDoProduto = (tipo = 'curso') => PERGUNTA[tipo] || PERGUNTA.
 /** Já apresentamos curso, Investidor Pro ou livro nesta conversa? */
 export const jaOfereceuProduto = (mensagens = []) => mensagens.some((m) => m.autor_tipo !== 'cliente' && RE_PRODUTO.test(String(m.conteudo || '')));
 
-/** Tira o link de venda que ela ainda não aceitou receber e deixa, no lugar, a pergunta do benefício. */
-export function segurarLinkVenda(resposta, mensagens = []) {
+// Só entrega sozinho quando a nossa pergunta era o convite para comprar. "Já fez algum curso?" + "Sim" não é compra.
+const RE_CONVITE_COMPRA = /faz sentido|garantir|\blink\b|quer (?:come[çc]ar|conhecer|assinar|entrar)/i;
+const RE_OUTRO_CAMINHO = /\[\[(?:ESCALAR|COMPRAR_OU_EQUIPE|BUG|ENCERRAR)|\/agendar|especialista|lan[çc]amento/i;
+
+/**
+ * O SIM QUE FICAVA SEM LINK (24/12, ensaio): "Faz sentido?" · "Faz sim" · e a IA perguntava de novo "posso te mandar o link?". Quem já
+ * disse sim recebe o link agora. Só com sim curto, sem dúvida junto, e quando dá para saber QUAL produto ela aceitou.
+ */
+export function entregarLinkVenda(resposta, mensagens = [], catalogo = '') {
   const txt = String(resposta || '');
+  if (!txt || RE_LINK_VENDA.test(txt) || RE_OUTRO_CAMINHO.test(txt) || !aceitouProduto(mensagens)) return txt;
+  const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
+  const nossa = String(mensagens[i]?.conteudo || '');
+  const dela = mensagens.slice(i + 1).map((m) => String(m.conteudo || '').trim()).filter(Boolean).join(' ');
+  const pergunta = nossa.split(/(?<=[.!?\n])\s*/).filter((f) => /\?\s*$/.test(f)).join(' ');
+  if (dela.includes('?') || dela.length > 60 || !RE_CONVITE_COMPRA.test(pergunta) || /\bou\b/i.test(pergunta)) return txt;
+  const re = /\b(?:curso|treinamento|pronto para arrematar)\b/i.test(nossa) ? /https?:\/\/\S*\/p\/curso\/\S+/i
+    : /\binvestidor pro\b/i.test(nossa) ? /https?:\/\/\S*utm_content=plano_pro\S*/i : null;
+  const link = re && String(catalogo).match(re)?.[0];
+  if (!link) return txt;
+  const sem = txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return `${sem || 'Que bom!'}\n\nÉ só abrir este link e escolher a forma de pagamento:\n${link}`;
+}
+
+/** Tira o link de venda que ela ainda não aceitou receber e deixa, no lugar, a pergunta do benefício. Com o sim, garante que ele vá. */
+export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
+  const txt = String(resposta || '').replace(/\b(link|p[áa]gina) do cat[áa]logo\b/gi, '$1');   // "catálogo" é nome interno
   const link = txt.match(RE_LINK_VENDA)?.[0];
-  if (!link || aceitouProduto(mensagens)) return txt;
+  if (!link || aceitouProduto(mensagens)) return entregarLinkVenda(txt, mensagens, catalogo);
   const aponta = (f) => RE_LINK_VENDA.test(f) || /\b(?:link|clique|clica|clicar|por aqui|aqui embaixo|abaixo|acess[ae]|garant[ae]\w*)\b/i.test(f) || /:\s*$/.test(f);
   const limpo = txt.split('\n').map((l) => l.split(/(?<=[.!?:])\s+/).filter((f) => !aponta(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   // Só vale a pergunta que já é sobre o produto; outra qualquer sairia junto e viraria interrogatório.

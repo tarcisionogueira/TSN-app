@@ -64,6 +64,7 @@ assert.ok(interno({ user_id: 'a' })); assert.ok(interno({ user_id: 'b' })); asse
 assert.deepEqual(acoesDeAgora({ acao_agora: [], pendencias_nossas: ['Pagar guia'] }), [], 'nada a fazer: sem e-mail');
 assert.deepEqual(acoesDeAgora({ acao_agora: ['Empresa: acompanhar despacho do juiz', 'Escritório: aguardar cálculos', 'Manter controle sobre as parcelas', 'Pagar a guia de R$ 381,53 até 20/12'] }), ['Pagar a guia de R$ 381,53 até 20/12']);
 assert.deepEqual(acoesDeAgora({ pendencias_nossas: ['Enviar a certidão'] }), ['Enviar a certidão'], 'IA sem o campo: avisa');
+assert.equal(limparSaidaWa('[áudio] Que bom!'), 'Que bom!');
 assert.equal(limparSaidaWa('Aqui está.\n\nIsso esclareceu sua dúvida?'), 'Aqui está.');
 const idC = '11111111-2222-3333-4444-555555555555';
 const cat = montarCatalogoWa({ cursos: [{ id: idC, titulo: 'Curso X', preco: 997, ativo: true, concede_meses: 3 }] });

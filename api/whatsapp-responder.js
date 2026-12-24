@@ -158,6 +158,7 @@ const RE_CARIMBO = /\[\s*(?:mensagem|aviso) de \d{1,2}\/\d{1,2}[^\]\n]{0,300}(?:
 export function limparSaidaWa(texto) {
   return String(texto || '')
     .replace(RE_CARIMBO, '')
+    .replace(/^\s*\[áudio[^\]]*\]\s*/i, '')   // a IA copiava a marca do áudio dela para a nossa resposta (ensaio de 24/12)
     .replace(/\[\[[A-Z]+:?[^\]]*\]?\]?/g, '')
     // Link de grupo do WhatsApp quem cola é o CÓDIGO (depois desta limpeza); se a IA escrever um, some calado —
     // "[link removido]" chegou à pessoa em 14/12 no lugar do convite.
@@ -1343,7 +1344,7 @@ async function atender(tel, pendentes) {
   if (campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda?.reserva ? semNomeCompleto(out.resposta) : usaAgenda ? segurarDadosPessoais(out.resposta, mensagens, baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, mensagens, baseDossie), mensagens));
   else if (out?.resposta) out.resposta = semNomeCompleto(ehPagante(perfil) || posPalestra || usaAgenda || reuniao ? out.resposta : segurarAgenda(out.resposta, mensagens));
   if (out?.resposta && !ehPagante(perfil)) {
-    out.resposta = segurarLinkVenda(out.resposta, mensagens);
+    out.resposta = segurarLinkVenda(out.resposta, mensagens, catalogo);
     if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !usaAgenda) out.resposta = garantirConviteReuniao(out.resposta, mensagens, { capital: out.dossie?.capital_valor || baseDossie?.capital_disponivel });
   }
   if (!usaAgenda && out) out.agenda = null;
@@ -2179,7 +2180,7 @@ async function ensaiar(comAgenda = false) {
       if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda ? segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie), ctx.mensagens));
       else if (out?.resposta) out.resposta = semNomeCompleto(ctx.posPalestra || agenda ? out.resposta : segurarAgenda(out.resposta, ctx.mensagens));
       const linkAntes = RE_LINK_VENDA.test(out?.resposta || '');
-      if (out?.resposta) out.resposta = segurarLinkVenda(out.resposta, ctx.mensagens);
+      if (out?.resposta) out.resposta = segurarLinkVenda(out.resposta, ctx.mensagens, catalogo);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !agenda) out.resposta = garantirConviteReuniao(out.resposta, ctx.mensagens, { capital: ctx.baseDossie?.capital_disponivel });
       return [k, { aviso_pago: avisoPago, link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }

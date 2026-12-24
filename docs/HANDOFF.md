@@ -6,6 +6,17 @@
 
 
 
+## 24/12 — IA do WhatsApp fecha a venda sozinha (aprendizado de conexão, persuasão e venda)
+
+O dono pediu para conferir se o aprendizado dos livros chegou à IA. Chegou em 17/12 (`0c0e0bb8`, bloco COMO CONVERSAR de
+`api/chat-suporte.js`), mas cobria conexão e deixava o FECHAMENTO fraco: no ensaio, "Faz sim" recebia "posso te mandar o link?".
+- Prompt: bloco FECHAR A VENDA SOZINHO (consequência e ganho ditos por ela, sinal de compra, parar de vender no sim, objeção em
+  quatro passos, indecisão não é recusa). Princípios com palavras nossas, de Carnegie, Cialdini, Rackham, Voss, Dixon e dados da Gong.
+- Trava `entregarLinkVenda` (`api/_wa-venda.js`): sim curto ao convite de compra e resposta sem link = o link do produto entra.
+- "[áudio]" no começo da resposta e "link do catálogo" deixam de chegar à pessoa.
+- `textoDiretrizes`: o teto de 7.000 caracteres já cortava regras aprovadas (as ativas somam 7.465); passou a 10.000.
+- Diretriz nova do dono em `ia_diretrizes` (tema oferta): o supervisor audita se a IA está fechando assim.
+
 ## 24/12 — Ligação: "Sim" por escrito não autoriza; o sistema orienta a tocar no botão
 
 - **O que houve (Wyron):** o dono pediu autorização para ligar, ele leu e digitou "Sim". A Meta só libera pelo botão do pedido; com a equipe conduzindo, a IA fica calada e ninguém explicava.
