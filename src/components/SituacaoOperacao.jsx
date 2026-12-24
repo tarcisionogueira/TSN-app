@@ -200,7 +200,7 @@ export function VeiculoClienteDetalhe({ v, onBack, ehStaff, onAbrirGestao }) {
                   <div style={{ position: 'absolute', left: -21, top: 3, width: 10, height: 10, borderRadius: 5, background: '#0D63DB' }} />
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#111' }}>{e.titulo}</div>
                   <div style={{ fontSize: 12, color: '#64748b' }}>{dataBR(e.data_evento) || ''}{e.prazo ? ` · prazo ${dataBR(e.prazo)}` : ''}</div>
-                  {e.observacao && <div style={{ fontSize: 12, color: '#334155', whiteSpace: 'pre-wrap', marginTop: 2 }}>{e.observacao}</div>}
+                  {e.observacao && <div style={{ fontSize: 12, color: '#334155', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginTop: 2 }}>{e.observacao}</div>}
                 </div>
               ))}
             </div>

@@ -156,8 +156,8 @@ export default function ServicosCartorio({ arrematacaoId = null, arrematadoId = 
         const total = (s.parcelas || []).reduce((t, p) => t + totalParc(p), 0);
         return (
           <div key={s.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, background: 'white' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
-              <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+              <div style={{ flex: '1 1 180px', minWidth: 0 }}>
                 <div style={{ fontWeight: 800, fontSize: 13, color: '#111' }}>{s.servico_nome} · {fmt(total)}</div>
                 {!arrematacaoId && <div style={{ fontSize: 12, color: '#334155' }}>{s.cliente_nome || '—'}{s.arrematacao_id ? '' : ' · avulsa'}</div>}
                 {s.imovel_descricao && <div style={{ fontSize: 11.5, color: '#64748b' }}>{s.imovel_descricao}</div>}
@@ -236,7 +236,7 @@ export default function ServicosCartorio({ arrematacaoId = null, arrematadoId = 
               <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed #e2e8f0' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>Cartório</span>
-                  <span style={{ fontSize: 11.5, color: '#64748b', flex: 1, minWidth: 0 }}>
+                  <span style={{ fontSize: 11.5, color: '#64748b', flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}>
                     {s.cartorio_email || 'e-mail ainda não informado'}
                     {(s.mensagens || []).length ? ` · ${s.mensagens.length} mensagem(ns)` : ''}
                   </span>

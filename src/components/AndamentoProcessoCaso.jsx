@@ -363,7 +363,7 @@ export default function AndamentoProcessoCaso({ casoId = null, arrematadoId = nu
             <div key={l.id} style={{ fontSize: 12, padding: '6px 0', borderTop: '1px solid #e2e8f0' }}>
               <span style={{ color: '#64748b' }}>{fmt(l.data_evento || l.criado_em)}</span> · <strong>{l.etapa}</strong>
               {podeEditar && <span style={{ color: '#94a3b8' }}> ({l.origem === 'manual' ? 'manual' : l.origem.toUpperCase()}{l.visivel_cliente ? '' : ' · só equipe'})</span>}
-              {l.observacao && <div style={{ color: '#475569', marginTop: 2, whiteSpace: 'pre-wrap' }}>{l.observacao}</div>}
+              {l.observacao && <div style={{ color: '#475569', marginTop: 2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{l.observacao}</div>}
             </div>
           ))}
         </div>

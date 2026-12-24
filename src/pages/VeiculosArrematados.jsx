@@ -286,8 +286,10 @@ function NovoCaso({ onFechar, onCriado }) {
 function Campos({ form, setForm }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 10 }}>
+      {/* No celular só cabe uma coluna: o "span 2" criava uma segunda, fora da tela. */}
+      <style>{'@media (max-width: 480px) { .veic-span2 { grid-column: 1 / -1 !important; } }'}</style>
       {CAMPOS.map(([k, l, t]) => (
-        <label key={k} style={{ fontSize: 12, fontWeight: 600, color: '#475569', gridColumn: k === 'titulo' || k === 'link_lote' ? 'span 2' : undefined }}>
+        <label key={k} style={{ fontSize: 12, fontWeight: 600, color: '#475569', gridColumn: k === 'titulo' || k === 'link_lote' ? 'span 2' : undefined }} className={k === 'titulo' || k === 'link_lote' ? 'veic-span2' : undefined}>
           {l}
           <input type={t} step={t === 'number' ? '0.01' : undefined} value={form[k] ?? ''} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} style={{ ...inp, marginTop: 3 }} />
         </label>
@@ -449,7 +451,7 @@ function DetalheCaso({ caso, nomeCliente, eventos, anexos, anexosErro, onAnexosM
                   {e.origem === 'manual' && <X size={12} style={{ cursor: 'pointer', color: '#94a3b8', marginLeft: 6, verticalAlign: 'middle' }} onClick={() => apagarEvento(e.id)} />}
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b' }}>{dataBR(e.data_evento)}{e.prazo ? ` · prazo ${dataBR(e.prazo)}` : ''}</div>
-                {e.observacao && <div style={{ fontSize: 12, color: '#334155', whiteSpace: 'pre-wrap', marginTop: 2 }}>{e.observacao}</div>}
+                {e.observacao && <div style={{ fontSize: 12, color: '#334155', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginTop: 2 }}>{e.observacao}</div>}
               </div>
             ))}
           </div>

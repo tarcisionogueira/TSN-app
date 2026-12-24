@@ -91,7 +91,7 @@ function DesignarEquipe({ cliente, equipe, onDesignar, onRemover, onFechar }) {
       </div>
       {disponiveis.length > 0 && (
         <div style={{ display: 'flex', gap: 6 }}>
-          <select value={sel} onChange={(e) => setSel(e.target.value)} style={{ fontSize: 12, padding: '6px 8px', borderRadius: 7, border: '1px solid #e2e8f0', flex: 1 }}>
+          <select value={sel} onChange={(e) => setSel(e.target.value)} style={{ fontSize: 12, padding: '6px 8px', borderRadius: 7, border: '1px solid #e2e8f0', flex: 1, minWidth: 0 }}>
             <option value="">Designar alguém...</option>
             {disponiveis.map((m) => <option key={m.id} value={m.id}>{m.nome} ({m.role})</option>)}
           </select>
@@ -205,10 +205,10 @@ export default function Assessorados() {
               return (
                 <div key={c.id}>
                   <div onClick={() => abrirArrematados(c)} style={{
-                    display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', cursor: 'pointer',
+                    display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: '14px 16px', cursor: 'pointer',
                     borderTop: i ? '1px solid #f1f5f9' : 'none',
                   }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ flex: '1 1 180px', minWidth: 0 }}>
                       <div style={{ fontSize: 14.5, fontWeight: 600, color: '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {c.nome}
                         {c.avulso && <span title="Contratação avulsa: sem conta no sistema e sem e-mail ao cliente" style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 700, color: '#92400e', background: '#fef3c7', borderRadius: 6, padding: '1px 6px' }}>AVULSA · sem conta</span>}

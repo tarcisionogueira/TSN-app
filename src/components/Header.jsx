@@ -567,7 +567,7 @@ export default function Header() {
 
         {/* ATENDIMENTO NO CELULAR (06/11, dono): dentro do hambúrguer o cliente não achava. Fica na barra, como "Criar conta". */}
         {!loading && temChat && (
-          <button onClick={() => window.dispatchEvent(new CustomEvent('tsn:open-chat'))} className="show-mobile" aria-label="Atendimento"
+          <button onClick={() => window.dispatchEvent(new CustomEvent('tsn:open-chat'))} className="show-mobile hdr-atend" aria-label="Atendimento"
             style={{ display: 'none', alignItems: 'center', gap: 5, marginLeft: 'auto', marginRight: 12, padding: '6px 10px', border: 'none', borderRadius: 8, background: '#0D63DB', color: 'white', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
             <MessageCircle size={15} /> Atendimento
             {naoLidasChat > 0 && (
@@ -716,6 +716,8 @@ export default function Header() {
           .hide-mobile { display: none !important; }
           .show-mobile { display: flex !important; }
         }
+        /* Tela de 320 px: sem isto o botão do menu saía 10 px para fora. */
+        @media (max-width: 345px) { .hdr-atend { margin-right: 2px !important; } .hdr-atend svg { display: none; } }
       `}</style>
     </header>
   );

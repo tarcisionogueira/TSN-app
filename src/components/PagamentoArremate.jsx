@@ -323,7 +323,7 @@ function GuiaDeposito({ parcela, processo, indice, partes, titulo, userId, dataA
   ].filter(Boolean).join('\n');
   const linha = (rotulo, valor, chave) => (
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '5px 0', borderTop: '1px solid #f1f5f9', fontSize: 12.5 }}>
-      <span style={{ color: '#64748b', minWidth: 0 }}>{rotulo}</span>
+      <span style={{ color: '#64748b', flexShrink: 0 }}>{rotulo}</span>
       <span style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
         <b style={{ color: '#0f172a', overflowWrap: 'anywhere', textAlign: 'right' }}>{valor}</b>
         {chave && <button onClick={() => copiar(rotulo, chave)} style={{ border: '1px solid #cbd5e1', background: 'white', borderRadius: 6, fontSize: 11, padding: '2px 6px', cursor: 'pointer' }}>{copiado === rotulo ? 'copiado' : 'copiar'}</button>}

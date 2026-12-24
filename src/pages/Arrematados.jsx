@@ -535,15 +535,18 @@ function Detalhe({ arr, onBack, onChange, soLeitura, podeRemover = false, permit
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {lancs.map(l => (
-                    <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', border: '1px solid #f1f5f9', borderRadius: 10 }}>
+                    <div key={l.id} style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: '9px 12px', border: '1px solid #f1f5f9', borderRadius: 10 }}>
                       {l.tipo === 'entrada' ? <ArrowUpCircle size={18} color="#059669" /> : <ArrowDownCircle size={18} color="#dc2626" />}
-                      <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ flex: '1 1 150px', minWidth: 0, overflowWrap: 'anywhere' }}>
                         <div style={{ fontSize: 13, fontWeight: 700, color: '#111' }}>{l.categoria}{l.descricao ? <span style={{ fontWeight: 400, color: '#64748b' }}> · {l.descricao}</span> : ''}</div>
                         <div style={{ fontSize: 11, color: '#94a3b8' }}>{l.data ? new Date(l.data + 'T12:00:00').toLocaleDateString('pt-BR') : ''}</div>
                       </div>
-                      <div style={{ fontSize: 14, fontWeight: 800, color: l.tipo === 'entrada' ? '#059669' : '#dc2626' }}>{l.tipo === 'entrada' ? '+' : '−'} {brl(l.valor)}</div>
-                      {l.anexo_id && <button onClick={() => abrirDoc({ id: l.anexo_id })} title="Ver comprovante" style={{ background: 'none', border: 'none', color: '#0D63DB', cursor: 'pointer' }}><Paperclip size={15} /></button>}
-                      {!soLeitura && <button onClick={() => delLanc(l.id)} style={{ background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer' }}><Trash2 size={15} /></button>}
+                      {/* Valor e botões juntos: no celular descem de linha em vez de espremer a descrição. */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
+                        <div style={{ fontSize: 14, fontWeight: 800, color: l.tipo === 'entrada' ? '#059669' : '#dc2626' }}>{l.tipo === 'entrada' ? '+' : '−'} {brl(l.valor)}</div>
+                        {l.anexo_id && <button onClick={() => abrirDoc({ id: l.anexo_id })} title="Ver comprovante" style={{ background: 'none', border: 'none', color: '#0D63DB', cursor: 'pointer' }}><Paperclip size={15} /></button>}
+                        {!soLeitura && <button onClick={() => delLanc(l.id)} style={{ background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer' }}><Trash2 size={15} /></button>}
+                      </div>
                     </div>
                   ))}
                 </div>

@@ -159,7 +159,7 @@ export default function CartorioCobrancas({ arr }) {
 
       {st?.pode_gravar && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <select value={op} onChange={(e) => setOp(e.target.value)} style={{ ...inp, flex: '1 1 260px' }}>
+          <select value={op} onChange={(e) => setOp(e.target.value)} style={{ ...inp, flex: '1 1 260px', minWidth: 0, maxWidth: '100%' }}>
             <option value="">{st.isento ? 'Liberar registro ou averbação…' : 'Cobrar do cliente: registro ou averbação…'}</option>
             {OPERACOES.filter((o) => !(o.tipo === 'registro' && (st.servicos_catalogo || []).length)).map((o) => <option key={o.id} value={o.id}>{o.rotulo} — {st.isento ? 'sem honorário' : brl(p[o.tipo]?.honorario)}</option>)}
           </select>
