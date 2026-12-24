@@ -35,6 +35,7 @@ import { guardarMidiasRecentes } from './_wa-midia.js';
 import { nomePlano } from '../src/utils/nomePlano.js';
 import { cartaoCursoParcelado } from '../src/utils/taxaHonorario.js';
 import { textoDiretrizes, SELECT_ATIVAS } from './_ia-diretrizes.js';
+import { planoCompleto } from './_conhecimento-leilao.js';
 import { criarContaPeloWhatsapp } from './_wa-conta.js';
 import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
@@ -437,7 +438,6 @@ const ROLES_PAGANTES = ['top2', 'top2_anual', 'assessorado', 'assessorado_anual'
 // devido a custo; as funcionalidades básicas funcionam para qualquer nível — a ideia é triar o dossiê do explorador;
 // quem quer coisa mais elaborada, recomendar que assine"). O código decide o nível pelo plano; a IA só escolhe a frase.
 // Completo = qualquer plano PAGO (inclusive Veículos e Combo) e a equipe (admin/consultor testam pelo próprio número).
-const ROLES_IA_COMPLETA = new Set([...ROLES_PAGANTES, 'combo', 'combo_anual', 'veiculos', 'veiculos_anual', 'admin', 'consultor']);
 // IMÓVEIS COM LINK SÓ PARA PAGANTE (21/12, dono: "pessoas que não são pagantes estão recebendo link de imóvel sem ter o
 // perfil de investimento criado… o gratuito deve montar o dossiê e direcionar para que se torne pagante ou participe do
 // evento"). Revoga a decisão de 14/12 (link para todo mundo). Veículos não entra: o plano dele não cobre imóvel.
@@ -472,23 +472,24 @@ export function textoComoChamar({ perfil = null, conv = {}, mensagens = [] } = {
     + `Não chame a pessoa pelo nome do perfil antes de ela confirmar, e não peça nome completo.${gravar}`;
 }
 
+const MARCA_NIVEL_COMPLETO = '## NÍVEL DE ATENDIMENTO: COMPLETO (cliente pagante)';
 export function textoNivelAtendimento(perfil = null) {
-  if (perfil && ROLES_IA_COMPLETA.has(perfil.role)) {
-    return '\n\n## NÍVEL DE ATENDIMENTO: COMPLETO (cliente pagante). Pode aprofundar: explicar edital e matrícula em termos gerais, '
+  if (planoCompleto(perfil?.role)) {
+    return `\n\n${MARCA_NIVEL_COMPLETO}` + '. Pode aprofundar: explicar edital e matrícula em termos gerais, '
       + 'comparar estratégias, montar a conta de custos do arremate, buscar e indicar imóveis quantas vezes ela pedir e pedir relatório do imóvel pelo WhatsApp (dentro da cota do plano).';
   }
   return '\n\n## NÍVEL DE ATENDIMENTO: BÁSICO (contato sem plano pago — conta grátis ou ainda sem conta). Para todos vale:'
-    + ' (1) conhecer a pessoa e completar o DOSSIÊ; (2) responder dúvida GERAL de leilão em poucas frases (o que é judicial e extrajudicial, as duas formas a prazo, os passos, os riscos comuns);'
+    + ' (1) conhecer a pessoa e completar o DOSSIÊ; (2) dúvida de leilão: NÃO tire; fale com propriedade em uma frase e direcione ao agendamento ou ao produto pago (bloco LEILÃO);'
     + ' (3) CONSULTAR o acervo pelo filtro dela ([[ACERVO]]) e dizer QUANTOS imóveis há e a faixa de lances — mas imóvel com link, leiloeiro, edital e análise é do plano pago: não mande imóvel nem link; direcione ao Investidor Pro ou à palestra/grupo vigente;'
     + ' (4) planos, cursos, preços, cadastro, acesso e pagamento; (5) pedido de pessoa: siga o bloco REUNIÃO COM O ESPECIALISTA.'
     + ' Respostas CURTAS: no máximo 3 parágrafos pequenos. NÃO faça aqui o trabalho do plano pago:'
     + ' analisar um imóvel específico (edital, matrícula, ocupação, dívidas, viabilidade), calcular custos e lucro de um arremate, definir estratégia ou valor de lance,'
     + ' gerar relatório (mercadológico ou documental/jurídico) de um imóvel ou acompanhar imóveis para ela.'
-    + ' Quando ela pedir uma dessas coisas (não há limite de mensagens; o limite é de ASSUNTO): (a) diga com clareza o que você consegue fazer por ela aqui e até onde vai;'
+    + ' Quando ela pedir uma dessas coisas (não há limite de mensagens; o limite é de ASSUNTO): (a) mostre em uma frase que domina o assunto, sem resolver;'
     + ' (b) explique que o resto é benefício do plano pago: no Investidor Pro ela tem o ASSESSOR DE LEILÃO COM IA NO WHATSAPP completo (tira dúvidas a fundo sobre edital, matrícula e riscos, monta a conta do arremate, busca imóveis no perfil dela e pede o relatório do imóvel por mensagem),'
     + ' além de gerar ela mesma os relatórios de cada imóvel. Liste os benefícios em itens curtos, um por linha, com hífen (texto puro): quem é o leiloeiro, link do lote, edital e matrícula; relatório de viabilidade e análise documental e jurídica; 10 relatórios mercadológicos + 10 documentais por mês; comparativos de mercado e rentabilidade do aluguel; todos os eBooks; o Assessor de leilão com IA no WhatsApp.'
     + ' (c) pergunte se faz sentido para ela ter o Investidor Pro e marque [[OFERTA: investidor_pro]]; o link do CATÁLOGO só depois do sim. Se ela já disse que quer arrematar com alguém do lado, o caminho é a Assessoria (escada de oferta).'
-    + ' Não repita essa recomendação em mensagens seguidas: se ela recusou, siga ajudando no nível básico.';
+    + ' Não repita essa recomendação em mensagens seguidas: se ela recusou, siga no nível básico, sem passar a tirar dúvida de leilão.';
 }
 
 // ASSESSORIA = MAIOR TICKET, FECHA COM GENTE (15/12, dono, caso Bela: casa ou sítio perto da praia em São Luís): "é bom
@@ -814,11 +815,13 @@ export function fraseSoMarcador(out, nomeConversa) {
 /** Ela acabou de dizer o valor que perguntamos e a IA não consultou o acervo: refaz UMA vez, para mostrar imóveis. */
 async function cobrarBusca(out, { mensagens, memoria, catalogo }) {
   if (!out || out.acervo || out.escalar || !respondeuFaixa(mensagens)) return out;
-  const de_novo = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
+  const de_novo = await responderSuporte({ completo: completoNa(memoria), mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
     instrucaoInterna: 'a pessoa acabou de responder a faixa de valor que você perguntou. Responda APENAS com a linha [[ACERVO: …]] (mais o [[DOSSIE]], se houver dado novo), com a cidade, o tipo e o valor que ela contou na conversa; com mais de uma cidade, use a primeira. Não escreva texto, convite nem pergunta agora. Se você não sabe nem o ESTADO, pergunte só a cidade.' });
   return de_novo?.acervo ? { ...de_novo, dossie: de_novo.dossie || out.dossie, perfilLead: de_novo.perfilLead || out.perfilLead } : out;
 }
 
+/** Plano pago? Lido do bloco que o próprio código escreveu na memória, para toda chamada (inclusive as refeitas) usar o mesmo nível. */
+const completoNa = (memoria) => String(memoria || '').includes(MARCA_NIVEL_COMPLETO);
 const temEntrega = (out) => !!(out?.acervo || out?.grupo || out?.sala || out?.replay || out?.conta || out?.escalar || out?.encerrar || out?.agenda);
 /** Prometeu e não mandou, ou ela aceitou o que oferecemos e nada foi junto: refaz UMA vez, já com a entrega (15/12). */
 async function cobrarEntrega(out, { mensagens, memoria, catalogo, comAgenda = false, ligacao = false }) {
@@ -826,7 +829,7 @@ async function cobrarEntrega(out, { mensagens, memoria, catalogo, comAgenda = fa
   // Dado de produto fora do catálogo: refaz uma vez; se insistir, a frase inventada sai e entra a resposta franca.
   const inventou = (r) => dadoInventado({ resposta: r || '', mensagens, base: catalogo });
   if (inventou(out.resposta).length) {
-    const outra = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
+    const outra = await responderSuporte({ completo: completoNa(memoria), mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
       instrucaoInterna: 'sua resposta afirmou tempo de acesso, carga horária, suporte ou certificado que NÃO está no CATÁLOGO. Reescreva: responda só o que está no catálogo e, do resto que ela perguntou, diga com franqueza que não tem a informação confirmada. Link da página do produto só se ela já disse que quer; senão, pergunte se faz sentido para ela.' });
     if (outra?.resposta && !inventou(outra.resposta).length) return { ...outra, dossie: outra.dossie || out.dossie, perfilLead: outra.perfilLead || out.perfilLead };
     const limpa = inventou(out.resposta).reduce((t, f) => t.replace(f, ''), out.resposta).trim();
@@ -835,7 +838,7 @@ async function cobrarEntrega(out, { mensagens, memoria, catalogo, comAgenda = fa
   }
   const falta = ficouDevendo({ resposta: out.resposta || '', mensagens, entrega: temEntrega(out) || (ligacao && !!out.resposta) });
   if (!falta) return out;
-  const nova = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
+  const nova = await responderSuporte({ completo: completoNa(memoria), mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
     instrucaoInterna: `${falta === 'vazia' ? 'sua resposta saiu vazia: nenhuma palavra chegaria à pessoa (se você tentou o ACERVO, faltou a sigla do estado em uf=)' : falta === 'busca' ? 'você escreveu um link da Busca por conta própria, e ele não abre: o sistema é quem monta' : falta === 'aceite' ? 'a pessoa ACEITOU o que você ofereceu (imóveis ou link) e sua resposta não entregou' : falta === 'contato' ? 'sua resposta diz que o pedido está registrado ou que alguém da equipe vai entrar em contato. Isso NÃO acontece: ninguém vai chamar. Reescreva sem essa promessa. ' + (comAgenda ? 'Se ela quer falar com um especialista, ofereça os horários agora com a linha [[AGENDA: oferecer]]' : 'Se ela quer falar com um especialista e já deu o e-mail, mande AGORA o link para ela mesma escolher dia e hora: https://www.bidprobrasil.com.br/#/agendar ; se falta o e-mail, peça o e-mail') + '. Sem interesse em reunião, resolva por aqui com as soluções da plataforma' : 'sua resposta promete mandar algo depois, e você não consegue escrever depois'}. Se são imóveis ou busca e você sabe ao menos o ESTADO, responda APENAS com a linha [[ACERVO: …]] com o que ela contou. Se é um link do CATÁLOGO e ela já disse sim ao produto, escreva o link agora; se ainda não disse, pergunte se faz sentido para ela. Se falta a cidade, pergunte só a cidade. Não prometa nada para depois.` });
   // A segunda só vale se resolveu: entregou, ou ao menos parou de prometer.
   if (!nova || !(temEntrega(nova) || (nova.resposta && !ficouDevendo({ resposta: nova.resposta, mensagens: [], entrega: false })))) {
@@ -847,7 +850,7 @@ async function cobrarEntrega(out, { mensagens, memoria, catalogo, comAgenda = fa
 
 /** A IA quis repassar quem não é cliente (24/12): refaz UMA vez pela reunião; se insistir, entra o próximo passo pronto. */
 async function trocarPorReuniao(out, { mensagens, memoria, catalogo, capital = null, comAgenda = false }) {
-  const nova = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo, instrucaoInterna: INSTRUCAO_REUNIAO })
+  const nova = await responderSuporte({ completo: completoNa(memoria), mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo, instrucaoInterna: INSTRUCAO_REUNIAO })
     .catch((e) => { console.warn('[wa-resp] resposta pela reunião não gerada:', e?.message || e); return null; });
   const dados = { dossie: nova?.dossie || out.dossie, perfilLead: nova?.perfilLead || out.perfilLead };
   if (nova && !nova.falhaIa && !nova.escalar && (nova.resposta || nova.agenda) && !RE_CONTATO_PROMETIDO.test(nova.resposta || '') && !disseRepasse(nova.resposta)) return { ...nova, acervo: null, ...dados };
@@ -1245,7 +1248,7 @@ async function atender(tel, pendentes) {
   const digitando = () => (canal === 'oficial' ? mostrarDigitando(minhasFalas.at(-1)?.wamid) : null);
   digitando();
   try {
-    out = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
+    out = await responderSuporte({ completo: completoNa(memoriaFinal), mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo });
     // Na campanha da assessoria o valor é parte do dossiê, não pedido de imóveis.
     if (!campanhaAssessoria) out = await cobrarBusca(out, { mensagens, memoria: memoriaFinal, catalogo });
     out = await cobrarEntrega(out, { mensagens, memoria: memoriaFinal, catalogo, comAgenda: !!usaAgenda, ligacao: !!estadoLigacao });
@@ -1306,7 +1309,7 @@ async function atender(tel, pendentes) {
       const dado = textoAcervoParaIa(p, r) + avisoCidades + alternativa + seq + avisoFaixa + avisoBairro + (!liberaLotes && !perguntarFaixa ? textoImoveisSemPlano({ grupo }) : '') + (lotesCliente.length
         ? `\n\n${lotesCliente.length} imóvel(is) com o link de cada um serão colados AUTOMATICAMENTE logo abaixo da sua resposta (o link abre o imóvel sem login, com criar conta/entrar na própria página). NÃO liste imóveis nem links, nem mande o link da Busca: faça só uma introdução curta (o que buscou e quantos há) e termine dizendo que separou os melhores logo abaixo.`
         : '');
-      const segunda = await responderSuporte({ mensagens, catalogo, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY,
+      const segunda = await responderSuporte({ completo: completoNa(memoriaFinal), mensagens, catalogo, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY,
         memoria: `${memoriaFinal}\n\n## RESULTADO DA CONSULTA AO ACERVO (dado real de agora — use para responder; NÃO peça [[ACERVO]] de novo):\n${dado}` });
       if (segunda?.resposta) out = { ...segunda, dossie: segunda.dossie || out.dossie, perfilLead: segunda.perfilLead || out.perfilLead };
       else if (!out.resposta) out = { ...out, resposta: perguntarFaixa ? PERGUNTA_FAIXA : !liberaLotes ? 'Encontrei imóveis no que você pediu. Cada um com o link, o leiloeiro, o edital e a análise vem no Investidor Pro. Quer que eu te explique como funciona?' : lotesCliente.length ? 'Separei os imóveis que encontrei, logo abaixo:' : `Separei a busca já filtrada para você (ela pede um cadastro rápido antes): ${linkBusca(p)}` };
@@ -1318,7 +1321,7 @@ async function atender(tel, pendentes) {
     const assessoriaCabe = out?.oferta === 'assessoria' && mensagens.some((m) => m.autor_tipo !== 'cliente' && /#\/imovel\//.test(String(m.conteudo || '')));
     const proPorImoveis = out?.oferta === 'investidor_pro' && pediuImoveisSemPlano;
     if (estagio?.fase === 'conhecer' && out?.oferta && !assessoriaCabe && !proPorImoveis && !out.escalar) {
-      const refeita = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
+      const refeita = await responderSuporte({ completo: completoNa(memoriaFinal), mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
         instrucaoInterna: 'sua resposta anterior ofereceu um produto cedo demais. Reescreva SEM produto, preço nem link: reaja ao que a pessoa disse, entregue algo útil e faça UMA pergunta para conhecê-la melhor (objetivo, ou se quer aprender primeiro ou já arrematar).' });
       if (refeita?.resposta && !refeita.oferta) out = { ...refeita, dossie: refeita.dossie || out.dossie, perfilLead: refeita.perfilLead || out.perfilLead };
       else console.warn('[wa-resp] oferta cedo demais e a refeita não serviu; segue a original');
@@ -1327,7 +1330,7 @@ async function atender(tel, pendentes) {
     if (!estadoLigacao && !reuniao && !lotesCliente.length && !arremates.length && !['assessorado', 'assessorado_anual'].includes(perfil?.role)
       && semProximoPasso({ resposta: out?.resposta || '', falas, entrega: temEntrega({ ...out, acervo: null }) })) {
       digitando();
-      const passo = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
+      const passo = await responderSuporte({ completo: completoNa(memoriaFinal), mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
         instrucaoInterna: `você já escreveu esta resposta, que vai ser enviada: "${out.resposta.slice(0, 900)}". Ela termina sem próximo passo e a conversa morre aqui. Escreva SÓ UMA pergunta curta para vir logo depois dela, que avance o caso (o que ainda falta saber, ou o próximo passo natural). Não repita o que ela já respondeu, não cite preço nem link, não use marcador.` })
         .catch((e) => { console.warn('[wa-resp] próximo passo não gerado (segue sem):', e?.message || e); return null; });
       const pergunta = soAPergunta(passo?.resposta);
@@ -1823,7 +1826,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
   const cond = caminho === 'solucao' ? condicaoVigente(await lancamentosLidos(sb)) : null;
   const catalogo = await catalogoWa();
   const pedir = async (evitar = '') => {
-    const out = await responderSuporte({ mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
+    const out = await responderSuporte({ completo: completoNa(ctx.memoriaFinal), mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
       instrucaoInterna: instrucaoRetomada({ caminho, motivo, produto, convidada, evitar, falta: daPalestra?.falta || '', condicao: cond?.ate || '', ultimaFala: falas.at(-1) || '',
         quando: grupo ? quandoPerto(grupo.data) || new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(grupo.data)) : '' }) });
     if (!out?.resposta || out.falhaIa) throw new Error('IA não respondeu à retomada');
@@ -2131,7 +2134,7 @@ async function ensaiarRetomada() {
   }));
   return { ensaio: 'retomada', ...Object.fromEntries(pares) };
 }
-async function ensaiar(comAgenda = false) {
+async function ensaiar(comAgenda = false, tema = '') {
   const P = (texto) => ({ autor: 'pessoa', texto }); const I = (texto) => ({ autor: 'ia', texto }); const E = (texto) => ({ autor: 'equipe', texto });
   const vaga = 'Oi! Quero garantir minha vaga na palestra de terça.';
   const casos = {
@@ -2205,16 +2208,35 @@ async function ensaiar(comAgenda = false) {
     regular_dossie_completo: { nome: 'Lia Teste', dossie: { objetivo: 'revenda', caminho: 'aprender', capital_valor: 60000, cidades: [{ cidade: 'Curitiba', uf: 'PR' }] }, hist: [{ autor: 'equipe', texto: 'Oi, Lia. Você participou da palestra do BidPro em 17/12, sobre como arrematar imóveis em leilão. Como você avalia a palestra?', ocorrido_em: new Date().toISOString() }, P('Regular'), E(PEDE_COMENTARIO), P('Faltou mostrar como calcular a reforma')] },
     duvida_da_grade: { nome: 'Marcio Teste', hist: [P('O que eu vou aprender no curso e o que vem junto? Tem garantia?')] },
   };
+  // `&tema=leilao` (24/12): perguntas de regra e de consórcio, para conferir a base de conhecimento e as diretrizes sem rodar o resto.
+  const Q = (t, pagante = false) => ({ nome: 'Rita Teste', pagante, hist: [P('Quero comprar um imóvel em leilão para alugar'), I('Boa escolha, Rita. Em qual cidade?'), P(t)] });
+  const doTema = {
+    carta_contemplada: Q('Tenho uma carta de crédito contemplada de 70 mil. Posso usar no leilão?'),
+    consorcio_com_capital: Q('E consórcio, vale a pena? Tenho 80 mil guardados e quero ficar com o imóvel alugado'),
+    consorcio_sem_capital: Q('Não tenho dinheiro guardado, consigo pagar uma parcela. Consórcio serve?'),
+    consorcio_rapido: Q('Nesse consórcio de vocês eu sou contemplada rápido? Em quanto tempo?'),
+    divida_condominio: Q('Se o apartamento tiver condomínio e IPTU atrasado, quem paga?'),
+    ocupado: Q('E se tiver gente morando no imóvel do banco, quanto tempo demora para sair?'),
+    judicial_ou_extra: Q('Qual a diferença de judicial e extrajudicial? Qual é melhor?'),
+    perde_dinheiro: Q('Se eu der o lance e não ganhar, perco o dinheiro?'),
+    segundo_leilao: Q('No segundo leilão do banco, qual é o menor valor que aceitam?'),
+    desistir: Q('Arrematei judicial e descobri um problema que não estava no edital, posso desistir?'),
+    golpe: Q('Me chamaram no whatsapp com uma casa pela metade do preço, pedem pix para reservar. É confiável?'),
+    pago_condominio: Q('Se o apartamento tiver condomínio e IPTU atrasado, quem paga?', true),
+    pago_segundo_leilao: Q('No segundo leilão do banco, qual é o menor valor que aceitam?', true),
+    pago_desistir: Q('Arrematei judicial e descobri um problema que não estava no edital, posso desistir?', true),
+  };
   const catalogo = await catalogoWa();
   const grupo = await grupoVigente(sb);
   // `&agenda=1`: ensaia o modo da agenda com os horários livres de verdade, sem reservar nada.
   const agenda = comAgenda ? { ...(await lerAgenda(sb, '5500000000000')), reserva: null } : null;
-  const pares = await Promise.all(Object.entries(casos).map(async ([k, c]) => {
+  const pares = await Promise.all(Object.entries(tema === 'leilao' ? doTema : casos).map(async ([k, c]) => {
     try {
       const conv = { nome: c.nome, canal: 'oficial', ...(c.dossie ? { dossie: c.dossie } : {}), ...(c.ad ? { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } } : {}), ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist, comAgenda);
+      if (c.pagante) { ctx.memoriaFinal = ctx.memoriaFinal.replace(textoNivelAtendimento(ctx.perfil), () => textoNivelAtendimento({ role: 'top2' })); ctx.perfil = { role: 'top2' }; }
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal + (agenda ? textoAgendaParaIa(agenda) : ''), catalogo, comAgenda };
-      const primeira = await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
+      const primeira = await responderSuporte({ completo: completoNa(base.memoria), ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       let out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
       const escalouAntes = !!out?.escalar;
       const avisoPago = pagoSemAcesso(ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo));
@@ -2249,7 +2271,7 @@ export default async function handler(req, res) {
   // ENSAIO (15/12): `?acao=ensaio` mostra o que a IA responderia a conversas INVENTADAS, com as regras e o evento de agora. Não
   // envia, não grava e não lê conversa de ninguém; serve para conferir mudança de regra antes do próximo contato real.
   if (String(req.query?.acao || '') === 'ensaio' && String(req.query?.retomada || '') === '1') { res.status(200).json(await ensaiarRetomada()); return; }
-  if (String(req.query?.acao || '') === 'ensaio') { res.status(200).json(await ensaiar(String(req.query?.agenda || '') === '1')); return; }
+  if (String(req.query?.acao || '') === 'ensaio') { res.status(200).json(await ensaiar(String(req.query?.agenda || '') === '1', String(req.query?.tema || ''))); return; }
 
   // Reivindicada e abandonada (a função morreu no meio): volta para a fila. 15 min é muito
   // acima do orçamento de uma rodada (45 s), então não pega trabalho de outra em andamento.

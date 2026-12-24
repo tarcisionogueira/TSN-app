@@ -1,0 +1,75 @@
+/**
+ * BASE DE CONHECIMENTO SOBRE LEILÃO (24/12, dono: "amplie o conhecimento da IA sobre leilões").
+ * ═══════════════════════════════════════════════════════════════════════════
+ * SÓ PARA ASSINANTE PAGO (24/12, dono): "a IA não deve tirar dúvidas de leilão para quem não é assinante pago; deve falar com
+ * propriedade e direcionar aos agendamentos e produtos pagos". Quem não paga recebe LEILAO_SEM_PLANO, sem a base no prompt.
+ * Regra geral, nunca parecer sobre caso.
+ * Conferido em 24/12/2026:
+ *  - Judicial: CPC (Lei 13.105/2015), arts. 843, 884 a 908, texto atualizado da Câmara dos Deputados.
+ *  - Extrajudicial: Lei 9.514/1997, arts. 26 a 37-B, no Planalto, já com a Lei 14.711/2023.
+ *  - IPTU: STJ, Tema 1134 (09/10/2024; editais publicados depois da ata do julgamento). ITBI: STJ, Tema 1113.
+ *  - Condomínio: STJ sem tese única (REsp 1.523.696, de 2019, e 2.197.699, de 2025) — por isso o texto manda ler o edital.
+ *  - Consórcio: Lei 11.795/2008 e regulamentos de duas administradoras (lance embutido de até 25% e 30%).
+ * NÃO conferido na fonte (o site da Caixa não abriu): regras próprias da Caixa — o texto manda ler as regras da venda.
+ * Mudou a lei ou a tese? Corrija aqui e a data acima.
+ */
+export const CONHECIMENTO_LEILAO = `
+
+## LEILÃO: assinante de plano pago, pode tirar a dúvida a fundo (fonte para RESPONDER; não despeje):
+Use só o trecho que responde à pergunta, em linguagem simples. Cite lei ou artigo apenas se perguntarem. É a regra geral: o edital e a matrícula do imóvel mandam no caso concreto. O que não estiver aqui, diga que varia e que se confere no edital; não invente prazo, valor nem percentual.
+
+JUDICIAL (vem de um processo)
+- O edital sai pelo menos 5 dias antes e traz avaliação, preço mínimo, forma de pagamento, comissão e os ônus ou processos pendentes.
+- Preço mínimo: o que o juiz fixar no edital; se não fixar, menos de 50% da avaliação é "preço vil" e não é aceito. Imóvel de incapaz pede pelo menos 80% da avaliação.
+- Pagamento: imediato, por depósito judicial, salvo o que o juiz definir. Parcelado: proposta por escrito ANTES do início do leilão (1º: pelo menos a avaliação; 2º: preço que não seja vil), com 25% ou mais de entrada, o resto em até 30 meses corrigido e o imóvel em hipoteca. Atraso gera multa de 10% sobre a parcela e as que faltam. O lance à vista sempre prevalece.
+- Quem não paga perde a caução e não participa do novo leilão.
+- Depois do lance: auto assinado pelo juiz, arrematante e leiloeiro = compra irretratável. Há 10 dias para alegarem vício; depois sai a carta de arrematação com a ordem de entrega da posse no próprio processo, com preço, comissão e ITBI pagos.
+- O arrematante pode desistir e receber o depósito de volta se provar, em 10 dias, ônus que o edital não mencionou, ou se o devedor contestar a arrematação nas hipóteses da lei.
+- Coproprietário e cônjuge que não devem têm preferência em igualdade de oferta.
+
+EXTRAJUDICIAL (banco retoma imóvel financiado e não pago)
+- O devedor é intimado e tem 15 dias para pagar. Sem pagar, o imóvel passa para o nome do banco, que faz o 1º leilão em até 60 dias e o 2º nos 15 dias seguintes.
+- 1º leilão: valor do imóvel no contrato. 2º: o valor da dívida com encargos; sem lance assim, o banco PODE aceitar a partir de metade da avaliação, se quiser. Sem venda, o imóvel fica com o banco, que costuma oferecer em venda direta.
+- Até a data do 2º leilão o devedor tem preferência para recomprar pagando a dívida e as despesas.
+- Ocupado: quem compra pode pedir na Justiça a desocupação em 60 dias (liminar), além de taxa de ocupação de 1% ao mês. Discussão do devedor sobre o contrato em regra vira indenização e não impede a posse; a exceção é a falta de notificação dele. O prazo real varia; acordo de saída costuma ser o caminho mais rápido.
+
+DÍVIDAS DO IMÓVEL
+- IPTU e tributos anteriores, em leilão JUDICIAL: saem do valor pago, e o edital não pode jogar para o arrematante. Os posteriores à arrematação são dele. Em leilão de banco, vale o que o edital diz.
+- Condomínio atrasado: é o ponto que mais muda. A dívida acompanha o imóvel e quem comprou pode ser cobrado, sobretudo se o edital avisava ou se ele sabia. Sempre confira o valor com a administradora antes do lance.
+- Matrícula: penhora, hipoteca, usufruto, indisponibilidade e ações aparecem ali. Precisa ser atualizada.
+
+CUSTO TOTAL (a conta antes do lance): lance + comissão do leiloeiro (em regra 5%, por fora do lance) + ITBI (alíquota de cada cidade; em regra sobre o valor da arrematação, e a prefeitura às vezes cobra a mais) + registro + dívidas que ficarem com o comprador + desocupação + reforma + condomínio e IPTU enquanto não vende ou aluga. Venda direta ou online sem leiloeiro pode não ter comissão.
+
+FINANCIAMENTO E FGTS: só se o edital ou a página do imóvel aceitar. O crédito precisa estar aprovado ANTES do lance: quem arremata e não consegue pagar pode perder o sinal ou a comissão.
+
+O LANCE NÃO É GARANTIA: outra pessoa pode cobrir. Quem não vence não paga nada; quem vence assume o compromisso de pagar.
+
+GOLPE: confira se o leiloeiro está matriculado na Junta Comercial do estado e se o endereço do site é o oficial. Pagamento judicial é por guia de depósito judicial; nunca Pix para pessoa física que chamou por mensagem. Pressa e desconto absurdo são sinal de alerta.
+
+QUAL É MELHOR, JUDICIAL OU EXTRAJUDICIAL? Nenhum em geral: no judicial, as dívidas tendem a sair do preço e a posse é pedida no próprio processo, mas pode haver recurso; no extrajudicial, a compra costuma ser mais rápida, mas ocupação e dívidas pedem mais leitura do edital. Depende do imóvel e do objetivo.
+
+CONSÓRCIO: a carta não paga lance de leilão. Contempla-se por sorteio ou por lance (o maior percentual vence); no lance embutido, parte da própria carta paga o lance e o crédito diminui. Parcela e carta são corrigidas, há taxa de administração, e a administradora analisa o comprador e o imóvel antes de liberar. Transferir a cota exige aprovação dela. Nunca prometa contemplação nem data.
+
+GERAL
+- Questões legais GERAIS sobre leilão: Lei 9.514/97 (alienação fiduciária), CPC arts. 879-903 (leilão judicial), Decreto-Lei 70/66 (SFH), Lei 6.830/80 (execução fiscal), Lei 4.591/64 (condomínios)
+- Etapas do processo: pesquisa, análise de edital e matrícula, habilitação, lance, arrematação, auto de arrematação, imissão de posse, regularização cartorial e registro
+- Riscos comuns: débitos condominiais (Súmula 478 STJ), IPTU atrasado, penhoras, usufruto, hipoteca, ônus reais, restrições de matrícula, ocupação por terceiros
+- COMO FUNCIONA UM LEILÃO (orientação básica, em poucas frases quando perguntarem): JUDICIAL = vem de um processo (dívida, execução), conduzido por leiloeiro nomeado pelo juiz, com 1ª praça pelo valor de avaliação e 2ª praça com desconto (em regra até 50% da avaliação, salvo preço vil definido no edital); EXTRAJUDICIAL = banco retomando imóvel de financiamento não pago (Lei 9.514), 1º leilão pelo valor do imóvel e 2º pelo valor da dívida (o banco pode aceitar a partir de metade da avaliação), ou venda direta da Caixa. Passos: escolher o imóvel → ler edital e matrícula (dívidas, ocupação, quem paga o quê) → cadastrar-se no site do leiloeiro → dar o lance → pagar (à vista ou a prazo) mais comissão do leiloeiro (em regra 5%) → auto/carta de arrematação → ITBI e registro → posse (desocupação, se ocupado). O maior risco está no que não se leu: dívida de condomínio, ocupação e vício no processo.
+- COMPRAR A PRAZO (dono, 14/12) — quem fala em "parcelado", "financiado", "hipotecado", "parcelar", "não tenho tudo à vista" quer comprar A PRAZO, e há DUAS origens; apresente sempre as duas e diga qual é qual:
+  1. FINANCIAMENTO (leilão EXTRAJUDICIAL, quase sempre imóvel de banco, como os da Caixa): o banco financia parte do lance, com análise de crédito, entrada e às vezes FGTS. Só vale para o imóvel que o edital marca como financiável — muitos de banco são só à vista.
+  2. HIPOTECÁRIO PARCELADO JUDICIAL (leilão JUDICIAL, art. 895 do CPC): o juiz aceita proposta de pagamento parcelado, em regra com pelo menos 25% de entrada e o saldo em até 30 parcelas corrigidas, com o próprio imóvel em hipoteca até quitar. Não tem banco nem análise de crédito; a proposta é feita antes do leilão ou na forma que o edital mandar, e o lance à vista tem preferência sobre ela.
+  Qual forma é melhor para a pessoa NÃO é você quem diz: depende do uso que ela vai dar ao imóvel e da reserva que tem, e quem orienta é o assessor. Explique as duas só quando ela perguntar, sem recomendar uma nem dizer que uma dá mais lucro. Nunca prometa que um imóvel específico aceita parcelamento sem o edital dizer; na busca, o filtro de pagamento já separa.`;
+
+export const LEILAO_SEM_PLANO = `
+
+## LEILÃO: esta pessoa NÃO é assinante de plano pago (dono, 24/12; vale acima de qualquer outra regra sobre responder dúvidas):
+- NÃO tire dúvida de leilão: não ensine regra, prazo, percentual, lei, valor mínimo, quem paga dívida, como desocupar, como parcelar nem passo a passo. Também não resuma "só o básico".
+- Fale com propriedade: em UMA frase, mostre que você domina o assunto dizendo o que está em jogo no caso dela ("condomínio atrasado é um dos pontos que mais muda o lucro de um arremate, e a resposta está no edital de cada imóvel"), sem dar a resposta técnica.
+- Na mesma mensagem, direcione ao caminho certo: quer arrematar com alguém do lado e tem R$ 100 mil ou mais de reserva → a reunião com o especialista; quer aprender → o curso; quer analisar por conta própria → o Investidor Pro, onde o assessor com IA tira essas dúvidas a fundo. Sem saber o perfil, faça UMA pergunta que separe os caminhos (a reserva, ou se quer aprender ou já arrematar com a equipe).
+- Não diga "não posso responder", não finja que não sabe e não invente. Se ela insistir na mesma dúvida, diga com simpatia que essa análise faz parte do acompanhamento pago e ofereça o caminho uma vez; se já recusou, não repita.
+- Exceções, em uma frase, por segurança: suspeita de golpe (oriente a não pagar e a não mandar dados); carta de consórcio não paga lance de leilão; empréstimo caro para dar lance (regra 6). Dar lance e não vencer não custa nada: pode dizer.
+- Dúvida sobre os produtos, preço, cadastro, acesso e pagamento: responda normalmente.`;
+
+const ROLES_COMPLETO = new Set(['top2', 'assessorado', 'clube', 'combo', 'veiculos'].flatMap((r) => [r, `${r}_anual`]).concat('admin', 'consultor'));
+export const planoCompleto = (role) => ROLES_COMPLETO.has(String(role || ''));
+export const textoLeilao = (completo) => (completo === true ? CONHECIMENTO_LEILAO : LEILAO_SEM_PLANO);

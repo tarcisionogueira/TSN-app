@@ -34,3 +34,16 @@ assert.deepEqual(a.map((x) => x.id), [1]);
 assert.equal(a[0].ultima_auditoria.violadas, 20, 'limitado ao total de conversas lidas');
 assert.deepEqual(auditoriasValidas([{ id: 1, violadas: 0 }], ativas, 0), [], 'sem conversa lida não há auditoria');
 console.log('✓ auditoria: só o que foi avaliado, sem zero falso');
+
+// Base de leilão (24/12): SÓ assinante pago recebe; quem não paga é direcionado, sem a resposta técnica no prompt.
+const { textoLeilao, planoCompleto } = await import('../../api/_conhecimento-leilao.js');
+for (const role of ['top2', 'top2_anual', 'assessorado', 'clube', 'combo', 'veiculos', 'admin']) assert.ok(planoCompleto(role), role);
+for (const role of ['explorador', null, undefined, '']) assert.ok(!planoCompleto(role), String(role));
+for (const re of [/carta não paga lance/, /metade da avaliação/, /25% ou mais de entrada/, /Nunca prometa contemplação/, /nunca Pix para pessoa física/]) assert.match(textoLeilao(true), re);
+for (const v of [false, undefined, 'true']) { assert.match(textoLeilao(v), /NÃO tire dúvida de leilão/); assert.doesNotMatch(textoLeilao(v), /metade da avaliação|30 meses|preço vil/); }
+const { readFileSync } = await import('node:fs');
+const chat = readFileSync(new URL('../../api/chat-suporte.js', import.meta.url), 'utf8');
+assert.match(chat, /textoLeilao\(completo\)/); assert.doesNotMatch(chat, /preço vil|Súmula 478/);
+const wa = readFileSync(new URL('../../api/whatsapp-responder.js', import.meta.url), 'utf8');
+assert.equal((wa.match(/await responderSuporte\(\{/g) || []).length, (wa.match(/responderSuporte\(\{ completo: completoNa\(/g) || []).length, 'toda chamada da IA diz o plano');
+console.log('✓ leilão: base completa só para plano pago, nos dois canais');

@@ -20,7 +20,7 @@ const limpa = (t, n) => String(t || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g,
  * Texto para o prompt da IA. As do dono vêm primeiro e valem acima das outras. Se o total passar do teto, as de
  * prioridade mais baixa saem por ÚLTIMO e o texto diz quantas ficaram de fora (corte calado seria a forma nº 9).
  */
-export function textoDiretrizes(rows = [], { teto = 10000 } = {}) {
+export function textoDiretrizes(rows = [], { teto = 14000 } = {}) {
   const ord = [...rows].filter((r) => r?.regra).sort((a, b) => (a.prioridade - b.prioridade) || String(b.criado_em).localeCompare(String(a.criado_em)));
   const dono = []; const resto = []; let usado = 0; let fora = 0;
   for (const r of ord) {

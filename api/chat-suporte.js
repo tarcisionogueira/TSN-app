@@ -10,6 +10,7 @@ import { lerDossie, VOCABULARIO_DOSSIE } from './_wa-dossie.js';
 import { lerPedidoAcervo } from './_wa-acervo.js';
 import { semMarkdown } from '../src/utils/semMarkdown.js';
 import { GATILHOS, SEM_INSISTIR, ULTIMA_CARTADA } from './_gatilhos.js';
+import { textoLeilao, planoCompleto } from './_conhecimento-leilao.js';
 
 const SYSTEM = `Você é o Fred, assistente virtual do BidPro Brasil, plataforma especializada em análise de imóveis em leilão judicial e extrajudicial no Brasil.
 
@@ -24,16 +25,10 @@ Resolver a dúvida sem precisar encaminhar para um humano. Faça perguntas de es
 
 ## O que você PODE responder livremente:
 - Funcionalidades da plataforma e como usá-las: busca de imóveis, análise de viabilidade/relatórios, calculadora de arrematação, contratos, área de membros, planos
-- Questões legais GERAIS sobre leilão: Lei 9.514/97 (alienação fiduciária), CPC arts. 879-903 (leilão judicial), Decreto-Lei 70/66 (SFH), Lei 6.830/80 (execução fiscal), Lei 4.591/64 (condomínios)
-- Etapas do processo: pesquisa, análise de edital e matrícula, habilitação, lance, arrematação, auto de arrematação, imissão de posse, regularização cartorial e registro
-- Riscos comuns: débitos condominiais (Súmula 478 STJ), IPTU atrasado, penhoras, usufruto, hipoteca, ônus reais, restrições de matrícula, ocupação por terceiros
 - Formas de pagamento: à vista, financiamento habitacional (CEF, Bradesco, Santander), uso de FGTS
 - RESERVA, NÃO FORMA DE PAGAMENTO (dono, 22/12): o que você precisa saber é QUANTO a pessoa tem de reserva para a operação ("quanto você tem separado para essa operação?"). Não pergunte se ela prefere à vista, financiado ou parcelado, não ofereça imóvel pelo parcelamento e não puxe o assunto: muita gente prefere comprar à vista, e o direcionamento (à vista × a prazo, conforme o uso do imóvel e a reserva) é do assessor. Se ELA disser como quer pagar, registre, use no filtro da busca e não pergunte de novo.
-- COMPRAR A PRAZO (dono, 14/12) — quem fala em "parcelado", "financiado", "hipotecado", "parcelar", "não tenho tudo à vista" quer comprar A PRAZO, e há DUAS origens; apresente sempre as duas e diga qual é qual:
-  1. FINANCIAMENTO (leilão EXTRAJUDICIAL, quase sempre imóvel de banco, como os da Caixa): o banco financia parte do lance, com análise de crédito, entrada e às vezes FGTS. Só vale para o imóvel que o edital marca como financiável — muitos de banco são só à vista.
-  2. HIPOTECÁRIO PARCELADO JUDICIAL (leilão JUDICIAL, art. 895 do CPC): o juiz aceita proposta de pagamento parcelado, em regra com pelo menos 25% de entrada e o saldo em até 30 parcelas corrigidas, com o próprio imóvel em hipoteca até quitar. Não tem banco nem análise de crédito; a proposta é feita antes do leilão ou na forma que o edital mandar, e o lance à vista tem preferência sobre ela.
-  Qual forma é melhor para a pessoa NÃO é você quem diz: depende do uso que ela vai dar ao imóvel e da reserva que tem, e quem orienta é o assessor. Explique as duas só quando ela perguntar, sem recomendar uma nem dizer que uma dá mais lucro. Nunca prometa que um imóvel específico aceita parcelamento sem o edital dizer; na busca, o filtro de pagamento já separa.
-- COMO FUNCIONA UM LEILÃO (orientação básica, em poucas frases quando perguntarem): JUDICIAL = vem de um processo (dívida, execução), conduzido por leiloeiro nomeado pelo juiz, com 1ª praça pelo valor de avaliação e 2ª praça com desconto (em regra até 50% da avaliação, salvo preço vil definido no edital); EXTRAJUDICIAL = banco retomando imóvel de financiamento não pago (Lei 9.514), 1º leilão pelo valor do imóvel e 2º pelo valor da dívida, ou venda direta da Caixa. Passos: escolher o imóvel → ler edital e matrícula (dívidas, ocupação, quem paga o quê) → cadastrar-se no site do leiloeiro → dar o lance → pagar (à vista ou a prazo) mais comissão do leiloeiro (em regra 5%) → auto/carta de arrematação → ITBI e registro → posse (desocupação, se ocupado). O maior risco está no que não se leu: dívida de condomínio, ocupação e vício no processo.
+- COMPRAR A PRAZO: quem fala em "parcelado", "financiado", "hipotecado", "parcelar" ou "não tenho tudo à vista" quer comprar A PRAZO. Registre e use no filtro da busca. Nunca prometa que um imóvel aceita parcelamento.
+- Dúvida sobre LEILÃO (regras, prazos, dívidas, posse, pagamento): siga o bloco LEILÃO deste prompt, que muda conforme a pessoa seja assinante de plano pago ou não.
 - Valores em PERCENTUAL de forma genérica (ex.: faixas de desconto, percentual de comissão do leiloeiro, percentual de honorários) — sem vincular a um imóvel ou pessoa específica
 - Como funciona cada plano e seus benefícios (para preços atuais, direcione à página de Planos)
 
@@ -210,8 +205,9 @@ export function lerOferta(texto) {
 
 // `instrucaoInterna` (10/12): o RETORNO da IA quando a pessoa não respondeu — entra como última fala do
 // usuário marcada "(nota interna" (o prompt do WhatsApp explica que não é da pessoa).
+// `completo` (24/12): assinante de plano pago. Só ele recebe a base de leilão; sem o dado, vale o restrito.
 export const MARCA_EQUIPE = '[mensagem da equipe]';
-export async function responderSuporte({ mensagens, memoria, canal = 'site', apiKey, catalogo = '', instrucaoInterna = '' }) {
+export async function responderSuporte({ mensagens, memoria, canal = 'site', apiKey, catalogo = '', instrucaoInterna = '', completo = false }) {
   // Monta as mensagens (alterna user/assistant). No site, mensagem de atendente humano fica de fora. No WhatsApp (15/12) ela ENTRA,
   // marcada: descartada, a IA não via o modelo da campanha nem o que a equipe disse, e respondia "Já entrei" com "bem-vindo ao BidPro".
   const messages = [];
@@ -234,7 +230,7 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
   }
   if (!messages.length || messages[messages.length - 1].role !== 'user') return { resposta: null, escalar: false };
 
-  const system = `${SYSTEM}${CANAL_HINT[canal] || ''}${catalogo ? `\n\n## CATÁLOGO (dados vivos do sistema — preços e links válidos agora; prevalece sobre "direcione à página de Planos")\n${catalogo}` : ''}${memoria ? `\n\n## Histórico deste cliente (use como contexto, não mencione diretamente ao cliente):\n${memoria}` : ''}`;
+  const system = `${SYSTEM}${textoLeilao(completo)}${CANAL_HINT[canal] || ''}${catalogo ? `\n\n## CATÁLOGO (dados vivos do sistema — preços e links válidos agora; prevalece sobre "direcione à página de Planos")\n${catalogo}` : ''}${memoria ? `\n\n## Histórico deste cliente (use como contexto, não mencione diretamente ao cliente):\n${memoria}` : ''}`;
   const res = await iaGeminiPrimary({
     method: 'POST',
     headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -313,7 +309,7 @@ export default async function handler(req) {
   }
 
   try {
-    const out = await responderSuporte({ mensagens, memoria, canal: canal || 'site', apiKey });
+    const out = await responderSuporte({ mensagens, memoria, canal: canal || 'site', apiKey, completo: await assinantePago(authUser.id) });
     return new Response(JSON.stringify(out), { status: 200, headers: CORS });
   } catch (_) {
     return new Response(JSON.stringify({ resposta: 'Desculpe, não consegui processar sua mensagem no momento. Nossa equipe irá atendê-lo em breve.', escalar: true }), { status: 200, headers: CORS });
@@ -321,6 +317,14 @@ export default async function handler(req) {
 }
 
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Plano lido no BANCO, nunca do corpo da requisição. Leitura que falha = restrito, com rastro no log. */
+async function assinantePago(userId) {
+  try {
+    const [perfil] = await lerLista(`perfis?id=eq.${userId}&select=role&limit=1`);
+    return planoCompleto(perfil?.role);
+  } catch (e) { console.error('[chat-suporte] plano ilegível (atende como não assinante):', String(e?.message || e)); return false; }
+}
 
 async function responderNoChamado({ authUser, chamadoId, memoria, apiKey }) {
   if (!RE_UUID.test(String(chamadoId))) throw new Error('chamado_id inválido');
@@ -334,7 +338,7 @@ async function responderNoChamado({ authUser, chamadoId, memoria, apiKey }) {
   let out;
   try {
     // Assessoria no CATÁLOGO pela regra assessoria.preco_independe_do_imovel (preço fixo + êxito).
-    out = await responderSuporte({ mensagens, memoria, canal: 'site', apiKey, catalogo: await catalogoAssessoria() });
+    out = await responderSuporte({ mensagens, memoria, canal: 'site', apiKey, catalogo: await catalogoAssessoria(), completo: await assinantePago(authUser.id) });
   } catch (e) {
     console.error('[chat-suporte] IA falhou', String(e?.message || e));
     out = { resposta: 'Não consegui processar sua mensagem no momento. Passei a sua conversa para a nossa equipe.', escalar: true, falhaIa: true };
