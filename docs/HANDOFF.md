@@ -6,6 +6,28 @@
 
 
 
+## 23/12 — Encerramento da sessão: avaliação da palestra pelo WhatsApp (lote #4) e custo real da Meta
+
+**Decisões do dono**
+- Disparar a avaliação para quem participou de todas as palestras até 22/12, e a de 23/12 no dia seguinte. **Pode sair em 25/12 (Natal).**
+- Depois da nota: feedback para melhorar o conteúdo, dossiê, oferta do curso (foi a palestra dele); interesse na Assessoria vai para o agendamento.
+- O custo por mensagem na tela acompanha o que a Meta cobra, sem valor fixo.
+
+**Feito e no ar** (`fbdf7475`, `95a06aee`, `0a4b1032`, `92e904ae`; migração `20261223z` aplicada)
+- Lote #4: 96 pessoas na fila, 0 enviadas. O modelo `evt_avaliacao_palestra` estava **PENDING** na Meta (22h39). Aprovado como utilidade, sai
+  sozinho (seg-sáb, 9h-20h); como marketing, **pausa e avisa**: só religar com o ok do dono (`status='enviando', motivo_pausa=null`).
+  Se a Meta não aprovar em 10 dias, também pausa.
+- Lote com modelo em análise espera sem travar os outros (`situacaoDoModelo` em `api/_wa-lotes.js`).
+- Público "Quem participou da palestra" (`palestra_participantes`, 103 participações): a data vai por pessoa em `wa_lote_itens.origem`.
+- Notas e comentários em `palestra_avaliacoes`, na tela Atendimento › Campanhas. Conversa: `textoPosAvaliacao` em `api/_palestra-avaliacao.js`.
+- Custo real (`api/_wa-custo.js`, `pricing_analytics`, heartbeat `wa_custo_meta`): utilidade R$ 0,035 e marketing R$ 0,3217.
+
+**Falta (pendência #777)**
+- Conferir o envio, as primeiras notas gravadas e as respostas reais da IA. Só houve ensaio com conversa inventada; as telas novas não foram abertas.
+- Item 8: botões Encerrar/Continuar do `abre_continuar_atendimento` (também PENDING).
+- **Sessão nova da palestra não entra sozinha no público:** depende da planilha "participantes-por-momento" do Hotwebinar. Carregar direto no
+  banco (o repo é público), sem as linhas "Visitou", os telefones provisórios (`1198417…`) e a equipe.
+
 ## 23/12 — Encerramento da sessão: veículos dos sites menores, aviso de localização e tela em branco
 
 - **Coleta de veículos:** Grupo Lance, Turani e sites menores ligados (`f02bfabd`, `602c79b0`, `8f252a45`): 348 veículos de 21 leiloeiros no dia.
