@@ -16,6 +16,9 @@ com o especialista. Corretor e outros profissionais não são público da Assess
 - O botão "Falar com atendente" virou "Agendar conversa". O pedido automático de ligação ao confirmar a Assessoria deixou de sair.
 - `destinoDoRepasse`: a trava também pega a promessa escrita sem marcador ("passo para um especialista da equipe" vira reunião) e, em conta/pagamento,
   "acionei a equipe" passa a acionar de verdade (o ensaio mostrou que ninguém era avisado).
+- **Abaixo de R$ 100 mil: curso ou Investidor Pro, com link só depois do sim (dono, 24/12).** `api/_wa-venda.js`: `textoVendaComPergunta` no prompt e a trava
+  `segurarLinkVenda`, que tira o link de plano, curso ou e-book e deixa a pergunta do benefício. Vale para todo não pagante, na conversa e na retomada.
+  A diretriz 32 (palestra para quem tem menos) foi arquivada. Teste: `testar:wa-venda`.
 - Diretrizes 42 e 43 ativas (a 28, "ligação ou vídeo", arquivada); texto da Assessoria em `wa_lancamentos` ajustado. Teste: `testar:wa-reuniao`.
 
 ## 23/12 — Encerramento da sessão: avaliação da palestra pelo WhatsApp (lote #4) e custo real da Meta

@@ -1,0 +1,54 @@
+/**
+ * LINK DE VENDA SÓ DEPOIS DO SIM (24/12, dono): "abaixo de 100 mil deve direcionar para comprar o curso ou a mensalidade do sistema, e
+ * nunca mandar diretamente o link, mas perguntar se faz sentido pelos benefícios; respondendo que sim, a IA manda o link. Jogar direto
+ * o link na conversa estraga a venda". O texto do prompt pede; esta é a trava. Funções puras; quem chama é o whatsapp-responder.js.
+ */
+import { soConfirmou } from './_wa-nome.js';
+
+export const RE_LINK_VENDA = /https?:\/\/\S*(?:#\/planos|\/p\/(?:curso|ebook)\/)\S*/i;
+const RE_PRODUTO = /\b(?:curso|treinamento|pronto para arrematar|investidor pro|plano|assinatura|mensalidade|e-?book|livro|sistema)\b/i;
+const RE_NAO = /\b(?:n[ãa]o|nem|depois|talvez|agora n)\b/i;
+const RE_SIM = /^\W*(?:sim|quero|claro|faz\b|pode|manda|envia|com certeza|ok|isso|bora|vamos|aceito|tenho interesse|gostei|perfeito|top|show|combinado|👍)/i;
+// Pedir para comprar (ou o link da compra) já é o sim. "Quero comprar uma casa" e "manda o link dos imóveis" não são.
+const RE_QUER_COMPRAR = /^\W*quero (?:comprar|assinar)\W*$|\b(?:comprar|assinar|contratar|adquirir|pagar|pago|fazer|matricul\w+)\b[^.?!]{0,30}\b(?:curso|treinamento|investidor pro|plano|assinatura|mensalidade|e-?book|livro|sistema)\b|\b(?:como|onde) (?:eu )?(?:fa[çc]o para )?(?:assin|pag)\w+/i;
+const RE_PEDE_LINK = /\blink\b(?![^.?!]{0,25}\b(?:im[óo]ve|casa|apartamento|terreno|palestra|aula|grupo|sala|leil|reuni|agend))/i;
+
+/** Ela disse sim ao produto que apresentamos, ou pediu ela mesma para comprar? `mensagens` em ordem. */
+export function aceitouProduto(mensagens = []) {
+  const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
+  const nossa = String(mensagens[i]?.conteudo || '');
+  const dela = mensagens.slice(i + 1).map((m) => String(m.conteudo || '').trim()).filter(Boolean);
+  if (dela.some((t) => !/\bn[ãa]o (?:quero|tenho interesse|vou)\b/i.test(t) && (RE_QUER_COMPRAR.test(t) || RE_PEDE_LINK.test(t)))) return true;
+  return /\?/.test(nossa) && RE_PRODUTO.test(nossa) && dela.some((t) => (soConfirmou(t) || RE_SIM.test(t)) && !RE_NAO.test(t));
+}
+
+const PERGUNTA = {
+  curso: 'O treinamento Pronto para Arrematar em 7 Dias ensina, em aulas curtas, a escolher o imóvel, ler edital e matrícula e calcular o lance antes de arriscar o seu dinheiro. Faz sentido para você?',
+  investidor_pro: 'Com o Investidor Pro você encontra os imóveis de leilão num lugar só e gera o relatório que mostra a viabilidade de cada um antes do lance. Faz sentido para você ter isso?',
+  ebook: 'Faz sentido para você começar por esse livro?',
+};
+const tipoDoLink = (t) => (/\/p\/curso\//i.test(t) ? 'curso' : /\/p\/ebook\//i.test(t) ? 'ebook' : 'investidor_pro');
+export const perguntaDoProduto = (tipo = 'curso') => PERGUNTA[tipo] || PERGUNTA.curso;
+
+/** Tira o link de venda que ela ainda não aceitou receber e deixa, no lugar, a pergunta do benefício. */
+export function segurarLinkVenda(resposta, mensagens = []) {
+  const txt = String(resposta || '');
+  const link = txt.match(RE_LINK_VENDA)?.[0];
+  if (!link || aceitouProduto(mensagens)) return txt;
+  const aponta = (f) => RE_LINK_VENDA.test(f) || /\b(?:link|clique|clica|clicar|por aqui|aqui embaixo|abaixo|acess[ae]|garant[ae]\w*)\b/i.test(f) || /:\s*$/.test(f);
+  const limpo = txt.split('\n').map((l) => l.split(/(?<=[.!?:])\s+/).filter((f) => !aponta(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // Só vale a pergunta que já é sobre o produto; outra qualquer sairia junto e viraria interrogatório.
+  if (limpo.split(/(?<=[.!?\n])\s*/).some((f) => /\?\s*$/.test(f) && /faz sentido|combina|te ajud|para voc[êe]/i.test(f)) && RE_PRODUTO.test(limpo)) return limpo;
+  const sem = limpo.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const tipo = tipoDoLink(link);
+  return RE_PRODUTO.test(sem) && sem.length > 90 ? `${sem}\n\nFaz sentido para você?` : `${sem}\n\n${perguntaDoProduto(tipo)}`.trim();
+}
+
+/** Bloco do prompt para quem não é pagante. */
+export function textoVendaComPergunta() {
+  return '\n\n## CURSO OU INVESTIDOR PRO, E O LINK SÓ DEPOIS DO SIM (dono, 24/12; vale acima de qualquer regra que mande o link na hora): '
+    + 'MENOS DE R$ 100 MIL de reserva: o caminho é o CURSO (quer aprender, tem medo de errar, nunca arrematou) ou a mensalidade do sistema, o INVESTIDOR PRO (já sabe o básico e quer procurar e analisar sozinha, ou achou o curso caro). Não ofereça a Assessoria nem a reunião, nem use [[COMPRAR_OU_EQUIPE]], e não troque a oferta pela palestra (só fale dela se a pessoa perguntar). '
+    + 'COMO OFERECER, para qualquer reserva: 1) em 2 ou 3 frases, diga o que ela ganha com o produto, ligado ao que ela contou, e termine perguntando se faz sentido para ela. NESSA MENSAGEM NÃO VAI LINK, nem a frase "segue o link", e o preço só se ela perguntou. Marque [[OFERTA: produto]]. '
+    + '2) SÓ quando ela responder que SIM (ou pedir para comprar ou o link), mande o link do CATÁLOGO exatamente como está, com 1 frase do que fazer lá. '
+    + 'Perguntou preço, garantia ou como funciona: responda e pergunte de novo, em outras palavras, se faz sentido; pergunta não é sim. Disse não ou hesitou: entenda o motivo, sem link.';
+}
