@@ -1455,7 +1455,7 @@ export default function Checkout() {
             {(planoKey === 'veiculos' ? [
               [TrendingUp, 'FIPE de cada veículo', 'Valor de referência gravado no lote — e a faixa do modelo quando o leiloeiro não informa o ano.'],
               [ShieldCheck, 'Leiloeiro desbloqueado', 'Quem vende, o link do lote, os documentos e o endereço do pátio.'],
-              [MapPin, 'Veículos no Brasil inteiro', 'Só lotes já recolhidos ao pátio do leiloeiro, com filtros por marca, ano e cidade.'],
+              [MapPin, 'Veículos no Brasil inteiro', 'Lotes com aviso quando o pátio não está confirmado, e filtros por marca, ano e cidade.'],
               [Headphones, 'Relatório por IA', 'Condição, riscos e teto de lance antes de você dar o lance.'],
             ] : [
               [TrendingUp, 'Viabilidade real', 'Relatórios de mercado e fluxo de caixa antes de dar o lance.'],

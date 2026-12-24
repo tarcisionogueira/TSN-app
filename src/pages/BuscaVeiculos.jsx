@@ -588,7 +588,7 @@ export default function BuscaVeiculos({ embutido = false } = {}) {
             <h1 style={{ fontSize: 20, fontWeight: 900, color: '#111111', margin: 0 }}>Leilão de Veículos</h1>
           </div>
           <p style={{ fontSize: 12.5, color: '#64748b', margin: '4px 0 0' }}>
-            Só veículos já recolhidos ao pátio do leiloeiro — nunca em posse do executado.
+            Cada veículo traz o que se sabe sobre onde ele está. Sem confirmação de pátio, o aviso aparece no card: pergunte ao leiloeiro antes do lance.
           </p>
         </div>
         <button onClick={() => setMostrarFiltros(v => !v)}
