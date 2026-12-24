@@ -67,6 +67,12 @@
   pela conversa, ainda em teste). Com reunião confirmada a IA só responde ao que foi dito, o código tira as perguntas (`semInterrogatorio`), "ok/obrigada/até" fica sem resposta e nenhuma retomada sai.
 - **Link da palestra:** `dispensouLink` lê as falas das últimas 24 h (era 1 h) e deixa de fora quem dispensou o assunto ou nos ofendeu. "Obrigado" sozinho continua recebendo.
 
+- **ENCERRAMENTO da sessão (23/12, 22h30).** No ar: `72fe0bc7` (ligada), `a74d2e45`, `83b587e4`, `dde99d0d`, `087d0c90` (versão atual). Desligar tudo: `RETOMADA_LIGADA = false`
+  em `api/whatsapp-responder.js`; o botão "Devolver para a IA" continua funcionando.
+- **Primeira noite:** 3 retomadas, nenhuma resposta até 22h05; link da palestra a 14 pessoas, 2 abriram. Uma conversa devolvida para a IA terminou em reunião da Assessoria confirmada.
+- **Fica:** contato do dono com o lead mais quente (#802), preparo da reunião de 28/12 (#803), medir as retomadas em 30/12 (#804) e conferir em conversa real as regras de `087d0c90` (#805),
+  que só foram provadas em teste. O CI "Testes" está vermelho por `testar:mensagem-grupo`, que já falhava antes desta sessão.
+
 ## 23/12 — Leiloeiros: baixas, documentos que faltavam e leitura única
 
 **Pedido do dono:** revisar a comunicação com os leiloeiros (baixas e documentos), garantir edital + matrícula ou edital + regras, usar a descrição do
