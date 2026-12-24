@@ -231,8 +231,8 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
   if (!messages.length || messages[messages.length - 1].role !== 'user') return { resposta: null, escalar: false };
 
   // Dúvida de leilão de quem não é assinante pago (24/12): a nota vai colada na última fala dela.
-  if (!completo && !instrucaoInterna) {
-    const nota = notaDaDuvida([...(mensagens || [])].reverse().find((m) => m.autor_tipo === 'cliente')?.conteudo, mensagens || []);
+  if (!instrucaoInterna) {
+    const nota = notaDaDuvida([...(mensagens || [])].reverse().find((m) => m.autor_tipo === 'cliente')?.conteudo, mensagens || [], completo);
     if (nota) messages[messages.length - 1].content += `\n(nota interna, não é da pessoa: ${nota})`;
   }
 

@@ -90,4 +90,6 @@ const comCapital = notaDaDuvida('Consórcio vale a pena? Tenho 80 mil guardados'
 assert.match(comCapital, /lance DENTRO do consórcio/); assert.match(comCapital, /NÃO puxe o dinheiro dela para o leilão/);
 assert.match(notaDaDuvida('Consórcio serve?', [C('Não tenho dinheiro guardado'), C('Consórcio serve?')]), /NÃO tem capital/);
 assert.match(notaDaDuvida('Tenho uma carta contemplada de 70 mil'), /JÁ TEM a carta/);
+assert.match(notaDaDuvida('Consórcio vale a pena? Tenho 80 mil guardados', null, true), /é assinante pago[^]*lance DENTRO/);
+for (const f of ['Quem paga o condomínio atrasado?', 'Tenho uma carta contemplada de 70 mil', 'Como funciona consórcio?']) assert.equal(notaDaDuvida(f, null, true), '', f);
 console.log('✓ consórcio: com capital, sem capital e quem já tem a carta seguem caminhos diferentes');
