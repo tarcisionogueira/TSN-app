@@ -32,6 +32,8 @@
     "testar:curadoria-veiculos": "node scripts/testes/curadoria-veiculos.mjs",
     "testar:matricula-do-texto": "node scripts/testes/matricula-do-texto.mjs",
     "testar:doc-arquivo-sem-extensao": "node scripts/testes/doc-arquivo-sem-extensao.mjs",
+    "testar:veiculo-docs": "node scripts/testes/veiculo-docs.mjs",
+    "testar:veiculo-anexo-rota": "node scripts/testes/veiculo-anexo-rota.mjs",
     "testar:tipo-anexo": "node scripts/testes/tipo-anexo.mjs",
     "testar:matricula-pelo-nome-e-arquivo": "node scripts/testes/matricula-pelo-nome-e-arquivo.mjs",
     "testar:descricao-organizada": "node scripts/testes/descricao-organizada.mjs",

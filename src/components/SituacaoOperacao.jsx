@@ -3,8 +3,9 @@
 // A RLS de `veiculo_caso_eventos` já entrega ao cliente só `visivel_cliente`; o filtro abaixo repete isso para quando
 // a equipe abre esta mesma tela (ela lê tudo, mas aqui vê o que o cliente vê).
 import React from 'react';
-import { ChevronLeft, ExternalLink, CheckCircle2, Circle } from 'lucide-react';
+import { ChevronLeft, ExternalLink, CheckCircle2, Circle, Download } from 'lucide-react';
 import { supabase } from '../utils/supabase';
+import { VEICULO_DOC_LABEL, anexadoEm } from '../utils/veiculoDocs';
 
 export const ETAPAS_VEICULO = [
   { k: 'arrematado', l: 'Arrematado' },
@@ -59,6 +60,50 @@ export function EtapasImovel({ caso }) {
   ];
   const falta = [!caso.posse_em && 'a imissão na posse', !caso.registro_em && 'o registro da matrícula'].filter(Boolean);
   return <ReguaEtapas etapas={etapas} rodape={ok ? 'Operação concluída: posse e registro em seu nome.' : `A operação conclui quando tiver ${falta.join(' e ')}.`} />;
+}
+
+// Documentos que a equipe liberou (24/12). Só leitura; a RLS já entrega ao cliente só os visíveis do próprio caso, e o
+// filtro repete isso para a equipe ver aqui o que o cliente vê.
+function DocumentosDoVeiculo({ casoId }) {
+  const [docs, setDocs] = React.useState(null); // null = carregando
+  const [erro, setErro] = React.useState('');
+  React.useEffect(() => {
+    let vivo = true;
+    supabase.from('veiculo_caso_anexos').select('id,tipo,nome,storage_path,descricao,criado_em')
+      .eq('caso_id', casoId).eq('visivel_cliente', true).order('criado_em', { ascending: false })
+      .then(({ data, error }) => {
+        if (!vivo) return;
+        if (error) { console.warn('[veiculo-cliente] documentos ilegíveis:', error.message); setErro('Não consegui carregar os documentos agora. Recarregue em instantes.'); return; }
+        setDocs(data || []);
+      });
+    return () => { vivo = false; };
+  }, [casoId]);
+
+  const baixar = async (d) => {
+    setErro('');
+    const { data, error } = await supabase.storage.from('documentos').createSignedUrl(d.storage_path, 1800, { download: d.nome });
+    if (error || !data?.signedUrl) { console.warn('[veiculo-cliente] download falhou:', error?.message); setErro('Não foi possível baixar o documento agora. Tente de novo.'); return; }
+    window.location.assign(data.signedUrl); // vem como anexo: baixa sem sair da tela
+  };
+
+  return (
+    <div style={card}>
+      <div style={{ fontSize: 13, fontWeight: 800, color: '#111', marginBottom: 12 }}>Documentos do veículo</div>
+      {erro && <div style={{ fontSize: 12.5, color: '#c2410c', marginBottom: 8 }}>{erro}</div>}
+      {docs === null ? (!erro && <div style={{ fontSize: 13, color: '#94a3b8' }}>Carregando…</div>)
+        : !docs.length ? <div style={{ fontSize: 13, color: '#64748b' }}>Nenhum documento disponível ainda.</div>
+          : docs.map((d) => (
+            <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', borderTop: '1px solid #f1f5f9', padding: '10px 0' }}>
+              <div style={{ flex: '1 1 200px', minWidth: 0, overflowWrap: 'anywhere' }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#111' }}>{VEICULO_DOC_LABEL[d.tipo] || 'Documento'}</div>
+                <div style={{ fontSize: 12, color: '#334155' }}>{d.nome}{d.descricao ? ` · ${d.descricao}` : ''}</div>
+                <div style={{ fontSize: 11.5, color: '#64748b' }}>{anexadoEm(d.criado_em)}</div>
+              </div>
+              <button onClick={() => baixar(d)} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: 'white', border: '1px solid #0D63DB', borderRadius: 10, padding: '7px 12px', fontSize: 12.5, fontWeight: 700, color: '#0D63DB', cursor: 'pointer' }}><Download size={14} /> Baixar</button>
+            </div>
+          ))}
+    </div>
+  );
 }
 
 export function VeiculoClienteDetalhe({ v, onBack, ehStaff, onAbrirGestao }) {
@@ -141,6 +186,8 @@ export function VeiculoClienteDetalhe({ v, onBack, ehStaff, onAbrirGestao }) {
           ))}
         </div>
       )}
+
+      <DocumentosDoVeiculo casoId={v.id} />
 
       <div style={card}>
         <div style={{ fontSize: 13, fontWeight: 800, color: '#111', marginBottom: 12 }}>Andamento</div>

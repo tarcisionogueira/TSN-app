@@ -1,10 +1,13 @@
 import { nomePlano } from '../utils/nomePlano';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Car, Plus, Loader2, FileSignature, FileText, CheckCircle2, AlertTriangle, Clock, ExternalLink, X } from 'lucide-react';
+import { ArrowLeft, Car, Plus, Loader2, FileSignature, FileText, CheckCircle2, AlertTriangle, Clock, ExternalLink, X, Paperclip, Upload, Trash2 } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 import { apiCall } from '../utils/apiCall';
 import { fmtBRL } from '../utils/format';
+import { useAuth } from '../contexts/AuthContext';
+import { nomeArquivoSeguro } from '../utils/arquivo';
+import { VEICULO_DOC_TIPOS, VEICULO_DOC_LABEL, VEICULO_DOC_ACCEPT, VEICULO_DOC_MAX_BYTES, mimeDoVeiculoDoc, tiposSugeridos, documentosFaltando, anexadoEm } from '../utils/veiculoDocs';
 
 // RASTREIO DE VEÍCULO ARREMATADO + ASSESSORIA DE VEÍCULO (23/11, pedido do dono).
 // Uso interno (admin/analista). A assessoria de veículo NÃO está aberta ao público: não há checkout nem
@@ -60,8 +63,10 @@ function limpar(form) {
 }
 
 // Alertas do caso: o que pede ação agora (estadia correndo, prazo de evento vencendo, honorário sem cobrança).
-function alertasDo(c, eventos) {
+// `anexos` = null quando a lista de documentos não foi lida: aí não se afirma que falta documento.
+function alertasDo(c, eventos, anexos) {
   const a = [];
+  for (const t of anexos ? documentosFaltando(c.etapa, anexos) : []) a.push({ cor: '#d97706', t: `Falta anexar: ${VEICULO_DOC_LABEL[t]}` });
   const ativo = !['concluido', 'cancelado'].includes(c.etapa);
   const antesDaRetirada = ETAPAS.findIndex(e => e.k === c.etapa) < ETAPAS.findIndex(e => e.k === 'retirado');
   if (ativo && antesDaRetirada && c.estadia_a_partir) {
@@ -88,6 +93,22 @@ export default function VeiculosArrematados() {
   const [selId, setSelId] = useState(null);
   const [eventos, setEventos] = useState([]);
   const [novo, setNovo] = useState(false);
+  const [anexos, setAnexos] = useState(null); // documentos de todos os casos; null = ainda não lidos
+  const [anexosErro, setAnexosErro] = useState(false);
+
+  // Em erro, mantém a lista que havia e avisa: falha de leitura não é "nenhum documento" (mesma regra de Arrematados).
+  async function carregarAnexos() {
+    const PAG = 1000, todos = [];
+    for (let de = 0; ; de += PAG) {
+      const { data, error } = await supabase.from('veiculo_caso_anexos')
+        .select('id,caso_id,tipo,nome,storage_path,descricao,visivel_cliente,criado_em')
+        .order('criado_em', { ascending: false }).order('id').range(de, de + PAG - 1);
+      if (error) { console.error('[veiculos] leitura dos documentos falhou:', error.message); setAnexosErro(true); return; }
+      todos.push(...(data || []));
+      if ((data || []).length < PAG) break;
+    }
+    setAnexos(todos); setAnexosErro(false);
+  }
 
   async function carregar(manterSel = true) {
     setCarregando(true); setErro('');
@@ -106,7 +127,7 @@ export default function VeiculosArrematados() {
     else if (!manterSel || !(data || []).some(c => c.id === selId)) setSelId(data?.[0]?.id || null);
     setCarregando(false);
   }
-  useEffect(() => { carregar(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { carregar(false); carregarAnexos(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function carregarEventos(id) {
     if (!id) { setEventos([]); return; }
@@ -145,6 +166,8 @@ export default function VeiculosArrematados() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {casos.map(c => {
                 const i = ETAPAS.findIndex(e => e.k === c.etapa);
+                const docs = anexos?.filter(d => d.caso_id === c.id);
+                const falta = docs ? documentosFaltando(c.etapa, docs) : [];
                 return (
                   <button key={c.id} onClick={() => setSelId(c.id)} style={{ ...card, padding: 12, textAlign: 'left', cursor: 'pointer', border: c.id === selId ? '2px solid #0D63DB' : '2px solid transparent' }}>
                     <div style={{ fontWeight: 700, fontSize: 14, color: '#111' }}>{c.titulo}</div>
@@ -156,11 +179,15 @@ export default function VeiculosArrematados() {
                       <span style={{ fontSize: 11, fontWeight: 700, color: c.etapa === 'cancelado' ? '#dc2626' : '#334155' }}>{ROTULO[c.etapa]}</span>
                     </div>
                     {c.assessoria && <div style={{ fontSize: 11, color: '#7c3aed', marginTop: 6, fontWeight: 600 }}>Assessoria · {HON[c.honorario_status]}{c.honorario_valor ? ` · ${fmtBRL(c.honorario_valor)}` : ''}</div>}
+                    {docs && <div style={{ fontSize: 11, color: '#64748b', marginTop: 6, display: 'flex', alignItems: 'center', gap: 4 }}><Paperclip size={11} /> {docs.length} documento{docs.length === 1 ? '' : 's'}</div>}
+                    {falta.length > 0 && <div style={{ fontSize: 11, color: '#d97706', marginTop: 4, fontWeight: 600 }}>Falta: {falta.map(t => VEICULO_DOC_LABEL[t]).join(', ')}</div>}
                   </button>
                 );
               })}
             </div>
             {sel && <DetalheCaso key={sel.id} caso={sel} nomeCliente={nomes[sel.cliente_id]} eventos={eventos}
+              anexos={anexos ? anexos.filter(d => d.caso_id === sel.id) : null} anexosErro={anexosErro}
+              onAnexosMudaram={async () => { await carregarAnexos(); await carregarEventos(sel.id); }}
               onErro={setErro} onAviso={setAviso}
               onMudou={async () => { await carregar(); await carregarEventos(sel.id); }} />}
           </div>
@@ -269,12 +296,12 @@ function Campos({ form, setForm }) {
   );
 }
 
-function DetalheCaso({ caso, nomeCliente, eventos, onErro, onAviso, onMudou }) {
+function DetalheCaso({ caso, nomeCliente, eventos, anexos, anexosErro, onAnexosMudaram, onErro, onAviso, onMudou }) {
   const [editando, setEditando] = useState(false);
   const [form, setForm] = useState(caso);
   const [ocupado, setOcupado] = useState('');
   const [ev, setEv] = useState({ titulo: '', data_evento: hojeISO(), prazo: '', observacao: '', visivel_cliente: true });
-  const alertas = useMemo(() => alertasDo(caso, eventos), [caso, eventos]);
+  const alertas = useMemo(() => alertasDo(caso, eventos, anexos), [caso, eventos, anexos]);
   const idx = ETAPAS.findIndex(e => e.k === caso.etapa);
 
   // Toda mutação prova o que mudou com .select(): RLS que filtra a linha devolve error null e 0 linhas.
@@ -394,6 +421,8 @@ function DetalheCaso({ caso, nomeCliente, eventos, onErro, onAviso, onMudou }) {
 
       <RelatoriosVeiculo caso={caso} onErro={onErro} />
 
+      <DocumentosVeiculo key={caso.etapa} caso={caso} docs={anexos} erroLeitura={anexosErro} onErro={onErro} onAviso={onAviso} onMudou={onAnexosMudaram} />
+
       <Assessoria caso={caso} ocupado={ocupado} onAtualizar={atualizar} onGerarTermo={gerarTermo} onErro={onErro} />
 
       <div style={card}>
@@ -501,6 +530,118 @@ function RelatoriosVeiculo({ caso, onErro }) {
             <a href={`#/analise-veiculo?veiculo=${encodeURIComponent(caso.veiculo_id)}`} style={{ fontSize: 12, color: '#0D63DB', fontWeight: 700 }}>Abrir/gerar relatório deste lote →</a>
           </div>
         )}
+    </div>
+  );
+}
+
+// DOCUMENTOS DA ARREMATAÇÃO (24/12, dono): o mesmo que o imóvel já tem. O arquivo vai direto para o bucket
+// `documentos` (veiculos/{caso}/) e /api/veiculo-anexo confere, registra e enfileira o aviso ao cliente.
+function DocumentosVeiculo({ caso, docs, erroLeitura, onErro, onAviso, onMudou }) {
+  const { role } = useAuth();
+  const sugeridos = tiposSugeridos(caso.etapa);
+  const [tipo, setTipo] = useState(sugeridos[0]);
+  const [descricao, setDescricao] = useState('');
+  const [visivel, setVisivel] = useState(true);
+  const [ocupado, setOcupado] = useState(''); // '' | 'Enviando 1 de 3…' | id do documento
+
+  async function enviarUm(f) {
+    const contentType = mimeDoVeiculoDoc(f.name);
+    if (!contentType) throw new Error('formato não aceito (use PDF, JPG, PNG ou HEIC)');
+    if (f.size > VEICULO_DOC_MAX_BYTES) throw new Error('acima de 20 MB');
+    const storage_path = `veiculos/${caso.id}/${crypto.randomUUID()}-${nomeArquivoSeguro(f.name)}`;
+    const { error } = await supabase.storage.from('documentos').upload(storage_path, f, { contentType, upsert: false });
+    if (error) throw new Error(`não subiu: ${error.message}`);
+    const r = await apiCall('/api/veiculo-anexo', { method: 'POST', body: JSON.stringify({ caso_id: caso.id, tipo, nome: f.name, storage_path, descricao: descricao.trim() || null, visivel_cliente: visivel }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    return d;
+  }
+
+  async function enviar(e) {
+    const arquivos = [...(e.target.files || [])];
+    e.target.value = '';
+    if (!arquivos.length) return;
+    onErro('');
+    const falhas = [], avisos = new Set();
+    let ok = 0, comEmail = false;
+    for (const [i, f] of arquivos.entries()) {
+      setOcupado(`Enviando ${i + 1} de ${arquivos.length}…`);
+      try {
+        const d = await enviarUm(f);
+        ok++;
+        if (d.email) comEmail = true;
+        if (d.aviso) avisos.add(d.aviso);
+      } catch (err) { console.error('[veiculos] documento não anexado:', err); falhas.push(`${f.name}: ${err.message}`); }
+    }
+    if (ok) {
+      setDescricao('');
+      onAviso([`${ok} documento${ok === 1 ? ' anexado' : 's anexados'}.`, comEmail && 'O cliente será avisado por e-mail.', ...avisos].filter(Boolean).join('\n'));
+      await onMudou();
+    }
+    if (falhas.length) onErro(`Não anexado: ${falhas.join(' · ')}`);
+    setOcupado('');
+  }
+
+  async function abrir(d) {
+    const { data, error } = await supabase.storage.from('documentos').createSignedUrl(d.storage_path, 1800);
+    if (error || !data?.signedUrl) { onErro(`Não foi possível abrir o documento: ${error?.message || 'sem endereço'}`); return; }
+    window.open(data.signedUrl, '_blank', 'noopener');
+  }
+
+  async function alternarVisivel(d) {
+    setOcupado(d.id);
+    const { data, error } = await supabase.from('veiculo_caso_anexos').update({ visivel_cliente: !d.visivel_cliente }).eq('id', d.id).select('id');
+    if (error || !data?.length) onErro(`Visibilidade não alterada: ${error?.message || 'sem permissão'}`);
+    else await onMudou();
+    setOcupado('');
+  }
+
+  async function excluir(d) {
+    if (!window.confirm(`Excluir "${d.nome}"? O arquivo é apagado e não dá para desfazer.`)) return;
+    setOcupado(d.id);
+    try {
+      const r = await apiCall('/api/veiculo-anexo', { method: 'DELETE', body: JSON.stringify({ anexo_id: d.id }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) onErro(`Não excluiu: ${j.error || `HTTP ${r.status}`}`);
+      else { onAviso('Documento excluído.'); await onMudou(); }
+    } catch (e) { onErro(`Não excluiu: ${e.message}`); }
+    setOcupado('');
+  }
+
+  const opcao = ([k, l]) => <option key={k} value={k}>{l}</option>;
+  return (
+    <div style={card}>
+      <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}><Paperclip size={16} /> Documentos da arrematação{docs?.length ? ` (${docs.length})` : ''}</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <select aria-label="Tipo do documento" value={tipo} onChange={e => setTipo(e.target.value)} disabled={!!ocupado} style={{ ...inp, flex: '1 1 220px', width: 'auto', minWidth: 0 }}>
+          <optgroup label="Sugeridos para a etapa">{sugeridos.map(k => opcao([k, VEICULO_DOC_LABEL[k]]))}</optgroup>
+          <optgroup label="Outros tipos">{VEICULO_DOC_TIPOS.filter(([k]) => !sugeridos.includes(k)).map(opcao)}</optgroup>
+        </select>
+        <input value={descricao} onChange={e => setDescricao(e.target.value)} maxLength={300} disabled={!!ocupado} placeholder="Descrição (opcional)" style={{ ...inp, flex: '1 1 220px', width: 'auto', minWidth: 0 }} />
+      </div>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 12px' }}>
+        <label style={{ fontSize: 12 }}><input type="checkbox" checked={visivel} disabled={!!ocupado} onChange={e => setVisivel(e.target.checked)} /> Visível para o cliente (ele recebe um e-mail)</label>
+        <label style={{ ...btn(), opacity: ocupado ? 0.6 : 1, cursor: ocupado ? 'default' : 'pointer' }}>
+          {ocupado.startsWith('Enviando') ? <><Loader2 size={14} className="animate-spin" /> {ocupado}</> : <><Upload size={14} /> Anexar arquivos</>}
+          <input type="file" multiple accept={VEICULO_DOC_ACCEPT} disabled={!!ocupado} onChange={enviar} style={{ display: 'none' }} />
+        </label>
+        <span style={{ fontSize: 11, color: '#94a3b8' }}>PDF, JPG, PNG ou HEIC, até 20 MB cada</span>
+      </div>
+      {erroLeitura && <div style={{ fontSize: 13, color: '#c2410c', marginBottom: 8 }}>Não consegui atualizar a lista de documentos agora{docs ? ' (mostrando a última lida)' : ''}. Recarregue antes de reenviar um arquivo.</div>}
+      {docs === null ? (!erroLeitura && <div style={{ fontSize: 13, color: '#64748b' }}><Loader2 size={14} className="animate-spin" /> Carregando…</div>)
+        : !docs.length ? (!erroLeitura && <div style={{ fontSize: 13, color: '#64748b' }}>Nenhum documento anexado ainda.</div>)
+          : docs.map(d => (
+            <div key={d.id} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', borderTop: '1px solid #f1f5f9', padding: '8px 0', fontSize: 13 }}>
+              <div style={{ flex: '1 1 240px', minWidth: 0, overflowWrap: 'anywhere' }}>
+                <div style={{ fontWeight: 700, color: '#111' }}>{VEICULO_DOC_LABEL[d.tipo] || d.tipo}</div>
+                <div style={{ fontSize: 12, color: '#334155' }}>{d.nome}{d.descricao ? ` · ${d.descricao}` : ''}</div>
+                <div style={{ fontSize: 11, color: '#94a3b8' }}>{anexadoEm(d.criado_em)}</div>
+              </div>
+              <label style={{ fontSize: 12, color: '#475569' }}><input type="checkbox" checked={d.visivel_cliente} disabled={!!ocupado} onChange={() => alternarVisivel(d)} /> Visível ao cliente</label>
+              <button type="button" onClick={() => abrir(d)} style={{ ...btn('#0D63DB', true), padding: '5px 10px', fontSize: 12 }}>Abrir</button>
+              {role === 'admin' && <button type="button" onClick={() => excluir(d)} disabled={!!ocupado} title="Excluir documento" aria-label={`Excluir ${d.nome}`} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer' }}><Trash2 size={15} /></button>}
+            </div>
+          ))}
     </div>
   );
 }

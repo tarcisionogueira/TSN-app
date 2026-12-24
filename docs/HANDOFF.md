@@ -6,6 +6,16 @@
 
 
 
+## 24/12 — Documentos da arrematação de VEÍCULO (o que o imóvel já tinha)
+
+- Tabela `veiculo_caso_anexos` + pasta `veiculos/{caso}/` do bucket `documentos` (migração `20261224d`). Equipe (admin/analista) lança; cliente
+  lê só o visível do próprio caso; excluir é só do admin, também no banco.
+- O arquivo sobe do navegador DIRETO para o Storage (função da Vercel não recebe 20 MB); `api/veiculo-anexo.js` confere pelos bytes, registra e
+  enfileira o aviso. Anexo entra sozinho na linha do tempo com a mesma visibilidade; excluído vira registro interno.
+- E-mail `veiculo_documento_anexado`: espera 10 min e agrupa os anexos do mesmo caso; excluído/ocultado antes de sair = `descartado`. Quem
+  envia é o `drenar-fila-emails-cron` (de 3 em 3 h), então pode chegar até ~3 h depois. Tornar visível DEPOIS não gera e-mail.
+- Documento exigido por etapa mora em `src/utils/veiculoDocs.js` (pagamento → comprovante; retirada liberada → autorização; concluído → final).
+
 ## 24/12 — "Terreno" com casa averbada na matrícula saía avaliado como terreno (Conceição, Feira de Santana/BA)
 
 Dono: "a matrícula consta a averbação de uma casa, então não é terreno". Três causas somadas: (1) o relatório é de 19/12 e a cópia da
