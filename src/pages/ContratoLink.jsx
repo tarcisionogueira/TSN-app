@@ -10,6 +10,7 @@ import { gerarContratoPDF } from '../components/ContratoPDF';
 import PdfViewer from '../components/PdfViewer';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
 import { temEscolhaImagem } from '../lib/autorizacaoImagem';
+import EscolhaImagem from '../components/EscolhaImagem';
 
 // Localização aproximada (best-effort, com consentimento) — ponto de autenticação no padrão ZapSign.
 // Nunca bloqueia a assinatura: se negar/expirar, segue sem geo.
@@ -905,18 +906,7 @@ export default function ContratoLink() {
                 </div>
               )}
 
-              {pedeImagem && (
-                <fieldset style={{ margin:'0 0 18px', padding:'12px 16px', border:'1px solid #334155', borderRadius:12, background:'#0f172a', fontSize:12.5, color:'#94a3b8', lineHeight:1.6 }}>
-                  <legend style={{ padding:'0 6px', color:'#cbd5e1', fontWeight:700 }}>Uso de imagem e divulgação da operação (Cláusula Oitava)</legend>
-                  <p style={{ margin:'0 0 8px' }}>A BidPro pode contar a sua história na revista, no site e nas redes? Recusar não muda nada no serviço, e você pode cancelar quando quiser. CPF, endereço completo e documentos nunca são divulgados.</p>
-                  {[[true, 'Autorizo o uso do meu nome, imagem, voz e depoimento e a divulgação dos dados da operação.'], [false, 'Não autorizo.']].map(([v, texto]) => (
-                    <label key={String(v)} style={{ display:'flex', gap:10, alignItems:'flex-start', cursor:'pointer', padding:'6px 0', color:'#cbd5e1' }}>
-                      <input type="radio" name="autoriza_imagem" checked={autorizaImagem === v} onChange={() => setAutorizaImagem(v)} style={{ marginTop:4, flexShrink:0 }} />
-                      <span>{texto}</span>
-                    </label>
-                  ))}
-                </fieldset>
-              )}
+              {pedeImagem && <EscolhaImagem escuro valor={autorizaImagem} onEscolher={setAutorizaImagem} />}
 
               <label style={{ display:'flex', gap:10, alignItems:'flex-start', cursor:'pointer', fontSize:12.5, color:'#94a3b8', lineHeight:1.6, marginBottom:20 }}>
                 <input type="checkbox" checked={aceite} onChange={e => setAceite(e.target.checked)} style={{ marginTop:2, flexShrink:0 }} />

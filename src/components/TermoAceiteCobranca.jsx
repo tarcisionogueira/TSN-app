@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Loader2, FileText } from 'lucide-react';
 import { AZUL } from '../utils/marca';
+import { temEscolhaImagem } from '../lib/autorizacaoImagem';
+import EscolhaImagem from './EscolhaImagem';
 import { buscarCep, formatCpf, formatCep, formatTel, validarCpf, validarEmail } from '../utils/cnpjCep';
 
 // TERMO DE ACEITE antes do pagamento de uma cobrança avulsa (05/11, dono). Ordem pedida: CPF + e-mail primeiro;
@@ -29,8 +31,11 @@ export default function TermoAceiteCobranca({ cobrancaId, termo, onAceito }) {
   const [end, setEnd] = useState(ENDERECO_VAZIO);
   const [cadastrado, setCadastrado] = useState(false);
   const [li, setLi] = useState(false);
+  const [autorizaImagem, setAutorizaImagem] = useState(null); // null = ainda não escolheu
+  const pedeImagem = temEscolhaImagem(termo?.texto);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
+  const podeAceitar = li && !ocupado && (!pedeImagem || autorizaImagem !== null);
 
   async function chamar(corpo) {
     const r = await fetch('/api/cobranca-avulsa-termo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: cobrancaId, cpf, email: email.trim(), ...corpo }) });
@@ -72,7 +77,7 @@ export default function TermoAceiteCobranca({ cobrancaId, termo, onAceito }) {
   async function aceitar() {
     setErro(''); setOcupado(true);
     try {
-      await chamar({ acao: 'aceitar', aceite: true, nome: nome.trim(), telefone, endereco: { ...end, uf: end.uf.trim().toUpperCase() } });
+      await chamar({ acao: 'aceitar', aceite: true, nome: nome.trim(), telefone, endereco: { ...end, uf: end.uf.trim().toUpperCase() }, ...(pedeImagem ? { autoriza_imagem: autorizaImagem === true } : {}) });
       onAceito(email.trim());
     } catch (e) { setErro(e.message); }
     setOcupado(false);
@@ -126,11 +131,12 @@ export default function TermoAceiteCobranca({ cobrancaId, termo, onAceito }) {
       </>)}
 
       {etapa === 'termo' && (<>
+        {pedeImagem && <EscolhaImagem valor={autorizaImagem} onEscolher={setAutorizaImagem} />}
         <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: '#0f172a', cursor: 'pointer' }}>
           <input type="checkbox" checked={li} onChange={(e) => setLi(e.target.checked)} style={{ marginTop: 3 }} />
           <span>Li e aceito o termo de contratação acima, com todas as suas cláusulas. Entendo que este aceite eletrônico, registrado com data, hora e IP, tem validade de assinatura (Lei 14.063/2020).</span>
         </label>
-        <button style={btn(li && !ocupado)} disabled={!li || ocupado} onClick={aceitar}>
+        <button style={btn(podeAceitar)} disabled={!podeAceitar} onClick={aceitar}>
           {ocupado ? <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} /> : 'Aceitar e ir para o pagamento'}
         </button>
         <button onClick={() => setEtapa('dados')} style={{ background: 'none', border: 'none', color: '#64748b', fontSize: 12, cursor: 'pointer' }}>← Corrigir meus dados</button>

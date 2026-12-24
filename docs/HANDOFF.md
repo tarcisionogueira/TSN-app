@@ -18,7 +18,9 @@ para **novas contratações**: termo já enviado ou assinado fica como está.
   O relatório do caso diz R$ 7,24 mi porque multiplica por 2.500 m² construídos. Base fina (10 lotes de até 800 m²), e a página diz isso.
 - Termo de assessoria (imóvel): Cláusula Oitava, de imagem e divulgação da operação; o Foro virou Nona. É ESCOLHA (LGPD exige consentimento livre): o
   cliente marca na tela, o servidor grava no texto antes do hash e em `dados_signatario.autoriza_imagem`. Sem escolha = NÃO AUTORIZO.
-  Fonte: `src/lib/autorizacaoImagem.js`. Teste: `node scripts/testes/termo-autorizacao-imagem.mjs`. Termo de veículo e do Club não mudaram.
+  Fonte: `src/lib/autorizacaoImagem.js`. Teste: `node scripts/testes/termo-autorizacao-imagem.mjs`. O termo de VEÍCULO ganhou a mesma cláusula no mesmo dia
+  (dono): sem placa, chassi e RENAVAM; a escolha também aparece no aceite da cobrança (`cobranca-avulsa-termo.js`, `termo_aceite.autoriza_imagem`).
+  Tela única: `EscolhaImagem.jsx`. Termo do Club não mudou.
 
 ## 24/12 — WhatsApp: a IA não repassa para a equipe, leva ao agendamento
 

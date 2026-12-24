@@ -7,7 +7,7 @@
  * libera depois do aceite (api/mp-checkout.js recusa cobrança com termo não aceito).
  *
  *   { acao: 'identificar', id, cpf, email }  → { cadastrado, dados? }   (dados só se CPF E e-mail são da MESMA conta)
- *   { acao: 'aceitar', id, cpf, email, nome, telefone, endereco{…} } → grava o aceite (texto final + hash + IP + UA)
+ *   { acao: 'aceitar', id, cpf, email, nome, telefone, endereco{…}, autoriza_imagem? } → grava o aceite (texto final + hash + IP + UA)
  *
  * O `id` (uuid imprevisível do link) é a credencial do fluxo, como em cobranca-avulsa-info.js. O texto aceito é o
  * do BANCO (cobrancas_avulsas.termo_texto) preenchido no servidor — nunca o que o navegador mandar.
@@ -18,6 +18,7 @@ import { checkRateLimit, getIP, rateLimitedResponse } from './_rate-limit.js';
 import { validarCPF, hashCpf } from './_cpf.js';
 import { preencherSignatario, enderecoDoPerfil, formatarDocumento, temMarcadorSignatario } from './_signatario.js';
 import { erroNome, normalizarNome } from './_nome.js';
+import { temEscolhaImagem, marcarEscolhaImagem } from '../src/lib/autorizacaoImagem.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -111,9 +112,13 @@ export default async function handler(req) {
     return json({ error: 'Endereço incompleto: informe rua, número, cidade e UF.' }, 400);
   const endereco = enderecoTexto(e);
 
-  const textoFinal = preencherSignatario(cob.termo_texto, { nome, documento: cpf, endereco });
+  let textoFinal = preencherSignatario(cob.termo_texto, { nome, documento: cpf, endereco });
   if (temMarcadorSignatario(textoFinal)) return json({ error: 'Não consegui completar o termo com seus dados. Confira nome, CPF e endereço.' }, 400);
+  // AUTORIZAÇÃO DE IMAGEM (24/12): a escolha entra no texto (e no hash). Sem escolha explícita = NÃO AUTORIZO.
+  const pedeImagem = temEscolhaImagem(textoFinal);
+  if (pedeImagem) textoFinal = marcarEscolhaImagem(textoFinal, b?.autoriza_imagem === true);
   const aceite = {
+    ...(pedeImagem ? { autoriza_imagem: b?.autoriza_imagem === true } : {}),
     nome, cpf: formatarDocumento(cpf), email, telefone, endereco, user_id: conta?.id || null,
     ip, user_agent: (req.headers.get('user-agent') || '').slice(0, 300),
     hash_sha256: await sha256(textoFinal), texto_aceito: textoFinal, aceito_em: new Date().toISOString(),
