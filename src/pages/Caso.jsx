@@ -197,11 +197,11 @@ function DocUploadRow({ tipo, label, anexo, enviando, onArquivo }) {
   const ref = useRef(null);
   const aceitos = ACEITA_DOCUMENTO; // 02/10: lista única (servidor lê foto, PDF, Word e texto)
   return (
-    <div style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 12px', background:'#f8fafc', borderRadius:10, border:'1px solid #e2e8f0' }}>
+    <div style={{ display:'flex', alignItems:'center', gap:10, flexWrap:'wrap', padding:'10px 12px', background:'#f8fafc', borderRadius:10, border:'1px solid #e2e8f0' }}>
       <div style={{ width:30, height:30, borderRadius:8, background: anexo ? '#ecfdf5' : '#eef2f7', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
         {anexo ? <CheckCircle2 size={15} color="#10b981"/> : <FileText size={15} color="#94a3b8"/>}
       </div>
-      <div style={{ flex:1, minWidth:0 }}>
+      <div style={{ flex:'1 1 100px', minWidth:0 }}>
         <div style={{ fontSize:13, fontWeight:700, color:'#111111' }}>{label}</div>
         <div style={{ fontSize:11, color: anexo ? '#10b981' : '#94a3b8', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
           {anexo ? `Anexado: ${anexo.nome}` : 'Nenhum arquivo (PDF, JPG ou PNG)'}
@@ -1405,7 +1405,7 @@ export default function Caso() {
   const assessoriaConcluida = !!(caso.posse_em && caso.registro_em);
 
   return (
-    <div style={{ maxWidth:860, margin:'0 auto', padding: isMobile ? '16px 12px' : '28px 20px' }}>
+    <div style={{ maxWidth:860, margin:'0 auto', padding: isMobile ? '16px 12px' : '28px 20px', overflowWrap:'break-word' }}>
 
       {/* Pós-arremate: botão FIXO + popup (auto na 1ª vez). Guia + Financiamento
           só existem depois de sinalizar o arremate, o lançamento real é aqui. */}
@@ -2016,7 +2016,7 @@ export default function Caso() {
         >
           {arrematacao ? (
             <div style={{ paddingTop:14 }}>
-              <div style={{ display:'grid', gridTemplateColumns:'minmax(0, 1fr) minmax(0, 1fr)', gap:10, marginBottom:14 }}>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(135px, 1fr))', gap:10, marginBottom:14 }}>
                 <div><span style={lbl}>Valor Arrematado</span><div style={{ fontSize:18, fontWeight:900, color:'#059669' }}>{fmt(arrematacao.valor_arrematado)}</div></div>
                 <div>
                   <span style={lbl}>Honorários ({Number(honorariosConfig.total_pct).toFixed(2)}%)</span>
@@ -2192,15 +2192,15 @@ export default function Caso() {
                   <table style={{ width:'100%', borderCollapse:'collapse', fontSize:12 }}>
                     <thead><tr style={{ color:'#94a3b8', textAlign:'left' }}>
                       <th style={{ padding:'4px 0', fontWeight:700 }}>Envolvido</th>
-                      <th style={{ padding:'4px 0', fontWeight:700 }}>Papel</th>
+                      {!isMobile && <th style={{ padding:'4px 0', fontWeight:700 }}>Papel</th>}
                       <th style={{ padding:'4px 0', fontWeight:700, textAlign:'right' }}>%</th>
                       <th style={{ padding:'4px 0', fontWeight:700, textAlign:'right' }}>Valor</th>
                     </tr></thead>
                     <tbody>
                       {monitorExito.linhas.map((l, i) => (
                         <tr key={i} style={{ borderTop:'1px solid #e2e8f0' }}>
-                          <td style={{ padding:'6px 0', color:'#334155', fontWeight:600 }}>{l.nome || '—'}</td>
-                          <td style={{ padding:'6px 0', color:'#64748b', textTransform:'capitalize' }}>{l.papel}</td>
+                          <td style={{ padding:'6px 0', color:'#334155', fontWeight:600 }}>{l.nome || '—'}{isMobile && <div style={{ color:'#64748b', fontWeight:400, textTransform:'capitalize' }}>{l.papel}</div>}</td>
+                          {!isMobile && <td style={{ padding:'6px 0', color:'#64748b', textTransform:'capitalize' }}>{l.papel}</td>}
                           <td style={{ padding:'6px 0', textAlign:'right', fontWeight:700, color:'#111' }}>{Number(l.pct).toFixed(2)}%</td>
                           <td style={{ padding:'6px 0', textAlign:'right', fontWeight:800, color:'#059669' }}>{fmt(l.valor)}</td>
                         </tr>
@@ -2300,7 +2300,7 @@ export default function Caso() {
                 )}
                 <div>
                   <label style={lbl}>Anexar documento ({arrForm.tipo_leilao === 'judicial' ? 'Auto de Arrematação' : 'Boleto'})</label>
-                  <input type="file" accept={ACEITA_DOCUMENTO} onChange={e=>{ const f = e.target.files?.[0] || null; setArrFile(f); setArrFileNome(f?.name || ''); }} style={{ fontSize:12 }}/>
+                  <input type="file" accept={ACEITA_DOCUMENTO} onChange={e=>{ const f = e.target.files?.[0] || null; setArrFile(f); setArrFileNome(f?.name || ''); }} style={{ fontSize:12, maxWidth:'100%' }}/>
                   {arrFileNome && <div style={{ fontSize:11, color:'#64748b', marginTop:4 }}>{arrFileNome}</div>}
                 </div>
                 <button onClick={salvarArrematacao} disabled={salvandoArr} style={{ ...btn('#059669'), alignSelf:'flex-start', display:'flex', alignItems:'center', gap:6 }}>

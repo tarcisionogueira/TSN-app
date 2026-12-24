@@ -167,7 +167,7 @@ export default function DocumentosCaso({ casoId, podeMover = false, cardStyle })
                     </div>
                     {d.resumo && <div style={{ fontSize: 12.5, color: '#334155', marginTop: 6, lineHeight: 1.45 }}>{d.resumo}</div>}
                   </div>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                     {podeMover && (
                       <select value={d.grupo} disabled={movendo === d.id} onChange={(e) => mover(d, e.target.value)}
                         title="Mover para outro grupo" style={{ fontSize: 12, padding: '6px 6px', border: '1px solid #cbd5e1', borderRadius: 8, background: 'white' }}>

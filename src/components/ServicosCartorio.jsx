@@ -214,7 +214,7 @@ export default function ServicosCartorio({ arrematacaoId = null, arrematadoId = 
                 {['protocolado', 'exigencia', 'pronto_para_protocolo', 'em_preparo', 'aguardando_entrada'].includes(s.status) && (
                   <span style={{ display: 'flex', gap: 6, alignItems: 'center', width: '100%' }}>
                     <input placeholder="Custas do cartório (R$)" inputMode="decimal" value={custasForm[s.id] || ''}
-                      onChange={(e) => setCustasForm({ ...custasForm, [s.id]: e.target.value })} style={{ ...inp, width: 170 }} />
+                      onChange={(e) => setCustasForm({ ...custasForm, [s.id]: e.target.value })} style={{ ...inp, width: 170, flex: '0 1 170px', minWidth: 0 }} />
                     <button style={btn('white', '#0D63DB')} disabled={ocupado === `k${s.id}`}
                       title="Valor que o cartório informou na devolutiva — vai por boleto ao cliente"
                       onClick={async () => { const d = await acao(`k${s.id}`, { action: 'adicionar_custas', servico_id: s.id, valor: custasForm[s.id] }, msgCobranca); if (d) setCustasForm({ ...custasForm, [s.id]: '' }); }}>
