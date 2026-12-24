@@ -39,7 +39,7 @@ import { isCronAuthorized } from './_auth.js';
 import { responderSuporte } from './chat-suporte.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
-import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, PEDE_COMENTARIO } from './_palestra-avaliacao.js';
+import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, PEDE_COMENTARIO, OFERTA_POS_NOTA } from './_palestra-avaliacao.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa } from './_wa-retomada.js';
@@ -335,7 +335,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   // Já assistiu e foi convidada a avaliar (23/12): feedback, dossiê, curso; assessoria pelo agendamento. Sem convite, grupo nem pedido de ligação.
   const assistiu = palestraAvaliada(hist);
   if (assistiu && !['assessorado', 'assessorado_anual'].includes(perfil?.role)) {
-    return { perfil, perfilDossie, posPalestra: true, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${ESTAGIO_POS_PALESTRA.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoTom(mensagens)}${ehPagante(perfil) ? '' : textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda) + textoVendaComPergunta()}${textoPosAvaliacao(assistiu, AGENDA_ASSESSORIA)}`, mensagens, estagio: ESTAGIO_POS_PALESTRA, grupo: null, baseDossie };
+    return { perfil, perfilDossie, posPalestra: true, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${ESTAGIO_POS_PALESTRA.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoTom(mensagens)}${ehPagante(perfil) ? '' : textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda) + textoVendaComPergunta()}${textoPosAvaliacao(assistiu, AGENDA_ASSESSORIA, { pagante: ehPagante(perfil) })}`, mensagens, estagio: ESTAGIO_POS_PALESTRA, grupo: null, baseDossie };
   }
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo, comAgenda });
   const inscricao = await estadoInscricao(tel, conv, hist);
@@ -787,7 +787,7 @@ export function estagioConversa({ perfil = {}, falasPessoa = 0, pediu = false } 
 }
 
 // Quem assistiu à palestra já nos conhece: a fase 'conhecer' (que apaga a oferta) segurava o curso até a 3ª resposta (23/12).
-const ESTAGIO_POS_PALESTRA = { fase: 'recomendar', texto: 'ela já viu a palestra; siga os passos do bloco ELA JÁ ASSISTIU À PALESTRA e, com objetivo e trava já ditos, apresente o curso nesta mensagem.' };
+const ESTAGIO_POS_PALESTRA = { fase: 'recomendar', texto: 'ela já viu a palestra; siga o bloco ELA FOI À PALESTRA na ordem da nota que ela deu.' };
 /** Ofertas já feitas nesta conversa (escada de venda): a IA não repete o recusado e sabe o degrau. */
 export function textoOfertas(conv) {
   const lista = Array.isArray(conv?.ofertas) ? conv.ofertas.slice(-6) : [];
@@ -949,12 +949,19 @@ async function atender(tel, pendentes) {
     await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'resposta automática de empresa' });
     return 'resposta_automatica';
   }
-  // AVALIAÇÃO DA PALESTRA (23/12): guarda nota e comentário mesmo com a equipe conduzindo. Só o toque no botão tem resposta
-  // pronta (uma vez); quem escreveu segue o fluxo normal. Falha ao guardar não tira a pessoa da conversa.
+  // AVALIAÇÃO DA PALESTRA (23/12): guarda nota e comentário mesmo com a equipe conduzindo. Só a nota tem resposta
+  // pronta (uma vez): Regular/Não gostei → o que melhorar; Muito boa → a pergunta do treinamento (adiante, depois de saber quem conduz e
+  // quem ela é). Quem escreveu mais segue o fluxo normal. Falha ao guardar não tira a pessoa da conversa.
+  let ofertarPosNota = false;
   try {
     const av = canal === 'oficial' ? lerAvaliacao({ minhas: minhasFalas, nossas: nossas || [], saida: pedidoDeSaida }) : null;
     if (av) {
-      const { pedir } = await gravarAvaliacao(sb, tel, av);
+      const { pedir, ofertar, repetida } = await gravarAvaliacao(sb, tel, av);
+      ofertarPosNota = ofertar;
+      if (repetida) {
+        await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'nota repetida' });
+        return 'avaliacao_repetida';
+      }
       if (pedir && !conv?.optout_em) {
         await enviarERegistrar(tel, PEDE_COMENTARIO, canal);
         await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'avaliacao_palestra' });
@@ -1099,6 +1106,15 @@ async function atender(tel, pendentes) {
   if (pronta) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: pronta }); return pronta; }
 
   const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria, posPalestra, garantirConvite, convitePeloAnuncio } = await montarContexto(tel, conv, pendentes, null, !!agenda);
+  // MUITO BOA (24/12, dono): "perguntar se já pensou na oferta, se faz sentido"; o link sai no sim, pela IA. Cliente pagante e quem veio
+  // pela Assessoria não recebem esta pergunta: seguem com a IA.
+  if (ofertarPosNota && posPalestra && !ehPagante(perfil) && !retomou) {
+    try { await enviarERegistrar(tel, OFERTA_POS_NOTA, canal); }
+    catch (e) { await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) }); return 'erro_envio'; }
+    await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'avaliacao_oferta' });
+    await registrarOferta(tel, conv, 'curso');
+    return 'avaliacao_oferta';
+  }
   // Quem já é assessorado tem reunião com o analista dele: só vê a agenda se tiver uma reserva aqui.
   const usaAgenda = agenda && (agenda.reserva || !['assessorado', 'assessorado_anual'].includes(perfil?.role));
   // ARREMATE ACOMPANHADO (10/12, dono): cliente com arremate judicial parcelado ainda conosco — a IA sabe da
@@ -2109,12 +2125,18 @@ async function ensaiar(comAgenda = false) {
     workshop_sem_interesse: { nome: 'Lia Teste', ad: true, hist: [P('Quero mais informações'), I('A aula gratuita com o Tarcísio é hoje às 20h. Quer participar?'), P('Não tenho interesse na aula')] },
     // 23/12: depois da avaliação da palestra (modelo evt_avaliacao_palestra).
     ...Object.fromEntries(Object.entries({
-      avaliou_elogio: [P('Muito boa'), E(PEDE_COMENTARIO), P('Gostei dos exemplos, faltou falar como começar com pouco dinheiro')],
+      avaliou_elogio: [P('Muito boa, gostei dos exemplos, faltou falar como começar com pouco dinheiro')],
+      avaliou_gostei_de_tudo: [P('Muito boa'), E('Obrigado! Me conta em uma frase: o que você mais gostou e o que faltou?'), P('Gostei de tudo')],
+      avaliou_oferta_sim: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Faz sentido sim')],
+      avaliou_oferta_ja_pensei: [P('Otima'), I(OFERTA_POS_NOTA), P('Já pensei sim, quero garantir')],
+      avaliou_oferta_preco: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Quanto custa?')],
+      avaliou_oferta_ainda_nao: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Ainda não, estou pensando')],
       avaliou_critica: [P('Não gostei'), E(PEDE_COMENTARIO), P('Muito enrolado, só queria vender no final')],
-      avaliou_quer_curso: [P('Muito boa'), E(PEDE_COMENTARIO), P('Gostei de tudo'), I('Que bom, Lia! O que você quer com o primeiro leilão: morar, alugar ou revender?'), P('Revender. Tenho 40 mil guardados mas tenho medo de errar no edital')],
-      avaliou_quer_assessoria: [P('Muito boa'), E(PEDE_COMENTARIO), P('Gostei. Mas não tenho tempo, queria que vocês arrematassem para mim, tenho 300 mil, apartamento em Santos para alugar')],
+      avaliou_regular: [P('Regular'), E(PEDE_COMENTARIO), P('Podia ter mais exemplos de imóvel ocupado')],
+      avaliou_quer_assessoria: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Não tenho tempo, queria que vocês arrematassem para mim, tenho 300 mil, apartamento em Santos para alugar')],
       avaliou_assessoria_email: [P('Muito boa, quero a equipe comigo, tenho 300 mil para apartamento em Santos'), I('Quer falar com um dos nossos especialistas?'), P('Quero'), I('Me passa o seu e-mail para eu liberar o link do agendamento?'), P('ensaio@exemplo.com.br')],
       avaliou_sem_interesse: [P('Regular'), E(PEDE_COMENTARIO), P('Achei ok, mas não tenho interesse agora')],
+      nao_participou: [P('Não consegui participar')],
     }).map(([k, h]) => [k, { nome: 'Lia Teste', hist: [{ autor: 'equipe', texto: 'Oi, Lia. Você participou da palestra do BidPro em 17/12, sobre como arrematar imóveis em leilão. Como você avalia a palestra?\n\n[Muito boa · Regular · Não gostei]', ocorrido_em: new Date().toISOString() }, ...h] }])),
     duvida_da_grade: { nome: 'Marcio Teste', hist: [P('O que eu vou aprender no curso e o que vem junto? Tem garantia?')] },
   };

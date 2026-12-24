@@ -8,7 +8,7 @@ import { soConfirmou } from './_wa-nome.js';
 export const RE_LINK_VENDA = /https?:\/\/\S*(?:#\/planos|\/p\/(?:curso|ebook)\/)\S*/i;
 const RE_PRODUTO = /\b(?:curso|treinamento|pronto para arrematar|investidor pro|plano|assinatura|mensalidade|e-?book|livro|sistema)\b/i;
 const RE_NAO = /\b(?:n[ãa]o|nem|depois|talvez|agora n)\b/i;
-const RE_SIM = /^\W*(?:sim|quero|claro|faz\b|pode|manda|envia|com certeza|ok|isso|bora|vamos|aceito|tenho interesse|gostei|perfeito|top|show|combinado|👍)/i;
+const RE_SIM = /^\W*(?:sim|j[áa] pensei|quero|claro|faz\b|pode|manda|envia|com certeza|ok|isso|bora|vamos|aceito|tenho interesse|gostei|perfeito|top|show|combinado|👍)/i;
 // Pedir para comprar (ou o link da compra) já é o sim. "Quero comprar uma casa" e "manda o link dos imóveis" não são.
 const RE_QUER_COMPRAR = /^\W*quero (?:comprar|assinar)\W*$|\b(?:comprar|assinar|contratar|adquirir|pagar|pago|fazer|matricul\w+)\b[^.?!]{0,30}\b(?:curso|treinamento|investidor pro|plano|assinatura|mensalidade|e-?book|livro|sistema)\b|\b(?:como|onde) (?:eu )?(?:fa[çc]o para )?(?:assin|pag)\w+/i;
 const RE_PEDE_LINK = /\blink\b(?![^.?!]{0,25}\b(?:im[óo]ve|casa|apartamento|terreno|palestra|aula|grupo|sala|leil|reuni|agend))/i;

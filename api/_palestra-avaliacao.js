@@ -1,16 +1,38 @@
 /**
  * AVALIAÇÃO DA PALESTRA pelo WhatsApp (23/12, dono; pendência #777) — modelo `evt_avaliacao_palestra`.
- * Nota (botão) e comentário vão para `palestra_avaliacoes`, uma linha por convite. Só tocou no botão: pedimos UMA vez o
- * comentário. Escreveu: guarda e a conversa segue normal (a IA ou a equipe responde).
+ * Nota (botão ou escrita, "Ótima") e comentário vão para `palestra_avaliacoes`, uma linha por convite. Só deu a nota (24/12, dono):
+ *   Muito boa          → pergunta do treinamento (OFERTA_POS_NOTA), sem pedir comentário; com o sim, a IA manda o link.
+ *   Regular/Não gostei → pede UMA vez o que melhorar (PEDE_COMENTARIO).
+ * Escreveu mais que a nota: guarda e a conversa segue normal (a IA ou a equipe responde).
  */
 export const MODELO_AVALIACAO = 'evt_avaliacao_palestra';
 // O envio individual espelha só o corpo, sem o nome do modelo: reconhece pelo texto aprovado.
 const RE_CONVITE = /Como você avalia a palestra\?/;
-export const PEDE_COMENTARIO = 'Obrigado! Me conta em uma frase: o que você mais gostou e o que faltou?';
+export const PEDE_COMENTARIO = 'Obrigado pela sinceridade! Me conta em uma frase: o que a gente pode melhorar?';
+// Saiu até 24/12; quem ainda responder a ele continua tendo o comentário guardado.
+const PEDIDOS = [PEDE_COMENTARIO, 'Obrigado! Me conta em uma frase: o que você mais gostou e o que faltou?'];
+// Sem link nem preço, e sem supor que ela viu a oferta (parte saiu antes do fim). Cita o treinamento e termina em pergunta: é o que
+// `aceitouProduto` (api/_wa-venda.js) exige para liberar o link no "sim".
+export const OFERTA_POS_NOTA = 'Que bom que você gostou! O próximo passo da palestra é o treinamento Pronto para Arrematar em 7 Dias, que ensina a escolher o imóvel, ler o edital e a matrícula e calcular o lance antes de arriscar o seu dinheiro.\n\nVocê já pensou em garantir a sua vaga, faz sentido para você?';
 const NOTAS = { 'muito boa': 'muito_boa', regular: 'regular', 'não gostei': 'nao_gostei' };
 const VALIDADE_MS = 14 * 86400e3;
+const REPETIDA_MS = 2 * 60e3;
+// 24/12 (Josefa): escreveu "Otima" antes de tocar no botão, virou comentário e a pergunta seguinte não saiu. Só a frase INTEIRA vale nota.
+const ESCRITAS = [
+  [/^(?:(?:foi|achei|a palestra foi|palestra) )?(?:muito boa|muito bom|(?:muito )?otim[ao]|excelente|maravilhos[ao]|perfeit[ao]|sensacional|top|show|nota (?:10|dez)|adorei|amei|gostei(?: muito| bastante| demais)?)$/, 'muito_boa'],
+  [/^(?:(?:foi|achei) )?(?:regular|mais ou menos|razoavel)$/, 'regular'],
+  [/^(?:(?:foi|achei) )?(?:nao gostei|ruim|pessim[ao]|horrivel)$/, 'nao_gostei'],
+];
+const NAO_FOI = /\bn[ãa]o (?:consegui |pude |deu para )?(?:participar|participei|assistir|assisti|entrar|entrei|ver|vi)\b/i;
 
-export const notaDoTexto = (t) => NOTAS[String(t || '').trim().toLowerCase().replace(/[.!]+$/, '')] || null;
+export function notaDoTexto(t) {
+  const cru = String(t || '').trim().toLowerCase().replace(/[.!]+$/, '');
+  if (NOTAS[cru]) return NOTAS[cru];
+  const limpo = cru.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (limpo.includes('?')) return null;
+  const frase = limpo.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  return ESCRITAS.find(([re]) => re.test(frase))?.[1] || null;
+}
 export const ehConvite = (m) => RE_CONVITE.test(String(m?.texto || ''));
 
 /** 'palestra em 15/12, sobre' → '2026-12-15' (o ano é o do envio; dezembro avaliado em janeiro volta um ano). */
@@ -26,13 +48,13 @@ export function sessaoDoConvite(texto, enviadoEm) {
 
 /**
  * O que estas mensagens dizem sobre a avaliação. `nossas` = as últimas enviadas, da mais nova para a mais antiga. Puro.
- * Devolve null (não é avaliação) ou { convite, nota, comentario, pedir }.
+ * Devolve null (não é avaliação) ou { convite, nota, comentario, soNota, pedir, ofertar }.
  */
 export function lerAvaliacao({ minhas = [], nossas = [], saida = () => false }, agora = Date.now()) {
   const convite = nossas.find(ehConvite);
   if (!convite?.wamid || agora - Date.parse(convite.criado_em) > VALIDADE_MS) return null;
   const ultima = nossas[0];
-  const esperando = ultima === convite || ultima?.texto === PEDE_COMENTARIO;
+  const esperando = ultima === convite || PEDIDOS.includes(ultima?.texto);
   let nota = null; const textos = [];
   for (const m of minhas) {
     const t = String(m.texto || '').trim();
@@ -41,23 +63,30 @@ export function lerAvaliacao({ minhas = [], nossas = [], saida = () => false }, 
     if (n && (m.contexto_wamid ? m.contexto_wamid === convite.wamid : ultima === convite)) { nota = n; continue; }
     if (t && !/^\[/.test(t) && m.tipo !== 'button') textos.push(t);
   }
-  if (textos.some((t) => saida(t))) textos.length = 0;            // pedido de saída não é comentário
+  if (textos.some((t) => saida(t) || NAO_FOI.test(t))) textos.length = 0;   // pedido de saída e "não consegui participar" não são comentário
   const comentario = esperando && textos.length ? textos.join('\n').slice(0, 2000) : null;
   if (!nota && !comentario) return null;
-  // Só pede o comentário se nada nosso saiu depois do convite e ela só tocou no botão.
-  return { convite, nota, comentario, pedir: !!nota && !comentario && ultima === convite && minhas.every((m) => notaDoTexto(m.texto)) };
+  // A pergunta seguinte só sai se nada nosso saiu depois do convite e ela só deu a nota.
+  const soNota = !!nota && !comentario && minhas.every((m) => notaDoTexto(m.texto));
+  const cabe = soNota && ultima === convite;
+  return { convite, nota, comentario, soNota, pedir: cabe && nota !== 'muito_boa', ofertar: cabe && nota === 'muito_boa' };
 }
 
-/** Grava e diz se ainda cabe pedir o comentário. Lança se o banco falhar (o chamador registra). */
-export async function gravarAvaliacao(sb, tel, a) {
+/**
+ * Grava e diz o que ainda cabe: pedir o comentário, ofertar, ou nada (`repetida`: a mesma nota outra vez, escrita e depois no botão).
+ * Lança se o banco falhar (o chamador registra).
+ */
+export async function gravarAvaliacao(sb, tel, a, agora = Date.now()) {
   const chave = `modelo_wamid=eq.${encodeURIComponent(a.convite.wamid)}`;
-  const [ja] = (await sb('GET', `palestra_avaliacoes?${chave}&select=comentario`)) || [];
+  const [ja] = (await sb('GET', `palestra_avaliacoes?${chave}&select=nota,comentario,atualizado_em`)) || [];
   await sb('POST', 'palestra_avaliacoes?on_conflict=modelo_wamid', {
-    modelo_wamid: a.convite.wamid, telefone: tel, sessao: sessaoDoConvite(a.convite.texto, a.convite.criado_em), atualizado_em: new Date().toISOString(),
+    modelo_wamid: a.convite.wamid, telefone: tel, sessao: sessaoDoConvite(a.convite.texto, a.convite.criado_em), atualizado_em: new Date(agora).toISOString(),
     ...(a.nota ? { nota: a.nota } : {}),
     ...(a.comentario ? { comentario: [ja?.comentario, a.comentario].filter(Boolean).join('\n').slice(0, 2000) } : {}),
   }, 'resolution=merge-duplicates,return=minimal');
-  return { pedir: a.pedir && !ja };
+  // Ainda sem resposta nossa: só é repetida se a outra nota acabou de chegar (a pergunta está saindo). Mais velha = o envio falhou, tenta de novo.
+  const repetida = !!a.soNota && !!ja?.nota && ja.nota === a.nota && (!(a.pedir || a.ofertar) || agora - Date.parse(ja.atualizado_em) < REPETIDA_MS);
+  return { pedir: a.pedir && !repetida, ofertar: a.ofertar && !repetida, repetida };
 }
 
 /** Data (dd/mm) da palestra que a pessoa foi convidada a avaliar nos últimos 14 dias; null se não foi. `hist` em qualquer ordem. Puro. */
@@ -67,16 +96,20 @@ export function palestraAvaliada(hist = [], agora = Date.now()) {
 }
 
 /**
- * Conversa depois da avaliação (23/12, dono: "pegar o feedback para melhorar o conteúdo e a IA conversar para montar o dossiê e
- * ver se fecha o curso, pois foi o qual ele assistiu; caso tenha interesse na assessoria, direcionar para o agendamento"). Puro.
+ * Conversa depois da avaliação. 23/12 (dono): feedback, dossiê e curso; interesse na assessoria vai para o agendamento. 24/12 (dono):
+ * "quem marcar muito boa, perguntar se já pensou na oferta, se faz sentido; se disser que faz, encaminhar o link. Pegar o comentário
+ * seria mais para regular ou não gostei". `pagante`: já é cliente, não recebe a oferta. Puro.
  */
-export function textoPosAvaliacao(data, agenda) {
-  return `\n\n## ELA JÁ ASSISTIU À PALESTRA (${data}) E FOI CONVIDADA A AVALIAR (vale acima de EVENTOS, OBJETIVO e ESTÁGIO): `
-    + 'não convide para palestra, aula nem grupo; não se apresente nem pergunte como chamá-la (o convite já foi no nome dela). PRIMEIRO veja se ela disse que não tem interesse agora: então só agradeça a avaliação e se despeça, SEM pergunta e SEM oferta (vale acima de qualquer diretriz). Nos outros casos, um passo por mensagem, com UMA pergunta: '
-    + '1) FEEDBACK: a última fala dela é a nota ou o comentário? COMECE agradecendo em meia frase e citando o que ela gostou ou sentiu falta. Crítica: reconheça sem se justificar e sem prometer mudança; se ficou uma dúvida do conteúdo, responda. '
-    + '2) DOSSIÊ: siga pela primeira lacuna do DOSSIÊ ligada ao que ela comentou (objetivo, cidade e tipo, quanto tem de reserva, o que trava o primeiro lance). '
-    + '3) CURSO: sabe o objetivo e o que trava (medo de errar, não saber analisar edital, não saber começar), ou ela perguntou? Não pergunte mais nada antes: apresente JÁ o Pronto para Arrematar em 7 Dias como a continuação da palestra, ligado ao que ela contou, dizendo o que ela ganha e perguntando se faz sentido para ela, SEM link (o link do CATÁLOGO só depois do sim; preço se ela perguntar), com a marca [[OFERTA: ...]] dele. Achou caro: o Investidor Pro. '
-    + `4) ASSESSORIA: se ela quer que a equipe arremate por ela ou quer alguém do lado e tem a partir de R$ 100 mil, diga em uma frase o que a equipe faz e pergunte se quer falar com um dos nossos especialistas (preço só se ela perguntar). Com o SIM, peça o e-mail para liberar o agendamento; com o e-mail, mande o link para ela escolher dia e hora: ${agenda} . Não diga que já marcou nem que alguém vai ligar, e não use [[ESCALAR]]. Menos de R$ 100 mil: o curso.`;
+export function textoPosAvaliacao(data, agenda, { pagante = false } = {}) {
+  const cabeca = `\n\n## ELA FOI À PALESTRA (${data}) E FOI CONVIDADA A AVALIAR (vale acima de EVENTOS, OBJETIVO e ESTÁGIO): `
+    + 'não convide para palestra, aula nem grupo; não se apresente nem pergunte como chamá-la (o convite já foi no nome dela). PRIMEIRO veja se ela disse que não tem interesse agora: então só agradeça a avaliação e se despeça, SEM pergunta e SEM oferta (vale acima de qualquer diretriz). Disse que NÃO conseguiu participar: não trate como quem assistiu nem peça avaliação; siga pelo DOSSIÊ. Uma pergunta por mensagem. ';
+  const critica = 'NOTA REGULAR OU NÃO GOSTEI (ou crítica): queremos saber o que melhorar. Se ela ainda não disse o motivo, pergunte o que a gente pode melhorar. Se já disse, COMECE agradecendo e citando o ponto dela, reconheça sem se justificar e sem prometer mudança e, se ficou uma dúvida do conteúdo, responda; ';
+  if (pagante) return `${cabeca}ELA JÁ É CLIENTE: não ofereça o curso nem o plano que ela já tem. NOTA MUITO BOA: agradeça em uma frase e pergunte em que você pode ajudar agora. ${critica}depois pergunte em que pode ajudar.`;
+  return cabeca
+    + 'NOTA MUITO BOA (ou elogio): NÃO peça comentário e NÃO faça pergunta de dossiê antes (nada de "casa ou apartamento?"). Agradeça em meia frase, citando o que ela gostou se ela disse, e, se ainda não falamos do treinamento nesta conversa, apresente JÁ o Pronto para Arrematar em 7 Dias como a continuação da palestra, em 1 ou 2 frases do que ela ganha, e pergunte se já pensou em garantir a vaga e se faz sentido para ela, SEM link, com a marca [[OFERTA: curso]]. '
+    + 'JÁ PERGUNTAMOS e ela respondeu: SIM ("faz sentido", "quero", "já pensei, sim") = mande AGORA o link do curso do CATÁLOGO, com 1 frase do que fazer lá, sem outra pergunta antes; perguntou preço ou como funciona = responda e pergunte de novo, em outras palavras; ficou em dúvida ou disse que ainda não = pergunte o que está pesando e responda a isso; achou caro = o Investidor Pro; não quer = não insista. Não invente vaga limitada, prazo nem desconto. '
+    + `${critica}depois siga pela primeira lacuna do DOSSIÊ ligada ao que ela comentou (objetivo, cidade, quanto tem de reserva, o que trava o primeiro lance). O curso só entra quando ela disser o objetivo e o que trava, ou perguntar. `
+    + `ASSESSORIA: se ela quer que a equipe arremate por ela ou quer alguém do lado e tem a partir de R$ 100 mil, diga em uma frase o que a equipe faz e pergunte se quer falar com um dos nossos especialistas (preço só se ela perguntar). Com o SIM, peça o e-mail para liberar o agendamento; com o e-mail, mande o link para ela escolher dia e hora: ${agenda} . Não diga que já marcou nem que alguém vai ligar, e não use [[ESCALAR]]. Menos de R$ 100 mil: o curso.`;
 }
 
 /** Resumo por sessão para a tela de Campanhas. Puro. */

@@ -6,6 +6,15 @@
 
 
 
+## 24/12 — Avaliação da palestra: "Muito boa" vai para a oferta; comentário só para Regular/Não gostei
+
+- **O que houve (Josefa):** escreveu "Otima" antes de tocar em "Muito boa". A nota escrita virou comentário, nada pronto saiu e a IA foi para o dossiê
+  ("casa ou apartamento?"). O Paulo recebeu o pedido de comentário, respondeu "Gostei de tudo" e também não ouviu falar do treinamento.
+- **Dono, 24/12:** Muito boa = perguntar se já pensou na oferta e se faz sentido; com o sim, mandar o link. Comentário (o que melhorar) só para Regular ou Não gostei.
+- **Código:** `OFERTA_POS_NOTA`, `PEDE_COMENTARIO`, `notaDoTexto` (nota escrita vale) e `textoPosAvaliacao` em `api/_palestra-avaliacao.js`. Escreveu e tocou no
+  botão = uma pergunta só. Quem já é pagante ou veio pela Assessoria não recebe a pergunta pronta. "Não consegui participar" não é gravado como comentário.
+- A oferta é a do catálogo (R$ 997, sem prazo): a pergunta fala em "garantir a sua vaga", mas a IA não pode inventar vaga limitada, prazo nem desconto.
+
 ## 24/12 — Agenda pela conversa LIGADA para todos; reunião nasce confirmada e a equipe entra no lembrete
 
 - **Dono, 24/12:** `wa_agenda_modo` passou de `teste` para `ligado` (backup `wa_agenda_modo_backup_20261224`). Diretriz 25 trocada: não pede e-mail antes de marcar nem manda link.
