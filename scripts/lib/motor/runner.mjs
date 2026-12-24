@@ -191,6 +191,14 @@ export async function enumerar(fetchFonte, tenant, cfg, { maxPages, debug, semBD
       await sleep(400);
     }
   }
+  // LOTE FORA DAS CATEGORIAS (24/12, LeilãoPro): `cfg.completarCatalogo` devolve os lotes que o site publica sem categoria.
+  // Se ela falhar, a lista fica incompleta (a varredura de sumidos não roda), mas o que já foi lido vale. Sem o gancho, nada muda.
+  if (fetchOk && cfg.completarCatalogo) {
+    const { extras, falha } = await cfg.completarCatalogo(fetchFonte, tenant, urls, { lidas: catalogos });
+    for (const [id, u] of extras) urls.set(id, u);
+    if (extras.size) console.log(`   [${tenant.fonte}] ${extras.size} lote(s) sem categoria no site`);
+    if (falha && !cortada) cortada = falha;
+  }
   if (fetchOk && urls.size === 0) await amostrarVazio(tenant, cfg, htmlPagina1, htmlEvento1);
   const vazioDeclarado = fetchOk && urls.size === 0 && (eventosDeclaramVazio || (!eventosCount && siteDeclaraVazio(htmlPagina1)));
   return { urls: [...urls.values()], fetchOk, via, eventosCount, vazioDeclarado, detCatalogo, completa: fetchOk && !cortada, cortada };

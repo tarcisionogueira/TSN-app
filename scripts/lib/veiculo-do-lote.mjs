@@ -48,6 +48,7 @@ export function ehVeiculoInteiro(titulo, descricao = '') {
   const t = String(titulo || '');
   const tudo = `${t} ${String(descricao || '').slice(0, 600)}`;
   if (RE_NAO_VEICULO.test(t) || RE_IMOVEL_FORTE.test(t)) return false;
+  if (/\blinhas?\s+(?:inter|intra)?(?:municipa|estadua)(?:l|is)\b/i.test(t)) return false; // 24/12: concessão de linhas de ônibus com frota
   if (RE_PALAVRA_VEICULO.test(tudo)) return true;
   const primeira = (t.replace(/^[^A-Za-zÀ-ÿ]+/, '').match(/^([A-Za-z.]+)/) || [])[1] || '';
   return RE_MARCA.test(primeira) || !!marcaModeloAno(t).marca;
@@ -81,6 +82,8 @@ function marcaAnoDoTitulo(tituloBruto) {
   }
   // Combustível e o par de anos colados no fim do modelo ("A4 2.0T 180HP 2011 2012 Gasolina", PESTANA) não são modelo.
   if (r.modelo) r.modelo = String(r.modelo).replace(RE_FIM_COMBUSTIVEL_ANOS, '').trim() || r.modelo;
+  // 24/12 (Zaccarias/Senad): "GM / VECTRA GLS; PLACA ABC-1234; ANO/MODELO…" — a placa vinha dentro do modelo.
+  if (r.modelo) r.modelo = r.modelo.replace(/\s*[;,–-]?\s*\bplacas?\b.*$/i, '').trim() || null;
   if (!r.ano_modelo) {
     const a = titulo.match(/\bano\s*:?\s*((?:19[5-9]|20[0-4])\d)\b/i);
     if (a) r.ano_modelo = r.ano_fabricacao = Number(a[1]);

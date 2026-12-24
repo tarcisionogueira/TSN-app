@@ -40,7 +40,7 @@ export const TENANTS = {
   // como parser novo. O dry-run diz quem tem lote agora; quem vier vazio fica e volta a render
   // quando publicar, como os 10 do SUPORTE.
   ileiloes:   { fonte: 'ILEILOES',  leiloeiro: 'iLeilões',          base: 'https://www.ileiloes.com.br' },
-  luis:       { fonte: 'LUISLEIL',  leiloeiro: 'Luis Leiloeiro',    base: 'https://www.luisleiloeiro.com.br' },
+  luis:       { fonte: 'LUISLEIL',  leiloeiro: 'Luis Leiloeiro',    base: 'https://www.luisleiloeiro.com.br', espelhaComprei: true },
   // 13/12: versallesleiloes.com.br saiu do ar (o domínio não resolve mais, DNS) e nunca trouxe lote — removido.
   // 24/10 — varredura de não cobertos (leiloeiro_site_descoberto, JUCESP): Hasta Pública Leilões (Giovanni
   // Wersdoerfer, SC/PR). NÃO é a fonte HASTAPUBLICA (hastapublica.com.br, outra empresa, SP/DF): domínio, leiloeiro e
@@ -393,6 +393,24 @@ export function cidadeDoSlugLeilao(url = '') {
   return { cidade: null, estado: null };
 }
 
+// 24/12: "FIAT STRADA" (Luci Vera) e "AÇÕES DA EMPRESA … IMOBILIÁRIOS LTDA" (Santayana) passavam pelo filtro geral de imóvel,
+// que não conhece marca sozinha nem participação societária. Só o COMEÇO do título decide, e nenhum termo de imóvel pode aparecer.
+export function tituloNaoEhImovel(titulo = '') {
+  const t = String(titulo || '').trim();
+  if (/^(?:a[çc][õo]es|cotas|quotas|participa[çc][ãa]o)\s+(?:sociais\s+|societ[áa]ria\s+)?(?:d[aeo]|n[ao])\s+(?:empresa|sociedade)/i.test(t)) return true;
+  if (/\b(?:im[óo]ve(?:l|is)|terreno|casa|apart|apto|sala|loja|pr[ée]dio|edif[íi]cio|galp|lote urbano|[áa]rea|matr[íi]cula|hectare|rua|avenida)/i.test(t)) return false;
+  return /^(?:(?:um|01)\s+)?(?:ve[íi]culo|autom[óo]vel|motocicleta|caminh[ãa]o|caminhonete|fiat|vw|volkswagen|gm|chevrolet|ford|honda|yamaha|renault|toyota|hyundai|citro[eë]n|peugeot|nissan|mitsubishi|mmc)[\s/]/i.test(t);
+}
+
+// "TERRENO DE ESQUINA COM 414 M2 EM CACHOEIRINHA RS - AVENIDA…" (24/12, JAC): "em <cidade> UF" sem barra nem hífen. A sigla
+// precisa estar em maiúsculas e a cidade existir no IBGE naquela UF.
+export function cidadeDoTituloSemBarra(titulo = '') {
+  for (const m of String(titulo || '').matchAll(/\b(?:em|EM|Em)\s+([A-ZÀ-Ÿ][A-Za-zÀ-ÿ'.\-]*(?:\s+[A-Za-zÀ-ÿ'.\-]+){0,4}?)\s+([A-Z]{2})(?![A-Za-zÀ-ÿ])/g)) {
+    if (ehMunicipioUF(m[1], m[2])) return { cidade: titleCase(m[1]).slice(0, 60), estado: m[2] };
+  }
+  return { cidade: null, estado: null };
+}
+
 export function cidadeDoCorpo(txt = '') {
   const t = String(txt || '');
   const loc = t.match(/\bLocaliza[çc][ãa]o\s+([A-Za-zÀ-ÿ'.\- ]{2,50}?)\s*\/\s*([A-Z]{2})\b/);
@@ -402,7 +420,8 @@ export function cidadeDoCorpo(txt = '') {
   }
   const bloco = (t.match(/\bDESCRI[ÇC][ÃA]O\s+keyboard_arrow_down\s+([\s\S]{20,4000}?)\s+(?:[ÚU]LTIMOS LANCES|OBSERVA[ÇC][ÕO]ES|INFORMA[ÇC][ÕO]ES JUDICIAIS|LOCALIZA[ÇC][ÃA]O \/|EDITAL E DOCUMENTOS)/) || [])[1];
   if (!bloco) return { cidade: null, estado: null };
-  const r = cidadeUF('', bloco);
+  // 24/12 (JAC): "Cascavel/PR, 09 de outubro de 2026." é a assinatura do edital (cidade do leiloeiro), não o lugar do bem.
+  const r = cidadeUF('', bloco.replace(/[A-ZÀ-Ÿ][A-Za-zÀ-ÿ'.\- ]{2,40}\/\s*[A-Z]{2}\s*,\s*\d{1,2}[ºo°]?\s+de\s+[a-zç]+\s+de\s+\d{4}/g, ' '));
   if (r.cidade && r.estado && ehMunicipioUF(r.cidade, r.estado)) return r;
   for (const m of bloco.matchAll(/([A-ZÀ-Ÿ][A-Za-zÀ-ÿ'.\-]+(?:\s+[A-Za-zÀ-ÿ'.\-]+){0,4}),\s*([A-Z]{2})\b/g)) {
     const c = sufixoMunicipio(m[1], m[2]);
@@ -521,6 +540,7 @@ export function parseDetalhe(html, url, { tenant } = {}) {
   const eventoVendaDireta = !temPraca && /\/leilao\/[^/]*venda-direta[^/]*\/lote_id\//i.test(String(url));
   const modalidade = (ehVendaDireta || eventoVendaDireta) ? 'venda_direta' : modalidadeLeilaoPro(txt, url, titulo, temPraca);
   let { cidade, estado } = cidadeUF(titulo, descricao);
+  if (!cidade) ({ cidade, estado } = cidadeDoTituloSemBarra(titulo));
   if (!cidade) ({ cidade, estado } = cidadeDoCorpo(txt));
   if (!cidade) ({ cidade, estado } = cidadeDoSlugLeilao(url));
   // TÍTULO QUE É O NOME DO JUÍZO (26/10, Cecilia Delzeir 515): og:title "3ª VARA CÍVEL DO FORO DA COMARCA DE SUZANO/SP"
@@ -570,6 +590,7 @@ export function parseDetalhe(html, url, { tenant } = {}) {
 
   return {
     titulo: tituloOut.slice(0, 180) || null,
+    naoImovel: tituloNaoEhImovel(tituloOut), // só o coletor de imóveis olha; o de veículos tem a régua dele
     cidade, estado, link_foto: base.link_foto || null,
     valor_avaliacao: avaliacao, valor_minimo: minimo,
     modalidade, area_m2: area,

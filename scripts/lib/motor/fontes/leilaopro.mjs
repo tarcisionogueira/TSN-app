@@ -6,6 +6,7 @@ import {
   TENANTS, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade,
 } from '../../leilaopro-parse.mjs';
 import { complementoLeilaoPro } from '../../leilaopro-veiculo.mjs';
+import { lotesSemCategoria } from '../../leilaopro-orfaos.mjs';
 
 export const TENANTS_POR_CHAVE = TENANTS;   // { leffa, oscar } — o wrapper filtra por env
 
@@ -20,6 +21,7 @@ export default {
   maxPages: 3,
   tenants: Object.values(TENANTS),    // default: todos os tenants conhecidos
   parse: { extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade },
+  completarCatalogo: lotesSemCategoria,   // 24/12: lote publicado sem categoria (vale para imóveis e veículos)
   // VEÍCULOS (06/12, #590 — dono: "confirme que estamos trazendo imóveis e veículos de todos os leiloeiros"). O catálogo
   // acima é só de imóveis; `/leilao/lotes/veiculos` existe nos mesmos tenants, mesma paginação `page_a` e mesmo
   // `/lote_id/<ID>`. Medido por pg_net em 06/12: 200 em 93 de 95, veículo em 53, ~522 lotes na 1ª página (LEFFA,

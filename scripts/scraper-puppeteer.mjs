@@ -1564,7 +1564,7 @@ async function scraperSuperbidNet(browser, { portalId, stores, fonte, leiloeiro,
         fonte_id: `${prefix}_${id}`,
         titulo: (titulo || `Imóvel ${leiloeiro}`).slice(0, 160),
         tipo: normalizarTipo(tipoRaw),
-        modalidade: (of.auction?.subMarketplaces || []).some(s => /judicial/i.test(str(s)) && !/extra/i.test(str(s))) ? 'judicial' : 'extrajudicial',
+        modalidade: ehJudicialSuperbid(of) ? 'judicial' : 'extrajudicial', // 24/12: o teste antigo lia o campo errado de subMarketplaces e nunca dava judicial
         estado: (estadoMatch?.[1] || loc.state || loc.uf || '').toString().toUpperCase().slice(0, 2),
         cidade: toTitleCase((locStr || '').replace(/\s*[-–]\s*[A-Z]{2}\s*$/, '').trim()),
         bairro: toTitleCase(str(loc.neighborhood)),
@@ -1884,7 +1884,7 @@ async function scraperSuperbidVeiculos(browser, { portalId = '[2]', fonte, leilo
           valor_avaliacao: valAval,
           valor_fipe_leiloeiro: ficha.fipe,
           desconto_percentual: descontoPercentualVeiculo(valMin, valAval),
-          modalidade: (of.auction?.subMarketplaces || []).some(s => /judicial/i.test(str(s)) && !/extra/i.test(str(s))) ? 'judicial' : 'extrajudicial',
+          modalidade: ehJudicialSuperbid(of) ? 'judicial' : 'extrajudicial', // 24/12: o teste antigo lia o campo errado de subMarketplaces e nunca dava judicial
           cidade: toTitleCase((locStr || '').replace(/\s*[-–]\s*[A-Z]{2}\s*$/, '').trim()),
           estado: (estadoMatch?.[1] || loc.state || loc.uf || '').toString().toUpperCase().slice(0, 2) || null,
           link_lote,
@@ -6181,6 +6181,8 @@ const SUPORTE_TENANTS = [
   // R$ 65 mil) — os dois sem `bem-index`, o id sai do `.strong-cod`.
   { domain: 'colossoleiloes.com.br', leiloeiro: 'Colosso Leilões (Samara Barbosa Araújo, JUCEP 23/2019)' },
   { domain: 'leiloespb.com.br', leiloeiro: 'Leilões PB (Cleber da Silva Melo, JUCEP 07/2013)' },
+  // 24/12: /buscador?categoria=2 HTTP 200 com o mesmo `article.lote-main` — 1 imóvel (cod. 321, ponto comercial em Parada de Lucas/RJ).
+  { domain: 'alexandroleiloeiro.com.br', leiloeiro: 'Alexandro Leiloeiro' },
 ];
 
 // Lote de TESTE do próprio leiloeiro (SUEDPETER 21/08: "LEILÃO TESTE - LOTE 02" no evento
@@ -7679,7 +7681,9 @@ async function main() {
     // veiculos-puppeteer.yml) — fora de `rodar()`, roda pelo job diário dedicado de veículos.
     if (bSbid && ONLY.includes('SUPERBID_VEICULOS')) {
       console.log('\n📋 Superbid (veículos, piloto)...');
-      const veiculosSuperbid = await scraperSuperbidVeiculos(bSbid, { portalId: '[2]', fonte: 'SUPERBID', leiloeiro: 'Superbid', prefix: 'sbid', baseSite: 'https://www.superbid.net' });
+      // [2,15] (24/12): a R. Moysés publica veículo só no portal 15 (26 abertos, 0 no acervo). As duas listas numa consulta só
+      // não duplicam: a chave é o id da oferta (2.606 + 26 = 2.632), e a conferência de sumidos já olhava os dois portais.
+      const veiculosSuperbid = await scraperSuperbidVeiculos(bSbid, { portalId: '[2,15]', fonte: 'SUPERBID', leiloeiro: 'Superbid', prefix: 'sbid', baseSite: 'https://www.superbid.net' });
       await salvarVeiculos(veiculosSuperbid);
       try { await reconciliarSumidosSuperbidVeic(bSbid, veiculosSuperbid); }
       catch (e) { console.log(`  ⚠️ sumidos (veículos SUPERBID) falhou (segue sem): ${String(e.message).slice(0, 100)}`); }

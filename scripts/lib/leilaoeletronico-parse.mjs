@@ -125,6 +125,7 @@ export const TENANTS = {
   legis: { fonte: 'LEGISLEILOES', leiloeiro: 'Legis Leilões', base: 'https://www.legisleiloes.com.br', catalogo: '/sitemap.xml' }, // 295 no feed (108 imóveis, 95 veículos)
   zalli: { fonte: 'ZALLILEILOES', leiloeiro: 'Zalli Leilões', base: 'https://www.zallileiloes.com.br', catalogo: '/sitemap.xml' }, // 43 no feed (~40 aptos SP)
   clique: { fonte: 'CLIQUELEILOES', leiloeiro: 'Clique Leilões', base: 'https://www.cliqueleiloes.com.br', catalogo: '/sitemap.xml' }, // 24/12
+  adriano: { fonte: 'ADRIANOAPOLINARIO', leiloeiro: 'Adriano Apolinário Leilões', base: 'https://www.adrianoapolinario.com.br', catalogo: '/sitemap.xml' }, // 24/12: 10 no feed (MG)
   ag: { fonte: 'AGLEILOES', leiloeiro: 'AG Leilões', base: 'https://www.agleiloes.com.br', catalogo: '/sitemap.xml' }, // 4 no feed (2 imóveis) — NÃO é a AGS (AGSLEILOES)
 };
 

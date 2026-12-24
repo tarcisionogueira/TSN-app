@@ -27,6 +27,7 @@
     "testar:descricao-lote": "node scripts/testes/descricao-lote.mjs",
     "testar:funil-semanal": "node scripts/testes/funil-semanal.mjs",
     "testar:pecini-modalidade": "node scripts/testes/pecini-modalidade.mjs",
+    "testar:leilaopro-orfaos": "node scripts/testes/leilaopro-orfaos.mjs",
     "testar:leilaopro-modalidade": "node scripts/testes/leilaopro-modalidade.mjs",
     "testar:curadoria-veiculos": "node scripts/testes/curadoria-veiculos.mjs",
     "testar:matricula-do-texto": "node scripts/testes/matricula-do-texto.mjs",
