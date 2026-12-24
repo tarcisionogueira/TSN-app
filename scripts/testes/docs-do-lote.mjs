@@ -1,7 +1,7 @@
 /** Documentos do lote (24/12): classificador único e a leitura completa em cada família. Rode: npm run testar:docs-do-lote */
 import { tipoDoDocumento, montarDocumentos, docsDoHtml } from '../lib/docs-do-lote.mjs';
 import { lerArquivos } from '../lib/externo-parse.mjs';
-import { lotesComVizinhos, detalheComDocumentos } from '../lib/motor/fontes/leiloar.mjs';
+import leiloar, { lotesComVizinhos, detalheComDocumentos, veiculoComDocumentos } from '../lib/motor/fontes/leiloar.mjs';
 import { parseDetalhe as oferta } from '../lib/suporte-oferta-parse.mjs';
 import { parseDetalhe as brasil, montarRow as rowBrasil } from '../lib/leilaobrasil-parse.mjs';
 
@@ -37,6 +37,7 @@ const tr = (n, d, f) => `<tr><td>${n}</td><td>${d}</td><td align="center"><a hre
 const tabela = `<table><tbody>${tr('EDITAL', '', 'e')}${tr('Certidão de Matrícula', 'Sala 210', 'm1')}${tr('Certidão de Matrícula', '<b>Sala 311</b>', 'm2')}${tr('LAUDO DE AVALIAÇÃO', '', 'l')}</tbody></table>`;
 eq('tabela com atributo na célula e descrição', lerArquivos(tabela, 'https://x.com').map((a) => [a.nome, a.descricao || null, a.url]).slice(0, 2), [['EDITAL', null, 'https://x.com/arquivos/arquivos_leilao/e.pdf'], ['Certidão de Matrícula', 'Sala 210', 'https://x.com/arquivos/arquivos_leilao/m1.pdf']]);
 eq('página do leilão conta os lotes', lotesComVizinhos('<a href="/externo/arquivos/3">Edital e Informações</a><a href="/externo/lote/7/sala-em-brasilia">x</a>', 'https://x.com').size, 1);
+eq('veículo usa a mesma leitura de documentos', leiloar.veiculos.parseDetalhe, veiculoComDocumentos);
 eq('ficha ilegível continua nula', await detalheComDocumentos('<html></html>', 'https://x.com/externo/lote/7/sala', { fetchFonte: async () => ({ html: tabela }) }), null);
 
 console.log(`${falhas ? '✗' : '✓'} docs-do-lote: ${ok} ok, ${falhas} falha(s)`);

@@ -92,7 +92,7 @@ eq('IPC: "A fração correspondente à 50%" sai como fração ideal', checarQual
   eq('lote só com número: o título do cartão decide', urls.filter(v.urlCandidata), [`${B}/lote/1`]);
   const ficha = `<b>LOCAL:</b> BRASILIA-DF<h6 class="text-center mb-3"><strong>1º Leilão Público – Veículos do DER/DF</strong></h6>`;
   eq('a ficha de teste é lida', !!parseDetalhe(ficha, `${B}/lote/1`), true);
-  eq('o nome vem do cartão, sem a placa', v.parseDetalhe(ficha, `${B}/lote/1`).titulo, 'FIAT UNO 1995/1996');
+  eq('o nome vem do cartão, sem a placa', (await v.parseDetalhe(ficha, `${B}/lote/1`)).titulo, 'FIAT UNO 1995/1996');
 }
 
 console.log(falhas ? `\n${falhas} falha(s), ${ok} ok` : `✓ leiloar 2º template: ${ok}/${ok} asserções`);

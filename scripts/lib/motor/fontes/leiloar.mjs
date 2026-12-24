@@ -54,8 +54,10 @@ export function lotesComVizinhos(html, base) {
   if (/\/(?:externo|cabecalho)\/arquivos\/\d+/i.test(html)) for (const u of m.values()) VIZINHOS.set(u, Math.max(m.size, VIZINHOS.get(u) || 0));
   return m;
 }
-export async function detalheComDocumentos(html, url, opts) {
-  const det = parseDetalhe(html, url, opts);
+export const detalheComDocumentos = (html, url, opts) => juntarDocumentos(parseDetalhe(html, url, opts), html, url, opts);
+/** O mesmo para o veículo (24/12): a DeAraújo publica a lista de lotes ao lado do edital. */
+export const veiculoComDocumentos = (html, url, opts) => juntarDocumentos(detalheVeiculo(html, url, opts), html, url, opts);
+async function juntarDocumentos(det, html, url, opts) {
   if (!det || det.encerrado || !opts?.fetchFonte) return det;
   const base = new URL(url).origin;
   const paginas = [...new Set([...String(html).matchAll(/href=["']([^"']*\/(?:externo|cabecalho|bens)\/(?:bens\/)?arquivos\/\d+)["']/gi)].map((m) => new URL(m[1], base).href))].slice(0, 2);
@@ -69,8 +71,8 @@ export async function detalheComDocumentos(html, url, opts) {
     docs = docs.concat(ARQUIVOS.get(p));
   }
   if (!docs.length) return det;
-  const d = montarDocumentos([...(det.anexos || []), ...docs], { texto: `${det.titulo} ${det.descricao} ${det.numero_matricula || ''}`, soUmLote: VIZINHOS.get(url) === 1 });
-  return { ...det, anexos: d.anexos, link_edital: det.link_edital || d.link_edital, link_matricula: det.link_matricula || d.link_matricula };
+  const d = montarDocumentos([...(det.anexos || []).map((a) => (/anexofoto/i.test(a.url) ? { ...a, nome: 'Fotos do lote' } : a)), ...docs], { texto: `${det.titulo} ${det.descricao} ${det.numero_matricula || ''}`, soUmLote: VIZINHOS.get(url) === 1 });
+  return { ...det, anexos: d.anexos, link_edital: (!/anexofoto/i.test(det.link_edital || '') && det.link_edital) || d.link_edital, link_matricula: det.link_matricula || d.link_matricula };
 }
 
 const TITULOS = new Map();
@@ -107,7 +109,7 @@ export default {
   tenants: Object.values(TENANTS),
   // VEÍCULOS (23/12, pendência 798).
   // Tenant na raiz do domínio tem o catálogo em '/': sem isto o coletor buscava /externo/ e dava "falhou" em 10 deles.
-  veiculos: { catalogo: '/externo/', tenants: Object.values(TENANTS).map((t) => ({ ...t, catalogoVeiculos: t.catalogo || '/externo/' })), maxPages: 1, extrairUrlsDeLote: lotesComTitulo, urlCandidata: candidataVeiculo, parseDetalhe: detalheVeiculo },
+  veiculos: { catalogo: '/externo/', tenants: Object.values(TENANTS).map((t) => ({ ...t, catalogoVeiculos: t.catalogo || '/externo/' })), maxPages: 1, extrairUrlsDeLote: lotesComTitulo, urlCandidata: candidataVeiculo, parseDetalhe: veiculoComDocumentos },
   parse: { extrairUrlsDeEvento, extrairUrlsDeLote: lotesComVizinhos, idDaUrl, parseDetalhe: detalheComDocumentos, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'Plataforma Leiloar (CakePHP, HTML estático) — 2 templates: l-cabecalho e Bootstrap responsivo', acesso: 'fetch-direto', custo: 'gratis',
