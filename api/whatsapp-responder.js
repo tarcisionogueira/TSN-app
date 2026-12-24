@@ -332,7 +332,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   // Já assistiu e foi convidada a avaliar (23/12): feedback, dossiê, curso; assessoria pelo agendamento. Sem convite, grupo nem pedido de ligação.
   const assistiu = palestraAvaliada(hist);
   if (assistiu && !['assessorado', 'assessorado_anual'].includes(perfil?.role)) {
-    return { perfil, perfilDossie, posPalestra: true, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoPosAvaliacao(assistiu, AGENDA_ASSESSORIA)}`, mensagens, estagio, grupo: null, baseDossie };
+    return { perfil, perfilDossie, posPalestra: true, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${ESTAGIO_POS_PALESTRA.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoPosAvaliacao(assistiu, AGENDA_ASSESSORIA)}`, mensagens, estagio: ESTAGIO_POS_PALESTRA, grupo: null, baseDossie };
   }
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
   const inscricao = await estadoInscricao(tel, conv, hist);
@@ -787,6 +787,8 @@ export function estagioConversa({ perfil = {}, falasPessoa = 0, pediu = false } 
   return { fase: 'conhecer', texto: `CONHECER: ainda falta saber ${falta.join(', ')}. Nesta mensagem NÃO cite produto, preço nem link: converse, entregue algo útil e faça UMA pergunta que descubra o que falta.` };
 }
 
+// Quem assistiu à palestra já nos conhece: a fase 'conhecer' (que apaga a oferta) segurava o curso até a 3ª resposta (23/12).
+const ESTAGIO_POS_PALESTRA = { fase: 'recomendar', texto: 'ela já viu a palestra; siga os passos do bloco ELA JÁ ASSISTIU À PALESTRA e, com objetivo e trava já ditos, apresente o curso nesta mensagem.' };
 /** Ofertas já feitas nesta conversa (escada de venda): a IA não repete o recusado e sabe o degrau. */
 export function textoOfertas(conv) {
   const lista = Array.isArray(conv?.ofertas) ? conv.ofertas.slice(-6) : [];
