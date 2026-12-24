@@ -20,6 +20,7 @@
     "verificar:regras": "node scripts/verificar-regras-negocio.mjs",
     "testar:recuperacao-entrada": "node scripts/testes/recuperacao-entrada.mjs",
     "testar:wa-venda": "node scripts/testes/wa-venda.mjs",
+    "testar:wa-pago-sem-acesso": "node scripts/testes/wa-pago-sem-acesso.mjs",
     "testar:wa-reuniao": "node scripts/testes/wa-reuniao.mjs",
     "testar:wa-agenda": "node scripts/testes/wa-agenda.mjs",
     "testar:wa-proximo-passo": "node scripts/testes/wa-proximo-passo.mjs",

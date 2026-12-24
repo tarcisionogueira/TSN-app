@@ -38,6 +38,8 @@ com o especialista. Corretor e outros profissionais não são público da Assess
 - `garantirConviteReuniao`: corretor e quem insiste numa pessoa recebem o convite para a reunião, não outra pergunta.
 - **O foco é a compra direta (dono, 24/12):** disse sim, vai o link, sem oferecer conversa junto. Interessou e não fechou, com qualquer reserva: aí a IA oferece
   agendar com o especialista (botões "Quero comprar" e "Agendar conversa"). Diretriz 44.
+- **Pagou e não acessa (`api/_wa-pago-sem-acesso.js`):** a equipe é avisada em código (celular do atendente e dos admins; e-mail no primeiro relato
+  ou se o celular não recebeu), sem depender de [[ESCALAR]] e sem pausar a IA.
 - Diretrizes 42 e 43 ativas (a 28, "ligação ou vídeo", arquivada); texto da Assessoria em `wa_lancamentos` ajustado. Teste: `testar:wa-reuniao`.
 
 ## 23/12 — Encerramento da sessão: avaliação da palestra pelo WhatsApp (lote #4) e custo real da Meta

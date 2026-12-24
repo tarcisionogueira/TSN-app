@@ -63,6 +63,7 @@ import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, 
 import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { segurarLinkVenda, textoVendaComPergunta, RE_LINK_VENDA } from './_wa-venda.js';
+import { pagoSemAcesso, avisarPagoSemAcesso } from './_wa-pago-sem-acesso.js';
 import { garantirConviteReuniao, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
 import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, textoReuniaoMarcada, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
@@ -1185,6 +1186,12 @@ async function atender(tel, pendentes) {
     } catch (e) { console.warn('[wa-resp] pedido de relatório falhou, segue com a IA:', e?.message || e); }
   }
 
+  // 24/12 (dono): pagou e não acessa → a equipe é avisada em código, com ou sem [[ESCALAR]] da IA. A conversa segue com a IA.
+  const avisarPago = () => {
+    const daPessoa = mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo);
+    return avisarPagoSemAcesso({ situacao: pagoSemAcesso(daPessoa, { novas: Math.max(1, meus.length), pagante: ehPagante(perfil) }),
+      sb, avisarNoCelular, enviarEmail, atendentePadrao: atendentePadraoWa, conv, perfil, tel, fala: falas.at(-1), site: SITE });
+  };
   let out;
   let lotesCliente = [];
   let pediuImoveisSemPlano = false; // 21/12: pediu imóveis sem plano → a oferta do Investidor Pro é a resposta, não "cedo demais" // fase 3 (12/12): 3 lotes reais colados embaixo da resposta, só para quem é cliente
@@ -1285,6 +1292,7 @@ async function atender(tel, pendentes) {
   }
   catch (e) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: `IA: ${String(e?.message || e).slice(0, 150)}` });
+    await avisarPago();
     return 'erro_ia';
   }
   // 24/12 (dono): quem não é cliente não é repassado à equipe; o caminho é a reunião com o especialista.
@@ -1293,6 +1301,7 @@ async function atender(tel, pendentes) {
   if (destino === 'reuniao') {
     out = await trocarPorReuniao(out, { mensagens, memoria: memoriaFinal, catalogo, capital: out.dossie?.capital_valor || baseDossie?.capital_disponivel, comAgenda: !!usaAgenda });
   }
+  if (!out?.escalar) await avisarPago();   // com [[ESCALAR]] a equipe já é avisada pelo repasse, adiante
   if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo, emCurso: !!sala });
   if (campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(usaAgenda ? segurarDadosPessoais(out.resposta, mensagens, baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, mensagens, baseDossie), mensagens));
   else if (out?.resposta) out.resposta = semNomeCompleto(ehPagante(perfil) || posPalestra || usaAgenda || reuniao ? out.resposta : segurarAgenda(out.resposta, mensagens));
@@ -1411,6 +1420,7 @@ async function atender(tel, pendentes) {
     const seguintes = ultima ? await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&criado_em=gt.${encodeURIComponent(ultima)}&select=id,autor,tipo,resposta_status,criado_em&order=criado_em.asc&limit=20`)
       .catch((e) => { console.warn('[wa-resp] não conferi mensagem mais nova (envia assim mesmo):', e?.message || e); return []; }) : [];
     if (cobertaPelaSeguinte(minhasMsgs, seguintes || [])) {
+      if (out.escalar) await avisarPago();
       await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'coberta pela resposta à mensagem seguinte' });
       return 'coberta_pela_seguinte';
     }
@@ -2118,6 +2128,7 @@ async function ensaiar(comAgenda = false) {
       const primeira = await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       let out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
       const escalouAntes = !!out?.escalar;
+      const avisoPago = pagoSemAcesso(ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo));
       const destino = out ? destinoDoRepasse({ out, falas: ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo) }) : 'nada';
       if (destino === 'escalar') out.escalar = true;
       if (destino === 'reuniao') out = await trocarPorReuniao(out, { ...base, capital: ctx.baseDossie?.capital_disponivel });
@@ -2129,7 +2140,7 @@ async function ensaiar(comAgenda = false) {
       const linkAntes = RE_LINK_VENDA.test(out?.resposta || '');
       if (out?.resposta) out.resposta = segurarLinkVenda(out.resposta, ctx.mensagens);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !agenda) out.resposta = garantirConviteReuniao(out.resposta, ctx.mensagens, { capital: ctx.baseDossie?.capital_disponivel });
-      return [k, { link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
+      return [k, { aviso_pago: avisoPago, link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));
   return { ensaio: true, ...Object.fromEntries(pares) };
