@@ -1,6 +1,6 @@
 // Retomada da conversa (23/12, dono): uma mensagem nossa por silêncio, escrita a partir do que a pessoa falou, com um caminho só.
 import assert from 'node:assert/strict';
-import { jaRetomada, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, repeticao, motivoRecusa } from '../../api/_wa-retomada.js';
+import { dispensouLink, jaRetomada, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, repeticao, motivoRecusa } from '../../api/_wa-retomada.js';
 import { lembreteWaDevido, falouDaPalestra, lembrarPalestraWa } from '../../api/_palestra-lembrete-wa.js';
 
 const agora = Date.parse('2026-12-23T11:05:00Z'); // 8h05 de Brasília
@@ -18,6 +18,9 @@ assert.equal(jaRetomada({}, agora), false);
 assert.equal(humorDaPessoa(['Olá', 'Bando de charlatão', 'ok']), 'hostil');
 assert.equal(humorDaPessoa(['Vou estudar tudo isso com mais tempo', 'Beleza']), 'encerrou', 'o "beleza" não apaga a despedida');
 assert.equal(humorDaPessoa(['Obrigado!']), 'encerrou');
+assert.equal(humorDaPessoa(['Então vamos deixa como está ok muito obrigado']), 'encerrou', 'Helio, 23/12');
+for (const f of [['Bando de charlatão', 'ok'], ['vamos deixar pra lá', 'obrigado'], ['Agora não'], ['não quero mais, obrigado'], ['Não tenho interesse na aula']]) assert.equal(dispensouLink(f), true, f.join(' | '));
+for (const f of [['Obrigado!'], ['Vou pensar'], ['não quero financiar, só à vista'], ['não preciso de muito luxo'], ['Agora não', 'Pensando melhor, quero o link'], []]) assert.equal(dispensouLink(f), false, f.join(' | '));
 assert.equal(humorDaPessoa(['Tenho medo de golpe em leilão']), null, 'medo de golpe é dúvida, não acusação');
 assert.equal(humorDaPessoa(['Não assisti, queria o link da gravação', 'ok']), null);
 

@@ -26,6 +26,20 @@ assert.deepEqual([r.enviados, r.falhas], [['1', '5'], 1], 'quem já recebeu da e
 await enviarSalaWa({ sb, enviar, s, pular: (t) => t === '3' }); assert.deepEqual(foi, ['1', '5'], 'não repete; quem escreveu depois do link da equipe recebe');
 for (const t of ['já entrei', 'estou assistindo', 'Obrigada!', 'não posso hoje', 'Agora não', 'Não', 'Já entrei']) assert.ok(RE_SEM_LINK.test(t), t);
 for (const t of ['quero o link', 'sim', 'não consigo entrar', 'não recebi']) assert.ok(!RE_SEM_LINK.test(t), t);
+// 23/12: despedida e ofensa valem a janela inteira; o filtro antigo só via a última hora (Helio, 63 min; Antônio, véspera).
+{
+  const velha = new Date(em('18:50')).toISOString();
+  const falas = { 1: 'Então vamos deixa como está ok muito obrigado', 2: 'Bando de charlatão', 3: 'Obrigado!', 4: 'Quero terreno em Catanduva' };
+  const saiu = []; let consulta = '';
+  const sb2 = async (m, p) => {
+    if (p.includes('direcao=eq.recebida')) { consulta = p; return Object.entries(falas).map(([telefone, texto]) => ({ telefone, texto, criado_em: velha })); }
+    if (p.startsWith('wa_mensagens')) return [];
+    return m === 'GET' ? Object.keys(falas).map((telefone) => ({ telefone })) : [{ telefone: 'x', codigo: 'ab12ab12ab' }];
+  };
+  await enviarSalaWa({ sb: sb2, enviar: async (t) => saiu.push(t), s, agoraMs: em('20:00') });
+  assert.deepEqual(saiu, ['3', '4'], 'quem encerrou ou ofendeu não recebe; quem só agradeceu ou conversou antes, recebe');
+  assert.match(decodeURIComponent(consulta), /criado_em=gt\.2026-12-14T23:02/, 'lê a janela de 24 h, não a última hora');
+}
 // 16/12: sem `de`, abre 10 min antes; link individual identifica pelo utm_content e cai no link geral se o banco falhar.
 const { de, ...semDe } = cfg; assert.equal(salaAberta(semDe, em('19:49')), null); assert.ok(salaAberta(semDe, em('19:50')));
 const url = new URL(salaComCodigo('https://x.com/a/?d=1&direct=1', 'ab12ab12ab')); assert.equal(url.searchParams.get('utm_content'), 'ab12ab12ab'); assert.equal(url.searchParams.get('direct'), '1');

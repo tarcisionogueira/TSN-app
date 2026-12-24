@@ -35,6 +35,10 @@
   Fora: pediu humano e espera, reunião marcada, despedida, irritação. Segue uma mensagem por silêncio (`toqueRecente`, `lembradaDoEvento`; o botão também conta).
 - **Medir em uma semana:** taxa de resposta das retomadas contra os números acima.
 
+- **Reunião marcada encerra a triagem (23/12, noite):** `lerAgenda` agora é consultada para todo número oficial, então a reunião marcada pelo SITE também conta (antes só com a agenda
+  pela conversa, ainda em teste). Com reunião confirmada a IA só responde ao que foi dito, o código tira as perguntas (`semInterrogatorio`), "ok/obrigada/até" fica sem resposta e nenhuma retomada sai.
+- **Link da palestra:** `dispensouLink` lê as falas das últimas 24 h (era 1 h) e deixa de fora quem dispensou o assunto ou nos ofendeu. "Obrigado" sozinho continua recebendo.
+
 ## 23/12 — Leiloeiros: baixas, documentos que faltavam e leitura única
 
 **Pedido do dono:** revisar a comunicação com os leiloeiros (baixas e documentos), garantir edital + matrícula ou edital + regras, usar a descrição do

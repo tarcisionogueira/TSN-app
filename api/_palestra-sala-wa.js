@@ -10,6 +10,7 @@
 import { nomeDeTratamento, nomeDaConversa } from './_wa-nome.js';
 import { ehAutomatica, falaPedeResposta } from './_wa-fluxo.js';
 import { filtroReplay, REGRA_FORMATO } from './_wa-recuperacao.js';
+import { dispensouLink } from './_wa-retomada.js';
 import { linkIndividual } from './_sala-link.js';
 
 const MIN = 60e3;
@@ -86,14 +87,19 @@ export async function enviarSalaWa({ sb, enviar, s, soTeste = '', pular = () => 
   }
   // A última fala de cada um vem do BANCO, não da fila do chamador: outra rodada pode já ter pego a mensagem (15/12, "Agora não"
   // respondido por uma rodada e link mandado pela outra).
-  const ultimaFala = new Map();
-  for (const m of await sb('GET', `wa_mensagens?direcao=eq.recebida&telefone=in.(${convs.map((c) => c.telefone).join(',')})&criado_em=gt.${encodeURIComponent(new Date(agoraMs - 60 * MIN).toISOString())}&select=telefone,texto&order=criado_em.desc&limit=500`) || []) {
-    if (!ultimaFala.has(m.telefone)) ultimaFala.set(m.telefone, String(m.texto || ''));
+  const ultimaFala = new Map(); // última fala, se for da última hora
+  const falas = new Map();      // todas as da janela, da mais nova para a mais antiga: despedida e ofensa não vencem em 60 min (23/12)
+  const recente = agoraMs - 60 * MIN;
+  for (const m of await sb('GET', `wa_mensagens?direcao=eq.recebida&telefone=in.(${convs.map((c) => c.telefone).join(',')})&criado_em=gt.${encodeURIComponent(desde)}&select=telefone,texto,criado_em&order=criado_em.desc&limit=1000`) || []) {
+    if (!falas.has(m.telefone)) falas.set(m.telefone, []);
+    falas.get(m.telefone).push(String(m.texto || ''));
+    if (!ultimaFala.has(m.telefone) && !(Date.parse(m.criado_em) < recente)) ultimaFala.set(m.telefone, String(m.texto || ''));
   }
   const marcar = (tel, valor, filtro = '') => sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}${filtro}&select=telefone`, { palestra_lembrete_wa: valor, palestra_lembrete_wa_em: new Date(agoraMs).toISOString() }, 'return=representation');
   for (const c of convs) {
     const fala = ultimaFala.get(c.telefone) || '';
     if (pular(c.telefone) || RE_SEM_LINK.test(fala) || ehAutomatica(fala) || falaPedeResposta(fala)) continue;
+    if (dispensouLink([...(falas.get(c.telefone) || [])].reverse())) continue;
     if (ultimoLink.has(c.telefone) && !(Date.parse(c.ultima_msg_deles_em) > ultimoLink.get(c.telefone))) continue;
     const meu = await marcar(c.telefone, s.marca, `&${livre}`);
     if (!meu?.length) continue;

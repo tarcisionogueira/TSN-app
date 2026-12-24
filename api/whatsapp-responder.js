@@ -45,7 +45,7 @@ import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
-import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta } from './_wa-fluxo.js';
+import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
 import { encerrarEsquecidas, pediuLigacao, segurarHorarios, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
@@ -61,7 +61,7 @@ import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
 import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
-import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
+import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, textoReuniaoMarcada, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -1008,6 +1008,8 @@ async function atender(tel, pendentes) {
   const agenda = agendaLigada(await lerModoAgenda(sb), tel) ? await lerAgenda(sb, tel) : null;
   // "Cancelar" de quem tem reunião é sobre a reunião; "sair", "parar" etc. continuam descadastrando.
   const cancelaReuniao = !!agenda?.reserva && soCancelar(falas);
+  // A reunião marcada pelo SITE vale igual, com ou sem a agenda pela conversa (23/12, Luzia). Leitura falhou: `lerAgenda` registra e segue sem.
+  const reuniao = (agenda || (canal === 'oficial' ? await lerAgenda(sb, tel) : null))?.reserva || null;
   if (!cancelaReuniao && pendentes.some((m) => pedidoDeSaida(m.texto))) {
     const ok = 'Tudo certo, não vou mais te enviar mensagens. Se precisar de algo sobre leilões, é só chamar por aqui.';
     let idOk = null;
@@ -1049,6 +1051,13 @@ async function atender(tel, pendentes) {
     }
   }
 
+  // Reunião confirmada e a pessoa só disse "ok", "obrigada", "até": nossa última mensagem já fechou o assunto, não há o que responder.
+  if (reuniao?.estado === 'confirmada' && falas.length && falas.every(soFechou) && nossas?.[0]
+    && Date.parse(nossas[0].criado_em) >= Date.parse(reuniao.reservado_em) && !String(nossas[0].texto || '').includes('?')) {
+    await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'reunião marcada; ela só confirmou' });
+    return 'reuniao_marcada_so_confirmou';
+  }
+
   const sala = await lerSala(sb).catch((e) => { console.warn('[wa-resp] sala da palestra não lida (segue sem):', e?.message || e); return null; });
   const pronta = canal === 'oficial' && nossas && !retomou
     ? await respostaPronta({ tel, conv, falas: minhasFalas.map((m) => m.texto || ''), nossas, sala })
@@ -1072,7 +1081,7 @@ async function atender(tel, pendentes) {
   const notaDoc = perfil ? await notaDocumentoPendente(tel).catch((e) => { console.warn('[wa-resp] documento pendente não lido (segue sem):', e?.message || e); return ''; }) : '';
   const textoRetomada = retomou ? '\n\n## RETOMADA (siga): uma pessoa da equipe estava conduzindo esta conversa. Continue do ponto em que ELA parou, no mesmo assunto, e responda ao que a pessoa disse. NÃO repita pergunta já feita pela equipe, não mude de assunto nem ofereça um caminho diferente do que a equipe apresentou.' : '';
   const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + textoPendenciasParaIa(pendencias) + textoSalaParaIa(sala, Date.now(), temLinkSala) + cartorio + regraArquivos + notaDoc + textoPedidoParaIa(estadoLigacao)
-    + (usaAgenda ? textoAgendaParaIa(agenda) : '') + (avisoAgenda ? `\n\nO sistema acabou de registrar o e-mail dela e já vai dizer isso no começo da mensagem: responda só ao resto.` : '');
+    + (usaAgenda ? textoAgendaParaIa(agenda) : textoReuniaoMarcada(reuniao)) + (avisoAgenda ? `\n\nO sistema acabou de registrar o e-mail dela e já vai dizer isso no começo da mensagem: responda só ao resto.` : '');
   const entregarGuia = () => entregarGuiaNaConversa(tel, perfil.id, { enviarTexto: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (arremates.length && pendentes.some((m) => meus.includes(m.id) && RE_PEDIU_GUIA.test(String(m.texto || '')))) {
     try {
@@ -1233,7 +1242,7 @@ async function atender(tel, pendentes) {
       else console.warn('[wa-resp] oferta cedo demais e a refeita não serviu; segue a original');
     }
     // RESPOSTA QUE MORRE (23/12): afirmou e parou, sem pergunta nem entrega. A resposta fica; a IA escreve só a pergunta que a continua.
-    if (!estadoLigacao && !agenda?.reserva && !lotesCliente.length && !arremates.length && !['assessorado', 'assessorado_anual'].includes(perfil?.role)
+    if (!estadoLigacao && !reuniao && !lotesCliente.length && !arremates.length && !['assessorado', 'assessorado_anual'].includes(perfil?.role)
       && semProximoPasso({ resposta: out?.resposta || '', falas, entrega: temEntrega({ ...out, acervo: null }) })) {
       digitando();
       const passo = await responderSuporte({ mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
@@ -1262,6 +1271,12 @@ async function atender(tel, pendentes) {
       if (out.escalar && !out.bug && out.oferta === 'assessoria') out.escalar = false; // a reunião É o encaminhamento
       Object.assign(out, { escolha: false, encerrar: false, grupo: false, conta: null });
     }
+  }
+  // Reunião marcada: a triagem acabou. O código tira as perguntas que a IA insistir em fazer (salvo busca de imóvel e o e-mail que falta).
+  if (reuniao?.estado === 'confirmada' && out?.resposta && !out.agenda && !out.acervo && !lotesCliente.length && !arremates.length
+    && !(usaAgenda && !reuniao.email) && !['assessorado', 'assessorado_anual'].includes(perfil?.role)) {
+    out.resposta = semInterrogatorio(out.resposta) || fraseSoMarcador({ encerrar: true }, nomeDaConversa(conv));
+    out.grupo = false;
   }
   // Anúncio do workshop: o convite não depende de a IA lembrar do marcador.
   if (convitePeloAnuncio && cabeConvite(out)) {
@@ -1566,9 +1581,8 @@ async function passarAgendaAoDono(tel, conv, motivo) {
   await passarParaAssessoria(conv?.chamado_id);
   await avisarDonoAgenda(sb, { titulo: `📅 ${String(conv?.nome || 'Contato').slice(0, 60)} precisa de você para a reunião`, corpo: `${motivo}. A IA está pausada nesta conversa.`, tag: `wa-${conv?.chamado_id || tel}` });
 }
-/** Com a chave ligada e reunião futura, não cabem retorno de oferta nem despedida. Leitura falhou = não manda. */
-async function temReuniaoFutura(cfg, tel) {
-  if (!agendaLigada(cfg, tel)) return false;
+/** Com reunião futura (pela conversa ou pelo site), não cabem retorno de oferta nem retomada. Leitura falhou = não manda. */
+async function temReuniaoFutura(tel) {
   const a = await lerAgenda(sb, tel);
   return !!(a.reserva || a.erro);
 }
@@ -1614,7 +1628,7 @@ async function retornarOfertas(soTeste, t0) {
     if (!RETOMADA_LIGADA || Date.now() - t0 > ORCAMENTO_RETOMADA_MS) break;
     if (!hojeRetornar(conv, agora) || jaRetomada(conv, agora)) continue;
     const tel = conv.telefone;
-    if (await temReuniaoFutura(cfgAgenda, tel)) continue;
+    if (await temReuniaoFutura(tel)) continue;
     // A última fala tem de ser NOSSA (a oferta, sem resposta). Equipe escreveu depois? Humano conduz.
     const [ult] = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=autor,criado_em&order=criado_em.desc&limit=1`)) || [];
     if (!ult || ult.autor !== 'ia' || toqueRecente(conv.ultima_msg_deles_em, ult.criado_em, agora)) continue;
@@ -1817,13 +1831,13 @@ async function despedirInativos(soTeste, t0) {
     let ch = null;
     if (conv.chamado_id) [ch] = (await sb('GET', `chamados?id=eq.${conv.chamado_id}&select=id,status`)) || [];
     if (ch && equipeParada({ conv, ult, status: ch.status, agora, eventoEm })) {
-      if (await temReuniaoFutura(cfgAgenda, tel)) continue;
+      if (await temReuniaoFutura(tel)) continue;
       try { if (await retomarDaEquipe(conv, ch, cfgAgenda)) r.retomadas_da_equipe = (r.retomadas_da_equipe || 0) + 1; }
       catch (e) { console.error('[wa-resp] retomada da equipe não saiu', tel.slice(-4), e?.message || e); r.despedida_falhas = (r.despedida_falhas || 0) + 1; }
       continue;
     }
     if (ult.autor !== 'ia' || toqueRecente(conv.ultima_msg_deles_em, ult.criado_em, agora) || !hojeDespedir(conv, ult.criado_em, agora, { eventoEm })) continue; // equipe escreveu por último: humano conduz
-    if (await temReuniaoFutura(cfgAgenda, tel)) continue;
+    if (await temReuniaoFutura(tel)) continue;
     const delas = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&autor=eq.pessoa&criado_em=gte.${encodeURIComponent(desde)}&select=texto&order=criado_em.desc&limit=20`)) || [];
     const dela = delas[0];
     const engajada = conversaEngajada(delas.map((m) => m.texto));

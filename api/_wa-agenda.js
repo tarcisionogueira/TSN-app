@@ -162,6 +162,14 @@ export function textoAgendaParaIa({ livres = [], reserva = null, erro = null } =
   return t + (dias.size ? `HORÁRIOS LIVRES (só para você escolher o marcador; não copie): ${[...dias].map(([d, h]) => `${d} ${h.join(', ')}`).join(' | ')}.` : 'NÃO HÁ HORÁRIO LIVRE nos próximos dias: com o interesse dela, use [[ESCALAR]].');
 }
 
+/** Reunião marcada (pela conversa ou pelo site) com a agenda pela conversa DESLIGADA para o número: a IA precisa saber dela. Puro. */
+export function textoReuniaoMarcada(r, agoraMs = Date.now()) {
+  if (!r) return '';
+  return `\n\n## REUNIÃO JÁ MARCADA (siga; vale acima de CAMPANHA DA ASSESSORIA, OBJETIVO, ESTÁGIO e DOSSIÊ): ela tem reunião por vídeo com um especialista ${quando(r.inicio, agoraMs)} (horário de Brasília). `
+    + 'A triagem ACABOU: responda só ao que ela disse, em uma ou duas frases, e pare. NÃO faça pergunta nenhuma, não colha mais dados, não ofereça agendar de novo, não mande link de agendamento e não repita que é só aguardar nem que o especialista vai anotar. '
+    + 'Diga o dia e a hora só se ela perguntar. Se ela quiser trocar ou cancelar a reunião, ou não achar o link da sala, use [[ESCALAR]].';
+}
+
 // ─── Banco ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 const rpc = (sb, nome, corpo = {}) => sb('POST', `rpc/${nome}`, corpo);
 export async function livresAgora(sb) {

@@ -1,8 +1,8 @@
 // 23/12 (dono): a conversa não pode morrer numa afirmação, e "digitando" aparece enquanto a resposta não vem.
 import assert from 'node:assert/strict';
-import { semProximoPasso, soAPergunta } from '../../api/_wa-fluxo.js';
+import { semProximoPasso, soAPergunta, soFechou, semInterrogatorio } from '../../api/_wa-fluxo.js';
 import { mostrarDigitando } from '../../api/_whatsapp-envio.js';
-import { limparTextoAgenda, textoAgendaParaIa } from '../../api/_wa-agenda.js';
+import { limparTextoAgenda, textoAgendaParaIa, textoReuniaoMarcada } from '../../api/_wa-agenda.js';
 
 const morta = 'Com certeza. Os descontos em leilão costumam impressionar bastante quando a gente olha os números de perto.';
 assert.equal(semProximoPasso({ resposta: morta, falas: ['Interessante'] }), true, 'o caso do teste');
@@ -24,4 +24,12 @@ assert.equal(await mostrarDigitando('wamid.X', { token: 't', phoneId: '1', fetch
 const PREF = 'Prefere que a gente te ligue por aqui ou uma reunião por vídeo com alguém da nossa equipe?';
 assert.ok(textoAgendaParaIa({ livres: [] }).includes(PREF));
 for (const estrito of [true, false]) assert.equal(limparTextoAgenda(PREF, null, { estrito }).texto, PREF, 'a pergunta não é cortada pela trava de horário');
+// 23/12 (Luzia): reunião marcada pelo site e a IA seguiu com a triagem.
+for (const f of ['Ok', 'Obrg', 'Ate', 'Sim, obrg', 'até segunda!', '👍']) assert.ok(soFechou(f), f);
+for (const f of ['Poço artesiano', 'Seu nome e Tarcisio?', 'Preferência chacara', 'ate que horas?', 'quero cancelar', '']) assert.ok(!soFechou(f), f);
+assert.equal(semInterrogatorio('Poço é um ótimo detalhe, Luzia.\n\nVocê tem pressa ou está estudando com calma?'), 'Poço é um ótimo detalhe, Luzia.');
+assert.equal(semInterrogatorio('Você já deu lance antes?'), '');
+assert.equal(semInterrogatorio('Veja https://x.com/a?b=1 aqui.'), 'Veja https://x.com/a?b=1 aqui.');
+const rm = textoReuniaoMarcada({ inicio: '2026-12-28T12:00:00Z' }, Date.parse('2026-12-23T22:00:00Z'));
+assert.match(rm, /9h/); assert.match(rm, /NÃO faça pergunta/); assert.equal(textoReuniaoMarcada(null), '');
 console.log('ok — próximo passo, digitando e preferência de contato');

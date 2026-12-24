@@ -171,6 +171,15 @@ export function semProximoPasso({ resposta = '', falas = [], entrega = false } =
   if (entrega || !resposta.trim() || /\?|https?:\/\//i.test(resposta)) return false;
   return !falas.some((f) => RE_DESPEDIU.test(limpo(f)));
 }
+/**
+ * REUNIÃO JÁ MARCADA (23/12, Luzia): agendou às 18h29 e ouviu mais de dez perguntas e sete vezes "é só aguardar". `soFechou`: ela só
+ * confirmou, agradeceu ou se despediu. `semInterrogatorio`: tira as perguntas da resposta (o caso já tem dono: o especialista).
+ */
+export const soFechou = (texto) => soConfirmou(texto) || (!String(texto || '').includes('?')
+  && /^(?:(?:ok|sim|obg|obrg|obgd|obrigad[oa]|valeu|vlw|igualmente|abracos?|tchau|ate|la|logo|mais|breve|segunda|terca|quarta|quinta|sexta)\s?)+$/.test(limpo(texto)));
+export const semInterrogatorio = (texto) => String(texto || '').split('\n')
+  .map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\W*$/.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
 /** A última pergunta de um texto da IA, ou '' (recusa marcador, link e preço: serve só para continuar a conversa). */
 export function soAPergunta(texto = '') {
   const q = (String(texto || '').replace(/\[\[[^\]]*\]\]/g, ' ').split(/(?<=[.!?])\s+|\n+/).filter((x) => x.trim().endsWith('?'))).pop()?.trim() || '';

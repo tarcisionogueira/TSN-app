@@ -57,13 +57,25 @@ export function lembradaDoEvento(conv, eventoEm, agora = Date.now()) {
 }
 
 const RE_HOSTIL = /charlat|golpistas?\b|picaret|enganador|bando de|\bspam\b|(?:para|pare|parem|chega) (?:de|com) (?:me )?(?:mand|envi|mensag)|enchendo/;
-const RE_ENCERROU = /\b(?:tchau|vou (?:pensar|(?:estudar|analisar|avaliar|ver) .{0,25}(?:calma|tempo|tudo|isso))|depois (?:eu )?(?:te )?(?:falo|retorno|volto|chamo|vejo)|pode deixar|agora nao|nao (?:quero|tenho interesse|preciso))\b|^(?:muito )?(?:obrigad[oa]|valeu|vlw)\W*$/;
+const RE_ENCERROU = /\b(?:tchau|vou (?:pensar|(?:estudar|analisar|avaliar|ver) .{0,25}(?:calma|tempo|tudo|isso))|depois (?:eu )?(?:te )?(?:falo|retorno|volto|chamo|vejo)|pode deixar|deixa(?:r)? (?:como esta|(?:pra|para) la)|agora nao|nao (?:quero|tenho interesse|preciso))\b|^(?:muito )?(?:obrigad[oa]|valeu|vlw)\W*$/;
 /** 'hostil' (acusou ou mandou parar: silêncio sempre) · 'encerrou' (se despediu: não insistir) · null. Vale a última fala com conteúdo. */
 export function humorDaPessoa(falas = []) {
   const ts = falas.map(plano).filter(Boolean);
   if (ts.slice(-3).some((t) => RE_HOSTIL.test(t))) return 'hostil';
   const ult = [...ts].reverse().find((t) => !/^(?:ok|okay|blz|beleza|ta bom|👍\S*)\W*$/u.test(t)) || '';
   return RE_ENCERROU.test(ult) ? 'encerrou' : null;
+}
+
+/**
+ * LINK DA PALESTRA (23/12): o Helio disse "vamos deixar como está, muito obrigado" e recebeu o link uma hora depois; o Antônio, que nos chamou
+ * de charlatão, também. Fica de fora quem está irritada ou dispensou o assunto na última fala com conteúdo. "Obrigado" sozinho e "vou pensar"
+ * NÃO dispensam: a palestra é gratuita e muita gente agradece o convite.
+ */
+const RE_DISPENSOU = /\bdeixa(?:r)? (?:como|do jeito que) (?:esta|ta)\b|\bdeixa(?:r)? (?:pra|para) la\b|\bnao tenho (?:mais )?interesse\b|\bagora nao\b|\bnao (?:quero|preciso)(?: mais)?(?:,? (?:muito )?obrigad\w*| participar.*| receber.*)?\W*$|\b(?:desisti|sem interesse)\b/;
+export function dispensouLink(falas = []) {
+  if (humorDaPessoa(falas) === 'hostil') return true;
+  const ult = [...falas].map(plano).reverse().find((t) => t && !/^(?:ok|okay|blz|beleza|ta bom|(?:muito )?obrigad[oa]|valeu|vlw|👍\S*)\W*$/u.test(t)) || '';
+  return RE_DISPENSOU.test(ult);
 }
 
 const RE_CARO = /\b(?:caro|cara demais|muito alto|nao tenho (?:esse|esse valor|condicoes|dinheiro)|sem (?:dinheiro|condicoes)|fora do (?:meu )?orcamento|pesad[oa]|apertad[oa])\b/;
