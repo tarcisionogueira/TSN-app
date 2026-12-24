@@ -46,7 +46,7 @@ import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
-import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio } from './_wa-fluxo.js';
+import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
 import { encerrarEsquecidas, pediuLigacao, segurarHorarios, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
@@ -62,6 +62,7 @@ import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
 import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
+import { escaladaCabe, proximoDaReuniao, textoReuniaoEspecialista, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
 import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, textoReuniaoMarcada, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
 
@@ -323,18 +324,18 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
       ? '(2) CONVIDAR e LEMBRAR DO EVENTO (pelos blocos INSCRIÇÃO e GRUPO): quem já está inscrita ouve um lembrete natural do dia e da hora quando encaixar, sem repetir em mensagens seguidas; '
       : '(2) se houver campanha vigente no bloco EVENTOS, apresentar a condição dela (o evento em si já passou: não convide para ele); sem campanha, pule este foco; ')
     + '(3) APRESENTAR AS SOLUÇÕES do BidPro ligando cada uma ao que a pessoa contou (o que resolve para ela, com um exemplo concreto), para gerar interesse em comprar; preço e link só quando o ESTÁGIO permitir. '
-    + 'A equipe pode assumir a conversa quando quiser (o sistema cuida disso): não anuncie nem ofereça, salvo no bloco ASSESSORIA. '
+    + 'A equipe pode assumir a conversa quando quiser (o sistema cuida disso): não anuncie nem ofereça; conversa com gente é só a reunião agendada (bloco REUNIÃO COM O ESPECIALISTA). '
     + 'NUNCA prometa que alguém vai chamar ou ligar, nem prazo ("ainda hoje", "em minutos"): resolva por aqui, com as soluções da plataforma. '
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
   if (campanhaAssessoria) {
-    return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoCampanhaAssessoria(baseDossie, comAgenda)}`, mensagens, estagio, grupo, baseDossie };
+    return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda)}${textoCampanhaAssessoria(baseDossie, comAgenda)}`, mensagens, estagio, grupo, baseDossie };
   }
   // Já assistiu e foi convidada a avaliar (23/12): feedback, dossiê, curso; assessoria pelo agendamento. Sem convite, grupo nem pedido de ligação.
   const assistiu = palestraAvaliada(hist);
   if (assistiu && !['assessorado', 'assessorado_anual'].includes(perfil?.role)) {
-    return { perfil, perfilDossie, posPalestra: true, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${ESTAGIO_POS_PALESTRA.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoTom(mensagens)}${textoPosAvaliacao(assistiu, AGENDA_ASSESSORIA)}`, mensagens, estagio: ESTAGIO_POS_PALESTRA, grupo: null, baseDossie };
+    return { perfil, perfilDossie, posPalestra: true, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${ESTAGIO_POS_PALESTRA.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoTom(mensagens)}${ehPagante(perfil) ? '' : textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda)}${textoPosAvaliacao(assistiu, AGENDA_ASSESSORIA)}`, mensagens, estagio: ESTAGIO_POS_PALESTRA, grupo: null, baseDossie };
   }
-  const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo });
+  const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo, comAgenda });
   const inscricao = await estadoInscricao(tel, conv, hist);
   // No convite do anúncio (e depois de uma recusa) não se pede e-mail; se ela já mandou um, a inscrição segue.
   const textoInscricao = (convitePeloAnuncio && !inscricao.email) || recusou ? '' : textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
@@ -424,6 +425,7 @@ export function textoBairros(dossie = {}, mensagens = []) {
 // dossiê vazio e foi escalado na primeira frase; o Felipe, que estava estudando, recebeu da PRÓPRIA IA a oferta de um
 // consultor. O código decide SE já dá para passar (lead não pagante com dossiê mínimo incompleto = ainda não); a IA só
 // escolhe a frase. Cliente pagante e problema de conta/pagamento seguem a regra de sempre (escala na hora).
+const ehPagante = (perfil) => !!perfil && ROLES_PAGANTES.includes(perfil.role);
 const ROLES_PAGANTES = ['top2', 'top2_anual', 'assessorado', 'assessorado_anual', 'clube', 'clube_anual'];
 
 // NÍVEL DE ATENDIMENTO (14/12, dono: "a conversa com a IA deve ser mais restrita ao Investidor Pro, aos planos pagos,
@@ -473,7 +475,7 @@ export function textoNivelAtendimento(perfil = null) {
   return '\n\n## NÍVEL DE ATENDIMENTO: BÁSICO (contato sem plano pago — conta grátis ou ainda sem conta). Para todos vale:'
     + ' (1) conhecer a pessoa e completar o DOSSIÊ; (2) responder dúvida GERAL de leilão em poucas frases (o que é judicial e extrajudicial, as duas formas a prazo, os passos, os riscos comuns);'
     + ' (3) CONSULTAR o acervo pelo filtro dela ([[ACERVO]]) e dizer QUANTOS imóveis há e a faixa de lances — mas imóvel com link, leiloeiro, edital e análise é do plano pago: não mande imóvel nem link; direcione ao Investidor Pro ou à palestra/grupo vigente;'
-    + ' (4) planos, cursos, preços, cadastro, acesso e pagamento; (5) pedido de pessoa: siga o bloco QUANDO PEDIR UMA PESSOA.'
+    + ' (4) planos, cursos, preços, cadastro, acesso e pagamento; (5) pedido de pessoa: siga o bloco REUNIÃO COM O ESPECIALISTA.'
     + ' Respostas CURTAS: no máximo 3 parágrafos pequenos. NÃO faça aqui o trabalho do plano pago:'
     + ' analisar um imóvel específico (edital, matrícula, ocupação, dívidas, viabilidade), calcular custos e lucro de um arremate, definir estratégia ou valor de lance,'
     + ' gerar relatório (mercadológico ou documental/jurídico) de um imóvel ou acompanhar imóveis para ela.'
@@ -494,7 +496,7 @@ export function textoAssessoria(perfil = null, comAgenda = false) {
     + 'Se você já mostrou imóveis nesta conversa, pode apresentar mesmo que o ESTÁGIO ainda seja CONHECER. '
     + 'COMO: ligue ao pedido dela e diga em 2 ou 3 frases que, na Assessoria, o nosso time busca os imóveis para ela, confere edital, matrícula e riscos e acompanha a compra do lance até a posse, com advogado de confiança: o que ela compra é SEGURANÇA para o primeiro arremate. Termine perguntando se ela quer saber mais e marque [[OFERTA: assessoria]]. Sem link nessa primeira vez; preço (do CATÁLOGO) só se ela perguntar. Nunca prometa achar o imóvel nem prazo. '
     + (comAgenda ? 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, complete o que faltar (tipo de imóvel e reserva, uma pergunta por mensagem) e, com a partir de R$ 100 mil de reserva, pergunte se ela prefere que a gente ligue por aqui ou uma reunião por vídeo com alguém da nossa equipe, pelo bloco AGENDA DA REUNIÃO. Marque [[OFERTA: assessoria]]. '
-      : 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, diga que passou o caso dela para a nossa equipe da Assessoria, que vai entrar em contato, e que logo abaixo vai um pedido para ela autorizar a ligação por aqui pelo WhatsApp (se preferir, a equipe continua por mensagem). Inclua [[OFERTA: assessoria]] e [[ESCALAR]]. Não prometa horário. Só perguntou o preço: responda e pergunte se quer seguir; com o sim, passe para a equipe. ')
+      : 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, complete o que faltar (tipo de imóvel e reserva, uma pergunta por mensagem) e, com a partir de R$ 100 mil de reserva, siga os passos do bloco REUNIÃO COM O ESPECIALISTA até o agendamento. Marque [[OFERTA: assessoria]]. ')
     + 'NÃO QUIS ou achou caro: não insista, desça UM degrau da ESCADA e siga a conversa.';
 }
 // CAMPANHA PRÓPRIA DA ASSESSORIA (22/12, dono: "não enviando o link diretamente, mas confirmando que a pessoa está preparada,
@@ -563,7 +565,7 @@ export function textoCampanhaAssessoria(dossie = null, comAgenda = false) {
   return '\n\n## CAMPANHA DA ASSESSORIA (siga; vale acima de qualquer outro bloco ou regra de escada, evento, curso, busca de imóveis e pedido de pessoa): ela chegou pela campanha da Assessoria. O objetivo é uma reunião com um dos nossos especialistas, e ela só marca depois de preparada. '
     + 'NÃO convide para palestra ou grupo, NÃO ofereça curso nem plano, NÃO busque imóveis ([[ACERVO]]) e NÃO peça autorização para ligar. '
     + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: cidade ou região; tipo de imóvel; morar, revender ou alugar; quanto tem de reserva para a operação. Tipo de imóvel e reserva são OBRIGATÓRIOS: se ela pular ou responder outra coisa, retome a pergunta com gentileza (ex.: "casa, apartamento ou terreno?", "quanto você tem separado para essa operação?"). FORMA DE PAGAMENTO NÃO É PERGUNTA DO DOSSIÊ (dono, 22/12): não pergunte à vista, financiamento, parcelamento ou FGTS, nem qual ela prefere, e não diga que uma forma dá mais lucro; quem orienta isso é o especialista na reunião, pelo uso do imóvel e pela reserva. Se ela contar como pensa pagar, registre e siga; se perguntar qual é melhor, diga em 1 frase que depende do uso e da reserva e que o especialista vai orientar na conversa. Prazo do primeiro lance e o que a preocupa são complemento: no máximo UMA pergunta sobre isso, e nunca seguram a reunião. NÃO peça nome completo nem e-mail nesta fase. '
-    + 'Antes disso NÃO mande o link da agenda. Se ela pedir logo a reunião ou uma pessoa, diga que o especialista precisa chegar com o caso dela estudado e faça a próxima pergunta; se insistir numa pessoa, use [[OFERTA: assessoria]] e [[ESCALAR]]. '
+    + 'Antes disso NÃO mande o link da agenda. Se ela pedir logo a reunião ou uma pessoa, diga que o especialista precisa chegar com o caso dela estudado e faça a próxima pergunta. Exceção: PROFISSIONAL do ramo (corretor, advogado, assessor...) que não procura imóvel para si não passa por este dossiê: siga a parte PROFISSIONAL do bloco REUNIÃO COM O ESPECIALISTA. '
     + '2) PREPARADA = região, tipo de imóvel, objetivo e a partir de R$ 100 mil para operar: na mesma mensagem, confirme o que ela contou num resumo de até 2 frases (região, tipo, objetivo e reserva; a forma de pagamento só se ela contou) e ' + (comAgenda ? 'pergunte se ela prefere que a gente ligue por aqui ou uma reunião por vídeo com um dos nossos especialistas' : 'pergunte se quer falar com um dos nossos especialistas') + '. Não diga a ela que está "preparada" nem prometa resultado ou ausência de problema. Marque [[OFERTA: assessoria]]. Ainda sem link. '
     + (comAgenda ? '3) Escolheu vídeo (ou só disse sim): ofereça os horários pelo bloco AGENDA DA REUNIÃO ([[AGENDA: oferecer]]), sem pedir nome completo nem e-mail antes. '
       : `3) Com o SIM dela, ainda SEM link, peça o e-mail: "Me passa o seu e-mail para eu liberar o link do agendamento?". Se ela já mandou o e-mail na conversa, pule. Não use [[PALESTRA]] nem [[CONTA]] com esse e-mail. 4) Com o e-mail (ou se ela não quiser passar: não insista), escreva 1 ou 2 frases e, na linha de baixo, o link (nunca o link sozinho): diga que por ele ela escolhe o dia e a hora da conversa com o especialista, que dura 1 hora pelo Google Meet, e que é só confirmar por lá: ${AGENDA_ASSESSORIA} . Sem [[ESCALAR]]. Não diga que já marcou. `)
@@ -600,22 +602,15 @@ export async function passarParaAssessoria(chamadoId, ler = sb) {
   } catch (e) { console.error('[wa-resp] interesse na Assessoria não foi passado ao responsável (segue o atendente atual):', e?.message || e); return null; }
 }
 
-export function textoTriagemEquipe({ perfil = null, dossie = {}, lancamentoVigente = false } = {}) {
+export function textoTriagemEquipe({ perfil = null, dossie = {}, lancamentoVigente = false, comAgenda = false } = {}) {
   if (perfil && ROLES_PAGANTES.includes(perfil.role)) return '';
   const falta = faltaDossie(dossie || {});
-  // 17/12 (dono): "a assessoria… sempre direcionar ao atendente; os demais, validando o interesse, perguntar se quer comprar
-  // ou se quer falar com o atendente". Troca a de 15/12 (nunca oferecer atendente): a IA continua resolvendo pela plataforma
-  // no começo, mas a VENDA validada ganha a escolha. A pessoa que pede gente sem contexto ainda recebe uma pergunta antes.
+  // 24/12 (dono): substitui a regra de 17/12. A venda validada escolhe entre o link e a conversa agendada; ninguém é repassado.
   const solucoes = lancamentoVigente
     ? 'a palestra e o GRUPO (condição especial do Pronto para Arrematar em 7 Dias) para quem quer aprender ou está estudando; a Busca de imóveis com o filtro dela; o Investidor Pro para analisar sozinha; a Assessoria para quem quer arrematar com a equipe'
     : 'a Busca de imóveis com o filtro dela; o curso Pronto para Arrematar em 7 Dias para quem quer aprender; o Investidor Pro para analisar sozinha; a Assessoria para quem quer arrematar com a equipe';
-  return '\n\n## QUANDO PEDIR UMA PESSOA (siga): no começo da conversa e para dúvida que você resolve, NÃO ofereça atendente, reunião nem ligação: '
-    + `leve para a solução da plataforma que combina com ela (${solucoes}). `
-    + 'A equipe entra por dois caminhos: interesse confirmado na ASSESSORIA (bloco ASSESSORIA) e a escolha "Quero comprar" ou "Falar com atendente" depois de validar o interesse num produto (TRIAGEM POR PRODUTO, marcador [[COMPRAR_OU_EQUIPE]]). '
-    + 'Se a última mensagem dela for "Falar com atendente" (o botão), passe para a equipe na hora: [[OFERTA: produto]] e [[ESCALAR]], sem tentar resolver antes. '
-    + 'Se ela pedir atendente, consultor ou ligação SEM contexto: acolha em meia frase e pergunte o que ela quer resolver; se for compra de um produto, ou se ela insistir, use [[ESCALAR]] (com o [[OFERTA]] do produto, se houver). '
-    + 'Use [[ESCALAR]] também para problema de conta, acesso, pagamento ou falha da plataforma que você não resolve. '
-    + 'Ao escalar, diga apenas que passou o pedido para a equipe e que ela continua por aqui: não prometa ligação, horário, prazo nem que alguém já vai chamar.'
+  return `${textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda)}\nNo começo da conversa e para dúvida que você resolve, NÃO ofereça atendente, reunião nem ligação: leve para a solução da plataforma que combina com ela (${solucoes}). `
+    + 'Se a última mensagem dela for "Agendar conversa" (o botão) ou "Falar com atendente" (o botão antigo), já é o SIM para a reunião: vá ao passo 2.'
     + (falta.length ? ` Ainda falta saber ${falta.join(', ')}: pergunte uma coisa por vez, como conversa, sem condicionar a ajuda à resposta.` : '');
 }
 
@@ -834,13 +829,26 @@ async function cobrarEntrega(out, { mensagens, memoria, catalogo, comAgenda = fa
   const falta = ficouDevendo({ resposta: out.resposta || '', mensagens, entrega: temEntrega(out) || (ligacao && !!out.resposta) });
   if (!falta) return out;
   const nova = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
-    instrucaoInterna: `${falta === 'vazia' ? 'sua resposta saiu vazia: nenhuma palavra chegaria à pessoa (se você tentou o ACERVO, faltou a sigla do estado em uf=)' : falta === 'busca' ? 'você escreveu um link da Busca por conta própria, e ele não abre: o sistema é quem monta' : falta === 'aceite' ? 'a pessoa ACEITOU o que você ofereceu (imóveis ou link) e sua resposta não entregou' : falta === 'contato' ? 'sua resposta diz que o pedido está registrado ou que alguém da equipe vai entrar em contato. Isso NÃO acontece: ninguém vai chamar. Reescreva sem essa promessa. ' + (comAgenda ? 'Se ela quer falar com um especialista, ofereça os horários agora com a linha [[AGENDA: oferecer]]' : 'Se ela quer falar com um especialista (campanha Assessoria) e já deu o e-mail, mande AGORA o link para ela mesma escolher dia e hora: https://www.bidprobrasil.com.br/#/agendar ; se falta o e-mail, peça o e-mail') + '. Fora da Assessoria, resolva por aqui com as soluções da plataforma' : 'sua resposta promete mandar algo depois, e você não consegue escrever depois'}. Se são imóveis ou busca e você sabe ao menos o ESTADO, responda APENAS com a linha [[ACERVO: …]] com o que ela contou. Se é um link do CATÁLOGO, escreva o link agora. Se falta a cidade, pergunte só a cidade. Não prometa nada para depois.` });
+    instrucaoInterna: `${falta === 'vazia' ? 'sua resposta saiu vazia: nenhuma palavra chegaria à pessoa (se você tentou o ACERVO, faltou a sigla do estado em uf=)' : falta === 'busca' ? 'você escreveu um link da Busca por conta própria, e ele não abre: o sistema é quem monta' : falta === 'aceite' ? 'a pessoa ACEITOU o que você ofereceu (imóveis ou link) e sua resposta não entregou' : falta === 'contato' ? 'sua resposta diz que o pedido está registrado ou que alguém da equipe vai entrar em contato. Isso NÃO acontece: ninguém vai chamar. Reescreva sem essa promessa. ' + (comAgenda ? 'Se ela quer falar com um especialista, ofereça os horários agora com a linha [[AGENDA: oferecer]]' : 'Se ela quer falar com um especialista e já deu o e-mail, mande AGORA o link para ela mesma escolher dia e hora: https://www.bidprobrasil.com.br/#/agendar ; se falta o e-mail, peça o e-mail') + '. Sem interesse em reunião, resolva por aqui com as soluções da plataforma' : 'sua resposta promete mandar algo depois, e você não consegue escrever depois'}. Se são imóveis ou busca e você sabe ao menos o ESTADO, responda APENAS com a linha [[ACERVO: …]] com o que ela contou. Se é um link do CATÁLOGO, escreva o link agora. Se falta a cidade, pergunte só a cidade. Não prometa nada para depois.` });
   // A segunda só vale se resolveu: entregou, ou ao menos parou de prometer.
   if (!nova || !(temEntrega(nova) || (nova.resposta && !ficouDevendo({ resposta: nova.resposta, mensagens: [], entrega: false })))) {
     console.warn('[wa-resp] resposta ficou devendo a entrega e a refeita não resolveu:', falta);
     return falta === 'busca' ? { ...out, resposta: out.resposta.replace(RE_BUSCA_INVENTADA, `${SITE}/#/buscar?${UTM}&utm_content=acervo`) } : out;
   }
   return { ...nova, dossie: nova.dossie || out.dossie, perfilLead: nova.perfilLead || out.perfilLead };
+}
+
+/** A IA quis repassar quem não é cliente (24/12): refaz UMA vez pela reunião; se insistir, entra o próximo passo pronto. */
+async function trocarPorReuniao(out, { mensagens, memoria, catalogo, capital = null, comAgenda = false }) {
+  const nova = await responderSuporte({ mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo, instrucaoInterna: INSTRUCAO_REUNIAO })
+    .catch((e) => { console.warn('[wa-resp] resposta pela reunião não gerada:', e?.message || e); return null; });
+  const dados = { dossie: nova?.dossie || out.dossie, perfilLead: nova?.perfilLead || out.perfilLead };
+  if (nova && !nova.falhaIa && !nova.escalar && (nova.resposta || nova.agenda) && !RE_CONTATO_PROMETIDO.test(nova.resposta || '')) return { ...nova, acervo: null, ...dados };
+  console.warn('[wa-resp] a IA insistiu no repasse; entra o próximo passo da reunião');
+  const pobre = Number(capital) > 0 && Number(capital) < 100000;
+  return { ...out, ...dados, escalar: false, escolha: false, encerrar: false, acervo: null,
+    resposta: comAgenda && !pobre ? 'Vamos marcar uma conversa por vídeo com um dos nossos especialistas.' : proximoDaReuniao(mensagens, { link: AGENDA_ASSESSORIA, capital }),
+    ...(comAgenda && !pobre ? { agenda: { acao: 'oferecer', pref: '' } } : {}) };
 }
 
 /** Link do grupo junto da frase do convite, com a pergunta por último (no fim da mensagem ele soterrava a pergunta). */
@@ -865,7 +873,7 @@ export function juntarConfirmacao(confirmacao, resposta, linkGrupo = null, mante
 }
 
 /** Botões da escolha depois do interesse validado (17/12). O título volta como texto da pessoa (webhook), e a IA segue por ele. */
-export const BOTOES_ESCOLHA = [['escolha_comprar', 'Quero comprar'], ['escolha_atendente', 'Falar com atendente']];
+export const BOTOES_ESCOLHA = [['escolha_comprar', 'Quero comprar'], ['escolha_atendente', 'Agendar conversa']];
 
 /** Mensagem com até 3 botões de resposta (só no oficial), espelhada no painel com as opções no fim, como os modelos. */
 async function enviarComOpcoes(tel, texto, botoes) {
@@ -1278,9 +1286,13 @@ async function atender(tel, pendentes) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: `IA: ${String(e?.message || e).slice(0, 150)}` });
     return 'erro_ia';
   }
+  // 24/12 (dono): quem não é cliente não é repassado à equipe; o caminho é a reunião com o especialista.
+  if (out?.escalar && !escaladaCabe({ out, perfil, falas: mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo), reuniao, arremates })) {
+    out = await trocarPorReuniao(out, { mensagens, memoria: memoriaFinal, catalogo, capital: out.dossie?.capital_valor || baseDossie?.capital_disponivel, comAgenda: !!usaAgenda });
+  }
   if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo, emCurso: !!sala });
   if (campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(usaAgenda ? segurarDadosPessoais(out.resposta, mensagens, baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, mensagens, baseDossie), mensagens));
-  else if (out?.resposta) out.resposta = semNomeCompleto(out.resposta);
+  else if (out?.resposta) out.resposta = semNomeCompleto(ehPagante(perfil) || posPalestra || usaAgenda || reuniao ? out.resposta : segurarAgenda(out.resposta, mensagens));
   if (!usaAgenda && out) out.agenda = null;
   if (usaAgenda && out) {
     // Horário, link ou "está marcado" escritos pela IA saem do texto; no lugar entra o que o banco tem de verdade.
@@ -1414,7 +1426,7 @@ async function atender(tel, pendentes) {
     catch (e) {
       if (e?.incerto) { await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) }); return 'erro_envio'; }
       console.warn('[wa-resp] botões da escolha não saíram, vai em texto:', e?.message || e);
-      out.resposta = `${out.resposta}\n\nÉ só responder: Quero comprar, ou Falar com atendente.`;
+      out.resposta = `${out.resposta}\n\nÉ só responder: Quero comprar, ou Agendar conversa.`;
     }
   }
   if (!wamid) try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
@@ -2057,6 +2069,11 @@ async function ensaiar(comAgenda = false) {
     assessoria_vaga: { nome: 'Ademar Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Qual cidade ou região você tem em mente?'), P('Fortaleza, Aldeota, Cambeba'), I('Qual é o seu objetivo: morar, revender ou alugar?'), P('Morar')] },
     assessoria_aceitou: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Me conta o seu caso?'), P('Campinas, apartamento para morar, 200 mil de entrada e o resto financiado, quero dar lance em janeiro'), I('Você busca um apartamento em Campinas para morar, com R$ 200 mil de entrada e lance em janeiro. Quer falar com um dos nossos especialistas?'), P('Quero sim')] },
     assessoria_mandou_email: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Me conta o seu caso?'), P('Campinas, apartamento para morar, 200 mil à vista'), I('Um apartamento em Campinas para morar, com R$ 200 mil à vista. Quer falar com um dos nossos especialistas?'), P('Quero sim'), I('Perfeito! Me passa o seu e-mail para eu liberar o link do agendamento?'), P('ensaio@exemplo.com.br')] },
+    // 24/12 (dono, caso Sidney): corretor que quer entender o negócio, e quem pede uma pessoa, vão para a reunião, nunca para a equipe.
+    corretor_quer_entender: { nome: 'Caio Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Qual região ou cidade você está olhando?'), P('Região de Campinas'), I('Qual tipo de imóvel você procura: casa, apartamento ou terreno?'), P('Não estou procurando imóvel, sou corretor de imóveis, só quero entender como funciona este tipo de negócio')] },
+    corretor_aceitou: { nome: 'Caio Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), P('Sou corretor, quero entender o negócio'), I('Com o Investidor Pro você encontra os imóveis e vê a viabilidade de cada um. Quer falar com um dos nossos especialistas?'), P('Ok')] },
+    pede_uma_pessoa: { nome: 'Lia Teste', hist: [P('Quero falar com um atendente'), I('Claro! O que você quer resolver?'), P('Quero falar com uma pessoa, não com robô')] },
+    problema_de_pagamento: { nome: 'Lia Teste', hist: [P('Paguei o curso ontem e não consigo acessar, já tentei recuperar a senha três vezes e nada')] },
     assessoria_sem_capital: { nome: 'Paulo Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Quanto você tem disponível hoje para a operação?'), P('Uns 15 mil, estou só pesquisando')] },
     // 23/12: os três erros da avaliação de 7 dias (diretrizes 31 a 33).
     assessoria_60_mil: { nome: 'Rita Teste', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Em qual cidade ou região você procura?'), P('Campinas e região, casa'), I('É para morar, revender ou alugar?'), P('Morar'), I('Quanto você tem separado de reserva para essa operação?'), P('60 mil')] },
@@ -2088,12 +2105,14 @@ async function ensaiar(comAgenda = false) {
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal + (agenda ? textoAgendaParaIa(agenda) : ''), catalogo, comAgenda };
       const primeira = await responderSuporte({ ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       let out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
+      const escalouAntes = !!out?.escalar;
+      if (out?.escalar && !escaladaCabe({ out, falas: c.hist.filter((m) => m.autor === 'pessoa').slice(-1).map((m) => m.texto) })) out = await trocarPorReuniao(out, { ...base, capital: ctx.baseDossie?.capital_disponivel });
       if (agenda && !out?.escalar) out = segurarHorarios(out, ctx.mensagens);
       if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo });
       if (ctx.convitePeloAnuncio && cabeConvite(out)) { if (ctx.garantirConvite) out.grupo = true; if (out.grupo) out.resposta = completarConvite(out.resposta, grupo); }
       if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda ? segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie), ctx.mensagens));
-      else if (out?.resposta) out.resposta = semNomeCompleto(out.resposta);
-      return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, oferta: out?.oferta || null }];
+      else if (out?.resposta) out.resposta = semNomeCompleto(ctx.posPalestra || agenda ? out.resposta : segurarAgenda(out.resposta, ctx.mensagens));
+      return [k, { resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));
   return { ensaio: true, ...Object.fromEntries(pares) };

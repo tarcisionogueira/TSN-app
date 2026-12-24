@@ -58,7 +58,7 @@ assert.equal(replayVigente(ses, t('2026-12-18T00:30Z')), null, 'as duas acabaram
 console.log('wa-recuperacao: ok');
 
 { const enc = { quando: 'neste sábado (19/12), às 10h', ate: '2026-12-19T14:00:00Z' };
-  assert.match(textoEncontroAssessoria(enc, null, t('2026-12-16T15:00Z')), /FOCO.*CURSO.*sábado \(19\/12\).*equipe combina/);
+  assert.match(textoEncontroAssessoria(enc, null, t('2026-12-16T15:00Z')), /FOCO.*CURSO.*sábado \(19\/12\).*REUNIÃO COM O ESPECIALISTA/);
   assert.match(textoEncontroAssessoria({ ...enc, agenda: 'https://cal/x' }, null, t('2026-12-16T15:00Z')), /https:\/\/cal\/x/);
   assert.equal(textoEncontroAssessoria(enc, null, t('2026-12-19T15:00Z')), ''); assert.equal(textoEncontroAssessoria(enc, { role: 'assessorado' }, t('2026-12-16T15:00Z')), '');
   assert.equal(textoEncontroAssessoria(null), '');

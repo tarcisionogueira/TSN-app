@@ -155,7 +155,7 @@ export function textoAgendaParaIa({ livres = [], reserva = null, erro = null } =
   } else {
     t += 'QUANDO: só para quem está preparada (já tem a referência de R$ 100 mil, disse o tipo de imóvel e a reserva disponível). Nesse momento, nunca antes, pergunte UMA vez como ela prefere falar com a equipe, com as suas palavras: "Prefere que a gente te ligue por aqui ou uma reunião por vídeo com alguém da nossa equipe?" Se ela já pediu vídeo ou reunião, não pergunte de novo. Escolheu ligação: o sistema cuida do pedido. Escolheu vídeo (ou reunião, meeting), ou disse sim sem escolher: escreva 1 frase curta, sem pergunta, e inclua [[AGENDA: oferecer]] (ou oferecer=manha, oferecer=tarde, oferecer=AAAA-MM-DD, se ela disse a preferência). '
       + 'Ela escolheu UM horário claro: [[AGENDA: reservar=AAAA-MM-DD HH:MM]], mesmo que não esteja na lista (o sistema confere). Escolha com dúvida ("de tarde", "tanto faz", "amanhã"): use oferecer com a preferência. Nome e e-mail não travam: não peça antes de reservar. '
-      + 'Se ela pedir para falar com o Tarcísio, reclamar ou perguntar de preço ou contrato algo que não está no CATÁLOGO, use [[ESCALAR]]. ';
+      + 'Se ela pedir para falar com o Tarcísio ou com alguém da equipe, ou perguntar de preço ou contrato algo que não está no CATÁLOGO, o caminho é esta reunião. ';
   }
   const dias = new Map();
   for (const l of livres.slice(0, 40)) { const k = `${chaveDia(l.inicio)} ${parte(l.inicio, { weekday: 'short' })}`; dias.set(k, [...(dias.get(k) || []), parte(l.inicio, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })]); }

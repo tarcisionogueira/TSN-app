@@ -63,7 +63,7 @@ export function textoEncontroAssessoria(cfg, perfil = null, agoraMs = Date.now()
       + 'Na dúvida, faça antes uma pergunta de qualificação (cidade, tipo de imóvel e valor disponível) e só mande o link se a resposta mostrar intenção real. '
       + 'Ao mandar, diga em uma frase que é uma conversa individual sobre o caso dela e que ela escolhe o horário no link; não escale para a equipe por isso. Não invente horários. ';
   } else {
-    t += 'Se a pessoa, com intenção clara de contratar, preferir tratar do caso dela em particular, diga que dá para marcar uma avaliação individual e que a equipe combina o horário por aqui; inclua [[ESCALAR]]. Não invente horários. ';
+    t += 'Se a pessoa, com intenção clara de contratar, preferir tratar do caso dela em particular, siga o bloco REUNIÃO COM O ESPECIALISTA. Não invente horários. ';
   }
   return t + 'Não prometa resultado nem preço fora do CATÁLOGO.';
 }

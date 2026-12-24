@@ -1,0 +1,31 @@
+// 24/12 (dono, caso Sidney): quem não é cliente nunca é repassado à equipe; com potencial, vai para a reunião agendada.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { escaladaCabe, proximoDaReuniao, textoReuniaoEspecialista } from '../../api/_wa-reuniao.js';
+import { ficouDevendo } from '../../api/_wa-fluxo.js';
+import { textoCampanhaAssessoria, BOTOES_ESCOLHA } from '../../api/whatsapp-responder.js';
+const L = 'https://www.bidprobrasil.com.br/#/agendar'; const e = { escalar: true };
+const P = (conteudo) => ({ autor_tipo: 'cliente', conteudo }); const I = (conteudo) => ({ autor_tipo: 'ia', conteudo });
+
+assert.equal(escaladaCabe({ out: { ...e, oferta: 'assessoria' }, falas: ['Sou corretor, só quero entender', 'Ok'] }), false, 'o caso do Sidney');
+for (const f of ['Quero falar com o Tarcísio', 'me passa para um atendente', 'leilão é golpe?']) assert.equal(escaladaCabe({ out: e, falas: [f] }), false, f);
+assert.equal(escaladaCabe({ out: e, perfil: { role: 'explorador' }, falas: ['oi'] }), false);
+for (const f of ['Paguei e não liberou', 'quero reembolso', 'não consigo acessar minha conta', 'quero cancelar a assinatura']) assert.ok(escaladaCabe({ out: e, falas: [f] }), f);
+assert.ok(escaladaCabe({ out: { bug: true } })); assert.ok(escaladaCabe({ out: { falhaIa: true } }));
+assert.ok(escaladaCabe({ out: e, perfil: { role: 'top2' } })); assert.ok(escaladaCabe({ out: e, reuniao: { id: 1 } }));
+
+const passo = (m, c) => proximoDaReuniao(m, { link: L, capital: c });
+const perg = I(passo([P('oi')])); assert.match(perg.conteudo, /especialistas\?$/);
+const mail = I(passo([perg, P('Ok')])); assert.match(mail.conteudo, /e-mail/); assert.doesNotMatch(mail.conteudo, /https/);
+assert.ok(passo([perg, P('Ok'), mail, P('a@b.com')]).includes(L)); assert.ok(passo([perg, P('Ok'), mail, P('não uso')]).includes(L), 'não insiste no e-mail');
+assert.doesNotMatch(passo([P('oi')], 15000), /especialista/, 'sem capital não vai para a reunião');
+
+for (const t of [passo([]), mail.conteudo]) assert.equal(ficouDevendo({ resposta: t }), null);
+assert.equal(ficouDevendo({ resposta: 'Deixa eu passar seu contato para eles entrarem em contato com você.' }), 'contato');
+assert.equal(ficouDevendo({ resposta: 'Combinado, já passei o seu contato para a equipe.' }), 'contato');
+const t = textoReuniaoEspecialista(L); assert.match(t, /corretor/); assert.match(t, /Investidor Pro/); assert.ok(t.includes(L));
+assert.ok(!textoReuniaoEspecialista(L, true).includes(L), 'agenda na conversa: sem link');
+assert.doesNotMatch(textoCampanhaAssessoria(), /use \[\[OFERTA: assessoria\]\] e \[\[ESCALAR\]\]/);
+assert.ok(BOTOES_ESCOLHA.every(([, x]) => x.length <= 20), 'limite da Meta');
+assert.doesNotMatch(readFileSync(new URL('../../api/chat-suporte.js', import.meta.url), 'utf8').split('whatsapp:')[1], /inclua \[\[OFERTA: produto\]\] e \[\[ESCALAR\]\]/);
+console.log('✓ reunião no lugar do repasse');

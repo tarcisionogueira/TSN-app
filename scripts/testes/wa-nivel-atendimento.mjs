@@ -20,7 +20,7 @@ assert.ok(!limparSaidaWa('veja https://chat.whatsapp.com/x').includes('removido'
 // 15/12: não oferece atendente; leva para a plataforma.
 assert.match(textoTriagemEquipe({ dossie: {} }), /NÃO ofereça atendente/);
 assert.match(textoTriagemEquipe({ dossie: {}, lancamentoVigente: true }), /GRUPO/);
-console.log('ok — grupo sem "[link removido]"; equipe só com insistência');
+console.log('ok — grupo sem "[link removido]"; sem repasse para a equipe');
 
 // 21/12 (dono): imóvel com link só para plano que inclua imóveis; gratuito monta o dossiê e vai ao Pro/palestra.
 const { podeReceberImoveis, textoImoveisSemPlano, textoComoChamar } = await import('../../api/whatsapp-responder.js');

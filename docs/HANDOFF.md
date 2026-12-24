@@ -6,6 +6,16 @@
 
 
 
+## 24/12 — WhatsApp: a IA não repassa para a equipe, leva ao agendamento
+
+**Decisão do dono (caso Sidney, corretor):** a IA não direciona a conversa a ninguém da equipe, nem ao dono. Tria o potencial e leva à reunião
+com o especialista. Corretor e outros profissionais não são público da Assessoria: Investidor Pro em uma frase, e o resto na reunião.
+- `api/_wa-reuniao.js`: bloco do prompt e trava em código (`escaladaCabe`). Se a IA marcar [[ESCALAR]] para quem não é pagante, a resposta é refeita;
+  se insistir, entra o próximo passo pronto (pergunta do especialista, e-mail, link `#/agendar`).
+- Continua indo à equipe: falha da plataforma, conta/pagamento, reunião já marcada e cliente pagante.
+- O botão "Falar com atendente" virou "Agendar conversa". O pedido automático de ligação ao confirmar a Assessoria deixou de sair.
+- Diretrizes 42 e 43 ativas (a 28, "ligação ou vídeo", arquivada); texto da Assessoria em `wa_lancamentos` ajustado. Teste: `testar:wa-reuniao`.
+
 ## 23/12 — Encerramento da sessão: avaliação da palestra pelo WhatsApp (lote #4) e custo real da Meta
 
 **Decisões do dono**

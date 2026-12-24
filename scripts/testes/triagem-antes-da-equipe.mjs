@@ -9,10 +9,8 @@ for (const a of [{ dossie: {} }, { dossie: completo }, { perfil: { role: 'explor
   const t = textoTriagemEquipe(a);
   assert.match(t, /NÃO ofereça atendente/);
   assert.match(t, /Busca de imóveis/);
-  assert.match(t, /se ela insistir, use \[\[ESCALAR\]\]/, 'quem insiste ainda chega à equipe');
-  assert.match(t, /\[\[COMPRAR_OU_EQUIPE\]\]/, '17/12: venda validada ganha a escolha link × atendente');
-  assert.match(t, /"Falar com atendente" \(o botão\), passe para a equipe na hora/);
-  assert.match(t, /não prometa ligação/);
+  assert.match(t, /NÃO passa a conversa para ninguém da equipe, nem para o Tarcísio, mesmo que a pessoa peça ou insista/, '24/12: substitui o repasse');
+  assert.match(t, /"Agendar conversa" \(o botão\)/); assert.match(t, /#\/agendar/);
   assert.doesNotMatch(t, /PERGUNTE se quer falar|vai falar com ela|assim que puder/);
 }
 assert.match(textoTriagemEquipe({ dossie: {}, lancamentoVigente: true }), /GRUPO/);
@@ -33,7 +31,7 @@ assert.match(AVISO_RETOMADA, /^Desculpe a demora!/, 'prefixo usado para não rep
 assert.doesNotMatch(AVISO_RETOMADA, /equipe|pessoa/);
 const fonte = readFileSync(new URL('../../api/chat-suporte.js', import.meta.url), 'utf8') + readFileSync(new URL('../../api/whatsapp-responder.js', import.meta.url), 'utf8');
 assert.doesNotMatch(fonte, /PERGUNT(E|AR) se (ela )?quer (falar|conversar) com alguém da equipe|ANTES DE PASSAR PARA A EQUIPE/);
-console.log('✓ equipe: a IA resolve pela plataforma no começo; atendente só pela Assessoria, pela escolha depois de validar, insistência ou conta');
+console.log('✓ equipe: a IA resolve pela plataforma no começo; quem não é cliente vai à reunião, nunca ao repasse');
 
 // 17/12 (dono): nos demais produtos, a pessoa escolhe comprar ou falar com o atendente; o aviso já diz o produto.
 assert.equal(motivoEscalada({ escalar: true, oferta: 'investidor_pro' }), 'quer falar com atendente sobre o Investidor Pro');
@@ -45,21 +43,19 @@ assert.equal(motivoEscalada({ escalar: true, oferta: 'xyz' }), 'pedido de atendi
   assert.match(roteiro, /COMO CONVERSAR/);
   assert.match(roteiro, /Assessoria não tem essa escolha/);
 }
-console.log('✓ triagem por produto: valida o interesse, escolha link × atendente, Assessoria sempre com a equipe');
+console.log('✓ triagem por produto: valida o interesse, escolha link × atendente, Assessoria vai à reunião');
 
 // 15/12 (dono, caso Bela): a Assessoria é a exceção — apresentada, com interesse CONFIRMADO vai para a equipe.
 {
   const a = textoAssessoria(null);
   assert.match(a, /perto da praia/);
   assert.match(a, /quer saber mais/);
-  assert.match(a, /CONFIRMOU O INTERESSE[\s\S]*\[\[OFERTA: assessoria\]\] e \[\[ESCALAR\]\]/);
-  assert.match(a, /Não prometa horário/);
+  assert.match(a, /CONFIRMOU O INTERESSE[\s\S]*REUNIÃO COM O ESPECIALISTA/); assert.doesNotMatch(a, /ESCALAR|entrar em contato/);
   assert.equal(textoAssessoria({ role: 'assessorado' }), '', 'quem já tem não recebe a oferta');
-  assert.match(textoTriagemEquipe({ dossie: {} }), /interesse confirmado na ASSESSORIA/);
   assert.equal(motivoEscalada({ escalar: true, oferta: 'assessoria' }), 'interesse na Assessoria');
   assert.equal(motivoEscalada({ escalar: true, bug: true, oferta: 'assessoria' }), 'falha relatada (BUG)');
   assert.equal(motivoEscalada({ escalar: true }), 'pedido de atendimento humano');
-  console.log('✓ Assessoria: apresenta, confirma o interesse e só então passa para a equipe');
+  console.log('✓ Assessoria: apresenta, confirma o interesse e leva ao agendamento');
 }
 
 // 15/12 (dono, "direto para mim"): o interesse na Assessoria troca o atendente do chamado; falhou = null, nunca finge.

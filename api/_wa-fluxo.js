@@ -91,7 +91,7 @@ const RE_OFERECEU = /\b(?:quer|posso|gostaria|prefere)\b[^?]*\b(?:mand|envi|most
 const RE_ALVO = /link|busca|im[óo]ve|casa|apartamento|terreno|op[çc]/i;
 // 22/12: o Mário (campanha Assessoria) disse "estou no aguardo" e ouviu "sua solicitação já está registrada; um especialista
 // entra em contato" — ficou sem o link de agendamento, e ninguém ia chamar. Quem marca a reunião é a pessoa, pelo link.
-export const RE_CONTATO_PROMETIDO = /\b(?:(?:j[áa]\s+)?est[áa]\s+registrad|(?:foi|ficou)\s+registrad|(?:vai|v[ãa]o|ir[áa]|ir[ãa]o)\s+(?:te\s+)?(?:entrar\s+em\s+contato|chamar|ligar|retornar)|entra(?:r[áa])?\s+em\s+contato\s+com\s+voc[êe]|(?:te|lhe)\s+(?:chama|liga|retorna)\s+(?:em\s+breve|logo|assim\s+que))/i;
+export const RE_CONTATO_PROMETIDO = /\b(?:(?:j[áa]\s+)?est[áa]\s+registrad|(?:foi|ficou)\s+registrad|(?:vai|v[ãa]o|ir[áa]|ir[ãa]o)\s+(?:te\s+)?(?:entrar\s+em\s+contato|chamar|ligar|retornar)|entra(?:r[áa])?\s+em\s+contato\s+com\s+voc[êe]|(?:te|lhe)\s+(?:chama|liga|retorna)\s+(?:em\s+breve|logo|assim\s+que)|(?:passar|passei|passo|encaminhar|encaminhei|repassei|repassar)\s+(?:o\s+)?(?:seu|teu)\s+(?:contato|caso|pedido|n[úu]mero))/i;
 /**
  * Condição de lançamento valendo AGORA entra no próprio catálogo, no lugar do preço e do link normais do curso. Com os dois à
  * vista a IA mandava o normal (R$ 997) com a condição da palestra aberta (ensaio de 15/12). Vale de 1 h depois do evento até
