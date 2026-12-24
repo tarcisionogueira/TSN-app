@@ -21,6 +21,7 @@ export const VITRINE = {
 const CONTEUDO = {
   ppa7d: {
     banner: '/capa-curso-ppa7d.jpg',
+    capaVertical: '/capa-curso-ppa7d-vertical.jpg', // 2:3, mesma foto e identidade do banner (24/12)
     selo: 'Treinamento + Sistema',
     chamada: 'Do zero ao primeiro lance planejado, com a IA do BidPro',
     instrutor: 'Tarcísio Nogueira',
@@ -144,6 +145,11 @@ export function bannerDoCurso(curso) {
   const c = conteudoVenda(curso);
   if (c?.banner) return c.banner;
   return curso?.capa_url ? driveImage(curso.capa_url, 'w1600') : null;
+}
+
+// Capa em pé (2:3) para grade ao lado de e-book. Arte 16:9 nessa moldura vira uma faixa com borrão em cima e embaixo.
+export function capaVerticalDoCurso(curso) {
+  return conteudoVenda(curso)?.capaVertical || curso?.capa_url || null;
 }
 
 // DURAÇÃO (19/12, arena): só aceita mm:ss e h:mm:ss. Texto que não casa devolve null — e o total

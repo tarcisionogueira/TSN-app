@@ -5,6 +5,7 @@ import { GraduationCap, BookOpen, Gift, Sparkles, PlayCircle } from 'lucide-reac
 import { supabase } from '../utils/supabase';
 import { driveImage } from '../utils/driveUrl';
 import { AZUL, NAVY, LATAO, VERDE, corSuave } from '../utils/marca';
+import { capaVerticalDoCurso } from '../utils/vitrineCurso';
 import { registrarEvento } from '../utils/tracker';
 
 // Placeholder de capa (mesmo espírito de EbookCover em Membros.jsx) para quem ainda não
@@ -87,7 +88,7 @@ export default function EducacaoPublico() {
     (async () => {
       const [{ data: cursos, error: eC }, { data: ebooks, error: eE }] = await Promise.all([
         supabase.from('cursos_admin')
-          .select('id,titulo,subtitulo,descricao,capa_url,preco,gratuito,oferta_preco,oferta_abre_em,oferta_fecha_em,concede_plano,concede_meses,requer_cartao_bonus,emoji')
+          .select('id,slug,titulo,subtitulo,descricao,capa_url,preco,gratuito,oferta_preco,oferta_abre_em,oferta_fecha_em,concede_plano,concede_meses,requer_cartao_bonus,emoji')
           .eq('ativo', true).order('destaque', { ascending: false }).order('titulo'),
         supabase.from('ebooks_admin')
           .select('id,titulo,descricao,capa_url,preco,gratuito,oferta_preco,oferta_abre_em,oferta_fecha_em,concede_plano,concede_meses,requer_cartao_bonus')
@@ -174,7 +175,7 @@ export default function EducacaoPublico() {
                   onMouseEnter={(e) => { e.currentTarget.style.boxShadow = `0 8px 24px ${corSuave(AZUL, '30')}`; e.currentTarget.style.borderColor = AZUL; }}
                   onMouseLeave={(e) => { e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.05)'; e.currentTarget.style.borderColor = '#e5e7eb'; }}
                   style={{ cursor: 'pointer', background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', transition: 'box-shadow 0.15s, border-color 0.15s' }}>
-                  <Capa url={it.capa_url} titulo={it.titulo} emoji={it.tipo === 'curso' ? '🎓' : '📘'} />
+                  <Capa url={it.tipo === 'curso' ? capaVerticalDoCurso(it) : it.capa_url} titulo={it.titulo} emoji={it.tipo === 'curso' ? '🎓' : '📘'} />
                   <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', flex: 1, gap: 6 }}>
                     <div style={{ fontSize: 10, fontWeight: 800, color: AZUL, textTransform: 'uppercase', letterSpacing: 1 }}>
                       {it.tipo === 'curso' ? 'Curso' : 'eBook'}
