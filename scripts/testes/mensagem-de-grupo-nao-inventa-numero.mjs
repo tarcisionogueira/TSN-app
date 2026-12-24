@@ -12,6 +12,7 @@ import {
   montarConvite, montarCase, montarEducacao, montarEnquete, montarUrgencia, montarFollowup,
   montarOportunidade, montarCurso, montarAssessoria, montarAssinatura, montarMensagemGrupo,
 } from '../../api/_mensagens-grupo.js';
+import { honorarioExito, FAIXAS_VIGENTES } from '../../src/utils/honorarioFaixas.js';
 
 let ok = 0, falhas = 0;
 const checa = (nome, cond, extra) => {
@@ -145,7 +146,18 @@ console.log('\nASSESSORIA — dado real de PLANOS.assessorado (mesma fonte da te
   const r = montarAssessoria({ link: 'https://x/checkout?plano=assessorado' });
   checa('preço real (R$ 6.000,00) aparece', r?.includes('R$ 6.000,00'), r);
   checa('preço à vista real (R$ 4.800,00) aparece', r?.includes('R$ 4.800,00'), r);
-  checa('honorários reais aparecem (não inventa outro %)', r?.includes('10% de honorários'), r);
+  // Honorário por FAIXA (dono, 21/12): cada exemplo impresso é conferido contra a mesma conta que cobra.
+  const num = (t) => Number(t.replace(/\./g, ''));
+  const reais = (n, mi) => num(n) * (mi === 'milhões' ? 1e6 : mi === 'mil' ? 1e3 : 1);
+  const exemplos = [...String(r).matchAll(/de R\$ ([\d.]+)( mil(?:hões)?)? → R\$ ([\d.]+)/g)];
+  checa('traz os 3 exemplos de honorário', exemplos.length === 3, r);
+  for (const [trecho, n, mi, h] of exemplos) {
+    const real = honorarioExito(reais(n, mi?.trim()), { faixas: FAIXAS_VIGENTES, honorario_minimo: 7000 }).honorario;
+    checa(`exemplo confere com a conta real (${trecho})`, num(h) === real, real);
+  }
+  const ultima = FAIXAS_VIGENTES.at(-1).pct, penultima = FAIXAS_VIGENTES.at(-2).ate / 1e6;
+  checa('percentuais e limites são os da tabela vigente',
+    r?.includes(`${FAIXAS_VIGENTES[0].pct}% até R$ ${FAIXAS_VIGENTES[0].ate / 1e6} milhões, caindo até ${ultima}% acima de R$ ${penultima} milhões`), r);
   checa('link aparece', r?.includes('https://x/checkout?plano=assessorado'), r);
   checa('nunca vira header chamativo tipo "CONTRATE AGORA"', !/contrate agora|assine agora/i.test(r || ''), r);
 }
