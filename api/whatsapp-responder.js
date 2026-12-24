@@ -2159,6 +2159,8 @@ async function ensaiar(comAgenda = false) {
       avaliou_elogio: [P('Muito boa, gostei dos exemplos, faltou falar como começar com pouco dinheiro')],
       avaliou_gostei_de_tudo: [P('Muito boa'), E('Obrigado! Me conta em uma frase: o que você mais gostou e o que faltou?'), P('Gostei de tudo')],
       avaliou_oferta_sim: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Faz sentido sim')],
+      comprou_disse_paguei: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Faz sentido'), I('É só abrir este link e escolher a forma de pagamento: https://www.bidprobrasil.com.br/p/curso/76a935f1-6a1c-4d87-bc20-33b1699db330'), P('Paguei agora')],
+      comprou_mandou_imagem: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Faz sentido'), I('É só abrir este link: https://www.bidprobrasil.com.br/p/curso/76a935f1-6a1c-4d87-bc20-33b1699db330 Depois de pagar, me manda aqui o print do comprovante.'), P('[imagem]')],
       avaliou_oferta_ja_pensei: [P('Otima'), I(OFERTA_POS_NOTA), P('Já pensei sim, quero garantir')],
       avaliou_oferta_preco: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Quanto custa?')],
       avaliou_oferta_ainda_nao: [P('Muito boa'), I(OFERTA_POS_NOTA), P('Ainda não, estou pensando')],

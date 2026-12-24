@@ -22,7 +22,9 @@ import { normalizarTelefoneBR } from './_telefone.js';
 import { assinarDocumento } from './_storage.js';
 import { graph, preencher } from './_wa-modelo-meta.js';
 import { MODELOS } from './_wa-modelos.js';
-import { lerDocumentoIA, operacoesDaConta, decidirProposta, guardarDireto, perguntarSobre, baixarMidiaWa, PRAZO_RESPOSTA_MS } from './_wa-docs.js';
+import { lerDocumentoIA, operacoesDaConta, decidirProposta, guardarDireto, perguntarSobre, baixarMidiaWa, enviarWa, PRAZO_RESPOSTA_MS } from './_wa-docs.js';
+import { tratarComprovanteDeCompra } from './_wa-comprovante.js';
+import { avisarNoCelular } from './_push-equipe.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -380,6 +382,13 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 2 } = {}) {
     });
     try {
       const userId = await resolverUsuario(m.telefone);
+      // Comprovante da compra feita pelo link da conversa (24/12): vale também para quem ainda não tem conta ligada ao telefone.
+      const compra = podeEnviarPara(m.telefone) && await tratarComprovanteDeCompra({
+        m, userId, ler, gravar, enviar: enviarWa, avisar: avisarNoCelular,
+        temOperacao: async (id) => (await operacoesDaConta(id)).length > 0,
+        lerArquivo: async (x) => { const f = await baixarMidiaWa(x); return f.bytes.length > 15 * 1024 * 1024 ? null : lerDocumentoIA(f.bytes, f.mime); },
+      }).catch((e) => { console.warn('[wa-parcelas] comprovante de compra não tratado, segue como documento:', e?.message || e); return false; });
+      if (compra) { res.guardadas++; if (!res.respondidos.includes(m.telefone)) res.respondidos.push(m.telefone); continue; }
       if (!userId) { res.fora++; await marcar('telefone sem conta: não guardado'); continue; }
       if (!podeEnviarPara(m.telefone)) { res.fora++; await marcar('IA desligada para o número: não guardado (destine pelo painel 📎 Arquivos)'); continue; }
       const t0 = Date.parse(m.criado_em);

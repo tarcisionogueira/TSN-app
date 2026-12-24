@@ -33,4 +33,14 @@ assert.equal(segurarLinkVenda('Acesse o link do catálogo.', [P('oi')]), 'Acesse
 const pobre = proximoDaReuniao([P('quero uma pessoa')], { link: 'x', capital: 40000 });
 assert.match(pobre, /treinamento/); assert.doesNotMatch(pobre, /https?:|especialista/);
 assert.match(textoVendaComPergunta(), /MENOS DE R\$ 100 MIL/);
+
+// 24/12 (dono): com o link vai o pedido do print, uma vez; o print é só registro.
+const { PEDE_COMPROVANTE } = await import('../../api/_wa-venda.js');
+for (const t of ['Acho que sim', 'Faz sentido', 'Faz muito sentido', 'Tá bom', 'certo']) assert.ok(aceitouProduto([ofC, P(t)]), t);
+assert.ok(!aceitouProduto([ofC, P('acho que não')]));
+const comLink = segurarLinkVenda(`Aqui está:\n${CURSO}\n\nO que achou de dar esse passo?`, [ofC, P('Sim')], CAT);
+assert.ok(comLink.endsWith(PEDE_COMPROVANTE)); assert.ok(comLink.includes(CURSO)); assert.doesNotMatch(comLink, /\?$|O que achou/m);
+assert.ok(deu.endsWith(PEDE_COMPROVANTE));
+assert.doesNotMatch(segurarLinkVenda(`De novo: ${CURSO}`, [I(PEDE_COMPROVANTE), P('manda o link do curso')], CAT), /comprovante/);
+assert.match(PEDE_COMPROVANTE, /compensado/); assert.doesNotMatch(direto, /comprovante/);
 console.log('✓ link de venda só depois do sim');

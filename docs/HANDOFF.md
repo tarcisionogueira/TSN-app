@@ -17,6 +17,13 @@ número ignorada(s)`); evento de conta sem metadata segue; sem a variável, nada
 `scripts/testes/whatsapp-escuta-e-envio.mjs` (nosso / outro / sem metadata). CI verde, produção READY (`b0803ad`).
 Não houve mensagem real de teste depois do deploy. Detalhes do lado da holding: `docs/HANDOFF.md` do repo holding-nogueira.
 
+## 24/12 — Venda no WhatsApp: link de pagamento com pedido do comprovante
+
+Disse que faz sentido → link na mesma mensagem e pedido do print (`pedirComprovante`, `api/_wa-venda.js`), uma vez por conversa.
+**O print é só registro (dono); quem libera é a compensação, pelo webhook.** A foto que chega até 7 dias depois do link é lida
+(`api/_wa-comprovante.js`): a pessoa ouve que ficou registrado e a equipe recebe no celular a situação real do pagamento em
+`compras_produtos`. Quem tem arremate ou cartório em andamento segue no fluxo antigo (pergunta de qual operação é).
+
 ## 24/12 — Avaliação da palestra: nota baixa vai para a reunião com o especialista
 
 Regra do dono: Regular/Não gostei → ouvir o motivo → completar o dossiê (só o que falta, até 3 perguntas) → convidar para a reunião,

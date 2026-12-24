@@ -8,7 +8,7 @@ import { soConfirmou } from './_wa-nome.js';
 export const RE_LINK_VENDA = /https?:\/\/\S*(?:#\/planos|\/p\/(?:curso|ebook)\/)\S*/i;
 const RE_PRODUTO = /\b(?:curso|treinamento|pronto para arrematar|investidor pro|plano|assinatura|mensalidade|e-?book|livro|sistema)\b/i;
 const RE_NAO = /\b(?:n[ãa]o|nem|depois|talvez|agora n)\b/i;
-const RE_SIM = /^\W*(?:sim|j[áa] pensei|quero|claro|faz\b|pode|manda|envia|com certeza|ok|isso|bora|vamos|aceito|tenho interesse|gostei|perfeito|top|show|combinado|👍)/i;
+const RE_SIM = /^\W*(?:sim|(?:acho|acredito|creio) que (?:sim|faz)|com ctz|uhum|aham|bora|t[áa] bom|certo|j[áa] pensei|quero|claro|faz\b|pode|manda|envia|com certeza|ok|isso|bora|vamos|aceito|tenho interesse|gostei|perfeito|top|show|combinado|👍)/i;
 // Pedir para comprar (ou o link da compra) já é o sim. "Quero comprar uma casa" e "manda o link dos imóveis" não são.
 const RE_QUER_COMPRAR = /^\W*quero (?:comprar|assinar)\W*$|\b(?:comprar|assinar|contratar|adquirir|pagar|pago|fazer|matricul\w+)\b[^.?!]{0,30}\b(?:curso|treinamento|investidor pro|plano|assinatura|mensalidade|e-?book|livro|sistema)\b|\b(?:como|onde) (?:eu )?(?:fa[çc]o para )?(?:assin|pag)\w+/i;
 const RE_PEDE_LINK = /\blink\b(?![^.?!]{0,25}\b(?:im[óo]ve|casa|apartamento|terreno|palestra|aula|grupo|sala|leil|reuni|agend))/i;
@@ -57,11 +57,22 @@ export function entregarLinkVenda(resposta, mensagens = [], catalogo = '') {
   return `${sem || 'Que bom!'}\n\nÉ só abrir este link e escolher a forma de pagamento:\n${link}`;
 }
 
+export const PEDE_COMPROVANTE = 'Depois de pagar, me manda aqui o print do comprovante para eu registrar a sua compra. O acesso é liberado automaticamente assim que o pagamento for compensado.';
+/** Link de pagamento vai com o pedido do print (24/12, dono: só registro; quem libera é a compensação). Pede uma vez por conversa. Puro. */
+export function pedirComprovante(resposta, mensagens = []) {
+  const txt = String(resposta || '');
+  if (!RE_LINK_VENDA.test(txt) || /comprovante/i.test(txt) || mensagens.some((m) => m.autor_tipo !== 'cliente' && /comprovante/i.test(String(m.conteudo || '')))) return txt;
+  // Pergunta solta depois do link ("o que achou de dar esse passo?") disputa com a compra: sai.
+  const linhas = txt.split('\n'); const i = linhas.findLastIndex((l) => RE_LINK_VENDA.test(l));
+  const fim = linhas.slice(i + 1).map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' '));
+  return `${[...linhas.slice(0, i + 1), ...fim].join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n\n${PEDE_COMPROVANTE}`;
+}
+
 /** Tira o link de venda que ela ainda não aceitou receber e deixa, no lugar, a pergunta do benefício. Com o sim, garante que ele vá. */
 export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
   const txt = String(resposta || '').replace(/\b(link|p[áa]gina) do cat[áa]logo\b/gi, '$1');   // "catálogo" é nome interno
   const link = txt.match(RE_LINK_VENDA)?.[0];
-  if (!link || aceitouProduto(mensagens)) return entregarLinkVenda(txt, mensagens, catalogo);
+  if (!link || aceitouProduto(mensagens)) return pedirComprovante(entregarLinkVenda(txt, mensagens, catalogo), mensagens);
   const aponta = (f) => RE_LINK_VENDA.test(f) || /\b(?:link|clique|clica|clicar|por aqui|aqui embaixo|abaixo|acess[ae]|garant[ae]\w*)\b/i.test(f) || /:\s*$/.test(f);
   const limpo = txt.split('\n').map((l) => l.split(/(?<=[.!?:])\s+/).filter((f) => !aponta(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   // Só vale a pergunta que já é sobre o produto; outra qualquer sairia junto e viraria interrogatório.
@@ -76,7 +87,8 @@ export function textoVendaComPergunta() {
   return '\n\n## CURSO OU INVESTIDOR PRO, E O LINK SÓ DEPOIS DO SIM (dono, 24/12; vale acima de qualquer regra que mande o link na hora): '
     + 'MENOS DE R$ 100 MIL de reserva: o caminho é o CURSO (quer aprender, tem medo de errar, nunca arrematou) ou a mensalidade do sistema, o INVESTIDOR PRO (já sabe o básico e quer procurar e analisar sozinha, ou achou o curso caro). Não ofereça a Assessoria e não troque a oferta pela palestra (só fale dela se a pessoa perguntar). '
     + 'COMO OFERECER, para qualquer reserva: 1) em 2 ou 3 frases, diga o que ela ganha com o produto, ligado ao que ela contou, e termine perguntando se faz sentido para ela. NESSA MENSAGEM NÃO VAI LINK, nem a frase "segue o link", e o preço só se ela perguntou. Marque [[OFERTA: produto]]. '
-    + '2) SÓ quando ela responder que SIM (ou pedir para comprar ou o link), mande o link do CATÁLOGO exatamente como está, com 1 frase do que fazer lá. '
+    + '2) SÓ quando ela responder que SIM (ou pedir para comprar ou o link), mande o link do CATÁLOGO exatamente como está, com 1 frase do que fazer lá, e peça o print do comprovante depois do pagamento. '
+    + 'O COMPROVANTE É SÓ REGISTRO: disse que pagou e não mandou o print, agradeça e peça; mandou, agradeça e diga que ficou registrado. Quem libera o acesso é a compensação do pagamento, automaticamente: NUNCA diga que a compra foi confirmada nem que o acesso foi liberado por causa do print ou porque ela disse que pagou, e não prometa prazo. '
     + 'Perguntou preço, garantia ou como funciona: responda e pergunte de novo, em outras palavras, se faz sentido; pergunta não é sim. Hesitou: entenda o motivo com uma pergunta leve, sem link. '
     + 'O FOCO É A COMPRA DIRETA: não ofereça a conversa com o especialista junto com o produto nem no lugar dele. INTERESSOU E NÃO FECHOU (gostou mas disse "vou pensar", continua em dúvida depois da sua resposta, ou já recebeu o link e não comprou), com qualquer reserva: aí sim, UMA vez, pergunte se quer falar com um dos nossos especialistas para tirar as dúvidas sobre o produto, com [[COMPRAR_OU_EQUIPE]] em linha separada; com o sim, siga os passos do agendamento. Disse que não tem interesse: não convide.';
 }
