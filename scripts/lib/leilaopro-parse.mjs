@@ -485,6 +485,9 @@ export function descricaoDoCorpo(html) {
   return desc ? [desc, obs && `Observações: ${obs}`].filter(Boolean).join('\n').slice(0, 8000) : null;
 }
 
+/** Último título de item de documento (<h5 class="documento-titulo">) antes da posição do link. */
+const tituloDoDocumento = (html, i) => [...html.slice(Math.max(0, i - 2500), i).matchAll(/class=["'][^"']*documento-titulo[^"']*["'][^>]*>([^<]*)</gi)].pop()?.[1] || '';
+
 export function parseDetalhe(html, url, { tenant } = {}) {
   const base = extrairGenerico(html, url) || {};
   const titulo = limparTitulo(base.titulo, url);
@@ -572,7 +575,9 @@ export function parseDetalhe(html, url, { tenant } = {}) {
     let rotulo = rotuloDoBloco(html, m[1]);
     // 23/12: o item "Edital de Leilão" traz o subtítulo "Documento oficial com todas as regras e condições do leilão", e era
     // ele que classificava — o edital entrava como "regras" e link_edital ficava vazio. Vale o título quando ele diz Edital.
-    if (/^Documento oficial com todas as regras/i.test(rotulo || '') && /documentos_leilao/.test(low)) rotulo = 'Edital de Leilão';
+    // 24/12 (Schonardie, QLeilão): o mesmo item também vem como /media/download/N (edital em .doc) e /uploads/media/default/ — aí
+    // quem prova é o título do item, logo acima do link.
+    if (/^Documento oficial com todas as regras/i.test(rotulo || '') && (/documentos_leilao/.test(low) || /edital/i.test(tituloDoDocumento(html, m.index)))) rotulo = 'Edital de Leilão';
     const peloRotulo = rotulo ? classificar(rotulo) : 'anexo';
     const tipo = peloRotulo !== 'anexo' ? peloRotulo
       : /documentos_leilao|edital/.test(low) ? 'edital'

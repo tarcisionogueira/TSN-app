@@ -197,6 +197,7 @@
     "testar:turani": "node scripts/testes/turani-parse.mjs",
     "testar:sites-proprios": "node scripts/testes/sites-proprios.mjs",
     "testar:docs-do-lote": "node scripts/testes/docs-do-lote.mjs",
+    "testar:documentos-rocha-cr-leilaopro": "node scripts/testes/documentos-rocha-cr-leilaopro.mjs",
     "testar:benedetto": "node scripts/testes/benedetto-parse.mjs",
     "testar:cristianoescola": "node scripts/testes/cristianoescola-parse.mjs",
     "testar:d1lance": "node scripts/testes/d1lance-parse.mjs",

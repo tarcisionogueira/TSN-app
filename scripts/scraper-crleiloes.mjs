@@ -46,6 +46,7 @@ import { extrairGenerico, checarQualidade } from './lib/scraper-core.mjs';
 import { decodificarEntidades } from '../api/_texto-imovel.js';
 import { registrarSaude } from './_saude-fonte.mjs';
 import { viaBanco } from './lib/motor/fetch-fonte.mjs';
+import { paginasDeArquivos, documentosDaCR } from './lib/crleiloes-docs.mjs';
 
 const BASE = 'https://www.crleiloes.com.br';
 const MAX_LOTES = Number(process.env.CRLEILOES_MAX_LOTES || 30);
@@ -169,6 +170,19 @@ function extrairCards(html) {
   return cards;
 }
 
+// Edital e matrícula (24/12): só pelas vias grátis; se a lista não abrir, o lote segue com o que já tinha.
+async function comDocumentos(html, c, base) {
+  const listas = [];
+  for (const p of paginasDeArquivos(html, BASE).slice(0, 3)) {
+    try {
+      const h = process.env.CRLEILOES_NO_BD === '1' ? await bd(p) : (await viaBanco(p)).html;
+      if (h) listas.push(h); else console.warn(`  ${c.id} · lista de arquivos sem resposta (${p})`);
+    } catch (e) { console.warn(`  ${c.id} · lista de arquivos: ${e.motivo || e.message}`); }
+  }
+  const d = documentosDaCR(listas, { imovel: c.categoria === 'imovel' });
+  return d.anexos.length ? { ...base, ...d, link_edital: d.link_edital || base.link_edital, link_matricula: d.link_matricula || base.link_matricula } : base;
+}
+
 function montarImovel(c, base) {
   return {
     fonte: 'CRLEILOES',
@@ -189,6 +203,7 @@ function montarImovel(c, base) {
     link_foto: base.link_foto || null,
     numero_matricula: base.numero_matricula || null,
     link_matricula: base.link_matricula || null,
+    anexos: base.anexos?.length ? base.anexos : null,
     leiloeiro: 'Cláudio Reis Leiloeiro Oficial',
     data_leilao: base.data_leilao || null,
     forma_pagamento: 'a_vista',
@@ -222,6 +237,7 @@ function montarVeiculo(c, base, textoDetalhe) {
     estado: c.estado || null,
     link_lote: c.url,
     fotos: base.link_foto ? [base.link_foto] : [],
+    anexos: base.anexos?.length ? base.anexos : null,
     data_leilao: null,
     // Sem sinal de pátio na ficha do crleiloes (não é rede SUPORTE/SUPERBID, sem o texto
     // "em pátio"/"com o executado" padronizado) — honesto marcar indefinido a classificar
@@ -316,7 +332,7 @@ async function main() {
       }
       continue;
     }
-    const base = extrairGenerico(html, c.url) || {};
+    const base = await comDocumentos(html, c, extrairGenerico(html, c.url) || {});
     if (c.categoria === 'imovel') {
       const row = montarImovel(c, base);
       const q = checarQualidade(row, { estrito: false });

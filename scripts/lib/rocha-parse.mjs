@@ -18,6 +18,8 @@
  * Cidade/UF vem em MAIÚSCULA com hífen ("CURITIBA - PR"), formato diferente do "Cidade/UF"
  * usado em outras fontes — por isso o regex próprio em vez de reusar cidadeUFDeSlug/cidadeUF.
  */
+import { montarDocumentos } from './docs-do-lote.mjs';
+import { decodificarEntidades } from '../../api/_texto-imovel.js';
 import { inferirTipo, extrairArea, proximaData, checarQualidade } from './leilaopro-parse.mjs';
 import { valorPorRotulo, textoDe, textoComLinhas, titleCase, anexosDeHtml, montarRowDom, cidadeUFBare } from './dom-parse-util.mjs';
 
@@ -33,6 +35,34 @@ export function extrairUrlsDeLote(html, base) {
   return urls;
 }
 export const idDaUrl = url => (String(url).match(/\/lote\/(\d+)/) || [])[1] || null;
+
+// Os arquivos moram em dois baldes públicos; quem diz qual é a pasta do próprio documento (conferido em 24/12).
+const BALDES = { rochaleiloes2: 'portalrocha-files-n-virginia-bucket', rochaleiloes: 'portalrocha-old-files-n-virginia-bucket' };
+const doAtributo = (html, nome) => {
+  const m = String(html || '').match(new RegExp(`\\s:${nome}="([^"]*)"`));
+  if (!m) return null;
+  try { return JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')); } catch { return null; } // sem os dados, segue com os links da tela
+};
+/**
+ * DOCUMENTOS PELO NOME (24/12): a tela montada mostra só o link (nome aleatório) e esconde o edital; a página crua traz tudo nos
+ * dados do componente — nome ("Matricula", "AVALIAÇÃO"), pasta e o edital do leilão. Devolve null quando os dados não vêm.
+ */
+export function documentosDaRocha(htmlCru) {
+  const leilao = doAtributo(htmlCru, 'leilao'), lote = doAtributo(htmlCru, 'lote');
+  if (!leilao && !lote) return null;
+  const soUmLote = (String(htmlCru).match(/\s:count_lotes="(\d+)"/) || [])[1] === '1';
+  const arq = (d, nome) => {
+    const balde = BALDES[String(d?.path || '').split('/')[0]];
+    return balde && d.file ? [{ nome: nome || decodificarEntidades(d.nome || ''), url: `https://${balde}.s3.us-east-1.amazonaws.com/${d.path}/${d.file}` }] : [];
+  };
+  const lista = (x) => (Array.isArray(x) ? x : []).flatMap((d) => arq(d, d?.edital === 1 ? 'Edital' : null));
+  const texto = `${lote?.lote_titulo || ''} ${String(lote?.lote_descricao || '').replace(/<[^>]+>/g, ' ')}`;
+  const doLote = montarDocumentos(lista(lote?.documentos)); // ligado ao lote: é dele
+  const doLeilao = montarDocumentos([...(leilao?.edital ? arq(leilao.edital, 'Edital') : []), ...lista(leilao?.documentos)], { texto, soUmLote });
+  const urls = new Set(doLote.anexos.map((a) => a.url));
+  const anexos = [...doLote.anexos, ...doLeilao.anexos.filter((a) => !urls.has(a.url))];
+  return anexos.length ? { anexos, link_edital: doLote.link_edital || doLeilao.link_edital, link_matricula: doLote.link_matricula || doLeilao.link_matricula } : null;
+}
 
 function cidadeUFDoTexto(linhas) {
   for (const l of linhas.slice(0, 15)) {
