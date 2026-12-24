@@ -211,6 +211,11 @@ export function cidadeDoLote({ url, local, texto }) {
   const slug = (String(url || '').match(/\/lote\/\d+\/([a-z0-9-]+)/) || [])[1] || '';
   const ms = slug.match(/-em-([a-z0-9-]+)$/);
   if (ms) {
+    // 24/12 (Innova): "…-em-palmeiropolis-to" traz a UF no fim; sem isto valia o LOCAL (GOIANIA-GO, a praça).
+    const cu = ms[1].match(/^(.+)-([a-z]{2})$/);
+    if (cu && UFS_DA_CIDADE.get(normCidade(cu[1].replace(/-/g, ' ')))?.has(cu[2].toUpperCase())) {
+      return { cidade: comAcento(cu[1].replace(/-/g, ' '), cu[2].toUpperCase(), texto), estado: cu[2].toUpperCase() };
+    }
     const cand = ms[1].replace(/-/g, ' ');
     const ufs = UFS_DA_CIDADE.get(normCidade(cand)) || new Set();
     let uf = l.uf && ufs.has(l.uf) ? l.uf : null;

@@ -1,7 +1,7 @@
 // Plataforma Leiloar — 2º template (Bootstrap "responsivo") e o IPC (1º template com endereço no LOCAL), contra HTML
 // REAL baixado pelo servidor do banco em 25/10 (#356). Fixtures: scripts/testes/fixtures/leiloar2-* e leiloar-ipc-*.
 import fs from 'fs';
-import { TENANTS, extrairUrlsDeEvento, extrairUrlsDeLote, parseDetalhe, montarRow, checarQualidade, ehTeste } from '../lib/leiloar-parse.mjs';
+import { TENANTS, extrairUrlsDeEvento, extrairUrlsDeLote, parseDetalhe, montarRow, checarQualidade, ehTeste, cidadeDoLote } from '../lib/leiloar-parse.mjs';
 import { naoEhImovel } from '../lib/dom-parse-util.mjs';
 
 const F = (n) => fs.readFileSync(new URL(`./fixtures/${n}.html`, import.meta.url), 'utf8');
@@ -39,6 +39,8 @@ eq('Nasar venda direta: cidade do lote, não do leilão', [nV.cidade, nV.estado]
 eq('Nasar venda direta: tipo pelo texto ("Área do Terreno" não é terreno)', nV.titulo, 'Imóvel Comercial - Campinas/SP');
 eq('Nasar venda direta: "Valor de Venda" = mínimo, sem avaliação inventada, sem data 2045', [nV.modalidade, nV.valor_avaliacao, nV.valor_minimo, nV.data_leilao], ['venda_direta', 0, 5332860, null]);
 eq('Nasar venda direta: pronto', pronto(nV), true);
+
+eq('slug com a UF no fim ganha do LOCAL da praça (Innova)', cidadeDoLote({ url: 'https://x/lote/1/leilao-de-430-hectares-em-palmeiropolis-to', local: 'GOIANIA-GO', texto: 'Leilão de 430 hectares em Palmeirópolis-TO.' }), { cidade: 'Palmeirópolis', estado: 'TO' });
 
 // ── Nasar moto na categoria "Imóveis Diversos" ──
 eq('Nasar moto: não-imóvel', linha('leiloar2-nasar-lote-moto', 'https://nasarleiloes.com.br/externo/lote/1899/marca-honda-modelo-cg-em-fortaleza', TENANTS.nasar).det.naoImovel, true);
