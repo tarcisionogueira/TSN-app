@@ -564,8 +564,9 @@ export function parseDetalhe(html, url, { tenant } = {}) {
   const anexos = [];
   let link_edital = null, link_matricula = null;
   // Bianchi e Renovar (24/12) só têm /media/download/N; onde há o .pdf, os dois links são o mesmo arquivo e vale o .pdf.
-  const temPdf = /href=["'][^"']+\.pdf/i.test(html);
-  for (const m of html.matchAll(temPdf ? /href=["']([^"']+\.pdf[^"']*)["']/gi : /href=["'](\/media\/download\/\d+)["']/gi)) {
+  // 24/12: o edital da Schonardie é .doc — vale o endereço do arquivo, que o selo de edital reconhece, não o /media/download/N.
+  const temPdf = /href=["'][^"']+\.(?:pdf|docx?)["'?]/i.test(html);
+  for (const m of html.matchAll(temPdf ? /href=["']([^"']+\.(?:pdf|docx?)(?:\?[^"']*)?)["']/gi : /href=["'](\/media\/download\/\d+)["']/gi)) {
     let abs; try { abs = new URL(decodificarEntidades(m[1]), url).href; } catch { continue; }
     const low = abs.toLowerCase();
     // 24/11 (BLM 2a82e635): o TÍTULO do item na página ("Edital", "Matricula", "Avaliação") manda. Antes, tudo em

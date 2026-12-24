@@ -38,6 +38,8 @@ const item = (t, sub, href) => `<div class="documento-item"><h5 class="documento
 const SUB = 'Documento oficial com todas as regras e condições do leilão';
 const lp = parseDetalhe(`<h1>Casa</h1>${item('Edital de Leilão', SUB, '/media/download/41')}`, 'https://lp.test/leilao/x/lote_id/1');
 assert.equal(lp.link_edital, 'https://lp.test/media/download/41');
+const word = parseDetalhe(`<h1>Casa</h1>${item('Edital de Leilão', SUB, '/media/download/41').replace('</a></div>', '</a><a href="/uploads/media/documentos_leilao/0001/ab.doc">Visualizar</a></div>')}`, 'https://lp.test/leilao/x/lote_id/1');
+assert.equal(word.link_edital, 'https://lp.test/uploads/media/documentos_leilao/0001/ab.doc'); assert.equal(word.anexos.length, 1);
 const outro = parseDetalhe(`<h1>Casa</h1>${item('Regras de venda', SUB, '/media/download/42')}`, 'https://lp.test/leilao/x/lote_id/1');
 assert.equal(outro.link_edital, null);
 console.log('OK documentos-rocha-cr-leilaopro');
