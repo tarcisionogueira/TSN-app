@@ -12,6 +12,9 @@
  * usuário/no painel de marketing dias depois). Esta trava fecha o buraco: falha o build
  * ANTES de chegar em produção, e diz exatamente qual hash trocar.
  *
+ * 23/12: cobre também o `atendimento.html` (app da equipe). Só o index era conferido, e dois scripts
+ * do Atendimento ficaram bloqueados em produção sem ninguém ver.
+ *
  * Rodar sozinho: node scripts/verificar-csp-hashes.mjs
  * Recalcular os hashes (cole a saída no script-src do vercel.json):
  *   node scripts/verificar-csp-hashes.mjs --print
@@ -21,20 +24,21 @@ import { createHash } from 'node:crypto';
 
 const PRINT = process.argv.includes('--print');
 
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const PAGINAS = ['index.html', 'atendimento.html'];
+// O navegador troca CRLF por LF antes de calcular o hash.
+const lerPagina = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const vercelRaw = readFileSync(new URL('../vercel.json', import.meta.url), 'utf8');
 const vercel = JSON.parse(vercelRaw);
 
 // Mesma extração que o navegador vê: conteúdo de CADA <script> SEM src (inline de verdade).
-const blocos = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)]
-  .map(m => m[1])
+const blocos = PAGINAS.flatMap((f) => [...lerPagina(f).matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]))
   .filter(c => c.trim().length > 0);
 
 const hashDe = (conteudo) => 'sha256-' + createHash('sha256').update(conteudo, 'utf8').digest('base64');
-const hashesAtuais = blocos.map(hashDe);
+const hashesAtuais = [...new Set(blocos.map(hashDe))];
 
 if (PRINT) {
-  console.log('Hashes dos scripts inline do index.html (cole no script-src do vercel.json):\n');
+  console.log('Hashes dos scripts inline do index.html e atendimento.html (cole no script-src do vercel.json):\n');
   hashesAtuais.forEach((h, i) => console.log(`  ${i + 1}. '${h}'`));
   process.exit(0);
 }
@@ -52,11 +56,11 @@ const scriptSrc = (cspHeader.value.match(/script-src\s+([^;]+)/) || [])[1] || ''
 const faltando = hashesAtuais.filter(h => !scriptSrc.includes(h));
 
 if (faltando.length) {
-  console.error(`✗ verificar:csp — ${faltando.length} script(s) inline do index.html SEM hash correspondente no script-src da CSP.`);
+  console.error(`✗ verificar:csp — ${faltando.length} script(s) inline do index.html/atendimento.html SEM hash correspondente no script-src da CSP.`);
   console.error('  Isso faz o navegador BLOQUEAR o script em produção, sem erro visível (GTM/redirect/JSON-LD param de funcionar em silêncio).');
   console.error('  Rode `node scripts/verificar-csp-hashes.mjs --print`, copie os hashes que faltam pro script-src de vercel.json:');
   faltando.forEach(h => console.error(`    '${h}'`));
   process.exit(1);
 }
 
-console.log(`✓ CSP em dia — ${hashesAtuais.length} script(s) inline do index.html, todos com hash no script-src.`);
+console.log(`✓ CSP em dia — ${hashesAtuais.length} script(s) inline do index.html/atendimento.html, todos com hash no script-src.`);
