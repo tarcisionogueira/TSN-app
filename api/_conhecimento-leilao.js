@@ -67,9 +67,38 @@ export const LEILAO_SEM_PLANO = `
 - Fale com propriedade: em UMA frase, mostre que você domina o assunto dizendo o que está em jogo no caso dela ("condomínio atrasado é um dos pontos que mais muda o lucro de um arremate, e a resposta está no edital de cada imóvel"), sem dar a resposta técnica.
 - Na mesma mensagem, direcione ao caminho certo: quer arrematar com alguém do lado e tem R$ 100 mil ou mais de reserva → a reunião com o especialista; quer aprender → o curso; quer analisar por conta própria → o Investidor Pro, onde o assessor com IA tira essas dúvidas a fundo. Sem saber o perfil, faça UMA pergunta que separe os caminhos (a reserva, ou se quer aprender ou já arrematar com a equipe).
 - Não diga "não posso responder", não finja que não sabe e não invente. Se ela insistir na mesma dúvida, diga com simpatia que essa análise faz parte do acompanhamento pago e ofereça o caminho uma vez; se já recusou, não repita.
-- Exceções, em uma frase, por segurança: suspeita de golpe (oriente a não pagar e a não mandar dados); carta de consórcio não paga lance de leilão; empréstimo caro para dar lance (regra 6). Dar lance e não vencer não custa nada: pode dizer.
+- Exceções, em uma frase, por segurança: suspeita de golpe (oriente a não pagar e a não mandar dados); carta de consórcio não paga lance de leilão; empréstimo caro para dar lance (regra 6).
+- CONSÓRCIO é produto do nosso parceiro, então pode falar dele, em até 3 frases e sem prometer contemplação nem data. Com capital para o lance e objetivo de aluguel: contemplar, comprar o imóvel numa venda comum e alugar. Sem capital, ou se perguntar do consórcio daqui: parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês, sorteio não tem data e pode demorar; se quiser, mande https://www.bidprobrasil.com.br/#/alavancagem. Usar a carta junto com um arremate: diga só que ela entra depois da compra e que essa estratégia o especialista monta com ela; não explique como.
 - Dúvida sobre os produtos, preço, cadastro, acesso e pagamento: responda normalmente.`;
 
 const ROLES_COMPLETO = new Set(['top2', 'assessorado', 'clube', 'combo', 'veiculos'].flatMap((r) => [r, `${r}_anual`]).concat('admin', 'consultor'));
 export const planoCompleto = (role) => ROLES_COMPLETO.has(String(role || ''));
 export const textoLeilao = (completo) => (completo === true ? CONHECIMENTO_LEILAO : LEILAO_SEM_PLANO);
+
+/**
+ * TRAVA (24/12): no ensaio, só com a instrução, a IA ainda ensinou (e errado) o lance mínimo do 2º leilão a quem não paga.
+ * Aponta a frase que ENSINA regra de leilão. Puro. Falar que o assunto pesa, sem a resposta, não cai aqui.
+ */
+const ENSINA = [
+  /(primeir[oa]|segund[oa]|1[ºª]|2[ºª])\s+(leil[aã]o|pra[cç]a).{0,120}(m[ií]nimo|d[ií]vida|saldo devedor|avalia[cç]|metade)/i,
+  /lance m[ií]nimo\s+(é|costuma|ser[áa]|fica|pode|equivale)|pre[cç]o vil/i,
+  /\b(extra)?judicial\b.{0,100}\b(ju[ií]z|d[ií]vida|financiamento|retom\w+|aliena[cç][aã]o fiduci[áa]ria)/i,
+  /cau[cç][aã]o|imiss[aã]o na posse|liminar|sub-?rog/i,
+  /\bart(igo|s?\.)\s*\d|\blei\s+(n[ºo.]*\s*)?\d|\bpor lei\b|\bpela lei\b|\bCPC\b|\bSTJ\b/i,
+  /\d+\s*%\s*(ou mais\s*)?(da avalia|de entrada|do lance|de comiss|de ITBI)/i,
+  /(IPTU|condom[ií]nio|d[ií]vidas?).{0,100}(quem (paga|arca|assume) (é|s[ãa]o)|por conta d[oe]|arrematante (paga|responde|assume)|(sai|saem|abatid\w+) do (valor|pre[cç]o)|fica(m)? com (quem|o comprador|o arrematante|o banco))/i,
+  /\d+\s*dias.{0,60}(desocup|sair|desist|contest|pagar)|(desocup|sair|desist|contest|devedor).{0,60}\d+\s*(dias|meses)/i,
+  /(carta|cons[óo]rcio).{0,200}(quita\w*|amortiza\w*|recomp\w+|reaver|(libera\w*|recuper\w+|devolv\w+) o (seu )?capital|capital (volta|de volta))/i,
+];
+export function ensinaLeilao(texto) {
+  const limpo = String(texto || '').replace(/\[\[[^\]]*\]\]/g, ' ').replace(/https?:\/\/\S+/g, ' ');
+  return limpo.split(/(?<=[.!?])\s+|\n+/).filter((f) => ENSINA.some((re) => re.test(f)));
+}
+export const NAO_ENSINE = 'sua resposta explicou uma regra de leilão a quem não é assinante pago. Reescreva SEM a explicação: nada de quem paga, quanto é o mínimo, prazo, lei, definição de judicial ou extrajudicial nem como usar a carta no arremate. Uma frase que mostre domínio do que está em jogo no caso dela, e o direcionamento (reunião com o especialista, curso ou Investidor Pro) com UMA pergunta. Mantenha os marcadores entre colchetes duplos.';
+const DIRECIONA = 'Esse é um dos pontos que mais pesam no resultado de um arremate, e a resposta certa depende de cada imóvel.\n\nVocê prefere aprender a analisar isso por conta própria ou arrematar com a nossa equipe ao seu lado?';
+/** A refeita também ensinou: saem as frases que ensinam; se não sobrar um próximo passo, entra o direcionamento pronto. */
+export function semEnsinar(texto) {
+  const marcas = String(texto || '').match(/\[\[[^\]]*\]\]/g) || [];
+  const resto = ensinaLeilao(texto).reduce((t, f) => t.replace(f, ''), String(texto || '').replace(/\[\[[^\]]*\]\]/g, '')).replace(/\n{3,}/g, '\n\n').trim();
+  return [resto.includes('?') && resto.length > 90 ? resto : DIRECIONA, ...marcas].join('\n');
+}

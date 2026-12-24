@@ -10,7 +10,7 @@ import { lerDossie, VOCABULARIO_DOSSIE } from './_wa-dossie.js';
 import { lerPedidoAcervo } from './_wa-acervo.js';
 import { semMarkdown } from '../src/utils/semMarkdown.js';
 import { GATILHOS, SEM_INSISTIR, ULTIMA_CARTADA } from './_gatilhos.js';
-import { textoLeilao, planoCompleto } from './_conhecimento-leilao.js';
+import { textoLeilao, planoCompleto, ensinaLeilao, semEnsinar, NAO_ENSINE } from './_conhecimento-leilao.js';
 
 const SYSTEM = `Você é o Fred, assistente virtual do BidPro Brasil, plataforma especializada em análise de imóveis em leilão judicial e extrajudicial no Brasil.
 
@@ -231,13 +231,21 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
   if (!messages.length || messages[messages.length - 1].role !== 'user') return { resposta: null, escalar: false };
 
   const system = `${SYSTEM}${textoLeilao(completo)}${CANAL_HINT[canal] || ''}${catalogo ? `\n\n## CATÁLOGO (dados vivos do sistema — preços e links válidos agora; prevalece sobre "direcione à página de Planos")\n${catalogo}` : ''}${memoria ? `\n\n## Histórico deste cliente (use como contexto, não mencione diretamente ao cliente):\n${memoria}` : ''}`;
-  const res = await iaGeminiPrimary({
-    method: 'POST',
-    headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 1024, system, messages }),
-  });
-  const data = await res.json();
-  const textoIa = data?.content?.[0]?.text;
+  const gerar = async (msgs) => {
+    const res = await iaGeminiPrimary({
+      method: 'POST',
+      headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 1024, system, messages: msgs }),
+    });
+    return (await res.json())?.content?.[0]?.text;
+  };
+  let textoIa = await gerar(messages);
+  // Dúvida de leilão é do assinante pago (24/12, dono): explicou a quem não paga, refaz UMA vez; insistiu, o código tira.
+  if (!completo && textoIa && ensinaLeilao(textoIa).length) {
+    const refeita = await gerar([...messages, { role: 'assistant', content: textoIa }, { role: 'user', content: `(nota interna, não é da pessoa: ${NAO_ENSINE})` }])
+      .catch((e) => { console.warn('[suporte] refeita sem explicação falhou (o código tira a frase):', e?.message || e); return null; });
+    textoIa = refeita && !ensinaLeilao(refeita).length ? refeita : semEnsinar(refeita || textoIa);
+  }
   let resposta = textoIa
     || 'Não consegui processar sua mensagem no momento. Passei a sua conversa para a nossa equipe. [[ESCALAR]]';
   // [[BUG]] = falha de plataforma (registra p/ correção) — também aciona um humano (escalar).

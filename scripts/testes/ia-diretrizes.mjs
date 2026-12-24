@@ -47,3 +47,25 @@ assert.match(chat, /textoLeilao\(completo\)/); assert.doesNotMatch(chat, /preço
 const wa = readFileSync(new URL('../../api/whatsapp-responder.js', import.meta.url), 'utf8');
 assert.equal((wa.match(/await responderSuporte\(\{/g) || []).length, (wa.match(/responderSuporte\(\{ completo: completoNa\(/g) || []).length, 'toda chamada da IA diz o plano');
 console.log('✓ leilão: base completa só para plano pago, nos dois canais');
+
+// Trava (24/12): frases REAIS do ensaio. As que ensinaram caem; as que só mostram domínio e direcionam passam.
+const { ensinaLeilao, semEnsinar } = await import('../../api/_conhecimento-leilao.js');
+for (const f of [
+  'No segundo leilão o lance mínimo costuma ser o saldo devedor da dívida, mas o banco pode aceitar até menos.',
+  'No leilão judicial a ordem de venda vem de um juiz por causa de uma dívida, e no extrajudicial o banco vende direto.',
+  'Não perde nada, Rita: a caução ou o valor depositado para o lance só é usado se você vencer.',
+  'A carta entra depois quitando ou amortizando essa operação.',
+  'Em leilão judicial, o IPTU atrasado sai do valor pago.',
+]) assert.ok(ensinaLeilao(f).length, f);
+for (const f of [
+  'Dívida de condomínio e IPTU atrasados é um dos pontos que mais muda o lucro de um arremate, e a resposta exata está no edital de cada imóvel.',
+  'O curso Pronto para Arrematar em 7 Dias custa R$ 997 em até 12 vezes e inclui 1 ano do Investidor Pro.',
+  'A equipe acompanha você em leilão judicial e extrajudicial, do edital à posse.',
+  'A carta de crédito não paga o lance do leilão. Quanto você tem em dinheiro, fora a carta?',
+  'O nosso parceiro tem grupos de 650 pessoas, com 2 a 3 sorteadas por mês, e sorteio não tem data.',
+  'Encontrei 14 apartamentos em Santos, com lances de R$ 120 mil a R$ 300 mil.',
+  'Não pague: leilão de verdade tem site oficial e edital.',
+]) assert.equal(ensinaLeilao(f).length, 0, f);
+const limpa = semEnsinar('No segundo leilão o lance mínimo é a dívida.\n[[PERFIL: interesse=curso]]');
+assert.match(limpa, /arrematar com a nossa equipe/); assert.match(limpa, /\[\[PERFIL: interesse=curso\]\]/); assert.doesNotMatch(limpa, /mínimo/);
+console.log('✓ trava: explicação de leilão não sai para quem não paga');
