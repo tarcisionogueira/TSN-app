@@ -1,6 +1,6 @@
 // Ligação ativa pelo WhatsApp (api/_wa-ligacao.js + leitura no webhook).
 import assert from 'node:assert/strict';
-import { eventosDeLigacao, lerPermissao, telefoneLigavel, textoLigacao, ligacaoEsquecida, aplicarEvento, encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, liberadaAte, perguntouPreferencia } from '../../api/_wa-ligacao.js';
+import { eventosDeLigacao, lerPermissao, telefoneLigavel, textoLigacao, ligacaoEsquecida, aplicarEvento, encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, liberadaAte, perguntouPreferencia, depoisDoPedido, soAceitouLigacao, TEXTO_PEDIDO, TEXTO_PEDIDO_ASSESSORIA, TEXTO_ORIENTACAO, TIPO_ORIENTACAO } from '../../api/_wa-ligacao.js';
 import { lerEntregaWa } from '../../api/whatsapp-webhook.js';
 
 const ID = '00000000-0000-4000-8000-000000000001';
@@ -70,4 +70,25 @@ for (const t of ['Ligação', 'pode ligar', 'Prefiro que me liguem', 'por telefo
 for (const t of ['Vídeo', 'Meeting', 'reunião', 'chamada de vídeo', 'Sim', 'pode ser', 'tanto faz', 'não me liga']) assert.equal(pediuLigacao([t], PREF), false, t);
 assert.equal(pediuLigacao(['Sim'], 'Quer que a gente te ligue por aqui?'), true, 'oferta só de ligação segue aceitando "sim"');
 assert.equal(perguntouPreferencia('Vamos falar por vídeo. Posso te ligar?'), false);
+
+// "Sim" por escrito ao pedido (24/12, caso Wyron): só o botão autoriza; orienta uma vez.
+const PED = `📞 Pedido de autorização para ligar: “${TEXTO_PEDIDO}”`;
+const em = (min) => `2026-12-24T12:${String(min).padStart(2, '0')}:00Z`;
+const nos = (min, texto, tipo = 'text') => ({ direcao: 'enviada', tipo, texto, ocorrido_em: em(min) });
+const ela = (min, texto) => ({ direcao: 'recebida', tipo: 'text', texto, ocorrido_em: em(min) });
+const wyron = [ela(21, 'Sim'), nos(12, PED), ela(11, '[áudio] arruma um jeito de a gente falar')];
+assert.deepEqual(depoisDoPedido(wyron), { orientada: false, resposta: { texto: 'Sim', em: em(21) } });
+assert.equal(depoisDoPedido([...wyron, nos(22, TEXTO_ORIENTACAO, TIPO_ORIENTACAO)]).orientada, true, 'não repete');
+assert.equal(depoisDoPedido([...wyron, nos(22, TEXTO_ORIENTACAO, TIPO_ORIENTACAO), ela(23, 'Sim')]).orientada, true);
+assert.equal(depoisDoPedido([...wyron, nos(22, TEXTO_ORIENTACAO, TIPO_ORIENTACAO), nos(40, PED), ela(41, 'pode')]).orientada, false, 'pedido novo, orientação nova');
+assert.equal(depoisDoPedido([...wyron, ela(23, '📞 Autorizou a ligação pelo WhatsApp')]), null);
+assert.equal(depoisDoPedido([...wyron, ela(23, '📞 Não autorizou a ligação pelo WhatsApp')]), null);
+assert.equal(depoisDoPedido([ela(21, 'Sim')]), null, 'sem pedido');
+assert.equal(depoisDoPedido([nos(12, PED), ela(13, 'Não precisa ligar')]).resposta, null);
+assert.equal(depoisDoPedido([nos(12, PED), nos(14, 'Você já arrematou antes?'), ela(15, 'Sim')]).resposta, null, 'o sim é da outra pergunta');
+assert.equal(depoisDoPedido([nos(12, `📞 Pedido de autorização para ligar: “${TEXTO_PEDIDO_ASSESSORIA}”`), ela(13, 'Pode')]).resposta?.texto, 'Pode');
+assert.equal(depoisDoPedido([nos(12, PED), ela(13, '[áudio] Sim, pode ligar')]).resposta?.texto, 'Sim, pode ligar');
+assert.equal(soAceitouLigacao(['Sim', 'pode ligar'], PED), true);
+assert.equal(soAceitouLigacao(['Sim', 'quanto custa a assessoria?'], PED), false);
+assert.equal(soAceitouLigacao([], PED), false);
 console.log('ok — ligação ativa: eventos, autorização, só Brasil, esquecida, recebida recusada');

@@ -6,6 +6,12 @@
 
 
 
+## 24/12 — Ligação: "Sim" por escrito não autoriza; o sistema orienta a tocar no botão
+
+- **O que houve (Wyron):** o dono pediu autorização para ligar, ele leu e digitou "Sim". A Meta só libera pelo botão do pedido; com a equipe conduzindo, a IA fica calada e ninguém explicava.
+- **Código:** `depoisDoPedido` e `TEXTO_ORIENTACAO` em `api/_wa-ligacao.js`; o respondedor manda a orientação uma vez por pedido (tipo `orientacao_ligacao`), com a IA ou a equipe conduzindo. Não conta como resposta da equipe.
+- **Janela da ligação:** mostra a resposta escrita e se a orientação já saiu, e confere a autorização sozinha a cada 20 s enquanto espera.
+
 ## 24/12 — Avaliação da palestra: "Muito boa" vai para a oferta; comentário só para Regular/Não gostei
 
 - **O que houve (Josefa):** escreveu "Otima" antes de tocar em "Muito boa". A nota escrita virou comentário, nada pronto saiu e a IA foi para o dossiê

@@ -208,7 +208,7 @@ export function textoTom(mensagens = [], agora = Date.now()) {
 // ─── Aprendizado: etapas do funil ────────────────────────────────────────────────────────────────────────────────
 // O que sai sozinho (lembrete, despedida, convite, sala, chegada) não é conversa da IA e não pode virar lição sobre ela.
 const RE_NOSSA_AUTOMATICA = /vou encerrar nosso atendimento|por aqui no aguardo\. Quando quiser ver mais im|antes de eu te deixar à vontade|vaga fica guardada por este WhatsApp|está guardada por este WhatsApp\. É|Te espero lá! 👊|para ver o encerramento:|^Desculpe a demora!|Passando para lembrar|^Oi[^!]*! A palestra |Assiste com calma|Obrigado por ter participado|Quando quiser falar de leilão de imóveis/i;
-export const ehEnvioAutomatico = (m) => m.autor === 'ia' && (['link_sala', 'pedido_ligacao'].includes(m.tipo) || RE_NOSSA_AUTOMATICA.test(String(m.texto || '')));
+export const ehEnvioAutomatico = (m) => m.autor === 'ia' && (['link_sala', 'pedido_ligacao', 'orientacao_ligacao'].includes(m.tipo) || RE_NOSSA_AUTOMATICA.test(String(m.texto || '')));
 
 /** Até onde a conversa chegou. `msgs` em ordem cronológica; `dossie` do perfil ou da conversa. */
 export function etapasDaConversa({ msgs = [], dossie = {}, conv = {}, comprou = false } = {}) {

@@ -49,7 +49,7 @@ import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
-import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA } from './_wa-ligacao.js';
+import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA, TEXTO_ORIENTACAO, TIPO_ORIENTACAO, soAceitouLigacao, depoisDoPedido } from './_wa-ligacao.js';
 import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { transcreverAudiosPendentes, audioParaIa, corrigirSemSom, ehAudio } from './_wa-audio.js';
@@ -1000,12 +1000,30 @@ async function atender(tel, pendentes) {
   // 16/12: o convite da recuperação saiu pela IA depois da conversa da equipe; a resposta a ele é da IA (só a pausa por
   // chamado; pausa explícita de um atendente, `ia_pausada_ate`, continua valendo).
   if (statusChamado && (respondeAoConviteDaIa(nossas) || nossas?.[0]?.tipo === TIPO_CONFIRMAR)) humanoConduz = null;
+  // SIM POR ESCRITO ao pedido de ligação (24/12, caso Wyron): só o botão autoriza. Orienta uma vez, mesmo com a equipe conduzindo.
+  // Falou de outra coisa junto: com a IA, ela mesma orienta (textoPedidoParaIa); com a equipe, orienta e a mensagem segue esperando.
+  if (estadoLigacao === 'ja_pedido') {
+    try {
+      const so = soAceitouLigacao(falas, nossas?.[0]?.texto);
+      if (so || humanoConduz) {
+        const ult = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=direcao,tipo,texto,ocorrido_em,criado_em&order=criado_em.desc&limit=40`)) || [];
+        const dp = depoisDoPedido(ult);
+        if (dp?.resposta && !dp.orientada) {
+          await enviarERegistrar(tel, TEXTO_ORIENTACAO, canal, TIPO_ORIENTACAO);
+          if (so) {
+            await marcar(meus, { resposta_status: 'respondida', resposta_erro: TIPO_ORIENTACAO });
+            return TIPO_ORIENTACAO;
+          }
+        }
+      }
+    } catch (e) { console.error('[wa-resp] orientação da ligação falhou (segue o fluxo normal):', e?.message || e); }
+  }
   let retomou = false;
   if (humanoConduz) {
     const minhasMsgs = pendentes.filter((m) => meus.includes(m.id));
     const maisAntiga = Math.min(...minhasMsgs.map((m) => Date.parse(m.criado_em)).filter(Number.isFinite));
     const desde = new Date(Number.isFinite(maisAntiga) ? maisAntiga : agora).toISOString();
-    const respondeu = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&tipo=not.in.(pedido_ligacao,${TIPO_LINK_SALA})&criado_em=gt.${encodeURIComponent(desde)}&select=id&limit=1`);
+    const respondeu = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&direcao=eq.enviada&tipo=not.in.(pedido_ligacao,${TIPO_ORIENTACAO},${TIPO_LINK_SALA})&criado_em=gt.${encodeURIComponent(desde)}&select=id&limit=1`);
     if (respondeu?.length) {
       await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'humano respondeu' });
       return 'humano_respondeu';

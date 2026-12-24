@@ -61,6 +61,21 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
   }, [chamadoId]);
   useEffect(() => { carregar(); }, [carregar]);
 
+  // Esperando a pessoa tocar no pedido: confere sozinho, para o botão Ligar aparecer sem precisar clicar em "Conferir de novo".
+  const esperando = estado?.permissao?.status === 'no_permission' && !estado.permissao.pode_pedir && fase === 'parado';
+  useEffect(() => {
+    if (!esperando) return undefined;
+    const t = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const e = await lerJson(await apiCall(`/api/wa-ligacao?chamado_id=${encodeURIComponent(chamadoId)}`));
+        setEstado(e);
+        if (e.permissao.status !== 'no_permission') setAviso('');
+      } catch (e) { console.warn('[ligacao] conferir autorização:', e?.message || e); }
+    }, 20000);
+    return () => clearInterval(t);
+  }, [esperando, chamadoId]);
+
   const soltarAudio = useCallback(() => {
     const l = lig.current;
     l.viva = false;
@@ -297,6 +312,9 @@ export default function LigacaoWa({ chamadoId, nome, aoFechar }) {
       ) : !estado ? (!erro && <div style={{ color: '#64748b' }}><Loader2 size={14} style={{ verticalAlign: 'middle' }} /> Conferindo a autorização…</div>)
         : p.status === 'no_permission' ? (<>
           <div style={{ marginBottom: 10 }}>Para ligar, a pessoa precisa autorizar no WhatsApp. A autorização vale 7 dias (ou sempre, se ela escolher).</div>
+          {estado.por_escrito && <div role="status" style={{ marginBottom: 10, padding: '8px 10px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e' }}>
+            <strong>Respondeu por escrito, mas não tocou no botão.</strong> Às {new Date(estado.por_escrito.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} escreveu “{estado.por_escrito.texto}”, e o WhatsApp só libera pelo botão do pedido. {estado.por_escrito.orientada ? 'A orientação para tocar no botão já foi enviada.' : 'Oriente a pessoa a tocar no botão do pedido e escolher permitir.'}
+          </div>}
           {podePedir
             ? <button type="button" onClick={pedir} disabled={fase === 'pedindo'} style={botao('#0D63DB', fase === 'pedindo')}><Phone size={16} /> {fase === 'pedindo' ? 'Enviando…' : 'Pedir para ligar'}</button>
             : <div style={{ color: '#b45309' }}>{porqueNaoPede}</div>}

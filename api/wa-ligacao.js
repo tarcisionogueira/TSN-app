@@ -11,7 +11,7 @@ export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { getUser } from './_auth.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
-import { graphLigacao, acaoNaLigacao, telefoneLigavel, lerPermissao, aplicarEvento, registrarNaConversa, enviarPedidoLigacao, liberadaAte, TEXTO_PEDIDO } from './_wa-ligacao.js';
+import { graphLigacao, acaoNaLigacao, telefoneLigavel, lerPermissao, aplicarEvento, registrarNaConversa, enviarPedidoLigacao, liberadaAte, depoisDoPedido, TEXTO_PEDIDO } from './_wa-ligacao.js';
 import { caminhoGravacao, enderecoDeEnvio } from './_wa-ligacao-resumo.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -91,7 +91,16 @@ export default async function handler(req, res) {
         await sb('PATCH', `wa_conversas?telefone=eq.${conv.telefone}`, { ligacao_liberada_ate: ate }, 'return=minimal')
           .catch((e) => console.warn('[wa-ligacao] etiqueta de liberado não atualizada:', e?.message || e));
       }
-      res.status(200).json({ permissao, gasto, janela_aberta: janela, optout: !!conv.optout_em });
+      // Disse "sim" por escrito e não tocou no botão: a janela explica por que ainda não libera (24/12).
+      let porEscrito = null;
+      if (permissao.status === 'no_permission') {
+        try {
+          const ult = await sb('GET', `wa_mensagens?telefone=eq.${conv.telefone}&select=direcao,tipo,texto,ocorrido_em,criado_em&order=criado_em.desc&limit=40`);
+          const dp = depoisDoPedido(ult);
+          if (dp?.resposta) porEscrito = { ...dp.resposta, orientada: dp.orientada };
+        } catch (e) { console.warn('[wa-ligacao] resposta por escrito não conferida:', e?.message || e); }
+      }
+      res.status(200).json({ permissao, por_escrito: porEscrito, gasto, janela_aberta: janela, optout: !!conv.optout_em });
       return;
     }
 

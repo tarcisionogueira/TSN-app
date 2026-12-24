@@ -72,6 +72,36 @@ export function pediuLigacao(textos, nossaUltima = '') {
   return RE_OFERECEMOS.test(plano(nossaUltima)) && ts.some((t) => t.length <= 60 && !t.includes('?') && RE_ACEITA.test(t.trim()));
 }
 
+/**
+ * SIM POR ESCRITO (24/12, caso Wyron): a pessoa leu o pedido e digitou "Sim" em vez de tocar no botão. Para a Meta isso não autoriza
+ * nada, e com a equipe conduzindo ninguém avisava. A orientação sai uma vez por pedido.
+ */
+export const TIPO_ORIENTACAO = 'orientacao_ligacao';
+export const TEXTO_ORIENTACAO = 'Falta só um toque para liberar a ligação: suba até a mensagem em que pedimos para te ligar, toque no botão dela e escolha permitir. O WhatsApp só libera pelo botão, não pela resposta escrita.';
+const RE_PEDIDO = /^📞 Pedido de autorização/;
+const semMarca = (t) => String(t || '').replace(/^\s*\[áudio\]\s*/i, '');
+
+/** Todas as falas são só o aceite/pedido da ligação? (aí a orientação responde tudo). Função pura. */
+export const soAceitouLigacao = (falas, nossaUltima = '') => falas.length > 0 && falas.every((f) => pediuLigacao([semMarca(f)], nossaUltima));
+
+/**
+ * O que houve depois do último pedido. `msgs` = mensagens da conversa em qualquer ordem. Devolve null (sem pedido, ou ela respondeu
+ * pelo botão) ou { orientada, resposta: { texto, em } | null }. Função pura.
+ */
+export function depoisDoPedido(msgs) {
+  const t = (m) => Date.parse(m.ocorrido_em || m.criado_em) || 0;
+  const ord = [...(msgs || [])].sort((a, b) => t(a) - t(b));
+  const i = ord.findLastIndex((m) => m.direcao === 'enviada' && RE_PEDIDO.test(m.texto || ''));
+  if (i < 0) return null;
+  let nossa = ord[i].texto, orientada = false, resposta = null;
+  for (const m of ord.slice(i + 1)) {
+    if (m.direcao === 'enviada') { if (m.tipo === TIPO_ORIENTACAO) orientada = true; else nossa = m.texto || ''; continue; }
+    if (/^📞 (Não a|A)utorizou/.test(m.texto || '')) return null;
+    if (pediuLigacao([semMarca(m.texto)], nossa)) resposta = { texto: semMarca(m.texto).slice(0, 80), em: m.ocorrido_em || m.criado_em };
+  }
+  return { orientada, resposta };
+}
+
 /** Manda o pedido de autorização da Meta. { wamid } ou { erro }. */
 export async function enviarPedidoLigacao(telefone, graph = graphLigacao, texto = TEXTO_PEDIDO) {
   const r = await graph('POST', 'messages', { messaging_product: 'whatsapp', recipient_type: 'individual', to: telefone, type: 'interactive',
