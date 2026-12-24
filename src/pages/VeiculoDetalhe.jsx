@@ -629,7 +629,7 @@ export default function VeiculoDetalhe() {
         )}
         {v.status_patio === 'indefinido' && (
           <div style={{ fontSize: 12, color: '#9a3412', fontWeight: 700, marginTop: 6, background: '#ffedd5', padding: '6px 10px', borderRadius: 8, lineHeight: 1.45 }}>
-            ⚠ Localização não confirmada: pergunte ao leiloeiro onde está o carro. O anúncio não diz se ele já foi recolhido; pode ainda estar com o devedor e precisar ser retomado.
+            ⚠ Localização não confirmada: pergunte ao leiloeiro onde está o carro. Não achamos no anúncio se ele já foi recolhido; pode ainda estar com o devedor e precisar ser retomado.
           </div>
         )}
         {patio.mapaUrl && (

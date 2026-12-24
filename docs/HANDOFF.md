@@ -6,6 +6,14 @@
 
 
 
+## 23/12 — Veículos: "Localização não confirmada" aparece com aviso, em todos os sites
+
+- **Pedidos do dono:** "Mostrar com aviso" (281 dos sites novos) e "Mostrar os 604" (demais sites). O `status_patio` segue `indefinido`; quem libera é
+  `veiculos_leilao.exibir_com_aviso`, calculado em `trg_veiculo_origem_venda`. E-mails e curadoria não incluem. Para voltar atrás num escopo: `veiculo_fonte_com_aviso` (`'*'` = todas).
+- **Segue fora:** texto que diz que o bem está com o devedor/depositário.
+- **Defeito achado:** `veiculos_vitrine` (o que o cliente lê) só tinha `confirmado`; a liberação de `nao_confirmado` em 06/12 só valia na tela da equipe. Corrigido.
+- **Imóvel na busca de carros:** `lote_nao_e_veiculo` passou a barrar sala, casa, loja, terreno, gleba e cadeiras (23 itens, 2 já visíveis).
+
 ## 23/12 — WhatsApp: uma retomada por silêncio, escrita a partir da conversa, e botão "Devolver para a IA"
 
 **Pedidos do dono:** a IA deve interpretar as falas do lead e conduzir ao evento, à Assessoria, ao curso ou à mensalidade; e um jeito de devolver a conversa à IA.

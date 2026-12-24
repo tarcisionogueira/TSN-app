@@ -26,7 +26,7 @@ const POR_PAGINA = 20;
 // 06/12 (dono, "Libere ambos"): só fica fora o veículo que ainda precisa de RETOMADA (o executado esconde o carro).
 // 'nao_confirmado' volta, com selo: local de vistoria informado OU origem não identificada sem sinal de retomada
 // (trigger trg_veiculo_origem_venda). 'indefinido' = judicial sem prova, "em mãos de" ou sinal de retomada — fora.
-// 23/12 (dono, "Mostrar com aviso"): nos sites de veiculo_fonte_com_aviso o 'indefinido' também aparece, com selo próprio —
+// 23/12 (dono, "Mostrar com aviso"): nos sites de veiculo_fonte_com_aviso (hoje todos) o 'indefinido' também aparece, com selo próprio —
 // o banco marca exibir_com_aviso, nunca quando o texto diz que o carro está com o devedor.
 const PATIO_VISIVEL = 'status_patio.in.(confirmado,nao_confirmado),exibir_com_aviso.is.true';
 const COLUNAS = [
@@ -863,7 +863,7 @@ export default function BuscaVeiculos({ embutido = false } = {}) {
                       <span title="Não há sinal de que o veículo esteja com o devedor ou precise ser retomado — mas o leiloeiro não confirma que já foi recolhido a pátio. Confira no edital antes do lance." style={{ fontSize: 9, fontWeight: 800, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 8 }}>Pátio não confirmado</span>
                     )}
                     {v.status_patio === 'indefinido' && (
-                      <span title="O anúncio não diz onde o carro está. Pode ainda estar com o devedor e precisar ser retomado. Pergunte ao leiloeiro antes do lance." style={{ fontSize: 9, fontWeight: 800, background: '#ffedd5', color: '#9a3412', padding: '1px 6px', borderRadius: 8 }}>⚠️ Localização não confirmada</span>
+                      <span title="Não achamos no anúncio onde o carro está. Pode ainda estar com o devedor e precisar ser retomado. Pergunte ao leiloeiro antes do lance." style={{ fontSize: 9, fontWeight: 800, background: '#ffedd5', color: '#9a3412', padding: '1px 6px', borderRadius: 8 }}>⚠️ Localização não confirmada</span>
                     )}
                     {v.is_sucata && (
                       <span title="Vendido sem ATPV-E — só certificado de baixa; a transferência não é a padrão" style={{ fontSize: 9, fontWeight: 800, background: '#fecaca', color: '#991b1b', padding: '1px 6px', borderRadius: 8 }}>⚠️ Sucata</span>
