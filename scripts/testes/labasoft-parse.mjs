@@ -45,5 +45,10 @@ const carro = det('labasoft-karla-carro', 111, K);
 eq('Karla: carro aberto, mas não é imóvel', [carro.encerrado, carro.naoImovel, carro.valor_minimo, carro.valor_minimo_2], [false, true, 14000, 7000]);
 eq('Braga: "Labasoft testando" fica fora', det('labasoft-braga-teste', 1, TENANTS.braga).teste, true);
 
+// ── 24/12: carro da Justiça Federal entrou como "Imóvel Rural" (o tipo saía do edital) ──
+const { tituloDeBemMovel } = await import('../lib/labasoft-parse.mjs');
+eq('título de bem móvel', ['FIAT/UNO MILLE FIRE 2005/2005', 'IVEC DAILY 2008/2008', 'máquina MK9 série R-832', 'REB/POLIMEC RA 700, 2004', 'POLO SEDAN 1.6 2007', '01 CONTEINER', 'SIENA FIRE FLEX ANO/MODELO 2008/', '07 CAMINHÕES SUCATEADOS'].every(tituloDeBemMovel), true);
+eq('título de imóvel não é barrado', ['NOVA IGUAÇÚ', 'APARTAMENTO EM COPACABANA 2', 'CASA EM CASCADURA', 'LOTE COM 13 SALAS - TIJUCA', 'ANGRA DOS REIS', 'MACAÉ'].some(tituloDeBemMovel), false);
+
 console.log(falhas ? `\n${falhas} falha(s), ${ok} ok` : `✓ labasoft: ${ok}/${ok} asserções`);
 if (falhas) process.exit(1);

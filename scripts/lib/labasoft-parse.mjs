@@ -13,6 +13,7 @@
  */
 import { inferirTipo, checarQualidade } from './leilaopro-parse.mjs';
 import { montarDocumentos, docsDoHtml } from './docs-do-lote.mjs';
+import { ehVeiculoInteiro } from './veiculo-do-lote.mjs';
 import { num, plaus, montarRowDom, cidadeNestaCidade } from './dom-parse-util.mjs';
 import { decodificarEntidades, extrairAreaM2 } from '../../api/_texto-imovel.js';
 import { normCidade } from './inferir-uf.mjs';
@@ -112,6 +113,9 @@ export function cidadeDoBem(titulo, texto, ufPadrao) {
   return { cidade: null, estado: null };
 }
 
+// 24/12: "FIAT/UNO MILLE FIRE 2005/2005" virava "Imóvel Rural" porque o tipo saía do edital da Justiça Federal.
+export const tituloDeBemMovel = (t) => ehVeiculoInteiro(t) || /\b(?:m[áa]quinas?|caminh[ãõ](?:o|es)|sucat\w*|reboque|motocicleta|sedan|hatch|cont[êe]iner(?:es)?|ano\/modelo)\b|^REB\/|\b(?:19|20)\d{2}\/(?:19|20)\d{2}\b/i.test(t);
+
 export function parseDetalhe(html, url, { agora = new Date(), tenant } = {}) {
   const h = String(html || '');
   const cab = limpar((h.match(/<h1[^>]*labasoft_h1[^>]*>([\s\S]*?)<\/h1>/i) || [])[1]);
@@ -159,7 +163,7 @@ export function parseDetalhe(html, url, { agora = new Date(), tenant } = {}) {
     titulo: tipo !== 'Bem' ? tituloDe(tipo === tipoTitulo ? titulo : bem, cidade, estado) : tituloDe(bem, cidade, estado),
     cidade, estado,
     // Nada de imóvel no título nem no começo do texto do bem ("Carro VECTRA MILENIUM") = não é imóvel.
-    naoImovel: tipo === 'Bem',
+    naoImovel: tipo === 'Bem' || (tipoTitulo === 'Bem' && tituloDeBemMovel(titulo)),
     valor_avaliacao: avaliacao, // só do texto: o "A partir de" da 1ª praça do Schulmann já é 50% da avaliação
     valor_minimo: minimo,
     valor_minimo_2: proxima?.valor && proxima.valor !== minimo ? proxima.valor : null,
