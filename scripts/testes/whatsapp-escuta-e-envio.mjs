@@ -57,6 +57,15 @@ const fake = (status, corpoResp) => async () => new Response(JSON.stringify(corp
 assert.equal(await enviarTextoWa('5575999998888', 'oi', { token: 't', phoneId: '1', fetchImpl: fake(200, { messages: [{ id: 'wamid.OK' }] }) }), 'wamid.OK');
 await assert.rejects(enviarTextoWa('5575999998888', 'oi', { token: 't', phoneId: '1', fetchImpl: fake(200, {}) }), /sem id/);
 await assert.rejects(enviarTextoWa('5575999998888', 'oi', { token: 't', phoneId: '1', fetchImpl: fake(400, { error: { message: 'Re-engagement message' } }) }), /Re-engagement/);
+// Dois números (13/12): entrega para OUTRO phone_number_id é ignorada; a do nosso e a sem metadata seguem.
+{
+  const msg = (id, pid) => ({ field: 'messages', value: { ...(pid ? { metadata: { phone_number_id: pid } } : {}), messages: [{ id, from: '5511999990000', timestamp: '1700000000', type: 'text', text: { body: 'oi' } }] } });
+  const corpo2 = { entry: [{ changes: [msg('w.nosso', '111'), msg('w.outro', '222'), msg('w.semmeta', null)] }] };
+  const r = lerEntregaWa(corpo2, '111');
+  assert.deepEqual(r.mensagens.map((m) => m.wamid), ['w.nosso', 'w.semmeta']);
+  assert.equal(r.ignoradas, 1);
+  assert.equal(lerEntregaWa(corpo2).mensagens.length, 3, 'sem WA_PHONE_NUMBER_ID não filtra (comportamento antigo)');
+}
 console.log('✓ whatsapp: escuta, assinatura, telefone e envio conferidos');
 
 // 01/10 — anúncio Clique-para-WhatsApp: o `referral` da 1ª mensagem vira wa_conversas.origem.

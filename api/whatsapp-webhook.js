@@ -105,16 +105,22 @@ export function textoDaMensagem(m) {
   return `[${m.type || 'mensagem'}]`;
 }
 
-/** Extrai tudo de um corpo de webhook. Função pura (testável sem rede). */
-export function lerEntregaWa(corpo) {
+/** Extrai tudo de um corpo de webhook. Função pura (testável sem rede).
+ *  `numeroDestino` (13/12): o phone_number_id deste app (WA_PHONE_NUMBER_ID). Entrega cujo
+ *  `value.metadata.phone_number_id` é OUTRO número é descartada — é de outra operação (a holding tem número
+ *  e app próprios) e não pode virar conversa nem resposta do BidPro. Sem metadata (eventos de conta) segue. */
+export function lerEntregaWa(corpo, numeroDestino) {
   const conversas = new Map();   // telefone → { telefone, nome?, ultima_msg_deles_em?, ia_pausada_ate? }
   const mensagens = [];
   const statuses = [];
   const eventos = [];
   const ligacoes = [];
+  let ignoradas = 0;
   for (const entry of Array.isArray(corpo?.entry) ? corpo.entry : []) {
     for (const ch of Array.isArray(entry?.changes) ? entry.changes : []) {
       const v = ch?.value || {};
+      const destino = v.metadata?.phone_number_id ? String(v.metadata.phone_number_id) : '';
+      if (numeroDestino && destino && destino !== String(numeroDestino)) { ignoradas += 1; continue; }
       // FREIOS DO NÚMERO (10/12, arena): qualidade do número, reclassificação e status/qualidade de
       // modelo chegam em `field`s próprios. Antes eram descartados — o rebaixamento aconteceria em
       // silêncio. Agora todo `field` que não é mensagem vira linha em `wa_eventos_conta`.
@@ -182,7 +188,7 @@ export function lerEntregaWa(corpo) {
       }
     }
   }
-  return { conversas: [...conversas.values()], mensagens, statuses, eventos, ligacoes };
+  return { conversas: [...conversas.values()], mensagens, statuses, eventos, ligacoes, ignoradas };
 }
 
 const RUINS_MODELO = new Set(['REJECTED', 'PAUSED', 'DISABLED', 'FLAGGED', 'REINSTATED_PAUSED']);
@@ -304,7 +310,8 @@ export default async function handler(req, ctx) {
   try { corpo = JSON.parse(new TextDecoder().decode(bytes)); }
   catch (e) { console.error('[wa] corpo assinado mas ilegível:', String(e?.message || e)); return json({ ok: true, ignorado: 'corpo_ilegivel' }); }
 
-  const { conversas, mensagens, statuses, eventos, ligacoes } = lerEntregaWa(corpo);
+  const { conversas, mensagens, statuses, eventos, ligacoes, ignoradas } = lerEntregaWa(corpo, (process.env.WA_PHONE_NUMBER_ID || '').trim() || undefined);
+  if (ignoradas) console.warn(`[wa] ${ignoradas} entrega(s) para outro número ignorada(s) (não é o WA_PHONE_NUMBER_ID deste app)`);
   const agora = new Date().toISOString();
   try {
     // #707: número antigo chega SEM o nono dígito; passa a usar o telefone da conversa que já existe. O gatilho
