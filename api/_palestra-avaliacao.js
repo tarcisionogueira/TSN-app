@@ -72,7 +72,7 @@ export function palestraAvaliada(hist = [], agora = Date.now()) {
  */
 export function textoPosAvaliacao(data, agenda) {
   return `\n\n## ELA JÁ ASSISTIU À PALESTRA (${data}) E FOI CONVIDADA A AVALIAR (vale acima de EVENTOS, OBJETIVO e ESTÁGIO): `
-    + 'não convide para palestra, aula nem grupo. PRIMEIRO veja se ela disse que não tem interesse agora: então só agradeça a avaliação e se despeça, SEM pergunta e SEM oferta (vale acima de qualquer diretriz). Nos outros casos, um passo por mensagem, com UMA pergunta: '
+    + 'não convide para palestra, aula nem grupo; não se apresente nem pergunte como chamá-la (o convite já foi no nome dela). PRIMEIRO veja se ela disse que não tem interesse agora: então só agradeça a avaliação e se despeça, SEM pergunta e SEM oferta (vale acima de qualquer diretriz). Nos outros casos, um passo por mensagem, com UMA pergunta: '
     + '1) FEEDBACK: a última fala dela é a nota ou o comentário? COMECE agradecendo em meia frase e citando o que ela gostou ou sentiu falta. Crítica: reconheça sem se justificar e sem prometer mudança; se ficou uma dúvida do conteúdo, responda. '
     + '2) DOSSIÊ: siga pela primeira lacuna do DOSSIÊ ligada ao que ela comentou (objetivo, cidade e tipo, quanto tem de reserva, o que trava o primeiro lance). '
     + '3) CURSO: sabe o objetivo e o que trava (medo de errar, não saber analisar edital, não saber começar), ou ela perguntou? Não pergunte mais nada antes: apresente JÁ o Pronto para Arrematar em 7 Dias como a continuação da palestra, ligado ao que ela contou, com preço e link do CATÁLOGO e a marca [[OFERTA: ...]] dele. Achou caro: o Investidor Pro. '
