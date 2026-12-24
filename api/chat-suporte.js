@@ -259,7 +259,7 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
       .catch((e) => { console.warn('[suporte] refeita do valor mínimo falhou (entra o texto certo):', e?.message || e); return null; });
     textoIa = refeita && !minimoErrado(refeita) ? refeita : comMinimoCerto(refeita || textoIa);
   }
-  textoIa = revisarConsorcio(textoIa, nota);
+  textoIa = revisarConsorcio(textoIa, nota, mensagens);
   let resposta = textoIa
     || 'Não consegui processar sua mensagem no momento. Passei a sua conversa para a nossa equipe. [[ESCALAR]]';
   // [[BUG]] = falha de plataforma (registra p/ correção) — também aciona um humano (escalar).

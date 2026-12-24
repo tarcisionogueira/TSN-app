@@ -163,7 +163,22 @@ export const comMinimoCerto = (texto) => [MINIMO_CERTO, ...(String(texto || '').
  * CONSÓRCIO de quem tem capital: garante no código o que a IA esquecia no ensaio (24/12): dizer que o lance não garante a
  * contemplação, e não chamar o caminho de "consórcio + leilão". Só mexe quando a nota de capital valeu. Puro.
  */
-export function revisarConsorcio(texto, nota) {
+const PERGUNTA_PARCELA = 'Que valor de parcela do consórcio cabe no seu mês?';
+/** Quem NÃO tem capital: saem as perguntas da IA (ela perguntava reserva, cidade, aluguel) e a ideia de que a carta só serve depois do arremate. */
+function semCapital(texto, jaPerguntou) {
+  const marcas = texto.match(/\[\[[^\]]*\]\]/g) || [];
+  const paragrafos = texto.replace(/\[\[[^\]]*\]\]/g, '').split(/\n+/).map((p) => p.split(/(?<=[.!?])\s+/)
+    .filter((f) => !/\?\s*\S{0,3}$/.test(f)
+      && !/(carta|cons[óo]rcio|ela).{0,60}(s[óo] )?(depois|ap[óo]s)[^.!?]{0,40}(compr|arremat|im[óo]vel j[áa]|j[áa] (ter|é seu))|(formas|outra forma) de pagamento|mando o link/i.test(f)).join(' ').trim()).filter(Boolean);
+  let t = paragrafos.join('\n\n');
+  if (!/650/.test(t)) t = `${t}\n\nTemos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês. O sorteio não tem data e pode demorar.`.trim();
+  if (!t.includes(LINK_ALAVANCAGEM)) t = `${t}\n\nPara registrar o interesse, é por aqui: ${LINK_ALAVANCAGEM}`;
+  return [t, ...(jaPerguntou ? [] : [`\n${PERGUNTA_PARCELA}`]), ...marcas].join('\n');
+}
+export function revisarConsorcio(texto, nota, mensagens = []) {
+  if (texto && String(nota || '').includes('Ela NÃO tem capital')) {
+    return semCapital(String(texto), (mensagens || []).some((m) => String(m?.conteudo || '').includes(PERGUNTA_PARCELA)));
+  }
   if (!texto || !String(nota || '').includes('Ela TEM capital')) return texto;
   let t = String(texto).replace(/cons[óo]rcio\s*(\+|e|com)\s*leil[ãa]o/gi, 'consórcio para aluguel');
   const avisou = /(n[ãa]o|nem|sem)[^.!?\n]{0,40}(garant|certeza)/i.test(t);

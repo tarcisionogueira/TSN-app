@@ -110,3 +110,18 @@ assert.equal(revisarConsorcio(semAviso, ''), semAviso); assert.equal(revisarCons
 assert.match(notaDaDuvida('Consórcio serve?', [C('Não tenho dinheiro guardado')]), /Que valor de parcela do consórcio cabe no seu mês\?/);
 assert.match(notaDaDuvida('No segundo leilão do banco, qual é o menor valor que aceitam?', null, true), /abaixo da metade ele não pode aceitar/);
 console.log('✓ aviso de garantia, consórcio sem leilão, pergunta da parcela e valor mínimo do segundo leilão');
+
+// Sem capital: só a instrução falhou em duas rodadas seguidas (frases reais); o código fecha com a pergunta da parcela.
+const notaSem = notaDaDuvida('Consórcio serve?', [C('Não tenho dinheiro guardado, consigo pagar uma parcela')]);
+const linkA = 'https://www.bidprobrasil.com.br/#/alavancagem';
+for (const f of [
+  'A carta de consórcio contemplada compra o imóvel numa venda comum, não direto no leilão.\n\nTemos um parceiro com grupos de 650 pessoas; 2 a 3 saem sorteadas por mês. O sorteio não tem data certa e pode demorar, mas se quiser registrar seu interesse, mando o link.\n\nAntes disso, quanto você tem guardado agora para dar o lance? E qual cidade você quer comprar?\n[[DOSSIE: objetivo=aluguel]]',
+  `Consórcio é uma boa alavancagem, mas só depois de você já ter o imóvel comprado.\n\nTemos um parceiro com grupos de 650 pessoas, com 2 a 3 contempladas por mês. Sorteio não tem data marcada e pode demorar, mas se quiser registrar, é por aqui: ${linkA}\n\nEnquanto isso, dá pra usar outras formas de pagamento. Qual cidade você está pensando?`,
+]) {
+  const t = revisarConsorcio(f, notaSem);
+  assert.equal((t.match(/\?/g) || []).length, 1, t); assert.match(t, /Que valor de parcela do consórcio cabe no seu mês\?/);
+  assert.equal(t.split(linkA).length, 2, t); assert.match(t, /650/); assert.doesNotMatch(t, /cidade|formas de pagamento|já ter o imóvel/);
+}
+assert.match(revisarConsorcio('Oi.\n[[DOSSIE: a=b]]', notaSem), /\[\[DOSSIE: a=b\]\]$/);
+assert.doesNotMatch(revisarConsorcio('Certo.', notaSem, [F('Que valor de parcela do consórcio cabe no seu mês?')]), /Que valor de parcela/);
+console.log('✓ consórcio sem capital: uma pergunta só, a da parcela, com o link');
