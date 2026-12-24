@@ -175,6 +175,7 @@
     "testar:parquedosleiloes": "node scripts/testes/parquedosleiloes-parse.mjs",
     "testar:mercadobomvalor": "node scripts/testes/mercadobomvalor-parse.mjs",
     "testar:campolina": "node scripts/testes/campolina-parse.mjs",
+    "testar:seuimovelbb": "node scripts/testes/seuimovelbb-parse.mjs",
     "testar:catalogos-extras": "node scripts/testes/catalogos-extras.mjs",
     "testar:parecer-pre-leilao": "node scripts/testes/parecer-pre-leilao.mjs",
     "testar:botelho": "node scripts/testes/botelho-parse.mjs",

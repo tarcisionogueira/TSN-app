@@ -34,6 +34,8 @@ export const ALLOWED_HOSTS = new Set([
   'grupolance.com.br', 'www.grupolance.com.br',
   // Banco do Brasil
   'seuimovelbb.com.br', 'www.seuimovelbb.com.br', 'www42.bb.com.br',
+  // Operadora da venda do Seu Imóvel BB: matrícula e condições de venda em PDF (24/12).
+  'escritoriodeleiloes.com.br', 'www.escritoriodeleiloes.com.br',
 ]);
 
 /** Retorna true se a URL é https e o hostname está na whitelist exata. */

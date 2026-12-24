@@ -1,0 +1,704 @@
+<!DOCTYPE HTML>
+<html lang="pt-BR">
+            <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, user-scalable=yes">
+        <meta name="apple-mobile-web-app-title" content="Escritório de Leilões">
+        <meta name="application-name" content="Escritório de Leilões">
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="Escritório de Leilões">
+        <meta property="og:image:alt" content="Gestão em Venda Diretas e Leilões :: Escritório de Leilões">
+        <meta name="copyright" content="2024 © Escritório de Leilões - Todos os direitos reservados">
+        <meta name="audience" content="all">
+        <meta name="description" content="Gestão em Venda Diretas e Leilões">
+        <meta name="robots" content="index, follow">
+        <title>Escritório de Leilões :: Gestão em Venda Diretas e Leilões</title>
+        <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.min.css" rel="stylesheet">
+        <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet" integrity="sha512-z3gLpd7yknf1YoNbCzqRKc4qyor8gaKU1qmn+CShxbuBusANI9QpRohGBreCFkKxLhei6S9CQXFEbbKuqLg0DA==" crossorigin="anonymous" referrerpolicy="no-referrer">
+        <link href="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick.min.css" rel="stylesheet" integrity="sha512-yHknP1/AwR+yx26cB1y0cjvQUMvEa2PFzt1c9LlS4pRQ5NOTZFWbhBig+X9G9eYW/8m0/4OXNx8pxJ6z57x0dw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+        <link href="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick-theme.min.css" rel="stylesheet" integrity="sha512-17EgCFERpgZKcm0j0fEq1YCJuyAWdz9KUtv1EjVuaOz8pDnh/0nZxmU6BBXwaaxqoi9PQXnRWqlcDB027hgv9A==" crossorigin="anonymous" referrerpolicy="no-referrer">
+        <link href="https://cdnjs.cloudflare.com/ajax/libs/fancybox/3.5.7/jquery.fancybox.min.css" rel="stylesheet" crossorigin="anonymous" referrerpolicy="no-referrer">
+                        <link href="css/base.css" rel="stylesheet">
+        <link href="css/lote.css" rel="stylesheet">        
+        
+        
+            </head>
+    <body>
+                <div class="container-fluid cabecalho">
+            <div class="container">
+                <div id="topbar">
+                    <div class="container">
+                        <div class="row">
+                            <div class="col-2 px-0">
+                                <a href="/"><img src="/acervo/logomarca-topo.png" alt="Logomarca" id="logomarca-topo"></a>
+                            </div>
+                            <div class="col-2 px-0">
+                                <div class="input-group flex-nowrap topbar-pesquisa">
+                                    <span class="input-group-text no-bg no-bd px-2" id="addon-wrapping">
+                                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M13.9998 14L11.1064 11.1067" stroke="#2D3D58" stroke-width="1.33333" stroke-linecap="round" stroke-linejoin="round"/>
+                                            <path d="M7.33333 12.6667C10.2789 12.6667 12.6667 10.2789 12.6667 7.33333C12.6667 4.38781 10.2789 2 7.33333 2C4.38781 2 2 4.38781 2 7.33333C2 10.2789 4.38781 12.6667 7.33333 12.6667Z" stroke="#2D3D58" stroke-width="1.33333" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </span>
+                                    <input type="text" class="form-control no-bd topbar-pesquisa-campo ps-0 pe-1" placeholder="Pesquise um ativo" aria-label="Pesquise um ativo" aria-describedby="addon-wrapping" id="pesquisaExpressao" value="">
+                                </div>
+                            </div>
+                            <div class="col-6 d-flex justify-content-center align-items-center px-4 montserrat-500">
+                                <a href="/como-participar" class="btn  btn-1 bg-1 fg-0 bd-1 ft-14 px-2 mx-3">Como participar</a>
+                                <a href="/parceiros" class="btn  btn-1 bg-1 fg-0 bd-1 ft-14 px-2 mx-3">Parceiros</a>
+                                <a href="/sobre-nos" class="btn  btn-1 bg-1 fg-0 bd-1 ft-14 px-2 mx-3">Sobre nós</a>
+                                <a href="/contato" class="btn  btn-1 bg-1 fg-0 bd-1 ft-14 px-2 mx-3">Contato</a>
+                            </div>
+                            <div class="col-2 px-0 d-flex justify-content-end align-items-center">
+                                                                <a href="/cadastro" class="btn btn-0 bg-0 fg-1 bd-0 ft-14 btn-32 montserrat-500 me-2">Cadastre-se</a>
+                                <a href="/entrar" class="btn btn-1 bg-1 fg-0 bd-0 ft-14 btn-32 montserrat-500">
+                                    <svg width="17" height="17" viewBox="0 0 17 17" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-2">
+                                        <path d="M0.5 14.839C0.5 11.85 2.99714 9.42698 8.1 9.42698C13.2029 9.42698 15.7 11.85 15.7 14.839C15.7 15.3145 15.3531 15.7 14.9251 15.7H1.2749C0.846935 15.7 0.5 15.3145 0.5 14.839Z" stroke="currentColor"/>
+                                        <path d="M10.95 3.35C10.95 4.92401 9.67401 6.2 8.1 6.2C6.52599 6.2 5.25 4.92401 5.25 3.35C5.25 1.77599 6.52599 0.5 8.1 0.5C9.67401 0.5 10.95 1.77599 10.95 3.35Z" stroke="currentColor"/>
+                                    </svg>
+                                    Login
+                                </a>
+                                                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div id="navbar">
+                    <div class="container-fluid">
+                        <div class="row">
+                            <div class="col-2 ps-0">
+                                <button class="btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#navbar-menu" aria-controls="navbar-menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 5H20" stroke="#0F2747" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 12H20" stroke="#0F2747" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 19H20" stroke="#0F2747" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                            </div>
+                            <div class="col-8 px-0">
+                                <a href="/"><img src="/acervo/logomarca-topo.png" alt="Logomarca" id="logomarca-topo"></a>
+                            </div>
+                            <div class="col-2 pe-0">
+                                <button class="btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#navbar-busca" aria-controls="navbar-busca"><svg width="25" height="25" viewBox="0 0 25 25" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M21.4414 21.4415L17.0102 17.0103" stroke="#2D3D58" stroke-width="2.04204" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.2312 19.3998C15.7424 19.3998 19.3994 15.7428 19.3994 11.2316C19.3994 6.72048 15.7424 3.06348 11.2312 3.06348C6.72006 3.06348 3.06306 6.72048 3.06306 11.2316C3.06306 15.7428 6.72006 19.3998 11.2312 19.3998Z" stroke="#2D3D58" stroke-width="2.04204" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="offcanvas offcanvas-top navbar-menu-corpo" data-bs-backdrop="false" tabindex="-1" id="navbar-menu" aria-labelledby="navbar-menuLabel">
+                                <div class="offcanvas-body px-4 montserrat-500">
+                                    <a href="/como-participar" class="a-btn"><div class="d-flex pt-3 pb-2"><div class="w-100 ft-12 fg-0">Como participar</div><div class="flex-shrink-1"><svg width="5" height="9" viewBox="0 0 5 9" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0.588257 7.64691L4.11752 4.11764L0.588257 0.588379" stroke="#0F2747" stroke-width="1.17642" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></a>
+                                    <a href="/parceiros" class="a-btn"><div class="d-flex py-2"><div class="w-100 ft-12 fg-0">Parceiros</div><div class="flex-shrink-1"><svg width="5" height="9" viewBox="0 0 5 9" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0.588257 7.64691L4.11752 4.11764L0.588257 0.588379" stroke="#0F2747" stroke-width="1.17642" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></a>
+                                    <a href="/sobre-nos" class="a-btn"><div class="d-flex py-2"><div class="w-100 ft-12 fg-0">Sobre nós</div><div class="flex-shrink-1"><svg width="5" height="9" viewBox="0 0 5 9" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0.588257 7.64691L4.11752 4.11764L0.588257 0.588379" stroke="#0F2747" stroke-width="1.17642" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></a>
+                                    <a href="/contato" class="a-btn"><div class="d-flex pt-2 pb-4 navbar-menu-linha"><div class="w-100 ft-12 fg-0">Contato</div><div class="flex-shrink-1"><svg width="5" height="9" viewBox="0 0 5 9" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0.588257 7.64691L4.11752 4.11764L0.588257 0.588379" stroke="#0F2747" stroke-width="1.17642" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></a>
+                                                                        <div class="pt-4 text-center">
+                                        <a href="/cadastro" class="btn bg-0 fg-1 bd-0 w-75 ft-12 mb-2">Cadastre-se</a>
+                                        <a href="/entrar" class="btn bg-1 fg-0 bd-0 w-75 ft-12"><svg width="11" height="11" viewBox="0 0 11 11" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-2"><path d="M0.339294 10.0697C0.339294 8.04142 2.03384 6.39716 5.49661 6.39716C8.95938 6.39716 10.6539 8.04142 10.6539 10.0697C10.6539 10.3924 10.4185 10.654 10.1281 10.654H0.865139C0.574723 10.654 0.339294 10.3924 0.339294 10.0697Z" stroke="currentColor" stroke-width="0.678595"/><path d="M7.43061 2.27335C7.43061 3.34147 6.56473 4.20734 5.49661 4.20734C4.4285 4.20734 3.56262 3.34147 3.56262 2.27335C3.56262 1.20523 4.4285 0.339355 5.49661 0.339355C6.56473 0.339355 7.43061 1.20523 7.43061 2.27335Z" stroke="currentColor" stroke-width="0.678595"/></svg> Login</a>
+                                    </div>
+                                                                    </div>
+                            </div>
+                            <div class="offcanvas offcanvas-top navbar-busca-corpo" data-bs-backdrop="false" tabindex="-1" id="navbar-busca" aria-labelledby="navbar-menuLabel">
+                                <div class="offcanvas-body px-4 montserrat-500">
+                                    <div class="input-group flex-nowrap topbar-pesquisa">
+                                        <input type="text" class="form-control no-bd topbar-pesquisa-campo" placeholder="Pesquise um ativo" aria-label="Pesquise um ativo" aria-describedby="addon-wrapping" id="pesquisaExpressaoMobile" value="">
+                                        <a class="input-group-text no-bd px-2 pointer" id="addon-wrapping" onclick="_submeterPesquisa()">
+                                            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                <path d="M13.9998 14L11.1064 11.1067" stroke="#2D3D58" stroke-width="1.33333" stroke-linecap="round" stroke-linejoin="round"/>
+                                                <path d="M7.33333 12.6667C10.2789 12.6667 12.6667 10.2789 12.6667 7.33333C12.6667 4.38781 10.2789 2 7.33333 2C4.38781 2 2 4.38781 2 7.33333C2 10.2789 4.38781 12.6667 7.33333 12.6667Z" stroke="#2D3D58" stroke-width="1.33333" stroke-linecap="round" stroke-linejoin="round"/>
+                                            </svg>
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Seção de busca  -->
+        <div class="container-fluid secao-principal">
+            <div class="container">
+                <div class="row">
+                    <div class="col">
+                        <nav aria-label="breadcrumb">
+                            <ol class="breadcrumb">
+                                <li class="breadcrumb-item montserrat-500"><a href="/">Início</a></li>
+                                <li class="breadcrumb-item active montserrat-500" aria-current="page">Venda direta</li>
+                                <li class="breadcrumb-item active montserrat-500" aria-current="page">ID 100260</li>
+                            </ol>
+                        </nav>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-8 col-12">
+                        <div class="foto"><a href="/foto/leilao/11/fotos/15149/001.png" data-fancybox="gallery15149" data-caption="Imagem 1 de 1"><img alt="foto" src="/foto/leilao/11/fotos/15149/001.png" class="w-100 img-fluid"></a></div>
+                        <div class="carrossel-wrapper">
+                            <button class="seta-btn seta-esq" id="btnEsq" onclick="scrollCarrossel(-1)" aria-label="Voltar">
+                                <svg width="21" height="35" viewBox="0 0 21 35" fill="none" xmlns="http://www.w3.org/2000/svg" class="seta-svg">
+                                    <path d="M17.1523 31.4446L2.85938 17.1516L17.1523 2.85864" stroke="#979797" stroke-width="5.71719" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </button>
+                            <div class="grade-fotos" id="carrossel">
+                                <a class="btn miniatura" href="/foto/leilao/11/fotos/15149/001.png" data-fancybox="gallery15149" data-caption="Imagem 1 de 1"><img alt="foto" src="/foto/leilao/11/fotos/15149/001.png"></a>                            </div>
+                            <button class="seta-btn seta-dir" id="btnDir" onclick="scrollCarrossel(1)" aria-label="Avançar">
+                                <svg width="21" height="35" viewBox="0 0 21 35" fill="none" xmlns="http://www.w3.org/2000/svg" class="seta-svg">
+                                    <path d="M2.85937 2.85864L17.1523 17.1516L2.85937 31.4446" stroke="#979797" stroke-width="5.71719" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="proposta-mbl"></div>
+                        <div class="grade-detalhes">
+                            <div class="row">
+                                <div class="col-md-1 col-2 d-flex justify-content-end align-items-center">
+                                    <div class="circulo-padrao">
+                                        <svg width="19" height="15" viewBox="0 0 19 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M0.5 14.5H2.3M2.3 14.5H7.7M2.3 14.5V7.17732C2.3 6.71956 2.3 6.49057 2.35847 6.27756C2.41029 6.0888 2.49601 5.91017 2.61113 5.74875C2.74104 5.5666 2.92158 5.41555 3.2835 5.11412L7.60492 1.51492C8.27586 0.956113 8.61135 0.676692 8.98918 0.570338C9.32235 0.476554 9.67747 0.476554 10.0106 0.570338C10.3888 0.676773 10.7247 0.956456 11.3967 1.5161L15.7167 5.11412C16.0786 5.41554 16.2592 5.5666 16.3891 5.74875C16.5042 5.91017 16.5893 6.0888 16.6411 6.27756C16.6996 6.49057 16.7 6.71956 16.7 7.17732V14.5M7.7 14.5H11.3M7.7 14.5V11.0733C7.7 10.1271 8.50589 9.35998 9.5 9.35998C10.4941 9.35998 11.3 10.1271 11.3 11.0733V14.5M11.3 14.5H16.7M16.7 14.5H18.5" stroke="#0F2747" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <div class="col-md-2 col-4 ps-1 detalhes-separador">
+                                    <div class="detalhes-rotulo montserrat-400">Tipo de imóvel</div>
+                                    <div class="detalhes-texto-padrao montserrat-700"> Casa</div>
+                                </div>
+                                <div class="col-md-1 col-2 d-flex justify-content-end align-items-center">
+                                    <div class="circulo-padrao">
+                                        <svg width="18" height="17" viewBox="0 0 18 17" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <g clip-path="url(#clip0_86_11)">
+                                                <path d="M18.0002 12.4099L17.9983 12.8658C17.9057 13.5463 17.4513 14.0966 16.8389 14.3076C16.196 14.5289 15.4258 14.3884 14.9826 13.8541L10.6412 8.62215C10.1022 8.82752 9.54812 8.59442 9.29998 8.10004L8.87233 8.52769C9.03587 9.14943 8.76612 9.7754 8.24589 10.0889C7.70498 10.4145 7.00005 10.3614 6.54232 9.90276L4.01164 7.36691C3.5478 6.90213 3.50128 6.18311 3.83917 5.63985C4.16109 5.12197 4.78518 4.87336 5.39471 5.03174L8.64394 1.77593C8.47851 1.12881 8.75907 0.502365 9.29482 0.191728C9.82586 -0.116559 10.5237 -0.0554653 10.9716 0.392396L13.4703 2.89206C13.9342 3.3559 14.0286 4.05048 13.7025 4.61348C13.3951 5.14452 12.7663 5.43025 12.131 5.26342L11.7047 5.69061C12.209 5.94438 12.4266 6.50879 12.224 7.04547L17.4372 11.353C17.7685 11.6265 17.9231 12.0166 17.9997 12.4099H18.0002ZM12.9961 3.41699L10.4753 0.891953C10.2028 0.618912 9.76946 0.656508 9.51005 0.908871C9.26615 1.1462 9.19848 1.59218 9.47058 1.86475L12.0342 4.43443C12.3063 4.707 12.7532 4.64027 12.9886 4.39496C13.2415 4.13178 13.2819 3.70319 12.9966 3.41699H12.9961ZM9.99927 3.40383L9.26662 4.13789C9.12657 4.28828 8.90993 4.28875 8.77082 4.16139C8.63172 4.03403 8.60681 3.80611 8.7539 3.6576L9.50253 2.90287L9.00674 2.41083L6.02491 5.3983L8.51 7.88856L11.4937 4.89874L9.9988 3.40383H9.99927ZM8.00433 8.38295L5.55637 5.92793C5.26359 5.63421 4.83453 5.6046 4.54504 5.88375C4.2673 6.15116 4.23863 6.59996 4.52671 6.88804L7.04 9.40368C7.32197 9.68565 7.77124 9.64006 8.02454 9.36937C8.27785 9.09868 8.29476 8.67525 8.00386 8.38342L8.00433 8.38295ZM10.5176 7.87305L11.4914 6.89838C11.6399 6.74987 11.6182 6.51819 11.4965 6.39788C11.3405 6.24374 11.1224 6.26676 10.9763 6.41433L9.97718 7.42237C9.83573 7.56523 9.89776 7.80679 10.0265 7.91018C10.1732 8.0286 10.3691 8.02155 10.5176 7.87258V7.87305ZM15.5404 13.4138C15.9296 13.8814 16.6664 13.7535 17.0217 13.3719C17.3869 12.9795 17.4395 12.2788 16.9921 11.9085L11.787 7.59672L11.1995 8.1959L15.5404 13.4142V13.4138Z" fill="#0F2747"/>
+                                                <path d="M9.14668 16.3021C9.1509 16.5563 8.993 16.7025 8.75427 16.7025H0.392928C0.155134 16.7025 -0.00323935 16.5544 5.02923e-05 16.3185V15.2964C0.000990191 14.8429 0.274031 14.4561 0.703095 14.2968C0.681007 13.3038 1.45595 12.4758 2.46587 12.4748L6.64701 12.4706C7.6715 12.4696 8.46478 13.277 8.44598 14.2996C8.85531 14.4477 9.13775 14.8236 9.14056 15.2607L9.14714 16.3021H9.14668ZM7.74106 14.2343C7.7232 13.6196 7.26359 13.1868 6.68179 13.1774H2.46493C1.86904 13.184 1.41366 13.6502 1.40896 14.2352H7.74106V14.2343ZM8.44081 15.9971L8.44269 15.2959C8.44316 15.0957 8.29231 14.9491 8.08647 14.9397H1.0612C0.856298 14.9496 0.701215 15.0952 0.702155 15.2954L0.704034 15.9971H8.44081Z" fill="#0F2747"/>
+                                                <path d="M1.97096 8.94737H0.35198C0.155541 8.94737 0.0103266 8.78477 0.00233741 8.61418C-0.00659163 8.42338 0.140972 8.24292 0.35198 8.24292H1.97049C2.17115 8.24292 2.31402 8.40646 2.3206 8.58222C2.32765 8.76785 2.17867 8.9469 1.97049 8.9469L1.97096 8.94737Z" fill="#0F2747"/>
+                                                <path d="M2.70589 6.71368C2.85909 6.86642 2.84593 7.08541 2.72234 7.21841C2.59874 7.35141 2.36471 7.3749 2.21479 7.22499L1.23166 6.24044C1.08785 6.09617 1.08926 5.87764 1.21427 5.7423C1.33928 5.60695 1.56861 5.58111 1.71148 5.72256L2.70636 6.71321L2.70589 6.71368Z" fill="#0F2747"/>
+                                                <path d="M1.73598 11.4461C1.58372 11.5988 1.37083 11.5904 1.23642 11.4668C1.09403 11.3352 1.07758 11.1063 1.22702 10.9559L2.21063 9.96903C2.35255 9.82664 2.56873 9.8257 2.70924 9.9554C2.84976 10.0851 2.86057 10.3191 2.70924 10.4705L1.73598 11.4461Z" fill="#0F2747"/>
+                                                <path d="M7.91464 4.56367C8.11906 4.50257 8.29671 4.63275 8.34746 4.80099C8.40432 4.98803 8.28778 5.1793 8.12142 5.23288C7.9325 5.2935 7.74827 5.19199 7.68718 5.03597C7.61152 4.84235 7.69705 4.62899 7.91464 4.56414V4.56367Z" fill="#0F2747"/>
+                                            </g>
+                                            <defs><clipPath id="clip0_86_11"><rect width="18" height="16.702" fill="white"/></clipPath></defs>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <div class="col-md-2 col-4 ps-1 detalhes-separador detalhes-separador-mbl">
+                                    <div class="detalhes-rotulo montserrat-400">Modalidade</div>
+                                    <div class="detalhes-texto-padrao montserrat-700">Venda direta</div>
+                                </div>
+                                <div class="col-12 detalhes-separador-vtl"> </div>
+                                <div class="col-md-1 col-2 d-flex justify-content-end align-items-center">
+                                    <div class="circulo-aberto">
+                                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M19 10C19 14.9706 14.9706 19 10 19C5.02944 19 1 14.9706 1 10C1 5.02944 5.02944 1 10 1C11.4121 1 12.7482 1.32519 13.9375 1.90476M17.3125 4.375L9.4375 12.25L7.1875 10" stroke="#338435" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <div class="col-md-2 col-4 ps-1 detalhes-separador">
+                                    <div class="detalhes-rotulo montserrat-400">Status</div>
+                                    <div class="detalhes-texto-aberto montserrat-700">Aberto para proposta</div>
+                                </div>
+                                <div class="col-md-1 col-2 d-flex justify-content-end align-items-center">
+                                    <div class="circulo-padrao">
+                                        <svg width="15" height="19" viewBox="0 0 15 19" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M0.5 7.42285C0.5 12.2747 4.74448 16.2869 6.62319 17.8252C6.89206 18.0454 7.02811 18.1568 7.22871 18.2132C7.38491 18.2572 7.6148 18.2572 7.771 18.2132C7.97197 18.1567 8.10707 18.0463 8.37695 17.8254C10.2557 16.2871 14.4999 12.2751 14.4999 7.4233C14.4999 5.58718 13.7625 3.82605 12.4497 2.52772C11.137 1.22939 9.3566 0.5 7.50008 0.5C5.64357 0.5 3.86301 1.2295 2.55025 2.52783C1.2375 3.82616 0.5 5.58674 0.5 7.42285Z" stroke="#00052E" stroke-linecap="round" stroke-linejoin="round"/>
+                                            <path d="M5.5 6.5C5.5 7.60457 6.39543 8.5 7.5 8.5C8.60457 8.5 9.5 7.60457 9.5 6.5C9.5 5.39543 8.60457 4.5 7.5 4.5C6.39543 4.5 5.5 5.39543 5.5 6.5Z" stroke="#00052E" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <div class="col-md-2 col-4 ps-1">
+                                    <div class="detalhes-rotulo montserrat-400">Localização</div>
+                                    <div class="detalhes-texto-padrao montserrat-700">Rio Grande do Norte</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="grade-informacoes">
+                            <div class="col-12 apresentacao-tab">
+                                <div class="tabs-container">
+                                    <input type="radio" id="tab1" name="minhas-tabs" class="tab-input" checked>
+                                    <label for="tab1" class="tab-label montserrat-700 tab-label-mvv">Visão geral</label>
+                                    <input type="radio" id="tab2" name="minhas-tabs" class="tab-input">
+                                    <label for="tab2" class="tab-label montserrat-700 tab-label-mvv text-center">Descrição</label>
+                                    <input type="radio" id="tab3" name="minhas-tabs" class="tab-input">
+                                    <label for="tab3" class="tab-label montserrat-700 tab-label-mvv text-end">Observações</label>
+                                    <input type="radio" id="tab4" name="minhas-tabs" class="tab-input">
+                                    <label for="tab4" class="tab-label montserrat-700 tab-label-mvv text-end">Localização</label>
+
+                                    <div class="tab-linha"> </div>
+
+                                    <div class="tab-content tab-content-nvv montserrat-500 content1">
+                                        <div class="visao-titulo">
+                                            <svg width="14" height="12" viewBox="0 0 14 12" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-2">
+                                                <path d="M4.99298 2.66663H2.80046C2.05372 2.66663 1.68007 2.66663 1.39486 2.81195C1.14397 2.93978 0.940148 3.14361 0.812317 3.39449C0.666992 3.67971 0.666992 4.05335 0.666992 4.80009V8.53342C0.666992 9.28016 0.666992 9.65301 0.812317 9.93822C0.940148 10.1891 1.14397 10.3936 1.39486 10.5214C1.67979 10.6666 2.05299 10.6666 2.79827 10.6666H10.5357C11.281 10.6666 11.6537 10.6666 11.9386 10.5214C12.1895 10.3936 12.394 10.1891 12.5218 9.93822C12.667 9.65329 12.667 9.28063 12.667 8.53535V4.7979C12.667 4.05262 12.667 3.67943 12.5218 3.39449C12.394 3.14361 12.1895 2.93978 11.9386 2.81195C11.6534 2.66663 11.2805 2.66663 10.5338 2.66663H8.34087M4.99298 2.66663H5.03418M4.99298 2.66663C5.00133 2.66663 5.01011 2.66663 5.01937 2.66663L5.03418 2.66663M4.99298 2.66663C4.92223 2.6666 4.88259 2.66623 4.85124 2.66272C4.45951 2.61886 4.19085 2.24601 4.27311 1.86052C4.28077 1.82464 4.2959 1.77925 4.32586 1.68937L4.32715 1.68557C4.36137 1.58291 4.37848 1.53158 4.39738 1.48629C4.5909 1.02255 5.02914 0.707178 5.53027 0.670234C5.57922 0.666626 5.633 0.666626 5.74121 0.666626H7.59272C7.70093 0.666626 7.75515 0.666626 7.8041 0.670234C8.30523 0.707178 8.743 1.02255 8.93652 1.48629C8.95542 1.53158 8.97262 1.58285 9.00684 1.68551C9.03765 1.77795 9.05307 1.8242 9.06083 1.86058C9.1431 2.24607 8.87486 2.61886 8.48314 2.66272C8.45178 2.66623 8.41174 2.6666 8.34087 2.66663M5.03418 2.66663H8.29964M8.29964 2.66663H8.34087M8.29964 2.66663L8.31445 2.66663C8.32371 2.66663 8.33251 2.66663 8.34087 2.66663M6.66699 8.66663C5.56242 8.66663 4.66699 7.7712 4.66699 6.66663C4.66699 5.56206 5.56242 4.66663 6.66699 4.66663C7.77156 4.66663 8.66699 5.56206 8.66699 6.66663C8.66699 7.7712 7.77156 8.66663 6.66699 8.66663Z" stroke="#0F2747" stroke-width="1.33333" stroke-linecap="round" stroke-linejoin="round"/>
+                                            </svg>
+                                            Dados do registro
+                                        </div>
+                                        <div class="row">
+                                            <div class="col-4 visao-separador">
+                                                <div class="visao-rotulo">Matrícula</div>
+                                                <div class="visao-dado">39184</div>
+                                            </div>
+                                            <div class="col-4 visao-separador">
+                                                <div class="visao-rotulo">Cartório</div>
+                                                <div class="visao-dado">1º</div>
+                                            </div>
+                                            <div class="col-4">
+                                                <div class="visao-rotulo">Comarca</div>
+                                                <div class="visao-dado">CRI de São Gonçalo do Amarante</div>
+                                            </div>
+                                        </div>
+                                        <div class="row">
+                                            <div class="col-12">
+                                                <div class="visao-identificacao">Identificação do Imóvel</div>
+                                                <div class="visao-id">ID 100260</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="tab-content tab-content-nvv montserrat-500 content2 caixa-textos">
+                                        ID100260 SÃO GONÇALO DO AMARANTE (RN)<br><br>Descrição legal: Imóvel Urbano: Casa 01, com área privativa de 52,46 m² e terreno exclusivo de 72,56 m², situada na Rua Boa Saúde, 490, Lote 16 da Quadra 6, Loteamento Boa Vista III, Jardins, Município de São Gonçalo do Amarante-RN. Melhor descrita na Matrícula 39184 do 1º Ofício de Registro de Imóveis de São Gonçalo do Amarante-RN<br><br>a) O imóvel encontra-se ocupado por terceiros e as providências e eventuais despesas para regularização e desocupação do imóvel correrão por conta do adquirente.                                    </div>
+                                    <div class="tab-content tab-content-nvv montserrat-500 content3 caixa-textos">
+                                                                            </div>
+                                    <div class="tab-content tab-content-nvv montserrat-500 content4 caixa-textos">
+                                        <div class="mb-2"><strong>Endereço: </strong>Rua Boa Saude 490 Lt 16 Qd 006 Casa 01 Lot Boa Vis, São Gonçalo do Amarante/RN</div>
+                                        <div id="mapa"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="linha-informe montserrat-600 d-flex align-items-center justify-content-center">
+                            <svg width="16" height="21" viewBox="0 0 16 21" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-md-2 me-1">
+                                <path d="M5.55 9.32508L7.35 11.1251L10.95 7.52508M0.75 3.92508L6.34003 1.13006C7.35353 0.623313 8.54647 0.623312 9.55997 1.13006L15.15 3.92508C15.15 3.92508 15.15 9.18108 15.15 11.9531C15.15 14.7251 12.5876 16.5963 7.95 19.5251C3.3124 16.5963 0.75 14.1251 0.75 11.9531V3.92508Z" stroke="#0F2747" stroke-opacity="0.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg> Apenas o que consta na descrição faz parte do imóvel. As imagens são meramente ilustrativas, não dispensando constatação e/ou visitação
+                        </div>
+                    </div>
+                    <div class="col-md-4 col-12">
+                        <div class="container-proposta">
+                        <div class="caixa-proposta">
+                            <div class="row">
+                                <div class="col-9 proposta-classificacao roboto-condensed-700">
+                                    Imóvel &bull; Urbano &bull; Residencial &bull; Casa                                </div>
+                                <div class="col-3 text-end ps-md-0">
+                                    <div class="proposta-id">ID 100260</div>
+                                </div>
+                                <div class="col-12">
+                                    <div class="proposta-situacao-aberto">
+                                        <svg width="13" height="13" viewBox="0 0 13 13" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-2">
+                                            <circle cx="6.5" cy="6.5" r="6.5" fill="currentColor"/>
+                                        </svg>
+                                        Aberto para proposta                                    </div>
+                                </div>
+                                <div class="col-12">
+                                    <div class="proposta-rotulo-valor">Valor para proposta</div>
+                                    <div class="proposta-valor"><span class="moeda">R$ </span>61.000,00</div>
+                                </div>
+                                <div class="col-12">
+                                                                                                                        <button class="btn proposta-habilitacao w-100" onclick="_alerta('', 'Para solicitar habilitação, é necessário estar logado.');">
+                                                <svg width="15" height="20" viewBox="0 0 15 20" fill="none" xmlns="http://www.w3.org/2000/svg"class="me-2">
+                                                    <path d="M2.26539 6.60716V5.74419C2.26539 2.87583 4.53878 0.566345 7.36232 0.566345C10.1859 0.566345 12.4593 2.87583 12.4593 5.74419V6.60716M2.26539 6.60716C1.33095 6.60716 0.566406 7.38384 0.566406 8.33311V16.9628C0.566406 17.9121 1.33095 18.6888 2.26539 18.6888H12.4593C13.3937 18.6888 14.1582 17.9121 14.1582 16.9628V8.33311C14.1582 7.38384 13.3937 6.60716 12.4593 6.60716M2.26539 6.60716H12.4593M7.36232 10.922C8.29676 10.922 9.0613 11.6987 9.0613 12.648C9.0613 13.5973 8.29676 14.3739 7.36232 14.3739C6.42789 14.3739 5.66335 13.5973 5.66335 12.648C5.66335 11.6987 6.42789 10.922 7.36232 10.922Z" stroke="currentColor" stroke-width="1.13265"/>
+                                                </svg>
+                                                Habilite-se para participar
+                                            </button>
+                                                                                                            </div>
+                                <div class="col-12 d-flex align-items-center justify-content-between">
+                                    <button class="btn proposta-atalho" onclick="_baixarDocumentos()">
+                                        <svg width="10" height="11" viewBox="0 0 10 11" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-1">
+                                            <path d="M0.535156 7.07125L0.535156 9.04632C0.535156 9.34564 0.647998 9.63271 0.848858 9.84436C1.04972 10.056 1.32214 10.1749 1.6062 10.1749H8.03247C8.31653 10.1749 8.58895 10.056 8.78981 9.84436C8.99067 9.63271 9.10352 9.34564 9.10352 9.04632V7.07125M4.81993 0.535522V6.93098M2.37183 4.4873L4.81993 6.93098L7.26804 4.4873" stroke="currentColor" stroke-width="1.07104" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                        Baixar documentos
+                                    </button>
+                                    <button class="btn dropdown-toggle proposta-atalho proposta-compartilhar" data-bs-toggle="dropdown" aria-expanded="false">
+                                        <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-1">
+                                            <path d="M4.89876 8.14858L9.2321 10.3152M9.2321 3.81525L4.89876 5.98191M11.3988 13.5652C10.2021 13.5652 9.2321 12.5952 9.2321 11.3986C9.2321 10.202 10.2021 9.23191 11.3988 9.23191C12.5954 9.23191 13.5654 10.202 13.5654 11.3986C13.5654 12.5952 12.5954 13.5652 11.3988 13.5652ZM2.7321 9.23191C1.53548 9.23191 0.56543 8.26186 0.56543 7.06525C0.56543 5.86863 1.53548 4.89858 2.7321 4.89858C3.92871 4.89858 4.89876 5.86863 4.89876 7.06525C4.89876 8.26186 3.92871 9.23191 2.7321 9.23191ZM11.3988 4.89858C10.2021 4.89858 9.2321 3.92853 9.2321 2.73191C9.2321 1.5353 10.2021 0.565247 11.3988 0.565247C12.5954 0.565247 13.5654 1.5353 13.5654 2.73191C13.5654 3.92853 12.5954 4.89858 11.3988 4.89858Z" stroke="currentColor" stroke-width="1.13043" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                        Compartilhar
+                                    </button>
+                                    <div class="dropdown-menu proposta-compartilhar-menu">
+                                        <a class="proposta-compartilhar-item" onclick="_compartilharWhatsApp()">
+                                            <span class="d-inline-block proposta-compartilhar-icone">
+                                                <svg width="9" height="10" viewBox="0 0 9 10" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_88_33)"><path d="M4.54703 0L4.61498 0.0150486L4.97403 0.026335C5.94702 0.1305 6.86757 0.553036 7.57603 1.22858L7.76578 1.41645C8.44297 2.13196 8.87303 3.05087 8.97178 4.03514L8.98377 4.4264C8.98424 4.44075 8.99177 4.48142 9.00023 4.47907V4.54961C8.99153 4.54726 8.98424 4.58794 8.98377 4.60228L8.97155 4.99355C8.76228 7.08789 7.06249 8.79049 4.97309 9.00047L4.60087 9.0127C4.58512 9.01317 4.54491 9.02046 4.54703 9.02916L4.45673 9.01999C4.15365 9.01011 3.8562 9.00047 3.54512 8.92546C2.99443 8.80931 2.48067 8.58875 2.0191 8.28166L0.28945 8.83305L0.846954 7.1589C0.351761 6.47231 0.0498485 5.66603 0.00446755 4.8172L0 4.51129L0.00399728 4.21196C0.123916 2.1329 1.72001 0.391028 3.76756 0.0604295C3.88418 0.0416188 3.98411 0.0303323 4.09627 0.0249242L4.44122 0.00799457L4.54703 0ZM6.05588 5.16896C5.92679 5.10688 5.80217 5.15532 5.72763 5.25666L5.41397 5.6832C5.33755 5.78713 5.21387 5.8405 5.08431 5.793C4.28626 5.50003 3.67421 4.92418 3.25003 4.19056C3.19571 4.09651 3.2592 4.00551 3.31939 3.93873L3.51267 3.725L3.62577 3.57757C3.6949 3.48775 3.69208 3.39299 3.65022 3.29211L3.20653 2.22672C3.15785 2.1101 3.0645 2.06683 2.94459 2.06707C2.76753 2.06754 2.57496 2.05131 2.42306 2.16112C2.19874 2.32336 2.03791 2.56202 1.95161 2.82584C1.72753 3.50914 2.02404 4.13437 2.41389 4.69516C2.75977 5.19247 3.14704 5.64299 3.6126 6.03096C4.01609 6.36697 4.45532 6.61268 4.94628 6.79021C5.28347 6.91201 5.71376 7.0672 6.05447 7.03827C6.39118 7.00959 6.69733 6.86286 6.94563 6.63478C7.14126 6.45514 7.20875 6.11396 7.21298 5.83744C7.21392 5.7749 7.18359 5.71165 7.12645 5.68414L6.05541 5.16849L6.05588 5.16896Z" fill="#4CAF50"/></g><defs><clipPath id="clip0_88_33"><rect width="9" height="9.02916" fill="white"/></clipPath></defs></svg>
+                                            </span> Whatsapp
+                                        </a>
+                                        <a class="proposta-compartilhar-item" onclick="_copiarURL()">
+                                            <span class="d-inline-block proposta-compartilhar-icone">
+                                                <svg width="10" height="5" viewBox="0 0 10 5" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2.76001 2.29567L6.47592 2.29567M3.2247 0.437763L2.29572 0.437763C1.2696 0.437763 0.437558 1.26951 0.437558 2.29563C0.437559 3.32175 1.26979 4.15368 2.29591 4.15368L3.22434 4.15323M6.01155 0.437442L6.94053 0.437442C7.96665 0.437442 8.79829 1.26927 8.79829 2.29539C8.79829 3.32151 7.96642 4.15332 6.9403 4.15332L6.01159 4.15355" stroke="#0F2747" stroke-width="0.875" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                            </span> Copiar link
+                                        </a>
+                                        <a class="proposta-compartilhar-item" onclick="_compartilharX()">
+                                            <span class="d-inline-block proposta-compartilhar-icone">
+                                                <svg width="7" height="7" viewBox="0 0 7 7" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_88_43)"><path d="M6.83441 7H4.79855L2.94227 4.28321L0.605668 7H0.00121758L2.67334 3.89168L0 0.000837084L2.03891 0L3.80759 2.57342L6.02145 0.000608788L6.6243 0.00182636L4.07652 2.96457L6.83441 6.99992V7ZM6.01947 6.56289L1.75004 0.455526L0.823386 0.457428L5.09358 6.56586L6.01939 6.56289H6.01947Z" fill="black"/></g><defs><clipPath id="clip0_88_43"><rect width="6.83441" height="7" fill="white"/></clipPath></defs></svg>
+                                            </span> X
+                                        </a>
+                                        <a class="proposta-compartilhar-item" href="https://facebook.com" target="_blank" rel="noopener noreferrer">
+                                            <span class="d-inline-block proposta-compartilhar-icone">
+                                                <svg width="11" height="10" viewBox="0 0 11 10" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_90_2)"><path d="M5.43495 0L5.47398 0.013362L5.68411 0.0411339C7.94019 0.338765 9.72178 2.14263 10.0068 4.4029L10.0268 4.5601L10.0438 4.618L10.0343 5.41265C9.85042 7.72768 8.11075 9.63818 5.80725 10.0003V6.48501L6.98022 6.48475L7.20213 5.03092H5.80672L5.80882 4.01043C5.84209 3.56817 6.13894 3.30801 6.57176 3.30539L7.25873 3.30119V2.06036C6.64224 1.97757 5.97414 1.88221 5.39172 2.0787C4.64004 2.33206 4.27534 2.99544 4.23813 3.7741V5.03118H2.96351V6.48528H4.23839V10C1.62731 9.5753 -0.177608 7.25189 0.013914 4.63556C0.204912 2.25084 2.04729 0.324618 4.41577 0.0340599L4.61253 0.002096L5.43468 0L5.43495 0Z" fill="#1877F2"/></g><defs><clipPath id="clip0_90_2"><rect width="10.0435" height="10" fill="white"/></clipPath></defs></svg>
+                                            </span> Facebook
+                                        </a>
+                                        <a class="proposta-compartilhar-item" onclick="_compartilharEmail()">
+                                            <span class="d-inline-block proposta-compartilhar-icone">
+                                                <svg width="9" height="7" viewBox="0 0 9 7" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0.869001 0.868513L3.48656 2.8452L3.48743 2.84592C3.77808 3.05906 3.92349 3.1657 4.08275 3.20689C4.22353 3.2433 4.3715 3.2433 4.51228 3.20689C4.67168 3.16566 4.81752 3.05872 5.10868 2.8452C5.10868 2.8452 6.78761 1.55677 7.72614 0.868513M0.44043 5.0686V1.81145C0.44043 1.33141 0.44043 1.09121 0.533853 0.907854C0.61603 0.746573 0.747061 0.615542 0.908343 0.533364C1.0917 0.439941 1.3319 0.439941 1.81194 0.439941H6.78337C7.26342 0.439941 7.5031 0.439941 7.68646 0.533364C7.84774 0.615542 7.97921 0.746573 8.06138 0.907854C8.15472 1.09103 8.15472 1.33094 8.15472 1.81005V5.07005C8.15472 5.54915 8.15472 5.78872 8.06138 5.97189C7.97921 6.13317 7.84774 6.26443 7.68646 6.34661C7.50328 6.43994 7.26372 6.43994 6.78461 6.43994H1.81053C1.33143 6.43994 1.09152 6.43994 0.908343 6.34661C0.747061 6.26443 0.61603 6.13317 0.533853 5.97189C0.44043 5.78854 0.44043 5.54864 0.44043 5.0686Z" stroke="#0F2747" stroke-width="0.88" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                            </span> E-mail
+                                        </a>
+                                        <div class="d-none" id="_shareTitle">Venda Direta ID 100260</div><div class="d-none" id="_shareLink">https://escritoriodeleiloes.com.br//lote/id/15149</div>
+                                    </div>
+                                    <button class="btn proposta-atalho favorito-inativo" onclick="_favorito(15149)" id="lote-favorito-15149">
+                                        <svg width="13" height="13" viewBox="0 0 13 13" xmlns="http://www.w3.org/2000/svg" class="me-1">
+                                            <path d="M6.19702 0.696193C6.32015 0.434602 6.67594 0.434602 6.79908 0.696193L8.39312 4.08252C8.44202 4.1864 8.53654 4.2584 8.64588 4.27506L12.2103 4.81808C12.4856 4.86003 12.5955 5.21479 12.3963 5.41841L9.81709 8.0543C9.73798 8.13516 9.70187 8.25166 9.72055 8.36583L10.3294 12.0878C10.3765 12.3753 10.0886 12.5945 9.84234 12.4588L6.65426 10.7015C6.55646 10.6476 6.43963 10.6476 6.34183 10.7015L3.15376 12.4588C2.90748 12.5945 2.61964 12.3753 2.66668 12.0878L3.27554 8.36583C3.29422 8.25166 3.25812 8.13516 3.179 8.0543L0.59979 5.41841C0.400548 5.21479 0.510493 4.86003 0.785838 4.81808L4.35022 4.27506C4.45956 4.2584 4.55408 4.1864 4.60298 4.08252L6.19702 0.696193Z" stroke="currentColor" stroke-linejoin="round"/>
+                                        </svg>
+                                        Favorito
+                                    </button>
+                                </div>
+                                <div class="col-12 proposta-separador">
+                                    <div class="proposta-visitas">
+                                        <svg width="14" height="10" viewBox="0 0 14 10" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M8.1582 4.92894C8.1582 5.73506 7.48663 6.38854 6.6582 6.38854C5.82978 6.38854 5.1582 5.73506 5.1582 4.92894C5.1582 4.12283 5.82978 3.46934 6.6582 3.46934C7.48663 3.46934 8.1582 4.12283 8.1582 4.92894Z" stroke="black" stroke-width="1.25"/>
+                                        </svg>
+                                        984 <span class="proposta-rotulo-visitas">visitas</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        </div>
+                        <div class="caixa-anexos d-flex flex-column">
+                            <div class="anexos-titulo">
+                                <svg width="15" height="18" viewBox="0 0 15 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-2">
+                                    <path d="M4.29053 13.6181H9.88698M4.29053 10.8198H9.88698M8.02185 0.560505C7.93274 0.559692 7.8325 0.559692 7.71809 0.559692H3.54452C2.49976 0.559692 1.97698 0.559692 1.57793 0.763019C1.22692 0.941869 0.941746 1.22704 0.762896 1.57806C0.55957 1.9771 0.55957 2.49988 0.55957 3.54465V14.3644C0.55957 15.4092 0.55957 15.9313 0.762896 16.3304C0.941747 16.6814 1.22692 16.9671 1.57793 17.1459C1.9766 17.349 2.49874 17.349 3.54149 17.349L10.6361 17.349C11.6788 17.349 12.2002 17.349 12.5988 17.1459C12.9498 16.9671 13.236 16.6814 13.4148 16.3304C13.6179 15.9317 13.6179 15.4103 13.6179 14.3676V6.45992C13.6179 6.3455 13.6178 6.24525 13.617 6.15614M8.02185 0.560505C8.28811 0.562934 8.4559 0.572813 8.61675 0.611432C8.8071 0.65713 8.98955 0.732496 9.15646 0.834778C9.34465 0.950107 9.50625 1.1117 9.82868 1.43414L12.744 4.3494C13.0666 4.67204 13.227 4.83292 13.3424 5.02117C13.4447 5.18808 13.5203 5.37008 13.566 5.56042C13.6046 5.72128 13.6146 5.88988 13.617 6.15614M8.02185 0.560505L8.0215 3.17156C8.0215 4.21633 8.0215 4.73851 8.22482 5.13756C8.40367 5.48857 8.68885 5.77416 9.03986 5.95301C9.43852 6.15614 9.96068 6.15614 11.0034 6.15614H13.617" stroke="#293854" stroke-width="1.11929" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                                Documentos do lote
+                            </div>
+                                                        <div class="row anexos-separador">
+                                <div class="col-1 pt-1">
+                                    <svg width="20" height="26" viewBox="0 0 20 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <g clip-path="url(#clip0_86_59)">
+                                            <path d="M13.3282 0L13.5845 0.148981L18.8535 5.42848C18.9627 5.53773 19.0279 5.70409 19.0279 5.8717L19.0236 23.3328C19.0236 24.4359 18.157 25.2963 17.1446 25.426L1.88274 25.4242C0.832429 25.2553 0 24.4334 0 23.331V2.09504C0 0.984513 0.844844 0.151464 1.91254 0.0012415L13.3276 0H13.3282ZM17.9708 23.2528V6.35774L14.7665 6.35464C13.61 6.31491 12.7254 5.42786 12.6851 4.26953L12.6832 1.059L2.09504 1.06149C1.52829 1.06149 1.05342 1.53388 1.05342 2.10621L1.05218 23.2751C1.05218 23.8977 1.51898 24.3664 2.14035 24.3664H16.882C17.5077 24.3664 17.9708 23.9039 17.9708 23.2521V23.2528ZM14.8409 5.29936L17.2135 5.29253L13.7453 1.81756L13.7391 4.21429C13.7472 4.82511 14.2065 5.29874 14.8409 5.29936Z" fill="#FF0000"/>
+                                            <path d="M11.9655 16.6859C10.7147 16.8907 9.50178 17.2142 8.30249 17.6599C7.66746 18.9132 6.74688 20.3018 5.51655 20.9722C4.5637 21.4918 3.33957 20.953 3.19246 20.1497C3.03292 19.2751 3.87528 18.6109 4.69343 18.2123L7.52717 16.8318C7.78354 16.2141 7.99522 15.612 8.20317 14.9782L8.68549 13.5095C7.73574 12.2339 7.03057 10.988 7.60042 9.40882C7.84437 8.7322 8.46885 8.4299 9.16658 8.47645C9.75815 8.51556 10.2361 8.79676 10.4093 9.38958C10.6049 10.0575 10.6284 10.7639 10.4248 11.4424L9.87237 13.2879C10.585 14.1383 11.3498 14.9 12.2256 15.5518C13.5516 15.2985 15.8589 15.0688 15.8527 16.5891C15.8515 16.9839 15.7621 17.4016 15.4293 17.6605C15.0209 17.9789 14.3797 18.1217 13.8868 17.9119C13.1841 17.6127 12.6118 17.1862 11.9643 16.6865L11.9655 16.6859ZM9.41239 11.1438C9.5502 10.6764 9.51482 10.2183 9.44343 9.76079C9.36025 9.60436 9.24045 9.5398 9.06912 9.53173C8.83509 9.52056 8.6377 9.59319 8.56445 9.8359C8.2938 10.7304 8.55886 11.425 9.09147 12.2332L9.41301 11.1432L9.41239 11.1438ZM10.8581 15.8069C10.3504 15.36 9.94438 14.9615 9.48688 14.4655L8.86055 16.3358L10.8581 15.8069ZM14.7254 16.8678C14.7763 16.833 14.816 16.6797 14.7949 16.6294C14.7018 16.4066 13.9656 16.4016 13.4491 16.45C13.8613 16.7362 14.3561 17.1204 14.7254 16.8678ZM5.23783 19.9206C5.7841 19.5178 6.22856 19.0435 6.59728 18.4613C5.92004 18.771 5.30301 19.0764 4.68474 19.4433C4.47741 19.5662 4.31416 19.7475 4.21049 19.9405C4.53452 20.2018 4.90325 20.1665 5.23721 19.92L5.23783 19.9206Z" fill="#FF0000"/>
+                                        </g>
+                                        <defs><clipPath id="clip0_86_59"><rect width="19.0279" height="25.426" fill="white"/></clipPath></defs>
+                                    </svg>
+                                </div>
+                                <div class="col-9 pt-0">
+                                    <div class="anexos-nome">CONDIÇÕES DE VENDA.pdf</div>
+                                    <div class="anexos-tamanho">299.88KB</div>
+                                </div>
+                                <div class="col-1 pt-0 text-end">
+                                    <a class="btn anexos-baixar" href="/leilao-anexo/id/11/documento/295" target="_blank">
+                                        <svg width="16" height="18" viewBox="0 0 16 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M0.839844 11.4641L0.839844 14.6748C0.839844 15.1614 1.01673 15.6281 1.33159 15.9722C1.64645 16.3162 2.0735 16.5095 2.51878 16.5095H12.5924C13.0377 16.5095 13.4647 16.3162 13.7796 15.9722C14.0944 15.6281 14.2713 15.1614 14.2713 14.6748V11.4641M7.55652 0.839478V11.2361M3.71895 7.26359L7.55652 11.2361L11.3941 7.26359" stroke="currentColor" stroke-width="1.67893" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </a>
+                                </div>
+                            </div>
+                                                        <div class="row anexos-separador">
+                                <div class="col-1 pt-1">
+                                    <svg width="20" height="26" viewBox="0 0 20 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <g clip-path="url(#clip0_86_59)">
+                                            <path d="M13.3282 0L13.5845 0.148981L18.8535 5.42848C18.9627 5.53773 19.0279 5.70409 19.0279 5.8717L19.0236 23.3328C19.0236 24.4359 18.157 25.2963 17.1446 25.426L1.88274 25.4242C0.832429 25.2553 0 24.4334 0 23.331V2.09504C0 0.984513 0.844844 0.151464 1.91254 0.0012415L13.3276 0H13.3282ZM17.9708 23.2528V6.35774L14.7665 6.35464C13.61 6.31491 12.7254 5.42786 12.6851 4.26953L12.6832 1.059L2.09504 1.06149C1.52829 1.06149 1.05342 1.53388 1.05342 2.10621L1.05218 23.2751C1.05218 23.8977 1.51898 24.3664 2.14035 24.3664H16.882C17.5077 24.3664 17.9708 23.9039 17.9708 23.2521V23.2528ZM14.8409 5.29936L17.2135 5.29253L13.7453 1.81756L13.7391 4.21429C13.7472 4.82511 14.2065 5.29874 14.8409 5.29936Z" fill="#FF0000"/>
+                                            <path d="M11.9655 16.6859C10.7147 16.8907 9.50178 17.2142 8.30249 17.6599C7.66746 18.9132 6.74688 20.3018 5.51655 20.9722C4.5637 21.4918 3.33957 20.953 3.19246 20.1497C3.03292 19.2751 3.87528 18.6109 4.69343 18.2123L7.52717 16.8318C7.78354 16.2141 7.99522 15.612 8.20317 14.9782L8.68549 13.5095C7.73574 12.2339 7.03057 10.988 7.60042 9.40882C7.84437 8.7322 8.46885 8.4299 9.16658 8.47645C9.75815 8.51556 10.2361 8.79676 10.4093 9.38958C10.6049 10.0575 10.6284 10.7639 10.4248 11.4424L9.87237 13.2879C10.585 14.1383 11.3498 14.9 12.2256 15.5518C13.5516 15.2985 15.8589 15.0688 15.8527 16.5891C15.8515 16.9839 15.7621 17.4016 15.4293 17.6605C15.0209 17.9789 14.3797 18.1217 13.8868 17.9119C13.1841 17.6127 12.6118 17.1862 11.9643 16.6865L11.9655 16.6859ZM9.41239 11.1438C9.5502 10.6764 9.51482 10.2183 9.44343 9.76079C9.36025 9.60436 9.24045 9.5398 9.06912 9.53173C8.83509 9.52056 8.6377 9.59319 8.56445 9.8359C8.2938 10.7304 8.55886 11.425 9.09147 12.2332L9.41301 11.1432L9.41239 11.1438ZM10.8581 15.8069C10.3504 15.36 9.94438 14.9615 9.48688 14.4655L8.86055 16.3358L10.8581 15.8069ZM14.7254 16.8678C14.7763 16.833 14.816 16.6797 14.7949 16.6294C14.7018 16.4066 13.9656 16.4016 13.4491 16.45C13.8613 16.7362 14.3561 17.1204 14.7254 16.8678ZM5.23783 19.9206C5.7841 19.5178 6.22856 19.0435 6.59728 18.4613C5.92004 18.771 5.30301 19.0764 4.68474 19.4433C4.47741 19.5662 4.31416 19.7475 4.21049 19.9405C4.53452 20.2018 4.90325 20.1665 5.23721 19.92L5.23783 19.9206Z" fill="#FF0000"/>
+                                        </g>
+                                        <defs><clipPath id="clip0_86_59"><rect width="19.0279" height="25.426" fill="white"/></clipPath></defs>
+                                    </svg>
+                                </div>
+                                <div class="col-9 pt-0">
+                                    <div class="anexos-nome">ID100260 - Matrícula.pdf</div>
+                                    <div class="anexos-tamanho">220.35KB</div>
+                                </div>
+                                <div class="col-1 pt-0 text-end">
+                                    <a class="btn anexos-baixar" href="/anexo-lote/leilao/11/anexos/15149/ID100260 - Matrícula.pdf" target="_blank">
+                                        <svg width="16" height="18" viewBox="0 0 16 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M0.839844 11.4641L0.839844 14.6748C0.839844 15.1614 1.01673 15.6281 1.33159 15.9722C1.64645 16.3162 2.0735 16.5095 2.51878 16.5095H12.5924C13.0377 16.5095 13.4647 16.3162 13.7796 15.9722C14.0944 15.6281 14.2713 15.1614 14.2713 14.6748V11.4641M7.55652 0.839478V11.2361M3.71895 7.26359L7.55652 11.2361L11.3941 7.26359" stroke="currentColor" stroke-width="1.67893" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </a>
+                                </div>
+                            </div>
+                                                        <div class="row mt-auto">
+                                <div class="col-12 pt-4">
+                                    <a href="#todos-documentos" class="anexos-todos" data-bs-toggle="modal"><div class="d-flex pt-3 pb-2"><div class="w-100 ft-12 fg-0">Ver todos os documentos (1)</div><div class="flex-shrink-1"><svg width="5" height="9" viewBox="0 0 5 9" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0.588257 7.64691L4.11752 4.11764L0.588257 0.588379" stroke="#0F2747" stroke-width="1.17642" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></a>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal fade" id="todos-documentos" tabindex="-1" aria-labelledby="meuModalLabel" aria-hidden="true">
+                            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                                <div class="modal-content">
+                                    <div class="modal-body">
+                                        <div class="col-12 apresentacao-tab">
+                                            <div class="tabs-container">
+                                                <input type="radio" id="tab5" name="todos-documentos-tabs" class="tab-input" checked>
+                                                <label for="tab5" class="tab-label-td tab-label-tdd">Matrículas</label>
+                                                <input type="radio" id="tab6" name="todos-documentos-tabs" class="tab-input">
+                                                <label for="tab6" class="tab-label-td tab-label-tdd">Outros</label>
+                                                <label class="tab-label anexos-fechar"><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></label>
+                                                <div class="tab-linha"> </div>
+                                                <div class="tab-content tab-content-nvv montserrat-500 content5">
+                                                                                                    </div>
+                                                <div class="tab-content tab-content-nvv montserrat-500 content6">
+                                                                                                        <div class="row mb-2">
+                                                        <div class="col-1 pt-1">
+                                                            <svg width="20" height="26" viewBox="0 0 20 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                                <g clip-path="url(#clip0_86_59)">
+                                                                    <path d="M13.3282 0L13.5845 0.148981L18.8535 5.42848C18.9627 5.53773 19.0279 5.70409 19.0279 5.8717L19.0236 23.3328C19.0236 24.4359 18.157 25.2963 17.1446 25.426L1.88274 25.4242C0.832429 25.2553 0 24.4334 0 23.331V2.09504C0 0.984513 0.844844 0.151464 1.91254 0.0012415L13.3276 0H13.3282ZM17.9708 23.2528V6.35774L14.7665 6.35464C13.61 6.31491 12.7254 5.42786 12.6851 4.26953L12.6832 1.059L2.09504 1.06149C1.52829 1.06149 1.05342 1.53388 1.05342 2.10621L1.05218 23.2751C1.05218 23.8977 1.51898 24.3664 2.14035 24.3664H16.882C17.5077 24.3664 17.9708 23.9039 17.9708 23.2521V23.2528ZM14.8409 5.29936L17.2135 5.29253L13.7453 1.81756L13.7391 4.21429C13.7472 4.82511 14.2065 5.29874 14.8409 5.29936Z" fill="#FF0000"/>
+                                                                    <path d="M11.9655 16.6859C10.7147 16.8907 9.50178 17.2142 8.30249 17.6599C7.66746 18.9132 6.74688 20.3018 5.51655 20.9722C4.5637 21.4918 3.33957 20.953 3.19246 20.1497C3.03292 19.2751 3.87528 18.6109 4.69343 18.2123L7.52717 16.8318C7.78354 16.2141 7.99522 15.612 8.20317 14.9782L8.68549 13.5095C7.73574 12.2339 7.03057 10.988 7.60042 9.40882C7.84437 8.7322 8.46885 8.4299 9.16658 8.47645C9.75815 8.51556 10.2361 8.79676 10.4093 9.38958C10.6049 10.0575 10.6284 10.7639 10.4248 11.4424L9.87237 13.2879C10.585 14.1383 11.3498 14.9 12.2256 15.5518C13.5516 15.2985 15.8589 15.0688 15.8527 16.5891C15.8515 16.9839 15.7621 17.4016 15.4293 17.6605C15.0209 17.9789 14.3797 18.1217 13.8868 17.9119C13.1841 17.6127 12.6118 17.1862 11.9643 16.6865L11.9655 16.6859ZM9.41239 11.1438C9.5502 10.6764 9.51482 10.2183 9.44343 9.76079C9.36025 9.60436 9.24045 9.5398 9.06912 9.53173C8.83509 9.52056 8.6377 9.59319 8.56445 9.8359C8.2938 10.7304 8.55886 11.425 9.09147 12.2332L9.41301 11.1432L9.41239 11.1438ZM10.8581 15.8069C10.3504 15.36 9.94438 14.9615 9.48688 14.4655L8.86055 16.3358L10.8581 15.8069ZM14.7254 16.8678C14.7763 16.833 14.816 16.6797 14.7949 16.6294C14.7018 16.4066 13.9656 16.4016 13.4491 16.45C13.8613 16.7362 14.3561 17.1204 14.7254 16.8678ZM5.23783 19.9206C5.7841 19.5178 6.22856 19.0435 6.59728 18.4613C5.92004 18.771 5.30301 19.0764 4.68474 19.4433C4.47741 19.5662 4.31416 19.7475 4.21049 19.9405C4.53452 20.2018 4.90325 20.1665 5.23721 19.92L5.23783 19.9206Z" fill="#FF0000"/>
+                                                                </g>
+                                                                <defs><clipPath id="clip0_86_59"><rect width="19.0279" height="25.426" fill="white"/></clipPath></defs>
+                                                            </svg>
+                                                        </div>
+                                                        <div class="col-10 pt-0">
+                                                            <div class="anexos-nome">CONDIÇÕES DE VENDA.pdf</div>
+                                                            <div class="anexos-tamanho">299.88KB</div>
+                                                        </div>
+                                                        <div class="col-1 pt-0 text-end">
+                                                            <a class="btn anexos-baixar" href="/leilao-anexo/id/11/documento/295" target="_blank">
+                                                                <svg width="16" height="18" viewBox="0 0 16 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                                    <path d="M0.839844 11.4641L0.839844 14.6748C0.839844 15.1614 1.01673 15.6281 1.33159 15.9722C1.64645 16.3162 2.0735 16.5095 2.51878 16.5095H12.5924C13.0377 16.5095 13.4647 16.3162 13.7796 15.9722C14.0944 15.6281 14.2713 15.1614 14.2713 14.6748V11.4641M7.55652 0.839478V11.2361M3.71895 7.26359L7.55652 11.2361L11.3941 7.26359" stroke="currentColor" stroke-width="1.67893" stroke-linecap="round" stroke-linejoin="round"/>
+                                                                </svg>
+                                                            </a>
+                                                        </div>
+                                                    </div>
+                                                                                                        <div class="row mb-2">
+                                                        <div class="col-1 pt-1">
+                                                            <svg width="20" height="26" viewBox="0 0 20 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                                <g clip-path="url(#clip0_86_59)">
+                                                                    <path d="M13.3282 0L13.5845 0.148981L18.8535 5.42848C18.9627 5.53773 19.0279 5.70409 19.0279 5.8717L19.0236 23.3328C19.0236 24.4359 18.157 25.2963 17.1446 25.426L1.88274 25.4242C0.832429 25.2553 0 24.4334 0 23.331V2.09504C0 0.984513 0.844844 0.151464 1.91254 0.0012415L13.3276 0H13.3282ZM17.9708 23.2528V6.35774L14.7665 6.35464C13.61 6.31491 12.7254 5.42786 12.6851 4.26953L12.6832 1.059L2.09504 1.06149C1.52829 1.06149 1.05342 1.53388 1.05342 2.10621L1.05218 23.2751C1.05218 23.8977 1.51898 24.3664 2.14035 24.3664H16.882C17.5077 24.3664 17.9708 23.9039 17.9708 23.2521V23.2528ZM14.8409 5.29936L17.2135 5.29253L13.7453 1.81756L13.7391 4.21429C13.7472 4.82511 14.2065 5.29874 14.8409 5.29936Z" fill="#FF0000"/>
+                                                                    <path d="M11.9655 16.6859C10.7147 16.8907 9.50178 17.2142 8.30249 17.6599C7.66746 18.9132 6.74688 20.3018 5.51655 20.9722C4.5637 21.4918 3.33957 20.953 3.19246 20.1497C3.03292 19.2751 3.87528 18.6109 4.69343 18.2123L7.52717 16.8318C7.78354 16.2141 7.99522 15.612 8.20317 14.9782L8.68549 13.5095C7.73574 12.2339 7.03057 10.988 7.60042 9.40882C7.84437 8.7322 8.46885 8.4299 9.16658 8.47645C9.75815 8.51556 10.2361 8.79676 10.4093 9.38958C10.6049 10.0575 10.6284 10.7639 10.4248 11.4424L9.87237 13.2879C10.585 14.1383 11.3498 14.9 12.2256 15.5518C13.5516 15.2985 15.8589 15.0688 15.8527 16.5891C15.8515 16.9839 15.7621 17.4016 15.4293 17.6605C15.0209 17.9789 14.3797 18.1217 13.8868 17.9119C13.1841 17.6127 12.6118 17.1862 11.9643 16.6865L11.9655 16.6859ZM9.41239 11.1438C9.5502 10.6764 9.51482 10.2183 9.44343 9.76079C9.36025 9.60436 9.24045 9.5398 9.06912 9.53173C8.83509 9.52056 8.6377 9.59319 8.56445 9.8359C8.2938 10.7304 8.55886 11.425 9.09147 12.2332L9.41301 11.1432L9.41239 11.1438ZM10.8581 15.8069C10.3504 15.36 9.94438 14.9615 9.48688 14.4655L8.86055 16.3358L10.8581 15.8069ZM14.7254 16.8678C14.7763 16.833 14.816 16.6797 14.7949 16.6294C14.7018 16.4066 13.9656 16.4016 13.4491 16.45C13.8613 16.7362 14.3561 17.1204 14.7254 16.8678ZM5.23783 19.9206C5.7841 19.5178 6.22856 19.0435 6.59728 18.4613C5.92004 18.771 5.30301 19.0764 4.68474 19.4433C4.47741 19.5662 4.31416 19.7475 4.21049 19.9405C4.53452 20.2018 4.90325 20.1665 5.23721 19.92L5.23783 19.9206Z" fill="#FF0000"/>
+                                                                </g>
+                                                                <defs><clipPath id="clip0_86_59"><rect width="19.0279" height="25.426" fill="white"/></clipPath></defs>
+                                                            </svg>
+                                                        </div>
+                                                        <div class="col-10 pt-0">
+                                                            <div class="anexos-nome">ID100260 - Matrícula.pdf</div>
+                                                            <div class="anexos-tamanho">220.35KB</div>
+                                                        </div>
+                                                        <div class="col-1 pt-0 text-end">
+                                                            <a class="btn anexos-baixar" href="/anexo-lote/leilao/11/anexos/15149/ID100260 - Matrícula.pdf" target="_blank">
+                                                                <svg width="16" height="18" viewBox="0 0 16 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                                    <path d="M0.839844 11.4641L0.839844 14.6748C0.839844 15.1614 1.01673 15.6281 1.33159 15.9722C1.64645 16.3162 2.0735 16.5095 2.51878 16.5095H12.5924C13.0377 16.5095 13.4647 16.3162 13.7796 15.9722C14.0944 15.6281 14.2713 15.1614 14.2713 14.6748V11.4641M7.55652 0.839478V11.2361M3.71895 7.26359L7.55652 11.2361L11.3941 7.26359" stroke="currentColor" stroke-width="1.67893" stroke-linecap="round" stroke-linejoin="round"/>
+                                                                </svg>
+                                                            </a>
+                                                        </div>
+                                                    </div>
+                                                                                                    </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer border-0 text-start anexos-atencao">
+                                        <span class="anexos-atencao-titulo">Atenção:</span><br>
+                                        Certifique-se de ler todos os documentos antes de fazer uma proposta
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="modalProposta" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="modalCenterTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header border-0">
+                        <h5 class="modal-title fw-bold" id="modalCenterTitle">Informe sua proposta</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="row">
+                            <div class="col-12 px-4 pb-2">
+                                <div class="alert alert-warning alert-dismissible d-none" role="alert" id="_alertaMaiorOferta">
+                                    Este bem ja obteve um valor de <b>R$0,00</b> e esse não foi aceito pelo comitente vendedor.<br><br>Recomendamos aumentar sua oferta para essa nova tentativa.<br><br>
+                                    <button type="button" onClick="melhorarOferta();" class="btn btn-success border-0 pt-2" id="melhorarOferta">Melhorar oferta</button> <button type="button" onClick="ignorarAnterior();" class="btn btn-transparent border-0 pt-2" id="melhorarOferta">Enviar a oferta atual</button>
+                                </div>
+                                <div class="pb-4">Informe sua melhor proposta para o bem que deseja adquirir:</div>
+                                <div class="input-group mt-2">
+                                    <input type="hidden" value="0" id="_maiorOferta">
+                                    <span class="input-group-text txt0 txt16">R$</span>
+                                    <input type="text" class="form-control" aria-label="Valor em Reais" id="_valorProposta" name="_valorProposta" value="61.000,00">
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                    <div class="modal-footer border-0"><button type="button" class="btn btn-0 text-white" onclick="_enviarProposta()" id="_propostaEnviar">Enviar proposta</button></div>
+                </div>
+            </div>
+        </div>
+        <div id="modalPrompt" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="modalCenterTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header border-0">
+                        <h5 class="modal-title fw-bold" id="modalCenterTitle">Confirme sua proposta</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body"></div>
+                    <div class="modal-footer border-0"><button type="button" class="btn btn-0 text-white" data-bs-dismiss="modal" id="_modalPromptConfirmar">Confirmo</button></div>
+                </div>
+            </div>
+        </div>
+                <!-- Seção de assinatura -->
+        <section class="container-fluid secao-assinatura">
+            <div class="container">
+                <div class="row">
+                    <div class="col-12 col-md-8 secao-assinatura-bl">
+                        <div class="secao-assinatura-titulo roboto-condensed-600 fg-1">Receba alertas de novas oportunidades</div>
+                        <div class="secao-assinatura-texto">Oportunidades em bens móveis e imóveis são atualizadas periodicamente. Cadastre-se para acompanhar as novidades.</div>
+                    </div>
+                    <div class="col-12 col-md-4 secao-assinatura-bl">
+                        <input type="text" class="secao-assinatura-campo no-bd me-md-2" id="emailNewsletter" name="emailNewsletter" placeholder="seu@email.com">
+                        <a class="btn secao-assinatura-assinar montserrat-600" id="submeterNewsletter">ASSINAR</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <!-- Seção de comunidade -->
+        <section class="container-fluid secao-comunidade">
+            <div class="container">
+                <div class="row">
+                    <div class="col-2 col-md-1 secao-comunidade-bl">
+                        <svg width="66" height="66" viewBox="0 0 66 66" fill="none" xmlns="http://www.w3.org/2000/svg" class="mt-3 secao-comunidade-bl-svg"><path d="M32.8762 0L33.3675 0.108805L35.9635 0.190409C42.9984 0.943545 49.6543 3.99859 54.7766 8.88292L56.1486 10.2413C61.0448 15.4146 64.1542 22.0585 64.8683 29.1751L64.955 32.004C64.9584 32.1077 65.0128 32.4018 65.074 32.3848V32.8949C65.0111 32.8779 64.9584 33.172 64.955 33.2757L64.8666 36.1046C63.3535 51.2472 51.0636 63.5575 35.9567 65.0757L33.2655 65.1641C33.1516 65.1675 32.8609 65.2202 32.8762 65.2831L32.2233 65.2168C30.0319 65.1454 27.8813 65.0757 25.6321 64.5334C21.6505 63.6935 17.9358 62.0988 14.5986 59.8785L2.0928 63.8652L6.12369 51.7607C2.54332 46.7964 0.360417 40.9668 0.0323015 34.8296L0 32.6177L0.0289014 30.4535C0.895942 15.4214 12.4361 2.82723 27.2404 0.436921C28.0836 0.300914 28.8062 0.21931 29.6171 0.180209L32.1111 0.0578027L32.8762 0ZM43.7856 37.3729C42.8522 36.924 41.9512 37.2743 41.4123 38.007L39.1443 41.091C38.5918 41.8424 37.6976 42.2283 36.7608 41.8849C30.9908 39.7666 26.5655 35.6031 23.4985 30.2988C23.1058 29.6188 23.5648 28.9609 24 28.4781L25.3975 26.9327L26.2152 25.8667C26.7151 25.2173 26.6947 24.5322 26.392 23.8028L23.184 16.0998C22.8321 15.2565 22.1571 14.9437 21.2901 14.9454C20.0099 14.9488 18.6176 14.8315 17.5193 15.6254C15.8975 16.7985 14.7346 18.5241 14.1107 20.4316C12.4905 25.372 14.6343 29.8925 17.453 33.9472C19.9538 37.5429 22.7539 40.8002 26.12 43.6054C29.0374 46.0348 32.2131 47.8114 35.7629 49.0949C38.2008 49.9756 41.312 51.0976 43.7754 50.8885C46.2099 50.6811 48.4234 49.6203 50.2187 47.9712C51.6331 46.6723 52.1211 44.2055 52.1517 42.2062C52.1585 41.754 51.9392 41.2967 51.526 41.0978L43.7822 37.3695L43.7856 37.3729Z" fill="#0F2747"/></svg>
+                    </div>
+                    <div class="col-10 col-md-7 secao-comunidade-bl">
+                        <div class="secao-comunidade-titulo roboto-condensed-600 fg-1">ENTRE PARA A NOSSA COMUNIDADE</div>
+                        <div class="secao-comunidade-texto">Participe dos nossos grupos exclusivos e receba as melhores oportunidades em tempo real.</div>
+                    </div>
+                    <div class="col-12 col-md-4 secao-comunidade-bl text-center">
+                        <a onclick="_inscreverImoveis()" class="btn secao-comunidade-imoveis no-radius montserrat-600 mb-2"><svg width="29" height="23" viewBox="0 0 29 23" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-2 secao-comunidade-bl-svg-2"><path d="M0.880859 22.0104H3.52211M3.52211 22.0104H10.1252M3.52211 22.0104V5.10663C3.52211 3.62739 3.52211 2.88722 3.80999 2.32223C4.06322 1.82524 4.46699 1.42148 4.96397 1.16825C5.52896 0.880371 6.26914 0.880371 7.74838 0.880371H9.86138C11.3406 0.880371 12.0792 0.880371 12.6442 1.16825C13.1412 1.42148 13.5463 1.82524 13.7995 2.32223C14.0871 2.88667 14.0871 3.62595 14.0871 5.1023V8.80439M10.1252 22.0104H24.6521M10.1252 22.0104V14.5728C10.1252 13.879 10.1252 13.532 10.2084 13.2084C10.2822 12.9216 10.4035 12.6496 10.5676 12.4031C10.7526 12.1251 11.0116 11.8923 11.5271 11.4291L14.5666 8.69845C15.5634 7.80299 16.0621 7.35493 16.626 7.18495C17.1232 7.03509 17.6538 7.03509 18.1509 7.18495C18.7153 7.35507 19.2147 7.80336 20.2131 8.70031L23.2505 11.4291C23.7667 11.8928 24.0242 12.1249 24.2093 12.4031C24.3734 12.6496 24.4946 12.9216 24.5683 13.2084C24.6515 13.532 24.6521 13.879 24.6521 14.5728V22.0104M24.6521 22.0104H27.2934" stroke="#E2E8F0" stroke-width="1.76084" stroke-linecap="round" stroke-linejoin="round"/></svg> Grupo de imóveis</a>
+                        <a onclick="_inscreverMoveis()" class="btn secao-comunidade-moveis no-radius montserrat-600"><svg width="20" height="16" viewBox="0 0 20 16" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-2 secao-comunidade-bl-svg-3"><path d="M16.8402 5.04259V2.32011C16.8402 1.83875 16.649 1.3771 16.3086 1.03672C15.9682 0.696348 15.5066 0.505127 15.0252 0.505127H4.1353C3.65393 0.505127 3.19229 0.696348 2.85191 1.03672C2.51153 1.3771 2.32031 1.83875 2.32031 2.32011V5.04259" stroke="#E2E8F0" stroke-width="1.01018" stroke-linecap="round" stroke-linejoin="round"/><path d="M0.504883 11.3953C0.504883 11.8767 0.696104 12.3383 1.03648 12.6787C1.37686 13.0191 1.8385 13.2103 2.31987 13.2103H16.8398C17.3211 13.2103 17.7828 13.0191 18.1231 12.6787C18.4635 12.3383 18.6547 11.8767 18.6547 11.3953V6.85783C18.6547 6.37647 18.4635 5.91482 18.1231 5.57444C17.7828 5.23407 17.3211 5.04285 16.8398 5.04285C16.3584 5.04285 15.8967 5.23407 15.5564 5.57444C15.216 5.91482 15.0248 6.37647 15.0248 6.85783V8.21907C15.0248 8.33941 14.977 8.45483 14.8919 8.53992C14.8068 8.62501 14.6914 8.67282 14.571 8.67282H4.5886C4.46826 8.67282 4.35285 8.62501 4.26776 8.53992C4.18266 8.45483 4.13486 8.33941 4.13486 8.21907V6.85783C4.13486 6.37647 3.94363 5.91482 3.60326 5.57444C3.26288 5.23407 2.80123 5.04285 2.31987 5.04285C1.8385 5.04285 1.37686 5.23407 1.03648 5.57444C0.696104 5.91482 0.504883 6.37647 0.504883 6.85783V11.3953Z" stroke="#E2E8F0" stroke-width="1.01018" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.32031 13.2103V15.0253" stroke="#E2E8F0" stroke-width="1.01018" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.8398 13.2103V15.0253" stroke="#E2E8F0" stroke-width="1.01018" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.58008 0.505127V8.67256" stroke="#E2E8F0" stroke-width="1.01018" stroke-linecap="round" stroke-linejoin="round"/></svg> Grupo de móveis</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <footer class="container-fluid rodape">
+            <div class="container">
+                <div class="row">
+                    <div class="col-12 col-md-3">
+                        <a href="/"><img src="/acervo/logomarca-rodape.png" alt="Logomarca" id="logomarca-rodape"></a>
+                        <div class="pt-4">
+                            <a href="/cdn-cgi/l/email-protection#c9a8bdaca7ada0a4aca7bda689acbaaabba0bda6bba0a6adaca5aca0a5a6acbae7aaa6a4e7abbb" class="btn btn-rede me-2"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_81_316)"><path d="M14.8213 4.71582L8.76425 8.57401C8.5587 8.6934 8.32523 8.75628 8.08753 8.75628C7.84983 8.75628 7.61636 8.6934 7.41081 8.57401L1.34766 4.71582" stroke="currentColor" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.474 2.69458H2.69502C1.95089 2.69458 1.34766 3.29782 1.34766 4.04195V12.1262C1.34766 12.8703 1.95089 13.4735 2.69502 13.4735H13.474C14.2181 13.4735 14.8213 12.8703 14.8213 12.1262V4.04195C14.8213 3.29782 14.2181 2.69458 13.474 2.69458Z" stroke="currentColor" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/></g><defs><clipPath id="clip0_81_316"><rect width="16.1684" height="16.1684" fill="currentColor"/></clipPath></defs></svg></a>
+                            <a href="https://www.facebook.com/escritoriodeleiloes/" target="_blank" class="btn btn-rede me-2"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12.1273 1.34717H10.1063C9.21291 1.34717 8.35614 1.70205 7.72444 2.33376C7.09274 2.96546 6.73785 3.82223 6.73785 4.71559V6.73664H4.7168V9.43138H6.73785V14.8209H9.43259V9.43138H11.4536L12.1273 6.73664H9.43259V4.71559C9.43259 4.53692 9.50356 4.36556 9.6299 4.23922C9.75624 4.11288 9.9276 4.0419 10.1063 4.0419H12.1273V1.34717Z" stroke="currentColor" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+                            <a href="https://www.instagram.com/escritoriodeleiloes/" target="_blank" class="btn btn-rede me-2"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_81_324)"><path d="M11.4529 1.34717H4.71608C2.85575 1.34717 1.34766 2.85526 1.34766 4.71559V11.4524C1.34766 13.3128 2.85575 14.8209 4.71608 14.8209H11.4529C13.3132 14.8209 14.8213 13.3128 14.8213 11.4524V4.71559C14.8213 2.85526 13.3132 1.34717 11.4529 1.34717Z" stroke="currentColor" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.7793 7.65957C10.8624 8.22024 10.7666 8.79286 10.5056 9.29596C10.2445 9.79907 9.8315 10.2071 9.32521 10.4619C8.81892 10.7167 8.24518 10.8054 7.68557 10.7154C7.12597 10.6253 6.60901 10.3611 6.20822 9.96031C5.80743 9.55952 5.54322 9.04256 5.45317 8.48296C5.36312 7.92336 5.45182 7.34961 5.70665 6.84332C5.96148 6.33703 6.36946 5.92399 6.87257 5.66294C7.37568 5.40188 7.94829 5.30612 8.50896 5.38926C9.08086 5.47406 9.61033 5.74056 10.0192 6.14938C10.428 6.5582 10.6945 7.08767 10.7793 7.65957Z" stroke="currentColor" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.79 4.37891H11.7967" stroke="currentColor" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/></g><defs><clipPath id="clip0_81_324"><rect width="16.1684" height="16.1684" fill="currentColor"/></clipPath></defs></svg></a>
+                            <a href="#" target="_blank" class="btn btn-rede me-2"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_81_329)"><path d="M10.7794 5.3894C11.8514 5.3894 12.8796 5.81527 13.6376 6.57331C14.3957 7.33135 14.8215 8.35948 14.8215 9.43151V14.1473H12.1268V9.43151C12.1268 9.07417 11.9848 8.73146 11.7321 8.47878C11.4795 8.2261 11.1368 8.08414 10.7794 8.08414C10.4221 8.08414 10.0794 8.2261 9.82668 8.47878C9.574 8.73146 9.43204 9.07417 9.43204 9.43151V14.1473H6.7373V9.43151C6.7373 8.35948 7.16317 7.33135 7.92121 6.57331C8.67925 5.81527 9.70738 5.3894 10.7794 5.3894Z" stroke="currentColor" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.04239 6.06299H1.34766V14.1472H4.04239V6.06299Z" stroke="currentColor" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.69502 4.0419C3.43916 4.0419 4.04239 3.43867 4.04239 2.69454C4.04239 1.95041 3.43916 1.34717 2.69502 1.34717C1.95089 1.34717 1.34766 1.95041 1.34766 2.69454C1.34766 3.43867 1.95089 4.0419 2.69502 4.0419Z" stroke="currentColor" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/></g><defs><clipPath id="clip0_81_329"><rect width="16.1684" height="16.1684" fill="currentColor"/></clipPath></defs></svg></a>
+                            <a href="https://www.youtube.com/channel/UCg2CH5PIOchJTzoi4zv2PFQ/featured?view_as=subscriber" target="_blank" class="btn btn-rede me-2"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_81_334)"><path d="M1.68402 4.71584C1.2134 6.93679 1.2134 9.23172 1.68402 11.4527C1.74586 11.6782 1.86533 11.8838 2.0307 12.0492C2.19607 12.2145 2.40163 12.334 2.62718 12.3958C6.24044 12.9946 9.9276 12.9946 13.5409 12.3958C13.7664 12.334 13.972 12.2145 14.1373 12.0492C14.3027 11.8838 14.4222 11.6782 14.484 11.4527C14.9546 9.23172 14.9546 6.93679 14.484 4.71584C14.4222 4.49029 14.3027 4.28473 14.1373 4.11936C13.972 3.95399 13.7664 3.83451 13.5409 3.77268C9.92759 3.17408 6.24045 3.17408 2.62718 3.77268C2.40163 3.83451 2.19607 3.95399 2.0307 4.11936C1.86533 4.28473 1.74586 4.49029 1.68402 4.71584Z" stroke="currentColor" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.73633 10.1051L10.1047 8.08404L6.73633 6.06299V10.1051Z" stroke="currentColor" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/></g><defs><clipPath id="clip0_81_334"><rect width="16.1684" height="16.1684" fill="currentColor"/></clipPath></defs></svg></a>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-2 rodape-secao">
+                        <div class="roboto-condensed-600 fg-1 rodape-titulo mb-3">OPORTUNIDADES</div>
+                        <div class="pb-2"><a href="/catalogo/oporunidade/leilao" class="w-100 rodape-a">Leilão</a></div>
+                        <div class="pb-2"><a href="/catalogo/oporunidade/venda-direta" class="w-100 rodape-a">Venda direta</a></div>
+                    </div>
+                    <div class="col-12 col-md-3 rodape-secao">
+                        <div class="roboto-condensed-600 fg-1 rodape-titulo mb-3">INSTITUCIONAL</div>
+                        <div class="pb-2"><a href="/sobre-nos" class="w-100 rodape-a">Sobre nós</a></div>
+                        <div class="pb-2"><a href="/como-participar" class="w-100 rodape-a">Como participar</a></div>
+                        <div class="pb-2"><a href="/politica-de-privacidade" class="w-100 rodape-a">Política de privacidade</a></div>
+                        <div class="pb-2"><a href="/termos-de-uso" class="w-100 rodape-a">Termos de uso</a></div>
+                    </div>
+                    <div class="col-12 col-md-4 rodape-secao">
+                        <div class="roboto-condensed-600 fg-1 rodape-titulo mb-3">CONTATO</div>
+                        <div class="row pb-2"><div class="col-2 col-md-1"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_81_349)"><path d="M9.31673 11.1616C9.45587 11.2255 9.61262 11.2401 9.76116 11.203C9.9097 11.1659 10.0412 11.0793 10.1339 10.9575L10.3731 10.6443C10.4986 10.4769 10.6613 10.3411 10.8484 10.2476C11.0355 10.154 11.2418 10.1053 11.451 10.1053H13.472C13.8294 10.1053 14.1721 10.2473 14.4248 10.4999C14.6774 10.7526 14.8194 11.0953 14.8194 11.4527V13.4737C14.8194 13.8311 14.6774 14.1738 14.4248 14.4265C14.1721 14.6791 13.8294 14.8211 13.472 14.8211C10.2559 14.8211 7.17154 13.5435 4.89742 11.2694C2.62329 8.99526 1.3457 5.91088 1.3457 2.69478C1.3457 2.33744 1.48766 1.99473 1.74034 1.74205C1.99302 1.48937 2.33573 1.34741 2.69307 1.34741H4.71412C5.07147 1.34741 5.41418 1.48937 5.66686 1.74205C5.91954 1.99473 6.06149 2.33744 6.06149 2.69478V4.71583C6.06149 4.92501 6.01279 5.13131 5.91925 5.31839C5.8257 5.50548 5.68988 5.66822 5.52255 5.79373L5.20726 6.03019C5.08358 6.12463 4.99641 6.25896 4.96055 6.41039C4.92469 6.56181 4.94236 6.72097 5.01055 6.86084C5.93126 8.7309 7.44553 10.2433 9.31673 11.1616Z" stroke="white" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/></g><defs><clipPath id="clip0_81_349"><rect width="16.1684" height="16.1684" fill="white"/></clipPath></defs></svg></div><div class="col-10 col-md-11 ps-0"><a href="#" class="w-100 rodape-a">(11) 3393-3153</a></div></div>
+                        <div class="row pb-2"><div class="col-2 col-md-1"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_81_355)"><path d="M14.8194 4.71582L8.76229 8.57401C8.55675 8.6934 8.32328 8.75628 8.08558 8.75628C7.84788 8.75628 7.61441 8.6934 7.40886 8.57401L1.3457 4.71582" stroke="white" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.472 2.69482H2.69307C1.94894 2.69482 1.3457 3.29806 1.3457 4.04219V12.1264C1.3457 12.8705 1.94894 13.4738 2.69307 13.4738H13.472C14.2162 13.4738 14.8194 12.8705 14.8194 12.1264V4.04219C14.8194 3.29806 14.2162 2.69482 13.472 2.69482Z" stroke="white" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/></g><defs><clipPath id="clip0_81_355"><rect width="16.1684" height="16.1684" fill="white"/></clipPath></defs></svg></div><div class="col-10 col-md-11 ps-0"><a href="#" class="w-100 rodape-a"><span class="__cf_email__" data-cfemail="9effeafbf0faf7f3fbf0eaf1defbedfdecf7eaf1ecf7f1fafbf2fbf7f2f1fbedb0fdf1f3b0fcec">[email&#160;protected]</span></a></div></div>
+                        <div class="row pb-2"><div class="col-2 col-md-1"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_81_361)"><path d="M8.49302 11.3146C9.51972 10.3943 12.1262 7.82354 12.1262 5.38952C12.1262 4.31748 11.7003 3.28936 10.9423 2.53132C10.1843 1.77328 9.15613 1.34741 8.0841 1.34741C7.01206 1.34741 5.98394 1.77328 5.2259 2.53132C4.46786 3.28936 4.04199 4.31748 4.04199 5.38952C4.04199 7.82354 6.64915 10.3943 7.67517 11.3146C7.79262 11.4043 7.93631 11.4529 8.0841 11.4529C8.23189 11.4529 8.37558 11.4043 8.49302 11.3146Z" stroke="white" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.0837 6.73697C8.82783 6.73697 9.43107 6.13374 9.43107 5.3896C9.43107 4.64547 8.82783 4.04224 8.0837 4.04224C7.33957 4.04224 6.73633 4.64547 6.73633 5.3896C6.73633 6.13374 7.33957 6.73697 8.0837 6.73697Z" stroke="white" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.86951 9.43164H3.37014C3.22889 9.4317 3.09123 9.47616 2.97662 9.55873C2.86202 9.6413 2.77626 9.7578 2.73149 9.89177L1.38142 13.9339C1.34758 14.0351 1.33829 14.143 1.35431 14.2486C1.37034 14.3541 1.41122 14.4543 1.4736 14.541C1.53597 14.6277 1.61805 14.6982 1.71307 14.7469C1.80808 14.7956 1.91331 14.8211 2.02008 14.8211H14.1464C14.2531 14.821 14.3582 14.7956 14.4532 14.7469C14.5481 14.6983 14.6301 14.6278 14.6925 14.5412C14.7549 14.4546 14.7958 14.3545 14.8119 14.249C14.828 14.1436 14.8188 14.0358 14.785 13.9345L13.4377 9.89244C13.393 9.75824 13.3072 9.64151 13.1924 9.5588C13.0777 9.4761 12.9398 9.43161 12.7984 9.43164H10.2976" stroke="white" stroke-width="1.34737" stroke-linecap="round" stroke-linejoin="round"/></g><defs><clipPath id="clip0_81_361"><rect width="16.1684" height="16.1684" fill="white"/></clipPath></defs></svg></div><div class="col-10 col-md-11 ps-0"><a href="#" class="w-100 rodape-a">Rua Vicente Ferreira Leite, 594 - Vila Siqueira<br>São Paulo - SP CEP 02723-000</a></div></div>
+                    </div>
+                </div>
+            </div>
+            <div class="container rodape-direitos">
+                <div class="row">
+                    <div class="col-12 px-0">
+                        © 2026 Escritório de Leilões. Todos os direitos reservados. · CNPJ 11.040.230/0001-09
+                    </div>
+                </div>
+            </div>
+        </footer>
+        <a href="#top" class="bkg9 text-center"><i class="bi bi-arrow-up"></i></a>
+            <div id="_cppnp" class="d-none"></div>
+    <div id="modalAlert" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="modalCenterTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header pb-0 border-0">
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body alerta-corpo"></div>
+                <div class="modal-footer d-none border-0"><button type="button" class="btn btn-0 text-white" id="modalAlertCloser" data-bs-dismiss="modal">Fechar</button></div>
+            </div>
+        </div>
+    </div>
+    <div id="deixandoSite" class="modal fade" tabindex="-1" role="dialog" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="modalCenterTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered deixandoSite">
+            <div class="modal-content">
+                <div class="modal-header pb-0 border-0">
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body deixandoSite-corpo">
+                    <div class="deixandoSite-caixa">
+                        <div class="deixandoSite-titulo">Não encontrou o que procurava?</div>
+                        <div class="deixandoSite-instrucao">Selecione suas preferências e deixe que nossa equipe encontre as melhores oportunidades para você.</div>
+                        <div class="deixandoSite-rotulo">Qual seu objetivo?</div>
+                        <div class="row">
+                            <div class="col-6">
+                                <div class="form-check">
+                                    <input class="form-check-input deixandoSite-check pointer" type="checkbox" role="switch" id="deixandoSiteMorar">
+                                    <label class="form-check-label deixandoSite-rotulo" for="deixandoSiteMorar">Imóveis para morar</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input deixandoSite-check pointer" type="checkbox" role="switch" id="deixandoSiteDecorado">
+                                    <label class="form-check-label deixandoSite-rotulo" for="deixandoSiteDecorado">Bens de Apto Decorado</label>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="form-check">
+                                    <input class="form-check-input deixandoSite-check pointer" type="checkbox" role="switch" id="deixandoSiteInvestir">
+                                    <label class="form-check-label deixandoSite-rotulo" for="deixandoSiteInvestir">Imóveis para investir</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input deixandoSite-check pointer" type="checkbox" role="switch" id="deixandoSiteUso">
+                                    <label class="form-check-label deixandoSite-rotulo" for="deixandoSiteUso">Veículos para uso</label>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input deixandoSite-check pointer" type="checkbox" role="switch" id="deixandoSiteVeiculo">
+                                    <label class="form-check-label deixandoSite-rotulo" for="deixandoSiteVeiculo">Veículos para investimento</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-12">
+                                <form id="formulariodeixandoSite" method="post" enctype="application/x-www-form-urlencoded">
+                                    <div class="row">
+                                        <div class="col-12">
+                                            <label class="deixandoSite-formulario-rotulo" for="deixandoSiteNome">Nome: *</label>
+                                            <input type="text" class="deixandoSite-formulario-campo" placeholder="Digite seu nome" name="deixandoSiteNome" id="deixandoSiteNome" maxlength="100" onblur="_paraMaiuscula(this);">
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="deixandoSite-formulario-rotulo" for="deixandoSiteEmail">Seu melhor e-mail: *</label>
+                                            <input type="text" class="deixandoSite-formulario-campo" placeholder="email@email.com.br" name="deixandoSiteEmail" id="deixandoSiteEmail" maxlength="100" onblur="_paraMinuscula(this);">
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-1 col-2 d-flex align-items-top justify-content-end pe-md-1 pt-md-2">
+                                <div class="form-check">
+                                    <input class="form-check-input pointer" type="checkbox" role="switch" id="deixandoSite-switchTermos" checked>
+                                </div>
+                            </div>
+                            <div class="col-md-11 col-10">
+                                <div class="deixandoSite-aceito-titulo">Aceito receber ofertas do Escritório de<br>Leilões e seus parceiros</div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-12 text-center">
+                                <button type="button" class="btn" id="deixandoSiteSubmeter">Enviar</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    
+    
+    
+    
+    
+    
+    <div class="offcanvas offcanvas-bottom border-0 shadow offcanvas-cookies" data-bs-scroll="true" data-bs-backdrop="false" tabindex="-1" id="offcanvasScrolling" aria-labelledby="offcanvasScrollingLabel" style="height: 100px !important;">
+        <div class="offcanvas-header pt-1 pb-0 mt-0">
+            <h6 class="offcanvas-title fw-bold" id="offcanvasScrollingLabel">Sobre sua privacidade</h6>
+            <button type="button" class="btn btn-0 bg-0 fg-1 bd-0 ft-14 btn-32 montserrat-500" data-bs-dismiss="offcanvas" aria-label="Close" onclick="_aceitarPrivacidade();">Estou ciente</button>
+        </div>
+        <div class="offcanvas-body small overflow-hidden">
+            <div class="">Utilizamos Cookies para identificarmos nossos usuários. Para mais informações acesse nossa <a href="/politica-de-privacidade" class="a-new fw-bold txt1">política de privacidade</a>.</div>
+        </div>
+    </div>
+    
+    
+            
+        
+        
+        <link href="https://api.mapbox.com/mapbox-gl-js/v3.0.0/mapbox-gl.css" rel="stylesheet">
+        
+    </body>
+</html>
