@@ -37,6 +37,9 @@ export function tipoVeiculo(titulo) {
   if (/caminh[ãa]o|cavalo mec/.test(t)) return 'caminhao';
   // Modelo que é SÓ caminhão e o título não diz "caminhão" (05/11, Silva: "AXOR 3344S6X4 | Mercedes Benz" saía carro).
   if (/\b(axor|actros|atego|accelo|constellation|tector|stralis)\b/.test(t)) return 'caminhao';
+  // 24/12 (Gutemberg): "VW/DELIVERY 11.180" é caminhão; "HONDA/C100 BIZ" é moto.
+  if (/\b(?:vw|volkswagen)\b[\s/]*delivery\b/.test(t)) return 'caminhao';
+  if (/\bhonda\b[\s/]*c\s?100\b/.test(t)) return 'moto';
   if (/\bford\b[\s/]*cargo\b|\b(?:m\.?\s?benz|mercedes(?:[\s-]benz)?)\b[\s/]*l\s?\d{3,4}\b|\biveco\b[\s/]*cursor\b/.test(t)) return 'caminhao';
   if (/reboque|carreta/.test(t)) return 'reboque';
   if (/\bvan\b|furg[ãa]o|utilit[áa]rio/.test(t)) return 'van_utilitario';

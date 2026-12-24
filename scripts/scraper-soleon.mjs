@@ -60,6 +60,7 @@ import { planejarAlvo } from './lib/motor/runner.mjs';
 import { siteDeclaraVazio, MOTIVO_VAZIO_DECLARADO } from './lib/vazio-declarado.mjs';
 import { galeriaDoHtml, montarFotos, FONTES_PASTA_DA_CAPA } from './lib/galeria-veiculo.mjs';
 import { veiculoDoLote } from './lib/veiculo-do-lote.mjs';
+import { fichaVeiculoSoleon, semNomeDeParte, precoVendaDiretaSoleon, idsDeSucataSoleon } from './lib/soleon-veiculo.mjs';
 import { UFS } from './lib/dom-parse-util.mjs';
 import { patioPreservado } from './lib/patio-veiculo.mjs';
 import { dataDoResumoSoleon } from './lib/data-resumo-leilao.mjs';
@@ -948,28 +949,20 @@ async function varrerSumidos(tenant) {
 // SOLEON_VEICULOS=1 (o runner residencial roda com SOLEON_NO_BD=1: só via grátis, nunca Bright Data).
 const MAX_VEIC = Number(process.env.SOLEON_VEIC_MAX_LOTES || 60);
 
-function fichaVeiculoSoleon(html) {
-  const txt = decodificarEntidades(String(html || '').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ');
-  const ficha = (txt.match(/Detalhes do Lote\s*(?:Compartilhar:\s*)?(.{20,2500}?)\s*(?:Consultar Documenta|J[áa] fez seu Cadastro)/i) || [])[1] || null;
-  const marcaModelo = ficha ? ((ficha.match(/Marca\/Modelo:\s*(.+?)\s+(?:Placa|Ano|Cor|Chassi|Renavam|Local|Combust)/i) || [])[1] || null) : null;
-  const locs = ficha ? [...ficha.matchAll(/,\s*([A-ZÀ-Ý][A-Za-zÀ-ÿ' ]{2,40}?)\s*\/\s*([A-Z]{2})\b/g)] : [];
-  const loc = locs[locs.length - 1];
-  return { ficha, marcaModelo, cidade: loc ? loc[1].trim() : null, estado: loc ? loc[2] : null };
-}
-
 async function enumerarVeiculos(tenant) {
-  const urls = new Set(); let respondeu = false;
+  const urls = new Set(), sucatas = new Set(); let respondeu = false;
   for (let p = 1; p <= MAX_PAGES_GRATIS; p++) {
     const { html } = await fetchTenant(`${tenant.base}/lotes/veiculo${p > 1 ? `?tipo=veiculo&page=${p}` : ''}`);
     if (!html) break;
     respondeu = true;
     const antes = urls.size;
+    for (const id of idsDeSucataSoleon(html)) sucatas.add(id);
     for (const u of extrairUrlsDeLote(html, tenant.base)) urls.add(u);
     if (urls.size === antes) break;
     await sleep(400);
   }
-  return { urls: [...urls], respondeu };
+  if (sucatas.size) console.log(`  [${tenant.fonte}] ${sucatas.size} sucata(s) no cartão da lista — não abertas`);
+  return { urls: [...urls].filter(u => !sucatas.has(idDaUrl(u))), respondeu };
 }
 
 async function coletarVeiculosTenant(tenant) {
@@ -998,9 +991,11 @@ async function coletarVeiculosTenant(tenant) {
     // o parser de imóvel lê a descrição do imóvel, que aqui é só "Leilão: 22/10/2026 às 11:00".
     const f = fichaVeiculoSoleon(html);
     // O título original fica na descrição: é nele que vêm placa, chassi e renavam completos (a ficha mascara a placa).
-    if (f.ficha) imo.descricao = `${imo.titulo || ''} ${imo.descricao || ''} ${f.ficha}`.trim();
-    if (f.marcaModelo) imo.titulo = `${f.marcaModelo}${(imo.titulo.match(/,\s*ANO\s*\d{4}/i) || [''])[0]}`;
+    if (f.ficha) imo.descricao = semNomeDeParte(`${imo.titulo || ''} ${imo.descricao || ''} ${f.ficha}`);
+    if (f.marcaModelo && !/^\s*SUCATA\b/i.test(imo.titulo || '')) imo.titulo = `${f.marcaModelo}${(imo.titulo.match(/,\s*ANO\s*\d{4}/i) || [''])[0]}`;
+    if (f.ano && !/(?:19|20)\d{2}\s*\/\s*(?:19|20)\d{2}/.test(imo.titulo || '')) imo.titulo = `${String(imo.titulo || '').replace(/,\s*ANO\s*\d{4}\s*$/i, '')}, ANO ${f.ano}`;
     if (f.cidade) { imo.cidade = f.cidade; imo.estado = f.estado; }
+    const pvd = precoVendaDiretaSoleon(html); if (pvd) imo.valor_minimo = pvd;
     const { row, motivo } = veiculoDoLote(imo, { id: idDaUrl(url), fonte: tenant.fonte });
     if (!row || motivo) { motivos.set(motivo, (motivos.get(motivo) || 0) + 1); continue; }
     const anterior = ant.get(row.fonte_id);
@@ -1046,10 +1041,10 @@ const VEICULOS_NAO_VALIDADOS = new Set(['PATIOROCHALEIL', 'LEILOPAR', 'WINLEILOE
   'ARAGAOLEIL', 'BESTLEIL', 'BRASILSULLEIL', 'CENTRALDOSLEIL', 'COLODETE', 'DIEGOLEIL', 'FALEILOES', 'GRLEILOES', 'GUARIGLIA',
   'JUNKESLEIL', 'VARONESLEIL', 'LKLEILOES', 'PLUSLEIL', 'QUADRADOLEIL', 'ROSENTALLEIL', 'VALDEIRPEREIRA',
   // 4ª leva (26/10 à tarde, vazios incluídos) — mesma razão.
-  'CONCEITOLEIL', 'FELFILILEIL', 'FOCOLEIL', 'GUTEMBERGLEIL', 'KILDARELEIL', 'LUMINALEIL', 'MACEDOLEIL', 'MACHADORJ',
+  'CONCEITOLEIL', 'FELFILILEIL', 'FOCOLEIL', 'KILDARELEIL', 'LUMINALEIL', 'MACEDOLEIL', 'MACHADORJ',
   'ARGLEILOES', 'JGCARGNELUTTI', 'LEILAOSANTOS', 'LOPESLEILCE', 'PEREIRALEILCE', 'PORTELARO', 'REALIZALEIL', 'SYDNEYLEIL',
-  'LOUCOPORLEIL', 'UNIVERSOLEIL', 'MARAURZEDO', 'NATALIALEIL', 'CARSTENSLEIL', 'ALVESLEIL', 'TOCANTINSLEIL', 'SCHMITZLEIL',
-  'ANDRADELEIL', 'BENOZZATI', 'DAMASIOLEIL', 'DESANTILEIL', 'EDITALLEIL', 'GLLEILOES', 'LANCELEILSP', 'TESSARINI', 'PAVANILEIL',
+  'LOUCOPORLEIL', 'UNIVERSOLEIL', 'MARAURZEDO', 'NATALIALEIL', 'ALVESLEIL', 'TOCANTINSLEIL', 'SCHMITZLEIL',
+  'ANDRADELEIL', 'BENOZZATI', 'DAMASIOLEIL', 'DESANTILEIL', 'EDITALLEIL', 'GLLEILOES', 'TESSARINI', 'PAVANILEIL',
   'NOSSOLEILAO', 'AMARALLEIL', 'BIDMAX', 'CARDOSOLEIL', 'CENCIN', 'LECAPE', 'LOTTILEIL', 'OCTAVIOLEIL', 'RICOLEIL',
   'SITELEILOES', 'TKLLEILOES', 'TRIBUNALEIL', 'WSPLEILOES',
   // 29/10 — mesma razão.
