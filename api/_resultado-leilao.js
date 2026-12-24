@@ -22,6 +22,7 @@
  * cláusula padrão, nunca.
  */
 
+import { ehLjud, apurarLjud } from './_resultado-ljud.js';
 import { decodificarEntidades } from './_texto-imovel.js';
 
 // "vendido"/"arrematado" aparecem como PALAVRA inteira dentro de "NÃO vendido"/"NÃO
@@ -224,6 +225,11 @@ export function apurarResultadoDoTexto(html, url = '') {
   const txt = decodificarEntidades(semModelo.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ')).replace(/\s+/g, ' ');
   if (/portalzuk\.com\.br/i.test(String(url))) return apurarZuk(txt);
   if (/leilaovip\.com\.br/i.test(String(url))) return apurarVip(txt);
+  if (ehLjud(url)) {
+    // Sem o lote na página (republicado em outro leilão) o genérico leria os lotes vizinhos: melhor não afirmar nada.
+    const r = apurarLjud(html, url);
+    return r === undefined ? null : r;
+  }
   if (/biasileiloes\.com\.br/i.test(String(url))) {
     const r = apurarBiasi(txt);
     if (r) return r;

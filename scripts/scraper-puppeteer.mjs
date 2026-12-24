@@ -33,6 +33,7 @@ import { HASTA_BASE, urlAgendaHasta, urlLotesHasta, urlDetalheHasta, montarLoteA
 import { urlDiretaDoDocumento } from '../api/_anexo-nome.js';
 import { cortarOutrosLotes, datasLjud } from '../api/enriquecer-lote.js';
 import { pracasZuk } from './lib/zuk-pracas.mjs';
+import { dataCartaoZuk } from './lib/zuk-data-cartao.mjs';
 import { cardDoDetalheZuk, pagamentoZuk } from './lib/zuk-detalhe.mjs';
 import { descartarFotoGenerica, mapaApiWebLeiloes, anexosApiWebLeiloes, pracasApiWebLeiloes, urlLoteApiWebLeiloes, API_WL } from './lib/webleiloes-lote.mjs';
 import { fichaVip } from './lib/vip-ficha.mjs';
@@ -2627,7 +2628,7 @@ async function scraperPortalZukVeiculos(browser) {
         fotos: montarFotos(c.img, detalhe?.fotos),
         anexos: detalhe?.anexos,
         forma_pagamento: 'a_vista',
-        data_leilao: null,
+        data_leilao: dataCartaoZuk(c.textoCard),
         status_patio: statusPatio,
         status_patio_motivo: statusPatioMotivo,
         motor_alerta: REGEX_MOTOR_ALERTA.test(textoCompleto) || null,

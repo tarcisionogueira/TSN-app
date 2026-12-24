@@ -27,13 +27,12 @@
  *     "judicial", senão extrajudicial (banco/financeira vendendo direto).
  *   • Matrícula: rótulo "Matrícula CNM: 113779" — tem um código entre "Matrícula" e o número
  *     (regex não pode exigir os dois grudados).
- *   • PDFs: `/preview/<uuid>.pdf` e `/download/<uuid>.pdf` são o MESMO documento em duas URLs
- *     (texto do link genérico, "Visualizar"/"Baixar" — não dá pra classificar edital vs.
- *     matrícula pelo texto nem pela URL, UUID opaco). Usa só `/download/` como canônico
- *     (dedup), guarda como anexo genérico — não inventa qual é edital.
+ *   • PDFs: `/preview/<uuid>.pdf` e `/download/<uuid>.pdf` são o MESMO documento; usa só `/download/` (dedup).
  */
 import { inferirTipo, extrairArea, proximaData, cidadeUF, checarQualidade } from './leilaopro-parse.mjs';
 import { num, plaus, textoDe, montarRowDom, fotoDeHtml } from './dom-parse-util.mjs';
+import { decodificarEntidades as decodificarHtml } from '../../api/_texto-imovel.js';
+import { montarDocumentos } from './docs-do-lote.mjs';
 import { lotesDoFeed, ehFeedDegrau } from './degrau-feed.mjs';
 
 export const TENANTS = {
@@ -53,16 +52,18 @@ export function extrairUrlsDeLote(html, base) {
 }
 export const idDaUrl = url => (String(url).match(/\/lote\/[a-z0-9-]+\/(\d+)/i) || [])[1] || null;
 
-// PDFs — só /download/ (canônico); /preview/ é o MESMO documento, descartado de propósito.
+// PDFs — só /download/ (canônico); /preview/ é o MESMO documento. O nome ("Matrícula", "Edital do Leilão") fica no começo do
+// <li>, FORA do link, que só diz "Baixar" (24/12: 39 lotes com matrícula e edital gravados como "Documento").
 function anexosFranco(html, base) {
-  const anexos = []; const vistos = new Set();
-  for (const m of String(html || '').matchAll(/href=["']([^"']*\/download\/[^"']+\.pdf[^"']*)["']/gi)) {
+  const docs = [];
+  const s = String(html || '');
+  for (const m of s.matchAll(/href=["']([^"']*\/download\/[^"']+\.pdf[^"']*)["']/gi)) {
     let abs; try { abs = new URL(m[1], base).href; } catch { continue; }
-    if (vistos.has(abs)) continue;
-    vistos.add(abs);
-    anexos.push({ tipo: 'outro', nome: 'Documento', url: abs });
+    const li = s.lastIndexOf('<li', m.index);
+    const nome = li >= 0 && m.index - li < 4000 ? decodificarHtml(textoDe(s.slice(li, m.index).split(/<a\b/i)[0])) : '';
+    docs.push({ url: abs, nome });
   }
-  return { anexos, link_edital: null, link_matricula: null, link_foto: fotoDeHtml(html, base) };
+  return { ...montarDocumentos(docs), link_foto: fotoDeHtml(html, base) };
 }
 
 // O texto da página pode chegar com entidades HTML (&ccedil;, &Agrave;, &ordm;) — o DOM renderizado já decodifica, o

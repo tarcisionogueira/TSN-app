@@ -79,5 +79,13 @@ console.log('\nDETALHE (lote 9728, texto real) — extrai os campos certinho');
     det.anexos.every(a => a.tipo === 'outro') && !det.link_edital && !det.link_matricula);
 }
 
+// 24/12: página da CAIXA — o nome do documento está no <li>, fora do link.
+{
+  const li = (nome, id) => `<li class="x">${nome} <a href="${BASE}/preview/${id}.pdf"><span>Visualizar</span></a> <a href="${BASE}/download/${id}.pdf"><span>Baixar</span></a></li>`;
+  const det = parseDetalhe(htmlReal.replace('</body>', `<ul>${li('Matr&#xED;cula', 'aaaa')}${li('Edital do Leil&#xE3;o', 'bbbb')}</ul></body>`), `${BASE}/lote/leilao-caixa-economica/1/`);
+  checa('matrícula e edital reconhecidos pelo nome no <li>', /aaaa\.pdf$/.test(det.link_matricula || '') && /bbbb\.pdf$/.test(det.link_edital || ''), det.anexos);
+  checa('nome sem entidade HTML', det.anexos.some((a) => a.nome === 'Matrícula') && det.anexos.some((a) => a.nome === 'Edital do Leilão'), det.anexos);
+}
+
 console.log(`\n${falhas ? '✗' : '✓'} ${ok} passaram, ${falhas} falharam\n`);
 process.exit(falhas ? 1 : 0);

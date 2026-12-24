@@ -29,6 +29,7 @@
 import { apurarResultadoDoTexto, patchDaApuracao } from '../api/_resultado-leilao.js';
 import { extrairDatasLeilao } from '../api/enriquecer-lote.js';
 import { FONTES_APURACAO_RESIDENCIAL, FONTES_DATAS_RESIDENCIAL, HB_APURACAO, HB_DATAS } from '../api/_residencial.js';
+import { paginaEncerradaLjud } from '../api/_resultado-ljud.js';
 import { fetchComCookies } from './lib/fetch-com-cookies.mjs';
 
 const SB_URL = process.env.VITE_SUPABASE_URL;
@@ -78,7 +79,7 @@ async function baixar(url) {
     // levá-lo, o fetch entrava em laço e a página "não abria" (83 de 93 em 05/10).
     const { response: r } = await fetchComCookies(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'pt-BR,pt;q=0.9', Accept: 'text/html,*/*;q=0.8' } });
     const html = await r.text();
-    return r.ok && html.length > 500 ? { html } : { html: '', motivo: `HTTP ${r.status}` };
+    return (r.ok && html.length > 500) || (r.status === 410 && paginaEncerradaLjud(html, url)) ? { html } : { html: '', motivo: `HTTP ${r.status}` };
   } catch (e) {
     return { html: '', motivo: String(e?.message || e).slice(0, 80) };
   }

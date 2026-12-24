@@ -11,6 +11,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
+import { ehLjud, paginaEncerradaLjud } from './_resultado-ljud.js';
 import { getUser, getUserRoleById } from './_auth.js';
 import { podeVerLeiloeiro, ROLES_EQUIPE } from './_leiloeiro-acesso.js';
 import { buscarViaBrightData } from './_brightdata.js';
@@ -83,7 +84,12 @@ export async function fetchLote(url, { semBrightData = false, proposito = 'geral
   // 410 GONE (06/10): a fonte APAGOU a página — o LJUD faz isso com o lote de veículo depois do
   // leilão. É resposta definitiva, não falha: mandar ao Bright Data pagaria para ler o mesmo 410.
   // Só 410 (explícito); 404 continua indo ao fallback, porque há site que devolve 404 a robô.
-  if (resp && resp.status === 410) return { html: '', finalUrl: url, via: 'gone' };
+  // Exceção (24/12): o 410 do LJUD traz a página INTEIRA, com "Vendido", valor e lances. Se o lote pedido está nela, lê.
+  if (resp && resp.status === 410) {
+    const corpo = ehLjud(url) ? await resp.text().catch(() => '') : '';
+    if (corpo && paginaEncerradaLjud(corpo, url)) return { html: corpo, finalUrl: resp.url || url, via: 'direct' };
+    return { html: '', finalUrl: url, via: 'gone' };
+  }
   // 404 COM O SITE NO AR (13/12): a subcota `geral` (25/dia) esgotava TODO dia pagando para ler 404. Medido pelo
   // IP de casa em 13/12: 71 de 80 veículos de RENOVAR/JOAOEMILIO/DANIELGARCIA na fila de apuração davam 404 de
   // verdade (o leiloeiro apagou o lote depois do leilão) — o Bright Data só devolvia a mesma página de erro, e o
@@ -291,7 +297,29 @@ export function datasLjud(txt) { // exportada (05/10, #98): os VEÍCULOS LJUD le
     const t = Date.parse(`${y}-${mo}-${d}T${hh}:${mm}:00-03:00`);
     if (Number.isFinite(t)) pracas.push({ n: Number(n || 1), dia: `${y}-${mo}-${d}`, iso: new Date(t).toISOString(), t });
   }
-  if (!pracas.length) return null;
+  // CICLOS (22/12, #766; ampliado em 24/12): rótulo "1º Ciclo - 08/01/2027 16:00" ou só "Ciclo - 11/03/2027 10:00".
+  const RE_CICLO = /(?:\d+\s*[º°ª]\s*)?Ciclo\s*-\s*(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/gi;
+  const lerCiclos = () => {
+    const ciclos = [...txt.matchAll(RE_CICLO)]
+      .map(([, d, mo, y, hh = '12', mm = '00']) => ({ dia: `${y}-${mo}-${d}`, t: Date.parse(`${y}-${mo}-${d}T${hh}:${mm}:00-03:00`) }))
+      .filter(c => Number.isFinite(c.t) && c.t >= Date.now() - 86400000)
+      .sort((a, b) => a.t - b.t);
+    if (!ciclos.length) return null;
+    const prox = ciclos[0], ult = ciclos[ciclos.length - 1];
+    const fim = ult.t > prox.t ? new Date(ult.t).toISOString() : null;
+    return { inicio: prox.dia, fim, encerradaEm: null, encerramento: new Date(ult.t).toISOString(), praca2: null, ciclo: true };
+  };
+  if (!pracas.length) {
+    // Venda SÓ em ciclos, sem praça nenhuma (24/12: 43 veículos sem data).
+    const ciclo = lerCiclos();
+    if (ciclo) return ciclo;
+    // Pregão que só anuncia "Abertura - 14/01/2027 09:00" (24 veículos do leilão 103129). Só vale no FUTURO: abertura
+    // passada não diz que o leilão acabou.
+    const ab = txt.match(/Abertura\s*-\s*(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/i);
+    const t = ab ? Date.parse(`${ab[3]}-${ab[2]}-${ab[1]}T${ab[4] || '12'}:${ab[5] || '00'}:00-03:00`) : NaN;
+    if (t > Date.now()) return { inicio: `${ab[3]}-${ab[2]}-${ab[1]}`, fim: null, encerradaEm: null, encerramento: new Date(t).toISOString(), praca2: null };
+    return null;
+  }
   const p1 = pracas.find(p => p.n === 1) || pracas[0];
   const p2 = pracas.find(p => p.n === 2) || null;
   const ultima = p2 || p1;
@@ -302,16 +330,8 @@ export function datasLjud(txt) { // exportada (05/10, #98): os VEÍCULOS LJUD le
     // (a coleta religava pela API, que já traz o ciclo em dt_fechamento, e a releitura desligava de
     // novo): ~20% dos LJUD desligados estavam abertos. Ciclo futuro → próximo ciclo é a data do
     // lote e o último ciclo é o prazo. Ciclo só vale aqui: com praça futura, a praça manda (acima).
-    const RE_CICLO = /(\d+)\s*[º°ª]\s*Ciclo\s*-\s*(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/gi;
-    const ciclos = [...txt.matchAll(RE_CICLO)]
-      .map(([, , d, mo, y, hh = '12', mm = '00']) => ({ dia: `${y}-${mo}-${d}`, t: Date.parse(`${y}-${mo}-${d}T${hh}:${mm}:00-03:00`) }))
-      .filter(c => Number.isFinite(c.t) && c.t >= Date.now() - 86400000)
-      .sort((a, b) => a.t - b.t);
-    if (ciclos.length) {
-      const prox = ciclos[0], ult = ciclos[ciclos.length - 1];
-      const fim = ult.t > prox.t ? new Date(ult.t).toISOString() : null;
-      return { inicio: prox.dia, fim, encerradaEm: null, encerramento: new Date(ult.t).toISOString(), praca2: null, ciclo: true };
-    }
+    const ciclo = lerCiclos();
+    if (ciclo) return ciclo;
     return { inicio: null, fim: null, encerradaEm: ultima.dia, encerramento: ultima.iso, praca2: null };
   }
   return { inicio: p1.dia, fim: p2 ? p2.iso : null, encerradaEm: null, encerramento: ultima.iso, praca2: p2 ? p2.iso : null };

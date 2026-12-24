@@ -33,5 +33,17 @@ ok(tlt.inicio === '2099-11-03' && tlt.fim === null, `"Leilão - dd/mm" → iníc
 const ambos = extrairDatasLeilao(pagina('1º Leilão - 01/10/2099 10:00 1º Encerramento - 13/10/2099 11:00 2º Encerramento - 20/10/2099 11:00'));
 ok(ambos.inicio === '2099-10-13', `Encerramento tem precedência sobre "Leilão -" (${ambos.inicio})`);
 
+// 24/12: venda só em ciclos (com e sem número) e pregão que só anuncia a abertura.
+const soCiclo = extrairDatasLeilao(pagina('1 lote(s) em SP Ciclo - 11/03/2099 10:00 voltar para o leilão'));
+ok(soCiclo.inicio === '2099-03-11' && soCiclo.fim === null, `"Ciclo -" sem número e sem praça (${soCiclo.inicio})`);
+const ciclos2 = extrairDatasLeilao(pagina('1º Ciclo - 25/01/2099 10:00 2º Ciclo - 29/01/2099 10:00'));
+ok(ciclos2.inicio === '2099-01-25' && ciclos2.fim === '2099-01-29T13:00:00.000Z', `só ciclos → próximo e último (${ciclos2.inicio} / ${ciclos2.fim})`);
+const abre = extrairDatasLeilao(pagina('24 lote(s) em MT Abertura - 14/01/2099 09:00 voltar para o leilão'));
+ok(abre.inicio === '2099-01-14' && abre.fim === null, `só "Abertura -" futura (${abre.inicio})`);
+const abriu = extrairDatasLeilao(pagina('24 lote(s) em MT Abertura - 14/01/2020 09:00'));
+ok(!abriu.inicio && !abriu.encerradaEm, 'abertura passada não encerra o lote');
+const abreEnc = extrairDatasLeilao(pagina('Abertura - 14/01/2099 09:00 Encerramento - 20/01/2099 09:00'));
+ok(abreEnc.inicio === '2099-01-20', 'Encerramento manda sobre Abertura');
+
 console.log(falhas ? `\n✗ ${falhas} falha(s)\n` : '\n✓ todos os casos passaram\n');
 process.exit(falhas ? 1 : 0);
