@@ -12,6 +12,7 @@
  * O Braga hoje só tem lote de teste da própria Labasoft ("Labasoft testando", processo 123456789): fica fora.
  */
 import { inferirTipo, checarQualidade } from './leilaopro-parse.mjs';
+import { montarDocumentos, docsDoHtml } from './docs-do-lote.mjs';
 import { num, plaus, montarRowDom, cidadeNestaCidade } from './dom-parse-util.mjs';
 import { decodificarEntidades, extrairAreaM2 } from '../../api/_texto-imovel.js';
 import { normCidade } from './inferir-uf.mjs';
@@ -151,6 +152,8 @@ export function parseDetalhe(html, url, { agora = new Date(), tenant } = {}) {
   const pdf = (h.match(/['"](\/upload\/edital\/[^'"]+\.pdf)['"]/i) || [])[1];
   const fotos = [...new Set([...h.matchAll(/href="([^"]*\/upload\/leilao\/\d+_[^"]+\.(?:jpe?g|png|webp))"/gi)].map((m) => new URL(m[1], url).href))];
   const linkEdital = pdf ? new URL(pdf, url).href : null;
+  // 24/12: a Schulmann publica PDF sem nome entre as fotos e o IPTU à parte; nenhum dos dois era guardado.
+  const { anexos } = montarDocumentos([...(linkEdital ? [{ url: linkEdital, nome: 'Edital' }] : []), ...docsDoHtml(h).map((d) => ({ ...d, url: new URL(d.url, url).href }))]);
 
   return {
     titulo: tipo !== 'Bem' ? tituloDe(tipo === tipoTitulo ? titulo : bem, cidade, estado) : tituloDe(bem, cidade, estado),
@@ -167,7 +170,8 @@ export function parseDetalhe(html, url, { agora = new Date(), tenant } = {}) {
     data_leilao_2: proxima?.fim || null,
     link_foto: fotos.find((f) => /_P\.\w+$/i.test(f)) || fotos[0] || null, fotos,
     link_edital: linkEdital || url,
-    anexos: linkEdital ? [{ tipo: 'edital', nome: 'Edital', url: linkEdital }] : [],
+    anexos,
+    link_matricula: anexos.find((a) => a.tipo === 'matricula')?.url || null,
     numero_matricula: matriculaDe(bem),
     encerrado: finalizado || !atual,
   };

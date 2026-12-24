@@ -126,5 +126,36 @@ eq('a fonte está na lista dos veículos', FONTES_VEICULOS.some((x) => x.chave =
   eq('valero: eventos e lotes', [[...P.extrairUrlsDeEvento(`<a href="${B}/leiloes/5/a-b">x</a><a href="${B}/leiloes/agenda">y</a>`, B).keys()], [...P.extrairUrlsDeLote(`<a href="${B}/lotes/7">x</a><a href="${u}">y</a>`, B).values()]], [['5'], [u]]);
 }
 
+// ── Camila Gaia, MN e Favareto (24/12) ──
+{
+  const B = T.camila.base, cartao = (st, extra = '') => `<div class="box-status">JUDICIAL <p>${st}</p></div><p class="descricao">Terreno urbano com 800,00 m², município de Guarapuava/PR.</p><p>1º Leilão</p><p>18/01/2027 as 10:00</p>${extra}`;
+  eq('camila: só edital em aberto', [...P.extrairUrlsDeEvento(`${cartao('Em Aberto', '<a href=detalhe-edital/6 class="b">')}${cartao('Encerrado', '<a href=detalhe-edital/5 class="b">')}`, B, agora).values()], [`${B}/detalhe-edital/6`]);
+  const u = [...P.extrairUrlsDeLote(cartao('EM ABERTO', '<a href=detalhe-lote/6/1 class="b">'), B, agora).values()][0];
+  const corpo = 'DO OBJETO DO LEILÃO (DESCRIÇÃO DETALHADA DO BEM IMÓVEL) Terreno na Comarca de Guarapuava/PR, registrado em nome de Fulano da Silva. Área edificada de 83,80 m²';
+  const d = P.parseDetalhe(`<ul><li><a href="https://x.com/e.pdf" />Edital</a></li><li><a href="https://x.com/c.pdf">certidão inteiro teor</a></li></ul><p>Valor de avaliação: R$ 449.596,50</p><p>Lance inicial:R$ 449.596,50</p><p>${corpo}</p><p>${corpo}</p>`, u, { agora });
+  eq('camila: terreno com matrícula e sem nome de parte', [d.cidade, d.estado, d.valor_minimo, d.area_m2, d.data_leilao, !!d.link_matricula, /Fulano/.test(d.descricao), d.naoImovel, d.encerrado, P.idDaUrl(u)], ['Guarapuava', 'PR', 449596.5, 800, '2027-01-18T10:00:00-03:00', true, false, false, false, '6-1']);
+}
+{
+  const B = T.mn.base, ev = (id, dia) => `<a href="${B}/show/${id}" class="h"><h4>LEILÃO</h4><li>${dia}</li></a>`;
+  eq('mn: leilão que já passou fica fora', [...P.extrairUrlsDeEvento(ev(9, '19/01/2027') + ev(8, '09/12/2026'), B, agora).keys()], ['9']);
+  const lista = `<h2>LOTE 001 - 1 - VEÍCULO WV GOL 1.0 , FLEX</h2><a href="${B}/show/lot/1">+</a><h2>LOTE 002 - SUCATA FIAT UNO</h2><a href="${B}/show/lot/2">+</a><h2>LOTE 2.1 - UM TERRENO NA RUA A - QUADRA 07</h2><a href="${B}/show/lot/3">+</a>`;
+  const us = [...P.extrairUrlsDeLote(lista, B, agora).values()];
+  eq('mn: sucata e terreno não são veículo', us.map(P.candidataVeiculo), [true, false, false]);
+  const ficha = (st, texto) => `<h2>LEILÃO - PREFEITURA DE CAICÓ - X - 001/2027<br>PREFEITURA DE CAICÓ</h2><a href="${B}/storage/files/2026-11-05 17:07:48-6a.pdf">EDITAL</a><p>Data:19/01/2027 as 09:00</p><h1>CÓDIGO DO LEILÃO: P</h1><img src="${B}/storage/images/2026 10:46-a.jpg">
+    <li>Local do pregão: NATAL/RN</li><li>Status do lote: <p>${st}</p></li><li>Tipo de leilão: Simultâneo</li><li>Avaliação: R$ 12.000,00</li><li>Lance inicial: R$ 12.000,00</li><li>Data: 19/01/2027</li><h2>DESCRIÇÃO DETALHADA</h2><p>${texto}</p><h2>CLASSIFICAÇÃO DE LANCES</h2>`;
+  const g = P.parseDetalhe(ficha('aberto', 'VEÍCULO WV GOL 1.0, BRANCA, ANO 2017/2018'), us[0], { agora }), t = P.parseDetalhe(ficha('aberto', 'Um Terreno na Rua A, medindo 200 m², na QUADRA 07'), us[2], { agora });
+  eq('mn: carro da prefeitura', [g.titulo, g.cidade, g.estado, g.valor_minimo, g.encerrado, /órgão público/.test(g.descricao), g.link_edital.includes(' ')], ['VW GOL 1.0, FLEX 2017/2018', 'Caicó', 'RN', 12000, false, true, false]);
+  eq('mn: terreno; vendido fica fora', [t.titulo, t.area_m2, t.naoImovel, P.parseDetalhe(ficha('arrematado', 'Um Terreno'), us[2], { agora }).encerrado], ['UM TERRENO NA RUA A - QUADRA 07', 200, false, true]);
+}
+{
+  const B = T.favareto.base, lin = (n, nome, est, v) => `<tr id='${n}' class='lista-lotes-par'><td id='obs1' class='obs' > ${nome}</td><td id='estadobem' class='c' >${est}</td><td id='VL${n}' class='c'>${v}</td><td><a onclick='tela_lance(1661,${n})'>Ver Lote</a></td></tr>`;
+  const us = [...P.extrairUrlsDeLote(`<h3> 29/12/2026 - Ter&ccedil;a-Feira </h3>${lin(1, 'VW/FOX 1.0 , 2009/2010', '', '11.300,00')}${lin(2, 'FIAT/UNO', 'SUCATA', '900,00')}${lin(3, 'CASE/PLANTADEIRA', '', '')}`, B, agora).values()];
+  eq('favareto: sem sucata nem lote sem preço', us.map(P.idDaUrl), ['1661-1']);
+  const j = (o = {}) => JSON.stringify({ veiculo: 'VW/FOX 1.0 ', ano: '2009/2010', data: '29/12/2026', grupo: 'Banco X', tipo: 'Automóvel', km: '100', ch: 'SIM', path_foto: 'https://f.com/', foto0: 'a.JPG', debitos: 'FONE: 0', placa: 'A**-***1', ...o });
+  const d = P.parseDetalhe(j(), us[0], { agora });
+  eq('favareto: carro', [d.titulo, d.valor_minimo, d.cidade, d.data_leilao, d.fotos, /FONE|A\*\*/.test(d.descricao), d.encerrado], ['VW/FOX 1.0 2009/2010', 11300, 'Curitiba', '2026-12-29', ['https://f.com/a.JPG'], false, false]);
+  eq('favareto: ficha de outro leilão ou ilegível = sem detalhe', [P.parseDetalhe(j({ data: '13/01/2027' }), us[0], { agora }), P.parseDetalhe('<html>', us[0], { agora })], [null, null]);
+}
+
 console.log(`${falhas ? '✗' : '✓'} sites-proprios: ${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

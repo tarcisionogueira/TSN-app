@@ -60,8 +60,8 @@ export function lerPaginaLeilao(html) {
 // Tabela de arquivos NOMEADA: [{ nome, url }].
 export function lerArquivos(html, base) {
   const out = [];
-  for (const m of String(html || '').matchAll(/<tr>\s*<td>([^<]{2,80})<\/td>\s*<td>[^<]*<\/td>\s*<td>\s*<a href="([^"]+)"/gi)) {
-    try { out.push({ nome: limpa(m[1]), url: new URL(m[2], base).href }); } catch { /* href inválido: ignora */ }
+  for (const m of String(html || '').matchAll(/<tr[^>]*>\s*<td[^>]*>\s*([^<]{2,160}?)\s*<\/td>\s*(?:<td[^>]*>((?:(?!<a\b|<\/td>)[\s\S])*)<\/td>\s*)?<td[^>]*>\s*<a[^>]*href="([^"]+)"/gi)) {
+    try { out.push({ nome: limpa(m[1]), url: new URL(m[3], base).href, ...(limpa(m[2] || '') ? { descricao: limpa(m[2]) } : {}) }); } catch { /* href inválido: ignora */ }
   }
   return out;
 }

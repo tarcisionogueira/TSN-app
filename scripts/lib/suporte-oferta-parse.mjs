@@ -11,6 +11,7 @@
  * O esquema do JSON NÃO é o do LEILAOBRASIL (lá o lote aninha `bem`), por isso parser próprio.
  */
 import { inferirTipo, checarQualidade, extrairArea } from './leilaopro-parse.mjs';
+import { montarDocumentos, docsDoHtml } from './docs-do-lote.mjs';
 import { textoDe, titleCase, montarRowDom } from './dom-parse-util.mjs';
 import MUNICIPIOS from '../../api/_municipios.js';
 import { normCidade } from './inferir-uf.mjs';
@@ -194,10 +195,8 @@ export function parseDetalhe(html, url) {
   const reMat = /matr[íi]cula\s*:?\s*(?:n[º°.o]*\s*)?:?\s*([\d.]{3,})/i;
   const mat = (desc.match(reMat) || String(titulo || '').match(reMat) || [])[1] || null;
   const foto = (String(html).match(/https:\/\/static\.suporteleiloes\.com\.br\/[^"'\s]+\/bens\/\d+\/arquivos\/[^"'\s]+\.(?:jpe?g|png|webp)/i) || [])[0] || null;
-  let linkEdital = null;
-  for (const m of String(html).matchAll(/<a[^>]+href=["']([^"']+\.pdf)["'][^>]*>([\s\S]{0,300}?)<\/a>/gi)) {
-    if (/edital/i.test(textoDe(m[2]))) { linkEdital = m[1]; break; }
-  }
+  // 24/12: todos os arquivos do lote, não só o edital — "RGI" é a matrícula nos leiloeiros do Rio, e vinha fora.
+  const docs = montarDocumentos(docsDoHtml(html));
   const comissao = (leilao.sistemaTaxa?.taxas || []).find((t) => /comiss/i.test(t?.nome || ''))?.valor;
 
   return {
@@ -214,8 +213,7 @@ export function parseDetalhe(html, url) {
     data_leilao_2: d2 && dataLeilao && d2.slice(0, 10) > dataLeilao.slice(0, 10) ? d2 : null,
     numero_matricula: mat,
     link_foto: foto,
-    link_edital: linkEdital,
-    anexos: linkEdital ? [{ tipo: 'edital', nome: 'Edital', url: linkEdital }] : [],
+    ...docs,
     comissao_pct: comissao != null ? Number(comissao) : null,
     // status do leilão 3 = "Aberto para lances"; lote.status 1 = ativo. lote.status 2 aparece no lote que
     // segue "Aberto para lances" rumo à praça seguinte (Rafael 1014–1018, 27/10: 2º leilão em 27/10) — só

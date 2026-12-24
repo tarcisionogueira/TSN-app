@@ -51,6 +51,7 @@ import { inferirTipo, extrairArea, checarQualidade } from './leilaopro-parse.mjs
 // endereço do ESCRITÓRIO do leiloeiro (que vive no rodapé/chrome da página, fora do `bem`) —
 // exatamente a armadilha documentada em 17/09 (extrairIdentidadeTexto).
 import { extrairEnderecoMatricula } from '../../api/_registro-matricula.js';
+import { montarDocumentos, docsDoHtml } from './docs-do-lote.mjs';
 import { somaAreasMultiBem, avaliacaoAtualizadaDoTexto, numeroMatriculaDoTexto } from '../../api/_texto-imovel.js';
 
 export const TENANTS = {
@@ -150,7 +151,15 @@ function parseDetalheFallback(html, url) {
   };
 }
 
+// 24/12: a página lista matrícula, laudo e certidões do bem; o leitor guardava só o edital e gravava `anexos: []` fixo.
 export function parseDetalhe(html, url) {
+  const det = lerLote(html, url);
+  if (!det) return det;
+  const d = montarDocumentos(docsDoHtml(html));
+  return { ...det, anexos: d.anexos, link_edital: det.link_edital || d.link_edital, link_matricula: d.link_matricula };
+}
+
+function lerLote(html, url) {
   const lote = extrairJsonLote(html);
   // IBEC (24/12): o `bem` com título, cidade e foto vem dentro do resumo do leilão (`leilao.stats.lote.bem`). Só vale se for o MESMO lote.
   const doResumo = lote?.leilao?.stats?.lote;
@@ -252,8 +261,8 @@ export function montarRow(url, det, tenant) {
     valor_avaliacao: va, valor_minimo: vm, area_m2: det.area_m2 || 0,
     descricao: det.descricao || null,
     link_edital: det.link_edital || url, url_lote: url, link_foto: det.link_foto || null,
-    numero_matricula: det.numero_matricula || null, link_matricula: null,
-    anexos: [],
+    numero_matricula: det.numero_matricula || null, link_matricula: det.link_matricula || null,
+    anexos: det.anexos || [],
     leiloeiro: det.leiloeiro_nome || tenant.leiloeiro,
     data_leilao: det.data_leilao || null, data_leilao_2: det.data_leilao_2 || null,
     valor_minimo_2: det.valor_minimo_2 || null,

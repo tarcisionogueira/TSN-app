@@ -13,6 +13,8 @@
  */
 import { criarMotorFetch } from '../fetch-fonte.mjs';
 import { leiloarDetalhe, limparNome } from '../../veiculos-menores.mjs';
+import { lerArquivos } from '../../externo-parse.mjs';
+import { montarDocumentos } from '../../docs-do-lote.mjs';
 import { slugPareceVeiculo } from '../../veiculo-do-lote.mjs';
 import {
   TENANTS, extrairUrlsDeEvento, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade,
@@ -38,6 +40,37 @@ export function comPaginasDoLeilao(m) {
     temMais.add(`${leilao}|${n + 1}`);
     return { ...r, html: `${r.html}<!-- ?page=${n + 1} -->` };
   } };
+}
+
+/**
+ * DOCUMENTOS (24/12): a ficha do lote só liga o edital; matrícula, laudo, certidões e decisões ficam na página "Edital e Informações"
+ * do leilão (/externo/arquivos/N ou /cabecalho/arquivos/N) e na do lote (/bens/arquivos/N). `VIZINHOS` guarda quantos lotes o
+ * leilão tem, porque a lista serve a todos: com mais de um, a matrícula só entra se o número bater com o do lote.
+ */
+const VIZINHOS = new Map(), ARQUIVOS = new Map();
+export function lotesComVizinhos(html, base) {
+  const m = extrairUrlsDeLote(html, base);
+  // Só a página do leilão conta (a home mistura lotes de vários); sem saber quantos são, vale a regra cautelosa.
+  if (/\/(?:externo|cabecalho)\/arquivos\/\d+/i.test(html)) for (const u of m.values()) VIZINHOS.set(u, Math.max(m.size, VIZINHOS.get(u) || 0));
+  return m;
+}
+export async function detalheComDocumentos(html, url, opts) {
+  const det = parseDetalhe(html, url, opts);
+  if (!det || det.encerrado || !opts?.fetchFonte) return det;
+  const base = new URL(url).origin;
+  const paginas = [...new Set([...String(html).matchAll(/href=["']([^"']*\/(?:externo|cabecalho|bens)\/(?:bens\/)?arquivos\/\d+)["']/gi)].map((m) => new URL(m[1], base).href))].slice(0, 2);
+  let docs = [];
+  for (const p of paginas) {
+    if (!ARQUIVOS.has(p)) {
+      const r = await opts.fetchFonte(p, { semBD: true });
+      if (!r?.html) { console.warn(`[leiloar] arquivos ${p}: ${r?.via || 'sem resposta'} — segue só com o edital`); continue; }
+      ARQUIVOS.set(p, lerArquivos(r.html, base).map((a) => ({ url: a.url, nome: a.descricao && !a.nome.includes(a.descricao) ? `${a.nome} ${a.descricao}` : a.nome })));
+    }
+    docs = docs.concat(ARQUIVOS.get(p));
+  }
+  if (!docs.length) return det;
+  const d = montarDocumentos([...(det.anexos || []), ...docs], { texto: `${det.titulo} ${det.descricao} ${det.numero_matricula || ''}`, soUmLote: VIZINHOS.get(url) === 1 });
+  return { ...det, anexos: d.anexos, link_edital: det.link_edital || d.link_edital, link_matricula: det.link_matricula || d.link_matricula };
 }
 
 const TITULOS = new Map();
@@ -75,7 +108,7 @@ export default {
   // VEÍCULOS (23/12, pendência 798).
   // Tenant na raiz do domínio tem o catálogo em '/': sem isto o coletor buscava /externo/ e dava "falhou" em 10 deles.
   veiculos: { catalogo: '/externo/', tenants: Object.values(TENANTS).map((t) => ({ ...t, catalogoVeiculos: t.catalogo || '/externo/' })), maxPages: 1, extrairUrlsDeLote: lotesComTitulo, urlCandidata: candidataVeiculo, parseDetalhe: detalheVeiculo },
-  parse: { extrairUrlsDeEvento, extrairUrlsDeLote, idDaUrl, parseDetalhe, montarRow, checarQualidade },
+  parse: { extrairUrlsDeEvento, extrairUrlsDeLote: lotesComVizinhos, idDaUrl, parseDetalhe: detalheComDocumentos, montarRow, checarQualidade },
   conhecimento: {
     plataforma: 'Plataforma Leiloar (CakePHP, HTML estático) — 2 templates: l-cabecalho e Bootstrap responsivo', acesso: 'fetch-direto', custo: 'gratis',
     anti_bot: 'nenhum (neste tenant; crleiloes, mesma plataforma, tem Cloudflare)',

@@ -17,6 +17,7 @@
  */
 import './lib/env-runner.mjs';
 import { createClient } from '@supabase/supabase-js';
+import { montarDocumentos, docsDoHtml } from './lib/docs-do-lote.mjs';
 import { registrarSaude } from './_saude-fonte.mjs';
 import { inferirTipo, extrairArea } from './lib/leilaopro-parse.mjs';
 import { montarRowDom } from './lib/dom-parse-util.mjs';
@@ -85,6 +86,16 @@ async function main() {
     if (row) rows.push(row); else motivos[motivo] = (motivos[motivo] || 0) + 1;
   }
   console.log(`feed: ${lotes.length} lotes · ${proprios.length} próprios · ${rows.length} imóveis prontos · fora: ${JSON.stringify(motivos)}`);
+  // DOCUMENTOS (24/12): o feed só traz o edital; matrícula e auto de penhora estão na página do lote.
+  for (const row of rows) {
+    try {
+      const p = await fetch(row.url_lote, { headers: { 'User-Agent': 'Mozilla/5.0 (BidPro Brasil; +https://bidprobrasil.com.br)' }, signal: AbortSignal.timeout(30000) });
+      if (!p.ok) throw new Error(`HTTP ${p.status}`);
+      const d = montarDocumentos(docsDoHtml(await p.text()));
+      Object.assign(row, { anexos: d.anexos, link_matricula: d.link_matricula || row.link_matricula || null });
+    } catch (e) { console.warn(`documentos de ${row.fonte_id}: ${e.message} — segue só com o edital`); }
+  }
+  console.log(`documentos: ${rows.filter((r) => r.link_matricula).length} de ${rows.length} com matrícula`);
   if (DRYRUN) { console.log(JSON.stringify(rows.slice(0, 3).map((x) => ({ fonte_id: x.fonte_id, titulo: x.titulo, tipo: x.tipo, cidade: x.cidade, estado: x.estado, min: x.valor_minimo, min2: x.valor_minimo_2, data: x.data_leilao, data2: x.data_leilao_2, area: x.area_m2 })), null, 2)); return; }
 
   let gravados = 0;
