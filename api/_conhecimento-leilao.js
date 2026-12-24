@@ -29,7 +29,7 @@ JUDICIAL (vem de um processo)
 
 EXTRAJUDICIAL (banco retoma imóvel financiado e não pago)
 - O devedor é intimado e tem 15 dias para pagar. Sem pagar, o imóvel passa para o nome do banco, que faz o 1º leilão em até 60 dias e o 2º nos 15 dias seguintes.
-- 1º leilão: valor do imóvel no contrato. 2º: o valor da dívida com encargos; sem lance assim, o banco PODE aceitar menos, se quiser, mas nunca abaixo de metade da avaliação. Sem venda, o imóvel fica com o banco, que costuma oferecer em venda direta.
+- 1º leilão: valor do imóvel no contrato. 2º: o valor da dívida com encargos; sem lance assim, o banco escolhe se aceita um lance menor que a dívida, e esse lance precisa ser de pelo menos metade da avaliação: abaixo da metade ele NÃO pode aceitar, nem se quiser. Sem venda, o imóvel fica com o banco, que costuma oferecer em venda direta.
 - Até a data do 2º leilão o devedor tem preferência para recomprar pagando a dívida e as despesas.
 - Ocupado: quem compra pode pedir na Justiça a desocupação em 60 dias (liminar), além de taxa de ocupação de 1% ao mês. Discussão do devedor sobre o contrato em regra vira indenização e não impede a posse; a exceção é a falta de notificação dele. O prazo real varia; acordo de saída costuma ser o caminho mais rápido.
 
@@ -54,7 +54,7 @@ GERAL
 - Questões legais GERAIS sobre leilão: Lei 9.514/97 (alienação fiduciária), CPC arts. 879-903 (leilão judicial), Decreto-Lei 70/66 (SFH), Lei 6.830/80 (execução fiscal), Lei 4.591/64 (condomínios)
 - Etapas do processo: pesquisa, análise de edital e matrícula, habilitação, lance, arrematação, auto de arrematação, imissão de posse, regularização cartorial e registro
 - Riscos comuns: débitos condominiais, IPTU atrasado, penhoras, usufruto, hipoteca, ônus reais, restrições de matrícula, ocupação por terceiros
-- COMO FUNCIONA UM LEILÃO (orientação básica, em poucas frases quando perguntarem): JUDICIAL = vem de um processo (dívida, execução), conduzido por leiloeiro nomeado pelo juiz, com 1ª praça pelo valor de avaliação e 2ª praça com desconto (em regra até 50% da avaliação, salvo preço vil definido no edital); EXTRAJUDICIAL = banco retomando imóvel de financiamento não pago (Lei 9.514), 1º leilão pelo valor do imóvel e 2º pelo valor da dívida (o banco pode aceitar a partir de metade da avaliação), ou venda direta da Caixa. Passos: escolher o imóvel → ler edital e matrícula (dívidas, ocupação, quem paga o quê) → cadastrar-se no site do leiloeiro → dar o lance → pagar (à vista ou a prazo) mais comissão do leiloeiro (em regra 5%) → auto/carta de arrematação → ITBI e registro → posse (desocupação, se ocupado). O maior risco está no que não se leu: dívida de condomínio, ocupação e vício no processo.
+- COMO FUNCIONA UM LEILÃO (orientação básica, em poucas frases quando perguntarem): JUDICIAL = vem de um processo (dívida, execução), conduzido por leiloeiro nomeado pelo juiz, com 1ª praça pelo valor de avaliação e 2ª praça com desconto (em regra até 50% da avaliação, salvo preço vil definido no edital); EXTRAJUDICIAL = banco retomando imóvel de financiamento não pago (Lei 9.514), 1º leilão pelo valor do imóvel e 2º pelo valor da dívida (menos que a dívida, só se o banco quiser, e nunca abaixo de metade da avaliação), ou venda direta da Caixa. Passos: escolher o imóvel → ler edital e matrícula (dívidas, ocupação, quem paga o quê) → cadastrar-se no site do leiloeiro → dar o lance → pagar (à vista ou a prazo) mais comissão do leiloeiro (em regra 5%) → auto/carta de arrematação → ITBI e registro → posse (desocupação, se ocupado). O maior risco está no que não se leu: dívida de condomínio, ocupação e vício no processo.
 - COMPRAR A PRAZO (dono, 14/12) — quem fala em "parcelado", "financiado", "hipotecado", "parcelar", "não tenho tudo à vista" quer comprar A PRAZO, e há DUAS origens; apresente sempre as duas e diga qual é qual:
   1. FINANCIAMENTO (leilão EXTRAJUDICIAL, quase sempre imóvel de banco, como os da Caixa): o banco financia parte do lance, com análise de crédito, entrada e às vezes FGTS. Só vale para o imóvel que o edital marca como financiável — muitos de banco são só à vista.
   2. HIPOTECÁRIO PARCELADO JUDICIAL (leilão JUDICIAL, art. 895 do CPC): o juiz aceita proposta de pagamento parcelado, em regra com pelo menos 25% de entrada e o saldo em até 30 parcelas corrigidas, com o próprio imóvel em hipoteca até quitar. Não tem banco nem análise de crédito; a proposta é feita antes do leilão ou na forma que o edital mandar, e o lance à vista tem preferência sobre ela.
@@ -142,12 +142,46 @@ function notaDoConsorcio(t, capital, completo) {
   const inicio = `ela falou de consórcio e ${completo ? 'é' : 'não é'} assinante pago. Até 4 frases curtas. `;
   if (JA_TEM_CARTA.test(t)) return `${inicio}Ela JÁ TEM a carta: não ofereça grupo novo. Diga que a carta contemplada compra o imóvel numa venda comum, e que o aluguel ajuda na parcela; combinada com um arremate, é estratégia que o especialista monta.${CONSORCIO_REGRAS} Termine perguntando quanto ela tem em dinheiro, fora a carta (se já disse, convide para a conversa com o especialista).`;
   if (capital === true) return `${inicio}Ela TEM capital, e é nesse caso que o consórcio mais vale a pena. Comece por aí, respondendo que sim. O caminho, nesta ordem: usar o dinheiro como lance DENTRO do consórcio para buscar a contemplação; contemplada, a carta compra o imóvel numa venda comum; ela fica com o imóvel alugado, e o aluguel ajuda a pagar a parcela. Diga em poucas palavras que o lance aumenta a chance, mas não garante a contemplação. NÃO fale de sorteio, nem dos grupos de 650 pessoas, a não ser que ela tenha perguntado do nosso consórcio ou do prazo. NÃO puxe o dinheiro dela para o leilão, não fale de arrematar e não pergunte a cidade nesta resposta.${CONSORCIO_REGRAS} Se citar a carta e o leilão, é só para dizer que são caminhos separados. Diga que o parceiro de consórcio monta o plano com ela pelo valor que tem e que o interesse se registra em ${LINK_ALAVANCAGEM}. Termine com UMA pergunta: que valor de imóvel ela pensa em comprar para alugar.`;
-  return `${inicio}${capital === false ? 'Ela NÃO tem capital para o lance. ' : ''}Fatos: a carta, depois de CONTEMPLADA, compra imóvel numa venda comum; temos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês; sorteio não tem data e pode demorar; o interesse se registra em ${LINK_ALAVANCAGEM}.${CONSORCIO_REGRAS} Termine com UMA pergunta${capital === false ? ': que valor de parcela cabe no mês dela' : ': se ela já tem algum dinheiro guardado para dar de lance no consórcio, porque isso muda o caminho'}.`;
+  return `${inicio}${capital === false ? 'Ela NÃO tem capital para o lance. ' : ''}Fatos: a carta, depois de CONTEMPLADA, compra imóvel numa venda comum; temos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês; sorteio não tem data e pode demorar; o interesse se registra em ${LINK_ALAVANCAGEM}.${CONSORCIO_REGRAS} Termine com UMA pergunta${capital === false ? ', escrita assim: "Que valor de parcela do consórcio cabe no seu mês?" (é a parcela do consórcio, não de aluguel nem do leilão). Não diga que o consórcio entra depois de um arremate' : ': se ela já tem algum dinheiro guardado para dar de lance no consórcio, porque isso muda o caminho'}.`;
 }
+// Lance mínimo do 2º leilão (24/12): no ensaio a IA disse ao assinante "nunca abaixo da metade" e, em seguida, que o banco podia aceitar menos.
+const MINIMO_SEGUNDO = /(segund[oa]|2[ºª°o]) (leil[aã]o|pra[cç]a).{0,100}(m[ií]nimo|menor|quanto|valor|aceita)|(m[ií]nimo|menor|quanto|valor|aceita).{0,100}(segund[oa]|2[ºª°o]) (leil[aã]o|pra[cç]a)/i;
+const NOTA_MINIMO = 'ela quer saber o valor mínimo do segundo leilão. Se for leilão de BANCO (extrajudicial), diga só isto, sem se contradizer: o mínimo é a dívida com os encargos; se ninguém cobrir, o banco escolhe se aceita um lance menor, que precisa ser de pelo menos metade da avaliação; abaixo da metade ele não pode aceitar. Se for JUDICIAL: vale o mínimo que o juiz fixou no edital; se não fixou, menos de metade da avaliação não é aceito. O valor exato está no edital.';
+/** Diz que o banco pode vender abaixo da metade da avaliação? Puro. */
+export function minimoErrado(texto) {
+  const t = String(texto || '');
+  if (!/metade|50 ?%/i.test(t)) return false;
+  return t.split(/(?<=[.!?])\s+|\n+/).some((f, i, fs) => /nem (a )?metade/i.test(f) && /n[ãa]o precisa/i.test(f)
+    || /abaixo (de|da) (metade|50 ?%).{0,60}(sem motivo|a n[ãa]o ser|salvo|exceto|se quiser)/i.test(f)
+    || /(pode|podem|consegue|costuma\w*) (at[ée] )?(aceitar|vender) (at[ée] )?(por )?(menos|abaixo)/i.test(f) && !/metade|50 ?%|d[ií]vida/i.test(f) && fs.slice(0, i).some((a) => /metade|50 ?%/i.test(a)));
+}
+export const CORRIJA_MINIMO = `sua resposta se contradisse sobre o valor mínimo. Reescreva a resposta inteira. ${NOTA_MINIMO}`;
+const MINIMO_CERTO = 'No segundo leilão do banco, o mínimo é o valor da dívida com os encargos. Se ninguém cobrir esse valor, o banco escolhe se aceita um lance menor, que precisa ser de pelo menos metade da avaliação do imóvel. Abaixo da metade, ele não pode aceitar.\n\nO valor exato está no edital de cada imóvel. Qual imóvel você está olhando?';
+export const comMinimoCerto = (texto) => [MINIMO_CERTO, ...(String(texto || '').match(/\[\[[^\]]*\]\]/g) || [])].join('\n');
+
+/**
+ * CONSÓRCIO de quem tem capital: garante no código o que a IA esquecia no ensaio (24/12): dizer que o lance não garante a
+ * contemplação, e não chamar o caminho de "consórcio + leilão". Só mexe quando a nota de capital valeu. Puro.
+ */
+export function revisarConsorcio(texto, nota) {
+  if (!texto || !String(nota || '').includes('Ela TEM capital')) return texto;
+  let t = String(texto).replace(/cons[óo]rcio\s*(\+|e|com)\s*leil[ãa]o/gi, 'consórcio para aluguel');
+  const avisou = /(n[ãa]o|nem|sem)[^.!?\n]{0,40}(garant|certeza)/i.test(t);
+  if (!avisou) {
+    const aviso = 'Só um ponto: o lance aumenta a chance, mas não garante a contemplação.';
+    const partes = t.split(/\n{2,}/);
+    partes.splice(1, 0, aviso);
+    t = partes.length > 2 ? partes.join('\n\n') : t.replace(/\s*([^.!?\n]*\?\s*(\[\[[^\]]*\]\]\s*)*)$/, (m, fim) => `\n\n${aviso}\n\n${fim}`);
+    if (!t.includes(aviso)) t = `${t}\n\n${aviso}`;
+  }
+  return t;
+}
+
 export function notaDaDuvida(fala, mensagens = null, completo = false) {
   const t = String(fala || '');
   // Assinante tira dúvida à vontade; só o consórcio de quem tem capital leva a nota (no ensaio a IA inventou uso para a carta).
   if (completo) {
+    if (MINIMO_SEGUNDO.test(t)) return NOTA_MINIMO;
     const capital = TEMA_CONSORCIO.test(t) && !JA_TEM_CARTA.test(t) && temCapital(mensagens || [{ autor_tipo: 'cliente', conteudo: t }]);
     return capital === true ? notaDoConsorcio(t, true, true) : '';
   }

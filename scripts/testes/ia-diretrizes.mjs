@@ -39,7 +39,7 @@ console.log('✓ auditoria: só o que foi avaliado, sem zero falso');
 const { textoLeilao, planoCompleto } = await import('../../api/_conhecimento-leilao.js');
 for (const role of ['top2', 'top2_anual', 'assessorado', 'clube', 'combo', 'veiculos', 'admin']) assert.ok(planoCompleto(role), role);
 for (const role of ['explorador', null, undefined, '']) assert.ok(!planoCompleto(role), String(role));
-for (const re of [/carta não paga lance/, /metade da avaliação/, /25% ou mais de entrada/, /Nunca prometa contemplação/, /nunca Pix para pessoa física/]) assert.match(textoLeilao(true), re);
+for (const re of [/carta não paga lance/, /metade da avaliação/, /abaixo da metade ele NÃO pode aceitar/, /25% ou mais de entrada/, /Nunca prometa contemplação/, /nunca Pix para pessoa física/]) assert.match(textoLeilao(true), re);
 assert.doesNotMatch(textoLeilao(true), /Súmula/);
 for (const v of [false, undefined, 'true']) { assert.match(textoLeilao(v), /NÃO tire dúvida de leilão/); assert.doesNotMatch(textoLeilao(v), /metade da avaliação|30 meses|preço vil/); }
 const { readFileSync } = await import('node:fs');
@@ -93,3 +93,20 @@ assert.match(notaDaDuvida('Tenho uma carta contemplada de 70 mil'), /JÁ TEM a c
 assert.match(notaDaDuvida('Consórcio vale a pena? Tenho 80 mil guardados', null, true), /é assinante pago[^]*lance DENTRO/);
 for (const f of ['Quem paga o condomínio atrasado?', 'Tenho uma carta contemplada de 70 mil', 'Como funciona consórcio?']) assert.equal(notaDaDuvida(f, null, true), '', f);
 console.log('✓ consórcio: com capital, sem capital e quem já tem a carta seguem caminhos diferentes');
+
+// Os quatro pontos do ensaio de 24/12, com as frases REAIS que saíram.
+const { minimoErrado, comMinimoCerto, revisarConsorcio } = await import('../../api/_conhecimento-leilao.js');
+assert.ok(minimoErrado('O menor valor que aceitam é metade da avaliação. Abaixo disso é considerado "preço vil".\n\nMas o importante é: o banco não precisa aceitar nem metade. Se quiser, ele pode aceitar menos — depende dele.'));
+assert.ok(minimoErrado('O que a lei garante é que ele NÃO pode vender abaixo de 50% da avaliação sem motivo.'));
+for (const f of [comMinimoCerto(''), 'O banco fixa a dívida como piso; a partir daí ele pode aceitar menos, mas nunca fica abaixo de metade da avaliação.', 'O condomínio acompanha o imóvel.']) assert.ok(!minimoErrado(f), f);
+assert.match(comMinimoCerto('x\n[[DOSSIE: cidade=Santos]]'), /\[\[DOSSIE: cidade=Santos\]\]/);
+const semAviso = 'Vale sim, Rita. Com 80 mil você tem uma boa entrada para uma estratégia de consórcio + leilão. Contemplada, a carta compra o imóvel.\n\nRegistre o interesse aqui.\n\nQue faixa de preço você pensa em comprar para alugar?';
+const revisado = revisarConsorcio(semAviso, comCapital);
+assert.match(revisado, /não garante a contemplação/); assert.doesNotMatch(revisado, /\+ leilão/); assert.match(revisado, /para alugar\?$/);
+const umParagrafo = revisarConsorcio('Vale sim. A carta compra o imóvel. Que valor de imóvel você pensa em comprar?', comCapital);
+assert.match(umParagrafo, /não garante a contemplação\.\n\nQue valor de imóvel você pensa em comprar\?$/);
+const jaAvisou = 'Vale. O lance aumenta a chance, mas não garante. Que valor?'; assert.equal(revisarConsorcio(jaAvisou, comCapital), jaAvisou);
+assert.equal(revisarConsorcio(semAviso, ''), semAviso); assert.equal(revisarConsorcio(null, comCapital), null);
+assert.match(notaDaDuvida('Consórcio serve?', [C('Não tenho dinheiro guardado')]), /Que valor de parcela do consórcio cabe no seu mês\?/);
+assert.match(notaDaDuvida('No segundo leilão do banco, qual é o menor valor que aceitam?', null, true), /abaixo da metade ele não pode aceitar/);
+console.log('✓ aviso de garantia, consórcio sem leilão, pergunta da parcela e valor mínimo do segundo leilão');

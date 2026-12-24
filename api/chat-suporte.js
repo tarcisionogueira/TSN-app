@@ -10,7 +10,7 @@ import { lerDossie, VOCABULARIO_DOSSIE } from './_wa-dossie.js';
 import { lerPedidoAcervo } from './_wa-acervo.js';
 import { semMarkdown } from '../src/utils/semMarkdown.js';
 import { GATILHOS, SEM_INSISTIR, ULTIMA_CARTADA } from './_gatilhos.js';
-import { textoLeilao, planoCompleto, ensinaLeilao, semEnsinar, NAO_ENSINE, notaDaDuvida } from './_conhecimento-leilao.js';
+import { textoLeilao, planoCompleto, ensinaLeilao, semEnsinar, NAO_ENSINE, notaDaDuvida, minimoErrado, CORRIJA_MINIMO, comMinimoCerto, revisarConsorcio } from './_conhecimento-leilao.js';
 
 const SYSTEM = `Você é o Fred, assistente virtual do BidPro Brasil, plataforma especializada em análise de imóveis em leilão judicial e extrajudicial no Brasil.
 
@@ -231,8 +231,9 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
   if (!messages.length || messages[messages.length - 1].role !== 'user') return { resposta: null, escalar: false };
 
   // Dúvida de leilão de quem não é assinante pago (24/12): a nota vai colada na última fala dela.
+  let nota = '';
   if (!instrucaoInterna) {
-    const nota = notaDaDuvida([...(mensagens || [])].reverse().find((m) => m.autor_tipo === 'cliente')?.conteudo, mensagens || [], completo);
+    nota = notaDaDuvida([...(mensagens || [])].reverse().find((m) => m.autor_tipo === 'cliente')?.conteudo, mensagens || [], completo);
     if (nota) messages[messages.length - 1].content += `\n(nota interna, não é da pessoa: ${nota})`;
   }
 
@@ -252,6 +253,13 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
       .catch((e) => { console.warn('[suporte] refeita sem explicação falhou (o código tira a frase):', e?.message || e); return null; });
     textoIa = refeita && !ensinaLeilao(refeita).length ? refeita : semEnsinar(refeita || textoIa);
   }
+  // Valor mínimo do 2º leilão (24/12): resposta que se contradiz é refeita UMA vez; insistiu, entra o texto certo.
+  if (completo && textoIa && minimoErrado(textoIa)) {
+    const refeita = await gerar([...messages, { role: 'assistant', content: textoIa }, { role: 'user', content: `(nota interna, não é da pessoa: ${CORRIJA_MINIMO})` }])
+      .catch((e) => { console.warn('[suporte] refeita do valor mínimo falhou (entra o texto certo):', e?.message || e); return null; });
+    textoIa = refeita && !minimoErrado(refeita) ? refeita : comMinimoCerto(refeita || textoIa);
+  }
+  textoIa = revisarConsorcio(textoIa, nota);
   let resposta = textoIa
     || 'Não consegui processar sua mensagem no momento. Passei a sua conversa para a nossa equipe. [[ESCALAR]]';
   // [[BUG]] = falha de plataforma (registra p/ correção) — também aciona um humano (escalar).
