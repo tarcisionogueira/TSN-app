@@ -13,6 +13,13 @@ assert.equal(d('Descrição do bem 1 UN- GUINDASTE NÃO OPERACIONAL, SEM BATERIA
 assert.equal(d('Descrição 01 VEÍCULO FORD/CORRIER, RENAVAM 465924921. Direito de Prefere\u0302ncia Caso exista interesse'), '01 VEÍCULO FORD/CORRIER, RENAVAM 465924921.');
 assert.equal(d('sem rótulo nenhum aqui'), null);
 assert.equal(d('Descrição curto Formas de pagamento'), null);
+// 24/12 (TriLeilões): sem bloco visível, o JSON do lote não vira descrição (e "sucata":false não vira sucata)
+const json = '"numeroString":null,"descricao":"RENAULT\\/SANDERO S EDITION 2022\\/2023","observacao":null,"status":1,"sucata":false,"valorInicial":33000';
+assert.equal(d(`Lote 2 ${json}`), null);
+assert.equal(d(`${json} Descrição COR: BRANCA, PLACA final 7, motor funcionando Formas de pagamento À vista`), 'COR: BRANCA, PLACA final 7, motor funcionando');
+const { descricaoEhJsonDoLote } = await import('../scraper-puppeteer.mjs');
+assert.equal(descricaoEhJsonDoLote('":"NISSAN","observacao":null,"sucata":false'), true);
+assert.equal(descricaoEhJsonDoLote('Veículo vendido como sucata, sem direito a documento'), false);
 console.log('ok descricao-veiculo-suporte');
 
 // MEGA (mesmo #291): aba "Descrição" até o contrato padrão do site.

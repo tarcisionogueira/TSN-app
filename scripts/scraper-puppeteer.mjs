@@ -3201,16 +3201,20 @@ function extrairModeloPorBarra(texto) {
 // chave, "não operacional", chassi, observações do comitente) estava na página. Conferido em 5 sites (leiloespb,
 // buaiz, goldenlance, liderleiloes, peterlongo): o bloco começa no rótulo "Descrição" (ou "Descrição do bem") e termina
 // em "Formas de pagamento" / "Direito de Preferência" / "Histórico de Lances". Sem o rótulo, null (cai no título).
+// JSON DO SITE NÃO É DESCRIÇÃO (24/12). Página sem o bloco visível: o 1º "descricao" era o do <script> do lote, e
+// `"sucata":false` ia para a descrição — o gatilho do banco lia "sucata" e desligava veículo inteiro (65 casos).
+const RE_JSON_DO_LOTE = /^["'\\]|"(?:sucata|valorInicial|valorLanceAtual)\\?"\s*:/;
+export const descricaoEhJsonDoLote = (d) => RE_JSON_DO_LOTE.test(String(d || ''));
 export function descricaoVeiculoSuporte(textoDetalhe) {
   // NFC: há site que manda o acento DECOMPOSTO (e + ^), e aí "Preferência" não casava e o corte passava direto.
   const t = String(textoDetalhe || '').normalize('NFC').replace(/\s+/g, ' ');
-  const m = t.match(/\bDescri[çc][aã]o(?:\s+do\s+bem)?\b\s*:?\s*/i);
+  const m = [...t.matchAll(/\bDescri[çc][aã]o(?:\s+do\s+bem)?\b\s*:?\s*/gi)].find((x) => !/^\\?["']/.test(t.slice(x.index + x[0].length)));
   if (!m) return null;
   let corpo = t.slice(m.index + m[0].length);
   const fim = corpo.search(/\b(?:Formas? de pagamento|Direito de Prefer[êe]ncia|Hist[óo]rico de Lances|Envie sua Proposta|Condi[çc][õo]es de pagamento|Lance inicial|Data do leil[ãa]o|Taxas e total a pagar)\b/i);
   if (fim >= 0) corpo = corpo.slice(0, fim);
   corpo = corpo.trim().slice(0, 3000);
-  return corpo.length >= 20 ? corpo : null;
+  return corpo.length >= 20 && !descricaoEhJsonDoLote(corpo) ? corpo : null;
 }
 function extrairCamposDescricao(textoDetalhe) {
   const vazio = { chassi: null, renavam: null, placa: null, cor: null };
@@ -3628,7 +3632,7 @@ async function salvarVeiculos(registros, rotulo) {
       if (!r.data_leilao && prev?.data_leilao) r.data_leilao = prev.data_leilao;
       // DESCRIÇÃO NÃO ENCOLHE (19/12, #291): a página do lote é lida só para parte dos lotes por rodada (SUPORTE: 60 por
       // tenant). Lote não relido hoje chega com o TÍTULO como descrição (< 120 car.) e apagava a aba Descrição lida antes.
-      if (prev?.descricao && String(r.descricao || '').length < 120 && prev.descricao.length > String(r.descricao || '').length) r.descricao = prev.descricao;
+      if (prev?.descricao && !descricaoEhJsonDoLote(prev.descricao) && String(r.descricao || '').length < 120 && prev.descricao.length > String(r.descricao || '').length) r.descricao = prev.descricao;
       // PRAÇA VENCIDA NA ENTRADA (26/10, #357). Toda linha vai com `ativo: true`: o LJUD ainda lista lote de leilão
       // de 09/10 e ele NASCIA ativo em 22/10 (fora da janela de apuração de 10 dias — nunca seria apurado), e o
       // que a limpeza já tinha desligado voltava a cada rodada (invariante resultado_leilao_atrasado). Praça há
@@ -6624,6 +6628,7 @@ function mapLoteSuporteVeiculo(l, tenant, modalidadeDetectada = null, textoDetal
     status_patio_motivo: statusPatioMotivo,
     motor_alerta: REGEX_MOTOR_ALERTA.test(textoCompleto) || null,
     ipva_situacao: (textoCompleto.match(REGEX_IPVA)?.[1] || '').toUpperCase() || null,
+    is_sucata: false,   // o gatilho do banco recalcula por título + descrição; sem mandar, um "true" errado nunca saía
     ativo: true,
     raw: l,
     atualizado_em: new Date().toISOString(),
