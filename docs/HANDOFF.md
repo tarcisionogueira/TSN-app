@@ -6,6 +6,14 @@
 
 
 
+## 24/12 — Capas da vitrine de Educação e suíte de testes verde (sessão encerrada)
+
+- **Moldura da vitrine é 2:3.** Arte 16:9 nela vira faixa com borrão em cima e embaixo. Curso com arte deitada ganha `capaVertical` em
+  `src/utils/vitrineCurso.js` (feito para o `ppa7d`); a página de venda e a área do aluno seguem com o `banner` 16:9.
+- Capa do e-book Leilões Caixa sem a borda branca: `public/capa-ebook-leiloes-caixa.jpg`, já em `ebooks_admin.capa_url` (a antiga segue no Storage).
+- `testar:mensagem-grupo` confere os exemplos de honorário contra `honorarioExito` (faixas de 21/12). A suíte voltou ao verde: 250/250 no GitHub.
+- `scripts/rodar-testes.mjs` **não funciona no Windows** (`spawnSync('npm')` falha e ele imprime "0/N passaram"): no PC, rode o teste direto com `node`.
+
 ## 24/12 — Revista: "Arremate de destaque" e autorização de imagem no termo de assessoria
 
 **Decisões do dono:** a revista mostra um arremate de cliente por edição, com foto do vídeo, fala transcrita e a operação (objetivo: autoridade).
