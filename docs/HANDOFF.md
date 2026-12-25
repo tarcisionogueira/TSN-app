@@ -6,6 +6,15 @@
 
 
 
+## 25/12 — Início do admin: custo do sistema e custo da campanha
+
+- Dono: "apenas um mostrador, 2 quadros", sem painel nem DRE próprios. Entraram em "Dinheiro do mês" no lugar do gasto em anúncios; clicar abre os itens com %.
+- **Fonte única:** `custo_operacao_itens(mes)`; quadro, lista e fotografia mensal leem dela. IA = consumo medido (relatórios são parte, não soma); Meta = consumo, nunca recarga.
+- **Mensalidade:** cobrança real de `conciliacao_lancamento` ou `mp_pagamentos` (mesmo id, conta uma vez; o `backfill-mp-pagamentos-cron` segue vivo); sem ela, `custo_recorrente`. Dólar em `app_config.custo_dolar_brl`.
+- **WhatsApp:** a tarifa se divide pela parte das mensagens tarifadas que saiu em lote (`wa_lote_itens`); `wa_disparos` está vazia.
+- **DRE:** contas do plano que já existe, em `docs/DRE_CLASSIFICACAO_CUSTOS.md`, para a holding aplicar. Teste: `scripts/testes/custo-operacao.sql` (termina em TESTE_OK).
+- **Limites da medição de IA:** leitura de cache entra a preço cheio (superestima) e a auditoria semanal não é registrada. `claude-opus-5` ganhou preço em 25/12; antes contava zero.
+
 ## 25/12 — Encerramento da sessão: leiloeiros do Brasil, bancos, documentos e lote retirado ou suspenso
 
 Pedido do dono: "quero os imóveis e veículos de todos os leiloeiros do Brasil", rever os bancos com portal próprio e verificar matrículas e editais.

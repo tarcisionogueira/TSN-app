@@ -8,6 +8,7 @@ const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
 // Preços por TOKEN em USD (catálogo dos provedores, 2026). Chave = model id.
 // Usado só para ESTIMAR custo; o valor real é o do painel de billing de cada um.
 const PRECO = {
+  'claude-opus-5':              { in: 5e-6,    out: 25e-6 }, // 25/12: faltava, e o Instagram contava custo zero
   'claude-opus-4-8':            { in: 5e-6,    out: 25e-6 },
   'claude-sonnet-4-6':          { in: 3e-6,    out: 15e-6 },
   'claude-sonnet-5':            { in: 3e-6,    out: 15e-6 },

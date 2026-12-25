@@ -1,6 +1,6 @@
 // INÍCIO DO ADMIN (23/12, arena de 30 especialistas, plano aprovado pelo dono): uma tela, quatro blocos e uma linha de
 // sistema. Regras que mantêm a tela enxuta:
-//  · no máximo 10 números; bloco novo só entra se outro sair;
+//  · no máximo 11 números (25/12: os custos do sistema e da campanha entraram no lugar do gasto em anúncios);
 //  · todo número abre a lista que o compõe (rastreabilidade);
 //  · leitura que falhou aparece como "não consegui ler", nunca como zero;
 //  · nada projetado aqui: só o que aconteceu. Análise mora na área de cada módulo.
@@ -71,6 +71,10 @@ export default function InicioAdmin({ pend, pendErro, irPara }) {
   const N = d?.numeros || {};
   const lido = (k) => N[k]?.medido && N[k].valor != null;
   const txt = (k) => (lido(k) ? (N[k].unidade === 'R$' ? brl(N[k].valor) : n0(N[k].valor)) : null);
+  const parteDoCusto = (k) => {
+    const total = lido('custo_sistema') && lido('custo_campanha') ? Number(N.custo_sistema.valor) + Number(N.custo_campanha.valor) : 0;
+    return total > 0 ? `${(100 * N[k].valor / total).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% do custo total` : '';
+  };
   const homio = (k) => (lido(k) && lido(`${k}_homio`) ? `${n0(N[k].valor - N[`${k}_homio`].valor)} próprias · ${n0(N[`${k}_homio`].valor)} da Homio` : null);
 
   // Um número: rótulo, valor e uma linha de contexto. Com `qual`, abre a lista que o compõe; com `aba`, leva ao módulo.
@@ -178,11 +182,13 @@ export default function InicioAdmin({ pend, pendErro, irPara }) {
                 sub: d.vendas_mes_anterior == null ? 'Mês anterior: não consegui ler' : `${brl(d.vendas_mes_anterior)} até este dia no mês anterior` })}
               {numero({ k: 'vendas_novas_qtd', rotulo: 'Vendas novas', qual: 'vendas_novas_qtd', sub: lido('vendas_novas_valor') ? brl(N.vendas_novas_valor.valor) : '' })}
               {numero({ k: 'recorrente_valor', rotulo: 'Mensalidades recebidas', qual: 'recorrente_valor', sub: 'O que se repete todo mês' })}
-              {numero({ k: 'anuncios_gasto', rotulo: 'Gasto em anúncios', aba: { tab: 'Marketing' }, sub: d.anuncios_ate ? `Medido até ${d.anuncios_ate.slice(8, 10)}/${d.anuncios_ate.slice(5, 7)}` : '' })}
+              {numero({ k: 'custo_sistema', rotulo: 'Custo do sistema', qual: 'custo_sistema', sub: parteDoCusto('custo_sistema') })}
+              {numero({ k: 'custo_campanha', rotulo: 'Custo da campanha', qual: 'custo_campanha',
+                sub: [parteDoCusto('custo_campanha'), d.anuncios_ate && `anúncios até ${d.anuncios_ate.slice(8, 10)}/${d.anuncios_ate.slice(5, 7)}`].filter(Boolean).join(' · ') })}
             </div>
             {lido('honorarios_valor') && N.honorarios_valor.valor > 0 && <div style={{ ...suave, marginTop: 10 }}>Honorários recebidos no mês, fora do total: <strong style={{ color: '#111' }}>{txt('honorarios_valor')}</strong></div>}
             {N.honorarios_valor && !lido('honorarios_valor') && <div style={{ fontSize: 13, color: '#b45309', marginTop: 10 }}>Não consegui ler os honorários do mês.</div>}
-            {painelLista(['vendas_valor', 'vendas_novas_qtd', 'recorrente_valor'])}
+            {painelLista(['vendas_valor', 'vendas_novas_qtd', 'recorrente_valor', 'custo_sistema', 'custo_campanha'])}
           </section>
 
           <section style={cartao} aria-labelledby="inicio-pessoas">
