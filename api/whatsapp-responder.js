@@ -2147,7 +2147,7 @@ async function ensaiarRetomada() {
   }));
   return { ensaio: 'retomada', ...Object.fromEntries(pares) };
 }
-async function ensaiar(comAgenda = false, tema = '') {
+async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos separados por vírgula (25/12: o tema inteiro custa caro)
   const P = (texto) => ({ autor: 'pessoa', texto }); const I = (texto) => ({ autor: 'ia', texto }); const E = (texto) => ({ autor: 'equipe', texto });
   const vaga = 'Oi! Quero garantir minha vaga na palestra de terça.';
   const casos = {
@@ -2247,7 +2247,7 @@ async function ensaiar(comAgenda = false, tema = '') {
   const grupo = await grupoVigente(sb);
   // `&agenda=1`: ensaia o modo da agenda com os horários livres de verdade, sem reservar nada.
   const agenda = comAgenda ? { ...(await lerAgenda(sb, '5500000000000')), reserva: null } : null;
-  const pares = await Promise.all(Object.entries(tema === 'leilao' ? doTema : casos).map(async ([k, c]) => {
+  const pares = await Promise.all(Object.entries(tema === 'leilao' ? doTema : casos).filter(([k]) => !so || so.split(',').includes(k)).map(async ([k, c]) => {
     try {
       const conv = { nome: c.nome, canal: 'oficial', ...(c.dossie ? { dossie: c.dossie } : {}), ...(c.ad ? { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } } : {}), ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist, comAgenda);
@@ -2288,7 +2288,7 @@ export default async function handler(req, res) {
   // ENSAIO (15/12): `?acao=ensaio` mostra o que a IA responderia a conversas INVENTADAS, com as regras e o evento de agora. Não
   // envia, não grava e não lê conversa de ninguém; serve para conferir mudança de regra antes do próximo contato real.
   if (String(req.query?.acao || '') === 'ensaio' && String(req.query?.retomada || '') === '1') { res.status(200).json(await ensaiarRetomada()); return; }
-  if (String(req.query?.acao || '') === 'ensaio') { res.status(200).json(await ensaiar(String(req.query?.agenda || '') === '1', String(req.query?.tema || ''))); return; }
+  if (String(req.query?.acao || '') === 'ensaio') { res.status(200).json(await ensaiar(String(req.query?.agenda || '') === '1', String(req.query?.tema || ''), String(req.query?.caso || ''))); return; }
 
   // Reivindicada e abandonada (a função morreu no meio): volta para a fila. 15 min é muito
   // acima do orçamento de uma rodada (45 s), então não pega trabalho de outra em andamento.
