@@ -24,6 +24,10 @@
 - **WhatsApp:** a tarifa se divide pela parte das mensagens tarifadas que saiu em lote (`wa_lote_itens`); `wa_disparos` está vazia.
 - **DRE:** contas do plano que já existe, em `docs/DRE_CLASSIFICACAO_CUSTOS.md`, para a holding aplicar. Teste: `scripts/testes/custo-operacao.sql` (termina em TESTE_OK).
 - **Limites da medição de IA:** leitura de cache entra a preço cheio (superestima) e a auditoria semanal não é registrada. `claude-opus-5` ganhou preço em 25/12; antes contava zero.
+- **Encerramento (25/12):** no ar em `710a52ff` e `05f16305` (valor acima de mil cabe no quadro; barra não cobre a lista). Banco conferido em produção; CI de testes, padrões e schema verdes. Print feito com o mesmo componente fora do login: a tela real logada não foi vista pela sessão.
+- **DRE:** a correção roda em sessão própria no projeto da holding (branch `claude/dre-custos-bidpro-892e57`). O plano de lá usa categorias por linha da DRE, sem os códigos 5.x/6.x.
+- **Preço antigo na tabela:** `claude-sonnet-5` em `api/_uso.js` está acima do oficial; não alterado porque `custoRespostaClaude` também alimenta o preço dos créditos. Uso pequeno (leitura de nota do saque).
+- Pendências abertas no banco (`pendencias_abertas()`), origem `sessao custo do sistema 25/12`; `/veiculos` lento já era a #835.
 
 ## 25/12 — Encerramento da sessão: leiloeiros do Brasil, bancos, documentos e lote retirado ou suspenso
 
