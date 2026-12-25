@@ -36,7 +36,7 @@ select 'SP', 'JUCESP', a[1], a[2], public.leiloeiro_chave(a[2]), case a[3] when 
 1145|DANIEL OLIVEIRA JUNIOR|A|Atuante Regular|doleiloes.com.br|j
 1166|JORGE FERLIN DALE NOGARI DOS SANTOS|A|Atuante Regular|nogari.com.br|e
 1146|DANIEL ELIAS GARCIA|A|Atuante Regular|danielgarcialeiloes.com.br|j
-1197|ERICK SOARES TELES|A|Atuante Regular|institucional.jucesp.sp.gov.br|j
+1197|ERICK SOARES TELES|A|Atuante Regular||
 1552|RODOLFO DA ROSA SCHONTAG|A|Atuante Regular|leiloeiropublico.com.br|j
 1289|ÁLVARO SÉRGIO FUZO|A|Atuante Regular||
 1315|GUILHERME EDUARDO STUTZ TOPOROSKI|A|Atuante Regular|topoleiloes.com.br|e
@@ -85,7 +85,7 @@ select 'SP', 'JUCESP', a[1], a[2], public.leiloeiro_chave(a[2]), case a[3] when 
 1305|CONCEIÇÃO MARIA FIXER|A|Atuante Regular|mariafixerleiloes.com.br|e
 1603|PAULO ARTHUR SILVIO LOBO LISBOA|A|Atuante Regular||
 1264|ALESSANDRO DE ASSIS TEIXEIRA|A|Atuante Regular|leiloesjudiciaismg.com.br|e
-1393|LUIZ BARBOSA DE LIMA JUNIOR|A|Atuante Regular|yamil.com|e
+1393|LUIZ BARBOSA DE LIMA JUNIOR|A|Atuante Regular||
 1259|HELCIO KRONBERG|A|Atuante Regular|kronbergleiloes.com.br|e
 1281|FERNANDA DE MELLO FRANCO|A|Atuante Regular|francoleiloes.com.br|j
 1308|PAULO MARCELO SILVA ALMEIDA|A|Atuante Regular||
