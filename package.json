@@ -282,6 +282,7 @@
     "testar:wa-audio": "node scripts/testes/wa-audio.mjs",
     "testar:rotulo-dentro-do-link": "node scripts/testes/rotulo-dentro-do-link.mjs",
     "testar:comissao-liquido": "node scripts/testes/comissao-sobre-o-liquido.mjs",
+    "testar:consumo-midia": "node scripts/testes/consumo-midia.mjs",
     "testar:notas-fiscais": "node scripts/testes/notas-fiscais.mjs && node scripts/testes/notas-webiss.mjs && node scripts/testes/livro-vendas.mjs",
     "testar:palestra-avaliacao": "node scripts/testes/palestra-avaliacao.mjs",
     "testar:lancamento-data-do-texto": "node scripts/testes/lancamento-data-do-texto.mjs"

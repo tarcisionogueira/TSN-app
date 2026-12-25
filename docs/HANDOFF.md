@@ -17,6 +17,14 @@
 - **Breno Lopes:** loja Superbid 16300 (`SBL_BRENOLOPES`), sem oferta em 25/12. **Nogari** e **Gelson** (Shop Leilões) já eram coletados por outro endereço;
   **HLeilões** e **Silvia** não têm site no ar.
 
+## 25/12 — Consumo da Meta liberado para a holding
+
+- Dono: "libere a leitura do consumo da Meta no BidPro". A DRE é da holding: lá o consumo é a despesa e a recarga é adiantamento.
+- **Rota:** `GET /api/consumo-midia?competencia=AAAA-MM`, com o mesmo `HOLDING_API_TOKEN` do extrato (só leitura). Sai data e valor; nada de campanha.
+- **`apurado_ate`:** véspera da última execução do `meta-insights-cron` (carimbo `meta_insights`). A Meta não devolve dia sem veiculação, então
+  é esse campo que separa "não gastou" de "a coleta parou". Sem carimbo, a rota responde 502.
+- Teste: `npm run testar:consumo-midia`.
+
 ## 25/12 — Tarefas leves no Haiku 5.5; pesquisa de mercado fica no 4.5
 
 - Dono: "pode trocar, testar com um imóvel e publicar". Trocados: resumo de processo, contratos, curadoria, radar, financiamento, classificação
