@@ -339,6 +339,12 @@ export const RE_FATIA_TITULO = [
   /direitos\s+do\s+bem\s+de\s+\d/i,
 ];
 
+// "30% da Totalidade do Imóvel Rural constante da Matrícula…" (25/12, INNOVALEILOES 113981, Palmeirópolis/TO): a fatia
+// só aparece na DESCRIÇÃO, e o título diz "Imóvel Rural". Só quando a FRASE COMEÇA pela porcentagem: no meio dela é reserva
+// legal ("relativos a 20% da totalidade do imóvel", VIP) ou porção individualizada (Mauá). Medido no acervo: 1 ativo, fatia.
+// Espelho em fracao_ideal_barrada (20261225_fracao_da_totalidade.sql).
+const RE_PCT_DA_TOTALIDADE = /(?:^|[.;:\n])\s*\d{1,2}(?:[.,]\d+)?\s*%\s*(?:\([^)]{0,40}\)\s*)?da\s+totalidade\s+do\s+im[oó]vel/i;
+
 // v4 (08/10, espelho de 20261008_fracao_ideal_clausulas_v4.sql). Com a DESCRIÇÃO COMPLETA da ZUK/MEGA,
 // o gatilho derrubou 82 unidades inteiras: a matrícula de todo apartamento cita "fração ideal do terreno"
 // e a régua só conhecia 3 formas. Medido no acervo: 76 liberados (revisados 1 a 1), 0 ativo passa a barrar.
@@ -370,7 +376,7 @@ export function ehFracaoIdeal(imovel) {
   const titulo = imovel?.titulo || '';
   // Menção no TÍTULO nunca é descritiva: é o que está à venda. Barra sempre.
   if (RE_FRACAO_IDEAL.test(titulo) || RE_FRACAO_NUMERICA_TITULO.test(titulo) || RE_PCT_DO_BEM_TITULO.test(titulo)
-      || RE_FATIA_TITULO.some((re) => re.test(titulo))) return true;
+      || RE_FATIA_TITULO.some((re) => re.test(titulo)) || RE_PCT_DA_TOTALIDADE.test(imovel?.descricao || '')) return true;
   const txt = `${titulo} ${imovel?.descricao || ''}`.replace(RE_PARTE_IDEAL_M2, ' fração ideal do terreno ').replace(RE_FIDC, ' ').replace(RE_RESPECTIVA, ' fração ideal do terreno ')
     .replace(/fra[çc](ões|oes)\s+ideais\s+(de\s+)?([0-9])/gi, 'fração ideal de $3'); // "com as frações ideais de 44,39m², 1,53m² … do terreno" (apto + vagas)
   // Os dois erros não custam o mesmo: deixar entrar uma fatia gera um relatório que projeta

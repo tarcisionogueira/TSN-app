@@ -105,3 +105,13 @@ for (const t of ['Casa com 200m² e 2 Vagas em Barretos/SP | Jardim Anastácio |
   'Imóvel com parte dos fundos em APP'])
   assert.equal(ehFracaoIdeal({ titulo: t, descricao: '' }), false, `não devia barrar: ${t}`);
 console.log('ok — porcentagem do bem: formas novas (05/12)');
+
+// 25/12 — "N% da totalidade do imóvel" abrindo a frase da DESCRIÇÃO é a fatia à venda (INNOVALEILOES 113981).
+for (const d of ['Leilão de 430 hectares em Palmeirópolis-TO. 30% da Totalidade do Imóvel Rural constante da Matrícula 2.959',
+  '30% da totalidade do imóvel rural constante da matrícula 10'])
+  assert.equal(ehFracaoIdeal({ titulo: 'Imóvel Rural - Palmeirópolis/TO', descricao: d }), true, `devia barrar: ${d}`);
+for (const d of ['a floresta ou forma de vegetação existente com a área de 30,00ha, relativos a 20% da totalidade do imóvel objeto da matrícula fica gravada',
+  'No imóvel existe uma reserva legal de 20% da totalidade da área.', 'PORÇÃO FISICAMENTE INDIVIDUALIZADA CORRESPONDENTE A 50% DA TOTALIDADE REGISTRAL do imóvel',
+  '100% da totalidade do imóvel rural constante da matrícula 10'])
+  assert.equal(ehFracaoIdeal({ titulo: 'Imóvel Rural', descricao: d }), false, `não devia barrar: ${d}`);
+console.log('ok — porcentagem da totalidade do imóvel (25/12)');

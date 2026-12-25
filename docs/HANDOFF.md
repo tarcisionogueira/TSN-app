@@ -6,6 +6,26 @@
 
 
 
+## 25/12 — Encerramento da sessão: leiloeiros do Brasil, bancos, documentos e lote retirado ou suspenso
+
+Pedido do dono: "quero os imóveis e veículos de todos os leiloeiros do Brasil", rever os bancos com portal próprio e verificar matrículas e editais.
+- **Cadastro oficial:** listas de 24 juntas comerciais lidas (`leiloeiro_junta`); 21 pedidos de lista enviados por e-mail em 23/12 (#816).
+- **Bancos:** Banco do Brasil integrado (`SEUIMOVELBB`). Santander: não coletar até a resposta (#811, #818); os imóveis já chegam pelos leiloeiros
+  parceiros. Resale só com parceria (#814); Itaú (#815); Bradesco serve de conferência (#813).
+- **Leiloeiros e veículos novos:** ver os commits de 23 e 24/12 (Leiloar, LeilãoPro, Soleon, Gestão, Suporte, TriLeilões, PB Castro, MJ e outros).
+- **Documentos:** Leilão Eletrônico, família Leiloar, CR, Rocha, Schonardie e Franco passaram a guardar edital e matrícula. O que falta: #837.
+- **Leilão encerrado é o sistema que tira** (dono: "já fazia parte do código"). Não desligar à mão: grave data e resultado certos e
+  `desativar_leiloes_encerrados()` faz o resto.
+- **Retirado ou suspenso antes da data (dono: "sinaliza"):** `imoveis_leilao.situacao_site` (`retirado`/`suspenso`). O lote fica no ar com selo na
+  busca e aviso na ficha; passada a data, sai como qualquer outro. Vale nas fontes cujo leitor reconhece a marca (Rocha, Cassiano, KLeilões, Hasta Vip, Lance Certo, Alliance e outras).
+  A coleta que começou antes da publicação ainda tirou 8 da Lance Certo; foram repostos em 25/12 às 06h02 UTC, relidos no site. Conferir: #836.
+  Marcar não renova `atualizado_em`. Hoje isso não derruba o lote: a limpeza diária pula fonte de releitura parcial (Lance Certo) e a que tem
+  varredura própria (Rocha). Se alguma fonte passar a ser lida inteira, rever.
+- **Venda de só parte do imóvel:** "30% da Totalidade do Imóvel Rural" (Innova 113981, Palmeirópolis/TO) escapava da regra porque a porcentagem só
+  estava na descrição. `RE_PCT_DA_TOTALIDADE` + migração `20261225_fracao_da_totalidade.sql`, só quando a frase começa pela porcentagem (no meio
+  dela costuma ser reserva legal).
+- **Em aberto:** #833 a #839 em `pendencias_projeto`.
+
 ## 24/12 — IA: consórcio vai ao especialista, sem opinião (vale sobre a seção seguinte)
 
 Dono: "melhor encaminhar ao especialista do que opinar na estratégia do consórcio, desde que tenha perfil para comprar um dos produtos".
