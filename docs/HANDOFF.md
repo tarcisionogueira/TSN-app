@@ -16,6 +16,7 @@
   QLEILAO e RECHLEIL). As ofertas ficam as duas, porque preço e condições mudam.
 - **Breno Lopes:** loja Superbid 16300 (`SBL_BRENOLOPES`), sem oferta em 25/12. **Nogari** e **Gelson** (Shop Leilões) já eram coletados por outro endereço;
   **HLeilões** e **Silvia** não têm site no ar.
+- **Gravado em 25/12:** 109 imóveis (3 de fora: duas frações e uma vaga) e 5 veículos. Cadastro das juntas: `20261225c_seis_sites_da_lista_oficial.sql`.
 
 ## 25/12 — Consumo da Meta liberado para a holding
 
