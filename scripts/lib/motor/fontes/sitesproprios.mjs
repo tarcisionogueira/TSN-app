@@ -1,5 +1,5 @@
 /**
- * FONTE (config) — SITES PRÓPRIOS DE LEILOEIRO (24/12): Grupo Carvalho, Leilões Freire, Celso Cunha, Rossi, Mayco Santos, Arremate e Daux.
+ * FONTE (config) — SITES PRÓPRIOS DE LEILOEIRO (24/12): Grupo Carvalho, Leilões Freire, Celso Cunha, Rossi, Mayco Santos, Arremate, Daux e Leiloeiro Público.
  * Um arquivo só porque cada site é pequeno; cada leiloeiro continua sendo a sua própria `fonte` (saúde e baseline).
  * Fetch direto, grátis. Parser puro em lib/sites-proprios-parse.mjs; teste em scripts/testes/sites-proprios.mjs.
  */
@@ -24,6 +24,20 @@ async function fichaFavareto(url) {
   } catch (e) { return { html: null, via: String(e?.message || e).slice(0, 80) }; }
 }
 
+/** A lista do Leiloeiro Público é JSON: a agenda diz quais leilões estão abertos e cada categoria traz os lotes. Parte que não abre derruba a lista inteira. */
+async function listaDoPublico(url) {
+  const API = 'https://api-lances.leiloeiropublico.com.br', categorias = /Ve%C3%ADculos/.test(url) ? [1, 14, 21, 30] : [2];
+  try {
+    const [leiloes, ...lotes] = await Promise.all(['/leilao/agenda/ativos/todos', ...categorias.map((c) => `/sublotes/categoria/${c}`)].map(async (p) => {
+      const r = await fetch(API + p, { signal: AbortSignal.timeout(40000), headers: { 'User-Agent': 'Mozilla/5.0 (BidPro Brasil; +https://bidprobrasil.com.br)', Accept: 'application/json' } });
+      const j = r.ok ? await r.json() : null;
+      if (!Array.isArray(j)) throw new Error(`${p}: HTTP ${r.status}, sem lista`);
+      return j;
+    }));
+    return { html: JSON.stringify({ leiloes, lotes: lotes.flat() }), via: 'gratis' };
+  } catch (e) { return { html: null, via: String(e?.message || e).slice(0, 80) }; }
+}
+
 /** O feed do Mayco só traz o edital; matrícula e demais arquivos estão na página do lote (24/12). */
 async function documentosDoMayco(prontos, tenant) {
   if (tenant.fonte !== 'MAYCOSANTOS') return null;
@@ -42,6 +56,7 @@ function criarMotor() {
   const m = criarMotorFetch('sitesproprios');
   return { ...m, async fetchFonte(url, o) {
     if (/favaretoleiloes\.com\.br\/lance\//.test(url)) return fichaFavareto(url);
+    if (/leiloeiropublico\.com\.br\/ResultadoPesquisaCategoria/.test(url)) return listaDoPublico(url);
     const r = await m.fetchFonte(String(url).replace(/(rossileiloes\.com\.br\/leilao\/detalhe\/\d+)\?page=(\d+)$/, '$1/$2?flow=1').split('#')[0], o);
     // A Valero escreve o link da próxima página como "page&#x3D;2": sem decodificar, o motor não vê que há mais.
     return r?.html && /valeroleiloes\.com\.br\/leiloes\?/.test(url) ? { ...r, html: r.html.replace(/&#x3D;/g, '=') } : r;

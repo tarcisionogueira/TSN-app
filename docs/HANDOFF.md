@@ -6,6 +6,17 @@
 
 
 
+## 25/12 — Os seis sites que faltavam na lista oficial
+
+- **Leiloeiro Público (Rodolfo Schöntag; SC, SP, RS, DF, TO):** fonte nova `LEILOEIROPUBLICO` nos sites próprios (tenant `publico`). A lista vem em JSON
+  por categoria e a agenda diz o que está aberto; a ficha é a página do lote. Os lotes que ele repassa do Comprei e da Caixa ficam fora (já vêm da origem).
+- **Leitura:** venda direta não tem data de leilão ("Até dd/mm" é o prazo do anúncio); "Oferta Mínima" já é a da 2ª praça, a da 1ª sai do texto; o arquivo
+  `mapa.pdf` aberto pelo botão "Matrícula do Imóvel" é a matrícula; o tipo de "IMÓVEL 250 m²" sai do texto. Avaliação `***` = não informada.
+- **Mesmo imóvel, vários corretores:** as vendas diretas da Justiça do Trabalho (TRT4) saem em mais de um leiloeiro (14 já vinham por PIETOSO, MERCADOLEIL,
+  QLEILAO e RECHLEIL). As ofertas ficam as duas, porque preço e condições mudam.
+- **Breno Lopes:** loja Superbid 16300 (`SBL_BRENOLOPES`), sem oferta em 25/12. **Nogari** e **Gelson** (Shop Leilões) já eram coletados por outro endereço;
+  **HLeilões** e **Silvia** não têm site no ar.
+
 ## 25/12 — Tarefas leves no Haiku 5.5; pesquisa de mercado fica no 4.5
 
 - Dono: "pode trocar, testar com um imóvel e publicar". Trocados: resumo de processo, contratos, curadoria, radar, financiamento, classificação

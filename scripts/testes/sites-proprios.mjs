@@ -156,6 +156,30 @@ eq('a fonte está na lista dos veículos', FONTES_VEICULOS.some((x) => x.chave =
   eq('favareto: carro', [d.titulo, d.valor_minimo, d.cidade, d.data_leilao, d.fotos, /FONE|A\*\*/.test(d.descricao), d.encerrado], ['VW/FOX 1.0 2009/2010', 11300, 'Curitiba', '2026-12-29', ['https://f.com/a.JPG'], false, false]);
   eq('favareto: ficha de outro leilão ou ilegível = sem detalhe', [P.parseDetalhe(j({ data: '13/01/2027' }), us[0], { agora }), P.parseDetalhe('<html>', us[0], { agora })], [null, null]);
 }
+{
+  const B = T.publico.base, lote = (l, desc, o = {}) => ({ Leilao: l, Lt: 1, Slt: 1, Desc: desc, ...o });
+  const dados = { leiloes: [{ id: '26.193', titulo: 'JUSTIÇA', resumo: '' }, { id: '22.190', titulo: 'COMPREI', resumo: 'PGFN' }, { id: '26.110', titulo: 'CAIXA ECONÔMICA FEDERAL', resumo: '' }], lotes: [lote('26.193', 'PORTO ALEGRE (RS): CASA'), lote('22.190', 'X'), lote('26.110', 'Y'), lote('99.999', 'FORA DA AGENDA')] };
+  const us = [...P.extrairUrlsDeLote(JSON.stringify(dados), B, agora).values()];
+  eq('publico: Comprei, Caixa e leilão fora da agenda não entram', us.map(P.idDaUrl), ['26193-1-1']);
+  eq('publico: lista ilegível = nada', P.extrairUrlsDeLote('<html>erro</html>', B, agora).size, 0);
+  const A = 'https://arquivos.leiloeiropublico.com.br', ficha = ({ classe, datas, bem = 'CASA 80,00 m²', st = 'Lances Abertos', texto = '' }) => `<p>Venda Pública:</p><p>26.193</p><p>${classe}</p><p>Título:</p><p>Casa</p>${datas.map((d) => `<p>Data:</p><p>${d}</p>`).join('')}
+    <p>Comitente:</p><p>1ª VARA (26.193)</p><p>Valor de Avaliação:</p><p>R$ 80.000,00</p><p>Oferta Mínima:</p><p>R$ 60.000,00</p><p>Status:</p><p>${st}</p>
+    <img src="${A}/Foto/2026/26.193/Lote.1.1/1b.jpg"><img src="${A}/Foto/2026/26.193/Lote.2.1/1b.jpg"><button onclick="window.open('${A}/Edital/2026/26.193/Lote.1/edital.pdf')">Edital</button>
+    <button onclick="window.open('${A}/Mapa//2026/26.193/Lote.1.1/mapa.pdf')"><i></i> Matrícula do Imóvel</button><p>Descrição</p><p>PORTO ALEGRE (RS): ${bem}</p><p>Oportunidade: imóvel barato</p><p>Matrícula 104.503 (3ª ORI):</p><p>${texto}</p><p>Condições Gerais da Venda Pública:</p><p>regra</p><p>Visitação</p><p>PORTO ALEGRE (RS): Rua A, 10. Consulte sobre Visitação</p>`;
+  const duas = { classe: '(Judicial; Online )', datas: ['22/01/2027 13:30 (1° Leilão)', '29/01/2027 13:30 (2° Leilão)'], texto: '1º Leilão: 22/01/2027 às 13h30 – R$ 80.000,00 (x) | 2º Leilão: 29/01/2027 às 13h30 – R$ 60.000,00' };
+  const le = (o, quando = agora) => P.parseDetalhe(ficha(o), us[0], { agora: quando }), d = le(duas), linha = P.montarRow(us[0], d, T.publico);
+  eq('publico: duas praças, cada uma com o seu preço', [d.valor_minimo, d.valor_minimo_2, d.data_leilao.slice(0, 16), d.data_leilao_2.slice(0, 16), d.modalidade, d.encerrado], [80000, 60000, '2027-01-22T13:30', '2027-01-29T13:30', 'judicial', false]);
+  eq('publico: matrícula do botão, edital e só as fotos do lote', [linha.link_matricula, linha.link_edital, linha.numero_matricula, d.fotos], [`${A}/Mapa//2026/26.193/Lote.1.1/mapa.pdf`, `${A}/Edital/2026/26.193/Lote.1/edital.pdf`, '104.503', [`${A}/Foto/2026/26.193/Lote.1.1/1b.jpg`]]);
+  eq('publico: endereço entra; propaganda e regra geral não', [/Local do bem: Rua A, 10/.test(d.descricao), /Oportunidade|regra/.test(d.descricao)], [true, false]);
+  const v = le({ classe: '(Judicial; Venda Direta)', datas: ['Até 01/03/2027'], st: 'Em V. Direta', bem: 'IMÓVEL 250,00 m²', texto: 'Uma casa de morada' });
+  eq('publico: venda direta não tem data; o tipo sai do texto', [v.modalidade, v.data_leilao, v.valor_minimo, v.encerrado, v.tipo, /Venda direta judicial/.test(v.descricao)], ['venda_direta', null, 60000, false, 'casa', true]);
+  eq('publico: passada a 1ª praça vale a 2ª; passadas as duas ou arrematado, encerra', [le(duas, new Date('2027-01-25T12:00:00Z')).valor_minimo, le(duas, new Date('2027-02-25T12:00:00Z')).encerrado, le({ ...duas, st: 'Arrematado' }).encerrado], [60000, true, true]);
+  eq('publico: casa do vizinho não muda o tipo', le({ ...duas, bem: 'IMÓVEL 200,00 m²', texto: 'confronta com a casa nº 187' }).tipo, null);
+  eq('publico: metragem citada numa penhora não é a do imóvel', le({ ...duas, bem: 'CASA 3 PAVIMENTOS', texto: 'R.3 penhora sobre fração com 30.000 m²' }).area_m2, 0);
+  const placa = le({ ...duas, bem: 'VEÍCULO NISSAN FRONTIER 2003 · PLACA ABC1D23 · CENTRO' });
+  eq('publico: carro sem a placa no título; sem cidade no nome, vale a da visitação', [placa.titulo, P.parseDetalhe(ficha(duas).replace('<p>PORTO ALEGRE (RS): CASA 80,00 m²</p>', '<p>SEMI-REBOQUE SR/GUERRA</p>'), us[0], { agora }).cidade], ['NISSAN FRONTIER 2003 - Porto Alegre/RS', 'Porto Alegre']);
+  eq('publico: página sem ficha = sem detalhe', P.parseDetalhe('<html>erro</html>', us[0], { agora }), null);
+}
 
 console.log(`${falhas ? '✗' : '✓'} sites-proprios: ${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

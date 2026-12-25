@@ -27,6 +27,8 @@ export const TENANTS = {
   acosta: t('SBL_ACOSTA', 'ACOSTA LEILÕES', 16184, 'acostaleiloes.com.br', 'RJ'),
   batista: t('SBL_BATISTA', 'BATISTA LEILÕES', 16077, 'batistaleiloes.com.br', 'SP'),
   bm: t('SBL_BRENOMAGALHAES', 'BRENO MAGALHÃES LEILÕES', 16299, 'bmleiloes.com.br', 'MG'),
+  // 25/12: da lista oficial da Jucesp (mat. 1466); storeId do style.config.json. Loja sem oferta aberta hoje.
+  brenolopes: t('SBL_BRENOLOPES', 'BRENO LOPES LEILÕES', 16300, 'brenolopesleiloes.com.br', 'SP'),
   buriham: t('SBL_BURIHAM', 'BURIHAM LEILÕES', 16105, 'burihamleiloes.com.br', 'SP'),
   bz: t('SBL_BZ', 'BZ LEILÕES', 16361, 'bzleiloes.com.br', 'PR'),
   clebercardoso: t('SBL_CLEBERCARDOSO', 'CLEBER CARDOSO LEILÕES', 16172, 'clebercardosoleiloes.com.br', 'MT'),
