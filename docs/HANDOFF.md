@@ -39,6 +39,13 @@
   é esse campo que separa "não gastou" de "a coleta parou". Sem carimbo, a rota responde 502.
 - Teste: `npm run testar:consumo-midia`.
 
+## 25/12 — Encerramento da sessão: Fred no Haiku 5.5 e relatórios mais baratos
+
+- No ar em `8ef6d886` e `80456ba9`; CI de testes, padrões e schema verdes. O aviso "nada mudou" do mercadológico foi conferido na tela logada.
+- Relatório de teste real: US$ 0,37; a pesquisa fraca foi refeita sozinha 20 minutos depois, por US$ 0,33.
+- Abertas no banco: #851 (Gemini sem crédito, áudio do WhatsApp sem transcrição; dono), #852 (ver o documental e o laudo em caso real, sem gerar só para testar) e #853 (cópia das fotos da Caixa recusada todo dia).
+- A pasta local do dono foi igualada a `origin/main`.
+
 ## 25/12 — Relatórios mais baratos: três cortes
 
 - Dono: "aplicar os três", publicar se a qualidade se mantiver. Em 30 dias os relatórios custaram ~US$ 25,50 dos ~US$ 80 de IA.
