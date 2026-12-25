@@ -20,7 +20,7 @@ export const modeloPara = (peso) => (peso <= 2 ? MODELO_LEITURA : MODELO_ANEXO);
 // LEITURA RÁPIDA (25/12, dono: baratear sem perder qualidade). O mercadológico só usa custo, pagamento, ocupação e fração; nos
 // editais lidos pelos dois modelos o Haiku trouxe os mesmos pontos por 1/17 do preço; o principal só entra quando ele falha.
 // No DOCUMENTAL a leitura rápida não substitui matrícula, edital nem regras: ali o PDF é lido inteiro.
-// MATRÍCULA fica no principal: com raciocínio o Haiku gastou os 20 mil tokens pensando e saiu cortado ou incompleto em 4 de 4 (25/12).
+// MATRÍCULA fica no principal: o Haiku sem raciocínio lê os atos, mas não apontou copropriedade de 50% nem casa averbada em "terreno" (25/12).
 const MATRICULA_RAPIDA = process.env.LEITURA_MATRICULA_RAPIDA === '1';
 export const filaRapida = (peso) => (peso === 0 && !MATRICULA_RAPIDA ? [MODELO_LEITURA] : [MODELO_ANEXO, MODELO_LEITURA]);
 export const PECA_CENTRAL = ['matricula', 'edital', 'regras_venda'];

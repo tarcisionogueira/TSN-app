@@ -30,8 +30,9 @@
 
 - Dono: "aplicar os três", publicar se a qualidade se mantiver. Em 30 dias os relatórios custaram ~US$ 25,50 dos ~US$ 80 de IA.
 - **Leitura rápida no mercadológico** (`pedirLeitura(id, { rapida: true })`): edital, regras e anexos vão no Haiku 5.5; o Sonnet 5.6 só entra se a
-  leitura não servir (`serveParaMercado`). **Matrícula continua no Sonnet**: com raciocínio, o Haiku gastou os 20 mil tokens pensando e saiu
-  cortado ou incompleto em 4 de 4. `LEITURA_MATRICULA_RAPIDA=1` a leva para o Haiku sem raciocínio; só ligue depois de comparar os atos.
+  leitura não servir (`serveParaMercado`). **Matrícula continua no Sonnet**: com raciocínio
+  o Haiku saiu cortado ou incompleto em 4 de 4; sem raciocínio leu todos os atos em 20 a 36 s por US$ 0,004, mas não apontou a copropriedade de dois
+  ex-cônjuges (50% cada), que muda o preço. `LEITURA_MATRICULA_RAPIDA=1` liga a versão barata; não ligue sem resolver isso.
 - **Documental:** leitura do Haiku nunca fica no lugar de matrícula, edital ou regras (`substituiArquivo`); o PDF vai inteiro, com os pontos
   da leitura rápida como lista a conferir.
 - **Refazer sem nada novo** (`api/_nada-mudou.js`): mesmo formulário, documentos e perfil em até 7 dias devolve o relatório pronto, com o botão
