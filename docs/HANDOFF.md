@@ -6,6 +6,17 @@
 
 
 
+## 25/12 — Tarefas leves no Haiku 5.5; pesquisa de mercado fica no 4.5
+
+- Dono: "pode trocar, testar com um imóvel e publicar". Trocados: resumo de processo, contratos, curadoria, radar, financiamento, classificação
+  de documento, chat do admin e `iaTexto`. Use `MODELO_LEVE` + `SEM_RACIOCINIO` (`_claude.js`) e 40% de folga no `max_tokens`.
+- **Pesquisa de mercado NÃO trocou.** Mesma casa de 90 m² (Porto Alegre), uma rodada de cada, raciocínio desligado: 5.5 = US$ 0,132, R$ 414 mil,
+  8 vendas de 106 a 319 m²; 4.5 = US$ 0,196, R$ 510 mil, 10 vendas de 85 a 110 m². Relatórios já gravados: R$ 482 e 535 mil.
+  O resultado das buscas passa de 100 mil tokens, onde o 5.5 cobra 5x, e as buscas custam igual nos dois: a economia seria de um terço.
+- Para medir de novo: `/api/ab-mercadologica?modelos=claude-haiku-5-5,claude-haiku-4-5&imovel=<uuid>` (não grava nada).
+- Seguem no modelo de antes: KYC, selfie, anexos do arremate, `processar-analise` (matrícula e edital), `/api/claude` e jurisprudência.
+- Teste: `npm run testar:tarefas-leves`.
+
 ## 25/12 — Fred no Haiku 5.5 e roteiro sem IA
 
 - Na noite de 24/12 o crédito do Claude e o do Gemini zeraram juntos; cinco pessoas vindas do anúncio só ouviram a mensagem de erro.

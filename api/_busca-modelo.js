@@ -55,6 +55,9 @@ export function ferramentaBusca(model, maxUses) {
 }
 
 /**
+ * 25/12: o Haiku 5.5 foi medido e NÃO entrou: trouxe casas de 106 a 319 m² para uma de 90 m² e valor 19% menor, por só um terço
+ * a menos (HANDOFF 25/12). Meça com /api/ab-mercadologica?modelos= antes de trocar.
+ *
  * Degraus do fallback, do mais barato ao mais capaz. `MERCADO_MODELO_BUSCA` troca o 1º degrau
  * sem deploy (o dono pediu economia; se um dia o Haiku não der conta de uma praça, dá para
  * medir a alternativa mudando uma variável em vez de subir código).
