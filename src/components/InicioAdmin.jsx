@@ -85,9 +85,9 @@ export default function InicioAdmin({ pend, pendErro, irPara }) {
     return (
       <button key={k} type="button" title={N[k]?.definicao || undefined} aria-expanded={qual ? !!aberto : undefined}
         onClick={() => (qual ? abrirLista(qual, rotulo) : irPara(aba))}
-        style={{ textAlign: 'left', background: aberto ? '#eff6ff' : '#f8fafc', border: `1px solid ${aberto ? '#0D63DB' : '#e2e8f0'}`, borderRadius: 10, padding: '12px 14px', cursor: 'pointer', minWidth: 0 }}>
+        style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', background: aberto ? '#eff6ff' : '#f8fafc', border: `1px solid ${aberto ? '#0D63DB' : '#e2e8f0'}`, borderRadius: 10, padding: '12px 14px', cursor: 'pointer', minWidth: 0 }}>
         <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#475569' }}>{rotulo}</span>
-        <span style={{ display: 'block', fontSize: valor ? 24 : 15, fontWeight: 800, color: valor ? '#111' : '#b45309', margin: '4px 0 2px', overflowWrap: 'anywhere' }}>{valor || 'Não consegui ler'}</span>
+        <span style={{ display: 'block', fontSize: !valor ? 15 : valor.length > 9 ? 20 : 24, lineHeight: '29px', fontWeight: 800, color: valor ? '#111' : '#b45309', margin: '4px 0 2px', overflowWrap: 'anywhere' }}>{valor || 'Não consegui ler'}</span>
         <span style={{ display: 'block', fontSize: 12.5, color: '#64748b' }}>{valor ? sub : (N[k]?.motivo || '')}</span>
       </button>
     );
@@ -107,7 +107,7 @@ export default function InicioAdmin({ pend, pendErro, irPara }) {
         {lista.erro && <div style={{ fontSize: 13, color: '#b45309' }}>Não consegui ler a lista: {lista.erro}</div>}
         {lista.linhas && !lista.linhas.length && <div style={suave}>Nenhum registro neste mês.</div>}
         {!!lista.linhas?.length && (
-          <div style={{ maxHeight: 320, overflowY: 'auto' }}>
+          <div style={{ maxHeight: 320, overflowY: 'auto', paddingRight: 14 }}>
             {lista.linhas.map((l, i) => (
               <div key={`${l.user_id || l.chave || ''}-${i}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }}>
                 <span style={{ minWidth: 0 }}>
