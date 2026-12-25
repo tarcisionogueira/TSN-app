@@ -6,6 +6,16 @@
 
 
 
+## 25/12 — Lista da Caixa de 24/12 importada
+
+- **Lista nacional de 24/12** baixada pela página da Caixa no Chrome do dono (27 UFs, 15.033 imóveis, sem linha quebrada) e importada pelo WSL em modo pasta. Gravados
+  15.033: 3 do Ceará falharam por rede e entraram na regravação da UF. A medição em `fonte_saude` ficou `falhou` com 15.030; é só isso.
+- **Queda real no arquivo da Caixa:** 21.720 em 11/12 → 15.033; a Venda Online foi de 4.535 para 387.
+- **Subaé (`cef_8444404911731`, Rua Celina 580, R$ 48.124,47):** estava na lista de 21/12, fora da de 24/12, e a ficha da Caixa responde "Nenhum imóvel encontrado". O pedido
+  pela ONR falhou por saldo insuficiente em 22/12; a matrícula já está nos anexos do imóvel.
+- **Sai sozinho:** os cerca de 420 que saíram da lista (`limpar-imoveis-stale-cron`) e os repetidos de leiloeiro que a importação religou (`monitor-fontes-cron`).
+- Com o celular desligado (#834) ninguém baixa a lista todo dia: repita o download em Downloads e o runner do PC importa.
+
 ## 25/12 — Os seis sites que faltavam na lista oficial
 
 - **Leiloeiro Público (Rodolfo Schöntag; SC, SP, RS, DF, TO):** fonte nova `LEILOEIROPUBLICO` nos sites próprios (tenant `publico`). A lista vem em JSON
@@ -17,6 +27,9 @@
 - **Breno Lopes:** loja Superbid 16300 (`SBL_BRENOLOPES`), sem oferta em 25/12. **Nogari** e **Gelson** (Shop Leilões) já eram coletados por outro endereço;
   **HLeilões** e **Silvia** não têm site no ar.
 - **Gravado em 25/12:** 109 imóveis (3 de fora: duas frações e uma vaga) e 5 veículos. Cadastro das juntas: `20261225c_seis_sites_da_lista_oficial.sql`.
+- **Fechamento (25/12):** no ar em `c5988a3c` e `c4f7c395` (#841 fechada). As duas rodadas do `scraper-dom` saíram como falha por causa do **Valero** (HTTP 522 no
+  site dele), não da fonte nova. Outras fontes zeradas e sem explicação, com o Comprei (HTTP 500) à frente: #849. Acervo dessas fontes mantido.
+- **Em aberto desta frente:** #834 (dono: abrir o Termux), #849, #835, #836, #837, #838, #839; respostas de terceiros: #816, #818 (segura a #811) e #840; #813, #815 e #723.
 
 ## 25/12 — Consumo da Meta liberado para a holding
 
