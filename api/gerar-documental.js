@@ -36,7 +36,9 @@ import { docsManuaisSaneados, textosDosDocsManuais } from './_docs-manuais.js';
 import { dataLeilaoIso } from './_data-br.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { condicoesDaOferta } from './_superbid-condicoes.js';
-import { impressaoDoc, leiturasDoLote, textoDaLeitura, pistasProcessuais, ORIENTACAO_JURIDICA } from './_apontamentos.js';
+import { relatorioSemMudanca } from './_nada-mudou.js';
+import { docValido } from './_dados-nf.js';
+import { impressaoDoc, leiturasDoLote, substituiArquivo, textoParaConferir, textoDaLeitura, pistasProcessuais, ORIENTACAO_JURIDICA } from './_apontamentos.js';
 import { documentalDeOutroUsuario, copiaParaReuso } from './_reuso-relatorio.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -971,6 +973,16 @@ export default async function handler(req, res) {
   } catch { /* checagem de cota nunca bloqueia quem tem direito */ }
   _custoMicroReq = 0; // zera o acumulador de custo desta geração (cobrança por crédito)
 
+  // NADA MUDOU DESDE O ÚLTIMO (25/12): devolve o pronto em vez de pagar a IA de novo. "Refazer mesmo assim" manda `refazer`.
+  if (!isCron && !primeiraDoDono && body.refazer !== true) {
+    const pronto = await relatorioSemMudanca(sb, { tabela: 'analises_documental', ownerId, imovelId, body });
+    if (pronto) {
+      await logAtividade(ownerId, 'relatorio_sem_mudanca', 'Documental: pedido para refazer sem nada novo, relatório pronto devolvido (sem IA)', { imovel_id: String(imovelId), em: pronto.em });
+      res.status(200).json({ ok: true, result: pronto.result, cota: null, semMudanca: true, geradoEm: pronto.em });
+      return;
+    }
+  }
+
   // ── DOCUMENTAL QUE OUTRO USUÁRIO JÁ GEROU (06/12, dono: "economizaria o uso da IA") ──────────
   // O laudo depende só dos documentos do LOTE: um laudo recente, emitido sem vício e mais novo que o último anexo vale
   // para qualquer cliente. Só no 1º documental do usuário para o lote, fora do cron e da equipe, sem anexo manual.
@@ -1270,6 +1282,7 @@ export default async function handler(req, res) {
     // CONTEÚDO do arquivo; documento sem leitura completa segue como PDF, igual a antes. Ver `_apontamentos.js`.
     const leiturasProntas = podeCache ? await leiturasDoLote(String(imovelId)) : new Map();
     const leiturasUsadas = [];
+    const leiturasRapidas = []; // Haiku em matrícula/edital (25/12): pista e lista a conferir, nunca no lugar do PDF
     // DOCUMENTOS FORNECIDOS QUE NÃO CONSEGUIMOS LER (01/10, regra do dono: "se não conseguiu ler o
     // documento não pode liberar o relatório"). Cada falha entra aqui com o motivo; a trava de
     // liberação, depois da IA, decide. 404/410 = o leiloeiro não tem mais o arquivo naquele link
@@ -1390,12 +1403,14 @@ export default async function handler(req, res) {
         const tipoArquivo = u.tipo || tipoDoc;
         const tipoFinal = ehPaginaLote && ['edital', 'regras_venda', 'regras', 'matricula', 'matricula_registrada'].includes(tipoArquivo) ? 'pagina_lote' : tipoArquivo;
         const rotuloFinal = tipoFinal === 'pagina_lote' ? `Página do lote no site do leiloeiro (não é o ${u2.rotulo}; só o texto do anúncio)` : u2.rotulo;
-        lidos.push({ rotulo: rotuloFinal, url: u.url, kind: doc.kind, cache: deCache, tipo: tipoFinal, charsTexto, arquivo: !ehPaginaLote, ...(leiturasProntas.has(impressao) ? { leituraUnica: true } : {}) });
+        lidos.push({ rotulo: rotuloFinal, url: u.url, kind: doc.kind, cache: deCache, tipo: tipoFinal, charsTexto, arquivo: !ehPaginaLote, ...(leiturasProntas.has(impressao) && substituiArquivo(leiturasProntas.get(impressao)) ? { leituraUnica: true } : {}) });
         // PDF vira bloco `document`, IMAGEM vira bloco `image` (matrícula fotografada ou
         // digitalizada em JPEG/PNG — a IA lê as duas), e texto segue como texto. O `else`
         // antigo mandava tudo que não fosse PDF como texto, o que transformava imagem em
         // ruído no prompt. Ver `_doc-leitura.js`.
-        const pronta = leiturasProntas.get(impressao)?.leitura;
+        const guardada = leiturasProntas.get(impressao);
+        const pronta = guardada && substituiArquivo(guardada) ? guardada.leitura : null;
+        if (guardada && !pronta) leiturasRapidas.push(guardada.leitura);
         if (pronta) {
           leiturasUsadas.push(pronta);
           // Com camada de texto no PDF, o texto integral vai junto (barato): nada do original se perde.
@@ -1565,7 +1580,9 @@ export default async function handler(req, res) {
     await flush();
 
     // 2) Consulta o CNJ (quando há processo e UF). Modalidade judicial prioriza.
-    const pistas = pistasProcessuais(leiturasUsadas);
+    const pistas = pistasProcessuais([...leiturasUsadas, ...leiturasRapidas]);
+    // Leitura rápida pode errar um dígito: CPF/CNPJ que não fecha no dígito verificador não vira filtro de busca.
+    if (leiturasRapidas.length && pistas.documento && !docValido(pistas.documento)) pistas.documento = null;
     const procNum = body?.processoNumero || row?.numero_processo || (pistas.processo && cnjValido(pistas.processo) ? pistas.processo : null);
     const procNome = body?.processoNome || null;
     let cnj = null;
@@ -1627,6 +1644,8 @@ export default async function handler(req, res) {
       content.push({ type: 'text', text: `=== PROCESSOS CNJ (${cnj.total}) ===\nParecer automático: ${cnj.parecer?.texto || ''}\n${resumoProc}` });
     }
     if (leiturasUsadas.length) content.push({ type: 'text', text: ORIENTACAO_JURIDICA });
+    const aConferir = textoParaConferir(leiturasRapidas);
+    if (aConferir) content.push({ type: 'text', text: aConferir });
     if (cnjNomePre?.total) {
       const l = (cnjNomePre.processos || []).slice(0, 8).map((p) => `- ${p.numero} (${p.tribunal || ''}) classe ${p.classe || '-'} | riscos: ${(p.riscos || []).map((r) => r.categoria).join(', ') || 'nenhum'}${p.homonimo_possivel ? ' | PODE SER HOMÔNIMO: não afirme que é do devedor' : ''}`).join('\n');
       content.push({ type: 'text', text: `=== PROCESSOS EM NOME DO DEVEDOR (busca por nome, ${cnjNomePre.total}) ===\nNão são o processo do leilão. Avalie se algum atinge o imóvel ou questiona a venda.\n${l}` });

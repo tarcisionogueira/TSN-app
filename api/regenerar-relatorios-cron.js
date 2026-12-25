@@ -24,6 +24,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
 import { isCronAuthorized } from './_auth.js';
+import { laudoTemNovidade, vazioTemChance } from './_nada-mudou.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -33,7 +34,8 @@ const BASE = (process.env.APP_BASE_URL || 'https://bidprobrasil.com.br').replace
 
 const MAX_TENT = 3;   // teto de regeração por relatório (economia)
 const LOTE = 2;       // por tipo, por run (cada um abre 1 chamada de IA longa)
-const SETTLE_H = 2;   // espera o dado assentar (captura de doc/valor) antes de gastar IA
+const CANDIDATOS = 20; // lê mais do que dispara: quem não tem novidade é pulado sem travar a vez dos outros
+const SETTLE_H = 2;  // espera o dado assentar (captura de doc/valor) antes de gastar IA
 const JANELA_H = 72;  // não regera relatório mais velho que isto
 
 const AGENTES = [
@@ -46,6 +48,33 @@ function sb(path, opts = {}) {
     ...opts,
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json', ...(opts.headers || {}) },
   });
+}
+
+async function lerLinhas(q) {
+  const r = await sb(q);
+  if (!r.ok) throw new Error(`${q.split('?')[0]} HTTP ${r.status}`);
+  const linhas = await r.json();
+  return linhas;
+}
+const listaIds = (rows) => [...new Set(rows.map((r) => encodeURIComponent(String(r.imovel_id))))].join(',');
+
+async function laudosComNovidade(rows) {
+  const bases = (await Promise.all(['analises_mercado', 'analises_documental']
+    .map((t) => lerLinhas(`${t}?imovel_id=in.(${listaIds(rows)})&status=eq.concluida&select=user_id,imovel_id,updated_at`)))).flat();
+  return rows.filter((l) => laudoTemNovidade(l, bases));
+}
+
+/** Sem metragem a pesquisa nunca fecha valor (25/12: casa de Rio Claro pesquisada 4 vezes à toa). Espera a área ou um documento novo. */
+async function vaziosComChance(rows) {
+  const lotes = rows.filter((r) => /^[0-9a-f-]{36}$/i.test(String(r.imovel_id)));
+  if (!lotes.length) return rows.filter((r) => vazioTemChance(r));
+  const [areas, anexos] = await Promise.all([
+    lerLinhas(`imoveis_leilao?id=in.(${listaIds(lotes)})&select=id,area_m2`),
+    lerLinhas(`imovel_anexos?imovel_id=in.(${listaIds(lotes)})&select=imovel_id,criado_em&order=criado_em.desc&limit=500`),
+  ]);
+  return rows.filter((r) => vazioTemChance(r, {
+    areaLote: areas.find((a) => a.id === r.imovel_id)?.area_m2, ultimoAnexoEm: anexos.find((a) => a.imovel_id === r.imovel_id)?.criado_em,
+  }));
 }
 
 // PESQUISA FRACA (08/11): o gerador marcou `mercado.buscaFraca` (sem venda com preço, ou a IA apontou leilão). Busca de
@@ -179,9 +208,12 @@ export default async function handler(req, res) {
       // produção, 2 linhas paradas há 43 e 8 dias; sem este corte, virariam retry eterno).
       const q = `${tabela}?status=eq.concluida&regen_motivo=not.is.null&regen_motivo=not.eq.cnj_nao_consultado&regen_tentativas=lt.${MAX_TENT}`
         + `&updated_at=lt.${encodeURIComponent(settle)}&updated_at=gt.${encodeURIComponent(janela)}`
-        + `&order=updated_at.asc&limit=${LOTE}&select=user_id,imovel_id,titulo,cidade,estado,regen_tentativas`;
-      rows = await (await sb(q)).json();
-    } catch { rows = []; }
+        + `&order=updated_at.asc&limit=${CANDIDATOS}&select=user_id,imovel_id,titulo,cidade,estado,regen_tentativas,updated_at`;
+      rows = await lerLinhas(q);
+      // O LAUDO só resume os outros dois (25/12): três foram refeitos 3 vezes cada, sobre os mesmos relatórios, com o mesmo aviso.
+      if (tabela === 'analises_laudo' && rows.length) rows = await laudosComNovidade(rows);
+      rows = rows.slice(0, LOTE);
+    } catch (e) { console.error('[regenerar]', tabela, e?.message || e); rows = []; }
     if (!Array.isArray(rows) || !rows.length) { out[tabela] = 0; continue; }
 
     await Promise.allSettled(rows.map(async (r) => {
@@ -255,8 +287,9 @@ export default async function handler(req, res) {
   try {
     const q = `analises_mercado?status=eq.concluida&result->>mercadoVazio=eq.true&regen_tentativas=lt.${MAX_VAZIO}`
       + `&created_at=gt.${encodeURIComponent(idade48)}`
-      + `&order=updated_at.asc&limit=${LOTE}&select=user_id,imovel_id,titulo,cidade,estado,imovel,inputs,regen_tentativas`;
-    const rows = await (await sb(q)).json();
+      + `&order=updated_at.asc&limit=${CANDIDATOS}&select=user_id,imovel_id,titulo,cidade,estado,imovel,inputs,regen_tentativas,updated_at`;
+    let rows = await lerLinhas(q);
+    if (rows.length) rows = (await vaziosComChance(rows)).slice(0, LOTE);
     if (Array.isArray(rows)) {
       await Promise.allSettled(rows.map(async (r) => {
         if (!r?.inputs?.mercadoInputs) return; // sem os inputs originais não dá p/ regerar

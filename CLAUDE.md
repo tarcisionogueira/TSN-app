@@ -474,7 +474,7 @@ nuvem — pede por SQL:
   → `/api/relatorio-fila-cron` (5 em 5 min) gera pelos mesmos geradores da tela e só conclui com o relatório gravado.
   **Não consome cota de ninguém** (os geradores pulam a cota quando chamados pelo cron — conferido em 04/12; o texto antigo dizia "a cota é de quem recebe"). Acompanhe em `select * from relatorio_pedidos order by id desc;`.
 - **Leitura única dos documentos (23/12):** o mercadológico dispara `/api/ler-documentos`, que lê matrícula, edital, regras e anexos na íntegra e
-  guarda em `documento_leituras` (por conteúdo do arquivo); o documental reaproveita e faz só o jurídico. Só leitura COMPLETA substitui o PDF.
+  guarda em `documento_leituras` (por conteúdo do arquivo); o documental reaproveita e faz só o jurídico. Só leitura COMPLETA substitui o PDF, e em matrícula, edital e regras só a do Sonnet (25/12: o mercadológico lê edital e anexos no Haiku).
   Sem clique: `insert into leitura_pedidos (imovel_id) values ('<uuid>');`. Teto de US$ 10/dia (`LEITURA_DOCS_TETO_USD_DIA`). Mudou o
   formato ou a régua? Suba `VERSAO_LEITURA` em `api/_apontamentos.js`. Mínimo do documental: edital + matrícula, ou edital + regras de venda.
 - **Tarefa no celular (Termux, 5 em 5 min):** `insert into celular_tarefas (comando, args) values ('status', '{}');`

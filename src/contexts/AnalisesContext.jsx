@@ -314,12 +314,13 @@ export function AnalisesProvider({ children }) {
     const imovelId = meta?.imovelId;
     if (!imovelId) return;
     if (await barrarPorTermos('mercado', 'mercado', meta, payload, upsert)) return;
-    upsert({ ...meta, status: 'gerando', startedAt: Date.now(), erro: null, motivoErro: null, result: null });
+    upsert({ ...meta, status: 'gerando', startedAt: Date.now(), erro: null, motivoErro: null, semMudanca: null, result: null });
     apiCall('/api/gerar-analise', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ imovelId, titulo: meta.titulo, cidade: meta.cidade, estado: meta.estado, imovel: meta.imovel || null, paraUserId: meta.paraUserId || undefined, ...payload }),
     }).then(r => r.json()).then(d => {
-      if (d?.result) upsert({ imovelId, status: 'concluida', result: d.result, erro: null });
+      // `semMudanca` (25/12): nada novo desde o último; o servidor devolveu o pronto e a tela oferece refazer mesmo assim.
+      if (d?.result) upsert({ imovelId, status: 'concluida', result: d.result, erro: null, semMudanca: d.semMudanca ? d.geradoEm : null });
       else if (d?.error) { registrarEvento('api_erro', { alvo: 'gerar-analise', detalhe: `erro_corpo imovel=${imovelId}: ${d.error}` }); upsert({ imovelId, status: 'erro', erro: d.error, motivoErro: d.motivo || null }); }
       // Resposta sem result nem error → NUNCA deixa preso em 'gerando' (o recarregar
       // reconcilia com o banco caso o servidor ainda esteja processando de verdade).
@@ -340,12 +341,12 @@ export function AnalisesProvider({ children }) {
     const imovelId = meta?.imovelId;
     if (!imovelId) return;
     if (await barrarPorTermos('documental', 'documental', meta, payload, upsertDoc)) return;
-    upsertDoc({ ...meta, status: 'gerando', startedAt: Date.now(), erro: null, result: null });
+    upsertDoc({ ...meta, status: 'gerando', startedAt: Date.now(), erro: null, semMudanca: null, result: null });
     apiCall('/api/gerar-documental', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ imovelId, titulo: meta.titulo, cidade: meta.cidade, estado: meta.estado, imovel: meta.imovel || null, paraUserId: meta.paraUserId || undefined, ...payload }),
     }).then(r => r.json()).then(d => {
-      if (d?.result) upsertDoc({ imovelId, status: 'concluida', result: d.result, erro: null });
+      if (d?.result) upsertDoc({ imovelId, status: 'concluida', result: d.result, erro: null, semMudanca: d.semMudanca ? d.geradoEm : null });
       else if (d?.error) { registrarEvento('api_erro', { alvo: 'gerar-documental', detalhe: `erro_corpo imovel=${imovelId}: ${d.error}` }); upsertDoc({ imovelId, status: 'erro', erro: d.error }); }
       else { registrarEvento('api_erro', { alvo: 'gerar-documental', detalhe: `resposta_vazia imovel=${imovelId}` }); upsertDoc({ imovelId, status: 'erro', erro: 'Não foi possível gerar agora. Tente novamente.' }); }
       recarregar();

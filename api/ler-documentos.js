@@ -9,7 +9,7 @@ import { fetchExternoSeguro } from './_allowed-hosts.js';
 import { urlDocumento } from './_storage.js';
 import { normalizarDocumento } from './_doc-normalizar.js';
 import { registrarCustoGeracao } from './_uso.js';
-import { impressaoDoc, lerDocumento, gravarLeitura, MODELO_LEITURA, MODELO_ANEXO, MODELOS_ACEITOS, modeloPara, VERSAO_LEITURA } from './_apontamentos.js';
+import { impressaoDoc, lerDocumento, gravarLeitura, MODELO_LEITURA, MODELO_ANEXO, MODELOS_ACEITOS, modeloPara, filaRapida, serveParaMercado, VERSAO_LEITURA } from './_apontamentos.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -62,7 +62,7 @@ async function baixar(c) {
 export default async function handler(req, res) {
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'Não autorizado' }); return; }
   const T0 = Date.now();
-  const { imovelId, modelo: pedido, pedidoId } = req.body || {};
+  const { imovelId, modelo: pedido, pedidoId, rapida } = req.body || {};
   if (!/^[0-9a-f-]{36}$/i.test(String(imovelId || ''))) { res.status(400).json({ error: 'imovelId inválido' }); return; }
   const desfecho = async (status, resultado) => {
     if (!Number(pedidoId)) return;
@@ -94,26 +94,36 @@ export default async function handler(req, res) {
     const guardadas = new Map(prontas.map((p) => [`${p.hash}|${p.modelo}`, p]));
     let custo = 0;
     const docs = await Promise.all([...porHash].slice(0, MAX_DOCS).map(async ([hash, b]) => {
-      const modelo = forcado || modeloPara(b.peso);
-      const ja = guardadas.get(`${hash}|${modelo}`);
+      // RÁPIDA (mercadológico): o que o modelo principal já leu vale primeiro; senão lê o barato, e o principal só entra se a
+      // leitura barata não servir (vazia, cortada, matrícula com ato pulado). Ver `serveParaMercado`.
+      const fila = forcado ? [forcado] : rapida ? filaRapida(b.peso) : [modeloPara(b.peso)];
+      const serve = (l) => !rapida || serveParaMercado(l.leitura, l.motivo);
+      const jaLidas = [...fila].reverse().map((m) => guardadas.get(`${hash}|${m}`)).filter((l) => l && (!forcado || l.completa));
+      const ja = jaLidas.find(serve) || (jaLidas.length === fila.length ? jaLidas[0] : null);
       if (ja) return { ...ja, reaproveitada: true };
-      const t = Date.now();
-      try {
-        const { leitura, custo: c, motivo } = await lerDocumento(b.doc, im, { rotulo: b.rotulo, modelo, timeoutMs: Math.max(10000, 280000 - (Date.now() - T0)) });
-        custo += c;
-        const linha = { rotulo: String(b.rotulo || '').slice(0, 200), tipo: leitura?.tipoDocumento || null, leitura, completa: !motivo, motivo, custo_micro: c, ms: Date.now() - t };
-        await gravarLeitura(imovelId, hash, modelo, linha);
-        return { hash, ...linha };
-      } catch (e) {
-        falhas.push({ rotulo: b.rotulo, motivo: String(e?.message || e).slice(0, 200) });
-        return null;
+      let melhor = jaLidas[0] || null;
+      for (const modelo of fila.filter((m) => forcado || !guardadas.has(`${hash}|${m}`))) {
+        const t = Date.now();
+        try {
+          const { leitura, custo: c, motivo } = await lerDocumento(b.doc, im, { rotulo: b.rotulo, modelo, semRaciocinio: b.peso === 0 && modelo === MODELO_ANEXO, timeoutMs: Math.max(10000, 280000 - (Date.now() - T0)) });
+          custo += c;
+          const linha = { rotulo: String(b.rotulo || '').slice(0, 200), tipo: leitura?.tipoDocumento || null, leitura, completa: !motivo, motivo, custo_micro: c, ms: Date.now() - t };
+          await gravarLeitura(imovelId, hash, modelo, linha);
+          if (!melhor || leitura) melhor = { hash, modelo, ...linha };
+          if (serve(linha)) break;
+          console.log('[ler-documentos] a leitura rápida não serviu', JSON.stringify({ imovel: imovelId, modelo, tipo: linha.tipo, motivo }));
+        } catch (e) {
+          falhas.push({ rotulo: b.rotulo, motivo: `${modelo}: ${String(e?.message || e).slice(0, 180)}` });
+        }
       }
+      return melhor;
     }));
     const lidos = docs.filter(Boolean);
-    if (custo) await registrarCustoGeracao('leitura_documentos', { imovelId, custoMicro: custo, ok: lidos.some((d) => d.completa), meta: { modelo: forcado || MODELO_LEITURA, docs: lidos.length, falhas: falhas.length } });
+    if (custo) await registrarCustoGeracao('leitura_documentos', { imovelId, custoMicro: custo, ok: lidos.some((d) => d.completa), meta: { modelo: forcado || (rapida ? 'rapida' : MODELO_LEITURA), docs: lidos.length, falhas: falhas.length,
+      ...(rapida ? { recorreuAoPrincipal: lidos.filter((d) => d.modelo === MODELO_LEITURA && !d.reaproveitada).length } : {}) } });
     console.log('[ler-documentos]', JSON.stringify({ imovel: imovelId, modelo: forcado || MODELO_LEITURA, ms: Date.now() - T0, custo, lidos: lidos.map((d) => ({ tipo: d.tipo, completa: d.completa, motivo: d.motivo, atos: d.leitura?.atos?.length || 0, ja: !!d.reaproveitada })), falhas }));
     await desfecho(lidos.length ? 'concluido' : 'falha', { ms: Date.now() - T0, custo, falhas, lidos: lidos.map((d) => ({ tipo: d.tipo, completa: d.completa, motivo: d.motivo })) });
-    res.status(200).json({ ok: true, ms: Date.now() - T0, custo, falhas, documentos: lidos.map((d) => ({ rotulo: d.rotulo, tipo: d.tipo, completa: d.completa, motivo: d.motivo, leitura: d.leitura })) });
+    res.status(200).json({ ok: true, ms: Date.now() - T0, custo, falhas, documentos: lidos.map((d) => ({ rotulo: d.rotulo, tipo: d.tipo, modelo: d.modelo, completa: d.completa, motivo: d.motivo, leitura: d.leitura })) });
   } catch (e) {
     console.error('[ler-documentos] falhou:', e?.message || e);
     await desfecho('falha', { erro: String(e?.message || e).slice(0, 200) }).catch((e2) => console.error('[ler-documentos] desfecho:', e2?.message));

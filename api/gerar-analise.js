@@ -48,6 +48,7 @@ import { areaCorroborada, fatorArea, areaMedianaComparaveis, matriculaParcial } 
 import { areasCaixa, edificacaoNoAnuncio, edificacaoNaMatricula } from './_tipo-edificado.js';
 import { docsManuaisSaneados } from './_docs-manuais.js';
 import { lerAnuncio, areaComProva, tecnicoDoAnuncio, textoAnuncioParaParecer } from './_leitura-anuncio.js';
+import { relatorioSemMudanca } from './_nada-mudou.js';
 import { pedirLeitura, textoParaViabilidade } from './_apontamentos.js';
 import { dataLeilaoIso } from './_data-br.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
@@ -2274,6 +2275,17 @@ export default async function handler(req, res) {
   } catch { /* checagem de cota nunca bloqueia quem tem direito */ }
   _custoMicroReq = 0; // zera o acumulador de custo desta geração (cobrança por crédito)
 
+  // NADA MUDOU DESDE O ÚLTIMO (25/12): devolve o pronto em vez de pagar a IA de novo. "Refazer mesmo assim" manda `refazer`.
+  if (!isCron && !primeiraDoDono && body.refazer !== true) {
+    const pronto = await relatorioSemMudanca(sb, { tabela: 'analises_mercado', ownerId, imovelId, parecerInputs, docsManuais });
+    if (pronto) {
+      if (!donoVeLeiloeiro) limparLeiloeiroDoRelatorio(pronto.result);
+      await logAtividade(ownerId, 'relatorio_sem_mudanca', 'Mercadológico: pedido para refazer sem nada novo, relatório pronto devolvido (sem IA)', { imovelId: String(imovelId), em: pronto.em });
+      res.status(200).json({ ok: true, result: pronto.result, cota: null, mercadoVazio: false, semMudanca: true, geradoEm: pronto.em });
+      return;
+    }
+  }
+
   // ── RELATÓRIO QUE OUTRO USUÁRIO JÁ GEROU (06/12, dono: "economizaria o uso da IA") ──────────
   // Depois dos gates e da cota (o cliente recebe um relatório, como num clique normal), antes de qualquer IA. Só no 1º
   // relatório do usuário para o lote, fora do cron e da equipe, sem documentos anexados à mão, e só quando o formulário
@@ -2343,7 +2355,7 @@ export default async function handler(req, res) {
 
   // LEITURA ÚNICA (23/12, dono): matrícula, edital, regras e anexos lidos NA ÍNTEGRA em outra função, sem disputar o
   // tempo deste relatório. O que ficar pronto entra no parecer; tudo fica guardado para o documental não reler.
-  const leituraDocsP = pedirLeitura(imovelId);
+  const leituraDocsP = pedirLeitura(imovelId, { rapida: true });
 
   // Triangula o imóvel-alvo (endereço+CEP+IBGE, grátis) se a coord for imprecisa — âncora do raio
   // de 250m/1km. Grava a coord melhor (durável). Time-boxed; roda ANTES da busca para o recorte por
@@ -4367,6 +4379,7 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
         try {
           const [p] = await (await sb(`perfis?id=eq.${ownerId}&select=perfil_investidor&limit=1`)).json();
           perfilInvestidor = p?.perfil_investidor || null;
+          base.inputs.perfil = perfilInvestidor; // o "nada mudou" compara com o perfil de quando gerou
         } catch { /* sem perfil → parecer padrão pelo objetivoCompra */ }
         // ALUGUEL: mesma correção do valorMercado, um campo ao lado. A tela manda
         // `valorLocacao` do formulário — que é 0 enquanto a pesquisa não rodou — e o servidor

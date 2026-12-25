@@ -26,6 +26,19 @@
   é esse campo que separa "não gastou" de "a coleta parou". Sem carimbo, a rota responde 502.
 - Teste: `npm run testar:consumo-midia`.
 
+## 25/12 — Relatórios mais baratos: três cortes
+
+- Dono: "aplicar os três", publicar se a qualidade se mantiver. Em 30 dias os relatórios custaram ~US$ 25,50 dos ~US$ 80 de IA.
+- **Leitura rápida no mercadológico** (`pedirLeitura(id, { rapida: true })`): edital, regras e anexos vão no Haiku 5.5; o Sonnet 5.6 só entra se a
+  leitura não servir (`serveParaMercado`). **Matrícula continua no Sonnet**: com raciocínio, o Haiku gastou os 20 mil tokens pensando e saiu
+  cortado ou incompleto em 4 de 4. `LEITURA_MATRICULA_RAPIDA=1` a leva para o Haiku sem raciocínio; só ligue depois de comparar os atos.
+- **Documental:** leitura do Haiku nunca fica no lugar de matrícula, edital ou regras (`substituiArquivo`); o PDF vai inteiro, com os pontos
+  da leitura rápida como lista a conferir.
+- **Refazer sem nada novo** (`api/_nada-mudou.js`): mesmo formulário, documentos e perfil em até 7 dias devolve o relatório pronto, com o botão
+  "Refazer mesmo assim" (`refazer: true`). Na dúvida, gera. Rastro: `atividade_log`, evento `relatorio_sem_mudanca`.
+- **Repetição automática:** laudo só repete se o mercadológico ou o documental mudou depois dele; mercado sem metragem só repete quando a área
+  aparece no lote ou chega documento. Teste: `npm run testar:nada-mudou`.
+
 ## 25/12 — Tarefas leves no Haiku 5.5; pesquisa de mercado fica no 4.5
 
 - Dono: "pode trocar, testar com um imóvel e publicar". Trocados: resumo de processo, contratos, curadoria, radar, financiamento, classificação

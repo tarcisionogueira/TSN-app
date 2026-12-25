@@ -1024,13 +1024,13 @@ export default function Analise() {
         // Veio do aviso do mercadológico: gera ELE (o selo do lote acaba de ser recalculado pelo anexo).
         setFaltaMatMercado(null);
         showMsg('Matrícula enviada! Gerando o relatório mercadológico…');
-        gerarRelMercado(null, { matriculaAnexada: true });
+        gerarRelMercado(null, { matriculaAnexada: true, refazer: true });
       } else {
         showMsg(`${LBL[tipo] || 'Documento'} enviado! Gerando a análise…`);
         // bypassPreCheck: o doc acabou de subir (está no banco/imovel_anexos que o
         // servidor lê); o docsLeiloeiro do closure ainda está desatualizado, então
         // não deixamos a pré-checagem barrar de novo — o servidor já vê o anexo.
-        gerarRelDocumental(false, true);
+        gerarRelDocumental(false, true, true);
       }
     } catch (e) {
       showMsg(e.message || 'Erro ao enviar o documento.', 'error');
@@ -1714,7 +1714,20 @@ export default function Analise() {
     showMsg('Geração iniciada no servidor, pode até fechar a aba; acompanhe em "Análises" no topo.');
     iniciarAnalise(
       { imovelId: idAlvo, titulo: dSnap.nome || dSnap.endereco || imovelInicial?.titulo || 'Imóvel', cidade: dSnap.cidade, estado: dSnap.estado, imovel: imovelInicial && !imovelInicial.manual && !ehIdManual(imovelInicial.id) ? imovelInicial : fotoLoteManual(dSnap, idAlvo, urlEdital), paraUserId },
-      { mercadoInputs, parecerInputs, ...(docsManuaisParaGravar().length ? { docsManuais: docsManuaisParaGravar() } : {}) }
+      { mercadoInputs, parecerInputs, ...((ov || opcoes?.refazer) ? { refazer: true } : {}), ...(docsManuaisParaGravar().length ? { docsManuais: docsManuaisParaGravar() } : {}) }
+    );
+  };
+
+  // 25/12: refazer sem nada novo devolve o relatório pronto (servidor, api/_nada-mudou.js); refazer de verdade é escolha da pessoa.
+  const avisoSemMudanca = (qual, cor) => {
+    const em = (qual === 'mercado' ? analiseEntry : qual === 'documental' ? docEntry : null)?.semMudanca;
+    if (!em) return null;
+    return (
+      <div style={{ fontSize:12.5, color:'#475569', lineHeight:1.5 }}>
+        Nada mudou neste imóvel desde {new Date(em).toLocaleDateString('pt-BR')}, então mantivemos o relatório pronto.{' '}
+        <button onClick={() => (qual === 'mercado' ? gerarRelMercado(null, { refazer: true }) : gerarRelDocumental(false, false, true))}
+          style={{ background:'none', border:'none', padding:0, color:cor, fontWeight:800, fontSize:12.5, cursor:'pointer', textDecoration:'underline' }}>Refazer mesmo assim</button>
+      </div>
     );
   };
 
@@ -1993,7 +2006,7 @@ export default function Analise() {
   // CNJ NO SERVIDOR. O usuário pode FECHAR a aba — continua e grava no banco; o
   // resultado é aplicado de volta pelo efeito abaixo. Texto/processo colados na
   // tela (staff/inclusão manual) são enviados como reforço.
-  const gerarRelDocumental = async (auto, bypassPreCheck) => {
+  const gerarRelDocumental = async (auto, bypassPreCheck, refazer = false) => {
     if (gerandoDocumental) return;
     if (aindaLendoDocs()) { showMsg('Aguarde: os documentos anexados ainda estão sendo lidos.', 'error'); return; }
     const idAlvo = await garantirLoteReal();
@@ -2081,6 +2094,7 @@ export default function Analise() {
       textoMatricula: textoMatricula.trim() || undefined,
       processoNumero: cnjNumero.trim() || undefined,
       processoNome: cnjNome.trim() || undefined,
+      ...(refazer === true ? { refazer: true } : {}),
       ...(docsManuaisParaGravar().length ? { inputs: { docsManuais: docsManuaisParaGravar() } } : {}),
     };
     showMsg('Análise documental iniciada no servidor, pode fechar a aba; acompanhe em "Análises" no topo.');
@@ -2627,7 +2641,7 @@ export default function Analise() {
             costuma levar poucos minutos. O PDF fica disponível assim que o parecer ficar pronto.
             {!gerandoMercado && (
               <div style={{ marginTop:8 }}>
-                <button onClick={() => gerarRelMercado()}
+                <button onClick={() => gerarRelMercado(null, { refazer: true })}
                   style={{ padding:'6px 14px', background:'#4338ca', color:'white', border:'none', borderRadius:8, fontWeight:700, fontSize:12, cursor:'pointer' }}>
                   Gerar novamente (sem consumir cota)
                 </button>
@@ -3138,6 +3152,7 @@ export default function Analise() {
                       )}
                       {(c.ok || c.preparando || c.faltamDocs) && <button onClick={()=>setRelSel(c.k)} style={{ padding:'10px 14px', background:'white', color:c.faltamDocs?'#b45309':c.cor, border:`1px solid ${c.faltamDocs?'#b45309':c.cor}`, borderRadius:10, fontWeight:800, fontSize:13, cursor:'pointer' }}>{c.faltamDocs?'Anexar':'Abrir'}</button>}
                     </div>
+                    {c.ok && !travado && avisoSemMudanca(c.k, c.cor)}
                     {/* Estado TERMINAL da captura: sem spinner e com saída clara. Antes esta
                         mesma situação ficava presa em "Preparando documentos…" para sempre. */}
                     {c.faltamDocs && !c.gerando && (
@@ -4782,6 +4797,7 @@ export default function Analise() {
               : mercadoBloqueadoCota ? <><Lock size={14}/> Limite atingido</>
               : <><BarChart3 size={16}/> {mercado ? 'Atualizar Pesquisa de Mercado' : 'Iniciar Avaliação Mercadológica com IA'}</>}
           </button>
+          {avisoSemMudanca('mercado', '#047857')}
 
           {mercado && (
             <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
