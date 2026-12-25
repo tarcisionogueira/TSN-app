@@ -318,7 +318,7 @@ async function handler(req) {
 
     const ids = [...achados.keys()];
     // Datas completas só aqui (o retorno da RPC não traz todas): o lote com praça já encerrada sai.
-    const completos = (ids.length ? await sbGet(`imoveis_leilao?id=in.(${ids.join(',')})&ativo=eq.true&select=${SEL}`) : [])
+    const completos = (ids.length ? await sbGet(`imoveis_leilao?id=in.(${ids.join(',')})&ativo=eq.true&situacao_site=is.null&select=${SEL}`) : [])
       .filter((im) => !encerradoPorDatas(im).encerrado);
     const oportunidades = completos.map((im) => {
       const pos = im.latitude != null ? { lat: Number(im.latitude), lng: Number(im.longitude) } : null;

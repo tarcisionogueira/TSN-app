@@ -9,6 +9,7 @@ import EnviarEmailCasoLote from '../components/EnviarEmailCasoLote';
 import FavoritoBotao from '../components/FavoritoBotao';
 import { fmtBRL, fmtArea, fmtData, explicacaoData, modalidadeLabelDetalhado, dataResidualDeVenda } from '../utils/format';
 import { scoreBidPro, scoreLabel } from '../utils/score';
+import { SITUACAO_SITE } from '../utils/situacaoSite';
 import { leilaoEncerrado, pracaMaisDescontada, dataBR, liberaEquipePosLeilao } from '../utils/leilaoEncerrado';
 import { caixaMatriculaUrl, caixaRegrasVendaUrl } from '../utils/caixa';
 import { assinarAnexos } from '../utils/docUrl';
@@ -1109,6 +1110,7 @@ export default function ImovelDetalhe() {
           nomeCondominio: data.nomecondominio || null,
           docFatos: data.doc_fatos || null, docFatosEm: data.doc_fatos_em || null,
           criadoEm: data.criado_em || null, // captura do anúncio = data das fotos (análise técnica, 17/12)
+          situacaoSite: data.situacao_site || null,
           resultadoLeilao: data.resultado_leilao || null, valorLanceVencedor: data.valor_lance_vencedor ?? null,
           // Gêmeos entre leiloeiros (20/10): o principal lista os outros anúncios; a cópia sabe que é cópia.
           anunciadoEm: Array.isArray(data.anunciado_em) ? data.anunciado_em : [],
@@ -2439,6 +2441,13 @@ export default function ImovelDetalhe() {
                   </div>
                 );
               })()}
+
+              {/* Retirado/suspenso no site do leiloeiro, com data ainda por vir (24/12). */}
+              {SITUACAO_SITE[imovel.situacaoSite] && !encerrado.encerrado && (
+                <div role="status" style={{ marginBottom: 10, background: '#fee2e2', color: '#991b1b', padding: '10px 14px', borderRadius: 10, fontSize: 12.5, lineHeight: 1.45 }}>
+                  <strong>{SITUACAO_SITE[imovel.situacaoSite].texto}.</strong> {SITUACAO_SITE[imovel.situacaoSite].aviso}
+                </div>
+              )}
 
               {/* Resultado real do leilão (21/09) — só depois de encerrado, e só quando já
                   apurado; enquanto está em pregão ou nunca foi tentado, não mostra nada

@@ -64,6 +64,17 @@ export function documentosDaRocha(htmlCru) {
   return anexos.length ? { anexos, link_edital: doLote.link_edital || doLeilao.link_edital, link_matricula: doLote.link_matricula || doLeilao.link_matricula } : null;
 }
 
+// Situação que o site declara no próprio dado do lote (24/12, lote 43582: `lote_status: "retirado"` com o leilão marcado
+// para dali a 4 dias). Lê o CAMPO — a palavra "suspenso" está em toda página, no nome da chave `leilao_suspenso`.
+export function situacaoDaRocha(htmlCru) {
+  const leilao = doAtributo(htmlCru, 'leilao'), lote = doAtributo(htmlCru, 'lote');
+  const status = String(lote?.lote_status || '');
+  return {
+    retirado: /retirad/i.test(status),
+    suspenso: /suspens/i.test(status) || Number(leilao?.leilao_suspenso ?? lote?.leilao?.leilao_suspenso) === 1,
+  };
+}
+
 function cidadeUFDoTexto(linhas) {
   for (const l of linhas.slice(0, 15)) {
     const m = l.match(/^([A-ZÀ-Ÿ][A-ZÀ-Ÿ ]{2,35})\s*-\s*([A-Z]{2})$/);
@@ -106,6 +117,7 @@ export function parseDetalhe(html, url) {
     descricao: null,
     data_leilao: proximaData(txt.slice(0, 3000)),
     numero_matricula: mat, ...docs,
+    retirado,
     encerrado: retirado || /\b(arrematado|vendido|deserto|cancelad[oa]|suspens[oa])\b/i.test(txt.slice(0, 2000)),
   };
 }

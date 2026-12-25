@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { saveBuscaRecente, loadImoveis, saveImoveis, generateId } from '../utils/storage';
 import { buscarCidadesEstado, buscarTodasCidades, RAIOS_KM } from '../data/cidades';
+import { SITUACAO_SITE } from '../utils/situacaoSite';
 import { PAGAMENTO_LABEL, PAGAMENTO_FILTRO_DB, pagamentoParaCanon, pagamentoBadge, soAceitaAVista } from '../data/pagamento';
 import { supabase } from '../utils/supabase';
 import { apiCall } from '../utils/apiCall';
@@ -216,6 +217,7 @@ const COLUNAS_BUSCA = [
   'tem_edital_doc','tem_matricula_doc',
   'data_leilao','data_leilao_2','data_fim','forma_pagamento','viavel','score_viabilidade','fracionado',
   'resultado_leilao','valor_lance_vencedor',
+  'situacao_site', // 24/12: retirado/suspenso no site do leiloeiro — selo no card
   'fonte','fonte_id','numero_edital','numero_matricula','numero_processo',
   'latitude','longitude','score_financeiro','score_juridico','score_localizacao',
   'valor_piso_proposta', // 31/10: piso do vendedor (Superbid "Tomada de preço") — selo e filtro "Aceita proposta"
@@ -1401,10 +1403,18 @@ export default function Busca() {
             scoreJuridico: im.score_juridico ?? null,
             scoreLocalizacao: im.score_localizacao ?? null,
             resultadoLeilao: im.resultado_leilao ?? null,
+            situacaoSite: im.situacao_site ?? null,
           };
         });
         // A RPC do raio não devolve `valor_minimo_2` (mudar o retorno dela exige recriar a função): busca o valor da
         // 2ª praça só dos lotes da página que têm 2ª praça. Falha aqui não derruba a busca — o card só não mostra a 2ª.
+        // Mesma razão para `situacao_site` (24/12): a RPC não a devolve, e sem ela o card do raio não avisaria.
+        if (mapeados.length) {
+          const { data: sit, error: eSit } = await supabase.from('imoveis_leilao_mascarado').select('id,situacao_site')
+            .in('id', mapeados.map(m => m.id)).not('situacao_site', 'is', null);
+          if (eSit) console.warn('[busca] situação no site não veio:', eSit.message);
+          else { const porSit = new Map((sit || []).map(r => [r.id, r.situacao_site])); for (const m of mapeados) if (porSit.has(m.id)) m.situacaoSite = porSit.get(m.id); }
+        }
         const com2 = mapeados.filter(m => m.dataLeilao2 && m.valorMinimo2 == null).map(m => m.id);
         if (com2.length) {
           const { data: v2, error: e2 } = await supabase.from('imoveis_leilao_mascarado').select('id,valor_minimo_2').in('id', com2);
@@ -1544,6 +1554,7 @@ export default function Busca() {
         scoreJuridico: im.score_juridico ?? null,
         scoreLocalizacao: im.score_localizacao ?? null,
         resultadoLeilao: im.resultado_leilao ?? null,
+        situacaoSite: im.situacao_site ?? null,
       })) : [];
 
       if (!atual()) return;   // idem para a lista
@@ -2467,6 +2478,7 @@ export default function Busca() {
                         {im.modalidade ? modalidadeLabelDetalhado(im.modalidade, im.descricao) : 'Leilão'}
                       </span>
                       {im.fracionado && <span style={{ fontSize:9, fontWeight:800, background:'#fef3c7', color:'#92400e', padding:'1px 6px', borderRadius:8 }}>⚠ Fração</span>}
+                      {SITUACAO_SITE[im.situacaoSite] && <span title={SITUACAO_SITE[im.situacaoSite].aviso} style={{ fontSize:9, fontWeight:800, background:'#fee2e2', color:'#991b1b', padding:'1px 6px', borderRadius:8 }}>{SITUACAO_SITE[im.situacaoSite].texto}</span>}
                     </div>
 
                     <div style={{ fontWeight:700, color:'#111111', fontSize: isMobile ? 14 : 12, lineHeight:1.3, overflow:'hidden', display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical' }}>

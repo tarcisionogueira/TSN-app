@@ -19,15 +19,32 @@ assert.deepEqual(r.conflito, ['rafael_1014']);
 // data_fim de HOJE ainda vale até o fim do dia
 assert.deepEqual(classificarEncerrados([{ id: 'hoje', data_fim: '2026-10-26' }], agora).conflito, ['hoje']);
 // SUSPENSO (14/12, SIMONLEILOES real): apurado sem_lance há 8 dias, a página diz suspenso → sai na hora, fora da
-// janela de proposta. E suspenso com praça FUTURA no banco também sai (suspender antes do leilão é o caso comum).
+// janela de proposta. Com praça FUTURA (24/12, dono) não sai: fica no ar sinalizado.
 const s = classificarEncerrados([
   { id: 'simon_13254', fonte_id: 'simonleiloes_13254', data_leilao: '2026-11-30', data_fim: '2026-11-30', resultado_leilao: 'sem_lance', resultado_apurado_em: '2026-12-06T10:00:00Z' },
   { id: 'futuro', fonte_id: 'simonleiloes_futuro', data_leilao: '2027-01-25', resultado_leilao: null },
   { id: 'retido_sem_lance', fonte_id: 'simonleiloes_x', data_leilao: '2026-11-30', resultado_leilao: 'sem_lance', resultado_apurado_em: '2026-12-06T10:00:00Z' },
-], Date.parse('2026-12-14T16:00:00Z'), new Set(['simonleiloes_13254', 'simonleiloes_futuro']));
-assert.deepEqual(s.suspensos, ['simon_13254', 'futuro']);
+], Date.parse('2026-12-14T16:00:00Z'), new Map([['simonleiloes_13254', 'suspenso'], ['simonleiloes_futuro', 'suspenso']]));
+assert.deepEqual(s.suspensos, ['simon_13254']);
+assert.deepEqual(s.sinalizar, [{ id: 'futuro', situacao: 'suspenso', nova: true }]);
 assert.deepEqual(s.ids, []);
 assert.deepEqual(s.conflito, []);
+// RETIRADO (24/12, Rocha 43582): leilão em 28/12 → sinalizado; já marcado não regrava; sem data → sinalizado;
+// com a data passada segue o caminho de encerrado.
+const t = classificarEncerrados([
+  { id: 'futuro', fonte_id: 'a', data_leilao: '2026-12-28T10:00:00-03:00' },
+  { id: 'marcado', fonte_id: 'b', data_leilao: '2026-12-28T10:00:00-03:00', situacao_site: 'retirado' },
+  { id: 'semdata', fonte_id: 'c' },
+  { id: 'passado', fonte_id: 'd', data_leilao: '2026-12-01T10:00:00-03:00' },
+], Date.parse('2026-12-24T12:00:00Z'), new Map(['a', 'b', 'c', 'd'].map((k) => [k, 'retirado'])));
+assert.deepEqual(t.sinalizar.map((x) => [x.id, x.nova]), [['futuro', true], ['marcado', false], ['semdata', true]]);
+assert.deepEqual([t.ids, t.conflito, t.suspensos], [['passado'], [], []]);
+// A Rocha declara no CAMPO do lote; a palavra solta (chave `leilao_suspenso`) não conta.
+const { situacaoDaRocha } = await import('../lib/rocha-parse.mjs');
+const pag = (lote, leilao) => `<x :leilao="${JSON.stringify(leilao).replace(/"/g, '&quot;')}" :lote="${JSON.stringify(lote).replace(/"/g, '&quot;')}"></x>`;
+assert.deepEqual(situacaoDaRocha(pag({ lote_status: 'retirado' }, { leilao_suspenso: 0 })), { retirado: true, suspenso: false });
+assert.deepEqual(situacaoDaRocha(pag({ lote_status: 'aberto' }, { leilao_suspenso: 0 })), { retirado: false, suspenso: false });
+assert.deepEqual(situacaoDaRocha(pag({ lote_status: 'aberto' }, { leilao_suspenso: 1 })), { retirado: false, suspenso: true });
 // Sem o conjunto (fontes que não dizem suspenso), nada muda.
 assert.deepEqual(r.suspensos, []);
 console.log('✓ motor: encerrado na página sai do acervo; praça futura no banco é conflito e fica');

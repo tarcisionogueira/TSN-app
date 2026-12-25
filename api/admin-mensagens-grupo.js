@@ -85,7 +85,7 @@ function linkDaAula(slug, edicao, tipo) {
 // gigante sem praça marcada soa menos crível e não cria urgência de verdade). Preenche o
 // resto até 10 com quem não tem data só se faltar candidato — nunca deixa a lista vazia.
 async function buscarOportunidades() {
-  const base = 'imoveis_leilao?ativo=eq.true&link_foto=not.is.null&desconto_percentual=gte.30' +
+  const base = 'imoveis_leilao?ativo=eq.true&situacao_site=is.null&link_foto=not.is.null&desconto_percentual=gte.30' +
     '&select=id,titulo,tipo,modalidade,cidade,estado,bairro,valor_minimo,valor_minimo_2,valor_avaliacao,desconto_percentual,data_leilao,data_leilao_2,link_foto';
 
   const rComData = await sb(`${base}&data_leilao=not.is.null&order=desconto_percentual.desc&limit=10`);

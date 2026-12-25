@@ -131,6 +131,7 @@ export function parseDetalhe(html, url, { agora = new Date() } = {}) {
     // Venda direta sem praça: aberta enquanto o site oferece o lance e o botão não diz o contrário.
     encerrado: fechado || (fim ? Date.parse(fim) < agora : !venda),
     suspenso: /suspens/i.test(status), // #687: botão de status do site, não palavra solta
+    retirado: /retirad/i.test(status),
   };
 }
 

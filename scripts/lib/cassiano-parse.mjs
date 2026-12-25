@@ -91,6 +91,7 @@ export function parseDetalhe(html, url) {
     link_foto: fotos[0] || null,
     encerrado: /encerrad|arrematad|vendid|cancelad|suspens|retirad/i.test(status),
     suspenso: /suspens/i.test(status), // #687
+    retirado: /retirad/i.test(status),
   };
 }
 

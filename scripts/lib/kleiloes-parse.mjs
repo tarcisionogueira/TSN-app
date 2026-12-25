@@ -227,6 +227,7 @@ export function parseDetalhe(html, url, { agora = new Date(), tenant = TENANTS.k
     status,
     encerrado: RE_FECHADO.test(status) || pracasVencidas,
     suspenso: /suspens/i.test(status), // #687
+    retirado: /retirad/i.test(status),
   };
 }
 

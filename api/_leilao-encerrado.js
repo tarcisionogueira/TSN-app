@@ -57,7 +57,7 @@ export const hojeBrasilia = () => new Date().toLocaleDateString('en-CA', { timeZ
  * em diante, sem data, ou venda direta (que nunca vence — ver o cabeçalho). Não substitui
  * `encerradoPorDatas`, que olha também a hora do pregão.
  */
-export const FILTRO_DISPUTAVEL_QS = () => `&or=(data_fim.gte.${hojeBrasilia()},data_fim.is.null,modalidade.eq.venda_direta)`;
+export const FILTRO_DISPUTAVEL_QS = () => `&situacao_site=is.null&or=(data_fim.gte.${hojeBrasilia()},data_fim.is.null,modalidade.eq.venda_direta)`;
 
 /**
  * Versão PURA: decide a partir de uma linha já em mãos (sem ida ao banco). Usada por quem já
