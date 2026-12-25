@@ -6,6 +6,16 @@
 
 
 
+## 25/12 — Fred no Haiku 5.5 e roteiro sem IA
+
+- Na noite de 24/12 o crédito do Claude e o do Gemini zeraram juntos; cinco pessoas vindas do anúncio só ouviram a mensagem de erro.
+- **Modelo (dono: "façamos a troca"):** `chat-suporte.js` usa `claude-haiku-5-5` primeiro e o Gemini de reserva. Texto fixo e catálogo
+  vão em blocos com cache; a memória da pessoa fica fora dele. A resposta é lida pelo bloco `text`, porque o raciocínio vem antes.
+- **Funções leves (`iaGeminiPrimary`):** a reserva saiu do Haiku 4.5 para o 5.5 (`reservaBarata`), sem raciocínio e com 40% de folga nos tokens.
+- **Sem nenhuma IA:** `api/_sem-ia.js` pergunta cidade, valor guardado e objetivo, uma por vez; a IA não é pausada e o dono recebe o alerta
+  `ia:atendimento-fora`. Cliente pagante e assunto de conta continuam indo à equipe.
+- **Medição:** `medirClaude` passou a ponderar o cache (gravar 1,25x, reler 0,1x). Teste: `npm run testar:fred-haiku`.
+
 ## 25/12 — Início do admin: custo do sistema e custo da campanha
 
 - Dono: "apenas um mostrador, 2 quadros", sem painel nem DRE próprios. Entraram em "Dinheiro do mês" no lugar do gasto em anúncios; clicar abre os itens com %.

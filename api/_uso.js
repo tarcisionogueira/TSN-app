@@ -117,7 +117,9 @@ export async function medirClaude(options, resClone) {
     const tin = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
     const tout = u.output_tokens || 0;
     const buscas = u?.server_tool_use?.web_search_requests || 0;
-    const custo = custoMicro(model, tin, tout) + Math.round(buscas * WEB_SEARCH_USD * 1e6);
+    // Cache: gravar custa 1,25x e reler 0,1x do preço de entrada (25/12). Os tokens do painel seguem inteiros; só o custo pondera.
+    const tinCusto = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1;
+    const custo = custoMicro(model, tinCusto, tout) + Math.round(buscas * WEB_SEARCH_USD * 1e6);
     await registrarUso('claude', buscas > 0 ? 'web_search' : 'messages',
       { requests: 1, tokens_in: tin, tokens_out: tout, unidades: buscas, custo_usd_micro: custo });
   } catch { /* best-effort */ }

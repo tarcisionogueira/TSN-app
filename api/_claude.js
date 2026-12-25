@@ -102,11 +102,22 @@ export async function anthropicFetch(options, { retries = 3, baseDelay = 800, ti
 // (jurídico/documental/mercadológico) continua no Claude via anthropicFetch.
 // Se GEMINI_API_KEY não existir, geminiFetch devolve null e cai no Claude
 // automaticamente (seguro). Devolve o Response no shape do Anthropic.
+// A reserva destas funções leves sai no Haiku 5.5 (25/12): com o Gemini sem crédito, TUDO caía no 4.5, 10x mais caro. Pensamento
+// desligado porque quem chama lê `content[0].text`. Só troca o Haiku 4.5; os outros modelos passam intactos. Exportada para o teste.
+export function reservaBarata(options) {
+  let corpo;
+  try { corpo = JSON.parse(options?.body || '{}'); } catch { return options; }
+  const { temperature: _t, top_p: _p, top_k: _k, ...resto } = corpo;
+  if (!/^claude-haiku-4-5/.test(String(resto.model || '')) || resto.messages?.at(-1)?.role === 'assistant' || resto.thinking) return options;
+  // O mesmo texto conta ~30% mais tokens no 5.5: sem folga, a resposta sairia cortada.
+  return { ...options, body: JSON.stringify({ ...resto, model: 'claude-haiku-5-5', thinking: { type: 'disabled' }, ...(resto.max_tokens ? { max_tokens: Math.ceil(resto.max_tokens * 1.4) } : {}) }) };
+}
+
 export async function iaGeminiPrimary(options, { timeoutMs = 20000, claude = {} } = {}) {
   const g = await geminiFetch(options, { timeoutMs });
   if (g) return g;
   // 'estrito': o Gemini acabou de falhar — a reserva do Claude seria o MESMO Gemini de novo.
-  return anthropicFetch(options, { ...claude, noFallback: 'estrito' });
+  return anthropicFetch(reservaBarata(options), { ...claude, noFallback: 'estrito' });
 }
 
 // Atalho para prompt de TEXTO simples com Gemini primário e Claude de reserva (ou o contrário,

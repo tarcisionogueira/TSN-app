@@ -66,7 +66,9 @@ import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayP
 import { encerradoPorDatas } from './_leilao-encerrado.js';
 import { segurarLinkVenda, textoVendaComPergunta, RE_LINK_VENDA } from './_wa-venda.js';
 import { pagoSemAcesso, avisarPagoSemAcesso } from './_wa-pago-sem-acesso.js';
-import { garantirConviteReuniao, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
+import { registrarAlerta } from './_alertas.js';
+import { roteiroSemIa } from './_sem-ia.js';
+import { escaladaCabe, garantirConviteReuniao, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
 import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, textoReuniaoMarcada, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
 
@@ -1327,7 +1329,7 @@ async function atender(tel, pendentes) {
       else console.warn('[wa-resp] oferta cedo demais e a refeita não serviu; segue a original');
     }
     // RESPOSTA QUE MORRE (23/12): afirmou e parou, sem pergunta nem entrega. A resposta fica; a IA escreve só a pergunta que a continua.
-    if (!estadoLigacao && !reuniao && !lotesCliente.length && !arremates.length && !['assessorado', 'assessorado_anual'].includes(perfil?.role)
+    if (!out?.falhaIa && !estadoLigacao && !reuniao && !lotesCliente.length && !arremates.length && !['assessorado', 'assessorado_anual'].includes(perfil?.role)
       && semProximoPasso({ resposta: out?.resposta || '', falas, entrega: temEntrega({ ...out, acervo: null }) })) {
       digitando();
       const passo = await responderSuporte({ completo: completoNa(memoriaFinal), mensagens, memoria: memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
@@ -1343,6 +1345,16 @@ async function atender(tel, pendentes) {
     await avisarPago();
     return 'erro_ia';
   }
+  // SEM IA (25/12): as duas falharam. Quem não é cliente nem tem assunto da equipe segue pelo roteiro fixo, sem repasse nem pausa da IA.
+  const falasRecentes = mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo);
+  const semIa = out?.falhaIa && !escaladaCabe({ out: {}, perfil, falas: falasRecentes, reuniao, arremates }) ? roteiroSemIa(mensagens) : null;
+  if (out?.falhaIa) {
+    console.error('[wa-resp] IA fora do ar:', semIa ? 'roteiro fixo' : 'repasse à equipe');
+    await registrarAlerta({ chave: 'ia:atendimento-fora', origem: 'whatsapp', nivel: 'critico', titulo: 'O Fred está sem IA',
+      detalhe: 'O Claude e o Gemini não responderam (em geral, crédito zerado). Quem chega ouve só as perguntas fixas. Confira o saldo em console.anthropic.com/settings/billing.',
+      link: 'https://console.anthropic.com/settings/billing' }).catch((e) => console.error('[wa-resp] alerta de IA fora não registrado:', e?.message || e));
+  }
+  if (semIa) Object.assign(out, { escalar: false, resposta: semIa });
   // 24/12 (dono): quem não é cliente não é repassado à equipe; o caminho é a reunião com o especialista.
   const destino = out ? destinoDoRepasse({ out, perfil, falas: mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo), reuniao, arremates }) : 'nada';
   if (destino === 'escalar') out.escalar = true;
@@ -1385,6 +1397,7 @@ async function atender(tel, pendentes) {
     out.resposta = semInterrogatorio(out.resposta) || fraseSoMarcador({ encerrar: true }, nomeDaConversa(conv));
     out.grupo = false;
   }
+  if (semIa) Object.assign(out, { resposta: semIa, agenda: null, escolha: false, oferta: null });
   // Anúncio do workshop: o convite não depende de a IA lembrar do marcador.
   if (convitePeloAnuncio && cabeConvite(out)) {
     if (garantirConvite) out.grupo = true;
