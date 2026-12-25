@@ -15,6 +15,7 @@
 import { anthropicFetch } from './_claude.js';
 import { custoRespostaClaude } from './_uso.js';
 import { extractText } from './_indice-core.js';
+import { parametrosDoModelo } from './_busca-modelo.js';
 
 const COBRANCA = 'Você respondeu sem pesquisar. Use AGORA a ferramenta web_search nos portais (ZAP, VivaReal, OLX, QuintoAndar, Imovelweb) e em imobiliárias locais, e responda SOMENTE com o JSON pedido, só com anúncios reais encontrados.';
 export const EXIGE_BUSCA = 'Use a ferramenta web_search para pesquisar os anúncios ANTES de responder — nunca responda de memória. Ao final, retorne apenas JSON válido.';
@@ -31,7 +32,7 @@ export async function buscarComProva({ degrau, chave, system, prompt, webUses, t
     // (compacta) existir. Quem faz o papel de retry é o chamador.
     const r = await anthropicFetch({
       method: 'POST', headers,
-      body: JSON.stringify({ model: degrau.model, max_tokens: maxTokens, tools: [degrau.ferramenta(webUses)], system, messages }),
+      body: JSON.stringify({ model: degrau.model, ...parametrosDoModelo(degrau.model), max_tokens: maxTokens, tools: [degrau.ferramenta(webUses)], system, messages }),
     }, { retries: 0, timeoutMs: Math.max(10000, resta), noFallback: true });
     if (!r.ok) throw new Error(`anthropic_http_${r.status}`);
     data = await r.json();

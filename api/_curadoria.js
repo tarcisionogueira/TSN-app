@@ -15,7 +15,7 @@
  *     devolver algo inválido, vale a ordem da camada 1 — e o motivo da falha fica no log e em
  *     `alertas_enviados.curadoria` (nunca "a IA não achou nada" no lugar de "a IA caiu").
  */
-import { anthropicFetch } from './_claude.js';
+import { anthropicFetch, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
 
 export const TIPOS_POR_PERFIL = {
   uso_proprio: ['apartamento', 'casa'],
@@ -236,7 +236,7 @@ export function motivoCurto(motivos) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-export const CURADORIA_MODELO = 'claude-haiku-4-5';
+export const CURADORIA_MODELO = MODELO_LEVE;
 
 /**
  * Camada 2 — IA escolhe até `limite` entre os candidatos já pontuados e escreve o motivo.
@@ -287,7 +287,7 @@ export async function curarComIA(candidatos, ctx, { limite = 12 } = {}) {
     res = await anthropicFetch({
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: CURADORIA_MODELO, max_tokens: 1500, system, messages: [{ role: 'user', content: user }] }),
+      body: JSON.stringify({ model: CURADORIA_MODELO, ...SEM_RACIOCINIO, max_tokens: 2200, system, messages: [{ role: 'user', content: user }] }),
     }, { retries: 1, timeoutMs: 30000, noFallback: true });
   } catch (e) {
     return { ok: false, erro: `rede: ${String(e?.message || e).slice(0, 120)}` };

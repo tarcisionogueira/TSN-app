@@ -39,7 +39,7 @@ import { MIN_COMPARAVEIS_LOCAIS, cidadeEscritaDaAmostra } from '../src/lib/orige
 import { avaliarTerrenoExcedente, fraseTerrenoExcedente } from '../src/lib/terreno-excedente.js';
 import { valorDaIaUtilizavel, limparContaSemArea, contaSemArea } from '../src/lib/valor-sem-area.js';
 import { indicePrecifica, indiceApenasContexto, rotuloNivelIndice } from '../src/lib/indice-precifica.js';
-import { comCascataBusca } from './_busca-modelo.js';
+import { comCascataBusca, parametrosDoModelo } from './_busca-modelo.js';
 import { somaAreasMultiBem, avaliacaoAtualizadaDoTexto } from './_texto-imovel.js';
 import { normalizarTipo } from './_tipo.js';
 import { extrairEnderecoMatricula } from './_registro-matricula.js';
@@ -2941,7 +2941,7 @@ export default async function handler(req, res) {
             let data, stop, cont = 0;
             do {
               data = await anthropic({
-                model: degrau.model, max_tokens: 32000,
+                model: degrau.model, ...parametrosDoModelo(degrau.model), max_tokens: 32000,
                 tools: [degrau.ferramenta(webUses)],
                 system: sistema,
                 messages,

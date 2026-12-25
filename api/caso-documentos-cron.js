@@ -14,7 +14,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { isCronAuthorized } from './_auth.js';
-import { anthropicFetch } from './_claude.js';
+import { anthropicFetch, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
 import { blocosDoArquivo } from './_doc-blocos.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -51,7 +51,7 @@ async function classificar(blocos, { nome, contexto }) {
   const r = await anthropicFetch({
     method: 'POST',
     headers: { 'x-api-key': CLAUDE_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 600, system: SISTEMA, messages: [{ role: 'user', content }] }),
+    body: JSON.stringify({ model: MODELO_LEVE, ...SEM_RACIOCINIO, max_tokens: 900, system: SISTEMA, messages: [{ role: 'user', content }] }),
   }, { retries: 2, timeoutMs: 90000 });
   // anthropicFetch devolve o Response não-ok sem lançar: sem checar, um 429 viraria "sem classificação".
   if (!r.ok) { console.error(`[caso-documentos] IA HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 200)}`); return null; }
@@ -115,7 +115,7 @@ async function handler(req) {
         tipo: (!lido && RE_AUTOS.test(a.nome || '')) ? 'autos_processo' : (cl.tipo || null),
         titulo: cl.titulo || a.nome, resumo: cl.resumo || null,
         data_documento: /^\d{4}-\d{2}-\d{2}$/.test(cl.data_documento || '') ? cl.data_documento : null,
-        pessoa: cl.pessoa || null, lido, provedor: 'claude-haiku-4-5',
+        pessoa: cl.pessoa || null, lido, provedor: MODELO_LEVE,
       };
       res.itens.push({ nome: a.nome, grupo: linha.grupo, tipo: linha.tipo, titulo: linha.titulo, lido });
       if (!lido) res.so_pelo_nome++;

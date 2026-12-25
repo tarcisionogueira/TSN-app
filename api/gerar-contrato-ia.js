@@ -21,7 +21,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { checkRateLimit, getIP, rateLimitedResponse } from './_rate-limit.js';
 import { auditLog } from './_audit.js';
-import { anthropicFetch } from './_claude.js';
+import { anthropicFetch, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
 import { sanitizeText } from './_sanitize.js';
 import { semDadosPessoais } from './_contrato-aprendizado.js';
 
@@ -59,7 +59,7 @@ async function resumoAprendizadoContrato(tipo) {
 const ROLES_STAFF = ['admin', 'consultor', 'analista', 'advogado'];
 
 const FORO_PADRAO = process.env.CONTRATO_FORO || 'Comarca de Feira de Santana, Estado da Bahia';
-const MODEL = process.env.CONTRATO_IA_MODEL || 'claude-haiku-4-5-20251001';
+const MODEL = process.env.CONTRATO_IA_MODEL || MODELO_LEVE;
 
 const SYSTEM_PROMPT = `Você é um advogado especialista em contratos do direito brasileiro com 20 anos de experiência, redigindo para MÁXIMO RESGUARDO JURÍDICO da CONTRATANTE (a empresa emissora) sem tornar o contrato abusivo ou nulo.
 Ao gerar um contrato você SEMPRE:
@@ -244,7 +244,7 @@ Gere o contrato completo e pronto para uso.`;
       method: 'POST',
       headers: { 'x-api-key': CLAUDE_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
-        model: MODEL,
+        model: MODEL, ...(MODEL === MODELO_LEVE ? SEM_RACIOCINIO : {}),
         // 32000 (21/09, subiu de 8000 → 24000 → 32000 — pedido do dono: "cobrir contratos
         // complexos", ~100 mil caracteres de saída). MEDIDO ao vivo, não estimado: um contrato
         // sintético deliberadamente complexo gerou 24.000 tokens (75.467 caracteres, cortado no
@@ -253,7 +253,8 @@ Gere o contrato completo e pronto para uso.`;
         // passa de 300s, é o teto real do plano Vercel). `retries: 0` (um retry depois de já
         // gastar boa parte do orçamento só trocaria "truncado" por "estourou o teto e nem
         // respondeu") e timeoutMs deixando margem pro resto do handler responder.
-        max_tokens: 32000,
+        // 25/12: o Haiku 5.5 conta ~30% mais tokens para o mesmo texto; 36 mil ainda cabem no prazo da função.
+        max_tokens: 36000,
         system: SYSTEM_PROMPT + aprendizado,
         messages: [{ role: 'user', content }],
       }),

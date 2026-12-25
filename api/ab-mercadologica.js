@@ -13,7 +13,9 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
 import { isCronAuthorized } from './_auth.js';
 import { anthropicFetch } from './_claude.js';
 import { medirGemini } from './_uso.js';
-import { promptMercado, extractText, parseJSON } from './gerar-analise.js';
+import { promptMercado, promptComparaveis, extractText, parseJSON } from './gerar-analise.js';
+import { buscarComProva } from './_busca-com-prova.js';
+import { ferramentaBusca } from './_busca-modelo.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
@@ -145,9 +147,40 @@ async function processarImovel(row) {
   return linha;
 }
 
+// COMPARAR MODELOS DO CLAUDE NA BUSCA (25/12): a MESMA pesquisa de comparáveis, no mesmo imóvel, em cada modelo pedido. Não grava nada.
+// ?modelos=claude-haiku-5-5,claude-haiku-4-5&imovel=<uuid>. Cada modelo custa uma pesquisa inteira.
+async function compararModelos(imovelId, pedidos) {
+  const r = await sb(`imoveis_leilao?id=eq.${encodeURIComponent(imovelId)}&select=endereco,bairro,cidade,estado,tipo,area_m2&limit=1`);
+  if (!r.ok) throw new Error(`imóvel ilegível: HTTP ${r.status}`);
+  const [row] = await r.json();
+  if (!row) throw new Error('imóvel não encontrado');
+  const inp = { endereco: row.endereco || `${row.bairro || ''} ${row.cidade}`.trim(), tipoImovel: row.tipo || 'imovel', areaM2: Number(row.area_m2) || 0, cidade: row.cidade || '', estado: row.estado || '', nomeCondominio: '', bairro: row.bairro || null };
+  const um = async (pedido) => {
+    const t0 = Date.now(); let micro = 0;
+    try {
+      const { data, texto, buscas } = await buscarComProva({
+        degrau: { model: pedido, ferramenta: (n) => ferramentaBusca(pedido, n) }, chave: CLAUDE_KEY, webUses: 6, timeoutMs: 170000, maxTokens: 32000,
+        system: `Você é um perito avaliador imobiliário sênior. Busque o MÁXIMO de amostras possível, SEMPRE do mesmo tipo (${inp.tipoImovel}). Retorne apenas JSON válido.`,
+        prompt: promptComparaveis(inp), aoCusto: (c) => { micro += c; },
+      });
+      const j = parseJSON(texto);
+      const lista = (campo) => ['nivel1', 'nivel2', 'nivel3'].flatMap((n) => (Array.isArray(j?.[n]?.[campo]) ? j[n][campo] : []).map((x) => ({ nivel: n, ...x })));
+      const vendas = lista('vendas');
+      return { pedido, ms: Date.now() - t0, usd: micro / 1e6, buscas, stop: data?.stop_reason, tokens: data?.usage?.input_tokens, saida: data?.usage?.output_tokens, json: !!j, ...metricas(j), vendas: vendas.length, locacoes: lista('locacoes').length, exemplos: vendas.slice(0, 12), consolidado: j?.consolidado || null };
+    } catch (e) { return { pedido, ms: Date.now() - t0, usd: micro / 1e6, erro: String(e?.message || e).slice(0, 200) }; }
+  };
+  return { imovel: inp, resultados: await Promise.all(pedidos.map(um)) };
+}
+
 export default async function handler(req, res) {
   if (!isCronAuthorized(req)) { res.status(401).json({ error: 'Não autorizado' }); return; }
   if (!CLAUDE_KEY)  { res.status(500).json({ error: 'CLAUDE_KEY ausente' }); return; }
+  if (req.query?.modelos) {
+    const pedidos = String(req.query.modelos).split(',').filter((m) => /^claude-[a-z0-9-]+$/.test(m)).slice(0, 3);
+    try { res.status(200).json(await compararModelos(String(req.query.imovel || ''), pedidos)); }
+    catch (e) { res.status(400).json({ error: String(e?.message || e).slice(0, 200) }); }
+    return;
+  }
   if (!GEMINI_KEY)  { res.status(500).json({ error: 'GEMINI_API_KEY ausente' }); return; }
   if (!SUPABASE_URL || !SERVICE_KEY) { res.status(500).json({ error: 'Supabase não configurado' }); return; }
 

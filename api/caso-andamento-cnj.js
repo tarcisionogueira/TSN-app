@@ -29,11 +29,11 @@ import { aprenderDaConsulta } from './_aprendizado-processual.js';
 import { createHash } from 'node:crypto';
 import { getUser } from './_auth.js';
 import { buscarProcessosCNJ, buscarDjen, tribunalDoNumeroCnj } from './_cnj.js';
-import { anthropicFetch } from './_claude.js';
+import { anthropicFetch, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
-const MODELO_RESUMO = 'claude-haiku-4-5';
+const MODELO_RESUMO = MODELO_LEVE;
 
 async function sbGet(path) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } });
@@ -120,7 +120,7 @@ async function resumirAndamento({ numero, contexto, jaRegistrado, movimentos, pu
     res = await anthropicFetch({
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: MODELO_RESUMO, max_tokens: 1500, system: SISTEMA_RESUMO, messages: [{ role: 'user', content: JSON.stringify(entrada) }] }),
+      body: JSON.stringify({ model: MODELO_RESUMO, ...SEM_RACIOCINIO, max_tokens: 2200, system: SISTEMA_RESUMO, messages: [{ role: 'user', content: JSON.stringify(entrada) }] }),
     }, { retries: 1, timeoutMs: 30000, noFallback: true });
   } catch (e) {
     return { ok: false, erro: `rede: ${String(e?.message || e).slice(0, 120)}` };

@@ -14,7 +14,7 @@ const PRECO = {
   'claude-sonnet-5':            { in: 3e-6,    out: 15e-6 },
   'claude-haiku-4-5':           { in: 1e-6,    out: 5e-6  },
   'claude-sonnet-5-6':          { in: 2e-6,    out: 10e-6 },
-  'claude-haiku-5-5':           { in: 0.10e-6, out: 0.50e-6 }, // até 100 mil tokens de entrada; acima, 5x
+  'claude-haiku-5-5':           { in: 0.10e-6, out: 0.50e-6, longo: 100000 }, // até 100 mil tokens de entrada; acima, 5x
   'gemini-2.5-flash':           { in: 0.30e-6, out: 2.50e-6 },
   'gemini-2.5-flash-lite':      { in: 0.10e-6, out: 0.40e-6 },
   'gemini-2.5-pro':             { in: 1.25e-6, out: 10e-6  },
@@ -31,7 +31,8 @@ function precoDe(model) {
 export function custoMicro(model, tin = 0, tout = 0) {
   const p = precoDe(model);
   if (!p) return 0;
-  return Math.round((tin * p.in + tout * p.out) * 1e6); // micro-USD
+  const longo = p.longo && tin > p.longo ? 5 : 1; // 25/12: acima do limite, o Haiku 5.5 cobra 5x (entrada e saída)
+  return Math.round((tin * p.in + tout * p.out) * longo * 1e6); // micro-USD
 }
 
 // Custo (micro-USD) de UMA resposta do Claude a partir do usage — inclui cache e buscas

@@ -39,6 +39,12 @@ const WEB_SEARCH_DINAMICA = new Set([
   'claude-sonnet-5', 'claude-sonnet-4-6',
 ]);
 
+/**
+ * 25/12: o Haiku 5.5 raciocina por padrão, e o raciocínio gasta do max_tokens e do prazo da busca: aqui sai desligado. Os outros
+ * modelos não recebem nada a mais. Quem monta a chamada a partir de um degrau espalha isto no corpo.
+ */
+export const parametrosDoModelo = (model) => (semData(model) === 'claude-haiku-5-5' ? { thinking: { type: 'disabled' } } : {});
+
 /** A ferramenta de busca CERTA para este modelo. Nunca escolha a variante fora daqui. */
 export function ferramentaBusca(model, maxUses) {
   return {

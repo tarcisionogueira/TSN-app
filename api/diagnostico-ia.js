@@ -147,7 +147,7 @@ export default async function handler(req, res) {
   }
 
   const row = {
-    id: 1, gerado_em: new Date().toISOString(), modelo: diag.__provedor === 'gemini' ? GEMINI_MODEL : 'claude-haiku-4-5-20251001',
+    id: 1, gerado_em: new Date().toISOString(), modelo: diag.__provedor === 'gemini' ? GEMINI_MODEL : 'claude-haiku-5-5',
     saude: diag.saude || null, resumo: diag.resumo || '',
     economia_potencial_brl: Number(diag.economia_potencial_brl) || 0,
     pontos: Array.isArray(diag.pontos) ? diag.pontos : [], snapshot: dados,

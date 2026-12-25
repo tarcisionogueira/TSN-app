@@ -2,7 +2,7 @@ import { getUser, getUserRole } from './_auth.js';
 import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit, getIP, rateLimitedRes } from './_rate-limit.js';
 import { auditLog } from './_audit.js';
-import { anthropicFetch } from './_claude.js';
+import { anthropicFetch, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
 import { sanitizeText, sanitizeName } from './_sanitize.js';
 import { alertarErro } from './_error-alert.js';
 import { enviarEmail } from './_email.js';
@@ -82,7 +82,7 @@ REGRAS:
     const r = await anthropicFetch({
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'claude-haiku-4-5', max_tokens: 1500, system: sys, messages: [{ role: 'user', content: userMsg }] }),
+      body: JSON.stringify({ model: MODELO_LEVE, ...SEM_RACIOCINIO, max_tokens: 2200, system: sys, messages: [{ role: 'user', content: userMsg }] }),
     }, { retries: 1, timeoutMs: 30000 });
     if (!r.ok) { console.error('[gerar-contrato] extração de aprendizado falhou', r.status); return []; }
     const data = await r.json().catch(() => null);
@@ -362,8 +362,8 @@ ${ctxContratosAnteriores}`;
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'claude-haiku-4-5',
-        max_tokens: 3500,
+        model: MODELO_LEVE, ...SEM_RACIOCINIO,
+        max_tokens: 5000,
         system: `Você é o advogado interno da NOGUEIRA EMPREENDIMENTOS LTDA (CNPJ 02.311.492/0001-61), sediada em Feira de Santana/BA, com foco em MÁXIMO RESGUARDO JURÍDICO da CONTRATANTE sem tornar o contrato abusivo ou anulável.
 
 SEU TRABALHO: Redigir contratos completos, profissionais e juridicamente seguros.

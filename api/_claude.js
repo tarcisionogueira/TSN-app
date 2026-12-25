@@ -102,6 +102,14 @@ export async function anthropicFetch(options, { retries = 3, baseDelay = 800, ti
 // (jurídico/documental/mercadológico) continua no Claude via anthropicFetch.
 // Se GEMINI_API_KEY não existir, geminiFetch devolve null e cai no Claude
 // automaticamente (seguro). Devolve o Response no shape do Anthropic.
+/**
+ * MODELO DAS TAREFAS LEVES (25/12, dono): 10x mais barato por token que o Haiku 4.5. Quem usa manda também SEM_RACIOCINIO, porque o
+ * raciocínio vem ligado por padrão, gasta do `max_tokens` e ocupa o primeiro bloco da resposta. O mesmo texto conta ~30% mais tokens:
+ * ao migrar uma chamada, suba o `max_tokens` em 40%. Não aceita `temperature` nem mensagem final do assistente.
+ */
+export const MODELO_LEVE = 'claude-haiku-5-5';
+export const SEM_RACIOCINIO = { thinking: { type: 'disabled' } };
+
 // A reserva destas funções leves sai no Haiku 5.5 (25/12): com o Gemini sem crédito, TUDO caía no 4.5, 10x mais caro. Pensamento
 // desligado porque quem chama lê `content[0].text`. Só troca o Haiku 4.5; os outros modelos passam intactos. Exportada para o teste.
 export function reservaBarata(options) {
@@ -110,7 +118,7 @@ export function reservaBarata(options) {
   const { temperature: _t, top_p: _p, top_k: _k, ...resto } = corpo;
   if (!/^claude-haiku-4-5/.test(String(resto.model || '')) || resto.messages?.at(-1)?.role === 'assistant' || resto.thinking) return options;
   // O mesmo texto conta ~30% mais tokens no 5.5: sem folga, a resposta sairia cortada.
-  return { ...options, body: JSON.stringify({ ...resto, model: 'claude-haiku-5-5', thinking: { type: 'disabled' }, ...(resto.max_tokens ? { max_tokens: Math.ceil(resto.max_tokens * 1.4) } : {}) }) };
+  return { ...options, body: JSON.stringify({ ...resto, model: MODELO_LEVE, ...SEM_RACIOCINIO, ...(resto.max_tokens ? { max_tokens: Math.ceil(resto.max_tokens * 1.4) } : {}) }) };
 }
 
 export async function iaGeminiPrimary(options, { timeoutMs = 20000, claude = {} } = {}) {
@@ -133,7 +141,7 @@ export async function iaTexto({ prompt, system, maxTokens = 2000, model = 'claud
   let r;
   try {
     r = primario === 'claude'
-      ? await anthropicFetch(options, { retries: 1, timeoutMs })
+      ? await anthropicFetch(reservaBarata(options), { retries: 1, timeoutMs })
       : await iaGeminiPrimary(options, { timeoutMs, claude: { retries: 1, timeoutMs } });
   } catch (e) {
     console.error('[ia] iaTexto: as duas IAs falharam:', e?.message || e);

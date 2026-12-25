@@ -18,7 +18,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
 import { isCronAuthorized } from './_auth.js';
 import { createClient } from '@supabase/supabase-js';
 import { buscarViaBrightData, ErroBrightData, brightDataDisponivel } from './_brightdata.js';
-import { iaGeminiPrimary, anthropicFetch } from './_claude.js';
+import { iaGeminiPrimary, anthropicFetch, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
 import { hostExternoSeguro, fetchExternoSeguro } from './_allowed-hosts.js';
 import { createHash } from 'node:crypto';
 import { decodificarEntidades } from './_texto-imovel.js';
@@ -481,7 +481,7 @@ async function descobrirSiteLeiloeiro(nome, { jucesp, cidade, uf } = {}) {
       method: 'POST',
       headers: { 'x-api-key': process.env.CLAUDE_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-beta': 'web-search-2025-03-05' },
       body: JSON.stringify({
-        model: 'claude-haiku-4-5-20251001', max_tokens: 400,
+        model: MODELO_LEVE, ...SEM_RACIOCINIO, max_tokens: 600,
         tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
         messages: [{ role: 'user', content: prompt }],
       }),

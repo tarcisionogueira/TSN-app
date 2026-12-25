@@ -3,7 +3,7 @@
 // sem nenhum 5xx no log. No Node a resposta precisa sair do export nomeado POST (default é ignorado).
 export const config = { runtime: 'nodejs', maxDuration: 120 };
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
-import { anthropicFetch } from './_claude.js';
+import { anthropicFetch, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
 import { ADMIN_CHAT_TOOLS, executarFerramentaAdmin } from './_admin-chat-tools.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
@@ -235,7 +235,7 @@ ${aprendizado ? `\n${aprendizado}` : ''}`;
     const r = await anthropicFetch({
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 2048, messages,
+      body: JSON.stringify({ model: MODELO_LEVE, ...SEM_RACIOCINIO, max_tokens: 2900, messages,
         system: semTempo ? `${system}\n\nO TEMPO ACABOU: responda AGORA só com o que as consultas já trouxeram e diga o que ficou sem verificar.` : system,
         tools: ADMIN_CHAT_TOOLS, ...(semTempo ? { tool_choice: { type: 'none' } } : {}) }),
     }, { timeoutMs: 30000, retries: 1 });

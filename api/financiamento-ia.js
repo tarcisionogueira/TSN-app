@@ -2,7 +2,7 @@ export const config = { runtime: 'edge' };
 
 import { getAuthUser, unauthorized } from './_auth.js';
 import { checkRateLimit, getIP, rateLimitedResponse } from './_rate-limit.js';
-import { anthropicFetch } from './_claude.js';
+import { anthropicFetch, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
 
 const MODELOS_PERMITIDOS = ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6'];
 
@@ -59,8 +59,8 @@ Se algum campo não estiver no edital, retorne null para esse campo.`;
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
-      max_tokens: 1024,
+      model: MODELO_LEVE, ...SEM_RACIOCINIO,
+      max_tokens: 1500,
       system,
       messages,
     }),
@@ -73,7 +73,7 @@ Se algum campo não estiver no edital, retorne null para esse campo.`;
   }
 
   const aiData = await resp.json();
-  const texto = aiData?.content?.[0]?.text || '{}';
+  const texto = (aiData?.content?.[0]?.text || '{}').replace(/^\s*```(?:json)?|```\s*$/g, '').trim();
 
   let params;
   try {
