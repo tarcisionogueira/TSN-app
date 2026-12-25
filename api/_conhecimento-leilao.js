@@ -48,7 +48,7 @@ GOLPE: confira se o leiloeiro está matriculado na Junta Comercial do estado e s
 
 QUAL É MELHOR, JUDICIAL OU EXTRAJUDICIAL? Nenhum em geral: no judicial, as dívidas tendem a sair do preço e a posse é pedida no próprio processo, mas pode haver recurso; no extrajudicial, a compra costuma ser mais rápida, mas ocupação e dívidas pedem mais leitura do edital. Depende do imóvel e do objetivo.
 
-CONSÓRCIO: a carta não paga lance de leilão. Contempla-se por sorteio ou por lance (o maior percentual vence); no lance embutido, parte da própria carta paga o lance e o crédito diminui. Parcela e carta são corrigidas, há taxa de administração, e a administradora analisa o comprador e o imóvel antes de liberar. Transferir a cota exige aprovação dela. Nunca prometa contemplação nem data.
+CONSÓRCIO: a carta não paga lance de leilão. Contempla-se por sorteio ou por lance (o maior percentual vence); no lance embutido, parte da própria carta paga o lance e o crédito diminui. Parcela e carta são corrigidas, há taxa de administração, e a administradora analisa o comprador e o imóvel antes de liberar. Transferir a cota exige aprovação dela. Nunca prometa contemplação nem data. São só fatos: se vale a pena, quanto dar de lance ou como usar a carta é estratégia, e quem responde é o especialista. Não opine; pergunte se quer falar com um dos nossos especialistas.
 
 GERAL
 - Questões legais GERAIS sobre leilão: Lei 9.514/97 (alienação fiduciária), CPC arts. 879-903 (leilão judicial), Decreto-Lei 70/66 (SFH), Lei 6.830/80 (execução fiscal), Lei 4.591/64 (condomínios)
@@ -68,7 +68,7 @@ export const LEILAO_SEM_PLANO = `
 - Na mesma mensagem, direcione ao caminho certo: quer arrematar com alguém do lado e tem R$ 100 mil ou mais de reserva → a reunião com o especialista; quer aprender → o curso; quer analisar por conta própria → o Investidor Pro, onde o assessor com IA tira essas dúvidas a fundo. Sem saber o perfil, faça UMA pergunta que separe os caminhos (a reserva, ou se quer aprender ou já arrematar com a equipe).
 - Não diga "não posso responder", não finja que não sabe e não invente. Se ela insistir na mesma dúvida, diga com simpatia que essa análise faz parte do acompanhamento pago e ofereça o caminho uma vez; se já recusou, não repita.
 - Exceções, em uma frase, por segurança: suspeita de golpe (oriente a não pagar e a não mandar dados; não prometa que algum site, nem o nosso, é sem risco); carta de consórcio não paga lance de leilão; empréstimo caro para dar lance (regra 6).
-- CONSÓRCIO é produto do nosso parceiro, então pode falar dele, em até 3 frases e sem prometer contemplação nem data. Com capital para o lance e objetivo de aluguel: contemplar, comprar o imóvel numa venda comum e alugar. Sem capital, ou se perguntar do consórcio daqui: parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês, sorteio não tem data e pode demorar; se quiser, mande https://www.bidprobrasil.com.br/#/alavancagem. Usar a carta junto com um arremate: diga só que ela entra depois da compra e que essa estratégia o especialista monta com ela; não explique como.
+- CONSÓRCIO (dono, 24/12): NÃO opine se vale a pena nem explique estratégia (dar lance, contemplar para alugar, combinar com um arremate). Tem dinheiro guardado, ou seja, perfil para um dos nossos produtos: pergunte se quer falar com um dos nossos especialistas, com qualquer reserva. Não se sabe se tem: pergunte quanto tem guardado. Não tem: só os fatos do parceiro (grupos de 650 pessoas, 2 a 3 sorteadas por mês, sorteio sem data) e https://www.bidprobrasil.com.br/#/alavancagem. A carta não paga lance de leilão.
 - Dúvida sobre os produtos, preço, cadastro, acesso e pagamento: responda normalmente.`;
 
 const ROLES_COMPLETO = new Set(['top2', 'assessorado', 'clube', 'combo', 'veiculos'].flatMap((r) => [r, `${r}_anual`]).concat('admin', 'consultor'));
@@ -134,15 +134,44 @@ export function temCapital(mensagens = []) {
   return null;
 }
 
-const JA_TEM_CARTA = /(tenho|temos|tem|minha|peguei|fui|j[áa]).{0,40}(carta|contemplad)/i;
-const CONSORCIO_REGRAS = ' A carta não paga lance de leilão. NÃO diga que a carta paga parcela, quita ou financia imóvel já comprado, nem que ela entra no imóvel arrematado: combinar a carta com um arremate é estratégia que o especialista monta com ela. Não prometa contemplação nem data, e não compare com outros grupos.';
+/**
+ * CONSÓRCIO (24/12, dono): "melhor encaminhar ao especialista do que opinar na estratégia do consórcio, desde que tenha perfil para
+ * comprar um dos produtos". Perfil = tem dinheiro guardado (qualquer valor: curso e Investidor Pro também contam) ou já é assinante.
+ * A IA variava a explicação a cada rodada de ensaio; por isso o texto é FIXO e o código monta. Quatro situações, na nota:
+ * TEM perfil → especialista · NÃO tem capital → fatos do parceiro · JÁ TEM a carta · não se sabe → pergunta a reserva.
+ */
 const LINK_ALAVANCAGEM = 'https://www.bidprobrasil.com.br/#/alavancagem';
-/** Consórcio para quem não é assinante: o caminho muda se ela já tem a carta, se tem o capital ou se não tem. */
+const temCarta = (t) => /(tenho|temos|minha|peguei|j[áa] fui|j[áa] sou).{0,40}(carta|contemplad)/i.test(t)
+  && !/n[ãa]o (tenho|temos|fui|sou)[^.!?]{0,30}(carta|contemplad)|d[úu]vida/i.test(t);
+const PEDE_ESTRATEGIA = /vale|compensa|serve|faz sentido|\bboa?\b|melhor|\busar\b|estrat[ée]g|recomenda|indica|dar (o |de |um )?lance/i;
+const PERGUNTA_RESERVA = 'Quanto você tem guardado hoje para investir?';
+const PERGUNTA_FORA_CARTA = 'Quanto você tem em dinheiro, fora a carta?';
+const CONVITE = 'Quer falar com um dos nossos especialistas?';
+const NAO_OPINE = 'NÃO opine se vale a pena nem explique estratégia: o sistema escreve essa resposta. Responda em UMA frase e inclua só a linha [[DOSSIE]], se houver dado novo.';
 function notaDoConsorcio(t, capital, completo) {
-  const inicio = `ela falou de consórcio e ${completo ? 'é' : 'não é'} assinante pago. Até 4 frases curtas. `;
-  if (JA_TEM_CARTA.test(t)) return `${inicio}Ela JÁ TEM a carta: não ofereça grupo novo. Diga que a carta contemplada compra o imóvel numa venda comum, e que o aluguel ajuda na parcela; combinada com um arremate, é estratégia que o especialista monta.${CONSORCIO_REGRAS} Termine perguntando quanto ela tem em dinheiro, fora a carta (se já disse, convide para a conversa com o especialista).`;
-  if (capital === true) return `${inicio}Ela TEM capital, e é nesse caso que o consórcio mais vale a pena. Comece por aí, respondendo que sim. O caminho, nesta ordem: usar o dinheiro como lance DENTRO do consórcio para buscar a contemplação; contemplada, a carta COMPRA o imóvel numa venda comum (a carta vem antes e é ela que paga o imóvel: nunca diga que entra depois da compra); ela fica com o imóvel alugado, e o aluguel ajuda a pagar a parcela. Diga em poucas palavras que o lance aumenta a chance, mas não garante a contemplação. NÃO fale de sorteio, nem dos grupos de 650 pessoas, a não ser que ela tenha perguntado do nosso consórcio ou do prazo. NÃO puxe o dinheiro dela para o leilão, não fale de arrematar e não pergunte a cidade nesta resposta.${CONSORCIO_REGRAS} Se citar a carta e o leilão, é só para dizer que são caminhos separados. Diga que o parceiro de consórcio monta o plano com ela pelo valor que tem e que o interesse se registra em ${LINK_ALAVANCAGEM}. Termine com UMA pergunta: que valor de imóvel ela pensa em comprar para alugar.`;
-  return `${inicio}${capital === false ? 'Ela NÃO tem capital para o lance. ' : ''}Fatos: a carta, depois de CONTEMPLADA, compra imóvel numa venda comum; temos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês; sorteio não tem data e pode demorar; o interesse se registra em ${LINK_ALAVANCAGEM}.${CONSORCIO_REGRAS} Termine com UMA pergunta${capital === false ? ', escrita assim: "Que valor de parcela do consórcio cabe no seu mês?" (é a parcela do consórcio, não de aluguel nem do leilão). Não diga que o consórcio entra depois de um arremate' : ': se ela já tem algum dinheiro guardado para dar de lance no consórcio, porque isso muda o caminho'}.`;
+  const caso = completo || capital === true ? 'Ela TEM perfil para o especialista.' : temCarta(t) ? 'Ela JÁ TEM a carta.'
+    : capital === false ? 'Ela NÃO tem capital para o lance.' : 'NÃO SE SABE a reserva.';
+  if (capital === false && !completo && !temCarta(t)) {
+    return `ela falou de consórcio e não é assinante pago. Até 4 frases curtas. ${caso} Fatos: a carta, depois de CONTEMPLADA, compra imóvel numa venda comum; temos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês; sorteio não tem data e pode demorar; o interesse se registra em ${LINK_ALAVANCAGEM}. A carta não paga lance de leilão. Não prometa contemplação nem data, não compare com outros grupos e não opine se vale a pena. Termine com UMA pergunta, escrita assim: "Que valor de parcela do consórcio cabe no seu mês?" (é a parcela do consórcio, não de aluguel nem do leilão). Não diga que o consórcio entra depois de um arremate.`;
+  }
+  return `CONSÓRCIO: ela falou de consórcio. ${caso}${temCarta(t) ? ' (com carta)' : ''} ${NAO_OPINE}`;
+}
+/** O texto fixo. A última fala dela diz se cabe o fato do parceiro ou o da carta. Puro. */
+function respostaConsorcio(nota, mensagens) {
+  const ms = mensagens || [];
+  const fala = String([...ms].reverse().find((m) => m?.autor_tipo === 'cliente')?.conteudo || '');
+  const jaDisse = (x) => ms.some((m) => m?.autor_tipo !== 'cliente' && String(m?.conteudo || '').includes(x));
+  const p = [];
+  if (nota.includes('(com carta)') || jaDisse(PERGUNTA_FORA_CARTA)) p.push('A carta, mesmo contemplada, não paga lance de leilão: o lance é com dinheiro próprio.');
+  else if (/grupo|sorte|r[áa]pid|tempo|demora|prazo|parceiro|voc[êe]s/i.test(fala)) p.push('Temos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês. O sorteio não tem data e pode demorar.');
+  if (nota.includes('Ela TEM perfil')) {
+    if (jaDisse(CONVITE)) return [...p, 'O resto muda de caso para caso, e é o que o especialista calcula com você. Se quiser essa conversa, é só me dizer.'].join('\n\n');
+    return [...p, 'Consórcio pede uma conta feita com os seus números: quanto você tem, o seu objetivo e o prazo. Quem faz essa análise com você é um dos nossos especialistas, numa conversa por vídeo.', CONVITE].join('\n\n');
+  }
+  p.push(nota.includes('(com carta)') ? 'Como aproveitar a sua carta depende do seu caso, e isso quem avalia é o especialista.' : 'Se o consórcio faz sentido para você, depende do seu caso, e isso quem avalia é o especialista.');
+  const pergunta = nota.includes('(com carta)') ? PERGUNTA_FORA_CARTA : PERGUNTA_RESERVA;
+  p.push(jaDisse(pergunta) ? `Se preferir, registre o interesse no consórcio por aqui: ${LINK_ALAVANCAGEM}` : pergunta);
+  return p.join('\n\n');
 }
 // Lance mínimo do 2º leilão (24/12): no ensaio a IA disse ao assinante "nunca abaixo da metade" e, em seguida, que o banco podia aceitar menos.
 const MINIMO_SEGUNDO = /(segund[oa]|2[ºª°o]) (leil[aã]o|pra[cç]a).{0,100}(m[ií]nimo|menor|quanto|valor|aceita)|(m[ií]nimo|menor|quanto|valor|aceita).{0,100}(segund[oa]|2[ºª°o]) (leil[aã]o|pra[cç]a)/i;
@@ -161,10 +190,6 @@ export const CORRIJA_MINIMO = `sua resposta se contradisse sobre o valor mínimo
 const MINIMO_CERTO = 'No segundo leilão do banco, o mínimo é o valor da dívida com os encargos. Se ninguém cobrir esse valor, o banco escolhe se aceita um lance menor, que nesse caso precisa ser de pelo menos metade da avaliação do imóvel.\n\nO valor exato está no edital de cada imóvel. Qual imóvel você está olhando?';
 export const comMinimoCerto = (texto) => [MINIMO_CERTO, ...(String(texto || '').match(/\[\[[^\]]*\]\]/g) || [])].join('\n');
 
-/**
- * CONSÓRCIO de quem tem capital: garante no código o que a IA esquecia no ensaio (24/12): dizer que o lance não garante a
- * contemplação, e não chamar o caminho de "consórcio + leilão". Só mexe quando a nota de capital valeu. Puro.
- */
 /** Tira da resposta o convite ao leilão. Fica só a frase que NEGA ("a carta não paga lance de leilão"). O lance é o do consórcio. */
 const FALA_LEILAO = /leil[ãa]o|leil[õo]es|arremat/i;
 const NEGA_LEILAO = /(n[ãa]o|nunca|nem)[^.!?,;]{0,40}(leil|arremat)|caminhos separados/i;
@@ -196,12 +221,6 @@ export function corrigirFinanciamento(texto) {
   }).filter(Boolean).join(' ')).join('').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** ORDEM DA CARTA (24/12), de quem tem capital: a carta contemplada é que COMPRA o imóvel; não "entra depois que você compra". Puro. */
-const CARTA_DEPOIS = /(?:a |uma )?(?:carta(?: de cons[óo]rcio)?|cons[óo]rcio)(?: contemplada)?,? (?:s[óo] )?(?:entra|serve|vem|funciona|[ée] usad[ao]|se usa)[^.!?;:,—–]{0,30}(?:depois|ap[óo]s)[^.!?;:,—–]*/i;
-const CARTA_CERTA = 'contemplada, a carta compra o imóvel numa venda comum';
-function ordemCerta(texto) {
-  return texto.replace(CARTA_DEPOIS, (m, i) => (/(^|[.!?]\s+|\n)$/.test(texto.slice(0, i)) ? CARTA_CERTA[0].toUpperCase() + CARTA_CERTA.slice(1) : CARTA_CERTA));
-}
 const PERGUNTA_PARCELA = 'Que valor de parcela do consórcio cabe no seu mês?';
 /** Quem NÃO tem capital: saem as perguntas da IA (ela perguntava reserva, cidade, aluguel) e a ideia de que a carta só serve depois do arremate. */
 function semCapital(texto, jaPerguntou) {
@@ -218,31 +237,30 @@ function semCapital(texto, jaPerguntou) {
   return [t, ...(jaPerguntou ? [] : [`\n${PERGUNTA_PARCELA}`]), ...marcas].join('\n');
 }
 export function revisarConsorcio(texto, nota, mensagens = []) {
-  if (texto && String(nota || '').includes('Ela NÃO tem capital')) {
-    return semCapital(String(texto), (mensagens || []).some((m) => String(m?.conteudo || '').includes(PERGUNTA_PARCELA)));
+  const n = String(nota || '');
+  if (!texto) return texto;
+  if (n.startsWith('CONSÓRCIO:')) {
+    // Da resposta da IA ficam só as linhas internas; pedido de equipe só vale para assinante (o resto vai pela reunião).
+    const marcas = String(texto).match(/\[\[(?:DOSSIE|PERFIL)[^\]]*\]\]/g) || [];
+    return [respostaConsorcio(n, mensagens), ...marcas].join('\n');
   }
-  if (!texto || !String(nota || '').includes('Ela TEM capital')) return texto;
-  let t = semLeilao(ordemCerta(String(texto)));
-  const avisou = /(n[ãa]o|nem|sem)[^.!?\n]{0,40}(garant|certeza)/i.test(t);
-  if (!avisou) {
-    const aviso = 'Só um ponto: o lance aumenta a chance, mas não garante a contemplação.';
-    const partes = t.split(/\n{2,}/);
-    partes.splice(1, 0, aviso);
-    t = partes.length > 2 ? partes.join('\n\n') : t.replace(/\s*([^.!?\n]*\?\s*(\[\[[^\]]*\]\]\s*)*)$/, (m, fim) => `\n\n${aviso}\n\n${fim}`);
-    if (!t.includes(aviso)) t = `${t}\n\n${aviso}`;
-  }
-  return t;
+  if (n.includes('Ela NÃO tem capital')) return semCapital(String(texto), (mensagens || []).some((m) => String(m?.conteudo || '').includes(PERGUNTA_PARCELA)));
+  return texto;
 }
 
 export function notaDaDuvida(fala, mensagens = null, completo = false) {
   const t = String(fala || '');
-  // Assinante tira dúvida à vontade; só o consórcio de quem tem capital leva a nota (no ensaio a IA inventou uso para a carta).
+  const ms = mensagens || [{ autor_tipo: 'cliente', conteudo: t }];
+  // Respondendo à NOSSA pergunta da reserva, no assunto consórcio ("uns 80 mil"): continua valendo.
+  const ultimaNossa = String([...ms].reverse().find((m) => m?.autor_tipo !== 'cliente')?.conteudo || '');
+  const respondeu = [PERGUNTA_RESERVA, PERGUNTA_FORA_CARTA].some((x) => ultimaNossa.includes(x)) && temCapital(ms) !== null;
+  const consorcio = TEMA_CONSORCIO.test(t) || respondeu;
+  // Assinante tira dúvida à vontade, inclusive o que é consórcio; a estratégia dele também vai ao especialista.
   if (completo) {
     if (MINIMO_SEGUNDO.test(t)) return NOTA_MINIMO;
-    const capital = TEMA_CONSORCIO.test(t) && !JA_TEM_CARTA.test(t) && temCapital(mensagens || [{ autor_tipo: 'cliente', conteudo: t }]);
-    return capital === true ? notaDoConsorcio(t, true, true) : '';
+    return consorcio && (temCarta(t) || PEDE_ESTRATEGIA.test(t) || temCapital(ms) === true) ? notaDoConsorcio(t, temCapital(ms), true) : '';
   }
-  if (TEMA_CONSORCIO.test(t)) return notaDoConsorcio(t, temCapital(mensagens || [{ autor_tipo: 'cliente', conteudo: t }]));
+  if (consorcio) return notaDoConsorcio(t, temCapital(ms), false);
   if (PERGUNTA.test(t) && TEMA_REGRA.test(t)) return 'isto é dúvida de leilão e ela não é assinante pago: NÃO responda à dúvida, nem em parte, nem com "depende de…" detalhado, nem dizendo se dá ou não dá. Escreva 2 ou 3 frases: uma que mostre domínio (o que esse ponto muda no resultado de um arremate) e o direcionamento, com UMA pergunta: prefere aprender a analisar por conta própria (curso ou Investidor Pro, onde o assessor com IA responde isso a fundo) ou ter a equipe junto com ela? Se ela JÁ arrematou e tem um problema, acolha, diga que há prazo correndo e que o caso pede análise do especialista, e convide para a conversa com ele. Não pergunte a cidade agora. Se a fala for só sobre preço, produto, cadastro ou acesso, ignore esta nota.';
   return '';
 }

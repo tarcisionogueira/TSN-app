@@ -74,7 +74,7 @@ console.log('✓ trava: explicação de leilão não sai para quem não paga');
 // A dúvida reconhecida na fala da pessoa; pedido de imóvel, preço e perfil não caem aqui.
 const { notaDaDuvida } = await import('../../api/_conhecimento-leilao.js');
 for (const f of ['Se o apartamento tiver condomínio e IPTU atrasado, quem paga?', 'E se tiver gente morando no imóvel do banco?', 'Qual a diferença de judicial e extrajudicial?', 'Se eu der o lance e não ganhar, perco o dinheiro?', 'No segundo leilão do banco, qual é o menor valor que aceitam?', 'descobri um problema que não estava no edital, posso desistir?']) assert.match(notaDaDuvida(f), /NÃO responda à dúvida/, f);
-assert.match(notaDaDuvida('Como funciona o consórcio de vocês?'), /650 pessoas/);
+assert.match(notaDaDuvida('Como funciona o consórcio de vocês?'), /NÃO opine/);
 for (const f of ['Quero apartamento em condomínio em Santos, tem opção?', 'Quanto custa o curso?', 'Tenho 80 mil guardados', 'Como faço para assinar o Investidor Pro?', 'Oi, tudo bem?', '', null]) assert.equal(notaDaDuvida(f), '', String(f));
 console.log('✓ dúvida de leilão reconhecida na fala; pedido de imóvel e de produto passam');
 
@@ -86,30 +86,43 @@ for (const f of ['Não tenho dinheiro guardado, consigo pagar uma parcela', 'est
 for (const f of ['Tenho uma carta de crédito contemplada de 70 mil', 'Quero um imóvel de 200 mil', 'Consórcio vale a pena?']) assert.equal(temCapital([C(f)]), null, f);
 assert.equal(temCapital([F('Quanto você tem guardado?'), C('uns 150 mil'), F('Qual cidade?'), C('Santos')]), true);
 assert.equal(temCapital([C('tenho 80 mil guardados'), C('na verdade não tenho mais reserva')]), false);
-const comCapital = notaDaDuvida('Consórcio vale a pena? Tenho 80 mil guardados');
-assert.match(comCapital, /lance DENTRO do consórcio/); assert.match(comCapital, /NÃO puxe o dinheiro dela para o leilão/);
+// 24/12, dono: não opinar na estratégia; quem tem perfil para um dos produtos vai ao especialista. Texto fixo, seja qual for a resposta da IA.
+const { revisarConsorcio } = await import('../../api/_conhecimento-leilao.js');
+const OPINOU = 'Vale sim, Rita! Use o dinheiro como lance, contemple, compre e alugue: o aluguel paga a parcela. O dinheiro fica reservado na carta.\n[[DOSSIE: capital=80 mil]]\n[[ACERVO: cidade=Santos]]';
+const resp = (ms, pago = false) => revisarConsorcio(OPINOU, notaDaDuvida(ms.at(-1).conteudo, ms, pago), ms);
+const OPINIAO = /vale sim|contemple|aluguel|reservado|alugue|aumenta a chance/i;
+for (const [ms, pago] of [
+  [[C('Consórcio vale a pena? Tenho 80 mil guardados')]], [[C('Consórcio vale a pena? Tenho 80 mil guardados')], true], [[C('Consórcio vale a pena?')], true],
+  [[F('Quanto você tem guardado hoje?'), C('uns 150 mil'), F('Qual cidade?'), C('Consórcio seria uma boa pra mim?')]],
+  [[C('Consórcio vale a pena?'), F('Depende.\n\nQuanto você tem guardado hoje para investir?'), C('uns 80 mil')]],
+]) {
+  const r = resp(ms, pago);
+  assert.match(r, /Quer falar com um dos nossos especialistas\?/); assert.doesNotMatch(r, OPINIAO); assert.doesNotMatch(r, /ACERVO/);
+  assert.match(r, /\[\[DOSSIE: capital=80 mil\]\]$/); assert.equal((r.match(/\?/g) || []).length, 1, r);
+}
+const naoSabe = resp([C('Consórcio vale a pena?')]); assert.match(naoSabe, /Quanto você tem guardado hoje para investir\?/); assert.doesNotMatch(naoSabe, OPINIAO);
+const carta = resp([C('Tenho uma carta contemplada de 70 mil. Posso usar no leilão?')]);
+assert.match(carta, /não paga lance de leilão/); assert.match(carta, /fora a carta\?/); assert.doesNotMatch(carta, OPINIAO);
+assert.match(resp([C('Tenho uma carta contemplada'), F(carta), C('uns 60 mil')]), /não paga lance de leilão[^]*Quer falar com um dos nossos especialistas\?/);
+assert.match(resp([C('Nesse consórcio de vocês eu sou contemplada rápido?')]), /650 pessoas[^]*não tem data[^]*Quanto você tem guardado/);
+assert.doesNotMatch(resp([C('Não tenho carta de consórcio, vale a pena?')]), /não paga lance/);
+const denovo = resp([C('Consórcio vale? Tenho 80 mil guardados'), F('Quer falar com um dos nossos especialistas?'), C('mas o consórcio garante?')]);
+assert.doesNotMatch(denovo, /\?/); assert.match(denovo, /é só me dizer/);
 assert.match(notaDaDuvida('Consórcio serve?', [C('Não tenho dinheiro guardado'), C('Consórcio serve?')]), /NÃO tem capital/);
-assert.match(notaDaDuvida('Tenho uma carta contemplada de 70 mil'), /JÁ TEM a carta/);
-assert.match(notaDaDuvida('Consórcio vale a pena? Tenho 80 mil guardados', null, true), /é assinante pago[^]*lance DENTRO/);
-for (const f of ['Quem paga o condomínio atrasado?', 'Tenho uma carta contemplada de 70 mil', 'Como funciona consórcio?']) assert.equal(notaDaDuvida(f, null, true), '', f);
-console.log('✓ consórcio: com capital, sem capital e quem já tem a carta seguem caminhos diferentes');
+for (const f of ['Quem paga o condomínio atrasado?', 'Como funciona consórcio?']) assert.equal(notaDaDuvida(f, null, true), '', f);
+assert.equal(notaDaDuvida('Quero sim', [F('Quer falar com um dos nossos especialistas?'), C('Quero sim')]), '');
+assert.equal(revisarConsorcio('Oi.', ''), 'Oi.'); assert.equal(revisarConsorcio(null, 'CONSÓRCIO: x'), null);
+console.log('✓ consórcio: sem opinião; quem tem perfil vai ao especialista, com texto fixo');
 
 // Os quatro pontos do ensaio de 24/12, com as frases REAIS que saíram.
-const { minimoErrado, comMinimoCerto, revisarConsorcio } = await import('../../api/_conhecimento-leilao.js');
+const { minimoErrado, comMinimoCerto } = await import('../../api/_conhecimento-leilao.js');
 assert.ok(minimoErrado('O menor valor que aceitam é metade da avaliação. Abaixo disso é considerado "preço vil".\n\nMas o importante é: o banco não precisa aceitar nem metade. Se quiser, ele pode aceitar menos — depende dele.'));
 assert.ok(minimoErrado('O que a lei garante é que ele NÃO pode vender abaixo de 50% da avaliação sem motivo.'));
 for (const f of [comMinimoCerto(''), 'O banco fixa a dívida como piso; a partir daí ele pode aceitar menos, mas nunca fica abaixo de metade da avaliação.', 'O condomínio acompanha o imóvel.']) assert.ok(!minimoErrado(f), f);
 assert.match(comMinimoCerto('x\n[[DOSSIE: cidade=Santos]]'), /\[\[DOSSIE: cidade=Santos\]\]/);
-const semAviso = 'Vale sim, Rita. Com 80 mil você tem uma boa entrada para uma estratégia de consórcio + leilão. Contemplada, a carta compra o imóvel.\n\nRegistre o interesse aqui.\n\nQue faixa de preço você pensa em comprar para alugar?';
-const revisado = revisarConsorcio(semAviso, comCapital);
-assert.match(revisado, /não garante a contemplação/); assert.doesNotMatch(revisado, /\+ leilão/); assert.match(revisado, /para alugar\?$/);
-const umParagrafo = revisarConsorcio('Vale sim. A carta compra o imóvel. Que valor de imóvel você pensa em comprar?', comCapital);
-assert.match(umParagrafo, /não garante a contemplação\.\n\nQue valor de imóvel você pensa em comprar\?$/);
-const jaAvisou = 'Vale. O lance aumenta a chance, mas não garante. Que valor?'; assert.equal(revisarConsorcio(jaAvisou, comCapital), jaAvisou);
-assert.equal(revisarConsorcio(semAviso, ''), semAviso); assert.equal(revisarConsorcio(null, comCapital), null);
 assert.match(notaDaDuvida('Consórcio serve?', [C('Não tenho dinheiro guardado')]), /Que valor de parcela do consórcio cabe no seu mês\?/);
 assert.match(notaDaDuvida('No segundo leilão do banco, qual é o menor valor que aceitam?', null, true), /A metade só limita o caso 2/);
-console.log('✓ aviso de garantia, consórcio sem leilão, pergunta da parcela e valor mínimo do segundo leilão');
+console.log('✓ pergunta da parcela e valor mínimo do segundo leilão');
 
 // Sem capital: só a instrução falhou em duas rodadas seguidas (frases reais); o código fecha com a pergunta da parcela.
 const notaSem = notaDaDuvida('Consórcio serve?', [C('Não tenho dinheiro guardado, consigo pagar uma parcela')]);
@@ -126,24 +139,13 @@ assert.match(revisarConsorcio('Oi.\n[[DOSSIE: a=b]]', notaSem), /\[\[DOSSIE: a=b
 assert.doesNotMatch(revisarConsorcio('Certo.', notaSem, [F('Que valor de parcela do consórcio cabe no seu mês?')]), /Que valor de parcela/);
 console.log('✓ consórcio sem capital: uma pergunta só, a da parcela, com o link');
 
-// Com capital, o leilão não entra (frases reais da 3ª rodada): lance é o do consórcio.
-const l1 = revisarConsorcio('Sim. Com os 150 mil, dá pra usar como lance num leilão para aumentar a chance de contemplação do consórcio — a carta depois compra o imóvel. Claro que lance não garante contemplação.\n\nQue valor de imóvel?', comCapital);
-assert.match(l1, /lance no consórcio para aumentar a chance/); assert.doesNotMatch(l1, /leil/);
-const l2 = revisarConsorcio('O negócio é que o lance aumenta a chance, mas não garante a contemplação, então você precisa estar preparada também para arrematar direto em leilão se encontrar um imóvel bom.\n\nQue valor de imóvel?', comCapital);
-assert.equal(l2, 'O negócio é que o lance aumenta a chance, mas não garante a contemplação.\n\nQue valor de imóvel?');
-assert.match(revisarConsorcio('A carta não paga lance de leilão. O lance não garante. Que valor?', comCapital), /não paga lance de leilão/);
-console.log('✓ consórcio com capital: não puxa para o leilão');
-
 // Os dois deslizes da rodada final (frases reais): promessa de financiamento e ordem da carta.
 const { corrigirFinanciamento } = await import('../../api/_conhecimento-leilao.js');
 const fin = 'Se você quer começar agora e não tem capital guardado para o lance, o caminho mais seguro é juntar uma reserva ou explorar o financiamento habitacional (CEF, Bradesco, Santander), que a maioria dos leilões aceita.';
 assert.equal(corrigirFinanciamento(`${fin}\n\nQual cidade?`), 'Financiamento depende do edital de cada imóvel: só vale quando ele aceita.\n\nQual cidade?');
 assert.doesNotMatch(revisarConsorcio(`Temos um parceiro com grupos de 650 pessoas.\n\n${fin}`, notaSem), /inanciament/);
 for (const f of ['Encontrei 14 imóveis, e 9 aceitam financiamento.', 'Muitos imóveis de banco são só à vista e não aceitam financiamento.', 'Financiamento e FGTS só valem quando o edital aceita.', 'O curso ensina a ler o edital.', '', null]) assert.equal(corrigirFinanciamento(f), f);
-const ordem = revisarConsorcio('Faz sentido sim. Com 150 mil você tem capital para usar como alavancagem: a carta de consórcio entra depois que você compra o imóvel numa venda comum, e o aluguel ajuda a pagar a parcela. Mas contemplação não é garantida.\n\nQue valor?', comCapital);
-assert.match(ordem, /alavancagem: contemplada, a carta compra o imóvel numa venda comum, e o aluguel ajuda/); assert.doesNotMatch(ordem, /entra depois/);
-const boa = 'Contemplada, a carta compra o imóvel numa venda comum e o aluguel ajuda depois. O lance não garante. Que valor?'; assert.equal(revisarConsorcio(boa, comCapital), boa);
-console.log('✓ financiamento depende do edital; a carta é que compra o imóvel');
+console.log('✓ financiamento depende do edital');
 
 // Rodada de 24/12, 20h35 (frases reais): a metade só vale quando ninguém cobre a dívida; e quem não tem reserva não ouve "a reserva que você tem".
 const ruim = 'O mínimo é a dívida com os encargos. Se ninguém cobrir, o banco pode aceitar menos, de pelo menos metade da avaliação.\n\nSe a avaliação é 500 mil, o banco não aceita lance menor que 250 mil, mesmo que a dívida seja menor.';

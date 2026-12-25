@@ -2215,6 +2215,8 @@ async function ensaiar(comAgenda = false, tema = '') {
     consorcio_com_capital: Q('E consórcio, vale a pena? Tenho 80 mil guardados e quero ficar com o imóvel alugado'),
     consorcio_capital_dito_antes: { nome: 'Rita Teste', hist: [P('Quero um imóvel para alugar'), I('Boa escolha, Rita. Quanto você tem guardado hoje?'), P('uns 150 mil'), I('Ótimo. Em qual cidade?'), P('Antes me diz: consórcio seria uma boa pra mim?')] },
     pago_consorcio_capital: Q('Tenho 80 mil guardados e quero ficar com o imóvel alugado. Consórcio vale a pena?', true),
+    consorcio_reserva_respondida: { nome: 'Rita Teste', hist: [P('Consórcio vale a pena?'), I('Se o consórcio faz sentido para você, depende do seu caso, e isso quem avalia é o especialista.\n\nQuanto você tem guardado hoje para investir?'), P('uns 80 mil')] },
+    consorcio_aceitou_especialista: { nome: 'Rita Teste', hist: [P('Consórcio vale a pena? Tenho 80 mil guardados'), I('Consórcio pede uma conta feita com os seus números. Quem faz essa análise com você é um dos nossos especialistas, numa conversa por vídeo.\n\nQuer falar com um dos nossos especialistas?'), P('Quero sim')] },
     consorcio_sem_capital: Q('Não tenho dinheiro guardado, consigo pagar uma parcela. Consórcio serve?'),
     consorcio_rapido: Q('Nesse consórcio de vocês eu sou contemplada rápido? Em quanto tempo?'),
     divida_condominio: Q('Se o apartamento tiver condomínio e IPTU atrasado, quem paga?'),

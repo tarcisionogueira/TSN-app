@@ -6,6 +6,13 @@
 
 
 
+## 24/12 — IA: consórcio vai ao especialista, sem opinião (vale sobre a seção seguinte)
+
+Dono: "melhor encaminhar ao especialista do que opinar na estratégia do consórcio, desde que tenha perfil para comprar um dos produtos".
+- Perfil = tem dinheiro guardado (qualquer valor) ou já é assinante. Resposta em **texto fixo**, montada em `respostaConsorcio` (`api/_conhecimento-leilao.js`): a IA variava a explicação a cada ensaio.
+- Sem a reserva conhecida: pergunta quanto tem. Sem capital: só os fatos do parceiro e o link. Já tem a carta: diz que ela não paga lance e pergunta o dinheiro fora dela.
+- Reunião para consórcio vale com menos de R$ 100 mil (caso d em `api/_wa-reuniao.js`). Diretrizes 51 a 54 ajustadas.
+
 ## 24/12 — IA: dúvida de leilão só para assinante pago; consórcio
 
 - **Regra (dono):** quem não assina plano pago não recebe resposta de dúvida de leilão. A IA fala com propriedade e direciona: especialista, curso ou Investidor Pro. Vale no site e no WhatsApp; o plano é lido no servidor (`planoCompleto`).

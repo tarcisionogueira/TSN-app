@@ -248,7 +248,7 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
   };
   let textoIa = await gerar(messages);
   // Dúvida de leilão é do assinante pago (24/12, dono): explicou a quem não paga, refaz UMA vez; insistiu, o código tira.
-  if (!completo && textoIa && ensinaLeilao(textoIa).length) {
+  if (!completo && textoIa && !nota.startsWith('CONSÓRCIO:') && ensinaLeilao(textoIa).length) {
     const refeita = await gerar([...messages, { role: 'assistant', content: textoIa }, { role: 'user', content: `(nota interna, não é da pessoa: ${NAO_ENSINE})` }])
       .catch((e) => { console.warn('[suporte] refeita sem explicação falhou (o código tira a frase):', e?.message || e); return null; });
     textoIa = refeita && !ensinaLeilao(refeita).length ? refeita : semEnsinar(refeita || textoIa);
