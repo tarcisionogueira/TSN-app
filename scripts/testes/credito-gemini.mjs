@@ -1,8 +1,8 @@
-// Crédito do Gemini acabou (24/12, Wyron e Sidney): a IA não diz "sem som", o painel mostra o motivo e o dono é avisado uma vez.
+// Sem crédito no Gemini: a IA não diz "sem som", SEMPRE pede por escrito (dono, 26/12), o painel mostra o motivo e ninguém é avisado no celular.
 import assert from 'node:assert/strict';
 process.env.GEMINI_API_KEY = 'teste'; process.env.SUPABASE_URL = 'https://sb.teste'; process.env.SUPABASE_SERVICE_KEY = 'teste';
 const { semCreditoGemini, motivoLegivel } = await import('../../api/_credito-gemini.js');
-const { audioParaIa, corrigirSemSom, AUDIO_NAO_ABERTO, AUDIO_SEM_FALA, transcreverBytes } = await import('../../api/_wa-audio.js');
+const { audioParaIa, corrigirSemSom, pedirPorEscrito, AUDIO_NAO_ABERTO, AUDIO_SEM_FALA, transcreverBytes } = await import('../../api/_wa-audio.js');
 const { geminiFetch } = await import('../../api/_gemini.js');
 
 // Fala da IA
@@ -16,16 +16,24 @@ const verdade = 'Seu áudio chegou sem som aqui.';
 assert.equal(corrigirSemSom(verdade, [AUDIO_SEM_FALA]), verdade, 'silêncio de verdade: a frase vale');
 assert.equal(corrigirSemSom(verdade, ['[áudio] oi']), verdade);
 
+// Pedido por escrito garantido pelo código
+assert.match(pedirPorEscrito('Em qual cidade você procura?', ['[áudio]']), /por escrito, por favor\?\n\nEm qual cidade/);
+assert.match(pedirPorEscrito('', ['oi', '[áudio]']), /por escrito/);
+const jaPede = 'Não consegui abrir o áudio. Pode escrever?';
+assert.equal(pedirPorEscrito(jaPede, ['[áudio]']), jaPede, 'não pede duas vezes');
+assert.equal(pedirPorEscrito('Em qual cidade?', ['[áudio] quero uma casa']), 'Em qual cidade?', 'crédito de volta: áudio transcrito segue normal');
+assert.equal(pedirPorEscrito('Em qual cidade?', [AUDIO_SEM_FALA]), 'Em qual cidade?');
+
 // Motivo no painel
 const cru = 'transcrição falhou: Gemini HTTP 402: {\n "error": { "code": 402, "message": "Your ';
-assert.match(motivoLegivel(cru), /crédito do Gemini acabou/);
+assert.match(motivoLegivel(cru), /em pausa/);
 assert.match(motivoLegivel('Gemini HTTP 429: x'), /limite de uso/);
 assert.match(motivoLegivel('Gemini HTTP 503: x'), /fora do ar/);
 assert.equal(motivoLegivel('áudio curto demais'), 'áudio curto demais');
 assert.equal(motivoLegivel(''), '');
 assert.ok(semCreditoGemini(402) && semCreditoGemini(429, 'Your prepayment credits are depleted') && !semCreditoGemini(429, 'quota') && !semCreditoGemini(503));
 
-// Aviso: 503 não avisa; 402 avisa uma vez, qualquer que seja o caminho
+// Pausa decidida: nenhuma recusa vira alerta
 let status = 503; const alertas = [];
 globalThis.fetch = async (url, op) => {
   const u = String(url);
@@ -34,11 +42,8 @@ globalThis.fetch = async (url, op) => {
   return new Response('[]', { status: 200 });
 };
 await assert.rejects(transcreverBytes(Buffer.alloc(20000)), /HTTP 503/);
-assert.equal(alertas.length, 0, 'Gemini fora do ar não é falta de crédito');
 status = 402;
 await assert.rejects(transcreverBytes(Buffer.alloc(20000)), /HTTP 402/);
 assert.equal(await geminiFetch({ body: JSON.stringify({ messages: [{ role: 'user', content: 'oi' }] }) }), null);
-assert.equal(alertas.length, 1, 'uma recusa atrás da outra = um aviso');
-assert.equal(alertas[0].p_nivel, 'critico');
-assert.equal(alertas[0].p_chave, 'health:Gemini — crédito', 'mesma chave do health-check, que fecha o alerta');
+assert.equal(alertas.length, 0, 'sem crédito não toca o celular');
 console.log('credito-gemini: ok');

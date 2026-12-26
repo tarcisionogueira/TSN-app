@@ -11,7 +11,7 @@ const PASSOS = [
   { feita: /\b(morar|alugar|revender|objetivo|plano)\b[^?]*\?/i, pergunta: 'O imóvel seria para morar, alugar ou revender?' },
 ];
 export const FIM_SEM_IA = 'Obrigado por me contar! Estou com uma instabilidade agora. Já anotei tudo e continuo com você por esta conversa.';
-const AUDIO_POR_ESCRITO = 'Não consegui ouvir o seu áudio agora. Pode me escrever por aqui?';
+const AUDIO_POR_ESCRITO = 'Não consigo ouvir áudio agora. Pode me mandar por escrito, por favor?';
 
 /** Próxima mensagem do roteiro, ou null quando ele já acabou (aí a conversa vai para a equipe). `mensagens` em ordem. */
 export function roteiroSemIa(mensagens = []) {

@@ -54,7 +54,7 @@ import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, 
 import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA, TEXTO_ORIENTACAO, TIPO_ORIENTACAO, soAceitouLigacao, depoisDoPedido } from './_wa-ligacao.js';
 import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
-import { transcreverAudiosPendentes, audioParaIa, corrigirSemSom, ehAudio } from './_wa-audio.js';
+import { transcreverAudiosPendentes, audioParaIa, corrigirSemSom, pedirPorEscrito, ehAudio } from './_wa-audio.js';
 import { arrematesAtendidos, textoArremateParaIa, textoCartorioParaIa, entregarGuiaNaConversa, arquivarMidiasWa, RE_PEDIU_GUIA, RE_PEDIU_DOCS, entregarDocumentosNaConversa } from './_wa-parcelas.js';
 import { tratarBotaoOportunidade, mostrarIndicacoesWa, RE_BOTAO_OPORTUNIDADE, RE_PEDE_INDICACOES } from './_oportunidade-wa.js';
 import { pedirRelatorioWa, RE_PEDE_RELATORIO } from './_relatorio-wa.js';
@@ -1433,7 +1433,8 @@ async function atender(tel, pendentes) {
   const LUGAR_GRUPO = '⟦GRUPO⟧';
   const escreveuGrupo = /https?:\/\/chat\.whatsapp\.com\/\S+/i.test(out.resposta || '');
   if (escreveuGrupo) out.resposta = String(out.resposta).replace(/https?:\/\/chat\.whatsapp\.com\/\S+/gi, LUGAR_GRUPO);
-  out.resposta = corrigirSemSom(limparSaidaWa(out.resposta), minhasFalas.map((m) => m.texto));
+  const falasDela = minhasFalas.map((m) => m.texto);
+  out.resposta = pedirPorEscrito(corrigirSemSom(limparSaidaWa(out.resposta), falasDela), falasDela);
   // 13/12 (Orlando, "Certinho, vou aguardar"): a limpeza tirou tudo e o envio vazio voltou "Meta 400: text.body is
   // required" — a pessoa ficou sem resposta. Sem texto útil, vai a frase curta (ou a do marcador).
   if (!String(out.resposta || '').trim()) {

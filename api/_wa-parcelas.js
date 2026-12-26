@@ -399,7 +399,7 @@ export async function arquivarMidiasWa({ resolverUsuario, limite = 2 } = {}) {
       if (bytes.length > 15 * 1024 * 1024) { res.fora++; await marcar('arquivo maior que 15 MB: não guardado'); continue; }
       let leitura = null;
       try { leitura = await lerDocumentoIA(bytes, mime); } catch (e) {
-        // Gemini fora: tenta de novo nas próximas rodadas; passados 20 min, pergunta sem a leitura (lista das operações).
+        // IA fora: tenta de novo nas próximas rodadas; passados 20 min, pergunta sem a leitura (lista das operações).
         if (Date.now() - t0 < 20 * 60e3) throw e;
         console.warn(`[wa-parcelas] leitura do documento ${m.wamid} falhou, pergunta sem ela:`, e?.message || e);
       }

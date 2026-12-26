@@ -11,7 +11,7 @@ export const config = { runtime: 'nodejs', maxDuration: 250 };
 
 import { getUser } from './_auth.js';
 import { registrarCustoGeracao } from './_uso.js';
-import { groundingGemini, geminiDisponivel } from './_grounding.js';
+import { groundingGemini, mercadoNoGemini } from './_grounding.js';
 import { comCascataBusca } from './_busca-modelo.js';
 import { buscarComProva, EXIGE_BUSCA } from './_busca-com-prova.js';
 import { SEG_TIPOS, norm, parseJSON, promptIndice, montarAmostras } from './_indice-core.js';
@@ -147,7 +147,7 @@ export default async function handler(req, res) {
   // conclui em 60–90s. O Claude segue como FALLBACK: se o Gemini falhar ou vier vazio, o
   // caminho antigo assume, então nada do que funcionava deixa de funcionar.
   const buscarGemini = async (webUses, timeoutMs, compacto = false) => {
-    if (!geminiDisponivel()) return null;
+    if (!mercadoNoGemini()) return null; // desde 26/12 a pesquisa é do Claude
     const teto = `\n\nORÇAMENTO DE BUSCA: faça no MÁXIMO ${webUses} busca(s) na web, priorizando as que trazem anúncios do MESMO tipo e da MENOR distância. Traga VENDA e LOCAÇÃO.`;
     const g = await groundingGemini({
       prompt: promptIndice({ endereco: body.endereco, condominio: body.condominio, bairro: body.bairro, tipo, cidade: body.cidade, uf, compacto }) + teto,

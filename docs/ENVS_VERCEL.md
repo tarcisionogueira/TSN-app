@@ -50,7 +50,7 @@ chegam, crons rodam, cobrança processa). Tratar como configuradas:
   pessoal do dono (projeto `holding-nogueira`, onde a mesma chave é `BIDPRO_API_TOKEN`) LER `/api/financeiro-extrato` e, desde 22/12, `/api/livro-vendas?competencia=AAAA-MM` e, desde 25/12, `/api/consumo-midia?competencia=AAAA-MM` (gasto da Meta por dia)
   e nada mais (porta única em `api/_holding-token.js`). Ausente ou com menos de 32 caracteres = acesso fechado. Revogar = apagar a variável.
 - **Comunicação:** `RESEND_API_KEY`, `APP_FROM_EMAIL`, `RESEND_WEBHOOK_SECRET`
-- **IA:** `CLAUDE_KEY`, `GEMINI_API_KEY`
+- **IA:** `CLAUDE_KEY`, `GEMINI_API_KEY` (só áudio do WhatsApp e reserva) · opcional `MERCADO_MOTOR` (`claude` por padrão; `gemini` volta ao anterior)
 - **Operação:** `BRIGHTDATA_API_TOKEN`, `BRIGHTDATA_ZONE`, `BRIGHTDATA_MAX_REQ_SEMANA`, `DAILY_API_KEY`
 - **Proxy ISP (18/09):** `BRIGHTDATA_ISP_HOST`, `BRIGHTDATA_ISP_USER`, `BRIGHTDATA_ISP_PASS` —
   produto SEPARADO do Web Unlocker acima (`scripts/lib/motor/proxy-isp.mjs`), custo fixo por IP

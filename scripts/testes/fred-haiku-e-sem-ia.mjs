@@ -40,7 +40,7 @@ const conv = [P('Oi! Quero a assessoria para arrematar meu imóvel.')];
 for (const re of [/^Oi![\s\S]*cidade/, /guardado/, /morar, alugar/, /continuo com você/]) { const t = roteiroSemIa(conv); assert.match(t, re); conv.push(I(t), P('resposta')); }
 assert.equal(roteiroSemIa(conv), null); assert.ok(!/equipe|especialista/.test(FIM_SEM_IA));
 assert.match(roteiroSemIa([P('oi'), I('Em qual cidade ou região você procura?'), P('Recife. Tem casa?')]), /^Já volto à sua pergunta[\s\S]*guardado/);
-assert.match(roteiroSemIa([P('oi'), I('Oi!'), P('[áudio]')]), /escrever/);
+assert.match(roteiroSemIa([P('oi'), I('Oi!'), P('[áudio]')]), /por escrito/);
 
 // 6) o respondedor usa o roteiro só para quem não é caso da equipe, e avisa o dono.
 const wa = readFileSync(new URL('../../api/whatsapp-responder.js', import.meta.url), 'utf8');

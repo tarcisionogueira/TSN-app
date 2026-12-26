@@ -12,7 +12,7 @@ import { leilaoEncerrado, respostaLeilaoEncerrado, ehEquipe } from './_leilao-en
 import { fetchExternoSeguro } from './_allowed-hosts.js';
 import { anthropicFetch } from './_claude.js';
 import { custoRespostaClaude, registrarCustoGeracao } from './_uso.js';
-import { groundingGemini } from './_grounding.js';
+import { groundingGemini, mercadoNoGemini } from './_grounding.js';
 import { resumoAprendizadoTexto, recalcularArremate } from './_arremate-aprendizado.js';
 import { ehCidadeTemporada, motivoTemporada } from './_temporada.js';
 import { avaliarMercado, explicarCalculo, ehAmostraDeLeilao, limparComentarioDeLeilao, urlsEmSequencia } from './_valor-mercado.js';
@@ -60,12 +60,7 @@ const CLAUDE_KEY   = process.env.CLAUDE_KEY;
 const MODEL = 'claude-sonnet-4-6';
 const REUSE_DIAS = Number(process.env.ANALISE_REUSE_DIAS || 7); // reaproveita a pesquisa de mercado deste imóvel se feita há < N dias
 
-// MERCADOLÓGICO no GEMINI (Google Search grounding) — ~10x mais barato que o Claude web_search.
-// Motor trocável por env (MERCADO_MOTOR=gemini|claude, padrão gemini). O DOCUMENTAL segue no
-// Claude (outro arquivo). Se o Gemini falhar/vier vazio, a buscarEtapa CAI para o Claude
-// automaticamente — custo baixo sem perder uptime/qualidade.
-const MERCADO_MOTOR = (process.env.MERCADO_MOTOR || 'gemini').trim().toLowerCase();
-const GEMINI_KEY = (process.env.GEMINI_API_KEY || '').trim();
+// MOTOR DA PESQUISA: Claude desde 26/12 (dono). MERCADO_MOTOR=gemini na Vercel volta ao Gemini, com o Claude de reserva.
 
 // Pesquisa mercadológica no Gemini com grounding. MESMO prompt/sistema do Claude. O motor
 // saiu daqui para `_grounding.js` em 06/08 e passou a ser compartilhado com o ÍNDICE, que
@@ -2911,9 +2906,9 @@ export default async function handler(req, res) {
       const RESERVA_PARECER = 55000; // guarda p/ o parecer + a escrita final
       let motivoGemini = null; // por que o motor primário caiu — segue junto do resultado do fallback
       const buscarEtapa = async ({ prompt, sistema, msBudget, webUses, pauseCap = 8, minReserva = RESERVA_PARECER + 12000 }) => {
-        // MOTOR PRIMÁRIO: Gemini (Google Search grounding). Aceita se devolveu JSON útil (mais que
+        // SÓ COM MERCADO_MOTOR=gemini: Gemini (Google Search grounding) primeiro. Aceita se devolveu JSON útil (mais que
         // só __diag); se falhar/vier vazio, CAI para o Claude web_search abaixo (fallback seguro).
-        if (MERCADO_MOTOR === 'gemini' && GEMINI_KEY) {
+        if (mercadoNoGemini()) {
           // TETO DE BUSCAS TAMBÉM NO GEMINI (06/08). `webUses` cai de 6 para 2 quando a base
           // própria já cobre a praça — é o mecanismo que faz o relatório BARATEAR conforme a
           // base cresce. Só que ele era passado como `max_uses` do Claude e o Gemini, motor

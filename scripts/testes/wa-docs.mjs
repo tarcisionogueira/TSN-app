@@ -100,4 +100,22 @@ assert.equal(lerResposta('quando vence a próxima parcela?', { modo: 'confirmar'
     assert.equal(anexo.tipo, tipo, descricao);
   }
 }
+// Leitura do documento é do Claude (26/12), com o arquivo junto; resposta torta ou HTTP de erro lança, nunca vira leitura.
+{
+  process.env.CLAUDE_KEY = 'teste'; delete process.env.GEMINI_API_KEY;
+  const { lerDocumentoIA } = await import('../../api/_wa-docs.js');
+  let texto = 'Segue: {"tipo":"boleto","valor":10}', status = 200, pedido = null;
+  globalThis.fetch = async (url, op) => {
+    if (!String(url).includes('api.anthropic.com')) return new Response('[]', { status: 200 });
+    pedido = JSON.parse(op.body);
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: texto }], stop_reason: 'end_turn' }), { status });
+  };
+  const sharp = (await import('sharp')).default;
+  const png = await sharp({ create: { width: 60, height: 60, channels: 3, background: '#fff' } }).png().toBuffer();
+  assert.deepEqual(await lerDocumentoIA(png, 'image/png'), { tipo: 'boleto', valor: 10 });
+  assert.equal(pedido.model, 'claude-haiku-5-5'); assert.equal(pedido.messages[0].content[0].type, 'image');
+  texto = '{"tipo":"inventado"}'; await assert.rejects(lerDocumentoIA(png, 'image/png'), /sem tipo válido/);
+  texto = 'não sei'; await assert.rejects(lerDocumentoIA(png, 'image/png'), /sem JSON/);
+  status = 400; await assert.rejects(lerDocumentoIA(png, 'image/png'), /Claude HTTP 400/);
+}
 console.log('wa-docs: ok');

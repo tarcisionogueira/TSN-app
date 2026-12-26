@@ -8,7 +8,7 @@ import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { prazoRespostaEquipe } from './_prazo-atendimento.js';
 import { alertasParaResumo, marcarResumidos, htmlAlertasCentral, registrarAlerta, resolverAlerta, autoresolverAlertas, avisarPendentes } from './_alertas.js';
 import { GRUPOS } from './_grupos-cron.js';
-import { NOME_CHECK_CREDITO, PAGINA_CREDITO, semCreditoGemini } from './_credito-gemini.js';
+import { NOME_CHECK_CREDITO, semCreditoGemini } from './_credito-gemini.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -567,24 +567,24 @@ async function handler(req) {
     const diasSemAmostra = ultima ? (Date.now() - Date.parse(ultima)) / 864e5 : Infinity;
     const tentativasIndice = rows.filter((x) => x.funcao === 'indice').length;
     if (diasSemAmostra > 7 && tentativasIndice > 0) avisos.push(`índice sem amostra nova há ${Math.floor(diasSemAmostra)} dias com ${tentativasIndice} tentativa(s) na semana`);
-    if (problemas.length) return { status: 'erro', detalhe: `Pesquisa de mercado PARADA — ${problemas.join(' · ')}${avisos.length ? ` · ${avisos.join(' · ')}` : ''}. Conferir créditos do Gemini e o motivo gravado em geracao_custos.meta.` };
+    if (problemas.length) return { status: 'erro', detalhe: `Pesquisa de mercado PARADA — ${problemas.join(' · ')}${avisos.length ? ` · ${avisos.join(' · ')}` : ''}. Conferir o crédito do Claude e o motivo gravado em geracao_custos.meta.` };
     if (avisos.length) return { status: 'aviso', detalhe: avisos.join(' · ') };
     return { status: 'ok', detalhe: 'Índice e mercadológico sem falhas seguidas na semana' };
   }));
 
-  // ── GEMINI — CRÉDITO (24/12) ── Pergunta de uma palavra (fração de centavo). O aviso na hora sai de api/_credito-gemini.js, na
-  // primeira recusa; aqui confirma 2x/dia e, com o crédito de volta, fecha o mesmo alerta.
+  // ── GEMINI — CRÉDITO ── Só o áudio do WhatsApp usa. Sem crédito é pausa decidida pelo dono (26/12), não problema: sai `ok` com o
+  // estado no detalhe. Pergunta de uma palavra (fração de centavo; sem crédito, de graça).
   itens.push(await check(NOME_CHECK_CREDITO, async () => {
     const key = (process.env.GEMINI_API_KEY || '').trim();
-    if (!key) return { status: 'aviso', detalhe: 'GEMINI_API_KEY ausente: áudios do WhatsApp não são transcritos.' };
+    if (!key) return { status: 'ok', detalhe: 'Transcrição de áudio desligada: a IA pede por escrito.' };
     const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(12000),
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Responda OK.' }] }], generationConfig: { maxOutputTokens: 5, thinkingConfig: { thinkingBudget: 0 } } }),
     });
-    if (r.ok) return { status: 'ok', detalhe: 'Gemini respondendo, com crédito.' };
+    if (r.ok) return { status: 'ok', detalhe: 'Com crédito: áudios do WhatsApp são transcritos.' };
     const det = await r.text().catch(() => '');
-    if (semCreditoGemini(r.status, det)) return { status: 'erro', detalhe: `O crédito do Gemini acabou: áudios e documentos do WhatsApp não são lidos, e a pesquisa de mercado passa para o Claude. Recarregue em ${PAGINA_CREDITO}` };
+    if (semCreditoGemini(r.status, det)) return { status: 'ok', detalhe: 'Sem crédito: transcrição de áudio em pausa (dono, 26/12); a IA pede por escrito e volta sozinha com a recarga.' };
     return { status: 'aviso', detalhe: `Gemini HTTP ${r.status}: ${det.slice(0, 160)}` };
   }));
 

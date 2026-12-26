@@ -2,7 +2,8 @@
  * ÁUDIO DO WHATSAPP → TEXTO (11/12, dono): "mesmo que o cliente mande áudio, a IA tem de entender e responder".
  * ═══════════════════════════════════════════════════════════════════════════════════════
  * O webhook guarda o id da mídia (`wa_mensagens.midia`); aqui o responder baixa o áudio da Meta e pede a
- * transcrição ao Gemini (franquia grátis, mesma chave do resto do sistema — sem custo novo). O texto vira
+ * transcrição ao Gemini (o Claude não recebe áudio). SEM CRÉDITO (dono, 26/12): a transcrição fica em pausa e a IA pede por escrito;
+ * cada áudio novo tenta de novo, então ela volta sozinha quando o crédito entrar. O texto vira
  * `[áudio] <transcrição>` na própria mensagem, e a IA e o painel de atendimento leem isso.
  *
  * Falha NÃO vira conteúdo: sem transcrição, a mensagem segue com o marcador `[áudio]` e o motivo fica em
@@ -10,7 +11,6 @@
  */
 import { graph } from './_wa-modelo-meta.js';
 import { medirGemini } from './_uso.js';
-import { avisarSeSemCredito } from './_credito-gemini.js';
 
 const MAX_BYTES = 15 * 1024 * 1024; // nota de voz de vários minutos ainda cabe; acima disso é outra coisa
 const PROMPT = 'Transcreva fielmente este áudio em português do Brasil. Devolva SOMENTE o texto falado, sem '
@@ -71,6 +71,13 @@ export function corrigirSemSom(resposta, falas = []) {
   return String(resposta || '').replace(RE_SEM_SOM, (m) => `${/^\p{Lu}/u.test(m) ? 'Não' : 'não'} consegui abrir o seu áudio aqui`);
 }
 
+/** Áudio que não abriu SEMPRE recebe o pedido por escrito (dono, 26/12), mesmo que a IA esqueça. `falas` = o que ela está respondendo. Puro. */
+export function pedirPorEscrito(resposta, falas = []) {
+  const t = String(resposta || '');
+  if (!falas.some((f) => /^\[áudio\]$/i.test(String(f || '').trim())) || /\b(escrev|digit|por escrito|por texto|em texto)/i.test(t)) return t;
+  return `Não consigo ouvir áudio agora. Pode me mandar por escrito, por favor?${t.trim() ? `\n\n${t}` : ''}`;
+}
+
 /** Texto que a conversa guarda para o áudio transcrito. */
 export function textoDoAudio(transcricao) {
   const t = String(transcricao || '').replace(/\s+/g, ' ').trim();
@@ -101,7 +108,6 @@ export async function transcreverBytes(bytes, mime = 'audio/ogg', { prompt = PRO
   });
   if (!r.ok) {
     const det = await r.text().catch(() => '');
-    await avisarSeSemCredito(r.status, det);
     throw new Error(`Gemini HTTP ${r.status}: ${det.slice(0, 160)}`);
   }
   const data = await r.json();

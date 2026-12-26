@@ -7,7 +7,7 @@
  *
  * Fluxo (nada entra na pasta do cliente sem o "sim" dele, com UMA exceção, do dono em 15/12: documento PESSOAL
  * claramente no nome do próprio cliente é guardado direto, avisando — ver ehClaramenteDele e guardarDireto):
- *   1. lerDocumentoIA: o Gemini (franquia grátis, mesma chave) lê o PDF/foto e devolve o que é, em nome de quem,
+ *   1. lerDocumentoIA: o Claude (Haiku 5.5; até 26/12 era o Gemini) lê o PDF/foto e devolve o que é, em nome de quem,
  *      valor, vencimento, processo, endereço.
  *   2. operacoesDaConta: só as da PRÓPRIA conta do telefone — arremates, serviço de cartório aberto, habilitação aberta.
  *   3. decidirProposta: documento de outra pessoa (pessoal com outro titular, ou nenhum vínculo) → RECUSA; uma operação
@@ -17,8 +17,8 @@
  */
 import { cronograma } from '../src/utils/parcelamentoArremate.js';
 import { graph } from './_wa-modelo-meta.js';
-import { medirGemini } from './_uso.js';
-import { avisarSeSemCredito } from './_credito-gemini.js';
+import { anthropicFetch, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
+import { blocosDoArquivo } from './_doc-blocos.js';
 import { habilitacaoAberta } from './_aquisicao-wa.js';
 import { avisarNoCelular } from './_push-equipe.js';
 import { registrarAlerta } from './_alertas.js';
@@ -219,31 +219,23 @@ Responda SÓ um JSON, sem texto em volta:
 Contrato social, cartão CNPJ e outros documentos da empresa do cliente = "outro_pessoal", categoria "pessoal".
 Foto que não é documento (paisagem, imóvel, pessoa, print de conversa) = "nao_documento".`;
 
-/** Lê o documento com o Gemini. Lança com o motivo (o chamador decide se tenta de novo). */
+/** Lê o documento com o Claude. Lança com o motivo (o chamador decide se tenta de novo). */
 export async function lerDocumentoIA(bytes, mime) {
-  const key = (process.env.GEMINI_API_KEY || '').trim();
-  if (!key) throw new Error('GEMINI_API_KEY ausente');
-  const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ inline_data: { mime_type: String(mime).split(';')[0], data: Buffer.from(bytes).toString('base64') } }, { text: PROMPT }] }],
-      generationConfig: { maxOutputTokens: 800, temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } },
-    }),
-    signal: AbortSignal.timeout(25000),
-  });
-  if (!r.ok) {
-    const det = await r.text().catch(() => '');
-    await avisarSeSemCredito(r.status, det);
-    throw new Error(`Gemini HTTP ${r.status}: ${det.slice(0, 160)}`);
-  }
+  const key = (process.env.CLAUDE_KEY || process.env.ANTHROPIC_API_KEY || '').trim();
+  if (!key) throw new Error('CLAUDE_KEY ausente');
+  const { blocos, falhas } = await blocosDoArquivo(bytes, { nome: 'documento', contentType: String(mime).split(';')[0] });
+  if (!blocos.length) throw new Error(`arquivo não abriu: ${falhas.join('; ').slice(0, 140) || 'formato desconhecido'}`);
+  const r = await anthropicFetch({
+    method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: MODELO_LEVE, ...SEM_RACIOCINIO, max_tokens: 1200, messages: [{ role: 'user', content: [...blocos, { type: 'text', text: PROMPT }] }] }),
+  }, { retries: 0, timeoutMs: 25000 });
+  if (!r.ok) throw new Error(`Claude HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`);
   const data = await r.json();
-  medirGemini(model, data, 'leitura_documento_wa');
-  const cand = data?.candidates?.[0];
-  if (!cand) throw new Error(`Gemini sem resposta (${data?.promptFeedback?.blockReason || 'sem candidato'})`);
-  const txt = (cand.content?.parts || []).map((p) => p?.text || '').join('').trim();
-  const j = JSON.parse(txt.replace(/^```(?:json)?|```$/g, '').trim());
-  if (!j || typeof j !== 'object' || !TIPOS_IA.includes(j.tipo)) throw new Error(`leitura sem tipo válido: ${txt.slice(0, 120)}`);
+  const txt = (data?.content || []).filter((b) => b?.type === 'text').map((b) => b.text).join('').trim();
+  const json = txt.match(/\{[\s\S]*\}/)?.[0];
+  if (!json) throw new Error(`leitura sem JSON (${data?.stop_reason || '?'}): ${txt.slice(0, 120)}`);
+  const j = JSON.parse(json);
+  if (!TIPOS_IA.includes(j?.tipo)) throw new Error(`leitura sem tipo válido: ${txt.slice(0, 120)}`);
   return j;
 }
 

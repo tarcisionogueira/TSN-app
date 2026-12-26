@@ -10,7 +10,11 @@
 
 - Dono: recebia push demais e pediu economia. As verificações custam quase nada; o gasto de IA (~US$ 81 em 30 dias) é uso: atendimento e relatórios.
 - **Texto no Claude:** `iaLeve` (substitui `iaGeminiPrimary`) e `iaTexto` usam o Haiku 5.5 primeiro, com o Gemini de reserva. A triagem de retomada também, e ganhou reserva.
-- **O Gemini continua primário em:** áudio e documento do WhatsApp (só ele lê) e pesquisa de mercado (mais barata lá; cai para o Claude). Crédito recarregado vai para isso.
+- **Gemini substituído pelo Claude (dono, mesmo dia):** documento do WhatsApp (`lerDocumentoIA`) no Haiku 5.5; pesquisa de mercado e Índice no Claude
+  (`mercadoNoGemini` em `_grounding.js`; `MERCADO_MOTOR=gemini` na Vercel volta). O Gemini segue só como reserva se o Claude cair.
+- **Custo a acompanhar:** no Claude, 2 relatórios de mercado em 25/12 saíram a US$ 0,35 cada; antes ficavam em US$ 0,04 a 0,18 (78 em 30 dias).
+- **Áudio em pausa:** o Claude não recebe áudio. Sem crédito no Gemini, a IA sempre pede por escrito (`pedirPorEscrito`, garantido no código) e ninguém é
+  avisado no celular. Cada áudio novo tenta transcrever, então volta sozinho quando o dono recarregar.
 - **Push:** crítico avisa uma vez por ocorrência (era a cada 12 h). Entre 22h e 7h só pagamento, cliente travado, Fred sem IA e sessão do WhatsApp caída; a regra é `alerta_pode_avisar` no banco.
   O resto sai num push só às 7h (`avisarPendentes`). "Normalizou" não vai mais ao celular: fica na central e no e-mail de resumo.
 - **Health-check** passou de 3h/19h para 7h/19h. Teste: `npm run testar:alertas-menos-push`.

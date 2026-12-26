@@ -2,8 +2,8 @@
 // Anthropic (content[0].text, stop_reason, model, usage), para os callers
 // existentes funcionarem sem alteração. Usado como:
 //  (a) RESERVA do Claude (api/_claude.js) — quando o Claude para de funcionar, e
-//  (b) mais nada em texto desde 26/12: as funções leves passaram ao Claude (iaLeve). O Gemini é o
-//      primário só em áudio e documento do WhatsApp e na pesquisa de mercado (_grounding.js).
+//  (b) mais nada desde 26/12 (dono: "substituímos pelo Claude"). O Gemini só é o primário no áudio do WhatsApp,
+//      que o Claude não recebe; a pesquisa de mercado volta para ele apenas com MERCADO_MOTOR=gemini.
 // Dormente se GEMINI_API_KEY não existir → devolve null (comportamento seguro).
 // Modelo configurável por GEMINI_MODEL (padrão gemini-2.5-flash).
 //
@@ -22,7 +22,6 @@
 //    orientação chega às duas IAs.
 
 import { medirGemini } from './_uso.js';
-import { avisarSeSemCredito } from './_credito-gemini.js';
 
 const LIMITE_INLINE_BYTES = 18 * 1024 * 1024; // folga sob o teto de ~20 MB do request inline
 
@@ -113,7 +112,6 @@ export async function geminiFetch(options, { timeoutMs = 15000 } = {}) {
     if (!res.ok) {
       const det = await res.text().catch(() => '');
       console.error(`[gemini] HTTP ${res.status}: ${det.slice(0, 160)}`);
-      await avisarSeSemCredito(res.status, det);
       return null;
     }
     const data = await res.json();
