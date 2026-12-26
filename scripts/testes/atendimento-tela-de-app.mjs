@@ -47,7 +47,6 @@ async function rodar(nome, motor, opcoes, celular) {
     Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
   }, JSON.stringify(sessao));
   const p = await ctx.newPage(); p.setDefaultTimeout(12000);
-  p.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(`–  [${nome}] console: ${m.text().slice(0, 300)}`); });
   p.on('pageerror', (e) => console.log(`  [${nome}] erro na página: ${e.message}`));
   try {
     await p.goto(`${BASE}/#/atendimento`);
@@ -96,17 +95,8 @@ async function rodar(nome, motor, opcoes, celular) {
       const pedido = p.waitForRequest((q) => q.url().includes('/email_caixa') && q.url().includes('enviados'));
       await p.getByRole('button', { name: /^Enviados/ }).click(); await pedido;
       ok(await p.locator('#caixa-pastas').count() === 0 && /^Pastas: Enviados/.test(await pastas.getAttribute('aria-label')), `${nome} · e-mail: escolher a pasta abre ela e recolhe o painel`);
-      await p.evaluate(() => { window.__c = []; const t0 = performance.now(); const reg = (o) => window.__c.push(`${Math.round(performance.now() - t0)} ${o}`);
-        for (const e of ['mousedown', 'mouseup', 'click']) document.addEventListener(e, (x) => reg(`${e} ${x.target.tagName} "${(x.target.closest('button')?.getAttribute('aria-label') || x.target.closest('button')?.innerText || '').slice(0, 30)}"`), true);
-        const b = document.querySelector('[aria-controls="caixa-pastas"]'); window.__b = b;
-        new MutationObserver(() => reg(`expanded=${b.getAttribute('aria-expanded')}`)).observe(b, { attributes: true, attributeFilter: ['aria-expanded'] }); });
-      const est = (r) => p.evaluate((rot) => { const b = document.querySelector('[aria-controls="caixa-pastas"]'); const k = Object.keys(b).find((x) => x.startsWith('__reactProps')); let f = b[Object.keys(b).find((x) => x.startsWith('__reactFiber'))]; const est = [];
-        while (f && est.length < 1) { if (typeof f.type === 'function') { let h = f.memoizedState, i = 0; while (h && i < 60) { if (typeof h.memoizedState === 'boolean') est.push(`${i}:${h.memoizedState}/${h.queue?.lastRenderedState}/${h.queue?.pending ? 'pend' : '-'}`); h = h.next; i++; } est.push(`lanes ${f.lanes}`); } f = f.return; }
-        return `${rot} exp=${b.getAttribute('aria-expanded')} painel=${!!document.getElementById('caixa-pastas')} onClick=${b[k]?.onClick} ${est.join(' ')}`; }, r).then((x) => console.log(`–  ${nome} ${x}`));
-      await est('antes'); await pastas.click(); await est('logo'); await p.waitForTimeout(700); await est('700ms');
-      await pastas.click(); await p.waitForTimeout(300); await est('2o toque'); await pastas.click(); await p.waitForTimeout(300); await est('3o toque');
-      console.log(`–  ${nome} medida: ${JSON.stringify(await p.evaluate(() => ({ c: window.__c, mesmo: window.__b === document.querySelector('[aria-controls="caixa-pastas"]'), botoes: [...document.querySelectorAll('#caixa-pastas button')].map((x) => x.innerText) })))}`);
-      await p.locator('#caixa-pastas').getByRole('button', { name: 'Caixas da equipe' }).click(); await p.waitForTimeout(200);
+      await p.waitForTimeout(700); // cliqueUnico.js descarta o 2º toque no mesmo botão em menos de 600 ms
+      await pastas.click(); await p.locator('#caixa-pastas').getByRole('button', { name: 'Caixas da equipe' }).click(); await p.waitForTimeout(200);
       ok(await inteiro() && /Caixas da equipe/.test(await pastas.innerText()), `${nome} · e-mail: a origem escolhida aparece inteira no botão`);
       await p.screenshot({ path: `fotos/${nome}-email-origem.png` });
       await p.getByRole('button', { name: 'Escrever' }).click();
