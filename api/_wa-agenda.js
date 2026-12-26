@@ -17,6 +17,7 @@ import { cabecalhoEmailHTML } from './_email-header.js';
 import { criarContaPeloWhatsapp } from './_wa-conta.js';
 import { emailDaConta } from './_atendimento-canal.js';
 import { nomeDeTratamento } from './_wa-nome.js';
+import { todosModelos, enviarModelo, paraTela, preencher } from './_wa-modelo-meta.js';
 export { lerPedidoAgenda } from './_wa-agenda-marcador.js';
 
 export const TIPO_CONFIRMAR = 'agenda_confirmar'; // mensagem nossa que pede o "sim": só a resposta a ELA confirma
@@ -254,7 +255,7 @@ export async function avisarDonoAgenda(sb, { titulo, corpo, tag, url }) {
   return !!r?.ok;
 }
 const DEPS = { criarSala: criarSalaMeet, criarEvento: criarEventoAgenda, cancelarEvento: cancelarEventoAgenda, atualizarEvento: atualizarEventoAgenda,
-  avisar: avisarDonoAgenda, email: enviarEmail, criarConta: criarContaPeloWhatsapp, emailConta: emailDaConta };
+  avisar: avisarDonoAgenda, email: enviarEmail, criarConta: criarContaPeloWhatsapp, emailConta: emailDaConta, modelos: todosModelos, enviarModelo };
 const quem = (r) => String(r?.nome || 'Lead').replace(/[\r\n]+/g, ' ').slice(0, 60);
 const tituloEvento = (r) => `Reunião de Assessoria BidPro: ${quem(r)}${r.estado === 'confirmada' ? '' : ' (a confirmar)'}`;
 
@@ -460,6 +461,52 @@ export const nomeDaConversaAgenda = (conv, r) => nomeDeTratamento(conv?.nome_tra
 /** Texto da mudança feita pela equipe: o dono lê e aprova antes de sair. Puro. */
 export const textoMudanca = (nome, r, livres, agoraMs) => `${comNome(nome, 'surgiu um imprevisto na nossa agenda e preciso trocar a sua reunião')} de ${quando(r.inicio, agoraMs)}. ${livres.length ? `Tenho estes horários livres: ${listaHorarios(livres, agoraMs)}. Qual fica melhor para você?` : 'Qual dia e horário ficam melhores para você?'}`;
 
+const MODELO_CONFIRMA = 'reuniao_confirma';
+/**
+ * PEDIDO DE CONFIRMAÇÃO EM DIA MARCADO (26/12, dono): `confirmar_em` diz quando mandar o modelo aprovado, que sai mesmo com a janela de
+ * 24 h fechada. Só entre 9h e 20h e até 2 h antes da reunião. Modelo ainda em análise na Meta: tenta na próxima rodada. A mensagem
+ * entra com TIPO_CONFIRMAR, então o "Confirmo" cai no atalho de sempre. Quem já está conversando não recebe.
+ */
+export async function pedirConfirmacoes({ sb, agoraMs = Date.now(), d = DEPS }) {
+  const h = horaNum(agoraMs); if (h < 9 || h >= 20) return {};
+  const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
+  const lista = (await sb('GET', `agenda_avaliacao?confirmar_em=lte.${iso(agoraMs)}&confirmar_status=is.null&estado=in.(provisoria,confirmada)&inicio=gt.${iso(agoraMs)}&select=id,nome,telefone,inicio,estado,confirmar_tel&limit=20`)) || [];
+  const out = {};
+  for (const r of lista) {
+    if (!r.confirmar_tel || chaveTel(r.confirmar_tel) !== chaveTel(r.telefone)) continue; // o horário trocou de dono
+    const gravar = (s) => sb('PATCH', `agenda_avaliacao?id=eq.${r.id}`, { confirmar_status: s }, 'return=minimal');
+    let status = null; let reivindicou = false;
+    try {
+      const conv = await acharConversa(sb, r.telefone);
+      status = !conv ? 'sem_conversa' : conv.optout_em ? 'optout' : conv.ia_pausada_ate && Date.parse(conv.ia_pausada_ate) > agoraMs ? 'humano_conduz' : janelaAberta(conv, agoraMs) ? 'ja_conversando' : null;
+      if (!status && Date.parse(r.inicio) - agoraMs < 2 * 3600e3) status = 'falhou: o modelo não foi aprovado a tempo';
+      if (!status) {
+        const t = (await d.modelos()).find((m) => m.name === MODELO_CONFIRMA);
+        if (t?.status !== 'APPROVED') { out.agenda_confirma_esperando_meta = (out.agenda_confirma_esperando_meta || 0) + 1; continue; }
+        // Reivindica antes de enviar: webhook e cron juntos não mandam duas vezes.
+        const meu = await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&confirmar_status=is.null&select=id`, { confirmar_status: 'enviando' }, 'return=representation');
+        if (!meu?.length) continue;
+        reivindicou = true;
+        const vars = [nomeDaConversaAgenda(conv, r) || 'tudo bem', quando(r.inicio, agoraMs)];
+        const wamid = await d.enviarModelo(conv.telefone, t, vars);
+        status = 'enviado';
+        const info = paraTela(t);
+        await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: conv.telefone, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: TIPO_CONFIRMAR,
+          texto: `${preencher(info.corpo, vars)}\n\n[${info.botoes.join(' · ')}]`, ocorrido_em: new Date(agoraMs).toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+          .catch((e) => console.error('[wa-agenda] confirmação enviada e não registrada na conversa:', e?.message || e));
+      }
+    } catch (e) {
+      console.error('[wa-agenda] pedido de confirmação:', e?.message || e);
+      if (!reivindicou) continue; // nada saiu: tenta na próxima rodada
+      if (status !== 'enviado') status = `falhou: ${String(e?.message || e).slice(0, 160)}`;
+    }
+    await gravar(status).catch((e) => console.error('[wa-agenda] situação da confirmação não gravada:', e?.message || e));
+    if (!['enviado', 'ja_conversando'].includes(status)) await d.avisar(sb, { titulo: `📅 Confirmação não enviada: ${quem(r)}`, corpo: `Reunião de ${quando(r.inicio, agoraMs)}. Motivo: ${status}. Fale com a pessoa.`, tag: `agenda-${r.id}` });
+    const k = `agenda_confirma_${status.split(':')[0]}`; out[k] = (out[k] || 0) + 1;
+  }
+  return out;
+}
+
 /** A cada 5 min: avisa e libera provisórias; manda o lembrete de 1 h. Lembrete só com a chave ligada (ou número de teste). */
 export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = DEPS }) {
   const out = {};
@@ -471,6 +518,7 @@ export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = 
     out.agenda_liberadas = (out.agenda_liberadas || 0) + 1;
   }
   if (!cfg || cfg.modo === 'desligado') return out;
+  if (cfg.modo === 'ligado') Object.assign(out, await pedirConfirmacoes({ sb, agoraMs, d }).catch((e) => { console.error('[wa-agenda] confirmações:', e?.message || e); return { agenda_confirma_erro: 1 }; }));
   const lista = await rpc(sb, 'agenda_lembretes_pegar', { p_telefones: cfg.modo === 'teste' ? cfg.teste : null });
   for (const r of lista || []) {
     let status; let telConv = null; let porEmail = false;

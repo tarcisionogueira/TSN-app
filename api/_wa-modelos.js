@@ -190,6 +190,11 @@ export const MODELOS = [
     name: 'abre_nao_assistiu', category: 'UTILITY', rotulos: ['Nome', 'Data da palestra'],
     components: [corpo('Oi, {{1}}. Notamos que você se inscreveu na palestra de {{2}}, mas o acesso não foi registrado. Você conseguiu assistir?', ['Maria', '15/12']), respostas('Assisti', 'Não consegui')],
   },
+  // 26/12 (dono): pede a confirmação da reunião a quem está fora da janela de 24 h (pedirConfirmacoes, api/_wa-agenda.js).
+  {
+    name: 'reuniao_confirma', category: 'UTILITY', rotulos: ['Nome', 'Dia e hora da reunião'],
+    components: [corpo('Oi, {{1}}. Sua reunião por vídeo com o BidPro Brasil está marcada para {{2}} (horário de Brasília). Você confirma ou prefere outro horário?', ['Maria', 'segunda-feira (28/12), às 16h']), respostas('Confirmo', 'Prefiro outro horário')],
+  },
   // 23/12 (dono): criado direto na Meta. Respostas em api/_palestra-avaliacao.js; público 'palestra' (data por pessoa).
   {
     name: 'evt_avaliacao_palestra', category: 'UTILITY', rotulos: ['Nome', 'Data da palestra'],

@@ -21,6 +21,13 @@
   da conta claude.ai, no `CLAUDE.md` da pasta do editor e na memória local. Conferir no próximo vídeo: #859.
 - **Transcrição no PC:** o `faster-whisper` 1.2.1 está em `C:\Servidor\venv`, não no Python padrão. O `--legenda` do `react.py` precisa ser rodado com esse Python (não testado).
 
+## 26/12 — Pedido de confirmação da reunião por modelo
+
+- Dono: mandar no domingo (27/12) o modelo para o lead confirmar a reunião de segunda (reserva 471), que segue mantida. A janela de 24 h dele fechou.
+- **Como pedir para outra reunião:** em `agenda_avaliacao`, preencha `confirmar_em` (quando mandar) e `confirmar_tel` (o telefone da reserva). `pedirConfirmacoes`
+  (`_wa-agenda.js`, a cada 5 min, das 9h às 20h) manda o modelo `reuniao_confirma` uma vez e grava `confirmar_status`. O "Confirmo" devolve o link da sala.
+- Modelo em análise na Meta: espera. Se não aprovar até 2 h antes da reunião, avisa o dono. Quem escreveu nas últimas 24 h não recebe.
+
 ## 26/12 — Menos aviso no celular e texto direto no Claude
 
 - Dono: recebia push demais e pediu economia. As verificações custam quase nada; o gasto de IA (~US$ 81 em 30 dias) é uso: atendimento e relatórios.

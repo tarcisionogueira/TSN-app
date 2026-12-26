@@ -1,12 +1,13 @@
 // Agenda pela conversa do WhatsApp (api/_wa-agenda.js). Banco, Google e avisos simulados; nenhum dado real.
 import assert from 'node:assert/strict';
 import * as A from '../../api/_wa-agenda.js';
+import { MODELOS } from '../../api/_wa-modelos.js';
 const AGORA = Date.parse('2026-12-28T12:00:00Z'); // segunda, 9h em Brasília
 const TEL = '5500900000001'; const T2 = '5500900000002';
 const L = 'https://sala.teste/';
 function mundo({ quebra = false } = {}) {
   const hs = ['2026-12-28T17:00:00Z', '2026-12-28T18:00:00Z', '2026-12-29T12:00:00Z', '2026-12-29T17:00:00Z'].map((inicio, i) => ({ id: i + 1, inicio, meet_url: `${L}fixa${i}` }));
-  const log = { avisos: [], urls: [], emails: [], convites: [], contas: [], cancelados: [], tentativas: 0 };
+  const log = { avisos: [], urls: [], emails: [], convites: [], contas: [], cancelados: [], msgs: [], modelos: [], tentativas: 0 };
   const do_ = (t) => hs.find((h) => h.reservado_em && h.telefone === t) || null;
   const soltar = (h) => { for (const k of ['reservado_em', 'telefone', 'estado', 'email', 'gcal_evento_id']) delete h[k]; };
   const sb = async (m, p, b) => {
@@ -26,7 +27,9 @@ function mundo({ quebra = false } = {}) {
     if (p === 'rpc/agenda_cancelar') { const h = hs[b.p_id - 1]; const reserva = { ...h }; soltar(h); return { ok: true, reserva }; }
     if (p === 'rpc/agenda_provisorias_rodada') return { avisar: [], vencidas: [] };
     if (p === 'rpc/agenda_lembretes_pegar') { const l = hs.filter((h) => h.lembrar && !h.lembrete_em); l.forEach((h) => { h.lembrete_em = 1; }); return l.map((h) => ({ ...h })); }
-    if (p.startsWith('agenda_avaliacao?id=eq.') && m === 'PATCH') { const h = hs[Number(/id=eq\.(\d+)/.exec(p)[1]) - 1]; Object.assign(h, b); return [{ id: h.id }]; }
+    if (p.startsWith('agenda_avaliacao?confirmar_em=lte.')) { const ate = Date.parse(decodeURIComponent(/lte\.([^&]+)/.exec(p)[1])); return hs.filter((h) => h.confirmar_em && Date.parse(h.confirmar_em) <= ate && !h.confirmar_status && h.reservado_em).map((h) => ({ ...h })); }
+    if (p.startsWith('wa_mensagens')) { log.msgs.push(b); return null; }
+    if (p.startsWith('agenda_avaliacao?id=eq.') && m === 'PATCH') { const h = hs[Number(/id=eq\.(\d+)/.exec(p)[1]) - 1]; if (p.includes('confirmar_status=is.null') && h.confirmar_status) return []; Object.assign(h, b); return [{ id: h.id }]; }
     if (p.startsWith('wa_conversas') && m === 'PATCH') { if ('agenda_tentativas' in b) log.tentativas = b.agenda_tentativas; return null; }
     if (p.startsWith('wa_conversas')) return [sb.conv];
     throw new Error(`chamada inesperada: ${p}`);
@@ -158,6 +161,26 @@ const testes = {
     assert.doesNotMatch(r.texto, /horários livres/); assert.match(r.texto, /Quando quiser marcar/);
     assert.equal((await w.exec(TEL, { acao: 'oferecer', pref: '' }, ['Ok'], { nossas: [...nossas, r.texto] })).texto, 'Combinado!');
     assert.match((await w.exec(TEL, { acao: 'oferecer', pref: '' }, ['quais horários tem?'], { nossas })).texto, /horários livres/);
+  },
+  async '15 pedido de confirmação por modelo no dia marcado: uma vez, na hora certa, e o "Confirmo" devolve o link'() {
+    const w = mundo(); const DOM = Date.parse('2026-12-27T13:00:00Z'); // domingo, 10h
+    Object.assign(w.hs[0], { reservado_em: 'x', telefone: TEL, estado: 'confirmada', nome: 'Paulo Teste', confirmar_em: '2026-12-27T13:00:00Z', confirmar_tel: TEL });
+    w.sb.conv = { telefone: TEL, nome: 'Paulo Teste', ultima_msg_deles_em: '2026-12-24T23:30:00Z' };
+    let st = 'PENDING'; w.d.modelos = async () => [{ ...MODELOS.find((m) => m.name === 'reuniao_confirma'), status: st }]; w.d.enviarModelo = async (tel, t, v) => { w.log.modelos.push(v); return 'wamid1'; };
+    const roda = (agoraMs) => A.pedirConfirmacoes({ sb: w.sb, agoraMs, d: w.d });
+    await roda(DOM - 60e3); await roda(DOM); assert.equal(w.log.modelos.length, 0, 'antes da hora ou sem aprovação não sai'); assert.ok(!w.hs[0].confirmar_status);
+    st = 'APPROVED'; await roda(Date.parse('2026-12-28T01:00:00Z')); assert.equal(w.log.modelos.length, 0, 'às 22h não sai');
+    await roda(DOM); await roda(DOM + 300e3); assert.deepEqual(w.log.modelos, [['Paulo', 'amanhã (28/12), às 14h']]);
+    assert.equal(w.hs[0].confirmar_status, 'enviado'); assert.equal(w.log.msgs.length, 1); assert.equal(w.log.msgs[0].tipo, A.TIPO_CONFIRMAR); assert.match(w.log.msgs[0].texto, /marcada para amanhã \(28\/12\), às 14h/);
+    assert.equal(w.log.avisos.length, 0);
+    const r = await A.atalhoAgenda({ sb: w.sb, tel: TEL, conv: w.sb.conv, falas: ['Confirmo'], ultimaNossa: w.log.msgs[0], agenda: await A.lerAgenda(w.sb, TEL), agoraMs: DOM, d: w.d });
+    assert.ok(r.texto.includes(`${L}fixa0`)); assert.equal(await A.atalhoAgenda({ sb: w.sb, tel: TEL, conv: w.sb.conv, falas: ['Prefiro outro horário'], ultimaNossa: w.log.msgs[0], agenda: await A.lerAgenda(w.sb, TEL), agoraMs: DOM, d: w.d }), null, 'trocar vai para a IA');
+    // Conversando agora, horário que mudou de dono, falha da Meta e prazo vencido.
+    const de_novo = async (x, conv, t = DOM) => { delete w.hs[0].confirmar_status; Object.assign(w.hs[0], { confirmar_tel: TEL }, x); w.sb.conv = { telefone: TEL, ultima_msg_deles_em: '2026-12-24T23:30:00Z', ...conv }; await roda(t); return w.hs[0].confirmar_status; };
+    assert.equal(await de_novo({}, { ultima_msg_deles_em: '2026-12-27T12:00:00Z' }), 'ja_conversando'); assert.equal(await de_novo({ confirmar_tel: T2 }), undefined);
+    assert.equal(w.log.modelos.length, 1); assert.equal(await de_novo({}, { optout_em: 'x' }), 'optout'); assert.equal(w.log.avisos.length, 1);
+    assert.match(await de_novo({}, {}, Date.parse('2026-12-28T15:30:00Z')), /não foi aprovado a tempo/);
+    w.d.enviarModelo = async () => { throw new Error('Meta 400'); }; assert.match(await de_novo({}), /^falhou: Meta 400/);
   },
   async '10 chave e marcador'() {
     assert.ok(!A.agendaLigada({ modo: 'desligado', teste: [TEL] }, TEL)); assert.ok(A.agendaLigada({ modo: 'teste', teste: [TEL] }, '550000000001')); assert.ok(!A.agendaLigada({ modo: 'teste', teste: [TEL] }, T2));
