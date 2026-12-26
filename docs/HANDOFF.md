@@ -6,6 +6,17 @@
 
 
 
+## 26/12 — App de atendimento no iPhone: tela fixa, barra de uma linha e e-mail recolhido
+
+- **Queixa do dono:** a tela "corria", perdia a formatação e mostrava o rodapé preto do site. Agora `/atendimento` é tela de app: sem rodapé, só o miolo rola, e a altura
+  acompanha o teclado (`src/utils/telaDeApp.js`; classes `app-casca`, `app-miolo` e `app-tela-cheia` em `src/index.css`).
+- **Barra das telas no celular:** seis botões numa linha só, fixa no topo; trocar de tela volta ao começo. No computador nada mudou.
+- **E-mail no celular** (`CaixaEmail.jsx`): pastas e origem num botão só, com contagem e ponto de aviso (azul = novidade em outra pasta, vermelho = envio agendado que falhou).
+  Em tela com menos de 360 px o Escrever fica só com o ícone.
+- **Teste de tela na nuvem:** `teste-tela-atendimento.yml` (WebKit e Chromium, Supabase simulado; 62 checagens ok). WebKit exige `ubuntu-24.04`. Ao tocar duas vezes no MESMO botão,
+  espere 700 ms: `cliqueUnico.js` descarta o 2º toque em menos de 600 ms, e isso parece defeito da tela.
+- **Falta:** o teclado só foi simulado; o dono confirma no iPhone dele (#860).
+
 ## 26/12 — Edição de vídeo mais rápida e coleta que espera o OBS
 
 - **Pergunta do dono:** rodar o processamento pesado fora do PC (i7-5500U, 2 núcleos, 16 GB), de graça. O pesado novo vai para o GitHub Actions (grátis no repositório
