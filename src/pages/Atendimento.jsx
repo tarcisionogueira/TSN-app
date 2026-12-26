@@ -885,12 +885,12 @@ export default function Atendimento() {
   // CELULAR (26/12, dono): barra de uma linha, presa abaixo do cabeçalho. Os seis botões ocupavam três linhas e empurravam
   // a fila para baixo. Margem negativa = encosta nas bordas (o respiro da tela é 16px 12px); order -2 = acima dos Links de venda.
   const menuTelas = telas.length > 1 && (estreito ? (
-    <nav aria-label="Telas do Atendimento" style={{ position: 'sticky', top: 0, zIndex: 30, order: -2, alignSelf: 'start', margin: '-16px -12px 0', display: 'grid', gridTemplateColumns: `repeat(${telas.length}, minmax(0, 1fr))`, background: 'white', borderBottom: '1px solid #e2e8f0' }}>
+    <nav aria-label="Telas do Atendimento" style={{ position: 'sticky', top: 0, zIndex: 30, order: -2, alignSelf: 'start', margin: '-16px -12px 0', display: 'flex', background: 'white', borderBottom: '1px solid #e2e8f0' }}>
       {telas.map(([k, l, Icon]) => {
         const sel = telaAtual === k;
         return (
           <button key={k} type="button" onClick={() => { if (k === 'agenda') setAgendaPara(null); setModo(k); }} aria-pressed={sel} aria-label={l}
-            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, minWidth: 0, height: 52, padding: 0, border: 'none', borderBottom: `3px solid ${sel ? '#0D63DB' : 'transparent'}`, background: 'none', color: sel ? '#0D63DB' : '#475569', fontSize: 10.5, fontWeight: sel ? 800 : 600, cursor: 'pointer', touchAction: 'manipulation' }}>
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, flex: '1 1 auto', minWidth: 0, height: 52, padding: '0 2px', border: 'none', borderBottom: `3px solid ${sel ? '#0D63DB' : 'transparent'}`, background: 'none', color: sel ? '#0D63DB' : '#475569', fontSize: 10.5, fontWeight: sel ? 800 : 600, cursor: 'pointer', touchAction: 'manipulation' }}>
             <Icon size={19} />
             <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{k === 'painel' ? 'Painel' : l}</span>
           </button>
