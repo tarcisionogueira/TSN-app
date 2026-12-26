@@ -63,6 +63,17 @@ export function mercadoSemMudanca(row, { parecerInputs, docsManuais = [], perfil
   return !formularioMudou(row.inputs.parecerInputs, parecerInputs, row.result);
 }
 
+/** Pesquisas sem resultado do mesmo lote, em 7 dias, antes de parar (dono, 26/12: um lote foi pesquisado 7 vezes à toa). */
+export const MAX_SEM_RESULTADO = 3;
+
+/** MERCADO sem valor: o pedido de agora repetiria a mesma pesquisa? Sem metragem para na 1ª; com metragem, depois de MAX_SEM_RESULTADO. */
+export function vazioSemNovidade(row, { mercadoInputs, parecerInputs, docsManuais = [], ultimoAnexoEm = null, areaLote = 0, semResultado = 0, agora = Date.now() }) {
+  if (row?.status !== 'concluida' || row.result?.mercadoVazio !== true || !emDia(row, agora) || anexoNovo(ultimoAnexoEm, row)) return false;
+  if (!row.inputs?.parecerInputs?.d || !parecerInputs?.d || !igual(row.inputs.docsManuais || [], docsManuais)) return false;
+  if (formularioMudou(row.inputs.parecerInputs, parecerInputs, row.result)) return false;
+  return semResultado >= MAX_SEM_RESULTADO || !vazioTemChance({ updated_at: row.updated_at, inputs: { mercadoInputs } }, { areaLote });
+}
+
 export function documentalSemMudanca(row, { body = {}, ultimoAnexoEm = null, agora = Date.now() }) {
   if (!documentalServeDeReuso(row, ultimoAnexoEm, agora) || !emDia(row, agora)) return false;
   const r = row.result;
@@ -90,6 +101,17 @@ export async function relatorioSemMudanca(sb, { tabela, ownerId, imovelId, ...pe
     const [[row], anexos, perfis] = await Promise.all(lidas.map((r) => (r ? r.json() : [])));
     if (!row) return null;
     const dados = { ...pedido, ultimoAnexoEm: anexos[0]?.criado_em || null, perfil: perfis[0]?.perfil_investidor || null };
+    if (mercado && row.result?.mercadoVazio === true) {
+      const desde = new Date(Date.now() - NADA_MUDOU_DIAS * DIA_MS).toISOString();
+      const vz = await Promise.all([
+        uuid ? sb(`imoveis_leilao?id=eq.${id}&select=area_m2&limit=1`) : null,
+        sb(`geracao_custos?funcao=eq.mercadologico&ok=is.false&user_id=eq.${ownerId}&imovel_id=eq.${id}&criado_em=gte.${desde}&select=id&limit=${MAX_SEM_RESULTADO}`),
+      ]);
+      const falhou = vz.find((r) => r && !r.ok);
+      if (falhou) throw new Error(`HTTP ${falhou.status}`);
+      const [lotes, tentativas] = await Promise.all(vz.map((r) => (r ? r.json() : [])));
+      return vazioSemNovidade(row, { ...dados, areaLote: lotes[0]?.area_m2, semResultado: tentativas.length }) ? { result: row.result, em: row.updated_at } : null;
+    }
     return (mercado ? mercadoSemMudanca(row, dados) : documentalSemMudanca(row, dados)) ? { result: row.result, em: row.updated_at } : null;
   } catch (e) { console.warn('[nada-mudou] não conferido (gera com IA):', e?.message || e); return null; }
 }

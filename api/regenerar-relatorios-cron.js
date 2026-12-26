@@ -276,13 +276,9 @@ export default async function handler(req, res) {
   // eternamente num mercado GENUINAMENTE raso (imóvel atípico sem comparáveis): passado o teto,
   // fica como "não estimado" (estado final correto). Ao PREENCHER, o flag some e para sozinho.
   let mktVazio = 0;
-  const MAX_VAZIO = 4;                 // BALANÇO qualidade × economia (novo pedido do dono): re-gera em
-                                       // background (a cada 6h) por ~24h — alinhado ao TETO de 24h que o
-                                       // dono definiu — até entregar com amostras. Antes eram 6 (~36h),
-                                       // o que re-gastava busca web à toa em praça genuinamente rasa.
-                                       // Cada tentativa é mais assertiva (pause_turn cap 8 + salvamento
-                                       // + índice semeando), então converge sem desperdício; ao
-                                       // preencher, o flag some e para sozinho.
+  // 2 repetições (dono, 26/12: "limite as tentativas repetidas"; eram 4). Com a original, são 3 pesquisas: o mesmo teto do
+  // clique (MAX_SEM_RESULTADO em _nada-mudou.js). Quem não tem metragem nem repete (vaziosComChance).
+  const MAX_VAZIO = 2;
   const idade48 = new Date(agora - 48 * 3600 * 1000).toISOString();
   try {
     const q = `analises_mercado?status=eq.concluida&result->>mercadoVazio=eq.true&regen_tentativas=lt.${MAX_VAZIO}`

@@ -1,6 +1,6 @@
 // Relatório refeito sem nada novo e repetição automática (25/12). Dados fictícios.
 import assert from 'node:assert/strict';
-import { formularioMudou, mercadoSemMudanca, documentalSemMudanca, laudoTemNovidade, vazioTemChance, relatorioSemMudanca } from '../../api/_nada-mudou.js';
+import { formularioMudou, mercadoSemMudanca, documentalSemMudanca, laudoTemNovidade, vazioTemChance, vazioSemNovidade, relatorioSemMudanca, MAX_SEM_RESULTADO } from '../../api/_nada-mudou.js';
 import { serveParaMercado, substituiArquivo, filaRapida, textoParaConferir, MODELO_ANEXO, MODELO_LEITURA } from '../../api/_apontamentos.js';
 
 const agora = Date.parse('2026-12-25T12:00:00Z');
@@ -55,6 +55,29 @@ assert.equal(vazioTemChance(vz, { areaLote: 80 }), true);
 assert.equal(vazioTemChance(vz, { ultimoAnexoEm: ha(1) }), true);
 assert.equal(vazioTemChance(vz, { ultimoAnexoEm: ha(9) }), false);
 assert.equal(vazioTemChance({ ...vz, inputs: { mercadoInputs: { areaM2: 70 } } }), true);
+
+// Pesquisa sem resultado (26/12): sem metragem não repete; com metragem, para depois do teto. Dado novo libera.
+const rv = { mercadoVazio: true, valorMercado: 0, mercado: {} };
+const lv = (area, x = {}) => linha({ result: rv, inputs: { mercadoInputs: { areaM2: area }, parecerInputs: pi({ areaM2: area }) }, ...x });
+const pv = (area, x = {}) => ({ mercadoInputs: { areaM2: area }, parecerInputs: pi({ areaM2: area }), agora, ...x });
+assert.equal(vazioSemNovidade(lv(0), pv(0)), true);
+assert.equal(vazioSemNovidade(lv(0), pv(90)), false); // digitou a metragem
+assert.equal(vazioSemNovidade(lv(0), pv(0, { areaLote: 80 })), false);
+assert.equal(vazioSemNovidade(lv(0), pv(0, { ultimoAnexoEm: ha(1) })), false);
+assert.equal(vazioSemNovidade(lv(0), pv(0, { docsManuais: [{ tipo: 'iptu' }] })), false);
+assert.equal(vazioSemNovidade(lv(90), pv(90, { semResultado: MAX_SEM_RESULTADO - 1 })), false);
+assert.equal(vazioSemNovidade(lv(90), pv(90, { semResultado: MAX_SEM_RESULTADO })), true);
+assert.equal(vazioSemNovidade(lv(90), pv(95, { semResultado: 9 })), false);
+assert.equal(vazioSemNovidade(lv(90, { updated_at: ha(24 * 8) }), pv(90, { semResultado: 9 })), false);
+assert.equal(vazioSemNovidade(linha(), pv(90, { semResultado: 9 })), false); // relatório bom não passa por aqui
+// Pelo banco: conta as tentativas; se a contagem não puder ser lida, gera.
+const agoraReal = new Date(Date.now() - 36e5).toISOString();
+const banco = (n, okCustos = true) => async (p) => ({ ok: okCustos || !p.startsWith('geracao_custos'), status: 500, json: async () => (
+  p.startsWith('analises_mercado') ? [lv(90, { updated_at: agoraReal })] : p.startsWith('geracao_custos') ? Array(n).fill({ id: 1 }) : p.startsWith('imoveis_leilao') ? [{ area_m2: 90 }] : []) });
+const pb = { tabela: 'analises_mercado', ownerId: 'u', imovelId: '00000000-0000-0000-0000-000000000000', mercadoInputs: { areaM2: 90 }, parecerInputs: pi({ areaM2: 90 }) };
+assert.equal((await relatorioSemMudanca(banco(3), pb))?.result.mercadoVazio, true);
+assert.equal(await relatorioSemMudanca(banco(1), pb), null);
+assert.equal(await relatorioSemMudanca(banco(3, false), pb), null);
 
 // Leitura rápida: quando serve ao mercado e quando pode ficar no lugar do arquivo.
 const cond = (n) => Array(n).fill({ tema: 't', texto: 'x' });

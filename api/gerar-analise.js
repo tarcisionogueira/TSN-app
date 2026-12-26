@@ -2272,11 +2272,11 @@ export default async function handler(req, res) {
 
   // NADA MUDOU DESDE O ÚLTIMO (25/12): devolve o pronto em vez de pagar a IA de novo. "Refazer mesmo assim" manda `refazer`.
   if (!isCron && !primeiraDoDono && body.refazer !== true) {
-    const pronto = await relatorioSemMudanca(sb, { tabela: 'analises_mercado', ownerId, imovelId, parecerInputs, docsManuais });
+    const pronto = await relatorioSemMudanca(sb, { tabela: 'analises_mercado', ownerId, imovelId, mercadoInputs, parecerInputs, docsManuais });
     if (pronto) {
       if (!donoVeLeiloeiro) limparLeiloeiroDoRelatorio(pronto.result);
       await logAtividade(ownerId, 'relatorio_sem_mudanca', 'Mercadológico: pedido para refazer sem nada novo, relatório pronto devolvido (sem IA)', { imovelId: String(imovelId), em: pronto.em });
-      res.status(200).json({ ok: true, result: pronto.result, cota: null, mercadoVazio: false, semMudanca: true, geradoEm: pronto.em });
+      res.status(200).json({ ok: true, result: pronto.result, cota: null, mercadoVazio: pronto.result?.mercadoVazio === true, semMudanca: true, geradoEm: pronto.em });
       return;
     }
   }

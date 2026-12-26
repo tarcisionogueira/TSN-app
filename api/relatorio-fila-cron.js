@@ -18,6 +18,7 @@ import { isCronAuthorized } from './_auth.js';
 import { entregarRelatorioWa } from './_relatorio-wa.js';
 import { entregarFilaEquipe } from './_wa-envio-equipe.js';
 import { sementeDoLote } from '../src/lib/viabilidade-vazio.js';
+import { relatorioSemMudanca } from './_nada-mudou.js';
 import { calcularMetricasCenario, calcularTetoLance } from '../src/utils/calculos.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -147,8 +148,12 @@ export default async function handler(req, res) {
     if ((pedido.tipo === 'mercado' || pedido.tipo === 'ambos') && await jaFeito('analises_mercado')) {
       resultado.mercado = { gravado: true, reaproveitado: true };
     } else if (pedido.tipo === 'mercado' || pedido.tipo === 'ambos') {
-      const r = await chamar('gerar-analise', { ...meta, ...entradaMercado(row) });
-      resultado.mercado = { ...r, gravado: await provar('analises_mercado', row.id, pedido.para_user_id, inicio) };
+      // Já pesquisado sem resultado e sem nada novo (26/12): devolve o que existe, sem pagar a IA de novo.
+      const entrada = entradaMercado(row);
+      const pronto = await relatorioSemMudanca(sb, { tabela: 'analises_mercado', ownerId: pedido.para_user_id, imovelId: row.id, ...entrada });
+      const repetido = pronto?.result?.mercadoVazio === true;
+      const r = repetido ? { reaproveitado: true, semNovidadeDesde: pronto.em } : await chamar('gerar-analise', { ...meta, ...entrada });
+      resultado.mercado = { ...r, gravado: repetido || await provar('analises_mercado', row.id, pedido.para_user_id, inicio) };
       if (!resultado.mercado.gravado) throw new Error(`mercadológico não gravou (HTTP ${r.http}${r.erro ? `: ${r.erro}` : ''})`);
     }
     if ((pedido.tipo === 'documental' || pedido.tipo === 'ambos') && await jaFeito('analises_documental')) {

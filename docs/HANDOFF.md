@@ -16,6 +16,8 @@
   resposta mínima, e a primeira recusa por saldo avisa o dono na hora (`avisarClaudeParou`).
 - **Custo a acompanhar:** no Claude, 2 relatórios de mercado em 25/12 saíram a US$ 0,35 cada; antes ficavam em US$ 0,04 a 0,18 (78 em 30 dias). Com 10 no
   Claude, o health-check manda um push com a comparação (`_avaliacao-claude.js`; o motor fica em `geracao_custos.meta.motor`). Teste: `testar:ia-troca-automatica`.
+- **Limite de pesquisa sem resultado (dono, mesmo dia):** um lote sem metragem foi pesquisado 7 vezes à toa (US$ 1,00). Sem metragem, não repete; com
+  metragem, para em 3 pesquisas em 7 dias (cron, clique e fila; `vazioSemNovidade` em `_nada-mudou.js`). Metragem ou documento novo libera; "Refazer mesmo assim" também.
 - **Áudio em pausa:** o Claude não recebe áudio. Sem crédito no Gemini, a IA sempre pede por escrito (`pedirPorEscrito`, garantido no código) e ninguém é
   avisado no celular. Cada áudio novo tenta transcrever, então volta sozinho quando o dono recarregar.
 - **Push:** crítico avisa uma vez por ocorrência (era a cada 12 h). Entre 22h e 7h só pagamento, cliente travado, Fred sem IA e sessão do WhatsApp caída; a regra é `alerta_pode_avisar` no banco.

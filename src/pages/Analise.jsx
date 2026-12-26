@@ -1724,7 +1724,9 @@ export default function Analise() {
     if (!em) return null;
     return (
       <div style={{ fontSize:12.5, color:'#475569', lineHeight:1.5 }}>
-        Nada mudou neste imóvel desde {new Date(em).toLocaleDateString('pt-BR')}, então mantivemos o relatório pronto.{' '}
+        {qual === 'mercado' && analiseEntry?.result?.mercadoVazio
+          ? <>Já pesquisamos este imóvel e não foi possível calcular o valor. Uma nova pesquisa só ajuda com um dado novo, como a metragem ou outro documento.</>
+          : <>Nada mudou neste imóvel desde {new Date(em).toLocaleDateString('pt-BR')}, então mantivemos o relatório pronto.</>}{' '}
         <button onClick={() => (qual === 'mercado' ? gerarRelMercado(null, { refazer: true }) : gerarRelDocumental(false, false, true))}
           style={{ background:'none', border:'none', padding:0, color:cor, fontWeight:800, fontSize:12.5, cursor:'pointer', textDecoration:'underline' }}>Refazer mesmo assim</button>
       </div>
