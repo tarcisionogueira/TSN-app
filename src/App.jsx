@@ -23,6 +23,7 @@ const ChatSuporte = lazy(() => import('./components/ChatSuporte'));
 const BoasVindasModal = lazy(() => import('./components/BoasVindasModal'));
 import SenhaPendenteModal from './components/SenhaPendenteModal';
 import { useVezDoModal } from './utils/filaModais';
+import { useTelaDeApp } from './utils/telaDeApp';
 import PwaInstall from './components/PwaInstall.jsx';
 // Páginas carregadas SOB DEMANDA (code-splitting): cada rota vira um chunk próprio,
 // então o navegador baixa só a tela que o usuário abre — abertura mais rápida e menos
@@ -313,6 +314,9 @@ function MainLayout() {
   const { ativo, isLoggedIn, inadimplenteDias, role, loading, user, roleSimulado } = useAuth();
   const loc = useLocation();
   const [showBonus, setShowBonus] = useState(false);
+  // Atendimento é ferramenta de trabalho, não página do site: sem rodapé e sem a página rolar por trás (26/12, dono).
+  const telaDeApp = isLoggedIn && loc.pathname === '/atendimento';
+  useTelaDeApp(telaDeApp);
 
   useEffect(() => {
     // LIMPAR no logout/troca de usuário, não só "não buscar": o `return` puro deixava o
@@ -358,7 +362,7 @@ function MainLayout() {
     if (loc.pathname === '/' && window.location.pathname.startsWith('/atendimento')) return <Navigate to="/atendimento" replace />;
   }
   return (
-    <div style={{ minHeight: '100dvh', background: '#f1f5f9', fontFamily: "'Inter', sans-serif", display: 'flex', flexDirection: 'column' }}>
+    <div className={telaDeApp ? 'app-casca' : undefined} style={{ ...(telaDeApp ? {} : { minHeight: '100dvh' }), background: '#f1f5f9', fontFamily: "'Inter', sans-serif", display: 'flex', flexDirection: 'column' }}>
       <Header />
       {isLoggedIn && inadimplenteDias > 0 && <PopupInadimplente dias={inadimplenteDias} />}
       {/* `user &&` além do estado: o popup depende de user.id e o showBonus é assíncrono —
@@ -380,7 +384,7 @@ function MainLayout() {
       {/* 17/12 (dono): popup "Sugestão para você" DESLIGADO — 5 meses, 86% fechado no ×, 9% clique, 0 relatório gerado.
           Componente mantido em src/components/SugestaoImovel.jsx; para religar, reimporte (lazy) e renderize aqui. */}
       <Suspense fallback={null}><ChatSuporte /></Suspense>
-      <main style={{ flex: 1 }}>
+      <main className={telaDeApp ? 'app-miolo' : undefined} style={{ flex: 1 }}>
         <Suspense fallback={<PageLoading />}>
         <Routes>
           {/* Visitante vê a Landing de marketing; cliente logado vê a Home por plano.
@@ -492,7 +496,7 @@ function MainLayout() {
       {/* A Landing pré-login já tem rodapé PRÓPRIO (completo). Sem esta condição, o layout
           empilhava DOIS rodapés na home do visitante — o próprio + este global — com uma
           faixa clara entre eles ("excesso no fim da página"). Demais telas usam este. */}
-      {!(loc.pathname === '/' && !isLoggedIn) && <Footer />}
+      {!telaDeApp && !(loc.pathname === '/' && !isLoggedIn) && <Footer />}
     </div>
   );
 }

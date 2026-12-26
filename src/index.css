@@ -12,6 +12,15 @@ body { font-family: 'Inter', sans-serif; background: #f1f5f9; margin: 0; }
    (overflow-x:auto no wrapper), então não são afetadas. */
 #root { overflow-x: clip; }
 
+/* TELA DE APP (26/12, src/utils/telaDeApp.js) — hoje só o Atendimento: a página fica parada e só `.app-miolo` rola.
+   Sem rodapé e sem rolagem da página, não há "parte preta" para onde a tela possa correr. */
+html.tela-app, html.tela-app body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+.app-casca { position: relative; top: var(--app-topo, 0px); height: var(--app-altura, 100dvh); overflow: hidden; }
+.app-casca > header { flex-shrink: 0; }
+.app-casca > .app-miolo { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+/* Janela que cobre a tela no celular (conversa, escrever e-mail): acompanha o teclado em vez de ficar atrás dele. */
+.app-tela-cheia { position: fixed; left: 0; right: 0; top: var(--app-topo, 0px); height: var(--app-altura, 100dvh); }
+
 /* ═══ O ZOOM DO iPHONE QUE NUNCA VOLTA (14/08) ═══════════════════════════════════════════
    Sintoma relatado pelo dono: "ao navegar de uma tela para outra perde o dimensionamento,
    tenho que dar zoom out para ver direito". A tela aparece deslocada, com o logo e o menu ☰

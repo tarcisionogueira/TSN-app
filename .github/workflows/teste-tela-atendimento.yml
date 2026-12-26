@@ -1,0 +1,44 @@
+name: Tela do Atendimento (navegador)
+
+# 26/12: rodapé preto aparecendo dentro do app no iPhone. Navegador roda aqui, nunca no notebook do dono. Banco simulado.
+on:
+  push:
+    paths: ['src/pages/Atendimento.jsx', 'src/components/CaixaEmail.jsx', 'src/App.jsx', 'src/index.css', 'src/utils/telaDeApp.js', 'scripts/testes/atendimento-tela-de-app.mjs', '.github/workflows/teste-tela-atendimento.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tela:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VITE_SUPABASE_URL: https://teste.supabase.co
+      VITE_SUPABASE_ANON_KEY: chave-de-teste
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+      - name: Navegadores e build ao mesmo tempo
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.56.1
+          npx vite build > build.log 2>&1 & B=$!
+          npx playwright install --with-deps webkit chromium
+          wait $B || { tail -40 build.log; exit 1; }
+      - name: Testar a tela
+        run: |
+          npx vite preview --port 4173 --host 127.0.0.1 &
+          for i in $(seq 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          node scripts/testes/atendimento-tela-de-app.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: fotos
+          path: fotos
+          retention-days: 5

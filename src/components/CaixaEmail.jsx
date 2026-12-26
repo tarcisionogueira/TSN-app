@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Inbox, ShieldAlert, Send, Trash2, RefreshCw, PenSquare, Reply, Forward, Ban, Paperclip, X, Loader2, ReplyAll, Search, Undo2, MessageCircle, AlertCircle, ArrowLeft, FileText, Mail, MailOpen, Minus, Maximize2, Minimize2, EllipsisVertical, ChevronLeft, ChevronRight, ChevronDown, Keyboard, Clock } from 'lucide-react';
 import { useIsMobile } from '../utils/useIsMobile';
+import { irAoTopo } from '../utils/telaDeApp';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { apiCall } from '../utils/apiCall';
@@ -567,7 +568,7 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
     setConversa(msgs);
     setVerMais({});
     setAtiva(msgs.find(x => x.id === base.id) || msgs[msgs.length - 1]);
-    if (estreito) window.scrollTo({ top: 0, behavior: 'smooth' }); // a conversa ocupa o lugar da lista
+    if (estreito) irAoTopo('smooth'); // a conversa ocupa o lugar da lista
     const naoLidas = msgs.filter(x => !x.lido && x.direcao === 'entrada').map(x => x.id);
     if (naoLidas.length) {
       const { data: up, error: eUp } = await supabase.from('email_caixa').update({ lido: true }).in('id', naoLidas).select('id,pasta');
@@ -1430,7 +1431,7 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
       {/* Tela larga (23/11, dono): o leitor fica PRESO na tela, ao lado da lista, e rola sozinho — o corpo do
           e-mail desce sem levar a lista e as pastas junto. No celular segue a rolagem da página. */}
       <div ref={leitorRef} style={{ background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', minHeight: estreito ? 0 : 420, minWidth: 0, display: estreito && !ativa ? 'none' : undefined,
-        ...(estreito ? {} : { position: 'sticky', top: 12, maxHeight: 'calc(100vh - 24px)', overflowY: 'auto', overscrollBehavior: 'contain' }) }}>
+        ...(estreito ? {} : { position: 'sticky', top: 12, maxHeight: 'calc(100dvh - 100px)', overflowY: 'auto', overscrollBehavior: 'contain' }) }}>
         {estreito && ativa && (
           <button onClick={() => { setAtiva(null); setConversa([]); }} style={{ ...btn(false), margin: '12px 12px 0' }}><ArrowLeft size={14} /> Voltar à lista</button>
         )}
@@ -1654,7 +1655,7 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
         const cheia = tamCompor === 'max' && !estreito;
         // Celular (04/12): o cabeçalho do app (sticky, z 1100) tapava o topo da janela — De/Para ficavam
         // embaixo dele sem como rolar. A janela cobre a tela inteira por cima dele, respeitando o entalhe.
-        const posicao = estreito ? { inset: 0, borderRadius: 0, zIndex: 1150, paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }
+        const posicao = estreito ? { borderRadius: 0, zIndex: 1150, paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }
           : minimizada ? { right: 24, bottom: 0, width: 320, borderRadius: '12px 12px 0 0' }
           : cheia ? { top: '4vh', left: '50%', transform: 'translateX(-50%)', width: 'min(1000px, 94vw)', height: '92vh', borderRadius: 12 }
           : { right: 24, bottom: 0, width: 'min(580px, calc(100vw - 48px))', height: 'min(660px, 88vh)', borderRadius: '12px 12px 0 0' };
@@ -1666,7 +1667,7 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
             celular quem fecha é o × do topo — o flutuante some enquanto ela estiver aberta. */}
         {estreito && <style>{'.botao-voltar-flutuante{display:none!important}'}</style>}
         {/* z 1150 (11/12): acima do cabeçalho do app (1100) também no computador — em tela cheia o topo da janela ficava embaixo dele. */}
-        <div role="dialog" aria-label={titulo} style={{ position: 'fixed', zIndex: 1150, ...posicao, background: 'white', border: '1px solid #e2e8f0', boxShadow: '0 8px 32px rgba(15,23,42,.25)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div role="dialog" aria-label={titulo} className={estreito ? 'app-tela-cheia' : undefined} style={{ ...(estreito ? {} : { position: 'fixed' }), zIndex: 1150, ...posicao, background: 'white', border: '1px solid #e2e8f0', boxShadow: '0 8px 32px rgba(15,23,42,.25)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div onClick={minimizada ? () => setTamCompor('normal') : undefined} title={minimizada ? 'Abrir' : undefined}
               style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '6px 6px 6px 14px', background: '#f1f5f9', cursor: minimizada ? 'pointer' : 'default', flexShrink: 0 }}>
               <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13.5, color: '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

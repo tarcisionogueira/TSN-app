@@ -14,6 +14,7 @@ import { autocorrigir } from '../utils/autocorrigir';
 import { lerRascunho, salvarRascunho } from '../utils/rascunhos';
 import RespostasProntas from '../components/RespostasProntas';
 import CaixaEmail from '../components/CaixaEmail';
+import { irAoTopo } from '../utils/telaDeApp';
 import PainelAbordagens from '../components/PainelAbordagens';
 import CampanhasWa from '../components/CampanhasWa';
 import { useIsMobile } from '../utils/useIsMobile';
@@ -389,9 +390,7 @@ export default function Atendimento() {
     window.history.pushState({ ...(window.history.state || {}), atdConversa: true }, '');
     const aoVoltar = () => setChamadoAtivo(null);
     window.addEventListener('popstate', aoVoltar);
-    const body = document.body; const antes = body.style.overflow;
-    body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('popstate', aoVoltar); body.style.overflow = antes; };
+    return () => window.removeEventListener('popstate', aoVoltar);
   }, [telaCheiaCel, chamadoAtivo?.id]);
   const fecharConversaCel = () => {
     if (window.history.state?.atdConversa) window.history.back();
@@ -881,15 +880,8 @@ export default function Atendimento() {
     ['alertas', 'Alertas', Bell, ehDonoSistema],
   ].filter((t) => t[3]);
   const telaAtual = telas.some((t) => t[0] === modo) ? modo : 'chamados';
-  const telaTravada = !estreito && telaAtual === 'chamados';
-  useEffect(() => {
-    if (!telaTravada) return undefined;
-    const html = document.documentElement; const body = document.body;
-    const antes = [html.style.overflow, body.style.overflow];
-    html.style.overflow = 'hidden'; body.style.overflow = 'hidden';
-    window.scrollTo(0, 0);
-    return () => { html.style.overflow = antes[0]; body.style.overflow = antes[1]; };
-  }, [telaTravada]);
+  // A página não rola em nenhuma tela daqui (useTelaDeApp, no App.jsx). Trocar de tela começa do topo.
+  useEffect(() => { irAoTopo(); }, [telaAtual]);
   const menuTelas = telas.length > 1 && (
     // Tamanho fixo (24/09, pedido do dono): a grade da página não estica os botões.
     <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', alignSelf: 'start', flexWrap: 'wrap' }}>
@@ -911,7 +903,7 @@ export default function Atendimento() {
         {telaAtual === 'email' && <CaixaEmail soPessoal={papelAtendimento === 'advogado'} ehDono={papelAtendimento === 'admin'} />}
         {telaAtual === 'campanhas' && (
           <CampanhasWa key={campanhasVer}
-            onNova={() => { setModo('chamados'); setDestinoNova('publico'); setNovaConversa(false); setTimeout(() => setNovaConversa(true), 0); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+            onNova={() => { setModo('chamados'); setDestinoNova('publico'); setNovaConversa(false); setTimeout(() => setNovaConversa(true), 0); irAoTopo(); }} />
         )}
         {telaAtual === 'agenda' && <AgendaReunioes pessoaInicial={agendaPara} aoAbrirConversa={abrirDaAgenda} />}
         {telaAtual === 'painel' && <PainelAbordagens />}
@@ -1339,9 +1331,9 @@ export default function Atendimento() {
           <LinksVendaAtendimento canal="equipe" />
         </div>
       ) : (
-        <div onTouchStart={estreito ? arrastoInicio : undefined} onTouchEnd={estreito ? arrastoFim : undefined}
+        <div className={estreito ? 'app-tela-cheia' : undefined} onTouchStart={estreito ? arrastoInicio : undefined} onTouchEnd={estreito ? arrastoFim : undefined}
           style={estreito
-            ? { position: 'fixed', inset: 0, zIndex: 1300, height: '100dvh', background: 'white', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+            ? { zIndex: 1300, background: 'white', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
             : { background: 'white', borderRadius: 14, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden', ...PAINEL_FIXO }}>
 
           {/* Cabeçalho do chamado ativo — compacto (14/12, dono: "mal consigo ver a conversa"): o perfil e os
