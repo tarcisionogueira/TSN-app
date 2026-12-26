@@ -573,6 +573,13 @@ Duas decisões de projeto que valem entender antes de mexer:
 
 **Ao criar leitura externa nova, é mais barato acertar do que explicar depois.**
 
+## 🖥️ Playwright NÃO roda no notebook do dono (dono, 26/12)
+
+Os testes com navegador (Playwright/Chromium, inclusive scripts temporários de medição ou foto) usam 100% do processador e
+travam a máquina. **Rode-os na nuvem, no GitHub Actions.** Só rode no notebook com autorização do dono pedida ANTES, para
+aquela vez, e então: um teste por vez, em prioridade baixa, com tempo limite. No final, confirme que nenhum
+`chrome-headless-shell` ficou aberto (`Get-Process chrome-headless-shell`) e diga isso ao dono.
+
 ## Stack
 - **Frontend:** React + Vite → Vercel (Pro)
 - **Backend:** Vercel Serverless Functions (Edge + Node.js)
