@@ -35,6 +35,9 @@
   metragem, para em 3 pesquisas em 7 dias (cron, clique e fila; `vazioSemNovidade` em `_nada-mudou.js`). Metragem ou documento novo libera; "Refazer mesmo assim" também.
 - **Áudio em pausa:** o Claude não recebe áudio. Sem crédito no Gemini, a IA sempre pede por escrito (`pedirPorEscrito`, garantido no código) e ninguém é
   avisado no celular. Cada áudio novo tenta transcrever, então volta sozinho quando o dono recarregar.
+- **Crédito do Gemini recarregado (26/12, ~13h40):** conferido por `cron-manual.yml` → `/api/diagnostico-gemini`. O aviso dos 10 relatórios passou a somar
+  Claude e Gemini. Áudio que falhou sem crédito NÃO volta sozinho: até 24 h, zere `midia_arquivado_em` e `midia_destino` que o responder transcreve; depois disso,
+  `cron-manual.yml` com POST em `/api/wa-audio?id=<id>` (o log é público, então a resposta não traz a fala).
 - **Push:** crítico avisa uma vez por ocorrência (era a cada 12 h). Entre 22h e 7h só pagamento, cliente travado, Fred sem IA e sessão do WhatsApp caída; a regra é `alerta_pode_avisar` no banco.
   O resto sai num push só às 7h (`avisarPendentes`). "Normalizou" não vai mais ao celular: fica na central e no e-mail de resumo.
 - **Health-check** passou de 3h/19h para 7h/19h. Teste: `npm run testar:alertas-menos-push`.

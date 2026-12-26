@@ -33,10 +33,11 @@ assert.equal(alertas.length, 1); assert.equal(alertas[0].p_chave, 'health:Claude
 gemini = 402;
 assert.equal((await anthropicFetch(op)).status, 400, 'as duas sem crédito: erro de verdade, nunca resposta vazia');
 
-// Avaliação: só com 10 entregues no Claude, e uma vez só.
-const L = (n, motor, usd, ok = true) => Array.from({ length: n }, () => ({ ok, custo_micro: usd * 1e6, meta: { motor } }));
-assert.equal(resumoAvaliacao([...L(9, 'claude-haiku-4-5', 0.3), ...L(5, 'gemini', 0.08)]), null);
-assert.match(resumoAvaliacao([...L(10, 'claude-haiku-4-5', 0.3), ...L(2, 'claude-haiku-4-5', 0.1, false), ...L(5, 'gemini', 0.08)]), /10 relatórios.*US\$ 0,30 cada, 2 sem resultado.*US\$ 0,08 em 5/);
+// Avaliação: com 10 entregues somando os dois motores, e uma vez só. Falha e relatório reaproveitado não contam.
+const L = (n, motor, usd, ok = true, extra = {}) => Array.from({ length: n }, () => ({ ok, custo_micro: usd * 1e6, meta: { motor, ...extra } }));
+assert.equal(resumoAvaliacao([...L(4, 'claude-haiku-4-5', 0.3), ...L(5, 'gemini', 0.08), ...L(3, 'gemini', 0.08, false), ...L(3, 'gemini', 0, true, { reaproveitado: true }), ...L(3, 'base', 0)]), null);
+assert.match(resumoAvaliacao([...L(4, 'claude-haiku-4-5', 0.3), ...L(2, 'claude-haiku-4-5', 0.1, false), ...L(6, 'gemini', 0.08)]), /^10 relatórios.*Gemini: 6, média de US\$ 0,08 cada, 0 sem resultado.*Claude: 4, média de US\$ 0,30 cada, 2 sem resultado/);
+assert.match(resumoAvaliacao(L(10, 'gemini', 0.08)), /Claude: nenhum/);
 let existe = [];
 const sb = async (p) => new Response(JSON.stringify(p.startsWith('alertas_central') ? existe : L(10, 'claude-haiku-4-5', 0.3)));
 assert.equal(await avaliarRelatoriosClaude(sb), true); assert.equal(alertas.at(-1).p_chave, CHAVE);

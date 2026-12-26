@@ -1,6 +1,6 @@
 /**
- * AVALIAÇÃO DOS RELATÓRIOS NO CLAUDE (26/12, dono: "me atualize depois de 10 relatórios no Claude"). Roda no health-check: quando 10
- * mercadológicos entregues tiverem feito a pesquisa no Claude, manda UM push com custo e falhas ao lado dos do Gemini. Uma vez só.
+ * AVALIAÇÃO DOS RELATÓRIOS DE MERCADO (26/12, dono: "me atualize depois de 10 relatórios"; com o Gemini de volta, "conte os relatórios
+ * dos dois"). Roda no health-check: com 10 mercadológicos entregues, somando Claude e Gemini, manda UM push com custo e falhas de cada um.
  */
 import { registrarAlerta, avisarDono } from './_alertas.js';
 
@@ -12,10 +12,12 @@ const us = (v) => `US$ ${v.toFixed(2).replace('.', ',')}`;
 /** Resumo a partir das linhas de geracao_custos, ou null enquanto não chega ao alvo. Puro. */
 export function resumoAvaliacao(linhas = []) {
   const doMotor = (re) => linhas.filter((x) => re.test(String(x.meta?.motor || '')) && !x.meta?.reaproveitado);
-  const claude = doMotor(/^claude/), ok = claude.filter((x) => x.ok), gemini = doMotor(/^gemini/).filter((x) => x.ok);
-  if (ok.length < ALVO) return null;
-  return `${ok.length} relatórios de mercado no Claude: média de ${us(media(ok))} cada, ${claude.length - ok.length} sem resultado.`
-    + (gemini.length ? ` No Gemini: ${us(media(gemini))} em ${gemini.length}.` : ' Referência do Gemini até 24/12: US$ 0,04 a 0,18.');
+  const motores = [['Gemini', doMotor(/^gemini/)], ['Claude', doMotor(/^claude/)]].map(([nome, todos]) => ({ nome, todos, ok: todos.filter((x) => x.ok) }));
+  const total = motores.reduce((s, m) => s + m.ok.length, 0);
+  if (total < ALVO) return null;
+  const parte = ({ nome, todos, ok }) => (!todos.length ? `${nome}: nenhum.`
+    : `${nome}: ${ok.length}${ok.length ? `, média de ${us(media(ok))} cada` : ''}, ${todos.length - ok.length} sem resultado.`);
+  return `${total} relatórios de mercado entregues. ${motores.map(parte).join(' ')}`;
 }
 
 /** `sb(path)` lê o PostgREST. Devolve true quando avisou agora. Falha de leitura LANÇA. */
@@ -27,8 +29,8 @@ export async function avaliarRelatoriosClaude(sb) {
   if (!r.ok) throw new Error(`geracao_custos HTTP ${r.status}`);
   const detalhe = resumoAvaliacao(await r.json());
   if (!detalhe) return false;
-  const a = await registrarAlerta({ chave: CHAVE, origem: 'ia', nivel: 'saber', titulo: 'Avaliação: 10 relatórios no Claude', detalhe });
+  const a = await registrarAlerta({ chave: CHAVE, origem: 'ia', nivel: 'saber', titulo: 'Avaliação: 10 relatórios de mercado', detalhe });
   if (!a.registrado) return false; // sem registro não há trava de repetição: tenta na próxima rodada
-  await avisarDono({ title: '📊 10 relatórios no Claude', body: detalhe, tag: CHAVE });
+  await avisarDono({ title: '📊 10 relatórios de mercado', body: detalhe, tag: CHAVE });
   return true;
 }

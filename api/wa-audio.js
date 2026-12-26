@@ -7,10 +7,13 @@
  * Só equipe (mesmos papéis de /api/atendimento-whatsapp). Lê o arquivo guardado no bucket privado; áudio anterior a
  * 12/12 (ou que não foi guardado) é baixado da Meta/Evolution na hora e guardado, para não depender da mídia da Meta,
  * que expira. Falha diz o motivo (nunca devolve áudio vazio como se fosse o áudio).
+ *
+ * POST com o CRON_SECRET (26/12): a sessão retranscreve pelo cron-manual.yml o áudio que falhou sem crédito e já saiu das 24 h do
+ * responder. O registro do GitHub é PÚBLICO: por esse caminho a resposta nunca traz a fala nem o motivo detalhado.
  */
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
-import { getUser } from './_auth.js';
+import { getUser, isCronAuthorized } from './_auth.js';
 import { motivoLegivel } from './_credito-gemini.js';
 import { baixarMidia, guardarAudio, ehAudio, transcreverBytes, textoDoAudio, AUDIO_SEM_FALA } from './_wa-audio.js';
 
@@ -28,13 +31,16 @@ async function ler(path) {
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') { res.status(405).json({ error: 'Método não permitido' }); return; }
   if (!SB || !SVC) { res.status(500).json({ error: 'Supabase não configurado' }); return; }
-  const user = await getUser(req);
-  if (!user) { res.status(401).json({ error: 'Não autenticado' }); return; }
+  const viaCron = req.method === 'POST' && isCronAuthorized(req);
+  const user = viaCron ? null : await getUser(req);
+  if (!viaCron && !user) { res.status(401).json({ error: 'Não autenticado' }); return; }
   const id = String(req.query?.id || '').trim();
   if (!/^\d{1,18}$/.test(id)) { res.status(400).json({ error: 'id inválido' }); return; }
   try {
-    const [perfil] = await ler(`perfis?id=eq.${user.id}&select=role`);
-    if (!perfil || !ROLES_STAFF.includes(perfil.role)) { res.status(403).json({ error: 'Apenas equipe' }); return; }
+    if (!viaCron) {
+      const [perfil] = await ler(`perfis?id=eq.${user.id}&select=role`);
+      if (!perfil || !ROLES_STAFF.includes(perfil.role)) { res.status(403).json({ error: 'Apenas equipe' }); return; }
+    }
     const [m] = await ler(`wa_mensagens?id=eq.${id}&select=id,tipo,direcao,midia,midia_destino`);
     if (!m || !ehAudio(m.tipo) || !m.midia?.id) { res.status(404).json({ error: 'Áudio não encontrado' }); return; }
 
@@ -77,6 +83,7 @@ export default async function handler(req, res) {
         body: JSON.stringify(campos), signal: AbortSignal.timeout(8000),
       });
       if (!up.ok) throw new Error(`transcrição não gravada (HTTP ${up.status})`);
+      if (viaCron) { res.status(200).json({ ok: true, com_fala: !!texto }); return; }
       res.status(200).json({ ok: true, texto: texto || null, segundos_aprox: Math.round(bytes.length / 4000), kb: Math.ceil(bytes.length / 1024) });
       return;
     }
@@ -86,6 +93,7 @@ export default async function handler(req, res) {
   } catch (e) {
     const motivo = String(e?.message || e).slice(0, 200);
     console.error(`[wa-audio] ${id}:`, motivo);
+    if (viaCron) { res.status(502).json({ error: 'falhou; motivo no log da Vercel' }); return; }
     res.status(502).json({ error: /gemini/i.test(motivo) ? `Não consegui transcrever: ${motivoLegivel(motivo)}` : `Não consegui buscar o áudio: ${motivo}` });
   }
 }
