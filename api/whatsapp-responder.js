@@ -162,6 +162,8 @@ const RE_CARIMBO = /\[\s*(?:mensagem|aviso) de \d{1,2}\/\d{1,2}[^\]\n]{0,300}(?:
 export function limparSaidaWa(texto) {
   return String(texto || '')
     .replace(RE_CARIMBO, '')
+    // O Fred é "ele" (26/12: saiu "obrigada"). "Você não é obrigada a comprar" fala dela e fica.
+    .replace(/(?<!\b(?:é|ser|foi|está|fica|seja|sou|sendo)\s)\b([Oo])brigada\b(?!\s+a\b)/g, '$1brigado')
     .replace(/^\s*\[áudio[^\]]*\]\s*/i, '')   // a IA copiava a marca do áudio dela para a nossa resposta (ensaio de 24/12)
     .replace(/\[\[[A-Z]+:?[^\]]*\]?\]?/g, '')
     // Link de grupo do WhatsApp quem cola é o CÓDIGO (depois desta limpeza); se a IA escrever um, some calado —
@@ -1501,7 +1503,8 @@ async function atender(tel, pendentes) {
   let agendaFeita = null;
   if (out.agenda) {
     const daPessoa = mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => String(m.conteudo || ''));
-    agendaFeita = await executarAgenda({ sb, tel, conv, pedido: out.agenda, falas, base: out.resposta, historico: daPessoa });
+    agendaFeita = await executarAgenda({ sb, tel, conv, pedido: out.agenda, falas, base: out.resposta, historico: daPessoa,
+      nossas: mensagens.filter((m) => m.autor_tipo !== 'cliente').slice(-6).map((m) => String(m.conteudo || '')) });
     // Ela perguntou algo junto com a escolha: a explicação da IA vai na frente, sem perguntas.
     const antes = agendaFeita.gravou && falas.some((f) => /\?/.test(f)) ? semPerguntas(out.resposta) : '';
     out.resposta = [antes, agendaFeita.texto].filter(Boolean).join('\n\n');

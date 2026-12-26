@@ -79,7 +79,9 @@ export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
   const txt = String(resposta || '').replace(/\b(link|p[áa]gina) do cat[áa]logo\b/gi, '$1');   // "catálogo" é nome interno
   const link = txt.match(RE_LINK_VENDA)?.[0];
   if (!link || aceitouProduto(mensagens)) return pedirComprovante(entregarLinkVenda(txt, mensagens, catalogo), mensagens);
-  const aponta = (f) => RE_LINK_VENDA.test(f) || /\b(?:link|clique|clica|clicar|por aqui|aqui embaixo|abaixo|acess[ae]|garant[ae]\w*)\b/i.test(f) || /:\s*$/.test(f);
+  const aponta = (f) => RE_LINK_VENDA.test(f) || /\b(?:link|clique|clica|clicar|por aqui|aqui embaixo|abaixo|acess[ae]|garant[ae]\w*)\b/i.test(f) || /:\s*$/.test(f)
+    // Sem o link, a frase de pagamento fica solta (26/12): "Então vamos nele. Depois de pagar, me manda o print".
+    || /comprovante|depois de pagar|ap[óo]s o pagamento|compensad[oa]|vamos n(?:el[ea]|ess[ea])\b/i.test(f);
   const limpo = txt.split('\n').map((l) => l.split(/(?<=[.!?:])\s+/).filter((f) => !aponta(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   // Só vale a pergunta que já é sobre o produto; outra qualquer sairia junto e viraria interrogatório.
   if (limpo.split(/(?<=[.!?\n])\s*/).some((f) => /\?\s*$/.test(f) && /faz sentido|combina|te ajud|para voc[êe]/i.test(f)) && RE_PRODUTO.test(limpo)) return limpo;
