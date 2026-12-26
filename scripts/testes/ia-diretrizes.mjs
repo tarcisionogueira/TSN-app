@@ -157,3 +157,13 @@ const sc = revisarConsorcio('Consórcio ajuda, mas funciona diferente do leilão
 assert.match(sc, /A carta contemplada compra o imóvel numa venda comum, não no leilão\.?/); assert.doesNotMatch(sc, /reserva|já tem|faz mais sentido/); assert.match(sc, /650/); assert.match(sc, /cabe no seu mês\?$/);
 assert.match(revisarConsorcio('A carta não paga o lance do leilão, que é à vista.', notaSem), /não paga o lance do leilão/);
 console.log('✓ segundo leilão: dívida menor que a metade vale; sem capital não ouve "a reserva que você tem"');
+
+// 26/12 (dono): "não é pra ser um consultor de leilão via ia"; produtos e onde fica cada função, sim.
+{
+  const { LEILAO_SEM_PLANO, CONHECIMENTO_LEILAO } = await import('../../api/_conhecimento-leilao.js');
+  assert.match(LEILAO_SEM_PLANO, /NEM SEM ELA PERGUNTAR/); assert.match(LEILAO_SEM_PLANO, /ONDE FICA NO BIDPRO/); assert.doesNotMatch(CONHECIMENTO_LEILAO, /NEM SEM ELA PERGUNTAR/);
+  const { GATILHOS } = await import('../../api/_gatilhos.js'); assert.doesNotMatch(GATILHOS, /dica curta/);
+  const { limparSaidaWa } = await import('../../api/whatsapp-responder.js');
+  assert.equal(limparSaidaWa('Obrigada, Ana! Você não é obrigada a comprar.'), 'Obrigado, Ana! Você não é obrigada a comprar.');
+  console.log('✓ sem consultoria de graça, com o caminho das funções; Fred diz obrigado');
+}

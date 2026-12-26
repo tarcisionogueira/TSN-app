@@ -122,6 +122,41 @@ export function horasCitadas(falas = []) {
   for (const m of t.matchAll(/(?:\bas\s+(\d{1,2})(?![\d/])|\b(\d{1,2})\s*(?:h\b|hs\b|hrs?\b|horas?\b|h\d{2}|:\d{2}))/g)) { const h = Number(m[1] || m[2]); if (h <= 23) out.add(h); }
   return [...out];
 }
+const DIAS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
+const diaSemana = (iso) => new Date(`${chaveDia(iso)}T12:00:00Z`).getUTCDay();
+/** Dias da semana que a pessoa escreveu (0 = domingo). "Segunda opção" e "segunda praça" não são dia. Puro. */
+export function diasCitados(falas = []) {
+  const t = plano(falas.join('\n'));
+  return DIAS.map((d, i) => (new RegExp(`\\b${d}(?:[- ]feira)?\\b(?! (?:opcao|alternativa|praca|leilao|vez|casa|via|semana))`).test(t) ? i : -1)).filter((i) => i >= 0);
+}
+const EXTENSO = { nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19 };
+/**
+ * RESPOSTA CURTA À LISTA DE HORÁRIOS (26/12): "10" à oferta em que só segunda tinha 10h não era lida como hora, e a reunião não foi
+ * marcada. Devolve o ÚNICO horário livre da nossa última oferta que casa com a hora (e o dia, se dito), ou null. Puro.
+ */
+export function horarioEscolhido(falas = [], nossa = '', livres = [], agoraMs = Date.now()) {
+  const oferta = String(nossa || '');
+  if (!/hor[áa]rios livres|ainda tenho:/i.test(oferta)) return null;
+  const t = plano(falas.join(' ')).replace(/[^a-z0-9:\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+  const resto = t.replace(/\b(?:pode ser|pode|fica|entao|na|no|a|as|o|de|da|manha|tarde|horas?|hs?|sim|ok|prefiro|quero|melhor|por favor|para mim|pra mim|obrigad[oa]|bom dia|boa tarde|boa noite|feira|hoje|amanha)\b/g, ' ')
+    .replace(new RegExp(`\\b(?:${DIAS.join('|')})\\b`, 'g'), ' ').replace(/[-\s]+/g, ' ').trim();
+  const m = /^(?:(\d{1,2})(?:\s*h|:00|h00)?|([a-z]+))$/.exec(resto);
+  const h = m ? (m[1] ? Number(m[1]) : EXTENSO[m[2]]) : null;
+  if (h == null) return null;
+  const dias = diasCitados(falas);
+  const cabe = livres.filter((l) => {
+    const dm = parte(l.inicio, { day: '2-digit', month: '2-digit' });
+    const trecho = oferta.split(/;|\n/).find((x) => x.includes(`(${dm})`));
+    const hl = horaNum(l.inicio);
+    if (!trecho || !new RegExp(`às ${horaTexto(l.inicio)}(?!\\d)`).test(trecho) || (hl !== h && hl !== h + 12)) return false;
+    if (dias.length && !dias.includes(diaSemana(l.inicio))) return false;
+    if (/\bhoje\b/.test(t) && chaveDia(l.inicio) !== chaveDia(agoraMs)) return false;
+    return !/\bamanha\b/.test(t) || chaveDia(l.inicio) === chaveDia(agoraMs + 24 * 3600e3);
+  });
+  return cabe.length === 1 ? cabe[0] : null;
+}
+/** Não pediu horário nem escolheu: "ok", "vou ver com os meus filhos". Mandar a mesma lista de novo é insistir. Puro. */
+const naoPediuHorario = (falas) => { const t = plano(falas.join(' ')); return !/[?\d]|horario|quando|\bdia\b|marcar|agendar|agenda|reuniao|manha|tarde|noite|outr[oa]|semana/.test(t) && !diasCitados(falas).length; };
 const FORTES = new Set('sim s confirmo confirmado confirmada confirmadissimo pode ok okay okey certo combinado fechado perfeito beleza blz claro certeza isso estarei positivo 👍 ✅'.split(' '));
 const FRACAS = new Set('com vou eu por favor aqui la ate confirmar ser obrigado obrigada muito valeu bom boa dia tarde noite presenca reuniao a o minha esta 🙏 😊'.split(' '));
 /** A resposta é um "sim" limpo? Qualquer ressalva (hora, "mas", "não", pergunta) devolve false e a IA cuida. Puro. */
@@ -151,6 +186,9 @@ export function limparTextoAgenda(texto, reserva = null, { estrito = true } = {}
     const bate = reserva && hs.every((h) => h === hr);
     const falaDeReuniao = hs.length > 0 || /reuni|especialista|agenda|v[íi]deo|hor[áa]rio/i.test(f);
     if ((estrito || falaDeReuniao) && RE_AFIRMA.test(f) && !(bate && !RE_MUDA.test(f))) { tirou = 'afirmou'; return false; }
+    // Lista de dias e horas escrita pela IA ("Domingo, 28/12: 10h, 11h"): em 25/12 o dia da semana estava errado e a reunião também ficou.
+    if (estrito && !bate && ((hs.length && (diasCitados([f]).length || /\b\d{1,2}\/\d{1,2}\b/.test(f))) || /^[\s•*-]*\d{1,2}h(?:\d{2})?(?:\s*(?:,|e|ou|\/)\s*\d{1,2}h(?:\d{2})?)*[\s.]*$/i.test(f)
+      || /^[\s•*-]*(?:domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)[^.?!]{0,25}:\s*$/i.test(f))) { tirou = tirou || 'horario'; return false; }
     if (hs.length && !bate && /hor[áa]rio|reuni|conversa|especialista|dispon[íi]ve|livre|marcar|agendar|\?/i.test(f)) { tirou = tirou || 'horario'; return false; }
     return true;
   }).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -279,7 +317,7 @@ const zerar = (sb, tel, conv) => (Number(conv?.agenda_tentativas) ? sb('PATCH', 
  * Executa o pedido da IA. Devolve { texto, tipo, escalar? } — a mensagem PRONTA, já com o que o banco gravou.
  * `base` = o texto da IA já limpo (só aproveitado na oferta). Erro do banco vira mensagem honesta + equipe avisada.
  */
-export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base = '', historico = [], agoraMs = Date.now(), d = DEPS }) {
+export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base = '', historico = [], nossas = [], agoraMs = Date.now(), d = DEPS }) {
   const nome = nomeDeTratamento(conv?.nome_tratamento ? { escolhido: conv.nome_tratamento } : conv?.nome);
   const nomeCheio = String(conv?.nome || conv?.nome_tratamento || '').trim() || null;
   try {
@@ -287,6 +325,11 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
       const op = escolherOpcoes(await livresAgora(sb), pref);
       if (!op.length) return { texto: textoPassou(nome), tipo: TIPO_AGENDA, escalar: 'quer reunião e não há horário livre' };
       if (indisponivel) return { texto: textoIndisponivel(nome, op, agoraMs), tipo: TIPO_AGENDA };
+      // Já viu esta lista e não falou de horário (26/12, recebeu a mesma lista 3 vezes, até depois do "ok"): deixa a porta aberta e para.
+      if (pedido.acao === 'oferecer' && naoPediuHorario(falas) && nossas.some((t) => String(t || '').includes(listaHorarios(op, agoraMs)))) {
+        const porta = 'Quando quiser marcar, é só me dizer o dia e a hora por aqui.';
+        return { texto: [semPerguntas(base) || 'Combinado!', nossas.some((t) => String(t || '').includes(porta)) ? '' : porta].filter(Boolean).join('\n\n'), tipo: TIPO_AGENDA };
+      }
       return { texto: [semPerguntas(base), textoOferta(op, agoraMs)].filter(Boolean).join('\n\n'), tipo: TIPO_AGENDA };
     };
     if (pedido.acao === 'oferecer') return await oferecer(false, pedido.pref);
@@ -296,6 +339,16 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
       const hs = horasCitadas(falas); const h = horaNum(pedido.inicio);
       if (hs.length && !hs.some((x) => x === h || x + 12 === h)) {
         return await falhou(sb, tel, conv, nome, 'horário ambíguo') || await oferecer(false, chaveDia(pedido.inicio));
+      }
+      // Disse um dia e o pedido é de outro (26/12: "domingo às 16" virou segunda às 16h): não reserva, diz o que há e pergunta.
+      const dias = diasCitados(falas);
+      if (dias.length && !dias.includes(diaSemana(pedido.inicio))) {
+        const doDia = (await livresAgora(sb)).find((l) => dias.includes(diaSemana(l.inicio)));
+        const cansou = await falhou(sb, tel, conv, nome, 'dia diferente do pedido');
+        if (cansou) return cansou;
+        const o = await oferecer(false, doDia ? chaveDia(doDia.inicio) : '');
+        const nomeDia = ['no domingo', 'na segunda', 'na terça', 'na quarta', 'na quinta', 'na sexta', 'no sábado'][dias[0]];
+        return doDia || o.escalar ? o : { ...o, texto: `${comNome(nome, `${nomeDia} eu não tenho horário livre.`)} ${textoOferta(escolherOpcoes(await livresAgora(sb)), agoraMs)}` };
       }
       const email = emailNasFalas(historico) || (conv?.user_id ? await d.emailConta(conv.user_id).catch((e) => { console.warn('[wa-agenda] e-mail da conta ilegível:', e?.message || e); return null; }) : null);
       const r = await rpc(sb, 'agenda_reservar', { p_inicio: pedido.inicio, p_telefone: tel, p_nome: nomeCheio, p_origem: 'whatsapp', p_email: email || null, p_remarcar: pedido.acao === 'remarcar', p_confirmada: true });
@@ -352,7 +405,7 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
 }
 
 /** Antes da IA: "sim" à nossa pergunta, "cancelar" e e-mail da reunião são determinísticos. Devolve resultado ou null. */
-export async function atalhoAgenda({ sb, tel, conv, falas, ultimaNossa, agenda, agoraMs = Date.now(), d = DEPS }) {
+export async function atalhoAgenda({ sb, tel, conv, falas, ultimaNossa, agenda, historico = [], agoraMs = Date.now(), d = DEPS }) {
   const nome = nomeDeTratamento(conv?.nome_tratamento ? { escolhido: conv.nome_tratamento } : conv?.nome);
   const base = { sb, tel, conv, falas, agoraMs, d };
   const email = emailNasFalas(falas);
@@ -361,7 +414,10 @@ export async function atalhoAgenda({ sb, tel, conv, falas, ultimaNossa, agenda, 
       .catch((e) => { console.error('[wa-agenda] e-mail junto do sim:', e?.message || e); return agenda; })).reserva;
     return executarAgenda({ ...base, pedido: { acao: 'confirmar' } });
   }
-  if (!agenda.reserva) return null;
+  if (!agenda.reserva) {
+    const escolhido = horarioEscolhido(falas, ultimaNossa?.texto, agenda.livres, agoraMs);
+    return escolhido ? executarAgenda({ ...base, historico, pedido: { acao: 'reservar', inicio: new Date(escolhido.inicio).toISOString() } }) : null;
+  }
   if (soCancelar(falas)) return executarAgenda({ ...base, pedido: { acao: 'cancelar' } });
   if (email && email !== agenda.reserva.email) {
     const r = await registrarEmail({ sb, tel, reserva: agenda.reserva, email, nome, d }).catch((e) => { console.error('[wa-agenda] e-mail da reunião:', e?.message || e); return null; });

@@ -130,6 +130,35 @@ const testes = {
     assert.ok(!w.hs[0].reservado_em); assert.match(r.texto, /Qual fica melhor/);
     assert.deepEqual(A.horasCitadas(['às 2 da tarde']), [2]); await w.exec(TEL, reservar('2026-12-28 14:00'), ['às 2 da tarde']); assert.ok(w.hs[0].reservado_em);
   },
+  async '11 só "10" à lista de horários reserva o único que casa; na dúvida, não'() {
+    const w = mundo(); const agenda = await A.lerAgenda(w.sb, TEL); const oferta = { tipo: A.TIPO_AGENDA, texto: A.textoOferta(agenda.livres, AGORA) };
+    const at = (falas, nossa = oferta) => A.atalhoAgenda({ sb: w.sb, tel: TEL, conv: { nome: 'Paulo Teste' }, falas, ultimaNossa: nossa, agenda, agoraMs: AGORA, d: w.d });
+    for (const f of ['12', '10 mil', 'não', 'tenho 15 anos', '14', 'terça 15', 'ok', '14 ou 15']) assert.equal(await at([f]), null, f);
+    assert.equal(await at(['15'], { texto: 'Quantos imóveis você tem?' }), null, 'sem oferta não é hora');
+    assert.ok(w.hs.every((h) => !h.reservado_em));
+    const dois = [{ inicio: '2026-12-28T13:00:00.000Z' }, { inicio: '2026-12-29T13:00:00.000Z' }]; const t2 = A.textoOferta(dois, AGORA);
+    assert.equal(A.horarioEscolhido(['10'], t2, dois, AGORA), null, 'dois dias com 10h: pergunta');
+    assert.equal(A.horarioEscolhido(['Dez, na terça'], t2, dois, AGORA), dois[1]); assert.equal(A.horarioEscolhido(['amanhã às 10h'], t2, dois, AGORA), dois[1]);
+    assert.match((await at(['15'])).texto, /^Confirmado, Paulo! .*às 15h/); assert.ok(w.hs[1].reservado_em);
+  },
+  async '12 dia da semana diferente do pedido: não reserva e avisa'() {
+    const w = mundo(); const r = await w.exec(TEL, reservar('2026-12-28 14:00'), ['domingo às 14']);
+    assert.ok(!w.hs[0].reservado_em); assert.match(r.texto, /no domingo eu não tenho horário livre/i); assert.match(r.texto, /segunda|hoje|amanhã/);
+    assert.deepEqual(A.diasCitados(['a segunda opção', 'segunda praça']), []); assert.deepEqual(A.diasCitados(['Terça-feira']), [2]);
+    await w.exec(TEL, reservar('2026-12-28 14:00'), ['segunda às 14h']); assert.ok(w.hs[0].reservado_em);
+  },
+  async '13 lista de dias e horas escrita pela IA sai'() {
+    const t = 'Tenho sim!\nDomingo, 28/12: 10h, 11h, 14h\nSegunda, 29/12:\n9h, 10h e 15h';
+    assert.equal(A.limparTextoAgenda(t).texto, 'Tenho sim!'); assert.equal(A.limparTextoAgenda(t).tirou, 'horario');
+    for (const ok of ['O leilão é segunda, às 14h.', 'Você prefere apartamento ou casa: o que combina mais?']) assert.equal(A.limparTextoAgenda(ok).tirou, null, ok);
+  },
+  async '14 a mesma lista não se repete a quem só disse ok ou adiou'() {
+    const w = mundo(); const of1 = await w.exec(TEL, { acao: 'oferecer', pref: '' }, ['quero sim']); const nossas = [of1.texto];
+    const r = await w.exec(TEL, { acao: 'oferecer', pref: '' }, ['Meus filhos vão entrar em contato'], { nossas });
+    assert.doesNotMatch(r.texto, /horários livres/); assert.match(r.texto, /Quando quiser marcar/);
+    assert.equal((await w.exec(TEL, { acao: 'oferecer', pref: '' }, ['Ok'], { nossas: [...nossas, r.texto] })).texto, 'Combinado!');
+    assert.match((await w.exec(TEL, { acao: 'oferecer', pref: '' }, ['quais horários tem?'], { nossas })).texto, /horários livres/);
+  },
   async '10 chave e marcador'() {
     assert.ok(!A.agendaLigada({ modo: 'desligado', teste: [TEL] }, TEL)); assert.ok(A.agendaLigada({ modo: 'teste', teste: [TEL] }, '550000000001')); assert.ok(!A.agendaLigada({ modo: 'teste', teste: [TEL] }, T2));
     assert.equal(A.lerPedidoAgenda('oi'), null); assert.deepEqual(A.lerPedidoAgenda('[[AGENDA: reservar=amanhã]]'), { acao: 'oferecer', pref: '' });

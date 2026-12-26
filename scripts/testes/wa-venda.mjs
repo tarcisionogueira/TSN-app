@@ -45,4 +45,7 @@ assert.doesNotMatch(segurarLinkVenda(`De novo: ${CURSO}`, [I(PEDE_COMPROVANTE), 
 const dela2 = segurarLinkVenda(`Aqui: ${CURSO}\nMe manda o print do comprovante, combinado?`, [ofC, P('Sim')], CAT);
 assert.match(dela2, /combinado\?\n\nO acesso é liberado/); assert.equal((dela2.match(/comprovante/g) || []).length, 1);
 assert.match(PEDE_COMPROVANTE, /compensado/); assert.doesNotMatch(direto, /comprovante/);
+// 26/12: a trava tirou o link e deixou "vamos nele, depois de pagar me manda o print".
+const orfa = segurarLinkVenda(`Então vamos nele. Aqui está o link: ${CURSO}\nDepois de pagar, me manda o print do comprovante. O acesso é liberado assim que o pagamento for compensado.`, [I('Prefere aprender ou já arrematar?'), P('Sim')], CAT);
+assert.doesNotMatch(orfa, /comprovante|vamos nele|pagamento|https?:/); assert.match(orfa, /Faz sentido para você\?$/);
 console.log('✓ link de venda só depois do sim');
