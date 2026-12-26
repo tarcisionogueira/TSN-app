@@ -175,7 +175,7 @@ const testes = {
   },
   async '15 pedido de confirmação por modelo no dia marcado: uma vez, na hora certa, e o "Confirmo" devolve o link'() {
     const w = mundo(); const DOM = Date.parse('2026-12-27T13:00:00Z'); // domingo, 10h
-    Object.assign(w.hs[0], { reservado_em: 'x', telefone: TEL, estado: 'confirmada', nome: 'Paulo Teste', reservado_em: '2026-12-24T12:00:00Z', confirmar_em: '2026-12-27T13:00:00Z', confirmar_tel: TEL });
+    Object.assign(w.hs[0], { telefone: TEL, estado: 'confirmada', nome: 'Paulo Teste', reservado_em: '2026-12-24T12:00:00Z', confirmar_em: '2026-12-27T13:00:00Z', confirmar_tel: TEL });
     w.sb.conv = { telefone: TEL, nome: 'Paulo Teste', ultima_msg_deles_em: '2026-12-24T23:30:00Z' };
     let st = 'PENDING'; w.d.modelos = async () => [{ ...MODELOS.find((m) => m.name === 'reuniao_confirma'), status: st }]; w.d.enviarModelo = async (tel, t, v) => { w.log.modelos.push(v); return 'wamid1'; };
     const roda = (agoraMs) => A.pedirConfirmacoes({ sb: w.sb, agoraMs, d: w.d });
