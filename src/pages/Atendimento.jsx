@@ -892,7 +892,7 @@ export default function Atendimento() {
           <button key={k} type="button" onClick={() => { if (k === 'agenda') setAgendaPara(null); setModo(k); }} aria-pressed={sel} aria-label={l}
             style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, flex: '1 1 auto', minWidth: 0, height: 52, padding: '0 2px', border: 'none', borderBottom: `3px solid ${sel ? '#0D63DB' : 'transparent'}`, background: 'none', color: sel ? '#0D63DB' : '#475569', fontSize: 10.5, fontWeight: sel ? 800 : 600, cursor: 'pointer', touchAction: 'manipulation' }}>
             <Icon size={19} />
-            <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{k === 'painel' ? 'Painel' : l}</span>
+            <span style={{ maxWidth: '100%', lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{k === 'painel' ? 'Painel' : l}</span>
           </button>
         );
       })}
