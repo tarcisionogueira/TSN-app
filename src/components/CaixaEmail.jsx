@@ -360,6 +360,7 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
   // Celular (23/09): lista e leitor lado a lado (340px + 1fr) empurravam a mensagem para fora da
   // tela. Abaixo de 900px vira app de e-mail: OU a lista, OU a mensagem aberta com "Voltar".
   const estreito = useIsMobile(900);
+  const [pastasAbertas, setPastasAbertas] = useState(false); // celular: pastas e origem recolhidas num botão
   // Pastas numa COLUNA LATERAL (23/11, inspirado no Gmail) só quando cabe: com a tela de Atendimento
   // limitada a 1200px, abaixo disso a terceira coluna espremeria a leitura — volta a barra de botões.
   const lateral = !useIsMobile(1180);
@@ -1200,8 +1201,56 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
           <BotaoIcone titulo="Atualizar" Icon={RefreshCw} onClick={carregar} />
           <BotaoIcone titulo="Atalhos de teclado (?)" Icon={Keyboard} onClick={() => setAjudaAtalhos(true)} />
         </div>
-      ) : (
-      /* Barra de pastas + ações (tela média e celular) */
+      ) : estreito ? (() => {
+        // CELULAR (26/12, dono): pastas e origem ocupavam quatro linhas antes da lista. Ficam num botão que diz a pasta
+        // aberta; novidade em OUTRA pasta acende o ponto (vermelho = envio agendado que falhou), para não sumir recolhida.
+        const atual = PASTAS.find((x) => x.k === pasta) || PASTAS[0];
+        const outras = PASTAS.filter((x) => x.k !== pasta && contagemPasta(x.k) > 0);
+        const falha = pasta !== 'agendados' && agend.falhou > 0;
+        const novidade = falha || outras.some((x) => ['entrada', 'triagem'].includes(x.k));
+        const selo = (k) => (contagemPasta(k) > 0 ? <span style={{ background: corContagem(k) || '#0D63DB', color: 'white', borderRadius: 10, padding: '0 7px', fontSize: 11, flexShrink: 0 }}>{contagemPasta(k)}</span> : null);
+        const escolher = (fn) => () => { fn(); setPastasAbertas(false); };
+        const alto = { minHeight: 40, boxSizing: 'border-box' };
+        const rotulo = { gridColumn: '1 / -1', fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '.04em' };
+        return (
+          <div style={{ display: 'grid', gap: 8, minWidth: 0 }}>
+            <div style={{ display: 'flex', gap: 8, minWidth: 0 }}>
+              <button type="button" onClick={() => setPastasAbertas((v) => !v)} aria-expanded={pastasAbertas} aria-controls="caixa-pastas"
+                aria-label={`Pastas: ${atual.label}${origem !== 'todas' ? `, ${ORIGENS.find(([k]) => k === origem)?.[1] || ''}` : ''}${novidade ? '. Há novidade em outra pasta' : ''}`}
+                style={{ ...btn(false), ...alto, position: 'relative', flex: '1 1 auto', minWidth: 0, fontSize: 13.5, fontWeight: 800 }}>
+                <atual.Icon size={16} style={{ flexShrink: 0 }} />
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {atual.label}{origem !== 'todas' && <span style={{ fontWeight: 600, color: '#64748b' }}> · {ORIGENS.find(([k]) => k === origem)?.[1]}</span>}
+                </span>
+                {selo(pasta)}
+                <span aria-hidden style={{ marginLeft: 'auto', color: '#64748b' }}>{pastasAbertas ? '▴' : '▾'}</span>
+                {novidade && !pastasAbertas && <span aria-hidden style={{ position: 'absolute', top: -4, right: -4, width: 11, height: 11, borderRadius: '50%', background: falha ? '#dc2626' : '#0D63DB', border: '2px solid #f1f5f9' }} />}
+              </button>
+              <button type="button" onClick={carregar} aria-label="Atualizar" style={{ ...btn(false), ...alto, flexShrink: 0 }}><RefreshCw size={16} /></button>
+              <button type="button" onClick={() => abrirCompor({ de: dePadrao, para: '', cc: '', assunto: '', texto: '', responder_a: null })} style={{ ...btn(true), ...alto, background: '#0D63DB', borderColor: '#0D63DB', fontSize: 13, flexShrink: 0 }}>
+                <PenSquare size={15} /> Escrever
+              </button>
+            </div>
+            {pastasAbertas && (
+              <div id="caixa-pastas" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, padding: 12, background: 'white', border: '1px solid #e2e8f0', borderRadius: 12 }}>
+                <div style={rotulo}>Pastas</div>
+                {PASTAS.map(({ k, label, Icon }) => (
+                  <button key={k} type="button" onClick={escolher(() => setPasta(k))} aria-pressed={pasta === k} style={{ ...btn(pasta === k), ...alto, fontSize: 13 }}>
+                    <Icon size={15} /> <span style={{ marginRight: 'auto' }}>{label}</span>{selo(k)}
+                  </button>
+                ))}
+                <div style={{ ...rotulo, marginTop: 4 }}>Origem</div>
+                {ORIGENS.map(([k, l]) => (
+                  <button key={k} type="button" onClick={escolher(() => setOrigem(k))} aria-pressed={origem === k} style={{ ...btn(origem === k), ...alto, fontSize: 13, ...(origem === k ? { background: '#334155' } : {}) }}>{l}</button>
+                ))}
+              </div>
+            )}
+            <input ref={buscaRef} type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar e-mail" aria-label="Buscar na caixa inteira: remetente, destinatário, assunto ou texto"
+              style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '8px 12px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 16 }} />
+          </div>
+        );
+      })() : (
+      /* Barra de pastas + ações (tela média) */
       <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {PASTAS.map(({ k, label, Icon }) => (
           <button key={k} onClick={() => setPasta(k)} style={btn(pasta === k)}>
@@ -1215,9 +1264,9 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
         ))}
         <div style={{ flex: 1 }} />
         <input ref={buscaRef} type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar na caixa inteira (remetente, destinatário, assunto, texto)…  /"
-          style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12, minWidth: estreito ? 0 : 220, flex: estreito ? '1 1 100%' : undefined }} />
+          style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12, minWidth: 220 }} />
         <button onClick={carregar} style={btn(false)} title="Atualizar"><RefreshCw size={14} /></button>
-        {!estreito && <button onClick={() => setAjudaAtalhos(true)} style={btn(false)} title="Atalhos de teclado (?)"><Keyboard size={14} /></button>}
+        <button onClick={() => setAjudaAtalhos(true)} style={btn(false)} title="Atalhos de teclado (?)"><Keyboard size={14} /></button>
         <button onClick={() => abrirCompor({ de: dePadrao, para: '', cc: '', assunto: '', texto: '', responder_a: null })} style={{ ...btn(true), background: '#0D63DB' }}>
           <PenSquare size={14} /> Escrever
         </button>

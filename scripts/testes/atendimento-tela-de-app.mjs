@@ -13,6 +13,10 @@ const sessao = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub
 const agora = new Date().toISOString();
 const TABELAS = {
   perfis: [{ id: UID, role: 'admin', ativo: true, nome: 'Teste', telefone: '75999990000', endereco_cidade: 'Salvador', endereco_uf: 'BA', lgpd_aceito: true, cpf_hash: 'x', boas_vindas_em: agora }],
+  email_caixa: [
+    { id: 'e1', direcao: 'entrada', pasta: 'entrada', caixa: 'contato', de_email: 'pessoa@example.com', de_nome: 'Remetente Teste', para: 'contato@example.com', assunto: 'Assunto de teste', texto: 'Texto', lido: false, criado_em: agora, anexos: [] },
+    { id: 'e2', direcao: 'entrada', pasta: 'triagem', caixa: 'contato', de_email: 'outra@example.com', de_nome: 'Com Anexo', para: 'contato@example.com', assunto: 'Documento', texto: 'Texto', lido: false, criado_em: agora, anexos: [] },
+  ],
   chamados: [{ id: CH, titulo: 'Contato Teste', user_nome: 'Contato Teste', canal: 'whatsapp', status: 'em_atendimento', criado_em: agora, atualizado_em: agora }],
   chamados_mensagens: Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, chamado_id: CH, autor_tipo: i % 2 ? 'ia' : 'cliente', conteudo: `Mensagem número ${i} com texto suficiente para ocupar mais de uma linha na tela.`, criado_em: agora })),
 };
@@ -72,6 +76,33 @@ async function rodar(nome, motor, opcoes, celular) {
         ok(b.rolou === 300 && b.dist === 0 && b.linhas === 1 && b.n === 6 && b.larg && b.alt < 60 && !b.cortados.length, `${nome} · ${tela}: barra fixa em uma linha ${JSON.stringify(b)}`);
       }
       await p.screenshot({ path: `fotos/${nome}-${tela}.png` });
+    }
+    if (celular) {
+      // E-mail (26/12): pastas e origem num botão só; a lista aparece logo ao abrir.
+      await p.locator('main').getByRole('button', { name: 'E-mail', exact: true }).click();
+      const msg = p.getByText('Remetente Teste').first(); await msg.waitFor();
+      const y = (await msg.boundingBox()).y;
+      const pastas = p.getByRole('button', { name: /^Pastas:/ });
+      ok(y < 330 && await p.getByRole('button', { name: /^Lixeira/ }).count() === 0, `${nome} · e-mail: 1ª mensagem a ${Math.round(y)} px do topo, pastas recolhidas`);
+      ok(/novidade em outra pasta/.test(await pastas.getAttribute('aria-label')), `${nome} · e-mail: avisa novidade em pasta recolhida`);
+      await p.screenshot({ path: `fotos/${nome}-email-lista.png` });
+      await pastas.click(); await p.waitForTimeout(200);
+      const vazou = await p.evaluate(() => [...document.querySelectorAll('#caixa-pastas button')].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.innerText));
+      ok(await p.locator('#caixa-pastas button').count() === 11 && !vazou.length, `${nome} · e-mail: 7 pastas e 4 origens, sem texto vazando ${JSON.stringify(vazou)}`);
+      await p.screenshot({ path: `fotos/${nome}-email-pastas.png` });
+      const pedido = p.waitForRequest((q) => q.url().includes('/email_caixa') && q.url().includes('enviados'));
+      await p.getByRole('button', { name: /^Enviados/ }).click(); await pedido;
+      ok(await p.locator('#caixa-pastas').count() === 0 && /^Pastas: Enviados/.test(await pastas.getAttribute('aria-label')), `${nome} · e-mail: escolher a pasta abre ela e recolhe o painel`);
+      await p.getByRole('button', { name: 'Escrever' }).click();
+      const jan = p.getByRole('dialog', { name: 'Nova mensagem' }); await jan.waitFor();
+      await jan.locator('input:visible, textarea:visible').first().focus();
+      await p.evaluate(() => { Object.assign(visualViewport, { height: 340, offsetTop: 120 }); visualViewport.dispatchEvent(new Event('resize')); });
+      const j = await jan.boundingBox();
+      ok(Math.round(j.y) === 120 && Math.round(j.height) === 340, `${nome} · e-mail: janela de escrever acompanha o teclado (${Math.round(j.y)}, ${Math.round(j.height)})`);
+      await p.screenshot({ path: `fotos/${nome}-email-escrever.png` });
+      await p.evaluate(() => { document.activeElement.blur(); Object.assign(visualViewport, { height: innerHeight, offsetTop: 0 }); visualViewport.dispatchEvent(new Event('resize')); });
+      await jan.getByRole('button', { name: /^Fechar/ }).click();
+      await p.locator('main').getByRole('button', { name: 'Chamados', exact: true }).click();
     }
     await p.getByText('Contato Teste').first().click();
     const campo = p.locator('textarea[placeholder^="Responder"]'); await campo.waitFor(); await p.waitForTimeout(400);
