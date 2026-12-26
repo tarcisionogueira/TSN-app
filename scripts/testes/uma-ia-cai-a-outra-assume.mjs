@@ -64,16 +64,18 @@ assert.equal((await rodar({ claude: { status: 402 } }, { tools: [{ name: 'consul
 assert.equal((await rodar({ claude: { status: 402 } }, {}, { timeoutMs: 5000 })).status, 402, 'sem tempo → erro original');
 assert.ok(!chamadas.some((c) => c.ia === 'gemini'), 'orçamento curto não aciona reserva');
 
-// 8) Gemini primário que falhou não é chamado de novo como reserva do Claude
+// 8) as duas fora: a reserva é tentada uma vez só
 cenario = { claude: { status: 402 }, gemini: 'fora' }; chamadas.length = 0;
 await iaTexto({ prompt: 'oi' });
 assert.equal(chamadas.filter((c) => c.ia === 'gemini').length, 1, 'Gemini uma vez só');
 
 // 5) iaTexto nos dois sentidos
+const antes = chamadas.length;
 cenario = { claude: { status: 200, corpo: { content: [{ type: 'text', text: 'do claude' }] } }, gemini: 'fora' };
-assert.deepEqual(await iaTexto({ prompt: 'oi' }).then((r) => [r.texto, r.provedor]), ['do claude', 'claude'], 'Gemini fora → Claude');
+assert.deepEqual(await iaTexto({ prompt: 'oi' }).then((r) => [r.texto, r.provedor]), ['do claude', 'claude']);
+assert.ok(!chamadas.slice(antes).some((c) => c.ia === 'gemini'), 'texto não toca no Gemini com o Claude de pé');
 cenario = { claude: { status: 402 } };
-assert.deepEqual(await iaTexto({ prompt: 'oi', primario: 'claude' }).then((r) => [r.texto, r.provedor]), ['{"ok":true}', 'gemini'], 'Claude fora → Gemini');
+assert.deepEqual(await iaTexto({ prompt: 'oi' }).then((r) => [r.texto, r.provedor]), ['{"ok":true}', 'gemini'], 'Claude fora → Gemini');
 cenario = { claude: { status: 402 }, gemini: 'fora' };
 assert.equal(await iaTexto({ prompt: 'oi' }), null, 'as duas fora → null (nunca texto vazio como resposta)');
 

@@ -2,8 +2,8 @@
 // Anthropic (content[0].text, stop_reason, model, usage), para os callers
 // existentes funcionarem sem alteração. Usado como:
 //  (a) RESERVA do Claude (api/_claude.js) — quando o Claude para de funcionar, e
-//  (b) PRIMÁRIO nas funções não-críticas (chat de dúvidas, resumo de tickets,
-//      cnj-chat…) via iaGeminiPrimary, com o Claude de reserva.
+//  (b) mais nada em texto desde 26/12: as funções leves passaram ao Claude (iaLeve). O Gemini é o
+//      primário só em áudio e documento do WhatsApp e na pesquisa de mercado (_grounding.js).
 // Dormente se GEMINI_API_KEY não existir → devolve null (comportamento seguro).
 // Modelo configurável por GEMINI_MODEL (padrão gemini-2.5-flash).
 //

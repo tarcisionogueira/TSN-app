@@ -17,7 +17,7 @@
  * reescrita de tom pode mudar a nuance de uma frase jurídica mesmo preservando os números
  * (que ali nem costumam existir). Decisão do dono, não do código: mude aqui se quiser incluir.
  */
-import { iaGeminiPrimary } from './_claude.js';
+import { iaLeve } from './_claude.js';
 
 const CLAUDE_KEY = process.env.CLAUDE_KEY;
 
@@ -83,7 +83,7 @@ REGRAS ABSOLUTAS, sem exceção:
 
   let saida = null;
   try {
-    const r = await iaGeminiPrimary({
+    const r = await iaLeve({
       method: 'POST',
       headers: { 'x-api-key': CLAUDE_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({

@@ -89,7 +89,7 @@ async function processarCaso(caso, cursor, licoesExistentes, { seco }) {
     licoesExistentes.length ? `LIÇÕES JÁ REGISTRADAS (não repita):\n${licoesExistentes.map((l) => `- ${l}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
 
-  const ia = await iaTexto({ system: SISTEMA, prompt: blocos.slice(0, 60000), maxTokens: 1500, primario: 'claude', timeoutMs: 90000 });
+  const ia = await iaTexto({ system: SISTEMA, prompt: blocos.slice(0, 60000), maxTokens: 1500, timeoutMs: 90000 });
   if (!ia) return { caso: caso.id, erro: 'IA indisponível' };
   const ini = ia.texto.indexOf('{'), fim = ia.texto.lastIndexOf('}');
   let saida = null;

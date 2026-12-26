@@ -179,7 +179,7 @@ async function processar(email, { seco, tentativasAntes, dominiosJuridico, soMet
   if (anexoSemArquivo) throw new Error('PDF anexo ainda não arquivado no bucket (arquivar-anexos-email-cron): tentar na próxima rodada');
 
   const prompt = `(A) RELATÓRIO DOCUMENTAL DA EMPRESA (JSON):\n${doc ? resumoDocumental(doc.result) : '(vazio: não houve relatório da empresa para este lote)'}\n\n(B) RESPOSTA DO ESCRITÓRIO:\n${partes.join('\n\n') || '(vazia)'}`;
-  const ia = await iaTexto({ system: SISTEMA, prompt: prompt.slice(0, 60000), maxTokens: 2000, primario: 'claude', timeoutMs: 90000 });
+  const ia = await iaTexto({ system: SISTEMA, prompt: prompt.slice(0, 60000), maxTokens: 2000, timeoutMs: 90000 });
   const json = ia?.texto ? lerJSON(ia.texto) : null;
   if (!json) throw new Error(ia ? 'resposta da IA não é JSON' : 'IA indisponível');
 

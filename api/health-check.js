@@ -6,7 +6,7 @@ export const config = { runtime: 'nodejs', maxDuration: 120 };
 import { nomePlano } from '../src/utils/nomePlano.js';
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { prazoRespostaEquipe } from './_prazo-atendimento.js';
-import { alertasParaResumo, marcarResumidos, htmlAlertasCentral, registrarAlerta, resolverAlerta, autoresolverAlertas } from './_alertas.js';
+import { alertasParaResumo, marcarResumidos, htmlAlertasCentral, registrarAlerta, resolverAlerta, autoresolverAlertas, avisarPendentes } from './_alertas.js';
 import { GRUPOS } from './_grupos-cron.js';
 import { NOME_CHECK_CREDITO, PAGINA_CREDITO, semCreditoGemini } from './_credito-gemini.js';
 
@@ -45,7 +45,7 @@ export function aplicarExplicacoes(itens, explicacoes) {
 
 // Resumo ÚNICO por e-mail (10/12): junta o veredito do health-check com a CENTRAL DE ALERTAS (erros de rota,
 // falha de scraper, fontes, avisos de parcela) — antes cada um mandava o próprio e-mail. Devolve true só com HTTP ok.
-async function enviarAlertaEmail(statusGeral, resumo, itens, alertas = [], incluirHealth = true) {
+async function enviarAlertaEmail(statusGeral, resumo, itens, alertas = [], incluirHealth = true, normalizados = []) {
   if (!RESEND_API_KEY) return false;
   const blocos = incluirHealth && statusGeral !== 'ok' ? blocosDoAlerta(itens) : { agir: 0, saber: 0, html: '' };
   const centralUrgente = alertas.filter((a) => a.nivel !== 'saber').length;
@@ -63,6 +63,7 @@ async function enviarAlertaEmail(statusGeral, resumo, itens, alertas = [], inclu
     <div style="background:#fff;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 8px 8px;padding:20px">
       ${blocos.html}
       ${htmlAlertasCentral(alertas, APP_URL)}
+      ${normalizados.length ? `<p style="margin:0 0 16px;font-size:13px;color:#15803d">✅ Normalizou: ${normalizados.join(' · ')}</p>` : ''}
       <div style="margin-top:16px;padding-top:16px;border-top:1px solid #f1f5f9">
         <a href="${APP_URL}/atendimento/#/atendimento?modo=alertas" style="display:inline-block;background:#0D63DB;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:700">Ver alertas no Atendimento →</a>
       </div>
@@ -583,7 +584,7 @@ async function handler(req) {
     });
     if (r.ok) return { status: 'ok', detalhe: 'Gemini respondendo, com crédito.' };
     const det = await r.text().catch(() => '');
-    if (semCreditoGemini(r.status, det)) return { status: 'erro', detalhe: `O crédito do Gemini acabou: áudios do WhatsApp não são transcritos e o texto vai para o Claude, mais caro. Recarregue em ${PAGINA_CREDITO}` };
+    if (semCreditoGemini(r.status, det)) return { status: 'erro', detalhe: `O crédito do Gemini acabou: áudios e documentos do WhatsApp não são lidos, e a pesquisa de mercado passa para o Claude. Recarregue em ${PAGINA_CREDITO}` };
     return { status: 'aviso', detalhe: `Gemini HTTP ${r.status}: ${det.slice(0, 160)}` };
   }));
 
@@ -963,16 +964,22 @@ async function handler(req) {
   });
 
   // ── Central de alertas (11/12, dono): verificação em ERRO = parada/falha → alerta crítico (push no celular do
-  //    dono pelo app de Atendimento, 1x a cada 12 h). Voltou a passar → o mesmo alerta fecha sozinho e, se era
-  //    crítico, avisa que normalizou. E o que parou de acontecer há tempo (erro de rota 24 h, resto 72 h) fecha também.
+  //    dono pelo app de Atendimento, uma vez por ocorrência; à noite só o urgente, o resto sai aqui às 7h). Voltou a
+  //    passar → o mesmo alerta fecha sozinho, sem push: entra só no e-mail de resumo. E o que parou de acontecer há tempo (erro de rota 24 h, resto 72 h) fecha também.
+  const normalizados = [];
   for (const i of itens) {
     const chave = `health:${i.nome}`;
     try {
       if (i.status === 'erro') await registrarAlerta({ chave, origem: 'health', nivel: 'critico', titulo: `Falha: ${i.nome}`, detalhe: String(i.detalhe || '').slice(0, 600) });
-      else if (i.status === 'ok') await resolverAlerta(chave, 'a verificação do health-check voltou a passar');
+      else if (i.status === 'ok') {
+        const f = await resolverAlerta(chave, 'a verificação do health-check voltou a passar');
+        if (f?.resolvido) normalizados.push(i.nome);
+      }
     } catch (e) { console.warn('[health-check] central (item', i.nome, '):', e?.message || e); }
   }
   try { await autoresolverAlertas(); } catch (e) { console.warn('[health-check] autoresolver:', e?.message || e); }
+
+  await avisarPendentes(); // o que ficou calado de madrugada
 
   // ── Envia alerta por e-mail — SÓ quando o conjunto de problemas MUDA (ou ERRO
   //    persistente a cada REENVIO_ERRO_DIAS). Evita o e-mail diário repetindo a mesma
@@ -1002,7 +1009,7 @@ async function handler(req) {
       incluirHealth = mudou || heartbeat;
     }
     if (incluirHealth || alertas.length) {
-      const ok = await enviarAlertaEmail(statusGeral, resumo, itens, alertas, incluirHealth);
+      const ok = await enviarAlertaEmail(statusGeral, resumo, itens, alertas, incluirHealth, normalizados);
       if (ok && incluirHealth) await gravarEstadoAlerta('health_check', assinatura, new Date().toISOString());
       if (ok && alertas.length) await marcarResumidos(alertas.map((a) => a.id));
     }

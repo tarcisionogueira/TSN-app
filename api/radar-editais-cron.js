@@ -18,7 +18,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
 import { isCronAuthorized } from './_auth.js';
 import { createClient } from '@supabase/supabase-js';
 import { buscarViaBrightData, ErroBrightData, brightDataDisponivel } from './_brightdata.js';
-import { iaGeminiPrimary, anthropicFetch, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
+import { iaLeve, anthropicFetch, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
 import { hostExternoSeguro, fetchExternoSeguro } from './_allowed-hosts.js';
 import { createHash } from 'node:crypto';
 import { decodificarEntidades } from './_texto-imovel.js';
@@ -362,7 +362,7 @@ function ehEditalReal(texto, tipoDoc) {
   return temEstrutura && temValor;
 }
 
-// Extração por IA (Gemini-primário / Claude-Haiku fallback — barato, não-crítico) do texto do
+// Extração por IA (Claude Haiku primeiro, Gemini de reserva — barato, não-crítico) do texto do
 // edital: robusta onde a regex falha (leiloeiro, avaliação). Só nos editais REAIS e poucos por
 // run (economia). Devolve o objeto ou null.
 async function extrairEditalIA(texto) {
@@ -374,7 +374,7 @@ Regras: valores como número puro (ex: 150000.50, sem "R$" nem pontos de milhar)
 
 TEXTO:
 ${String(texto || '').slice(0, 8000)}`;
-  const res = await iaGeminiPrimary({
+  const res = await iaLeve({
     method: 'POST',
     headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 500, messages: [{ role: 'user', content: prompt }] }),

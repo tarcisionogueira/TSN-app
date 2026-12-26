@@ -17,7 +17,7 @@
  *  - reprovou, falhou ou faltou exemplo → `null` + motivo, e quem chama usa o texto padrão.
  * O texto SEMPRE passa pela caixa editável antes de sair: é rascunho, não envio automático.
  */
-import { iaGeminiPrimary } from './_claude.js';
+import { iaLeve } from './_claude.js';
 
 const CLAUDE_KEY = process.env.CLAUDE_KEY;
 const MAX_EXEMPLOS = 6;   // mais recentes primeiro — o jeito de escrever de hoje pesa mais
@@ -78,7 +78,7 @@ REGRAS ABSOLUTAS:
 
   let saida = null;
   try {
-    const r = await iaGeminiPrimary({
+    const r = await iaLeve({
       method: 'POST',
       headers: { 'x-api-key': CLAUDE_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 700, messages: [{ role: 'user', content: prompt }] }),

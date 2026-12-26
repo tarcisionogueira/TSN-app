@@ -218,7 +218,7 @@ HTML:\n${limpo}`;
 
   try {
     // Claude primeiro, Gemini de reserva (iaTexto) — a extração não para se uma IA cair.
-    const ia = await iaTexto({ prompt, maxTokens: 600, timeoutMs: 60000, primario: 'claude' });
+    const ia = await iaTexto({ prompt, maxTokens: 600, timeoutMs: 60000 });
     const txt = ia?.texto || '';
     const jm = txt.match(/\{[\s\S]*\}/);
     if (!jm) return null;

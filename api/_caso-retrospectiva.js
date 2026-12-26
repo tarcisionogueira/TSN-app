@@ -48,7 +48,7 @@ export async function gerarProximaRetrospectiva({ seco = false, licoesExistentes
     licoesExistentes.length ? `LIÇÕES JÁ REGISTRADAS (não repita):\n${licoesExistentes.map((l) => `- ${l}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
 
-  const ia = await iaTexto({ system: SISTEMA, prompt, maxTokens: 3000, primario: 'claude', timeoutMs: 120000 });
+  const ia = await iaTexto({ system: SISTEMA, prompt, maxTokens: 3000, timeoutMs: 120000 });
   if (!ia) return { caso: alvo.caso_id, marco, erro: 'IA indisponível' };
   const ini = ia.texto.indexOf('{'), fim = ia.texto.lastIndexOf('}');
   let saida = null;

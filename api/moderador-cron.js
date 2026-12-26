@@ -31,7 +31,7 @@ async function sintetizarComIA(insights) {
 2) Até 3 DIRECIONAMENTOS concretos no formato "→ [agente]: [ação]".
 Não invente dados além dos insights. Use SÓ números e percentuais que estejam escritos no texto dos insights — nunca calcule nem estime um percentual a partir de uma lista de nomes. Fonte "sem leilão aberto agora" é estado normal, não falha. A gravidade é a do campo severidade: não promova atenção a crise. Insights:\n${JSON.stringify(entrada).slice(0, 6000)}`;
   // Claude primeiro, Gemini de reserva (iaTexto) — o parecer sai mesmo com uma IA fora.
-  const ia = await iaTexto({ prompt, maxTokens: 500, timeoutMs: 25000, primario: 'claude' });
+  const ia = await iaTexto({ prompt, maxTokens: 500, timeoutMs: 25000 });
   return ia?.texto.trim() || null;
 }
 

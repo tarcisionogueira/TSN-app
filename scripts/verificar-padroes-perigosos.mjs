@@ -230,7 +230,7 @@ const REGRAS = [
     // "relatório vazio" que o Marcelo viu, e a forma que a trava inline não pegava.
     //
     // DETECÇÃO por ocorrência: `await X.json(` cujo X foi ligado por `const/let X = await
-    // fetch|sb|sbGet|sbFetch|anthropicFetch|iaGeminiPrimary|geminiFetch(` até 40 linhas acima, SEM
+    // fetch|sb|sbGet|sbFetch|anthropicFetch|iaLeve|geminiFetch(` até 40 linhas acima, SEM
     // `X.ok`/`.status`/`.statusText` em nenhum ponto da janela [ligação .. json+10].
     //
     // O IDIOMA CERTO NÃO É ACUSADO: ler o corpo e logo em seguida `if (!X.ok) throw` (para extrair a
@@ -245,7 +245,7 @@ const REGRAS = [
       if (!mj) return false;
       const v = mj[1];
       if (v === 'req' || v === 'request') return false; // o corpo da REQUISIÇÃO, não uma resposta de fetch
-      const bind = new RegExp(`\\b(?:const|let)\\s+${v}\\s*=\\s*await\\s+(?:fetch|sb|sbGet|sbFetch|anthropicFetch|iaGeminiPrimary|geminiFetch)\\s*\\(`);
+      const bind = new RegExp(`\\b(?:const|let)\\s+${v}\\s*=\\s*await\\s+(?:fetch|sb|sbGet|sbFetch|anthropicFetch|iaLeve|geminiFetch)\\s*\\(`);
       const okRe = new RegExp(`\\b${v}\\s*\\??\\.\\s*(?:ok|status|statusText)\\b`); // aceita X?.ok
       let b = -1;
       for (let k = i; k >= Math.max(0, i - 40); k--) { if (bind.test(linhas[k])) { b = k; break; } }

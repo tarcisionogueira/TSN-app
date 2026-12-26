@@ -105,7 +105,7 @@ async function registrarCasos() {
     const msgs = (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(conv.telefone)}&criado_em=lte.${encodeURIComponent(p.pago_em)}&select=autor,tipo,texto,criado_em&order=criado_em.desc&limit=80`) || []).reverse();
     if (!msgs.some((m) => m.autor === 'pessoa' && m.texto && !ehAutomatica(m.texto))) continue;
     const ofertas = (Array.isArray(conv.ofertas) ? conv.ofertas : []).filter((o) => Date.parse(o?.em) <= Date.parse(p.pago_em));
-    const r = await iaTexto({ system: SYSTEM_CASO, prompt: `Comprou: ${p.produto}${p.valor ? ` (R$ ${p.valor})` : ''} em ${p.pago_em}.\nOfertas registradas antes do pagamento: ${ofertas.map((o) => `${o.produto} em ${o.em}`).join('; ') || 'nenhuma'}\n\n${transcricao(msgs)}`, maxTokens: 900, primario: 'claude', model: 'claude-sonnet-4-6', timeoutMs: 60000 });
+    const r = await iaTexto({ system: SYSTEM_CASO, prompt: `Comprou: ${p.produto}${p.valor ? ` (R$ ${p.valor})` : ''} em ${p.pago_em}.\nOfertas registradas antes do pagamento: ${ofertas.map((o) => `${o.produto} em ${o.em}`).join('; ') || 'nenhuma'}\n\n${transcricao(msgs)}`, maxTokens: 900, model: 'claude-sonnet-4-6', timeoutMs: 60000 });
     let caso;
     try { caso = lerCaso(r?.texto); } catch (e) { console.error('[wa-casos] caso não analisado:', p.user_id, e.message); continue; }
     await sb('POST', 'ia_casos_referencia?on_conflict=user_id,produto,pago_em', [{ ...p, telefone: conv.telefone, ...caso, ...medirMomento(msgs, { ofertas, pagoEm: p.pago_em }) }], 'resolution=ignore-duplicates,return=minimal');
@@ -197,7 +197,7 @@ export default async function handler(req, res) {
     const ativas = (await sb('GET', SELECT_ATIVAS)) || [];
     const refs = (await sb('GET', 'ia_casos_referencia?select=produto,valor,desejo,emocao,intencao,objecoes,gatilho,momento_oferta,licao,falas_ate_oferta,dias_ate_pagar&order=pago_em.desc&limit=15')) || [];
     const reunioes = (await sb('GET', `transcricoes_reuniao?origem=eq.avaliacao&analise_status=eq.pronta&analisada_em=gte.${desde}&select=analise&order=analisada_em.desc&limit=20`)) || [];
-    const r = await iaTexto({ system: SYSTEM, prompt: `DIRETRIZES VIGENTES:\n${listaParaSupervisor(ativas) || '(nenhuma)'}\n\nCASOS DE REFERÊNCIA (quem PAGOU depois de conversar):\n${textoCasosParaSupervisor(refs) || '(nenhum ainda)'}\n\nREUNIÕES INDIVIDUAIS DA SEMANA:\n${textoReunioesParaSupervisor(reunioes) || '(nenhuma)'}\n\nFUNIL DA SEMANA (todas as conversas com cliente): ${textoFunil(funil)}\n\n${blocos.join('\n\n')}`, maxTokens: 7000, primario: 'claude', model: 'claude-sonnet-4-6', timeoutMs: 90000 });
+    const r = await iaTexto({ system: SYSTEM, prompt: `DIRETRIZES VIGENTES:\n${listaParaSupervisor(ativas) || '(nenhuma)'}\n\nCASOS DE REFERÊNCIA (quem PAGOU depois de conversar):\n${textoCasosParaSupervisor(refs) || '(nenhum ainda)'}\n\nREUNIÕES INDIVIDUAIS DA SEMANA:\n${textoReunioesParaSupervisor(reunioes) || '(nenhuma)'}\n\nFUNIL DA SEMANA (todas as conversas com cliente): ${textoFunil(funil)}\n\n${blocos.join('\n\n')}`, maxTokens: 7000, model: 'claude-sonnet-4-6', timeoutMs: 90000 });
     let detalhe;
     try {
       detalhe = JSON.parse(String(r?.texto || '').replace(/```json|```/g, '').trim());

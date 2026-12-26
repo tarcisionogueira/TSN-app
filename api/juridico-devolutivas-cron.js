@@ -83,7 +83,7 @@ async function analisarCaso(casoId, emailId, { seco }) {
   const uf = lote?.estado || (/\/([A-Z]{2})\b(?!.*\/[A-Z]{2}\b)/.exec(caso.imovel_endereco || '') || [])[1] || null;
   const modalidade = lote?.modalidade || caso.tipo_leilao || null;
   const avisadas = (await ler(`caso_acompanhamento_analise?caso_id=eq.${casoId}&select=acao_agora&order=criado_em.desc&limit=5`)).flatMap((x) => x.acao_agora || []);
-  const ia = await iaTexto({ system: SISTEMA, prompt: `${avisadas.length ? `AÇÕES JÁ AVISADAS:\n${[...new Set(avisadas)].map((x) => `- ${x}`).join('\n')}\n\n` : ''}Conversa do caso (${caso.imovel_endereco || 'imóvel arrematado'}):\n\n${conversaTexto(msgs, docsPorPath)}`, maxTokens: 1500, primario: 'claude', timeoutMs: 60000 });
+  const ia = await iaTexto({ system: SISTEMA, prompt: `${avisadas.length ? `AÇÕES JÁ AVISADAS:\n${[...new Set(avisadas)].map((x) => `- ${x}`).join('\n')}\n\n` : ''}Conversa do caso (${caso.imovel_endereco || 'imóvel arrematado'}):\n\n${conversaTexto(msgs, docsPorPath)}`, maxTokens: 1500, timeoutMs: 60000 });
   // Falha da IA não é "nada a aprender": não grava, e a resposta volta na próxima rodada.
   if (!ia) return { caso: casoId, erro: 'IA indisponível' };
   const a = lerJSON(ia.texto);

@@ -1,5 +1,5 @@
 // DIAGNÓSTICO POR IA sobre os indicadores do dashboard — assertividade + economia.
-// Barato e cacheado: roda no GEMINI (não no Claude) e regenera no MÁXIMO 1×/dia
+// Barato e cacheado: roda no Claude Haiku, com o Gemini de reserva, e regenera no MÁXIMO 1×/dia
 // (ou sob demanda com ?forcar=1), para o painel ler sem custo a cada abertura.
 // Ancorado nos NÚMEROS REAIS do sistema (snapshot + custos medidos): não inventa.
 export const config = { runtime: 'nodejs', maxDuration: 60 };
@@ -107,7 +107,7 @@ Responda APENAS com este JSON (sem markdown):
   ]
 }`;
 
-  // Gemini primeiro, Claude de reserva (iaTexto; a medição de custo fica dentro dos helpers).
+  // Claude primeiro, Gemini de reserva (iaTexto; a medição de custo fica dentro dos helpers).
   const ia = await iaTexto({ prompt, maxTokens: 4000, timeoutMs: 45000 });
   if (!ia) return null;
   const diag = parseJSON(ia.texto);

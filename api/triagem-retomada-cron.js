@@ -4,7 +4,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
  * (06/12, pedido do dono: "se identificarmos isso e a IA triar esses carros, podemos incluir um filtro específico").
  *
  * Por execução: até TRIAGEM_RETOMADA_POR_RODADA veículos (padrão 8), respeitando TRIAGEM_RETOMADA_MAX_DIA (padrão 40)
- * — Gemini, sem custo novo de assinatura. Candidatos: ativos, `indefinido`, origem judicial ou não identificada, com
+ * — Claude Haiku, com o Gemini de reserva. Candidatos: ativos, `indefinido`, origem judicial ou não identificada, com
  * leilão por vir, ainda não triados (falha é tentada de novo depois de 3 dias).
  *
  * Lê a descrição do lote e até 3 documentos (auto de penhora/laudo antes do edital), extrai os fatos de posse com a IA
@@ -14,7 +14,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
  * Falha da IA, PDF ilegível ou texto insuficiente NUNCA viram nota: ficam com `nota` nula e `erro` preenchido.
  */
 import { isCronAuthorized } from './_auth.js';
-import { geminiFetch } from './_gemini.js';
+import { iaLeve } from './_claude.js';
 import { carregarPDFParse } from './_pdf-safe.js';
 import { anexosParaLer, trechoDoDocumento, montarPedidoTriagem, lerJsonResposta, validarFatos, notaDaRetomada } from './_triagem-retomada.js';
 
@@ -110,11 +110,17 @@ export default async function handler(req, res) {
         resumo.falhas++; continue;
       }
       const { system, user } = montarPedidoTriagem(v, blocos);
-      const resp = await geminiFetch({ body: JSON.stringify({ system, messages: [{ role: 'user', content: user }], max_tokens: 1500 }) }, { timeoutMs: 45000 });
+      let resp = null;
+      try {
+        resp = await iaLeve({
+          method: 'POST', headers: { 'x-api-key': process.env.CLAUDE_KEY || '', 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+          body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', system, messages: [{ role: 'user', content: user }], max_tokens: 1500 }),
+        }, { timeoutMs: 45000, retries: 0 });
+      } catch (e) { console.error('[triagem-retomada] IA fora:', e?.message || e); }
       const j = resp?.ok ? await resp.json().catch(() => null) : null;
       const bruto = lerJsonResposta(j?.content?.[0]?.text);
       if (!bruto) {
-        await gravar({ ...base, nota: null, motivos: [], fatos: null, situacao: null, modelo: j?.model || null, erro: resp ? 'resposta da IA sem JSON válido' : 'IA não respondeu' });
+        await gravar({ ...base, nota: null, motivos: [], fatos: null, situacao: null, modelo: j?.model || null, erro: resp?.ok ? 'resposta da IA sem JSON válido' : `IA não respondeu${resp ? ` (HTTP ${resp.status})` : ''}` });
         resumo.falhas++; continue;
       }
       const fonte = blocos.map((b) => b.texto).join(' ');

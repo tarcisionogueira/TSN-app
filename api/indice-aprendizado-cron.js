@@ -4,9 +4,9 @@
  *       recentes (indice_consolidar_amostras) — dado velho deixa de dominar.
  *   (4) CALIBRAÇÃO: ajusta fator_calibracao comparando a REVENDA real com o índice
  *       (indice_calibrar). Sem gabarito de revenda, não mexe em nada.
- *   (+) SUPERVISOR (opcional, Gemini): lê anomalias/vícios recentes + regiões calibradas
+ *   (+) SUPERVISOR (opcional, IA): lê anomalias/vícios recentes + regiões calibradas
  *       e ESCREVE uma sugestão de ajuste (aprendizado_sugestoes) para o DONO revisar.
- *       Nunca altera prompt sozinho. Dormente sem GEMINI_API_KEY.
+ *       Nunca altera prompt sozinho. Dormente sem chave de IA.
  *
  * Roda 1x/dia (vercel.json). Autorizado por CRON_SECRET.
  */
@@ -28,11 +28,11 @@ async function rpc(name, body) {
 }
 async function get(path) { const r = await sb(path); return r.ok ? r.json().catch(() => []) : []; }
 
-// Supervisor: monta um resumo dos sinais da semana e pede ao Gemini 2-4 sugestões
+// Supervisor: monta um resumo dos sinais da semana e pede à IA 2-4 sugestões
 // CONCRETAS de ajuste de prompt/regra. Só grava se houver o que revisar e sem repetir
 // em <6 dias. Best-effort: nunca quebra o cron.
 async function supervisor() {
-  if (!process.env.GEMINI_API_KEY) return { rodou: false, motivo: 'sem GEMINI_API_KEY' };
+  if (!process.env.CLAUDE_KEY && !process.env.GEMINI_API_KEY) return { rodou: false, motivo: 'sem chave de IA' };
   try {
     // Só as DESTE supervisor: o de WhatsApp (whatsapp-sdr-aprendizado-cron) grava na mesma tabela.
     const ultimas = await get('aprendizado_sugestoes?select=criado_em&escopo=eq.mercadologico&order=criado_em.desc&limit=1');
@@ -102,7 +102,7 @@ LEGENDA: ${JSON.stringify(legendaDosSinais)}`;
     // como o `JSON.parse` falhava, caíam no ramo `bruto`, que é o ramo de ERRO. Ou seja: as
     // quatro "sugestões" do histórico são, na verdade, quatro falhas de parse guardadas como
     // se fossem conteúdo.
-    // Gemini primeiro, Claude de reserva: o supervisor não para mais quando o Gemini cai.
+    // Claude primeiro, Gemini de reserva: o supervisor não para quando uma IA cai.
     const ia = await iaTexto({ system: 'Responda só JSON válido, em português, sem markdown.', prompt, maxTokens: 6000, timeoutMs: 40000 });
     if (!ia) return { rodou: false, motivo: 'Gemini e Claude indisponíveis' };
     const texto = ia.texto;

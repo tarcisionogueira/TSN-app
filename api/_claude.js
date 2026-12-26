@@ -97,11 +97,6 @@ export async function anthropicFetch(options, { retries = 3, baseDelay = 800, ti
   return (await reservaGemini(options, restante(), `HTTP ${lastRes?.status} esgotado`)) || lastRes;
 }
 
-// IA com GEMINI PRIMÁRIO e Claude como fallback — para funções NÃO-críticas
-// (chat de dúvidas, resumo de tickets, cnj-chat). Decisão de custo: o núcleo
-// (jurídico/documental/mercadológico) continua no Claude via anthropicFetch.
-// Se GEMINI_API_KEY não existir, geminiFetch devolve null e cai no Claude
-// automaticamente (seguro). Devolve o Response no shape do Anthropic.
 /**
  * MODELO DAS TAREFAS LEVES (25/12, dono): 10x mais barato por token que o Haiku 4.5. Quem usa manda também SEM_RACIOCINIO, porque o
  * raciocínio vem ligado por padrão, gasta do `max_tokens` e ocupa o primeiro bloco da resposta. O mesmo texto conta ~30% mais tokens:
@@ -110,7 +105,7 @@ export async function anthropicFetch(options, { retries = 3, baseDelay = 800, ti
 export const MODELO_LEVE = 'claude-haiku-5-5';
 export const SEM_RACIOCINIO = { thinking: { type: 'disabled' } };
 
-// A reserva destas funções leves sai no Haiku 5.5 (25/12): com o Gemini sem crédito, TUDO caía no 4.5, 10x mais caro. Pensamento
+// As funções leves saem no Haiku 5.5 (25/12): no 4.5 custavam 10x mais. Pensamento
 // desligado porque quem chama lê `content[0].text`. Só troca o Haiku 4.5; os outros modelos passam intactos. Exportada para o teste.
 export function reservaBarata(options) {
   let corpo;
@@ -121,17 +116,17 @@ export function reservaBarata(options) {
   return { ...options, body: JSON.stringify({ ...resto, model: MODELO_LEVE, ...SEM_RACIOCINIO, ...(resto.max_tokens ? { max_tokens: Math.ceil(resto.max_tokens * 1.4) } : {}) }) };
 }
 
-export async function iaGeminiPrimary(options, { timeoutMs = 20000, claude = {} } = {}) {
-  const g = await geminiFetch(options, { timeoutMs });
-  if (g) return g;
-  // 'estrito': o Gemini acabou de falhar — a reserva do Claude seria o MESMO Gemini de novo.
-  return anthropicFetch(reservaBarata(options), { ...claude, noFallback: 'estrito' });
+/**
+ * TAREFA LEVE (26/12, dono): Claude no Haiku 5.5 primeiro, Gemini só de reserva. Antes era o contrário: o crédito do Gemini ia em
+ * texto e faltava para o áudio do WhatsApp, que só ele transcreve. Devolve o Response no shape do Anthropic.
+ */
+export function iaLeve(options, { timeoutMs = 20000, retries = 1 } = {}) {
+  return anthropicFetch(reservaBarata(options), { retries, timeoutMs });
 }
 
-// Atalho para prompt de TEXTO simples com Gemini primário e Claude de reserva (ou o contrário,
-// com `primario: 'claude'`). Monta o corpo no formato Anthropic — as duas IAs recebem o MESMO
-// `system` e o MESMO prompt. Devolve { texto, provedor } ou null (as duas falharam / sem chave).
-export async function iaTexto({ prompt, system, maxTokens = 2000, model = 'claude-haiku-4-5-20251001', timeoutMs = 30000, primario = 'gemini' }) {
+// Atalho para prompt de TEXTO simples (Claude primeiro, Gemini de reserva). Monta o corpo no formato Anthropic — as duas IAs
+// recebem o MESMO `system` e o MESMO prompt. Devolve { texto, provedor } ou null (as duas falharam / sem chave).
+export async function iaTexto({ prompt, system, maxTokens = 2000, model = 'claude-haiku-4-5-20251001', timeoutMs = 30000 }) {
   const chave = (process.env.CLAUDE_KEY || process.env.ANTHROPIC_API_KEY || '').trim();
   const options = {
     method: 'POST',
@@ -140,9 +135,7 @@ export async function iaTexto({ prompt, system, maxTokens = 2000, model = 'claud
   };
   let r;
   try {
-    r = primario === 'claude'
-      ? await anthropicFetch(reservaBarata(options), { retries: 1, timeoutMs })
-      : await iaGeminiPrimary(options, { timeoutMs, claude: { retries: 1, timeoutMs } });
+    r = await iaLeve(options, { timeoutMs });
   } catch (e) {
     console.error('[ia] iaTexto: as duas IAs falharam:', e?.message || e);
     return null;

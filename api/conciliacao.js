@@ -401,7 +401,7 @@ REGRAS OBRIGATÓRIAS:
   (Investidor Pro), Clube de Negócios, assessoria e relatórios avulsos.
 - "Atenção": o risco mais concreto que os números mostram.
 - Direto, sem elogio e sem introdução.`;
-    // Gemini primeiro, Claude de reserva (iaTexto) — se uma IA parar, a outra responde.
+    // Claude primeiro, Gemini de reserva (iaTexto) — se uma IA parar, a outra responde.
     const ia = await iaTexto({ prompt, maxTokens: 700, timeoutMs: 25000 });
     texto = ia?.texto || null;
 

@@ -17,7 +17,7 @@ for (const f of ['admin-chat', 'caso-andamento-cnj', 'caso-documentos-cron', 'fi
   checa(`${f}: toda chamada desliga o raciocínio (${desligadas}/${chamadas})`, chamadas > 0 && chamadas === desligadas);
 }
 checa('contrato por IA desliga o raciocínio só no modelo leve', /model: MODEL, \.\.\.\(MODEL === MODELO_LEVE \? SEM_RACIOCINIO : \{\}\)/.test(ler('api/gerar-contrato-ia.js')));
-checa('iaTexto com Claude primeiro também usa o modelo leve', /anthropicFetch\(reservaBarata\(options\)/.test(ler('api/_claude.js')));
+checa('iaLeve e iaTexto usam o modelo leve', /anthropicFetch\(reservaBarata\(options\)/.test(ler('api/_claude.js')));
 const c = JSON.parse(reservaBarata({ body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 1000, messages: [{ role: 'user', content: 'x' }] }) }).body);
 checa('conversão dá folga de tamanho', c.model === MODELO_LEVE && c.max_tokens === 1400 && c.thinking.type === 'disabled', JSON.stringify(c));
 

@@ -6,6 +6,15 @@
 
 
 
+## 26/12 — Menos aviso no celular e texto direto no Claude
+
+- Dono: recebia push demais e pediu economia. As verificações custam quase nada; o gasto de IA (~US$ 81 em 30 dias) é uso: atendimento e relatórios.
+- **Texto no Claude:** `iaLeve` (substitui `iaGeminiPrimary`) e `iaTexto` usam o Haiku 5.5 primeiro, com o Gemini de reserva. A triagem de retomada também, e ganhou reserva.
+- **O Gemini continua primário em:** áudio e documento do WhatsApp (só ele lê) e pesquisa de mercado (mais barata lá; cai para o Claude). Crédito recarregado vai para isso.
+- **Push:** crítico avisa uma vez por ocorrência (era a cada 12 h). Entre 22h e 7h só pagamento, cliente travado, Fred sem IA e sessão do WhatsApp caída; a regra é `alerta_pode_avisar` no banco.
+  O resto sai num push só às 7h (`avisarPendentes`). "Normalizou" não vai mais ao celular: fica na central e no e-mail de resumo.
+- **Health-check** passou de 3h/19h para 7h/19h. Teste: `npm run testar:alertas-menos-push`.
+
 ## 25/12 — Lista da Caixa de 24/12 importada
 
 - **Lista nacional de 24/12** baixada pela página da Caixa no Chrome do dono (27 UFs, 15.033 imóveis, sem linha quebrada) e importada pelo WSL em modo pasta. Gravados

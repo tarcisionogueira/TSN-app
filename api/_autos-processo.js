@@ -87,7 +87,7 @@ export async function lerProximosAutos({ seco = false, licoesExistentes = [] } =
   const ja = licoesExistentes.slice(0, 40).map((l) => `- ${l}`).join('\n');
   const licoes = []; const marcos = []; let falhas = 0;
   for (const [i, p] of partes.entries()) {
-    const ia = await iaTexto({ system: SISTEMA, prompt: `Trecho ${i + 1} de ${n} (UF ${uf || '?'}, modalidade ${modalidade || '?'}).\nLições que já temos (não repita):\n${ja}\n\n${p}`, maxTokens: 1500, primario: 'claude', timeoutMs: 90000 });
+    const ia = await iaTexto({ system: SISTEMA, prompt: `Trecho ${i + 1} de ${n} (UF ${uf || '?'}, modalidade ${modalidade || '?'}).\nLições que já temos (não repita):\n${ja}\n\n${p}`, maxTokens: 1500, timeoutMs: 90000 });
     const t = ia?.texto || '';
     let j = null;
     try { j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch { j = null; }

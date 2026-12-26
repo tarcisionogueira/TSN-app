@@ -148,6 +148,7 @@
     "testar:tarefas-leves": "node scripts/testes/tarefas-leves-haiku.mjs",
     "testar:fred-haiku": "node scripts/testes/fred-haiku-e-sem-ia.mjs",
     "testar:credito-gemini": "node scripts/testes/credito-gemini.mjs",
+    "testar:alertas-menos-push": "node scripts/testes/alertas-menos-push.mjs",
     "testar:audio-curto": "node scripts/testes/audio-curto-nao-transcreve.mjs",
     "testar:rajada-texto-e-audio": "node scripts/testes/rajada-texto-e-audio.mjs",
     "testar:so-marcador-nao-silencia": "node scripts/testes/so-marcador-nao-silencia.mjs",

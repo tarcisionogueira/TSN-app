@@ -1,7 +1,8 @@
 // CENTRAL DE ALERTAS (10/12, dono: e-mails de alerta demais na caixa — concentrar num lugar do sistema e
 // compilar num e-mail só). Todo alerta interno passa por aqui: vira UMA linha em `alertas_central` (o mesmo
 // problema repetido soma ocorrências) e aparece no Admin → 🔔 Alertas e no resumo do health-check.
-// Só `critico` (dinheiro/pagamento) pede e-mail na hora, e no máx. 1x a cada 12 h por chave.
+// Só `critico` (dinheiro/pagamento) pede e-mail na hora, uma vez por ocorrência: só avisa de
+// novo se o problema fechar e voltar. Entre 22h e 7h só o urgente (pagamento, cliente travado); o resto espera avisarPendentes (26/12).
 //
 // Falha aberta de propósito: se o banco não responder, devolve { registrado: false, emailar: true } — o
 // chamador manda o e-mail como antes. Um alerta nunca some porque a central caiu.
@@ -113,8 +114,8 @@ export async function avisarDono({ title, body, tag, url = URL_ALERTAS }) {
 }
 
 /**
- * A checagem que acusou o problema viu que passou: fecha a mesma chave (resolvido automático). Se era crítico,
- * avisa no celular que normalizou. Nunca lança.
+ * A checagem que acusou o problema viu que passou: fecha a mesma chave (resolvido automático). Sem push (26/12, dono):
+ * "normalizou" não pede ação e fica na central e no resumo. Nunca lança.
  */
 export async function resolverAlerta(chave, motivo = 'a checagem voltou a passar') {
   if (!SB || !SVC || !chave) return { resolvido: false };
@@ -124,10 +125,28 @@ export async function resolverAlerta(chave, motivo = 'a checagem voltou a passar
       body: JSON.stringify({ p_chave: String(chave).slice(0, 200), p_motivo: motivo }), signal: AbortSignal.timeout(6000),
     });
     if (!r.ok) { console.warn('[alertas] resolver HTTP', r.status); return { resolvido: false }; }
-    const j = await r.json();
-    if (j?.resolvido && j.nivel === 'critico') await avisarDono({ title: `✅ Normalizou: ${String(j.titulo).slice(0, 80)}`, body: motivo, tag: `alerta-${j.id}` });
-    return j;
+    return await r.json();
   } catch (e) { console.warn('[alertas] resolver falhou:', e?.message || e); return { resolvido: false }; }
+}
+
+/** Manda ao celular, num push só, os críticos abertos que ficaram calados (madrugada). Roda no health-check. Nunca lança. */
+export async function avisarPendentes() {
+  if (!SB || !SVC) return 0;
+  try {
+    const r = await fetch(`${SB}/rest/v1/rpc/alertas_pendentes_aviso`, {
+      method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' },
+      body: '{}', signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) { console.error('[alertas] pendentes HTTP', r.status); return 0; }
+    const l = await r.json();
+    if (!l.length) return 0;
+    const um = l.length === 1;
+    await avisarDono({
+      title: `🚨 ${um ? String(l[0].titulo).slice(0, 80) : `${l.length} alertas da madrugada`}`,
+      body: um ? l[0].detalhe || 'Abra a central de alertas.' : l.map((a) => a.titulo).join(' · '), tag: um ? `alerta-${l[0].id}` : 'alertas-pendentes',
+    });
+    return l.length;
+  } catch (e) { console.error('[alertas] pendentes não avisados:', e?.message || e); return 0; }
 }
 
 /** Fecha o que parou de acontecer (erro de rota sem repetir há 24 h; o resto há 72 h). Roda no health-check. */

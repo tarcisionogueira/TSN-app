@@ -5,7 +5,7 @@
 import { iaTexto } from './_claude.js';
 
 // Extrai lições da transcrição da reunião e grava nas tabelas de aprendizado dos
-// agentes. Cada lição é etiquetada com o agente-alvo. Roda no Gemini (custo baixo).
+// agentes. Cada lição é etiquetada com o agente-alvo. Roda no Claude Haiku (custo baixo).
 export async function extrairLicoes(supabase, transcricao) {
   const texto = String(transcricao || '').trim();
   if (texto.length < 200) return; // transcrição irrelevante
@@ -18,7 +18,7 @@ ${texto.slice(0, 12000)}
 Retorne APENAS este JSON (sem markdown):
 { "licoes": [ { "agente": "mercadologico|documental|defesa", "campo": "", "valor_ia": "o que o sistema disse (se citado)", "valor_real": "a correção do analista", "observacao": "a lição em 1 frase" } ] }`;
 
-  // Gemini primeiro, Claude de reserva (iaTexto): a lição da reunião não se perde se uma IA cair.
+  // Claude primeiro, Gemini de reserva (iaTexto): a lição da reunião não se perde se uma IA cair.
   const ia = await iaTexto({ prompt, maxTokens: 2000, timeoutMs: 30000 });
   if (!ia) return;
   let parsed = null;

@@ -9,7 +9,7 @@
  * TRAVA NA SAÍDA (a garantia não é o prompt): todo número, e-mail e link do original tem de
  * continuar no texto corrigido, e o tamanho não pode mudar mais que 25% — reprovou, devolve
  * `corrigido: null` com o motivo (nunca uma "correção" que alterou valor de proposta).
- * Custo: Gemini primário, Haiku de reserva (iaTexto) — centavos por revisão.
+ * Custo: Haiku primeiro, Gemini de reserva (iaTexto) — centavos por revisão.
  */
 import { getAuthUser, unauthorized } from './_auth.js';
 import { iaTexto } from './_claude.js';

@@ -1,7 +1,7 @@
 /**
  * CRÉDITO DO GEMINI (24/12, dono). O pré-pago zerou na noite de 23/12: o texto do WhatsApp seguiu pelo Claude, mas a
  * transcrição de áudio só existe no Gemini, e dois clientes ouviram que o áudio "chegou sem som". Ninguém foi avisado.
- * Aqui: reconhece a falta de crédito, avisa o dono no celular (central de alertas, no máx. 1x a cada 12 h) e traduz o erro
+ * Aqui: reconhece a falta de crédito, avisa o dono no celular (central de alertas, uma vez por ocorrência) e traduz o erro
  * do Google para a equipe. O Google não informa o saldo pela chave: o aviso sai na primeira recusa, não antes dela.
  * Roda no Edge e no Node.
  */
@@ -26,7 +26,7 @@ export async function avisarSeSemCredito(status, corpo = '', agora = Date.now())
   try {
     const r = await registrarAlerta({
       chave: `health:${NOME_CHECK_CREDITO}`, origem: 'gemini', nivel: 'critico', titulo: 'O crédito do Gemini acabou',
-      detalhe: `Áudios do WhatsApp não são transcritos e o texto passou para o Claude, mais caro. Recarregue em ${PAGINA_CREDITO}`,
+      detalhe: `Áudios e documentos do WhatsApp não são lidos, e a pesquisa de mercado passa para o Claude. Recarregue em ${PAGINA_CREDITO}`,
       link: PAGINA_CREDITO,
     });
     if (!r.registrado) ultimoAviso = 0; // não gravou: a próxima recusa tenta de novo
