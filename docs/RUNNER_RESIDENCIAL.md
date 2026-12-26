@@ -221,3 +221,11 @@ já usa navegador real (0 Bright Data) na própria CI. **Vlance** — client-sid
 
 **Resultado ao ativar o runner:** Vlance (client-side) + LJUD/MEGA/ZUK/… (puppeteer CI) + SOLEON/GESTAO/RJ
 (runner residencial) → **Bright Data só para o resíduo** `docs`/`radar`, exatamente como você pediu.
+
+## Espera da edição de vídeo (26/12)
+
+Com o OBS (`obs64.exe`/`obs32.exe`) ou o CapCut (`CapCut.exe`) aberto no Windows, a rodada completa do PC para antes do próximo passo e retoma quando
+os dois fecharem. O prazo é de **180 min por rodada**, somando as pausas; esgotado, a coleta segue mesmo com o editor aberto.
+- Mudar o prazo: `RUNNER_ESPERA_EDICAO_MIN=<minutos>` em `~/.bidpro-runner.env` (`0` desliga).
+- O passo que já está rodando termina (até 90 min por fonte). Rodada parcial (`RUNNER_SO`) e celular não esperam.
+- Ver no log: `grep '\[edição\]' ~/bidpro-runner.log`. Código: `scripts/lib/esperar-edicao.sh`; teste: `bash scripts/testes/espera-edicao-video.sh`.

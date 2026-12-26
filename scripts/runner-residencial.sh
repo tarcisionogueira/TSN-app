@@ -136,7 +136,13 @@ node scripts/runner-carimbo.mjs runner_residencial_rodada \
 # SÓ o que está na lista (fontes do gate e passos sem gate: RADAR, TRIAGEM, MILAN, APURACAO_SUPERBID,
 # APURACAO_ZUK, RECON_SPA). Serve para pôr em dia o que ficou para trás sem esperar a rodada inteira (~2 h).
 # O gate continua valendo: fonte dentro da janela de 72 h é pulada do mesmo jeito.
-quer() { [ -z "${RUNNER_SO:-}" ] || [[ ",${RUNNER_SO^^}," == *",$1,"* ]]; }
+# ESPERA DA EDIÇÃO (26/12): com o OBS ou o CapCut aberto no Windows, cada passo aguarda fechar, até o prazo da rodada
+# (RUNNER_ESPERA_EDICAO_MIN, padrão 180; 0 desliga). Rodada PARCIAL não espera: foi alguém que pediu agora.
+[ -f scripts/lib/esperar-edicao.sh ] && . scripts/lib/esperar-edicao.sh || esperar_edicao() { :; }
+quer() {
+  if [ -n "${RUNNER_SO:-}" ]; then [[ ",${RUNNER_SO^^}," == *",$1,"* ]]; return; fi
+  esperar_edicao; return 0
+}
 rodar() {
   local fonte="$1"; shift
   quer "$fonte" || return 0
