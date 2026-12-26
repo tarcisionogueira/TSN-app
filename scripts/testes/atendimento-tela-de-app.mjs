@@ -85,6 +85,8 @@ async function rodar(nome, motor, opcoes, celular) {
       const pastas = p.getByRole('button', { name: /^Pastas:/ });
       ok(y < 330 && await p.getByRole('button', { name: /^Lixeira/ }).count() === 0, `${nome} · e-mail: 1ª mensagem a ${Math.round(y)} px do topo, pastas recolhidas`);
       ok(/novidade em outra pasta/.test(await pastas.getAttribute('aria-label')), `${nome} · e-mail: avisa novidade em pasta recolhida`);
+      const inteiro = () => p.evaluate(() => { const e = document.getElementById('caixa-pasta-atual'); return [e, ...e.children].every((x) => x.scrollWidth <= x.clientWidth); });
+      ok(await inteiro(), `${nome} · e-mail: nome da pasta inteiro no botão`);
       await p.screenshot({ path: `fotos/${nome}-email-lista.png` });
       await pastas.click(); await p.waitForTimeout(200);
       const vazou = await p.evaluate(() => [...document.querySelectorAll('#caixa-pastas button')].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.innerText));
@@ -93,6 +95,9 @@ async function rodar(nome, motor, opcoes, celular) {
       const pedido = p.waitForRequest((q) => q.url().includes('/email_caixa') && q.url().includes('enviados'));
       await p.getByRole('button', { name: /^Enviados/ }).click(); await pedido;
       ok(await p.locator('#caixa-pastas').count() === 0 && /^Pastas: Enviados/.test(await pastas.getAttribute('aria-label')), `${nome} · e-mail: escolher a pasta abre ela e recolhe o painel`);
+      await pastas.click(); await p.locator('#caixa-pastas').getByRole('button', { name: 'Caixas da equipe' }).click(); await p.waitForTimeout(200);
+      ok(await inteiro() && /Caixas da equipe/.test(await pastas.innerText()), `${nome} · e-mail: a origem escolhida aparece inteira no botão`);
+      await p.screenshot({ path: `fotos/${nome}-email-origem.png` });
       await p.getByRole('button', { name: 'Escrever' }).click();
       const jan = p.getByRole('dialog', { name: 'Nova mensagem' }); await jan.waitFor();
       await jan.locator('input:visible, textarea:visible').first().focus();

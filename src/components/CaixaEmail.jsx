@@ -360,6 +360,7 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
   // Celular (23/09): lista e leitor lado a lado (340px + 1fr) empurravam a mensagem para fora da
   // tela. Abaixo de 900px vira app de e-mail: OU a lista, OU a mensagem aberta com "Voltar".
   const estreito = useIsMobile(900);
+  const telaMiuda = useIsMobile(360);
   const [pastasAbertas, setPastasAbertas] = useState(false); // celular: pastas e origem recolhidas num botão
   // Pastas numa COLUNA LATERAL (23/11, inspirado no Gmail) só quando cabe: com a tela de Atendimento
   // limitada a 1200px, abaixo disso a terceira coluna espremeria a leitura — volta a barra de botões.
@@ -1219,16 +1220,16 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
                 aria-label={`Pastas: ${atual.label}${origem !== 'todas' ? `, ${ORIGENS.find(([k]) => k === origem)?.[1] || ''}` : ''}${novidade ? '. Há novidade em outra pasta' : ''}`}
                 style={{ ...btn(false), ...alto, position: 'relative', flex: '1 1 auto', minWidth: 0, fontSize: 13.5, fontWeight: 800 }}>
                 <atual.Icon size={16} style={{ flexShrink: 0 }} />
-                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {atual.label}{origem !== 'todas' && <span style={{ fontWeight: 600, color: '#64748b' }}> · {ORIGENS.find(([k]) => k === origem)?.[1]}</span>}
+                <span id="caixa-pasta-atual" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left', lineHeight: 1.25 }}>
+                  {atual.label}{origem !== 'todas' && <span style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ORIGENS.find(([k]) => k === origem)?.[1]}</span>}
                 </span>
                 {selo(pasta)}
                 <span aria-hidden style={{ marginLeft: 'auto', color: '#64748b' }}>{pastasAbertas ? '▴' : '▾'}</span>
                 {novidade && !pastasAbertas && <span aria-hidden style={{ position: 'absolute', top: -4, right: -4, width: 11, height: 11, borderRadius: '50%', background: falha ? '#dc2626' : '#0D63DB', border: '2px solid #f1f5f9' }} />}
               </button>
               <button type="button" onClick={carregar} aria-label="Atualizar" style={{ ...btn(false), ...alto, flexShrink: 0 }}><RefreshCw size={16} /></button>
-              <button type="button" onClick={() => abrirCompor({ de: dePadrao, para: '', cc: '', assunto: '', texto: '', responder_a: null })} style={{ ...btn(true), ...alto, background: '#0D63DB', borderColor: '#0D63DB', fontSize: 13, flexShrink: 0 }}>
-                <PenSquare size={15} /> Escrever
+              <button type="button" onClick={() => abrirCompor({ de: dePadrao, para: '', cc: '', assunto: '', texto: '', responder_a: null })} aria-label="Escrever" style={{ ...btn(true), ...alto, background: '#0D63DB', borderColor: '#0D63DB', fontSize: 13, flexShrink: 0 }}>
+                <PenSquare size={15} />{telaMiuda ? null : ' Escrever'}
               </button>
             </div>
             {pastasAbertas && (
@@ -1241,7 +1242,7 @@ export default function CaixaEmail({ soPessoal = false, ehDono = false }) {
                 ))}
                 <div style={{ ...rotulo, marginTop: 4 }}>Origem</div>
                 {ORIGENS.map(([k, l]) => (
-                  <button key={k} type="button" onClick={escolher(() => setOrigem(k))} aria-pressed={origem === k} style={{ ...btn(origem === k), ...alto, fontSize: 13, ...(origem === k ? { background: '#334155' } : {}) }}>{l}</button>
+                  <button key={k} type="button" onClick={escolher(() => setOrigem(k))} aria-pressed={origem === k} style={{ ...btn(origem === k), ...alto, fontSize: 13, textAlign: 'left', ...(origem === k ? { background: '#334155' } : {}) }}>{l}</button>
                 ))}
               </div>
             )}
