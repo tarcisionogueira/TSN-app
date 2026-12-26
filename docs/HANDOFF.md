@@ -35,7 +35,7 @@
 ## 26/12 — Confirmação da reunião 24 h antes, por modelo, e lembrete 1 h antes
 
 - Dono (ideia da Fernanda): **toda** reunião marcada com mais de 24 h recebe o modelo `reuniao_confirma` exatamente 24 h antes. A resposta reabre a janela, e o
-  lembrete de 1 h sai pelo WhatsApp sem custo. `pedirConfirmacoes` (`_wa-agenda.js`, a cada 5 min, das 9h às 20h); situação em `agenda_avaliacao.confirmar_status`.
+  lembrete de 1 h sai sem custo (janela fechada: modelo `reuniao_lembrete_1h`). `pedirConfirmacoes` (`_wa-agenda.js`, a cada 5 min, das 9h às 20h); situação em `agenda_avaliacao.confirmar_status`.
 - Quem está conversando, ou com a equipe conduzindo, espera: recebe se a janela fechar até 2 h antes. Mandar mais cedo que 24 h faz a janela fechar antes do lembrete.
 - Outra hora para uma reunião só: preencha `confirmar_em` e `confirmar_tel` (o telefone da reserva).
 - Modelo em análise na Meta: espera; se não aprovar até 2 h antes, avisa o dono.
