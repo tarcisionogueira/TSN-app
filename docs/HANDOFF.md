@@ -6,6 +6,21 @@
 
 
 
+## 26/12 — Edição de vídeo mais rápida e coleta que espera o OBS
+
+- **Pergunta do dono:** rodar o processamento pesado fora do PC (i7-5500U, 2 núcleos, 16 GB), de graça. O pesado novo vai para o GitHub Actions (grátis no repositório
+  público, mas o log é público: nada de dado de cliente). Colab e a VM grátis do Google não servem. A coleta de casa fica: depende do IP residencial, não de potência.
+- **Coleta espera o OBS/CapCut** (`3d2cb9d7`): antes de cada passo, a rodada completa do PC aguarda os dois fecharem, até **180 min por rodada**, e depois segue mesmo
+  com eles abertos. `scripts/lib/esperar-edicao.sh`; muda em `RUNNER_ESPERA_EDICAO_MIN` (`0` desliga). Celular e rodada parcial não esperam; o passo em curso termina.
+  Teste: `bash scripts/testes/espera-edicao-video.sh` (8 ok). Falta ver numa rodada real: #858.
+- **Não limitar a memória do WSL a 2 GB:** uma página da coleta usou 2 GB e o pico do Linux passou de 4 GB.
+- **Exportação medida** (1080p30 com cor, tarja e voz): chip da Intel 1,85x a velocidade do vídeo, libx264 veryfast 0,81x, medium 0,31x. AMD (`h264_amf`) não funciona.
+- **Roteiros do Drive** (`Vídeos Claude/editor-videos`): `montar_cortes.py` e `react.py` usam o chip da Intel e voltam ao processador sozinhos; agora rodam também
+  no Windows. Fonte Inter 4.1 em `fontes/` (o drawtext não abre fonte em pasta com acento: o `react.py` usa cópia temporária).
+- **Regra "ONDE EXPORTAR" (dono):** longo ou pesado na nuvem; curto e simples no PC pelo chip da Intel; o Claude decide sozinho. Está na skill `cortes-de-video`
+  da conta claude.ai, no `CLAUDE.md` da pasta do editor e na memória local. Conferir no próximo vídeo: #859.
+- **Transcrição no PC:** o `faster-whisper` 1.2.1 está em `C:\Servidor\venv`, não no Python padrão. O `--legenda` do `react.py` precisa ser rodado com esse Python (não testado).
+
 ## 26/12 — Menos aviso no celular e texto direto no Claude
 
 - Dono: recebia push demais e pediu economia. As verificações custam quase nada; o gasto de IA (~US$ 81 em 30 dias) é uso: atendimento e relatórios.
