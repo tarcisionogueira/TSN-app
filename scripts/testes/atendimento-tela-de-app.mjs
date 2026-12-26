@@ -13,7 +13,7 @@ const sessao = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub
 const agora = new Date().toISOString();
 const TABELAS = {
   perfis: [{ id: UID, role: 'admin', ativo: true, nome: 'Teste', telefone: '75999990000', endereco_cidade: 'Salvador', endereco_uf: 'BA', lgpd_aceito: true, cpf_hash: 'x', boas_vindas_em: agora }],
-  chamados: [{ id: CH, titulo: 'WhatsApp', user_nome: 'Contato Teste', canal: 'whatsapp', status: 'em_atendimento', criado_em: agora, atualizado_em: agora }],
+  chamados: [{ id: CH, titulo: 'Contato Teste', user_nome: 'Contato Teste', canal: 'whatsapp', status: 'em_atendimento', criado_em: agora, atualizado_em: agora }],
   chamados_mensagens: Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, chamado_id: CH, autor_tipo: i % 2 ? 'ia' : 'cliente', conteudo: `Mensagem número ${i} com texto suficiente para ocupar mais de uma linha na tela.`, criado_em: agora })),
 };
 let falhas = 0;
@@ -37,6 +37,7 @@ async function rodar(nome, motor, opcoes, celular) {
   });
   await ctx.addInitScript((s) => {
     localStorage.setItem('sb-teste-auth-token', s);
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });   // app instalado: sem a faixa de instalar
     // Teclado de mentira: o teste muda a altura e o deslocamento como o iPhone faz.
     const vv = new EventTarget(); Object.assign(vv, { height: innerHeight, width: innerWidth, offsetTop: 0, offsetLeft: 0, scale: 1 });
     Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
