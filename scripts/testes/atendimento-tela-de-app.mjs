@@ -95,7 +95,13 @@ async function rodar(nome, motor, opcoes, celular) {
       const pedido = p.waitForRequest((q) => q.url().includes('/email_caixa') && q.url().includes('enviados'));
       await p.getByRole('button', { name: /^Enviados/ }).click(); await pedido;
       ok(await p.locator('#caixa-pastas').count() === 0 && /^Pastas: Enviados/.test(await pastas.getAttribute('aria-label')), `${nome} · e-mail: escolher a pasta abre ela e recolhe o painel`);
-      await pastas.click(); await p.locator('#caixa-pastas').getByRole('button', { name: 'Caixas da equipe' }).click(); await p.waitForTimeout(200);
+      await p.evaluate(() => { window.__c = []; const t0 = performance.now(); const reg = (o) => window.__c.push(`${Math.round(performance.now() - t0)} ${o}`);
+        for (const e of ['mousedown', 'mouseup', 'click']) document.addEventListener(e, (x) => reg(`${e} ${x.target.tagName} "${(x.target.closest('button')?.getAttribute('aria-label') || x.target.closest('button')?.innerText || '').slice(0, 30)}"`), true);
+        const b = document.querySelector('[aria-controls="caixa-pastas"]'); window.__b = b;
+        new MutationObserver(() => reg(`expanded=${b.getAttribute('aria-expanded')}`)).observe(b, { attributes: true, attributeFilter: ['aria-expanded'] }); });
+      await pastas.click(); await p.waitForTimeout(1500);
+      console.log(`–  ${nome} medida: ${JSON.stringify(await p.evaluate(() => ({ c: window.__c, mesmo: window.__b === document.querySelector('[aria-controls="caixa-pastas"]'), botoes: [...document.querySelectorAll('#caixa-pastas button')].map((x) => x.innerText) })))}`);
+      await p.locator('#caixa-pastas').getByRole('button', { name: 'Caixas da equipe' }).click(); await p.waitForTimeout(200);
       ok(await inteiro() && /Caixas da equipe/.test(await pastas.innerText()), `${nome} · e-mail: a origem escolhida aparece inteira no botão`);
       await p.screenshot({ path: `fotos/${nome}-email-origem.png` });
       await p.getByRole('button', { name: 'Escrever' }).click();
