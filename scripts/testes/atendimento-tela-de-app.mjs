@@ -4,7 +4,7 @@
 import { webkit, chromium, devices } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
-const BASE = process.env.BASE || 'http://127.0.0.1:4173';
+const BASE = 'http://127.0.0.1:4173';
 const UID = '00000000-0000-4000-8000-000000000001', CH = '00000000-0000-4000-8000-0000000000c1';
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const exp = Math.floor(Date.now() / 1000) + 86400;
