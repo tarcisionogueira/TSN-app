@@ -182,6 +182,12 @@ export const MODELOS = [
     name: 'abre_pedido_contato', category: 'UTILITY', rotulos: ['Nome', 'Data do pedido'],
     components: [corpo('Oi, {{1}}. Recebemos seu pedido de contato em {{2}}. Qual o melhor período para falarmos com você?', ['Maria', '10/12']), respostas('Manhã', 'Tarde', 'Noite')],
   },
+  // LEMBRETE DA REUNIÃO (26/12, dono): 1 hora antes, para TODOS os agendados, mesmo com a janela de 24 h fechada. Quem manda é
+  // rodadaAgenda (api/_wa-agenda.js). "Confirmo" cai no atalho da agenda; "Preciso trocar" vai para o Fred oferecer horários.
+  {
+    name: 'reuniao_lembrete_1h', category: 'UTILITY', rotulos: ['Nome', 'Horário', 'Link da sala'],
+    components: [corpo('Oi, {{1}}. Lembrete da reunião por vídeo que você agendou com o especialista do BidPro: é hoje, às {{2}} (horário de Brasília).\n\nLink para entrar: {{3}}\n\nVocê confirma a presença?', ['Maria', '10h', 'https://meet.google.com/abc-defg-hij']), respostas('Confirmo', 'Preciso trocar')],
+  },
   {
     name: 'abre_solicitacao_imovel', category: 'UTILITY', rotulos: ['Nome', 'Imóvel'],
     components: [corpo('Oi, {{1}}. Recebemos sua solicitação sobre o imóvel {{2}}. Para seguir, você já tem a data do leilão?', ['Maria', 'apartamento em Salvador/BA']), respostas('Tenho', 'Ainda não')],

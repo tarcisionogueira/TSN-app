@@ -17,7 +17,7 @@ import { cabecalhoEmailHTML } from './_email-header.js';
 import { criarContaPeloWhatsapp } from './_wa-conta.js';
 import { emailDaConta } from './_atendimento-canal.js';
 import { nomeDeTratamento } from './_wa-nome.js';
-import { todosModelos, enviarModelo, paraTela, preencher } from './_wa-modelo-meta.js';
+import { todosModelos, modelosAprovados, enviarModelo, paraTela, preencher } from './_wa-modelo-meta.js';
 export { lerPedidoAgenda } from './_wa-agenda-marcador.js';
 
 export const TIPO_CONFIRMAR = 'agenda_confirmar'; // mensagem nossa que pede o "sim": só a resposta a ELA confirma
@@ -254,8 +254,23 @@ export async function avisarDonoAgenda(sb, { titulo, corpo, tag, url }) {
   if (!r?.ok) console.error('[wa-agenda] aviso ao dono NÃO saiu (nem celular nem e-mail):', r?.error || 'motivo desconhecido');
   return !!r?.ok;
 }
+export const MODELO_LEMBRETE_REUNIAO = 'reuniao_lembrete_1h';
+/** Lembrete por MODELO aprovado: chega com a janela de 24 h fechada (26/12, dono: "para todos os agendados"). Lança com o motivo. */
+async function lembretePorModelo(sb, { telefone, nome, reserva, novaConversa }) {
+  const t = (await modelosAprovados()).find((m) => m.name === MODELO_LEMBRETE_REUNIAO);
+  if (!t) throw new Error(`modelo ${MODELO_LEMBRETE_REUNIAO} ainda não aprovado pela Meta`);
+  const vars = [nome || 'tudo bem', horaTexto(reserva.inicio), reserva.meet_url];
+  const wamid = await enviarModelo(telefone, t, vars);
+  // Já saiu: falha no registro não vira "não enviado". tipo = TIPO_CONFIRMAR para o "Confirmo" cair no atalho.
+  const agora = new Date().toISOString();
+  if (novaConversa) await sb('POST', 'wa_conversas?on_conflict=telefone', { telefone, nome: reserva.nome || null, canal: 'oficial', atualizado_em: agora }, 'resolution=ignore-duplicates,return=minimal')
+    .catch((e) => console.error('[wa-agenda] conversa do lembrete não criada:', e?.message || e));
+  await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: TIPO_CONFIRMAR, texto: preencher(paraTela(t).corpo, vars), ocorrido_em: agora }, 'resolution=ignore-duplicates,return=minimal')
+    .catch((e) => console.error('[wa-agenda] lembrete por modelo saiu e não foi registrado:', e?.message || e));
+  return true;
+}
 const DEPS = { criarSala: criarSalaMeet, criarEvento: criarEventoAgenda, cancelarEvento: cancelarEventoAgenda, atualizarEvento: atualizarEventoAgenda,
-  avisar: avisarDonoAgenda, email: enviarEmail, criarConta: criarContaPeloWhatsapp, emailConta: emailDaConta, modelos: todosModelos, enviarModelo };
+  avisar: avisarDonoAgenda, email: enviarEmail, criarConta: criarContaPeloWhatsapp, emailConta: emailDaConta, modelos: todosModelos, enviarModelo, lembreteModelo: lembretePorModelo };
 const quem = (r) => String(r?.nome || 'Lead').replace(/[\r\n]+/g, ' ').slice(0, 60);
 const tituloEvento = (r) => `Reunião de Assessoria BidPro: ${quem(r)}${r.estado === 'confirmada' ? '' : ' (a confirmar)'}`;
 
@@ -521,19 +536,25 @@ export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = 
   if (cfg.modo === 'ligado') Object.assign(out, await pedirConfirmacoes({ sb, agoraMs, d }).catch((e) => { console.error('[wa-agenda] confirmações:', e?.message || e); return { agenda_confirma_erro: 1 }; }));
   const lista = await rpc(sb, 'agenda_lembretes_pegar', { p_telefones: cfg.modo === 'teste' ? cfg.teste : null });
   for (const r of lista || []) {
-    let status; let telConv = null; let porEmail = false;
+    let status; let telConv = null; let porEmail = false; let conv = null;
     try {
-      const conv = await acharConversa(sb, r.telefone);
+      conv = await acharConversa(sb, r.telefone);
       telConv = conv?.telefone;
       status = !conv ? 'sem_conversa' : conv.optout_em ? 'optout'
-        : conv.ia_pausada_ate && Date.parse(conv.ia_pausada_ate) > agoraMs ? 'humano_conduz'
-          : !janelaAberta(conv, agoraMs) ? 'fora_janela' : null;
+        // Equipe conduzindo a conversa não segura o lembrete: ele é da reunião, não da triagem (26/12, dono: "para todos os agendados").
+        : !janelaAberta(conv, agoraMs) ? 'fora_janela' : null;
       if (!status) {
         const nome = nomeDaConversaAgenda(conv, r);
         status = (await enviar(conv, textoLembrete(nome, r, agoraMs), TIPO_CONFIRMAR)) ? 'enviado' : 'falhou';
       }
     } catch (e) { console.error('[wa-agenda] lembrete:', e?.message || e); status = 'falhou'; }
-    // Fora da janela de 24 h (ou sem WhatsApp), o lembrete vai por e-mail (dono, 24/12). Fila do dia seguinte não serve: chegaria depois da reunião.
+    if (['fora_janela', 'sem_conversa'].includes(status) && chaveTel(r.telefone) && r.meet_url) {
+      const k = chaveTel(r.telefone);
+      try {
+        if (await d.lembreteModelo(sb, { telefone: conv?.telefone || `55${k.slice(0, 2)}9${k.slice(2)}`, nome: nomeDaConversaAgenda(conv, r), reserva: r, novaConversa: !conv })) status = 'enviado_modelo';
+      } catch (e) { console.error('[wa-agenda] lembrete por modelo não saiu (tenta o e-mail):', e?.message || e); }
+    }
+    // Sem modelo e fora da janela de 24 h (ou sem WhatsApp), o lembrete vai por e-mail (dono, 24/12). Fila do dia seguinte não serve: chegaria depois da reunião.
     if (['fora_janela', 'sem_conversa', 'falhou'].includes(status) && r.email && r.meet_url) {
       const e = await d.email({ to: r.email, replyTo: 'tarcisio@bidprobrasil.com.br', ...emailLembrete(nomeDeTratamento(r.nome), r, agoraMs), meta: { tipo: 'agenda_lembrete' },
         idempotencyKey: `agenda-lembrete-${r.id}-${Date.parse(r.inicio)}`, semFila: true }).catch((er) => ({ ok: false, error: er?.message || String(er) }));
@@ -545,10 +566,10 @@ export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = 
     out[`agenda_lembrete_${status}`] = (out[`agenda_lembrete_${status}`] || 0) + 1;
     // A equipe (dono e Romualdo) recebe junto com a pessoa, saia ou não o lembrete dela (dono, 24/12): entra quem estiver disponível, ou os dois.
     const sala = { url: r.meet_url || undefined, tag: `agenda-lembrete-${r.id}` };
-    if (status === 'enviado' || porEmail) {
+    if (['enviado', 'enviado_modelo'].includes(status) || porEmail) {
       await d.avisar(sb, { ...sala, titulo: `🔔 Reunião em 1 hora: ${quem(r)}`, corpo: `Às ${horaTexto(r.inicio)}. ${porEmail ? 'A pessoa foi lembrada por e-mail (WhatsApp fora da janela).' : 'A pessoa já foi lembrada.'} Toque para entrar na sala: ${r.meet_url}` });
     } else {
-      const porque = { sem_conversa: 'não há conversa no WhatsApp', optout: 'a pessoa pediu para não receber mensagens', humano_conduz: 'a equipe está conduzindo a conversa', fora_janela: 'a janela de 24 h está fechada', falhou: 'o envio falhou' }[status];
+      const porque = { sem_conversa: 'não há conversa no WhatsApp', optout: 'a pessoa pediu para não receber mensagens', fora_janela: 'a janela de 24 h está fechada', falhou: 'o envio falhou' }[status];
       await d.avisar(sb, { titulo: `🔔 Reunião em 1 hora sem lembrete: ${quem(r)}`, corpo: `Às ${horaTexto(r.inicio)}. O lembrete não saiu: ${porque}.${telConv || status === 'sem_conversa' ? ' Avise a pessoa.' : ''} Sala: ${r.meet_url}`, ...sala });
     }
   }

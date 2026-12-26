@@ -36,7 +36,8 @@ function mundo({ quebra = false } = {}) {
   };
   const d = { criarSala: async () => ({ sala: { uri: `${L}propria`, space: 's/1' } }), criarEvento: async () => ({ eventId: 'ev1' }), cancelarEvento: async (i) => log.cancelados.push(i),
     atualizarEvento: async (i, x) => { log.convites.push(x.convidados.map((c) => c.email)); return true; }, avisar: async (_s, a) => { log.avisos.push(a.titulo); log.urls.push(a.url); },
-    email: async (e) => { log.emails.push(e); return { ok: true }; }, criarConta: async (_t, c) => { log.contas.push(c.email); return { situacao: 'conta_criada' }; }, emailConta: async () => null };
+    email: async (e) => { log.emails.push(e); return { ok: true }; }, criarConta: async (_t, c) => { log.contas.push(c.email); return { situacao: 'conta_criada' }; }, emailConta: async () => null,
+    lembreteModelo: async (_s, x) => { if (!log.modeloOk) throw new Error('modelo não aprovado'); log.modelos = [...(log.modelos || []), x]; return true; } };
   const exec = (tel, pedido, falas, x = {}) => A.executarAgenda({ sb, tel, conv: { nome: 'Paulo Teste', agenda_tentativas: log.tentativas }, pedido, falas, agoraMs: AGORA, d, ...x });
   return { hs, log, sb, d, exec };
 }
@@ -92,7 +93,7 @@ const testes = {
     assert.deepEqual(env, [`Paulo, nossa reunião é daqui a 1 hora, às 14h. O link para entrar é este: ${L}fixa0\n\nSe precisar trocar o horário, é só me avisar por aqui.`]);
     // A equipe recebe junto, uma vez, e o toque abre a sala.
     assert.deepEqual(w.log.avisos, ['🔔 Reunião em 1 hora: Paulo Teste']); assert.deepEqual(w.log.urls, [`${L}fixa0`]);
-    for (const x of [{ ultima_msg_deles_em: '2026-12-27T10:00:00Z' }, { optout_em: '2026-12-28T00:00:00Z' }, { ia_pausada_ate: '2026-12-28T20:00:00Z' }]) {
+    for (const x of [{ ultima_msg_deles_em: '2026-12-27T10:00:00Z' }, { optout_em: '2026-12-28T00:00:00Z' }]) {
       delete w.hs[0].lembrete_em; w.sb.conv = { telefone: TEL, ultima_msg_deles_em: '2026-12-28T12:00:00Z', ...x }; const n = w.log.avisos.length;
       await A.rodadaAgenda(base); assert.equal(env.length, 1); assert.equal(w.log.avisos.length, n + 1);
     }
@@ -105,6 +106,16 @@ const testes = {
     // Pediu para sair: nem e-mail.
     delete w.hs[0].lembrete_em; w.sb.conv = { telefone: TEL, ultima_msg_deles_em: '2026-12-28T12:00:00Z', optout_em: '2026-12-28T00:00:00Z' }; await A.rodadaAgenda(base); assert.equal(w.log.emails.length, 1);
     delete w.hs[0].lembrete_em; await A.rodadaAgenda({ ...base, cfg: { modo: 'desligado', teste: [] } }); assert.ok(!w.hs[0].lembrete_em, 'desligado não toca em lembrete');
+  },
+  async '6a lembrete para todos: modelo fora da janela e sem conversa; equipe na conversa não segura; descadastro sim'() {
+    const w = mundo(); w.log.modeloOk = true; const env = []; const base = { sb: w.sb, cfg: { modo: 'ligado', teste: [] }, enviar: async (c, t) => { env.push(t); return 'id'; }, agoraMs: Date.parse('2026-12-28T16:00:00Z'), d: w.d };
+    Object.assign(w.hs[0], { reservado_em: 'x', telefone: TEL, estado: 'confirmada', lembrar: true, nome: 'Paulo Teste', email: 'paulo@exemplo.com' });
+    const roda = async (conv) => { delete w.hs[0].lembrete_em; w.sb.conv = conv; await A.rodadaAgenda(base); return w.hs[0].lembrete_status; };
+    assert.equal(await roda({ telefone: TEL, nome: 'Paulo Teste', ultima_msg_deles_em: '2026-12-25T12:00:00Z' }), 'enviado_modelo');
+    assert.equal(w.log.modelos[0].telefone, TEL); assert.equal(w.log.modelos[0].nome, 'Paulo'); assert.equal(w.log.emails.length, 0, 'não manda e-mail em dobro'); assert.equal(w.log.avisos.at(-1), '🔔 Reunião em 1 hora: Paulo Teste');
+    assert.equal(await roda(undefined), 'enviado_modelo'); assert.equal(w.log.modelos[1].telefone, TEL); assert.ok(w.log.modelos[1].novaConversa);
+    assert.equal(await roda({ telefone: TEL, ultima_msg_deles_em: '2026-12-28T12:00:00Z', ia_pausada_ate: '2026-12-28T20:00:00Z' }), 'enviado'); assert.equal(env.length, 1);
+    assert.equal(await roda({ telefone: TEL, ultima_msg_deles_em: '2026-12-25T12:00:00Z', optout_em: '2026-12-26T00:00:00Z' }), 'optout'); assert.equal(w.log.modelos.length, 2);
   },
   async '6b "ok" ao horário combinado pela equipe confirma sem falar com a pessoa'() {
     const w = mundo(); Object.assign(w.hs[0], { reservado_em: 'x', telefone: TEL, estado: null, nome: 'Paulo Teste' });
