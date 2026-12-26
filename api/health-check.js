@@ -9,6 +9,8 @@ import { prazoRespostaEquipe } from './_prazo-atendimento.js';
 import { alertasParaResumo, marcarResumidos, htmlAlertasCentral, registrarAlerta, resolverAlerta, autoresolverAlertas, avisarPendentes } from './_alertas.js';
 import { GRUPOS } from './_grupos-cron.js';
 import { NOME_CHECK_CREDITO, semCreditoGemini } from './_credito-gemini.js';
+import { NOME_CHECK_CLAUDE, MODELO_LEVE, SEM_RACIOCINIO } from './_claude.js';
+import { avaliarRelatoriosClaude } from './_avaliacao-claude.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -572,8 +574,8 @@ async function handler(req) {
     return { status: 'ok', detalhe: 'Índice e mercadológico sem falhas seguidas na semana' };
   }));
 
-  // ── GEMINI — CRÉDITO ── Só o áudio do WhatsApp usa. Sem crédito é pausa decidida pelo dono (26/12), não problema: sai `ok` com o
-  // estado no detalhe. Pergunta de uma palavra (fração de centavo; sem crédito, de graça).
+  // ── GEMINI — CRÉDITO ── Usado no áudio do WhatsApp e na pesquisa de mercado. Sem crédito o Claude assume a pesquisa e o
+  // áudio fica em pausa (dono, 26/12): sai `ok` com o estado no detalhe. Pergunta de uma palavra (fração de centavo; sem crédito, de graça).
   itens.push(await check(NOME_CHECK_CREDITO, async () => {
     const key = (process.env.GEMINI_API_KEY || '').trim();
     if (!key) return { status: 'ok', detalhe: 'Transcrição de áudio desligada: a IA pede por escrito.' };
@@ -582,9 +584,9 @@ async function handler(req) {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(12000),
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Responda OK.' }] }], generationConfig: { maxOutputTokens: 5, thinkingConfig: { thinkingBudget: 0 } } }),
     });
-    if (r.ok) return { status: 'ok', detalhe: 'Com crédito: áudios do WhatsApp são transcritos.' };
+    if (r.ok) return { status: 'ok', detalhe: 'Com crédito: transcreve áudio, faz a pesquisa de mercado e serve de reserva do Claude.' };
     const det = await r.text().catch(() => '');
-    if (semCreditoGemini(r.status, det)) return { status: 'ok', detalhe: 'Sem crédito: transcrição de áudio em pausa (dono, 26/12); a IA pede por escrito e volta sozinha com a recarga.' };
+    if (semCreditoGemini(r.status, det)) return { status: 'ok', detalhe: 'Sem crédito: o Claude faz a pesquisa, o áudio está em pausa e o Claude fica SEM reserva. Volta sozinho com a recarga.' };
     return { status: 'aviso', detalhe: `Gemini HTTP ${r.status}: ${det.slice(0, 160)}` };
   }));
 
@@ -737,10 +739,14 @@ async function handler(req) {
   // ── 6. Anthropic/Claude — API ──
   const claudeKey = process.env.CLAUDE_KEY;
   if (claudeKey) {
-    itens.push(await check('Claude — API', async () => {
-      const r = await fetch('https://api.anthropic.com/v1/models', { headers: { 'x-api-key': claudeKey, 'anthropic-version': '2023-06-01' } });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return { status: 'ok', detalhe: 'Anthropic API respondendo' };
+    // Pergunta mínima (fração de centavo): listar os modelos não gera resposta e não prova que há saldo (26/12).
+    itens.push(await check(NOME_CHECK_CLAUDE, async () => {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', headers: { 'x-api-key': claudeKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, signal: AbortSignal.timeout(20000),
+        body: JSON.stringify({ model: MODELO_LEVE, ...SEM_RACIOCINIO, max_tokens: 5, messages: [{ role: 'user', content: 'Responda OK.' }] }),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`);
+      return { status: 'ok', detalhe: 'Claude gerando resposta, com crédito.' };
     }));
   } else {
     itens.push({ nome: 'Claude — API', status: 'aviso', detalhe: 'CLAUDE_KEY não configurada', ms: 0, corrigido: false });
@@ -980,6 +986,7 @@ async function handler(req) {
   try { await autoresolverAlertas(); } catch (e) { console.warn('[health-check] autoresolver:', e?.message || e); }
 
   await avisarPendentes(); // o que ficou calado de madrugada
+  await avaliarRelatoriosClaude(sb).catch((e) => console.error('[health] avaliação dos relatórios no Claude:', e?.message || e));
 
   // ── Envia alerta por e-mail — SÓ quando o conjunto de problemas MUDA (ou ERRO
   //    persistente a cada REENVIO_ERRO_DIAS). Evita o e-mail diário repetindo a mesma

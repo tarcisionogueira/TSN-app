@@ -147,7 +147,7 @@ export default async function handler(req, res) {
   // conclui em 60–90s. O Claude segue como FALLBACK: se o Gemini falhar ou vier vazio, o
   // caminho antigo assume, então nada do que funcionava deixa de funcionar.
   const buscarGemini = async (webUses, timeoutMs, compacto = false) => {
-    if (!mercadoNoGemini()) return null; // desde 26/12 a pesquisa é do Claude
+    if (!mercadoNoGemini()) return null;
     const teto = `\n\nORÇAMENTO DE BUSCA: faça no MÁXIMO ${webUses} busca(s) na web, priorizando as que trazem anúncios do MESMO tipo e da MENOR distância. Traga VENDA e LOCAÇÃO.`;
     const g = await groundingGemini({
       prompt: promptIndice({ endereco: body.endereco, condominio: body.condominio, bairro: body.bairro, tipo, cidade: body.cidade, uf, compacto }) + teto,

@@ -61,7 +61,7 @@ export default async function handler(req) {
     from:     { ok: !!process.env.APP_FROM_EMAIL,          label: 'E-mail remetente',          grupo: 'comunicacao', impacto: 'operacional' },
     // ── Inteligência (IA) ────────────────────────────────────────────────────
     claude:   { ok: !!process.env.CLAUDE_KEY,              label: 'Claude (relatórios)',       grupo: 'ia', impacto: 'operacional' },
-    gemini:   { ok: !!process.env.GEMINI_API_KEY,          label: 'Gemini (áudio do WhatsApp)', grupo: 'ia', impacto: 'operacional' },
+    gemini:   { ok: !!process.env.GEMINI_API_KEY,          label: 'Gemini (áudio e pesquisa de mercado)', grupo: 'ia', impacto: 'operacional' },
     // ── Operação (conteúdo e serviços) ───────────────────────────────────────
     video:    { ok: !!process.env.DAILY_API_KEY,           label: 'Vídeo (Daily.co)',          grupo: 'operacao', impacto: 'operacional' },
     coleta:   { ok: !!process.env.BRIGHTDATA_API_TOKEN,    label: 'Coleta de lotes (Bright Data)', grupo: 'operacao', impacto: 'operacional' },

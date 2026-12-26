@@ -31,8 +31,11 @@ import { medirGemini } from './_uso.js';
 const GEMINI_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
 
-/** Motor da pesquisa de mercado: Claude (dono, 26/12). MERCADO_MOTOR=gemini na Vercel volta ao anterior. */
-export const mercadoNoGemini = () => (process.env.MERCADO_MOTOR || 'claude').trim().toLowerCase() === 'gemini' && !!GEMINI_KEY;
+/**
+ * Motor da pesquisa de mercado (dono, 26/12): Gemini primeiro enquanto houver crédito. Sem crédito ele recusa na hora, sem cobrar, e o
+ * Claude assume no mesmo relatório; cada pesquisa tenta de novo, então a recarga devolve sozinha. MERCADO_MOTOR=claude pula o Gemini.
+ */
+export const mercadoNoGemini = () => (process.env.MERCADO_MOTOR || 'gemini').trim().toLowerCase() !== 'claude' && !!GEMINI_KEY;
 
 /**
  * @returns {{texto: string, custoMicro: number, diag: object}} em sucesso, ou {__falhou: true, __erroApi} em falha.

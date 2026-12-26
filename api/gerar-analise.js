@@ -60,7 +60,7 @@ const CLAUDE_KEY   = process.env.CLAUDE_KEY;
 const MODEL = 'claude-sonnet-4-6';
 const REUSE_DIAS = Number(process.env.ANALISE_REUSE_DIAS || 7); // reaproveita a pesquisa de mercado deste imóvel se feita há < N dias
 
-// MOTOR DA PESQUISA: Claude desde 26/12 (dono). MERCADO_MOTOR=gemini na Vercel volta ao Gemini, com o Claude de reserva.
+// MOTOR DA PESQUISA: Gemini com crédito, Claude sem (dono, 26/12); a troca é automática nos dois sentidos (mercadoNoGemini).
 
 // Pesquisa mercadológica no Gemini com grounding. MESMO prompt/sistema do Claude. O motor
 // saiu daqui para `_grounding.js` em 06/08 e passou a ser compartilhado com o ÍNDICE, que
@@ -2906,7 +2906,7 @@ export default async function handler(req, res) {
       const RESERVA_PARECER = 55000; // guarda p/ o parecer + a escrita final
       let motivoGemini = null; // por que o motor primário caiu — segue junto do resultado do fallback
       const buscarEtapa = async ({ prompt, sistema, msBudget, webUses, pauseCap = 8, minReserva = RESERVA_PARECER + 12000 }) => {
-        // SÓ COM MERCADO_MOTOR=gemini: Gemini (Google Search grounding) primeiro. Aceita se devolveu JSON útil (mais que
+        // Gemini (Google Search grounding) primeiro. Aceita se devolveu JSON útil (mais que
         // só __diag); se falhar/vier vazio, CAI para o Claude web_search abaixo (fallback seguro).
         if (mercadoNoGemini()) {
           // TETO DE BUSCAS TAMBÉM NO GEMINI (06/08). `webUses` cai de 6 para 2 quando a base
@@ -5002,7 +5002,7 @@ COMO USAR (obrigatório): dedique um parágrafo aos CUSTOS DA OPERAÇÃO segundo
       await registrarCustoGeracao('mercadologico', {
         userId: ownerId, imovelId: String(imovelId), custoMicro: _custoMicroReq,
         ok: !mercadoVazio && !semParecer,
-        meta: { cidade: cidade || null, comparaveis: nComp, reaproveitado: !!result.reaproveitado, evento },
+        meta: { cidade: cidade || null, comparaveis: nComp, reaproveitado: !!result.reaproveitado, evento, motor: m.__modoBase ? 'base' : m.__diag?.modeloBusca || m.__diag?.motor || null },
       });
     } catch { /* log best-effort */ }
 

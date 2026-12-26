@@ -10,9 +10,12 @@
 
 - Dono: recebia push demais e pediu economia. As verificações custam quase nada; o gasto de IA (~US$ 81 em 30 dias) é uso: atendimento e relatórios.
 - **Texto no Claude:** `iaLeve` (substitui `iaGeminiPrimary`) e `iaTexto` usam o Haiku 5.5 primeiro, com o Gemini de reserva. A triagem de retomada também, e ganhou reserva.
-- **Gemini substituído pelo Claude (dono, mesmo dia):** documento do WhatsApp (`lerDocumentoIA`) no Haiku 5.5; pesquisa de mercado e Índice no Claude
-  (`mercadoNoGemini` em `_grounding.js`; `MERCADO_MOTOR=gemini` na Vercel volta). O Gemini segue só como reserva se o Claude cair.
-- **Custo a acompanhar:** no Claude, 2 relatórios de mercado em 25/12 saíram a US$ 0,35 cada; antes ficavam em US$ 0,04 a 0,18 (78 em 30 dias).
+- **Quem faz o quê (dono, mesmo dia):** todo texto e documento no Claude, com o Gemini de reserva. Pesquisa de mercado e Índice: Gemini com crédito, Claude sem;
+  a troca é automática nos dois sentidos (`mercadoNoGemini`). `MERCADO_MOTOR=claude` pula o Gemini.
+- **Reserva real:** com o Gemini sem crédito, o Claude não tem reserva. A checagem "Claude — API" só listava modelos e não via saldo zerado; agora gera uma
+  resposta mínima, e a primeira recusa por saldo avisa o dono na hora (`avisarClaudeParou`).
+- **Custo a acompanhar:** no Claude, 2 relatórios de mercado em 25/12 saíram a US$ 0,35 cada; antes ficavam em US$ 0,04 a 0,18 (78 em 30 dias). Com 10 no
+  Claude, o health-check manda um push com a comparação (`_avaliacao-claude.js`; o motor fica em `geracao_custos.meta.motor`). Teste: `testar:ia-troca-automatica`.
 - **Áudio em pausa:** o Claude não recebe áudio. Sem crédito no Gemini, a IA sempre pede por escrito (`pedirPorEscrito`, garantido no código) e ninguém é
   avisado no celular. Cada áudio novo tenta transcrever, então volta sozinho quando o dono recarregar.
 - **Push:** crítico avisa uma vez por ocorrência (era a cada 12 h). Entre 22h e 7h só pagamento, cliente travado, Fred sem IA e sessão do WhatsApp caída; a regra é `alerta_pode_avisar` no banco.

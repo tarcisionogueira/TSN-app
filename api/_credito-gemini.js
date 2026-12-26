@@ -1,6 +1,6 @@
 /**
- * CRÉDITO DO GEMINI (24/12, revisto em 26/12). Só o áudio do WhatsApp depende dele. Sem crédito, a transcrição fica em pausa por
- * decisão do dono e a IA pede por escrito; não há aviso no celular. Volta sozinha no primeiro áudio depois da recarga.
+ * CRÉDITO DO GEMINI (24/12, revisto em 26/12). Sem crédito, a pesquisa de mercado passa ao Claude e a transcrição de áudio fica
+ * em pausa por decisão do dono (a IA pede por escrito); não há aviso no celular. As duas voltam sozinhas depois da recarga.
  * Aqui: reconhece a falta de crédito e traduz o erro do Google para a equipe. Roda no Edge e no Node.
  */
 

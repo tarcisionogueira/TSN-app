@@ -5,6 +5,7 @@
 // `anthropicFetch(opts)`.
 import { geminiFetch } from './_gemini.js';
 import { medirClaude, registrarUso } from './_uso.js';
+import { registrarAlerta } from './_alertas.js';
 
 export const URL_CLAUDE = 'https://api.anthropic.com/v1/messages';
 const RETRYABLE = new Set([429, 500, 502, 503, 529]);
@@ -19,6 +20,20 @@ async function provedorParou(res) {
   if (res.status !== 400) return false;
   const corpo = await res.clone().text().catch(() => '');
   return /credit balance|billing|quota/i.test(corpo);
+}
+
+/** Mesma chave da checagem no health-check: quando o Claude volta, ela fecha o alerta. */
+export const NOME_CHECK_CLAUDE = 'Claude — API';
+let ultimoAvisoClaude = 0; // por instância; a central segura a repetição
+/** O Claude recusou por saldo ou chave: avisa o dono na hora (26/12). Com a reserva respondendo, ninguém saberia. Nunca lança. */
+async function avisarClaudeParou(status) {
+  if (Date.now() - ultimoAvisoClaude < 30 * 60000) return;
+  ultimoAvisoClaude = Date.now();
+  await registrarAlerta({
+    chave: `health:${NOME_CHECK_CLAUDE}`, origem: 'claude', nivel: 'critico', titulo: 'O Claude parou de responder',
+    detalhe: `HTTP ${status}, em geral crédito zerado. O Gemini assume só se tiver crédito. Confira o saldo no Console do Claude.`,
+    link: 'https://platform.claude.com/spending/billing',
+  }).catch((e) => console.error('[ia] alerta do Claude não registrado:', e?.message || e));
 }
 
 // TEMPO DA RESERVA = o que SOBRA do orçamento que o chamador deu, nunca além (revisão 30/09). Muitos
@@ -66,7 +81,9 @@ export async function anthropicFetch(options, { retries = 3, baseDelay = 800, ti
         } // mede tokens/buscas sem consumir o corpo do caller
         if (!estrito && await provedorParou(res)) {
           console.error(`[ia] Claude HTTP ${res.status} (falha do provedor) — tentando o Gemini`);
-          return (await reservaGemini(options, restante(), `HTTP ${res.status}`)) || res;
+          const reserva = await reservaGemini(options, restante(), `HTTP ${res.status}`);
+          if (res.status !== 404) await avisarClaudeParou(res.status); // 404 é modelo retirado, não a conta
+          return reserva || res;
         }
         return res; // erro do PEDIDO (400 comum, 413…) → devolve direto; a outra IA erraria igual
       }
