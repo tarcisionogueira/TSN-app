@@ -52,12 +52,25 @@ async function rodar(nome, motor, opcoes, celular) {
       const c = document.querySelector('.app-casca')?.getBoundingClientRect();
       return { y: scrollY + document.body.scrollTop, rodape: document.body.innerText.includes('Todos os direitos reservados'), topo: c?.top, base: c?.bottom, alt: innerHeight };
     });
-    for (const tela of ['E-mail', 'Campanhas', 'Agenda', 'Alertas', 'Chamados']) {
+    for (const tela of ['E-mail', 'Campanhas', 'Agenda', 'Painel de abordagens', 'Alertas', 'Chamados']) {
       const botao = p.locator('main').getByRole('button', { name: tela, exact: true }).first();
       if (!await botao.count()) { console.log(`–  ${nome}: tela ${tela} não aparece para este usuário`); continue; }
       await botao.click(); await p.waitForTimeout(500);
       const e = await estado();
       ok(e.y === 0 && !e.rodape && e.topo === 0 && Math.abs(e.base - e.alt) <= 1, `${nome} · ${tela}: página parada e sem rodapé ${JSON.stringify(e)}`);
+      if (celular) {
+        // Barra de telas (26/12): uma linha, colada no cabeçalho mesmo com o miolo rolado, sem nome cortado.
+        const b = await p.evaluate(() => {
+          const m = document.querySelector('.app-miolo'); const nav = m.querySelector('nav[aria-label="Telas do Atendimento"]');
+          const folga = document.createElement('div'); folga.style.height = '1500px'; nav.parentElement.appendChild(folga);
+          m.scrollTop = 300; const r = nav.getBoundingClientRect(); const rolou = m.scrollTop;
+          const bs = [...nav.children]; const linhas = new Set(bs.map((x) => Math.round(x.getBoundingClientRect().top))).size;
+          const cortados = bs.filter((x) => x.lastElementChild.scrollWidth > x.lastElementChild.clientWidth).map((x) => x.innerText);
+          folga.remove(); m.scrollTop = 0;
+          return { rolou, dist: Math.round(r.top - m.getBoundingClientRect().top), alt: Math.round(r.height), larg: r.width === innerWidth, n: bs.length, linhas, cortados };
+        });
+        ok(b.rolou === 300 && b.dist === 0 && b.linhas === 1 && b.n === 6 && b.larg && b.alt < 60 && !b.cortados.length, `${nome} · ${tela}: barra fixa em uma linha ${JSON.stringify(b)}`);
+      }
       await p.screenshot({ path: `fotos/${nome}-${tela}.png` });
     }
     await p.getByText('Contato Teste').first().click();
@@ -96,6 +109,7 @@ async function rodar(nome, motor, opcoes, celular) {
 }
 await Promise.all([
   rodar('iphone', webkit, devices['iPhone 13'], true),
+  rodar('iphone-pequeno', webkit, { ...devices['iPhone SE'] }, true),
   rodar('computador', chromium, { viewport: { width: 1366, height: 768 } }, false),
 ]);
 process.exit(falhas ? 1 : 0);

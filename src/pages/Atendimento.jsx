@@ -882,7 +882,22 @@ export default function Atendimento() {
   const telaAtual = telas.some((t) => t[0] === modo) ? modo : 'chamados';
   // A página não rola em nenhuma tela daqui (useTelaDeApp, no App.jsx). Trocar de tela começa do topo.
   useEffect(() => { irAoTopo(); }, [telaAtual]);
-  const menuTelas = telas.length > 1 && (
+  // CELULAR (26/12, dono): barra de uma linha, presa abaixo do cabeçalho. Os seis botões ocupavam três linhas e empurravam
+  // a fila para baixo. Margem negativa = encosta nas bordas (o respiro da tela é 16px 12px); order -2 = acima dos Links de venda.
+  const menuTelas = telas.length > 1 && (estreito ? (
+    <nav aria-label="Telas do Atendimento" style={{ position: 'sticky', top: 0, zIndex: 30, order: -2, alignSelf: 'start', margin: '-16px -12px 0', display: 'grid', gridTemplateColumns: `repeat(${telas.length}, minmax(0, 1fr))`, background: 'white', borderBottom: '1px solid #e2e8f0' }}>
+      {telas.map(([k, l, Icon]) => {
+        const sel = telaAtual === k;
+        return (
+          <button key={k} type="button" onClick={() => { if (k === 'agenda') setAgendaPara(null); setModo(k); }} aria-pressed={sel} aria-label={l}
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, minWidth: 0, height: 52, padding: 0, border: 'none', borderBottom: `3px solid ${sel ? '#0D63DB' : 'transparent'}`, background: 'none', color: sel ? '#0D63DB' : '#475569', fontSize: 10.5, fontWeight: sel ? 800 : 600, cursor: 'pointer', touchAction: 'manipulation' }}>
+            <Icon size={19} />
+            <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{k === 'painel' ? 'Painel' : l}</span>
+          </button>
+        );
+      })}
+    </nav>
+  ) : (
     // Tamanho fixo (24/09, pedido do dono): a grade da página não estica os botões.
     <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', alignSelf: 'start', flexWrap: 'wrap' }}>
       {telas.map(([k, l, Icon]) => (
@@ -893,7 +908,7 @@ export default function Atendimento() {
         </button>
       ))}
     </div>
-  );
+  ));
   if (telaAtual !== 'chamados') {
     return (
       // 16/12 (dono, celular): sem coluna explícita a grade media a tabela de Campanhas (cabeçalhos sem quebra) e a página
