@@ -477,38 +477,47 @@ export const nomeDaConversaAgenda = (conv, r) => nomeDeTratamento(conv?.nome_tra
 export const textoMudanca = (nome, r, livres, agoraMs) => `${comNome(nome, 'surgiu um imprevisto na nossa agenda e preciso trocar a sua reunião')} de ${quando(r.inicio, agoraMs)}. ${livres.length ? `Tenho estes horários livres: ${listaHorarios(livres, agoraMs)}. Qual fica melhor para você?` : 'Qual dia e horário ficam melhores para você?'}`;
 
 const MODELO_CONFIRMA = 'reuniao_confirma';
+/** Hora de mandar? `confirmar_em` (escolhido à mão, para este telefone) ou 24 h antes, a quem marcou com mais de 24 h. Puro. */
+export function confirmacaoDevida(r, agoraMs = Date.now()) {
+  if (r.confirmar_em && chaveTel(r.confirmar_tel) === chaveTel(r.telefone)) return Date.parse(r.confirmar_em) <= agoraMs;
+  const devida = Date.parse(r.inicio) - JANELA_MS;
+  return devida <= agoraMs && Date.parse(r.reservado_em) <= devida;
+}
 /**
- * PEDIDO DE CONFIRMAÇÃO EM DIA MARCADO (26/12, dono): `confirmar_em` diz quando mandar o modelo aprovado, que sai mesmo com a janela de
- * 24 h fechada. Só entre 9h e 20h e até 2 h antes da reunião. Modelo ainda em análise na Meta: tenta na próxima rodada. A mensagem
- * entra com TIPO_CONFIRMAR, então o "Confirmo" cai no atalho de sempre. Quem já está conversando não recebe.
+ * PEDIDO DE CONFIRMAÇÃO NA VÉSPERA (26/12, dono e Fernanda): 24 h antes sai o modelo aprovado, que chega mesmo com a janela fechada. A
+ * RESPOSTA reabre a janela, e o lembrete de 1 h antes sai de graça. Só entre 9h e 20h e até 2 h antes da reunião. Modelo em análise na
+ * Meta, pessoa conversando ou equipe conduzindo: espera a próxima rodada. Entra com TIPO_CONFIRMAR: o "Confirmo" cai no atalho de sempre.
  */
 export async function pedirConfirmacoes({ sb, agoraMs = Date.now(), d = DEPS }) {
   const h = horaNum(agoraMs); if (h < 9 || h >= 20) return {};
-  const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
-  const lista = (await sb('GET', `agenda_avaliacao?confirmar_em=lte.${iso(agoraMs)}&confirmar_status=is.null&estado=in.(provisoria,confirmada)&inicio=gt.${iso(agoraMs)}&select=id,nome,telefone,inicio,estado,confirmar_tel&limit=20`)) || [];
-  const out = {};
+  const lista = ((await sb('GET', `agenda_avaliacao?confirmar_status=is.null&estado=in.(provisoria,confirmada)&inicio=gt.${encodeURIComponent(new Date(agoraMs).toISOString())}&select=id,nome,telefone,inicio,estado,reservado_em,confirmar_em,confirmar_tel&order=inicio.asc&limit=200`)) || []).filter((r) => confirmacaoDevida(r, agoraMs));
+  const out = {}; let modelo;
   for (const r of lista) {
-    if (!r.confirmar_tel || chaveTel(r.confirmar_tel) !== chaveTel(r.telefone)) continue; // o horário trocou de dono
     const gravar = (s) => sb('PATCH', `agenda_avaliacao?id=eq.${r.id}`, { confirmar_status: s }, 'return=minimal');
     let status = null; let reivindicou = false;
     try {
       const conv = await acharConversa(sb, r.telefone);
-      status = !conv ? 'sem_conversa' : conv.optout_em ? 'optout' : conv.ia_pausada_ate && Date.parse(conv.ia_pausada_ate) > agoraMs ? 'humano_conduz' : janelaAberta(conv, agoraMs) ? 'ja_conversando' : null;
-      if (!status && Date.parse(r.inicio) - agoraMs < 2 * 3600e3) status = 'falhou: o modelo não foi aprovado a tempo';
+      const tarde = Date.parse(r.inicio) - agoraMs < 2 * 3600e3;
+      status = !conv ? 'sem_conversa' : conv.optout_em ? 'optout' : conv.canal && conv.canal !== 'oficial' ? 'outro_numero' : null;
+      if (!status && ((conv.ia_pausada_ate && Date.parse(conv.ia_pausada_ate) > agoraMs) || janelaAberta(conv, agoraMs))) { if (!tarde) continue; status = 'em_conversa'; }
       if (!status) {
-        const t = (await d.modelos()).find((m) => m.name === MODELO_CONFIRMA);
-        if (t?.status !== 'APPROVED') { out.agenda_confirma_esperando_meta = (out.agenda_confirma_esperando_meta || 0) + 1; continue; }
-        // Reivindica antes de enviar: webhook e cron juntos não mandam duas vezes.
-        const meu = await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&confirmar_status=is.null&select=id`, { confirmar_status: 'enviando' }, 'return=representation');
-        if (!meu?.length) continue;
-        reivindicou = true;
-        const vars = [nomeDaConversaAgenda(conv, r) || 'tudo bem', quando(r.inicio, agoraMs)];
-        const wamid = await d.enviarModelo(conv.telefone, t, vars);
-        status = 'enviado';
-        const info = paraTela(t);
-        await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: conv.telefone, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: TIPO_CONFIRMAR,
-          texto: `${preencher(info.corpo, vars)}\n\n[${info.botoes.join(' · ')}]`, ocorrido_em: new Date(agoraMs).toISOString() }, 'resolution=ignore-duplicates,return=minimal')
-          .catch((e) => console.error('[wa-agenda] confirmação enviada e não registrada na conversa:', e?.message || e));
+        modelo ||= (await d.modelos()).find((m) => m.name === MODELO_CONFIRMA) || {};
+        const t = modelo; const aprovado = t.status === 'APPROVED';
+        if (!aprovado && !tarde) { out.agenda_confirma_esperando_meta = (out.agenda_confirma_esperando_meta || 0) + 1; continue; }
+        if (tarde) status = aprovado ? 'fora_do_prazo' : 'falhou: o modelo não foi aprovado a tempo';
+        else {
+          // Reivindica antes de enviar: webhook e cron juntos não mandam duas vezes.
+          const meu = await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&confirmar_status=is.null&select=id`, { confirmar_status: 'enviando' }, 'return=representation');
+          if (!meu?.length) continue;
+          reivindicou = true;
+          const vars = [nomeDaConversaAgenda(conv, r) || 'tudo bem', quando(r.inicio, agoraMs)];
+          const wamid = await d.enviarModelo(conv.telefone, t, vars);
+          status = 'enviado';
+          const info = paraTela(t);
+          await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: conv.telefone, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: TIPO_CONFIRMAR,
+            texto: `${preencher(info.corpo, vars)}\n\n[${info.botoes.join(' · ')}]`, ocorrido_em: new Date(agoraMs).toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+            .catch((e) => console.error('[wa-agenda] confirmação enviada e não registrada na conversa:', e?.message || e));
+        }
       }
     } catch (e) {
       console.error('[wa-agenda] pedido de confirmação:', e?.message || e);
@@ -516,7 +525,8 @@ export async function pedirConfirmacoes({ sb, agoraMs = Date.now(), d = DEPS }) 
       if (status !== 'enviado') status = `falhou: ${String(e?.message || e).slice(0, 160)}`;
     }
     await gravar(status).catch((e) => console.error('[wa-agenda] situação da confirmação não gravada:', e?.message || e));
-    if (!['enviado', 'ja_conversando'].includes(status)) await d.avisar(sb, { titulo: `📅 Confirmação não enviada: ${quem(r)}`, corpo: `Reunião de ${quando(r.inicio, agoraMs)}. Motivo: ${status}. Fale com a pessoa.`, tag: `agenda-${r.id}` });
+    // Só a falha avisa aqui: os outros casos a equipe já sabe pelo aviso de 1 h antes.
+    if (status.startsWith('falhou')) await d.avisar(sb, { titulo: `📅 Confirmação não enviada: ${quem(r)}`, corpo: `Reunião de ${quando(r.inicio, agoraMs)}. Motivo: ${status}. Fale com a pessoa.`, tag: `agenda-${r.id}` });
     const k = `agenda_confirma_${status.split(':')[0]}`; out[k] = (out[k] || 0) + 1;
   }
   return out;

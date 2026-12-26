@@ -32,12 +32,13 @@
   da conta claude.ai, no `CLAUDE.md` da pasta do editor e na memória local. Conferir no próximo vídeo: #859.
 - **Transcrição no PC:** o `faster-whisper` 1.2.1 está em `C:\Servidor\venv`, não no Python padrão. O `--legenda` do `react.py` precisa ser rodado com esse Python (não testado).
 
-## 26/12 — Pedido de confirmação da reunião por modelo
+## 26/12 — Confirmação da reunião 24 h antes, por modelo, e lembrete 1 h antes
 
-- Dono: mandar no domingo (27/12) o modelo para o lead confirmar a reunião de segunda (reserva 471), que segue mantida. A janela de 24 h dele fechou.
-- **Como pedir para outra reunião:** em `agenda_avaliacao`, preencha `confirmar_em` (quando mandar) e `confirmar_tel` (o telefone da reserva). `pedirConfirmacoes`
-  (`_wa-agenda.js`, a cada 5 min, das 9h às 20h) manda o modelo `reuniao_confirma` uma vez e grava `confirmar_status`. O "Confirmo" devolve o link da sala.
-- Modelo em análise na Meta: espera. Se não aprovar até 2 h antes da reunião, avisa o dono. Quem escreveu nas últimas 24 h não recebe.
+- Dono (ideia da Fernanda): **toda** reunião marcada com mais de 24 h recebe o modelo `reuniao_confirma` exatamente 24 h antes. A resposta reabre a janela, e o
+  lembrete de 1 h sai pelo WhatsApp sem custo. `pedirConfirmacoes` (`_wa-agenda.js`, a cada 5 min, das 9h às 20h); situação em `agenda_avaliacao.confirmar_status`.
+- Quem está conversando, ou com a equipe conduzindo, espera: recebe se a janela fechar até 2 h antes. Mandar mais cedo que 24 h faz a janela fechar antes do lembrete.
+- Outra hora para uma reunião só: preencha `confirmar_em` e `confirmar_tel` (o telefone da reserva).
+- Modelo em análise na Meta: espera; se não aprovar até 2 h antes, avisa o dono.
 
 ## 26/12 — Menos aviso no celular e texto direto no Claude
 
