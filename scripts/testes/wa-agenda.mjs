@@ -20,7 +20,7 @@ function mundo({ quebra = false } = {}) {
       if (ant && !b.p_remarcar) return { ok: false, motivo: 'ja_tem', reserva: { ...ant } };
       if (!h || h.reservado_em || h.bloq) return { ok: false, motivo: 'indisponivel' };
       const anterior = ant && { ...ant }; if (ant) soltar(ant);
-      Object.assign(h, { reservado_em: 'x', telefone: b.p_telefone, nome: b.p_nome, estado: b.p_confirmada ? 'confirmada' : 'provisoria', email: b.p_email });
+      Object.assign(h, { reservado_em: 'x', telefone: b.p_telefone, nome: b.p_nome, estado: b.p_confirmada ? 'confirmada' : 'provisoria', email: b.p_email, resumo: b.p_resumo || (ant && anterior.resumo) || null });
       return { ok: true, reserva: { ...h }, anterior };
     }
     if (p === 'rpc/agenda_confirmar') { const h = hs[b.p_id - 1]; const ja_era = h.estado === 'confirmada'; h.estado = 'confirmada'; return { ok: true, ja_era, reserva: { ...h } }; }
@@ -35,8 +35,9 @@ function mundo({ quebra = false } = {}) {
     throw new Error(`chamada inesperada: ${p}`);
   };
   const d = { criarSala: async () => ({ sala: { uri: `${L}propria`, space: 's/1' } }), criarEvento: async () => ({ eventId: 'ev1' }), cancelarEvento: async (i) => log.cancelados.push(i),
-    atualizarEvento: async (i, x) => { log.convites.push(x.convidados.map((c) => c.email)); return true; }, avisar: async (_s, a) => { log.avisos.push(a.titulo); log.urls.push(a.url); },
+    atualizarEvento: async (i, x) => { log.convites.push(x.convidados.map((c) => c.email)); return true; }, avisar: async (_s, a) => { log.avisos.push(a.titulo); (log.corpos ||= []).push(a.corpo); log.urls.push(a.url); },
     email: async (e) => { log.emails.push(e); return { ok: true }; }, criarConta: async (_t, c) => { log.contas.push(c.email); return { situacao: 'conta_criada' }; }, emailConta: async () => null,
+    qualificar: async () => { log.qualificou = (log.qualificou || 0) + 1; return { apta: true, fora: null, falta: [], resumo: 'Cidade: Santos/SP', nossas: [], ...log.qualif }; },
     lembreteModelo: async (_s, x) => { if (!log.modeloOk) throw new Error('modelo não aprovado'); log.modelos = [...(log.modelos || []), x]; return true; } };
   const exec = (tel, pedido, falas, x = {}) => A.executarAgenda({ sb, tel, conv: { nome: 'Paulo Teste', agenda_tentativas: log.tentativas }, pedido, falas, agoraMs: AGORA, d, ...x });
   return { hs, log, sb, d, exec };
@@ -51,6 +52,25 @@ const testes = {
     assert.ok((await w.exec(TEL, { acao: 'link' }, ['me manda o link'])).texto.includes(`${L}propria`));
     // Escolher de novo o mesmo horário repete a confirmação, sem novo aviso.
     assert.match((await w.exec(TEL, reservar('2026-12-28 14:00'), ['14h'])).texto, /^Confirmado/); assert.equal(w.log.avisos.length, 1);
+  },
+  async '1b sem o perfil da Assessoria não oferece nem reserva; quem já tem reunião não é barrado (27/12)'() {
+    const { decidirReuniao } = await import('../../api/_wa-qualificacao.js');
+    const w = mundo(); w.log.qualif = decidirReuniao({ cidade: 'Santos', objetivo: 'morar', momento: 'comprar', capital: 60000 });
+    for (const pedido of [reservar('2026-12-28 14:00'), { acao: 'oferecer' }, { acao: 'link' }, { acao: 'confirmar' }, A.lerPedidoAgenda('[[AGENDA: remarcar=2026-12-28 14:00]]')]) {
+      const r = await w.exec(TEL, pedido, ['pode ser às 14h']);
+      assert.doesNotMatch(r.texto, /14h|horário de|https/); assert.match(r.texto, /treinamento/); assert.equal(r.oferta, 'curso'); assert.equal(r.naoMarcou, 'reserva'); assert.ok(!r.escalar);
+    }
+    const agenda = await A.lerAgenda(w.sb, TEL); const oferta = { tipo: A.TIPO_AGENDA, texto: A.textoOferta(agenda.livres, AGORA) };
+    const at = await A.atalhoAgenda({ sb: w.sb, tel: TEL, conv: { nome: 'Paulo Teste' }, falas: ['15'], ultimaNossa: oferta, agenda, agoraMs: AGORA, d: w.d });
+    assert.match(at.texto, /treinamento/, 'o atalho da hora também passa pela porta');
+    w.log.qualif = decidirReuniao({ objetivo: 'morar', momento: 'comprar', capital: 200000 });
+    const f = await w.exec(TEL, { acao: 'oferecer' }, ['quero']); assert.match(f.texto, /Em qual cidade/); assert.equal(f.naoMarcou, 'falta cidade');
+    assert.match((await w.exec(TEL, { acao: 'cancelar' }, ['quero cancelar'])).texto, /não encontrei nenhuma reunião/);
+    assert.ok(w.hs.every((h) => !h.reservado_em)); assert.equal(w.log.avisos.length, 0);
+    w.log.qualif = null; await w.exec(TEL, reservar('2026-12-28 14:00'), ['14h']); assert.equal(w.hs[0].resumo, 'Cidade: Santos/SP'); assert.match(w.log.corpos[0], /Santos\/SP/);
+    w.log.qualif = { apta: false, fora: 'reserva' }; const n = w.log.qualificou;
+    assert.ok((await w.exec(TEL, { acao: 'link' }, ['o link'])).texto.includes(`${L}propria`));
+    await w.exec(TEL, A.lerPedidoAgenda('[[AGENDA: remarcar=2026-12-29 09:00]]'), ['troca para 9h']); assert.ok(w.hs[2].reservado_em, 'já marcada: a troca vale'); assert.equal(w.log.qualificou, n, 'com reunião não gasta leitura');
   },
   async '2 e 3 ocupado, bloqueado ou fora da grade: oferece outros; na segunda vez passa ao dono'() {
     const w = mundo(); await w.exec(TEL, reservar('2026-12-28 14:00'), ['14h']); w.hs[1].bloq = true;

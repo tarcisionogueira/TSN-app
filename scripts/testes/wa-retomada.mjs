@@ -127,18 +127,19 @@ const { retomadaDaPalestra, situacaoDaCritica, OFERTA_POS_NOTA, PEDE_COMENTARIO 
 const { aceitouProduto } = await import('../../api/_wa-venda.js');
 const cv = { autor: 'equipe', texto: 'Oi! Você participou da palestra do BidPro em 23/12. Como você avalia a palestra?' };
 const p = (texto) => ({ autor: 'pessoa', texto }), i = (texto) => ({ autor: 'ia', texto });
-const rp = (hist, faltas = ['a cidade']) => retomadaDaPalestra(hist, situacaoDaCritica(hist, faltas) || { faltas });
+const rp = (hist, faltas = ['a cidade'], apta = false) => retomadaDaPalestra(hist, situacaoDaCritica(hist, faltas, apta) || { faltas });
 const boa = [cv, p('Muito boa'), i(OFERTA_POS_NOTA)], ruim = [cv, p('Não gostei'), i(PEDE_COMENTARIO)];
 assert.equal(rp(boa).caminho, 'palestra_oferta'); assert.equal(rp([cv, p('Otima'), i('ok'), p('Gostei de tudo'), { autor: 'equipe', texto: OFERTA_POS_NOTA }]).caminho, 'palestra_oferta');
 assert.equal(rp([...boa, p('Qual a cidade com mais leilão?'), i('São Paulo.')]), null, 'mudou de assunto: roteiro geral');
 assert.equal(rp([p('oi')]), null); assert.equal(retomadaDaPalestra([], null), null);
 assert.equal(rp(ruim).caminho, 'palestra_opiniao');
 assert.deepEqual(rp([...ruim, p('faltou exemplo'), i('E a cidade?')]), { caminho: 'palestra_perfil', falta: 'a cidade' });
-assert.equal(rp([...ruim, p('faltou exemplo'), i('Quer falar com um dos nossos especialistas?')]).caminho, 'palestra_reuniao'); assert.equal(rp([...ruim, p('faltou exemplo'), i('ok')], []).caminho, 'palestra_reuniao');
+assert.equal(rp([...ruim, p('faltou exemplo'), i('ok')], [], true).caminho, 'palestra_reuniao'); assert.equal(rp([...ruim, p('faltou exemplo'), i('ok')], []).caminho, 'palestra_curso', '27/12: sem o perfil não há reunião');
+assert.equal(rp([...ruim, p('faltou exemplo'), i('O treinamento vai passo a passo. Faz sentido?')], []), null, 'treinamento já oferecido');
 for (const t of ['você se imagina começando a dar lances já neste mês ou ainda está estudando o assunto?', 'Você já chegou a tentar arrematar algum imóvel de leilão antes?', 'você prefere aprender o passo a passo com o treinamento ou já arrematar com uma equipe te acompanhando?']) assert.ok(foraDoCaminho('palestra_oferta', t), t);
 assert.equal(foraDoCaminho('palestra_oferta', 'O treinamento ajuda a analisar os imóveis. Faz sentido para você dar esse passo agora?'), null, 'a do Ronaldo');
-for (const k of ['palestra_oferta', 'palestra_opiniao', 'palestra_reuniao']) { assert.equal(foraDoCaminho(k, textoProntoDoCaminho(k)), null, k); assert.equal(motivoRecusa(textoProntoDoCaminho(k), [OFERTA_POS_NOTA, PEDE_COMENTARIO]), null, k); }
-for (const k of ['palestra_oferta', 'palestra_opiniao', 'palestra_reuniao', 'palestra_perfil']) assert.doesNotMatch(instrucaoRetomada({ caminho: k, motivo: 'oferta', falta: 'a cidade' }), /undefined/);
+for (const k of ['palestra_oferta', 'palestra_opiniao', 'palestra_reuniao', 'palestra_curso']) { assert.equal(foraDoCaminho(k, textoProntoDoCaminho(k)), null, k); assert.equal(motivoRecusa(textoProntoDoCaminho(k), [OFERTA_POS_NOTA, PEDE_COMENTARIO]), null, k); }
+for (const k of ['palestra_oferta', 'palestra_opiniao', 'palestra_reuniao', 'palestra_perfil', 'palestra_curso']) assert.doesNotMatch(instrucaoRetomada({ caminho: k, motivo: 'oferta', falta: 'a cidade' }), /undefined/);
 assert.ok(aceitouProduto([{ autor_tipo: 'ia', conteudo: textoProntoDoCaminho('palestra_oferta') }, { autor_tipo: 'cliente', conteudo: 'Sim' }]), 'o sim ao segundo contato libera o link');
 assert.equal(foraDoCaminho('solucao', 'qualquer'), null);
 console.log('✓ segundo contato depois da avaliação');
@@ -149,18 +150,18 @@ assert.equal(motivoRecusa('Bom ponto o da reforma: ela muda a conta do lance. Fa
 assert.match(instrucaoRetomada({ caminho: 'solucao', motivo: 'silencio' }), /GATILHOS.*ACOMPANHAR NÃO É INSISTIR/s);
 console.log('✓ gatilhos');
 
-// Última cartada (24/12, dono): conversou, recebeu oferta e não fechou = convite ao especialista, uma vez só.
+// 27/12 (dono): o convite ao especialista é só para quem tem o perfil da Assessoria; acabou a "última cartada" com qualquer reserva.
 const quatro = ['Quero casa em Campinas', 'Para morar', '60 mil', 'Parece bom'];
-assert.equal(c({ conv: curso, falas: quatro }), 'especialista');
-assert.equal(c({ conv: curso, falas: quatro, nossas: ['Quer falar com um dos nossos especialistas?'] }), 'solucao', 'já convidada: não repete');
-assert.equal(c({ conv: curso, falas: ['Muito boa'] }), 'solucao', 'mal conversou');
+assert.equal(c({ conv: curso, falas: quatro, apta: true }), 'especialista'); assert.equal(c({ conv: curso, falas: quatro }), 'solucao', 'sem o perfil não convida');
+assert.equal(c({ conv: curso, falas: quatro, apta: true, nossas: ['Quer falar com um dos nossos especialistas?'] }), 'solucao', 'já convidada: não repete');
+assert.equal(c({ conv: curso, falas: ['Muito boa'], apta: true }), 'solucao', 'mal conversou');
 assert.equal(c({ falas: quatro }), 'solucao', 'nunca recebeu oferta');
 assert.equal(c({ conv: curso, falas: [...quatro, 'Achei caro'] }), 'pro', 'achou caro: primeiro a mensalidade');
-assert.equal(c({ conv: { ofertas: [...curso.ofertas, { produto: 'investidor_pro' }] }, falas: [...quatro, 'Achei caro'] }), 'especialista', 'a mensalidade já foi oferecida');
+assert.equal(c({ conv: { ofertas: [...curso.ofertas, { produto: 'investidor_pro' }] }, falas: [...quatro, 'Achei caro'], apta: true }), 'especialista', 'a mensalidade já foi oferecida');
 assert.equal(foraDoCaminho('especialista', textoProntoDoCaminho('especialista')), null);
 assert.equal(motivoRecusa(textoProntoDoCaminho('especialista'), []), null);
 assert.doesNotMatch(instrucaoRetomada({ caminho: 'especialista', motivo: 'oferta' }), /undefined/);
-console.log('✓ última cartada');
+console.log('✓ especialista só com o perfil');
 
 // Depois do não (24/12, dono)
 const { depoisDoNao } = await import('../../api/_wa-retomada.js');
@@ -169,7 +170,7 @@ const cl = (conteudo) => ({ autor_tipo: 'cliente', conteudo }), ia = (conteudo) 
 const semInt = [ia(PEDE_COMENTARIO), cl('Achei ok, mas não tenho interesse agora')];
 assert.equal(depoisDoNao('Agradeço o retorno, Lia.\n\nPara eu entender melhor, em qual cidade você pensa?', semInt), 'Agradeço o retorno, Lia.');
 const conversa = [cl('Casa em Campinas'), ia('Qual a reserva?'), cl('60 mil'), ia('O treinamento mostra a conta. Faz sentido para você?'), cl('Parece bom, mas agora não')];
-assert.match(depoisDoNao('Entendi, Lia. O que pesou: o valor ou o momento?', conversa), /^Entendi, Lia\.\n\nSe ajudar.*especialistas\?$/s);
+assert.match(depoisDoNao('Entendi, Lia. O que pesou: o valor ou o momento?', conversa), /^Entendi, Lia\.$/);
 assert.doesNotMatch(depoisDoNao('Entendi. E a cidade?', [...conversa.slice(0, 3), ia('O treinamento ajuda. Quer falar com um dos nossos especialistas?'), cl('Agora não')]), /\?/, 'recusou o convite: para');
 assert.equal(depoisDoNao('Tudo bem! Em qual cidade?', [ia('Você já deu algum lance?'), cl('Agora não')]), 'Tudo bem! Em qual cidade?', 'não é recusa');
 const url = 'https://www.bidprobrasil.com.br/p/curso/76a935f1-6a1c-4d87-bc20-33b1699db330';
@@ -186,14 +187,14 @@ const curso2 = 'O treinamento Pronto para Arrematar em 7 Dias ensina a ler o edi
 const geo = [cl('Apartamento em Itapema'), ia(curso2), cl('Vou receber só ano que vem'), ia(curso2)];
 const saiu = 'Todo mundo busca desconto em leilão, e o cuidado precisa ser dobrado.\n\nPara morar na Meia Praia, o treinamento Pronto para Arrematar em 7 Dias te ensina a encontrar.\n\nFaz sentido para você dar esse passo agora?';
 const barato = semTerceiraOferta(saiu, [...geo, cl('Quero um imóvel barato')]);
-assert.match(barato, /^Todo mundo busca[^\n]*dobrado\.\n\nSe ajudar.*especialistas\?$/s);
+assert.match(barato, /^Todo mundo busca[^\n]*dobrado\.$/);
 assert.doesNotMatch(barato, /treinamento/);
 assert.doesNotMatch(semTerceiraOferta(saiu, [...geo, cl('sei'), ia('Quer falar com um dos nossos especialistas?'), cl('Quero um imóvel barato')]), /\?|treinamento/, 'já convidada: só responde');
 assert.equal(semTerceiraOferta(saiu, [...geo.slice(0, 3), cl('Quero um imóvel barato')]), saiu, 'uma oferta só: pode oferecer de novo');
 for (const t of ['Quanto custa o curso?', 'Me manda o link', 'Faz sentido sim', 'quero aprender a analisar']) assert.equal(semTerceiraOferta(saiu, [...geo, cl(t)]), saiu, t);
 assert.equal(semTerceiraOferta(saiu, [...geo, ia('Como você avalia a palestra?'), cl('Muito boa')]), saiu, 'Muito boa recebe a pergunta da oferta');
 assert.equal(semTerceiraOferta('Com o Investidor Pro você procura sozinha. Faz sentido?', [...geo, cl('Achei caro')]), 'Com o Investidor Pro você procura sozinha. Faz sentido?', 'outro produto');
-assert.match(depoisDoNao('Tudo bem, Geovane! Estamos à disposição!\n\nAté lá, você acompanha os leilões?', [...geo, cl('Quando eu for comprar aí falo com vcs')]), /^Tudo bem, Geovane! Estamos à disposição!\n\nSe ajudar.*especialistas\?$/s);
+assert.match(depoisDoNao('Tudo bem, Geovane! Estamos à disposição!\n\nAté lá, você acompanha os leilões?', [...geo, cl('Quando eu for comprar aí falo com vcs')]), /^Tudo bem, Geovane! Estamos à disposição!$/);
 assert.equal(aceitouProduto([ia(curso2), cl('Quero um imóvel barato')]), false, 'procura imóvel, não disse sim ao curso');
 for (const t of ['Quero', 'Quero sim', 'Quero o curso para comprar minha casa', 'Sim, quero arrematar um imóvel']) assert.equal(aceitouProduto([ia(curso2), cl(t)]), true, t);
 console.log('✓ caso Geovane');

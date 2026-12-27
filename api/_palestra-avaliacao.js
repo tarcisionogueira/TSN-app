@@ -5,6 +5,7 @@
  *   Regular/Não gostei → pede UMA vez o que melhorar (PEDE_COMENTARIO).
  * Escreveu mais que a nota: guarda e a conversa segue normal (a IA ou a equipe responde).
  */
+import { perguntaDoProduto } from './_wa-venda.js';
 export const MODELO_AVALIACAO = 'evt_avaliacao_palestra';
 // O envio individual espelha só o corpo, sem o nome do modelo: reconhece pelo texto aprovado.
 const RE_CONVITE = /Como você avalia a palestra\?/;
@@ -109,10 +110,11 @@ export function textoPosAvaliacao(data, { pagante = false, critica: c = null } =
   return cabeca
     + 'NOTA MUITO BOA (ou elogio): NÃO peça comentário e NÃO faça pergunta de dossiê antes (nada de "casa ou apartamento?" nem "quanto você tem?"). Trouxe uma dúvida ou uma falta junto: responda a ela em 1 frase e siga para o treinamento na mesma mensagem. Agradeça em meia frase, citando o que ela gostou se ela disse, e, se ainda não falamos do treinamento nesta conversa, apresente JÁ o Pronto para Arrematar em 7 Dias como a continuação da palestra, em 1 ou 2 frases do que ela ganha, e pergunte se já pensou em garantir a vaga e se faz sentido para ela, SEM link, com a marca [[OFERTA: curso]]. '
     + 'JÁ PERGUNTAMOS e ela respondeu: SIM ("faz sentido", "quero", "já pensei, sim") = mande AGORA o link do curso do CATÁLOGO, com 1 frase do que fazer lá, sem outra pergunta antes; perguntou preço ou como funciona = responda e pergunte de novo, em outras palavras; ficou em dúvida ou disse que ainda não = pergunte o que está pesando e responda a isso; achou caro = o Investidor Pro; não quer = não insista. Não invente vaga limitada, prazo nem desconto. '
-    + `NOTA REGULAR OU NÃO GOSTEI (ou crítica) (dono, 24/12): a meta é REVERTER a impressão e levar à REUNIÃO COM O ESPECIALISTA, que é onde essa venda se salva. Um passo por mensagem: 1) OUVIR: ${ouvir}. `
+    + `NOTA REGULAR OU NÃO GOSTEI (ou crítica) (dono, 24 e 27/12): a meta é REVERTER a impressão e levar ao caminho certo. Um passo por mensagem: 1) OUVIR: ${ouvir}. `
     + `2) CONHECER: ${falta.length ? `falta saber ${falta.join('; ')}. Pergunte uma coisa por mensagem, ligada ao que ela comentou, no máximo 3 perguntas. Se com esta mensagem ela completou o que faltava, vá ao passo 3 já.` : 'o DOSSIÊ já tem o essencial: não pergunte mais nada do perfil, vá ao passo 3.'} `
-    + `3) CONVIDAR${c?.pronto ? ' (É AGORA, nesta mensagem)' : ''}: diga em uma frase que numa conversa por vídeo o especialista olha o caso DELA (o ponto que ela criticou, a cidade, o objetivo), o que uma palestra para muita gente não faz, e pergunte "Quer falar com um dos nossos especialistas?". A conversa tem até 1 hora: não cite outra duração. Vale para QUALQUER reserva, mesmo abaixo de R$ 100 mil (exceção à regra de lá). Com o SIM, siga os passos seguintes do bloco REUNIÃO COM O ESPECIALISTA. Não ofereça curso nem plano antes do convite: só se ela perguntar, ou se recusar a reunião e continuar interessada. `
-    + 'ASSESSORIA (qualquer nota): se ela quer que a equipe arremate por ela ou quer alguém do lado e tem a partir de R$ 100 mil, diga em uma frase o que a equipe faz e pergunte se quer falar com um dos nossos especialistas (preço só se ela perguntar); com o SIM, os passos seguintes do bloco REUNIÃO COM O ESPECIALISTA. Não diga que já marcou nem que alguém vai ligar, e não use [[ESCALAR]].';
+    + (c?.apta ? `3) CONVIDAR${c?.pronto ? ' (É AGORA, nesta mensagem)' : ''}: ela tem o perfil da Assessoria. Diga em uma frase que numa conversa por vídeo o especialista olha o caso DELA (o ponto que ela criticou, a cidade, o objetivo), o que uma palestra para muita gente não faz, e pergunte "Quer falar com um dos nossos especialistas?". A conversa tem até 1 hora: não cite outra duração. Com o SIM, siga os passos seguintes do bloco REUNIÃO COM O ESPECIALISTA. `
+      : `3) TREINAMENTO${c?.curso ? ' (É AGORA, nesta mensagem)' : ''}: sem o perfil da Assessoria não há reunião, nem para reverter a crítica: não convide nem cite especialista. Diga em uma frase como o Pronto para Arrematar em 7 Dias resolve o ponto que ela criticou e pergunte se faz sentido para ela, sem link, com a marca [[OFERTA: curso]]. Achou caro: o Investidor Pro. `)
+    + 'ASSESSORIA (qualquer nota): se ela quer que a equipe arremate por ela ou quer alguém do lado e já disse a cidade, o objetivo, que quer comprar logo e que tem R$ 100 mil ou mais disponíveis hoje, diga em uma frase o que a equipe faz e pergunte se quer falar com um dos nossos especialistas (preço só se ela perguntar); com o SIM, os passos seguintes do bloco REUNIÃO COM O ESPECIALISTA. Não diga que já marcou nem que alguém vai ligar, e não use [[ESCALAR]].';
 }
 
 // "Muito boa, gostei dos exemplos": a nota abre a frase e o resto é comentário. Só para conduzir a conversa; o que se grava é notaDoTexto.
@@ -127,9 +129,10 @@ const RE_CONVIDOU = /especialista[^?]{0,160}\?/i;
 const RE_SEM_INTERESSE = /\b(?:n[ãa]o (?:tenho|h[áa]) (?:mais )?interesse|sem interesse|n[ãa]o quero|agora n[ãa]o|n[ãa]o,? obrigad[oa])\b/i;
 /**
  * Onde está a conversa de quem deu nota baixa. `hist` do mais antigo ao mais novo; `faltas` = essencial do dossiê que não sabemos.
- * null = não é nota baixa. `pronto` = já ouvimos o motivo e o dossiê está montado (ou já fizemos 3 perguntas): é hora do convite. Puro.
+ * `apta` = tem o perfil da Assessoria (api/_wa-qualificacao.js). null = não é nota baixa. `pronto` = já ouvimos o motivo e ela tem o perfil: é hora
+ * do convite. `curso` = já ouvimos, o dossiê está montado (ou já fizemos 3 perguntas) e ela não tem o perfil: é hora do treinamento (27/12). Puro.
  */
-export function situacaoDaCritica(hist = [], faltas = []) {
+export function situacaoDaCritica(hist = [], faltas = [], apta = false) {
   const i = hist.findLastIndex((m) => m?.autor !== 'pessoa' && ehConvite(m));
   if (i < 0) return null;
   const depois = hist.slice(i + 1);
@@ -141,12 +144,15 @@ export function situacaoDaCritica(hist = [], faltas = []) {
   const perguntas = nossas.filter((t) => t.includes('?') && !PEDIDOS.includes(t)).length;
   const convidou = nossas.some((t) => RE_CONVIDOU.test(t));
   const recusou = RE_SEM_INTERESSE.test(dela.at(-1) || '');
-  return { faltas, comentou, convidou, recusou, pronto: comentou && !convidou && !recusou && (!faltas.length || perguntas >= 3) };
+  const ofertou = nossas.some((t) => /treinamento|pronto para arrematar/i.test(t));
+  const conhecida = comentou && !recusou && (!faltas.length || perguntas >= 3);
+  return { faltas, comentou, convidou, recusou, apta, ofertou, conhecida, pronto: comentou && !convidou && !recusou && apta, curso: conhecida && !apta && !ofertou };
 }
 
-/** Chegou a hora do convite e a IA fez outra pergunta: a pergunta dela dá lugar à da reunião. */
+/** Chegou a hora do convite (ou do treinamento, sem o perfil) e a IA fez outra pergunta: a pergunta dela dá lugar à do próximo passo. */
 export function garantirConviteDaCritica(resposta, critica) {
   const txt = String(resposta || '');
+  if (critica?.curso && txt.trim() && !/treinamento|pronto para arrematar|investidor pro/i.test(txt)) return `${semPerguntas(txt)}\n\n${perguntaDoProduto('curso')}`.trim();
   if (!critica?.pronto || !txt.trim() || /especialista/i.test(txt)) return txt;
   return `${semPerguntas(txt)}\n\nNuma conversa por vídeo dá para olhar o seu caso de perto, o que uma palestra para muita gente não consegue. Quer falar com um dos nossos especialistas?`.trim();
 }
@@ -164,14 +170,16 @@ export function garantirOfertaDoElogio(resposta, hist = []) {
 
 /**
  * SEGUNDO CONTATO de quem avaliou e ficou calado (24/12, dono): Muito boa volta só ao treinamento; nota baixa volta a pedir a opinião ou
- * segue para a reunião. Antes valia o roteiro geral, que sem objetivo ou reserva mandava perguntar o perfil (Alex, Oseias, Josiane).
+ * segue para a reunião (com o perfil da Assessoria) ou para o treinamento. Antes valia o roteiro geral, que sem objetivo ou reserva mandava perguntar o perfil (Alex, Oseias, Josiane).
  * null = a conversa já foi para outro assunto e segue o roteiro geral. Puro.
  */
 export function retomadaDaPalestra(hist = [], critica = null) {
   if (critica?.recusou) return null;
   if (critica && 'comentou' in critica) {
     if (!critica.comentou) return { caminho: 'palestra_opiniao' };
-    return critica.pronto || critica.convidou || !critica.faltas?.length ? { caminho: 'palestra_reuniao' } : { caminho: 'palestra_perfil', falta: critica.faltas[0] };
+    if (critica.apta) return { caminho: 'palestra_reuniao' };
+    if (!critica.conhecida && critica.faltas?.length) return { caminho: 'palestra_perfil', falta: critica.faltas[0] };
+    return critica.ofertou ? null : { caminho: 'palestra_curso' };
   }
   const i = hist.findLastIndex((m) => m?.autor !== 'pessoa' && ehConvite(m));
   if (i < 0) return null;

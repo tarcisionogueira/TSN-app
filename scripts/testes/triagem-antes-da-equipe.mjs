@@ -20,7 +20,7 @@ assert.doesNotMatch(textoTriagemEquipe({ dossie: {} }), /GRUPO/);
 const felipe = textoTriagemEquipe({ dossie: { perfil_investidor: ['revenda'], cidades_interesse: [{ cidade: 'Maceió', uf: 'AL' }] } });
 assert.match(felipe, /aprender primeiro ou já arrematar/);
 assert.match(felipe, /quanto tem para investir/);
-assert.doesNotMatch(felipe, /o objetivo/);
+assert.doesNotMatch(/Ainda falta saber[^.]*/.exec(felipe)[0], /o objetivo/); assert.match(felipe, /vale o perfil de sempre/);
 assert.doesNotMatch(textoTriagemEquipe({ dossie: completo }), /Ainda falta saber/);
 
 // Cliente pagante: sem bloco (pediu pessoa, a equipe é avisada).
@@ -43,7 +43,7 @@ assert.equal(motivoEscalada({ escalar: true, oferta: 'xyz' }), 'pedido de atendi
   assert.match(roteiro, /COMO CONVERSAR/);
   assert.match(roteiro, /Assessoria não tem link de compra/);
 }
-console.log('✓ triagem por produto: valida o interesse, escolha link × atendente, Assessoria vai à reunião');
+console.log('✓ triagem por produto: valida o interesse, Assessoria vai à reunião');
 
 // 15/12 (dono, caso Bela): a Assessoria é a exceção — apresentada, com interesse CONFIRMADO vai para a equipe.
 {
@@ -125,6 +125,11 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   assert.match(segurarAgenda(`Escolha aqui:\n${L}`, [nossa(perg), dela('Quero'), nossa('Me passa o seu e-mail para eu liberar o link do agendamento?'), dela('a@b.com')]), /agendar/, 'com o e-mail o link sai');
   assert.match(segurarAgenda(`Escolha aqui:\n${L}`, [nossa(perg), dela('Quero'), nossa('Me passa o seu e-mail para eu liberar o link?'), dela('não uso')]), /agendar/, 'não insiste no e-mail');
   assert.equal(segurarAgenda('Qual cidade?', []), 'Qual cidade?');
+  // 27/12 (dono): sem o perfil da Assessoria o link não sai nem com o sim e o e-mail.
+  const simEmail = [nossa(perg), dela('Quero'), nossa('Me passa o seu e-mail para eu liberar o link do agendamento?'), dela('a@b.com')];
+  const pobre = segurarAgenda(`Escolha aqui:\n${L}`, simEmail, { capital_disponivel: 40000 }); assert.doesNotMatch(pobre, /agendar/); assert.match(pobre, /treinamento/);
+  assert.match(segurarAgenda(`Escolha aqui:\n${L}`, simEmail, {}), /Em qual cidade/);
+  assert.match(segurarAgenda(`Escolha aqui:\n${L}`, simEmail, { cidades_interesse: [{ cidade: 'X' }], perfil_investidor: ['revenda'], perfil_ia: { caminho: 'arrematar' }, capital_disponivel: 1e5 }), /agendar/);
   console.log('✓ agenda da Assessoria: link só depois da pergunta');
 }
 // 22/12 (dono): anúncio do workshop convida já na primeira resposta; recusou → avalia o potencial, sem insistir.
@@ -184,7 +189,7 @@ console.log('✓ triagem por produto: valida o interesse, escolha link × atende
   {
     const { segurarDadosPessoais, semNomeCompleto } = await import('../../api/whatsapp-responder.js');
     const cli = (c) => ({ autor_tipo: 'cliente', conteudo: c }); const nos = (c) => ({ autor_tipo: 'ia', conteudo: c });
-    const completo = { cidades_interesse: [1], perfil_investidor: ['revenda'], perfil_ia: { caminho: 'arrematar' }, capital_disponivel: 1e5 };
+    const completo = { cidades_interesse: [{ cidade: 'X' }], perfil_investidor: ['revenda'], perfil_ia: { caminho: 'arrematar' }, capital_disponivel: 1e5 };
     // Caso real do Mário (22/12): dossiê completo, especialista ainda não perguntado → sai o pedido, entra a pergunta certa.
     const r1 = segurarDadosPessoais('É ótimo ter essa tranquilidade, Mario. Para fecharmos essa parte, me confirma por favor seu nome completo e o seu melhor e-mail?', [cli('100 a 300'), nos('Quanto tem?')], completo);
     assert.doesNotMatch(r1, /e-?mail|nome/i); assert.match(r1, /especialistas\?$/);

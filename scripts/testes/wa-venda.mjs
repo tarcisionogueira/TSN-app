@@ -1,6 +1,7 @@
 // 24/12 (dono): abaixo de R$ 100 mil, curso ou Investidor Pro; o link só sai depois que a pessoa diz sim ao benefício.
 import assert from 'node:assert/strict';
 import { entregarLinkVenda, aceitouProduto, segurarLinkVenda, RE_LINK_VENDA, textoVendaComPergunta } from '../../api/_wa-venda.js';
+import { decidirReuniao } from '../../api/_wa-qualificacao.js';
 import { proximoDaReuniao } from '../../api/_wa-reuniao.js';
 const P = (conteudo) => ({ autor_tipo: 'cliente', conteudo }); const I = (conteudo) => ({ autor_tipo: 'ia', conteudo });
 const PRO = 'https://www.bidprobrasil.com.br/?utm_source=whatsapp#/planos', CURSO = 'https://www.bidprobrasil.com.br/p/curso/abc?utm_source=whatsapp';
@@ -30,8 +31,9 @@ for (const r of ['Escolha o horário: https://www.bidprobrasil.com.br/#/agendar'
 assert.equal(entregarLinkVenda('Certo.', [ofC, P('Sim')], ''), 'Certo.', 'sem catálogo não inventa link');
 assert.equal(segurarLinkVenda('Acesse o link do catálogo.', [P('oi')]), 'Acesse o link.');
 
-const pobre = proximoDaReuniao([P('quero uma pessoa')], { link: 'x', capital: 40000 });
+const pobre = proximoDaReuniao([P('quero uma pessoa')], { link: 'x', qualif: decidirReuniao({ capital: 40000 }) });
 assert.match(pobre, /treinamento/); assert.doesNotMatch(pobre, /https?:|especialista/);
+assert.doesNotMatch(textoVendaComPergunta(), /COMPRAR_OU_EQUIPE/); assert.match(textoVendaComPergunta(), /Não ofereça reunião para salvar a venda/);
 assert.match(textoVendaComPergunta(), /MENOS DE R\$ 100 MIL/);
 
 // 24/12 (dono): com o link vai o pedido do print, uma vez; o print é só registro.

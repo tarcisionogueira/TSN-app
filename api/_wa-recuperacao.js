@@ -58,12 +58,11 @@ export function textoEncontroAssessoria(cfg, perfil = null, agoraMs = Date.now()
   if (agenda) {
     // 16/12, dono: "para os que estão aquecidos e na intenção de assessoria, para não desperdiçar o tempo dos atendentes".
     t += `AVALIAÇÃO INDIVIDUAL (1 hora com a equipe, horário escolhido pela própria pessoa): o link de agendamento é ${cfg.agenda} . `
-      + 'Mande esse link SÓ para quem está AQUECIDO E COM INTENÇÃO CLARA de contratar a Assessoria: perguntou como contratar, quanto custa ou como funciona o acompanhamento, OU descreveu um caso concreto (cidade, tipo de imóvel, valor que tem para investir) pedindo ajuda para comprar. '
-      + 'NÃO mande para curioso, para quem só quer aprender (esse é o público do curso), para quem ainda está decidindo se leilão é para ela nem para quem não disse quanto pretende investir: o tempo da equipe é para quem vai contratar. '
-      + 'Na dúvida, faça antes uma pergunta de qualificação (cidade, tipo de imóvel e valor disponível) e só mande o link se a resposta mostrar intenção real. '
+      + 'Mande esse link SÓ para quem já contou as quatro coisas (dono, 27/12, sem exceção): cidade ou região, objetivo, que quer comprar logo e que tem R$ 100 mil ou mais disponíveis hoje (bem que ainda vai vender não conta). '
+      + 'Faltou uma: pergunte só ela, sem citar o link. Não tem o perfil: o caminho é o curso ou o Investidor Pro. '
       + 'Ao mandar, diga em uma frase que é uma conversa individual sobre o caso dela e que ela escolhe o horário no link; não escale para a equipe por isso. Não invente horários. ';
   } else {
-    t += 'Se a pessoa, com intenção clara de contratar, preferir tratar do caso dela em particular, siga o bloco REUNIÃO COM O ESPECIALISTA. Não invente horários. ';
+    t += 'Se a pessoa, com o perfil completo da Assessoria, preferir tratar do caso dela em particular, siga o bloco REUNIÃO COM O ESPECIALISTA. Não invente horários. ';
   }
   return t + 'Não prometa resultado nem preço fora do CATÁLOGO.';
 }

@@ -3,7 +3,8 @@
  * das 14 às 16h, para quem quiser uma avaliação individual sobre o caso dele").
  *
  * GET  → horários livres de agora em diante (só início e duração; nunca quem marcou nem o link da sala).
- * POST → { id, nome, telefone, email, resumo } reserva o horário, já confirmado (a pessoa preencheu o formulário), pela função
+ * POST → { id, nome, telefone, email, cidade, objetivo, momento, reserva, resumo }. 27/12 (dono): só reserva para quem tem o perfil da
+ *        Assessoria (a mesma régua do WhatsApp, api/_wa-qualificacao.js); fora dele responde { foraDoPerfil, motivo, sugestao }. Reserva o horário, já confirmado (a pessoa preencheu o formulário), pela função
  *        `agenda_reservar` do banco (23/12), a mesma da IA do WhatsApp: um horário para uma pessoa, uma reunião futura por telefone.
  * Quem marcou recebe o link do Meet por e-mail; o dono recebe o aviso no e-mail do BidPro.
  * `agenda_avaliacao` tem RLS sem política: só esta rota (service key) lê e grava.
@@ -15,6 +16,7 @@ import { enviarEmail } from './_email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { criarSalaMeet } from './_meet.js';
 import { criarEventoAgenda } from './_gcal.js';
+import { decidirPeloFormulario } from './_wa-qualificacao.js';
 import { erroNomeCadastro, normalizarNome } from './_nome.js';
 import { erroTelefone, normalizarTelefoneBR, formatarTelefone } from './_telefone.js';
 
@@ -56,11 +58,14 @@ export default async function handler(req, res) {
     const id = Number(b.id);
     const nome = normalizarNome(b.nome);
     const email = String(b.email || '').trim().toLowerCase();
-    const resumo = String(b.resumo || '').trim().slice(0, 1000);
     const erro = !Number.isInteger(id) || id <= 0 ? 'Escolha um horário.'
       : erroNomeCadastro(nome) || erroTelefone(b.telefone) || (!EMAIL_OK.test(email) ? 'Digite um e-mail válido.' : null);
     if (erro) return res.status(400).json({ error: erro });
     const telefone = normalizarTelefoneBR(b.telefone);
+    const caso = decidirPeloFormulario(b);
+    if (caso.erro) return res.status(400).json({ error: caso.erro });
+    if (!caso.apta) return res.status(200).json({ ok: false, foraDoPerfil: true, motivo: caso.motivo, sugestao: caso.sugestao });
+    const resumo = caso.resumo;
 
     const OCUPADO = 'Esse horário acabou de ser reservado. Escolha outro.';
     const [escolhido] = await sb('GET', `agenda_avaliacao?id=eq.${id}&select=inicio`);

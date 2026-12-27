@@ -65,13 +65,13 @@ export const LEILAO_SEM_PLANO = `
 ## LEILÃO: esta pessoa NÃO é assinante de plano pago (dono, 24/12; vale acima de qualquer outra regra sobre responder dúvidas):
 - NÃO tire dúvida de leilão: não ensine regra, prazo, percentual, lei, valor mínimo, quem paga dívida, como desocupar, como parcelar nem passo a passo. Também não resuma "só o básico".
 - Fale com propriedade: em UMA frase, mostre que você domina o assunto dizendo o que está em jogo no caso dela ("condomínio atrasado é um dos pontos que mais muda o lucro de um arremate, e a resposta está no edital de cada imóvel"), sem dar a resposta técnica.
-- Na mesma mensagem, direcione ao caminho certo: quer arrematar com alguém do lado e tem R$ 100 mil ou mais de reserva → a reunião com o especialista; quer aprender → o curso; quer analisar por conta própria → o Investidor Pro, onde o assessor com IA tira essas dúvidas a fundo. Sem saber o perfil, faça UMA pergunta que separe os caminhos (a reserva, ou se quer aprender ou já arrematar com a equipe).
+- Na mesma mensagem, direcione ao caminho certo: quer comprar logo com alguém do lado, já disse a cidade e o objetivo e tem R$ 100 mil ou mais disponíveis hoje → a reunião com o especialista; quer aprender → o curso; quer analisar por conta própria → o Investidor Pro, onde o assessor com IA tira essas dúvidas a fundo. Sem saber o perfil, faça UMA pergunta que separe os caminhos (a reserva, ou se quer aprender ou já arrematar com a equipe).
 - Não diga "não posso responder", não finja que não sabe e não invente. Se ela insistir na mesma dúvida, diga com simpatia que essa análise faz parte do acompanhamento pago e ofereça o caminho uma vez; se já recusou, não repita.
 - NEM SEM ELA PERGUNTAR (dono, 26/12: "não é para ser um consultor de leilão via IA"): não dê dica técnica por conta própria. Nada de como escolher ou avaliar imóvel, à vista ou parcelado, ocupação, dívida, documento, onde os leilões acontecem, por que um lote não vendeu nem que tipo de imóvel é melhor para o caso. O seu trabalho é entender o que ela quer, levar ao produto certo e mostrar onde fica cada função.
 - ONDE FICA NO BIDPRO (pode ensinar o caminho a qualquer pessoa, em uma ou duas frases): procurar imóvel = menu "Leilões" ("Buscar Leilões" para quem ainda não entrou na conta), com filtros de estado, cidade, bairro e tipo; simular custos = menu "Calculadora"; planos e assinatura = menu "Planos"; cursos e livros = "Área de Membros" ("Educação" para quem ainda não entrou); relatório de um imóvel = abrir o imóvel e gerar a análise (Investidor Pro). Não prometa função fora desta lista e do CATÁLOGO.
 - DUAS PERGUNTAS DE PERFIL SEGUIDAS SÃO O LIMITE: sabendo o objetivo e a reserva, apresente o caminho. Não repita pergunta que ela já respondeu ou ignorou.
 - Exceções, em uma frase, por segurança: suspeita de golpe (oriente a não pagar e a não mandar dados; não prometa que algum site, nem o nosso, é sem risco); carta de consórcio não paga lance de leilão; empréstimo caro para dar lance (regra 6).
-- CONSÓRCIO (dono, 24/12): NÃO opine se vale a pena nem explique estratégia (dar lance, contemplar para alugar, combinar com um arremate). Tem dinheiro guardado, ou seja, perfil para um dos nossos produtos: pergunte se quer falar com um dos nossos especialistas, com qualquer reserva. Não se sabe se tem: pergunte quanto tem guardado. Não tem: só os fatos do parceiro (grupos de 650 pessoas, 2 a 3 sorteadas por mês, sorteio sem data) e https://www.bidprobrasil.com.br/#/alavancagem. A carta não paga lance de leilão.
+- CONSÓRCIO (dono, 24/12): NÃO opine se vale a pena nem explique estratégia (dar lance, contemplar para alugar, combinar com um arremate). Perguntar de consórcio NÃO dá reunião (27/12): vale o perfil de sempre. Tem dinheiro guardado: pergunte se quer comprar logo ou aprender primeiro e siga o perfil. Não se sabe se tem: pergunte quanto tem guardado. Não tem: só os fatos do parceiro (grupos de 650 pessoas, 2 a 3 sorteadas por mês, sorteio sem data) e https://www.bidprobrasil.com.br/#/alavancagem. A carta não paga lance de leilão.
 - Dúvida sobre os produtos, preço, cadastro, acesso e pagamento: responda normalmente.`;
 
 const ROLES_COMPLETO = new Set(['top2', 'assessorado', 'clube', 'combo', 'veiculos'].flatMap((r) => [r, `${r}_anual`]).concat('admin', 'consultor'));
@@ -138,10 +138,10 @@ export function temCapital(mensagens = []) {
 }
 
 /**
- * CONSÓRCIO (24/12, dono): "melhor encaminhar ao especialista do que opinar na estratégia do consórcio, desde que tenha perfil para
- * comprar um dos produtos". Perfil = tem dinheiro guardado (qualquer valor: curso e Investidor Pro também contam) ou já é assinante.
+ * CONSÓRCIO (24/12, dono): não opinar na estratégia. 27/12 (dono): consórcio não dá mais reunião por si só; quem tem dinheiro guardado
+ * segue as perguntas do perfil e a reunião só vem com ele completo (api/_wa-qualificacao.js).
  * A IA variava a explicação a cada rodada de ensaio; por isso o texto é FIXO e o código monta. Quatro situações, na nota:
- * TEM perfil → especialista · NÃO tem capital → fatos do parceiro · JÁ TEM a carta · não se sabe → pergunta a reserva.
+ * TEM reserva → comprar logo ou aprender · NÃO tem capital → fatos do parceiro · JÁ TEM a carta · não se sabe → pergunta a reserva.
  */
 const LINK_ALAVANCAGEM = 'https://www.bidprobrasil.com.br/#/alavancagem';
 const temCarta = (t) => /(tenho|temos|minha|peguei|j[áa] fui|j[áa] sou).{0,40}(carta|contemplad)/i.test(t)
@@ -149,10 +149,10 @@ const temCarta = (t) => /(tenho|temos|minha|peguei|j[áa] fui|j[áa] sou).{0,40}
 const PEDE_ESTRATEGIA = /vale|compensa|serve|faz sentido|\bboa?\b|melhor|\busar\b|estrat[ée]g|recomenda|indica|dar (o |de |um )?lance/i;
 const PERGUNTA_RESERVA = 'Quanto você tem guardado hoje para investir?';
 const PERGUNTA_FORA_CARTA = 'Quanto você tem em dinheiro, fora a carta?';
-const CONVITE = 'Quer falar com um dos nossos especialistas?';
+const PERGUNTA_MOMENTO = 'Você quer comprar um imóvel logo ou primeiro aprender mais sobre leilão?';
 const NAO_OPINE = 'NÃO opine se vale a pena nem explique estratégia: o sistema escreve essa resposta. Responda em UMA frase e inclua só a linha [[DOSSIE]], se houver dado novo.';
 function notaDoConsorcio(t, capital, completo) {
-  const caso = completo || capital === true ? 'Ela TEM perfil para o especialista.' : temCarta(t) ? 'Ela JÁ TEM a carta.'
+  const caso = completo || capital === true ? 'Ela TEM reserva guardada.' : temCarta(t) ? 'Ela JÁ TEM a carta.'
     : capital === false ? 'Ela NÃO tem capital para o lance.' : 'NÃO SE SABE a reserva.';
   if (capital === false && !completo && !temCarta(t)) {
     return `ela falou de consórcio e não é assinante pago. Até 4 frases curtas. ${caso} Fatos: a carta, depois de CONTEMPLADA, compra imóvel numa venda comum; temos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês; sorteio não tem data e pode demorar; o interesse se registra em ${LINK_ALAVANCAGEM}. A carta não paga lance de leilão. Não prometa contemplação nem data, não compare com outros grupos e não opine se vale a pena. Termine com UMA pergunta, escrita assim: "Que valor de parcela do consórcio cabe no seu mês?" (é a parcela do consórcio, não de aluguel nem do leilão). Não diga que o consórcio entra depois de um arremate.`;
@@ -167,11 +167,11 @@ function respostaConsorcio(nota, mensagens) {
   const p = [];
   if (nota.includes('(com carta)') || jaDisse(PERGUNTA_FORA_CARTA)) p.push('A carta, mesmo contemplada, não paga lance de leilão: o lance é com dinheiro próprio.');
   else if (/grupo|sorte|r[áa]pid|tempo|demora|prazo|parceiro|voc[êe]s/i.test(fala)) p.push('Temos um parceiro com grupos de 650 pessoas e 2 a 3 sorteadas por mês. O sorteio não tem data e pode demorar.');
-  if (nota.includes('Ela TEM perfil')) {
-    if (jaDisse(CONVITE)) return [...p, 'O resto muda de caso para caso, e é o que o especialista calcula com você. Se quiser essa conversa, é só me dizer.'].join('\n\n');
-    return [...p, 'Consórcio pede uma conta feita com os seus números: quanto você tem, o seu objetivo e o prazo. Quem faz essa análise com você é um dos nossos especialistas, numa conversa por vídeo.', CONVITE].join('\n\n');
+  if (nota.includes('Ela TEM reserva')) {
+    if (jaDisse(PERGUNTA_MOMENTO)) return [...p, `Se o consórcio compensa muda de caso para caso, e essa conta eu não faço por aqui. Para registrar o interesse, é por este link: ${LINK_ALAVANCAGEM}`].join('\n\n');
+    return [...p, 'Consórcio pede uma conta feita com os seus números: quanto você tem, o seu objetivo e o prazo. Se compensa ou não, eu não digo por aqui, para não te orientar errado.', PERGUNTA_MOMENTO].join('\n\n');
   }
-  p.push(nota.includes('(com carta)') ? 'Como aproveitar a sua carta depende do seu caso, e isso quem avalia é o especialista.' : 'Se o consórcio faz sentido para você, depende do seu caso, e isso quem avalia é o especialista.');
+  p.push(nota.includes('(com carta)') ? 'Como aproveitar a sua carta depende do seu caso.' : 'Se o consórcio faz sentido para você, depende do seu caso.');
   const pergunta = nota.includes('(com carta)') ? PERGUNTA_FORA_CARTA : PERGUNTA_RESERVA;
   p.push(jaDisse(pergunta) ? `Se preferir, registre o interesse no consórcio por aqui: ${LINK_ALAVANCAGEM}` : pergunta);
   return p.join('\n\n');
@@ -258,12 +258,12 @@ export function notaDaDuvida(fala, mensagens = null, completo = false) {
   const ultimaNossa = String([...ms].reverse().find((m) => m?.autor_tipo !== 'cliente')?.conteudo || '');
   const respondeu = [PERGUNTA_RESERVA, PERGUNTA_FORA_CARTA].some((x) => ultimaNossa.includes(x)) && temCapital(ms) !== null;
   const consorcio = TEMA_CONSORCIO.test(t) || respondeu;
-  // Assinante tira dúvida à vontade, inclusive o que é consórcio; a estratégia dele também vai ao especialista.
+  // Assinante tira dúvida à vontade, inclusive o que é consórcio; na estratégia dele também não opinamos.
   if (completo) {
     if (MINIMO_SEGUNDO.test(t)) return NOTA_MINIMO;
     return consorcio && (temCarta(t) || PEDE_ESTRATEGIA.test(t) || temCapital(ms) === true) ? notaDoConsorcio(t, temCapital(ms), true) : '';
   }
   if (consorcio) return notaDoConsorcio(t, temCapital(ms), false);
-  if (PERGUNTA.test(t) && TEMA_REGRA.test(t)) return 'isto é dúvida de leilão e ela não é assinante pago: NÃO responda à dúvida, nem em parte, nem com "depende de…" detalhado, nem dizendo se dá ou não dá. Escreva 2 ou 3 frases: uma que mostre domínio (o que esse ponto muda no resultado de um arremate) e o direcionamento, com UMA pergunta: prefere aprender a analisar por conta própria (curso ou Investidor Pro, onde o assessor com IA responde isso a fundo) ou ter a equipe junto com ela? Se ela JÁ arrematou e tem um problema, acolha, diga que há prazo correndo e que o caso pede análise do especialista, e convide para a conversa com ele. Não pergunte a cidade agora. Se a fala for só sobre preço, produto, cadastro ou acesso, ignore esta nota.';
+  if (PERGUNTA.test(t) && TEMA_REGRA.test(t)) return 'isto é dúvida de leilão e ela não é assinante pago: NÃO responda à dúvida, nem em parte, nem com "depende de…" detalhado, nem dizendo se dá ou não dá. Escreva 2 ou 3 frases: uma que mostre domínio (o que esse ponto muda no resultado de um arremate) e o direcionamento, com UMA pergunta: prefere aprender a analisar por conta própria (curso ou Investidor Pro, onde o assessor com IA responde isso a fundo) ou ter a equipe junto com ela? Se ela JÁ arrematou e tem um problema, acolha e diga que há prazo correndo e que o caso pede um advogado logo; não convide para reunião. Não pergunte a cidade agora. Se a fala for só sobre preço, produto, cadastro ou acesso, ignore esta nota.';
   return '';
 }

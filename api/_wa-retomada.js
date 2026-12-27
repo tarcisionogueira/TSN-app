@@ -91,23 +91,27 @@ export function dispensouLink(falas = []) {
 const RE_CARO = /\b(?:caro|cara demais|muito alto|nao tenho (?:esse|esse valor|condicoes|dinheiro)|sem (?:dinheiro|condicoes)|fora do (?:meu )?orcamento|pesad[oa]|apertad[oa])\b/;
 /**
  * Um caminho só: assessoria (veio por ela, já demonstrou interesse) → evento (há um por acontecer e ela não recusou nem assistiu)
- * → pro (achou o curso caro) → solucao (Assessoria se tem reserva e quer a equipe; senão o curso).
+ * → pro (achou o curso caro) → solucao (Assessoria só com o perfil completo; senão o curso).
  */
 /**
- * Última cartada (24/12, dono): já conversou de verdade (4 falas ou mais), já recebeu oferta de produto e não comprou. Um convite só: se
- * já chamamos para o especialista, null. `minimo` = quantas ofertas já saíram.
+ * Convite ao especialista na retomada: SÓ para quem tem o perfil da Assessoria (`apta`; 27/12, dono, no lugar da "última cartada" com
+ * qualquer reserva), já conversou de verdade (4 falas ou mais), já recebeu oferta e não comprou. Um convite só.
  */
-export function cabeEspecialista({ conv = {}, falas = [], nossas = [], minimo = 1 } = {}) {
-  const ofertas = (Array.isArray(conv?.ofertas) ? conv.ofertas : []).filter((o) => o?.produto && o.produto !== 'assessoria');
-  return ofertas.length >= minimo && falas.length >= 4 && !nossas.some((t) => /especialista/.test(plano(t)));
+export function cabeEspecialista({ conv = {}, falas = [], nossas = [], apta = false } = {}) {
+  return apta === true && passouOferta({ conv, falas, minimo: 1 }) && !nossas.some((t) => /especialista/.test(plano(t)));
 }
-export function caminhoDaRetomada({ conv = {}, falas = [], assessoria = false, recusou = false, grupo = null, nossas = [] } = {}, agora = Date.now()) {
+/** Já conversou e deixou passar `minimo` ofertas de produto. */
+export function passouOferta({ conv = {}, falas = [], minimo = 1 } = {}) {
+  const ofertas = (Array.isArray(conv?.ofertas) ? conv.ofertas : []).filter((o) => o?.produto && o.produto !== 'assessoria');
+  return ofertas.length >= minimo && falas.length >= 4;
+}
+export function caminhoDaRetomada({ conv = {}, falas = [], assessoria = false, recusou = false, grupo = null, nossas = [], apta = false } = {}, agora = Date.now()) {
   const ofertas = Array.isArray(conv?.ofertas) ? conv.ofertas : [];
   if (assessoria || conv?.interesse === 'assessoria' || ofertas.at(-1)?.produto === 'assessoria') return 'assessoria';
   const caro = ofertas.some((o) => ['curso', 'combo'].includes(o?.produto)) && falas.slice(-4).some((t) => RE_CARO.test(plano(t)));
   if (caro && !ofertas.some((o) => o?.produto === 'investidor_pro')) return 'pro';
   if (grupo?.data && Date.parse(grupo.data) > agora && !recusou && !conv?.palestra_assistiu_em) return 'evento';
-  return cabeEspecialista({ conv, falas, nossas }) ? 'especialista' : 'solucao';
+  return cabeEspecialista({ conv, falas, nossas, apta }) ? 'especialista' : 'solucao';
 }
 
 // Depois da avaliação da palestra (24/12, dono; quem decide é retomadaDaPalestra). `pronto` sai se a IA fugir do caminho nas tentativas.
@@ -125,13 +129,19 @@ const DA_PALESTRA = {
     pronto: 'A sua opinião ajuda a gente a melhorar de verdade. O que mais pesou para você na palestra: o conteúdo, o tempo ou a forma de explicar?',
   },
   palestra_reuniao: {
-    texto: () => 'CAMINHO = REUNIÃO: ela criticou a palestra e já contou o motivo. Cite o ponto dela em meia frase, diga que numa conversa por vídeo dá para olhar o caso DELA e pergunte se quer falar com um dos nossos especialistas. Vale para qualquer reserva. Não ofereça produto.',
+    texto: () => 'CAMINHO = REUNIÃO: ela criticou a palestra, já contou o motivo e tem o perfil da Assessoria. Cite o ponto dela em meia frase, diga que numa conversa por vídeo dá para olhar o caso DELA e pergunte se quer falar com um dos nossos especialistas. Não ofereça produto.',
     ok: (t) => /especialista[^?]*\?/.test(t) && !/treinamento|\bcurso\b|investidor pro/.test(t),
     motivo: 'pergunte se ela quer falar com um dos nossos especialistas, sem oferecer produto',
     pronto: 'Pelo que você contou, uma conversa por vídeo ajuda mais do que uma palestra, porque olha só o seu caso. Quer falar com um dos nossos especialistas?',
   },
+  palestra_curso: {
+    texto: () => 'CAMINHO = TREINAMENTO DEPOIS DA CRÍTICA: ela criticou a palestra, já contou o motivo e não tem o perfil da reunião. Cite o ponto dela em meia frase, diga em uma frase como o Pronto para Arrematar em 7 Dias vai além do que ela viu e termine perguntando se faz sentido para ela. Uma pergunta só. SEM link e sem preço. Não cite reunião, equipe nem Assessoria.',
+    ok: (t) => /treinamento|pronto para arrematar/.test(t) && /(?:faz sentido|quer comecar|vamos comecar|topa)[^.!?]*\?\W*$/.test(t) && !/assessoria|especialista|reuniao/.test(t),
+    motivo: 'fale só do treinamento, sem citar reunião, e termine com uma única pergunta de "faz sentido para você"',
+    pronto: 'O que você apontou faz sentido: uma palestra fica no geral. O treinamento vai passo a passo, em aulas curtas, até você saber fazer a conta de um imóvel.\n\nFaz sentido para você começar por ele?',
+  },
   especialista: {
-    texto: () => 'CAMINHO = ESPECIALISTA (última cartada, com qualquer reserva): vocês já conversaram, ela já recebeu a oferta e não fechou. Não ofereça produto de novo nem cobre se viu o link. Retome UM ponto do caso dela, diga em meia frase o que ela ganha numa conversa por vídeo e pergunte se quer falar com um dos nossos especialistas.',
+    texto: () => 'CAMINHO = ESPECIALISTA (ela tem o perfil da Assessoria): vocês já conversaram, ela já recebeu a oferta e não fechou. Não ofereça produto de novo nem cobre se viu o link. Retome UM ponto do caso dela, diga em meia frase o que ela ganha numa conversa por vídeo e pergunte se quer falar com um dos nossos especialistas.',
     ok: (t) => /especialista[^?]*\?/.test(t) && !/treinamento|\bcurso\b|investidor pro/.test(t),
     motivo: 'pergunte se ela quer falar com um dos nossos especialistas, sem oferecer produto',
     pronto: 'Às vezes o que falta é alguém olhar o seu caso com calma, com os seus números e a sua região. Quer fazer isso por vídeo com um dos nossos especialistas?',
@@ -154,9 +164,9 @@ const TEXTO_CAMINHO = {
   evento: ({ quando, convidada }) => `CAMINHO = EVENTO: levar a pessoa à palestra gratuita e online com o Tarcísio, ${quando}. Chame de "palestra". O conteúdo dela é um só: o Tarcísio mostra na prática como analisar um imóvel de leilão antes do lance. Ligue isso ao caso dela em uma frase, com esse dia e hora, e NÃO diga que a palestra trata de outro tema (imóvel ocupado, posse, dívida, financiamento). `
     + (convidada ? 'Ela JÁ TEM o link do grupo: não mande de novo nem explique o grupo.' : 'O link da sala sai pelo grupo: diga isso em meia frase, sem escrever link (o sistema cola).')
     + ' Se ela disse que não conseguiu assistir ou procurava a gravação, diga só que a palestra passa de novo nesse dia e hora, sem explicar se existe gravação. Se ela recebeu o link de uma noite anterior e não disse se assistiu, pergunte se conseguiu ver e avise que tem de novo. Não ofereça produto nem fale preço.',
-  assessoria: () => 'CAMINHO = ASSESSORIA: levar à conversa com um dos nossos especialistas. Se falta cidade, objetivo (investir ou morar), se quer comprar logo ou aprender, ou reserva, retome a pergunta que ficou sem resposta de um jeito mais fácil de responder, dizendo para que serve. Se já temos tudo e a reserva é de R$ 100 mil ou mais, resuma o caso dela em uma frase e pergunte se quer falar com um especialista. Reserva menor que isso: não convide para o especialista; apresente o curso ou o Investidor Pro pelo benefício e pergunte se faz sentido, sem link. Não convide para palestra nem grupo.',
-  pro: () => 'CAMINHO = MENSALIDADE: ela achou caro. Reconheça sem discutir e apresente o BidPro Investidor Pro pelo valor mensal do CATÁLOGO, ligado à cidade e ao imóvel que ela contou. Termine perguntando se esse caminho cabe melhor. Não ofereça o curso de novo.',
-  solucao: ({ condicao }) => 'CAMINHO = SOLUÇÃO: não convide para palestra. Se ela tem R$ 100 mil ou mais de reserva ou quer alguém do lado, o caminho é a ASSESSORIA: pergunte se quer falar com um especialista. Senão, é o curso Pronto para Arrematar em 7 Dias, ligado à dificuldade que ela contou. '
+  assessoria: () => 'CAMINHO = ASSESSORIA: levar à conversa com um dos nossos especialistas. Se falta cidade, objetivo (investir ou morar), se quer comprar logo ou aprender, ou reserva, retome a pergunta que ficou sem resposta de um jeito mais fácil de responder, dizendo para que serve. Se já temos tudo, ela quer comprar logo e a reserva DISPONÍVEL é de R$ 100 mil ou mais (bem que ainda vai vender não conta), resuma o caso dela em uma frase e pergunte se quer falar com um especialista. Reserva menor que isso ou quer aprender primeiro: não convide para o especialista; apresente o curso ou o Investidor Pro pelo benefício e pergunte se faz sentido, sem link. Não convide para palestra nem grupo.',
+  pro: () => 'CAMINHO = MENSALIDADE: ela achou caro ou não fechou o curso. Reconheça sem discutir e apresente o BidPro Investidor Pro pelo valor mensal do CATÁLOGO, ligado à cidade e ao imóvel que ela contou. Termine perguntando se esse caminho cabe melhor. Não ofereça o curso de novo.',
+  solucao: ({ condicao }) => 'CAMINHO = SOLUÇÃO: não convide para palestra. SÓ se ela já disse a cidade, o objetivo, que quer comprar logo e que tem R$ 100 mil ou mais disponíveis hoje, o caminho é a ASSESSORIA: pergunte se quer falar com um especialista. Senão, não cite reunião: é o curso Pronto para Arrematar em 7 Dias, ligado à dificuldade que ela contou. '
     + `Se você ainda não sabe o objetivo ou a reserva dela, NÃO ofereça produto: faça a pergunta que falta. Se ela já recusou ou achou caro, desça um degrau (Investidor Pro mensal).${condicao ? ` A condição especial do curso vale até ${condicao}: diga o prazo, uma vez.` : ''}`,
 };
 
@@ -181,9 +191,8 @@ export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', c
 
 /**
  * DEPOIS DO NÃO (24/12, dono: "acompanhar, mas não insistir"). No ensaio, "não tenho interesse agora" recebeu outra pergunta de perfil. Agora,
- * quem dispensou não recebe pergunta: se já conversou e já viu a oferta, sai UM convite ao especialista (última cartada); senão, a despedida.
+ * quem dispensou não recebe pergunta nem convite, só a despedida (27/12: o convite ao especialista "para salvar a venda" acabou).
  */
-const CONVITE_ESPECIALISTA = 'Se ajudar, dá para olhar o seu caso com calma numa conversa por vídeo. Quer falar com um dos nossos especialistas?';
 const semFrases = (txt, tira) => txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !tira(f)).join(' ').replace(/^(?:para|pra) .{0,80}:$/i, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 const RE_OFERTA = /treinamento|pronto para arrematar|investidor pro/;
 export function depoisDoNao(resposta, mensagens = []) {
@@ -194,16 +203,12 @@ export function depoisDoNao(resposta, mensagens = []) {
   const ult = plano(falas.at(-1));
   // "Agora não" só é recusa se a nossa última mensagem ofereceu algo; pode ser resposta a "já deu algum lance?".
   if (!ult || !(adiou(ult) || (dispensouLink([ult]) && (/interesse|desisti/.test(ult) || RE_OFERTA.test(nossas.at(-1) || ''))))) return txt;
-  if (/especialista[^?]*\?\s*$/.test(plano(txt)) && !nossas.some((t) => /especialista/.test(t))) return txt;
-  const base = semFrases(txt, (f) => /\?\s*$/.test(f)) || 'Tudo bem, obrigado por me dizer.';
-  const salva = falas.length >= 3 && humorDaPessoa(falas) !== 'hostil' && nossas.some((t) => RE_OFERTA.test(t)) && !nossas.some((t) => /especialista/.test(t));
-  return salva ? `${base}\n\n${CONVITE_ESPECIALISTA}` : base;
+  return semFrases(txt, (f) => /\?\s*$/.test(f)) || 'Tudo bem, obrigado por me dizer.';
 }
 
 /**
  * TERCEIRA OFERTA IGUAL (24/12, Geovane): já tinha visto o curso várias vezes, com link, respondeu "quero um imóvel barato" e a IA ofereceu o
- * curso de novo. Quem já recebeu a MESMA oferta duas vezes e não comprou não recebe a terceira: a IA responde ao que ela disse e faz UM convite
- * ao especialista; já convidada, só responde. Não vale quando ela pede preço, link ou o próprio produto, disse sim, ou acabou de avaliar a
+ * curso de novo. Quem já recebeu a MESMA oferta duas vezes e não comprou não recebe a terceira: a IA só responde ao que ela disse. Não vale quando ela pede preço, link ou o próprio produto, disse sim, ou acabou de avaliar a
  * palestra (regra do dono: Muito boa recebe a pergunta da oferta). Puro.
  */
 const PRODUTOS = [/\b(?:curso|treinamento)\b|pronto para arrematar/, /investidor pro/];
@@ -221,11 +226,8 @@ export function semTerceiraOferta(resposta, mensagens = []) {
   // Resposta a "quanto custa?" não é oferta nova: não entra na conta.
   const ofertas = conv.filter((m, k) => !m.dela && vende(m.t, re) && !(conv[k - 1]?.dela && RE_PEDIU_PRODUTO.test(conv[k - 1].t))).length;
   if (ofertas < 2) return txt;
-  const chamada = conv.some((m) => !m.dela && /especialista/.test(m.t));
-  if (/especialista[^?]*\?\s*$/.test(p) && !chamada) return txt;
   const base = semFrases(txt, (f) => /\?\s*$/.test(f) || re.test(plano(f)) || /https?:/.test(f));
-  if (chamada) return base || 'Entendi. Quando quiser olhar um imóvel ou tirar uma dúvida, é só me chamar por aqui.';
-  return `${base || 'Entendi.'}\n\n${CONVITE_ESPECIALISTA}`;
+  return base || 'Entendi. Quando quiser olhar um imóvel ou tirar uma dúvida, é só me chamar por aqui.';
 }
 
 const palavras = (t) => new Set((plano(t).replace(/https?:\S+/g, ' ').match(/[a-z0-9]{4,}/g)) || []);
@@ -262,7 +264,7 @@ export function motivoRecusa(texto, nossas = [], { eventoEm = null } = {}) {
   if (RE_ELOGIO.test(plano(t))) return 'reabriu com elogio que ela já ouviu: comece por algo novo e útil para ela, com um dos gatilhos';
   if (RE_CUMPRIMENTO.test(plano(t))) return 'cumprimentou no meio da conversa';
   if (nossas.length && RE_APRESENTACAO.test(plano(t))) return 'se apresentou de novo';
-  if (RE_CHAMAR.test(plano(t)) || RE_CONTATO_PROMETIDO.test(t)) return 'prometeu que alguém vai chamar: pergunte se ELA quer conversar com um especialista';
+  if (RE_CHAMAR.test(plano(t)) || RE_CONTATO_PROMETIDO.test(t)) return 'prometeu que alguém vai chamar: ninguém vai; siga o caminho com uma pergunta';
   if (nossas.some((n) => repeticao(t, n) >= 0.65)) return 'repete mensagem que ela já recebeu';
   // Ensaio de 23/12: a mensagem era nova e a PERGUNTA era a mesma, palavra por palavra.
   if (perguntas(t).some((p) => nossas.some((n) => perguntas(n).some((q) => repeticao(p, q) >= 0.8 || repeticao(q, p) >= 0.8)))) return 'repete uma pergunta já feita: pergunte de outro jeito, por exemplo com duas faixas para escolher';

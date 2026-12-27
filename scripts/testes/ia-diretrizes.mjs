@@ -86,7 +86,7 @@ for (const f of ['Não tenho dinheiro guardado, consigo pagar uma parcela', 'est
 for (const f of ['Tenho uma carta de crédito contemplada de 70 mil', 'Quero um imóvel de 200 mil', 'Consórcio vale a pena?']) assert.equal(temCapital([C(f)]), null, f);
 assert.equal(temCapital([F('Quanto você tem guardado?'), C('uns 150 mil'), F('Qual cidade?'), C('Santos')]), true);
 assert.equal(temCapital([C('tenho 80 mil guardados'), C('na verdade não tenho mais reserva')]), false);
-// 24/12, dono: não opinar na estratégia; quem tem perfil para um dos produtos vai ao especialista. Texto fixo, seja qual for a resposta da IA.
+// 24/12, dono: não opinar na estratégia; 27/12: consórcio não dá reunião por si só; quem tem reserva segue o perfil. Texto fixo, seja qual for a resposta da IA.
 const { revisarConsorcio } = await import('../../api/_conhecimento-leilao.js');
 const OPINOU = 'Vale sim, Rita! Use o dinheiro como lance, contemple, compre e alugue: o aluguel paga a parcela. O dinheiro fica reservado na carta.\n[[DOSSIE: capital=80 mil]]\n[[ACERVO: cidade=Santos]]';
 const resp = (ms, pago = false) => revisarConsorcio(OPINOU, notaDaDuvida(ms.at(-1).conteudo, ms, pago), ms);
@@ -97,22 +97,22 @@ for (const [ms, pago] of [
   [[C('Consórcio vale a pena?'), F('Depende.\n\nQuanto você tem guardado hoje para investir?'), C('uns 80 mil')]],
 ]) {
   const r = resp(ms, pago);
-  assert.match(r, /Quer falar com um dos nossos especialistas\?/); assert.doesNotMatch(r, OPINIAO); assert.doesNotMatch(r, /ACERVO/);
+  assert.match(r, /quer comprar um imóvel logo ou primeiro aprender/); assert.doesNotMatch(r, /especialista|reuni/i); assert.doesNotMatch(r, OPINIAO); assert.doesNotMatch(r, /ACERVO/);
   assert.match(r, /\[\[DOSSIE: capital=80 mil\]\]$/); assert.equal((r.match(/\?/g) || []).length, 1, r);
 }
 const naoSabe = resp([C('Consórcio vale a pena?')]); assert.match(naoSabe, /Quanto você tem guardado hoje para investir\?/); assert.doesNotMatch(naoSabe, OPINIAO);
 const carta = resp([C('Tenho uma carta contemplada de 70 mil. Posso usar no leilão?')]);
 assert.match(carta, /não paga lance de leilão/); assert.match(carta, /fora a carta\?/); assert.doesNotMatch(carta, OPINIAO);
-assert.match(resp([C('Tenho uma carta contemplada'), F(carta), C('uns 60 mil')]), /não paga lance de leilão[^]*Quer falar com um dos nossos especialistas\?/);
+assert.match(resp([C('Tenho uma carta contemplada'), F(carta), C('uns 60 mil')]), /não paga lance de leilão[^]*quer comprar um imóvel logo ou primeiro aprender/);
 assert.match(resp([C('Nesse consórcio de vocês eu sou contemplada rápido?')]), /650 pessoas[^]*não tem data[^]*Quanto você tem guardado/);
 assert.doesNotMatch(resp([C('Não tenho carta de consórcio, vale a pena?')]), /não paga lance/);
-const denovo = resp([C('Consórcio vale? Tenho 80 mil guardados'), F('Quer falar com um dos nossos especialistas?'), C('mas o consórcio garante?')]);
-assert.doesNotMatch(denovo, /\?/); assert.match(denovo, /é só me dizer/);
+const denovo = resp([C('Consórcio vale? Tenho 80 mil guardados'), F('Você quer comprar um imóvel logo ou primeiro aprender mais sobre leilão?'), C('mas o consórcio garante?')]);
+assert.doesNotMatch(denovo, /\?/); assert.match(denovo, /https:/); assert.doesNotMatch(denovo, /especialista/);
 assert.match(notaDaDuvida('Consórcio serve?', [C('Não tenho dinheiro guardado'), C('Consórcio serve?')]), /NÃO tem capital/);
 for (const f of ['Quem paga o condomínio atrasado?', 'Como funciona consórcio?']) assert.equal(notaDaDuvida(f, null, true), '', f);
 assert.equal(notaDaDuvida('Quero sim', [F('Quer falar com um dos nossos especialistas?'), C('Quero sim')]), '');
 assert.equal(revisarConsorcio('Oi.', ''), 'Oi.'); assert.equal(revisarConsorcio(null, 'CONSÓRCIO: x'), null);
-console.log('✓ consórcio: sem opinião; quem tem perfil vai ao especialista, com texto fixo');
+console.log('✓ consórcio: sem opinião; quem tem reserva segue as perguntas do perfil, com texto fixo');
 
 // Os quatro pontos do ensaio de 24/12, com as frases REAIS que saíram.
 const { minimoErrado, comMinimoCerto } = await import('../../api/_conhecimento-leilao.js');

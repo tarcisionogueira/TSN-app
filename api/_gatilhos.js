@@ -16,7 +16,6 @@ export const GATILHOS = 'GATILHOS: escolha UM por mensagem, pelo momento dela, e
   + 'O gatilho vai na frase; a mensagem tem UMA pergunta só, a do próximo passo. Escreva com as suas palavras, sem copiar os exemplos. Nunca invente vaga limitada, prazo, desconto, número ou caso de cliente, e nunca escreva o nome do gatilho.';
 export const SEM_INSISTIR = 'ACOMPANHAR NÃO É INSISTIR: cada mensagem precisa trazer algo NOVO para ela (um fato dos nossos produtos, uma função do BidPro, um ângulo). Se ela ignorou um argumento, não o repita com outras palavras: troque o gatilho. '
   + 'Não reabra com elogio nem com "fico feliz que tenha gostado", e não cobre resposta ("conseguiu ver?", "e aí?").';
-/** Dono, 24/12: "uma vez conversado, pode sugerir conversar com o especialista para tentar salvar a venda", com qualquer reserva. */
-export const ULTIMA_CARTADA = 'ÚLTIMA CARTADA: vocês já conversaram, você já apresentou um produto e percebeu que ela não vai fechar por aqui ("agora não", "vou pensar", "vou ver depois", dúvida que volta, link sem compra). Nessa hora o convite É a resposta: não pergunte o motivo nem outra coisa. '
-  + 'Antes de deixar ir, convide UMA vez, com QUALQUER reserva: acolha em meia frase, diga o que ela ganha na conversa por vídeo (alguém olha o caso DELA) e pergunte se quer falar com um dos nossos especialistas. '
-  + 'Não vale para quem pediu para parar, está irritada ou já recusou esse convite: aí agradeça e pare. Não use antes de ter conversado nem no lugar de responder a uma dúvida.';
+/** Dono, 27/12: acabou a "última cartada" de 24/12 (convite ao especialista com qualquer reserva). Reunião é só para quem tem o perfil. */
+export const NAO_FECHOU = 'NÃO VAI FECHAR AGORA ("agora não", "vou pensar", "vou ver depois", link sem compra): acolha em meia frase e, se ela ainda não disse, pergunte UMA vez o que pesou. Foi o preço do curso: apresente o Investidor Pro. Já respondeu ou já recusou: agradeça, deixe a porta aberta e pare. '
+  + 'NÃO convide para reunião nem para falar com especialista para salvar a venda: reunião é só para quem tem o perfil da Assessoria.';

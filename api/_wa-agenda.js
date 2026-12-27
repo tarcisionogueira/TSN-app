@@ -18,6 +18,7 @@ import { criarContaPeloWhatsapp } from './_wa-conta.js';
 import { emailDaConta } from './_atendimento-canal.js';
 import { nomeDeTratamento } from './_wa-nome.js';
 import { todosModelos, modelosAprovados, enviarModelo, paraTela, preencher } from './_wa-modelo-meta.js';
+import { qualificarParaReuniao, textoSemReuniao } from './_wa-qualificacao.js';
 export { lerPedidoAgenda } from './_wa-agenda-marcador.js';
 
 export const TIPO_CONFIRMAR = 'agenda_confirmar'; // mensagem nossa que pede o "sim": só a resposta a ELA confirma
@@ -208,9 +209,9 @@ export function textoAgendaParaIa({ livres = [], reserva = null, erro = null } =
       + 'Quer trocar e disse um horário da lista: [[AGENDA: remarcar=AAAA-MM-DD HH:MM]]. Quer trocar sem dizer qual: [[AGENDA: oferecer]]. Disse que vai ou confirmou: [[AGENDA: confirmar]]. Pediu para cancelar: [[AGENDA: cancelar]]. Pediu o link da reunião: [[AGENDA: link]]. '
       + (reserva.email ? '' : 'Ainda falta o e-mail dela, para o registro e o convite na agenda: peça UMA vez, quando couber; se não quiser passar, não insista, a reunião vale igual. ');
   } else {
-    t += 'QUANDO: só para quem está preparada (tem R$ 100 mil ou mais de reserva e quer comprar) ou para quem já aceitou falar com o especialista. Nesse momento, nunca antes: escreva 1 ou 2 frases curtas, sem pergunta, e inclua [[AGENDA: oferecer]] (ou oferecer=manha, oferecer=tarde, oferecer=AAAA-MM-DD, se ela disse a preferência). NÃO ofereça ligação nem pergunte se prefere ligação ou vídeo; se ELA pedir ligação, o sistema cuida do pedido. '
+    t += 'QUANDO: SÓ para quem já contou as quatro coisas: cidade ou região, objetivo, que quer comprar logo e que tem R$ 100 mil ou mais disponíveis hoje (imóvel ou outro bem que ainda vai vender NÃO conta). Sem exceção: nem profissional do ramo, nem consórcio, nem quem não gostou da palestra, nem quem não fechou uma compra, nem quem pede uma pessoa. Faltou uma: pergunte essa, sem falar em horário. Não tem o perfil: curso ou Investidor Pro, e não cite reunião. O sistema confere antes de marcar. Com as quatro, nunca antes: escreva 1 ou 2 frases curtas, sem pergunta, e inclua [[AGENDA: oferecer]] (ou oferecer=manha, oferecer=tarde, oferecer=AAAA-MM-DD, se ela disse a preferência). NÃO ofereça ligação nem pergunte se prefere ligação ou vídeo; se ELA pedir ligação, o sistema cuida do pedido. '
       + 'Ela escolheu UM horário claro: [[AGENDA: reservar=AAAA-MM-DD HH:MM]], mesmo que não esteja na lista (o sistema confere). Escolha com dúvida ("de tarde", "tanto faz", "amanhã"): use oferecer com a preferência. Nome e e-mail não travam: não peça antes de reservar. '
-      + 'Se ela pedir para falar com o Tarcísio ou com alguém da equipe, ou perguntar de preço ou contrato algo que não está no CATÁLOGO, o caminho é esta reunião. ';
+      + 'Se ela pedir para falar com o Tarcísio ou com alguém da equipe, o caminho é esta reunião só se tiver as quatro; senão, faça a pergunta que falta. ';
   }
   const dias = new Map();
   for (const l of livres.slice(0, 40)) { const k = `${chaveDia(l.inicio)} ${parte(l.inicio, { weekday: 'short' })}`; dias.set(k, [...(dias.get(k) || []), parte(l.inicio, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })]); }
@@ -270,7 +271,7 @@ async function lembretePorModelo(sb, { telefone, nome, reserva, novaConversa }) 
   return true;
 }
 const DEPS = { criarSala: criarSalaMeet, criarEvento: criarEventoAgenda, cancelarEvento: cancelarEventoAgenda, atualizarEvento: atualizarEventoAgenda,
-  avisar: avisarDonoAgenda, email: enviarEmail, criarConta: criarContaPeloWhatsapp, emailConta: emailDaConta, modelos: todosModelos, enviarModelo, lembreteModelo: lembretePorModelo };
+  avisar: avisarDonoAgenda, email: enviarEmail, criarConta: criarContaPeloWhatsapp, emailConta: emailDaConta, modelos: todosModelos, enviarModelo, lembreteModelo: lembretePorModelo, qualificar: qualificarParaReuniao };
 const quem = (r) => String(r?.nome || 'Lead').replace(/[\r\n]+/g, ' ').slice(0, 60);
 const tituloEvento = (r) => `Reunião de Assessoria BidPro: ${quem(r)}${r.estado === 'confirmada' ? '' : ' (a confirmar)'}`;
 
@@ -348,6 +349,23 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
       }
       return { texto: [semPerguntas(base), textoOferta(op, agoraMs)].filter(Boolean).join('\n\n'), tipo: TIPO_AGENDA };
     };
+    // PORTA ÚNICA (27/12, dono): sem reunião marcada, só oferece ou reserva para quem tem perfil. Quem já tem uma pode trocar, cancelar e ver o link.
+    const atual = await rpc(sb, 'agenda_do_telefone', { p_telefone: tel });
+    let resumo = null;
+    if (!atual?.id) {
+      if (pedido.acao === 'cancelar') return { texto: comNome(nome, 'não encontrei nenhuma reunião marcada para este número.'), tipo: TIPO_AGENDA };
+      const q = await d.qualificar({ sb, tel, conv, falas });
+      if (!q.apta) {
+        const s = textoSemReuniao(q, [...(q.nossas || []), ...nossas]);
+        // Ela perguntou algo na mesma mensagem: a resposta da IA vai na frente, sem perguntas e sem falar de reunião.
+        const antes = falas.some((f) => /\?/.test(f)) ? semPerguntas(base).split(/(?<=[.!?])\s+/).filter((f) => !/reuni|especialista|hor[áa]rio|agend|marc(?:ar|o|amos)/i.test(f)).join(' ').trim() : '';
+        return { texto: [antes, s.texto].filter(Boolean).join('\n\n'), naoMarcou: q.fora || `falta ${q.falta.join(', ')}`, oferta: s.oferta };
+      }
+      resumo = q.resumo || null;
+    } else if (pedido.acao === 'remarcar' && !atual.resumo) {
+      // Reunião antiga sem resumo: aproveita a troca para gravar o caso. Só complemento, não segura a troca.
+      resumo = (await d.qualificar({ sb, tel, conv, falas }).catch((e) => { console.warn('[wa-agenda] resumo do caso não montado:', e?.message || e); return null; }))?.resumo || null;
+    }
     if (pedido.acao === 'oferecer') return await oferecer(false, pedido.pref);
 
     if (pedido.acao === 'reservar' || pedido.acao === 'remarcar') {
@@ -367,7 +385,7 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
         return doDia || o.escalar ? o : { ...o, texto: `${comNome(nome, `${nomeDia} eu não tenho horário livre.`)} ${textoOferta(escolherOpcoes(await livresAgora(sb)), agoraMs)}` };
       }
       const email = emailNasFalas(historico) || (conv?.user_id ? await d.emailConta(conv.user_id).catch((e) => { console.warn('[wa-agenda] e-mail da conta ilegível:', e?.message || e); return null; }) : null);
-      const r = await rpc(sb, 'agenda_reservar', { p_inicio: pedido.inicio, p_telefone: tel, p_nome: nomeCheio, p_origem: 'whatsapp', p_email: email || null, p_remarcar: pedido.acao === 'remarcar', p_confirmada: true });
+      const r = await rpc(sb, 'agenda_reservar', { p_inicio: pedido.inicio, p_telefone: tel, p_nome: nomeCheio, p_origem: 'whatsapp', p_email: email || null, p_remarcar: pedido.acao === 'remarcar', p_confirmada: true, p_resumo: resumo });
       if (r?.ok && r.reserva?.id) {
         await zerar(sb, tel, conv);
         let res = r.reserva;
@@ -375,7 +393,7 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
           res = await prepararReuniao(sb, res, d);
           if (r.anterior?.gcal_evento_id) await d.cancelarEvento(r.anterior.gcal_evento_id);
           await d.avisar(sb, { titulo: `📅 ${r.anterior ? 'Reunião remarcada' : 'Reunião marcada'}: ${quem(res)}`, tag: `agenda-${res.id}`,
-            corpo: `${quando(res.inicio, agoraMs)}${res.estado === 'confirmada' ? '' : ', provisória até ela confirmar'}${r.anterior ? `. Antes era ${quando(r.anterior.inicio, agoraMs)}` : ''}.${res.salaPropria ? '' : ' ATENÇÃO: sem sala própria, ficou o link fixo do horário.'}` });
+            corpo: `${quando(res.inicio, agoraMs)}${res.estado === 'confirmada' ? '' : ', provisória até ela confirmar'}${r.anterior ? `. Antes era ${quando(r.anterior.inicio, agoraMs)}` : ''}.${res.salaPropria ? '' : ' ATENÇÃO: sem sala própria, ficou o link fixo do horário.'}${resumo ? `\n${resumo.slice(0, 400)}` : ''}` });
         }
         // SEMPRE CONFIRMADA (dono, 24/12): escolheu o horário, está marcado e o link vai junto; ninguém precisa dizer "sim" de novo.
         if (res.estado === 'confirmada') {
@@ -389,7 +407,6 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
       throw new Error(`agenda_reservar: ${r?.motivo || 'resposta inesperada'}`);
     }
 
-    const atual = await rpc(sb, 'agenda_do_telefone', { p_telefone: tel });
     if (!atual?.id) {
       const o = await oferecer(false, '');
       return pedido.acao === 'confirmar' && !o.escalar ? { ...o, texto: `${comNome(nome, 'o horário que eu tinha separado não está mais reservado.')} ${textoOferta(escolherOpcoes(await livresAgora(sb)), agoraMs)}` } : o;

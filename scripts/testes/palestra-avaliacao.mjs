@@ -71,23 +71,25 @@ const pr = precosDaMeta({ pricing_analytics: { data: [{ data_points: [pt(1797000
 assert.deepEqual([pr.UTILITY.preco, pr.UTILITY.volume, pr.MARKETING], [0.04, 20, undefined]); assert.deepEqual(precosDaMeta({}), {});
 console.log('ok: espera da Meta, conversa e custo');
 
-// Nota baixa → ouvir, completar o dossiê, reunião com o especialista (24/12, dono)
+// Nota baixa → ouvir, completar o dossiê e, só com o perfil da Assessoria, a reunião; senão o treinamento (24 e 27/12, dono)
 const { situacaoDaCritica, garantirConviteDaCritica } = await import('../../api/_palestra-avaliacao.js');
 const cv = { autor: 'equipe', texto }; const pes = (t) => ({ autor: 'pessoa', texto: t }); const ia = (t) => ({ autor: 'ia', texto: t });
 const inicio = [cv, pes('Regular'), ia(PEDE_COMENTARIO)];
 assert.equal(situacaoDaCritica([cv, pes('Muito boa')], []), null); assert.equal(situacaoDaCritica([pes('Regular')], []), null);
-assert.equal(situacaoDaCritica(inicio, []).pronto, false, 'primeiro ouve o motivo');
+assert.equal(situacaoDaCritica(inicio, [], true).pronto, false, 'primeiro ouve o motivo');
 const comMotivo = [...inicio, pes('faltou exemplo')];
-assert.equal(situacaoDaCritica(comMotivo, []).pronto, true); assert.equal(situacaoDaCritica(comMotivo, ['a cidade']).pronto, false);
+assert.equal(situacaoDaCritica(comMotivo, [], true).pronto, true); const sem = situacaoDaCritica(comMotivo, []); assert.deepEqual([sem.pronto, sem.curso], [false, true], 'sem o perfil: treinamento');
+assert.deepEqual([situacaoDaCritica(comMotivo, ['a cidade']).pronto, situacaoDaCritica(comMotivo, ['a cidade']).curso], [false, false]);
 const tres = [...comMotivo, ia('Morar?'), pes('Sim'), ia('Onde?'), pes('Recife'), ia('Quanto?'), pes('pouco')];
-assert.equal(situacaoDaCritica(tres, ['x']).pronto, true, 'três perguntas bastam');
-assert.equal(situacaoDaCritica([...comMotivo, ia('Quer falar com um dos nossos especialistas?'), pes('hoje não')], []).pronto, false, 'convida uma vez');
-assert.equal(situacaoDaCritica([...comMotivo, pes('não tenho interesse')], []).pronto, false);
+assert.deepEqual([situacaoDaCritica(tres, ['x']).pronto, situacaoDaCritica(tres, ['x']).curso], [false, true], 'três perguntas bastam para o treinamento, nunca para a reunião');
+assert.equal(situacaoDaCritica([...comMotivo, ia('Quer falar com um dos nossos especialistas?'), pes('hoje não')], [], true).pronto, false, 'convida uma vez');
+assert.equal(situacaoDaCritica([...comMotivo, pes('não tenho interesse')], [], true).pronto, false);
+const cur = garantirConviteDaCritica('Obrigado, Ana. Qual a sua cidade?', sem); assert.match(cur, /^Obrigado, Ana\.\n\n.*treinamento.*Faz sentido para você\?$/s); assert.doesNotMatch(cur, /especialista/);
 assert.match(garantirConviteDaCritica('Obrigado, Ana. Qual a sua cidade?', { pronto: true }), /^Obrigado, Ana\.\n\n.*especialistas\?$/s);
 assert.equal(garantirConviteDaCritica('Oi?', { pronto: false }), 'Oi?'); assert.equal(garantirConviteDaCritica('Oi?', undefined), 'Oi?');
 assert.match(textoPosAvaliacao('17/12', { critica: { faltas: ['a cidade'] } }), /falta saber a cidade/);
-assert.match(textoPosAvaliacao('17/12', { critica: { faltas: [], pronto: true } }), /É AGORA/);
-console.log('ok: nota baixa vai à reunião');
+assert.match(textoPosAvaliacao('17/12', { critica: { faltas: [], pronto: true, apta: true } }), /CONVIDAR \(É AGORA/); assert.match(textoPosAvaliacao('17/12', { critica: sem }), /TREINAMENTO \(É AGORA[^]*não há reunião/);
+console.log('ok: nota baixa vai à reunião só com o perfil');
 
 const { garantirOfertaDoElogio: gOf } = await import('../../api/_palestra-avaliacao.js');
 const elogio = [cv, pes('Muito boa, gostei dos exemplos')];
@@ -97,5 +99,5 @@ assert.ok(aceitouProduto([{ autor_tipo: 'ia', conteudo: comOf }, { autor_tipo: '
 for (const h2 of [[cv, pes('Muito boa tarde')], [cv, pes('Muito boa, mas não tenho interesse')], [cv, pes('Regular, básico')], [...elogio, ia('Oi'), pes('sim')], [], undefined]) assert.equal(gOf('Qual a sua cidade?', h2), 'Qual a sua cidade?');
 assert.match(gOf('Que bom! Morar ou alugar?', [cv, pes('Muito boa'), ia('Obrigado! Me conta em uma frase: o que você mais gostou e o que faltou?'), pes('Gostei de tudo')]), /treinamento/);
 assert.equal(gOf('Já pensou no treinamento?', elogio), 'Já pensou no treinamento?');
-assert.equal(situacaoDaCritica([cv, pes('Regular, achei muito básico')], []).pronto, true, 'nota e motivo na mesma frase');
+assert.equal(situacaoDaCritica([cv, pes('Regular, achei muito básico')], [], true).pronto, true, 'nota e motivo na mesma frase');
 console.log('ok: elogio leva à oferta');

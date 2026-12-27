@@ -6,6 +6,19 @@
 
 
 
+## 27/12 — Reunião do WhatsApp só para quem tem o perfil da Assessoria
+
+- **Pergunta do dono:** o Fred estava marcando reunião com quem não tem o perfil? **Sim.** Metade das reuniões futuras era de fora do perfil, e nenhuma marcada pela conversa
+  tinha resumo do caso. Causa: a regra só existia no texto do prompt, e as exceções de 24/12 mandavam convidar com qualquer reserva.
+- **Régua única** (`api/_wa-qualificacao.js`), sem exceção: cidade, objetivo, quer comprar logo e R$ 100 mil ou mais **disponíveis hoje** (bem que ainda vai vender não conta).
+  Falta dado: pergunta só ele, no máximo duas vezes. Fora do perfil: curso, depois Investidor Pro; profissional do ramo começa no Investidor Pro.
+- **A trava é código, não prompt:** `executarAgenda` confere antes de oferecer ou gravar horário. Lê a conversa com uma chamada curta de IA; reserva sem a frase da pessoa que a
+  prove é descartada; IA fora decide pela ficha; banco fora não marca e avisa a equipe. O formulário `/agendar` passa pela mesma régua no servidor. Marcação da equipe no painel não passa.
+- **Resumo do caso** vai em `agenda_avaliacao.resumo` e no aviso ao dono. Não vai no evento do Google, que a pessoa recebe como convidada.
+- **Acabaram** as exceções de 24/12 (profissional, consórcio, nota baixa, "última cartada") e o botão "Agendar conversa" da venda.
+- **Banco:** `20261227a_reuniao_so_com_perfil_assessoria.sql` muda `ia_diretrizes` e `regra_negocio`. **Aplicar junto com o merge na main**, senão prompt e código divergem.
+- **Teste:** `npm run testar:wa-qualificacao`. As reuniões já marcadas não foram alteradas; quem já tem reunião pode trocar, cancelar e pedir o link.
+
 ## 26/12 — App de atendimento no iPhone: tela fixa, barra de uma linha e e-mail recolhido
 
 - **Queixa do dono:** a tela "corria", perdia a formatação e mostrava o rodapé preto do site. Agora `/atendimento` é tela de app: sem rodapé, só o miolo rola, e a altura

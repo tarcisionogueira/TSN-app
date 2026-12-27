@@ -64,5 +64,5 @@ console.log('wa-recuperacao: ok');
   assert.equal(textoEncontroAssessoria(null), '');
   { const ag = { ...enc, agenda: 'https://cal/x', agenda_ate: '2026-12-24T21:00:00Z' };
     const depois = textoEncontroAssessoria(ag, null, t('2026-12-21T12:00Z'));
-    assert.match(depois, /https:\/\/cal\/x/); assert.match(depois, /AQUECIDO/); assert.doesNotMatch(depois, /sábado/);
+    assert.match(depois, /https:\/\/cal\/x/); assert.match(depois, /SÓ para quem já contou as quatro coisas/); assert.doesNotMatch(depois, /sábado/);
     assert.equal(textoEncontroAssessoria(ag, null, t('2026-12-25T12:00Z')), ''); } console.log('encontro assessoria: ok'); }

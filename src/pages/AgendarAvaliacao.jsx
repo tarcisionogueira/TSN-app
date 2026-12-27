@@ -14,15 +14,23 @@ const hora = (iso) => fmt(iso, { hour: 'numeric', minute: '2-digit', hourCycle: 
 const maiuscula = (t) => String(t || '').replace(/^./, (c) => c.toUpperCase());
 const diaChave = (iso) => fmt(iso, { year: 'numeric', month: '2-digit', day: '2-digit' });
 
+const LINK_CURSO = '/p/curso/76a935f1-6a1c-4d87-bc20-33b1699db330';
+const PERGUNTAS = [
+  ['objetivo', 'Para que é o imóvel?', [['morar', 'Para eu morar'], ['investir', 'Para investir (alugar ou revender)'], ['clientes', 'Para clientes: sou profissional do ramo']]],
+  ['momento', 'O que você quer agora?', [['comprar', 'Quero comprar logo'], ['aprender', 'Quero aprender primeiro']]],
+  ['reserva', 'Quanto você tem disponível hoje?', [['menos_100', 'Menos de R$ 100 mil'], ['100_200', 'De R$ 100 mil a R$ 200 mil'], ['200_400', 'De R$ 200 mil a R$ 400 mil'], ['mais_400', 'Mais de R$ 400 mil']]],
+];
+
 export default function AgendarAvaliacao() {
   const [horarios, setHorarios] = useState(null);
   const [erroLista, setErroLista] = useState('');
   const [dia, setDia] = useState(null);
   const [slot, setSlot] = useState(null);
-  const [form, setForm] = useState({ nome: '', telefone: '', email: '', resumo: '' });
+  const [form, setForm] = useState({ nome: '', telefone: '', email: '', cidade: '', objetivo: '', momento: '', reserva: '', resumo: '' });
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [feito, setFeito] = useState(null);
+  const [fora, setFora] = useState(null);
 
   async function carregar() {
     setErroLista('');
@@ -53,6 +61,8 @@ export default function AgendarAvaliacao() {
     if (!limparTelefone(form.telefone)) return setErro('Informe seu WhatsApp com DDD.');
     const t = validarTelefone(form.telefone); if (!t.ok) return setErro(t.erro);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) return setErro('Digite um e-mail válido.');
+    if (form.cidade.trim().length < 2) return setErro('Diga em qual cidade ou região você quer comprar.');
+    if (!form.objetivo || !form.momento || !form.reserva) return setErro('Responda as três perguntas sobre a sua compra.');
     setEnviando(true);
     try {
       const origem = new URLSearchParams(window.location.search).get('origem') || '';
@@ -63,6 +73,7 @@ export default function AgendarAvaliacao() {
         if (r.status === 409) { setSlot(null); carregar(); }
         return;
       }
+      if (j.foraDoPerfil) return setFora(j);
       setFeito(j);
     } catch (e2) {
       setErro('Sem conexão. Confira a internet e tente de novo.');
@@ -97,6 +108,16 @@ export default function AgendarAvaliacao() {
               </p>
               <a href={feito.meet} target="_blank" rel="noreferrer" style={{ display: 'inline-block', background: AZUL, color: '#fff', textDecoration: 'none', padding: '14px 24px', borderRadius: 12, fontWeight: 800, fontSize: 15 }}>Abrir a sala do Meet</a>
               <p style={{ fontSize: 13, color: '#64748b', marginTop: 16 }}>Se não puder comparecer, responda o e-mail de confirmação que remarcamos.</p>
+            </div>
+          ) : fora ? (
+            <div style={{ textAlign: 'center' }}>
+              <h2 style={{ margin: '0 0 10px', fontSize: 21 }}>Temos um caminho melhor para você agora</h2>
+              <p style={{ fontSize: 15, color: '#475569', lineHeight: 1.6, margin: '0 0 16px' }}>{fora.motivo}</p>
+              <a href={fora.sugestao === 'investidor_pro' ? '#/planos' : LINK_CURSO} style={{ display: 'inline-block', background: AZUL, color: '#fff', textDecoration: 'none', padding: '14px 24px', borderRadius: 12, fontWeight: 800, fontSize: 15 }}>
+                {fora.sugestao === 'investidor_pro' ? 'Conhecer o Investidor Pro' : 'Conhecer o Pronto para Arrematar em 7 Dias'}
+              </a>
+              {fora.sugestao !== 'investidor_pro' && <p style={{ fontSize: 13.5, margin: '14px 0 0' }}><a href="#/planos" style={{ color: AZUL }}>Ou veja o Investidor Pro, por mensalidade</a></p>}
+              <p style={{ fontSize: 13, color: '#64748b', margin: '14px 0 0' }}>Nenhum horário foi reservado. <button type="button" onClick={() => setFora(null)} style={{ background: 'none', border: 'none', padding: 0, color: AZUL, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>Corrigir as respostas</button></p>
             </div>
           ) : !horarios && !erroLista ? (
             <p style={{ textAlign: 'center', color: '#64748b', margin: '20px 0' }}>Carregando horários…</p>
@@ -144,6 +165,15 @@ export default function AgendarAvaliacao() {
                   <input style={campo} placeholder="Nome e sobrenome" autoComplete="name" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
                   <input style={campo} placeholder="WhatsApp com DDD" inputMode="tel" autoComplete="tel" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: formatarTelefone(e.target.value) })} />
                   <input style={campo} placeholder="E-mail" type="email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                  <div style={{ fontWeight: 800, fontSize: 15, margin: '8px 0 10px' }}>4. Sobre a sua compra</div>
+                  <input style={campo} placeholder="Cidade ou região onde quer comprar" value={form.cidade} onChange={(e) => setForm({ ...form, cidade: e.target.value })} />
+                  {PERGUNTAS.map(([nome, titulo, opcoes]) => (
+                    <select key={nome} aria-label={titulo} style={campo} value={form[nome]} onChange={(e) => setForm({ ...form, [nome]: e.target.value })}>
+                      <option value="">{titulo}</option>
+                      {opcoes.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                    </select>
+                  ))}
+                  <p style={{ fontSize: 12.5, color: '#64748b', margin: '-2px 0 10px' }}>Conte só o dinheiro que você já tem hoje, sem imóvel ou outro bem que ainda vai vender.</p>
                   <textarea style={{ ...campo, minHeight: 86, resize: 'vertical' }} placeholder="Conte em poucas palavras o que você procura (opcional)" value={form.resumo} onChange={(e) => setForm({ ...form, resumo: e.target.value })} />
                   {erro && <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', borderRadius: 9, padding: '10px 12px', fontSize: 13, marginBottom: 10 }}>{erro}</div>}
                   <button type="submit" disabled={enviando}
