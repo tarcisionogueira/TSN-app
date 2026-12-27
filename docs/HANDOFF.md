@@ -6,6 +6,13 @@
 
 
 
+## 27/12 — Inspeção das conversas do Fred (29 conversas em 48 h, lidas uma a uma)
+
+- **Medida:** contatos novos de 22 a 27/12: 84, 41 com 4+ mensagens, 7 com reunião. De 15 a 21/12: 107, 20 com 4+, nenhuma reunião. O público mudou (15 e 16/12 tinham muita gente já cadastrada), então a comparação é indicativa.
+- **Corrigido:** quem escreveu "não é consórcio, é carta de crédito Caixa" recebeu o texto fixo do consórcio. `falaDeConsorcio` (`api/_conhecimento-leilao.js`) desconta a negação e a carta de banco; "contemplada" segue sendo consórcio. Teste com a frase real em `scripts/testes/ia-diretrizes.mjs`.
+- **Não é código:** áudio não é transcrito (Gemini HTTP 402, sem crédito); um interessado mandou 5 áudios em 26/12, recebeu 5 pedidos para escrever e desistiu falando em golpe.
+- **Decisão do dono:** retomada que repete a pergunta já feita; oferta do Investidor Pro depois da reunião marcada; perfil a poucos reais dos R$ 100 mil (90 mil) vai para o curso.
+
 ## 27/12 — "O Fred parou": era o mesmo contato com dois chamados
 
 - **O Fred não parou** (mediana de 15 s em 24 h). As duas primeiras mensagens de um contato chegaram com 34 ms de diferença e cada uma abriu um chamado; o dono abriu o que só tinha

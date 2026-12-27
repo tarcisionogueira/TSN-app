@@ -115,6 +115,12 @@ export function semEnsinar(texto) {
 const PERGUNTA = /\?|^\s*(como|qual|quais|quem|quanto|quando|posso|pode|d[áa] (para|pra)|e se|se eu|tem como|consigo)\b/im;
 const TEMA_REGRA = /\b(extra)?judicia(l|is)\b|(primeir|segund)[oa] (leil[aã]o|pra[cç]a)|lance m[ií]nimo|menor (valor|lance)|ocupad|desocup|despej|(gente|algu[ée]m|pessoa|fam[ií]lia|inquilino|dono) (morando|dentro|mora)|(condom[ií]nio|iptu).{0,40}(atras|d[ií]vida|deve|pag)|d[ií]vidas?|d[ée]bitos?|desist|anula|cancela\w* .{0,20}arremat|matr[ií]cula|\bitbi\b|comiss[aã]o do leil|\bposse\b|(perco|perder?|devolv).{0,40}(dinheiro|lance|valor)|lance.{0,40}(ganh|venc|perd)|arremat\w+.{0,80}(problema|parcela|financi)|\bfgts\b/i;
 const TEMA_CONSORCIO = /cons[óo]rcio|carta (de cr[ée]dito|contemplada)/i;
+// 27/12: "Não é carta de consórcio. É carta de crédito Caixa" recebeu o texto fixo do consórcio. Carta de crédito do banco é financiamento
+// aprovado. Sai da conta a frase que NEGA o consórcio e a carta de um banco; "contemplada" continua sendo consórcio.
+const NEGA_CONSORCIO = /n[ãa]o\s+([ée]|era|seria|se trata de|falei (de|em))\s+((uma?|a|o|de|do)\s+)*(carta\s+(de|do)\s+)?cons[óo]rcio/gi;
+const CARTA_DO_BANCO = /carta de cr[ée]dito\s+((aprovada|habitacional|imobili[áa]ria)\s+)?((d[aeo]|na|no|pela|pelo)\s+)?(caixa|banco|bb|bradesco|ita[úu]|santander|financiamento)(?![^.!?\n]*contemplad)/gi;
+/** A fala é sobre consórcio? Puro. */
+export const falaDeConsorcio = (t) => TEMA_CONSORCIO.test(String(t || '').replace(NEGA_CONSORCIO, ' ').replace(CARTA_DO_BANCO, ' '));
 /**
  * Ela tem dinheiro para o lance do CONSÓRCIO? (24/12, dono: "eu gosto de consórcio quando tenho o capital de contemplá-lo para
  * ficar com o imóvel como aluguel".) Vale a fala mais recente que diga que tem ou que não tem. true | false | null (não disse).
@@ -257,7 +263,7 @@ export function notaDaDuvida(fala, mensagens = null, completo = false) {
   // Respondendo à NOSSA pergunta da reserva, no assunto consórcio ("uns 80 mil"): continua valendo.
   const ultimaNossa = String([...ms].reverse().find((m) => m?.autor_tipo !== 'cliente')?.conteudo || '');
   const respondeu = [PERGUNTA_RESERVA, PERGUNTA_FORA_CARTA].some((x) => ultimaNossa.includes(x)) && temCapital(ms) !== null;
-  const consorcio = TEMA_CONSORCIO.test(t) || respondeu;
+  const consorcio = falaDeConsorcio(t) || respondeu;
   // Assinante tira dúvida à vontade, inclusive o que é consórcio; na estratégia dele também não opinamos.
   if (completo) {
     if (MINIMO_SEGUNDO.test(t)) return NOTA_MINIMO;

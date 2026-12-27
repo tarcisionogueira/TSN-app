@@ -75,6 +75,9 @@ console.log('✓ trava: explicação de leilão não sai para quem não paga');
 const { notaDaDuvida } = await import('../../api/_conhecimento-leilao.js');
 for (const f of ['Se o apartamento tiver condomínio e IPTU atrasado, quem paga?', 'E se tiver gente morando no imóvel do banco?', 'Qual a diferença de judicial e extrajudicial?', 'Se eu der o lance e não ganhar, perco o dinheiro?', 'No segundo leilão do banco, qual é o menor valor que aceitam?', 'descobri um problema que não estava no edital, posso desistir?']) assert.match(notaDaDuvida(f), /NÃO responda à dúvida/, f);
 assert.match(notaDaDuvida('Como funciona o consórcio de vocês?'), /NÃO opine/);
+// 27/12: negou o consórcio e tem carta de crédito do banco (financiamento): não recebe o texto do consórcio.
+for (const f of ['Não é carta de consórcio.É carta de credito Caixa.', 'tenho carta de crédito da Caixa', 'não é consórcio']) assert.doesNotMatch(notaDaDuvida(f), /cons[óo]rcio/i, f);
+for (const f of ['tenho uma carta de crédito contemplada no valor de 70.000,00', 'carta de crédito da Caixa já contemplada', 'Não entendi o consórcio', 'consórcio não é ruim?']) assert.match(notaDaDuvida(f), /cons[óo]rcio/i, f);
 for (const f of ['Quero apartamento em condomínio em Santos, tem opção?', 'Quanto custa o curso?', 'Tenho 80 mil guardados', 'Como faço para assinar o Investidor Pro?', 'Oi, tudo bem?', '', null]) assert.equal(notaDaDuvida(f), '', String(f));
 console.log('✓ dúvida de leilão reconhecida na fala; pedido de imóvel e de produto passam');
 
