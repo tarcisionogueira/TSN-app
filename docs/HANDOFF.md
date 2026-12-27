@@ -6,6 +6,14 @@
 
 
 
+## 27/12 — "O Fred parou": era o mesmo contato com dois chamados
+
+- **O Fred não parou** (mediana de 15 s em 24 h). As duas primeiras mensagens de um contato chegaram com 34 ms de diferença e cada uma abriu um chamado; o dono abriu o que só tinha
+  a primeira frase. Era o único par da base. `wa_espelhar_no_chamado` agora trava a conversa quando ainda não há chamado (`20261227c_wa_um_chamado_por_conversa.sql`, aplicada).
+- **Google Agenda:** a API do Calendar está desativada no projeto do Google e as 7 reuniões futuras não entraram na agenda. O dono precisa ativar; depois, incluir as que ficaram fora.
+- **Instagram:** comentário só vira rascunho (nenhuma classe autônoma); em 7 dias, 40 parados, 8 pedindo link. Nenhum Direct chegou ao webhook no período.
+- **Link do WhatsApp nas redes** (`wa.me/551151044959`, com mensagem própria por rede): perfis são editados à mão. O dono passou essa parte para outra ferramenta; não confirmado no ar.
+
 ## 27/12 — Auditoria de regras: dois alarmes falsos e 12 veículos fora do lugar
 
 - **Os 2 "críticos" eram falta de anotação:** `agenda_lembretes_pegar` e `trg_veiculo_origem_venda` aplicavam as regras sem citar a chave. **Regra nova: escreva a chave no corpo
