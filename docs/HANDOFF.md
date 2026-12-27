@@ -6,6 +6,15 @@
 
 
 
+## 27/12 — Auditoria de regras: dois alarmes falsos e 12 veículos fora do lugar
+
+- **Os 2 "críticos" eram falta de anotação:** `agenda_lembretes_pegar` e `trg_veiculo_origem_venda` aplicavam as regras sem citar a chave. **Regra nova: escreva a chave no corpo
+  da função**, porque é isso que `auditoria_regras_negocio()` procura.
+- **Veículo com o devedor aparecendo na busca:** a trava de 06/12 só valia para origem judicial. Agora vale também para origem não identificada (8 lotes) e para "pátio confirmado"
+  cujo depositário é o próprio executado ou proprietário (3), mais 1 caso pontual. "Apreendido" solto no texto, em anotação do Detran, bastava para confirmar o pátio.
+- **"Não localizado" não é prova de posse:** em 13 lotes da MJ e da Superbid era o número do motor, a chave ou o manual. Por isso as funções novas ignoram esse termo.
+- **Lembrete de 1 hora:** a regra agora diz que quem marca com menos de 1h30 de antecedência não recebe. Banco: `20261227b_veiculo_com_pessoa_e_regras_anotadas.sql`.
+
 ## 27/12 — Reunião do WhatsApp só para quem tem o perfil da Assessoria
 
 - **Pergunta do dono:** o Fred estava marcando reunião com quem não tem o perfil? **Sim.** Metade das reuniões futuras era de fora do perfil, e nenhuma marcada pela conversa
