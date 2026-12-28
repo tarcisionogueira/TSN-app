@@ -68,7 +68,7 @@ export function valorEmReais(txt) {
 
 const RE_VALOR = /(?<![\d.,/])(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)\s*(mil|k|milh(?:ao|ão|oes|ões)|mi)?(?![\d/%a-zà-ú])/gi;
 const RE_EXTENSO = /\b(cem|cento|duzent|trezent|quatrocent|quinhent|seiscent|setecent|oitocent|novecent|dez|vinte|trinta|quarenta|cinquenta|cinqüenta|sessenta|setenta|oitenta|noventa|meio|um|dois|tr[eê]s|quatro|cinco)\w*\b[^.?!]{0,20}\b(mil|milh)/i;
-const RE_PERGUNTOU_RESERVA = /quanto[^?]{0,60}(reserva|separad|separar|dispon[ií]vel|investir|para operar)[^?]*\?/i;
+const RE_PERGUNTOU_RESERVA = /(?:quanto|qual valor aproximado)[^?]{0,60}(reserva|separad|separar|dispon[ií]vel|investir|pensa em usar|para operar)[^?]*\?/i;
 // "Você já tem R$ 100 mil ou mais disponíveis?" + "Sim" (28/12): o código descartava o valor por não haver número na fala dela, e quem
 // confirmou a reserva ficava com "capital = ?". Só vale a ÚLTIMA pergunta da mensagem e um sim sem ressalva nem outro número.
 const RE_TEM_100 = /\b(?:tem|chega)\b[^?]*\b100(?: mil|\.000)\b[^?]*\?$/i;

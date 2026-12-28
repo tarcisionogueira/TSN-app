@@ -7,6 +7,7 @@
 
 ## 28/12 — Jeito de conversar do Fred: aprender ou a equipe faz
 - **Regra do dono:** quem tem R$ 100 mil ou mais diz se quer APRENDER ou que FAÇAM POR ELE; isso define curso × Assessoria. Quem não tem o perfil aprende e junta a reserva, dito sem recusa.
+- **Reserva em pergunta aberta (dono):** não cita R$ 100 mil antes da resposta; abaixo disso, explica que normalmente é o mínimo e que há casos específicos (parcelamento judicial, financiamento).
 - **Causa:** a pergunta era "comprar logo ou aprender primeiro?", que mede pressa. Quem tinha o dinheiro e era iniciante respondia "aprender" e ia para o curso.
 - **Código:** reserva antes do caminho e pergunta nova (`_wa-qualificacao.js`, `whatsapp-responder.js`, `/agendar`); medo de golpe com nota própria, sem dinheiro nem link (`_conhecimento-leilao.js`);
   reserva no máximo 2 vezes; "como funciona?" explica o nosso trabalho; retomada recusa o ASSUNTO já perguntado (`_wa-retomada.js`); lista numerada vazia não sai mais (`_wa-agenda.js`).

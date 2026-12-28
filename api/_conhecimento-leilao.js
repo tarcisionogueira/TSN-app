@@ -97,9 +97,11 @@ const ENSINA = [
   /\d+\s*dias.{0,60}(desocup|sair|desist|contest|pagar)|(desocup|sair|desist|contest|devedor).{0,60}\d+\s*(dias|meses)/i,
   /(carta|cons[óo]rcio).{0,200}(quita\w*|amortiza\w*|recomp\w+|reaver|(libera\w*|recuper\w+|devolv\w+) o (seu )?capital|capital (volta|de volta))/i,
 ];
+// Dono, 28/12: dizer que dá para entrar com menos de R$ 100 mil em casos específicos é direcionamento, não consultoria. Só esta frase, sem percentual nem prazo.
+const ENTRADA_MENOR = /^[^%\d]*\bcom menos\b[^%\d]*\b(?:parcelamento judicial|financiamento)\b[^%\d]*(?:espec[íi]fic|menor volume)[^%\d]*$/i;
 export function ensinaLeilao(texto) {
   const limpo = String(texto || '').replace(/\[\[[^\]]*\]\]/g, ' ').replace(/https?:\/\/\S+/g, ' ');
-  return limpo.split(/(?<=[.!?])\s+|\n+/).filter((f) => ENSINA.some((re) => re.test(f)));
+  return limpo.split(/(?<=[.!?])\s+|\n+/).filter((f) => !ENTRADA_MENOR.test(f) && ENSINA.some((re) => re.test(f)));
 }
 export const NAO_ENSINE = 'sua resposta explicou uma regra de leilão a quem não é assinante pago. Reescreva SEM a explicação: nada de quem paga, quanto é o mínimo, prazo, lei, definição de judicial ou extrajudicial nem como usar a carta no arremate. Uma frase que mostre domínio do que está em jogo no caso dela, e o direcionamento (reunião com o especialista, curso ou Investidor Pro) com UMA pergunta. Mantenha os marcadores entre colchetes duplos.';
 const DIRECIONA = 'Esse é um dos pontos que mais pesam no resultado de um arremate, e a resposta certa depende de cada imóvel.\n\nVocê prefere aprender a analisar isso por conta própria ou arrematar com a nossa equipe ao seu lado?';

@@ -1,7 +1,7 @@
 /** 28/12 (dono): quem tem o dinheiro diz se quer aprender ou que façam por ele; quem não tem aprende e junta a reserva. E os vícios de conversa. */
 import assert from 'node:assert/strict';
 import { decidirReuniao, textoSemReuniao, PERGUNTAS_REUNIAO } from '../../api/_wa-qualificacao.js';
-import { notaDaDuvida, temMedoDeGolpe, revisarConsorcio } from '../../api/_conhecimento-leilao.js';
+import { ensinaLeilao, notaDaDuvida, temMedoDeGolpe, revisarConsorcio } from '../../api/_conhecimento-leilao.js';
 import { motivoRecusa, assuntoDaPergunta } from '../../api/_wa-retomada.js';
 
 const base = { cidade: 'Santos', objetivo: 'morar' };
@@ -12,8 +12,14 @@ assert.ok(decidirReuniao({ ...base, capital: 150000, momento: 'comprar' }).apta)
 assert.equal(decidirReuniao({ ...base, capital: 150000, momento: 'aprender' }).fora, 'aprender');
 // Sem a reserva: não ouve "a equipe faz por você", ouve o próximo passo, sem tom de recusa.
 const pouco = textoSemReuniao(decidirReuniao({ ...base, capital: 60000 }));
-assert.equal(pouco.oferta, 'curso'); assert.match(pouco.texto, /aprender enquanto você junta a sua reserva/); assert.doesNotMatch(pouco.texto, /pouco|não é para|não encaixa|equipe faça/);
+assert.equal(pouco.oferta, 'curso'); assert.match(pouco.texto, /aprender enquanto você junta a sua reserva/); assert.doesNotMatch(pouco.texto, /dinheiro é pouco|não é para|não encaixa|equipe faça/);
+for (const p of PERGUNTAS_REUNIAO.reserva) { assert.doesNotMatch(p, /100/); assert.equal(assuntoDaPergunta(p), 'a reserva'); }
+assert.match(pouco.texto, /ao menos R\$ 100 mil\. Dá para entrar com menos/); assert.deepEqual(ensinaLeilao(pouco.texto), []);
+assert.equal(ensinaLeilao('Dá para entrar com menos no parcelamento judicial, com 25% de entrada, em casos específicos.').length, 1); // a regra técnica segue barrada
 for (const p of PERGUNTAS_REUNIAO.momento) assert.doesNotMatch(p, /logo/);
+
+const { conferirCapital } = await import('../../api/_wa-dossie.js');
+for (const p of PERGUNTAS_REUNIAO.reserva) assert.equal(conferirCapital(null, [{ autor_tipo: 'ia', conteudo: p }, { autor_tipo: 'cliente', conteudo: '80 mil' }]).capital_valor, 80000, p);
 
 for (const f of ['Isso é golpe?', 'tenho medo de cair em golpe', 'Vocês são confiáveis?', 'essa empresa é séria?', 'Não confio nessas coisas']) {
   assert.ok(temMedoDeGolpe(f), f); assert.match(notaDaDuvida(f), /CNPJ[^]*NÃO pergunte de dinheiro/);

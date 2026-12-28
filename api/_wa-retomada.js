@@ -250,7 +250,7 @@ const perguntas = (t) => String(t || '').match(/[^.!?\n:]+\?/g) || [];
 const ASSUNTOS = [
   ['a cidade', /\b(?:qual|que|em qual) (?:cidade|regiao|lugar)\b|\bonde (?:voce )?(?:quer|procura|pretende|pensa)/],
   ['morar ou investir', /\bmorar\b.{0,60}\b(?:invest|alug|revend|renda|ganhar)|\b(?:invest|alug|revend|renda)\w*.{0,60}\bmorar\b/],
-  ['a reserva', /\b(?:r\$ ?)?100 mil\b|\bquanto (?:voce )?(?:tem|pensa em|pretende|quer) (?:guardad|separad|disponi|invest|reserv)\w*|\b(?:reserva|valor|dinheiro|capital) (?:guardad|separad|disponi)\w*/],
+  ['a reserva', /\b(?:r\$ ?)?100 mil\b|\bquanto voce tem\b|\bvalor aproximado\b|\bquanto (?:voce )?(?:tem|pensa em|pretende|quer) (?:guardad|separad|disponi|invest|reserv)\w*|\b(?:reserva|valor|dinheiro|capital) (?:guardad|separad|disponi)\w*/],
   ['aprender ou a equipe fazer', /\baprender\b.{0,80}\b(?:equipe|arrematar com|comprar logo)|\b(?:comprar|arrematar) (?:logo|ja)\b.{0,60}\baprender\b/],
 ];
 /** Assunto do dossiê que a mensagem pergunta, ou null. Puro. */

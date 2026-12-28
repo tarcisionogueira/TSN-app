@@ -55,12 +55,14 @@ export const PERGUNTAS_REUNIAO = {
   objetivo: ['É para investir ou para morar?', 'O imóvel seria para você morar ou para ganhar dinheiro com ele?'],
   // 28/12 (dono): quem tem dinheiro diz se quer aprender ou que façam por ele; "logo ou aprender primeiro" media pressa e mandava comprador para o curso.
   momento: ['Você quer aprender a arrematar por conta própria ou prefere que a nossa equipe faça isso por você?', 'Como você imagina a sua compra: estudando para fazer sozinho ou com a nossa equipe à frente?'],
-  reserva: ['Você já tem R$ 100 mil ou mais disponíveis hoje para a compra, sem contar um imóvel que ainda vai vender?', 'Hoje, em dinheiro disponível, você chega a R$ 100 mil para a compra?'],
+  // 28/12 (dono): pergunta aberta; os R$ 100 mil só aparecem depois da resposta, como explicação.
+  reserva: ['Quanto você tem hoje de reserva para esse investimento?', 'Em dinheiro disponível, qual valor aproximado você pensa em usar? Pode ser uma faixa.'],
 };
+const VALOR_DE_ENTRADA = 'Normalmente, para participar de um leilão, é preciso ter ao menos R$ 100 mil. Dá para entrar com menos em alguns casos de parcelamento judicial ou financiamento, mas são mais específicos e aparecem em menor volume.';
 const POR_QUE = {
   profissional: 'A reunião é para quem vai comprar um imóvel com a nossa equipe. Para o seu trabalho, o caminho é outro.',
-  venda: 'A compra com a nossa equipe começa em R$ 100 mil disponíveis. Enquanto a sua venda não sai, dá para ir aprendendo e chegar pronto quando o dinheiro entrar.',
-  reserva: 'A compra com a nossa equipe começa em R$ 100 mil disponíveis. O melhor primeiro passo agora é aprender enquanto você junta a sua reserva, para chegar pronto quando a oportunidade aparecer.',
+  venda: `${VALOR_DE_ENTRADA}\n\nEnquanto a sua venda não sai, dá para ir aprendendo e chegar pronto quando o dinheiro entrar.`,
+  reserva: `${VALOR_DE_ENTRADA}\n\nO melhor primeiro passo agora é aprender enquanto você junta a sua reserva, para chegar pronto quando a oportunidade aparecer.`,
   aprender: 'Boa escolha: quem aprende o método passa a analisar e arrematar por conta própria.',
 };
 const RE_CURSO = /treinamento|\bcurso\b|pronto para arrematar/, RE_PRO = /investidor pro/;
