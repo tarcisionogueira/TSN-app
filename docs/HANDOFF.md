@@ -11,7 +11,7 @@
 - **Reunião prometida e não gravada:** a IA escreveu `[AGENDA: ...]` com um colchete; nada foi reservado, o marcador chegou à pessoa e o Fred disse "já deixei reservada". `normalizarMarcadores`
   conserta o colchete, `semMarcadores` limpa a saída, "29 . 12 as 9.00hs" é lido pelo código, e citar "e-mail" não livra mais a afirmação de reserva (`limparTextoAgenda`).
 - **"Sim" aos R$ 100 mil:** `conferirCapital` descartava o valor por não haver número na fala. Agora grava 100000 na ficha e no perfil. Faixa alta sem nenhum número da pessoa é palpite e não entra.
-- **Etiqueta de finalizado:** a varredura pulava os finalizados (135 "quente"; pela regra, 32). `20261228b_temperatura_finalizado_esfria.sql`: **ainda NÃO aplicada**, espera o dono publicar.
+- **Etiqueta de finalizado:** a varredura pulava os finalizados (135 "quente"; pela regra, 32). `20261228b_temperatura_finalizado_esfria.sql`, aplicada em 28/12.
 - **Não corrigido:** as fichas antigas dos casos encontrados; interesse que não acompanha a recusa ("não quero fazer curso" segue como curso).
 
 ## 28/12 — Busca de imóveis: o bairro escolhido sumia ao voltar do imóvel
