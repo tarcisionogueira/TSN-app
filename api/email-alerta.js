@@ -3,6 +3,7 @@ export const config = { runtime: 'edge' };
 import { getAuthUser, unauthorized } from './_auth.js';
 import { checkRateLimit, getIP, rateLimitedResponse } from './_rate-limit.js';
 import { utmEmail } from './_utm.js';
+import { caminhoBusca } from '../src/lib/link-busca.js';
 import { fotoServivel } from './_foto-hotlink.js';
 
 // Assina o token de descadastro no MESMO esquema de cancelar-alertas.js
@@ -30,15 +31,7 @@ function gerarEmailHTML(userName, imoveis, filtros, filtroDesc, unsubToken, base
   const utm = utmEmail('alerta_imoveis');
 
   // Link busca: UTMs na query string real + filtros no hash (lidos pelo SPA)
-  const filtroParams = new URLSearchParams();
-  if (filtros?.estado) filtroParams.set('estado', filtros.estado);
-  if (filtros?.cidades?.length) filtroParams.set('cidades', filtros.cidades.join(','));
-  if (filtros?.tipo) filtroParams.set('tipo', filtros.tipo);
-  if (filtros?.modalidade) filtroParams.set('modalidade', filtros.modalidade);
-  if (filtros?.valorMin) filtroParams.set('valorMin', filtros.valorMin);
-  if (filtros?.valorMax) filtroParams.set('valorMax', filtros.valorMax);
-  if (filtros?.pagamento?.length) filtroParams.set('pagamento', filtros.pagamento.join(','));
-  const buscaLink = `${baseUrl}?${utm}&utm_content=logo#/buscar?${filtroParams.toString()}`;
+  const buscaLink = `${baseUrl}?${utm}&utm_content=logo${caminhoBusca(filtros).slice(1)}`;
 
   const unsubLink = `${baseUrl}?${utm}&utm_content=unsub#/cancelar-alertas?token=${unsubToken}`;
 

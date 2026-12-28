@@ -291,7 +291,9 @@
     "testar:notas-fiscais": "node scripts/testes/notas-fiscais.mjs && node scripts/testes/notas-webiss.mjs && node scripts/testes/livro-vendas.mjs",
     "testar:nada-mudou": "node scripts/testes/nada-mudou.mjs",
     "testar:palestra-avaliacao": "node scripts/testes/palestra-avaliacao.mjs",
-    "testar:lancamento-data-do-texto": "node scripts/testes/lancamento-data-do-texto.mjs"
+    "testar:lancamento-data-do-texto": "node scripts/testes/lancamento-data-do-texto.mjs",
+    "testar:bairros-filtro": "node scripts/testes/bairros-filtro.mjs",
+    "testar:link-busca": "node scripts/testes/link-busca.mjs"
   },
   "dependencies": {
     "@sentry/node": "^10.74.0",

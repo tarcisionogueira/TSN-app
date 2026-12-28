@@ -48,7 +48,7 @@
  *
  * Links do e-mail: card → /#/imovel/:id (tela do imóvel, RASTREADO via linkRastreado/
  * api/clique.js — alimenta feedback_imovel/sinal=interesse, ver TIPO PREFERIDO acima) ·
- * logo e botão → /#/buscar (leva o cliente direto à plataforma/busca, sem rastreio).
+ * logo e botão → /#/buscar com os filtros do cliente (src/lib/link-busca.js), sem rastreio.
  * Remetente: noreply@bidprobrasil.com.br.
  */
 export const config = { runtime: 'nodejs', maxDuration: 300 };
@@ -67,6 +67,7 @@ import { encerradoPorDatas, FILTRO_DISPUTAVEL_QS } from './_leilao-encerrado.js'
 import { CIDADES_TEMPORADA } from './_temporada.js';
 import { cabecalhoEmailHTML } from './_email-header.js';
 import { ajustarFiltrosPorIntencao } from '../src/lib/intencao.js';
+import { caminhoBusca, filtroDoEmail } from '../src/lib/link-busca.js';
 import { segmentoCadencia, cedoDemais, podeRecorrenteHoje, cabeNoOrcamento, PADRAO as CADENCIA_PADRAO } from './_cadencia.js';
 import { perfilVeiculo, selecionarVeiculos, consultaPoolVeiculos } from './_curadoria-veiculos.js';
 import { fraseIntroPerfil, tiposDoInvestidor, cidadesDeInteresse, TETO_FAIXA, pontuarCandidato, resumoComportamento, motivoCurto, curarComIA, distanciaKm } from './_curadoria.js';
@@ -1079,10 +1080,13 @@ async function handler(req) {
         ? `<div style="margin:4px 0 14px;padding:12px 14px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:12px;font-size:12.5px;color:#115e59;line-height:1.5;">Quer receber só o tipo certo — carro, moto ou utilitário? <a href="${BASE}/#/perfil?responder=1" style="color:#0f766e;font-weight:700;">Responder perfil de investidor →</a></div>`
         : '';
 
+      const filtroLink = filtroDoEmail(savedFilters, a?.filtros, cidade, normCid);
+      const linkBusca = escapeHtml(`${BASE}${caminhoBusca(filtroLink)}`);
+
       const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
 <div style="max-width:600px;margin:0 auto;padding:24px 16px;">
-  <a href="${BASE}/#/buscar" style="text-decoration:none;">${cabecalhoEmailHTML()}</a>
+  <a href="${linkBusca}" style="text-decoration:none;">${cabecalhoEmailHTML()}</a>
   <div style="background:#fff;padding:28px;border-radius:0 0 16px 16px;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
     <h2 style="margin:0 0 4px;font-size:18px;color:#0f172a;">Olá${perfil.nome ? ', ' + escapeHtml(perfil.nome.split(' ')[0]) : ''}!</h2>
     <p style="margin:0 0 20px;color:#475569;font-size:14px;line-height:1.6;">${modo === 'imediato'
@@ -1091,7 +1095,7 @@ async function handler(req) {
     ${(() => { const fr = fraseIntroPerfil({ primeiro_lance_prazo: perfil.primeiro_lance_prazo, preocupacoes: perfil.preocupacoes }); return fr ? `<p style="margin:-8px 0 18px;color:#0f766e;font-size:13px;line-height:1.5;">🎯 ${escapeHtml(fr)}</p>` : ''; })()}
     ${cards}
     ${cardsVeic ? `<div style="height:8px;"></div>${cardsVeic}${convitePerfilVeic}<div style="text-align:center;margin:6px 0 4px;"><a href="${BASE}/#/veiculos" style="color:#0f766e;font-weight:700;font-size:13px;text-decoration:none;">Ver todos os veículos em leilão →</a></div>` : ''}
-    <div style="text-align:center;margin-top:20px;"><a href="${BASE}/#/buscar" style="display:inline-block;background:#059669;color:#fff;text-decoration:none;padding:13px 28px;border-radius:10px;font-weight:700;font-size:15px;">Ver todos os imóveis →</a></div>
+    <div style="text-align:center;margin-top:20px;"><a href="${linkBusca}" style="display:inline-block;background:#059669;color:#fff;text-decoration:none;padding:13px 28px;border-radius:10px;font-weight:700;font-size:15px;">${filtroLink ? 'Ver imóveis com os seus filtros →' : 'Ver todos os imóveis →'}</a></div>
     ${seg.segmento === 'ativo' ? `<div style="margin-top:18px;padding:14px 16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;font-size:13px;color:#1e3a8a;line-height:1.5;">No <strong>Investidor Pro</strong> você recebe as oportunidades <strong>toda semana</strong> e, quando entra algo excepcional no seu perfil, <strong>na hora</strong>. <a href="${BASE}/#/planos" style="color:#1d4ed8;font-weight:700;">Conhecer o plano →</a></div>` : ''}
     <p style="font-size:11px;color:#94a3b8;text-align:center;margin-top:20px;">BidPro Brasil · ${modo === 'imediato' ? 'Alerta imediato do seu plano Investidor Pro' : `Você recebe estas oportunidades ${seg.rotuloFrequencia}`} · <a href="${unsubUrl}" style="color:#94a3b8;">Cancelar</a></p>
   </div>
