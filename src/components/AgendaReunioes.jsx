@@ -140,10 +140,10 @@ function Marcar({ inicio, pessoa, aoFechar, aoMarcar, aoAbrirConversa }) {
       <div style={{ ...cartao, borderColor: '#bbf7d0', background: '#f0fdf4', display: 'grid', gap: 10 }}>
         <strong style={{ fontSize: 14.5, color: '#166534' }}>Reunião marcada para {quando(inicio)}.</strong>
         {feito.aviso && <div style={{ fontSize: 13, color: '#92400e' }}>{feito.aviso}</div>}
-        <div style={{ fontSize: 13, color: '#334155' }}>Nada foi enviado. Mande esta mensagem para {primeiroNome(f.nome)}:</div>
-        <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 9, padding: 11, fontSize: 13.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#111111' }}>{texto}</div>
+        {feito.meet_url && <><div style={{ fontSize: 13, color: '#334155' }}>Nada foi enviado. Mande esta mensagem para {primeiroNome(f.nome)}:</div>
+        <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 9, padding: 11, fontSize: 13.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#111111' }}>{texto}</div></>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Copiar texto={texto} estilo={primario}>Copiar mensagem</Copiar>
+          {feito.meet_url && <Copiar texto={texto} estilo={primario}>Copiar mensagem</Copiar>}
           {pessoa?.chamado_id && <button type="button" style={botao} onClick={() => aoAbrirConversa(pessoa.chamado_id)}><MessageCircle size={14} /> Abrir a conversa</button>}
           <button type="button" style={botao} onClick={aoFechar}>Fechar</button>
         </div>

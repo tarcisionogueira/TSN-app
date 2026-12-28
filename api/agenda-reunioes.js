@@ -168,7 +168,7 @@ async function marcar(b, res, papel) {
   const sala = await darSala(r.reserva);
   const visiveis = await idsVisiveis(papel).catch((e) => { console.error('[agenda-reunioes] visibilidade:', e?.message || e); return null; });
   const some = visiveis && !visiveis.has(Number(r.reserva.id)) ? 'Esta pessoa não é ligada ao curso: a reunião fica na agenda do Tarcísio e aparece para você só como horário ocupado.' : null;
-  return res.status(200).json({ ok: true, id: r.reserva.id, meet_url: sala.meet_url || r.reserva.meet_url, aviso: [sala.aviso, some].filter(Boolean).join(' ') || null });
+  return res.status(200).json({ ok: true, id: r.reserva.id, meet_url: sala.meet_url || (sala.pendente ? null : r.reserva.meet_url), aviso: [sala.aviso, some].filter(Boolean).join(' ') || null });
 }
 
 export default async function handler(req, res) {
