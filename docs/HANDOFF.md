@@ -6,6 +6,14 @@
 
 
 
+## 28/12 — 56 fotos numa conversa: o comprovante que não era e a resposta repetida
+
+- **Não houve duplicação:** a pessoa mandou 56 imagens diferentes em ~20 s, depois de o Fred convidar ("pode me mandar os que chamaram sua atenção"). Nenhum pagamento no Mercado Pago após o link.
+- **Comprovante só com valor lido** (`_wa-comprovante.js`); a leitura separa pagamento feito de anúncio e simulação (`_wa-docs.js`).
+- **Lote de arquivos = uma resposta:** `cobertaPelaSeguinte` ignorava fotos; saíram 4 respostas iguais e a Meta recusou o resto (131056). Texto dela antes da foto continua sendo respondido.
+- **Lote de arquivos = uma linha no histórico** (`agruparMidias`): as fotos tomavam as 20 mensagens lidas e a IA perguntou de novo cidade e reserva.
+- **O Fred não convida mais a mandar foto, print ou link de imóvel:** ele não analisa lote específico; isso é do Investidor Pro.
+
 ## 27/12 — Inspeção das conversas do Fred (29 conversas em 48 h, lidas uma a uma)
 
 - **Medida:** contatos novos de 22 a 27/12: 84, 41 com 4+ mensagens, 7 com reunião. De 15 a 21/12: 107, 20 com 4+, nenhuma reunião. O público mudou (15 e 16/12 tinham muita gente já cadastrada), então a comparação é indicativa.

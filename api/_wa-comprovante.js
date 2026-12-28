@@ -25,7 +25,8 @@ export async function tratarComprovanteDeCompra({ m, userId, ler, gravar, lerArq
   // Quem tem arremate ou cartório em andamento manda comprovante de parcela: continua no fluxo que pergunta de qual operação é.
   if (!desde || (userId && await temOperacao(userId))) return false;
   const leitura = await lerArquivo(m);
-  if (leitura?.tipo !== 'comprovante_pagamento') return false;
+  // Sem valor lido não é prova de pagamento (28/12): uma das 56 fotos da Juçara virou "recebi o seu comprovante" sem ela ter pago.
+  if (leitura?.tipo !== 'comprovante_pagamento' || !(Number(leitura.valor) > 0)) return false;
   let pago = false;
   if (userId) {
     const [compras, perfis] = await Promise.all([
@@ -34,7 +35,7 @@ export async function tratarComprovanteDeCompra({ m, userId, ler, gravar, lerArq
     pago = !!compras?.length || PAGANTES.test(perfis?.[0]?.role || '');
   }
   const situacao = pago ? 'pagamento confirmado' : 'aguardando a compensação';
-  const valor = Number(leitura.valor) > 0 ? ` de ${brl(leitura.valor)}` : '';
+  const valor = ` de ${brl(leitura.valor)}`;
   // Webhook e cron podem ver a mesma foto juntos: só quem marcou responde.
   const pega = await gravar('PATCH', `wa_mensagens?id=eq.${m.id}&midia_arquivado_em=is.null&select=id`,
     { midia_arquivado_em: new Date().toISOString(), midia_destino: `comprovante de compra${valor} (${situacao})` }, 'return=representation');

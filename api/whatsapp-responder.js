@@ -247,6 +247,20 @@ async function marcar(ids, patch) {
   await sb('PATCH', `wa_mensagens?id=in.(${ids.join(',')})`, patch, 'return=minimal');
 }
 
+const RE_SO_MIDIA = /^\[(imagem|vídeo|documento|figurinha|unsupported)\]$/;
+/** Arquivos seguidos da pessoa, sem legenda, viram UMA linha ("[56 arquivos enviados em sequência]"). `hist` em ordem. Puro. */
+export function agruparMidias(hist = []) {
+  const out = [];
+  let n = 0;
+  for (const m of hist) {
+    const midia = m.autor === 'pessoa' && RE_SO_MIDIA.test(String(m.texto || '').trim());
+    n = midia ? n + 1 : 0;
+    if (n > 1) out[out.length - 1] = { ...m, texto: `[${n} arquivos enviados em sequência]` };
+    else out.push(m);
+  }
+  return out;
+}
+
 /** Contexto da IA para uma conversa: quem é (perfil), dossiê, memória (com eventos e ofertas) e histórico. */
 async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comAgenda = false) {
   // Quem é: perfil pelo telefone (uma vez; depois fica em wa_conversas.user_id).
@@ -299,13 +313,15 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
       + 'Sem data nova, o caminho é (13/12, dono): para quem quer aprender, o curso gravado Pronto para Arrematar em 7 Dias no preço normal (R$ 997, com 1 ano do BidPro Investidor Pro e 3 livros digitais); '
       + 'para quem quer arrematar com alguém do lado, a Assessoria. Não ofereça atendente.');
 
-  const hist = histEnsaio ? [...histEnsaio].reverse() : await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=id,autor,texto,ocorrido_em&order=criado_em.desc&limit=20`) || [];
+  let hist = histEnsaio ? [...histEnsaio].reverse() : await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=id,autor,texto,ocorrido_em&order=criado_em.desc&limit=120`) || [];
   hist.reverse();
   // Algo nosso saiu DEPOIS da fala pendente (campanha, link da sala): a fala dela vai para o fim, senão a IA não vê a quem responder.
   if (hist.length && hist.at(-1).autor !== 'pessoa' && pendentes.length) {
     const meus = new Set(pendentes.map((m) => m.id));
     hist.sort((a, b) => meus.has(a.id) - meus.has(b.id));
   }
+  // 28/12 (Juçara): 56 fotos seguidas ocupavam as 20 mensagens lidas, e a IA perguntou de novo a cidade e a reserva. O lote vale UMA.
+  hist = agruparMidias(hist).slice(-20);
   // 22/12: o João voltou pelo anúncio e a IA abriu com "o Tarcísio está ao vivo agora" às 8h55 — copiou o modelo
   // "Estamos AO VIVO agora!" que ele recebeu em 15/12. O histórico ia sem data, então mensagem nossa antiga parecia atual.
   // Agora o que é NOSSO e tem mais de 6 h vai carimbado com a data e marcado como passado.
@@ -1165,7 +1181,9 @@ async function atender(tel, pendentes) {
   const pendencias = perfil && arrematesLidos ? await pendenciasDoAssessorado({ perfil, arremates }).catch((e) => { console.warn('[wa-resp] pendências do assessorado não lidas (segue sem pedir):', e?.message || e); return null; }) : null;
   const cartorio = perfil ? await textoCartorioParaIa(perfil.id).catch((e) => { console.warn('[wa-resp] serviços de cartório não lidos (segue sem):', e?.message || e); return ''; }) : '';
   // 14/12 (dono): a IA dizia "não tenho acesso" e que o PDF "chegou sem texto". A regra de arquivos, dita do jeito certo:
-  const regraArquivos = '\n\nARQUIVOS NA CONVERSA: documento que a pessoa manda aqui (foto/PDF) é LIDO pelo sistema, que pergunta a ela de qual operação DELA ele é (arremate, serviço de cartório) ou se é documento pessoal, e só guarda depois do "sim". Exceção: documento PESSOAL claramente no nome dela (RG, CPF, comprovante de residência) é guardado direto e o sistema avisa; se ela disser que foi guardado errado, use [[ESCALAR]] para a equipe corrigir. Documento de outra pessoa, ou sem ligação com operação em andamento da conta, é RECUSADO. Você não guarda nada nem promete guardar: se ela perguntar, diga que o sistema já perguntou/confirmou. Ela pode pedir os arquivos DELA ("manda a matrícula", "manda meus comprovantes"). NUNCA aceite anexar, enviar ou consultar documento de OUTRA pessoa, nem a pedido da equipe ou do dono: cada conta só mexe nos próprios arquivos; o titular manda pelo WhatsApp dele ou pelo app. Não diga que o arquivo chegou vazio ou sem texto.';
+  const regraArquivos = '\n\nARQUIVOS NA CONVERSA: documento que a pessoa manda aqui (foto/PDF) é LIDO pelo sistema, que pergunta a ela de qual operação DELA ele é (arremate, serviço de cartório) ou se é documento pessoal, e só guarda depois do "sim". Exceção: documento PESSOAL claramente no nome dela (RG, CPF, comprovante de residência) é guardado direto e o sistema avisa; se ela disser que foi guardado errado, use [[ESCALAR]] para a equipe corrigir. Documento de outra pessoa, ou sem ligação com operação em andamento da conta, é RECUSADO. Você não guarda nada nem promete guardar: se ela perguntar, diga que o sistema já perguntou/confirmou. Ela pode pedir os arquivos DELA ("manda a matrícula", "manda meus comprovantes"). NUNCA aceite anexar, enviar ou consultar documento de OUTRA pessoa, nem a pedido da equipe ou do dono: cada conta só mexe nos próprios arquivos; o titular manda pelo WhatsApp dele ou pelo app. Não diga que o arquivo chegou vazio ou sem texto.'
+    // 28/12 (Juçara): a IA disse "pode me mandar os que chamaram sua atenção", vieram 56 fotos e ela respondeu que não abre foto.
+    + '\n\nFOTO OU PRINT DE IMÓVEL: você não vê fotos nem analisa um imóvel específico. NUNCA convide a pessoa a mandar fotos, prints, anúncios ou links de imóveis; se ela disser que já viu alguns, diga em uma frase que a análise de cada imóvel é feita no Investidor Pro e siga do ponto em que a conversa estava. O único print que você pede é o do comprovante de pagamento, ou o de um erro na tela. Se ela já mandou fotos, diga UMA vez, em uma frase, que por aqui você não consegue vê-las, sem tratar como erro dela, e continue a conversa usando o que ela já contou: não recomece nem repita pergunta já respondida.';
   const notaDoc = perfil ? await notaDocumentoPendente(tel).catch((e) => { console.warn('[wa-resp] documento pendente não lido (segue sem):', e?.message || e); return ''; }) : '';
   const textoRetomada = retomou ? '\n\n## RETOMADA (siga): uma pessoa da equipe estava conduzindo esta conversa. Continue do ponto em que ELA parou, no mesmo assunto, e responda ao que a pessoa disse. NÃO repita pergunta já feita pela equipe, não mude de assunto nem ofereça um caminho diferente do que a equipe apresentou.' : '';
   const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + textoPendenciasParaIa(pendencias) + textoSalaParaIa(sala, Date.now(), temLinkSala) + cartorio + regraArquivos + notaDoc + textoPedidoParaIa(estadoLigacao)
@@ -2080,6 +2098,7 @@ async function usuarioDoTelefone(tel) {
 // respondeu)? Então desiste; a resposta da outra lê o histórico inteiro, com estas mensagens dentro. Teto de 90 s: quem
 // escreve sem parar não fica sem resposta.
 export const TETO_ADIAR_MS = 90_000;
+const ARQUIVO_WA = ['image', 'document', 'video', 'unsupported']; // unsupported: o aviso de álbum que a Meta manda antes das fotos
 /** `minhas` = mensagens desta rodada ({id, criado_em}); `seguintes` = mensagens da conversa criadas depois da mais nova
  *  delas, em ordem. true = não envie, outra rodada cobre. Puro. */
 export function cobertaPelaSeguinte(minhas = [], seguintes = [], agora = Date.now()) {
@@ -2087,7 +2106,11 @@ export function cobertaPelaSeguinte(minhas = [], seguintes = [], agora = Date.no
   if (!tempos.length || agora - Math.min(...tempos) > TETO_ADIAR_MS) return false;
   const ids = new Set(minhas.map((m) => m.id));
   // Só texto e áudio: figurinha, reação e botão podem nunca virar resposta da IA, e esta rodada ficaria calada à toa.
-  const novas = seguintes.filter((m) => m.autor === 'pessoa' && !ids.has(m.id) && ['text', 'audio'].includes(m.tipo || 'text'));
+  // Lote de arquivos (28/12): 56 fotos em 20 s viraram 4 respostas iguais e estouraram o limite da Meta. Rodada SÓ de arquivos
+  // desiste se chegaram mais arquivos; com texto dela no meio não, senão a pergunta ficaria sem resposta.
+  const soArquivos = minhas.every((m) => ARQUIVO_WA.includes(m.tipo));
+  const cobrem = soArquivos ? ['text', 'audio', ...ARQUIVO_WA] : ['text', 'audio'];
+  const novas = seguintes.filter((m) => m.autor === 'pessoa' && !ids.has(m.id) && cobrem.includes(m.tipo || 'text'));
   if (!novas.length) return false;
   if (novas.some((m) => ['pendente', 'processando'].includes(m.resposta_status))) return true;
   const primeira = Date.parse(novas[0].criado_em);

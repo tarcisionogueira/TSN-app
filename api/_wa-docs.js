@@ -217,7 +217,8 @@ Responda SÓ um JSON, sem texto em volta:
  "descricao": uma frase curta do que é o documento,
  "legivel": true | false}
 Contrato social, cartão CNPJ e outros documentos da empresa do cliente = "outro_pessoal", categoria "pessoal".
-Foto que não é documento (paisagem, imóvel, pessoa, print de conversa) = "nao_documento".`;
+"comprovante_pagamento" SÓ quando a imagem mostra um pagamento JÁ FEITO (Pix, transferência, boleto ou cartão), com o valor pago.
+Foto que não é documento (paisagem, imóvel, pessoa, print de conversa, anúncio ou ficha de imóvel, simulação de financiamento) = "nao_documento".`;
 
 /** Lê o documento com o Claude. Lança com o motivo (o chamador decide se tenta de novo). */
 export async function lerDocumentoIA(bytes, mime) {
