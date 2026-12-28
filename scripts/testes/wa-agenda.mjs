@@ -26,7 +26,7 @@ function mundo({ quebra = false } = {}) {
     if (p === 'rpc/agenda_confirmar') { const h = hs[b.p_id - 1]; const ja_era = h.estado === 'confirmada'; h.estado = 'confirmada'; return { ok: true, ja_era, reserva: { ...h } }; }
     if (p === 'rpc/agenda_cancelar') { const h = hs[b.p_id - 1]; const reserva = { ...h }; soltar(h); return { ok: true, reserva }; }
     if (p === 'rpc/agenda_provisorias_rodada') return { avisar: [], vencidas: [] };
-    if (p === 'rpc/agenda_lembretes_pegar') { const l = hs.filter((h) => h.lembrar && !h.lembrete_em); l.forEach((h) => { h.lembrete_em = 1; }); return l.map((h) => ({ ...h })); }
+    if (p === 'rpc/agenda_lembretes_pegar') { const l = hs.filter((h) => h.lembrar && (!h.lembrete_em || (h.lembrete_status === 'aguarda_10min' && h.dez))); l.forEach((h) => { h.lembrete_em = 1; h.lembrete_status = 'enviando'; }); return l.map((h) => ({ ...h })); }
     if (p.startsWith('agenda_avaliacao?confirmar_status=is.null')) return hs.filter((h) => !h.confirmar_status && h.reservado_em && h.estado).map((h) => ({ ...h }));
     if (p.startsWith('agenda_avaliacao?gcal_evento_id=is.null')) return hs.filter((h) => h.pendente && !h.gcal_evento_id).map((h) => ({ ...h }));
     if (p.startsWith('wa_mensagens')) { log.msgs.push(b); return null; }
@@ -127,6 +127,28 @@ const testes = {
     // Pediu para sair: nem e-mail.
     delete w.hs[0].lembrete_em; w.sb.conv = { telefone: TEL, ultima_msg_deles_em: '2026-12-28T12:00:00Z', optout_em: '2026-12-28T00:00:00Z' }; await A.rodadaAgenda(base); assert.equal(w.log.emails.length, 1);
     delete w.hs[0].lembrete_em; await A.rodadaAgenda({ ...base, cfg: { modo: 'desligado', teste: [] } }); assert.ok(!w.hs[0].lembrete_em, 'desligado não toca em lembrete');
+  },
+  async '6c quem respondeu é lembrado 10 min antes; quem não respondeu, 1 h antes (28/12)'() {
+    const ini = Date.parse('2026-12-29T12:00:00Z'); const em = (min) => ini - min * 60e3;
+    const novo = () => { const w = mundo(); w.log.modeloOk = true; const env = []; Object.assign(w.hs[2], { reservado_em: 'x', telefone: TEL, estado: 'confirmada', lembrar: true, nome: 'Paulo Teste' });
+      return { w, env, roda: (min) => A.rodadaAgenda({ sb: w.sb, cfg: { modo: 'ligado', teste: [] }, enviar: async (c, t) => { env.push(t); return 'id'; }, agoraMs: em(min), d: w.d }) }; };
+    const respondeu = { telefone: TEL, nome: 'Paulo Teste', ultima_msg_deles_em: '2026-12-28T13:00:00Z' };
+    let { w, env, roda } = novo(); w.sb.conv = respondeu;
+    await roda(60); assert.equal(env.length, 0); assert.equal(w.hs[2].lembrete_status, 'aguarda_10min'); assert.deepEqual(w.log.avisos.filter((x) => x.startsWith('🔔')), ['🔔 Reunião em 1 hora: Paulo Teste']);
+    await roda(30); assert.equal(env.length, 0, 'não adianta'); w.hs[2].dez = true; await roda(10); await roda(5);
+    assert.deepEqual(env, [`Paulo, nossa reunião é daqui a 10 minutos, às 9h. O link para entrar é este: ${w.hs[2].meet_url}\n\nSe precisar trocar o horário, é só me avisar por aqui.`]);
+    assert.equal(w.hs[2].lembrete_status, 'enviado'); assert.equal(w.log.avisos.filter((x) => x.startsWith('🔔')).length, 1, 'a equipe não é avisada duas vezes'); assert.equal((w.log.modelos || []).length, 0);
+    // Não respondeu: modelo 1 h antes, uma vez só.
+    ({ w, env, roda } = novo()); w.sb.conv = { ...respondeu, ultima_msg_deles_em: '2026-12-27T12:00:00Z' }; await roda(60); w.hs[2].dez = true; await roda(10);
+    assert.equal(w.hs[2].lembrete_status, 'enviado_modelo'); assert.equal(w.log.modelos.length, 1); assert.equal(env.length, 0);
+    // Pediu para sair entre uma passada e outra: não recebe, e a equipe sabe.
+    ({ w, env, roda } = novo()); w.sb.conv = respondeu; await roda(60); w.sb.conv = { ...respondeu, optout_em: 'x' }; w.hs[2].dez = true; await roda(10);
+    assert.equal(env.length, 0); assert.equal(w.log.avisos.at(-1), '🔔 Reunião em minutos sem lembrete: Paulo Teste');
+    const r = { inicio: '2026-12-29T12:00:00Z', estado: 'confirmada', meet_url: 'x' };
+    assert.ok(A.esperaDezMinutos(r, respondeu, em(60)));
+    assert.ok(!A.esperaDezMinutos(r, { ultima_msg_deles_em: '2026-12-28T11:30:00Z' }, em(60)), 'a janela fecha antes dos 10 min: vai 1 h antes');
+    assert.ok(!A.esperaDezMinutos({ ...r, estado: 'provisoria' }, respondeu, em(60))); assert.ok(!A.esperaDezMinutos(r, respondeu, em(12)));
+    assert.ok(!A.esperaDezMinutos({ ...r, inicio: '2026-12-28T19:00:00Z' }, respondeu, Date.parse('2026-12-28T18:00:00Z')), 'reunião de 28/12 fica como estava');
   },
   async '6a lembrete para todos: modelo fora da janela e sem conversa; equipe na conversa não segura; descadastro sim'() {
     const w = mundo(); w.log.modeloOk = true; const env = []; const base = { sb: w.sb, cfg: { modo: 'ligado', teste: [] }, enviar: async (c, t) => { env.push(t); return 'id'; }, agoraMs: Date.parse('2026-12-28T16:00:00Z'), d: w.d };

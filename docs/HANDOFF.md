@@ -6,6 +6,11 @@
 
 
 
+## 28/12 — Lembrete da reunião 10 minutos antes para quem respondeu
+
+- **Dono:** pedido de confirmação 24 h antes (já existia); quem responde é lembrado 10 min antes. Na passada de 1 h, com a janela aberta até a hora, a linha fica `lembrete_status='aguarda_10min'`
+  e só a equipe é avisada; `agenda_lembretes_pegar` devolve a linha de novo 10 min antes. Quem não respondeu segue no modelo de 1 h. Vale a partir de 29/12 (`20261228e_lembrete_10_minutos.sql`, aplicada).
+
 ## 28/12 — Conversas de 7 dias: reserva que não existia, "Sim" descartado e etiqueta parada
 
 - **Reunião prometida e não gravada:** a IA escreveu `[AGENDA: ...]` com um colchete; nada foi reservado, o marcador chegou à pessoa e o Fred disse "já deixei reservada". `normalizarMarcadores`

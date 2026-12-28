@@ -535,7 +535,7 @@ export function confirmacaoDevida(r, agoraMs = Date.now()) {
 }
 /**
  * PEDIDO DE CONFIRMAÇÃO NA VÉSPERA (26/12, dono e Fernanda): 24 h antes sai o modelo aprovado, que chega mesmo com a janela fechada. A
- * RESPOSTA reabre a janela, e o lembrete de 1 h antes sai de graça. Só entre 9h e 20h e até 2 h antes da reunião. Modelo em análise na
+ * RESPOSTA reabre a janela, e o lembrete de 10 min antes sai de graça. Só entre 9h e 20h e até 2 h antes da reunião. Modelo em análise na
  * Meta, pessoa conversando ou equipe conduzindo: espera a próxima rodada. Entra com TIPO_CONFIRMAR: o "Confirmo" cai no atalho de sempre.
  */
 export async function pedirConfirmacoes({ sb, agoraMs = Date.now(), d = DEPS }) {
@@ -582,7 +582,16 @@ export async function pedirConfirmacoes({ sb, agoraMs = Date.now(), d = DEPS }) 
   return out;
 }
 
-/** A cada 5 min: avisa e libera provisórias; manda o lembrete de 1 h. Lembrete só com a chave ligada (ou número de teste). */
+const MIN10_DESDE = Date.parse('2026-12-29T00:00:00-03:00'); // as reuniões de 28/12 ficaram na regra antiga
+/**
+ * LEMBRETE DE 10 MINUTOS (28/12, dono): quem respondeu está com a janela de 24 h aberta e é lembrado 10 min antes, com o link, em vez de
+ * 1 h antes. Só com a reunião confirmada e se a janela ainda estiver aberta na hora; os demais seguem no lembrete de 1 h. Puro.
+ */
+export function esperaDezMinutos(r, conv, agoraMs = Date.now()) {
+  const ini = Date.parse(r.inicio);
+  return r.estado === 'confirmada' && !!r.meet_url && ini >= MIN10_DESDE && ini - agoraMs > 15 * 60e3 && !conv?.optout_em && janelaAberta(conv, ini - 5 * 60e3);
+}
+/** A cada 5 min: avisa e libera provisórias; manda o lembrete de 1 h ou de 10 min. Lembrete só com a chave ligada (ou número de teste). */
 export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = DEPS }) {
   const out = {};
   const p = await rpc(sb, 'agenda_provisorias_rodada', {});
@@ -598,9 +607,17 @@ export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = 
   const lista = await rpc(sb, 'agenda_lembretes_pegar', { p_telefones: cfg.modo === 'teste' ? cfg.teste : null });
   for (const r of lista || []) {
     let status; let telConv = null; let porEmail = false; let conv = null;
+    const naHora = Date.parse(r.inicio) - agoraMs <= 15 * 60e3; // 2ª passada: a equipe já foi avisada 1 h antes
     try {
       conv = await acharConversa(sb, r.telefone);
       telConv = conv?.telefone;
+      // Sem gravar a espera, ninguém pegaria a linha de novo: aí o lembrete sai agora mesmo.
+      if (esperaDezMinutos(r, conv, agoraMs) && (await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&lembrete_status=eq.enviando&select=id`, { lembrete_status: 'aguarda_10min' }, 'return=representation')
+        .catch((e) => { console.error('[wa-agenda] espera dos 10 min não gravada, lembrete sai agora:', e?.message || e); return null; }))?.length) {
+        out.agenda_lembrete_aguarda_10min = (out.agenda_lembrete_aguarda_10min || 0) + 1;
+        await d.avisar(sb, { pessoa: r, url: r.meet_url, tag: `agenda-lembrete-${r.id}`, titulo: `🔔 Reunião em 1 hora: ${quem(r)}`, corpo: `Às ${horaTexto(r.inicio)}. A pessoa será lembrada 10 minutos antes. Toque para entrar na sala: ${r.meet_url}` });
+        continue;
+      }
       status = !conv ? 'sem_conversa' : conv.optout_em ? 'optout'
         // Equipe conduzindo a conversa não segura o lembrete: ele é da reunião, não da triagem (26/12, dono: "para todos os agendados").
         : !janelaAberta(conv, agoraMs) ? 'fora_janela' : null;
@@ -628,10 +645,11 @@ export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = 
     // A equipe recebe junto com a pessoa, saia ou não o lembrete dela (dono, 24/12). O Romualdo, só se ela for ligada ao curso (28/12).
     const sala = { pessoa: r, url: r.meet_url || undefined, tag: `agenda-lembrete-${r.id}` };
     if (['enviado', 'enviado_modelo'].includes(status) || porEmail) {
+      if (naHora) continue;
       await d.avisar(sb, { ...sala, titulo: `🔔 Reunião em 1 hora: ${quem(r)}`, corpo: `Às ${horaTexto(r.inicio)}. ${porEmail ? 'A pessoa foi lembrada por e-mail (WhatsApp fora da janela).' : 'A pessoa já foi lembrada.'} Toque para entrar na sala: ${r.meet_url}` });
     } else {
       const porque = { sem_conversa: 'não há conversa no WhatsApp', optout: 'a pessoa pediu para não receber mensagens', fora_janela: 'a janela de 24 h está fechada', falhou: 'o envio falhou' }[status];
-      await d.avisar(sb, { titulo: `🔔 Reunião em 1 hora sem lembrete: ${quem(r)}`, corpo: `Às ${horaTexto(r.inicio)}. O lembrete não saiu: ${porque}.${telConv || status === 'sem_conversa' ? ' Avise a pessoa.' : ''} Sala: ${r.meet_url}`, ...sala });
+      await d.avisar(sb, { titulo: `🔔 Reunião em ${naHora ? 'minutos' : '1 hora'} sem lembrete: ${quem(r)}`, corpo: `Às ${horaTexto(r.inicio)}. O lembrete não saiu: ${porque}.${telConv || status === 'sem_conversa' ? ' Avise a pessoa.' : ''} Sala: ${r.meet_url}`, ...sala });
     }
   }
   return out;
