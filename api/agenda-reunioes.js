@@ -39,10 +39,11 @@ async function sb(method, path, body, prefer) {
 }
 
 /** Linha da agenda + sala + transcrição → o que a tela mostra. Pura. */
-export function montarHorario(a, { sala = null, transcricao = null, ocupadoPorAnalista = false, chamadoId = null } = {}) {
+export function montarHorario(a, { sala = null, transcricao = null, ocupadoPorAnalista = false, chamadoId = null, oculta = false } = {}) {
   const reservado = !!a.reservado_em;
   const situacao = reservado ? (a.estado || 'reservada') : ocupadoPorAnalista ? 'analista' : a.ativo ? 'livre' : 'bloqueado';
   const base = { id: a.id, inicio: a.inicio, duracao_min: a.duracao_min, situacao };
+  if (oculta) return { ...base, situacao: 'ocupado' };
   if (!reservado) return base;
   return {
     ...base, nome: a.nome, telefone: a.telefone, email: a.email, resumo: a.resumo, origem: a.origem, expira_em: a.expira_em || null,
@@ -53,7 +54,13 @@ export function montarHorario(a, { sala = null, transcricao = null, ocupadoPorAn
   };
 }
 
-async function listar() {
+/** Reservas que o consultor NÃO vê (28/12, dono): quem não é ligado ao curso. Admin e analista veem tudo. Falha de leitura LANÇA. */
+async function idsVisiveis(papel) {
+  return papel === 'consultor' ? new Set((await sb('POST', 'rpc/agenda_ids_do_consultor', {})).map(Number)) : null;
+}
+
+async function listar(papel) {
+  const visiveis = await idsVisiveis(papel);
   const de = encodeURIComponent(new Date(Date.now() - 14 * 86400e3).toISOString());
   const ate = encodeURIComponent(new Date(Date.now() + 22 * 86400e3).toISOString());
   const [agenda, slots, quentes] = await Promise.all([
@@ -61,7 +68,8 @@ async function listar() {
     sb('GET', `slots_reuniao?data_hora=gte.${de}&data_hora=lte.${ate}&reservado_por=not.is.null&select=data_hora&limit=500`),
     sb('POST', 'rpc/reunioes_leads_quentes', {}),
   ]);
-  const reservadas = agenda.filter((a) => a.reservado_em);
+  const oculta = (a) => !!a.reservado_em && !!visiveis && !visiveis.has(Number(a.id));
+  const reservadas = agenda.filter((a) => a.reservado_em && !oculta(a));
   const espacos = reservadas.map((a) => a.meet_space).filter(Boolean).map((s) => `"${s}"`).join(',');
   const [salas, transcricoes, conversas] = await Promise.all([
     espacos ? sb('GET', `meet_salas?space_name=in.(${encodeURIComponent(espacos)})&select=space_name,status,ultimo_erro`) : [],
@@ -73,7 +81,7 @@ async function listar() {
   return {
     horarios: agenda.map((a) => montarHorario(a, {
       sala: salas.find((s) => s.space_name === a.meet_space), transcricao: transcricoes.find((t) => t.meet_space === a.meet_space),
-      ocupadoPorAnalista: doAnalista.has(Date.parse(a.inicio)), chamadoId: chamadoDe.get(a.id),
+      ocupadoPorAnalista: doAnalista.has(Date.parse(a.inicio)), chamadoId: chamadoDe.get(a.id), oculta: oculta(a),
     })),
     quentes: quentes.map((q) => ({ nome: q.nome, telefone: q.telefone, chamado_id: q.chamado_id, temperatura: q.temperatura, ultima_msg_em: q.ultima_msg_em })),
   };
@@ -90,14 +98,14 @@ async function darSala(reserva) {
   const ev = await criarEventoAgenda({
     titulo: `Avaliação individual BidPro: ${reserva.nome || 'lead'}`,
     descricao: `WhatsApp: ${formatarTelefone(normalizarTelefoneBR(reserva.telefone))}${reserva.resumo ? `\n\nSobre o caso:\n${reserva.resumo}` : ''}\n\nSala (com transcrição): ${gm.sala.uri}`,
-    local: gm.sala.uri, inicioISO: reserva.inicio, duracaoMin: reserva.duracao_min || 60, convidados: [],
+    local: gm.sala.uri, inicioISO: reserva.inicio, duracaoMin: reserva.duracao_min || 60, convidados: reserva.email ? [{ email: reserva.email, nome: reserva.nome }] : [],
   }).catch((e) => { console.error('[agenda-reunioes] evento na agenda:', e?.message || e); return null; });
   const evId = ev?.eventId || ev?.id;
   if (evId) await sb('PATCH', `agenda_avaliacao?id=eq.${reserva.id}`, { gcal_evento_id: evId }, 'return=minimal').catch((e) => console.error('[agenda-reunioes] evento não anotado:', e?.message || e));
   return { meet_url: gm.sala.uri, aviso: gm.sala.transcricaoAuto ? null : 'O Google criou a sala sem ligar a transcrição sozinha: ligue em Atividades › Transcrição ao entrar.' };
 }
 
-async function marcar(b, res) {
+async function marcar(b, res, papel) {
   const inicio = Date.parse(b.inicio);
   if (!Number.isFinite(inicio)) return res.status(400).json({ error: 'Escolha um horário.' });
   let telefone = String(b.telefone || '').replace(/\D/g, '');
@@ -120,7 +128,9 @@ async function marcar(b, res) {
   }
   if (r.ja_era) return res.status(200).json({ ok: true, ja_era: true, id: r.reserva.id, meet_url: r.reserva.meet_url });
   const sala = await darSala(r.reserva);
-  return res.status(200).json({ ok: true, id: r.reserva.id, meet_url: sala.meet_url || r.reserva.meet_url, aviso: sala.aviso || null });
+  const visiveis = await idsVisiveis(papel).catch((e) => { console.error('[agenda-reunioes] visibilidade:', e?.message || e); return null; });
+  const some = visiveis && !visiveis.has(Number(r.reserva.id)) ? 'Esta pessoa não é ligada ao curso: a reunião fica na agenda do Tarcísio e aparece para você só como horário ocupado.' : null;
+  return res.status(200).json({ ok: true, id: r.reserva.id, meet_url: sala.meet_url || r.reserva.meet_url, aviso: [sala.aviso, some].filter(Boolean).join(' ') || null });
 }
 
 export default async function handler(req, res) {
@@ -129,14 +139,17 @@ export default async function handler(req, res) {
   const user = await getUser(req);
   if (!user) return res.status(401).json({ error: 'Não autenticado' });
   try {
-    if (!PAPEIS.includes(await getUserRoleById(user.id))) return res.status(403).json({ error: 'Só a equipe de atendimento' });
-    if (req.method === 'GET') return res.status(200).json(await listar());
+    const papel = await getUserRoleById(user.id);
+    if (!PAPEIS.includes(papel)) return res.status(403).json({ error: 'Só a equipe de atendimento' });
+    if (req.method === 'GET') return res.status(200).json(await listar(papel));
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido' });
     const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    if (b.acao === 'marcar') return await marcar(b, res);
+    if (b.acao === 'marcar') return await marcar(b, res, papel);
     if (b.acao === 'criar_sala') {
       const [reserva] = Number.isInteger(b.id) ? (await sb('GET', `agenda_avaliacao?id=eq.${b.id}&reservado_em=not.is.null&select=*`)) || [] : [];
       if (!reserva || Date.parse(reserva.inicio) < Date.now() - 3600e3) return res.status(404).json({ error: 'Reunião não encontrada ou já passou.' });
+      const visiveis = await idsVisiveis(papel);
+      if (visiveis && !visiveis.has(Number(reserva.id))) return res.status(404).json({ error: 'Reunião não encontrada ou já passou.' });
       if (reserva.meet_space) return res.status(200).json({ ok: true, meet_url: reserva.meet_url });
       const sala = await darSala(reserva);
       if (sala.conflito) return res.status(409).json({ error: 'A reserva mudou agora mesmo. Atualize a agenda.' });

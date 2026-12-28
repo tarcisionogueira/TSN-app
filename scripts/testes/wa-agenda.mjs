@@ -28,6 +28,7 @@ function mundo({ quebra = false } = {}) {
     if (p === 'rpc/agenda_provisorias_rodada') return { avisar: [], vencidas: [] };
     if (p === 'rpc/agenda_lembretes_pegar') { const l = hs.filter((h) => h.lembrar && !h.lembrete_em); l.forEach((h) => { h.lembrete_em = 1; }); return l.map((h) => ({ ...h })); }
     if (p.startsWith('agenda_avaliacao?confirmar_status=is.null')) return hs.filter((h) => !h.confirmar_status && h.reservado_em && h.estado).map((h) => ({ ...h }));
+    if (p.startsWith('agenda_avaliacao?gcal_evento_id=is.null')) return hs.filter((h) => h.pendente && !h.gcal_evento_id).map((h) => ({ ...h }));
     if (p.startsWith('wa_mensagens')) { log.msgs.push(b); return null; }
     if (p.startsWith('agenda_avaliacao?id=eq.') && m === 'PATCH') { const h = hs[Number(/id=eq\.(\d+)/.exec(p)[1]) - 1]; if (p.includes('confirmar_status=is.null') && h.confirmar_status) return []; Object.assign(h, b); return [{ id: h.id }]; }
     if (p.startsWith('wa_conversas') && m === 'PATCH') { if ('agenda_tentativas' in b) log.tentativas = b.agenda_tentativas; return null; }
@@ -35,7 +36,7 @@ function mundo({ quebra = false } = {}) {
     throw new Error(`chamada inesperada: ${p}`);
   };
   const d = { criarSala: async () => ({ sala: { uri: `${L}propria`, space: 's/1' } }), criarEvento: async () => ({ eventId: 'ev1' }), cancelarEvento: async (i) => log.cancelados.push(i),
-    atualizarEvento: async (i, x) => { log.convites.push(x.convidados.map((c) => c.email)); return true; }, avisar: async (_s, a) => { log.avisos.push(a.titulo); (log.corpos ||= []).push(a.corpo); log.urls.push(a.url); },
+    atualizarEvento: async (i, x) => { log.convites.push(x.convidados.map((c) => c.email)); return true; }, avisar: async (_s, a) => { log.avisos.push(a.titulo); (log.pessoas ||= []).push(a.pessoa?.telefone); (log.corpos ||= []).push(a.corpo); log.urls.push(a.url); },
     email: async (e) => { log.emails.push(e); return { ok: true }; }, criarConta: async (_t, c) => { log.contas.push(c.email); return { situacao: 'conta_criada' }; }, emailConta: async () => null,
     qualificar: async () => { log.qualificou = (log.qualificou || 0) + 1; return { apta: true, fora: null, falta: [], resumo: 'Cidade: Santos/SP', nossas: [], ...log.qualif }; },
     lembreteModelo: async (_s, x) => { if (!log.modeloOk) throw new Error('modelo não aprovado'); log.modelos = [...(log.modelos || []), x]; return true; } };
@@ -236,6 +237,20 @@ const testes = {
     const l = A.limparTextoAgenda('Obrigado! Anotei o e-mail e já deixei sua reunião reservada para amanhã, dia 29/12, às 9h. 😊', null, { estrito: false });
     assert.equal(l.tirou, 'afirmou'); assert.doesNotMatch(l.texto, /reservada/);
     assert.equal(A.limparTextoAgenda('Sua vaga na palestra está confirmada, olhe o e-mail.').tirou, null);
+  },
+  async '16 evento do Google que ficou para trás é criado uma vez, com o convite; API fora encerra a rodada sem gravar'() {
+    const w = mundo(); const eventos = [];
+    Object.assign(w.hs[0], { pendente: true, reservado_em: 'x', telefone: TEL, estado: 'confirmada', nome: 'Paulo Teste', email: 'paulo@exemplo.com' });
+    Object.assign(w.hs[1], { pendente: true, reservado_em: 'x', telefone: T2, estado: 'confirmada', nome: 'Ana Teste' });
+    let n = 0; w.d.criarEvento = async () => { n++; throw new Error('API desativada'); };
+    assert.deepEqual(await A.completarEventos({ sb: w.sb, agoraMs: AGORA, d: w.d }), { agenda_eventos: 0, agenda_eventos_erro: 1 }); assert.equal(n, 1); assert.ok(!w.hs[0].gcal_evento_id);
+    w.d.criarEvento = async (e) => { eventos.push(e); return { eventId: `ev${eventos.length}` }; };
+    assert.deepEqual(await A.completarEventos({ sb: w.sb, agoraMs: AGORA, d: w.d }), { agenda_eventos: 2 }); assert.deepEqual(await A.completarEventos({ sb: w.sb, agoraMs: AGORA, d: w.d }), {});
+    assert.deepEqual(eventos[0].convidados, [{ email: 'paulo@exemplo.com', nome: 'Paulo Teste' }]); assert.deepEqual(eventos[1].convidados, []); assert.equal(w.hs[1].gcal_evento_id, 'ev2');
+  },
+  async '17 todo aviso de reunião leva a pessoa (é por ela que o banco decide se o Romualdo recebe)'() {
+    const w = mundo(); await w.exec(TEL, reservar('2026-12-28 14:00'), ['pode ser às 14h']);
+    assert.ok(w.log.pessoas.length); assert.ok(w.log.pessoas.every((t) => t === TEL));
   },
   async '10 chave e marcador'() {
     assert.ok(!A.agendaLigada({ modo: 'desligado', teste: [TEL] }, TEL)); assert.ok(A.agendaLigada({ modo: 'teste', teste: [TEL] }, '550000000001')); assert.ok(!A.agendaLigada({ modo: 'teste', teste: [TEL] }, T2));

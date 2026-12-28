@@ -11,7 +11,7 @@
  */
 import { criarSalaMeet } from './_meet.js';
 import { criarEventoAgenda, cancelarEventoAgenda, atualizarEventoAgenda } from './_gcal.js';
-import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
+import { avisarNoCelular, equipeDaReuniao } from './_push-equipe.js';
 import { enviarEmail } from './_email.js';
 import { cabecalhoEmailHTML } from './_email-header.js';
 import { criarContaPeloWhatsapp } from './_wa-conta.js';
@@ -252,11 +252,11 @@ export async function lerAgenda(sb, tel) {
   } catch (e) { console.error('[wa-agenda] agenda ilegível:', e?.message || e); return { livres: [], reserva: null, erro: String(e?.message || e).slice(0, 200) }; }
 }
 
-/** Aviso ao dono (admins + atendente padrão) no celular; se não chegar a nenhum aparelho, por e-mail. Nunca lança. */
-export async function avisarDonoAgenda(sb, { titulo, corpo, tag, url }) {
+/** Aviso ao dono (e ao Romualdo, se `pessoa` for ligada ao curso) no celular; se não chegar a nenhum aparelho, por e-mail. Nunca lança. */
+export async function avisarDonoAgenda(sb, { titulo, corpo, tag, url, pessoa }) {
   try {
     const admins = ((await sb('GET', 'perfis?role=eq.admin&ativo=eq.true&select=id')) || []).map((x) => x.id);
-    const p = await avisarNoCelular([...admins, (await atendentePadraoWa())?.id], { title: titulo, body: corpo, url: url || '/atendimento/#/atendimento', tag: tag || 'agenda' });
+    const p = await avisarNoCelular(await equipeDaReuniao(admins, pessoa), { title: titulo, body: corpo, url: url || '/atendimento/#/atendimento', tag: tag || 'agenda' });
     if (p.enviados) return true;
     console.warn('[wa-agenda] aviso sem celular, vai por e-mail:', p.motivo);
   } catch (e) { console.error('[wa-agenda] aviso no celular falhou, vai por e-mail:', e?.message || e); }
@@ -309,6 +309,28 @@ async function convidar(r, d) {
   if (!r.gcal_evento_id || r.estado !== 'confirmada') return false;
   return d.atualizarEvento(r.gcal_evento_id, { titulo: tituloEvento(r), convidados: r.email ? [{ email: r.email, nome: r.nome }] : [] })
     .then((ok) => ok && !!r.email).catch((e) => { console.error('[wa-agenda] convite do Google não saiu:', e?.message || e); return false; });
+}
+/**
+ * EVENTO QUE FICOU PARA TRÁS (28/12): a API da agenda estava desativada no Google Cloud e nenhuma reunião ia para a agenda. A cada rodada,
+ * cria o das reuniões futuras que estão sem evento. Primeira falha encerra a rodada: o motivo é o mesmo para todas.
+ */
+export async function completarEventos({ sb, agoraMs = Date.now(), d = DEPS }) {
+  const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
+  // 10 min de folga: a reserva nova ainda pode estar criando o próprio evento.
+  const lista = (await sb('GET', `agenda_avaliacao?gcal_evento_id=is.null&estado=eq.confirmada&inicio=gt.${iso(agoraMs + 15 * 60e3)}&reservado_em=lt.${iso(agoraMs - 10 * 60e3)}&select=id,nome,telefone,email,inicio,estado,meet_url,reservado_em&order=inicio.asc&limit=5`)) || [];
+  let feitos = 0;
+  for (const r of lista) {
+    let ev;
+    try {
+      ev = await d.criarEvento({ titulo: tituloEvento(r), descricao: `WhatsApp: +${String(r.telefone).replace(/\D/g, '')}\n\nSala: ${r.meet_url}`, local: r.meet_url, inicioISO: r.inicio, duracaoMin: 60, convidados: r.email ? [{ email: r.email, nome: r.nome }] : [] });
+    } catch (e) { console.warn('[wa-agenda] evento pendente não criado:', e?.message || e); return { agenda_eventos: feitos, agenda_eventos_erro: 1 }; }
+    if (!ev?.eventId) break; // Google não conectado
+    const ok = await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&reservado_em=eq.${encodeURIComponent(r.reservado_em)}&gcal_evento_id=is.null&select=id`, { gcal_evento_id: ev.eventId }, 'return=representation')
+      .catch((e) => { console.error('[wa-agenda] evento criado e não anotado:', e?.message || e); return []; });
+    if (!ok?.length) { await d.cancelarEvento(ev.eventId); break; } // a reserva mudou, ou não gravou: sem o id, a próxima rodada duplicaria
+    feitos++;
+  }
+  return feitos ? { agenda_eventos: feitos } : {};
 }
 /** Grava o e-mail na reunião, garante a conta Explorador (só nasce ativa pelo link no e-mail) e manda o convite. */
 export async function registrarEmail({ sb, tel, reserva, email, nome, d = DEPS }) {
@@ -403,7 +425,7 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
         if (!r.ja_era) {
           res = await prepararReuniao(sb, res, d);
           if (r.anterior?.gcal_evento_id) await d.cancelarEvento(r.anterior.gcal_evento_id);
-          await d.avisar(sb, { titulo: `📅 ${r.anterior ? 'Reunião remarcada' : 'Reunião marcada'}: ${quem(res)}`, tag: `agenda-${res.id}`,
+          await d.avisar(sb, { pessoa: res, titulo: `📅 ${r.anterior ? 'Reunião remarcada' : 'Reunião marcada'}: ${quem(res)}`, tag: `agenda-${res.id}`,
             corpo: `${quando(res.inicio, agoraMs)}${res.estado === 'confirmada' ? '' : ', provisória até ela confirmar'}${r.anterior ? `. Antes era ${quando(r.anterior.inicio, agoraMs)}` : ''}.${res.salaPropria ? '' : ' ATENÇÃO: sem sala própria, ficou o link fixo do horário.'}${resumo ? `\n${resumo.slice(0, 400)}` : ''}` });
         }
         // SEMPRE CONFIRMADA (dono, 24/12): escolheu o horário, está marcado e o link vai junto; ninguém precisa dizer "sim" de novo.
@@ -431,7 +453,7 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
       const r = await rpc(sb, 'agenda_cancelar', { p_id: atual.id, p_telefone: tel, p_motivo: 'pedido pelo WhatsApp' });
       if (!r?.ok) throw new Error(`agenda_cancelar: ${r?.motivo || 'resposta inesperada'}`);
       if (atual.gcal_evento_id) await d.cancelarEvento(atual.gcal_evento_id);
-      await d.avisar(sb, { titulo: `❌ Reunião cancelada: ${quem(atual)}`, corpo: `Era ${quando(atual.inicio, agoraMs)}. O horário voltou a ficar livre.`, tag: `agenda-${atual.id}` });
+      await d.avisar(sb, { pessoa: atual, titulo: `❌ Reunião cancelada: ${quem(atual)}`, corpo: `Era ${quando(atual.inicio, agoraMs)}. O horário voltou a ficar livre.`, tag: `agenda-${atual.id}` });
       return { texto: comNome(nome, `cancelei a sua reunião de ${quando(atual.inicio, agoraMs)}. Se quiser outro horário, é só me dizer por aqui.`), tipo: TIPO_AGENDA };
     }
     // confirmar
@@ -440,7 +462,7 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
     if (!r?.ok) throw new Error(`agenda_confirmar: ${r?.motivo || 'resposta inesperada'}`);
     if (r.ja_era) return { texto: `Combinado${nome ? `, ${nome}` : ''}! Nossa reunião é ${quando(r.reserva.inicio, agoraMs)}. O link é este: ${r.reserva.meet_url}`, tipo: TIPO_AGENDA };
     const extra = await completarConfirmada({ sb, tel, reserva: r.reserva, nome, d });
-    await d.avisar(sb, { titulo: `✅ Reunião confirmada: ${quem(r.reserva)}`, corpo: `${quando(r.reserva.inicio, agoraMs)}.`, tag: `agenda-${atual.id}` });
+    await d.avisar(sb, { pessoa: r.reserva, titulo: `✅ Reunião confirmada: ${quem(r.reserva)}`, corpo: `${quando(r.reserva.inicio, agoraMs)}.`, tag: `agenda-${atual.id}` });
     return { texto: textoConfirmado(nome, r.reserva, agoraMs) + extra, tipo: TIPO_AGENDA };
   } catch (e) {
     console.error('[wa-agenda] falhou:', pedido.acao, e?.message || e);
@@ -488,7 +510,7 @@ export async function confirmarCombinadoPelaEquipe({ sb, tel, falas = [], ultima
   const c = await rpc(sb, 'agenda_confirmar', { p_id: r.id, p_telefone: tel });
   if (!c?.ok) throw new Error(`agenda_confirmar: ${c?.motivo || 'resposta inesperada'}`);
   await convidar(c.reserva, d);
-  await d.avisar(sb, { titulo: `✅ Reunião confirmada: ${quem(c.reserva)}`, corpo: `${quando(r.inicio, agoraMs)}. Respondeu ao horário que a equipe combinou.`, tag: `agenda-${r.id}` });
+  await d.avisar(sb, { pessoa: c.reserva, titulo: `✅ Reunião confirmada: ${quem(c.reserva)}`, corpo: `${quando(r.inicio, agoraMs)}. Respondeu ao horário que a equipe combinou.`, tag: `agenda-${r.id}` });
   return true;
 }
 
@@ -554,7 +576,7 @@ export async function pedirConfirmacoes({ sb, agoraMs = Date.now(), d = DEPS }) 
     }
     await gravar(status).catch((e) => console.error('[wa-agenda] situação da confirmação não gravada:', e?.message || e));
     // Só a falha avisa aqui: os outros casos a equipe já sabe pelo aviso de 1 h antes.
-    if (status.startsWith('falhou')) await d.avisar(sb, { titulo: `📅 Confirmação não enviada: ${quem(r)}`, corpo: `Reunião de ${quando(r.inicio, agoraMs)}. Motivo: ${status}. Fale com a pessoa.`, tag: `agenda-${r.id}` });
+    if (status.startsWith('falhou')) await d.avisar(sb, { pessoa: r, titulo: `📅 Confirmação não enviada: ${quem(r)}`, corpo: `Reunião de ${quando(r.inicio, agoraMs)}. Motivo: ${status}. Fale com a pessoa.`, tag: `agenda-${r.id}` });
     const k = `agenda_confirma_${status.split(':')[0]}`; out[k] = (out[k] || 0) + 1;
   }
   return out;
@@ -564,14 +586,15 @@ export async function pedirConfirmacoes({ sb, agoraMs = Date.now(), d = DEPS }) 
 export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = DEPS }) {
   const out = {};
   const p = await rpc(sb, 'agenda_provisorias_rodada', {});
-  for (const r of p?.avisar || []) await d.avisar(sb, { titulo: `⏳ ${quem(r)} ainda não confirmou`, corpo: `Reunião de ${quando(r.inicio, agoraMs)}: o horário será liberado às ${horaTexto(r.expira_em)}. Para segurar, confirme em Admin › Equipe › Agenda.`, tag: `agenda-${r.id}` });
+  for (const r of p?.avisar || []) await d.avisar(sb, { pessoa: r, titulo: `⏳ ${quem(r)} ainda não confirmou`, corpo: `Reunião de ${quando(r.inicio, agoraMs)}: o horário será liberado às ${horaTexto(r.expira_em)}. Para segurar, confirme em Admin › Equipe › Agenda.`, tag: `agenda-${r.id}` });
   for (const r of p?.vencidas || []) {
     if (r.gcal_evento_id) await d.cancelarEvento(r.gcal_evento_id);
-    await d.avisar(sb, { titulo: `🔓 Horário liberado: ${quem(r)} não confirmou`, corpo: `Era ${quando(r.inicio, agoraMs)}. Voltou a ficar livre.`, tag: `agenda-${r.id}` });
+    await d.avisar(sb, { pessoa: r, titulo: `🔓 Horário liberado: ${quem(r)} não confirmou`, corpo: `Era ${quando(r.inicio, agoraMs)}. Voltou a ficar livre.`, tag: `agenda-${r.id}` });
     out.agenda_liberadas = (out.agenda_liberadas || 0) + 1;
   }
   if (!cfg || cfg.modo === 'desligado') return out;
   if (cfg.modo === 'ligado') Object.assign(out, await pedirConfirmacoes({ sb, agoraMs, d }).catch((e) => { console.error('[wa-agenda] confirmações:', e?.message || e); return { agenda_confirma_erro: 1 }; }));
+  if (cfg.modo === 'ligado') Object.assign(out, await completarEventos({ sb, agoraMs, d }).catch((e) => { console.error('[wa-agenda] eventos pendentes:', e?.message || e); return { agenda_eventos_erro: 1 }; }));
   const lista = await rpc(sb, 'agenda_lembretes_pegar', { p_telefones: cfg.modo === 'teste' ? cfg.teste : null });
   for (const r of lista || []) {
     let status; let telConv = null; let porEmail = false; let conv = null;
@@ -602,8 +625,8 @@ export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = 
     if (porEmail) status = 'enviado_email';
     await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}`, { lembrete_status: status }, 'return=minimal').catch((e) => console.warn('[wa-agenda] status do lembrete não gravado:', e?.message || e));
     out[`agenda_lembrete_${status}`] = (out[`agenda_lembrete_${status}`] || 0) + 1;
-    // A equipe (dono e Romualdo) recebe junto com a pessoa, saia ou não o lembrete dela (dono, 24/12): entra quem estiver disponível, ou os dois.
-    const sala = { url: r.meet_url || undefined, tag: `agenda-lembrete-${r.id}` };
+    // A equipe recebe junto com a pessoa, saia ou não o lembrete dela (dono, 24/12). O Romualdo, só se ela for ligada ao curso (28/12).
+    const sala = { pessoa: r, url: r.meet_url || undefined, tag: `agenda-lembrete-${r.id}` };
     if (['enviado', 'enviado_modelo'].includes(status) || porEmail) {
       await d.avisar(sb, { ...sala, titulo: `🔔 Reunião em 1 hora: ${quem(r)}`, corpo: `Às ${horaTexto(r.inicio)}. ${porEmail ? 'A pessoa foi lembrada por e-mail (WhatsApp fora da janela).' : 'A pessoa já foi lembrada.'} Toque para entrar na sala: ${r.meet_url}` });
     } else {

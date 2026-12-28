@@ -31,6 +31,22 @@ export async function atendentePadraoWa() {
 }
 
 /**
+ * Quem da equipe recebe aviso de UMA reunião (28/12, dono): os admins sempre; o atendente padrão (Romualdo) só quando a pessoa está
+ * ligada ao curso. `pessoa` = { telefone, reservado_em? }. Sem pessoa, ou regra ilegível, só os admins. Quem decide é o banco.
+ */
+export async function equipeDaReuniao(admins, pessoa) {
+  if (!pessoa?.telefone) return admins;
+  try {
+    const r = await fetch(`${SB}/rest/v1/rpc/agenda_consultor_ve`, {
+      method: 'POST', headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({ p_telefone: pessoa.telefone, ...(pessoa.reservado_em ? { p_reservado_em: pessoa.reservado_em } : {}) }),
+    });
+    if (!r.ok) throw new Error(`PostgREST ${r.status}`);
+    return (await r.json()) === true ? [...admins, (await atendentePadraoWa())?.id] : admins;
+  } catch (e) { console.error('[push-equipe] regra da agenda ilegível, aviso só ao dono:', e?.message || e); return admins; }
+}
+
+/**
  * Manda `payload` ({ title, body, url, tag }) para todos os aparelhos dos `userIds`.
  * Devolve { enviados, aparelhos, motivo? }.
  */

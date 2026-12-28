@@ -13,7 +13,7 @@ export const config = { runtime: 'nodejs' };
 
 import { checkRateLimit, getIP } from './_rate-limit.js';
 import { enviarEmail } from './_email.js';
-import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
+import { avisarNoCelular, equipeDaReuniao } from './_push-equipe.js';
 import { criarSalaMeet } from './_meet.js';
 import { criarEventoAgenda } from './_gcal.js';
 import { decidirPeloFormulario } from './_wa-qualificacao.js';
@@ -123,14 +123,13 @@ export default async function handler(req, res) {
         text: `${nome} marcou a avaliação individual para ${quando}.\n\nWhatsApp: ${formatarTelefone(telefone)}\nE-mail: ${email}\n${resumo ? `\nSobre o caso:\n${resumo}\n` : ''}\nSala: ${slot.meet_url}`,
         meta: { tipo: 'agenda_avaliacao' }, idempotencyKey: `agenda-dono-${slot.id}`,
       }),
-      // Aviso no app (dono, 16/12): admins + atendente padrão do WhatsApp (o Romualdo). Nunca lança.
+      // Aviso no app: admins; o Romualdo, só se a pessoa for ligada ao curso (dono, 28/12). Nunca lança.
       (async () => {
         const ra = await fetch(`${SUPABASE_URL}/rest/v1/perfis?role=eq.admin&select=id`, { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } })
           .catch((e) => { console.error('[agenda-avaliacao] admins ilegíveis:', e?.message || e); return null; });
         if (ra && !ra.ok) console.error('[agenda-avaliacao] admins ilegíveis:', ra.status);
         const admins = ra?.ok ? (await ra.json()).map((x) => x.id) : [];
-        const atendente = await atendentePadraoWa();
-        const r = await avisarNoCelular([...admins, atendente?.id], {
+        const r = await avisarNoCelular(await equipeDaReuniao(admins, slot), {
           title: 'Nova avaliação individual', body: `${nome} marcou para ${quando}.`, url: '/atendimento/#/atendimento', tag: `agenda-${slot.id}`,
         });
         if (!r.enviados) console.error('[agenda-avaliacao] aviso no app não saiu:', r.motivo);

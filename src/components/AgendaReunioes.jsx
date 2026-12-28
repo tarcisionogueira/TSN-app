@@ -18,6 +18,7 @@ const telBonito = (t) => { const d = String(t || '').replace(/\D/g, '').replace(
 const SITUACAO = {
   livre: ['Livre', '#f0fdf4', '#166534', '#bbf7d0'],
   bloqueado: ['Bloqueado', '#f1f5f9', '#64748b', '#e2e8f0'],
+  ocupado: ['Ocupado', '#f1f5f9', '#64748b', '#e2e8f0'],
   analista: ['Analista', '#f1f5f9', '#64748b', '#e2e8f0'],
   provisoria: ['A confirmar', '#fffbeb', '#92400e', '#fde68a'],
   confirmada: ['Confirmada', '#eff6ff', '#1d4ed8', '#bfdbfe'],
