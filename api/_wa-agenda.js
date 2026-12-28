@@ -111,17 +111,38 @@ const textoFalhaBanco = (nome) => comNome(nome, 'tive um problema para acessar a
 const textoPassou = (nome) => comNome(nome, 'ainda não consegui acertar o seu horário. Passei a conversa para o Tarcísio, que combina com você por aqui.');
 
 const SITE_EMAIL = 'https://www.bidprobrasil.com.br/?utm_source=email&utm_medium=transacional&utm_campaign=lembrete_reuniao';
-/** Lembrete por e-mail, com o timbre do BidPro (dono, 24/12): sai quando o WhatsApp não pode (janela de 24 h fechada). Puro. */
+/**
+ * E-MAIL JUNTO COM O WHATSAPP (28/12, dono: "pelo WhatsApp e e-mail, a ideia é pegar a confirmação"). O botão abre o WhatsApp oficial com
+ * "Confirmo" escrito: a resposta cai no mesmo atalho de quem responde por lá e ainda reabre a janela grátis de 24 h.
+ */
+const waCom = (texto) => `https://wa.me/551151044959?text=${encodeURIComponent(texto)}`;
+const escH = (s) => String(s ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+/** Pedido de confirmação da véspera, por e-mail. `prazoMs`: até quando responder sem a reunião cair. Puro. */
+export function emailConfirmacao(nome, r, agoraMs = Date.now(), prazoMs = null) {
+  const q = quando(r.inicio, agoraMs); const oi = `Olá${nome ? `, ${nome}` : ''}!`;
+  const corpo = `Sua reunião por vídeo com o BidPro Brasil está marcada para ${q} (horário de Brasília).`;
+  const prazo = prazoMs ? `Sem a sua confirmação até ${quando(prazoMs, agoraMs)}, a reunião será cancelada.` : '';
+  const sim = waCom('Confirmo'); const outro = waCom('Prefiro outro horário');
+  return {
+    subject: `Confirme sua reunião com o BidPro: ${q}`,
+    html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#0f172a;font-size:15px;line-height:1.6"><a href="${escH(SITE_EMAIL)}" style="text-decoration:none">${cabecalhoEmailHTML({ subtitulo: 'Confirmação de reunião' })}</a>
+<div style="border:1px solid #e2e8f0;border-top:0;border-radius:0 0 16px 16px;padding:26px 28px"><p>${escH(oi)}</p><p>${escH(corpo)}</p>${prazo ? `<p><strong>${escH(prazo)}</strong></p>` : ''}
+<p style="text-align:center;margin:26px 0"><a href="${escH(sim)}" style="background:#16a34a;color:#ffffff;text-decoration:none;font-weight:700;padding:13px 26px;border-radius:10px;display:inline-block">Confirmar pelo WhatsApp</a></p>
+<p>O botão abre o WhatsApp com a mensagem pronta: é só enviar.</p><p>Não pode nesse horário? <a href="${escH(outro)}">Peça outro horário</a>.</p><p>Atenciosamente,<br>Tarcísio Nogueira<br>BidPro Brasil</p></div></div>`,
+    text: `${oi}\n\n${corpo}${prazo ? `\n\n${prazo}` : ''}\n\nPara confirmar, abra este link e envie a mensagem que já vem pronta: ${sim}\n\nNão pode nesse horário? Peça outro: ${outro}\n\nAtenciosamente,\nTarcísio Nogueira\nBidPro Brasil`,
+  };
+}
+/** Lembrete por e-mail, com o timbre do BidPro (dono, 24/12): sai 1 h antes, junto com o do WhatsApp (dono, 28/12). Puro. */
 export function emailLembrete(nome, r, agoraMs = Date.now()) {
-  const h = (s) => String(s ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+  const h = escH; const sim = r.presenca_em ? '' : waCom('Confirmo');
   const q = quando(r.inicio, agoraMs); const oi = `Olá${nome ? `, ${nome}` : ''}!`;
   return {
     subject: `Lembrete: sua reunião com o BidPro é ${q}`,
     html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#0f172a;font-size:15px;line-height:1.6"><a href="${h(SITE_EMAIL)}" style="text-decoration:none">${cabecalhoEmailHTML({ subtitulo: 'Lembrete de reunião' })}</a>
 <div style="border:1px solid #e2e8f0;border-top:0;border-radius:0 0 16px 16px;padding:26px 28px"><p>${h(oi)}</p><p>Nossa reunião por vídeo é <strong>${h(q)}</strong> (horário de Brasília).</p>
 <p style="text-align:center;margin:26px 0"><a href="${h(r.meet_url)}" style="background:#2563eb;color:#ffffff;text-decoration:none;font-weight:700;padding:13px 26px;border-radius:10px;display:inline-block">Entrar na reunião</a></p>
-<p>Se o botão não abrir, use este link: <a href="${h(r.meet_url)}">${h(r.meet_url)}</a></p><p>Se precisar trocar o horário, responda este e-mail.</p><p>Até já!<br>Tarcísio Nogueira<br>BidPro Brasil</p></div></div>`,
-    text: `${oi}\n\nNossa reunião por vídeo é ${q} (horário de Brasília).\n\nPara entrar: ${r.meet_url}\n\nSe precisar trocar o horário, responda este e-mail.\n\nAté já!\nTarcísio Nogueira\nBidPro Brasil`,
+<p>Se o botão não abrir, use este link: <a href="${h(r.meet_url)}">${h(r.meet_url)}</a></p>${sim ? `<p>Você vem? <a href="${h(sim)}">Confirme pelo WhatsApp</a>: a mensagem já vem pronta.</p>` : ''}<p>Se precisar trocar o horário, responda este e-mail.</p><p>Até já!<br>Tarcísio Nogueira<br>BidPro Brasil</p></div></div>`,
+    text: `${oi}\n\nNossa reunião por vídeo é ${q} (horário de Brasília).\n\nPara entrar: ${r.meet_url}${sim ? `\n\nVocê vem? Confirme pelo WhatsApp: ${sim}` : ''}\n\nSe precisar trocar o horário, responda este e-mail.\n\nAté já!\nTarcísio Nogueira\nBidPro Brasil`,
   };
 }
 
@@ -575,7 +596,7 @@ export function confirmacaoDevida(r, agoraMs = Date.now()) {
  */
 export async function pedirConfirmacoes({ sb, enviar, agoraMs = Date.now(), d = DEPS }) {
   const h = horaNum(agoraMs); if (h < 9 || h >= 20) return {};
-  const lista = ((await sb('GET', `agenda_avaliacao?confirmar_status=is.null&estado=in.(provisoria,confirmada)&inicio=gt.${encodeURIComponent(new Date(agoraMs).toISOString())}&select=id,nome,telefone,inicio,estado,reservado_em,confirmar_em,confirmar_tel&order=inicio.asc&limit=200`)) || []).filter((r) => confirmacaoDevida(r, agoraMs));
+  const lista = ((await sb('GET', `agenda_avaliacao?confirmar_status=is.null&estado=in.(provisoria,confirmada)&inicio=gt.${encodeURIComponent(new Date(agoraMs).toISOString())}&select=id,nome,telefone,email,inicio,estado,reservado_em,confirmar_em,confirmar_tel&order=inicio.asc&limit=200`)) || []).filter((r) => confirmacaoDevida(r, agoraMs));
   const out = {}; let modelo;
   for (const r of lista) {
     const prazo = prazoConfirmar(r.inicio); const daTempo = agoraMs <= prazo - FOLGA_PRAZO_MS;
@@ -583,9 +604,9 @@ export async function pedirConfirmacoes({ sb, enviar, agoraMs = Date.now(), d = 
     const gravar = (s) => sb('PATCH', `agenda_avaliacao?id=eq.${r.id}`, { confirmar_status: s, ...(s === 'enviado' ? { confirmar_enviado_em: new Date(agoraMs).toISOString(), ...(daTempo && avisado ? { confirmar_prazo_em: new Date(prazo).toISOString() } : {}) } : {}) }, 'return=minimal');
     // Reivindica antes de enviar: webhook e cron juntos não mandam duas vezes.
     const reivindicar = async () => !!(await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&confirmar_status=is.null&select=id`, { confirmar_status: 'enviando' }, 'return=representation'))?.length;
-    let status = null; let reivindicou = false;
+    let status = null; let reivindicou = false; let conv = null;
     try {
-      const conv = await acharConversa(sb, r.telefone);
+      conv = await acharConversa(sb, r.telefone);
       const tarde = Date.parse(r.inicio) - agoraMs < 2 * 3600e3;
       status = !conv ? 'sem_conversa' : conv.optout_em ? 'optout' : conv.canal && conv.canal !== 'oficial' ? 'outro_numero' : null;
       const falouAgora = janelaAberta(conv, agoraMs) && agoraMs - Date.parse(conv.ultima_msg_deles_em) < CONVERSANDO_MS;
@@ -622,6 +643,14 @@ export async function pedirConfirmacoes({ sb, enviar, agoraMs = Date.now(), d = 
       if (!reivindicou) continue; // nada saiu: tenta na próxima rodada
       if (status !== 'enviado') status = `falhou: ${String(e?.message || e).slice(0, 160)}`;
     }
+    // Também por e-mail (dono, 28/12). O e-mail que traz o prazo é aviso do prazo: daí em diante a falta de confirmação cancela.
+    if (r.email && status !== 'optout' && Date.parse(r.inicio) - agoraMs >= 2 * 3600e3) {
+      const comPrazo = daTempo && status === 'enviado';
+      const e = await d.email({ to: r.email, replyTo: 'tarcisio@bidprobrasil.com.br', ...emailConfirmacao(nomeDaConversaAgenda(conv, r), r, agoraMs, comPrazo ? prazo : null), meta: { tipo: 'agenda_confirmar' },
+        idempotencyKey: `agenda-confirmar-${r.id}-${Date.parse(r.inicio)}`, semFila: true }).catch((er) => ({ ok: false, error: er?.message || String(er) }));
+      if (e?.ok) { out.agenda_confirma_email = (out.agenda_confirma_email || 0) + 1; if (comPrazo) avisado = true; }
+      else console.error('[wa-agenda] pedido de confirmação por e-mail não saiu:', e?.error || 'motivo desconhecido');
+    }
     await gravar(status).catch((e) => console.error('[wa-agenda] situação da confirmação não gravada:', e?.message || e));
     // Só a falha avisa aqui: os outros casos a equipe já sabe pelo aviso de 1 h antes.
     if (status.startsWith('falhou')) await d.avisar(sb, { pessoa: r, titulo: `📅 Confirmação não enviada: ${quem(r)}`, corpo: `Reunião de ${quando(r.inicio, agoraMs)}. Motivo: ${status}. Fale com a pessoa.`, tag: `agenda-${r.id}` });
@@ -649,10 +678,12 @@ export async function cancelarSemConfirmacao({ sb, enviar, agoraMs = Date.now(),
   const out = {};
   for (const r of lista) {
     const conv = await acharConversa(sb, r.telefone);
-    if (respondeuAoPedido(r, conv?.ultima_msg_deles_em)) { // escreveu algo: quem decide é gente
+    // Respondeu o e-mail? O sistema não lê o "confirmo" de lá: a equipe decide. Caixa ilegível lança, e nada é cancelado nesta rodada.
+    const porEmail = r.email && r.confirmar_enviado_em ? ((await sb('GET', `email_caixa?direcao=eq.entrada&de_email=ilike.${encodeURIComponent(r.email.replace(/[%_\\*]/g, '_'))}&criado_em=gte.${encodeURIComponent(new Date(r.confirmar_enviado_em).toISOString())}&select=id&limit=1`)) || []).length > 0 : false;
+    if (porEmail || respondeuAoPedido(r, conv?.ultima_msg_deles_em)) { // escreveu algo: quem decide é gente
       if (r.sem_resposta_aviso_em) continue;
       const meu = await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&sem_resposta_aviso_em=is.null&select=id`, { sem_resposta_aviso_em: new Date(agoraMs).toISOString() }, 'return=representation');
-      if (meu?.length) await d.avisar(sb, { pessoa: r, titulo: `📞 ${quem(r)} respondeu, mas não confirmou`, corpo: `Reunião de ${quando(r.inicio, agoraMs)}. Não foi cancelada: leia a conversa e decida se mantém ou cancela em Admin › Equipe › Agenda.`, tag: `agenda-presenca-${r.id}` });
+      if (meu?.length) await d.avisar(sb, { pessoa: r, titulo: `📞 ${quem(r)} respondeu, mas não confirmou`, corpo: `Reunião de ${quando(r.inicio, agoraMs)}. Não foi cancelada: leia ${porEmail ? 'o e-mail dela na caixa de entrada' : 'a conversa'} e decida se mantém ou cancela em Admin › Equipe › Agenda.`, tag: `agenda-presenca-${r.id}` });
       continue;
     }
     // A função confere tudo de novo com a linha travada: um "Confirmo" no mesmo instante vence.
@@ -738,12 +769,21 @@ export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = 
   for (const r of lista || []) {
     let status; let telConv = null; let porEmail = false; let conv = null;
     const naHora = Date.parse(r.inicio) - agoraMs <= 15 * 60e3; // 2ª passada: a equipe já foi avisada 1 h antes
+    // Junto com o WhatsApp (dono, 28/12), 1 h antes. Fila do dia seguinte não serve: chegaria depois da reunião.
+    const mandarEmail = async () => {
+      if (!r.email || !r.meet_url) return false;
+      const e = await d.email({ to: r.email, replyTo: 'tarcisio@bidprobrasil.com.br', ...emailLembrete(nomeDaConversaAgenda(conv, r), r, agoraMs), meta: { tipo: 'agenda_lembrete' },
+        idempotencyKey: `agenda-lembrete-${r.id}-${Date.parse(r.inicio)}`, semFila: true }).catch((er) => ({ ok: false, error: er?.message || String(er) }));
+      if (!e?.ok) console.error('[wa-agenda] lembrete por e-mail não saiu:', e?.error || 'motivo desconhecido');
+      return !!e?.ok;
+    };
     try {
       conv = await acharConversa(sb, r.telefone);
       telConv = conv?.telefone;
       // Sem gravar a espera, ninguém pegaria a linha de novo: aí o lembrete sai agora mesmo.
       if (esperaDezMinutos(r, conv, agoraMs) && (await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&lembrete_status=eq.enviando&select=id`, { lembrete_status: 'aguarda_10min' }, 'return=representation')
         .catch((e) => { console.error('[wa-agenda] espera dos 10 min não gravada, lembrete sai agora:', e?.message || e); return null; }))?.length) {
+        await mandarEmail(); // o de 1 h antes; o WhatsApp vem 10 min antes
         out.agenda_lembrete_aguarda_10min = (out.agenda_lembrete_aguarda_10min || 0) + 1;
         await d.avisar(sb, { pessoa: r, url: r.meet_url, tag: `agenda-lembrete-${r.id}`, titulo: `🔔 Reunião em 1 hora: ${quem(r)}`, corpo: `Às ${horaTexto(r.inicio)}. A pessoa será lembrada 10 minutos antes. Toque para entrar na sala: ${r.meet_url}` });
         continue;
@@ -762,21 +802,18 @@ export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = 
         if (await d.lembreteModelo(sb, { telefone: conv?.telefone || `55${k.slice(0, 2)}9${k.slice(2)}`, nome: nomeDaConversaAgenda(conv, r), reserva: r, novaConversa: !conv })) status = 'enviado_modelo';
       } catch (e) { console.error('[wa-agenda] lembrete por modelo não saiu (tenta o e-mail):', e?.message || e); }
     }
-    // Sem modelo e fora da janela de 24 h (ou sem WhatsApp), o lembrete vai por e-mail (dono, 24/12). Fila do dia seguinte não serve: chegaria depois da reunião.
-    if (['fora_janela', 'sem_conversa', 'falhou'].includes(status) && r.email && r.meet_url) {
-      const e = await d.email({ to: r.email, replyTo: 'tarcisio@bidprobrasil.com.br', ...emailLembrete(nomeDeTratamento(r.nome), r, agoraMs), meta: { tipo: 'agenda_lembrete' },
-        idempotencyKey: `agenda-lembrete-${r.id}-${Date.parse(r.inicio)}`, semFila: true }).catch((er) => ({ ok: false, error: er?.message || String(er) }));
-      porEmail = !!e?.ok;
-      if (!porEmail) console.error('[wa-agenda] lembrete por e-mail não saiu:', e?.error || 'motivo desconhecido');
-    }
-    if (porEmail) status = 'enviado_email';
+    // Com o WhatsApp falhando na 2ª passada (10 min antes), o e-mail de 1 h antes já saiu.
+    if (!porEmail && !naHora && status !== 'optout') porEmail = await mandarEmail();
+    if (naHora && ['fora_janela', 'sem_conversa', 'falhou'].includes(status)) porEmail = await mandarEmail();
+    const soEmail = porEmail && !['enviado', 'enviado_modelo'].includes(status);
+    if (soEmail) status = 'enviado_email';
     await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}`, { lembrete_status: status }, 'return=minimal').catch((e) => console.warn('[wa-agenda] status do lembrete não gravado:', e?.message || e));
     out[`agenda_lembrete_${status}`] = (out[`agenda_lembrete_${status}`] || 0) + 1;
     // A equipe recebe junto com a pessoa, saia ou não o lembrete dela (dono, 24/12). O Romualdo, só se ela for ligada ao curso (28/12).
     const sala = { pessoa: r, url: r.meet_url || undefined, tag: `agenda-lembrete-${r.id}` };
     if (['enviado', 'enviado_modelo'].includes(status) || porEmail) {
       if (naHora) continue;
-      await d.avisar(sb, { ...sala, titulo: `🔔 Reunião em 1 hora: ${quem(r)}`, corpo: `Às ${horaTexto(r.inicio)}. ${porEmail ? 'A pessoa foi lembrada por e-mail (WhatsApp fora da janela).' : 'A pessoa já foi lembrada.'} Toque para entrar na sala: ${r.meet_url}` });
+      await d.avisar(sb, { ...sala, titulo: `🔔 Reunião em 1 hora: ${quem(r)}`, corpo: `Às ${horaTexto(r.inicio)}. ${soEmail ? 'A pessoa foi lembrada só por e-mail (o WhatsApp não saiu).' : 'A pessoa já foi lembrada.'} Toque para entrar na sala: ${r.meet_url}` });
     } else {
       const porque = { sem_conversa: 'não há conversa no WhatsApp', optout: 'a pessoa pediu para não receber mensagens', fora_janela: 'a janela de 24 h está fechada', falhou: 'o envio falhou' }[status];
       await d.avisar(sb, { titulo: `🔔 Reunião em ${naHora ? 'minutos' : '1 hora'} sem lembrete: ${quem(r)}`, corpo: `Às ${horaTexto(r.inicio)}. O lembrete não saiu: ${porque}.${telConv || status === 'sem_conversa' ? ' Avise a pessoa.' : ''} Sala: ${r.meet_url}`, ...sala });

@@ -33,6 +33,7 @@ function mundo({ quebra = false } = {}) {
     if (p.startsWith('agenda_avaliacao?gcal_evento_id=is.null')) return hs.filter((h) => h.pendente && !h.gcal_evento_id).map((h) => ({ ...h }));
     if (p.startsWith('agenda_avaliacao?meet_space=is.null')) { const de = Date.parse(decodeURIComponent(/reservado_em=gte\.([^&]+)/.exec(p)[1])); const apos = Date.parse(decodeURIComponent(/inicio=gt\.([^&]+)/.exec(p)[1])); return hs.filter((h) => Date.parse(h.reservado_em) >= de && Date.parse(h.inicio) > apos && !h.meet_space).map((h) => ({ ...h })); }
     if (p.startsWith('agenda_avaliacao?presenca_em=is.null')) { const ate = Date.parse(decodeURIComponent(/inicio=lte\.([^&]+)/.exec(p)[1])); return hs.filter((h) => h.reservado_em && !h.presenca_em && !h.sem_resposta_aviso_em && Date.parse(h.inicio) <= ate).map((h) => ({ ...h })); }
+    if (p.startsWith('email_caixa')) return sb.caixa || [];
     if (p.startsWith('wa_mensagens')) { log.msgs.push(b); return null; }
     if (p.startsWith('agenda_avaliacao?id=eq.') && m === 'PATCH') { const h = hs[Number(/id=eq\.(\d+)/.exec(p)[1]) - 1]; if (p.includes('confirmar_status=is.null') && h.confirmar_status) return []; Object.assign(h, b); return [{ id: h.id }]; }
     if (p.startsWith('wa_conversas') && m === 'PATCH') { if ('agenda_tentativas' in b) log.tentativas = b.agenda_tentativas; return null; }
@@ -159,10 +160,10 @@ const testes = {
     Object.assign(w.hs[0], { reservado_em: 'x', telefone: TEL, estado: 'confirmada', lembrar: true, nome: 'Paulo Teste', email: 'paulo@exemplo.com' });
     const roda = async (conv) => { delete w.hs[0].lembrete_em; w.sb.conv = conv; await A.rodadaAgenda(base); return w.hs[0].lembrete_status; };
     assert.equal(await roda({ telefone: TEL, nome: 'Paulo Teste', ultima_msg_deles_em: '2026-12-25T12:00:00Z' }), 'enviado_modelo');
-    assert.equal(w.log.modelos[0].telefone, TEL); assert.equal(w.log.modelos[0].nome, 'Paulo'); assert.equal(w.log.emails.length, 0, 'não manda e-mail em dobro'); assert.equal(w.log.avisos.at(-1), '🔔 Reunião em 1 hora: Paulo Teste');
+    assert.equal(w.log.modelos[0].telefone, TEL); assert.equal(w.log.modelos[0].nome, 'Paulo'); assert.equal(w.log.emails.length, 1, 'WhatsApp e e-mail (dono, 28/12)'); assert.match(w.log.emails[0].text, /wa\.me\/551151044959\?text=Confirmo/); assert.equal(w.log.avisos.at(-1), '🔔 Reunião em 1 hora: Paulo Teste');
     assert.equal(await roda(undefined), 'enviado_modelo'); assert.equal(w.log.modelos[1].telefone, TEL); assert.ok(w.log.modelos[1].novaConversa);
     assert.equal(await roda({ telefone: TEL, ultima_msg_deles_em: '2026-12-28T12:00:00Z', ia_pausada_ate: '2026-12-28T20:00:00Z' }), 'enviado'); assert.equal(env.length, 1);
-    assert.equal(await roda({ telefone: TEL, ultima_msg_deles_em: '2026-12-25T12:00:00Z', optout_em: '2026-12-26T00:00:00Z' }), 'optout'); assert.equal(w.log.modelos.length, 2);
+    assert.equal(await roda({ telefone: TEL, ultima_msg_deles_em: '2026-12-25T12:00:00Z', optout_em: '2026-12-26T00:00:00Z' }), 'optout'); assert.equal(w.log.modelos.length, 2); assert.equal(w.log.emails.length, 3, 'descadastro não recebe e-mail');
   },
   async '6b "ok" ao horário combinado pela equipe confirma sem falar com a pessoa'() {
     const w = mundo(); Object.assign(w.hs[0], { reservado_em: 'x', telefone: TEL, estado: null, nome: 'Paulo Teste' });
@@ -340,7 +341,10 @@ const testes = {
     aprov('reuniao_confirma', 'reuniao_confirma_prazo', 'reuniao_cancelada'); novo(); await pedir(); assert.deepEqual(w.log.modelos, ['reuniao_confirma_prazo']);
     await cancelar(FIM - 60e3); assert.ok(h.reservado_em); assert.equal((await cancelar()).agenda_canceladas_sem_confirmacao, 1); assert.ok(!h.reservado_em); assert.deepEqual(w.log.cancelados, ['ev9']); assert.equal(w.log.modelos.length, 1, 'cancelamento nunca gasta modelo pago'); assert.equal(env.length, 0); assert.match(w.log.avisos.at(-1), /não confirmou/);
     const emails = []; w.d.email = async (m) => { emails.push(m); return { ok: true }; };
-    novo({ email: 'a@b.com' }); await pedir(); await cancelar(); assert.equal(emails.length, 1); assert.equal(emails[0].to, 'a@b.com'); assert.match(emails[0].text, /foi cancelada/);
+    novo({ email: 'a@b.com' }); aprov('reuniao_confirma'); await pedir(); assert.equal(emails.length, 1); assert.match(emails[0].text, /cancelada/); assert.match(emails[0].text, /20h/); assert.match(emails[0].html, /text=Confirmo"/); assert.ok(h.confirmar_prazo_em, 'o e-mail com o prazo vale como aviso');
+    w.sb.caixa = [{ id: 1 }]; await cancelar(); assert.ok(h.reservado_em, 'respondeu o e-mail: a equipe decide'); assert.match(w.log.avisos.at(-1), /respondeu, mas não confirmou/); w.sb.caixa = [];
+    await cancelar(); assert.ok(!h.reservado_em); assert.equal(emails.length, 2); assert.match(emails[1].text, /foi cancelada/); assert.equal(w.log.modelos.length, 1);
+    w.d.email = async () => ({ ok: false, error: 'x' }); const mudo = console.error; console.error = () => {}; novo({ email: 'a@b.com' }); await pedir(); console.error = mudo; assert.equal(h.confirmar_status, 'enviado'); assert.ok(!h.confirmar_prazo_em, 'e-mail que falhou não avisa prazo');
     // Avisada ao marcar (reserva nova): vale até com o modelo antigo.
     aprov('reuniao_confirma'); novo({ reservado_em: '2026-12-28T18:00:00Z', inicio: '2026-12-30T12:00:00Z' }); await pedir(PED + 24 * 3600e3); assert.equal(h.confirmar_prazo_em, '2026-12-29T23:00:00.000Z'); h.inicio = '2026-12-29T12:00:00Z';
     // Conversa aberta: o prazo vai na mensagem comum. Pedido depois das 18h: sem prazo.
