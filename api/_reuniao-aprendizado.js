@@ -59,7 +59,7 @@ async function analisarComIA(transcricao, nome) {
 export async function conversaDoTelefone(sb, telefone) {
   const chave = chaveTel(telefone);
   if (!chave) return null;
-  const cs = (await sb('GET', `wa_conversas?telefone=like.*${chave.slice(-8)}&select=telefone,chamado_id,nome&order=ultima_msg_deles_em.desc.nullslast&limit=20`)) || [];
+  const cs = (await sb('GET', `wa_conversas?telefone=like.*${chave.slice(-8)}&select=telefone,chamado_id,nome,ultima_msg_deles_em&order=ultima_msg_deles_em.desc.nullslast&limit=20`)) || [];
   return cs.find((c) => chaveTel(c.telefone) === chave) || null;
 }
 
