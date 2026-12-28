@@ -164,9 +164,9 @@ const TEXTO_CAMINHO = {
   evento: ({ quando, convidada }) => `CAMINHO = EVENTO: levar a pessoa à palestra gratuita e online com o Tarcísio, ${quando}. Chame de "palestra". O conteúdo dela é um só: o Tarcísio mostra na prática como analisar um imóvel de leilão antes do lance. Ligue isso ao caso dela em uma frase, com esse dia e hora, e NÃO diga que a palestra trata de outro tema (imóvel ocupado, posse, dívida, financiamento). `
     + (convidada ? 'Ela JÁ TEM o link do grupo: não mande de novo nem explique o grupo.' : 'O link da sala sai pelo grupo: diga isso em meia frase, sem escrever link (o sistema cola).')
     + ' Se ela disse que não conseguiu assistir ou procurava a gravação, diga só que a palestra passa de novo nesse dia e hora, sem explicar se existe gravação. Se ela recebeu o link de uma noite anterior e não disse se assistiu, pergunte se conseguiu ver e avise que tem de novo. Não ofereça produto nem fale preço.',
-  assessoria: () => 'CAMINHO = ASSESSORIA: levar à conversa com um dos nossos especialistas. Se falta cidade, objetivo (investir ou morar), se quer comprar logo ou aprender, ou reserva, NÃO repita a pergunta que ficou sem resposta, nem com outras palavras: diga em uma frase algo novo e útil para o caso dela (se ela só mandou a primeira mensagem, o que a equipe faz por ela) e pergunte OUTRO desses dados, o mais fácil de responder. Se já temos tudo, ela quer comprar logo e a reserva DISPONÍVEL é de R$ 100 mil ou mais (bem que ainda vai vender não conta), resuma o caso dela em uma frase e pergunte se quer falar com um especialista. Reserva menor que isso ou quer aprender primeiro: não convide para o especialista; apresente o curso ou o Investidor Pro pelo benefício e pergunte se faz sentido, sem link. Não convide para palestra nem grupo.',
+  assessoria: () => 'CAMINHO = ASSESSORIA: levar à conversa com um dos nossos especialistas. Se falta cidade, objetivo (investir ou morar), reserva, ou se quer aprender ou que a equipe faça por ela, NÃO repita a pergunta que ficou sem resposta, nem com outras palavras: diga em uma frase algo novo e útil para o caso dela (se ela só mandou a primeira mensagem, o que a equipe faz por ela) e pergunte OUTRO desses dados, o mais fácil de responder. Se já temos tudo, ela quer que a nossa equipe faça por ela e a reserva DISPONÍVEL é de R$ 100 mil ou mais (bem que ainda vai vender não conta), resuma o caso dela em uma frase e pergunte se quer falar com um especialista. Reserva menor que isso ou quer aprender a fazer: não convide para o especialista; apresente o curso ou o Investidor Pro pelo benefício e pergunte se faz sentido, sem link. Não convide para palestra nem grupo.',
   pro: () => 'CAMINHO = MENSALIDADE: ela achou caro ou não fechou o curso. Reconheça sem discutir e apresente o BidPro Investidor Pro pelo valor mensal do CATÁLOGO, ligado à cidade e ao imóvel que ela contou. Termine perguntando se esse caminho cabe melhor. Não ofereça o curso de novo.',
-  solucao: ({ condicao }) => 'CAMINHO = SOLUÇÃO: não convide para palestra. SÓ se ela já disse a cidade, o objetivo, que quer comprar logo e que tem R$ 100 mil ou mais disponíveis hoje, o caminho é a ASSESSORIA: pergunte se quer falar com um especialista. Senão, não cite reunião: é o curso Pronto para Arrematar em 7 Dias, ligado à dificuldade que ela contou. '
+  solucao: ({ condicao }) => 'CAMINHO = SOLUÇÃO: não convide para palestra. SÓ se ela já disse a cidade, o objetivo, que quer que a nossa equipe faça por ela e que tem R$ 100 mil ou mais disponíveis hoje, o caminho é a ASSESSORIA: pergunte se quer falar com um especialista. Senão, não cite reunião: é o curso Pronto para Arrematar em 7 Dias, ligado à dificuldade que ela contou. '
     + `Se você ainda não sabe o objetivo ou a reserva dela, NÃO ofereça produto: faça a pergunta que falta. Se ela já recusou ou achou caro, desça um degrau (Investidor Pro mensal).${condicao ? ` A condição especial do curso vale até ${condicao}: diga o prazo, uma vez.` : ''}`,
 };
 
@@ -246,6 +246,15 @@ const RE_EVENTO = /\b(?:palestra|aula|transmissao|apresentacao)\b/;
 const RE_CHAMAR = /\b(?:especialistas?|equipe|alguem|consultor(?:es|a)?)\b[^.!?]{0,40}\b(?:te|lhe) (?:cham|lig|procur)\w+|\b(?:te|lhe) (?:chamar|ligar) para convers/;
 const RE_PROMESSA = /\b100 ?% segur|\b(?:evit|elimin|afast|tir)\w* (?:qualquer|todo|todos os|o) riscos?\b|\b(?:zero|nenhum) riscos?\b|\bsem errar\b|\bsem (?:nenhum )?(?:erros?|riscos?|surpresas?|armadilhas?)\b|\bsem cair em\b|\b(?:lucro|retorno|resultado) (?:garantid|cert)o\b/;
 const perguntas = (t) => String(t || '').match(/[^.!?\n:]+\?/g) || [];
+// 28/12: com a trava só por palavras, "morar ou investir" e "quanto tem guardado" ainda voltaram escritos de outro jeito. Aqui vale o ASSUNTO.
+const ASSUNTOS = [
+  ['a cidade', /\b(?:qual|que|em qual) (?:cidade|regiao|lugar)\b|\bonde (?:voce )?(?:quer|procura|pretende|pensa)/],
+  ['morar ou investir', /\bmorar\b.{0,60}\b(?:invest|alug|revend|renda|ganhar)|\b(?:invest|alug|revend|renda)\w*.{0,60}\bmorar\b/],
+  ['a reserva', /\b(?:r\$ ?)?100 mil\b|\bquanto (?:voce )?(?:tem|pensa em|pretende|quer) (?:guardad|separad|disponi|invest|reserv)\w*|\b(?:reserva|valor|dinheiro|capital) (?:guardad|separad|disponi)\w*/],
+  ['aprender ou a equipe fazer', /\baprender\b.{0,80}\b(?:equipe|arrematar com|comprar logo)|\b(?:comprar|arrematar) (?:logo|ja)\b.{0,60}\baprender\b/],
+];
+/** Assunto do dossiê que a mensagem pergunta, ou null. Puro. */
+export const assuntoDaPergunta = (t) => ASSUNTOS.find(([, re]) => perguntas(t).some((p) => re.test(plano(p))))?.[0] || null;
 /** Por que esta mensagem não pode sair; null = pode. */
 export function motivoRecusa(texto, nossas = [], { eventoEm = null } = {}) {
   const t = String(texto || '').trim();
@@ -268,5 +277,7 @@ export function motivoRecusa(texto, nossas = [], { eventoEm = null } = {}) {
   if (nossas.some((n) => repeticao(t, n) >= 0.65)) return 'repete mensagem que ela já recebeu';
   // Ensaio de 23/12: a mensagem era nova e a PERGUNTA era a mesma, palavra por palavra.
   if (perguntas(t).some((p) => nossas.some((n) => perguntas(n).some((q) => repeticao(p, q) >= 0.8 || repeticao(q, p) >= 0.8)))) return 'repete uma pergunta já feita: pergunte de outro jeito, por exemplo com duas faixas para escolher';
+  const assunto = assuntoDaPergunta(t);
+  if (assunto && nossas.some((n) => assuntoDaPergunta(n) === assunto)) return `já perguntamos sobre ${assunto}: traga algo novo e pergunte outro assunto`;
   return null;
 }

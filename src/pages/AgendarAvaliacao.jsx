@@ -17,7 +17,7 @@ const diaChave = (iso) => fmt(iso, { year: 'numeric', month: '2-digit', day: '2-
 const LINK_CURSO = '/p/curso/76a935f1-6a1c-4d87-bc20-33b1699db330';
 const PERGUNTAS = [
   ['objetivo', 'Para que é o imóvel?', [['morar', 'Para eu morar'], ['investir', 'Para investir (alugar ou revender)'], ['clientes', 'Para clientes: sou profissional do ramo']]],
-  ['momento', 'O que você quer agora?', [['comprar', 'Quero comprar logo'], ['aprender', 'Quero aprender primeiro']]],
+  ['momento', 'O que você quer agora?', [['comprar', 'Que a equipe faça por mim'], ['aprender', 'Aprender a fazer']]],
   ['reserva', 'Quanto você tem disponível hoje?', [['menos_100', 'Menos de R$ 100 mil'], ['100_200', 'De R$ 100 mil a R$ 200 mil'], ['200_400', 'De R$ 200 mil a R$ 400 mil'], ['mais_400', 'Mais de R$ 400 mil']]],
 ];
 

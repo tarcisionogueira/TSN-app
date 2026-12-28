@@ -4,7 +4,7 @@
  * não tinha o perfil, e nenhuma feita pela conversa levava o resumo do caso. Causas: a regra só existia no texto do prompt, e as exceções
  * de 24/12 (profissional do ramo, consórcio, nota baixa, "última cartada") mandavam convidar qualquer um. As exceções acabaram.
  *
- * TEM PERFIL = cidade + objetivo + quer comprar logo + R$ 100 mil ou mais DISPONÍVEIS hoje (bem ainda não vendido não conta).
+ * TEM PERFIL = cidade + objetivo + quer que a equipe faça por ela + R$ 100 mil ou mais DISPONÍVEIS hoje (bem ainda não vendido não conta).
  * Falta dado → a próxima pergunta. Fora do perfil → curso ou, para profissional e para quem não quis o curso, Investidor Pro.
  * A porta fica no código, antes de oferecer ou gravar horário (executarAgenda e /api/agenda-avaliacao). Quem JÁ tem reunião não passa aqui.
  */
@@ -42,8 +42,9 @@ export function dadosDoDossie(p = {}) {
 export function decidirReuniao({ cidade = null, objetivo = null, momento = null, capital = null, dependeDeVenda = false, profissional = false, resumo = '' } = {}) {
   const semReserva = capital != null ? Number(capital) < RESERVA_MINIMA : dependeDeVenda;
   const fora = profissional ? 'profissional' : semReserva ? (dependeDeVenda ? 'venda' : 'reserva') : momento === 'aprender' ? 'aprender' : null;
-  const falta = [!cidade && 'cidade', !objetivo && 'objetivo', !momento && 'momento', capital == null && 'reserva'].filter(Boolean);
-  const caso = [cidade && `Cidade: ${cidade}`, objetivo && `Objetivo: ${objetivo}`, momento && `Momento: ${momento === 'comprar' ? 'quer comprar logo' : 'quer aprender primeiro'}`,
+  // A reserva vem antes do caminho (28/12, dono): quem não chega aos R$ 100 mil nem ouve "a equipe faz por você".
+  const falta = [!cidade && 'cidade', !objetivo && 'objetivo', capital == null && 'reserva', !momento && 'momento'].filter(Boolean);
+  const caso = [cidade && `Cidade: ${cidade}`, objetivo && `Objetivo: ${objetivo}`, momento && `Momento: ${momento === 'comprar' ? 'quer que a equipe faça por ela' : 'quer aprender a fazer'}`,
     capital != null && `Reserva disponível: ${Number(capital) === RESERVA_MINIMA ? `${reais(capital)} ou mais` : reais(capital)}`].filter(Boolean).join(' · ');
   return { apta: !fora && !falta.length, fora, falta: fora ? [] : falta, quase: fora === 'aprender' && falta.length === 0, resumo: [caso, String(resumo || '').trim()].filter(Boolean).join('\n').slice(0, 1000) };
 }
@@ -52,14 +53,15 @@ export const decidirPeloDossie = (dossie, falas = []) => decidirReuniao({ ...dad
 export const PERGUNTAS_REUNIAO = {
   cidade: ['Em qual cidade ou região você procura?', 'Que lugar você tem em mente para comprar?'],
   objetivo: ['É para investir ou para morar?', 'O imóvel seria para você morar ou para ganhar dinheiro com ele?'],
-  momento: ['Você quer comprar logo ou primeiro aprender mais sobre leilão?', 'A ideia é dar lance nos próximos meses ou estudar com calma antes?'],
+  // 28/12 (dono): quem tem dinheiro diz se quer aprender ou que façam por ele; "logo ou aprender primeiro" media pressa e mandava comprador para o curso.
+  momento: ['Você quer aprender a arrematar por conta própria ou prefere que a nossa equipe faça isso por você?', 'Como você imagina a sua compra: estudando para fazer sozinho ou com a nossa equipe à frente?'],
   reserva: ['Você já tem R$ 100 mil ou mais disponíveis hoje para a compra, sem contar um imóvel que ainda vai vender?', 'Hoje, em dinheiro disponível, você chega a R$ 100 mil para a compra?'],
 };
 const POR_QUE = {
   profissional: 'A reunião é para quem vai comprar um imóvel com a nossa equipe. Para o seu trabalho, o caminho é outro.',
-  venda: 'A reunião é para quem já tem R$ 100 mil ou mais disponíveis. Quando a sua venda sair, a gente marca com calma.',
-  reserva: 'A reunião é para quem já tem R$ 100 mil ou mais disponíveis para comprar com a nossa equipe. Dá para começar por outro caminho.',
-  aprender: 'A reunião é para quem já quer comprar. Como você prefere aprender primeiro, dá para começar por outro caminho.',
+  venda: 'A compra com a nossa equipe começa em R$ 100 mil disponíveis. Enquanto a sua venda não sai, dá para ir aprendendo e chegar pronto quando o dinheiro entrar.',
+  reserva: 'A compra com a nossa equipe começa em R$ 100 mil disponíveis. O melhor primeiro passo agora é aprender enquanto você junta a sua reserva, para chegar pronto quando a oportunidade aparecer.',
+  aprender: 'Boa escolha: quem aprende o método passa a analisar e arrematar por conta própria.',
 };
 const RE_CURSO = /treinamento|\bcurso\b|pronto para arrematar/, RE_PRO = /investidor pro/;
 /**
@@ -103,7 +105,7 @@ const SISTEMA = 'Você lê uma conversa de WhatsApp entre uma pessoa interessada
 const pedido = (conversa) => `Campos do JSON:
 - "cidade": cidade, região ou estado onde a PESSOA quer comprar ("qualquer lugar" se ela disse que tanto faz); null se não disse.
 - "objetivo": "morar" ou "investir" (alugar, revender, construir para vender); null se não disse.
-- "momento": "comprar" se ela disse que quer comprar ou dar lance logo, nos próximos meses; "aprender" se quer estudar ou aprender primeiro, só tem curiosidade ou deixou para bem depois; null se não disse. A frase pronta "Quero a assessoria para arrematar meu imóvel" sozinha não conta.
+- "momento": "comprar" se ela quer que a equipe faça ou acompanhe a compra, ou disse que quer comprar ou dar lance logo; "aprender" se quer aprender a fazer por conta própria, estudar antes, só tem curiosidade ou deixou para bem depois; null se não disse. Querer entender como o nosso serviço funciona não é "aprender". Se ela quer as duas coisas, "comprar". Vale a fala mais recente. A frase pronta "Quero a assessoria para arrematar meu imóvel" sozinha não conta.
 - "reserva": número em reais do dinheiro que a PESSOA disse ter DISPONÍVEL HOJE. Não conte valor de imóvel, carro ou outro bem que ainda vai vender, carta de consórcio, financiamento, parcela nem o preço do imóvel que ela procura. Se perguntamos se ela tem R$ 100 mil ou mais e ela disse que sim, 100000. Se disse que não tem nada guardado, 0. Se disse só que não chega a R$ 100 mil, 99999. null se não disse. Vale a fala mais recente.
 - "reserva_fala": a mensagem da PESSOA de onde saiu a reserva, copiada exatamente; null se não há.
 - "depende_de_venda": true se o dinheiro da compra depende de vender um bem que ainda não foi vendido.
@@ -182,10 +184,10 @@ export function decidirPeloFormulario(b = {}) {
   const cidade = String(b.cidade || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (cidade.length < 2) return { erro: 'Diga em qual cidade ou região você quer comprar.' };
   if (!Object.hasOwn(OBJETIVOS, b.objetivo)) return { erro: 'Escolha o seu objetivo.' };
-  if (!MOMENTOS.includes(b.momento)) return { erro: 'Diga se você quer comprar logo ou aprender primeiro.' };
+  if (!MOMENTOS.includes(b.momento)) return { erro: 'Diga se você quer que a equipe faça por você ou aprender a fazer.' };
   if (!Object.hasOwn(FAIXAS_SITE, b.reserva)) return { erro: 'Escolha quanto você tem disponível hoje.' };
   const q = decidirReuniao({ cidade, objetivo: OBJETIVOS[b.objetivo], momento: b.momento, capital: FAIXAS_SITE[b.reserva], profissional: b.objetivo === 'clientes' });
   const livre = String(b.resumo || '').trim();
   return { ...q, motivo: q.fora && POR_QUE[q.fora], sugestao: q.fora === 'profissional' ? 'investidor_pro' : 'curso',
-    resumo: `Cidade: ${cidade} · Objetivo: ${OBJETIVOS[b.objetivo]} · Momento: quer comprar logo · Reserva disponível: ${NOME_FAIXA[b.reserva]}${livre ? `\n${livre}` : ''}`.slice(0, 1000) };
+    resumo: `Cidade: ${cidade} · Objetivo: ${OBJETIVOS[b.objetivo]} · Momento: quer que a equipe faça por ela · Reserva disponível: ${NOME_FAIXA[b.reserva]}${livre ? `\n${livre}` : ''}`.slice(0, 1000) };
 }

@@ -58,7 +58,7 @@ export function textoEncontroAssessoria(cfg, perfil = null, agoraMs = Date.now()
   if (agenda) {
     // 16/12, dono: "para os que estão aquecidos e na intenção de assessoria, para não desperdiçar o tempo dos atendentes".
     t += `AVALIAÇÃO INDIVIDUAL (1 hora com a equipe, horário escolhido pela própria pessoa): o link de agendamento é ${cfg.agenda} . `
-      + 'Mande esse link SÓ para quem já contou as quatro coisas (dono, 27/12, sem exceção): cidade ou região, objetivo, que quer comprar logo e que tem R$ 100 mil ou mais disponíveis hoje (bem que ainda vai vender não conta). '
+      + 'Mande esse link SÓ para quem já contou as quatro coisas (dono, 27/12, sem exceção): cidade ou região, objetivo, que quer que a nossa equipe faça por ela e que tem R$ 100 mil ou mais disponíveis hoje (bem que ainda vai vender não conta). '
       + 'Faltou uma: pergunte só ela, sem citar o link. Não tem o perfil: o caminho é o curso ou o Investidor Pro. '
       + 'Ao mandar, diga em uma frase que é uma conversa individual sobre o caso dela e que ela escolhe o horário no link; não escale para a equipe por isso. Não invente horários. ';
   } else {

@@ -100,7 +100,7 @@ for (const [ms, pago] of [
   [[C('Consórcio vale a pena?'), F('Depende.\n\nQuanto você tem guardado hoje para investir?'), C('uns 80 mil')]],
 ]) {
   const r = resp(ms, pago);
-  assert.match(r, /quer comprar um imóvel logo ou primeiro aprender/); assert.doesNotMatch(r, /especialista|reuni/i); assert.doesNotMatch(r, OPINIAO); assert.doesNotMatch(r, /ACERVO/);
+  assert.match(r, /quer comprar um imóvel logo ou primeiro aprender|quer aprender a arrematar por conta própria ou/); assert.doesNotMatch(r, /especialista|reuni/i); assert.doesNotMatch(r, OPINIAO); assert.doesNotMatch(r, /ACERVO/);
   assert.match(r, /\[\[DOSSIE: capital=80 mil\]\]$/); assert.equal((r.match(/\?/g) || []).length, 1, r);
 }
 const naoSabe = resp([C('Consórcio vale a pena?')]); assert.match(naoSabe, /Quanto você tem guardado hoje para investir\?/); assert.doesNotMatch(naoSabe, OPINIAO);

@@ -62,7 +62,8 @@ assert.match(motivoRecusa('A palestra é hoje, às 20h, e mostra exatamente como
 assert.match(motivoRecusa('O curso te ensina exatamente como achar e avaliar essas oportunidades sem erro. Quer conhecer?'), /prometeu resultado/);
 assert.equal(motivoRecusa('Nossa equipe acompanha tudo da arrematação até a posse. Quer falar com um especialista?'), null, 'posse na Assessoria é fato');
 assert.equal(motivoRecusa('Hoje, às 20h, o Tarcísio mostra na palestra como analisar um imóvel antes do lance. Você consegue participar?'), null);
-assert.equal(motivoRecusa('Para o apartamento em Vitória, sua reserva fica abaixo ou acima de R$ 100 mil?', [reserva]), null);
+// Até 27/12 as faixas passavam; a regra do dono de 27/12 ("nem com outras palavras") vale para o ASSUNTO, não só para as palavras.
+assert.match(motivoRecusa('Para o apartamento em Vitória, sua reserva fica abaixo ou acima de R$ 100 mil?', [reserva]), /já perguntamos sobre a reserva/);
 
 // O lembrete respeita a mesma régua.
 const ev = { data: grupo.data, campanha: 'c1', titulo: 'Palestra X', hora: '20h', grupo: grupo.link };

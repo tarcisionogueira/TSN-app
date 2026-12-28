@@ -5,7 +5,7 @@ import { perguntaDoProduto } from '../../api/_wa-venda.js';
 const cheia = { cidade: 'Santos/SP', objetivo: 'morar', momento: 'comprar', capital: 100000 };
 
 // A régua: as quatro, sem exceção.
-assert.ok(decidirReuniao(cheia).apta); assert.match(decidirReuniao(cheia).resumo, /Cidade: Santos\/SP · Objetivo: morar · Momento: quer comprar logo · Reserva disponível: R\$ 100\.000 ou mais/);
+assert.ok(decidirReuniao(cheia).apta); assert.match(decidirReuniao(cheia).resumo, /Cidade: Santos\/SP · Objetivo: morar · Momento: quer que a equipe faça por ela · Reserva disponível: R\$ 100\.000 ou mais/);
 for (const [k, nome] of [['cidade', 'cidade'], ['objetivo', 'objetivo'], ['momento', 'momento'], ['capital', 'reserva']]) { const q = decidirReuniao({ ...cheia, [k]: null }); assert.equal(q.apta, false); assert.deepEqual(q.falta, [nome]); }
 for (const [x, fora] of [[{ capital: 99999 }, 'reserva'], [{ capital: 0 }, 'reserva'], [{ momento: 'aprender' }, 'aprender'], [{ profissional: true }, 'profissional'], [{ capital: null, dependeDeVenda: true }, 'venda'], [{ capital: 40000, dependeDeVenda: true }, 'venda']]) { const q = decidirReuniao({ ...cheia, ...x }); assert.equal(q.apta, false); assert.equal(q.fora, fora); }
 assert.ok(decidirReuniao({ ...cheia, capital: 150000, dependeDeVenda: true }).apta, 'já tem a reserva; a venda é a mais');

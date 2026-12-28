@@ -248,7 +248,9 @@ export function limparTextoAgenda(texto, reserva = null, { estrito = true } = {}
       || /^[\s•*-]*(?:domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)[^.?!]{0,25}:\s*$/i.test(f))) { tirou = tirou || 'horario'; return false; }
     if (hs.length && !bate && /hor[áa]rio|reuni|conversa|especialista|dispon[íi]ve|livre|marcar|agendar|\?/i.test(f)) { tirou = tirou || 'horario'; return false; }
     return true;
-  }).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }).join(' ')).join('\n')
+    // 28/12: tirados os horários de uma lista numerada, saiu "Certo! 1. 2. 3.". Item vazio sai junto.
+    .replace(/^[ \t]*(?:\d{1,2}[.)]|[•*-])[ \t]*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
   return { texto: t, tirou };
 }
 export const semPerguntas = (t) => String(t || '').split('\n').map((l) => l.split(/(?<=[.!?:])\s+/).filter((f) => !/[?:]$/.test(f.trim())).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -265,7 +267,7 @@ export function textoAgendaParaIa({ livres = [], reserva = null, erro = null } =
       + 'Se ela perguntar: o pedido de confirmação sai um dia antes e, sem a confirmação até as 20h da véspera, a reunião é cancelada. '
       + (reserva.email ? '' : 'Ainda falta o e-mail dela, para o registro e o convite na agenda: peça UMA vez, quando couber; se não quiser passar, não insista, a reunião vale igual. ');
   } else {
-    t += 'QUANDO: SÓ para quem já contou as quatro coisas: cidade ou região, objetivo, que quer comprar logo e que tem R$ 100 mil ou mais disponíveis hoje (imóvel ou outro bem que ainda vai vender NÃO conta). Não vale para profissional do ramo, consórcio, quem não gostou da palestra, quem não fechou uma compra nem quem só pede uma pessoa. ÚNICA EXCEÇÃO: o ÚLTIMO CASO do bloco REUNIÃO COM O ESPECIALISTA. Faltou uma: pergunte essa, sem falar em horário. Não tem o perfil: curso ou Investidor Pro, e não cite reunião. O sistema confere antes de marcar. Com as quatro, nunca antes: escreva 1 ou 2 frases curtas, sem pergunta, e inclua [[AGENDA: oferecer]] (ou oferecer=manha, oferecer=tarde, oferecer=AAAA-MM-DD, se ela disse a preferência). NÃO ofereça ligação nem pergunte se prefere ligação ou vídeo; se ELA pedir ligação, o sistema cuida do pedido. '
+    t += 'QUANDO: SÓ para quem já contou as quatro coisas: cidade ou região, objetivo, que quer que a nossa equipe faça por ela e que tem R$ 100 mil ou mais disponíveis hoje (imóvel ou outro bem que ainda vai vender NÃO conta). Não vale para profissional do ramo, consórcio, quem não gostou da palestra, quem não fechou uma compra nem quem só pede uma pessoa. ÚNICA EXCEÇÃO: o ÚLTIMO CASO do bloco REUNIÃO COM O ESPECIALISTA. Faltou uma: pergunte essa, sem falar em horário. Não tem o perfil: curso ou Investidor Pro, e não cite reunião. O sistema confere antes de marcar. Com as quatro, nunca antes: escreva 1 ou 2 frases curtas, sem pergunta, e inclua [[AGENDA: oferecer]] (ou oferecer=manha, oferecer=tarde, oferecer=AAAA-MM-DD, se ela disse a preferência). NÃO ofereça ligação nem pergunte se prefere ligação ou vídeo; se ELA pedir ligação, o sistema cuida do pedido. '
       + 'Ela escolheu UM horário claro: [[AGENDA: reservar=AAAA-MM-DD HH:MM]], mesmo que não esteja na lista (o sistema confere). Escolha com dúvida ("de tarde", "tanto faz", "amanhã"): use oferecer com a preferência. Nome e e-mail não travam: não peça antes de reservar. '
       + 'Se ela pedir para falar com o Tarcísio ou com alguém da equipe, o caminho é esta reunião só se tiver as quatro ou for o ÚLTIMO CASO; senão, faça a pergunta que falta. ';
   }
