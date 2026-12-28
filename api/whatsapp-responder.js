@@ -49,7 +49,7 @@ import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
-import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, perfilComReserva, reservaConhecida, resumoParaIa } from './_wa-dossie.js';
+import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, perfilComReserva, perfilSemRecusado, reservaConhecida, resumoParaIa } from './_wa-dossie.js';
 import { semMarcadores } from './_wa-agenda-marcador.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
 import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA, TEXTO_ORIENTACAO, TIPO_ORIENTACAO, soAceitouLigacao, depoisDoPedido } from './_wa-ligacao.js';
@@ -1601,7 +1601,7 @@ async function atender(tel, pendentes) {
     }
   }
   out.dossie = conferirCapital(out.dossie, mensagens, reservaConhecida(baseDossie, !!perfilDossie)); // a resposta pode ter sido refeita depois da 1ª conferência
-  out.perfilLead = perfilComReserva(out.perfilLead, out.dossie?.capital_valor, baseDossie?.capital_disponivel);
+  out.perfilLead = perfilSemRecusado(perfilComReserva(out.perfilLead, out.dossie?.capital_valor, baseDossie?.capital_disponivel), mensagens);
   // Perfil de TODOS (22/11, dono: "complementar as informações que temos dele") — cliente também.
   if (out.perfilLead) {
     const interesse = interesseDoPerfil(out.perfilLead);

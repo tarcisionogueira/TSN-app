@@ -4,6 +4,14 @@
 
 ---
 
+
+## 28/12 (manhã): sala trocada sem aviso, falta na reunião e interesse recusado
+- **Sala:** o botão "Criar sala com transcrição" trocava o link de quem já o tinha recebido; duas pessoas ficaram com um link e a agenda com outro.
+  Agora o link novo vai pelo WhatsApp na hora e, sem como avisar (janela de 24 h fechada), a sala não é trocada (`planoDaTroca`, `api/agenda-reunioes.js`).
+- **Falta:** botão "Não compareceu" na agenda grava `agenda_avaliacao.falta_em` (`20261228f_agenda_falta.sql`). Não manda mensagem.
+- **Interesse:** produto recusado pelo nome sai da ficha e vira `indefinido` até a pessoa voltar a pedir (`perfilSemRecusado`, `api/_wa-dossie.js`).
+- **Quem falta sem o dossiê completo** (dono): a mensagem retoma a pergunta que falta do roteiro, sem sugerir remarcar.
+
 ## 28/12 — Encerramento da sessão (conversas do WhatsApp e agenda)
 
 - **No ar:** `b2cdc39` na `main`, CI verde, migrações `20261228b` e `20261228e` aplicadas. Etiqueta conferida em produção: finalizados "quente" de 136 para 34.

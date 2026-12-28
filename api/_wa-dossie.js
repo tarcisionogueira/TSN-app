@@ -86,6 +86,32 @@ export function perfilComReserva(perfil, dita, anterior) {
   const campo = `capital=R$ ${v.toLocaleString('pt-BR')}${v === 100000 ? ' ou mais' : ''}`;
   return m ? perfil.replace(m[0], () => campo) : `${campo}; ${perfil}`;
 }
+// INTERESSE DEPOIS DA RECUSA (28/12): "Não quero fazer curso" e a ficha seguia interesse=curso, porque a IA repetia o valor antigo.
+const PRODUTOS_RECUSAVEIS = [['curso', /\b(curso|treinamento)\b/i], ['assessoria', /\bassessoria\b/i], ['investidor_pro', /\binvestidor pro\b/i]];
+const RE_RECUSA = /\bn[ãa]o\s+(?:eu\s+)?(?:quero|queria|preciso|tenho interesse|estou interessad\w+|me interess\w+|vou (?:querer|fazer|comprar|contratar|assinar)|fazer|gostaria)\b|\bsem interesse\b|\bdispenso\b/i;
+const RE_VOLTOU_A_QUERER = /\b(quero|queria|gostaria|tenho interesse|me interess\w+|vou (?:querer|fazer|comprar|contratar|assinar))\b/i;
+/** Produtos que a pessoa recusou pelo nome e não voltou a pedir. `mensagens` em ordem cronológica ({ autor_tipo, conteudo }). Puro. */
+export function produtosRecusados(mensagens = []) {
+  const fora = new Set();
+  for (const m of mensagens) {
+    if (m?.autor_tipo !== 'cliente') continue;
+    // Por frase: "não quero curso, quero a assessoria" recusa um e pede o outro.
+    for (const f of String(m.conteudo || '').split(/[.!?;,\n]+|\bmas\b/i)) {
+      const recusa = RE_RECUSA.test(f);
+      for (const [p, re] of PRODUTOS_RECUSAVEIS) {
+        if (!re.test(f)) continue;
+        if (recusa) fora.add(p); else if (RE_VOLTOU_A_QUERER.test(f)) fora.delete(p);
+      }
+    }
+  }
+  return fora;
+}
+/** Linha [[PERFIL]] sem o produto recusado: vira `indefinido` até ela mostrar outro interesse. Puro. */
+export function perfilSemRecusado(perfil, mensagens = []) {
+  const m = /interesse\s*=\s*([a-z_]+)/i.exec(String(perfil || ''));
+  if (!m || !produtosRecusados(mensagens).has(m[1].toLowerCase())) return perfil;
+  return perfil.replace(m[0], 'interesse=indefinido');
+}
 /**
  * A RESERVA É A QUE A PESSOA DISSE (23/12): ela respondeu "60 mil", a IA gravou só a faixa (50 a 150 mil), buscou até o teto da
  * faixa e depois leu o próprio "até 150 mil" como se fosse a reserva. Aqui o código confere: valor que não está nas falas dela

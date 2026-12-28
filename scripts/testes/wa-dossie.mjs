@@ -1,6 +1,22 @@
 // Testes puros do dossiê do investidor pela conversa do WhatsApp (api/_wa-dossie.js).
 import assert from 'node:assert/strict';
-import { lerDossie, mesclarNoPerfil, resumoParaIa, valorEmReais, cidadesDoTexto, conferirCapital, perfilComReserva, reservaConhecida } from '../../api/_wa-dossie.js';
+import { lerDossie, mesclarNoPerfil, resumoParaIa, valorEmReais, cidadesDoTexto, conferirCapital, perfilComReserva, perfilSemRecusado, produtosRecusados, reservaConhecida } from '../../api/_wa-dossie.js';
+
+// 28/12: interesse não pode continuar no produto que a pessoa recusou pelo nome.
+{
+  const c = (conteudo) => ({ autor_tipo: 'cliente', conteudo }); const ia = (conteudo) => ({ autor_tipo: 'ia', conteudo });
+  const p = 'busca=imovel; interesse=curso; temperatura=morno';
+  const sem = 'busca=imovel; interesse=indefinido; temperatura=morno';
+  assert.equal(perfilSemRecusado(p, [ia('Quer o curso?'), c('Não quero fazer curso')]), sem);
+  assert.equal(perfilSemRecusado(p, [c('Não quero, obrigada.Quero comprar uma casa, não fazer curso')]), sem);
+  assert.equal(perfilSemRecusado(p, [c('nao quero curso'), c('pensei melhor, quero o curso')]), p, 'voltou a querer');
+  assert.equal(perfilSemRecusado(p, [ia('Você não quer o curso?'), c('quero sim')]), p, 'fala nossa não é recusa');
+  assert.equal(perfilSemRecusado(p, [c('Quero o curso, não tenho interesse em carro')]), p);
+  assert.equal(perfilSemRecusado(p, [c('Não tenho dinheiro para o curso agora')]), p, 'falta de dinheiro não é recusa do produto');
+  assert.deepEqual([...produtosRecusados([c('não quero curso, quero a assessoria')])], ['curso']);
+  assert.equal(perfilSemRecusado('interesse=assessoria', [c('não quero curso')]), 'interesse=assessoria');
+  assert.equal(perfilSemRecusado(null, [c('não quero curso')]), null);
+}
 
 assert.equal(valorEmReais('R$ 300 mil'), 300000);
 assert.equal(valorEmReais('1,5 mi'), 1500000);

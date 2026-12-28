@@ -23,6 +23,7 @@ const SITUACAO = {
   provisoria: ['A confirmar', '#fffbeb', '#92400e', '#fde68a'],
   confirmada: ['Confirmada', '#eff6ff', '#1d4ed8', '#bfdbfe'],
   reservada: ['Reservada', '#eff6ff', '#1d4ed8', '#bfdbfe'],
+  faltou: ['Não compareceu', '#fef2f2', '#b91c1c', '#fecaca'],
 };
 const TRANSCRICAO = {
   pronta: 'Transcrita: a IA do WhatsApp já aprendeu com ela',
@@ -60,14 +61,14 @@ function Copiar({ texto, children, estilo = botao }) {
   );
 }
 
-function Reuniao({ h, aoAbrirConversa, aoMudar }) {
+function Reuniao({ h, agora, aoAbrirConversa, aoMudar }) {
   const [ocupado, setOcupado] = useState(false);
   const [msg, setMsg] = useState('');
   const s = SITUACAO[h.situacao] || SITUACAO.reservada;
   async function criarSala() {
-    if (!window.confirm(`Criar uma sala própria, com transcrição, para ${h.nome || 'esta reunião'}?\n\nO link muda. Se a pessoa já recebeu o link antigo, envie o novo a ela.`)) return;
+    if (!window.confirm(`Criar uma sala própria, com transcrição, para ${h.nome || 'esta reunião'}?\n\nO link muda. Se a pessoa já recebeu o link antigo pelo WhatsApp, o novo é enviado a ela na hora. Se não der para avisar, a sala não é trocada.`)) return;
     setOcupado(true); setMsg('');
-    try { const r = await postar({ acao: 'criar_sala', id: h.id }); setMsg(r.aviso || 'Sala criada. Envie o novo link à pessoa.'); await aoMudar(); }
+    try { const r = await postar({ acao: 'criar_sala', id: h.id }); setMsg(r.aviso || 'Sala criada. A pessoa ainda não tinha recebido o link.'); await aoMudar(); }
     catch (e) { setMsg(e.message); }
     setOcupado(false);
   }
@@ -84,8 +85,9 @@ function Reuniao({ h, aoAbrirConversa, aoMudar }) {
         {h.meet_url && <Copiar texto={h.meet_url}>Copiar link</Copiar>}
         {h.meet_url && <Copiar texto={textoConvite(h.nome, h.inicio, h.meet_url)}>Copiar mensagem</Copiar>}
         {h.chamado_id && <button type="button" style={botao} onClick={() => aoAbrirConversa(h.chamado_id)}><MessageCircle size={14} /> Conversa</button>}
+        {Date.parse(h.inicio) <= agora && <BotaoFalta h={h} aoMudar={aoMudar} />}
       </div>
-      {!h.sala_propria && (
+      {!h.sala_propria && h.situacao !== 'faltou' && (
         <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 9, padding: '9px 11px', fontSize: 12.5, color: '#78350f', lineHeight: 1.5 }}>
           Esta reserva usa o link fixo do horário: a conversa não será transcrita e a IA não aprende com ela.
           <div style={{ marginTop: 8 }}><button type="button" style={botao} disabled={ocupado} onClick={criarSala}>{ocupado ? 'Criando…' : 'Criar sala com transcrição'}</button></div>
@@ -94,6 +96,22 @@ function Reuniao({ h, aoAbrirConversa, aoMudar }) {
       {msg && <div role="status" style={{ fontSize: 12.5, color: '#334155' }}>{msg}</div>}
     </div>
   );
+}
+
+/** Marcar falta: só depois do horário. Não manda mensagem à pessoa. */
+function BotaoFalta({ h, aoMudar }) {
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState('');
+  const faltou = h.situacao === 'faltou';
+  async function marcar() {
+    setOcupado(true); setErro('');
+    try { await postar({ acao: 'faltou', id: h.id, desfazer: faltou }); await aoMudar(); } catch (e) { setErro(e.message); }
+    setOcupado(false);
+  }
+  return <>
+    <button type="button" style={botao} disabled={ocupado} onClick={marcar}>{ocupado ? 'Gravando…' : faltou ? 'Desfazer falta' : 'Não compareceu'}</button>
+    {erro && <span role="alert" style={{ fontSize: 12.5, color: '#b91c1c' }}>{erro}</span>}
+  </>;
 }
 
 function Marcar({ inicio, pessoa, aoFechar, aoMarcar, aoAbrirConversa }) {
@@ -142,13 +160,13 @@ function Marcar({ inicio, pessoa, aoFechar, aoMarcar, aoAbrirConversa }) {
   );
 }
 
-function Feita({ h }) {
+function Feita({ h, aoMudar }) {
   const a = h.analise;
   return (
     <details style={{ borderTop: '1px solid #f1f5f9', padding: '10px 0' }}>
       <summary style={{ cursor: 'pointer', fontSize: 13.5, color: '#111111', lineHeight: 1.5, overflowWrap: 'anywhere' }}>
         <b>{h.nome || 'Sem nome'}</b> · {quando(h.inicio)}
-        <div style={{ fontSize: 12.5, color: h.transcricao === 'pronta' ? '#166534' : '#92400e' }}>{TRANSCRICAO[h.transcricao] || h.transcricao}</div>
+        <div style={{ fontSize: 12.5, color: h.situacao === 'faltou' ? '#b91c1c' : h.transcricao === 'pronta' ? '#166534' : '#92400e' }}>{h.situacao === 'faltou' ? 'Não compareceu' : TRANSCRICAO[h.transcricao] || h.transcricao}</div>
       </summary>
       <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.6, padding: '8px 0 0 14px', display: 'grid', gap: 5, overflowWrap: 'anywhere' }}>
         {a ? <>
@@ -157,7 +175,8 @@ function Feita({ h }) {
           {a.objecoes?.length > 0 && <div><b>Objeções:</b> {a.objecoes.join(' · ')}</div>}
           {a.proximo_passo && <div><b>Combinado:</b> {a.proximo_passo}</div>}
           {a.licao && <div><b>Lição para a IA:</b> {a.licao}</div>}
-        </> : <div>{h.motivo || 'Ainda sem análise.'}</div>}
+        </> : h.situacao !== 'faltou' && <div>{h.motivo || 'Ainda sem análise.'}</div>}
+        {!a && <div><BotaoFalta h={h} aoMudar={aoMudar} /></div>}
       </div>
     </details>
   );
@@ -204,7 +223,7 @@ export default function AgendaReunioes({ pessoaInicial = null, aoAbrirConversa }
       <section style={cartao}>
         <h3 style={titulo}>Próximas reuniões</h3>
         {proximas.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 12 }}>
-          {proximas.map((h) => <Reuniao key={h.id} h={h} aoAbrirConversa={aoAbrirConversa} aoMudar={ler} />)}
+          {proximas.map((h) => <Reuniao key={h.id} h={h} agora={agora} aoAbrirConversa={aoAbrirConversa} aoMudar={ler} />)}
         </div> : <div style={{ fontSize: 13.5, color: '#64748b' }}>Nenhuma reunião marcada.</div>}
       </section>
 
@@ -256,8 +275,8 @@ export default function AgendaReunioes({ pessoaInicial = null, aoAbrirConversa }
       </section>
 
       <section style={cartao}>
-        <h3 style={titulo}>Reuniões feitas (14 dias)</h3>
-        {feitas.length ? feitas.map((h) => <Feita key={h.id} h={h} />) : <div style={{ fontSize: 13.5, color: '#64748b' }}>Nenhuma reunião nos últimos 14 dias.</div>}
+        <h3 style={titulo}>Reuniões passadas (14 dias)</h3>
+        {feitas.length ? feitas.map((h) => <Feita key={h.id} h={h} aoMudar={ler} />) : <div style={{ fontSize: 13.5, color: '#64748b' }}>Nenhuma reunião nos últimos 14 dias.</div>}
       </section>
     </div>
   );

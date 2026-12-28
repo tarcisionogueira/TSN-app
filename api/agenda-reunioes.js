@@ -6,7 +6,10 @@
  *        situação da transcrição e da análise; e os leads quentes para a Assessoria que ainda não têm reunião.
  * POST { acao: 'marcar', inicio, chamado_id | telefone, nome, email?, assunto? } → reserva já confirmada (a equipe combinou
  *        com a pessoa), com sala própria. NÃO manda mensagem a ninguém: a tela entrega o texto com o link para enviar.
- * POST { acao: 'criar_sala', id } → sala própria do Meet com transcrição para reserva que ficou no link fixo do horário.
+ * POST { acao: 'criar_sala', id } → sala própria do Meet com transcrição para reserva que ficou no link fixo do horário. Se a pessoa
+ *        já recebeu o link antigo, o novo vai pelo WhatsApp na hora; sem como avisar, a sala NÃO é trocada (28/12: duas pessoas
+ *        ficaram com um link e a equipe com outro).
+ * POST { acao: 'faltou', id, desfazer? } → marca (ou desmarca) que a pessoa não compareceu. Não manda mensagem.
  *
  * Quem reserva é a função `agenda_reservar` do banco (trava por horário e por telefone, mexe nas duas agendas juntas).
  * Bloquear, confirmar e cancelar ficam no Admin › Equipe › Agenda.
@@ -15,7 +18,9 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { getUser, getUserRoleById } from './_auth.js';
 import { criarSalaMeet } from './_meet.js';
-import { criarEventoAgenda } from './_gcal.js';
+import { cancelarEventoAgenda, criarEventoAgenda } from './_gcal.js';
+import { acharConversa, janelaAberta, TIPO_AGENDA } from './_wa-agenda.js';
+import { enviarTextoOficial } from './_whatsapp-envio.js';
 import { conversaDoTelefone } from './_reuniao-aprendizado.js';
 import { erroTelefone, normalizarTelefoneBR, formatarTelefone } from './_telefone.js';
 
@@ -41,7 +46,7 @@ async function sb(method, path, body, prefer) {
 /** Linha da agenda + sala + transcrição → o que a tela mostra. Pura. */
 export function montarHorario(a, { sala = null, transcricao = null, ocupadoPorAnalista = false, chamadoId = null, oculta = false } = {}) {
   const reservado = !!a.reservado_em;
-  const situacao = reservado ? (a.estado || 'reservada') : ocupadoPorAnalista ? 'analista' : a.ativo ? 'livre' : 'bloqueado';
+  const situacao = reservado ? (a.falta_em ? 'faltou' : a.estado || 'reservada') : ocupadoPorAnalista ? 'analista' : a.ativo ? 'livre' : 'bloqueado';
   const base = { id: a.id, inicio: a.inicio, duracao_min: a.duracao_min, situacao };
   if (oculta) return { ...base, situacao: 'ocupado' };
   if (!reservado) return base;
@@ -87,6 +92,33 @@ async function listar(papel) {
   };
 }
 
+export const textoLinkNovo = (link) => `O link da sua reunião mudou. Use este: ${link}\n\nDesconsidere o anterior.`;
+/** Dá para trocar a sala? 'livre' = ela não recebeu o link antigo · 'avisar' = recebeu e o WhatsApp aceita mensagem agora · 'travar' = recebeu e não há como avisar. Puro. */
+export function planoDaTroca({ recebeu, conv }, agoraMs = Date.now()) {
+  if (!recebeu) return 'livre';
+  return conv?.canal === 'oficial' && !conv.optout_em && janelaAberta(conv, agoraMs + 2 * 60e3) ? 'avisar' : 'travar';
+}
+/** Ela já recebeu este link? Falha de leitura LANÇA: sem saber, não se troca. */
+async function situacaoDaTroca(reserva) {
+  const conv = await acharConversa(sb, reserva.telefone);
+  const enviadas = conv ? (await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(conv.telefone)}&direcao=eq.enviada&criado_em=gte.${encodeURIComponent(reserva.reservado_em)}&select=texto&order=criado_em.desc&limit=200`)) || [] : [];
+  // Sem conversa, quem marcou pelo site ou tem e-mail recebeu o link por lá.
+  const recebeu = !!reserva.meet_url && (enviadas.some((m) => String(m.texto || '').includes(reserva.meet_url)) || reserva.origem === 'site');
+  return { conv, plano: planoDaTroca({ recebeu, conv }) };
+}
+/** Manda o link novo e registra na conversa. Devolve o aviso da tela. Nunca lança: a sala já foi trocada. */
+async function avisarLinkNovo(conv, link) {
+  const texto = textoLinkNovo(link);
+  let wamid;
+  try { wamid = await enviarTextoOficial(conv.telefone, texto); } catch (e) {
+    console.error('[agenda-reunioes] link novo não enviado:', e?.message || e);
+    return 'ATENÇÃO: a sala mudou e a mensagem com o link novo NÃO saiu. Envie o link à pessoa agora.';
+  }
+  await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: conv.telefone, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: TIPO_AGENDA, texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+    .catch((e) => console.error('[agenda-reunioes] link novo saiu e não foi registrado:', e?.message || e));
+  return 'Sala criada. O link novo foi enviado à pessoa pelo WhatsApp.';
+}
+
 /** Sala própria + convite na agenda Google. A reserva já existe: falha aqui não a derruba, volta como aviso. */
 async function darSala(reserva) {
   const gm = await criarSalaMeet({ titulo: `Avaliação individual: ${reserva.nome || 'lead'}`, inicioISO: reserva.inicio, origem: 'avaliacao', refId: reserva.id });
@@ -101,7 +133,11 @@ async function darSala(reserva) {
     local: gm.sala.uri, inicioISO: reserva.inicio, duracaoMin: reserva.duracao_min || 60, convidados: reserva.email ? [{ email: reserva.email, nome: reserva.nome }] : [],
   }).catch((e) => { console.error('[agenda-reunioes] evento na agenda:', e?.message || e); return null; });
   const evId = ev?.eventId || ev?.id;
-  if (evId) await sb('PATCH', `agenda_avaliacao?id=eq.${reserva.id}`, { gcal_evento_id: evId }, 'return=minimal').catch((e) => console.error('[agenda-reunioes] evento não anotado:', e?.message || e));
+  if (evId) {
+    await sb('PATCH', `agenda_avaliacao?id=eq.${reserva.id}`, { gcal_evento_id: evId }, 'return=minimal').catch((e) => console.error('[agenda-reunioes] evento não anotado:', e?.message || e));
+    // O evento antigo tinha o link antigo: ficariam dois na agenda para a mesma reunião.
+    if (reserva.gcal_evento_id && !(await cancelarEventoAgenda(reserva.gcal_evento_id))) console.error('[agenda-reunioes] evento antigo não apagado da agenda:', reserva.id);
+  }
   return { meet_url: gm.sala.uri, aviso: gm.sala.transcricaoAuto ? null : 'O Google criou a sala sem ligar a transcrição sozinha: ligue em Atividades › Transcrição ao entrar.' };
 }
 
@@ -145,16 +181,27 @@ export default async function handler(req, res) {
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido' });
     const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     if (b.acao === 'marcar') return await marcar(b, res, papel);
+    if (b.acao === 'faltou') {
+      const [reserva] = Number.isInteger(b.id) ? (await sb('GET', `agenda_avaliacao?id=eq.${b.id}&reservado_em=not.is.null&select=id,inicio,reservado_em`)) || [] : [];
+      const visiveis = reserva && await idsVisiveis(papel);
+      if (!reserva || Date.parse(reserva.inicio) > Date.now() || (visiveis && !visiveis.has(Number(reserva.id)))) return res.status(404).json({ error: 'Reunião não encontrada ou ainda não começou.' });
+      const ok = await sb('PATCH', `agenda_avaliacao?id=eq.${reserva.id}&reservado_em=eq.${encodeURIComponent(reserva.reservado_em)}&select=id`, { falta_em: b.desfazer ? null : new Date().toISOString() }, 'return=representation');
+      if (!ok?.length) return res.status(409).json({ error: 'A reserva mudou agora mesmo. Atualize a agenda.' });
+      return res.status(200).json({ ok: true });
+    }
     if (b.acao === 'criar_sala') {
       const [reserva] = Number.isInteger(b.id) ? (await sb('GET', `agenda_avaliacao?id=eq.${b.id}&reservado_em=not.is.null&select=*`)) || [] : [];
       if (!reserva || Date.parse(reserva.inicio) < Date.now() - 3600e3) return res.status(404).json({ error: 'Reunião não encontrada ou já passou.' });
       const visiveis = await idsVisiveis(papel);
       if (visiveis && !visiveis.has(Number(reserva.id))) return res.status(404).json({ error: 'Reunião não encontrada ou já passou.' });
       if (reserva.meet_space) return res.status(200).json({ ok: true, meet_url: reserva.meet_url });
+      const { conv, plano } = await situacaoDaTroca(reserva);
+      if (plano === 'travar') return res.status(409).json({ error: 'A sala não foi trocada: a pessoa já recebeu o link atual e o WhatsApp não aceita mensagem para ela agora. Use a sala atual.' });
       const sala = await darSala(reserva);
       if (sala.conflito) return res.status(409).json({ error: 'A reserva mudou agora mesmo. Atualize a agenda.' });
       if (!sala.meet_url) return res.status(502).json({ error: sala.aviso });
-      return res.status(200).json({ ok: true, ...sala });
+      const enviado = plano === 'avisar' ? await avisarLinkNovo(conv, sala.meet_url) : null;
+      return res.status(200).json({ ok: true, ...sala, aviso: [enviado, sala.aviso].filter(Boolean).join(' ') || null });
     }
     return res.status(400).json({ error: 'Ação desconhecida' });
   } catch (e) {
