@@ -900,6 +900,11 @@ export function colarGrupo(texto, link, passou = false) {
   return ps.join('\n\n');
 }
 
+/** A resposta não saiu nem na nova tentativa (28/12, Carmen): a pessoa está esperando e o dono precisa saber. Nunca lança. */
+const avisarNaoSaiu = (tel, conv, erro) => registrarAlerta({ chave: `wa:resposta-nao-saiu:${tel}`, origem: 'whatsapp', nivel: 'critico', titulo: `Resposta não saiu para ${conv?.nome || tel}`,
+  detalhe: `A mensagem do Fred falhou no envio e a pessoa está sem resposta. Responda pela conversa. Motivo: ${String(erro?.message || erro).slice(0, 160)}` })
+  .catch((e) => console.error('[wa-resp] aviso de resposta não enviada falhou:', e?.message || e));
+
 /** Uma mensagem só: confirmação, convite ao grupo (se houver link) e, por último, a pergunta que a IA tinha feito. */
 export function juntarConfirmacao(confirmacao, resposta, linkGrupo = null, manter = false) {
   const semLink = String(resposta || '').replace(/https?:\/\/\S+/g, ' ');
@@ -1159,7 +1164,7 @@ async function atender(tel, pendentes) {
   const pronta = canal === 'oficial' && nossas && !retomou
     ? await respostaPronta({ tel, conv, falas: minhasFalas.map((m) => m.texto || ''), nossas, sala })
       .catch((e) => { console.error('[wa-resp] resposta pronta falhou (segue pela IA):', e?.message || e); return e?.incerto ? { incerto: String(e.message) } : null; }) : null;
-  if (pronta?.incerto) { await marcar(meus, { resposta_status: 'erro', resposta_erro: `envio incerto: ${pronta.incerto}`.slice(0, 200) }); return 'erro_envio'; }
+  if (pronta?.incerto) { await marcar(meus, { resposta_status: 'erro', resposta_erro: `envio incerto: ${pronta.incerto}`.slice(0, 200) }); await avisarNaoSaiu(tel, conv, pronta.incerto); return 'erro_envio'; }
   if (pronta) { await marcar(meus, { resposta_status: 'respondida', resposta_erro: pronta }); return pronta; }
 
   const { perfil, perfilDossie, memoriaFinal: memoriaBase, mensagens, estagio, grupo, baseDossie, campanhaAssessoria, posPalestra, critica, histAvaliacao, garantirConvite, convitePeloAnuncio } = await montarContexto(tel, conv, pendentes, null, !!agenda);
@@ -1167,7 +1172,7 @@ async function atender(tel, pendentes) {
   // pela Assessoria não recebem esta pergunta: seguem com a IA.
   if (ofertarPosNota && posPalestra && !ehPagante(perfil) && !retomou) {
     try { await enviarERegistrar(tel, OFERTA_POS_NOTA, canal); }
-    catch (e) { await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) }); return 'erro_envio'; }
+    catch (e) { await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) }); await avisarNaoSaiu(tel, conv, e); return 'erro_envio'; }
     await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'avaliacao_oferta' });
     await registrarOferta(tel, conv, 'curso');
     return 'avaliacao_oferta';
@@ -1546,6 +1551,7 @@ async function atender(tel, pendentes) {
   catch (e) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) });
     if (agendaFeita) await avisarDonoAgenda(sb, { titulo: '⚠️ Resposta sobre a reunião não saiu', corpo: `${conv?.nome || tel}: a agenda pode ter sido atualizada, mas a mensagem falhou. Confira a conversa.`, tag: `wa-${conv?.chamado_id || tel}` });
+    else await avisarNaoSaiu(tel, conv, e);
     return 'erro_envio';
   }
   // 13/12 (bug bounty): marca 'respondida' ANTES do espelho. O espelho vinha primeiro e o `sb()` lança em

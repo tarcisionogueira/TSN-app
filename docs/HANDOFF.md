@@ -6,6 +6,11 @@
 
 
 
+## 28/12 — Resposta do Fred que a Meta recusou: nova tentativa e aviso
+
+- **Medida (30 dias):** três contatos com falha de envio; só a Carmen ficou sem nenhuma resposta (Meta 500, #131000). Não havia nova tentativa nem aviso.
+- **`enviarTextoOficial` repete só o que a Meta declarou não ter enviado** (131000, 131016, 130429, 131056). Timeout ou corpo ilegível não repete: pode ter chegado. Se falhar de vez, alerta crítico ao dono.
+
 ## 28/12 — Fred: imóvel só para plano pago; no gratuito, dossiê e o produto certo
 
 - **Decisão do dono:** sem plano pago, o Fred não sugere, busca, conta, descreve nem analisa imóvel. Ele entende a pessoa, monta o dossiê e direciona ao produto que o dossiê aponta. Substitui 21/12 (dizia quantos imóveis havia e a faixa de lances).

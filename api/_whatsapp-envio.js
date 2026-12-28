@@ -95,18 +95,31 @@ export async function enviarTextoEvolution(para, texto, {
   return id;
 }
 
-export async function enviarTextoOficial(para, texto, { token = process.env.WA_TOKEN, phoneId = process.env.WA_PHONE_NUMBER_ID, fetchImpl = fetch } = {}) {
-  const r = await fetchImpl(`${GRAPH}/${phoneId}/messages`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messaging_product: 'whatsapp', to: para, type: 'text', text: { body: String(texto).slice(0, 4000), preview_url: true } }),
-    signal: AbortSignal.timeout(15000),
-  });
-  const j = await r.json().catch(() => null);
-  // `.ok` não basta sozinho: sem `messages[0].id` não há prova de que a Meta aceitou (forma nº 1).
-  const wamid = j?.messages?.[0]?.id;
-  if (!r.ok || !wamid) throw new Error(`Meta ${r.status}: ${j?.error?.message || 'sem id da mensagem'}`.slice(0, 200));
-  return wamid;
+/**
+ * NOVA TENTATIVA (28/12): a Meta respondeu 500 (#131000) à resposta da Carmen e ninguém tentou de novo. Só repete quando a Meta
+ * DECLARA que não enviou, por motivo passageiro (código no corpo). Timeout, queda de rede ou corpo ilegível = pode ter entregue:
+ * não repete, para ninguém receber em dobro. Espera em ms; o limite por par (131056) libera uma mensagem a cada 6 s.
+ */
+const ESPERAS_META = { 131000: [1500, 4000], 131016: [1500, 4000], 130429: [2000, 4000], 131056: [6500] };
+const dormir = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+
+export async function enviarTextoOficial(para, texto, { token = process.env.WA_TOKEN, phoneId = process.env.WA_PHONE_NUMBER_ID, fetchImpl = fetch, esperar = dormir } = {}) {
+  for (let feitas = 0; ; feitas += 1) {
+    const r = await fetchImpl(`${GRAPH}/${phoneId}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', to: para, type: 'text', text: { body: String(texto).slice(0, 4000), preview_url: true } }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const j = await r.json().catch(() => null);
+    // `.ok` não basta sozinho: sem `messages[0].id` não há prova de que a Meta aceitou (forma nº 1).
+    const wamid = j?.messages?.[0]?.id;
+    if (r.ok && wamid) return wamid;
+    const espera = r.ok ? undefined : ESPERAS_META[j?.error?.code]?.[feitas];
+    if (!espera) throw new Error(`Meta ${r.status}: ${j?.error?.message || 'sem id da mensagem'}`.slice(0, 200));
+    console.warn(`[wa-envio] Meta ${r.status} (#${j.error.code}); nova tentativa em ${espera} ms`);
+    await esperar(espera);
+  }
 }
 
 /** Mostra "digitando…" na conversa (até 25 s ou até a resposta) e marca como lida a mensagem dela. Só oficial; sem custo. Nunca lança. */

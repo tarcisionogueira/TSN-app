@@ -21,6 +21,7 @@
     "testar:recuperacao-entrada": "node scripts/testes/recuperacao-entrada.mjs",
     "testar:wa-venda": "node scripts/testes/wa-venda.mjs",
     "testar:wa-sem-imovel": "node scripts/testes/wa-sem-imovel.mjs",
+    "testar:wa-envio-nova-tentativa": "node scripts/testes/wa-envio-nova-tentativa.mjs",
     "testar:wa-pago-sem-acesso": "node scripts/testes/wa-pago-sem-acesso.mjs",
     "testar:wa-reuniao": "node scripts/testes/wa-reuniao.mjs",
     "testar:wa-agenda": "node scripts/testes/wa-agenda.mjs",
