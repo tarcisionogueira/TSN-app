@@ -343,7 +343,8 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   const momento = grupo ? momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo, semEmail, querVaga, workshop, recusou }) : null;
   const convitePeloAnuncio = !!momento?.convite;
   const textoGrupo = grupo ? `\n\n## GRUPO DO LANÇAMENTO "${grupo.titulo}": ${momento.texto}` : '';
-  const textoBairro = textoBairros(baseDossie, mensagens);
+  // Bairro só muda a ordem dos imóveis mostrados: sem plano pago não há o que ordenar (28/12, dono).
+  const textoBairro = podeReceberImoveis(perfil) ? textoBairros(baseDossie, mensagens) : '';
   const textoEncerrar = !textoBairro && conversaCompleta({ conv, perfil: baseDossie, grupo: campanhaAssessoria ? null : grupo, hist }) ? `\n\n## ENCERRAMENTO: ${TEXTO_ENCERRAR}` : '';
   const textoRitmo = '\n\n## OBJETIVO DESTA CONVERSA: (dono, 15/12) três focos, nesta ordem, sempre como conversa: (1) PREENCHER O DOSSIÊ, uma pergunta por mensagem; '
     + (grupo?.data && Date.parse(grupo.data) > Date.now()
@@ -465,7 +466,7 @@ const ROLES_PAGANTES = ['top2', 'top2_anual', 'assessorado', 'assessorado_anual'
 const ROLES_IMOVEIS = new Set([...ROLES_PAGANTES, 'combo', 'combo_anual', 'admin', 'consultor']);
 export const podeReceberImoveis = (perfil) => !!(perfil && ROLES_IMOVEIS.has(perfil.role));
 
-/** Texto para a IA quando quem pediu imóveis não tem plano que os inclua: conta quantos, não mostra, direciona. */
+/** Plano pago que não cobre imóvel (veículos); quem não tem plano pago nem chega aqui desde 28/12 (_wa-sem-imovel.js). Conta quantos, não mostra, direciona. */
 export function textoImoveisSemPlano({ grupo = null } = {}) {
   return '\n\nIMÓVEIS SÃO DO PLANO PAGO: esta pessoa não tem plano que inclua imóveis. NÃO mande imóvel, exemplo, endereço nem link (nem de imóvel, nem da Busca) e não diga que separou imóveis.'
     + ' Em 1 ou 2 frases diga QUANTOS encontrou no filtro dela (e a faixa de lances, se vier acima) e que o perfil dela já fica guardado para a busca.'
@@ -501,7 +502,7 @@ export function textoNivelAtendimento(perfil = null) {
   }
   return '\n\n## NÍVEL DE ATENDIMENTO: BÁSICO (contato sem plano pago — conta grátis ou ainda sem conta). Para todos vale:'
     + ' (1) conhecer a pessoa e completar o DOSSIÊ; (2) dúvida de leilão: NÃO tire; fale com propriedade em uma frase e direcione ao agendamento ou ao produto pago (bloco LEILÃO);'
-    + ' (3) CONSULTAR o acervo pelo filtro dela ([[ACERVO]]) e dizer QUANTOS imóveis há e a faixa de lances — mas imóvel com link, leiloeiro, edital e análise é do plano pago: não mande imóvel nem link; direcione ao Investidor Pro ou à palestra/grupo vigente;'
+    + ' (3) IMÓVEL é só do plano pago: não sugira, busque, conte nem descreva; o que ela contar de cidade, tipo e valor vai para o DOSSIÊ, e é ele que diz qual produto apresentar;'
     + ' (4) planos, cursos, preços, cadastro, acesso e pagamento; (5) pedido de pessoa: siga o bloco REUNIÃO COM O ESPECIALISTA.'
     + ' Respostas CURTAS: no máximo 3 parágrafos pequenos. NÃO faça aqui o trabalho do plano pago:'
     + ' analisar um imóvel específico (edital, matrícula, ocupação, dívidas, viabilidade), calcular custos e lucro de um arremate, definir estratégia ou valor de lance,'
@@ -509,7 +510,8 @@ export function textoNivelAtendimento(perfil = null) {
     + ' Quando ela pedir uma dessas coisas (não há limite de mensagens; o limite é de ASSUNTO): (a) mostre em uma frase que domina o assunto, sem resolver;'
     + ' (b) explique que o resto é benefício do plano pago: no Investidor Pro ela tem o ASSESSOR DE LEILÃO COM IA NO WHATSAPP completo (tira dúvidas a fundo sobre edital, matrícula e riscos, monta a conta do arremate, busca imóveis no perfil dela e pede o relatório do imóvel por mensagem),'
     + ' além de gerar ela mesma os relatórios de cada imóvel. Liste os benefícios em itens curtos, um por linha, com hífen (texto puro): quem é o leiloeiro, link do lote, edital e matrícula; relatório de viabilidade e análise documental e jurídica; 10 relatórios mercadológicos + 10 documentais por mês; comparativos de mercado e rentabilidade do aluguel; todos os eBooks; o Assessor de leilão com IA no WhatsApp.'
-    + ' (c) pergunte se faz sentido para ela ter o Investidor Pro e marque [[OFERTA: investidor_pro]]; o link do CATÁLOGO só depois do sim. Se ela já disse que quer arrematar com alguém do lado, o caminho é a Assessoria (escada de oferta).'
+    + ' (c) o produto que você apresenta é o que o DOSSIÊ dela aponta (TRIAGEM POR PRODUTO), não o Investidor Pro por padrão: quer arrematar com alguém do lado e tem a reserva, a Assessoria; quer aprender, o curso; quer analisar sozinha, o Investidor Pro. Sem dossiê para decidir, faça a pergunta que falta em vez de ofertar.'
+    + ' Ao apresentar, pergunte se faz sentido para ela e marque [[OFERTA: assessoria]], [[OFERTA: curso]] ou [[OFERTA: investidor_pro]]; o link do CATÁLOGO só depois do sim.'
     + ' Não repita essa recomendação em mensagens seguidas: se ela recusou, siga no nível básico, sem passar a tirar dúvida de leilão.';
 }
 
@@ -519,7 +521,7 @@ export function textoNivelAtendimento(perfil = null) {
 // de a pessoa confirmar o interesse. Quem já é da Assessoria não recebe o bloco.
 export function textoAssessoria(perfil = null, comAgenda = false) {
   if (perfil && ['assessorado', 'assessorado_anual'].includes(perfil.role)) return '';
-  return '\n\n## ASSESSORIA (maior valor; siga): QUANDO APRESENTAR: ela procura algo específico ou difícil de achar (perto da praia, sítio, chácara, um bairro ou condomínio certo) e os imóveis mostrados não atenderam; ou quer que alguém procure por ela; ou quer já arrematar com alguém do lado; ou é o AVATAR DA ASSESSORIA: tem R$ 100 mil ou mais disponíveis hoje ou quer construir patrimônio e renda segura para a família (filhos, netos) e pede segurança. '
+  return '\n\n## ASSESSORIA (maior valor; siga): QUANDO APRESENTAR: ela procura algo específico ou difícil de achar (perto da praia, sítio, chácara, um bairro ou condomínio certo); ou quer que alguém procure por ela; ou quer já arrematar com alguém do lado; ou é o AVATAR DA ASSESSORIA: tem R$ 100 mil ou mais disponíveis hoje ou quer construir patrimônio e renda segura para a família (filhos, netos) e pede segurança. '
     + 'Se você já mostrou imóveis nesta conversa, pode apresentar mesmo que o ESTÁGIO ainda seja CONHECER. '
     + 'COMO: ligue ao pedido dela e diga em 2 ou 3 frases que, na Assessoria, o nosso time busca os imóveis para ela, confere edital, matrícula e riscos e acompanha a compra do lance até a posse, com advogado de confiança: o que ela compra é SEGURANÇA para o primeiro arremate. Termine perguntando se ela quer saber mais e marque [[OFERTA: assessoria]]. Sem link nessa primeira vez; preço (do CATÁLOGO) só se ela perguntar. Nunca prometa achar o imóvel nem prazo. '
     + (comAgenda ? 'CONFIRMOU O INTERESSE ("quero", "sim, como funciona?", "como contrato?"): responda em 1 ou 2 frases o que ela perguntou, complete o que faltar (cidade, objetivo, se quer comprar logo e a reserva, uma pergunta por mensagem) e, SÓ com as quatro respostas e R$ 100 mil ou mais disponíveis hoje, ofereça os horários da reunião por vídeo pelo bloco AGENDA DA REUNIÃO ([[AGENDA: oferecer]]). Marque [[OFERTA: assessoria]]. '
@@ -838,9 +840,9 @@ export function fraseSoMarcador(out, nomeConversa) {
   return `Combinado${nome}!`;
 }
 
-/** Ela acabou de dizer o valor que perguntamos e a IA não consultou o acervo: refaz UMA vez, para mostrar imóveis. */
+/** Ela acabou de dizer o valor que perguntamos e a IA não consultou o acervo: refaz UMA vez, para mostrar imóveis. Só plano pago (28/12, dono). */
 async function cobrarBusca(out, { mensagens, memoria, catalogo }) {
-  if (!out || out.acervo || out.escalar || !respondeuFaixa(mensagens)) return out;
+  if (!completoNa(memoria) || !out || out.acervo || out.escalar || !respondeuFaixa(mensagens)) return out;
   const de_novo = await responderSuporte({ completo: completoNa(memoria), mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
     instrucaoInterna: 'a pessoa acabou de responder a faixa de valor que você perguntou. Responda APENAS com a linha [[ACERVO: …]] (mais o [[DOSSIE]], se houver dado novo), com a cidade, o tipo e o valor que ela contou na conversa; com mais de uma cidade, use a primeira. Não escreva texto, convite nem pergunta agora. Se você não sabe nem o ESTADO, pergunte só a cidade.' });
   return de_novo?.acervo ? { ...de_novo, dossie: de_novo.dossie || out.dossie, perfilLead: de_novo.perfilLead || out.perfilLead } : out;
@@ -865,7 +867,7 @@ async function cobrarEntrega(out, { mensagens, memoria, catalogo, comAgenda = fa
   const falta = ficouDevendo({ resposta: out.resposta || '', mensagens, entrega: temEntrega(out) || (ligacao && !!out.resposta) });
   if (!falta) return out;
   const nova = await responderSuporte({ completo: completoNa(memoria), mensagens, memoria, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
-    instrucaoInterna: `${falta === 'vazia' ? 'sua resposta saiu vazia: nenhuma palavra chegaria à pessoa (se você tentou o ACERVO, faltou a sigla do estado em uf=)' : falta === 'busca' ? 'você escreveu um link da Busca por conta própria, e ele não abre: o sistema é quem monta' : falta === 'aceite' ? 'a pessoa ACEITOU o que você ofereceu (imóveis ou link) e sua resposta não entregou' : falta === 'contato' ? 'sua resposta diz que o pedido está registrado ou que alguém da equipe vai entrar em contato. Isso NÃO acontece: ninguém vai chamar. Reescreva sem essa promessa. ' + (comAgenda ? 'Se ela quer falar com um especialista e já contou cidade, objetivo, que quer comprar logo e que tem R$ 100 mil ou mais disponíveis, ofereça os horários com a linha [[AGENDA: oferecer]]; se falta um desses dados, pergunte só ele' : 'Se ela quer falar com um especialista, tem o perfil do bloco REUNIÃO COM O ESPECIALISTA e já deu o e-mail, mande AGORA o link para ela mesma escolher dia e hora: https://www.bidprobrasil.com.br/#/agendar ; se falta o e-mail, peça o e-mail') + '. Sem interesse em reunião, resolva por aqui com as soluções da plataforma' : 'sua resposta promete mandar algo depois, e você não consegue escrever depois'}. Se são imóveis ou busca e você sabe ao menos o ESTADO, responda APENAS com a linha [[ACERVO: …]] com o que ela contou. Se é um link do CATÁLOGO e ela já disse sim ao produto, escreva o link agora; se ainda não disse, pergunte se faz sentido para ela. Se falta a cidade, pergunte só a cidade. Não prometa nada para depois.` });
+    instrucaoInterna: `${falta === 'vazia' ? 'sua resposta saiu vazia: nenhuma palavra chegaria à pessoa (se você tentou o ACERVO, faltou a sigla do estado em uf=)' : falta === 'busca' ? 'você escreveu um link da Busca por conta própria, e ele não abre: o sistema é quem monta' : falta === 'aceite' ? 'a pessoa ACEITOU o que você ofereceu (imóveis ou link) e sua resposta não entregou' : falta === 'contato' ? 'sua resposta diz que o pedido está registrado ou que alguém da equipe vai entrar em contato. Isso NÃO acontece: ninguém vai chamar. Reescreva sem essa promessa. ' + (comAgenda ? 'Se ela quer falar com um especialista e já contou cidade, objetivo, que quer comprar logo e que tem R$ 100 mil ou mais disponíveis, ofereça os horários com a linha [[AGENDA: oferecer]]; se falta um desses dados, pergunte só ele' : 'Se ela quer falar com um especialista, tem o perfil do bloco REUNIÃO COM O ESPECIALISTA e já deu o e-mail, mande AGORA o link para ela mesma escolher dia e hora: https://www.bidprobrasil.com.br/#/agendar ; se falta o e-mail, peça o e-mail') + '. Sem interesse em reunião, resolva por aqui com as soluções da plataforma' : 'sua resposta promete mandar algo depois, e você não consegue escrever depois'}. ${completoNa(memoria) ? 'Se são imóveis ou busca e você sabe ao menos o ESTADO, responda APENAS com a linha [[ACERVO: …]] com o que ela contou.' : 'Se eram imóveis ou busca, diga em uma frase que isso faz parte do plano pago e siga com a próxima pergunta do dossiê ou com o produto que se encaixa nele.'} Se é um link do CATÁLOGO e ela já disse sim ao produto, escreva o link agora; se ainda não disse, pergunte se faz sentido para ela. Se falta a cidade, pergunte só a cidade. Não prometa nada para depois.` });
   // A segunda só vale se resolveu: entregou, ou ao menos parou de prometer.
   if (!nova || !(temEntrega(nova) || (nova.resposta && !ficouDevendo({ resposta: nova.resposta, mensagens: [], entrega: false })))) {
     console.warn('[wa-resp] resposta ficou devendo a entrega e a refeita não resolveu:', falta);

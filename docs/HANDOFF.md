@@ -6,6 +6,13 @@
 
 
 
+## 28/12 — Fred: imóvel só para plano pago; no gratuito, dossiê e o produto certo
+
+- **Decisão do dono:** sem plano pago, o Fred não sugere, busca, conta, descreve nem analisa imóvel. Ele entende a pessoa, monta o dossiê e direciona ao produto que o dossiê aponta. Substitui 21/12 (dizia quantos imóveis havia e a faixa de lances).
+- **Código:** `api/_wa-sem-imovel.js`. Quem não paga recebe `SEM_IMOVEL` no lugar do bloco do acervo; `responderSuporte` confere a resposta pronta, refaz uma vez e, se insistir, tira a frase. `[[ACERVO]]` de quem não paga nunca chega ao respondedor. A pergunta de bairros também ficou só para pagantes.
+- **Oferta pelo dossiê:** o bloco BÁSICO mandava sempre ao Investidor Pro; agora segue a TRIAGEM POR PRODUTO.
+- **Diretrizes:** `20261228_ia_imovel_so_plano_pago.sql`. Teste com frases reais: `scripts/testes/wa-sem-imovel.mjs`.
+
 ## 28/12 — 56 fotos numa conversa: o comprovante que não era e a resposta repetida
 
 - **Não houve duplicação:** a pessoa mandou 56 imagens diferentes em ~20 s, depois de o Fred convidar ("pode me mandar os que chamaram sua atenção"). Nenhum pagamento no Mercado Pago após o link.

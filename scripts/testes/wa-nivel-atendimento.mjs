@@ -29,8 +29,8 @@ for (const p of [null, { role: 'explorador' }, { role: 'veiculos' }]) assert.ok(
 assert.match(textoImoveisSemPlano(), /NÃO mande imóvel/); assert.match(textoImoveisSemPlano(), /OFERTA: investidor_pro/);
 assert.match(textoImoveisSemPlano({ grupo: { link: 'x' } }), /palestra/);
 const basico = textoNivelAtendimento({ role: 'explorador' });
-assert.ok(!/link aberto/.test(basico)); assert.match(basico, /não mande imóvel nem link/);
-console.log('ok — imóveis com link só para pagante; gratuito recebe a contagem e o direcionamento');
+assert.ok(!/link aberto/.test(basico)); assert.match(basico, /IMÓVEL é só do plano pago: não sugira, busque, conte nem descreva/);
+console.log('ok — imóveis com link só para pagante; gratuito recebe só o direcionamento');
 
 // 21/12 (dono): perfil "Deus é maior", ".", emoji → a IA pergunta como prefere ser chamada, uma vez.
 assert.match(textoComoChamar({ conv: { nome: 'Deus é maior 🙌' } }), /como você prefere que eu te chame/);
