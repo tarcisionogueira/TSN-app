@@ -13,7 +13,7 @@
 - **Quem falta sem o dossiê completo** (dono): a mensagem retoma a pergunta que falta do roteiro, sem sugerir remarcar.
 - **Situação às 10h de 28/12:** publicado na `main` (`587aa16`), migração aplicada, deploy e CI verdes. 865 (Claude sem saldo) resolvida: o dono recarregou e
   o app voltou a usar o Claude. Seguem abertas a 866 (1º lembrete de 10 minutos e reunião de 29/12 às 9h) e a 867 (ver em conversa real o interesse sair da
-  ficha após uma recusa). Uma tarefa agendada confere a resposta da cliente de hora em hora e se encerra em 29/12 às 9h20.
+  ficha após uma recusa). O dono acompanha as duas diretamente.
 
 ## 28/12 — Encerramento da sessão (conversas do WhatsApp e agenda)
 
