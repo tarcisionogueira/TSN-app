@@ -11,7 +11,7 @@
  * Roda no Edge e no Node (só fetch). Toda resposta do Google é conferida: "sem transcrição" só é gravado
  * quando o Google DISSE que não há, nunca porque a leitura falhou.
  */
-import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
+import { avisarNoCelular, equipeDaReuniao } from './_push-equipe.js';
 import { enviarEmail } from './_email.js';
 import { tokenGoogle, temEscopoMeet, registrarErroGoogle } from './_google.js';
 
@@ -66,13 +66,14 @@ async function criarSpace(token, config) {
  * Toda reunião agendada tem de ser transcrita (dono, 23/12). Quando a sala não sai ou sai sem transcrição, a equipe fica
  * sabendo na hora, por qualquer caminho que tenha marcado: celular e, sem aparelho, e-mail. Nunca lança.
  */
-async function avisarSemTranscricao({ inicioISO, origem, motivo }) {
+async function avisarSemTranscricao({ inicioISO, origem, refId, motivo }) {
   const quando = new Date(inicioISO).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
   const title = 'Reunião sem transcrição'; const url = origem === 'avaliacao' ? '/#/atendimento?modo=agenda' : '/#/admin';
   const body = `${quando}: ${origem === 'avaliacao' ? 'abra a Agenda e toque em "Criar sala com transcrição"' : 'confira a sala desta reunião'}. Motivo: ${motivo}`;
   try {
     const admins = ((await sb('GET', 'perfis?role=eq.admin&ativo=is.true&select=id')) || []).map((x) => x.id);
-    const p = await avisarNoCelular([...admins, (await atendentePadraoWa())?.id], { title, body, url, tag: `sem-transcricao-${inicioISO}` });
+    const [pessoa] = origem === 'avaliacao' && refId ? (await sb('GET', `agenda_avaliacao?id=eq.${encodeURIComponent(refId)}&select=telefone,reservado_em`)) || [] : [];
+    const p = await avisarNoCelular(await equipeDaReuniao(admins, pessoa), { title, body, url, tag: `sem-transcricao-${inicioISO}` });
     if (p.enviados) return;
     const texto = body.replace(/[<>&]/g, ' ');
     const r = await enviarEmail({ to: process.env.ADMIN_ALERT_EMAIL || 'tarcisio@bidprobrasil.com.br', subject: `${title}: ${quando}`, html: `<p>${texto}</p>`, text: texto, meta: { tipo: 'agenda_aviso' } });

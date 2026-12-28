@@ -25,6 +25,12 @@
 - **Agora:** `src/lib/link-busca.js` monta (e-mail) e lê (Busca) o mesmo link, com todos os filtros, bairros e raio; o formato antigo segue aceito. **Filtro novo na Busca entra também ali.**
 - **Qual filtro:** o salvo mais recente; sem salvo, a última busca, só se incluir a cidade de que o e-mail fala; senão, a busca simples como antes. O recorte do link fica na sessão. Teste: `testar:link-busca`.
 
+## 28/12 — Encerramento da sessão "filtros de bairro na busca"
+
+- **Origem:** relato do dono sobre uma conta criada no dia; o rastro em `eventos_atividade` confirmou (bairro marcado de novo ao voltar do imóvel). Os dois itens acima estão em produção (commits 7566f52 e 9eba1ca).
+- **Fica para conferir:** o 1º envio real do e-mail com o link novo (em `pendencias_projeto`, P2, revisar 30/12).
+- **Visto de passagem, não tratado:** `rpc/veiculos_cidades` com "statement timeout" em `/veiculos` (10 ocorrências, última 28/12 11:15 UTC); ver a pendência 480 (compute do Supabase).
+
 ## 28/12 — Reunião negada a quem tem R$ 100 mil
 
 - **Caso Carmen:** respondeu "100 mil disponíveis" e ouviu que a reunião é para quem tem R$ 100 mil ou mais. O log diz `sem reunião: reserva`; ela não tem conta e o dossiê tinha 100000, então o valor menor veio da leitura da conversa pela IA (o número exato que ela devolveu não fica gravado).
@@ -115,6 +121,13 @@
 - **Regra "ONDE EXPORTAR" (dono):** longo ou pesado na nuvem; curto e simples no PC pelo chip da Intel; o Claude decide sozinho. Está na skill `cortes-de-video`
   da conta claude.ai, no `CLAUDE.md` da pasta do editor e na memória local. Conferir no próximo vídeo: #859.
 - **Transcrição no PC:** o `faster-whisper` 1.2.1 está em `C:\Servidor\venv`, não no Python padrão. O `--legenda` do `react.py` precisa ser rodado com esse Python (não testado).
+
+## 28/12 — Encerramento da sessão de 26/12 (economia de IA, áudios e reuniões)
+
+- **No ar e conferido em 28/12:** `reuniao_confirma` e `reuniao_lembrete_1h` aprovados pela Meta; 4 pedidos de confirmação enviados em 27/12 e o primeiro lembrete por
+  modelo em 28/12. Gemini com crédito: relatórios a US$ 0,07 (2 de 10 para o aviso de avaliação) e os áudios recebidos desde a recarga foram todos transcritos.
+- **Áudios que falharam sem crédito:** os 9 foram transcritos; quem estava sem resposta e com a janela aberta foi respondido.
+- **Aberto:** só a área construída do lote de Rio Claro (leilão em 04/01), que espera o dono. Está em `pendencias_abertas()`.
 
 ## 26/12 — Confirmação da reunião 24 h antes, por modelo, e lembrete 1 h antes
 

@@ -1144,7 +1144,7 @@ async function atender(tel, pendentes) {
       try { await enviarERegistrar(tel, a.texto, canal, a.tipo); }
       catch (e) {
         await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) });
-        await avisarDonoAgenda(sb, { titulo: '⚠️ Resposta sobre a reunião não saiu', corpo: `${conv?.nome || tel}: a agenda foi atualizada, mas a mensagem falhou. Confira a conversa.`, tag: `wa-${conv?.chamado_id || tel}` });
+        await avisarDonoAgenda(sb, { pessoa: { telefone: tel }, titulo: '⚠️ Resposta sobre a reunião não saiu', corpo: `${conv?.nome || tel}: a agenda foi atualizada, mas a mensagem falhou. Confira a conversa.`, tag: `wa-${conv?.chamado_id || tel}` });
         return 'erro_envio';
       }
       await marcar(meus, { resposta_status: 'respondida', resposta_erro: 'agenda' });
@@ -1551,7 +1551,7 @@ async function atender(tel, pendentes) {
   try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
   catch (e) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) });
-    if (agendaFeita) await avisarDonoAgenda(sb, { titulo: '⚠️ Resposta sobre a reunião não saiu', corpo: `${conv?.nome || tel}: a agenda pode ter sido atualizada, mas a mensagem falhou. Confira a conversa.`, tag: `wa-${conv?.chamado_id || tel}` });
+    if (agendaFeita) await avisarDonoAgenda(sb, { pessoa: { telefone: tel }, titulo: '⚠️ Resposta sobre a reunião não saiu', corpo: `${conv?.nome || tel}: a agenda pode ter sido atualizada, mas a mensagem falhou. Confira a conversa.`, tag: `wa-${conv?.chamado_id || tel}` });
     else await avisarNaoSaiu(tel, conv, e);
     return 'erro_envio';
   }
@@ -1733,7 +1733,7 @@ async function passarAgendaAoDono(tel, conv, motivo) {
   await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { escalada_em: new Date().toISOString(), escalada_motivo: motivo.slice(0, 200), agenda_tentativas: 0,
     ia_pausada_ate: new Date(Date.now() + PAUSA_ESCALADA_MS).toISOString() }, 'return=minimal').catch((e) => console.error('[wa-resp] pausa da agenda não gravada:', e?.message || e));
   await passarParaAssessoria(conv?.chamado_id);
-  await avisarDonoAgenda(sb, { titulo: `📅 ${String(conv?.nome || 'Contato').slice(0, 60)} precisa de você para a reunião`, corpo: `${motivo}. A IA está pausada nesta conversa.`, tag: `wa-${conv?.chamado_id || tel}` });
+  await avisarDonoAgenda(sb, { pessoa: { telefone: tel }, titulo: `📅 ${String(conv?.nome || 'Contato').slice(0, 60)} precisa de você para a reunião`, corpo: `${motivo}. A IA está pausada nesta conversa.`, tag: `wa-${conv?.chamado_id || tel}` });
 }
 /** Com reunião futura (pela conversa ou pelo site), não cabem retorno de oferta nem retomada. Leitura falhou = não manda. */
 async function temReuniaoFutura(tel) {

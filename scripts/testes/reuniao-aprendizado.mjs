@@ -81,4 +81,6 @@ assert.equal(montarHorario(marcada).transcricao, 'aguardando');
 assert.equal(montarHorario({ ...marcada, meet_space: null }).transcricao, 'sem_sala');
 assert.equal(montarHorario(marcada, { sala: { status: 'sem_transcricao', ultimo_erro: 'ninguém entrou na sala' } }).motivo, 'ninguém entrou na sala');
 assert.equal(montarHorario(marcada, { transcricao: { analise_status: 'pronta', analise: { resumo: 'ok' } } }).transcricao, 'pronta');
+// 28/12: reunião que o consultor não vê vira só "ocupado", sem nenhum dado da pessoa.
+assert.deepEqual(montarHorario(marcada, { oculta: true, chamadoId: 'x' }), { id: marcada.id, inicio: marcada.inicio, duracao_min: marcada.duracao_min, situacao: 'ocupado' });
 console.log('agenda-reunioes: ok');
