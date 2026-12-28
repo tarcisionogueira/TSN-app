@@ -338,7 +338,9 @@ const testes = {
     aprov('reuniao_confirma'); novo(); await pedir(); assert.equal(h.confirmar_status, 'enviado'); assert.ok(!h.confirmar_prazo_em); await cancelar(); assert.ok(h.reservado_em);
     // O modelo com prazo avisa: antes das 20h nada; às 20h cancela, avisa a pessoa e a equipe e tira do Google.
     aprov('reuniao_confirma', 'reuniao_confirma_prazo', 'reuniao_cancelada'); novo(); await pedir(); assert.deepEqual(w.log.modelos, ['reuniao_confirma_prazo']);
-    await cancelar(FIM - 60e3); assert.ok(h.reservado_em); assert.equal((await cancelar()).agenda_canceladas_sem_confirmacao, 1); assert.ok(!h.reservado_em); assert.deepEqual(w.log.cancelados, ['ev9']); assert.equal(w.log.modelos[1], 'reuniao_cancelada'); assert.match(w.log.avisos.at(-1), /não confirmou/);
+    await cancelar(FIM - 60e3); assert.ok(h.reservado_em); assert.equal((await cancelar()).agenda_canceladas_sem_confirmacao, 1); assert.ok(!h.reservado_em); assert.deepEqual(w.log.cancelados, ['ev9']); assert.equal(w.log.modelos.length, 1, 'cancelamento nunca gasta modelo pago'); assert.equal(env.length, 0); assert.match(w.log.avisos.at(-1), /não confirmou/);
+    const emails = []; w.d.email = async (m) => { emails.push(m); return { ok: true }; };
+    novo({ email: 'a@b.com' }); await pedir(); await cancelar(); assert.equal(emails.length, 1); assert.equal(emails[0].to, 'a@b.com'); assert.match(emails[0].text, /foi cancelada/);
     // Avisada ao marcar (reserva nova): vale até com o modelo antigo.
     aprov('reuniao_confirma'); novo({ reservado_em: '2026-12-28T18:00:00Z', inicio: '2026-12-30T12:00:00Z' }); await pedir(PED + 24 * 3600e3); assert.equal(h.confirmar_prazo_em, '2026-12-29T23:00:00.000Z'); h.inicio = '2026-12-29T12:00:00Z';
     // Conversa aberta: o prazo vai na mensagem comum. Pedido depois das 18h: sem prazo.

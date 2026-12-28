@@ -5,6 +5,10 @@
 ---
 
 
+## 28/12 — Aviso de reunião cancelada sem custo
+- **Dono:** o aviso de cancelamento sai pelo WhatsApp só com a janela de 24 h aberta; fechada, vai por e-mail. O modelo pago `reuniao_cancelada` não é mais usado (`avisarCancelada`, `api/_wa-agenda.js`).
+- **Sem e-mail e com a janela fechada:** a pessoa não é avisada e a equipe recebe "O aviso à pessoa não saiu". O pedido de confirmação e o lembrete seguem com modelo.
+
 ## 28/12 (manhã): sala trocada sem aviso, falta na reunião e interesse recusado
 - **Sala:** o botão "Criar sala com transcrição" trocava o link de quem já o tinha recebido; duas pessoas ficaram com um link e a agenda com outro.
   Agora o link novo vai pelo WhatsApp na hora e, sem como avisar (janela de 24 h fechada), a sala não é trocada (`planoDaTroca`, `api/agenda-reunioes.js`).

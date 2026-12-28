@@ -554,7 +554,7 @@ export const nomeDaConversaAgenda = (conv, r) => nomeDeTratamento(conv?.nome_tra
 /** Texto da mudança feita pela equipe: o dono lê e aprova antes de sair. Puro. */
 export const textoMudanca = (nome, r, livres, agoraMs) => `${comNome(nome, 'surgiu um imprevisto na nossa agenda e preciso trocar a sua reunião')} de ${quando(r.inicio, agoraMs)}. ${livres.length ? `Tenho estes horários livres: ${listaHorarios(livres, agoraMs)}. Qual fica melhor para você?` : 'Qual dia e horário ficam melhores para você?'}`;
 
-const MODELO_CONFIRMA = 'reuniao_confirma', MODELO_PRAZO = 'reuniao_confirma_prazo', MODELO_CANCELADA = 'reuniao_cancelada';
+const MODELO_CONFIRMA = 'reuniao_confirma', MODELO_PRAZO = 'reuniao_confirma_prazo';
 const CONVERSANDO_MS = 30 * 60e3; // falou há menos disso: não interrompe, pede na próxima rodada
 /** O mesmo pedido do modelo, em mensagem comum: conversa aberta não gasta modelo. Puro. */
 export const textoPedeConfirmacao = (nome, r, agoraMs = Date.now(), comPrazo = false) => `Oi${nome ? `, ${nome}` : ''}. Sua reunião por vídeo com o BidPro Brasil está marcada para ${quando(r.inicio, agoraMs)} (horário de Brasília). ${comPrazo ? 'Sem a sua confirmação até as 20h de hoje, ela será cancelada. ' : ''}Você confirma ou prefere outro horário?`;
@@ -665,21 +665,11 @@ export async function cancelarSemConfirmacao({ sb, enviar, agoraMs = Date.now(),
   }
   return out;
 }
-/** Conversa aberta = mensagem comum; fechada = modelo aprovado; sem os dois, e-mail. Devolve se avisou. */
+/** Conversa aberta = mensagem comum (grátis); fechada = e-mail. Nunca modelo pago (dono, 28/12). Devolve se avisou. */
 async function avisarCancelada({ sb, enviar, r, conv, agoraMs, d }) {
   const nome = nomeDaConversaAgenda(conv, r); const texto = textoCancelada(nome, r, agoraMs);
   if (conv?.optout_em) return false;
   if (conv && janelaAberta(conv, agoraMs)) return !!(await enviar(conv, texto, TIPO_AGENDA));
-  try {
-    const t = conv && (await d.modelos()).find((m) => m.name === MODELO_CANCELADA && m.status === 'APPROVED');
-    if (t) {
-      const vars = [nome || 'tudo bem', quando(r.inicio, agoraMs)];
-      const wamid = await d.enviarModelo(conv.telefone, t, vars);
-      await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: conv.telefone, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: TIPO_AGENDA, texto: preencher(paraTela(t).corpo, vars), ocorrido_em: new Date(agoraMs).toISOString() }, 'resolution=ignore-duplicates,return=minimal')
-        .catch((e) => console.error('[wa-agenda] cancelamento enviado e não registrado:', e?.message || e));
-      return true;
-    }
-  } catch (e) { console.error('[wa-agenda] modelo de cancelamento não saiu (tenta o e-mail):', e?.message || e); }
   if (!r.email) return false;
   const corpo = texto.replace(/^Oi/, 'Olá').replace('responda por aqui', 'responda este e-mail');
   const e = await d.email({ to: r.email, replyTo: 'tarcisio@bidprobrasil.com.br', subject: 'Sua reunião com o BidPro foi cancelada', text: `${corpo}\n\nAtenciosamente,\nTarcísio Nogueira\nBidPro Brasil`,
