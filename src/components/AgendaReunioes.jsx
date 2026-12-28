@@ -21,7 +21,7 @@ const SITUACAO = {
   ocupado: ['Ocupado', '#f1f5f9', '#64748b', '#e2e8f0'],
   analista: ['Analista', '#f1f5f9', '#64748b', '#e2e8f0'],
   provisoria: ['A confirmar', '#fffbeb', '#92400e', '#fde68a'],
-  confirmada: ['Confirmada', '#eff6ff', '#1d4ed8', '#bfdbfe'],
+  confirmada: ['Marcada', '#eff6ff', '#1d4ed8', '#bfdbfe'],
   reservada: ['Reservada', '#eff6ff', '#1d4ed8', '#bfdbfe'],
 };
 const TRANSCRICAO = {
@@ -60,6 +60,13 @@ function Copiar({ texto, children, estilo = botao }) {
   );
 }
 
+// Resposta da pessoa ao pedido de confirmação que sai 24 h antes (28/12, dono).
+const PRESENCA = {
+  confirmou: ['Confirmou', '#dcfce7', '#166534'],
+  respondeu: ['Respondeu, veja a conversa', '#fef3c7', '#92400e'],
+  sem_resposta: ['Sem resposta', '#fee2e2', '#991b1b'],
+};
+
 function Reuniao({ h, aoAbrirConversa, aoMudar }) {
   const [ocupado, setOcupado] = useState(false);
   const [msg, setMsg] = useState('');
@@ -76,6 +83,7 @@ function Reuniao({ h, aoAbrirConversa, aoMudar }) {
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <strong style={{ fontSize: 14, color: '#111111' }}>{quando(h.inicio)}</strong>
         <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 9px', borderRadius: 20, background: s[1], color: s[2] }}>{s[0]}</span>
+        {PRESENCA[h.presenca] && <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 9px', borderRadius: 20, background: PRESENCA[h.presenca][1], color: PRESENCA[h.presenca][2] }}>{PRESENCA[h.presenca][0]}</span>}
       </div>
       <div style={{ fontSize: 14, color: '#111111', overflowWrap: 'anywhere' }}><b>{h.nome || 'Sem nome'}</b> <span style={{ color: '#64748b' }}>{telBonito(h.telefone)}</span></div>
       {h.resumo && <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{h.resumo}</div>}

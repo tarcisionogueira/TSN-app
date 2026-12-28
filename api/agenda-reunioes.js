@@ -17,6 +17,7 @@ import { getUser, getUserRoleById } from './_auth.js';
 import { criarSalaMeet } from './_meet.js';
 import { criarEventoAgenda } from './_gcal.js';
 import { conversaDoTelefone } from './_reuniao-aprendizado.js';
+import { respondeuAoPedido } from './_wa-agenda.js';
 import { erroTelefone, normalizarTelefoneBR, formatarTelefone } from './_telefone.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -39,7 +40,7 @@ async function sb(method, path, body, prefer) {
 }
 
 /** Linha da agenda + sala + transcrição → o que a tela mostra. Pura. */
-export function montarHorario(a, { sala = null, transcricao = null, ocupadoPorAnalista = false, chamadoId = null, oculta = false } = {}) {
+export function montarHorario(a, { sala = null, transcricao = null, ocupadoPorAnalista = false, chamadoId = null, ultimaMsg = null, oculta = false } = {}) {
   const reservado = !!a.reservado_em;
   const situacao = reservado ? (a.estado || 'reservada') : ocupadoPorAnalista ? 'analista' : a.ativo ? 'livre' : 'bloqueado';
   const base = { id: a.id, inicio: a.inicio, duracao_min: a.duracao_min, situacao };
@@ -48,6 +49,7 @@ export function montarHorario(a, { sala = null, transcricao = null, ocupadoPorAn
   return {
     ...base, nome: a.nome, telefone: a.telefone, email: a.email, resumo: a.resumo, origem: a.origem, expira_em: a.expira_em || null,
     meet_url: a.meet_url, sala_propria: !!a.meet_space, chamado_id: chamadoId,
+    presenca: a.presenca_em ? 'confirmou' : a.confirmar_status !== 'enviado' ? null : respondeuAoPedido(a, ultimaMsg) ? 'respondeu' : 'sem_resposta',
     transcricao: transcricao ? transcricao.analise_status : sala?.status === 'sem_transcricao' ? 'sem_transcricao' : a.meet_space ? 'aguardando' : 'sem_sala',
     motivo: transcricao?.analise_erro || (sala?.status === 'sem_transcricao' ? sala.ultimo_erro : null),
     analise: transcricao?.analise || null,
@@ -77,11 +79,12 @@ async function listar(papel) {
     Promise.all(reservadas.map((a) => conversaDoTelefone(sb, a.telefone))),
   ]);
   const chamadoDe = new Map(reservadas.map((a, i) => [a.id, conversas[i]?.chamado_id || null]));
+  const falouEm = new Map(reservadas.map((a, i) => [a.id, conversas[i]?.ultima_msg_deles_em || null]));
   const doAnalista = new Set(slots.map((s) => Date.parse(s.data_hora)));
   return {
     horarios: agenda.map((a) => montarHorario(a, {
       sala: salas.find((s) => s.space_name === a.meet_space), transcricao: transcricoes.find((t) => t.meet_space === a.meet_space),
-      ocupadoPorAnalista: doAnalista.has(Date.parse(a.inicio)), chamadoId: chamadoDe.get(a.id), oculta: oculta(a),
+      ocupadoPorAnalista: doAnalista.has(Date.parse(a.inicio)), chamadoId: chamadoDe.get(a.id), ultimaMsg: falouEm.get(a.id), oculta: oculta(a),
     })),
     quentes: quentes.map((q) => ({ nome: q.nome, telefone: q.telefone, chamado_id: q.chamado_id, temperatura: q.temperatura, ultima_msg_em: q.ultima_msg_em })),
   };
@@ -115,7 +118,7 @@ async function marcar(b, res, papel) {
   }
   const erroTel = !telefone ? 'Informe o WhatsApp da pessoa.' : erroTelefone(normalizarTelefoneBR(telefone));
   const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-  const email = String(b.email || '').trim().toLowerCase();
+  const email = (String(b.email || '').trim() || (EMAIL_OK.test(nome) ? nome : '')).toLowerCase(); // e-mail digitado no lugar do nome também vale
   const erro = erroTel || (nome.length < 2 ? 'Informe o nome da pessoa.' : email && !EMAIL_OK.test(email) ? 'E-mail inválido.' : null);
   if (erro) return res.status(400).json({ error: erro });
   const r = await sb('POST', 'rpc/agenda_reservar', {
