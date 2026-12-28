@@ -16,7 +16,7 @@ import { enviarEmail } from './_email.js';
 import { avisarNoCelular, equipeDaReuniao } from './_push-equipe.js';
 import { criarSalaMeet } from './_meet.js';
 import { criarEventoAgenda } from './_gcal.js';
-import { salaPendente } from './_wa-agenda.js';
+import { avisoPrazo, salaPendente } from './_wa-agenda.js';
 import { decidirPeloFormulario } from './_wa-qualificacao.js';
 import { erroNomeCadastro, normalizarNome } from './_nome.js';
 import { erroTelefone, normalizarTelefoneBR, formatarTelefone } from './_telefone.js';
@@ -100,6 +100,7 @@ export default async function handler(req, res) {
         .catch((e) => console.error('[agenda-avaliacao] id do evento não gravado:', e?.message || e));
     } else console.warn('[agenda-avaliacao] sem Google Meet, link fixo do horário:', gm.motivo);
     // Sem a sala, o link fixo (sem transcrição) não é entregue: garantirSalas cria a certa e o link vai antes da reunião (28/12, dono).
+    const prazo = avisoPrazo(slot) ? 'Um dia antes, pedimos a sua confirmação pelo WhatsApp. Sem ela até as 20h da véspera, a reunião é cancelada.' : '';
     const semSala = !gm.sala && salaPendente(slot);
     const avisos = await Promise.allSettled([
       enviarEmail({
@@ -111,10 +112,11 @@ export default async function handler(req, res) {
           <p>Vamos conversar sobre o seu caso: o que você procura, quanto pretende investir e como a Assessoria pode acompanhar a sua compra.</p>
           <p>${semSala ? 'O link para entrar, pelo Google Meet, chega antes da reunião.' : `No horário, é só entrar por este link do Google Meet:<br><a href="${esc(slot.meet_url)}">${esc(slot.meet_url)}</a>`}</p>
           <p>A conversa é transcrita para registro do seu caso e para melhorarmos o nosso atendimento.</p>
+          ${prazo && `<p>${prazo}</p>`}
           <p>Se não puder comparecer, responda este e-mail avisando que remarcamos.</p>
           <p>Até lá!</p>
           <p>Tarcísio Nogueira<br>BidPro Brasil</p></div>`,
-        text: `Olá, ${primeiro}!\n\nSua avaliação individual está confirmada para ${quando} (horário de Brasília), com duração de até 1 hora.\n\nVamos conversar sobre o seu caso: o que você procura, quanto pretende investir e como a Assessoria pode acompanhar a sua compra.\n\n${semSala ? 'O link para entrar, pelo Google Meet, chega antes da reunião.' : `No horário, é só entrar por este link do Google Meet:\n${slot.meet_url}`}\n\nA conversa é transcrita para registro do seu caso e para melhorarmos o nosso atendimento.\n\nSe não puder comparecer, responda este e-mail avisando que remarcamos.\n\nAté lá!\n\nTarcísio Nogueira\nBidPro Brasil`,
+        text: `Olá, ${primeiro}!\n\nSua avaliação individual está confirmada para ${quando} (horário de Brasília), com duração de até 1 hora.\n\nVamos conversar sobre o seu caso: o que você procura, quanto pretende investir e como a Assessoria pode acompanhar a sua compra.\n\n${semSala ? 'O link para entrar, pelo Google Meet, chega antes da reunião.' : `No horário, é só entrar por este link do Google Meet:\n${slot.meet_url}`}\n\nA conversa é transcrita para registro do seu caso e para melhorarmos o nosso atendimento.\n\n${prazo && `${prazo}\n\n`}Se não puder comparecer, responda este e-mail avisando que remarcamos.\n\nAté lá!\n\nTarcísio Nogueira\nBidPro Brasil`,
         meta: { tipo: 'agenda_avaliacao' }, idempotencyKey: `agenda-cliente-${slot.id}`,
       }),
       enviarEmail({
@@ -146,7 +148,7 @@ export default async function handler(req, res) {
       return ok;
     });
     // O link volta na resposta também: a tela mostra a sala mesmo se o e-mail não sair.
-    return res.status(200).json({ ok: true, quando, meet: semSala ? null : slot.meet_url, emailEnviado: saiu[0] });
+    return res.status(200).json({ ok: true, quando, meet: semSala ? null : slot.meet_url, emailEnviado: saiu[0], prazo: prazo || null });
   } catch (e) {
     console.error('[agenda-avaliacao] falhou:', e?.message || e);
     return res.status(500).json({ error: 'Não foi possível concluir agora. Tente de novo em instantes.' });

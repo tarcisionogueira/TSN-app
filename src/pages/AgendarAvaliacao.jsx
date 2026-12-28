@@ -107,6 +107,7 @@ export default function AgendarAvaliacao() {
                 {!feito.meet ? 'O link para entrar, pelo Google Meet, chega antes da reunião.' : <>{feito.emailEnviado ? 'Mandamos a confirmação e o link da sala para o seu e-mail.' : 'Guarde o link abaixo: é por ele que você entra na conversa.'} No horário, é só entrar pelo Google Meet:</>}
               </p>
               {feito.meet && <a href={feito.meet} target="_blank" rel="noreferrer" style={{ display: 'inline-block', background: AZUL, color: '#fff', textDecoration: 'none', padding: '14px 24px', borderRadius: 12, fontWeight: 800, fontSize: 15 }}>Abrir a sala do Meet</a>}
+              {feito.prazo && <p style={{ fontSize: 14, color: '#92400e', lineHeight: 1.6, margin: '16px 0 0' }}>{feito.prazo}</p>}
               <p style={{ fontSize: 13, color: '#64748b', marginTop: 16 }}>Se não puder comparecer, responda o e-mail de confirmação que remarcamos.</p>
             </div>
           ) : fora ? (

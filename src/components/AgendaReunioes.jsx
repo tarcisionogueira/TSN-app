@@ -41,7 +41,7 @@ const primario = { ...botao, background: '#0D63DB', borderColor: '#0D63DB', colo
 const campo = { width: '100%', boxSizing: 'border-box', minHeight: 42, padding: '9px 11px', borderRadius: 9, border: '1px solid #cbd5e1', fontSize: 16, color: '#111111', fontFamily: 'inherit' };
 const rotulo = { display: 'grid', gap: 4, fontSize: 12.5, fontWeight: 700, color: '#475569', minWidth: 0 };
 
-const textoConvite = (nome, inicio, link) => `${primeiroNome(nome)}, sua reunião ficou para ${quando(inicio)} (horário de Brasília). O link para entrar na hora é este: ${link}\n\nA conversa é transcrita para registro do seu caso. Se precisar mudar o horário, é só me avisar por aqui.`;
+const textoConvite = (nome, inicio, link) => `${primeiroNome(nome)}, sua reunião ficou para ${quando(inicio)} (horário de Brasília). O link para entrar na hora é este: ${link}\n\n${Date.parse(inicio) - Date.now() > 24 * 3600e3 ? 'Um dia antes eu te mando um lembrete para confirmar a presença. Sem a confirmação até as 20h da véspera, a reunião é cancelada.\n\n' : ''}A conversa é transcrita para registro do seu caso. Se precisar mudar o horário, é só me avisar por aqui.`;
 
 async function chamar(opts) {
   const r = await apiCall('/api/agenda-reunioes', opts);

@@ -25,6 +25,8 @@ function mundo({ quebra = false } = {}) {
     }
     if (p === 'rpc/agenda_confirmar') { const h = hs[b.p_id - 1]; const ja_era = h.estado === 'confirmada'; h.estado = 'confirmada'; if (b.p_telefone) h.presenca_em = 'x'; return { ok: true, ja_era, reserva: { ...h } }; }
     if (p === 'rpc/agenda_cancelar') { const h = hs[b.p_id - 1]; const reserva = { ...h }; soltar(h); return { ok: true, reserva }; }
+    if (p === 'rpc/agenda_cancelar_sem_confirmacao') { const h = hs[b.p_id - 1]; if (h.confirmouAgora) return { ok: false }; soltar(h); return { ok: true }; }
+    if (p.startsWith('agenda_avaliacao?confirmar_prazo_em=lte')) { const ate = Date.parse(decodeURIComponent(/lte\.([^&]+)/.exec(p)[1])); return hs.filter((h) => h.reservado_em && h.confirmar_status === 'enviado' && Date.parse(h.confirmar_prazo_em) <= ate).map((h) => ({ ...h })); }
     if (p === 'rpc/agenda_provisorias_rodada') return { avisar: [], vencidas: [] };
     if (p === 'rpc/agenda_lembretes_pegar') { const l = hs.filter((h) => h.lembrar && (!h.lembrete_em || (h.lembrete_status === 'aguarda_10min' && h.dez))); l.forEach((h) => { h.lembrete_em = 1; h.lembrete_status = 'enviando'; }); return l.map((h) => ({ ...h })); }
     if (p.startsWith('agenda_avaliacao?confirmar_status=is.null')) return hs.filter((h) => !h.confirmar_status && h.reservado_em && h.estado).map((h) => ({ ...h }));
@@ -321,6 +323,31 @@ const testes = {
     w.d.criarSala = criar; assert.equal((await gs()).agenda_salas, 1); assert.equal(env.length, 1); assert.ok(env[0].includes(`${L}propria`)); await gs(); assert.equal(env.length, 1);
     const antiga = { inicio: '2026-12-29T17:00:00Z', reservado_em: '2026-12-26T12:00:00Z' }; assert.ok(!A.salaPendente(antiga, AGORA), 'o que já estava marcado fica como está');
     assert.ok(!A.salaPendente({ inicio: '2026-12-28T17:00:00Z', reservado_em: '2026-12-28T13:00:00Z' }, Date.parse('2026-12-28T15:30:00Z')), 'a menos de 2 h vale o link fixo');
+  },
+  async '23 sem confirmação até as 20h da véspera: cancela só quem foi avisado; quem escreveu vai para a equipe'() {
+    assert.equal(new Date(A.prazoConfirmar('2026-12-29T12:00:00Z')).toISOString(), '2026-12-28T23:00:00.000Z');
+    const longe = { inicio: '2026-12-30T12:00:00Z', meet_url: 'x', reservado_em: 'x' };
+    assert.match(A.textoConfirmado('Ana', longe, AGORA), /20h da véspera, a reunião é cancelada\.\n\nQual é o seu melhor e-mail/); assert.doesNotMatch(A.textoConfirmado('Ana', { ...longe, presenca_em: 'x' }, AGORA), /cancelada/);
+    assert.doesNotMatch(A.textoConfirmado('Ana', { ...longe, inicio: '2026-12-28T18:00:00Z' }, AGORA), /cancelada/);
+    const w = mundo(); const h = w.hs[2]; const PED = Date.parse('2026-12-28T13:00:00Z'), FIM = Date.parse('2026-12-28T23:00:00Z'); const env = []; const enviar = async (_c, t) => { env.push(t); return true; };
+    const novo = (x) => { Object.assign(h, { telefone: TEL, estado: 'confirmada', nome: 'Paulo Teste', reservado_em: '2026-12-26T12:00:00Z', gcal_evento_id: 'ev9', confirmar_status: null, confirmar_prazo_em: null, presenca_em: null, sem_resposta_aviso_em: null, confirmouAgora: false, ...x }); env.length = 0; w.log.avisos.length = 0; w.log.cancelados.length = 0; w.log.modelos.length = 0; w.log.msgs.length = 0; };
+    const aprov = (...ns) => { w.d.modelos = async () => ns.map((n) => ({ ...MODELOS.find((m) => m.name === n), status: 'APPROVED' })); }; w.d.enviarModelo = async (_t, t, v) => { w.log.modelos.push(t.name); return 'w' + v.length; };
+    const pedir = (agoraMs = PED) => A.pedirConfirmacoes({ sb: w.sb, enviar, agoraMs, d: w.d }); const cancelar = (agoraMs = FIM) => A.cancelarSemConfirmacao({ sb: w.sb, enviar, agoraMs, d: w.d });
+    w.sb.conv = { telefone: TEL, nome: 'Paulo Teste', ultima_msg_deles_em: '2026-12-26T12:00:00Z' };
+    // Marcada antes da regra e modelo sem o prazo: não foi avisada, não cancela.
+    aprov('reuniao_confirma'); novo(); await pedir(); assert.equal(h.confirmar_status, 'enviado'); assert.ok(!h.confirmar_prazo_em); await cancelar(); assert.ok(h.reservado_em);
+    // O modelo com prazo avisa: antes das 20h nada; às 20h cancela, avisa a pessoa e a equipe e tira do Google.
+    aprov('reuniao_confirma', 'reuniao_confirma_prazo', 'reuniao_cancelada'); novo(); await pedir(); assert.deepEqual(w.log.modelos, ['reuniao_confirma_prazo']);
+    await cancelar(FIM - 60e3); assert.ok(h.reservado_em); assert.equal((await cancelar()).agenda_canceladas_sem_confirmacao, 1); assert.ok(!h.reservado_em); assert.deepEqual(w.log.cancelados, ['ev9']); assert.equal(w.log.modelos[1], 'reuniao_cancelada'); assert.match(w.log.avisos.at(-1), /não confirmou/);
+    // Avisada ao marcar (reserva nova): vale até com o modelo antigo.
+    aprov('reuniao_confirma'); novo({ reservado_em: '2026-12-28T18:00:00Z', inicio: '2026-12-30T12:00:00Z' }); await pedir(PED + 24 * 3600e3); assert.equal(h.confirmar_prazo_em, '2026-12-29T23:00:00.000Z'); h.inicio = '2026-12-29T12:00:00Z';
+    // Conversa aberta: o prazo vai na mensagem comum. Pedido depois das 18h: sem prazo.
+    novo(); w.sb.conv.ultima_msg_deles_em = '2026-12-28T10:00:00Z'; await pedir(); assert.match(env[0], /até as 20h de hoje, ela será cancelada/); assert.ok(h.confirmar_prazo_em);
+    novo(); await pedir(FIM - 3600e3); assert.doesNotMatch(env[0], /cancelada/); assert.ok(!h.confirmar_prazo_em);
+    // Confirmou depois do pedido, ou no mesmo instante: fica. Escreveu sem confirmar: a equipe decide, um aviso só.
+    const pedido = { confirmar_status: 'enviado', confirmar_enviado_em: '2026-12-28T13:00:00Z', confirmar_prazo_em: '2026-12-28T23:00:00Z' };
+    for (const x of [{ presenca_em: '2026-12-28T15:00:00Z' }, { confirmouAgora: true }]) { novo({ ...pedido, ...x }); await cancelar(); assert.ok(h.reservado_em); assert.equal(w.log.avisos.length + env.length, 0); }
+    w.sb.conv.ultima_msg_deles_em = '2026-12-28T16:00:00Z'; novo(pedido); await cancelar(); await cancelar(); assert.ok(h.reservado_em); assert.equal(w.log.avisos.length, 1); assert.match(w.log.avisos[0], /respondeu, mas não confirmou/);
   },
   async '10 chave e marcador'() {
     assert.ok(!A.agendaLigada({ modo: 'desligado', teste: [TEL] }, TEL)); assert.ok(A.agendaLigada({ modo: 'teste', teste: [TEL] }, '550000000001')); assert.ok(!A.agendaLigada({ modo: 'teste', teste: [TEL] }, T2));

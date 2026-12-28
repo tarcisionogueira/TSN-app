@@ -201,6 +201,15 @@ export const MODELOS = [
     name: 'reuniao_confirma', category: 'UTILITY', rotulos: ['Nome', 'Dia e hora da reunião'],
     components: [corpo('Oi, {{1}}. Sua reunião por vídeo com o BidPro Brasil está marcada para {{2}} (horário de Brasília). Você confirma ou prefere outro horário?', ['Maria', 'segunda-feira (28/12), às 16h']), respostas('Confirmo', 'Prefiro outro horário')],
   },
+  // 28/12 (dono): sem confirmação até as 20h da véspera, a reunião é cancelada (cancelarSemConfirmacao, api/_wa-agenda.js).
+  {
+    name: 'reuniao_confirma_prazo', category: 'UTILITY', rotulos: ['Nome', 'Dia e hora da reunião'],
+    components: [corpo('Oi, {{1}}. Sua reunião por vídeo com o BidPro Brasil está marcada para {{2}} (horário de Brasília). Sem a sua confirmação até as 20h de hoje, ela será cancelada. Você confirma ou prefere outro horário?', ['Maria', 'amanhã (29/12), às 16h']), respostas('Confirmo', 'Prefiro outro horário')],
+  },
+  {
+    name: 'reuniao_cancelada', category: 'UTILITY', rotulos: ['Nome', 'Dia e hora da reunião'],
+    components: [corpo('Oi, {{1}}. A reunião por vídeo de {{2}} (horário de Brasília) foi cancelada porque não recebemos a sua confirmação. Se ainda quiser conversar, responda por aqui que marcamos outro horário.', ['Maria', 'amanhã (29/12), às 16h']), respostas('Quero remarcar')],
+  },
   // 23/12 (dono): criado direto na Meta. Respostas em api/_palestra-avaliacao.js; público 'palestra' (data por pessoa).
   {
     name: 'evt_avaliacao_palestra', category: 'UTILITY', rotulos: ['Nome', 'Data da palestra'],

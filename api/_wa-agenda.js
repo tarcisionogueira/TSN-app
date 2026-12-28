@@ -90,11 +90,23 @@ export const SALA_DESDE = Date.parse('2026-12-28T12:30:00Z');
 const SALA_ATE_MS = 2 * 3600e3;
 export const salaPendente = (r, agoraMs = Date.now()) => !r.meet_space && Date.parse(r.reservado_em) >= SALA_DESDE && Date.parse(r.inicio) - agoraMs > SALA_ATE_MS;
 export const LINK_EM_BREVE = 'O link para entrar chega por aqui antes da reunião.';
+/**
+ * SEM CONFIRMAÇÃO NA VÉSPERA, A REUNIÃO CAI (dono, 28/12: "quando a pessoa não confirma até a véspera, ela deve ser cancelada… ao agendar é ideal
+ * sinalizar"). O prazo é 20h da véspera. Só cai quem FOI AVISADO do prazo, ao marcar (reservas desde PRAZO_DESDE) ou no próprio pedido:
+ * `confirmar_prazo_em` guarda o prazo prometido, e quem não o tem não é cancelado.
+ */
+export const PRAZO_DESDE = Date.parse('2026-12-28T18:00:00Z');
+const FOLGA_PRAZO_MS = 2 * 3600e3; // pedido que sai depois das 18h não dá tempo de responder: sem prazo
+/** 20h (Brasília) da véspera, em ms. Puro. */
+export const prazoConfirmar = (inicio) => Date.parse(`${chaveDia(Date.parse(chaveDia(inicio) + 'T12:00:00-03:00') - 24 * 3600e3)}T20:00:00-03:00`);
+const AVISO_PRAZO = 'Um dia antes eu te mando um lembrete para confirmar a presença. Sem a confirmação até as 20h da véspera, a reunião é cancelada.';
+/** O aviso só vale para quem vai receber o pedido (marcou com mais de 24 h) e ainda não disse que vai. Puro. */
+export const avisoPrazo = (r, agoraMs = Date.now()) => (!r.presenca_em && Date.parse(r.inicio) - agoraMs > JANELA_MS ? AVISO_PRAZO : '');
 const PEDE_EMAIL = 'Qual é o seu melhor e-mail? Assim eu deixo registrado na sua reunião.';
 const PEDE_EMAIL_CONVITE = 'Qual é o seu melhor e-mail? Envio por ele o convite para a sua agenda.';
 /** Quem confirmou sem e-mail: vale pedir enquanto o convite ainda serve (mais de 2 h antes). Puro. */
 const pedeEmailAinda = (r, agoraMs) => !r.email && Date.parse(r.inicio) - agoraMs > 2 * 3600e3;
-export const textoConfirmado = (nome, r, agoraMs) => `Confirmado${nome ? `, ${nome}` : ''}! Sua reunião é ${quando(r.inicio, agoraMs)} (horário de Brasília). ${salaPendente(r, agoraMs) ? LINK_EM_BREVE : `O link para entrar na hora é este: ${r.meet_url}`}${r.email ? '' : `\n\n${PEDE_EMAIL}`}`;
+export const textoConfirmado = (nome, r, agoraMs) => `Confirmado${nome ? `, ${nome}` : ''}! Sua reunião é ${quando(r.inicio, agoraMs)} (horário de Brasília). ${salaPendente(r, agoraMs) ? LINK_EM_BREVE : `O link para entrar na hora é este: ${r.meet_url}`}${avisoPrazo(r, agoraMs) && `\n\n${avisoPrazo(r, agoraMs)}`}${r.email ? '' : `\n\n${PEDE_EMAIL}`}`;
 const textoFalhaBanco = (nome) => comNome(nome, 'tive um problema para acessar a agenda agora e ainda não reservei o seu horário. Já avisei a equipe, que continua com você por aqui.');
 const textoPassou = (nome) => comNome(nome, 'ainda não consegui acertar o seu horário. Passei a conversa para o Tarcísio, que combina com você por aqui.');
 
@@ -229,11 +241,12 @@ export function textoAgendaParaIa({ livres = [], reserva = null, erro = null } =
   if (reserva) {
     t += `ELA JÁ TEM REUNIÃO: ${quando(reserva.inicio, agoraMs)}, ${reserva.estado === 'confirmada' ? 'CONFIRMADA' : 'ainda PROVISÓRIA, esperando o sim dela'}. Não ofereça outra, nem imóveis, curso, Investidor Pro ou link de pagamento (só se ELA perguntar o preço ou pedir para comprar). `
       + 'Quer trocar e disse um horário da lista: [[AGENDA: remarcar=AAAA-MM-DD HH:MM]]. Quer trocar sem dizer qual: [[AGENDA: oferecer]]. Disse que vai ou confirmou: [[AGENDA: confirmar]]. Pediu para cancelar: [[AGENDA: cancelar]]. Pediu o link da reunião: [[AGENDA: link]]. '
+      + 'Se ela perguntar: o pedido de confirmação sai um dia antes e, sem a confirmação até as 20h da véspera, a reunião é cancelada. '
       + (reserva.email ? '' : 'Ainda falta o e-mail dela, para o registro e o convite na agenda: peça UMA vez, quando couber; se não quiser passar, não insista, a reunião vale igual. ');
   } else {
-    t += 'QUANDO: SÓ para quem já contou as quatro coisas: cidade ou região, objetivo, que quer comprar logo e que tem R$ 100 mil ou mais disponíveis hoje (imóvel ou outro bem que ainda vai vender NÃO conta). Sem exceção: nem profissional do ramo, nem consórcio, nem quem não gostou da palestra, nem quem não fechou uma compra, nem quem pede uma pessoa. Faltou uma: pergunte essa, sem falar em horário. Não tem o perfil: curso ou Investidor Pro, e não cite reunião. O sistema confere antes de marcar. Com as quatro, nunca antes: escreva 1 ou 2 frases curtas, sem pergunta, e inclua [[AGENDA: oferecer]] (ou oferecer=manha, oferecer=tarde, oferecer=AAAA-MM-DD, se ela disse a preferência). NÃO ofereça ligação nem pergunte se prefere ligação ou vídeo; se ELA pedir ligação, o sistema cuida do pedido. '
+    t += 'QUANDO: SÓ para quem já contou as quatro coisas: cidade ou região, objetivo, que quer comprar logo e que tem R$ 100 mil ou mais disponíveis hoje (imóvel ou outro bem que ainda vai vender NÃO conta). Não vale para profissional do ramo, consórcio, quem não gostou da palestra, quem não fechou uma compra nem quem só pede uma pessoa. ÚNICA EXCEÇÃO: o ÚLTIMO CASO do bloco REUNIÃO COM O ESPECIALISTA. Faltou uma: pergunte essa, sem falar em horário. Não tem o perfil: curso ou Investidor Pro, e não cite reunião. O sistema confere antes de marcar. Com as quatro, nunca antes: escreva 1 ou 2 frases curtas, sem pergunta, e inclua [[AGENDA: oferecer]] (ou oferecer=manha, oferecer=tarde, oferecer=AAAA-MM-DD, se ela disse a preferência). NÃO ofereça ligação nem pergunte se prefere ligação ou vídeo; se ELA pedir ligação, o sistema cuida do pedido. '
       + 'Ela escolheu UM horário claro: [[AGENDA: reservar=AAAA-MM-DD HH:MM]], mesmo que não esteja na lista (o sistema confere). Escolha com dúvida ("de tarde", "tanto faz", "amanhã"): use oferecer com a preferência. Nome e e-mail não travam: não peça antes de reservar. '
-      + 'Se ela pedir para falar com o Tarcísio ou com alguém da equipe, o caminho é esta reunião só se tiver as quatro; senão, faça a pergunta que falta. ';
+      + 'Se ela pedir para falar com o Tarcísio ou com alguém da equipe, o caminho é esta reunião só se tiver as quatro ou for o ÚLTIMO CASO; senão, faça a pergunta que falta. ';
   }
   const dias = new Map();
   for (const l of livres.slice(0, 40)) { const k = `${chaveDia(l.inicio)} ${parte(l.inicio, { weekday: 'short' })}`; dias.set(k, [...(dias.get(k) || []), parte(l.inicio, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })]); }
@@ -541,10 +554,11 @@ export const nomeDaConversaAgenda = (conv, r) => nomeDeTratamento(conv?.nome_tra
 /** Texto da mudança feita pela equipe: o dono lê e aprova antes de sair. Puro. */
 export const textoMudanca = (nome, r, livres, agoraMs) => `${comNome(nome, 'surgiu um imprevisto na nossa agenda e preciso trocar a sua reunião')} de ${quando(r.inicio, agoraMs)}. ${livres.length ? `Tenho estes horários livres: ${listaHorarios(livres, agoraMs)}. Qual fica melhor para você?` : 'Qual dia e horário ficam melhores para você?'}`;
 
-const MODELO_CONFIRMA = 'reuniao_confirma';
+const MODELO_CONFIRMA = 'reuniao_confirma', MODELO_PRAZO = 'reuniao_confirma_prazo', MODELO_CANCELADA = 'reuniao_cancelada';
 const CONVERSANDO_MS = 30 * 60e3; // falou há menos disso: não interrompe, pede na próxima rodada
 /** O mesmo pedido do modelo, em mensagem comum: conversa aberta não gasta modelo. Puro. */
-export const textoPedeConfirmacao = (nome, r, agoraMs = Date.now()) => `Oi${nome ? `, ${nome}` : ''}. Sua reunião por vídeo com o BidPro Brasil está marcada para ${quando(r.inicio, agoraMs)} (horário de Brasília). Você confirma ou prefere outro horário?`;
+export const textoPedeConfirmacao = (nome, r, agoraMs = Date.now(), comPrazo = false) => `Oi${nome ? `, ${nome}` : ''}. Sua reunião por vídeo com o BidPro Brasil está marcada para ${quando(r.inicio, agoraMs)} (horário de Brasília). ${comPrazo ? 'Sem a sua confirmação até as 20h de hoje, ela será cancelada. ' : ''}Você confirma ou prefere outro horário?`;
+export const textoCancelada = (nome, r, agoraMs = Date.now()) => `Oi${nome ? `, ${nome}` : ''}. A reunião por vídeo de ${quando(r.inicio, agoraMs)} (horário de Brasília) foi cancelada porque não recebemos a sua confirmação. Se ainda quiser conversar, responda por aqui que marcamos outro horário.`;
 /** Escreveu depois do pedido de 24 h? (sem a hora do envio, vale 24 h antes da reunião). Puro. */
 export const respondeuAoPedido = (r, ultimaMsg) => !!ultimaMsg && Date.parse(ultimaMsg) > (r.confirmar_enviado_em ? Date.parse(r.confirmar_enviado_em) : Date.parse(r.inicio) - JANELA_MS);
 /** Hora de mandar? `confirmar_em` (escolhido à mão, para este telefone) ou 24 h antes, a quem marcou com mais de 24 h. Puro. */
@@ -564,7 +578,9 @@ export async function pedirConfirmacoes({ sb, enviar, agoraMs = Date.now(), d = 
   const lista = ((await sb('GET', `agenda_avaliacao?confirmar_status=is.null&estado=in.(provisoria,confirmada)&inicio=gt.${encodeURIComponent(new Date(agoraMs).toISOString())}&select=id,nome,telefone,inicio,estado,reservado_em,confirmar_em,confirmar_tel&order=inicio.asc&limit=200`)) || []).filter((r) => confirmacaoDevida(r, agoraMs));
   const out = {}; let modelo;
   for (const r of lista) {
-    const gravar = (s) => sb('PATCH', `agenda_avaliacao?id=eq.${r.id}`, { confirmar_status: s, ...(s === 'enviado' ? { confirmar_enviado_em: new Date(agoraMs).toISOString() } : {}) }, 'return=minimal');
+    const prazo = prazoConfirmar(r.inicio); const daTempo = agoraMs <= prazo - FOLGA_PRAZO_MS;
+    let avisado = Date.parse(r.reservado_em) >= PRAZO_DESDE; // ao marcar; ou no próprio pedido, abaixo
+    const gravar = (s) => sb('PATCH', `agenda_avaliacao?id=eq.${r.id}`, { confirmar_status: s, ...(s === 'enviado' ? { confirmar_enviado_em: new Date(agoraMs).toISOString(), ...(daTempo && avisado ? { confirmar_prazo_em: new Date(prazo).toISOString() } : {}) } : {}) }, 'return=minimal');
     // Reivindica antes de enviar: webhook e cron juntos não mandam duas vezes.
     const reivindicar = async () => !!(await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&confirmar_status=is.null&select=id`, { confirmar_status: 'enviando' }, 'return=representation'))?.length;
     let status = null; let reivindicou = false;
@@ -579,13 +595,14 @@ export async function pedirConfirmacoes({ sb, enviar, agoraMs = Date.now(), d = 
         else {
           if (!(await reivindicar())) continue;
           reivindicou = true;
-          if (!(await enviar(conv, textoPedeConfirmacao(nomeDaConversaAgenda(conv, r), r, agoraMs), TIPO_CONFIRMAR))) throw new Error('o WhatsApp não aceitou a mensagem');
-          status = 'enviado';
+          if (!(await enviar(conv, textoPedeConfirmacao(nomeDaConversaAgenda(conv, r), r, agoraMs, daTempo), TIPO_CONFIRMAR))) throw new Error('o WhatsApp não aceitou a mensagem');
+          status = 'enviado'; avisado = true;
         }
       }
       if (!status) {
-        modelo ||= (await d.modelos()).find((m) => m.name === MODELO_CONFIRMA) || {};
-        const t = modelo; const aprovado = t.status === 'APPROVED';
+        modelo ||= await d.modelos();
+        const comPrazo = daTempo && modelo.find((m) => m.name === MODELO_PRAZO && m.status === 'APPROVED');
+        const t = comPrazo || modelo.find((m) => m.name === MODELO_CONFIRMA) || {}; const aprovado = t.status === 'APPROVED';
         if (!aprovado && !tarde) { out.agenda_confirma_esperando_meta = (out.agenda_confirma_esperando_meta || 0) + 1; continue; }
         if (tarde) status = aprovado ? 'fora_do_prazo' : 'falhou: o modelo não foi aprovado a tempo';
         else {
@@ -593,7 +610,7 @@ export async function pedirConfirmacoes({ sb, enviar, agoraMs = Date.now(), d = 
           reivindicou = true;
           const vars = [nomeDaConversaAgenda(conv, r) || 'tudo bem', quando(r.inicio, agoraMs)];
           const wamid = await d.enviarModelo(conv.telefone, t, vars);
-          status = 'enviado';
+          status = 'enviado'; if (comPrazo) avisado = true;
           const info = paraTela(t);
           await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: conv.telefone, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: TIPO_CONFIRMAR,
             texto: `${preencher(info.corpo, vars)}\n\n[${info.botoes.join(' · ')}]`, ocorrido_em: new Date(agoraMs).toISOString() }, 'resolution=ignore-duplicates,return=minimal')
@@ -623,6 +640,52 @@ export function esperaDezMinutos(r, conv, agoraMs = Date.now()) {
   return r.estado === 'confirmada' && !!r.meet_url && ini >= MIN10_DESDE && ini - agoraMs > 15 * 60e3 && !conv?.optout_em && janelaAberta(conv, ini - 5 * 60e3);
 }
 const AVISO_SEM_RESPOSTA_MS = 3 * 3600e3;
+/** 20h da véspera: cancela quem foi avisado do prazo e não confirmou (dono, 28/12). Avisa a pessoa e a equipe. */
+export async function cancelarSemConfirmacao({ sb, enviar, agoraMs = Date.now(), d = DEPS }) {
+  const h = horaNum(agoraMs); if (h < 8 || h >= 22) return {};
+  const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
+  const lista = ((await sb('GET', `agenda_avaliacao?confirmar_prazo_em=lte.${iso(agoraMs)}&confirmar_status=eq.enviado&estado=in.(provisoria,confirmada)&inicio=gt.${iso(agoraMs + 3600e3)}&select=*&order=inicio.asc&limit=20`)) || [])
+    .filter((r) => !(Date.parse(r.presenca_em) >= Date.parse(r.confirmar_enviado_em)));
+  const out = {};
+  for (const r of lista) {
+    const conv = await acharConversa(sb, r.telefone);
+    if (respondeuAoPedido(r, conv?.ultima_msg_deles_em)) { // escreveu algo: quem decide é gente
+      if (r.sem_resposta_aviso_em) continue;
+      const meu = await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&sem_resposta_aviso_em=is.null&select=id`, { sem_resposta_aviso_em: new Date(agoraMs).toISOString() }, 'return=representation');
+      if (meu?.length) await d.avisar(sb, { pessoa: r, titulo: `📞 ${quem(r)} respondeu, mas não confirmou`, corpo: `Reunião de ${quando(r.inicio, agoraMs)}. Não foi cancelada: leia a conversa e decida se mantém ou cancela em Admin › Equipe › Agenda.`, tag: `agenda-presenca-${r.id}` });
+      continue;
+    }
+    // A função confere tudo de novo com a linha travada: um "Confirmo" no mesmo instante vence.
+    const c = await rpc(sb, 'agenda_cancelar_sem_confirmacao', { p_id: r.id });
+    if (!c?.ok) continue;
+    out.agenda_canceladas_sem_confirmacao = (out.agenda_canceladas_sem_confirmacao || 0) + 1;
+    if (r.gcal_evento_id) await d.cancelarEvento(r.gcal_evento_id);
+    const avisada = await avisarCancelada({ sb, enviar, r, conv, agoraMs, d }).catch((e) => { console.error('[wa-agenda] aviso de cancelamento à pessoa:', e?.message || e); return false; });
+    await d.avisar(sb, { pessoa: r, titulo: `🔓 Reunião cancelada: ${quem(r)} não confirmou`, corpo: `Era ${quando(r.inicio, agoraMs)}. O horário voltou a ficar livre. ${avisada ? 'A pessoa foi avisada.' : 'O aviso à pessoa não saiu.'}`, tag: `agenda-${r.id}` });
+  }
+  return out;
+}
+/** Conversa aberta = mensagem comum; fechada = modelo aprovado; sem os dois, e-mail. Devolve se avisou. */
+async function avisarCancelada({ sb, enviar, r, conv, agoraMs, d }) {
+  const nome = nomeDaConversaAgenda(conv, r); const texto = textoCancelada(nome, r, agoraMs);
+  if (conv?.optout_em) return false;
+  if (conv && janelaAberta(conv, agoraMs)) return !!(await enviar(conv, texto, TIPO_AGENDA));
+  try {
+    const t = conv && (await d.modelos()).find((m) => m.name === MODELO_CANCELADA && m.status === 'APPROVED');
+    if (t) {
+      const vars = [nome || 'tudo bem', quando(r.inicio, agoraMs)];
+      const wamid = await d.enviarModelo(conv.telefone, t, vars);
+      await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: conv.telefone, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: TIPO_AGENDA, texto: preencher(paraTela(t).corpo, vars), ocorrido_em: new Date(agoraMs).toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+        .catch((e) => console.error('[wa-agenda] cancelamento enviado e não registrado:', e?.message || e));
+      return true;
+    }
+  } catch (e) { console.error('[wa-agenda] modelo de cancelamento não saiu (tenta o e-mail):', e?.message || e); }
+  if (!r.email) return false;
+  const corpo = texto.replace(/^Oi/, 'Olá').replace('responda por aqui', 'responda este e-mail');
+  const e = await d.email({ to: r.email, replyTo: 'tarcisio@bidprobrasil.com.br', subject: 'Sua reunião com o BidPro foi cancelada', text: `${corpo}\n\nAtenciosamente,\nTarcísio Nogueira\nBidPro Brasil`,
+    html: `<p>${corpo.replace(/[<>&]/g, ' ')}</p><p>Atenciosamente,<br>Tarcísio Nogueira<br>BidPro Brasil</p>`, meta: { tipo: 'agenda_aviso' }, idempotencyKey: `agenda-cancelada-${r.id}-${Date.parse(r.inicio)}` });
+  return !!e?.ok;
+}
 /**
  * QUEM NÃO CONFIRMOU ATÉ 3 H ANTES (28/12, dono): a equipe recebe um aviso, uma vez, a tempo de ligar. Só quem deveria ter recebido o
  * pedido de 24 h. Nunca antes das 8h: para a reunião das 9h ou 10h o aviso sai às 8h.
@@ -677,6 +740,7 @@ export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = 
   }
   if (!cfg || cfg.modo === 'desligado') return out;
   if (cfg.modo === 'ligado') Object.assign(out, await pedirConfirmacoes({ sb, enviar, agoraMs, d }).catch((e) => { console.error('[wa-agenda] confirmações:', e?.message || e); return { agenda_confirma_erro: 1 }; }));
+  if (cfg.modo === 'ligado') Object.assign(out, await cancelarSemConfirmacao({ sb, enviar, agoraMs, d }).catch((e) => { console.error('[wa-agenda] cancelar sem confirmação:', e?.message || e); return { agenda_cancelar_erro: 1 }; }));
   if (cfg.modo === 'ligado') Object.assign(out, await avisarSemResposta({ sb, agoraMs, d }).catch((e) => { console.error('[wa-agenda] aviso de sem resposta:', e?.message || e); return { agenda_sem_resposta_erro: 1 }; }));
   if (cfg.modo === 'ligado') Object.assign(out, await garantirSalas({ sb, enviar, agoraMs, d }).catch((e) => { console.error('[wa-agenda] salas pendentes:', e?.message || e); return { agenda_salas_erro: 1 }; }));
   if (cfg.modo === 'ligado') Object.assign(out, await completarEventos({ sb, agoraMs, d }).catch((e) => { console.error('[wa-agenda] eventos pendentes:', e?.message || e); return { agenda_eventos_erro: 1 }; }));
