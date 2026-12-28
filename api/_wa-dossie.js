@@ -69,24 +69,50 @@ export function valorEmReais(txt) {
 const RE_VALOR = /(?<![\d.,/])(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)\s*(mil|k|milh(?:ao|ão|oes|ões)|mi)?(?![\d/%a-zà-ú])/gi;
 const RE_EXTENSO = /\b(cem|cento|duzent|trezent|quatrocent|quinhent|seiscent|setecent|oitocent|novecent|dez|vinte|trinta|quarenta|cinquenta|cinqüenta|sessenta|setenta|oitenta|noventa|meio|um|dois|tr[eê]s|quatro|cinco)\w*\b[^.?!]{0,20}\b(mil|milh)/i;
 const RE_PERGUNTOU_RESERVA = /quanto[^?]{0,60}(reserva|separad|separar|dispon[ií]vel|investir|para operar)[^?]*\?/i;
+// "Você já tem R$ 100 mil ou mais disponíveis?" + "Sim" (28/12): o código descartava o valor por não haver número na fala dela, e quem
+// confirmou a reserva ficava com "capital = ?". Só vale a ÚLTIMA pergunta da mensagem e um sim sem ressalva nem outro número.
+const RE_TEM_100 = /\b(?:tem|chega)\b[^?]*\b100(?: mil|\.000)\b[^?]*\?$/i;
+const RE_SIM = /^(?:sim|s|tenho|ja tenho|claro|com certeza|positivo)\b/;
+const RE_RESSALVA = /\b(?:nao|mas|so|vend\w*|menos|quase|ate|consorcio|carta|fgts|emprest\w*|parte|junt\w*|falta\w*|depende|acho)\b/;
+const FAIXAS_ALTAS = ['150_400k', '400k_1mi', 'acima_1mi'];
+/** Reserva que a ficha já tem. A faixa só conta quando veio da triagem do cadastro (`doCadastro`); a da conversa pode ser palpite da IA. Puro. */
+export const reservaConhecida = (ficha, doCadastro = false) => Number(ficha?.capital_disponivel) || (doCadastro && FAIXAS_ALTAS.includes(ficha?.faixa_capital) ? 100000 : 0);
+/** Linha [[PERFIL]] com a reserva comprovada: a dita agora sempre vale; a de antes só preenche o que a IA deixou em branco. Puro. */
+export function perfilComReserva(perfil, dita, anterior) {
+  if (!perfil) return perfil;
+  const m = /capital\s*=\s*([^;]*)/i.exec(perfil);
+  const v = Number(dita) || (!m || desconhecido(m[1].trim()) ? Number(anterior) : 0);
+  if (!(v > 0)) return perfil;
+  const campo = `capital=R$ ${v.toLocaleString('pt-BR')}${v === 100000 ? ' ou mais' : ''}`;
+  return m ? perfil.replace(m[0], () => campo) : `${campo}; ${perfil}`;
+}
 /**
  * A RESERVA É A QUE A PESSOA DISSE (23/12): ela respondeu "60 mil", a IA gravou só a faixa (50 a 150 mil), buscou até o teto da
  * faixa e depois leu o próprio "até 150 mil" como se fosse a reserva. Aqui o código confere: valor que não está nas falas dela
  * não entra na ficha, e a resposta clara à nossa pergunta da reserva entra mesmo que a IA esqueça. `mensagens` em ordem
- * cronológica ({ autor_tipo, conteudo }). Puro; não altera o que recebe.
+ * cronológica ({ autor_tipo, conteudo }); `jaTem` = reserva que a ficha já tem (um "sim" a R$ 100 mil não a diminui). Puro; não altera o que recebe.
  */
-export function conferirCapital(dossie, mensagens = []) {
+export function conferirCapital(dossie, mensagens = [], jaTem = 0) {
   const d = { ...(dossie || {}) };
   const dela = mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => String(m.conteudo || ''));
   if (d.capital_valor !== undefined && !dela.some((t) => RE_EXTENSO.test(t))) {
     const ditos = dela.flatMap((t) => [...t.matchAll(RE_VALOR)].flatMap((m) => { const n = valorEmReais(m[1]); return m[2] ? [valorEmReais(m[1] + m[2])] : [n, n * 1e3, n * 1e6]; }));
     if (!ditos.includes(d.capital_valor)) delete d.capital_valor;
   }
+  // Faixa alta sem nenhum número dela é palpite (28/12: "sim" a R$ 100 mil virou "acima de 1 milhão").
+  if (FAIXAS_ALTAS.includes(d.capital) && !dela.some((t) => /\d/.test(t) || RE_EXTENSO.test(t))) delete d.capital;
   const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
   const resposta = i < 0 ? '' : mensagens.slice(i + 1).map((m) => String(m.conteudo || '')).join('\n');
   if (resposta && RE_PERGUNTOU_RESERVA.test(String(mensagens[i].conteudo || '')) && !/parcela|por m[eê]s|mensa|renda|sal[aá]rio/i.test(resposta)) {
     const vs = [...resposta.matchAll(RE_VALOR)].map((m) => valorEmReais(m[1] + (m[2] || '')));
     if (vs.length === 1 && vs[0] >= 1000) d.capital_valor = vs[0];
+  }
+  const nossa = i < 0 ? '' : String(mensagens[i].conteudo || '');
+  const pergunta = nossa.slice(0, nossa.lastIndexOf('?') + 1).split(/[!?\n](?=.)|\.\s/).pop();
+  const sim = resposta.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (resposta && RE_TEM_100.test(pergunta) && sim.split('\n').some((l) => RE_SIM.test(l.trim())) && !RE_RESSALVA.test(sim) && !/\d/.test(sim)) {
+    if (jaTem < 100000) d.capital_valor = 100000;
+    else { delete d.capital_valor; delete d.capital; } // a ficha já diz isso ou mais
   }
   const v = d.capital_valor;
   if (v > 0) d.capital = v <= 50000 ? 'ate_50k' : v <= 150000 ? '50_150k' : v <= 400000 ? '150_400k' : v <= 1000000 ? '400k_1mi' : 'acima_1mi';

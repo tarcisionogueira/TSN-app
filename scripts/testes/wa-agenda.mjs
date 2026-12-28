@@ -220,6 +220,23 @@ const testes = {
     st = 'PENDING'; assert.equal(await de_novo({}), undefined); assert.match(await de_novo({}, TARDE), /não foi aprovado a tempo/); assert.equal(w.log.avisos.length, 1);
     st = 'APPROVED'; w.d.enviarModelo = async () => { throw new Error('Meta 400'); }; assert.match(await de_novo({}), /^falhou: Meta 400/); assert.equal(w.log.modelos.length, 2);
   },
+  async '9b caso de 28/12: marcador com um colchete, data escrita e "já reservei" sem reserva'() {
+    const { normalizarMarcadores, semMarcadores } = await import('../../api/_wa-agenda-marcador.js');
+    const { limparSaidaWa } = await import('../../api/whatsapp-responder.js');
+    const cru = '[AGENDA: reservar=2026-12-29 09:00]\n\nQual é o seu e-mail?';
+    assert.equal(A.lerPedidoAgenda(normalizarMarcadores(cru)).inicio, '2026-12-29T12:00:00.000Z');
+    for (const s of ['[[AGENDA: link]]', '[[ESCALAR]]', '[[PERFIL: busca=imovel; capital=?]]']) assert.equal(normalizarMarcadores(s), s, 'o certo não muda');
+    assert.equal(normalizarMarcadores('[ESCALAR] [[AGENDA: link]'), '[[ESCALAR]] [[AGENDA: link]]'); assert.equal(semMarcadores('oi [áudio] [Confirmo]'), 'oi [áudio] [Confirmo]');
+    assert.equal(limparSaidaWa(cru), 'Qual é o seu e-mail?', 'marcador nunca chega à pessoa');
+    const w = mundo(); const livres = w.hs; const lista = A.textoOferta(livres, AGORA); const porta = 'Quando quiser marcar, é só me dizer o dia e a hora por aqui.';
+    for (const nossa of [lista, porta]) for (const f of ['29 . 12 as 9.00hs', '29.12.aw 9.00hs', '29/12 às 9h', 'Terça feira 29 12 as 9 horas']) assert.equal(A.horarioEscolhido([f], nossa, livres, AGORA), livres[2], `${f} | ${nossa.slice(0, 12)}`);
+    for (const f of ['9h', '30/12 às 9h', '29/12', '29/12 às 11h', '29/12 não posso às 9h', '29/12 às 9h ou às 14h']) assert.equal(A.horarioEscolhido([f], porta, livres, AGORA), null, f);
+    assert.equal(A.horarioEscolhido(['29/12 às 9h'], 'Qual cidade?', livres, AGORA), null);
+    const r = await w.exec(TEL, reservar('2026-12-29 09:00'), ['29.12.aw 9.00hs']); assert.match(r.texto, /^Confirmado/); assert.ok(w.hs[2].reservado_em);
+    const l = A.limparTextoAgenda('Obrigado! Anotei o e-mail e já deixei sua reunião reservada para amanhã, dia 29/12, às 9h. 😊', null, { estrito: false });
+    assert.equal(l.tirou, 'afirmou'); assert.doesNotMatch(l.texto, /reservada/);
+    assert.equal(A.limparTextoAgenda('Sua vaga na palestra está confirmada, olhe o e-mail.').tirou, null);
+  },
   async '10 chave e marcador'() {
     assert.ok(!A.agendaLigada({ modo: 'desligado', teste: [TEL] }, TEL)); assert.ok(A.agendaLigada({ modo: 'teste', teste: [TEL] }, '550000000001')); assert.ok(!A.agendaLigada({ modo: 'teste', teste: [TEL] }, T2));
     assert.equal(A.lerPedidoAgenda('oi'), null); assert.deepEqual(A.lerPedidoAgenda('[[AGENDA: reservar=amanhã]]'), { acao: 'oferecer', pref: '' });

@@ -120,7 +120,7 @@ export function escolherOpcoes(livres, pref = '') {
 // ─── O que a IA e a pessoa disseram ──────────────────────────────────────────────────────────────────────────────────
 /** Horas que a pessoa escreveu ("14h", "às 2 da tarde", "10:00"). Puro. */
 export function horasCitadas(falas = []) {
-  const t = plano(falas.join('\n')); const out = new Set();
+  const t = plano(falas.join('\n')).replace(/\b(\d{1,2})\.(\d{2})(?=\s*h)/g, '$1:$2'); const out = new Set(); // "9.00hs" (28/12)
   for (const m of t.matchAll(/(?:\bas\s+(\d{1,2})(?![\d/])|\b(\d{1,2})\s*(?:h\b|hs\b|hrs?\b|horas?\b|h\d{2}|:\d{2}))/g)) { const h = Number(m[1] || m[2]); if (h <= 23) out.add(h); }
   return [...out];
 }
@@ -131,15 +131,24 @@ export function diasCitados(falas = []) {
   const t = plano(falas.join('\n'));
   return DIAS.map((d, i) => (new RegExp(`\\b${d}(?:[- ]feira)?\\b(?! (?:opcao|alternativa|praca|leilao|vez|casa|via|semana))`).test(t) ? i : -1)).filter((i) => i >= 0);
 }
+const DIGA_QUANDO = 'é só me dizer o dia e a hora';
 const EXTENSO = { nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19 };
 /**
  * RESPOSTA CURTA À LISTA DE HORÁRIOS (26/12): "10" à oferta em que só segunda tinha 10h não era lida como hora, e a reunião não foi
- * marcada. Devolve o ÚNICO horário livre da nossa última oferta que casa com a hora (e o dia, se dito), ou null. Puro.
+ * marcada. Com a data escrita ("29 . 12 as 9.00hs", 28/12), vale também depois do nosso "me diga o dia e a hora". Devolve o ÚNICO horário livre da nossa última oferta que casa com a hora (e o dia, se dito), ou null. Puro.
  */
 export function horarioEscolhido(falas = [], nossa = '', livres = [], agoraMs = Date.now()) {
   const oferta = String(nossa || '');
-  if (!/hor[áa]rios livres|ainda tenho:/i.test(oferta)) return null;
-  const t = plano(falas.join(' ')).replace(/[^a-z0-9:\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+  const temLista = /hor[áa]rios livres|ainda tenho:/i.test(oferta);
+  if (!temLista && !oferta.includes(DIGA_QUANDO)) return null;
+  let cru = plano(falas.join(' ')).replace(/\b(\d{1,2})[.:]00\s*(?:hs?|hrs?|horas?)?\b/g, '$1h').replace(/\b(\d{1,2})\s*hrs?\b|\b(\d{1,2})hs\b/g, '$1$2h');
+  const datas = [...new Set(livres.map((l) => parte(l.inicio, { day: '2-digit', month: '2-digit' })))].filter((dm) => {
+    const [d, m] = dm.split('/').map(Number); const re = new RegExp(`(?<![\\d:])0?${d}\\s*[./ -]\\s*0?${m}(?![\\d:h])`);
+    if (!re.test(cru)) return false;
+    cru = cru.replace(re, ' ').replace(/\b[a-z]{1,2}\b/g, ' '); return true;
+  });
+  if (datas.length > 1 || (!temLista && !datas.length)) return null;
+  const t = cru.replace(/[^a-z0-9:\s-]/g, ' ').replace(/\s+/g, ' ').trim();
   const resto = t.replace(/\b(?:pode ser|pode|fica|entao|na|no|a|as|o|de|da|manha|tarde|horas?|hs?|sim|ok|prefiro|quero|melhor|por favor|para mim|pra mim|obrigad[oa]|bom dia|boa tarde|boa noite|feira|hoje|amanha)\b/g, ' ')
     .replace(new RegExp(`\\b(?:${DIAS.join('|')})\\b`, 'g'), ' ').replace(/[-\s]+/g, ' ').trim();
   const m = /^(?:(\d{1,2})(?:\s*h|:00|h00)?|([a-z]+))$/.exec(resto);
@@ -150,7 +159,8 @@ export function horarioEscolhido(falas = [], nossa = '', livres = [], agoraMs = 
     const dm = parte(l.inicio, { day: '2-digit', month: '2-digit' });
     const trecho = oferta.split(/;|\n/).find((x) => x.includes(`(${dm})`));
     const hl = horaNum(l.inicio);
-    if (!trecho || !new RegExp(`às ${horaTexto(l.inicio)}(?!\\d)`).test(trecho) || (hl !== h && hl !== h + 12)) return false;
+    if (hl !== h && hl !== h + 12) return false;
+    if (datas.length ? dm !== datas[0] : !trecho || !new RegExp(`às ${horaTexto(l.inicio)}(?!\\d)`).test(trecho)) return false;
     if (dias.length && !dias.includes(diaSemana(l.inicio))) return false;
     if (/\bhoje\b/.test(t) && chaveDia(l.inicio) !== chaveDia(agoraMs)) return false;
     return !/\bamanha\b/.test(t) || chaveDia(l.inicio) === chaveDia(agoraMs + 24 * 3600e3);
@@ -183,7 +193,8 @@ export function limparTextoAgenda(texto, reserva = null, { estrito = true } = {}
   let tirou = null;
   const t = String(texto || '').split('\n').map((linha) => linha.split(/(?<=[.!?])\s+/).filter((f) => {
     if (/#\/agendar|link do agendamento/i.test(f)) { tirou = tirou || 'link'; return false; }
-    if (RE_OUTRO_ASSUNTO.test(f)) return true;
+    // "Anotei o e-mail e já deixei sua reunião reservada" (28/12, sem reserva nenhuma): falar de e-mail não livra a afirmação.
+    if (RE_OUTRO_ASSUNTO.test(f) && !(/reuni[ãa]o/i.test(f) && RE_AFIRMA.test(f) && !RE_OUTRO_ASSUNTO.test(f.replace(/e-?mails?/gi, '')))) return true;
     const hs = horasCitadas([f]); const hr = reserva ? horaNum(reserva.inicio) : null;
     const bate = reserva && hs.every((h) => h === hr);
     const falaDeReuniao = hs.length > 0 || /reuni|especialista|agenda|v[íi]deo|hor[áa]rio/i.test(f);
@@ -344,7 +355,7 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
       if (indisponivel) return { texto: textoIndisponivel(nome, op, agoraMs), tipo: TIPO_AGENDA };
       // Já viu esta lista e não falou de horário (26/12, recebeu a mesma lista 3 vezes, até depois do "ok"): deixa a porta aberta e para.
       if (pedido.acao === 'oferecer' && naoPediuHorario(falas) && nossas.some((t) => String(t || '').includes(listaHorarios(op, agoraMs)))) {
-        const porta = 'Quando quiser marcar, é só me dizer o dia e a hora por aqui.';
+        const porta = `Quando quiser marcar, ${DIGA_QUANDO} por aqui.`;
         return { texto: [semPerguntas(base) || 'Combinado!', nossas.some((t) => String(t || '').includes(porta)) ? '' : porta].filter(Boolean).join('\n\n'), tipo: TIPO_AGENDA };
       }
       return { texto: [semPerguntas(base), textoOferta(op, agoraMs)].filter(Boolean).join('\n\n'), tipo: TIPO_AGENDA };

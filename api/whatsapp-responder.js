@@ -49,7 +49,8 @@ import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
-import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, resumoParaIa } from './_wa-dossie.js';
+import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, perfilComReserva, reservaConhecida, resumoParaIa } from './_wa-dossie.js';
+import { semMarcadores } from './_wa-agenda-marcador.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
 import { encerrarEsquecidas, pediuLigacao, pedirLigacaoAutomatico, textoPedidoParaIa, graphLigacao, TEXTO_PEDIDO_ASSESSORIA, TEXTO_ORIENTACAO, TIPO_ORIENTACAO, soAceitouLigacao, depoisDoPedido } from './_wa-ligacao.js';
 import { gravacoesDevidas, textoUltimaLigacao } from './_wa-ligacao-resumo.js';
@@ -161,7 +162,7 @@ export const RE_DOMINIO_NOSSO = /^https?:\/\/(?:www\.)?(?:bidprobrasil|lucreante
 // 22/12 (Cláudio, 13h07): a IA copiou o carimbo interno do histórico no começo da resposta. Ele nunca sai para a pessoa, nem truncado.
 const RE_CARIMBO = /\[\s*(?:mensagem|aviso) de \d{1,2}\/\d{1,2}[^\]\n]{0,300}(?:\]|(?=\n)|$)[ \t]*/gi;
 export function limparSaidaWa(texto) {
-  return String(texto || '')
+  return semMarcadores(texto)
     .replace(RE_CARIMBO, '')
     // O Fred é "ele" (26/12: saiu "obrigada"). "Você não é obrigada a comprar" fala dela e fica.
     .replace(/(?<!\b(?:é|ser|foi|está|fica|seja|sou|sendo)\s)\b([Oo])brigada\b(?!\s+a\b)/g, '$1brigado')
@@ -1286,7 +1287,7 @@ async function atender(tel, pendentes) {
     // Na campanha da assessoria o valor é parte do dossiê, não pedido de imóveis.
     if (!campanhaAssessoria) out = await cobrarBusca(out, { mensagens, memoria: memoriaFinal, catalogo });
     out = await cobrarEntrega(out, { mensagens, memoria: memoriaFinal, catalogo, comAgenda: !!usaAgenda, ligacao: !!estadoLigacao });
-    if (out) out.dossie = conferirCapital(out.dossie, mensagens); // reserva: só a que a pessoa disse (23/12)
+    if (out) out.dossie = conferirCapital(out.dossie, mensagens, reservaConhecida(baseDossie, !!perfilDossie)); // reserva: só a que a pessoa disse (23/12)
     // A IA pediu dado do ACERVO: consulta e pergunta de novo com o resultado (uma vez só por mensagem).
     if (out?.acervo) {
       digitando();
@@ -1599,6 +1600,8 @@ async function atender(tel, pendentes) {
       }).catch((e) => console.error('[wa-resp] push da falha de conta:', e?.message || e));
     }
   }
+  out.dossie = conferirCapital(out.dossie, mensagens, reservaConhecida(baseDossie, !!perfilDossie)); // a resposta pode ter sido refeita depois da 1ª conferência
+  out.perfilLead = perfilComReserva(out.perfilLead, out.dossie?.capital_valor, baseDossie?.capital_disponivel);
   // Perfil de TODOS (22/11, dono: "complementar as informações que temos dele") — cliente também.
   if (out.perfilLead) {
     const interesse = interesseDoPerfil(out.perfilLead);
@@ -1608,7 +1611,6 @@ async function atender(tel, pendentes) {
   // Etiqueta quente/morno/frio no CHAMADO (é o que a tela de Atendimento mostra). Só quando a IA
   // é a dona da etiqueta: depois que o operador troca à mão (origem 'operador'), a IA não mexe.
   // 21/12: o nome que ela pediu vale para TODA mensagem desta conversa (lembretes e convites incluídos), não só no perfil.
-  out.dossie = conferirCapital(out.dossie, mensagens); // a resposta pode ter sido refeita depois da 1ª conferência
   const chamar = limparEscolhido(out.dossie?.chamar);
   if (chamar && chamar !== conv?.nome_tratamento) {
     await sb('PATCH', `wa_conversas?telefone=eq.${encodeURIComponent(tel)}`, { nome_tratamento: chamar }, 'return=minimal')

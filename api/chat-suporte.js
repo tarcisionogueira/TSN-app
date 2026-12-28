@@ -1,7 +1,7 @@
 export const config = { runtime: 'edge' };
 
 import { lerConta } from './_wa-conta.js';
-import { lerPedidoAgenda } from './_wa-agenda-marcador.js';
+import { lerPedidoAgenda, normalizarMarcadores } from './_wa-agenda-marcador.js';
 import { getAuthUser, unauthorized } from './_auth.js';
 import { anthropicFetch } from './_claude.js';
 import { checkRateLimit, rateLimitedResponse } from './_rate-limit.js';
@@ -260,7 +260,7 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
     // O raciocínio vem num bloco próprio, antes do texto: lê só os blocos de texto. O limite de tokens inclui o raciocínio.
     const texto = (j?.content || []).filter((b) => b?.type === 'text').map((b) => b.text).join('').trim();
     if (!texto) console.warn('[suporte] IA sem texto:', j?.stop_reason || '?');
-    return texto || undefined;
+    return normalizarMarcadores(texto) || undefined;
   };
   let textoIa = await gerar(messages);
   // Dúvida de leilão é do assinante pago (24/12, dono): explicou a quem não paga, refaz UMA vez; insistiu, o código tira.

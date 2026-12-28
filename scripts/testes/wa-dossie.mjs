@@ -1,6 +1,6 @@
 // Testes puros do dossiê do investidor pela conversa do WhatsApp (api/_wa-dossie.js).
 import assert from 'node:assert/strict';
-import { lerDossie, mesclarNoPerfil, resumoParaIa, valorEmReais, cidadesDoTexto, conferirCapital } from '../../api/_wa-dossie.js';
+import { lerDossie, mesclarNoPerfil, resumoParaIa, valorEmReais, cidadesDoTexto, conferirCapital, perfilComReserva, reservaConhecida } from '../../api/_wa-dossie.js';
 
 assert.equal(valorEmReais('R$ 300 mil'), 300000);
 assert.equal(valorEmReais('1,5 mi'), 1500000);
@@ -44,6 +44,27 @@ assert.deepEqual(patch.perfil_ia, { compra_para: 'si', tipo_cidade: 'interior', 
   assert.equal(conferirCapital(null, [Q, C('minha renda é 4 mil')]), null, 'renda não é reserva');
   assert.equal(conferirCapital(null, [I('Qual cidade?'), C('Rua 1500')]), null);
   assert.equal(conferirCapital(null, []), null);
+
+  // 28/12: "Sim" à pergunta dos R$ 100 mil é reserva comprovada (três pessoas ficaram com "capital = ?").
+  const Q100 = I('Boa, então você quer comprar logo. Você já tem R$ 100 mil ou mais disponíveis hoje para essa compra?');
+  const Q100B = I('Antes de seguir: você tem uns R$ 100 mil ou mais guardados para essa operação?');
+  const cem = { capital: '50_150k', capital_valor: 100000 };
+  for (const f of ['Sim', 'Sim tenho', 'Tenho sim', 'Sim. Mais quero imóvel de leilão. Pouca entrada e financiamento']) assert.deepEqual(conferirCapital(null, [Q100, C(f)]), cem, f);
+  assert.deepEqual(conferirCapital({ capital_valor: 100000 }, [Q100B, C('Tenho sim')]), cem, 'o valor certo da IA não é descartado');
+  assert.deepEqual(conferirCapital({ capital: 'acima_1mi' }, [Q100, C('Sim')]), cem, 'o palpite "acima de 1 milhão" cai');
+  assert.deepEqual(conferirCapital(null, [I('Você já tem R$ 100 mil ou mais disponíveis? Imóvel que ainda vai vender não entra nessa conta.'), C('Sim')]), cem);
+  for (const f of ['Não', 'Ok', 'Sim, mas vou vender a casa', 'Sim, quase', 'Tenho uma parte', 'Tenho um imóvel que vou vender e tenho fundo de garantia', 'Tenho carta de crédito', 'Tenho 50., mas vou fazer empréstimo', 'Juntando'])
+    assert.equal(conferirCapital(null, [Q100, C(f)]), null, f);
+  assert.equal(conferirCapital(null, [I('Com R$ 100 mil ou mais dá para marcar a reunião. Quer falar com um especialista?'), C('Sim')]), null, 'o sim é da outra pergunta');
+  assert.equal(conferirCapital(null, [I('Sua reserva hoje fica mais perto de R$ 50 mil ou de R$ 100 mil e pouco?'), C('Sim')]), null);
+  assert.equal(conferirCapital({ capital: 'acima_1mi' }, [Q100, C('Sim')], 270000), null, 'não diminui o que a ficha já tem');
+  assert.equal(conferirCapital({ capital: '150_400k' }, [I('Qual cidade?'), C('Chapecó')]), null, 'faixa alta sem número dela não entra');
+  assert.equal(conferirCapital({ capital: 'ate_50k' }, [Q100, C('Não')]).capital, 'ate_50k', 'faixa baixa fica: ela não abre a agenda');
+  assert.equal(reservaConhecida({ faixa_capital: 'acima_1mi' }), 0); assert.equal(reservaConhecida({ faixa_capital: 'acima_1mi' }, true), 100000); assert.equal(reservaConhecida({ capital_disponivel: 60000 }, true), 60000);
+  const P = 'busca=imovel; regiao=Curitiba/PR; capital=?; prazo=?; temperatura=morno';
+  assert.equal(perfilComReserva(P, 100000), P.replace('capital=?', 'capital=R$ 100.000 ou mais')); assert.equal(perfilComReserva(P, null, 270000), P.replace('capital=?', 'capital=R$ 270.000'));
+  assert.equal(perfilComReserva(P.replace('=?', '=400k'), null, 100000), P.replace('=?', '=400k'), 'o que a IA leu agora não é trocado pelo valor antigo');
+  assert.equal(perfilComReserva(P), P); assert.equal(perfilComReserva(null, 100000), null);
 }
 
 // Nada novo → nada a gravar (não reescreve a cada mensagem).

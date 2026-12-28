@@ -6,6 +6,14 @@
 
 
 
+## 28/12 — Conversas de 7 dias: reserva que não existia, "Sim" descartado e etiqueta parada
+
+- **Reunião prometida e não gravada:** a IA escreveu `[AGENDA: ...]` com um colchete; nada foi reservado, o marcador chegou à pessoa e o Fred disse "já deixei reservada". `normalizarMarcadores`
+  conserta o colchete, `semMarcadores` limpa a saída, "29 . 12 as 9.00hs" é lido pelo código, e citar "e-mail" não livra mais a afirmação de reserva (`limparTextoAgenda`).
+- **"Sim" aos R$ 100 mil:** `conferirCapital` descartava o valor por não haver número na fala. Agora grava 100000 na ficha e no perfil. Faixa alta sem nenhum número da pessoa é palpite e não entra.
+- **Etiqueta de finalizado:** a varredura pulava os finalizados (135 "quente"; pela regra, 32). `20261228b_temperatura_finalizado_esfria.sql`: **ainda NÃO aplicada**, espera o dono publicar.
+- **Não corrigido:** as fichas antigas dos casos encontrados; interesse que não acompanha a recusa ("não quero fazer curso" segue como curso).
+
 ## 28/12 — Reunião negada a quem tem R$ 100 mil
 
 - **Caso Carmen:** respondeu "100 mil disponíveis" e ouviu que a reunião é para quem tem R$ 100 mil ou mais. O log diz `sem reunião: reserva`; ela não tem conta e o dossiê tinha 100000, então o valor menor veio da leitura da conversa pela IA (o número exato que ela devolveu não fica gravado).
