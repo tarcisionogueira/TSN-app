@@ -14,7 +14,8 @@ import { PAGAMENTO_LABEL, PAGAMENTO_FILTRO_DB, pagamentoParaCanon, pagamentoBadg
 import { supabase } from '../utils/supabase';
 import { apiCall } from '../utils/apiCall';
 import { parseDataLocal, modalidadeLabelDetalhado, dataResidualDeVenda } from '../utils/format';
-import { lerSessao, useRolagemDaLista } from '../utils/estadoLista';
+import { lerSessao, gravarSessao, useRolagemDaLista } from '../utils/estadoLista';
+import { lerLinkBusca } from '../lib/link-busca';
 import { cidadeSaiu, podarBairros, gruposForaDaLista } from '../utils/bairrosFiltro';
 import { useAuth } from '../contexts/AuthContext';
 import { lerCotas, janelaLabel } from '../utils/cotaAnalise';
@@ -784,20 +785,12 @@ export default function Busca() {
   // parâmetros do link de e-mail por onde a pessoa ENTROU, e reaplicá-los apagava tudo o que
   // ela mudou depois (e voltava à página 1). Deep-link vale só na chegada (24/09).
   const tipoNavegacao = useNavigationType();
-  const filtrosFromUrl = React.useMemo(() => {
-    if (!_urlParams.estado) return null;
-    if (tipoNavegacao === 'POP' && lerSessao('busca_filtros', null)) return null;
-    return {
-      tipos: _urlParams.tipo ? [_urlParams.tipo] : [],
-      estado: _urlParams.estado || '',
-      cidades: _urlParams.cidades ? _urlParams.cidades.split(',').filter(Boolean) : [],
-      raioKm: 0,
-      valorMin: _urlParams.valorMin || '',
-      valorMax: _urlParams.valorMax || '',
-      modalidades: _urlParams.modalidade ? [_urlParams.modalidade] : [],
-      pagamento: _urlParams.pagamento ? _urlParams.pagamento.split(',').filter(Boolean) : [],
-    };
+  const linkFromUrl = React.useMemo(() => {
+    const link = lerLinkBusca(_urlParams);
+    if (!link || (tipoNavegacao === 'POP' && lerSessao('busca_filtros', null))) return null;
+    return link;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const filtrosFromUrl = linkFromUrl?.filtros || null;
   // Persiste filtros no sessionStorage para manter estado no F5
   const _filtrosInicio = React.useMemo(() => {
     if (filtrosFromUrl) return filtrosFromUrl;
@@ -932,10 +925,12 @@ export default function Busca() {
   // descartava o recorte geográfico, mostrando lotes de fora da área. Terceira situação em que o
   // raio se perdia, junto de "salvar filtro" e "reabrir filtro salvo".
   const _raioInicio = React.useMemo(() => {
+    // Link de e-mail traz o próprio raio (ou nenhum): o da sessão anterior não se mistura.
+    if (linkFromUrl) return linkFromUrl.raioKm ? { km: linkFromUrl.raioKm } : null;
     try { const s = sessionStorage.getItem('busca_raio'); return s ? JSON.parse(s) : null; } catch { return null; }
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [raioKmAtivo, setRaioKmAtivo] = useState(Number(_raioInicio?.km) > 0 ? Number(_raioInicio.km) : 50);
-  const [raioAtivo, setRaioAtivo] = useState(!!(_raioInicio?.centro && Number(_raioInicio?.km) > 0));
+  const [raioAtivo, setRaioAtivo] = useState(!!((_raioInicio?.centro || linkFromUrl) && Number(_raioInicio?.km) > 0)); // no link, `buscar` acha o centro pela cidade
   const [centroRaio, setCentroRaio] = useState(_raioInicio?.centro || null);
   // Espelha o raio na sessão sempre que ele muda — mesma garantia que `filtros` já tinha.
   React.useEffect(() => {
@@ -1060,6 +1055,9 @@ export default function Busca() {
   useEffect(() => {
     if (!filtrosFromUrl || deepLinkDisparado.current) return;
     deepLinkDisparado.current = true;
+    // Guarda na sessão: voltar à busca pelo menu também mantém o recorte do link.
+    gravarSessao('busca_filtros', filtrosFromUrl);
+    if (linkFromUrl.raioKm) { paginaRestaurar.current = null; return; } // com raio, quem busca é o efeito reativo
     // Link de e-mail é um recorte NOVO: começa na página 1 e descarta a página guardada.
     paginaRestaurar.current = null;
     const timer = setTimeout(() => {

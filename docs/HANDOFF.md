@@ -11,6 +11,12 @@
 - **Causa:** o efeito que descarta bairro de outra cidade rodava na remontagem, com a lista de bairros ainda vazia, e apagava todos. Valia para qualquer usuário, ao voltar e no F5; filtro salvo com bairro "monitorar" também perdia o bairro.
 - **Conserto:** `src/utils/bairrosFiltro.js`. Só descarta quando uma cidade sai da seleção e depois de a lista carregar; falha de leitura não apaga mais nada na mesma cidade. Teste: `testar:bairros-filtro`.
 
+## 28/12 — E-mail de oportunidades abre a busca com os filtros do cliente
+
+- **Antes:** logo e botão do `enviar-alertas-cron` iam para `/#/buscar` sem filtro nenhum. `api/email-alerta.js` (que levava parte deles) não é chamado por ninguém.
+- **Agora:** `src/lib/link-busca.js` monta (e-mail) e lê (Busca) o mesmo link, com todos os filtros, bairros e raio; o formato antigo segue aceito. **Filtro novo na Busca entra também ali.**
+- **Qual filtro:** o salvo mais recente; sem salvo, a última busca, só se incluir a cidade de que o e-mail fala; senão, a busca simples como antes. O recorte do link fica na sessão. Teste: `testar:link-busca`.
+
 ## 28/12 — Reunião negada a quem tem R$ 100 mil
 
 - **Caso Carmen:** respondeu "100 mil disponíveis" e ouviu que a reunião é para quem tem R$ 100 mil ou mais. O log diz `sem reunião: reserva`; ela não tem conta e o dossiê tinha 100000, então o valor menor veio da leitura da conversa pela IA (o número exato que ela devolveu não fica gravado).
