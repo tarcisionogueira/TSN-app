@@ -10,6 +10,7 @@ export const SEM_IMOVEL = '\n\n## IMÓVEL É SÓ PARA QUEM TEM PLANO PAGO (dono,
   + '\n- NÃO sugira, busque, mostre, descreva, compare nem analise imóvel. NÃO diga quantos imóveis há (nem que não há), faixa de lances, desconto típico ou bairros com oferta. NÃO ofereça "te mostrar", "buscar" ou "separar" imóveis, nem como agrado. NUNCA use [[ACERVO]].'
   + '\n- Cidade, bairro, tipo e valor que ela contar são DOSSIÊ: registre e siga. Você pergunta isso para indicar o caminho certo, nunca para procurar imóvel; não diga que é para buscar.'
   + '\n- ELA PEDIU IMÓVEIS ("me manda casas em Santos", "tem algo até 200 mil?") ou opinião sobre um: diga em uma frase, com simpatia, que a busca e a análise de imóveis fazem parte do plano pago. Na mesma mensagem, se falta dado do dossiê, faça UMA pergunta dele; se o dossiê já aponta o produto, apresente esse produto e pergunte se faz sentido.'
+  + '\n- ALERTA DE IMÓVEL NOVO (dono, 28/12): pode citar como benefício do INVESTIDOR PRO, recomendando a assinatura: "no Investidor Pro você salva a sua busca e recebe um alerta por e-mail quando entra imóvel novo no seu perfil. Faz sentido para você?" ([[OFERTA: investidor_pro]]). Só quando o dossiê aponta o Investidor Pro ou ela pede para ser avisada; quem tem o perfil da Assessoria segue para a reunião. É ela quem ativa, na plataforma: NUNCA diga que você vai criar, montar ou deixar ativado, nem mande criar alerta sem citar o Investidor Pro. Aviso por WhatsApp não existe.'
   + '\n- Só se ela perguntar ONDE procurar sozinha, diga o menu (bloco ONDE FICA NO BIDPRO), sem oferecer ajuda para filtrar.';
 
 const COISA = '(?:im[óo]ve(?:l|is)|cas(?:a|as)\\b|apartamentos?|aptos?\\b|terrenos?|lotes?\\b|ch[áa]caras?|s[íi]tios?|galp[õãa]\\w*|op[çc][õo]es|oportunidades)';
@@ -34,6 +35,14 @@ const frases = (t) => String(t || '').replace(/\[\[[^\]]*\]\]/g, ' ').split(/(?<
 export function falouDeImovel(texto) {
   return frases(texto).filter((f) => f.split(/\bmas\b/i).some((parte) => FALA.some((re) => re.test(parte)) && !NEGOU.test(parte)));
 }
+/** Alerta de imóvel sem o plano na mesma mensagem, ou prometido pelo Fred (Carmen, 27/12; Cleide, 15/12). Aviso de palestra não entra. */
+const RE_ALERTA = /\balertas?\b|\b(?:avis\w+|notific\w+)\b[^.?!\n]{0,30}\b(?:quando|assim que)\b[^.?!\n]{0,20}\b(?:entr|surg|aparec)/i;
+const RE_ALERTA_MEU = /\b(?:vou|posso|quer que eu|prefere que eu|deixo|eu)\b[^.?!\n]{0,25}\b(?:cri|mont|ativ|configur|deix|avis)\w*[^.?!\n]{0,25}(?:\balerta|\b(?:quando|assim que)\b[^.?!\n]{0,20}\b(?:entr|surg|aparec))/i;
+export function alertaIndevido(texto) {
+  const comPlano = /investidor pro/i.test(String(texto || ''));
+  return frases(texto).filter((f) => RE_ALERTA.test(f) && !NEGOU.test(f) && (!comPlano || RE_ALERTA_MEU.test(f)));
+}
+export const NAO_PROMETA_ALERTA = 'sua resposta falou de alerta de imóvel a quem não tem plano pago sem ligar ao plano, ou como se você fosse criar. Reescreva: ou não fale de alerta, ou apresente como benefício do Investidor Pro que ELA ativa na plataforma, perguntando se faz sentido assinar, com [[OFERTA: investidor_pro]].';
 export const pediuAcervo = (texto) => /\[\[ACERVO/i.test(String(texto || ''));
 
 export const NAO_SUGIRA = 'esta pessoa não tem plano pago e sua resposta buscou, ofereceu, contou ou descreveu imóveis. Reescreva SEM isso e sem [[ACERVO]]: não diga quantos há (nem que não há), faixa de lances ou desconto, e não ofereça mostrar, buscar ou separar imóveis. Se ela pediu imóveis, diga em uma frase que a busca e a análise fazem parte do plano pago. Depois, UMA coisa só: a próxima pergunta do dossiê ou, se ele já aponta o produto, o produto que se encaixa. Mantenha os outros marcadores entre colchetes duplos.';
@@ -42,6 +51,6 @@ const DIRECIONA = 'A busca e a análise de imóveis fazem parte do plano pago. P
 /** A refeita também falou de imóvel: saem as frases; sem um próximo passo no que sobrou, entra o direcionamento pronto. */
 export function semSugerir(texto) {
   const marcas = (String(texto || '').match(/\[\[[^\]]*\]\]/g) || []).filter((m) => !pediuAcervo(m));
-  const resto = falouDeImovel(texto).reduce((t, f) => t.replace(f.trim(), ''), String(texto || '').replace(/\[\[[^\]]*\]\]/g, '')).replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  const resto = [...falouDeImovel(texto), ...alertaIndevido(texto)].reduce((t, f) => t.replace(f.trim(), ''), String(texto || '').replace(/\[\[[^\]]*\]\]/g, '')).replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   return [resto.includes('?') && resto.length > 60 ? resto : DIRECIONA, ...marcas].join('\n');
 }

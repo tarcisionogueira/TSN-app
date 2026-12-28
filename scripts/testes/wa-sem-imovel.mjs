@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 process.env.GEMINI_API_KEY = 'teste'; process.env.CLAUDE_KEY = 'teste';
 for (const k of ['SUPABASE_SERVICE_KEY', 'SUPABASE_URL', 'VITE_SUPABASE_URL']) delete process.env[k];
-const { falouDeImovel, semSugerir, SEM_IMOVEL } = await import('../../api/_wa-sem-imovel.js');
+const { falouDeImovel, semSugerir, SEM_IMOVEL, alertaIndevido } = await import('../../api/_wa-sem-imovel.js');
 
 const RUINS = [
   'Posso te mostrar os imóveis de leilão na Zona Norte do Rio nessa faixa de até R$ 150 mil, para você ver o que existe.',
@@ -35,6 +35,18 @@ const BOAS = [
   'Você já chegou a dar um lance em algum imóvel, ou está olhando pela primeira vez?',
 ];
 for (const t of BOAS) assert.deepEqual(falouDeImovel(t), [], `barrou: ${t}`);
+// Alerta: só como benefício do Investidor Pro, nunca prometido pelo Fred (Carmen, 27/12).
+for (const t of [
+  'Isso muda com o tempo, então dá para criar um alerta na "Busca de Imóveis" que avisa quando entrar uma casa nesse filtro.',
+  'Prefere que eu deixe ativado o alerta na Busca para te avisar assim que entrar algo nesses bairros?',
+  'Vou montar um alerta para você. No Investidor Pro você vê o edital.',
+  'Posso te avisar quando aparecer uma casa por lá.',
+]) assert.ok(alertaIndevido(t).length, `alerta passou: ${t}`);
+for (const t of [
+  'No Investidor Pro você salva a sua busca e recebe um alerta por e-mail quando entra imóvel novo no seu perfil. Faz sentido para você?',
+  'No grupo você recebe os avisos da palestra e o link da sala na hora.',
+  'Eu não consigo criar alerta por aqui.',
+]) assert.deepEqual(alertaIndevido(t), [], `alerta barrado: ${t}`);
 // Insistiu: sai a frase, fica o resto (com os marcadores, menos o do acervo); sem próximo passo, entra o direcionamento.
 const s = semSugerir('Anotado, casa em Santos para morar. Vou buscar os imóveis até R$ 150 mil. Você já tentou arrematar antes ou é a primeira vez?\n[[DOSSIE: cidade=Santos]]\n[[ACERVO: uf=SP]]');
 assert.match(s, /^Anotado, casa em Santos para morar\. +Você já tentou|^Anotado, casa em Santos para morar\. Você já tentou/); assert.match(s, /DOSSIE/); assert.doesNotMatch(s, /ACERVO|buscar/);
@@ -53,4 +65,6 @@ r = await rodar(false, '[[ACERVO: uf=SP]]', '[[ACERVO: uf=SP]]'); assert.equal(r
 r = await rodar(false, 'Você quer morar ou investir?'); assert.equal(ch.length, 1);
 r = await rodar(true, '[[ACERVO: uf=SP; cidade=Santos]]');
 assert.equal(ch.length, 1); assert.equal(r.acervo.uf, 'SP'); assert.match(ch[0].system[0].text, /\[\[ACERVO: uf=XX/); assert.ok(!ch[0].system[0].text.includes(SEM_IMOVEL));
+r = await rodar(false, 'Vale criar o alerta na Busca, que avisa quando entrar uma casa. Quer?', 'No Investidor Pro você recebe um alerta por e-mail quando entra imóvel novo. Faz sentido para você?\n[[OFERTA: investidor_pro]]');
+assert.equal(ch.length, 2); assert.equal(r.oferta, 'investidor_pro'); assert.match(ch[1].messages.at(-1).content, /falou de alerta/);
 console.log('OK: imóvel só para plano pago; quem não paga recebe pergunta do dossiê ou o produto certo');

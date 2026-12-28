@@ -10,6 +10,7 @@
 
 - **Decisão do dono:** sem plano pago, o Fred não sugere, busca, conta, descreve nem analisa imóvel. Ele entende a pessoa, monta o dossiê e direciona ao produto que o dossiê aponta. Substitui 21/12 (dizia quantos imóveis havia e a faixa de lances).
 - **Código:** `api/_wa-sem-imovel.js`. Quem não paga recebe `SEM_IMOVEL` no lugar do bloco do acervo; `responderSuporte` confere a resposta pronta, refaz uma vez e, se insistir, tira a frase. `[[ACERVO]]` de quem não paga nunca chega ao respondedor. A pergunta de bairros também ficou só para pagantes.
+- **Alerta de imóvel novo:** só como benefício do Investidor Pro, com a oferta; o Fred nunca promete criar (caso Carmen, 27/12). `alertaIndevido` confere no WhatsApp.
 - **Oferta pelo dossiê:** o bloco BÁSICO mandava sempre ao Investidor Pro; agora segue a TRIAGEM POR PRODUTO.
 - **Diretrizes:** `20261228_ia_imovel_so_plano_pago.sql`. Teste com frases reais: `scripts/testes/wa-sem-imovel.mjs`.
 

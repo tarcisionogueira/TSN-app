@@ -10,7 +10,7 @@ import { lerDossie, VOCABULARIO_DOSSIE } from './_wa-dossie.js';
 import { lerPedidoAcervo } from './_wa-acervo.js';
 import { semMarkdown } from '../src/utils/semMarkdown.js';
 import { GATILHOS, SEM_INSISTIR, NAO_FECHOU } from './_gatilhos.js';
-import { SEM_IMOVEL, falouDeImovel, pediuAcervo, NAO_SUGIRA, semSugerir } from './_wa-sem-imovel.js';
+import { SEM_IMOVEL, falouDeImovel, pediuAcervo, NAO_SUGIRA, semSugerir, alertaIndevido, NAO_PROMETA_ALERTA } from './_wa-sem-imovel.js';
 import { textoLeilao, planoCompleto, ensinaLeilao, semEnsinar, NAO_ENSINE, notaDaDuvida, minimoErrado, CORRIJA_MINIMO, comMinimoCerto, revisarConsorcio, corrigirFinanciamento } from './_conhecimento-leilao.js';
 
 const SYSTEM = `Você é o Fred, assistente virtual do BidPro Brasil, plataforma especializada em análise de imóveis em leilão judicial e extrajudicial no Brasil.
@@ -268,13 +268,14 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
   if (!completo && textoIa) {
     const ensinou = (t) => !nota.startsWith('CONSÓRCIO:') && ensinaLeilao(t).length > 0;
     const sugeriu = (t) => pediuAcervo(t) || falouDeImovel(t).length > 0;
-    const pedidos = [ensinou(textoIa) && NAO_ENSINE, sugeriu(textoIa) && NAO_SUGIRA].filter(Boolean);
+    const alertou = (t) => canal === 'whatsapp' && alertaIndevido(t).length > 0; // no site a pessoa está na tela do alerta
+    const pedidos = [ensinou(textoIa) && NAO_ENSINE, sugeriu(textoIa) && NAO_SUGIRA, alertou(textoIa) && NAO_PROMETA_ALERTA].filter(Boolean);
     if (pedidos.length) {
       const refeita = await gerar([...messages, { role: 'assistant', content: textoIa }, { role: 'user', content: `(nota interna, não é da pessoa: ${pedidos.join(' E MAIS: ')})` }])
         .catch((e) => { console.warn('[suporte] refeita sem explicação falhou (o código tira a frase):', e?.message || e); return null; });
       if (refeita) textoIa = refeita;
       if (ensinou(textoIa)) textoIa = semEnsinar(textoIa);
-      if (sugeriu(textoIa)) textoIa = semSugerir(textoIa);
+      if (sugeriu(textoIa) || alertou(textoIa)) textoIa = semSugerir(textoIa);
     }
   }
   // Valor mínimo do 2º leilão (24/12): resposta que se contradiz é refeita UMA vez; insistiu, entra o texto certo.
