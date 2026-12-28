@@ -5,6 +5,12 @@
 ---
 
 
+## 28/12 — GitHub Actions parado: franquia grátis esgotada pelos testes do jogo
+- **Causa:** a franquia de 2.000 minutos vale para todos os repositórios PRIVADOS da conta. Em dezembro: `nogueira-jogo` 1.542 (só 26 a 28/12, até 25 máquinas por envio) e
+  `holding-nogueira` 513. Este repositório é público e não gasta. O GitHub avisou 100% em 27/12 às 21h30; renova em 01/01/2027. Fatura alta não confirmada.
+- **Feito:** `nogueira-jogo` na `main` (`98c81b8`) roda só o essencial e o que mudou; bateria completa só a pedido (regra no `CLAUDE.md` de lá). Nenhum código daqui mudou.
+- **Recomendação ao dono:** ficar no plano grátis. O resto está em `pendencias_projeto`, 870 a 875.
+
 ## 28/12 — Aviso de reunião cancelada sem custo
 - **Dono:** o aviso de cancelamento sai pelo WhatsApp só com a janela de 24 h aberta; fechada, vai por e-mail. O modelo pago `reuniao_cancelada` não é mais usado (`avisarCancelada`, `api/_wa-agenda.js`).
 - **Sem e-mail e com a janela fechada:** a pessoa não é avisada e a equipe recebe "O aviso à pessoa não saiu". O pedido de confirmação e o lembrete seguem com modelo.
