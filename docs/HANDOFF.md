@@ -6,6 +6,11 @@
 
 
 
+## 28/12 — Busca de imóveis: o bairro escolhido sumia ao voltar do imóvel
+
+- **Causa:** o efeito que descarta bairro de outra cidade rodava na remontagem, com a lista de bairros ainda vazia, e apagava todos. Valia para qualquer usuário, ao voltar e no F5; filtro salvo com bairro "monitorar" também perdia o bairro.
+- **Conserto:** `src/utils/bairrosFiltro.js`. Só descarta quando uma cidade sai da seleção e depois de a lista carregar; falha de leitura não apaga mais nada na mesma cidade. Teste: `testar:bairros-filtro`.
+
 ## 28/12 — Reunião negada a quem tem R$ 100 mil
 
 - **Caso Carmen:** respondeu "100 mil disponíveis" e ouviu que a reunião é para quem tem R$ 100 mil ou mais. O log diz `sem reunião: reserva`; ela não tem conta e o dossiê tinha 100000, então o valor menor veio da leitura da conversa pela IA (o número exato que ela devolveu não fica gravado).

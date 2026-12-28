@@ -15,6 +15,7 @@ import { supabase } from '../utils/supabase';
 import { apiCall } from '../utils/apiCall';
 import { parseDataLocal, modalidadeLabelDetalhado, dataResidualDeVenda } from '../utils/format';
 import { lerSessao, useRolagemDaLista } from '../utils/estadoLista';
+import { cidadeSaiu, podarBairros, gruposForaDaLista } from '../utils/bairrosFiltro';
 import { useAuth } from '../contexts/AuthContext';
 import { lerCotas, janelaLabel } from '../utils/cotaAnalise';
 import { useIsMobile } from '../utils/useIsMobile';
@@ -883,7 +884,8 @@ export default function Busca() {
   const [bairrosGrupos, setBairrosGrupos] = useState([]); // [{ label, chave, valores[], count }]
   const [bairrosCarregando, setBairrosCarregando] = useState(false);
   const [buscaBairro, setBuscaBairro] = useState('');
-  const [bairrosCustom, setBairrosCustom] = useState([]); // bairros digitados p/ monitorar (sem lote no banco)
+  // Estado/cidades a que os bairros selecionados pertencem — ver utils/bairrosFiltro.js.
+  const origemBairros = useRef({ estado: _filtrosInicio.estado, cidades: _filtrosInicio.cidades || [] });
   // Quantitativo de imóveis ATIVOS por cidade (cidade_norm → total) do estado atual,
   // para o selo ao navegar. Não impede selecionar cidade sem imóveis (monitoramento).
   const [cidadeCounts, setCidadeCounts] = useState({});
@@ -985,8 +987,20 @@ export default function Busca() {
   const cidadesKey = (filtros.cidades || []).join('|');
   useEffect(() => {
     const cidades = filtros.cidades || [];
-    setBairrosCustom([]); // bairros custom são por-seleção-de-cidade; zeram ao trocar
-    if (!filtros.estado || cidades.length === 0) { setBairrosGrupos([]); return; }
+    // Bairro só é descartado quando uma cidade SAIU da seleção, e com a lista já resolvida: até
+    // 28/12 a poda rodava com a lista vazia da remontagem e apagava tudo ao voltar do imóvel.
+    const atual = { estado: filtros.estado, cidades };
+    const resolver = (grupos) => {
+      setBairrosGrupos(grupos);
+      if (cidadeSaiu(origemBairros.current, atual)) {
+        setFiltrosPersist(p => {
+          const limpos = podarBairros(p.bairros, grupos);
+          return limpos === p.bairros ? p : { ...p, bairros: limpos };
+        });
+      }
+      origemBairros.current = atual;
+    };
+    if (!filtros.estado || cidades.length === 0) { resolver([]); setBairrosCarregando(false); return; }
     let cancelled = false;
     setBairrosCarregando(true);
     (async () => {
@@ -994,7 +1008,7 @@ export default function Busca() {
         // Inclui bairros SEM imóvel ativo agora (lotes desativados/históricos) para
         // que o investidor possa selecioná-los e SALVAR o filtro, recebendo as
         // oportunidades por e-mail quando surgirem. `count` conta só os ativos.
-        const { data } = await supabase.from('imoveis_leilao_mascarado')
+        const { data, error } = await supabase.from('imoveis_leilao_mascarado')
           .select('bairro, ativo')
           .eq('estado', filtros.estado)
           .in('cidade_norm', cidades.map(normCidade))
@@ -1002,6 +1016,7 @@ export default function Busca() {
           .order('atualizado_em', { ascending: false })
           .limit(6000);
         if (cancelled) return;
+        if (error) throw error;
         const mapa = new Map(); // chave normalizada → { label, chave, valores:Set, count }
         for (const row of (data || [])) {
           const raw = (row.bairro || '').trim();
@@ -1016,24 +1031,12 @@ export default function Busca() {
           // Mais imóveis primeiro (onde há oferta); os zerados (monitoráveis) vão ao
           // fim; empate por nome.
           .sort((a, b) => (b.count - a.count) || a.label.localeCompare(b.label, 'pt-BR'));
-        setBairrosGrupos(grupos);
-      } catch { if (!cancelled) setBairrosGrupos([]); }
+        resolver(grupos);
+      } catch (e) { console.warn('[busca] bairros não carregados:', e?.message || e); if (!cancelled) resolver([]); }
       finally { if (!cancelled) setBairrosCarregando(false); }
     })();
     return () => { cancelled = true; };
   }, [filtros.estado, cidadesKey]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Ao trocar de cidades, remove dos filtros os bairros que não existem mais na
-  // nova seleção (evita filtro fantasma que zera resultados sem o usuário perceber).
-  useEffect(() => {
-    const selecionados = filtros.bairros || [];
-    if (!selecionados.length) return;
-    if (bairrosCarregando) return;
-    // Bairros válidos = os do banco (com/sem lote) + os custom digitados p/ monitorar.
-    const validos = new Set([...bairrosGrupos.flatMap(g => g.valores), ...bairrosCustom]);
-    const limpos = selecionados.filter(v => validos.has(v));
-    if (limpos.length !== selecionados.length) up('bairros', limpos);
-  }, [bairrosGrupos, bairrosCustom]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ao trocar para mapa com cidade selecionada, geocodifica para auto-zoom
   useEffect(() => {
@@ -1230,6 +1233,8 @@ export default function Busca() {
   const aplicarFiltroSalvo = (salvo) => {
     const raio = salvo?.__raio || null;
     const { __raio, ...campos } = salvo || {};   // eslint-disable-line no-unused-vars
+    // Os bairros vieram junto com as cidades do filtro salvo: não são sobra da cidade anterior.
+    origemBairros.current = { estado: campos.estado, cidades: campos.cidades || [] };
     setFiltrosPersist(campos);
     if (raio?.centro && Number(raio.km) > 0) {
       setCentroRaio(raio.centro); setRaioKmAtivo(Number(raio.km)); setRaioAtivo(true);
@@ -1918,9 +1923,7 @@ export default function Busca() {
                 const selecionados = filtros.bairros || [];
                 // Grupos exibidos = bairros do banco (com/sem lote) + os custom digitados
                 // p/ monitorar (que não constam no banco). Mesmo shape {label,chave,valores,count}.
-                const custosGrupos = bairrosCustom
-                  .filter(b => !bairrosGrupos.some(g => g.chave === normCidade(b)))
-                  .map(b => ({ label: b, chave: normCidade(b), valores: [b], count: 0, custom: true }));
+                const custosGrupos = gruposForaDaLista(selecionados, bairrosGrupos, normCidade);
                 const gruposExibidos = [...bairrosGrupos, ...custosGrupos];
                 const isGrupoSel = (g) => g.valores.some(v => selecionados.includes(v));
                 const toggleGrupo = (g) => {
@@ -1942,7 +1945,6 @@ export default function Busca() {
                   if (!raw || !chave) return;
                   const existente = gruposExibidos.find(g => g.chave === chave);
                   if (existente) { if (!isGrupoSel(existente)) toggleGrupo(existente); setBuscaBairro(''); return; }
-                  setBairrosCustom(prev => prev.some(b => normCidade(b) === chave) ? prev : [...prev, raw]);
                   up('bairros', [...selecionados, raw]);
                   setBuscaBairro('');
                 };
@@ -1957,8 +1959,8 @@ export default function Busca() {
                     {gruposSel.length > 0 && (
                       <div style={{ display:'flex', flexWrap:'wrap', gap:4, marginBottom:6 }}>
                         {gruposSel.map(g => (
-                          <span key={g.chave} style={{ display:'flex', alignItems:'center', gap:3, background:'#dcfce7', color:'#15803d', fontSize:11, fontWeight:700, padding:'3px 8px', borderRadius:20 }}>
-                            {g.label}{g.count === 0 ? ' · monitorar' : ''}
+                          <span key={(g.custom ? "c:" : "") + g.chave} style={{ display:'flex', alignItems:'center', gap:3, background:'#dcfce7', color:'#15803d', fontSize:11, fontWeight:700, padding:'3px 8px', borderRadius:20 }}>
+                            {g.label}{g.count === 0 && !bairrosCarregando ? ' · monitorar' : ''}
                             <button onClick={() => toggleGrupo(g)}
                               style={{ background:'none', border:'none', cursor:'pointer', color:'#15803d', padding:0, display:'flex' }}>
                               <X size={10}/>
@@ -1985,7 +1987,7 @@ export default function Busca() {
                       {filtrados.map(g => {
                         const ativo = isGrupoSel(g);
                         return (
-                          <button key={g.chave} onClick={() => toggleGrupo(g)}
+                          <button key={(g.custom ? "c:" : "") + g.chave} onClick={() => toggleGrupo(g)}
                             style={{ padding:'4px 10px', borderRadius:20, border:`1px solid ${ativo ? '#16a34a' : '#e2e8f0'}`, background: ativo ? '#16a34a' : '#f8fafc', color: ativo ? 'white' : '#475569', fontSize:12, fontWeight: ativo ? 700 : 400, cursor:'pointer' }}>
                             {g.label}{' '}
                             {/* O NÚMERO CONTA GEOGRAFIA, A LISTA APLICA TUDO (28/08). Este
