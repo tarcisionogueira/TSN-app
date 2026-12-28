@@ -4,7 +4,11 @@
 
 ---
 
+## 28/12 — Encerramento da sessão (conversas do WhatsApp e agenda)
 
+- **No ar:** `b2cdc39` na `main`, CI verde, migrações `20261228b` e `20261228e` aplicadas. Etiqueta conferida em produção: finalizados "quente" de 136 para 34.
+- **Aberto, em `pendencias_projeto`:** saldo do Claude (o Gemini responde no lugar), 1º lembrete de 10 min em reunião real (29/12) e recusa/áudio do Fred.
+- **Para a próxima sessão:** mensagem avulsa a cliente sai pela fila `wa_recuperacao` (9h às 20h, janela aberta). "Bad Gateway" do conector Supabase não é queda do banco: confirme por `api.supabase.com/v1/projects/<ref>/health`.
 
 ## 28/12 — Lembrete da reunião 10 minutos antes para quem respondeu
 
@@ -17,7 +21,7 @@
   conserta o colchete, `semMarcadores` limpa a saída, "29 . 12 as 9.00hs" é lido pelo código, e citar "e-mail" não livra mais a afirmação de reserva (`limparTextoAgenda`).
 - **"Sim" aos R$ 100 mil:** `conferirCapital` descartava o valor por não haver número na fala. Agora grava 100000 na ficha e no perfil. Faixa alta sem nenhum número da pessoa é palpite e não entra.
 - **Etiqueta de finalizado:** a varredura pulava os finalizados (135 "quente"; pela regra, 32). `20261228b_temperatura_finalizado_esfria.sql`, aplicada em 28/12.
-- **Não corrigido:** as fichas antigas dos casos encontrados; interesse que não acompanha a recusa ("não quero fazer curso" segue como curso).
+- **Fichas:** as quatro dos casos encontrados foram corrigidas no banco em 28/12, só com o que cada pessoa disse. Interesse que não acompanha a recusa segue aberto (`pendencias_projeto`).
 
 ## 28/12 — Busca de imóveis: o bairro escolhido sumia ao voltar do imóvel
 
