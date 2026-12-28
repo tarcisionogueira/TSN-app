@@ -8,7 +8,7 @@
  * Falta dado → a próxima pergunta. Fora do perfil → curso ou, para profissional e para quem não quis o curso, Investidor Pro.
  * A porta fica no código, antes de oferecer ou gravar horário (executarAgenda e /api/agenda-avaliacao). Quem JÁ tem reunião não passa aqui.
  */
-import { mesclarNoPerfil } from './_wa-dossie.js';
+import { mesclarNoPerfil, valorEmReais } from './_wa-dossie.js';
 import { perguntaDoProduto } from './_wa-venda.js';
 
 export const RESERVA_MINIMA = 100000;
@@ -94,6 +94,16 @@ const pedido = (conversa) => `Campos do JSON:
 
 CONVERSA:
 ${conversa}`;
+const RE_VALOR_COM_UNIDADE = /(?<![\d.,/])(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)\s*(mil|k|milh(?:ao|oes)|mi)?(?![\d/%a-z])/g;
+// Fala que nega, aproxima por baixo ou fala de bem, parcela ou renda: o número não é a reserva, vale a leitura da IA.
+const RE_NAO_E_RESERVA = /\b(?:nao|nem|menos|quase|falta\w*|ate|abaixo|sem|entre|ou|vend\w*|casa|apartamento|apto|imove\w*|terreno|sitio|carro|consorcio|carta|financ\w*|parcel\w*|mes|mensa\w*|renda|salario|ganho)\b/;
+/** "100 mil disponíveis" → 100000 (28/12, Carmen: a IA leu um valor menor e a reunião foi negada). Só com UM valor claro na fala; senão null. Puro. */
+export function valorDaFala(fala) {
+  const t = plano(fala).replace(/\bou mais\b/g, ' ');
+  if (RE_NAO_E_RESERVA.test(t)) return null;
+  const vs = [...t.matchAll(RE_VALOR_COM_UNIDADE)].map((m) => valorEmReais(m[1] + (m[2] || '')));
+  return vs.length === 1 && vs[0] >= 1000 ? vs[0] : null;
+}
 /** Resposta da IA → dados. Reserva sem a fala que a prova é descartada: ninguém entra na agenda por número inventado. Lança se ilegível. Puro. */
 export function interpretarLeitura(texto, falas = []) {
   const j = JSON.parse(/\{[\s\S]*\}/.exec(String(texto || ''))?.[0] || '');
@@ -101,8 +111,12 @@ export function interpretarLeitura(texto, falas = []) {
   const curto = (v, n) => (typeof v === 'string' && !/^(null|nao informad\w*)$/.test(plano(v)) ? v.replace(/\s+/g, ' ').trim().slice(0, n) || null : null);
   const fala = plano(j.reserva_fala);
   const provada = !!fala && falas.some((f) => plano(f).includes(fala));
-  const reserva = typeof j.reserva === 'number' && Number.isFinite(j.reserva) && j.reserva >= 0 ? j.reserva : null;
-  return { cidade: curto(j.cidade, 80), objetivo: um(j.objetivo, ['morar', 'investir']), momento: um(j.momento, ['comprar', 'aprender']), capital: provada ? reserva : null, reservaSemProva: reserva != null && !provada,
+  const lida = typeof j.reserva === 'number' && Number.isFinite(j.reserva) && j.reserva >= 0 ? j.reserva : null;
+  // O número escrito pela pessoa vence a conta da IA. De 1 a 999 é unidade perdida ("100" por 100 mil): não prova nada, pergunta de novo.
+  const dito = lida == null || !provada ? null : valorDaFala(fala);
+  const semUnidade = dito == null && lida > 0 && lida < 1000;
+  const reserva = dito ?? lida;
+  return { cidade: curto(j.cidade, 80), objetivo: um(j.objetivo, ['morar', 'investir']), momento: um(j.momento, ['comprar', 'aprender']), capital: provada && !semUnidade ? reserva : null, reservaSemProva: reserva != null && (!provada || semUnidade),
     dependeDeVenda: j.depende_de_venda === true, profissional: j.profissional === true, resumo: curto(j.resumo, 500) || '' };
 }
 /** Conversa lida vence a ficha (que atrasa ou erra); a ficha completa o que a conversa não disse. Puro. */

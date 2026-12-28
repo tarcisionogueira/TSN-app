@@ -6,6 +6,12 @@
 
 
 
+## 28/12 — Reunião negada a quem tem R$ 100 mil
+
+- **Caso Carmen:** respondeu "100 mil disponíveis" e ouviu que a reunião é para quem tem R$ 100 mil ou mais. O log diz `sem reunião: reserva`; ela não tem conta e o dossiê tinha 100000, então o valor menor veio da leitura da conversa pela IA (o número exato que ela devolveu não fica gravado).
+- **`valorDaFala` (`api/_wa-qualificacao.js`):** o valor que a pessoa escreveu vence a conta da IA. Fala com negação, bem a vender, parcela ou mais de um valor segue pela IA; número sem unidade pergunta de novo.
+- **Alcance:** nenhuma outra conversa recebeu essa recusa até 28/12.
+
 ## 28/12 — Resposta do Fred que a Meta recusou: nova tentativa e aviso
 
 - **Medida (30 dias):** três contatos com falha de envio; só a Carmen ficou sem nenhuma resposta (Meta 500, #131000). Não havia nova tentativa nem aviso.

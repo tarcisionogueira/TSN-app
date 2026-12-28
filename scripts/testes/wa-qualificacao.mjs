@@ -1,6 +1,6 @@
 // 27/12 (dono): reunião só para quem tem o perfil da Assessoria. Conversas e pessoas inventadas; banco e IA simulados.
 import assert from 'node:assert/strict';
-import { decidirReuniao, dadosDoDossie, decidirPeloDossie, ehProfissional, interpretarLeitura, textoSemReuniao, qualificarParaReuniao, decidirPeloFormulario, PERGUNTAS_REUNIAO } from '../../api/_wa-qualificacao.js';
+import { decidirReuniao, dadosDoDossie, decidirPeloDossie, ehProfissional, interpretarLeitura, valorDaFala, textoSemReuniao, qualificarParaReuniao, decidirPeloFormulario, PERGUNTAS_REUNIAO } from '../../api/_wa-qualificacao.js';
 import { perguntaDoProduto } from '../../api/_wa-venda.js';
 const cheia = { cidade: 'Santos/SP', objetivo: 'morar', momento: 'comprar', capital: 100000 };
 
@@ -34,6 +34,13 @@ const J = (x) => JSON.stringify({ cidade: 'Santos', objetivo: 'morar', momento: 
 assert.equal(interpretarLeitura(J({ reserva: 200000, reserva_fala: 'tenho 200 mil' }), ['Tenho 200 mil guardados']).capital, 200000);
 assert.equal(interpretarLeitura(J({ reserva: 200000, reserva_fala: 'tenho 200 mil' }), ['oi']).capital, null);
 assert.equal(interpretarLeitura(J({ reserva: '200000' }), []).capital, null); assert.throws(() => interpretarLeitura('não sei', []));
+
+// 28/12 (Carmen): "100 mil disponíveis" foi lido abaixo de R$ 100 mil e a reunião foi negada. O número que a pessoa escreveu vence.
+for (const n of [100, 99999, 0, 10000]) assert.equal(interpretarLeitura(J({ reserva: n, reserva_fala: '100 mil disponíveis' }), ['100 mil disponíveis']).capital, 100000);
+for (const [f, v] of [['tenho R$ 150.000,00 guardados', 150000], ['1,5 milhão', 1500000], ['60 mil', 60000], ['tenho 100 mil ou mais', 100000], ['não tenho 100 mil', null], ['quase 100 mil', null], ['meu apartamento de 350 mil', null], ['50 mil hoje e 80 mil depois', null], ['100', null], ['sim', null]]) assert.equal(valorDaFala(f), v, f);
+assert.equal(interpretarLeitura(J({ reserva: 99999, reserva_fala: 'não tenho 100 mil' }), ['não tenho 100 mil']).capital, 99999);
+assert.equal(interpretarLeitura(J({ reserva: 100000, reserva_fala: 'sim' }), ['sim']).capital, 100000);
+const semUn = interpretarLeitura(J({ reserva: 100, reserva_fala: '100' }), ['100']); assert.equal(semUn.capital, null); assert.ok(semUn.reservaSemProva, 'sem unidade: pergunta de novo');
 
 // Ponta a ponta com banco e IA simulados.
 const banco = (msgs, perfil) => async (_m, p) => (p.startsWith('wa_mensagens') ? [...msgs].reverse().map(([autor, texto]) => ({ autor, texto })) : perfil ? [perfil] : []);
