@@ -15,7 +15,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { getUser, getUserRoleById } from './_auth.js';
 import { criarSalaMeet } from './_meet.js';
-import { criarEventoAgenda } from './_gcal.js';
+import { criarEventoAgenda, cancelarEventoAgenda } from './_gcal.js';
 import { conversaDoTelefone } from './_reuniao-aprendizado.js';
 import { respondeuAoPedido } from './_wa-agenda.js';
 import { erroTelefone, normalizarTelefoneBR, formatarTelefone } from './_telefone.js';
@@ -104,7 +104,10 @@ async function darSala(reserva) {
     local: gm.sala.uri, inicioISO: reserva.inicio, duracaoMin: reserva.duracao_min || 60, convidados: reserva.email ? [{ email: reserva.email, nome: reserva.nome }] : [],
   }).catch((e) => { console.error('[agenda-reunioes] evento na agenda:', e?.message || e); return null; });
   const evId = ev?.eventId || ev?.id;
-  if (evId) await sb('PATCH', `agenda_avaliacao?id=eq.${reserva.id}`, { gcal_evento_id: evId }, 'return=minimal').catch((e) => console.error('[agenda-reunioes] evento não anotado:', e?.message || e));
+  // Sala trocada: o evento antigo leva o link velho e sai da agenda (28/12, Cristiano e Elza ficaram com dois). Sem evento novo, completarEventos cria depois.
+  const antigo = reserva.gcal_evento_id;
+  if (evId || antigo) await sb('PATCH', `agenda_avaliacao?id=eq.${reserva.id}`, { gcal_evento_id: evId || null }, 'return=minimal').catch((e) => console.error('[agenda-reunioes] evento não anotado:', e?.message || e));
+  if (antigo && antigo !== evId) await cancelarEventoAgenda(antigo).catch((e) => console.error('[agenda-reunioes] evento antigo não saiu da agenda:', e?.message || e));
   return { meet_url: gm.sala.uri, aviso: gm.sala.transcricaoAuto ? null : 'O Google criou a sala sem ligar a transcrição sozinha: ligue em Atividades › Transcrição ao entrar.' };
 }
 
