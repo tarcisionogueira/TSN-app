@@ -116,6 +116,13 @@
   da conta claude.ai, no `CLAUDE.md` da pasta do editor e na memória local. Conferir no próximo vídeo: #859.
 - **Transcrição no PC:** o `faster-whisper` 1.2.1 está em `C:\Servidor\venv`, não no Python padrão. O `--legenda` do `react.py` precisa ser rodado com esse Python (não testado).
 
+## 28/12 — Encerramento da sessão de 26/12 (economia de IA, áudios e reuniões)
+
+- **No ar e conferido em 28/12:** `reuniao_confirma` e `reuniao_lembrete_1h` aprovados pela Meta; 4 pedidos de confirmação enviados em 27/12 e o primeiro lembrete por
+  modelo em 28/12. Gemini com crédito: relatórios a US$ 0,07 (2 de 10 para o aviso de avaliação) e os áudios recebidos desde a recarga foram todos transcritos.
+- **Áudios que falharam sem crédito:** os 9 foram transcritos; quem estava sem resposta e com a janela aberta foi respondido.
+- **Aberto:** só a área construída do lote de Rio Claro (leilão em 04/01), que espera o dono. Está em `pendencias_abertas()`.
+
 ## 26/12 — Confirmação da reunião 24 h antes, por modelo, e lembrete 1 h antes
 
 - Dono (ideia da Fernanda): **toda** reunião marcada com mais de 24 h recebe o modelo `reuniao_confirma` exatamente 24 h antes. A resposta reabre a janela, e o
