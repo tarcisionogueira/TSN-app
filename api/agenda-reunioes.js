@@ -66,7 +66,7 @@ async function listar(papel) {
   const [agenda, slots, quentes] = await Promise.all([
     sb('GET', `agenda_avaliacao?inicio=gte.${de}&inicio=lte.${ate}&select=*&order=inicio.asc&limit=500`),
     sb('GET', `slots_reuniao?data_hora=gte.${de}&data_hora=lte.${ate}&reservado_por=not.is.null&select=data_hora&limit=500`),
-    sb('POST', 'rpc/reunioes_leads_quentes', {}),
+    sb('POST', 'rpc/reunioes_leads_quentes_de', { p_consultor: papel === 'consultor' }), // consultor: só ligados ao curso (28/12, dono)
   ]);
   const oculta = (a) => !!a.reservado_em && !!visiveis && !visiveis.has(Number(a.id));
   const reservadas = agenda.filter((a) => a.reservado_em && !oculta(a));
