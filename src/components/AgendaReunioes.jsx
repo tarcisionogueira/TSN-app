@@ -89,9 +89,9 @@ function Reuniao({ h, agora, aoAbrirConversa, aoMudar }) {
       <div style={{ fontSize: 14, color: '#111111', overflowWrap: 'anywhere' }}><b>{h.nome || 'Sem nome'}</b> <span style={{ color: '#64748b' }}>{telBonito(h.telefone)}</span></div>
       {h.resumo && <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{h.resumo}</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {h.meet_url && <a href={h.meet_url} target="_blank" rel="noopener noreferrer" style={primario}><Video size={15} /> Entrar na reunião</a>}
-        {h.meet_url && <Copiar texto={h.meet_url}>Copiar link</Copiar>}
-        {h.meet_url && <Copiar texto={textoConvite(h.nome, h.inicio, h.meet_url)}>Copiar mensagem</Copiar>}
+        {h.meet_url && !h.sala_pendente && <a href={h.meet_url} target="_blank" rel="noopener noreferrer" style={primario}><Video size={15} /> Entrar na reunião</a>}
+        {h.meet_url && !h.sala_pendente && <Copiar texto={h.meet_url}>Copiar link</Copiar>}
+        {h.meet_url && !h.sala_pendente && <Copiar texto={textoConvite(h.nome, h.inicio, h.meet_url)}>Copiar mensagem</Copiar>}
         {h.chamado_id && <button type="button" style={botao} onClick={() => aoAbrirConversa(h.chamado_id)}><MessageCircle size={14} /> Conversa</button>}
         {Date.parse(h.inicio) <= agora && <BotaoFalta h={h} aoMudar={aoMudar} />}
       </div>

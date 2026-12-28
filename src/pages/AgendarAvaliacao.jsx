@@ -104,9 +104,9 @@ export default function AgendarAvaliacao() {
               <h2 style={{ margin: '0 0 8px', fontSize: 21 }}>Horário confirmado</h2>
               <p style={{ fontSize: 15.5, margin: '0 0 16px' }}><strong>{maiuscula(feito.quando)}</strong></p>
               <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.6, margin: '0 0 16px' }}>
-                {feito.emailEnviado ? 'Mandamos a confirmação e o link da sala para o seu e-mail.' : 'Guarde o link abaixo: é por ele que você entra na conversa.'} No horário, é só entrar pelo Google Meet:
+                {!feito.meet ? 'O link para entrar, pelo Google Meet, chega antes da reunião.' : <>{feito.emailEnviado ? 'Mandamos a confirmação e o link da sala para o seu e-mail.' : 'Guarde o link abaixo: é por ele que você entra na conversa.'} No horário, é só entrar pelo Google Meet:</>}
               </p>
-              <a href={feito.meet} target="_blank" rel="noreferrer" style={{ display: 'inline-block', background: AZUL, color: '#fff', textDecoration: 'none', padding: '14px 24px', borderRadius: 12, fontWeight: 800, fontSize: 15 }}>Abrir a sala do Meet</a>
+              {feito.meet && <a href={feito.meet} target="_blank" rel="noreferrer" style={{ display: 'inline-block', background: AZUL, color: '#fff', textDecoration: 'none', padding: '14px 24px', borderRadius: 12, fontWeight: 800, fontSize: 15 }}>Abrir a sala do Meet</a>}
               <p style={{ fontSize: 13, color: '#64748b', marginTop: 16 }}>Se não puder comparecer, responda o e-mail de confirmação que remarcamos.</p>
             </div>
           ) : fora ? (

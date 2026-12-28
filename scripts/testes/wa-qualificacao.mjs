@@ -1,6 +1,6 @@
 // 27/12 (dono): reunião só para quem tem o perfil da Assessoria. Conversas e pessoas inventadas; banco e IA simulados.
 import assert from 'node:assert/strict';
-import { decidirReuniao, dadosDoDossie, decidirPeloDossie, ehProfissional, interpretarLeitura, valorDaFala, textoSemReuniao, qualificarParaReuniao, decidirPeloFormulario, PERGUNTAS_REUNIAO } from '../../api/_wa-qualificacao.js';
+import { decidirReuniao, dadosDoDossie, decidirPeloDossie, ehProfissional, interpretarLeitura, valorDaFala, textoSemReuniao, qualificarParaReuniao, decidirPeloFormulario, PERGUNTAS_REUNIAO, comUltimoCaso } from '../../api/_wa-qualificacao.js';
 import { perguntaDoProduto } from '../../api/_wa-venda.js';
 const cheia = { cidade: 'Santos/SP', objetivo: 'morar', momento: 'comprar', capital: 100000 };
 
@@ -28,6 +28,15 @@ const o2 = textoSemReuniao(pobre, [o1.texto]); assert.equal(o2.oferta, 'investid
 const o3 = textoSemReuniao(pobre, [o1.texto, o2.texto]); assert.equal(o3.oferta, null); assert.doesNotMatch(o3.texto, /\?/);
 assert.equal(textoSemReuniao(decidirReuniao({ ...cheia, profissional: true }), []).oferta, 'investidor_pro');
 for (const t of [p1, p2, p3, o1, o2, o3]) { assert.ok((t.texto.match(/\?/g) || []).length <= 1, t.texto); assert.doesNotMatch(t.texto, /https?:|—/); }
+
+// 28/12 (dono): último caso. Ouviu o curso e o Pro, não fechou e ELA pediu o especialista; precisa do resto do perfil.
+const aprende = decidirReuniao({ ...cheia, momento: 'aprender' });
+const N = (texto) => ({ nossa: true, texto }), E = (texto) => ({ nossa: false, texto });
+const ofertas = [N(perguntaDoProduto('curso')), E('achei caro'), N(perguntaDoProduto('investidor_pro')), E('vou pensar')];
+const pede = E('Prefiro falar com um especialista antes');
+const uc = comUltimoCaso(aprende, [...ofertas, pede]); assert.ok(uc.apta && uc.ultimoCaso); assert.equal(uc.fora, null); assert.match(uc.resumo, /não fechou e pediu/);
+for (const h of [ofertas, [pede, ...ofertas], [ofertas[0], pede], [...ofertas, E('não quero falar com especialista')], [...ofertas, N('Quer falar com um especialista?')]]) assert.equal(comUltimoCaso(aprende, h).apta, false);
+for (const x of [{ capital: 60000 }, { capital: null }, { cidade: null }, { profissional: true }]) assert.equal(comUltimoCaso(decidirReuniao({ ...cheia, momento: 'aprender', ...x }), [...ofertas, pede]).apta, false, JSON.stringify(x));
 
 // Leitura da IA: reserva sem a fala que a prova não vale; lixo lança.
 const J = (x) => JSON.stringify({ cidade: 'Santos', objetivo: 'morar', momento: 'comprar', reserva: null, reserva_fala: null, depende_de_venda: false, profissional: false, resumo: 'Quer casa.', ...x });

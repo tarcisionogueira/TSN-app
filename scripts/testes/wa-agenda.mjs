@@ -29,6 +29,7 @@ function mundo({ quebra = false } = {}) {
     if (p === 'rpc/agenda_lembretes_pegar') { const l = hs.filter((h) => h.lembrar && (!h.lembrete_em || (h.lembrete_status === 'aguarda_10min' && h.dez))); l.forEach((h) => { h.lembrete_em = 1; h.lembrete_status = 'enviando'; }); return l.map((h) => ({ ...h })); }
     if (p.startsWith('agenda_avaliacao?confirmar_status=is.null')) return hs.filter((h) => !h.confirmar_status && h.reservado_em && h.estado).map((h) => ({ ...h }));
     if (p.startsWith('agenda_avaliacao?gcal_evento_id=is.null')) return hs.filter((h) => h.pendente && !h.gcal_evento_id).map((h) => ({ ...h }));
+    if (p.startsWith('agenda_avaliacao?meet_space=is.null')) { const de = Date.parse(decodeURIComponent(/reservado_em=gte\.([^&]+)/.exec(p)[1])); const apos = Date.parse(decodeURIComponent(/inicio=gt\.([^&]+)/.exec(p)[1])); return hs.filter((h) => Date.parse(h.reservado_em) >= de && Date.parse(h.inicio) > apos && !h.meet_space).map((h) => ({ ...h })); }
     if (p.startsWith('agenda_avaliacao?presenca_em=is.null')) { const ate = Date.parse(decodeURIComponent(/inicio=lte\.([^&]+)/.exec(p)[1])); return hs.filter((h) => h.reservado_em && !h.presenca_em && !h.sem_resposta_aviso_em && Date.parse(h.inicio) <= ate).map((h) => ({ ...h })); }
     if (p.startsWith('wa_mensagens')) { log.msgs.push(b); return null; }
     if (p.startsWith('agenda_avaliacao?id=eq.') && m === 'PATCH') { const h = hs[Number(/id=eq\.(\d+)/.exec(p)[1]) - 1]; if (p.includes('confirmar_status=is.null') && h.confirmar_status) return []; Object.assign(h, b); return [{ id: h.id }]; }
@@ -306,6 +307,20 @@ const testes = {
   async '21 e-mail no lugar do nome do contato entra na reserva'() {
     const w = mundo(); await w.exec(TEL, reservar('2026-12-28 14:00'), ['pode ser às 14h'], { conv: { nome: 'Paulo@Exemplo.com' } });
     assert.equal(w.hs[0].email, 'paulo@exemplo.com');
+  },
+  async '22 sala falhou: não entrega o link sem transcrição; a rodada cria a sala e manda o certo'() {
+    const w = mundo(); const criar = w.d.criarSala; w.d.criarSala = async () => ({ sala: null, motivo: 'Google 503' });
+    const sb = async (m, p, b) => { const r = await w.sb(m, p, b); if (p === 'rpc/agenda_reservar' && r.ok) { const quando = new Date(AGORA + 35 * 60e3).toISOString(); w.hs.find((h) => h.id === r.reserva.id).reservado_em = quando; r.reserva.reservado_em = quando; } return r; };
+    const r = await A.executarAgenda({ sb, tel: TEL, conv: { nome: 'Paulo Teste' }, pedido: reservar('2026-12-28 14:00'), falas: ['14h'], agoraMs: AGORA, d: w.d });
+    assert.match(r.texto, /^Confirmado/); assert.ok(r.texto.includes(A.LINK_EM_BREVE)); assert.doesNotMatch(r.texto, /https/); assert.ok(!w.hs[0].gcal_evento_id); assert.match(w.log.corpos[0], /tenta de novo/);
+    assert.doesNotMatch((await w.exec(TEL, { acao: 'link' }, ['me manda o link'])).texto, /https/);
+    w.hs[0].pendente = true; await A.completarEventos({ sb: w.sb, agoraMs: AGORA, d: w.d }); assert.ok(!w.hs[0].gcal_evento_id, 'convite espera a sala');
+    w.sb.conv = { telefone: TEL, ultima_msg_deles_em: new Date(AGORA).toISOString() }; const env = []; const enviar = async (_c, t) => { env.push(t); return true; };
+    const gs = () => A.garantirSalas({ sb: w.sb, enviar, agoraMs: AGORA, d: w.d }); const mudo = console.warn; console.warn = () => {};
+    assert.equal((await gs()).agenda_salas_erro, 1); console.warn = mudo; assert.equal(env.length, 0);
+    w.d.criarSala = criar; assert.equal((await gs()).agenda_salas, 1); assert.equal(env.length, 1); assert.ok(env[0].includes(`${L}propria`)); await gs(); assert.equal(env.length, 1);
+    const antiga = { inicio: '2026-12-29T17:00:00Z', reservado_em: '2026-12-26T12:00:00Z' }; assert.ok(!A.salaPendente(antiga, AGORA), 'o que já estava marcado fica como está');
+    assert.ok(!A.salaPendente({ inicio: '2026-12-28T17:00:00Z', reservado_em: '2026-12-28T13:00:00Z' }, Date.parse('2026-12-28T15:30:00Z')), 'a menos de 2 h vale o link fixo');
   },
   async '10 chave e marcador'() {
     assert.ok(!A.agendaLigada({ modo: 'desligado', teste: [TEL] }, TEL)); assert.ok(A.agendaLigada({ modo: 'teste', teste: [TEL] }, '550000000001')); assert.ok(!A.agendaLigada({ modo: 'teste', teste: [TEL] }, T2));

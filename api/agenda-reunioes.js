@@ -17,6 +17,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { getUser, getUserRoleById } from './_auth.js';
+import { salaPendente } from './_wa-agenda.js';
 import { criarSalaMeet } from './_meet.js';
 import { cancelarEventoAgenda, criarEventoAgenda } from './_gcal.js';
 import { acharConversa, janelaAberta, respondeuAoPedido, TIPO_AGENDA } from './_wa-agenda.js';
@@ -52,7 +53,7 @@ export function montarHorario(a, { sala = null, transcricao = null, ocupadoPorAn
   if (!reservado) return base;
   return {
     ...base, nome: a.nome, telefone: a.telefone, email: a.email, resumo: a.resumo, origem: a.origem, expira_em: a.expira_em || null,
-    meet_url: a.meet_url, sala_propria: !!a.meet_space, chamado_id: chamadoId,
+    meet_url: a.meet_url, sala_propria: !!a.meet_space, sala_pendente: !!a.reservado_em && salaPendente(a), chamado_id: chamadoId,
     presenca: a.presenca_em ? 'confirmou' : a.confirmar_status !== 'enviado' ? null : respondeuAoPedido(a, ultimaMsg) ? 'respondeu' : 'sem_resposta',
     transcricao: transcricao ? transcricao.analise_status : sala?.status === 'sem_transcricao' ? 'sem_transcricao' : a.meet_space ? 'aguardando' : 'sem_sala',
     motivo: transcricao?.analise_erro || (sala?.status === 'sem_transcricao' ? sala.ultimo_erro : null),
@@ -124,7 +125,7 @@ async function avisarLinkNovo(conv, link) {
 /** Sala própria + convite na agenda Google. A reserva já existe: falha aqui não a derruba, volta como aviso. */
 async function darSala(reserva) {
   const gm = await criarSalaMeet({ titulo: `Avaliação individual: ${reserva.nome || 'lead'}`, inicioISO: reserva.inicio, origem: 'avaliacao', refId: reserva.id });
-  if (!gm.sala) return { aviso: `A sala com transcrição não foi criada (${gm.motivo}). Vale o link fixo do horário, sem transcrição.` };
+  if (!gm.sala) return { aviso: `A sala com transcrição não foi criada (${gm.motivo}). ${salaPendente(reserva) ? 'O sistema tenta de novo a cada 5 minutos; não envie o link ainda.' : 'Vale o link fixo do horário, sem transcrição.'}`, pendente: salaPendente(reserva) };
   // Só grava se a reserva ainda é a mesma e ninguém criou outra sala no mesmo instante.
   const ok = await sb('PATCH', `agenda_avaliacao?id=eq.${reserva.id}&meet_space=is.null&reservado_em=eq.${encodeURIComponent(reserva.reservado_em)}&select=id`,
     { meet_url: gm.sala.uri, meet_space: gm.sala.space }, 'return=representation');

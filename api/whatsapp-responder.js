@@ -70,7 +70,7 @@ import { pagoSemAcesso, avisarPagoSemAcesso } from './_wa-pago-sem-acesso.js';
 import { registrarAlerta } from './_alertas.js';
 import { roteiroSemIa } from './_sem-ia.js';
 import { escaladaCabe, garantirConviteReuniao, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
-import { decidirPeloDossie, textoSemReuniao } from './_wa-qualificacao.js';
+import { decidirPeloDossie, textoSemReuniao, comUltimoCaso, histDoChamado } from './_wa-qualificacao.js';
 import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, textoReuniaoMarcada, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
 
@@ -1390,7 +1390,7 @@ async function atender(tel, pendentes) {
   if (semIa) Object.assign(out, { escalar: false, resposta: semIa });
   // 27/12 (dono): só quem tem o perfil da Assessoria é convidado para a reunião. Aqui vale a ficha, já com o que saiu nesta mensagem.
   const fichaAgora = { ...(baseDossie || {}), ...mesclarNoPerfil(baseDossie || {}, out?.dossie || {}).patch };
-  const qualif = decidirPeloDossie(fichaAgora, mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo));
+  const qualif = comUltimoCaso(decidirPeloDossie(fichaAgora, mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo)), histDoChamado(mensagens));
   // 24/12 (dono): quem não é cliente não é repassado à equipe.
   const destino = out ? destinoDoRepasse({ out, perfil, falas: mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo), reuniao, arremates }) : 'nada';
   if (destino === 'escalar') out.escalar = true;
@@ -2299,7 +2299,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       let out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
       const escalouAntes = !!out?.escalar;
       const avisoPago = pagoSemAcesso(ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo));
-      const qualif = decidirPeloDossie(ctx.baseDossie, ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo));
+      const qualif = comUltimoCaso(decidirPeloDossie(ctx.baseDossie, ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo)), histDoChamado(ctx.mensagens));
       const destino = out ? destinoDoRepasse({ out, falas: ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo) }) : 'nada';
       if (destino === 'escalar') out.escalar = true;
       if (destino === 'reuniao') out = await trocarPorReuniao(out, { ...base, qualif });

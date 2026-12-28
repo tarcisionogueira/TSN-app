@@ -82,11 +82,19 @@ export function textoLembrete(nome, r, agoraMs = Date.now()) {
   return `${comNome(nome, 'nossa reunião')} é daqui a ${min >= 50 ? '1 hora' : `${min} minutos`}, às ${horaTexto(r.inicio)}. ${r.estado === 'confirmada' ? `O link para entrar é este: ${r.meet_url}\n\nSe precisar trocar o horário, é só me avisar por aqui.` : `Você confirma a presença? ${LINK_DEPOIS}`}`;
 }
 export const textoOferta = (livres, agoraMs) => `Tenho estes horários livres (horário de Brasília): ${listaHorarios(livres, agoraMs)}. Qual fica melhor para você?`;
+/**
+ * TODO LINK AGENDADO TEM TRANSCRIÇÃO (dono, 28/12; o que já estava marcado fica como está). O Google falhou ao criar a sala? O link fixo do
+ * horário (sem transcrição) não é entregue: a rodada tenta de novo a cada 5 min e manda o certo. A menos de 2 h, vale o fixo: sem link é pior. Puro.
+ */
+export const SALA_DESDE = Date.parse('2026-12-28T12:30:00Z');
+const SALA_ATE_MS = 2 * 3600e3;
+export const salaPendente = (r, agoraMs = Date.now()) => !r.meet_space && Date.parse(r.reservado_em) >= SALA_DESDE && Date.parse(r.inicio) - agoraMs > SALA_ATE_MS;
+export const LINK_EM_BREVE = 'O link para entrar chega por aqui antes da reunião.';
 const PEDE_EMAIL = 'Qual é o seu melhor e-mail? Assim eu deixo registrado na sua reunião.';
 const PEDE_EMAIL_CONVITE = 'Qual é o seu melhor e-mail? Envio por ele o convite para a sua agenda.';
 /** Quem confirmou sem e-mail: vale pedir enquanto o convite ainda serve (mais de 2 h antes). Puro. */
 const pedeEmailAinda = (r, agoraMs) => !r.email && Date.parse(r.inicio) - agoraMs > 2 * 3600e3;
-export const textoConfirmado = (nome, r, agoraMs) => `Confirmado${nome ? `, ${nome}` : ''}! Sua reunião é ${quando(r.inicio, agoraMs)} (horário de Brasília). O link para entrar na hora é este: ${r.meet_url}${r.email ? '' : `\n\n${PEDE_EMAIL}`}`;
+export const textoConfirmado = (nome, r, agoraMs) => `Confirmado${nome ? `, ${nome}` : ''}! Sua reunião é ${quando(r.inicio, agoraMs)} (horário de Brasília). ${salaPendente(r, agoraMs) ? LINK_EM_BREVE : `O link para entrar na hora é este: ${r.meet_url}`}${r.email ? '' : `\n\n${PEDE_EMAIL}`}`;
 const textoFalhaBanco = (nome) => comNome(nome, 'tive um problema para acessar a agenda agora e ainda não reservei o seu horário. Já avisei a equipe, que continua com você por aqui.');
 const textoPassou = (nome) => comNome(nome, 'ainda não consegui acertar o seu horário. Passei a conversa para o Tarcísio, que combina com você por aqui.');
 
@@ -290,10 +298,11 @@ const quem = (r) => String(r?.nome || 'Lead').replace(/[\r\n]+/g, ' ').slice(0, 
 const tituloEvento = (r) => `Reunião de Assessoria BidPro: ${quem(r)}${r.estado === 'confirmada' ? '' : ' (a confirmar)'}`;
 
 /** Sala própria e evento no Google da reunião recém-gravada. Falha não derruba a reserva: fica o link fixo e o dono sabe. */
-async function prepararReuniao(sb, r, d) {
+async function prepararReuniao(sb, r, d, agoraMs = Date.now()) {
   const gm = await d.criarSala({ titulo: `Assessoria: ${quem(r)}`, inicioISO: r.inicio, origem: 'avaliacao', refId: r.id });
   const patch = {};
   if (gm?.sala) { patch.meet_url = gm.sala.uri; patch.meet_space = gm.sala.space; }
+  if (salaPendente({ ...r, ...patch }, agoraMs)) return { ...r, salaPropria: false }; // o evento sai com a sala certa, em garantirSalas
   const url = patch.meet_url || r.meet_url;
   try {
     const ev = await d.criarEvento({ titulo: tituloEvento(r), descricao: `Marcada pelo WhatsApp: +${String(r.telefone).replace(/\D/g, '')}\n\nSala: ${url}`, local: url, inicioISO: r.inicio, duracaoMin: 60 });
@@ -320,9 +329,10 @@ async function convidar(r, d) {
 export async function completarEventos({ sb, agoraMs = Date.now(), d = DEPS }) {
   const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
   // 10 min de folga: a reserva nova ainda pode estar criando o próprio evento.
-  const lista = (await sb('GET', `agenda_avaliacao?gcal_evento_id=is.null&estado=eq.confirmada&inicio=gt.${iso(agoraMs + 15 * 60e3)}&reservado_em=lt.${iso(agoraMs - 10 * 60e3)}&select=id,nome,telefone,email,inicio,estado,meet_url,reservado_em&order=inicio.asc&limit=5`)) || [];
+  const lista = (await sb('GET', `agenda_avaliacao?gcal_evento_id=is.null&estado=eq.confirmada&inicio=gt.${iso(agoraMs + 15 * 60e3)}&reservado_em=lt.${iso(agoraMs - 10 * 60e3)}&select=id,nome,telefone,email,inicio,estado,meet_url,meet_space,reservado_em&order=inicio.asc&limit=5`)) || [];
   let feitos = 0;
   for (const r of lista) {
+    if (salaPendente(r, agoraMs)) continue; // o convite não leva o link sem transcrição
     let ev;
     try {
       ev = await d.criarEvento({ titulo: tituloEvento(r), descricao: `WhatsApp: +${String(r.telefone).replace(/\D/g, '')}\n\nSala: ${r.meet_url}`, local: r.meet_url, inicioISO: r.inicio, duracaoMin: 60, convidados: r.email ? [{ email: r.email, nome: r.nome }] : [] });
@@ -427,10 +437,10 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
         await zerar(sb, tel, conv);
         let res = r.reserva;
         if (!r.ja_era) {
-          res = await prepararReuniao(sb, res, d);
+          res = await prepararReuniao(sb, res, d, agoraMs);
           if (r.anterior?.gcal_evento_id) await d.cancelarEvento(r.anterior.gcal_evento_id);
           await d.avisar(sb, { pessoa: res, titulo: `📅 ${r.anterior ? 'Reunião remarcada' : 'Reunião marcada'}: ${quem(res)}`, tag: `agenda-${res.id}`,
-            corpo: `${quando(res.inicio, agoraMs)}${res.estado === 'confirmada' ? '' : ', provisória até ela confirmar'}${r.anterior ? `. Antes era ${quando(r.anterior.inicio, agoraMs)}` : ''}.${res.salaPropria ? '' : ' ATENÇÃO: sem sala própria, ficou o link fixo do horário.'}${resumo ? `\n${resumo.slice(0, 400)}` : ''}` });
+            corpo: `${quando(res.inicio, agoraMs)}${res.estado === 'confirmada' ? '' : ', provisória até ela confirmar'}${r.anterior ? `. Antes era ${quando(r.anterior.inicio, agoraMs)}` : ''}.${res.salaPropria ? '' : salaPendente(res, agoraMs) ? ' A sala com transcrição ainda não foi criada: o sistema tenta de novo a cada 5 minutos e manda o link à pessoa.' : ' ATENÇÃO: sem sala própria, ficou o link fixo do horário.'}${resumo ? `\n${resumo.slice(0, 400)}` : ''}` });
         }
         // SEMPRE CONFIRMADA (dono, 24/12): escolheu o horário, está marcado e o link vai junto; ninguém precisa dizer "sim" de novo.
         if (res.estado === 'confirmada') {
@@ -449,6 +459,7 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
       return pedido.acao === 'confirmar' && !o.escalar ? { ...o, texto: `${comNome(nome, 'o horário que eu tinha separado não está mais reservado.')} ${textoOferta(escolherOpcoes(await livresAgora(sb)), agoraMs)}` } : o;
     }
     if (pedido.acao === 'link') {
+      if (atual.estado === 'confirmada' && salaPendente(atual, agoraMs)) return { texto: `Sua reunião está marcada para ${quando(atual.inicio, agoraMs)}. ${LINK_EM_BREVE}`, tipo: TIPO_AGENDA };
       return atual.estado === 'confirmada' ? { texto: `O link da sua reunião, ${quando(atual.inicio, agoraMs)}, é este: ${atual.meet_url}`, tipo: TIPO_AGENDA }
         : { texto: `${comNome(nome, `você confirma a reunião de ${quando(atual.inicio, agoraMs)}?`)} ${LINK_DEPOIS}`, tipo: TIPO_CONFIRMAR };
     }
@@ -464,7 +475,7 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
     if (RE_CANCELA.test(plano(falas.join(' ')))) return { texto: comNome(nome, `sua reunião é ${quando(atual.inicio, agoraMs)}. Você confirma, quer trocar de horário ou cancelar?`), tipo: TIPO_CONFIRMAR };
     const r = await rpc(sb, 'agenda_confirmar', { p_id: atual.id, p_telefone: tel });
     if (!r?.ok) throw new Error(`agenda_confirmar: ${r?.motivo || 'resposta inesperada'}`);
-    if (r.ja_era) return { texto: `Combinado${nome ? `, ${nome}` : ''}! Nossa reunião é ${quando(r.reserva.inicio, agoraMs)}. O link é este: ${r.reserva.meet_url}${pedeEmailAinda(r.reserva, agoraMs) ? `\n\n${PEDE_EMAIL_CONVITE}` : ''}`, tipo: TIPO_AGENDA };
+    if (r.ja_era) return { texto: `Combinado${nome ? `, ${nome}` : ''}! Nossa reunião é ${quando(r.reserva.inicio, agoraMs)}. ${salaPendente(r.reserva, agoraMs) ? LINK_EM_BREVE : `O link é este: ${r.reserva.meet_url}`}${pedeEmailAinda(r.reserva, agoraMs) ? `\n\n${PEDE_EMAIL_CONVITE}` : ''}`, tipo: TIPO_AGENDA };
     const extra = await completarConfirmada({ sb, tel, reserva: r.reserva, nome, d });
     await d.avisar(sb, { pessoa: r.reserva, titulo: `✅ Reunião confirmada: ${quem(r.reserva)}`, corpo: `${quando(r.reserva.inicio, agoraMs)}.`, tag: `agenda-${atual.id}` });
     return { texto: textoConfirmado(nome, r.reserva, agoraMs) + extra, tipo: TIPO_AGENDA };
@@ -636,6 +647,25 @@ export async function avisarSemResposta({ sb, agoraMs = Date.now(), d = DEPS }) 
 }
 
 /** A cada 5 min: avisa e libera provisórias; manda o lembrete de 1 h ou de 10 min. Lembrete só com a chave ligada (ou número de teste). */
+/** Reunião marcada sem sala própria: cria a sala com transcrição e manda o link a quem está com a conversa aberta (os demais recebem no lembrete). */
+export async function garantirSalas({ sb, enviar, agoraMs = Date.now(), d = DEPS }) {
+  const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
+  const lista = (await sb('GET', `agenda_avaliacao?meet_space=is.null&estado=eq.confirmada&reservado_em=gte.${iso(SALA_DESDE)}&reservado_em=lt.${iso(agoraMs - 2 * 60e3)}&inicio=gt.${iso(agoraMs + SALA_ATE_MS)}&select=*&order=inicio.asc&limit=3`)) || [];
+  let feitas = 0;
+  for (const r of lista) {
+    const gm = await d.criarSala({ titulo: `Assessoria: ${quem(r)}`, inicioISO: r.inicio, origem: 'avaliacao', refId: r.id, silencioso: true });
+    if (!gm?.sala) { console.warn('[wa-agenda] sala com transcrição ainda não criada:', gm?.motivo || 'sem motivo'); return { agenda_salas: feitas, agenda_salas_erro: 1 }; }
+    const nova = { meet_url: gm.sala.uri, meet_space: gm.sala.space, gcal_evento_id: null };
+    const ok = await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&reservado_em=eq.${encodeURIComponent(r.reservado_em)}&meet_space=is.null&select=id`, nova, 'return=representation');
+    if (!ok?.length) continue; // remarcou, cancelou ou a equipe criou a sala agora
+    feitas++;
+    if (r.gcal_evento_id) await d.cancelarEvento(r.gcal_evento_id); // completarEventos cria o novo, com o link certo
+    const conv = await acharConversa(sb, r.telefone);
+    if (conv && !conv.optout_em && janelaAberta(conv, agoraMs)) await enviar(conv, `O link da sua reunião, ${quando(r.inicio, agoraMs)}, é este: ${nova.meet_url}`, TIPO_AGENDA);
+  }
+  return feitas ? { agenda_salas: feitas } : {};
+}
+
 export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = DEPS }) {
   const out = {};
   const p = await rpc(sb, 'agenda_provisorias_rodada', {});
@@ -648,6 +678,7 @@ export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = 
   if (!cfg || cfg.modo === 'desligado') return out;
   if (cfg.modo === 'ligado') Object.assign(out, await pedirConfirmacoes({ sb, enviar, agoraMs, d }).catch((e) => { console.error('[wa-agenda] confirmações:', e?.message || e); return { agenda_confirma_erro: 1 }; }));
   if (cfg.modo === 'ligado') Object.assign(out, await avisarSemResposta({ sb, agoraMs, d }).catch((e) => { console.error('[wa-agenda] aviso de sem resposta:', e?.message || e); return { agenda_sem_resposta_erro: 1 }; }));
+  if (cfg.modo === 'ligado') Object.assign(out, await garantirSalas({ sb, enviar, agoraMs, d }).catch((e) => { console.error('[wa-agenda] salas pendentes:', e?.message || e); return { agenda_salas_erro: 1 }; }));
   if (cfg.modo === 'ligado') Object.assign(out, await completarEventos({ sb, agoraMs, d }).catch((e) => { console.error('[wa-agenda] eventos pendentes:', e?.message || e); return { agenda_eventos_erro: 1 }; }));
   const lista = await rpc(sb, 'agenda_lembretes_pegar', { p_telefones: cfg.modo === 'teste' ? cfg.teste : null });
   for (const r of lista || []) {

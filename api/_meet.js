@@ -84,7 +84,8 @@ async function avisarSemTranscricao({ inicioISO, origem, refId, motivo }) {
 /** Cria a sala e, se ela não vier com transcrição, avisa a equipe. Mesmo retorno de `abrirSala`. */
 export async function criarSalaMeet(dados) {
   const r = await abrirSala(dados);
-  if (!r.sala?.transcricaoAuto) await avisarSemTranscricao({ ...dados, motivo: r.motivo || 'o Google criou a sala sem ligar a transcrição' });
+  // `silencioso` = nova tentativa da rodada: a equipe já foi avisada na primeira falha.
+  if (!r.sala?.transcricaoAuto && !(dados.silencioso && !r.sala)) await avisarSemTranscricao({ ...dados, motivo: r.motivo || 'o Google criou a sala sem ligar a transcrição' });
   return r;
 }
 
