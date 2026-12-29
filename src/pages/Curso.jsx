@@ -15,6 +15,7 @@ import PlayerVideo from '../components/PlayerVideo';
 import TarefaAulaCard from '../components/TarefaAulaCard';
 import VitrineAluno from '../components/VitrineAluno';
 import { CURSOS, PLANOS } from '../data/cursos';
+import { linkDoArquivo } from '../utils/arquivoProduto';
 import { VITRINE } from '../utils/vitrineCurso';
 import { PLANOS_PAGOS } from '../utils/posseCurso';
 
@@ -684,6 +685,11 @@ export default function Curso() {
                           const interna = rotaInterna(mt.url);
                           if (interna) return <button key={i} type="button" onClick={() => nav(interna)} style={estilo}>{rotulo}</button>;
                           const ehArquivo = mt.tipo && mt.tipo !== 'link';
+                          // Arquivo nosso: o link curto sai do servidor, que confere se a pessoa tem a aula. Mesma aba: em aba nova o iPhone bloqueia.
+                          if (String(mt.url || '').startsWith('storage:')) {
+                            return <button key={i} type="button" style={estilo} onClick={() => linkDoArquivo({ tipo: 'aula', id: licaoAtiva.id, i })
+                              .then((u) => window.location.assign(`${u}&download=${encodeURIComponent(mt.nome || '')}`)).catch((e) => window.alert(e?.message || 'Não consegui abrir o arquivo.'))}>{rotulo}</button>;
+                          }
                           // Só https vira link (19/12): um `javascript:`/`data:` cadastrado por engano não pode virar clique.
                           if (!/^https:\/\//i.test(String(mt.url || ''))) {
                             console.warn('[curso] material com URL fora de https ignorada:', mt.nome);

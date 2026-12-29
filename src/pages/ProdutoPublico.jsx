@@ -528,7 +528,7 @@ export default function ProdutoPublico({ tipo }) {
   const PLANOS_ACESSO_TOTAL_CURSO = ['assessorado', 'clube', 'analista', 'consultor', 'advogado', 'admin']; // = aula_pode_assistir
   const temPlano = user && (tipo === 'curso'
     ? PLANOS_ACESSO_TOTAL_CURSO.includes(role)
-    : ['top2', 'assessorado', 'clube', 'analista', 'advogado', 'admin'].includes(role));
+    : ['top2', 'assessorado', 'clube', 'analista', 'advogado', 'admin'].includes(role) && !(role === 'top2' && produto?.colecao === 'avulso'));
   const temAcesso = temPlano || comprouAvulso;
   const isPago = precoBase > 0;
   // Pagar exige o termo aceito e, para produto pago, os dados da nota completos. Se a leitura dos dados falhou
