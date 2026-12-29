@@ -312,7 +312,7 @@ export default function ProdutoPublico({ tipo }) {
         const { data: c, error: eC } = await supabase.from('cursos_admin').select('*').eq('id', id).eq('ativo', true).single();
         if (eC && eC.code !== 'PGRST116') setErroLeitura(true);   // PGRST116 = 0 linhas: aí é "não existe" mesmo
         if (c) {
-          const { data: as } = await supabase.from('aulas_admin').select('titulo, modulo, duracao, gratis, descricao').eq('curso_id', id).order('ordem');
+          const { data: as } = await supabase.from('aulas_admin').select('titulo, modulo, gratis, descricao').eq('curso_id', id).order('ordem');
           setAulas(as || []);
           setProduto(c);
         }
@@ -803,7 +803,6 @@ export default function ProdutoPublico({ tipo }) {
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', fontSize: 13, color: '#4b5563', borderBottom: '1px solid #f3f4f6' }}>
                       <span style={{ fontSize: 11, color: l.gratis ? VERDE : '#9ca3af', fontWeight: l.gratis ? 700 : 400 }}>{l.gratis ? '▶ Grátis' : '🔒'}</span>
                       <span>{l.titulo}</span>
-                      {l.duracao && <span style={{ marginLeft: 'auto', fontSize: 11, color: '#9ca3af' }}>{l.duracao}</span>}
                     </div>
                   ))}
                 </div>

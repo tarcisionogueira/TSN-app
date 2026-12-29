@@ -1,3 +1,4 @@
+import { buscaDaAmostra } from '../utils/buscaAmostra';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { leilaoEncerrado, pracaMaisDescontada, dataBR, pracaAtualPorData, liberaEquipePosLeilao } from '../utils/leilaoEncerrado';
@@ -65,11 +66,10 @@ const OCUP_LABEL_A = {
 
 // VAZIO mora em src/lib/viabilidade-vazio.js (30/11): o relatório sem clique (api/relatorio-fila-cron.js) usa o mesmo.
 
-// LINK DA AMOSTRA (15/11, arena — Fase 3): a amostra mostrava só o nome do portal; com o link (só http/https), o cliente
-// confere o anúncio. Mesmo critério do PDF (src/components/RelatorioPDF.jsx).
+// FONTE DA AMOSTRA: nome do portal + busca (29/12; o link direto, escrito pela pesquisa, abria anúncio expirado).
 function FonteAmostra({ a }) {
-  const url = typeof a?.url === 'string' && /^https?:\/\//i.test(a.url) ? a.url : null;
-  return url ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ color:'#2563eb' }}>{a?.fonte || 'anúncio'} ↗</a> : <>{a?.fonte || '—'}</>;
+  const busca = buscaDaAmostra(a);
+  return <>{a?.fonte || '—'}{busca && <> · <a href={busca} target="_blank" rel="noopener noreferrer" title="Procura anúncios parecidos. O anúncio original pode já ter saído do ar." style={{ color:'#2563eb' }}>procurar ↗</a></>}</>;
 }
 
 // LOTE MANUAL (05/10, achado do dono: "o lote inserido manualmente não aparece nas análises").

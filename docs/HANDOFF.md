@@ -5,6 +5,18 @@
 ---
 
 
+## 29/12 (noite): Índice abre anúncio que está no ar · tempo das aulas fora da apresentação
+
+- **Causa dos expirados:** a coleta de anúncio real só roda para Feira de Santana; nas outras 88 cidades havia 22 amostras conferidas. O resto era
+  página de busca ou link antigo, "conferido" valia 30 dias e o PDF oferecia qualquer link gravado.
+- **"Anúncios no ar agora"** (`AnunciosNoAr.jsx`, `api/indice-anuncios.js`, `indice_anuncio_vivo_buscar`): lê a listagem do Chaves na Mão na hora
+  da consulta (cache de 12 h, sem custo), bairro e depois cidade. **Não entra no cálculo do Índice.** ZAP, VivaReal, OLX, Imovelweb e Casa Mineira
+  responderam 403 ao servidor: não contornar. No modo "todos os tipos" o bloco não aparece.
+- **Link gravado** só ganha botão se conferido há até 7 dias e com número de anúncio (`linkAindaAbre`); vale na tela e no PDF. O relatório de
+  mercado trocou o link escrito pela pesquisa por uma busca (`src/utils/buscaAmostra.js`). Reconferência: 7 dias (era 30).
+- **Tempo das aulas (dono):** saiu dos cartões, da vitrine, da aula e da página de venda. A coluna `duracao` continua no banco.
+- **Em decisão do dono:** zerar os 3 relatórios grátis do Explorador (16 de 939 usaram algum).
+
 ## 29/12 (noite): WebISS aprovou o teste · parceria só com Asaas e certificado digital
 
 - **22h UTC, na main (95793f29):** termo v19 no ar; `saque.exige_asaas_certificado` e `comissao.split_exige_certificado` LIGADAS; `comissao.split_sem_requisitos` vazia.

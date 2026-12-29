@@ -6,7 +6,7 @@
 // Não há preço nem botão de compra aqui — quem não comprou é mandado para a página de venda.
 import React from 'react';
 import { Play, Lock, CheckCircle2, ChevronLeft, ChevronDown, ChevronUp, BookOpen, Check } from 'lucide-react';
-import { VITRINE as V, bannerDoCurso, conteudoVenda, totalDuracao, formatarDuracaoTotal } from '../utils/vitrineCurso';
+import { VITRINE as V, bannerDoCurso, conteudoVenda } from '../utils/vitrineCurso';
 
 // Versão larga e baixa do banner para o topo no computador: no banner 16:9 o rosto era cortado nos olhos (29/12).
 const TOPO_LARGO = { ppa7d: '/topo-curso-ppa7d.jpg' };
@@ -19,7 +19,6 @@ export default function VitrineAluno({
   const cv = conteudoVenda(curso);
   const numero = (lic) => todasLicoes.findIndex((l) => l.id === lic.id) + 1;
   const comecou = concluidas > 0 && !progressoErro;
-  const duracao = formatarDuracaoTotal(totalDuracao(todasLicoes));
   const nDias = curso.modulos.length;
 
   // Abertos: módulo com aula liberada ainda não assistida e o da próxima aula. Assistido por inteiro ou ainda
@@ -65,7 +64,6 @@ export default function VitrineAluno({
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12.5, color: V.texto, fontWeight: 700, marginBottom: 14 }}>
             <span>{todasLicoes.length} {todasLicoes.length === 1 ? 'aula' : 'aulas'}</span>
             {nDias > 1 && <><span style={{ color: V.textoSuave }}>·</span><span>{nDias} {/^dia\b/i.test(curso.modulos[0]?.titulo || '') ? 'dias' : 'módulos'}</span></>}
-            {duracao && <><span style={{ color: V.textoSuave }}>·</span><span>{duracao} de vídeo</span></>}
             {cv?.instrutor && <><span style={{ color: V.textoSuave }}>·</span><span>com {cv.instrutor}</span></>}
           </div>
 
@@ -115,7 +113,6 @@ export default function VitrineAluno({
             {curso.modulos.map((mod, mi) => {
               const feitas = mod.licoes.filter((l) => progresso[l.id]).length;
               const aberto = !!abertos[mi];
-              const durMod = formatarDuracaoTotal(totalDuracao(mod.licoes));
               return (
                 <section key={mod.titulo} style={{ border: `1px solid ${V.vidroBorda}`, borderRadius: 14, overflow: 'hidden', background: 'rgba(255,255,255,0.03)' }}>
                   <button onClick={() => setAbertos((a) => ({ ...a, [mi]: !a[mi] }))}
@@ -123,7 +120,7 @@ export default function VitrineAluno({
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 15.5, fontWeight: 800 }}>{mod.titulo}</div>
                       <div style={{ fontSize: 12, color: V.textoSuave, marginTop: 2 }}>
-                        {mod.licoes.length} {mod.licoes.length === 1 ? 'aula' : 'aulas'}{durMod ? ` · ${durMod}` : ''}
+                        {mod.licoes.length} {mod.licoes.length === 1 ? 'aula' : 'aulas'}
                         {!progressoErro && feitas > 0 ? ` · ${feitas === mod.licoes.length ? 'concluído' : `${feitas} assistida${feitas > 1 ? 's' : ''}`}` : ''}
                       </div>
                     </div>
@@ -152,7 +149,6 @@ export default function VitrineAluno({
                           <div style={{ fontSize: 14.5, fontWeight: 800, lineHeight: 1.35 }}>{lic.titulo}</div>
                           {desc && <div style={{ fontSize: 12.5, color: V.textoSuave, lineHeight: 1.5, marginTop: 3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{desc}</div>}
                           <div style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 11.5, color: V.textoSuave, marginTop: 5, flexWrap: 'wrap' }}>
-                            {lic.duracao && <span>{lic.duracao}</span>}
                             {feita
                               ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#34d399', fontWeight: 800 }}><CheckCircle2 size={12} /> Assistida</span>
                               : mod.bloqueado ? <span>Abre {abreQuando(mod.abreEm)}</span>

@@ -22,6 +22,7 @@ function buscaDoAnuncio(a, esp, cidade) {
   const termos = [site, onde, cidade, esp === 'locacao' ? 'aluguel' : 'venda'].filter(Boolean).join(' ');
   return `https://www.google.com/search?q=${encodeURIComponent(termos)}`;
 }
+import AnunciosNoAr from '../components/AnunciosNoAr';
 import NotaMetodologica from '../components/NotaMetodologica';
 
 // Quem pode GERAR o índice de uma região nova (o servidor é a fonte da verdade — isto é só UI).
@@ -46,6 +47,7 @@ export default function IndiceConsulta() {
   // #236 (20/10): cidade da CONSULTA que gerou `res` — a busca do anúncio usava `form.cidade`, que muda assim que a
   // pessoa começa a digitar outra cidade, e o link procurava o anúncio de uma cidade no portal da outra.
   const [cidadeRes, setCidadeRes] = React.useState('');
+  const [vivos, setVivos] = React.useState(null); // anúncios no ar (AnunciosNoAr), também usados no PDF
   const [erro, setErro] = React.useState('');
   const [gerando, setGerando] = React.useState(false);
   const [gerMsg, setGerMsg] = React.useState('');
@@ -84,7 +86,7 @@ export default function IndiceConsulta() {
   // Assim que o usuário ESCOLHE um endereço/bairro/cidade, já dizemos se está mapeado —
   // sem botão. Se não estiver, o cartão convida a gerar na hora (na granularidade certa).
   const autoConsultar = async (f) => {
-    setErro(''); setRes(null); setGerMsg(''); setLoading(true);
+    setErro(''); setRes(null); setVivos(null); setGerMsg(''); setLoading(true);
     try { setRes(await consultarDe(f)); setCidadeRes(f.cidade); } catch (e2) { setErro(e2.message); }
     setLoading(false);
   };
@@ -390,6 +392,8 @@ export default function IndiceConsulta() {
         </div>
       )}
 
+      {res && !res.todos && !res.mapeado && <div style={{ marginTop: 16 }}><AnunciosNoAr busca={form} cidade={cidadeRes} onCarregar={setVivos} /></div>}
+
       {res && !res.todos && res.mapeado && reg && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {res.aviso && (
@@ -560,6 +564,8 @@ export default function IndiceConsulta() {
             </div>
           )}
 
+          {!res?.todos && <AnunciosNoAr busca={form} cidade={cidadeRes} onCarregar={setVivos} />}
+
           {/* AMOSTRAS QUE SUSTENTAM O NÚMERO (pedido do dono, 07/08). A lista existia na resposta
               da API mas NUNCA era renderizada — só entrava no PDF. Quem olhava o R$/m² na tela
               não tinha como saber de onde ele veio, nem se havia algo do próprio condomínio.
@@ -570,7 +576,7 @@ export default function IndiceConsulta() {
             <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 14, padding: '16px 18px' }}>
               <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', marginBottom: 4 }}>Amostras que sustentam este valor</div>
               <div style={{ fontSize: 11, color: '#64748b', marginBottom: 12 }}>
-                As mais próximas do endereço consultado e de maior peso na precificação. "abrir anúncio" aparece só quando conferimos que ele ainda está no ar; nos demais, use "buscar".
+                As mais próximas do endereço consultado e de maior peso no cálculo. É o registro da época da coleta: parte desses imóveis já foi vendida ou alugada. O botão "abrir anúncio" só aparece quando conferimos o anúncio nos últimos 7 dias. Para ver o que está à venda hoje, use "Anúncios no ar agora".
               </div>
               {['venda', 'locacao'].map((esp) => {
                 const lista = res.amostras.filter(a => a.especie === esp);
@@ -589,7 +595,7 @@ export default function IndiceConsulta() {
                             </div>
                             <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>
                               {a.proximidade}{a.distancia_m != null ? ` · ${a.distancia_m} m` : ''}
-                              {a.prova === 'conferido' ? ' · ✓ anúncio conferido' : a.prova === 'listagem' ? ' · página de busca' : a.prova === 'sem_link' ? ' · sem link' : ''}
+                              {a.abre ? ' · ✓ anúncio conferido' : a.prova === 'listagem' ? ' · página de busca' : a.prova === 'sem_link' ? ' · sem link' : ''}
                               {a.area_m2 ? ` · ${Math.round(a.area_m2)} m²` : ''}
                               {a.data_ref ? ` · ${String(a.data_ref).slice(0, 7)}` : ''}
                             </div>
@@ -603,10 +609,9 @@ export default function IndiceConsulta() {
                               {/* 17/12 (dono: "os anúncios não abrem"): link direto só quando o anúncio foi CONFERIDO no ar
                                   (indice_link_prova). Imovelweb e outros barram o servidor (403) e o anúncio antigo já saiu
                                   do ar: oferecer o link dava 404. Não conferido → só a busca pelo portal/bairro. */}
-                              {/^https?:\/\//i.test(a.url || '') && a.prova === 'conferido' && <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" title="Anúncio conferido no ar pelo BidPro" style={{ fontSize: 10, color: '#0D63DB', fontWeight: 700 }}>abrir anúncio ↗</a>}
+                              {/^https?:\/\//i.test(a.url || '') && a.abre && <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" title="Anúncio conferido no ar pelo BidPro" style={{ fontSize: 10, color: '#0D63DB', fontWeight: 700 }}>abrir anúncio ↗</a>}
                               {/^https?:\/\//i.test(a.url || '') && a.prova === 'listagem' && <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" title="Página de resultados do portal onde a amostra apareceu" style={{ fontSize: 10, color: '#0D63DB', fontWeight: 700 }}>ver página de busca ↗</a>}
-                              {/^https?:\/\//i.test(a.url || '') && !['conferido', 'listagem'].includes(a.prova) && <span title="O portal não deixa conferir se o anúncio ainda está no ar (bloqueia acesso automático) — anúncios antigos costumam ter saído. Use 'buscar'." style={{ fontSize: 10, color: '#94a3b8' }}>anúncio não conferido</span>}
-                              {(a.url || a.condominio || a.endereco || a.bairro_norm) && <a href={buscaDoAnuncio(a, esp, cidadeRes || form?.cidade)} target="_blank" rel="noopener noreferrer" title="Busca no Google pelo portal, bairro e cidade do anúncio" style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>buscar →</a>}
+                              {(a.url || a.condominio || a.endereco || a.bairro_norm) && <a href={buscaDoAnuncio(a, esp, cidadeRes || form?.cidade)} target="_blank" rel="noopener noreferrer" title="Busca no Google pelo portal, bairro e cidade do anúncio" style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>procurar parecidos →</a>}
                             </div>
                           </div>
                         </div>
@@ -619,7 +624,7 @@ export default function IndiceConsulta() {
           )}
 
           <button
-            onClick={() => gerarIndicePDF({ form, reg, prova: res?.prova || null, amostras: res?.amostras || [], amostrasAno: res?.amostras_ano || [], aviso: res?.aviso || null, periodos: reg?.periodos || [], solicitante: { nome, role: effectiveRole } })}
+            onClick={() => gerarIndicePDF({ form, reg, prova: res?.prova || null, amostras: res?.amostras || [], vivos, amostrasAno: res?.amostras_ano || [], aviso: res?.aviso || null, periodos: reg?.periodos || [], solicitante: { nome, role: effectiveRole } })}
             style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '11px 20px', background: '#0D2A54', color: 'white', border: 'none', borderRadius: 10, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
             <FileText size={16} /> Gerar relatório do Índice (PDF)
           </button>
