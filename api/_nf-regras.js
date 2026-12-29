@@ -8,6 +8,8 @@ const cent = (v) => Math.round(Number(v) * 100);
 /**
  * Divide o valor PAGO nas partes da composição (os números da composição são PROPORÇÕES). Cupom e preço antigo
  * reduzem todas as partes por igual, e a soma das notas é sempre exatamente o valor pago.
+ * Com `piso_servico` (29/12, dono), os números são PREÇOS: o desconto sai do serviço até o piso; o que ainda faltar sai da
+ * revista e, só por último, dos livros. Preço maior também vai para o serviço.
  * Devolve null quando o item não tem composição: aí ninguém adivinha, a venda aparece com erro no Admin.
  */
 export function compor(valor, comp) {
@@ -20,8 +22,17 @@ export function compor(valor, comp) {
   if (!(soma > 0)) return null;
   let resto = total;
   const r = {};
+  if (Number(comp.piso_servico) >= 0 && comp.piso_servico != null) {
+    let cabe = Math.max(0, total - cent(comp.piso_servico));
+    for (const k of PUBLICACOES) { r[k] = Math.min(cent(comp[k] || 0), cabe); cabe -= r[k]; resto -= r[k]; }
+    r.servico = resto;
+    return resumo(r);
+  }
   partes.slice(1).forEach(([k, v]) => { r[k] = Math.round((total * v) / soma); resto -= r[k]; });
   r[partes[0][0]] = resto;
+  return resumo(r);
+}
+function resumo(r) {
   const itens = PUBLICACOES.filter((k) => r[k] > 0).map((k) => ({ publicacao: k, valor: r[k] / 100 }));
   return { servico: (r.servico || 0) / 100, produto: itens.reduce((t, i) => t + cent(i.valor), 0) / 100, itens };
 }

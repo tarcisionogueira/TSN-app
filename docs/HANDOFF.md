@@ -5,6 +5,14 @@
 ---
 
 
+## 29/12 (noite): desconto do treinamento sai do sistema na divisão da nota
+
+- **Regra (dono):** baixou o preço, quem cede é a parte do serviço (sistema e treinamento), até o mínimo de R$ 10; livros ficam cheios.
+  `piso_servico: 10` em `nf_emissao.composicoes` do curso; conta em `api/_nf-regras.js` (`compor`). Ordem: serviço, revista, livros.
+- **R$ 497:** serviço 10,00 · revista 347,30 · livros 139,70 (antes 98,95 · 328,41 · 69,64). R$ 997 não muda. Vale também no livro de vendas.
+- **Levar à reunião com a contabilidade, antes de ligar a emissão:** se R$ 10 sustenta treinamento + 1 ano de sistema, quando os mesmos itens
+  são vendidos separados por bem mais; e se a revista a 28,94 por edição convive com os 54,90 avulsos.
+
 ## 29/12 (noite): Fred negocia o preço do treinamento, com critério em código
 
 - **Regra (dono):** parte de R$ 997; questionou o preço, pergunta "Se eu conseguir um valor melhor no treinamento, você fecharia?";

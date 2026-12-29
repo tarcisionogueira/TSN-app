@@ -89,6 +89,17 @@ assert.deepEqual(compor(89.9, cfg.composicoes['plano:top2']), { servico: 35, pro
 assert.equal(compor(39.9, { livro: 1 }).produto, 39.9);
 for (let c = 1; c < 120000; c += 37) { const d = compor(c / 100, comp); assert.equal(Math.round(d.servico * 100) + Math.round(d.produto * 100), c, `soma em ${c}`); }
 assert.equal(compor(100, null), null);
+// 29/12 (dono): com piso, o desconto sai do serviço (mínimo R$ 10), depois da revista e por último dos livros.
+{
+  const p = { ...comp, piso_servico: 10 }, partes = (v) => { const d = compor(v, p), q = (k) => d.itens.find((i) => i.publicacao === k)?.valor || 0; return [d.servico, q('revista'), q('livro')]; };
+  assert.deepEqual(partes(997), [198.5, 658.8, 139.7]);
+  assert.deepEqual(partes(897), [98.5, 658.8, 139.7]);
+  assert.deepEqual(partes(808.5), [10, 658.8, 139.7]);
+  assert.deepEqual(partes(497), [10, 347.3, 139.7]);
+  assert.deepEqual(partes(100), [10, 0, 90]);
+  assert.deepEqual(partes(8), [8, 0, 0]);
+  for (let c = 1; c < 160000; c += 37) { const d = compor(c / 100, p); assert.equal(Math.round(d.servico * 100) + Math.round(d.produto * 100), c); }
+}
 assert.deepEqual(faltaParaLigar(cfg), []);
 assert.ok(faltaParaLigar({ ...cfg, servico: {} }).length >= 3);
 // código por produto: vence o padrão, e um produto sem código segura a emissão
