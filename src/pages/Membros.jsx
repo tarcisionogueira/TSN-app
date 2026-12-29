@@ -7,7 +7,7 @@ import CapaCurso from '../components/CapaCurso';
 import ImagemInteira from '../components/ImagemInteira';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import { VITRINE as V, bannerDoCurso, totalDuracao, formatarDuracaoTotal } from '../utils/vitrineCurso';
+import { VITRINE as V, totalDuracao, formatarDuracaoTotal } from '../utils/vitrineCurso';
 import { cursoLiberadoPorPlano, ebookLiberadoPorPlano } from '../utils/posseCurso';
 import MinhasNotas from '../components/MinhasNotas';
 import LinksVendaParceiro from '../components/LinksVendaParceiro';
@@ -221,7 +221,8 @@ export default function Membros() {
   const continuar = progressoErro ? null
     : comPct.filter((c) => situacao(c) === 'meu' && c.pct > 0 && c.pct < 100).sort((a, b) => b.pct - a.pct)[0] || null;
   const destaque = progressoErro ? null : continuar || comPct.find((c) => situacao(c) === 'meu' && c.pct < 100 && Number(c.preco) > 0) || null;
-  const bannerHero = destaque ? bannerDoCurso(destaque) : null;
+  // Topo próprio (29/12, dono): imóvel aqui, foto do Tarcísio só na capa do curso — antes era a mesma em tudo.
+  const bannerHero = destaque ? '/topo-area-membros.jpg' : null;
   const ehEquipe = ['admin', 'analista', 'consultor', 'advogado'].includes(plano);
   const rotuloPlano = ehEquipe ? 'Equipe BidPro' : PLANOS[plano]?.nome ? `Plano ${PLANOS[plano].nome}` : null;
   const primeiroNome = String(nome || '').trim().split(/\s+/)[0];
