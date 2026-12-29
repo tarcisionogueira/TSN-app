@@ -210,3 +210,20 @@ assert.match(faltaProximoPasso('Sua reunião já está marcada. Quer mais alguma
 assert.match(faltaProximoPasso('A equipe confere o edital antes do lance.'), /sem pergunta/);
 assert.equal(faltaProximoPasso('Falta só escolher o horário do dia 04/01. Prefere 9h ou 15h?'), null);
 console.log('✓ conversas de 29/12');
+
+// 29/12, 20h (Carmen): horários oferecidos, reserva já contada, e a retomada perguntou a reserva de novo.
+const { horarioEmAberto, assuntosSabidos } = await import('../../api/_wa-retomada.js');
+const ficha = { cidades_interesse: [{ cidade: 'X', uf: 'SP' }], capital_disponivel: 100000, perfil_investidor: 'uso_proprio', perfil_ia: { caminho: 'arrematar' } };
+const perguntaReserva = 'A casa pode ser conferida com o especialista por vídeo. Qual fica mais perto do que você pensa em usar: até 100 mil ou acima de 100 mil?';
+assert.deepEqual(assuntosSabidos(ficha), ['a cidade', 'morar ou investir', 'a reserva', 'aprender ou a equipe fazer']);
+assert.deepEqual(assuntosSabidos({}), []);
+assert.match(motivoRecusa(perguntaReserva, [], { sabidos: assuntosSabidos(ficha) }), /já contou a reserva/);
+assert.equal(motivoRecusa(perguntaReserva, [], {}), null, 'sem a ficha, a pergunta é legítima');
+assert.equal(horarioEmAberto(['Tenho estes horários livres (horário de Brasília): segunda-feira às 9h. Qual fica melhor para você?', 'Combinado']), true);
+assert.equal(horarioEmAberto(['Qual a sua cidade?']), false);
+assert.match(foraDoCaminho('horario', perguntaReserva), /dia e horário/);
+const { textoProntoDoCaminho: prontoDe, instrucaoRetomada: instr } = await import('../../api/_wa-retomada.js');
+const ph = prontoDe('horario');
+assert.equal(foraDoCaminho('horario', ph) || motivoRecusa(ph, [], { sabidos: assuntosSabidos(ficha) }) || faltaProximoPasso(ph), null, 'o texto pronto passa em todas as travas');
+assert.match(instr({ caminho: 'horario' }), /HORÁRIO DA REUNIÃO/);
+console.log('✓ horário em aberto e ficha conhecida');

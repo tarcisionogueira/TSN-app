@@ -44,7 +44,7 @@ import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, situacaoDaCritica, garantirConviteDaCritica, garantirOfertaDoElogio, retomadaDaPalestra, PEDE_COMENTARIO, OFERTA_POS_NOTA } from './_palestra-avaliacao.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
-import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa, faltaProximoPasso, foraDoCaminho, textoProntoDoCaminho, cabeEspecialista, passouOferta, depoisDoNao, semTerceiraOferta } from './_wa-retomada.js';
+import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, horarioEmAberto, assuntosSabidos, instrucaoRetomada, motivoRecusa, faltaProximoPasso, foraDoCaminho, textoProntoDoCaminho, cabeEspecialista, passouOferta, depoisDoNao, semTerceiraOferta } from './_wa-retomada.js';
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
@@ -1942,7 +1942,9 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
   const cansou = daPalestra?.caminho === 'palestra_oferta' && passouOferta({ conv, falas, minimo: 2 });
   const jaPro = (Array.isArray(conv?.ofertas) ? conv.ofertas : []).some((o) => o?.produto === 'investidor_pro');
   if (cansou && jaPro && !cabeEspecialista({ conv, falas, nossas, apta }) && !pedida) return { calar: 'já recebeu as ofertas' };
-  const caminho = cansou ? (cabeEspecialista({ conv, falas, nossas, apta }) ? 'especialista' : 'pro') : daPalestra?.caminho || caminhoDaRetomada({ conv, falas, assessoria: !!ctx.campanhaAssessoria, recusou, grupo: ctx.grupo, nossas, apta });
+  let caminho = cansou ? (cabeEspecialista({ conv, falas, nossas, apta }) ? 'especialista' : 'pro') : daPalestra?.caminho || caminhoDaRetomada({ conv, falas, assessoria: !!ctx.campanhaAssessoria, recusou, grupo: ctx.grupo, nossas, apta });
+  // Horários oferecidos e sem escolha: o próximo passo é o horário, não outra pergunta de perfil (29/12).
+  if (caminho === 'assessoria' && comAgenda && apta && motivo !== 'devolvida' && horarioEmAberto(nossas)) caminho = 'horario';
   if (!pedida) { // devolvida pelo botão: foi pedido, a IA fala
     const humor = humorDaPessoa(falas);
     if (humor) return { calar: humor };
@@ -1966,7 +1968,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
     if (comAgenda) texto = limparTextoAgenda(texto, null, { estrito: false }).texto;
     texto = corrigirDiaData(texto, falas.slice(-3));
     if (!ehPagante(ctx.perfil)) texto = segurarLinkVenda(texto, ctx.mensagens);
-    return { out, texto, recusa: motivoRecusa(texto, nossas, { eventoEm: grupo?.data || null }) || foraDoCaminho(caminho, texto) || faltaProximoPasso(texto) };
+    return { out, texto, recusa: motivoRecusa(texto, nossas, { eventoEm: grupo?.data || null, sabidos: assuntosSabidos(ctx.baseDossie) }) || foraDoCaminho(caminho, texto) || faltaProximoPasso(texto) };
   };
   let r = await pedir();
   for (let i = 0; i < 2 && r.recusa; i++) r = await pedir(r.recusa);
@@ -1974,7 +1976,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
   if (pronto && !nossas.includes(pronto)) r = { ...r, texto: pronto, recusa: null };
   if (r.recusa) return { calar: `texto recusado: ${r.recusa}`, caminho };
   const convida = !!grupo && !convidada;
-  return { texto: convida ? colarGrupo(r.texto, grupo.link) : r.texto, caminho, oferta: ['palestra_oferta', 'palestra_curso'].includes(caminho) ? 'curso' : caminho === 'evento' || caminho === 'especialista' || daPalestra ? null : r.out.oferta || null, grupo: convida ? grupo : null };
+  return { texto: convida ? colarGrupo(r.texto, grupo.link) : r.texto, caminho, oferta: ['palestra_oferta', 'palestra_curso'].includes(caminho) ? 'curso' : ['evento', 'especialista', 'horario'].includes(caminho) || daPalestra ? null : r.out.oferta || null, grupo: convida ? grupo : null };
 }
 /** Envia a retomada e grava o que ela significa: convite ao grupo, interesse na transmissão (o link individual sai 10 min antes) e oferta. */
 async function enviarRetomada(tel, conv, r) {

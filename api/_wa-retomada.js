@@ -106,6 +106,15 @@ export function passouOferta({ conv = {}, falas = [], minimo = 1 } = {}) {
   const ofertas = (Array.isArray(conv?.ofertas) ? conv.ofertas : []).filter((o) => o?.produto && o.produto !== 'assessoria');
   return ofertas.length >= minimo && falas.length >= 4;
 }
+/** Horários da reunião oferecidos por último (nas 6 últimas mensagens nossas) e sem escolha. Puro. */
+export const horarioEmAberto = (nossas = []) => nossas.slice(-6).some((t) => /horarios livres/.test(plano(t)));
+/** Assuntos de ASSUNTOS que a ficha já responde: a retomada não pergunta de novo, mesmo que a pergunta antiga não esteja no histórico lido. */
+export function assuntosSabidos(perfil = {}) {
+  const tem = (v) => (Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && v !== '');
+  const p = perfil || {};
+  return [tem(p.cidades_interesse) && 'a cidade', tem(p.perfil_investidor) && 'morar ou investir',
+    (tem(p.faixa_capital) || tem(p.capital_disponivel)) && 'a reserva', tem(p.perfil_ia?.caminho) && 'aprender ou a equipe fazer'].filter(Boolean);
+}
 export function caminhoDaRetomada({ conv = {}, falas = [], assessoria = false, recusou = false, grupo = null, nossas = [], apta = false } = {}, agora = Date.now()) {
   const ofertas = Array.isArray(conv?.ofertas) ? conv.ofertas : [];
   if (assessoria || conv?.interesse === 'assessoria' || ofertas.at(-1)?.produto === 'assessoria') return 'assessoria';
@@ -146,6 +155,13 @@ const DA_PALESTRA = {
     ok: (t) => /especialista[^?]*\?/.test(t) && !/treinamento|\bcurso\b|investidor pro/.test(t),
     motivo: 'pergunte se ela quer falar com um dos nossos especialistas, sem oferecer produto',
     pronto: 'Às vezes o que falta é alguém olhar o seu caso com calma, com os seus números e a sua região. Quer fazer isso por vídeo com um dos nossos especialistas?',
+  },
+  // 29/12 (Carmen): recebeu os horários da reunião, disse "vou ver" e a retomada perguntou a reserva que ela já tinha contado.
+  horario: {
+    texto: () => 'CAMINHO = HORÁRIO DA REUNIÃO: ela já recebeu os horários da conversa por vídeo com o especialista e ainda não escolheu. Diga em meia frase o que ela ganha nessa conversa, ligado ao caso dela, e pergunte qual dia e horário fica melhor. NÃO liste horários nem escreva data, NÃO pergunte cidade, objetivo nem reserva e não ofereça produto. A reunião é por vídeo: não fale em visita nem em encontro pessoal.',
+    ok: (t) => /\b(?:horarios?|dia)\b[^.!?]*\?\W*$/.test(t) && !/treinamento|\bcurso\b|investidor pro|100 mil|pessoalmente|presencial/.test(t),
+    motivo: 'pergunte só qual dia e horário ela prefere para a conversa por vídeo, sem reserva, produto ou encontro pessoal',
+    pronto: 'Na conversa por vídeo, o especialista olha o seu caso e explica cada etapa da compra.\n\nAlgum dos horários que te passei serve, ou prefere outro dia?',
   },
   palestra_perfil: {
     texto: ({ falta }) => `CAMINHO = PERFIL: ela criticou a palestra e já contou o motivo. Cite o ponto dela em meia frase e pergunte ${falta}, de um jeito fácil de responder. Não ofereça produto nem reunião nesta mensagem.`,
@@ -266,7 +282,7 @@ export function faltaProximoPasso(texto) {
   return /\?/.test(String(texto || '')) ? null : 'terminou sem pergunta: feche com uma pergunta fácil de responder';
 }
 /** Por que esta mensagem não pode sair; null = pode. */
-export function motivoRecusa(texto, nossas = [], { eventoEm = null } = {}) {
+export function motivoRecusa(texto, nossas = [], { eventoEm = null, sabidos = [] } = {}) {
   const t = String(texto || '').trim();
   if (t.length < 15) return 'vazia';
   if (t.length > 700) return 'longa demais';
@@ -288,6 +304,7 @@ export function motivoRecusa(texto, nossas = [], { eventoEm = null } = {}) {
   // Ensaio de 23/12: a mensagem era nova e a PERGUNTA era a mesma, palavra por palavra.
   if (perguntas(t).some((p) => nossas.some((n) => perguntas(n).some((q) => repeticao(p, q) >= 0.8 || repeticao(q, p) >= 0.8)))) return 'repete uma pergunta já feita: pergunte de outro jeito, por exemplo com duas faixas para escolher';
   const assunto = assuntoDaPergunta(t);
+  if (assunto && sabidos.includes(assunto)) return `ela já contou ${assunto}: use isso e pergunte outra coisa`;
   if (assunto && nossas.some((n) => assuntoDaPergunta(n) === assunto)) return `já perguntamos sobre ${assunto}: traga algo novo e pergunte outro assunto`;
   return null;
 }

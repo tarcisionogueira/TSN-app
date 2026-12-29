@@ -5,6 +5,14 @@
 ---
 
 
+## 29/12 (noite, fim): Fred não repergunta o que está na ficha · nota do parceiro no Asaas
+- **Falha real (20h):** a pessoa tinha recebido os horários da reunião e já tinha contado a reserva; a retomada perguntou a reserva de novo. A trava só
+  comparava com as mensagens lidas. Agora `motivoRecusa` recebe os assuntos que a FICHA responde (`assuntosSabidos`), e horário oferecido sem escolha
+  tem caminho próprio (`horario`): pergunta só dia e horário, por vídeo. Teste em `wa-retomada.mjs`.
+- **Nota do parceiro:** o split não cria cobrança na conta dele, mas o Asaas aceita nota avulsa (`POST /v3/invoices` com `customer`, permissão
+  `INVOICE:WRITE`), com os dados fiscais preenchidos na conta dele. O app precisa pedir a nota; nada sai sozinho. Detalhe na pendência 908.
+- **Venda de 17/12 (909, fechada):** os 3 livros vêm pelo plano, não por registro de compra. A entrega bate com a divisão da nota.
+
 ## 29/12 (noite): saque avulso e pagamento manual encerrados · e-mail ao Paulo programado
 - **Dono:** o parceiro não pede mais saque e a equipe não paga mais à mão; o repasse sai só pelo automático (split da venda no Asaas).
 - **Trava no banco** (`20261229s`, aplicada): trigger `saque_manual_bloqueado` em `saldo_lancamentos`, regra `repasse.somente_automatico`. Ela NÃO está em
