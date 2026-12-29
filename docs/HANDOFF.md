@@ -5,6 +5,14 @@
 ---
 
 
+## 29/12 (tarde) — Campanhas de janeiro PUBLICADAS, com teto e medidas por pagante
+- **No ar a partir de 01/01 9h, até 31/01:** Página `120251243602750420` (só o anúncio IA nos Leilões) e WhatsApp Assessoria `120251243602370420` (2 vídeos). R$ 56,45/dia e `spend_cap` de R$ 1.750 em cada.
+- **Teto do dono: R$ 3.500 por mês somando todas as campanhas da Meta.** Ao passar verba de uma para a outra, mude `daily_budget` E `spend_cap` juntos. Troca e teste de criativo ficam dentro do teto.
+- **Critério do dono: engajou, ativou a conta e principalmente PAGOU.** Cadastro barato não é sucesso. Liga-se por anúncio: página = `homio_leads.utm->>'utm_term'`; WhatsApp = `wa_conversas.origem->>'source_id'`.
+- **Linha de base (dezembro, 1 a 29):** página, 406 cadastros, 14 ativaram a conta, 1 compra de R$ 397 (lead do IA nos Leilões, 7 dias depois). WhatsApp, 158 pessoas de anúncio, 69 engajaram (3+ mensagens; Assessoria 45 de 68), 0 compras.
+- **Workshop:** cadastro mais barato (R$ 7,91), mas 0 de 30 ativaram a conta. O vídeo original diz "Essa semana": usar só a cópia sem data. O anúncio `120251243676830420` segue em rascunho até o dono subir o arquivo.
+- **Página já em 05/01, com grupo novo;** Fred atualizado (`20261229c_palestra_05_01_grupo_e_link.sql`). Revisão semanal programada às segundas, 8h41.
+
 ## 29/12 — Cadastro da página sem WhatsApp e campanhas de janeiro
 - **Causa:** a página nunca mandou WhatsApp. O que parecia envio automático de 08 a 15/12 eram os lotes PAGOS #1 (15/12) e #3 (17/12), disparados à mão na tela de Atendimento; os cadastros
   de 21/12 em diante não tiveram lote de convite. Fora da janela de 24 h o sistema não inicia conversa (`wa.sistema_so_na_janela`), e isso continua valendo.
