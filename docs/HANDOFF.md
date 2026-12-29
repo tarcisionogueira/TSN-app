@@ -5,10 +5,19 @@
 ---
 
 
+## 29/12: Revista nº 2 a 12 com 40+ páginas e números que se preenchem sozinhos
+
+- **Edições 2 a 12:** 41 páginas na nº 2 e 40 nas outras. Texto só em `ebook_capitulos`. Cada uma ganhou um guia do próprio tema (13 a 15 páginas), sem repetir assunto entre edições.
+- **Páginas vivas:** página com `auto` (martelo, tipos, cidades, disputas, orcamento, agenda, lotes, capitais, marcas, indice) nasce com `linhas: []` e é preenchida na publicação por `revista_paginas_vivas(30)`. Menos de 3 linhas = a edição espera e vira alerta. O índice sai das páginas com `secao`.
+- **Para escrever páginas:** `revista_inserir_compacto(edicao, 'título da página anterior', jsonb)`. `UPDATE` solto no conector trava; use CTE com `returning`.
+- **Ensaio feito e desfeito:** as 11 publicariam completas. A chamada leva ~10 s, então o limite em `api/_revista-publicar.js` foi de 15 para 45 s.
+- **FipeZAP:** cidade fora da série oficial não recebe mais número (Mogi saiu com a média nacional). Relatórios antigos não foram refeitos.
+- **Contabilidade:** o dono trata a divisão 80/20 na reunião após o réveillon. Não enviar nada antes.
+
 ## 29/12: Revista densa (44 páginas), R$ 54,90 e divisão 80/20
 
 - **Edição nº 1:** de 17 para 44 páginas, com mercado, curiosidades, três lotes reais, obra, jurídico, impostos e veículos. O texto mora só em `ebook_capitulos`. Página nova no leitor: `tipo: 'tabela'`; `fonte` nas matérias e `nota` na conta são opcionais.
-- **Trava:** `revista_publicar_vencidas` exige `regra_negocio['revista.mensal'].paginas_min` (40). As edições nº 2 a 12 têm 15 a 17 páginas e NÃO saem até serem adensadas (nº 2 em 01/02/2027).
+- **Trava:** `revista_publicar_vencidas` exige `regra_negocio['revista.mensal'].paginas_min` (40). As edições nº 2 a 12 foram adensadas no mesmo dia (ver acima).
 - **Divisão na nota** (`nf_emissao.composicoes`): curso 798,50 + 198,50; Pro 54,90 + 35; Pro anual 658,80 + 240,20; Assessoria 798,50 + 5.201,50 (à vista, 4.201,50, por `por_valor`). A emissão segue desligada e o aval escrito do contador segue pendente.
 - Termo da Assessoria 3.6: lista e-books e revista inclusos.
 
