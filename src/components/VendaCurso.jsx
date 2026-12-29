@@ -25,9 +25,14 @@ function Titulo({ children }) {
   );
 }
 
-export function HeroVendaCurso({ produto, precoTexto, parcelaTexto, temAcesso, onComprar, onAssistir }) {
+// "de R$ 1.497,00 por": só quando o servidor devolve um preço cheio maior que o cobrado.
+function PrecoCheio({ texto }) {
+  return <div style={{ fontSize: 14, color: V.textoSuave, marginBottom: 5 }}>de <s>{texto}</s> por</div>;
+}
+
+export function HeroVendaCurso({ produto, turma = false, precoCheioTexto, precoTexto, parcelaTexto, temAcesso, onComprar, onAssistir }) {
   const banner = bannerDoCurso(produto);
-  const c = conteudoVenda(produto);
+  const c = conteudoVenda(produto, turma);
   return (
     <section style={{ position: 'relative', overflow: 'hidden' }}>
       <style>{'@media (max-width:700px){ .venda-faixa{ margin:12px 8px 0 !important; padding:16px !important; } }'}</style>
@@ -51,7 +56,7 @@ export function HeroVendaCurso({ produto, precoTexto, parcelaTexto, temAcesso, o
             {c?.selo && !banner && <div style={{ fontSize: 11, fontWeight: 800, color: V.dourado, textTransform: 'uppercase', letterSpacing: 1.4, marginBottom: 4 }}>{c.selo}</div>}
             <h1 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: '#fff', lineHeight: 1.25 }}>{produto.titulo}</h1>
             <div style={{ fontSize: 13.5, color: V.textoSuave, marginTop: 4 }}>
-              {produto.subtitulo || c?.chamada}{c?.instrutor ? <> · com <strong style={{ color: '#fff' }}>{c.instrutor}</strong></> : null}
+              {(turma && c?.subtitulo) || produto.subtitulo || c?.chamada}{c?.instrutor ? <> · com <strong style={{ color: '#fff' }}>{c.instrutor}</strong></> : null}
             </div>
           </div>
           {temAcesso ? (
@@ -63,6 +68,7 @@ export function HeroVendaCurso({ produto, precoTexto, parcelaTexto, temAcesso, o
             <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
               {precoTexto && (
                 <div style={{ textAlign: 'right' }}>
+                  {precoCheioTexto && <PrecoCheio texto={precoCheioTexto} />}
                   <div style={{ fontSize: 24, fontWeight: 900, color: '#fff', lineHeight: 1 }}>{precoTexto}</div>
                   {parcelaTexto && <div style={{ fontSize: 12, color: V.textoSuave, marginTop: 3 }}>{parcelaTexto}</div>}
                 </div>
@@ -84,12 +90,12 @@ const ICONE_PILAR = [TrendingUp, Wrench, Scale];
 // Seções da LP (13/12, dono: "a página do curso deve se apresentar como uma LP vendendo o curso"). Todas são
 // opcionais e só aparecem quando o texto do curso (utils/vitrineCurso.js) as traz. Preço: SÓ o que o servidor
 // cobra (precoTexto) — a condição especial da palestra é da abordagem comercial, nunca anunciada aqui.
-export function ConteudoVendaCurso({ produto, aulas, precoTexto, parcelaTexto, temAcesso, onComprar }) {
+export function ConteudoVendaCurso({ produto, aulas, turma = false, precoCheioTexto, precoTexto, parcelaTexto, temAcesso, onComprar }) {
   // Garantia e plano vêm do cadastro do curso (cursos_admin): o texto acompanha o que a compra libera de fato.
   const garantiaDias = Number(produto?.garantia_dias) || 7;
   const mesesPro = produto?.concede_plano === 'top2' ? Number(produto?.concede_meses) || 0 : 0;
   const bonusPro = !mesesPro ? '' : ` + ${mesesPro === 12 ? '1 ano' : `${mesesPro * 30} dias`} de Investidor Pro`;
-  const c = conteudoVenda(produto);
+  const c = conteudoVenda(produto, turma);
   const [aberta, setAberta] = useState(0);
   const modulos = aulas.reduce((acc, a) => {
     const m = a.modulo || 'Conteúdo';
@@ -176,6 +182,33 @@ export function ConteudoVendaCurso({ produto, aulas, precoTexto, parcelaTexto, t
                 <div style={{ fontSize: 13, lineHeight: 1.6, color: V.textoSuave }}>{i.d}</div>
               </div>
             ))}
+          </div>
+        </section>
+      )}
+
+      {c?.bonus?.itens?.length > 0 && (
+        <section style={{ ...vidro, padding: '22px 24px', border: `1px solid ${V.dourado}` }}>
+          <Titulo>{c.bonus.titulo}</Titulo>
+          <p style={{ margin: '0 0 16px', fontSize: 14, lineHeight: 1.65, color: V.textoSuave }}>{c.bonus.intro}</p>
+          {c.bonus.itens.map((i) => (
+            <div key={i.t} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 0', borderTop: `1px solid ${V.vidroBorda}` }}>
+              <CheckCircle2 size={18} color={V.dourado} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 14.5, fontWeight: 800, color: '#fff' }}>{i.t}</div>
+                <div style={{ fontSize: 13, lineHeight: 1.6, color: V.textoSuave, marginTop: 2 }}>{i.d}</div>
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: V.dourado, whiteSpace: 'nowrap' }}>{i.v}</div>
+            </div>
+          ))}
+          <div style={{ marginTop: 14, borderRadius: 14, padding: '6px 18px 14px', background: 'rgba(6,15,34,0.5)' }}>
+            {c.bonus.conta.map(([k, v]) => (
+              <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', fontSize: 14 }}><span>{k}</span><span>{v}</span></div>
+            ))}
+            {precoTexto && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, paddingTop: 12, borderTop: `1px solid ${V.vidroBorda}`, fontSize: 18, fontWeight: 900, color: V.dourado }}>
+                <span>Nesta turma, você paga</span><span style={{ whiteSpace: 'nowrap' }}>{precoTexto}</span>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -302,7 +335,9 @@ export function ConteudoVendaCurso({ produto, aulas, precoTexto, parcelaTexto, t
         <section style={{ borderRadius: 18, padding: '26px 24px', textAlign: 'center', background: `linear-gradient(120deg, ${V.fundo2} 0%, ${V.azulVideo} 100%)`, border: `1px solid ${V.vidroBorda}` }}>
           <div style={{ fontSize: 12, fontWeight: 800, color: V.dourado, textTransform: 'uppercase', letterSpacing: 1.4, marginBottom: 6 }}>Pronto para começar?</div>
           <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginBottom: 4 }}>{produto.titulo}{bonusPro}</div>
-          <div style={{ fontSize: 30, fontWeight: 900, color: '#fff', marginTop: 10 }}>{precoTexto}</div>
+          {c?.bonus && <div style={{ fontSize: 14, color: V.texto }}>com os 3 livros e todos os bônus da turma</div>}
+          {precoCheioTexto && <div style={{ marginTop: 12 }}><PrecoCheio texto={precoCheioTexto} /></div>}
+          <div style={{ fontSize: 30, fontWeight: 900, color: '#fff', marginTop: precoCheioTexto ? 0 : 10 }}>{precoTexto}</div>
           {parcelaTexto && <div style={{ fontSize: 13, color: V.textoSuave, marginTop: 2 }}>{parcelaTexto}</div>}
           <button className="bp-btn-hover" onClick={onComprar}
             style={{ marginTop: 16, padding: '15px 28px', background: V.dourado, color: '#111', border: 'none', borderRadius: 12, fontWeight: 900, fontSize: 16, cursor: 'pointer' }}>

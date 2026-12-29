@@ -51,6 +51,7 @@ import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa
 import { enviarComCorrecao } from './_wa-correcao.js';
 import { esperaElaEscolher } from './_wa-mal-entendido.js';
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
+import { ofertasCampanhaAbertas } from './_wa-modelo-meta.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, perfilComReserva, perfilSemRecusado, reservaConhecida, resumoParaIa } from './_wa-dossie.js';
 import { semMarcadores } from './_wa-agenda-marcador.js';
 import { consultarAcervo, textoAcervoParaIa, eventosVigentes, lancamentosLidos, grupoVigente, linkBusca, lotesParaCliente, blocoLotes, idsJaEnviados, faixaDaBusca, respondeuFaixa, PERGUNTA_FAIXA, bairrosPreferidos } from './_wa-acervo.js';
@@ -115,7 +116,7 @@ function parcelaCurso(c) {
   const p = cartaoCursoParcelado(c.preco, n, n, c.cartao_acrescimo_pct);
   return ` à vista ou até ${n}x de ${brl(p.parcela)} no cartão (total ${brl(p.total)})`;
 }
-export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {}) {
+export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], ofertas = [] } = {}) {
   const linhas = [];
   const pro = planos.find((p) => p.plano_key === 'top2' && p.ativo);
   if (pro) linhas.push(`- PLANO ${pro.nome} (degrau abaixo da assessoria e do curso — ela mesma analisa os imóveis): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — IMÓVEIS E VEÍCULOS num plano só: relatórios de mercado e jurídico de cada imóvel, leiloeiro, pátio e relatório com FIPE de cada veículo, filtros, calculadora, a Revista BidPro todo mês e o Assessor de leilão com IA no WhatsApp completo. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos`);
@@ -133,7 +134,12 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [] } = {})
   // Curso PAGO e ativo (o "Comece aqui" gratuito de onboarding não é produto para vender).
   const cs = cursos.filter((c) => c.ativo && Number(c.preco) > 0);
   cs.sort((a, b) => Number(b.preco) - Number(a.preco));   // maior ticket primeiro (é o que a IA oferece)
-  for (const c of cs.slice(0, 6)) linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${brl(c.preco)}${parcelaCurso(c)}` : ''}${c.concede_meses ? ` (inclui ${c.concede_meses === 12 ? '1 ano' : `${c.concede_meses * 30} dias`} do Investidor Pro)` : ''}.${c.descricao ? ` O que é: ${String(c.descricao).replace(/\s+/g, ' ').slice(0, 420)}` : ''}${c.ficha_ia ? ` FICHA CONFIRMADA: ${String(c.ficha_ia).replace(/\s+/g, ' ').slice(0, 3500)}` : ''} Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso`);
+  for (const base of cs.slice(0, 6)) {
+    // Turma aberta com ficha própria (29/12, dono): a IA oferece ELA, com o preço e o link do código; a normal fica de referência na ficha.
+    const of = ofertas.find((o) => o?.ficha_ia && String(o.produto_id) === String(base.id));
+    const c = of ? { ...base, preco: of.preco, ficha_ia: `${of.ficha_ia} ${base.ficha_ia || ''}` } : base;
+    linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${brl(c.preco)}${parcelaCurso(c)}` : ''}${c.concede_meses ? ` (inclui ${c.concede_meses === 12 ? '1 ano' : `${c.concede_meses * 30} dias`} do Investidor Pro)` : ''}.${c.descricao ? ` O que é: ${String(c.descricao).replace(/\s+/g, ' ').slice(0, 420)}` : ''}${c.ficha_ia ? ` FICHA CONFIRMADA: ${String(c.ficha_ia).replace(/\s+/g, ' ').slice(0, 5000)}` : ''} Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso${of ? `&oferta=${encodeURIComponent(of.codigo)}` : ''}`);
+  }
   if (!cs.length) linhas.push('- CURSOS: nenhum disponível ainda — não ofereça.');
   linhas.push(`- CONTA GRÁTIS (só para ver os imóveis): ${SITE}/?${UTM}&utm_content=conta_gratis`);
   return linhas.join('\n');
@@ -144,12 +150,13 @@ async function catalogoWa() { return catalogoComCondicao(await catalogoBase(), a
 async function catalogoBase() {
   if (_catalogo.texto && Date.now() - _catalogo.em < 10 * 60_000) return _catalogo.texto;
   try {
-    const [planos, ebooks, cursos] = await Promise.all([
+    const [planos, ebooks, cursos, ofertas] = await Promise.all([
       sb('GET', 'planos_config?select=plano_key,nome,preco,preco_vista,preco_anual,honorarios_exito_pct,ativo&plano_key=in.(top2,assessorado,veiculos,combo)'),
       sb('GET', 'ebooks_admin?select=id,titulo,preco,ativo,colecao,edicao,concede_plano,concede_meses&ativo=eq.true&order=criado_em.asc'),
       sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,ficha_ia,concede_meses,cartao_parcelas,cartao_acrescimo_pct&ativo=eq.true'),
+      ofertasCampanhaAbertas(),
     ]);
-    _catalogo = { em: Date.now(), texto: montarCatalogoWa({ planos: planos || [], ebooks: ebooks || [], cursos: cursos || [] }) };
+    _catalogo = { em: Date.now(), texto: montarCatalogoWa({ planos: planos || [], ebooks: ebooks || [], cursos: cursos || [], ofertas: ofertas || [] }) };
   } catch (e) {
     // Sem catálogo a IA segue pelo SYSTEM (sem preço, direciona à página de Planos) — nunca inventa.
     console.warn('[wa-resp] catálogo ilegível, IA segue sem preços:', e?.message || e);
@@ -314,7 +321,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   const memoriaFinal = memoria + (eventos
     ? `\n\n## EVENTOS E LANÇAMENTOS VIGENTES (as ÚNICAS datas, condições e prazos que você pode citar):\n${eventos}`
     : '\n\n## EVENTOS E LANÇAMENTOS: nenhum vigente agora — não mencione aula, lançamento, condição especial nem prazo de oferta. '
-      + 'Sem data nova, o caminho é (13/12, dono): para quem quer aprender, o curso gravado Pronto para Arrematar em 7 Dias no preço normal (R$ 997, com 1 ano do BidPro Investidor Pro e 3 livros digitais); '
+      + 'Sem data nova, o caminho é (13/12, dono): para quem quer aprender, o curso gravado Pronto para Arrematar em 7 Dias com o preço, o que inclui e o link que estão no CATÁLOGO; '
       + 'para quem quer arrematar com alguém do lado, a Assessoria. Não ofereça atendente.');
 
   let hist = histEnsaio ? [...histEnsaio].reverse() : await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(tel)}&select=id,autor,texto,ocorrido_em&order=criado_em.desc&limit=120`) || [];

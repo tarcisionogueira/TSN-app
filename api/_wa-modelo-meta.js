@@ -89,7 +89,7 @@ export async function ofertasCampanhaAbertas() {
   const SVC = process.env.SUPABASE_SERVICE_KEY;
   if (!SB || !SVC) { console.error('[wa-modelo] ofertas de campanha: Supabase não configurado'); return []; }
   try {
-    const r = await fetch(`${SB}/rest/v1/produto_oferta_campanha?ativo=eq.true&select=codigo,produto_id,abre_em,fecha_em`, {
+    const r = await fetch(`${SB}/rest/v1/produto_oferta_campanha?ativo=eq.true&select=codigo,produto_id,abre_em,fecha_em,preco,ficha_ia`, {
       headers: { apikey: SVC, Authorization: `Bearer ${SVC}` }, signal: AbortSignal.timeout(6000),
     });
     if (!r.ok) throw new Error(`PostgREST ${r.status}`);

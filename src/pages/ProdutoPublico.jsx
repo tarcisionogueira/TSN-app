@@ -72,9 +72,11 @@ export default function ProdutoPublico({ tipo }) {
   // `?ref=` sozinho, ou clique vindo da Área de Membros (state.pagina), é a página de venda e apaga a marca — o login
   // devolve sem `ref`, então quem estava no checkout volta para ele.
   const checkoutUrl = params.get('checkout') === '1';
-  const querPagina = !checkoutUrl && !ofertaUrl && (!!ref || !!location.state?.pagina);
+  // Código TURMA-…: é a oferta da página de venda (29/12, dono), então o link abre a página, não o pagamento.
+  const ofertaNaPagina = ofertaUrl.startsWith('TURMA-');
+  const querPagina = !checkoutUrl && (!ofertaUrl || ofertaNaPagina) && (ofertaNaPagina || !!ref || !!location.state?.pagina);
   const lerModo = () => {
-    const daUrl = checkoutUrl ? '2' : ofertaUrl ? '1' : '';
+    const daUrl = checkoutUrl ? '2' : ofertaUrl && !ofertaNaPagina ? '1' : '';
     try {
       if (daUrl) { sessionStorage.setItem(chaveRapido, daUrl); return daUrl; }
       if (querPagina) { sessionStorage.removeItem(chaveRapido); return ''; }
@@ -572,8 +574,17 @@ export default function ProdutoPublico({ tipo }) {
   } : undefined;
 
   // Garantia estendida do curso e o que a compra inclui (22/12, PPA7D): o termo tem de dizer o que a página promete.
+  // Oferta da turma confirmada pelo servidor: muda o texto da página, os bônus e o termo.
+  const turma = tipo === 'curso' && !!vigente?.oferta_campanha;
+  // Enquanto o servidor não responde ao código, a página não mostra preço: apareceria o normal por um instante.
+  const lendoOferta = !!oferta && !vigente && !erroLeitura;
+  const precoTextoVenda = precoBase > 0 && !lendoOferta ? `R$ ${brl(precoBase)}` : null;
+  const parcelaTextoVenda = precoTextoVenda && parcelasCartao > 0 ? `ou até ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : null;
+  const precoCheioTextoVenda = turma && Number(vigente.preco_cheio) > precoBase ? `R$ ${brl(vigente.preco_cheio)}` : null;
+  // Compra sem código não leva o módulo de bônus (cursos_admin.bonus_so_oferta_desde): a página não pode listá-lo.
+  const aulasDaOferta = produto?.bonus_so_oferta_desde && !turma ? aulas.filter((a) => a.modulo !== 'Bônus') : aulas;
   const garantiaTermo = tipo === 'curso' && Number(produto?.garantia_dias) > 7
-    ? { garantiaDias: Number(produto.garantia_dias), inclui: conteudoVenda(produto)?.termoInclui } : {};
+    ? { garantiaDias: Number(produto.garantia_dias), inclui: conteudoVenda(produto, turma)?.termoInclui } : {};
 
   // ── O CARTÃO DO DOWNSELL ───────────────────────────────────────────────────
   // Usado em dois lugares (dentro da buy box e no aviso de saída), então mora aqui.
@@ -737,9 +748,8 @@ export default function ProdutoPublico({ tipo }) {
       </header>
 
       {ehCurso && !soCompra && (
-        <HeroVendaCurso produto={produto} temAcesso={temAcesso}
-          precoTexto={isPago ? `R$ ${brl(precoBase)}` : null}
-          parcelaTexto={isPago && parcelasCartao > 0 ? `ou até ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : null}
+        <HeroVendaCurso produto={produto} temAcesso={temAcesso} turma={turma} precoCheioTexto={precoCheioTextoVenda}
+          precoTexto={precoTextoVenda} parcelaTexto={parcelaTextoVenda}
           onComprar={irComprar} onAssistir={() => nav(`/membros/curso/${id}`)} />
       )}
 
@@ -756,9 +766,8 @@ export default function ProdutoPublico({ tipo }) {
               </button>
             </div>
           </div>
-        ) : ehCurso ? <ConteudoVendaCurso produto={produto} aulas={aulas} temAcesso={temAcesso} onComprar={irComprar}
-          precoTexto={isPago ? `R$ ${brl(precoBase)}` : null}
-          parcelaTexto={isPago && parcelasCartao > 0 ? `ou até ${parcelasCartao}x de R$ ${brl(totalCartao / parcelasCartao)} no cartão` : null} /> : (
+        ) : ehCurso ? <ConteudoVendaCurso produto={produto} aulas={aulasDaOferta} temAcesso={temAcesso} onComprar={irComprar}
+          turma={turma} precoCheioTexto={precoCheioTextoVenda} precoTexto={precoTextoVenda} parcelaTexto={parcelaTextoVenda} /> : (
         <div>
           {/* Capa em card branco, INTEIRA (objectFit contain) — antes cortava o topo da imagem.
               Sombra com tinta navy da marca em vez de preto genérico. */}
@@ -876,7 +885,7 @@ export default function ProdutoPublico({ tipo }) {
                 Urgência em vermelho é convenção (não é decoração de marca — é estado). */}
             {vigente?.oferta_campanha && !vigente?.fecha_em && (
               <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '8px 12px', marginBottom: 14, fontSize: 12.5, fontWeight: 800, color: '#166534' }}>
-                🎟️ Condição especial da campanha aplicada
+                🎟️ {oferta.startsWith('TURMA-') ? 'Preço da turma, com todos os bônus' : 'Condição especial da campanha aplicada'}
               </div>
             )}
             {vigente?.em_janela && vigente?.fecha_em && (
@@ -890,7 +899,7 @@ export default function ProdutoPublico({ tipo }) {
               </div>
             )}
             <div style={{ fontSize: 32, fontWeight: 900, color: '#111111', marginBottom: 2 }}>
-              {isPago ? `R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Gratuito'}
+              {lendoOferta ? '…' : isPago ? `R$ ${precoBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Gratuito'}
               {(vigente?.em_janela || vigente?.oferta_campanha) && Number(vigente.preco_cheio) > precoCheio && (
                 <span style={{ fontSize: 17, fontWeight: 600, color: '#9ca3af', textDecoration: 'line-through', marginLeft: 10 }}>
                   R$ {Number(vigente.preco_cheio).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

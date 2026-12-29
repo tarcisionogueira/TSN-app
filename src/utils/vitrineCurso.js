@@ -4,7 +4,7 @@
 // O texto mora aqui, por `slug`, e não numa coluna nova: salvar curso no admin sem vídeo o devolve a
 // rascunho (`faltamCampos`), e mexer no cadastro do PPA7D na semana do lançamento tiraria o curso do ar.
 // Curso sem entrada aqui usa só o que o cadastro tem (capa, subtítulo, descrição) — nada é inventado.
-import { driveImage } from './driveUrl';
+import { driveImage } from './driveUrl.js';
 
 // Cores do vídeo de apresentação do PPA7D (fundo navy profundo + destaque dourado).
 export const VITRINE = {
@@ -34,8 +34,7 @@ const CONTEUDO = {
       + 'informações importam e usar as ferramentas certas para encontrá-las rápido.\n\n'
       + 'O Pronto para Arrematar em 7 Dias é um treinamento online, prático e direto ao ponto: em sete dias você aprende '
       + 'a garimpar, analisar, planejar e definir o seu lance máximo, sempre com imóveis reais. E, para colocar em prática, '
-      + 'recebe 1 ano do BidPro Investidor Pro, com a inteligência artificial fazendo o trabalho pesado das análises, e 3 livros '
-      + 'digitais: "Lucre Antes de Arrematar", "O Lance Que Muda Tudo" e "Leilões Caixa: Mais Fácil do que Você Imagina".',
+      + 'recebe 1 ano do BidPro Investidor Pro, com a inteligência artificial fazendo o trabalho pesado das análises.',
     virada: {
       titulo: 'Desconto não é lucro',
       texto: 'Tem gente que arremata com 50% de desconto e sai no prejuízo. O resultado de um leilão não se decide no '
@@ -90,17 +89,10 @@ const CONTEUDO = {
       dica: 'Você pode planejar um imóvel, definir o seu teto e acompanhar o leilão sem dar lance, só para comparar. É experiência real antes de colocar o seu dinheiro.',
     },
     incluso: [
-      { t: 'Treinamento em vídeo', d: 'Valor: R$ 997,00. 7 aulas organizadas por dia, com acesso vitalício, no computador ou no celular.' },
-      { t: '1 ano de BidPro Investidor Pro', d: 'Valor: R$ 899,00. Imóveis e veículos, por 12 meses, liberados junto com o curso.' },
+      { t: 'Treinamento em vídeo', d: '7 aulas organizadas por dia, com acesso vitalício, no computador ou no celular.' },
+      { t: '1 ano de BidPro Investidor Pro', d: 'Imóveis e veículos, por 12 meses, liberados junto com o curso.' },
       { t: 'Revista BidPro por 12 meses', d: 'Uma edição digital por mês sobre leilão de imóveis e de veículos, inclusa no seu ano de Investidor Pro.' },
-      { t: '3 livros digitais', d: 'Valor: R$ 139,70. "Lucre Antes de Arrematar", "O Lance Que Muda Tudo" e "Leilões Caixa: Mais Fácil do que Você Imagina".' },
       { t: 'Dossiê de Arrematação', d: 'A cada aula você preenche uma parte do seu plano. No fim, tem o seu dossiê pronto para usar.' },
-      { t: 'Workshop: imóveis financiados e parcelados', d: 'Valor: R$ 497,00. Como comprar imóveis de leilão financiados e parcelados.' },
-      { t: 'Workshop: posse de imóveis', d: 'Valor: R$ 297,00. Estratégias para tomar posse de imóveis arrematados, mesmo que estejam ocupados.' },
-      { t: 'Guia das primeiras 48 horas', d: 'Valor: R$ 197,00. O que fazer nas primeiras 48 horas após a arrematação.' },
-      { t: 'Dois encontros ao vivo', d: 'Valor: R$ 497,00. Com o Tarcísio, para analisar oportunidades reais.' },
-      { t: 'Aula: parceria e assessoria', d: 'Valor: R$ 497,00. Arrematar em parceria e prestar assessoria a investidores.' },
-      { t: 'Valor total: R$ 4.020,70', d: 'Você paga só R$ 997,00 e leva tudo o que está nesta lista.' },
     ],
     ferramenta: [
       'Mais de 40 mil imóveis de leilão em mais de 3.500 cidades, num lugar só',
@@ -123,21 +115,45 @@ const CONTEUDO = {
     ],
     garantia: 'Garantia incondicional: comprou e não era o que esperava? Você tem 15 dias para pedir o cancelamento e recebe todo o valor de volta.',
     // Resumo do que a compra inclui, para a cláusula 1 do termo de contratação.
-    termoInclui: 'acesso vitalício às 7 aulas do treinamento; 12 meses do plano BidPro Investidor Pro (imóveis e veículos), com as edições mensais da Revista BidPro publicadas no período; os e-books "Lucre Antes de Arrematar", '
-      + '"O Lance Que Muda Tudo" e "Leilões Caixa: Mais Fácil do que Você Imagina"; e os bônus de conteúdo descritos na página de venda',
+    termoInclui: 'acesso vitalício às 7 aulas do treinamento; 12 meses do plano BidPro Investidor Pro (imóveis e veículos), com as edições mensais da Revista BidPro publicadas no período',
+    // OFERTA DA TURMA (29/12, dono): mesmos treinamento e plano, com desconto e os bônus. Encerrada a turma, a página volta ao texto acima.
+    turma: {
+      subtitulo: 'Treinamento + 1 ano do BidPro Investidor Pro + 3 livros e bônus da turma',
+      bonus: {
+        titulo: 'Bônus só desta turma',
+        intro: 'Fora desta turma, o treinamento com 1 ano de Investidor Pro custa R$ 1.497,00 e não inclui os itens abaixo.',
+        itens: [
+          { t: '3 livros digitais', v: 'R$ 139,70', d: '"Lucre Antes de Arrematar", "O Lance Que Muda Tudo" e "Leilões Caixa: Mais Fácil do que Você Imagina".' },
+          { t: 'Workshop: imóveis financiados e parcelados', v: 'R$ 497,00', d: 'Como comprar imóveis de leilão financiados e parcelados.' },
+          { t: 'Workshop: posse de imóveis', v: 'R$ 297,00', d: 'Estratégias para tomar posse de imóveis arrematados, mesmo que estejam ocupados.' },
+          { t: 'Guia das primeiras 48 horas', v: 'R$ 197,00', d: 'O que fazer nas primeiras 48 horas após a arrematação.' },
+          { t: 'Dois encontros ao vivo', v: 'R$ 497,00', d: 'Com o Tarcísio, para analisar oportunidades reais.' },
+          { t: 'Aula: parceria e assessoria', v: 'R$ 497,00', d: 'Arrematar em parceria e prestar assessoria a investidores.' },
+        ],
+        conta: [
+          ['Treinamento + 1 ano de Investidor Pro', 'R$ 1.497,00'],
+          ['Bônus da turma', 'R$ 2.124,70'],
+          ['Valor total', 'R$ 3.621,70'],
+        ],
+      },
+      termoInclui: 'acesso vitalício às 7 aulas do treinamento; 12 meses do plano BidPro Investidor Pro (imóveis e veículos), com as edições mensais da Revista BidPro publicadas no período; os e-books "Lucre Antes de Arrematar", '
+        + '"O Lance Que Muda Tudo" e "Leilões Caixa: Mais Fácil do que Você Imagina"; e os bônus de conteúdo descritos na página de venda',
+    },
     faq: [
       { p: 'Preciso de experiência ou de formação em Direito ou engenharia?', r: 'Não. O treinamento parte do zero e ensina a seguir o processo e a usar as ferramentas; a parte técnica pesada fica com a IA e, quando a operação exigir, com o profissional certo.' },
       { p: 'Vou arrematar em 7 dias?', r: 'Os 7 dias são de preparação: ao final, você sabe analisar, planejar e participar. A arrematação acontece quando aparecer a oportunidade certa, e o seu 1 ano de Investidor Pro existe para isso.' },
-      { p: 'Como eu acesso depois de pagar?', r: 'Sua conta é criada na hora da compra. Com o pagamento confirmado, o curso, os 3 livros e a revista do mês aparecem na sua Área de Membros do BidPro e o Investidor Pro é liberado.' },
+      { p: 'Como eu acesso depois de pagar?', r: 'Sua conta é criada na hora da compra. Com o pagamento confirmado, o curso e a revista do mês aparecem na sua Área de Membros do BidPro e o Investidor Pro é liberado.' },
       { p: 'Posso parcelar?', r: 'Sim. À vista no Pix ou no boleto, ou em até 12x no cartão de crédito, com juros.' },
-      { p: 'E depois de 1 ano?', r: 'O curso e os livros continuam com você. O Investidor Pro volta ao plano gratuito, sem cobrança automática, e você decide se quer assinar.' },
+      { p: 'E depois de 1 ano?', r: 'O curso continua com você. O Investidor Pro volta ao plano gratuito, sem cobrança automática, e você decide se quer assinar.' },
       { p: 'Já sou assinante do Investidor Pro. O que muda?', r: 'Os 12 meses são somados ao período que você já tem.' },
     ],
   },
 };
 
-export function conteudoVenda(curso) {
-  return (curso?.slug && CONTEUDO[curso.slug]) || null;
+// `turma` = o servidor confirmou o código da campanha (vigente.oferta_campanha). Aí entram os bônus, que não existem na oferta normal.
+export function conteudoVenda(curso, turma = false) {
+  const c = (curso?.slug && CONTEUDO[curso.slug]) || null;
+  return c && turma && c.turma ? { ...c, ...c.turma } : c;
 }
 
 // Banner: o do texto de venda vence (arte 16:9 feita para isso); senão a capa do cadastro.

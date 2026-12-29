@@ -18,6 +18,14 @@
 - **Workshop:** cadastro mais barato (R$ 7,91), mas 0 de 30 ativaram a conta. O vídeo original diz "Essa semana": usar só a cópia sem data. O anúncio `120251243676830420` segue em rascunho até o dono subir o arquivo.
 - **Página já em 05/01, com grupo novo;** Fred atualizado (`20261229c_palestra_05_01_grupo_e_link.sql`). Revisão semanal programada às segundas, 8h41.
 
+## 29/12: PPA7D com duas ofertas: turma (R$ 997 com bônus) e normal (R$ 1.497 sem bônus)
+
+- **Turma:** `?oferta=TURMA-PPA7D`, de R$ 1.497 por R$ 997, com 3 livros e bônus. Código que começa com `TURMA-` abre a página de venda; os demais abrem no pagamento. Link antigo do atendimento (`utm_content=curso`) ganha o código no `og-share`.
+- **Normal:** sem código, R$ 1.497, treinamento + 1 ano de Investidor Pro. Livros, módulo "Bônus" e guia da Aula 7 não vão (`cursos_admin.bonus_so_oferta_desde`). Quem comprou antes mantém tudo.
+- **Encerrar a turma (só quando o dono mandar):** `update produto_oferta_campanha set fecha_em = '<data>' where codigo = 'TURMA-PPA7D';`. Página, checkout, links e Fred voltam sozinhos à oferta normal (o Fred em até 15 min).
+- **Fred:** oferece a turma enquanto `produto_oferta_campanha.ficha_ia` existir e a oferta estiver aberta.
+- **Nota (emissão desligada):** a de R$ 1.497 não leva livros, então fica R$ 658,80 em revista + R$ 838,20 em serviço, longe do 80/20. Levar à reunião com a contabilidade.
+
 ## 29/12: Reserva de e-mail para jurídico, contabilidade, leiloeiros, juntas e equipe
 
 - **Por dia:** 10% de `RESEND_TETO_DIARIO` (de 50 a 200 vagas) só para eles (`RE_PRIORITARIO` em `api/_email.js`). Nem campanha nem aviso automático alcança essas vagas, e na fila eles saem primeiro.

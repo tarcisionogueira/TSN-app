@@ -136,8 +136,10 @@ export default function Curso() {
         aulas: (as || []).length, preco: Number(c.preco || 0), gratuito: !!c.gratuito,
         planos_gratis: Array.isArray(c.planos_gratis) ? c.planos_gratis : [],
         tem_dossie: !!c.tem_dossie,
-        modulos: Object.entries(modMap).map(([titulo, licoes]) => ({
-          titulo, licoes,
+        // Módulo que a RPC não devolve = bônus que não faz parte desta compra (oferta normal, 29/12): some, com o material marcado.
+        modulos: Object.entries(modMap).filter(([titulo]) => !liberacao || liberacao[titulo]).map(([titulo, licoes]) => ({
+          titulo, licoes: liberacao && Object.keys(modMap).some((m) => !liberacao[m])
+            ? licoes.map((l) => ({ ...l, materiais: l.materiais.filter((mt) => !mt.so_bonus) })) : licoes,
           bloqueado: liberacao ? liberacao[titulo]?.liberado === false : false,
           abreEm: liberacao?.[titulo]?.abre_em || null,
         })),
