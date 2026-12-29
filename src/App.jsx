@@ -496,7 +496,7 @@ function MainLayout() {
       {/* A Landing pré-login já tem rodapé PRÓPRIO (completo). Sem esta condição, o layout
           empilhava DOIS rodapés na home do visitante — o próprio + este global — com uma
           faixa clara entre eles ("excesso no fim da página"). Demais telas usam este. */}
-      {!telaDeApp && !(loc.pathname === '/' && !isLoggedIn) && <Footer />}
+      {!telaDeApp && !(loc.pathname === '/' && !isLoggedIn) && <Footer colado={loc.pathname === '/membros' || loc.pathname.startsWith('/membros/curso/')} />}
     </div>
   );
 }
@@ -511,7 +511,8 @@ function MainLayout() {
 // de novo"). Duplicar o mesmo comando em dois cantos da tela não ajuda ninguém — e no celular
 // o de baixo ainda tapava a barra de ações do imóvel.
 // /atendimento (14/12, arena): o flutuante tapava a primeira conversa da fila; a tela tem o próprio voltar no celular.
-const TEM_VOLTAR_PROPRIO = ['/imovel/', '/analise', '/caso', '/atendimento'];
+// /membros/curso/ (29/12): a vitrine tem "Meus treinamentos" e a aula tem "Voltar ao curso".
+const TEM_VOLTAR_PROPRIO = ['/imovel/', '/analise', '/caso', '/atendimento', '/membros/curso/'];
 
 // Para onde o "Voltar" leva quando a volta do navegador não tira a pessoa da tela (ver BotaoVoltar).
 const destinoSemVolta = (rota) => (rota.startsWith('/checkout') ? '/planos' : rota.startsWith('/veiculo/') ? '/veiculos' : '/');

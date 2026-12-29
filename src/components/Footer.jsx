@@ -2,9 +2,10 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import LogoB from './LogoB';
 
-export default function Footer() {
+// `colado`: telas de fundo escuro (Área de Membros e curso) não deixam os 40px de respiro, que ali viravam uma faixa clara.
+export default function Footer({ colado = false }) {
   return (
-    <footer style={{ background: '#111111', color: '#94a3b8', padding: '32px 20px 24px', marginTop: 40 }}>
+    <footer style={{ background: '#111111', color: '#94a3b8', padding: '32px 20px 24px', marginTop: colado ? 0 : 40 }}>
       <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{ background: '#0D63DB', borderRadius: 8, padding: '6px 8px' }}><LogoB size={16} /></div>
