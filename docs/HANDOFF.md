@@ -7,7 +7,7 @@
 
 ## 29/12 (fim) — Pendências da sessão adiantadas
 - **Meta: `account_spend_limit_reached`.** Os 3 anúncios de janeiro foram aprovados, mas o limite de gasto DA CONTA foi atingido (não é o `spend_cap` das campanhas): nada roda em 01/01 até o dono aumentar ou zerar o limite no Gerenciador. A API não expõe esse ajuste.
-- **"Meta conta mais cadastros do que o banco" (771, 789): não há perda.** De 23 a 28/12, toda hora com `Lead` no pixel tem o cadastro correspondente em `homio_leads`; o navegador manda cerca de 3 `Lead` por pessoa. Decidir pelo banco, não pelo número do pixel.
+- **"Meta conta mais cadastros do que o banco" (771, 789): não há perda.** De 23 a 28/12, toda hora com `Lead` no pixel tem o cadastro correspondente em `homio_leads`; o navegador manda cerca de 3 `Lead` por pessoa. Duas origens confirmadas: `core.js` da página e a etiqueta do GTM (mesmo `event_id`); a terceira não foi localizada. Decidir pelo banco, não pelo número do pixel.
 - **Fred, 5 conversas lidas (28/12 21h a 29/12):** retomada não entendia "Não obg" como recusa, repetia a cidade no plural e disse que a reunião "ficou para 04/01" sem horário marcado. Corrigido em `api/_wa-retomada.js` (`faltaProximoPasso`), com teste. Leitura maior em 31/12.
 - **Sala de 23/12:** 14 links, 4 abertos, nenhuma venda. O cruzamento por pessoa depende das planilhas do Hotwebinar (678).
 
