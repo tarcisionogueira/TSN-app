@@ -72,7 +72,8 @@ export function tetoDoDia(tipo) {
   return ehEnvioEmMassa(tipo) ? TETO_EM_MASSA : ehEnvioPrioritario(tipo) ? TETO_PRIORITARIO : ORCAMENTO_ENVIAREMAIL;
 }
 export function ehEnvioEmMassa(tipo) {
-  return ehCampanha(tipo) || TIPOS_EM_MASSA.has(String(tipo || ''));
+  // convite_/lembrete_ de lançamento (29/12): o tipo leva a data (`convite_lanc-20270105`), então não cabe na lista.
+  return ehCampanha(tipo) || TIPOS_EM_MASSA.has(String(tipo || '')) || /^(convite|lembrete)_lanc-/.test(String(tipo || ''));
 }
 
 // Quantos e-mails (por este helper OU por qualquer outro caminho que grave em `emails_log`,

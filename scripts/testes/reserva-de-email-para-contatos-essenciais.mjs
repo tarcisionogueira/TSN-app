@@ -23,6 +23,7 @@ const encher = async (m, tipo) => { let n = 0; while ((await m.reservarOrcamento
 const ESSENCIAIS = ['caixa_equipe', 'juridico_caso', 'juridico_lembrete', 'juridica_preliminar', 'parecer_juridico', 'devolutivas_juridico', 'email_caso_leiloeiro', 'email_caso_juridico', 'pedido_documento_leiloeiro', 'pedido_documento_leiloeiro_auto', 'proposta_veiculo_leiloeiro', 'acompanhamento_caso', 'contabilidade_pacote', 'cobranca_posicao', 'atendimento_advogado'];
 
 let m = await carregar('2000');
+for (const t of ['convite_lanc-20270105', 'lembrete_lanc-20270105']) ok(m.ehEnvioEmMassa(t) && !m.ehEnvioPrioritario(t), `${t} é campanha: não toma a vaga dos essenciais`);
 ok(ESSENCIAIS.every((t) => m.ehEnvioPrioritario(t)), 'jurídico, contabilidade, leiloeiro e equipe são prioritários');
 ok(['convite_leiloeiro', 'oportunidades', 'divulgacao_produto', 'boas_vindas', 'relatorio_interno', undefined].every((t) => !m.ehEnvioPrioritario(t)), 'campanha, convite em lote e aviso automático não são');
 await encher(m, 'divulgacao_produto'); const aposMassa = contador;
