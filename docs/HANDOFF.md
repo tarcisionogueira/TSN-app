@@ -10,7 +10,7 @@
 - **Falha fechada:** `ebooks_admin.arquivo_url` e `aulas_admin.materiais` são de leitura pública e guardavam link assinado por 10 anos. Agora guardam `storage:<caminho>` (gatilho `trg_arquivo_produto_caminho`, vale para o cadastro no Admin) e o link de 2 h sai de `api/arquivo-produto.js`. `?acao=renovar` (CRON_SECRET) troca o nome dos arquivos e anula os links antigos.
 - **Bônus do PPA7D:** saíram de dentro do curso (as 3 aulas antigas ficaram com `curso_id` nulo) e o guia saiu da Aula 7; cada um é um item próprio, já liberado.
 - **`ebooks_admin.colecao = 'avulso'`:** não entra no acervo do Investidor Pro (`ebook_tem_acesso` e `posseCurso.js`).
-- **Divulgação:** produto novo dispara e-mail à base sozinho (10h, regra de 27/08). Os ids em `app_config.divulgacao_nao_anunciar` ficam de fora; os 4 avulsos estão lá até o dono decidir.
+- **Divulgação:** produto novo dispara e-mail à base sozinho (10h, regra de 27/08). Os ids em `app_config.divulgacao_nao_anunciar` ficam de fora; os 4 avulsos do PPA7D ficam lá por decisão do dono (29/12): sem anúncio por e-mail à base, para não enfraquecer a turma de R$ 997.
 
 ## 29/12: Bônus da turma do PPA7D também vendidos avulsos
 
