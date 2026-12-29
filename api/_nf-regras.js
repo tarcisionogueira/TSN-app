@@ -59,6 +59,8 @@ export function faltaParaLigar(cfg) {
     if (!(Number(w.proximo_rps) > 0)) f.push('próximo número do RPS');
     if (semAlgum((x) => x.item_lista && x.cnae && x.codigo_tributacao)) f.push('códigos do serviço na prefeitura');
     if (semAlgum((x) => Number(x.aliquota_iss) > 0)) f.push('alíquota de ISS');
+    // Obrigatórios para quem está fora do Simples: a prefeitura recusou a nota de teste sem eles (L212, 29/12).
+    if (semAlgum((x) => x.nbs && x.ibscbs?.cst && x.ibscbs?.cClassTrib && x.ibscbs?.cIndOp)) f.push('NBS e códigos de IBS/CBS do serviço');
   } else {
     if (semAlgum((x) => x.municipalServiceId || x.municipalServiceCode)) f.push('código do serviço');
     if (semAlgum((x) => x.municipalServiceName)) f.push('nome do serviço');

@@ -19,11 +19,13 @@ const selo = cifrar('segredo'); assert.equal(decifrar(selo), 'segredo'); assert.
 
 const cfg = { ativo: true, ambiente: 'producao', inicio: '2020-01-01', emissor_servico: 'webiss',
   webiss: { ambiente: 'homologacao', cnpj: '11111111000191', inscricao_municipal: '1', codigo_municipio: '2910800', serie: 'A', proximo_rps: 50, cancelar_devolucao: true },
-  servico: { item_lista: '8.02', cnae: '8599699', codigo_tributacao: '8.02', aliquota_iss: 5 },
+  servico: { item_lista: '8.02', cnae: '8599699', codigo_tributacao: '8.02', aliquota_iss: 5, nbs: '122051900', ibscbs: { cst: '000', cClassTrib: '000001', cIndOp: '100301' } },
   publicacoes: { livro: { base_produto_id: 1 }, revista: { base_produto_id: 2 } }, composicoes: { 'curso:x': { servico: 1, descricao: 'Curso <7 dias> & apoio' } } };
 const { faltaParaLigar } = await import('../../api/_nf-regras.js');
 assert.deepEqual(faltaParaLigar(cfg), []);
 assert.ok(faltaParaLigar({ ...cfg, webiss: { ...cfg.webiss, serie: null, proximo_rps: null } }).includes('série do RPS'));
+
+assert.ok(faltaParaLigar({ ...cfg, servico: { ...cfg.servico, ibscbs: null } }).some((f) => f.includes('IBS/CBS')));
 
 const db = {
   app_config: [{ key: 'nf_emissao', value: JSON.stringify(cfg) }, { key: 'contas_teste', value: JSON.stringify([{ id: U }]) }], mp_pagamentos: [], sistema_heartbeat: [],
@@ -55,7 +57,7 @@ function prefeitura(o) {
   if (op === 'GerarNfse') {
     pref.envios++; conferirAssinatura(xml, 'InfDeclaracaoPrestacaoServico');
     if (!xml.includes('NOTA DE TESTE')) {
-    assert.ok(xml.includes('<ItemListaServico>8.02</ItemListaServico><CodigoCnae>8599699</CodigoCnae><CodigoTributacaoMunicipio>802</') && xml.includes(xml.includes('<ValorServicos>498.50') ? '<ValorIss>24.93</ValorIss>' : '<ValorIss>15.00</ValorIss>') && xml.includes('<CodigoMunicipio>9999999</CodigoMunicipio><Uf>BA') && xml.includes('<MunicipioIncidencia>9999999</'));  // homologação: cidade fictícia 9999999 em todo campo
+    assert.ok(xml.includes('<ItemListaServico>8.02</ItemListaServico><CodigoCnae>8599699</CodigoCnae><CodigoTributacaoMunicipio>802</') && xml.includes(xml.includes('<ValorServicos>498.50') ? '<ValorIss>24.93</ValorIss>' : '<ValorIss>15.00</ValorIss>') && xml.includes('<CodigoMunicipio>2929008</CodigoMunicipio><Uf>BA') && xml.includes('<MunicipioIncidencia>9999999</'));  // homologação: cidade fictícia 9999999 em todo campo
     assert.ok(xml.includes('Curso &lt;7 dias&gt; &amp; apoio') && xml.includes('<Email>'));
     }
     const n = pega(xml, 'IdentificacaoRps').match(/<Numero>(\d+)/)[1];

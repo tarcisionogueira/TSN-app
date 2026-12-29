@@ -7,6 +7,11 @@
 
 ## 29/12 (noite): WebISS aprovou o teste · parceria só com Asaas e certificado digital
 
+- **22h UTC, na main (95793f29):** termo v19 no ar; `saque.exige_asaas_certificado` e `comissao.split_exige_certificado` LIGADAS; `comissao.split_sem_requisitos` vazia.
+- **Nota de teste: RECUSADA, nada emitido.** (1) E109: o município do CLIENTE tem de ser o código real, só o da empresa é 9999999 (corrigido na
+  branch); (2) L212: NBS, CST, cClassTrib e cIndOp do IBS/CBS são obrigatórios. `faltaParaLigar` passou a cobrar. O contador define os valores reais.
+- **Prazo do parceiro (proposta ao dono, sem ok ainda):** 90 dias, o mesmo dos Termos 8.1 e do `saldo-abandono-cron`, contados do 1º valor a receber.
+
 - **Publicado na main (e2095ccd):** termo v18 e checklist, com a trava e a emissão desligadas. O dono já avisou o Romualdo.
 - **Decisão do dono (com o contador):** a exigência vale para TODO parceiro com valor a receber. Na branch, à espera do ok: trava também no
   saque (`saque.exige_asaas_certificado`, desligada, nas duas portas; equipe fora), termo **v19** e e-mail de saldo com a lista do que falta.
