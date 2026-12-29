@@ -131,6 +131,7 @@ export default async function handler(req, res) {
 
     if (acao === 'lembrete') {
       const env = await enviarEmail({
+        meta: { tipo: 'contabilidade_lembrete' },
         to: DONO,
         subject: `Contabilidade: o pacote de ${mesTxt} sai dia ${DIA_ENVIO} — ${p.resumo.pendentes} lançamento(s) a classificar`,
         html: carta([
@@ -166,6 +167,7 @@ export default async function handler(req, res) {
     const contadorOk = contador.length > 0;
     const anexos = [{ filename: `conciliacao-${comp}.ofx`, content: Buffer.from(p.ofx, 'utf8').toString('base64') }];
     const env = await enviarEmail({
+      meta: { tipo: 'contabilidade_pacote' },
       to: contadorOk ? contador : DONO,
       cc: contadorOk ? DONO : undefined,
       replyTo: DONO,

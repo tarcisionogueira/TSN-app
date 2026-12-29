@@ -503,6 +503,7 @@ REGRAS OBRIGATÓRIAS:
     const html = gerarHTML({ de, ate, dre, lancamentos, resumo });
     const ofx = gerarOFX(lancamentos, { de, ate, banco });
     const env = await enviarEmail({
+      meta: { tipo: 'contabilidade_pacote' },
       to: destino,
       subject: `Conciliação e DRE — ${de} a ${ate} — BidPro Brasil`,
       html,

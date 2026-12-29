@@ -12,7 +12,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
 import { isCronAuthorized } from './_auth.js';
-import { enviarEmailAgora, orcamentoRestanteHoje, reservarOrcamentoEmail, ehEnvioEmMassa, REMETENTE_COMUNICACAO } from './_email.js';
+import { enviarEmailAgora, orcamentoRestanteHoje, reservarOrcamentoEmail, ehEnvioEmMassa, ehEnvioPrioritario, tetoDoDia, REMETENTE_COMUNICACAO } from './_email.js';
 import { drenarPedidosAguardando } from './_pedido-leiloeiro-auto.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -25,13 +25,16 @@ function sb(path, opts = {}) {
   });
 }
 
+// Jurídico, contabilidade, leiloeiro e equipe saem primeiro (29/12); depois o transacional; massa por último.
+const ordem = (tipo) => (ehEnvioPrioritario(tipo) ? 0 : ehEnvioEmMassa(tipo) ? 2 : 1);
+
 export const GET = handler;
 export const POST = handler;
 async function handler(req) {
   if (!isCronAuthorized(req)) return new Response('unauthorized', { status: 401 });
   if (!SUPABASE_URL || !SERVICE_KEY) return new Response(JSON.stringify({ error: 'Supabase ausente' }), { status: 500 });
 
-  let restante = await orcamentoRestanteHoje();
+  let restante = await orcamentoRestanteHoje(tetoDoDia('caixa_equipe'));
   if (restante <= 0) {
     return new Response(JSON.stringify({ ok: true, processados: 0, motivo: 'sem orcamento sobrando hoje' }), { headers: { 'Content-Type': 'application/json' } });
   }
@@ -54,7 +57,7 @@ async function handler(req) {
   const idx = await sb(`emails_fila?status=eq.pendente&or=(agendado_para.is.null,agendado_para.lte.${encodeURIComponent(new Date().toISOString())})&order=prioridade.desc,criado_em.asc&limit=5000&select=id,tipo`);
   if (!idx.ok) return new Response(JSON.stringify({ error: 'query falhou', status: idx.status }), { status: 500 });
   const escolhidos = (await idx.json())
-    .sort((a, b) => Number(ehEnvioEmMassa(a.tipo)) - Number(ehEnvioEmMassa(b.tipo))) // estável: mantém a data dentro do grupo
+    .sort((a, b) => ordem(a.tipo) - ordem(b.tipo)) // estável: mantém a data dentro do grupo
     // 11/12: 200 por rodada (era 50) — com o Resend Pro o teto é nosso, e 50 a cada 3 h não escoava uma campanha.
     .slice(0, Math.min(restante, 200));
   let fila = [];

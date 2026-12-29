@@ -188,6 +188,7 @@ export default async function handler(req, res) {
           const ccUrgente = [...new Set([...(novo.dest.cc || []), ...(adminEmail && !novo.dest.to.includes(adminEmail) ? [adminEmail] : [])])];
           const r = await enviarEmail({
             from: 'BidPro Brasil Jurídico <noreply@bidprobrasil.com.br>',
+            meta: { tipo: 'juridico_reatribuicao' },
             to: novo.dest.to, cc: ccUrgente,
             replyTo: `juridico+${token}@${INBOUND_DOMAIN}`,
             subject: `🔴 URGENTE — Análise jurídica reatribuída — Caso ${refCurto}`,
@@ -222,6 +223,7 @@ export default async function handler(req, res) {
           <p>Agradecemos a devolutiva dentro do prazo. Se já respondeu, favor desconsiderar.</p>`;
         const r = await enviarEmail({
           from: 'BidPro Brasil Jurídico <noreply@bidprobrasil.com.br>',
+          meta: { tipo: 'juridico_lembrete' },
           to: dest.to, cc: dest.cc,
           replyTo: token ? `juridico+${token}@${INBOUND_DOMAIN}` : undefined,
           subject: `Lembrete (${esperados}/3) — Análise jurídica — Caso ${refCurto}`,
