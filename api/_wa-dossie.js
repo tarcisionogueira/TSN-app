@@ -284,7 +284,9 @@ export function resumoParaIa(perfil = {}) {
     const v = perfil[col];
     if (vazio(v)) continue;
     const txt = col === 'cidades_interesse' ? v.map((c) => `${c.cidade}/${c.uf}`).join(', ') : Array.isArray(v) ? v.join(', ') : String(v);
-    sabe.push(`${rot}=${limpo(txt, 120)}`);
+    // O que ela disse DEPOIS na conversa vale mais que o cadastro (29/12: o dono disse 350 mil e a IA seguia com 120 mil).
+    const dito = ia.divergencias?.[col];
+    sabe.push(vazio(dito) ? `${rot}=${limpo(txt, 120)}` : `${rot}=${limpo(txt, 60)} no cadastro, mas na conversa ela disse ${limpo(String(dito), 120)} (vale o que ela disse)`);
   }
   if (ia.compra_para) sabe.push(`compra para=${ia.compra_para}`);
   if (ia.tipo_cidade) sabe.push(`tipo de cidade=${ia.tipo_cidade}`);

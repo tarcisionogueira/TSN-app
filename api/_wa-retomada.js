@@ -112,8 +112,10 @@ export const horarioEmAberto = (nossas = []) => nossas.slice(-6).some((t) => /ho
 export function assuntosSabidos(perfil = {}) {
   const tem = (v) => (Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && v !== '');
   const p = perfil || {};
+  // "50 a 150 mil" não diz se chega aos R$ 100 mil da reunião: aí a reserva ainda pode ser perguntada.
+  const faixa = p.perfil_ia?.divergencias?.faixa_capital || p.faixa_capital;
   return [tem(p.cidades_interesse) && 'a cidade', tem(p.perfil_investidor) && 'morar ou investir',
-    (tem(p.faixa_capital) || tem(p.capital_disponivel)) && 'a reserva', tem(p.perfil_ia?.caminho) && 'aprender ou a equipe fazer'].filter(Boolean);
+    (Number(p.capital_disponivel) > 0 || (tem(faixa) && faixa !== '50_150k')) && 'a reserva', tem(p.perfil_ia?.caminho) && 'aprender ou a equipe fazer'].filter(Boolean);
 }
 export function caminhoDaRetomada({ conv = {}, falas = [], assessoria = false, recusou = false, grupo = null, nossas = [], apta = false } = {}, agora = Date.now()) {
   const ofertas = Array.isArray(conv?.ofertas) ? conv.ofertas : [];

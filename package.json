@@ -156,6 +156,7 @@
     "testar:fluxo-vaga-wa": "node scripts/testes/fluxo-vaga-wa.mjs",
     "testar:wa-fluxo": "node scripts/testes/wa-fluxo.mjs",
     "testar:wa-retomada": "node scripts/testes/wa-retomada.mjs",
+    "testar:wa-reconhecer": "node scripts/testes/wa-reconhecer.mjs",
     "testar:encerrar-conversa-completa": "node scripts/testes/encerrar-conversa-completa.mjs",
     "testar:tarefas-leves": "node scripts/testes/tarefas-leves-haiku.mjs",
     "testar:fred-haiku": "node scripts/testes/fred-haiku-e-sem-ia.mjs",

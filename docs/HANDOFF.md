@@ -5,6 +5,16 @@
 ---
 
 
+## 29/12 (noite, fim 2): Fred reconhece quem já está no sistema
+- **Dono:** voltou com "Vim pelo Instagram" e ouviu a apresentação e "morar, alugar ou revender?". O cadastro estava ligado e a ficha completa: a falha era
+  na RESPOSTA. Nenhum bloco dizia que a pessoa estava voltando, e nada conferia a resposta normal (só a retomada). Em 14 dias: 105 apresentações, 8 a quem já tinha conversado.
+- **`api/_wa-reconhecer.js`:** `textoQuemE` (cadastro, plano, cursos, última conversa, o que já contou e as falas fora das 20 mensagens lidas) e `naoReconheceu`
+  (se apresentou de novo, ou perguntou o que a ficha responde): a resposta é refeita uma vez; insistiu, `semDesconhecer` tira. Vale o ensaio `?acao=ensaio&tema=voltou`.
+- **Ficha:** o que a pessoa disse depois na conversa (`perfil_ia.divergencias`) agora aparece para a IA e vale mais que o cadastro. Faixa "50 a 150 mil" não conta como
+  reserva conhecida (não prova os R$ 100 mil). Diretriz 80 gravada. Teste `wa-reconhecer.mjs`.
+- **Não precisou ligar conversas em massa:** ~780 têm cadastro pelo telefone sem `user_id`, mas só 13 já escreveram, e o vínculo é feito na próxima mensagem.
+  Sobraram 61 conversas de 17/12 com "55" repetido no número (ninguém escreveu nelas): inofensivas, apagar é decisão do dono.
+
 ## 29/12 (noite, fim): Fred não repergunta o que está na ficha · nota do parceiro no Asaas
 - **Falha real (20h):** a pessoa tinha recebido os horários da reunião e já tinha contado a reserva; a retomada perguntou a reserva de novo. A trava só
   comparava com as mensagens lidas. Agora `motivoRecusa` recebe os assuntos que a FICHA responde (`assuntosSabidos`), e horário oferecido sem escolha

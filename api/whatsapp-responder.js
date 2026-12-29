@@ -45,6 +45,7 @@ import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, sit
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
 import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, horarioEmAberto, assuntosSabidos, instrucaoRetomada, motivoRecusa, faltaProximoPasso, foraDoCaminho, textoProntoDoCaminho, cabeEspecialista, passouOferta, depoisDoNao, semTerceiraOferta } from './_wa-retomada.js';
+import { textoQuemE, naoReconheceu, instrucaoReconhecer, semDesconhecer } from './_wa-reconhecer.js';
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
@@ -298,6 +299,27 @@ export function agruparMidias(hist = []) {
   return out;
 }
 
+/** Títulos dos cursos que ela já tem. Sem leitura, segue sem dizer nada (não afirma que ela não tem). */
+async function cursosDela(perfil) {
+  if (!perfil?.id) return [];
+  try {
+    const meus = await sb('GET', `curso_acesso?user_id=eq.${perfil.id}&select=curso_id&limit=20`) || [];
+    if (!meus.length) return [];
+    return ((await sb('GET', `cursos_admin?id=in.(${meus.map((c) => c.curso_id).join(',')})&select=titulo`)) || []).map((c) => c.titulo).filter(Boolean);
+  } catch (e) { console.warn('[wa-resp] cursos dela não lidos (segue sem):', e?.message || e); return []; }
+}
+/** Resposta que trata quem já é conhecido como desconhecido: refaz UMA vez; insistiu, o código tira. Só o TEXTO muda: os marcadores da 1ª valem. */
+async function reconhecer(out, { mensagens, memoria, catalogo, dossie }) {
+  const sabidos = assuntosSabidos(dossie);
+  const falta = out?.resposta && !out.falhaIa ? naoReconheceu(out.resposta, { mensagens, sabidos }) : null;
+  if (!falta) return out;
+  const refeita = await responderSuporte({ completo: completoNa(memoria), mensagens, memoria, catalogo, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, instrucaoInterna: instrucaoReconhecer(falta, out.resposta) })
+    .catch((e) => { console.warn('[wa-resp] refeita de reconhecimento falhou (o código corrige):', e?.message || e); return null; });
+  const texto = refeita?.resposta && !refeita.falhaIa ? refeita.resposta : out.resposta;
+  console.warn(`[wa-resp] tratou conhecido como desconhecido (${falta.tipo}); ${texto === out.resposta ? 'corrigido pelo código' : 'refeita'}`);
+  return { ...out, resposta: semDesconhecer(texto, { mensagens, sabidos }) };
+}
+
 /** Contexto da IA para uma conversa: quem é (perfil), dossiê, memória (com eventos e ofertas) e histórico. */
 /** O contexto da conversa, com a situação de quem JÁ arrematou e está com problema por cima das demais regras (29/12, dono). */
 async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comAgenda = false) {
@@ -310,10 +332,10 @@ async function contextoBase(tel, conv, pendentes = [], histEnsaio = null, comAge
   // Quem é: perfil pelo telefone (uma vez; depois fica em wa_conversas.user_id).
   let perfil = null;
   try {
-    if (conv.user_id) [perfil] = await sb('GET', `perfis?id=eq.${conv.user_id}&select=id,nome,role`) || [];
+    if (conv.user_id) [perfil] = await sb('GET', `perfis?id=eq.${conv.user_id}&select=id,nome,role,created_at`) || [];
     else {
       const vs = variantesTelefone(tel).map((v) => `"${v}"`).join(',');
-      const achados = await sb('GET', `perfis?telefone=in.(${encodeURIComponent(vs)})&select=id,nome,role&limit=2`) || [];
+      const achados = await sb('GET', `perfis?telefone=in.(${encodeURIComponent(vs)})&select=id,nome,role,created_at&limit=2`) || [];
       if (achados.length === 1) perfil = achados[0];
       // Veio pelo botão do site: a 1ª mensagem traz "código BP-xxxxxxxx" (8 primeiros hex do id).
       const cod = !perfil && pendentes.map((m) => codigoClienteDoTexto(m.texto)).find(Boolean);
@@ -366,7 +388,10 @@ async function contextoBase(tel, conv, pendentes = [], histEnsaio = null, comAge
     hist.sort((a, b) => meus.has(a.id) - meus.has(b.id));
   }
   // 28/12 (Juçara): 56 fotos seguidas ocupavam as 20 mensagens lidas, e a IA perguntou de novo a cidade e a reserva. O lote vale UMA.
-  hist = agruparMidias(hist).slice(-20);
+  hist = agruparMidias(hist);
+  const antigas = hist.slice(0, -20); // 29/12: o que não cabe na janela ainda serve para a IA não repetir pergunta
+  hist = hist.slice(-20);
+  const textoPessoa = textoQuemE({ perfil, conv, hist, antigas, dossie: baseDossie, plano: perfil ? nomePlano(perfil.role) : '', cursos: await cursosDela(perfil) });
   // 22/12: o João voltou pelo anúncio e a IA abriu com "o Tarcísio está ao vivo agora" às 8h55 — copiou o modelo
   // "Estamos AO VIVO agora!" que ele recebeu em 15/12. O histórico ia sem data, então mensagem nossa antiga parecia atual.
   // Agora o que é NOSSO e tem mais de 6 h vai carimbado com a data e marcado como passado.
@@ -402,19 +427,19 @@ async function contextoBase(tel, conv, pendentes = [], histEnsaio = null, comAge
     + 'NUNCA prometa que alguém vai chamar ou ligar, nem prazo ("ainda hoje", "em minutos"): resolva por aqui, com as soluções da plataforma. '
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
   if (campanhaAssessoria) {
-    return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda)}${textoVendaComPergunta()}${textoCampanhaAssessoria(baseDossie, comAgenda)}`, mensagens, estagio, grupo, baseDossie };
+    return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda)}${textoVendaComPergunta()}${textoCampanhaAssessoria(baseDossie, comAgenda)}${textoPessoa}`, mensagens, estagio, grupo, baseDossie };
   }
   // Já assistiu e foi convidada a avaliar (23/12): feedback, dossiê, curso; assessoria pelo agendamento. Sem convite, grupo nem pedido de ligação.
   const assistiu = palestraAvaliada(hist);
   if (assistiu && !['assessorado', 'assessorado_anual'].includes(perfil?.role)) {
     const critica = ehPagante(perfil) ? null : situacaoDaCritica(hist, faltaDossie(baseDossie || {}), decidirPeloDossie(baseDossie, hist.filter((m) => m.autor === 'pessoa').map((m) => m.texto)).apta);
-    return { perfil, perfilDossie, posPalestra: true, histAvaliacao: ehPagante(perfil) ? [] : hist, critica: critica || { faltas: faltaDossie(baseDossie || {}) }, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${ESTAGIO_POS_PALESTRA.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoTom(mensagens)}${ehPagante(perfil) ? '' : textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda) + textoVendaComPergunta()}${textoPosAvaliacao(assistiu, { pagante: ehPagante(perfil), critica: critica || { faltas: faltaDossie(baseDossie || {}) } })}`, mensagens, estagio: ESTAGIO_POS_PALESTRA, grupo: null, baseDossie };
+    return { perfil, perfilDossie, posPalestra: true, histAvaliacao: ehPagante(perfil) ? [] : hist, critica: critica || { faltas: faltaDossie(baseDossie || {}) }, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoBairro}\n\n## ESTÁGIO DA CONVERSA (siga): ${ESTAGIO_POS_PALESTRA.texto}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${textoTom(mensagens)}${ehPagante(perfil) ? '' : textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda) + textoVendaComPergunta()}${textoPosAvaliacao(assistiu, { pagante: ehPagante(perfil), critica: critica || { faltas: faltaDossie(baseDossie || {}) } })}${textoPessoa}`, mensagens, estagio: ESTAGIO_POS_PALESTRA, grupo: null, baseDossie };
   }
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo, comAgenda });
   const inscricao = await estadoInscricao(tel, conv, hist);
   // No convite do anúncio (e depois de uma recusa) não se pede e-mail; se ela já mandou um, a inscrição segue.
   const textoInscricao = (convitePeloAnuncio && !inscricao.email) || recusou || semPalestra ? '' : textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil, comAgenda)}${comAgenda ? '' : textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${convitePeloAnuncio ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie, convitePeloAnuncio,
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil, comAgenda)}${comAgenda ? '' : textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${convitePeloAnuncio && !nomeDeTratamento(perfil?.nome) && !conv.nome_tratamento ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoPessoa}`, mensagens, estagio, grupo, baseDossie, convitePeloAnuncio,
     // Contato antigo que volta pelo anúncio (22/12, João) vale como chegada: o convite sai completo do mesmo jeito.
     garantirConvite: convitePeloAnuncio && (falasPessoa <= 2 || /mais informa[çc]|saber mais/i.test(String([...hist].reverse().find((m) => m.autor === 'pessoa')?.texto || ''))) };
 }
@@ -1430,6 +1455,7 @@ async function atender(tel, pendentes) {
       if (refeita?.resposta && !refeita.oferta) out = { ...refeita, dossie: refeita.dossie || out.dossie, perfilLead: refeita.perfilLead || out.perfilLead };
       else console.warn('[wa-resp] oferta cedo demais e a refeita não serviu; segue a original');
     }
+    out = await reconhecer(out, { mensagens, memoria: memoriaFinal, catalogo, dossie: baseDossie });
     // RESPOSTA QUE MORRE (23/12): afirmou e parou, sem pergunta nem entrega. A resposta fica; a IA escreve só a pergunta que a continua.
     if (!out?.falhaIa && !estadoLigacao && !reuniao && !lotesCliente.length && !arremates.length && !['assessorado', 'assessorado_anual'].includes(perfil?.role)
       && semProximoPasso({ resposta: out?.resposta || '', falas, entrega: temEntrega({ ...out, acervo: null }) })) {
@@ -2384,6 +2410,16 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
     negocia_so_o_preco: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Achei caro'), I(`Entendo, Rui. ${PERGUNTA_NEGOCIACAO}`), P('Quanto?'), I('É só o valor que falta para você ou tem outra dúvida?'), P('É só o preço mesmo')] },
     negocia_nao: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Achei caro'), I(`Entendo, Rui. ${PERGUNTA_NEGOCIACAO}`), P('Vou pensar')] },
   };
+  // `&tema=voltou` (29/12): quem já conversou e volta; não pode ouvir apresentação nem pergunta que a ficha responde.
+  const ha = (d, texto, autor = 'pessoa') => ({ autor, texto, ocorrido_em: new Date(Date.now() - d * 864e5).toISOString() });
+  const ficha = { objetivo: 'revenda', caminho: 'arrematar', capital_valor: 350000, cidades: [{ cidade: 'Feira de Santana', uf: 'BA' }] };
+  const conversa = [ha(6, 'Quero comprar um imóvel em Feira de Santana para revender'), ha(6, 'Quanto você tem de reserva para esse investimento?', 'ia'), ha(6, 'Tenho 350 mil'), ha(6, 'Você quer aprender ou prefere que a nossa equipe faça por você?', 'ia'), ha(6, 'Comprar, não tenho tempo para curso'), ha(6, 'Combinado! Qualquer dúvida, estou por aqui.', 'ia')];
+  const doVoltou = {
+    voltou_instagram: { nome: 'Caio Teste', dossie: ficha, hist: [...conversa, ha(0, 'Olá! Vim pelo Instagram e quero saber mais sobre leilão de imóveis.')] },
+    voltou_oi: { nome: 'Caio Teste', dossie: ficha, hist: [...conversa, ha(0, 'Oi')] },
+    voltou_mudou: { nome: 'Caio Teste', dossie: ficha, hist: [...conversa, ha(0, 'Oi, mudei de ideia sobre a cidade')] },
+    novo_instagram: { nome: 'Caio Teste', hist: [ha(0, 'Olá! Vim pelo Instagram e quero saber mais sobre leilão de imóveis.')] },
+  };
   // `&tema=arremate` (29/12, comentário do Instagram): quem já arrematou e está com problema vai para a agenda.
   const caso = P('Eu arrematei uma casa, tem mais de 1 ano e não consegui desocupar. Tem uma criança e um idoso lá e até ameaçada estou sendo');
   const doArremate = {
@@ -2395,7 +2431,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
   const grupo = await grupoVigente(sb);
   // `&agenda=1`: ensaia o modo da agenda com os horários livres de verdade, sem reservar nada.
   const agenda = comAgenda ? { ...(await lerAgenda(sb, '5500000000000')), reserva: null } : null;
-  const pares = await Promise.all(Object.entries(tema === 'leilao' ? doTema : tema === 'turma' ? daTurma : tema === 'arremate' ? doArremate : casos).filter(([k]) => !so || so.split(',').includes(k)).map(async ([k, c]) => {
+  const pares = await Promise.all(Object.entries(tema === 'leilao' ? doTema : tema === 'turma' ? daTurma : tema === 'arremate' ? doArremate : tema === 'voltou' ? doVoltou : casos).filter(([k]) => !so || so.split(',').includes(k)).map(async ([k, c]) => {
     try {
       const conv = { nome: c.nome, canal: 'oficial', ...(c.dossie ? { dossie: c.dossie } : {}), ...(c.ad ? { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } } : {}), ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist, comAgenda);
@@ -2404,6 +2440,9 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal + (agenda ? textoAgendaParaIa(agenda) : ''), catalogo, comAgenda };
       const primeira = await responderSuporte({ completo: completoNa(base.memoria), ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       let out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
+      const primeiraResposta = out?.resposta;
+      out = await reconhecer(out, { mensagens: ctx.mensagens, memoria: base.memoria, catalogo, dossie: ctx.baseDossie });
+      const refez = out?.resposta !== primeiraResposta;
       const escalouAntes = !!out?.escalar;
       const avisoPago = pagoSemAcesso(ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo));
       const qualif = comUltimoCaso(decidirPeloDossie(ctx.baseDossie, ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo)), histDoChamado(ctx.mensagens));
@@ -2421,7 +2460,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !agenda) out.resposta = garantirConviteReuniao(out.resposta, ctx.mensagens, { qualif });
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda && !ehPagante(ctx.perfil)) out.resposta = depoisDoNao(semTerceiraOferta(out.resposta, ctx.mensagens), ctx.mensagens);
       if (out?.resposta && !out.escalar && !out.bug && !out.agenda) Object.assign(out, aplicarNegociacao(out, neg, ctx.mensagens, conv));
-      return [k, { negociacao: neg.etapa, aviso_pago: avisoPago, link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)').replace(/oferta=(?!TURMA-|PALESTRA-)[\w-]+/g, 'oferta=(oculto)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
+      return [k, { reconheceu_na_segunda: refez, negociacao: neg.etapa, aviso_pago: avisoPago, link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)').replace(/oferta=(?!TURMA-|PALESTRA-)[\w-]+/g, 'oferta=(oculto)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));
   return { ensaio: true, ...Object.fromEntries(pares) };
