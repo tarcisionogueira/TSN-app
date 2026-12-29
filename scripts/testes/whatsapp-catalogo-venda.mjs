@@ -20,7 +20,7 @@ console.log('✓ catálogo do WhatsApp: preços do banco, curso grátis fora, li
   const { montarCatalogoWa: m } = await import('../../api/whatsapp-responder.js');
   const t = m({ planos: [{ plano_key: 'top2', nome: 'Investidor Pro', preco: '89.90', ativo: true }] });
   const link = t.match(/https:\/\/\S+plano_pro\S*/)[0];
-  if (!/\/\?utm_source=whatsapp[^#]*#\/planos$/.test(link)) throw new Error(`link do plano não abre a tela de planos: ${link}`);
+  if (!/\/\?utm_source=whatsapp[^#]*#\/planos\?plano=top2$/.test(link)) throw new Error(`link do plano não abre a tela de planos: ${link}`);
   console.log('whatsapp-catalogo-venda: link do plano abre /#/planos com UTM');
 }
 
