@@ -1691,13 +1691,15 @@ export default function Busca() {
       const totalDisp = analisesRestantes + (analisesBonus || 0);
       const plural = (n) => (n === 1 ? 'relatório disponível' : 'relatórios disponíveis');
       return (
-        <div style={{ position:'fixed', bottom: 80, left: '50%', transform:'translateX(-50%)', zIndex:1000, background: totalDisp > 0 ? '#0D63DB' : '#dc2626', color:'white', borderRadius:999, padding:'8px 20px', fontSize:13, fontWeight:700, boxShadow:'0 4px 20px rgba(0,0,0,0.25)', display:'flex', alignItems:'center', gap:8, whiteSpace:'nowrap' }}>
+        <div style={{ position:'fixed', bottom: 80, left: '50%', transform:'translateX(-50%)', zIndex:1000, background: totalDisp > 0 || cotaMercado?.amostra ? '#0D63DB' : '#dc2626', color:'white', borderRadius:999, padding:'8px 20px', fontSize:13, fontWeight:700, boxShadow:'0 4px 20px rgba(0,0,0,0.25)', display:'flex', alignItems:'center', gap:8, whiteSpace:'nowrap' }}>
           {totalDisp > 0
-            ? (analisesBonus > 0
+            ? (cotaMercado?.amostra && !limiteAnalises
+              ? `📊 ${totalDisp} ${plural(totalDisp)}`
+              : analisesBonus > 0
                 ? `📊 ${totalDisp} ${plural(totalDisp)} ${janelaSelo} (${analisesRestantes} do plano + ${analisesBonus} bônus)`
-                : `📊 ${analisesRestantes} de ${limiteAnalises} ${plural(limiteAnalises)}${cotaMercado?.amostra ? ' (amostra grátis, não renova)' : ' este mês'}`)
+                : `📊 ${analisesRestantes} de ${limiteAnalises} ${plural(limiteAnalises)}${cotaMercado?.amostra ? '' : ' este mês'}`)
             : (cotaMercado?.amostra
-                ? '🔒 Amostra grátis esgotada, faça upgrade'
+                ? 'Quer o relatório do imóvel? Conheça o Investidor Pro'
                 : '🔒 Relatórios do mês esgotados, faça upgrade')}
         </div>
       );

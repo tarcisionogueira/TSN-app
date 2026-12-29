@@ -111,7 +111,7 @@ export default async function handler(req, res) {
     // anônimo. Sem elas, "ninguém clica em veículos" e "não estamos medindo veículos" eram indistinguíveis. Na
     // primeira leitura depois do deploy, o salto nessas rotas é de COBERTURA, não de crescimento — anote a data.
     // `veiculo/` (singular, ficha logada) continua fora de propósito: é rota privada.
-    const ROTA_PUBLICA = /^\/($|p\/|leil(ao|oes)|veiculos|calculadora|alavancagem|imovel\/|checkout|live|educacao|r\/|planos|login|cadastro|termos|privacidade|convite|cadastro-parceiro|contrato|testemunha|ativar|redefinir|recuperar|\(auth-redirect\))/;
+    const ROTA_PUBLICA = /^\/($|p\/|leil(ao|oes)|veiculos|calculadora|exemplo|alavancagem|imovel\/|checkout|live|educacao|r\/|planos|login|cadastro|termos|privacidade|convite|cadastro-parceiro|contrato|testemunha|ativar|redefinir|recuperar|\(auth-redirect\))/;
     let lista = eventos;
     if (!userId) {
       if (!anonId) { res.status(204).end(); return; }

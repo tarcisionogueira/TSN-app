@@ -2594,12 +2594,12 @@ export default function Analise() {
         <div style={{ padding:'10px 16px', borderRadius:10, background: analisesBloqueado ? '#fee2e2' : role === 'explorador' ? '#eff6ff' : '#fef3c7', color: analisesBloqueado ? '#dc2626' : role === 'explorador' ? '#084BA6' : '#92400e', fontSize:12, fontWeight:700, display:'flex', alignItems:'center', justifyContent:'space-between', gap:12 }}>
           <span>{analisesBloqueado
             ? (ehAmostra
-                ? `🔒 Você usou seus ${limiteRole} relatórios de amostra.`
+                ? '🔒 Os relatórios fazem parte do Investidor Pro.'
                 : `🔒 Limite de ${limiteRole} análises mensais atingido.`)
             : (analisesUsadas >= limiteRole && analisesBonus <= 0 && temCredito)
               // Cota acabou, mas há CRÉDITO: o servidor gera e debita. Dizer isso é o que
               // faltava — quem recarregou precisa saber que pode usar, e que vai consumir saldo.
-              ? `💳 Cota ${ehAmostra ? 'de amostra' : 'do mês'} esgotada — as próximas análises usam seu saldo de créditos.`
+              ? (ehAmostra ? '💳 Seus relatórios usam o saldo de créditos.' : '💳 Cota do mês esgotada — as próximas análises usam seu saldo de créditos.')
             // COTA NÃO CARREGADA NÃO É COTA ZERO (09/09). `lerCotas` devolve null de propósito
             // quando a leitura falha ("nunca inventa"), e a tela transformava esse null em
             // "0/0" — que o dono leu, com razão, como "não tenho mais relatórios". É o vazio
@@ -2608,7 +2608,7 @@ export default function Analise() {
             : !cotaMercado
               ? '📊 Não conseguimos ler sua cota agora — recarregue a página. Gerar continua liberado; quem decide é o servidor.'
             : ehAmostra
-              ? `📊 Relatórios de amostra: ${analisesUsadas}/${limiteRole}${analisesBonus > 0 ? ` (+${analisesBonus} bônus)` : ''}`
+              ? `📊 Relatórios para usar: ${Math.max(0, limiteRole - analisesUsadas) + analisesBonus}`
               : `📊 Análises este mês: ${analisesUsadas}/${limiteRole}`
           }</span>
           {analisesBloqueado && (
@@ -2619,6 +2619,9 @@ export default function Analise() {
                     Assinar Investidor Pro{precoPro ? ` · ${precoPro}` : ''}
                   </button>
                   <span style={{ fontSize:11, fontWeight:600, color:'#475569', textAlign:'right' }}>10 relatórios/mês{precoProNum ? ` (cerca de ${fmtPreco(precoProNum / 10)} cada)` : ''} + jurídico + leiloeiro</span>
+                  <button onClick={() => { registrarEvento('lp_cta', { alvo: 'analise_exemplo' }); nav('/exemplo'); }} style={{ background:'none', border:'none', padding:0, color:'#0D63DB', fontSize:12, fontWeight:800, textDecoration:'underline', cursor:'pointer' }}>
+                    Ver um relatório de exemplo
+                  </button>
                   <button onClick={() => nav('/creditos')} style={{ background:'none', border:'none', padding:0, color:'#64748b', fontSize:11, fontWeight:600, textDecoration:'underline', cursor:'pointer' }}>
                     ou comprar créditos avulsos
                   </button>
@@ -5885,13 +5888,13 @@ export default function Analise() {
               </div>
               <div style={{ fontSize:20, fontWeight:900, marginTop:12, lineHeight:1.2 }}>
                 {upgrade.tipo === 'cota'
-                  ? (ehAmostra ? 'Você usou suas análises gratuitas' : 'Você usou suas análises do mês')
+                  ? (ehAmostra ? 'Assine para gerar o relatório' : 'Você usou suas análises do mês')
                   : 'Desbloqueie a análise completa'}
               </div>
               <div style={{ fontSize:13, opacity:0.92, marginTop:6, lineHeight:1.55 }}>
                 {upgrade.tipo === 'cota'
                   ? (ehAmostra
-                      ? `Suas ${limiteRole} análises gratuitas são de amostra e não renovam no mês seguinte. Assine o Investidor Pro para ter 10 relatórios mercadológicos por mês.`
+                      ? 'O plano Explorador busca os leilões e avisa das oportunidades. No Investidor Pro você gera 10 relatórios mercadológicos por mês.'
                       : `Você atingiu o limite de ${limiteRole} análises mensais. Assine o Investidor Pro e continue analisando com folga.`)
                   : `${upgrade.titulo ? `"${upgrade.titulo}" faz parte do ` : 'Faz parte do '}Investidor Pro: a leitura jurídica e a reunião com analista que decidem o lance com segurança.`}
               </div>

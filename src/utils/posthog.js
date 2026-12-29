@@ -18,7 +18,7 @@
 const CHAVE = 'phc_niJPXhBofJxdDo62V8r5DaPsutix2bdaPqD6yc3QDwah';
 const HOST = 'https://us.i.posthog.com';
 
-const ROTAS_GRAVADAS = ['/', '/buscar', '/imovel', '/mapa', '/indice', '/calculadora', '/alavancagem', '/analise', '/analise-veiculo',
+const ROTAS_GRAVADAS = ['/', '/buscar', '/imovel', '/mapa', '/indice', '/calculadora', '/exemplo', '/alavancagem', '/analise', '/analise-veiculo',
   '/analises', '/planos', '/plano', '/checkout', '/creditos', '/login', '/educacao', '/membros', '/live', '/p'];
 const ROLES_EQUIPE = ['admin', 'analista', 'advogado', 'consultor'];
 

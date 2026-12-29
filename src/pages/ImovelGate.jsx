@@ -173,8 +173,8 @@ export default function ImovelGate() {
               <Lock size={16} /> Entre para ver o imóvel completo
             </div>
             <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.5, marginBottom: 12 }}>
-              Com sua conta <strong>gratuita</strong>: endereço, mapa e 3 relatórios de viabilidade
-              (quanto vale e até quanto dar de lance). <strong>Investidor Pro</strong>: quem é o leiloeiro,
+              Com sua conta <strong>gratuita</strong>: endereço, mapa e avisos de oportunidades por e-mail.
+              <strong> Investidor Pro</strong>: o relatório de quanto vale e até quanto dar de lance, quem é o leiloeiro,
               o link do lote, o edital, a matrícula e a análise jurídica.
             </div>
             <button onClick={irCadastro}

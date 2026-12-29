@@ -20,6 +20,7 @@ import BotaoWhatsappLp from '../components/BotaoWhatsappLp';
 const buildFAQS = ({ precoMesLabel, mesAnualLabel, anoLabel, economiaPctLabel, logado }) => [
   { q: 'Posso cancelar o plano a qualquer momento?', r: 'Sim. No plano mensal (sem fidelidade), cancele quando quiser, sem multa. No plano anual, você cancela a renovação automática a qualquer momento, sem novas cobranças e sem estorno do período já contratado, mantendo o acesso até o fim dos 12 meses.' },
   { q: 'O Investidor Pro vale para imóveis e para veículos?', r: 'Sim, é um plano só. Em imóveis, você vê o leiloeiro, o lote, o edital e a matrícula e gera 10 relatórios de mercado e 10 documentais por mês. Em veículos, vê o leiloeiro, o lote, os documentos e o endereço do pátio e gera mais 10 relatórios por mês (condição, FIPE e teto de lance).' },
+  { q: 'O plano grátis gera relatório?', r: 'Não. O Explorador busca os leilões, salva imóveis e recebe avisos de oportunidades por e-mail. Os relatórios fazem parte do Investidor Pro. Antes de assinar, você pode abrir um relatório de exemplo nesta página e ver o que recebe.' },
   { q: 'O que é a Revista BidPro?', r: 'É a nossa revista digital mensal sobre leilão de imóveis e de veículos: números do mês, mercado e crédito, imóveis reais analisados, obra e reforma, contas explicadas e um checklist. A edição do mês está inclusa no valor do Investidor Pro e fica na Área de Membros. Também é vendida avulsa.' },
   ...(logado ? [
     { q: 'O plano Assessoria cobre quantas arrematações?', r: 'Uma arrematação por contrato. O assessorado tem até 12 meses para realizar a arrematação, buscando oportunidades e também recebendo indicações da nossa equipe, com acompanhamento completo do início até a imissão de posse.' },
@@ -297,7 +298,7 @@ export default function Planos() {
             Escolha o plano para <span style={{ color: '#60a5fa' }}>arrematar com segurança</span>
           </h1>
           <p style={{ color: '#94a3b8', fontSize: 'clamp(14px,1.8vw,16px)', maxWidth: 560, margin: '0 auto 18px', lineHeight: 1.6 }}>
-            Comece grátis. Assine quando quiser os relatórios completos: imóveis e veículos num plano só.
+            Busque leilões e receba oportunidades de graça. Assine para gerar os relatórios: imóveis e veículos num plano só.
           </p>
           <div style={{ display: 'flex', gap: 22, justifyContent: 'center', flexWrap: 'wrap', marginBottom: PLANOS.top2?.precoAnual > 0 ? 22 : 0 }}>
             {[{ icon: Shield, txt: 'Análise jurídica incluída' }, { icon: Zap, txt: 'Relatório em menos de 5 min' }, { icon: Users, txt: '+8 anos no mercado' }].map(({ icon: Icon, txt }) => (
@@ -358,10 +359,11 @@ export default function Planos() {
               <div style={{ fontSize: 12.5, color: '#94a3b8' }}>Sem cartão de crédito</div>
             </div>
             <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, lineHeight: 1.7 }}>
-              Explore leilões em todo o Brasil, acesse cursos e use a calculadora de arrematação sem pagar nada.
+              Encontre leilões em todo o Brasil e receba no e-mail as oportunidades do seu perfil, sem pagar nada.
             </p>
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 32 }}>
-              {['Busca de leilões em todo o Brasil', '3 relatórios mercadológicos e viabilidade financeira de amostra (uso único, não renovam)', 'Calculadora de Arrematação', 'Cursos e materiais gratuitos'].map(t => <CheckItem key={t} txt={t} />)}
+              {['Busca de leilões de imóveis e veículos em todo o Brasil', 'Avisos de oportunidades por e-mail', 'Calculadora de Arrematação', 'Cursos e materiais gratuitos'].map(t => <CheckItem key={t} txt={t} />)}
+              <CheckItem txt="Relatório de mercado e viabilidade (Investidor Pro)" off />
               <CheckItem txt="Quem é o leiloeiro e acesso ao lote (Investidor Pro)" off />
               <CheckItem txt="Análise Documental e Jurídica (Investidor Pro)" off />
             </div>
@@ -392,9 +394,13 @@ export default function Planos() {
               {periodo === 'anual' ? 'Cancele a renovação automática quando quiser' : 'Cancele quando quiser'}
             </div>
             </div>
-            <p style={{ fontSize: 14, color: '#bfdbfe', marginBottom: 24, lineHeight: 1.7 }}>
+            <p style={{ fontSize: 14, color: '#bfdbfe', marginBottom: 12, lineHeight: 1.7 }}>
               Imóveis e veículos num plano só: relatórios por IA e o leiloeiro de cada lote, antes do lance.
             </p>
+            <button onClick={() => { registrarEvento('lp_cta', { alvo: 'planos_exemplo' }); nav('/exemplo'); }}
+              style={{ alignSelf: 'flex-start', background: 'none', border: 'none', padding: '4px 0', marginBottom: 20, color: 'white', fontWeight: 800, fontSize: 13.5, textDecoration: 'underline', cursor: 'pointer' }}>
+              Ver um relatório de exemplo →
+            </button>
             {/* Lista CURTA (24/10): os 5 que vendem; o resto em "ver tudo" — a lista de 20 itens deixava os
                 outros dois cartões com um vão branco até o botão. */}
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 28 }}>
@@ -500,7 +506,8 @@ export default function Planos() {
                 {[
                   ['Busca de leilões de imóveis em todo o Brasil', '✓', '✓'],
                   ['Busca de veículos com FIPE', '✓', '✓'],
-                  ['Relatório de mercado + viabilidade', '3 de amostra', '10/mês'],
+                  ['Avisos de oportunidades por e-mail', '✓', '✓'],
+                  ['Relatório de mercado + viabilidade', '—', '10/mês'],
                   ['Relatório documental e jurídico', '—', '10/mês'],
                   ['Leiloeiro, link do lote, edital e matrícula (imóveis)', '—', '✓'],
                   ['Comparativos, SAC/Price e rentabilidade do aluguel', '—', '✓'],

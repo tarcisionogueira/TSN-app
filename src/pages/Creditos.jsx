@@ -52,6 +52,8 @@ function CotaCard({ tipo, dados }) {
       </div>
       {ilimitado ? (
         <div style={{ fontSize: 13, fontWeight: 800, color: cor }}>Ilimitado no seu plano</div>
+      ) : dados?.amostra && !Number(limite) ? (
+        <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.5 }}>Faz parte do Investidor Pro. Aqui você também pode usar créditos.</div>
       ) : (
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
@@ -61,7 +63,7 @@ function CotaCard({ tipo, dados }) {
           <div style={{ height: 7, background: '#eef2f7', borderRadius: 5, overflow: 'hidden' }}>
             <div style={{ width: `${pct}%`, height: '100%', background: cor, transition: 'width .3s' }} />
           </div>
-          <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 5 }}>{usado} usada(s){dados?.amostra ? ' — amostra grátis, não renova' : ' no mês'}</div>
+          <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 5 }}>{usado} usada(s){dados?.amostra ? ' no total' : ' no mês'}</div>
         </>
       )}
       {bonus > 0 && (

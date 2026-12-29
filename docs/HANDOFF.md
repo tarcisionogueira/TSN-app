@@ -15,7 +15,9 @@
 - **Link gravado** só ganha botão se conferido há até 7 dias e com número de anúncio (`linkAindaAbre`); vale na tela e no PDF. O relatório de
   mercado trocou o link escrito pela pesquisa por uma busca (`src/utils/buscaAmostra.js`). Reconferência: 7 dias (era 30).
 - **Tempo das aulas (dono):** saiu dos cartões, da vitrine, da aula e da página de venda. A coluna `duracao` continua no banco.
-- **Em decisão do dono:** zerar os 3 relatórios grátis do Explorador (16 de 939 usaram algum).
+- **Explorador sem relatório grátis (dono, 29/12):** `limite_ia` e `obter_cota_analise` = 0 (regra `explorador.relatorios_gratis`). Bônus e crédito já
+  concedidos continuam valendo. Página pública `/exemplo` (imóvel fictício; contas em `src/lib/relatorio-exemplo.js`, com teste). Textos trocados em
+  Planos, página inicial, Início do cliente, lote, busca, análise, créditos, e-mail de ativação D+2/D+7 e Fred.
 
 ## 29/12 (noite): WebISS aprovou o teste · parceria só com Asaas e certificado digital
 

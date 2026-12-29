@@ -333,12 +333,12 @@ export default function VeiculoDetalhe() {
   ];
   const rotuloAnalise = (() => {
     if (!cota || cota.ilimitado) return 'Solicitar Análise';
-    if (cota.restantes <= 0) return cota.amostra ? 'Análises grátis esgotadas' : 'Cota do mês esgotada';
-    return cota.amostra ? 'Analisar grátis' : 'Analisar veículo';
+    if (cota.restantes <= 0) return cota.amostra ? 'Relatório no Investidor Pro' : 'Cota do mês esgotada';
+    return 'Analisar veículo';
   })();
   const saldoAnalise = (!cota || cota.ilimitado || cota.restantes <= 0)
     ? null
-    : `${cota.restantes} de ${cota.limite} ${cota.restantes === 1 ? 'relatório disponível' : 'relatórios disponíveis'}${cota.amostra ? ' (amostra grátis)' : ' este mês'}`;
+    : `${cota.restantes} de ${cota.limite} ${cota.restantes === 1 ? 'relatório disponível' : 'relatórios disponíveis'}${cota.amostra ? '' : ' este mês'}`;
 
   return (
     <div style={{ maxWidth: 960, margin: '0 auto', padding: isMobile ? 12 : 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
