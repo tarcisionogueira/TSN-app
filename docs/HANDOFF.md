@@ -11,7 +11,11 @@
 - **Causa:** a pergunta era "comprar logo ou aprender primeiro?", que mede pressa. Quem tinha o dinheiro e era iniciante respondia "aprender" e ia para o curso.
 - **Código:** reserva antes do caminho e pergunta nova (`_wa-qualificacao.js`, `whatsapp-responder.js`, `/agendar`); medo de golpe com nota própria, sem dinheiro nem link (`_conhecimento-leilao.js`);
   reserva no máximo 2 vezes; "como funciona?" explica o nosso trabalho; retomada recusa o ASSUNTO já perguntado (`_wa-retomada.js`); lista numerada vazia não sai mais (`_wa-agenda.js`).
-- **Ao publicar:** aplicar `20261228_ia_aprender_ou_equipe_faz.sql` no mesmo momento (as diretrizes entram no prompt na hora). Teste: `npm run testar:wa-jeito`.
+- **No ar em 28/12 à noite:** código na `main` (`b087f51`, `c418448`, `64416e2`) e `20261228_ia_aprender_ou_equipe_faz.sql` aplicada (6 diretrizes novas; as antigas de "comprar logo" reescritas). Teste: `npm run testar:wa-jeito`.
+- **Trava de consultoria:** libera só a frase "dá para entrar com menos em casos específicos". O teto das diretrizes no prompt subiu para 16 mil caracteres (`_ia-diretrizes.js`); estão em 14.100.
+- **Fila individual à noite:** `wa_recuperacao` com `enviar_apos` depois das 20h do mesmo dia sai até as 23h; o resto segue das 9h às 20h. Teste: `npm run testar:wa-recuperacao-horario`.
+- **Base:** diagnóstico de 60 conversas (21 a 28/12). Nenhuma venda registrada veio delas. O ritual de abertura não foi feito nesta sessão, só o heartbeat.
+- **Pendências:** no banco, `select * from pendencias_projeto where origem = 'sessao 28/12 Fred'`.
 
 ## 28/12 — GitHub Actions parado: franquia grátis esgotada pelos testes do jogo
 - **Causa:** a franquia de 2.000 minutos vale para todos os repositórios PRIVADOS da conta. Em dezembro: `nogueira-jogo` 1.542 (só 26 a 28/12, até 25 máquinas por envio) e
