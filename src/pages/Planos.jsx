@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Check, Shield, Zap, Users, ChevronDown, ChevronUp, ArrowRight, Share2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, ArrowRight, Share2 } from 'lucide-react';
 import { parcelamento, POLITICA_PARCELAMENTO } from '../utils/parcelamento';
 import { useJurosCartao } from '../utils/jurosCartao';
 import { supabase } from '../utils/supabase';
@@ -12,30 +12,22 @@ import { usePlanos } from '../contexts/PlanosContext';
 import { salvarRef } from '../utils/ref';
 import { registrarEvento } from '../utils/tracker';
 import BotaoWhatsappLp from '../components/BotaoWhatsappLp';
+import { EXEMPLO, contaExemplo } from '../lib/relatorio-exemplo';
 
-// FAQs montados com os valores reais do planos_config (evita valores fixos
-// divergentes). Os labels de preço chegam já formatados.
-// Clube e Assessoria só para quem tem conta (o visitante não vê esses planos — a pergunta ficaria sem
-// contexto); o visitante recebe "Como contrato a assessoria?" (24/10, reorganização da tela).
-const buildFAQS = ({ precoMesLabel, mesAnualLabel, anoLabel, economiaPctLabel, logado }) => [
-  { q: 'Posso cancelar o plano a qualquer momento?', r: 'Sim. No plano mensal (sem fidelidade), cancele quando quiser, sem multa. No plano anual, você cancela a renovação automática a qualquer momento, sem novas cobranças e sem estorno do período já contratado, mantendo o acesso até o fim dos 12 meses.' },
-  { q: 'O Investidor Pro vale para imóveis e para veículos?', r: 'Sim, é um plano só. Em imóveis, você vê o leiloeiro, o lote, o edital e a matrícula e gera 10 relatórios de mercado e 10 documentais por mês. Em veículos, vê o leiloeiro, o lote, os documentos e o endereço do pátio e gera mais 10 relatórios por mês (condição, FIPE e teto de lance).' },
-  { q: 'O plano grátis gera relatório?', r: 'Não. O Explorador busca os leilões, salva imóveis e recebe avisos de oportunidades por e-mail. Os relatórios fazem parte do Investidor Pro. Antes de assinar, você pode abrir um relatório de exemplo nesta página e ver o que recebe.' },
-  { q: 'O que é a Revista BidPro?', r: 'É a nossa revista digital mensal sobre leilão de imóveis e de veículos: números do mês, mercado e crédito, imóveis reais analisados, obra e reforma, contas explicadas e um checklist. A edição do mês está inclusa no valor do Investidor Pro e fica na Área de Membros. Também é vendida avulsa.' },
-  ...(logado ? [
-    { q: 'O plano Assessoria cobre quantas arrematações?', r: 'Uma arrematação por contrato. O assessorado tem até 12 meses para realizar a arrematação, buscando oportunidades e também recebendo indicações da nossa equipe, com acompanhamento completo do início até a imissão de posse.' },
-    // (FAQ de honorários removido da tela comercial — detalhes ficam no checkout/contrato)
-    { q: 'O Leilão Club inclui arrematações ilimitadas?', r: 'Sim. Com o Clube você tem acesso a assessoria contínua para todas as arrematações durante a vigência do plano.' },
-  ] : [
-    { q: 'Como contrato a assessoria?', r: 'A assessoria é contratada por arrematação, dentro da plataforma: crie sua conta grátis para ver valores e condições. Enquanto ela estiver ativa, você tem tudo do Investidor Pro, imóveis e veículos, sem mensalidade.' },
-  ]),
-  { q: 'Posso pagar parcelado no cartão?', r: 'Sim. Aceitamos crédito, débito e PIX. Parcelamento em até 12× disponível, a partir da 4ª parcela os juros são assumidos pelo cliente conforme a operadora.' },
-  { q: 'O que é o relatório de viabilidade?', r: 'Nossa IA analisa edital, matrícula e documentos do imóvel e gera um relatório completo com análise mercadológica, financeira e jurídica em menos de 5 minutos.' },
-  // Só entra com os valores LIDOS do planos_config (25/10): sem eles, a pergunta sai da lista em vez de
-  // responder com número inventado.
-  ...(precoMesLabel && mesAnualLabel && anoLabel ? [
-    { q: 'Qual a diferença entre pagar mensal e anual?', r: `No plano anual você economiza ${economiaPctLabel}, paga o equivalente a ${mesAnualLabel}/mês (${anoLabel} cobrados uma única vez) em vez de ${precoMesLabel}/mês no mensal.` },
-  ] : []),
+// Curso "Pronto para Arrematar em 7 dias" (mesmo link de AgendarAvaliacao.jsx). Sem preço aqui: quem mostra é a página dele.
+const LINK_CURSO = '/p/curso/76a935f1-6a1c-4d87-bc20-33b1699db330';
+
+// 29/12 (arena da tela de planos): só as dúvidas que travam a compra. Dúvida TÉCNICA de leilão (financiar, ocupado) é
+// respondida em uma frase e leva ao plano: quem não assina não recebe orientação (regra do dono, a mesma do WhatsApp).
+const buildFAQS = ({ precoMesLabel, mesAnualLabel, anoLabel, logado }) => [
+  { q: 'Nunca arrematei. Consigo usar?', r: 'Sim. Você escolhe o imóvel ou o veículo e o relatório mostra, em linguagem simples, quanto vale, quais os riscos e até quanto dar de lance. Se preferir aprender antes, temos o curso. Se quiser companhia na compra, temos a Assessoria.' },
+  { q: 'O plano grátis gera relatório?', r: 'Não. O Explorador busca os leilões, salva imóveis e recebe avisos de oportunidades por e-mail. Os relatórios fazem parte do Investidor Pro. Antes de assinar, abra o relatório de exemplo nesta página e veja o que você recebe.' },
+  { q: 'Posso financiar o imóvel?', r: 'Depende do edital de cada lote. No Investidor Pro você abre o edital do imóvel que escolheu e simula as parcelas. Na Assessoria, a nossa equipe confere isso com você.' },
+  { q: 'E se o imóvel estiver ocupado?', r: 'Isso muda a conta e o prazo, e precisa ser visto antes do lance. No Investidor Pro, o relatório aponta o que os documentos dizem sobre a ocupação. Na Assessoria, a equipe acompanha até a posse.' },
+  { q: 'Como contrato a assessoria?', r: `A contratação é por arrematação, dentro da plataforma${logado ? '' : ': crie sua conta grátis para ver valores e condições'}. Cada contrato cobre uma arrematação, com até 12 meses para realizá-la. Enquanto a assessoria estiver ativa, você tem tudo do Investidor Pro, sem mensalidade.` },
+  // Com valores LIDOS do planos_config (25/10): sem eles, a resposta sai sem número em vez de inventar um.
+  { q: 'Como cancelo, e qual a diferença entre mensal e anual?', r: `No mensal não há fidelidade: cancele quando quiser, sem multa. No anual${precoMesLabel && mesAnualLabel && anoLabel ? ` você paga ${anoLabel} uma vez, o que equivale a ${mesAnualLabel}/mês em vez de ${precoMesLabel}/mês, e` : ''} pode cancelar a renovação a qualquer momento: não há nova cobrança nem estorno do período já contratado, e o acesso vai até o fim dos 12 meses.` },
+  { q: 'Como posso pagar?', r: 'Com cartão de crédito, débito ou PIX. Há parcelamento em até 12× no cartão; a partir da 4ª parcela, os juros são assumidos pelo cliente conforme a operadora.' },
 ];
 
 export default function Planos() {
@@ -53,19 +45,44 @@ export default function Planos() {
   const planosCtx = usePlanos();
   const [PLANOS, setPLANOS] = useState(PLANOS_STATIC);
   useEffect(() => { if (planosCtx) setPLANOS(planosCtx); }, [planosCtx]);
-  const [faqAberto, setFaqAberto] = useState(null);
+  const [faqAberto, setFaqAberto] = useState(0); // a primeira dúvida já abre
   const [periodo, setPeriodo] = useState('mensal');
   const [dv, setDv] = useState({ open: false, nome: '', email: user?.email || '', tel: '', msg: '', enviando: false, ok: false, erro: '' });
   const [searchParams] = useSearchParams();
   const [souParceiro, setSouParceiro] = useState(false);   // parceiro_aceite_em preenchido
   const [meuCodigo, setMeuCodigo] = useState('');           // codigo_indicacao curto p/ o link de venda
   const [copiadoKey, setCopiadoKey] = useState(null);       // feedback do "Compartilhar" por plano
-  const [proAberto, setProAberto] = useState(false);        // "ver tudo o que inclui" do Investidor Pro
+  const [tabelaAberta, setTabelaAberta] = useState(false);  // "ver tudo o que inclui" abre a comparação
+  const [caminho, setCaminho] = useState('');               // pro | aprender | equipe: vai na mensagem do WhatsApp
+  const botaoProRef = useRef(null);
   // Página de venda: o banner "Instalar app" (PwaInstall) só aparece depois que a pessoa rola.
   useEffect(() => {
     window.__tsnLanding = true; window.dispatchEvent(new Event('tsn:landing'));
     return () => { window.__tsnLanding = false; window.dispatchEvent(new Event('tsn:landing')); };
   }, []);
+
+  // Mede "botão VISTO" uma vez por visita: sem isso, zero clique não diz se a pessoa recusou ou nem chegou nele.
+  useEffect(() => {
+    const el = botaoProRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) { registrarEvento('lp_secao', { alvo: 'planos_botao_pro' }); obs.disconnect(); }
+    }, { threshold: 0.6 });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  const rolarAte = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const escolherCaminho = (c) => {
+    setCaminho(c);
+    registrarEvento('lp_cta', { alvo: `planos_caminho_${c}${user ? '' : '_anon'}` });
+    rolarAte({ pro: 'plano-top2', aprender: 'plano-curso', equipe: 'plano-assessorado' }[c]);
+  };
+  const alternarTabela = () => {
+    const abrir = !tabelaAberta;
+    setTabelaAberta(abrir);
+    if (abrir) setTimeout(() => rolarAte('comparar-planos'), 60);
+  };
 
   const enviarDuvida = async () => {
     setDv(d => ({ ...d, enviando: true, erro: '' }));
@@ -100,7 +117,7 @@ export default function Planos() {
     const t = setTimeout(() => {
       const el = document.getElementById(`plano-${alvo.replace('_anual', '')}`);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' }); // o cartão é alto: 'center' escondia o botão no celular
         el.style.transition = 'box-shadow .3s'; el.style.boxShadow = '0 0 0 3px #0D63DB';
         setTimeout(() => { el.style.boxShadow = ''; }, 2200);
       }
@@ -152,21 +169,17 @@ export default function Planos() {
 
   // Formata um valor; usado para totais/economias derivados do planos_config.
   const fmtR = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  // Preço de um plano vindo do banco, com fallback ao label estático.
-  const pLabel = (key, field, fallback) => PLANOS[key]?.[field] ?? fallback;
   const ativoPlano = (key) => PLANOS[key]?.ativo !== false; // mostra durante o load (undefined)
 
   // Valores reais do Investidor Pro (planos_config) para o FAQ
   // 25/10 (arena pré-login): os fallbacks `|| 49.90` e `|| 899` eram valores VELHOS — se o planos_config não
   // carregasse, o FAQ prometia R$ 49,90 e o checkout cobrava R$ 89,90. Valor não lido = nenhum preço.
-  const _precoMes = Number(PLANOS.top2?.preco) > 0 ? Number(PLANOS.top2.preco) : null;
-  const _precoAno = Number(PLANOS.top2?.precoAnual) > 0 ? Number(PLANOS.top2.precoAnual) : null;
-  const _economiaPct = _precoMes && _precoAno ? (1 - _precoAno / (_precoMes * 12)) * 100 : 0;
+  const _precoMes = PLANOS.top2?.doBanco && Number(PLANOS.top2?.preco) > 0 ? Number(PLANOS.top2.preco) : null;
+  const _precoAno = PLANOS.top2?.doBanco && Number(PLANOS.top2?.precoAnual) > 0 ? Number(PLANOS.top2.precoAnual) : null;
   const FAQS = buildFAQS({
     precoMesLabel: _precoMes ? fmtR(_precoMes) : null,
     mesAnualLabel: _precoAno ? fmtR(_precoAno / 12) : null,
     anoLabel: _precoAno ? fmtR(_precoAno) : null,
-    economiaPctLabel: `${Number(_economiaPct).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`,
     logado: !!user,
   });
 
@@ -181,10 +194,10 @@ export default function Planos() {
     return user ? `/checkout?${params}`
       : `/login?modo=cadastro&plano=${encodeURIComponent(plano)}&next=${encodeURIComponent(`/checkout?${params}`)}`;
   };
-  const ir = (key) => {
+  const ir = (key, posicao) => {
     const plano = PLANOS[key];
     if (!plano) return;
-    registrarEvento('lp_cta', { alvo: `planos_${key}_${periodo}${user ? '' : '_anon'}` });
+    registrarEvento('lp_cta', { alvo: `planos_${key}_${periodo}${user ? '' : '_anon'}`, ...(posicao ? { detalhe: posicao } : {}) });
     if (plano.preco === 0) { nav(user ? '/membros' : '/login?modo=cadastro&plano=explorador'); return; }
     const params = new URLSearchParams({ plano: key });
     if (periodo === 'anual' && Number(plano.precoAnual) > 0) params.set('ciclo', 'anual'); // abre o checkout no anual
@@ -214,31 +227,36 @@ export default function Planos() {
   const CheckItem = ({ txt, light, off }) => (
     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, opacity: off ? 0.65 : 1 }}>
       <div style={{ width: 18, height: 18, borderRadius: '50%', background: off ? '#f1f5f9' : light ? 'rgba(134,239,172,0.2)' : '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 2 }}>
-        {off ? <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 800, lineHeight: 1 }}>×</span> : <Check size={10} color={light ? '#86efac' : '#16a34a'} strokeWidth={3} />}
+        {off ? <span style={{ fontSize: 11, color: '#64748b', fontWeight: 800, lineHeight: 1 }}>×</span> : <Check size={10} color={light ? '#86efac' : '#16a34a'} strokeWidth={3} />}
       </div>
-      <span style={{ fontSize: 13, color: off ? '#94a3b8' : light ? '#e0f2fe' : '#334155', lineHeight: 1.55 }}>{txt}</span>
+      <span style={{ fontSize: 15.5, color: off ? '#64748b' : light ? '#f0f9ff' : '#334155', lineHeight: 1.5 }}>{txt}</span>
     </div>
-  );
-
-  // Cabeçalho de grupo dentro do card do Investidor Pro — quebra o checklist único em blocos
-  // temáticos (autoridade: cada bloco nomeia uma COMPETÊNCIA, não só empilha frase solta).
-  const GroupLabel = ({ txt }) => (
-    <div style={{ fontSize: 10.5, fontWeight: 800, color: '#7dd3fc', textTransform: 'uppercase', letterSpacing: 1, marginTop: 6 }}>{txt}</div>
   );
 
   // Cabeçalho dos 3 cards lado a lado (21/10, dono: "alinhamento, fontes"): MESMA altura e MESMO tamanho de
   // preço, sem quebrar linha — o card mais estreito partia "R$ 29,90" em duas e as listas começavam desalinhadas.
-  // Desconto REAL do anual de cada plano (o texto dizia "-25%" fixo; 899 sobre 12 × 89,90 é 17%).
-  const descAnual = (k) => { const p = PLANOS[k]; return p?.preco > 0 && p?.precoAnual > 0 ? Math.round((1 - p.precoAnual / (p.preco * 12)) * 100) : 0; };
   const mesesGratis = (k) => { const p = PLANOS[k]; return p?.preco > 0 && p?.precoAnual > 0 ? Math.round(12 - p.precoAnual / p.preco) : 0; };
   const PRECO_TOPO = { fontSize: 'clamp(34px, 3.4vw, 46px)', fontWeight: 900, lineHeight: 1.05, whiteSpace: 'nowrap', letterSpacing: '-0.5px' };
-  const CABECALHO = { minHeight: 108, marginBottom: 12 };
+
+  // Botão de compra do Investidor Pro: junto do preço e repetido no fim do cartão (29/12). No celular ele só aparecia
+  // em 1.248 px, e 81 pessoas passaram pela tela sem um clique.
+  const botaoPro = (posicao) => (
+    <button onClick={() => ctaTipo('top2') === 'downgrade' ? irDowngrade() : ir('top2', posicao)} disabled={atual('top2')}
+      style={{ width: '100%', padding: '15px', border: 'none', borderRadius: 12, background: atual('top2') ? 'rgba(255,255,255,0.15)' : 'white', color: atual('top2') ? '#dbeafe' : '#084BA6', fontWeight: 800, fontSize: 16.5, cursor: atual('top2') ? 'default' : 'pointer', boxShadow: atual('top2') ? 'none' : '0 4px 16px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+      {atual('top2') ? 'Seu plano atual' : ctaTipo('top2') === 'downgrade' ? 'Fazer downgrade' : <><span>Assinar Investidor Pro</span> <ArrowRight size={17} /></>}
+    </button>
+  );
+  const ex = contaExemplo();
+  const brl0 = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+  const abrirExemplo = (onde) => { registrarEvento('lp_cta', { alvo: 'planos_exemplo', detalhe: onde }); nav('/exemplo'); };
 
   // Preço comercial: a PARCELA em DESTAQUE (visão de acessibilidade — mais
   // comercial) e o valor à vista com o % OFF em texto secundário. `mensal` mostra
   // a parcela como /mês (Leilão Club); senão como 12× (Assessoria, sem juros desde 07/11).
   const PrecoComercial = ({ planoKey, dark, mensal }) => {
     const p = PLANOS[planoKey] || {};
+    // 29/12: sem a leitura do banco, nenhum preço (a reserva do código dizia R$ 4.800 à vista; o valor é R$ 5.000).
+    if (!p.doBanco) return <div style={{ fontSize: 15, color: dark ? '#c7d2fe' : '#475569', marginBottom: 18 }}>Veja o valor na próxima etapa.</div>;
     const vistaLabel = p.precoVistaLabel || p.precoLabel || '';
     const desc = Number(p.desconto_vista_pct) || 0;
     const cheio = Number(p.preco) || 0;
@@ -247,7 +265,7 @@ export default function Planos() {
     const economia = desc > 0 && cheio && vistaNum ? cheio - vistaNum : 0;
     const corPrim = dark ? 'white' : '#111';
     const corSec = dark ? '#c7d2fe' : '#475569';
-    const corDis = dark ? 'rgba(165,180,252,0.85)' : '#94a3b8';
+    const corDis = dark ? 'rgba(165,180,252,0.85)' : '#64748b';
     const badgeBg = dark ? 'rgba(134,239,172,0.16)' : '#dcfce7';
     const badgeFg = dark ? '#86efac' : '#15803d';
     // 07/11 (dono): assessoria em até 12× SEM juros (o BidPro absorve); o resto segue a política de cada produto.
@@ -289,41 +307,29 @@ export default function Planos() {
     <div style={{ background: '#f8fafc', minHeight: '100vh' }}>
 
       {/* ── Hero ── */}
-      {/* Topo COMPACTO (24/10): metade da altura de antes, com o Mensal/Anual dentro — os planos aparecem
-          já na primeira tela. */}
-      <div style={{ background: 'linear-gradient(135deg, #080f1a 0%, #0d2a50 100%)', padding: '48px 20px 40px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
+      {/* 29/12 (arena): o topo diz o que o BidPro faz e abre os três caminhos que o atendimento usa no WhatsApp. Nenhum
+          caminho esconde plano. O Mensal/Anual desceu para o cartão do Investidor Pro, o único plano que tem ciclo. */}
+      <div className="planos-topo" style={{ background: 'linear-gradient(135deg, #080f1a 0%, #0d2a50 100%)', padding: '44px 20px 36px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', inset: 0, backgroundImage: 'radial-gradient(ellipse at 20% 80%, rgba(13,99,219,0.2) 0%, transparent 50%), radial-gradient(ellipse at 80% 20%, rgba(99,102,241,0.12) 0%, transparent 50%)' }} />
         <div style={{ position: 'relative' }}>
-          <h1 style={{ fontSize: 'clamp(26px,4.2vw,42px)', fontWeight: 900, color: 'white', margin: '0 0 10px', lineHeight: 1.1, letterSpacing: '-1px' }}>
-            Escolha o plano para <span style={{ color: '#60a5fa' }}>arrematar com segurança</span>
+          <h1 style={{ fontSize: 'clamp(25px,4.2vw,42px)', fontWeight: 900, color: 'white', margin: '0 0 10px', lineHeight: 1.12, letterSpacing: '-0.8px' }}>
+            Antes do lance, saiba se o leilão <span style={{ color: '#60a5fa' }}>vale a pena.</span>
           </h1>
-          <p style={{ color: '#94a3b8', fontSize: 'clamp(14px,1.8vw,16px)', maxWidth: 560, margin: '0 auto 18px', lineHeight: 1.6 }}>
-            Busque leilões e receba oportunidades de graça. Assine para gerar os relatórios: imóveis e veículos num plano só.
+          <p style={{ color: '#cbd5e1', fontSize: 16, maxWidth: 620, margin: '0 auto 18px', lineHeight: 1.5 }}>
+            O BidPro encontra o imóvel ou veículo em leilão, confere os riscos e, se você quiser, a nossa equipe acompanha a compra até a posse.
           </p>
-          <div style={{ display: 'flex', gap: 22, justifyContent: 'center', flexWrap: 'wrap', marginBottom: PLANOS.top2?.precoAnual > 0 ? 22 : 0 }}>
-            {[{ icon: Shield, txt: 'Análise jurídica incluída' }, { icon: Zap, txt: 'Relatório em menos de 5 min' }, { icon: Users, txt: '+8 anos no mercado' }].map(({ icon: Icon, txt }) => (
-              <div key={txt} style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#94a3b8', fontSize: 13 }}>
-                <Icon size={14} color="#60a5fa" /> {txt}
-              </div>
+          <div role="group" aria-label="Como você quer começar" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, maxWidth: 620, margin: '0 auto' }}>
+            {[['pro', 'Analisar sozinho'], ['aprender', 'Aprender primeiro'], ['equipe', 'Ter a equipe comigo']].map(([k, rot]) => (
+              <button key={k} onClick={() => escolherCaminho(k)} aria-pressed={caminho === k}
+                style={{ minHeight: 48, padding: '8px 6px', borderRadius: 12, border: '1px solid rgba(147,197,253,0.45)', cursor: 'pointer', fontWeight: 700, fontSize: 14.5, lineHeight: 1.25, background: caminho === k ? 'white' : 'rgba(255,255,255,0.08)', color: caminho === k ? '#084BA6' : 'white' }}>
+                {rot}
+              </button>
             ))}
           </div>
-        {/* Mensal | Anual (21/10, dono: "o anual disponível para todos os planos com o mesmo % de desconto"). */}
-          {PLANOS.top2?.precoAnual > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'center', margin: 0 }}>
-              <div role="group" aria-label="Ciclo de cobrança" style={{ display: 'flex', gap: 4, padding: 4, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 14 }}>
-                {[['mensal', 'Mensal'], ['anual', `Anual${mesesGratis('top2') > 0 ? ` · ${mesesGratis('top2')} meses grátis` : ''}`]].map(([k, rot]) => (
-                  <button key={k} onClick={() => setPeriodo(k)} aria-pressed={periodo === k}
-                    style={{ padding: '9px 18px', borderRadius: 10, border: 'none', cursor: 'pointer', fontWeight: 800, fontSize: 13.5, background: periodo === k ? 'white' : 'transparent', color: periodo === k ? '#084BA6' : '#cbd5e1' }}>
-                    {rot}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
-      <div style={{ maxWidth: 1100, margin: '0 auto', padding: '32px 20px 80px' }}>
+      <div className="planos-corpo" style={{ maxWidth: 1100, margin: '0 auto', padding: '32px 20px 64px' }}>
 
         {/* Gatilho de preço (passo 8): contagem regressiva quando há aumento AGENDADO do
             Investidor Pro. Converte antes da virada ("assine agora e trave o preço"). */}
@@ -352,149 +358,86 @@ export default function Planos() {
         <div className="grid-3 grid-planos" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.2fr)', gap: 20, maxWidth: 860, margin: '0 auto 28px', alignItems: 'stretch' }}>
 
           {/* Explorador */}
-          <div id="plano-explorador" style={{ background: 'white', borderRadius: 20, border: atual('explorador') ? '2px solid #0D63DB' : '1px solid #e2e8f0', padding: '32px 28px', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 20px rgba(0,0,0,0.06)' }}>
-            <div style={{ display: 'inline-block', alignSelf: 'flex-start', background: '#eef2ff', color: '#1e293b', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Explorador</div>
-            <div style={CABECALHO}>
-              <div style={{ ...PRECO_TOPO, color: '#111', marginBottom: 6 }}>Grátis</div>
-              <div style={{ fontSize: 12.5, color: '#94a3b8' }}>Sem cartão de crédito</div>
-            </div>
-            <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, lineHeight: 1.7 }}>
-              Encontre leilões em todo o Brasil e receba no e-mail as oportunidades do seu perfil, sem pagar nada.
+          <div id="plano-explorador" style={{ background: 'white', borderRadius: 20, border: atual('explorador') ? '2px solid #0D63DB' : '1px solid #e2e8f0', padding: '28px 26px', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 20px rgba(0,0,0,0.06)', scrollMarginTop: 90 }}>
+            <div style={{ alignSelf: 'flex-start', background: '#eef2ff', color: '#1e293b', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Explorador</div>
+            <p style={{ fontSize: 16, color: '#334155', margin: '0 0 10px', lineHeight: 1.45, fontWeight: 600 }}>
+              Encontre leilões em todo o Brasil, sem pagar nada.
             </p>
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 32 }}>
-              {['Busca de leilões de imóveis e veículos em todo o Brasil', 'Avisos de oportunidades por e-mail', 'Calculadora de Arrematação', 'Cursos e materiais gratuitos'].map(t => <CheckItem key={t} txt={t} />)}
-              <CheckItem txt="Relatório de mercado e viabilidade (Investidor Pro)" off />
-              <CheckItem txt="Quem é o leiloeiro e acesso ao lote (Investidor Pro)" off />
-              <CheckItem txt="Análise Documental e Jurídica (Investidor Pro)" off />
+            <div style={{ ...PRECO_TOPO, color: '#111', marginBottom: 4 }}>Grátis</div>
+            <div style={{ fontSize: 14, color: '#64748b', marginBottom: 18 }}>Sem cartão de crédito</div>
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 11, marginBottom: 22 }}>
+              {['Busca de imóveis e veículos em leilão', 'Avisos de oportunidades por e-mail', 'Calculadora de Arrematação', 'Cursos e materiais gratuitos'].map(t => <CheckItem key={t} txt={t} />)}
+              <p style={{ fontSize: 14, color: '#64748b', margin: '4px 0 0', lineHeight: 1.5 }}>Relatórios e dados do leiloeiro ficam no Investidor Pro.</p>
             </div>
             <button onClick={() => ctaTipo('explorador') === 'downgrade' ? irDowngrade()
               : user ? nav('/checkout?plano=explorador')
               : (registrarEvento('lp_cta', { alvo: 'planos_explorador_anon' }), nav('/login?modo=cadastro&plano=explorador'))} disabled={atual('explorador')}
-              style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 12, background: atual('explorador') ? '#f1f5f9' : '#111', color: atual('explorador') ? '#94a3b8' : 'white', fontWeight: 800, fontSize: 15, cursor: atual('explorador') ? 'default' : 'pointer' }}>
-              {atual('explorador') ? 'Seu plano atual' : ctaTipo('explorador') === 'downgrade' ? 'Fazer downgrade' : 'Começar grátis →'}
+              style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 12, background: atual('explorador') ? '#f1f5f9' : '#111', color: atual('explorador') ? '#64748b' : 'white', fontWeight: 800, fontSize: 16, cursor: atual('explorador') ? 'default' : 'pointer' }}>
+              {atual('explorador') ? 'Seu plano atual' : ctaTipo('explorador') === 'downgrade' ? 'Fazer downgrade' : user ? 'Começar grátis' : 'Criar conta grátis'}
             </button>
             <BotaoCompartilhar planoKey="explorador" />
           </div>
 
           {/* Investidor Pro */}
-          <div id="plano-top2" className="card-pro" style={{ background: 'linear-gradient(145deg, #084BA6 0%, #0a3d8f 100%)', borderRadius: 20, border: '2px solid #3b82f6', padding: '32px 28px', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden', boxShadow: '0 12px 40px rgba(37,99,235,0.35)' }}>
-            <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: 'rgba(255,255,255,0.04)' }} />
-            <div style={{ display: 'inline-block', alignSelf: 'flex-start', background: 'rgba(255,255,255,0.2)', color: '#ffffff', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Investidor Pro</div>
-            <div style={CABECALHO}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
-              <div style={{ ...PRECO_TOPO, color: 'white' }}>
-                {periodo === 'anual' ? pLabel('top2', 'precoMensalAnualLabel', '') : pLabel('top2', 'precoLabel', '')}
-              </div>
-              <div style={{ fontSize: 14, color: '#93c5fd' }}>/mês</div>
-            </div>
-            {periodo === 'anual'
-              ? <div style={{ fontSize: 13, color: '#86efac', fontWeight: 700, marginBottom: 8 }}>{pLabel('top2', 'precoAnualLabel', 'R$ 899,00')}/ano{PLANOS.top2?.preco && PLANOS.top2?.precoAnual ? ` · economize ${fmtR(PLANOS.top2.preco * 12 - PLANOS.top2.precoAnual)}` : ''}</div>
-              : <div style={{ fontSize: 12, color: '#7dd3fc', marginBottom: 8 }}>ou {pLabel('top2', 'precoMensalAnualLabel', 'R$ 37,49')}/mês no plano anual{descAnual('top2') ? ` (-${descAnual('top2')}%)` : ''}</div>}
-            <div style={{ display: 'inline-block', background: 'rgba(134,239,172,0.15)', border: '1px solid rgba(134,239,172,0.3)', color: '#86efac', fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 20, alignSelf: 'flex-start' }}>
-              {periodo === 'anual' ? 'Cancele a renovação automática quando quiser' : 'Cancele quando quiser'}
-            </div>
-            </div>
-            <p style={{ fontSize: 14, color: '#bfdbfe', marginBottom: 12, lineHeight: 1.7 }}>
-              Imóveis e veículos num plano só: relatórios por IA e o leiloeiro de cada lote, antes do lance.
+          <div id="plano-top2" className="card-pro" style={{ background: 'linear-gradient(145deg, #084BA6 0%, #0a3d8f 100%)', borderRadius: 20, border: '2px solid #3b82f6', padding: '28px 26px', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden', boxShadow: '0 12px 40px rgba(37,99,235,0.35)', scrollMarginTop: 90 }}>
+            <div style={{ alignSelf: 'flex-start', background: 'rgba(255,255,255,0.2)', color: '#ffffff', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Investidor Pro</div>
+            <p style={{ fontSize: 16, color: 'white', margin: '0 0 10px', lineHeight: 1.45, fontWeight: 600 }}>
+              Saiba quanto vale, quais os riscos e até quanto dar de lance.
             </p>
-            <button onClick={() => { registrarEvento('lp_cta', { alvo: 'planos_exemplo' }); nav('/exemplo'); }}
-              style={{ alignSelf: 'flex-start', background: 'none', border: 'none', padding: '4px 0', marginBottom: 20, color: 'white', fontWeight: 800, fontSize: 13.5, textDecoration: 'underline', cursor: 'pointer' }}>
-              Ver um relatório de exemplo →
-            </button>
-            {/* Lista CURTA (24/10): os 5 que vendem; o resto em "ver tudo" — a lista de 20 itens deixava os
-                outros dois cartões com um vão branco até o botão. */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 28 }}>
-              <CheckItem txt="Tudo do Explorador" light />
-              {[
-                'Quem é o leiloeiro, link do lote, edital e matrícula',
-                'Relatório de viabilidade e análise documental e jurídica',
-                '10 relatórios mercadológicos + 10 documentais por mês',
-                'Veículos: leiloeiro, pátio e 10 relatórios por mês com FIPE e teto de lance',
-                'Revista BidPro todo mês, inclusa no valor do plano',
-                'Todos os eBooks da plataforma, inclusos no valor do plano',
-                'Assessor de leilão com IA no WhatsApp',
-              ].map(t => <CheckItem key={t} txt={t} light />)}
-              <button onClick={() => setProAberto(v => !v)} style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: '#93c5fd', fontWeight: 800, fontSize: 13, cursor: 'pointer', padding: '4px 0', display: 'flex', alignItems: 'center', gap: 4 }}>
-                {proAberto ? <>Ver menos <ChevronUp size={14} /></> : <>Ver tudo o que inclui <ChevronDown size={14} /></>}
-              </button>
-              {proAberto && <>
-
-              <GroupLabel txt="📑 Análise & Relatórios com IA" />
-              {[
-                'Quem é o leiloeiro, link do lote, edital e matrícula',
-                'Relatório de viabilidade com IA',
-                'Análise de edital, matrícula e processo',
-                'Análise processual do imóvel',
-                'Alertas de risco (penhora, ônus reais)',
-              ].map(t => <CheckItem key={t} txt={t} light />)}
-
-              {/* 14/12 (dono): a conversa completa com a IA no WhatsApp é benefício do plano pago; o grátis tem o básico. */}
-              <GroupLabel txt="💬 Assessor de leilão com IA no WhatsApp" />
-              {[
-                'Tira dúvidas a fundo sobre edital, matrícula e riscos',
-                'Monta a conta do arremate: lance, comissão, ITBI e registro',
-                'Busca imóveis no seu perfil, a qualquer hora',
-                'Pede o relatório do imóvel por mensagem',
-              ].map(t => <CheckItem key={t} txt={t} light />)}
-
-              <GroupLabel txt="🚗 Leilão de veículos" />
-              {[
-                'Quem é o leiloeiro, link do lote e documentos de cada veículo',
-                'Endereço do pátio para visita e retirada',
-                'Relatório por IA: condição, FIPE e teto de lance',
-              ].map(t => <CheckItem key={t} txt={t} light />)}
-
-              <GroupLabel txt="📈 Inteligência de mercado" />
-              {[
-                'Comparativos de mercado (condomínio/rua)',
-                'Projeções financeiras SAC e Price',
-                'Rentabilidade do aluguel (mensal e anual)',
-                '3 gerações de Índice de mercado/mês',
-              ].map(t => <CheckItem key={t} txt={t} light />)}
-
-              <GroupLabel txt="⚡ Volume incluso todo mês" />
-              {[
-                '10 relatórios mercadológicos/mês',
-                '10 relatórios documentais e jurídicos/mês',
-                '10 relatórios de veículos/mês',
-                'Relatórios adicionais por crédito, sem limite',
-              ].map(t => <CheckItem key={t} txt={t} light />)}
-
-              {/* Educação em destaque (pedido do dono, 13/09): bônus real, não é rodapé de
-                  lista — ganha caixa própria pra não se perder entre os outros itens. */}
-              <div style={{ marginTop: 8, padding: '12px 14px', background: 'rgba(96,165,250,0.14)', border: '1px solid rgba(96,165,250,0.32)', borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 9 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#bfdbfe', textTransform: 'uppercase', letterSpacing: 1 }}>🎓 Educação — inclusa no plano</div>
-                {[
-                  'Revista BidPro: uma edição nova por mês sobre imóveis e veículos',
-                  'Todos os eBooks da plataforma, inclusos no valor do plano',
-                  'Cursos gratuitos de introdução ao método',
-                  'Desconto exclusivo em cursos pagos premium',
-                ].map(t => <CheckItem key={t} txt={t} light />)}
+            {/* Preço SÓ do planos_config: não carregou, não aparece número nenhum (havia um "R$ 37,49" velho de reserva). */}
+            {(periodo === 'anual' ? _precoAno : _precoMes) && (
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 14 }}>
+                <div style={{ ...PRECO_TOPO, color: 'white' }}>{fmtR(periodo === 'anual' ? _precoAno / 12 : _precoMes)}</div>
+                <div style={{ fontSize: 16, color: '#dbeafe' }}>/mês</div>
               </div>
-              </>}
+            )}
+            <div ref={botaoProRef}>{botaoPro('topo')}</div>
+            <div style={{ fontSize: 14, color: '#dbeafe', margin: '10px 0 0', lineHeight: 1.5 }}>
+              {periodo === 'anual' && _precoAno
+                ? `${fmtR(_precoAno)}/ano, equivale a ${fmtR(_precoAno / 12)}/mês. Renova em 12 meses; cancele a renovação antes.`
+                : 'Sem fidelidade. Cancele quando quiser.'}
             </div>
-            <button onClick={() => ctaTipo('top2') === 'downgrade' ? irDowngrade() : ir('top2')} disabled={atual('top2')}
-              style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 12, background: atual('top2') ? 'rgba(255,255,255,0.15)' : 'white', color: atual('top2') ? '#93c5fd' : '#084BA6', fontWeight: 800, fontSize: 15, cursor: atual('top2') ? 'default' : 'pointer', boxShadow: atual('top2') ? 'none' : '0 4px 16px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-              {atual('top2') ? 'Seu plano atual' : ctaTipo('top2') === 'downgrade' ? 'Fazer downgrade' : <><span>Assinar Investidor Pro</span> <ArrowRight size={16} /></>}
+            <button onClick={() => abrirExemplo('cartao')}
+              style={{ alignSelf: 'flex-start', background: 'none', border: 'none', padding: '8px 0', margin: '4px 0 8px', color: 'white', fontWeight: 800, fontSize: 15.5, textDecoration: 'underline', textUnderlineOffset: 3, cursor: 'pointer' }}>
+              Ver um relatório de exemplo
             </button>
+            {_precoAno && (
+              <div role="group" aria-label="Ciclo de cobrança" style={{ display: 'flex', gap: 4, padding: 4, background: 'rgba(0,0,0,0.18)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 12, marginBottom: 18 }}>
+                {[['mensal', 'Mensal'], ['anual', `Anual${mesesGratis('top2') > 0 ? ` · ${mesesGratis('top2')} meses grátis` : ''}`]].map(([k, rot]) => (
+                  <button key={k} onClick={() => setPeriodo(k)} aria-pressed={periodo === k}
+                    style={{ flex: k === 'anual' ? 2.3 : 1, minHeight: 44, padding: '8px 4px', whiteSpace: 'nowrap', borderRadius: 9, border: 'none', cursor: 'pointer', fontWeight: 800, fontSize: 14, background: periodo === k ? 'white' : 'transparent', color: periodo === k ? '#084BA6' : 'white' }}>
+                    {rot}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 11, marginBottom: 18 }}>
+              {[
+                'Quanto o imóvel vale e até quanto dar de lance',
+                'Riscos apontados no edital e na matrícula',
+                'Quem é o leiloeiro e o link do lote',
+                'Compare até 10 imóveis por mês antes de escolher',
+                '10 relatórios de veículos por mês, com FIPE',
+              ].map(t => <CheckItem key={t} txt={t} light />)}
+              <button onClick={alternarTabela} aria-expanded={tabelaAberta} aria-controls="comparar-planos" style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: '#dbeafe', fontWeight: 800, fontSize: 15, cursor: 'pointer', padding: '8px 0', display: 'flex', alignItems: 'center', gap: 4 }}>
+                {tabelaAberta ? <>Ver menos <ChevronUp size={16} /></> : <>Ver tudo o que inclui <ChevronDown size={16} /></>}
+              </button>
+            </div>
+            {!atual('top2') && botaoPro('fim')}
+            <p style={{ fontSize: 13, color: '#dbeafe', margin: '12px 0 0', lineHeight: 1.5 }}>
+              Relatórios feitos por IA a partir dos documentos disponíveis. Não garantem resultado nem substituem advogado.
+            </p>
             <BotaoCompartilhar planoKey="top2" dark />
           </div>
 
         </div>
 
-        {/* ── Garantias numa faixa fina (24/10; antes eram 3 cartões grandes depois da assessoria) ── */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '10px 28px', maxWidth: 1100, margin: '0 auto 56px', padding: '14px 18px', background: 'white', border: '1px solid #e2e8f0', borderRadius: 14 }}>
-          {[['🔒', 'Pagamento seguro: crédito, débito e PIX'], ['✅', 'Mensal sem fidelidade · no anual, cancele a renovação'], ['🤝', 'Analistas, advogados e sócio do seu lado']].map(([ic, t]) => (
-            <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#475569', fontWeight: 600 }}><span>{ic}</span>{t}</div>
-          ))}
-        </div>
-
         {/* ── Compare os planos (24/10): substitui a lista longa para quem quer comparar lado a lado.
             Texto, não preço — o preço vive nos cartões (planos_config). ── */}
-        <div style={{ maxWidth: 1000, margin: '0 auto 64px' }}>
+        {tabelaAberta && <div id="comparar-planos" style={{ maxWidth: 860, margin: '0 auto 36px', scrollMarginTop: 90 }}>
           <h2 style={{ fontSize: 'clamp(22px,3.4vw,30px)', fontWeight: 900, color: '#111', textAlign: 'center', margin: '0 0 20px' }}>Compare os planos</h2>
           <div style={{ overflowX: 'auto', background: 'white', border: '1px solid #e2e8f0', borderRadius: 16 }}>
-            <table style={{ width: '100%', minWidth: 340, borderCollapse: 'collapse', fontSize: 13.5 }}>
+            <table className="tabela-planos" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15 }}>
               <thead>
                 <tr style={{ background: '#f8fafc' }}>
                   {['', 'Explorador', 'Investidor Pro'].map((h, i) => (
@@ -513,6 +456,9 @@ export default function Planos() {
                   ['Comparativos, SAC/Price e rentabilidade do aluguel', '—', '✓'],
                   ['Leiloeiro, documentos e pátio de cada veículo', '—', '✓'],
                   ['Relatórios de veículos por IA', '—', '10/mês'],
+                  ['Assessor de leilão com IA no WhatsApp', '—', '✓'],
+                  ['Gerações do Índice BidPro', '—', '3/mês'],
+                  ['Relatórios extras por crédito', '✓', '✓'],
                   ['Revista BidPro, uma edição por mês', '—', '✓'],
                   ['Todos os eBooks da plataforma', '—', '✓'],
                   ['Calculadora e cursos gratuitos', '✓', '✓'],
@@ -520,7 +466,7 @@ export default function Planos() {
                   <tr key={rec} style={{ background: r % 2 ? '#fcfdff' : 'white' }}>
                     <td style={{ padding: '12px 14px', color: '#334155', fontWeight: 600, borderBottom: '1px solid #f1f5f9' }}>{rec}</td>
                     {cols.map((c, i) => (
-                      <td key={i} style={{ padding: '12px 10px', textAlign: 'center', borderBottom: '1px solid #f1f5f9', color: c === '—' ? '#cbd5e1' : c === '✓' ? '#16a34a' : '#0f172a', fontWeight: c === '✓' ? 900 : 700, whiteSpace: 'nowrap' }}>{c}</td>
+                      <td key={i} style={{ padding: '12px 10px', textAlign: 'center', borderBottom: '1px solid #f1f5f9', color: c === '—' ? '#64748b' : c === '✓' ? '#16a34a' : '#0f172a', fontWeight: c === '✓' ? 900 : 700, whiteSpace: 'nowrap' }}>{c}</td>
                     ))}
                   </tr>
                 ))}
@@ -532,33 +478,52 @@ export default function Planos() {
               A <strong style={{ color: '#c2410c' }}>Assessoria</strong> inclui tudo do Investidor Pro, sem mensalidade, enquanto estiver ativa.
             </p>
           )}
+        </div>}
+
+        {/* ── O produto à vista (29/12): números do MESMO exemplo da página /exemplo, sempre rotulados como fictícios ── */}
+        <div style={{ maxWidth: 860, margin: '0 auto 24px', background: 'white', border: '1px solid #e2e8f0', borderRadius: 20, padding: '26px 24px' }}>
+          <h2 style={{ fontSize: 'clamp(21px,3vw,27px)', fontWeight: 900, color: '#111', margin: '0 0 8px', lineHeight: 1.2 }}>É isto que você recebe antes de dar o lance.</h2>
+          <span style={{ display: 'inline-block', background: '#fef3c7', color: '#78350f', fontSize: 13, fontWeight: 700, padding: '4px 10px', borderRadius: 8, marginBottom: 14 }}>Imóvel fictício, números ilustrativos</span>
+          <div style={{ fontSize: 15.5, color: '#475569', marginBottom: 14 }}>{EXEMPLO.titulo}. Lance mínimo de {brl0(EXEMPLO.lanceMinimo)}.</div>
+          <div className="grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, marginBottom: 16 }}>
+            {[
+              ['Quanto vale', brl0(ex.valorMercado), '#eff6ff', '#084BA6'],
+              ['Até quanto dar de lance', brl0(ex.lanceMaximo), '#f0fdf4', '#166534'],
+              ['Risco encontrado', 'Condomínio em atraso', '#fff7ed', '#9a3412'],
+            ].map(([rot, val, bg, cor]) => (
+              <div key={rot} className="ex-item" style={{ background: bg, borderRadius: 12, padding: '12px 14px' }}>
+                <div style={{ fontSize: 14, color: '#475569' }}>{rot}</div>
+                <div style={{ fontSize: 18.5, fontWeight: 900, color: cor, lineHeight: 1.25 }}>{val}</div>
+              </div>
+            ))}
+          </div>
+          <button onClick={() => abrirExemplo('bloco')} style={{ background: 'none', border: '1.5px solid #0D63DB', borderRadius: 12, padding: '12px 18px', color: '#084BA6', fontWeight: 800, fontSize: 15.5, cursor: 'pointer' }}>
+            Abrir o relatório de exemplo completo
+          </button>
         </div>
 
         {/* ── Assessoria Personalizada (só logado) ── */}
-        <div style={{ textAlign: 'center', margin: '0 0 36px' }}>
-          <div style={{ display: 'inline-block', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 20, padding: '5px 16px', fontSize: 11, fontWeight: 800, color: '#c2410c', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 16 }}>
-            Assessoria Personalizada
+        {user && (
+          <div style={{ textAlign: 'center', margin: '44px 0 24px' }}>
+            <h2 style={{ fontSize: 'clamp(22px,4vw,32px)', fontWeight: 900, color: '#111', margin: '0 0 10px' }}>A nossa equipe do seu lado, do lance à posse.</h2>
+            <p style={{ color: '#475569', fontSize: 16, maxWidth: 520, margin: '0 auto', lineHeight: 1.6 }}>Para quem prefere ter a nossa equipe junto, da análise à posse.</p>
           </div>
-          <h2 style={{ fontSize: 'clamp(22px,4vw,34px)', fontWeight: 900, color: '#111', margin: '0 0 12px' }}>
-            A nossa equipe do seu lado, do lance à posse.
-          </h2>
-          <p style={{ color: '#64748b', fontSize: 15, maxWidth: 520, margin: '0 auto', lineHeight: 1.7 }}>
-            Para quem quer resultado com segurança total, análise, estratégia, documentação e registro feitos por especialistas.
-          </p>
-        </div>
+        )}
 
+        {/* O id existe também para o VISITANTE (29/12): o link da Assessoria que sai no WhatsApp (?plano=assessorado) não
+            achava bloco nenhum em quem não estava logado, e a pessoa parava no topo. */}
         {!user ? (
-          <div style={{ background: 'white', borderRadius: 20, border: '1px solid #e2e8f0', padding: '36px 32px', textAlign: 'center', maxWidth: 600, margin: '0 auto', boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
-            <div style={{ fontSize: 40, marginBottom: 12 }}>🤝</div>
-            <h3 style={{ fontSize: 19, fontWeight: 800, color: '#111', marginBottom: 10 }}>Também oferecemos assessoria e mentoria em leilões</h3>
-            <p style={{ color: '#64748b', fontSize: 14, lineHeight: 1.7, margin: '0 0 20px' }}>
-              Acompanhamento completo da análise à imissão de posse, e mentoria contínua para escalar com método. Valores e contratação ficam dentro da plataforma, para clientes — e a assessoria já inclui tudo do Investidor Pro, imóveis e veículos, sem mensalidade.
+          <div id="plano-assessorado" style={{ background: '#fffbf5', borderRadius: 20, border: '1px solid #fed7aa', padding: '28px 24px', maxWidth: 860, margin: '0 auto', boxSizing: 'border-box', scrollMarginTop: 90 }}>
+            <div style={{ display: 'inline-block', background: '#ffedd5', color: '#9a3412', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Assessoria</div>
+            <h2 style={{ fontSize: 'clamp(21px,3vw,27px)', fontWeight: 900, color: '#111', margin: '0 0 10px', lineHeight: 1.2 }}>Você escolhe o objetivo. A equipe analisa, orienta o lance e acompanha até a posse.</h2>
+            <p style={{ color: '#475569', fontSize: 16, lineHeight: 1.55, margin: '0 0 18px' }}>
+              Para quem prefere ter a nossa equipe junto, com analistas e advogados. Inclui tudo do Investidor Pro, sem mensalidade, enquanto estiver ativa.
             </p>
             {/* Regra do dono (23/10): contratar exige CONTA (não exige o Pro). Visitante vai ao cadastro e volta
                 direto ao card da assessoria, que logado mostra o preço. */}
-            <button onClick={() => nav(`/login?modo=cadastro&next=${encodeURIComponent('/planos?plano=assessorado')}`)}
-              style={{ padding: '13px 26px', border: 'none', borderRadius: 12, background: '#d97706', color: 'white', fontWeight: 800, fontSize: 14.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, boxShadow: '0 4px 14px rgba(217,119,6,0.3)' }}>
-              Criar conta grátis para ver valores <ArrowRight size={16} />
+            <button onClick={() => { registrarEvento('lp_cta', { alvo: 'planos_assessoria_anon' }); nav(`/login?modo=cadastro&next=${encodeURIComponent('/planos?plano=assessorado')}`); }}
+              style={{ padding: '14px 22px', border: 'none', borderRadius: 12, background: '#b45309', color: 'white', fontWeight: 800, fontSize: 16, cursor: 'pointer' }}>
+              Criar conta grátis e ver valores
             </button>
           </div>
         ) : (
@@ -566,7 +531,7 @@ export default function Planos() {
 
             {/* Assessoria */}
             {ativoPlano('assessorado') && (
-            <div id="plano-assessorado" style={{ background: 'white', borderRadius: 20, border: atual('assessorado') ? '2px solid #d97706' : '1px solid #fed7aa', padding: '32px 28px', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 24px rgba(217,119,6,0.08)' }}>
+            <div id="plano-assessorado" style={{ scrollMarginTop: 90, background: 'white', borderRadius: 20, border: atual('assessorado') ? '2px solid #d97706' : '1px solid #fed7aa', padding: '32px 28px', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 24px rgba(217,119,6,0.08)' }}>
               <div style={{ display: 'inline-block', alignSelf: 'flex-start', background: '#fff7ed', color: '#c2410c', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Assessoria</div>
               {/* Desde 06/10 a assessoria NÃO exige o Investidor Pro (regra_negocio['assessoria.inclui_pro']):
                   todo cliente vê o preço e contrata direto — e desde 23/10 imóveis e veículos vêm
@@ -588,7 +553,7 @@ export default function Planos() {
                 const jaAssessorado = atual('assessorado');
                 return (
                   <button onClick={() => { if (!ehClube) ir('assessorado'); }} disabled={ehClube}
-                    style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 12, background: ehClube ? '#f1f5f9' : '#d97706', color: ehClube ? '#94a3b8' : 'white', fontWeight: 800, fontSize: 15, cursor: ehClube ? 'default' : 'pointer', boxShadow: ehClube ? 'none' : '0 4px 14px rgba(217,119,6,0.35)' }}>
+                    style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 12, background: ehClube ? '#f1f5f9' : '#d97706', color: ehClube ? '#64748b' : 'white', fontWeight: 800, fontSize: 15, cursor: ehClube ? 'default' : 'pointer', boxShadow: ehClube ? 'none' : '0 4px 14px rgba(217,119,6,0.35)' }}>
                     {ehClube ? 'Incluído no seu plano'
                       : jaAssessorado ? 'Contratar nova arrematação →' : 'Contratar assessoria →'}
                   </button>
@@ -623,27 +588,43 @@ export default function Planos() {
           </div>
         )}
 
+        {/* ── Curso: uma linha, sem terceiro cartão (29/12) ── */}
+        <div id="plano-curso" style={{ maxWidth: 860, margin: '24px auto 0', boxSizing: 'border-box', background: 'white', border: '1px solid #e2e8f0', borderRadius: 16, padding: '18px 24px', fontSize: 16, color: '#334155', lineHeight: 1.55, scrollMarginTop: 90 }}>
+          Quer aprender primeiro?{' '}
+          <button onClick={() => { registrarEvento('lp_cta', { alvo: `planos_curso${user ? '' : '_anon'}` }); nav(LINK_CURSO); }}
+            style={{ background: 'none', border: 'none', padding: '4px 0', color: '#084BA6', fontWeight: 800, fontSize: 16, textDecoration: 'underline', textUnderlineOffset: 3, cursor: 'pointer', textAlign: 'left' }}>
+            Conheça o curso Pronto para Arrematar em 7 dias
+          </button>
+        </div>
+
+        {/* ── Quem somos (29/12): responde ao medo de golpe com dado que se confere. Igual ao rodapé e aos Termos. ── */}
+        <div style={{ maxWidth: 860, margin: '24px auto 0', boxSizing: 'border-box', background: '#f1f5f9', borderRadius: 16, padding: '18px 24px', fontSize: 15.5, color: '#334155', lineHeight: 1.6 }}>
+          <strong style={{ color: '#111' }}>Confira quem somos.</strong>{' '}
+          BidPro Brasil é operado por Nogueira Empreendimentos LTDA, CNPJ 02.311.492/0001-61, Feira de Santana/BA. Contato:{' '}
+          <a href="mailto:contato@bidprobrasil.com.br" style={{ color: '#084BA6', fontWeight: 700, wordBreak: 'break-word' }}>contato@bidprobrasil.com.br</a>. Pagamento por cartão ou PIX.
+        </div>
+
         {/* ── FAQ ── */}
-        <div style={{ maxWidth: 720, margin: '72px auto 0' }}>
-          <h3 style={{ fontSize: 28, fontWeight: 900, color: '#111', textAlign: 'center', marginBottom: 36 }}>Perguntas frequentes</h3>
+        <div style={{ maxWidth: 720, margin: '44px auto 0' }}>
+          <h3 style={{ fontSize: 26, fontWeight: 900, color: '#111', textAlign: 'center', marginBottom: 20 }}>Perguntas frequentes</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {FAQS.map((faq, i) => (
               <div key={i} style={{ background: 'white', borderRadius: 12, border: '1px solid #e2e8f0', overflow: 'hidden' }}>
-                <button onClick={() => setFaqAberto(faqAberto === i ? null : i)}
-                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '17px 22px', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', gap: 12 }}>
-                  <span style={{ fontSize: 14, fontWeight: 700, color: '#111', lineHeight: 1.4 }}>{faq.q}</span>
+                <button onClick={() => setFaqAberto(faqAberto === i ? null : i)} aria-expanded={faqAberto === i}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '15px 18px', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', gap: 12 }}>
+                  <span style={{ fontSize: 16, fontWeight: 700, color: '#111', lineHeight: 1.4 }}>{faq.q}</span>
                   {faqAberto === i ? <ChevronUp size={17} color="#64748b" style={{ flexShrink: 0 }} /> : <ChevronDown size={17} color="#64748b" style={{ flexShrink: 0 }} />}
                 </button>
-                {faqAberto === i && <div style={{ padding: '0 22px 18px', fontSize: 14, color: '#64748b', lineHeight: 1.8 }}>{faq.r}</div>}
+                {faqAberto === i && <div style={{ padding: '0 18px 16px', fontSize: 16, color: '#475569', lineHeight: 1.6 }}>{faq.r}</div>}
               </div>
             ))}
           </div>
         </div>
 
         {/* ── Tirar dúvida (vai por e-mail ao consultor) ── */}
-        <div style={{ maxWidth: 560, margin: '52px auto 0', textAlign: 'center' }}>
+        <div style={{ maxWidth: 560, margin: '32px auto 0', textAlign: 'center' }}>
           {!dv.open && !dv.ok && (
-            <p style={{ fontSize: 14, color: '#64748b' }}>
+            <p style={{ fontSize: 15.5, color: '#475569' }}>
               Ficou com alguma dúvida?{' '}
               <span style={{ color: '#0D63DB', cursor: 'pointer', fontWeight: 700 }} onClick={() => setDv(d => ({ ...d, open: true }))}>
                 Envie sua pergunta
@@ -685,6 +666,13 @@ export default function Planos() {
 
       <style>{`
         @media (max-width: 768px) {
+          .planos-topo { padding: 24px 16px 20px !important; }
+          .planos-corpo { padding: 16px 16px 48px !important; }
+          .tabela-planos { font-size: 14px !important; }
+          .tabela-planos th, .tabela-planos td { padding: 11px 8px !important; white-space: normal !important; }
+          .tabela-planos th + th { width: 27%; }
+          .ex-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+          .ex-item > div:last-child { text-align: right; }
           .grid-2 { grid-template-columns: 1fr !important; }
           .grid-3 { grid-template-columns: 1fr !important; }
         }
@@ -696,7 +684,7 @@ export default function Planos() {
         }
       `}</style>
       {/* 11/12 (dono): visitante que não cria a conta aqui pode falar com a gente; a IA oferece a conta grátis. */}
-      {!user && <BotaoWhatsappLp origem="planos" mobile={typeof window !== 'undefined' && window.innerWidth < 768} />}
+      {!user && <BotaoWhatsappLp origem="planos" caminho={caminho} soIcone mobile={typeof window !== 'undefined' && window.innerWidth < 768} />}
     </div>
   );
 }
