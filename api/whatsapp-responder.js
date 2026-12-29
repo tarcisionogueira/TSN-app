@@ -137,8 +137,8 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], oferta
   for (const base of cs.slice(0, 6)) {
     // Turma aberta com ficha própria (29/12, dono): a IA oferece ELA, com o preço e o link do código; a normal fica de referência na ficha.
     const of = ofertas.find((o) => o?.ficha_ia && String(o.produto_id) === String(base.id));
-    const c = of ? { ...base, preco: of.preco, ficha_ia: `${of.ficha_ia} ${base.ficha_ia || ''}` } : base;
-    linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${brl(c.preco)}${parcelaCurso(c)}` : ''}${c.concede_meses ? ` (inclui ${c.concede_meses === 12 ? '1 ano' : `${c.concede_meses * 30} dias`} do Investidor Pro)` : ''}.${c.descricao ? ` O que é: ${String(c.descricao).replace(/\s+/g, ' ').slice(0, 420)}` : ''}${c.ficha_ia ? ` FICHA CONFIRMADA: ${String(c.ficha_ia).replace(/\s+/g, ' ').slice(0, 5000)}` : ''} Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso${of ? `&oferta=${encodeURIComponent(of.codigo)}` : ''}`);
+    const c = of ? { ...base, preco: of.preco, de: Number(base.preco) > Number(of.preco) ? `de ${brl(base.preco)} por ` : '', ficha_ia: `${of.ficha_ia} ${base.ficha_ia || ''}` } : base;
+    linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${c.de || ''}${brl(c.preco)}${parcelaCurso(c)}` : ''}${c.concede_meses ? ` (inclui ${c.concede_meses === 12 ? '1 ano' : `${c.concede_meses * 30} dias`} do Investidor Pro)` : ''}.${c.descricao ? ` O que é: ${String(c.descricao).replace(/\s+/g, ' ').slice(0, 420)}` : ''}${c.ficha_ia ? ` FICHA CONFIRMADA: ${String(c.ficha_ia).replace(/\s+/g, ' ').slice(0, 5000)}` : ''} Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso${of ? `&oferta=${encodeURIComponent(of.codigo)}` : ''}`);
   }
   if (!cs.length) linhas.push('- CURSOS: nenhum disponível ainda — não ofereça.');
   linhas.push(`- CONTA GRÁTIS (só para ver os imóveis): ${SITE}/?${UTM}&utm_content=conta_gratis`);

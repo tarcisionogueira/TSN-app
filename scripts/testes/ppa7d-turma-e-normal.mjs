@@ -9,7 +9,7 @@ const turma = { codigo: 'TURMA-PPA7D', produto_id: id, preco: 997, ficha_ia: 'FI
 
 // Fred: turma aberta → preço, parcela e link dela; sem turma (ou código sem ficha, como o da palestra) → oferta normal.
 const t = montarCatalogoWa({ cursos: [curso], ofertas: [turma] });
-assert.ok(t.includes('"Pronto": R$ 997,00') && t.includes('12x de R$ 103,12') && t.includes('oferta=TURMA-PPA7D') && t.includes('FICHA DA TURMA'), t);
+assert.ok(t.includes('"Pronto": de R$ 1.497,00 por R$ 997,00') && t.includes('12x de R$ 103,12') && t.includes('oferta=TURMA-PPA7D') && t.includes('FICHA DA TURMA'), t);
 for (const ofertas of [[], [{ ...turma, ficha_ia: null }], [{ ...turma, produto_id: 'outro' }]]) {
   const n = montarCatalogoWa({ cursos: [curso], ofertas });
   assert.ok(n.includes('"Pronto": R$ 1.497,00') && !n.includes('oferta=') && !n.includes('TURMA'), n);
