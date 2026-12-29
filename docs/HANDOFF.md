@@ -10,7 +10,7 @@
 - **Regra (dono):** parte de R$ 997; questionou o preço, pergunta "Se eu conseguir um valor melhor no treinamento, você fecharia?";
   só com o sim sai R$ 497. Os R$ 397 foram daquele lançamento e não voltam.
 - **`api/_wa-negociacao.js` decide a etapa** (`perguntar` → `aguardar` → `liberar` → `liberada`). Valor e link só entram no prompt depois
-  do sim. A pergunta vai no máximo duas vezes por conversa. Ensaio: `?acao=ensaio&tema=turma`.
+  do sim. A pergunta vai no máximo duas vezes por conversa. Ensaio: `?acao=ensaio&tema=turma`. O ensaio oculta o código negociado: o log do Actions é público.
 - **`produto_oferta_campanha.negociacao = true`** tira o código do catálogo e dos links de modelo (`sufixoComOferta` pegaria qualquer
   oferta ativa do curso). O código não vai para o repositório, que é público.
 - **Aprendizado:** o supervisor recebe a contagem da semana (questionou, perguntou, liberou, fora de ordem, comprou) e lê primeiro
