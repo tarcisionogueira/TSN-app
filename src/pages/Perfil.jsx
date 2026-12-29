@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import AvisoSplitAsaas from '../components/AvisoSplitAsaas';
+import RepasseAutomatico from '../components/RepasseAutomatico';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../utils/supabase';
@@ -673,6 +674,7 @@ export default function Perfil() {
   const [showSaqueForm, setShowSaqueForm] = useState(false);
   const [solicitandoSaque, setSolicitandoSaque] = useState(false);
   const [msgSaque, setMsgSaque] = useState(null);
+  const [saqueManual, setSaqueManual] = useState(false); // 29/12: repasse só automático
   const [proximaLiberacao, setProximaLiberacao] = useState(null); // data do próximo dia 10 de pagamento
   const [faltandoSaque, setFaltandoSaque] = useState([]); // campos do cadastro que faltam p/ liberar saque
   const [pjPendente, setPjPendente] = useState(false);    // parceiro: PJ ainda não validada → saque bloqueado
@@ -709,6 +711,7 @@ export default function Perfil() {
       const data = await res.json();
       if (res.ok) {
         setSaldoSaque(Number(data.saldo || 0));
+        setSaqueManual(data.saque_manual === true);
         setProximaLiberacao(data.proxima_liberacao || null);
         setFaltandoSaque(Array.isArray(data.faltando) ? data.faltando : []);
         setPjPendente(!!data.pj_pendente);
@@ -809,7 +812,7 @@ export default function Perfil() {
       // fallback de "conferência manual" — orientação errada. Mostra a mensagem real.
       if (!r.ok) { setPjMsg({ tipo: 'erro', texto: d.error || d.motivo || 'Não foi possível verificar agora. Tente novamente.' }); }
       else if (d.matched) { setPjMsg({ tipo: 'sucesso', texto: '✓ Empresa validada — você consta no quadro societário.' }); carregarPJ(); carregarSaldo(); }
-      else setPjMsg({ tipo: 'aviso', texto: d.motivo || 'Não foi possível confirmar automaticamente. Anexe o contrato social — a equipe fará a conferência manual no seu 1º saque.' });
+      else setPjMsg({ tipo: 'aviso', texto: d.motivo || 'Não foi possível confirmar automaticamente. Anexe o contrato social — a equipe fará a conferência.' });
     } catch { setPjMsg({ tipo: 'erro', texto: 'Erro na verificação. Tente novamente.' }); }
     setVerificandoPj(false);
   }
@@ -1402,9 +1405,9 @@ export default function Perfil() {
         {/* Card Comissões (apenas para papéis com repasse) */}
         {temComissao && (
           <div style={{ background: 'white', borderRadius: 14, padding: '16px 20px', marginBottom: 20, border: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginBottom: 12 }}>SAQUE & COMISSÕES</div>
+            <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginBottom: 12 }}>COMISSÕES E REPASSE</div>
             <div style={{ textAlign: 'center', marginBottom: 14 }}>
-              <div style={{ fontSize: 11, color: '#0D63DB', fontWeight: 700 }}>SALDO DISPONÍVEL</div>
+              <div style={{ fontSize: 11, color: '#0D63DB', fontWeight: 700 }}>SALDO A RECEBER</div>
               <div style={{ fontSize: 24, fontWeight: 900, color: '#111111' }}>
                 {saldoSaque !== null ? fmtBRL(saldoSaque) : '—'}
               </div>
@@ -1412,24 +1415,25 @@ export default function Perfil() {
 
             {/* Regras e prazos do saque — explícitos para o profissional entender */}
             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 8 }}>Como funciona o saque</div>
-              <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: '#475569', lineHeight: 1.7 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 8 }}>{saqueManual ? 'Como funciona o saque' : 'Como funciona o repasse'}</div>
+              {!saqueManual && <RepasseAutomatico temSaldo={saldoSaque > 0} />}
+              {saqueManual && <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: '#475569', lineHeight: 1.7 }}>
                 <li>Você pode solicitar saques <strong>quando quiser</strong> durante a semana (valores avulsos).</li>
                 <li>Os pagamentos são feitos <strong>uma vez por mês, no dia 10</strong>, via PIX.</li>
                 <li><strong>Corte no dia 10, 12h:</strong> pedidos até o meio-dia do dia 10 entram <strong>naquele dia 10</strong>; após o corte, no <strong>dia 10 do mês seguinte</strong>.</li>
                 <li>O saque é pago na <strong>chave PIX da sua empresa</strong> (PJ da qual você é sócio), cadastrada no bloco Empresa abaixo.</li>
-              </ul>
+              </ul>}
               <AvisoSplitAsaas />
-              {proximaLiberacao && (
+              {saqueManual && proximaLiberacao && (
                 <div style={{ marginTop: 10, fontSize: 12, fontWeight: 700, color: '#0D63DB' }}>
                   📅 Próxima liberação: {fmtLiberacao(proximaLiberacao)}
                 </div>
               )}
               {faltandoSaque.length === 0 ? (
-                <div style={{ marginTop: 8, fontSize: 11.5, fontWeight: 700, color: '#16a34a' }}>✓ Cadastro completo — você pode solicitar saque.</div>
+                <div style={{ marginTop: 8, fontSize: 11.5, fontWeight: 700, color: '#16a34a' }}>✓ Cadastro completo.</div>
               ) : (
                 <div style={{ marginTop: 8, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px' }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 800, color: '#92400e', marginBottom: 4 }}>⚠ Complete seu cadastro para liberar o saque. Falta:</div>
+                  <div style={{ fontSize: 11.5, fontWeight: 800, color: '#92400e', marginBottom: 4 }}>⚠ Complete seu cadastro para receber. Falta:</div>
                   <ul style={{ margin: 0, paddingLeft: 16, fontSize: 11.5, color: '#92400e', lineHeight: 1.6 }}>
                     {faltandoSaque.map(f => <li key={f}><strong>{f}</strong></li>)}
                   </ul>
@@ -1583,19 +1587,19 @@ export default function Perfil() {
             )}
 
             <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => { setShowSaqueForm(v => !v); setMsgSaque(null); }}
+              {saqueManual && <button onClick={() => { setShowSaqueForm(v => !v); setMsgSaque(null); }}
                 disabled={!saldoSaque || saldoSaque <= 0 || faltandoSaque.length > 0}
                 title={faltandoSaque.length > 0 ? `Complete o cadastro: falta ${faltandoSaque.join(', ')}` : undefined}
                 style={{ flex: 1, padding: '9px', background: (saldoSaque > 0 && faltandoSaque.length === 0) ? '#0D63DB' : '#e2e8f0', color: (saldoSaque > 0 && faltandoSaque.length === 0) ? 'white' : '#94a3b8', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: (saldoSaque > 0 && faltandoSaque.length === 0) ? 'pointer' : 'default' }}>
                 Solicitar saque
-              </button>
+              </button>}
               <button onClick={() => navGuard('/comissoes')}
                 style={{ flex: 1, padding: '9px', background: '#111111', color: 'white', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
                 Ver extrato →
               </button>
             </div>
 
-            {showSaqueForm && (
+            {saqueManual && showSaqueForm && (
               <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid #f1f5f9' }}>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   <input

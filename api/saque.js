@@ -4,6 +4,10 @@
  *  GET ?todos=1   → admin: prestação de contas (todos os saldos + solicitações)
  *  POST {valor}   → solicita saque (reserva no ledger, status 'solicitado')
  *  PATCH ?id=X {acao:'pagar'|'recusar'} → admin: pagar (só no dia 10) ou recusar
+ *  PATCH {acao:'validar_empresa', user_id} → admin/analista: confere à mão a empresa do parceiro
+ *
+ * 29/12 (dono): com a regra `repasse.somente_automatico` ligada, pedir e pagar saque à mão estão
+ * encerrados (trava no banco: trigger `saque_manual_bloqueado`). O repasse sai no split da venda.
  *
  * Substitui os fluxos paralelos (saques/mp_saques/saldos_profissionais).
  */
@@ -66,6 +70,14 @@ async function rpc(fn, args) {
   const text = await res.text();
   let data; try { data = JSON.parse(text); } catch { data = text; }
   return { ok: res.ok, status: res.status, data };
+}
+
+// Saque manual aberto? Só `true` com a regra lida e desligada; leitura que falha fecha (o banco trava de todo modo).
+const MSG_AUTOMATICO = 'O saque por pedido foi encerrado. O repasse é automático, na conta Asaas da sua empresa.';
+async function saqueManualAberto() {
+  const r = await rpc('regra', { p_chave: 'repasse.somente_automatico' });
+  if (!r.ok) { console.error('[saque] regra repasse.somente_automatico HTTP', r.status); return false; }
+  return r.data?.ativo !== true;
 }
 
 const roleFor = async (id) => (await db(`perfis?id=eq.${id}&select=role`)).data?.[0]?.role || null;
@@ -215,13 +227,17 @@ export default async function handler(req) {
       return json({ error: 'Não foi possível consultar as regras de saque agora. Tente novamente em instantes.' }, 503);
     }
     const av = avR.data;
-    const perfil = (await db(`perfis?id=eq.${alvoId}&select=pj_revalidacao_motivo`)).data?.[0] || {};
+    const perfil = (await db(`perfis?id=eq.${alvoId}&select=pj_revalidacao_motivo,cnpj,razao_social,pj_validada_em,pj_revalidacao_pendente`)).data?.[0] || {};
 
     // Flag INFORMATIVO (não bloqueia): quem não está em plano pago não GANHA comissões
     // novas — mas o parceiro GRÁTIS agora ganha (regra comissao.gratis_ganha).
     const naoGanhaNovas = !podeReceber(alvoRole) && alvoRole !== 'explorador';
     return json({ saldo, saldo_a_liberar: saldoALiberar, extrato, proxima_liberacao: proximaLiberacao().toISOString(),
       nao_ganha_novas: naoGanhaNovas,
+      saque_manual: await saqueManualAberto(),
+      // Empresa esperando conferência manual (só no modo suporte: quem decide é a equipe).
+      empresa_a_conferir: verComoId && perfil.cnpj && (!perfil.pj_validada_em || perfil.pj_revalidacao_pendente)
+        ? { cnpj: perfil.cnpj, razao_social: perfil.razao_social || null } : null,
       pj_pendente: !!av.pj_pendente, pj_revalidar: !!av.pj_revalidar,
       pj_revalidacao_motivo: perfil.pj_revalidacao_motivo || null,
       // Teto do mês: desde 16/10 governa só o PLANO PAGO (acima dele). A nota fiscal vale para
@@ -237,6 +253,7 @@ export default async function handler(req) {
 
   // ── POST: solicitar saque ────────────────────────────────────────────────
   if (req.method === 'POST') {
+    if (!(await saqueManualAberto())) return json({ error: MSG_AUTOMATICO, somente_automatico: true }, 409);
     let body; try { body = await req.json(); } catch { return json({ error: 'JSON inválido' }, 400); }
     const valor = Math.round(Number(body.valor) * 100) / 100;
     if (!valor || valor <= 0) return json({ error: 'Valor inválido' }, 400);
@@ -326,6 +343,30 @@ export default async function handler(req) {
   if (req.method === 'PATCH') {
     let body; try { body = await req.json(); } catch { body = {}; }
     const acao = body.acao;
+
+    // Conferência manual da EMPRESA (29/12): antes só existia presa a um pedido de saque. Sem ela, o sócio
+    // que a consulta à Receita não confirma nunca ficaria apto ao repasse automático.
+    if (acao === 'validar_empresa') {
+      if (role !== 'admin' && role !== 'analista') return forbidden();
+      const alvo = String(body.user_id || '');
+      if (!/^[0-9a-f-]{36}$/i.test(alvo)) return json({ error: 'user_id inválido' }, 400);
+      if (alvo === user.id) return json({ error: 'Outra pessoa da equipe precisa conferir a sua empresa.' }, 403);
+      const agora = new Date().toISOString();
+      // O CNPJ que a pessoa conferiu na tela vai no filtro: se o parceiro trocou no meio, nada é validado.
+      const r = await db(`perfis?id=eq.${alvo}&cnpj=eq.${encodeURIComponent(String(body.cnpj || ''))}`, {
+        method: 'PATCH', body: JSON.stringify({ pj_validada_em: agora, pj_validada_via: 'manual', pj_validada_por: user.id,
+          pj_revalidacao_pendente: false, pj_revalidacao_motivo: null, pj_revalidado_em: agora,
+          abandono_inicio_em: null, abandono_avisos: 0, abandono_avisado_em: null }),
+      });
+      if (!r.ok) { console.error('[saque] validar_empresa HTTP', r.status); return json({ error: 'Erro ao validar a empresa.' }, 500); }
+      if (!Array.isArray(r.data) || r.data.length !== 1 || !r.data[0].pj_validada_em) return json({ error: 'A empresa deste parceiro mudou ou não foi gravada. Recarregue e confira de novo.' }, 409);
+      await logSaque(alvo, 'saque_pj_aprovado', 'Empresa conferida pela equipe', { validador: user.id });
+      return json({ ok: true });
+    }
+
+    if (['aprovar_pj', 'pagar', 'pagar_todos'].includes(acao) && !(await saqueManualAberto())) {
+      return json({ error: 'O pagamento manual foi encerrado: o repasse ao parceiro é automático, pelo Asaas.', somente_automatico: true }, 409);
+    }
 
     // Validação MANUAL do saque de parceiro (2º+ ou 1º sem match automático).
     // Analista (funcionário) OU dono (admin, supervisiona e pode assumir) liberam ou reprovam.

@@ -36,19 +36,18 @@ function emailAviso({ nome, saldo, novo, faltando = [] }) {
   const linhaNovo = novo > 0 && novo < saldo
     ? `<p style="font-size:14px;line-height:1.7">Desse total, <strong>${fmtBRL(novo)}</strong> é valor novo desde o último aviso.</p>` : '';
   // 29/12 (dono): a pendência vai junto do valor, senão o parceiro só descobre a trava ao pedir o saque.
-  const linhaFalta = faltando.length ? `<p style="font-size:14px;line-height:1.7"><strong>Para liberar o saque, falta:</strong></p><ul style="font-size:14px;line-height:1.7">${faltando.map((f) => `<li>${f}</li>`).join('')}</ul><p style="font-size:14px;line-height:1.7">Resolva no seu perfil, na aba de parceiros. O valor fica guardado no seu saldo.</p>` : '';
+  const linhaFalta = faltando.length ? `<p style="font-size:14px;line-height:1.7"><strong>Para receber, falta:</strong></p><ul style="font-size:14px;line-height:1.7">${faltando.map((f) => `<li>${f}</li>`).join('')}</ul><p style="font-size:14px;line-height:1.7">Resolva no seu perfil, na aba de parceiros. O valor fica guardado no seu saldo.</p>` : '';
   return {
-    subject: `Você tem ${fmtBRL(saldo)} disponível para saque — BidPro Brasil`,
+    subject: `Você tem ${fmtBRL(saldo)} em comissões — BidPro Brasil`,
     html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#0f172a">
       <p style="font-size:15px">${saudacao}</p>
-      <p style="font-size:14px;line-height:1.7">Você tem <strong>${fmtBRL(saldo)}</strong> disponível para saque na plataforma.</p>
+      <p style="font-size:14px;line-height:1.7">Você tem <strong>${fmtBRL(saldo)}</strong> em comissões na plataforma.</p>
       ${linhaNovo}
       ${linhaFalta}
-      <p style="font-size:14px;line-height:1.7">Pode se programar: os pagamentos aprovados são liberados uma vez por mês, no dia 10, a partir das 12h (horário de Brasília). Acima de R$ 2.500,00 sacados no mês-calendário, o saque seguinte exige nota fiscal.</p>
-      <p style="font-size:13px;color:#475569">Para solicitar, acesse o seu perfil na plataforma e peça o saque quando quiser — o valor fica disponível até lá.</p>
+      <p style="font-size:14px;line-height:1.7">O repasse é automático: com a conta Asaas da sua empresa conferida, a sua parte das próximas vendas cai nela quando o cliente paga, sem pedido de saque. Avisaremos quando o saldo que você já tem puder ser transferido para essa conta.</p>
       <p style="font-size:12px;color:#94a3b8;margin-top:24px">BidPro Brasil</p>
     </div>`,
-    text: `${saudacao}\n\nVocê tem ${fmtBRL(saldo)} disponível para saque na plataforma.${novo > 0 && novo < saldo ? ` Desse total, ${fmtBRL(novo)} é valor novo desde o último aviso.` : ''}${faltando.length ? `\n\nPara liberar o saque, falta:\n- ${faltando.join('\n- ')}\n\nResolva no seu perfil, na aba de parceiros. O valor fica guardado no seu saldo.` : ''}\n\nPagamentos aprovados são liberados uma vez por mês, no dia 10, a partir das 12h (horário de Brasília). Acima de R$ 2.500,00 sacados no mês-calendário, o saque seguinte exige nota fiscal.\n\nAcesse o seu perfil na plataforma para solicitar quando quiser.\n\nBidPro Brasil`,
+    text: `${saudacao}\n\nVocê tem ${fmtBRL(saldo)} em comissões na plataforma.${novo > 0 && novo < saldo ? ` Desse total, ${fmtBRL(novo)} é valor novo desde o último aviso.` : ''}${faltando.length ? `\n\nPara receber, falta:\n- ${faltando.join('\n- ')}\n\nResolva no seu perfil, na aba de parceiros. O valor fica guardado no seu saldo.` : ''}\n\nO repasse é automático: com a conta Asaas da sua empresa conferida, a sua parte das próximas vendas cai nela quando o cliente paga, sem pedido de saque. Avisaremos quando o saldo que você já tem puder ser transferido para essa conta.\n\nBidPro Brasil`,
   };
 }
 

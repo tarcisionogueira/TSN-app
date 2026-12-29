@@ -1749,6 +1749,7 @@ export default function Atendimento() {
 // PATCH que o Admin usa (validarPJ). Falha de leitura vira aviso, nunca "nada pendente".
 function SaquesPJDoCliente({ userId }) {
   const [estado, setEstado] = useState({ loading: true, erro: '', itens: [] });
+  const [empresa, setEmpresa] = useState(null); // 29/12: conferência da empresa sem depender de saque
   const [processando, setProcessando] = useState('');
   const [msg, setMsg] = useState(null);
 
@@ -1761,6 +1762,7 @@ function SaquesPJDoCliente({ userId }) {
         return;
       }
       const itens = j.extrato.filter((l) => l.tipo === 'saque' && l.status === 'aguardando_pj');
+      setEmpresa(j.empresa_a_conferir || null);
       setEstado({ loading: false, erro: '', itens });
     } catch (e) {
       setEstado({ loading: false, erro: e.message || 'falha de rede', itens: [] });
@@ -1794,13 +1796,32 @@ function SaquesPJDoCliente({ userId }) {
       Não consegui verificar saques PJ deste cliente: {estado.erro}
     </div>
   );
-  if (!estado.itens.length && !msg) return null;
+  async function validarEmpresa() {
+    if (!window.confirm(`Confirmar que você conferiu o contrato social e que o parceiro é sócio da empresa ${empresa.razao_social || ''} (${empresa.cnpj})?`)) return;
+    setProcessando('empresa'); setMsg(null);
+    try {
+      const res = await apiCall('/api/saque', { method: 'PATCH', body: JSON.stringify({ acao: 'validar_empresa', user_id: userId, cnpj: empresa.cnpj }) });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.ok) { setMsg({ ok: true, txt: 'Empresa validada.' }); await carregar(); }
+      else setMsg({ ok: false, txt: data?.error || `Erro ao processar (HTTP ${res.status}).` });
+    } catch (e) { setMsg({ ok: false, txt: 'Erro ao processar: ' + (e.message || e) }); }
+    setProcessando('');
+  }
+
+  if (!estado.itens.length && !msg && !empresa) return null;
   const fmtBRL = (v) => `R$ ${Math.abs(Number(v || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return (
     <div style={{ padding: '10px 20px', background: '#fffbeb', borderBottom: '1px solid #fde68a' }}>
       <div style={{ fontSize: 12, fontWeight: 800, color: '#92400e', marginBottom: 6 }}>
-        Saque PJ aguardando validação {estado.itens.length > 0 && `(${estado.itens.length})`} — confira o contrato social no Admin (Saques) antes de aprovar
+        {empresa ? `Empresa do parceiro ainda não validada: ${empresa.razao_social || ''} (${empresa.cnpj}). Confira o contrato social antes de validar.`
+          : `Saque PJ aguardando validação (${estado.itens.length})`}
       </div>
+      {empresa && (
+        <button onClick={validarEmpresa} disabled={!!processando}
+          style={{ padding: '5px 12px', background: '#059669', color: 'white', border: 'none', borderRadius: 7, fontWeight: 700, fontSize: 12, cursor: processando ? 'default' : 'pointer', marginBottom: 6 }}>
+          {processando === 'empresa' ? '…' : 'Validar empresa'}
+        </button>
+      )}
       {msg && <div style={{ fontSize: 12, color: msg.ok ? '#166534' : '#b91c1c', marginBottom: 6 }}>{msg.txt}</div>}
       {estado.itens.map((l) => (
         <div key={l.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: '4px 0' }}>

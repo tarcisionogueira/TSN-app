@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../utils/supabase';
 import { apiCall } from '../utils/apiCall';
 import NotaFiscalSaque from '../components/NotaFiscalSaque';
+import RepasseAutomatico from '../components/RepasseAutomatico';
 import { useIsMobile } from '../utils/useIsMobile';
 import { DollarSign, TrendingUp, Clock, CheckCircle, AlertCircle } from 'lucide-react';
 
@@ -49,6 +50,7 @@ export default function Comissoes() {
   const saqueEmCursoRef = useRef(false);
   const [valorSaque, setValorSaque] = useState('');
   const [msgSaque, setMsgSaque] = useState(null);
+  const [saqueManual, setSaqueManual] = useState(false); // 29/12: repasse só automático
   const [showSaqueForm, setShowSaqueForm] = useState(false);
   const [proximaLiberacao, setProximaLiberacao] = useState(null); // data do próximo dia 10 de pagamento
   const [faltandoSaque, setFaltandoSaque] = useState([]); // campos do cadastro que faltam p/ liberar saque
@@ -114,6 +116,7 @@ export default function Comissoes() {
         const sq = await saqueRes.json();
         setErroSaldo('');
         setSaldoApi(Number(sq.saldo || 0));
+        setSaqueManual(sq.saque_manual === true);
         setExtrato(Array.isArray(sq.extrato) ? sq.extrato : []);
         setProximaLiberacao(sq.proxima_liberacao || null);
         setFaltandoSaque(Array.isArray(sq.faltando) ? sq.faltando : []);
@@ -220,7 +223,7 @@ export default function Comissoes() {
         {/* Header */}
         <div style={{ marginBottom: 24 }}>
           <h1 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 900, color: '#111111', margin: 0 }}>Minhas Comissões</h1>
-          <p style={{ color: '#64748b', fontSize: 13, marginTop: 4 }}>Acompanhe seus repasses e solicite saques</p>
+          <p style={{ color: '#64748b', fontSize: 13, marginTop: 4 }}>Acompanhe seus repasses</p>
         </div>
 
         {erroComissoes && (
@@ -236,7 +239,7 @@ export default function Comissoes() {
             // 04/10: leitura falhou → "—", nunca R$ 0 com cara de apurado.
             { icon: Clock, label: 'A receber', valor: erroComissoes ? '—' : fmt(totalPendente), cor: '#d97706', bg: '#fffbeb' },
             { icon: CheckCircle, label: 'Já recebido', valor: erroComissoes ? '—' : fmt(totalPago), cor: '#16a34a', bg: '#f0fdf4' },
-            { icon: DollarSign, label: 'Disponível p/ saque', valor: erroSaldo ? '—' : fmt(totalDisponivel), cor: '#0D63DB', bg: '#eff6ff' },
+            { icon: DollarSign, label: 'Saldo a receber', valor: erroSaldo ? '—' : fmt(totalDisponivel), cor: '#0D63DB', bg: '#eff6ff' },
             { icon: TrendingUp, label: 'Total de vendas', valor: erroComissoes ? '—' : comissoes.length, cor: '#7c3aed', bg: '#faf5ff' },
           ].map(({ icon: Icon, label, valor, cor, bg }) => (
             <div key={label} style={{ background: bg, borderRadius: 12, padding: '14px 16px', border: `1px solid ${cor}22` }}>
@@ -251,7 +254,7 @@ export default function Comissoes() {
 
         {/* Onde o saque cai — a chave da EMPRESA (13/10, #83) */}
         <div style={cardStyle}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginBottom: 8 }}>Recebimento do saque</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginBottom: 8 }}>Empresa que recebe</div>
           {pjRecebe?.pix ? (
             <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6 }}>
               Pago na chave PIX da sua empresa{pjRecebe.razao ? <> (<strong>{pjRecebe.razao}</strong>)</> : null}: <strong>{pjRecebe.pix}</strong>.{' '}
@@ -269,13 +272,14 @@ export default function Comissoes() {
         <div style={{ ...cardStyle, background: totalDisponivel > 0 ? '#eff6ff' : 'white', border: `1px solid ${totalDisponivel > 0 ? '#0D63DB44' : '#e2e8f0'}` }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>Solicitar saque</div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>{saqueManual ? 'Solicitar saque' : 'Repasse automático'}</div>
               {/* Saldo DESCONHECIDO não é saldo zero: quando a leitura falha, a tela diz isso
                   em vez de imprimir "Disponível: R$ 0,00" com cara de fato apurado. */}
               {erroSaldo
                 ? <div style={{ fontSize: 12, color: '#b45309', marginTop: 4, fontWeight: 600, maxWidth: 420, lineHeight: 1.5 }}>{erroSaldo}</div>
                 : <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Disponível: {fmt(totalDisponivel)}</div>}
-              {proximaLiberacao && (
+              {!saqueManual && !erroSaldo && <RepasseAutomatico temSaldo={totalDisponivel > 0} />}
+              {saqueManual && proximaLiberacao && (
                 <div style={{ fontSize: 11, color: '#0D63DB', marginTop: 4, fontWeight: 600 }}>
                   Pagamentos todo dia 10 · próxima liberação: {fmtLiberacao(proximaLiberacao)}
                 </div>
@@ -283,14 +287,14 @@ export default function Comissoes() {
               <AvisoSplitAsaas compacto />
               {/* O teto do mês precisa aparecer ANTES de o parceiro pedir — descobrir a regra
                   só na recusa é o jeito errado de contar. */}
-              {teto.teto != null && (
+              {saqueManual && teto.teto != null && (
                 <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
                   Sacado neste mês: <strong>{fmt(teto.ja)}</strong> · todo saque exige nota fiscal · acima de{' '}
                   {fmt(teto.teto)}/mês, também plano pago
                 </div>
               )}
             </div>
-            {(() => { const liberado = totalDisponivel > 0 && faltandoSaque.length === 0; return (
+            {saqueManual && (() => { const liberado = totalDisponivel > 0 && faltandoSaque.length === 0; return (
             <button onClick={() => setShowSaqueForm(p => !p)} disabled={!liberado}
               title={faltandoSaque.length > 0 ? `Complete o cadastro: falta ${faltandoSaque.join(', ')}` : undefined}
               style={{ padding: '9px 18px', background: liberado ? '#0D63DB' : '#e2e8f0', color: liberado ? 'white' : '#94a3b8', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: liberado ? 'pointer' : 'default' }}>
@@ -306,18 +310,18 @@ export default function Comissoes() {
             </div>
           )}
           {/* NOTA FISCAL — todo saque exige (16/10). Componente único, o mesmo da Minha Rede. */}
-          <NotaFiscalSaque userId={alvoId} valorSugerido={nfSugerido || Number(valorSaque) || null}
-            somenteLeitura={suporte} onAprovada={(v) => { setValorSaque(String(v)); setShowSaqueForm(true); }} />
+          {saqueManual && <NotaFiscalSaque userId={alvoId} valorSugerido={nfSugerido || Number(valorSaque) || null}
+            somenteLeitura={suporte} onAprovada={(v) => { setValorSaque(String(v)); setShowSaqueForm(true); }} />}
           {faltandoSaque.length > 0 && (
             <div style={{ marginTop: 8, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px' }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#92400e', marginBottom: 4 }}>⚠ Complete seu cadastro para liberar o saque. Falta:</div>
+              <div style={{ fontSize: 12, fontWeight: 800, color: '#92400e', marginBottom: 4 }}>⚠ Complete seu cadastro para receber. Falta:</div>
               <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: '#92400e', lineHeight: 1.6 }}>
                 {faltandoSaque.map(f => <li key={f}><strong>{f}</strong></li>)}
               </ul>
               <div style={{ fontSize: 11, color: '#a16207', marginTop: 4 }}>O PIX que recebe é o da sua empresa (cartão acima). Telefone e CPF, no seu Perfil; nome, se faltar, fale com o atendimento.</div>
             </div>
           )}
-          {showSaqueForm && (
+          {saqueManual && showSaqueForm && (
             <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #dbeafe' }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 8 }}>Valor do saque (R$)</div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>

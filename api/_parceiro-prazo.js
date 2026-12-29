@@ -24,7 +24,7 @@ export function avisoPrazo({ nome, saldo, protegido, nivel, restam, prazo_ate })
     `Você tem ${brl(saldo)} em comissões. Para receber, a sua empresa precisa ter conta no Asaas com certificado digital e inscrição municipal, porque a nota fiscal da sua parte sai da sua empresa.`,
     'O que fazer:\n1. Abra a conta no Asaas no CNPJ da sua empresa.\n2. Envie o certificado digital (e-CNPJ A1) e a inscrição municipal nas configurações de nota fiscal do Asaas.\n3. No BidPro, abra o seu perfil, na aba de parceiros, complete a lista e confira a conta.',
     `O prazo vai até ${dia(prazo_ate)}${restam > 0 ? ` (${restam === 1 ? 'falta 1 dia' : `faltam ${restam} dias`})` : ''}. Sem a regularização, a parceria é encerrada e o seu cadastro volta a ser de usuário comum, conforme os itens 5 e 10 do termo de parceria.`,
-    ...(protegido > 0 ? [`Os ${brl(protegido)} que você ganhou até 29/12/2026 não são cancelados por esse prazo. O saque deles também depende da regularização.`] : []),
+    ...(protegido > 0 ? [`Os ${brl(protegido)} que você ganhou até 29/12/2026 não são cancelados por esse prazo. O repasse deles também depende da regularização.`] : []),
     'Se precisar de ajuda, responda pelo atendimento do BidPro.']);
 }
 export const avisoFim = ({ nome, cancelado }) => carta('Parceria encerrada', [ola(nome),

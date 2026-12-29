@@ -5,6 +5,18 @@
 ---
 
 
+## 29/12 (noite): saque avulso e pagamento manual encerrados · e-mail ao Paulo programado
+- **Dono:** o parceiro não pede mais saque e a equipe não paga mais à mão; o repasse sai só pelo automático (split da venda no Asaas).
+- **Trava no banco** (`20261229s`, aplicada): trigger `saque_manual_bloqueado` em `saldo_lancamentos`, regra `repasse.somente_automatico`. Ela NÃO está em
+  `saque_avaliar` de propósito: o split usa aquele avaliador e pararia junto. Ensaio desfeito: pedido, validação e pagamento barrados; `repassado_split` passa.
+- **Código:** `/api/saque` recusa pedir e pagar (409) e devolve `saque_manual`; as telas do parceiro mostram `RepasseAutomatico`. Teste `repasse-automatico.mjs`.
+- **Conferência manual da empresa** só existia presa a um saque. Agora `validar-pj-socio` abre o chamado quando a Receita não confirma o sócio e o
+  Atendimento tem o botão "Validar empresa" (`acao: validar_empresa`, admin e analista, nunca a própria empresa).
+- **O que fica parado no saldo** até existir a transferência automática (pendência 908, depende da resposta do contador): venda pelo Mercado Pago, honorário de
+  êxito, acima do teto mensal e saldo antigo. Hoje: um parceiro, R$ 76,56.
+- **E-mail ao Paulo (cópia ao fiscal)** agendado na caixa do app para 04/01/2027 às 9h (`email_rascunhos` f9eeaab6). Dá para editar ou cancelar em Agendados.
+- **Falta alinhar o texto** do termo de parceria (itens 4 e 5) e dos Termos de Uso (8.1, 8.3, 8.4), que ainda descrevem o saque: uma versão só, depois da resposta.
+
 ## 29/12 (noite): WebISS aprovou o teste · parceria só com Asaas e certificado digital
 
 - **22h UTC, na main (95793f29):** termo v19 no ar; `saque.exige_asaas_certificado` e `comissao.split_exige_certificado` LIGADAS; `comissao.split_sem_requisitos` vazia.

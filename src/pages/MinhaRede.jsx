@@ -6,6 +6,7 @@
 // Tema: azul BidPro (#0D63DB / #084BA6). Números do nível vêm da RPC `meu_nivel` (auth.uid).
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import AvisoSplitAsaas from '../components/AvisoSplitAsaas';
+import RepasseAutomatico from '../components/RepasseAutomatico';
 import { useAuth } from '../contexts/AuthContext';
 import { termosUsoPendente, abrirTermosModal } from '../components/TermosAtualizadosModal';
 import { supabase } from '../utils/supabase';
@@ -136,7 +137,7 @@ function PassosSaque({ itens, emSuporte }) {
   return (
     <div style={{ marginTop: 12, border: '1px solid #fde68a', background: '#fffbeb', borderRadius: 12, padding: '12px 14px' }}>
       <div style={{ fontSize: 13, fontWeight: 800, color: '#92400e', marginBottom: 8 }}>
-        Para liberar o saque, falta{itens.length > 1 ? `m ${itens.length} passos` : ' 1 passo'}:
+        Para receber, falta{itens.length > 1 ? `m ${itens.length} passos` : ' 1 passo'}:
       </div>
       <div style={{ display: 'grid', gap: 8 }}>
         {itens.map((f, i) => {
@@ -194,6 +195,7 @@ export default function MinhaRede() {
   const [nivel, setNivel] = useState(null);           // retorno de meu_nivel()
   const [saldo, setSaldo] = useState(0);
   const [aLiberar, setALiberar] = useState(0);
+  const [saqueManual, setSaqueManual] = useState(false); // 29/12: repasse só automático
   const [faltando, setFaltando] = useState([]);       // pré-requisitos do saque (inclui empresa/CNPJ p/ parceiro)
   const [erroSaldo, setErroSaldo] = useState('');     // leitura do saldo FALHOU (≠ saldo zero)
   const [naoGanhaNovas, setNaoGanhaNovas] = useState(false);
@@ -286,6 +288,7 @@ export default function MinhaRede() {
       setErroSaldo('');
       setSaldo(Number(sq.saldo || 0));
       setALiberar(Number(sq.saldo_a_liberar || 0));
+      setSaqueManual(sq.saque_manual === true);
       setFaltando(Array.isArray(sq.faltando) ? sq.faltando : []);
       setNaoGanhaNovas(!!sq.nao_ganha_novas);
       setProximaLib(sq.proxima_liberacao || null);
@@ -421,8 +424,8 @@ export default function MinhaRede() {
       validada = r.ok && !!d?.matched;
     } catch { /* rede fora → segue como pendente; a equipe valida no 1º saque */ }
     setMsgPj(validada
-      ? { tipo: 'ok', txt: '✓ Empresa validada — você já pode solicitar o saque.' }
-      : { tipo: 'ok', txt: 'Empresa cadastrada. Estamos verificando se você consta como sócio na Receita; se não confirmar, a equipe valida no seu 1º saque.' });
+      ? { tipo: 'ok', txt: '✓ Empresa validada.' }
+      : { tipo: 'ok', txt: 'Empresa cadastrada. Estamos verificando se você consta como sócio na Receita; se não confirmar, a equipe confere pelo contrato social.' });
     await carregarMeu();
     setSalvandoPj(false);
     setTimeout(() => setMsgPj(null), 6000);
@@ -751,7 +754,7 @@ export default function MinhaRede() {
           {aLiberar > 0 && (
             // Comissão de venda cujo pagamento o gateway ainda não repassou ao BidPro (cartão ~30 dias).
             <div style={{ fontSize: 12, color: '#b45309', marginTop: 4 }}>
-              + {fmtBRL(aLiberar)} a liberar — fica disponível para saque quando o pagamento da venda for recebido.
+              + {fmtBRL(aLiberar)} a liberar — entra no seu saldo quando o pagamento da venda for recebido.
             </div>
           )}
 
@@ -764,7 +767,7 @@ export default function MinhaRede() {
           ) : precisaEmpresa ? (
             <div style={{ marginTop: 14, border: '1px solid #fde68a', background: '#fffbeb', borderRadius: 12, padding: '14px 16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 800, color: '#92400e' }}>
-                <Building2 size={16} /> Cadastre sua empresa para sacar
+                <Building2 size={16} /> Cadastre sua empresa para receber
               </div>
               <div style={{ fontSize: 12, color: '#a16207', marginTop: 4, lineHeight: 1.55 }}>
                 O pagamento é feito para uma empresa (PJ) da qual você é sócio — assim o valor é 100% seu e você
@@ -797,7 +800,7 @@ export default function MinhaRede() {
               )}
               {outrosPendentes.length > 0 ? (
                 <PassosSaque itens={outrosPendentes} emSuporte={emSuporte} />
-              ) : saldo > 0 ? (
+              ) : saldo > 0 && saqueManual ? (
                 <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <input type="number" value={valorSaque} onChange={e => setValorSaque(e.target.value)} placeholder={`Valor até ${fmtBRL(saldo)}`}
                     style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '9px 11px', fontSize: 13, width: 170 }} />
@@ -809,7 +812,7 @@ export default function MinhaRede() {
               ) : (
                 erroSaldo
                   ? <div style={{ marginTop: 10, fontSize: 12, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 11px', fontWeight: 600 }}>{erroSaldo}</div>
-                  : <div style={{ marginTop: 10, fontSize: 12, color: '#94a3b8' }}>Você ainda não tem saldo a sacar.</div>
+                  : saldo > 0 ? null : <div style={{ marginTop: 10, fontSize: 12, color: '#94a3b8' }}>Você ainda não tem saldo a receber.</div>
               )}
               {/* O que o saque ainda vai conferir — dito ANTES do clique, não na recusa (13/10, #83). */}
               {outrosPendentes.length === 0 && pjRevalidar && (
@@ -818,19 +821,20 @@ export default function MinhaRede() {
                   {!emSuporte && <a href="#/perfil?aba=parceiros" style={{ color: '#b45309', fontWeight: 800 }}>Atualizar empresa →</a>}
                 </div>
               )}
-              {outrosPendentes.length === 0 && !pjRevalidar && pjPendente && (
+              {!saqueManual && !erroSaldo && <RepasseAutomatico temSaldo={saldo > 0} />}
+              {saqueManual && outrosPendentes.length === 0 && !pjRevalidar && pjPendente && (
                 <div style={{ marginTop: 10, fontSize: 11.5, color: '#475569', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 11px', lineHeight: 1.55 }}>
                   Na primeira solicitação conferimos automaticamente se o seu CPF consta no quadro societário do CNPJ. Se não bater, a equipe valida manualmente pelo contrato social.
                 </div>
               )}
-              {outrosPendentes.length === 0 && saldo > 0 && tetoSemNf && (
+              {saqueManual && outrosPendentes.length === 0 && saldo > 0 && tetoSemNf && (
                 <div style={{ marginTop: 8, fontSize: 11.5, color: '#64748b', lineHeight: 1.55 }}>
                   Todo saque exige a nota fiscal da sua empresa, no valor bruto do saque. Neste mês você pode sacar até <strong>{fmtBRL(tetoSemNf.disponivel)}</strong> sem plano pago; acima de {fmtBRL(tetoSemNf.teto)} no mês, o saque exige também plano pago.
                 </div>
               )}
               {/* NOTA FISCAL — todo saque exige (16/10). Antes não havia anexo NESTA tela, que é a
                   dos parceiros: acima do teto eles recebiam "anexe a nota" sem ter onde anexar. */}
-              {outrosPendentes.length === 0 && saldo > 0 && (
+              {saqueManual && outrosPendentes.length === 0 && saldo > 0 && (
                 <NotaFiscalSaque userId={uid} valorSugerido={nfSugerido || Number(valorSaque) || null}
                   somenteLeitura={emSuporte} onAprovada={(v) => setValorSaque(String(v))} />
               )}
@@ -838,7 +842,7 @@ export default function MinhaRede() {
             </>
           )}
           <div style={{ marginTop: 12, fontSize: 10.5, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 5, lineHeight: 1.5 }}>
-            <Lock size={11} /> Pagamentos são processados uma vez por mês, no dia 10, para a conta da sua empresa.
+            <Lock size={11} /> {saqueManual ? 'Pagamentos são processados uma vez por mês, no dia 10, para a conta da sua empresa.' : 'O repasse vai sempre para a conta da sua empresa.'}
           </div>
           <AvisoSplitAsaas compacto />
         </div>

@@ -27,6 +27,19 @@ async function rpc(fn, args) {
   return { ok: r.ok, data: d };
 }
 
+async function abrirConferencia(user, perfil) {
+  const headers = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' };
+  try {
+    const ja = await fetch(`${SUPABASE_URL}/rest/v1/chamados?user_id=eq.${user.id}&segmento=eq.saque_pj&status=neq.finalizado&select=id&limit=1`, { headers });
+    if (!ja.ok) throw new Error(`leitura HTTP ${ja.status}`);
+    if ((await ja.json()).length) return;
+    const cria = await fetch(`${SUPABASE_URL}/rest/v1/chamados`, { method: 'POST', headers: { ...headers, Prefer: 'return=minimal' }, body: JSON.stringify({
+      user_id: user.id, user_email: user.email || null, user_nome: perfil.nome || null, segmento: 'saque_pj', status: 'aguardando_atendente',
+      titulo: 'Conferir a empresa do parceiro: CPF não confirmado no quadro societário' }) });
+    if (!cria.ok) throw new Error(`criação HTTP ${cria.status}`);
+  } catch (e) { console.error('[validar-pj-socio] chamado de conferência:', e.message); }
+}
+
 export default async function handler(req) {
   if (req.method !== 'POST') return json({ ok: false, error: 'Método não permitido' }, 405);
 
@@ -76,5 +89,7 @@ export default async function handler(req) {
     return json({ ok: true, matched: true, via: 'auto_qsa', fonte: r.fonte });
   }
   // Não confirmou automaticamente → conferência manual (nunca auto-aprova na dúvida).
+  // 29/12: o chamado nascia no 1º saque; sem saque manual, nasce aqui (um por vez).
+  if (r.ok) await abrirConferencia(user, perfil);
   return json({ ok: true, matched: false, motivo: r.motivo, socios: r.socios || [] });
 }

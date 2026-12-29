@@ -8159,7 +8159,7 @@ function PrestacaoContasTab() {
           })()}
         </div>
         <div style={{ fontSize: 12, color: '#64748b', marginBottom: 14 }}>
-          Pagamentos são liberados no dia 10 de cada mês (corte 12h). {proximaLib && <>Próxima liberação: <strong>{fmtLib(proximaLib)}</strong>.</>} {!hojeSexta && 'Hoje não é dia 10 — libere no dia do pagamento.'}
+          <strong>Saque e pagamento manual encerrados em 29/12:</strong> o repasse é automático, pelo Asaas. Regra antiga, para consulta: dia 10 de cada mês (corte 12h). {proximaLib && <>Próxima liberação: <strong>{fmtLib(proximaLib)}</strong>.</>} {!hojeSexta && 'Hoje não é dia 10 — libere no dia do pagamento.'}
         </div>
         {loading ? (
           <div style={{ color: '#94a3b8', fontSize: 14 }}>Carregando…</div>
