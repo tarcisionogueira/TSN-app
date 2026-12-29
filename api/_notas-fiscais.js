@@ -384,6 +384,31 @@ const URL_AVISO = 'https://bidprobrasil.com.br/api/base-webhook';
 const EVENTOS = ['INVOICE_NFE_AUTHORIZED', 'INVOICE_NFE_ERROR', 'INVOICE_NFE_CANCELED', 'INVOICE_NFE_CANCELLATION_ERROR'];
 
 /**
+ * UMA nota no ambiente de teste da prefeitura, cancelada em seguida (dono, 29/12). Sem valor fiscal, com cliente fictício
+ * e fora de `notas_fiscais`. Só roda com o WebISS em homologação. O pedido sai da configuração ANTES do envio: se a
+ * rodada cair no meio, não emite outra.
+ */
+async function notaDeTeste(cfg) {
+  const w = cfgWebiss(cfg), p = cfg.teste_homologacao;
+  if (cfg.emissor_servico !== 'webiss' || w.ambiente !== 'homologacao') return { recusado: 'o WebISS não está em homologação' };
+  const { error } = await supabase.from('app_config').update({ value: JSON.stringify({ ...cfg, teste_homologacao: undefined }) }).eq('key', 'nf_emissao').select('key').single();
+  if (error) return { falhou: `reservar o teste: ${error.message}`.slice(0, 300) };
+  const r = {};
+  try {
+    const cert = await certificado();
+    await pausa();
+    const nf = await webiss.gerar(w, cert, { numero: p.rps, serie: 'T', data: hojeBR(), valor: 10, descricao: 'NOTA DE TESTE EM HOMOLOGACAO, SEM VALOR FISCAL', s: p.servico, codigoMunicipioTomador: w.codigo_municipio,
+      tomador: { doc: '52998224725', nome: 'CLIENTE DE TESTE', logradouro: 'Rua de Teste', numero: '1', bairro: 'Centro', uf: 'BA', cep: '44001000', email: 'contato@bidprobrasil.com.br' } });
+    if (!nf) return { falhou: 'a prefeitura respondeu sem o número da nota' };
+    r.emitida = nf.numero;
+    await pausa();
+    await webiss.cancelar(w, cert, nf.numero);
+    r.cancelada = true;
+  } catch (e) { r.falhou = String(e.message).slice(0, 450); }
+  return r;
+}
+
+/**
  * Conferência das duas contas, SEM emitir nada (roda com a emissão desligada quando `conferir: true`). Só leitura, mais
  * o cadastro do aviso no Base. Grava o resultado em sistema_heartbeat `nf_conferencia`: situação, nunca senha ou chave.
  */
@@ -418,9 +443,10 @@ async function conferirContas(cfg) {
     r.webiss_certificado = await passo(async () => { const c = await lerCertificado(); return c ? `válido até ${c.valido_ate.slice(0, 10)}` : 'ainda não enviado'; });
     r.webiss_acesso = await passo(() => webiss.conferirAcesso(cfgWebiss(cfg)));
   }
+  if (cfg.teste_homologacao) r.webiss_teste = await notaDeTeste(cfg);
   const { error } = await supabase.from('sistema_heartbeat').upsert({ chave: 'nf_conferencia', ultimo_em: agora(), detalhe: JSON.stringify(r) }, { onConflict: 'chave' });
   if (error) throw new Error(`gravar conferência: ${error.message}`);
-  const { error: e2 } = await supabase.from('app_config').update({ value: JSON.stringify({ ...cfg, conferir: false }) }).eq('key', 'nf_emissao').select('key');
+  const { error: e2 } = await supabase.from('app_config').update({ value: JSON.stringify({ ...cfg, conferir: false, teste_homologacao: undefined }) }).eq('key', 'nf_emissao').select('key');
   if (e2) throw new Error(`fechar conferência: ${e2.message}`);
 }
 

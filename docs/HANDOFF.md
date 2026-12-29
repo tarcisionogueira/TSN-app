@@ -7,6 +7,13 @@
 
 ## 29/12 (noite): WebISS aprovou o teste · parceria só com Asaas e certificado digital
 
+- **Publicado na main (e2095ccd):** termo v18 e checklist, com a trava e a emissão desligadas. O dono já avisou o Romualdo.
+- **Decisão do dono (com o contador):** a exigência vale para TODO parceiro com valor a receber. Na branch, à espera do ok: trava também no
+  saque (`saque.exige_asaas_certificado`, desligada, nas duas portas; equipe fora), termo **v19** e e-mail de saldo com a lista do que falta.
+  Ao ligar: ativar `saque.exige_asaas_certificado` e `comissao.split_exige_certificado` e tirar o Romualdo de `comissao.split_sem_requisitos`.
+- **Nota de teste no WebISS:** `nf_emissao.teste_homologacao = {rps, servico}` com `conferir: true`; o `reconciliar-assinaturas-cron` emite UMA nota
+  em homologação, cancela e grava em `nf_conferencia`. Não usa `notas_fiscais` nem liga a emissão. Precisa deste código na main.
+
 - **WebISS:** CeC aprovado em homologação (e-mail de 29/12). A conferência deixou de dar E179. A emissão segue desligada: faltam os códigos do
   serviço e o ISS por produto, a data de início e os códigos fiscais no Base. Nenhuma nota foi emitida, nem de teste.
 - **Parceiro (dono):** o repasse direto só vale com conta Asaas da empresa e certificado digital dentro dela. `ChecklistParceiroAsaas.jsx`

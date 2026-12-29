@@ -54,8 +54,10 @@ function prefeitura(o) {
   const nota = (n) => `<CompNfse><Nfse><InfNfse><Numero>${n.numero}</Numero><CodigoVerificacao>ABC</CodigoVerificacao><DeclaracaoPrestacaoServico><InfDeclaracaoPrestacaoServico><ValorServicos>498.50</ValorServicos><Tomador><Cpf>52998224725</Cpf></Tomador></InfDeclaracaoPrestacaoServico></DeclaracaoPrestacaoServico></InfNfse></Nfse></CompNfse>`;
   if (op === 'GerarNfse') {
     pref.envios++; conferirAssinatura(xml, 'InfDeclaracaoPrestacaoServico');
+    if (!xml.includes('NOTA DE TESTE')) {
     assert.ok(xml.includes('<ItemListaServico>8.02</ItemListaServico><CodigoCnae>8599699</CodigoCnae><CodigoTributacaoMunicipio>802</') && xml.includes(xml.includes('<ValorServicos>498.50') ? '<ValorIss>24.93</ValorIss>' : '<ValorIss>15.00</ValorIss>') && xml.includes('<CodigoMunicipio>9999999</CodigoMunicipio><Uf>BA') && xml.includes('<MunicipioIncidencia>9999999</'));  // homologação: cidade fictícia 9999999 em todo campo
     assert.ok(xml.includes('Curso &lt;7 dias&gt; &amp; apoio') && xml.includes('<Email>'));
+    }
     const n = pega(xml, 'IdentificacaoRps').match(/<Numero>(\d+)/)[1];
     if (pref.notas.has(n)) return erro('E10', 'RPS já informado.');
     pref.notas.set(n, { numero: String(900 + pref.notas.size) });
@@ -124,5 +126,14 @@ const [lr] = linhasDaVenda(cfgProd, { origem: 'compra', origem_id: 'real1', user
 assert.ok(linhaDoAmbienteCerto(lr, new Set([U])), 'cliente real entra em produção');
 assert.ok(!linhaDoAmbienteCerto({ ...lr, user_id: U }, new Set([U])), 'conta de teste nunca leva nota real');
 assert.ok(homolog >= 3);
+// 5. (29/12) nota de teste: emissão desligada, uma vez só, cancelada em seguida e fora da tabela; em produção, recusa
+const pedido = { rps: 990001, servico: { item_lista: '8.02', cnae: '8599699', codigo_tributacao: '8.02', aliquota_iss: 5 } };
+const conferencia = () => JSON.parse(db.sistema_heartbeat.at(-1).detalhe).webiss_teste;
+const testar = async (ambiente) => { db.sistema_heartbeat.length = 0; db.app_config[0].value = JSON.stringify({ ...cfg, ativo: false, conferir: true, teste_homologacao: pedido, webiss: { ...cfg.webiss, ambiente } }); await rodar(); };
+const antes = [pref.envios, pref.canceladas.length, db.notas_fiscais.length];
+await testar('producao'); assert.match(conferencia().recusado, /homologação/); assert.equal(pref.envios, antes[0]);
+await testar('homologacao'); assert.equal(conferencia().cancelada, true, JSON.stringify(conferencia())); assert.equal(pref.envios, antes[0] + 1); assert.equal(pref.canceladas.length, antes[1] + 1);
+assert.equal(db.notas_fiscais.length, antes[2]); assert.equal(JSON.parse(db.app_config[0].value).teste_homologacao, undefined);
+await rodar(); assert.equal(pref.envios, antes[0] + 1, 'não repete');
 console.log('ok: notas-webiss');
 process.exit(0);

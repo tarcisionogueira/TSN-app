@@ -129,6 +129,7 @@ function PassosSaque({ itens, emSuporte }) {
     if (/identidade/i.test(f)) return { rotulo: 'Verificar agora', fn: () => window.dispatchEvent(new Event('tsn:parceiro-atualizado')), dica: 'Selfie + foto do documento. Leva 2 minutos.' };
     if (/termos/i.test(f)) return { rotulo: 'Ler e aceitar', fn: () => abrirTermosModal('saque') };
     if (/^cpf$|telefone/i.test(f)) return { rotulo: 'Completar', href: '#/perfil?aba=dados' };
+    if (/certificado digital/i.test(f)) return { rotulo: 'Conferir conta', href: '#/perfil?aba=parceiros', dica: 'Envie o certificado e a inscrição municipal no Asaas e confira pela lista do perfil.' };
     if (/^nome$/i.test(f)) return { rotulo: 'Falar com o atendimento', href: '#/chamados' };
     return { rotulo: 'Resolver', href: '#/perfil?aba=parceiros' };
   };

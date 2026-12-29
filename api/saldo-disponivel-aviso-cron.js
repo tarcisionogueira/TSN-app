@@ -27,7 +27,7 @@ import { enviarEmail } from './_email.js';
 const FROM = process.env.EMAIL_FROM || 'BidPro Brasil <nao-responda@bidprobrasil.com.br>';
 const fmtBRL = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-function emailAviso({ nome, saldo, novo }) {
+function emailAviso({ nome, saldo, novo, faltando = [] }) {
   const primeiro = String(nome || '').trim().split(/\s+/)[0] || '';
   const saudacao = primeiro ? `Olá, ${primeiro}!` : 'Olá!';
   // `novo` só aparece quando é genuinamente dinheiro adicional desde o último aviso — quem
@@ -35,17 +35,20 @@ function emailAviso({ nome, saldo, novo }) {
   // vezes seguidas dizendo a mesma coisa que "saldo disponível".
   const linhaNovo = novo > 0 && novo < saldo
     ? `<p style="font-size:14px;line-height:1.7">Desse total, <strong>${fmtBRL(novo)}</strong> é valor novo desde o último aviso.</p>` : '';
+  // 29/12 (dono): a pendência vai junto do valor, senão o parceiro só descobre a trava ao pedir o saque.
+  const linhaFalta = faltando.length ? `<p style="font-size:14px;line-height:1.7"><strong>Para liberar o saque, falta:</strong></p><ul style="font-size:14px;line-height:1.7">${faltando.map((f) => `<li>${f}</li>`).join('')}</ul><p style="font-size:14px;line-height:1.7">Resolva no seu perfil, na aba de parceiros. O valor fica guardado no seu saldo.</p>` : '';
   return {
     subject: `Você tem ${fmtBRL(saldo)} disponível para saque — BidPro Brasil`,
     html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#0f172a">
       <p style="font-size:15px">${saudacao}</p>
       <p style="font-size:14px;line-height:1.7">Você tem <strong>${fmtBRL(saldo)}</strong> disponível para saque na plataforma.</p>
       ${linhaNovo}
+      ${linhaFalta}
       <p style="font-size:14px;line-height:1.7">Pode se programar: os pagamentos aprovados são liberados uma vez por mês, no dia 10, a partir das 12h (horário de Brasília). Acima de R$ 2.500,00 sacados no mês-calendário, o saque seguinte exige nota fiscal.</p>
       <p style="font-size:13px;color:#475569">Para solicitar, acesse o seu perfil na plataforma e peça o saque quando quiser — o valor fica disponível até lá.</p>
       <p style="font-size:12px;color:#94a3b8;margin-top:24px">BidPro Brasil</p>
     </div>`,
-    text: `${saudacao}\n\nVocê tem ${fmtBRL(saldo)} disponível para saque na plataforma.${novo > 0 && novo < saldo ? ` Desse total, ${fmtBRL(novo)} é valor novo desde o último aviso.` : ''}\n\nPagamentos aprovados são liberados uma vez por mês, no dia 10, a partir das 12h (horário de Brasília). Acima de R$ 2.500,00 sacados no mês-calendário, o saque seguinte exige nota fiscal.\n\nAcesse o seu perfil na plataforma para solicitar quando quiser.\n\nBidPro Brasil`,
+    text: `${saudacao}\n\nVocê tem ${fmtBRL(saldo)} disponível para saque na plataforma.${novo > 0 && novo < saldo ? ` Desse total, ${fmtBRL(novo)} é valor novo desde o último aviso.` : ''}${faltando.length ? `\n\nPara liberar o saque, falta:\n- ${faltando.join('\n- ')}\n\nResolva no seu perfil, na aba de parceiros. O valor fica guardado no seu saldo.` : ''}\n\nPagamentos aprovados são liberados uma vez por mês, no dia 10, a partir das 12h (horário de Brasília). Acima de R$ 2.500,00 sacados no mês-calendário, o saque seguinte exige nota fiscal.\n\nAcesse o seu perfil na plataforma para solicitar quando quiser.\n\nBidPro Brasil`,
   };
 }
 
@@ -90,7 +93,9 @@ async function handler(req) {
     try { const u = await supabase.auth.admin.getUserById(p.user_id); email = u?.data?.user?.email || null; } catch { /* segue sem email */ }
     if (!email) { semEmail++; naoAvisados.push(p.user_id); continue; }
 
-    const conteudo = emailAviso({ nome: p.nome, saldo: Number(p.saldo_disponivel), novo: Number(p.saldo_disponivel) - Number(p.saldo_anterior || 0) });
+    const { data: av, error: eAv } = await supabase.rpc('saque_avaliar', { p_user_id: p.user_id, p_valor: 0 });
+    if (eAv) console.error('[saldo-disponivel-aviso] saque_avaliar', p.user_id, eAv.message); // sai o aviso sem a lista
+    const conteudo = emailAviso({ nome: p.nome, faltando: av?.faltando || [], saldo: Number(p.saldo_disponivel), novo: Number(p.saldo_disponivel) - Number(p.saldo_anterior || 0) });
     try {
       const r = await enviarEmail({ from: FROM, to: email, subject: conteudo.subject, html: conteudo.html, text: conteudo.text,
         meta: { tipo: 'saldo_disponivel_aviso', userId: p.user_id } });
