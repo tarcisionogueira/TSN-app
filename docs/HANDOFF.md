@@ -5,6 +5,18 @@
 ---
 
 
+## 29/12 (noite) — Lead repetido na Meta: causa achada · aulas de dezembro cruzadas
+
+- **Lead repetido (pendência 771):** a 3ª origem é uma **regra automática do próprio pixel** (`29517570097898430`): todo clique
+  em botão "Garantir minha vaga" vira Lead, sem `event_id`. Há dois botões com esse texto na `/ppa7d`, e um só rola a tela. Só
+  aparece na configuração publicada (`connect.facebook.net/signals/config/<pixel>`); o `ads_pixel_event_read` devolve vazio e o
+  `ads_pixel_event_update` recusa. Desligar é no Gerenciador de Eventos (dono). As outras duas origens (core.js e GTM) têm o
+  mesmo `event_id`; a página não precisa mudar. Disparo da regra lido na configuração, não observado ao vivo.
+- **Aulas de dezembro (678 e 677 fechadas):** as planilhas já estavam em `palestra_participantes`. 89 pessoas em 5 sessões, 29
+  viram a oferta, 4 clicaram, 1 comprou (R$ 397). Lista quente = 28. O cruzamento só por telefone perdia a venda: o número do
+  cadastro difere do da sala; confira também nome + final do telefone.
+- **Limite da conta de anúncios (891):** gasto histórico pela API em 29/12: R$ 19.798,77. Novo limite = gasto exibido na tela + R$ 3.700.
+
 ## 29/12 (fim) — Pendências da sessão adiantadas
 - **Meta: `account_spend_limit_reached`.** Os 3 anúncios de janeiro foram aprovados, mas o limite de gasto DA CONTA foi atingido (não é o `spend_cap` das campanhas): nada roda em 01/01 até o dono aumentar ou zerar o limite no Gerenciador. A API não expõe esse ajuste.
 - **"Meta conta mais cadastros do que o banco" (771, 789): não há perda.** De 23 a 28/12, toda hora com `Lead` no pixel tem o cadastro correspondente em `homio_leads`; o navegador manda cerca de 3 `Lead` por pessoa. Duas origens confirmadas: `core.js` da página e a etiqueta do GTM (mesmo `event_id`); a terceira não foi localizada. Decidir pelo banco, não pelo número do pixel.
