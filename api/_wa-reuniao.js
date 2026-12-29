@@ -79,7 +79,7 @@ export function textoArremateComProblema(link, comAgenda = false) {
     + 'Não dê orientação jurídica (como desocupar, prazo, ação, valor), não prometa resultado nem prazo e não diga que a equipe vai chamar. Nunca diga que há prazo correndo nem mande procurar outro advogado. Se ela perguntar o preço: diga que depende do que o especialista encontrar no caso, que ele explica na conversa, e siga para o passo 3 na mesma mensagem; não cite o preço da Assessoria do catálogo, que é para arrematar com a equipe.';
 }
 
-const RE_FORA_DO_ARREMATE = /\b(?:aprender|curso|treinamento|investidor pro|palestra|reserva)\b|prazos? (?:est[áa] |est[ãa]o )?correndo|\b(?:procur|busc|contrat|pede|precisa)\w*\b[^.?!]{0,20}\badvogad/i;
+const RE_FORA_DO_ARREMATE = /\b(?:aprender|curso|treinamento|investidor pro|palestra|reserva)\b|prazos? (?:est[áa] |est[ãa]o )?correndo|\badvogad/i;
 /**
  * Trava do arremate com problema (29/12: no ensaio, quem perguntou o preço ouviu "há prazo correndo", "quer aprender?" e nenhuma reunião).
  * Tira a frase de venda ou de alarme e, depois que ela respondeu à nossa pergunta da cidade, oferece os horários uma vez. Puro.

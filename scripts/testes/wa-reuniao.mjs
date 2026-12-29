@@ -55,6 +55,7 @@ const h1 = [dela('Arrematei uma casa e não consigo desocupar')], h2 = [...h1, n
 const ruim = { resposta: 'Imagino o peso disso. O caso pede um advogado logo, porque há prazo correndo.\n\nVocê prefere aprender por conta própria ou ter a equipe junto?' };
 const travada = gaa(ruim, h2, { qualif: arr, comAgenda: true });
 if (travada.agenda?.acao !== 'oferecer' || /prazo|advogado|aprender|\?/.test(travada.resposta) || !/especialista/.test(travada.resposta)) throw new Error(JSON.stringify(travada));
+if (/advogado/.test(gaa({ resposta: 'Depende do caso. Quem avalia isso é um advogado de confiança, e quanto antes você buscar, melhor.' }, h2, { qualif: arr, comAgenda: true }).resposta)) throw new Error('mandou procurar advogado');
 if (gaa({ resposta: 'Sinto muito. Em que cidade fica o imóvel?' }, h1, { qualif: arr, comAgenda: true }).agenda) throw new Error('ofereceu antes de perguntar');
 if (gaa({ resposta: 'Certo.' }, [...h2, nossa('Tenho estes horários: 1) 10h'), dela('vou ver')], { qualif: arr, comAgenda: true }).agenda) throw new Error('ofereceu duas vezes');
 if (gaa(ruim, h2, { qualif: {}, comAgenda: true }) !== ruim) throw new Error('mexeu em quem não arrematou');
