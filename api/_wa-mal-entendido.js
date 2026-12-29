@@ -56,3 +56,10 @@ export function semPresencial(texto, ultimas = []) {
 
 /** Nossa última mensagem já fechou com "quando decidir o dia e a hora, me avisa", sem pergunta: um "ok" não pede outra resposta. */
 export const esperaElaEscolher = (nossa) => { const t = String(nossa || ''); return !t.includes('?') && /\bquando (?:quiser marcar|escolher|decidir)\b/i.test(t); };
+
+/** Texto pronto da fila de recuperação: o motivo para segurar, ou null. Não reescreve, porque o dono aprovou aquele texto. */
+export function motivoParaSegurar(texto, falas = []) {
+  if (semPresencial(texto) !== String(texto || '')) return 'promete encontro ou visita presencial (a conversa é só por vídeo)';
+  if (semImovelDela(texto, falas) !== String(texto || '')) return 'trata como da pessoa o imóvel que ela procura';
+  return null;
+}

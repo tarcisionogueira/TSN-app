@@ -10,6 +10,8 @@
  *  - Na hora, quem manda o link é o `_palestra-sala-wa.js`, com `publico: 'replay'` em `wa_sala_palestra`.
  */
 import { enviarTextoOficial } from './_whatsapp-envio.js';
+import { motivoParaSegurar } from './_wa-mal-entendido.js';
+import { avisarDono } from './_alertas.js';
 
 const MIN = 60e3;
 const JANELA_MS = 24 * 3600e3;
@@ -147,7 +149,7 @@ export function porQueNao(linha, conv, agoraMs = Date.now()) {
   return null;
 }
 
-export async function enviarRecuperacoes({ sb, enviar = enviarTextoOficial, agoraMs = Date.now(), limite = 8 }) {
+export async function enviarRecuperacoes({ sb, enviar = enviarTextoOficial, agoraMs = Date.now(), limite = 8, avisar = avisarDono }) {
   const agora = new Date(agoraMs).toISOString();
   const fila = await sb('GET', `wa_recuperacao?situacao=eq.liberado&or=(enviar_apos.is.null,enviar_apos.lte.${encodeURIComponent(agora)})&select=*&order=id.asc&limit=${limite}`) || [];
   const out = { enviadas: 0, puladas: 0, falhas: 0 };
@@ -157,6 +159,19 @@ export async function enviarRecuperacoes({ sb, enviar = enviarTextoOficial, agor
     const motivo = porQueNao(l, conv?.canal === 'oficial' ? conv : null, agoraMs);
     if (motivo === 'espera') return out;
     if (motivo) { await gravar(l.id, { situacao: 'pulado', motivo }); out.puladas++; continue; }
+    // Mesma conferência das respostas do Fred (29/12, Carmen: saiu daqui a promessa de reunião presencial). Volta a rascunho e avisa o dono.
+    const dela = await sb('GET', `wa_mensagens?telefone=eq.${encodeURIComponent(l.telefone)}&direcao=eq.recebida&select=texto&order=criado_em.desc&limit=60`)
+      .catch((e) => { console.warn('[wa-recuperacao] conversa não lida; a linha espera a próxima rodada:', l.id, e?.message || e); return null; });
+    if (!Array.isArray(dela)) continue;
+    const segurar = motivoParaSegurar(l.texto, dela.map((x) => x.texto));
+    if (segurar) {
+      if ((await gravar(l.id, { situacao: 'rascunho', motivo: `segurada: ${segurar}` }, '&situacao=eq.liberado'))?.length) {
+        out.seguradas = (out.seguradas || 0) + 1;
+        await avisar({ title: '✋ Mensagem da fila não saiu', body: `O texto ${segurar}. Corrija e libere de novo.`, tag: `wa-recuperacao-${l.id}` })
+          .catch((e) => console.error('[wa-recuperacao] segurada sem aviso ao dono:', l.id, e?.message || e));
+      }
+      continue;
+    }
     // Reivindica antes de enviar. Linha presa em 'enviando' NÃO volta sozinha: mandar duas vezes é pior que não mandar.
     if (!(await gravar(l.id, { situacao: 'enviando' }, '&situacao=eq.liberado'))?.length) continue;
     let wamid;
