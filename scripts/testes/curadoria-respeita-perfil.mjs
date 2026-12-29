@@ -4,7 +4,7 @@
  * Carapicuíba, abriu apartamentos/casas em Osasco e Barueri. A regra antiga (só desconto)
  * punha uma VAGA DE GARAGEM em 3º lugar; ela abria todo e-mail e nunca clicava.
  */
-import { pontuarCandidato, resumoComportamento, curarComIA, fraseIntroPerfil } from '../../api/_curadoria.js';
+import { pontuarCandidato, resumoComportamento, curarComIA, fraseIntroPerfil, motivoLimpo } from '../../api/_curadoria.js';
 
 let falhas = 0;
 const ok = (c, m) => { if (c) console.log(`  ✓ ${m}`); else { falhas++; console.log(`  ✗ ${m}`); } };
@@ -45,6 +45,11 @@ ok(logo.pontos > longe.pontos && logo.motivos.some(m => /leilão em \d+ dias/.te
 ok(fraseIntroPerfil({}) === '', 'sem resposta nova: e-mail sem frase extra');
 ok(/desocupados/.test(fraseIntroPerfil({ preocupacoes: ['ocupado'] })), 'frase de abertura cita o que foi priorizado');
 ok(fraseIntroPerfil({ primeiro_lance_prazo: 'ja_opero', preocupacoes: ['nenhuma'] }) === '', 'especialista não recebe frase didática');
+
+console.log('\nFRASE DA IA QUE SE CONTRADIZ NÃO SAI (29/12)');
+ok(motivoLimpo('Casa em Vitória, 50% abaixo da avaliação e dentro do seu teto de R$ 150 mil? Não: está em R$ 185 mil. Ainda assim, vale ver.') === '', 'pergunta com autocorreção é barrada');
+ok(motivoLimpo('Casa em Viana, a 13 km de você, por R$ 200 mil. Passa do seu teto, mas está na sua região.') === '', 'fala contra o lote é barrada');
+ok(/^Casa em Vitória/.test(motivoLimpo('Casa em Vitória, 50% abaixo da avaliação, por R$ 66 mil. Cabe no seu orçamento.')), 'frase boa passa');
 
 console.log('\nIA SEM CHAVE É FALHA DECLARADA, NÃO LISTA VAZIA');
 const antes = { a: process.env.CLAUDE_KEY, b: process.env.ANTHROPIC_API_KEY };
