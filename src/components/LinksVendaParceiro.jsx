@@ -1,6 +1,8 @@
 // Os dois links de venda do parceiro, um em cima do outro: página de venda e checkout direto (22/12, dono).
 // Cada link pode ser copiado ou enviado pelo WhatsApp.
 // `codigo`: quem já leu o código passa pronto; sem ele, é lido (ou gerado) no clique.
+// `recolhido`: vira uma linha discreta que abre no clique (tela da aula, onde venda não pode competir com estudo).
+// `escuro`: SÓ sobre fundo escuro; em cartão branco o texto some e sobram os botões verdes sem explicação (29/12).
 // `soParceiro`: só aparece para parceiro com aceite ou admin (página pública de venda).
 import React, { useEffect, useState } from 'react';
 import { Share2, CreditCard, Check, MessageCircle } from 'lucide-react';
@@ -13,7 +15,7 @@ const OPCOES = [
   { destino: 'checkout', rotulo: 'Compartilhar checkout direto', Icone: CreditCard },
 ];
 
-export default function LinksVendaParceiro({ tipo, id, codigo = '', escuro = false, soParceiro = false, titulo = '', legenda = '', nome = '', style }) {
+export default function LinksVendaParceiro({ tipo, id, codigo = '', escuro = false, soParceiro = false, recolhido = false, titulo = '', legenda = '', nome = '', style }) {
   const { user, role, effectiveUserId } = useAuth();
   const alvoId = effectiveUserId || user?.id;
   const [parceiro, setParceiro] = useState(false);
@@ -58,8 +60,8 @@ export default function LinksVendaParceiro({ tipo, id, codigo = '', escuro = fal
   const cores = escuro
     ? { fundo: 'rgba(255,255,255,0.10)', texto: '#fff', borda: 'rgba(255,255,255,0.22)', suave: 'rgba(255,255,255,0.65)' }
     : { fundo: '#f8fafc', texto: '#334155', borda: '#e2e8f0', suave: '#64748b' };
-  return (
-    <div style={style}>
+  const conteudo = (
+    <div style={recolhido ? { padding: '0 14px 14px' } : style}>
       {titulo && <div style={{ fontSize: 13, fontWeight: 800, color: cores.texto, marginBottom: 8 }}>{titulo}</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {OPCOES.map(({ destino, rotulo, Icone }) => (
@@ -80,5 +82,12 @@ export default function LinksVendaParceiro({ tipo, id, codigo = '', escuro = fal
       {erro && <div role="alert" style={{ fontSize: 12, color: escuro ? '#fecaca' : '#b91c1c', marginTop: 6 }}>{erro}</div>}
       {legenda && <div style={{ fontSize: 11.5, color: cores.suave, marginTop: 7, lineHeight: 1.5 }}>{legenda}</div>}
     </div>
+  );
+  if (!recolhido) return conteudo;
+  return (
+    <details style={style}>
+      <summary style={{ padding: '12px 14px', fontSize: 13, fontWeight: 700, color: cores.suave, cursor: 'pointer' }}>Indicar este {tipo === 'curso' ? 'curso' : 'título'}</summary>
+      {conteudo}
+    </details>
   );
 }
