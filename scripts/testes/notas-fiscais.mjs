@@ -98,6 +98,9 @@ assert.equal(compor(100, null), null);
   assert.deepEqual(partes(497), [10, 347.3, 139.7]);
   assert.deepEqual(partes(100), [10, 0, 90]);
   assert.deepEqual(partes(8), [8, 0, 0]);
+  // Mensalidade 80/20: revista cheia, livros inclusos com desconto.
+  assert.deepEqual(compor(89.9, { revista: 54.9, livro: 17.02, servico: 17.98 }), { servico: 17.98, produto: 71.92, itens: [{ publicacao: 'livro', valor: 17.02 }, { publicacao: 'revista', valor: 54.9 }] });
+  assert.deepEqual(compor(899, { revista: 658.8, livro: 60.4, servico: 179.8 }).produto, 719.2);
   for (let c = 1; c < 160000; c += 37) { const d = compor(c / 100, p); assert.equal(Math.round(d.servico * 100) + Math.round(d.produto * 100), c); }
 }
 assert.deepEqual(faltaParaLigar(cfg), []);
