@@ -1,6 +1,6 @@
 // Integração Homio (11/11): leitura do corpo do webhook, segredo, token de ativação e decisão do link.
 // Sem rede e sem banco — só as regras de api/_homio.js.
-import { lerLeadHomio, campanhaDe, segredoConfere, tokenAtivacao, hashToken, decidirAtivacao, corpoAvisoHomio, textoAtivacao, escolherParaSincronia } from '../../api/_homio.js';
+import { lerLeadHomio, campanhaDe, segredoConfere, tokenAtivacao, hashToken, decidirAtivacao, corpoAvisoHomio, textoAtivacao, linkWhatsAtivacao, escolherParaSincronia } from '../../api/_homio.js';
 
 let ok = 0, falhas = 0;
 const eq = (nome, a, b) => { const passou = JSON.stringify(a) === JSON.stringify(b); passou ? ok++ : falhas++; if (!passou) console.log(`✗ ${nome}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
@@ -108,5 +108,9 @@ eq('sincronia: limite zero não manda nada', escolherParaSincronia(contatos, [],
 const corpoSinc = lerLeadHomio(sinc.escolhidos[1].corpo);
 eq('sincronia: corpo passa na leitura do /api/homio-lead', [corpoSinc.faltando, corpoSinc.nome], [[], 'Ana']);
 
+// 29/12: cadastro da página ganha o caminho grátis para o WhatsApp.
+eq('inscrito pela página recebe o link do WhatsApp', ['lancamento', 'lanc-20261222', undefined].every((c) => /^https:\/\/wa\.me\/551151044959\?text=/.test(linkWhatsAtivacao(c))), true);
+eq('texto do link fala em inscrição', /inscri/.test(decodeURIComponent(linkWhatsAtivacao('lancamento'))), true);
+eq('conta pedida no WhatsApp e retroativo ficam sem o botão', [linkWhatsAtivacao('whatsapp'), linkWhatsAtivacao('retroativo-2026')], [null, null]);
 console.log(`homio-lead: ${ok} ok, ${falhas} falha(s)`);
 if (falhas) process.exit(1);

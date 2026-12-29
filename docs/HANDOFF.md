@@ -5,6 +5,16 @@
 ---
 
 
+## 29/12 — Cadastro da página sem WhatsApp e campanhas de janeiro
+- **Causa:** a página nunca mandou WhatsApp. O que parecia envio automático de 08 a 15/12 eram os lotes PAGOS #1 (15/12) e #3 (17/12), disparados à mão na tela de Atendimento; os cadastros
+  de 21/12 em diante não tiveram lote de convite. Fora da janela de 24 h o sistema não inicia conversa (`wa.sistema_so_na_janela`), e isso continua valendo.
+- **Conserto sem custo:** o e-mail de ativação ganhou o botão "Falar no WhatsApp" (`linkWhatsAtivacao`, `_homio.js`/`_homio-io.js`). A pessoa escreve primeiro, a janela abre e o Fred atende.
+  Não aparece na conta pedida pelo WhatsApp nem no retroativo. Teste: `npm run testar:homio-lead`. O e-mail é aberto por cerca de 1 em cada 3: o ganho maior é o mesmo botão na página de obrigado (Homio).
+- **Lançamento da Assessoria até 31/01** e perguntas alinhadas à regra de 28/12 (reserva em pergunta aberta): `20261229_assessoria_ate_31_01.sql`, aplicada.
+- **Campanhas de janeiro (dono):** R$ 3.500 meio a meio, 01 a 31/01, R$ 56,45 por dia cada, ajuste pelo desempenho. Em RASCUNHO na Meta: WhatsApp Assessoria `120251243602370420`
+  e Página Homio `120251243602750420`. Publicar rascunho já ATIVA: só com ok do dono.
+- **Prioridade (dono):** o curso vendido pelo Fred e pelo Hotwebinar dá menos trabalho; a Assessoria ganha mais por venda, mas exige mão de obra. Comparar pelo ganho por hora da equipe.
+
 ## 28/12 — Jeito de conversar do Fred: aprender ou a equipe faz
 - **Regra do dono:** quem tem R$ 100 mil ou mais diz se quer APRENDER ou que FAÇAM POR ELE; isso define curso × Assessoria. Quem não tem o perfil aprende e junta a reserva, dito sem recusa.
 - **Reserva em pergunta aberta (dono):** não cita R$ 100 mil antes da resposta; abaixo disso, explica que normalmente é o mínimo e que há casos específicos (parcelamento judicial, financiamento).

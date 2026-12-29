@@ -263,7 +263,7 @@
     "testar:emiliomatos-veiculos": "node scripts/testes/emiliomatos-veiculos.mjs",
     "testar:motor-freio": "node scripts/testes/motor-freio-banco.mjs",
     "testar:motor-encerrado": "node scripts/testes/motor-encerrado-na-pagina.mjs",
-    "testar:homio-lead": "node scripts/testes/homio-lead.mjs",
+    "testar:homio-lead": "node scripts/testes/homio-lead.mjs && node scripts/testes/homio-email-ativacao.mjs",
     "testar:baldes-fontes": "node scripts/testes/baldes-fontes.mjs",
     "testar:suporte-lei": "node scripts/testes/suporte-lei.mjs",
     "testar:gestao-encerramento": "node scripts/testes/gestao-encerramento.mjs",

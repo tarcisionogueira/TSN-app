@@ -107,6 +107,19 @@ export function textoAtivacao(campanha) {
   };
 }
 
+/**
+ * Botão "Falar no WhatsApp" do e-mail de ativação (29/12). Quem se cadastra pela PÁGINA não recebe WhatsApp do sistema:
+ * mensagem iniciada por nós fora da janela de 24 h é modelo pago (`regra_negocio` wa.sistema_so_na_janela). Quem toca no
+ * botão escreve primeiro, a janela abre sem custo e a IA atende. "inscrição" no texto também conta para o lembrete da
+ * palestra (RE_FALOU_PALESTRA). Só para quem se inscreveu: a conta pedida no WhatsApp já conversa com a gente, e o
+ * retroativo não se inscreveu em nada. Puro, testável.
+ */
+export function linkWhatsAtivacao(campanha) {
+  const c = String(campanha || '');
+  if (c === 'whatsapp' || c.startsWith('retro')) return null;
+  return `https://wa.me/551151044959?text=${encodeURIComponent('Oi! Fiz minha inscrição pela página e quero falar com a equipe.')}`;
+}
+
 /** Compara o segredo sem vazar tempo. Segredo não configurado = recusa (falha fechada). */
 export function segredoConfere(recebido, esperado) {
   const a = Buffer.from(texto(recebido));

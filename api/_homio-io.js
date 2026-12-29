@@ -11,7 +11,7 @@
  *                         HOMIO_WEBHOOK_SECRET no cabeçalho `x-webhook-secret`
  */
 import { enviarEmail } from './_email.js';
-import { tokenAtivacao, corpoAvisoHomio, textoAtivacao, veioDeForaDaHomio } from './_homio.js';
+import { tokenAtivacao, corpoAvisoHomio, textoAtivacao, linkWhatsAtivacao, veioDeForaDaHomio } from './_homio.js';
 
 export const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 export const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -68,6 +68,9 @@ export async function enviarEmailAtivacao(lead) {
   const primeiro = String(lead.nome || '').split(' ')[0];
   const saudacao = primeiro ? `Olá, ${primeiro}!` : 'Olá!';
   const { assunto, abertura } = textoAtivacao(lead.campanha);
+  // Medido em 29/12: nenhum cadastro da página recebia WhatsApp, e o e-mail não dizia onde falar com a equipe.
+  const whats = linkWhatsAtivacao(lead.campanha);
+  const convite = 'Quer comprar um imóvel em leilão ou ficou com alguma dúvida? Chame a nossa equipe no WhatsApp.';
   const paragrafos = [
     abertura,
     'Para entrar, é só ativar a conta e criar a sua senha pelo botão abaixo. O link vale por 30 dias.',
@@ -83,11 +86,14 @@ export async function enviarEmailAtivacao(lead) {
         <p>${esc(saudacao)}</p>
         ${paragrafos.slice(0, 2).map((p) => `<p>${esc(p)}</p>`).join('')}
         <p style="margin:22px 0"><a href="${esc(link)}" style="background:#1d4ed8;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Ativar minha conta</a></p>
-        ${paragrafos.slice(2).map((p) => `<p>${esc(p)}</p>`).join('')}
+        <p>${esc(paragrafos[2])}</p>
+        ${whats ? `<p>${esc(convite)}</p>
+        <p style="margin:22px 0"><a href="${esc(whats)}" style="background:#16a34a;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Falar no WhatsApp</a></p>` : ''}
+        <p>${esc(paragrafos[3])}</p>
         <p>Atenciosamente,</p>
         <p>Tarcísio Nogueira<br>BidPro Brasil</p>
       </div>`,
-      text: `${saudacao}\n\n${paragrafos[0]}\n\n${paragrafos[1]}\n\n${link}\n\n${paragrafos[2]}\n\n${paragrafos[3]}\n\nAtenciosamente,\n\nTarcísio Nogueira\nBidPro Brasil`,
+      text: `${saudacao}\n\n${paragrafos[0]}\n\n${paragrafos[1]}\n\n${link}\n\n${paragrafos[2]}\n\n${whats ? `${convite}\n\n${whats}\n\n` : ''}${paragrafos[3]}\n\nAtenciosamente,\n\nTarcísio Nogueira\nBidPro Brasil`,
       meta: { userId: lead.user_id, tipo: 'homio_ativacao' },
     });
   } catch (e) {
