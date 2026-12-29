@@ -22,6 +22,15 @@ export const ehProfissional = (falas = []) => falas.some((f) => RE_PROFISSIONAL.
 // "Vou vender meu apartamento", "depende da venda da casa": sem a IA para ler o contexto, a reserva é perguntada de novo.
 const RE_BEM_A_VENDER = /\b(?:vou|vamos|preciso|pretendo|quero|estou|falta|quando|assim que|depende|depois)\b.{0,40}\bvend(?:er|endo|a|o)\b/;
 
+const RE_ARREMATOU = /\b(?:arrematei|arrematamos|(?:meu|minha) \w+ arrematou|(?:comprei|compramos)\b[^.?!]{0,40}\bleil(?:ao|oes))\b/;
+const RE_PROBLEMA = /desocup|\bocupad|\bposse\b|\bimissao|\bmorador|\bmorando\b|\binquilin|\binvas|\bdespej|\bameac|\bnao (?:consigo|consegui|conseguimos|sai|saem|quer sair|querem)\b|\bembarg|\banul|\bproblema|\btravad|\bdivida|\bcarta de arrematacao\b|\bregistr/;
+const RE_JA_RESOLVEU = /\b(?:ja (?:resolvi|resolveu|desocupei|desocupou|estou na posse|tomei posse)|deu tudo certo)\b/;
+/** JÁ ARREMATOU E ESTÁ COM PROBLEMA (29/12, dono: ocupado há mais de 1 ano, ameaça; "pode virar assessoria, pode agendar"). Puro. */
+export function arremateComProblema(falas = []) {
+  const ts = falas.map(plano);
+  return ts.some((t) => RE_ARREMATOU.test(t)) && ts.some((t) => RE_PROBLEMA.test(t)) && !ts.some((t) => RE_JA_RESOLVEU.test(t));
+}
+
 // Só a faixa que PROVA um lado conta: "50 a 150 mil" não diz se chega a R$ 100 mil.
 const FAIXA = { ate_50k: 50000, '150_400k': 150000, '400k_1mi': 400000, acima_1mi: 1000000 };
 /** Dossiê (colunas de `perfis`) → os quatro dados da reunião. Puro. */
@@ -39,16 +48,18 @@ export function dadosDoDossie(p = {}) {
 }
 
 /** A decisão. `apta` só com os quatro dados e nenhum impedimento. Puro. */
-export function decidirReuniao({ cidade = null, objetivo = null, momento = null, capital = null, dependeDeVenda = false, profissional = false, resumo = '' } = {}) {
+export function decidirReuniao({ cidade = null, objetivo = null, momento = null, capital = null, dependeDeVenda = false, profissional = false, resumo = '', arremateProblema = false } = {}) {
   const semReserva = capital != null ? Number(capital) < RESERVA_MINIMA : dependeDeVenda;
   const fora = profissional ? 'profissional' : semReserva ? (dependeDeVenda ? 'venda' : 'reserva') : momento === 'aprender' ? 'aprender' : null;
   // A reserva vem antes do caminho (28/12, dono): quem não chega aos R$ 100 mil nem ouve "a equipe faz por você".
   const falta = [!cidade && 'cidade', !objetivo && 'objetivo', capital == null && 'reserva', !momento && 'momento'].filter(Boolean);
   const caso = [cidade && `Cidade: ${cidade}`, objetivo && `Objetivo: ${objetivo}`, momento && `Momento: ${momento === 'comprar' ? 'quer que a equipe faça por ela' : 'quer aprender a fazer'}`,
     capital != null && `Reserva disponível: ${Number(capital) === RESERVA_MINIMA ? `${reais(capital)} ou mais` : reais(capital)}`].filter(Boolean).join(' · ');
+  // Quem já arrematou e está com problema vai ao especialista sem a régua de compra: o que falta a ela não é reserva.
+  if (arremateProblema) return { apta: true, fora: null, falta: [], quase: false, arremateProblema: true, resumo: ['JÁ ARREMATOU e está com problema (não é compra nova).', caso, String(resumo || '').trim()].filter(Boolean).join('\n').slice(0, 1000) };
   return { apta: !fora && !falta.length, fora, falta: fora ? [] : falta, quase: fora === 'aprender' && falta.length === 0, resumo: [caso, String(resumo || '').trim()].filter(Boolean).join('\n').slice(0, 1000) };
 }
-export const decidirPeloDossie = (dossie, falas = []) => decidirReuniao({ ...dadosDoDossie(dossie), profissional: ehProfissional(falas) });
+export const decidirPeloDossie = (dossie, falas = []) => decidirReuniao({ ...dadosDoDossie(dossie), profissional: ehProfissional(falas), arremateProblema: arremateComProblema(falas) });
 
 export const PERGUNTAS_REUNIAO = {
   cidade: ['Em qual cidade ou região você procura?', 'Que lugar você tem em mente para comprar?'],
@@ -112,7 +123,7 @@ const pedido = (conversa) => `Campos do JSON:
 - "reserva_fala": a mensagem da PESSOA de onde saiu a reserva, copiada exatamente; null se não há.
 - "depende_de_venda": true se o dinheiro da compra depende de vender um bem que ainda não foi vendido.
 - "profissional": true se ela é corretor, advogado, imobiliária, assessor ou construtor e NÃO procura imóvel para ela mesma.
-- "resumo": até 2 frases neutras com o caso dela (tipo de imóvel, prazo, dúvida ou medo principal), só com o que ela disse.
+- "resumo": até 2 frases neutras com o caso dela (tipo de imóvel, prazo, dúvida ou medo principal; se já arrematou e teve problema, o que aconteceu, há quanto tempo e onde fica), só com o que ela disse.
 
 CONVERSA:
 ${conversa}`;
@@ -174,7 +185,7 @@ export async function qualificarParaReuniao({ sb, tel, conv = {}, falas = [], ia
     if (!r?.texto) throw new Error('IA sem resposta');
     lida = interpretarLeitura(r.texto, dela);
   } catch (e) { console.error('[wa-qualificacao] conversa não lida pela IA, vale só a ficha:', e?.message || e); }
-  return { ...comUltimoCaso(decidirReuniao(juntarDados(lida, ficha, dela)), hist.map((m) => ({ nossa: m.autor !== 'pessoa', texto: String(m.texto) }))), nossas };
+  return { ...comUltimoCaso(decidirReuniao({ ...juntarDados(lida, ficha, dela), arremateProblema: arremateComProblema(dela) }), hist.map((m) => ({ nossa: m.autor !== 'pessoa', texto: String(m.texto) }))), nossas };
 }
 
 // ─── Formulário do site (/agendar) ───────────────────────────────────────────────────────────────────────────────────
@@ -188,8 +199,8 @@ export function decidirPeloFormulario(b = {}) {
   if (!Object.hasOwn(OBJETIVOS, b.objetivo)) return { erro: 'Escolha o seu objetivo.' };
   if (!MOMENTOS.includes(b.momento)) return { erro: 'Diga se você quer que a equipe faça por você ou aprender a fazer.' };
   if (!Object.hasOwn(FAIXAS_SITE, b.reserva)) return { erro: 'Escolha quanto você tem disponível hoje.' };
-  const q = decidirReuniao({ cidade, objetivo: OBJETIVOS[b.objetivo], momento: b.momento, capital: FAIXAS_SITE[b.reserva], profissional: b.objetivo === 'clientes' });
   const livre = String(b.resumo || '').trim();
+  const q = decidirReuniao({ cidade, objetivo: OBJETIVOS[b.objetivo], momento: b.momento, capital: FAIXAS_SITE[b.reserva], profissional: b.objetivo === 'clientes', arremateProblema: arremateComProblema([livre]) });
   return { ...q, motivo: q.fora && POR_QUE[q.fora], sugestao: q.fora === 'profissional' ? 'investidor_pro' : 'curso',
-    resumo: `Cidade: ${cidade} · Objetivo: ${OBJETIVOS[b.objetivo]} · Momento: quer que a equipe faça por ela · Reserva disponível: ${NOME_FAIXA[b.reserva]}${livre ? `\n${livre}` : ''}`.slice(0, 1000) };
+    resumo: `${q.arremateProblema ? 'JÁ ARREMATOU e está com problema.\n' : ''}Cidade: ${cidade} · Objetivo: ${OBJETIVOS[b.objetivo]} · Momento: quer que a equipe faça por ela · Reserva disponível: ${NOME_FAIXA[b.reserva]}${livre ? `\n${livre}` : ''}`.slice(0, 1000) };
 }

@@ -1,6 +1,6 @@
 // 27/12 (dono): reunião só para quem tem o perfil da Assessoria. Conversas e pessoas inventadas; banco e IA simulados.
 import assert from 'node:assert/strict';
-import { decidirReuniao, dadosDoDossie, decidirPeloDossie, ehProfissional, interpretarLeitura, valorDaFala, textoSemReuniao, qualificarParaReuniao, decidirPeloFormulario, PERGUNTAS_REUNIAO, comUltimoCaso } from '../../api/_wa-qualificacao.js';
+import { decidirReuniao, dadosDoDossie, decidirPeloDossie, ehProfissional, interpretarLeitura, valorDaFala, textoSemReuniao, qualificarParaReuniao, decidirPeloFormulario, PERGUNTAS_REUNIAO, comUltimoCaso, arremateComProblema } from '../../api/_wa-qualificacao.js';
 import { perguntaDoProduto } from '../../api/_wa-venda.js';
 const cheia = { cidade: 'Santos/SP', objetivo: 'morar', momento: 'comprar', capital: 100000 };
 
@@ -37,6 +37,12 @@ const pede = E('Prefiro falar com um especialista antes');
 const uc = comUltimoCaso(aprende, [...ofertas, pede]); assert.ok(uc.apta && uc.ultimoCaso); assert.equal(uc.fora, null); assert.match(uc.resumo, /não fechou e pediu/);
 for (const h of [ofertas, [pede, ...ofertas], [ofertas[0], pede], [...ofertas, E('não quero falar com especialista')], [...ofertas, N('Quer falar com um especialista?')]]) assert.equal(comUltimoCaso(aprende, h).apta, false);
 for (const x of [{ capital: 60000 }, { capital: null }, { cidade: null }, { profissional: true }]) assert.equal(comUltimoCaso(decidirReuniao({ ...cheia, momento: 'aprender', ...x }), [...ofertas, pede]).apta, false, JSON.stringify(x));
+
+// 29/12 (dono): já arrematou e está com problema = pode agendar, sem reserva; quem só pergunta, já resolveu ou ainda vai comprar, não.
+for (const f of [['Eu arrematei uma casa,tem mais de 1 ano não consegui desocupar'], ['arrematei uma casa', 'a pessoa está me ameaçando'], ['Meu pai arrematou um apartamento e o morador não sai'], ['Comprei num leilão da Caixa e está ocupado']]) {
+  assert.ok(arremateComProblema(f), f[0]); const d = decidirPeloDossie({ faixa_capital: 'ate_50k' }, f); assert.ok(d.apta && !d.fora); assert.match(d.resumo, /JÁ ARREMATOU/);
+}
+for (const f of [['Quero arrematar uma casa mas tenho medo de imóvel ocupado'], ['Arrematei uma casa ano passado e quero outra'], ['Arrematei uma casa ocupada, já desocupou, quero outra'], ['Se eu arrematar e não conseguir desocupar?'], []]) assert.ok(!arremateComProblema(f), f[0]);
 
 // Leitura da IA: reserva sem a fala que a prova não vale; lixo lança.
 const J = (x) => JSON.stringify({ cidade: 'Santos', objetivo: 'morar', momento: 'comprar', reserva: null, reserva_fala: null, depende_de_venda: false, profissional: false, resumo: 'Quer casa.', ...x });
@@ -77,3 +83,4 @@ for (const x of [{ cidade: '' }, { objetivo: 'x' }, { momento: '' }, { reserva: 
 assert.ok(decidirPeloFormulario({}).erro, 'chamada antiga, sem os campos, não reserva');
 for (const [x, s] of [[{ reserva: 'menos_100' }, 'curso'], [{ momento: 'aprender' }, 'curso'], [{ objetivo: 'clientes' }, 'investidor_pro']]) { const q = decidirPeloFormulario({ ...F, ...x }); assert.equal(q.apta, false); assert.equal(q.sugestao, s); assert.ok(q.motivo); }
 console.log('✓ reunião só para quem tem o perfil da Assessoria');
+const siteArr = decidirPeloFormulario({ cidade: 'Salvador', objetivo: 'morar', momento: 'comprar', reserva: 'menos_100', resumo: 'Arrematei uma casa e não consigo a posse' }); assert.ok(siteArr.apta); assert.match(siteArr.resumo, /JÁ ARREMATOU/);

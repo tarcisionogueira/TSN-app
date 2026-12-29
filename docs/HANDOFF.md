@@ -5,6 +5,11 @@
 ---
 
 
+## 29/12: Quem já arrematou e está com problema pode agendar a reunião
+
+- **Regra (dono):** ocupação, posse, ameaça, registro ou dívida num arremate próprio = caso para a Assessoria; agenda sem exigir R$ 100 mil. Detector `arremateComProblema` (`api/_wa-qualificacao.js`), bloco `textoArremateComProblema` (`api/_wa-reuniao.js`), vale no WhatsApp e no formulário do site.
+- **Ensaio sem enviar:** `whatsapp-responder?acao=ensaio&agenda=1&tema=arremate`; a venda da turma: `tema=turma`.
+
 ## 29/12 (noite) — Convite da aula de 05/01: Fred, e-mail e WhatsApp
 - **Fred:** convida também quem tem menos de R$ 100 mil (diretriz 44 e código, publicados). Quem vem pela campanha da Assessoria não é convidado.
 - **E-mail:** `campanha-ppa7d-enfileirar` com a página como botão principal e `?quando=AAAA-MM-DD` (9h de Brasília). `campanha_publico_quente_frio` agora inclui pagantes e exclui quem assistiu ou já se inscreveu. **Agendado com ok do dono:** 795 convites na fila para 02/01 9h (limpeza da fila às 8h20); lembrete montado em 04/01 8h10. Disparo: workflow `cron-manual.yml`.
