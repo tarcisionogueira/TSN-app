@@ -101,6 +101,7 @@ export default function Membros() {
   const [erroCatalogo, setErroCatalogo] = useState('');
   const [tentativa, setTentativa] = useState(0);
   const [posse, setPosse] = useState(null); // Set de 'tipo:id' comprados; null = não sei (falha ou suporte)
+  const [bonus, setBonus] = useState(new Set()); // 'tipo:id' recebidos como bônus de outra compra (via_bonus)
   const [leitura, setLeitura] = useState({}); // { [ebook_id]: {pct, pagina, total_paginas} }
   const [categoria, setCategoria] = useState('Todos');
   const [ehParceiro, setEhParceiro] = useState(false);
@@ -173,11 +174,13 @@ export default function Membros() {
 
   // Compras avulsas (curso e eBook). Suporte = não sei (a RLS só mostra as compras do PRÓPRIO usuário, vazio sem erro).
   useEffect(() => {
-    if (!user?.id || suporte) { setPosse(null); return; }
-    supabase.from('compras_produtos').select('produto_tipo, produto_id').eq('user_id', user.id).in('produto_tipo', ['curso', 'ebook']).eq('status', 'ativo') // padrao-ok: o suporte sai na linha de cima (posse desconhecida); aqui o usuário é o próprio aluno
+    if (!user?.id || suporte) { setPosse(null); setBonus(new Set()); return; }
+    supabase.from('compras_produtos').select('produto_tipo, produto_id, via_bonus').eq('user_id', user.id).in('produto_tipo', ['curso', 'ebook']).eq('status', 'ativo') // padrao-ok: o suporte sai na linha de cima (posse desconhecida); aqui o usuário é o próprio aluno
       .then(({ data, error }) => {
         if (error) { console.warn('[membros] compras ilegiveis:', error.message); setPosse(null); return; }
-        setPosse(new Set((data || []).map((r) => `${r.produto_tipo}:${r.produto_id}`)));
+        const chaves = (linhas) => new Set(linhas.map((r) => `${r.produto_tipo}:${r.produto_id}`));
+        setPosse(chaves(data || []));
+        setBonus(chaves((data || []).filter((r) => r.via_bonus)));
       });
   }, [user?.id, suporte]);
 
@@ -216,11 +219,15 @@ export default function Membros() {
   };
   const categorias = [...new Set(cursos.map((c) => c.categoria).filter(Boolean))];
   const filtrados = comPct.filter((c) => categoria === 'Todos' || c.categoria === categoria);
-  const meus = filtrados.filter((c) => situacao(c) !== 'disponivel');
+  // Bônus em seção própria (29/12, dono): quem compra a turma precisa VER que eles foram liberados.
+  const ehBonus = (c) => bonus.has(`curso:${c.id}`);
+  const meus = filtrados.filter((c) => situacao(c) !== 'disponivel' && !ehBonus(c));
+  const meusBonus = filtrados.filter(ehBonus);
+  const temEbookBonus = ebooks.some((e) => bonus.has(`ebook:${e.id}`));
   const disponiveis = filtrados.filter((c) => situacao(c) === 'disponivel');
   const continuar = progressoErro ? null
     : comPct.filter((c) => situacao(c) === 'meu' && c.pct > 0 && c.pct < 100).sort((a, b) => b.pct - a.pct)[0] || null;
-  const destaque = progressoErro ? null : continuar || comPct.find((c) => situacao(c) === 'meu' && c.pct < 100 && Number(c.preco) > 0) || null;
+  const destaque = progressoErro ? null : continuar || comPct.find((c) => situacao(c) === 'meu' && !ehBonus(c) && c.pct < 100 && Number(c.preco) > 0) || null;
   // Topo próprio (29/12, dono): imóvel aqui, foto do Tarcísio só na capa do curso — antes era a mesma em tudo.
   const bannerHero = destaque ? '/topo-area-membros.jpg' : null;
   const ehEquipe = ['admin', 'analista', 'consultor', 'advogado'].includes(plano);
@@ -251,6 +258,7 @@ export default function Membros() {
           <CapaCurso curso={c} preencher proporcao="16/9" raio={0} legenda={c.capa_url ? null : c.categoria} />
         </div>
         <div style={{ padding: largo ? '18px 22px' : '14px 16px', display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 0 }}>
+          {ehBonus(c) && <div style={{ alignSelf: 'flex-start', fontSize: 11.5, fontWeight: 800, color: '#0b1220', background: '#34d399', borderRadius: 6, padding: '3px 9px' }}>Bônus liberado</div>}
           {c.nivel && <div style={{ fontSize: 11, fontWeight: 800, color: V.dourado, textTransform: 'uppercase', letterSpacing: 1 }}>{c.nivel}</div>}
           <div style={{ fontSize: largo ? 18 : 15, fontWeight: 900, color: '#fff', lineHeight: 1.3 }}>{c.titulo}</div>
           {c.subtitulo && <div style={{ fontSize: 13, color: V.textoSuave, lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{c.subtitulo}</div>}
@@ -351,6 +359,7 @@ export default function Membros() {
 
         {user?.id && <div style={{ marginTop: 22 }}><MinhasNotas userId={user.id} /></div>}
         {!carregando && meus.length > 0 && (<>{secaoTitulo('Meus cursos')}<Lista itens={meus} /></>)}
+        {!carregando && meusBonus.length > 0 && (<>{secaoTitulo('Seus bônus liberados', `Vieram com a sua compra: é só abrir e assistir.${temEbookBonus ? ' Os livros e o guia do bônus estão em eBooks e materiais, mais abaixo.' : ''}`)}<Lista itens={meusBonus} /></>)}
         {!carregando && disponiveis.length > 0 && (<>{secaoTitulo('Disponíveis para você', 'Treinamentos que você ainda não tem')}<Lista itens={disponiveis} /></>)}
         {!carregando && !erroCatalogo && !cursos.length && (
           <div style={{ marginTop: 30, color: V.textoSuave, fontSize: 14 }}>Nenhum curso publicado ainda.</div>
@@ -371,7 +380,10 @@ export default function Membros() {
             {secaoTitulo(tituloSecao, sub)}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 18 }}>
               {lista.map((eb) => {
-                const ac = acessoMaterial(eb, plano);
+                // Quem já tem não vê preço: bônus, comprado ou incluso no plano. A equipe segue vendo o preço de venda.
+                const chave = `ebook:${eb.id}`;
+                const ac = bonus.has(chave) ? { txt: 'Bônus liberado' } : posse?.has(chave) ? { txt: 'Liberado' }
+                  : !ehEquipe && Number(eb.preco) > 0 && ebookLiberadoPorPlano(eb, plano) ? { txt: 'Incluso no seu plano' } : acessoMaterial(eb, plano);
                 // Não tem o livro → página de venda. Posse desconhecida → a tela do livro decide.
                 const aVenda = !!posse && !ebookLiberadoPorPlano(eb, plano) && !posse.has(`ebook:${eb.id}`);
                 const lp = leitura[eb.id];
