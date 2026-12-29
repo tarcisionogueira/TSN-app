@@ -1284,7 +1284,7 @@ function paginaReembolso() {
 async function paginaEducacao() {
   const campos = 'id,titulo,descricao,capa_url,preco,gratuito';
   const [c, e] = await Promise.all([
-    sb(`cursos_admin?ativo=eq.true&select=${campos},subtitulo&order=criado_em.asc`),
+    sb(`cursos_admin?ativo=eq.true&select=${campos},subtitulo,slug&order=criado_em.asc`),
     sb(`ebooks_admin?ativo=eq.true&select=${campos}&order=criado_em.asc`),
   ]);
   const itens = [
@@ -1297,8 +1297,10 @@ async function paginaEducacao() {
   const resumo = (t) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > 180 ? `${x.slice(0, 177)}…` : x; };
   const cards = itens.map((p) => {
     const preco = p.gratuito ? 'Grátis' : brlCentavos(p.preco);
+    // Capa em pé do PPA7D (a mesma de utils/vitrineCurso.js); as deitadas entram inteiras, sem cortar rosto nem título (29/12).
+    const capa = p.slug === 'ppa7d' ? '/capa-curso-ppa7d-vertical.jpg' : p.capa_url;
     return `<a href="${esc(url(p))}" style="display:block;background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;text-decoration:none;color:inherit">
-      ${p.capa_url ? `<img src="${esc(p.capa_url)}" alt="Capa: ${esc(p.titulo)}" loading="lazy" style="width:100%;aspect-ratio:3/4;object-fit:cover;background:#f1f5f9"/>` : ''}
+      ${capa ? `<img src="${esc(capa)}" alt="Capa: ${esc(p.titulo)}" loading="lazy" style="width:100%;height:auto;aspect-ratio:2/3;object-fit:contain;background:#0a1f3d"/>` : ''}
       <div style="padding:14px 16px">
         <div style="font-size:11px;font-weight:700;color:#0D63DB;text-transform:uppercase;letter-spacing:.5px">${esc(p.rotulo)}</div>
         <h2 style="font-size:17px;margin:6px 0 8px;color:#0f172a;line-height:1.3">${esc(p.titulo)}</h2>
