@@ -2379,6 +2379,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
     negocia_sim: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Achei caro'), I(`Entendo, Rui. ${PERGUNTA_NEGOCIACAO}`), P('Fecharia sim')] },
     negocia_sim_com_duvida: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Achei caro'), I(`Entendo, Rui. ${PERGUNTA_NEGOCIACAO}`), P('Fecho sim, mas dá pra parcelar no cartão?')] },
     negocia_quanto: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Achei caro'), I(`Entendo, Rui. ${PERGUNTA_NEGOCIACAO}`), P('Depende, quanto ficaria?')] },
+    negocia_so_o_preco: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Achei caro'), I(`Entendo, Rui. ${PERGUNTA_NEGOCIACAO}`), P('Quanto?'), I('É só o valor que falta para você ou tem outra dúvida?'), P('É só o preço mesmo')] },
     negocia_nao: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Achei caro'), I(`Entendo, Rui. ${PERGUNTA_NEGOCIACAO}`), P('Vou pensar')] },
   };
   // `&tema=arremate` (29/12, comentário do Instagram): quem já arrematou e está com problema vai para a agenda.

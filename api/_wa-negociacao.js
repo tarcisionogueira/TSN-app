@@ -15,7 +15,13 @@ const texto = (m) => String(m?.conteudo || '');
 const eDela = (m) => m?.autor_tipo === 'cliente';
 const preco = (v) => new RegExp(`R\\$\\s?${Number(v)}(?!\\d)`);
 
-const disseSim = (falas) => falas.some((t) => RE_SIM.test(t)) && !falas.some((t) => RE_NAO.test(t));
+// Perguntamos "é só o valor que falta?" e ela confirmou: volta a pergunta de fechar (o ensaio de 29/12 parava aqui).
+const RE_PERGUNTA_VALOR = /\b(?:valor|pre[çc]o)\b[^?]*\?/i;
+const RE_E_O_VALOR = /^\W*(?:sim|isso|s[óo]|[ée] (?:s[óo]|o|mais o|isso))\b|\b(?:valor|pre[çc]o|dinheiro|grana)\b/i;
+/** "Se fizer por 500 eu fecho": disse que fecha e o valor dela cobre o negociado (497 a 996). */
+const fechaPorValor = (falas) => falas.some((t) => /\b(?:fecho|fecharia|topo|toparia|compro|compraria|pago|pagaria)\b/i.test(t) && !/\bn[ãa]o\b/i.test(t)
+  && (t.match(/\d[\d.]*/g) || []).some((v) => { const n = Number(v.replace(/\./g, '')); return n >= 497 && n < 997; }));
+const disseSim = (falas) => fechaPorValor(falas) || falas.some((t) => RE_SIM.test(t)) && !falas.some((t) => RE_NAO.test(t));
 
 /**
  * Etapa de agora: null (nada a negociar) · 'perguntar' (questionou o preço que já dissemos) · 'aguardar' (perguntamos e a resposta
@@ -30,7 +36,12 @@ export function etapaNegociacao(mensagens = [], precoTurma = 997) {
   let k = i; while (k > 0 && !eDela(mensagens[k - 1])) k -= 1;
   if (mensagens.slice(k, i + 1).some((m) => RE_PERGUNTOU.test(texto(m)))) return disseSim(falas) ? 'liberar' : 'aguardar';
   const nossas = mensagens.filter((m) => !eDela(m)).map(texto);
-  if (!nossas.some((t) => preco(precoTurma).test(t)) || nossas.filter((t) => RE_PERGUNTOU.test(t)).length >= 2) return null;
+  const jaPerguntou = nossas.filter((t) => RE_PERGUNTOU.test(t)).length;
+  if (jaPerguntou) {
+    if (fechaPorValor(falas) || falas.some((t) => /^\W*(?:eu )?(?:fecho|fecharia|topo|toparia)\b/i.test(t) && !RE_NAO.test(t))) return 'liberar';
+    if (jaPerguntou < 2 && RE_PERGUNTA_VALOR.test(mensagens.slice(k, i + 1).map(texto).join(' ')) && falas.some((t) => RE_E_O_VALOR.test(t)) && !falas.some((t) => RE_NAO.test(t))) return 'perguntar';
+  }
+  if (!nossas.some((t) => preco(precoTurma).test(t)) || jaPerguntou >= 2) return null;
   return falas.some((t) => RE_QUESTIONOU.test(t)) ? 'perguntar' : null;
 }
 
@@ -38,7 +49,7 @@ export function etapaNegociacao(mensagens = [], precoTurma = 997) {
 export function instrucaoNegociacao(etapa, { valor = '', parcela = '', link = '' } = {}) {
   const t = '\n\n## NEGOCIAÇÃO DO TREINAMENTO (dono, 29/12; vale acima da regra de desconto da ficha e antes de sugerir o Investidor Pro): ';
   if (etapa === 'perguntar') return `${t}ela questionou o preço. Em até 3 frases: reconheça sem discutir, lembre que os R$ 997 já são com desconto sobre R$ 1.497 e diga UM ganho ligado ao que ela contou (não liste os bônus). Termine com esta pergunta, e só ela: "${PERGUNTA_NEGOCIACAO}" Não diga nem insinue valor, não mande link, não crie prazo nem vaga, e não diga que depende de outra pessoa. Se ela citar os R$ 397, diga com franqueza que foi uma condição daquele lançamento, já encerrada.`;
-  if (etapa === 'aguardar') return `${t}você perguntou se ela fecharia com um valor melhor e a resposta não foi um sim. Não diga nem insinue valor e não repita a pergunta igual. Perguntou "quanto?" ou disse "depende": diga que antes quer entender se é só o valor que falta e pergunte isso. Trouxe outra dúvida: responda a ela primeiro. Disse não ou "vou pensar": pergunte uma vez, com leveza, o que mais pesa; se já perguntou, respeite e deixe a porta aberta. Se o problema é mesmo dinheiro agora, apresente o Investidor Pro mensal.`;
+  if (etapa === 'aguardar') return `${t}você perguntou se ela fecharia com um valor melhor e a resposta não foi um sim. Não diga nem insinue valor e não repita a pergunta igual. Perguntou "quanto?" ou disse "depende": diga que só vale a pena você tentar se for mesmo o valor que falta e pergunte se é só o valor ou se tem outra dúvida. NUNCA diga que não tem, que não existe ou que não consegue outro valor. Trouxe outra dúvida: responda a ela primeiro. Disse não ou "vou pensar": pergunte uma vez, com leveza, o que mais pesa; se já perguntou, respeite e deixe a porta aberta. Se o problema é mesmo dinheiro agora, apresente o Investidor Pro mensal.`;
   if (etapa === 'liberar' || etapa === 'liberada') return `${t}${etapa === 'liberar' ? 'ela confirmou que fecharia. Responda ao que ela perguntou e dê' : 'esta pessoa já recebeu'} a condição de ${valor}${parcela}, com o mesmo pacote da turma (1 ano do Investidor Pro e os bônus). Para ela vale este preço, não os R$ 997. Link: ${link} . Não existe valor menor: se pedir mais desconto, diga isso com gentileza. Não crie prazo.`;
   return '';
 }

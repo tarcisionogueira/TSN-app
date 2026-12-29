@@ -12,6 +12,13 @@ for (const t of ['Depende', 'Quanto?', 'Não', 'vou pensar', 'sim, mas não agor
 assert.equal(etapa([of, P('caro'), perg, I('segunda mensagem nossa'), P('sim')]), 'liberar');
 assert.equal(etapa([of, P('caro'), perg, P('sim'), I(LINK), P('caro ainda')]), 'liberada');
 assert.equal(etapa([of, P('caro'), perg, P('não'), I(`ok. ${Q}`), P('não'), I('Certo'), P('caro')]), null);   // no máximo duas vezes
+const so = I('É só o valor que falta ou tem outra dúvida?');
+for (const t of ['É só o preço mesmo', 'sim', 'o valor']) assert.equal(etapa([of, P('caro'), perg, P('quanto?'), so, P(t)]), 'perguntar', t);
+for (const t of ['tenho medo de errar', 'não é o valor']) assert.equal(etapa([of, P('caro'), perg, P('quanto?'), so, P(t)]), null, t);
+assert.equal(etapa([of, P('caro'), perg, P('quanto?'), so, P('sim'), perg, P('fecho')]), 'liberar');
+assert.equal(etapa([of, P('caro'), perg, P('quanto?'), so, P('Se fizer por 500 eu fecho')]), 'liberar');
+assert.equal(etapa([of, P('caro'), perg, P('Se for 600 eu fecho')]), 'liberar');
+for (const t of ['Se for 300 eu fecho', 'não fecho nem por 500']) assert.equal(etapa([of, P('caro'), perg, P(t)]), 'aguardar', t);
 // O valor não existe no prompt antes do sim.
 for (const e of ['perguntar', 'aguardar']) assert.doesNotMatch(instrucaoNegociacao(e, { valor: 'R$ 497,00', link: LINK }), /R\$ 497|XPTO/);
 assert.match(instrucaoNegociacao('liberar', { valor: 'R$ 497,00', link: LINK }), /R\$ 497,00[\s\S]*XPTO-123/);
