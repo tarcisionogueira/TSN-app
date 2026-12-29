@@ -21,6 +21,7 @@ export const config = { runtime: 'nodejs', maxDuration: 300 };
 import { isCronAuthorized } from './_auth.js';
 import { enviarEmail } from './_email.js';
 import { createClient } from '@supabase/supabase-js';
+import { rodarPrazoParceiro } from './_parceiro-prazo.js';
 
 const PLANOS_PAGOS = ['top2', 'top2_anual', 'assessorado', 'assessorado_anual', 'clube', 'clube_anual'];
 const DIA = 86400000;
@@ -52,6 +53,9 @@ async function handler(req) {
   const reversaoAtiva = String(process.env.ABANDONO_ATIVO || '').toLowerCase() === 'true';
   const agora = Date.now();
   let verificados = 0, avisos = 0, revertidos = 0;
+  // Prazo de 90 dias da conta Asaas (29/12): relógio próprio; se falhar, o abandono abaixo roda do mesmo jeito.
+  let prazo;
+  try { prazo = await rodarPrazoParceiro(supabase); } catch (e) { prazo = { erro: e.message }; console.error('[parceiro-prazo]', e.message); }
 
   try {
     // Parceiros com divergência em curso (relógio iniciado) e ainda não abandonados.
@@ -128,5 +132,5 @@ async function handler(req) {
   } catch (e) {
     return new Response(JSON.stringify({ error: e.message }), { status: 500 });
   }
-  return new Response(JSON.stringify({ ok: true, verificados, avisos, revertidos, reversao_ativa: reversaoAtiva }), { headers: { 'Content-Type': 'application/json' } });
+  return new Response(JSON.stringify({ ok: true, verificados, avisos, revertidos, reversao_ativa: reversaoAtiva, prazo }), { headers: { 'Content-Type': 'application/json' } });
 }

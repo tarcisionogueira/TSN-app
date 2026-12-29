@@ -50,6 +50,7 @@ export default function ChecklistParceiroAsaas({ info, aoConferir }) {
       {p.fiscal && info.fiscal && <div style={{ fontSize: 12, color: '#64748b' }}>Certificado válido até {dia(info.fiscal.certificado_ate)}. Conferido em {dia(info.fiscal.conferido_em)}.</div>}
       {!p.fiscal && !aberto && !msg && info.fiscal?.faltando?.length > 0 && <div style={{ color: '#b45309' }}>Na última conferência faltava: {info.fiscal.faltando.join('; ')}.</div>}
       {!pronto && info.exige_certificado && <div style={{ fontSize: 12, color: '#64748b' }}>Enquanto faltar algum item, suas comissões ficam guardadas no saldo.</div>}
+      {!p.fiscal && info.prazo_ate && <div style={{ fontWeight: 700, color: '#b45309' }}>Regularize até {dia(info.prazo_ate)}. Depois dessa data a parceria é encerrada.</div>}
       {!p.fiscal && !aberto && (
         <button type="button" onClick={() => { setAberto(true); setMsg(null); }} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px solid #0D63DB', background: '#fff', color: '#0D63DB', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>Conferir minha conta Asaas</button>
       )}

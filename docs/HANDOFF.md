@@ -10,7 +10,9 @@
 - **22h UTC, na main (95793f29):** termo v19 no ar; `saque.exige_asaas_certificado` e `comissao.split_exige_certificado` LIGADAS; `comissao.split_sem_requisitos` vazia.
 - **Nota de teste: RECUSADA, nada emitido.** (1) E109: o município do CLIENTE tem de ser o código real, só o da empresa é 9999999 (corrigido na
   branch); (2) L212: NBS, CST, cClassTrib e cIndOp do IBS/CBS são obrigatórios. `faltaParaLigar` passou a cobrar. O contador define os valores reais.
-- **Prazo do parceiro (proposta ao dono, sem ok ainda):** 90 dias, o mesmo dos Termos 8.1 e do `saldo-abandono-cron`, contados do 1º valor a receber.
+- **Prazo do parceiro (dono, 29/12):** 90 dias do aviso do 1º valor a receber. Regra `parceiro.prazo_regularizacao`, tabela `parceiro_prazo`,
+  `api/_parceiro-prazo.js` dentro do `saldo-abandono-cron` (avisos 0/30/60/83; encerra só com os 4 entregues). Termo **v20**. **`perda_saldo` = false**:
+  ligar só com o jurídico (#901), e mesmo assim só alcança quem aceitou a v20 e nunca o que foi ganho até 29/12/2026.
 
 - **Publicado na main (e2095ccd):** termo v18 e checklist, com a trava e a emissão desligadas. O dono já avisou o Romualdo.
 - **Decisão do dono (com o contador):** a exigência vale para TODO parceiro com valor a receber. Na branch, à espera do ok: trava também no
