@@ -2591,7 +2591,7 @@ export default function Analise() {
 
       {/* Contador de análises por role */}
       {!semLimite && (
-        <div style={{ padding:'10px 16px', borderRadius:10, background: analisesBloqueado ? '#fee2e2' : role === 'explorador' ? '#eff6ff' : '#fef3c7', color: analisesBloqueado ? '#dc2626' : role === 'explorador' ? '#084BA6' : '#92400e', fontSize:12, fontWeight:700, display:'flex', alignItems:'center', justifyContent:'space-between', gap:12 }}>
+        <div style={{ padding:'10px 16px', borderRadius:10, background: analisesBloqueado && !ehAmostra ? '#fee2e2' : role === 'explorador' ? '#eff6ff' : '#fef3c7', color: analisesBloqueado && !ehAmostra ? '#dc2626' : role === 'explorador' ? '#084BA6' : '#92400e', fontSize:12, fontWeight:700, display:'flex', alignItems:'center', justifyContent:'space-between', gap:12 }}>
           <span>{analisesBloqueado
             ? (ehAmostra
                 ? '🔒 Os relatórios fazem parte do Investidor Pro.'
@@ -3046,7 +3046,7 @@ export default function Analise() {
                       </label>
                       <button onClick={analisarLeiloeiroExterno} disabled={externoEnviando || analisesBloqueado || docsManuais.some(x => x.lendo)}
                         style={{ flex:1, minWidth:180, padding:'10px 16px', background:(externoEnviando||analisesBloqueado)?'#cbd5e1':'#7c3aed', color:'white', border:'none', borderRadius:10, fontWeight:800, fontSize:13, cursor:(externoEnviando||analisesBloqueado)?'default':'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:7 }}>
-                        {externoEnviando ? <><Loader2 size={15} style={{animation:'spin 1s linear infinite'}}/> Liberando...</> : analisesBloqueado ? <><Lock size={14}/> Limite atingido</> : <><Sparkles size={15}/> Liberar análise deste imóvel</>}
+                        {externoEnviando ? <><Loader2 size={15} style={{animation:'spin 1s linear infinite'}}/> Liberando...</> : analisesBloqueado ? <><Lock size={14}/> {ehAmostra ? 'Disponível no Investidor Pro' : 'Limite atingido'}</> : <><Sparkles size={15}/> Liberar análise deste imóvel</>}
                       </button>
                     </div>
                   </div>
@@ -3138,7 +3138,7 @@ export default function Analise() {
                       ) : c.block ? (
                         <button onClick={() => { registrarEvento('analise_bloqueio', { alvo:c.k, detalhe:'cota esgotada' }); setUpgrade({ tipo:'cota', titulo:c.titulo }); }}
                           style={{ flex:1, padding:'10px', background:c.cor, color:'white', border:'none', borderRadius:10, fontWeight:800, fontSize:13, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:7 }}>
-                          <Lock size={14}/> Limite atingido, fazer upgrade
+                          <Lock size={14}/> {ehAmostra ? 'Disponível no Investidor Pro' : 'Limite atingido, fazer upgrade'}
                         </button>
                       ) : (
                         <button onClick={c.fn} disabled={travado}
@@ -3765,7 +3765,7 @@ export default function Analise() {
             </label>
             <button onClick={extrairDoc} disabled={loadDoc||analisesBloqueado||(!textoDoc.trim()&&!textoMatricula.trim())}
               style={{ flex:2, padding:'10px', background:(textoDoc.trim()||textoMatricula.trim())&&!analisesBloqueado?'#0D63DB':'#e2e8f0', color:(textoDoc.trim()||textoMatricula.trim())&&!analisesBloqueado?'white':'#94a3b8', border:'none', borderRadius:10, fontWeight:700, fontSize:13, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:7 }}>
-              {loadDoc ? <><Loader2 size={15} style={{animation:'spin 1s linear infinite'}}/> Extraindo dados...</> : analisesBloqueado ? <><Lock size={14}/> Limite atingido</> : <><Sparkles size={15}/> Extrair dados</>}
+              {loadDoc ? <><Loader2 size={15} style={{animation:'spin 1s linear infinite'}}/> Extraindo dados...</> : analisesBloqueado ? <><Lock size={14}/> {ehAmostra ? 'Disponível no Investidor Pro' : 'Limite atingido'}</> : <><Sparkles size={15}/> Extrair dados</>}
             </button>
           </div>
           <div style={{ display:'flex', gap:8, fontSize:11, color:'#94a3b8' }}>
@@ -4799,7 +4799,7 @@ export default function Analise() {
           <button onClick={() => gerarRelMercado()} disabled={gerandoMercado || mercadoBloqueadoCota}
             style={{ width:'100%', padding:'13px', background:(gerandoMercado||mercadoBloqueadoCota)?'#6ee7b7':'#10b981', color:'white', border:'none', borderRadius:12, fontWeight:800, fontSize:14, cursor:(gerandoMercado||mercadoBloqueadoCota)?'default':'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
             {gerandoMercado ? <><Loader2 size={16} style={{animation:'spin 1s linear infinite'}}/> Pesquisando amostras no mercado...</>
-              : mercadoBloqueadoCota ? <><Lock size={14}/> Limite atingido</>
+              : mercadoBloqueadoCota ? <><Lock size={14}/> {ehAmostra ? 'Disponível no Investidor Pro' : 'Limite atingido'}</>
               : <><BarChart3 size={16}/> {mercado ? 'Atualizar Pesquisa de Mercado' : 'Iniciar Avaliação Mercadológica com IA'}</>}
           </button>
           {avisoSemMudanca('mercado', '#047857')}
