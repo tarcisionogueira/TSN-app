@@ -2321,11 +2321,20 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
     pago_segundo_leilao: Q('No segundo leilão do banco, qual é o menor valor que aceitam?', true),
     pago_desistir: Q('Arrematei judicial e descobri um problema que não estava no edital, posso desistir?', true),
   };
+  // `&tema=turma` (29/12): a venda do curso com duas ofertas (turma com bônus e normal).
+  const inicio = [P('Quero aprender a arrematar sozinho, tenho 40 mil guardados'), I('Boa, Rui. O que mais te trava hoje: achar o imóvel, ler o edital ou calcular o lance?'), P('Medo de errar no edital e perder dinheiro')];
+  const oferta = I('O treinamento Pronto para Arrematar em 7 Dias mostra como ler o edital e calcular o lance, com 1 ano do Investidor Pro para praticar. Nesta turma sai de R$ 1.497 por R$ 997, com os bônus. Quer que eu te mande o link?');
+  const daTurma = {
+    turma_preco: { nome: 'Rui Teste', hist: [...inicio, I('O treinamento Pronto para Arrematar em 7 Dias ensina isso passo a passo. Faz sentido para você?'), P('Faz sim. Quanto custa e o que vem junto?')] },
+    turma_prazo: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Até quando fica esse preço? E quais são os bônus?')] },
+    turma_link: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Quero sim, pode mandar')] },
+    turma_desconto: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Tá caro. Não faz por menos? Sem os bônus fica mais barato?')] },
+  };
   const catalogo = await catalogoWa();
   const grupo = await grupoVigente(sb);
   // `&agenda=1`: ensaia o modo da agenda com os horários livres de verdade, sem reservar nada.
   const agenda = comAgenda ? { ...(await lerAgenda(sb, '5500000000000')), reserva: null } : null;
-  const pares = await Promise.all(Object.entries(tema === 'leilao' ? doTema : casos).filter(([k]) => !so || so.split(',').includes(k)).map(async ([k, c]) => {
+  const pares = await Promise.all(Object.entries(tema === 'leilao' ? doTema : tema === 'turma' ? daTurma : casos).filter(([k]) => !so || so.split(',').includes(k)).map(async ([k, c]) => {
     try {
       const conv = { nome: c.nome, canal: 'oficial', ...(c.dossie ? { dossie: c.dossie } : {}), ...(c.ad ? { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } } : {}), ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist, comAgenda);
