@@ -6,8 +6,8 @@
 
 
 ## 29/12 (noite) — Convite da aula de 05/01: Fred, e-mail e WhatsApp
-- **Fred:** convida também quem tem menos de R$ 100 mil (diretriz 44 já no banco; o texto do código está no ramo). Quem vem pela campanha da Assessoria não é convidado.
-- **E-mail:** `campanha-ppa7d-enfileirar` com a página como botão principal e `?quando=AAAA-MM-DD` (9h de Brasília). `campanha_publico_quente_frio` agora inclui pagantes e exclui quem assistiu ou já se inscreveu. Convite previsto para 02/01 e lembrete para 04/01, só com o ok do dono. Disparo: workflow `cron-manual.yml`.
+- **Fred:** convida também quem tem menos de R$ 100 mil (diretriz 44 e código, publicados). Quem vem pela campanha da Assessoria não é convidado.
+- **E-mail:** `campanha-ppa7d-enfileirar` com a página como botão principal e `?quando=AAAA-MM-DD` (9h de Brasília). `campanha_publico_quente_frio` agora inclui pagantes e exclui quem assistiu ou já se inscreveu. **Agendado com ok do dono:** 795 convites na fila para 02/01 9h (limpeza da fila às 8h20); lembrete montado em 04/01 8h10. Disparo: workflow `cron-manual.yml`.
 - **WhatsApp:** termos e política do BidPro não falam em mensagem promocional nem em WhatsApp. A política da página da aula (seção 4) autoriza convites e ofertas por WhatsApp. Só quem se cadastrou por ela está coberto; quem tem só conta no BidPro, não. Cobrança de marketing: R$ 0,3217 por mensagem.
 
 ## 29/12 (tarde) — Campanhas de janeiro PUBLICADAS, com teto e medidas por pagante
