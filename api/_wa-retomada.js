@@ -68,7 +68,7 @@ const RE_ADIOU = new RegExp(`\\b(?:quando|assim que|na hora que|no dia que|se) .
 export const adiou = (t) => { const x = plano(t); return !x.includes('?') && RE_ADIOU.test(x); };
 
 const RE_HOSTIL = /charlat|golpistas?\b|picaret|enganador|bando de|\bspam\b|(?:para|pare|parem|chega) (?:de|com) (?:me )?(?:mand|envi|mensag)|enchendo/;
-const RE_ENCERROU = /\b(?:tchau|vou (?:pensar|(?:estudar|analisar|avaliar|ver) .{0,25}(?:calma|tempo|tudo|isso))|depois (?:eu )?(?:te )?(?:falo|retorno|volto|chamo|vejo)|pode deixar|deixa(?:r)? (?:como esta|(?:pra|para) la)|agora nao|nao (?:quero|tenho interesse|preciso))\b|^(?:muito )?(?:obrigad[oa]|valeu|vlw)\W*$/;
+const RE_ENCERROU = /\b(?:tchau|vou (?:pensar|(?:estudar|analisar|avaliar|ver) .{0,25}(?:calma|tempo|tudo|isso))|depois (?:eu )?(?:te )?(?:falo|retorno|volto|chamo|vejo)|pode deixar|deixa(?:r)? (?:como esta|(?:pra|para) la)|agora nao|nao (?:quero|tenho interesse|preciso))\b|^(?:nao\W+)?(?:muito )?(?:obrigad[oa]|obg\w*|valeu|vlw)\W*$/;
 /** 'hostil' (acusou ou mandou parar: silêncio sempre) · 'encerrou' (se despediu: não insistir) · null. Vale a última fala com conteúdo. */
 export function humorDaPessoa(falas = []) {
   const ts = falas.map(plano).filter(Boolean);
@@ -249,13 +249,22 @@ const RE_PROMESSA = /\b100 ?% segur|\b(?:evit|elimin|afast|tir)\w* (?:qualquer|t
 const perguntas = (t) => String(t || '').match(/[^.!?\n:]+\?/g) || [];
 // 28/12: com a trava só por palavras, "morar ou investir" e "quanto tem guardado" ainda voltaram escritos de outro jeito. Aqui vale o ASSUNTO.
 const ASSUNTOS = [
-  ['a cidade', /\b(?:qual|que|em qual) (?:cidade|regiao|lugar)\b|\bonde (?:voce )?(?:quer|procura|pretende|pensa)/],
+  ['a cidade', /\b(?:qual|quais|que) (?:cidades?|regiao|regioes|lugar(?:es)?)\b|\bonde (?:voce )?(?:quer|procura|pretende|pensa)/],
   ['morar ou investir', /\bmorar\b.{0,60}\b(?:invest|alug|revend|renda|ganhar)|\b(?:invest|alug|revend|renda)\w*.{0,60}\bmorar\b/],
   ['a reserva', /\b(?:r\$ ?)?100 mil\b|\bquanto voce tem\b|\bvalor aproximado\b|\bquanto (?:voce )?(?:tem|pensa em|pretende|quer) (?:guardad|separad|disponi|invest|reserv)\w*|\b(?:reserva|valor|dinheiro|capital) (?:guardad|separad|disponi)\w*/],
   ['aprender ou a equipe fazer', /\baprender\b.{0,80}\b(?:equipe|arrematar com|comprar logo)|\b(?:comprar|arrematar) (?:logo|ja)\b.{0,60}\baprender\b/],
 ];
 /** Assunto do dossiê que a mensagem pergunta, ou null. Puro. */
 export const assuntoDaPergunta = (t) => ASSUNTOS.find(([, re]) => perguntas(t).some((p) => re.test(plano(p))))?.[0] || null;
+/**
+ * RETOMADA SEM PRÓXIMO PASSO (29/12): a Elza escolheu só o dia da reunião e ouviu "ficou para 04/01", sem nenhuma pergunta: parecia marcada e não
+ * estava. A retomada só sai para quem NÃO tem reunião futura: ela não pode dar a entender que tem, e termina sempre com uma pergunta. Puro.
+ */
+const RE_JA_MARCADA = /\b(?:ficou|esta|ja esta|foi) (?:marcad[ao]|agendad[ao]|confirmad[ao])|\bficou (?:para|pra) (?:o dia )?(?:\d|segunda|terca|quarta|quinta|sexta|amanha)/;
+export function faltaProximoPasso(texto) {
+  if (RE_JA_MARCADA.test(plano(texto))) return 'deu a entender que a reunião está marcada, e não está: pergunte qual dia e horário ela prefere';
+  return /\?/.test(String(texto || '')) ? null : 'terminou sem pergunta: feche com uma pergunta fácil de responder';
+}
 /** Por que esta mensagem não pode sair; null = pode. */
 export function motivoRecusa(texto, nossas = [], { eventoEm = null } = {}) {
   const t = String(texto || '').trim();

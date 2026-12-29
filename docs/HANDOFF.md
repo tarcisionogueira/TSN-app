@@ -5,6 +5,12 @@
 ---
 
 
+## 29/12 (fim) — Pendências da sessão adiantadas
+- **Meta: `account_spend_limit_reached`.** Os 3 anúncios de janeiro foram aprovados, mas o limite de gasto DA CONTA foi atingido (não é o `spend_cap` das campanhas): nada roda em 01/01 até o dono aumentar ou zerar o limite no Gerenciador. A API não expõe esse ajuste.
+- **"Meta conta mais cadastros do que o banco" (771, 789): não há perda.** De 23 a 28/12, toda hora com `Lead` no pixel tem o cadastro correspondente em `homio_leads`; o navegador manda cerca de 3 `Lead` por pessoa. Decidir pelo banco, não pelo número do pixel.
+- **Fred, 5 conversas lidas (28/12 21h a 29/12):** retomada não entendia "Não obg" como recusa, repetia a cidade no plural e disse que a reunião "ficou para 04/01" sem horário marcado. Corrigido em `api/_wa-retomada.js` (`faltaProximoPasso`), com teste. Leitura maior em 31/12.
+- **Sala de 23/12:** 14 links, 4 abertos, nenhuma venda. O cruzamento por pessoa depende das planilhas do Hotwebinar (678).
+
 ## 29/12 (noite) — Convite da aula de 05/01: Fred, e-mail e WhatsApp
 - **Fred:** convida também quem tem menos de R$ 100 mil (diretriz 44 e código, publicados). Quem vem pela campanha da Assessoria não é convidado.
 - **E-mail:** `campanha-ppa7d-enfileirar` com a página como botão principal e `?quando=AAAA-MM-DD` (9h de Brasília). `campanha_publico_quente_frio` agora inclui pagantes e exclui quem assistiu ou já se inscreveu. **Agendado com ok do dono:** 795 convites na fila para 02/01 9h (limpeza da fila às 8h20); lembrete montado em 04/01 8h10. Disparo: workflow `cron-manual.yml`.

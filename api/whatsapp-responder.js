@@ -44,7 +44,7 @@ import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { lerAvaliacao, gravarAvaliacao, palestraAvaliada, textoPosAvaliacao, situacaoDaCritica, garantirConviteDaCritica, garantirOfertaDoElogio, retomadaDaPalestra, PEDE_COMENTARIO, OFERTA_POS_NOTA } from './_palestra-avaliacao.js';
 import { comandoCoprodutor, lancamentoAtual } from './_lancamento.js';
 import { lembrarPalestraWa } from './_palestra-lembrete-wa.js';
-import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa, foraDoCaminho, textoProntoDoCaminho, cabeEspecialista, passouOferta, depoisDoNao, semTerceiraOferta } from './_wa-retomada.js';
+import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, motivoRecusa, faltaProximoPasso, foraDoCaminho, textoProntoDoCaminho, cabeEspecialista, passouOferta, depoisDoNao, semTerceiraOferta } from './_wa-retomada.js';
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
@@ -1920,7 +1920,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
     if (comAgenda) texto = limparTextoAgenda(texto, null, { estrito: false }).texto;
     texto = corrigirDiaData(texto, falas.slice(-3));
     if (!ehPagante(ctx.perfil)) texto = segurarLinkVenda(texto, ctx.mensagens);
-    return { out, texto, recusa: motivoRecusa(texto, nossas, { eventoEm: grupo?.data || null }) || foraDoCaminho(caminho, texto) };
+    return { out, texto, recusa: motivoRecusa(texto, nossas, { eventoEm: grupo?.data || null }) || foraDoCaminho(caminho, texto) || faltaProximoPasso(texto) };
   };
   let r = await pedir();
   for (let i = 0; i < 2 && r.recusa; i++) r = await pedir(r.recusa);

@@ -1,6 +1,6 @@
 // Retomada da conversa (23/12, dono): uma mensagem nossa por silêncio, escrita a partir do que a pessoa falou, com um caminho só.
 import assert from 'node:assert/strict';
-import { dispensouLink, jaRetomada, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, repeticao, motivoRecusa } from '../../api/_wa-retomada.js';
+import { dispensouLink, jaRetomada, humorDaPessoa, caminhoDaRetomada, instrucaoRetomada, repeticao, motivoRecusa, faltaProximoPasso, assuntoDaPergunta } from '../../api/_wa-retomada.js';
 import { lembreteWaDevido, falouDaPalestra, lembrarPalestraWa } from '../../api/_palestra-lembrete-wa.js';
 
 const agora = Date.parse('2026-12-23T11:05:00Z'); // 8h05 de Brasília
@@ -199,3 +199,14 @@ assert.match(depoisDoNao('Tudo bem, Geovane! Estamos à disposição!\n\nAté l�
 assert.equal(aceitouProduto([ia(curso2), cl('Quero um imóvel barato')]), false, 'procura imóvel, não disse sim ao curso');
 for (const t of ['Quero', 'Quero sim', 'Quero o curso para comprar minha casa', 'Sim, quero arrematar um imóvel']) assert.equal(aceitouProduto([ia(curso2), cl(t)]), true, t);
 console.log('✓ caso Geovane');
+
+// 29/12, conversas da noite: recusa abreviada, cidade no plural e reunião que não estava marcada.
+for (const t of ['Não obg', 'não, obrigado', 'Nao obrigada', 'obg']) assert.equal(humorDaPessoa(['Casa', t]), 'encerrou', t);
+assert.equal(humorDaPessoa(['Não obg', 'Quero ver casas em São Paulo']), null, 'voltou a falar: segue');
+assert.equal(assuntoDaPergunta('Em quais cidades ou regiões você pensa em procurar?'), 'a cidade');
+assert.match(motivoRecusa('A casa é o objetivo, então conferir o imóvel vem primeiro. Em quais cidades ou regiões você pensa em procurar?', ['Em qual cidade ou região você está pensando em arrematar?']), /a cidade/);
+assert.match(faltaProximoPasso('Você tinha começado a marcar a conversa com o especialista e ficou para 04/01. Vale chegar com esses dados na mão.'), /não está/);
+assert.match(faltaProximoPasso('Sua reunião já está marcada. Quer mais alguma coisa?'), /não está/);
+assert.match(faltaProximoPasso('A equipe confere o edital antes do lance.'), /sem pergunta/);
+assert.equal(faltaProximoPasso('Falta só escolher o horário do dia 04/01. Prefere 9h ou 15h?'), null);
+console.log('✓ conversas de 29/12');
