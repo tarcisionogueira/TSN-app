@@ -72,7 +72,7 @@ import { segurarLinkVenda, textoVendaComPergunta, RE_LINK_VENDA } from './_wa-ve
 import { pagoSemAcesso, avisarPagoSemAcesso } from './_wa-pago-sem-acesso.js';
 import { registrarAlerta } from './_alertas.js';
 import { roteiroSemIa } from './_sem-ia.js';
-import { escaladaCabe, garantirConviteReuniao, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, textoArremateComProblema, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
+import { escaladaCabe, garantirConviteReuniao, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, textoArremateComProblema, garantirAgendaDoArremate, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
 import { decidirPeloDossie, textoSemReuniao, comUltimoCaso, histDoChamado, arremateComProblema } from './_wa-qualificacao.js';
 import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, textoReuniaoMarcada, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, corrigirDiaData, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
@@ -1438,6 +1438,7 @@ async function atender(tel, pendentes) {
   if (destino === 'reuniao') {
     out = await trocarPorReuniao(out, { mensagens, memoria: memoriaFinal, catalogo, qualif, comAgenda: !!usaAgenda });
   }
+  if (!reuniao && !arremates.length) out = garantirAgendaDoArremate(out, mensagens, { qualif, comAgenda: !!usaAgenda });
   if (!out?.escalar) await avisarPago();   // com [[ESCALAR]] a equipe já é avisada pelo repasse, adiante
   if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo, emCurso: !!sala });
   // Com reunião já marcada o e-mail pode ser pedido (vai no convite) e não cabe outra pergunta de triagem.
@@ -2362,6 +2363,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       const destino = out ? destinoDoRepasse({ out, falas: ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo) }) : 'nada';
       if (destino === 'escalar') out.escalar = true;
       if (destino === 'reuniao') out = await trocarPorReuniao(out, { ...base, qualif });
+      out = garantirAgendaDoArremate(out, ctx.mensagens, { qualif, comAgenda });
       if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo });
       if (ctx.convitePeloAnuncio && cabeConvite(out)) { if (ctx.garantirConvite) out.grupo = true; if (out.grupo) out.resposta = completarConvite(out.resposta, grupo); }
       if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda ? segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie), ctx.mensagens, ctx.baseDossie));
