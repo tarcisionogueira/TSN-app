@@ -26,6 +26,7 @@
     "testar:wa-reuniao": "node scripts/testes/wa-reuniao.mjs",
     "testar:wa-lista-sem-texto": "node scripts/testes/wa-lista-sem-texto.mjs",
     "testar:wa-mal-entendido": "node scripts/testes/wa-mal-entendido.mjs",
+    "testar:wa-correcao": "node scripts/testes/wa-correcao.mjs",
     "testar:wa-agenda": "node scripts/testes/wa-agenda.mjs",
     "testar:wa-qualificacao": "node scripts/testes/wa-qualificacao.mjs",
     "testar:wa-jeito": "node scripts/testes/wa-jeito-de-conversar.mjs",

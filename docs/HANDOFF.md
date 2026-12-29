@@ -13,7 +13,8 @@
 - **Presencial (Carmen):** `semPresencial` tira promessa de encontro ou visita e responde que a conversa é por vídeo. As duas mensagens opostas sobre fevereiro vieram da fila `wa_recuperacao` (texto pronto), que desde 29/12 passa pela mesma conferência (`motivoParaSegurar`): o texto errado NÃO é reescrito, volta a `rascunho` com o motivo e avisa o dono. Nos 68 textos já enviados, só o errado seria barrado.
 - **"Ok" repetido (Carmen):** depois de "quando decidir, me avisa", o "ok" não gera outra resposta.
 - **Reunião negada com R$ 100 mil:** já corrigida em 28/12 (`valorDaFala`), nada a mudar.
-- Nenhuma mensagem foi enviada às pessoas afetadas.
+- **Correção à Juçara:** a janela de 24 h fechou antes; o texto aprovado pelo dono está em `wa_conversas.correcao_pendente` e sai uma vez, no começo da próxima resposta a ela (`api/_wa-correcao.js`). Serve para outros casos, sempre com o ok do dono no texto.
+- Às demais pessoas afetadas, nada foi enviado.
 
 ## 29/12 — Cadastro da página sem WhatsApp e campanhas de janeiro
 - **Causa:** a página nunca mandou WhatsApp. O que parecia envio automático de 08 a 15/12 eram os lotes PAGOS #1 (15/12) e #3 (17/12), disparados à mão na tela de Atendimento; os cadastros

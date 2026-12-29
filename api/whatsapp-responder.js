@@ -48,6 +48,7 @@ import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
+import { enviarComCorrecao } from './_wa-correcao.js';
 import { esperaElaEscolher } from './_wa-mal-entendido.js';
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, perfilComReserva, perfilSemRecusado, reservaConhecida, resumoParaIa } from './_wa-dossie.js';
@@ -1204,7 +1205,8 @@ async function atender(tel, pendentes) {
   const notaDoc = perfil ? await notaDocumentoPendente(tel).catch((e) => { console.warn('[wa-resp] documento pendente não lido (segue sem):', e?.message || e); return ''; }) : '';
   const textoRetomada = retomou ? '\n\n## RETOMADA (siga): uma pessoa da equipe estava conduzindo esta conversa. Continue do ponto em que ELA parou, no mesmo assunto, e responda ao que a pessoa disse. NÃO repita pergunta já feita pela equipe, não mude de assunto nem ofereça um caminho diferente do que a equipe apresentou.' : '';
   const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + textoPendenciasParaIa(pendencias) + textoSalaParaIa(sala, Date.now(), temLinkSala) + cartorio + regraArquivos + notaDoc + textoPedidoParaIa(estadoLigacao)
-    + (usaAgenda ? textoAgendaParaIa(agenda) : textoReuniaoMarcada(reuniao)) + (avisoAgenda ? `\n\nO sistema acabou de registrar o e-mail dela e já vai dizer isso no começo da mensagem: responda só ao resto.` : '');
+    + (usaAgenda ? textoAgendaParaIa(agenda) : textoReuniaoMarcada(reuniao)) + (avisoAgenda ? `\n\nO sistema acabou de registrar o e-mail dela e já vai dizer isso no começo da mensagem: responda só ao resto.` : '')
+    + (conv?.correcao_pendente ? `\n\nO sistema vai abrir a sua mensagem com esta correção, já escrita: "${conv.correcao_pendente}" Ela vale acima do que foi dito antes na conversa. Não a repita nem peça desculpas de novo: responda só ao que ela escreveu.` : '');
   const entregarGuia = () => entregarGuiaNaConversa(tel, perfil.id, { enviarTexto: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (arremates.length && pendentes.some((m) => meus.includes(m.id) && RE_PEDIU_GUIA.test(String(m.texto || '')))) {
     try {
@@ -1558,7 +1560,7 @@ async function atender(tel, pendentes) {
   }
   if (avisoAgenda) out.resposta = `${avisoAgenda.texto}\n\n${out.resposta}`;
   let wamid;
-  try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
+  try { ({ wamid, texto: out.resposta } = await enviarComCorrecao({ sb, tel, texto: out.resposta, enviar: (t) => enviarTextoWhatsapp(tel, t, { canal }) })); }
   catch (e) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) });
     if (agendaFeita) await avisarDonoAgenda(sb, { pessoa: { telefone: tel }, titulo: '⚠️ Resposta sobre a reunião não saiu', corpo: `${conv?.nome || tel}: a agenda pode ter sido atualizada, mas a mensagem falhou. Confira a conversa.`, tag: `wa-${conv?.chamado_id || tel}` });
@@ -2068,8 +2070,8 @@ async function despedirInativos(soTeste, t0) {
 // Modo teste: lista fechada de telefones (só dígitos). Vazia = sem modo teste.
 /** Perfil pelo telefone: a conversa já ligada, senão o cadastro (só se for UM). */
 /** Texto da equipe/IA na conversa, já registrado em wa_mensagens (o painel de Atendimento mostra). */
-async function enviarERegistrar(tel, texto, canal = 'oficial', tipo = null) {
-  const wamid = await enviarTextoWhatsapp(tel, texto, { canal });
+async function enviarERegistrar(tel, original, canal = 'oficial', tipo = null) {
+  const { wamid, texto } = await enviarComCorrecao({ sb, tel, texto: original, enviar: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (wamid) await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal, direcao: 'enviada', autor: 'ia', ...(tipo ? { tipo } : {}), texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
     .catch((e) => console.warn('[wa-resp] resposta não registrada:', e?.message || e));
   return wamid;
