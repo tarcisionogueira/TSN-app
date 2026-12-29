@@ -12,6 +12,8 @@ const cent = (v) => Math.round(Number(v) * 100);
  */
 export function compor(valor, comp) {
   const total = cent(valor);
+  // Preço à vista com divisão própria (29/12, Assessoria de R$ 5.000): livros e revista pelo valor cheio, desconto no serviço.
+  comp = comp?.por_valor?.[String(total / 100)] || comp;
   if (!comp || !(total > 0)) return null;
   const partes = ['servico', ...PUBLICACOES].map((k) => [k, Number(comp[k]) || 0]).filter(([, v]) => v > 0);
   const soma = partes.reduce((t, [, v]) => t + v, 0);

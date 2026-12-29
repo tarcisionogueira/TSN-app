@@ -38,7 +38,8 @@ export const TERMOS_VERSAO = '3.3';
 // termos_uso 3.5 (05/12): pagamento de saque uma vez por mês, no dia 10 (item 8.4). Sobe JUNTO com
 // regra_negocio.saque.exige_termos_vigentes.versao ('termos_uso-v3.5').
 // top2 3.4 e assessorado 3.5 (22/12): plano único — o Investidor Pro inclui veículos, revista e e-books.
-const VERSAO_FAMILIA = { top2: '3.4', assessorado: '3.5', clube: '3.2', termos_uso: '3.5', produto: '3.4' /* 22/12: garantia estendida na cláusula 6 */ };
+// assessorado 3.6 (29/12): lista as publicações (3 livros + revista mensal), que compõem a nota da Assessoria.
+const VERSAO_FAMILIA = { top2: '3.4', assessorado: '3.6', clube: '3.2', termos_uso: '3.5', produto: '3.4' /* 22/12: garantia estendida na cláusula 6 */ };
 
 // ─── REGISTRO CENTRAL POR PRODUTO/SERVIÇO (pedido do dono, 30/07) ────────────────
 // Cada produto tem TÍTULO amigável (auditoria/comprovante/360) e TERMO próprio
@@ -102,7 +103,7 @@ export function termoDoProduto(key, { nome, valorLabel, modelo, inclui, bonus, g
     veiculos: { modelo: 'recorrente', inclui: 'busca de veículos em leilão com a identificação do leiloeiro, acesso ao lote, documentos e local do pátio, e relatórios de análise de veículos por inteligência artificial conforme a cota do plano (sem assessoria de arrematação)' },
     combo: { modelo: 'recorrente', inclui: 'todos os recursos do Investidor Pro (imóveis) e do Leilão de Veículos, conforme as cotas de cada plano (assessoria de arrematação não incluída)' },
     clube: { modelo: 'recorrente', honorarios: true, inclui: 'acesso a TODOS os cursos e ebooks da plataforma; encontro SEMANAL ao vivo (online) com o mentor para dúvidas e ensinamentos sobre o mercado de leilões; acesso aos eventos do mentor com até 10 (dez) convidados; e assessoria de arrematação inclusa para 1 (um) imóvel por mês' },
-    assessorado: { modelo: 'parcelado', honorarios: true, inclui: 'assessoria de arrematação com equipe da plataforma e advogado parceiro, conforme escopo do contrato de prestação de serviços; e, enquanto a assessoria estiver ativa, todos os recursos do Investidor Pro (imóveis e veículos, conforme as cotas do plano), sem cobrança de mensalidade' },
+    assessorado: { modelo: 'parcelado', honorarios: true, inclui: 'assessoria de arrematação com equipe da plataforma e advogado parceiro, conforme escopo do contrato de prestação de serviços; e, enquanto a assessoria estiver ativa, todos os recursos do Investidor Pro (imóveis e veículos, conforme as cotas do plano), os e-books da plataforma e a edição mensal da Revista BidPro, inclusos no valor e sem cobrança de mensalidade' },
     consultor: { modelo: 'recorrente' },
     advogado: { modelo: 'recorrente' },
     analista: { modelo: 'recorrente' },

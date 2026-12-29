@@ -5,6 +5,13 @@
 ---
 
 
+## 29/12: Revista densa (44 páginas), R$ 54,90 e divisão 80/20
+
+- **Edição nº 1:** de 17 para 44 páginas, com mercado, curiosidades, três lotes reais, obra, jurídico, impostos e veículos. O texto mora só em `ebook_capitulos`. Página nova no leitor: `tipo: 'tabela'`; `fonte` nas matérias e `nota` na conta são opcionais.
+- **Trava:** `revista_publicar_vencidas` exige `regra_negocio['revista.mensal'].paginas_min` (40). As edições nº 2 a 12 têm 15 a 17 páginas e NÃO saem até serem adensadas (nº 2 em 01/02/2027).
+- **Divisão na nota** (`nf_emissao.composicoes`): curso 798,50 + 198,50; Pro 54,90 + 35; Pro anual 658,80 + 240,20; Assessoria 798,50 + 5.201,50 (à vista, 4.201,50, por `por_valor`). A emissão segue desligada e o aval escrito do contador segue pendente.
+- Termo da Assessoria 3.6: lista e-books e revista inclusos.
+
 ## 29/12: Fred não confirma pagamento por foto e não manda lista vazia
 
 - **Falso comprovante:** desde 28/12 a foto só conta com valor lido, mas o texto ainda dizia "Recebi o seu comprovante" sem compra no banco. Agora, sem compra ativa, `TEXTO_REGISTRADO` diz que o pagamento ainda não aparece no sistema. O texto de confirmação só sai com compra ou plano pago. A IA também recebeu a regra de não afirmar pagamento.

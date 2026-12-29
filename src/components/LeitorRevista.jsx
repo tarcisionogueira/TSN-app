@@ -26,6 +26,25 @@ const Chapeu = ({ children, cor = C.ouro }) => <div style={{ fontSize: 11.5, fon
 const P = ({ children, style }) => <p style={{ margin: '0 0 12px', fontSize: 15.5, lineHeight: 1.62, color: C.tinta, ...style }}>{children}</p>;
 const Destaque = ({ children }) => <div style={{ borderLeft: `4px solid ${C.ouro}`, background: '#fbf4e2', padding: '12px 14px', margin: '14px 0', fontSize: 15.5, lineHeight: 1.5, fontWeight: 700, color: C.noite }}>{children}</div>;
 
+const Fonte = ({ children }) => <div style={{ fontSize: 11, color: C.suave, lineHeight: 1.4 }}>{children}</div>;
+
+// Tabela (29/12): a primeira coluna é o rótulo. Com 2 colunas e a segunda em texto corrido (glossário, agenda), alinha à esquerda.
+function Tabela({ p }) {
+  const n = p.linhas[0]?.length || 0;
+  const texto = n === 2 && p.linhas.some(([, v]) => String(v).length > 24);
+  const cel = (i) => ({ padding: '7px 6px', textAlign: i && !texto ? 'right' : 'left', verticalAlign: 'top', fontWeight: i || texto ? (i && !texto ? 700 : i ? 500 : 800) : 500 });
+  return (<>
+    <Chapeu>{p.chapeu}</Chapeu><H>{p.titulo}</H>
+    {p.intro && <P style={{ marginBottom: 8 }}>{p.intro}</P>}
+    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: n > 3 ? 13 : 14, lineHeight: 1.35, color: C.tinta, margin: '4px 0 12px' }}>
+      {p.colunas && <thead><tr>{p.colunas.map((c, i) => <th key={i} style={{ ...cel(i), fontSize: 12, fontWeight: 900, color: C.azul, borderBottom: `2px solid ${C.azul}` }}>{c}</th>)}</tr></thead>}
+      <tbody>{p.linhas.map((l, j) => <tr key={j} style={{ borderBottom: `1px solid ${C.linha}` }}>{l.map((v, i) => <td key={i} style={cel(i)}>{v}</td>)}</tr>)}</tbody>
+    </table>
+    {p.leitura && <P style={{ fontSize: 14, marginBottom: 8 }}>{p.leitura}</P>}
+    {p.fonte && <Fonte>{p.fonte}</Fonte>}
+  </>);
+}
+
 function Barras({ titulo, itens, extra }) {
   if (!itens?.length) return null;
   const max = Math.max(...itens.map((i) => Number(i[1]) || 0), 1);
@@ -192,6 +211,8 @@ export function PaginaRevista({ p, capa, titulo, aoClicar }) {
       return <ArremateDestaque p={p} />;
     case 'arremate_operacao':
       return <ArremateOperacao p={p} />;
+    case 'tabela':
+      return <Tabela p={p} />;
     case 'passos':
       return (<>
         <Chapeu>Passo a passo</Chapeu><H>{p.titulo}</H>{p.intro && <P>{p.intro}</P>}
@@ -204,14 +225,14 @@ export function PaginaRevista({ p, capa, titulo, aoClicar }) {
       </>);
     case 'conta':
       return (<>
-        <Chapeu>Conta na ponta do lápis</Chapeu><H>{p.titulo}</H>{p.intro && <P>{p.intro}</P>}
+        <Chapeu>{p.chapeu || 'Conta na ponta do lápis'}</Chapeu><H>{p.titulo}</H>{p.intro && <P>{p.intro}</P>}
         <div style={{ background: '#fff', border: `1px solid ${C.linha}`, borderRadius: 12, overflow: 'hidden', margin: '6px 0 14px' }}>
           {p.linhas.map(([t, v, forte]) => (
             <div key={t} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '9px 13px', fontSize: 14.5, borderTop: `1px solid ${C.linha}`, background: forte ? '#eef4fd' : '#fff', fontWeight: forte ? 900 : 500, color: forte ? C.noite : C.tinta }}><span>{t}</span><span style={{ whiteSpace: 'nowrap' }}>{v}</span></div>
           ))}
         </div>
         {p.leitura && <P>{p.leitura}</P>}
-        <div style={{ fontSize: 11.5, color: C.suave }}>Exemplo com números redondos, para mostrar o raciocínio. Não é promessa de resultado.</div>
+        <div style={{ fontSize: 11.5, color: C.suave }}>{p.nota || 'Exemplo com números redondos, para mostrar o raciocínio. Não é promessa de resultado.'}</div>
       </>);
     case 'checklist':
       return (<>
@@ -235,6 +256,7 @@ export function PaginaRevista({ p, capa, titulo, aoClicar }) {
         {p.linha && <P style={{ fontSize: 17, color: C.suave, fontWeight: 600 }}>{p.linha}</P>}
         {(p.paragrafos || []).map((t) => <P key={t}>{t}</P>)}
         {p.destaque && <Destaque>{p.destaque}</Destaque>}
+        {p.fonte && <Fonte>{p.fonte}</Fonte>}
       </>);
   }
 }
