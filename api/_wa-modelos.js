@@ -215,6 +215,15 @@ export const MODELOS = [
     name: 'evt_avaliacao_palestra', category: 'UTILITY', rotulos: ['Nome', 'Data da palestra'],
     components: [corpo('Oi, {{1}}. Você participou da palestra do BidPro em {{2}}, sobre como arrematar imóveis em leilão. Como você avalia a palestra? Se quiser, responda também com um comentário, contando o que você gostou e o que não gostou.', ['Ana', '15/12']), respostas('Muito boa', 'Regular', 'Não gostei')],
   },
+  // 29/12 (dono): convite da palestra gratuita para quem se cadastrou na página. Sem "ao vivo". Data por extenso na variável, para reusar.
+  {
+    name: 'evt_convite_palestra', category: 'MARKETING', rotulos: ['Nome', 'Dia da palestra', 'Horário'],
+    components: [
+      corpo('Oi, {{1}}! Aqui é do BidPro Brasil, do Tarcísio Nogueira. Você se cadastrou na nossa página Lucre Antes de Arrematar.\n\nNa {{2}}, às {{3}}, tem palestra online e gratuita para você entender como funcionam os leilões de imóveis e conhecer a nossa operação. Não precisa ter experiência nem comprar nada.\n\nQuer que eu te mande o link do grupo com os avisos?', ['Maria', 'terça, 05/01', '20h']),
+      { type: 'FOOTER', text: 'Para não receber mais convites, responda SAIR.' },
+      respostas('Quero participar', 'Agora não'),
+    ],
+  },
   // ── Serviço (utilidade) ────────────────────────────────────────────────────────────────
   {
     name: 'conta_criada', category: 'UTILITY',
