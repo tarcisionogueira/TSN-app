@@ -15,6 +15,8 @@
   oferta ativa do curso). O código não vai para o repositório, que é público.
 - **Aprendizado:** o supervisor recebe a contagem da semana (questionou, perguntou, liberou, fora de ordem, comprou) e lê primeiro
   as conversas que negociaram; toda lição continua esperando a aprovação do dono.
+- **No ar desde 29/12, código negociado ligado** (diretriz 79). O 1º ensaio parava depois do "quanto ficaria?"; agora "é só o preço" leva de
+  volta à pergunta, e "não tenho outro valor" é cortado do texto antes do sim. Falta ver a primeira negociação real.
 
 ## 29/12 (noite) — Lead repetido na Meta: causa achada · aulas de dezembro cruzadas
 

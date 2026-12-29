@@ -48,15 +48,20 @@ export function etapaNegociacao(mensagens = [], precoTurma = 997) {
 /** Instrução da etapa, colada no fim do catálogo. Só 'liberar' e 'liberada' trazem valor e link. */
 export function instrucaoNegociacao(etapa, { valor = '', parcela = '', link = '' } = {}) {
   const t = '\n\n## NEGOCIAÇÃO DO TREINAMENTO (dono, 29/12; vale acima da regra de desconto da ficha e antes de sugerir o Investidor Pro): ';
-  if (etapa === 'perguntar') return `${t}ela questionou o preço. Em até 3 frases: reconheça sem discutir, lembre que os R$ 997 já são com desconto sobre R$ 1.497 e diga UM ganho ligado ao que ela contou (não liste os bônus). Termine com esta pergunta, e só ela: "${PERGUNTA_NEGOCIACAO}" Não diga nem insinue valor, não mande link, não crie prazo nem vaga, e não diga que depende de outra pessoa. Se ela citar os R$ 397, diga com franqueza que foi uma condição daquele lançamento, já encerrada.`;
+  if (etapa === 'perguntar') return `${t}ela questionou o preço. Em até 3 frases: reconheça sem discutir, lembre que os R$ 997 já são com desconto sobre R$ 1.497 e diga UM ganho ligado ao que ela contou (não liste os bônus). Termine com esta pergunta, e só ela: "${PERGUNTA_NEGOCIACAO}" Não diga nem insinue valor, não mande link, não crie prazo nem vaga, não diga que depende de outra pessoa nem que não tem outro valor. Se ela citar os R$ 397, diga com franqueza que foi uma condição daquele lançamento, já encerrada.`;
   if (etapa === 'aguardar') return `${t}você perguntou se ela fecharia com um valor melhor e a resposta não foi um sim. Não diga nem insinue valor e não repita a pergunta igual. Perguntou "quanto?" ou disse "depende": diga que só vale a pena você tentar se for mesmo o valor que falta e pergunte se é só o valor ou se tem outra dúvida. NUNCA diga que não tem, que não existe ou que não consegue outro valor. Trouxe outra dúvida: responda a ela primeiro. Disse não ou "vou pensar": pergunte uma vez, com leveza, o que mais pesa; se já perguntou, respeite e deixe a porta aberta. Se o problema é mesmo dinheiro agora, apresente o Investidor Pro mensal.`;
   if (etapa === 'liberar' || etapa === 'liberada') return `${t}${etapa === 'liberar' ? 'ela confirmou que fecharia. Responda ao que ela perguntou e dê' : 'esta pessoa já recebeu'} a condição de ${valor}${parcela}, com o mesmo pacote da turma (1 ano do Investidor Pro e os bônus). Para ela vale este preço, não os R$ 997. Link: ${link} . Não existe valor menor: se pedir mais desconto, diga isso com gentileza. Não crie prazo.`;
   return '';
 }
 
+// "Não tenho outro valor" fecha a porta que a pergunta abre (ensaio de 29/12): a frase sai do texto nas etapas anteriores ao sim.
+const RE_NEGA_VALOR = /\bn[ãa]o (?:tenho|existe|h[áa]|consigo|posso|d[áa]|temos)\b[^.?!]{0,30}\b(?:outr[oa]|menor|melhor|diferente|desconto|baixar|abaixar|reduzir)\b/i;
+const semNegarValor = (t) => t.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !RE_NEGA_VALOR.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
 /** Garante a etapa na resposta pronta: a pergunta combinada vai sempre, e o link só (e sempre) com o sim. */
 export function garantirNegociacao(resposta, etapa, { valor = '', parcela = '', link = '', nome = '', falas = [] } = {}) {
-  const txt = String(resposta || '').trim();
+  const cru = String(resposta || '').trim();
+  const txt = ['perguntar', 'aguardar'].includes(etapa) ? semNegarValor(cru) || cru : cru;
   if (etapa === 'perguntar') {
     if (RE_PERGUNTOU.test(txt)) return txt;
     const sem = txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f) && !/https?:\/\//i.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();

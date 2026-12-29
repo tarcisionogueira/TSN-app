@@ -26,6 +26,8 @@ assert.match(instrucaoNegociacao('liberar', { valor: 'R$ 497,00', link: LINK }),
 const g = garantir('Entendo você. Quer que eu mande o link?', 'perguntar'); assert.ok(g.endsWith(Q) && !g.includes('mande'), g);
 const l = garantir('Que bom! Vou ver.', 'liberar', { valor: 'R$ 497,00', link: LINK, nome: 'Rui', falas: ['sim'] }); assert.ok(l.startsWith('Rui, consegui') && l.endsWith(LINK), l);
 const d = garantir('Dá sim, em até 12x.', 'liberar', { valor: 'R$ 497,00', link: LINK, falas: ['Fecho, parcela?'] }); assert.ok(d.startsWith('Dá sim') && d.endsWith(LINK), d);
+assert.equal(garantir(`São R$ 997, com bônus. Não tenho outro valor para te oferecer agora.\n\n${Q}`, 'perguntar'), `São R$ 997, com bônus.\n\n${Q}`);
+assert.equal(garantir('Não tenho um valor diferente agora. É só o preço que pesa?', 'aguardar'), 'É só o preço que pesa?');
 // Supervisor.
 const m = (autor, texto) => ({ autor, texto });
 const certo = marcosNegociacao([m('ia', 'por R$ 997'), m('pessoa', 'caro'), m('ia', Q), m('pessoa', 'sim'), m('ia', LINK)], true);
