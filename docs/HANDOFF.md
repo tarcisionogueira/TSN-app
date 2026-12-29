@@ -5,6 +5,11 @@
 ---
 
 
+## 29/12 (noite) — Convite da aula de 05/01: Fred, e-mail e WhatsApp
+- **Fred:** convida também quem tem menos de R$ 100 mil (diretriz 44 já no banco; o texto do código está no ramo). Quem vem pela campanha da Assessoria não é convidado.
+- **E-mail:** `campanha-ppa7d-enfileirar` com a página como botão principal e `?quando=AAAA-MM-DD` (9h de Brasília). `campanha_publico_quente_frio` agora inclui pagantes e exclui quem assistiu ou já se inscreveu. Convite previsto para 02/01 e lembrete para 04/01, só com o ok do dono. Disparo: workflow `cron-manual.yml`.
+- **WhatsApp:** termos e política do BidPro não falam em mensagem promocional nem em WhatsApp. A política da página da aula (seção 4) autoriza convites e ofertas por WhatsApp. Só quem se cadastrou por ela está coberto; quem tem só conta no BidPro, não. Cobrança de marketing: R$ 0,3217 por mensagem.
+
 ## 29/12 (tarde) — Campanhas de janeiro PUBLICADAS, com teto e medidas por pagante
 - **No ar a partir de 01/01 9h, até 31/01:** Página `120251243602750420` (só o anúncio IA nos Leilões) e WhatsApp Assessoria `120251243602370420` (2 vídeos). R$ 56,45/dia e `spend_cap` de R$ 1.750 em cada.
 - **Teto do dono: R$ 3.500 por mês somando todas as campanhas da Meta.** Ao passar verba de uma para a outra, mude `daily_budget` E `spend_cap` juntos. Troca e teste de criativo ficam dentro do teto.
