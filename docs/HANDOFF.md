@@ -13,7 +13,8 @@
 - **Ficha:** o que a pessoa disse depois na conversa (`perfil_ia.divergencias`) agora aparece para a IA e vale mais que o cadastro. Faixa "50 a 150 mil" não conta como
   reserva conhecida (não prova os R$ 100 mil). Diretriz 80 gravada. Teste `wa-reconhecer.mjs`.
 - **Não precisou ligar conversas em massa:** ~780 têm cadastro pelo telefone sem `user_id`, mas só 13 já escreveram, e o vínculo é feito na próxima mensagem.
-  Sobraram 61 conversas de 17/12 com "55" repetido no número (ninguém escreveu nelas): inofensivas, apagar é decisão do dono.
+  Sobraram 61 conversas de 17/12 com "55" repetido no número (ninguém escreveu nelas): a lista do lote 3, montada à mão, saiu com o
+  número errado e o lembrete da palestra de 17/12 não chegou a essas 61 pessoas (erro 131026). Os outros cinco lotes estão certos. Apagar é decisão do dono.
 
 ## 29/12 (noite, fim): Fred não repergunta o que está na ficha · nota do parceiro no Asaas
 - **Falha real (20h):** a pessoa tinha recebido os horários da reunião e já tinha contado a reserva; a retomada perguntou a reserva de novo. A trava só
