@@ -5,6 +5,12 @@
 ---
 
 
+## 29/12: Bônus da turma do PPA7D também vendidos avulsos
+
+- **Produtos (dono):** 3 cursos (`imoveis-financiados` R$ 497, `posse-de-imoveis` R$ 297, `parceria-e-assessoria` R$ 497) e o e-book Guia das 48 horas R$ 197. Encontros ao vivo só na turma. A turma entrega todos por `bonus_produtos`; quem já tinha direito recebeu.
+- **Fred:** não oferece avulso por conta própria; só sob pedido, dizendo que já vem na turma. Capas: `scripts/gerar-capas-avulsos.py`.
+- Trocar o vídeo de um bônus no curso exige trocar também no avulso (são duas aulas com o mesmo endereço).
+
 ## 29/12 (fim) — Pendências da sessão adiantadas
 - **Meta: `account_spend_limit_reached`.** Os 3 anúncios de janeiro foram aprovados, mas o limite de gasto DA CONTA foi atingido (não é o `spend_cap` das campanhas): nada roda em 01/01 até o dono aumentar ou zerar o limite no Gerenciador. A API não expõe esse ajuste.
 - **"Meta conta mais cadastros do que o banco" (771, 789): não há perda.** De 23 a 28/12, toda hora com `Lead` no pixel tem o cadastro correspondente em `homio_leads`; o navegador manda cerca de 3 `Lead` por pessoa. Duas origens confirmadas: `core.js` da página e a etiqueta do GTM (mesmo `event_id`); a terceira não foi localizada. Decidir pelo banco, não pelo número do pixel.

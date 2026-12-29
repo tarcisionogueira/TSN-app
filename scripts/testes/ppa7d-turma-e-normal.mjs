@@ -15,6 +15,13 @@ for (const ofertas of [[], [{ ...turma, ficha_ia: null }], [{ ...turma, produto_
   assert.ok(n.includes('"Pronto": R$ 1.497,00') && !n.includes('oferta=') && !n.includes('TURMA') && !n.includes('BÔNUS'), n);
 }
 
+// Bônus avulsos (29/12): com a turma aberta, aparecem depois dela e só sob pedido; o livro diz que já vem na turma.
+{
+  const av = { id: 'av1', titulo: 'Posse', preco: 297, ativo: true, cartao_parcelas: 12, cartao_acrescimo_pct: 24.1108 }, livro = { id: 'lv1', titulo: 'Livro', preco: 49.9, ativo: true };
+  const c = montarCatalogoWa({ cursos: [av, { ...curso, bonus_produtos: [{ tipo: 'curso', id: 'av1' }, { tipo: 'ebook', id: 'lv1' }] }], ebooks: [livro], ofertas: [turma] });
+  assert.ok(c.indexOf('"Pronto"') < c.indexOf('AULA AVULSA "Posse": R$ 297,00') && /Posse.*NÃO ofereça por conta própria/.test(c) && /Livro.*já incluído na turma/.test(c), c);
+}
+
 // Turma aberta: só código TURMA- dentro do prazo.
 const agora = Date.parse('2026-12-29T12:00:00Z');
 assert.equal(og.turmaAberta([{ codigo: 'PALESTRA-X' }, turma], agora), turma);

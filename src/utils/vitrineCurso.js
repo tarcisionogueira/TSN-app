@@ -121,7 +121,7 @@ const CONTEUDO = {
       subtitulo: 'Treinamento + 1 ano do BidPro Investidor Pro + 3 livros e bônus da turma',
       bonus: {
         titulo: 'Bônus só desta turma',
-        intro: 'Fora desta turma, o treinamento com 1 ano de Investidor Pro custa R$ 1.497,00 e não inclui os itens abaixo.',
+        intro: 'Fora desta turma, o treinamento com 1 ano de Investidor Pro custa R$ 1.497,00 e não inclui os itens abaixo. Os livros, os workshops, a aula e o guia também são vendidos separadamente, pelos preços ao lado; os encontros ao vivo são só desta turma.',
         itens: [
           { t: '3 livros digitais', v: 'R$ 139,70', d: '"Lucre Antes de Arrematar", "O Lance Que Muda Tudo" e "Leilões Caixa: Mais Fácil do que Você Imagina".' },
           { t: 'Workshop: imóveis financiados e parcelados', v: 'R$ 497,00', d: 'Como comprar imóveis de leilão financiados e parcelados.' },
@@ -164,8 +164,15 @@ export function bannerDoCurso(curso) {
 }
 
 // Capa em pé (2:3) para grade ao lado de e-book. Arte 16:9 nessa moldura vira uma faixa com borrão em cima e embaixo.
+// Bônus da turma vendidos avulsos (29/12): capa em pé própria, sem texto de venda longo.
+export const CAPA_EM_PE = {
+  ppa7d: '/capa-curso-ppa7d-vertical.jpg',
+  'imoveis-financiados': '/capa-financiados-vertical.jpg',
+  'posse-de-imoveis': '/capa-posse-vertical.jpg',
+  'parceria-e-assessoria': '/capa-parceria-vertical.jpg',
+};
 export function capaVerticalDoCurso(curso) {
-  return conteudoVenda(curso)?.capaVertical || curso?.capa_url || null;
+  return CAPA_EM_PE[curso?.slug] || conteudoVenda(curso)?.capaVertical || curso?.capa_url || null;
 }
 
 // DURAÇÃO (19/12, arena): só aceita mm:ss e h:mm:ss. Texto que não casa devolve null — e o total

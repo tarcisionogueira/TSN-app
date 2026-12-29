@@ -89,7 +89,7 @@ export default function EducacaoPublico() {
       const [{ data: cursos, error: eC }, { data: ebooks, error: eE }] = await Promise.all([
         supabase.from('cursos_admin')
           .select('id,slug,titulo,subtitulo,descricao,capa_url,preco,gratuito,oferta_preco,oferta_abre_em,oferta_fecha_em,concede_plano,concede_meses,requer_cartao_bonus,emoji')
-          .eq('ativo', true).order('destaque', { ascending: false }).order('titulo'),
+          .eq('ativo', true).order('destaque', { ascending: false }).order('ordem').order('titulo'),
         supabase.from('ebooks_admin')
           .select('id,titulo,descricao,capa_url,preco,gratuito,oferta_preco,oferta_abre_em,oferta_fecha_em,concede_plano,concede_meses,requer_cartao_bonus')
           .eq('ativo', true).order('destaque', { ascending: false }).order('titulo'),
