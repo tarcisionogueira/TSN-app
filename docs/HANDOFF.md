@@ -17,6 +17,9 @@
 - **Base:** diagnóstico de 60 conversas (21 a 28/12). Nenhuma venda registrada veio delas. O ritual de abertura não foi feito nesta sessão, só o heartbeat.
 - **Dia da semana errado:** a IA calculava os dias pelo calendário de 2025. Agora recebe os próximos 14 dias no bloco AGORA, e `corrigirDiaData` acerta o par dia/data antes do envio (vale o dia que a pessoa disse; senão, a data). Teste: `npm run testar:wa-dia-da-semana`.
 - **Reunião somente online (dono):** se pedirem presencial, o Fred diz que nesta primeira etapa é só por vídeo (`ia_diretrizes` 76).
+- **"80000mil" = R$ 80 mil:** a partir de 10.000, o "mil" não multiplica (`valorEmReais`). A ficha que tinha R$ 80 milhões foi corrigida.
+- **Mensagens individuais aprovadas pelo dono:** `wa_recuperacao` 64 a 68; a 64 e a 65 saem em 29/12 às 9h.
+- **Conferências agendadas nesta sessão:** 29/12 às 9h15 (pendência 884) e 31/12 às 9h40 (885). Arquivar a sessão antes disso pode impedir que rodem.
 - **Pendências:** no banco, `select * from pendencias_projeto where origem = 'sessao 28/12 Fred'`.
 
 ## 28/12 — GitHub Actions parado: franquia grátis esgotada pelos testes do jogo
