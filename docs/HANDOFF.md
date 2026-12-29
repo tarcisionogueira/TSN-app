@@ -5,6 +5,12 @@
 ---
 
 
+## 29/12: Fred não confirma pagamento por foto e não manda lista vazia
+
+- **Falso comprovante:** desde 28/12 a foto só conta com valor lido, mas o texto ainda dizia "Recebi o seu comprovante" sem compra no banco. Agora, sem compra ativa, `TEXTO_REGISTRADO` diz que o pagamento ainda não aparece no sistema. O texto de confirmação só sai com compra ou plano pago. A IA também recebeu a regra de não afirmar pagamento.
+- **"Certo! 1. 2. 3.":** a função que tira perguntas apagava "Qual cidade?" e deixava o "1.". `semMarcadorVazio` (`api/_wa-texto.js`) remove a linha que ficou só com o marcador, nos seis pontos que tiram perguntas.
+- Nenhuma mensagem foi enviada às pessoas afetadas.
+
 ## 29/12 — Cadastro da página sem WhatsApp e campanhas de janeiro
 - **Causa:** a página nunca mandou WhatsApp. O que parecia envio automático de 08 a 15/12 eram os lotes PAGOS #1 (15/12) e #3 (17/12), disparados à mão na tela de Atendimento; os cadastros
   de 21/12 em diante não tiveram lote de convite. Fora da janela de 24 h o sistema não inicia conversa (`wa.sistema_so_na_janela`), e isso continua valendo.

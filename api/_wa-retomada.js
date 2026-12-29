@@ -9,6 +9,7 @@
  * Agora: UMA mensagem nossa por silêncio, escrita a partir do que a pessoa falou, com UM caminho. O código decide o caminho, quando
  * calar e o que é repetição; a IA escreve. Funções puras, testadas em scripts/testes/wa-retomada.mjs.
  */
+import { semMarcadorVazio } from './_wa-texto.js';
 import { aceitouProduto } from './_wa-venda.js';
 import { RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { GATILHOS, SEM_INSISTIR } from './_gatilhos.js';
@@ -193,7 +194,7 @@ export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', c
  * DEPOIS DO NÃO (24/12, dono: "acompanhar, mas não insistir"). No ensaio, "não tenho interesse agora" recebeu outra pergunta de perfil. Agora,
  * quem dispensou não recebe pergunta nem convite, só a despedida (27/12: o convite ao especialista "para salvar a venda" acabou).
  */
-const semFrases = (txt, tira) => txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !tira(f)).join(' ').replace(/^(?:para|pra) .{0,80}:$/i, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+const semFrases = (txt, tira) => semMarcadorVazio(txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !tira(f)).join(' ').replace(/^(?:para|pra) .{0,80}:$/i, '')).join('\n')).replace(/\n{3,}/g, '\n\n').trim();
 const RE_OFERTA = /treinamento|pronto para arrematar|investidor pro/;
 export function depoisDoNao(resposta, mensagens = []) {
   const txt = String(resposta || '');

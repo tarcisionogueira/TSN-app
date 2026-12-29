@@ -7,6 +7,7 @@
  * Só vai à equipe o que reunião não resolve: falha do sistema, conta/pagamento, reunião já marcada e cliente pagante.
  * Funções puras; quem chama é o whatsapp-responder.js.
  */
+import { semMarcadorVazio } from './_wa-texto.js';
 import { perguntaDoProduto } from './_wa-venda.js';
 import { decidirReuniao, ehProfissional, textoSemReuniao } from './_wa-qualificacao.js';
 
@@ -62,7 +63,7 @@ export function garantirConviteReuniao(resposta, mensagens = [], { qualif = null
   if (dela.filter((f) => RE_QUER_PESSOA.test(f)).length >= 2 && RE_QUER_PESSOA.test(dela.at(-1))) return proximoDaReuniao(mensagens, { qualif });
   if (!ehProfissional(dela) || /\?/.test(dela.at(-1) || '')) return txt;
   if (/investidor pro[^]*faz sentido[^?]*\?\s*$/i.test(txt) || mensagens.some((m) => m.autor_tipo !== 'cliente' && /investidor pro[^]*\?/i.test(String(m.conteudo || '')))) return txt;
-  const sem = txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const sem = semMarcadorVazio(txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n')).replace(/\n{3,}/g, '\n\n').trim();
   return (/investidor pro/i.test(sem) ? `${sem}\n\nFaz sentido para o seu trabalho?` : `${sem}\n\n${perguntaDoProduto('investidor_pro')}`).trim();
 }
 
