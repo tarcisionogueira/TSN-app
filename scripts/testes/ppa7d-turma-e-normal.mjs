@@ -1,0 +1,50 @@
+// Duas ofertas do PPA7D (29/12, dono): turma de 1.497 por 997 com bônus; normal a 1.497 sem livros nem bônus.
+import assert from 'node:assert/strict';
+process.env.VITE_SUPABASE_URL ||= 'http://localhost'; process.env.SUPABASE_URL ||= 'http://localhost'; process.env.SUPABASE_SERVICE_KEY ||= 'teste';
+const { montarCatalogoWa } = await import('../../api/whatsapp-responder.js');
+const og = await import('../../api/og-share.js');
+const id = '76a935f1-6a1c-4d87-bc20-33b1699db330';
+const curso = { id, titulo: 'Pronto', preco: 1497, ativo: true, concede_meses: 12, cartao_parcelas: 12, cartao_acrescimo_pct: 24.1108, ficha_ia: 'FICHA NORMAL' };
+const turma = { codigo: 'TURMA-PPA7D', produto_id: id, preco: 997, ficha_ia: 'FICHA DA TURMA' };
+
+// Fred: turma aberta → preço, parcela e link dela; sem turma (ou código sem ficha, como o da palestra) → oferta normal.
+const t = montarCatalogoWa({ cursos: [curso], ofertas: [turma] });
+assert.ok(t.includes('"Pronto": R$ 997,00') && t.includes('12x de R$ 103,12') && t.includes('oferta=TURMA-PPA7D') && t.includes('FICHA DA TURMA'), t);
+for (const ofertas of [[], [{ ...turma, ficha_ia: null }], [{ ...turma, produto_id: 'outro' }]]) {
+  const n = montarCatalogoWa({ cursos: [curso], ofertas });
+  assert.ok(n.includes('"Pronto": R$ 1.497,00') && !n.includes('oferta=') && !n.includes('TURMA'), n);
+}
+
+// Turma aberta: só código TURMA- dentro do prazo.
+const agora = Date.parse('2026-12-29T12:00:00Z');
+assert.equal(og.turmaAberta([{ codigo: 'PALESTRA-X' }, turma], agora), turma);
+assert.equal(og.turmaAberta([{ ...turma, fecha_em: '2026-12-29T11:59:00Z' }], agora), null);
+assert.equal(og.turmaAberta(null, agora), null);
+
+// O link do atendimento que já circula ganha o código; o da oferta normal, não.
+const real = globalThis.fetch;
+globalThis.fetch = async (u) => ({ ok: true, json: async () => (String(u).includes('produto_oferta_campanha') ? [turma] : []) });
+const abrir = async (qs) => { let h = ''; await og.default({ url: `/api/og-share?tipo=curso&id=${id}&${qs}` }, { setHeader() {}, status() { return this; }, send(x) { h = x; } }); return h; };
+const base = 'utm_source=equipe&utm_medium=atendimento&utm_campaign=operador&utm_content=';
+assert.match(await abrir(`${base}curso`), /oferta=TURMA-PPA7D/);
+assert.doesNotMatch(await abrir(`${base}curso_normal`), /TURMA/);
+assert.doesNotMatch(await abrir('utm_medium=ia&utm_content=curso'), /TURMA/);
+globalThis.fetch = real;
+
+// Página: a versão normal não pode prometer livro nem bônus; a da turma soma certo.
+const { conteudoVenda } = await import('../../src/utils/vitrineCurso.js');
+const normal = conteudoVenda({ slug: 'ppa7d' }), daTurma = conteudoVenda({ slug: 'ppa7d' }, true);
+assert.doesNotMatch(JSON.stringify({ ...normal, turma: null }), /livros|e-books|Workshop|48 horas|encontros|997|b[ôo]nus/i);
+const num = (v) => Math.round(Number(v.replace(/[^\d,]/g, '').replace(',', '.')) * 100);
+const [cheio, bonus, total] = daTurma.bonus.conta.map(([, v]) => num(v));
+assert.equal(daTurma.bonus.itens.reduce((s, i) => s + num(i.v), 0), bonus);
+assert.equal(cheio + bonus, total);
+assert.match(daTurma.termoInclui, /O Lance Que Muda Tudo/);
+assert.equal(conteudoVenda({ slug: 'outro' }, true), null);
+
+// Nota: 997 leva livros; 1.497 não.
+const { compor } = await import('../../api/_nf-regras.js');
+const comp = { livro: 139.7, revista: 658.8, servico: 198.5, por_valor: { 1497: { revista: 658.8, servico: 838.2 } } };
+assert.equal(compor(997, comp).produto, 798.5);
+assert.deepEqual(compor(1497, comp).itens, [{ publicacao: 'revista', valor: 658.8 }]);
+console.log('ppa7d-turma-e-normal: ok');

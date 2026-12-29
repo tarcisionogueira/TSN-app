@@ -7,7 +7,7 @@ import CapaCurso from '../components/CapaCurso';
 import ImagemInteira from '../components/ImagemInteira';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import { VITRINE as V, bannerDoCurso, totalDuracao, formatarDuracaoTotal } from '../utils/vitrineCurso';
+import { VITRINE as V, totalDuracao, formatarDuracaoTotal } from '../utils/vitrineCurso';
 import { cursoLiberadoPorPlano, ebookLiberadoPorPlano } from '../utils/posseCurso';
 import MinhasNotas from '../components/MinhasNotas';
 import LinksVendaParceiro from '../components/LinksVendaParceiro';
@@ -221,7 +221,8 @@ export default function Membros() {
   const continuar = progressoErro ? null
     : comPct.filter((c) => situacao(c) === 'meu' && c.pct > 0 && c.pct < 100).sort((a, b) => b.pct - a.pct)[0] || null;
   const destaque = progressoErro ? null : continuar || comPct.find((c) => situacao(c) === 'meu' && c.pct < 100 && Number(c.preco) > 0) || null;
-  const bannerHero = destaque ? bannerDoCurso(destaque) : null;
+  // Topo próprio (29/12, dono): imóvel aqui, foto do Tarcísio só na capa do curso — antes era a mesma em tudo.
+  const bannerHero = destaque ? '/topo-area-membros.jpg' : null;
   const ehEquipe = ['admin', 'analista', 'consultor', 'advogado'].includes(plano);
   const rotuloPlano = ehEquipe ? 'Equipe BidPro' : PLANOS[plano]?.nome ? `Plano ${PLANOS[plano].nome}` : null;
   const primeiroNome = String(nome || '').trim().split(/\s+/)[0];
@@ -291,7 +292,7 @@ export default function Membros() {
       {/* HERO: o curso em andamento (ou o próximo a começar) com o banner dele; sem nenhum, só a saudação */}
       <section className="mb-hero" style={{ position: 'relative', minHeight: bannerHero ? 340 : 200, display: 'flex', alignItems: 'flex-end', overflow: 'hidden', background: `linear-gradient(135deg, ${V.fundo} 0%, ${V.fundo2} 100%)` }}>
         {/* Ancorado no TOPO e com largura máxima (29/12): centralizado e esticado na tela toda, o corte pegava a foto nos olhos. */}
-        {bannerHero && <img className="mb-hero-img" src={bannerHero} alt="" aria-hidden style={{ position: 'absolute', top: 0, right: 0, width: '100%', maxWidth: 1280, height: '100%', objectFit: 'cover', objectPosition: 'right top' }} />}
+        {bannerHero && <picture><source media="(min-width:701px)" srcSet={'/topo-area-membros-largo.jpg'} /><img className="mb-hero-img" src={bannerHero} alt="" aria-hidden style={{ position: 'absolute', top: 0, right: 0, width: '100%', maxWidth: 1280, height: '100%', objectFit: 'cover', objectPosition: 'right top' }} /></picture>}
         {bannerHero && <div className="mb-hero-sombra" aria-hidden style={{ position: 'absolute', inset: 0, background: `linear-gradient(90deg, ${V.fundo} 0%, ${V.fundo} 50%, ${V.fundo}b3 63%, ${V.fundo}00 85%), linear-gradient(0deg, ${V.fundo} 0%, transparent 45%)` }} />}
         <div className="mb-hero-txt" style={{ position: 'relative', maxWidth: 1200, width: '100%', margin: '0 auto', padding: '34px 28px 30px', boxSizing: 'border-box' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>

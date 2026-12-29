@@ -70,7 +70,7 @@ function corpoEmailProduto(nome, produto) {
   const primeiro = String(nome || '').trim().split(' ')[0] || 'investidor';
   const titulo = produto?.titulo || 'o material que você escolheu';
   const link = produto?.tipo && produto?.id
-    ? `https://www.bidprobrasil.com.br/#/p/${produto.tipo}/${produto.id}`
+    ? `https://www.bidprobrasil.com.br/#/p/${produto.tipo}/${produto.id}${produto.oferta ? `?oferta=${encodeURIComponent(produto.oferta)}` : ''}`
     : 'https://www.bidprobrasil.com.br/#/membros';
   return {
     subject: `Sua compra de ${titulo} ficou pelo caminho`,
@@ -98,7 +98,7 @@ export default async function handler(req, res) {
   // grava 'pendente' antes de mandar ao gateway; se nunca virou 'ativo', ficou pelo caminho.
   const ateAgora = new Date(Date.now() - PENDENTE_MIN_HORAS * 3600 * 1000).toISOString();
   const { data: pendentes, error: e3 } = await supabase.from('compras_produtos')
-    .select('user_id, produto_tipo, produto_id, criado_em')
+    .select('user_id, produto_tipo, produto_id, criado_em, oferta_campanha')
     .eq('status', 'pendente').not('user_id', 'is', null)
     .gte('criado_em', desde).lte('criado_em', ateAgora);
   if (e3) return res.status(500).json({ error: 'pendentes_ilegiveis', detalhe: e3.message });
@@ -184,7 +184,7 @@ export default async function handler(req, res) {
     if (bloqueados.has(`${a.user_id}|${alvo}`)) continue;
     // Não mandar dois e-mails ao mesmo usuário na mesma execução.
     if (fila.some(f => f.perfil.id === p.id)) continue;
-    fila.push({ perfil: p, alvo, produto: { tipo: a.produto_tipo, id: a.produto_id, titulo: titulos.get(a.produto_id) } });
+    fila.push({ perfil: p, alvo, produto: { tipo: a.produto_tipo, id: a.produto_id, titulo: titulos.get(a.produto_id), oferta: a.oferta_campanha } });
   }
 
   let enviados = 0;

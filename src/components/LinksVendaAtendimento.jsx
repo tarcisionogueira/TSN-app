@@ -40,7 +40,7 @@ export function montarLinksVenda({ planos = [], cursos = [], ebooks = [], campan
     if (!prod) continue;
     const ate = o.fecha_em ? new Date(o.fecha_em - 1).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : null;
     itens.push({
-      chave: `link:campanha:${o.codigo}`, grupo: 'Campanha', titulo: `${prod.titulo} — condição especial`,
+      chave: `link:campanha:${o.codigo}`, grupo: 'Campanha', titulo: `${prod.titulo} — ${String(o.codigo).startsWith('TURMA-') ? 'turma atual, com bônus' : 'condição especial'}`,
       preco: `${brl(o.preco)} (cheio ${brl(prod.preco)})${ate ? ` · até ${ate}` : ''}`,
       url: `${SITE}/p/${o.produto_tipo}/${o.produto_id}?${utm(canal, 'campanha')}&oferta=${encodeURIComponent(o.codigo)}`,
     });
@@ -52,8 +52,9 @@ export function montarLinksVenda({ planos = [], cursos = [], ebooks = [], campan
   plano('top2', 'plano_pro');
   plano('veiculos', 'plano_veiculos');
   plano('combo', 'plano_combo');
+  // `curso_normal`: o conteúdo antigo (`curso`) já circula e o og-share o leva à turma aberta (29/12).
   for (const c of cursos.filter((x) => x.ativo && Number(x.preco) > 0)) {
-    itens.push({ chave: `link:curso:${c.id}`, grupo: 'Curso', titulo: c.titulo, preco: brl(c.preco), url: `${SITE}/p/curso/${c.id}?${utm(canal, 'curso')}` });
+    itens.push({ chave: `link:curso:${c.id}`, grupo: 'Curso', titulo: c.titulo, preco: brl(c.preco), url: `${SITE}/p/curso/${c.id}?${utm(canal, 'curso_normal')}` });
   }
   for (const e of ebooks.filter((x) => x.ativo && Number(x.preco) > 0)) {
     itens.push({ chave: `link:ebook:${e.id}`, grupo: 'E-book', titulo: e.titulo, preco: brl(e.preco), url: `${SITE}/p/ebook/${e.id}?${utm(canal, 'ebook')}` });
@@ -67,6 +68,7 @@ export function fraseDoLink(it) {
   if (it.grupo === 'Reunião') return `Para conversar com o nosso especialista, é só escolher o melhor dia e horário por aqui: ${it.url}`;
   if (it.grupo === 'Grátis') return `Você pode criar sua conta grátis e ver os imóveis por aqui: ${it.url}`;
   if (it.grupo === 'Assinatura') return `Segue o link do plano ${it.titulo} (${it.preco}): ${it.url}`;
+  if (it.titulo.endsWith(' — turma atual, com bônus')) return `Segue o link da turma atual do "${it.titulo.replace(/ — turma atual, com bônus$/, '')}", com todos os bônus (${it.preco.split(' (')[0]}): ${it.url}`;
   if (it.grupo === 'Campanha') return `Segue o link com a condição especial do "${it.titulo.replace(/ — condição especial$/, '')}" (${it.preco.split(' (')[0]}, válida por tempo limitado): ${it.url}`;
   if (it.grupo === 'Curso') return `Segue o link do curso "${it.titulo}" (${it.preco}): ${it.url}`;
   return `Segue o link do e-book "${it.titulo}" (${it.preco}): ${it.url}`;
