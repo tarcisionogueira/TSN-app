@@ -15,9 +15,10 @@ export function cursoLiberadoPorPlano(curso, plano) {
   return pg.includes(plano) || (plano === 'top2' && pg.includes('top2_anual'));
 }
 
-// eBook: a mesma régua da EbookPage — aqui o Investidor Pro (top2) lê o acervo inteiro.
+// eBook: a mesma régua da EbookPage — aqui o Investidor Pro (top2) lê o acervo, menos o material vendido só avulso
+// (colecao 'avulso', 29/12: o guia das 48 horas é bônus da turma, não do plano). Espelha `ebook_tem_acesso` do banco.
 export function ebookLiberadoPorPlano(ebook, plano) {
   if (!(Number(ebook?.preco) > 0)) return true;
-  if (plano === 'top2' || PLANOS_PAGOS.includes(plano)) return true;
+  if ((plano === 'top2' && ebook?.colecao !== 'avulso') || PLANOS_PAGOS.includes(plano)) return true;
   return Array.isArray(ebook?.planos_gratis) && ebook.planos_gratis.includes(plano);
 }

@@ -1298,7 +1298,8 @@ async function paginaEducacao() {
   const cards = itens.map((p) => {
     const preco = p.gratuito ? 'Grátis' : brlCentavos(p.preco);
     // Capa em pé do PPA7D (a mesma de utils/vitrineCurso.js); as deitadas entram inteiras, sem cortar rosto nem título (29/12).
-    const capa = p.slug === 'ppa7d' ? '/capa-curso-ppa7d-vertical.jpg' : p.capa_url;
+    const emPe = { ppa7d: 'curso-ppa7d', 'imoveis-financiados': 'financiados', 'posse-de-imoveis': 'posse', 'parceria-e-assessoria': 'parceria' }[p.slug];
+    const capa = emPe ? `/capa-${emPe}-vertical.jpg` : p.capa_url;
     return `<a href="${esc(url(p))}" style="display:block;background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;text-decoration:none;color:inherit">
       ${capa ? `<img src="${esc(capa)}" alt="Capa: ${esc(p.titulo)}" loading="lazy" style="width:100%;height:auto;aspect-ratio:2/3;object-fit:contain;background:#0a1f3d"/>` : ''}
       <div style="padding:14px 16px">

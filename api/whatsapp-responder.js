@@ -72,7 +72,7 @@ import { segurarLinkVenda, textoVendaComPergunta, RE_LINK_VENDA } from './_wa-ve
 import { pagoSemAcesso, avisarPagoSemAcesso } from './_wa-pago-sem-acesso.js';
 import { registrarAlerta } from './_alertas.js';
 import { roteiroSemIa } from './_sem-ia.js';
-import { escaladaCabe, garantirConviteReuniao, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, textoArremateComProblema, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
+import { escaladaCabe, garantirConviteReuniao, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, textoArremateComProblema, garantirAgendaDoArremate, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
 import { decidirPeloDossie, textoSemReuniao, comUltimoCaso, histDoChamado, arremateComProblema } from './_wa-qualificacao.js';
 import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, textoReuniaoMarcada, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, corrigirDiaData, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
@@ -118,6 +118,8 @@ function parcelaCurso(c) {
 }
 export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], ofertas = [] } = {}) {
   const linhas = [];
+  // Bônus da turma vendidos avulsos (29/12, dono): quem leva a turma recebe todos; o avulso é só para quem pedir o tema ou a compra separada.
+  const naTurma = new Set(cursos.filter((c) => ofertas.some((o) => o?.ficha_ia && String(o.produto_id) === String(c.id))).flatMap((c) => (c.bonus_produtos || []).map((b) => String(b.id))));
   const pro = planos.find((p) => p.plano_key === 'top2' && p.ativo);
   if (pro) linhas.push(`- PLANO ${pro.nome} (degrau abaixo da assessoria e do curso — ela mesma analisa os imóveis): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — IMÓVEIS E VEÍCULOS num plano só: relatórios de mercado e jurídico de cada imóvel, leiloeiro, pátio e relatório com FIPE de cada veículo, filtros, calculadora, a Revista BidPro todo mês e o Assessor de leilão com IA no WhatsApp completo. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos`);
   const vei = planos.find((p) => p.plano_key === 'veiculos' && p.ativo);
@@ -129,12 +131,16 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], oferta
   // Da revista, só a edição mais nova: senão 12 edições ocupariam o catálogo inteiro.
   const ultima = Math.max(0, ...ebooks.filter((x) => x.ativo && x.colecao === 'revista').map((x) => Number(x.edicao) || 0));
   for (const e of ebooks.filter((x) => x.ativo && Number(x.preco) > 0 && (x.colecao !== 'revista' || Number(x.edicao) === ultima)).slice(0, 7)) {
-    linhas.push(`- E-BOOK "${e.titulo}": ${brl(e.preco)}${e.concede_plano === 'top2' && e.concede_meses ? ` (inclui ${e.concede_meses} mês do Investidor Pro)` : ''}. Link: ${SITE}/p/ebook/${e.id}?${UTM}&utm_content=ebook`);
+    linhas.push(`- E-BOOK "${e.titulo}": ${brl(e.preco)}${e.concede_plano === 'top2' && e.concede_meses ? ` (inclui ${e.concede_meses} mês do Investidor Pro)` : ''}${naTurma.has(String(e.id)) ? ' (já incluído na turma do treinamento)' : ''}. Link: ${SITE}/p/ebook/${e.id}?${UTM}&utm_content=ebook`);
   }
   // Curso PAGO e ativo (o "Comece aqui" gratuito de onboarding não é produto para vender).
   const cs = cursos.filter((c) => c.ativo && Number(c.preco) > 0);
   cs.sort((a, b) => Number(b.preco) - Number(a.preco));   // maior ticket primeiro (é o que a IA oferece)
   for (const base of cs.slice(0, 6)) {
+    if (naTurma.has(String(base.id))) {
+      linhas.push(`- AULA AVULSA "${base.titulo}": ${brl(base.preco)}${parcelaCurso(base)}. NÃO ofereça por conta própria: só se a pessoa perguntar por este tema ou pedir para comprar separado, e diga que ele já vem incluído na turma do treinamento. Não inclui o Investidor Pro. Link: ${SITE}/p/curso/${base.id}?${UTM}&utm_content=curso_avulso`);
+      continue;
+    }
     // Turma aberta com ficha própria (29/12, dono): a IA oferece ELA, com o preço e o link do código; a normal fica de referência na ficha.
     const of = ofertas.find((o) => o?.ficha_ia && String(o.produto_id) === String(base.id));
     const c = of ? { ...base, preco: of.preco, de: Number(base.preco) > Number(of.preco) ? `de ${brl(base.preco)} por ` : '', ficha_ia: `${of.ficha_ia} ${base.ficha_ia || ''}` } : base;
@@ -153,7 +159,7 @@ async function catalogoBase() {
     const [planos, ebooks, cursos, ofertas] = await Promise.all([
       sb('GET', 'planos_config?select=plano_key,nome,preco,preco_vista,preco_anual,honorarios_exito_pct,ativo&plano_key=in.(top2,assessorado,veiculos,combo)'),
       sb('GET', 'ebooks_admin?select=id,titulo,preco,ativo,colecao,edicao,concede_plano,concede_meses&ativo=eq.true&order=criado_em.asc'),
-      sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,ficha_ia,concede_meses,cartao_parcelas,cartao_acrescimo_pct&ativo=eq.true'),
+      sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,ficha_ia,concede_meses,cartao_parcelas,cartao_acrescimo_pct,bonus_produtos&ativo=eq.true'),
       ofertasCampanhaAbertas(),
     ]);
     _catalogo = { em: Date.now(), texto: montarCatalogoWa({ planos: planos || [], ebooks: ebooks || [], cursos: cursos || [], ofertas: ofertas || [] }) };
@@ -1438,6 +1444,7 @@ async function atender(tel, pendentes) {
   if (destino === 'reuniao') {
     out = await trocarPorReuniao(out, { mensagens, memoria: memoriaFinal, catalogo, qualif, comAgenda: !!usaAgenda });
   }
+  if (!reuniao && !arremates.length) out = garantirAgendaDoArremate(out, mensagens, { qualif, comAgenda: !!usaAgenda });
   if (!out?.escalar) await avisarPago();   // com [[ESCALAR]] a equipe já é avisada pelo repasse, adiante
   if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo, emCurso: !!sala });
   // Com reunião já marcada o e-mail pode ser pedido (vai no convite) e não cabe outra pergunta de triagem.
@@ -2362,6 +2369,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       const destino = out ? destinoDoRepasse({ out, falas: ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-5).map((m) => m.conteudo) }) : 'nada';
       if (destino === 'escalar') out.escalar = true;
       if (destino === 'reuniao') out = await trocarPorReuniao(out, { ...base, qualif });
+      out = garantirAgendaDoArremate(out, ctx.mensagens, { qualif, comAgenda });
       if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo });
       if (ctx.convitePeloAnuncio && cabeConvite(out)) { if (ctx.garantirConvite) out.grupo = true; if (out.grupo) out.resposta = completarConvite(out.resposta, grupo); }
       if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda ? segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie), ctx.mensagens, ctx.baseDossie));

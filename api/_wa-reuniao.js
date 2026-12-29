@@ -76,7 +76,24 @@ export function textoArremateComProblema(link, comAgenda = false) {
     + '1) Acolha em uma frase, com o que ela contou. Se ela falou em ameaça ou violência, diga também para não ir ao imóvel sozinha, registrar um boletim de ocorrência e, em perigo na hora, ligar 190. '
     + '2) Se ainda não souber, faça UMA pergunta só: em que cidade fica o imóvel e se o leilão foi judicial ou de banco. Já contou o suficiente ou já respondeu: não pergunte mais. '
     + `3) Diga que é um caso para o especialista avaliar por vídeo e ${comAgenda ? 'inclua [[AGENDA: oferecer]], sem escrever horários' : `pergunte se quer falar com ele; com o sim, peça o e-mail e mande o link ${link}`}. `
-    + 'Não dê orientação jurídica (como desocupar, prazo, ação, valor), não prometa resultado nem prazo e não diga que a equipe vai chamar. Se ela perguntar o preço: depende do que o especialista encontrar no caso, e ele explica na conversa; não cite o preço da Assessoria do catálogo, que é para arrematar com a equipe.';
+    + 'Não dê orientação jurídica (como desocupar, prazo, ação, valor), não prometa resultado nem prazo e não diga que a equipe vai chamar. Nunca diga que há prazo correndo nem mande procurar outro advogado. Se ela perguntar o preço: diga que depende do que o especialista encontrar no caso, que ele explica na conversa, e siga para o passo 3 na mesma mensagem; não cite o preço da Assessoria do catálogo, que é para arrematar com a equipe.';
+}
+
+const RE_FORA_DO_ARREMATE = /\b(?:aprender|curso|treinamento|investidor pro|palestra|reserva)\b|prazos? (?:est[áa] |est[ãa]o )?correndo|\badvogad/i;
+/**
+ * Trava do arremate com problema (29/12: no ensaio, quem perguntou o preço ouviu "há prazo correndo", "quer aprender?" e nenhuma reunião).
+ * Tira a frase de venda ou de alarme e, depois que ela respondeu à nossa pergunta da cidade, oferece os horários uma vez. Puro.
+ */
+export function garantirAgendaDoArremate(out, mensagens = [], { qualif = null, comAgenda = false } = {}) {
+  if (!qualif?.arremateProblema || !out?.resposta || out.escalar || out.bug || out.encerrar || out.agenda) return out;
+  const nossas = mensagens.filter((m) => m.autor_tipo !== 'cliente').map((m) => String(m.conteudo || ''));
+  const limpo = out.resposta.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !RE_FORA_DO_ARREMATE.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const jaOfereceu = nossas.some((t) => RE_ESPECIALISTA.test(t) || /\bhor[áa]rios?\b/i.test(t));
+  const respondeu = nossas.some((t) => /cidade[^?]*\?/i.test(t));
+  if (jaOfereceu || !respondeu) return { ...out, resposta: limpo || 'Sinto muito que você esteja passando por isso. Em que cidade fica o imóvel?' };
+  const base = limpo.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const convite = 'É um caso para o nosso especialista avaliar com você por vídeo: ele entende a situação e explica o caminho e os valores.';
+  return { ...out, oferta: null, resposta: [base, /especialista/i.test(base) ? '' : convite, comAgenda ? '' : 'Quer falar com um dos nossos especialistas?'].filter(Boolean).join('\n\n'), ...(comAgenda ? { agenda: { acao: 'oferecer', pref: '' } } : {}) };
 }
 
 /** Bloco do prompt, para quem não é pagante. `comAgenda` = a reunião é marcada na conversa, sem link. */

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Sun, Moon, Minus, Plus, Download, BookOpen } from 'lucide-react';
+import { linkDoArquivo } from '../utils/arquivoProduto';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { driveImage, driveId, drivePreview, driveDownload } from '../utils/driveUrl';
@@ -49,7 +50,15 @@ export default function EbookPage() {
   // formato estruturado (usa obter_capitulos_ebook abaixo, não tem arquivo_url).
   useEffect(() => {
     if (!id || !ebook || ebook.tipo_conteudo === 'estruturado') return;
-    supabase.rpc('obter_arquivo_ebook', { p_id: id }).then(({ data }) => setArquivoUrl(data || null));
+    let vivo = true;
+    (async () => {
+      const { data, error } = await supabase.rpc('obter_arquivo_ebook', { p_id: id });
+      if (error) throw error;
+      // Arquivo nosso vem como `storage:caminho`: o link curto é gerado pelo servidor, que confere o direito de novo.
+      const url = String(data || '').startsWith('storage:') ? await linkDoArquivo({ tipo: 'ebook', id }) : data;
+      if (vivo) setArquivoUrl(url || null);
+    })().catch((e) => { console.error('[ebook] arquivo ilegível:', e?.message || e); if (vivo) setArquivoUrl(null); });
+    return () => { vivo = false; };
   }, [id, ebook, user, comprouAvulso]);
 
   // eBook em formato ESTRUTURADO (docx → capítulos, ver AdminEbookEditor): mesmo gate de
@@ -69,7 +78,7 @@ export default function EbookPage() {
   }, [user, effectiveUserId, id, ebook]);
 
   const roleEff = role || 'explorador';
-  const temPlano = user && ['top2','assessorado','clube','consultor','analista','advogado','admin'].includes(roleEff);
+  const temPlano = user && !(roleEff === 'top2' && ebook?.colecao === 'avulso') && ['top2','assessorado','clube','consultor','analista','advogado','admin'].includes(roleEff);
   const ehGratuito = ebook && Number(ebook.preco || 0) === 0;
   // Acesso grátis definido pelo admin no cadastro do produto (chips "Planos com acesso grátis").
   const naListaGratis = ebook && Array.isArray(ebook.planos_gratis) && (

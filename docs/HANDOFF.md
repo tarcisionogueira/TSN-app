@@ -17,6 +17,18 @@
   cadastro difere do da sala; confira também nome + final do telefone.
 - **Limite da conta de anúncios (891):** gasto histórico pela API em 29/12: R$ 19.798,77. Novo limite = gasto exibido na tela + R$ 3.700.
 
+## 29/12: PDF pago só com direito conferido; bônus abrem direto na Área de Membros
+
+- **Falha fechada:** `ebooks_admin.arquivo_url` e `aulas_admin.materiais` são de leitura pública e guardavam link assinado por 10 anos. Agora guardam `storage:<caminho>` (gatilho `trg_arquivo_produto_caminho`, vale para o cadastro no Admin) e o link de 2 h sai de `api/arquivo-produto.js`. `?acao=renovar` (CRON_SECRET) troca o nome dos arquivos e anula os links antigos.
+- **Bônus do PPA7D:** saíram de dentro do curso (as 3 aulas antigas ficaram com `curso_id` nulo) e o guia saiu da Aula 7; cada um é um item próprio, já liberado.
+- **`ebooks_admin.colecao = 'avulso'`:** não entra no acervo do Investidor Pro (`ebook_tem_acesso` e `posseCurso.js`).
+- **Divulgação:** produto novo dispara e-mail à base sozinho (10h, regra de 27/08). Os ids em `app_config.divulgacao_nao_anunciar` ficam de fora; os 4 avulsos do PPA7D ficam lá por decisão do dono (29/12): sem anúncio por e-mail à base, para não enfraquecer a turma de R$ 997.
+
+## 29/12: Bônus da turma do PPA7D também vendidos avulsos
+
+- **Produtos (dono):** 3 cursos (`imoveis-financiados` R$ 497, `posse-de-imoveis` R$ 297, `parceria-e-assessoria` R$ 497) e o e-book Guia das 48 horas R$ 197. Encontros ao vivo só na turma. A turma entrega todos por `bonus_produtos`; quem já tinha direito recebeu.
+- **Fred:** não oferece avulso por conta própria; só sob pedido, dizendo que já vem na turma. Capas: `scripts/gerar-capas-avulsos.py`.
+
 ## 29/12 (fim) — Pendências da sessão adiantadas
 - **Meta: `account_spend_limit_reached`.** Os 3 anúncios de janeiro foram aprovados, mas o limite de gasto DA CONTA foi atingido (não é o `spend_cap` das campanhas): nada roda em 01/01 até o dono aumentar ou zerar o limite no Gerenciador. A API não expõe esse ajuste.
 - **"Meta conta mais cadastros do que o banco" (771, 789): não há perda.** De 23 a 28/12, toda hora com `Lead` no pixel tem o cadastro correspondente em `homio_leads`; o navegador manda cerca de 3 `Lead` por pessoa. Duas origens confirmadas: `core.js` da página e a etiqueta do GTM (mesmo `event_id`); a terceira não foi localizada. Decidir pelo banco, não pelo número do pixel.
