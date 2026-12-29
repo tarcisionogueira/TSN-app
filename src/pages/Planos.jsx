@@ -117,7 +117,7 @@ export default function Planos() {
     const t = setTimeout(() => {
       const el = document.getElementById(`plano-${alvo.replace('_anual', '')}`);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' }); // o cartão é alto: 'center' escondia o botão no celular
+        el.scrollIntoView({ block: 'start' }); // salto direto: a animação se perdia em aparelho lento e o link parava no topo
         el.style.transition = 'box-shadow .3s'; el.style.boxShadow = '0 0 0 3px #0D63DB';
         setTimeout(() => { el.style.boxShadow = ''; }, 2200);
       }
