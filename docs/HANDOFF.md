@@ -8,8 +8,10 @@
 ## 29/12 (fim) — Pendências da sessão adiantadas
 - **Meta: `account_spend_limit_reached`.** Os 3 anúncios de janeiro foram aprovados, mas o limite de gasto DA CONTA foi atingido (não é o `spend_cap` das campanhas): nada roda em 01/01 até o dono aumentar ou zerar o limite no Gerenciador. A API não expõe esse ajuste.
 - **"Meta conta mais cadastros do que o banco" (771, 789): não há perda.** De 23 a 28/12, toda hora com `Lead` no pixel tem o cadastro correspondente em `homio_leads`; o navegador manda cerca de 3 `Lead` por pessoa. Duas origens confirmadas: `core.js` da página e a etiqueta do GTM (mesmo `event_id`); a terceira não foi localizada. Decidir pelo banco, não pelo número do pixel.
-- **Fred, 5 conversas lidas (28/12 21h a 29/12):** retomada não entendia "Não obg" como recusa, repetia a cidade no plural e disse que a reunião "ficou para 04/01" sem horário marcado. Corrigido em `api/_wa-retomada.js` (`faltaProximoPasso`), com teste. Leitura maior em 31/12.
+- **Fred, 5 conversas lidas (28/12 21h a 29/12):** retomada não entendia "Não obg" como recusa, repetia a cidade no plural e disse que a reunião "ficou para 04/01" sem horário marcado. Corrigido em `api/_wa-retomada.js` (`faltaProximoPasso`), com teste. Publicado na main (26d239d) e em produção. Leitura maior em 31/12.
 - **Sala de 23/12:** 14 links, 4 abertos, nenhuma venda. O cruzamento por pessoa depende das planilhas do Hotwebinar (678).
+- **Sessão mantida aberta:** as checagens agendadas (30/12, 31/12, 02/01, 04/01 e segundas) rodam nela; arquivar interrompe todas. Abertas: 678, 769, 771, 885, 888, 889, 890, 891 (P0), 901. A Elza segue sem reunião marcada.
+
 ## 29/12: Quem já arrematou e está com problema pode agendar a reunião
 
 - **Regra (dono):** ocupação, posse, ameaça, registro ou dívida num arremate próprio = caso para a Assessoria; agenda sem exigir R$ 100 mil. Detector `arremateComProblema` (`api/_wa-qualificacao.js`), bloco `textoArremateComProblema` (`api/_wa-reuniao.js`), vale no WhatsApp e no formulário do site.
