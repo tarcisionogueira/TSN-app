@@ -18,6 +18,12 @@
 - **Workshop:** cadastro mais barato (R$ 7,91), mas 0 de 30 ativaram a conta. O vídeo original diz "Essa semana": usar só a cópia sem data. O anúncio `120251243676830420` segue em rascunho até o dono subir o arquivo.
 - **Página já em 05/01, com grupo novo;** Fred atualizado (`20261229c_palestra_05_01_grupo_e_link.sql`). Revisão semanal programada às segundas, 8h41.
 
+## 29/12: Reserva de e-mail para jurídico, contabilidade, leiloeiros, juntas e equipe
+
+- **Por dia:** 10% de `RESEND_TETO_DIARIO` (de 50 a 200 vagas) só para eles (`RE_PRIORITARIO` em `api/_email.js`). Nem campanha nem aviso automático alcança essas vagas, e na fila eles saem primeiro.
+- **Por mês:** o envio em massa para em 90% da franquia (50 mil no Pro; `RESEND_FRANQUIA_MENSAL` muda). A contagem é dos últimos 31 dias em `emails_uso_dia`.
+- **Tipo novo de e-mail para esses contatos:** dê um `meta.tipo` que case com `RE_PRIORITARIO`. Convite em lote (`convite_leiloeiro`) continua sendo massa.
+
 ## 29/12: E-mail de oportunidades: cidade em um clique, ritmo pela abertura, WhatsApp e teste
 
 - **Cidade:** gratuito sem nenhuma cidade (cadastro, interesse ou filtro) recebe UMA vez a pergunta (`oportunidades_cidade`), com botões da região do DDD (`_oportunidades-perguntas.js`). Quem não responde volta à lista do Brasil com a pergunta no topo. Resposta em `api/preferencias-email.js`: o GET nunca grava (robô de e-mail abre link); o POST grava em `perfis.cidades_interesse`.

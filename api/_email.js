@@ -31,7 +31,17 @@ const SB_KEY = process.env.SUPABASE_SERVICE_KEY;
 // Valor inválido ou ausente = 100: errar para menos segura o envio, errar para mais estoura a franquia.
 const TETO_DIARIO_RESEND = (() => { const n = Number(process.env.RESEND_TETO_DIARIO); return Number.isFinite(n) && n >= 100 ? Math.floor(n) : 100; })();
 const RESERVA_AUTH = 20;
-const ORCAMENTO_ENVIAREMAIL = TETO_DIARIO_RESEND - RESERVA_AUTH;
+// ─── RESERVA DOS CONTATOS QUE NÃO PODEM ESPERAR (29/12, dono) ─────────────────────────────
+// Jurídico, contabilidade, leiloeiros, juntas, cartório e o que a equipe escreve à mão têm vagas
+// só deles: 10% do teto (de 50 a 200 por dia). Com o teto de 100 (plano grátis) não cabe separar
+// mais nada: ficam as 10 vagas que já existiam na margem do cadastro.
+const RESERVA_PRIORITARIA = TETO_DIARIO_RESEND >= 500 ? Math.min(200, Math.max(50, Math.floor(TETO_DIARIO_RESEND * 0.1))) : 0;
+const ORCAMENTO_ENVIAREMAIL = TETO_DIARIO_RESEND - RESERVA_AUTH - RESERVA_PRIORITARIA;
+
+// O plano também tem franquia MENSAL (50 mil no Pro; o ciclo não segue o mês do calendário). Esgotada
+// por campanha, nem a reserva do dia salvaria: o envio em massa para em 90% e o resto fica livre.
+const FRANQUIA_MENSAL = (() => { const n = Number(process.env.RESEND_FRANQUIA_MENSAL); return Number.isFinite(n) && n >= 1000 ? Math.floor(n) : TETO_DIARIO_RESEND > 100 ? 50000 : 3000; })();
+const TETO_MENSAL_EM_MASSA = Math.floor(FRANQUIA_MENSAL * 0.9);
 
 // ─── VAGA GARANTIDA PARA O TRANSACIONAL (21/11) ──────────────────────────────────────────
 // De 16 a 21/11 o teto de 80 estourou todo dia: oportunidades e divulgação saem em lote às
@@ -51,9 +61,16 @@ const TIPOS_EM_MASSA = new Set(['oportunidades', 'oportunidade_imediata', 'oport
 
 // ─── ESCRITO À MÃO PELA EQUIPE TEM PRIORIDADE (13/12) ─────────────────────────────────────
 // Resposta da equipe a um cliente é rara e não pode esperar o dia seguinte: ela usa também metade
-// da margem do cadastro (RESERVA_AUTH). Robô nenhum alcança essas vagas — só os tipos abaixo.
-const TIPOS_HUMANOS = new Set(['caixa_equipe']);
-const TETO_HUMANO = ORCAMENTO_ENVIAREMAIL + Math.floor(RESERVA_AUTH / 2);
+// da margem do cadastro (RESERVA_AUTH). 29/12: a mesma prioridade vale para jurídico, contabilidade,
+// leiloeiro e cartório. Convite em lote às juntas (`convite_leiloeiro`) é massa: não entra aqui.
+const RE_PRIORITARIO = /^(caixa_equipe|registro_encaminhado|devolutivas_|email_caso_|acompanhamento_|cobranca_posicao|atendimento_advogado|servico_cartorio_)|juridic|contabil|leiloeiro/;
+const TETO_PRIORITARIO = ORCAMENTO_ENVIAREMAIL + RESERVA_PRIORITARIA + Math.floor(RESERVA_AUTH / 2);
+export function ehEnvioPrioritario(tipo) {
+  return !ehEnvioEmMassa(tipo) && RE_PRIORITARIO.test(String(tipo || ''));
+}
+export function tetoDoDia(tipo) {
+  return ehEnvioEmMassa(tipo) ? TETO_EM_MASSA : ehEnvioPrioritario(tipo) ? TETO_PRIORITARIO : ORCAMENTO_ENVIAREMAIL;
+}
 export function ehEnvioEmMassa(tipo) {
   return ehCampanha(tipo) || TIPOS_EM_MASSA.has(String(tipo || ''));
 }
@@ -87,10 +104,27 @@ async function enviadosHojeUTC() {
 // Exportado para `enviar-alertas-cron.js` e `drenar-fila-emails-cron.js` — usar SÓ como
 // leitura informativa (ex.: decidir se vale a pena nem começar um lote). NÃO é mais o gate
 // que decide se um envio individual pode sair: ver `reservarOrcamentoEmail` abaixo.
-export async function orcamentoRestanteHoje() {
+// `teto` (29/12): a drenagem passa o dos prioritários, senão o que eles têm na fila esperaria o dia seguinte.
+export async function orcamentoRestanteHoje(teto = ORCAMENTO_ENVIAREMAIL) {
   const enviados = await enviadosHojeUTC();
   if (enviados == null) return 0; // não sei quanto já saiu → melhor represar que estourar
-  return Math.max(0, ORCAMENTO_ENVIAREMAIL - enviados);
+  return Math.max(0, teto - enviados);
+}
+
+// Envios dos últimos 31 dias (cobre qualquer ciclo mensal do Resend). Guardado por 5 min: o lote
+// de campanha não lê o banco a cada pessoa. `null` = não consegui ler (o envio em massa espera).
+let cicloLido = { em: 0, total: null };
+async function usoDoCiclo() {
+  if (cicloLido.total != null && Date.now() - cicloLido.em < 300000) return cicloLido.total;
+  const desde = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const r = await fetch(`${SB_URL}/rest/v1/emails_uso_dia?select=reservado&dia=gte.${desde}`, {
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(4000),
+  });
+  if (!r.ok) { console.error('[email] uso mensal HTTP', r.status); return null; }
+  const linhas = await r.json();
+  if (!Array.isArray(linhas)) return null;
+  cicloLido = { em: Date.now(), total: linhas.reduce((s, l) => s + (Number(l.reservado) || 0), 0) };
+  return cicloLido.total;
 }
 
 // ─── RESERVA ATÔMICA (14/09) ──────────────────────────────────────────────────────────────
@@ -110,10 +144,15 @@ export async function orcamentoRestanteHoje() {
 export async function reservarOrcamentoEmail(tipo) {
   if (!SB_URL || !SB_KEY) return { permitido: false, motivo: 'sem_credencial' };
   try {
+    if (ehEnvioEmMassa(tipo)) {
+      const mes = await usoDoCiclo();
+      if (mes == null) return { permitido: false, motivo: 'uso_mensal_ilegivel' };
+      if (mes >= TETO_MENSAL_EM_MASSA) return { permitido: false, motivo: 'franquia_mensal_reservada', reservado: mes, teto: TETO_MENSAL_EM_MASSA };
+    }
     const r = await fetch(`${SB_URL}/rest/v1/rpc/reservar_orcamento_email`, {
       method: 'POST',
       headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_teto: ehEnvioEmMassa(tipo) ? TETO_EM_MASSA : TIPOS_HUMANOS.has(String(tipo || '')) ? TETO_HUMANO : ORCAMENTO_ENVIAREMAIL }),
+      body: JSON.stringify({ p_teto: tetoDoDia(tipo) }),
       signal: AbortSignal.timeout(5000),
     });
     if (!r.ok) return { permitido: false, motivo: 'rpc_indisponivel', detalhe: `HTTP ${r.status}` };

@@ -197,6 +197,7 @@ export default async function handler(req) {
     subject: `Análise documental para confirmação de viabilidade — Caso ${refCurto}`,
     html,
     attachments,
+    meta: { tipo: 'juridico_caso', userId: user.id },
   });
   if (!r.ok) return json({ error: 'Falha no envio do e-mail: ' + r.error }, 502);
 
