@@ -16,6 +16,8 @@
   Público da página igualado ao de dezembro (dono, 29/12): 30 a 55 travado, DF/MG/PR/RJ/RS/SC/SP, só Facebook e Instagram. WhatsApp segue Brasil, idade como sugestão.
 - **Próxima aula: terça, 05/01/2027, 20h; não há aula em 29/12 (dono).** Cadastrada em `wa_lancamentos` (`20261229b_palestra_05_01.sql`), sem o link da página, que ainda mostra 29/12. A página é
   própria, numa hospedagem fora do nosso acesso: a data fica em `ppa7d/config.js` (`inicioISO`). O repo `lp-lucreantesdearrematar` tem uma versão ANTIGA dela: não publicar a partir dali. Pendência 889.
+- **Anúncios da página SEM data (dono + Romualdo, 29/12):** o Romualdo troca a data na página a cada sessão e o mesmo anúncio continua rodando. A cada data nova, cadastrar também em
+  `wa_lancamentos` (Admin › Lançamentos), senão o Fred não convida.
 - **Prioridade (dono):** o curso vendido pelo Fred e pelo Hotwebinar dá menos trabalho; a Assessoria ganha mais por venda, mas exige mão de obra. Comparar pelo ganho por hora da equipe.
 
 ## 28/12 — Jeito de conversar do Fred: aprender ou a equipe faz
