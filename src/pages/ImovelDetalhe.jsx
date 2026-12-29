@@ -916,7 +916,7 @@ export default function ImovelDetalhe() {
   const nav = useNavigate();
   const loc = useLocation();
   const { id: paramId } = useParams();
-  const { user, role, effectiveUserId } = useAuth();
+  const { user, role, effectiveUserId, roleSimulado } = useAuth();
   // Voltar à busca (20/10, mesmo desenho do VeiculoDetalhe de 29/09): `nav(-1)` às cegas caía no
   // RELATÓRIO quando o caminho era busca → imóvel → /analise → "abrir a ficha" (push de um imóvel
   // novo na pilha). Só volta no histórico quando a entrada anterior É a busca (`state.deBusca`,
@@ -1030,9 +1030,9 @@ export default function ImovelDetalhe() {
     const uid = effectiveUserId || user?.id;   // no modo suporte, a cota do cliente visto (não a do admin)
     if (!uid) { setCota(null); return; }
     let vivo = true;
-    lerCotaMercado(supabase, uid).then((c) => { if (vivo) setCota(c); });
+    lerCotaMercado(supabase, uid, { roleSimulado }).then((c) => { if (vivo) setCota(c); });
     return () => { vivo = false; };
-  }, [user, effectiveUserId]);
+  }, [user, effectiveUserId, roleSimulado]);
 
   useEffect(() => {
     // A busca por raio passa o imóvel no state SEM edital/matrícula/descrição.
@@ -1355,18 +1355,21 @@ export default function ImovelDetalhe() {
   // pedindo informação, não mandando gastar cota. Agora o botão diz só o que ele FAZ, e o saldo
   // fica ao lado, em texto que não clica. Esgotado continua NO botão: ali não é contagem, é
   // aviso de que a ação não vai funcionar, e esconder faria a pessoa clicar para descobrir.
+  // 29/12 (dono): o Explorador não tem mais relatório grátis. Sem bônus nem crédito, o botão diz o que ele faz: assinar.
+  const semRelatorioNoPlano = !!cota?.amostra && !cota.ilimitado && cota.restantes <= 0 && !(cota.credito_saldo > 0);
   const rotuloAnalise = (() => {
+    if (semRelatorioNoPlano) return 'Assinar para gerar o relatório';
     if (!cota || cota.ilimitado) return 'Solicitar Análise';
     if (cota.restantes <= 0) {
-      return cota.amostra ? 'Análises grátis esgotadas' : 'Cota do mês esgotada';
+      return cota.amostra ? 'Analisar com créditos' : 'Cota do mês esgotada';
     }
-    return cota.amostra ? 'Analisar grátis' : 'Analisar imóvel';
+    return 'Analisar imóvel';
   })();
   // Texto informativo, fora de qualquer área clicável. `null` quando não há o que informar
   // (cota ilimitada, saldo ainda não lido, ou esgotado — que já está dito no botão).
   const saldoAnalise = (!cota || cota.ilimitado || cota.restantes <= 0)
     ? null
-    : `${cota.restantes} de ${cota.limite} ${cota.restantes === 1 ? 'relatório disponível' : 'relatórios disponíveis'}${cota.amostra ? ' (amostra grátis)' : ' este mês'}`;
+    : `${cota.restantes}${cota.amostra ? '' : ` de ${cota.limite}`} ${cota.restantes === 1 ? 'relatório disponível' : 'relatórios disponíveis'}${cota.amostra ? '' : ' este mês'}`;
   // A barra fixa do mobile divide a largura com "Acessar leiloeiro" — o rótulo longo estoura.
   //
   // O CONTADOR SAIU DAQUI (14/08, dono: "fica uma barra o tempo todo com 3 de 3 análises, isso
@@ -1384,9 +1387,10 @@ export default function ImovelDetalhe() {
   // no celular a barra fixa é o único botão à vista, e dizia "Solicitar Análise". "Analisar
   // grátis" é mais curto que o antigo e não traz número nenhum — respeita as duas decisões.
   const rotuloAnaliseCurto = (() => {
+    if (semRelatorioNoPlano) return 'Assinar para analisar';
     if (!cota || cota.ilimitado) return 'Solicitar Análise';
-    if (cota.restantes <= 0) return cota.amostra ? 'Grátis esgotadas' : 'Cota esgotada';
-    return cota.amostra ? 'Analisar grátis' : 'Analisar imóvel';
+    if (cota.restantes <= 0) return cota.amostra ? 'Usar créditos' : 'Cota esgotada';
+    return 'Analisar imóvel';
   })();
   // FUNIL CADASTRO → 1º RELATÓRIO (25/10). O clique genérico grava o rótulo do botão, que muda
   // com a cota e com a largura da tela ("Analisar grátis" / "Solicitar Análise" / "Leiloeiro"…),
@@ -1400,6 +1404,11 @@ export default function ImovelDetalhe() {
       const criado = Date.parse(user?.created_at || '');
       const dias = Number.isFinite(criado) ? Math.floor((Date.now() - criado) / 86400000) : '?';
       registrarEvento('onboarding_cta', { alvo: 'analisar_gratis', detalhe: `origem=${origem};dias_cadastro=${dias};imovel=${imovel?.id || ''}` });
+    }
+    if (semRelatorioNoPlano) {
+      registrarEvento('lp_cta', { alvo: 'lote_assinar_relatorio', detalhe: `origem=${origem};imovel=${imovel?.id || ''}` });
+      nav(`/checkout?plano=top2${imovel?.id ? `&volta=${encodeURIComponent(imovel.id)}` : ''}&origem=lote_relatorio`);
+      return;
     }
     nav(`/analise?imovel=${encodeURIComponent(imovel?.id || '')}`, { state: { imovel } });
   };
@@ -2520,6 +2529,12 @@ export default function ImovelDetalhe() {
                       style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', padding: '13px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 12, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
                       <BarChart2 size={15} /> {rotuloAnalise}
                     </button>
+                    {semRelatorioNoPlano && (
+                      <button onClick={() => { registrarEvento('lp_cta', { alvo: 'lote_exemplo' }); nav('/exemplo'); }}
+                        style={{ display: 'block', width: '100%', marginTop: 6, padding: '8px 0', background: 'none', border: 'none', color: '#0D63DB', fontSize: 13, fontWeight: 800, textDecoration: 'underline', cursor: 'pointer' }}>
+                        Ver um relatório de exemplo
+                      </button>
+                    )}
                     {saldoAnalise && (
                       <div style={{ marginTop: 7, textAlign: 'center', fontSize: 11.5, color: '#64748b', fontWeight: 600, cursor: 'default', userSelect: 'none' }}>
                         {saldoAnalise}

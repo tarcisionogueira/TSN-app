@@ -8,6 +8,9 @@
  * documento, e `enviar-alertas-cron` só alcança quem criou filtro salvo (quase ninguém fez).
  * Resultado: das 90 amostras grátis disponíveis (3 por conta), 3 foram usadas.
  *
+ * 29/12 (dono): acabou o relatório grátis do Explorador. O e-mail passou a oferecer o que a conta grátis tem (busca,
+ * imóveis salvos e avisos) e a mostrar o relatório de exemplo — nunca mais "análises gratuitas".
+ *
  * DESLIGADO POR PADRÃO, e o interruptor vive no BANCO (`app_config.ativacao_nudge_ativo`),
  * não num env var: ligar e desligar vira uma linha de SQL, sem redeploy, e dá para desligar
  * às pressas se algo sair errado no meio de um envio. O env `ATIVACAO_NUDGE_ATIVO=0` continua
@@ -119,7 +122,7 @@ function cardImovel(im, L) {
       <div style="margin-top:8px;font-size:15px;font-weight:800;color:#0D63DB;">${brl(v.valor)}${v.ehSegunda ? '<span style="font-size:11px;font-weight:600;color:#64748b;margin-left:6px;">na 2ª praça</span>' : ''}
         ${v.desconto >= 25 ? `<span style="font-size:12px;font-weight:700;color:#059669;margin-left:8px;">${v.desconto}% abaixo da avaliação</span>` : ''}
       </div>
-      <div style="margin-top:9px;font-size:12.5px;font-weight:700;color:#0D63DB;">Ver relatório deste imóvel &rarr;</div>
+      <div style="margin-top:9px;font-size:12.5px;font-weight:700;color:#0D63DB;">Ver este imóvel &rarr;</div>
     </a></td></tr>`;
 }
 
@@ -134,16 +137,16 @@ export function corpo({ nome, etapa, imoveis, cidade, unsubUrl, userId }) {
   const ondeTxt = cidade ? ` em ${esc(cidade)} e região` : '';
 
   const abertura = etapa === 'd2'
-    ? `<p style="font-size:14px;line-height:1.7;color:#334155;">Você criou sua conta no BidPro Brasil e tem <strong>3 análises gratuitas</strong> esperando —
-       sem cartão e sem prazo para usar. Cada uma mostra o valor de mercado da região, o desconto real,
-       os custos de arrematação e o retorno estimado do imóvel.</p>
+    ? `<p style="font-size:14px;line-height:1.7;color:#334155;">Sua conta gratuita no BidPro Brasil já está pronta. Com ela você busca
+       leilões em todo o Brasil, salva os imóveis que interessam e recebe avisos de oportunidades por e-mail.</p>
        <p style="font-size:14px;line-height:1.7;color:#334155;">Separamos três oportunidades${ondeTxt} para você começar:</p>`
-    : `<p style="font-size:14px;line-height:1.7;color:#334155;">Suas <strong>3 análises gratuitas</strong> continuam disponíveis.</p>
-       <p style="font-size:14px;line-height:1.7;color:#334155;">A conta que costuma surpreender é a do desconto real: o lance inicial já vem abaixo da
+    : `<p style="font-size:14px;line-height:1.7;color:#334155;">A conta que costuma surpreender é a do desconto real: o lance inicial já vem abaixo da
        avaliação, mas é depois de somar ITBI, comissão do leiloeiro e reforma que dá para saber se o
-       negócio fecha. É exatamente isso que o relatório calcula. Veja três imóveis${ondeTxt}:</p>`;
+       negócio fecha. É isso que o relatório do Investidor Pro calcula. Veja três imóveis${ondeTxt}:</p>`;
 
   const cta = L(`/#/buscar?${utmEmail('ativacao')}`);
+
+  const exemplo = L(`/#/exemplo?${utmEmail('ativacao')}`);
 
   const home = L(`/?${utmEmail('ativacao')}`);
   // Estrutura em TABELA e estilo INLINE: é o que sobrevive ao Outlook e ao Gmail. Nada de
@@ -158,6 +161,7 @@ export function corpo({ nome, etapa, imoveis, cidade, unsubUrl, userId }) {
         <div style="text-align:center;margin:22px 0 6px;">
           <a href="${cta}" target="_blank" style="display:inline-block;background:#0D63DB;color:#fff;text-decoration:none;padding:13px 28px;border-radius:10px;font-weight:700;font-size:15px;">Ver mais imóveis</a>
         </div>
+        <p style="text-align:center;font-size:14px;line-height:1.6;margin:14px 0;"><a href="${exemplo}" target="_blank" style="color:#0D63DB;font-weight:700;">Ver um relatório de exemplo</a><br><span style="font-size:12.5px;color:#64748b;">É assim que fica a análise de um imóvel no Investidor Pro.</span></p>
         <p style="text-align:center;font-size:12px;color:#94a3b8;margin:0;">Clique em qualquer imóvel acima para abrir a página dele.</p>
       </td></tr>
       <tr><td style="padding:16px 24px 0;text-align:center;">
@@ -249,7 +253,7 @@ async function handler(req) {
         from: FROM,
         to: c.email,
         subject: c.etapa === 'd2'
-          ? 'Suas 3 análises gratuitas estão esperando'
+          ? 'Três leilões para você começar'
           : 'O desconto que aparece no leilão não é o desconto real',
         html: corpo({ nome: c.nome, etapa: c.etapa, imoveis, cidade: c.cidade, unsubUrl, userId: c.user_id }),
         // List-Unsubscribe: o cliente de e-mail mostra o "descadastrar" nativo. Sem isso,

@@ -1,3 +1,4 @@
+import { buscaDaAmostra } from '../utils/buscaAmostra';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { leilaoEncerrado, pracaMaisDescontada, dataBR, pracaAtualPorData, liberaEquipePosLeilao } from '../utils/leilaoEncerrado';
@@ -65,11 +66,10 @@ const OCUP_LABEL_A = {
 
 // VAZIO mora em src/lib/viabilidade-vazio.js (30/11): o relatório sem clique (api/relatorio-fila-cron.js) usa o mesmo.
 
-// LINK DA AMOSTRA (15/11, arena — Fase 3): a amostra mostrava só o nome do portal; com o link (só http/https), o cliente
-// confere o anúncio. Mesmo critério do PDF (src/components/RelatorioPDF.jsx).
+// FONTE DA AMOSTRA: nome do portal + busca (29/12; o link direto, escrito pela pesquisa, abria anúncio expirado).
 function FonteAmostra({ a }) {
-  const url = typeof a?.url === 'string' && /^https?:\/\//i.test(a.url) ? a.url : null;
-  return url ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ color:'#2563eb' }}>{a?.fonte || 'anúncio'} ↗</a> : <>{a?.fonte || '—'}</>;
+  const busca = buscaDaAmostra(a);
+  return <>{a?.fonte || '—'}{busca && <> · <a href={busca} target="_blank" rel="noopener noreferrer" title="Procura anúncios parecidos. O anúncio original pode já ter saído do ar." style={{ color:'#2563eb' }}>procurar ↗</a></>}</>;
 }
 
 // LOTE MANUAL (05/10, achado do dono: "o lote inserido manualmente não aparece nas análises").
@@ -164,7 +164,7 @@ export default function Analise() {
   const location = useLocation();
   const nav = useNavigate();
   const isMobile = useIsMobile();
-  const { user, role, nome, planoLegado, effectiveUserId, impersonate } = useAuth();
+  const { user, role, nome, planoLegado, effectiveUserId, impersonate, roleSimulado } = useAuth();
   // MODO SUPORTE (20/08): a cota tem de ser a de QUEM se está vendo, não a do admin logado.
   // `minhas_cotas` aceita p_user_id e libera admin/analista a ler de terceiros — mas a tela
   // passava `user.id` (o admin). Resultado ao ver a conta do Marcelo: contador "0/0" (cota do
@@ -269,11 +269,11 @@ export default function Analise() {
   // O CONSUMO é server-side; aqui só LEMOS para pintar a tela — no mount e após cada geração.
   const carregarCota = React.useCallback(async () => {
     if (!cotaUid || semLimite) return;
-    const c = await lerCotas(supabase, cotaUid);   // no suporte, a cota do cliente visto (não a do admin)
+    const c = await lerCotas(supabase, cotaUid, { roleSimulado });   // no suporte, a cota do cliente visto (não a do admin)
     // `credito_saldo` vem no TOPO do retorno, não dentro de `mercado`: sem carregá-lo junto,
     // a tela não sabe que o cliente recarregou e segue barrando o que o servidor liberaria.
     if (c?.mercado) setCotaMercado({ ...c.mercado, credito_saldo: Number(c.credito_saldo || 0) });
-  }, [cotaUid, semLimite]);
+  }, [cotaUid, semLimite, roleSimulado]);
 
   useEffect(() => { carregarCota(); }, [carregarCota]);
 
@@ -2594,12 +2594,12 @@ export default function Analise() {
         <div style={{ padding:'10px 16px', borderRadius:10, background: analisesBloqueado ? '#fee2e2' : role === 'explorador' ? '#eff6ff' : '#fef3c7', color: analisesBloqueado ? '#dc2626' : role === 'explorador' ? '#084BA6' : '#92400e', fontSize:12, fontWeight:700, display:'flex', alignItems:'center', justifyContent:'space-between', gap:12 }}>
           <span>{analisesBloqueado
             ? (ehAmostra
-                ? `🔒 Você usou seus ${limiteRole} relatórios de amostra.`
+                ? '🔒 Os relatórios fazem parte do Investidor Pro.'
                 : `🔒 Limite de ${limiteRole} análises mensais atingido.`)
             : (analisesUsadas >= limiteRole && analisesBonus <= 0 && temCredito)
               // Cota acabou, mas há CRÉDITO: o servidor gera e debita. Dizer isso é o que
               // faltava — quem recarregou precisa saber que pode usar, e que vai consumir saldo.
-              ? `💳 Cota ${ehAmostra ? 'de amostra' : 'do mês'} esgotada — as próximas análises usam seu saldo de créditos.`
+              ? (ehAmostra ? '💳 Seus relatórios usam o saldo de créditos.' : '💳 Cota do mês esgotada — as próximas análises usam seu saldo de créditos.')
             // COTA NÃO CARREGADA NÃO É COTA ZERO (09/09). `lerCotas` devolve null de propósito
             // quando a leitura falha ("nunca inventa"), e a tela transformava esse null em
             // "0/0" — que o dono leu, com razão, como "não tenho mais relatórios". É o vazio
@@ -2608,7 +2608,7 @@ export default function Analise() {
             : !cotaMercado
               ? '📊 Não conseguimos ler sua cota agora — recarregue a página. Gerar continua liberado; quem decide é o servidor.'
             : ehAmostra
-              ? `📊 Relatórios de amostra: ${analisesUsadas}/${limiteRole}${analisesBonus > 0 ? ` (+${analisesBonus} bônus)` : ''}`
+              ? `📊 Relatórios para usar: ${Math.max(0, limiteRole - analisesUsadas) + analisesBonus}`
               : `📊 Análises este mês: ${analisesUsadas}/${limiteRole}`
           }</span>
           {analisesBloqueado && (
@@ -2619,6 +2619,9 @@ export default function Analise() {
                     Assinar Investidor Pro{precoPro ? ` · ${precoPro}` : ''}
                   </button>
                   <span style={{ fontSize:11, fontWeight:600, color:'#475569', textAlign:'right' }}>10 relatórios/mês{precoProNum ? ` (cerca de ${fmtPreco(precoProNum / 10)} cada)` : ''} + jurídico + leiloeiro</span>
+                  <button onClick={() => { registrarEvento('lp_cta', { alvo: 'analise_exemplo' }); nav('/exemplo'); }} style={{ background:'none', border:'none', padding:0, color:'#0D63DB', fontSize:12, fontWeight:800, textDecoration:'underline', cursor:'pointer' }}>
+                    Ver um relatório de exemplo
+                  </button>
                   <button onClick={() => nav('/creditos')} style={{ background:'none', border:'none', padding:0, color:'#64748b', fontSize:11, fontWeight:600, textDecoration:'underline', cursor:'pointer' }}>
                     ou comprar créditos avulsos
                   </button>
@@ -5885,13 +5888,13 @@ export default function Analise() {
               </div>
               <div style={{ fontSize:20, fontWeight:900, marginTop:12, lineHeight:1.2 }}>
                 {upgrade.tipo === 'cota'
-                  ? (ehAmostra ? 'Você usou suas análises gratuitas' : 'Você usou suas análises do mês')
+                  ? (ehAmostra ? 'Assine para gerar o relatório' : 'Você usou suas análises do mês')
                   : 'Desbloqueie a análise completa'}
               </div>
               <div style={{ fontSize:13, opacity:0.92, marginTop:6, lineHeight:1.55 }}>
                 {upgrade.tipo === 'cota'
                   ? (ehAmostra
-                      ? `Suas ${limiteRole} análises gratuitas são de amostra e não renovam no mês seguinte. Assine o Investidor Pro para ter 10 relatórios mercadológicos por mês.`
+                      ? 'O plano Explorador busca os leilões e avisa das oportunidades. No Investidor Pro você gera 10 relatórios mercadológicos por mês.'
                       : `Você atingiu o limite de ${limiteRole} análises mensais. Assine o Investidor Pro e continue analisando com folga.`)
                   : `${upgrade.titulo ? `"${upgrade.titulo}" faz parte do ` : 'Faz parte do '}Investidor Pro: a leitura jurídica e a reunião com analista que decidem o lance com segurança.`}
               </div>

@@ -34,7 +34,7 @@ export const ESTILOS_INDICE = `
 // Corpo (conteúdo do <body>). form = { cidade, uf, bairro, condominio, tipo }; reg =
 // { venda_m2, aluguel_m2, n_amostras, nivel, nivel_label }; amostrasAno = [{ano,n,m2}]
 // (gráfico); amostras = [{especie,valor_m2,valor_total,area_m2,data_ref,fonte,criado_em}].
-export function corpoIndice({ form = {}, reg = {}, prova = null, amostras = [], amostrasAno = [], aviso = null, periodos = [], solicitante = {} }) {
+export function corpoIndice({ form = {}, reg = {}, prova = null, amostras = [], vivos = null, amostrasAno = [], aviso = null, periodos = [], solicitante = {} }) {
   const tipoLabel = TIPO_LABEL[form.tipo] || form.tipo || '';
   const local = [form.condominio, form.bairro, form.cidade].filter(Boolean).join(' · ') + (form.uf ? `/${form.uf}` : '');
   const nivelLabel = reg.nivel_label || (reg.nivel === 'bairro' ? 'bairro' : reg.nivel === 'grid' ? 'microrregião (~1 km)' : 'cidade');
@@ -71,7 +71,7 @@ export function corpoIndice({ form = {}, reg = {}, prova = null, amostras = [], 
   const mesAno = (d) => { const m = String(d || '').match(/(\d{4})-(\d{2})/); return m ? `${MES[+m[2] - 1] || m[2]}/${m[1]}` : esc(d || ''); };
   const dataCurta = (d) => { const m = String(d || '').match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : ''; };
   // LINK CLICÁVEL NO PDF (15/11, pedido do dono). O PDF sai da impressão do navegador, que preserva <a href> como link.
-  // "ver anúncio" = o link gravado (pode ter expirado: a pesquisa é feita por IA — ver api/_link-anuncio.js);
+  // "ver anúncio" = só anúncio conferido nos últimos 7 dias (`abre`, 29/12: antes o PDF oferecia todo link gravado, já expirado);
   // "buscar" = a mesma busca da tela (portal + condomínio/bairro + cidade), que sempre abre.
   const hrefOk = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
   const buscaPdf = (a) => {
@@ -87,19 +87,24 @@ export function corpoIndice({ form = {}, reg = {}, prova = null, amostras = [], 
     const total = Number(a.valor_total) > 0 ? brl(a.valor_total) + (loc ? '/mês' : '') : '—';
     const m2 = Number(a.valor_m2) > 0 ? brl(a.valor_m2) + (loc ? '/m²·mês' : '/m²') : '—';
     const link = hrefOk(a.url);
-    const acoes = [link && `<a href="${esc(link)}" target="_blank" rel="noopener" style="color:#0D63DB;font-weight:700;text-decoration:underline;">ver anúncio ↗</a>`,
-      (link || onde) && `<a href="${esc(buscaPdf(a))}" target="_blank" rel="noopener" style="color:#64748b;font-weight:700;text-decoration:underline;">buscar ↗</a>`].filter(Boolean).join('<br>') || '—';
+    const acoes = [link && a.abre && `<a href="${esc(link)}" target="_blank" rel="noopener" style="color:#0D63DB;font-weight:700;text-decoration:underline;">ver anúncio ↗</a>`,
+      (link || onde) && `<a href="${esc(buscaPdf(a))}" target="_blank" rel="noopener" style="color:#64748b;font-weight:700;text-decoration:underline;">procurar parecidos ↗</a>`].filter(Boolean).join('<br>') || '—';
     return `<tr><td>${loc ? 'Locação' : 'Venda'} · ${area} · ${total}${onde ? `<br><span style="color:#64748b;font-weight:400;">${esc(String(onde).slice(0, 70))}</span>` : ''}</td>`
       + `<td class="num">${m2}</td>`
       + `<td>${esc(String(a.fonte || '—').slice(0, 60))}</td>`
       + `<td class="num">${mesAno(a.data_ref)}${a.criado_em ? `<br><span style="color:#94a3b8;font-weight:400;">capt. ${dataCurta(a.criado_em)}</span>` : ''}</td>`
       + `<td style="font-size:9.5px;white-space:nowrap;">${acoes}</td></tr>`;
   }).join('');
-  const samplesHtml = amRows ? `
+  const vivosRows = (vivos?.anuncios || []).filter((a) => hrefOk(a.url)).slice(0, 16).map((a) => `<tr><td>${a.especie === 'locacao' ? 'Locação' : 'Venda'}${a.area_m2 ? ` · ${esc(a.area_m2)} m²` : ''}<br><span style="color:#64748b;font-weight:400;">${esc(String(a.endereco || a.titulo || '').slice(0, 70))}</span></td><td>${esc(a.bairro || '—')}</td><td class="num">${brl(a.valor_total)}${a.especie === 'locacao' ? '/mês' : ''}</td><td><a href="${esc(a.url)}" target="_blank" rel="noopener" style="color:#0D63DB;font-weight:700;">abrir anúncio ↗</a></td></tr>`).join('');
+  const vivosHtml = vivosRows ? `
+<h2>Anúncios no ar em ${esc(new Date(vivos.lido_em || Date.now()).toLocaleDateString('pt-BR'))}</h2>
+<div class="av" style="font-size:10px;color:#94a3b8;margin-bottom:6px;">Lidos no portal Chaves na Mão nessa data${vivos.nivel === 'cidade' ? ', na cidade' : ', no bairro'}. Servem para comparar e não entram no cálculo do Índice. Depois dessa data, um anúncio pode sair do ar.</div>
+<table class="av"><thead><tr><th>Imóvel</th><th>Bairro</th><th class="num">Preço pedido</th><th>Anúncio</th></tr></thead><tbody>${vivosRows}</tbody></table>` : '';
+  const samplesHtml = vivosHtml + (amRows ? `
 <h2>Relação dos imóveis da amostra (rastreabilidade)</h2>
 <div class="av" style="font-size:10px;color:#94a3b8;margin-bottom:6px;">Comparáveis de mercado (anúncios e revendas) do segmento na cidade que embasam o índice. "Data" = período de referência do anúncio; "capt." = quando entrou na base BidPro.</div>
 ${prova && prova.unidades > 0 ? `<div class="av" style="font-size:10px;color:#334155;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;margin-bottom:8px;"><b>Base de prova:</b> ${esc(prova.unidades)} unidade(s) independente(s) · ${esc(prova.conferido || 0)} anúncio(s) conferido(s)${prova.conferido_em ? ` em ${esc(new Date(prova.conferido_em).toLocaleDateString('pt-BR'))}` : ''}${((prova.link_proprio || 0) + (prova.nao_conferivel || 0)) > 0 ? ` · ${esc((prova.link_proprio || 0) + (prova.nao_conferivel || 0))} com link ainda não conferido` : ''} · ${esc(prova.listagem)} de página de busca de portal · ${esc(prova.sem_link)} sem link${prova.copias_fundidas > 0 ? ` · ${esc(prova.copias_fundidas)} repetição(ões) não contada(s)` : ''}${prova.mortos_fora > 0 ? ` · ${esc(prova.mortos_fora)} fora do cálculo (link inexistente)` : ''}. Preço pedido em anúncio, não valor de fechamento.</div>` : ''}
-<table class="av"><thead><tr><th>Descrição</th><th class="num">R$/m²</th><th>Portal (fonte)</th><th class="num">Data</th><th>Anúncio</th></tr></thead><tbody>${amRows}</tbody></table>` : '';
+<table class="av"><thead><tr><th>Descrição</th><th class="num">R$/m²</th><th>Portal (fonte)</th><th class="num">Data</th><th>Anúncio</th></tr></thead><tbody>${amRows}</tbody></table>` : '');
 
   // AVISO de frescor/projeção (quando não há amostra recente) + COMPOSIÇÃO POR PERÍODO (4 meses).
   const avisoHtml = aviso

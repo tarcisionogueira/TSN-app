@@ -54,6 +54,7 @@ const NpsAlavancagem = lazy(() => import('./pages/NpsAlavancagem'));
 const AtivarVendedor = lazy(() => import('./pages/AtivarVendedor'));
 const Contratos = lazy(() => import('./pages/Contratos'));
 const Calculadora = lazy(() => import('./pages/Calculadora'));
+const RelatorioExemplo = lazy(() => import('./pages/RelatorioExemplo'));
 const IndiceConsulta = lazy(() => import('./pages/IndiceConsulta'));
 const Membros = lazy(() => import('./pages/Membros'));
 const Cliente360 = lazy(() => import('./pages/Cliente360'));
@@ -144,7 +145,7 @@ function ContaInativa() {
 
 /**
  * Popup de BÔNUS concedido. Recebe `bonus` (o valor real de perfis.bonus_mercado) — até 09/08
- * o texto era fixo e mentia duas vezes: dizia que o Explorador tem "3 análises por mês" (são 3
+ * o texto era fixo e mentia duas vezes: dizia que o Explorador tinha "3 análises por mês" (eram 3
  * VITALÍCIAS, `amostra_mercado_usadas` não reseta) e estampava "5 análises por mês" numa caixa
  * grande, número que não vinha de lugar nenhum. Dois usuários com 1 bônus cada estavam a um
  * login de ver esse "5".
@@ -452,6 +453,8 @@ function MainLayout() {
           <Route path="/registro-imovel" element={<PrivateRoute roles={['admin','analista','advogado','consultor']}><OnrRegistro /></PrivateRoute>} />
           <Route path="/registro-imovel/:imovelId" element={<PrivateRoute roles={['admin','analista','advogado','consultor']}><OnrRegistro /></PrivateRoute>} />
           <Route path="/calculadora" element={<Calculadora />} />
+          {/* Relatório de EXEMPLO (29/12): pública, imóvel fictício — o Explorador não gera mais relatório grátis. */}
+          <Route path="/exemplo" element={<RelatorioExemplo />} />
           <Route path="/indice" element={<PrivateRoute><IndiceConsulta /></PrivateRoute>} />
           <Route path="/p/curso/:id" element={<ProdutoPublico tipo="curso" />} />
           {/* Landing da aula ao vivo: pública, sem login, é a porta de entrada da campanha */}

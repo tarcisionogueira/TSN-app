@@ -54,7 +54,7 @@ export default function MinhasAnalises() {
   const [searchParams] = useSearchParams();
   const [aba, setAba] = React.useState(() => (searchParams.get('aba') === 'veiculos' ? 'veiculos' : 'imoveis'));
 
-  // Vazio do EXPLORADOR (25/10): diz quantos relatórios grátis ainda restam, quando o número foi LIDO.
+  // Vazio do EXPLORADOR: sem relatório grátis desde 29/12; o número só aparece para quem tem bônus, quando foi LIDO.
   // Sem leitura, a frase não leva número nenhum (nunca 0 por falha).
   const ehExplorador = (effectiveRole || role) === 'explorador';
   const [amostraRestam, setAmostraRestam] = React.useState(null);
@@ -384,9 +384,16 @@ export default function MinhasAnalises() {
           <div style={{ fontSize: 15, fontWeight: 800, color: '#334155', margin: '14px 0 6px' }}>Você ainda não tem análises</div>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 18, lineHeight: 1.5 }}>
             {ehExplorador && amostraRestam && amostraRestam.restam > 0
-              ? <>Você tem <strong>{amostraRestam.restam} {amostraRestam.restam === 1 ? 'relatório grátis' : 'relatórios grátis'}</strong>. Escolha um imóvel real e veja em minutos quanto ele vale e até quanto dar de lance.</>
-              : 'Busque um imóvel e gere sua primeira análise de viabilidade.'}
+              ? <>Você tem <strong>{amostraRestam.restam} {amostraRestam.restam === 1 ? 'relatório' : 'relatórios'} para usar</strong>. Escolha um imóvel real e veja em minutos quanto ele vale e até quanto dar de lance.</>
+              : ehExplorador
+                ? 'Os relatórios fazem parte do Investidor Pro. Veja um exemplo para conhecer o que você recebe.'
+                : 'Busque um imóvel e gere sua primeira análise de viabilidade.'}
           </div>
+          {ehExplorador && !(amostraRestam?.restam > 0) && (
+            <button onClick={() => nav('/exemplo')} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '12px 22px', marginRight: 10, marginBottom: 10, background: 'white', color: '#0D63DB', border: '1px solid #bfdbfe', borderRadius: 12, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
+              Ver relatório de exemplo
+            </button>
+          )}
           <button onClick={() => nav('/buscar')} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '12px 22px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
             <Search size={16} /> Buscar imóveis
           </button>

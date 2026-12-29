@@ -16,6 +16,19 @@
   êxito, acima do teto mensal e saldo antigo. Hoje: um parceiro, R$ 76,56.
 - **E-mail ao Paulo (cópia ao fiscal)** agendado na caixa do app para 04/01/2027 às 9h (`email_rascunhos` f9eeaab6). Dá para editar ou cancelar em Agendados.
 - **Falta alinhar o texto** do termo de parceria (itens 4 e 5) e dos Termos de Uso (8.1, 8.3, 8.4), que ainda descrevem o saque: uma versão só, depois da resposta.
+## 29/12 (noite): Índice abre anúncio que está no ar · tempo das aulas fora da apresentação
+
+- **Causa dos expirados:** a coleta de anúncio real só roda para Feira de Santana; nas outras 88 cidades havia 22 amostras conferidas. O resto era
+  página de busca ou link antigo, "conferido" valia 30 dias e o PDF oferecia qualquer link gravado.
+- **"Anúncios no ar agora"** (`AnunciosNoAr.jsx`, `api/indice-anuncios.js`, `indice_anuncio_vivo_buscar`): lê a listagem do Chaves na Mão na hora
+  da consulta (cache de 12 h, sem custo), bairro e depois cidade. **Não entra no cálculo do Índice.** ZAP, VivaReal, OLX, Imovelweb e Casa Mineira
+  responderam 403 ao servidor: não contornar. No modo "todos os tipos" o bloco não aparece.
+- **Link gravado** só ganha botão se conferido há até 7 dias e com número de anúncio (`linkAindaAbre`); vale na tela e no PDF. O relatório de
+  mercado trocou o link escrito pela pesquisa por uma busca (`src/utils/buscaAmostra.js`). Reconferência: 7 dias (era 30).
+- **Tempo das aulas (dono):** saiu dos cartões, da vitrine, da aula e da página de venda. A coluna `duracao` continua no banco.
+- **Explorador sem relatório grátis (dono, 29/12):** `limite_ia` e `obter_cota_analise` = 0 (regra `explorador.relatorios_gratis`). Bônus e crédito já
+  concedidos continuam valendo. Página pública `/exemplo` (imóvel fictício; contas em `src/lib/relatorio-exemplo.js`, com teste). Textos trocados em
+  Planos, página inicial, Início do cliente, lote, busca, análise, créditos, e-mail de ativação D+2/D+7 e Fred.
 
 ## 29/12 (noite): WebISS aprovou o teste · parceria só com Asaas e certificado digital
 

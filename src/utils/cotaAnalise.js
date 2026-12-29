@@ -57,8 +57,8 @@ export async function lerCotas(supabase, userId, { roleSimulado = null } = {}) {
 }
 
 /** Atalho para quem só precisa do relatório mercadológico. */
-export async function lerCotaMercado(supabase, userId) {
-  const c = await lerCotas(supabase, userId);
+export async function lerCotaMercado(supabase, userId, opcoes) {
+  const c = await lerCotas(supabase, userId, opcoes);
   // `credito_saldo` vem no TOPO de `minhas_cotas`, não dentro de `mercado` — e era descartado
   // aqui. Sem ele, a tela não tinha como saber que o cliente comprou crédito. Ver `bloqueado()`.
   return c?.mercado ? { ...c.mercado, credito_saldo: Number(c.credito_saldo || 0), restantes: restantesDe(c.mercado) } : null;

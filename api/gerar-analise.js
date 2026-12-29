@@ -2262,7 +2262,7 @@ export default async function handler(req, res) {
         if (podeCredito === true) {
           cobrarCredito = true;
         } else {
-          res.status(402).json({ error: 'Sua cota mensal de relatórios mercadológicos acabou. Recarregue créditos para gerar relatórios adicionais.', motivo: 'sem_credito', cota });
+          res.status(402).json({ error: cota.erro === 'amostra_esgotada' ? 'Os relatórios fazem parte do Investidor Pro. Assine ou use créditos para gerar este relatório.' : 'Sua cota mensal de relatórios mercadológicos acabou. Recarregue créditos para gerar relatórios adicionais.', motivo: 'sem_credito', cota });
           return;
         }
       }

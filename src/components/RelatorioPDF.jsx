@@ -6,15 +6,17 @@ import { notaMetodologicaTexto } from './NotaMetodologica';
 import { vendasDe, locacoesDe, precoM2DoRelatorio } from '../lib/niveis-mercado';
 import { vereditoMercadologico } from '../lib/veredito-mercadologico';
 import { alertaAvaliacaoMercado } from '../utils/alertaAvaliacao';
+import { buscaDaAmostra } from '../utils/buscaAmostra';
 import { linhasAnaliseTecnica, explicacaoTeto, tetoDeReforma } from '../lib/analise-tecnica';
 
 // Escape para o rodapé metodológico (texto montado dos dados da geração).
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// 15/11 (arena, Fase 3): amostra com o LINK do anúncio clicável no PDF (só http/https) e a data — antes só o nome do
-// portal, sem como o cliente conferir. Texto vindo da pesquisa passa por `esc`.
-const linkAmostra = (a) => (typeof a?.url === 'string' && /^https?:\/\//i.test(a.url))
-  ? `<a href="${esc(a.url)}" style="color:#2563eb;">${esc(a.fonte || 'anúncio')} ↗</a>` : esc(a?.fonte || '—');
+// Nome do portal + busca (29/12; o link direto, escrito pela pesquisa, abria anúncio expirado). Texto da pesquisa passa por `esc`.
+const linkAmostra = (a) => {
+  const busca = buscaDaAmostra(a);
+  return esc(a?.fonte || '—') + (busca ? ` · <a href="${esc(busca)}" style="color:#2563eb;">procurar ↗</a>` : '');
+};
 
 // CSS do documento (exportado para o PDF combinado reaproveitar). O `.bl` aqui é
 // "texto azul" (helper de tabela); o parecer final usa `.blk` para blocos, para

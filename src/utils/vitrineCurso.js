@@ -174,22 +174,3 @@ export const CAPA_EM_PE = {
 export function capaVerticalDoCurso(curso) {
   return CAPA_EM_PE[curso?.slug] || conteudoVenda(curso)?.capaVertical || curso?.capa_url || null;
 }
-
-// DURAÇÃO (19/12, arena): só aceita mm:ss e h:mm:ss. Texto que não casa devolve null — e o total
-// também, se QUALQUER aula for ilegível ou vazia: total parcial seria um número sem origem.
-export function parseDuracao(txt) {
-  const m = String(txt || '').trim().match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/);
-  if (!m) return null;
-  return (Number(m[1] || 0) * 3600) + (Number(m[2]) * 60) + Number(m[3]);
-}
-export function totalDuracao(aulas) {
-  if (!aulas?.length) return null;
-  let t = 0;
-  for (const a of aulas) { const s = parseDuracao(a?.duracao); if (s == null) return null; t += s; }
-  return t;
-}
-export function formatarDuracaoTotal(seg) {
-  if (seg == null) return null;
-  const h = Math.floor(seg / 3600), min = Math.round((seg % 3600) / 60);
-  return h ? `${h}h${String(min).padStart(2, '0')}` : `${min} min`;
-}

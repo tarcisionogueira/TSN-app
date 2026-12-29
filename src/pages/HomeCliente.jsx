@@ -273,9 +273,9 @@ export default function HomeCliente() {
   const amostraRestam = amostra ? Math.max(0, amostraLimite - amostraUsado) + Number(amostra.bonus || 0) : null;
   const creditoSaldo = Number(cotas?.credito_saldo || 0);
   const amostraEsgotada = amostra && amostraRestam <= 0 && creditoSaldo <= 0;
-  // A vitrine só serve ao explorador que ainda pode gerar (ou cuja cota não foi lida — aí mostra os lotes
-  // com o aviso, em vez de esconder o caminho por uma falha de leitura).
-  const querVitrine = ehExplorador && cotas !== undefined && !amostraEsgotada;
+  // 29/12 (dono): o Explorador não tem mais relatório grátis (limite 0). A vitrine aparece SEMPRE — é a busca que ele
+  // tem de graça — e quem não pode gerar recebe junto o convite do Investidor Pro com o relatório de exemplo.
+  const querVitrine = ehExplorador && cotas !== undefined;
 
   // Região do perfil (triagem): 1ª cidade de interesse, senão o endereço. Sem dado, qualquer lote.
   const [regiao, setRegiao] = useState(undefined); // undefined=lendo · null=sem região/ilegível · {uf,cidade}
@@ -413,9 +413,13 @@ export default function HomeCliente() {
                   // Pagante: um balde por capacidade. "não lido" nunca vira 0.
                   ? [
                       ...(pagaImoveis ? [`Mercado ${fmtBalde(cotas.mercado)}`, `Documental ${fmtBalde(cotas.documental)}`] : []),
-                      ...(!pagaImoveis && ehExplorador && restantes != null ? [`Imóveis grátis ${restantes} de ${limiteCota} ${janelaLabel(cotaMercado)}`] : []),
+                      ...(!pagaImoveis && ehExplorador && restantes > 0 ? [`Relatórios de imóveis: ${restantes}`] : []),
                       ...(temVeic ? [`Veículos ${fmtBalde(cotas.veiculo)}`] : []),
                     ].join(' · ')
+                  : amostraEsgotada
+                    ? 'Busca de leilões e avisos de oportunidades'
+                  : restantes != null && ehExplorador && !limiteCota
+                    ? (restantes > 0 ? `${restantes} ${restantes === 1 ? 'relatório disponível' : 'relatórios disponíveis'}` : 'Relatórios com créditos')
                   : restantes != null
                     ? `${restantes} de ${limiteCota} análises disponíveis ${janelaLabel(cotaMercado)}`
                     : cotaMercado?.ilimitado
@@ -467,21 +471,19 @@ export default function HomeCliente() {
         {querVitrine && (
           <div style={{ background: 'white', border: '2px solid #bfdbfe', borderRadius: 18, padding: '20px 22px' }}>
             <div style={{ fontSize: 11, fontWeight: 800, color: '#0D63DB', textTransform: 'uppercase', letterSpacing: 1 }}>
-              {amostra && amostraUsado === 0 ? 'Comece por aqui' : 'Seu próximo relatório'}
+              {!amostra || amostraEsgotada ? 'Leilões em destaque' : 'Seu próximo relatório'}
             </div>
             <div style={{ fontSize: 20, fontWeight: 900, color: '#111', margin: '6px 0 6px', lineHeight: 1.25 }}>
-              {!amostra
-                ? 'Escolha um imóvel para analisar'
-                : amostraUsado === 0
-                  ? `Seus ${amostraLimite} relatórios grátis: escolha um imóvel`
+              {!amostra || amostraEsgotada
+                ? 'Veja imóveis que vão a leilão'
                   : amostraRestam > 0
-                    ? `Você ainda tem ${amostraRestam} de ${amostraLimite} relatórios grátis: escolha o próximo imóvel`
+                    ? `Você tem ${amostraRestam} ${amostraRestam === 1 ? 'relatório' : 'relatórios'} para usar: escolha o imóvel`
                     : `Você tem ${creditoSaldo} ${creditoSaldo === 1 ? 'crédito' : 'créditos'}: escolha o próximo imóvel`}
             </div>
             <div style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.6 }}>
-              {amostra
-                ? 'Escolha um imóvel real e veja em minutos quanto ele vale e até quanto dar de lance: é a forma mais rápida de aprender a ler um leilão.'
-                : 'Não conseguimos ler agora quantos relatórios grátis você ainda tem; o número aparece aqui assim que a leitura voltar.'}
+              {amostra && !amostraEsgotada
+                ? 'Escolha um imóvel real e veja em minutos quanto ele vale e até quanto dar de lance.'
+                : 'Busque em todo o Brasil e salve os que interessam. Avisamos por e-mail quando surgir oportunidade no seu perfil.'}
             </div>
 
             {vitrineRaw === undefined ? (
@@ -514,7 +516,7 @@ export default function HomeCliente() {
                         <div style={{ fontSize: 13.5, fontWeight: 800, color: '#111', textTransform: 'capitalize' }}>{l.tipo || 'Imóvel'}</div>
                         <div style={{ fontSize: 12, color: '#64748b' }}>{[l.cidade, l.uf].filter(Boolean).join(' / ')}</div>
                         {Number(l.lance_minimo) > 0 && <div style={{ fontSize: 14, fontWeight: 900, color: '#0D63DB', marginTop: 4 }}>Lance {brl(l.lance_minimo)}</div>}
-                        <div style={{ fontSize: 12, fontWeight: 700, color: '#0d9488', marginTop: 4 }}>Analisar este imóvel →</div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: '#0d9488', marginTop: 4 }}>{amostra && !amostraEsgotada ? 'Analisar este imóvel' : 'Ver este imóvel'} →</div>
                       </div>
                     </button>
                   ))}
@@ -525,7 +527,7 @@ export default function HomeCliente() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
               <button onClick={() => { if (amostraUsado === 0) registrarEvento('onboarding_cta', { alvo: 'home_buscar', detalhe: 'origem=home' }); nav('/buscar'); }}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', background: '#0D63DB', color: 'white', border: 'none', borderRadius: 10, fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>
-                <Search size={14} /> Escolher outro imóvel
+                <Search size={14} /> Buscar outros imóveis
               </button>
               {/* Para quem quer APRENDER antes: a aula ao vivo (live_proxima) ou, sem aula marcada, o curso. */}
               {aulaResolvida && (
@@ -544,18 +546,22 @@ export default function HomeCliente() {
         )}
         {amostraEsgotada && (
           <div style={{ background: 'linear-gradient(135deg,#1e3a5f 0%,#084BA6 100%)', borderRadius: 18, padding: '22px 24px', color: 'white' }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: '#93c5fd', textTransform: 'uppercase', letterSpacing: 1 }}>Seus relatórios grátis acabaram</div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#93c5fd', textTransform: 'uppercase', letterSpacing: 1 }}>Antes de dar o lance</div>
             <div style={{ fontSize: 20, fontWeight: 900, margin: '6px 0 6px', lineHeight: 1.25 }}>
               Investidor Pro{planos?.top2?.limite_analises ? `: ${planos.top2.limite_analises} relatórios por mês` : ''}
               {pro && planos?.top2?.limite_analises ? ` (cerca de ${brl(pro.preco / planos.top2.limite_analises)} cada)` : ''} + jurídico + leiloeiro
             </div>
             <div style={{ fontSize: 13.5, color: '#bfdbfe', lineHeight: 1.6 }}>
-              Você já viu quanto vale. Antes do lance falta saber quem conduz o leilão e se a documentação esconde uma bomba.
+              Saiba quanto o imóvel vale, até quanto dar de lance, quem é o leiloeiro e o que dizem o edital e a matrícula.
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginTop: 14 }}>
               <button onClick={() => { registrarEvento('lp_cta', { alvo: 'home_upgrade_pro' }); nav('/checkout?plano=top2'); }}
                 style={{ padding: '12px 20px', background: 'white', color: '#084BA6', border: 'none', borderRadius: 10, fontWeight: 900, fontSize: 14, cursor: 'pointer' }}>
                 Assinar Investidor Pro{pro ? ` por ${brl(pro.preco)}/mês` : ''} →
+              </button>
+              <button onClick={() => { registrarEvento('lp_cta', { alvo: 'home_exemplo' }); nav('/exemplo'); }}
+                style={{ padding: '11px 18px', background: 'transparent', color: 'white', border: '1px solid rgba(255,255,255,0.5)', borderRadius: 10, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>
+                Ver um relatório de exemplo
               </button>
               <button onClick={() => { registrarEvento('lp_cta', { alvo: 'home_upgrade_creditos' }); nav('/creditos'); }}
                 style={{ background: 'none', border: 'none', padding: 0, color: '#bfdbfe', fontSize: 12.5, cursor: 'pointer', textDecoration: 'underline' }}>
@@ -657,7 +663,7 @@ export default function HomeCliente() {
         <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: '12px 16px' }}>
           <ShieldCheck size={16} color="#0D63DB" style={{ flexShrink: 0, marginTop: 2 }} />
           <div style={{ fontSize: 12, color: '#1e3a5f', lineHeight: 1.6 }}>
-            <strong>Arremate com segurança.</strong> Cada imóvel tem relatório de viabilidade (e, no Investidor Pro, o jurídico) e, se quiser, você valida a operação com um analista antes do lance, para decidir com confiança.
+            <strong>Arremate com segurança.</strong> No Investidor Pro você recebe o relatório de viabilidade e o jurídico. Se quiser, valida a operação com um analista antes do lance, para decidir com confiança.
           </div>
         </div>
 

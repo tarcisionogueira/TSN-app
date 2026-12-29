@@ -49,7 +49,7 @@ const mesRef = () => { const d = new Date(); return new Date(d.getFullYear(), d.
 // delas); quem decide de verdade é o servidor. Reuniões não existem em `minhas_cotas`, por
 // isso a tabela local sobrevive — não recopiar em tela nova.
 const COTAS_PLANO = {
-  explorador: { mercado:3,   documental:0,  reunioes:0 },
+  explorador: { mercado:0,   documental:0,  reunioes:0 },
   top2:       { mercado:10,  documental:10, reunioes:2 },
   assessorado:{ mercado:10,  documental:10, reunioes:2 },
   clube:      { mercado:10,  documental:10, reunioes:4 },

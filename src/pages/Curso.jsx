@@ -413,7 +413,7 @@ export default function Curso() {
   const itemAula = (lic, mod) => {
     const ativa = licaoAtiva?.id === lic.id;
     const pode = podeAssistir(lic, plano, comprouAvulso, curso?.planos_gratis, curso?.gratuito);
-    const detalhe = [mod.licoes.length === 1 ? mod.titulo.split(' — ')[0] : '', lic.duracao, lic.gratis ? 'Grátis' : ''].filter(Boolean).join(' · ');
+    const detalhe = [mod.licoes.length === 1 ? mod.titulo.split(' — ')[0] : '', lic.gratis ? 'Grátis' : ''].filter(Boolean).join(' · ');
     return (
       <button key={lic.id} className="curso-aula" onClick={()=>irParaLicao(lic)} disabled={!!mod.bloqueado} aria-current={ativa ? 'true' : undefined}
         style={{ width:'100%', padding:'12px 16px 12px 13px', border:'none', borderLeft:`3px solid ${ativa?curso.cor:'transparent'}`, borderBottom:'1px solid #f1f5f9', background:ativa?curso.cor+'12':undefined, cursor:mod.bloqueado?'default':'pointer', display:'flex', alignItems:'center', gap:12, textAlign:'left', fontFamily:'inherit' }}>
@@ -610,7 +610,6 @@ export default function Curso() {
                       const i = todasLicoes.findIndex(l => l.id === licaoAtiva.id);
                       return i >= 0 ? <><span>·</span><span>Aula {i + 1} de {todasLicoes.length}</span></> : null;
                     })()}
-                    {licaoAtiva.duracao && <><span>·</span><span>{licaoAtiva.duracao}</span></>}
                     {!progresso[licaoAtiva.id] && assistido[licaoAtiva.id]?.pct > 0 && (
                       <><span>·</span><span title="Só conta o que tocou de verdade; trechos pulados ficam de fora">{Math.floor(assistido[licaoAtiva.id].pct)}% assistido</span></>
                     )}
@@ -771,10 +770,9 @@ export default function Curso() {
                     </div>
                     <div style={{ flex:1 }}>
                       <div style={{ fontSize:13, fontWeight:600, color:'#111111' }}>{lic.titulo}</div>
-                      {/* Sem duração, o separador ficava solto na frente (" · Grátis"). */}
-                      {(lic.duracao || lic.gratis) && (
+                      {lic.gratis && (
                         <div style={{ fontSize:11, color:'#94a3b8', marginTop:2 }}>
-                          {[lic.duracao, lic.gratis ? 'Grátis' : ''].filter(Boolean).join(' · ')}
+                          Grátis
                         </div>
                       )}
                     </div>

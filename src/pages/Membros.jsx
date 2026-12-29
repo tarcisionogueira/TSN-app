@@ -7,7 +7,7 @@ import CapaCurso from '../components/CapaCurso';
 import ImagemInteira from '../components/ImagemInteira';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import { VITRINE as V, totalDuracao, formatarDuracaoTotal } from '../utils/vitrineCurso';
+import { VITRINE as V } from '../utils/vitrineCurso';
 import { cursoLiberadoPorPlano, ebookLiberadoPorPlano } from '../utils/posseCurso';
 import MinhasNotas from '../components/MinhasNotas';
 import LinksVendaParceiro from '../components/LinksVendaParceiro';
@@ -129,7 +129,7 @@ export default function Membros() {
       });
   }, [user?.id, role, alvoId, suporte]);
 
-  // Catálogo: cursos, a duração das aulas e os eBooks. Relê quando a aba volta (preço mudado no admin).
+  // Catálogo: cursos, as aulas e os eBooks. Relê quando a aba volta (preço mudado no admin).
   useEffect(() => {
     let vivo = true;
     async function fetchData() {
@@ -141,7 +141,7 @@ export default function Membros() {
         const ids = (cs || []).map((c) => c.id);
         let as = [];
         if (ids.length) {
-          const { data, error } = await supabase.from('aulas_admin').select('id, curso_id, duracao').in('curso_id', ids).order('ordem');
+          const { data, error } = await supabase.from('aulas_admin').select('id, curso_id').in('curso_id', ids).order('ordem');
           if (error) throw error;
           as = data || [];
         }
@@ -157,7 +157,7 @@ export default function Membros() {
         if (!vivo) return;
         setCursos((cs || []).map((c) => {
           const aulasC = as.filter((a) => a.curso_id === c.id);
-          return { ...c, aulaIds: aulasC.map((a) => a.id), aulas: aulasC.length, duracao: formatarDuracaoTotal(totalDuracao(aulasC)) };
+          return { ...c, aulaIds: aulasC.map((a) => a.id), aulas: aulasC.length };
         }));
         setEbooks([...porId.values()].sort((a, b) => new Date(b.criado_em) - new Date(a.criado_em)));
         setErroCatalogo((e1 && e2) ? 'Não consegui carregar os eBooks agora.' : '');
@@ -250,7 +250,8 @@ export default function Membros() {
     const cta = sit === 'disponivel' ? 'Conhecer o curso'
       : sit === 'neutro' ? 'Abrir curso'
         : progressoErro ? 'Abrir curso' : c.pct >= 100 ? 'Rever o curso' : c.pct > 0 ? `Continuar · ${c.pct}%` : 'Começar';
-    const meta = [`${c.aulas} ${c.aulas === 1 ? 'aula' : 'aulas'}`, c.duracao && `${c.duracao} de vídeo`].filter(Boolean).join(' · ');
+    // Sem o tempo de vídeo (dono, 29/12): o cartão apresenta o curso, e os minutos geravam dúvida sobre o entregável.
+    const meta = `${c.aulas} ${c.aulas === 1 ? 'aula' : 'aulas'}`;
     return (
       <div onClick={abrir} className="mb-card"
         style={{ display: 'flex', flexDirection: largo ? 'row' : 'column', background: V.vidro, border: `1px solid ${V.vidroBorda}`, borderRadius: 16, overflow: 'hidden', cursor: 'pointer', transition: 'transform .18s, box-shadow .18s' }}>

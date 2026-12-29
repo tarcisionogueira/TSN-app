@@ -13,6 +13,7 @@ import { composicaoTemporal, avisoFrescor } from './_indice-composicao.js';
 import { referenciaPonderada, adotarPonderacao } from './_indice-ponderacao.js';
 import { aplicarPesos } from './_indice-peso.js';
 import { ehAmostraDeLeilao } from './_valor-mercado.js';
+import { linkAindaAbre } from './_indice-anuncio-vivo.js';
 
 // AMOSTRA SEM COORDENADA NÃO ESTÁ EM (0, 0) (15/11). `Number.isFinite(+null)` é true (+null === 0): a amostra sem
 // lat/lng aparecia a "5.855.390 m" de Capão da Canoa — a distância até o Golfo da Guiné.
@@ -438,7 +439,7 @@ export default async function handler(req) {
       .map(a => ({
         especie: a.especie, valor_m2: a.valor_m2, valor_total: a.valor_total, area_m2: a.area_m2,
         data_ref: a.data_ref, fonte: a.fonte, bairro_norm: a.bairro_norm,
-        endereco: a.endereco || null, condominio: a.condominio || null, url: a.url || null, prova: a.prova || null,
+        endereco: a.endereco || null, condominio: a.condominio || null, url: a.url || null, prova: a.prova || null, abre: linkAindaAbre(a), criado_em: a.criado_em || null,
         distancia_m: a.__dist != null ? Math.round(a.__dist) : null,
         proximidade: ['mesmo condomínio', 'mesmo endereço', 'até 250 m', 'até 1 km', 'mesmo bairro', 'região'][a.__rank],
       }));

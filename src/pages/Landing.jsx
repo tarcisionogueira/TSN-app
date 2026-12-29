@@ -71,7 +71,7 @@ const EQUIPE = [
 // de IA e "em quais lugares" — a página repetia a mesma promessa em 4 seções.
 const FAQS = [
   { q: 'Posso cancelar quando quiser?', r: 'Sim. No plano mensal não há fidelidade nem multa. No anual, você cancela a renovação a qualquer momento e mantém o acesso até o fim dos 12 meses.' },
-  { q: 'O que o grátis não mostra?', r: 'O Explorador busca leilões em todo o Brasil e gera 3 relatórios de amostra (mercado e viabilidade financeira), sem cartão. O link de cada lote, o edital e a matrícula, além do relatório documental e jurídico que completa o Bid Score, ficam no Investidor Pro.' },
+  { q: 'O que o grátis não mostra?', r: 'O Explorador busca leilões em todo o Brasil e avisa por e-mail quando surge uma oportunidade no seu perfil, sem cartão. Os relatórios de mercado, viabilidade e documentos, o link de cada lote, o edital e a matrícula ficam no Investidor Pro. Há um relatório de exemplo aberto para você conhecer.' },
   { q: 'Preciso ter experiência em leilões?', r: 'Não. A plataforma guia iniciantes e investidores experientes, e a formação do BidPro ensina o caminho completo. O plano Explorador é gratuito.' },
   { q: 'A análise da IA substitui um advogado?', r: 'Não. A IA é o primeiro filtro: identifica riscos em minutos e mostra o que merece estudo mais profundo. Nos planos com assessoria, a análise jurídica é conduzida pela nossa equipe.' },
   { q: 'Como funciona a assessoria?', r: 'A equipe acompanha você do estudo do bem ao registro final: estratégia de lance, documentação, regularização e imissão de posse. É contratada por arrematação, dentro da plataforma: crie sua conta para ver valores e condições — e ter um especialista da equipe no seu caso.' },
@@ -267,7 +267,7 @@ export default function Landing() {
             </p>
             {/* Linha de preço (25/10): o valor vem do planos_config; sem ele, só a parte grátis — nunca um fallback. */}
             <p data-lp-preco={proMesAnual ? 'ok' : 'sem_preco'} style={{ color: '#94a3b8', fontSize: 13, lineHeight: 1.6, marginTop: 14, maxWidth: 560, marginLeft: mobile ? 'auto' : 0, marginRight: mobile ? 'auto' : 0 }}>
-              <strong style={{ color: '#e2e8f0' }}>Grátis:</strong> 3 relatórios de amostra, sem cartão
+              <strong style={{ color: '#e2e8f0' }}>Grátis:</strong> busca de leilões e avisos por e-mail, sem cartão
               {proMesAnual && <> · <strong style={{ color: '#e2e8f0' }}>Investidor Pro</strong> a partir de {brl2(proMesAnual)}/mês: leiloeiro, edital e matrícula · cancele quando quiser</>}
             </p>
           </div>
@@ -300,7 +300,8 @@ export default function Landing() {
                   <span style={{ color: '#64748b' }}>{l}</span><span style={{ fontWeight: 800, color: c }}>{v}</span>
                 </div>
               ))}
-              <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 8, textAlign: 'center' }}>Exemplo de relatório (ilustrativo)</div>
+              <button onClick={cta('topo_exemplo', () => nav('/exemplo'))} style={{ display: 'block', width: '100%', background: 'none', border: 'none', marginTop: 8, padding: '6px 0', textAlign: 'center', fontSize: 13, fontWeight: 800, color: AZUL, cursor: 'pointer' }}>Ver um relatório de exemplo completo →</button>
+              <div style={{ fontSize: 10.5, color: '#94a3b8', textAlign: 'center' }}>Valores ilustrativos</div>
             </div>
             {!mobile && (
               <div style={{ position: 'absolute', left: -34, bottom: -22, background: '#0f172a', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 14, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 12px 30px rgba(0,0,0,0.4)' }}>
@@ -587,8 +588,8 @@ export default function Landing() {
           <div style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'repeat(3, minmax(0, 1fr))', gap: 16 }}>
             {[
               { key: 'explorador', nome: 'Explorador', tag: 'Para começar', cor: '#64748b', preco: 'Grátis', sub: 'sem cartão',
-                itens: ['Busca de leilões em todo o Brasil', '3 relatórios de amostra: mercado + viabilidade', 'Calculadora de arrematação', 'Cursos gratuitos'],
-                fora: ['Quem é o leiloeiro, edital e matrícula', 'Relatório documental e jurídico'],
+                itens: ['Busca de leilões em todo o Brasil', 'Avisos de oportunidades por e-mail', 'Calculadora de arrematação', 'Cursos gratuitos'],
+                fora: ['Relatórios de mercado, viabilidade e documentos', 'Quem é o leiloeiro, edital e matrícula'],
                 botao: 'Criar conta grátis' },
               { key: 'top2', nome: 'Investidor Pro', tag: 'Mais popular', cor: AZUL, destaque: true,
                 preco: pro ? `${pro.precoLabel}/mês` : null,
