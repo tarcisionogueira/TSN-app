@@ -68,7 +68,8 @@ const pagos = Object.keys(TESTE).map((i) => logs.find((l) => l.user_id === uuid(
 ok(pagos.length === 3 && pagos.every((l) => l.tipo === 'oportunidades' && l.variante === null), 'pagante e assessorado recebem a lista, fora do teste');
 const tst = de('oportunidades').filter((l) => l.variante);
 ok(tst.length > 0 && tst.every((l) => (l.variante.startsWith('imovel') ? l.assunto === 'Casa em Curitiba, 50% abaixo da avaliação' : l.assunto.startsWith('🏠'))) && new Set(tst.map((l) => l.variante)).size === 4, 'as 4 versões do teste saíram com o assunto certo');
-ok(tst.every((l) => m(l).html.includes('Falar no WhatsApp')), 'o botão do WhatsApp vai na lista');
+ok(tst.every((l) => { const h = m(l).html, topo = h.indexOf('Fale no WhatsApp'); return topo > 0 && topo < h.indexOf('Lance mínimo') && h.indexOf('Falar no WhatsApp') > h.lastIndexOf('Lance mínimo'); }), 'WhatsApp no topo da lista e na caixa do fim');
+ok(!/WhatsApp/.test(m({ user_id: uuid(945) }).html), 'assessorado não recebe o convite do WhatsApp');
 const fim = JSON.parse(estado.get('enviar_alertas_cron_tarde'));
 ok(fim.prioritarios_restantes === 0 && fim.gratuitos_restantes > 0 && fim.dose_atingida && fim.enviados_hoje === enviados.length, `rastro: ${fim.enviados_hoje} no dia, ${fim.gratuitos_restantes} para os próximos dias${fds ? ' (fim de semana)' : ''}`);
 falharBase = true; const antes = enviados.length, rf = await rodada();

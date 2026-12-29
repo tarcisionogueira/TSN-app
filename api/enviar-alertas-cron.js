@@ -70,7 +70,7 @@ import { cabecalhoEmailHTML } from './_email-header.js';
 import { ajustarFiltrosPorIntencao } from '../src/lib/intencao.js';
 import { caminhoBusca, filtroDoEmail } from '../src/lib/link-busca.js';
 import { segmentoCadencia, cabeNoOrcamento, ehPrioritario, modoDeEnvio, montarFila, grupoTeste, PADRAO as CADENCIA_PADRAO } from './_cadencia.js';
-import { perguntaDaVez, sugerirCidades, assuntoDoMelhor, emailPergunta, blocoPerguntaNoTopo, blocoWhatsapp } from './_oportunidades-perguntas.js';
+import { perguntaDaVez, sugerirCidades, assuntoDoMelhor, emailPergunta, blocoPerguntaNoTopo, blocoWhatsapp, linkWhatsappTopo } from './_oportunidades-perguntas.js';
 import { perfilVeiculo, selecionarVeiculos, consultaPoolVeiculos } from './_curadoria-veiculos.js';
 import { fraseIntroPerfil, tiposDoInvestidor, cidadesDeInteresse, TETO_FAIXA, pontuarCandidato, resumoComportamento, motivoCurto, curarComIA, distanciaKm } from './_curadoria.js';
 
@@ -1177,6 +1177,7 @@ async function handler(req) {
       ? `⚡ Acabou de entrar ${top.length > 1 ? `<strong>${top.length} oportunidades</strong> que combinam` : '<strong>uma oportunidade</strong> que combina'} muito com o seu perfil em <strong>${local}</strong>:`
       : `Selecionamos <strong>${top.length} oportunidade${top.length > 1 ? 's' : ''}</strong> em <strong>${local}</strong> para você${veicSelec.length ? ` — e, no fim, <strong>${veicSelec.length} veículo${veicSelec.length > 1 ? 's' : ''} em leilão</strong>` : ''}:`}</p>
     ${(() => { const fr = fraseIntroPerfil({ primeiro_lance_prazo: perfil.primeiro_lance_prazo, preocupacoes: perfil.preocupacoes }); return fr ? `<p style="margin:-8px 0 18px;color:#0f766e;font-size:13px;line-height:1.5;">🎯 ${escapeHtml(fr)}</p>` : ''; })()}
+    ${perfil.role === 'assessorado' ? '' : linkWhatsappTopo(perfil.id, modo === 'imediato' ? 'oportunidade_imediata' : 'oportunidades')}
     ${semCidade ? blocoPerguntaNoTopo(perfil.id, cidadesBotao) : ''}
     ${cards}
     ${cardsVeic ? `<div style="height:8px;"></div>${cardsVeic}${convitePerfilVeic}<div style="text-align:center;margin:6px 0 4px;"><a href="${BASE}/#/veiculos" style="color:#0f766e;font-weight:700;font-size:13px;text-decoration:none;">Ver todos os veículos em leilão →</a></div>` : ''}

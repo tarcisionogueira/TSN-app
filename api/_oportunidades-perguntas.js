@@ -97,6 +97,11 @@ export function blocoWhatsapp(userId, tipo) {
     ${botao(linkRastreado(userId, tipo, '/api/preferencias-email?a=whatsapp'), 'Falar no WhatsApp', '#25D366', '#052e16')}</div>`;
 }
 
+/** Link curto abaixo da saudação da lista (a caixa verde fica depois de todos os imóveis). `pos=topo` separa os cliques em atividade_log. */
+export function linkWhatsappTopo(userId, tipo) {
+  return `<p style="margin:-8px 0 20px;font-size:14px;line-height:1.6;"><a href="${escapeHtml(linkRastreado(userId, tipo, '/api/preferencias-email?a=whatsapp&pos=topo'))}" style="color:#15803d;font-weight:700;">Quer ajuda para comprar? Fale no WhatsApp →</a></p>`;
+}
+
 /** E-mail curto com a pergunta ('cidade' ou 'continuar'). */
 export function emailPergunta({ qual, userId, nome, cidades = [], semCidade = false, cabecalho, unsubUrl }) {
   const tipo = `oportunidades_${qual}`;
