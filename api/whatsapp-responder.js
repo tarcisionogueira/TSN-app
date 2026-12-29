@@ -308,6 +308,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   // daquele assunto em vez de recomeçar do zero. Só o título do anúncio — nunca dado de terceiro.
   ) + (conv.perfil_lead ? ` Perfil já levantado (não pergunte de novo): ${conv.perfil_lead}.` : '')
     + (conv.origem?.headline ? ` Chegou pelo anúncio: "${String(conv.origem.headline).slice(0, 160)}".` : (conv.origem ? ' Chegou por um anúncio de Clique-para-WhatsApp.' : ''))
+    + textoVeioDoEmail(conv, perfil)
     + (await licoesSdr()) + textoDossie + textoLigacao + textoOfertas(conv);
   const eventos = await eventosVigentes(sb);
   const memoriaFinal = memoria + (eventos
@@ -338,10 +339,12 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   const estagio = campanhaAssessoria
     ? { fase: 'assessoria', texto: 'siga os passos do bloco CAMPANHA DA ASSESSORIA.' }
     : estagioConversa({ perfil: baseDossie, falasPessoa, pediu });
-  const grupo = await grupoVigente(sb);
   const semEmail = emailTravado(hist);
   const recusou = recusouEvento(hist);
   const querVaga = !recusou && pediuVaga(hist);
+  // Quem veio pelo botão do e-mail vai direto para as soluções; palestra e grupo só se a pessoa pedir.
+  const semPalestra = !querVaga && veioDoEmail(conv);
+  const grupo = semPalestra ? null : await grupoVigente(sb);
   const workshop = chegouPeloWorkshop({ conv, assessoria: campanhaAssessoria, falas: hist.filter((m) => m.autor === 'pessoa').map((m) => m.texto) });
   const momento = grupo ? momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo, semEmail, querVaga, workshop, recusou }) : null;
   const convitePeloAnuncio = !!momento?.convite;
@@ -369,7 +372,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo, comAgenda });
   const inscricao = await estadoInscricao(tel, conv, hist);
   // No convite do anúncio (e depois de uma recusa) não se pede e-mail; se ela já mandou um, a inscrição segue.
-  const textoInscricao = (convitePeloAnuncio && !inscricao.email) || recusou ? '' : textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
+  const textoInscricao = (convitePeloAnuncio && !inscricao.email) || recusou || semPalestra ? '' : textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
   return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil, comAgenda)}${comAgenda ? '' : textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${convitePeloAnuncio ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie, convitePeloAnuncio,
     // Contato antigo que volta pelo anúncio (22/12, João) vale como chegada: o convite sai completo do mesmo jeito.
     garantirConvite: convitePeloAnuncio && (falasPessoa <= 2 || /mais informa[çc]|saber mais/i.test(String([...hist].reverse().find((m) => m.autor === 'pessoa')?.texto || ''))) };
@@ -709,9 +712,22 @@ export function recusouEvento(hist = []) {
   }
   return false;
 }
+/** Escreveu pelo botão do e-mail de oportunidades nos últimos 30 dias e não voltou por um anúncio depois disso? Puro. */
+export function veioDoEmail(conv, agora = Date.now()) {
+  const em = Date.parse(conv?.email_origem_em || '');
+  return em > agora - 30 * 86400000 && !(Date.parse(conv?.origem_em || '') > em);
+}
+/** O que a IA precisa saber de quem veio pelo e-mail (29/12, dono: vender a assessoria, o curso ou a mensalidade). Puro. */
+export function textoVeioDoEmail(conv, perfil = null) {
+  if (!veioDoEmail(conv)) return '';
+  const base = ' Chegou pelo botão do E-MAIL DE OPORTUNIDADES que enviamos: já recebe nossos imóveis por e-mail, então não pergunte como nos conheceu, não peça cadastro e não convide para palestra ou grupo.';
+  return base + (perfil && ehPagante(perfil)
+    ? ' Já é cliente pago: ajude no que ela trouxe e só apresente solução que ela ainda não tem.'
+    : ' Objetivo: entender o que falta (objetivo, cidade, reserva, aprender ou que a equipe faça) e conduzir para UMA solução: Assessoria, curso ou Investidor Pro mensal.');
+}
 /** Chegou por anúncio, não é da campanha da Assessoria, não pediu a equipe e ainda não viu a palestra: o convite vem primeiro. Puro. */
 export function chegouPeloWorkshop({ conv = {}, falas = [], assessoria = false } = {}) {
-  if (assessoria || conv?.palestra_assistiu_em) return false;
+  if (assessoria || conv?.palestra_assistiu_em || veioDoEmail(conv)) return false;
   if (!(conv?.origem?.source_type === 'ad' || conv?.origem?.headline)) return false;
   return !falas.some((t) => /\bassessoria\b|arremat\w+\s+(por|para|pra)\s+mim/i.test(String(t || '')));
 }

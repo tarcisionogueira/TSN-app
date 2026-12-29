@@ -11,7 +11,7 @@
  */
 export const PADRAO = {
   pagante: 7, assessorado: 14, novo: 7, ativo: 14, inativo: 28, pausado: 60,
-  novo_dias_conta: 14, ativo_janela_dias: 30, pausa_apos_sem_abrir: 7,
+  novo_dias_conta: 14, ativo_janela_dias: 30, pausa_apos_sem_abrir: 4,
   itens_padrao: 10, itens_gratuito_ativo: 6, itens_veiculos: 5,   // 23/10: 10 imóveis + 5 veículos
   imediato_max_semana: 2, imediato_piso_pontos: 80, imediato_janela_horas: 36,
   // TETO DE 100/DIA DO RESEND (24/09): o cron de alertas deixa `reserva_transacional` e-mails
@@ -31,7 +31,7 @@ const DIA = 24 * 3600 * 1000;
 
 /**
  * @param {{role, created_at}} perfil
- * @param {{ultima_atividade, ultimo_clique, enviados_ult7, abertos_ult7}|undefined} sinais
+ * @param {object|undefined} sinais  linha de alertas_sinais_oportunidades (janela = pausa_apos_sem_abrir)
  * @param {object} cfg  PADRAO mesclado com app_config.cadencia_email
  * @param {number} agora  Date.now()
  * @returns {{segmento, dias, itens, rotuloFrequencia}}
@@ -44,12 +44,15 @@ export function segmentoCadencia(perfil, sinais, cfg = PADRAO, agora = Date.now(
   if (perfil.role === 'assessorado') return { segmento: 'assessorado', dias: c.assessorado, itens, rotuloFrequencia: 'a cada 15 dias' };
   if (agora - t(perfil.created_at) < c.novo_dias_conta * DIA) return { segmento: 'novo', dias: c.novo, itens, rotuloFrequencia: 'toda semana' };
   const janela = agora - c.ativo_janela_dias * DIA;
-  if (t(sinais?.ultima_atividade) > janela || t(sinais?.ultimo_clique) > janela) {
+  // Abrir o e-mail também conta (29/12): 97 gratuitos abriam o último e recebiam só uma vez por mês.
+  if (t(sinais?.ultima_atividade) > janela || t(sinais?.ultimo_clique) > janela || t(sinais?.ultima_abertura) > janela || sinais?.ultimo_aberto) {
     return { segmento: 'ativo', dias: c.ativo, itens: c.itens_gratuito_ativo, rotuloFrequencia: 'a cada 15 dias' };
   }
-  // Pausa: N envios seguidos sem NENHUMA abertura (padrão 7 = 4 semanais + 3 mensais). Exige a
+  // Pausa: N envios seguidos sem NENHUMA abertura (4 desde 29/12; eram 7). Exige a
   // amostra cheia — quem ainda não recebeu N nunca é pausado por falta de chance de abrir.
-  const pausar = (sinais?.enviados_ult7 || 0) >= c.pausa_apos_sem_abrir && (sinais?.abertos_ult7 || 0) === 0;
+  const pausar = (sinais?.enviados_ult || 0) >= c.pausa_apos_sem_abrir && (sinais?.abertos_ult || 0) === 0;
+  // Antes de pausar, um e-mail pergunta se a pessoa quer continuar (no máximo um a cada 180 dias).
+  if (pausar && agora - t(sinais?.perguntou_continuar_em) > 180 * DIA) return { segmento: 'ultimo_aviso', dias: c.inativo, itens, rotuloFrequencia: 'uma vez por mês' };
   if (pausar) return { segmento: 'pausado', dias: c.pausado, itens, rotuloFrequencia: 'de vez em quando' };
   return { segmento: 'inativo', dias: c.inativo, itens, rotuloFrequencia: 'uma vez por mês' };
 }
@@ -106,16 +109,26 @@ export function modoDeEnvio(perfil, alerta, sinais, cfg = PADRAO, { agora = Date
   return null;
 }
 
+/** Sorteio estável do teste: a mesma pessoa fica sempre no mesmo grupo. */
+export function grupoTeste(userId) {
+  let h = 0x811c9dc5;
+  for (const ch of String(userId)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0; h ^= h >>> 12;
+  return { assunto: h & 1 ? 'imovel' : 'padrao', horario: h & 2 ? 'tarde' : 'cedo' };
+}
+
 /**
  * FILA DO DIA (29/12). Até aqui o cron andava por id e a corrente de chamadas parava sempre depois de 5
  * lotes: 349 de 946 cadastros nunca eram alcançados, pagantes entre eles. Agora a ordem é quem paga
  * primeiro e, dentro de cada grupo, quem espera há mais tempo (nunca recebeu = espera desde o cadastro).
+ * `janela` ('cedo' | 'tarde') = teste de horário: o gratuito só entra na fila do horário sorteado para ele; quem paga
+ * entra em qualquer uma (na prática, às 8h).
  * `avaliados` = quem já foi tratado hoje (sem lote para mandar, endereço morto): não trava a frente da fila.
  */
-export function montarFila(perfis, alertaMap, sinaisMap, cfg, { avaliados = new Set(), agora = Date.now(), forcar = false } = {}) {
+export function montarFila(perfis, alertaMap, sinaisMap, cfg, { avaliados = new Set(), agora = Date.now(), forcar = false, janela = null } = {}) {
   const espera = (p) => new Date(alertaMap[p.id]?.ultimo_envio || p.created_at || 0).getTime();
   return perfis
-    .filter((p) => !avaliados.has(p.id) && modoDeEnvio(p, alertaMap[p.id], sinaisMap[p.id], cfg, { agora, forcar }))
+    .filter((p) => !avaliados.has(p.id) && (!janela || ehPrioritario(p) || grupoTeste(p.id).horario === janela) && modoDeEnvio(p, alertaMap[p.id], sinaisMap[p.id], cfg, { agora, forcar }))
     .map((p) => ({ id: p.id, prioritario: ehPrioritario(p), desde: espera(p) }))
     .sort((a, b) => (b.prioritario - a.prioritario) || (a.desde - b.desde));
 }

@@ -5,6 +5,14 @@
 ---
 
 
+## 29/12: E-mail de oportunidades: cidade em um clique, ritmo pela abertura, WhatsApp e teste
+
+- **Cidade:** gratuito sem nenhuma cidade (cadastro, interesse ou filtro) recebe UMA vez a pergunta (`oportunidades_cidade`), com botões da região do DDD (`_oportunidades-perguntas.js`). Quem não responde volta à lista do Brasil com a pergunta no topo. Resposta em `api/preferencias-email.js`: o GET nunca grava (robô de e-mail abre link); o POST grava em `perfis.cidades_interesse`.
+- **Ritmo:** abrir o e-mail conta como atividade (14 dias). Pausa após 4 envios sem abertura (eram 7), e antes dela sai "quer continuar recebendo?" (`oportunidades_continuar`). Sinais em `alertas_sinais_oportunidades`.
+- **WhatsApp:** botão em todos (menos assessorado). A mensagem pronta (`_wa-origem-email.js`) marca `wa_conversas.email_origem_em`; o Fred sabe a origem, não empurra palestra e conduz para Assessoria, curso ou Investidor Pro (`ia_diretrizes`). NÃO usar `origem`: ela significa anúncio pago em `wa_veio_de_campanha`. Volume: `wa_funil()`.
+- **Teste (só gratuito):** assunto padrão × melhor imóvel, 8h × 11h30, sorteio fixo por pessoa (`grupoTeste`), metade da dose em cada horário. Resultado: `select * from email_oportunidades_teste();`. Decidir com pelo menos ~300 envios por versão.
+- **Clique:** `carimbarClique` marca só o último e-mail do tipo (pendência 898). Os carimbos antigos continuam com o erro; para o passado use `atividade_log` `email_clique`.
+
 ## 29/12: E-mail de oportunidades chega a toda a base (pendência 897)
 O cron andava por id e chamava a si mesmo; a corrente parava sempre no 5º lote de 120 e 349 de 946 cadastros nunca eram
 alcançados (Investidor Pro e assessorado entre eles). O health-check dava "ok" porque só olhava o corte por tempo.

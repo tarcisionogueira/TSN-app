@@ -34,6 +34,7 @@
 export const config = { runtime: 'edge' };
 
 import { registrarAlerta } from './_alertas.js';
+import { RE_VEIO_DO_EMAIL } from './_wa-origem-email.js';
 import { avisarNoCelular, atendentePadraoWa } from './_push-equipe.js';
 import { eventosDeLigacao, aplicarEvento, LIBERADA_SEMPRE } from './_wa-ligacao.js';
 
@@ -167,6 +168,8 @@ export function lerEntregaWa(corpo, numeroDestino) {
           c.origem = { source_type: r.source_type || null, source_id: r.source_id || null, source_url: r.source_url || null, headline: r.headline ? String(r.headline).slice(0, 200) : null, ctwa_clid: r.ctwa_clid || null };
           c.origem_em = quando || new Date().toISOString();
         }
+        // Botão do WhatsApp no e-mail de oportunidades (29/12): coluna própria, porque `origem` significa anúncio pago.
+        if (RE_VEIO_DO_EMAIL.test(texto)) c.email_origem_em = quando || new Date().toISOString();
         conversas.set(tel, c);
         // Foto/PDF (10/12): guarda o id da Meta para o comprovante de parcela ser arquivado (api/_wa-parcelas.js).
         // Áudio (11/12): o mesmo id, para o responder transcrever (api/_wa-audio.js).

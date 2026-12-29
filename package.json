@@ -20,6 +20,8 @@
     "verificar:regras": "node scripts/verificar-regras-negocio.mjs",
     "testar:recuperacao-entrada": "node scripts/testes/recuperacao-entrada.mjs",
     "testar:wa-venda": "node scripts/testes/wa-venda.mjs",
+    "testar:wa-veio-do-email": "node scripts/testes/wa-veio-do-email.mjs",
+    "testar:resposta-oportunidades": "node scripts/testes/resposta-do-email-de-oportunidades.mjs",
     "testar:wa-sem-imovel": "node scripts/testes/wa-sem-imovel.mjs",
     "testar:wa-envio-nova-tentativa": "node scripts/testes/wa-envio-nova-tentativa.mjs",
     "testar:wa-pago-sem-acesso": "node scripts/testes/wa-pago-sem-acesso.mjs",

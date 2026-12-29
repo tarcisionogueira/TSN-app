@@ -800,17 +800,26 @@ async function handler(req) {
   // Uma cadeia cortada significa gente que não recebeu o e-mail daquele ciclo, e o padrão da
   // inanição era sempre a MESMA cauda da tabela: silencioso e repetido.
   itens.push(await check('E-mail de oportunidades — varredura completa', async () => {
-    const r = await sb(`alerta_estado?chave=eq.enviar_alertas_cron&select=assinatura,atualizado_em`);
+    const r = await sb(`alerta_estado?chave=in.(enviar_alertas_cron,enviar_alertas_cron_tarde)&select=chave,assinatura,atualizado_em`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const [linha] = await r.json();
-    if (!linha) return { status: 'aviso', detalhe: 'Nenhuma execução registrada ainda do enviar-alertas-cron. Se o cron já rodou desde 10/08, o rastro deveria existir.' };
+    const linhas = await r.json();
+    // Dois horários desde 29/12 (8h e 11h30): vale o pior dos dois.
+    const partes = [['enviar_alertas_cron', '8h'], ['enviar_alertas_cron_tarde', '11h30']].map(([chave, hora]) => {
+      const x = vereditoRodada(linhas.find((l) => l.chave === chave));
+      return { status: x.status, detalhe: `${hora}: ${x.detalhe}` };
+    });
+    const pior = ['erro', 'aviso', 'ok'].find((s) => partes.some((x) => x.status === s));
+    return { status: pior, detalhe: partes.map((x) => x.detalhe).join(' ') };
+  }));
+  function vereditoRodada(linha) {
+    if (!linha) return { status: 'aviso', detalhe: 'nenhuma execução registrada ainda.' };
     const horas = (Date.now() - new Date(linha.atualizado_em).getTime()) / 3600000;
     let d = {}; try { d = JSON.parse(linha.assinatura || '{}'); } catch { /* padrao-ok: assinatura ilegível cai no ramo de aviso abaixo */ }
     if (horas > 50) return { status: 'erro', detalhe: `Sem execução há ${horas.toFixed(0)}h — o cron é diário; investigar.` };
     // 29/12: antes só olhava o corte por tempo e dava "ok" com 349 cadastros nunca alcançados.
     const v = vereditoFila(d);
     return { status: v.status, detalhe: `Última rodada há ${horas.toFixed(0)}h · ${v.detalhe}` };
-  }));
+  }
 
   // ── Infra — BACKUP OFF-REGION (o "segundo servidor") ──────────────────────
   // Prevenção de catástrofe só existe se alguém CONFERE. O backup-r2-cron agora deixa rastro
