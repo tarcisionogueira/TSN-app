@@ -164,7 +164,7 @@ export default function Analise() {
   const location = useLocation();
   const nav = useNavigate();
   const isMobile = useIsMobile();
-  const { user, role, nome, planoLegado, effectiveUserId, impersonate } = useAuth();
+  const { user, role, nome, planoLegado, effectiveUserId, impersonate, roleSimulado } = useAuth();
   // MODO SUPORTE (20/08): a cota tem de ser a de QUEM se está vendo, não a do admin logado.
   // `minhas_cotas` aceita p_user_id e libera admin/analista a ler de terceiros — mas a tela
   // passava `user.id` (o admin). Resultado ao ver a conta do Marcelo: contador "0/0" (cota do
@@ -269,11 +269,11 @@ export default function Analise() {
   // O CONSUMO é server-side; aqui só LEMOS para pintar a tela — no mount e após cada geração.
   const carregarCota = React.useCallback(async () => {
     if (!cotaUid || semLimite) return;
-    const c = await lerCotas(supabase, cotaUid);   // no suporte, a cota do cliente visto (não a do admin)
+    const c = await lerCotas(supabase, cotaUid, { roleSimulado });   // no suporte, a cota do cliente visto (não a do admin)
     // `credito_saldo` vem no TOPO do retorno, não dentro de `mercado`: sem carregá-lo junto,
     // a tela não sabe que o cliente recarregou e segue barrando o que o servidor liberaria.
     if (c?.mercado) setCotaMercado({ ...c.mercado, credito_saldo: Number(c.credito_saldo || 0) });
-  }, [cotaUid, semLimite]);
+  }, [cotaUid, semLimite, roleSimulado]);
 
   useEffect(() => { carregarCota(); }, [carregarCota]);
 
