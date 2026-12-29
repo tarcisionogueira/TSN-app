@@ -13,6 +13,7 @@
 - **Lançamento da Assessoria até 31/01** e perguntas alinhadas à regra de 28/12 (reserva em pergunta aberta): `20261229_assessoria_ate_31_01.sql`, aplicada.
 - **Campanhas de janeiro (dono):** R$ 3.500 meio a meio, 01 a 31/01, R$ 56,45 por dia cada, ajuste pelo desempenho. Em RASCUNHO na Meta: WhatsApp Assessoria `120251243602370420`
   e Página Homio `120251243602750420`. Publicar rascunho já ATIVA: só com ok do dono.
+  Público da página igualado ao de dezembro (dono, 29/12): 30 a 55 travado, DF/MG/PR/RJ/RS/SC/SP, só Facebook e Instagram. WhatsApp segue Brasil, idade como sugestão.
 - **Prioridade (dono):** o curso vendido pelo Fred e pelo Hotwebinar dá menos trabalho; a Assessoria ganha mais por venda, mas exige mão de obra. Comparar pelo ganho por hora da equipe.
 
 ## 28/12 — Jeito de conversar do Fred: aprender ou a equipe faz
