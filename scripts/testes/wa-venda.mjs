@@ -51,3 +51,11 @@ assert.match(PEDE_COMPROVANTE, /compensado/); assert.doesNotMatch(direto, /compr
 const orfa = segurarLinkVenda(`Então vamos nele. Aqui está o link: ${CURSO}\nDepois de pagar, me manda o print do comprovante. O acesso é liberado assim que o pagamento for compensado.`, [I('Prefere aprender ou já arrematar?'), P('Sim')], CAT);
 assert.doesNotMatch(orfa, /comprovante|vamos nele|pagamento|https?:/); assert.match(orfa, /Faz sentido para você\?$/);
 console.log('✓ link de venda só depois do sim');
+
+// 29/12 (dono): quem tem menos de R$ 100 mil também é convidado para a aula gratuita, antes da oferta.
+{
+  const { textoVendaComPergunta } = await import('../../api/_wa-venda.js');
+  const t = textoVendaComPergunta();
+  assert.ok(/PALESTRA ANTES DA OFERTA/.test(t) && !/não troque a oferta pela palestra/.test(t), 'o convite vem antes da oferta');
+  assert.ok(/Não vale para quem veio pela campanha da Assessoria nem para quem já pediu preço/.test(t), 'exceções do convite');
+}
