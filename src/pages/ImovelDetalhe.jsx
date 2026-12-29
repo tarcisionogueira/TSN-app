@@ -916,7 +916,7 @@ export default function ImovelDetalhe() {
   const nav = useNavigate();
   const loc = useLocation();
   const { id: paramId } = useParams();
-  const { user, role, effectiveUserId } = useAuth();
+  const { user, role, effectiveUserId, roleSimulado } = useAuth();
   // Voltar à busca (20/10, mesmo desenho do VeiculoDetalhe de 29/09): `nav(-1)` às cegas caía no
   // RELATÓRIO quando o caminho era busca → imóvel → /analise → "abrir a ficha" (push de um imóvel
   // novo na pilha). Só volta no histórico quando a entrada anterior É a busca (`state.deBusca`,
@@ -1030,9 +1030,9 @@ export default function ImovelDetalhe() {
     const uid = effectiveUserId || user?.id;   // no modo suporte, a cota do cliente visto (não a do admin)
     if (!uid) { setCota(null); return; }
     let vivo = true;
-    lerCotaMercado(supabase, uid).then((c) => { if (vivo) setCota(c); });
+    lerCotaMercado(supabase, uid, { roleSimulado }).then((c) => { if (vivo) setCota(c); });
     return () => { vivo = false; };
-  }, [user, effectiveUserId]);
+  }, [user, effectiveUserId, roleSimulado]);
 
   useEffect(() => {
     // A busca por raio passa o imóvel no state SEM edital/matrícula/descrição.
