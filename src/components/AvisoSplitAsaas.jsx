@@ -6,9 +6,10 @@
 // 13/12 (dono): o parceiro também TROCA a própria conta (ex.: de pessoa física para a da empresa). Conta criada pelo app
 // vale na hora; Wallet ID informado volta para a conferência da equipe (ver api/asaas.js, `parceiro_carteira`, trocar).
 // Leitura falhou = não mostra nada (nunca inventa estado).
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../utils/supabase';
 import { apiCall } from '../utils/apiCall';
+import ChecklistParceiroAsaas from './ChecklistParceiroAsaas';
 
 const CAMPOS_CONTA = [
   // A conta é aberta no CNPJ validado do cadastro (dono, 11/12): nome e documento vêm do servidor, não daqui.
@@ -21,8 +22,24 @@ const CAMPOS_CONTA = [
   ['bairro', 'Bairro', 'text'],
 ];
 
+// 29/12: o checklist (termo, identidade, empresa, carteira, certificado) acompanha o aviso em toda tela que o mostra.
 export default function AvisoSplitAsaas({ compacto = false }) {
   const [info, setInfo] = useState(null);
+  const carregar = useCallback(() => supabase.rpc('asaas_split_info').then(({ data, error }) => {
+    if (error) { console.warn('[AvisoSplitAsaas]', error.message); return; }
+    setInfo(data || null);
+  }), []);
+  useEffect(() => { carregar(); }, [carregar]);
+  if (!info) return null;
+  return (
+    <>
+      <CarteiraAsaas info={info} compacto={compacto} />
+      {!(info.faltando || []).includes('papel_sem_comissao') && <ChecklistParceiroAsaas info={info} aoConferir={carregar} />}
+    </>
+  );
+}
+
+function CarteiraAsaas({ info, compacto }) {
   const [modo, setModo] = useState(null);          // null | 'informar' | 'criar_conta'
   const [wallet, setWallet] = useState('');
   const [conta, setConta] = useState({});
@@ -30,16 +47,6 @@ export default function AvisoSplitAsaas({ compacto = false }) {
   const [erro, setErro] = useState('');
   const [feito, setFeito] = useState(null);      // { origem, ativa }
   const [trocando, setTrocando] = useState(false); // já tem carteira e pediu para trocar
-
-  useEffect(() => {
-    let vivo = true;
-    supabase.rpc('asaas_split_info').then(({ data, error }) => {
-      if (error) { console.warn('[AvisoSplitAsaas]', error.message); return; }
-      if (vivo) setInfo(data || null);
-    });
-    return () => { vivo = false; };
-  }, []);
-  if (!info) return null;
 
   const caixa = { marginTop: 10, padding: compacto ? '8px 10px' : '10px 12px', borderRadius: 10, fontSize: 12, lineHeight: 1.55 };
   const campo = { width: '100%', boxSizing: 'border-box', padding: '7px 9px', border: '1px solid #bfdbfe', borderRadius: 8, fontSize: 13, marginTop: 3 };

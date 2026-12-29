@@ -5,6 +5,19 @@
 ---
 
 
+## 29/12 (noite): WebISS aprovou o teste · parceria só com Asaas e certificado digital
+
+- **WebISS:** CeC aprovado em homologação (e-mail de 29/12). A conferência deixou de dar E179. A emissão segue desligada: faltam os códigos do
+  serviço e o ISS por produto, a data de início e os códigos fiscais no Base. Nenhuma nota foi emitida, nem de teste.
+- **Parceiro (dono):** o repasse direto só vale com conta Asaas da empresa e certificado digital dentro dela. `ChecklistParceiroAsaas.jsx`
+  mostra 5 itens; o último é conferido por `api/_parceiro-fiscal.js`, que lê a conta com uma chave informada pelo parceiro e **não a guarda**.
+  O Asaas não informa a validade do certificado: o parceiro declara e a conferência vence nessa data (ou em 180 dias).
+- **Regra `comissao.split_exige_certificado` nasce desligada.** Ligar só depois do termo v18 publicado. Quem está em
+  `comissao.split_sem_requisitos` continua dispensado até sair da lista.
+- **Split não cria cobrança na conta do parceiro** (docs do Asaas): a nota dele não sai sozinha. O app terá de pedi-la pela conta dele e
+  descontar a parte dele da nossa nota. Ainda não construído; depende da contabilidade.
+- **Juntas:** MT, MG, PI e AL apontaram os sites já lidos em 24/12. PA mandou PDF de dezembro, falta comparar (#816).
+
 ## 29/12 (noite): desconto do treinamento sai do sistema na divisão da nota
 
 - **Regra (dono):** baixou o preço, quem cede é a parte do serviço (sistema e treinamento), até o mínimo de R$ 10; livros ficam cheios.

@@ -11,6 +11,7 @@ import { planoDaAssinaturaAsaas } from './_recorrencia-unica.js';
 import { pedidoRepetido, CORPO_REPETIDO } from './_pedido-unico.js';
 import { enviarEmail } from './_email.js';
 import { avisarNoCelular } from './_push-equipe.js';
+import { faltaNaConta, lerContaAsaas, validadeCertificado } from './_parceiro-fiscal.js';
 
 // CPF do usuário autenticado: decifra o cpf_enc do próprio perfil (não confia
 // no CPF que veio do body). Fallback ao body só durante a transição da cifra.
@@ -1074,6 +1075,33 @@ export default async function handler(req, res) {
       } catch (e) { console.error('[parceiro_carteira] push:', e?.message || e); }
 
       return res.status(200).json({ ok: true, origem, ativa: !!reg.ativa, trocada: trocar });
+    }
+
+    // ── Checklist do parceiro (29/12): a conta Asaas dele já emite nota? A chave só é usada aqui, nunca gravada. ──
+    if (action === 'parceiro_fiscal') {
+      const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+      const SVC = process.env.SUPABASE_SERVICE_KEY;
+      const h = { apikey: SVC, Authorization: `Bearer ${SVC}`, 'Content-Type': 'application/json' };
+      const rl = await checkRateLimit(`asaas-fiscal:${authUser.id}`, 10, 3600_000);
+      if (!rl.ok) return rateLimitedRes(res, rl.resetAt);
+      const chave = String(body.chave || '').trim();
+      if (!/^\$?aact_[\w$:=+/.-]{20,400}$/i.test(chave)) return res.status(400).json({ error: 'Cole a chave de API do Asaas inteira (começa com $aact_).' });
+      const ate = validadeCertificado(body.certificado_ate);
+      if (!ate) return res.status(400).json({ error: 'Informe a data de validade do certificado digital (precisa estar dentro do prazo).' });
+      const ler = async (q) => { const r = await fetch(`${SB}/rest/v1/${q}`, { headers: h }); if (!r.ok) throw new Error(`parceiro_fiscal leitura ${r.status}`); return (await r.json())[0]; };
+      const [pf, ps] = await Promise.all([
+        ler(`perfis?id=eq.${authUser.id}&select=cnpj,pj_validada_em`), ler(`parceiro_split?user_id=eq.${authUser.id}&select=wallet_id`)]);
+      let conta;
+      try { conta = await lerContaAsaas(chave); }
+      catch (e) { if (!e.publico) throw e; return res.status(e.status).json({ error: e.message }); }
+      const faltando = faltaNaConta(conta, { cnpj: pf?.pj_validada_em ? pf.cnpj : null, wallet: ps?.wallet_id });
+      const g = await fetch(`${SB}/rest/v1/parceiro_asaas_fiscal?on_conflict=user_id`, {
+        method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ user_id: authUser.id, cnpj_conta: String(conta.comercial?.cpfCnpj || '').replace(/\D/g, '') || null, faltando, ok: !faltando.length, certificado_ate: ate, conferido_em: new Date().toISOString() }),
+      });
+      if (!g.ok) throw new Error(`parceiro_fiscal gravação ${g.status}`);
+      auditLog({ acao: 'parceiro_fiscal_conferido', user_id: authUser.id, ip, detalhes: { ok: !faltando.length, faltando }, sucesso: true });
+      return res.status(200).json({ ok: !faltando.length, faltando });
     }
 
     // ── Upgrade / Downgrade de plano ──

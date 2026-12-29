@@ -1,0 +1,22 @@
+// Conta Asaas do parceiro: só passa com CNPJ, carteira, aprovação, certificado e inscrição; falha de leitura não vira "falta".
+import assert from 'node:assert/strict';
+import { faltaNaConta, validadeCertificado, lerContaAsaas } from '../../api/_parceiro-fiscal.js';
+const P = { cnpj: '11.111.111/0001-91', wallet: 'ABC-1' };
+const boa = { comercial: { cpfCnpj: '11111111000191' }, situacao: { general: 'APPROVED' }, carteiras: [{ id: 'abc-1' }], fiscal: { certificateSent: true, municipalInscription: '10' } };
+assert.deepEqual(faltaNaConta(boa, P), []);
+assert.match(faltaNaConta({ ...boa, comercial: { cpfCnpj: '1' } }, P)[0], /CNPJ/);
+assert.match(faltaNaConta({ ...boa, carteiras: [{ id: 'outra' }] }, P)[0], /mesma carteira/);
+assert.equal(faltaNaConta({ ...boa, fiscal: null }, P).length, 2);
+assert.match(faltaNaConta({ ...boa, situacao: { general: 'PENDING' } }, P)[0], /aprovada/);
+assert.equal(faltaNaConta(boa, { cnpj: null, wallet: null }).length, 2);
+const h = new Date('2026-12-29T12:00:00Z');
+assert.equal(validadeCertificado('2027-05-20', h), '2027-05-20');
+for (const v of ['2026-12-28', '2040-01-01', '2027-02-31', '', null, 'x']) assert.equal(validadeCertificado(v, h), null);
+const resp = (rotas) => async (u) => { const k = Object.keys(rotas).find((r) => u.includes(r)); const [s, b] = rotas[k]; return { ok: s < 300, status: s, json: async () => b }; };
+const rotas = { commercialInfo: [200, boa.comercial], status: [200, boa.situacao], wallets: [200, { data: boa.carteiras }], fiscalInfo: [404, {}] };
+assert.equal((await lerContaAsaas('k', resp(rotas))).fiscal, null);
+await assert.rejects(lerContaAsaas('k', resp({ ...rotas, fiscalInfo: [500, {}] })), /não respondeu/);
+await assert.rejects(lerContaAsaas('k', resp({ ...rotas, wallets: [401, {}] })), /não reconheceu/);
+await assert.rejects(lerContaAsaas('k', resp({ ...rotas, fiscalInfo: [403, {}] })), /não pode ler/);
+await assert.rejects(lerContaAsaas('k', resp({ ...rotas, wallets: [200, {}] })), /incompleta/);
+console.log('ok parceiro-fiscal');
