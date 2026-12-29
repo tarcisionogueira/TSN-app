@@ -9,6 +9,9 @@
 - **Fred:** convida também quem tem menos de R$ 100 mil (diretriz 44 e código, publicados). Quem vem pela campanha da Assessoria não é convidado.
 - **E-mail:** `campanha-ppa7d-enfileirar` com a página como botão principal e `?quando=AAAA-MM-DD` (9h de Brasília). `campanha_publico_quente_frio` agora inclui pagantes e exclui quem assistiu ou já se inscreveu. **Agendado com ok do dono:** 795 convites na fila para 02/01 9h (limpeza da fila às 8h20); lembrete montado em 04/01 8h10. Disparo: workflow `cron-manual.yml`.
 - **WhatsApp:** termos e política do BidPro não falam em mensagem promocional nem em WhatsApp. A política da página da aula (seção 4) autoriza convites e ofertas por WhatsApp. Só quem se cadastrou por ela está coberto; quem tem só conta no BidPro, não. Cobrança de marketing: R$ 0,3217 por mensagem.
+- **Modelo `evt_convite_palestra`** (sem "ao vivo", dia e hora variáveis): enviado à Meta em 29/12, em análise. Público: até 307 cadastrados na página, até cerca de R$ 99. **Disparo só com ok do dono.** Trechos da Política de Privacidade e da caixa opcional do cadastro: redigidos, aguardando o jurídico (pendência 901).
+- **Classificação do e-mail:** tipos `convite_lanc-*` e `lembrete_lanc-*` contam como campanha em `api/_email.js`; antes entravam como essenciais e tomariam a vaga deles.
+- **Tarefas presas à sessão desta noite (arquivar a sessão as interrompe):** 30/12 9h10 resposta da Meta · 31/12 9h40 conversas do Fred e anúncios · 02/01 8h20 limpeza da fila · 02/01 9h40 estreia das campanhas · 04/01 8h10 lembrete por e-mail · segundas 8h41 revisão das campanhas.
 
 ## 29/12 (tarde) — Campanhas de janeiro PUBLICADAS, com teto e medidas por pagante
 - **No ar a partir de 01/01 9h, até 31/01:** Página `120251243602750420` (só o anúncio IA nos Leilões) e WhatsApp Assessoria `120251243602370420` (2 vídeos). R$ 56,45/dia e `spend_cap` de R$ 1.750 em cada.
