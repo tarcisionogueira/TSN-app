@@ -47,4 +47,9 @@ const { compor } = await import('../../api/_nf-regras.js');
 const comp = { livro: 139.7, revista: 658.8, servico: 198.5, por_valor: { 1497: { revista: 658.8, servico: 838.2 } } };
 assert.equal(compor(997, comp).produto, 798.5);
 assert.deepEqual(compor(1497, comp).itens, [{ publicacao: 'revista', valor: 658.8 }]);
+
+// Cartão: página, Fred e cobrança mostram o mesmo total (a página fazia conta própria, 6 centavos a menos).
+assert.ok(t.includes('total R$ 1.237,44'), t);
+const fonte = (await import('node:fs')).readFileSync(new URL('../../src/pages/ProdutoPublico.jsx', import.meta.url), 'utf8');
+assert.match(fonte, /total: totalCartao \} = cartaoCursoParcelado\(totalComExtras/);
 console.log('ppa7d-turma-e-normal: ok');
