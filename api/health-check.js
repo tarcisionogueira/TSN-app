@@ -3,6 +3,7 @@
 // Formato GET/POST com Request/Response (como reconciliar-assinaturas-cron): no Node, `export
 // default` vira assinatura Express e o Response retornado seria ignorado.
 export const config = { runtime: 'nodejs', maxDuration: 120 };
+import { vereditoFila } from './_cadencia.js';
 import { nomePlano } from '../src/utils/nomePlano.js';
 import { getUser, getUserRoleById, unauthorized, forbidden } from './_auth.js';
 import { prazoRespostaEquipe } from './_prazo-atendimento.js';
@@ -805,13 +806,10 @@ async function handler(req) {
     if (!linha) return { status: 'aviso', detalhe: 'Nenhuma execução registrada ainda do enviar-alertas-cron. Se o cron já rodou desde 10/08, o rastro deveria existir.' };
     const horas = (Date.now() - new Date(linha.atualizado_em).getTime()) / 3600000;
     let d = {}; try { d = JSON.parse(linha.assinatura || '{}'); } catch { /* padrao-ok: assinatura ilegível cai no ramo de aviso abaixo */ }
-    const base = `Último lote há ${horas.toFixed(0)}h · ${d.enviados ?? '?'} enviado(s) de ${d.lote ?? '?'} perfil(is).`;
-    if (d.cortado_por_tempo) {
-      return { status: 'aviso', detalhe: `${base} A varredura foi CORTADA pelo orçamento de tempo e encadeou a partir de ${d.cursor_proximo || '—'}. Se isto se repetir todo ciclo, o lote (BATCH) está grande demais para o custo por usuário.` };
-    }
-    // O cron é diário; às segundas é que sai o e-mail recorrente. 50h cobre o ciclo com folga.
-    if (horas > 50) return { status: 'erro', detalhe: `${base} SEM EXECUÇÃO HÁ MAIS DE 50H — o cron é diário; investigar.` };
-    return { status: 'ok', detalhe: base };
+    if (horas > 50) return { status: 'erro', detalhe: `Sem execução há ${horas.toFixed(0)}h — o cron é diário; investigar.` };
+    // 29/12: antes só olhava o corte por tempo e dava "ok" com 349 cadastros nunca alcançados.
+    const v = vereditoFila(d);
+    return { status: v.status, detalhe: `Última rodada há ${horas.toFixed(0)}h · ${v.detalhe}` };
   }));
 
   // ── Infra — BACKUP OFF-REGION (o "segundo servidor") ──────────────────────

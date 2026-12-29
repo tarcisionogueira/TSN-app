@@ -18,6 +18,8 @@ export const PADRAO = {
   // do dia para relatório pronto/cadastro/suporte, e o gratuito ainda deixa `reserva_pagante`
   // para quem paga. O que não coube hoje sai no próximo dia útil (ver `podeRecorrenteHoje`).
   reserva_transacional: 15, reserva_pagante: 10,
+  // Dose diária do gratuito (29/12): quem esperava entra aos poucos, sem despejar o atraso num dia só.
+  dose_gratuito_dia: 120,
 };
 
 // Pagante e assessorado passam na frente quando o orçamento do dia está acabando.
@@ -79,4 +81,53 @@ export function cabeNoOrcamento(segmento, restante, cfg = PADRAO) {
   const c = { ...PADRAO, ...(cfg || {}) };
   const piso = c.reserva_transacional + (PRIORITARIOS.has(segmento) ? 0 : c.reserva_pagante);
   return restante > piso;
+}
+
+/** Pagante, assessorado e admin: passam na frente e não entram na dose diária. */
+export function ehPrioritario(perfil) {
+  return ROLES_PAGANTE.has(perfil?.role) || perfil?.role === 'assessorado';
+}
+
+/**
+ * Esta pessoa recebe HOJE? 'recorrente' | 'imediato' | null. É a ÚNICA régua: monta a fila e confere
+ * de novo na hora do envio.
+ */
+export function modoDeEnvio(perfil, alerta, sinais, cfg = PADRAO, { agora = Date.now(), forcar = false } = {}) {
+  const c = { ...PADRAO, ...(cfg || {}) };
+  if (alerta && alerta.ativo === false) return null; // descadastrado
+  if (!alerta?.ultimo_envio) {
+    // 1º e-mail: 24 h depois da criação da conta, em qualquer dia da semana.
+    const idade = perfil.created_at ? agora - new Date(perfil.created_at).getTime() : 0;
+    return idade >= DIA ? 'recorrente' : null;
+  }
+  const seg = segmentoCadencia(perfil, sinais, c, agora);
+  if ((podeRecorrenteHoje(agora) || forcar) && !cedoDemais(alerta.ultimo_envio, seg.dias, agora)) return 'recorrente';
+  if (seg.segmento === 'pagante' && !forcar && (sinais?.imediatos_7d || 0) < c.imediato_max_semana) return 'imediato';
+  return null;
+}
+
+/**
+ * FILA DO DIA (29/12). Até aqui o cron andava por id e a corrente de chamadas parava sempre depois de 5
+ * lotes: 349 de 946 cadastros nunca eram alcançados, pagantes entre eles. Agora a ordem é quem paga
+ * primeiro e, dentro de cada grupo, quem espera há mais tempo (nunca recebeu = espera desde o cadastro).
+ * `avaliados` = quem já foi tratado hoje (sem lote para mandar, endereço morto): não trava a frente da fila.
+ */
+export function montarFila(perfis, alertaMap, sinaisMap, cfg, { avaliados = new Set(), agora = Date.now(), forcar = false } = {}) {
+  const espera = (p) => new Date(alertaMap[p.id]?.ultimo_envio || p.created_at || 0).getTime();
+  return perfis
+    .filter((p) => !avaliados.has(p.id) && modoDeEnvio(p, alertaMap[p.id], sinaisMap[p.id], cfg, { agora, forcar }))
+    .map((p) => ({ id: p.id, prioritario: ehPrioritario(p), desde: espera(p) }))
+    .sort((a, b) => (b.prioritario - a.prioritario) || (a.desde - b.desde));
+}
+
+/** Veredito do health-check sobre a última rodada (`alerta_estado.enviar_alertas_cron`). */
+export function vereditoFila(d) {
+  if (d?.falha) return { status: 'erro', detalhe: `A última rodada não enviou: ${d.falha}.` };
+  if (d?.prioritarios_restantes === undefined) return { status: 'aviso', detalhe: 'Rastro sem os números da fila: não dá para confirmar que todos foram alcançados.' };
+  const base = `${d.enviados_hoje} enviado(s) no dia · faltaram ${d.prioritarios_restantes} pagante(s)/assessorado(s) e ${d.gratuitos_restantes} gratuito(s).`;
+  if (d.prioritarios_restantes > 0) return { status: 'erro', detalhe: `${base} Pagante ficou sem ser tratado: a fila parou antes do fim.` };
+  if (d.gratuitos_restantes > 0 && !d.dose_atingida) return { status: 'erro', detalhe: `${base} A fila parou antes do fim SEM ter atingido a dose diária (${d.dose}).` };
+  // Dose atingida é o ritmo combinado; vira aviso quando a espera cresce além de uma semana de doses.
+  if (d.gratuitos_restantes > d.dose * 5) return { status: 'aviso', detalhe: `${base} A fila cresce mais rápido que a dose diária (${d.dose}): aumentar em app_config.cadencia_email.` };
+  return { status: 'ok', detalhe: base + (d.gratuitos_restantes ? ` Dose diária atingida (${d.dose}); o resto sai nos próximos dias.` : '') };
 }

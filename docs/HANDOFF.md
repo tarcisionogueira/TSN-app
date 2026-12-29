@@ -5,6 +5,15 @@
 ---
 
 
+## 29/12: E-mail de oportunidades chega a toda a base (pendência 897)
+O cron andava por id e chamava a si mesmo; a corrente parava sempre no 5º lote de 120 e 349 de 946 cadastros nunca eram
+alcançados (Investidor Pro e assessorado entre eles). O health-check dava "ok" porque só olhava o corte por tempo.
+Agora: `montarFila` (`api/_cadencia.js`) põe pagante e assessorado na frente e depois quem espera há mais tempo; o
+agendador roda `*/6 11 * * *` e cada rodada pega a frente da fila; gratuito tem dose diária
+(`app_config.cadencia_email.dose_gratuito_dia`, padrão 120). `alerta_estado.enviar_alertas_cron` traz
+`prioritarios_restantes`/`gratuitos_restantes`, e `vereditoFila` acusa parada no meio. Testes:
+`fila-de-oportunidades-chega-a-todos` e `envio-de-oportunidades-roda-ate-o-fim` (handler real, banco simulado).
+
 ## 29/12: Revista nº 2 a 12 com 40+ páginas e números que se preenchem sozinhos
 
 - **Edições 2 a 12:** 41 páginas na nº 2 e 40 nas outras. Texto só em `ebook_capitulos`. Cada uma ganhou um guia do próprio tema (13 a 15 páginas), sem repetir assunto entre edições.

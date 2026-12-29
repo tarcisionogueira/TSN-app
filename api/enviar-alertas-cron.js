@@ -1,6 +1,7 @@
 /**
- * /api/enviar-alertas-cron — e-mail de oportunidades. Roda TODO DIA às 11h UTC
- * (= 8h de Brasília, horário de envio ao cliente).
+ * /api/enviar-alertas-cron — e-mail de oportunidades. Roda TODO DIA das 11h às 11h54 UTC, de 6 em 6 min
+ * (= 8h de Brasília). Cada rodada monta a fila do dia (`montarFila`) e trata a frente dela: quem paga
+ * primeiro, depois quem espera há mais tempo. Fila vazia = a rodada termina em segundos.
  * Cadência por usuário:
  *   • 1º e-mail (boas-vindas): 24h após criar a conta, em QUALQUER dia — quem se
  *     cadastra no meio da semana não fica sem oportunidade até a segunda seguinte.
@@ -68,7 +69,7 @@ import { CIDADES_TEMPORADA } from './_temporada.js';
 import { cabecalhoEmailHTML } from './_email-header.js';
 import { ajustarFiltrosPorIntencao } from '../src/lib/intencao.js';
 import { caminhoBusca, filtroDoEmail } from '../src/lib/link-busca.js';
-import { segmentoCadencia, cedoDemais, podeRecorrenteHoje, cabeNoOrcamento, PADRAO as CADENCIA_PADRAO } from './_cadencia.js';
+import { segmentoCadencia, cabeNoOrcamento, ehPrioritario, modoDeEnvio, montarFila, PADRAO as CADENCIA_PADRAO } from './_cadencia.js';
 import { perfilVeiculo, selecionarVeiculos, consultaPoolVeiculos } from './_curadoria-veiculos.js';
 import { fraseIntroPerfil, tiposDoInvestidor, cidadesDeInteresse, TETO_FAIXA, pontuarCandidato, resumoComportamento, motivoCurto, curarComIA, distanciaKm } from './_curadoria.js';
 
@@ -210,6 +211,7 @@ async function handler(req) {
   const FROM = process.env.APP_ALERTS_FROM || 'BidPro Brasil <noreply@bidprobrasil.com.br>';
   const BASE = process.env.APP_BASE_URL || 'https://bidprobrasil.com.br';
   if (!URL_ || !KEY) return new Response(JSON.stringify({ error: 'env not configured' }), { status: 500 });
+  const T0 = Date.now(); // começa ANTES da montagem da fila: o tempo dela também conta
   const hdr = { apikey: KEY, Authorization: `Bearer ${KEY}` };
   // Push (opcional): mesmo conteúdo do e-mail vira notificação push para quem
   // autorizou. Best-effort — se as chaves VAPID não existirem, só o e-mail sai.
@@ -252,20 +254,97 @@ async function handler(req) {
   // E-mail NÃO fica em perfis (fica em auth.users) — o select anterior por
   // `perfis.email` FALHAVA no PostgREST e o cron nunca enviava nada. Buscamos os
   // e-mails em lote pela Admin API do GoTrue (service role) e mapeamos por id.
-  // ── ESCALA: processa os destinatários em LOTES por CURSOR (id crescente) ──────────
-  // O antigo limit=1000 + loop 100% serial DROPAVA usuários em silêncio a partir de ~1000
-  // e ESTOURAVA o tempo (300s) por volta de ~120 usuários. Agora cada invocação processa
-  // só BATCH usuários e, se o lote veio cheio, DISPARA a próxima invocação (continuação
-  // encadeada) — nenhum usuário fica sem e-mail e nenhuma invocação estoura o tempo. Os
-  // e-mails são buscados só do LOTE (não mais 30 páginas do GoTrue a cada invocação).
+  // ── FILA DO DIA (29/12) ────────────────────────────────────────────────────────────
+  // Antes: lotes por cursor de id, com a função chamando a si mesma. A corrente parava depois de 5 lotes
+  // e, como sempre recomeçava do primeiro id, o fim da tabela nunca recebia. Agora cada rodada do
+  // agendador lê a base inteira (só o necessário para decidir), monta a fila e trata os primeiros.
   const isUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ''));
-  // Em teste (?email=), varre um lote grande p/ achar o alvo (não encadeia). Normal: 120.
   const BATCH = testeEmail ? 1000 : Math.min(300, Math.max(20, Number(qs.get('batch')) || 120));
-  const cursor = (qs.get('cursor') || '').trim();
+  const CAMPOS = 'id,nome,role,endereco_cidade,endereco_uf,created_at,faixa_capital,forma_pagamento,perfil_investidor,primeiro_lance_prazo,preocupacoes,interesse_veiculos,veiculo_tipos,veiculo_faixa_fipe,tipos_imovel,cidades_interesse,perfil_ia';
+  // O PostgREST corta em 1.000 linhas sem avisar: leitura da base inteira é paginada. Página que falha = null.
+  const sbGetTudo = async (path) => {
+    const tudo = [];
+    for (let off = 0; ; off += 1000) {
+      const pag = await sbGetObrig(`${path}&limit=1000&offset=${off}`);
+      if (pag === null) return null;
+      tudo.push(...pag);
+      if (pag.length < 1000) return tudo;
+    }
+  };
+  const gravarEstado = async (chave, valor) => {
+    try {
+      const r = await fetch(`${URL_}/rest/v1/alerta_estado`, {
+        method: 'POST',
+        headers: { ...hdr, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ chave, assinatura: JSON.stringify(valor), atualizado_em: new Date().toISOString() }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) console.error('[alertas] estado não gravado', chave, r.status);
+    } catch (e) { console.error('[alertas] estado não gravado (rede)', chave, e?.message); }
+  };
 
-  const perfisRaw = await sbGet(`perfis?select=id,nome,role,endereco_cidade,endereco_uf,created_at,faixa_capital,forma_pagamento,perfil_investidor,primeiro_lance_prazo,preocupacoes,interesse_veiculos,veiculo_tipos,veiculo_faixa_fipe,tipos_imovel,cidades_interesse,perfil_ia&role=in.(${ROLES})${isUuid(cursor) ? `&id=gt.${cursor}` : ''}&order=id.asc&limit=${BATCH}`) || [];
-  const loteCheio = Array.isArray(perfisRaw) && perfisRaw.length === BATCH;
-  const ultimoIdLote = perfisRaw.length ? perfisRaw[perfisRaw.length - 1].id : null; // cursor avança mesmo p/ quem não tem e-mail
+  // Números da cadência (app_config.cadencia_email). Falha na leitura = padrão do código, e o
+  // cron diz isso na resposta (`cadencia_cfg: 'padrao'`) em vez de fingir que leu.
+  let cadCfg = CADENCIA_PADRAO, cadCfgOrigem = 'padrao';
+  {
+    const [row] = await sbGet('app_config?key=eq.cadencia_email&select=value');
+    try { if (row?.value) { cadCfg = { ...CADENCIA_PADRAO, ...JSON.parse(row.value) }; cadCfgOrigem = 'app_config'; } }
+    catch (e) { console.error('[alertas] cadencia_email inválida — usando o padrão', e?.message); }
+  }
+
+  const hoje = new Date().toISOString().slice(0, 10);
+  const avaliados = new Set();
+  let fila = [], gratuitosHoje = 0, enviadosAntes = 0;
+  let perfisRaw = [];
+  const falhaLeitura = async (motivo) => {
+    await gravarEstado('enviar_alertas_cron', { dia: hoje, falha: motivo });
+    return new Response(JSON.stringify({ ok: false, enviados: 0, motivo }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+  };
+  if (testeEmail) {
+    perfisRaw = await sbGet(`perfis?select=${CAMPOS}&role=in.(${ROLES})&order=id.asc&limit=${BATCH}`) || [];
+  } else {
+    const [base, alertasBase, estado] = await Promise.all([
+      sbGetTudo(`perfis?select=id,role,created_at&ativo=eq.true&role=in.(${ROLES})&order=id.asc`),
+      sbGetTudo('alertas_email?select=user_id,ativo,ultimo_envio&order=user_id.asc'),
+      sbGetObrig('alerta_estado?chave=eq.enviar_alertas_fila&select=assinatura'),
+    ]);
+    if (base === null || alertasBase === null || estado === null) return falhaLeitura('leitura_da_fila_falhou');
+    let ant = {}; try { ant = JSON.parse(estado[0]?.assinatura || '{}'); } catch { /* padrao-ok: estado ilegível = começa o dia do zero; `ultimo_envio` impede reenvio */ }
+    if (ant.dia === hoje) { for (const id of ant.avaliados || []) avaliados.add(id); enviadosAntes = ant.enviados || 0; }
+    const aMap = {}; for (const a of alertasBase) aMap[a.user_id] = a;
+    gratuitosHoje = base.filter((p) => !ehPrioritario(p) && String(aMap[p.id]?.ultimo_envio || '').slice(0, 10) === hoje).length;
+    const sMap = {};
+    for (let i = 0; i < base.length; i += 500) {
+      for (const x of await rpc('alertas_sinais_lote', { p_user_ids: base.slice(i, i + 500).map((p) => p.id) }) || []) sMap[x.user_id] = x;
+    }
+    fila = montarFila(base, aMap, sMap, cadCfg, { avaliados, forcar });
+    const doLote = fila.slice(0, BATCH).map((f) => f.id);
+    if (doLote.length) {
+      const linhas = await sbGetObrig(`perfis?select=${CAMPOS}&id=in.(${doLote.join(',')})`);
+      if (linhas === null) return falhaLeitura('leitura_dos_perfis_falhou');
+      const porId = new Map(linhas.map((p) => [p.id, p]));
+      perfisRaw = doLote.map((id) => porId.get(id)).filter(Boolean); // na ORDEM da fila
+    }
+  }
+  // Rastro da rodada: o que o health-check lê para saber se a fila do dia chegou ao fim.
+  let enviados = 0, cortadoPorTempo = false, cortadoPorOrcamentoEmail = false;
+  const doseDia = Number(cadCfg.dose_gratuito_dia) || CADENCIA_PADRAO.dose_gratuito_dia;
+  const fecharRodada = async (extra = {}) => {
+    const resta = fila.filter((f) => !avaliados.has(f.id));
+    const prioritarios = resta.filter((f) => f.prioritario).length;
+    const resumo = {
+      dia: hoje, enviados, enviados_hoje: enviadosAntes + enviados, lote: perfisRaw.length, fila: fila.length,
+      prioritarios_restantes: prioritarios, gratuitos_restantes: resta.length - prioritarios,
+      dose: doseDia, dose_atingida: gratuitosHoje >= doseDia,
+      maior_espera_dias: resta.length ? Math.round((Date.now() - Math.min(...resta.map((f) => f.desde))) / 86400000) : 0,
+      cortado_por_tempo: cortadoPorTempo, cortado_por_orcamento_email: cortadoPorOrcamentoEmail, ...extra,
+    };
+    if (!testeEmail) {
+      await gravarEstado('enviar_alertas_fila', { dia: hoje, enviados: enviadosAntes + enviados, avaliados: [...avaliados] });
+      await gravarEstado('enviar_alertas_cron', resumo);
+    }
+    return resumo;
+  };
 
   // E-mails SÓ do lote (auth.users via GoTrue admin, por id, com concorrência limitada).
   async function emailsDoLote(lista) {
@@ -320,43 +399,16 @@ async function handler(req) {
     restanteHoje = await mod.orcamentoRestanteHoje(); // falha de leitura = 0 (fail-closed, igual ao helper)
   } catch (e) { console.error('[alertas] lote sem envio (fail-closed):', e?.message || e); restanteHoje = 0; } // módulo não carregou ou supressão não verificada
 
-  // Continuação encadeada: dispara a PRÓXIMA invocação (best-effort; o timeout curto só
-  // garante que a próxima já foi acionada — ela roda independente). Não encadeia em teste.
-  // ORÇAMENTO DE TEMPO (10/08). O `continuar()` só era chamado DEPOIS de processar o lote
-  // inteiro, e o cursor existia apenas na query string dessa chamada encadeada — não era
-  // gravado em lugar nenhum. Consequência: a invocação que estourasse os 300s matava a CADEIA,
-  // e como o cron sempre reinicia em `cursor=''`, era sempre o MESMO pedaço final da tabela que
-  // ficava sem e-mail. Inanição determinística, não azar. E o custo por usuário varia muito
-  // (filtros salvos, 3 cidades × 3 raios × 2 passes de RPC, Resend), então "120" é um teto de
-  // CONTAGEM, nunca um teto de TEMPO — o que faltava era este.
-  // Agora o laço para no orçamento e encadeia a partir do ÚLTIMO PROCESSADO: ninguém é pulado.
-  const T0 = Date.now();
-  const ORCAMENTO_MS = 240000; // de 300s: sobra para encadear, gravar o rastro e responder
-  let ultimoProcessado = null;  // id do último perfil realmente tratado neste lote
-  let cortadoPorTempo = false;
-
-  async function continuar() {
-    const CRON = process.env.CRON_SECRET;
-    // Encadeia quando o lote veio cheio (há mais gente adiante) OU quando o orçamento cortou
-    // este lote no meio (há gente AQUI que ainda não foi tratada). No corte, o cursor é o
-    // último processado — não o fim do lote, senão os não tratados seriam pulados.
-    const cursorProx = cortadoPorTempo ? ultimoProcessado : ultimoIdLote;
-    // Corte por orçamento de E-MAIL nunca encadeia: a próxima invocação bateria no mesmo
-    // teto do dia sem enviar nada, só gastando função à toa. Quem ficou de fora reaparece
-    // sozinho no cron do próximo dia útil (não foi marcado como enviado; `podeRecorrenteHoje`).
-    if ((!loteCheio && !cortadoPorTempo) || !cursorProx || testeEmail || !CRON || cortadoPorOrcamentoEmail) return;
-    const q = new URLSearchParams({ cursor: cursorProx, batch: String(BATCH) });
-    if (forcar) q.set('forcar', '1');
-    // Força www: o apex responde 308 e o redirect pode perder o header x-cron-secret.
-    const selfBase = String(BASE).replace(/:\/\/(www\.)?bidprobrasil\.com\.br/, '://www.bidprobrasil.com.br');
-    try { await fetch(`${selfBase}/api/enviar-alertas-cron?${q.toString()}`, { method: 'GET', headers: { 'x-cron-secret': CRON }, signal: AbortSignal.timeout(3000) }); } catch { /* acionamento best-effort */ }
-  }
+  // ORÇAMENTO DE TEMPO (10/08): para antes dos 300 s. Quem não coube segue na frente da fila da próxima rodada.
+  const ORCAMENTO_MS = 240000;
 
   let perfis = perfisRaw.filter(p => emailMap.has(p.id)); // só quem tem e-mail conhecido
   if (testeEmail) perfis = perfis.filter(p => emailMap.get(p.id) === testeEmail); // modo teste: só esse e-mail
+  // Sem e-mail conhecido ainda conta como tratado hoje: senão a mesma pessoa ocupa a frente da fila em toda rodada.
+  // Mapa VAZIO com gente no lote é falha da leitura, não falta de e-mail: aí ninguém é dado por tratado.
+  if (emailMap.size) for (const p of perfisRaw) if (!emailMap.has(p.id)) avaliados.add(p.id);
   if (!perfis.length) {
-    await continuar(); // lote sem destinatários válidos → segue para o próximo
-    return new Response(JSON.stringify({ ok: true, enviados: 0, lote: perfisRaw.length, cursor_proximo: loteCheio ? ultimoIdLote : null }), { headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ ok: true, ...(await fecharRodada()) }), { headers: { 'Content-Type': 'application/json' } });
   }
   // Só UUIDs válidos entram na lista in.(...) — defesa contra interpolação indevida.
   const ids = perfis.map(p => p.id).filter(isUuid);
@@ -374,7 +426,7 @@ async function handler(req) {
     // coluna errada o PostgREST devolvia 400, o sbGet caía em [] e a etapa "similares ao que
     // você arrematou" NUNCA rodou. `user_id` é criado no map abaixo para o resto seguir igual.
     sbGet(`arrematacoes?arrematante_id=in.${inList}&select=arrematante_id,imovel_id`),
-    sbGetObrig(`alertas_enviados?user_id=in.${inList}&enviado_em=gte.${janelaDedup}&select=user_id,imovel_id`),
+    sbGetTudo(`alertas_enviados?user_id=in.${inList}&enviado_em=gte.${janelaDedup}&select=user_id,imovel_id&order=user_id.asc,imovel_id.asc`),
     // Aprendizado, os DOIS sinais: 'sem_interesse' exclui (widget); 'interesse' agora também
     // vem do CLIQUE no e-mail (api/clique.js, 10/09) e prioriza tipo semelhante — ver passo 2.
     sbGet(`feedback_imovel?user_id=in.${inList}&sinal=in.(sem_interesse,interesse)&select=user_id,imovel_id,sinal`),
@@ -400,9 +452,8 @@ async function handler(req) {
     return poolVeicCache.get(chave);
   };
   if (alertasArr === null || enviadosArr === null) {
-    // Sem opt-out/dedup confiáveis não se envia NADA neste lote — e não encadeia: a próxima
-    // invocação bateria na mesma falha. Quem ficou de fora volta no cron do próximo dia útil.
-    return new Response(JSON.stringify({ ok: false, enviados: 0, motivo: 'leitura_optout_ou_dedup_falhou', lote: perfisRaw.length }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+    // Sem opt-out/dedup confiáveis não se envia NADA nesta rodada; a próxima tenta de novo.
+    return falhaLeitura('leitura_optout_ou_dedup_falhou');
   }
   const alertaMap = {}; for (const a of alertasArr || []) alertaMap[a.user_id] = a;
   // TODOS os filtros salvos por usuário (mais recentes primeiro), até 6 — o e-mail
@@ -652,7 +703,6 @@ async function handler(req) {
     return [...achados.values()].sort(porDesconto);
   };
 
-  let enviados = 0;
   let gravacoesFalhas = 0; // 13/12: cadência/dedup que não gravaram depois de um e-mail que saiu (ver o laço)
   let veiculosEnviados = 0; // veículos no fim do e-mail (23/10)
   let iaUsadas = 0, iaFalhas = 0; // curadoria por IA (./_curadoria.js) — vai na resposta do cron
@@ -662,25 +712,16 @@ async function handler(req) {
     const [cfg] = await sbGet('app_config?key=eq.curadoria_ia&select=value');
     CURADORIA_IA = !!cfg && String(cfg.value).replace(/"/g, '') === 'true';
   }
-  // Números da cadência (app_config.cadencia_email). Falha na leitura = padrão do código, e o
-  // cron diz isso na resposta (`cadencia_cfg: 'padrao'`) em vez de fingir que leu.
-  let cadCfg = CADENCIA_PADRAO, cadCfgOrigem = 'padrao';
-  {
-    const [row] = await sbGet('app_config?key=eq.cadencia_email&select=value');
-    try { if (row?.value) { cadCfg = { ...CADENCIA_PADRAO, ...JSON.parse(row.value) }; cadCfgOrigem = 'app_config'; } }
-    catch (e) { console.error('[alertas] cadencia_email inválida — usando o padrão', e?.message); }
-  }
   const porSegmento = {}; let imediatos = 0;
   let suprimidos = 0;
-  let cortadoPorOrcamentoEmail = false;
-  const diaDeRecorrente = podeRecorrenteHoje(); // seg–sex; segunda é o dia principal (11h UTC = 8h BRT)
   let adiadosPorTeto = 0; // não couberam no teto de hoje — saem no próximo dia útil
 
   for (const perfil of perfis) {
-    // Corte por ORÇAMENTO DE TEMPO antes de começar mais um usuário. `ultimoProcessado` só
-    // avança depois que o `try` termina, então o corte nunca "pula" quem estava em
-    // andamento: ele volta a ser o primeiro do próximo lote.
+    // Corte por ORÇAMENTO DE TEMPO antes de começar mais um usuário (quem falta segue na fila).
     if (!testeEmail && Date.now() - T0 > ORCAMENTO_MS) { cortadoPorTempo = true; break; }
+    // Dose diária do gratuito: a fila traz os pagantes antes, então aqui só resta gratuito.
+    if (!testeEmail && !ehPrioritario(perfil) && gratuitosHoje >= doseDia) break;
+    let adiado = false; // sem vaga no teto do Resend: NÃO conta como tratado
     // Corte por ORÇAMENTO DE E-MAIL: a reserva de verdade agora é ATÔMICA e acontece logo
     // antes do fetch ao Resend, dentro do try (ver `reservarOrcamentoEmail()` abaixo) — não
     // dá mais pra checar aqui em cima com uma foto em memória (era a fonte da corrida).
@@ -694,38 +735,13 @@ async function handler(req) {
       const seg = segmentoCadencia(perfil, sinaisMap[perfil.id], cadCfg);
       let modo = 'recorrente'; // 'recorrente' | 'imediato' (alerta do pagante, ver abaixo)
       if (!testeEmail) {
-        if (a && a.ativo === false) continue;                       // opt-out (descadastrado)
-        const nunca = !a?.ultimo_envio;
-        if (nunca) {
-          // 1º e-mail: só depois de 24h da criação da conta (em qualquer dia).
-          const idadeMs = perfil.created_at ? (Date.now() - new Date(perfil.created_at).getTime()) : 0;
-          if (idadeMs < 24 * 3600 * 1000) continue;
-        } else {
-          // CADÊNCIA POR SEGMENTO (24/09): o intervalo vem do segmento (pagante 7 · assessorado
-          // 14 · novo 7 · ativo 14 · inativo 28 · pausado 60 dias — app_config.cadencia_email).
-          // Recorrente de segunda a sexta (segunda é o dia principal; ter–sex só alcança quem o teto
-          // de segunda deixou de fora — `cedoDemais` barra quem já recebeu). Fora disso, o PAGANTE pode receber
-          // o ALERTA IMEDIATO (lote novo e excepcional no perfil dele, até N por semana).
-          const podeRecorrente = (diaDeRecorrente || forcar) && !cedoDemais(a.ultimo_envio, seg.dias);
-          if (!podeRecorrente) {
-            if (seg.segmento === 'pagante' && !forcar
-                && (sinaisMap[perfil.id]?.imediatos_7d || 0) < cadCfg.imediato_max_semana) modo = 'imediato';
-            else continue;
-          }
-          // FREQUÊNCIA POR ENGAJAMENTO (pedido do dono, 10/09): quem não abriu NENHUM dos
-          // últimos 4 e-mails semanais passa a valer o piso de 28 dias em vez de 7 — sem
-          // isto o e-mail seguia batendo toda semana na caixa de quem nunca abre, que é o
-          // padrão que mais gasta cota do Resend e mais aproxima de queixa/descadastro sem
-          // gerar clique nenhum. `engajamentoArr` (RPC alertas_engajamento_lote) só conta os
-          // últimos 4 ENVIOS DE FATO — por isso quem tem menos de 4 nunca cai aqui: a amostra
-          // ainda não fecha, e reduzir a cadência de quem ainda não teve a chance de abrir
-          // seria punir a pessoa errada, não o padrão.
-          // (O piso mensal de quem não abre, de 10/09, virou o segmento "inativo"/"pausado".)
-        }
+        // A MESMA régua que montou a fila, conferida de novo com a leitura deste lote (opt-out, cadência).
+        modo = modoDeEnvio(perfil, a, sinaisMap[perfil.id], cadCfg, { forcar });
+        if (!modo) continue;
         // TETO DE 100/DIA (24/09): antes de qualquer trabalho caro. Quem não cabe hoje NÃO é
         // marcado como enviado e sai no próximo dia útil. O gratuito para antes, deixando a sobra
         // para pagante/assessorado que ainda estejam adiante neste lote ou nos encadeados.
-        if (!cabeNoOrcamento(seg.segmento, restanteHoje, cadCfg)) { adiadosPorTeto++; continue; }
+        if (!cabeNoOrcamento(seg.segmento, restanteHoje, cadCfg)) { adiadosPorTeto++; adiado = true; continue; }
       }
 
       // ── Seleção assertiva ────────────────────────────────────────────────
@@ -1105,12 +1121,11 @@ async function handler(req) {
       // topo do lote. `enviarEmail`/`drenar-fila-emails-cron.js` reservam no MESMO contador;
       // sem isto os três liam orçamento desatualizado e, somados, estouravam o teto real do
       // Resend (4 falhas reais de "daily email sending quota" em 13/09, mesmo com represamento
-      // ativo). Corta o loop aqui — sem chamar o Resend, sem chained `continuar()` (ver
-      // abaixo) — quem ficou de fora entra de novo no próximo dia útil.
+      // ativo). Corta o loop aqui — sem chamar o Resend, quem ficou de fora entra de novo no próximo dia útil.
       if (!testeEmail) {
         // Em massa: para no TETO_EM_MASSA e deixa a vaga do transacional (ver _email.js).
         const reserva = reservarOrcamentoEmail ? await reservarOrcamentoEmail(modo === 'imediato' ? 'oportunidade_imediata' : 'oportunidades') : { permitido: true };
-        if (!reserva.permitido) { cortadoPorOrcamentoEmail = true; break; }
+        if (!reserva.permitido) { cortadoPorOrcamentoEmail = true; adiado = true; break; }
         restanteHoje--;
       }
       const assunto = modo === 'imediato'
@@ -1183,6 +1198,7 @@ async function handler(req) {
           }
         }
         enviados++;
+        if (!ehPrioritario(perfil)) gratuitosHoje++;
         porSegmento[seg.segmento] = (porSegmento[seg.segmento] || 0) + 1;
         if (modo === 'imediato') imediatos++;
         // Push com o mesmo resumo do e-mail (best-effort, não bloqueia o loop).
@@ -1198,25 +1214,11 @@ async function handler(req) {
       }
     } catch (e) {
       console.error('[enviar-alertas-cron] erro user', perfil.id, e?.message);
+    } finally {
+      if (!adiado) avaliados.add(perfil.id); // tratado hoje, inclusive quando não havia lote ou deu erro
     }
-    ultimoProcessado = perfil.id; // avança SÓ depois de tratar (inclusive quando deu erro)
   }
 
-  await continuar(); // aciona o próximo lote (se houver), depois de processar este
-  // RASTRO da varredura. Sem isto, "não havia ninguém para avisar" e "a cadeia morreu no meio"
-  // eram indistinguíveis: o único sinal era o corpo HTTP de uma invocação que ninguém lê.
-  // `assinatura` guarda o resumo do último lote e o cursor de onde ele parou.
-  try {
-    await fetch(`${URL_}/rest/v1/alerta_estado`, {
-      method: 'POST',
-      headers: { ...hdr, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({
-        chave: 'enviar_alertas_cron',
-        assinatura: JSON.stringify({ enviados, gravacoes_falhas: gravacoesFalhas, suprimidos, adiados_por_teto: adiadosPorTeto, lote: perfis.length, cortado_por_tempo: cortadoPorTempo, cortado_por_orcamento_email: cortadoPorOrcamentoEmail, cursor_proximo: cortadoPorTempo ? ultimoProcessado : (loteCheio ? ultimoIdLote : null) }),
-        atualizado_em: new Date().toISOString(),
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-  } catch { /* rastro é best-effort — nunca derruba o envio */ }
-  return new Response(JSON.stringify({ ok: true, enviados, gravacoes_falhas: gravacoesFalhas, suprimidos, veiculos_enviados: veiculosEnviados, curadoria_ia: { ligada: CURADORIA_IA, usadas: iaUsadas, falhas: iaFalhas }, cadencia: { cfg: cadCfgOrigem, por_segmento: porSegmento, imediatos, adiados_por_teto: adiadosPorTeto, restante_hoje: restanteHoje }, lote: perfis.length, cortado_por_tempo: cortadoPorTempo, cortado_por_orcamento_email: cortadoPorOrcamentoEmail, cursor_proximo: cortadoPorTempo ? ultimoProcessado : (loteCheio ? ultimoIdLote : null) }), { headers: { 'Content-Type': 'application/json' } });
+  const resumo = await fecharRodada({ gravacoes_falhas: gravacoesFalhas, suprimidos, adiados_por_teto: adiadosPorTeto });
+  return new Response(JSON.stringify({ ok: true, ...resumo, veiculos_enviados: veiculosEnviados, curadoria_ia: { ligada: CURADORIA_IA, usadas: iaUsadas, falhas: iaFalhas }, cadencia: { cfg: cadCfgOrigem, por_segmento: porSegmento, imediatos, adiados_por_teto: adiadosPorTeto, restante_hoje: restanteHoje } }), { headers: { 'Content-Type': 'application/json' } });
 }
