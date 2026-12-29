@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { cartaoCursoParcelado } from '../utils/taxaHonorario';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { supabase } from '../utils/supabase';
 import { useCaptcha } from '../hooks/useCaptcha.jsx'; // #234: sem captchaToken o Supabase recusa login/cadastro
@@ -459,7 +460,8 @@ export default function ProdutoPublico({ tipo }) {
   // Cartão parcelado com juro repassado (05/12, PPA7D). Exibição apenas: quem fixa o valor
   // cobrado é o servidor, a partir do mesmo cadastro.
   const parcelasCartao = tipo === 'curso' ? (Number(produto?.cartao_parcelas) || 0) : 0;
-  const totalCartao = Math.round(totalComExtras * (1 + (Number(produto?.cartao_acrescimo_pct) || 0) / 100) * 100) / 100;
+  // Mesma conta da cobrança (Asaas/Mercado Pago): total = parcela arredondada × nº de parcelas (29/12: a página mostrava 6 centavos a menos).
+  const { total: totalCartao } = cartaoCursoParcelado(totalComExtras, parcelasCartao, parcelasCartao, produto?.cartao_acrescimo_pct);
   const brl = (v) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const seletorMeio = parcelasCartao > 0 && !boleto && (
     <div role="radiogroup" aria-label="Forma de pagamento" style={{ display: 'grid', gap: 8, marginBottom: 10 }}>

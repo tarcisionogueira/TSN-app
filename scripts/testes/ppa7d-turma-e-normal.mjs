@@ -9,10 +9,10 @@ const turma = { codigo: 'TURMA-PPA7D', produto_id: id, preco: 997, ficha_ia: 'FI
 
 // Fred: turma aberta → preço, parcela e link dela; sem turma (ou código sem ficha, como o da palestra) → oferta normal.
 const t = montarCatalogoWa({ cursos: [curso], ofertas: [turma] });
-assert.ok(t.includes('"Pronto": R$ 997,00') && t.includes('12x de R$ 103,12') && t.includes('oferta=TURMA-PPA7D') && t.includes('FICHA DA TURMA'), t);
+assert.ok(t.includes('"Pronto": de R$ 1.497,00 por R$ 997,00') && t.includes('12x de R$ 103,12') && t.includes('BÔNUS DA TURMA') && t.includes('oferta=TURMA-PPA7D') && t.includes('FICHA DA TURMA'), t);
 for (const ofertas of [[], [{ ...turma, ficha_ia: null }], [{ ...turma, produto_id: 'outro' }]]) {
   const n = montarCatalogoWa({ cursos: [curso], ofertas });
-  assert.ok(n.includes('"Pronto": R$ 1.497,00') && !n.includes('oferta=') && !n.includes('TURMA'), n);
+  assert.ok(n.includes('"Pronto": R$ 1.497,00') && !n.includes('oferta=') && !n.includes('TURMA') && !n.includes('BÔNUS'), n);
 }
 
 // Turma aberta: só código TURMA- dentro do prazo.
@@ -47,4 +47,9 @@ const { compor } = await import('../../api/_nf-regras.js');
 const comp = { livro: 139.7, revista: 658.8, servico: 198.5, por_valor: { 1497: { revista: 658.8, servico: 838.2 } } };
 assert.equal(compor(997, comp).produto, 798.5);
 assert.deepEqual(compor(1497, comp).itens, [{ publicacao: 'revista', valor: 658.8 }]);
+
+// Cartão: página, Fred e cobrança mostram o mesmo total (a página fazia conta própria, 6 centavos a menos).
+assert.ok(t.includes('total R$ 1.237,44'), t);
+const fonte = (await import('node:fs')).readFileSync(new URL('../../src/pages/ProdutoPublico.jsx', import.meta.url), 'utf8');
+assert.match(fonte, /total: totalCartao \} = cartaoCursoParcelado\(totalComExtras/);
 console.log('ppa7d-turma-e-normal: ok');
