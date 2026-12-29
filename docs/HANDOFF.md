@@ -15,6 +15,8 @@
 - **Trava de consultoria:** libera só a frase "dá para entrar com menos em casos específicos". O teto das diretrizes no prompt subiu para 16 mil caracteres (`_ia-diretrizes.js`); estão em 14.100.
 - **Fila individual à noite:** `wa_recuperacao` com `enviar_apos` depois das 20h do mesmo dia sai até as 23h; o resto segue das 9h às 20h. Teste: `npm run testar:wa-recuperacao-horario`.
 - **Base:** diagnóstico de 60 conversas (21 a 28/12). Nenhuma venda registrada veio delas. O ritual de abertura não foi feito nesta sessão, só o heartbeat.
+- **Dia da semana errado:** a IA calculava os dias pelo calendário de 2025. Agora recebe os próximos 14 dias no bloco AGORA, e `corrigirDiaData` acerta o par dia/data antes do envio (vale o dia que a pessoa disse; senão, a data). Teste: `npm run testar:wa-dia-da-semana`.
+- **Reunião somente online (dono):** se pedirem presencial, o Fred diz que nesta primeira etapa é só por vídeo (`ia_diretrizes` 76).
 - **Pendências:** no banco, `select * from pendencias_projeto where origem = 'sessao 28/12 Fred'`.
 
 ## 28/12 — GitHub Actions parado: franquia grátis esgotada pelos testes do jogo

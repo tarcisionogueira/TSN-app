@@ -246,6 +246,8 @@ export function limparTextoAgenda(texto, reserva = null, { estrito = true } = {}
     // Lista de dias e horas escrita pela IA ("Domingo, 28/12: 10h, 11h"): em 25/12 o dia da semana estava errado e a reunião também ficou.
     if (estrito && !bate && ((hs.length && (diasCitados([f]).length || /\b\d{1,2}\/\d{1,2}\b/.test(f))) || /^[\s•*-]*\d{1,2}h(?:\d{2})?(?:\s*(?:,|e|ou|\/)\s*\d{1,2}h(?:\d{2})?)*[\s.]*$/i.test(f)
       || /^[\s•*-]*(?:domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)[^.?!]{0,25}:\s*$/i.test(f))) { tirou = tirou || 'horario'; return false; }
+    // 28/12: a mesma lista passava quando a conversa ainda não era sobre a reunião. Dia com duas ou mais horas é grade inventada em qualquer caso.
+    if (!bate && hs.length > 1 && (diasCitados([f]).length || /\b\d{1,2}\/\d{1,2}\b/.test(f))) { tirou = tirou || 'horario'; return false; }
     if (hs.length && !bate && /hor[áa]rio|reuni|conversa|especialista|dispon[íi]ve|livre|marcar|agendar|\?/i.test(f)) { tirou = tirou || 'horario'; return false; }
     return true;
   }).join(' ')).join('\n')
@@ -253,6 +255,48 @@ export function limparTextoAgenda(texto, reserva = null, { estrito = true } = {}
     .replace(/^[ \t]*(?:\d{1,2}[.)]|[•*-])[ \t]*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
   return { texto: t, tirou };
 }
+const NOMES_DIA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+const RE_DIA = '(domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)(-feira)?';
+const RE_DATA = '(\\d{1,2})\\/(\\d{1,2})(?:\\/(\\d{4}))?(?![\\d/])';
+const RE_LIGA = '((?:\\s+que\\s+vem|\\s+agora)?(?:\\s+(?:é|cai|será|no|em|dia))*[\\s,:(]{1,3}(?:(?:dia|em)\\s+)?)';
+const RE_DIA_DATA = new RegExp(`(?<![\\p{L}])${RE_DIA}${RE_LIGA}${RE_DATA}`, 'giu');
+const RE_DATA_DIA = new RegExp(`(?<![\\d/])${RE_DATA}([\\s,(]{1,3}(?:é\\s+)?)${RE_DIA}(?![\\p{L}-])(?!${RE_LIGA}\\d{1,2}\\/)`, 'giu');
+/**
+ * DIA DA SEMANA × DATA (24/12, Sidney: "domingo, 28/12", que era segunda; a IA calculou pelo calendário de 2025). Se não batem: vale o
+ * dia que a PESSOA disse, e a data passa a ser a próxima; sem isso vale a data, e corrige o nome do dia. Puro.
+ */
+export function corrigirDiaData(texto, falas = [], agoraMs = Date.now()) {
+  const ditos = diasCitados(falas);
+  const acerto = (dia, dd, mm, aaaa, frase) => {
+    const dito = DIAS.findIndex((d) => plano(dia) === d);
+    const [hojeAno] = chaveDia(agoraMs).split('-').map(Number);
+    const anos = aaaa ? [Number(aaaa)] : [hojeAno - 1, hojeAno, hojeAno + 1];
+    const cand = anos.map((a) => new Date(Date.UTC(a, mm - 1, dd, 12))).filter((d) => d.getUTCMonth() === mm - 1 && d.getUTCDate() === Number(dd));
+    if (!cand.length) return null;
+    const alvo = cand.sort((x, y) => Math.abs(x - agoraMs) - Math.abs(y - agoraMs))[0];
+    if (alvo.getUTCDay() === dito) return null;
+    if (dito >= 1 && dito <= 5 && !/feira/i.test(dia) && /pra[çc]a|primeir|1[ªa]/i.test(frase)) return null; // "a primeira é 10/02 e a segunda, 27/02"
+    if (!aaaa && ditos.includes(dito)) {
+      const hoje = Date.parse(`${chaveDia(agoraMs)}T12:00:00Z`);
+      const d = new Date(hoje + (((dito - new Date(hoje).getUTCDay() + 7) % 7) || 7) * 24 * 3600e3);
+      return { data: `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}` };
+    }
+    return { dia: NOMES_DIA[alvo.getUTCDay()] };
+  };
+  const caixa = (novo, velho) => (/^\p{Lu}/u.test(velho) ? novo[0].toUpperCase() + novo.slice(1) : novo);
+  return String(texto || '').split('\n').map((linha) => linha
+    .replace(RE_DIA_DATA, (tudo, dia, feira, liga, dd, mm, aaaa) => {
+      const c = acerto(dia, dd, mm, aaaa, feira ? '' : linha);
+      return !c ? tudo : c.data ? `${dia}${feira || ''}${liga}${c.data}` : `${caixa(c.dia, dia)}${liga}${dd}/${mm}${aaaa ? `/${aaaa}` : ''}`;
+    })
+    .replace(RE_DATA_DIA, (tudo, dd, mm, aaaa, liga, dia, feira) => {
+      const c = acerto(dia, dd, mm, aaaa, feira ? '' : linha);
+      return !c ? tudo : c.data ? `${c.data}${liga}${dia}${feira || ''}` : `${dd}/${mm}${aaaa ? `/${aaaa}` : ''}${liga}${caixa(c.dia, dia)}`;
+    })).join('\n');
+}
+/** Os próximos 14 dias com o dia da semana, para a IA não fazer a conta. Puro. */
+export const calendarioCurto = (agoraMs = Date.now()) => Array.from({ length: 14 }, (_, i) => agoraMs + (i + 1) * 24 * 3600e3)
+  .map((t) => `${parte(t, { weekday: 'long' }).replace('-feira', '')} ${parte(t, { day: '2-digit', month: '2-digit' })}`).join(', ');
 export const semPerguntas = (t) => String(t || '').split('\n').map((l) => l.split(/(?<=[.!?:])\s+/).filter((f) => !/[?:]$/.test(f.trim())).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
 // ─── Bloco para a IA ─────────────────────────────────────────────────────────────────────────────────────────────────

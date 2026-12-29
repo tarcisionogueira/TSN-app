@@ -71,7 +71,7 @@ import { registrarAlerta } from './_alertas.js';
 import { roteiroSemIa } from './_sem-ia.js';
 import { escaladaCabe, garantirConviteReuniao, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
 import { decidirPeloDossie, textoSemReuniao, comUltimoCaso, histDoChamado } from './_wa-qualificacao.js';
-import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, textoReuniaoMarcada, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
+import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, textoReuniaoMarcada, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, corrigirDiaData, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -1429,6 +1429,7 @@ async function atender(tel, pendentes) {
       Object.assign(out, { encerrar: false, grupo: false, conta: null });
     }
   }
+  if (out?.resposta) out.resposta = corrigirDiaData(out.resposta, mensagens.filter((m) => m.autor_tipo === 'cliente').slice(-3).map((m) => m.conteudo));
   // Reunião marcada: a triagem acabou. O código tira as perguntas que a IA insistir em fazer (salvo busca de imóvel e o e-mail que falta).
   if (reuniao?.estado === 'confirmada' && out?.resposta && !out.agenda && !out.acervo && !lotesCliente.length && !arremates.length
     && !(usaAgenda && !reuniao.email) && !['assessorado', 'assessorado_anual'].includes(perfil?.role)) {
@@ -1884,6 +1885,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
     let texto = semNomeCompleto(semAoVivoFalso(limparSaidaWa(out.resposta), { grupo: ctx.grupo }));
     if (ctx.campanhaAssessoria) texto = umaPergunta(comAgenda ? segurarDadosPessoais(texto, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(texto, ctx.mensagens, ctx.baseDossie), ctx.mensagens, ctx.baseDossie));
     if (comAgenda) texto = limparTextoAgenda(texto, null, { estrito: false }).texto;
+    texto = corrigirDiaData(texto, falas.slice(-3));
     if (!ehPagante(ctx.perfil)) texto = segurarLinkVenda(texto, ctx.mensagens);
     return { out, texto, recusa: motivoRecusa(texto, nossas, { eventoEm: grupo?.data || null }) || foraDoCaminho(caminho, texto) };
   };

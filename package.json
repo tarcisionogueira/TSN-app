@@ -28,6 +28,7 @@
     "testar:wa-qualificacao": "node scripts/testes/wa-qualificacao.mjs",
     "testar:wa-jeito": "node scripts/testes/wa-jeito-de-conversar.mjs",
     "testar:wa-recuperacao-horario": "node scripts/testes/wa-recuperacao-horario.mjs",
+    "testar:wa-dia-da-semana": "node scripts/testes/wa-dia-da-semana.mjs",
     "testar:wa-proximo-passo": "node scripts/testes/wa-proximo-passo.mjs",
     "testar:descricao-lote": "node scripts/testes/descricao-lote.mjs",
     "testar:funil-semanal": "node scripts/testes/funil-semanal.mjs",

@@ -9,6 +9,7 @@
  * Funções puras, testadas em scripts/testes/wa-fluxo.mjs.
  */
 import { nomeDeTratamento, quandoPerto, soConfirmou, tituloCurto } from './_wa-nome.js';
+import { calendarioCurto } from './_wa-agenda.js';
 
 // ─── Resposta automática de empresa ──────────────────────────────────────────────────────────────────────────────
 const RE_AUTO = [
@@ -200,7 +201,7 @@ export function textoTom(mensagens = [], agora = Date.now()) {
   const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(agora));
   const nossas = mensagens.filter((m) => m.autor_tipo === 'ia').map((m) => String(m.conteudo || ''));
   const ult = nossas.slice(-2);
-  return `\n\n## AGORA: ${hora} (horário de Brasília). Evento com hora já passada ACABOU: não convide para ele nem diga que ainda vai acontecer.\nNão abra a mensagem com elogio genérico ("que ótimo", "que legal", "excelente"): comece pelo assunto.`
+  return `\n\n## AGORA: ${hora} (horário de Brasília). Próximos dias: ${calendarioCurto(agora)}. Use este calendário, nunca calcule o dia da semana de cabeça; se a pessoa corrigir uma data, confira aqui. Evento com hora já passada ACABOU: não convide para ele nem diga que ainda vai acontecer.\nNão abra a mensagem com elogio genérico ("que ótimo", "que legal", "excelente"): comece pelo assunto.`
     + (ult.some((t) => RE_ELOGIO.test(t)) ? '\nVocê já fez isso em mensagem recente: nesta, comece direto pelo assunto.' : '')
     + (ult.length === 2 && ult.every((t) => /\?\s*$/.test(t.trim())) ? '\nSuas duas últimas mensagens terminaram em pergunta: se ela perguntou ou contou algo, entregue uma resposta útil primeiro e só pergunte se for indispensável.' : '');
 }
