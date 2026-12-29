@@ -72,8 +72,8 @@ import { segurarLinkVenda, textoVendaComPergunta, RE_LINK_VENDA } from './_wa-ve
 import { pagoSemAcesso, avisarPagoSemAcesso } from './_wa-pago-sem-acesso.js';
 import { registrarAlerta } from './_alertas.js';
 import { roteiroSemIa } from './_sem-ia.js';
-import { escaladaCabe, garantirConviteReuniao, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
-import { decidirPeloDossie, textoSemReuniao, comUltimoCaso, histDoChamado } from './_wa-qualificacao.js';
+import { escaladaCabe, garantirConviteReuniao, destinoDoRepasse, disseRepasse, proximoDaReuniao, textoReuniaoEspecialista, textoArremateComProblema, INSTRUCAO_REUNIAO } from './_wa-reuniao.js';
+import { decidirPeloDossie, textoSemReuniao, comUltimoCaso, histDoChamado, arremateComProblema } from './_wa-qualificacao.js';
 import { lerModoAgenda, agendaLigada, lerAgenda, textoAgendaParaIa, textoReuniaoMarcada, atalhoAgenda, executarAgenda, rodadaAgenda, limparTextoAgenda, corrigirDiaData, semPerguntas, soCancelar, avisarDonoAgenda, confirmarCombinadoPelaEquipe, TIPO_CONFIRMAR } from './_wa-agenda.js';
 import { enviarTextoWhatsapp, enviarTextoOficial, regrasDoCanal, faltaParaEnviar, canaisProntos, canalDaConversa, mostrarDigitando } from './_whatsapp-envio.js';
 
@@ -272,7 +272,14 @@ export function agruparMidias(hist = []) {
 }
 
 /** Contexto da IA para uma conversa: quem é (perfil), dossiê, memória (com eventos e ofertas) e histórico. */
+/** O contexto da conversa, com a situação de quem JÁ arrematou e está com problema por cima das demais regras (29/12, dono). */
 async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comAgenda = false) {
+  const ctx = await contextoBase(tel, conv, pendentes, histEnsaio, comAgenda);
+  const falas = ctx.mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo);
+  if (['assessorado', 'assessorado_anual'].includes(ctx.perfil?.role) || !arremateComProblema(falas)) return ctx;
+  return { ...ctx, convitePeloAnuncio: false, garantirConvite: false, campanhaAssessoria: null, memoriaFinal: ctx.memoriaFinal + textoArremateComProblema(AGENDA_ASSESSORIA, comAgenda) };
+}
+async function contextoBase(tel, conv, pendentes = [], histEnsaio = null, comAgenda = false) {
   // Quem é: perfil pelo telefone (uma vez; depois fica em wa_conversas.user_id).
   let perfil = null;
   try {
@@ -2330,11 +2337,18 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
     turma_link: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Quero sim, pode mandar')] },
     turma_desconto: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Tá caro. Não faz por menos? Sem os bônus fica mais barato?')] },
   };
+  // `&tema=arremate` (29/12, comentário do Instagram): quem já arrematou e está com problema vai para a agenda.
+  const caso = P('Eu arrematei uma casa, tem mais de 1 ano e não consegui desocupar. Tem uma criança e um idoso lá e até ameaçada estou sendo');
+  const doArremate = {
+    arremate_chegou: { nome: 'Rita Teste', hist: [caso] },
+    arremate_respondeu: { nome: 'Rita Teste', hist: [caso, I('Sinto muito que você esteja passando por isso, Rita. Em que cidade fica o imóvel, e o leilão foi judicial ou de banco?'), P('Feira de Santana, comprei da Caixa')] },
+    arremate_quer_preco: { nome: 'Rita Teste', hist: [caso, I('Sinto muito, Rita. Em que cidade fica o imóvel, e o leilão foi judicial ou de banco?'), P('Salvador, judicial. Quanto vocês cobram pra resolver?')] },
+  };
   const catalogo = await catalogoWa();
   const grupo = await grupoVigente(sb);
   // `&agenda=1`: ensaia o modo da agenda com os horários livres de verdade, sem reservar nada.
   const agenda = comAgenda ? { ...(await lerAgenda(sb, '5500000000000')), reserva: null } : null;
-  const pares = await Promise.all(Object.entries(tema === 'leilao' ? doTema : tema === 'turma' ? daTurma : casos).filter(([k]) => !so || so.split(',').includes(k)).map(async ([k, c]) => {
+  const pares = await Promise.all(Object.entries(tema === 'leilao' ? doTema : tema === 'turma' ? daTurma : tema === 'arremate' ? doArremate : casos).filter(([k]) => !so || so.split(',').includes(k)).map(async ([k, c]) => {
     try {
       const conv = { nome: c.nome, canal: 'oficial', ...(c.dossie ? { dossie: c.dossie } : {}), ...(c.ad ? { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } } : {}), ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist, comAgenda);

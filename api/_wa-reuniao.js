@@ -69,6 +69,16 @@ export function garantirConviteReuniao(resposta, mensagens = [], { qualif = null
 
 export const INSTRUCAO_REUNIAO = 'sua resposta passou a pessoa para a equipe. Isso NÃO existe para quem ainda não é cliente: ninguém vai chamar. Reescreva sem [[ESCALAR]], sem dizer que passou o contato, o caso ou o pedido, e sem prometer que alguém vai chamar. Siga o bloco REUNIÃO COM O ESPECIALISTA: se ela tem o perfil completo, dê o próximo passo da reunião; se falta um dado do perfil, pergunte só ele; se não tem o perfil, siga para o curso ou o Investidor Pro, sem citar reunião';
 
+/** 29/12 (dono): quem JÁ arrematou e está com problema (posse, ocupação, ameaça, registro) é caso para a Assessoria: vai à agenda. */
+export function textoArremateComProblema(link, comAgenda = false) {
+  return '\n\n## JÁ ARREMATOU E ESTÁ COM PROBLEMA (siga; vale ACIMA de todos os outros blocos e diretrizes, inclusive AGENDA DA REUNIÃO, REUNIÃO COM O ESPECIALISTA, CAMPANHA, EVENTO, CURSO e DOSSIÊ): esta pessoa contou que já arrematou e está com um problema no arremate. Ela PODE marcar a reunião com o especialista: aqui NÃO vale a exigência de R$ 100 mil, de objetivo nem de querer comprar. '
+    + 'NÃO pergunte a reserva, NÃO ofereça curso, Investidor Pro, palestra nem imóveis, e não diga que faltou curso ou que ela errou. '
+    + '1) Acolha em uma frase, com o que ela contou. Se ela falou em ameaça ou violência, diga também para não ir ao imóvel sozinha, registrar um boletim de ocorrência e, em perigo na hora, ligar 190. '
+    + '2) Se ainda não souber, faça UMA pergunta só: em que cidade fica o imóvel e se o leilão foi judicial ou de banco. Já contou o suficiente ou já respondeu: não pergunte mais. '
+    + `3) Diga que é um caso para o especialista avaliar por vídeo e ${comAgenda ? 'inclua [[AGENDA: oferecer]], sem escrever horários' : `pergunte se quer falar com ele; com o sim, peça o e-mail e mande o link ${link}`}. `
+    + 'Não dê orientação jurídica (como desocupar, prazo, ação, valor), não prometa resultado nem prazo e não diga que a equipe vai chamar. Se ela perguntar o preço: depende do que o especialista encontrar no caso, e ele explica na conversa; não cite o preço da Assessoria do catálogo, que é para arrematar com a equipe.';
+}
+
 /** Bloco do prompt, para quem não é pagante. `comAgenda` = a reunião é marcada na conversa, sem link. */
 export function textoReuniaoEspecialista(link, comAgenda = false) {
   return '\n\n## REUNIÃO COM O ESPECIALISTA (siga; vale acima de qualquer regra que fale em passar para a equipe, atendente ou [[ESCALAR]]): você NÃO passa a conversa para ninguém da equipe, nem para o Tarcísio, mesmo que a pessoa peça ou insista. NUNCA diga que passou o contato, o caso ou o pedido, nem que alguém vai chamar. O seu trabalho é entender a pessoa e levar cada uma ao caminho certo. '

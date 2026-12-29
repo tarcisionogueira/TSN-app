@@ -10,6 +10,10 @@
 - **"Meta conta mais cadastros do que o banco" (771, 789): não há perda.** De 23 a 28/12, toda hora com `Lead` no pixel tem o cadastro correspondente em `homio_leads`; o navegador manda cerca de 3 `Lead` por pessoa. Duas origens confirmadas: `core.js` da página e a etiqueta do GTM (mesmo `event_id`); a terceira não foi localizada. Decidir pelo banco, não pelo número do pixel.
 - **Fred, 5 conversas lidas (28/12 21h a 29/12):** retomada não entendia "Não obg" como recusa, repetia a cidade no plural e disse que a reunião "ficou para 04/01" sem horário marcado. Corrigido em `api/_wa-retomada.js` (`faltaProximoPasso`), com teste. Leitura maior em 31/12.
 - **Sala de 23/12:** 14 links, 4 abertos, nenhuma venda. O cruzamento por pessoa depende das planilhas do Hotwebinar (678).
+## 29/12: Quem já arrematou e está com problema pode agendar a reunião
+
+- **Regra (dono):** ocupação, posse, ameaça, registro ou dívida num arremate próprio = caso para a Assessoria; agenda sem exigir R$ 100 mil. Detector `arremateComProblema` (`api/_wa-qualificacao.js`), bloco `textoArremateComProblema` (`api/_wa-reuniao.js`), vale no WhatsApp e no formulário do site.
+- **Ensaio sem enviar:** `whatsapp-responder?acao=ensaio&agenda=1&tema=arremate`; a venda da turma: `tema=turma`.
 
 ## 29/12 (noite) — Convite da aula de 05/01: Fred, e-mail e WhatsApp
 - **Fred:** convida também quem tem menos de R$ 100 mil (diretriz 44 e código, publicados). Quem vem pela campanha da Assessoria não é convidado.
