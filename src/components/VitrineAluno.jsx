@@ -8,6 +8,9 @@ import React from 'react';
 import { Play, Lock, CheckCircle2, ChevronLeft, ChevronDown, ChevronUp, BookOpen, Check } from 'lucide-react';
 import { VITRINE as V, bannerDoCurso, conteudoVenda, totalDuracao, formatarDuracaoTotal } from '../utils/vitrineCurso';
 
+// Versão larga e baixa do banner para o topo no computador: no banner 16:9 o rosto era cortado nos olhos (29/12).
+const TOPO_LARGO = { ppa7d: '/topo-curso-ppa7d.jpg' };
+
 export default function VitrineAluno({
   curso, todasLicoes, progresso, pct, concluidas, proxima, podeAssistir, abreQuando,
   onAssistir, onDossie, onVoltar, progressoErro = false,
@@ -47,7 +50,7 @@ export default function VitrineAluno({
       {/* HERO: banner do curso com o texto sobre um degradê à esquerda */}
       <section className="vit-hero" style={{ position: 'relative', minHeight: 360, display: 'flex', alignItems: 'flex-end', overflow: 'hidden' }}>
         {/* Ancorado no TOPO e com largura máxima (29/12): centralizado e esticado na tela toda, o corte pegava a foto nos olhos. */}
-        {banner && <img className="vit-hero-img" src={banner} alt="" aria-hidden style={{ position: 'absolute', top: 0, right: 0, width: '100%', maxWidth: 1280, height: '100%', objectFit: 'cover', objectPosition: 'right top' }} />}
+        {banner && <picture><source media="(min-width:701px)" srcSet={TOPO_LARGO[curso?.slug] || banner} /><img className="vit-hero-img" src={banner} alt="" aria-hidden style={{ position: 'absolute', top: 0, right: 0, width: '100%', maxWidth: 1280, height: '100%', objectFit: 'cover', objectPosition: 'right top' }} /></picture>}
         <div className="vit-hero-sombra" aria-hidden style={{ position: 'absolute', inset: 0, background: `linear-gradient(90deg, ${V.fundo} 0%, ${V.fundo} 52%, ${V.fundo}b3 64%, ${V.fundo}00 85%), linear-gradient(0deg, ${V.fundo} 0%, transparent 40%)` }} />
         <div className="vit-hero-txt" style={{ position: 'relative', maxWidth: 1200, width: '100%', margin: '0 auto', padding: '36px 28px 30px', boxSizing: 'border-box' }}>
           <button onClick={onVoltar}
