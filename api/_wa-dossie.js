@@ -61,7 +61,8 @@ export function valorEmReais(txt) {
   else num = num.replace(/[.,](?=\d{3}(\D|$))/g, '').replace(',', '.'); // "300.000" / "2.500,00"
   let v = Number(num);
   if (!Number.isFinite(v) || v < 0) return null;
-  if (m[2] === 'mil' || m[2] === 'k') v *= 1e3;
+  // "80000mil" (28/12) é 80 mil, não 80 milhões: a pessoa já escreveu os zeros. "1.500 mil" continua 1,5 milhão.
+  if (m[2] === 'mil' || m[2] === 'k') v *= v >= 1e4 ? 1 : 1e3;
   else if (m[2]) v *= 1e6;
   return v > 1e10 ? null : Math.round(v);
 }

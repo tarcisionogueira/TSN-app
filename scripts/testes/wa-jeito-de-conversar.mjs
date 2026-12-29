@@ -18,6 +18,10 @@ assert.match(pouco.texto, /ao menos R\$ 100 mil\. Dá para entrar com menos/); a
 assert.equal(ensinaLeilao('Dá para entrar com menos no parcelamento judicial, com 25% de entrada, em casos específicos.').length, 1); // a regra técnica segue barrada
 for (const p of PERGUNTAS_REUNIAO.momento) assert.doesNotMatch(p, /logo/);
 
+const { valorEmReais } = await import('../../api/_wa-dossie.js');
+const { valorDaFala } = await import('../../api/_wa-qualificacao.js');
+for (const [t, v] of [['80000mil', 80000], ['80.000 mil', 80000], ['80 mil', 80000], ['150k', 150000], ['1.500 mil', 1500000], ['1,5 mi', 1500000], ['300.000', 300000]]) { assert.equal(valorEmReais(t), v, t); assert.equal(valorDaFala(t), v, t); }
+assert.equal(decidirReuniao({ ...base, capital: valorDaFala('80000mil'), momento: 'comprar' }).fora, 'reserva');
 const { conferirCapital } = await import('../../api/_wa-dossie.js');
 for (const p of PERGUNTAS_REUNIAO.reserva) assert.equal(conferirCapital(null, [{ autor_tipo: 'ia', conteudo: p }, { autor_tipo: 'cliente', conteudo: '80 mil' }]).capital_valor, 80000, p);
 
@@ -40,3 +44,4 @@ const cons = (t) => { const ms = [C(t)]; return revisarConsorcio('Certo.', notaD
 assert.match(cons('Consórcio vale a pena? Tenho 200 mil guardados'), /equipe faça isso por você/);
 assert.doesNotMatch(cons('Consórcio vale a pena? Tenho 80 mil guardados'), /equipe faça/);
 console.log('✓ jeito de conversar: caminho só com reserva, golpe sem dinheiro nem link, assunto não se repete');
+assert.equal(conferirCapital({ capital_valor: 80000000 }, [{ autor_tipo: 'ia', conteudo: 'quanto você tem separado para essa operação?' }, { autor_tipo: 'cliente', conteudo: '80000mil' }]).capital_valor, 80000);
