@@ -48,6 +48,7 @@ import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
+import { esperaElaEscolher } from './_wa-mal-entendido.js';
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, perfilComReserva, perfilSemRecusado, reservaConhecida, resumoParaIa } from './_wa-dossie.js';
 import { semMarcadores } from './_wa-agenda-marcador.js';
@@ -598,6 +599,7 @@ export function segurarDadosPessoais(resposta, mensagens = [], dossie = null) {
 export function textoCampanhaAssessoria(dossie = null, comAgenda = false) {
   const faltam = dossie ? proximoDaAssessoria(dossie) : [];
   return '\n\n## CAMPANHA DA ASSESSORIA (siga; vale acima de qualquer outro bloco ou regra de escada, evento, curso, busca de imóveis e pedido de pessoa): ela chegou pela campanha da Assessoria. O objetivo é uma reunião com um dos nossos especialistas, e ela só marca depois de preparada. '
+    + '"Quero a assessoria para arrematar MEU IMÓVEL" é a frase pronta do anúncio: ela PROCURA um imóvel para comprar, não tem um. Nunca diga que o imóvel é dela nem pergunte onde ele fica; pergunte em qual cidade ou região ela procura. Só trate como imóvel dela se ela contar isso com outras palavras. '
     + 'NÃO convide para palestra ou grupo, NÃO ofereça curso nem plano (salvo a NÃO PREPARADA, abaixo), NÃO busque imóveis ([[ACERVO]]) e NÃO peça autorização para ligar. '
     + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: cidade de interesse; se é para investir ou morar; quanto tem de reserva hoje para investir (pergunta ABERTA: "Quanto você tem hoje de reserva para esse investimento?"; NUNCA cite os R$ 100 mil antes de ela responder); e, SÓ para quem tem R$ 100 mil ou mais, se quer aprender a arrematar por conta própria ou que a nossa equipe faça por ela (é isso que define entre o curso e a Assessoria; não pergunte se quer comprar "logo"). São SÓ estas quatro (dono, 24/12). A reserva é OBRIGATÓRIA para marcar a reunião, mas pergunte no MÁXIMO DUAS vezes na conversa inteira: se ela pular a primeira, responda o que ela disse e só depois retome, dizendo por que pergunta ("é para eu te indicar o caminho certo, pode ser uma faixa: qual valor aproximado você pensa em usar?"). Não respondeu à segunda ou se incomodou: não pergunte mais, siga o assunto dela.  Só conta o que ela tem HOJE: imóvel ou outro bem que ainda vai vender NÃO é reserva. TIPO DE IMÓVEL NÃO É PERGUNTA DO DOSSIÊ: se ela contar, registre; se não, siga, o especialista vê na reunião. FORMA DE PAGAMENTO NÃO É PERGUNTA DO DOSSIÊ (dono, 22/12): não pergunte à vista, financiamento, parcelamento ou FGTS, nem qual ela prefere, e não diga que uma forma dá mais lucro; quem orienta isso é o especialista na reunião, pelo uso do imóvel e pela reserva. Se ela contar como pensa pagar, registre e siga; se perguntar qual é melhor, diga em 1 frase que depende do uso e da reserva e que o especialista vai orientar na conversa. Prazo do primeiro lance e o que a preocupa são complemento: no máximo UMA pergunta sobre isso, e nunca seguram a reunião. NÃO peça nome completo nem e-mail nesta fase. '
     + 'Antes disso NÃO mande o link da agenda. Se ela pedir logo a reunião ou uma pessoa, diga que o especialista precisa chegar com o caso dela estudado e faça a próxima pergunta. PROFISSIONAL do ramo (corretor, advogado, assessor...) que não procura imóvel para si não passa por este dossiê nem vai para a reunião: siga a parte PROFISSIONAL do bloco REUNIÃO COM O ESPECIALISTA. '
@@ -1160,6 +1162,12 @@ async function atender(tel, pendentes) {
     && Date.parse(nossas[0].criado_em) >= Date.parse(reuniao.reservado_em) && !String(nossas[0].texto || '').includes('?')) {
     await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'reunião marcada; ela só confirmou' });
     return 'reuniao_marcada_so_confirmou';
+  }
+
+  // Já dissemos que é só avisar o dia e ela disse "ok" (29/12, Carmen: três "Ok" viraram três "Combinado, quando decidir..."): a vez é dela.
+  if (!reuniao && falas.length && falas.every(soConfirmou) && esperaElaEscolher(nossas?.[0]?.texto)) {
+    await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'vai escolher o horário; ela só confirmou' });
+    return 'vai_escolher_horario';
   }
 
   const sala = await lerSala(sb).catch((e) => { console.warn('[wa-resp] sala da palestra não lida (segue sem):', e?.message || e); return null; });

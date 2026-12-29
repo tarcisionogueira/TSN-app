@@ -9,6 +9,10 @@
 
 - **Falso comprovante:** desde 28/12 a foto só conta com valor lido, mas o texto ainda dizia "Recebi o seu comprovante" sem compra no banco. Agora, sem compra ativa, `TEXTO_REGISTRADO` diz que o pagamento ainda não aparece no sistema. O texto de confirmação só sai com compra ou plano pago. A IA também recebeu a regra de não afirmar pagamento.
 - **"Certo! 1. 2. 3.":** a função que tira perguntas apagava "Qual cidade?" e deixava o "1.". `semMarcadorVazio` (`api/_wa-texto.js`) remove a linha que ficou só com o marcador, nos seis pontos que tiram perguntas.
+- **"Meu imóvel" (rugesantos648 e mais de 10 conversas):** é a frase pronta do anúncio, de quem procura imóvel. O prompt da campanha explica e `semImovelDela` (`api/_wa-mal-entendido.js`) corrige a resposta pronta; quem conta que tem imóvel (penhora, venda) não é tocado.
+- **Presencial (Carmen):** `semPresencial` tira promessa de encontro ou visita e responde que a conversa é por vídeo. As duas mensagens opostas sobre fevereiro vieram da fila `wa_recuperacao` (texto pronto), que NÃO passa por essa trava: conferir o texto antes de pôr na fila.
+- **"Ok" repetido (Carmen):** depois de "quando decidir, me avisa", o "ok" não gera outra resposta.
+- **Reunião negada com R$ 100 mil:** já corrigida em 28/12 (`valorDaFala`), nada a mudar.
 - Nenhuma mensagem foi enviada às pessoas afetadas.
 
 ## 29/12 — Cadastro da página sem WhatsApp e campanhas de janeiro
