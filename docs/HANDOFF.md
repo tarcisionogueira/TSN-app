@@ -16,7 +16,7 @@
   `comissao.split_sem_requisitos` continua dispensado até sair da lista.
 - **Split não cria cobrança na conta do parceiro** (docs do Asaas): a nota dele não sai sozinha. O app terá de pedi-la pela conta dele e
   descontar a parte dele da nossa nota. Ainda não construído; depende da contabilidade.
-- **Juntas:** MT, MG, PI e AL apontaram os sites já lidos em 24/12. PA mandou PDF de dezembro, falta comparar (#816).
+- **Juntas:** MT, MG, PI e AL apontaram os sites já lidos em 24/12. PA conferido com o PDF de dezembro: 48 regulares, iguais ao nosso cadastro (#816).
 
 ## 29/12 (noite): desconto do treinamento sai do sistema na divisão da nota
 
