@@ -82,6 +82,7 @@ export function componentesDoEnvio(t, vars, botaoUrl) {
 // campanha ABERTA e ainda não traz `oferta=` ganha o código. Link que já traz um código fica como está.
 // Ler as ofertas falhar não impede o envio (o link sai com preço cheio, o comportamento antigo), mas
 // fica no log com o motivo.
+// 29/12: código de NEGOCIAÇÃO (preço dado a quem questionou e confirmou) fica fora daqui: nunca vai em modelo nem em catálogo.
 let _ofertas = { em: 0, lista: null };
 export async function ofertasCampanhaAbertas() {
   if (_ofertas.lista && Date.now() - _ofertas.em < 5 * 60_000) return _ofertas.lista;
@@ -89,7 +90,7 @@ export async function ofertasCampanhaAbertas() {
   const SVC = process.env.SUPABASE_SERVICE_KEY;
   if (!SB || !SVC) { console.error('[wa-modelo] ofertas de campanha: Supabase não configurado'); return []; }
   try {
-    const r = await fetch(`${SB}/rest/v1/produto_oferta_campanha?ativo=eq.true&select=codigo,produto_id,abre_em,fecha_em,preco,ficha_ia`, {
+    const r = await fetch(`${SB}/rest/v1/produto_oferta_campanha?ativo=eq.true&negociacao=is.false&select=codigo,produto_id,abre_em,fecha_em,preco,ficha_ia`, {
       headers: { apikey: SVC, Authorization: `Bearer ${SVC}` }, signal: AbortSignal.timeout(6000),
     });
     if (!r.ok) throw new Error(`PostgREST ${r.status}`);

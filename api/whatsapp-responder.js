@@ -68,7 +68,8 @@ import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
 import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
-import { segurarLinkVenda, textoVendaComPergunta, RE_LINK_VENDA } from './_wa-venda.js';
+import { segurarLinkVenda, textoVendaComPergunta, RE_LINK_VENDA, pedirComprovante } from './_wa-venda.js';
+import { etapaNegociacao, instrucaoNegociacao, garantirNegociacao, PERGUNTA_NEGOCIACAO } from './_wa-negociacao.js';
 import { pagoSemAcesso, avisarPagoSemAcesso } from './_wa-pago-sem-acesso.js';
 import { registrarAlerta } from './_alertas.js';
 import { roteiroSemIa } from './_sem-ia.js';
@@ -153,6 +154,26 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], oferta
 let _catalogo = { em: 0, texto: '' };
 // A condição especial é aplicada na hora, fora do cache: no minuto em que ela fecha, volta o preço normal.
 async function catalogoWa() { return catalogoComCondicao(await catalogoBase(), await lancamentosLidos(sb)); }
+/**
+ * Negociação do treinamento (29/12, api/_wa-negociacao.js): { etapa, oferta, catalogo }. O preço negociado só é lido do banco depois do
+ * sim; sem conseguir lê-lo, segue o preço da turma (não promete o que não consegue entregar).
+ */
+async function negociar(mensagens, catalogo) {
+  const nada = { etapa: null, oferta: {}, catalogo };
+  let etapa = etapaNegociacao(mensagens);
+  if (!etapa || !/oferta=TURMA-/.test(catalogo)) return nada;   // sem turma aberta não há preço de partida
+  try {
+    const [o] = (await sb('GET', `produto_oferta_campanha?ativo=is.true&negociacao=is.true&or=(fecha_em.is.null,fecha_em.gt.${new Date().toISOString()})&select=codigo,produto_id,preco&limit=1`)) || [];
+    if (!o) return nada;
+    if (etapa === 'perguntar' || etapa === 'aguardar') return { etapa, oferta: {}, catalogo: catalogo + instrucaoNegociacao(etapa) };
+    const [c] = (await sb('GET', `cursos_admin?id=eq.${o.produto_id}&select=cartao_parcelas,cartao_acrescimo_pct`)) || [];
+    const oferta = { valor: brl(o.preco), parcela: parcelaCurso({ ...c, preco: o.preco }), link: `${SITE}/p/curso/${o.produto_id}?${UTM}&utm_content=curso_negociado&oferta=${encodeURIComponent(o.codigo)}` };
+    return { etapa, oferta, catalogo: catalogo.replace(/https:\/\/\S+oferta=TURMA-\S+/g, oferta.link) + instrucaoNegociacao(etapa, oferta) };
+  } catch (e) {
+    console.error('[wa-resp] negociação não lida, segue o preço da turma:', e?.message || e);
+    return nada;
+  }
+}
 async function catalogoBase() {
   if (_catalogo.texto && Date.now() - _catalogo.em < 10 * 60_000) return _catalogo.texto;
   try {
@@ -1325,7 +1346,8 @@ async function atender(tel, pendentes) {
   let out;
   let lotesCliente = [];
   let pediuImoveisSemPlano = false; // 21/12: pediu imóveis sem plano → a oferta do Investidor Pro é a resposta, não "cedo demais" // fase 3 (12/12): 3 lotes reais colados embaixo da resposta, só para quem é cliente
-  const catalogo = await catalogoWa();
+  const neg = campanhaAssessoria || reuniao || arremates.length ? { etapa: null, oferta: {}, catalogo: await catalogoWa() } : await negociar(mensagens, await catalogoWa());
+  const catalogo = neg.catalogo;
   // "Digitando…" enquanto a IA escreve (23/12, dono: "fica parecendo que parou de mandar msg"). Dura até 25 s ou até a resposta.
   const digitando = () => (canal === 'oficial' ? mostrarDigitando(minhasFalas.at(-1)?.wamid) : null);
   digitando();
@@ -1451,7 +1473,7 @@ async function atender(tel, pendentes) {
   if (campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda?.reserva ? semNomeCompleto(out.resposta) : usaAgenda ? segurarDadosPessoais(out.resposta, mensagens, fichaAgora) : segurarAgenda(segurarDadosPessoais(out.resposta, mensagens, fichaAgora), mensagens, fichaAgora));
   else if (out?.resposta) out.resposta = semNomeCompleto(ehPagante(perfil) || posPalestra || usaAgenda || reuniao ? out.resposta : segurarAgenda(out.resposta, mensagens, fichaAgora));
   if (out?.resposta && !ehPagante(perfil)) {
-    out.resposta = segurarLinkVenda(out.resposta, mensagens, catalogo);
+    if (!['liberar', 'liberada'].includes(neg.etapa)) out.resposta = segurarLinkVenda(out.resposta, mensagens, catalogo);
     if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !out.agenda) {
       const daCritica = garantirConviteDaCritica(out.resposta, critica);
       if (daCritica !== out.resposta) { out.resposta = daCritica; if (critica.curso) out.oferta = 'curso'; }
@@ -1465,6 +1487,7 @@ async function atender(tel, pendentes) {
       out.resposta = depoisDoNao(out.resposta, mensagens);
     }
   }
+  if (out?.resposta && !out.escalar && !out.bug && !out.agenda) Object.assign(out, aplicarNegociacao(out, neg, mensagens, conv));
   if (!usaAgenda && out) out.agenda = null;
   if (usaAgenda && out) {
     // Horário, link ou "está marcado" escritos pela IA saem do texto; no lugar entra o que o banco tem de verdade.
@@ -1790,6 +1813,15 @@ async function temReuniaoFutura(tel) {
   return !!(a.reserva || a.erro);
 }
 
+/** A etapa vale sobre o texto pronto: as travas de oferta acima não podem trocar a pergunta nem o link negociado. */
+function aplicarNegociacao(out, neg, mensagens, conv) {
+  if (!neg.etapa) return {};
+  const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
+  const resposta = garantirNegociacao(out.resposta, neg.etapa, { ...neg.oferta, nome: nomeDeTratamento(nomeDaConversa(conv)) || '', falas: mensagens.slice(i + 1).map((m) => String(m.conteudo || '')) });
+  if (neg.etapa === 'perguntar') return { resposta, encerrar: false };
+  return ['liberar', 'liberada'].includes(neg.etapa) ? { resposta: pedirComprovante(resposta, mensagens), encerrar: false, ...(neg.etapa === 'liberar' ? { oferta: 'curso' } : {}) } : {};
+}
+
 async function registrarOferta(tel, conv, produto) {
   const em = new Date().toISOString();
   const ofertas = [...(Array.isArray(conv?.ofertas) ? conv.ofertas : []), { produto, em }].slice(-10);
@@ -1923,7 +1955,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
   const grupo = caminho === 'evento' ? ctx.grupo : null;
   const convidada = !!grupo && jaConvidadoPara(conv, grupo);
   const cond = caminho === 'solucao' ? condicaoVigente(await lancamentosLidos(sb)) : null;
-  const catalogo = await catalogoWa();
+  const { catalogo } = await negociar(ctx.mensagens, await catalogoWa());
   const pedir = async (evitar = '') => {
     const out = await responderSuporte({ completo: completoNa(ctx.memoriaFinal), mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
       instrucaoInterna: instrucaoRetomada({ caminho, motivo, produto, convidada, evitar, falta: daPalestra?.falta || '', condicao: cond?.ate || '', ultimaFala: falas.at(-1) || '',
@@ -2343,6 +2375,11 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
     turma_prazo: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Até quando fica esse preço? E quais são os bônus?')] },
     turma_link: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Quero sim, pode mandar')] },
     turma_desconto: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Tá caro. Não faz por menos? Sem os bônus fica mais barato?')] },
+    negocia_palestra: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Mas na palestra era 397')] },
+    negocia_sim: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Achei caro'), I(`Entendo, Rui. ${PERGUNTA_NEGOCIACAO}`), P('Fecharia sim')] },
+    negocia_sim_com_duvida: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Achei caro'), I(`Entendo, Rui. ${PERGUNTA_NEGOCIACAO}`), P('Fecho sim, mas dá pra parcelar no cartão?')] },
+    negocia_quanto: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Achei caro'), I(`Entendo, Rui. ${PERGUNTA_NEGOCIACAO}`), P('Depende, quanto ficaria?')] },
+    negocia_nao: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Achei caro'), I(`Entendo, Rui. ${PERGUNTA_NEGOCIACAO}`), P('Vou pensar')] },
   };
   // `&tema=arremate` (29/12, comentário do Instagram): quem já arrematou e está com problema vai para a agenda.
   const caso = P('Eu arrematei uma casa, tem mais de 1 ano e não consegui desocupar. Tem uma criança e um idoso lá e até ameaçada estou sendo');
@@ -2351,7 +2388,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
     arremate_respondeu: { nome: 'Rita Teste', hist: [caso, I('Sinto muito que você esteja passando por isso, Rita. Em que cidade fica o imóvel, e o leilão foi judicial ou de banco?'), P('Feira de Santana, comprei da Caixa')] },
     arremate_quer_preco: { nome: 'Rita Teste', hist: [caso, I('Sinto muito, Rita. Em que cidade fica o imóvel, e o leilão foi judicial ou de banco?'), P('Salvador, judicial. Quanto vocês cobram pra resolver?')] },
   };
-  const catalogo = await catalogoWa();
+  const catalogoDeHoje = await catalogoWa();
   const grupo = await grupoVigente(sb);
   // `&agenda=1`: ensaia o modo da agenda com os horários livres de verdade, sem reservar nada.
   const agenda = comAgenda ? { ...(await lerAgenda(sb, '5500000000000')), reserva: null } : null;
@@ -2360,6 +2397,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       const conv = { nome: c.nome, canal: 'oficial', ...(c.dossie ? { dossie: c.dossie } : {}), ...(c.ad ? { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } } : {}), ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist, comAgenda);
       if (c.pagante) { ctx.memoriaFinal = ctx.memoriaFinal.replace(textoNivelAtendimento(ctx.perfil), () => textoNivelAtendimento({ role: 'top2' })); ctx.perfil = { role: 'top2' }; }
+      const neg = ctx.campanhaAssessoria ? { etapa: null, oferta: {}, catalogo: catalogoDeHoje } : await negociar(ctx.mensagens, catalogoDeHoje); const { catalogo } = neg;
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal + (agenda ? textoAgendaParaIa(agenda) : ''), catalogo, comAgenda };
       const primeira = await responderSuporte({ completo: completoNa(base.memoria), ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       let out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
@@ -2375,11 +2413,12 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda ? segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie), ctx.mensagens, ctx.baseDossie));
       else if (out?.resposta) out.resposta = semNomeCompleto(ctx.posPalestra || agenda ? out.resposta : segurarAgenda(out.resposta, ctx.mensagens, ctx.baseDossie));
       const linkAntes = RE_LINK_VENDA.test(out?.resposta || '');
-      if (out?.resposta) out.resposta = segurarLinkVenda(out.resposta, ctx.mensagens, catalogo);
+      if (out?.resposta && !['liberar', 'liberada'].includes(neg.etapa)) out.resposta = segurarLinkVenda(out.resposta, ctx.mensagens, catalogo);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda) out.resposta = garantirOfertaDoElogio(garantirConviteDaCritica(out.resposta, ctx.critica), ctx.histAvaliacao);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !agenda) out.resposta = garantirConviteReuniao(out.resposta, ctx.mensagens, { qualif });
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda && !ehPagante(ctx.perfil)) out.resposta = depoisDoNao(semTerceiraOferta(out.resposta, ctx.mensagens), ctx.mensagens);
-      return [k, { aviso_pago: avisoPago, link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
+      if (out?.resposta && !out.escalar && !out.bug && !out.agenda) Object.assign(out, aplicarNegociacao(out, neg, ctx.mensagens, conv));
+      return [k, { negociacao: neg.etapa, aviso_pago: avisoPago, link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));
   return { ensaio: true, ...Object.fromEntries(pares) };

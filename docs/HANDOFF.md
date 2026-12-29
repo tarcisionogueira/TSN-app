@@ -5,6 +5,17 @@
 ---
 
 
+## 29/12 (noite): Fred negocia o preço do treinamento, com critério em código
+
+- **Regra (dono):** parte de R$ 997; questionou o preço, pergunta "Se eu conseguir um valor melhor no treinamento, você fecharia?";
+  só com o sim sai R$ 497. Os R$ 397 foram daquele lançamento e não voltam.
+- **`api/_wa-negociacao.js` decide a etapa** (`perguntar` → `aguardar` → `liberar` → `liberada`). Valor e link só entram no prompt depois
+  do sim. A pergunta vai no máximo duas vezes por conversa. Ensaio: `?acao=ensaio&tema=turma`.
+- **`produto_oferta_campanha.negociacao = true`** tira o código do catálogo e dos links de modelo (`sufixoComOferta` pegaria qualquer
+  oferta ativa do curso). O código não vai para o repositório, que é público.
+- **Aprendizado:** o supervisor recebe a contagem da semana (questionou, perguntou, liberou, fora de ordem, comprou) e lê primeiro
+  as conversas que negociaram; toda lição continua esperando a aprovação do dono.
+
 ## 29/12 (noite) — Lead repetido na Meta: causa achada · aulas de dezembro cruzadas
 
 - **Lead repetido (pendência 771):** a 3ª origem é uma **regra automática do próprio pixel** (`29517570097898430`): todo clique
