@@ -3,7 +3,7 @@
  * para quem demonstrou interesse e pessoas novas que entraram depois da live pelas campanhas apenas").
  *
  *  - `wa_recuperacao`: mensagem individual em texto livre, escrita por grupo (assistiu / não assistiu / comprador). Só sai com
- *    situacao='liberado', das 9h às 20h, dentro da janela de 24 h, e só se a pessoa NÃO escreveu depois de a linha ser criada
+ *    situacao='liberado', das 9h às 20h (até 23h só se `enviar_apos` for depois das 20h do mesmo dia), dentro da janela de 24 h, e só se a pessoa NÃO escreveu depois de a linha ser criada
  *    (quem voltou a falar já está com a IA ou com a equipe).
  *  - `app_config.wa_replay`: { ativo, marca, novos_desde, ate, quando }. `quando` vazio = dia a confirmar: a IA não inventa.
  *    Quem quer o link ganha `wa_conversas.replay_interesse_em` pelo marcador [[REPLAY]].
@@ -139,7 +139,11 @@ export function porQueNao(linha, conv, agoraMs = Date.now()) {
   const ult = Date.parse(conv.ultima_msg_deles_em);
   if (!(agoraMs < ult + JANELA_MS - 2 * MIN)) return 'janela de 24 h fechada';
   if (ult > Date.parse(linha.criado_em)) return 'voltou a falar antes do envio';
-  if (h < desde || h >= 20) return 'espera';
+  // Depois das 20h, só a linha que o dono marcou para essa noite (28/12, Carmen: a janela fechava às 22h57), no mesmo dia e até as 23h.
+  const diaBr = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(ms));
+  const marcada = linha.enviar_apos ? Date.parse(linha.enviar_apos) : NaN;
+  const ate = horaBr(marcada || 0) >= 20 && marcada && marcada <= agoraMs && diaBr(marcada) === diaBr(agoraMs) ? 23 : 20;
+  if (h < desde && ate === 20 || h >= ate) return 'espera';
   return null;
 }
 
