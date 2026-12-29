@@ -3758,8 +3758,11 @@ JÁ TENHO (não repita): ${jaTem.join(' · ')}` : ''}`;
             valorizacao12m: ano && Number(ano.venda_m2) > 0 ? Math.round((Number(ult.venda_m2) / Number(ano.venda_m2) - 1) * 1000) / 10 : null,
             mesReferencia: String(ult.mes).slice(0, 7), localidade: `${ult.cidade_rotulo || imDb.cidade_norm} (média de apartamentos da cidade)`,
             fonte: 'FipeZAP — série oficial da Fipe', url: 'https://www.fipe.org.br/pt-br/indices/fipezap/' };
-        } else if (mercado.referenciaFipeZap?.encontrado) {
-          mercado.referenciaFipeZap = { ...mercado.referenciaFipeZap, oficial: false, fonte: 'declarado pela pesquisa (cidade fora da série oficial; não conferido)' };
+        } else if (Array.isArray(serie)) {
+          // Cidade fora das 56 da série (29/12): Mogi saiu com a média NACIONAL (R$ 10.100) como se fosse dela. Sem número, nem na tela nem no parecer.
+          mercado.referenciaFipeZap = { encontrado: false, oficial: false, fonte: 'cidade fora da série oficial do FipeZAP' };
+        } else if (mercado.referenciaFipeZap?.encontrado) { // não deu para ler a série: fica, rotulado
+          mercado.referenciaFipeZap = { ...mercado.referenciaFipeZap, oficial: false, fonte: 'declarado pela pesquisa (não conferido na série oficial)' };
         }
       } catch (e) { console.error('[fipezap-oficial] falhou:', e?.message || e); }
     }

@@ -21,4 +21,7 @@ for (const valor of [null, 0, 'ilegível']) { c = await caso({ valor }); assert.
 c = await caso({ pega: [] }); assert.ok(c.ok); assert.equal(c.enviados.length, 0, 'outra rodada já respondeu');
 assert.ok((await caso({ avisoFalha: true })).ok);
 assert.doesNotMatch(TEXTO_REGISTRADO, /liberado agora|confirmad/);
+// 29/12 (Juçara): sem compra no banco o texto não afirma comprovante nem pagamento; com compra, confirma.
+assert.doesNotMatch(TEXTO_REGISTRADO, /recebi o seu comprovante|obrigad|registrad/i); assert.match(TEXTO_REGISTRADO, /ainda não aparece/);
+c = await caso({ compras: [{ id: 1 }] }); assert.deepEqual(c.enviados, [TEXTO_CONFIRMADO]);
 console.log('✓ comprovante de compra: só registro');

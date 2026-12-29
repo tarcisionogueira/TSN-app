@@ -13,7 +13,7 @@ export async function publicarRevista(sbUrl, sbKey) {
     const r = await fetch(`${sbUrl}/rest/v1/rpc/revista_publicar_vencidas`, {
       method: 'POST',
       headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}`, 'Content-Type': 'application/json' },
-      body: '{}', signal: AbortSignal.timeout(15000),
+      body: '{}', signal: AbortSignal.timeout(45000), // as páginas de números levam ~10 s no banco (29/12)
     });
     const txt = await r.text();
     if (!r.ok) motivo = `HTTP ${r.status}: ${txt.slice(0, 300)}`;

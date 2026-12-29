@@ -72,4 +72,20 @@ export function linkRastreado(userId, tipo, caminho) {
   return `${BASE_EMAIL}/api/clique?u=${b64(userId)}&t=${encodeURIComponent(tipo)}&p=${b64(c)}&s=${sig}`;
 }
 
+/**
+ * Carimba o clique no ÚLTIMO e-mail daquele tipo, uma vez só. Antes o filtro era "o mais recente SEM clique": o
+ * 2º toque no mesmo e-mail marcava um e-mail antigo (31 de 100 carimbos, pendência 898). `sb` = fetch do PostgREST.
+ * Devolve true quando o último e-mail está carimbado (agora ou antes).
+ */
+export async function carimbarClique(sb, userId, tipo, agora = new Date().toISOString()) {
+  const r = await sb(`emails_log?user_id=eq.${encodeURIComponent(userId)}&tipo=eq.${encodeURIComponent(tipo)}&select=id,clicado_em&order=enviado_em.desc&limit=1`);
+  if (!r.ok) { console.warn('[clique] último e-mail ilegível', r.status); return false; }
+  const [ultimo] = await r.json();
+  if (!ultimo) return false;
+  if (ultimo.clicado_em) return true;
+  const g = await sb(`emails_log?id=eq.${ultimo.id}&clicado_em=is.null`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ clicado_em: agora }) });
+  if (!g.ok) console.warn('[clique] carimbo não gravado', g.status);
+  return g.ok;
+}
+
 export const decodificarClique = (u, p) => ({ userId: deb64(u), caminho: deb64(p) });

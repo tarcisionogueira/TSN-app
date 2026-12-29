@@ -228,6 +228,15 @@ export function pontuarCandidato(im, ctx) {
   return { pontos: Math.round(pts * 10) / 10, motivos: motivos.map(m => m.t) };
 }
 
+/**
+ * Frase da IA que se contradiz ou fala contra o lote não sai: devolve '' e o e-mail usa o motivo calculado (`motivoCurto`).
+ * 29/12: um cliente recebeu "dentro do seu teto de R$ 150 mil? Não: está em R$ 185 mil. Ainda assim, vale ver."
+ */
+export function motivoLimpo(m) {
+  const t = String(m || '').trim().slice(0, 140);
+  return /\?|\bainda assim\b|(passa|acima|fora|além|estoura)\w* (um pouco )?d[oa] (seu|sua) (teto|orçamento|capital|faixa|limite)/i.test(t) ? '' : t;
+}
+
 /** Linha curta para o card do e-mail (até 3 motivos, os mais fortes). */
 export function motivoCurto(motivos) {
   const m = (motivos || []).slice(0, 3);
@@ -264,6 +273,7 @@ export async function curarComIA(candidatos, ctx, { limite = 12 } = {}) {
     intencao: PERFIL_ROTULO[ctx.perfil_investidor] || 'não declarada',
     tipos_que_procura: Array.isArray(ctx.tipos) && ctx.tipos.length ? ctx.tipos : null,
     capital: FAIXA_ROTULO[ctx.faixa_capital] || 'não declarado',
+    lance_maximo_aceito: ctx.tetoPerfil || null,
     pagamento: ctx.forma_pagamento || 'não declarado',
     momento: PRAZO_ROTULO[ctx.primeiro_lance_prazo] || 'não declarado',
     preocupacoes: Array.isArray(ctx.preocupacoes) ? ctx.preocupacoes.map(k => PREOCUPACAO_ROTULO[k]).filter(Boolean) : [],
@@ -279,6 +289,7 @@ export async function curarComIA(candidatos, ctx, { limite = 12 } = {}) {
     + 'Se o momento é primeiro lance em 30 dias, prefira leilões com data próxima; se ainda está estudando, prefira os de menor risco (desocupado, documento disponível). '
     + 'Para cada escolhido, escreva um motivo curto (até 110 caracteres), em português, falando com o cliente ("você"), '
     + 'usando só fatos presentes nos dados — nunca invente metragem, bairro, quartos ou estado de conservação. '
+    + 'Todos os candidatos já respeitam o lance máximo: não comente se o preço cabe ou passa do capital. Escreva só o que favorece o lote, sem pergunta e sem se corrigir. '
     + 'Responda APENAS com JSON no formato {"escolhidos":[{"n":<número do candidato>,"motivo":"..."}]}, em ordem de prioridade.';
   const user = `Cliente: ${JSON.stringify(cliente)}\nLimite: ${limite}\nCandidatos: ${JSON.stringify(lista)}`;
 
@@ -303,7 +314,7 @@ export async function curarComIA(candidatos, ctx, { limite = 12 } = {}) {
   try { parsed = JSON.parse(bruto); } catch { return { ok: false, erro: `JSON inválido: ${texto.slice(0, 120)}` }; }
   const vistos = new Set();
   const escolhidos = (Array.isArray(parsed?.escolhidos) ? parsed.escolhidos : [])
-    .map(e => ({ c: lista[Number(e?.n) - 1], motivo: String(e?.motivo || '').trim().slice(0, 140) }))
+    .map(e => ({ c: lista[Number(e?.n) - 1], motivo: motivoLimpo(e?.motivo) }))
     .filter(e => e.c && !vistos.has(e.c.id) && vistos.add(e.c.id))
     .slice(0, limite)
     .map(e => ({ id: e.c.id, motivo: e.motivo }));

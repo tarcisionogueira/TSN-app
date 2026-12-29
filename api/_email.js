@@ -47,7 +47,7 @@ const TETO_EM_MASSA = ORCAMENTO_ENVIAREMAIL - RESERVA_TRANSACIONAL;
 // 'homio_ativacao' e '_lembrete' (13/12): disparo em lote para leads importados da Homio (48 num dia só em 10/12).
 // Como o prefixo é 'homio_', a RE_CAMPANHA não pegava e eles comiam as vagas do transacional — em 10/12
 // esgotaram o dia e a resposta do dono a uma cliente (caixa_equipe, 18:58) foi recusada e nunca saiu.
-const TIPOS_EM_MASSA = new Set(['oportunidades', 'oportunidade_imediata', 'alerta_publico', 'convite_leiloeiro', 'homio_ativacao', 'homio_ativacao_lembrete']);
+const TIPOS_EM_MASSA = new Set(['oportunidades', 'oportunidade_imediata', 'oportunidades_cidade', 'oportunidades_continuar', 'alerta_publico', 'convite_leiloeiro', 'homio_ativacao', 'homio_ativacao_lembrete']);
 
 // ─── ESCRITO À MÃO PELA EQUIPE TEM PRIORIDADE (13/12) ─────────────────────────────────────
 // Resposta da equipe a um cliente é rara e não pode esperar o dia seguinte: ela usa também metade

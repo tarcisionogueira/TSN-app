@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Play, Lock, CheckCircle2, BookOpen, ChevronLeft,
@@ -271,6 +271,20 @@ export default function Curso() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, !!curso]);
 
+  // A aula aberta fica sempre à vista na lista: abre o módulo dela e rola SÓ a lista, nunca a página.
+  const listaRef = useRef(null);
+  useEffect(() => {
+    if (!curso || !licaoAtiva?.id) return;
+    const mi = curso.modulos.findIndex((m) => m.licoes.some((l) => l.id === licaoAtiva.id));
+    if (mi >= 0) setModulosAbertos((p) => (p[mi] ? p : { ...p, [mi]: true }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [licaoAtiva?.id, !!curso]);
+  useEffect(() => {
+    const lista = listaRef.current;
+    const item = lista?.querySelector('[aria-current="true"]');
+    if (item) lista.scrollTop = item.offsetTop - (lista.clientHeight - item.offsetHeight) / 2;
+  }, [licaoAtiva?.id, emVitrine, modulosAbertos]);
+
   // ── A SIMULAÇÃO DE PROGRESSO DE VÍDEO FOI REMOVIDA (11/08) ─────────────────
   // Havia aqui um `setInterval` que subia 1% a cada 300ms e marcava a aula como CONCLUÍDA ao
   // chegar a 80%. Era código morto — `setVideoPlaying(true)` nunca foi chamado em lugar
@@ -388,6 +402,47 @@ export default function Curso() {
   const licaoAnterior = licaoIdx > 0 ? todasLicoes[licaoIdx - 1] : null;
   const proximaLicao = licaoIdx < todasLicoes.length - 1 ? todasLicoes[licaoIdx + 1] : null;
 
+  const seloAbre = (mod) => (
+    <span style={{ flexShrink:0, fontSize:12, fontWeight:800, color:'#92400e', background:'#fffbeb', border:'1px solid #fde68a', borderRadius:20, padding:'3px 9px', whiteSpace:'nowrap' }}>
+      abre {abreQuando(mod.abreEm)}
+    </span>
+  );
+  const itemAula = (lic, mod) => {
+    const ativa = licaoAtiva?.id === lic.id;
+    const pode = podeAssistir(lic, plano, comprouAvulso, curso?.planos_gratis, curso?.gratuito);
+    const detalhe = [mod.licoes.length === 1 ? mod.titulo.split(' — ')[0] : '', lic.duracao, lic.gratis ? 'Grátis' : ''].filter(Boolean).join(' · ');
+    return (
+      <button key={lic.id} className="curso-aula" onClick={()=>irParaLicao(lic)} disabled={!!mod.bloqueado} aria-current={ativa ? 'true' : undefined}
+        style={{ width:'100%', padding:'12px 16px 12px 13px', border:'none', borderLeft:`3px solid ${ativa?curso.cor:'transparent'}`, borderBottom:'1px solid #f1f5f9', background:ativa?curso.cor+'12':undefined, cursor:mod.bloqueado?'default':'pointer', display:'flex', alignItems:'center', gap:12, textAlign:'left', fontFamily:'inherit' }}>
+        <span style={{ flexShrink:0, display:'flex', width:18, justifyContent:'center' }}>
+          {progresso[lic.id] ? <CheckCircle2 size={18} color="#059669"/>
+            : !pode || mod.bloqueado ? <Lock size={15} color="#64748b"/>
+            : ativa ? <Play size={16} color={curso.cor} fill={curso.cor}/>
+            : <span style={{ width:14, height:14, borderRadius:'50%', border:'2px solid #cbd5e1' }}/>}
+        </span>
+        <span style={{ flex:1, minWidth:0 }}>
+          <span style={{ display:'block', fontSize:13.5, fontWeight:ativa?800:600, color:ativa?curso.cor:'#1e293b', lineHeight:1.35 }}>{lic.titulo}</span>
+          {detalhe && <span style={{ display:'block', fontSize:12, color:'#64748b', marginTop:3, lineHeight:1.35 }}>{detalhe}</span>}
+        </span>
+        {mod.bloqueado && seloAbre(mod)}
+      </button>
+    );
+  };
+  // Progresso ilegível não vira 0% (mesma regra da vitrine).
+  const blocoProgresso = progressoErro ? (
+    <div style={{ fontSize:12.5, color:'#64748b' }}>Seu progresso está indisponível agora. As aulas continuam liberadas.</div>
+  ) : (
+    <>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', gap:10, marginBottom:7, fontSize:13, color:'#475569' }}>
+        <span>{concluidas} de {todasLicoes.length} {todasLicoes.length === 1 ? 'aula concluída' : 'aulas concluídas'}</span>
+        <span style={{ fontWeight:800, color:curso.cor }}>{pct}%</span>
+      </div>
+      <div style={{ height:7, background:'#e2e8f0', borderRadius:6, overflow:'hidden' }}>
+        <div style={{ height:7, background:curso.cor, width:`${pct}%`, borderRadius:6, transition:'width 0.4s' }}/>
+      </div>
+    </>
+  );
+
   return (
     // TEMA ÚNICO (19/12, arena): a aula fica no mesmo fundo escuro da vitrine, em vez de voltar ao branco de painel.
     <div style={{ background: VITRINE.fundo, minHeight: 'calc(100vh - 64px)' }}>
@@ -399,7 +454,18 @@ export default function Curso() {
           rolar a lista de módulos até o fim para achar o vídeo. A barra lateral também deixa
           de ser `sticky` no celular, onde grudar no topo só rouba altura útil. */}
       <style>{`
+        /* A coluna cabe na janela e a LISTA rola por dentro: grudada e mais alta que a tela, o fim dela não aparecia. */
+        .curso-lateral{ max-height: calc(100vh - 102px); }
+        .curso-lista{ scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+        .curso-aula{ background: white; transition: background .15s; }
+        .curso-aula:hover:not(:disabled){ background: #f8fafc; }
+        .so-celular{ display: none; }
         @media (max-width: 900px){
+          .so-celular{ display: block; }
+          .so-computador{ display: none; }
+          .curso-acoes > button{ flex: 1; justify-content: center; }
+          .curso-acoes > .curso-marcar{ order: -1; flex: 1 0 100%; }
+          .curso-lateral{ max-height: none; }
           .curso-grid{ grid-template-columns: 1fr !important; }
           .curso-grid > .curso-conteudo{ order: 1; }
           .curso-grid > .curso-lateral{ order: 2; position: static !important; }
@@ -409,146 +475,80 @@ export default function Curso() {
       {/* SIDEBAR */}
       <div className="curso-lateral" style={{ display:'flex', flexDirection:'column', gap:12, position:'sticky', top:82 }}>
 
-        {/* CABEÇALHO DO CURSO — refeito em 11/08 a pedido do dono ("esse quadro azul não está
-            agregando"). Ele tinha razão, e por três motivos concretos:
-              • o monograma "CA" era ruído — e estava QUEBRADO: `capa_url` nunca entrava no
-                objeto do curso, então a arte que ele subiu nunca aparecia ali (bug meu);
-              • havia um ícone de relógio sozinho, sem número, porque curso do banco não tem
-                campo de duração — a tela exibia um dado que não existe;
-              • e o progresso aparecia TRÊS vezes na mesma página: no bloco azul, num card
-                próprio logo abaixo e na barra sob o player.
-            Agora é um cabeçalho branco como o resto da página, com o card de progresso
-            fundido dentro dele — um card a menos — e só informação que existe de verdade. */}
-        <div style={{ background:'white', borderRadius:14, border:'1px solid #e2e8f0', padding:'14px 16px' }}>
-          <button onClick={()=>nav('/membros')}
-            style={{ display:'flex', alignItems:'center', gap:5, background:'transparent', border:'none', padding:0, color:'#64748b', fontSize:12.5, fontWeight:700, cursor:'pointer', marginBottom:10 }}>
-            <ChevronLeft size={14}/> Todos os cursos
-          </button>
-
-          <h2 style={{ margin:'0 0 4px', fontSize:16, fontWeight:900, color:'#0f172a', lineHeight:1.3 }}>{curso.titulo}</h2>
+        {/* CABEÇALHO DO CURSO. O caminho de volta fica só na trilha acima do vídeo (29/12): eram três
+            botões de voltar na mesma tela. */}
+        <div style={{ background:'white', borderRadius:14, border:'1px solid #e2e8f0', padding:'16px', flexShrink:0 }}>
+          <h2 style={{ margin:'0 0 4px', fontSize:17, fontWeight:900, color:'#0f172a', lineHeight:1.3 }}>{curso.titulo}</h2>
           {curso.subtitulo && (
-            <p style={{ margin:'0 0 12px', fontSize:12.5, color:'#64748b', lineHeight:1.5 }}>{curso.subtitulo}</p>
+            <p style={{ margin:0, fontSize:13, color:'#64748b', lineHeight:1.5 }}>{curso.subtitulo}</p>
           )}
 
-          <div style={{ display:'flex', alignItems:'center', gap:7, flexWrap:'wrap', fontSize:12, color:'#64748b', marginBottom:9 }}>
-            <span style={{ display:'inline-flex', alignItems:'center', gap:4 }}>
-              <BookOpen size={12}/> {todasLicoes.length} {todasLicoes.length === 1 ? 'aula' : 'aulas'}
-            </span>
-            <span>·</span>
-            <span>{concluidas} {concluidas === 1 ? 'concluída' : 'concluídas'}</span>
-            {(curso.gratuito || !Number(curso.preco || 0)) && (
-              <><span>·</span><span style={{ color:'#059669', fontWeight:700 }}>Grátis</span></>
-            )}
-          </div>
-
-          <div style={{ height:6, background:'#f1f5f9', borderRadius:6, overflow:'hidden' }}>
-            <div style={{ height:6, background:curso.cor, width:`${pct}%`, borderRadius:6, transition:'width 0.4s' }}/>
-          </div>
+          {/* No celular a barra aparece logo abaixo do vídeo; aqui seria a segunda vez na mesma página. */}
+          <div className="so-computador" style={{ marginTop:14 }}>{blocoProgresso}</div>
 
           {/* Dossiê do curso (08/12, PPA7D): atalho fixo, logo abaixo da barra de progresso. */}
           {curso.tem_dossie && (
             <button type="button" onClick={()=>nav('/membros/dossie')}
-              style={{ marginTop:10, width:'100%', padding:'9px 12px', background:curso.cor, color:'white', border:'none', borderRadius:9, fontSize:13, fontWeight:800, cursor:'pointer', fontFamily:'inherit' }}>
-              📒 Meu Dossiê
+              style={{ marginTop:14, width:'100%', padding:'11px 12px', background:curso.cor+'12', color:curso.cor, border:`1px solid ${curso.cor}40`, borderRadius:10, fontSize:14, fontWeight:800, cursor:'pointer', fontFamily:'inherit', display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
+              <BookOpen size={16}/> Meu Dossiê
             </button>
           )}
 
           {pct === 100 && (
             <div style={{ marginTop:10, display:'flex', alignItems:'center', gap:6, background:'#fef3c7', borderRadius:8, padding:'8px 12px' }}>
-              <Award size={14} color="#f59e0b"/>
-              <span style={{ fontSize:11, fontWeight:700, color:'#92400e' }}>Curso concluído! 🎉</span>
+              <Award size={14} color="#b45309"/>
+              <span style={{ fontSize:12.5, fontWeight:700, color:'#92400e' }}>Curso concluído!</span>
             </div>
-          )}
-
-          {/* Parceiro: link de venda do curso (só cursos do banco, pagos) */}
-          {cursoDb && Number(curso.preco || 0) > 0 && user && (
-            <div style={{ marginTop:12 }}><LinksVendaParceiro tipo="curso" id={curso.id} nome={curso.titulo} escuro/></div>
           )}
         </div>
 
-        {/* Lista de módulos e aulas */}
-        <div style={{ background:'white', borderRadius:14, border:'1px solid #e2e8f0', overflow:'hidden' }}>
-          {curso.modulos.map((mod, mi) => (
+        {/* Lista de aulas. Módulo de UMA aula entra direto na lista: uma gaveta por aula (dias do PPA7D)
+            era um clique a mais em cada uma. Módulo com várias (Bônus) continua agrupado. */}
+        <div ref={listaRef} className="curso-lista" style={{ position:'relative', background:'white', borderRadius:14, border:'1px solid #e2e8f0', overflowX:'hidden', overflowY:'auto', minHeight:0 }}>
+          {curso.modulos.map((mod, mi) => mod.licoes.length === 1 ? itemAula(mod.licoes[0], mod) : (
             <div key={mi}>
-              <button onClick={()=>setModulosAbertos(p=>({...p,[mi]:!p[mi]}))}
-                style={{ width:'100%', padding:'12px 16px', border:'none', background:modulosAbertos[mi]?'#f8fafc':'white', cursor:'pointer', display:'flex', justifyContent:'space-between', alignItems:'center', borderBottom:'1px solid #f1f5f9', textAlign:'left' }}>
-                <div>
-                  <div style={{ fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase', letterSpacing:0.4, marginBottom:2 }}>
-                    Módulo {mi+1}
-                  </div>
-                  <div style={{ fontSize:12, fontWeight:700, color:'#111111', lineHeight:1.3 }}>{mod.titulo.replace(`Módulo ${mi+1} — `, '')}</div>
-                </div>
+              <button onClick={()=>setModulosAbertos(p=>({...p,[mi]:!p[mi]}))} aria-expanded={!!modulosAbertos[mi]}
+                style={{ width:'100%', padding:'13px 16px', border:'none', background:modulosAbertos[mi]?'#f8fafc':'white', cursor:'pointer', display:'flex', justifyContent:'space-between', alignItems:'center', gap:10, borderBottom:'1px solid #f1f5f9', textAlign:'left', fontFamily:'inherit' }}>
+                <div style={{ fontSize:14, fontWeight:800, color:'#111111', lineHeight:1.35 }}>{mod.titulo}</div>
                 {mod.bloqueado
-                  ? <span style={{ fontSize:11, fontWeight:800, color:'#b45309', background:'#fffbeb', border:'1px solid #fde68a', borderRadius:20, padding:'3px 9px', whiteSpace:'nowrap' }}>
-                      {abreQuando(mod.abreEm)}
-                    </span>
-                  : (modulosAbertos[mi] ? <ChevronUp size={14} color="#94a3b8"/> : <ChevronDown size={14} color="#94a3b8"/>)}
+                  ? seloAbre(mod)
+                  : (modulosAbertos[mi] ? <ChevronUp size={16} color="#64748b"/> : <ChevronDown size={16} color="#64748b"/>)}
               </button>
               {/* MÓDULO AINDA FECHADO: diz QUANDO abre, e não só que está fechado. Cadeado sem
                   data é o que faz o aluno escrever para o suporte perguntando se quebrou. */}
               {modulosAbertos[mi] && mod.bloqueado && (
-                <div style={{ padding:'14px 16px', background:'#fffbeb', borderBottom:'1px solid #f1f5f9', fontSize:12.5, color:'#92400e', lineHeight:1.6 }}>
+                <div style={{ padding:'14px 16px', background:'#fffbeb', borderBottom:'1px solid #f1f5f9', fontSize:13, color:'#92400e', lineHeight:1.6 }}>
                   Este módulo abre <strong>{abreQuando(mod.abreEm)}</strong>. As aulas vão aparecer aqui
-                  automaticamente — não precisa fazer nada.
+                  automaticamente. Não precisa fazer nada.
                 </div>
               )}
-              {modulosAbertos[mi] && !mod.bloqueado && mod.licoes.map((lic) => {
-                const ativa = licaoAtiva?.id === lic.id;
-                const feita = progresso[lic.id];
-                const pode = podeAssistir(lic, plano, comprouAvulso, curso?.planos_gratis, curso?.gratuito);
-                return (
-                  <button key={lic.id} onClick={()=>irParaLicao(lic)}
-                    style={{ width:'100%', padding:'10px 16px 10px 24px', border:'none', borderBottom:'1px solid #f8fafc', background:ativa?curso.cor+'12':'white', cursor:'pointer', display:'flex', alignItems:'center', gap:10, textAlign:'left', transition:'background 0.15s' }}
-                    onMouseEnter={e=>{ if(!ativa) e.currentTarget.style.background='#f8fafc'; }}
-                    onMouseLeave={e=>{ if(!ativa) e.currentTarget.style.background='white'; }}>
-                    <div style={{ flexShrink:0 }}>
-                      {feita
-                        ? <CheckCircle2 size={16} color="#10b981"/>
-                        : !pode
-                          ? <Lock size={14} color="#94a3b8"/>
-                          : <div style={{ width:16, height:16, borderRadius:'50%', border:`2px solid ${ativa?curso.cor:'#cbd5e1'}`, background:ativa?curso.cor:'transparent', display:'flex', alignItems:'center', justifyContent:'center' }}>
-                              {ativa && <div style={{ width:6, height:6, background:'white', borderRadius:'50%' }}/>}
-                            </div>}
-                    </div>
-                    <div style={{ flex:1, minWidth:0 }}>
-                      <div style={{ fontSize:12, fontWeight:ativa?700:500, color:ativa?curso.cor:'#334155', lineHeight:1.3, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-                        {/* Sem o ✅ aqui: o ícone circulado à ESQUERDA já sinaliza a aula feita,
-                            e o dono já pediu emoji fora do produto ("não fica profissional").
-                            Dois sinais para o mesmo fato é ruído, não reforço. */}
-                        {lic.titulo}
-                      </div>
-                      {/* Só renderiza o que existe: `duracao` não é campo de curso do banco,
-                         e um <span> vazio dentro de um flex com gap deixa um buraco. */}
-                      {(lic.duracao || lic.gratis) && (
-                        <div style={{ fontSize:10, color:'#94a3b8', marginTop:2, display:'flex', gap:6 }}>
-                          {lic.duracao && <span>{lic.duracao}</span>}
-                          {lic.gratis && <span style={{ color:'#10b981', fontWeight:600 }}>Grátis</span>}
-                        </div>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
+              {modulosAbertos[mi] && !mod.bloqueado && mod.licoes.map((lic) => itemAula(lic, mod))}
             </div>
           ))}
         </div>
+
+        {/* Links de venda: só para parceiro, recolhidos e fora do cartão do curso (mesma regra da Área de Membros). */}
+        {cursoDb && Number(curso.preco || 0) > 0 && (
+          <LinksVendaParceiro tipo="curso" id={curso.id} nome={curso.titulo} soParceiro recolhido
+            style={{ background:'white', borderRadius:14, border:'1px solid #e2e8f0', flexShrink:0 }}/>
+        )}
       </div>
 
       {/* ÁREA DE CONTEÚDO */}
       <div className="curso-conteudo" style={{ display:'flex', flexDirection:'column', gap:16, minWidth:0 }}>
 
-        {/* Breadcrumb */}
-        <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:13, color:VITRINE.textoSuave, flexWrap:'wrap' }}>
+        {/* Trilha: um botão de volta e o caminho. O nome da aula já é o título logo abaixo do vídeo. */}
+        <div style={{ display:'flex', alignItems:'center', gap:8, fontSize:13.5, color:VITRINE.textoSuave, minWidth:0 }}>
           {cursoDb && (
             <button onClick={()=>{ setEmVitrine(true); window.scrollTo({ top: 0 }); }}
-              style={{ display:'inline-flex', alignItems:'center', gap:4, background:'#0B1B33', color:'white', border:'none', borderRadius:8, padding:'6px 12px', fontSize:12.5, fontWeight:700, cursor:'pointer', marginRight:6 }}>
-              <ChevronLeft size={14}/> Voltar às aulas
+              style={{ flexShrink:0, display:'inline-flex', alignItems:'center', gap:4, background:'#0B1B33', color:'white', border:`1px solid ${VITRINE.vidroBorda}`, borderRadius:8, padding:'8px 14px', fontSize:13, fontWeight:700, cursor:'pointer', marginRight:4 }}>
+              <ChevronLeft size={15}/> Voltar ao curso
             </button>
           )}
-          <span style={{ cursor:'pointer', color:VITRINE.dourado, fontWeight:600 }} onClick={()=>nav('/membros')}>Membros</span>
-          <ChevronRight size={13}/>
-          <span>{curso.titulo}</span>
-          {licaoAtiva && <><ChevronRight size={13}/><span>{licaoAtiva.titulo}</span></>}
+          <button type="button" onClick={()=>nav('/membros')}
+            style={{ flexShrink:0, background:'none', border:'none', padding:'8px 0', fontSize:13.5, fontFamily:'inherit', cursor:'pointer', color:VITRINE.dourado, fontWeight:600 }}>Membros</button>
+          <ChevronRight size={14} style={{ flexShrink:0 }}/>
+          <span style={{ minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{curso.titulo}</span>
         </div>
 
         {licaoAtiva && (
@@ -595,24 +595,6 @@ export default function Curso() {
                 <div style={{ padding:'22px 24px' }}>
                   <DicaAudioIOS style={{ marginBottom:14 }} />
 
-                  {/* PROGRESSO JUNTO DO VÍDEO (pedido do dono, 11/08). A barra existia só na
-                      barra lateral — que no celular agora fica DEPOIS do player, ou seja, fora
-                      de vista justamente na hora em que ela importa: logo após assistir. Aqui
-                      ela responde "quanto falta" sem rolar a página. */}
-                  <div style={{ marginBottom:16 }}>
-                    <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', marginBottom:6 }}>
-                      <span style={{ fontSize:11.5, fontWeight:700, color:'#475569', textTransform:'uppercase', letterSpacing:0.4 }}>Seu progresso no curso</span>
-                      <span style={{ fontSize:13, fontWeight:900, color:curso.cor }}>{pct}%</span>
-                    </div>
-                    <div style={{ height:7, background:'#f1f5f9', borderRadius:6, overflow:'hidden' }}>
-                      <div style={{ height:7, background:curso.cor, width:`${pct}%`, borderRadius:6, transition:'width 0.4s' }}/>
-                    </div>
-                    <div style={{ fontSize:11.5, color:'#94a3b8', marginTop:5 }}>
-                      {concluidas} de {todasLicoes.length} {todasLicoes.length === 1 ? 'aula concluída' : 'aulas concluídas'}
-                      {concluidas === todasLicoes.length && todasLicoes.length > 0 ? ' · curso completo 🎉' : ''}
-                    </div>
-                  </div>
-
                   {/* ORDEM DE LEITURA DO YOUTUBE (pedido do dono, 11/08): título primeiro,
                       metadados em uma linha discreta logo abaixo, DEPOIS a barra de ações, e a
                       descrição num card cinza no fim. Antes o título vinha atrás de um rótulo
@@ -635,36 +617,39 @@ export default function Curso() {
                   </div>
 
                   <div style={{ display:'flex', justifyContent:'flex-start', alignItems:'center', marginBottom:16, flexWrap:'wrap', gap:8, paddingBottom:16, borderBottom:'1px solid #f1f5f9' }}>
-                    <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+                    <div className="curso-acoes" style={{ display:'flex', gap:10, flexWrap:'wrap', width:'100%' }}>
                       {licaoAnterior && (
                         <button onClick={()=>irParaLicao(licaoAnterior)}
-                          style={{ padding:'7px 12px', border:'1px solid #e2e8f0', borderRadius:8, fontSize:12, fontWeight:600, cursor:'pointer', background:'white', color:'#475569', display:'flex', alignItems:'center', gap:5 }}>
-                          <ArrowLeft size={13}/> Anterior
+                          style={{ padding:'11px 16px', border:'1px solid #e2e8f0', borderRadius:10, fontSize:13.5, fontWeight:600, cursor:'pointer', background:'white', color:'#475569', display:'flex', alignItems:'center', gap:5 }}>
+                          <ArrowLeft size={15}/> Anterior
                         </button>
                       )}
                       {!progresso[licaoAtiva.id] ? (
-                        <button onClick={()=>marcarConcluida(licaoAtiva.id)}
-                          style={{ padding:'7px 16px', background:curso.cor, color:'white', border:'none', borderRadius:8, fontWeight:700, fontSize:12, cursor:'pointer', display:'flex', alignItems:'center', gap:5 }}>
-                          <CheckCircle2 size={13}/> Marcar como assistida
+                        <button className="curso-marcar" onClick={()=>marcarConcluida(licaoAtiva.id)}
+                          style={{ padding:'11px 18px', background:curso.cor, color:'white', border:'none', borderRadius:10, fontWeight:700, fontSize:13.5, cursor:'pointer', display:'flex', alignItems:'center', gap:5 }}>
+                          <CheckCircle2 size={15}/> Marcar como assistida
                         </button>
                       ) : (
                         // Clicável para DESMARCAR: marcar por engano acontece, e sem volta a
                         // pessoa fica com o curso "completo" sem ter assistido — e o pop-up de
                         // boas-vindas, que lê este mesmo progresso, some para sempre.
-                        <button onClick={()=>marcarConcluida(licaoAtiva.id, false)}
+                        <button className="curso-marcar" onClick={()=>marcarConcluida(licaoAtiva.id, false)}
                           title="Clique para desmarcar"
-                          style={{ display:'flex', alignItems:'center', gap:6, padding:'7px 12px', background:'#d1fae5', border:'1px solid #a7f3d0', borderRadius:8, fontSize:12, fontWeight:700, color:'#065f46', cursor:'pointer' }}>
-                          <CheckCircle2 size={13}/> Aula assistida
+                          style={{ display:'flex', alignItems:'center', gap:6, padding:'11px 16px', background:'#d1fae5', border:'1px solid #a7f3d0', borderRadius:10, fontSize:13.5, fontWeight:700, color:'#065f46', cursor:'pointer' }}>
+                          <CheckCircle2 size={15}/> Aula assistida
                         </button>
                       )}
                       {proximaLicao && (
                         <button onClick={()=>irParaLicao(proximaLicao)}
-                          style={{ padding:'7px 12px', background:'#111111', color:'white', border:'none', borderRadius:8, fontSize:12, fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:5 }}>
-                          Próxima <ArrowRight size={13}/>
+                          style={{ padding:'11px 16px', marginLeft:'auto', background:'#111111', color:'white', border:'none', borderRadius:10, fontSize:13.5, fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:5 }}>
+                          Próxima <ArrowRight size={15}/>
                         </button>
                       )}
                     </div>
                   </div>
+
+                  {/* No celular a barra lateral vem depois do player: aqui a barra responde "quanto falta" sem rolar. */}
+                  <div className="so-celular" style={{ marginBottom:16 }}>{blocoProgresso}</div>
 
                   {/* Card de descrição no formato do YouTube: cinza, cantos arredondados, sem
                       barra colorida — a informação é o texto, não a moldura. Aula sem descrição
@@ -763,8 +748,9 @@ export default function Curso() {
                 </button>
               </div>
             ) : (
-            <div style={{ background:'white', borderRadius:14, border:'1px solid #e2e8f0', padding:'16px 20px' }}>
-              <div style={{ fontSize:11, fontWeight:800, color:'#475569', textTransform:'uppercase', letterSpacing:0.5, marginBottom:12 }}>A seguir no curso</div>
+            // Só no celular: no computador a lista ao lado já mostra as próximas aulas.
+            <div className="so-celular" style={{ background:'white', borderRadius:14, border:'1px solid #e2e8f0', padding:'16px 20px' }}>
+              <div style={{ fontSize:12, fontWeight:800, color:'#475569', textTransform:'uppercase', letterSpacing:0.5, marginBottom:12 }}>A seguir no curso</div>
               <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
                 {todasLicoes.slice(licaoIdx+1, licaoIdx+4).map((lic) => (
                   <button key={lic.id} onClick={()=>irParaLicao(lic)}

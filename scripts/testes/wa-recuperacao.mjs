@@ -37,6 +37,26 @@ const sb = async (m, p, b) => {
 const enviar = async (tel) => { if (tel === '2') throw new Error('meta'); foi.push(tel); return 'w'; };
 assert.deepEqual(await enviarRecuperacoes({ sb, enviar, agoraMs: t('2026-12-16T13:00Z') }), { enviadas: 1, puladas: 0, falhas: 1 });
 await enviarRecuperacoes({ sb, enviar, agoraMs: t('2026-12-16T13:01Z') }); assert.deepEqual(foi, ['1'], 'não repete'); assert.equal(estado[2], 'erro');
+// 29/12: a fila passa pela conferência das respostas do Fred. Texto errado volta a rascunho, avisa o dono e não sai.
+{
+  const rodar = async (texto, falas = ['oi'], quebra = false) => {
+    let sit = 'liberado', motivo = null; const env = [], avisos = [];
+    const banco = async (m, p, b) => {
+      if (p.startsWith('wa_recuperacao?situacao')) return sit === 'liberado' ? [{ ...l, id: 1, telefone: '1', texto }] : [];
+      if (m === 'GET' && p.startsWith('wa_mensagens')) { if (quebra) throw new Error('banco'); return falas.map((x) => ({ texto: x })); }
+      if (m === 'GET') return [{ ...c }];
+      if (m === 'PATCH') { sit = b.situacao; motivo = b.motivo; return [{ id: 1 }]; }
+      return null;
+    };
+    const out = await enviarRecuperacoes({ sb: banco, enviar: async (_t, x) => { env.push(x); return 'w'; }, avisar: async (a) => avisos.push(a), agoraMs: t('2026-12-16T13:00Z') });
+    return { out, sit, motivo, env, avisos };
+  };
+  let r = await rodar('Até o fim de janeiro, a conversa é só por vídeo. A partir de fevereiro, também pode ser presencial em Barueri.');
+  assert.equal(r.sit, 'rascunho'); assert.match(r.motivo, /presencial/); assert.equal(r.env.length, 0); assert.equal(r.avisos.length, 1); assert.equal(r.out.seguradas, 1);
+  r = await rodar('Em qual cidade ou região fica o imóvel que você quer arrematar?', ['Oi! Quero a assessoria para arrematar meu imóvel.']); assert.equal(r.sit, 'rascunho'); assert.equal(r.env.length, 0);
+  for (const bom of ['A conversa com o especialista é somente por vídeo, também em fevereiro.', 'Você quer aprender a arrematar por conta própria ou prefere que a nossa equipe faça isso por você?']) { r = await rodar(bom); assert.equal(r.sit, 'enviado'); assert.deepEqual(r.env, [bom], 'sai igual ao aprovado'); assert.equal(r.avisos.length, 0); }
+  const w = console.warn; console.warn = () => {}; r = await rodar('Oi', [], true); console.warn = w; assert.equal(r.sit, 'liberado', 'sem conseguir conferir, espera'); assert.equal(r.env.length, 0);
+}
 const nossas = [{ autor: 'equipe', texto: 'Estamos AO VIVO\n\n[Já entrei · Agora não]' }];
 assert.match(respostaDoBotao({ falas: ['Agora não'], nossas, replay: cfg }).texto, /transmitida de novo.*link por aqui/); assert.equal(respostaDoBotao({ falas: ['Agora não'], nossas }).acao, 'agora_nao');
 const ses = { ...cfg, sessoes: ['2026-12-16T23:00:00Z', '2026-12-17T23:00:00Z'] };

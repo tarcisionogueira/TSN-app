@@ -10,6 +10,7 @@ import { lerDossie, VOCABULARIO_DOSSIE } from './_wa-dossie.js';
 import { lerPedidoAcervo } from './_wa-acervo.js';
 import { semMarkdown } from '../src/utils/semMarkdown.js';
 import { GATILHOS, SEM_INSISTIR, NAO_FECHOU } from './_gatilhos.js';
+import { semImovelDela, semPresencial } from './_wa-mal-entendido.js';
 import { SEM_IMOVEL, falouDeImovel, pediuAcervo, NAO_SUGIRA, semSugerir, alertaIndevido, NAO_PROMETA_ALERTA } from './_wa-sem-imovel.js';
 import { textoLeilao, planoCompleto, ensinaLeilao, semEnsinar, NAO_ENSINE, notaDaDuvida, minimoErrado, CORRIJA_MINIMO, comMinimoCerto, revisarConsorcio, corrigirFinanciamento } from './_conhecimento-leilao.js';
 
@@ -285,6 +286,12 @@ export async function responderSuporte({ mensagens, memoria, canal = 'site', api
     textoIa = refeita && !minimoErrado(refeita) ? refeita : comMinimoCerto(refeita || textoIa);
   }
   textoIa = corrigirFinanciamento(revisarConsorcio(textoIa, nota, mensagens));
+  // 29/12: "meu imóvel" é a frase do anúncio, e a conversa com o especialista é só por vídeo (acompanhamento presencial é de cliente).
+  if (canal === 'whatsapp' && textoIa && !completo) {
+    const dela = (l) => l.filter((m) => m.autor_tipo === 'cliente').map((m) => m.conteudo);
+    const todas = mensagens || [];
+    textoIa = semPresencial(semImovelDela(textoIa, dela(todas)), dela(todas.slice(todas.findLastIndex((m) => m.autor_tipo !== 'cliente') + 1)));
+  }
   let resposta = textoIa
     || 'Não consegui processar sua mensagem no momento. Passei a sua conversa para a nossa equipe. [[ESCALAR]]';
   // [[BUG]] = falha de plataforma (registra p/ correção) — também aciona um humano (escalar).

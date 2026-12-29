@@ -13,7 +13,7 @@
  */
 export const config = { runtime: 'nodejs', maxDuration: 10 };
 
-import { conferirClique, decodificarClique, BASE_EMAIL } from './_link-email.js';
+import { conferirClique, decodificarClique, carimbarClique, BASE_EMAIL } from './_link-email.js';
 
 const SB_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -77,15 +77,8 @@ export default async function handler(req, res) {
       const agora = new Date().toISOString();
       await Promise.all([
         registrarInteresse(userId, tipo, caminho),
-        // 1. Carimba o e-mail mais recente deste tipo que ainda não tinha clique. É o que
-        //    faz `emails_log.clicado_em` deixar de ser sempre nulo — a coluna existe desde
-        //    sempre e nunca foi preenchida, porque só o webhook do Resend a alimentava.
-        sb(`emails_log?user_id=eq.${encodeURIComponent(userId)}&tipo=eq.${encodeURIComponent(tipo)}` +
-           `&clicado_em=is.null&order=enviado_em.desc&limit=1`, {
-          method: 'PATCH',
-          headers: { Prefer: 'return=minimal' },
-          body: JSON.stringify({ clicado_em: agora }),
-        }),
+        // 1. Carimba o último e-mail deste tipo (uma vez só; ver carimbarClique).
+        carimbarClique(sb, userId, tipo, agora),
         // 2. E entra no Cliente 360, que é o ponto: o clique passa a viver ao lado do resto
         //    do que a pessoa fez, e não num painel separado de terceiro.
         sb('atividade_log', {

@@ -9,7 +9,8 @@ const JANELA_MS = 7 * 86400e3;
 const PAGANTES = /^(top2|assessorado|clube|combo|veiculos)(_anual)?$/;
 const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export const TEXTO_REGISTRADO = 'Recebi o seu comprovante, obrigado! Já ficou registrado aqui na conversa.\n\nO acesso é liberado automaticamente assim que o pagamento for compensado. Se precisar de algo, é só me chamar por aqui.';
+// 29/12, dono: sem compra no banco, nunca dizer que o comprovante ou o pagamento foi recebido. O texto vale também se a leitura da foto errar.
+export const TEXTO_REGISTRADO = 'Recebi a sua imagem. O pagamento ainda não aparece aqui no sistema, então não consigo confirmar a compra por ela.\n\nSe você já pagou, o acesso é liberado automaticamente assim que o pagamento for compensado. Se precisar de algo, é só me chamar por aqui.';
 export const TEXTO_CONFIRMADO = 'Recebi o seu comprovante, obrigado! O pagamento já consta como confirmado e o seu acesso está liberado.\n\nSe tiver qualquer dificuldade para entrar, me avisa por aqui.';
 
 /** Quando saiu o link de venda mais recente (ms), ou null. `enviadas` = [{ texto, criado_em }]. Puro. */

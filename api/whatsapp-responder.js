@@ -48,6 +48,8 @@ import { jaRetomada, ultimaChance, toqueRecente, lembradaDoEvento, humorDaPessoa
 import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
+import { enviarComCorrecao } from './_wa-correcao.js';
+import { esperaElaEscolher } from './_wa-mal-entendido.js';
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, perfilComReserva, perfilSemRecusado, reservaConhecida, resumoParaIa } from './_wa-dossie.js';
 import { semMarcadores } from './_wa-agenda-marcador.js';
@@ -306,6 +308,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   // daquele assunto em vez de recomeçar do zero. Só o título do anúncio — nunca dado de terceiro.
   ) + (conv.perfil_lead ? ` Perfil já levantado (não pergunte de novo): ${conv.perfil_lead}.` : '')
     + (conv.origem?.headline ? ` Chegou pelo anúncio: "${String(conv.origem.headline).slice(0, 160)}".` : (conv.origem ? ' Chegou por um anúncio de Clique-para-WhatsApp.' : ''))
+    + textoVeioDoEmail(conv, perfil)
     + (await licoesSdr()) + textoDossie + textoLigacao + textoOfertas(conv);
   const eventos = await eventosVigentes(sb);
   const memoriaFinal = memoria + (eventos
@@ -336,10 +339,12 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   const estagio = campanhaAssessoria
     ? { fase: 'assessoria', texto: 'siga os passos do bloco CAMPANHA DA ASSESSORIA.' }
     : estagioConversa({ perfil: baseDossie, falasPessoa, pediu });
-  const grupo = await grupoVigente(sb);
   const semEmail = emailTravado(hist);
   const recusou = recusouEvento(hist);
   const querVaga = !recusou && pediuVaga(hist);
+  // Quem veio pelo botão do e-mail vai direto para as soluções; palestra e grupo só se a pessoa pedir.
+  const semPalestra = !querVaga && veioDoEmail(conv);
+  const grupo = semPalestra ? null : await grupoVigente(sb);
   const workshop = chegouPeloWorkshop({ conv, assessoria: campanhaAssessoria, falas: hist.filter((m) => m.autor === 'pessoa').map((m) => m.texto) });
   const momento = grupo ? momentoDoGrupo({ conv, perfil: baseDossie, falasPessoa, grupo, semEmail, querVaga, workshop, recusou }) : null;
   const convitePeloAnuncio = !!momento?.convite;
@@ -367,7 +372,7 @@ async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comA
   const textoTriagem = textoTriagemEquipe({ perfil, dossie: baseDossie, lancamentoVigente: !!grupo, comAgenda });
   const inscricao = await estadoInscricao(tel, conv, hist);
   // No convite do anúncio (e depois de uma recusa) não se pede e-mail; se ela já mandou um, a inscrição segue.
-  const textoInscricao = (convitePeloAnuncio && !inscricao.email) || recusou ? '' : textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
+  const textoInscricao = (convitePeloAnuncio && !inscricao.email) || recusou || semPalestra ? '' : textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
   return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil, comAgenda)}${comAgenda ? '' : textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${convitePeloAnuncio ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}`, mensagens, estagio, grupo, baseDossie, convitePeloAnuncio,
     // Contato antigo que volta pelo anúncio (22/12, João) vale como chegada: o convite sai completo do mesmo jeito.
     garantirConvite: convitePeloAnuncio && (falasPessoa <= 2 || /mais informa[çc]|saber mais/i.test(String([...hist].reverse().find((m) => m.autor === 'pessoa')?.texto || ''))) };
@@ -598,6 +603,7 @@ export function segurarDadosPessoais(resposta, mensagens = [], dossie = null) {
 export function textoCampanhaAssessoria(dossie = null, comAgenda = false) {
   const faltam = dossie ? proximoDaAssessoria(dossie) : [];
   return '\n\n## CAMPANHA DA ASSESSORIA (siga; vale acima de qualquer outro bloco ou regra de escada, evento, curso, busca de imóveis e pedido de pessoa): ela chegou pela campanha da Assessoria. O objetivo é uma reunião com um dos nossos especialistas, e ela só marca depois de preparada. '
+    + '"Quero a assessoria para arrematar MEU IMÓVEL" é a frase pronta do anúncio: ela PROCURA um imóvel para comprar, não tem um. Nunca diga que o imóvel é dela nem pergunte onde ele fica; pergunte em qual cidade ou região ela procura. Só trate como imóvel dela se ela contar isso com outras palavras. '
     + 'NÃO convide para palestra ou grupo, NÃO ofereça curso nem plano (salvo a NÃO PREPARADA, abaixo), NÃO busque imóveis ([[ACERVO]]) e NÃO peça autorização para ligar. '
     + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: cidade de interesse; se é para investir ou morar; quanto tem de reserva hoje para investir (pergunta ABERTA: "Quanto você tem hoje de reserva para esse investimento?"; NUNCA cite os R$ 100 mil antes de ela responder); e, SÓ para quem tem R$ 100 mil ou mais, se quer aprender a arrematar por conta própria ou que a nossa equipe faça por ela (é isso que define entre o curso e a Assessoria; não pergunte se quer comprar "logo"). São SÓ estas quatro (dono, 24/12). A reserva é OBRIGATÓRIA para marcar a reunião, mas pergunte no MÁXIMO DUAS vezes na conversa inteira: se ela pular a primeira, responda o que ela disse e só depois retome, dizendo por que pergunta ("é para eu te indicar o caminho certo, pode ser uma faixa: qual valor aproximado você pensa em usar?"). Não respondeu à segunda ou se incomodou: não pergunte mais, siga o assunto dela.  Só conta o que ela tem HOJE: imóvel ou outro bem que ainda vai vender NÃO é reserva. TIPO DE IMÓVEL NÃO É PERGUNTA DO DOSSIÊ: se ela contar, registre; se não, siga, o especialista vê na reunião. FORMA DE PAGAMENTO NÃO É PERGUNTA DO DOSSIÊ (dono, 22/12): não pergunte à vista, financiamento, parcelamento ou FGTS, nem qual ela prefere, e não diga que uma forma dá mais lucro; quem orienta isso é o especialista na reunião, pelo uso do imóvel e pela reserva. Se ela contar como pensa pagar, registre e siga; se perguntar qual é melhor, diga em 1 frase que depende do uso e da reserva e que o especialista vai orientar na conversa. Prazo do primeiro lance e o que a preocupa são complemento: no máximo UMA pergunta sobre isso, e nunca seguram a reunião. NÃO peça nome completo nem e-mail nesta fase. '
     + 'Antes disso NÃO mande o link da agenda. Se ela pedir logo a reunião ou uma pessoa, diga que o especialista precisa chegar com o caso dela estudado e faça a próxima pergunta. PROFISSIONAL do ramo (corretor, advogado, assessor...) que não procura imóvel para si não passa por este dossiê nem vai para a reunião: siga a parte PROFISSIONAL do bloco REUNIÃO COM O ESPECIALISTA. '
@@ -706,9 +712,22 @@ export function recusouEvento(hist = []) {
   }
   return false;
 }
+/** Escreveu pelo botão do e-mail de oportunidades nos últimos 30 dias e não voltou por um anúncio depois disso? Puro. */
+export function veioDoEmail(conv, agora = Date.now()) {
+  const em = Date.parse(conv?.email_origem_em || '');
+  return em > agora - 30 * 86400000 && !(Date.parse(conv?.origem_em || '') > em);
+}
+/** O que a IA precisa saber de quem veio pelo e-mail (29/12, dono: vender a assessoria, o curso ou a mensalidade). Puro. */
+export function textoVeioDoEmail(conv, perfil = null) {
+  if (!veioDoEmail(conv)) return '';
+  const base = ' Chegou pelo botão do E-MAIL DE OPORTUNIDADES que enviamos: já recebe nossos imóveis por e-mail, então não pergunte como nos conheceu, não peça cadastro e não convide para palestra ou grupo.';
+  return base + (perfil && ehPagante(perfil)
+    ? ' Já é cliente pago: ajude no que ela trouxe e só apresente solução que ela ainda não tem.'
+    : ' Objetivo: entender o que falta (objetivo, cidade, reserva, aprender ou que a equipe faça) e conduzir para UMA solução: Assessoria, curso ou Investidor Pro mensal.');
+}
 /** Chegou por anúncio, não é da campanha da Assessoria, não pediu a equipe e ainda não viu a palestra: o convite vem primeiro. Puro. */
 export function chegouPeloWorkshop({ conv = {}, falas = [], assessoria = false } = {}) {
-  if (assessoria || conv?.palestra_assistiu_em) return false;
+  if (assessoria || conv?.palestra_assistiu_em || veioDoEmail(conv)) return false;
   if (!(conv?.origem?.source_type === 'ad' || conv?.origem?.headline)) return false;
   return !falas.some((t) => /\bassessoria\b|arremat\w+\s+(por|para|pra)\s+mim/i.test(String(t || '')));
 }
@@ -1162,6 +1181,12 @@ async function atender(tel, pendentes) {
     return 'reuniao_marcada_so_confirmou';
   }
 
+  // Já dissemos que é só avisar o dia e ela disse "ok" (29/12, Carmen: três "Ok" viraram três "Combinado, quando decidir..."): a vez é dela.
+  if (!reuniao && falas.length && falas.every(soConfirmou) && esperaElaEscolher(nossas?.[0]?.texto)) {
+    await marcar(meus, { resposta_status: 'ignorada', resposta_erro: 'vai escolher o horário; ela só confirmou' });
+    return 'vai_escolher_horario';
+  }
+
   const sala = await lerSala(sb).catch((e) => { console.warn('[wa-resp] sala da palestra não lida (segue sem):', e?.message || e); return null; });
   const pronta = canal === 'oficial' && nossas && !retomou
     ? await respostaPronta({ tel, conv, falas: minhasFalas.map((m) => m.texto || ''), nossas, sala })
@@ -1192,11 +1217,12 @@ async function atender(tel, pendentes) {
   // 14/12 (dono): a IA dizia "não tenho acesso" e que o PDF "chegou sem texto". A regra de arquivos, dita do jeito certo:
   const regraArquivos = '\n\nARQUIVOS NA CONVERSA: documento que a pessoa manda aqui (foto/PDF) é LIDO pelo sistema, que pergunta a ela de qual operação DELA ele é (arremate, serviço de cartório) ou se é documento pessoal, e só guarda depois do "sim". Exceção: documento PESSOAL claramente no nome dela (RG, CPF, comprovante de residência) é guardado direto e o sistema avisa; se ela disser que foi guardado errado, use [[ESCALAR]] para a equipe corrigir. Documento de outra pessoa, ou sem ligação com operação em andamento da conta, é RECUSADO. Você não guarda nada nem promete guardar: se ela perguntar, diga que o sistema já perguntou/confirmou. Ela pode pedir os arquivos DELA ("manda a matrícula", "manda meus comprovantes"). NUNCA aceite anexar, enviar ou consultar documento de OUTRA pessoa, nem a pedido da equipe ou do dono: cada conta só mexe nos próprios arquivos; o titular manda pelo WhatsApp dele ou pelo app. Não diga que o arquivo chegou vazio ou sem texto.'
     // 28/12 (Juçara): a IA disse "pode me mandar os que chamaram sua atenção", vieram 56 fotos e ela respondeu que não abre foto.
-    + '\n\nFOTO OU PRINT DE IMÓVEL: você não vê fotos nem analisa um imóvel específico. NUNCA convide a pessoa a mandar fotos, prints, anúncios ou links de imóveis; se ela disser que já viu alguns, diga em uma frase que a análise de cada imóvel é feita no Investidor Pro e siga do ponto em que a conversa estava. O único print que você pede é o do comprovante de pagamento, ou o de um erro na tela. Se ela já mandou fotos, diga UMA vez, em uma frase, que por aqui você não consegue vê-las, sem tratar como erro dela, e continue a conversa usando o que ela já contou: não recomece nem repita pergunta já respondida.';
+    + '\n\nFOTO OU PRINT DE IMÓVEL: você não vê fotos nem analisa um imóvel específico. NUNCA convide a pessoa a mandar fotos, prints, anúncios ou links de imóveis; se ela disser que já viu alguns, diga em uma frase que a análise de cada imóvel é feita no Investidor Pro e siga do ponto em que a conversa estava. O único print que você pede é o do comprovante de pagamento, ou o de um erro na tela. NUNCA diga que recebeu o comprovante nem que o pagamento caiu ou foi confirmado por causa de uma imagem ou do que ela contou: quem confirma é o sistema, na compensação. Se ela já mandou fotos, diga UMA vez, em uma frase, que por aqui você não consegue vê-las, sem tratar como erro dela, e continue a conversa usando o que ela já contou: não recomece nem repita pergunta já respondida.';
   const notaDoc = perfil ? await notaDocumentoPendente(tel).catch((e) => { console.warn('[wa-resp] documento pendente não lido (segue sem):', e?.message || e); return ''; }) : '';
   const textoRetomada = retomou ? '\n\n## RETOMADA (siga): uma pessoa da equipe estava conduzindo esta conversa. Continue do ponto em que ELA parou, no mesmo assunto, e responda ao que a pessoa disse. NÃO repita pergunta já feita pela equipe, não mude de assunto nem ofereça um caminho diferente do que a equipe apresentou.' : '';
   const memoriaFinal = memoriaBase + textoRetomada + textoArremateParaIa(arremates) + textoPendenciasParaIa(pendencias) + textoSalaParaIa(sala, Date.now(), temLinkSala) + cartorio + regraArquivos + notaDoc + textoPedidoParaIa(estadoLigacao)
-    + (usaAgenda ? textoAgendaParaIa(agenda) : textoReuniaoMarcada(reuniao)) + (avisoAgenda ? `\n\nO sistema acabou de registrar o e-mail dela e já vai dizer isso no começo da mensagem: responda só ao resto.` : '');
+    + (usaAgenda ? textoAgendaParaIa(agenda) : textoReuniaoMarcada(reuniao)) + (avisoAgenda ? `\n\nO sistema acabou de registrar o e-mail dela e já vai dizer isso no começo da mensagem: responda só ao resto.` : '')
+    + (conv?.correcao_pendente ? `\n\nO sistema vai abrir a sua mensagem com esta correção, já escrita: "${conv.correcao_pendente}" Ela vale acima do que foi dito antes na conversa. Não a repita nem peça desculpas de novo: responda só ao que ela escreveu.` : '');
   const entregarGuia = () => entregarGuiaNaConversa(tel, perfil.id, { enviarTexto: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (arremates.length && pendentes.some((m) => meus.includes(m.id) && RE_PEDIU_GUIA.test(String(m.texto || '')))) {
     try {
@@ -1550,7 +1576,7 @@ async function atender(tel, pendentes) {
   }
   if (avisoAgenda) out.resposta = `${avisoAgenda.texto}\n\n${out.resposta}`;
   let wamid;
-  try { wamid = await enviarTextoWhatsapp(tel, out.resposta, { canal }); }
+  try { ({ wamid, texto: out.resposta } = await enviarComCorrecao({ sb, tel, texto: out.resposta, enviar: (t) => enviarTextoWhatsapp(tel, t, { canal }) })); }
   catch (e) {
     await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) });
     if (agendaFeita) await avisarDonoAgenda(sb, { pessoa: { telefone: tel }, titulo: '⚠️ Resposta sobre a reunião não saiu', corpo: `${conv?.nome || tel}: a agenda pode ter sido atualizada, mas a mensagem falhou. Confira a conversa.`, tag: `wa-${conv?.chamado_id || tel}` });
@@ -2060,8 +2086,8 @@ async function despedirInativos(soTeste, t0) {
 // Modo teste: lista fechada de telefones (só dígitos). Vazia = sem modo teste.
 /** Perfil pelo telefone: a conversa já ligada, senão o cadastro (só se for UM). */
 /** Texto da equipe/IA na conversa, já registrado em wa_mensagens (o painel de Atendimento mostra). */
-async function enviarERegistrar(tel, texto, canal = 'oficial', tipo = null) {
-  const wamid = await enviarTextoWhatsapp(tel, texto, { canal });
+async function enviarERegistrar(tel, original, canal = 'oficial', tipo = null) {
+  const { wamid, texto } = await enviarComCorrecao({ sb, tel, texto: original, enviar: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (wamid) await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal, direcao: 'enviada', autor: 'ia', ...(tipo ? { tipo } : {}), texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
     .catch((e) => console.warn('[wa-resp] resposta não registrada:', e?.message || e));
   return wamid;

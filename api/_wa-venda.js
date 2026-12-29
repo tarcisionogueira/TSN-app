@@ -3,6 +3,7 @@
  * nunca mandar diretamente o link, mas perguntar se faz sentido pelos benefícios; respondendo que sim, a IA manda o link. Jogar direto
  * o link na conversa estraga a venda". O texto do prompt pede; esta é a trava. Funções puras; quem chama é o whatsapp-responder.js.
  */
+import { semMarcadorVazio } from './_wa-texto.js';
 import { soConfirmou } from './_wa-nome.js';
 
 export const RE_LINK_VENDA = /https?:\/\/\S*(?:#\/planos|\/p\/(?:curso|ebook)\/)\S*/i;
@@ -55,7 +56,7 @@ export function entregarLinkVenda(resposta, mensagens = [], catalogo = '') {
     : /\binvestidor pro\b/i.test(nossa) ? /https?:\/\/\S*utm_content=plano_pro\S*/i : null;
   const link = re && String(catalogo).match(re)?.[0];
   if (!link) return txt;
-  const sem = txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const sem = semMarcadorVazio(txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n')).replace(/\n{3,}/g, '\n\n').trim();
   return `${sem || 'Que bom!'}\n\nÉ só abrir este link e escolher a forma de pagamento:\n${link}`;
 }
 
@@ -85,7 +86,7 @@ export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
   const limpo = txt.split('\n').map((l) => l.split(/(?<=[.!?:])\s+/).filter((f) => !aponta(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   // Só vale a pergunta que já é sobre o produto; outra qualquer sairia junto e viraria interrogatório.
   if (limpo.split(/(?<=[.!?\n])\s*/).some((f) => /\?\s*$/.test(f) && /faz sentido|combina|te ajud|para voc[êe]/i.test(f)) && RE_PRODUTO.test(limpo)) return limpo;
-  const sem = limpo.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const sem = semMarcadorVazio(limpo.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n')).replace(/\n{3,}/g, '\n\n').trim();
   // Já mandamos o link antes (depois do sim): perguntar "faz sentido?" outra vez, até a quem mandou o comprovante, é voltar atrás na venda.
   if (sem && mensagens.some((m) => m.autor_tipo !== 'cliente' && RE_LINK_VENDA.test(String(m.conteudo || '')))) return sem;
   const tipo = tipoDoLink(link);

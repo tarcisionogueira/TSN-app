@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { BookOpen } from 'lucide-react';
 import { supabase } from '../utils/supabase';
 import { PARTES, CAMPOS_PERFIL, parteDaAula, progressoPerfil, statusDe } from '../utils/dossie';
 
@@ -57,8 +58,8 @@ export default function TarefaAulaCard({ userId, aulaN, cor = '#0D63DB' }) {
         <button type="button" onClick={() => nav(`/membros/dossie?parte=${parte}`)} style={{ ...btn, border: 'none', background: cor, color: 'white' }}>
           {parte === 1 ? (completo ? 'Revisar perfil' : 'Preencher perfil') : (completo ? `Revisar a Parte ${parte}` : `Preencher a Parte ${parte}`)}
         </button>
-        <button type="button" onClick={() => nav('/membros/dossie')} style={{ ...btn, border: `1px solid ${cor}`, background: 'white', color: cor }}>
-          📒 Abrir meu Dossiê
+        <button type="button" onClick={() => nav('/membros/dossie')} style={{ ...btn, border: `1px solid ${cor}`, background: 'white', color: cor, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <BookOpen size={15} /> Abrir meu Dossiê
         </button>
       </div>
     </div>

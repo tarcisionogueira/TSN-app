@@ -5,6 +5,7 @@
  *   Regular/Não gostei → pede UMA vez o que melhorar (PEDE_COMENTARIO).
  * Escreveu mais que a nota: guarda e a conversa segue normal (a IA ou a equipe responde).
  */
+import { semMarcadorVazio } from './_wa-texto.js';
 import { perguntaDoProduto } from './_wa-venda.js';
 export const MODELO_AVALIACAO = 'evt_avaliacao_palestra';
 // O envio individual espelha só o corpo, sem o nome do modelo: reconhece pelo texto aprovado.
@@ -124,7 +125,7 @@ function notaQueAbre(t) {
   const limpo = String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   return notaDoTexto(t) || (RE_ABRE_BOA.test(limpo) ? 'muito_boa' : RE_ABRE_BAIXA.test(limpo) ? 'regular' : null);
 }
-const semPerguntas = (txt) => txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+const semPerguntas = (txt) => semMarcadorVazio(txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n')).replace(/\n{3,}/g, '\n\n').trim();
 const RE_CONVIDOU = /especialista[^?]{0,160}\?/i;
 const RE_SEM_INTERESSE = /\b(?:n[ãa]o (?:tenho|h[áa]) (?:mais )?interesse|sem interesse|n[ãa]o quero|agora n[ãa]o|n[ãa]o,? obrigad[oa])\b/i;
 /**

@@ -6,7 +6,7 @@ const CURSO = '76a935f1-6a1c-4d87-bc20-33b1699db330', U = '11111111-1111-4111-81
 const cfg = { ativo: true, ambiente: 'sandbox', inicio: '2020-01-01',
   servico: { municipalServiceCode: '1.01', municipalServiceName: 'Treinamento', taxes: { iss: 2, retainIss: false } },
   publicacoes: { livro: { nome: 'Livro', base_produto_id: 1 }, revista: { nome: 'Revista', base_produto_id: 2 } },
-  composicoes: { [`curso:${CURSO}`]: { servico: 498.5, livro: 139.7, revista: 358.8, descricao: 'Curso' }, 'plano:top2': { fiscal: { municipalServiceId: '105' }, servico: 60, revista: 29.9 }, 'plano:top2_anual': { servico: 540.2, revista: 358.8 }, 'ebook:*': { livro: 1 } } };
+  composicoes: { [`curso:${CURSO}`]: { servico: 198.5, livro: 139.7, revista: 658.8, descricao: 'Curso' }, 'plano:top2': { fiscal: { municipalServiceId: '105' }, servico: 35, revista: 54.9 }, 'plano:top2_anual': { servico: 240.2, revista: 658.8 }, 'plano:assessorado': { servico: 5201.5, livro: 139.7, revista: 658.8, por_valor: { 5000: { servico: 4201.5, livro: 139.7, revista: 658.8 } } }, 'ebook:*': { livro: 1 } } };
 const hoje = new Date().toISOString();
 const perfil = (id, extra) => ({ id, nome: 'Cliente Teste', cpf: '52998224725', cpf_enc: null, endereco_cep: '01310000', endereco_logradouro: 'Rua A', endereco_numero: '1', endereco_complemento: null, endereco_bairro: 'Centro', endereco_cidade: 'São Paulo', endereco_uf: 'SP', ...extra });
 const db = {
@@ -82,8 +82,10 @@ const { camposDoEvento, linkDoBase } = await import('../../api/base-webhook.js')
 const comp = cfg.composicoes[`curso:${CURSO}`];
 
 // 1. divisão
-assert.deepEqual(compor(997, comp), { servico: 498.5, produto: 498.5, itens: [{ publicacao: 'livro', valor: 139.7 }, { publicacao: 'revista', valor: 358.8 }] });
-assert.deepEqual(compor(89.9, cfg.composicoes['plano:top2']), { servico: 60, produto: 29.9, itens: [{ publicacao: 'revista', valor: 29.9 }] });
+assert.deepEqual(compor(997, comp), { servico: 198.5, produto: 798.5, itens: [{ publicacao: 'livro', valor: 139.7 }, { publicacao: 'revista', valor: 658.8 }] });
+assert.deepEqual(compor(5000, cfg.composicoes['plano:assessorado']), { servico: 4201.5, produto: 798.5, itens: [{ publicacao: 'livro', valor: 139.7 }, { publicacao: 'revista', valor: 658.8 }] });
+assert.deepEqual(compor(6000, cfg.composicoes['plano:assessorado']), { servico: 5201.5, produto: 798.5, itens: [{ publicacao: 'livro', valor: 139.7 }, { publicacao: 'revista', valor: 658.8 }] });
+assert.deepEqual(compor(89.9, cfg.composicoes['plano:top2']), { servico: 35, produto: 54.9, itens: [{ publicacao: 'revista', valor: 54.9 }] });
 assert.equal(compor(39.9, { livro: 1 }).produto, 39.9);
 for (let c = 1; c < 120000; c += 37) { const d = compor(c / 100, comp); assert.equal(Math.round(d.servico * 100) + Math.round(d.produto * 100), c, `soma em ${c}`); }
 assert.equal(compor(100, null), null);
@@ -114,9 +116,9 @@ assert.equal(nota('c2', 'produto').status, 'aguardando_dados');
 assert.equal(nota('c3', 'servico').status, 'erro'); assert.equal(nota('c3', 'servico').tentativas, -1);
 await processarNotas(); await processarNotas();
 assert.deepEqual(ext.posts, { invoices: 2, pedidos: 2, nfe: 2 }, 'nenhuma nota em dobro');
-assert.deepEqual(ext.invoices.map((i) => i.value).sort(), [498.5, 60]);
-assert.equal(ext.invoices.find((i) => i.value === 60).municipalServiceId, '105', 'código do próprio produto');
-assert.notEqual(ext.invoices.find((i) => i.value === 498.5).municipalServiceId, '105');
+assert.deepEqual(ext.invoices.map((i) => i.value).sort(), [198.5, 35]);
+assert.equal(ext.invoices.find((i) => i.value === 35).municipalServiceId, '105', 'código do próprio produto');
+assert.notEqual(ext.invoices.find((i) => i.value === 198.5).municipalServiceId, '105');
 assert.ok(ext.invoices.every((i) => !i.payment && i.customer), 'nota avulsa, sem vínculo com a cobrança cheia');
 assert.ok(ext.pedidos.every((x) => !x.orderPayments));
 
@@ -133,7 +135,7 @@ assert.equal(nota('c1', 'servico').status, 'cancelar'); assert.equal(nota('m1', 
 
 // 5b. anual pago pelo Asaas usa a divisão anual
 await registrarVendaAsaas({ id: 'inst:9', user_id: U, plano: 'top2', valor: 899 });
-assert.equal(nota('inst:9', 'produto').valor, 358.8); assert.equal(nota('inst:9', 'servico').valor, 540.2);
+assert.equal(nota('inst:9', 'produto').valor, 658.8); assert.equal(nota('inst:9', 'servico').valor, 240.2);
 
 // 6. aviso do Base
 assert.equal(linkDoBase('https://api.baseerp.com.br/link/1'), 'https://api.baseerp.com.br/link/1');

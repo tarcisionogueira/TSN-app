@@ -9,6 +9,7 @@
  * Banco: funções agenda_* da migração 20261223a (atômicas; uma reunião futura por telefone). O telefone é sempre o da
  * conversa, nunca o que a pessoa escreve.
  */
+import { semMarcadorVazio } from './_wa-texto.js';
 import { criarSalaMeet } from './_meet.js';
 import { criarEventoAgenda, cancelarEventoAgenda, atualizarEventoAgenda } from './_gcal.js';
 import { avisarNoCelular, equipeDaReuniao } from './_push-equipe.js';
@@ -297,7 +298,7 @@ export function corrigirDiaData(texto, falas = [], agoraMs = Date.now()) {
 /** Os próximos 14 dias com o dia da semana, para a IA não fazer a conta. Puro. */
 export const calendarioCurto = (agoraMs = Date.now()) => Array.from({ length: 14 }, (_, i) => agoraMs + (i + 1) * 24 * 3600e3)
   .map((t) => `${parte(t, { weekday: 'long' }).replace('-feira', '')} ${parte(t, { day: '2-digit', month: '2-digit' })}`).join(', ');
-export const semPerguntas = (t) => String(t || '').split('\n').map((l) => l.split(/(?<=[.!?:])\s+/).filter((f) => !/[?:]$/.test(f.trim())).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+export const semPerguntas = (t) => semMarcadorVazio(String(t || '').split('\n').map((l) => l.split(/(?<=[.!?:])\s+/).filter((f) => !/[?:]$/.test(f.trim())).join(' ')).join('\n')).replace(/\n{3,}/g, '\n\n').trim();
 
 // ─── Bloco para a IA ─────────────────────────────────────────────────────────────────────────────────────────────────
 export function textoAgendaParaIa({ livres = [], reserva = null, erro = null } = {}, agoraMs = Date.now()) {

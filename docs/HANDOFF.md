@@ -13,6 +13,50 @@
 - **Workshop:** cadastro mais barato (R$ 7,91), mas 0 de 30 ativaram a conta. O vídeo original diz "Essa semana": usar só a cópia sem data. O anúncio `120251243676830420` segue em rascunho até o dono subir o arquivo.
 - **Página já em 05/01, com grupo novo;** Fred atualizado (`20261229c_palestra_05_01_grupo_e_link.sql`). Revisão semanal programada às segundas, 8h41.
 
+## 29/12: E-mail de oportunidades: cidade em um clique, ritmo pela abertura, WhatsApp e teste
+
+- **Cidade:** gratuito sem nenhuma cidade (cadastro, interesse ou filtro) recebe UMA vez a pergunta (`oportunidades_cidade`), com botões da região do DDD (`_oportunidades-perguntas.js`). Quem não responde volta à lista do Brasil com a pergunta no topo. Resposta em `api/preferencias-email.js`: o GET nunca grava (robô de e-mail abre link); o POST grava em `perfis.cidades_interesse`.
+- **Ritmo:** abrir o e-mail conta como atividade (14 dias). Pausa após 4 envios sem abertura (eram 7), e antes dela sai "quer continuar recebendo?" (`oportunidades_continuar`). Sinais em `alertas_sinais_oportunidades`.
+- **WhatsApp:** botão em todos (menos assessorado). A mensagem pronta (`_wa-origem-email.js`) marca `wa_conversas.email_origem_em`; o Fred sabe a origem, não empurra palestra e conduz para Assessoria, curso ou Investidor Pro (`ia_diretrizes`). NÃO usar `origem`: ela significa anúncio pago em `wa_veio_de_campanha`. Volume: `wa_funil()`.
+- **Teste (só gratuito):** assunto padrão × melhor imóvel, 8h × 11h30, sorteio fixo por pessoa (`grupoTeste`), metade da dose em cada horário. Resultado: `select * from email_oportunidades_teste();`. Decidir com pelo menos ~300 envios por versão.
+- **Clique:** `carimbarClique` marca só o último e-mail do tipo (pendência 898). Os carimbos antigos continuam com o erro; para o passado use `atividade_log` `email_clique`.
+
+## 29/12: E-mail de oportunidades chega a toda a base (pendência 897)
+O cron andava por id e chamava a si mesmo; a corrente parava sempre no 5º lote de 120 e 349 de 946 cadastros nunca eram
+alcançados (Investidor Pro e assessorado entre eles). O health-check dava "ok" porque só olhava o corte por tempo.
+Agora: `montarFila` (`api/_cadencia.js`) põe pagante e assessorado na frente e depois quem espera há mais tempo; o
+agendador roda `*/6 11 * * *` e cada rodada pega a frente da fila; gratuito tem dose diária
+(`app_config.cadencia_email.dose_gratuito_dia`, padrão 120). `alerta_estado.enviar_alertas_cron` traz
+`prioritarios_restantes`/`gratuitos_restantes`, e `vereditoFila` acusa parada no meio. Testes:
+`fila-de-oportunidades-chega-a-todos` e `envio-de-oportunidades-roda-ate-o-fim` (handler real, banco simulado).
+
+## 29/12: Revista nº 2 a 12 com 40+ páginas e números que se preenchem sozinhos
+
+- **Edições 2 a 12:** 41 páginas na nº 2 e 40 nas outras. Texto só em `ebook_capitulos`. Cada uma ganhou um guia do próprio tema (13 a 15 páginas), sem repetir assunto entre edições.
+- **Páginas vivas:** página com `auto` (martelo, tipos, cidades, disputas, orcamento, agenda, lotes, capitais, marcas, indice) nasce com `linhas: []` e é preenchida na publicação por `revista_paginas_vivas(30)`. Menos de 3 linhas = a edição espera e vira alerta. O índice sai das páginas com `secao`.
+- **Para escrever páginas:** `revista_inserir_compacto(edicao, 'título da página anterior', jsonb)`. `UPDATE` solto no conector trava; use CTE com `returning`.
+- **Ensaio feito e desfeito:** as 11 publicariam completas. A chamada leva ~10 s, então o limite em `api/_revista-publicar.js` foi de 15 para 45 s.
+- **FipeZAP:** cidade fora da série oficial não recebe mais número (Mogi saiu com a média nacional). Relatórios antigos não foram refeitos.
+- **Contabilidade:** o dono trata a divisão 80/20 na reunião após o réveillon. Não enviar nada antes.
+
+## 29/12: Revista densa (44 páginas), R$ 54,90 e divisão 80/20
+
+- **Edição nº 1:** de 17 para 44 páginas, com mercado, curiosidades, três lotes reais, obra, jurídico, impostos e veículos. O texto mora só em `ebook_capitulos`. Página nova no leitor: `tipo: 'tabela'`; `fonte` nas matérias e `nota` na conta são opcionais.
+- **Trava:** `revista_publicar_vencidas` exige `regra_negocio['revista.mensal'].paginas_min` (40). As edições nº 2 a 12 foram adensadas no mesmo dia (ver acima).
+- **Divisão na nota** (`nf_emissao.composicoes`): curso 798,50 + 198,50; Pro 54,90 + 35; Pro anual 658,80 + 240,20; Assessoria 798,50 + 5.201,50 (à vista, 4.201,50, por `por_valor`). A emissão segue desligada e o aval escrito do contador segue pendente.
+- Termo da Assessoria 3.6: lista e-books e revista inclusos.
+
+## 29/12: Fred não confirma pagamento por foto e não manda lista vazia
+
+- **Falso comprovante:** desde 28/12 a foto só conta com valor lido, mas o texto ainda dizia "Recebi o seu comprovante" sem compra no banco. Agora, sem compra ativa, `TEXTO_REGISTRADO` diz que o pagamento ainda não aparece no sistema. O texto de confirmação só sai com compra ou plano pago. A IA também recebeu a regra de não afirmar pagamento.
+- **"Certo! 1. 2. 3.":** a função que tira perguntas apagava "Qual cidade?" e deixava o "1.". `semMarcadorVazio` (`api/_wa-texto.js`) remove a linha que ficou só com o marcador, nos seis pontos que tiram perguntas.
+- **"Meu imóvel" (rugesantos648 e mais de 10 conversas):** é a frase pronta do anúncio, de quem procura imóvel. O prompt da campanha explica e `semImovelDela` (`api/_wa-mal-entendido.js`) corrige a resposta pronta; quem conta que tem imóvel (penhora, venda) não é tocado.
+- **Presencial (Carmen):** `semPresencial` tira promessa de encontro ou visita e responde que a conversa é por vídeo. As duas mensagens opostas sobre fevereiro vieram da fila `wa_recuperacao` (texto pronto), que desde 29/12 passa pela mesma conferência (`motivoParaSegurar`): o texto errado NÃO é reescrito, volta a `rascunho` com o motivo e avisa o dono. Nos 68 textos já enviados, só o errado seria barrado.
+- **"Ok" repetido (Carmen):** depois de "quando decidir, me avisa", o "ok" não gera outra resposta.
+- **Reunião negada com R$ 100 mil:** já corrigida em 28/12 (`valorDaFala`), nada a mudar.
+- **Correção à Juçara:** a janela de 24 h fechou antes; o texto aprovado pelo dono está em `wa_conversas.correcao_pendente` e sai uma vez, no começo da próxima resposta a ela (`api/_wa-correcao.js`). Serve para outros casos, sempre com o ok do dono no texto.
+- Às demais pessoas afetadas, nada foi enviado.
+
 ## 29/12 — Cadastro da página sem WhatsApp e campanhas de janeiro
 - **Causa:** a página nunca mandou WhatsApp. O que parecia envio automático de 08 a 15/12 eram os lotes PAGOS #1 (15/12) e #3 (17/12), disparados à mão na tela de Atendimento; os cadastros
   de 21/12 em diante não tiveram lote de convite. Fora da janela de 24 h o sistema não inicia conversa (`wa.sistema_so_na_janela`), e isso continua valendo.
