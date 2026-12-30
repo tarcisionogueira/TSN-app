@@ -134,7 +134,7 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], oferta
   if (ass) linhas.push(`- ${ass.nome} (equipe faz a arrematação com o cliente, do edital à posse): ${brl(ass.preco)} parcelado${ass.preco_vista ? ` ou ${brl(ass.preco_vista)} à vista` : ''}${Number(ass.honorarios_exito_pct) > 0 ? ' + êxito por faixa sobre a arrematação (10% até R$ 2 milhões, decrescendo até 6% acima de R$ 10 milhões; mínimo R$ 7.000)' : ''}. Contrata pelo site. Link: ${SITE}/?${UTM}&utm_content=plano_assessoria#/planos?plano=assessorado`);
   // Da revista, só a edição mais nova: senão 12 edições ocupariam o catálogo inteiro.
   const ultima = Math.max(0, ...ebooks.filter((x) => x.ativo && x.colecao === 'revista').map((x) => Number(x.edicao) || 0));
-  for (const e of ebooks.filter((x) => x.ativo && Number(x.preco) > 0 && (x.colecao !== 'revista' || Number(x.edicao) === ultima)).slice(0, 7)) {
+  for (const e of ebooks.filter((x) => x.ativo && Number(x.preco) > 0 && x.colecao !== 'bonus' && (x.colecao !== 'revista' || Number(x.edicao) === ultima)).slice(0, 7)) {
     linhas.push(`- E-BOOK "${e.titulo}": ${brl(e.preco)}${e.concede_plano === 'top2' && e.concede_meses ? ` (inclui ${e.concede_meses} mês do Investidor Pro)` : ''}${naTurma.has(String(e.id)) ? ' (já incluído na turma do treinamento)' : ''}. Link: ${SITE}/p/ebook/${e.id}?${UTM}&utm_content=ebook`);
   }
   // Curso PAGO e ativo (o "Comece aqui" gratuito de onboarding não é produto para vender).

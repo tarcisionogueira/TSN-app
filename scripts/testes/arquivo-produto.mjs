@@ -31,4 +31,5 @@ await pedir(`tipo=ebook&id=${id}`); assert.match(JSON.stringify(chamadas.find(([
 
 const { ebookLiberadoPorPlano: lib } = await import('../../src/utils/posseCurso.js');
 assert.ok(lib({ preco: 49.9 }, 'top2') && !lib({ preco: 197, colecao: 'avulso' }, 'top2') && lib({ preco: 197, colecao: 'avulso' }, 'assessorado') && !lib({ preco: 49.9 }, 'explorador'));
+assert.ok(!lib({ preco: 472.15, colecao: 'bonus' }, 'top2') && lib({ preco: 472.15, colecao: 'bonus' }, 'assessorado'));
 console.log('arquivo-produto: ok');

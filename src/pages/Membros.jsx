@@ -8,7 +8,7 @@ import ImagemInteira from '../components/ImagemInteira';
 import { supabase } from '../utils/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { VITRINE as V } from '../utils/vitrineCurso';
-import { cursoLiberadoPorPlano, ebookLiberadoPorPlano } from '../utils/posseCurso';
+import { cursoLiberadoPorPlano, ebookLiberadoPorPlano, soBonus } from '../utils/posseCurso';
 import MinhasNotas from '../components/MinhasNotas';
 import LinksVendaParceiro from '../components/LinksVendaParceiro';
 
@@ -287,7 +287,7 @@ export default function Membros() {
   };
 
   const vendaveis = [...cursos.filter((c) => Number(c.preco) > 0).map((c) => ({ tipo: 'curso', id: c.id, nome: c.titulo })),
-    ...ebooks.filter((e) => Number(e.preco) > 0).map((e) => ({ tipo: 'ebook', id: e.id, nome: e.titulo }))];
+    ...ebooks.filter((e) => Number(e.preco) > 0 && !soBonus(e)).map((e) => ({ tipo: 'ebook', id: e.id, nome: e.titulo }))];
 
   return (
     <div style={{ background: V.fundo, minHeight: 'calc(100vh - 64px)', color: V.texto, paddingBottom: 56 }}>
@@ -375,7 +375,7 @@ export default function Membros() {
         {/* eBooks — capa retrato (livro é retrato) */}
         {[
           ['Revista BidPro', 'Uma edição por mês sobre leilão de imóveis e de veículos. Inclusa no valor do Investidor Pro.', ebooks.filter((e) => e.colecao === 'revista').sort((a, b) => b.edicao - a.edicao)],
-          ['eBooks e materiais', '', ebooks.filter((e) => e.colecao !== 'revista')],
+          ['eBooks e materiais', '', ebooks.filter((e) => e.colecao !== 'revista' && (!soBonus(e) || bonus.has(`ebook:${e.id}`) || posse?.has(`ebook:${e.id}`) || ebookLiberadoPorPlano(e, plano)))],
         ].filter(([, , lista]) => lista.length > 0).map(([tituloSecao, sub, lista]) => (
           <React.Fragment key={tituloSecao}>
             {secaoTitulo(tituloSecao, sub)}

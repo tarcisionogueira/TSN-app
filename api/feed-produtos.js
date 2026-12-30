@@ -21,7 +21,7 @@ const AUTOR = 'Tarcísio Nogueira';
 const xml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 async function ler(tabela, tipo) {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?ativo=eq.true&gratuito=eq.false&select=id,titulo,descricao,capa_url,preco`, {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?ativo=eq.true${tipo === 'ebook' ? '&or=(colecao.is.null,colecao.neq.bonus)' : ''}&gratuito=eq.false&select=id,titulo,descricao,capa_url,preco`, {
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }, signal: AbortSignal.timeout(8000),
   });
   if (!r.ok) throw new Error(`${tabela} HTTP ${r.status}`);

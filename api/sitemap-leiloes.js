@@ -63,7 +63,7 @@ const slug = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-
 async function lojaEducacional() {
   const ler = async (tabela, tipo) => {
     try {
-      const r = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?ativo=eq.true&select=id,titulo`, { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }, signal: AbortSignal.timeout(8000) });
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?ativo=eq.true${tipo === 'ebook' ? '&or=(colecao.is.null,colecao.neq.bonus)' : ''}&select=id,titulo`, { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }, signal: AbortSignal.timeout(8000) });
       if (!r.ok) { console.error('[sitemap] loja', tabela, r.status); return []; }
       return (await r.json()).map((p) => ({ ...p, tipo }));
     } catch (e) { console.error('[sitemap] loja', tabela, e?.message); return []; }

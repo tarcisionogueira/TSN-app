@@ -10,6 +10,7 @@ import LeitorPaginado from '../components/LeitorPaginado';
 import LeitorEstruturado from '../components/LeitorEstruturado';
 import LeitorRevista, { lerPaginas, imprimirRevista } from '../components/LeitorRevista';
 import { baixarEbookPdf } from '../utils/ebookPdf';
+import { FORA_DO_PRO, soBonus } from '../utils/posseCurso';
 import LinksVendaParceiro from '../components/LinksVendaParceiro';
 
 export default function EbookPage() {
@@ -78,7 +79,7 @@ export default function EbookPage() {
   }, [user, effectiveUserId, id, ebook]);
 
   const roleEff = role || 'explorador';
-  const temPlano = user && !(roleEff === 'top2' && ebook?.colecao === 'avulso') && ['top2','assessorado','clube','consultor','analista','advogado','admin'].includes(roleEff);
+  const temPlano = user && !(roleEff === 'top2' && FORA_DO_PRO.includes(ebook?.colecao)) && ['top2','assessorado','clube','consultor','analista','advogado','admin'].includes(roleEff);
   const ehGratuito = ebook && Number(ebook.preco || 0) === 0;
   // Acesso grátis definido pelo admin no cadastro do produto (chips "Planos com acesso grátis").
   const naListaGratis = ebook && Array.isArray(ebook.planos_gratis) && (
@@ -224,7 +225,7 @@ export default function EbookPage() {
 
               {/* Parceiro: compartilha o link de VENDA (com o código dele) — vende o
                   eBook avulso sem precisar dar acesso à plataforma. */}
-              {Number(ebook.preco || 0) > 0 && <LinksVendaParceiro tipo="ebook" id={ebook.id} nome={ebook.titulo}
+              {Number(ebook.preco || 0) > 0 && !soBonus(ebook) && <LinksVendaParceiro tipo="ebook" id={ebook.id} nome={ebook.titulo}
                 legenda="Ganhe comissão indicando este título: os dois links já vão com o seu código." style={{ marginTop:16, paddingTop:16, borderTop:'1px solid #eef2f7' }}/>}
             </div>
           </div>
@@ -358,6 +359,13 @@ function AcessoBloqueado({ nav, ebook }) {
   const preco = Number(ebook.preco || 0);
   const gratis = preco === 0;
   const precoLabel = preco > 0 ? `R$ ${preco.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '';
+  if (soBonus(ebook)) return (
+    <div style={{ textAlign:'center', padding:'20px' }}>
+      <h3 style={{ color:'#111111', marginBottom:8 }}>Este e-book acompanha o workshop</h3>
+      <p style={{ color:'#64748b', maxWidth:380, margin:'0 auto 24px' }}>Ele não é vendido separado: quem compra o workshop do mesmo tema recebe o livro junto.</p>
+      <button onClick={() => nav('/educacao')} style={{ padding:'12px 30px', background:'#0D63DB', color:'white', border:'none', borderRadius:10, fontWeight:700, fontSize:15, cursor:'pointer' }}>Ver os workshops</button>
+    </div>
+  );
   // Quem não tem acesso NÃO leva um beco "acesso restrito": é levado à página de
   // aquisição do eBook (mostra o preço e as opções de compra/assinatura).
   return (
