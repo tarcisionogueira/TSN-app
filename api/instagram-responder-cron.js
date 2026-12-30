@@ -29,6 +29,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { isCronAuthorized } from './_auth.js';
 import { classificar, redigir, decidirEnvio, montarExemplos, escolherExemplos, MODELO_REDACAO } from './_ig-motor.js';
+import { avisarAnaliseDeCaso } from './_ig-aviso.js';
 
 const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -170,6 +171,8 @@ export default async function handler(req, res) {
         });
         resumo.gravados++;
         resumo.por_acao[linha.acao] = (resumo.por_acao[linha.acao] || 0) + 1;
+        const aviso = await avisarAnaliseDeCaso({ linha, item, sb });
+        if (aviso) (resumo.avisos ||= []).push(aviso);
 
         // A classe volta para a mensagem: alimenta o corpus e faz a própria fila saber, na
         // rodada seguinte, se aquela classe é autônoma.

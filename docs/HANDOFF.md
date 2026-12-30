@@ -5,6 +5,9 @@
 ---
 
 
+## 29/12 (noite, fim 4): aviso no celular quando questionam um caso do vídeo
+- **`api/_ig-aviso.js`**, chamado pelo `instagram-responder-cron` depois de gravar o rascunho: só classe `analise_de_caso`. Push para o admin com o comentário
+  e o começo da sugestão; o toque abre `/admin/instagram`. Sem aparelho alcançado, vira alerta `agir` na central. Teste `ig-aviso-de-caso.mjs`.
 ## 29/12 (noite, fim 3): respostas públicas do dono no Instagram voltam a ser dele
 - **Achado:** 87 respostas dele a comentários estavam gravadas como mensagem de seguidor, e a IA rascunhava resposta para ele mesmo. A Meta usa dois ids
   para a mesma conta: `IG_USER_ID` é o do envio, o comentário chega com o outro.
