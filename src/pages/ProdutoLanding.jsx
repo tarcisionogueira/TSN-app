@@ -27,7 +27,6 @@ const PLANOS_INFO = {
       'Habilitação no leiloeiro e estratégia de lance',
       'Representação no leilão, até a carta de arrematação',
       'Acompanhamento até a imissão de posse',
-      'Registro do imóvel e custas de cartório à parte',
       'Tudo do Investidor Pro, sem mensalidade enquanto a assessoria estiver ativa',
     ],
   },
@@ -479,6 +478,7 @@ export default function ProdutoLanding() {
                 </li>
               ))}
             </ul>
+            {ehAssessoria && <p style={{ margin:'16px 0 0', fontSize:13.5, color:'#94a3b8' }}>Registro do imóvel e custas de cartório à parte.</p>}
           </div>
         ) : (
           <div style={{ background:'#111111', borderRadius:16, padding:'28px 32px', marginBottom:32 }}>

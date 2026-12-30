@@ -128,18 +128,28 @@ export default function Planos() {
   }, [searchParams]);
 
   // Deep-link do plano que o parceiro compartilhou (?plano=KEY): rola até o card.
+  // Na 1ª visita a página ainda cresce depois do salto e empurrava o cartão ~600 px para baixo (29/12): enquanto ela muda
+  // de altura, o salto se refaz; para no primeiro gesto da pessoa ou em 10 s.
+  const gestoEm = useRef(null);
   useEffect(() => {
     const alvo = searchParams.get('plano');
-    if (!alvo) return;
+    if (!alvo || gestoEm.current === searchParams) return;
+    let obs = null;
+    const GESTOS = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    const parar = () => { obs?.disconnect(); obs = null; clearTimeout(fim); GESTOS.forEach(g => window.removeEventListener(g, gesto)); };
+    const gesto = () => { gestoEm.current = searchParams; clearTimeout(t); parar(); };
+    const fim = setTimeout(parar, 10000);
+    GESTOS.forEach(g => window.addEventListener(g, gesto, { passive: true }));
     const t = setTimeout(() => {
       const el = document.getElementById(`plano-${alvo.replace('_anual', '')}`);
       if (el) {
+        if (window.ResizeObserver) { obs = new ResizeObserver(() => el.scrollIntoView({ block: 'start' })); obs.observe(document.body); }
         el.scrollIntoView({ block: 'start' }); // salto direto: a animação se perdia em aparelho lento e o link parava no topo
         el.style.transition = 'box-shadow .3s'; el.style.boxShadow = '0 0 0 3px #0D63DB';
         setTimeout(() => { el.style.boxShadow = ''; }, 2200);
       }
     }, 500);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); parar(); };
   }, [searchParams, PLANOS]);
 
   // Só parceiros (parceiro_aceite_em) veem o botão "Compartilhar"; carrega o código curto
