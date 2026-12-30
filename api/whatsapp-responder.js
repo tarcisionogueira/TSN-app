@@ -759,6 +759,21 @@ export function pediuVaga(hist = []) {
 export const cabeConvite = (out) => !!(out?.resposta && !out.escalar && !out.encerrar && !out.acervo && !out.bug && out.oferta !== 'assessoria');
 /** Convite do anúncio sem o dia e a hora (no ensaio de 22/12 saiu só o link): entra a frase pronta antes da pergunta. O link é colado depois do "grupo". Puro. */
 export function completarConvite(resposta, grupo, agora = Date.now()) {
+  const txt = conviteComHora(resposta, grupo, agora);
+  // 30/12 (dono): a oferta especial da palestra vai em todo convite do anúncio, antes da frase do grupo (ou da pergunta).
+  if (!txt || !(Date.parse(grupo?.data || '') > agora) || /(?:oferta|condi[çc][ãa]o) especial/i.test(txt)) return txt;
+  const oferta = 'Na palestra será feita uma oferta especial para quem participar.';
+  const ps = txt.split(/\n{2,}/).map((p) => p.split(/(?<=[.!?])\s+/));
+  for (const re of [/\bgrupo\b[^?]*$/i, /\?\s*$/]) {
+    const i = ps.findIndex((fs) => fs.some((f) => re.test(f)));
+    if (i < 0) continue;
+    const k = ps[i].findIndex((f) => re.test(f));
+    ps[i].splice(k, 0, oferta);
+    return ps.map((fs) => fs.join(' ')).join('\n\n');
+  }
+  return `${txt}\n\n${oferta}`;
+}
+function conviteComHora(resposta, grupo, agora) {
   const txt = limparSaidaWa(resposta);
   const t = Date.parse(grupo?.data || '');
   if (!txt || !(t > agora) || /\b\d{1,2}\s?(h|horas)\b/i.test(txt)) return txt;
@@ -829,7 +844,7 @@ export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semE
   if (querVaga && !passou) return { pronto: true, texto: `ela PEDIU A VAGA: CONVIDE AGORA, nesta resposta (marque [[GRUPO]]). Diga que a vaga dela está guardada por este WhatsApp e que o link da sala chega pelo grupo. ${convite} Uma mensagem curta, com UMA pergunta só.` };
   if (querVaga && passou) return { pronto: true, texto: `ela pediu a vaga numa palestra que JÁ ACONTECEU. Diga isso com clareza em meia frase; NÃO diga que a vaga está guardada nem fale em link da sala. Convide para o grupo (marque [[GRUPO]]): é por lá que saem a condição especial e os próximos avisos. Depois faça UMA pergunta só.` };
   const seguir = falta.length ? ` Depois do convite, siga montando o dossiê, uma pergunta por mensagem: ${falta.join('; ')}.` : '';
-  if (workshop && !passou) return { pronto: true, convite: true, texto: `ela chegou pelo anúncio do evento: CONVIDE AGORA, já nesta resposta (marque [[GRUPO]]), mesmo sem conhecer a pessoa e mesmo no estágio CONHECER (a aula é gratuita: não é produto). Responda em meia frase ao que ela disse, conte numa frase o que é a aula com o Tarcísio, com o DIA e a HORA do bloco EVENTOS, e diga que o link da sala e os avisos saem pelo grupo. Não escreva o link: o sistema cola. Termine com UMA pergunta só: ${falta[0] || 'o que ela mais quer resolver num leilão'}. NÃO peça nome nem e-mail nesta mensagem e não pergunte se ela quer participar.` };
+  if (workshop && !passou) return { pronto: true, convite: true, texto: `ela chegou pelo anúncio do evento: CONVIDE AGORA, já nesta resposta (marque [[GRUPO]]), mesmo sem conhecer a pessoa e mesmo no estágio CONHECER (a aula é gratuita: não é produto). Responda em meia frase ao que ela disse, conte numa frase o que é a aula com o Tarcísio, com o DIA e a HORA do bloco EVENTOS, diga que nela será feita uma oferta especial para quem participar (sem valor nem de qual produto é) e que o link da sala e os avisos saem pelo grupo. Não escreva o link: o sistema cola. Termine com UMA pergunta só: ${falta[0] || 'o que ela mais quer resolver num leilão'}. NÃO peça nome nem e-mail nesta mensagem e não pergunte se ela quer participar.` };
   if (!falta.length || falasPessoa >= 3 || (vespera && falasPessoa >= 2)) return { pronto: true, texto: `CONVIDE AGORA para o grupo, nesta resposta (marque [[GRUPO]]). ${convite}${seguir}${depois}` };
   return { pronto: false, texto: `Ainda não convide: faça antes mais uma pergunta, como conversa, para conhecer a pessoa: ${falta.join('; ')}. Na próxima resposta você convida. Exceção: se ela pedir o grupo ou a vaga, convide na hora (marque [[GRUPO]]). ${convite}${depois}` };
 }

@@ -161,7 +161,11 @@ console.log('✓ triagem por produto: valida o interesse, Assessoria vai à reun
   assert.match(c, /^Aqui é o Fred\.\n\nHoje, às 20h, o Tarcísio[\s\S]*grupo:\n\nO que te chamou atenção\?$/);
   assert.match(colarGrupo(c, g.link), /grupo:\n\nhttps:\/\/g\n\nO que te chamou atenção\?$/);
   assert.match(completarConvite('Oi!', { data: '2026-12-23T23:00:00Z' }, ag), /Amanhã, às 20h/);
-  assert.equal(completarConvite('A aula é hoje às 20h. Topa?', g, ag), 'A aula é hoje às 20h. Topa?');
+  // 30/12 (dono): a oferta especial entra em todo convite do anúncio, uma vez.
+  assert.equal(completarConvite('A aula é hoje às 20h. Topa?', g, ag), 'A aula é hoje às 20h. Na palestra será feita uma oferta especial para quem participar. Topa?');
+  assert.match(completarConvite('A aula é hoje às 20h. O link sai no grupo.\n\nTopa?', g, ag), /às 20h\. Na palestra será feita uma oferta especial para quem participar\. O link sai no grupo\.\n\nTopa\?$/);
+  assert.equal((completarConvite('Aqui é o Fred. O que te chamou atenção?', g, ag).match(/oferta especial/g) || []).length, 1);
+  assert.equal(completarConvite('Hoje às 20h, com oferta especial. Topa?', g, ag), 'Hoje às 20h, com oferta especial. Topa?');
   assert.equal(completarConvite('Oi?', g, Date.parse('2026-12-23T01:00:00Z')), 'Oi?', 'evento passado não entra');
   console.log('✓ convite do anúncio sempre com dia e hora');
 }
