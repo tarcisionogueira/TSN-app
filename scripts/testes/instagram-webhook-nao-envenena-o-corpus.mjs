@@ -23,7 +23,7 @@
  *
  * Mais a assinatura, que é a única coisa aqui que separa a Meta de qualquer um com a URL.
  */
-import { lerMensagem, lerComentario, assinaturaConfere, qualChaveAssina, carimbo, agruparPorPessoa } from '../../api/instagram-webhook.js';
+import { lerMensagem, lerComentario, assinaturaConfere, qualChaveAssina, carimbo, agruparPorPessoa, ehNossoComentario, lerRespostaDoDono } from '../../api/instagram-webhook.js';
 
 const SEGREDO = 'segredo-de-teste-nao-e-o-de-producao';
 let ok = 0, falhas = 0;
@@ -101,6 +101,18 @@ checa('comentário de outra pessoa continua normal mesmo com nossaConta configur
 // evita falso-positivo silencioso que descartaria comentário de gente de verdade.
 const semNossaContaConfigurada = lerComentario({ field: 'comments', value: { id: 'r3', text: 'oi', from: { id: '999999' } } });
 checa('sem nossaConta configurado, comentário de qualquer id continua sendo lido normalmente', semNossaContaConfigurada !== null);
+
+// Achado 29/12: o comentário chega com o OUTRO id da mesma conta, e 87 respostas do dono viraram "pessoa".
+checa('reconhece a conta pelo id do comentário, diferente do IG_USER_ID', ehNossoComentario('17841400563334157', undefined));
+checa('reconhece a conta pelo entry.id', ehNossoComentario('555', '555', []));
+checa('seguidor não é a nossa conta', !ehNossoComentario(ELA, NOS));
+checa('sem from.id não é a nossa conta', !ehNossoComentario(undefined, undefined, [undefined]));
+const respDono = lerRespostaDoDono({ value: { id: 'r9', text: '@Sonia.arias.05 depende da operação', media: { id: 'p1' } } }, 1798588097);
+checa('resposta do dono: autor=dono, enviada, já respondida', respDono?.linha.autor === 'dono' && respDono.linha.direcao === 'enviada' && respDono.linha.respondida === true);
+checa('resposta do dono sabe com quem falava', respDono?.username === 'sonia.arias.05' && !('ig_user_id' in respDono.linha));
+checa('resposta do dono separa o texto do @', respDono?.semArroba === 'depende da operação');
+checa('resposta da automação (sem @) não vira voz do dono', lerRespostaDoDono({ value: { id: 'r10', text: 'O link do Fred está no seu direct' } }) === null);
+checa('só a menção, sem texto, é ignorada', lerRespostaDoDono({ value: { id: 'r11', text: '@fulana' } }) === null);
 
 console.log('\n── 4b. Segundos × milissegundos: errar por 1000x nao da erro, quebra a FILA ──');
 
@@ -246,7 +258,7 @@ checa('o booleano concorda com o nome', (await assinaturaConfere(corpo, `sha256=
   === ((await qualChaveAssina(corpo, `sha256=${hex}`, SEGREDO)) !== null));
 
 console.log(`\n${falhas === 0 ? '✓' : '✗'} ${ok}/${ok + falhas} asserções`);
-if (ok + falhas < 57) {
+if (ok + falhas < 66) {
   console.error('TESTE INVÁLIDO: rodou menos asserções do que este arquivo declara — algo não foi executado.');
   process.exit(2);
 }

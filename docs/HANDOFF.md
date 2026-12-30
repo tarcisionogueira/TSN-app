@@ -5,6 +5,14 @@
 ---
 
 
+## 29/12 (noite, fim 3): respostas públicas do dono no Instagram voltam a ser dele
+- **Achado:** 87 respostas dele a comentários estavam gravadas como mensagem de seguidor, e a IA rascunhava resposta para ele mesmo. A Meta usa dois ids
+  para a mesma conta: `IG_USER_ID` é o do envio, o comentário chega com o outro.
+- **`instagram-webhook.js`:** `ehNossoComentario` compara os dois ids e o `entry.id`. "@fulana texto" vira `autor='dono'` na conversa da fulana, dá baixa no
+  comentário dela naquele post e fecha o rascunho com o texto que ele mandou. Sem @ (automação da Homio) é ignorado.
+- **Exemplos no rascunho:** `escolherExemplos` usa também as respostas dadas a outras pessoas e pula "clica no link da bio".
+- **Histórico:** `20261229t_ig_respostas_do_dono.sql`, aplicar SÓ depois do deploy.
+- **No banco, já ativo:** classe `analise_de_caso` em `ig_classe` (questiona os números de um caso do vídeo): nunca autônoma, com a estrutura de resposta dele.
 ## 29/12 (noite, fim 2): Fred reconhece quem já está no sistema
 - **Dono:** voltou com "Vim pelo Instagram" e ouviu a apresentação e "morar, alugar ou revender?". O cadastro estava ligado e a ficha completa: a falha era
   na RESPOSTA. Nenhum bloco dizia que a pessoa estava voltando, e nada conferia a resposta normal (só a retomada). Em 14 dias: 105 apresentações, 8 a quem já tinha conversado.
@@ -29,6 +37,9 @@
 - **Preço só do banco:** o cartão tinha reserva "R$ 37,49" e a Assessoria R$ 4.800 à vista (o certo é R$ 5.000). Sem leitura do `planos_config`, não sai número.
 - **`#plano-assessorado` agora existe também para visitante:** o link que o Fred manda não achava bloco nenhum. O do Investidor Pro termina em `?plano=top2`.
 - **Medição:** `lp_secao/planos_botao_pro` (botão visto), `lp_cta/planos_caminho_*`, `planos_exemplo`, `planos_curso`, `planos_assessoria_anon`; `detalhe` = topo/fim.
+- **2ª volta (dono, mesma noite):** faltava o Fred no cartão e o curso estava apagado. O Investidor Pro virou cartão largo com painel do Fred (`FRED_FAZ`: cada
+  linha confere com `textoNivelAtendimento` e `_relatorio-wa.js`; relatório volta como resumo + link, só de imóvel, e usa a cota). Explorador virou faixa.
+  Curso ganhou bloco próprio com os 7 temas, sem preço, prazo, nome ou foto. O link "Comparar com o plano grátis" abre a tabela.
 - **Com o dono (não decidido):** preço da Assessoria sem login, promessa de reembolso em 7 dias, nome e foto do dono na tela.
 
 ## 29/12 (noite, fim): Fred não repergunta o que está na ficha · nota do parceiro no Asaas

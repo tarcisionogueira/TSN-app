@@ -28,7 +28,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { isCronAuthorized } from './_auth.js';
-import { classificar, redigir, decidirEnvio, montarExemplos, MODELO_REDACAO } from './_ig-motor.js';
+import { classificar, redigir, decidirEnvio, montarExemplos, escolherExemplos, MODELO_REDACAO } from './_ig-motor.js';
 
 const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -101,6 +101,9 @@ export default async function handler(req, res) {
     // mesmo, e a trava `nunca_dizer` (que é mecânica e regulatória) não existiria.
     if (!persona) return res.status(500).json({ error: 'sem_persona_ativa', ...resumo });
 
+    // Respostas públicas dele a qualquer pessoa: a voz do dono para quem comenta pela primeira vez.
+    const gerais = (await sb('ig_mensagens?select=autor,texto&autor=eq.dono&origem=eq.comentario&texto=not.is.null&order=ocorrido_em.desc.nullslast&limit=60')) || [];
+
     let processados = 0;
     for (const item of fila) {
       if (processados >= TETO_ITENS) break;
@@ -143,7 +146,7 @@ export default async function handler(req, res) {
             );
             const texto = await redigir({
               item: { ...item, classe: cl.classe }, persona, oferta,
-              exemplos: montarExemplos(hist || [], EXEMPLOS_DO_DONO),
+              exemplos: montarExemplos(escolherExemplos(hist || [], gerais, EXEMPLOS_DO_DONO), EXEMPLOS_DO_DONO),
               instrucaoClasse: instrucaoPorClasse[cl.classe],
             });
             const autonomo = (classes || []).find((c) => c.chave === cl.classe)?.autonomo === true;

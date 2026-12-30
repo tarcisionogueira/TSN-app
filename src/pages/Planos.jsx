@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Check, ChevronDown, ChevronUp, ArrowRight, Share2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, ArrowRight, Share2, MessageCircle, Search, GraduationCap, Users } from 'lucide-react';
 import { parcelamento, POLITICA_PARCELAMENTO } from '../utils/parcelamento';
 import { useJurosCartao } from '../utils/jurosCartao';
 import { supabase } from '../utils/supabase';
@@ -16,6 +16,21 @@ import { EXEMPLO, contaExemplo } from '../lib/relatorio-exemplo';
 
 // Curso "Pronto para Arrematar em 7 dias" (mesmo link de AgendarAvaliacao.jsx). Sem preço aqui: quem mostra é a página dele.
 const LINK_CURSO = '/p/curso/76a935f1-6a1c-4d87-bc20-33b1699db330';
+
+// O que o Fred faz para o ASSINANTE (29/12, dono). Cada linha confere com o código: textoNivelAtendimento (dúvidas, conta do
+// arremate, busca) em api/whatsapp-responder.js e api/_relatorio-wa.js (o relatório volta como resumo + link, usando a cota do plano).
+const FRED_FAZ = [
+  'Tira suas dúvidas sobre edital, matrícula e riscos',
+  'Orienta o próximo passo e monta a conta do arremate',
+  'Aprimora o seu dossiê: objetivo, cidades e orçamento',
+  'Procura imóveis no seu perfil quando você pedir',
+  'Gera o relatório do imóvel e envia o resumo com o link na conversa',
+];
+// Os 7 temas são os títulos dos módulos publicados na página do curso.
+const CURSO_DIAS = [
+  'A base: como o lucro nasce antes do lance', 'Onde estão as oportunidades', 'Quanto o imóvel vale de verdade',
+  'Quanto custa deixar o imóvel pronto', 'O que o edital e a matrícula escondem', 'Até quanto você pode pagar', 'O dia do leilão',
+];
 
 // 29/12 (arena da tela de planos): só as dúvidas que travam a compra. Dúvida TÉCNICA de leilão (financiar, ocupado) é
 // respondida em uma frase e leva ao plano: quem não assina não recebe orientação (regra do dono, a mesma do WhatsApp).
@@ -319,9 +334,10 @@ export default function Planos() {
             O BidPro encontra o imóvel ou veículo em leilão, confere os riscos e, se você quiser, a nossa equipe acompanha a compra até a posse.
           </p>
           <div role="group" aria-label="Como você quer começar" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, maxWidth: 620, margin: '0 auto' }}>
-            {[['pro', 'Analisar sozinho'], ['aprender', 'Aprender primeiro'], ['equipe', 'Ter a equipe comigo']].map(([k, rot]) => (
+            {[['pro', 'Analisar sozinho', Search], ['aprender', 'Aprender primeiro', GraduationCap], ['equipe', 'Ter a equipe comigo', Users]].map(([k, rot, Icone]) => (
               <button key={k} onClick={() => escolherCaminho(k)} aria-pressed={caminho === k}
                 style={{ minHeight: 48, padding: '8px 6px', borderRadius: 12, border: '1px solid rgba(147,197,253,0.45)', cursor: 'pointer', fontWeight: 700, fontSize: 14.5, lineHeight: 1.25, background: caminho === k ? 'white' : 'rgba(255,255,255,0.08)', color: caminho === k ? '#084BA6' : 'white' }}>
+                <Icone size={19} aria-hidden="true" style={{ display: 'block', margin: '0 auto 4px', color: caminho === k ? '#0D63DB' : '#93c5fd' }} />
                 {rot}
               </button>
             ))}
@@ -354,34 +370,13 @@ export default function Planos() {
         })()}
 
 
-        {/* ── 2 planos (22/12, dono): Explorador e Investidor Pro, que inclui imóveis E veículos. ── */}
-        <div className="grid-3 grid-planos" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.2fr)', gap: 20, maxWidth: 860, margin: '0 auto 28px', alignItems: 'stretch' }}>
-
-          {/* Explorador */}
-          <div id="plano-explorador" style={{ background: 'white', borderRadius: 20, border: atual('explorador') ? '2px solid #0D63DB' : '1px solid #e2e8f0', padding: '28px 26px', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 20px rgba(0,0,0,0.06)', scrollMarginTop: 90 }}>
-            <div style={{ alignSelf: 'flex-start', background: '#eef2ff', color: '#1e293b', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Explorador</div>
-            <p style={{ fontSize: 16, color: '#334155', margin: '0 0 10px', lineHeight: 1.45, fontWeight: 600 }}>
-              Encontre leilões em todo o Brasil, sem pagar nada.
-            </p>
-            <div style={{ ...PRECO_TOPO, color: '#111', marginBottom: 4 }}>Grátis</div>
-            <div style={{ fontSize: 14, color: '#64748b', marginBottom: 18 }}>Sem cartão de crédito</div>
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 11, marginBottom: 22 }}>
-              {['Busca de imóveis e veículos em leilão', 'Avisos de oportunidades por e-mail', 'Calculadora de Arrematação', 'Cursos e materiais gratuitos'].map(t => <CheckItem key={t} txt={t} />)}
-              <p style={{ fontSize: 14, color: '#64748b', margin: '4px 0 0', lineHeight: 1.5 }}>Relatórios e dados do leiloeiro ficam no Investidor Pro.</p>
-            </div>
-            <button onClick={() => ctaTipo('explorador') === 'downgrade' ? irDowngrade()
-              : user ? nav('/checkout?plano=explorador')
-              : (registrarEvento('lp_cta', { alvo: 'planos_explorador_anon' }), nav('/login?modo=cadastro&plano=explorador'))} disabled={atual('explorador')}
-              style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 12, background: atual('explorador') ? '#f1f5f9' : '#111', color: atual('explorador') ? '#64748b' : 'white', fontWeight: 800, fontSize: 16, cursor: atual('explorador') ? 'default' : 'pointer' }}>
-              {atual('explorador') ? 'Seu plano atual' : ctaTipo('explorador') === 'downgrade' ? 'Fazer downgrade' : user ? 'Começar grátis' : 'Criar conta grátis'}
-            </button>
-            <BotaoCompartilhar planoKey="explorador" />
-          </div>
-
-          {/* Investidor Pro */}
-          <div id="plano-top2" className="card-pro" style={{ background: 'linear-gradient(145deg, #084BA6 0%, #0a3d8f 100%)', borderRadius: 20, border: '2px solid #3b82f6', padding: '28px 26px', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden', boxShadow: '0 12px 40px rgba(37,99,235,0.35)', scrollMarginTop: 90 }}>
-            <div style={{ alignSelf: 'flex-start', background: 'rgba(255,255,255,0.2)', color: '#ffffff', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Investidor Pro</div>
-            <p style={{ fontSize: 16, color: 'white', margin: '0 0 10px', lineHeight: 1.45, fontWeight: 600 }}>
+        {/* ── Investidor Pro em destaque e Explorador em faixa (29/12, 2ª volta, dono): lado a lado, o Explorador ficava com meio
+            cartão vazio no computador e o Pro não tinha espaço para dizer o que entrega, a começar pelo Fred. ── */}
+        <div id="plano-top2" style={{ background: 'linear-gradient(145deg, #084BA6 0%, #0a357d 100%)', borderRadius: 24, border: '2px solid #3b82f6', padding: '32px', maxWidth: 980, boxSizing: 'border-box', margin: '0 auto 20px', boxShadow: '0 12px 40px rgba(37,99,235,0.3)', scrollMarginTop: 90 }} className="card-pro">
+          <div className="pro-grade" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.1fr)', gap: 36 }}>
+            <div>
+            <div style={{ display: 'inline-block', background: 'rgba(255,255,255,0.2)', color: '#ffffff', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Investidor Pro</div>
+            <p style={{ fontSize: 'clamp(16px, 1.7vw, 20px)', color: 'white', margin: '0 0 10px', lineHeight: 1.4, fontWeight: 700 }}>
               Saiba quanto vale, quais os riscos e até quanto dar de lance.
             </p>
             {/* Preço SÓ do planos_config: não carregou, não aparece número nenhum (havia um "R$ 37,49" velho de reserva). */}
@@ -402,7 +397,7 @@ export default function Planos() {
               Ver um relatório de exemplo
             </button>
             {_precoAno && (
-              <div role="group" aria-label="Ciclo de cobrança" style={{ display: 'flex', gap: 4, padding: 4, background: 'rgba(0,0,0,0.18)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 12, marginBottom: 18 }}>
+              <div role="group" aria-label="Ciclo de cobrança" style={{ display: 'flex', gap: 4, padding: 4, background: 'rgba(0,0,0,0.18)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 12 }}>
                 {[['mensal', 'Mensal'], ['anual', `Anual${mesesGratis('top2') > 0 ? ` · ${mesesGratis('top2')} meses grátis` : ''}`]].map(([k, rot]) => (
                   <button key={k} onClick={() => setPeriodo(k)} aria-pressed={periodo === k}
                     style={{ flex: k === 'anual' ? 2.3 : 1, minHeight: 44, padding: '8px 4px', whiteSpace: 'nowrap', borderRadius: 9, border: 'none', cursor: 'pointer', fontWeight: 800, fontSize: 14, background: periodo === k ? 'white' : 'transparent', color: periodo === k ? '#084BA6' : 'white' }}>
@@ -411,25 +406,80 @@ export default function Planos() {
                 ))}
               </div>
             )}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 11, marginBottom: 18 }}>
-              {[
-                'Quanto o imóvel vale e até quanto dar de lance',
-                'Riscos apontados no edital e na matrícula',
-                'Quem é o leiloeiro e o link do lote',
-                'Compare até 10 imóveis por mês antes de escolher',
-                '10 relatórios de veículos por mês, com FIPE',
-              ].map(t => <CheckItem key={t} txt={t} light />)}
-              <button onClick={alternarTabela} aria-expanded={tabelaAberta} aria-controls="comparar-planos" style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: '#dbeafe', fontWeight: 800, fontSize: 15, cursor: 'pointer', padding: '8px 0', display: 'flex', alignItems: 'center', gap: 4 }}>
-                {tabelaAberta ? <>Ver menos <ChevronUp size={16} /></> : <>Ver tudo o que inclui <ChevronDown size={16} /></>}
-              </button>
             </div>
-            {!atual('top2') && botaoPro('fim')}
-            <p style={{ fontSize: 13, color: '#dbeafe', margin: '12px 0 0', lineHeight: 1.5 }}>
-              Relatórios feitos por IA a partir dos documentos disponíveis. Não garantem resultado nem substituem advogado.
-            </p>
-            <BotaoCompartilhar planoKey="top2" dark />
+            <div>
+              <h3 style={{ fontSize: 13, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1, color: '#93c5fd', margin: '0 0 12px' }}>Relatórios e dados</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 22 }}>
+                {[
+                  'Quanto o imóvel vale e até quanto dar de lance',
+                  'Riscos apontados no edital e na matrícula',
+                  'Quem é o leiloeiro, o link do lote e os documentos',
+                  'Relatórios de mercado e documental de até 10 imóveis por mês',
+                  'Até 10 relatórios de veículos por mês, com FIPE',
+                ].map(t => <CheckItem key={t} txt={t} light />)}
+              </div>
+              <h3 style={{ fontSize: 13, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1, color: '#93c5fd', margin: '0 0 12px' }}>Também incluído</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {['Simulação de parcelas e rentabilidade do aluguel', 'Revista BidPro todo mês e todos os eBooks'].map(t => <CheckItem key={t} txt={t} light />)}
+              </div>
+            </div>
           </div>
 
+          <div className="fred-painel" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr)', gap: 28, alignItems: 'center', background: 'white', borderRadius: 18, padding: '24px 26px', margin: '26px 0 20px' }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                <span aria-hidden="true" style={{ flexShrink: 0, width: 44, height: 44, borderRadius: '50%', background: '#15803d', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><MessageCircle size={23} /></span>
+                <div>
+                  <h3 style={{ fontSize: 20, fontWeight: 900, color: '#0f172a', margin: 0, lineHeight: 1.2 }}>Fred no seu WhatsApp</h3>
+                  <div style={{ fontSize: 14.5, color: '#475569', marginTop: 2 }}>Seu assessor de leilão com inteligência artificial</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {FRED_FAZ.map(t => <CheckItem key={t} txt={t} />)}
+              </div>
+            </div>
+            <div style={{ background: '#efeae2', borderRadius: 14, padding: 14 }}>
+              <div style={{ fontSize: 13, color: '#57534e', textAlign: 'center', marginBottom: 10 }}>Exemplo de conversa</div>
+              {[
+                [true, 'Fred, quero o relatório deste apartamento.'],
+                [false, 'Pedido recebido! Leva uns 15 minutos; mando o resultado aqui.'],
+                [false, `Ficou pronto. Valor de mercado estimado: ${brl0(ex.valorMercado)}. O relatório completo está neste link.`],
+              ].map(([dela, t], i) => (
+                <div key={t} className={i === 1 ? 'so-desktop' : undefined} style={{ width: 'fit-content', maxWidth: '88%', marginLeft: dela ? 'auto' : 0, marginBottom: 8, background: dela ? '#d9fdd3' : 'white', color: '#1f2937', borderRadius: 10, padding: '9px 12px', fontSize: 15, lineHeight: 1.45, boxSizing: 'border-box' }}>{t}</div>
+              ))}
+            </div>
+          </div>
+
+          <div className="pro-fim" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+            {!atual('top2') && <div style={{ flex: '0 0 320px' }}>{botaoPro('fim')}</div>}
+            <button onClick={alternarTabela} aria-expanded={tabelaAberta} aria-controls="comparar-planos" style={{ background: 'none', border: 'none', color: 'white', fontWeight: 800, fontSize: 15.5, cursor: 'pointer', padding: '10px 0', display: 'flex', alignItems: 'center', gap: 4 }}>
+              {tabelaAberta ? <>Fechar a comparação <ChevronUp size={16} /></> : <>Comparar com o plano grátis <ChevronDown size={16} /></>}
+            </button>
+          </div>
+          <p style={{ fontSize: 13, color: '#dbeafe', margin: '12px 0 0', lineHeight: 1.5 }}>
+            Relatórios feitos por IA a partir dos documentos disponíveis. Não garantem resultado nem substituem advogado. Os pedidos pelo WhatsApp usam os relatórios do plano.
+          </p>
+          <BotaoCompartilhar planoKey="top2" dark />
+        </div>
+
+        <div id="plano-explorador" className="faixa-explorador" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.5fr) 220px', gap: 24, alignItems: 'center', background: 'white', borderRadius: 20, border: atual('explorador') ? '2px solid #0D63DB' : '1px solid #cbd5e1', padding: '24px 32px', maxWidth: 980, boxSizing: 'border-box', margin: '0 auto 28px', scrollMarginTop: 90 }}>
+          <div>
+            <div style={{ display: 'inline-block', background: '#eef2ff', color: '#1e293b', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 8 }}>Explorador</div>
+            <div style={{ fontSize: 30, fontWeight: 900, color: '#111', lineHeight: 1.1 }}>Grátis</div>
+            <div style={{ fontSize: 14.5, color: '#475569', marginTop: 4 }}>Para conhecer os leilões. Sem cartão de crédito.</div>
+          </div>
+          <div className="exp-itens" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 16px' }}>
+            {['Busca de imóveis e veículos', 'Avisos por e-mail', 'Calculadora de Arrematação', 'Cursos e materiais gratuitos'].map(t => <CheckItem key={t} txt={t} />)}
+          </div>
+          <div>
+            <button onClick={() => ctaTipo('explorador') === 'downgrade' ? irDowngrade()
+              : user ? nav('/checkout?plano=explorador')
+              : (registrarEvento('lp_cta', { alvo: 'planos_explorador_anon' }), nav('/login?modo=cadastro&plano=explorador'))} disabled={atual('explorador')}
+              style={{ width: '100%', padding: '14px 18px', border: 'none', borderRadius: 12, background: atual('explorador') ? '#f1f5f9' : '#111', color: atual('explorador') ? '#64748b' : 'white', fontWeight: 800, fontSize: 16, cursor: atual('explorador') ? 'default' : 'pointer' }}>
+              {atual('explorador') ? 'Seu plano atual' : ctaTipo('explorador') === 'downgrade' ? 'Fazer downgrade' : user ? 'Começar grátis' : 'Criar conta grátis'}
+            </button>
+            <BotaoCompartilhar planoKey="explorador" />
+          </div>
         </div>
 
         {/* ── Compare os planos (24/10): substitui a lista longa para quem quer comparar lado a lado.
@@ -456,7 +506,10 @@ export default function Planos() {
                   ['Comparativos, SAC/Price e rentabilidade do aluguel', '—', '✓'],
                   ['Leiloeiro, documentos e pátio de cada veículo', '—', '✓'],
                   ['Relatórios de veículos por IA', '—', '10/mês'],
-                  ['Assessor de leilão com IA no WhatsApp', '—', '✓'],
+                  ['Fred, assistente com IA no WhatsApp', 'Básico', 'Completo'],
+                  ['Fred: dúvidas de leilão e conta do arremate', '—', '✓'],
+                  ['Fred: busca de imóveis no seu perfil', '—', '✓'],
+                  ['Relatório do imóvel pedido pelo WhatsApp', '—', '✓'],
                   ['Gerações do Índice BidPro', '—', '3/mês'],
                   ['Relatórios extras por crédito', '✓', '✓'],
                   ['Revista BidPro, uma edição por mês', '—', '✓'],
@@ -481,7 +534,7 @@ export default function Planos() {
         </div>}
 
         {/* ── O produto à vista (29/12): números do MESMO exemplo da página /exemplo, sempre rotulados como fictícios ── */}
-        <div style={{ maxWidth: 860, margin: '0 auto 24px', background: 'white', border: '1px solid #e2e8f0', borderRadius: 20, padding: '26px 24px' }}>
+        <div style={{ maxWidth: 980, boxSizing: 'border-box', margin: '0 auto 28px', background: 'white', border: '1px solid #cbd5e1', borderRadius: 20, padding: '28px 32px' }}>
           <h2 style={{ fontSize: 'clamp(21px,3vw,27px)', fontWeight: 900, color: '#111', margin: '0 0 8px', lineHeight: 1.2 }}>É isto que você recebe antes de dar o lance.</h2>
           <span style={{ display: 'inline-block', background: '#fef3c7', color: '#78350f', fontSize: 13, fontWeight: 700, padding: '4px 10px', borderRadius: 8, marginBottom: 14 }}>Imóvel fictício, números ilustrativos</span>
           <div style={{ fontSize: 15.5, color: '#475569', marginBottom: 14 }}>{EXEMPLO.titulo}. Lance mínimo de {brl0(EXEMPLO.lanceMinimo)}.</div>
@@ -513,12 +566,15 @@ export default function Planos() {
         {/* O id existe também para o VISITANTE (29/12): o link da Assessoria que sai no WhatsApp (?plano=assessorado) não
             achava bloco nenhum em quem não estava logado, e a pessoa parava no topo. */}
         {!user ? (
-          <div id="plano-assessorado" style={{ background: '#fffbf5', borderRadius: 20, border: '1px solid #fed7aa', padding: '28px 24px', maxWidth: 860, margin: '0 auto', boxSizing: 'border-box', scrollMarginTop: 90 }}>
+          <div id="plano-assessorado" style={{ background: '#fffbf5', borderRadius: 20, border: '1px solid #fed7aa', padding: '28px 32px', maxWidth: 980, margin: '0 auto', boxSizing: 'border-box', scrollMarginTop: 90 }}>
             <div style={{ display: 'inline-block', background: '#ffedd5', color: '#9a3412', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Assessoria</div>
             <h2 style={{ fontSize: 'clamp(21px,3vw,27px)', fontWeight: 900, color: '#111', margin: '0 0 10px', lineHeight: 1.2 }}>Você escolhe o objetivo. A equipe analisa, orienta o lance e acompanha até a posse.</h2>
             <p style={{ color: '#475569', fontSize: 16, lineHeight: 1.55, margin: '0 0 18px' }}>
               Para quem prefere ter a nossa equipe junto, com analistas e advogados. Inclui tudo do Investidor Pro, sem mensalidade, enquanto estiver ativa.
             </p>
+            <div className="exp-itens" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 24px', marginBottom: 22 }}>
+              {['Análise jurídica e estratégia de lance', 'Acompanhamento até a imissão de posse', 'Suporte com a documentação depois do arremate', 'Um contrato por arrematação, com até 12 meses para realizá-la'].map(t => <CheckItem key={t} txt={t} />)}
+            </div>
             {/* Regra do dono (23/10): contratar exige CONTA (não exige o Pro). Visitante vai ao cadastro e volta
                 direto ao card da assessoria, que logado mostra o preço. */}
             <button onClick={() => { registrarEvento('lp_cta', { alvo: 'planos_assessoria_anon' }); nav(`/login?modo=cadastro&next=${encodeURIComponent('/planos?plano=assessorado')}`); }}
@@ -588,17 +644,34 @@ export default function Planos() {
           </div>
         )}
 
-        {/* ── Curso: uma linha, sem terceiro cartão (29/12) ── */}
-        <div id="plano-curso" style={{ maxWidth: 860, margin: '24px auto 0', boxSizing: 'border-box', background: 'white', border: '1px solid #e2e8f0', borderRadius: 16, padding: '18px 24px', fontSize: 16, color: '#334155', lineHeight: 1.55, scrollMarginTop: 90 }}>
-          Quer aprender primeiro?{' '}
-          <button onClick={() => { registrarEvento('lp_cta', { alvo: `planos_curso${user ? '' : '_anon'}` }); nav(LINK_CURSO); }}
-            style={{ background: 'none', border: 'none', padding: '4px 0', color: '#084BA6', fontWeight: 800, fontSize: 16, textDecoration: 'underline', textUnderlineOffset: 3, cursor: 'pointer', textAlign: 'left' }}>
-            Conheça o curso Pronto para Arrematar em 7 dias
-          </button>
+        {/* ── Curso (29/12, 2ª volta, dono: a linha com link ficou apagada). Sem preço nem prazo: quem mostra é a página dele. ── */}
+        <div id="plano-curso" className="curso-bloco" style={{ maxWidth: 980, margin: '28px auto 0', boxSizing: 'border-box', background: 'linear-gradient(135deg, #0a1633 0%, #12275a 100%)', border: '1px solid #e8b84b', borderRadius: 20, padding: '32px', scrollMarginTop: 90, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 36, alignItems: 'center' }}>
+          <div>
+            <div style={{ display: 'inline-block', background: '#e8b84b', color: '#1c1404', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Curso online</div>
+            <h2 style={{ fontSize: 'clamp(23px,3.2vw,31px)', fontWeight: 900, color: 'white', margin: '0 0 10px', lineHeight: 1.18, textWrap: 'balance' }}>Pronto para Arrematar em 7 dias</h2>
+            <p style={{ color: '#dbeafe', fontSize: 16, lineHeight: 1.55, margin: '0 0 16px' }}>
+              Para quem está começando e quer aprender antes de comprar. Um tema e uma tarefa prática por dia, com imóveis reais.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 22 }}>
+              {['Aulas gravadas, com acesso vitalício', 'Seu Dossiê de Arrematação preenchido ao final', '1 ano de Investidor Pro incluído, com o Fred no WhatsApp'].map(t => <CheckItem key={t} txt={t} light />)}
+            </div>
+            <button onClick={() => { registrarEvento('lp_cta', { alvo: `planos_curso${user ? '' : '_anon'}` }); nav(LINK_CURSO); }}
+              style={{ padding: '15px 24px', border: 'none', borderRadius: 12, background: '#e8b84b', color: '#1c1404', fontWeight: 800, fontSize: 16.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              Conhecer o curso <ArrowRight size={17} />
+            </button>
+          </div>
+          <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {CURSO_DIAS.map((t, i) => (
+              <li key={t} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '9px 0', borderBottom: i < 6 ? '1px solid rgba(255,255,255,0.14)' : 'none' }}>
+                <span style={{ flexShrink: 0, width: 52, color: '#f3cd72', fontWeight: 800, fontSize: 14.5 }}>Dia {i + 1}</span>
+                <span style={{ color: 'white', fontSize: 15.5, lineHeight: 1.4 }}>{t}</span>
+              </li>
+            ))}
+          </ol>
         </div>
 
         {/* ── Quem somos (29/12): responde ao medo de golpe com dado que se confere. Igual ao rodapé e aos Termos. ── */}
-        <div style={{ maxWidth: 860, margin: '24px auto 0', boxSizing: 'border-box', background: '#f1f5f9', borderRadius: 16, padding: '18px 24px', fontSize: 15.5, color: '#334155', lineHeight: 1.6 }}>
+        <div style={{ maxWidth: 980, margin: '28px auto 0', boxSizing: 'border-box', background: '#e8eef6', borderRadius: 16, padding: '20px 32px', fontSize: 15.5, color: '#334155', lineHeight: 1.6 }}>
           <strong style={{ color: '#111' }}>Confira quem somos.</strong>{' '}
           BidPro Brasil é operado por Nogueira Empreendimentos LTDA, CNPJ 02.311.492/0001-61, Feira de Santana/BA. Contato:{' '}
           <a href="mailto:contato@bidprobrasil.com.br" style={{ color: '#084BA6', fontWeight: 700, wordBreak: 'break-word' }}>contato@bidprobrasil.com.br</a>. Pagamento por cartão ou PIX.
@@ -673,14 +746,19 @@ export default function Planos() {
           .tabela-planos th + th { width: 27%; }
           .ex-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
           .ex-item > div:last-child { text-align: right; }
+          .card-pro { padding: 26px 22px !important; }
+          .pro-grade, .fred-painel, .curso-bloco, .faixa-explorador { grid-template-columns: minmax(0, 1fr) !important; }
+          .pro-grade { gap: 24px !important; }
+          .fred-painel { padding: 20px 16px !important; gap: 18px !important; margin: 24px -8px 20px !important; }
+          .pro-fim { flex-direction: column; align-items: stretch !important; gap: 8px !important; }
+          .pro-fim > div { flex: none !important; }
+          .faixa-explorador, .curso-bloco { padding: 24px 22px !important; gap: 20px !important; }
+          .exp-itens { grid-template-columns: minmax(0, 1fr) !important; }
+          .faixa-explorador .exp-itens { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px 12px !important; }
+          .so-desktop { display: none; }
+          .curso-bloco li { padding: 6px 0 !important; }
           .grid-2 { grid-template-columns: 1fr !important; }
           .grid-3 { grid-template-columns: 1fr !important; }
-        }
-        /* 3 planos lado a lado só onde cabem (~300 px cada); abaixo disso, um por linha e centralizados. */
-        @media (max-width: 980px) {
-          .grid-planos { grid-template-columns: 1fr !important; max-width: 560px !important; }
-          /* No celular o mais vendido vem primeiro (24/10). */
-          .card-pro { order: -1; }
         }
       `}</style>
       {/* 11/12 (dono): visitante que não cria a conta aqui pode falar com a gente; a IA oferece a conta grátis. */}
