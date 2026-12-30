@@ -2458,6 +2458,9 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
   const oferta = I('O treinamento Pronto para Arrematar em 7 Dias mostra como ler o edital e calcular o lance, com 1 ano do Investidor Pro para praticar. Nesta turma sai de R$ 1.497 por R$ 997, com os bônus. Quer que eu te mande o link?');
   const daTurma = {
     turma_preco: { nome: 'Rui Teste', hist: [...inicio, I('O treinamento Pronto para Arrematar em 7 Dias ensina isso passo a passo. Faz sentido para você?'), P('Faz sim. Quanto custa e o que vem junto?')] },
+    // 30/12: o que ele responde sobre a oferta especial da palestra (sem valor nem produto, e sem mandar esperar).
+    oferta_qual: { nome: 'Rui Teste', ad: true, grupo: true, hist: [P('Olá! Posso ter mais informações sobre isso?'), I('Na terça, 05/01, às 20h, tem a nossa palestra online e gratuita. Na palestra será feita uma oferta especial para quem participar. O imóvel seria para morar ou investir?'), P('Investir. Que oferta especial é essa?')] },
+    oferta_espera: { nome: 'Rui Teste', grupo: true, hist: [...inicio, oferta, P('Me falaram que na palestra vai ter uma oferta especial. É desconto no curso? Quanto? Espero a palestra ou compro agora?')] },
     turma_recomenda: { nome: 'Rui Teste', hist: [...inicio, I('Entendi, Rui. E você pensa em comprar para morar ou para investir?'), P('Investir, revender depois. Nunca arrematei')] },
     turma_duracao: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Quanto tempo duram as aulas?')] },
     turma_prazo: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Até quando fica esse preço? E quais são os bônus?')] },
