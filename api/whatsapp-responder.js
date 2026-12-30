@@ -50,6 +50,7 @@ import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
 import { enviarComCorrecao } from './_wa-correcao.js';
+import { garantirProdutoQueCabe, produtoQueCabe, semFrasesQueAfastam, textoProdutoQueCabe } from './_wa-oferta.js';
 import { ABERTURA_ASSESSORIA, dossieSemSaude, pedidoDeParar, perfilSemSaude, rastrearLinks, revisarAntesDeEnviar, soFraseDaAssessoria, textoPrimeiraResposta } from './_wa-protecoes.js';
 import { esperaElaEscolher } from './_wa-mal-entendido.js';
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
@@ -324,6 +325,13 @@ async function reconhecer(out, { mensagens, memoria, catalogo, dossie }) {
   return { ...out, resposta: semDesconhecer(texto, { mensagens, sabidos }) };
 }
 
+/** O produto que o código escolheu para esta conversa (30/12, arena). `mensagens` no formato do chamado. */
+function produtoDaPessoa(dossie, mensagens) {
+  const hist = histDoChamado(mensagens);
+  const qualif = comUltimoCaso(decidirPeloDossie(dossie, hist.filter((m) => !m.nossa).map((m) => m.texto)), hist);
+  return produtoQueCabe({ qualif, capital: dossie?.capital_disponivel, hist });
+}
+
 /** Contexto da IA para uma conversa: quem é (perfil), dossiê, memória (com eventos e ofertas) e histórico. */
 /** O contexto da conversa, com a situação de quem JÁ arrematou e está com problema por cima das demais regras (29/12, dono). */
 async function montarContexto(tel, conv, pendentes = [], histEnsaio = null, comAgenda = false) {
@@ -430,9 +438,10 @@ async function contextoBase(tel, conv, pendentes = [], histEnsaio = null, comAge
     + 'A equipe pode assumir a conversa quando quiser (o sistema cuida disso): não anuncie nem ofereça; conversa com gente é só a reunião agendada (bloco REUNIÃO COM O ESPECIALISTA). '
     + 'NUNCA prometa que alguém vai chamar ou ligar, nem prazo ("ainda hoje", "em minutos"): resolva por aqui, com as soluções da plataforma. '
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
+  const textoProduto = ehPagante(perfil) ? '' : textoProdutoQueCabe(produtoDaPessoa(baseDossie, mensagens));
   if (campanhaAssessoria) {
     const primeira = !mensagens.some((m) => m.autor_tipo !== 'cliente');
-    return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${primeira ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda)}${textoVendaComPergunta()}${textoCampanhaAssessoria(baseDossie, comAgenda)}${primeira ? textoPrimeiraResposta : ''}${textoPessoa}`, mensagens, estagio, grupo, baseDossie };
+    return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${primeira ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda)}${textoVendaComPergunta()}${textoCampanhaAssessoria(baseDossie, comAgenda)}${textoProduto}${primeira ? textoPrimeiraResposta : ''}${textoPessoa}`, mensagens, estagio, grupo, baseDossie };
   }
   // Já assistiu e foi convidada a avaliar (23/12): feedback, dossiê, curso; assessoria pelo agendamento. Sem convite, grupo nem pedido de ligação.
   const assistiu = palestraAvaliada(hist);
@@ -444,7 +453,7 @@ async function contextoBase(tel, conv, pendentes = [], histEnsaio = null, comAge
   const inscricao = await estadoInscricao(tel, conv, hist);
   // No convite do anúncio (e depois de uma recusa) não se pede e-mail; se ela já mandou um, a inscrição segue.
   const textoInscricao = (convitePeloAnuncio && !inscricao.email) || recusou || semPalestra ? '' : textoInscricaoPalestra({ ...inscricao, nome: perfil?.nome || nomeDeTratamento(nomeDaConversa(conv)), cadastrado: !!perfil, querVaga });
-  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoRitmo}${textoBairro}${textoAssessoria(perfil, comAgenda)}${comAgenda ? '' : textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${convitePeloAnuncio && !nomeDeTratamento(perfil?.nome) && !conv.nome_tratamento ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoPessoa}`, mensagens, estagio, grupo, baseDossie, convitePeloAnuncio,
+  return { perfil, perfilDossie, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoProduto}${textoRitmo}${textoBairro}${textoAssessoria(perfil, comAgenda)}${comAgenda ? '' : textoEncontroAssessoria(await lerEncontroAssessoria(sb).catch((e) => { console.warn('[wa-resp] encontro da assessoria ilegível (segue sem):', e?.message || e); return null; }), perfil)}\n\n## ESTÁGIO DA CONVERSA (siga): ${estagio.texto}${textoInscricao}${textoGrupo}${textoTriagem}${textoEncerrar}${textoReplayParaIa(await replayAgora(), conv)}${podeReceberImoveis(perfil) ? textoHoraDeMostrar(baseDossie, mensagens) : ''}${convitePeloAnuncio && !nomeDeTratamento(perfil?.nome) && !conv.nome_tratamento ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoPessoa}`, mensagens, estagio, grupo, baseDossie, convitePeloAnuncio,
     // Contato antigo que volta pelo anúncio (22/12, João) vale como chegada: o convite sai completo do mesmo jeito.
     garantirConvite: convitePeloAnuncio && (falasPessoa <= 2 || /mais informa[çc]|saber mais/i.test(String([...hist].reverse().find((m) => m.autor === 'pessoa')?.texto || ''))) };
 }
@@ -1528,6 +1537,10 @@ async function atender(tel, pendentes) {
       out.resposta = depoisDoNao(out.resposta, mensagens);
     }
   }
+  if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda && !ehPagante(perfil) && !reuniao && !arremates.length && !neg.etapa) {
+    const certo = garantirProdutoQueCabe(out.resposta, produtoDaPessoa(fichaAgora, mensagens), mensagens, { temConta: !!perfil });
+    if (certo !== out.resposta) { out.resposta = certo; out.oferta = null; }
+  }
   if (out?.resposta && !out.escalar && !out.bug && !out.agenda) Object.assign(out, aplicarNegociacao(out, neg, mensagens, conv));
   if (!usaAgenda && out) out.agenda = null;
   if (usaAgenda && out) {
@@ -1660,7 +1673,7 @@ async function atender(tel, pendentes) {
     if (agendaFeita.naoMarcou) { out.oferta = agendaFeita.oferta || null; console.log('[wa-resp] sem reunião:', agendaFeita.naoMarcou); }
   }
   if (avisoAgenda) out.resposta = `${avisoAgenda.texto}\n\n${out.resposta}`;
-  out.resposta = await rastrearLinks(sb, tel, revisarAntesDeEnviar(out.resposta));
+  out.resposta = await rastrearLinks(sb, tel, revisarAntesDeEnviar(ehPagante(perfil) ? out.resposta : semFrasesQueAfastam(out.resposta)));
   let wamid;
   try { ({ wamid, texto: out.resposta } = await enviarComCorrecao({ sb, tel, texto: out.resposta, enviar: (t) => enviarTextoWhatsapp(tel, t, { canal }) })); }
   catch (e) {
@@ -1993,6 +2006,10 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
     if (humor) return { calar: humor };
     if (falas.length && ehAutomatica(falas.at(-1))) return { calar: 'resposta automática de empresa' };
     if (motivo === 'lembrete' && caminho !== 'evento') return { calar: `caminho é ${caminho}` };
+    // 30/12: em 27/12 a retomada ofereceu o curso a um assinante. Cliente pagante calado não recebe venda automática; quem o chama é a equipe.
+    if (ehPagante(ctx.perfil) && caminho !== 'evento') return { calar: 'cliente pagante: sem venda automática' };
+    // 30/12 (arena): a quem só tem a parcela do mês, ou já recusou as duas ofertas, não se escreve de novo para vender.
+    if (['solucao', 'pro', 'palestra_oferta', 'palestra_curso'].includes(caminho) && ['gratis', 'nenhum'].includes(produtoDaPessoa(ctx.baseDossie, ctx.mensagens))) return { calar: 'nenhuma venda cabe agora' };
   }
   // Pedir a opinião de novo é texto fixo: no ensaio de 24/12 a IA supôs um motivo que a pessoa não deu ("o tempo é precioso").
   const pedeOpiniao = caminho === 'palestra_opiniao' ? textoProntoDoCaminho(caminho) : '';
@@ -2011,7 +2028,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
     else texto = umaPergunta(texto);
     if (comAgenda) texto = limparTextoAgenda(texto, null, { estrito: false }).texto;
     texto = corrigirDiaData(texto, falas.slice(-3));
-    if (!ehPagante(ctx.perfil)) texto = segurarLinkVenda(texto, ctx.mensagens);
+    if (!ehPagante(ctx.perfil)) texto = semFrasesQueAfastam(segurarLinkVenda(texto, ctx.mensagens));
     return { out, texto, recusa: motivoRecusa(texto, nossas, { eventoEm: grupo?.data || null, sabidos: assuntosSabidos(ctx.baseDossie) }) || foraDoCaminho(caminho, texto) || faltaProximoPasso(texto) };
   };
   let r = await pedir();
@@ -2477,7 +2494,9 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda) out.resposta = garantirOfertaDoElogio(garantirConviteDaCritica(out.resposta, ctx.critica), ctx.histAvaliacao);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !agenda) out.resposta = garantirConviteReuniao(out.resposta, ctx.mensagens, { qualif });
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda && !ehPagante(ctx.perfil)) out.resposta = depoisDoNao(semTerceiraOferta(out.resposta, ctx.mensagens), ctx.mensagens);
+      if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda && !ehPagante(ctx.perfil) && !neg.etapa) out.resposta = garantirProdutoQueCabe(out.resposta, produtoDaPessoa(ctx.baseDossie, ctx.mensagens), ctx.mensagens, { temConta: !!ctx.perfil });
       if (out?.resposta && !out.escalar && !out.bug && !out.agenda) Object.assign(out, aplicarNegociacao(out, neg, ctx.mensagens, conv));
+      if (out?.resposta && !ehPagante(ctx.perfil)) out.resposta = semFrasesQueAfastam(out.resposta);
       return [k, { reconheceu_na_segunda: refez, negociacao: neg.etapa, aviso_pago: avisoPago, link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)').replace(/oferta=(?!TURMA-|PALESTRA-)[\w-]+/g, 'oferta=(oculto)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));

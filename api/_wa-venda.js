@@ -37,7 +37,7 @@ export const perguntaDoProduto = (tipo = 'curso') => PERGUNTA[tipo] || PERGUNTA.
 export const jaOfereceuProduto = (mensagens = []) => mensagens.some((m) => m.autor_tipo !== 'cliente' && RE_PRODUTO.test(String(m.conteudo || '')));
 
 // Só entrega sozinho quando a nossa pergunta era o convite para comprar. "Já fez algum curso?" + "Sim" não é compra.
-const RE_CONVITE_COMPRA = /faz sentido|garantir|\blink\b|quer (?:come[çc]ar|conhecer|assinar|entrar)/i;
+const RE_CONVITE_COMPRA = /faz sentido|(?:^|\? )\W*[ée] isso que voc[êe] procura|garantir|\blink\b|quer (?:come[çc]ar|conhecer|assinar|entrar)/i;
 const RE_OUTRO_CAMINHO = /\[\[(?:ESCALAR|COMPRAR_OU_EQUIPE|BUG|ENCERRAR)|\/agendar|especialista|lan[çc]amento/i;
 
 /**
@@ -85,7 +85,7 @@ export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
     || /comprovante|depois de pagar|ap[óo]s o pagamento|compensad[oa]|vamos n(?:el[ea]|ess[ea])\b/i.test(f);
   const limpo = txt.split('\n').map((l) => l.split(/(?<=[.!?:])\s+/).filter((f) => !aponta(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   // Só vale a pergunta que já é sobre o produto; outra qualquer sairia junto e viraria interrogatório.
-  if (limpo.split(/(?<=[.!?\n])\s*/).some((f) => /\?\s*$/.test(f) && /faz sentido|combina|te ajud|para voc[êe]/i.test(f)) && RE_PRODUTO.test(limpo)) return limpo;
+  if (limpo.split(/(?<=[.!?\n])\s*/).some((f) => /\?\s*$/.test(f) && /faz sentido|combina|te ajud|para voc[êe]|isso que voc[êe] procura/i.test(f)) && RE_PRODUTO.test(limpo)) return limpo;
   const sem = semMarcadorVazio(limpo.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n')).replace(/\n{3,}/g, '\n\n').trim();
   // Já mandamos o link antes (depois do sim): perguntar "faz sentido?" outra vez, até a quem mandou o comprovante, é voltar atrás na venda.
   if (sem && mensagens.some((m) => m.autor_tipo !== 'cliente' && RE_LINK_VENDA.test(String(m.conteudo || '')))) return sem;
