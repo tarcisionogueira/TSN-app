@@ -23,6 +23,9 @@
 - **Preço só do banco:** o cartão tinha reserva "R$ 37,49" e a Assessoria R$ 4.800 à vista (o certo é R$ 5.000). Sem leitura do `planos_config`, não sai número.
 - **`#plano-assessorado` agora existe também para visitante:** o link que o Fred manda não achava bloco nenhum. O do Investidor Pro termina em `?plano=top2`.
 - **Medição:** `lp_secao/planos_botao_pro` (botão visto), `lp_cta/planos_caminho_*`, `planos_exemplo`, `planos_curso`, `planos_assessoria_anon`; `detalhe` = topo/fim.
+- **2ª volta (dono, mesma noite):** faltava o Fred no cartão e o curso estava apagado. O Investidor Pro virou cartão largo com painel do Fred (`FRED_FAZ`: cada
+  linha confere com `textoNivelAtendimento` e `_relatorio-wa.js`; relatório volta como resumo + link, só de imóvel, e usa a cota). Explorador virou faixa.
+  Curso ganhou bloco próprio com os 7 temas, sem preço, prazo, nome ou foto. O link "Comparar com o plano grátis" abre a tabela.
 - **Com o dono (não decidido):** preço da Assessoria sem login, promessa de reembolso em 7 dias, nome e foto do dono na tela.
 
 ## 29/12 (noite, fim): Fred não repergunta o que está na ficha · nota do parceiro no Asaas
