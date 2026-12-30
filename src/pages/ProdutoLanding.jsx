@@ -24,9 +24,10 @@ const PLANOS_INFO = {
     features: [
       'Assessoria para 1 arrematação, com 12 meses de acesso',
       'Análise jurídica do edital e da matrícula',
-      'Estratégia de lance definida com a equipe',
-      'Suporte com a documentação e com o registro do imóvel',
+      'Habilitação no leiloeiro e estratégia de lance',
+      'Representação no leilão, até a carta de arrematação',
       'Acompanhamento até a imissão de posse',
+      'Registro do imóvel e custas de cartório à parte',
       'Tudo do Investidor Pro, sem mensalidade enquanto a assessoria estiver ativa',
     ],
   },

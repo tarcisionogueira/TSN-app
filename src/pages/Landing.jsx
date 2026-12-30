@@ -57,7 +57,7 @@ const PASSOS = [
   { n: '01', icon: Search, cor: '#0D63DB', titulo: 'Encontre', desc: 'Imóveis e veículos de leiloeiros de todo o Brasil, com filtros por cidade, tipo, valor e data.' },
   { n: '02', icon: FileText, cor: '#8b5cf6', titulo: 'Analise', desc: 'A IA lê edital e matrícula e entrega viabilidade, riscos e o Bid Score em minutos.' },
   { n: '03', icon: ShieldCheck, cor: '#10b981', titulo: 'Decida', desc: 'Teto de lance, custos depois do arremate e os riscos que inviabilizam a posse — antes do lance.' },
-  { n: '04', icon: Gavel, cor: '#f59e0b', titulo: 'Arremate', desc: 'Sozinho ou com a nossa equipe: estratégia de lance, documentação, registro e posse.' },
+  { n: '04', icon: Gavel, cor: '#f59e0b', titulo: 'Arremate', desc: 'Sozinho ou com a nossa equipe: estratégia de lance, documentação e posse.' },
 ];
 
 const EQUIPE = [
@@ -74,7 +74,7 @@ const FAQS = [
   { q: 'O que o grátis não mostra?', r: 'O Explorador busca leilões em todo o Brasil e avisa por e-mail quando surge uma oportunidade no seu perfil, sem cartão. Os relatórios de mercado, viabilidade e documentos, o link de cada lote, o edital e a matrícula ficam no Investidor Pro. Há um relatório de exemplo aberto para você conhecer.' },
   { q: 'Preciso ter experiência em leilões?', r: 'Não. A plataforma guia iniciantes e investidores experientes, e a formação do BidPro ensina o caminho completo. O plano Explorador é gratuito.' },
   { q: 'A análise da IA substitui um advogado?', r: 'Não. A IA é o primeiro filtro: identifica riscos em minutos e mostra o que merece estudo mais profundo. Nos planos com assessoria, a análise jurídica é conduzida pela nossa equipe.' },
-  { q: 'Como funciona a assessoria?', r: 'A equipe acompanha você do estudo do bem ao registro final: estratégia de lance, documentação, regularização e imissão de posse. É contratada por arrematação, dentro da plataforma: crie sua conta para ver valores e condições — e ter um especialista da equipe no seu caso.' },
+  { q: 'Como funciona a assessoria?', r: 'A equipe acompanha você do estudo do bem até a posse: estratégia de lance, documentação e imissão de posse. O registro do imóvel é cobrado à parte. É contratada por arrematação, dentro da plataforma: crie sua conta para ver valores e condições — e ter um especialista da equipe no seu caso.' },
 ];
 
 // "31.808" → "31 mil+": o número muda todo dia; arredondar para baixo nunca promete a mais.
@@ -421,7 +421,7 @@ export default function Landing() {
                 itens: ['Imóveis e veículos de todo o Brasil', 'Relatórios de mercado, viabilidade, documental e jurídico', 'Bid Score e teto de lance', 'Comece grátis no plano Explorador'],
                 botao: 'Criar conta grátis', acao: cadastro('formas_plataforma') },
               { icon: ShieldCheck, cor: '#d97706', tag: 'Assessoria', titulo: 'Arremate com a nossa equipe', desc: 'Um time do seu lado do estudo do bem até a chave na mão.', destaque: true,
-                itens: ['Analista dedicado que valida o Bid Score', 'Estratégia de lance', 'Documentação, registro e imissão na posse', 'Advogados especializados em pós-arrematação'],
+                itens: ['Analista dedicado que valida o Bid Score', 'Estratégia de lance', 'Documentação e imissão na posse', 'Advogados especializados em pós-arrematação'],
                 nota: 'Valores e contratação dentro da plataforma, para clientes.',
                 botao: 'Criar conta e conhecer', acao: cadastro('formas_assessoria', '/planos?plano=assessorado') },
               { icon: GraduationCap, cor: '#7c3aed', tag: 'Formação', titulo: 'Aprenda a arrematar', desc: 'O método de quem forma arrematadores há 8 anos.',

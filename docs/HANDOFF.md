@@ -44,7 +44,7 @@
   linha confere com `textoNivelAtendimento` e `_relatorio-wa.js`; relatório volta como resumo + link, só de imóvel, e usa a cota). Explorador virou faixa.
   Curso ganhou bloco próprio com os 7 temas, sem preço, prazo, nome ou foto. O link "Comparar com o plano grátis" abre a tabela.
 - **3ª volta (dono): Assessoria em cartão único e Leilão Club aposentado.** Um cartão só para visitante e cliente (muda a coluna do valor), com as 4 etapas em
-  `ASSESSORIA_ETAPAS`. Texto curto por pedido do dono ("muito texto afasta"): as faixas do honorário ficam no termo aceito no Checkout; no cartão, só a menção. O Club (0 clientes, `ativo = false` desde 21/10) saiu das telas de venda,
+  `ASSESSORIA_ETAPAS`. Texto curto por pedido do dono ("muito texto afasta"): as faixas do honorário ficam no termo aceito no Checkout; no cartão, só a menção. **Registro do imóvel é cobrado à parte** (dono, 29/12): saiu das telas de venda e do chat; diretriz 83 no WhatsApp. O Club (0 clientes, `ativo = false` desde 21/10) saiu das telas de venda,
   do chat do site e de `/p/plano/clube`; os códigos internos `clube` ficam pelo histórico. Foco do dono: Assessoria, curso e mensalidade.
 - **Com o dono (não decidido):** preço da Assessoria sem login, promessa de reembolso em 7 dias, nome e foto do dono na tela.
 

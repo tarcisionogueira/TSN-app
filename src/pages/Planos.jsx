@@ -27,7 +27,8 @@ const FRED_FAZ = [
   'Gera o relatório do imóvel e envia o resumo com o link na conversa',
 ];
 // Os 7 temas são os títulos dos módulos publicados na página do curso.
-const ASSESSORIA_ETAPAS = ['Análise jurídica do imóvel', 'Estratégia de lance', 'Documentação e registro', 'Acompanhamento até a posse'];
+const ASSESSORIA_ETAPAS = ['Análise jurídica do imóvel', 'Habilitação e estratégia de lance', 'Representação no leilão', 'Acompanhamento até a posse'];
+// 29/12 (dono): o registro do imóvel NÃO faz parte da Assessoria, é cobrado à parte. Não voltar com ele para a lista.
 const CURSO_DIAS = [
   'A base: como o lucro nasce antes do lance', 'Onde estão as oportunidades', 'Quanto o imóvel vale de verdade',
   'Quanto custa deixar o imóvel pronto', 'O que o edital e a matrícula escondem', 'Até quanto você pode pagar', 'O dia do leilão',
@@ -404,7 +405,7 @@ export default function Planos() {
               </div>
               <h3 style={{ fontSize: 13, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1, color: '#93c5fd', margin: '0 0 12px' }}>Também incluído</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {['Simulação de parcelas e rentabilidade do aluguel', 'Revista BidPro todo mês e todos os eBooks'].map(t => <CheckItem key={t} txt={t} light />)}
+                {['Simulação de parcelas e rentabilidade do aluguel', 'Índice BidPro: 3 consultas novas por mês', 'Revista BidPro todo mês e todos os eBooks'].map(t => <CheckItem key={t} txt={t} light />)}
               </div>
             </div>
           </div>
@@ -453,7 +454,7 @@ export default function Planos() {
             <div style={{ fontSize: 14.5, color: '#475569', marginTop: 4 }}>Para conhecer os leilões. Sem cartão de crédito.</div>
           </div>
           <div className="exp-itens" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 16px' }}>
-            {['Busca de imóveis e veículos', 'Avisos por e-mail', 'Calculadora de Arrematação', 'Cursos e materiais gratuitos'].map(t => <CheckItem key={t} txt={t} />)}
+            {['Busca de imóveis e veículos', 'Mapa dos leilões', 'Favoritos com acompanhamento', 'Avisos por e-mail', 'Calculadora de Arrematação', 'Cursos e materiais gratuitos'].map(t => <CheckItem key={t} txt={t} />)}
           </div>
           <div>
             <button onClick={() => ctaTipo('explorador') === 'downgrade' ? irDowngrade()
@@ -579,7 +580,12 @@ export default function Planos() {
                 </li>
               ))}
             </ol>
-            <div style={{ borderTop: '1px solid #fed7aa', marginTop: 18, paddingTop: 16 }}><CheckItem txt="Investidor Pro incluído, com o Fred no WhatsApp" /></div>
+            <div style={{ borderTop: '1px solid #fed7aa', marginTop: 18, paddingTop: 16 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {['Investidor Pro incluído, com o Fred no WhatsApp', 'Advogado parceiro no seu caso', 'Etapas e documentos do caso no sistema', 'Revista BidPro todo mês e todos os eBooks'].map(t => <CheckItem key={t} txt={t} />)}
+              </div>
+              <p style={{ fontSize: 13.5, color: '#64748b', margin: '12px 0 0' }}>Registro do imóvel e custas de cartório à parte.</p>
+            </div>
           </div>
         </div>
         )}
