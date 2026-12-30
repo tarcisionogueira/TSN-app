@@ -22,7 +22,16 @@ assert.match(m.texto, /NÃO insista no e-mail/);
 assert.match(m.texto, /cidade/, 'e continua o dossiê');
 // 13/12 (dono): depois de algumas perguntas convida, com a condição especial — não espera o dossiê inteiro.
 assert.equal(momentoDoGrupo({ conv: {}, perfil: {}, falasPessoa: 3, grupo }).pronto, true, '3 falas: convida');
-assert.match(momentoDoGrupo({ conv: {}, perfil: {}, falasPessoa: 3, grupo }).texto, /condição especial/);
+assert.match(momentoDoGrupo({ conv: {}, perfil: {}, falasPessoa: 3, grupo }).texto, /NA PALESTRA será feita uma oferta especial/);
 assert.equal(momentoDoGrupo({ conv: {}, perfil: {}, falasPessoa: 1, grupo }).pronto, false, '1 fala: mais uma pergunta antes');
 assert.equal(momentoDoGrupo({ conv: { grupo_convidado_em: '2026-12-11', grupo_convidado_link: grupo.link }, grupo, semEmail: true }).pronto, false, 'já convidada: não repete');
 console.log('grupo-sem-email: ok');
+
+// 30/12 (dono): e-mail é opcional; nada de "para concluir a inscrição".
+{
+  const { emailOpcional } = await import('../../api/_wa-fluxo.js');
+  const r = emailOpcional('Pode entrar por aqui.\n\nMe passa seu e-mail para eu concluir a inscrição? Ele serve para o aviso.');
+  assert.match(r, /É opcional, a sua vaga já está guardada/); assert.doesNotMatch(r, /concluir/);
+  assert.equal(emailOpcional('Para registrar a sua vaga, qual é o seu nome?'), 'Como posso te chamar?');
+  assert.equal(emailOpcional('Me passa o seu e-mail para o convite da reunião?'), 'Me passa o seu e-mail para o convite da reunião?');
+}

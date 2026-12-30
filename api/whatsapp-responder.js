@@ -53,7 +53,7 @@ import { enviarComCorrecao } from './_wa-correcao.js';
 import { garantirProdutoQueCabe, produtoQueCabe, semFrasesQueAfastam, textoProdutoQueCabe } from './_wa-oferta.js';
 import { ABERTURA_ASSESSORIA, dossieSemSaude, pedidoDeParar, perfilSemSaude, rastrearLinks, revisarAntesDeEnviar, soFraseDaAssessoria, textoPrimeiraResposta } from './_wa-protecoes.js';
 import { esperaElaEscolher } from './_wa-mal-entendido.js';
-import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, semTempoDasAulas, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
+import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, semTempoDasAulas, emailOpcional, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { ofertasCampanhaAbertas } from './_wa-modelo-meta.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, perfilComReserva, perfilSemRecusado, reservaConhecida, resumoParaIa } from './_wa-dossie.js';
 import { semMarcadores } from './_wa-agenda-marcador.js';
@@ -499,9 +499,9 @@ export function textoInscricaoPalestra({ lanc, inscrito, email, pedirEmail = fal
   const nomeOk = String(nome || '').trim().length >= 2;
   const regraSim = 'A palestra é gratuita: não é oferta de produto, vale mesmo na fase CONHECER. Com o SIM dela (ou se ela já pediu a vaga), inclua NA MESMA resposta a linha [[PALESTRA: nome=<nome>; email=<email>]] — o sistema inscreve, manda a confirmação e o link do grupo; NÃO diga que já inscreveu nem mande link. E nessa mesma resposta já siga o dossiê com UMA pergunta. Se ela disser que não tem interesse, não insista: siga o dossiê.';
   if (email) return `\n\n## INSCRIÇÃO NA PALESTRA (siga): você já tem ${nomeOk ? 'o nome, ' : ''}o e-mail (${email}) e o telefone. Nesta resposta, PERGUNTE se ela tem interesse em participar de ${qual}${nomeOk ? '' : ' e peça o nome'}. ${regraSim}`;
-  if (querVaga) return `\n\n## INSCRIÇÃO NA PALESTRA (siga): ela JÁ pediu a vaga em ${qual}. Não pergunte se ela tem interesse. Diga o dia e a hora, convide para o grupo (bloco GRUPO) e faça UMA pergunta só: ${nomeOk ? 'o e-mail' : 'como ela se chama e o e-mail'}, dizendo para que serve (receber o aviso e liberar a conta gratuita no BidPro)${cadastrado ? '; cliente cadastrado: peça só para confirmar o e-mail da conta' : ''}. NÃO peça nome completo. O e-mail é complemento: nunca condicione a vaga a ele e não peça de novo. NÃO diga que já inscreveu nem que a inscrição está confirmada: diga que a vaga está guardada.`;
+  if (querVaga) return `\n\n## INSCRIÇÃO NA PALESTRA (siga): ela JÁ pediu a vaga em ${qual}. Não pergunte se ela tem interesse. Diga o dia e a hora, convide para o grupo (bloco GRUPO) e faça UMA pergunta só: ${nomeOk ? 'o e-mail' : 'como ela se chama e o e-mail'}, deixando claro que é OPCIONAL, por exemplo: "Se quiser receber o aviso também por e-mail e ganhar a conta gratuita no BidPro, me passa o seu e-mail? É opcional, a sua vaga já está guardada."${cadastrado ? '; cliente cadastrado: peça só para confirmar o e-mail da conta' : ''}. NÃO peça nome completo. O e-mail é complemento: nunca condicione a vaga a ele, nunca diga que é para concluir ou confirmar a inscrição e não peça de novo. NÃO diga que já inscreveu nem que a inscrição está confirmada: diga que a vaga está guardada.`;
   return `\n\n## INSCRIÇÃO NA PALESTRA (siga): para inscrever em ${qual} faltam ${nomeOk ? 'o e-mail' : 'o nome e o e-mail'} (o telefone é este WhatsApp). Logo no começo, junto da primeira pergunta, `
-    + `pergunte se ela tem interesse em participar e peça ${nomeOk ? 'o e-mail' : 'o nome e o e-mail'} para garantir a vaga${cadastrado ? ' (cliente cadastrado: peça só para confirmar o e-mail da conta)' : ''}. ${regraSim} `
+    + `pergunte se ela tem interesse em participar e peça ${nomeOk ? 'o e-mail' : 'o nome e o e-mail'} ${nomeOk ? '(opcional: serve para o aviso por e-mail e a conta gratuita; a vaga fica guardada pelo WhatsApp mesmo sem ele)' : '(o e-mail é opcional: a vaga fica guardada pelo WhatsApp)'}${cadastrado ? ' (cliente cadastrado: peça só para confirmar o e-mail da conta)' : ''}. ${regraSim} `
     + 'Se ela não mandar o e-mail, não peça de novo: a vaga fica guardada pelo WhatsApp (siga o bloco do GRUPO).';
 }
 
@@ -728,7 +728,7 @@ export function textoTriagemEquipe({ perfil = null, dossie = {}, lancamentoVigen
   const falta = faltaDossie(dossie || {});
   // 24/12 (dono): substitui a regra de 17/12. A venda validada vai pelo link; ninguém é repassado.
   const solucoes = lancamentoVigente
-    ? 'a palestra e o GRUPO (condição especial do Pronto para Arrematar em 7 Dias) para quem quer aprender ou está estudando; a Busca de imóveis com o filtro dela; o Investidor Pro para analisar sozinha; a Assessoria para quem quer arrematar com a equipe'
+    ? 'a palestra (com uma oferta especial para quem participar) e o GRUPO dos avisos para quem quer aprender ou está estudando; a Busca de imóveis com o filtro dela; o Investidor Pro para analisar sozinha; a Assessoria para quem quer arrematar com a equipe'
     : 'a Busca de imóveis com o filtro dela; o curso Pronto para Arrematar em 7 Dias para quem quer aprender; o Investidor Pro para analisar sozinha; a Assessoria para quem quer arrematar com a equipe';
   return `${textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda)}${textoVendaComPergunta()}\nNo começo da conversa e para dúvida que você resolve, NÃO ofereça atendente, reunião nem ligação: leve para a solução da plataforma que combina com ela (${solucoes}). `
     + 'Se a última mensagem dela for "Agendar conversa" (o botão) ou "Falar com atendente" (o botão antigo), ela quer a reunião: vale o perfil de sempre. Com as quatro respostas, vá ao passo 2; senão, pergunte só o que falta ou, sem o perfil, siga para o curso ou o Investidor Pro.'
@@ -825,7 +825,7 @@ export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semE
   // 13/12 (dono): "após algumas perguntas, convidar a pessoa a entrar no grupo… avisar que terá uma condição especial
   // para começar nos leilões pelo Pronto para Arrematar em 7 Dias". Exigir o dossiê inteiro deixou 16 de 41 leads
   // receberem a despedida sem nunca ver o grupo. Agora: 3 falas dela (ou dossiê completo, ou véspera com 2 falas).
-  const convite = `Ao convidar, diga em UMA frase que é pelo grupo que saem os avisos${passou ? '' : ' e o link da sala'} e que quem acompanha o grupo vai receber uma condição especial para começar nos leilões pelo Pronto para Arrematar em 7 Dias (não diga o preço da condição antes da palestra).`;
+  const convite = `Ao convidar, diga em UMA frase que é pelo grupo que saem os avisos${passou ? '' : ' e o link da sala'}${passou ? ' e a condição especial do Pronto para Arrematar em 7 Dias' : ''}.${passou ? '' : ' E diga que NA PALESTRA será feita uma oferta especial para quem participar: é na palestra, não no grupo; não diga valor, desconto nem de qual produto é.'}`;
   if (querVaga && !passou) return { pronto: true, texto: `ela PEDIU A VAGA: CONVIDE AGORA, nesta resposta (marque [[GRUPO]]). Diga que a vaga dela está guardada por este WhatsApp e que o link da sala chega pelo grupo. ${convite} Uma mensagem curta, com UMA pergunta só.` };
   if (querVaga && passou) return { pronto: true, texto: `ela pediu a vaga numa palestra que JÁ ACONTECEU. Diga isso com clareza em meia frase; NÃO diga que a vaga está guardada nem fale em link da sala. Convide para o grupo (marque [[GRUPO]]): é por lá que saem a condição especial e os próximos avisos. Depois faça UMA pergunta só.` };
   const seguir = falta.length ? ` Depois do convite, siga montando o dossiê, uma pergunta por mensagem: ${falta.join('; ')}.` : '';
@@ -955,7 +955,7 @@ const temEntrega = (out) => !!(out?.acervo || out?.grupo || out?.sala || out?.re
 /** Prometeu e não mandou, ou ela aceitou o que oferecemos e nada foi junto: refaz UMA vez, já com a entrega (15/12). */
 async function cobrarEntrega(out, ctx) {
   const r = await cobrarEntregaBase(out, ctx);
-  return r?.resposta ? { ...r, resposta: semTempoDasAulas(r.resposta, ctx.mensagens) } : r;
+  return r?.resposta ? { ...r, resposta: emailOpcional(semTempoDasAulas(r.resposta, ctx.mensagens)) } : r;
 }
 async function cobrarEntregaBase(out, { mensagens, memoria, catalogo, comAgenda = false, ligacao = false }) {
   if (!out || out.falhaIa) return out;
@@ -1017,7 +1017,7 @@ export function juntarConfirmacao(confirmacao, resposta, linkGrupo = null, mante
   // Ela perguntou algo junto com o e-mail (ou a resposta traz imóveis): a resposta da IA vai inteira, depois da confirmação.
   if (manter) { const r = String(resposta || '').trim(); return [confirmacao, r, linkGrupo && !r.includes(linkGrupo) && `O grupo de quem vai participar, por onde chega o link da sala:\n${linkGrupo}`].filter(Boolean).join('\n\n'); }
   return [confirmacao,
-    linkGrupo && `Entra também no grupo de quem vai participar: é por lá que saem os avisos e o link da sala, e quem acompanha recebe uma condição especial para começar nos leilões pelo Pronto para Arrematar em 7 Dias.\n\n${linkGrupo}`,
+    linkGrupo && `Entra também no grupo de quem vai participar: é por lá que saem os avisos e o link da sala. Na palestra será feita uma oferta especial para quem participar.\n\n${linkGrupo}`,
     pergunta && pergunta.charAt(0).toUpperCase() + pergunta.slice(1)].filter(Boolean).join('\n\n');
 }
 
@@ -2303,7 +2303,7 @@ export function numerosTeste(env = process.env.WA_BOT_TESTE) {
 }
 
 /** `?acao=ensaio&retomada=1`: o que a retomada diria a conversas INVENTADAS (modeladas nas de 23/12). Não envia nem grava. */
-async function ensaiarRetomada() {
+async function ensaiarRetomada(so = '') { // `so` = casos separados por vírgula, como no ensaio comum
   const P = (texto) => ({ autor: 'pessoa', texto }); const I = (texto) => ({ autor: 'ia', texto }); const E = (texto) => ({ autor: 'equipe', texto });
   const grupo = await grupoVigente(sb);
   const jaNoGrupo = grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {};
@@ -2315,6 +2315,7 @@ async function ensaiarRetomada() {
     lembrete_ja_no_grupo: { nome: 'Lia Teste', motivo: 'lembrete', conv: jaNoGrupo, hist: [P('Quero participar da palestra, nunca arrematei e tenho medo de imóvel ocupado'), I('Esse medo é comum. Você pensa em morar ou alugar?')] },
     lembrete_assessoria: { nome: 'Alda Teste', motivo: 'lembrete', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Em qual cidade ou região você procura?')] },
     lembrete_irritado: { nome: 'Tom Teste', motivo: 'lembrete', conv: jaNoGrupo, hist: [P('Olá! Posso ter mais informações sobre isso?'), I('Hoje, às 20h, tem aula gratuita.'), P('Bando de charlatão')] },
+    periodo_sem_resposta: { nome: 'Neide Teste', motivo: 'silencio', conv: { interesse: 'assessoria' }, hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), E('Oi, Neide. Recebemos seu pedido de contato. Qual o melhor período para falarmos com você?\n\n[Manhã · Tarde · Noite]'), P('Tarde'), I('Anotado, tarde então 🙂 Antes de marcar, preciso entender um pouco do seu caso. Em qual cidade ou região você está procurando o imóvel?')] },
     assessoria_parou: { nome: 'Paulo Teste', motivo: 'silencio', hist: [P('Oi! Quero a assessoria para arrematar meu imóvel.'), I('Qual cidade?'), P('Vitória, apartamento para morar'), I('Quanto você tem separado de reserva para essa operação?')] },
     sem_evento_com_capital: { nome: 'Rui Teste', motivo: 'silencio', hist: [...naoQuer, I('Sem problema. Você já tentou arrematar?'), P('Nunca. Tenho 250 mil e queria comprar para alugar em Santos, mas não tenho tempo de procurar'), I('Santos tem boa procura de aluguel.')] },
     sem_evento_sem_capital: { nome: 'Rita Teste', motivo: 'silencio', hist: [...naoQuer, I('Sem problema. Quanto você tem separado?'), P('Uns 40 mil, quero aprender a comprar para revender em Campinas'), I('Dá para começar com terreno ou parcelamento.')] },
@@ -2331,7 +2332,7 @@ async function ensaiarRetomada() {
     palestra_ruim_perfil: { nome: 'Ana Teste', motivo: 'silencio', hist: [aval, P('Regular'), I(PEDE_COMENTARIO), P('Faltou falar da reforma'), I('Faz sentido. Você pensa em morar, alugar ou revender?')] },
     despediu: { nome: 'Pat Teste', motivo: 'silencio', hist: [P('Quero saber do plano'), I('O Investidor Pro sai por R$ 89,90 por mês.'), P('Vou estudar tudo isso com mais tempo'), I('Faz sentido.'), P('Beleza')] },
   };
-  const pares = await Promise.all(Object.entries(casos).map(async ([k, c]) => {
+  const pares = await Promise.all(Object.entries(casos).filter(([k]) => !so || so.split(',').includes(k)).map(async ([k, c]) => {
     try {
       const r = await comporRetomada({ tel: '5500000000000', conv: { telefone: '5500000000000', nome: c.nome, canal: 'oficial', ...c.conv }, motivo: c.motivo, produto: 'o curso', hist: c.hist, ...(c.pedida === false ? { pedida: false } : {}) });
       return [k, { ...r, texto: r.texto?.replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)'), grupo: !!r.grupo }];
@@ -2523,7 +2524,7 @@ export default async function handler(req, res) {
 
   // ENSAIO (15/12): `?acao=ensaio` mostra o que a IA responderia a conversas INVENTADAS, com as regras e o evento de agora. Não
   // envia, não grava e não lê conversa de ninguém; serve para conferir mudança de regra antes do próximo contato real.
-  if (String(req.query?.acao || '') === 'ensaio' && String(req.query?.retomada || '') === '1') { res.status(200).json(await ensaiarRetomada()); return; }
+  if (String(req.query?.acao || '') === 'ensaio' && String(req.query?.retomada || '') === '1') { res.status(200).json(await ensaiarRetomada(String(req.query?.caso || ''))); return; }
   if (String(req.query?.acao || '') === 'ensaio') { res.status(200).json(await ensaiar(String(req.query?.agenda || '') === '1', String(req.query?.tema || ''), String(req.query?.caso || ''))); return; }
 
   // Reivindicada e abandonada (a função morreu no meio): volta para a fila. 15 min é muito

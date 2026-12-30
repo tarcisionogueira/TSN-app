@@ -198,7 +198,7 @@ export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', c
     devolvida: 'alguém da equipe conduzia esta conversa e a devolveu para você: continue do ponto em que a equipe parou, sem se apresentar de novo, sem anunciar a troca e sem repetir o que a equipe já disse ou perguntou',
   }[motivo];
   return `${contexto}. Releia a conversa inteira e escreva UMA mensagem curta (até 3 frases, no máximo 60 palavras) que continue o assunto DELA. `
-    + (ultimaFala ? `A última coisa que ela disse foi: "${String(ultimaFala).slice(0, 300)}". Comece por isso, principalmente se ficou sem resposta. ` : '')
+    + (ultimaFala ? `A última coisa que ela disse foi: "${String(ultimaFala).slice(0, 300)}". ${['silencio', 'oferta'].includes(motivo) ? 'Você JÁ respondeu a isso na sua última mensagem: não confirme nem anote de novo; só volte a ela se havia uma pergunta que ficou sem resposta' : 'Comece por isso, principalmente se ficou sem resposta'}. ` : '')
     + 'Mostre que você lembra dela: puxe UM detalhe concreto que ela contou (cidade, tipo de imóvel, objetivo, medo, prazo), sem resumir a conversa toda. '
     + `${TEXTO_CAMINHO[caminho](({ quando, convidada, condicao, falta }))} `
     + `${GATILHOS} ${SEM_INSISTIR} `
@@ -270,7 +270,7 @@ const RE_PROMESSA = /\b100 ?% segur|\b(?:evit|elimin|afast|tir)\w* (?:qualquer|t
 const perguntas = (t) => String(t || '').match(/[^.!?\n:]+\?/g) || [];
 // 28/12: com a trava só por palavras, "morar ou investir" e "quanto tem guardado" ainda voltaram escritos de outro jeito. Aqui vale o ASSUNTO.
 const ASSUNTOS = [
-  ['a cidade', /\b(?:qual|quais|que) (?:cidades?|regiao|regioes|lugar(?:es)?)\b|\bonde (?:voce )?(?:quer|procura|pretende|pensa)/],
+  ['a cidade', /\b(?:qual|quais|que|uma|alguma|sua) (?:cidades?|regiao|regioes|lugar(?:es)?)\b|\bonde (?:voce )?(?:quer|procura|pretende|pensa)/],
   ['morar ou investir', /\bmorar\b.{0,60}\b(?:invest|alug|revend|renda|ganhar)|\b(?:invest|alug|revend|renda)\w*.{0,60}\bmorar\b/],
   ['a reserva', /\b(?:r\$ ?)?100 mil\b|\bquanto voce tem\b|\bvalor aproximado\b|\bquanto (?:voce )?(?:tem|pensa em|pretende|quer) (?:guardad|separad|disponi|invest|reserv)\w*|\b(?:reserva|valor|dinheiro|capital) (?:guardad|separad|disponi)\w*/],
   ['aprender ou a equipe fazer', /\baprender\b.{0,80}\b(?:equipe|arrematar com|comprar logo)|\b(?:comprar|arrematar) (?:logo|ja)\b.{0,60}\baprender\b/],
@@ -285,6 +285,19 @@ const RE_JA_MARCADA = /\b(?:ficou|esta|ja esta|foi) (?:marcad[ao]|agendad[ao]|co
 export function faltaProximoPasso(texto) {
   if (RE_JA_MARCADA.test(plano(texto))) return 'deu a entender que a reunião está marcada, e não está: pergunte qual dia e horário ela prefere';
   return /\?/.test(String(texto || '')) ? null : 'terminou sem pergunta: feche com uma pergunta fácil de responder';
+}
+// 30/12 (Neuza): "Anotado, tarde então. Antes de marcar, preciso entender…" voltou seis horas depois como "Tarde anotado. Mas antes de marcar,
+// preciso entender…". A pergunta era outra, então as travas de cima não viam. Olha as duas últimas nossas, fora nomes de produto e do convite.
+const RE_OI = /^\W*(?:oi|ola)\b/;
+const RE_RECONFIRMA = /^\W*(?:[a-z]+\W+){0,3}(?:anotad[oa]|anotei|combinado|registrad[oa])\b/;
+const FIXAS = /pronto para arrematar em 7 dias|falar com um dos nossos especialistas|um dos nossos especialistas|faz sentido para voce/g;
+const seq = (t) => { const p = plano(t).replace(/https?:\S+/g, ' ').replace(FIXAS, ' | ').match(/[a-z0-9]+|\|/g) || []; return p.map((_, i) => p.slice(i, i + 5)).filter((x) => x.length === 5 && !x.includes('|')).map((x) => x.join(' ')); };
+export function requentada(texto, nossas = []) {
+  if (!nossas.length) return null;
+  if (RE_OI.test(plano(texto))) return 'cumprimentou no meio da conversa: vá direto ao assunto';
+  if (RE_RECONFIRMA.test(plano(texto))) return 'confirmou de novo algo que você já confirmou: comece por algo novo e útil para o caso dela';
+  const antes = new Set(nossas.slice(-2).flatMap(seq));
+  return seq(texto).some((s) => antes.has(s)) ? 'repetiu um trecho da sua mensagem anterior: escreva de outro jeito, com algo novo' : null;
 }
 /** Por que esta mensagem não pode sair; null = pode. */
 export function motivoRecusa(texto, nossas = [], { eventoEm = null, sabidos = [] } = {}) {
@@ -308,6 +321,8 @@ export function motivoRecusa(texto, nossas = [], { eventoEm = null, sabidos = []
   if (nossas.some((n) => repeticao(t, n) >= 0.65)) return 'repete mensagem que ela já recebeu';
   // Ensaio de 23/12: a mensagem era nova e a PERGUNTA era a mesma, palavra por palavra.
   if (perguntas(t).some((p) => nossas.some((n) => perguntas(n).some((q) => repeticao(p, q) >= 0.8 || repeticao(q, p) >= 0.8)))) return 'repete uma pergunta já feita: pergunte de outro jeito, por exemplo com duas faixas para escolher';
+  const velha = eventoEm ? null : requentada(t, nossas);
+  if (velha) return velha;
   const assunto = assuntoDaPergunta(t);
   if (assunto && sabidos.includes(assunto)) return `ela já contou ${assunto}: use isso e pergunte outra coisa`;
   if (assunto && nossas.some((n) => assuntoDaPergunta(n) === assunto)) return `já perguntamos sobre ${assunto}: traga algo novo e pergunte outro assunto`;
