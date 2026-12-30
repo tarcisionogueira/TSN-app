@@ -5,6 +5,13 @@
 ---
 
 
+## 30/12: Pix da cobrança avulsa pela chave fixa do Asaas (sem taxa)
+- **Dono:** cobrar pelo Pix por chave do Asaas (tarifa zero, conferida em pagamento real de R$ 1) e conferir de 30 em 30 s por 10 min, só com checkout aberto.
+- **`api/_pix-asaas.js` + `api/pix-asaas.js` + `PixAsaas.jsx`:** um QR fixo por cobrança; a baixa casa por `pixQrCodeId`, nunca por valor. Sem cron: depois da
+  janela, quem dá baixa é o `asaas-webhook`. Reserva: Pix do Inter. A chave mora em `app_config.pix_chaves_recebimento` (não escrever no repo).
+- **Webhook:** Pix sem cobrança ligada e sem conta conhecida vai para a fila de conferência; QR fixo nunca passa pelo mapeamento valor → plano.
+- **Ordem:** aplicar `20261230_pix_asaas_pedidos.sql` ANTES do deploy. Testes: `testar:pix-asaas` e `testar:pix-asaas-webhook`.
+
 ## 29/12 (noite, fim 4): aviso no celular quando questionam um caso do vídeo
 - **`api/_ig-aviso.js`**, chamado pelo `instagram-responder-cron` depois de gravar o rascunho: só classe `analise_de_caso`. Push para o admin com o comentário
   e o começo da sugestão; o toque abre `/admin/instagram`. Sem aparelho alcançado, vira alerta `agir` na central. Teste `ig-aviso-de-caso.mjs`.

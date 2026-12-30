@@ -119,6 +119,8 @@ async function handler(req) {
             // batendo numa faixa do mapearPlano (ex.: 5.000), o explorador virava assessorado com comissão.
             if (/^(honorario|cobranca_avulsa)\|/i.test(extRef)) continue;
           }
+          // 30/12: Pix por QR fixo (api/_pix-asaas.js) é cobrança avulsa e chega sem referência: nunca é plano.
+          if (p.pixQrCodeId) continue;
           verificados++;
 
           // Vínculo: asaas_id (se já salvo) OU e-mail do customer no Asaas.

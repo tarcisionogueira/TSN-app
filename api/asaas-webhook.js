@@ -25,6 +25,7 @@ import { registrarTaxaObservada } from './_gateway-taxas.js';
 import { compraMeta } from './_meta-produto.js';
 import { enviarAcessoProduto } from './_acesso-produto.js';
 import { splitsQueNaoSaem } from './_split-conferir.js';
+import { pedidoDoQr, anotar } from './_pix-asaas.js';
 
 const EVENTOS_CHARGEBACK = [
   'PAYMENT_CHARGEBACK_REQUESTED',
@@ -243,6 +244,17 @@ export default async function handler(req, res) {
     }
   }
 
+  // PIX PELA CHAVE FIXA (30/12, dono): o pagamento de um QR estático chega sem externalReference; quem diz de qual
+  // cobrança ele é, é o pixQrCodeId. Lido ANTES da marca de idempotência: se o banco falhar, o Asaas reenvia.
+  let pedidoPix = null;
+  if (pagReal.pixQrCodeId && !pagReal.externalReference) {
+    try { pedidoPix = await pedidoDoQr(pagReal.pixQrCodeId); }
+    catch (e) {
+      console.error('[asaas-webhook] pedido do Pix ilegível:', pagReal.id, e?.message || e);
+      return res.status(502).json({ error: 'pix_pedido_ilegivel' });
+    }
+  }
+
   // Idempotência: o Asaas reenvia eventos. Se já tratamos este (pagamento, evento),
   // responde OK sem reprocessar.
   if (await eventoJaProcessado({ gateway: 'asaas', gatewayPaymentId: pagReal.id, evento: tipo })) {
@@ -253,7 +265,7 @@ export default async function handler(req, res) {
   const cust = pagReal.customer;
   const custId    = typeof cust === 'string' ? cust : (cust?.id || null);
   const custEmail = (cust && typeof cust === 'object') ? (cust.email || null) : null;
-  const extRef = String(pagReal.externalReference || '').trim();
+  const extRef = pedidoPix ? `cobranca_avulsa|${pedidoPix.cobranca_avulsa_id}` : String(pagReal.externalReference || '').trim();
   // BASE DA COMISSÃO = valor líquido recebido, não o bruto cobrado do cliente (15/09, pedido do
   // dono). `netValue` é o que o Asaas efetivamente repassa após a taxa; ausente, baseComissao desconta a tarifa.
   const valorLiquido = Number(pagReal.netValue) > 0 ? Number(pagReal.netValue) : null;
@@ -442,6 +454,7 @@ export default async function handler(req, res) {
       }
       if (mCobrancaAvulsa) {
         const cobId = mCobrancaAvulsa[1];
+        if (pedidoPix) await anotar(pedidoPix, pagReal);
         const un = await unidadeServico();
         const valorCob = Math.round((un.valor - taxaAvulsa) * 100) / 100; // sem a taxa repassada
         const cobRes = await fetch(`${SB_URL}/rest/v1/cobrancas_avulsas?id=eq.${cobId}&select=id,valor,valor_pago_pix,status,gateway_payment_id`, {
@@ -495,7 +508,19 @@ export default async function handler(req, res) {
         }
         return res.status(200).json({ ok: true, cobranca_avulsa: { id: cobId, pago: completou, saldo_restante: completou ? 0 : Math.max(0, esperado - valorCob) } });
       }
+      // QR fixo que não é de nenhuma cobrança nossa: nunca passa pelo mapeamento valor → plano.
+      const pixSolto = pagReal.billingType === 'PIX' && !extRef && !pagReal.subscription;
+      const paraConferencia = () => registrarPagamentoParaConferir({ gateway: 'asaas', gatewayPaymentId: pagReal.id, referencia: 'pix_sem_cobranca', valor, esperado: null, motivo: 'pix_sem_cobranca' });
+      if (pixSolto && pagReal.pixQrCodeId) {
+        await paraConferencia();
+        return res.status(200).json({ ok: true, conferencia: 'pix_sem_cobranca' });
+      }
       const result = await processarConfirmado(contexto);
+      // Pix mandado direto para a chave por quem não tem conta ligada: antes entrava no Asaas sem rastro aqui.
+      if (pixSolto && result?.skipped === 'perfil_nao_encontrado') {
+        await paraConferencia();
+        return res.status(200).json({ ok: true, conferencia: 'pix_sem_cobranca' });
+      }
       // RECORRÊNCIA ÚNICA (04/10, pendência 123): pagamento de ASSINATURA confirmado e plano ativo →
       // cancela as outras (MP e Asaas), mantendo esta. Substitui o cancelamento que o checkout fazia
       // ANTES do pagamento. Roda UMA vez por subscription e só se ela for a mais recente (travas no

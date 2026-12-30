@@ -9,6 +9,7 @@ const fmt = (v) => (v == null ? '—' : Number(v).toLocaleString('pt-BR', { styl
 const data = (v) => (v ? new Date(v).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 const MOTIVO = {
   valor_acima_do_saldo: 'Pago ACIMA do saldo em aberto',
+  pix_sem_cobranca: 'Pix recebido sem cobrança ligada a ele',
   ja_quitado: 'Pagamento de algo que já estava quitado',
   estorno_com_repasse_creditado: 'Estorno/chargeback com repasse já creditado à equipe',
   estorno_pagamento_parcial_cobranca: 'Estorno de pagamento PARCIAL de cobrança avulsa',

@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import PagamentoServico from '../components/PagamentoServico';
 import BoletoMp from '../components/BoletoMp';
 import PixBoletoInter from '../components/PixBoletoInter';
+import PixAsaas from '../components/PixAsaas';
 import DadosNotaFiscal from '../components/DadosNotaFiscal';
 import { textoParcelamento } from '../utils/parcelamento';
 import TermoAceiteCobranca from '../components/TermoAceiteCobranca';
@@ -186,11 +187,15 @@ export default function CobrarAvulso() {
                 Mercado Pago só aparece se o Inter não emitir. Cobrança de cartório (meio='boleto') não tem cartão. */}
             {cob.meio !== 'boleto' && forma !== 'mp' && (
               <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-                {(asaasPrimeiro ? [['boleto', 'Boleto'], ['cartao', 'Cartão de crédito'], ['inter', 'Pix']] : [['inter', 'Pix ou boleto'], ['cartao', 'Cartão de crédito']]).map(([v, l]) => (
+                {(asaasPrimeiro ? [['boleto', 'Boleto'], ['cartao', 'Cartão de crédito'], ['pix', 'Pix']] : [['inter', 'Pix ou boleto'], ['cartao', 'Cartão de crédito']]).map(([v, l]) => (
                   <button key={v} onClick={() => setForma(v)}
                     style={{ flex: 1, minWidth: 0, padding: '8px', borderRadius: 8, border: `1px solid ${forma === v ? AZUL : '#e2e8f0'}`, background: forma === v ? AZUL : 'white', color: forma === v ? 'white' : '#475569', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>{l}</button>
                 ))}
               </div>
+            )}
+            {/* 30/12 (dono): com o Asaas na frente, o Pix sai pela chave fixa do Asaas (sem taxa); o Inter fica de reserva. */}
+            {forma === 'pix' && (
+              <PixAsaas cobrancaId={cob.id} valor={cob.saldo_restante ?? cob.valor} onPago={() => setPago(true)} onFalha={() => setForma('inter')} />
             )}
             {forma === 'inter' && (
               <PixBoletoInter cobrancaId={cob.id} email={email} nomeSugerido={cob.nome_sugerido || ''} valor={cob.saldo_restante ?? cob.valor}
