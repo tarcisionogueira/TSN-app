@@ -127,6 +127,26 @@ export function montarExemplos(mensagens = [], max = 8) {
   return `Exemplos REAIS de como ele responde (use o tom, nunca copie literalmente):\n${linhas.join('\n')}`;
 }
 
+/**
+ * Quais respostas dele viram exemplo: primeiro as desta pessoa, depois as dadas a outras. Sem as gerais, quem comenta
+ * pela primeira vez (quase todo mundo) recebia rascunho sem exemplo nenhum. Fica de fora o "clica no link da bio":
+ * é encaminhamento, não ensina a responder, e era a maioria. Tira o @ para o modelo não copiar o nome de outra pessoa.
+ */
+export function escolherExemplos(daPessoa = [], gerais = [], max = 8) {
+  const vistos = new Set();
+  const out = [];
+  for (const m of [...daPessoa, ...gerais]) {
+    if (m?.autor !== 'dono') continue;
+    const texto = String(m.texto || '').replace(/^@[A-Za-z0-9._]+\s+/, '').trim();
+    if (texto.length < 12 || vistos.has(texto)) continue;
+    if (/\blink\b/i.test(texto) && /\bbio\b/i.test(texto) && texto.length < 160) continue;
+    vistos.add(texto);
+    out.push({ autor: 'dono', texto });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 export function montarPromptRedacao({ item, persona, exemplos, oferta, instrucaoClasse }) {
   const partes = [
     persona?.instrucao || '',
