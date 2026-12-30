@@ -48,6 +48,14 @@ const dela2 = segurarLinkVenda(`Aqui: ${CURSO}\nMe manda o print do comprovante,
 assert.match(dela2, /combinado\?\n\nO acesso é liberado/); assert.equal((dela2.match(/comprovante/g) || []).length, 1);
 assert.match(PEDE_COMPROVANTE, /compensado/); assert.doesNotMatch(direto, /comprovante/);
 // 26/12: a trava tirou o link e deixou "vamos nele, depois de pagar me manda o print".
+// Perguntou o preço e o link foi junto: termina com UMA pergunta (30/12, dono). Sem pergunta de preço, não.
+{
+  const r = `Sai por R$ 997 à vista ou 12x no cartão.\n\nPara garantir: ${CURSO}`;
+  const f = segurarLinkVenda(r, [ofC, P('Faz sim. Quanto custa e o que vem junto?')], CAT);
+  assert.ok(/parcelado no cartão\?$/.test(f) && f.match(/\?(?=\s|$)/g).length === 1, f);
+  assert.doesNotMatch(segurarLinkVenda(r, [ofC, P('Sim')], CAT), /\?(?:\s|$)/);
+  assert.doesNotMatch(segurarLinkVenda(r, [ofC, P('Faz sim, quanto custa parcelado?')], CAT), /\?(?:\s|$)/);
+}
 const orfa = segurarLinkVenda(`Então vamos nele. Aqui está o link: ${CURSO}\nDepois de pagar, me manda o print do comprovante. O acesso é liberado assim que o pagamento for compensado.`, [I('Prefere aprender ou já arrematar?'), P('Sim')], CAT);
 assert.doesNotMatch(orfa, /comprovante|vamos nele|pagamento|https?:/); assert.match(orfa, /Faz sentido para você\?$/);
 console.log('✓ link de venda só depois do sim');

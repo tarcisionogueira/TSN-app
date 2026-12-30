@@ -75,11 +75,21 @@ export function pedirComprovante(resposta, mensagens = []) {
   return `${[...linhas.slice(0, i + 1), ...fim].join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n\n${PEDE_COMPROVANTE}`;
 }
 
+export const PERGUNTA_PAGAMENTO = 'Você prefere pagar à vista ou parcelado no cartão?';
+/** Perguntou o preço e o link foi junto: fecha com UMA pergunta (30/12, dono). Sem pergunta de preço, o link fica sem ela. Puro. */
+export function perguntaNoFimDoPreco(resposta, mensagens = []) {
+  const txt = String(resposta || '').trim();
+  const dela = mensagens.slice(mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente') + 1).map((m) => String(m.conteudo || '')).join(' ');
+  if (!RE_LINK_VENDA.test(txt) || !/R\$/.test(txt) || /\?(?:\s|$)/.test(txt)) return txt;
+  if (!/quanto (?:custa|[ée]|fica|sai|t[áa])|qual (?:o|[ée] o) (?:pre[çc]o|valor)|\bpre[çc]o\b|\bvalor\b/i.test(dela) || /[àa] vista|parcel|\bpix\b|cart[ãa]o|\d+\s*x\b/i.test(dela)) return txt;
+  return `${txt}\n\n${PERGUNTA_PAGAMENTO}`;
+}
+
 /** Tira o link de venda que ela ainda não aceitou receber e deixa, no lugar, a pergunta do benefício. Com o sim, garante que ele vá. */
 export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
   const txt = String(resposta || '').replace(/\b(link|p[áa]gina) do cat[áa]logo\b/gi, '$1');   // "catálogo" é nome interno
   const link = txt.match(RE_LINK_VENDA)?.[0];
-  if (!link || aceitouProduto(mensagens)) return pedirComprovante(entregarLinkVenda(txt, mensagens, catalogo), mensagens);
+  if (!link || aceitouProduto(mensagens)) return perguntaNoFimDoPreco(pedirComprovante(entregarLinkVenda(txt, mensagens, catalogo), mensagens), mensagens);
   const aponta = (f) => RE_LINK_VENDA.test(f) || /\b(?:link|clique|clica|clicar|por aqui|aqui embaixo|abaixo|acess[ae]|garant[ae]\w*)\b/i.test(f) || /:\s*$/.test(f)
     // Sem o link, a frase de pagamento fica solta (26/12): "Então vamos nele. Depois de pagar, me manda o print".
     || /comprovante|depois de pagar|ap[óo]s o pagamento|compensad[oa]|vamos n(?:el[ea]|ess[ea])\b/i.test(f);
