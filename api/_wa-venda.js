@@ -97,6 +97,12 @@ export function linkAbertoDoCurso(resposta, mensagens = []) {
   return !/\bn[ãa]o (?:quero|tenho interesse|vou|preciso)\b|\bagora n[ãa]o\b|\bsem interesse\b|\bgolpe|fraude|confi[áa]ve|\bmentira\b|enganad/i.test(dela);
 }
 
+/** Ela contou que participou da palestra (depois da abertura da oferta)? "Não participei" e "quero participar" não contam. Puro. */
+export function dissePresente(falas = []) {
+  return falas.some((f) => String(f || '').split(/(?<=[.!?\n])\s*/).some((x) => /\b(?:assisti|participei|estava na (?:palestra|aula|sala)|estive na|vi a (?:palestra|aula)|sa[íi] da (?:palestra|aula))\b/i.test(x)
+    && !/\bn[ãa]o\b|\bnem\b|\bdezembro\b/i.test(x)));
+}
+
 /** Tira o link de venda que ela ainda não aceitou receber e deixa, no lugar, a pergunta do benefício. Com o sim, garante que ele vá. */
 export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
   const txt = String(resposta || '').replace(/\b(link|p[áa]gina) do cat[áa]logo\b/gi, '$1');   // "catálogo" é nome interno
@@ -123,11 +129,19 @@ export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
  */
 export function avisarOfertaDaPalestra(resposta, mensagens = [], grupo = null, agora = Date.now()) {
   const txt = String(resposta || '').trim(), quando = Date.parse(grupo?.data || '');
-  if (!(quando > agora) || !linkAbertoDoCurso(txt, mensagens) || /comprovante|palestra/i.test(txt)) return txt;
+  if (!(quando > agora) || tipoDoLink(txt.match(RE_LINK_VENDA)?.[0] || '') !== 'curso' || /palestra/i.test(txt)) return txt;
   if (mensagens.some((m) => /\bpalestra\b|aula gratuita/i.test(String(m.conteudo || '')))) return txt;
   const f = (o) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', ...o }).format(new Date(quando));
   const min = f({ minute: '2-digit' }).padStart(2, '0');
-  const aviso = `Também teremos uma palestra online e gratuita: ${f({ weekday: 'long' }).replace('-feira', '')}, ${f({ day: '2-digit', month: '2-digit' })}, às ${Number(f({ hour: '2-digit', hourCycle: 'h23' }).replace(/\D/g, ''))}h${min === '00' ? '' : min}. Nela será feita uma oferta especial para quem participar. Se quiser ir, me avisa que eu mando o convite.`;
+  const dela = mensagens.slice(mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente') + 1).map((m) => String(m.conteudo || '')).join(' ');
+  const pediu = aceitouProduto(mensagens) || /quanto|pre[çc]o|\bvalor|\blink\b|compr[ao]|pag(?:ar|o|amento)|boleto|\bpix\b|cart[ãa]o/i.test(dela);
+  const convite = `Também teremos uma palestra online e gratuita: ${f({ weekday: 'long' }).replace('-feira', '')}, ${f({ day: '2-digit', month: '2-digit' })}, às ${Number(f({ hour: '2-digit', hourCycle: 'h23' }).replace(/\D/g, ''))}h${min === '00' ? '' : min}. Nela será feita uma oferta especial para quem participar.`;
+  // Recomendação nossa, sem ela pedir preço nem link (30/12, dono): primeiro a palestra; o link do preço normal fica para quem não quiser ir.
+  if (!pediu) {
+    const corpo = txt.split('\n').map((l) => l.split(/(?<=[.!?:])\s+/).filter((f) => !/https?:|\?\s*$|\blink\b|abaixo|por aqui|:\s*$/i.test(f)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    return `${corpo}\n\n${convite}\n\nQuer que eu te mande o convite?`.trim();
+  }
+  const aviso = `${convite} Se quiser ir, me avisa que eu mando o convite.`;
   const ps = txt.split(/\n{2,}/), i = ps.findLastIndex((p) => /\?\s*$/.test(p));
   if (i < 0) return `${txt}\n\n${aviso}`;
   const [pergunta] = ps.splice(i, 1);
@@ -137,11 +151,12 @@ export function avisarOfertaDaPalestra(resposta, mensagens = [], grupo = null, a
 /** Bloco do prompt para quem não é pagante. */
 export function textoVendaComPergunta() {
   return '\n\n## CURSO OU INVESTIDOR PRO, E QUANDO MANDAR O LINK (dono, 24/12 e 30/12; vale acima de qualquer outra regra sobre link de compra): '
-    + 'RECOMENDAR O CURSO COM O LINK ABERTO (dono, 30/12): entendido o que a pessoa quer, e se o caminho dela é aprender, recomende você mesmo o treinamento Pronto para Arrematar em 7 Dias, sem esperar ela pedir: em 2 ou 3 frases, o ganho ligado ao que ela contou e que nesta turma ela tem acesso a todos os bônus; já passe o link do CATÁLOGO na mesma mensagem e termine com UMA pergunta. O preço, só se ela perguntou. Uma vez só: link já enviado não se repete sem ela pedir. NÃO vale para quem recusou, está com medo de golpe, tem o perfil da Assessoria, tem reunião marcada ou para quem o bloco PRODUTO QUE CABE diz que nenhuma venda cabe. '
-    + 'OFERTA ESPECIAL NA PALESTRA (dono, 30/12): só se o bloco EVENTOS traz uma palestra que ainda vai acontecer, diga também, em uma frase, o dia e a hora dela e que lá será feita uma oferta especial para quem participar. Não diga valor, desconto, percentual nem o que é: se ela perguntar, a oferta é apresentada na própria palestra. O curso continua à venda agora, com o link: não mande esperar. Sem palestra no bloco EVENTOS, não fale de oferta especial. '
+    + 'RECOMENDAR O CURSO COM O LINK ABERTO (dono, 30/12): entendido o que a pessoa quer, e se o caminho dela é aprender, recomende você mesmo o treinamento Pronto para Arrematar em 7 Dias, sem esperar ela pedir: em 2 ou 3 frases, o ganho ligado ao que ela contou. Com palestra por vir no bloco EVENTOS que ela ainda não recusou, convide para a palestra em vez de mandar o link; sem palestra marcada, ou se ela não quer ou não pode ir, passe o link do CATÁLOGO na mesma mensagem e termine com UMA pergunta. O preço, só se ela perguntou. Uma vez só: link já enviado não se repete sem ela pedir. NÃO vale para quem recusou, está com medo de golpe, tem o perfil da Assessoria, tem reunião marcada ou para quem o bloco PRODUTO QUE CABE diz que nenhuma venda cabe. '
+    + 'OFERTA ESPECIAL NA PALESTRA (dono, 30/12): só se o bloco EVENTOS traz uma palestra que ainda vai acontecer, diga também, em uma frase, o dia e a hora dela e que lá será feita uma oferta especial para quem participar. Não diga valor, desconto, percentual nem o que é: se ela perguntar, a oferta é apresentada na própria palestra. A REGRA É PARTICIPAR: a oferta é só de quem participa da palestra e vale por 48 horas depois dela. NÃO QUER, NÃO TEM TEMPO OU NÃO TEM INTERESSE em participar: respeite e venda pelo preço normal do CATÁLOGO, sem os bônus; não prometa a oferta a ela. SÓ NÃO PODE NESTE DIA: diga que a palestra é semanal e que ela pode participar de uma próxima (sem inventar data). PERGUNTOU SE ESPERA OU COMPRA AGORA: seja franco, a oferta é só para quem participa, então vale participar antes de decidir; quem preferir começar já compra pelo preço normal. Sem palestra no bloco EVENTOS, não fale de oferta especial. '
+    + 'QUEM PARTICIPOU: só quando a linha do curso no CATÁLOGO traz BÔNUS DA OFERTA. Aí diga o preço da oferta, os bônus e até quando vale, com o link do CATÁLOGO. Se a linha não traz, a oferta não vale para esta pessoa: preço normal, sem desconto e sem valor negociado. '
     + 'MENOS DE R$ 100 MIL de reserva: o caminho é o CURSO (quer aprender, tem medo de errar, nunca arrematou) ou a mensalidade do sistema, o INVESTIDOR PRO (já sabe o básico e quer procurar e analisar sozinha, ou achou o curso caro). Não ofereça a Assessoria. '
     // 29/12 (dono): a aula gratuita também é para quem tem menos de R$ 100 mil; o convite vem antes da oferta.
-    + 'PALESTRA ANTES DA OFERTA: se o bloco EVENTOS traz uma palestra gratuita que ainda vai acontecer e esta pessoa não foi convidada, não recusou nem assistiu, convide primeiro (blocos GRUPO e INSCRIÇÃO), contando da oferta especial para quem participar; quem quer aprender pode receber na mesma mensagem o link aberto do curso. O Investidor Pro fica para depois. Não vale para quem veio pela campanha da Assessoria nem para quem já pediu preço, link ou como comprar: a essa, responda e venda. Já foi convidada, recusou ou não há palestra marcada: siga com a oferta, sem repetir o convite. '
+    + 'PALESTRA ANTES DA OFERTA: se o bloco EVENTOS traz uma palestra gratuita que ainda vai acontecer e esta pessoa não foi convidada, não recusou nem assistiu, convide primeiro (blocos GRUPO e INSCRIÇÃO), contando da oferta especial para quem participar. O Investidor Pro fica para depois. Não vale para quem veio pela campanha da Assessoria nem para quem já pediu preço, link ou como comprar: a essa, responda e venda. Já foi convidada, recusou ou não há palestra marcada: siga com a oferta, sem repetir o convite. '
     + 'COMO OFERECER O INVESTIDOR PRO (e o e-book), para qualquer reserva: 1) em 2 ou 3 frases, diga o que ela ganha com o produto, ligado ao que ela contou, e termine perguntando se faz sentido para ela. NESSA MENSAGEM NÃO VAI LINK, nem a frase "segue o link", e o preço só se ela perguntou. Marque [[OFERTA: produto]]. '
     + '2) SÓ quando ela responder que SIM (ou pedir para comprar ou o link), mande o link do CATÁLOGO exatamente como está, com 1 frase do que fazer lá, e peça o print do comprovante depois do pagamento. '
     + 'O COMPROVANTE É SÓ REGISTRO: disse que pagou e não mandou o print, agradeça e peça; mandou, agradeça e diga que ficou registrado. Quem libera o acesso é a compensação do pagamento, automaticamente: NUNCA diga que a compra foi confirmada nem que o acesso foi liberado por causa do print ou porque ela disse que pagou, e não prometa prazo. '

@@ -69,11 +69,14 @@ assert.doesNotMatch(orfa, /comprovante|vamos nele|pagamento|https?:/); assert.ma
   const { avisarOfertaDaPalestra } = await import('../../api/_wa-venda.js');
   const g = { data: '2027-01-05T23:00:00.000Z' }, ja = Date.parse('2026-12-30T21:00:00Z'), h = [I('Oi'), P('quero aprender')];
   const r = avisarOfertaDaPalestra(aberto, h, g, ja);
-  assert.match(r, /terça, 05\/01, às 20h\. Nela será feita uma oferta especial/); assert.match(r, /Faz sentido para você\?$/); assert.ok(r.includes(CURSO));
+  assert.match(r, /terça, 05\/01, às 20h\. Nela será feita uma oferta especial/); assert.match(r, /Quer que eu te mande o convite\?$/); assert.ok(!/https?:/.test(r), 'antes da palestra, a recomendação não leva o link do preço normal');
+  const pediu = avisarOfertaDaPalestra(aberto, [I('Oi'), P('quanto custa o curso?')], g, ja); assert.ok(pediu.includes(CURSO) && /oferta especial/.test(pediu), 'perguntou o preço: link e aviso');
   assert.equal(avisarOfertaDaPalestra(aberto, h, g, Date.parse('2027-01-06T00:00:00Z')), aberto, 'palestra que passou');
   assert.equal(avisarOfertaDaPalestra(aberto, h, null, ja), aberto, 'sem palestra');
   assert.equal(avisarOfertaDaPalestra(aberto, [I('Temos uma palestra terça'), P('não posso')], g, ja), aberto, 'já ouviu falar');
-  assert.equal(avisarOfertaDaPalestra(comLink, [ofC, P('Sim')], g, ja), comLink, 'na hora de pagar, não');
+  const pagar = avisarOfertaDaPalestra(comLink, [ofC, P('Sim')], g, ja); assert.ok(pagar.includes(CURSO) && /oferta especial/.test(pagar), 'quem vai pagar o preço normal fica sabendo da palestra');
+  const { dissePresente } = await import('../../api/_wa-venda.js');
+  assert.ok(dissePresente(['Participei e gostei muito'])); assert.ok(!dissePresente(['Não participei', 'quero participar da palestra', 'Assisti em dezembro']));
 }
 console.log('✓ link de venda só depois do sim');
 

@@ -59,10 +59,6 @@ async function sb(path) {
   } catch { return null; }
 }
 
-/** A turma que está aberta agora, ou null. */
-export const turmaAberta = (ofertas, agora = Date.now()) => (ofertas || []).find((o) => /^TURMA-/.test(o?.codigo || '')
-  && (!o.abre_em || Date.parse(o.abre_em) <= agora) && (!o.fecha_em || Date.parse(o.fecha_em) > agora)) || null;
-
 export default async function handler(req, res) {
   const u = new URL(req.url, 'http://localhost');
   const tipo = u.searchParams.get('tipo') || '';
@@ -164,15 +160,7 @@ export default async function handler(req, res) {
     } else if ((tipo === 'curso' || tipo === 'ebook') && idOk) {
       destino = `/#/p/${tipo}/${id}`;
       const rot = tipo === 'curso' ? 'Curso' : 'E-book';
-      // Link do atendimento que já circula (utm_content=curso, sem código) leva à TURMA aberta (29/12, dono). O link da
-      // oferta normal sai com `curso_normal`. Sem turma aberta, abre a página normal.
-      const q = u.searchParams;
-      if (tipo === 'curso' && !q.get('oferta') && q.get('utm_medium') === 'atendimento' && q.get('utm_content') === 'curso' && /^[0-9a-f-]{36}$/i.test(id)) {
-        const ofs = await sb(`produto_oferta_campanha?produto_id=eq.${id}&ativo=eq.true&codigo=like.TURMA-*&select=codigo,abre_em,fecha_em`);
-        if (!ofs) console.error('[og-share] turma ilegivel: o link sai com a oferta normal');
-        const o = turmaAberta(ofs);
-        if (o) u.searchParams.set('oferta', o.codigo);
-      }
+      // 30/12 (dono): a oferta é só de quem participou da palestra. O link sem código abre a página normal, sem ganhar o código.
       // O catálogo de verdade está no banco (22/12): sem isto o link do parceiro saía no WhatsApp só como "Curso", sem
       // nome nem capa. A lista fixa fica de reserva.
       const rows = /^[0-9a-f-]{36}$/i.test(id)

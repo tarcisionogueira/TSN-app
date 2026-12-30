@@ -116,12 +116,12 @@ const CONTEUDO = {
     garantia: 'Garantia incondicional: comprou e não era o que esperava? Você tem 15 dias para pedir o cancelamento e recebe todo o valor de volta.',
     // Resumo do que a compra inclui, para a cláusula 1 do termo de contratação.
     termoInclui: 'acesso vitalício às 7 aulas do treinamento; 12 meses do plano BidPro Investidor Pro (imóveis e veículos), com as edições mensais da Revista BidPro publicadas no período',
-    // OFERTA DA TURMA (29/12, dono): mesmos treinamento e plano, com desconto e os bônus. Encerrada a turma, a página volta ao texto acima.
+    // OFERTA DE QUEM PARTICIPOU DA PALESTRA (30/12, dono; antes, turma): mesmos treinamento e plano, com desconto e os bônus. Encerrada a turma, a página volta ao texto acima.
     turma: {
-      subtitulo: 'Treinamento + 1 ano do BidPro Investidor Pro + 3 livros e bônus da turma',
+      subtitulo: 'Treinamento + 1 ano do BidPro Investidor Pro + 3 livros e bônus de quem participou da palestra',
       bonus: {
-        titulo: 'Bônus só desta turma',
-        intro: 'Fora desta turma, o treinamento com 1 ano de Investidor Pro custa R$ 1.497,00 e não inclui os itens abaixo. Os livros, os workshops, a aula e o guia também são vendidos separadamente, pelos preços ao lado; os encontros ao vivo são só desta turma.',
+        titulo: 'Bônus de quem participou da palestra',
+        intro: 'Fora desta oferta, o treinamento com 1 ano de Investidor Pro custa R$ 1.497,00 e não inclui os itens abaixo. Os livros, os workshops, a aula e o guia também são vendidos separadamente, pelos preços ao lado; os encontros ao vivo são só desta oferta.',
         itens: [
           { t: '3 livros digitais', v: 'R$ 139,70', d: '"Lucre Antes de Arrematar", "O Lance Que Muda Tudo" e "Leilões Caixa: Mais Fácil do que Você Imagina".' },
           { t: 'Workshop: imóveis financiados e parcelados', v: 'R$ 497,00', d: 'Como comprar imóveis de leilão financiados e parcelados.' },
@@ -133,7 +133,7 @@ const CONTEUDO = {
         ],
         conta: [
           ['Treinamento + 1 ano de Investidor Pro', 'R$ 1.497,00'],
-          ['Bônus da turma', 'R$ 2.124,70'],
+          ['Bônus da oferta', 'R$ 2.124,70'],
           ['Valor total', 'R$ 3.621,70'],
         ],
       },

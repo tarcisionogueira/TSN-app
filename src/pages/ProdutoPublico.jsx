@@ -886,13 +886,13 @@ export default function ProdutoPublico({ tipo }) {
                 Urgência em vermelho é convenção (não é decoração de marca — é estado). */}
             {vigente?.oferta_campanha && !vigente?.fecha_em && (
               <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '8px 12px', marginBottom: 14, fontSize: 12.5, fontWeight: 800, color: '#166534' }}>
-                🎟️ {oferta.startsWith('TURMA-') ? 'Preço da turma, com todos os bônus' : 'Condição especial da campanha aplicada'}
+                🎟️ {oferta.startsWith('TURMA-') ? 'Oferta de quem participou da palestra, com todos os bônus' : 'Condição especial da campanha aplicada'}
               </div>
             )}
             {vigente?.em_janela && vigente?.fecha_em && (
               <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '10px 12px', marginBottom: 14 }}>
                 <div style={{ fontSize: 11, fontWeight: 800, color: '#991b1b', textTransform: 'uppercase', letterSpacing: 0.8 }}>
-                  ⏳ Oferta por tempo limitado
+                  ⏳ {oferta.startsWith('TURMA-') && vigente?.oferta_campanha ? 'Oferta de quem participou da palestra' : 'Oferta por tempo limitado'}
                 </div>
                 <div style={{ fontSize: 13.5, color: '#991b1b', fontWeight: 700, marginTop: 3 }}>
                   {restante ? `Encerra em ${restante}` : 'Encerrando agora'}

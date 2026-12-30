@@ -206,7 +206,7 @@ export function ConteudoVendaCurso({ produto, aulas, turma = false, precoCheioTe
             ))}
             {precoTexto && (
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, paddingTop: 12, borderTop: `1px solid ${V.vidroBorda}`, fontSize: 18, fontWeight: 900, color: V.dourado }}>
-                <span>Nesta turma, você paga</span><span style={{ whiteSpace: 'nowrap' }}>{precoTexto}</span>
+                <span>Nesta oferta, você paga</span><span style={{ whiteSpace: 'nowrap' }}>{precoTexto}</span>
               </div>
             )}
           </div>
@@ -335,7 +335,7 @@ export function ConteudoVendaCurso({ produto, aulas, turma = false, precoCheioTe
         <section style={{ borderRadius: 18, padding: '26px 24px', textAlign: 'center', background: `linear-gradient(120deg, ${V.fundo2} 0%, ${V.azulVideo} 100%)`, border: `1px solid ${V.vidroBorda}` }}>
           <div style={{ fontSize: 12, fontWeight: 800, color: V.dourado, textTransform: 'uppercase', letterSpacing: 1.4, marginBottom: 6 }}>Pronto para começar?</div>
           <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginBottom: 4 }}>{produto.titulo}{bonusPro}</div>
-          {c?.bonus && <div style={{ fontSize: 14, color: V.texto }}>com os 3 livros e todos os bônus da turma</div>}
+          {c?.bonus && <div style={{ fontSize: 14, color: V.texto }}>com os 3 livros e todos os bônus da oferta</div>}
           {precoCheioTexto && <div style={{ marginTop: 12 }}><PrecoCheio texto={precoCheioTexto} /></div>}
           <div style={{ fontSize: 30, fontWeight: 900, color: '#fff', marginTop: precoCheioTexto ? 0 : 10 }}>{precoTexto}</div>
           {parcelaTexto && <div style={{ fontSize: 13, color: V.textoSuave, marginTop: 2 }}>{parcelaTexto}</div>}

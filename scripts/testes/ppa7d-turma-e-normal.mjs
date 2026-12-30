@@ -9,17 +9,17 @@ const turma = { codigo: 'TURMA-PPA7D', produto_id: id, preco: 997, ficha_ia: 'FI
 
 // Fred: turma aberta → preço, parcela e link dela; sem turma (ou código sem ficha, como o da palestra) → oferta normal.
 const t = montarCatalogoWa({ cursos: [curso], ofertas: [turma] });
-assert.ok(t.includes('"Pronto": de R$ 1.497,00 por R$ 997,00') && t.includes('12x de R$ 103,12') && t.includes('BÔNUS DA TURMA') && t.includes('oferta=TURMA-PPA7D') && t.includes('FICHA DA TURMA'), t);
+assert.ok(t.includes('"Pronto": de R$ 1.497,00 por R$ 997,00') && t.includes('12x de R$ 103,12') && t.includes('BÔNUS DA OFERTA') && t.includes('oferta=TURMA-PPA7D') && t.includes('FICHA DA TURMA'), t);
 for (const ofertas of [[], [{ ...turma, ficha_ia: null }], [{ ...turma, produto_id: 'outro' }]]) {
   const n = montarCatalogoWa({ cursos: [curso], ofertas });
-  assert.ok(n.includes('"Pronto": R$ 1.497,00') && !n.includes('oferta=') && !n.includes('TURMA') && !n.includes('BÔNUS'), n);
+  assert.ok(n.includes('"Pronto": R$ 1.497,00') && !n.includes('oferta=') && !n.includes('TURMA') && !n.includes('BÔNUS DA OFERTA'), n);
 }
 
 // Bônus avulsos (29/12): com a turma aberta, aparecem depois dela e só sob pedido; o livro diz que já vem na turma.
 {
   const av = { id: 'av1', titulo: 'Posse', preco: 297, ativo: true, cartao_parcelas: 12, cartao_acrescimo_pct: 24.1108 }, livro = { id: 'lv1', titulo: 'Livro', preco: 49.9, ativo: true };
   const c = montarCatalogoWa({ cursos: [av, { ...curso, bonus_produtos: [{ tipo: 'curso', id: 'av1' }, { tipo: 'ebook', id: 'lv1' }] }], ebooks: [livro], ofertas: [turma] });
-  assert.ok(c.indexOf('"Pronto"') < c.indexOf('AULA AVULSA "Posse": R$ 297,00') && /Posse.*NÃO ofereça por conta própria/.test(c) && /Livro.*já incluído na turma/.test(c), c);
+  assert.ok(c.indexOf('"Pronto"') < c.indexOf('AULA AVULSA "Posse": R$ 297,00') && /Posse.*NÃO ofereça por conta própria/.test(c) && /Livro.*já incluído na oferta/.test(c), c);
 }
 
 // Tempo das aulas só para quem pergunta (30/12, dono).
@@ -33,18 +33,12 @@ for (const ofertas of [[], [{ ...turma, ficha_ia: null }], [{ ...turma, produto_
   assert.equal(semTempoDasAulas(p, de('Quanto custa?')), p);
 }
 
-// Turma aberta: só código TURMA- dentro do prazo.
-const agora = Date.parse('2026-12-29T12:00:00Z');
-assert.equal(og.turmaAberta([{ codigo: 'PALESTRA-X' }, turma], agora), turma);
-assert.equal(og.turmaAberta([{ ...turma, fecha_em: '2026-12-29T11:59:00Z' }], agora), null);
-assert.equal(og.turmaAberta(null, agora), null);
-
-// O link do atendimento que já circula ganha o código; o da oferta normal, não.
+// 30/12 (dono): link sem código nunca ganha a oferta da palestra.
 const real = globalThis.fetch;
 globalThis.fetch = async (u) => ({ ok: true, json: async () => (String(u).includes('produto_oferta_campanha') ? [turma] : []) });
 const abrir = async (qs) => { let h = ''; await og.default({ url: `/api/og-share?tipo=curso&id=${id}&${qs}` }, { setHeader() {}, status() { return this; }, send(x) { h = x; } }); return h; };
 const base = 'utm_source=equipe&utm_medium=atendimento&utm_campaign=operador&utm_content=';
-assert.match(await abrir(`${base}curso`), /oferta=TURMA-PPA7D/);
+assert.doesNotMatch(await abrir(`${base}curso`), /TURMA/);
 assert.doesNotMatch(await abrir(`${base}curso_normal`), /TURMA/);
 assert.doesNotMatch(await abrir('utm_medium=ia&utm_content=curso'), /TURMA/);
 globalThis.fetch = real;
@@ -70,4 +64,11 @@ assert.deepEqual(compor(1497, comp).itens, [{ publicacao: 'revista', valor: 658.
 assert.ok(t.includes('total R$ 1.237,44'), t);
 const fonte = (await import('node:fs')).readFileSync(new URL('../../src/pages/ProdutoPublico.jsx', import.meta.url), 'utf8');
 assert.match(fonte, /total: totalCartao \} = cartaoCursoParcelado\(totalComExtras/);
+// Sem oferta (quem não participou), os workshops de bônus continuam sem ser oferecidos por conta própria, e a oferta diz até quando vale.
+{
+  const av = { id: 'av1', titulo: 'Posse', preco: 297, ativo: true };
+  const cursos = [av, { ...curso, bonus_produtos: [{ tipo: 'curso', id: 'av1' }] }];
+  assert.match(montarCatalogoWa({ cursos }), /AULA AVULSA "Posse".*NÃO ofereça por conta própria/); assert.doesNotMatch(montarCatalogoWa({ cursos }), /997|já vem incluído/);
+  assert.match(montarCatalogoWa({ cursos, ofertas: [{ ...turma, fecha_em: '2027-01-08T03:00:00Z' }] }), /vale para ela até 07\/01, às 23:59/);
+}
 console.log('ppa7d-turma-e-normal: ok');

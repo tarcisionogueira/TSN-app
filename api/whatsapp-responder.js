@@ -71,7 +71,7 @@ import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
 import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
-import { segurarLinkVenda, avisarOfertaDaPalestra, textoVendaComPergunta, RE_LINK_VENDA, pedirComprovante } from './_wa-venda.js';
+import { segurarLinkVenda, avisarOfertaDaPalestra, dissePresente, textoVendaComPergunta, RE_LINK_VENDA, pedirComprovante } from './_wa-venda.js';
 import { etapaNegociacao, instrucaoNegociacao, garantirNegociacao, PERGUNTA_NEGOCIACAO } from './_wa-negociacao.js';
 import { pagoSemAcesso, avisarPagoSemAcesso } from './_wa-pago-sem-acesso.js';
 import { registrarAlerta } from './_alertas.js';
@@ -124,6 +124,7 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], oferta
   const linhas = [];
   // Bônus da turma vendidos avulsos (29/12, dono): quem leva a turma recebe todos; o avulso é só para quem pedir o tema ou a compra separada.
   const naTurma = new Set(cursos.filter((c) => ofertas.some((o) => o?.ficha_ia && String(o.produto_id) === String(c.id))).flatMap((c) => (c.bonus_produtos || []).map((b) => String(b.id))));
+  const avulsos = new Set(cursos.flatMap((c) => (c.bonus_produtos || []).filter((b) => b.tipo === 'curso').map((b) => String(b.id))));
   const pro = planos.find((p) => p.plano_key === 'top2' && p.ativo);
   if (pro) linhas.push(`- PLANO ${pro.nome} (degrau abaixo da assessoria e do curso — ela mesma analisa os imóveis): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — IMÓVEIS E VEÍCULOS num plano só: relatórios de mercado e jurídico de cada imóvel, leiloeiro, pátio e relatório com FIPE de cada veículo, filtros, calculadora, a Revista BidPro todo mês e o Assessor de leilão com IA no WhatsApp completo. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos?plano=top2`);
   const vei = planos.find((p) => p.plano_key === 'veiculos' && p.ativo);
@@ -135,28 +136,52 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], oferta
   // Da revista, só a edição mais nova: senão 12 edições ocupariam o catálogo inteiro.
   const ultima = Math.max(0, ...ebooks.filter((x) => x.ativo && x.colecao === 'revista').map((x) => Number(x.edicao) || 0));
   for (const e of ebooks.filter((x) => x.ativo && Number(x.preco) > 0 && x.colecao !== 'bonus' && (x.colecao !== 'revista' || Number(x.edicao) === ultima)).slice(0, 7)) {
-    linhas.push(`- E-BOOK "${e.titulo}": ${brl(e.preco)}${e.concede_plano === 'top2' && e.concede_meses ? ` (inclui ${e.concede_meses} mês do Investidor Pro)` : ''}${naTurma.has(String(e.id)) ? ' (já incluído na turma do treinamento)' : ''}. Link: ${SITE}/p/ebook/${e.id}?${UTM}&utm_content=ebook`);
+    linhas.push(`- E-BOOK "${e.titulo}": ${brl(e.preco)}${e.concede_plano === 'top2' && e.concede_meses ? ` (inclui ${e.concede_meses} mês do Investidor Pro)` : ''}${naTurma.has(String(e.id)) ? ' (já incluído na oferta do treinamento)' : ''}. Link: ${SITE}/p/ebook/${e.id}?${UTM}&utm_content=ebook`);
   }
   // Curso PAGO e ativo (o "Comece aqui" gratuito de onboarding não é produto para vender).
   const cs = cursos.filter((c) => c.ativo && Number(c.preco) > 0);
   cs.sort((a, b) => Number(b.preco) - Number(a.preco));   // maior ticket primeiro (é o que a IA oferece)
   for (const base of cs.slice(0, 6)) {
-    if (naTurma.has(String(base.id))) {
-      linhas.push(`- AULA AVULSA "${base.titulo}": ${brl(base.preco)}${parcelaCurso(base)}. NÃO ofereça por conta própria: só se a pessoa perguntar por este tema ou pedir para comprar separado, e diga que ele já vem incluído na turma do treinamento. Não inclui o Investidor Pro. Link: ${SITE}/p/curso/${base.id}?${UTM}&utm_content=curso_avulso`);
+    if (avulsos.has(String(base.id))) {
+      linhas.push(`- AULA AVULSA "${base.titulo}": ${brl(base.preco)}${parcelaCurso(base)}. NÃO ofereça por conta própria: só se a pessoa perguntar por este tema ou pedir para comprar separado${naTurma.has(String(base.id)) ? ', e diga que ele já vem incluído na oferta do treinamento para quem participou da palestra' : ''}. Não inclui o Investidor Pro. Link: ${SITE}/p/curso/${base.id}?${UTM}&utm_content=curso_avulso`);
       continue;
     }
     // Turma aberta com ficha própria (29/12, dono): a IA oferece ELA, com o preço e o link do código; a normal fica de referência na ficha.
     const of = ofertas.find((o) => o?.ficha_ia && String(o.produto_id) === String(base.id));
     const c = of ? { ...base, preco: of.preco, de: Number(base.preco) > Number(of.preco) ? `de ${brl(base.preco)} por ` : '', ficha_ia: `${of.ficha_ia} ${base.ficha_ia || ''}` } : base;
-    linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${c.de || ''}${brl(c.preco)}${parcelaCurso(c)}` : ''}${c.concede_meses ? ` (inclui ${c.concede_meses === 12 ? '1 ano' : `${c.concede_meses * 30} dias`} do Investidor Pro${of ? ' e os BÔNUS DA TURMA: 2 workshops e 1 aula de parceria, cada um com o seu e-book completo (3 e-books), 3 livros digitais, guia das primeiras 48 horas e 2 encontros ao vivo; cite os bônus, com os 3 e-books, sempre que disser o preço' : ''})` : ''}.${c.descricao ? ` O que é: ${String(c.descricao).replace(/\s+/g, ' ').slice(0, 420)}` : ''}${c.ficha_ia ? ` FICHA CONFIRMADA: ${String(c.ficha_ia).replace(/\s+/g, ' ').slice(0, 5000)}` : ''} Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso${of ? `&oferta=${encodeURIComponent(of.codigo)}` : ''}`);
+    linhas.push(`- CURSO (quem quer APRENDER antes de arrematar) "${c.titulo}"${Number(c.preco) > 0 ? `: ${c.de || ''}${brl(c.preco)}${parcelaCurso(c)}` : ''}${c.concede_meses ? ` (inclui ${c.concede_meses === 12 ? '1 ano' : `${c.concede_meses * 30} dias`} do Investidor Pro${of ? ' e os BÔNUS DA OFERTA de quem participou da palestra: 2 workshops e 1 aula de parceria, cada um com o seu e-book completo (3 e-books), 3 livros digitais, guia das primeiras 48 horas e 2 encontros ao vivo; cite os bônus, com os 3 e-books, sempre que disser o preço' : ''})` : ''}.${of?.fecha_em ? ` ESTA PESSOA PARTICIPOU DA PALESTRA: a oferta vale para ela até ${quandoFecha(of.fecha_em)}; depois fica o preço normal, sem os bônus.` : ''}${c.descricao ? ` O que é: ${String(c.descricao).replace(/\s+/g, ' ').slice(0, 420)}` : ''}${c.ficha_ia ? ` FICHA CONFIRMADA: ${String(c.ficha_ia).replace(/\s+/g, ' ').slice(0, 5000)}` : ''} Link: ${SITE}/p/curso/${c.id}?${UTM}&utm_content=curso${of ? `&oferta=${encodeURIComponent(of.codigo)}` : ''}`);
   }
   if (!cs.length) linhas.push('- CURSOS: nenhum disponível ainda — não ofereça.');
   linhas.push(`- CONTA GRÁTIS (só para ver os imóveis): ${SITE}/?${UTM}&utm_content=conta_gratis`);
   return linhas.join('\n');
 }
-let _catalogo = { em: 0, texto: '' };
+const quandoFecha = (d) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(Date.parse(d) - 1000)).replace(', ', ', às ');
+let _catalogo = { em: 0, texto: '', comOferta: '' };
 // A condição especial é aplicada na hora, fora do cache: no minuto em que ela fecha, volta o preço normal.
-async function catalogoWa() { return catalogoComCondicao(await catalogoBase(), await lancamentosLidos(sb)); }
+// `tel` (30/12, dono): a oferta do treinamento é só de quem PARTICIPOU da palestra. Sem telefone, ou sem prova, vai o preço normal.
+async function catalogoWa(tel = '') {
+  await catalogoBase();
+  const texto = _catalogo.comOferta && _catalogo.comOferta !== _catalogo.texto && await participouDaPalestra(tel) ? _catalogo.comOferta : _catalogo.texto;
+  return catalogoComCondicao(texto, await lancamentosLidos(sb));
+}
+/** Entrou na sala pelo link individual, está marcada como presente, ou contou que participou, desde a abertura da oferta. */
+async function participouDaPalestra(tel) {
+  if (!tel) return false;
+  try {
+    const aberta = (await ofertasCampanhaAbertas()).find((o) => o.ficha_ia && o.abre_em);
+    if (!aberta) return false;
+    const desde = new Date(Date.parse(aberta.abre_em) - 3600_000).toISOString(), t = encodeURIComponent(tel);
+    const [salas, convs, falas] = await Promise.all([
+      sb('GET', `wa_sala_links?telefone=eq.${t}&aberto_em=gte.${desde}&select=codigo&limit=1`),
+      sb('GET', `wa_conversas?telefone=eq.${t}&palestra_assistiu_em=gte.${desde}&select=telefone&limit=1`),
+      sb('GET', `wa_mensagens?telefone=eq.${t}&autor=eq.pessoa&ocorrido_em=gte.${aberta.abre_em.replace('+', '%2B')}&select=texto&order=ocorrido_em.desc&limit=60`),
+    ]);
+    return !!(salas?.length || convs?.length || dissePresente((falas || []).map((m) => m.texto)));
+  } catch (e) {
+    console.error('[wa-resp] presença na palestra não lida, vai o preço normal:', e?.message || e);
+    return false;
+  }
+}
 /**
  * Negociação do treinamento (29/12, api/_wa-negociacao.js): { etapa, oferta, catalogo }. O preço negociado só é lido do banco depois do
  * sim; sem conseguir lê-lo, segue o preço da turma (não promete o que não consegue entregar).
@@ -186,7 +211,8 @@ async function catalogoBase() {
       sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,ficha_ia,concede_meses,cartao_parcelas,cartao_acrescimo_pct,bonus_produtos&ativo=eq.true'),
       ofertasCampanhaAbertas(),
     ]);
-    _catalogo = { em: Date.now(), texto: montarCatalogoWa({ planos: planos || [], ebooks: ebooks || [], cursos: cursos || [], ofertas: ofertas || [] }) };
+    const dados = { planos: planos || [], ebooks: ebooks || [], cursos: cursos || [] };
+    _catalogo = { em: Date.now(), texto: montarCatalogoWa(dados), comOferta: montarCatalogoWa({ ...dados, ofertas: ofertas || [] }) };
   } catch (e) {
     // Sem catálogo a IA segue pelo SYSTEM (sem preço, direciona à página de Planos) — nunca inventa.
     console.warn('[wa-resp] catálogo ilegível, IA segue sem preços:', e?.message || e);
@@ -1415,7 +1441,7 @@ async function atender(tel, pendentes) {
   let out;
   let lotesCliente = [];
   let pediuImoveisSemPlano = false; // 21/12: pediu imóveis sem plano → a oferta do Investidor Pro é a resposta, não "cedo demais" // fase 3 (12/12): 3 lotes reais colados embaixo da resposta, só para quem é cliente
-  const neg = campanhaAssessoria || reuniao || arremates.length ? { etapa: null, oferta: {}, catalogo: await catalogoWa() } : await negociar(mensagens, await catalogoWa());
+  const neg = campanhaAssessoria || reuniao || arremates.length ? { etapa: null, oferta: {}, catalogo: await catalogoWa(tel) } : await negociar(mensagens, await catalogoWa(tel));
   const catalogo = neg.catalogo;
   // "Digitando…" enquanto a IA escreve (23/12, dono: "fica parecendo que parou de mandar msg"). Dura até 25 s ou até a resposta.
   const digitando = () => (canal === 'oficial' ? mostrarDigitando(minhasFalas.at(-1)?.wamid) : null);
@@ -2039,7 +2065,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
   const grupo = caminho === 'evento' ? ctx.grupo : null;
   const convidada = !!grupo && jaConvidadoPara(conv, grupo);
   const cond = caminho === 'solucao' ? condicaoVigente(await lancamentosLidos(sb)) : null;
-  const { catalogo } = await negociar(ctx.mensagens, await catalogoWa());
+  const { catalogo } = await negociar(ctx.mensagens, await catalogoWa(tel));
   const pedir = async (evitar = '') => {
     const out = await responderSuporte({ completo: completoNa(ctx.memoriaFinal), mensagens: ctx.mensagens, memoria: ctx.memoriaFinal, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY, catalogo,
       instrucaoInterna: instrucaoRetomada({ caminho, motivo, produto, convidada, evitar, falta: daPalestra?.falta || '', condicao: cond?.ate || '', ultimaFala: falas.at(-1) || '',
@@ -2455,12 +2481,14 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
   };
   // `&tema=turma` (29/12): a venda do curso com duas ofertas (turma com bônus e normal).
   const inicio = [P('Quero aprender a arrematar sozinho, tenho 40 mil guardados'), I('Boa, Rui. O que mais te trava hoje: achar o imóvel, ler o edital ou calcular o lance?'), P('Medo de errar no edital e perder dinheiro')];
-  const oferta = I('O treinamento Pronto para Arrematar em 7 Dias mostra como ler o edital e calcular o lance, com 1 ano do Investidor Pro para praticar. Nesta turma sai de R$ 1.497 por R$ 997, com os bônus. Quer que eu te mande o link?');
+  const oferta = I('O treinamento Pronto para Arrematar em 7 Dias mostra como ler o edital e calcular o lance, com 1 ano do Investidor Pro para praticar. O valor é R$ 1.497. Quer que eu te mande o link?');
   const daTurma = {
     turma_preco: { nome: 'Rui Teste', hist: [...inicio, I('O treinamento Pronto para Arrematar em 7 Dias ensina isso passo a passo. Faz sentido para você?'), P('Faz sim. Quanto custa e o que vem junto?')] },
     // 30/12: o que ele responde sobre a oferta especial da palestra (sem valor nem produto, e sem mandar esperar).
     oferta_qual: { nome: 'Rui Teste', ad: true, grupo: true, hist: [P('Olá! Posso ter mais informações sobre isso?'), I('Na terça, 05/01, às 20h, tem a nossa palestra online e gratuita. Na palestra será feita uma oferta especial para quem participar. O imóvel seria para morar ou investir?'), P('Investir. Que oferta especial é essa?')] },
     oferta_espera: { nome: 'Rui Teste', grupo: true, hist: [...inicio, oferta, P('Me falaram que na palestra vai ter uma oferta especial. É desconto no curso? Quanto? Espero a palestra ou compro agora?')] },
+    oferta_nao_posso: { nome: 'Rui Teste', grupo: true, hist: [...inicio, I('Na terça, 05/01, às 20h, tem a nossa palestra online e gratuita, e nela será feita uma oferta especial para quem participar. Quer ir?'), P('Não tenho tempo para palestra. Quero só o curso, quanto custa?')] },
+    oferta_participou: { nome: 'Rui Teste', comOferta: true, hist: [...inicio, I('Oi, Rui! O que achou da palestra?'), P('Participei e gostei. Como faço para pegar a oferta?')] },
     turma_recomenda: { nome: 'Rui Teste', hist: [...inicio, I('Entendi, Rui. E você pensa em comprar para morar ou para investir?'), P('Investir, revender depois. Nunca arrematei')] },
     turma_duracao: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Quanto tempo duram as aulas?')] },
     turma_prazo: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Até quando fica esse preço? E quais são os bônus?')] },
@@ -2491,6 +2519,12 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
     arremate_quer_preco: { nome: 'Rita Teste', hist: [caso, I('Sinto muito, Rita. Em que cidade fica o imóvel, e o leilão foi judicial ou de banco?'), P('Salvador, judicial. Quanto vocês cobram pra resolver?')] },
   };
   const catalogoDeHoje = await catalogoWa();
+  // Quem participou, mesmo antes de a oferta abrir: usa a linha que vai valer (só no ensaio).
+  const catalogoEnsaioComOferta = async () => {
+    const [cursos, ofertas] = await Promise.all([sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,ficha_ia,concede_meses,cartao_parcelas,cartao_acrescimo_pct,bonus_produtos&ativo=eq.true'),
+      sb('GET', `produto_oferta_campanha?ativo=is.true&negociacao=is.false&ficha_ia=not.is.null&fecha_em=gt.${new Date().toISOString()}&select=codigo,produto_id,abre_em,fecha_em,preco,ficha_ia&order=fecha_em.asc&limit=1`)]);
+    return montarCatalogoWa({ cursos: cursos || [], ofertas: ofertas || [] });
+  };
   const grupo = await grupoVigente(sb);
   // `&agenda=1`: ensaia o modo da agenda com os horários livres de verdade, sem reservar nada.
   const agenda = comAgenda ? { ...(await lerAgenda(sb, '5500000000000')), reserva: null } : null;
@@ -2499,7 +2533,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       const conv = { nome: c.nome, canal: 'oficial', ...(c.dossie ? { dossie: c.dossie } : {}), ...(c.ad ? { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } } : {}), ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist, comAgenda);
       if (c.pagante) { ctx.memoriaFinal = ctx.memoriaFinal.replace(textoNivelAtendimento(ctx.perfil), () => textoNivelAtendimento({ role: 'top2' })); ctx.perfil = { role: 'top2' }; }
-      const neg = ctx.campanhaAssessoria ? { etapa: null, oferta: {}, catalogo: catalogoDeHoje } : await negociar(ctx.mensagens, catalogoDeHoje); const { catalogo } = neg;
+      const neg = ctx.campanhaAssessoria ? { etapa: null, oferta: {}, catalogo: catalogoDeHoje } : await negociar(ctx.mensagens, c.comOferta ? await catalogoEnsaioComOferta() : catalogoDeHoje); const { catalogo } = neg;
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal + (agenda ? textoAgendaParaIa(agenda) : ''), catalogo, comAgenda };
       const primeira = await responderSuporte({ completo: completoNa(base.memoria), ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       let out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);
