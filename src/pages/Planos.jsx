@@ -5,7 +5,6 @@ import { parcelamento, POLITICA_PARCELAMENTO } from '../utils/parcelamento';
 import { useJurosCartao } from '../utils/jurosCartao';
 import { supabase } from '../utils/supabase';
 import { PLANOS as PLANOS_STATIC } from '../data/cursos';
-import { resumoFaixas } from '../utils/honorarioFaixas';
 import { acessoAssessoria } from '../lib/assessoria-acesso';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchPlanosComConfig } from '../utils/planosConfig';
@@ -28,12 +27,7 @@ const FRED_FAZ = [
   'Gera o relatório do imóvel e envia o resumo com o link na conversa',
 ];
 // Os 7 temas são os títulos dos módulos publicados na página do curso.
-const ASSESSORIA_ETAPAS = [
-  ['Antes do lance', 'Análise jurídica do edital e da matrícula do imóvel.'],
-  ['No leilão', 'Estratégia de lance definida com a equipe.'],
-  ['Depois do arremate', 'Suporte com a documentação e com o registro do imóvel. As custas do cartório são à parte.'],
-  ['Até a posse', 'Acompanhamento até a imissão de posse.'],
-];
+const ASSESSORIA_ETAPAS = ['Análise jurídica do imóvel', 'Estratégia de lance', 'Documentação e registro', 'Acompanhamento até a posse'];
 const CURSO_DIAS = [
   'A base: como o lucro nasce antes do lance', 'Onde estão as oportunidades', 'Quanto o imóvel vale de verdade',
   'Quanto custa deixar o imóvel pronto', 'O que o edital e a matrícula escondem', 'Até quanto você pode pagar', 'O dia do leilão',
@@ -273,31 +267,24 @@ export default function Planos() {
   const abrirExemplo = (onde) => { registrarEvento('lp_cta', { alvo: 'planos_exemplo', detalhe: onde }); nav('/exemplo'); };
 
   // Preço comercial: a PARCELA em DESTAQUE (visão de acessibilidade — mais
-  // comercial) e o valor à vista com o % OFF em texto secundário. Só a Assessoria usa (12× sem juros desde 07/11).
+  // comercial) e o valor à vista numa linha só. Só a Assessoria usa (12× sem juros desde 07/11).
   const PrecoComercial = ({ planoKey }) => {
     const p = PLANOS[planoKey] || {};
     // 29/12: sem a leitura do banco, nenhum preço (a reserva do código dizia R$ 4.800 à vista; o valor é R$ 5.000).
     if (!p.doBanco) return <div style={{ fontSize: 15, color: '#475569', marginBottom: 18 }}>Veja o valor na próxima etapa.</div>;
     const vistaLabel = p.precoVistaLabel || p.precoLabel || '';
-    const desc = Number(p.desconto_vista_pct) || 0;
     const cheio = Number(p.preco) || 0;
-    const cheioLabel = p.precoLabel || '';
-    const vistaNum = p.precoVista || cheio;
-    const economia = desc > 0 && cheio && vistaNum ? cheio - vistaNum : 0;
     // 07/11 (dono): assessoria em até 12× SEM juros (o BidPro absorve); o resto segue a política de cada produto.
     const semJuros = /^assessorado/.test(planoKey) ? POLITICA_PARCELAMENTO.assessoria_parcelada.sem_juros_ate : 1;
     const p12 = parcelamento(cheio, 12, semJuros, jurosMp);
     const destaque = `12× ${fmtR(p12.parcela)}`;
-    const linhaMeio = p12.comJuros ? `total ${fmtR(p12.total)} em 12× (juros do cartão) · ${cheioLabel} em 1×` : `total ${fmtR(p12.total)} em até 12× sem juros no cartão`;
-    const linhaVista = `ou ${vistaLabel} à vista no PIX ou cartão 1×${economia ? ` · economize ${fmtR(economia)}` : ''}`;
+    const linha = p12.comJuros ? `total ${fmtR(p12.total)} (juros do cartão), ou ${vistaLabel} à vista` : `sem juros no cartão, ou ${vistaLabel} à vista`;
     return (
       <div style={{ marginBottom: 18 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ fontSize: 'clamp(33px, 3.4vw, 42px)', fontWeight: 900, color: '#111', lineHeight: 1.05 }}>{destaque}</div>
-          {desc > 0 && <span style={{ background: '#dcfce7', color: '#166534', fontSize: 12, fontWeight: 800, padding: '3px 10px', borderRadius: 20 }}>{desc.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}% OFF à vista</span>}
         </div>
-        <div style={{ fontSize: 14, color: '#475569', marginTop: 5, fontWeight: 600 }}>{linhaMeio}</div>
-        <div style={{ fontSize: 14, color: '#475569', marginTop: 4 }}>{linhaVista}</div>
+        <div style={{ fontSize: 15.5, color: '#334155', marginTop: 6, fontWeight: 600 }}>{linha}</div>
       </div>
     );
   };
@@ -559,15 +546,11 @@ export default function Planos() {
         <div id="plano-assessorado" className="assessoria-bloco" style={{ background: 'linear-gradient(135deg, #fff7ed 0%, #ffffff 70%)', borderRadius: 20, border: '2px solid #ea8a2f', padding: 32, maxWidth: 980, margin: '0 auto', boxSizing: 'border-box', scrollMarginTop: 90, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 36, alignItems: 'center' }}>
           <div>
             <div style={{ display: 'inline-block', background: '#b45309', color: 'white', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Assessoria</div>
-            <h2 style={{ fontSize: 'clamp(23px,3.2vw,31px)', fontWeight: 900, color: '#111', margin: '0 0 10px', lineHeight: 1.18, textWrap: 'balance' }}>A nossa equipe com você, do estudo do imóvel até a posse.</h2>
-            <p style={{ color: '#475569', fontSize: 16, lineHeight: 1.55, margin: '0 0 18px' }}>
-              Para quem quer comprar um imóvel em leilão com analistas e advogados ao lado, sem precisar fazer tudo sozinho.
-            </p>
+            <h2 style={{ fontSize: 'clamp(23px,3.2vw,31px)', fontWeight: 900, color: '#111', margin: '0 0 18px', lineHeight: 1.18, textWrap: 'balance' }}>A nossa equipe com você, do estudo do imóvel até a posse.</h2>
             {user && <>
               <PrecoComercial planoKey="assessorado" />
-              <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.5, margin: '0 0 18px' }}>
-                Pagamento único, para 1 arrematação. Se houver arremate, soma-se o honorário de êxito sobre o valor arrematado: {resumoFaixas().replace(/R\$ /g, 'R$\u00a0')} (mínimo de R$&nbsp;7.000).
-              </p>
+              {/* 29/12 (dono): as faixas do honorário ficam no termo que o Checkout exige aceitar antes de pagar; aqui, só a menção. */}
+              <p style={{ fontSize: 14, color: '#475569', margin: '-8px 0 18px' }}>Para 1 arrematação, mais honorário de êxito conforme o contrato.</p>
             </>}
             {/* Visitante cria a conta e volta direto a este cartão, já com o valor (regra do dono, 23/10: contratar exige conta).
                 Quem já é assessorado contrata a PRÓXIMA arrematação; o Checkout confere se a atual já teve o arremate sinalizado. */}
@@ -588,21 +571,15 @@ export default function Planos() {
             <BotaoCompartilhar planoKey="assessorado" />
           </div>
           <div>
-            <ol style={{ listStyle: 'none', margin: '0 0 18px', padding: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {ASSESSORIA_ETAPAS.map(([t, d], i) => (
-                <li key={t} style={{ display: 'flex', gap: 14 }}>
+            <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {ASSESSORIA_ETAPAS.map((t, i) => (
+                <li key={t} style={{ display: 'flex', alignItems: 'center', gap: 14, fontWeight: 700, color: '#1f2937', fontSize: 16.5, lineHeight: 1.35 }}>
                   <span aria-hidden="true" style={{ flexShrink: 0, width: 32, height: 32, borderRadius: '50%', background: '#ffedd5', color: '#9a3412', fontWeight: 900, fontSize: 15, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{i + 1}</span>
-                  <div>
-                    <div style={{ fontWeight: 800, color: '#111', fontSize: 16, lineHeight: 1.35 }}>{t}</div>
-                    <div style={{ color: '#475569', fontSize: 15, lineHeight: 1.5 }}>{d}</div>
-                  </div>
+                  {t}
                 </li>
               ))}
             </ol>
-            <div style={{ borderTop: '1px solid #fed7aa', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {['Tudo do Investidor Pro, com o Fred no WhatsApp, sem mensalidade enquanto a assessoria estiver ativa', '12 meses de acesso, com extensão até a conclusão do caso'].map(t => <CheckItem key={t} txt={t} />)}
-            </div>
-            <p style={{ fontSize: 13, color: '#64748b', margin: '12px 0 0', lineHeight: 1.5 }}>A equipe não garante o arremate nem o prazo da posse, que dependem do leilão e da Justiça.</p>
+            <div style={{ borderTop: '1px solid #fed7aa', marginTop: 18, paddingTop: 16 }}><CheckItem txt="Investidor Pro incluído, com o Fred no WhatsApp" /></div>
           </div>
         </div>
         )}
