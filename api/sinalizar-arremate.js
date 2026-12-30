@@ -55,7 +55,7 @@ export default async function handler(req) {
   if (!rPerfil.ok) return new Response(JSON.stringify({ error: 'Não foi possível verificar seu plano agora. Tente de novo.' }), { status: 502, headers });
   const [perfil] = await rPerfil.json().catch(() => []);
   if (!['assessorado', 'clube', 'admin'].includes(perfil?.role)) {
-    return new Response(JSON.stringify({ error: 'O registro de arremate é exclusivo dos planos Assessoria e Leilão Club. Fale com a equipe para registrar.' }), { status: 403, headers });
+    return new Response(JSON.stringify({ error: 'O registro de arremate é exclusivo da Assessoria. Fale com a equipe para registrar.' }), { status: 403, headers });
   }
 
   const imovelId = String(body.imovel_id || '').trim();

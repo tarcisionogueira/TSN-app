@@ -56,7 +56,7 @@ export default async function handler(req) {
     if (!rP.ok) return json({ error: 'Não foi possível verificar seu plano agora. Tente de novo.' }, 502);
     const [perfil] = await rP.json();
     if (!PODE.includes(perfil?.role)) {
-      return json({ error: 'O registro de arremate é exclusivo dos planos Assessoria e Leilão Club. Fale com a equipe para registrar.' }, 403);
+      return json({ error: 'O registro de arremate é exclusivo da Assessoria. Fale com a equipe para registrar.' }, 403);
     }
 
     // Já existe caso (não cancelado) para este lote?

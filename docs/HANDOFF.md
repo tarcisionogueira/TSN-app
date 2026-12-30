@@ -5,6 +5,9 @@
 ---
 
 
+## 29/12 (noite, fim 4): aviso no celular quando questionam um caso do vídeo
+- **`api/_ig-aviso.js`**, chamado pelo `instagram-responder-cron` depois de gravar o rascunho: só classe `analise_de_caso`. Push para o admin com o comentário
+  e o começo da sugestão; o toque abre `/admin/instagram`. Sem aparelho alcançado, vira alerta `agir` na central. Teste `ig-aviso-de-caso.mjs`.
 ## 29/12 (noite, fim 3): respostas públicas do dono no Instagram voltam a ser dele
 - **Achado:** 87 respostas dele a comentários estavam gravadas como mensagem de seguidor, e a IA rascunhava resposta para ele mesmo. A Meta usa dois ids
   para a mesma conta: `IG_USER_ID` é o do envio, o comentário chega com o outro.
@@ -40,6 +43,9 @@
 - **2ª volta (dono, mesma noite):** faltava o Fred no cartão e o curso estava apagado. O Investidor Pro virou cartão largo com painel do Fred (`FRED_FAZ`: cada
   linha confere com `textoNivelAtendimento` e `_relatorio-wa.js`; relatório volta como resumo + link, só de imóvel, e usa a cota). Explorador virou faixa.
   Curso ganhou bloco próprio com os 7 temas, sem preço, prazo, nome ou foto. O link "Comparar com o plano grátis" abre a tabela.
+- **3ª volta (dono): Assessoria em cartão único e Leilão Club aposentado.** Um cartão só para visitante e cliente (muda a coluna do valor), com as 4 etapas em
+  `ASSESSORIA_ETAPAS`. Texto curto por pedido do dono ("muito texto afasta"): as faixas do honorário ficam no termo aceito no Checkout; no cartão, só a menção. **Registro do imóvel é cobrado à parte** (dono, 29/12): saiu das telas de venda e do chat; diretriz 83 no WhatsApp. O Club (0 clientes, `ativo = false` desde 21/10) saiu das telas de venda,
+  do chat do site e de `/p/plano/clube`; os códigos internos `clube` ficam pelo histórico. Foco do dono: Assessoria, curso e mensalidade.
 - **Com o dono (não decidido):** preço da Assessoria sem login, promessa de reembolso em 7 dias, nome e foto do dono na tela.
 
 ## 29/12 (noite, fim): Fred não repergunta o que está na ficha · nota do parceiro no Asaas

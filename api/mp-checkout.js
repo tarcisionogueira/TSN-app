@@ -184,7 +184,7 @@ export default async function handler(req, res) {
         const motivo = ini?.erro || 'nao_iniciado';
         return res.status(409).json({
           error: motivo === 'plano_ja_superior'
-            ? 'Esta oferta não está disponível para quem já é Investidor Pro ou Leilão Club.'
+            ? 'Esta oferta não está disponível para quem já é Investidor Pro ou cliente da Assessoria.'
             : motivo === 'gratuito' ? 'Este produto é gratuito para você.'
             : 'Não foi possível iniciar a compra.',
           motivo,

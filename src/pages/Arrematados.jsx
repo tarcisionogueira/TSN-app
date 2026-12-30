@@ -1004,7 +1004,7 @@ export default function Arrematados() {
     if (error || !data) {
       // 05/10 (#34): um arrematante por lote (índice único) e só Assessoria/Club registram (RLS).
       if (error?.code === '23505') { alert('Este imóvel já tem um arremate registrado no BidPro. Se foi você quem arrematou, fale com a equipe.'); return; }
-      if (error?.code === '42501') { alert('O registro de arremate é exclusivo dos planos Assessoria e Leilão Club. Fale com a equipe para registrar.'); return; }
+      if (error?.code === '42501') { alert('O registro de arremate é exclusivo da Assessoria. Fale com a equipe para registrar.'); return; }
       alert(`Não foi possível registrar a arrematação — tente de novo.${error?.message ? `\n\n${error.message}` : ''}`);
       return;
     }
