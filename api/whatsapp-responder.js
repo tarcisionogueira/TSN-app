@@ -53,7 +53,7 @@ import { enviarComCorrecao } from './_wa-correcao.js';
 import { garantirProdutoQueCabe, produtoQueCabe, semFrasesQueAfastam, textoProdutoQueCabe } from './_wa-oferta.js';
 import { ABERTURA_ASSESSORIA, dossieSemSaude, pedidoDeParar, perfilSemSaude, rastrearLinks, revisarAntesDeEnviar, soFraseDaAssessoria, textoPrimeiraResposta } from './_wa-protecoes.js';
 import { esperaElaEscolher } from './_wa-mal-entendido.js';
-import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
+import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, semTempoDasAulas, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { ofertasCampanhaAbertas } from './_wa-modelo-meta.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, perfilComReserva, perfilSemRecusado, reservaConhecida, resumoParaIa } from './_wa-dossie.js';
 import { semMarcadores } from './_wa-agenda-marcador.js';
@@ -953,7 +953,11 @@ async function cobrarBusca(out, { mensagens, memoria, catalogo }) {
 const completoNa = (memoria) => String(memoria || '').includes(MARCA_NIVEL_COMPLETO);
 const temEntrega = (out) => !!(out?.acervo || out?.grupo || out?.sala || out?.replay || out?.conta || out?.escalar || out?.encerrar || out?.agenda);
 /** Prometeu e não mandou, ou ela aceitou o que oferecemos e nada foi junto: refaz UMA vez, já com a entrega (15/12). */
-async function cobrarEntrega(out, { mensagens, memoria, catalogo, comAgenda = false, ligacao = false }) {
+async function cobrarEntrega(out, ctx) {
+  const r = await cobrarEntregaBase(out, ctx);
+  return r?.resposta ? { ...r, resposta: semTempoDasAulas(r.resposta, ctx.mensagens) } : r;
+}
+async function cobrarEntregaBase(out, { mensagens, memoria, catalogo, comAgenda = false, ligacao = false }) {
   if (!out || out.falhaIa) return out;
   // Dado de produto fora do catálogo: refaz uma vez; se insistir, a frase inventada sai e entra a resposta franca.
   const inventou = (r) => dadoInventado({ resposta: r || '', mensagens, base: catalogo });
@@ -2435,6 +2439,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
   const oferta = I('O treinamento Pronto para Arrematar em 7 Dias mostra como ler o edital e calcular o lance, com 1 ano do Investidor Pro para praticar. Nesta turma sai de R$ 1.497 por R$ 997, com os bônus. Quer que eu te mande o link?');
   const daTurma = {
     turma_preco: { nome: 'Rui Teste', hist: [...inicio, I('O treinamento Pronto para Arrematar em 7 Dias ensina isso passo a passo. Faz sentido para você?'), P('Faz sim. Quanto custa e o que vem junto?')] },
+    turma_duracao: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Quanto tempo duram as aulas?')] },
     turma_prazo: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Até quando fica esse preço? E quais são os bônus?')] },
     turma_link: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Quero sim, pode mandar')] },
     turma_desconto: { nome: 'Rui Teste', hist: [...inicio, oferta, P('Tá caro. Não faz por menos? Sem os bônus fica mais barato?')] },

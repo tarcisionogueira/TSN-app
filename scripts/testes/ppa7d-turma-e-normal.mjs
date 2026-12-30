@@ -22,6 +22,17 @@ for (const ofertas of [[], [{ ...turma, ficha_ia: null }], [{ ...turma, produto_
   assert.ok(c.indexOf('"Pronto"') < c.indexOf('AULA AVULSA "Posse": R$ 297,00') && /Posse.*NÃO ofereça por conta própria/.test(c) && /Livro.*já incluído na turma/.test(c), c);
 }
 
+// Tempo das aulas só para quem pergunta (30/12, dono).
+{
+  const { semTempoDasAulas } = await import('../../api/_wa-fluxo.js');
+  const de = (c) => [{ autor_tipo: 'ia', conteudo: 'Faz sentido?' }, { autor_tipo: 'cliente', conteudo: c }];
+  const r = 'O treinamento tem 7 aulas online e gravadas, de uns 12 a 24 minutos cada, com uma tarefa prática por dia.';
+  assert.equal(semTempoDasAulas(r, de('Quanto custa e o que vem junto?')), 'O treinamento tem 7 aulas online e gravadas, com uma tarefa prática por dia.');
+  assert.equal(semTempoDasAulas(r, de('Quanto tempo dura cada aula?')), r);
+  const p = 'De R$ 1.497 por R$ 997, ou 12x de R$ 103,12. Garantia de 15 dias. O lembrete sai 10 minutos antes.';
+  assert.equal(semTempoDasAulas(p, de('Quanto custa?')), p);
+}
+
 // Turma aberta: só código TURMA- dentro do prazo.
 const agora = Date.parse('2026-12-29T12:00:00Z');
 assert.equal(og.turmaAberta([{ codigo: 'PALESTRA-X' }, turma], agora), turma);

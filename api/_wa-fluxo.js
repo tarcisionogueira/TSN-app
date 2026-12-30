@@ -127,6 +127,16 @@ const RE_PRODUTO = /\b(?:curso|treinamento|aulas?|acesso|suporte|certificado|m[�
 const RE_DADO = /\b(?:\d+|um|uma|dois|duas|tr[êe]s|seis|doze)\s+(?:anos?|m[êe]s(?:es)?|semanas?|horas?)\b|vital[íi]ci|para sempre|certificado de conclus/gi;
 const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
 const RE_NAO_SEI = /n[ãa]o (?:tenho|est[áa]|consta|sei|temos|consigo)/i;
+export function semTempoDasAulas(resposta = '', mensagens = []) {
+  // 30/12 (dono): duração das aulas só para quem perguntou. A ficha pede; isto segura quando a IA esquece.
+  const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
+  const dela = mensagens.slice(i + 1).map((m) => String(m.conteudo || '')).join(' ');
+  if (/quanto tempo|dura(?:m|r|ç)|minuto|\bhoras?\b|carga hor|\b(?:curt|long)[oa]s?\b|extens[oa]/i.test(dela)) return resposta;
+  return String(resposta || '')
+    .replace(/,?\s*(?:\(\s*)?(?:(?:que )?(?:duram|t[êe]m|com|de)\s+)?(?:(?:uns|cerca de|entre)\s+)?\d+\s*(?:a|e|-)\s*\d+\s*(?:minutos|min)\b(?:\s+cada(?:\s+uma)?)?(?:\s*\))?/gi, '')
+    .replace(/,?\s*(?:e\s+)?(?:somando|totalizando|no total de)\s+(?:cerca de\s+)?1\s*(?:h|hora)\s*(?:e\s*)?50(?:\s*(?:min|minutos))?/gi, '');
+}
+
 /**
  * Frases com dado de produto (tempo de acesso, carga horária, suporte) que não está no catálogo nem no contexto. Ensaio de 15/12:
  * a IA afirmou "acesso liberado por um ano" e "suporte com a nossa equipe"; nenhum dos dois existe no cadastro.
