@@ -19,6 +19,7 @@
     "verificar:responsivo": "node scripts/verificar-responsivo.mjs",
     "verificar:regras": "node scripts/verificar-regras-negocio.mjs",
     "testar:recuperacao-entrada": "node scripts/testes/recuperacao-entrada.mjs",
+    "testar:correcao-edital-coleta": "node scripts/testes/correcao-edital-coleta.mjs",
     "testar:wa-venda": "node scripts/testes/wa-venda.mjs",
     "testar:wa-negociacao": "node scripts/testes/wa-negociacao.mjs",
     "testar:wa-veio-do-email": "node scripts/testes/wa-veio-do-email.mjs",

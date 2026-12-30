@@ -6,6 +6,7 @@
  * as APIs internas JSON — mais robusto que scraping de HTML.
  */
 
+import { aplicarCorrecaoEdital } from './lib/correcao-edital.mjs';
 import { classificarPatio, patioPreservado } from './lib/patio-veiculo.mjs';
 import { veiculoDoLote, modeloDoTitulo } from './lib/veiculo-do-lote.mjs';
 import { marcaModeloAnoVIP } from './lib/vip-veiculo.mjs';
@@ -259,10 +260,11 @@ async function salvarImoveis(imoveis, fonte) {
   const existentes = new Map();
   for (let i = 0; i < fonteIds.length; i += 150) {
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('imoveis_leilao')
-        .select('fonte_id, anexos, link_matricula, link_regras_venda, link_edital, valor_avaliacao, fotos, estado, cidade, correcao_edital')
+        .select('fonte_id, anexos, link_matricula, link_regras_venda, link_edital, valor_avaliacao, fotos, estado, cidade, correcao_edital, data_leilao, data_leilao_2, valor_minimo, valor_minimo_2')
         .in('fonte_id', fonteIds.slice(i, i + 150));
+      if (error) throw new Error(error.message); // antes o erro do banco passava calado e a linha era regravada sem o que preservar
       for (const r of data || []) existentes.set(r.fonte_id, r);
     } catch (e) { console.log(`  [${fonte}] merge-docs lookup erro: ${String(e.message).slice(0, 80)}`); }
   }
@@ -372,11 +374,8 @@ async function salvarImoveis(imoveis, fonte) {
       // NOVO o mesmo valor errado (`de`), mantém o corrigido — senão a coleta seguinte desfaz a
       // correção. Se trouxer um valor DIFERENTE do `de`, o site mudou (nova praça, retificação): o
       // site está vivo e vence.
-      const corrEd = prev.correcao_edital && typeof prev.correcao_edital === 'object' ? prev.correcao_edital : null;
-      for (const col of ['valor_minimo', 'valor_minimo_2']) {
-        const c = corrEd?.[col];
-        if (c && Number(c.para) > 0 && Number(row[col]) > 0 && Math.abs(Number(row[col]) - Number(c.de)) < 0.01) row[col] = Number(c.para);
-      }
+      // 30/12: a 2ª praça conferida no edital segue a mesma regra (lib/correcao-edital.mjs).
+      aplicarCorrecaoEdital(row, prev);
       if (Number(row.valor_avaliacao) > 0 && Number(row.valor_minimo) > 0 && row.valor_avaliacao >= row.valor_minimo) {
         row.desconto_percentual = Math.round((1 - row.valor_minimo / row.valor_avaliacao) * 100);
         row.viavel = (1 - row.valor_minimo / row.valor_avaliacao) >= 0.3;

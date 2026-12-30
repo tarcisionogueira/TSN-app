@@ -25,6 +25,7 @@ import { naoEhImovel, anularFotoRepetida, fotoDoMeta } from '../dom-parse-util.m
 import { galeriaDoHtml, montarFotos, FONTES_PASTA_DA_CAPA } from '../galeria-veiculo.mjs';
 import { patchDaApuracao } from '../../../api/_resultado-leilao.js';
 import { sumidosLiberados } from '../sweep-trava.mjs';
+import { protegerCorrecoes } from '../correcao-edital.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // `chaveTenant` (29/08): tenants que COMPARTILHAM a mesma `fonte` precisam de id distinto,
@@ -731,6 +732,9 @@ export async function rodarFonte(cfg, opts) {
       if (eNi) console.error(`[${tenant.fonte}] não consegui retirar os não-imóveis:`, eNi.message);
       else if (saiu?.length) console.log(`🚗 [${tenant.fonte}] ${saiu.length} lote(s) que eram veículo/máquina retirados do acervo de imóveis.`);
     }
+    // 30/12: 2ª praça conferida no edital não é apagada pela coleta que só enxerga a praça corrente (ver lib/correcao-edital.mjs).
+    const { protegidos } = await protegerCorrecoes(supabase, prontos);
+    if (protegidos) console.log(`[${tenant.fonte}] ${protegidos} lote(s) com a correção do edital mantida.`);
     // UPSERT POR FORMATO DE LINHA (13/10). Em lote, o supabase-js manda a UNIÃO das chaves e completa
     // com NULL a que falta numa linha (`defaultToNull`): parser que só põe `fotos`/`latitude` quando
     // tem apagava, todo dia, a galeria e a coordenada já geocodificada das linhas sem elas. Agrupar
