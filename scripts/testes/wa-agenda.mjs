@@ -33,6 +33,7 @@ function mundo({ quebra = false } = {}) {
     if (p.startsWith('agenda_avaliacao?gcal_evento_id=is.null')) return hs.filter((h) => h.pendente && !h.gcal_evento_id).map((h) => ({ ...h }));
     if (p.startsWith('agenda_avaliacao?meet_space=is.null')) { const de = Date.parse(decodeURIComponent(/reservado_em=gte\.([^&]+)/.exec(p)[1])); const apos = Date.parse(decodeURIComponent(/inicio=gt\.([^&]+)/.exec(p)[1])); return hs.filter((h) => Date.parse(h.reservado_em) >= de && Date.parse(h.inicio) > apos && !h.meet_space).map((h) => ({ ...h })); }
     if (p.startsWith('agenda_avaliacao?presenca_em=is.null')) { const ate = Date.parse(decodeURIComponent(/inicio=lte\.([^&]+)/.exec(p)[1])); return hs.filter((h) => h.reservado_em && !h.presenca_em && !h.sem_resposta_aviso_em && Date.parse(h.inicio) <= ate).map((h) => ({ ...h })); }
+    if (p.startsWith('agenda_avaliacao?resultado=is.null')) return [];
     if (p.startsWith('email_caixa')) return sb.caixa || [];
     if (p.startsWith('wa_mensagens')) { log.msgs.push(b); return null; }
     if (p.startsWith('agenda_avaliacao?id=eq.') && m === 'PATCH') { const h = hs[Number(/id=eq\.(\d+)/.exec(p)[1]) - 1]; if (p.includes('confirmar_status=is.null') && h.confirmar_status) return []; Object.assign(h, b); return [{ id: h.id }]; }
@@ -107,7 +108,7 @@ const testes = {
     assert.match((await w.exec(TEL, reservar('2026-12-29 09:00'), ['9h'])).texto, /já está marcada.*Quer trocar/);
     await w.exec(TEL, A.lerPedidoAgenda('[[AGENDA: remarcar=2026-12-29 09:00]]'), ['troca para 9h']);
     assert.ok(!w.hs[0].reservado_em); assert.ok(w.hs[2].reservado_em); assert.deepEqual(w.log.cancelados, ['ev1']);
-    assert.match((await w.exec(TEL, { acao: 'cancelar' }, ['ok'])).texto, /você quer cancelar/); assert.ok(w.hs[2].reservado_em);
+    assert.match((await w.exec(TEL, { acao: 'cancelar' }, ['ok'])).texto, /Posso cancelar/); assert.ok(w.hs[2].reservado_em);
     await w.exec(TEL, { acao: 'cancelar' }, ['quero cancelar']); assert.ok(!w.hs[2].reservado_em);
     assert.ok(A.soCancelar(['Cancelar'])); assert.ok(!A.soCancelar(['sair']));
   },

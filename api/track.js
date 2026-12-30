@@ -141,6 +141,23 @@ export default async function handler(req, res) {
       }).catch(() => {});
     }
 
+    // LINK DO FRED (30/12): o código da conversa (utm_term=wa-<codigo>) diz que ELA abriu. `visita_origem` não serve: é primeiro toque.
+    const codigoWa = /^wa-([0-9a-f]{10})$/.exec(String(b.wa || ''))?.[1];
+    if (codigoWa) {
+      const quando = new Date().toISOString();
+      const anotar = async (campo) => {
+        try {
+          const r = await fetch(`${SB}/rest/v1/wa_links_venda?codigo=eq.${codigoWa}&${campo}=is.null`, {
+            method: 'PATCH', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+            body: JSON.stringify({ [campo]: quando }), signal: AbortSignal.timeout(5000),
+          });
+          if (!r.ok) console.warn('[track] link do Fred não anotado', r.status);
+        } catch (e) { console.warn('[track] link do Fred falhou', e?.message); }
+      };
+      await anotar('aberto_em');
+      if (lista.some((e) => e?.tipo === 'checkout_aberto')) await anotar('checkout_em');
+    }
+
     // INTERESSE EM VEÍCULO (24/10, #317): o e-mail semanal manda veículos a quem "clicou em 2+", mas o único
     // lugar que gravava o sinal era o link de card de veículo DENTRO do e-mail — que só vai a quem já declarou.
     // Quem não respondeu nunca gerava sinal (veiculos_email_sinal com 0 linhas). Abrir a ficha de um veículo

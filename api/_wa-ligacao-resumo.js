@@ -7,6 +7,7 @@
  */
 import { iaTexto } from './_claude.js';
 import { transcreverBytes } from './_wa-audio.js';
+import { dossieSemSaude } from './_wa-protecoes.js';
 import { COLUNAS_PERFIL, VOCABULARIO_DOSSIE, lerDossie, mesclarNoPerfil } from './_wa-dossie.js';
 import { textoUltimaReuniao } from './_reuniao-aprendizado.js';
 
@@ -107,7 +108,7 @@ export async function apagarGravacao(path) {
 export async function gravarDossieNoPerfil(sb, userId, dossie) {
   const [perfil] = (await sb('GET', `perfis?id=eq.${userId}&select=${COLUNAS_PERFIL.join(',')}`)) || [];
   if (!perfil) return false;
-  const { patch, mudou } = mesclarNoPerfil(perfil, dossie);
+  const { patch, mudou } = mesclarNoPerfil(perfil, dossieSemSaude(dossie) || {});
   if (mudou) {
     const ok = await sb('PATCH', `perfis?id=eq.${userId}&select=id`, patch, 'return=representation');
     if (!ok?.length) throw new Error('dossiê não gravado no perfil');

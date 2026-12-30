@@ -31,6 +31,7 @@
     "testar:wa-mal-entendido": "node scripts/testes/wa-mal-entendido.mjs",
     "testar:wa-correcao": "node scripts/testes/wa-correcao.mjs",
     "testar:wa-agenda": "node scripts/testes/wa-agenda.mjs",
+    "testar:wa-protecoes": "node scripts/testes/wa-protecoes.mjs",
     "testar:wa-qualificacao": "node scripts/testes/wa-qualificacao.mjs",
     "testar:wa-jeito": "node scripts/testes/wa-jeito-de-conversar.mjs",
     "testar:wa-recuperacao-horario": "node scripts/testes/wa-recuperacao-horario.mjs",

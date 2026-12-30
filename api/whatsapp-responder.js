@@ -50,6 +50,7 @@ import { linkIndividual } from './_sala-link.js';
 import { lerSala, enviarSalaWa, RE_SEM_LINK, textoSalaParaIa, TIPO_LINK_SALA } from './_palestra-sala-wa.js';
 import { nomeDeTratamento, quandoPerto, tituloCurto, soConfirmou, nomeDaConversa, limparEscolhido, jaPerguntouNome } from './_wa-nome.js';
 import { enviarComCorrecao } from './_wa-correcao.js';
+import { ABERTURA_ASSESSORIA, dossieSemSaude, pedidoDeParar, perfilSemSaude, rastrearLinks, revisarAntesDeEnviar, soFraseDaAssessoria, textoPrimeiraResposta } from './_wa-protecoes.js';
 import { esperaElaEscolher } from './_wa-mal-entendido.js';
 import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { ofertasCampanhaAbertas } from './_wa-modelo-meta.js';
@@ -239,7 +240,7 @@ export const enviarTextoWa = enviarTextoOficial;
 // "não quero sair do grupo" numa frase longa não é pedido de descadastro.
 export function pedidoDeSaida(texto) {
   const t = String(texto || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[!.?\s]+$/g, '');
-  return t.length <= 40 && /^(sair|parar|pare|stop|cancelar|descadastrar|nao quero (mais )?(receber|mensagens?)|remover|me remova|me tire da lista)$/.test(t);
+  return pedidoDeParar(texto) || t.length <= 40 && /^(sair|parar|pare|stop|cancelar|descadastrar|nao quero (mais )?(receber|mensagens?)|remover|me remova|me tire da lista)$/.test(t);
 }
 
 // Interesse estruturado a partir da linha [[PERFIL: ...; interesse=X]] — vira coluna para segmentar.
@@ -430,7 +431,8 @@ async function contextoBase(tel, conv, pendentes = [], histEnsaio = null, comAge
     + 'NUNCA prometa que alguém vai chamar ou ligar, nem prazo ("ainda hoje", "em minutos"): resolva por aqui, com as soluções da plataforma. '
     + 'Se a pessoa só confirmou ("ok", "certinho", emoji), responda curto e, se fizer sentido, faça UMA pergunta leve que mantenha a conversa.';
   if (campanhaAssessoria) {
-    return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda)}${textoVendaComPergunta()}${textoCampanhaAssessoria(baseDossie, comAgenda)}${textoPessoa}`, mensagens, estagio, grupo, baseDossie };
+    const primeira = !mensagens.some((m) => m.autor_tipo !== 'cliente');
+    return { perfil, perfilDossie, campanhaAssessoria, memoriaFinal: `${memoriaFinal}${textoNivelAtendimento(perfil)}${textoEncerrar}${primeira ? '' : textoComoChamar({ perfil, conv, mensagens })}${textoTom(mensagens)}${textoReuniaoEspecialista(AGENDA_ASSESSORIA, comAgenda)}${textoVendaComPergunta()}${textoCampanhaAssessoria(baseDossie, comAgenda)}${primeira ? textoPrimeiraResposta : ''}${textoPessoa}`, mensagens, estagio, grupo, baseDossie };
   }
   // Já assistiu e foi convidada a avaliar (23/12): feedback, dossiê, curso; assessoria pelo agendamento. Sem convite, grupo nem pedido de ligação.
   const assistiu = palestraAvaliada(hist);
@@ -674,7 +676,7 @@ export function textoCampanhaAssessoria(dossie = null, comAgenda = false) {
   return '\n\n## CAMPANHA DA ASSESSORIA (siga; vale acima de qualquer outro bloco ou regra de escada, evento, curso, busca de imóveis e pedido de pessoa): ela chegou pela campanha da Assessoria. O objetivo é uma reunião com um dos nossos especialistas, e ela só marca depois de preparada. '
     + '"Quero a assessoria para arrematar MEU IMÓVEL" é a frase pronta do anúncio: ela PROCURA um imóvel para comprar, não tem um. Nunca diga que o imóvel é dela nem pergunte onde ele fica; pergunte em qual cidade ou região ela procura. Só trate como imóvel dela se ela contar isso com outras palavras. '
     + 'NÃO convide para palestra ou grupo, NÃO ofereça curso nem plano (salvo a NÃO PREPARADA, abaixo), NÃO busque imóveis ([[ACERVO]]) e NÃO peça autorização para ligar. '
-    + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: cidade de interesse; se é para investir ou morar; quanto tem de reserva hoje para investir (pergunta ABERTA: "Quanto você tem hoje de reserva para esse investimento?"; NUNCA cite os R$ 100 mil antes de ela responder); e, SÓ para quem tem R$ 100 mil ou mais, se quer aprender a arrematar por conta própria ou que a nossa equipe faça por ela (é isso que define entre o curso e a Assessoria; não pergunte se quer comprar "logo"). São SÓ estas quatro (dono, 24/12). A reserva é OBRIGATÓRIA para marcar a reunião, mas pergunte no MÁXIMO DUAS vezes na conversa inteira: se ela pular a primeira, responda o que ela disse e só depois retome, dizendo por que pergunta ("é para eu te indicar o caminho certo, pode ser uma faixa: qual valor aproximado você pensa em usar?"). Não respondeu à segunda ou se incomodou: não pergunte mais, siga o assunto dela.  Só conta o que ela tem HOJE: imóvel ou outro bem que ainda vai vender NÃO é reserva. TIPO DE IMÓVEL NÃO É PERGUNTA DO DOSSIÊ: se ela contar, registre; se não, siga, o especialista vê na reunião. FORMA DE PAGAMENTO NÃO É PERGUNTA DO DOSSIÊ (dono, 22/12): não pergunte à vista, financiamento, parcelamento ou FGTS, nem qual ela prefere, e não diga que uma forma dá mais lucro; quem orienta isso é o especialista na reunião, pelo uso do imóvel e pela reserva. Se ela contar como pensa pagar, registre e siga; se perguntar qual é melhor, diga em 1 frase que depende do uso e da reserva e que o especialista vai orientar na conversa. Prazo do primeiro lance e o que a preocupa são complemento: no máximo UMA pergunta sobre isso, e nunca seguram a reunião. NÃO peça nome completo nem e-mail nesta fase. '
+    + '1) DOSSIÊ: UMA pergunta por mensagem, pulando o que já foi respondido (aqui e no DOSSIÊ DO INVESTIDOR), nesta ordem: se é para investir ou morar; cidade de interesse; quanto tem de reserva hoje para investir (pergunta ABERTA: "Quanto você tem hoje de reserva para esse investimento?"; NUNCA cite os R$ 100 mil antes de ela responder); e, SÓ para quem tem R$ 100 mil ou mais, se quer aprender a arrematar por conta própria ou que a nossa equipe faça por ela (é isso que define entre o curso e a Assessoria; não pergunte se quer comprar "logo"). São SÓ estas quatro (dono, 24/12). A reserva é OBRIGATÓRIA para marcar a reunião, mas pergunte no MÁXIMO DUAS vezes na conversa inteira: se ela pular a primeira, responda o que ela disse e só depois retome, dizendo por que pergunta ("é para eu te indicar o caminho certo, pode ser uma faixa: qual valor aproximado você pensa em usar?"). Não respondeu à segunda ou se incomodou: não pergunte mais, siga o assunto dela.  Só conta o que ela tem HOJE: imóvel ou outro bem que ainda vai vender NÃO é reserva. TIPO DE IMÓVEL NÃO É PERGUNTA DO DOSSIÊ: se ela contar, registre; se não, siga, o especialista vê na reunião. FORMA DE PAGAMENTO NÃO É PERGUNTA DO DOSSIÊ (dono, 22/12): não pergunte à vista, financiamento, parcelamento ou FGTS, nem qual ela prefere, e não diga que uma forma dá mais lucro; quem orienta isso é o especialista na reunião, pelo uso do imóvel e pela reserva. Se ela contar como pensa pagar, registre e siga; se perguntar qual é melhor, diga em 1 frase que depende do uso e da reserva e que o especialista vai orientar na conversa. Prazo do primeiro lance e o que a preocupa são complemento: no máximo UMA pergunta sobre isso, e nunca seguram a reunião. NÃO peça nome completo nem e-mail nesta fase. '
     + 'Antes disso NÃO mande o link da agenda. Se ela pedir logo a reunião ou uma pessoa, diga que o especialista precisa chegar com o caso dela estudado e faça a próxima pergunta. PROFISSIONAL do ramo (corretor, advogado, assessor...) que não procura imóvel para si não passa por este dossiê nem vai para a reunião: siga a parte PROFISSIONAL do bloco REUNIÃO COM O ESPECIALISTA. '
     + '2) PREPARADA = cidade ou região, objetivo, quer que a nossa equipe faça por ela e R$ 100 mil ou mais disponíveis hoje: na mesma mensagem, confirme o que ela contou num resumo de até 2 frases (região, objetivo e reserva; tipo de imóvel e forma de pagamento só se ela contou) e ' + (comAgenda ? 'ofereça os horários da reunião por vídeo pelo bloco AGENDA DA REUNIÃO ([[AGENDA: oferecer]]), sem perguntar antes se ela quer nem como prefere falar' : 'pergunte se quer falar com um dos nossos especialistas') + '. Não diga a ela que está "preparada" nem prometa resultado ou ausência de problema. Marque [[OFERTA: assessoria]]. Ainda sem link. '
     + (comAgenda ? '3) Escolheu um horário: siga o bloco AGENDA DA REUNIÃO, sem pedir nome completo nem e-mail antes. '
@@ -868,7 +870,7 @@ export function umaPergunta(resposta) {
 /** Primeiro item do dossiê da Assessoria que a ficha ainda não tem, para a IA perguntar um de cada vez. Puro. */
 export function proximoDaAssessoria(d = {}) {
   const tem = (v) => !(v == null || v === '' || (Array.isArray(v) && !v.length));
-  return [[d.cidades_interesse, 'a cidade ou região'], [d.perfil_investidor, 'o objetivo (investir ou morar)'],
+  return [[d.perfil_investidor, 'o objetivo (investir ou morar)'], [d.cidades_interesse, 'a cidade ou região'],
     // As quatro perguntas do dono (24/12); o tipo de imóvel saiu: quem trata é o especialista.
     // A reserva antes do caminho (28/12, dono): "a equipe faz por você" só é pergunta para quem tem o dinheiro.
     [tem(d.faixa_capital) ? d.faixa_capital : d.capital_disponivel, 'quanto tem de reserva hoje para investir'],
@@ -1007,13 +1009,13 @@ export function juntarConfirmacao(confirmacao, resposta, linkGrupo = null, mante
 }
 
 /** Mensagem com até 3 botões de resposta (só no oficial), espelhada no painel com as opções no fim, como os modelos. */
-async function enviarComOpcoes(tel, texto, botoes) {
+async function enviarComOpcoes(tel, texto, botoes, tipo = 'interactive') {
   const r = await graphLigacao('POST', 'messages', { messaging_product: 'whatsapp', to: tel, type: 'interactive',
     interactive: { type: 'button', body: { text: texto.slice(0, 1024) }, action: { buttons: botoes.map(([id, title]) => ({ type: 'reply', reply: { id, title } })) } } });
   const wamid = r?.ok?.messages?.[0]?.id;
   // `incerto` = a rede caiu e a Meta pode ter entregue: não manda outra por cima.
   if (!wamid) throw Object.assign(new Error(r?.erro || 'Meta não devolveu o id da mensagem'), { incerto: !!r?.incerto });
-  await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo: 'interactive', texto: `${texto}\n\n[${botoes.map((b) => b[1]).join(' · ')}]`, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
+  await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal: 'oficial', direcao: 'enviada', autor: 'ia', tipo, texto: `${texto}\n\n[${botoes.map((b) => b[1]).join(' · ')}]`, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
     .catch((e) => console.warn('[wa-resp] mensagem com botões não registrada:', e?.message || e));
   return wamid;
 }
@@ -1026,6 +1028,11 @@ async function respostaPronta({ tel, conv, falas, nossas, sala }) {
     if (!b) return null;
     await enviarERegistrar(tel, b.texto, 'oficial');
     return `botao_${b.acao}`;
+  }
+  // Frase pronta do anúncio da Assessoria, de quem não tem cadastro: a abertura é sempre a mesma (30/12, arena).
+  if (!conv?.user_id && soFraseDaAssessoria(falas)) {
+    await enviarERegistrar(tel, ABERTURA_ASSESSORIA, 'oficial');
+    return 'abertura_assessoria';
   }
   if (sala || !soPediuVaga(falas)) return null;
   const [grupo, lanc] = await Promise.all([grupoVigente(sb), lancamentoAtual()]);
@@ -1230,7 +1237,11 @@ async function atender(tel, pendentes) {
       .catch((e) => { console.error('[wa-resp] atalho da agenda falhou (segue pela IA):', e?.message || e); return null; });
     if (a?.juntarComIa) avisoAgenda = a;
     else if (a) {
-      try { await enviarERegistrar(tel, a.texto, canal, a.tipo); }
+      try {
+        // Botões só no número oficial; recusa declarada da Meta cai no texto (envio incerto não: a pessoa receberia duas vezes).
+        if (a.botoes && canal === 'oficial') await enviarComOpcoes(tel, a.texto, a.botoes, a.tipo).catch((e) => { if (e?.incerto) throw e; console.warn('[wa-resp] botões não saíram, vai em texto:', e?.message || e); return enviarERegistrar(tel, a.texto, canal, a.tipo); });
+        else await enviarERegistrar(tel, a.texto, canal, a.tipo);
+      }
       catch (e) {
         await marcar(meus, { resposta_status: 'erro', resposta_erro: String(e?.message || e).slice(0, 200) });
         await avisarDonoAgenda(sb, { pessoa: { telefone: tel }, titulo: '⚠️ Resposta sobre a reunião não saiu', corpo: `${conv?.nome || tel}: a agenda foi atualizada, mas a mensagem falhou. Confira a conversa.`, tag: `wa-${conv?.chamado_id || tel}` });
@@ -1649,6 +1660,7 @@ async function atender(tel, pendentes) {
     if (agendaFeita.naoMarcou) { out.oferta = agendaFeita.oferta || null; console.log('[wa-resp] sem reunião:', agendaFeita.naoMarcou); }
   }
   if (avisoAgenda) out.resposta = `${avisoAgenda.texto}\n\n${out.resposta}`;
+  out.resposta = await rastrearLinks(sb, tel, revisarAntesDeEnviar(out.resposta));
   let wamid;
   try { ({ wamid, texto: out.resposta } = await enviarComCorrecao({ sb, tel, texto: out.resposta, enviar: (t) => enviarTextoWhatsapp(tel, t, { canal }) })); }
   catch (e) {
@@ -1704,6 +1716,7 @@ async function atender(tel, pendentes) {
   }
   out.dossie = conferirCapital(out.dossie, mensagens, reservaConhecida(baseDossie, !!perfilDossie)); // a resposta pode ter sido refeita depois da 1ª conferência
   out.perfilLead = perfilSemRecusado(perfilComReserva(out.perfilLead, out.dossie?.capital_valor, baseDossie?.capital_disponivel), mensagens);
+  out.dossie = dossieSemSaude(out.dossie); out.perfilLead = perfilSemSaude(out.perfilLead);
   // Perfil de TODOS (22/11, dono: "complementar as informações que temos dele") — cliente também.
   if (out.perfilLead) {
     const interesse = interesseDoPerfil(out.perfilLead);
@@ -2173,7 +2186,7 @@ async function despedirInativos(soTeste, t0) {
 /** Perfil pelo telefone: a conversa já ligada, senão o cadastro (só se for UM). */
 /** Texto da equipe/IA na conversa, já registrado em wa_mensagens (o painel de Atendimento mostra). */
 async function enviarERegistrar(tel, original, canal = 'oficial', tipo = null) {
-  const { wamid, texto } = await enviarComCorrecao({ sb, tel, texto: original, enviar: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
+  const { wamid, texto } = await enviarComCorrecao({ sb, tel, texto: await rastrearLinks(sb, tel, original), enviar: (t) => enviarTextoWhatsapp(tel, t, { canal }) });
   if (wamid) await sb('POST', 'wa_mensagens?on_conflict=wamid', { wamid, telefone: tel, canal, direcao: 'enviada', autor: 'ia', ...(tipo ? { tipo } : {}), texto, ocorrido_em: new Date().toISOString() }, 'resolution=ignore-duplicates,return=minimal')
     .catch((e) => console.warn('[wa-resp] resposta não registrada:', e?.message || e));
   return wamid;
