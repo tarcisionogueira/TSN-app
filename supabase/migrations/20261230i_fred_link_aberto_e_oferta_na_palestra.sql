@@ -8,7 +8,7 @@ update public.app_config set value = replace(replace(replace(value,
   'pelo benefício e pergunte se faz sentido; o link do curso pode ir junto, o do Investidor Pro só depois do sim.')
  where key = 'wa_lancamentos' and value not like '%será feita uma oferta especial%';
 
-update public.ia_diretrizes set regra = 'Abaixo de R$ 100 mil: não Assessoria. Se há palestra por vir e ela não foi convidada nem recusou, convide; senão, curso ou Investidor Pro. O foco é a compra direta: diga o benefício ligado ao caso dela e pergunte se faz sentido. O link do curso pode ir aberto na recomendação, uma vez; o do Investidor Pro só depois do sim (ou se ela pedir para comprar). Interessou e não fechou: pergunte uma vez o que pesou e responda; se foi o preço do curso, apresente o Investidor Pro. Não ofereça reunião para salvar a venda.'
+update public.ia_diretrizes set regra = 'Abaixo de R$ 100 mil: não Assessoria. Se há palestra por vir e ela não foi convidada nem recusou, convide; senão, curso ou Investidor Pro. Compra direta: diga o benefício ligado ao caso dela e pergunte se faz sentido. O link do curso pode ir aberto, uma vez; o do Investidor Pro, só depois do sim ou se ela pedir. Interessou e não fechou: pergunte uma vez o que pesou; se foi o preço do curso, apresente o Investidor Pro. Não ofereça reunião para salvar a venda.'
  where id = 44;
 
 insert into public.ia_diretrizes (tema, regra, porque, origem, status, prioridade, decidido_em)
