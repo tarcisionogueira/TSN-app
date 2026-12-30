@@ -6,7 +6,7 @@ const CURSO = '76a935f1-6a1c-4d87-bc20-33b1699db330', U = '11111111-1111-4111-81
 const cfg = { ativo: true, ambiente: 'sandbox', inicio: '2020-01-01',
   servico: { municipalServiceCode: '1.01', municipalServiceName: 'Treinamento', taxes: { iss: 2, retainIss: false } },
   publicacoes: { livro: { nome: 'Livro', base_produto_id: 1 }, revista: { nome: 'Revista', base_produto_id: 2 } },
-  composicoes: { [`curso:${CURSO}`]: { servico: 198.5, livro: 139.7, revista: 658.8, descricao: 'Curso' }, 'plano:top2': { fiscal: { municipalServiceId: '105' }, servico: 35, revista: 54.9 }, 'plano:top2_anual': { servico: 240.2, revista: 658.8 }, 'plano:assessorado': { servico: 5201.5, livro: 139.7, revista: 658.8, por_valor: { 5000: { servico: 4201.5, livro: 139.7, revista: 658.8 } } }, 'ebook:*': { livro: 1 } } };
+  composicoes: { [`curso:${CURSO}`]: { servico: 198.5, livro: 139.7, revista: 658.8, descricao: 'Curso' }, 'plano:top2': { fiscal: { municipalServiceId: '105' }, servico: 35, revista: 54.9 }, 'plano:top2_anual': { servico: 240.2, revista: 658.8 }, 'plano:assessorado': { servico: 5004.5, livro: 336.7, revista: 658.8, por_valor: { 5000: { servico: 4004.5, livro: 336.7, revista: 658.8 } } }, 'ebook:*': { livro: 1 } } };
 const hoje = new Date().toISOString();
 const perfil = (id, extra) => ({ id, nome: 'Cliente Teste', cpf: '52998224725', cpf_enc: null, endereco_cep: '01310000', endereco_logradouro: 'Rua A', endereco_numero: '1', endereco_complemento: null, endereco_bairro: 'Centro', endereco_cidade: 'São Paulo', endereco_uf: 'SP', ...extra });
 const db = {
@@ -83,8 +83,8 @@ const comp = cfg.composicoes[`curso:${CURSO}`];
 
 // 1. divisão
 assert.deepEqual(compor(997, comp), { servico: 198.5, produto: 798.5, itens: [{ publicacao: 'livro', valor: 139.7 }, { publicacao: 'revista', valor: 658.8 }] });
-assert.deepEqual(compor(5000, cfg.composicoes['plano:assessorado']), { servico: 4201.5, produto: 798.5, itens: [{ publicacao: 'livro', valor: 139.7 }, { publicacao: 'revista', valor: 658.8 }] });
-assert.deepEqual(compor(6000, cfg.composicoes['plano:assessorado']), { servico: 5201.5, produto: 798.5, itens: [{ publicacao: 'livro', valor: 139.7 }, { publicacao: 'revista', valor: 658.8 }] });
+assert.deepEqual(compor(5000, cfg.composicoes['plano:assessorado']), { servico: 4004.5, produto: 995.5, itens: [{ publicacao: 'livro', valor: 336.7 }, { publicacao: 'revista', valor: 658.8 }] });
+assert.deepEqual(compor(6000, cfg.composicoes['plano:assessorado']), { servico: 5004.5, produto: 995.5, itens: [{ publicacao: 'livro', valor: 336.7 }, { publicacao: 'revista', valor: 658.8 }] });
 assert.deepEqual(compor(89.9, cfg.composicoes['plano:top2']), { servico: 35, produto: 54.9, itens: [{ publicacao: 'revista', valor: 54.9 }] });
 assert.equal(compor(39.9, { livro: 1 }).produto, 39.9);
 for (let c = 1; c < 120000; c += 37) { const d = compor(c / 100, comp); assert.equal(Math.round(d.servico * 100) + Math.round(d.produto * 100), c, `soma em ${c}`); }

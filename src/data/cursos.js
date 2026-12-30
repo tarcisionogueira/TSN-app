@@ -325,7 +325,7 @@ export const PLANOS = {
       '✅ 10 relatórios por IA de veículos/mês (condição, FIPE e teto de lance)',
       '✅ Acesso à Calculadora de Arrematação',
       '✅ Revista BidPro: uma edição nova por mês, inclusa no valor do plano',
-      '✅ Todos os eBooks da plataforma, inclusos no valor do plano',
+      '✅ 3 livros digitais, inclusos no valor do plano',
     ],
     limite_analises: 10,
     relatorio: true,

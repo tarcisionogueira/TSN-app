@@ -27,6 +27,7 @@ const PLANOS_INFO = {
       'Habilitação no leiloeiro e estratégia de lance',
       'Representação no leilão, até a carta de arrematação',
       'Acompanhamento até a imissão de posse',
+      'Guia das primeiras 48 horas após a arrematação',
       'Tudo do Investidor Pro, sem mensalidade enquanto a assessoria estiver ativa',
     ],
   },

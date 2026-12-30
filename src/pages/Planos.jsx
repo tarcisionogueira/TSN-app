@@ -415,7 +415,7 @@ export default function Planos() {
               </div>
               <h3 style={{ fontSize: 13, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1, color: '#93c5fd', margin: '0 0 12px' }}>Também incluído</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {['Simulação de parcelas e rentabilidade do aluguel', 'Índice BidPro: 3 consultas novas por mês', 'Revista BidPro todo mês e todos os eBooks'].map(t => <CheckItem key={t} txt={t} light />)}
+                {['Simulação de parcelas e rentabilidade do aluguel', 'Índice BidPro: 3 consultas novas por mês', 'Revista BidPro todo mês e 3 livros digitais'].map(t => <CheckItem key={t} txt={t} light />)}
               </div>
             </div>
           </div>
@@ -508,7 +508,7 @@ export default function Planos() {
                   ['Gerações do Índice BidPro', '—', '3/mês'],
                   ['Relatórios extras por crédito', '✓', '✓'],
                   ['Revista BidPro, uma edição por mês', '—', '✓'],
-                  ['Todos os eBooks da plataforma', '—', '✓'],
+                  ['3 livros digitais', '—', '✓'],
                   ['Calculadora e cursos gratuitos', '✓', '✓'],
                 ].map(([rec, ...cols], r) => (
                   <tr key={rec} style={{ background: r % 2 ? '#fcfdff' : 'white' }}>
@@ -592,7 +592,7 @@ export default function Planos() {
             </ol>
             <div style={{ borderTop: '1px solid #fed7aa', marginTop: 18, paddingTop: 16 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {['Investidor Pro incluído, com o Fred no WhatsApp', 'Advogado parceiro no seu caso', 'Etapas e documentos do caso no sistema', 'Revista BidPro todo mês e todos os eBooks'].map(t => <CheckItem key={t} txt={t} />)}
+                {['Investidor Pro incluído, com o Fred no WhatsApp', 'Advogado parceiro no seu caso', 'Etapas e documentos do caso no sistema', 'Revista, livros e Guia das primeiras 48 horas'].map(t => <CheckItem key={t} txt={t} />)}
               </div>
               <p style={{ fontSize: 13.5, color: '#64748b', margin: '12px 0 0' }}>Registro do imóvel e custas de cartório à parte.</p>
             </div>
