@@ -30,6 +30,7 @@ const SVC = process.env.SUPABASE_SERVICE_KEY;
 const PAPEIS = ['admin', 'analista', 'consultor'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const RESULTADOS = ['compareceu', 'faltou', 'remarcar', 'fechou'];
 const RECUSAS = {
   indisponivel: 'Esse horário não está mais livre. Escolha outro.',
   telefone_invalido: 'Telefone inválido: informe DDD e número.',
@@ -52,7 +53,7 @@ export function montarHorario(a, { sala = null, transcricao = null, ocupadoPorAn
   if (oculta) return { ...base, situacao: 'ocupado' };
   if (!reservado) return base;
   return {
-    ...base, nome: a.nome, telefone: a.telefone, email: a.email, resumo: a.resumo, origem: a.origem, expira_em: a.expira_em || null,
+    ...base, resultado: a.resultado || (a.falta_em ? 'faltou' : null), nome: a.nome, telefone: a.telefone, email: a.email, resumo: a.resumo, origem: a.origem, expira_em: a.expira_em || null,
     meet_url: a.meet_url, sala_propria: !!a.meet_space, sala_pendente: !!a.reservado_em && salaPendente(a), chamado_id: chamadoId,
     presenca: a.presenca_em ? 'confirmou' : a.confirmar_status !== 'enviado' ? null : respondeuAoPedido(a, ultimaMsg) ? 'respondeu' : 'sem_resposta',
     transcricao: transcricao ? transcricao.analise_status : sala?.status === 'sem_transcricao' ? 'sem_transcricao' : a.meet_space ? 'aguardando' : 'sem_sala',
@@ -183,11 +184,14 @@ export default async function handler(req, res) {
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido' });
     const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     if (b.acao === 'marcar') return await marcar(b, res, papel);
-    if (b.acao === 'faltou') {
+    if (b.acao === 'resultado' || b.acao === 'faltou') {
+      // `faltou` = aba aberta com a tela antiga.
+      const resultado = b.acao === 'faltou' ? (b.desfazer ? null : 'faltou') : b.resultado ?? null;
+      if (resultado && !RESULTADOS.includes(resultado)) return res.status(400).json({ error: 'Resultado inválido.' });
       const [reserva] = Number.isInteger(b.id) ? (await sb('GET', `agenda_avaliacao?id=eq.${b.id}&reservado_em=not.is.null&select=id,inicio,reservado_em`)) || [] : [];
       const visiveis = reserva && await idsVisiveis(papel);
       if (!reserva || Date.parse(reserva.inicio) > Date.now() || (visiveis && !visiveis.has(Number(reserva.id)))) return res.status(404).json({ error: 'Reunião não encontrada ou ainda não começou.' });
-      const ok = await sb('PATCH', `agenda_avaliacao?id=eq.${reserva.id}&reservado_em=eq.${encodeURIComponent(reserva.reservado_em)}&select=id`, { falta_em: b.desfazer ? null : new Date().toISOString() }, 'return=representation');
+      const ok = await sb('PATCH', `agenda_avaliacao?id=eq.${reserva.id}&reservado_em=eq.${encodeURIComponent(reserva.reservado_em)}&select=id`, { resultado, resultado_em: resultado ? new Date().toISOString() : null, falta_em: resultado === 'faltou' ? new Date().toISOString() : null }, 'return=representation');
       if (!ok?.length) return res.status(409).json({ error: 'A reserva mudou agora mesmo. Atualize a agenda.' });
       return res.status(200).json({ ok: true });
     }

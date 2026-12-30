@@ -6,6 +6,7 @@ import { supabase } from '../utils/supabase';
 import { driveImage } from '../utils/driveUrl';
 import { AZUL, NAVY, LATAO, VERDE, corSuave } from '../utils/marca';
 import { capaVerticalDoCurso } from '../utils/vitrineCurso';
+import { soBonus } from '../utils/posseCurso';
 import { registrarEvento } from '../utils/tracker';
 
 // Placeholder de capa (mesmo espírito de EbookCover em Membros.jsx) para quem ainda não
@@ -91,7 +92,7 @@ export default function EducacaoPublico() {
           .select('id,slug,titulo,subtitulo,descricao,capa_url,preco,gratuito,oferta_preco,oferta_abre_em,oferta_fecha_em,concede_plano,concede_meses,requer_cartao_bonus,emoji')
           .eq('ativo', true).order('destaque', { ascending: false }).order('ordem').order('titulo'),
         supabase.from('ebooks_admin')
-          .select('id,titulo,descricao,capa_url,preco,gratuito,oferta_preco,oferta_abre_em,oferta_fecha_em,concede_plano,concede_meses,requer_cartao_bonus')
+          .select('id,titulo,descricao,capa_url,preco,gratuito,oferta_preco,oferta_abre_em,oferta_fecha_em,concede_plano,concede_meses,requer_cartao_bonus,colecao')
           .eq('ativo', true).order('destaque', { ascending: false }).order('titulo'),
       ]);
       if (!vivo) return;
@@ -103,7 +104,7 @@ export default function EducacaoPublico() {
       const paisagem = (p) => !p.gratuito && Number(p.preco) > 0;
       const lista = [
         ...(cursos || []).filter(paisagem).map((c) => ({ ...c, tipo: 'curso' })),
-        ...(ebooks || []).filter(paisagem).map((e) => ({ ...e, tipo: 'ebook' })),
+        ...(ebooks || []).filter((e) => paisagem(e) && !soBonus(e)).map((e) => ({ ...e, tipo: 'ebook' })),
       ];
       setItens(lista);
     })();

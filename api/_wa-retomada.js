@@ -132,7 +132,7 @@ const DA_PALESTRA = {
     texto: () => 'CAMINHO = TREINAMENTO: ela gostou da palestra e não respondeu à pergunta sobre o treinamento. Fale SÓ do Pronto para Arrematar em 7 Dias: UM benefício concreto, diferente do que já foi dito, em uma frase, e termine perguntando, em outras palavras, se faz sentido para ela começar por ele. Uma pergunta só, que dê para responder com "sim". SEM link e sem preço. NÃO pergunte objetivo, cidade, reserva, prazo nem experiência, e não ofereça Assessoria, equipe nem outra opção.',
     ok: (t) => /treinamento|pronto para arrematar/.test(t) && /(?:faz sentido|garantir|quer comecar|vamos comecar|topa)[^.!?]*\?\W*$/.test(t) && !/\bou\b[^.!?]*\?|assessoria|especialista|\bequipe\b/.test(t),
     motivo: 'fale só do treinamento e termine com uma única pergunta de "faz sentido para você", sem alternativa com "ou"',
-    pronto: 'Muita gente trava na hora de decidir se uma oportunidade de leilão compensa de verdade. O treinamento mostra essa conta na prática, passo a passo.\n\nFaz sentido para você começar por ele?',
+    pronto: 'Muita gente trava na hora de decidir se uma oportunidade de leilão compensa de verdade. O treinamento mostra essa conta na prática, passo a passo.\n\nFaz sentido para você?',
   },
   palestra_opiniao: {
     texto: () => 'CAMINHO = OPINIÃO: ela não gostou (ou achou regular) e ainda não disse o motivo. Só peça a opinião de novo, de um jeito fácil de responder, por exemplo dando duas ou três opções (o conteúdo, o tempo, a forma de explicar). Não se justifique, NÃO ofereça produto nem reunião e NÃO pergunte objetivo, cidade ou reserva.',
@@ -150,7 +150,7 @@ const DA_PALESTRA = {
     texto: () => 'CAMINHO = TREINAMENTO DEPOIS DA CRÍTICA: ela criticou a palestra, já contou o motivo e não tem o perfil da reunião. Cite o ponto dela em meia frase, diga em uma frase como o Pronto para Arrematar em 7 Dias vai além do que ela viu e termine perguntando se faz sentido para ela. Uma pergunta só. SEM link e sem preço. Não cite reunião, equipe nem Assessoria.',
     ok: (t) => /treinamento|pronto para arrematar/.test(t) && /(?:faz sentido|quer comecar|vamos comecar|topa)[^.!?]*\?\W*$/.test(t) && !/assessoria|especialista|reuniao/.test(t),
     motivo: 'fale só do treinamento, sem citar reunião, e termine com uma única pergunta de "faz sentido para você"',
-    pronto: 'O que você apontou faz sentido: uma palestra fica no geral. O treinamento vai passo a passo, em aulas curtas, até você saber fazer a conta de um imóvel.\n\nFaz sentido para você começar por ele?',
+    pronto: 'O que você apontou faz sentido: uma palestra fica no geral. O treinamento vai passo a passo, em aulas curtas, até você saber fazer a conta de um imóvel.\n\nFaz sentido para você?',
   },
   especialista: {
     texto: () => 'CAMINHO = ESPECIALISTA (ela tem o perfil da Assessoria): vocês já conversaram, ela já recebeu a oferta e não fechou. Não ofereça produto de novo nem cobre se viu o link. Retome UM ponto do caso dela, diga em meia frase o que ela ganha numa conversa por vídeo e pergunte se quer falar com um dos nossos especialistas.',
@@ -212,7 +212,7 @@ export function instrucaoRetomada({ caminho, motivo = 'silencio', quando = '', c
  * DEPOIS DO NÃO (24/12, dono: "acompanhar, mas não insistir"). No ensaio, "não tenho interesse agora" recebeu outra pergunta de perfil. Agora,
  * quem dispensou não recebe pergunta nem convite, só a despedida (27/12: o convite ao especialista "para salvar a venda" acabou).
  */
-const semFrases = (txt, tira) => semMarcadorVazio(txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !tira(f)).join(' ').replace(/^(?:para|pra) .{0,80}:$/i, '')).join('\n')).replace(/\n{3,}/g, '\n\n').trim();
+export const semFrases = (txt, tira) => semMarcadorVazio(txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !tira(f)).join(' ').replace(/^(?:para|pra) .{0,80}:$/i, '')).join('\n')).replace(/\n{3,}/g, '\n\n').trim();
 const RE_OFERTA = /treinamento|pronto para arrematar|investidor pro/;
 export function depoisDoNao(resposta, mensagens = []) {
   const txt = String(resposta || '');

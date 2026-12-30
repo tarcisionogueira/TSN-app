@@ -56,7 +56,7 @@ export function montarLinksVenda({ planos = [], cursos = [], ebooks = [], campan
   for (const c of cursos.filter((x) => x.ativo && Number(x.preco) > 0)) {
     itens.push({ chave: `link:curso:${c.id}`, grupo: 'Curso', titulo: c.titulo, preco: brl(c.preco), url: `${SITE}/p/curso/${c.id}?${utm(canal, 'curso_normal')}` });
   }
-  for (const e of ebooks.filter((x) => x.ativo && Number(x.preco) > 0)) {
+  for (const e of ebooks.filter((x) => x.ativo && Number(x.preco) > 0 && x.colecao !== 'bonus')) {
     itens.push({ chave: `link:ebook:${e.id}`, grupo: 'E-book', titulo: e.titulo, preco: brl(e.preco), url: `${SITE}/p/ebook/${e.id}?${utm(canal, 'ebook')}` });
   }
   itens.push({ chave: 'link:gratis', grupo: 'Grátis', titulo: 'Conta grátis (ver os imóveis)', preco: 'R$ 0', url: `${SITE}/?${utm(canal, 'conta_gratis')}` });

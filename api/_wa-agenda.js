@@ -10,6 +10,7 @@
  * conversa, nunca o que a pessoa escreve.
  */
 import { semMarcadorVazio } from './_wa-texto.js';
+import { falaDeSaude } from './_wa-protecoes.js';
 import { criarSalaMeet } from './_meet.js';
 import { criarEventoAgenda, cancelarEventoAgenda, atualizarEventoAgenda } from './_gcal.js';
 import { avisarNoCelular, equipeDaReuniao } from './_push-equipe.js';
@@ -90,6 +91,8 @@ export const textoOferta = (livres, agoraMs) => `Tenho estes horários livres (h
 export const SALA_DESDE = Date.parse('2026-12-28T12:30:00Z');
 const SALA_ATE_MS = 2 * 3600e3;
 export const salaPendente = (r, agoraMs = Date.now()) => !r.meet_space && Date.parse(r.reservado_em) >= SALA_DESDE && Date.parse(r.inicio) - agoraMs > SALA_ATE_MS;
+/** A sala transcreve a conversa: a pessoa sabe antes de entrar (30/12, arena; o e-mail já avisava). */
+export const AVISO_TRANSCRICAO = 'A conversa é transcrita para registro do seu caso e para melhorarmos o nosso atendimento.';
 export const LINK_EM_BREVE = 'O link para entrar chega por aqui antes da reunião.';
 /**
  * SEM CONFIRMAÇÃO NA VÉSPERA, A REUNIÃO CAI (dono, 28/12: "quando a pessoa não confirma até a véspera, ela deve ser cancelada… ao agendar é ideal
@@ -107,7 +110,7 @@ const PEDE_EMAIL = 'Qual é o seu melhor e-mail? Assim eu deixo registrado na su
 const PEDE_EMAIL_CONVITE = 'Qual é o seu melhor e-mail? Envio por ele o convite para a sua agenda.';
 /** Quem confirmou sem e-mail: vale pedir enquanto o convite ainda serve (mais de 2 h antes). Puro. */
 const pedeEmailAinda = (r, agoraMs) => !r.email && Date.parse(r.inicio) - agoraMs > 2 * 3600e3;
-export const textoConfirmado = (nome, r, agoraMs) => `Confirmado${nome ? `, ${nome}` : ''}! Sua reunião é ${quando(r.inicio, agoraMs)} (horário de Brasília). ${salaPendente(r, agoraMs) ? LINK_EM_BREVE : `O link para entrar na hora é este: ${r.meet_url}`}${avisoPrazo(r, agoraMs) && `\n\n${avisoPrazo(r, agoraMs)}`}${r.email ? '' : `\n\n${PEDE_EMAIL}`}`;
+export const textoConfirmado = (nome, r, agoraMs) => `Confirmado${nome ? `, ${nome}` : ''}! Sua reunião é ${quando(r.inicio, agoraMs)} (horário de Brasília). ${salaPendente(r, agoraMs) ? LINK_EM_BREVE : `O link para entrar na hora é este: ${r.meet_url}`}\n\n${AVISO_TRANSCRICAO}${avisoPrazo(r, agoraMs) && `\n\n${avisoPrazo(r, agoraMs)}`}${r.email ? '' : `\n\n${PEDE_EMAIL}`}`;
 const textoFalhaBanco = (nome) => comNome(nome, 'tive um problema para acessar a agenda agora e ainda não reservei o seu horário. Já avisei a equipe, que continua com você por aqui.');
 const textoPassou = (nome) => comNome(nome, 'ainda não consegui acertar o seu horário. Passei a conversa para o Tarcísio, que combina com você por aqui.');
 
@@ -226,6 +229,21 @@ export function disseSimReuniao(falas = []) {
 const RE_CANCELA = /\b(cancel\w*|desmarc\w*|desist\w*|nao (vou|posso|consigo|quero|poderei|irei)\b)/;
 /** Só "cancelar"/"desmarcar": com reunião marcada fala da REUNIÃO, não de descadastro (que usa a mesma palavra). Puro. */
 export const soCancelar = (falas = []) => /^(quero |queria |preciso |pode |favor )?(cancelar|cancela|cancele|desmarcar|desmarca|desmarque)( (a |minha |a minha )?(reuniao|conversa|horario))?( por favor)?$/.test(plano(falas.join(' ')).replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim());
+/** Pediu com as letras: cancelar, desmarcar, desistir. "Não vou poder" pede confirmação antes. */
+const RE_CANCELA_CLARO = /\b(cancel\w*|desmarc\w*|desist\w*)\b/;
+export const TIPO_CANCELAR = 'agenda_cancelar'; // nossa pergunta "Posso cancelar?": só o "sim" a ELA cancela
+export const BOTOES_CANCELAR = [['cancelar_sim', 'Sim, cancelar'], ['cancelar_nao', 'Manter a reunião'], ['cancelar_outro', 'Outro horário']];
+/** Disse em frase livre que não vai à reunião (30/12, arena)? Troca de horário, pergunta e condição ficam com a IA. Puro. */
+export function recusouReuniao(falas = [], ultimaNossa = null) {
+  const t = plano(falas.join(' ')).replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 300 || /\?|\d\s?h\b|\d:\d|outr[oa] (?:dia|hora|horario|data|semana)|remarc|trocar|mudar|adiar|segunda|terca|quarta|quinta|sexta|sabado|domingo|atras|nao vou (?:faltar|perder|esquecer)/.test(t)) return false;
+  if (ultimaNossa?.tipo === TIPO_CONFIRMAR && /^nao (?:vou|posso|poderei|irei|consigo|quero|vai dar|vou poder|vou conseguir)(?: mais)?(?: ir)?(?: obrigad[oa])?[.! ]*$/.test(t)) return true;
+  return /\bnao (?:vou|irei|poderei|posso|consigo|quero|vai dar)\b.{0,30}\b(?:assistir|participar|comparecer|reuniao|entrar na sala)\b/.test(t);
+}
+const disseSimCancelar = (falas) => soCancelar(falas) || /^(?:sim|pode|isso|pode sim|sim pode|(?:sim |pode )?(?:pode )?cancel(?:ar|a|e))(?: por favor| obrigad[oa])?$/.test(plano(falas.join(' ')).replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim());
+const disseManter = (falas) => /^(?:nao|manter(?: a reuniao)?|nao cancel(?:a|e|ar)|nao (?:pode )?manter?|pode manter|deixa marcad[oa])(?: por favor| obrigad[oa])?$/.test(plano(falas.join(' ')).replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim());
+const perguntaCancelar = (nome, r, agoraMs, falas = []) => ({ tipo: TIPO_CANCELAR, botoes: BOTOES_CANCELAR,
+  texto: `${falaDeSaude(falas.join(' ')) ? `Sinto muito${nome ? `, ${nome}` : ''}. Cuide-se em primeiro lugar.` : comNome(nome, 'sem problema.')} Posso cancelar a sua reunião de ${quando(r.inicio, agoraMs)}?` });
 export const emailNasFalas = (falas = []) => [...falas].reverse().map((f) => RE_EMAIL.exec(String(f || ''))?.[0]).find(Boolean)?.toLowerCase().replace(/\.+$/, '') || null;
 
 const RE_OUTRO_ASSUNTO = /leil|pra[çc]a\b|palestra|aula|lance|e-?mail|curso|transmiss|evento|visita/i;
@@ -545,7 +563,7 @@ export async function executarAgenda({ sb, tel, conv, pedido, falas = [], base =
         : { texto: `${comNome(nome, `você confirma a reunião de ${quando(atual.inicio, agoraMs)}?`)} ${LINK_DEPOIS}`, tipo: TIPO_CONFIRMAR };
     }
     if (pedido.acao === 'cancelar') {
-      if (!RE_CANCELA.test(plano(falas.join(' ')))) return { texto: comNome(nome, `você quer cancelar a reunião de ${quando(atual.inicio, agoraMs)}?`), tipo: TIPO_AGENDA };
+      if (!pedido.certo && !RE_CANCELA_CLARO.test(plano(falas.join(' ')))) return perguntaCancelar(nome, atual, agoraMs, falas);
       const r = await rpc(sb, 'agenda_cancelar', { p_id: atual.id, p_telefone: tel, p_motivo: 'pedido pelo WhatsApp' });
       if (!r?.ok) throw new Error(`agenda_cancelar: ${r?.motivo || 'resposta inesperada'}`);
       if (atual.gcal_evento_id) await d.cancelarEvento(atual.gcal_evento_id);
@@ -580,7 +598,12 @@ export async function atalhoAgenda({ sb, tel, conv, falas, ultimaNossa, agenda, 
     const escolhido = horarioEscolhido(falas, ultimaNossa?.texto, agenda.livres, agoraMs);
     return escolhido ? executarAgenda({ ...base, historico, pedido: { acao: 'reservar', inicio: new Date(escolhido.inicio).toISOString() } }) : null;
   }
+  if (ultimaNossa?.tipo === TIPO_CANCELAR) {
+    if (disseSimCancelar(falas)) return executarAgenda({ ...base, pedido: { acao: 'cancelar', certo: true } });
+    if (disseManter(falas)) return { texto: `${comNome(nome, 'combinado! A sua reunião continua marcada para')} ${quando(agenda.reserva.inicio, agoraMs)}.`, tipo: TIPO_AGENDA };
+  }
   if (soCancelar(falas)) return executarAgenda({ ...base, pedido: { acao: 'cancelar' } });
+  if (recusouReuniao(falas, ultimaNossa)) return perguntaCancelar(nome, agenda.reserva, agoraMs, falas);
   if (email && email !== agenda.reserva.email) {
     const r = await registrarEmail({ sb, tel, reserva: agenda.reserva, email, nome, d }).catch((e) => { console.error('[wa-agenda] e-mail da reunião:', e?.message || e); return null; });
     if (!r) return null;
@@ -797,6 +820,23 @@ export async function garantirSalas({ sb, enviar, agoraMs = Date.now(), d = DEPS
   return feitas ? { agenda_salas: feitas } : {};
 }
 
+/**
+ * COMO FOI A REUNIÃO? (30/12, arena): eram 12 reservas e nenhuma presença gravada. Meia hora depois do fim, lembra a equipe uma vez de
+ * registrar na Agenda do Atendimento. Não manda nada à pessoa.
+ */
+export async function pedirResultado({ sb, agoraMs = Date.now(), d = DEPS }) {
+  const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
+  const lista = (await sb('GET', `agenda_avaliacao?resultado=is.null&resultado_aviso_em=is.null&falta_em=is.null&estado=eq.confirmada&inicio=gte.${iso(agoraMs - 6 * 3600e3)}&inicio=lte.${iso(agoraMs - 90 * 60e3)}&select=id,nome,telefone,inicio,reservado_em&order=inicio.asc&limit=10`)) || [];
+  let avisos = 0;
+  for (const r of lista) {
+    const meu = await sb('PATCH', `agenda_avaliacao?id=eq.${r.id}&resultado_aviso_em=is.null&reservado_em=eq.${encodeURIComponent(r.reservado_em)}&select=id`, { resultado_aviso_em: new Date(agoraMs).toISOString() }, 'return=representation');
+    if (!meu?.length) continue; // outra rodada pegou
+    await d.avisar(sb, { pessoa: r, titulo: `📝 Como foi a reunião com ${quem(r)}?`, corpo: `Era às ${horaTexto(r.inicio)}. Toque em Compareceu, Faltou, Remarcar ou Fechou na Agenda do Atendimento.`, tag: `agenda-resultado-${r.id}` });
+    avisos++;
+  }
+  return avisos ? { agenda_pediu_resultado: avisos } : {};
+}
+
 export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = DEPS }) {
   const out = {};
   const p = await rpc(sb, 'agenda_provisorias_rodada', {});
@@ -812,6 +852,7 @@ export async function rodadaAgenda({ sb, cfg, enviar, agoraMs = Date.now(), d = 
   if (cfg.modo === 'ligado') Object.assign(out, await avisarSemResposta({ sb, agoraMs, d }).catch((e) => { console.error('[wa-agenda] aviso de sem resposta:', e?.message || e); return { agenda_sem_resposta_erro: 1 }; }));
   if (cfg.modo === 'ligado') Object.assign(out, await garantirSalas({ sb, enviar, agoraMs, d }).catch((e) => { console.error('[wa-agenda] salas pendentes:', e?.message || e); return { agenda_salas_erro: 1 }; }));
   if (cfg.modo === 'ligado') Object.assign(out, await completarEventos({ sb, agoraMs, d }).catch((e) => { console.error('[wa-agenda] eventos pendentes:', e?.message || e); return { agenda_eventos_erro: 1 }; }));
+  if (cfg.modo === 'ligado') Object.assign(out, await pedirResultado({ sb, agoraMs, d }).catch((e) => { console.error('[wa-agenda] resultado da reunião:', e?.message || e); return { agenda_resultado_erro: 1 }; }));
   const lista = await rpc(sb, 'agenda_lembretes_pegar', { p_telefones: cfg.modo === 'teste' ? cfg.teste : null });
   for (const r of lista || []) {
     let status; let telConv = null; let porEmail = false; let conv = null;

@@ -92,7 +92,7 @@ export default function Consultor() {
         supabase.from('perfis').select('id, nome, telefone, role, plano, created_at').eq('indicado_por', alvoId).order('created_at', { ascending: false }),
         supabase.from('comissoes').select('*').eq('beneficiario_id', alvoId).order('created_at', { ascending: false }),
         supabase.from('cursos_admin').select('id, titulo, subtitulo, preco, emoji, cor, comissao_pct').eq('ativo', true).order('ordem'),
-        supabase.from('ebooks_admin').select('id, titulo, preco, comissao_pct').eq('ativo', true).order('criado_em', { ascending: false }),
+        supabase.from('ebooks_admin').select('id, titulo, preco, comissao_pct, colecao').eq('ativo', true).order('criado_em', { ascending: false }),
         supabase.from('links_promo').select('*').eq('ativo', true).or(`compartilhado.eq.true,criado_por.eq.${alvoId}`).order('criado_em', { ascending: false }),
         supabase.from('links_convite').select('*').eq('criado_por', alvoId).order('criado_em', { ascending: false }),
         supabase.from('planos_config').select('plano_key,nome,preco,preco_vista,comissao_pct').eq('ativo', true),
@@ -102,7 +102,7 @@ export default function Consultor() {
       setCarteira(cli || []);
       setComissoes(com || []);
       setCursos(cs || []);
-      setEbooks(eb || []);
+      setEbooks((eb || []).filter((e) => e.colecao !== 'bonus'));
       setPlanosConfig(pc || []);
       setSdrProdutos(sdrProd || []);
       setLinksPromo(lp || []);

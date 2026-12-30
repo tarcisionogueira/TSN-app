@@ -2,7 +2,7 @@
 // Objetivo: encontrar possíveis falhas (o que o usuário fez antes de um erro). Vale para
 // clientes, parceiros e equipe. Economia: teto por sessão, batch, e só usuários logados.
 import { supabase } from './supabase.js';
-import { rotaDoHash } from './marketing.js';
+import { lerMarketing, rotaDoHash } from './marketing.js';
 
 let fila = [];
 let contador = 0;          // teto por sessão (anti-flood + economia)
@@ -123,6 +123,12 @@ function origemPrimeiroToque() {
   } catch { return null; }
 }
 
+/** Código da conversa do WhatsApp quando a pessoa abriu um link do Fred (`marketing.js` guarda o utm mais recente). */
+function codigoDoWhatsapp() {
+  const t = lerMarketing()?.utm_term;
+  return /^wa-[0-9a-f]{10}$/.test(t || '') ? { wa: t } : {};
+}
+
 async function flush() {
   if (timer) { clearTimeout(timer); timer = null; }
   if (!fila.length) return;
@@ -136,7 +142,7 @@ async function flush() {
     await fetch('/api/track', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ eventos: lote, anon_id: anonId(), origem: origemPrimeiroToque() }), keepalive: true,
+      body: JSON.stringify({ eventos: lote, anon_id: anonId(), origem: origemPrimeiroToque(), ...codigoDoWhatsapp() }), keepalive: true,
     });
   } catch { /* fire-and-forget */ }
 }

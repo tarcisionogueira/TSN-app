@@ -1285,7 +1285,7 @@ async function paginaEducacao() {
   const campos = 'id,titulo,descricao,capa_url,preco,gratuito';
   const [c, e] = await Promise.all([
     sb(`cursos_admin?ativo=eq.true&select=${campos},subtitulo,slug&order=criado_em.asc`),
-    sb(`ebooks_admin?ativo=eq.true&select=${campos}&order=criado_em.asc`),
+    sb(`ebooks_admin?ativo=eq.true&or=(colecao.is.null,colecao.neq.bonus)&select=${campos}&order=criado_em.asc`),
   ]);
   const itens = [
     ...(Array.isArray(e.linhas) ? e.linhas : []).map((p) => ({ ...p, tipo: 'ebook', rotulo: 'eBook' })),

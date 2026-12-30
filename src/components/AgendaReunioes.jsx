@@ -93,7 +93,7 @@ function Reuniao({ h, agora, aoAbrirConversa, aoMudar }) {
         {h.meet_url && !h.sala_pendente && <Copiar texto={h.meet_url}>Copiar link</Copiar>}
         {h.meet_url && !h.sala_pendente && <Copiar texto={textoConvite(h.nome, h.inicio, h.meet_url)}>Copiar mensagem</Copiar>}
         {h.chamado_id && <button type="button" style={botao} onClick={() => aoAbrirConversa(h.chamado_id)}><MessageCircle size={14} /> Conversa</button>}
-        {Date.parse(h.inicio) <= agora && <BotaoFalta h={h} aoMudar={aoMudar} />}
+        {Date.parse(h.inicio) <= agora && <BotoesResultado h={h} aoMudar={aoMudar} />}
       </div>
       {!h.sala_propria && h.situacao !== 'faltou' && (
         <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 9, padding: '9px 11px', fontSize: 12.5, color: '#78350f', lineHeight: 1.5 }}>
@@ -106,20 +106,26 @@ function Reuniao({ h, agora, aoAbrirConversa, aoMudar }) {
   );
 }
 
-/** Marcar falta: só depois do horário. Não manda mensagem à pessoa. */
-function BotaoFalta({ h, aoMudar }) {
-  const [ocupado, setOcupado] = useState(false);
+/** Como foi a reunião: só depois do horário. Tocar de novo no marcado desfaz. Não manda mensagem à pessoa. */
+const RESULTADOS = [['compareceu', 'Compareceu'], ['faltou', 'Faltou'], ['remarcar', 'Remarcar'], ['fechou', 'Fechou']];
+function BotoesResultado({ h, aoMudar }) {
+  const [ocupado, setOcupado] = useState('');
   const [erro, setErro] = useState('');
-  const faltou = h.situacao === 'faltou';
-  async function marcar() {
-    setOcupado(true); setErro('');
-    try { await postar({ acao: 'faltou', id: h.id, desfazer: faltou }); await aoMudar(); } catch (e) { setErro(e.message); }
-    setOcupado(false);
+  async function marcar(valor) {
+    setOcupado(valor); setErro('');
+    try { await postar({ acao: 'resultado', id: h.id, resultado: h.resultado === valor ? null : valor }); await aoMudar(); } catch (e) { setErro(e.message); }
+    setOcupado('');
   }
-  return <>
-    <button type="button" style={botao} disabled={ocupado} onClick={marcar}>{ocupado ? 'Gravando…' : faltou ? 'Desfazer falta' : 'Não compareceu'}</button>
-    {erro && <span role="alert" style={{ fontSize: 12.5, color: '#b91c1c' }}>{erro}</span>}
-  </>;
+  return (
+    <div role="group" aria-label="Como foi a reunião" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+      <span style={{ fontSize: 12.5, color: '#475569' }}>Como foi?</span>
+      {RESULTADOS.map(([valor, nome]) => (
+        <button key={valor} type="button" aria-pressed={h.resultado === valor} disabled={!!ocupado} onClick={() => marcar(valor)}
+          style={h.resultado === valor ? { ...botao, background: '#1d4ed8', borderColor: '#1d4ed8', color: 'white' } : botao}>{ocupado === valor ? 'Gravando…' : nome}</button>
+      ))}
+      {erro && <span role="alert" style={{ fontSize: 12.5, color: '#b91c1c' }}>{erro}</span>}
+    </div>
+  );
 }
 
 function Marcar({ inicio, pessoa, aoFechar, aoMarcar, aoAbrirConversa }) {
@@ -173,7 +179,7 @@ function Feita({ h, aoMudar }) {
   return (
     <details style={{ borderTop: '1px solid #f1f5f9', padding: '10px 0' }}>
       <summary style={{ cursor: 'pointer', fontSize: 13.5, color: '#111111', lineHeight: 1.5, overflowWrap: 'anywhere' }}>
-        <b>{h.nome || 'Sem nome'}</b> · {quando(h.inicio)}
+        <b>{h.nome || 'Sem nome'}</b> · {quando(h.inicio)}{h.resultado && h.resultado !== 'faltou' ? ` · ${RESULTADOS.find(([v]) => v === h.resultado)?.[1]}` : ''}
         <div style={{ fontSize: 12.5, color: h.situacao === 'faltou' ? '#b91c1c' : h.transcricao === 'pronta' ? '#166534' : '#92400e' }}>{h.situacao === 'faltou' ? 'Não compareceu' : TRANSCRICAO[h.transcricao] || h.transcricao}</div>
       </summary>
       <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.6, padding: '8px 0 0 14px', display: 'grid', gap: 5, overflowWrap: 'anywhere' }}>
@@ -184,7 +190,7 @@ function Feita({ h, aoMudar }) {
           {a.proximo_passo && <div><b>Combinado:</b> {a.proximo_passo}</div>}
           {a.licao && <div><b>Lição para a IA:</b> {a.licao}</div>}
         </> : h.situacao !== 'faltou' && <div>{h.motivo || 'Ainda sem análise.'}</div>}
-        {!a && <div><BotaoFalta h={h} aoMudar={aoMudar} /></div>}
+        <div><BotoesResultado h={h} aoMudar={aoMudar} /></div>
       </div>
     </details>
   );
