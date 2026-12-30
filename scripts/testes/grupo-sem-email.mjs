@@ -35,3 +35,13 @@ console.log('grupo-sem-email: ok');
   assert.equal(emailOpcional('Para registrar a sua vaga, qual é o seu nome?'), 'Como posso te chamar?');
   assert.equal(emailOpcional('Me passa o seu e-mail para o convite da reunião?'), 'Me passa o seu e-mail para o convite da reunião?');
 }
+
+// 30/12 (dono): "já vou te colocar no grupo" é falso; quem entra é a pessoa, pelo link.
+{
+  const { entraPeloLink } = await import('../../api/_wa-fluxo.js');
+  assert.equal(entraPeloLink('Vaga guardada. Já vou te colocar no grupo: é por lá que saem os avisos.'), 'Vaga guardada. Entre no grupo pelo link abaixo: é por lá que saem os avisos.');
+  assert.equal(entraPeloLink('Vou adicionar você no nosso grupo, onde sai o link da sala.'), 'Entre no grupo pelo link abaixo, onde sai o link da sala.');
+  assert.equal(entraPeloLink('Posso te incluir no grupo?'), 'Entre no grupo pelo link abaixo.');
+  assert.equal(entraPeloLink('Para isso, vou te colocar no grupo.'), 'Para isso, entre no grupo pelo link abaixo.');
+  for (const s of ['O link da sala sai no grupo. Quer entrar?', 'A equipe te coloca em contato com o especialista.']) assert.equal(entraPeloLink(s), s);
+}

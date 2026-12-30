@@ -127,6 +127,18 @@ const RE_PRODUTO = /\b(?:curso|treinamento|aulas?|acesso|suporte|certificado|m[�
 const RE_DADO = /\b(?:\d+|um|uma|dois|duas|tr[êe]s|seis|doze)\s+(?:anos?|m[êe]s(?:es)?|semanas?|horas?)\b|vital[íi]ci|para sempre|certificado de conclus/gi;
 const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
 const RE_NAO_SEI = /n[ãa]o (?:tenho|est[áa]|consta|sei|temos|consigo)/i;
+/** Ninguém é colocado no grupo: a pessoa entra pelo link que vai na mensagem (30/12, dono). Troca só esse trecho. Puro. */
+export function entraPeloLink(resposta = '') {
+  const v = '(?:coloc(?:ar|o|ando|amos)|adicion(?:ar|o|ando|amos)|inclu(?:ir|o|indo|ímos)|inser(?:ir|indo)|insiro|p[ôo]r|botar|boto)';
+  const re = new RegExp(`(^|[^\\p{L}])(?:(?:eu\\s+)?(?:j[áa]\\s+)?(?:(?:vou|vamos|posso|estou|t[ôo])\\s+)?(?:j[áa]\\s+)?(?:te\\s+${v}|${v}\\s+voc[êe])|(?:j[áa]\\s+)?te\\s+(?:coloquei|adicionei|inclu[íi]))\\s+(?:aqui\\s+)?(?:n[oa]|ao)\\s+(?:nosso\\s+)?grupo`, 'giu');
+  return String(resposta || '').split('\n').map((l) => l.split(/(?<=[.!?])\s+/).map((f) => {
+    if (!re.test(f)) { re.lastIndex = 0; return f; }
+    re.lastIndex = 0;
+    // "Posso te colocar no grupo?" vira convite, não pergunta.
+    const s = f.replace(re, (_, antes) => `${antes}${antes.trim() || !antes ? 'Entre' : 'entre'} no grupo pelo link abaixo`);
+    return s.replace(/\?\s*$/, '.');
+  }).join(' ')).join('\n');
+}
 /** A vaga fica guardada pelo WhatsApp: pedir o e-mail "para concluir a inscrição" é falso (30/12, dono). Troca só essa frase. Puro. */
 export function emailOpcional(resposta = '') {
   const cond = /(?:para|pra)\s+(?:eu\s+)?(?:conclu\w+|confirm\w+|registr\w+|complet\w+|finaliz\w+|garant\w+|fazer|fechar)\s+(?:a\s+)?(?:sua\s+)?(?:inscri[çc][ãa]o|vaga)/i;

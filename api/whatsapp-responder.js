@@ -53,7 +53,7 @@ import { enviarComCorrecao } from './_wa-correcao.js';
 import { garantirProdutoQueCabe, produtoQueCabe, semFrasesQueAfastam, textoProdutoQueCabe } from './_wa-oferta.js';
 import { ABERTURA_ASSESSORIA, dossieSemSaude, pedidoDeParar, perfilSemSaude, rastrearLinks, revisarAntesDeEnviar, soFraseDaAssessoria, textoPrimeiraResposta } from './_wa-protecoes.js';
 import { esperaElaEscolher } from './_wa-mal-entendido.js';
-import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, semTempoDasAulas, emailOpcional, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
+import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, semTempoDasAulas, emailOpcional, entraPeloLink, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { ofertasCampanhaAbertas } from './_wa-modelo-meta.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, perfilComReserva, perfilSemRecusado, reservaConhecida, resumoParaIa } from './_wa-dossie.js';
 import { semMarcadores } from './_wa-agenda-marcador.js';
@@ -825,7 +825,7 @@ export function momentoDoGrupo({ conv, perfil = {}, falasPessoa = 0, grupo, semE
   // 13/12 (dono): "após algumas perguntas, convidar a pessoa a entrar no grupo… avisar que terá uma condição especial
   // para começar nos leilões pelo Pronto para Arrematar em 7 Dias". Exigir o dossiê inteiro deixou 16 de 41 leads
   // receberem a despedida sem nunca ver o grupo. Agora: 3 falas dela (ou dossiê completo, ou véspera com 2 falas).
-  const convite = `Ao convidar, diga em UMA frase que é pelo grupo que saem os avisos${passou ? '' : ' e o link da sala'}${passou ? ' e a condição especial do Pronto para Arrematar em 7 Dias' : ''}.${passou ? '' : ' E diga que NA PALESTRA será feita uma oferta especial para quem participar: é na palestra, não no grupo; não diga valor, desconto nem de qual produto é.'}`;
+  const convite = `Quem entra no grupo é a pessoa, pelo link: nunca diga que você vai colocá-la, adicioná-la ou incluí-la. Ao convidar, diga em UMA frase que é pelo grupo que saem os avisos${passou ? '' : ' e o link da sala'}${passou ? ' e a condição especial do Pronto para Arrematar em 7 Dias' : ''}.${passou ? '' : ' E diga que NA PALESTRA será feita uma oferta especial para quem participar: é na palestra, não no grupo; não diga valor, desconto nem de qual produto é.'}`;
   if (querVaga && !passou) return { pronto: true, texto: `ela PEDIU A VAGA: CONVIDE AGORA, nesta resposta (marque [[GRUPO]]). Diga que a vaga dela está guardada por este WhatsApp e que o link da sala chega pelo grupo. ${convite} Uma mensagem curta, com UMA pergunta só.` };
   if (querVaga && passou) return { pronto: true, texto: `ela pediu a vaga numa palestra que JÁ ACONTECEU. Diga isso com clareza em meia frase; NÃO diga que a vaga está guardada nem fale em link da sala. Convide para o grupo (marque [[GRUPO]]): é por lá que saem a condição especial e os próximos avisos. Depois faça UMA pergunta só.` };
   const seguir = falta.length ? ` Depois do convite, siga montando o dossiê, uma pergunta por mensagem: ${falta.join('; ')}.` : '';
@@ -955,7 +955,9 @@ const temEntrega = (out) => !!(out?.acervo || out?.grupo || out?.sala || out?.re
 /** Prometeu e não mandou, ou ela aceitou o que oferecemos e nada foi junto: refaz UMA vez, já com a entrega (15/12). */
 async function cobrarEntrega(out, ctx) {
   const r = await cobrarEntregaBase(out, ctx);
-  return r?.resposta ? { ...r, resposta: emailOpcional(semTempoDasAulas(r.resposta, ctx.mensagens)) } : r;
+  if (!r?.resposta) return r;
+  const texto = emailOpcional(semTempoDasAulas(r.resposta, ctx.mensagens));
+  return { ...r, resposta: r.grupo ? entraPeloLink(texto) : texto }; // o link só é colado quando há [[GRUPO]]
 }
 async function cobrarEntregaBase(out, { mensagens, memoria, catalogo, comAgenda = false, ligacao = false }) {
   if (!out || out.falhaIa) return out;
