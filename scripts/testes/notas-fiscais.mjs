@@ -157,3 +157,9 @@ assert.equal(linkDoBase('https://baseerp.com.br.golpe.com/x'), null); assert.equ
 assert.equal(camposDoEvento('INVOICE_NFE_ERROR', { errorDetail: 'x' }).status, 'erro'); assert.equal(camposDoEvento('PRODUCTS_STOCK_INPUT', {}), null);
 console.log('ok: notas-fiscais');
 process.exit(0);
+{ // A nota diz o acesso que a venda deu (29/12)
+  const { descricaoDoServico } = await import('../../api/_notas-fiscais.js');
+  const padrao = 'Treinamento X, em aulas gravadas, com 1 ano de acesso ao sistema BidPro';
+  assert.equal(descricaoDoServico(padrao, '2027-05-17T00:00:00+00:00'), 'Treinamento X, em aulas gravadas, com acesso ao sistema BidPro até 17/05/2027');
+  assert.equal(descricaoDoServico(padrao, null), padrao);
+}

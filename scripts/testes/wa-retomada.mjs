@@ -194,6 +194,11 @@ assert.doesNotMatch(semTerceiraOferta(saiu, [...geo, cl('sei'), ia('Quer falar c
 assert.equal(semTerceiraOferta(saiu, [...geo.slice(0, 3), cl('Quero um imóvel barato')]), saiu, 'uma oferta só: pode oferecer de novo');
 for (const t of ['Quanto custa o curso?', 'Me manda o link', 'Faz sentido sim', 'quero aprender a analisar']) assert.equal(semTerceiraOferta(saiu, [...geo, cl(t)]), saiu, t);
 assert.equal(semTerceiraOferta(saiu, [...geo, ia('Como você avalia a palestra?'), cl('Muito boa')]), saiu, 'Muito boa recebe a pergunta da oferta');
+{ // 29/12: a terceira oferta cortada deixou só "Anotado, São Paulo."
+  const curta = 'Anotado, São Paulo. O treinamento ensina isso. Faz sentido para você?', dela = cl('São paulo');
+  assert.equal(semTerceiraOferta(curta, [...geo, dela]), 'Anotado, São Paulo.\n\nO que mais te deixa em dúvida sobre leilão hoje?');
+  assert.equal(semTerceiraOferta(curta, [...geo, ia('O que mais te deixa em dúvida sobre leilão hoje?'), dela]), 'Anotado, São Paulo.', 'só uma vez');
+}
 assert.equal(semTerceiraOferta('Com o Investidor Pro você procura sozinha. Faz sentido?', [...geo, cl('Achei caro')]), 'Com o Investidor Pro você procura sozinha. Faz sentido?', 'outro produto');
 assert.match(depoisDoNao('Tudo bem, Geovane! Estamos à disposição!\n\nAté lá, você acompanha os leilões?', [...geo, cl('Quando eu for comprar aí falo com vcs')]), /^Tudo bem, Geovane! Estamos à disposição!$/);
 assert.equal(aceitouProduto([ia(curso2), cl('Quero um imóvel barato')]), false, 'procura imóvel, não disse sim ao curso');

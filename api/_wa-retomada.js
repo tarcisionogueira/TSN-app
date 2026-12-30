@@ -233,6 +233,7 @@ export function depoisDoNao(resposta, mensagens = []) {
 const PRODUTOS = [/\b(?:curso|treinamento)\b|pronto para arrematar/, /investidor pro/];
 const RE_PEDIU_PRODUTO = /\b(?:preco|custa|custo do|quanto (?:e|fica|sai)|valor d[oe]|qual (?:e )?o valor|link|curso|treinamento|investidor pro|plano|mensalidade|assinatura|garantia|parcel\w*|cartao|pix|boleto|pag(?:ar|uei|amento)|comprovante|inscri\w+|matricular|aprend\w+|aulas?|vaga)\b/;
 const RE_POS_NOTA = /avalia a palestra|o que voce mais gostou/;
+const PERGUNTA_ABERTA = 'O que mais te deixa em dúvida sobre leilão hoje?';
 export function semTerceiraOferta(resposta, mensagens = []) {
   const txt = String(resposta || ''), p = plano(txt);
   const vende = (t, re) => re.test(t) && (/\?/.test(t) || /https?:\S*\/p\/curso|#\/planos/.test(t));
@@ -246,6 +247,8 @@ export function semTerceiraOferta(resposta, mensagens = []) {
   const ofertas = conv.filter((m, k) => !m.dela && vende(m.t, re) && !(conv[k - 1]?.dela && RE_PEDIU_PRODUTO.test(conv[k - 1].t))).length;
   if (ofertas < 2) return txt;
   const base = semFrases(txt, (f) => /\?\s*$/.test(f) || re.test(plano(f)) || /https?:/.test(f));
+  // 29/12: cortada a oferta, saiu só "Anotado, São Paulo." e a conversa parou. Resposta curta ganha uma pergunta aberta, uma vez só.
+  if (base && base.length < 60 && !base.includes('?') && !conv.some((m) => !m.dela && /te deixa em duvida sobre leilao/.test(m.t))) return `${base}\n\n${PERGUNTA_ABERTA}`;
   return base || 'Entendi. Quando quiser olhar um imóvel ou tirar uma dúvida, é só me chamar por aqui.';
 }
 

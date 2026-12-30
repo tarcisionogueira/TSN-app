@@ -14,7 +14,8 @@ for (const a of [{ dossie: {} }, { dossie: completo }, { perfil: { role: 'explor
   assert.doesNotMatch(t, /PERGUNTE se quer falar|vai falar com ela|assim que puder/);
 }
 assert.match(textoTriagemEquipe({ dossie: {}, lancamentoVigente: true }), /GRUPO/);
-assert.doesNotMatch(textoTriagemEquipe({ dossie: {} }), /GRUPO/);
+// 29/12: o bloco de venda passou a citar GRUPO sempre (condicionado a haver palestra); o que muda com lançamento é o trecho a mais.
+assert.notEqual(textoTriagemEquipe({ dossie: {} }), textoTriagemEquipe({ dossie: {}, lancamentoVigente: true }));
 
 // Dossiê: cita só as lacunas (caso Felipe) e some quando completo.
 const felipe = textoTriagemEquipe({ dossie: { perfil_investidor: ['revenda'], cidades_interesse: [{ cidade: 'Maceió', uf: 'AL' }] } });

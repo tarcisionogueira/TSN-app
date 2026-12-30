@@ -203,6 +203,9 @@ export function limparSaidaWa(texto) {
     .replace(RE_CARIMBO, '')
     // O Fred é "ele" (26/12: saiu "obrigada"). "Você não é obrigada a comprar" fala dela e fica.
     .replace(/(?<!\b(?:é|ser|foi|está|fica|seja|sou|sendo)\s)\b([Oo])brigada\b(?!\s+a\b)/g, '$1brigado')
+    // Não sabemos o gênero de quem escreve (29/12: "sozinha" para nome masculino): vira forma neutra.
+    .replace(/\b(est(?:á|ar|ará|eja)|fi(?:ca|car|cará|que))(\s+(?:mais\s+)?)sozinh[oa]\b/gi, '$1$2sem apoio')
+    .replace(/\bsozinh[oa]\b/gi, 'por conta própria')
     .replace(/^\s*\[áudio[^\]]*\]\s*/i, '')   // a IA copiava a marca do áudio dela para a nossa resposta (ensaio de 24/12)
     .replace(/\[\[[A-Z]+:?[^\]]*\]?\]?/g, '')
     // Link de grupo do WhatsApp quem cola é o CÓDIGO (depois desta limpeza); se a IA escrever um, some calado —
@@ -856,7 +859,7 @@ export function umaPergunta(resposta) {
   if (/especialista[^?]*\?|e-?mail/i.test(txt)) return txt;
   let feitas = 0;
   return txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).map((f) => {
-    if (!f.trim().endsWith('?') || /chamar/i.test(f)) return f;
+    if (!f.trim().endsWith('?') || /chamar/i.test(f) || /\b(?:tudo (?:bem|bom|certo)|como (?:vai|está|você está))\s*\?$/i.test(f.trim())) return f;
     feitas += 1;
     if (feitas > 1) return '';
     return f.replace(/^(.*\b(?:qual|quais|quanto|onde|que tipo)\b.*?),?\s+e\s+(?:qual|quais|quanto|quando|como|onde|em qual|para qu[êe]|(?:o\s+)?que)\b[^?]*\?(\s*)$/i, '$1?$2');
@@ -1497,7 +1500,8 @@ async function atender(tel, pendentes) {
   if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo, emCurso: !!sala });
   // Com reunião já marcada o e-mail pode ser pedido (vai no convite) e não cabe outra pergunta de triagem.
   if (campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda?.reserva ? semNomeCompleto(out.resposta) : usaAgenda ? segurarDadosPessoais(out.resposta, mensagens, fichaAgora) : segurarAgenda(segurarDadosPessoais(out.resposta, mensagens, fichaAgora), mensagens, fichaAgora));
-  else if (out?.resposta) out.resposta = semNomeCompleto(ehPagante(perfil) || posPalestra || usaAgenda || reuniao ? out.resposta : segurarAgenda(out.resposta, mensagens, fichaAgora));
+  // Uma pergunta por vez vale para todos (29/12: quem veio do Instagram ouviu duas seguidas), não só para o anúncio da Assessoria.
+  else if (out?.resposta) out.resposta = umaPergunta(semNomeCompleto(ehPagante(perfil) || posPalestra || usaAgenda || reuniao ? out.resposta : segurarAgenda(out.resposta, mensagens, fichaAgora)));
   if (out?.resposta && !ehPagante(perfil)) {
     if (!['liberar', 'liberada'].includes(neg.etapa)) out.resposta = segurarLinkVenda(out.resposta, mensagens, catalogo);
     if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !out.agenda) {
@@ -1991,6 +1995,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
     if (!out?.resposta || out.falhaIa) throw new Error('IA não respondeu à retomada');
     let texto = semNomeCompleto(semAoVivoFalso(limparSaidaWa(out.resposta), { grupo: ctx.grupo }));
     if (ctx.campanhaAssessoria) texto = umaPergunta(comAgenda ? segurarDadosPessoais(texto, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(texto, ctx.mensagens, ctx.baseDossie), ctx.mensagens, ctx.baseDossie));
+    else texto = umaPergunta(texto);
     if (comAgenda) texto = limparTextoAgenda(texto, null, { estrito: false }).texto;
     texto = corrigirDiaData(texto, falas.slice(-3));
     if (!ehPagante(ctx.perfil)) texto = segurarLinkVenda(texto, ctx.mensagens);
@@ -2453,7 +2458,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo });
       if (ctx.convitePeloAnuncio && cabeConvite(out)) { if (ctx.garantirConvite) out.grupo = true; if (out.grupo) out.resposta = completarConvite(out.resposta, grupo); }
       if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda ? segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie), ctx.mensagens, ctx.baseDossie));
-      else if (out?.resposta) out.resposta = semNomeCompleto(ctx.posPalestra || agenda ? out.resposta : segurarAgenda(out.resposta, ctx.mensagens, ctx.baseDossie));
+      else if (out?.resposta) out.resposta = umaPergunta(semNomeCompleto(ctx.posPalestra || agenda ? out.resposta : segurarAgenda(out.resposta, ctx.mensagens, ctx.baseDossie)));
       const linkAntes = RE_LINK_VENDA.test(out?.resposta || '');
       if (out?.resposta && !['liberar', 'liberada'].includes(neg.etapa)) out.resposta = segurarLinkVenda(out.resposta, ctx.mensagens, catalogo);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda) out.resposta = garantirOfertaDoElogio(garantirConviteDaCritica(out.resposta, ctx.critica), ctx.histAvaliacao);

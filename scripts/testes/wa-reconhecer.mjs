@@ -45,4 +45,10 @@ assert.equal(falasAnteriores([...antigas, ...antigas]).length, 1, 'fala repetida
 // O que ela disse depois vale mais que o cadastro
 const s = resumoParaIa({ capital_disponivel: 120000, perfil_ia: { divergencias: { capital_disponivel: 350000 } } }).sabe.join(' · ');
 assert.match(s, /=120000 no cadastro, mas na conversa ela disse 350000/);
+// Forma neutra e uma pergunta por vez (29/12)
+const { limparSaidaWa, umaPergunta } = await import('../../api/whatsapp-responder.js');
+assert.equal(limparSaidaWa('Prefere analisar sozinha ou com a equipe?'), 'Prefere analisar por conta própria ou com a equipe?');
+assert.equal(limparSaidaWa('Você não fica sozinho nessa.'), 'Você não fica sem apoio nessa.');
+assert.equal(umaPergunta('Pensa em casa ou apartamento? E em qual cidade você quer começar?'), 'Pensa em casa ou apartamento?');
+assert.equal(umaPergunta('Oi, tudo bem? Como posso te ajudar?'), 'Oi, tudo bem? Como posso te ajudar?');
 console.log('wa-reconhecer: ok');

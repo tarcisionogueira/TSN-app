@@ -70,9 +70,16 @@ export function ambienteDaNota(cfg, tipo) {
 }
 export const AMBIENTES_DE_TESTE = new Set(['homologacao', 'sandbox']);
 
+/** A nota descreve o que ESTA venda entregou: a de 17/12 deu acesso até 17/05/2027, e a frase padrão dizia "1 ano". Puro. */
+export function descricaoDoServico(descricao, acessoAte) {
+  const t = descricao || 'Serviços BidPro Brasil';
+  const dia = String(acessoAte || '').slice(0, 10);
+  return /^\d{4}-\d\d-\d\d$/.test(dia) ? t.replace(/com 1 ano de acesso ao sistema BidPro/i, `com acesso ao sistema BidPro até ${dia.split('-').reverse().join('/')}`) : t;
+}
+
 /** Linhas de nota de UMA venda (puro). Sem composição → uma linha com erro e
  * tentativas = -1 (o "Tentar de novo" recusa: sairia tudo como serviço). */
-export function linhasDaVenda(cfg, { origem, origem_id, user_id, chave, valor, extras }) {
+export function linhasDaVenda(cfg, { origem, origem_id, user_id, chave, valor, extras, acesso_ate }) {
   const v = Number(valor);
   if (!(v > 0)) return [];
   const comp = composicaoDe(cfg, chave);
@@ -83,7 +90,7 @@ export function linhasDaVenda(cfg, { origem, origem_id, user_id, chave, valor, e
       erro: extras ? 'Venda com itens adicionais: defina a divisão desta compra.' : `Sem divisão definida para ${chave}.` }];
   }
   return [
-    d.servico > 0 && { ...b, ambiente: ambienteDaNota(cfg, 'servico'), tipo: 'servico', valor: d.servico, itens: [], status: 'pendente', erro: null, descricao: comp.descricao || 'Serviços BidPro Brasil' },
+    d.servico > 0 && { ...b, ambiente: ambienteDaNota(cfg, 'servico'), tipo: 'servico', valor: d.servico, itens: [], status: 'pendente', erro: null, descricao: descricaoDoServico(comp.descricao, acesso_ate) },
     d.produto > 0 && { ...b, ambiente: ambienteDaNota(cfg, 'produto'), tipo: 'produto', valor: d.produto, itens: d.itens, status: 'pendente', erro: null, descricao: d.itens.map((i) => cfg.publicacoes?.[i.publicacao]?.nome || i.publicacao).join(' + ') },
   ].filter(Boolean);
 }
@@ -140,14 +147,14 @@ async function enfileirar(cfg) {
   const janela = new Date(Date.now() - JANELA_DIAS * 864e5).toISOString();
   const inicio = `${cfg.inicio}T00:00:00-03:00`;
   const desde = new Date(inicio) > new Date(janela) ? new Date(inicio).toISOString() : janela;
-  const c = await supabase.from('compras_produtos').select('id,user_id,produto_tipo,produto_id,valor,itens_extras')
+  const c = await supabase.from('compras_produtos').select('id,user_id,produto_tipo,produto_id,valor,itens_extras,plano_concedido_ate')
     .eq('status', 'ativo').gt('valor', 0).in('gateway', ['asaas', 'mercadopago']).gte('pago_em', desde).order('pago_em', { ascending: false }).limit(500);
   if (c.error) throw new Error(`compras: ${c.error.message}`);
   const m = await supabase.from('mp_pagamentos').select('mp_payment_id,user_id,plano_key,valor')
     .eq('status', 'approved').not('plano_key', 'is', null).not('user_id', 'is', null).gte('criado_em', desde).order('criado_em', { ascending: false }).limit(1000);
   if (m.error) throw new Error(`mensalidades: ${m.error.message}`);
   return gravarVendas(cfg, [
-    ...c.data.map((x) => ({ origem: 'compra', origem_id: x.id, user_id: x.user_id, chave: `${x.produto_tipo}:${x.produto_id}`, valor: x.valor,
+    ...c.data.map((x) => ({ origem: 'compra', origem_id: x.id, user_id: x.user_id, chave: `${x.produto_tipo}:${x.produto_id}`, valor: x.valor, acesso_ate: x.plano_concedido_ate,
       extras: Array.isArray(x.itens_extras) ? x.itens_extras.length > 0 : !!x.itens_extras && Object.keys(x.itens_extras).length > 0 })),
     ...m.data.map((x) => ({ origem: 'mp', origem_id: x.mp_payment_id, user_id: x.user_id, chave: `plano:${x.plano_key}`, valor: x.valor })),
   ]);
