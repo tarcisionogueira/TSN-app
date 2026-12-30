@@ -5,6 +5,7 @@ import { parcelamento, POLITICA_PARCELAMENTO } from '../utils/parcelamento';
 import { useJurosCartao } from '../utils/jurosCartao';
 import { supabase } from '../utils/supabase';
 import { PLANOS as PLANOS_STATIC } from '../data/cursos';
+import { resumoFaixas } from '../utils/honorarioFaixas';
 import { acessoAssessoria } from '../lib/assessoria-acesso';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchPlanosComConfig } from '../utils/planosConfig';
@@ -27,6 +28,12 @@ const FRED_FAZ = [
   'Gera o relatório do imóvel e envia o resumo com o link na conversa',
 ];
 // Os 7 temas são os títulos dos módulos publicados na página do curso.
+const ASSESSORIA_ETAPAS = [
+  ['Antes do lance', 'Análise jurídica do edital e da matrícula do imóvel.'],
+  ['No leilão', 'Estratégia de lance definida com a equipe.'],
+  ['Depois do arremate', 'Suporte com a documentação e com o registro do imóvel. As custas do cartório são à parte.'],
+  ['Até a posse', 'Acompanhamento até a imissão de posse.'],
+];
 const CURSO_DIAS = [
   'A base: como o lucro nasce antes do lance', 'Onde estão as oportunidades', 'Quanto o imóvel vale de verdade',
   'Quanto custa deixar o imóvel pronto', 'O que o edital e a matrícula escondem', 'Até quanto você pode pagar', 'O dia do leilão',
@@ -266,41 +273,31 @@ export default function Planos() {
   const abrirExemplo = (onde) => { registrarEvento('lp_cta', { alvo: 'planos_exemplo', detalhe: onde }); nav('/exemplo'); };
 
   // Preço comercial: a PARCELA em DESTAQUE (visão de acessibilidade — mais
-  // comercial) e o valor à vista com o % OFF em texto secundário. `mensal` mostra
-  // a parcela como /mês (Leilão Club); senão como 12× (Assessoria, sem juros desde 07/11).
-  const PrecoComercial = ({ planoKey, dark, mensal }) => {
+  // comercial) e o valor à vista com o % OFF em texto secundário. Só a Assessoria usa (12× sem juros desde 07/11).
+  const PrecoComercial = ({ planoKey }) => {
     const p = PLANOS[planoKey] || {};
     // 29/12: sem a leitura do banco, nenhum preço (a reserva do código dizia R$ 4.800 à vista; o valor é R$ 5.000).
-    if (!p.doBanco) return <div style={{ fontSize: 15, color: dark ? '#c7d2fe' : '#475569', marginBottom: 18 }}>Veja o valor na próxima etapa.</div>;
+    if (!p.doBanco) return <div style={{ fontSize: 15, color: '#475569', marginBottom: 18 }}>Veja o valor na próxima etapa.</div>;
     const vistaLabel = p.precoVistaLabel || p.precoLabel || '';
     const desc = Number(p.desconto_vista_pct) || 0;
     const cheio = Number(p.preco) || 0;
     const cheioLabel = p.precoLabel || '';
     const vistaNum = p.precoVista || cheio;
     const economia = desc > 0 && cheio && vistaNum ? cheio - vistaNum : 0;
-    const corPrim = dark ? 'white' : '#111';
-    const corSec = dark ? '#c7d2fe' : '#475569';
-    const corDis = dark ? 'rgba(165,180,252,0.85)' : '#64748b';
-    const badgeBg = dark ? 'rgba(134,239,172,0.16)' : '#dcfce7';
-    const badgeFg = dark ? '#86efac' : '#15803d';
     // 07/11 (dono): assessoria em até 12× SEM juros (o BidPro absorve); o resto segue a política de cada produto.
     const semJuros = /^assessorado/.test(planoKey) ? POLITICA_PARCELAMENTO.assessoria_parcelada.sem_juros_ate : 1;
     const p12 = parcelamento(cheio, 12, semJuros, jurosMp);
-    const parcela = fmtR(mensal ? cheio / 12 : p12.parcela); // mensal = mensalidade recorrente, sem juros
-    const destaque = mensal ? parcela : `12× ${parcela}`;
-    const linhaMeio = mensal
-      ? `total ${cheioLabel} em 12× no cartão ou PIX`
-      : p12.comJuros ? `total ${fmtR(p12.total)} em 12× (juros do cartão) · ${cheioLabel} em 1×` : `total ${fmtR(p12.total)} em até 12× sem juros no cartão`;
+    const destaque = `12× ${fmtR(p12.parcela)}`;
+    const linhaMeio = p12.comJuros ? `total ${fmtR(p12.total)} em 12× (juros do cartão) · ${cheioLabel} em 1×` : `total ${fmtR(p12.total)} em até 12× sem juros no cartão`;
     const linhaVista = `ou ${vistaLabel} à vista no PIX ou cartão 1×${economia ? ` · economize ${fmtR(economia)}` : ''}`;
     return (
       <div style={{ marginBottom: 18 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ fontSize: 42, fontWeight: 900, color: corPrim, lineHeight: 1.05 }}>{destaque}</div>
-          {mensal && <div style={{ fontSize: 16, fontWeight: 800, color: corSec }}>/mês</div>}
-          {desc > 0 && <span style={{ background: badgeBg, color: badgeFg, fontSize: 12, fontWeight: 800, padding: '3px 10px', borderRadius: 20 }}>{desc.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}% OFF à vista</span>}
+          <div style={{ fontSize: 'clamp(33px, 3.4vw, 42px)', fontWeight: 900, color: '#111', lineHeight: 1.05 }}>{destaque}</div>
+          {desc > 0 && <span style={{ background: '#dcfce7', color: '#166534', fontSize: 12, fontWeight: 800, padding: '3px 10px', borderRadius: 20 }}>{desc.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}% OFF à vista</span>}
         </div>
-        <div style={{ fontSize: 13, color: corSec, marginTop: 5, fontWeight: 600 }}>{linhaMeio}</div>
-        <div style={{ fontSize: 12, color: corDis, marginTop: 7 }}>{linhaVista}</div>
+        <div style={{ fontSize: 14, color: '#475569', marginTop: 5, fontWeight: 600 }}>{linhaMeio}</div>
+        <div style={{ fontSize: 14, color: '#475569', marginTop: 4 }}>{linhaVista}</div>
       </div>
     );
   };
@@ -555,93 +552,59 @@ export default function Planos() {
           </button>
         </div>
 
-        {/* ── Assessoria Personalizada (só logado) ── */}
-        {user && (
-          <div style={{ textAlign: 'center', margin: '44px 0 24px' }}>
-            <h2 style={{ fontSize: 'clamp(22px,4vw,32px)', fontWeight: 900, color: '#111', margin: '0 0 10px' }}>A nossa equipe do seu lado, do lance à posse.</h2>
-            <p style={{ color: '#475569', fontSize: 16, maxWidth: 520, margin: '0 auto', lineHeight: 1.6 }}>Para quem prefere ter a nossa equipe junto, da análise à posse.</p>
-          </div>
-        )}
-
-        {/* O id existe também para o VISITANTE (29/12): o link da Assessoria que sai no WhatsApp (?plano=assessorado) não
-            achava bloco nenhum em quem não estava logado, e a pessoa parava no topo. */}
-        {!user ? (
-          <div id="plano-assessorado" style={{ background: '#fffbf5', borderRadius: 20, border: '1px solid #fed7aa', padding: '28px 32px', maxWidth: 980, margin: '0 auto', boxSizing: 'border-box', scrollMarginTop: 90 }}>
-            <div style={{ display: 'inline-block', background: '#ffedd5', color: '#9a3412', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Assessoria</div>
-            <h2 style={{ fontSize: 'clamp(21px,3vw,27px)', fontWeight: 900, color: '#111', margin: '0 0 10px', lineHeight: 1.2 }}>Você escolhe o objetivo. A equipe analisa, orienta o lance e acompanha até a posse.</h2>
+        {/* ── Assessoria (29/12, 3ª volta, dono): um cartão só, igual para visitante e cliente; muda apenas a coluna do valor. O valor
+            segue só para quem tem conta. O id existe nos dois casos por causa do link do WhatsApp (?plano=assessorado). O Leilão Club
+            saiu daqui: não é mais vendido (planos_config.ativo = false). ── */}
+        {ativoPlano('assessorado') && (
+        <div id="plano-assessorado" className="assessoria-bloco" style={{ background: 'linear-gradient(135deg, #fff7ed 0%, #ffffff 70%)', borderRadius: 20, border: '2px solid #ea8a2f', padding: 32, maxWidth: 980, margin: '0 auto', boxSizing: 'border-box', scrollMarginTop: 90, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 36, alignItems: 'center' }}>
+          <div>
+            <div style={{ display: 'inline-block', background: '#b45309', color: 'white', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Assessoria</div>
+            <h2 style={{ fontSize: 'clamp(23px,3.2vw,31px)', fontWeight: 900, color: '#111', margin: '0 0 10px', lineHeight: 1.18, textWrap: 'balance' }}>A nossa equipe com você, do estudo do imóvel até a posse.</h2>
             <p style={{ color: '#475569', fontSize: 16, lineHeight: 1.55, margin: '0 0 18px' }}>
-              Para quem prefere ter a nossa equipe junto, com analistas e advogados. Inclui tudo do Investidor Pro, sem mensalidade, enquanto estiver ativa.
+              Para quem quer comprar um imóvel em leilão com analistas e advogados ao lado, sem precisar fazer tudo sozinho.
             </p>
-            <div className="exp-itens" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 24px', marginBottom: 22 }}>
-              {['Análise jurídica e estratégia de lance', 'Acompanhamento até a imissão de posse', 'Suporte com a documentação depois do arremate', 'Um contrato por arrematação, com até 12 meses para realizá-la'].map(t => <CheckItem key={t} txt={t} />)}
-            </div>
-            {/* Regra do dono (23/10): contratar exige CONTA (não exige o Pro). Visitante vai ao cadastro e volta
-                direto ao card da assessoria, que logado mostra o preço. */}
-            <button onClick={() => { registrarEvento('lp_cta', { alvo: 'planos_assessoria_anon' }); nav(`/login?modo=cadastro&next=${encodeURIComponent('/planos?plano=assessorado')}`); }}
-              style={{ padding: '14px 22px', border: 'none', borderRadius: 12, background: '#b45309', color: 'white', fontWeight: 800, fontSize: 16, cursor: 'pointer' }}>
-              Criar conta grátis e ver valores
-            </button>
-          </div>
-        ) : (
-          <div className="grid-2" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 20, maxWidth: 880, margin: '0 auto' }}>
-
-            {/* Assessoria */}
-            {ativoPlano('assessorado') && (
-            <div id="plano-assessorado" style={{ scrollMarginTop: 90, background: 'white', borderRadius: 20, border: atual('assessorado') ? '2px solid #d97706' : '1px solid #fed7aa', padding: '32px 28px', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 24px rgba(217,119,6,0.08)' }}>
-              <div style={{ display: 'inline-block', alignSelf: 'flex-start', background: '#fff7ed', color: '#c2410c', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Assessoria</div>
-              {/* Desde 06/10 a assessoria NÃO exige o Investidor Pro (regra_negocio['assessoria.inclui_pro']):
-                  todo cliente vê o preço e contrata direto — e desde 23/10 imóveis e veículos vêm
-                  incluído enquanto ela está ativa (regra_negocio['assessoria.inclui_combo']). */}
+            {user && <>
               <PrecoComercial planoKey="assessorado" />
-              <div style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>1 arrematação · pagamento único</div>
-              <p style={{ fontSize: 14, color: '#64748b', marginBottom: 20, lineHeight: 1.7 }}>
-                Assessoria completa para 1 arrematação, da análise do imóvel até a imissão de posse. Acesso à plataforma por 12 meses, extensível até a conclusão.
+              <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.5, margin: '0 0 18px' }}>
+                Pagamento único, para 1 arrematação. Se houver arremate, soma-se o honorário de êxito sobre o valor arrematado: {resumoFaixas().replace(/R\$ /g, 'R$\u00a0')} (mínimo de R$&nbsp;7.000).
               </p>
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 11, marginBottom: 28 }}>
-                {['Tudo do Investidor Pro incluído: imóveis e veículos (sem mensalidade)', 'Análise jurídica e estratégia de lance', 'Acompanhamento até a imissão de posse', 'Suporte com documentação pós-arrematação', 'Registro do imóvel via plataforma (ONR)', '12 meses de acesso · extensível até a posse'].map(t => <CheckItem key={t} txt={t} />)}
-              </div>
-              {/* Assessoria é POR ARREMATAÇÃO (regra do dono): quem já é assessorado pode
-                  contratar a PRÓXIMA operação — o Checkout valida se a atual já teve o
-                  arremate sinalizado. Leilão Club não contrata avulsa (já tem ilimitada). */}
-              {(() => {
-                const acesso = acessoAssessoria(role);
-                const ehClube = acesso === 'incluido';
-                const jaAssessorado = atual('assessorado');
-                return (
-                  <button onClick={() => { if (!ehClube) ir('assessorado'); }} disabled={ehClube}
-                    style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 12, background: ehClube ? '#f1f5f9' : '#d97706', color: ehClube ? '#64748b' : 'white', fontWeight: 800, fontSize: 15, cursor: ehClube ? 'default' : 'pointer', boxShadow: ehClube ? 'none' : '0 4px 14px rgba(217,119,6,0.35)' }}>
-                    {ehClube ? 'Incluído no seu plano'
-                      : jaAssessorado ? 'Contratar nova arrematação →' : 'Contratar assessoria →'}
-                  </button>
-                );
-              })()}
-              <BotaoCompartilhar planoKey="assessorado" />
-            </div>
-            )}
-
-            {/* Leilão Club */}
-            {ativoPlano('clube') && (
-            <div id="plano-clube" style={{ background: 'linear-gradient(145deg, #0f172a 0%, #1e1b4b 100%)', borderRadius: 20, border: '2px solid #6366f1', padding: '32px 28px', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden', boxShadow: '0 8px 40px rgba(99,102,241,0.3)' }}>
-              <div style={{ position: 'absolute', top: -30, right: -30, width: 150, height: 150, borderRadius: '50%', background: 'rgba(99,102,241,0.08)' }} />
-              <div style={{ position: 'absolute', top: 20, right: 20, background: '#4f46e5', color: 'white', fontSize: 10, fontWeight: 800, padding: '4px 12px', borderRadius: 20, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                Nível máximo
-              </div>
-              <div style={{ display: 'inline-block', alignSelf: 'flex-start', background: 'rgba(255,255,255,0.16)', color: '#ffffff', fontSize: 12.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, padding: '5px 12px', borderRadius: 8, marginBottom: 12 }}>Leilão Club</div>
-              <PrecoComercial planoKey="clube" dark mensal />
-              <p style={{ fontSize: 14, color: '#c7d2fe', marginBottom: 20, lineHeight: 1.7 }}>
-                Mentoria contínua com assessoria ilimitada para todas as suas arrematações. Acesso total à plataforma e à nossa equipe.
-              </p>
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 11, marginBottom: 28 }}>
-                {['Tudo dos planos anteriores', 'Arrematações ilimitadas com assessoria completa', 'Encontros regulares com nossos especialistas', 'Oportunidades exclusivas de leilões', 'Estratégia de portfólio personalizada', 'Suporte prioritário com analista dedicado', 'Após 12 meses: cancele a qualquer momento'].map(t => <CheckItem key={t} txt={t} light />)}
-              </div>
-              <button onClick={() => ir('clube')} disabled={atual('clube')}
-                style={{ width: '100%', padding: '14px', border: 'none', borderRadius: 12, background: atual('clube') ? 'rgba(255,255,255,0.1)' : '#6366f1', color: atual('clube') ? '#a5b4fc' : 'white', fontWeight: 800, fontSize: 15, cursor: atual('clube') ? 'default' : 'pointer', boxShadow: atual('clube') ? 'none' : '0 4px 20px rgba(99,102,241,0.45)' }}>
-                {atual('clube') ? 'Seu plano atual' : 'Entrar no Clube →'}
-              </button>
-              <BotaoCompartilhar planoKey="clube" dark />
-            </div>
-            )}
+            </>}
+            {/* Visitante cria a conta e volta direto a este cartão, já com o valor (regra do dono, 23/10: contratar exige conta).
+                Quem já é assessorado contrata a PRÓXIMA arrematação; o Checkout confere se a atual já teve o arremate sinalizado. */}
+            {(() => {
+              const incluido = user && acessoAssessoria(role) === 'incluido';
+              const clicar = () => {
+                if (user) return ir('assessorado');
+                registrarEvento('lp_cta', { alvo: 'planos_assessoria_anon' });
+                nav(`/login?modo=cadastro&next=${encodeURIComponent('/planos?plano=assessorado')}`);
+              };
+              return (
+                <button onClick={clicar} disabled={incluido}
+                  style={{ width: '100%', padding: '15px 18px', border: 'none', borderRadius: 12, background: incluido ? '#f1f5f9' : '#b45309', color: incluido ? '#475569' : 'white', fontWeight: 800, fontSize: 16.5, cursor: incluido ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                  {incluido ? 'Incluído no seu plano' : <><span>{!user ? 'Criar conta e ver valores' : atual('assessorado') ? 'Contratar nova arrematação' : 'Contratar assessoria'}</span> <ArrowRight size={17} /></>}
+                </button>
+              );
+            })()}
+            <BotaoCompartilhar planoKey="assessorado" />
           </div>
+          <div>
+            <ol style={{ listStyle: 'none', margin: '0 0 18px', padding: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {ASSESSORIA_ETAPAS.map(([t, d], i) => (
+                <li key={t} style={{ display: 'flex', gap: 14 }}>
+                  <span aria-hidden="true" style={{ flexShrink: 0, width: 32, height: 32, borderRadius: '50%', background: '#ffedd5', color: '#9a3412', fontWeight: 900, fontSize: 15, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{i + 1}</span>
+                  <div>
+                    <div style={{ fontWeight: 800, color: '#111', fontSize: 16, lineHeight: 1.35 }}>{t}</div>
+                    <div style={{ color: '#475569', fontSize: 15, lineHeight: 1.5 }}>{d}</div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <div style={{ borderTop: '1px solid #fed7aa', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {['Tudo do Investidor Pro, com o Fred no WhatsApp, sem mensalidade enquanto a assessoria estiver ativa', '12 meses de acesso, com extensão até a conclusão do caso'].map(t => <CheckItem key={t} txt={t} />)}
+            </div>
+            <p style={{ fontSize: 13, color: '#64748b', margin: '12px 0 0', lineHeight: 1.5 }}>A equipe não garante o arremate nem o prazo da posse, que dependem do leilão e da Justiça.</p>
+          </div>
+        </div>
         )}
 
         {/* ── Curso (29/12, 2ª volta, dono: a linha com link ficou apagada). Sem preço nem prazo: quem mostra é a página dele. ── */}
@@ -747,17 +710,16 @@ export default function Planos() {
           .ex-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
           .ex-item > div:last-child { text-align: right; }
           .card-pro { padding: 26px 22px !important; }
-          .pro-grade, .fred-painel, .curso-bloco, .faixa-explorador { grid-template-columns: minmax(0, 1fr) !important; }
+          .pro-grade, .fred-painel, .curso-bloco, .assessoria-bloco, .faixa-explorador { grid-template-columns: minmax(0, 1fr) !important; }
           .pro-grade { gap: 24px !important; }
           .fred-painel { padding: 20px 16px !important; gap: 18px !important; margin: 24px -8px 20px !important; }
           .pro-fim { flex-direction: column; align-items: stretch !important; gap: 8px !important; }
           .pro-fim > div { flex: none !important; }
-          .faixa-explorador, .curso-bloco { padding: 24px 22px !important; gap: 20px !important; }
+          .faixa-explorador, .curso-bloco, .assessoria-bloco { padding: 24px 22px !important; gap: 20px !important; }
           .exp-itens { grid-template-columns: minmax(0, 1fr) !important; }
           .faixa-explorador .exp-itens { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px 12px !important; }
           .so-desktop { display: none; }
           .curso-bloco li { padding: 6px 0 !important; }
-          .grid-2 { grid-template-columns: 1fr !important; }
           .grid-3 { grid-template-columns: 1fr !important; }
         }
       `}</style>

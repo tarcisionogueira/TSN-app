@@ -1690,7 +1690,7 @@ export default function Perfil() {
               <span style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>Endereço do assinante</span>
             </div>
             <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 16px', lineHeight: 1.5 }}>
-              Usado para pré-filtrar a Busca pela sua cidade e nos contratos de assessoria / leilão clube, caso venham a ser gerados.
+              Usado para pré-filtrar a Busca pela sua cidade e nos contratos de assessoria, caso venham a ser gerados.
             </p>
 
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>

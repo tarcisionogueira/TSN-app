@@ -20,15 +20,14 @@ const PLANOS_INFO = {
     ],
   },
   assessorado: {
-    tagline: 'Assessoria personalizada por 12 meses para sua jornada nos leilões',
+    tagline: 'A nossa equipe com você, do estudo do imóvel até a posse',
     features: [
-      'Tudo do plano Investidor',
-      'Assessoria individual com especialista por 12 meses',
-      '10 análises de imóveis por mês (mercadológica + documental/jurídica em cada uma)',
-      'Participação em reuniões mensais ao vivo',
-      'Revisão de editais e documentação',
-      'Contrato digital de prestação de serviços',
-      'Acesso ao grupo exclusivo de clientes assessorados',
+      'Assessoria para 1 arrematação, com 12 meses de acesso',
+      'Análise jurídica do edital e da matrícula',
+      'Estratégia de lance definida com a equipe',
+      'Suporte com a documentação e com o registro do imóvel',
+      'Acompanhamento até a imissão de posse',
+      'Tudo do Investidor Pro, sem mensalidade enquanto a assessoria estiver ativa',
     ],
   },
   assessorado_vista: {
@@ -37,24 +36,6 @@ const PLANOS_INFO = {
       'Tudo do plano Assessorado',
       'Desconto especial no pagamento à vista',
       'Contrato digital de prestação de serviços',
-    ],
-  },
-  clube: {
-    tagline: 'Acesso premium com encontros presenciais e clube de negócios',
-    features: [
-      'Tudo do plano Assessorado',
-      'Encontros presenciais mensais com a equipe BidPro Brasil',
-      'Clube exclusivo de deals e oportunidades',
-      'Cocredenciamento em oportunidades selecionadas',
-      'Acesso direto à carteira de parceiros (advogados, leiloeiros)',
-      'Relatórios de inteligência de mercado',
-    ],
-  },
-  clube_vista: {
-    tagline: 'Clube de Negócios, pagamento único anual com máximo desconto',
-    features: [
-      'Tudo do Clube de Negócios mensal',
-      '12 meses de acesso com valor diferenciado',
     ],
   },
 };
@@ -383,7 +364,7 @@ export default function ProdutoLanding() {
           // Investidor Pro, hoje 89,90; R$ 4.800 à vista da assessoria, hoje 5.000) e apareciam ao
           // público sempre que a leitura do planos_config falhava. Valor não lido = nenhum preço.
           let precoLabel = null;
-          let nome = id === 'top2' ? 'Investidor Pro' : id === 'assessorado' ? 'Assessorado' : id === 'assessorado_vista' ? 'Assessorado (À Vista)' : id === 'clube' ? 'Clube de Negócios' : 'Clube de Negócios (À Vista)';
+          let nome = id === 'top2' ? 'Investidor Pro' : id === 'assessorado' ? 'Assessorado' : 'Assessorado (À Vista)';
           if (data) {
             nome = data.nome || nome;
             const fmtBRL = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits:2, maximumFractionDigits:2 })}`;
@@ -424,6 +405,8 @@ export default function ProdutoLanding() {
   );
 
   const isPlano = produto.tipo === 'plano';
+  // A Assessoria é pagamento único por arrematação, com contrato: "cancele quando quiser" é da assinatura, não dela.
+  const ehAssessoria = isPlano && /^assessorado/.test(produto.key);
   const checkoutPath = isPlano
     ? `/#/checkout?plano=${produto.key}&ref=${ref}`
     : `/#/checkout?curso=${produto.id}&ref=${ref}`;
@@ -441,7 +424,7 @@ export default function ProdutoLanding() {
 
   const ctaLabel = isLoggedIn
     ? (isPlano ? 'Assinar agora' : 'Adquirir curso')
-    : (isPlano ? 'Criar conta e assinar' : 'Criar conta e adquirir');
+    : (ehAssessoria ? 'Criar conta e ver valores' : isPlano ? 'Criar conta e assinar' : 'Criar conta e adquirir');
 
   const accentColor = isPlano ? '#f59e0b' : (produto.cor || '#0D63DB');
   const emoji = isPlano ? '📋' : (produto.emoji || '🎓');
@@ -509,14 +492,20 @@ export default function ProdutoLanding() {
         <div style={{ background:'#0f2032', border:'1px solid #1e3a5f', borderRadius:16, padding:'28px 32px', marginBottom:40 }}>
           <div style={{ fontSize:14, fontWeight:800, color:'#60a5fa', textTransform:'uppercase', letterSpacing:1, marginBottom:16 }}>O que você está contratando</div>
           <div style={{ display:'flex', flexDirection:'column', gap:12, fontSize:14, color:'#94a3b8', lineHeight:1.6 }}>
+            {ehAssessoria ? (
+            <p style={{ margin:0 }}>
+              O botão cria a sua conta. Os valores e o contrato aparecem depois, e nada é cobrado antes do seu aceite.
+            </p>
+            ) : <>
             <p style={{ margin:0 }}>
               Ao clicar em "{ctaLabel}" você contrata diretamente com BidPro Brasil o {isPlano ? `plano ${produto.nome}` : `curso ${produto.titulo}`} conforme descrito acima.
             </p>
             <p style={{ margin:0, color:'#cbd5e1' }}>
               <strong style={{ color:'white' }}>Cancelamento:</strong> a qualquer momento em Minha Conta → Cancelar plano. Sem multa.
             </p>
+            </>}
             <p style={{ margin:0, color:'#94a3b8', fontSize:12 }}>
-              Esta contratação fica registrada com IP, data/hora e aceite eletrônico.
+              {ehAssessoria ? 'A contratação' : 'Esta contratação'} fica registrada com IP, data/hora e aceite eletrônico.
             </p>
           </div>
         </div>
@@ -527,7 +516,7 @@ export default function ProdutoLanding() {
             style={{ padding:'16px 48px', background:'#059669', color:'white', border:'none', borderRadius:12, fontWeight:800, fontSize:18, cursor:'pointer', letterSpacing:0.5 }}>
             {ctaLabel}
           </button>
-          <div style={{ marginTop:12, fontSize:12, color:'#475569' }}>Sem fidelidade. Cancele quando quiser.</div>
+          <div style={{ marginTop:12, fontSize:12, color:'#475569' }}>{ehAssessoria ? 'Pagamento único, para 1 arrematação.' : 'Sem fidelidade. Cancele quando quiser.'}</div>
         </div>
       </div>
     </div>

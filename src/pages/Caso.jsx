@@ -1802,7 +1802,7 @@ export default function Caso() {
               )}
               {isCliente && reuniao1.parecer_arrematacao === 'aprovado' && !podeSolicitarJuridico && !juridica && (
                 <div style={{ marginTop:12, padding:'12px', background:'#fef2f2', borderRadius:8, fontSize:12, color:'#991b1b' }}>
-                  A análise jurídica está disponível apenas nos planos Assessorado e Leilão Club.
+                  A análise jurídica está disponível apenas na Assessoria.
                   <button onClick={() => nav('/planos')} style={{ marginLeft:8, color:'#0D63DB', background:'none', border:'none', fontWeight:700, cursor:'pointer', fontSize:12 }}>Fazer upgrade</button>
                 </div>
               )}

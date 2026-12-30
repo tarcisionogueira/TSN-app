@@ -425,7 +425,7 @@ export default function Landing() {
                 nota: 'Valores e contratação dentro da plataforma, para clientes.',
                 botao: 'Criar conta e conhecer', acao: cadastro('formas_assessoria', '/planos?plano=assessorado') },
               { icon: GraduationCap, cor: '#7c3aed', tag: 'Formação', titulo: 'Aprenda a arrematar', desc: 'O método de quem forma arrematadores há 8 anos.',
-                itens: ['Cursos e e-books práticos', 'Aulas ao vivo com especialistas', 'Clube de negócios e comunidade', 'Do primeiro leilão ao portfólio'],
+                itens: ['Cursos e e-books práticos', 'Curso Pronto para Arrematar em 7 dias', 'Aulas gravadas, para ver no seu ritmo', 'Do primeiro leilão ao portfólio'],
                 botao: 'Ver cursos', acao: cta('formas_cursos', () => nav('/educacao')) },
             ].map(({ icon: Icon, cor, tag, titulo, desc, itens, botao, acao, destaque, nota }) => (
               <div key={tag} style={{ borderRadius: 20, border: destaque ? `2px solid ${cor}` : '1px solid #e2e8f0', padding: '28px 26px', background: destaque ? '#fffbeb' : 'white', position: 'relative', display: 'flex', flexDirection: 'column', boxShadow: destaque ? '0 12px 36px rgba(217,119,6,0.14)' : '0 2px 10px rgba(15,23,42,0.05)' }}>
