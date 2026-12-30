@@ -306,7 +306,10 @@ function RouteTracker() {
   useEffect(() => {
     window.scrollTo(0, 0);
     // alguns containers têm rolagem própria; garante o topo após o paint
-    requestAnimationFrame(() => window.scrollTo(0, 0));
+    // /planos?plano=X salta sozinho até o cartão: com o desenho lento, este 2º topo chegava depois do salto e o desfazia (29/12)
+    if (loc.pathname === '/planos' && new URLSearchParams(loc.search).has('plano')) return undefined;
+    const quadro = requestAnimationFrame(() => window.scrollTo(0, 0));
+    return () => cancelAnimationFrame(quadro);
   }, [loc.pathname, loc.search]);
   return null;
 }
