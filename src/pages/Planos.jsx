@@ -592,7 +592,7 @@ export default function Planos() {
             </ol>
             <div style={{ borderTop: '1px solid #fed7aa', marginTop: 18, paddingTop: 16 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {['Investidor Pro incluído, com o Fred no WhatsApp', 'Advogado parceiro no seu caso', 'Etapas e documentos do caso no sistema', 'Revista, livros e Guia das primeiras 48 horas'].map(t => <CheckItem key={t} txt={t} />)}
+                {['Investidor Pro incluído, com o Fred no WhatsApp', 'Advogado parceiro no seu caso', 'Etapas e documentos do caso no sistema', 'Revista, livros, 3 e-books e Guia das primeiras 48 horas'].map(t => <CheckItem key={t} txt={t} />)}
               </div>
               <p style={{ fontSize: 13.5, color: '#64748b', margin: '12px 0 0' }}>Registro do imóvel e custas de cartório à parte.</p>
             </div>

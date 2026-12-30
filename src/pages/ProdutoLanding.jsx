@@ -28,6 +28,7 @@ const PLANOS_INFO = {
       'Representação no leilão, até a carta de arrematação',
       'Acompanhamento até a imissão de posse',
       'Guia das primeiras 48 horas após a arrematação',
+      '3 e-books: financiados e parcelados, posse, parceria e assessoria',
       'Tudo do Investidor Pro, sem mensalidade enquanto a assessoria estiver ativa',
     ],
   },

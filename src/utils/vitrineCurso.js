@@ -129,6 +129,7 @@ const CONTEUDO = {
           { t: 'Guia das primeiras 48 horas', v: 'R$ 197,00', d: 'O que fazer nas primeiras 48 horas após a arrematação.' },
           { t: 'Dois encontros ao vivo', v: 'R$ 497,00', d: 'Com o Tarcísio, para analisar oportunidades reais.' },
           { t: 'Aula: parceria e assessoria', v: 'R$ 497,00', d: 'Arrematar em parceria e prestar assessoria a investidores.' },
+          { t: '3 e-books completos', v: 'Inclusos', d: 'O livro de cada tema: financiados e parcelados, posse, parceria e assessoria.' },
         ],
         conta: [
           ['Treinamento + 1 ano de Investidor Pro', 'R$ 1.497,00'],
