@@ -6,15 +6,21 @@ import { registrarEvento } from '../utils/tracker';
 // A conversa cai na IA do WhatsApp, que monta o perfil e oferece criar a conta Explorador sem custo
 // (o marcador [[CONTA]] em chat-suporte.js). A mensagem pronta diz de onde a pessoa veio.
 export const WA_OFICIAL = '551151044959';
-export function linkWhatsappSite(origem = 'site') {
+// Caminho escolhido no topo da tela de planos (29/12): a conversa já começa pelo assunto da pessoa.
+const TEXTO_CAMINHO = {
+  pro: 'quero analisar leilões por conta própria.',
+  aprender: 'quero aprender sobre leilão antes de comprar.',
+  equipe: 'quero saber como a equipe acompanha a compra.',
+};
+export function linkWhatsappSite(origem = 'site', caminho = '') {
   const texto = origem === 'planos'
-    ? 'Olá! Vim pela página de planos do BidPro e quero tirar uma dúvida.'
+    ? `Olá! Vim pela página de planos do BidPro e ${TEXTO_CAMINHO[caminho] || 'quero tirar uma dúvida.'}`
     : 'Olá! Vim pelo site do BidPro e quero saber mais.';
   return `https://wa.me/${WA_OFICIAL}?text=${encodeURIComponent(texto)}`;
 }
 
-/** Botão flutuante (canto inferior direito). Recolhe para só o ícone no celular depois de rolar. */
-export default function BotaoWhatsappLp({ origem = 'site', mobile = false }) {
+/** Botão flutuante (canto inferior direito). Recolhe para só o ícone no celular depois de rolar; `soIcone` = recolhido desde o início. */
+export default function BotaoWhatsappLp({ origem = 'site', mobile = false, caminho = '', soIcone = false }) {
   const [rolou, setRolou] = useState(false);
   useEffect(() => {
     const f = () => setRolou(window.scrollY > 400);
@@ -22,9 +28,9 @@ export default function BotaoWhatsappLp({ origem = 'site', mobile = false }) {
     window.addEventListener('scroll', f, { passive: true });
     return () => window.removeEventListener('scroll', f);
   }, []);
-  const compacto = mobile && rolou;
+  const compacto = mobile && (rolou || soIcone);
   return (
-    <a href={linkWhatsappSite(origem)} target="_blank" rel="noopener noreferrer"
+    <a href={linkWhatsappSite(origem, caminho)} target="_blank" rel="noopener noreferrer"
       onClick={() => registrarEvento('lp_cta', { alvo: `wa_flutuante_${origem}` })}
       aria-label="Fale com a gente no WhatsApp"
       style={{

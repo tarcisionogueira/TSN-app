@@ -21,6 +21,15 @@
 - **Não precisou ligar conversas em massa:** ~780 têm cadastro pelo telefone sem `user_id`, mas só 13 já escreveram, e o vínculo é feito na próxima mensagem.
   Sobraram 61 conversas de 17/12 com "55" repetido no número (ninguém escreveu nelas): a lista do lote 3, montada à mão, saiu com o
   número errado e o lembrete da palestra de 17/12 não chegou a essas 61 pessoas (erro 131026). Os outros cinco lotes estão certos. Apagar é decisão do dono.
+## 29/12 (noite, última): tela de planos refeita pela arena
+- **Linha de base (30 dias):** 81 pessoas viram, 0 clicaram em Assinar; no celular o botão estava em 1.248 px. Agora fica em 530 px (375 px de largura) e a
+  tela do visitante caiu de 5.354 para 4.269 px. Avaliar em 30 dias e concluir só com ~150 visitantes sem login.
+- **O que mudou:** três caminhos no topo (sozinho, aprender, equipe), botão junto do preço e repetido, Mensal/Anual dentro do cartão, tabela recolhida, exemplo
+  fictício com os números de `relatorio-exemplo.js`, "Confira quem somos" (CNPJ), curso em uma linha, dúvidas de compra em uma frase.
+- **Preço só do banco:** o cartão tinha reserva "R$ 37,49" e a Assessoria R$ 4.800 à vista (o certo é R$ 5.000). Sem leitura do `planos_config`, não sai número.
+- **`#plano-assessorado` agora existe também para visitante:** o link que o Fred manda não achava bloco nenhum. O do Investidor Pro termina em `?plano=top2`.
+- **Medição:** `lp_secao/planos_botao_pro` (botão visto), `lp_cta/planos_caminho_*`, `planos_exemplo`, `planos_curso`, `planos_assessoria_anon`; `detalhe` = topo/fim.
+- **Com o dono (não decidido):** preço da Assessoria sem login, promessa de reembolso em 7 dias, nome e foto do dono na tela.
 
 ## 29/12 (noite, fim): Fred não repergunta o que está na ficha · nota do parceiro no Asaas
 - **Falha real (20h):** a pessoa tinha recebido os horários da reunião e já tinha contado a reserva; a retomada perguntou a reserva de novo. A trava só
