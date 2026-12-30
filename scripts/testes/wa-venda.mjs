@@ -13,8 +13,14 @@ for (const t of ['Quero comprar', 'me manda o link', 'quero fazer o curso', 'com
 for (const t of ['Quero comprar uma casa', 'manda o link dos imóveis', 'quero o link da palestra', 'não quero comprar o curso']) assert.ok(!aceitouProduto([I('Oi!'), P(t)]), t);
 assert.ok(!aceitouProduto([I('Você quer morar ou revender?'), P('Sim')]), 'sim a outra pergunta não libera o link');
 
+// 30/12 (dono): o curso vai com o link aberto, uma vez, com pergunta e sem comprovante; recusa, golpe ou link repetido seguram.
+const RECO = `Com 40 mil o melhor é aprender antes, no treinamento. É só acessar por aqui:\n\n${CURSO}`;
+const aberto = segurarLinkVenda(RECO, [I('Quanto você tem?'), P('40 mil')]);
+assert.ok(aberto.includes(CURSO)); assert.match(aberto, /Faz sentido para você\?$/); assert.doesNotMatch(aberto, /comprovante/);
+for (const h of [[I('Oi'), P('não quero curso')], [I('Oi'), P('isso é golpe?')], [I(`Veja: ${CURSO}`), P('40 mil')]]) assert.doesNotMatch(segurarLinkVenda(RECO, h), /https?:/, h[1].conteudo);
 const direto = segurarLinkVenda(`Com 40 mil o melhor é aprender antes. É só acessar por aqui:\n\n${CURSO}`, [I('Quanto você tem?'), P('40 mil')]);
 assert.doesNotMatch(direto, /https?:/); assert.match(direto, /Com 40 mil/); assert.match(direto, /treinamento/); assert.match(direto, /Faz sentido para você\?$/);
+assert.match(textoVendaComPergunta(), /LINK ABERTO/); assert.match(textoVendaComPergunta(), /Sem palestra no bloco EVENTOS, não fale de oferta especial/);
 const pro = segurarLinkVenda(`O Investidor Pro mostra os imóveis e a viabilidade de cada um. Faz sentido para você?\n${PRO}`, [P('oi')]);
 assert.doesNotMatch(pro, /https?:/); assert.equal((pro.match(/\?/g) || []).length, 1);
 assert.ok(RE_LINK_VENDA.test(segurarLinkVenda(`É só assinar aqui:\n${PRO}`, [of, P('Sim')])), 'com o sim, o link vai');

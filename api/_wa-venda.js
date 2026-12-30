@@ -85,11 +85,25 @@ export function perguntaNoFimDoPreco(resposta, mensagens = []) {
   return `${txt}\n\n${PERGUNTA_PAGAMENTO}`;
 }
 
+/**
+ * LINK ABERTO DO CURSO (30/12, dono): o Fred pode recomendar o curso e já passar o link, sem esperar o sim. Uma vez por conversa, e nunca
+ * a quem acabou de recusar ou está com medo de golpe. Investidor Pro e e-book seguem com o link depois do sim. Puro.
+ */
+export function linkAbertoDoCurso(resposta, mensagens = []) {
+  const link = String(resposta || '').match(RE_LINK_VENDA)?.[0] || '';
+  if (tipoDoLink(link) !== 'curso' || !/\b(?:curso|treinamento|pronto para arrematar)\b/i.test(String(resposta).replace(/https?:\S+/g, ''))) return false;
+  if (mensagens.some((m) => m.autor_tipo !== 'cliente' && /\/p\/curso\//i.test(String(m.conteudo || '')))) return false;
+  const dela = mensagens.slice(mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente') + 1).map((m) => String(m.conteudo || '')).join(' ');
+  return !/\bn[ãa]o (?:quero|tenho interesse|vou|preciso)\b|\bagora n[ãa]o\b|\bsem interesse\b|\bgolpe|fraude|confi[áa]ve|\bmentira\b|enganad/i.test(dela);
+}
+
 /** Tira o link de venda que ela ainda não aceitou receber e deixa, no lugar, a pergunta do benefício. Com o sim, garante que ele vá. */
 export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
   const txt = String(resposta || '').replace(/\b(link|p[áa]gina) do cat[áa]logo\b/gi, '$1');   // "catálogo" é nome interno
   const link = txt.match(RE_LINK_VENDA)?.[0];
   if (!link || aceitouProduto(mensagens)) return perguntaNoFimDoPreco(pedirComprovante(entregarLinkVenda(txt, mensagens, catalogo), mensagens), mensagens);
+  // Recomendação, não cobrança: o link vai com uma pergunta e sem o pedido de comprovante (esse vem com o sim).
+  if (linkAbertoDoCurso(txt, mensagens)) return /\?(?:\s|$)/.test(txt) ? txt : `${txt.trim()}\n\nFaz sentido para você?`;
   const aponta = (f) => RE_LINK_VENDA.test(f) || /\b(?:link|clique|clica|clicar|por aqui|aqui embaixo|abaixo|acess[ae]|garant[ae]\w*)\b/i.test(f) || /:\s*$/.test(f)
     // Sem o link, a frase de pagamento fica solta (26/12): "Então vamos nele. Depois de pagar, me manda o print".
     || /comprovante|depois de pagar|ap[óo]s o pagamento|compensad[oa]|vamos n(?:el[ea]|ess[ea])\b/i.test(f);
@@ -105,11 +119,13 @@ export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
 
 /** Bloco do prompt para quem não é pagante. */
 export function textoVendaComPergunta() {
-  return '\n\n## CURSO OU INVESTIDOR PRO, E O LINK SÓ DEPOIS DO SIM (dono, 24/12; vale acima de qualquer regra que mande o link na hora): '
+  return '\n\n## CURSO OU INVESTIDOR PRO, E QUANDO MANDAR O LINK (dono, 24/12 e 30/12; vale acima de qualquer outra regra sobre link de compra): '
+    + 'RECOMENDAR O CURSO COM O LINK ABERTO (dono, 30/12): entendido o que a pessoa quer, e se o caminho dela é aprender, recomende você mesmo o treinamento Pronto para Arrematar em 7 Dias, sem esperar ela pedir: em 2 ou 3 frases, o ganho ligado ao que ela contou e que nesta turma ela tem acesso a todos os bônus; já passe o link do CATÁLOGO na mesma mensagem e termine com UMA pergunta. O preço, só se ela perguntou. Uma vez só: link já enviado não se repete sem ela pedir. NÃO vale para quem recusou, está com medo de golpe, tem o perfil da Assessoria, tem reunião marcada ou para quem o bloco PRODUTO QUE CABE diz que nenhuma venda cabe. '
+    + 'OFERTA ESPECIAL NA PALESTRA (dono, 30/12): só se o bloco EVENTOS traz uma palestra que ainda vai acontecer, diga também, em uma frase, o dia e a hora dela e que lá será feita uma oferta especial para quem participar. Não diga valor, desconto, percentual nem o que é: se ela perguntar, a oferta é apresentada na própria palestra. O curso continua à venda agora, com o link: não mande esperar. Sem palestra no bloco EVENTOS, não fale de oferta especial. '
     + 'MENOS DE R$ 100 MIL de reserva: o caminho é o CURSO (quer aprender, tem medo de errar, nunca arrematou) ou a mensalidade do sistema, o INVESTIDOR PRO (já sabe o básico e quer procurar e analisar sozinha, ou achou o curso caro). Não ofereça a Assessoria. '
     // 29/12 (dono): a aula gratuita também é para quem tem menos de R$ 100 mil; o convite vem antes da oferta.
-    + 'PALESTRA ANTES DA OFERTA: se o bloco EVENTOS traz uma palestra gratuita que ainda vai acontecer e esta pessoa não foi convidada, não recusou nem assistiu, convide primeiro (blocos GRUPO e INSCRIÇÃO) e deixe o curso ou o Investidor Pro para depois. Não vale para quem veio pela campanha da Assessoria nem para quem já pediu preço, link ou como comprar: a essa, responda e venda. Já foi convidada, recusou ou não há palestra marcada: siga com a oferta, sem repetir o convite. '
-    + 'COMO OFERECER, para qualquer reserva: 1) em 2 ou 3 frases, diga o que ela ganha com o produto, ligado ao que ela contou, e termine perguntando se faz sentido para ela. NESSA MENSAGEM NÃO VAI LINK, nem a frase "segue o link", e o preço só se ela perguntou. Marque [[OFERTA: produto]]. '
+    + 'PALESTRA ANTES DA OFERTA: se o bloco EVENTOS traz uma palestra gratuita que ainda vai acontecer e esta pessoa não foi convidada, não recusou nem assistiu, convide primeiro (blocos GRUPO e INSCRIÇÃO), contando da oferta especial para quem participar; quem quer aprender pode receber na mesma mensagem o link aberto do curso. O Investidor Pro fica para depois. Não vale para quem veio pela campanha da Assessoria nem para quem já pediu preço, link ou como comprar: a essa, responda e venda. Já foi convidada, recusou ou não há palestra marcada: siga com a oferta, sem repetir o convite. '
+    + 'COMO OFERECER O INVESTIDOR PRO (e o e-book), para qualquer reserva: 1) em 2 ou 3 frases, diga o que ela ganha com o produto, ligado ao que ela contou, e termine perguntando se faz sentido para ela. NESSA MENSAGEM NÃO VAI LINK, nem a frase "segue o link", e o preço só se ela perguntou. Marque [[OFERTA: produto]]. '
     + '2) SÓ quando ela responder que SIM (ou pedir para comprar ou o link), mande o link do CATÁLOGO exatamente como está, com 1 frase do que fazer lá, e peça o print do comprovante depois do pagamento. '
     + 'O COMPROVANTE É SÓ REGISTRO: disse que pagou e não mandou o print, agradeça e peça; mandou, agradeça e diga que ficou registrado. Quem libera o acesso é a compensação do pagamento, automaticamente: NUNCA diga que a compra foi confirmada nem que o acesso foi liberado por causa do print ou porque ela disse que pagou, e não prometa prazo. '
     + 'Perguntou preço, garantia ou como funciona: responda e pergunte de novo, em outras palavras, se faz sentido; pergunta não é sim. Hesitou: entenda o motivo com uma pergunta leve, sem link. '
