@@ -14,7 +14,7 @@
   documentado pela Meta, mas não havia exemplo guardado. Sem ele, o aviso toca mesmo com a Homio tendo respondido.
 - **`instagram-responder-cron.js`:** espera 3 min antes de rascunhar comentário, para a automação responder primeiro.
 - **No ar** (b135ffb4), rotina conferida em produção sem erro. Falta o primeiro aviso real e o ajuste na Homio: as duas pendências estão no banco.
-- **Subir vídeo novo na Meta sem o dono:** `ads_create_upload_url` segue recusado; funciona `ads_creative_upload_media` com `upload_source=URL` apontando para a pasta pública `midia-redes` (máx. 50 MB). Assim o vídeo sem data entrou no anúncio Workshop da campanha da Página em 30/12.
+- **Subir vídeo novo na Meta sem o dono:** `ads_create_upload_url` segue recusado; funciona `ads_creative_upload_media` com `upload_source=URL` apontando para a pasta pública `midia-redes` (máx. 50 MB). Assim o vídeo sem data entrou no anúncio Workshop da campanha da Página em 30/12. Limite da conta (mensal, R$ 5 mil) só muda na virada do mês: conferência em 01/01 às 9h20 (#891). Sessão segue aberta para acompanhar as campanhas.
 ## 29/12 (noite, fim 4): aviso no celular quando questionam um caso do vídeo
 - **`api/_ig-aviso.js`**, chamado pelo `instagram-responder-cron` depois de gravar o rascunho: só classe `analise_de_caso`. Push para o admin com o comentário
   e o começo da sugestão; o toque abre `/admin/instagram`. Sem aparelho alcançado, vira alerta `agir` na central. Teste `ig-aviso-de-caso.mjs`.
