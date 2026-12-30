@@ -23,7 +23,7 @@
  *
  * Mais a assinatura, que é a única coisa aqui que separa a Meta de qualquer um com a URL.
  */
-import { lerMensagem, lerComentario, assinaturaConfere, qualChaveAssina, carimbo, agruparPorPessoa, ehNossoComentario, lerRespostaDoDono } from '../../api/instagram-webhook.js';
+import { lerMensagem, lerComentario, assinaturaConfere, qualChaveAssina, carimbo, agruparPorPessoa, ehNossoComentario, lerRespostaDoDono, comentarioRespondido } from '../../api/instagram-webhook.js';
 
 const SEGREDO = 'segredo-de-teste-nao-e-o-de-producao';
 let ok = 0, falhas = 0;
@@ -112,6 +112,8 @@ checa('resposta do dono: autor=dono, enviada, já respondida', respDono?.linha.a
 checa('resposta do dono sabe com quem falava', respDono?.username === 'sonia.arias.05' && !('ig_user_id' in respDono.linha));
 checa('resposta do dono separa o texto do @', respDono?.semArroba === 'depende da operação');
 checa('resposta da automação (sem @) não vira voz do dono', lerRespostaDoDono({ value: { id: 'r10', text: 'O link do Fred está no seu direct' } }) === null);
+checa('resposta da automação aponta o comentário que ela respondeu', comentarioRespondido({ value: { id: 'r10', parent_id: '77', text: 'O link do Fred' } }) === 'c_77');
+checa('sem parent_id, o comentário segue aberto', comentarioRespondido({ value: { id: 'r10', text: 'O link do Fred' } }) === null);
 checa('só a menção, sem texto, é ignorada', lerRespostaDoDono({ value: { id: 'r11', text: '@fulana' } }) === null);
 
 console.log('\n── 4b. Segundos × milissegundos: errar por 1000x nao da erro, quebra a FILA ──');

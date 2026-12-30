@@ -29,12 +29,14 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { isCronAuthorized } from './_auth.js';
 import { classificar, redigir, decidirEnvio, montarExemplos, escolherExemplos, MODELO_REDACAO } from './_ig-motor.js';
-import { avisarAnaliseDeCaso } from './_ig-aviso.js';
+import { avisarComentario } from './_ig-aviso.js';
 
 const SB = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_KEY;
 
 const TETO_ITENS = 25;          // por rodada
+// A automação da Homio responde em segundos. Esperar evita gastar IA e avisar o dono de um comentário que ela já vai cobrir.
+const ESPERA_AUTOMACAO_MS = 3 * 60 * 1000;
 const EXEMPLOS_DO_DONO = 8;     // quantas respostas dele entram no prompt como referência
 
 async function sb(caminho, opts = {}) {
@@ -60,7 +62,7 @@ export default async function handler(req, res) {
   if (!SB || !KEY) return res.status(500).json({ error: 'Supabase não configurado' });
 
   const inicio = Date.now();
-  const resumo = { lidos: 0, ja_tinham_rascunho: 0, gravados: 0, por_acao: {}, erros: [] };
+  const resumo = { lidos: 0, ja_tinham_rascunho: 0, recentes: 0, gravados: 0, por_acao: {}, erros: [] };
 
   try {
     // Buscar só TETO_ITENS*2 fazia sentido enquanto a fila de revisão do dono tinha pouca
@@ -109,6 +111,7 @@ export default async function handler(req, res) {
     for (const item of fila) {
       if (processados >= TETO_ITENS) break;
       if (jaTem.has(item.mid)) { resumo.ja_tinham_rascunho++; continue; }
+      if (item.origem === 'comentario' && inicio - Date.parse(item.ocorrido) < ESPERA_AUTOMACAO_MS) { resumo.recentes++; continue; }
       processados++;
 
       const linha = {
@@ -171,7 +174,7 @@ export default async function handler(req, res) {
         });
         resumo.gravados++;
         resumo.por_acao[linha.acao] = (resumo.por_acao[linha.acao] || 0) + 1;
-        const aviso = await avisarAnaliseDeCaso({ linha, item, sb });
+        const aviso = await avisarComentario({ linha, item, sb });
         if (aviso) (resumo.avisos ||= []).push(aviso);
 
         // A classe volta para a mensagem: alimenta o corpus e faz a própria fila saber, na

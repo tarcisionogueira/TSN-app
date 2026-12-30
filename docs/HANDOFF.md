@@ -5,6 +5,14 @@
 ---
 
 
+## 30/12: aviso no celular quando alguém demonstra interesse no Instagram e ninguém responde
+- **Achado:** um "Sim" ficou sem resposta porque a automação da Homio não o cobria (post e/ou palavra; a tela dela não é visível daqui). O aviso de
+  29/12 só valia para `analise_de_caso`, e quase todo comentário curto cai em `outro`.
+- **`_ig-aviso.js`:** `tipoDeAviso` = `caso` | `interesse` (classe de interesse, ou `outro` cujo texto pede resposta: `pedeResposta`, sem IA). Ensaio em 45 dias:
+  37 avisos em 94 comentários fora de elogio e spam. Nada é respondido sozinho.
+- **`instagram-webhook.js`:** resposta nossa sem @ (Homio) com `parent_id` dá baixa no comentário respondido. **A confirmar com evento real:** o campo é
+  documentado pela Meta, mas não havia exemplo guardado. Sem ele, o aviso toca mesmo com a Homio tendo respondido.
+- **`instagram-responder-cron.js`:** espera 3 min antes de rascunhar comentário, para a automação responder primeiro.
 ## 29/12 (noite, fim 4): aviso no celular quando questionam um caso do vídeo
 - **`api/_ig-aviso.js`**, chamado pelo `instagram-responder-cron` depois de gravar o rascunho: só classe `analise_de_caso`. Push para o admin com o comentário
   e o começo da sugestão; o toque abre `/admin/instagram`. Sem aparelho alcançado, vira alerta `agir` na central. Teste `ig-aviso-de-caso.mjs`.

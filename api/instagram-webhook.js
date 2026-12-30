@@ -66,6 +66,23 @@ export function lerRespostaDoDono(ch, entryTime) {
   };
 }
 
+/**
+ * Resposta pública nossa SEM @ (a automação da Homio): `parent_id` diz qual comentário ela respondeu. Devolve o `mid`
+ * dele, ou null. Sem o campo o comentário segue aberto e o dono é avisado: sobra aviso, não falta. Puro.
+ */
+export function comentarioRespondido(ch) {
+  const pai = ch?.value?.parent_id;
+  return pai ? `c_${pai}` : null;
+}
+
+/** Dá baixa no comentário que a automação respondeu e tira o rascunho pendente da caixa do dono. Falha LANÇA. */
+async function registrarRespostaAutomatica(mid) {
+  const alvo = encodeURIComponent(mid);
+  await sb('PATCH', `ig_mensagens?mid=eq.${alvo}&direcao=eq.recebida`, { respondida: true }, 'return=minimal');
+  await sb('PATCH', `ig_rascunho?mid_origem=eq.${alvo}&enviado_em=is.null&descartado_em=is.null`,
+    { descartado_em: new Date().toISOString(), descartado_motivo: 'respondido no Instagram pela automação' }, 'return=minimal');
+}
+
 // ⚠️ DUAS CHAVES, E NINGUÉM DIZ QUAL ASSINA (01/09, achado ao configurar o app).
 // O painel da Meta expõe DOIS segredos para o mesmo app: a "Chave secreta do app"
 // (Configurações → Básico) e a "Chave secreta do app do Instagram", que fica na página de
@@ -356,6 +373,7 @@ export default async function handler(req, ctx) {
   // ─── EXTRAÇÃO ────────────────────────────────────────────────────────────────────
   const linhas = [];
   const respostasDoDono = [];
+  const respondidosPelaAutomacao = [];
   const usernames = new Map();
   const campos = new Set();
   let naoReconhecidos = 0;
@@ -376,7 +394,9 @@ export default async function handler(req, ctx) {
       // dele; o resto (automação, comentário solto) é ignorado, e não conta como não reconhecido.
       if (ehNossoComentario(ch?.value?.from?.id, entry?.id)) {
         const resposta = lerRespostaDoDono(ch, entry?.time);
+        const pai = comentarioRespondido(ch);
         if (resposta) respostasDoDono.push(resposta);
+        else if (pai) respondidosPelaAutomacao.push(pai);
         continue;
       }
       const linha = lerComentario(ch, entry?.time);
@@ -417,6 +437,7 @@ export default async function handler(req, ctx) {
     }
     // Depois das mensagens: a pergunta pode ter vindo no mesmo lote que a resposta.
     for (const r of respostasDoDono) gravadas += await registrarRespostaDoDono(r);
+    for (const mid of respondidosPelaAutomacao) await registrarRespostaAutomatica(mid);
   } catch (e) {
     erro = String(e?.message || e);
     console.error('[ig] falha ao gravar:', erro);
