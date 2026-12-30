@@ -64,6 +64,17 @@ assert.match(PEDE_COMPROVANTE, /compensado/); assert.doesNotMatch(direto, /compr
 }
 const orfa = segurarLinkVenda(`Então vamos nele. Aqui está o link: ${CURSO}\nDepois de pagar, me manda o print do comprovante. O acesso é liberado assim que o pagamento for compensado.`, [I('Prefere aprender ou já arrematar?'), P('Sim')], CAT);
 assert.doesNotMatch(orfa, /comprovante|vamos nele|pagamento|https?:/); assert.match(orfa, /Faz sentido para você\?$/);
+// 30/12 (dono): com palestra marcada, a recomendação do curso avisa da oferta especial; a pergunta fica por último.
+{
+  const { avisarOfertaDaPalestra } = await import('../../api/_wa-venda.js');
+  const g = { data: '2027-01-05T23:00:00.000Z' }, ja = Date.parse('2026-12-30T21:00:00Z'), h = [I('Oi'), P('quero aprender')];
+  const r = avisarOfertaDaPalestra(aberto, h, g, ja);
+  assert.match(r, /terça, 05\/01, às 20h\. Nela será feita uma oferta especial/); assert.match(r, /Faz sentido para você\?$/); assert.ok(r.includes(CURSO));
+  assert.equal(avisarOfertaDaPalestra(aberto, h, g, Date.parse('2027-01-06T00:00:00Z')), aberto, 'palestra que passou');
+  assert.equal(avisarOfertaDaPalestra(aberto, h, null, ja), aberto, 'sem palestra');
+  assert.equal(avisarOfertaDaPalestra(aberto, [I('Temos uma palestra terça'), P('não posso')], g, ja), aberto, 'já ouviu falar');
+  assert.equal(avisarOfertaDaPalestra(comLink, [ofC, P('Sim')], g, ja), comLink, 'na hora de pagar, não');
+}
 console.log('✓ link de venda só depois do sim');
 
 // 29/12 (dono): quem tem menos de R$ 100 mil também é convidado para a aula gratuita, antes da oferta.

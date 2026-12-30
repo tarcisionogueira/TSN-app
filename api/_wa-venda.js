@@ -117,6 +117,23 @@ export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
   return RE_PRODUTO.test(sem) && sem.length > 90 ? `${sem}\n\nFaz sentido para você?` : `${sem}\n\n${perguntaDoProduto(tipo)}`.trim();
 }
 
+/**
+ * OFERTA ESPECIAL NA PALESTRA (30/12, dono): o curso foi recomendado com o link aberto e há palestra marcada → a frase vai junto, uma vez por
+ * conversa. No ensaio a IA esquecia. Sem palestra por vir, ou se ela já ouviu falar dela, nada muda. Puro.
+ */
+export function avisarOfertaDaPalestra(resposta, mensagens = [], grupo = null, agora = Date.now()) {
+  const txt = String(resposta || '').trim(), quando = Date.parse(grupo?.data || '');
+  if (!(quando > agora) || !linkAbertoDoCurso(txt, mensagens) || /comprovante|palestra/i.test(txt)) return txt;
+  if (mensagens.some((m) => /\bpalestra\b|aula gratuita/i.test(String(m.conteudo || '')))) return txt;
+  const f = (o) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', ...o }).format(new Date(quando));
+  const min = f({ minute: '2-digit' }).padStart(2, '0');
+  const aviso = `Também teremos uma palestra online e gratuita: ${f({ weekday: 'long' }).replace('-feira', '')}, ${f({ day: '2-digit', month: '2-digit' })}, às ${Number(f({ hour: '2-digit', hourCycle: 'h23' }).replace(/\D/g, ''))}h${min === '00' ? '' : min}. Nela será feita uma oferta especial para quem participar. Se quiser ir, me avisa que eu mando o convite.`;
+  const ps = txt.split(/\n{2,}/), i = ps.findLastIndex((p) => /\?\s*$/.test(p));
+  if (i < 0) return `${txt}\n\n${aviso}`;
+  const [pergunta] = ps.splice(i, 1);
+  return [...ps, aviso, pergunta].join('\n\n');
+}
+
 /** Bloco do prompt para quem não é pagante. */
 export function textoVendaComPergunta() {
   return '\n\n## CURSO OU INVESTIDOR PRO, E QUANDO MANDAR O LINK (dono, 24/12 e 30/12; vale acima de qualquer outra regra sobre link de compra): '

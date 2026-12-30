@@ -71,7 +71,7 @@ import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
 import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
-import { segurarLinkVenda, textoVendaComPergunta, RE_LINK_VENDA, pedirComprovante } from './_wa-venda.js';
+import { segurarLinkVenda, avisarOfertaDaPalestra, textoVendaComPergunta, RE_LINK_VENDA, pedirComprovante } from './_wa-venda.js';
 import { etapaNegociacao, instrucaoNegociacao, garantirNegociacao, PERGUNTA_NEGOCIACAO } from './_wa-negociacao.js';
 import { pagoSemAcesso, avisarPagoSemAcesso } from './_wa-pago-sem-acesso.js';
 import { registrarAlerta } from './_alertas.js';
@@ -1528,6 +1528,7 @@ async function atender(tel, pendentes) {
   else if (out?.resposta) out.resposta = umaPergunta(semNomeCompleto(ehPagante(perfil) || posPalestra || usaAgenda || reuniao ? out.resposta : segurarAgenda(out.resposta, mensagens, fichaAgora)));
   if (out?.resposta && !ehPagante(perfil)) {
     if (!['liberar', 'liberada'].includes(neg.etapa)) out.resposta = segurarLinkVenda(out.resposta, mensagens, catalogo);
+    if (!posPalestra && !campanhaAssessoria && !reuniao && !out.grupo && !out.escalar) out.resposta = avisarOfertaDaPalestra(out.resposta, mensagens, grupo);
     if (!out.escalar && !out.bug && !out.encerrar && !reuniao && !arremates.length && !out.agenda) {
       const daCritica = garantirConviteDaCritica(out.resposta, critica);
       if (daCritica !== out.resposta) { out.resposta = daCritica; if (critica.curso) out.oferta = 'curso'; }
@@ -2497,6 +2498,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       else if (out?.resposta) out.resposta = umaPergunta(semNomeCompleto(ctx.posPalestra || agenda ? out.resposta : segurarAgenda(out.resposta, ctx.mensagens, ctx.baseDossie)));
       const linkAntes = RE_LINK_VENDA.test(out?.resposta || '');
       if (out?.resposta && !['liberar', 'liberada'].includes(neg.etapa)) out.resposta = segurarLinkVenda(out.resposta, ctx.mensagens, catalogo);
+      if (out?.resposta && !ctx.posPalestra && !ctx.campanhaAssessoria && !out.grupo && !out.escalar) out.resposta = avisarOfertaDaPalestra(out.resposta, ctx.mensagens, grupo);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda) out.resposta = garantirOfertaDoElogio(garantirConviteDaCritica(out.resposta, ctx.critica), ctx.histAvaliacao);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !agenda) out.resposta = garantirConviteReuniao(out.resposta, ctx.mensagens, { qualif });
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda && !ehPagante(ctx.perfil)) out.resposta = depoisDoNao(semTerceiraOferta(out.resposta, ctx.mensagens), ctx.mensagens);
