@@ -10,6 +10,8 @@
   na RESPOSTA. Nenhum bloco dizia que a pessoa estava voltando, e nada conferia a resposta normal (só a retomada). Em 14 dias: 105 apresentações, 8 a quem já tinha conversado.
 - **`api/_wa-reconhecer.js`:** `textoQuemE` (cadastro, plano, cursos, última conversa, o que já contou e as falas fora das 20 mensagens lidas) e `naoReconheceu`
   (se apresentou de novo, ou perguntou o que a ficha responde): a resposta é refeita uma vez; insistiu, `semDesconhecer` tira. Vale o ensaio `?acao=ensaio&tema=voltou`.
+  **No ar** (d09b38e2); ensaio com a IA em produção: 4 de 4 certos na primeira resposta. Falta ver com cadastro real (o ensaio não tem perfil).
+  Atenção: o status `success` do commit pode ser o do Preview do mesmo SHA; antes de ensaiar, confira o deployment `Production`.
 - **Ficha:** o que a pessoa disse depois na conversa (`perfil_ia.divergencias`) agora aparece para a IA e vale mais que o cadastro. Faixa "50 a 150 mil" não conta como
   reserva conhecida (não prova os R$ 100 mil). Diretriz 80 gravada. Teste `wa-reconhecer.mjs`.
 - **Não precisou ligar conversas em massa:** ~780 têm cadastro pelo telefone sem `user_id`, mas só 13 já escreveram, e o vínculo é feito na próxima mensagem.
