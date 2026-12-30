@@ -141,15 +141,17 @@ checa('dm pede UMA pergunta', dm.includes('UMA pergunta'));
 // Sem oferta cadastrada o modelo tem de ser proibido de inventar link — senão ele inventa,
 // e um link inventado numa DM é pior do que não responder.
 checa('sem oferta, proíbe inventar link', dm.includes('NÃO invente link'));
+checa('sem oferta, proíbe dizer que a turma fechou', /NÃO afirme que turma/.test(dm) && dm.includes('Fred'));
 const comOferta = montarPromptRedacao({
   item: { janela: 'dm_24h' }, persona: PERSONA,
   oferta: { titulo: 'Aula ao vivo', link: 'https://x/aula', intencao: 'se inscrever' },
 });
 checa('com oferta, o link entra', comOferta.includes('https://x/aula'));
 checa('e a intenção também', comOferta.includes('se inscrever'));
+checa('com oferta, não fala de turma fechada', !comOferta.includes('NÃO afirme que turma'));
 
 console.log(`\n${falhas === 0 ? '✓' : '✗'} ${ok}/${ok + falhas} asserções`);
-if (ok + falhas < 38) {
+if (ok + falhas < 40) {
   console.error('TESTE INVÁLIDO: rodou menos asserções do que este arquivo declara.');
   process.exit(2);
 }
