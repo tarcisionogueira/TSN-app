@@ -240,5 +240,7 @@ console.log('✓ horário em aberto e ficha conhecida');
   assert.match(mr('Tarde anotado, Neuza 🙂 Mas antes de marcar, preciso entender melhor seu caso: você quer investir ou morar no imóvel?', n), /confirmou de novo/);
   assert.match(mr('Neuza, antes de marcar preciso entender o que você busca: investir ou morar?', n), /repetiu um trecho/);
   assert.equal(mr('A nossa equipe procura o imóvel, confere os documentos e acompanha você até a posse. O imóvel seria para morar ou investir?', n), null);
+  assert.match(mr('A equipe acompanha o caso do edital até a posse. Você já tem uma cidade em mente para essa busca?', n), /já perguntamos sobre a cidade/);
+  assert.match(mr('Oi, Neide! A equipe acompanha até a posse. O imóvel seria para morar?', n), /cumprimentou/);
   assert.match(ir({ caminho: 'assessoria', motivo: 'silencio', ultimaFala: 'Tarde' }), /JÁ respondeu a isso/);
 }

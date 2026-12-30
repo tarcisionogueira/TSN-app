@@ -270,7 +270,7 @@ const RE_PROMESSA = /\b100 ?% segur|\b(?:evit|elimin|afast|tir)\w* (?:qualquer|t
 const perguntas = (t) => String(t || '').match(/[^.!?\n:]+\?/g) || [];
 // 28/12: com a trava só por palavras, "morar ou investir" e "quanto tem guardado" ainda voltaram escritos de outro jeito. Aqui vale o ASSUNTO.
 const ASSUNTOS = [
-  ['a cidade', /\b(?:qual|quais|que) (?:cidades?|regiao|regioes|lugar(?:es)?)\b|\bonde (?:voce )?(?:quer|procura|pretende|pensa)/],
+  ['a cidade', /\b(?:qual|quais|que|uma|alguma|sua) (?:cidades?|regiao|regioes|lugar(?:es)?)\b|\bonde (?:voce )?(?:quer|procura|pretende|pensa)/],
   ['morar ou investir', /\bmorar\b.{0,60}\b(?:invest|alug|revend|renda|ganhar)|\b(?:invest|alug|revend|renda)\w*.{0,60}\bmorar\b/],
   ['a reserva', /\b(?:r\$ ?)?100 mil\b|\bquanto voce tem\b|\bvalor aproximado\b|\bquanto (?:voce )?(?:tem|pensa em|pretende|quer) (?:guardad|separad|disponi|invest|reserv)\w*|\b(?:reserva|valor|dinheiro|capital) (?:guardad|separad|disponi)\w*/],
   ['aprender ou a equipe fazer', /\baprender\b.{0,80}\b(?:equipe|arrematar com|comprar logo)|\b(?:comprar|arrematar) (?:logo|ja)\b.{0,60}\baprender\b/],
@@ -288,11 +288,13 @@ export function faltaProximoPasso(texto) {
 }
 // 30/12 (Neuza): "Anotado, tarde então. Antes de marcar, preciso entender…" voltou seis horas depois como "Tarde anotado. Mas antes de marcar,
 // preciso entender…". A pergunta era outra, então as travas de cima não viam. Olha as duas últimas nossas, fora nomes de produto e do convite.
+const RE_OI = /^\W*(?:oi|ola)\b/;
 const RE_RECONFIRMA = /^\W*(?:[a-z]+\W+){0,3}(?:anotad[oa]|anotei|combinado|registrad[oa])\b/;
 const FIXAS = /pronto para arrematar em 7 dias|falar com um dos nossos especialistas|um dos nossos especialistas|faz sentido para voce/g;
 const seq = (t) => { const p = plano(t).replace(/https?:\S+/g, ' ').replace(FIXAS, ' | ').match(/[a-z0-9]+|\|/g) || []; return p.map((_, i) => p.slice(i, i + 5)).filter((x) => x.length === 5 && !x.includes('|')).map((x) => x.join(' ')); };
 export function requentada(texto, nossas = []) {
   if (!nossas.length) return null;
+  if (RE_OI.test(plano(texto))) return 'cumprimentou no meio da conversa: vá direto ao assunto';
   if (RE_RECONFIRMA.test(plano(texto))) return 'confirmou de novo algo que você já confirmou: comece por algo novo e útil para o caso dela';
   const antes = new Set(nossas.slice(-2).flatMap(seq));
   return seq(texto).some((s) => antes.has(s)) ? 'repetiu um trecho da sua mensagem anterior: escreva de outro jeito, com algo novo' : null;

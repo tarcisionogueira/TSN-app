@@ -32,5 +32,6 @@ console.log('grupo-sem-email: ok');
   const { emailOpcional } = await import('../../api/_wa-fluxo.js');
   const r = emailOpcional('Pode entrar por aqui.\n\nMe passa seu e-mail para eu concluir a inscrição? Ele serve para o aviso.');
   assert.match(r, /É opcional, a sua vaga já está guardada/); assert.doesNotMatch(r, /concluir/);
+  assert.equal(emailOpcional('Para registrar a sua vaga, qual é o seu nome?'), 'Como posso te chamar?');
   assert.equal(emailOpcional('Me passa o seu e-mail para o convite da reunião?'), 'Me passa o seu e-mail para o convite da reunião?');
 }

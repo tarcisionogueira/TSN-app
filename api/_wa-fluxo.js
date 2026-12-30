@@ -129,8 +129,8 @@ const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036
 const RE_NAO_SEI = /n[ãa]o (?:tenho|est[áa]|consta|sei|temos|consigo)/i;
 /** A vaga fica guardada pelo WhatsApp: pedir o e-mail "para concluir a inscrição" é falso (30/12, dono). Troca só essa frase. Puro. */
 export function emailOpcional(resposta = '') {
-  const cond = /(?:para|pra)\s+(?:eu\s+)?(?:conclu\w+|confirm\w+|complet\w+|finaliz\w+|garant\w+|fazer|fechar)\s+(?:a\s+)?(?:sua\s+)?(?:inscri[çc][ãa]o|vaga)/i;
-  return String(resposta || '').split('\n').map((l) => l.split(/(?<=[.!?])\s+/).map((f) => (/e-?mail/i.test(f) && cond.test(f)
+  const cond = /(?:para|pra)\s+(?:eu\s+)?(?:conclu\w+|confirm\w+|registr\w+|complet\w+|finaliz\w+|garant\w+|fazer|fechar)\s+(?:a\s+)?(?:sua\s+)?(?:inscri[çc][ãa]o|vaga)/i;
+  return String(resposta || '').split('\n').map((l) => l.split(/(?<=[.!?])\s+/).map((f) => (cond.test(f) && /\?\s*$/.test(f) && /\bnome\b|te cham/i.test(f) && !/e-?mail/i.test(f) ? 'Como posso te chamar?' : /e-?mail/i.test(f) && cond.test(f)
     ? 'Se quiser receber o aviso também por e-mail, me passa o seu? É opcional, a sua vaga já está guardada.' : f)).join(' ')).join('\n');
 }
 export function semTempoDasAulas(resposta = '', mensagens = []) {
