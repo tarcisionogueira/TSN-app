@@ -154,7 +154,9 @@ export function montarPromptRedacao({ item, persona, exemplos, oferta, instrucao
     exemplos || '',
     oferta
       ? `Oferta vigente: ${oferta.titulo} — ${oferta.link}\nO que se quer que a pessoa faça: ${oferta.intencao}`
-      : 'Não há oferta vigente cadastrada. NÃO invente link nem evento.',
+      // 30/12: sem oferta cadastrada, a IA escreveu "não tem turma aberta" a 10 comentários, com a turma no ar. Cadastro vazio não é fato.
+      : 'Não há oferta vigente cadastrada. NÃO invente link nem evento, e NÃO afirme que turma, vaga ou inscrição está fechada ou que vai abrir: '
+        + 'você não tem essa informação. Se a pessoa pediu o link, convide a falar com o Fred no WhatsApp pelo link da bio.',
     item?.janela === 'private_reply'
       ? 'Esta é a ÚNICA mensagem privada que poderemos mandar em resposta a este comentário, para sempre. '
         + 'Ela precisa carregar a resposta E o próximo passo. Jamais escreva apenas "te chamei no direct".'
