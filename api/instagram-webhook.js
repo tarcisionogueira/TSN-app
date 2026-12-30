@@ -36,6 +36,35 @@ const SB  = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
 const VERIFY_TOKEN = process.env.IG_VERIFY_TOKEN;
 const NOSSA_CONTA = process.env.IG_USER_ID;
+// A Meta tem DOIS ids para a mesma conta (docs/ENVS_VERCEL.md): `IG_USER_ID` é o do envio (Instagram Login), mas o
+// comentário chega com o OUTRO em `from.id`. Comparar só com o do envio gravou 87 respostas do dono como se fossem
+// de seguidor (achado 29/12). `entry.id` é a conta dona do evento e entra na comparação junto com os dois.
+const NOSSO_ID_NO_COMENTARIO = '17841400563334157';
+/** O autor do comentário somos nós? Puro: recebe os ids conhecidos. */
+export function ehNossoComentario(fromId, entryId, conhecidos = [NOSSA_CONTA, NOSSO_ID_NO_COMENTARIO]) {
+  const de = String(fromId ?? '');
+  return !!de && [entryId, ...conhecidos].some((id) => id != null && String(id) === de);
+}
+
+/**
+ * Resposta pública que o DONO escreveu pelo app: "@fulana texto". O @ é o que diz com quem ele falava, e é também o
+ * que separa a voz dele da automação da Homio, cuja resposta pública não começa com @. Sem @, devolve null. Puro.
+ */
+export function lerRespostaDoDono(ch, entryTime) {
+  const v = ch?.value;
+  const texto = typeof v?.text === 'string' ? v.text.trim() : '';
+  const m = texto.match(/^@([A-Za-z0-9._]{1,30})\s+(\S[\s\S]*)$/);
+  if (!v?.id || !m) return null;
+  return {
+    username: m[1].toLowerCase(),
+    linha: {
+      mid: `c_${v.id}`, direcao: 'enviada', origem: 'comentario', autor: 'dono', texto,
+      media_id: v.media?.id ? String(v.media.id) : null, respondida: true,
+      ocorrido_em: carimbo(v.created_time) || carimbo(entryTime),
+    },
+    semArroba: m[2].trim(),
+  };
+}
 
 // ⚠️ DUAS CHAVES, E NINGUÉM DIZ QUAL ASSINA (01/09, achado ao configurar o app).
 // O painel da Meta expõe DOIS segredos para o mesmo app: a "Chave secreta do app"
@@ -236,6 +265,30 @@ export function lerComentario(ch, entryTime, nossaConta = NOSSA_CONTA) {
   };
 }
 
+/**
+ * Grava a resposta do dono na conversa DA PESSOA, dá baixa no que ela comentou naquele post e fecha o rascunho com o
+ * texto que ele de fato mandou (mesma semântica do "enviado por fora" de admin-ig-caixa.js). Falha LANÇA: o chamador
+ * devolve 500 e a Meta reentrega, sem duplicar. Pessoa desconhecida: não grava, porque não há conversa onde pôr.
+ */
+async function registrarRespostaDoDono({ username, linha, semArroba }) {
+  const [pessoa] = (await sb('GET', `ig_conversas?username=eq.${encodeURIComponent(username)}&select=ig_user_id&limit=1`)) || [];
+  if (!pessoa?.ig_user_id) { console.warn('[ig] resposta do dono a perfil sem conversa registrada'); return 0; }
+  const gravou = await sb('POST', 'ig_mensagens?on_conflict=mid', [{ ...linha, ig_user_id: pessoa.ig_user_id }],
+    'return=representation,resolution=ignore-duplicates');
+  if (linha.media_id) {
+    const ate = linha.ocorrido_em || new Date().toISOString();
+    const baixadas = await sb('PATCH', `ig_mensagens?ig_user_id=eq.${encodeURIComponent(pessoa.ig_user_id)}&origem=eq.comentario&direcao=eq.recebida`
+      + `&respondida=eq.false&media_id=eq.${encodeURIComponent(linha.media_id)}&ocorrido_em=lte.${encodeURIComponent(ate)}`,
+    { respondida: true }, 'return=representation');
+    const mids = (Array.isArray(baixadas) ? baixadas : []).map((b) => `"${String(b.mid).replace(/"/g, '')}"`);
+    if (mids.length) {
+      await sb('PATCH', `ig_rascunho?mid_origem=in.(${encodeURIComponent(mids.join(','))})&enviado_em=is.null&descartado_em=is.null`,
+        { enviado_em: ate, texto_enviado: semArroba }, 'return=minimal');
+    }
+  }
+  return Array.isArray(gravou) ? gravou.length : 0;
+}
+
 export default async function handler(req, ctx) {
   // ─── GET: verificação do webhook no painel da Meta ─────────────────────────────────
   if (req.method === 'GET') {
@@ -302,6 +355,7 @@ export default async function handler(req, ctx) {
 
   // ─── EXTRAÇÃO ────────────────────────────────────────────────────────────────────
   const linhas = [];
+  const respostasDoDono = [];
   const usernames = new Map();
   const campos = new Set();
   let naoReconhecidos = 0;
@@ -318,10 +372,13 @@ export default async function handler(req, ctx) {
     for (const ch of Array.isArray(entry?.changes) ? entry.changes : []) {
       campos.add(String(ch?.field || 'desconhecido'));
       if (ch?.field !== 'comments') { naoReconhecidos++; continue; }
-      // Comentário nosso (resposta pública que a Meta ecoou de volta): `lerComentario` devolve
-      // `null` de propósito — não é formato desconhecido, é evento que a gente escolhe não
-      // guardar por aqui (o registro certo já aconteceu no envio). Não conta como não reconhecido.
-      if (String(ch?.value?.from?.id) === String(NOSSA_CONTA)) continue;
+      // Comentário nosso nunca entra como "pessoa". Se o dono respondeu alguém ("@fulana ..."), vira exemplo da voz
+      // dele; o resto (automação, comentário solto) é ignorado, e não conta como não reconhecido.
+      if (ehNossoComentario(ch?.value?.from?.id, entry?.id)) {
+        const resposta = lerRespostaDoDono(ch, entry?.time);
+        if (resposta) respostasDoDono.push(resposta);
+        continue;
+      }
       const linha = lerComentario(ch, entry?.time);
       if (!linha) { naoReconhecidos++; continue; }
       if (linha.username) usernames.set(linha.ig_user_id, linha.username);
@@ -358,6 +415,8 @@ export default async function handler(req, ctx) {
       // diria "gravei 4" numa rodada que gravou zero — número plausível medindo outra coisa.
       gravadas = Array.isArray(gravou) ? gravou.length : 0;
     }
+    // Depois das mensagens: a pergunta pode ter vindo no mesmo lote que a resposta.
+    for (const r of respostasDoDono) gravadas += await registrarRespostaDoDono(r);
   } catch (e) {
     erro = String(e?.message || e);
     console.error('[ig] falha ao gravar:', erro);

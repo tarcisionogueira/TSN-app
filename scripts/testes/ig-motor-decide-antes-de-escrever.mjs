@@ -25,7 +25,7 @@
  *     nunca saberia que o modelo prometeu lucro.
  */
 import {
-  lerClasse, violaPersona, decidirEnvio, montarExemplos, montarPromptRedacao, PISO_CONFIANCA,
+  lerClasse, violaPersona, decidirEnvio, montarExemplos, escolherExemplos, montarPromptRedacao, PISO_CONFIANCA,
 } from '../../api/_ig-motor.js';
 
 const CLASSES = ['quer_link', 'duvida_leilao', 'quem_e_voce', 'elogio', 'preco', 'reclamacao', 'juridico', 'spam', 'outro'];
@@ -123,6 +123,14 @@ checa('NÃO inclui o que a pessoa escreveu', !ex.includes('e aí'));
 checa('descarta exemplo em branco do dono', !ex.includes('- \n') && ex.split('\n- ').length === 3);
 checa('sem exemplo nenhum devolve string vazia, não texto de molde', montarExemplos([]) === '');
 checa('histórico só de bot devolve vazio', montarExemplos([{ autor: 'bot', texto: 'x' }]) === '');
+
+const esc = escolherExemplos([{ autor: 'dono', texto: '@ana cada caso é único, veja o edital' }], [
+  { autor: 'dono', texto: '@bia é só clicar no link da minha bio e falar com o Fred' },
+  { autor: 'pessoa', texto: 'texto longo de um seguidor qualquer' },
+  { autor: 'dono', texto: '@caio depende da sua intenção: morar ou revender' }]);
+checa('exemplo: a pessoa primeiro, depois as gerais, sem o @', esc.length === 2 && esc[0].texto.startsWith('cada caso') && esc[1].texto.startsWith('depende'));
+checa('exemplo: encaminhamento para a bio não ensina resposta', !esc.some((e) => /bio/.test(e.texto)));
+checa('exemplo: respeita o máximo', escolherExemplos([], Array.from({ length: 20 }, (_, i) => ({ autor: 'dono', texto: `resposta de número ${i}` })), 8).length === 8);
 
 console.log('\n── 6. O prompt sabe qual janela está gastando ──');
 const pr = montarPromptRedacao({ item: { janela: 'private_reply' }, persona: PERSONA, oferta: null });
