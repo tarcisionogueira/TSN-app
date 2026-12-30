@@ -13,6 +13,7 @@
 - **`instagram-webhook.js`:** resposta nossa sem @ (Homio) com `parent_id` dá baixa no comentário respondido. **A confirmar com evento real:** o campo é
   documentado pela Meta, mas não havia exemplo guardado. Sem ele, o aviso toca mesmo com a Homio tendo respondido.
 - **`instagram-responder-cron.js`:** espera 3 min antes de rascunhar comentário, para a automação responder primeiro.
+- **No ar** (b135ffb4), rotina conferida em produção sem erro. Falta o primeiro aviso real e o ajuste na Homio: as duas pendências estão no banco.
 ## 29/12 (noite, fim 4): aviso no celular quando questionam um caso do vídeo
 - **`api/_ig-aviso.js`**, chamado pelo `instagram-responder-cron` depois de gravar o rascunho: só classe `analise_de_caso`. Push para o admin com o comentário
   e o começo da sugestão; o toque abre `/admin/instagram`. Sem aparelho alcançado, vira alerta `agir` na central. Teste `ig-aviso-de-caso.mjs`.
