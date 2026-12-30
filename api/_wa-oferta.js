@@ -52,7 +52,7 @@ export function produtoQueCabe({ qualif = {}, capital = null, hist = [] } = {}) 
 const COMO = 'Escreva em três partes, no máximo 4 frases: o que ELA contou, com as palavras dela; por que este produto serve para isso; e a pergunta "É isso que você procura?". Sem link antes do sim. ';
 const TEXTO = {
   assessoria: 'ASSESSORIA, pela reunião com o especialista. Não ofereça curso nem Investidor Pro.',
-  curso: `CURSO (Pronto para Arrematar em 7 Dias). ${COMO}Se ela recusar, o próximo e último é o Investidor Pro, uma vez só.`,
+  curso: `CURSO (Pronto para Arrematar em 7 Dias). ${COMO.replace('Sem link antes do sim. ', 'O link do curso pode ir junto, aberto (30/12), uma vez só. ')}Se ela recusar, o próximo e último é o Investidor Pro, uma vez só.`,
   investidor_pro: `INVESTIDOR PRO, uma única vez. ${COMO}Se ela não quiser, agradeça e não ofereça mais nada.`,
   gratis: 'NENHUMA VENDA. Ela só tem a parcela do mês ou ainda não tem nada guardado: não ofereça curso, Investidor Pro, e-book nem Assessoria. Acolha em uma frase e diga que dá para acompanhar os leilões da região dela com a conta gratuita enquanto junta a reserva. Se há palestra gratuita por vir, pode convidar.',
   nenhum: 'NENHUM. Ela já ouviu as ofertas e não quis. Responda só ao que ela disse, sem vender.',
