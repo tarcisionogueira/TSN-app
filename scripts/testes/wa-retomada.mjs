@@ -232,3 +232,13 @@ const ph = prontoDe('horario');
 assert.equal(foraDoCaminho('horario', ph) || motivoRecusa(ph, [], { sabidos: assuntosSabidos(ficha) }) || faltaProximoPasso(ph), null, 'o texto pronto passa em todas as travas');
 assert.match(instr({ caminho: 'horario' }), /HORÁRIO DA REUNIÃO/);
 console.log('✓ horário em aberto e ficha conhecida');
+
+// 30/12 (Neuza): a retomada confirmou de novo o período e repetiu "antes de marcar, preciso entender".
+{
+  const { motivoRecusa: mr, instrucaoRetomada: ir } = await import('../../api/_wa-retomada.js');
+  const n = ['Anotado, tarde então 🙂 Antes de marcar, preciso entender um pouco do seu caso. Em qual cidade ou região você está procurando o imóvel?'];
+  assert.match(mr('Tarde anotado, Neuza 🙂 Mas antes de marcar, preciso entender melhor seu caso: você quer investir ou morar no imóvel?', n), /confirmou de novo/);
+  assert.match(mr('Neuza, antes de marcar preciso entender o que você busca: investir ou morar?', n), /repetiu um trecho/);
+  assert.equal(mr('A nossa equipe procura o imóvel, confere os documentos e acompanha você até a posse. O imóvel seria para morar ou investir?', n), null);
+  assert.match(ir({ caminho: 'assessoria', motivo: 'silencio', ultimaFala: 'Tarde' }), /JÁ respondeu a isso/);
+}
