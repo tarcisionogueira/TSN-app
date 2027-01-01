@@ -271,7 +271,17 @@ async function avisarAtendentes(mensagens) {
   }
 }
 
+/** Modelos cuja APROVAÇÃO o dono pediu para saber (01/01/2027: a campanha do R$ 1 espera por ela). Recusa já é evento crítico. Pura. */
+const AVISAR_APROVADO = { pro_primeiro_mes: 'A mensagem do Investidor Pro por R$ 1 foi aprovada. A campanha já pode começar quando você quiser.' };
+export const avisosDeAprovacao = (eventos = []) => eventos.filter((e) => e.campo === 'message_template_status_update' && /^APPROVED\b/i.test(e.evento || '') && AVISAR_APROVADO[e.chave])
+  .map((e) => ({ title: '✅ WhatsApp: a Meta aprovou', body: AVISAR_APROVADO[e.chave], url: '/atendimento/#/atendimento', tag: `meta-aprovou-${e.chave}` }));
+
 async function avisarEventosCriticos(eventos) {
+  for (const aviso of avisosDeAprovacao(eventos)) {
+    const donos = await sb('GET', 'perfis?role=eq.admin&select=id') || [];
+    const r = await avisarNoCelular(donos.map((a) => a.id), aviso);
+    if (!r.enviados) console.error('[wa] aprovação da Meta sem aviso no celular:', r.motivo || 'push não entregue');
+  }
   const criticos = eventos.filter((e) => e.critico);
   if (!criticos.length) return;
   for (const e of criticos) console.error('[wa] EVENTO CRÍTICO da conta:', e.campo, e.chave || '', e.evento || '');
