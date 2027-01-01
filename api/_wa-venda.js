@@ -52,6 +52,20 @@ export function linkDaEntrada(mensagens = [], catalogo = '') {
 }
 
 /**
+ * "E SE EU ESQUECER DE CANCELAR?" (01/01/2027, texto aprovado pelo dono): na oferta do primeiro mês a resposta é fixa, porque a IA
+ * desviava do que a pessoa perguntou (será cobrada, sim). Só quando é a única coisa que ela disse; com outro assunto junto, a IA responde. Puro.
+ */
+export function respostaEsqueceuCancelar(resposta, mensagens = [], catalogo = '') {
+  if (!resposta || !linkDaEntrada(mensagens, catalogo)) return resposta;
+  const cheio = String(catalogo).match(/hoje e (R\$\s?[\d.,]*\d) por mês/)?.[1];
+  const dela = mensagens.slice(mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente') + 1).map((m) => String(m.conteudo || '').trim()).filter(Boolean);
+  const frases = dela.join('\n').split(/(?<=[.!?\n])\s*/).map((f) => f.trim()).filter((f) => /\p{L}/u.test(f) && !/^(?:oi|ol[áa]|bom dia|boa (?:tarde|noite)|entendi|legal|ok|certo|hum+)\W*$/i.test(f));
+  const pergunta = (f) => f.length <= 120 && /\b(?:esque[çc]\w*|(?:se|caso) (?:eu )?n[ãa]o (?:cancel\w+|lembr\w+))/i.test(f) && /cancel|cobr|renov|lembr/i.test(f);
+  if (!cheio || frases.length !== 1 || !pergunta(frases[0])) return resposta;
+  return `Se você esquecer, a partir do segundo mês são cobrados ${cheio} no mesmo cartão. Para isso não te pegar de surpresa, um e-mail avisa 3 dias antes, e você cancela quando quiser, sem multa.`;
+}
+
+/**
  * O SIM QUE FICAVA SEM LINK (24/12, ensaio): "Faz sentido?" · "Faz sim" · e a IA perguntava de novo "posso te mandar o link?". Quem já
  * disse sim recebe o link agora. Só com sim curto, sem dúvida junto, e quando dá para saber QUAL produto ela aceitou.
  */
