@@ -1,0 +1,33 @@
+name: Vigia das rotinas (falhas → central de alertas)
+
+# 01/01/2027 (dono): substitui o e-mail do GitHub por execução. Roda antes do health-check (10h e 22h UTC), que manda o resumo.
+# O carimbo `vigia_falhas_ci` é cobrado no health-check: se este vigia parar, o aviso vem por lá.
+on:
+  schedule:
+    - cron: '10 9,21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  vigiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Levar falhas à central
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+        run: node scripts/vigia-falhas-ci.mjs
+      - name: Carimbar que o vigia rodou
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: node scripts/runner-carimbo.mjs vigia_falhas_ci "run ${GITHUB_RUN_ID}"

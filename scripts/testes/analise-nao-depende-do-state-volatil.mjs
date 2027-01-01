@@ -90,11 +90,12 @@ console.log('\nO SALDO DE RELATÓRIOS É INFORMAÇÃO, NÃO BOTÃO');
   const src = ler('src/pages/ImovelDetalhe.jsx');
   checa('o rótulo do botão não carrega mais o contador',
     !/Analisar \(\$\{cota\.restantes\} de \$\{cota\.limite\}/.test(src));
-  checa('o botão diz só a ação', /'Analisar gr[áa]tis' : 'Analisar im[óo]vel'/.test(src));
+  // 29/12 (dono): acabou o relatório grátis do Explorador; os rótulos com "grátis" saíram da tela.
+  checa('o botão diz só a ação', /return 'Analisar imóvel';/.test(src));
   checa('o saldo virou texto próprio', /const saldoAnalise =/.test(src));
   checa('e não é clicável', /cursor: 'default', userSelect: 'none'/.test(src));
   checa('esgotado CONTINUA no botão (é aviso, não contagem)',
-    /'An[áa]lises gr[áa]tis esgotadas' : 'Cota do m[êe]s esgotada'/.test(src));
+    /'Analisar com créditos' : 'Cota do mês esgotada'/.test(src));
 }
 
 console.log(`\n${falhas ? '✗' : '✓'} ${ok} passaram, ${falhas} falharam\n`);
