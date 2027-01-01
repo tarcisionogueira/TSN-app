@@ -46,4 +46,15 @@ assert.match(segurarLinkVenda(`Aqui: ${cheioLink}`, [simples, C('Sim')], cat), /
 assert.match(segurarLinkVenda(`Aqui: ${cheioLink}`, [simples, C('Já fui assinante'), N('O Investidor Pro normal é R$ 89,90 por mês. Faz sentido?'), C('Sim')], cat), /plano_pro/);
 assert.match(segurarLinkVenda('Que bom!', [N('O Investidor Pro é R$ 89,90 por mês. Faz sentido para você?'), C('Sim')], cat), /plano_pro/);
 assert.doesNotMatch(segurarLinkVenda('Tudo bem.', [ofe, C('Não manda o link')], cat), /https/);
+// 01/01/2027: nas redes a oferta se chama "promoção de aniversário"; a primeira resposta é texto fixo.
+const { respostaDoAniversario } = await import('../../api/_wa-fluxo.js');
+const ani = (x) => respostaDoAniversario({ falas: ['Oi, Fred! Quero saber da promoção de aniversário'], nome: 'ANA', entrada: { ...of, validade_ate: '2027-01-16T03:00:00Z' }, cheio: 89.9, ...x });
+assert.match(ani().texto, /^Oi, Ana!/); assert.match(ani().texto, /Até 15\/01, .*R\$ 1 no primeiro mês/); assert.match(ani().texto, /segundo mês são R\$ 89,90 por mês/);
+assert.equal(ani({ entrada: null }).acao, 'aniversario_fechada'); assert.doesNotMatch(ani({ entrada: null }).texto, /R\$/);
+assert.equal(ani({ jaAssinou: true }), null); assert.equal(ani({ cheio: null }), null);
+assert.equal(ani({ falas: ['Hoje é aniversário da minha filha'] }), null);
+assert.equal(ani({ falas: ['Promoção de aniversário? Já fui assinante, vale?'] }), null);
+assert.equal(ani({ nossas: [{ autor: 'ia', texto: ani().texto }] }), null);
+assert.match(cat, /PROMOÇÃO DE ANIVERSÁRIO/);
+assert.match(segurarLinkVenda('Boa!', [C('promoção de aniversário'), N(ani().texto), C('Alugar. Me manda o link')], cat), /#\/promo\/PRO1-TESTE/);
 console.log('oferta-entrada-r1: ok');
