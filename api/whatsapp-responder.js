@@ -71,7 +71,7 @@ import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
 import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
-import { segurarLinkVenda, avisarOfertaDaPalestra, dissePresente, textoVendaComPergunta, RE_LINK_VENDA, pedirComprovante } from './_wa-venda.js';
+import { segurarLinkVenda, respostaEsqueceuCancelar, avisarOfertaDaPalestra, dissePresente, textoVendaComPergunta, RE_LINK_VENDA, pedirComprovante } from './_wa-venda.js';
 import { etapaNegociacao, instrucaoNegociacao, garantirNegociacao, PERGUNTA_NEGOCIACAO } from './_wa-negociacao.js';
 import { pagoSemAcesso, avisarPagoSemAcesso } from './_wa-pago-sem-acesso.js';
 import { registrarAlerta } from './_alertas.js';
@@ -1732,6 +1732,7 @@ async function atender(tel, pendentes) {
     // Sem o perfil não houve reunião: a oferta desta mensagem é a que o texto faz (curso ou Investidor Pro), não a Assessoria.
     if (agendaFeita.naoMarcou) { out.oferta = agendaFeita.oferta || null; console.log('[wa-resp] sem reunião:', agendaFeita.naoMarcou); }
   }
+  if (!agendaFeita && !out.escalar && !ehPagante(perfil)) out.resposta = respostaEsqueceuCancelar(out.resposta, mensagens, catalogo);
   if (avisoAgenda) out.resposta = `${avisoAgenda.texto}\n\n${out.resposta}`;
   out.resposta = await rastrearLinks(sb, tel, revisarAntesDeEnviar(ehPagante(perfil) ? out.resposta : semFrasesQueAfastam(out.resposta)));
   let wamid;
@@ -2590,7 +2591,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda && !ehPagante(ctx.perfil)) out.resposta = depoisDoNao(semTerceiraOferta(out.resposta, ctx.mensagens), ctx.mensagens);
       if (out?.resposta && !out.escalar && !out.bug && !out.encerrar && !out.agenda && !ehPagante(ctx.perfil) && !neg.etapa) out.resposta = garantirProdutoQueCabe(out.resposta, produtoDaPessoa(ctx.baseDossie, ctx.mensagens), ctx.mensagens, { temConta: !!ctx.perfil });
       if (out?.resposta && !out.escalar && !out.bug && !out.agenda) Object.assign(out, aplicarNegociacao(out, neg, ctx.mensagens, conv));
-      if (out?.resposta && !ehPagante(ctx.perfil)) out.resposta = semFrasesQueAfastam(out.resposta);
+      if (out?.resposta && !ehPagante(ctx.perfil)) out.resposta = semFrasesQueAfastam(out.escalar || out.agenda ? out.resposta : respostaEsqueceuCancelar(out.resposta, ctx.mensagens, catalogo));
       return [k, { reconheceu_na_segunda: refez, negociacao: neg.etapa, aviso_pago: avisoPago, link_venda: RE_LINK_VENDA.test(out?.resposta || ''), link_antes: linkAntes, resposta: (out?.grupo && grupo ? colarGrupo(limparSaidaWa(out?.resposta || ''), grupo.link, Date.parse(grupo.data) <= Date.now()) : limparSaidaWa(out?.resposta || '')).replace(/https:\/\/chat\.whatsapp\.com\/\S+/g, '(link do grupo)').replace(/oferta=(?!TURMA-|PALESTRA-)[\w-]+/g, 'oferta=(oculto)'), convida_grupo: !!out?.grupo, busca: out?.acervo || null, inscreve: !!out?.conta, replay: !!out?.replay, ...(agenda ? { agenda: out?.agenda || null, limpo: limparTextoAgenda(limparSaidaWa(out?.resposta || ''), null, { estrito: !!ctx.campanhaAssessoria }) } : {}), escala: !!out?.escalar, escalou_antes: escalouAntes, oferta: out?.oferta || null }];
     } catch (e) { return [k, { erro: String(e?.message || e).slice(0, 200) }]; }
   }));

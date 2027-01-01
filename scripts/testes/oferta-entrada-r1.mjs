@@ -57,4 +57,11 @@ assert.equal(ani({ falas: ['Promoção de aniversário? Já fui assinante, vale?
 assert.equal(ani({ nossas: [{ autor: 'ia', texto: ani().texto }] }), null);
 assert.match(cat, /PROMOÇÃO DE ANIVERSÁRIO/);
 assert.match(segurarLinkVenda('Boa!', [C('promoção de aniversário'), N(ani().texto), C('Alugar. Me manda o link')], cat), /#\/promo\/PRO1-TESTE/);
+// "E se eu esquecer de cancelar?": resposta fixa, só na oferta do R$ 1 e quando é a única pergunta.
+const { respostaEsqueceuCancelar } = await import('../../api/_wa-venda.js');
+const FIXA = 'Se você esquecer, a partir do segundo mês são cobrados R$ 89,90 no mesmo cartão. Para isso não te pegar de surpresa, um e-mail avisa 3 dias antes, e você cancela quando quiser, sem multa.';
+for (const f of ['E se eu esquecer de cancelar?', 'Oi! E se eu me esquecer de cancelar', 'e se eu não cancelar?', 'Se eu esquecer vão me cobrar?']) assert.equal(respostaEsqueceuCancelar('IA', [ofe, C(f)], cat), FIXA, f);
+for (const f of ['E se eu esquecer de cancelar? E aceita Pix?', 'Esqueci a senha', 'Como cancelo?', 'Quero sim']) assert.equal(respostaEsqueceuCancelar('IA', [ofe, C(f)], cat), 'IA', f);
+assert.equal(respostaEsqueceuCancelar('IA', [N('O Investidor Pro é R$ 89,90 por mês. Faz sentido?'), C('E se eu esquecer de cancelar?')], cat), 'IA');
+assert.equal(respostaEsqueceuCancelar('IA', [ofe, C('E se eu esquecer de cancelar?')], montarCatalogoWa({ planos })), 'IA');
 console.log('oferta-entrada-r1: ok');
