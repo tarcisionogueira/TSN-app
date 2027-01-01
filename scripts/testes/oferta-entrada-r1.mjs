@@ -76,7 +76,7 @@ if (RE_LINK_VENDA.test(comDuvida)) assert.match(comDuvida, /89,90/);
 const L = { ...of, validade_ate: '2027-02-01T03:00:00Z', lote_vagas: 50, lote_numero: 1 };
 assert.match(ani({ entrada: L }).texto, /Até 31\/01,[\s\S]*São 50 vagas neste 1º lote\./); assert.doesNotMatch(ani().texto, /vagas/);
 const cheia = ani({ entrada: { ...L, lote_esgotado_em: '2027-01-20T12:00:00Z' } });
-assert.equal(cheia.acao, 'aniversario_fechada'); assert.match(cheia.texto, /As 50 vagas do 1º lote da promoção de aniversário já acabaram/);
+assert.equal(cheia.acao, 'aniversario_fechada'); assert.match(cheia.texto, /As vagas do 1º lote da promoção de aniversário já acabaram/);
 assert.match(montarCatalogoWa({ planos, entrada: L }), /vagas do 1º lote/); assert.doesNotMatch(montarCatalogoWa({ planos, entrada: { ...L, lote_esgotado_em: 'x' } }), /PRIMEIRO MÊS/);
 assert.match(montarEmailR1({ nome: '', unsubUrl: 'u', oferta: L, cheio: 89.9 }).texto, /São 50 vagas neste lote, até 31\/01 ou até acabarem/);
 const { avisarLoteR1 } = await import('../../api/_lote-entrada.js');

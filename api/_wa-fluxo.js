@@ -79,7 +79,7 @@ export function respostaDoAniversario({ falas = [], nossas = [], entrada = null,
   const n = nomeDeTratamento(nome); const oi = `Oi${n ? `, ${n}` : ''}!`;
   const pergunta = 'Você quer o imóvel para morar, alugar ou revender?';
   const cheia = !!entrada?.lote_esgotado_em;
-  if (!entrada?.codigo || cheia) return { acao: 'aniversario_fechada', texto: `${oi} ${cheia ? `As ${entrada.lote_vagas} vagas do ${entrada.lote_numero}º lote da promoção de aniversário já acabaram.` : 'A promoção de aniversário não está aberta agora.'} Mas posso te ajudar com leilão de imóveis por aqui.\n\n${pergunta}` };
+  if (!entrada?.codigo || cheia) return { acao: 'aniversario_fechada', texto: `${oi} ${cheia ? `As vagas do ${entrada.lote_numero}º lote da promoção de aniversário já acabaram.` : 'A promoção de aniversário não está aberta agora.'} Mas posso te ajudar com leilão de imóveis por aqui.\n\n${pergunta}` };
   const dita = limpo(falas.join(' '));
   if (jaAssinou || !(Number(cheio) > 0) || dita.length > 110 || /\b(?:assinei|assinante|assino|pegadinha|cancel\w*|golpe|link|curso|assessoria|pix|boleto)\b/.test(dita)) return null;
   const ate = new Date(Date.parse(entrada.validade_ate) - 1000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
