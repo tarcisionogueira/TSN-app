@@ -65,6 +65,26 @@ export function respostaDoBotao({ falas = [], nossas = [], cfgSala = null, nome 
   return { acao: 'assistiu', texto: `Obrigado por ter participado${oi}! O que da palestra mais combinou com o que você procura?` };
 }
 
+// ─── Promoção de aniversário (01/01/2027, dono) ──────────────────────────────────────────────────────────────────
+// É o nome, nas redes, do primeiro mês por R$ 1. Quem chega perguntando dela recebe texto fixo: preço e prazo saem do banco, nunca da IA.
+const RE_ANIVERSARIO = /\b(?:promo\w*|oferta|desconto|campanha)\b.{0,25}\baniversario\b|\baniversario\b.{0,25}\b(?:promo\w*|oferta|desconto|campanha)\b/;
+const reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: Number.isInteger(Number(v)) ? 0 : 2, maximumFractionDigits: 2 })}`;
+export const falaDoAniversario = (falas = []) => RE_ANIVERSARIO.test(limpo(falas.join(' ')));
+/**
+ * `entrada` = a oferta aberta (ou null: desligada ou vencida); `cheio` = preço normal do plano. Devolve { acao, texto }, ou null quando é
+ * com a IA: já respondemos sobre a promoção, a pessoa já assinou ou trouxe outra dúvida junto. Desligada, responde sempre o fechado. Puro.
+ */
+export function respostaDoAniversario({ falas = [], nossas = [], entrada = null, cheio = null, nome = '', jaAssinou = false } = {}) {
+  if (!falaDoAniversario(falas) || nossas.some((m) => falaDoAniversario([m.texto]))) return null;
+  const n = nomeDeTratamento(nome); const oi = `Oi${n ? `, ${n}` : ''}!`;
+  const pergunta = 'Você quer o imóvel para morar, alugar ou revender?';
+  if (!entrada?.codigo) return { acao: 'aniversario_fechada', texto: `${oi} A promoção de aniversário não está aberta agora. Mas posso te ajudar com leilão de imóveis por aqui.\n\n${pergunta}` };
+  const dita = limpo(falas.join(' '));
+  if (jaAssinou || !(Number(cheio) > 0) || dita.length > 110 || /\b(?:assinei|assinante|assino|pegadinha|cancel\w*|golpe|link|curso|assessoria|pix|boleto)\b/.test(dita)) return null;
+  const ate = new Date(Date.parse(entrada.validade_ate) - 1000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
+  return { acao: 'aniversario', texto: `${oi} Que bom que você veio pela promoção de aniversário 🎉\n\nAté ${ate}, o Investidor Pro sai por ${reais(entrada.recorrente_preco)} no primeiro mês. Com ele você vê quanto o imóvel vale e o que dizem o edital e a matrícula, antes de dar o lance.${entrada.limite_relatorios ? ` São até ${entrada.limite_relatorios} análises de cada tipo nesse mês.` : ''}\n\nA partir do segundo mês são ${reais(cheio)} por mês, no mesmo cartão. Você cancela quando quiser, sem multa. Vale para quem nunca assinou.\n\n${pergunta}` };
+}
+
 // ─── Link da sala: só para quem está falando dela ────────────────────────────────────────────────────────────────
 /** A última fala pede uma RESPOSTA (contou algo, perguntou, reclamou): o link automático não passa por cima; a IA responde. */
 export function falaPedeResposta(texto) {

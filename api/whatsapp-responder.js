@@ -53,7 +53,7 @@ import { enviarComCorrecao } from './_wa-correcao.js';
 import { garantirProdutoQueCabe, produtoQueCabe, semFrasesQueAfastam, textoProdutoQueCabe } from './_wa-oferta.js';
 import { ABERTURA_ASSESSORIA, dossieSemSaude, pedidoDeParar, perfilSemSaude, rastrearLinks, revisarAntesDeEnviar, soFraseDaAssessoria, textoPrimeiraResposta } from './_wa-protecoes.js';
 import { esperaElaEscolher } from './_wa-mal-entendido.js';
-import { ehAutomatica, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, semTempoDasAulas, emailOpcional, entraPeloLink, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
+import { ehAutomatica, falaDoAniversario, respostaDoAniversario, respostaDoBotao, soPediuVaga, textoChegada, BOTOES_OBJETIVO, ficouDevendo, catalogoComCondicao, condicaoVigente, dadoInventado, semTempoDasAulas, emailOpcional, entraPeloLink, RE_BUSCA_INVENTADA, textoHoraDeMostrar, textoTom, semProximoPasso, soAPergunta, soFechou, semInterrogatorio, RE_CONTATO_PROMETIDO } from './_wa-fluxo.js';
 import { ofertasCampanhaAbertas } from './_wa-modelo-meta.js';
 import { COLUNAS_PERFIL, conferirCapital, mesclarNoPerfil, perfilComReserva, perfilSemRecusado, reservaConhecida, resumoParaIa } from './_wa-dossie.js';
 import { semMarcadores } from './_wa-agenda-marcador.js';
@@ -128,7 +128,7 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], oferta
   const pro = planos.find((p) => p.plano_key === 'top2' && p.ativo);
   if (pro) linhas.push(`- PLANO ${pro.nome} (degrau abaixo da assessoria e do curso — ela mesma analisa os imóveis): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — IMÓVEIS E VEÍCULOS num plano só: relatórios de mercado e jurídico de cada imóvel, leiloeiro, pátio e relatório com FIPE de cada veículo, filtros, calculadora, a Revista BidPro todo mês e o Assessor de leilão com IA no WhatsApp completo. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos?plano=top2`);
   // Oferta de entrada (30/12, dono): só aparece com o link aberto e no prazo. O servidor confere quem nunca assinou e o CPF.
-  if (pro && entrada?.codigo) linhas.push(`- INVESTIDOR PRO, PRIMEIRO MÊS POR ${brl(entrada.recorrente_preco)} (até ${quandoFecha(entrada.validade_ate)}; só para quem nunca assinou, no cartão): ${brl(entrada.recorrente_preco)} hoje e ${brl(pro.preco)} por mês a partir do segundo mês; no primeiro mês são até ${entrada.limite_relatorios} análises de cada tipo; cancela quando quiser, sem multa. É A OFERTA para quem respondeu à mensagem do primeiro mês ou para quem o Investidor Pro é o produto certo: se ela disse só que quer conhecer, explique em até 3 frases e pergunte se quer o imóvel para morar, alugar ou revender; ligue o plano a isso e mande o link depois do sim. Se ela PEDIU O LINK, mande na hora. Se perguntar e se esquecer de cancelar, diga a verdade: a partir do segundo mês a cobrança de ${brl(pro.preco)} sai no mesmo cartão, um e-mail avisa 3 dias antes e ela cancela quando quiser, sem multa. SEMPRE que disser ${brl(entrada.recorrente_preco)}, diga na mesma frase os ${brl(pro.preco)} do segundo mês. Quem quer aprender vai para a palestra ou o treinamento. Não vale para quem já assinou. Link: ${SITE}/?${UTM}&utm_content=pro_primeiro_mes#/promo/${entrada.codigo}`);
+  if (pro && entrada?.codigo) linhas.push(`- INVESTIDOR PRO, PRIMEIRO MÊS POR ${brl(entrada.recorrente_preco)} (até ${quandoFecha(entrada.validade_ate)}; só para quem nunca assinou, no cartão): ${brl(entrada.recorrente_preco)} hoje e ${brl(pro.preco)} por mês a partir do segundo mês; no primeiro mês são até ${entrada.limite_relatorios} análises de cada tipo; cancela quando quiser, sem multa. Nas redes ela se chama PROMOÇÃO DE ANIVERSÁRIO: quem perguntar por esse nome está falando desta oferta. É A OFERTA para quem respondeu à mensagem do primeiro mês ou para quem o Investidor Pro é o produto certo: se ela disse só que quer conhecer, explique em até 3 frases e pergunte se quer o imóvel para morar, alugar ou revender; ligue o plano a isso e mande o link depois do sim. Se ela PEDIU O LINK, mande na hora. Se perguntar e se esquecer de cancelar, diga a verdade: a partir do segundo mês a cobrança de ${brl(pro.preco)} sai no mesmo cartão, um e-mail avisa 3 dias antes e ela cancela quando quiser, sem multa. SEMPRE que disser ${brl(entrada.recorrente_preco)}, diga na mesma frase os ${brl(pro.preco)} do segundo mês. Quem quer aprender vai para a palestra ou o treinamento. Não vale para quem já assinou. Link: ${SITE}/?${UTM}&utm_content=pro_primeiro_mes#/promo/${entrada.codigo}`);
   const vei = planos.find((p) => p.plano_key === 'veiculos' && p.ativo);
   if (vei) linhas.push(`- PLANO ${vei.nome} (quem quer carro/moto/caminhão de leilão): ${brl(vei.preco)}/mês${vei.preco_anual ? ` ou ${brl(vei.preco_anual)}/ano` : ''} — leilões de veículos com leiloeiro, link do lote e relatório por IA. Link: ${SITE}/?${UTM}&utm_content=plano_veiculos#/planos`);
   const combo = planos.find((p) => p.plano_key === 'combo' && p.ativo);
@@ -204,6 +204,8 @@ async function negociar(mensagens, catalogo) {
     return nada;
   }
 }
+/** O primeiro mês por R$ 1, se estiver aberto (fecha 10 min antes do prazo, para o link não chegar vencido). */
+const ofertaDeEntrada = () => sb('GET', `links_promo?so_primeira_vez=is.true&ativo=is.true&validade_ate=gt.${new Date(Date.now() + 10 * 60_000).toISOString()}&select=codigo,recorrente_preco,validade_ate,limite_relatorios&limit=1`);
 async function catalogoBase() {
   if (_catalogo.texto && Date.now() - _catalogo.em < 10 * 60_000) return _catalogo.texto;
   try {
@@ -212,7 +214,7 @@ async function catalogoBase() {
       sb('GET', 'ebooks_admin?select=id,titulo,preco,ativo,colecao,edicao,concede_plano,concede_meses&ativo=eq.true&order=criado_em.asc'),
       sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,ficha_ia,concede_meses,cartao_parcelas,cartao_acrescimo_pct,bonus_produtos&ativo=eq.true'),
       ofertasCampanhaAbertas(),
-      sb('GET', `links_promo?so_primeira_vez=is.true&ativo=is.true&validade_ate=gt.${new Date(Date.now() + 10 * 60_000).toISOString()}&select=codigo,recorrente_preco,validade_ate,limite_relatorios&limit=1`),
+      ofertaDeEntrada(),
     ]);
     const dados = { entrada: entrada?.[0] || null, planos: planos || [], ebooks: ebooks || [], cursos: cursos || [] };
     _catalogo = { em: Date.now(), texto: montarCatalogoWa(dados), comOferta: montarCatalogoWa({ ...dados, ofertas: ofertas || [] }) };
@@ -1081,6 +1083,13 @@ async function enviarComOpcoes(tel, texto, botoes, tipo = 'interactive') {
 
 /** Respostas que não precisam de IA (15/12): botão da campanha e chegada pelo anúncio. Devolve o nome da ação ou null. */
 async function respostaPronta({ tel, conv, falas, nossas, sala }) {
+  if (falaDoAniversario(falas)) {
+    const [entrada, pro, perfil] = await Promise.all([ofertaDeEntrada(), sb('GET', 'planos_config?plano_key=eq.top2&ativo=is.true&select=preco&limit=1'),
+      conv?.user_id ? sb('GET', `perfis?id=eq.${conv.user_id}&select=role,plano_pago_em&limit=1`) : null]);
+    const p = perfil?.[0];
+    const a = respostaDoAniversario({ falas, nossas, nome: nomeDaConversa(conv), entrada: entrada?.[0] || null, cheio: pro?.[0]?.preco, jaAssinou: !!p && (p.role !== 'explorador' || !!p.plano_pago_em) });
+    if (a) { await enviarERegistrar(tel, a.texto, 'oficial'); return a.acao; }
+  }
   if (nossas.length) {
     if (!nossas.some((m) => m.autor === 'equipe')) return null;
     const b = respostaDoBotao({ falas, nossas, cfgSala: sala, nome: nomeDaConversa(conv), replay: conv?.replay_interesse_em || conv?.palestra_assistiu_em ? null : await replayAgora() });
@@ -2526,15 +2535,21 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
   const fimR1 = new Date(`${new Date(Date.now() + 8 * 864e5).toISOString().slice(0, 10)}T03:00:00Z`);
   const diaR1 = new Date(fimR1.getTime() - 1000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
   const r1 = E('Oi, Rui! Você já tem conta gratuita no BidPro. Até ' + diaR1 + ', dá para usar o Investidor Pro por R$ 1 no primeiro mês e analisar imóveis de leilão antes do lance. Depois são R$ 89,90 por mês, e você cancela quando quiser. Quer que eu te mostre como funciona?\n\n[Quero conhecer · Agora não]');
+  const entradaDeTeste = { codigo: 'PRO1-ENSAIO', recorrente_preco: 1, limite_relatorios: 3, validade_ate: fimR1.toISOString() };
+  const promo = 'Oi, Fred! Quero saber da promoção de aniversário';
+  const chegada = respostaDoAniversario({ falas: [promo], entrada: entradaDeTeste, cheio: 89.9, nome: 'Rui Teste' }).texto;
   const daEntrada = Object.fromEntries(Object.entries({
     entrada_quero: [r1, P('Quero conhecer')],
     entrada_sim: [r1, P('Quero conhecer'), I('Boa, Rui! O Investidor Pro analisa o imóvel antes do seu lance: quanto ele vale e o que o edital e a matrícula dizem. É R$ 1 no primeiro mês e R$ 89,90 por mês a partir do segundo. O que você procura hoje: morar, alugar ou revender?'), P('Revender. Pode mandar o link')],
     entrada_pegadinha: [r1, P('R$ 1? Qual é a pegadinha?')],
     entrada_cancelar: [r1, P('E se eu esquecer de cancelar?')],
     entrada_ja_assinei: [r1, P('Já fui assinante ano passado, vale pra mim?')],
+    aniversario_link: [P(promo), I(chegada), P('Alugar. Me manda o link')],
+    aniversario_pegadinha: [P(promo), I(chegada), P('Mas é só 1 real mesmo?')],
+    aniversario_assinei: [P('Vi a promoção de aniversário no Instagram. Já fui assinante, vale pra mim?')],
   }).map(([k, h]) => [k, { nome: 'Rui Teste', comEntrada: true, hist: h }]));
   const catalogoEnsaioComEntrada = async () => montarCatalogoWa({ planos: await sb('GET', 'planos_config?ativo=is.true&select=*') || [],
-    entrada: { codigo: 'PRO1-ENSAIO', recorrente_preco: 1, limite_relatorios: 3, validade_ate: fimR1.toISOString() } });
+    entrada: entradaDeTeste });
   const catalogoDeHoje = await catalogoWa();
   // Quem participou, mesmo antes de a oferta abrir: usa a linha que vai valer (só no ensaio).
   const catalogoEnsaioComOferta = async () => {
