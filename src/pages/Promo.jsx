@@ -11,6 +11,16 @@ import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprova
 // Ícones decorativos por plano
 const ICONE_PLANO = { top2: '⚖️', assessorado: '🤝', clube: '👑' };
 
+// Lista curta da página do R$ 1. Números arredondados para baixo, contados no acervo ativo em 01/01/2027 (32.582 imóveis, 9.810 veículos, 27 UFs).
+const DESTAQUES_ENTRADA = [
+  ['Mais de 30 mil imóveis e 9 mil veículos', 'Leilões de todos os estados do Brasil, reunidos em uma só busca.'],
+  ['Quanto o imóvel vale de verdade', '10 análises de mercado por mês, com custos, lucro estimado e até quanto dar de lance.'],
+  ['Os riscos antes do lance', '10 análises de documentos por mês: dívidas, penhoras, ocupação e processos, no edital e na matrícula.'],
+  ['O carro além da foto', '10 análises de veículos por mês, com condição, tabela FIPE e teto de lance.'],
+  ['Acesso direto ao lote', 'Quem é o leiloeiro, o link do lote, o edital e os documentos.'],
+  ['Para aprender no caminho', 'Revista nova todo mês, 3 livros digitais e a Calculadora de Arrematação.'],
+];
+
 function fmtPreco(v) {
   return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -429,10 +439,18 @@ export default function Promo() {
       {/* Recursos do plano */}
       <div style={{ maxWidth: 680, margin: '52px auto 0', padding: '0 20px' }}>
         <h2 style={{ color: 'white', fontSize: 22, fontWeight: 800, textAlign: 'center', marginBottom: 24 }}>
-          O que está incluído no {plano.nome}
+          {entrada ? 'O que você tem em mãos antes de dar o lance' : `O que está incluído no ${plano.nome}`}
         </h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }} className="promo-recursos">
-          {plano.recursos.map((r, i) => {
+          {entrada ? DESTAQUES_ENTRADA.map(([titulo, texto]) => (
+            <div key={titulo} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '16px', background: 'rgba(255,255,255,0.07)', borderRadius: 12, border: '1px solid rgba(255,255,255,0.12)' }}>
+              <Check size={20} color="#34d399" strokeWidth={3} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <div style={{ fontSize: 16, fontWeight: 800, color: 'white', lineHeight: 1.3 }}>{titulo}</div>
+                <div style={{ fontSize: 14, color: '#cbd5e1', lineHeight: 1.5, marginTop: 4 }}>{texto}</div>
+              </div>
+            </div>
+          )) : plano.recursos.map((r, i) => {
             const ativo = r.startsWith('✅');
             const texto = r.replace(/^[✅❌]\s*/, '') + (entrada && link.limite_relatorios > 0 && link.limite_relatorios < 10 && /^\D*10 relat/.test(r) ? ` (${link.limite_relatorios} no primeiro mês)` : '');
             return (
