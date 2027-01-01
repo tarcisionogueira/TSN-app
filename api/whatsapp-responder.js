@@ -2521,6 +2521,17 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
     arremate_respondeu: { nome: 'Rita Teste', hist: [caso, I('Sinto muito que você esteja passando por isso, Rita. Em que cidade fica o imóvel, e o leilão foi judicial ou de banco?'), P('Feira de Santana, comprei da Caixa')] },
     arremate_quer_preco: { nome: 'Rita Teste', hist: [caso, I('Sinto muito, Rita. Em que cidade fica o imóvel, e o leilão foi judicial ou de banco?'), P('Salvador, judicial. Quanto vocês cobram pra resolver?')] },
   };
+  // `&tema=entrada` (01/01/2027): respostas à mensagem do primeiro mês por R$ 1, como se a oferta estivesse aberta (o link é de mentira).
+  const r1 = E('Oi, Rui! Você já tem conta gratuita no BidPro. Até 20/01, dá para usar o Investidor Pro por R$ 1 no primeiro mês e analisar imóveis de leilão antes do lance. Depois são R$ 89,90 por mês, e você cancela quando quiser. Quer que eu te mostre como funciona?\n\n[Quero conhecer · Agora não]');
+  const daEntrada = Object.fromEntries(Object.entries({
+    entrada_quero: [r1, P('Quero conhecer')],
+    entrada_sim: [r1, P('Quero conhecer'), I('Boa, Rui! O Investidor Pro analisa o imóvel antes do seu lance: quanto ele vale e o que o edital e a matrícula dizem. É R$ 1 no primeiro mês e R$ 89,90 por mês a partir do segundo. O que você procura hoje: morar, alugar ou revender?'), P('Revender. Pode mandar o link')],
+    entrada_pegadinha: [r1, P('R$ 1? Qual é a pegadinha?')],
+    entrada_cancelar: [r1, P('E se eu esquecer de cancelar?')],
+    entrada_ja_assinei: [r1, P('Já fui assinante ano passado, vale pra mim?')],
+  }).map(([k, h]) => [k, { nome: 'Rui Teste', comEntrada: true, hist: h }]));
+  const catalogoEnsaioComEntrada = async () => montarCatalogoWa({ planos: await sb('GET', 'planos_config?ativo=is.true&select=*') || [],
+    entrada: { codigo: 'PRO1-ENSAIO', recorrente_preco: 1, limite_relatorios: 3, validade_ate: new Date(Date.now() + 7 * 864e5).toISOString() } });
   const catalogoDeHoje = await catalogoWa();
   // Quem participou, mesmo antes de a oferta abrir: usa a linha que vai valer (só no ensaio).
   const catalogoEnsaioComOferta = async () => {
@@ -2531,12 +2542,12 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
   const grupo = await grupoVigente(sb);
   // `&agenda=1`: ensaia o modo da agenda com os horários livres de verdade, sem reservar nada.
   const agenda = comAgenda ? { ...(await lerAgenda(sb, '5500000000000')), reserva: null } : null;
-  const pares = await Promise.all(Object.entries(tema === 'leilao' ? doTema : tema === 'turma' ? daTurma : tema === 'arremate' ? doArremate : tema === 'voltou' ? doVoltou : casos).filter(([k]) => !so || so.split(',').includes(k)).map(async ([k, c]) => {
+  const pares = await Promise.all(Object.entries(tema === 'leilao' ? doTema : tema === 'turma' ? daTurma : tema === 'arremate' ? doArremate : tema === 'voltou' ? doVoltou : tema === 'entrada' ? daEntrada : casos).filter(([k]) => !so || so.split(',').includes(k)).map(async ([k, c]) => {
     try {
       const conv = { nome: c.nome, canal: 'oficial', ...(c.dossie ? { dossie: c.dossie } : {}), ...(c.ad ? { origem: { source_type: 'ad', headline: 'Pronto para Arrematar Imóveis em 7 Dias' } } : {}), ...(c.grupo && grupo ? { grupo_convidado_link: grupo.link, grupo_convidado_em: new Date().toISOString() } : {}) };
       const ctx = await montarContexto('5500000000000', conv, [], c.hist, comAgenda);
       if (c.pagante) { ctx.memoriaFinal = ctx.memoriaFinal.replace(textoNivelAtendimento(ctx.perfil), () => textoNivelAtendimento({ role: 'top2' })); ctx.perfil = { role: 'top2' }; }
-      const neg = ctx.campanhaAssessoria ? { etapa: null, oferta: {}, catalogo: catalogoDeHoje } : await negociar(ctx.mensagens, c.comOferta ? await catalogoEnsaioComOferta() : catalogoDeHoje); const { catalogo } = neg;
+      const neg = ctx.campanhaAssessoria ? { etapa: null, oferta: {}, catalogo: catalogoDeHoje } : await negociar(ctx.mensagens, c.comOferta ? await catalogoEnsaioComOferta() : c.comEntrada ? await catalogoEnsaioComEntrada() : catalogoDeHoje); const { catalogo } = neg;
       const base = { mensagens: ctx.mensagens, memoria: ctx.memoriaFinal + (agenda ? textoAgendaParaIa(agenda) : ''), catalogo, comAgenda };
       const primeira = await responderSuporte({ completo: completoNa(base.memoria), ...base, canal: 'whatsapp', apiKey: process.env.CLAUDE_KEY });
       let out = await cobrarEntrega(ctx.campanhaAssessoria ? primeira : await cobrarBusca(primeira, base), base);

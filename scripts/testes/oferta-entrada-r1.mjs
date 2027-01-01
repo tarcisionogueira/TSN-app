@@ -19,4 +19,17 @@ assert.doesNotMatch(montarCatalogoWa({ planos }), /PRIMEIRO MÊS/);
 const c = montarCatalogoWa({ planos, entrada: { codigo: 'PRO1-TESTE', recorrente_preco: 1, limite_relatorios: 3, validade_ate: '2027-01-15T03:00:00Z' } });
 assert.match(c, /R\$ 1,00 hoje e R\$ 89,90 por mês/); assert.match(c, /até 14\/01, às 23:59/); assert.match(c, /#\/promo\/PRO1-TESTE/);
 assert.ok(RE_LINK_VENDA.test('https://www.bidprobrasil.com.br/?utm_source=whatsapp#/promo/PRO1-TESTE'));
+// 01/01/2027: e-mail da campanha (R$ 1 sempre com os R$ 89,90 e o prazo certo) e o botão "Agora não".
+const { montarEmailR1, ultimoDia } = await import('../../api/campanha-r1-enfileirar.js');
+const { respostaDoBotao } = await import('../../api/_wa-fluxo.js');
+const of = { codigo: 'PRO1-TESTE', recorrente_preco: 1, limite_relatorios: 3, validade_ate: '2027-01-21T03:00:00Z' };
+assert.equal(ultimoDia(of.validade_ate), '20/01');
+const em = montarEmailR1({ nome: 'ANA <b>', unsubUrl: 'https://x/u', oferta: of, cheio: 89.9 });
+assert.equal(em.assunto, 'Ana, conheça o Investidor Pro por R$ 1 no primeiro mês');
+for (const s of [em.html, em.texto]) { assert.match(s, /R\$ 1\. A partir do segundo, são R\$ 89,90 por mês/); assert.match(s, /até 20\/01/); assert.match(s, /#\/promo\/PRO1-TESTE/); assert.match(s, /https:\/\/x\/u/); }
+assert.match(montarEmailR1({ nome: '', unsubUrl: 'u', oferta: of, cheio: 89.9 }).assunto, /^Conheça/);
+const msg = [{ autor: 'equipe', texto: 'Até 20/01, dá para usar o Investidor Pro por R$ 1 no primeiro mês.\n\n[Quero conhecer · Agora não]' }];
+assert.equal(respostaDoBotao({ falas: ['Agora não'], nossas: msg, nome: 'Ana' })?.acao, 'agora_nao_r1');
+assert.equal(respostaDoBotao({ falas: ['Quero conhecer'], nossas: msg }), null);
+assert.equal(respostaDoBotao({ falas: ['Agora não', 'quanto custa?'], nossas: msg }), null);
 console.log('oferta-entrada-r1: ok');

@@ -40,6 +40,11 @@ export function botoesDoModelo(texto) {
  */
 export function respostaDoBotao({ falas = [], nossas = [], cfgSala = null, nome = '', replay = null } = {}, agora = Date.now()) {
   const modelo = nossas.find((m) => m.autor === 'equipe' && botoesDoModelo(m.texto).length);
+  // Oferta do primeiro mês (01/01/2027): "Agora não" encerra com educação; "Quero conhecer" é com a IA, que pergunta o que a pessoa procura.
+  if (modelo && /Investidor Pro por R\$ 1\b/.test(modelo.texto) && falas.length && falas.every((f) => limpo(f) === 'agora nao')) {
+    const q = nomeDeTratamento(nome);
+    return { acao: 'agora_nao_r1', texto: `Sem problema${q ? `, ${q}` : ''}! Sua conta gratuita continua valendo. Se quiser falar de leilão de imóveis, é só escrever aqui.` };
+  }
   if (!modelo || !falas.length || !/ao vivo|palestra|\bsala\b|\baula\b/i.test(modelo.texto)) return null;
   const botoes = botoesDoModelo(modelo.texto).map(limpo);
   const ditas = falas.map(limpo);
