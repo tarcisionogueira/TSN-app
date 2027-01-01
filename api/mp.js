@@ -390,6 +390,8 @@ const MOTIVO_PROMO = {
   link_vencido: 'Este link promocional venceu.',
   link_ja_usado: 'Este link promocional já foi usado por outra pessoa.',
   so_para_explorador: 'Este link promocional é só para quem ainda não tem plano pago.',
+  lote_esgotado: 'As vagas deste lote da promoção acabaram. Você pode assinar pelo valor normal na página de Planos.',
+  lote_em_andamento: 'As últimas vagas deste lote estão em pagamento agora. Tente de novo em 30 minutos.',
   ja_assinou: 'Esta oferta é só para a primeira assinatura. Você pode assinar pelo valor normal na página de Planos.',
   cpf_ja_usou: 'Este CPF já usou esta oferta ou já tem assinatura.',
   falta_cpf: 'Complete o seu CPF no cadastro para usar esta oferta.',

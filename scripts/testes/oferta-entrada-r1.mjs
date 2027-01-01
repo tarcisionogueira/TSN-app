@@ -72,4 +72,16 @@ assert.match(envio, /^É só abrir este link e cadastrar o cartão\. São R\$ 1 
 assert.doesNotMatch(envio, /\?\s*$|Faz sentido/); assert.match(envio, /comprovante/);
 const comDuvida = segurarLinkVenda(iaR1, [N(ani().texto), C('Me manda o link. Serve para veículo?')], cat);
 if (RE_LINK_VENDA.test(comDuvida)) assert.match(comDuvida, /89,90/);
+// Lotes de vagas (01/01/2027, dono).
+const L = { ...of, validade_ate: '2027-02-01T03:00:00Z', lote_vagas: 50, lote_numero: 1 };
+assert.match(ani({ entrada: L }).texto, /Até 31\/01,[\s\S]*São 50 vagas neste 1º lote\./); assert.doesNotMatch(ani().texto, /vagas/);
+const cheia = ani({ entrada: { ...L, lote_esgotado_em: '2027-01-20T12:00:00Z' } });
+assert.equal(cheia.acao, 'aniversario_fechada'); assert.match(cheia.texto, /As 50 vagas do 1º lote da promoção de aniversário já acabaram/);
+assert.match(montarCatalogoWa({ planos, entrada: L }), /vagas do 1º lote/); assert.doesNotMatch(montarCatalogoWa({ planos, entrada: { ...L, lote_esgotado_em: 'x' } }), /PRIMEIRO MÊS/);
+assert.match(montarEmailR1({ nome: '', unsubUrl: 'u', oferta: L, cheio: 89.9 }).texto, /São 50 vagas neste lote, até 31\/01 ou até acabarem/);
+const { avisarLoteR1 } = await import('../../api/_lote-entrada.js');
+const roda = async (estado, push) => { const marc = []; const r = await avisarLoteR1(async (m, p, b) => { if (p.startsWith('perfis')) return [{ id: 'd' }]; if (b?.p_avisado) marc.push(b.p_avisado); return estado; }, async () => push); return [r, marc]; };
+assert.deepEqual(await roda({ avisar: null }, { enviados: 1 }), [null, []]);
+assert.deepEqual(await roda({ avisar: 'perto', lote: 1, vagas: 50, vendidas: 45 }, { enviados: 1, aparelhos: 1 }), ['perto', ['perto']]);
+assert.deepEqual(await roda({ avisar: 'acabou', lote: 1, vagas: 50 }, { enviados: 0, aparelhos: 1 }), [null, []]);
 console.log('oferta-entrada-r1: ok');
