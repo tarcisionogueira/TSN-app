@@ -4,6 +4,7 @@ import { Check, Zap, ShieldCheck, Users, TrendingUp, Clock, ArrowRight, AlertCir
 import { supabase } from '../utils/supabase';
 import { useCaptcha } from '../hooks/useCaptcha.jsx'; // #234: sem captchaToken o Supabase recusa login/cadastro
 import { PLANOS } from '../data/cursos';
+import { DESTAQUES_ENTRADA, vagasEPrazo } from '../data/ofertaEntrada';
 import { useAuth } from '../contexts/AuthContext';
 import { senhaForte, MSG_SENHA_FRACA } from '../lib/senha';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
@@ -112,8 +113,6 @@ export default function Promo() {
   const precoGarantido = ehPlano && descontoValido && Number(link.recorrente_preco) > 0 ? Number(link.recorrente_preco) : null;
   if (precoGarantido) precoPromo = precoGarantido;
   const entrada = !!precoGarantido && Number(link.promo_meses) === 1; // 1º mês promocional, depois o valor normal (30/12)
-  // Último dia da oferta: validade_ate é a meia-noite seguinte.
-  const ateQuando = link.validade_ate ? new Date(new Date(link.validade_ate).getTime() - 1000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }) : '';
   const temDesconto = precoPromo < precoOriginal;
   const pctDesconto = precoOriginal > 0 ? Math.round((1 - precoPromo / precoOriginal) * 100) : 0;
 
@@ -387,7 +386,7 @@ export default function Promo() {
               {/* No primeiro mês promocional o preço já está logo acima: aqui ficam só vagas, prazo e regras. */}
               {entrada ? (
                 <div style={{ marginTop: 16, padding: '12px 14px', background: '#f1f5f9', borderRadius: 10, fontSize: 14, color: '#334155', textAlign: 'left', lineHeight: 1.5 }}>
-                  {ateQuando && <div style={{ fontWeight: 800, color: '#111' }}>{link.lote_vagas ? `${link.lote_vagas} vagas neste lote, até ${ateQuando} ou até acabarem.` : `Até ${ateQuando}.`}</div>}
+                  <div style={{ fontWeight: 800, color: '#111' }}>{vagasEPrazo(link)}</div>
                   <div>Só para quem nunca assinou, uma vez por CPF. A cobrança é no cartão e você cancela quando quiser, sem multa.</div>
                 </div>
               ) : link.descricao_condicoes && (
@@ -429,10 +428,18 @@ export default function Promo() {
       {/* Recursos do plano */}
       <div style={{ maxWidth: 680, margin: '52px auto 0', padding: '0 20px' }}>
         <h2 style={{ color: 'white', fontSize: 22, fontWeight: 800, textAlign: 'center', marginBottom: 24 }}>
-          O que está incluído no {plano.nome}
+          {entrada ? 'O que você tem em mãos antes de dar o lance' : `O que está incluído no ${plano.nome}`}
         </h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }} className="promo-recursos">
-          {plano.recursos.map((r, i) => {
+          {entrada ? DESTAQUES_ENTRADA.map(([titulo, texto]) => (
+            <div key={titulo} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '16px', background: 'rgba(255,255,255,0.07)', borderRadius: 12, border: '1px solid rgba(255,255,255,0.12)' }}>
+              <Check size={20} color="#34d399" strokeWidth={3} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <div style={{ fontSize: 16, fontWeight: 800, color: 'white', lineHeight: 1.3 }}>{titulo}</div>
+                <div style={{ fontSize: 14, color: '#cbd5e1', lineHeight: 1.5, marginTop: 4 }}>{texto}</div>
+              </div>
+            </div>
+          )) : plano.recursos.map((r, i) => {
             const ativo = r.startsWith('✅');
             const texto = r.replace(/^[✅❌]\s*/, '') + (entrada && link.limite_relatorios > 0 && link.limite_relatorios < 10 && /^\D*10 relat/.test(r) ? ` (${link.limite_relatorios} no primeiro mês)` : '');
             return (
