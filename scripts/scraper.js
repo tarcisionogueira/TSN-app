@@ -9,6 +9,7 @@ import { createClient } from '@supabase/supabase-js';
 import { decodificarEntidades } from '../api/_texto-imovel.js';
 import { precoVendaDiretaSuperbid } from '../api/_superbid-preco.js';
 import { edificacaoNoAnuncio } from '../api/_tipo-edificado.js';
+import { desativarSemAtualizacao } from './lib/limpeza-sem-atualizacao.mjs';
 import https from 'https';
 import fs from 'fs';
 import path from 'path';
@@ -1907,16 +1908,10 @@ async function main() {
   // Leiloeiros consolidados no scraper-puppeteer.mjs (fonte única, diário 10h,
   // soft-deactivate). Este scraper cuida apenas da CEF para evitar dupla coleta.
 
-  // Desativa imóveis sem atualização há 90 dias (saíram das fontes).
-  // Obs: não existe coluna 'arrematado' na tabela — filtrar por ela quebrava
-  // a query e a desativação nunca rodava (imóveis obsoletos ficavam ativos).
-  const noventaDiasAtras = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-  const { error: errDesativar } = await supabase
-    .from('imoveis_leilao')
-    .update({ ativo: false })
-    .lt('atualizado_em', noventaDiasAtras)
-    .eq('ativo', true);
+  // Desativa imóveis sem atualização há 90 dias, poupando os que ainda têm leilão marcado.
+  const { data: obsoletos, error: errDesativar } = await desativarSemAtualizacao(supabase);
   if (errDesativar) console.error('Erro ao desativar obsoletos:', errDesativar.message);
+  else console.log(`🧹 ${obsoletos.length} lote(s) sem atualização há 90 dias e sem leilão futuro → sumiu_da_fonte`);
 
   console.log(`\n✅ Scraping concluído. ${total} imóveis GRAVADOS.\n`);
   // Sai com erro para o passo "Notify on failure" do workflow disparar. Antes, uma UF inteira
