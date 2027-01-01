@@ -5,6 +5,17 @@
 ---
 
 
+## 01/01/2027: promoção de aniversário, aula toda terça e oferta de cada aula
+- **Promoção de aniversário = Investidor Pro por R$ 1 no primeiro mês**, pelos 9 anos do dono nos leilões. Material só das redes: o Fred só fala dela se a pessoa
+  perguntar (`semPromoNaoPedida`). Lotes reais de 50 vagas: cheio, o checkout recusa; outro lote só com ok do dono. Ainda DESLIGADA; o 1º abre em 08/01 8h07
+  (tarefa desta sessão: `oferta_entrada_abrir_lote('2027-01-31')`). E-mail e WhatsApp do R$ 1 (outra sessão) não saem sem ok novo.
+- **Fred nunca diz vendas feitas nem vagas restantes** (diretriz 95). Só o dono vê, pelo aviso no celular.
+- **Aula gratuita toda terça, 20h, gravada:** não escrever "ao vivo" nem "gravada" no material; quem pergunta direto ouve "Não é ao vivo, é uma aula online com
+  hora marcada". Cadastradas 05, 12, 19 e 26/01, mesmo grupo. A IA lê só a próxima; convite de uma aula não vale como vaga na seguinte (`aulaAnterior`).
+- **Todo webinário tem a mesma oferta e os mesmos bônus:** R$ 997, terça 20h até quinta 23h59. Aula nova = linha em `wa_lancamentos` + `oferta_da_palestra(data)`.
+- **Disparo pago no WhatsApp: 1 por mês.** O de janeiro fica para a segunda quinzena, data a combinar (#901).
+- **Pendências no banco:** #901, #913, #914 (data da página a cada terça) e as datas dos dois encontros ao vivo do bônus. Sessão aberta até 11/01: as tarefas programadas rodam nela.
+
 ## 30/12: aviso no celular quando alguém demonstra interesse no Instagram e ninguém responde
 - **Achado:** um "Sim" ficou sem resposta porque a automação da Homio não o cobria (post e/ou palavra; a tela dela não é visível daqui). O aviso de
   29/12 só valia para `analise_de_caso`, e quase todo comentário curto cai em `outro`.
