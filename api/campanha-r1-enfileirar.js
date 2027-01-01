@@ -31,9 +31,10 @@ export function montarEmailR1({ nome, unsubUrl, oferta, cheio }) {
   const link = `${SITE}/?utm_source=email&utm_medium=campanha&utm_campaign=pro_primeiro_mes#/promo/${oferta.codigo}`;
   const saudacao = n ? `Olá, ${n}, tudo bem?` : 'Olá, tudo bem?';
   const corpo = [
-    'Você já tem conta gratuita no BidPro. Agora pode conhecer o Investidor Pro, o plano que analisa o imóvel de leilão com você antes do lance.',
+    'Em fevereiro faz 9 anos que comecei nos leilões. Para marcar a data, abri uma condição especial para você conhecer o Investidor Pro, o plano que analisa o imóvel de leilão com você antes do lance.',
     `O primeiro mês custa ${de}. A partir do segundo, são ${por} por mês, no mesmo cartão. Você cancela quando quiser, sem multa.`,
-    `Nesse primeiro mês, dá para fazer até ${oferta.limite_relatorios} análises de mercado e ${oferta.limite_relatorios} de documentos. Elas mostram quanto o imóvel vale e o que o edital e a matrícula dizem.`,
+    // 01/01/2027 (dono): a conta gratuita não tem mais análises; o limite é do primeiro mês pago e precisa estar dito antes da compra.
+    `As análises não fazem parte da sua conta gratuita. Com o Investidor Pro, você faz até ${oferta.limite_relatorios} de mercado e ${oferta.limite_relatorios} de documentos no primeiro mês e vê quanto o imóvel vale e o que o edital e a matrícula dizem.`,
     `A oferta vai até ${ate} e é só para quem nunca assinou.`,
   ];
   const assunto = `${n ? `${n}, c` : 'C'}onheça o Investidor Pro por ${de} no primeiro mês`;

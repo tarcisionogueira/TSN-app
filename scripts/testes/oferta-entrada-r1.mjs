@@ -26,7 +26,7 @@ const of = { codigo: 'PRO1-TESTE', recorrente_preco: 1, limite_relatorios: 3, va
 assert.equal(ultimoDia(of.validade_ate), '20/01');
 const em = montarEmailR1({ nome: 'ANA <b>', unsubUrl: 'https://x/u', oferta: of, cheio: 89.9 });
 assert.equal(em.assunto, 'Ana, conheça o Investidor Pro por R$ 1 no primeiro mês');
-for (const s of [em.html, em.texto]) { assert.match(s, /R\$ 1\. A partir do segundo, são R\$ 89,90 por mês/); assert.match(s, /até 20\/01/); assert.match(s, /#\/promo\/PRO1-TESTE/); assert.match(s, /https:\/\/x\/u/); }
+for (const s of [em.html, em.texto]) { assert.match(s, /R\$ 1\. A partir do segundo, são R\$ 89,90 por mês/); assert.match(s, /até 20\/01/); assert.match(s, /9 anos que comecei nos leilões/); assert.match(s, /não fazem parte da sua conta gratuita/); assert.match(s, /#\/promo\/PRO1-TESTE/); assert.match(s, /https:\/\/x\/u/); }
 assert.match(montarEmailR1({ nome: '', unsubUrl: 'u', oferta: of, cheio: 89.9 }).assunto, /^Conheça/);
 const msg = [{ autor: 'equipe', texto: 'Até 20/01, dá para usar o Investidor Pro por R$ 1 no primeiro mês.\n\n[Quero conhecer · Agora não]' }];
 assert.equal(respostaDoBotao({ falas: ['Agora não'], nossas: msg, nome: 'Ana' })?.acao, 'agora_nao_r1');
