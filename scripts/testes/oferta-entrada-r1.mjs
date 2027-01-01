@@ -55,7 +55,7 @@ assert.equal(ani({ jaAssinou: true }), null); assert.equal(ani({ cheio: null }),
 assert.equal(ani({ falas: ['Hoje é aniversário da minha filha'] }), null);
 assert.equal(ani({ falas: ['Promoção de aniversário? Já fui assinante, vale?'] }), null);
 assert.equal(ani({ nossas: [{ autor: 'ia', texto: ani().texto }] }), null);
-assert.match(cat, /PROMOÇÃO DE ANIVERSÁRIO/);
+assert.match(cat, /PROMOÇÃO DE ANIVERSÁRIO/); assert.match(cat, /9 anos do Tarcísio/); assert.match(ani().texto, /9 anos do Tarcísio nos leilões/);
 assert.match(segurarLinkVenda('Boa!', [C('promoção de aniversário'), N(ani().texto), C('Alugar. Me manda o link')], cat), /#\/promo\/PRO1-TESTE/);
 // "E se eu esquecer de cancelar?": resposta fixa, só na oferta do R$ 1 e quando é a única pergunta.
 const { respostaEsqueceuCancelar } = await import('../../api/_wa-venda.js');
