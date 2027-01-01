@@ -16,17 +16,19 @@ assert.ok(passoDaEntrada({ pagoEm: '2027-01-31T12:00:00Z', agora: d('2027-02-01T
 assert.match(corpoAvisoEntrada({ nome: 'Ana Teste', plano: 'Investidor Pro', cheio: 89.9, data: '10/02/2027' }), /89,90/);
 const planos = [{ plano_key: 'top2', nome: 'Investidor Pro', preco: 89.9, ativo: true }];
 assert.doesNotMatch(montarCatalogoWa({ planos }), /PRIMEIRO MÊS/);
-const c = montarCatalogoWa({ planos, entrada: { codigo: 'PRO1-TESTE', recorrente_preco: 1, limite_relatorios: 3, validade_ate: '2027-01-15T03:00:00Z' } });
+const c = montarCatalogoWa({ planos, entrada: { codigo: 'PRO1-TESTE', recorrente_preco: 1, limite_relatorios: 10, validade_ate: '2027-01-15T03:00:00Z' } });
 assert.match(c, /R\$ 1,00 hoje e R\$ 89,90 por mês/); assert.match(c, /até 14\/01, às 23:59/); assert.match(c, /#\/promo\/PRO1-TESTE/);
 assert.ok(RE_LINK_VENDA.test('https://www.bidprobrasil.com.br/?utm_source=whatsapp#/promo/PRO1-TESTE'));
 // 01/01/2027: e-mail da campanha (R$ 1 sempre com os R$ 89,90 e o prazo certo) e o botão "Agora não".
 const { montarEmailR1, ultimoDia } = await import('../../api/campanha-r1-enfileirar.js');
 const { respostaDoBotao } = await import('../../api/_wa-fluxo.js');
-const of = { codigo: 'PRO1-TESTE', recorrente_preco: 1, limite_relatorios: 3, validade_ate: '2027-01-21T03:00:00Z' };
+const of = { codigo: 'PRO1-TESTE', recorrente_preco: 1, limite_relatorios: 10, validade_ate: '2027-01-21T03:00:00Z' };
 assert.equal(ultimoDia(of.validade_ate), '20/01');
 const em = montarEmailR1({ nome: 'ANA <b>', unsubUrl: 'https://x/u', oferta: of, cheio: 89.9 });
 assert.equal(em.assunto, 'Ana, conheça o Investidor Pro por R$ 1 no primeiro mês');
 for (const s of [em.html, em.texto]) { assert.match(s, /R\$ 1\. A partir do segundo, são R\$ 89,90 por mês/); assert.match(s, /até 20\/01/); assert.match(s, /9 anos que comecei nos leilões/); assert.match(s, /não fazem parte da sua conta gratuita/); assert.match(s, /#\/promo\/PRO1-TESTE/); assert.match(s, /https:\/\/x\/u/); }
+assert.match(em.texto, /até 10 de mercado e 10 de documentos já no primeiro mês/); assert.doesNotMatch(em.texto, /vagas/);
+assert.match(montarEmailR1({ nome: 'Ana', unsubUrl: 'u', oferta: { ...of, lote_vagas: 50 }, cheio: 89.9 }).texto, /São 50 vagas, só para quem nunca assinou\. A oferta vai até 20\/01 ou até as vagas acabarem/);
 assert.match(montarEmailR1({ nome: '', unsubUrl: 'u', oferta: of, cheio: 89.9 }).assunto, /^Conheça/);
 const msg = [{ autor: 'equipe', texto: 'Até 20/01, dá para usar o Investidor Pro por R$ 1 no primeiro mês.\n\n[Quero conhecer · Agora não]' }];
 assert.equal(respostaDoBotao({ falas: ['Agora não'], nossas: msg, nome: 'Ana' })?.acao, 'agora_nao_r1');
@@ -34,7 +36,7 @@ assert.equal(respostaDoBotao({ falas: ['Quero conhecer'], nossas: msg }), null);
 assert.equal(respostaDoBotao({ falas: ['Agora não', 'quanto custa?'], nossas: msg }), null);
 // 01/01/2027: pediu o link → vai o do R$ 1, nunca o do preço cheio; ex-assinante e anual ficam com o normal.
 const { segurarLinkVenda } = await import('../../api/_wa-venda.js');
-const cat = montarCatalogoWa({ planos, entrada: { codigo: 'PRO1-TESTE', recorrente_preco: 1, limite_relatorios: 3, validade_ate: '2027-01-15T03:00:00Z' } });
+const cat = montarCatalogoWa({ planos, entrada: { codigo: 'PRO1-TESTE', recorrente_preco: 1, limite_relatorios: 10, validade_ate: '2027-01-15T03:00:00Z' } });
 const N = (conteudo) => ({ autor_tipo: 'ia', conteudo }); const C = (conteudo) => ({ autor_tipo: 'cliente', conteudo });
 const ofe = N('O Investidor Pro é R$ 1 no primeiro mês e R$ 89,90 por mês a partir do segundo. Quer morar, alugar ou revender?');
 const r = segurarLinkVenda('Show, Rui! É isso que você procura?', [ofe, C('Revender. Pode mandar o link')], cat);
