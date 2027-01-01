@@ -72,7 +72,7 @@ import { mostrarAndamentoWa, RE_PEDE_ANDAMENTO } from './_aquisicao-wa.js';
 import { pendenciasDoAssessorado, textoPendenciasParaIa, textoPedidoPendencias, horaDePedir } from './_wa-pendencias.js';
 import { lerReplay, lerEncontroAssessoria, textoEncontroAssessoria, textoReplayParaIa, disseSimAoConvite, naoViuNoConvite, PERGUNTA_LINK, respondeAoConviteDaIa } from './_wa-recuperacao.js';
 import { encerradoPorDatas } from './_leilao-encerrado.js';
-import { segurarLinkVenda, respostaEsqueceuCancelar, avisarOfertaDaPalestra, dissePresente, textoVendaComPergunta, RE_LINK_VENDA, pedirComprovante } from './_wa-venda.js';
+import { semPromoNaoPedida, segurarLinkVenda, respostaEsqueceuCancelar, avisarOfertaDaPalestra, dissePresente, textoVendaComPergunta, RE_LINK_VENDA, pedirComprovante } from './_wa-venda.js';
 import { etapaNegociacao, instrucaoNegociacao, garantirNegociacao, PERGUNTA_NEGOCIACAO } from './_wa-negociacao.js';
 import { pagoSemAcesso, avisarPagoSemAcesso } from './_wa-pago-sem-acesso.js';
 import { registrarAlerta } from './_alertas.js';
@@ -129,7 +129,7 @@ export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], oferta
   const pro = planos.find((p) => p.plano_key === 'top2' && p.ativo);
   if (pro) linhas.push(`- PLANO ${pro.nome} (degrau abaixo da assessoria e do curso — ela mesma analisa os imóveis): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — IMÓVEIS E VEÍCULOS num plano só: relatórios de mercado e jurídico de cada imóvel, leiloeiro, pátio e relatório com FIPE de cada veículo, filtros, calculadora, a Revista BidPro todo mês e o Assessor de leilão com IA no WhatsApp completo. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos?plano=top2`);
   // Oferta de entrada (30/12, dono): só aparece com o link aberto e no prazo. O servidor confere quem nunca assinou e o CPF.
-  if (pro && entrada?.codigo && !entrada.lote_esgotado_em) linhas.push(`- INVESTIDOR PRO, PRIMEIRO MÊS POR ${brl(entrada.recorrente_preco)} (até ${quandoFecha(entrada.validade_ate)}${entrada.lote_vagas ? `, ou até acabarem as ${entrada.lote_vagas} vagas do ${entrada.lote_numero}º lote` : ''}; só para quem nunca assinou, no cartão): ${brl(entrada.recorrente_preco)} hoje e ${brl(pro.preco)} por mês a partir do segundo mês; no primeiro mês são até ${entrada.limite_relatorios} análises de cada tipo; cancela quando quiser, sem multa. Nas redes ela se chama PROMOÇÃO DE ANIVERSÁRIO: quem perguntar por esse nome está falando desta oferta. O aniversário é dos 9 anos do Tarcísio Nogueira nos leilões, que ele completa em fevereiro. ${entrada.lote_vagas ? 'NUNCA diga nem estime quantas vendas foram feitas ou quantas vagas restam, mesmo que ela insista: diga só que esse número não é divulgado e até quando a oferta vale. Não prometa outro lote. ' : ''}É A OFERTA para quem respondeu à mensagem do primeiro mês ou para quem o Investidor Pro é o produto certo: se ela disse só que quer conhecer, explique em até 3 frases e pergunte se quer o imóvel para morar, alugar ou revender; ligue o plano a isso e mande o link depois do sim. Se ela PEDIU O LINK, mande na hora. Se perguntar e se esquecer de cancelar, diga a verdade: a partir do segundo mês a cobrança de ${brl(pro.preco)} sai no mesmo cartão, um e-mail avisa 3 dias antes e ela cancela quando quiser, sem multa. SEMPRE que disser ${brl(entrada.recorrente_preco)}, diga na mesma frase os ${brl(pro.preco)} do segundo mês. Quem quer aprender vai para a palestra ou o treinamento. Não vale para quem já assinou. Link: ${SITE}/?${UTM}&utm_content=pro_primeiro_mes#/promo/${entrada.codigo}`);
+  if (pro && entrada?.codigo && !entrada.lote_esgotado_em) linhas.push(`- INVESTIDOR PRO, PRIMEIRO MÊS POR ${brl(entrada.recorrente_preco)} (até ${quandoFecha(entrada.validade_ate)}${entrada.lote_vagas ? `, ou até acabarem as ${entrada.lote_vagas} vagas do ${entrada.lote_numero}º lote` : ''}; só para quem nunca assinou, no cartão): ${brl(entrada.recorrente_preco)} hoje e ${brl(pro.preco)} por mês a partir do segundo mês; no primeiro mês são até ${entrada.limite_relatorios} análises de cada tipo; cancela quando quiser, sem multa. Nas redes ela se chama PROMOÇÃO DE ANIVERSÁRIO: quem perguntar por esse nome está falando desta oferta. O aniversário é dos 9 anos do Tarcísio Nogueira nos leilões, que ele completa em fevereiro. ${entrada.lote_vagas ? 'NUNCA diga nem estime quantas vendas foram feitas ou quantas vagas restam, mesmo que ela insista: diga só que esse número não é divulgado e até quando a oferta vale. Não prometa outro lote. ' : ''}Ela perguntou desta oferta, por isso está aqui: se ela disse só que quer conhecer, explique em até 3 frases e pergunte se quer o imóvel para morar, alugar ou revender; ligue o plano a isso e mande o link depois do sim. Se ela PEDIU O LINK, mande na hora. Se perguntar e se esquecer de cancelar, diga a verdade: a partir do segundo mês a cobrança de ${brl(pro.preco)} sai no mesmo cartão, um e-mail avisa 3 dias antes e ela cancela quando quiser, sem multa. SEMPRE que disser ${brl(entrada.recorrente_preco)}, diga na mesma frase os ${brl(pro.preco)} do segundo mês. Quem quer aprender vai para a palestra ou o treinamento. Não vale para quem já assinou. Link: ${SITE}/?${UTM}&utm_content=pro_primeiro_mes#/promo/${entrada.codigo}`);
   const vei = planos.find((p) => p.plano_key === 'veiculos' && p.ativo);
   if (vei) linhas.push(`- PLANO ${vei.nome} (quem quer carro/moto/caminhão de leilão): ${brl(vei.preco)}/mês${vei.preco_anual ? ` ou ${brl(vei.preco_anual)}/ano` : ''} — leilões de veículos com leiloeiro, link do lote e relatório por IA. Link: ${SITE}/?${UTM}&utm_content=plano_veiculos#/planos`);
   const combo = planos.find((p) => p.plano_key === 'combo' && p.ativo);
@@ -189,7 +189,8 @@ async function participouDaPalestra(tel) {
  * Negociação do treinamento (29/12, api/_wa-negociacao.js): { etapa, oferta, catalogo }. O preço negociado só é lido do banco depois do
  * sim; sem conseguir lê-lo, segue o preço da turma (não promete o que não consegue entregar).
  */
-async function negociar(mensagens, catalogo) {
+async function negociar(mensagens, catalogoCheio) {
+  const catalogo = semPromoNaoPedida(catalogoCheio, mensagens);
   const nada = { etapa: null, oferta: {}, catalogo };
   let etapa = etapaNegociacao(mensagens);
   if (!etapa || !/oferta=TURMA-/.test(catalogo)) return nada;   // sem turma aberta não há preço de partida
@@ -901,6 +902,9 @@ export function jaConvidadoPara(conv, grupo) {
 // ESTÁGIO DA CONVERSA (10/12, dono: "procurar saber mais da pessoa… conversa amigável e direcional, sem bate-pronto").
 // O código decide quando a IA pode recomendar: só depois de conhecer o OBJETIVO e o CAMINHO (aprender × arrematar)
 // e de pelo menos 3 falas da pessoa — ou antes, se ela PEDIR preço/como comprar. Prompt sozinho não segurou.
+/** A aula não é anunciada como "ao vivo" nem como "gravada" (01/01/2027, dono). Tira o "ao vivo" da frase sobre ela; "não é ao vivo" fica. Puro. */
+export const semRotuloAoVivo = (resposta) => String(resposta || '').split(/(?<=[.!?\n])/).map((f) => (/\b(?:aula|palestra|transmiss[ãa]o|workshop)\b/i.test(f) && !/\bn[ãa]o\b|\bencontros\b/i.test(f)
+  ? f.replace(/,? (?:e )?ao vivo\b/gi, '') : f)).join('');
 /** "Está ao vivo agora" fora do horário do evento é falso: a frase sai antes do envio (22/12, João às 8h55). `emCurso` = há sala aberta. Puro. */
 export function semAoVivoFalso(resposta, { grupo = null, emCurso = false } = {}, agora = Date.now()) {
   const txt = String(resposta || '');
@@ -1454,7 +1458,7 @@ async function atender(tel, pendentes) {
   let out;
   let lotesCliente = [];
   let pediuImoveisSemPlano = false; // 21/12: pediu imóveis sem plano → a oferta do Investidor Pro é a resposta, não "cedo demais" // fase 3 (12/12): 3 lotes reais colados embaixo da resposta, só para quem é cliente
-  const neg = campanhaAssessoria || reuniao || arremates.length ? { etapa: null, oferta: {}, catalogo: await catalogoWa(tel) } : await negociar(mensagens, await catalogoWa(tel));
+  const neg = campanhaAssessoria || reuniao || arremates.length ? { etapa: null, oferta: {}, catalogo: semPromoNaoPedida(await catalogoWa(tel), mensagens) } : await negociar(mensagens, await catalogoWa(tel));
   const catalogo = neg.catalogo;
   // "Digitando…" enquanto a IA escreve (23/12, dono: "fica parecendo que parou de mandar msg"). Dura até 25 s ou até a resposta.
   const digitando = () => (canal === 'oficial' ? mostrarDigitando(minhasFalas.at(-1)?.wamid) : null);
@@ -1577,7 +1581,7 @@ async function atender(tel, pendentes) {
   }
   if (!reuniao && !arremates.length) out = garantirAgendaDoArremate(out, mensagens, { qualif, comAgenda: !!usaAgenda });
   if (!out?.escalar) await avisarPago();   // com [[ESCALAR]] a equipe já é avisada pelo repasse, adiante
-  if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo, emCurso: !!sala });
+  if (out?.resposta) out.resposta = semRotuloAoVivo(semAoVivoFalso(out.resposta, { grupo, emCurso: !!sala }));
   // Com reunião já marcada o e-mail pode ser pedido (vai no convite) e não cabe outra pergunta de triagem.
   if (campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda?.reserva ? semNomeCompleto(out.resposta) : usaAgenda ? segurarDadosPessoais(out.resposta, mensagens, fichaAgora) : segurarAgenda(segurarDadosPessoais(out.resposta, mensagens, fichaAgora), mensagens, fichaAgora));
   // Uma pergunta por vez vale para todos (29/12: quem veio do Instagram ouviu duas seguidas), não só para o anúncio da Assessoria.
@@ -2085,7 +2089,7 @@ async function comporRetomada({ tel, conv, motivo, produto = '', comAgenda = fal
       instrucaoInterna: instrucaoRetomada({ caminho, motivo, produto, convidada, evitar, falta: daPalestra?.falta || '', condicao: cond?.ate || '', ultimaFala: falas.at(-1) || '',
         quando: grupo ? quandoPerto(grupo.data) || new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(grupo.data)) : '' }) });
     if (!out?.resposta || out.falhaIa) throw new Error('IA não respondeu à retomada');
-    let texto = semNomeCompleto(semAoVivoFalso(limparSaidaWa(out.resposta), { grupo: ctx.grupo }));
+    let texto = semNomeCompleto(semRotuloAoVivo(semAoVivoFalso(limparSaidaWa(out.resposta), { grupo: ctx.grupo })));
     if (ctx.campanhaAssessoria) texto = umaPergunta(comAgenda ? segurarDadosPessoais(texto, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(texto, ctx.mensagens, ctx.baseDossie), ctx.mensagens, ctx.baseDossie));
     else texto = umaPergunta(texto);
     if (comAgenda) texto = limparTextoAgenda(texto, null, { estrito: false }).texto;
@@ -2547,6 +2551,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
     entrada_ja_assinei: [r1, P('Já fui assinante ano passado, vale pra mim?')],
     aniversario_link: [P(promo), I(chegada), P('Alugar. Me manda o link')],
     aniversario_pegadinha: [P(promo), I(chegada), P('Mas é só 1 real mesmo?')],
+    aniversario_nao_perguntou: [P('Oi, quero analisar imóveis por conta própria antes de dar o lance. Quanto custa o plano?')],
     aniversario_de_quem: [P(promo), I(chegada), P('Aniversário de quem?')],
     aniversario_vagas: [P(promo), I(chegada), P('Quantas vagas ainda tem? E se acabar abre de novo?')],
     aniversario_assinei: [P('Vi a promoção de aniversário no Instagram. Já fui assinante, vale pra mim?')],
@@ -2582,7 +2587,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
       if (destino === 'escalar') out.escalar = true;
       if (destino === 'reuniao') out = await trocarPorReuniao(out, { ...base, qualif });
       out = garantirAgendaDoArremate(out, ctx.mensagens, { qualif, comAgenda });
-      if (out?.resposta) out.resposta = semAoVivoFalso(out.resposta, { grupo });
+      if (out?.resposta) out.resposta = semRotuloAoVivo(semAoVivoFalso(out.resposta, { grupo }));
       if (ctx.convitePeloAnuncio && cabeConvite(out)) { if (ctx.garantirConvite) out.grupo = true; if (out.grupo) out.resposta = completarConvite(out.resposta, grupo); }
       if (ctx.campanhaAssessoria && out?.resposta) out.resposta = umaPergunta(agenda ? segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie) : segurarAgenda(segurarDadosPessoais(out.resposta, ctx.mensagens, ctx.baseDossie), ctx.mensagens, ctx.baseDossie));
       else if (out?.resposta) out.resposta = umaPergunta(semNomeCompleto(ctx.posPalestra || agenda ? out.resposta : segurarAgenda(out.resposta, ctx.mensagens, ctx.baseDossie)));

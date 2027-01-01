@@ -43,6 +43,16 @@ const RE_OUTRO_CAMINHO = /\[\[(?:ESCALAR|COMPRAR_OU_EQUIPE|BUG|ENCERRAR)|\/agend
 // Primeiro mês por R$ 1 (01/01/2027): quem recebeu essa oferta tem de receber o link DELA; o do plano cobraria o preço cheio.
 const RE_LINK_ENTRADA = /https?:\/\/\S*#\/promo\/\S+/i;
 const RE_LINK_PRO = /https?:\/\/\S*utm_content=plano_pro\S*/i;
+/**
+ * PROMOÇÃO SÓ PARA QUEM PERGUNTA (01/01/2027, dono): o R$ 1 é divulgado à parte, nas redes, e não convive com a aula nem com o curso. Sem a
+ * pessoa falar dela (ou ter recebido a nossa mensagem dela), a linha sai do catálogo e a IA nem sabe que existe. Puro.
+ */
+const RE_PROMO_R1 = /anivers[áa]rio|R\$\s?1(?:,00)?(?![\d.,]*\d)|\b(?:1|um) real\b|\bpromo\S*.{0,40}\b(?:instagram|insta|facebook|redes?|post|stor(?:y|ies))\b|\b(?:instagram|insta|facebook|redes?|post|stor(?:y|ies))\b.{0,40}\bpromo/i;
+export function semPromoNaoPedida(catalogo = '', mensagens = []) {
+  const falou = mensagens.some((m) => (m.autor_tipo === 'cliente' ? RE_PROMO_R1.test(String(m.conteudo || ''))
+    : /R\$\s?1(?:,00)?(?![\d.,]*\d)/.test(String(m.conteudo || '')) && /primeiro m[êe]s/i.test(String(m.conteudo || ''))));
+  return falou ? catalogo : String(catalogo || '').split('\n').filter((l) => !l.startsWith('- INVESTIDOR PRO, PRIMEIRO MÊS POR')).join('\n');
+}
 /** O link do primeiro mês, se ele está no catálogo, nós o oferecemos nesta conversa e ela não é ex-assinante nem quer o anual. Puro. */
 export function linkDaEntrada(mensagens = [], catalogo = '') {
   const link = String(catalogo).match(RE_LINK_ENTRADA)?.[0];

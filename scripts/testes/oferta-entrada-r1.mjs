@@ -84,4 +84,11 @@ const roda = async (estado, push) => { const marc = []; const r = await avisarLo
 assert.deepEqual(await roda({ avisar: null }, { enviados: 1 }), [null, []]);
 assert.deepEqual(await roda({ avisar: 'perto', lote: 1, vagas: 50, vendidas: 45 }, { enviados: 1, aparelhos: 1 }), ['perto', ['perto']]);
 assert.deepEqual(await roda({ avisar: 'acabou', lote: 1, vagas: 50 }, { enviados: 0, aparelhos: 1 }), [null, []]);
+// Promoção só para quem pergunta, e aula sem rótulo de "ao vivo" (01/01/2027, dono).
+const { semPromoNaoPedida } = await import('../../api/_wa-venda.js'); const { semRotuloAoVivo } = await import('../../api/whatsapp-responder.js');
+for (const f of ['Quanto custa o plano?', 'Tenho R$ 100 mil', 'Oi, vim pelo Instagram', 'Tem desconto?', 'Tenho R$ 1.500']) assert.doesNotMatch(semPromoNaoPedida(cat, [C(f)]), /PRIMEIRO MÊS/, f);
+for (const f of ['Quero saber da promoção de aniversário', 'Vi a promoção no Instagram', 'É 1 real mesmo?', 'Quero conhecer o Investidor Pro por R$ 1 no primeiro mês.']) assert.match(semPromoNaoPedida(cat, [C(f)]), /PRIMEIRO MÊS/, f);
+assert.match(semPromoNaoPedida(cat, [ofe, C('Quero conhecer')]), /PRIMEIRO MÊS/); assert.match(semPromoNaoPedida(cat, [C('oi')]), /PLANO Investidor Pro/);
+assert.equal(semRotuloAoVivo('A aula online e ao vivo é terça, às 20h. Quer ir?'), 'A aula online é terça, às 20h. Quer ir?');
+assert.equal(semRotuloAoVivo('A palestra não é ao vivo.'), 'A palestra não é ao vivo.');
 console.log('oferta-entrada-r1: ok');
