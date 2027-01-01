@@ -110,6 +110,7 @@ export default function Promo() {
   // mostra exatamente esse valor, não uma conta de desconto que poderia divergir.
   const precoGarantido = ehPlano && descontoValido && Number(link.recorrente_preco) > 0 ? Number(link.recorrente_preco) : null;
   if (precoGarantido) precoPromo = precoGarantido;
+  const entrada = !!precoGarantido && Number(link.promo_meses) === 1; // 1º mês promocional, depois o valor normal (30/12)
   const temDesconto = precoPromo < precoOriginal;
   const pctDesconto = precoOriginal > 0 ? Math.round((1 - precoPromo / precoOriginal) * 100) : 0;
 
@@ -349,7 +350,7 @@ export default function Promo() {
       <div style={{ textAlign: 'center', padding: '60px 20px 0', maxWidth: 720, margin: '0 auto' }}>
         {temDesconto && (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#dc2626', color: 'white', fontSize: 13, fontWeight: 800, padding: '6px 16px', borderRadius: 20, marginBottom: 20, textTransform: 'uppercase', letterSpacing: 1 }}>
-            <Zap size={14} /> Oferta especial, {pctDesconto}% de desconto
+            <Zap size={14} /> {entrada ? `Primeiro mês por R$ ${fmtPreco(precoPromo)}` : `Oferta especial, ${pctDesconto}% de desconto`}
           </div>
         )}
         <div style={{ fontSize: 52, marginBottom: 12 }}>{ICONE_PLANO[link.produto] || '🎯'}</div>
@@ -364,15 +365,15 @@ export default function Promo() {
         <div style={{ background: 'white', borderRadius: 20, padding: '32px 36px', display: 'inline-block', minWidth: 320, boxShadow: '0 24px 60px rgba(0,0,0,0.4)' }}>
           {temDesconto ? (
             <>
-              <div style={{ fontSize: 13, color: '#94a3b8', fontWeight: 600, marginBottom: 4 }}>
+              {!entrada && <div style={{ fontSize: 13, color: '#94a3b8', fontWeight: 600, marginBottom: 4 }}>
                 Valor cheio: <span style={{ textDecoration: 'line-through' }}>R$ {fmtPreco(precoOriginal)}{plano.periodicidade}</span>
-              </div>
-              <div style={{ fontSize: 13, color: '#059669', fontWeight: 800, marginBottom: 2 }}>Você paga</div>
+              </div>}
+              <div style={{ fontSize: 13, color: '#059669', fontWeight: 800, marginBottom: 2 }}>{entrada ? 'No primeiro mês' : 'Você paga'}</div>
               <div style={{ fontSize: 48, fontWeight: 900, color: '#059669', lineHeight: 1 }}>
                 R$ {fmtPreco(precoPromo)}
               </div>
-              <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>{plano.periodicidade}</div>
-              {precoGarantido && (
+              <div style={{ fontSize: entrada ? 18 : 13, color: entrada ? '#111' : '#64748b', fontWeight: entrada ? 800 : 400, marginTop: 6 }}>{entrada ? `Depois, R$ ${fmtPreco(precoOriginal)} por mês` : plano.periodicidade}</div>
+              {precoGarantido && !entrada && (
                 <div style={{ marginTop: 14, padding: '10px 14px', background: '#ecfdf5', borderRadius: 10, fontSize: 13, color: '#065f46', fontWeight: 600, textAlign: 'left', lineHeight: 1.5 }}>
                   ✅ Promoção válida por 12 meses, enquanto a assinatura estiver ativa e com o pagamento em dia.
                   Se o pagamento falhar e a assinatura for interrompida, o benefício é perdido e uma nova
@@ -423,7 +424,7 @@ export default function Promo() {
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }} className="promo-recursos">
           {plano.recursos.map((r, i) => {
             const ativo = r.startsWith('✅');
-            const texto = r.replace(/^[✅❌]\s*/, '');
+            const texto = r.replace(/^[✅❌]\s*/, '') + (entrada && /^\D*10 relat/.test(r) ? ` (${link.limite_relatorios || 3} no primeiro mês)` : '');
             return (
               <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '12px 14px', background: ativo ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.02)', borderRadius: 10, border: `1px solid ${ativo ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.04)'}` }}>
                 <span style={{ fontSize: 16, flexShrink: 0, marginTop: 1 }}>{ativo ? '✅' : '❌'}</span>

@@ -72,10 +72,72 @@ function corpoAviso({ nome, plano, promo, cheio, data }) {
   </div>`;
 }
 
+// O webhook nunca preencheu `valor_contratado`; o valor do mandato está em dados_mp. Comparar só com a coluna fazia o reajuste nunca acontecer (30/12).
+export const valorDoMandato = (s) => Number(s?.valor_contratado) || Number(s?.dados_mp?.auto_recurring?.transaction_amount) || 0;
+
+/**
+ * OFERTA DE ENTRADA (30/12, dono): R$ 1 no 1º mês, valor normal a partir do 2º. O mandato sobe para o valor normal assim que o 1º pagamento
+ * é aprovado (não no fim do mês: sobra quase um mês para tentar de novo), e a pessoa recebe um aviso 3 dias antes da cobrança cheia.
+ */
+export const AVISO_ENTRADA_DIAS = 3;
+export function passoDaEntrada({ pagoEm, reajustado, avisado, agora = Date.now() }) {
+  if (!pagoEm) return { subir: false, avisar: false, fim: null };
+  const fim = new Date(pagoEm); const dia = fim.getUTCDate();
+  fim.setUTCMonth(fim.getUTCMonth() + 1); if (fim.getUTCDate() !== dia) fim.setUTCDate(0);
+  return { subir: !reajustado, avisar: !avisado && agora >= fim.getTime() - AVISO_ENTRADA_DIAS * DIA && agora < fim.getTime(), fim };
+}
+async function processarEntrada(res) {
+  const usos = await getJson(`promo_plano_uso?meses=eq.1&inicio=gte.${new Date(Date.now() - 60 * DIA).toISOString()}&select=user_id,codigo,preco,inicio`);
+  if (!usos.length) return;
+  const [plano] = await getJson('planos_config?plano_key=eq.top2&select=nome,preco');
+  const cheio = Number(plano?.preco) || 0;
+  for (const u of usos) {
+    const subs = await getJson(`mp_assinaturas?user_id=eq.${u.user_id}&status=eq.authorized&plano_key=eq.top2&criado_em=gte.${new Date(Date.parse(u.inicio) - DIA).toISOString()}&select=mp_assinatura_id,valor_contratado,dados_mp`);
+    const [pago] = await getJson(`mp_pagamentos?user_id=eq.${u.user_id}&status=eq.approved&plano_key=eq.top2&origem=eq.recorrente&criado_em=gte.${new Date(Date.parse(u.inicio) - DIA).toISOString()}&select=criado_em,valor&order=criado_em.asc&limit=1`);
+    for (const s of subs) {
+      const id = s.mp_assinatura_id;
+      try {
+        const reajustado = !!(await marcadoEm(id, 'promo_reajuste:entrada'));
+        if (!reajustado && Math.abs(valorDoMandato(s) - Number(u.preco)) >= 0.05) continue; // mandato de outro valor não é desta oferta
+        const p = passoDaEntrada({ pagoEm: pago?.criado_em, reajustado, avisado: !!(await marcadoEm(id, 'promo_aviso:entrada')) });
+        if (!p.fim) continue;
+        res.casos++;
+        if (p.subir) {
+          if (!(cheio > Number(u.preco))) { res.erros.push(`${id}: preço normal ${cheio} inválido`); continue; }
+          const up = await fetch(`https://api.mercadopago.com/preapproval/${encodeURIComponent(id)}`, {
+            method: 'PUT', headers: { Authorization: `Bearer ${MP_TOKEN}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
+            body: JSON.stringify({ auto_recurring: { transaction_amount: Number(cheio.toFixed(2)), currency_id: 'BRL' } }),
+          });
+          const novo = up.ok ? await up.json().catch(() => null) : null;
+          if (up.ok && Math.abs(Number(novo?.auto_recurring?.transaction_amount) - cheio) < 0.05) { await marcar(id, 'promo_reajuste:entrada'); res.reajustados++; }
+          else { res.erros.push(`${id}: valor do 2º mês não confirmado pelo Mercado Pago (HTTP ${up.status})`); continue; }
+        }
+        if (p.avisar && await marcar(id, 'promo_aviso:entrada')) {
+          const { email, nome } = await emailENome(u.user_id);
+          const r = email ? await enviarEmail({
+            from: EMAIL_FROM, to: email, subject: `Seu primeiro mês do ${plano.nome} termina em ${fmtData(p.fim)}`,
+            html: corpoAvisoEntrada({ nome, plano: plano.nome, cheio, data: fmtData(p.fim) }), meta: { userId: u.user_id, tipo: 'transacional' },
+          }) : null;
+          if (r?.ok || r?.enfileirado) res.avisados++;
+          else { await desmarcar(id, 'promo_aviso:entrada'); res.erros.push(`${id}: aviso do 2º mês não saiu`); }
+        }
+      } catch (e) { res.erros.push(`${id}: ${String(e?.message || e).slice(0, 120)}`); }
+    }
+  }
+}
+export function corpoAvisoEntrada({ nome, plano, cheio, data }) {
+  return `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#111827;font-size:15px;line-height:1.7">
+    <p>${nome ? `Olá, ${esc(nome.split(' ')[0])}!` : 'Olá!'}</p>
+    <p>Seu primeiro mês do ${esc(plano)} termina em <strong>${esc(data)}</strong>. A partir dessa data, a mensalidade é de <strong>${fmtBRL(cheio)}</strong>, no mesmo cartão, e o limite de análises passa a ser o do plano completo.</p>
+    <p>Para continuar, você não precisa fazer nada. Se preferir parar, cancele na sua área do cliente antes dessa data, sem multa.</p>
+    <p>Atenciosamente,</p><p>Equipe BidPro Brasil</p></div>`;
+}
+
 export async function processarFimDePromocoes() {
   const res = { casos: 0, avisados: 0, reajustados: 0, erros: [] };
   if (!MP_TOKEN || !SB || !KEY) { res.erros.push('env ausente'); return res; }
-  const links = await getJson('links_promo?recorrente_preco=gt.0&reservado_para=not.is.null&select=codigo,produto,recorrente_preco,reservado_para');
+  try { await processarEntrada(res); } catch (e) { res.erros.push(`oferta de entrada: ${String(e?.message || e).slice(0, 160)}`); }
+  const links = await getJson('links_promo?so_primeira_vez=is.false&recorrente_preco=gt.0&reservado_para=not.is.null&select=codigo,produto,recorrente_preco,reservado_para');
   if (!links.length) return res;
   const precos = new Map((await getJson('planos_config?select=plano_key,nome,preco')).map((p) => [p.plano_key, p]));
   const agora = Date.now();
@@ -86,7 +148,7 @@ export async function processarFimDePromocoes() {
     const cheio = Number(plano?.preco) || 0;
     for (const s of subs) {
       // Só o mandato no valor promocional (o do plano anual/outro valor não é desta promoção).
-      if (Math.abs(Number(s.valor_contratado) - Number(l.recorrente_preco)) >= 0.05) continue;
+      if (Math.abs(valorDoMandato(s) - Number(l.recorrente_preco)) >= 0.05) continue;
       if (!(cheio > Number(l.recorrente_preco))) { res.erros.push(`${l.codigo}: preço cheio ${cheio} não é maior que o promocional`); continue; }
       res.casos++;
       const inicio = new Date(s.dados_mp?.date_created || s.criado_em);

@@ -390,6 +390,9 @@ const MOTIVO_PROMO = {
   link_vencido: 'Este link promocional venceu.',
   link_ja_usado: 'Este link promocional já foi usado por outra pessoa.',
   so_para_explorador: 'Este link promocional é só para quem ainda não tem plano pago.',
+  ja_assinou: 'Esta oferta é só para a primeira assinatura. Você pode assinar pelo valor normal na página de Planos.',
+  cpf_ja_usou: 'Este CPF já usou esta oferta ou já tem assinatura.',
+  falta_cpf: 'Complete o seu CPF no cadastro para usar esta oferta.',
   beneficio_perdido: 'O preço promocional foi perdido porque a assinatura anterior com ele foi interrompida. A nova contratação é pelo preço normal.',
 };
 async function precoPromocional(promo, userId, planoKey) {

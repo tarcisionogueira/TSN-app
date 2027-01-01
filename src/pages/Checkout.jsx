@@ -991,6 +991,10 @@ export default function Checkout() {
   const cicloAlvo = (temToggleAnual && modalidade === 'anual') ? 'anual' : 'mensal';
   const ehTrocaCiclo = role === 'top2' && planoKey === 'top2' && (cicloAtual || 'mensal') !== cicloAlvo;
 
+  // Preço de link no plano mensal (é o que o servidor cobra) e a oferta de entrada: 1º mês promocional, depois o valor normal (30/12).
+  const promoMensal = promoCode && modalidade !== 'anual' && Number(promoInfo?.recorrente_preco) > 0 ? Number(promoInfo.recorrente_preco) : null;
+  const entrada = !!promoMensal && Number(promoInfo?.promo_meses) === 1;
+
   // Log de aceite para proteção contra chargeback
   const logAceite = async (planoKey, valor, asaasData, gateway = null) => {
     if (!user) return;
@@ -1496,7 +1500,7 @@ export default function Checkout() {
           </h2>
 
           {/* Toggle mensal/anual, Investidor Pro (top2) */}
-          {temToggleAnual && (
+          {temToggleAnual && !entrada && (
             <div style={{ display: 'flex', gap: 8, marginBottom: 20, background: '#f1f5f9', borderRadius: 10, padding: 4 }}>
               {[
                 { key: 'mensal', label: 'Mensal' },
@@ -1541,13 +1545,13 @@ export default function Checkout() {
             return (
               <div style={{ marginBottom: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 14, color: '#94a3b8' }}>Valor cheio: <span style={{ textDecoration: 'line-through' }}>R$ {fmtR(orig)}</span></span>
-                  <strong style={{ color: '#059669', fontSize: 28 }}>Você paga R$ {fmtR(promo)}</strong>
-                  <span style={{ color: '#64748b', fontSize: 15 }}>{plano.periodicidade}</span>
+                  {!entrada && <span style={{ fontSize: 14, color: '#94a3b8' }}>Valor cheio: <span style={{ textDecoration: 'line-through' }}>R$ {fmtR(orig)}</span></span>}
+                  <strong style={{ color: '#059669', fontSize: 28 }}>{entrada ? `R$ ${fmtR(promo)} no primeiro mês` : `Você paga R$ ${fmtR(promo)}`}</strong>
+                  <span style={{ color: entrada ? '#111111' : '#64748b', fontSize: entrada ? 17 : 15, fontWeight: entrada ? 800 : 400 }}>{entrada ? `depois, ${plano.precoLabel} por mês` : plano.periodicidade}</span>
                 </div>
                 <div style={{ marginTop: 8, padding: '8px 12px', background: '#fef9c3', borderRadius: 8, fontSize: 13, color: '#a16207', fontWeight: 700 }}>
-                  🎁 Código <strong>{promoCode}</strong> aplicado
-                  {promoInfo.descricao_condicoes && `, ${promoInfo.descricao_condicoes}`}
+                  {entrada && promoInfo.descricao_condicoes ? promoInfo.descricao_condicoes : <>🎁 Código <strong>{promoCode}</strong> aplicado
+                  {promoInfo.descricao_condicoes && `, ${promoInfo.descricao_condicoes}`}</>}
                 </div>
               </div>
             );
@@ -1626,7 +1630,7 @@ export default function Checkout() {
             {(plano.recursos || plano.features || []).map(f => (
               <div key={f} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 8 }}>
                 <CheckCircle2 size={14} color={plano.cor} style={{ flexShrink: 0, marginTop: 2 }} />
-                <span style={{ fontSize: 13, color: '#334155' }}>{f.replace(/^[✅❌]\s*/, '')}</span>
+                <span style={{ fontSize: 13, color: '#334155' }}>{f.replace(/^[✅❌]\s*/, '')}{entrada && /^\D*10 relat/.test(f) ? ` (${promoInfo.limite_relatorios || 3} no primeiro mês)` : ''}</span>
               </div>
             ))}
           </div>
@@ -1754,6 +1758,15 @@ export default function Checkout() {
               <p style={{ fontSize: 11, color: '#94a3b8', marginTop: 10, textAlign: 'center' }}>
                 Assim que seu pagamento for processado, seu plano será ativado automaticamente.
               </p>
+            </div>
+          ) : !user && promoMensal && planoKey === 'top2' ? (
+            /* Preço de link: a rotina que cria a conta e cobra junto só conhece o preço cheio (30/12). Primeiro a conta, depois o cartão. */
+            <div style={{ textAlign: 'center' }}>
+              <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.6, margin: '0 0 14px' }}>Para usar este preço, entre na sua conta ou crie uma grátis. Você volta para esta tela com a oferta aplicada.</p>
+              <button onClick={() => nav(`/login?plano=${planoKey}&promo=${promoCode}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ''}`)} disabled={authCarregando}
+                style={{ width: '100%', padding: '14px', background: plano.cor, color: 'white', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>
+                Entrar ou criar conta →
+              </button>
             </div>
           ) : !user ? (
             /* Visitante não-logado — cria a conta AQUI (confirma e-mail e depois loga) */
@@ -1958,8 +1971,10 @@ export default function Checkout() {
                 id: 'top2',
                 plano: 'top2',
                 nome: plano.nome,
-                valor: plano.preco,
+                valor: promoMensal || plano.preco,
                 descricao: plano.nome,
+                promo: promoMensal ? promoCode : undefined,
+                depois: entrada ? plano.precoLabel : undefined,
               }}
               assinatura
               onPago={() => confirmarPagamento()}
@@ -2028,13 +2043,14 @@ export default function Checkout() {
                       ? `Estou ciente de que este é um serviço de assessoria ${modalidade === 'vista' ? 'pago à vista' : 'parcelado em até 12×'}. O acesso à assessoria é ativado após confirmação do pagamento.`
                       : temToggleAnual && modalidade === 'anual'
                         ? `Autorizo a cobrança anual recorrente (${plano?.precoAnualLabel || 'R$ 899,00'}), que renova automaticamente a cada 12 meses pelo valor vigente. Posso cancelar a renovação a qualquer momento pela plataforma, sem multa — o acesso continua até o fim do período já pago.`
+                        : entrada ? `Autorizo a cobrança de R$ ${Number(promoMensal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} hoje e de ${plano?.precoLabel} por mês a partir do segundo mês, no mesmo cartão. Posso cancelar a qualquer momento pela plataforma, sem multa; cancelando antes do segundo mês, pago só o primeiro.`
                         : 'Autorizo a cobrança recorrente mensal conforme o plano selecionado. Sei que posso cancelar a qualquer momento pela plataforma sem multa.'}
                     {(() => {
                       // Termo COMPLETO do produto (registro central utils/termos.js) — o texto
                       // exibido é o mesmo versionado que o aceite grava (termos_versao por produto).
                       const t = termoDoProduto(planoKey, {
                         nome: plano?.nome,
-                        valorLabel: modalidade === 'anual' ? (plano?.precoAnualLabel || plano?.precoLabel) : plano?.precoLabel,
+                        valorLabel: modalidade === 'anual' ? (plano?.precoAnualLabel || plano?.precoLabel) : entrada ? `R$ ${Number(promoMensal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} no primeiro mês e ${plano?.precoLabel} por mês a partir do segundo` : plano?.precoLabel,
                         modelo: planoKey === 'assessorado' ? (modalidade === 'vista' ? 'unico' : 'parcelado') : 'recorrente',
                       });
                       return (

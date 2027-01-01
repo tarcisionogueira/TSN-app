@@ -120,13 +120,15 @@ function parcelaCurso(c) {
   const p = cartaoCursoParcelado(c.preco, n, n, c.cartao_acrescimo_pct);
   return ` à vista ou até ${n}x de ${brl(p.parcela)} no cartão (total ${brl(p.total)})`;
 }
-export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], ofertas = [] } = {}) {
+export function montarCatalogoWa({ planos = [], ebooks = [], cursos = [], ofertas = [], entrada = null } = {}) {
   const linhas = [];
   // Bônus da turma vendidos avulsos (29/12, dono): quem leva a turma recebe todos; o avulso é só para quem pedir o tema ou a compra separada.
   const naTurma = new Set(cursos.filter((c) => ofertas.some((o) => o?.ficha_ia && String(o.produto_id) === String(c.id))).flatMap((c) => (c.bonus_produtos || []).map((b) => String(b.id))));
   const avulsos = new Set(cursos.flatMap((c) => (c.bonus_produtos || []).filter((b) => b.tipo === 'curso').map((b) => String(b.id))));
   const pro = planos.find((p) => p.plano_key === 'top2' && p.ativo);
   if (pro) linhas.push(`- PLANO ${pro.nome} (degrau abaixo da assessoria e do curso — ela mesma analisa os imóveis): ${brl(pro.preco)}/mês${pro.preco_anual ? ` ou ${brl(pro.preco_anual)}/ano` : ''} — IMÓVEIS E VEÍCULOS num plano só: relatórios de mercado e jurídico de cada imóvel, leiloeiro, pátio e relatório com FIPE de cada veículo, filtros, calculadora, a Revista BidPro todo mês e o Assessor de leilão com IA no WhatsApp completo. Link: ${SITE}/?${UTM}&utm_content=plano_pro#/planos?plano=top2`);
+  // Oferta de entrada (30/12, dono): só aparece com o link aberto e no prazo. O servidor confere quem nunca assinou e o CPF.
+  if (pro && entrada?.codigo) linhas.push(`- INVESTIDOR PRO, PRIMEIRO MÊS POR ${brl(entrada.recorrente_preco)} (até ${quandoFecha(entrada.validade_ate)}; só para quem nunca assinou, no cartão): ${brl(entrada.recorrente_preco)} hoje e ${brl(pro.preco)} por mês a partir do segundo mês; no primeiro mês são até ${entrada.limite_relatorios} análises de cada tipo; cancela quando quiser, sem multa. É A OFERTA para quem respondeu à mensagem do primeiro mês ou para quem o Investidor Pro é o produto certo: pergunte o que ela procura, ligue o plano a isso e mande o link depois do sim. SEMPRE que disser ${brl(entrada.recorrente_preco)}, diga na mesma frase os ${brl(pro.preco)} do segundo mês. Quem quer aprender vai para a palestra ou o treinamento. Não vale para quem já assinou. Link: ${SITE}/?${UTM}&utm_content=pro_primeiro_mes#/promo/${entrada.codigo}`);
   const vei = planos.find((p) => p.plano_key === 'veiculos' && p.ativo);
   if (vei) linhas.push(`- PLANO ${vei.nome} (quem quer carro/moto/caminhão de leilão): ${brl(vei.preco)}/mês${vei.preco_anual ? ` ou ${brl(vei.preco_anual)}/ano` : ''} — leilões de veículos com leiloeiro, link do lote e relatório por IA. Link: ${SITE}/?${UTM}&utm_content=plano_veiculos#/planos`);
   const combo = planos.find((p) => p.plano_key === 'combo' && p.ativo);
@@ -205,13 +207,14 @@ async function negociar(mensagens, catalogo) {
 async function catalogoBase() {
   if (_catalogo.texto && Date.now() - _catalogo.em < 10 * 60_000) return _catalogo.texto;
   try {
-    const [planos, ebooks, cursos, ofertas] = await Promise.all([
+    const [planos, ebooks, cursos, ofertas, entrada] = await Promise.all([
       sb('GET', 'planos_config?select=plano_key,nome,preco,preco_vista,preco_anual,honorarios_exito_pct,ativo&plano_key=in.(top2,assessorado,veiculos,combo)'),
       sb('GET', 'ebooks_admin?select=id,titulo,preco,ativo,colecao,edicao,concede_plano,concede_meses&ativo=eq.true&order=criado_em.asc'),
       sb('GET', 'cursos_admin?select=id,titulo,preco,ativo,descricao,ficha_ia,concede_meses,cartao_parcelas,cartao_acrescimo_pct,bonus_produtos&ativo=eq.true'),
       ofertasCampanhaAbertas(),
+      sb('GET', `links_promo?so_primeira_vez=is.true&ativo=is.true&validade_ate=gt.${new Date(Date.now() + 10 * 60_000).toISOString()}&select=codigo,recorrente_preco,validade_ate,limite_relatorios&limit=1`),
     ]);
-    const dados = { planos: planos || [], ebooks: ebooks || [], cursos: cursos || [] };
+    const dados = { entrada: entrada?.[0] || null, planos: planos || [], ebooks: ebooks || [], cursos: cursos || [] };
     _catalogo = { em: Date.now(), texto: montarCatalogoWa(dados), comOferta: montarCatalogoWa({ ...dados, ofertas: ofertas || [] }) };
   } catch (e) {
     // Sem catálogo a IA segue pelo SYSTEM (sem preço, direciona à página de Planos) — nunca inventa.

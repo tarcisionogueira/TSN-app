@@ -1,0 +1,22 @@
+// Investidor Pro por R$ 1 no 1º mês (30/12, dono): sobe para o valor normal após o 1º pagamento, avisa 3 dias antes, e o Fred nunca fala do R$ 1 sozinho.
+import assert from 'node:assert/strict';
+process.env.VITE_SUPABASE_URL ||= 'http://localhost'; process.env.SUPABASE_URL ||= 'http://localhost'; process.env.SUPABASE_SERVICE_KEY ||= 'teste';
+const { passoDaEntrada, valorDoMandato, corpoAvisoEntrada } = await import('../../api/_promo-reajuste.js');
+const { montarCatalogoWa } = await import('../../api/whatsapp-responder.js');
+const { RE_LINK_VENDA } = await import('../../api/_wa-venda.js');
+const d = (s) => Date.parse(s);
+assert.equal(valorDoMandato({ valor_contratado: null, dados_mp: { auto_recurring: { transaction_amount: 1 } } }), 1);
+assert.deepEqual(passoDaEntrada({ pagoEm: null }), { subir: false, avisar: false, fim: null });
+let p = passoDaEntrada({ pagoEm: '2027-01-10T12:00:00Z', agora: d('2027-01-11T09:00:00Z') });
+assert.ok(p.subir && !p.avisar && p.fim.toISOString().startsWith('2027-02-10'));
+p = passoDaEntrada({ pagoEm: '2027-01-10T12:00:00Z', reajustado: true, agora: d('2027-02-08T09:00:00Z') });
+assert.ok(!p.subir && p.avisar);
+assert.ok(!passoDaEntrada({ pagoEm: '2027-01-10T12:00:00Z', reajustado: true, avisado: true, agora: d('2027-02-08T09:00:00Z') }).avisar);
+assert.ok(passoDaEntrada({ pagoEm: '2027-01-31T12:00:00Z', agora: d('2027-02-01T00:00:00Z') }).fim.toISOString().startsWith('2027-02-28'));
+assert.match(corpoAvisoEntrada({ nome: 'Ana Teste', plano: 'Investidor Pro', cheio: 89.9, data: '10/02/2027' }), /89,90/);
+const planos = [{ plano_key: 'top2', nome: 'Investidor Pro', preco: 89.9, ativo: true }];
+assert.doesNotMatch(montarCatalogoWa({ planos }), /PRIMEIRO MÊS/);
+const c = montarCatalogoWa({ planos, entrada: { codigo: 'PRO1-TESTE', recorrente_preco: 1, limite_relatorios: 3, validade_ate: '2027-01-15T03:00:00Z' } });
+assert.match(c, /R\$ 1,00 hoje e R\$ 89,90 por mês/); assert.match(c, /até 14\/01, às 23:59/); assert.match(c, /#\/promo\/PRO1-TESTE/);
+assert.ok(RE_LINK_VENDA.test('https://www.bidprobrasil.com.br/?utm_source=whatsapp#/promo/PRO1-TESTE'));
+console.log('oferta-entrada-r1: ok');

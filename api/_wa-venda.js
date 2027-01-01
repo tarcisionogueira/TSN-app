@@ -6,7 +6,7 @@
 import { semMarcadorVazio } from './_wa-texto.js';
 import { soConfirmou } from './_wa-nome.js';
 
-export const RE_LINK_VENDA = /https?:\/\/\S*(?:#\/planos|\/p\/(?:curso|ebook)\/)\S*/i;
+export const RE_LINK_VENDA = /https?:\/\/\S*(?:#\/(?:planos|promo\/)|\/p\/(?:curso|ebook)\/)\S*/i;
 const RE_PRODUTO = /\b(?:curso|treinamento|pronto para arrematar|investidor pro|plano|assinatura|mensalidade|e-?book|livro|sistema)\b/i;
 const RE_NAO = /\b(?:n[ãa]o|nem|depois|talvez|agora n)\b/i;
 const RE_SIM = /^\W*(?:sim|(?:acho|acredito|creio) que (?:sim|faz)|com ctz|uhum|aham|bora|t[áa] bom|certo|j[áa] pensei|quero|claro|faz\b|pode|manda|envia|com certeza|ok|isso|bora|vamos|aceito|tenho interesse|gostei|perfeito|top|show|combinado|👍)/i;

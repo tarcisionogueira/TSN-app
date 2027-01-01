@@ -535,6 +535,7 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
           body: JSON.stringify({
             action: 'criar_assinatura_transparente',
             plano: planoKey,
+            ...(servico.promo ? { promo: servico.promo } : {}), // sem o código, o cartão cobrava o preço cheio (30/12)
             email,
             cardTokenId: token.id,
             deviceId,
@@ -547,7 +548,7 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
         // abaixo), então trocar de gateway aqui é SEGURO, sem risco de duplo-mandato. Sem
         // esta marca, `assinatura recorrente com cartão embutido` (top2 mensal) era o único
         // caminho de assinatura sem plano B numa recusa real (HANDOFF 18/09, pendência #1).
-        if (!res.ok) throw Object.assign(new Error(data.error || 'Falha ao criar a assinatura.'), { assinaturaRecusada: true });
+        if (!res.ok) throw Object.assign(new Error(data.error || 'Falha ao criar a assinatura.'), { assinaturaRecusada: !servico.promo }); // preço de link só existe no MP: mostra o motivo
         // `authorized` É MANDATO, NÃO PAGAMENTO (16/08). O MP valida o cartão com uma
         // transação de R$ 0,00 e devolve `authorized` na hora; a primeira cobrança é
         // assíncrona e pode ser recusada minutos depois — no 1º assinante Pro veio 22
@@ -790,7 +791,7 @@ function PagamentoCartao({ servico, onConfirmado, onVoltar, assinatura = false, 
       )}
       {assinatura ? (
         <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '12px 14px', fontSize: 12, color: '#1e40af' }}>
-          Assinatura mensal de <strong>{fmtBRL(servico.valor)}</strong>, cobrança recorrente
+          {servico.depois ? <>Hoje <strong>{fmtBRL(servico.valor)}</strong> e, a partir do segundo mês, <strong>{servico.depois} por mês</strong></> : <>Assinatura mensal de <strong>{fmtBRL(servico.valor)}</strong></>}, cobrança recorrente
           automática no cartão. Cancele quando quiser pela plataforma.
         </div>
       ) : parcelasMax <= 1 ? (
