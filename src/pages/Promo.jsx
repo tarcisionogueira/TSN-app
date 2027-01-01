@@ -112,6 +112,8 @@ export default function Promo() {
   const precoGarantido = ehPlano && descontoValido && Number(link.recorrente_preco) > 0 ? Number(link.recorrente_preco) : null;
   if (precoGarantido) precoPromo = precoGarantido;
   const entrada = !!precoGarantido && Number(link.promo_meses) === 1; // 1º mês promocional, depois o valor normal (30/12)
+  // Último dia da oferta: validade_ate é a meia-noite seguinte.
+  const ateQuando = link.validade_ate ? new Date(new Date(link.validade_ate).getTime() - 1000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }) : '';
   const temDesconto = precoPromo < precoOriginal;
   const pctDesconto = precoOriginal > 0 ? Math.round((1 - precoPromo / precoOriginal) * 100) : 0;
 
@@ -351,15 +353,16 @@ export default function Promo() {
       <div style={{ textAlign: 'center', padding: '60px 20px 0', maxWidth: 720, margin: '0 auto' }}>
         {temDesconto && (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#dc2626', color: 'white', fontSize: 13, fontWeight: 800, padding: '6px 16px', borderRadius: 20, marginBottom: 20, textTransform: 'uppercase', letterSpacing: 1 }}>
-            <Zap size={14} /> {entrada ? `Primeiro mês por R$ ${fmtPreco(precoPromo)}` : `Oferta especial, ${pctDesconto}% de desconto`}
+            <Zap size={14} /> {entrada ? 'Promoção de aniversário' : `Oferta especial, ${pctDesconto}% de desconto`}
           </div>
         )}
         <div style={{ fontSize: 52, marginBottom: 12 }}>{ICONE_PLANO[link.produto] || '🎯'}</div>
         <h1 style={{ fontSize: 42, fontWeight: 900, color: 'white', margin: '0 0 12px', lineHeight: 1.15 }}>
           Plano <span style={{ color: cor }}>{plano.nome}</span>
         </h1>
-        <p style={{ color: '#94a3b8', fontSize: 18, margin: '0 0 32px', lineHeight: 1.6 }}>
-          {plano.descricao}
+        <p style={{ color: entrada ? '#cbd5e1' : '#94a3b8', fontSize: 18, margin: '0 0 32px', lineHeight: 1.6 }}>
+          {/* 01/01/2027 (dono): quem vem das redes ou do e-mail procura a promoção de aniversário. */}
+          {entrada ? `Para marcar 9 anos nos leilões, o seu primeiro mês sai por R$ ${fmtPreco(precoPromo).replace(',00', '')}.` : plano.descricao}
         </p>
 
         {/* Card de preço */}
@@ -381,7 +384,13 @@ export default function Promo() {
                   contratação será pelo valor cheio (R$ {fmtPreco(precoOriginal)}{plano.periodicidade}).
                 </div>
               )}
-              {link.descricao_condicoes && (
+              {/* No primeiro mês promocional o preço já está logo acima: aqui ficam só vagas, prazo e regras. */}
+              {entrada ? (
+                <div style={{ marginTop: 16, padding: '12px 14px', background: '#f1f5f9', borderRadius: 10, fontSize: 14, color: '#334155', textAlign: 'left', lineHeight: 1.5 }}>
+                  {ateQuando && <div style={{ fontWeight: 800, color: '#111' }}>{link.lote_vagas ? `${link.lote_vagas} vagas neste lote, até ${ateQuando} ou até acabarem.` : `Até ${ateQuando}.`}</div>}
+                  <div>Só para quem nunca assinou, uma vez por CPF. A cobrança é no cartão e você cancela quando quiser, sem multa.</div>
+                </div>
+              ) : link.descricao_condicoes && (
                 <div style={{ marginTop: 14, padding: '10px 14px', background: '#fef9c3', borderRadius: 10, fontSize: 13, color: '#a16207', fontWeight: 600, textAlign: 'left' }}>
                   📋 {link.descricao_condicoes}
                 </div>
