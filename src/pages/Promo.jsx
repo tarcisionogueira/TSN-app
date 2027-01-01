@@ -4,22 +4,13 @@ import { Check, Zap, ShieldCheck, Users, TrendingUp, Clock, ArrowRight, AlertCir
 import { supabase } from '../utils/supabase';
 import { useCaptcha } from '../hooks/useCaptcha.jsx'; // #234: sem captchaToken o Supabase recusa login/cadastro
 import { PLANOS } from '../data/cursos';
+import { DESTAQUES_ENTRADA, vagasEPrazo } from '../data/ofertaEntrada';
 import { useAuth } from '../contexts/AuthContext';
 import { senhaForte, MSG_SENHA_FRACA } from '../lib/senha';
 import { pedirComprovanteEmail, esquecerComprovanteEmail } from '../lib/comprovanteEmail.jsx';
 
 // Ícones decorativos por plano
 const ICONE_PLANO = { top2: '⚖️', assessorado: '🤝', clube: '👑' };
-
-// Lista curta da página do R$ 1. Números arredondados para baixo, contados no acervo ativo em 01/01/2027 (32.582 imóveis, 9.810 veículos, 27 UFs).
-const DESTAQUES_ENTRADA = [
-  ['Mais de 30 mil imóveis e 9 mil veículos', 'Leilões de todos os estados do Brasil, reunidos em uma só busca.'],
-  ['Quanto o imóvel vale de verdade', '10 análises de mercado por mês, com custos, lucro estimado e até quanto dar de lance.'],
-  ['Os riscos antes do lance', '10 análises de documentos por mês: dívidas, penhoras, ocupação e processos, no edital e na matrícula.'],
-  ['O carro além da foto', '10 análises de veículos por mês, com condição, tabela FIPE e teto de lance.'],
-  ['Acesso direto ao lote', 'Quem é o leiloeiro, o link do lote, o edital e os documentos.'],
-  ['Para aprender no caminho', 'Revista nova todo mês, 3 livros digitais e a Calculadora de Arrematação.'],
-];
 
 function fmtPreco(v) {
   return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -122,8 +113,6 @@ export default function Promo() {
   const precoGarantido = ehPlano && descontoValido && Number(link.recorrente_preco) > 0 ? Number(link.recorrente_preco) : null;
   if (precoGarantido) precoPromo = precoGarantido;
   const entrada = !!precoGarantido && Number(link.promo_meses) === 1; // 1º mês promocional, depois o valor normal (30/12)
-  // Último dia da oferta: validade_ate é a meia-noite seguinte.
-  const ateQuando = link.validade_ate ? new Date(new Date(link.validade_ate).getTime() - 1000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }) : '';
   const temDesconto = precoPromo < precoOriginal;
   const pctDesconto = precoOriginal > 0 ? Math.round((1 - precoPromo / precoOriginal) * 100) : 0;
 
@@ -397,7 +386,7 @@ export default function Promo() {
               {/* No primeiro mês promocional o preço já está logo acima: aqui ficam só vagas, prazo e regras. */}
               {entrada ? (
                 <div style={{ marginTop: 16, padding: '12px 14px', background: '#f1f5f9', borderRadius: 10, fontSize: 14, color: '#334155', textAlign: 'left', lineHeight: 1.5 }}>
-                  {ateQuando && <div style={{ fontWeight: 800, color: '#111' }}>{link.lote_vagas ? `${link.lote_vagas} vagas neste lote, até ${ateQuando} ou até acabarem.` : `Até ${ateQuando}.`}</div>}
+                  <div style={{ fontWeight: 800, color: '#111' }}>{vagasEPrazo(link)}</div>
                   <div>Só para quem nunca assinou, uma vez por CPF. A cobrança é no cartão e você cancela quando quiser, sem multa.</div>
                 </div>
               ) : link.descricao_condicoes && (

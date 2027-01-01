@@ -15,6 +15,7 @@ import { supabase } from '../utils/supabase';
 import { fetchPlanosComConfig } from '../utils/planosConfig';
 import { apiCall } from '../utils/apiCall';
 import { registrarEvento } from '../utils/tracker';
+import { DESTAQUES_ENTRADA, vagasEPrazo } from '../data/ofertaEntrada';
 import { motivoErroAuth } from '../lib/erroAuth.js';
 import { salvarRef } from '../utils/ref';
 import { reportarErroCliente } from '../utils/reportarErro';
@@ -1433,8 +1434,9 @@ export default function Checkout() {
       )}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 380px) minmax(280px, 460px)', gap: 24, maxWidth: 880, width: '100%', alignItems: 'stretch' }} className="checkout-grid">
 
-        {/* Coluna esquerda, conteúdo BidPro Brasil sobre o produto (alinhado ao topo) */}
-        <div style={{ color: 'white', display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', padding: '4px 4px' }}>
+        {/* Coluna esquerda, conteúdo BidPro Brasil sobre o produto (alinhado ao topo). Na promoção de R$ 1 o celular mostra só a
+            marca: a pessoa já leu a apresentação na página da oferta, e o preço ficava uma tela inteira abaixo (01/01/2027). */}
+        <div className={entrada ? 'checkout-so-marca' : undefined} style={{ color: 'white', display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', padding: '4px 4px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24 }}>
             <div style={{ background: '#0D63DB', borderRadius: 10, padding: '8px 10px' }}>
               <LogoB size={20} />
@@ -1549,10 +1551,17 @@ export default function Checkout() {
                   <strong style={{ color: '#059669', fontSize: 28 }}>{entrada ? `R$ ${fmtR(promo)} no primeiro mês` : `Você paga R$ ${fmtR(promo)}`}</strong>
                   <span style={{ color: entrada ? '#111111' : '#64748b', fontSize: entrada ? 17 : 15, fontWeight: entrada ? 800 : 400 }}>{entrada ? `depois, ${plano.precoLabel} por mês` : plano.periodicidade}</span>
                 </div>
-                <div style={{ marginTop: 8, padding: '8px 12px', background: '#fef9c3', borderRadius: 8, fontSize: 13, color: '#a16207', fontWeight: 700 }}>
-                  {entrada && promoInfo.descricao_condicoes ? promoInfo.descricao_condicoes : <>🎁 Código <strong>{promoCode}</strong> aplicado
-                  {promoInfo.descricao_condicoes && `, ${promoInfo.descricao_condicoes}`}</>}
-                </div>
+                {entrada ? (
+                  <div style={{ marginTop: 12, padding: '10px 14px', background: '#f1f5f9', borderRadius: 10, fontSize: 14, color: '#334155', lineHeight: 1.5 }}>
+                    <div style={{ fontWeight: 800, color: '#111' }}>{vagasEPrazo(promoInfo)}</div>
+                    <div>Só para quem nunca assinou, uma vez por CPF. Cancele quando quiser, sem multa.</div>
+                  </div>
+                ) : (
+                  <div style={{ marginTop: 8, padding: '8px 12px', background: '#fef9c3', borderRadius: 8, fontSize: 13, color: '#a16207', fontWeight: 700 }}>
+                    🎁 Código <strong>{promoCode}</strong> aplicado
+                    {promoInfo.descricao_condicoes && `, ${promoInfo.descricao_condicoes}`}
+                  </div>
+                )}
               </div>
             );
           })() : temToggleAnual ? (
@@ -1627,10 +1636,13 @@ export default function Checkout() {
           )}
 
           <div style={{ background: '#f8fafc', borderRadius: 12, padding: '16px', marginBottom: 20 }}>
-            {(plano.recursos || plano.features || []).map(f => (
+            {entrada && promoInfo.limite_relatorios > 0 && (
+              <div style={{ fontSize: 14, fontWeight: 800, color: '#111', lineHeight: 1.4, marginBottom: 10 }}>Com até {promoInfo.limite_relatorios} análises de cada tipo no primeiro mês:</div>
+            )}
+            {(entrada ? DESTAQUES_ENTRADA.map(([titulo]) => titulo) : plano.recursos || plano.features || []).map(f => (
               <div key={f} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 8 }}>
                 <CheckCircle2 size={14} color={plano.cor} style={{ flexShrink: 0, marginTop: 2 }} />
-                <span style={{ fontSize: 13, color: '#334155' }}>{f.replace(/^[✅❌]\s*/, '')}{entrada && promoInfo.limite_relatorios > 0 && promoInfo.limite_relatorios < 10 && /^\D*10 relat/.test(f) ? ` (${promoInfo.limite_relatorios} no primeiro mês)` : ''}</span>
+                <span style={{ fontSize: 13, color: '#334155' }}>{f.replace(/^[✅❌]\s*/, '')}</span>
               </div>
             ))}
           </div>
@@ -2111,7 +2123,7 @@ export default function Checkout() {
 
         <style>{`
           @keyframes spin { to { transform: rotate(360deg); } }
-          @media (max-width: 760px) { .checkout-grid { grid-template-columns: 1fr !important; } }
+          @media (max-width: 760px) { .checkout-grid { grid-template-columns: 1fr !important; } .checkout-so-marca > :not(:first-child) { display: none !important; } .checkout-so-marca > :first-child { margin-bottom: 0 !important; } }
         `}</style>
       </div>
     </div>
