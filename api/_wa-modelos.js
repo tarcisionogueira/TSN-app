@@ -269,6 +269,14 @@ export const MODELOS = [
         ['Maria', 'Apartamento em Salvador/BA', 'https://www.bidprobrasil.com.br/#/arrematados']),
     ],
   },
+  // ── Investidor Pro por R$ 1 no primeiro mês (texto aprovado pelo dono em 01/01/2027; disparo só com ok dele) ──
+  {
+    name: 'pro_primeiro_mes', category: 'MARKETING', rotulos: ['Nome', 'Data final'],
+    components: [
+      corpo('Oi, {{1}}! Você já tem conta gratuita no BidPro. Até {{2}}, dá para usar o Investidor Pro por R$ 1 no primeiro mês e analisar imóveis de leilão antes do lance. Depois são R$ 89,90 por mês, e você cancela quando quiser. Quer que eu te mostre como funciona?', ['Maria', '20/01']),
+      respostas('Quero conhecer', 'Agora não'),
+    ],
+  },
   // ── Serviços de cartório cobrados do cliente (11/12, dono) — api/_cartorio-servicos.js ────────────────
   {
     name: 'cartorio_cobranca', category: 'UTILITY', rotulos: ['Nome', 'Serviço', 'Imóvel', 'Valor', 'Link'],
@@ -295,13 +303,15 @@ export const MODELOS = [
   },
 ];
 
-/** Cria na WABA os modelos que ainda não existem; devolve o desfecho de cada um. */
-export async function criarModelos(chamar, waba, token) {
+/** Cria na WABA os modelos que ainda não existem; devolve o desfecho de cada um. Com `nome`, só aquele (01/01/2027). */
+export async function criarModelos(chamar, waba, token, nome = '') {
+  const lista = nome ? MODELOS.filter((m) => m.name === nome) : MODELOS;
+  if (!lista.length) return { erro: `modelo não cadastrado: ${nome}` };
   const existentes = await chamar('GET', `${waba}/message_templates?fields=name,status,category&limit=200`, null, token);
   if (existentes.erro) return { erro: `não listei os modelos: ${existentes.erro}` };
   const ja = new Map((existentes.ok?.data || []).map((m) => [m.name, m.status]));
   const resultado = [];
-  for (const m of MODELOS) {
+  for (const m of lista) {
     if (ja.has(m.name)) { resultado.push({ nome: m.name, status: ja.get(m.name), ja_existia: true }); continue; }
     const { rotulos: _rotulos, ...paraMeta } = m; // rótulos são só da tela
     const r = await chamar('POST', `${waba}/message_templates`, { ...paraMeta, language: 'pt_BR' }, token);

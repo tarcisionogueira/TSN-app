@@ -140,7 +140,7 @@ export default async function handler(req, res) {
   // Modelos de mensagem (10/12): criar os de api/_wa-modelos.js e ler o status da análise da Meta.
   // Resultado vai para o heartbeat PRÓPRIO 'meta_modelos' (o log do cron-manual é público).
   if (acao === 'modelos_criar' || acao === 'modelos_status') {
-    const m = acao === 'modelos_criar' ? await criarModelos(chamar, WABA, token) : await statusModelos(chamar, WABA, token);
+    const m = acao === 'modelos_criar' ? await criarModelos(chamar, WABA, token, String(req.query?.nome || '')) : await statusModelos(chamar, WABA, token);
     const { error: eM } = await supabase.rpc('registrar_heartbeat', { p_chave: 'meta_modelos', p_detalhe: JSON.stringify({ em: new Date().toISOString(), acao, ...m }) });
     if (eM) return res.status(500).json({ error: `não gravou: ${eM.message}` });
     return res.status(200).json({ acao, ok: !m.erro });
