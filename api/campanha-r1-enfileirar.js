@@ -2,7 +2,7 @@
  * GET /api/campanha-r1-enfileirar — e-mail do Investidor Pro por R$ 1 no primeiro mês (01/01/2027, dono). CRON_SECRET.
  * Não envia: põe um e-mail por pessoa em `emails_fila` e a drenagem manda. Sem a oferta aberta, recusa (409): e-mail com link
  * desligado levaria a pessoa a um erro. `?seco=1` só conta, com a oferta aberta ou não.
- * Público e idempotência ficam no banco (`campanha_r1_publico('email')`): rodar de novo só pega quem ainda não tem.
+ * Público e idempotência ficam no banco (`campanha_publico_quente_frio('campanha_pro_r1')`): rodar de novo só pega quem ainda não tem.
  */
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -63,7 +63,7 @@ async function handler(req) {
   const [rO, rP, rQ] = await Promise.all([
     sb('links_promo?so_primeira_vez=is.true&select=codigo,ativo,validade_ate,recorrente_preco,limite_relatorios&limit=1'),
     sb('planos_config?plano_key=eq.top2&ativo=is.true&select=preco'),
-    sb('rpc/campanha_r1_publico', { method: 'POST', body: JSON.stringify({ p_canal: 'email' }) }),
+    sb('rpc/campanha_publico_quente_frio', { method: 'POST', body: JSON.stringify({ p_tipo: TIPO }) }),
   ]);
   const ruim = [['oferta', rO], ['plano', rP], ['público', rQ]].find(([, r]) => !r.ok);
   if (ruim) return Response.json({ error: `${ruim[0]} ilegível`, status: ruim[1].status }, { status: 502 });

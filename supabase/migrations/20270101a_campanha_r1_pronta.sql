@@ -5,7 +5,7 @@
 -- Quem recebe: conta gratuita que nunca assinou (mesma regra de promo_plano_preco). O e-mail não repete quem é do WhatsApp.
 create or replace function public.campanha_r1_publico(p_canal text)
  returns table(user_id uuid, nome text, email text, telefone text, pontos integer)
- language plpgsql stable security definer set search_path to 'public' as $function$
+ language plpgsql stable security invoker set search_path to 'public' as $function$  -- invoker: com definer, current_user é o dono e a trava não barra ninguém
 begin
   if coalesce(auth.role(), '') <> 'service_role' and current_user not in ('postgres', 'supabase_admin') then
     raise exception 'campanha_r1_publico: só o servidor';
