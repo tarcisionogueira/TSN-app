@@ -40,6 +40,17 @@ export const jaOfereceuProduto = (mensagens = []) => mensagens.some((m) => m.aut
 const RE_CONVITE_COMPRA = /faz sentido|(?:^|\? )\W*[ée] isso que voc[êe] procura|garantir|\blink\b|quer (?:come[çc]ar|conhecer|assinar|entrar)/i;
 const RE_OUTRO_CAMINHO = /\[\[(?:ESCALAR|COMPRAR_OU_EQUIPE|BUG|ENCERRAR)|\/agendar|especialista|lan[çc]amento/i;
 
+// Primeiro mês por R$ 1 (01/01/2027): quem recebeu essa oferta tem de receber o link DELA; o do plano cobraria o preço cheio.
+const RE_LINK_ENTRADA = /https?:\/\/\S*#\/promo\/\S+/i;
+const RE_LINK_PRO = /https?:\/\/\S*utm_content=plano_pro\S*/i;
+/** O link do primeiro mês, se ele está no catálogo, nós o oferecemos nesta conversa e ela não é ex-assinante nem quer o anual. Puro. */
+export function linkDaEntrada(mensagens = [], catalogo = '') {
+  const link = String(catalogo).match(RE_LINK_ENTRADA)?.[0];
+  if (!link || !mensagens.some((m) => m.autor_tipo !== 'cliente' && /R\$\s?1(?:,00)?(?![\d.,]*\d)/.test(String(m.conteudo || '')) && /primeiro m[êe]s/i.test(String(m.conteudo || '')))) return null;
+  const dela = mensagens.filter((m) => m.autor_tipo === 'cliente').map((m) => String(m.conteudo || '')).join(' \n ');
+  return /\bj[áa] (?:fui|sou|era|assinei|paguei|tive)\b|\bex[- ]?assinante|\banual\b/i.test(dela) ? null : link;
+}
+
 /**
  * O SIM QUE FICAVA SEM LINK (24/12, ensaio): "Faz sentido?" · "Faz sim" · e a IA perguntava de novo "posso te mandar o link?". Quem já
  * disse sim recebe o link agora. Só com sim curto, sem dúvida junto, e quando dá para saber QUAL produto ela aceitou.
@@ -51,12 +62,18 @@ export function entregarLinkVenda(resposta, mensagens = [], catalogo = '') {
   const nossa = String(mensagens[i]?.conteudo || '');
   const dela = mensagens.slice(i + 1).map((m) => String(m.conteudo || '').trim()).filter(Boolean).join(' ');
   const pergunta = nossa.split(/(?<=[.!?\n])\s*/).filter((f) => /\?\s*$/.test(f)).join(' ');
-  if (dela.includes('?') || dela.length > 60 || !RE_CONVITE_COMPRA.test(pergunta) || /\bou\b/i.test(pergunta)) return txt;
-  const re = /\b(?:curso|treinamento|pronto para arrematar)\b/i.test(nossa) ? /https?:\/\/\S*\/p\/curso\/\S+/i
-    : /\binvestidor pro\b/i.test(nossa) ? /https?:\/\/\S*utm_content=plano_pro\S*/i : null;
-  const link = re && String(catalogo).match(re)?.[0];
+  // "Revender. Pode mandar o link" (ensaio, 01/01/2027): pediu o link com todas as letras, vale qualquer que tenha sido a nossa pergunta.
+  const pediu = RE_PEDE_LINK.test(dela) && !/\bn[ãa]o\b/i.test(dela) && dela.split(/(?<=[.!?])\s*/).every((f) => !/\?\s*$/.test(f) || RE_PEDE_LINK.test(f));
+  if (dela.length > 60 || (!pediu && (dela.includes('?') || !RE_CONVITE_COMPRA.test(pergunta) || /\bou\b/i.test(pergunta)))) return txt;
+  const doCurso = /\b(?:curso|treinamento|pronto para arrematar)\b/i.test(nossa), doPro = /\binvestidor pro\b/i.test(nossa);
+  if (pediu && doCurso && doPro) return txt;
+  const entrada = doPro && !doCurso ? linkDaEntrada(mensagens, catalogo) : null;
+  const re = doCurso ? /https?:\/\/\S*\/p\/curso\/\S+/i : doPro ? RE_LINK_PRO : null;
+  const link = entrada || (re && String(catalogo).match(re)?.[0]);
   if (!link) return txt;
   const sem = semMarcadorVazio(txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => !/\?\s*$/.test(f)).join(' ')).join('\n')).replace(/\n{3,}/g, '\n\n').trim();
+  const cheio = entrada && String(catalogo).match(/hoje e (R\$\s?[\d.,]*\d) por mês/)?.[1];
+  if (cheio) return `${sem || 'Que bom!'}\n\nÉ só abrir este link e cadastrar o cartão. São R$ 1 no primeiro mês e ${cheio} por mês a partir do segundo:\n${link}`;
   return `${sem || 'Que bom!'}\n\nÉ só abrir este link e escolher a forma de pagamento:\n${link}`;
 }
 
@@ -105,7 +122,9 @@ export function dissePresente(falas = []) {
 
 /** Tira o link de venda que ela ainda não aceitou receber e deixa, no lugar, a pergunta do benefício. Com o sim, garante que ele vá. */
 export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
-  const txt = String(resposta || '').replace(/\b(link|p[áa]gina) do cat[áa]logo\b/gi, '$1');   // "catálogo" é nome interno
+  let txt = String(resposta || '').replace(/\b(link|p[áa]gina) do cat[áa]logo\b/gi, '$1');   // "catálogo" é nome interno
+  const entrada = RE_LINK_PRO.test(txt) ? linkDaEntrada(mensagens, catalogo) : null;
+  if (entrada) txt = txt.replace(RE_LINK_PRO, () => entrada);
   const link = txt.match(RE_LINK_VENDA)?.[0];
   if (!link || aceitouProduto(mensagens)) return perguntaNoFimDoPreco(pedirComprovante(entregarLinkVenda(txt, mensagens, catalogo), mensagens), mensagens);
   // Recomendação, não cobrança: o link vai com uma pergunta e sem o pedido de comprovante (esse vem com o sim).

@@ -32,4 +32,18 @@ const msg = [{ autor: 'equipe', texto: 'Até 20/01, dá para usar o Investidor P
 assert.equal(respostaDoBotao({ falas: ['Agora não'], nossas: msg, nome: 'Ana' })?.acao, 'agora_nao_r1');
 assert.equal(respostaDoBotao({ falas: ['Quero conhecer'], nossas: msg }), null);
 assert.equal(respostaDoBotao({ falas: ['Agora não', 'quanto custa?'], nossas: msg }), null);
+// 01/01/2027: pediu o link → vai o do R$ 1, nunca o do preço cheio; ex-assinante e anual ficam com o normal.
+const { segurarLinkVenda } = await import('../../api/_wa-venda.js');
+const cat = montarCatalogoWa({ planos, entrada: { codigo: 'PRO1-TESTE', recorrente_preco: 1, limite_relatorios: 3, validade_ate: '2027-01-15T03:00:00Z' } });
+const N = (conteudo) => ({ autor_tipo: 'ia', conteudo }); const C = (conteudo) => ({ autor_tipo: 'cliente', conteudo });
+const ofe = N('O Investidor Pro é R$ 1 no primeiro mês e R$ 89,90 por mês a partir do segundo. Quer morar, alugar ou revender?');
+const r = segurarLinkVenda('Show, Rui! É isso que você procura?', [ofe, C('Revender. Pode mandar o link')], cat);
+assert.match(r, /R\$ 1 no primeiro mês e R\$ 89,90 por mês a partir do segundo:\nhttps:\S+#\/promo\/PRO1-TESTE/); assert.doesNotMatch(r, /plano_pro\b|procura\?/);
+const simples = N('O Investidor Pro é R$ 1 no primeiro mês e R$ 89,90 por mês depois. Faz sentido para você?');
+assert.match(segurarLinkVenda('Que bom!', [simples, C('Sim')], cat), /#\/promo\/PRO1-TESTE/);
+const cheioLink = cat.match(/https:\S+plano_pro\S+/)[0];
+assert.match(segurarLinkVenda(`Aqui: ${cheioLink}`, [simples, C('Sim')], cat), /#\/promo\//);
+assert.match(segurarLinkVenda(`Aqui: ${cheioLink}`, [simples, C('Já fui assinante'), N('O Investidor Pro normal é R$ 89,90 por mês. Faz sentido?'), C('Sim')], cat), /plano_pro/);
+assert.match(segurarLinkVenda('Que bom!', [N('O Investidor Pro é R$ 89,90 por mês. Faz sentido para você?'), C('Sim')], cat), /plano_pro/);
+assert.doesNotMatch(segurarLinkVenda('Tudo bem.', [ofe, C('Não manda o link')], cat), /https/);
 console.log('oferta-entrada-r1: ok');
