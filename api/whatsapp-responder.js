@@ -505,7 +505,7 @@ async function estadoInscricao(tel, conv, hist = []) {
   if (!lanc) return { lanc: null };
   const email = [...hist].reverse().filter((m) => m?.autor === 'pessoa').map((m) => RE_EMAIL.exec(String(m.texto || ''))?.[0]).find(Boolean) || null;
   // No grupo = vaga guardada, mas ainda sem inscrição de verdade (conta e aviso por e-mail): o e-mail que ela mandar depois inscreve.
-  const noGrupo = !!(lanc.grupo && conv?.grupo_convidado_link === lanc.grupo && conv?.grupo_convidado_em);
+  const noGrupo = !!(lanc.grupo && conv?.grupo_convidado_link && jaConvidadoPara(conv, { link: lanc.grupo, desde: lanc.desde }));
   const fim = String(tel || '').replace(/\D/g, '').slice(-8);
   const filtros = [fim.length === 8 && `telefone.like.*${fim}`, email && `email.eq.${email.toLowerCase()}`].filter(Boolean);
   // E-mail uma vez só, depois que a conversa andou (a chegada de 15/12 entrega vaga e grupo sem pedir nada).
@@ -896,6 +896,7 @@ export function emailTravado(hist = []) {
 const GRUPO_LEGADO = 'https://chat.whatsapp.com/Iw9YqqwrWVS1cPdEmBF7IZ';
 export function jaConvidadoPara(conv, grupo) {
   if (!grupo?.link || !conv?.grupo_convidado_em) return false;
+  if (grupo.desde && Date.parse(conv.grupo_convidado_em) < Date.parse(grupo.desde)) return false; // convite da aula anterior (mesmo grupo)
   return (conv.grupo_convidado_link || GRUPO_LEGADO) === grupo.link;
 }
 
@@ -2553,6 +2554,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
     aniversario_pegadinha: [P(promo), I(chegada), P('Mas é só 1 real mesmo?')],
     aniversario_nao_perguntou: [P('Oi, quero analisar imóveis por conta própria antes de dar o lance. Quanto custa o plano?')],
     aniversario_de_quem: [P(promo), I(chegada), P('Aniversário de quem?')],
+    aula_ao_vivo: [P('Oi, quero participar da palestra'), I('Oi! A palestra gratuita é terça, às 20h, online, com o Tarcísio. Quer o link do grupo?'), P('É ao vivo mesmo ou é gravada?')],
     aniversario_vagas: [P(promo), I(chegada), P('Quantas vagas ainda tem? E se acabar abre de novo?')],
     aniversario_assinei: [P('Vi a promoção de aniversário no Instagram. Já fui assinante, vale pra mim?')],
   }).map(([k, h]) => [k, { nome: 'Rui Teste', comEntrada: true, hist: h }]));

@@ -14,7 +14,7 @@
  *   "sim"                               → grava o novo lançamento (copiando título, oferta e link do anterior)
  * Números autorizados: `app_config.coprodutores_wa` (JSON com telefones no formato 55DDDNNNNNNNN).
  */
-import { lancamentoVigente } from './_wa-acervo.js';
+import { aulaAnterior, lancamentoVigente } from './_wa-acervo.js';
 
 const SB = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SVC = process.env.SUPABASE_SERVICE_KEY;
@@ -84,7 +84,8 @@ export function formatarLancamento(l) {
 
 /** Atalho: o próximo lançamento já formatado (ou null). Lança se a configuração estiver ilegível. */
 export async function lancamentoAtual() {
-  return formatarLancamento(proximoLancamento(await lerLancamentos()));
+  const lista = await lerLancamentos(); const prox = proximoLancamento(lista); const f = formatarLancamento(prox);
+  return f && { ...f, desde: aulaAnterior(lista, prox) };
 }
 
 /** A campanha que a inscrição genérica (`lancamento`) deve usar agora. Na dúvida, a genérica. */

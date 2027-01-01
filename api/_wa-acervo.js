@@ -188,6 +188,12 @@ export function fimDoGrupo(l) {
   }
   return null;
 }
+/** AULA TODA TERÇA NO MESMO GRUPO (01/01/2027, dono): data da aula anterior com o grupo de `l`. Convite feito antes dela era para ela, não para esta. Puro. */
+export function aulaAnterior(lancamentos = [], l = null) {
+  const t = Date.parse(l?.data || ''); if (!l?.grupo || !Number.isFinite(t)) return null;
+  const antes = (lancamentos || []).filter((x) => x?.ativo !== false && String(x?.grupo || '').trim() === String(l.grupo).trim()).map((x) => Date.parse(x.data || '')).filter((d) => d < t);
+  return antes.length ? new Date(Math.max(...antes)).toISOString() : null;
+}
 export function grupoDosLancamentos(lancamentos = [], agora = new Date()) {
   const vivos = lancamentos
     .filter((x) => x?.titulo && x.ativo !== false && RE_LINK_GRUPO.test(String(x.grupo || '').trim()))
@@ -197,7 +203,7 @@ export function grupoDosLancamentos(lancamentos = [], agora = new Date()) {
   if (!vivos.length) return null;
   const { l, fim } = vivos[0];
   const data = l.data && Number.isFinite(Date.parse(l.data)) ? l.data : null;
-  return { titulo: String(l.titulo).slice(0, 140), link: String(l.grupo).trim(), data, ate: fim.toISOString() };
+  return { titulo: String(l.titulo).slice(0, 140), link: String(l.grupo).trim(), data, ate: fim.toISOString(), desde: aulaAnterior(lancamentos, l) };
 }
 
 /** No dia e na véspera a IA só vê "HOJE, às 20h" / "AMANHÃ": com o dia da semana no texto ela dizia "terça-feira agora" na própria terça. */
@@ -211,7 +217,11 @@ export function textoEventosParaIa({ eventos = [], lancamentos = [] } = {}, agor
     const fecha = e.oferta_fecha_em && new Date(e.oferta_fecha_em) > agora ? ` Condição especial para quem estiver ao vivo, válida até ${quandoBr(e.oferta_fecha_em)}.` : '';
     linhas.push(`- AULA AO VIVO E GRATUITA "${String(e.titulo || '').slice(0, 140)}" — ${dataDita(quando, agora)} (horário de Brasília), com ${e.apresentador || 'o Tarcísio'}.${fecha} Inscrição: ${SITE}/aula/${e.slug}?${UTM}&utm_content=evento`);
   }
+  // Série de aulas (mesmo título): a IA lê só a próxima por inteiro; as outras entram como datas, para quem não puder nessa.
+  const aulas = lancamentos.filter((l) => l?.grupo && l.data && Date.parse(l.data) > agora.getTime() && lancamentoVigente(l, agora)).sort((a, b) => Date.parse(a.data) - Date.parse(b.data));
+  const depois = new Set(aulas.filter((l, i) => aulas.findIndex((x) => x.titulo === l.titulo) < i));
   for (const l of lancamentos) {
+    if (depois.has(l)) continue;
     // Cadastrados na tela Admin › Lançamentos (10/12): `data` = quando acontece (ISO), `quando` = texto livre
     // opcional, `ativo: false` = rascunho (a IA não vê). Sai da lista quando a condição vence ou, sem
     // condição, quando o lançamento já passou.
@@ -223,6 +233,7 @@ export function textoEventosParaIa({ eventos = [], lancamentos = [] } = {}, agor
     const link = /^https:\/\/(www\.)?(bidprobrasil|lucreantesdearrematar)\.com\.br\//.test(l.link || '') ? ` Link: ${l.link}` : '';
     linhas.push(`- LANÇAMENTO "${String(l.titulo).slice(0, 140)}"${quando ? ` — ${quando}` : ''}.${l.oferta ? ` ${String(l.oferta).slice(0, 2000)}.` : ''}${fecha ? ` Condição válida até ${quandoBr(fecha)}.` : ''}${link}`);
   }
+  if (depois.size) linhas.push(`- PRÓXIMAS AULAS (mesmo conteúdo, mesmo grupo; só cite se ela não puder na data do bloco acima): ${[...depois].slice(0, 4).map((l) => quandoBr(l.data)).join('; ')}.`);
   return linhas.join('\n');
 }
 

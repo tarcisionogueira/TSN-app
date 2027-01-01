@@ -25,6 +25,16 @@ assert.equal(proximaSemanal(3, 19, new Date('2026-12-10T23:00:00Z')).toISOString
 assert.equal(proximaSemanal(3, 19, new Date('2026-12-09T12:00:00Z')).toISOString(), '2026-12-09T22:00:00.000Z');
 const agora = new Date('2026-12-10T12:00:00Z');
 assert.equal(textoEventosParaIa({ eventos: [{ slug: 'x', titulo: 'Velho', data_hora: '2026-10-15T22:00:00Z' }] }, agora), '', 'evento passado não entra');
+{ // Aula toda terça, no mesmo grupo (01/01/2027).
+  const { grupoDosLancamentos } = await import('../../api/_wa-acervo.js'); const { jaConvidadoPara } = await import('../../api/whatsapp-responder.js');
+  const g = 'https://chat.whatsapp.com/ABCDEFGHIJKLMNOP'; const s = ['05', '12', '19'].map((d) => ({ titulo: 'Aula', oferta: `OFERTA ${d}`, data: `2027-01-${d}T23:00:00Z`, grupo: g, grupo_ate: `2027-01-${Number(d) + 1 < 10 ? '0' : ''}${Number(d) + 1}T02:00:00Z`, ativo: true }));
+  const t = textoEventosParaIa({ lancamentos: [...s].reverse() }, new Date('2027-01-02T12:00:00Z'));
+  assert.match(t, /OFERTA 05/); assert.doesNotMatch(t, /OFERTA 12|OFERTA 19/); assert.match(t, /PRÓXIMAS AULAS.*12\/01.*19\/01/);
+  assert.match(textoEventosParaIa({ lancamentos: s }, new Date('2027-01-06T12:00:00Z')), /OFERTA 12/);
+  const g5 = grupoDosLancamentos(s, new Date('2027-01-02T12:00:00Z')); const g12 = grupoDosLancamentos(s, new Date('2027-01-06T12:00:00Z'));
+  const c = { grupo_convidado_link: g, grupo_convidado_em: '2027-01-02T12:00:00Z' };
+  assert.equal(jaConvidadoPara(c, g5), true); assert.equal(jaConvidadoPara(c, g12), false); assert.equal(jaConvidadoPara({ ...c, grupo_convidado_em: '2027-01-07T12:00:00Z' }, g12), true);
+}
 const ev = textoEventosParaIa({ eventos: [{ slug: 'leilao-ao-vivo', titulo: 'Aula', recorrencia: 'semanal', recorrencia_dia: 3, recorrencia_hora: 19 }],
   lancamentos: [{ titulo: 'Curso X', quando: 'abre 15/12', oferta: 'bônus de abertura', fecha_em: '2026-12-20T03:00:00Z', link: 'https://evil.com/x' }, { titulo: 'Fechado', fecha_em: '2026-12-01T00:00:00Z' }] }, agora);
 assert.ok(ev.includes('/aula/leilao-ao-vivo?') && ev.includes('Curso X') && ev.includes('bônus de abertura'));
