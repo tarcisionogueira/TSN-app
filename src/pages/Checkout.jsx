@@ -1630,7 +1630,7 @@ export default function Checkout() {
             {(plano.recursos || plano.features || []).map(f => (
               <div key={f} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 8 }}>
                 <CheckCircle2 size={14} color={plano.cor} style={{ flexShrink: 0, marginTop: 2 }} />
-                <span style={{ fontSize: 13, color: '#334155' }}>{f.replace(/^[✅❌]\s*/, '')}{entrada && /^\D*10 relat/.test(f) ? ` (${promoInfo.limite_relatorios || 3} no primeiro mês)` : ''}</span>
+                <span style={{ fontSize: 13, color: '#334155' }}>{f.replace(/^[✅❌]\s*/, '')}{entrada && promoInfo.limite_relatorios > 0 && promoInfo.limite_relatorios < 10 && /^\D*10 relat/.test(f) ? ` (${promoInfo.limite_relatorios} no primeiro mês)` : ''}</span>
               </div>
             ))}
           </div>

@@ -425,7 +425,7 @@ export default function Promo() {
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }} className="promo-recursos">
           {plano.recursos.map((r, i) => {
             const ativo = r.startsWith('✅');
-            const texto = r.replace(/^[✅❌]\s*/, '') + (entrada && /^\D*10 relat/.test(r) ? ` (${link.limite_relatorios || 3} no primeiro mês)` : '');
+            const texto = r.replace(/^[✅❌]\s*/, '') + (entrada && link.limite_relatorios > 0 && link.limite_relatorios < 10 && /^\D*10 relat/.test(r) ? ` (${link.limite_relatorios} no primeiro mês)` : '');
             return (
               <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '12px 14px', background: ativo ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.02)', borderRadius: 10, border: `1px solid ${ativo ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.04)'}` }}>
                 <span style={{ fontSize: 16, flexShrink: 0, marginTop: 1 }}>{ativo ? '✅' : '❌'}</span>

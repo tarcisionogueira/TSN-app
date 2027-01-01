@@ -1096,13 +1096,12 @@ async function paginaImovel(id) {
             <h3>Crie sua conta grátis para ver a ficha completa deste imóvel</h3>
             <ul>
               <li><strong>Endereço exato</strong> e localização no mapa</li>
-              <li><strong>Edital e matrícula</strong> do lote, quando o leiloeiro publica</li>
-              <li><strong>Análise de mercado</strong> — quanto vale de verdade no bairro</li>
-              <li><strong>Parecer jurídico</strong> — ocupação, dívidas e ônus na matrícula</li>
-              <li><strong>Lance máximo</strong> que ainda preserva o seu lucro</li>
+              <li><strong>Favoritos</strong> para acompanhar o imóvel até o leilão</li>
+              <li><strong>Calculadora de Arrematação</strong> para estimar os custos</li>
+              <li><strong>Avisos por e-mail</strong> de novas oportunidades</li>
             </ul>
             <a class="cta" href="${SITE}/#/login?modo=cadastro&amp;imovel=${esc(im.id)}">Criar conta grátis e ver a ficha</a>
-            <p class="obs">São 3 análises gratuitas ao criar a conta, sem cartão. Já tem conta? <a href="${SITE}/#/imovel/${esc(im.id)}">Entrar e abrir este imóvel</a>.</p>
+            <p class="obs">A conta é grátis, sem cartão. Leiloeiro, edital, matrícula e as análises de mercado e de documentos fazem parte do Investidor Pro. Já tem conta? <a href="${SITE}/#/imovel/${esc(im.id)}">Entrar e abrir este imóvel</a>.</p>
           </div>
 
           <div class="secao">
@@ -1121,10 +1120,10 @@ async function paginaImovel(id) {
             <div class="score-lock"><div class="n">🔒</div><div class="tx"><b>BidScore</b> — nossa nota de 0 a 10 da viabilidade do arremate. Crie conta para ver.</div></div>
             <a class="cta" href="${SITE}/#/login?modo=cadastro&amp;imovel=${esc(im.id)}">Criar conta grátis e ver a ficha</a>
             <ul class="bullets">
-              <li>Grátis: 3 análises, sem cartão</li>
-              <li>Grátis: endereço exato e mapa</li>
-              <li>Grátis: lance máximo que preserva o lucro</li>
-              <li>Investidor Pro: leiloeiro, edital, matrícula e parecer jurídico</li>
+              <li>Grátis: endereço exato e mapa, sem cartão</li>
+              <li>Grátis: favoritos, avisos e calculadora</li>
+              <li>Investidor Pro: leiloeiro, edital e matrícula</li>
+              <li>Investidor Pro: análises de mercado e de documentos</li>
             </ul>
             ${prazoISO ? `<div style="margin-top:14px;text-align:center"><span class="prazo-badge" data-prazo="${prazoISO}" style="display:none"></span></div>` : ''}
           </div>

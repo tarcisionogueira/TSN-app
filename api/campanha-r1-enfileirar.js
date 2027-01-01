@@ -33,8 +33,8 @@ export function montarEmailR1({ nome, unsubUrl, oferta, cheio }) {
   const corpo = [
     'Em fevereiro faz 9 anos que comecei nos leilões. Para marcar a data, abri uma condição especial para você conhecer o Investidor Pro, o plano que analisa o imóvel de leilão com você antes do lance.',
     `O primeiro mês custa ${de}. A partir do segundo, são ${por} por mês, no mesmo cartão. Você cancela quando quiser, sem multa.`,
-    // 01/01/2027 (dono): a conta gratuita não tem mais análises; o limite é do primeiro mês pago e precisa estar dito antes da compra.
-    `As análises não fazem parte da sua conta gratuita. Com o Investidor Pro, você faz até ${oferta.limite_relatorios} de mercado e ${oferta.limite_relatorios} de documentos no primeiro mês e vê quanto o imóvel vale e o que o edital e a matrícula dizem.`,
+    // 01/01/2027 (dono): a conta gratuita não tem análises; quem assina por R$ 1 é Investidor Pro e tem as 10 do plano.
+    `As análises não fazem parte da sua conta gratuita. Como Investidor Pro, você faz até ${oferta.limite_relatorios} de mercado e ${oferta.limite_relatorios} de documentos já no primeiro mês e vê quanto o imóvel vale e o que o edital e a matrícula dizem.`,
     oferta.lote_vagas ? `São ${oferta.lote_vagas} vagas neste lote, até ${ate} ou até acabarem, só para quem nunca assinou.` : `A oferta vai até ${ate} e é só para quem nunca assinou.`,
   ];
   const assunto = `${n ? `${n}, c` : 'C'}onheça o Investidor Pro por ${de} no primeiro mês`;
@@ -72,7 +72,7 @@ async function handler(req) {
   if (!oferta || !Number(plano?.preco) || !Array.isArray(publico)) return Response.json({ error: 'oferta, plano ou público ausente' }, { status: 502 });
   const aberta = oferta.ativo && Date.parse(oferta.validade_ate) > Date.now() && !oferta.lote_esgotado_em;
   if (seco) return Response.json({ ok: true, seco: true, total: publico.length, oferta_aberta: !!aberta });
-  if (!aberta) return Response.json({ error: 'a oferta de R$ 1 está desligada: nada foi posto na fila' }, { status: 409 });
+  if (!aberta) return Response.json({ error: 'a oferta de R$ 1 está desligada ou esgotada: nada foi posto na fila' }, { status: 409 });
 
   const linhas = publico.map((x) => {
     const unsubUrl = `${BASE}/api/cancelar-alertas?token=${assinarUnsub(x.user_id)}`;

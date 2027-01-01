@@ -2540,7 +2540,7 @@ async function ensaiar(comAgenda = false, tema = '', so = '') { // `so` = casos 
   const fimR1 = new Date(`${new Date(Date.now() + 8 * 864e5).toISOString().slice(0, 10)}T03:00:00Z`);
   const diaR1 = new Date(fimR1.getTime() - 1000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
   const r1 = E('Oi, Rui! Você já tem conta gratuita no BidPro. Até ' + diaR1 + ', dá para usar o Investidor Pro por R$ 1 no primeiro mês e analisar imóveis de leilão antes do lance. Depois são R$ 89,90 por mês, e você cancela quando quiser. Quer que eu te mostre como funciona?\n\n[Quero conhecer · Agora não]');
-  const entradaDeTeste = { codigo: 'PRO1-ENSAIO', recorrente_preco: 1, limite_relatorios: 3, validade_ate: fimR1.toISOString(), lote_vagas: 50, lote_numero: 1 };
+  const entradaDeTeste = { codigo: 'PRO1-ENSAIO', recorrente_preco: 1, limite_relatorios: 10, validade_ate: fimR1.toISOString(), lote_vagas: 50, lote_numero: 1 };
   const promo = 'Oi, Fred! Quero saber da promoção de aniversário';
   const chegada = respostaDoAniversario({ falas: [promo], entrada: entradaDeTeste, cheio: 89.9, nome: 'Rui Teste' }).texto;
   const daEntrada = Object.fromEntries(Object.entries({
