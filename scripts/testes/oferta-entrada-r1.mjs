@@ -64,4 +64,12 @@ for (const f of ['E se eu esquecer de cancelar?', 'Oi! E se eu me esquecer de ca
 for (const f of ['E se eu esquecer de cancelar? E aceita Pix?', 'Esqueci a senha', 'Como cancelo?', 'Quero sim']) assert.equal(respostaEsqueceuCancelar('IA', [ofe, C(f)], cat), 'IA', f);
 assert.equal(respostaEsqueceuCancelar('IA', [N('O Investidor Pro é R$ 89,90 por mês. Faz sentido?'), C('E se eu esquecer de cancelar?')], cat), 'IA');
 assert.equal(respostaEsqueceuCancelar('IA', [ofe, C('E se eu esquecer de cancelar?')], montarCatalogoWa({ planos })), 'IA');
+// Envio do link do R$ 1: texto fixo com os dois valores, sem pergunta depois (ensaio de 01/01/2027).
+const linkR1 = cat.match(/https:\S+#\/promo\/\S+/)[0];
+const iaR1 = `Boa! Ativa o primeiro mês por R$ 1:\n\n${linkR1}\n\nFaz sentido para você começar por esse caminho?`;
+const envio = segurarLinkVenda(iaR1, [C('promoção de aniversário'), N(ani().texto), C('Alugar. Me manda o link')], cat);
+assert.match(envio, /^É só abrir este link e cadastrar o cartão\. São R\$ 1 no primeiro mês e R\$ 89,90 por mês a partir do segundo:\nhttps/);
+assert.doesNotMatch(envio, /\?\s*$|Faz sentido/); assert.match(envio, /comprovante/);
+const comDuvida = segurarLinkVenda(iaR1, [N(ani().texto), C('Me manda o link. Serve para veículo?')], cat);
+if (RE_LINK_VENDA.test(comDuvida)) assert.match(comDuvida, /89,90/);
 console.log('oferta-entrada-r1: ok');

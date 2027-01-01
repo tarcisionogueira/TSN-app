@@ -134,13 +134,30 @@ export function dissePresente(falas = []) {
     && !/\bn[ãa]o\b|\bnem\b|\bdezembro\b/i.test(x)));
 }
 
+/**
+ * LINK DO R$ 1 = TEXTO FIXO (01/01/2027, dono): no ensaio a IA mandava o link dizendo só R$ 1 e ainda perguntava "faz sentido?". Na hora de
+ * pagar os dois valores vão juntos. Se ela trouxe outra pergunta junto, a resposta da IA fica e ganha os valores que faltarem. Puro.
+ */
+export function textoDoLinkR1(resposta, mensagens = [], catalogo = '') {
+  const txt = String(resposta || '');
+  const link = txt.match(RE_LINK_ENTRADA)?.[0];
+  const cheio = String(catalogo).match(/hoje e (R\$\s?[\d.,]*\d) por mês/)?.[1];
+  if (!link || !cheio) return txt;
+  const valores = `São R$ 1 no primeiro mês e ${cheio} por mês a partir do segundo`;
+  const i = mensagens.findLastIndex((m) => m.autor_tipo !== 'cliente');
+  const dela = mensagens.slice(i + 1).map((m) => String(m.conteudo || '')).join('\n');
+  if (dela.split(/(?<=[.!?\n])\s*/).some((f) => /\?\s*$/.test(f) && !RE_PEDE_LINK.test(f))) return txt.includes(cheio) ? txt : `${txt.trim()}\n\n${valores}.`;
+  const jaPediu = mensagens.slice(0, i + 1).some((m) => m.autor_tipo !== 'cliente' && /comprovante/i.test(String(m.conteudo || '')));
+  return `É só abrir este link e cadastrar o cartão. ${valores}:\n${link}${jaPediu ? '' : `\n\n${PEDE_COMPROVANTE}`}`;
+}
+
 /** Tira o link de venda que ela ainda não aceitou receber e deixa, no lugar, a pergunta do benefício. Com o sim, garante que ele vá. */
 export function segurarLinkVenda(resposta, mensagens = [], catalogo = '') {
   let txt = String(resposta || '').replace(/\b(link|p[áa]gina) do cat[áa]logo\b/gi, '$1');   // "catálogo" é nome interno
   const entrada = RE_LINK_PRO.test(txt) ? linkDaEntrada(mensagens, catalogo) : null;
   if (entrada) txt = txt.replace(RE_LINK_PRO, () => entrada);
   const link = txt.match(RE_LINK_VENDA)?.[0];
-  if (!link || aceitouProduto(mensagens)) return perguntaNoFimDoPreco(pedirComprovante(entregarLinkVenda(txt, mensagens, catalogo), mensagens), mensagens);
+  if (!link || aceitouProduto(mensagens)) return textoDoLinkR1(perguntaNoFimDoPreco(pedirComprovante(entregarLinkVenda(txt, mensagens, catalogo), mensagens), mensagens), mensagens, catalogo);
   // Recomendação, não cobrança: o link vai com uma pergunta e sem o pedido de comprovante (esse vem com o sim).
   if (linkAbertoDoCurso(txt, mensagens)) return /\?(?:\s|$)/.test(txt) ? txt : `${txt.trim()}\n\nFaz sentido para você?`;
   const aponta = (f) => RE_LINK_VENDA.test(f) || /\b(?:link|clique|clica|clicar|por aqui|aqui embaixo|abaixo|acess[ae]|garant[ae]\w*)\b/i.test(f) || /:\s*$/.test(f)
