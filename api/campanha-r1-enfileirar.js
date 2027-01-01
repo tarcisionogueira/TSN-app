@@ -35,8 +35,7 @@ export function montarEmailR1({ nome, unsubUrl, oferta, cheio }) {
     `O primeiro mês custa ${de}. A partir do segundo, são ${por} por mês, no mesmo cartão. Você cancela quando quiser, sem multa.`,
     // 01/01/2027 (dono): a conta gratuita não tem análises; quem assina por R$ 1 é Investidor Pro e tem as 10 do plano.
     `As análises não fazem parte da sua conta gratuita. Como Investidor Pro, você faz até ${oferta.limite_relatorios} de mercado e ${oferta.limite_relatorios} de documentos já no primeiro mês e vê quanto o imóvel vale e o que o edital e a matrícula dizem.`,
-    oferta.lote_vagas ? `São ${oferta.lote_vagas} vagas, só para quem nunca assinou. A oferta vai até ${ate} ou até as vagas acabarem.`
-      : `A oferta vai até ${ate} e é só para quem nunca assinou.`,
+    oferta.lote_vagas ? `São ${oferta.lote_vagas} vagas neste lote, até ${ate} ou até acabarem, só para quem nunca assinou.` : `A oferta vai até ${ate} e é só para quem nunca assinou.`,
   ];
   const assunto = `${n ? `${n}, c` : 'C'}onheça o Investidor Pro por ${de} no primeiro mês`;
   const p = (t) => `<p style="margin:0 0 16px;">${t}</p>`;

@@ -50,6 +50,7 @@ export default function Promo() {
       .then(async ({ data, error }) => {
         if (error || !data) { setErro('Link promocional não encontrado ou expirado.'); setLoading(false); return; }
         if (data.validade_ate && new Date(data.validade_ate) < new Date()) { setErro('Esta oferta expirou.'); setLoading(false); return; }
+        if (data.lote_esgotado_em) { setErro('As vagas deste lote da promoção acabaram.'); setLoading(false); return; }
         // Curso/e-book: busca o título para exibir a oferta.
         if (data.produto_ref_id && (data.produto_tipo === 'curso' || data.produto_tipo === 'ebook')) {
           const tab = data.produto_tipo === 'curso' ? 'cursos_admin' : 'ebooks_admin';

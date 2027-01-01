@@ -78,11 +78,12 @@ export function respostaDoAniversario({ falas = [], nossas = [], entrada = null,
   if (!falaDoAniversario(falas) || nossas.some((m) => falaDoAniversario([m.texto]))) return null;
   const n = nomeDeTratamento(nome); const oi = `Oi${n ? `, ${n}` : ''}!`;
   const pergunta = 'Você quer o imóvel para morar, alugar ou revender?';
-  if (!entrada?.codigo) return { acao: 'aniversario_fechada', texto: `${oi} A promoção de aniversário não está aberta agora. Mas posso te ajudar com leilão de imóveis por aqui.\n\n${pergunta}` };
+  const cheia = !!entrada?.lote_esgotado_em;
+  if (!entrada?.codigo || cheia) return { acao: 'aniversario_fechada', texto: `${oi} ${cheia ? `As ${entrada.lote_vagas} vagas do ${entrada.lote_numero}º lote da promoção de aniversário já acabaram.` : 'A promoção de aniversário não está aberta agora.'} Mas posso te ajudar com leilão de imóveis por aqui.\n\n${pergunta}` };
   const dita = limpo(falas.join(' '));
   if (jaAssinou || !(Number(cheio) > 0) || dita.length > 110 || /\b(?:assinei|assinante|assino|pegadinha|cancel\w*|golpe|link|curso|assessoria|pix|boleto)\b/.test(dita)) return null;
   const ate = new Date(Date.parse(entrada.validade_ate) - 1000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
-  return { acao: 'aniversario', texto: `${oi} Que bom que você veio pela promoção de aniversário 🎉\n\nAté ${ate}, o Investidor Pro sai por ${reais(entrada.recorrente_preco)} no primeiro mês. Com ele você vê quanto o imóvel vale e o que dizem o edital e a matrícula, antes de dar o lance.${entrada.limite_relatorios ? ` São até ${entrada.limite_relatorios} análises de cada tipo nesse mês.` : ''}\n\nA partir do segundo mês são ${reais(cheio)} por mês, no mesmo cartão. Você cancela quando quiser, sem multa. Vale para quem nunca assinou.\n\n${pergunta}` };
+  return { acao: 'aniversario', texto: `${oi} Que bom que você veio pela promoção de aniversário 🎉\n\nAté ${ate}, o Investidor Pro sai por ${reais(entrada.recorrente_preco)} no primeiro mês. Com ele você vê quanto o imóvel vale e o que dizem o edital e a matrícula, antes de dar o lance.${entrada.limite_relatorios ? ` São até ${entrada.limite_relatorios} análises de cada tipo nesse mês.` : ''}\n\nA partir do segundo mês são ${reais(cheio)} por mês, no mesmo cartão. Você cancela quando quiser, sem multa. Vale para quem nunca assinou.${entrada.lote_vagas ? ` São ${entrada.lote_vagas} vagas neste ${entrada.lote_numero}º lote.` : ''}\n\n${pergunta}` };
 }
 
 // ─── Link da sala: só para quem está falando dela ────────────────────────────────────────────────────────────────
