@@ -5,6 +5,15 @@
 ---
 
 
+## 01/01/2027 (noite): campanhas da Meta no ar e correção no Fred
+- **Campanhas de janeiro rodando.** A conta estava travada pelo limite mensal; o dono baixou de R$ 5.000 para R$ 3.500 às 10h43 e a entrega começou no início da
+  tarde. Até 18h44: R$ 60,40 gastos, 11 conversas no WhatsApp (cerca de R$ 3 cada) e 3 inscrições na aula (cerca de R$ 9 cada), nenhuma compra. Sem mexer até a
+  revisão de 04/01.
+- **Fred abria com "somente por vídeo" sem ninguém perguntar:** `semPresencial` trocava a frase retirada pela regra do vídeo. Agora só inclui se a pessoa
+  perguntou ou se a conversa já é sobre horário. Publicado e no ar (`api/_wa-mal-entendido.js`, com teste); falta ver em conversa real.
+- **Para a releitura de 04/01 (#885):** pergunta da reserva repetida, preço cedo demais, resposta sem sentido sobre o Facebook, resposta vaga sobre financiar aos
+  70 anos e afirmar que há muito leilão na cidade sem consultar o acervo.
+
 ## 01/01/2027: promoção de aniversário, aula toda terça e oferta de cada aula
 - **Promoção de aniversário = Investidor Pro por R$ 1 no primeiro mês**, pelos 9 anos do dono nos leilões. Material só das redes: o Fred só fala dela se a pessoa
   perguntar (`semPromoNaoPedida`). Lotes reais de 50 vagas: cheio, o checkout recusa; outro lote só com ok do dono. Ainda DESLIGADA; o 1º abre em 08/01 8h07
