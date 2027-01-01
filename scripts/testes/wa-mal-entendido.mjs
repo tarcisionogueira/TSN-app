@@ -19,6 +19,8 @@ const erro = 'Entendo, Carmen. Como ver as casas pessoalmente é uma parte que o
 let r = semPresencial(erro, ['Vou ver aqui já te falo', 'Porque não pode ser pessoalmente', 'A conversa']);
 assert.ok(r.startsWith(SO_POR_VIDEO)); assert.doesNotMatch(r, /pessoalmente|conduzir/); assert.match(r, /me avisar qual prefere/);
 r = semPresencial('A partir de fevereiro, também pode ser presencial em Barueri. Qual horário você prefere?', ['ok']); assert.doesNotMatch(r, /Barueri/); assert.match(r, /somente por vídeo/); assert.match(r, /Qual horário/);
+// 01/01: primeira resposta a quem não perguntou de encontro não abre com a regra do vídeo.
+r = semPresencial('Aqui é o Fred, assistente virtual do BidPro. A equipe acompanha você presencialmente na posse.\n\nVocê pensa em morar ou investir?', ['Quero detalhes da assessoria em Brusque']); assert.ok(r.startsWith('Aqui é o Fred')); assert.doesNotMatch(r, /vídeo|presencial/);
 r = semPresencial('Claro! Você tem R$ 100 mil?', ['dá para ir ver as casas pessoalmente?']); assert.ok(r.startsWith(SOBRE_VISITA));
 for (const [t, f] of [['A conversa é somente por vídeo, pelo celular.', ['pode ser presencial?']], ['Não temos atendimento presencial, a reunião é por vídeo.', ['é presencial?']], ['Qual é o seu objetivo?', ['Santos']]]) assert.equal(semPresencial(t, f), t);
 assert.match(semImovelDela('Me conta em qual cidade ele está e o objetivo.', A), /cidade ou região você procura o imóvel e o objetivo/);

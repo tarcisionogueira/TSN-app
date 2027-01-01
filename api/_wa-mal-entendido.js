@@ -33,6 +33,7 @@ export const SOBRE_VISITA = 'A visita ao imóvel depende das regras de cada leil
 const RE_PRESENCIAL = /\b(?:presencial(?:mente)?|pessoalmente|cara a cara)\b/i;
 const RE_SEM_PROMESSA = /\b(?:n[ãa]o|nem|sem|somente|apenas|s[óo])\b|\bv[íi]deo\b/i;
 const RE_IMOVEIS = /\b(?:casas?|im[óo]ve(?:l|is)|apartamentos?|aptos?|terrenos?|visit\w+)\b/i;
+const RE_MARCANDO = /\b(?:hor[áa]rios?|reuni[ãa]o|especialista|agend\w+|marcar)\b/i;
 const RE_ENCONTRO = /\b(?:conversa\w*|reuni(?:[ãa]o|[õo]es)|especialista|atendimento|voc[êe]s|encontr\w+|escrit[óo]rio)\b/i;
 
 /**
@@ -51,6 +52,8 @@ export function semPresencial(texto, ultimas = []) {
   const resto = txt.split('\n').map((l) => l.split(/(?<=[.!?])\s+/).filter((f) => { if (!promete(f)) return true; tirou = true; return false; }).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   const respondeu = visita ? /\bedital\b|\bvisit/i.test(resto) : /\bv[íi]deo\b/i.test(resto);
   if (!tirou && (!perguntou || respondeu)) return txt;
+  // 01/01: quem nunca falou em encontro abria a conversa lendo "é somente por vídeo" só porque a frase retirada era nossa.
+  if (!perguntou && resto && !RE_MARCANDO.test(resto)) return resto;
   return respondeu ? resto : [certa, resto].filter(Boolean).join('\n\n');
 }
 
