@@ -905,6 +905,19 @@ async function handler(req) {
     };
   }));
 
+  // ── VIGIA DAS ROTINAS DO GITHUB (01/01/2027) ─────────────────────────────────────────────
+  // O e-mail do GitHub por execução foi desligado; quem leva a falha à central é o vigia-falhas-ci.yml (2x/dia).
+  // Parado = rotina quebrada sem aviso nenhum. > 30 h = aviso.
+  itens.push(await check('Vigia das rotinas do GitHub', async () => {
+    const r = await sb('sistema_heartbeat?chave=eq.vigia_falhas_ci&select=ultimo_em');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const [hb] = await r.json();
+    if (!hb?.ultimo_em) return { status: 'aviso', detalhe: 'O vigia ainda não carimbou — confira o workflow vigia-falhas-ci.yml no GitHub.' };
+    const horas = (Date.now() - Date.parse(hb.ultimo_em)) / 3600000;
+    if (horas <= 30) return { status: 'ok', detalhe: `Rodou há ${Math.round(horas)} h.` };
+    return { status: 'aviso', detalhe: `O vigia não completa há ${Math.round(horas)} h: falha de rotina do GitHub não está chegando à central. Ver vigia-falhas-ci.yml.` };
+  }));
+
   // ── EXTRATO DO INTER (22/12) ─────────────────────────────────────────────────────────────
   // A baixa do honorário pago por Pix estático (honorario_pix_conciliar) só acha o crédito se o extrato do Inter entrou.
   // O conciliacao-sync-cron (1x/dia) carimba `inter_extrato` só quando leu o Inter por inteiro. Parado = o cliente que
