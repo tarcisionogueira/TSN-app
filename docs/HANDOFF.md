@@ -5,6 +5,16 @@
 ---
 
 
+## 01/01/2027 (noite): falha de rotina do GitHub vira alerta na central, sem e-mail por execução
+- **Pedido do dono:** parar os 50+ e-mails por dia do GitHub; o que falhar chega como alerta. E-mail de Actions desligado na conta dele (vale para todos os
+  repositórios, inclusive holding-nogueira); "On GitHub" segue ligado.
+- **`vigia-falhas-ci.yml`** (PR 401, 9h10 e 21h10 UTC, antes do health-check): cada rotina da `main` cuja ÚLTIMA execução falhou vira UM alerta via
+  `/api/notify-scraper`. Fora: quem já avisa sozinho, recon/debug/teste manual e ramo de trabalho. Carimbo `vigia_falhas_ci`, cobrado no health-check (>30 h).
+- **Conferido em produção:** rodada manual entregou 4 alertas à central (ids 299 a 302). O de "Testes" já está corrigido e fecha sozinho em 72 h.
+- **Causa do volume:** `testar:analise-url` cobrava os rótulos "grátis" retirados em 29/12 e reprovava todo push. Teste atualizado.
+- **Falhas reais que seguem:** fotos da Caixa (#853), RJ Leilões (#741) e o `enriquecer-datas-cef` no GitHub, sempre barrado pela Caixa (as datas entram pelo
+  celular, ver #605). A holding não tem vigia: falha dela só aparece no GitHub.
+
 ## 01/01/2027 (noite): campanhas da Meta no ar e correção no Fred
 - **Campanhas de janeiro rodando.** A conta estava travada pelo limite mensal; o dono baixou de R$ 5.000 para R$ 3.500 às 10h43 e a entrega começou no início da
   tarde. Até 18h44: R$ 60,40 gastos, 11 conversas no WhatsApp (cerca de R$ 3 cada) e 3 inscrições na aula (cerca de R$ 9 cada), nenhuma compra. Sem mexer até a
